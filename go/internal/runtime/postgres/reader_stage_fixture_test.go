@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // stageFixtureBusinessDelay makes the business_query stage measurably
@@ -39,6 +41,13 @@ type stageFixtureConn struct{ delays stageFixtureDelays }
 func (*stageFixtureConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("unused") }
 func (*stageFixtureConn) Close() error                        { return nil }
 func (*stageFixtureConn) Begin() (driver.Tx, error)           { return queryIdentityTx{}, nil }
+func (*stageFixtureConn) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) {
+	return queryIdentityTx{}, nil
+}
+
+func (*stageFixtureConn) ExecContext(context.Context, string, []driver.NamedValue) (driver.Result, error) {
+	return driver.ResultNoRows, nil
+}
 
 func (c *stageFixtureConn) QueryContext(_ context.Context, statement string, _ []driver.NamedValue) (driver.Rows, error) {
 	switch {
@@ -47,14 +56,15 @@ func (c *stageFixtureConn) QueryContext(_ context.Context, statement string, _ [
 		return &queryIdentityRows{columns: []string{"read_only", "recovery", "system_id", "database", "server_version", "server_version_num"}, values: []driver.Value{"on", true, "7", "eshu", "18.7", int64(180007)}}, nil
 	case strings.Contains(statement, "pg_last_wal_replay_lsn()"):
 		time.Sleep(c.delays.replay)
-		return &queryIdentityRows{columns: []string{"caught_up"}, values: []driver.Value{true}}, nil
+		return &queryIdentityRows{columns: []string{"in_recovery", "caught_up"}, values: []driver.Value{true, true}}, nil
 	}
 	time.Sleep(c.delays.business)
 	return &queryIdentityRows{columns: []string{"value"}, values: []driver.Value{int64(42)}}, nil
 }
 
 // newStageFixtureAccess returns an Access over the fake replica driver. With
-// samePrimary false the guarded reader pays all four stages per query.
+// ReadRoutingLSNFenced enabled the LSN-fenced reader pays all four stages per
+// query.
 func newStageFixtureAccess(tb testing.TB, observer Observer, businessDelay time.Duration) (*Access, context.Context) {
 	tb.Helper()
 	return newDelayedStageFixtureAccess(tb, observer, stageFixtureDelays{business: businessDelay})
@@ -66,28 +76,30 @@ func newDelayedStageFixtureAccess(tb testing.TB, observer Observer, delays stage
 	pool := sql.OpenDB(stageFixtureConnector{delays: delays})
 	tb.Cleanup(func() { _ = pool.Close() })
 	access := &Access{
-		reader: pool, observer: observer, replayTimeout: time.Second,
+		writer: pool, reader: pool, observer: observer, replayTimeout: time.Second,
+		readRouting: ReadRoutingLSNFenced, lsnWaitTimeout: time.Second,
 		lineage: newWriterLineage(physicalIdentity{systemID: "7", database: "eshu"}, lineageObservation{}, nil),
 	}
-	ctx := context.WithValue(context.Background(), checkpointKey{}, checkpoint{owner: access, systemID: "7", database: "eshu", lsn: "0/10"})
-	return access, ctx
+	return access, context.Background()
 }
 
-// runStageFixtureQuery runs one fenced business query on ctx and drains it.
+// runStageFixtureQuery runs one LSN-fenced business query on ctx and drains it.
 func runStageFixtureQuery(tb testing.TB, access *Access, ctx context.Context) {
 	tb.Helper()
-	rows, err := access.Reader().QueryContext(ctx, "SELECT $1::int", 42)
-	if err != nil {
-		tb.Fatalf("fenced query: %v", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var value int
-		if err := rows.Scan(&value); err != nil {
-			tb.Fatalf("scan: %v", err)
+	if err := access.ReadAtOrAfterLSN(ctx, "0/10", func(qCtx context.Context, q db.Queryer) error {
+		rows, err := q.QueryContext(qCtx, "SELECT $1::int", 42)
+		if err != nil {
+			return err
 		}
-	}
-	if err := rows.Err(); err != nil {
-		tb.Fatalf("rows: %v", err)
+		defer rows.Close()
+		for rows.Next() {
+			var value int
+			if err := rows.Scan(&value); err != nil {
+				return err
+			}
+		}
+		return rows.Err()
+	}); err != nil {
+		tb.Fatalf("LSN-fenced query: %v", err)
 	}
 }

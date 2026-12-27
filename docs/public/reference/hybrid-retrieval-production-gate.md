@@ -10,10 +10,8 @@ which defines *when the route may serve* a real embedder-backed path. This gate
 defines *when that path is good enough to call production-grade*, with measured
 thresholds.
 
-The gate is executable, not just prose: the thresholds and the decision logic
-live in `go/internal/searchbench/production_gate.go`
-(`ProductionGateThresholdsFor`, `EvaluateProductionGate`) and are pinned by
-`production_gate_test.go`, so the doc and the code cannot drift.
+The published thresholds are contract-pinned in `go/internal/perfcontract/hybrid.go`
+so the doc and the performance contract cannot drift.
 
 ## Truth boundary
 
@@ -24,10 +22,10 @@ is rejected regardless of its accuracy or latency.
 
 ## Benchmark inputs
 
-The gate is measured by the searchbench harness (`go/internal/searchbench`; the
-standalone `cmd/search-bench` CLI was retired). The benchmark must record
-**public-safe** evidence: no credentials, no private source text, no provider
-keys, no machine-specific hosts or paths.
+The gate thresholds are measured against an operator-run benchmark harness
+over a public-safe query suite. The benchmark must record **public-safe** evidence: no
+credentials, no private source text, no provider keys, no machine-specific
+hosts or paths.
 
 | Input | Requirement |
 | --- | --- |
@@ -54,15 +52,15 @@ provider** profile can reach `production_ready`.
 | Min vector coverage | 0.95 | 0.98 |
 | False canonical claims | 0 | 0 |
 
-These numbers are the source of truth in
-`ProductionGateThresholdsFor`. Recall, precision, and nDCG are measured at the
+These numbers are contract-pinned in `go/internal/perfcontract/hybrid.go`.
+Recall, precision, and nDCG are measured at the
 suite's bounded `limit`; p95 is the per-query latency budget; vector coverage is
 the fraction of in-scope documents with a compatible current vector.
 
 ## Decision classes
 
-`EvaluateProductionGate(profile, run, vectorCoverage)` returns one decision and
-the unmet thresholds:
+A production-gate evaluation classifies each benchmark run into one decision and
+lists any unmet thresholds:
 
 | Decision | Meaning |
 | --- | --- |
@@ -95,7 +93,7 @@ Stale, partial, and unavailable states must surface in `retrieval_state` and the
 failure classes; they must not be hidden behind a claim of semantic or hybrid
 participation.
 
-`EvaluateProductionGate` itself sees only the run's measured metrics, its search
+Gate evaluation sees only the run's measured metrics, its search
 flags, and the supplied vector coverage — not `retrieval_state` or the failure
 classes. The caller is therefore responsible for translating a stale, partial, or
 building vector index into a reduced `vectorCoverage` (or clearing the vector
@@ -106,8 +104,8 @@ gate cannot infer it from the flags alone.
 
 ## Graph-reranking gate
 
-Graph-neighborhood reranking (evaluated in the retired `searchrerank` package)
-was **accepted as opt-in** with measured evidence: mean nDCG@3 improved 0.7232 →
+Graph-neighborhood reranking (prototyped in the retired `searchrerank` package) is gated separately and
+is **accepted as opt-in** with measured evidence: mean nDCG@3 improved 0.7232 →
 1.0000 over a labeled fixture suite with no regression and the no-signal case
 held neutral. The accept decision, thresholds, and reproduction are recorded in
 (#2678).
@@ -140,9 +138,7 @@ vector coverage, and the resulting decision.
 ## Verification
 
 ```bash
-cd go && go test ./internal/searchbench -run ProductionGate -count=1
-cd go && go test ./internal/searchbench ./internal/searchretrieval \
-  ./internal/searchdocs ./internal/searchhybrid -count=1
+cd go && go test ./internal/perfcontract ./internal/searchdocs -count=1
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml
 git diff --check

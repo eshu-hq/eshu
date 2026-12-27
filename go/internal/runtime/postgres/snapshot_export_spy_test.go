@@ -9,21 +9,14 @@ import (
 	"database/sql/driver"
 	"errors"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-// exportSpyStats counts every statement kind a fake reader received, so a test
-// asserts that a refused snapshot set issued no pg_export_snapshot and no SET
-// TRANSACTION SNAPSHOT, instead of inferring it from a returned error.
+// exportSpyStats counts every statement kind a fake reader received.
 type exportSpyStats struct {
 	dials, identity, begins, exports, imports, business atomic.Int64
-}
-
-func (s *exportSpyStats) snapshot() [6]int64 {
-	return [6]int64{s.dials.Load(), s.identity.Load(), s.begins.Load(), s.exports.Load(), s.imports.Load(), s.business.Load()}
 }
 
 // exportSpyConnector answers the guarded-reader identity statement with a
@@ -87,58 +80,6 @@ func (c *exportSpyConn) QueryContext(_ context.Context, statement string, _ []dr
 	return &queryIdentityRows{columns: []string{"value"}, values: []driver.Value{int64(42)}}, nil
 }
 
-// exportSpyObserver counts guarded stage observations and snapshot-export
-// denials by reason.
-type exportSpyObserver struct {
-	mu      sync.Mutex
-	stages  map[Stage]int
-	denials []string
-}
-
-func newExportSpyObserver() *exportSpyObserver {
-	return &exportSpyObserver{stages: map[Stage]int{}}
-}
-
-func (o *exportSpyObserver) Observe(_ string, stage Stage, _ Outcome, _ time.Duration) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.stages[stage]++
-}
-
-func (o *exportSpyObserver) ObserveSnapshotExportDenial(_ context.Context, reason string) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.denials = append(o.denials, reason)
-}
-
-func (o *exportSpyObserver) counts() (borrows, business int, denials []string) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.stages[StageReaderBorrow], o.stages[StageBusinessQuery], append([]string(nil), o.denials...)
-}
-
-// newExportSpySingleAccess builds a same-primary single-pool Access over the
-// spy driver, with the production gate, permits, and verdict holder.
-func newExportSpySingleAccess(t *testing.T, stats *exportSpyStats, version string, versionNum int64, builds []SnapshotExportBuild, observer Observer) (*Access, context.Context) {
-	t.Helper()
-	pool := sql.OpenDB(exportSpyConnector{stats: stats, version: version, versionNum: versionNum})
-	t.Cleanup(func() { _ = pool.Close() })
-	pool.SetMaxOpenConns(4)
-	pool.SetMaxIdleConns(4)
-	access := &Access{
-		reader: pool, observer: observer, samePrimary: true, replayTimeout: time.Second,
-		lineage:         newWriterLineage(physicalIdentity{systemID: "7", database: "eshu"}, lineageObservation{}, nil),
-		snapshotSetGate: make(chan struct{}, 1), readerPermits: make(chan struct{}, 4),
-		snapshotExport: newSnapshotExportQualification(builds),
-	}
-	access.snapshotSetGate <- struct{}{}
-	for range 4 {
-		access.readerPermits <- struct{}{}
-	}
-	ctx := context.WithValue(t.Context(), checkpointKey{}, checkpoint{owner: access, systemID: "7", database: "eshu"})
-	return access, ctx
-}
-
 // exportSpyMember describes one fleet member's reported build.
 type exportSpyMember struct {
 	stats      *exportSpyStats
@@ -149,7 +90,7 @@ type exportSpyMember struct {
 // newExportSpyFleetAccess builds a physical-standby fleet Access whose members
 // report the given builds. Each member's verdict is seeded the way
 // qualifyReaderMember seeds it at bootstrap.
-func newExportSpyFleetAccess(t *testing.T, builds []SnapshotExportBuild, observer Observer, members ...exportSpyMember) (*Access, context.Context) {
+func newExportSpyFleetAccess(t *testing.T, builds []SnapshotExportBuild, observer Observer, members ...exportSpyMember) *Access {
 	t.Helper()
 	fleet := make([]physicalReaderMember, len(members))
 	caps := make([]int, len(members))
@@ -166,46 +107,9 @@ func newExportSpyFleetAccess(t *testing.T, builds []SnapshotExportBuild, observe
 		}
 		caps[i] = 4
 	}
-	access := &Access{
+	return &Access{
 		observer: observer, reader: fleet[0].pool, readerMembers: fleet, readerInventoryCount: len(fleet),
 		allocator: newReaderAllocator(caps, 4*len(fleet)), replayTimeout: time.Second,
 		lineage: newWriterLineage(physicalIdentity{systemID: "7", database: "eshu", incarnation: "inc-1"}, lineageObservation{}, nil),
 	}
-	ctx := context.WithValue(t.Context(), checkpointKey{}, checkpoint{
-		owner: access, systemID: "7", database: "eshu", incarnation: "inc-1", lsn: "0/10",
-	})
-	return access, ctx
-}
-
-func assertAllocatorIdle(t *testing.T, access *Access) {
-	t.Helper()
-	reserved, waiting := access.allocator.pressure()
-	for index := range reserved {
-		if reserved[index] != 0 || waiting[index] != 0 {
-			t.Fatalf("member %d leaked reservation=%d waiters=%d", index, reserved[index], waiting[index])
-		}
-	}
-	for index, member := range access.readerMembers {
-		if inUse := member.pool.Stats().InUse; inUse != 0 {
-			t.Fatalf("member %d leaked %d connections", index, inUse)
-		}
-	}
-}
-
-// qualifySnapshotExport marks a hand-built Access and its fleet members as
-// running a floor-qualified build, the state Open reaches against PostgreSQL
-// 18.7 or later. Tests of snapshot-set mechanics other than #7957 use it so the
-// deny-by-default holder does not refuse their sets before the code under test.
-func qualifySnapshotExport(access *Access) *Access {
-	if access.snapshotExport == nil {
-		access.snapshotExport = newSnapshotExportQualification(nil)
-	}
-	access.snapshotExport.observe("18.7", 180007, !access.samePrimary)
-	for i := range access.readerMembers {
-		if access.readerMembers[i].snapshotExport == nil {
-			access.readerMembers[i].snapshotExport = newSnapshotExportQualification(nil)
-		}
-		access.readerMembers[i].snapshotExport.observe("18.7", 180007, true)
-	}
-	return access
 }

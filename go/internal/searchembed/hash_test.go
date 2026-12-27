@@ -10,12 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/searchbench"
-	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
-	"github.com/eshu-hq/eshu/go/internal/searchretrieval"
 )
 
 func TestHashEmbedderDeterministicAndNormalized(t *testing.T) {
@@ -102,58 +96,65 @@ func TestHashEmbedderBoundsUniqueTerms(t *testing.T) {
 	}
 }
 
-func TestHashEmbedderSupportsSemanticRanking(t *testing.T) {
+func TestHashEmbedderRanksMatchingTermsHigherByCosine(t *testing.T) {
 	t.Parallel()
 
 	embedder, err := NewHashEmbedder(64)
 	if err != nil {
 		t.Fatalf("NewHashEmbedder error = %v", err)
 	}
-	index, err := searchhybrid.NewIndex(searchCorpus(), searchhybrid.Options{Embedder: embedder})
+	ctx := context.Background()
+	queryVec, err := embedder.Embed(ctx, "process payment refund charge")
 	if err != nil {
-		t.Fatalf("NewIndex error = %v", err)
+		t.Fatalf("Embed(query) error = %v", err)
 	}
-	backend := searchhybrid.Backend{Index: index}
-	candidates, err := backend.Search(context.Background(), searchretrieval.Request{
-		Query:   "process payment refund charge",
-		Scope:   searchretrieval.Scope{RepoID: "repo-1"},
-		Mode:    searchbench.ModeSemantic,
-		Limit:   5,
-		Timeout: time.Second,
-	})
-	if err != nil {
-		t.Fatalf("Search error = %v", err)
+	docs := []struct {
+		id   string
+		text string
+	}{
+		{id: "payment", text: "Payment processor charge card and process payment refund"},
+		{id: "auth", text: "Auth handler validate session token and login user"},
+		{id: "invoice", text: "Invoice builder build invoice line items and totals"},
 	}
-	if len(candidates) == 0 {
-		t.Fatal("expected semantic candidates")
+	scores := make(map[string]float64, len(docs))
+	for _, d := range docs {
+		vec, err := embedder.Embed(ctx, d.text)
+		if err != nil {
+			t.Fatalf("Embed(%s) error = %v", d.id, err)
+		}
+		if len(vec) != embedder.Dimensions() {
+			t.Fatalf("Embed(%s) len = %d, want %d", d.id, len(vec), embedder.Dimensions())
+		}
+		scores[d.id] = cosineSimilarity(queryVec, vec)
 	}
-	if got, want := candidates[0].Document.ID, "payment"; got != want {
-		t.Fatalf("top semantic document = %q, want %q", got, want)
-	}
-	if got, want := candidates[0].Metadata["search_method"], "vector"; got != want {
-		t.Fatalf("search_method = %q, want %q", got, want)
+	if scores["payment"] <= scores["auth"] || scores["payment"] <= scores["invoice"] {
+		t.Fatalf("cosine scores = %v, want payment highest", scores)
 	}
 }
 
-func searchDoc(id, repo, title, body string) searchdocs.Document {
-	return searchdocs.Document{
-		ID:           id,
-		RepoID:       repo,
-		SourceKind:   searchdocs.SourceKindCodeEntity,
-		Title:        title,
-		ContextText:  body,
-		GraphHandles: []searchdocs.GraphHandle{{Kind: "repository", ID: repo}, {Kind: "content_entity", ID: id}},
-		TruthScope:   searchdocs.TruthScope{Level: searchdocs.TruthLevelDerived, Basis: searchdocs.TruthBasisContentIndex},
-		Freshness:    searchdocs.Freshness{State: searchdocs.FreshnessFresh},
-		UpdatedAt:    time.Unix(0, 0),
+func TestHashEmbedderRespectsCanceledContext(t *testing.T) {
+	t.Parallel()
+
+	embedder, err := NewHashEmbedder(16)
+	if err != nil {
+		t.Fatalf("NewHashEmbedder error = %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := embedder.Embed(ctx, "payment refund"); err == nil {
+		t.Fatal("Embed(canceled ctx) error = nil, want context.Canceled")
 	}
 }
 
-func searchCorpus() []searchdocs.Document {
-	return []searchdocs.Document{
-		searchDoc("payment", "repo-1", "Payment processor", "charge card and process payment refund"),
-		searchDoc("auth", "repo-1", "Auth handler", "validate session token and login user"),
-		searchDoc("invoice", "repo-1", "Invoice builder", "build invoice line items and totals"),
-		searchDoc("other-repo-payment", "repo-2", "Payment gateway", "process payment with external gateway"),
+func cosineSimilarity(a, b []float64) float64 {
+	var dot, normA, normB float64
+	for i := range a {
+		dot += a[i] * b[i]
+		normA += a[i] * a[i]
+		normB += b[i] * b[i]
 	}
+	if normA == 0 || normB == 0 {
+		return 0
+	}
+	return dot / (math.Sqrt(normA) * math.Sqrt(normB))
 }

@@ -9,7 +9,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
+	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 )
 
 func BenchmarkBuildSearchIndexTermColumns(b *testing.B) {
@@ -137,7 +137,7 @@ func TestBuildSearchIndexTermColumnsSortsUnorderedDocuments(t *testing.T) {
 	gotDocumentIDs, gotTerms, gotTermKeys, gotFrequencies := buildSearchIndexTermColumns(documents)
 	wantDocumentIDs := []string{"doc-a", "doc-b", "doc-a", "doc-b"}
 	wantTerms := []string{"alpha", "alpha", "beta", "beta"}
-	wantTermKeys := []string{searchhybrid.TermKey("alpha"), searchhybrid.TermKey("alpha"), searchhybrid.TermKey("beta"), searchhybrid.TermKey("beta")}
+	wantTermKeys := []string{searchdocs.TermKey("alpha"), searchdocs.TermKey("alpha"), searchdocs.TermKey("beta"), searchdocs.TermKey("beta")}
 	wantFrequencies := []int{1, 1, 2, 2}
 	if !slices.Equal(gotDocumentIDs, wantDocumentIDs) ||
 		!slices.Equal(gotTerms, wantTerms) ||

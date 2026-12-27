@@ -52,7 +52,7 @@ func ecsBindingTfstateLookupFor(database db.Queryer) cloudjoin.ECSTfstateLookup 
 	if execQueryer, ok := database.(db.ExecQueryer); ok {
 		store.BackendResolver = tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
 			Store:  postgres.NewFactStore(execQueryer),
-			Caller: postgres.TerraformBackendCallerReducer,
+			Caller: pgtfstate.TerraformBackendCallerReducer,
 		})
 	} else {
 		store.BackendResolver = tfstatebackend.NewResolver(pgtfstate.PostgresTerraformBackendQuery{DB: database, Caller: pgtfstate.TerraformBackendCallerReducer})

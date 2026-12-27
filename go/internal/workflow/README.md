@@ -343,8 +343,8 @@ None. The coordinator (`internal/coordinator`) and storage
 - `CollectorRunProgress.PublishedPhaseCounts` must be keyed by
   `PhasePublicationKey` values from `RequiredPhasesForCollector`. A missing key
   counts as zero published items and keeps the phase in `pending`.
-- Terraform-state readiness follows `internal/reducer/tfstate` and currently
-  requires only the `terraform_resource_uid` and `terraform_module_uid`
+- Terraform-state readiness currently requires only the
+  `terraform_resource_uid` and `terraform_module_uid`
   `canonical_nodes_committed` checkpoints. `cross_source_anchor_ready` belongs
   to the DSL layer and must not be required for Terraform-state run completion
   unless that runtime starts publishing it.

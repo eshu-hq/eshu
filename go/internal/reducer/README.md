@@ -494,6 +494,5 @@ logic stays with the family even when it calls into `factwrite` to publish.
 - `go/internal/reducer/codeintel/README.md`
 - `go/internal/reducer/secretsiam/README.md`
 - `go/internal/reducer/tags/README.md`
-- `go/internal/reducer/tfstate/README.md`
 - `docs/internal/evidence/` — per-issue performance, benchmark, and
   observability evidence records relocated from this README (issue #5786).

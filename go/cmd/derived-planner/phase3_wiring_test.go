@@ -17,6 +17,7 @@ import (
 	derivedtfstate "github.com/eshu-hq/eshu/go/internal/derivedplanner/tfstate"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -163,8 +164,11 @@ func TestBuildPlannerRegistryPhase3FamiliesAndDefaultOffSecurityAlert(t *testing
 	tfp := &derivedtfstate.Planner{}
 	buildTerraformStateAdapters(nil, tfp, instruments, nil)
 	buildTerraformStateAdapters(nil, nil, instruments, nil)
-	if tfp.GitReadiness == nil || tfp.BackendFacts == nil {
-		t.Fatal("expected non-nil tfstate GitReadiness and BackendFacts")
+	if _, ok := tfp.GitReadiness.(pgtfstate.TerraformStateGitReadinessChecker); !ok {
+		t.Fatalf("expected pgtfstate.TerraformStateGitReadinessChecker, got %T", tfp.GitReadiness)
+	}
+	if tfp.BackendFacts == nil {
+		t.Fatal("expected non-nil tfstate BackendFacts")
 	}
 
 	sap := &derivedsecalert.Planner{}

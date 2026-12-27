@@ -209,7 +209,7 @@ func (a *Access) borrowLSNFencedFrom(ctx context.Context, pool *sql.DB, member *
 		return nil, privateFailure(failureReaderBorrow, errors.Join(ErrReaderUnavailable, err))
 	}
 	if a.lineage != nil {
-		if _, err := a.fenceReaderIdentity(ctx, conn, member, nil); err != nil {
+		if _, err := a.fenceReaderIdentity(ctx, conn, member); err != nil {
 			if errors.Is(err, ErrWrongTopology) {
 				_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 			}
@@ -273,7 +273,7 @@ func (a *Access) borrowLSNFencedMember(
 		return nil, privateFailure(failureReaderBorrow, errors.Join(ErrReaderUnavailable, err))
 	}
 	if a.lineage != nil {
-		if _, err := a.fenceReaderIdentity(ctx, conn, member, nil); err != nil {
+		if _, err := a.fenceReaderIdentity(ctx, conn, member); err != nil {
 			if errors.Is(err, ErrWrongTopology) {
 				_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 			}

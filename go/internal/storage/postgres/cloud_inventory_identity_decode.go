@@ -147,7 +147,7 @@ func cloudInventoryResolveAccountID(
 		cloud.CloudflareLogpushJobFactKind:
 		return cloudInventoryResolveCloudflareAccountID(factKind, decoded)
 	default:
-		return strings.TrimSpace(coerceJSONString(decoded[mapping.accountIDKey])), true
+		return strings.TrimSpace(tfstate.CoerceJSONString(decoded[mapping.accountIDKey])), true
 	}
 }
 

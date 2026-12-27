@@ -17,10 +17,10 @@ import (
 //
 // Two things break downstream, both quietly:
 //
-//   - searchhybrid.documentText checks utf8.ValidString and, when it fails,
+//   - DocumentText checks utf8.ValidString and, when it fails,
 //     rewrites the text through []rune — which replaces the broken tail with
 //     U+FFFD. The searchable text therefore differs from what was indexed, and
-//     documentText's own comment says that canonicalization exists to keep the
+//     DocumentText's own comment says that canonicalization exists to keep the
 //     hash stable, so a mid-rune cut silently changes it.
 //   - The document is persisted and served through the API, so an invalid
 //     fragment reaches consumers that never asked for a truncated document.

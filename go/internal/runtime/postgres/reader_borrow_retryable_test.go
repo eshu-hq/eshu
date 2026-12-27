@@ -42,10 +42,11 @@ func TestReaderBorrowPoolWaitTimeoutIsRetryableDeadline(t *testing.T) {
 	defer held.Close()
 
 	access := &Access{writer: pool, reader: pool, replayTimeout: 30 * time.Millisecond}
-	ctx := context.WithValue(t.Context(), checkpointKey{}, checkpoint{owner: access})
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
+	defer cancel()
 
 	started := time.Now()
-	_, err = access.borrowFresh(ctx)
+	_, err = access.borrowLSNFencedFrom(ctx, access.reader, nil)
 	if err == nil {
 		t.Fatal("borrow from a saturated pool succeeded")
 	}
@@ -62,8 +63,7 @@ func TestReaderBorrowPoolWaitTimeoutIsRetryableDeadline(t *testing.T) {
 	refused := sql.OpenDB(metadataConnector{cause: errors.New("dial tcp 10.0.0.9:5432: connect: connection refused")})
 	defer refused.Close()
 	failing := &Access{writer: refused, reader: refused, replayTimeout: time.Second}
-	failCtx := context.WithValue(t.Context(), checkpointKey{}, checkpoint{owner: failing})
-	_, err = failing.borrowFresh(failCtx)
+	_, err = failing.borrowLSNFencedFrom(t.Context(), failing.reader, nil)
 	if !errors.Is(err, ErrReaderUnavailable) {
 		t.Fatalf("connect failure lost ErrReaderUnavailable: %v", err)
 	}

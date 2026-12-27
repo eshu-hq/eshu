@@ -71,7 +71,8 @@ func TestSnapshotExportQualifiedGaugeFollowsAtomicVerdicts(t *testing.T) {
 		}
 	})
 	t.Run("fleet", func(t *testing.T) {
-		access, _ := newExportSpyFleetAccess(t, patchedBuild, nil,
+		patchedBuild := []SnapshotExportBuild{{ServerVersion: "18.6 (eshu-pg r2)", Evidence: "sha256:abc"}}
+		access := newExportSpyFleetAccess(t, patchedBuild, nil,
 			exportSpyMember{stats: &exportSpyStats{}, version: "18.6 (eshu-pg r2)", versionNum: 180006},
 			exportSpyMember{stats: &exportSpyStats{}, version: "18.6", versionNum: 180006},
 		)

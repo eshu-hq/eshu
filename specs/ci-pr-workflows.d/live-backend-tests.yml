@@ -139,10 +139,6 @@ workflows:
   # are markdown. Appended last so they win over the exclusion above
   # (last match wins); keep sorted, mirror specs/ci-docs-lockstep-paths.txt.
   - go/cmd/README.md
-  - go/cmd/audit-preflight/testdata/codegraphcontext-already-tracked.md
-  - go/cmd/audit-preflight/testdata/gitnexus-missing.md
-  - go/cmd/audit-preflight/testdata/graphify-foundation-exists.md
-  - go/cmd/audit-preflight/testdata/incomplete.md
   - go/cmd/eshu/cli_extraction_inventory.md
   - go/cmd/eshu/testdata/8874-eshu-cli-contract.md
   - go/cmd/ifa/README.md
@@ -165,7 +161,6 @@ workflows:
   - go/internal/storage/cypher/cloud/aws/image/README.md
   - go/internal/storage/postgres/terminal-failure-acknowledgement.md
   - go/internal/telemetry/README.md
-  - go/internal/workflow/parity/contention/README.md
   jobs:
   - live-backend
   - live-backend-shards

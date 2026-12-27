@@ -1040,8 +1040,8 @@ retracted and rebuilt rather than rewritten in place.
    `WorkloadID: "workload:payments-api"` and asserts the handle carries it
    through unchanged. So that join produces `workload:workload:<name>` — a
    doubled prefix, and a *handle key*, not a workload id. It was pinned as such by
-   the retired searchnornicdb/backend_test.go:196, searchnornicdb/benchmark_test.go:102,
-   and a committed evidence suite. `searchbench/retrieval_proof_test.go:210` goes further and
+   the retired searchnornicdb backend/benchmark tests
+   and a committed evidence suite. The retired searchbench retrieval proof test went further and
    **fails the suite** if a workload handle's id does not already start with
    `workload:` — the search layer requires a pre-built id rather than assembling
    one. The retired cli/hookpreflight/preflight.go was a user-typed selector forwarded
@@ -1061,7 +1061,7 @@ retracted and rebuilt rather than rewritten in place.
    (`searchdocs/project.go:283`,
    `searchdocs/semantic_context.go:52`, and the retired cli/hookpreflight/preflight.go) and
    a separate set that merely *joins or carries* one, of which
-   `searchbench/evidence.go:354` is one among several. Giving a single number to
+   the retired searchbench evidence helper was one among several. Giving a single number to
    two different categories is the same class of error as the inventory it is
    citing. The failure mode
    is not that the search cannot see the sites; it is that someone has to run the
@@ -1128,8 +1128,8 @@ retracted and rebuilt rather than rewritten in place.
      made the `dirgate` grandfather rows serialize.
    - **State the blind spot in the script's own header.** It bounds
      literal-adjacent construction and does not bound generic kind/prefix
-     joiners; point at `searchdocs.GraphHandle` joined by
-     `go/internal/searchbench/evidence.go:354` as the shape to audit by hand.
+     joiners; point at `searchdocs.GraphHandle` joins (as in the retired
+     searchbench evidence helper) as the shape to audit by hand.
      Name that file: there is no `searchdocs.handleKey`, and four unrelated
      unexported functions share the name `handleKey`. A guard advertised as complete when it is not invites
      exactly the "trust it and stop looking" failure this step exists to
@@ -1325,8 +1325,8 @@ so a stored prefixed handle matches none of the three after a re-key and resolve
 empty. MCP's `normalizeQualifiedIdentifier` cuts at the first colon
 (`normalizeQualifiedIdentifier` (now go/internal/mcp/service/context/routes.go)), turning a three-part id into `<repo_id>:<name>`.
 Search documents persist `GraphHandles{Kind:"workload", ID}` in Postgres —
-written at `go/internal/searchdocs/project.go:283`, matched back at
-`go/internal/storage/postgres/search/index/store.go` (`BuildEshuSearchIndexQuery` and `searchIndexHandlePredicate`) — and stay stale until
+written at `go/internal/searchdocs/project.go:283` and matched back by
+Postgres search-index handle predicates — and stay stale until
 reindexed. The catalog read model *synthesizes* graph-shaped ids from the
 separate `reducer_workload_identity` scheme (go/internal/query/repository/catalog.go), so the Console is
 handed ids that would 404 against `/workloads/{id}/context`.

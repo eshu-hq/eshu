@@ -297,32 +297,3 @@ func TestMatchSinkReturnsIsolatedPredicates(t *testing.T) {
 		}
 	}
 }
-
-// TestSinkCatalogVersionIsStableAndChangeSensitive proves the content hash is
-// deterministic across calls (so reachability results can cache against it) and
-// changes when the catalog changes (the taintModelVersion discipline: a curated
-// edit trips re-evaluation). The pinned golden forces a deliberate version bump
-// whenever the catalog is edited.
-func TestSinkCatalogVersionIsStableAndChangeSensitive(t *testing.T) {
-	t.Parallel()
-
-	v1 := SinkCatalogVersion()
-	v2 := SinkCatalogVersion()
-	if v1 != v2 {
-		t.Fatalf("SinkCatalogVersion not deterministic: %q vs %q", v1, v2)
-	}
-	if v1 != sinkCatalogVersionGolden {
-		t.Fatalf("SinkCatalogVersion = %q, want pinned golden %q; update the golden deliberately when the catalog changes", v1, sinkCatalogVersionGolden)
-	}
-
-	// Changing any field must change the hash.
-	mutated := SinkCatalog()
-	mutated[0].BaselineSeverity = SeverityLow
-	if hashSinkSpecs(mutated) == v1 {
-		t.Fatal("hashSinkSpecs is insensitive to a severity change")
-	}
-	extra := append(SinkCatalog(), SinkSpec{Kind: "synthetic", DisplayName: "synthetic", BaselineSeverity: SeverityLow, Provenance: "test"})
-	if hashSinkSpecs(extra) == v1 {
-		t.Fatal("hashSinkSpecs is insensitive to an added entry")
-	}
-}

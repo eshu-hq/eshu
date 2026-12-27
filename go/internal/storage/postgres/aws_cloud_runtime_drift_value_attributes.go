@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/redact"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 // cloudResourceTypeEC2Instance and its siblings are the AWS collector's OWN
@@ -222,7 +223,7 @@ func comparableScalarAttr(attributes map[string]any, key string) (value string, 
 	if redactedAnywhere(raw) {
 		return "", true
 	}
-	return strings.TrimSpace(coerceJSONString(raw)), false
+	return strings.TrimSpace(tfstate.CoerceJSONString(raw)), false
 }
 
 // comparableScalarAttrSet reads every allowlisted scalar comparable a resource
@@ -270,7 +271,7 @@ func comparableScalarAttrSet(
 			degraded = append(degraded, key)
 			continue
 		}
-		if v := strings.TrimSpace(coerceJSONString(attributes[key])); v != "" {
+		if v := strings.TrimSpace(tfstate.CoerceJSONString(attributes[key])); v != "" {
 			out[key] = v
 		}
 	}
@@ -374,10 +375,10 @@ func lambdaScalarDecode(attributes map[string]any) valueAttributeDecode {
 // difference. Direction only: this package's README records no magnitude FOR
 // THAT ORDERING COMPARISON, because the host it ran on could not support one.
 func lambdaImagePackagedWithoutImageURI(attributes map[string]any) bool {
-	if strings.TrimSpace(coerceJSONString(attributes["image_uri"])) != "" {
+	if strings.TrimSpace(tfstate.CoerceJSONString(attributes["image_uri"])) != "" {
 		return false
 	}
-	return strings.EqualFold(strings.TrimSpace(coerceJSONString(attributes["package_type"])), "Image")
+	return strings.EqualFold(strings.TrimSpace(tfstate.CoerceJSONString(attributes["package_type"])), "Image")
 }
 
 // redactedAnywhere reports whether value is itself a redaction marker map, or

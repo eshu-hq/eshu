@@ -28,6 +28,9 @@ func TestEvaluateDeltaUnionCompletenessPass(t *testing.T) {
 	if r.Failed() {
 		t.Fatalf("report failed, want pass: %+v", r)
 	}
+	if len(expected.Files) != 3 {
+		t.Fatalf("expected files = %d, want 3", len(expected.Files))
+	}
 }
 
 func TestEvaluateDeltaUnionCompletenessMismatchFailsRequired(t *testing.T) {

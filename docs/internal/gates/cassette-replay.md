@@ -140,7 +140,7 @@ the satellite README and its config example for the activation form).
 A recording of a real estate carries account ids, ARNs, resource names,
 hostnames and addresses, none of which may be committed. Recorders that
 implement it rewrite every identifier
-before the recorder sees it, through `go/internal/replay/recordpseudo`:
+before the recorder sees it (formerly through the retired in-tree recordpseudo engine):
 each raw token becomes a keyed pseudonym of the same shape (12-digit accounts
 in the reserved `0000` range, ARNs with their grammar intact, `n` + 11 hex
 names, RFC 5737 addresses), so the reducers project the same graph from the

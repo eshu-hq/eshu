@@ -6,7 +6,6 @@ package postgres
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -100,15 +99,6 @@ func (o *observed) Observe(_ string, stage Stage, outcome Outcome, _ time.Durati
 	o.seen[stage][outcome]++
 }
 
-func (o *observed) has(stage Stage, outcome Outcome) bool {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if outcome == "" {
-		return len(o.seen[stage]) > 0
-	}
-	return o.seen[stage][outcome] > 0
-}
-
 func testAccess(t *testing.T, reader string, readMax ...int) *Access {
 	t.Helper()
 	writer := os.Getenv("ESHU_READER_TEST_WRITER_DSN")
@@ -148,38 +138,11 @@ func testAccess(t *testing.T, reader string, readMax ...int) *Access {
 	return access
 }
 
-func TestAccessSamePrimaryAndPrivateCheckpoint(t *testing.T) {
+func TestAccessSamePrimaryReaderReadOnly(t *testing.T) {
 	access := testAccess(t, "")
-	if _, err := access.Reader().QueryContext(context.Background(), "SELECT 1"); !errors.Is(err, ErrMissingCheckpoint) {
-		t.Fatalf("missing checkpoint error = %v", err)
-	}
-	ctx, err := access.ContextWithCheckpoint(context.Background())
-	if err != nil {
+	ctx := context.Background()
+	if err := access.Ping(ctx); err != nil {
 		t.Fatal(err)
-	}
-	rows, err := access.Reader().QueryContext(ctx, "SELECT 42")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !rows.Next() {
-		t.Fatal(rows.Err())
-	}
-	var value int
-	if err := rows.Scan(&value); err != nil {
-		t.Fatal(err)
-	}
-	if value != 42 {
-		t.Fatalf("value = %d", value)
-	}
-	if err := rows.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if got := access.reader.Stats().InUse; got != 0 {
-		t.Fatalf("cursor leaked %d connections", got)
-	}
-	other := &Access{}
-	if _, err := (fencedQueryer{access: other}).QueryContext(ctx, "SELECT 1"); !errors.Is(err, ErrMissingCheckpoint) {
-		t.Fatalf("foreign checkpoint = %v", err)
 	}
 	if _, err := access.reader.ExecContext(ctx, "CREATE TABLE eshu_reader_forbidden(id integer)"); err == nil {
 		t.Fatal("same-primary reader accepted write")
@@ -190,86 +153,11 @@ func TestAccessSamePrimaryAndPrivateCheckpoint(t *testing.T) {
 	}
 }
 
-func TestAccessStreamingReaderFenceAndCursors(t *testing.T) {
+func TestAccessStreamingRoleFailsClosed(t *testing.T) {
 	reader := os.Getenv("ESHU_READER_TEST_READER_DSN")
 	if reader == "" {
 		t.Skip("owned streaming reader fixture not configured")
 	}
-	access := testAccess(t, reader)
-	ctx, err := access.ContextWithCheckpoint(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows, err := access.Reader().QueryContext(ctx, "SELECT 1 UNION ALL SELECT 2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for rows.Next() {
-		var value int
-		if err := rows.Scan(&value); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	if got := access.reader.Stats().InUse; got != 0 {
-		t.Fatalf("exhausted cursor leaked %d connections", got)
-	}
-	rows, err = access.Reader().QueryContext(ctx, "SELECT 'bad'")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !rows.Next() {
-		t.Fatal(rows.Err())
-	}
-	var number int
-	if err := rows.Scan(&number); err == nil {
-		t.Fatal("expected scan error")
-	}
-	if got := access.reader.Stats().InUse; got != 0 {
-		t.Fatalf("scan-error cursor leaked %d connections", got)
-	}
-	for i := 0; i < 100; i++ {
-		req, cancel := context.WithCancel(ctx)
-		rows, err := access.Reader().QueryContext(req, "SELECT 1")
-		if err != nil {
-			cancel()
-			t.Fatal(err)
-		}
-		cancel()
-		_ = rows.Close()
-	}
-	if got := access.reader.Stats().InUse; got != 0 {
-		t.Fatalf("cancelled cursor leaked %d connections", got)
-	}
-	if _, err := access.reader.ExecContext(ctx, "CREATE TABLE eshu_reader_forbidden(id integer)"); err == nil {
-		t.Fatal("standby reader accepted write")
-	}
-}
-
-func TestAccessStreamingRoleAndReplayFailClosed(t *testing.T) {
-	reader := os.Getenv("ESHU_READER_TEST_READER_DSN")
-	if reader == "" {
-		t.Skip("owned streaming reader fixture not configured")
-	}
-	access := testAccess(t, reader)
-	ctx, err := access.ContextWithCheckpoint(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := access.Writer().ExecContext(ctx, "INSERT INTO reader_theory.cross_scope_completion_upgrade_markers(marker_name, applied_at) VALUES($1,now())", fmt.Sprintf("core-%d", time.Now().UnixNano())); err != nil {
-		t.Fatal(err)
-	}
-	ctx, err = access.ContextWithCheckpoint(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows, err := access.Reader().QueryContext(ctx, "SELECT 1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = rows.Close()
 	writer := os.Getenv("ESHU_READER_TEST_WRITER_DSN")
 	cfg, err := LoadConfig(func(key string) string {
 		switch key {
@@ -294,57 +182,52 @@ func TestAccessStreamingRoleAndReplayFailClosed(t *testing.T) {
 	}
 }
 
-func TestAccessReplayDeadlineBeforeBusinessSQL(t *testing.T) {
-	reader := os.Getenv("ESHU_READER_TEST_READER_DSN")
-	if reader == "" {
-		t.Skip("owned streaming reader fixture not configured")
+func TestPhysicalHelpersAndValidators(t *testing.T) {
+	t.Parallel()
+
+	if n, err := parseServerVersionNum("180007"); err != nil || n != 180007 {
+		t.Fatalf("parseServerVersionNum(180007) = %d, %v", n, err)
 	}
-	access := testAccess(t, reader)
-	if _, err := access.reader.Exec("SELECT pg_wal_replay_pause()"); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _, _ = access.reader.Exec("SELECT pg_wal_replay_resume()") }()
-	marker := fmt.Sprintf("core-lag-%d", time.Now().UnixNano())
-	if _, err := access.Writer().Exec("INSERT INTO reader_theory.cross_scope_completion_upgrade_markers(marker_name, applied_at) VALUES($1,now())", marker); err != nil {
-		t.Fatal(err)
-	}
-	ctx, err := access.ContextWithCheckpoint(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = access.Reader().QueryContext(ctx, "SELECT marker_name FROM reader_theory.cross_scope_completion_upgrade_markers WHERE marker_name=$1", marker)
-	if !errors.Is(err, ErrReaderStale) || !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("paused replay error = %v", err)
-	}
-	observer := access.observer.(*observed)
-	if !observer.has(StageReaderReplay, OutcomeDeadline) || observer.has(StageBusinessQuery, "") {
-		t.Fatal("replay deadline diagnostics missing or business SQL executed")
-	}
-	if _, err := access.reader.Exec("SELECT pg_wal_replay_resume()"); err != nil {
-		t.Fatal(err)
-	}
-	deadline, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	for {
-		rows, err := access.Reader().QueryContext(deadline, "SELECT marker_name FROM reader_theory.cross_scope_completion_upgrade_markers WHERE marker_name=$1", marker)
-		if err == nil {
-			if !rows.Next() {
-				t.Fatal(rows.Err())
-			}
-			var got string
-			if err := rows.Scan(&got); err != nil {
-				t.Fatal(err)
-			}
-			_ = rows.Close()
-			if got != marker {
-				t.Fatal(got)
-			}
-			break
+	for _, bad := range []string{"", "0", "-1", "18.7"} {
+		if _, err := parseServerVersionNum(bad); err == nil {
+			t.Fatalf("parseServerVersionNum(%q) accepted invalid input", bad)
 		}
-		if deadline.Err() != nil {
-			t.Fatal(err)
-		}
-		time.Sleep(20 * time.Millisecond)
+	}
+
+	okFn := func(context.Context, *pgconn.PgConn) error { return nil }
+	errA := errors.New("first")
+	errB := errors.New("second")
+	failA := func(context.Context, *pgconn.PgConn) error { return errA }
+	failB := func(context.Context, *pgconn.PgConn) error { return errB }
+
+	if validateThenValidate(nil, okFn) == nil || validateThenValidate(okFn, nil) == nil {
+		t.Fatal("validateThenValidate dropped non-nil validator")
+	}
+	if err := validateThenValidate(okFn, okFn)(t.Context(), nil); err != nil {
+		t.Fatalf("validateThenValidate(ok, ok) = %v", err)
+	}
+	if err := validateThenValidate(failA, okFn)(t.Context(), nil); !errors.Is(err, errA) {
+		t.Fatalf("validateThenValidate(failA, ok) = %v, want errA", err)
+	}
+	if err := validateThenValidate(okFn, failB)(t.Context(), nil); !errors.Is(err, errB) {
+		t.Fatalf("validateThenValidate(ok, failB) = %v, want errB", err)
+	}
+
+	if attestThenValidate(nil, okFn) == nil || attestThenValidate(okFn, nil) == nil {
+		t.Fatal("attestThenValidate dropped non-nil validator")
+	}
+	if err := attestThenValidate(okFn, okFn)(t.Context(), nil); err != nil {
+		t.Fatalf("attestThenValidate(ok, ok) = %v", err)
+	}
+	if err := attestThenValidate(failA, okFn)(t.Context(), nil); !errors.Is(err, errA) {
+		t.Fatalf("attestThenValidate(failA, ok) = %v, want errA", err)
+	}
+	if err := attestThenValidate(okFn, failB)(t.Context(), nil); !errors.Is(err, errB) {
+		t.Fatalf("attestThenValidate(ok, failB) = %v, want errB", err)
+	}
+
+	if err := (&Access{}).attestReaderMember(t.Context(), nil); err != nil {
+		t.Fatalf("nil attestor attestReaderMember = %v", err)
 	}
 }
 
@@ -391,23 +274,6 @@ func TestOpenRejectsFleetIdleBelowSnapshotWidthBeforeDial(t *testing.T) {
 	}
 }
 
-// TestAccessCheckpointRejectsFrozenIncarnation keeps the checkpoint's invariant
-// assertion: a checkpoint read on a connection whose incarnation differs from
-// the published writer identity is refused, and it raises no watermark.
-func TestAccessCheckpointRejectsFrozenIncarnation(t *testing.T) {
-	access := testAccess(t, "")
-	published := *access.lineage.identity()
-	published.incarnation = "0"
-	access.lineage.current.Store(&published)
-	before := access.lineage.watermark.Load()
-	if _, err := access.ContextWithCheckpoint(context.Background()); !errors.Is(err, ErrWrongTopology) {
-		t.Fatalf("changed writer incarnation accepted: %v", err)
-	}
-	if got := access.lineage.watermark.Load(); got != before {
-		t.Fatalf("rejected checkpoint raised watermark %X -> %X", before, got)
-	}
-}
-
 func TestAccessExpectedSystemIDAndCandidateFallback(t *testing.T) {
 	writerCandidates := os.Getenv("ESHU_READER_TEST_WRITER_CANDIDATES_DSN")
 	readerCandidates := os.Getenv("ESHU_READER_TEST_READ_CANDIDATES_DSN")
@@ -449,12 +315,7 @@ func TestAccessExpectedSystemIDAndCandidateFallback(t *testing.T) {
 	if got := access.writer.Stats().MaxOpenConnections + access.reader.Stats().MaxOpenConnections; got != 30 {
 		t.Fatalf("candidate pools cap=%d", got)
 	}
-	ctx, err := access.ContextWithCheckpoint(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got int
-	if err := access.Reader().QueryRowContext(ctx, "SELECT 3").Scan(&got); err != nil || got != 3 {
-		t.Fatalf("candidate read=%d err=%v", got, err)
+	if err := access.Ping(context.Background()); err != nil {
+		t.Fatalf("candidate ping err=%v", err)
 	}
 }

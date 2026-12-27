@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -134,7 +135,7 @@ func cloudResourceChangeEvidenceRecordFromRow(
 }
 
 func cloudResourceChangeTypeFromPayload(decoded map[string]any) (string, bool) {
-	switch strings.ToLower(strings.TrimSpace(coerceJSONString(decoded["change_type"]))) {
+	switch strings.ToLower(strings.TrimSpace(tfstate.CoerceJSONString(decoded["change_type"]))) {
 	case "created":
 		return "created", true
 	case "updated":
@@ -147,7 +148,7 @@ func cloudResourceChangeTypeFromPayload(decoded map[string]any) (string, bool) {
 }
 
 func cloudResourceChangeTimeFromPayload(decoded map[string]any) (time.Time, bool) {
-	raw := strings.TrimSpace(coerceJSONString(decoded["change_time"]))
+	raw := strings.TrimSpace(tfstate.CoerceJSONString(decoded["change_time"]))
 	if raw == "" {
 		return time.Time{}, false
 	}
@@ -159,7 +160,7 @@ func cloudResourceChangeTimeFromPayload(decoded map[string]any) (time.Time, bool
 }
 
 func boundedCloudResourceChangeString(value any) string {
-	out := strings.TrimSpace(coerceJSONString(value))
+	out := strings.TrimSpace(tfstate.CoerceJSONString(value))
 	if len(out) > maxCloudResourceChangeEvidenceString {
 		out = out[:maxCloudResourceChangeEvidenceString]
 	}

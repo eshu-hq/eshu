@@ -58,21 +58,9 @@ fixpoint loader only reaches Function-anchored cloud-action permission sinks, so
 these entries must remain unmatched until a real materializer and loader path
 can prove a finding rather than silently returning zero findings.
 
-### Content-hash discipline
-
-`SinkCatalogVersion()` returns a deterministic SHA-256 over the catalog. Any
-field change, including a `Provenance`-only edit, produces a new value, so a
-consumer that caches reachability findings against it can invalidate them.
-`sinkCatalogVersionGolden` pins the current value; the well-formedness test fails
-on an undeliberate edit, forcing a conscious version bump (the
-`taintModelVersion` discipline borrowed from GitNexus).
-
-No runtime consumer keys on the version today. Nothing persists it, and no
-API or MCP field returns it, so a bump invalidates nothing at runtime and
-changes only the pinned golden. The last bump was #6547, which repointed four
-`Provenance` paths stranded by the #6061 reducer package moves.
-`TestSinkCatalogProvenancePathsExist` now fails when a cited `.go` file does
-not exist, so the next move surfaces here rather than going stale silently.
+`TestSinkCatalogProvenancePathsExist` fails when a cited `.go` file in any
+spec's `Provenance` does not exist, so reducer package moves surface here
+rather than leaving audit paths stale silently (#6547).
 
 ## Taint source catalog (#2725)
 
@@ -137,7 +125,6 @@ backend; the package stays graph-free.
 - `SinkKind`, `Severity`, `SinkPredicate`, `SinkSpec` — the sink vocabulary.
 - `SinkCatalog()` / `GraphBackedSinkSpecs()` — defensive copies of sink specs.
 - `MatchSink(rel, targetLabel, targetProps)` — sink recognizer used by the tracer.
-- `SinkCatalogVersion()` — content hash of the sink catalog.
 - `SourceKind`, `SourceSpec`, `ExposureRank` — the source vocabulary.
 - `SourceCatalog()` — defensive copy of all source specs.
 - `ClassifySource(rootKinds)` — classify a function's root-kind tokens.
@@ -162,7 +149,6 @@ flowchart LR
 - **Conservative predicates** — a missing target property fails the predicate, so
   a non-internet or unlabeled CIDR block never qualifies as an internet sink.
 - **No fabrication** — non-graph-backed kinds are never matched.
-- **Deterministic** — `SinkCatalogVersion` is order-independent and stable.
 - **No graph access** — this package never runs Cypher or imports storage.
 
 ## Verification

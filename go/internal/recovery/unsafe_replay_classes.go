@@ -7,8 +7,9 @@ import (
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
-	"github.com/eshu-hq/eshu/go/internal/semanticqueue"
 )
+
+const statusUnsafePayload = "unsafe_payload"
 
 // unsafeReplayFailureClassGuidance is the one source of the durable
 // fact_work_items failure classes that must not be replayed blindly, each
@@ -24,8 +25,8 @@ var unsafeReplayFailureClassGuidance = buildUnsafeReplayFailureClassGuidance()
 
 func buildUnsafeReplayFailureClassGuidance() map[string]string {
 	classes := map[string]string{
-		string(failure.FailureClassInputInvalid):  "the work item failed input validation; replaying the same input will fail again. Fix or re-ingest the source, then refinalize the scope.",
-		string(semanticqueue.StatusUnsafePayload): "the payload was quarantined as unsafe; replaying could re-trigger the unsafe condition. Investigate the source before forcing a replay.",
+		string(failure.FailureClassInputInvalid): "the work item failed input validation; replaying the same input will fail again. Fix or re-ingest the source, then refinalize the scope.",
+		statusUnsafePayload:                      "the payload was quarantined as unsafe; replaying could re-trigger the unsafe condition. Investigate the source before forcing a replay.",
 	}
 	for _, class := range failure.ManualReviewTriageClasses() {
 		if _, exists := classes[class]; exists {

@@ -10,22 +10,27 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/semanticqueue"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/status/semantic"
 	"github.com/eshu-hq/eshu/go/internal/status/shared"
 )
 
-// ObservabilitySnapshot returns audit-safe semantic extraction queue, budget,
-// and enablement aggregates for operator status surfaces.
-func (s SemanticExtractionQueueStore) ObservabilitySnapshot(
-	ctx context.Context,
-) (semantic.ExtractionStatus, error) {
-	if s.database == nil {
-		return semantic.ExtractionStatus{}, fmt.Errorf("semantic extraction queue store db is required")
-	}
-	return ReadSemanticExtractionObservability(ctx, s.database)
-}
+const (
+	semanticExtractionStatusPending             = "pending"
+	semanticExtractionStatusClaimed             = "claimed"
+	semanticExtractionStatusRetrying            = "retrying"
+	semanticExtractionStatusSucceeded           = "succeeded"
+	semanticExtractionStatusDeadLetter          = "dead_letter"
+	semanticExtractionStatusSkippedUnchanged    = "skipped_unchanged"
+	semanticExtractionStatusSkippedNoProvider   = "skipped_no_provider"
+	semanticExtractionStatusSkippedPolicy       = "skipped_policy"
+	semanticExtractionStatusSkippedBudget       = "skipped_budget"
+	semanticExtractionStatusUnsafePayload       = "unsafe_payload"
+	semanticExtractionStatusProviderUnavailable = "provider_unavailable"
+	semanticExtractionStatusStale               = "stale"
+
+	semanticExtractionBudgetStateExhausted = "exhausted"
+)
 
 // ReadSemanticExtractionObservability reads the redacted semantic-extraction
 // status snapshot for the status page. It stays exported because the status
@@ -161,34 +166,34 @@ func applySemanticExtractionQueueStatus(
 	status string,
 	count int,
 ) {
-	switch semanticqueue.Status(status) {
-	case semanticqueue.StatusPending:
+	switch status {
+	case semanticExtractionStatusPending:
 		snapshot.Pending += count
-	case semanticqueue.StatusClaimed:
+	case semanticExtractionStatusClaimed:
 		snapshot.Claimed += count
-	case semanticqueue.StatusRetrying:
+	case semanticExtractionStatusRetrying:
 		snapshot.Retrying += count
-	case semanticqueue.StatusSucceeded:
+	case semanticExtractionStatusSucceeded:
 		snapshot.Succeeded += count
-	case semanticqueue.StatusDeadLetter:
+	case semanticExtractionStatusDeadLetter:
 		snapshot.DeadLetter += count
-	case semanticqueue.StatusSkippedNoProvider:
+	case semanticExtractionStatusSkippedNoProvider:
 		snapshot.Skipped += count
 		snapshot.NoProvider += count
-	case semanticqueue.StatusSkippedPolicy:
+	case semanticExtractionStatusSkippedPolicy:
 		snapshot.Skipped += count
 		snapshot.PolicyDenied += count
-	case semanticqueue.StatusSkippedBudget:
+	case semanticExtractionStatusSkippedBudget:
 		snapshot.Skipped += count
 		snapshot.BudgetExhausted += count
-	case semanticqueue.StatusUnsafePayload:
+	case semanticExtractionStatusUnsafePayload:
 		snapshot.Unsafe += count
-	case semanticqueue.StatusProviderUnavailable:
+	case semanticExtractionStatusProviderUnavailable:
 		snapshot.ProviderUnavailable += count
-	case semanticqueue.StatusSkippedUnchanged:
+	case semanticExtractionStatusSkippedUnchanged:
 		snapshot.Skipped += count
 		snapshot.Unchanged += count
-	case semanticqueue.StatusStale:
+	case semanticExtractionStatusStale:
 		snapshot.Stale += count
 	}
 }
@@ -206,8 +211,8 @@ func applySemanticExtractionBudget(
 	snapshot.Budget.ActualCostMicros += row.actualCostMicros
 	snapshot.Budget.RemainingTokens += row.remainingTokens
 	snapshot.Budget.RemainingCostMicros += row.remainingCostMicros
-	if row.budgetState == semanticqueue.BudgetStateExhausted ||
-		semanticqueue.Status(row.status) == semanticqueue.StatusSkippedBudget {
+	if row.budgetState == semanticExtractionBudgetStateExhausted ||
+		row.status == semanticExtractionStatusSkippedBudget {
 		snapshot.Budget.Exhausted += count
 	}
 	snapshot.Budget.DecisionCounts = append(snapshot.Budget.DecisionCounts,

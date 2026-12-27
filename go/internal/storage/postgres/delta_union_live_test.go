@@ -315,7 +315,7 @@ func TestFactStoreReadDeltaUnionActiveLive(t *testing.T) {
 	if len(snapshot.Deltas) != 1 {
 		t.Fatalf("deltas = %d, want 1 (the active gen-live-delta)", len(snapshot.Deltas))
 	}
-	expected := goldengate.AssembleDeltaUnionExpectations(snapshot.Rows, snapshot.Deltas)
+	expected := assembleDeltaUnionExpectationsForTest(snapshot)
 	if len(expected) != 1 {
 		t.Fatalf("expectations = %d, want 1", len(expected))
 	}
@@ -334,7 +334,7 @@ func TestFactStoreReadDeltaUnionActiveLive(t *testing.T) {
 	// The ACTIVE Entity flag executes per content_entity row: only
 	// function/Function rows flag, so an AND-to-OR slip that flags the
 	// Module row reads back here.
-	byStableKey := make(map[string]goldengate.DeltaUnionActiveRow, len(snapshot.Rows))
+	byStableKey := make(map[string]DeltaUnionActiveRow, len(snapshot.Rows))
 	for _, row := range snapshot.Rows {
 		byStableKey[row.StableKey] = row
 	}
@@ -352,6 +352,30 @@ func TestFactStoreReadDeltaUnionActiveLive(t *testing.T) {
 	if modRow.Entity {
 		t.Fatalf("content_entity:mod Entity = %v, want false (Module rows must not flag)", modRow.Entity)
 	}
+}
+
+func assembleDeltaUnionExpectationsForTest(snapshot DeltaUnionActiveSnapshot) []goldengate.DeltaUnionExpectation {
+	rows := make([]goldengate.DeltaUnionActiveRow, len(snapshot.Rows))
+	for i, row := range snapshot.Rows {
+		rows[i] = goldengate.DeltaUnionActiveRow(row)
+	}
+	deltas := make(map[string]goldengate.DeltaUnionDeltaPaths, len(snapshot.Deltas))
+	for scopeID, paths := range snapshot.Deltas {
+		var chain []goldengate.DeltaUnionChainLink
+		if len(paths.Chain) > 0 {
+			chain = make([]goldengate.DeltaUnionChainLink, len(paths.Chain))
+			for i, link := range paths.Chain {
+				chain[i] = goldengate.DeltaUnionChainLink(link)
+			}
+		}
+		deltas[scopeID] = goldengate.DeltaUnionDeltaPaths{
+			BaselineCommit: paths.BaselineCommit,
+			Changed:        paths.Changed,
+			Deleted:        paths.Deleted,
+			Chain:          chain,
+		}
+	}
+	return goldengate.AssembleDeltaUnionExpectations(rows, deltas)
 }
 
 // A superseded base with a retention prune event refuses even though its row

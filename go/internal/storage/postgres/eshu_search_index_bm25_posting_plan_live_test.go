@@ -12,10 +12,7 @@ import (
 	"testing"
 	"time"
 
-	indexstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index"
-
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
-	"github.com/eshu-hq/eshu/go/internal/searchretrieval"
+	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 )
 
 // TestEshuSearchIndexBM25PostingLookupUsesCoveringIndexLive proves the
@@ -41,15 +38,16 @@ func TestEshuSearchIndexBM25PostingLookupUsesCoveringIndexLive(t *testing.T) {
 	createBM25PostingProofSchema(t, ctx, conn)
 	seedBM25PostingProofRows(t, ctx, conn)
 
-	search := indexstore.EshuSearchIndexSearch{
-		ScopeID: "scope-bm25-posting",
-		RepoID:  "repo-bm25-posting",
-		Query:   "alpha",
-		Anchor:  searchretrieval.Anchor{Kind: searchretrieval.ScopeKindRepo, ID: "repo-bm25-posting"},
-		Limit:   31,
+	search := bm25TestSearch{
+		ScopeID:    "scope-bm25-posting",
+		RepoID:     "repo-bm25-posting",
+		Query:      "alpha",
+		AnchorKind: bm25AnchorRepo,
+		AnchorID:   "repo-bm25-posting",
+		Limit:      31,
 	}
-	terms, termKeys := indexstore.SortedSearchIndexTerms(searchhybrid.QueryTerms(search.Query))
-	query, args := indexstore.BuildEshuSearchIndexQuery(search, terms, termKeys)
+	terms, termKeys := sortedBM25TestTerms(searchdocs.QueryTerms(search.Query))
+	query, args := buildBM25TestQuery(search, terms, termKeys)
 	plan := explainBM25PostingProof(t, ctx, conn, query, args...)
 	assertBM25PostingProofIndexOnly(t, plan)
 
@@ -64,7 +62,8 @@ func TestEshuSearchIndexBM25PostingLookupUsesCoveringIndexLive(t *testing.T) {
 	}
 
 	serviceSearch := search
-	serviceSearch.Anchor = searchretrieval.Anchor{Kind: searchretrieval.ScopeKindService, ID: "svc-payments"}
+	serviceSearch.AnchorKind = bm25AnchorService
+	serviceSearch.AnchorID = "svc-payments"
 	serviceResult := searchBM25PartitionProof(t, ctx, conn, serviceSearch)
 	if len(serviceResult.Candidates) == 0 {
 		t.Fatal("BM25 posting proof returned no candidates for the service anchor")

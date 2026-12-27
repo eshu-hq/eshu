@@ -6,7 +6,7 @@ package main
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 // TestIngesterWiringCarriesBackendCallerLabels proves the ingester's #10102
@@ -24,8 +24,8 @@ func TestIngesterWiringCarriesBackendCallerLabels(t *testing.T) {
 		t.Parallel()
 
 		store := newIngesterIngestionStore(nil, nil, nil)
-		if store.TerraformBackendCaller != postgres.TerraformBackendCallerIngester {
-			t.Fatalf("TerraformBackendCaller = %q, want %q", store.TerraformBackendCaller, postgres.TerraformBackendCallerIngester)
+		if store.TerraformBackendCaller != pgtfstate.TerraformBackendCallerIngester {
+			t.Fatalf("TerraformBackendCaller = %q, want %q", store.TerraformBackendCaller, pgtfstate.TerraformBackendCallerIngester)
 		}
 	})
 
@@ -33,8 +33,8 @@ func TestIngesterWiringCarriesBackendCallerLabels(t *testing.T) {
 		t.Parallel()
 
 		trigger := newIngesterConfigStateDriftTrigger(nil, nil, nil)
-		if trigger.Caller != postgres.TerraformBackendCallerIngester {
-			t.Fatalf("Caller = %q, want %q", trigger.Caller, postgres.TerraformBackendCallerIngester)
+		if trigger.Caller != pgtfstate.TerraformBackendCallerIngester {
+			t.Fatalf("Caller = %q, want %q", trigger.Caller, pgtfstate.TerraformBackendCallerIngester)
 		}
 	})
 }

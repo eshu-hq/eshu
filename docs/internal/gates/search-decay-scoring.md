@@ -4,9 +4,8 @@ Search decay scoring is ranking metadata for selected non-canonical evidence. It
 is not canonical graph truth, an API/MCP response contract, or a default runtime
 search feature.
 
-The contract lives in `go/internal/searchdecay`. It gives issue #418 a bounded
-policy and observation shape before live retrieval adapters or telemetry
-exporters use decay scores.
+The decay policy and observation contract was prototyped for issue #418
+and later retired from the Go tree alongside the benchmark-only search stack.
 
 ## Eligible Evidence
 
@@ -92,7 +91,7 @@ high-cardinality values as metric labels.
 Focused package gate:
 
 ```bash
-cd go && go test ./internal/searchdecay ./internal/searchbench ./internal/searchdocs -count=1
+cd go && go test ./internal/searchdocs -count=1
 ```
 
 Docs changes must also pass:

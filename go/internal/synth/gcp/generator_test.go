@@ -17,8 +17,8 @@ import (
 // a byte-identical v1 cassette across repeated runs of the same seed — the
 // acceptance criterion issue #4581 leads with. This is the first test written
 // (TDD): it must fail before Generate exists / before determinism is wired,
-// then pass once the generator canonicalizes its output the same way
-// go/internal/replay/recorder does.
+// then pass once the generator canonicalizes its output through
+// replay.Canonicalize.
 func TestGenerateIsByteIdenticalForSameSeed(t *testing.T) {
 	optsA := Options{Seed: 42, ProjectID: "synth-project", ResourceCount: 12}
 	optsB := Options{Seed: 42, ProjectID: "synth-project", ResourceCount: 12}

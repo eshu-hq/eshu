@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
+	"github.com/eshu-hq/eshu/go/internal/searchembed"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -66,7 +66,7 @@ type Builder struct {
 	Documents DocumentStore
 	Metadata  MetadataStore
 	Values    ValueStore
-	Embedder  searchhybrid.Embedder
+	Embedder  searchembed.Embedder
 	// DocumentAllowed gates hosted/provider builds per source document. Nil
 	// means every document in the already-bounded scope is allowed.
 	DocumentAllowed func(postgres.EshuSearchDocumentRow) bool
@@ -334,7 +334,7 @@ func vectorMetadataIdentity(row postgres.EshuSearchVectorMetadata) string {
 }
 
 func (b Builder) embed(ctx context.Context, doc searchdocs.Document) ([]float64, string, error) {
-	vector, err := b.Embedder.Embed(ctx, searchhybrid.DocumentText(doc))
+	vector, err := b.Embedder.Embed(ctx, searchdocs.DocumentText(doc))
 	if err != nil {
 		return nil, FailureClassEmbedder, err
 	}
@@ -382,7 +382,7 @@ func embeddingContentHash(row postgres.EshuSearchDocumentRow) string {
 	if hash := strings.TrimSpace(row.ContentHash); hash != "" {
 		return hash
 	}
-	return searchhybrid.DocumentContentHash(row.Document)
+	return searchdocs.DocumentContentHash(row.Document)
 }
 
 func (b Builder) validate(req BuildRequest) error {

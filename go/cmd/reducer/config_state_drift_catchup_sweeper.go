@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -59,7 +60,7 @@ func newConfigStateDriftCatchUpSweeper(db *sql.DB, instruments *telemetry.Instru
 				Queue:       intents,
 				DB:          execQ,
 				Instruments: instruments,
-				Caller:      postgres.TerraformBackendCallerReducer,
+				Caller:      pgtfstate.TerraformBackendCallerReducer,
 			},
 			Instruments: instruments,
 		},

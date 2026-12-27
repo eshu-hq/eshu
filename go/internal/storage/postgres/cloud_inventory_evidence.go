@@ -252,7 +252,7 @@ func cloudInventoryRecordFromRow(
 
 	resourceType := strings.TrimSpace(mapping.fixedResourceType)
 	if resourceType == "" && mapping.resourceTypeKey != "" {
-		resourceType = strings.TrimSpace(coerceJSONString(decoded[mapping.resourceTypeKey]))
+		resourceType = strings.TrimSpace(tfstate.CoerceJSONString(decoded[mapping.resourceTypeKey]))
 	}
 	return reducercloudinventory.CloudInventoryRecord{
 		Provider:     mapping.provider,
@@ -282,7 +282,7 @@ func cloudInventoryRecordAttributes(mapping cloudInventorySourceFactMapping, dec
 	if mapping.surfacesAttributes {
 		return boundedCloudInventoryAttributes(raw)
 	}
-	if allowlist, ok := mapping.resourceTypeAllowlists[strings.TrimSpace(coerceJSONString(decoded[mapping.resourceTypeKey]))]; ok {
+	if allowlist, ok := mapping.resourceTypeAllowlists[strings.TrimSpace(tfstate.CoerceJSONString(decoded[mapping.resourceTypeKey]))]; ok {
 		return allowlist.filter(raw)
 	}
 	if mapping.attributeAllowlist != nil {
@@ -416,7 +416,7 @@ func cloudInventoryAllowlistScalarString(value any) (string, bool) {
 		s := strings.TrimSpace(v)
 		return s, s != ""
 	case bool, float64, int64, int, json.Number:
-		s := strings.TrimSpace(coerceJSONString(v))
+		s := strings.TrimSpace(tfstate.CoerceJSONString(v))
 		return s, s != ""
 	default:
 		return "", false

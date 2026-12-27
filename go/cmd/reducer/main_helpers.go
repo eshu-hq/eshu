@@ -37,6 +37,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/incident"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -293,7 +294,7 @@ func incidentRepositoryCorrelationWiring(database db.ExecQueryer, instruments *t
 	// driftOverlay routes the backend-anchor read through the shared
 	// delta-overlay helper (#10006) so a delta-active scope still
 	// resolves its owner.
-	driftOverlay := postgres.TerraformDriftOverlay{Store: postgres.NewFactStore(database).WithInstruments(instruments), Caller: postgres.TerraformBackendCallerReducer}
+	driftOverlay := postgres.TerraformDriftOverlay{Store: postgres.NewFactStore(database).WithInstruments(instruments), Caller: pgtfstate.TerraformBackendCallerReducer}
 	loader := incidentstore.PostgresAppliedPagerDutyServiceRoutingLoader{DB: database}
 	resolver := incidentstore.BackendRepositoryResolverAdapter{
 		Resolver: tfstatebackend.NewResolver(driftOverlay),

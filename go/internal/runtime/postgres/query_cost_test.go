@@ -183,7 +183,7 @@ func TestReaderQuerySignalProductionOTLPDelivery(t *testing.T) {
 	defer conn.Close()
 	ctx := trace.ContextWithRemoteSpanContext(t.Context(), fixture.parent)
 	ctx, span := fixture.tracer.Start(ctx, "request.query")
-	fixture.access.startReaderQuery(ctx, conn)
+	fixture.access.recordReaderQueryStart(ctx, captureReaderBackendIdentity(conn))
 	span.End()
 	fixture.flush(t)
 	fixture.checkDelivered(t, 0, 1, 1, 0, "")
@@ -234,7 +234,7 @@ func timedQueryCostPhase(t *testing.T, f *queryCostFixture, conn *sql.Conn, even
 		started := time.Now()
 		ctx, span := f.tracer.Start(parent, "request.query")
 		for range events {
-			f.access.startReaderQuery(ctx, conn)
+			f.access.recordReaderQueryStart(ctx, captureReaderBackendIdentity(conn))
 		}
 		span.End()
 		samples = append(samples, time.Since(started))

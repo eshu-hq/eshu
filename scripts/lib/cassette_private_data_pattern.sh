@@ -136,10 +136,9 @@ cassette_private_data_patterns() {
 	# Documentation account forms, shared by three alternatives: the AWS
 	# documentation account, zero-prefixed values, and repdigits. One digit is
 	# bracketed so this source line is not itself a 12-digit run.
-	# The fourth form, 0000 + 8 digits, is the reserved range record-mode
-	# pseudonymization (#6965 Phase 3, go/internal/replay/recordpseudo) mints
-	# accounts into; the recorder's Verify belt admits it only for accounts
-	# that run produced, so here it is a shape check on committed files.
+	# The fourth form, 0000 + 8 digits, is the reserved range pseudonymized
+	# recordings (#6965 Phase 3) mint accounts into; here it is a shape check
+	# on committed files.
 	doc_account='(?:12345678901[2]|0{11}[0-9]|([0-9])\1{11}|0000[0-9]{8})'
 	# Detection. One line per alternative, so the test mirror can delete each
 	# in turn and show the control go red.
@@ -243,16 +242,12 @@ cassette_private_data_patterns() {
 	# access identity principal arn:aws:iam::cloudfront:user/...): both are
 	# written by AWS, not by a customer. No other word is allowed.
 	_cpd_allow[arn]="^arn:aws(?:-[a-z]+)*:[a-z0-9-]*:[a-z0-9-]*:(?:|aws|\\*|cloudfront|${doc_account}):\$"
-	# A customer endpoint under amazonaws.com as record mode writes it: one or
-	# more h+10hex pseudonym labels, then only AWS-owned labels -- the region
-	# grammar or a host service word record mode keeps (awsHostServiceLabels
-	# in go/internal/replay/recordpseudo; a Go test pins these two lines to
-	# Verify's copy) -- then the single AWS-owned label directly under
-	# amazonaws.com. A raw customer label never fits. Here it is a shape
-	# check on committed files; the recorder's Verify belt also requires that
-	# the run produced the host. The same two lines feed the bare regional
-	# service endpoint branch above: with no h-label the shape is AWS-published
-	# whole, so Verify admits it unconditionally, like a service principal.
+	# A customer endpoint under amazonaws.com as pseudonymized recordings write
+	# it: one or more h+10hex pseudonym labels, then only AWS-owned labels --
+	# the region grammar or a known AWS host service word -- then the single
+	# AWS-owned label directly under amazonaws.com. A raw customer label never
+	# fits. The same two lines feed the bare regional service endpoint branch
+	# above: with no h-label the shape is AWS-published whole.
 	local aws_endpoint_region='(?:us|eu|ap|ca|sa|me|af|il|mx|cn)(?:-gov|-iso[a-z]?)?-(?:east|west|north|south|central|northeast|southeast|northwest|southwest)-[0-9]{1,2}'
 	local aws_endpoint_words='appsync-api|awsapprunner|cache|cloudfront|dkr|ecr|elasticbeanstalk|elb|es|execute-api|lambda-url|rds|s3|s3-website|sns|sqs|sts'
 	_cpd_allow[hostname]="(?i)^(?:(?:[a-z0-9-]+\\.)*(?:example|test|invalid|localhost)|(?:[a-z0-9-]+\\.)*example\\.(?:com|net|org)|github\\.com|gitlab\\.com|ghcr\\.io|registry\\.terraform\\.io|registry\\.npmjs\\.org|proxy\\.golang\\.org|console\\.cloud\\.google\\.com|google\\.cloud|microsoft\\.[a-z]+|slsa\\.dev|in-toto\\.io|kubernetes\\.io|app\\.kubernetes\\.io|argoproj\\.io|argocd\\.argoproj\\.io|us-docker\\.pkg\\.dev|nist\\.gov|www\\.cisa\\.gov|www\\.first\\.org|forum\\.playsms\\.org|mitre\\.org|nvd\\.nist\\.gov|packetstormsecurity\\.com|playsms\\.org|research\\.nccgroup\\.com|vuldb\\.com|www\\.youtube\\.com|[a-z0-9-]+\\.googleapis\\.com|[a-z0-9-]+\\.amazonaws\\.com|pods\\.eks\\.amazonaws\\.com|(?:${aws_endpoint_words})\\.(?:${aws_endpoint_region})\\.amazonaws\\.com|(?:h[0-9a-f]{10}\\.)+(?:(?:${aws_endpoint_region}|${aws_endpoint_words})\\.)*[a-z0-9-]+\\.amazonaws\\.com|${doc_account}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com|(?:[a-z0-9-]+\\.)*supply-chain-demo\\.internal|supply-chain-demo\\.pagerduty\\.internal|supply-chain-demo-project\\.iam\\.gserviceaccount\\.com|supply-chain-demo-project\\.uc\\.r\\.appspot\\.com|supplychaindemoacr\\.azurecr\\.io|supply-chain-demo\\.eastus\\.azurecontainerapps\\.io)\$"

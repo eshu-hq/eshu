@@ -81,10 +81,8 @@ var tierSingleMembershipWriters = map[string]bool{}
 
 // tierDynamicLabelAllowlist names "path:line" locations of a Go string
 // literal whose value is exactly "Tier" that is NOT a dynamic Cypher label
-// write. The one entry today is an AWS tag-key vocabulary list, not Cypher.
-var tierDynamicLabelAllowlist = map[string]bool{
-	"internal/replay/recordpseudo/walker.go:17": true,
-}
+// write. Empty today.
+var tierDynamicLabelAllowlist = map[string]bool{}
 
 // scanForTierWriters walks every non-_test.go file under go/cmd and
 // go/internal (the same driver as scanForNodeMergeThenCreate in

@@ -12,11 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	indexstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index"
-
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
-	"github.com/eshu-hq/eshu/go/internal/searchretrieval"
 )
 
 // TestEshuSearchIndexBM25ScoreStableAcrossPlansLive proves the persisted BM25
@@ -44,14 +40,15 @@ func TestEshuSearchIndexBM25ScoreStableAcrossPlansLive(t *testing.T) {
 	createBM25PostingProofSchema(t, ctx, conn)
 	seedBM25PlanStabilityRows(t, ctx, conn)
 
-	search := indexstore.EshuSearchIndexSearch{
-		ScopeID: "scope-bm25-plan",
-		RepoID:  "repo-bm25-plan",
-		Query:   "alpha beta gamma",
-		Anchor:  searchretrieval.Anchor{Kind: searchretrieval.ScopeKindRepo, ID: "repo-bm25-plan"},
-		Limit:   31,
+	search := bm25TestSearch{
+		ScopeID:    "scope-bm25-plan",
+		RepoID:     "repo-bm25-plan",
+		Query:      "alpha beta gamma",
+		AnchorKind: bm25AnchorRepo,
+		AnchorID:   "repo-bm25-plan",
+		Limit:      31,
 	}
-	terms, _ := indexstore.SortedSearchIndexTerms(searchhybrid.QueryTerms(search.Query))
+	terms, _ := sortedBM25TestTerms(searchdocs.QueryTerms(search.Query))
 	if len(terms) < 3 {
 		t.Fatalf("plan-stability query tokenized to %d terms, want at least 3", len(terms))
 	}
@@ -102,10 +99,10 @@ func runBM25PlanStabilitySearch(
 	t *testing.T,
 	ctx context.Context,
 	conn *sql.Conn,
-	search indexstore.EshuSearchIndexSearch,
+	search bm25TestSearch,
 ) bm25PlanStabilityResult {
 	t.Helper()
-	result, err := indexstore.NewEshuSearchIndexStore(searchIndexSQLConn{conn: conn}).Search(ctx, search)
+	result, err := runBM25TestSearch(ctx, searchIndexSQLConn{conn: conn}, search)
 	if err != nil {
 		t.Fatalf("search BM25 plan stability: %v", err)
 	}

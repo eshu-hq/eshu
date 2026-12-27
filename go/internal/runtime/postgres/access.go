@@ -30,19 +30,28 @@ type Outcome string
 // Reader access stages identify the measured writer and reader operations.
 // Each value is a closed, low-cardinality telemetry dimension.
 const (
-	StageWriterCheckpoint Stage = "writer_checkpoint"
-	StageReaderBorrow     Stage = "reader_borrow"
-	StageReaderIdentity   Stage = "reader_identity"
-	StageReaderReplay     Stage = "reader_replay"
-	// StageReaderStaleness times the standby's own replay-age probe on the
-	// unfenced stale path. Unlike the replay fence it takes no writer
-	// checkpoint; a deferral is recorded by family on the stale counter.
-	StageReaderStaleness Stage = "reader_staleness"
-	StageBusinessQuery   Stage = "business_query"
+	StageReaderBorrow   Stage = "reader_borrow"
+	StageReaderIdentity Stage = "reader_identity"
+	StageReaderReplay   Stage = "reader_replay"
+	StageBusinessQuery  Stage = "business_query"
 	// StageTransactionControl times control SQL inside a guarded read
-	// transaction, such as the status snapshot's SET LOCAL jit = off. It is
-	// not a business query and never enters the per-request stage timings.
+	// transaction, such as SET LOCAL statement_timeout. It is not a business
+	// query and never enters the per-request stage timings.
 	StageTransactionControl Stage = "transaction_control"
+)
+
+var (
+	// ErrWrongTopology means a role, database, system identity, or primary
+	// history differs. It is the shared db.ErrWrongTopology so callers can
+	// classify it without importing this package.
+	ErrWrongTopology = db.ErrWrongTopology
+	// ErrReaderStale means replay did not reach the target LSN in time.
+	// It is the shared db.ErrReaderStale so callers can classify it without
+	// importing this package.
+	ErrReaderStale = db.ErrReaderStale
+	// ErrReaderUnavailable means reader acquisition, identity, or replay failed.
+	// It is the shared db.ErrReaderUnavailable.
+	ErrReaderUnavailable = db.ErrReaderUnavailable
 )
 
 // Reader access outcomes classify each observed stage without exposing an
@@ -77,29 +86,24 @@ type ContextObserver interface {
 	ObserveContext(ctx context.Context, role string, stage Stage, outcome Outcome, duration time.Duration)
 }
 
-// Access owns distinct writer and reader pools for one API or MCP process.
-// Writer is exposed for authorization, audit, and mutation paths; business
-// reads use Reader, which does not expose its underlying sql.DB.
+// Access owns distinct writer and reader pools for one runtime process.
+// Writer exposes the primary pool; ReadAtOrAfterLSN runs bounded LSN-fenced
+// read-only transactions on a streaming standby with primary fallback.
 type Access struct {
-	writer             *sql.DB
-	reader             *sql.DB
-	readerHasFallbacks bool
-	samePrimary        bool
-	replayTimeout      time.Duration
-	pingTimeout        time.Duration
+	writer        *sql.DB
+	reader        *sql.DB
+	samePrimary   bool
+	replayTimeout time.Duration
+	pingTimeout   time.Duration
 	// readRouting selects the reader routing mode. Off keeps every read on
-	// the writer-backed path and StaleReader defers.
+	// the primary writer pool; lsn-fenced admits LSN-fenced standby routing.
 	readRouting ReadRouting
 	// standbyStatementTimeout caps one LSN-fenced standby read statement.
 	standbyStatementTimeout time.Duration
 	// lsnWaitTimeout bounds standby WAL catchup polling in ReadAtOrAfterLSN.
-	lsnWaitTimeout time.Duration
-	// staleReplayBudget caps the standby replay age the stale reader
-	// serves; zero means DefaultStaleReplayBudget.
-	staleReplayBudget    time.Duration
+	lsnWaitTimeout       time.Duration
 	observer             Observer
 	lineage              *writerLineage
-	snapshotSetGate      chan struct{}
 	readerPermits        chan struct{}
 	querySequence        atomic.Int64
 	readerMembers        []physicalReaderMember
@@ -226,15 +230,10 @@ func Open(ctx context.Context, cfg Config, observer Observer) (*Access, error) {
 		reader.SetConnMaxLifetime(cfg.ConnMaxLifetime)
 		reader.SetConnMaxIdleTime(cfg.ConnMaxIdleTime)
 	}
-	budget := cfg.StaleReplayBudget
-	if budget <= 0 {
-		budget = DefaultStaleReplayBudget
-	}
-	access := &Access{writer: writer, reader: reader, readerMembers: members, readerInventoryCount: len(cfg.ReadMembers), readerHasFallbacks: len(readCfg.Fallbacks) > 0, samePrimary: cfg.SamePrimary, replayTimeout: cfg.ReplayTimeout, pingTimeout: cfg.PingTimeout, readRouting: cfg.ReadRouting, standbyStatementTimeout: cfg.StandbyStatementTimeout, lsnWaitTimeout: cfg.LSNWaitTimeout, staleReplayBudget: budget, observer: observer, lineage: lineage, snapshotSetGate: make(chan struct{}, 1), snapshotExport: exportQualification, logger: cfg.Logger, readerRoleAttestor: cfg.ReaderRoleAttestor}
+	access := &Access{writer: writer, reader: reader, readerMembers: members, readerInventoryCount: len(cfg.ReadMembers), samePrimary: cfg.SamePrimary, replayTimeout: cfg.ReplayTimeout, pingTimeout: cfg.PingTimeout, readRouting: cfg.ReadRouting, standbyStatementTimeout: cfg.StandbyStatementTimeout, lsnWaitTimeout: cfg.LSNWaitTimeout, observer: observer, lineage: lineage, snapshotExport: exportQualification, logger: cfg.Logger, readerRoleAttestor: cfg.ReaderRoleAttestor}
 	if access.logger == nil {
 		access.logger = slog.Default()
 	}
-	access.snapshotSetGate <- struct{}{}
 	if len(members) > 0 {
 		caps := make([]int, len(members))
 		for i := range members {
@@ -253,15 +252,7 @@ func Open(ctx context.Context, cfg Config, observer Observer) (*Access, error) {
 		_ = access.Close()
 		return nil, privateFailure(failureWriterPing, err)
 	}
-	readerPingCtx := pingCtx
-	if len(members) > 0 {
-		readerPingCtx, err = access.ContextWithCheckpoint(pingCtx)
-		if err != nil {
-			_ = access.Close()
-			return nil, privateFailure(failureReaderPing, err)
-		}
-	}
-	if err := access.pingReader(readerPingCtx); err != nil {
+	if err := access.pingReader(pingCtx); err != nil {
 		_ = access.Close()
 		return nil, privateFailure(failureReaderPing, err)
 	}
@@ -269,21 +260,8 @@ func Open(ctx context.Context, cfg Config, observer Observer) (*Access, error) {
 	return access, nil
 }
 
-// Writer returns the write-capable pool for authorization, audits, and writes.
+// Writer returns the write-capable pool for mutations and primary reads.
 func (a *Access) Writer() *sql.DB { return a.writer }
-
-// Reader returns guarded row, cursor, and snapshot reads without exposing a raw
-// pool. Native multi-host fallback DSNs do not advertise snapshot sets;
-// explicit direct-member fleets select one physical member per set.
-func (a *Access) Reader() db.ReadStore {
-	reader := fencedQueryer{access: a}
-	if a.readerHasFallbacks {
-		return snapshotlessReadStore{ReadStore: reader}
-	}
-	return reader
-}
-
-type snapshotlessReadStore struct{ db.ReadStore }
 
 // Stats reports the writer pool and aggregate reader-member pool state.
 func (a *Access) Stats() (writer, reader sql.DBStats) {
@@ -303,11 +281,7 @@ func (a *Access) Ping(ctx context.Context) error {
 		if err := a.writer.PingContext(bounded); err != nil {
 			return privateFailure(failureWriterPing, err)
 		}
-		checkpointCtx, err := a.ContextWithCheckpoint(bounded)
-		if err != nil {
-			return privateFailure(failureReaderPing, err)
-		}
-		return a.pingReader(checkpointCtx)
+		return a.pingReader(bounded)
 	}
 	if err := a.writer.PingContext(ctx); err != nil {
 		return privateFailure(failureWriterPing, err)
@@ -401,10 +375,8 @@ func readerOutcome(err error) Outcome {
 }
 
 // requestReaderStage maps the four guarded-reader stages to the per-request
-// accumulator's closed set. The writer checkpoint stage has no accumulator
-// slot: it runs before the reader fence and is not reader time. The
-// transaction control and staleness stages have none either: neither is a
-// business query.
+// accumulator's closed set. The transaction control stage is not a business
+// query and has no accumulator slot.
 func requestReaderStage(stage Stage) (db.ReaderStage, bool) {
 	switch stage {
 	case StageReaderBorrow:

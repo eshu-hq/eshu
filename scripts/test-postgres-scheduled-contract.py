@@ -211,8 +211,6 @@ class PostgresScheduledContractTests(unittest.TestCase):
          "ESHU_CLOUDFLARE_STORE_PROOF_DSN", (1, 2)),
         ("terraform_catalog", "storage/postgres/terraform/catalog",
          "ESHU_TERRAFORM_CATALOG_PROOF_DSN", (1, 2)),
-        ("deploy_config", "storage/postgres/deploy/config",
-         "ESHU_POSTGRES_TEST_DSN", (1, 2)),
         ("kubernetes_objects", "storage/postgres/kubernetes",
          "ESHU_KUBERNETES_LIVE_OBJECTS_STORE_PROOF_DSN", (1, 7)),
         ("observability_assets", "storage/postgres/observabilityassets",

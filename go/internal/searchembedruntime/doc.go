@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package searchembedruntime selects the semantic-search embedder used by
-// Eshu runtimes.
+// Package searchembedruntime selects the semantic-search embedder and
+// VectorRetrievalMode used by Eshu runtimes.
 //
 // The package keeps API, MCP, and reducer wiring on one profile-selection
 // contract. It preserves explicit local hash overrides, supports Compose

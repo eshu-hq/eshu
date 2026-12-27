@@ -5,7 +5,7 @@
 `searchembedprovider` owns governed hosted embedding adapters for curated
 search documents. It lets reducer vector builds and API/MCP query embedding use
 the same approved provider profile without placing hosted traffic inside the
-local-only `searchembed` or pure retrieval `searchhybrid` packages.
+local-only `searchembed` package.
 
 ## Ownership boundary
 
@@ -17,7 +17,7 @@ canonical graph truth, or ANN retrieval.
 
 ## Exported surface
 
-- `Embedder` - provider-backed implementation of the `searchhybrid.Embedder`
+- `Embedder` - provider-backed implementation of the `searchembed.Embedder`
   port.
 - `New` - validates a semantic provider profile and constructs an embedder.
 

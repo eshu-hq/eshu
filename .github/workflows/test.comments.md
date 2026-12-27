@@ -356,12 +356,11 @@ Original lines 525–527.
 Original lines 531–536.
 
 ```yaml
-      # go/internal/replay/recorder and go/cmd/collector-aws-cloud run the
-      # committed private-data gate library (scripts/lib/
-      # cassette_private_data_pattern.sh) in-process, and it shells out to rg.
-      # The library reports a missing rg as a broken scan (exit 127) and the
-      # tests fail on it rather than skip (#6987 review), so this lane needs
-      # ripgrep exactly as go-core does.
+      # Gate scripts and Go tests that invoke the committed private-data gate
+      # library (scripts/lib/cassette_private_data_pattern.sh) shell out to rg.
+      # The library reports a missing rg as a broken scan (exit 127) and fails
+      # closed rather than skipping (#6987 review), so this lane needs ripgrep
+      # exactly as go-core does.
 ```
 
 ## Comment group 24

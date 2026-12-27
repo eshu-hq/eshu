@@ -62,14 +62,6 @@ func (a *Access) readerQueryStartObserver(ctx context.Context) readerQueryStartO
 	return observer
 }
 
-func (a *Access) startReaderQuery(ctx context.Context, conn *sql.Conn) {
-	observer := a.readerQueryStartObserver(ctx)
-	if observer == nil {
-		return
-	}
-	observer.recordReaderQueryStart(ctx, a.querySequence.Add(1), captureReaderBackendIdentity(conn))
-}
-
 func (a *Access) recordReaderQueryStart(ctx context.Context, identity readerBackendIdentity) {
 	observer := a.readerQueryStartObserver(ctx)
 	if observer == nil {

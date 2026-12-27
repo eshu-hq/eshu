@@ -120,8 +120,6 @@ non_gate_workflows:
     reason: "release-binary build/publish; PR compile coverage is the go-build gate via test.yml"
   - file: deploy-root-docs.yml
     reason: "docs site deploy, not a PR gate"
-  - file: refresh-cassettes.yml
-    reason: "dormant opt-in label/manual cassette refresh scaffold (no in-tree record pilot remains after satellite extraction #8852/#8859; kept as live pull_request labeled fixture), not a PR gate"
   - file: refresh-eol-snapshot.yml
     reason: "monthly/manual endoflife.date vendored snapshot refresh PR automation, not a PR gate"
   - file: refresh-terraform-schemas.yml
@@ -132,8 +130,6 @@ non_gate_workflows:
     reason: "daily/manual seeded exploratory traversal of the Console feature map against the mock API (#12039); the PR path runs the fixed-seed harness via the console-verify-harness gate in frontend.yml"
   - file: ci-census.yml
     reason: "daily CI cost census telemetry (#8617); reports run counts, cancelled share, and duration percentiles to a job summary, posts no merge-relevant status"
-  - file: seed-publish.yml
-    reason: "dispatch-only #8877 seed image publish (buildx provenance+SBOM, push, in-image smoke, digest output); never a PR or main-push acceptance gate"
   - file: live-postgres-readiness.yml
     reason: "4-hourly/manual deep PostgreSQL readiness EXPLAIN & correctness proofs; moved off per-PR and per-push main runs to eliminate CI burn and broken-window advisory noise"
   - file: reducer-contention-gate.yml

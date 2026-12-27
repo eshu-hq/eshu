@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
+	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -34,7 +34,7 @@ func TestBuilderBatchesUpsertsPerPageInsteadOfPerDocument(t *testing.T) {
 			GenerationID: "gen-active",
 			Document:     doc,
 		})
-		vectors[searchhybrid.DocumentText(doc)] = []float64{float64(i), 0}
+		vectors[searchdocs.DocumentText(doc)] = []float64{float64(i), 0}
 	}
 	store := &recordingDocumentStore{rows: docs}
 	values := &recordingVectorValueStore{}
@@ -99,7 +99,7 @@ func TestBuilderUsesPendingVectorDocumentsWhenAvailable(t *testing.T) {
 		if i >= 3 {
 			pendingDocs = append(pendingDocs, row)
 		}
-		vectors[searchhybrid.DocumentText(doc)] = []float64{float64(i), 0}
+		vectors[searchdocs.DocumentText(doc)] = []float64{float64(i), 0}
 	}
 	store := &recordingPendingDocumentStore{recordingDocumentStore: recordingDocumentStore{
 		rows:        activeDocs,
@@ -160,7 +160,7 @@ func TestBuilderReportsSplitPhaseTimings(t *testing.T) {
 	values := &recordingVectorValueStore{}
 	metadata := &recordingVectorMetadataStore{}
 	embedder := &recordingEmbedder{dims: 2, vectors: map[string][]float64{
-		searchhybrid.DocumentText(doc): {1, 0},
+		searchdocs.DocumentText(doc): {1, 0},
 	}}
 
 	result, err := Builder{
@@ -214,8 +214,8 @@ func TestBuilderDedupesDuplicateDocumentIDsWithinOnePage(t *testing.T) {
 	values := &recordingVectorValueStore{}
 	metadata := &recordingVectorMetadataStore{}
 	embedder := &recordingEmbedder{dims: 2, vectors: map[string][]float64{
-		searchhybrid.DocumentText(first):  {1, 0},
-		searchhybrid.DocumentText(second): {0, 1},
+		searchdocs.DocumentText(first):  {1, 0},
+		searchdocs.DocumentText(second): {0, 1},
 	}}
 
 	result, err := Builder{

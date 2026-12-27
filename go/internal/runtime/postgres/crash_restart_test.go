@@ -77,13 +77,13 @@ func crashUnderLoad(t *testing.T, access *Access, container string) string {
 	// of WAL buffers before the kill lands.
 	stopLoad()
 	wg.Wait()
-	checked, err := access.ContextWithCheckpoint(context.Background())
-	if err != nil {
+	var insertLSN string
+	if err := access.Writer().QueryRowContext(context.Background(), "SELECT pg_current_wal_insert_lsn()::text").Scan(&insertLSN); err != nil {
 		t.Fatal(err)
 	}
 	docker(t, "kill", "-s", "KILL", container)
 	docker(t, "start", container)
-	return checked.Value(checkpointKey{}).(checkpoint).lsn
+	return insertLSN
 }
 
 // crashLostInsertLSN reports, through an independent connection, whether the

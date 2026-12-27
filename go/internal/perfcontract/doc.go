@@ -20,12 +20,13 @@
 // from the documented token.
 //
 // Honesty boundary: this is a CONTRACT gate, not a runtime measurement. Whether a
-// given build actually meets a threshold is a separate question. The hybrid
-// local-deterministic accuracy/latency bars are measured by their own hermetic
-// gate (go/internal/searchbench); the rest — cold start, reducer bulk-write, the
-// reducer claim-latency budget, and the git-collector full-corpus envelope —
-// require the operator/remote validation run on consistent hardware and are
-// marked EnforcementOperatorGated. This package guarantees the numbers an
+// given build actually meets a threshold is a separate question. All thresholds
+// in this package — cold start, reducer bulk-write, the reducer claim-latency
+// budget, the git-collector full-corpus envelope, and the hybrid retrieval
+// bars (whose retired in-tree searchbench harness no longer runs in CI) — are
+// marked EnforcementOperatorGated. `EnforcementHermeticGate` remains available
+// for packages such as `internal/ifa` whose load/saturation checks run
+// hermetically in CI. This package guarantees the numbers an
 // operator measures against are real, present, and consistent with the code; it
 // does not fabricate a measurement that hermetic CI cannot take.
 package perfcontract

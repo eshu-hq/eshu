@@ -53,24 +53,10 @@ func openFailureSite(err error) string {
 		return "writer-ping"
 	case failureReaderPing:
 		return "reader-ping"
-	case failureWriterCheckpoint:
-		return "writer-checkpoint"
 	case failureReaderBorrow:
 		return "reader-borrow"
 	case failureReaderIdentity:
 		return "reader-identity"
-	case failureReaderReplay:
-		return "reader-replay"
-	case failureReaderQuery:
-		return "reader-query"
-	case failureReaderRows:
-		return "reader-rows"
-	case failureSnapshotBegin:
-		return "snapshot-begin"
-	case failureSnapshotTerminal:
-		return "snapshot-terminal"
-	case failureRawBytes:
-		return "raw-bytes"
 	case failurePoolClose:
 		return "pool-close"
 	default:

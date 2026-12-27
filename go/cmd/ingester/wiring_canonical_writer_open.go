@@ -19,6 +19,7 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -148,7 +149,7 @@ func decorateIngesterCanonicalWriter(
 		// delta-overlay helper (#10006).
 		ingesterTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
 			Store:  postgres.NewFactStore(database).WithInstruments(instruments),
-			Caller: postgres.TerraformBackendCallerIngester,
+			Caller: pgtfstate.TerraformBackendCallerIngester,
 		})},
 	).WithTerraformStateConfigMatchResolver(
 		ingesterTerraformStateConfigMatchResolver{driver: driver, databaseName: databaseName},

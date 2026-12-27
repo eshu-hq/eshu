@@ -20,10 +20,8 @@
 //
 //   - The cloud-sink catalog (sink_catalog.go): the closed set of sink kinds and
 //     the graph relationship + target label that qualifies a node as reaching
-//     each kind. SinkCatalogVersion content-hashes the catalog, Provenance
-//     included, so every curated edit is a deliberate, pinned version bump that
-//     a findings cache can key on (the taintModelVersion discipline). No
-//     runtime consumer keys on it yet.
+//     each kind, with Provenance paths pinned by tests back to the materializer
+//     that authors each qualifying edge.
 //
 //   - The taint-source catalog (source_catalog.go): the closed set of
 //     untrusted-input entry points, classified from the parser's existing

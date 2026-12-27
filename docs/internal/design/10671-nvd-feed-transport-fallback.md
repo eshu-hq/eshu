@@ -316,7 +316,7 @@ not surface as a time-anomaly alert; R6 two attempts of one window
 converge under fencing; R7 streaming benchmark with a 256 MiB RSS target, and R7b
 a wall-clock and RSS test scanning the 2026 year file and the full 25-file set; R8 telemetry gate; R9
 product-path representative prefers a scored row; R10 CVE List additive reads;
-R11 `cvelist_shard.go` accounting (facts are records times 1 + refs); R12 dormant
+R11 retired CVE List shard accounting (facts are records times 1 + refs); R12 dormant
 year file accepted; R13 guard trips (fixture record dated after `M0`); R14 horizon uses `M1`; R15 stale-seed hole
 routes to the API.
 
@@ -347,7 +347,7 @@ Follow-ups, all filed under epic #9209:
   picks a scored observation, not rank alone (R9). The reducer rank (`cve_list`
   5 above `nvd` 6) stays as is; the owner's CNA-first severity decision is
   recorded here, not pre-empted, and a change to it needs its own ruling.
-- F. [eshu#10718](https://github.com/eshu-hq/eshu/issues/10718): `cvelist_shard.go`
+- F. [eshu#10718](https://github.com/eshu-hq/eshu/issues/10718): retired CVE List shard
   accounting (R11). The supersession notes on #9872 and #9961 are in this PR.
 - G. Added by the 2026-11-16 seed-scan ruling (R7b is now measured, M12):
   [collector#204](https://github.com/eshu-hq/eshu-collector-vulnerability-intelligence/issues/204)

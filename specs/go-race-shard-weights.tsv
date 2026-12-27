@@ -22,7 +22,6 @@ github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog	69.12
 github.com/eshu-hq/eshu/go/internal/storage/cypher	68.84
 github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts	55.33
 github.com/eshu-hq/eshu/go/internal/testutil/postgresproof	48.84
-github.com/eshu-hq/eshu/go/internal/workflow/parity/contention	47.28
 github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core	43.85
 github.com/eshu-hq/eshu/go/internal/collector/extensionhost	36.70
 github.com/eshu-hq/eshu/go/internal/graph/anchor	34.14
@@ -43,7 +42,6 @@ github.com/eshu-hq/eshu/go/internal/telemetry	17.30
 github.com/eshu-hq/eshu/go/cmd/bootstrap-index	16.50
 github.com/eshu-hq/eshu/go/internal/facts	15.72
 github.com/eshu-hq/eshu/go/internal/devcmd/pr-watch	15.08
-github.com/eshu-hq/eshu/go/internal/replay/recordpseudo	14.42
 github.com/eshu-hq/eshu/go/cmd/tagged-vet-cache	14.18
 github.com/eshu-hq/eshu/go/internal/parser/nuget	13.72
 github.com/eshu-hq/eshu/go/internal/collector/document/media/whispercpp	12.96

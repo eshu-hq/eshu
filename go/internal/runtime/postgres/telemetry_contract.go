@@ -24,11 +24,6 @@ const (
 	// no reader target was qualified, by closed reason (no_declaration or
 	// undeclared_build).
 	MetricReaderSnapshotExportDenials = "eshu_dp_postgres_reader_snapshot_export_denials_total"
-	// MetricReaderStaleDeferrals counts unfenced stale reads refused because
-	// the routing mode is off, the target is not a standby, the standby
-	// never replayed, or the standby was past the replay budget, by closed
-	// family (audits today).
-	MetricReaderStaleDeferrals = "eshu_dp_postgres_reader_stale_deferrals_total"
 	// MetricReaderLSNFencedDecisions counts LSN-fenced standby read routing
 	// decisions (#11938) by closed decision (standby_hit, fallback_lsn_lag,
 	// fallback_40001, fallback_error, disabled).
@@ -45,7 +40,6 @@ const (
 	readerAttributeState         = "state"
 	readerAttributeMemberOrdinal = "member_ordinal"
 	readerAttributeReason        = "reason"
-	readerAttributeFamily        = "family"
 	readerAttributeDecision      = "decision"
 	readerUnknown                = "unknown"
 	readerAccessSpanName         = "postgres.reader_access"
@@ -55,21 +49,4 @@ const (
 	readerQueryRoleKey           = "postgres.role"
 	readerQueryIdentityKey       = "postgres.backend.identity"
 	readerQuerySequenceKey       = "postgres.query.sequence"
-)
-
-// StatusSnapshotSpanName identifies the bounded, one-transaction status read.
-const StatusSnapshotSpanName = "postgres.status_snapshot"
-
-const (
-	statusSnapshotPhaseKey   = "phase"
-	statusSnapshotOutcomeKey = "outcome"
-	// statusSnapshotJITKey reports the PostgreSQL JIT setting the status
-	// transaction ran with. It is set only after SET LOCAL jit = off succeeds,
-	// so an operator can tell a JIT-free status read from one that failed
-	// before the read phase (#7009).
-	statusSnapshotJITKey = "jit"
-	// statusSnapshotJITOff is the only value of statusSnapshotJITKey.
-	statusSnapshotJITOff = "off"
-	// statusSnapshotPhaseJIT is the phase value while the JIT setting is applied.
-	statusSnapshotPhaseJIT = "jit"
 )

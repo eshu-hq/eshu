@@ -387,10 +387,7 @@ progress, so an upgrade with already-present vectors does not wait on the
 no-progress backoff between batches. The seeder runs after schema apply and
 before the SearchVectorBuildRunner starts, gated on the same condition that
 wires the runner (disabled when vectors are off). The runner
-uses the versioned scope-state store (`EshuSearchVectorScopeStateStore`)
-instead of the retired corpus-wide `EshuSearchVectorPendingStore`, which is
-retained only as the equivalence-test reference and is no longer wired into
-any runtime path.
+uses the versioned scope-state store (`EshuSearchVectorScopeStateStore`).
 
 Default wiring guard: `go test ./cmd/reducer -run
 TestProductionWiringConsumesCapabilityDefaults -count=1` asserts that
@@ -452,7 +449,7 @@ The direct process contract includes `eshu-reducer --version` and
   `NewSharedIntentStore`, `NewGraphProjectionPhaseStateStore`,
   `NewGraphProjectionPhaseRepairQueueStore`, `NewGenerationRetentionStore`,
   `NewAdmissionDecisionStore`, `NewReducerGraphDrain`,
-  `NewEshuSearchVectorPendingStore`, all fact/relationship stores
+  `NewEshuSearchVectorScopeStateStore`, all fact/relationship stores
 - `internal/storage/cypher` — `InstrumentedExecutor`, `NewEdgeWriter`,
   `NewOrphanSweepStore`
 - `internal/runtime` — `OpenPostgres`, `LoadGraphBackend`, retry policy

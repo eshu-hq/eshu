@@ -15,9 +15,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
-	"github.com/eshu-hq/eshu/go/internal/searchretrieval"
-	indexstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
@@ -142,7 +139,7 @@ func TestGenerationRetentionLateTermsWriterLeavesASweptInvisibleOrphanLive(t *te
 	// The late writer: its generation row is gone, its terms land anyway.
 	for _, term := range []string{"zebra", "quokka"} {
 		execRetentionSeed(t, ctx, database, `INSERT INTO eshu_search_index_terms (scope_id, generation_id, document_id, term_key, term, term_frequency)
-VALUES ($1, $2, 'doc-pruned', $3, $4, 7)`, scopeID, prunedID, searchhybrid.TermKey(term), term)
+VALUES ($1, $2, 'doc-pruned', $3, $4, 7)`, scopeID, prunedID, searchdocs.TermKey(term), term)
 	}
 	census, err := indexretention.TakeCensus(ctx, SQLDB{DB: database})
 	if err != nil {
@@ -152,12 +149,15 @@ VALUES ($1, $2, 'doc-pruned', $3, $4, 7)`, scopeID, prunedID, searchhybrid.TermK
 		t.Fatalf("census after the late write = %v, want one terms orphan and no documents orphan", census.OrphanGenerations)
 	}
 
-	reader := indexstore.NewEshuSearchIndexStore(SQLDB{DB: database})
-	search := indexstore.EshuSearchIndexSearch{
-		ScopeID: scopeID, RepoID: repoID, Query: "zebra quokka", Limit: 10,
-		Anchor: searchretrieval.Anchor{Kind: searchretrieval.ScopeKindRepo, ID: repoID},
+	search := bm25TestSearch{
+		ScopeID:    scopeID,
+		RepoID:     repoID,
+		Query:      "zebra quokka",
+		AnchorKind: bm25AnchorRepo,
+		AnchorID:   repoID,
+		Limit:      10,
 	}
-	found, err := reader.Search(ctx, search)
+	found, err := runBM25TestSearch(ctx, SQLDB{DB: database}, search)
 	if err != nil {
 		t.Fatalf("Search() error = %v", err)
 	}
@@ -165,7 +165,7 @@ VALUES ($1, $2, 'doc-pruned', $3, $4, 7)`, scopeID, prunedID, searchhybrid.TermK
 		t.Fatalf("Search() candidates = %+v, want only doc-active: an orphan posting must not be read", found.Candidates)
 	}
 	search.Query = "quokka"
-	if found, err = reader.Search(ctx, search); err != nil || len(found.Candidates) != 0 {
+	if found, err = runBM25TestSearch(ctx, SQLDB{DB: database}, search); err != nil || len(found.Candidates) != 0 {
 		t.Fatalf("Search(quokka) = %d candidates, %v; want none: only the orphan carries that term", len(found.Candidates), err)
 	}
 
@@ -197,5 +197,5 @@ VALUES ($1, $2, $3, $3, $4, $5, $6::jsonb, 10, now())`,
 	execRetentionSeed(t, ctx, database, `INSERT INTO eshu_search_index_stats (scope_id, generation_id, document_count, average_document_length, updated_at)
 VALUES ($1, $2, 1, 10, now())`, scopeID, generationID)
 	execRetentionSeed(t, ctx, database, `INSERT INTO eshu_search_index_terms (scope_id, generation_id, document_id, term_key, term, term_frequency)
-VALUES ($1, $2, $3, $4, $5, 3)`, scopeID, generationID, documentID, searchhybrid.TermKey(term), term)
+VALUES ($1, $2, $3, $4, $5, 3)`, scopeID, generationID, documentID, searchdocs.TermKey(term), term)
 }

@@ -90,13 +90,8 @@ func TestAccessForeignWriterFirstFallsBackToFrozenPrimary(t *testing.T) {
 	if selectedID != expectedID {
 		t.Fatal("business query reached foreign writer")
 	}
-	req, err := access.ContextWithCheckpoint(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var value int
-	if err := access.Reader().QueryRowContext(req, "SELECT 17").Scan(&value); err != nil || value != 17 {
-		t.Fatalf("guarded read=%d err=%v", value, err)
+	if err := access.Ping(ctx); err != nil {
+		t.Fatalf("ping err=%v", err)
 	}
 	t.Log("reachable foreign first writer was rejected; business SQL ran on the expected primary")
 }

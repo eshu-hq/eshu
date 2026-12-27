@@ -189,25 +189,6 @@ func TestWriterLineageWatermarkIsAMonotonicMax(t *testing.T) {
 	}
 }
 
-func TestWriterLineageCheckpointAssertsPublishedIdentity(t *testing.T) {
-	lineage, base := testLineage(t)
-	point := checkpoint{systemID: base.systemID, database: base.database, incarnation: "999"}
-	if err := lineage.checkpointTopology(point, "0/FFFF"); !errors.Is(err, ErrWrongTopology) || lineage.watermark.Load() != 1000 {
-		t.Fatalf("foreign-incarnation checkpoint = %v watermark=%d", err, lineage.watermark.Load())
-	}
-	point.incarnation = base.incarnation
-	if err := lineage.checkpointTopology(point, "1/0"); err != nil || lineage.watermark.Load() != 1<<32 {
-		t.Fatalf("checkpoint = %v watermark=%X", err, lineage.watermark.Load())
-	}
-	if err := lineage.checkpointTopology(point, "bogus"); err == nil || errors.Is(err, ErrWrongTopology) {
-		t.Fatalf("malformed flush = %v", err)
-	}
-	lineage.latched.Store(true)
-	if err := lineage.checkpointTopology(point, "2/0"); !errors.Is(err, ErrWrongTopology) {
-		t.Fatalf("latched checkpoint = %v", err)
-	}
-}
-
 func TestParseLineageAndLSN(t *testing.T) {
 	observed, err := parseLineage("0000000A0000000200000003", "2/3000060")
 	if err != nil || observed.timeline != "0000000A" || observed.flush != 2<<32|0x3000060 {

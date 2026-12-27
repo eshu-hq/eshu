@@ -91,7 +91,6 @@ JOB_STEPS = {
         "Create fresh cloudflare database", "Run cloudflare proofs",
         "Create fresh tfstate database", "Run tfstate proofs",
         "Create fresh terraform_catalog database", "Run terraform_catalog proofs",
-        "Create fresh deploy_config database", "Run deploy_config proofs",
         "Create fresh ssmhost database", "Run ssmhost proofs",
         "Create fresh kubernetes_objects database", "Run kubernetes_objects proofs",
         "Create fresh observability_assets database", "Run observability_assets proofs",

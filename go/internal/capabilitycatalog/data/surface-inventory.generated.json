@@ -2780,11 +2780,6 @@
     },
     {
       "category": "command",
-      "name": "audit-preflight",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
       "name": "bootstrap-data-plane",
       "readiness": "implemented"
     },
@@ -2816,11 +2811,6 @@
     {
       "category": "command",
       "name": "collector-media-import",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
-      "name": "collector-synth-zero",
       "readiness": "implemented"
     },
     {

@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -56,7 +57,7 @@ const (
 func newActivationObligationIngestionStore(database db.ExecQueryer, instruments *telemetry.Instruments) postgres.IngestionStore {
 	ingestion := postgres.NewIngestionStore(database)
 	ingestion.Instruments = instruments
-	ingestion.TerraformBackendCaller = postgres.TerraformBackendCallerReducer
+	ingestion.TerraformBackendCaller = pgtfstate.TerraformBackendCallerReducer
 	return ingestion
 }
 

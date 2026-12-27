@@ -13,10 +13,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/semantic"
 )
 
-func TestSemanticExtractionQueueStoreObservabilitySnapshotAggregatesRedactedRows(t *testing.T) {
+func TestReadSemanticExtractionObservabilityAggregatesRedactedRows(t *testing.T) {
 	t.Parallel()
 
-	updatedAt := semanticQueueStorageTime().Add(2 * time.Minute)
+	updatedAt := time.Date(2026, time.June, 9, 4, 2, 0, 0, time.UTC)
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{
 			rows: [][]any{
@@ -44,11 +44,9 @@ func TestSemanticExtractionQueueStoreObservabilitySnapshotAggregatesRedactedRows
 			},
 		}},
 	}
-	store := semanticstore.NewSemanticExtractionQueueStore(db)
-
-	snapshot, err := store.ObservabilitySnapshot(context.Background())
+	snapshot, err := semanticstore.ReadSemanticExtractionObservability(context.Background(), db)
 	if err != nil {
-		t.Fatalf("ObservabilitySnapshot() error = %v, want nil", err)
+		t.Fatalf("ReadSemanticExtractionObservability() error = %v, want nil", err)
 	}
 
 	if got, want := snapshot.Queue.Total, 4; got != want {
@@ -100,7 +98,7 @@ func TestSemanticExtractionQueueStoreObservabilitySnapshotAggregatesRedactedRows
 		"response_text",
 	} {
 		if strings.Contains(query, forbidden) {
-			t.Fatalf("ObservabilitySnapshot query exposes %q:\n%s", forbidden, query)
+			t.Fatalf("ReadSemanticExtractionObservability query exposes %q:\n%s", forbidden, query)
 		}
 	}
 	for _, want := range []string{
@@ -113,7 +111,7 @@ func TestSemanticExtractionQueueStoreObservabilitySnapshotAggregatesRedactedRows
 		"failure_class",
 	} {
 		if !strings.Contains(query, want) {
-			t.Fatalf("ObservabilitySnapshot query missing %q:\n%s", want, query)
+			t.Fatalf("ReadSemanticExtractionObservability query missing %q:\n%s", want, query)
 		}
 	}
 }
@@ -125,4 +123,47 @@ func namedCountValue(rows []shared.NamedCount, name string) int {
 		}
 	}
 	return 0
+}
+
+func TestBootstrapDefinitionsIncludeSemanticExtractionQueue(t *testing.T) {
+	t.Parallel()
+
+	defs := BootstrapDefinitions()
+	if len(defs) != len(orderedBootstrapDefinitionNames) {
+		t.Fatalf("BootstrapDefinitions() len = %d, want %d", len(defs), len(orderedBootstrapDefinitionNames))
+	}
+	var semanticQueue Definition
+	for _, def := range defs {
+		if def.Name == "semantic_extraction_jobs" {
+			semanticQueue = def
+			break
+		}
+	}
+	if semanticQueue.Name == "" {
+		t.Fatal("semantic_extraction_jobs definition missing")
+	}
+	for _, want := range []string{
+		"CREATE TABLE IF NOT EXISTS semantic_extraction_jobs",
+		"job_id TEXT PRIMARY KEY",
+		"work_item_id TEXT NOT NULL",
+		"source_id_hash TEXT NOT NULL",
+		"chunk_id_hash TEXT NOT NULL",
+		"status TEXT NOT NULL",
+		"provider_profile_id TEXT NULL",
+		"budget_metadata JSONB NOT NULL DEFAULT '{}'::jsonb",
+		"semantic_extraction_jobs_scope_generation_status_idx",
+		"semantic_extraction_jobs_fingerprint_idx",
+		"semantic_extraction_jobs_claim_idx",
+		"semantic_extraction_jobs_provider_claim_idx",
+	} {
+		if !strings.Contains(semanticQueue.SQL, want) {
+			t.Fatalf("semantic_extraction_jobs SQL missing %q", want)
+		}
+	}
+	if strings.Contains(semanticQueue.SQL, "source_id TEXT") ||
+		strings.Contains(semanticQueue.SQL, "chunk_id TEXT") ||
+		strings.Contains(semanticQueue.SQL, "prompt_text") ||
+		strings.Contains(semanticQueue.SQL, "response_text") {
+		t.Fatalf("semantic queue schema stores raw source identifiers or prompt bodies:\n%s", semanticQueue.SQL)
+	}
 }

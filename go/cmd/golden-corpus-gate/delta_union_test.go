@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -27,7 +28,7 @@ func (s *stubDeltaUnionGraphFiles) DeltaUnionRepoFiles(_ context.Context, repoID
 
 func deltaUnionPhaseSnapshot() pgstatus.DeltaUnionActiveSnapshot {
 	return pgstatus.DeltaUnionActiveSnapshot{
-		Rows: []gg.DeltaUnionActiveRow{
+		Rows: []pgstatus.DeltaUnionActiveRow{
 			{
 				RepoID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-base", GenerationStatus: "superseded",
 				Kind: "file", StableKey: "file:repo-1:keep.go", Path: "keep.go",
@@ -45,7 +46,7 @@ func deltaUnionPhaseSnapshot() pgstatus.DeltaUnionActiveSnapshot {
 				Kind: "file", StableKey: "file:repo-1:x.go", Path: "x.go",
 			},
 		},
-		Deltas: map[string]gg.DeltaUnionDeltaPaths{
+		Deltas: map[string]pgstatus.DeltaUnionDeltaPaths{
 			"scope-1": {BaselineCommit: "commit-a", Changed: []string{"keep.go", "x.go"}, Deleted: []string{"w.go"}},
 		},
 	}
@@ -83,7 +84,7 @@ func TestEvaluateDeltaUnionSnapshotMismatchFails(t *testing.T) {
 // phase issues no read for such scopes.
 func TestEvaluateDeltaUnionSnapshotNonDeltaSkips(t *testing.T) {
 	snapshot := pgstatus.DeltaUnionActiveSnapshot{
-		Rows: []gg.DeltaUnionActiveRow{
+		Rows: []pgstatus.DeltaUnionActiveRow{
 			{
 				RepoID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-full", GenerationStatus: "active",
 				Kind: "file", StableKey: "file:repo-1:config.yaml", Path: "config.yaml",
@@ -120,7 +121,7 @@ func TestEvaluateDeltaUnionSnapshotNonDeltaSkips(t *testing.T) {
 // still passes the phase.
 func TestEvaluateDeltaUnionSnapshotIgnoresNonFunctionEntities(t *testing.T) {
 	snapshot := pgstatus.DeltaUnionActiveSnapshot{
-		Rows: []gg.DeltaUnionActiveRow{
+		Rows: []pgstatus.DeltaUnionActiveRow{
 			{
 				RepoID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-base", GenerationStatus: "superseded",
 				Kind: "file", StableKey: "file:repo-1:other.go", Path: "other.go",
@@ -138,7 +139,7 @@ func TestEvaluateDeltaUnionSnapshotIgnoresNonFunctionEntities(t *testing.T) {
 				Kind: "file", StableKey: "file:repo-1:keep.go", Path: "keep.go",
 			},
 		},
-		Deltas: map[string]gg.DeltaUnionDeltaPaths{
+		Deltas: map[string]pgstatus.DeltaUnionDeltaPaths{
 			"scope-1": {BaselineCommit: "commit-a", Changed: []string{"keep.go"}},
 		},
 	}
@@ -172,5 +173,63 @@ func TestDeltaUnionPhaseRegistered(t *testing.T) {
 	}
 	if needsSnapshot(map[string]bool{"delta-union": true}) {
 		t.Fatal("pure -phase=delta-union must skip the snapshot load")
+	}
+}
+
+func TestDeltaUnionBoundaryStructsMatchPostgres(t *testing.T) {
+	t.Parallel()
+
+	assertStructFields := func(name string, a, b reflect.Type) {
+		t.Helper()
+		if a.NumField() != b.NumField() {
+			t.Fatalf("%s field count mismatch: %s has %d, %s has %d", name, a, a.NumField(), b, b.NumField())
+		}
+		for i := 0; i < a.NumField(); i++ {
+			fa, fb := a.Field(i), b.Field(i)
+			if fa.Name != fb.Name {
+				t.Fatalf("%s field %d name mismatch: %s vs %s", name, i, fa.Name, fb.Name)
+			}
+			if fa.Type.Kind() != fb.Type.Kind() {
+				t.Fatalf("%s.%s kind mismatch: %s vs %s", name, fa.Name, fa.Type, fb.Type)
+			}
+		}
+	}
+
+	assertStructFields("DeltaUnionActiveRow", reflect.TypeOf(pgstatus.DeltaUnionActiveRow{}), reflect.TypeOf(gg.DeltaUnionActiveRow{}))
+	assertStructFields("DeltaUnionChainLink", reflect.TypeOf(pgstatus.DeltaUnionChainLink{}), reflect.TypeOf(gg.DeltaUnionChainLink{}))
+	assertStructFields("DeltaUnionDeltaPaths", reflect.TypeOf(pgstatus.DeltaUnionDeltaPaths{}), reflect.TypeOf(gg.DeltaUnionDeltaPaths{}))
+}
+
+func TestEvaluateDeltaUnionSnapshotForwardsIncrementalChain(t *testing.T) {
+	t.Parallel()
+
+	snapshot := pgstatus.DeltaUnionActiveSnapshot{
+		Rows: []pgstatus.DeltaUnionActiveRow{
+			{RepoID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-full", GenerationStatus: "superseded", Kind: "file", StableKey: "file:base.go", Path: "base.go"},
+			{RepoID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-full", GenerationStatus: "superseded", Kind: "file", StableKey: "file:removed.go", Path: "removed.go"},
+			{RepoID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-d1", GenerationStatus: "superseded", IsDelta: true, Kind: "file", StableKey: "file:d1.go", Path: "d1.go"},
+			{RepoID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-d2", GenerationStatus: "active", IsDelta: true, Kind: "file", StableKey: "file:d2.go", Path: "d2.go"},
+		},
+		Deltas: map[string]pgstatus.DeltaUnionDeltaPaths{
+			"scope-1": {
+				BaselineCommit: "commit-a",
+				Changed:        []string{"d2.go"},
+				Deleted:        []string{"removed.go"},
+				Chain: []pgstatus.DeltaUnionChainLink{
+					{GenerationID: "gen-d1", Changed: []string{"d1.go"}},
+					{GenerationID: "gen-d2", Changed: []string{"d2.go"}, Deleted: []string{"removed.go"}},
+				},
+			},
+		},
+	}
+	var r Report
+	graph := &stubDeltaUnionGraphFiles{files: map[string]map[string]int64{
+		"repo-1": {"base.go": 0, "d1.go": 0, "d2.go": 0},
+	}}
+	if err := evaluateDeltaUnionSnapshot(context.Background(), snapshot, graph, &r); err != nil {
+		t.Fatalf("evaluate() error = %v, want nil", err)
+	}
+	if r.Failed() {
+		t.Fatalf("report failed for multi-link chain, want pass: %+v", r)
 	}
 }

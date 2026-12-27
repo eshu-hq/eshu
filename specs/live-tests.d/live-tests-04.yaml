@@ -353,10 +353,6 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/container_image_identity_ack_array_theory_live_test.go
-    tag: perf5854_ack
-    class: scheduled
-    reason: slow or environment-bound by nature (perf/SLO/theory); runs in the scheduled live lane, not blocking
   - file: go/internal/storage/postgres/container_image_identity_ack_attempt_fencing_live_test.go
     tag: ~
     class: verified_scheduled
@@ -377,14 +373,6 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/container_image_identity_ack_fixed_schema_performance_live_test.go
-    tag: perf5854_ack
-    class: scheduled
-    reason: slow or environment-bound by nature (perf/SLO/theory); runs in the scheduled live lane, not blocking
-  - file: go/internal/storage/postgres/container_image_identity_ack_legacy_performance_live_test.go
-    tag: perf5854_ack
-    class: scheduled
-    reason: slow or environment-bound by nature (perf/SLO/theory); runs in the scheduled live lane, not blocking
   - file: go/internal/storage/postgres/container_image_identity_ack_ordering_helpers_postgres_live_test.go
     tag: ~
     class: scheduled
@@ -394,40 +382,16 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/container_image_identity_ack_performance_helpers_live_test.go
-    tag: perf5854_ack
-    class: scheduled
-    reason: slow or environment-bound by nature (perf/SLO/theory); runs in the scheduled live lane, not blocking
-  - file: go/internal/storage/postgres/container_image_identity_ack_performance_live_test.go
-    tag: perf5854_ack
-    class: scheduled
-    reason: slow or environment-bound by nature (perf/SLO/theory); runs in the scheduled live lane, not blocking
   - file: go/internal/storage/postgres/container_image_identity_claim_epoch_fencing_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/container_image_identity_claim_fixed_schema_performance_live_test.go
-    tag: perf5854_ack
-    class: scheduled
-    reason: slow or environment-bound by nature (perf/SLO/theory); runs in the scheduled live lane, not blocking
-  - file: go/internal/storage/postgres/container_image_identity_claim_latch_performance_live_test.go
-    tag: perf5854_ack
-    class: scheduled
-    reason: slow or environment-bound by nature (perf/SLO/theory); runs in the scheduled live lane, not blocking
   - file: go/internal/storage/postgres/container_image_identity_claim_latch_service_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/container_image_identity_claim_legacy_performance_helpers_live_test.go
-    tag: perf5854_ack
-    class: scheduled
-    reason: slow or environment-bound by nature (perf/SLO/theory); runs in the scheduled live lane, not blocking
-  - file: go/internal/storage/postgres/container_image_identity_claim_performance_helpers_live_test.go
-    tag: perf5854_ack
-    class: scheduled
-    reason: slow or environment-bound by nature (perf/SLO/theory); runs in the scheduled live lane, not blocking
   - file: go/internal/storage/postgres/container_image_identity_claim_trigger_live_test.go
     tag: ~
     class: verified_scheduled
@@ -479,10 +443,6 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/container_image_identity_marker_lock_performance_live_test.go
-    tag: perf5854_ack
-    class: scheduled
-    reason: slow or environment-bound by nature (perf/SLO/theory); runs in the scheduled live lane, not blocking
   - file: go/internal/storage/postgres/container_image_identity_support_facts_postgres_live_test.go
     tag: ~
     class: scheduled

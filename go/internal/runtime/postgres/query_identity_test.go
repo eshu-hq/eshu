@@ -141,12 +141,22 @@ func (*queryIdentityConn) BeginTx(context.Context, driver.TxOptions) (driver.Tx,
 	return queryIdentityTx{}, nil
 }
 
+func (*queryIdentityConn) ExecContext(context.Context, string, []driver.NamedValue) (driver.Result, error) {
+	return driver.ResultNoRows, nil
+}
+
 func (c *queryIdentityConn) QueryContext(_ context.Context, statement string, args []driver.NamedValue) (driver.Rows, error) {
 	if strings.Contains(statement, "pg_control_system()") {
 		if c.spy.starts != 0 {
 			return nil, errors.New("identity query followed a business start event")
 		}
-		return &queryIdentityRows{columns: []string{"read_only", "recovery", "system_id", "database", "server_version", "server_version_num"}, values: []driver.Value{"on", false, "7", "eshu", "18.7", int64(180007)}}, nil
+		return &queryIdentityRows{columns: []string{"read_only", "recovery", "system_id", "database", "server_version", "server_version_num"}, values: []driver.Value{"on", true, "7", "eshu", "18.7", int64(180007)}}, nil
+	}
+	if strings.Contains(statement, "pg_last_wal_replay_lsn()") {
+		if c.spy.starts != 0 {
+			return nil, errors.New("replay probe followed a business start event")
+		}
+		return &queryIdentityRows{columns: []string{"in_recovery", "caught_up"}, values: []driver.Value{true, true}}, nil
 	}
 	if statement != "SELECT $1::int" || len(args) != 1 || args[0].Value != int64(42) || c.spy.starts != 1 {
 		return nil, fmt.Errorf("business query or start order changed: statement=%q args=%v starts=%d", statement, args, c.spy.starts)
@@ -175,44 +185,31 @@ func (r *queryIdentityRows) Next(dest []driver.Value) error {
 	return nil
 }
 
-func TestGuardedReaderEmitsStartBeforeUnchangedBusinessSQL(t *testing.T) {
-	for _, snapshot := range []bool{false, true} {
-		t.Run(fmt.Sprint("snapshot=", snapshot), func(t *testing.T) {
-			spy := &queryStartSpy{}
-			pool := sql.OpenDB(queryIdentityConnector{spy: spy})
-			defer pool.Close()
-			access := &Access{reader: pool, observer: spy, samePrimary: true, replayTimeout: time.Second, lineage: newWriterLineage(physicalIdentity{systemID: "7", database: "eshu"}, lineageObservation{}, nil)}
-			ctx := context.WithValue(t.Context(), checkpointKey{}, checkpoint{owner: access, systemID: "7", database: "eshu"})
-			var rows db.Rows
-			var err error
-			if snapshot {
-				tx, beginErr := access.Reader().BeginReadOnlySnapshot(ctx)
-				if beginErr != nil {
-					t.Fatal(beginErr)
-				}
-				defer tx.Rollback()
-				rows, err = tx.QueryContext(ctx, "SELECT $1::int", 42)
-			} else {
-				rows, err = access.Reader().QueryContext(ctx, "SELECT $1::int", 42)
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer rows.Close()
-			if !rows.Next() {
-				t.Fatal("missing business row")
-			}
-			var value int
-			if err := rows.Scan(&value); err != nil {
-				t.Fatal(err)
-			}
-			if !snapshot && spy.checks != 1 {
-				t.Fatalf("observer checks=%d, want once per ordinary query", spy.checks)
-			}
-			if value != 42 || spy.starts != 1 {
-				t.Fatalf("value=%d starts=%d", value, spy.starts)
-			}
-		})
+func TestLSNFencedReaderEmitsStartBeforeUnchangedBusinessSQL(t *testing.T) {
+	spy := &queryStartSpy{}
+	pool := sql.OpenDB(queryIdentityConnector{spy: spy})
+	defer pool.Close()
+	access := &Access{
+		writer: pool, reader: pool, observer: spy, replayTimeout: time.Second,
+		readRouting: ReadRoutingLSNFenced, lsnWaitTimeout: time.Second,
+		lineage: newWriterLineage(physicalIdentity{systemID: "7", database: "eshu"}, lineageObservation{}, nil),
+	}
+	var value int
+	if err := access.ReadAtOrAfterLSN(t.Context(), "0/10", func(ctx context.Context, q db.Queryer) error {
+		rows, err := q.QueryContext(ctx, "SELECT $1::int", 42)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		if !rows.Next() {
+			return errors.New("missing business row")
+		}
+		return rows.Scan(&value)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if value != 42 || spy.starts != 1 {
+		t.Fatalf("value=%d starts=%d", value, spy.starts)
 	}
 }
 
@@ -301,7 +298,7 @@ func TestReaderQueryIdentityMatchesOneNativeLease(t *testing.T) {
 		t.Fatal("create reader fixture observer")
 	}
 	request, parent := traces.Tracer("test").Start(ctx, "request")
-	(&Access{observer: observer}).startReaderQuery(request, conn)
+	(&Access{observer: observer}).recordReaderQueryStart(request, captureReaderBackendIdentity(conn))
 	parent.End()
 	spans := exporter.GetSpans()
 	if len(spans) != 1 || len(spans[0].Events) != 1 {

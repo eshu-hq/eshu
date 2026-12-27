@@ -377,7 +377,7 @@ func multiCloudObservedRowFromRow(
 			return multiCloudObservedRow{}, false
 		}
 	}
-	resourceType := strings.TrimSpace(coerceJSONString(decoded[multiCloudResourceTypeKey(factKind)]))
+	resourceType := strings.TrimSpace(tfstate.CoerceJSONString(decoded[multiCloudResourceTypeKey(factKind)]))
 	tags := coerceStringTags(multiCloudTagsFromPayload(decoded))
 	attributesPayload, _ := decoded["attributes"].(map[string]any)
 	resource := &cloudruntime.ResourceRow{

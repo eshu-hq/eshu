@@ -34,10 +34,9 @@ MARKDOWN_LINE_CAP_TSV="${MARKDOWN_LINE_CAP_TSV:-$(cd "$(dirname "${BASH_SOURCE[0
 # mdcap_skip_path is true (exit 0) if the repo-relative path is NOT a Markdown
 # file this gate governs. That is
 # anything outside go/ and docs/, anything that is not *.md, and anything under a
-# vendor, testdata, generated, or hidden path segment. go/**/testdata/*.md
-# really exists (go/cmd/audit-preflight/testdata carries fixture Markdown
-# whose length is an input to a test, not a document a human reads), so the
-# testdata skip is load-bearing, not defensive.
+# vendor, testdata, generated, or hidden path segment. Fixture Markdown under
+# go/**/testdata/*.md is test input whose length is driven by test cases rather
+# than a human-authored doc, so the testdata skip is load-bearing, not defensive.
 mdcap_skip_path() {
 	local path="$1" seg
 	case "${path}" in

@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -118,7 +119,7 @@ func cloudIdentityPolicyEvidenceRecordFromRow(
 }
 
 func boundedIdentityPolicyString(value any) string {
-	text := strings.TrimSpace(coerceJSONString(value))
+	text := strings.TrimSpace(tfstate.CoerceJSONString(value))
 	if len(text) <= maxCloudIdentityPolicyEvidenceFieldLength {
 		return text
 	}

@@ -32,6 +32,9 @@ func TestUnsafeReplayFailureClassesPinnedToSourceConstants(t *testing.T) {
 	if !sort.StringsAreSorted(got) {
 		t.Fatalf("list %v is not sorted", got)
 	}
+	if _, ok := guidance["unsafe_payload"]; !ok {
+		t.Fatal(`unsafe_payload must remain registered in UnsafeReplayFailureClassGuidance`)
+	}
 	for _, retryable := range []string{"supply_chain_impact_fanout_failed", "reducer_handler_timeout", "dependency_unavailable"} {
 		if _, unsafe := guidance[retryable]; unsafe {
 			t.Fatalf("retryable class %q must not be unsafe", retryable)

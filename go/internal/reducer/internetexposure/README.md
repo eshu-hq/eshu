@@ -79,9 +79,7 @@ Cypher node writers live under `internal/storage/cypher`.
   dialect-safe Cypher on both upsert and retract (clearing both to `null` when
   both component tiers are `null`). Phase 2 indirect exposure projects only
   `:CloudResource` nodes and never fabricates `aws_ecr_image` `:CloudResource`
-  rows; cross-scope ECR `:ContainerImage` (`oci-descriptor://...`) exposure
-  derivation (`DeriveECRImageExposure`, `DeriveECRImageExposures`) lives in
-  `go/internal/security/exposure` for Wave 3 (`#12458`).
+  rows.
 - `EC2InternetExposureMaterializationDomainDefinition`,
   `S3InternetExposureMaterializationDomainDefinition` — the root exposure
   registry (`defaults_additive_domains_cloud_posture.go`)

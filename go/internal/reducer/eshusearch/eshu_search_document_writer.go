@@ -16,7 +16,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -472,7 +471,7 @@ func eshuSearchDocumentPayload(write EshuSearchDocumentWrite, doc searchdocs.Doc
 		"scope_id":       strings.TrimSpace(write.ScopeID),
 		"generation_id":  strings.TrimSpace(write.GenerationID),
 		"fact_id":        factID,
-		"content_hash":   searchhybrid.DocumentContentHash(doc),
+		"content_hash":   searchdocs.DocumentContentHash(doc),
 		"document_id":    strings.TrimSpace(doc.ID),
 		"repo_id":        strings.TrimSpace(doc.RepoID),
 		"source_kind":    string(doc.SourceKind),

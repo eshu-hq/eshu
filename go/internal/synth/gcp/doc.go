@@ -14,8 +14,8 @@
 // gcp_collection_warning, gcp_dns_record, gcp_iam_policy_observation),
 // encodes each payload through the real sdk/go/factschema Encode* seam so
 // every generated payload is schema-valid by construction, and
-// canonicalizes the result through replay.Canonicalize with the same
-// options go/internal/replay/recorder applies to a live-recorded cassette.
+// canonicalizes the result through replay.Canonicalize using
+// replay.DefaultCanonicalOptions.
 // The same Options.Seed always yields byte-identical output.
 //
 // The package fails closed on any fact kind with no entry in

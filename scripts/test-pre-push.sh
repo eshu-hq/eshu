@@ -306,6 +306,7 @@ case_j_out="$(
 	go_dir="${temp_root}/case-j/go"
 	mkdir -p "${go_dir}/internal/pkg/testdata/src" "${go_dir}/internal/pkg/_scratch" \
 		"${go_dir}/internal/pkg/.hidden" "${go_dir}/internal/pkg"
+	touch "${go_dir}/root.go" "${go_dir}/internal/pkg/a.go"
 	# shellcheck disable=SC2329  # called by the sourced changed_go_files
 	collect_changed_paths() {
 		printf '%s\n' go/root.go go/internal/pkg/a.go go/internal/pkg/testdata/src/main.go \

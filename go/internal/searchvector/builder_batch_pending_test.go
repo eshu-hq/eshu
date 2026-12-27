@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -39,7 +38,7 @@ func TestBuilderBatchUsesBatchedPendingVectorDocumentsWhenAvailable(t *testing.T
 				GenerationID: fmt.Sprintf("gen-%c", 'a'+scopeIndex),
 				Document:     doc,
 			})
-			vectors[searchhybrid.DocumentText(doc)] = []float64{float64(scopeIndex), float64(docIndex)}
+			vectors[searchdocs.DocumentText(doc)] = []float64{float64(scopeIndex), float64(docIndex)}
 		}
 	}
 	store := &recordingBatchPendingDocumentStore{

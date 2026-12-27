@@ -8,7 +8,6 @@ import (
 	"crypto/x509"
 	"database/sql"
 	"errors"
-	"fmt"
 	"syscall"
 	"testing"
 	"time"
@@ -31,6 +30,24 @@ func TestFleetSharedFailuresDoNotRetryAnotherMember(t *testing.T) {
 	if sharedFleetFailure(context.Background(), memberLocalTopology{}) {
 		t.Fatal("member-local topology mismatch was treated as global")
 	}
+	if got := (memberLocalTopology{}).Error(); got == "" {
+		t.Fatal("memberLocalTopology.Error() is empty")
+	}
+	if fleetFailureClass(nil) != readerFailureNeutral {
+		t.Fatal("nil error class != neutral")
+	}
+	if fleetFailureClass(errors.Join(memberLocalTopology{}, syscall.ECONNREFUSED)) != readerFailureTransient {
+		t.Fatal("joined local+transient != transient")
+	}
+	if fleetFailureClass(errors.Join(syscall.ECONNREFUSED, context.Canceled)) != readerFailureCanceled {
+		t.Fatal("joined transient+canceled != canceled")
+	}
+	if fleetFailureClass(errors.Join(syscall.ECONNREFUSED, &pgconn.PgError{Code: "28P01"})) != readerFailureFatal {
+		t.Fatal("joined transient+fatal != fatal")
+	}
+	if fleetFailureClass(privateFailure(failureReaderBorrow, syscall.ECONNREFUSED)) != readerFailureTransient {
+		t.Fatal("wrapped transient != transient")
+	}
 }
 
 func TestFleetWholeReadRetryMayRevisitMember(t *testing.T) {
@@ -40,13 +57,10 @@ func TestFleetWholeReadRetryMayRevisitMember(t *testing.T) {
 		replayTimeout: time.Second,
 		lineage:       newWriterLineage(physicalIdentity{systemID: "1", database: "postgres", incarnation: "1"}, lineageObservation{}, nil),
 	}
-	ctx := context.WithValue(t.Context(), checkpointKey{}, checkpoint{
-		owner: access, lsn: "0/1", systemID: "1", database: "postgres", incarnation: "1",
-	})
 	selectMember := func(t *testing.T, failFirst bool) int {
 		t.Helper()
 		failed := false
-		member, err := runFleet(access, ctx, 1, func(_ context.Context, _ context.Context, reservation *readerReservation, _ checkpoint) (int, error) {
+		member, err := runFleet(access, t.Context(), 1, func(_ context.Context, reservation *readerReservation) (int, error) {
 			if failFirst && !failed {
 				failed = true
 				return 0, syscall.ECONNREFUSED
@@ -79,39 +93,6 @@ func TestFleetWholeReadRetryMayRevisitMember(t *testing.T) {
 	})
 }
 
-// TestFleetWrappedDeferralTriesNextMember pins the wrapped-deferral
-// invariant: a member that refuses with a probe-wrapped StaleDeferral must
-// still hand the tick to the next member. Matching by type identity (==)
-// instead of errors.As would strand the tick on the lagged member, so this
-// test wraps the deferral exactly the way standby probes do.
-func TestFleetWrappedDeferralTriesNextMember(t *testing.T) {
-	access := &Access{
-		readerMembers: []physicalReaderMember{{ordinal: 0, maxOpen: 4}, {ordinal: 1, maxOpen: 4}},
-		allocator:     newReaderAllocator([]int{4, 4}, 8),
-		replayTimeout: time.Second,
-		lineage:       newWriterLineage(physicalIdentity{systemID: "1", database: "postgres", incarnation: "1"}, lineageObservation{}, nil),
-	}
-	ctx := context.WithValue(t.Context(), checkpointKey{}, checkpoint{
-		owner: access, lsn: "0/1", systemID: "1", database: "postgres", incarnation: "1",
-	})
-	access.nextReader.Store(0)
-	tried := map[int]int{}
-	member, err := runFleet(access, ctx, 1, func(_ context.Context, _ context.Context, reservation *readerReservation, _ checkpoint) (int, error) {
-		tried[reservation.member]++
-		if reservation.member == 0 {
-			return 0, fmt.Errorf("standby probe: %w", StaleDeferral{Family: StaleFamilyAudits, Reason: StaleDeferralBudgetExceeded})
-		}
-		reservation.Release()
-		return reservation.member, nil
-	})
-	if err != nil {
-		t.Fatalf("wrapped deferral: fleet error = %v, want the sibling to serve", err)
-	}
-	if member != 1 || tried[0] != 1 || tried[1] != 1 {
-		t.Fatalf("wrapped deferral: member = %d tried = %v, want member 1 with one try per member", member, tried)
-	}
-}
-
 func TestFleetHealthySetupGetsFairShareOfReplayWindow(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -128,12 +109,8 @@ func TestFleetHealthySetupGetsFairShareOfReplayWindow(t *testing.T) {
 				replayTimeout: 450 * time.Millisecond,
 				lineage:       newWriterLineage(physicalIdentity{systemID: "1", database: "postgres", incarnation: "1"}, lineageObservation{}, nil),
 			}
-			qualifySnapshotExport(access)
-			ctx := context.WithValue(t.Context(), checkpointKey{}, checkpoint{
-				owner: access, lsn: "0/1", systemID: "1", database: "postgres", incarnation: "1",
-			})
 			var attempts []int
-			member, err := runFleet(access, ctx, 4, func(tryCtx, _ context.Context, reservation *readerReservation, _ checkpoint) (int, error) {
+			member, err := runFleet(access, t.Context(), 4, func(tryCtx context.Context, reservation *readerReservation) (int, error) {
 				attempts = append(attempts, reservation.member)
 				if reservation.member == 0 {
 					for range tc.steps {
@@ -228,43 +205,6 @@ func TestFleetPingBoundsWriterSaturation(t *testing.T) {
 	}
 	if elapsed >= 300*time.Millisecond {
 		t.Fatalf("writer saturation Ping took %s, want within PingTimeout", elapsed)
-	}
-}
-
-func TestFleetSkipsLaggedReaderWithinOneReplayBudget(t *testing.T) {
-	access := openFleetRegressionAccess(t, 450*time.Millisecond)
-	ctx := t.Context()
-	if _, err := access.readerMembers[0].pool.ExecContext(ctx, "SELECT pg_wal_replay_pause()"); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if _, err := access.readerMembers[0].pool.ExecContext(context.Background(), "SELECT pg_wal_replay_resume()"); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := access.writer.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS eshu_fleet_replay_proof (value integer)"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := access.writer.ExecContext(ctx, "INSERT INTO eshu_fleet_replay_proof VALUES (1)"); err != nil {
-		t.Fatal(err)
-	}
-	checkpointCtx, err := access.ContextWithCheckpoint(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	access.nextReader.Store(0)
-	started := time.Now()
-	set, err := access.Reader().(db.ReadSnapshotSetBeginner).BeginReadOnlySnapshotSet(checkpointCtx, 4)
-	elapsed := time.Since(started)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer set.Close()
-	if elapsed >= 400*time.Millisecond {
-		t.Fatalf("lagged A delayed healthy B for %s", elapsed)
-	}
-	if got := access.readerMembers[1].pool.Stats().InUse; got != 4 {
-		t.Fatalf("healthy B holds %d snapshot connections, want 4", got)
 	}
 }
 

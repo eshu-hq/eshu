@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -43,15 +42,10 @@ func TestTargetSessionAttrsRoleOverride(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer access.Close()
-			ctx, err := access.ContextWithCheckpoint(context.Background())
-			if err != nil {
+			ctx := context.Background()
+			if err := access.Ping(ctx); err != nil {
 				t.Fatal(err)
 			}
-			rows, err := access.Reader().QueryContext(ctx, "SELECT 1")
-			if err != nil {
-				t.Fatal(err)
-			}
-			_ = rows.Close()
 			if _, err := access.reader.ExecContext(ctx, "CREATE TABLE eshu_reader_forbidden(id integer)"); err == nil {
 				t.Fatal("reader accepted write")
 			}
@@ -85,56 +79,6 @@ func TestAccessWrongDatabaseFailsBeforePoolExposure(t *testing.T) {
 	access, err := Open(context.Background(), cfg, nil)
 	if access != nil || !errors.Is(err, ErrWrongTopology) || strings.Contains(err.Error(), "shim_wrong") {
 		t.Fatalf("wrong database startup: access=%v err=%v", access, err)
-	}
-}
-
-func TestAccessParallelBorrowAndObserver(t *testing.T) {
-	reader := os.Getenv("ESHU_READER_TEST_READER_DSN")
-	if reader == "" {
-		t.Skip("owned PostgreSQL fixture not configured")
-	}
-	access := testAccess(t, reader)
-	ctx, err := access.ContextWithCheckpoint(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	const workers = 4
-	ready := make(chan error, workers)
-	release := make(chan struct{})
-	var wg sync.WaitGroup
-	for i := 0; i < workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			rows, err := access.Reader().QueryContext(ctx, "SELECT 1")
-			ready <- err
-			if err != nil {
-				return
-			}
-			<-release
-			_ = rows.Close()
-		}()
-	}
-	for i := 0; i < workers; i++ {
-		if err := <-ready; err != nil {
-			close(release)
-			wg.Wait()
-			t.Fatal(err)
-		}
-	}
-	if got := access.reader.Stats().InUse; got != workers {
-		t.Fatalf("parallel borrowed = %d, want %d", got, workers)
-	}
-	close(release)
-	wg.Wait()
-	if got := access.reader.Stats().InUse; got != 0 {
-		t.Fatalf("parallel cursors leaked %d", got)
-	}
-	observer := access.observer.(*observed)
-	for _, stage := range []Stage{StageWriterCheckpoint, StageReaderBorrow, StageReaderIdentity, StageReaderReplay, StageBusinessQuery} {
-		if !observer.has(stage, "") {
-			t.Errorf("missing diagnostic stage %s", stage)
-		}
 	}
 }
 

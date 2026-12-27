@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
 )
 
 func TestWriteEshuSearchDocumentsMaintainsPersistedSearchIndex(t *testing.T) {
@@ -57,7 +56,7 @@ func TestWriteEshuSearchDocumentsMaintainsPersistedSearchIndex(t *testing.T) {
 	if !ok || len(contentHashes) != 1 {
 		t.Fatalf("content_hash arg = %T, want one-element []string", documentUpsert.args[6])
 	}
-	if got, want := contentHashes[0], searchhybrid.DocumentContentHash(sampleSearchDoc("searchdoc:content_entity:e-1")); got != want {
+	if got, want := contentHashes[0], searchdocs.DocumentContentHash(sampleSearchDoc("searchdoc:content_entity:e-1")); got != want {
 		t.Fatalf("content_hash arg = %q, want %q", got, want)
 	}
 }
@@ -67,7 +66,7 @@ func TestNewEshuSearchIndexDocumentWriteLengthMatchesFilteredTerms(t *testing.T)
 
 	var bodyParts []string
 	bodyParts = append(bodyParts, "const return import export from the and with nil err fmt")
-	for i := 0; i < searchhybrid.MaxBodyTerms+50; i++ {
+	for i := 0; i < searchdocs.MaxBodyTerms+50; i++ {
 		bodyParts = append(bodyParts, fmt.Sprintf("bodyterm%03d", i))
 	}
 
@@ -78,7 +77,7 @@ func TestNewEshuSearchIndexDocumentWriteLengthMatchesFilteredTerms(t *testing.T)
 	doc.ContextText = strings.Join(bodyParts, " ")
 
 	write := newEshuSearchIndexDocumentWrite("scope-1", "gen-1", "fact-1", doc)
-	wantTerms := searchhybrid.DocumentTerms(doc)
+	wantTerms := searchdocs.DocumentTerms(doc)
 	wantLength := 0
 	for _, freq := range wantTerms {
 		wantLength += freq

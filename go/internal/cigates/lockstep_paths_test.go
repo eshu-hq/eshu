@@ -113,10 +113,7 @@ var allowedUnresolvedReads = map[string]string{
 	"go/internal/query/codequery/deadcode/node_typescript_matrix_test.go|expected.json":                                                   "tests/fixtures/dead-code tree (code)",
 	"go/internal/query/codequery/deadcode/node_typescript_matrix_test.go|path":                                                            "tests/fixtures/dead-code tree (code)",
 	"go/internal/relationships/relationship_platform_fixture_test.go|path":                                                                "tests/fixtures/relationship_platform via a spread join (code)",
-	"go/internal/replay/recordpseudo/corpus_test.go|supply-chain-demo.json":                                                               "testdata/cassettes corpus (code)",
-	"go/internal/replay/recordpseudo/engine_test.go|supply-chain-demo.json":                                                               "testdata/cassettes corpus (code)",
 	"go/internal/runtime/compose_defaults_test.go|AGENTS.md":                                                                              "repo-root read of AGENTS.md; the file is in the lockstep manifest",
-	"go/internal/searchbench/retrieval_proof_test.go|path":                                                                                "dynamic evidence names under searchbench-evidence/; the files are in the lockstep manifest",
 	"go/internal/storage/postgres/projector_queue_claim_token_guard_scan_test.go|path":                                                    "non-test .go sources of the guard-scanned package dirs, suffix-filtered before the join; the other path join only keys a map (code, never docs-set)",
 	"go/internal/storage/postgres/schema_bootstrap_files_test.go|path":                                                                    "bootstrap SQL under go/internal/storage/postgres/migrations (code)",
 	"go/internal/storage/postgres/vulnerability_sql_schema_lockstep_test.go|schemaPath":                                                   "sdk/factschema schema directory (code, not docs-set)",
@@ -132,7 +129,5 @@ var allowedUnresolvedReads = map[string]string{
 // scanner-detected, or the stale check fails.
 var manuallyVerifiedLockstep = map[string]string{
 	"AGENTS.md": "compose_defaults_test.go stats the repo-root AGENTS.md through os.Stat(filepath.Join(root, \"AGENTS.md\")) (bare literal on a multi-arg call); the caller-relative target cannot resolve statically",
-	"docs/internal/gates/searchbench-evidence/issue-1298-semantic-retrieval-proof-v1.json":           "retrieval_proof_test.go reads table-driven evidence names joined under docs/internal/gates/searchbench-evidence/; the per-name filename is a loop variable",
-	"docs/internal/gates/searchbench-evidence/issue-417-nornicdb-hybrid-retrieval-prototype-v1.json": "retrieval_proof_test.go reads table-driven evidence names joined under docs/internal/gates/searchbench-evidence/; the per-name filename is a loop variable",
-	"specs/remote-validation-inventory.generated.json":                                               "capability-inventory remote_validation_mode_test.go reads the generated inventory through filepath.FromSlash(capabilitycatalog.RemoteValidationInventoryPath)",
+	"specs/remote-validation-inventory.generated.json": "capability-inventory remote_validation_mode_test.go reads the generated inventory through filepath.FromSlash(capabilitycatalog.RemoteValidationInventoryPath)",
 }

@@ -392,7 +392,7 @@ func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigRowsForAnchor(
 		}
 		configByAddress = overlaid.ConfigByAddress()
 	} else {
-		loader := PostgresDriftEvidenceLoader{
+		loader := tfstate.PostgresDriftEvidenceLoader{
 			DB:          l.DB,
 			Logger:      l.Logger,
 			Instruments: l.Instruments,
