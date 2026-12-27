@@ -1,0 +1,6 @@
+# Frozen-corpus quote in specs/agents-invariant-audit/ledger.tsv:
+# scripts/audit-agents-invariants.py derives ledger.tsv from the frozen
+# corpus commit (corpus.REVISION) where go/internal/linkcandidates/AGENTS.md
+# quoted its sibling README.md path. Repointing or editing ledger.tsv by hand
+# fails audit-agents-invariants.py --check.
+specs/agents-invariant-audit/ledger.tsv:go/internal/linkcandidates/README.md

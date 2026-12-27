@@ -173,7 +173,6 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 		"go/internal/status/README.md",
 		"go/internal/storage/README.md",
 		"go/internal/storage/cypher/README.md",
-		"go/internal/storage/neo4j/README.md",
 		"go/internal/storage/postgres/README.md",
 		"go/internal/telemetry/README.md",
 		"scripts/README.md",

@@ -92,7 +92,7 @@ high-cardinality values as metric labels.
 Focused package gate:
 
 ```bash
-cd go && go test ./internal/searchdecay ./internal/searchdecaytelemetry ./internal/searchbench ./internal/searchdocs -count=1
+cd go && go test ./internal/searchdecay ./internal/searchbench ./internal/searchdocs -count=1
 ```
 
 Docs changes must also pass:

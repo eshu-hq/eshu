@@ -493,5 +493,6 @@ assert not sel.match("go/internal/query/foo.go")  # #13261: retired
 EOF
 rg -q 'go/go\\\.\(mod\|sum\)\$' "${script}" || fail "golden-corpus selector missing go/go.(mod|sum)"
 ! rg -q 'sdk/go/factschema/' "${script}" || fail "golden-corpus selector still matches retired sdk/go/factschema/"
+! rg -q 'answerguardrail|answernarration' "${script}" || fail "golden-corpus selector still matches retired answerguardrail/answernarration"
 
 printf 'PASS: pre-pr scheduling and fast local parser selection are pinned\n'

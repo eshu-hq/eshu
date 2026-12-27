@@ -14,7 +14,7 @@ go test ./internal/parser/... ./internal/collector/repo/discovery ./internal/con
   ./internal/collector ./cmd/collector-git \
   ./cmd/ingester ./cmd/bootstrap-index \
   ./internal/runtime ./internal/app ./internal/telemetry \
-  ./internal/storage/cypher ./internal/storage/neo4j ./internal/storage/postgres \
+  ./internal/storage/cypher ./internal/storage/postgres \
   ./internal/projector ./internal/reducer ./cmd/reducer -count=1
 ```
 

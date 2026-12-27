@@ -134,9 +134,6 @@ or raw addresses. For the scorecard contract and the per-family proof, see
 
 ## Verification
 
-```bash
-cd go && go test ./internal/answerquality ./internal/answernarration ./cmd/eshu -count=1
-```
-
-Docs-only updates to this page still require the strict docs build and
-`git diff --check`.
+The in-tree `answerquality`, `answernarration`, and `cmd/eshu` packages moved
+out of the core repository. Docs-only updates to this page require the strict
+docs build and `git diff --check`.

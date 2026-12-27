@@ -27,4 +27,8 @@ require_in "satellite mcp-server latency addr flag" "${latency_core_lib}" '-addr
 require_in "satellite mcp query profile mapping in latency gate" "${latency_script}" 'ESHU_MCP_QUERY_PROFILE="${ESHU_QUERY_PROFILE:-}"'
 require_in "satellite mcp query profile mapping" "${script}" 'ESHU_MCP_QUERY_PROFILE="${ESHU_QUERY_PROFILE:-}"'
 
+if rg --quiet -- 'answerguardrail|answernarration' "${repo_root}/scripts/lib/golden-corpus-pipeline-cases.sh"; then
+	fail "golden-corpus-pipeline-cases.sh still references retired answerguardrail/answernarration"
+fi
+
 satellite_cases_completed=1

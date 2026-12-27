@@ -139,7 +139,7 @@ Use this when bootstrap logs `bootstrap.graph.infra_search_key.oversized` or
 `graph` owns the write contract, entity merge builders, UNWIND helpers,
 and the schema DDL contract. It does not own backend
 drivers, connection pooling, or telemetry instrumentation. Those live in
-`internal/storage/cypher` and `internal/storage/neo4j`.
+`internal/storage/cypher` and backend driver wiring.
 
 ## Exported surface
 

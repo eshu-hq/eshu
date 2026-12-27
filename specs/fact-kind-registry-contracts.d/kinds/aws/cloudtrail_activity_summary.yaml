@@ -9,5 +9,5 @@ producers:
     - collector-aws-cloud
 disposition: read_only
 no_reducer_reason: Consumed by active-generation query read surfaces only; no reducer domain projects CloudTrail events into the graph (Arbiter Ruling 4, eshu-hq/eshu#12858).
-no_reducer_evidence: read consumption in go/internal/storage/postgres/security/cloudtrail and go/internal/query/security/cloudtrail
+no_reducer_evidence: read-only query surface owned by eshu-api (in-tree security/cloudtrail leaf packages retired after API/collector extraction)
 declaration: go/internal/facts/cloud/aws.go:152

@@ -14,12 +14,13 @@ const freeTextSentinel = "SENTINELCREDENTIAL"
 // TestFreeTextExtraPredicateOnlyWidensTheNameSet is the guard on the one place a
 // caller can influence what this walk removes.
 //
-// The walk takes an extra predicate because internal/reportbundle has a name
-// that is not a credential — an inline-content key — and still must not ship. It
-// takes it as an ADDITION, OR'd with collector.IsSensitiveKeyName, rather than
-// as the whole predicate. A caller handing in a complete predicate could quietly
-// stop matching "authorization" and every walk in the repo would disagree about
-// what a sensitive key is, which is the drift this package exists to end.
+// The walk takes an extra predicate so a caller with a domain-specific name
+// that is not a credential — such as an inline-content key — can still ensure
+// it does not ship. It takes it as an ADDITION, OR'd with
+// collector.IsSensitiveKeyName, rather than as the whole predicate. A caller
+// handing in a complete predicate could quietly stop matching "authorization"
+// and every walk in the repo would disagree about what a sensitive key is,
+// which is the drift this package exists to end.
 //
 // So both directions are asserted: an extra predicate that says no to everything
 // cannot narrow the shared set, and one that says yes to a new name does widen
@@ -80,11 +81,9 @@ func TestFreeTextExtraPredicateOnlyWidensTheNameSet(t *testing.T) {
 	}
 }
 
-// TestFreeTextMarkerTripsNoRuleOfItsOwn is why both callers can re-scan their own
-// output. reportbundle.Capture runs Validate over the bundle it just wrote, and a
-// first-run evidence artifact is re-rendered from a saved envelope; a marker
-// holding an "=" or a ":" would make each of them find something new on a pass
-// that should be a no-op.
+// TestFreeTextMarkerTripsNoRuleOfItsOwn is why callers can safely re-scan their
+// own output. A marker holding an "=" or a ":" would make a second pass find
+// something new where the scan must be a no-op.
 func TestFreeTextMarkerTripsNoRuleOfItsOwn(t *testing.T) {
 	t.Parallel()
 

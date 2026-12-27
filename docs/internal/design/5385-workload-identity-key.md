@@ -1040,7 +1040,7 @@ retracted and rebuilt rather than rewritten in place.
    `WorkloadID: "workload:payments-api"` and asserts the handle carries it
    through unchanged. So that join produces `workload:workload:<name>` — a
    doubled prefix, and a *handle key*, not a workload id. It was pinned as such by
-   the retired searchnornicdb/backend_test.go and searchnornicdb/benchmark_test.go,
+   the retired searchnornicdb/backend_test.go:196, searchnornicdb/benchmark_test.go:102,
    and a committed evidence suite. `searchbench/retrieval_proof_test.go:210` goes further and
    **fails the suite** if a workload handle's id does not already start with
    `workload:` — the search layer requires a pre-built id rather than assembling

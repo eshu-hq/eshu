@@ -7,8 +7,7 @@
 whisper.cpp `whisper-cli` binary, built from a pinned source tag and
 digest-verified at construction, out of process with a sha256-pinned ggml
 model, and returns timed transcript segments. `media.Extract` then redacts and emits
-facts through its existing path. The DTMF decoder in `../dtmf` stays as the
-deterministic fixture backend.
+facts through its existing path.
 
 ## Ownership boundary
 
@@ -49,7 +48,7 @@ unchanged. Cloud or hosted transcription is excluded by design 1737
 | faster-whisper (CTranslate2) | Rejected | Needs a Python runtime, and there is no Python on the normal platform path. |
 | Vosk / Kaldi | Rejected | Needs a library binding or a JVM/Python wrapper for a stable CLI. An accuracy comparison against Whisper was NOT_CHECKED. |
 | Hosted speech API | Excluded | Design 1737 forbids cloud transcription. |
-| DTMF decoder (`../dtmf`) | Kept as fixture backend | Deterministic and dependency-free, but it decodes keypad tones only. It does not discharge gate 2. |
+| DTMF decoder (retired `../dtmf`) | Retired | Decoded keypad tones only; did not discharge gate 2 and had no production callers. |
 
 ### Pins
 

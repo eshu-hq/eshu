@@ -102,13 +102,11 @@ counters, structured logs) around it.
   `structural_mismatch` because the confidence check runs first
   (`engine.go:57-62`). Tests rely on this order.
 - **Evidence slice is not re-sorted** — the engine does not reorder
-  `candidate.Evidence`. The explain package sorts evidence independently
-  before rendering.
+  `candidate.Evidence`; callers that render evidence sort independently.
 
 ## Related docs
 
 - `go/internal/correlation/admission/README.md` — confidence and structural gate
 - `go/internal/correlation/rules/README.md` — rule-pack schema and first-party packs
-- `go/internal/correlation/explain/README.md` — stable text rendering
 - `go/internal/correlation/model/README.md` — shared types
 - ADR: `docs/public/reference/relationship-mapping.md`

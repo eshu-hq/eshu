@@ -24,10 +24,10 @@ is rejected regardless of its accuracy or latency.
 
 ## Benchmark inputs
 
-The gate is measured by the searchbench harness (`go/internal/searchbench`,
-`go/cmd/search-bench`). The benchmark must record **public-safe** evidence: no
-credentials, no private source text, no provider keys, no machine-specific
-hosts or paths.
+The gate is measured by the searchbench harness (`go/internal/searchbench`; the
+standalone `cmd/search-bench` CLI was retired). The benchmark must record
+**public-safe** evidence: no credentials, no private source text, no provider
+keys, no machine-specific hosts or paths.
 
 | Input | Requirement |
 | --- | --- |
@@ -106,8 +106,8 @@ gate cannot infer it from the flags alone.
 
 ## Graph-reranking gate
 
-Graph-neighborhood reranking (`go/internal/searchrerank`) is gated separately and
-is **accepted as opt-in** with measured evidence: mean nDCG@3 improved 0.7232 →
+Graph-neighborhood reranking (evaluated in the retired `searchrerank` package)
+was **accepted as opt-in** with measured evidence: mean nDCG@3 improved 0.7232 →
 1.0000 over a labeled fixture suite with no regression and the no-signal case
 held neutral. The accept decision, thresholds, and reproduction are recorded in
 (#2678).
@@ -141,7 +141,7 @@ vector coverage, and the resulting decision.
 
 ```bash
 cd go && go test ./internal/searchbench -run ProductionGate -count=1
-cd go && go test ./internal/searchbench ./internal/searchrerank ./internal/searchretrieval \
+cd go && go test ./internal/searchbench ./internal/searchretrieval \
   ./internal/searchdocs ./internal/searchhybrid -count=1
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml

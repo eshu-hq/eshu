@@ -4,6 +4,7 @@
 package iacreachability
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -45,7 +46,10 @@ func TestAnalyzeMatchesDeadIaCProductTruthFixtures(t *testing.T) {
 		t.Fatalf("walk fixture corpus: %v", err)
 	}
 
-	rows := Analyze(filesByRepo, Options{IncludeAmbiguous: true})
+	rows, err := AnalyzeContext(context.Background(), filesByRepo, Options{IncludeAmbiguous: true})
+	if err != nil {
+		t.Fatalf("AnalyzeContext returned error: %v", err)
+	}
 	byArtifact := map[string]Row{}
 	for _, row := range rows {
 		byArtifact[row.RepoID+"/"+row.ArtifactPath] = row

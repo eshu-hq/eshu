@@ -34,7 +34,6 @@ flowchart LR
   subgraph "Storage"
     cypher[storage/cypher]
     postgres[storage/postgres]
-    neo4j[storage/neo4j]
   end
   subgraph "Cross-cutting"
     runtime[runtime]
@@ -49,7 +48,6 @@ flowchart LR
   projector --> reducer
   projector --> cypher
   reducer --> cypher
-  cypher --> neo4j
   facts --> postgres
   queue --> postgres
   bootstrapauth --> postgres

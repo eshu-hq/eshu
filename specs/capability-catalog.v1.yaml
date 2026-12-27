@@ -36,7 +36,6 @@ capabilities:
     console: true
   - capability: query.investigation_workflows
     display_name: Investigation Workflows
-    owner_package: internal/apicontract/packet
     docs:
       - reference/investigation-workflows.md
     console: false

@@ -218,7 +218,7 @@ index rebuild.
 
 ### 5.1 Recorded benchmark (2026-06-13)
 
-First measured run via `go/cmd/search-bench` over a live content corpus
+First measured run via the retired go/cmd/search-bench over a live content corpus
 (`repository:repo-AQ`, 27,822 curated documents), Eshu commit `3d8dbb0e1`.
 Full record:
 (#2235).
@@ -244,7 +244,7 @@ faster than the Postgres baseline at the median with a tighter tail (record:
 The decision stays `defer_search_change` pending a quality-based comparison; the
 remaining gaps are a labeled query suite to measure recall/ranking quality, a
 search-enabled NornicDB to measure that arm, and an ANN index for the vector
-path. The `searchhybrid` backend (#2237) and `cmd/search-bench` make them
+path. The `searchhybrid` backend (#2237) and the retired cmd/search-bench made them
 achievable.
 
 ## 6. Observability Contract
@@ -307,12 +307,12 @@ Recommended child slices:
    search with curated NornicDB BM25/vector retrieval. The pure evidence, suite,
    and scoring contract lives in `go/internal/searchbench` and
    `docs/internal/gates/search-benchmark-evidence.md`. The Postgres keyword
-   baseline adapter lives in `go/internal/searchpostgres`. The live execution
-   layer now lives in `go/internal/searchbenchrun`: `RunSuite` drives a backend
-   adapter across the query suite through the bounded retrieval runner, measures
-   p50/p95 latency and accuracy, and `AssembleEvidence` produces a validated
+   baseline adapter lived in the retired go/internal/searchpostgres. The live execution
+   layer lived in the retired go/internal/searchbenchrun: `RunSuite` drove a backend
+   adapter across the query suite through the bounded retrieval runner, measured
+   p50/p95 latency and accuracy, and `AssembleEvidence` produced a validated
    `search-benchmark-evidence/v1` record. The operator entrypoint
-   `go/cmd/search-bench` runs the comparison over a live content corpus; a first
+   go/cmd/search-bench (retired) ran the comparison over a live content corpus; a first
    measured run is recorded in §5.1 (decision: `defer_search_change`). A measured
    NornicDB-search arm still needs a search-enabled curated deployment, and a
    labeled query suite is still needed to record recall/ranking quality rather
@@ -320,7 +320,7 @@ Recommended child slices:
 4. Add bounded internal retrieval path for semantic-evaluation queries. The
    request/response contract lives in `go/internal/searchretrieval` and
    `docs/public/reference/search-retrieval-contract.md`. Backends: the Postgres
-   keyword baseline (`go/internal/searchpostgres`), the former NornicDB hybrid prototype
+   keyword baseline (retired go/internal/searchpostgres), the NornicDB hybrid prototype
    (retired go/internal/searchnornicdb), and a pure-Go in-process hybrid backend
    (`go/internal/searchhybrid`) implementing BM25 plus optional local-embedding
    vectors fused with Reciprocal Rank Fusion, bounded with overflow signaling and

@@ -10,7 +10,7 @@ import (
 
 // allowedSeverities is the closed severity vocabulary the catalog may use. It
 // mirrors the lowercase normalized severity strings used elsewhere in the query
-// surface (see internal/exports.Severity) so sink severities are wire-stable.
+// surface so sink severities are wire-stable.
 var allowedSeverities = map[Severity]struct{}{
 	SeverityCritical: {},
 	SeverityHigh:     {},

@@ -24,7 +24,6 @@ flowchart TB
 | --- | --- |
 | `cypher/` | Backend-neutral Cypher write contracts, `Executor` seam, canonical writers, statement builders, instrumentation |
 | `postgres/` | Facts, queue, status, content, recovery, decisions — all Postgres-backed durable state |
-| `neo4j/` | Neo4j-specific driver adapter (currently a thin stub; the active driver path lives in caller-side wiring) |
 
 ## Per-package documentation convention
 
@@ -35,8 +34,7 @@ flow diagrams and operational notes.
 ## Dependencies
 
 This directory has no Go source of its own. Per-adapter dependencies are
-documented in `storage/cypher/README.md`, `storage/postgres/README.md`,
-and `storage/neo4j/README.md`.
+documented in `storage/cypher/README.md` and `storage/postgres/README.md`.
 
 ## Telemetry
 

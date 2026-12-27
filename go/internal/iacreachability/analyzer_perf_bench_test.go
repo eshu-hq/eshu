@@ -4,6 +4,7 @@
 package iacreachability
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -171,7 +172,10 @@ func BenchmarkAnalyze120MiB(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		rows := Analyze(filesByRepo, Options{IncludeAmbiguous: true})
+		rows, err := AnalyzeContext(context.Background(), filesByRepo, Options{IncludeAmbiguous: true})
+		if err != nil {
+			b.Fatalf("AnalyzeContext returned error: %v", err)
+		}
 		if len(rows) == 0 {
 			b.Fatal("expected non-empty rows")
 		}

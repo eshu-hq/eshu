@@ -20,7 +20,6 @@ flowchart LR
   D -->|WriteContent| G["postgres.ContentWriter\ncontent_files, content_entities,\nrepository_refs"]
   D -->|Publish phases| H["postgres.GraphProjectionPhaseStateStore\n(graph_projection_phase_state)"]
   H -->|ReadinessLookup| F
-  I["decisionsstore.DecisionStore\n(projection_decisions)"] -->|ListDecisions| AQ["internal/query/admin\ndecision reads"]
   F -->|WriteAdmissionDecisions| I2["admissionstore.AdmissionDecisionStore\n(admission_decisions)"]
   F -->|WriteIntents| J["postgres.SharedIntentStore\n(shared_projection_intents)"]
   J -->|ReadBacklog| K["postgres.StatusStore\n/admin/status domain backlog"]
@@ -40,7 +39,7 @@ flowchart TB
   C --> G["ContentWriter\ncontent_files / content_entities"]
   C --> H["GraphProjectionPhaseStateStore\ngraph_projection_phase_state\nbatched INSERT"]
   C --> I["SharedIntentStore\nshared_projection_intents\n+ SharedIntentAcceptanceWriter"]
-  C --> J["decisionsstore.DecisionStore + admissionstore.AdmissionDecisionStore\nprojection and admission decisions"]
+  C --> J["admissionstore.AdmissionDecisionStore\nadmission decisions"]
   C --> K["RecoveryStore\nreplay/count dead_letter / failed\nwork items + collector generation DLQ/status"]
   C --> L["WorkflowControlStore\nworkflow coordinator\nclaim lease fencing"]
   C --> M["auditstore.GovernanceAuditStore\ngovernance_audit_events\nprivate bounded audit sink"]
@@ -377,9 +376,6 @@ Primary groups:
   calls (`PostgresServiceMaterializationWriter`, `PostgresAWSCloudRuntimeDriftWriter`)
   still record `eshu_dp_postgres_query_duration_seconds`, with no span. The
   partition lease batch span and its lock wait: `exported-surface-guide.md`.
-- `awsstore.AWSPaginationCheckpointStore` records AWS checkpoint load, save,
-  resume, expiry, and failure events through
-  `eshu_dp_aws_pagination_checkpoint_events_total`.
 - `PostgresAWSCloudRuntimeDriftEvidenceLoader` and
   `PostgresMultiCloudRuntimeDriftEvidenceLoader` label reads on `postgres.query`
   spans (`aws_runtime_drift_resources`, `aws_runtime_drift_active_state_by_arn`),

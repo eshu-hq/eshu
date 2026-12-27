@@ -499,26 +499,11 @@ linters:
       - path: 'internal/doctruth/drift\.go'
         linters:
           - exhaustive
-      # Query metrics, iac replatforming waves, and serviceintel compose handle
-      # a subset of FreshnessState / IncidentTruthLabel /
-      # ReplatformingSourceState values; the full enum lives in
-      # internal/truth/contract.go and the missing cases are
-      # intentionally deferred to follow-up PRs.
-      - path: 'internal/serviceintel/compose\.go'
-        linters:
-          - exhaustive
       # Component readback handles a subset of error codes by design.
       - path: 'internal/component/readback\.go'
         linters:
           - exhaustive
       - path: 'internal/collector/repo/git/docs/archive_helpers\.go'
-        linters:
-          - exhaustive
-      # Ask sandbox normalize handles a subset of scanner states.
-      # Answerquality score handles a subset of criterion names
-      # and prompt families; the missing cases default to
-      # conservative scoring.
-      - path: 'internal/answerquality/score\.go'
         linters:
           - exhaustive
       # Iacreachability analyzer handles a subset of reachability
@@ -580,11 +565,6 @@ linters:
       # eshu_dp_* definitions; errors returned from the OTEL SDK
       # are already context-rich.
       - path: 'internal/telemetry/instruments\.go'
-        linters:
-          - wrapcheck
-      # Vulnerability parity proof reports are one-shot CLI
-      # tooling at the boundary with the report writer.
-      - path: 'internal/vulnerabilityparityproof/'
         linters:
           - wrapcheck
       # Terraform schema loader is at the boundary with the
@@ -658,13 +638,10 @@ linters:
       - path: 'internal/collector/servicecatalog/'
         linters:
           - wrapcheck
-      # Exports registry, graph batch/schema, tool catalog, projector
+      # Graph batch/schema, tool catalog, projector
       # service, relationships tfstatebackend, search layers,
       # semanticdocs, status, telemetry logging, and workflowimage
       # are at the boundary with the read/runtime surface.
-      - path: 'internal/exports/registry\.go'
-        linters:
-          - wrapcheck
       - path: 'internal/graph/'
         linters:
           - wrapcheck

@@ -28,7 +28,6 @@ var lockstepDocsPaths = []string{
 	"docs/public/operate/3am-operator-runbook.md",
 	"docs/public/reference/env-registry.md",
 	"docs/public/reference/environment-variables.md",
-	"docs/public/reference/first-run-evidence.md",
 	"docs/public/reference/generated/replay-coverage.md",
 	"docs/public/reference/http-api.md",
 	"docs/public/reference/http-api/collector-terminal-failure.md",

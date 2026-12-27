@@ -9,8 +9,8 @@ import (
 )
 
 // TestDifferentialCasesAreSelfConsistent checks the generated table itself, not
-// a walk. A row whose declared fragments are not in its input would let the
-// driver in internal/reportbundle pass while comparing nothing.
+// a walk. A row whose declared fragments are not in its input would let a
+// differential driver pass while comparing nothing.
 func TestDifferentialCasesAreSelfConsistent(t *testing.T) {
 	t.Parallel()
 
