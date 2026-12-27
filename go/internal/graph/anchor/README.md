@@ -10,10 +10,8 @@ Issue #7212.
 ```mermaid
 flowchart LR
   S["graph schema\nUID / ID constrained labels"] --> L["anchor.Labels"]
-  R["replay capture\n(JSONL recordings)"] --> W["anchor.CheckWriters"]
-  L --> W
+  L --> W["anchor.CheckWriters"]
   G["go source literals"] --> W
-  W --> P["golden-corpus-gate\nphase writer-coverage"]
   L --> C["anchor.CensusCypher"]
   C --> Q["golden-corpus-gate\ngraph/anchor_census (Neo4j leg)"]
   C --> M["reducer maintenance runner\nperiodic gauge"]
@@ -33,12 +31,13 @@ holds the two together on a real Neo4j.
 anchor/
   doc.go               package contract
   labels.go            UIDLabels, IDLabels, Labels (schema-derived)
-  writers.go           Statement, Finding, Report, CheckWriters
-  parse.go             Cypher scan: clauses, node patterns, SET items
-  scan.go              text helpers: bracket depth, literal blanking, masking
-  proof.go             parameter proof that a dynamic map has no id key
   census.go            Classify, CensusCypher, Census, EvaluateCensus
   reader.go            ReaderCensus: the census over a single-row graph read port
+  writers_analyzer_test.go  Statement, Finding, Report, CheckWriters (test-only static analyzer)
+  parse_test.go        Cypher scan: clauses, node patterns, SET items
+  scan_test.go         text helpers: bracket depth, literal blanking, masking
+  scope_test.go        scope reset and label removal helpers
+  proof_test.go        parameter proof that a dynamic map has no id key
   sweep_test.go        static sweep of go/ Cypher literals, planted violations
   sweep_literals_test.go  which literals the sweep admits and how it folds them
   sweep_markers_test.go  the dynamic-label writer marker check and its planted cases

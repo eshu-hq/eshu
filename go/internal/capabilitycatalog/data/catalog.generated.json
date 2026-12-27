@@ -1089,7 +1089,7 @@
         "delegated"
       ],
       "display_name": "Ask Eshu Natural-Language Answer",
-      "owner_package": "internal/apicontract/answer",
+      "owner_package": "internal/apicontract",
       "maturity": "gated",
       "derived_maturity": "general_availability",
       "maturity_reason": "Ask is default-off and requires ESHU_ASK_ENABLED plus an agent_reasoning provider profile; without both, the HTTP and MCP surfaces return unavailable instead of running the engine.",
@@ -11276,7 +11276,7 @@
         "status_fixed"
       ],
       "display_name": "Query Playbooks",
-      "owner_package": "internal/apicontract/playbook",
+      "owner_package": "internal/apicontract",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
       "surfaces": [
@@ -14393,10 +14393,6 @@
         {
           "kind": "go_test",
           "ref": "./internal/query"
-        },
-        {
-          "kind": "go_test",
-          "ref": "./internal/semanticcode"
         }
       ],
       "console": false,

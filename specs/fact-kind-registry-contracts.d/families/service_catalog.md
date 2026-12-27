@@ -11,7 +11,7 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `git-service-catalog-core` | `eshu-hq/eshu` | `go/internal/collector/servicecatalog` | `` | `core_owned` | `service_catalog.api_link, service_catalog.dependency, service_catalog.entity, service_catalog.operational_link, service_catalog.ownership, service_catalog.repository_link, service_catalog.scorecard_definition, service_catalog.scorecard_result, service_catalog.warning` |
+| `git-service-catalog-core` | `eshu-hq/eshu-collector-git` | `.` | `` | `core_issued_grant` | `service_catalog.api_link, service_catalog.dependency, service_catalog.entity, service_catalog.operational_link, service_catalog.ownership, service_catalog.repository_link, service_catalog.scorecard_definition, service_catalog.scorecard_result, service_catalog.warning` |
 
 ## Kinds
 

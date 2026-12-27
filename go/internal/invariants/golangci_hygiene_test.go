@@ -54,8 +54,10 @@ const (
 	// internal/workflowimage exclusions were deleted, and to 65 when the 3
 	// retired internal/collector/preflight/ooxml,
 	// internal/collector/servicecatalog, and internal/semanticdocs wrapcheck
-	// exclusions were deleted alongside those packages.
-	maxGolangciExclusionRules = 65
+	// exclusions were deleted alongside those packages, and to 64 when
+	// internal/backendconformance/differential_normalize_test.go was retired
+	// with the differential capture stack.
+	maxGolangciExclusionRules = 64
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,
@@ -108,7 +110,7 @@ var allowedWeakCondFiles = []string{
 	"go/internal/cigates/glob.go",
 	"go/internal/cigates/lockstep_discovery_scan_test.go",
 	"go/internal/collector/extensionhost/nvd_baseline_commit_position_test.go",
-	"go/internal/graph/anchor/proof.go",
+	"go/internal/graph/anchor/proof_test.go",
 	"go/internal/graph/schema_id_constraint.go",
 	"go/internal/graph/schema_id_constraint_test.go",
 	"go/internal/graph/schema_uid_constraint_test.go",

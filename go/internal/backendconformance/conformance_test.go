@@ -332,3 +332,47 @@ type executeOnlyRecorder struct{}
 func (executeOnlyRecorder) Execute(context.Context, sourcecypher.Statement) error {
 	return nil
 }
+
+func TestCorpusRunAndValidationErrorPaths(t *testing.T) {
+	t.Parallel()
+
+	if _, err := RunReadCorpus(context.Background(), nil, DefaultReadCorpus()); err == nil {
+		t.Fatal("RunReadCorpus(nil query) = nil, want error")
+	}
+	if _, err := RunReadCorpus(context.Background(), &recordingGraphQuery{}, nil); err == nil {
+		t.Fatal("RunReadCorpus(empty cases) = nil, want error")
+	}
+	if _, err := RunReadCorpus(context.Background(), &recordingGraphQuery{err: errors.New("boom")}, DefaultReadCorpus()[:1]); err == nil {
+		t.Fatal("RunReadCorpus(query err) = nil, want error")
+	}
+	for _, bad := range []ReadCase{
+		{Capability: CapabilityDirectGraphReads, Cypher: "MATCH (n) RETURN n"},
+		{Name: "missing cap", Cypher: "MATCH (n) RETURN n"},
+		{Name: "missing cypher", Capability: CapabilityDirectGraphReads},
+		{Name: "neg min rows", Capability: CapabilityDirectGraphReads, Cypher: "MATCH (n) RETURN n", MinRows: -1},
+	} {
+		if _, err := RunReadCorpus(context.Background(), &recordingGraphQuery{}, []ReadCase{bad}); err == nil {
+			t.Fatalf("RunReadCorpus(%+v) = nil, want validation error", bad)
+		}
+	}
+
+	if _, err := RunWriteCorpus(context.Background(), nil, DefaultWriteCorpus()); err == nil {
+		t.Fatal("RunWriteCorpus(nil executor) = nil, want error")
+	}
+	if _, err := RunWriteCorpus(context.Background(), &recordingCypherExecutor{}, nil); err == nil {
+		t.Fatal("RunWriteCorpus(empty cases) = nil, want error")
+	}
+	if _, err := RunWriteCorpus(context.Background(), &recordingCypherExecutor{err: errors.New("boom")}, DefaultWriteCorpus()[:1]); err == nil {
+		t.Fatal("RunWriteCorpus(exec err) = nil, want error")
+	}
+	for _, bad := range []WriteCase{
+		{Capability: CapabilityCanonicalWrites, Statements: []sourcecypher.Statement{{Cypher: "MERGE (n:Repository {id:$id})"}}},
+		{Name: "missing cap", Statements: []sourcecypher.Statement{{Cypher: "MERGE (n:Repository {id:$id})"}}},
+		{Name: "empty stmts", Capability: CapabilityCanonicalWrites},
+		{Name: "blank cypher", Capability: CapabilityCanonicalWrites, Statements: []sourcecypher.Statement{{Cypher: "  "}}},
+	} {
+		if _, err := RunWriteCorpus(context.Background(), &recordingCypherExecutor{}, []WriteCase{bad}); err == nil {
+			t.Fatalf("RunWriteCorpus(%+v) = nil, want validation error", bad)
+		}
+	}
+}

@@ -18,13 +18,13 @@ kinds:
 producers:
     - id: semantic-code-emitter
       repository: eshu-hq/eshu
-      path: go/internal/semanticcode
-      authority_mode: core_owned
+      path: none
+      authority_mode: unproduced
       kinds:
         - semantic.code_hint
     - id: semantic-docs-emitter
       repository: eshu-hq/eshu
-      path: go/internal/semanticdocs
-      authority_mode: core_owned
+      path: none
+      authority_mode: unproduced
       kinds:
         - semantic.documentation_observation

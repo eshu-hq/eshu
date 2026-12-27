@@ -11,8 +11,8 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `semantic-code-emitter` | `eshu-hq/eshu` | `go/internal/semanticcode` | `` | `core_owned` | `semantic.code_hint` |
-| `semantic-docs-emitter` | `eshu-hq/eshu` | `go/internal/semanticdocs` | `` | `core_owned` | `semantic.documentation_observation` |
+| `semantic-code-emitter` | `eshu-hq/eshu` | `none` | `` | `unproduced` | `semantic.code_hint` |
+| `semantic-docs-emitter` | `eshu-hq/eshu` | `none` | `` | `unproduced` | `semantic.documentation_observation` |
 
 ## Kinds
 

@@ -1278,6 +1278,7 @@ internal/storage/postgres/backfill/per_commit.go:226:6: unreachable func: filter
 internal/storage/postgres/backfill/per_commit.go:33:6: unreachable func: BackfillRelationshipEvidenceForNewRepositories
 internal/storage/postgres/backfill/store.go:129:6: unreachable func: NewStore
 internal/storage/postgres/backfill/targeted/outcome.go:111:6: unreachable func: TargetedMaintenanceReasons
+internal/storage/postgres/backfill/targeted/outcome.go:161:37: unreachable func: TargetedMaintenanceOutcome.Err
 internal/storage/postgres/backfill/targeted/sql.go:352:6: unreachable func: LoadActiveRepositoryGenerationsForRepos
 internal/storage/postgres/backfill/targeted/sql.go:360:6: unreachable func: LoadActiveRepositoryGenerationsForPartitions
 internal/storage/postgres/boundederr/error.go:65:6: unreachable func: Wrap

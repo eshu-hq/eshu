@@ -370,14 +370,6 @@ linters:
       # shapes because the behavior under test is exactly how those
       # shapes are handled. Each rule is triple-scoped (one file, the
       # exact SA1019 text, staticcheck only).
-      # Differential digest tests vary Node/Relationship Id alongside
-      # ElementId to pin that backend-assigned identity never enters
-      # the digest; driver v5 still populates Id, so dropping it from
-      # the fixture would silently stop proving the Id half.
-      - path: 'internal/backendconformance/differential_normalize_test\.go'
-        text: 'SA1019: \(github\.com/neo4j/neo4j-go-driver/v5/neo4j\.(Node|Relationship)\)\.(Id|StartId|EndId) is deprecated'
-        linters:
-          - staticcheck
       # ── funlen baseline (#3789): these files contain pre-existing
       #    functions over the 150-line cap. They are grandfathered via
       #    path-level exclusion (not inline //nolint) so the guarded
@@ -670,7 +662,7 @@ linters:
       # #12037 Part 2: weakCond is re-enabled repo-wide; these 17 legacy regex
       # nil-vs-len checks stay shrink-only pinned in
       # internal/invariants/golangci_hygiene_test.go.
-      - path: '(?:^|/)(?:internal/cigates/dockercache_wiring_test\.go|internal/cigates/glob\.go|internal/cigates/lockstep_discovery_scan_test\.go|internal/collector/extensionhost/nvd_baseline_commit_position_test\.go|internal/graph/anchor/proof\.go|internal/graph/schema_id_constraint\.go|internal/graph/schema_id_constraint_test\.go|internal/graph/schema_uid_constraint_test\.go|internal/storage/cypher/search_key_census_test\.go|internal/storage/cypher/unwind_bare_match_set_gate_test\.go|internal/storage/postgres/config/artifacts/fence_guard_test\.go|internal/storage/postgres/config/artifacts/versions_guard_test\.go|internal/storage/postgres/content_writer_sql_guard_test\.go|internal/storage/postgres/ddl_migration_parity_objects_test\.go|internal/storage/postgres/supply_chain_impact_fact_write_stop_trigger_test\.go|internal/storage/postgres/supply_chain_impact_supports_page_plan_live_test\.go|internal/storage/postgres/unchanged_guard_lockstep_test\.go)$'
+      - path: '(?:^|/)(?:internal/cigates/dockercache_wiring_test\.go|internal/cigates/glob\.go|internal/cigates/lockstep_discovery_scan_test\.go|internal/collector/extensionhost/nvd_baseline_commit_position_test\.go|internal/graph/anchor/proof_test\.go|internal/graph/schema_id_constraint\.go|internal/graph/schema_id_constraint_test\.go|internal/graph/schema_uid_constraint_test\.go|internal/storage/cypher/search_key_census_test\.go|internal/storage/cypher/unwind_bare_match_set_gate_test\.go|internal/storage/postgres/config/artifacts/fence_guard_test\.go|internal/storage/postgres/config/artifacts/versions_guard_test\.go|internal/storage/postgres/content_writer_sql_guard_test\.go|internal/storage/postgres/ddl_migration_parity_objects_test\.go|internal/storage/postgres/supply_chain_impact_fact_write_stop_trigger_test\.go|internal/storage/postgres/supply_chain_impact_supports_page_plan_live_test\.go|internal/storage/postgres/unchanged_guard_lockstep_test\.go)$'
         text: '^weakCond:'
         linters:
           - gocritic
