@@ -1,25 +1,32 @@
-# Remote Claim Client (prototype seam)
+# Remote Claim Client
 
 ## Purpose
 
-This package is the prototype remote claimed-service client seam for the
-extension-host extraction (`eshu-hq/eshu#8877`). It speaks the merged
+This package is the remote claimed-service client seam for the
+extension-host extraction (`eshu-hq/eshu#8877`, `#9381`). It speaks the
 `workflow.v1` protocol table from `eshu-hq/eshu-workflow`: claim via
 `ClaimNext`, commit via `ValidateAndPinClaimForCommit` plus the
 claim-lifecycle operations, and live producer-grant re-read via a
-`GrantReader`. It exists so the #8877 hostile-input sites can be replayed
-against the exact protocol the extracted host will use, before any
-production wiring moves.
+`GrantReader`. `go/cmd/collector-component-extension/cutover.go` imports
+it behind the default-off `ESHU_EXTENSIONHOST_CUTOVER_ENABLED` gate.
 
 ## Ownership boundary
 
-This package owns the HTTP claim/commit client and the grant-authority
-check under a construction-time holder identity. It explicitly does not
-own fact commit (core-owned ingestion stays core-side), grant issuance or
-storage, claim dispatch, or the extension runner. Nothing in the
-production path imports this package: in-tree `ClaimedService` remains
-the only workflow claim mutation owner until the cutover harness wires
-the extracted binary.
+This package owns the HTTP claim/commit client, the default-off
+`Cutover` gate, and the grant-authority check under a construction-time
+holder identity. It explicitly does not own fact commit (core-owned
+ingestion stays core-side), grant issuance or storage, claim dispatch,
+or the extension runner. `go/cmd/collector-component-extension/cutover.go`
+imports this package directly behind the default-off
+`ESHU_EXTENSIONHOST_CUTOVER_ENABLED` gate: when disabled, the in-tree
+`ClaimedService` and registry `LiveGrants` path remains unchanged; when
+enabled, `buildRemoteCutover` binds `Client` behind `Cutover` and
+`service.go` routes live-grant re-read (`cutover.ReadLiveGrants`) through
+it, while enabled claim and commit-fence traffic runs on
+`go/internal/collector/claim/store` (`claimStore.Store` and
+`claimStore.Pinner`). `Cutover`'s grant-decision operations are exercised by
+`go/cmd/collector-component-extension` tests; its claim and commit
+operations are exercised by this package's `wiring_test.go`.
 
 ## Exported surface
 
@@ -45,7 +52,7 @@ See `doc.go` for the full godoc contract.
 ## Dependencies
 
 - `github.com/eshu-hq/eshu-workflow/workflowv1` — merged protocol table
-  (pinned at `v0.1.0` in `go/go.mod`); tests also import
+  (pinned at `v0.2.0` in `go/go.mod`); tests also import
   `github.com/eshu-hq/eshu-workflow/server` for the contract proof, with a
   stubbed storage interface (no database)
 - `go/internal/component` — `ProducerGrant`, `EvaluateEmission`,
@@ -54,16 +61,21 @@ See `doc.go` for the full godoc contract.
 
 ## Telemetry
 
-No metrics, spans, or logs are emitted: the seam is unwired prototype
-code with no production caller.
+This package emits no metrics, spans, or logs directly.
 
-Grant decisions reach operator telemetry at cutover through `Observer`,
-which the extracted host will back with its grant telemetry recorder.
+Grant-decision observation is exposed through `Observer`, which
+`go/cmd/collector-component-extension/cutover.go` adapts to the worker's
+`component.GrantObserver` when `ESHU_EXTENSIONHOST_CUTOVER_ENABLED` is
+enabled. Today `Observer` callbacks fire only from `VerifyWiring` and
+`AuthorizeEmission` (exercised in `go/cmd/collector-component-extension`
+tests); `service.go` calls `cutover.ReadLiveGrants` (which does not
+invoke `Observer`), so production grant decisions continue to surface
+through `extensionhost.Source`'s `GrantObserver`.
 
-The Box 1 cutover gate (`wiring.go`, `#9381`) is default-off with no
-production importer: flag-off reports `ErrCutoverDisabled` with no wire,
-grant-read, or observer side effects, and flag-on delegates to the `Client`
-proven above.
+When the Box 1 cutover gate (`wiring.go`, `#9381`) is off, every plane
+operation reports `ErrCutoverDisabled` with no wire, grant-read, or
+observer side effects; when enabled, it delegates to the `Client` proven
+above.
 
 ## Gotchas / invariants
 
