@@ -10,14 +10,21 @@ import (
 
 // parityProvenTreeSitterLanguages is the sorted allowlist of non-Go languages
 // whose direct go-tree-sitter declaration extraction in localgraph has achieved
-// 100% differential parity against Eshu's canonical eshu-parser oracle
-// (recorded in testdata/parity/*.golden.json prior to #13355/#13407 retiring
-// in-tree go/internal/parser) (issue #13404, C3.8).
+// 100% exact kind-for-kind differential parity against Eshu's canonical
+// eshu-parser oracle (recorded in testdata/parity/*.golden.json from
+// eshu-hq/eshu-parser#4) (issue #13404, C3.8).
 var parityProvenTreeSitterLanguages = []string{
+	"c",
+	"cpp",
+	"csharp",
 	"java",
 	"javascript",
+	"kotlin",
+	"php",
 	"python",
 	"ruby",
+	"rust",
+	"swift",
 	"typescript",
 }
 

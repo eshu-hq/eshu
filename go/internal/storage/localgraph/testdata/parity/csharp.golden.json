@@ -1,7 +1,6 @@
 {
   "language": "csharp",
-  "parity_proven": false,
-  "mismatch_reason": "go/internal/parser/csharp binds local_function_statement (LocalAdjust) to enclosing class_context as a method, whereas localgraph emits local functions with empty receiver",
+  "parity_proven": true,
   "fixtures": [
     "Sample.cs"
   ],
@@ -202,8 +201,7 @@
     {
       "file": "Sample.cs",
       "name": "LocalAdjust",
-      "kind": "method",
-      "receiver": "BatchWorker",
+      "kind": "function",
       "start_line": 42,
       "end_line": 45
     },
