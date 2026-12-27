@@ -16,18 +16,25 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
 )
 
 const repoRootPlaceholder = "{{REPO_ROOT}}"
 
 // FileFixture mirrors the JSON document emitted by
-// `eshu-collector-git-satellite record -file`.
+// `eshu-collector-git-satellite record -file`, with optional producer-binding
+// metadata (`satellite_version`, `content_policy_digest`, `payload_sha256`)
+// checked fail-closed when present.
 type FileFixture struct {
-	SchemaVersion string         `json:"schema_version"`
-	Language      string         `json:"language"`
-	SourceFile    string         `json:"source_file"`
-	SourceSHA256  string         `json:"source_sha256"`
-	Payload       map[string]any `json:"payload"`
+	SchemaVersion       string         `json:"schema_version"`
+	Language            string         `json:"language"`
+	SourceFile          string         `json:"source_file"`
+	SourceSHA256        string         `json:"source_sha256"`
+	SatelliteVersion    string         `json:"satellite_version,omitempty"`
+	ContentPolicyDigest string         `json:"content_policy_digest,omitempty"`
+	PayloadSHA256       string         `json:"payload_sha256,omitempty"`
+	Payload             map[string]any `json:"payload"`
 }
 
 // TreeFixture mirrors the JSON document emitted by
@@ -97,7 +104,35 @@ func loadFile(fixturePath string, source []byte) (FileFixture, error) {
 	if fixture.Payload == nil {
 		return FileFixture{}, fmt.Errorf("recorded fixture %q has nil payload", fixturePath)
 	}
+	if digest := strings.TrimSpace(fixture.ContentPolicyDigest); digest != "" &&
+		digest != contentpolicy.DefaultContentStorePathPatternDigest {
+		return FileFixture{}, fmt.Errorf(
+			"recorded fixture %q content_policy_digest = %q, want %q (re-record against current eshu-collector-git satellite)",
+			fixturePath, digest, contentpolicy.DefaultContentStorePathPatternDigest,
+		)
+	}
+	if wantPayloadSHA := strings.TrimSpace(fixture.PayloadSHA256); wantPayloadSHA != "" {
+		gotPayloadSHA, err := canonicalPayloadSHA256(fixture.Payload)
+		if err != nil {
+			return FileFixture{}, fmt.Errorf("hash recorded fixture %q payload: %w", fixturePath, err)
+		}
+		if gotPayloadSHA != wantPayloadSHA {
+			return FileFixture{}, fmt.Errorf(
+				"recorded fixture %q payload tampered: got sha256=%s want sha256=%s",
+				fixturePath, gotPayloadSHA, wantPayloadSHA,
+			)
+		}
+	}
 	return fixture, nil
+}
+
+func canonicalPayloadSHA256(payload map[string]any) (string, error) {
+	canonical, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("marshal canonical payload: %w", err)
+	}
+	sum := sha256.Sum256(canonical)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // LoadFileFromSource reads sourcePath from disk and verifies fixturePath

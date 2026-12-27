@@ -13,6 +13,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
 )
 
 func TestLoadFileAndFromSource(t *testing.T) {
@@ -145,6 +147,32 @@ func TestLoadFileFailsClosedOnDriftMissingSHAAndNilPayload(t *testing.T) {
 			t.Fatalf("loadFile(nil payload) error = %v, want nil payload error", err)
 		}
 	})
+
+	t.Run("payload tampered", func(t *testing.T) {
+		t.Parallel()
+		p := filepath.Join(dir, "tampered.json")
+		writeFileJSON(t, p, FileFixture{
+			SourceSHA256:  validSHA,
+			PayloadSHA256: "0000000000000000000000000000000000000000000000000000000000000000",
+			Payload:       map[string]any{"lang": "go"},
+		})
+		if _, err := loadFile(p, src); err == nil || !strings.Contains(err.Error(), "payload tampered") {
+			t.Fatalf("loadFile(tampered payload) error = %v, want payload tampered error", err)
+		}
+	})
+
+	t.Run("content policy digest mismatch", func(t *testing.T) {
+		t.Parallel()
+		p := filepath.Join(dir, "badpolicy.json")
+		writeFileJSON(t, p, FileFixture{
+			SourceSHA256:        validSHA,
+			ContentPolicyDigest: "deadbeef",
+			Payload:             map[string]any{"lang": "go"},
+		})
+		if _, err := loadFile(p, src); err == nil || !strings.Contains(err.Error(), "content_policy_digest") {
+			t.Fatalf("loadFile(bad policy digest) error = %v, want content_policy_digest error", err)
+		}
+	})
 }
 
 func TestLoadTreeAndFromDirFailClosedOnDriftUnrecordedAndTraversal(t *testing.T) {
@@ -233,61 +261,118 @@ func TestLoadTreeAndFromDirFailClosedOnDriftUnrecordedAndTraversal(t *testing.T)
 	}
 }
 
-// TestRecordedSampleFixturesMatchLiveSatellite always verifies the hermetic
-// LoadFileFromSource round-trip and drift rejection, and when
-// ESHU_COLLECTOR_GIT_SATELLITE_BINARY is set it additionally invokes the live
-// satellite binary (`record -file`) and proves the recorded fixture matches the
-// live parser output through LoadFileFromSource.
+// TestRecordedSampleFixturesMatchLiveSatellite always verifies the committed
+// paired fixture (testdata/sample.go + testdata/sample.recorded.json) through
+// LoadFileFromSource (checking source_sha256, content_policy_digest, and
+// payload_sha256) plus mutated-source rejection. When
+// ESHU_COLLECTOR_GIT_SATELLITE_BINARY is set (wired in CI e2e-tests.yml), it
+// additionally verifies `<binary> version --json` matches
+// contentpolicy.DefaultContentStorePathPatternDigest and asserts `<binary>
+// record -file` reproduces a payload reflect.DeepEqual to the committed fixture.
 func TestRecordedSampleFixturesMatchLiveSatellite(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
-	samplePath := filepath.Join(dir, "sample.go")
-	sampleSource := "package sample\n\nfunc Add(a, b int) int {\n\treturn a + b\n}\n"
-	if err := os.WriteFile(samplePath, []byte(sampleSource), 0o600); err != nil {
-		t.Fatalf("write sample.go: %v", err)
-	}
+	const (
+		samplePath    = "testdata/sample.go"
+		committedPath = "testdata/sample.recorded.json"
+	)
 
-	// Hermetic round-trip + drift check always runs (no t.Skip).
-	sum := sha256.Sum256([]byte(sampleSource))
-	hermeticFixture := filepath.Join(dir, "hermetic.fixture.json")
-	writeFileJSON(t, hermeticFixture, FileFixture{
-		SchemaVersion: "1",
-		Language:      "go",
-		SourceFile:    "sample.go",
-		SourceSHA256:  hex.EncodeToString(sum[:]),
-		Payload: map[string]any{
-			"lang":      "go",
-			"functions": []any{map[string]any{"name": "Add", "line_number": float64(3)}},
-		},
-	})
-	loaded := LoadFileFromSource(t, hermeticFixture, samplePath)
-	if loaded.Language != "go" {
-		t.Fatalf("hermetic Language = %q, want go", loaded.Language)
+	// Hermetic round-trip + producer/payload integrity checks always run (no t.Skip).
+	committed := LoadFileFromSource(t, committedPath, samplePath)
+	if committed.Language != "go" {
+		t.Fatalf("committed Language = %q, want go", committed.Language)
 	}
-	if _, err := loadFile(hermeticFixture, []byte(sampleSource+"\n// mutated\n")); err == nil {
-		t.Fatal("hermetic fixture accepted mutated source")
+	if committed.SatelliteVersion == "" || committed.ContentPolicyDigest == "" || committed.PayloadSHA256 == "" {
+		t.Fatalf("committed fixture missing producer metadata: version=%q policy=%q payload_sha=%q",
+			committed.SatelliteVersion, committed.ContentPolicyDigest, committed.PayloadSHA256)
+	}
+	srcBytes, err := os.ReadFile("testdata/sample.go")
+	if err != nil {
+		t.Fatalf("read %q: %v", samplePath, err)
+	}
+	if _, err := loadFile(committedPath, append(srcBytes, []byte("\n// mutated\n")...)); err == nil {
+		t.Fatal("committed fixture accepted mutated source")
 	}
 
 	binary := strings.TrimSpace(os.Getenv("ESHU_COLLECTOR_GIT_SATELLITE_BINARY"))
 	if binary == "" {
 		return
 	}
+	cleanBin := filepath.Clean(binary)
 
-	liveFixture := filepath.Join(dir, "live.fixture.json")
-	cmd := exec.Command(filepath.Clean(binary), "record", "-file", samplePath, "-repo-root", dir, "-out", liveFixture) // #nosec G204 -- test invokes caller-configured satellite binary path
+	verOut, err := exec.Command(cleanBin, "version", "--json").CombinedOutput() // #nosec G204 -- test invokes caller-configured satellite binary path
+	if err != nil {
+		t.Fatalf("satellite version --json failed: %v\n%s", err, verOut)
+	}
+	var verInfo struct {
+		Version             string `json:"version"`
+		ContentPolicyDigest string `json:"content_policy_digest"`
+	}
+	if err := json.Unmarshal(verOut, &verInfo); err != nil {
+		t.Fatalf("unmarshal satellite version --json: %v", err)
+	}
+	if verInfo.ContentPolicyDigest != contentpolicy.DefaultContentStorePathPatternDigest {
+		t.Fatalf("live satellite content_policy_digest = %q, want %q",
+			verInfo.ContentPolicyDigest, contentpolicy.DefaultContentStorePathPatternDigest)
+	}
+	if verInfo.Version != committed.SatelliteVersion {
+		t.Fatalf("live satellite version = %q, want committed %q", verInfo.Version, committed.SatelliteVersion)
+	}
+
+	absTestdata, err := filepath.Abs("testdata")
+	if err != nil {
+		t.Fatalf("filepath.Abs(testdata): %v", err)
+	}
+	absSample := filepath.Join(absTestdata, "sample.go")
+	liveFixture := filepath.Join(t.TempDir(), "live.fixture.json")
+	cmd := exec.Command(cleanBin, "record", "-file", absSample, "-repo-root", absTestdata, "-out", liveFixture) // #nosec G204 -- test invokes caller-configured satellite binary path
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("satellite record -file failed: %v\n%s", err, out)
 	}
-	live := LoadFileFromSource(t, liveFixture, samplePath)
-	if live.Language != "go" {
-		t.Fatalf("live satellite Language = %q, want go", live.Language)
+	live := LoadFileFromSource(t, liveFixture, absSample)
+	if live.Language != committed.Language {
+		t.Fatalf("live satellite Language = %q, want %q", live.Language, committed.Language)
 	}
-	normalized := NormalizeGoTypes(live.Payload).(map[string]any)
-	fns, ok := normalized["functions"].([]map[string]any)
-	if !ok || len(fns) != 1 || fns[0]["name"] != "Add" {
-		t.Fatalf("live satellite functions = %#v, want [Add]", normalized["functions"])
+	livePayload := normalizeForLiveCompare(live.Payload, absTestdata)
+	wantPayload := normalizeForLiveCompare(committed.Payload, absTestdata)
+	if !reflect.DeepEqual(livePayload, wantPayload) {
+		t.Fatalf("live satellite payload diverged from committed %q:\ngot:  %#v\nwant: %#v",
+			committedPath, livePayload, wantPayload)
 	}
+}
+
+func normalizeForLiveCompare(v any, root string) any {
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		realRoot = root
+	}
+	var walk func(any) any
+	walk = func(node any) any {
+		switch typed := node.(type) {
+		case string:
+			s := strings.ReplaceAll(typed, realRoot, repoRootPlaceholder)
+			return strings.ReplaceAll(s, root, repoRootPlaceholder)
+		case map[string]any:
+			out := make(map[string]any, len(typed))
+			for k, val := range typed {
+				out[k] = walk(val)
+			}
+			// fingerprint_stats.micros_total is wall-clock parse timing and varies per run.
+			if stats, ok := out["fingerprint_stats"].(map[string]any); ok {
+				stats["micros_total"] = float64(0)
+			}
+			return out
+		case []any:
+			out := make([]any, len(typed))
+			for i, val := range typed {
+				out[i] = walk(val)
+			}
+			return out
+		default:
+			return node
+		}
+	}
+	return walk(v)
 }
 
 func writeFileJSON(t *testing.T, path string, f FileFixture) {

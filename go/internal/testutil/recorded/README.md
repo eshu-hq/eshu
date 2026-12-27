@@ -12,7 +12,8 @@ godoc contract.
 ## Ownership boundary
 
 Test helpers only, no production behavior. Depends only on the Go standard
-library. No production file may import this package.
+library and `internal/contentpolicy` (pure-Go digest constant). No production
+file may import this package.
 
 ## Exported surface
 
