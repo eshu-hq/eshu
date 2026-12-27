@@ -124,10 +124,10 @@ func (s *Store) loadDeadCodeSnapshot(ctx context.Context, worktreeID string) (ex
 	return snap, nil
 }
 
-// loadMetaStringList decodes a JSON string-array meta value; a missing or
-// malformed row yields an empty list. Malformed data fails safe for
-// skipped/generated lists because per-file coverage and blockers still
-// gate exactness independently.
+// loadMetaStringList decodes a JSON string-array meta value; a missing row
+// yields an empty list, while malformed JSON fails closed with a wrapped error
+// so corrupt skipped_files or generated_files metadata can never silently drop
+// exactness blockers.
 func (s *Store) loadMetaStringList(ctx context.Context, key string) ([]string, error) {
 	var raw string
 	err := s.reader.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
@@ -139,7 +139,7 @@ func (s *Store) loadMetaStringList(ctx context.Context, key string) ([]string, e
 	}
 	var out []string
 	if jsonErr := json.Unmarshal([]byte(raw), &out); jsonErr != nil {
-		return nil, nil
+		return nil, fmt.Errorf("unmarshal meta list %q: %w", key, jsonErr)
 	}
 	return out, nil
 }

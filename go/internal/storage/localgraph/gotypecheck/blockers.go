@@ -84,6 +84,7 @@ func scanRawDirectives(relPath string, src []byte, scan *FileASTScan) {
 	for scanner.Scan() {
 		lineNo++
 		line := strings.TrimRight(scanner.Text(), "\r")
+		leftTrimmed := strings.TrimLeft(line, " \t")
 		trimmed := strings.TrimSpace(line)
 
 		if beforePackage {
@@ -98,7 +99,7 @@ func scanRawDirectives(relPath string, src []byte, scan *FileASTScan) {
 			}
 		}
 
-		if strings.HasPrefix(line, "//go:linkname ") || line == "//go:linkname" {
+		if strings.HasPrefix(leftTrimmed, "//go:linkname ") || leftTrimmed == "//go:linkname" {
 			scan.Blockers = append(scan.Blockers, Blocker{
 				Path:   relPath,
 				Kind:   BlockerGoLinkname,
@@ -106,7 +107,7 @@ func scanRawDirectives(relPath string, src []byte, scan *FileASTScan) {
 				Detail: trimmed,
 			})
 		}
-		if strings.HasPrefix(line, "//go:embed ") || strings.HasPrefix(line, "//go:embed\t") {
+		if strings.HasPrefix(leftTrimmed, "//go:embed ") || strings.HasPrefix(leftTrimmed, "//go:embed\t") {
 			scan.Blockers = append(scan.Blockers, Blocker{
 				Path:   relPath,
 				Kind:   BlockerGoEmbed,
@@ -114,7 +115,7 @@ func scanRawDirectives(relPath string, src []byte, scan *FileASTScan) {
 				Detail: trimmed,
 			})
 		}
-		if strings.HasPrefix(line, "//export ") && strings.TrimSpace(strings.TrimPrefix(line, "//export ")) != "" {
+		if strings.HasPrefix(leftTrimmed, "//export ") && strings.TrimSpace(strings.TrimPrefix(leftTrimmed, "//export ")) != "" {
 			scan.Blockers = append(scan.Blockers, Blocker{
 				Path:   relPath,
 				Kind:   BlockerCgoUsage,

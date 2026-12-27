@@ -157,6 +157,16 @@ func TestScanFileASTBlockersPositiveAndNegative(t *testing.T) {
 			wantGen:   true,
 			wantTag:   true,
 		},
+		{
+			name:      "indented_go_linkname_directive_detected",
+			src:       "package p\n\n //go:linkname local runtime.nanotime\nfunc local() int64\n",
+			wantKinds: []string{BlockerGoLinkname},
+		},
+		{
+			name:      "indented_go_embed_and_cgo_export_detected",
+			src:       "package p\n\n\t//go:embed data.txt\nvar data string\n  //export IndentedCallback\nfunc IndentedCallback() {}\n",
+			wantKinds: []string{BlockerGoEmbed, BlockerCgoUsage},
+		},
 	}
 
 	for _, tc := range cases {

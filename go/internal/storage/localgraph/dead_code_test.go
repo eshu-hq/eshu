@@ -4,6 +4,7 @@
 package localgraph
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -355,5 +356,54 @@ func TestGoLinknameBlocksNarrowScopeModuleWide(t *testing.T) {
 	}
 	if !blockerKindSet(report)[exactdeadcode.BlockerGoLinkname] {
 		t.Errorf("missing module-wide go_linkname blocker, observed=%+v", report.Analysis.ObservedBlockers)
+	}
+}
+
+// TestIndentedGoLinknameBlocksExactnessE2E verifies that leading whitespace
+// before //go:linkname still emits go_linkname and prevents false exact
+// promotion on a clean sibling scope.
+func TestIndentedGoLinknameBlocksExactnessE2E(t *testing.T) {
+	root := t.TempDir()
+	writeGoFiles(t, root, map[string]string{
+		"go.mod":        "module example.com/indentedlink\n\ngo 1.24\n",
+		"app/main.go":   "package main\n\nfunc unused() {}\n\nfunc main() {}\n",
+		"other/link.go": "package other\n\n //go:linkname localTarget runtime.nanotime\nfunc localTarget() int64\n",
+	})
+	store := newGoFixtureStore(t)
+	indexOnly(t, store, root, IndexOptions{GoTypeCheck: true})
+
+	report := evaluateOnly(t, store, root, exactdeadcode.Options{ScopePrefix: "app/"})
+	if report.Truth.Level != exactdeadcode.TruthDerived {
+		t.Errorf("narrow-scope truth = %s, want derived (indented module-wide linkname)", report.Truth.Level)
+	}
+	if !blockerKindSet(report)[exactdeadcode.BlockerGoLinkname] {
+		t.Errorf("missing module-wide go_linkname blocker, observed=%+v", report.Analysis.ObservedBlockers)
+	}
+}
+
+// TestCorruptSkippedFilesMetaFailsClosed proves that corrupt skipped_files JSON
+// in meta fails EvaluateDeadCode closed rather than silently returning an empty
+// skipped list.
+func TestCorruptSkippedFilesMetaFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	writeGoFiles(t, root, map[string]string{
+		"go.mod":  "module example.com/corruptmeta\n\ngo 1.24\n",
+		"main.go": "package main\n\nfunc main() {}\n",
+	})
+	store := newGoFixtureStore(t)
+	indexOnly(t, store, root, IndexOptions{GoTypeCheck: true})
+
+	wid := testWorktreeID(store)
+	if _, err := store.writer.ExecContext(
+		ctx,
+		`INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		skippedFilesMetaKey(wid), "{not-valid-json",
+	); err != nil {
+		t.Fatalf("inject corrupt skipped_files meta: %v", err)
+	}
+
+	if _, err := store.EvaluateDeadCode(ctx, DeadCodeOptions{WorktreeRoot: root}); err == nil {
+		t.Fatal("EvaluateDeadCode succeeded on corrupt skipped_files meta, want fail-closed error")
 	}
 }

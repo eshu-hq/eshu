@@ -437,6 +437,19 @@ func replaceGoBlockersAndRootsTx(
 			}
 		}
 	}
+	scipPathList := sortedMapKeys(scipPaths)
+	for _, chunk := range chunkStrings(scipPathList, sqlInChunkSize) {
+		query, args := buildInQuery(
+			`DELETE FROM exactness_blockers
+			 WHERE worktree_id = ?
+			   AND path IN (%s)
+			   AND blocker_kind NOT IN ('typecheck_error', 'missing_compiler_coverage', 'uncompiled_build_tag')`,
+			worktreeID, chunk,
+		)
+		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+			return fmt.Errorf("delete stale scip dynamic blockers: %w", err)
+		}
+	}
 
 	blockerStmt, err := tx.PrepareContext(ctx, `
 		INSERT OR IGNORE INTO exactness_blockers(worktree_id, path, blocker_kind, line, detail)
