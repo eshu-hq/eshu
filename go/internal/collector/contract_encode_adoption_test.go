@@ -46,15 +46,7 @@ func TestContractEncodeAdoptionRatchet(t *testing.T) {
 		// The PagerDuty emitter moved to the extracted satellite
 		// (eshu-hq/eshu-collector-pagerduty, cutover #8863), which owns its
 		// encoder adoption; no pagerduty adoption target remains in-tree.
-		{
-			path: "document/export/facts.go",
-			calls: []string{
-				"EncodeDocument",
-				"EncodeLink",
-				"EncodeSection",
-				"EncodeSource",
-			},
-		},
+		// document/export was an unimported dormant package and was retired.
 		{
 			path: "document/media/extract.go",
 			calls: []string{
