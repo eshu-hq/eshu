@@ -1,0 +1,25 @@
+# Hosted code-graph change-impact and repository-map capability matrix fragment.
+#
+# Both capabilities run over the authoritative Neo4j code graph (with
+# content_search backing repository/symbol lookups) via eshu-api's
+# POST /api/v0/code/detect-changes and POST /api/v0/code/repo-map endpoints and
+# eshu-mcp's detect_changes and get_repo_map tools. They require the
+# authoritative graph backend, so local_lightweight is unsupported and
+# graph-backed profiles return exact truth.
+capabilities:
+  - capability: codegraph.detect_changes
+    tools: [detect_changes]
+    answering_stores: [graph, content_search]
+    profiles:
+      local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_graph, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query/codequery/...}], notes: requires authoritative Neo4j code graph for symbol attribution and bounded upstream CALLS traversal}
+      local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 2000, max_scope_size: active_repo, verification: [{go_test: ./internal/query/codequery/...}], notes: bounded code-change blast radius over authoritative Neo4j code graph with grant-scoped Cypher and deterministic risk classification}
+      local_full_stack: {status: supported, max_truth_level: exact, required_runtime: full_stack, p95_latency_ms: 3000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query/codequery/...}], notes: bounded code-change blast radius over authoritative Neo4j code graph with grant-scoped Cypher and deterministic risk classification}
+      production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 5000, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query/codequery/...}], notes: bounded code-change blast radius over authoritative Neo4j code graph; proven by focused Go handler, Cypher, and authz tests rather than adding an unbacked remote-validation ref}
+  - capability: codegraph.get_repo_map
+    tools: [get_repo_map]
+    answering_stores: [graph, content_search]
+    profiles:
+      local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_graph, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query/codequery/...}], notes: requires authoritative Neo4j code graph for incoming fan-in hub ranking and cohesive module clustering}
+      local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 2000, max_scope_size: active_repo, verification: [{go_test: ./internal/query/codequery/...}], notes: compact architectural repository map over authoritative Neo4j code graph enforcing the <= max_bytes (<= 6000 byte) marshaled ResponseEnvelope ceiling}
+      local_full_stack: {status: supported, max_truth_level: exact, required_runtime: full_stack, p95_latency_ms: 3000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query/codequery/...}], notes: compact architectural repository map over authoritative Neo4j code graph enforcing the <= max_bytes (<= 6000 byte) marshaled ResponseEnvelope ceiling}
+      production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 5000, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query/codequery/...}], notes: compact architectural repository map over authoritative Neo4j code graph; proven by focused Go handler, Cypher, and authz tests rather than adding an unbacked remote-validation ref}

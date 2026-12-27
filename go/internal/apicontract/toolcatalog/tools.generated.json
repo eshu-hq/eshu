@@ -20373,6 +20373,242 @@
           "arg": "updated_since"
         }
       ]
+    },
+    {
+      "name": "detect_changes",
+      "description": "Compute bounded code-change blast radius over the authoritative Neo4j code graph via POST /api/v0/code/detect-changes. Attributes changed files and 1-based inclusive line ranges to enclosing graph symbols, traverses bounded upstream CALLS callers (1 <= max_depth <= 6), and returns affected test symbols, cross-repository callers, affected services, and deterministic risk classification using canonical wirecontract/codegraph types. Requires repo_id.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "base_ref": {
+            "description": "Optional base git ref echoed in the response.",
+            "type": "string"
+          },
+          "changed_files": {
+            "description": "Changed file paths, statuses, and 1-based inclusive line ranges.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "description": "Repository-relative path of the changed file.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "ranges": {
+                  "description": "1-based inclusive changed line ranges within the file.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "end": {
+                        "description": "1-based inclusive ending line number.",
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "start": {
+                        "description": "1-based inclusive starting line number.",
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "end"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "status": {
+                  "description": "Git change status of the file.",
+                  "enum": [
+                    "added",
+                    "modified",
+                    "deleted",
+                    "renamed",
+                    "untracked"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "status",
+                "ranges"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "commit_range": {
+            "description": "Optional commit range identifier.",
+            "type": "string"
+          },
+          "fields": {
+            "description": "Optional dot-path field names to include in each returned item (pagination and truth metadata are always preserved).",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "include_untracked": {
+            "default": false,
+            "description": "Whether untracked files were included.",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 50,
+            "description": "Maximum changed symbol impact entries returned per page (1-200).",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_callers_per_symbol": {
+            "default": 15,
+            "description": "Maximum production callers returned per changed symbol (1-50).",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_depth": {
+            "default": 3,
+            "description": "Maximum upstream CALLS traversal depth (1-6).",
+            "maximum": 6,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "description": "Zero-based pagination offset (0-10000).",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "repo_id": {
+            "description": "Repository selector (canonical ID, name, slug, or path).",
+            "type": "string"
+          },
+          "staged": {
+            "default": false,
+            "description": "Whether the diff represents staged changes.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repo_id"
+        ],
+        "type": "object"
+      },
+      "method": "POST",
+      "path": "/api/v0/code/detect-changes",
+      "body_keys": [
+        {
+          "key": "base_ref",
+          "arg": "base_ref"
+        },
+        {
+          "key": "changed_files",
+          "arg": "changed_files"
+        },
+        {
+          "key": "commit_range",
+          "arg": "commit_range"
+        },
+        {
+          "key": "include_untracked",
+          "arg": "include_untracked"
+        },
+        {
+          "key": "limit",
+          "arg": "limit"
+        },
+        {
+          "key": "max_callers_per_symbol",
+          "arg": "max_callers_per_symbol"
+        },
+        {
+          "key": "max_depth",
+          "arg": "max_depth"
+        },
+        {
+          "key": "offset",
+          "arg": "offset"
+        },
+        {
+          "key": "repo_id",
+          "arg": "repo_id"
+        },
+        {
+          "key": "staged",
+          "arg": "staged"
+        }
+      ]
+    },
+    {
+      "name": "get_repo_map",
+      "description": "Build a compact architectural repository map over the authoritative Neo4j code graph via POST /api/v0/code/repo-map. Ranks top hub symbols by incoming fan-in and groups symbols and import edges into cohesive module clusters while strictly enforcing the <= max_bytes (<= 6000 byte) marshaled ResponseEnvelope ceiling using canonical wirecontract/codegraph types. Requires repo_id.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "description": "Optional dot-path field names to include in each returned item (pagination and truth metadata are always preserved).",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "max_bytes": {
+            "default": 6000,
+            "description": "Hard upper bound on marshaled ResponseEnvelope byte size (512-6000).",
+            "maximum": 6000,
+            "minimum": 512,
+            "type": "integer"
+          },
+          "max_clusters": {
+            "default": 15,
+            "description": "Maximum cohesive module clusters to include before byte-budget trimming (1-100).",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_hubs": {
+            "default": 20,
+            "description": "Maximum ranked hub symbols to include before byte-budget trimming (1-100).",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "repo_id": {
+            "description": "Repository selector (canonical ID, name, slug, or path).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_id"
+        ],
+        "type": "object"
+      },
+      "method": "POST",
+      "path": "/api/v0/code/repo-map",
+      "body_keys": [
+        {
+          "key": "max_bytes",
+          "arg": "max_bytes"
+        },
+        {
+          "key": "max_clusters",
+          "arg": "max_clusters"
+        },
+        {
+          "key": "max_hubs",
+          "arg": "max_hubs"
+        },
+        {
+          "key": "repo_id",
+          "arg": "repo_id"
+        }
+      ]
     }
   ],
   "version": "v2"

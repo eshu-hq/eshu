@@ -92,7 +92,7 @@ The main ownership rules are:
   authentication, Ask Eshu, and canonical OpenAPI routes, reading canonical
   graph and relational state directly from Neo4j and Postgres.
 - The MCP server (`eshu-mcp-server`, from the `eshu-mcp` repository) serves
-  the read-only MCP tool catalog (219 tools in the verified core catalog; the
+  the read-only MCP tool catalog (221 tools in the verified core catalog; the
   shipped `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm,
   the default `eshu-deploy` Compose stack `compose/docker-compose.yaml`, and
   embedded in `eshu/Dockerfile` for source-build

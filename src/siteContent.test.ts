@@ -130,6 +130,7 @@ describe("siteContent", () => {
     expect(facts.experimentalCollectors).toBe(1);
     expect(facts.productRepos).toBe(33);
     expect(facts.orgRepos).toBe(38);
+    expect(facts.verifiedCapabilities).toBe(208);
     expect(facts.verifiedCapabilities).toBe(catalog.entries.length);
     expect(facts.cliCommandFamilies).toBe(cliCommandCount);
     expect(
