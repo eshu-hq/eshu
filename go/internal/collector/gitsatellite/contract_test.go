@@ -120,3 +120,98 @@ func TestDefaultContractAdmitsDerivedDoctruthAndCoverageWarning(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultContractAdmitsRepositoryImportsMapAndDockerfileDroppedCount(t *testing.T) {
+	t.Parallel()
+
+	contract := DefaultContract()
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	sdkReq, err := buildSDKRequest(context.Background(), sampleRequest(), contract, now)
+	if err != nil {
+		t.Fatalf("buildSDKRequest(DefaultContract()) error = %v", err)
+	}
+	sv, err := sdkcollector.NewValidator(contract).NewStreamValidator(sdkReq.Claim)
+	if err != nil {
+		t.Fatalf("NewStreamValidator(DefaultContract()) error = %v", err)
+	}
+
+	src := sdkcollector.SourceRef{
+		SourceSystem: sdkReq.Claim.SourceSystem,
+		ScopeID:      sdkReq.Claim.Scope.ID,
+		GenerationID: sdkReq.Claim.GenerationID,
+		URI:          "https://github.com/acme/example-infra",
+		RecordID:     "repo-1",
+	}
+
+	admitted := []sdkcollector.Fact{
+		{
+			Kind:             "repository",
+			SchemaVersion:    "1.0.0",
+			StableKey:        "repository:r_demo",
+			SourceConfidence: sdkcollector.SourceConfidenceObserved,
+			ObservedAt:       now,
+			SourceRef:        src,
+			Payload: map[string]any{
+				"repo_id": "repository:r_demo",
+				"imports_map": map[string]any{
+					"read_secret": []any{"scripts/read_secret.py"},
+					"test_job_keeps_passwords_out_of_the_server_log": []any{"tests/test_logs.py"},
+				},
+			},
+		},
+		{
+			Kind:             "file",
+			SchemaVersion:    "1.0.0",
+			StableKey:        "file:r_demo:Dockerfile",
+			SourceConfidence: sdkcollector.SourceConfidenceObserved,
+			ObservedAt:       now,
+			SourceRef:        src,
+			Payload: map[string]any{
+				"path": "Dockerfile",
+				"parsed_file_data": map[string]any{
+					"dockerfile_dropped_credentials": 2,
+				},
+			},
+		},
+	}
+	for _, fact := range admitted {
+		fact.SourceRef.FactKey = fact.StableKey
+		if err := sv.ValidateFact(fact); err != nil {
+			t.Fatalf("ValidateFact(%s) unexpected error: %v", fact.Kind, err)
+		}
+	}
+
+	// Negative fail-closed cases must still be rejected.
+	rejected := []sdkcollector.Fact{
+		{
+			Kind:             "repository",
+			SchemaVersion:    "1.0.0",
+			StableKey:        "repository:r_bad_imports",
+			SourceConfidence: sdkcollector.SourceConfidenceObserved,
+			ObservedAt:       now,
+			SourceRef:        src,
+			Payload: map[string]any{
+				"imports_map": map[string]any{"read_secret": "raw-secret-value"},
+			},
+		},
+		{
+			Kind:             "file",
+			SchemaVersion:    "1.0.0",
+			StableKey:        "file:r_bad_docker:Dockerfile",
+			SourceConfidence: sdkcollector.SourceConfidenceObserved,
+			ObservedAt:       now,
+			SourceRef:        src,
+			Payload: map[string]any{
+				"parsed_file_data": map[string]any{
+					"dockerfile_dropped_credentials": "raw-secret-value",
+				},
+			},
+		},
+	}
+	for _, fact := range rejected {
+		fact.SourceRef.FactKey = fact.StableKey
+		if err := sv.ValidateFact(fact); err == nil {
+			t.Fatalf("ValidateFact(%s, %s) succeeded, want fail-closed payload rejection", fact.Kind, fact.StableKey)
+		}
+	}
+}
