@@ -37,4 +37,13 @@ if [[ "${rc}" -eq 0 ]]; then
   exit 1
 fi
 
+# 4. Pinned ESHU_PARSER_COMMIT default in the script must match oracle_provenance.json.
+PROVENANCE="${REPO_ROOT}/go/internal/storage/localgraph/testdata/parity/oracle_provenance.json"
+SCRIPT_PIN="$(sed -nE 's/^ESHU_PARSER_COMMIT="\$\{ESHU_PARSER_COMMIT:-([0-9a-f]{40})\}"$/\1/p' "${SCRIPT}")"
+PROV_PIN="$(jq -r '.parser_commit' "${PROVENANCE}")"
+if [[ -z "${SCRIPT_PIN}" || "${SCRIPT_PIN}" != "${PROV_PIN}" ]]; then
+  echo "FAIL: script pin (${SCRIPT_PIN:-<empty>}) != oracle_provenance.json parser_commit (${PROV_PIN})" >&2
+  exit 1
+fi
+
 echo "PASS: test-resnapshot-localgraph-parity-oracle.sh"
