@@ -6,4 +6,8 @@
 // root under the eshulocal data root. Go files always use pure-Go go/ast;
 // non-Go languages use direct go-tree-sitter AST extraction under CGO_ENABLED=1
 // and fall back to the pure-Go lexical extractor under CGO_ENABLED=0.
+//
+// Core owns the write/index surface (ResolveWorktreeIdentity, Open,
+// IndexWorktree, WorktreeRoot, Close) and the rebuildable SQLite schema;
+// read-only coding-agent query handlers live in eshu-mcp.
 package localgraph

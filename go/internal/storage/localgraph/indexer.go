@@ -100,7 +100,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	effectiveFull := opts.Full || inProgress
 
 	changed, deleted, unchanged, hashSkipped, err := hashAndPartitionFiles(
-		ctx, discovered, existingStats, effectiveFull, true, workers, started,
+		ctx, discovered, existingStats, effectiveFull, workers, started,
 	)
 	if err != nil {
 		return IndexStats{}, err
@@ -241,7 +241,6 @@ func hashAndPartitionFiles(
 	discovered []discoveredFile,
 	existing map[string]indexedFileStat,
 	full bool,
-	reparseOnExtractorChange bool,
 	workers int,
 	now time.Time,
 ) (changed []discoveredFile, deleted []string, unchanged []string, hashSkipped int, err error) {
@@ -252,7 +251,7 @@ func hashAndPartitionFiles(
 		f := &discovered[i]
 		seen[f.RelPath] = struct{}{}
 		prev, ok := existing[f.RelPath]
-		extractorChanged := reparseOnExtractorChange && ok && prev.Extractor != f.Extractor
+		extractorChanged := ok && prev.Extractor != f.Extractor
 		if !full && ok && !extractorChanged && prev.MtimeNS > 0 && prev.SizeBytes == f.SizeBytes && prev.MtimeNS == f.MtimeNS {
 			mtime := time.Unix(0, f.MtimeNS)
 			if now.Sub(mtime) >= racyGitWindow {
@@ -276,7 +275,7 @@ func hashAndPartitionFiles(
 			}
 			f := discovered[idx]
 			prev, ok := existing[f.RelPath]
-			extractorChanged := reparseOnExtractorChange && ok && prev.Extractor != f.Extractor
+			extractorChanged := ok && prev.Extractor != f.Extractor
 			if full || !ok || prev.ContentHash != f.ContentHash || extractorChanged {
 				changed = append(changed, f)
 			} else {

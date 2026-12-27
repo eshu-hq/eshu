@@ -268,7 +268,7 @@ func TestStoreBusyErrorWrappingAndMetric(t *testing.T) {
 	if !errors.Is(idxErr, ErrStoreBusy) {
 		t.Fatalf("expected ErrStoreBusy while writer lock held, got %v", idxErr)
 	}
-	if got := store.Metrics().BusyRetries; got < 1 {
+	if got := testStoreMetrics(store).BusyRetries; got < 1 {
 		t.Fatalf("expected BusyRetries metric >= 1, got %d", got)
 	}
 }
@@ -292,11 +292,11 @@ func TestConcurrentReadersAndIncrementalWriter(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		go func() {
 			for j := 0; j < 20; j++ {
-				if _, _, err := store.FindSymbols(ctx, SymbolQuery{Symbol: "Alpha"}); err != nil {
+				if _, err := testFindSymbols(ctx, store, "Alpha", ""); err != nil {
 					errCh <- err
 					return
 				}
-				if _, err := store.Status(ctx); err != nil {
+				if _, _, _, err := testGraphCounts(ctx, store); err != nil {
 					errCh <- err
 					return
 				}
@@ -340,7 +340,7 @@ func writeTestFile(t *testing.T, root, relPath, content string) {
 	}
 }
 
-func TestCheckGitFreshnessDirtyRevertRenameAndPrunedDirs(t *testing.T) {
+func TestWorktreeCleanMetaFlagDuringIndexWorktree(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
@@ -360,42 +360,46 @@ func TestCheckGitFreshnessDirtyRevertRenameAndPrunedDirs(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 
-	// 1. Index clean repo + verify untracked file inside pruned dir (vendor/) stays fresh.
+	// 1. Clean repo + untracked file inside pruned dir (vendor/) -> worktree_clean=1.
+	writeTestFile(t, repoDir, "vendor/dep/dep.go", "package dep\nfunc Dep() {}\n")
 	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir}); err != nil {
 		t.Fatalf("clean IndexWorktree: %v", err)
 	}
-	writeTestFile(t, repoDir, "vendor/dep/dep.go", "package dep\nfunc Dep() {}\n")
-	rep, err := store.CheckFreshness(ctx, repoDir)
-	if err != nil {
-		t.Fatalf("CheckFreshness with vendor file: %v", err)
-	}
-	if rep.State != "fresh" {
-		t.Fatalf("untracked file in pruned vendor/ caused false stale: %+v", rep)
+	wid := testWorktreeID(store)
+	cleanVal, ok, err := testMetaValue(ctx, store, worktreeCleanMetaKey(wid))
+	if err != nil || !ok || cleanVal != "1" {
+		t.Fatalf("clean tree with vendor file: meta=%q ok=%v err=%v, want \"1\"", cleanVal, ok, err)
 	}
 
-	// 2. Rename tracked source file to non-source file -> must detect stale deletion.
+	// 2. Rename tracked source file to non-source file -> worktree_clean=0.
 	runGitTestCmd(t, repoDir, "mv", "pkg/a.go", "pkg/a.txt")
-	rep, err = store.CheckFreshness(ctx, repoDir)
-	if err != nil {
-		t.Fatalf("CheckFreshness after rename to non-source: %v", err)
+	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir}); err != nil {
+		t.Fatalf("renamed IndexWorktree: %v", err)
 	}
-	if rep.State != "stale" || rep.DeletedFiles < 1 {
-		t.Fatalf("rename pkg/a.go -> pkg/a.txt must report stale deletion, got %+v", rep)
+	cleanVal, ok, err = testMetaValue(ctx, store, worktreeCleanMetaKey(wid))
+	if err != nil || !ok || cleanVal != "0" {
+		t.Fatalf("renamed tree: meta=%q ok=%v err=%v, want \"0\"", cleanVal, ok, err)
 	}
 	runGitTestCmd(t, repoDir, "reset", "--hard", "HEAD")
 
-	// 3. Index while dirty (uncommitted edit), then revert -> must report stale, NOT false fresh.
+	// 3. Dirty uncommitted source edit -> worktree_clean=0.
 	writeTestFile(t, repoDir, "pkg/a.go", "package pkg\nfunc DirtyEdit() {}\n")
 	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir}); err != nil {
 		t.Fatalf("dirty IndexWorktree: %v", err)
 	}
-	runGitTestCmd(t, repoDir, "checkout", "--", "pkg/a.go")
-	rep, err = store.CheckFreshness(ctx, repoDir)
-	if err != nil {
-		t.Fatalf("CheckFreshness after dirty revert: %v", err)
+	cleanVal, ok, err = testMetaValue(ctx, store, worktreeCleanMetaKey(wid))
+	if err != nil || !ok || cleanVal != "0" {
+		t.Fatalf("dirty tree: meta=%q ok=%v err=%v, want \"0\"", cleanVal, ok, err)
 	}
-	if rep.State != "stale" {
-		t.Fatalf("reverting previously indexed dirty edit must report stale, got %+v", rep)
+
+	// 4. Revert to clean HEAD -> worktree_clean=1 again.
+	runGitTestCmd(t, repoDir, "checkout", "--", "pkg/a.go")
+	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir}); err != nil {
+		t.Fatalf("reverted IndexWorktree: %v", err)
+	}
+	cleanVal, ok, err = testMetaValue(ctx, store, worktreeCleanMetaKey(wid))
+	if err != nil || !ok || cleanVal != "1" {
+		t.Fatalf("reverted clean tree: meta=%q ok=%v err=%v, want \"1\"", cleanVal, ok, err)
 	}
 }
 

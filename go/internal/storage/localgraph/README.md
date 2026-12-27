@@ -15,8 +15,8 @@ DB layout under `${ESHU_HOME}/local/codegraph/`, pure-Go Go AST (`go_ast`),
 build-tagged `//go:build cgo` direct `go-tree-sitter` AST extractors
 (`tree_sitter` for TS/TSX, JS, Python, Rust, Java, Ruby, PHP, C, C++, C#,
 Kotlin, Swift) with bounded per-language parser free-lists, pure-Go structural
-lexical extractors (`lexical`), bounded recursive CTE traversal primitives, and
-cross-file incremental upsert/retract logic.
+lexical extractors (`lexical`), and cross-file incremental upsert/retract logic.
+Read-only query handlers live in `eshu-mcp` (retired from core in `#13403`).
 
 ## Dependencies
 
@@ -28,9 +28,10 @@ never import `go/internal/parser` or `go/internal/collector/repo/git`.
 
 ## Telemetry
 
-Exposes `StoreMetrics` counters (index runs, files indexed/skipped/deleted,
-`SQLITE_BUSY` retries, last duration, `go_ast_files`, `tree_sitter_files`, and
-`lexical_files`) and emits structured `slog` records.
+Emits structured `slog` records after each `IndexWorktree` pass (files
+indexed/skipped/deleted, per-extractor file counts, affected files, node/edge
+totals, and duration in milliseconds) and tracks in-process atomic counters on
+`Store` (index runs, file counts, `SQLITE_BUSY` retries, and extractor counts).
 
 ## Gotchas / invariants
 
@@ -40,11 +41,9 @@ Exposes `StoreMetrics` counters (index runs, files indexed/skipped/deleted,
 - Refuses network filesystems for WAL.
 - Keeps `SchemaVersion = 1` and fails closed/rebuilds on `PRAGMA user_version`
   mismatch.
-- `IndexWorktree` passes `reparseOnExtractorChange = true` so switching between
-  `lexical` and `tree_sitter` re-parses unchanged files and updates
-  `files.extractor` and `nodes.extractor`; `CheckFreshness` passes
-  `reparseOnExtractorChange = false` so a clean worktree indexed with
-  `tree_sitter` still reports `"fresh"` under `CGO_ENABLED=0`.
+- `IndexWorktree` detects extractor changes (`lexical` <-> `tree_sitter`) and
+  re-parses unchanged files so `files.extractor` and `nodes.extractor` stay
+  accurate.
 - Never silently falls back to lexical extraction under a `"tree_sitter"` label.
 - Uses bounded per-language buffered-channel free-lists for `*tree_sitter.Parser`
   (explicit `Close()` on overflow; never `sync.Pool`, never shared across

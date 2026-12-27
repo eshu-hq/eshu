@@ -108,23 +108,14 @@ func TestGenerated500FileRepoIncrementalAndQueryLatency(t *testing.T) {
 		t.Fatalf("expected 1 file re-indexed, got %d", incStats.FilesIndexed)
 	}
 
-	// Query latency check.
+	// Read-back verification check.
 	qStart := time.Now()
-	syms, total, err := store.FindSymbols(ctx, SymbolQuery{Symbol: "Compute0"})
-	if err != nil || total == 0 || len(syms) == 0 {
-		t.Fatalf("FindSymbols(Compute0): total=%d err=%v", total, err)
+	syms, err := testFindSymbols(ctx, store, "Compute0", "")
+	if err != nil || len(syms) == 0 {
+		t.Fatalf("testFindSymbols(Compute0): len=%d err=%v", len(syms), err)
 	}
-	_, _, err = store.GetCallers(ctx, syms[0].UID, 3, 50, 0)
-	if err != nil {
-		t.Fatalf("GetCallers: %v", err)
-	}
-	_, err = store.TopHubs(ctx, 20)
-	if err != nil {
-		t.Fatalf("TopHubs: %v", err)
-	}
-	_, err = store.ModuleClusters(ctx, 15)
-	if err != nil {
-		t.Fatalf("ModuleClusters: %v", err)
+	if _, err := testGetCallers(ctx, store, syms[0].UID, 3); err != nil {
+		t.Fatalf("testGetCallers: %v", err)
 	}
 	queryElapsed := time.Since(qStart)
 
@@ -133,7 +124,7 @@ func TestGenerated500FileRepoIncrementalAndQueryLatency(t *testing.T) {
 	heapMiB := float64(mem.HeapAlloc) / (1024 * 1024)
 
 	t.Logf(
-		"500-file Go repo: cold=%dms (nodes=%d edges=%d), incremental_1file=%dms (affected=%d), 4_queries=%s, heap=%.1f MiB",
+		"500-file Go repo: cold=%dms (nodes=%d edges=%d), incremental_1file=%dms (affected=%d), readback=%s, heap=%.1f MiB",
 		coldStats.DurationMS, coldStats.NodesTotal, coldStats.EdgesTotal,
 		incStats.DurationMS, incStats.AffectedFiles, queryElapsed, heapMiB,
 	)
@@ -184,32 +175,6 @@ func BenchmarkIncrementalSingleFile500Files(b *testing.B) {
 		}
 		if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir}); err != nil {
 			b.Fatalf("incremental IndexWorktree: %v", err)
-		}
-	}
-}
-
-func BenchmarkGetCallersDepth3(b *testing.B) {
-	ctx := context.Background()
-	repoDir := generateSyntheticGoRepo(b, 10, 50)
-	store, err := Open(ctx, filepath.Join(b.TempDir(), "bench_query.sqlite"))
-	if err != nil {
-		b.Fatalf("Open: %v", err)
-	}
-	defer func() { _ = store.Close() }()
-
-	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir}); err != nil {
-		b.Fatalf("IndexWorktree: %v", err)
-	}
-	syms, _, err := store.FindSymbols(ctx, SymbolQuery{Symbol: "Compute0"})
-	if err != nil || len(syms) == 0 {
-		b.Fatalf("FindSymbols: %v", err)
-	}
-	targetUID := syms[0].UID
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		if _, _, err := store.GetCallers(ctx, targetUID, 3, 50, 0); err != nil {
-			b.Fatalf("GetCallers: %v", err)
 		}
 	}
 }
