@@ -26,21 +26,10 @@ const deltaGrowthValveRatio = 0.5
 // set of eshu_dp_collector_delta_touched_ratio.
 const deltaTouchedRatioOutcomeDelta = "delta"
 
-// cumulativeGitDelta diffs a cumulative delta for the sync at newRef (#8780,
-// ruling Option B). The changed set is the added, modified, and renamed-to
-// paths of fullCommit..newRef, where fullCommit is the scope's newest
-// activated full generation: the union base the projector overlays the delta
-// on, so every file that differs from the base is reparsed. The deleted set
-// is D(fullCommit..newRef) plus D(activeCommit..newRef): a file the active
-// delta chain added and newRef no longer has is in neither the base nor the
-// first diff, and without the second term no retract would ever name it.
-// One diff runs when the two commits are equal.
-//
-// The returned reason is non-empty when the delta must not be used: today
-// only deltaFallbackDeltaExceedsBaseHalf, when the touched paths reach
-// deltaGrowthValveRatio of the base's tracked files. BaseTouchedRatio is set
-// whenever the ratio was computed, on both outcomes. The caller sets the
-// baseline and union-base commits on a used delta.
+// cumulativeGitDelta diffs an incremental delta for the sync at newRef
+// (activeCommit..newRef) so each PR merge only parses files touched since the
+// active generation, while enforcing the 50% cumulative growth valve via a
+// metadata-only diff of fullCommit..newRef against baseFiles.
 func cumulativeGitDelta(
 	ctx context.Context,
 	config RepoSyncConfig,
@@ -50,30 +39,48 @@ func cumulativeGitDelta(
 	fullCommit string,
 	newRef string,
 ) (GitSyncDelta, string, error) {
-	delta, err := gitDiffDelta(ctx, config, repoPath, token, fullCommit, newRef)
+	delta, err := gitDiffDelta(ctx, config, repoPath, token, activeCommit, newRef)
 	if err != nil {
 		return GitSyncDelta{}, "", err
 	}
+	if delta.IsEmpty() {
+		return delta, "", nil
+	}
+	cumulativeTouched := len(delta.ChangedFileTargets) + len(delta.DeletedRelativePaths)
 	if activeCommit != fullCommit {
-		sinceActive, err := gitDiffDelta(ctx, config, repoPath, token, activeCommit, newRef)
+		cumulativeTouched, err = gitDiffNameOnlyCount(ctx, config, repoPath, token, fullCommit, newRef)
 		if err != nil {
 			return GitSyncDelta{}, "", err
 		}
-		delta.DeletedRelativePaths = sortUniquePathStrings(append(delta.DeletedRelativePaths, sinceActive.DeletedRelativePaths...))
 	}
-	touched := len(delta.ChangedFileTargets) + len(delta.DeletedRelativePaths)
-	if touched == 0 {
+	if cumulativeTouched == 0 {
 		return delta, "", nil
 	}
 	baseFiles, err := gitTreeFileCount(ctx, config, repoPath, token, fullCommit)
 	if err != nil {
 		return GitSyncDelta{}, "", err
 	}
-	delta.BaseTouchedRatio = float64(touched) / float64(max(baseFiles, 1))
-	if float64(touched) >= deltaGrowthValveRatio*float64(baseFiles) {
+	delta.BaseTouchedRatio = float64(cumulativeTouched) / float64(max(baseFiles, 1))
+	if float64(cumulativeTouched) >= deltaGrowthValveRatio*float64(baseFiles) {
 		return GitSyncDelta{BaseTouchedRatio: delta.BaseTouchedRatio}, deltaFallbackDeltaExceedsBaseHalf, nil
 	}
 	return delta, "", nil
+}
+
+// gitDiffNameOnlyCount counts paths changed between oldRef and newRef using a
+// metadata-only git diff --name-only -z invocation for the 50% cumulative valve.
+func gitDiffNameOnlyCount(ctx context.Context, config RepoSyncConfig, repoPath, token, oldRef, newRef string) (int, error) {
+	output, err := gitRun(ctx, repoPath, config, token, "diff", "--name-only", "-z", oldRef, newRef)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, p := range strings.Split(output, "\x00") {
+		if normalizeGitDeltaRelativePath(p) != "" {
+			count++
+		}
+	}
+	return count, nil
 }
 
 // gitTreeFileCount counts the tracked paths of commit's tree, the same raw,
@@ -148,6 +155,7 @@ func (d deltaSyncLog) attrs() []any {
 // changed targets, deleted paths, fence commit, and union base.
 func applySelectedDelta(repository *SelectedRepository, delta GitSyncDelta) {
 	repository.Delta = true
+	repository.DeltaIncremental = true
 	repository.FileTargets = sortUniquePathStrings(append(repository.FileTargets, delta.ChangedFileTargets...))
 	repository.DeletedRelativePaths = sortUniquePathStrings(delta.DeletedRelativePaths)
 	repository.DeltaBaselineCommitSHA = delta.BaselineCommitSHA

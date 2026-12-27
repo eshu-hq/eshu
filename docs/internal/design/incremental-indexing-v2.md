@@ -19,7 +19,7 @@ Five `O(repository size)` costs remain on single-file edits and single-file PR m
 Every component below obeys these verified repository invariants:
 
 - **Pure-Go core boundary (#13368):** The eight core non-parsing binaries (`reducer`, `projector`, `core-api`, `derived-planner`, `webhook-intake`, `bootstrap-data-plane`, `collector-component-extension`, `admin-status`) remain `CGO_ENABLED=0` with zero imports of `internal/parser`, `internal/collector/repo`, or `tree-sitter`.
-- **Directory file caps and import direction:** `go/internal/collector/repo/git/` holds 86 non-test `.go` files (above the 40-file cap). New reusable collector helpers live in leaf subpackages (`go/internal/collector/repo/git/fsmanifest/`, stdlib-only, and `go/internal/collector/repo/git/prescancache/`) obeying one-way `git -> leaf -> model` imports, each with `doc.go`, `README.md`, and telemetry-coverage rows.
+- **Directory file caps and import direction:** `go/internal/collector/repo/git/` holds 86 non-test `.go` files (above the 40-file cap), while `go/internal/collector/githost/` stays below the cap at 32 direct non-test `.go` files (70 recursive across subpackages). Reusable collector helpers live in leaf packages (`go/internal/fsmanifest/`, stdlib-only and shared by both `githost/fscopy` and `repo/git`, plus `go/internal/collector/repo/git/prescancache/`), each with `doc.go` and `README.md`.
 - **Zero DDL migrations and zero `eshu-sdk` contract edits:** Existing `scope_generations` columns (`is_delta`, `source_commit_sha`, `delta_baseline_commit_sha`, `delta_union_base_commit_sha`, `activated_at`, `status`, `ingested_at`, `payload` JSONB) carry all lineage needed. No new tables, columns, triggers, hot-table indexes, or `eshu-sdk` struct modifications are added.
 - **Partition pruning (`fact_records`):** Every new fixed-`fact_kind` query on `fact_records` includes `domain_family = 'code'`.
 - **Cross-repo `CompleteRunGateSQL` compatibility:** `CompleteRunGateSQL` remains byte-for-byte unchanged (`NOT generation.is_delta`) so `eshu-api`'s single-generation legacy incoming read (`deadCodeIncomingBoundQuery`) keeps its exact drift contract.
@@ -33,7 +33,7 @@ Every component below obeys these verified repository invariants:
 | Per-repo persistent manifest + in-place managed copy + clean-git fast path | Stores per-file `(size, mtime_unix_nano, sha256)` and `head_commit_sha` atomically per repository under `<ReposDir>/.eshu-fs-manifest.v2/<repo-key>.json`. Safe under multi-shard execution, stateless restarts, clean git checkouts, dirty worktrees, and non-git directories. | Chosen |
 | OS file-watcher (`fsnotify`) or single shared manifest file | `fsnotify` drops events across restarts/overflows; a single shared manifest races across shards sharing `ReposDir`. | Rejected |
 
-### Shared contract (`go/internal/collector/repo/git/fsmanifest/`)
+### Shared contract (`go/internal/fsmanifest/`)
 
 ```go
 const SchemaVersion = 2
@@ -202,4 +202,4 @@ Inside one `READ ONLY REPEATABLE READ` transaction for each delta candidate:
 - Targeted Neo4j resolvers for Helm `HELM_VALUE_REFERENCE` or Flux `RECONCILES_FROM` (handled safely by automatic union fallback on any changed or deleted `.yaml`/`.yml` or Helm `.tpl` path).
 - Atlantis `MANAGES` edge creation when a new Terraform directory is added without touching `atlantis.yaml` (heals on next full/reconcile sweep).
 - Reverse caller lookup in `code_call_materialization` for unchanged callers (#10023 gap 2; reachability rebinds unambiguously in `loader_delta.go`, and full reconciliation heals Neo4j edges).
-- Satellite repository changes in `eshu-api`, `eshu-mcp`, and `eshu-collector-git` (following the #13387 pure-Go `githost`/`gitsatellite` cutover, wiring `delta_incremental` over `gitsatellite.CollectRequest`, `prescancache` inside `eshu-collector-git`, and `fsmanifest` inside `githost/fscopy` lands once the external satellite binary accepts `delta_incremental`; core Postgres delta-chain readers, retention, `DeltaUnionFastPath`, and active delta reachability already serve generations emitted by both `collector/repo/git` and `githost`/`gitsatellite`).
+- Satellite repository changes in `eshu-api` and `eshu-mcp` (the pure-Go `githost`/`gitsatellite` incremental wiring and companion `eshu-collector-git` PR #5 for `delta_incremental` and `.eshu-prescan-cache` are tracked under `#13401`).

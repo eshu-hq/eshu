@@ -87,6 +87,7 @@ type CollectRequest struct {
 	DeletedRelativePaths    []string
 	DeltaBaselineCommitSHA  string
 	DeltaUnionBaseCommitSHA string
+	DeltaIncremental        bool
 	Reconcile               bool
 	ReconcileReason         string
 	DefaultBranchChanged    bool

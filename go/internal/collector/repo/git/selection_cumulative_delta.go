@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/fsmanifest"
+	"github.com/eshu-hq/eshu/go/internal/fsmanifest"
 	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )

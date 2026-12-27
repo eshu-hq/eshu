@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`go/internal/collector/repo/git/fsmanifest` persists per-repository filesystem
+`go/internal/fsmanifest` persists per-repository filesystem
 manifests (`<ReposDir>/.eshu-fs-manifest.v2/<repo-key>.json`) and performs
 stat-first file diffing so single-file edits in filesystem mode avoid full
 workspace wipes and full-repository re-parses.
@@ -15,9 +15,10 @@ sync -> discover -> parse -> emit facts -> enqueue -> reducer -> projection -> q
 this package
 ```
 
-`git` (`selection_filesystem.go`, `selection_native.go`) calls into this leaf
-package during filesystem synchronization. This package uses only the Go
-standard library and never imports `git` or other repository packages.
+Both `githost/fscopy` (the pure-Go satellite host path) and `repo/git` call
+into this leaf package during filesystem synchronization. This package uses
+only the Go standard library and never imports `internal/parser` or other
+repository packages.
 
 ## Exported surface
 
@@ -39,5 +40,5 @@ standard library and never imports `git` or other repository packages.
 ## Verification
 
 ```bash
-cd go && go test -race -count=1 ./internal/collector/repo/git/fsmanifest/...
+cd go && go test -race -count=1 ./internal/fsmanifest/...
 ```

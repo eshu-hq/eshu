@@ -89,3 +89,34 @@ func TestSnapshotFreshnessHintFoldsFunctionSummaries(t *testing.T) {
 		t.Fatalf("hint is not deterministic: first=%s second=%s", withHint, again)
 	}
 }
+
+func TestSnapshotFreshnessHintFoldsDeltaIncrementalOnlyOnDeltas(t *testing.T) {
+	t.Parallel()
+
+	legacyDelta := RepositorySnapshot{
+		RepoPath:                "/tmp/repo",
+		FileCount:               1,
+		Delta:                   true,
+		DeltaBaselineCommitSHA:  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		DeltaUnionBaseCommitSHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		DeltaRelativePaths:      []string{"service.py"},
+	}
+	incDelta := legacyDelta
+	incDelta.DeltaIncremental = true
+
+	legacyHint := snapshotFreshnessHintForVersion(legacyDelta, "v-test")
+	incHint := snapshotFreshnessHintForVersion(incDelta, "v-test")
+	if legacyHint == incHint {
+		t.Fatalf("DeltaIncremental=true delta hint matched legacy delta hint (%s)", legacyHint)
+	}
+	if again := snapshotFreshnessHintForVersion(incDelta, "v-test"); again != incHint {
+		t.Fatalf("incremental delta hint not deterministic: first=%s second=%s", incHint, again)
+	}
+
+	fullSnap := RepositorySnapshot{RepoPath: "/tmp/repo", FileCount: 1}
+	fullWithFlag := fullSnap
+	fullWithFlag.DeltaIncremental = true
+	if got, want := snapshotFreshnessHintForVersion(fullWithFlag, "v-test"), snapshotFreshnessHintForVersion(fullSnap, "v-test"); got != want {
+		t.Fatalf("DeltaIncremental changed full-snapshot hint: got=%s want=%s", got, want)
+	}
+}
