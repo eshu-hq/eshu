@@ -145,4 +145,15 @@ expect_rc "PR merge ref ignores hot commits landed on main after stale base SHA"
   ESHU_PERFORMANCE_EVIDENCE_PR_BODY="plain docs PR body" \
   bash "${verifier}"
 
+# 11. Retired go/internal/storage/neo4j/*.go path no longer triggers hot-path gate (GREEN).
+neo4j_dir="$(init_repo retired-neo4j-dir)"
+mkdir -p "${neo4j_dir}/go/internal/storage/neo4j"
+cat >"${neo4j_dir}/go/internal/storage/neo4j/stub.go" <<'GO'
+package neo4j
+GO
+git -C "${neo4j_dir}" add . && git -C "${neo4j_dir}" commit -q -m "add retired neo4j path"
+expect_rc "retired go/internal/storage/neo4j path does not trigger hot-path gate" 0 \
+  env ESHU_PERFORMANCE_EVIDENCE_REPO_ROOT="${neo4j_dir}" ESHU_PERFORMANCE_EVIDENCE_BASE=HEAD~1 \
+  bash "${verifier}" --pr-body "${empty_body}"
+
 printf 'test-verify-performance-evidence: all cases passed\n'
