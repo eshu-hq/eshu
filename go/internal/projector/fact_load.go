@@ -103,8 +103,6 @@ func (f ProjectionFacts) WithProjectionContext(ctx context.Context) context.Cont
 	})
 }
 
-// EffectiveProjectionMode returns the closed delta_projection_mode label for
-// this load, or "" for non-delta / legacy single-generation loads.
 // graphRepositoryPresenceChecker is an optional capability on ProjectionRunner
 // used to verify that a fast-path delta's predecessor repository still exists
 // in the canonical graph before skipping the base fact union.
@@ -183,6 +181,8 @@ func ResolveFastPathGraphFallback(
 	return fullStore.LoadProjectionFactsFullUnion(ctx, work)
 }
 
+// EffectiveProjectionMode returns the closed delta_projection_mode label for
+// this load, or "" for non-delta / legacy single-generation loads.
 func (f ProjectionFacts) EffectiveProjectionMode() string {
 	if f.ProjectionMode != "" {
 		return f.ProjectionMode
