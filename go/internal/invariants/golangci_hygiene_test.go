@@ -48,7 +48,9 @@ const (
 	// wrapcheck exclusion was deleted alongside the in-tree cicdrun package, and
 	// 150 -> 139 in #13255 when the 11 internal/collector/awscloud/ exclusions
 	// were deleted alongside the stranded awscloud scanner tree.
-	maxGolangciExclusionRules = 115
+	// Lowered to 89 after excising dead Go packages (serviceintel, answerquality,
+	// vulnerabilityparityproof, exports) and matching the current live rule count.
+	maxGolangciExclusionRules = 89
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,

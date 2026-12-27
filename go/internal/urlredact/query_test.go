@@ -79,10 +79,11 @@ func TestQueryPreservesTheSeparatorItRead(t *testing.T) {
 	}
 }
 
-// TestQueryUsesTheCallerMarker pins that the marker is the caller's. The two
-// consumers write different text — cmd/eshu keeps the parameter name and writes
-// a bare "redacted" as its value, reportbundle removes the name as well — so a
-// marker baked in here would force one of them to change what its artifact says.
+// TestQueryUsesTheCallerMarker pins that the marker is the caller's. Different
+// redaction walks write different text — an endpoint walk keeps the parameter
+// name and writes a bare "redacted" as its value, while the free-text walk
+// removes the name as well — so a marker baked in here would force a caller to
+// change what its artifact says.
 func TestQueryUsesTheCallerMarker(t *testing.T) {
 	t.Parallel()
 

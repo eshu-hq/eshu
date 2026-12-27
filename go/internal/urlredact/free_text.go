@@ -25,18 +25,15 @@ import (
 // calling Query. Keeping both walks in one package is what makes a boundary
 // change reach both of them.
 //
-// Two consumers drive it: internal/reportbundle scrubs a support bundle's
-// reporter note and error envelope, and internal/cli/evidredact scrubs the
-// first-run evidence artifact's free-form fields.
+// Callers (such as internal/storage/postgres evidence allowlist hygiene) drive
+// FreeText to scrub free-form prose and pasted commands.
 
 // FreeTextMarker replaces a removed span inside free text.
 //
 // It contains neither "=" nor ":", so text this walk just cleaned does not trip
-// the walk again on the next pass. That matters because both consumers re-scan
-// their own output: reportbundle.Capture runs Validate over the bundle it just
-// wrote, and a first-run evidence artifact is re-rendered from a saved
-// envelope. A marker that tripped the scan would make each of them reject or
-// rewrite work it had already finished.
+// the walk again on the next pass. That matters because callers may re-scan or
+// re-validate redacted output; a marker that tripped the scan would break
+// idempotency on a second pass.
 //
 // It also carries no sensitive word, so it survives
 // collector.ValidateShareSafeKeys wherever a caller copies it.
@@ -62,9 +59,9 @@ const freeTextValueTerminators = " \t\r\n" + PairSeparators + "'\"`"
 //
 // alsoSensitive widens which NAMES count. It is OR'd with
 // collector.IsSensitiveKeyName rather than replacing it, so a caller can only
-// add names, never drop the shared credential set — reportbundle passes its
-// inline-content key predicate through it, and a caller with nothing to add
-// passes nil.
+// add names, never drop the shared credential set — a caller with extra
+// domain-specific key names passes its predicate through it, and a caller with
+// nothing to add passes nil.
 //
 // The two shapes are the ones a pasted command actually uses:
 //

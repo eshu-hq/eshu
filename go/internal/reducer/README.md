@@ -493,7 +493,6 @@ logic stays with the family even when it calls into `factwrite` to publish.
 - `go/internal/reducer/iamescalation/README.md`
 - `go/internal/reducer/codeintel/README.md`
 - `go/internal/reducer/secretsiam/README.md`
-- `go/internal/reducer/dsl/README.md`
 - `go/internal/reducer/tags/README.md`
 - `go/internal/reducer/tfstate/README.md`
 - `docs/internal/evidence/` — per-issue performance, benchmark, and

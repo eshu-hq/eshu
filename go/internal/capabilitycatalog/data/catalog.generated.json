@@ -11065,7 +11065,6 @@
         "status_fixed"
       ],
       "display_name": "Investigation Workflows",
-      "owner_package": "internal/apicontract/packet",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
       "surfaces": [

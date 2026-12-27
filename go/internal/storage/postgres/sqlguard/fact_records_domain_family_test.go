@@ -141,7 +141,6 @@ var factRecordsDomainFamilyAllowlist = map[string]int{
 	"go/internal/storage/postgres/repository_freshness_sql.go":                      1,
 	"go/internal/storage/postgres/repository_retirements_capture.go":                1,
 	"go/internal/storage/postgres/scanner_running_images.go":                        1,
-	"go/internal/storage/postgres/security/cloudtrail/queries.go":                   6,
 	"go/internal/storage/postgres/security/coverage/matrix_sql.go":                  3,
 	"go/internal/storage/postgres/security/coverage/store.go":                       3,
 	"go/internal/storage/postgres/service_catalog_id_resolver.go":                   1,

@@ -12,9 +12,7 @@ Backends return only curated `EshuSearchDocument` records with stable `document.
 
 ### Backends and Hybrid Re-Rankers
 
-- **NornicDB hybrid prototype (`go/internal/searchnornicdb`):** Internal-only `SearchText` adapter requiring `hybrid` mode, `SemanticContext` label filter, `fallback_triggered=false`, post-checked scope, and `derived`/`read_model`/`fresh` labels. No whole-graph fallback.
-- **Postgres keyword baseline (`go/internal/searchpostgres`):** Internal benchmark adapter (`keyword` only, repository scope required).
-- **In-process hybrid (`go/internal/searchhybrid`):** Pure-Go BM25 (`keyword`), local cosine (`semantic`), and RRF (`hybrid`, degenerating to BM25 without embedder), caching embeddings by content hash and signaling overflow via `index_overflow` + `truncation`.
+- **In-process hybrid (`go/internal/searchhybrid`):** Pure-Go BM25 (`keyword`), local cosine (`semantic`), and RRF (`hybrid`, degenerating to BM25 without embedder), caching embeddings by content hash and signaling overflow via `index_overflow` + `truncation`. (The earlier internal-only NornicDB and Postgres benchmark prototype adapters `searchnornicdb` and `searchpostgres` have been retired.)
 - **`find_code` and content hybrid re-rank (`CodeHybridRanker`, `ContentHybridRanker`):** Reorder already-retrieved, authorized lexical pages (up to 200 rows via `RankAll`, emitting `query.hybrid_rerank` span) for `find_code`, `search_entity_content`, and `search_file_content` using **only** the process-local deterministic `searchembed.HashEmbedder` (never a governed external provider embedder, preventing source-text egress). Tags reordered rows with `search_backend=hybrid` and `page_position`; falls back unchanged to lexical order on exact lookups (`exact=true`), `< 2` rows, non-single-repo scope, or disabled semantic search.
 - **Cross-page relevance walk (`rank_cursor`):** Opt-in stateless cursor on `find_code` or `search_entity_content` walking the first 200 rows of one repo lane (`graph_name`, `hybrid` rounded to 8 sig digits + `entity_id`, or `lexical`). Re-runs auth per page; returns `409 basis_changed` or `409 order_changed` on drift (hybrid score bits are CPU-architecture-dependent), and `400` on positive offset, non-single-repo, file search, or missing ranker. See [Relevance Walk](http-api/code.md#relevance-walk).
 
@@ -46,7 +44,7 @@ No provider is a fully supported default state. When unconfigured, `semantic_ext
 ## Verification
 
 ```bash
-cd go && go test ./internal/searchretrieval ./internal/searchdocs ./internal/searchbench ./internal/searchnornicdb ./internal/searchpostgres ./internal/searchhybrid -count=1
+cd go && go test ./internal/searchretrieval ./internal/searchdocs ./internal/searchbench ./internal/searchhybrid -count=1
 ```
 
 ## Related Docs

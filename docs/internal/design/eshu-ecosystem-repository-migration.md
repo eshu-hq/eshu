@@ -127,8 +127,8 @@ production callers and package contracts establish these destinations:
 | --- | --- |
 | `collector/servicecatalog` | Retained `eshu` Git/parser core. It normalizes repository-hosted manifests selected by Git; a future hosted catalog API collector is a different producer. |
 | `preflight/archive`, `preflight/diagram`, and `preflight/ooxml` | Retained `eshu` parser core because Git document parsing uses them. |
-| `preflight/pdf` | Retained `eshu` parser core as a dormant format-safety classifier; it has no production caller today. |
-| `document/export` and `preflight/manifest` | `eshu-ingester` document-import capability. They have no production caller today. |
+| `preflight/pdf` | Retired from `eshu` core (dormant format-safety classifier with zero production callers). |
+| `document/export` and `preflight/manifest` | Retired from `eshu` core (dormant document-import packages with zero production callers; future intake belongs in `eshu-ingester`). |
 | `document/media` and `preflight/media` | `eshu-ingester` document-import capability. Hosted activation remains disabled until sandbox and runtime proof pass. |
 | `document/ocr` and `preflight/picture` | `eshu-ingester` document-import capability. Engine execution and limits move with that intake runtime. |
 | `sbomdocument` | `eshu-collector-sbom-attestation`; the production SBOM runtime calls it. |
@@ -137,13 +137,13 @@ production callers and package contracts establish these destinations:
 | `collector/sdk` reusable HTTP, retry, TLS, and safe-error helpers | `eshu-sdk` collector helper module. |
 | Generic `contracttest` fact checks | `eshu-sdk` conformance tooling after the AWS-specific helpers are separated. |
 | AWS-specific `contracttest` helpers | `eshu-collector-aws-cloud` test support unless generalized first. |
-| `parity` real claim-service harness | Retained core proof initially. Only neutral scenarios and expectations may move to `eshu-sdk`. |
+| `parity` real claim-service harness | Retired from `eshu` core (unimported simulated readback harness). |
 | `entrypoints` reusable generator | `eshu-sdk` tooling after its templates stop importing core Postgres, workflow, and runtime implementation. |
 | Provider entrypoint manifests and generated commands | Their owning collector repositories. |
 
-The dormant document-import assignments name future ownership; they do not
-claim those packages are deployed or production-ready. The `parity` harness
-uses a simulated readback model, so it is not reducer/API production proof.
+The remaining dormant document-import assignments (`document/media`,
+`preflight/media`, `document/ocr`, `preflight/picture`) name future ownership;
+they do not claim those packages are deployed or production-ready.
 
 ## Public contracts in `eshu-sdk`
 

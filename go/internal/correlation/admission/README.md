@@ -30,9 +30,8 @@ flowchart LR
 
 - Owns: the confidence threshold check, the structural evidence check, and the
   candidate state transition for one candidate.
-- Does not own: rule ordering, tie-breaking among admitted candidates with the
-  same correlation key, or explain rendering. Those live in
-  `correlation/engine` and `correlation/explain`.
+- Does not own: rule ordering or tie-breaking among admitted candidates with the
+  same correlation key. Those live in `correlation/engine`.
 - Does not append rejection reasons. The engine owns that step after
   consulting the `Outcome`.
 

@@ -50,7 +50,7 @@ curl -s "https://eshu.example.com/api/v0/services/payments-service/story" \
 
 ## Investigation Evidence Packet Contract (`investigation_evidence_packet.v2`)
 
-Implemented in `go/internal/apicontract/packet/{envelope,build,validate}.go`. Where `AnswerPacket` is a view over one response, `investigation_evidence_packet.v2` is a portable, source-backed, instant local artifact separating what was observed (`source_facts`), what the reducer decided (`reducer_decisions`), and graph answers (`graph_answers`), with `reproduce` naming the exact route/tool/command to regenerate the evidence.
+Where `AnswerPacket` is a view over one response, `investigation_evidence_packet.v2` is a portable, source-backed, instant local artifact separating what was observed (`source_facts`), what the reducer decided (`reducer_decisions`), and graph answers (`graph_answers`), with `reproduce` naming the exact route/tool/command to regenerate the evidence.
 
 ### Evidence Layers and Referential Integrity
 

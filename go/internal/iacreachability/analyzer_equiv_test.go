@@ -4,6 +4,7 @@
 package iacreachability
 
 import (
+	"context"
 	"reflect"
 	"sort"
 	"testing"
@@ -221,7 +222,11 @@ func TestAnalyzeEquivalenceAcrossAllFiveFamilies(t *testing.T) {
 		},
 	}
 
-	gotAll := normalizeRowEvidence(Analyze(corpus, Options{IncludeAmbiguous: true}))
+	rawAll, err := AnalyzeContext(context.Background(), corpus, Options{IncludeAmbiguous: true})
+	if err != nil {
+		t.Fatalf("AnalyzeContext(IncludeAmbiguous=true) returned error: %v", err)
+	}
+	gotAll := normalizeRowEvidence(rawAll)
 	if !reflect.DeepEqual(gotAll, normalizeRowEvidence(wantAll)) {
 		t.Fatalf("all families (IncludeAmbiguous=true) mismatch:\ngot:  %#v\nwant: %#v", gotAll, wantAll)
 	}
@@ -233,7 +238,11 @@ func TestAnalyzeEquivalenceAcrossAllFiveFamilies(t *testing.T) {
 			wantNoAmbig = append(wantNoAmbig, r)
 		}
 	}
-	gotNoAmbig := normalizeRowEvidence(Analyze(corpus, Options{IncludeAmbiguous: false}))
+	rawNoAmbig, err := AnalyzeContext(context.Background(), corpus, Options{IncludeAmbiguous: false})
+	if err != nil {
+		t.Fatalf("AnalyzeContext(IncludeAmbiguous=false) returned error: %v", err)
+	}
+	gotNoAmbig := normalizeRowEvidence(rawNoAmbig)
 	if !reflect.DeepEqual(gotNoAmbig, normalizeRowEvidence(wantNoAmbig)) {
 		t.Fatalf("all families (IncludeAmbiguous=false) mismatch:\ngot:  %#v\nwant: %#v", gotNoAmbig, wantNoAmbig)
 	}
@@ -248,10 +257,14 @@ func TestAnalyzeEquivalenceAcrossAllFiveFamilies(t *testing.T) {
 					wantFam = append(wantFam, r)
 				}
 			}
-			gotFam := normalizeRowEvidence(Analyze(corpus, Options{
+			rawFam, err := AnalyzeContext(context.Background(), corpus, Options{
 				Families:         map[string]bool{family: true},
 				IncludeAmbiguous: true,
-			}))
+			})
+			if err != nil {
+				t.Fatalf("AnalyzeContext(family=%q) returned error: %v", family, err)
+			}
+			gotFam := normalizeRowEvidence(rawFam)
 			if !reflect.DeepEqual(gotFam, normalizeRowEvidence(wantFam)) {
 				t.Fatalf("family %q mismatch:\ngot:  %#v\nwant: %#v", family, gotFam, wantFam)
 			}

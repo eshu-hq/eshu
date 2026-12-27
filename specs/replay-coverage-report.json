@@ -2638,7 +2638,7 @@
       "key": "read_surface:GET /api/v0/security/cloudtrail/activity",
       "scenario_type": "baseline",
       "status": "exempt",
-      "detail": "Dormant dual-opt-in AWS API enrichment (#12858): aws_cloudtrail_activity_summary facts are emitted only when both scope config cloudtrail_lookup.enabled and ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED are true against AWS cloudtrail:LookupEvents (dormant until satellite wiring lands in eshu-hq/eshu-collector-aws-cloud#122), so the offline credential-free golden-corpus fixture produces zero facts for this surface. Route auth, scoped-token isolation, grant-scoped Postgres SQL, 44/44 mutation coverage, and 256 KiB response budgeting are verified by internal/query/security/cloudtrail and internal/storage/postgres/security/cloudtrail tests."
+      "detail": "Dormant dual-opt-in AWS API enrichment (#12858): aws_cloudtrail_activity_summary facts are emitted only when both scope config cloudtrail_lookup.enabled and ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED are true against AWS cloudtrail:LookupEvents (dormant until satellite wiring lands in eshu-hq/eshu-collector-aws-cloud#122), so the offline credential-free golden-corpus fixture produces zero facts for this surface. Route auth, scoped-token isolation, grant-scoped Postgres SQL, and 256 KiB response budgeting are owned by eshu-api after API/collector extraction (the unused in-tree security/cloudtrail leaf packages were retired)."
     },
     {
       "registry": "fact_kind_registry",

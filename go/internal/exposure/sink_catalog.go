@@ -14,8 +14,8 @@ import (
 
 // Severity is the closed, lowercase severity vocabulary a sink contributes to an
 // exposure finding. The string values match the normalized severity strings used
-// elsewhere in the query surface (internal/exports.Severity) so a sink severity
-// is wire-stable across the API, MCP, and console.
+// elsewhere in the query surface so a sink severity is wire-stable across the
+// API, MCP, and console.
 type Severity string
 
 const (

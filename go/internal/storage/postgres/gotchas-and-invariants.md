@@ -313,26 +313,6 @@ operational lessons that future storage changes still need to respect.
   `visible_at` placeholder. Do not leave skipped parameter numbers in workflow
   claim SQL; Postgres must infer every prepared-statement parameter type before
   it can persist the terminal failure.
-- `AWSScanStatusStore` mutations must keep their fencing guards. A stale AWS
-  worker must not overwrite per-tuple scanner or commit state from a newer
-  claim. ObserveAWSScan and CommitAWSScan stay pinned to the exact
-  `(generation_id, fencing_token)` so stale collectors cannot clobber a newer
-  owner. StartAWSScan accepts a cross-generation overwrite when the prior row is
-  terminal OR the new `last_started_at` is strictly newer than the stored value
-  (or the row has none), which lets a fresh workflow generation reclaim the
-  per-target slot after an orphaned `running`/`pending` row was left by a
-  collector that died mid-flight. Without this widening one orphaned row blocks
-  every future generation and the workflow runtime spins stale-fence retries;
-  see issue #612.
-- `AWSScanStatusStore` returns `awsstore.ErrScanStatusStaleFence` when a
-  mutation affects zero rows; callers wrap and route the failed claim to
-  terminal (using the `stale_fence` failure class) instead of looping it on the
-  retryable queue.
-- `AWSScanStatusStore.CommitAWSScan` clears previous commit failure class and
-  message when a retry finally commits a scan whose scanner-side status is
-  `succeeded`. Scanner-side failed, partial, budget-exhausted, and credential
-  failures remain in the row so status readback can still explain active
-  degraded scopes.
 - `WebhookTriggerStore` treats webhook payloads as trigger evidence only. It
   preserves merged pull-request number, URL, and title provenance for bounded
   read-model enrichment, but the Git collector must still fetch the repository

@@ -3,7 +3,10 @@
 
 package cloud
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestAWSFactKindRegistry(t *testing.T) {
 	kinds := AWSFactKinds()
@@ -164,4 +167,26 @@ func TestCloudUnconsumedKindsCiteRetiredDisclosureLedger(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestAWSCloudTrailReadOnlyEvidenceDoesNotCiteRetiredLeafPackages(t *testing.T) {
+	t.Parallel()
+
+	for _, k := range AWSFamilyDeclaration.Kinds {
+		if k.Kind != "aws_cloudtrail_activity_summary" {
+			continue
+		}
+		if k.Disposition != "read_only" {
+			t.Fatalf("Disposition = %q, want read_only", k.Disposition)
+		}
+		if strings.Contains(k.NoReducerEvidence, "storage/postgres/security/cloudtrail") ||
+			strings.Contains(k.NoReducerEvidence, "query/security/cloudtrail") {
+			t.Fatalf("NoReducerEvidence still cites retired in-tree leaf packages: %q", k.NoReducerEvidence)
+		}
+		if !strings.Contains(k.NoReducerEvidence, "eshu-api") {
+			t.Fatalf("NoReducerEvidence = %q, want eshu-api ownership reference", k.NoReducerEvidence)
+		}
+		return
+	}
+	t.Fatal("AWSFamilyDeclaration missing aws_cloudtrail_activity_summary")
 }

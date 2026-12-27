@@ -17,10 +17,7 @@ operator-authorized `List` and its unknown-enum tolerance (#6574), and
 `Summary`/`SummaryForTenant`/`DeleteExpired`. The `governanceaudit` package
 (`internal/governanceaudit`) owns the `Event`/`Summary` domain types and the
 `NormalizeEvent`/`NormalizeStoredEvent`/`UnknownEnums` validators this
-package calls; it does not depend on Postgres. `internal/governanceauditasync`
-owns the background appender that batches calls into this store's `Append`
-from a single worker so a synchronous emission never adds latency to a
-successful MCP/API read.
+package calls; it does not depend on Postgres.
 
 ## Exported surface
 
@@ -56,8 +53,6 @@ likely on an older build than the writer`, #6574) is a structured log through
 the injected `*slog.Logger` (default `slog.Default`), not a metric or span:
 one line per affected field per call, with `field`, `rows`, and `values`
 (sorted, comma-joined, shape-checked tokens already validated safe to log).
-`internal/governanceauditasync`'s background appender owns the
-queue-depth/drop metrics for the async write path in front of this store.
 
 ## Gotchas / invariants
 

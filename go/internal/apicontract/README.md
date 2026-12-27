@@ -3,9 +3,7 @@
 ## Purpose
 
 Owns the pure HTTP/API wire envelope and metadata DTOs consumed by `cmd/eshu`,
-`cmd/golden-corpus-gate`, `internal/cli/*`, `internal/answerquality`,
-`internal/answernarration`, `internal/serviceintel`, and
-`internal/reportbundle`.
+`cmd/golden-corpus-gate`, and `internal/cli/*`.
 
 ## Ownership boundary
 
@@ -20,7 +18,7 @@ stores, Cypher builders, or server routing; those live in `eshu-api`.
 - `EnvelopeMIMEType` — `application/eshu.envelope+json`
 - `AnswerTruthClass`, `CapabilitySupport`, `DriftedAttributeView` — truth and capability metadata types
 - `QueryProfile`, `GraphBackend`, `ParseQueryProfile`, `ParseGraphBackend` — re-exports from `go/internal/runtime/profile`
-- Subpackages: `docstruth`, `evidence`, `answer`, `packet`, `playbook`, `resultshape`, `toolcatalog`, `openapispec`
+- Subpackages: `docstruth`, `evidence`, `answer`, `playbook`, `resultshape`, `toolcatalog`, `openapispec`
 
 See `doc.go` for the full godoc contract.
 

@@ -15,10 +15,10 @@ Two walks clean credentials out of operator-facing artifacts. Both now live
 here, which is the strongest form of the invariant below: a boundary change
 cannot reach one and miss the other.
 
-| Walk | Called by | Cleans |
+| Walk | Shape | Cleans |
 | --- | --- | --- |
-| `Query` | `evidredact.Endpoint` (`go/internal/cli/evidredact`) | the query string of a structured endpoint field in a first-run evidence report |
-| `FreeText` | `reportbundle.redactFreeText`, `evidredact.Text` | prose in a wrong-answer report bundle, and every free-form field of a first-run evidence artifact |
+| `Query` | structured query string | the query string of an endpoint field, preserving keys and separators |
+| `FreeText` | free-form prose | prose and pasted commands (e.g., `storage/postgres` evidence allowlist hygiene) |
 
 Both ask `collector.IsSensitiveKeyName` about the name half of a pair, and a
 comment in each said the two therefore "cannot disagree". That is true about
@@ -33,22 +33,16 @@ by a test:
 …/x?redirect_uri=/cb?access_token=<credential>
 ```
 
-The separators now live here once, and there were **three** copies to collapse,
-not two:
+The separators now live here once, and there were originally **three** copies
+to collapse, not two: the structured query walk (`Query`), a query-shaped
+parameter value walk, and `freeTextValueTerminators` in this package.
 
-| Consumer | Constant | What it bounds |
-| --- | --- | --- |
-| `evidredact` | calls `Query` | a pair inside a structured endpoint's query string |
-| `reportbundle` | `queryPairSeparators` | a pair inside a query-shaped parameter VALUE |
-| this package | `freeTextValueTerminators` | where a pair's value ends in prose |
-
-The third one is the one `FreeText` actually reads, and it was found only by
-breaking `PairSeparators` and watching which tests moved: sharing the first two
-left `reportbundle` green. It splices `PairSeparators` into its wider set
+`freeTextValueTerminators` is the one `FreeText` actually reads, and it was
+found only by breaking `PairSeparators` and watching which tests moved. It
+splices `PairSeparators` into its wider set
 (`" \t\r\n" + PairSeparators + "'\"` + backtick + `"`), so one edit moves every
-walk. It lived in `reportbundle` until the free-text walk moved here beside it;
-splitting a constant from the walk that reads it is what let it drift the first
-time.
+walk. Keeping both walks beside the shared constant is what prevents them from
+drifting apart again.
 
 ## Exported surface
 
@@ -56,15 +50,19 @@ time.
 - `Query(rawQuery, marker string) string` — returns `rawQuery` with the value of
   every credential-named parameter replaced by `marker`. Names, other
   parameters, their order, and the **original separator bytes** all survive.
-- `Sentinel`, `BoundaryCase`, `BoundaryCases()` — the shared conformance corpus,
-  described below.
-- `TailSentinel`, `DifferentialCase`, `DifferentialCases()` — the generated
-  cross-product that compares the two walks to **each other** rather than to a
-  written-down expectation. Also below.
+- `FreeText(text string, alsoSensitive func(string) bool) (string, bool)` —
+  scans prose line by line and replaces every credential-shaped `key=value` or
+  `key: value` span with `FreeTextMarker`.
+- `FreeTextMarker` — `"[redacted]"`. Fixed-point replacement marker for
+  `FreeText`.
 - `Authority(value)` / `CarriesUserinfo(value)` — the userinfo question for
   values `url.Parse` reads as opaque, described next.
 - `ParseErrorReason(err)` — the reason half of a net/url parse failure, spelled
   without any of the parsed input. Also below.
+
+Test-only conformance tables (`BoundaryCases()` in `boundary_cases_test.go` and
+`DifferentialCases()` in `differential_cases_corpus_test.go`) live alongside the
+walks in package tests rather than the production build surface.
 
 ## The authority question (authority.go)
 
@@ -125,18 +123,16 @@ Two shapes are deliberately left alone: a pair with no `=` (`?token`) and a pair
 with an empty value (`?token=`). Neither has a value to remove, and writing
 `token=redacted` over them would report a credential the URL never carried.
 
-## The shared corpus, and why it lives in a production package
+## The shared conformance corpus (test-only)
 
-`BoundaryCases()` is one table driven through **both** walks: `cmd/eshu`'s
-`TestRedactEndpointBoundaryCorpus` and `reportbundle`'s
-`TestRedactFreeTextBoundaryCorpus`. Neither package can import the other's
-unexported functions, so the table is what they share.
+`BoundaryCases()` (in `boundary_cases_test.go`) is a test-only conformance table
+capturing the exact expected output of both walks on each boundary row.
 
 Each row carries the exact output of both walks. They differ on most rows and
-that difference is not interesting — `redactEndpoint` keeps the parameter name
-so an operator can see which parameter was dropped, while `redactFreeText`
-removes the name too, because leaving `api_key=` standing would be re-found on
-the next pass and `reportbundle.Capture` runs `Validate` over its own output.
+that difference is not interesting — an endpoint walk keeps the parameter name
+so an operator can see which parameter was dropped, while `FreeText` removes the
+name too, because leaving `api_key=` standing would be re-found on a second
+pass.
 
 What must hold on every row is narrower, and is the thing that actually broke:
 the credential is gone from both outputs, and the text around it survives.
@@ -186,10 +182,8 @@ A row a walk provably cannot handle records **why**, in `EndpointKeepsSecret` /
 directions. A walk that starts removing an exempted credential fails the test
 rather than quietly widening what the corpus permits.
 
-The corpus ships in the production package rather than a test-only sibling
-because it is the contract, not a fixture: it is what "these two walks agree"
-means, and putting it beside the constant they share is what keeps the two from
-being edited apart. It is a few hundred bytes of string constants.
+The corpus lives in `boundary_cases_test.go` (test-only, not compiled into
+production binaries) beside the constant and walks it specifies.
 
 ## The differential, and why the corpus was not enough
 
@@ -303,11 +297,9 @@ at all, and the differential would go green on a walk that had stopped
 redacting. Both totals in `TestDifferentialCasesAreSelfConsistent` are written
 down for the same reason.
 
-`reportbundle`'s `TestRedactionWalksAgreeOnTheSharedDifferential` runs the
-endpoint side through `Query`, because `package main` is not importable.
-`cmd/eshu`'s `TestRedactEndpointDelegatesTheQueryWalkForTheDifferential` drives
-`redactEndpoint` through the identical rows and goes red if that delegation ever
-stops holding, so the substitution is pinned rather than assumed.
+`DifferentialCases()` (in `differential_cases_corpus_test.go`) stays in the
+package's test surface alongside `TestDifferentialCasesAreSelfConsistent` and
+`TestDifferentialAxisValuesAreDistinct`.
 
 ## The encoded spelling of a separator
 
@@ -327,11 +319,11 @@ One layer, never a loop, for two reasons:
 - `%253F` asks for the literal text `%3F`. A second layer would describe a
   request no server received, and a loop would let the input decide how long it
   runs.
-- `reportbundle`'s free-text walk **emits** the text it scanned, and `Capture`
-  runs `Validate` over its own bundle. A reader that peeled until the text
+- `FreeText` **emits** the text it scanned, and callers may re-scan or
+  re-validate that output on a second pass. A reader that peeled until the text
   stopped changing would hand back a string one layer shallower than it arrived,
-  the next pass would peel one more and find something new, and `Capture` would
-  reject the bundle it just built — leaving the reporter with nothing.
+  the next pass would peel one more and find something new, breaking
+  idempotency.
 
 `Decode` is `url.PathUnescape`, not `url.QueryUnescape`, and the difference is
 `+`. `QueryUnescape` turns `+` into a space, which is right for one parsed query
@@ -364,7 +356,7 @@ nothing is special-cased per separator: `%26`, `%3B`, `%3F`, `%20`, `%22` and
 `%27` all behaved the same way and one rule fixes all of them.
 
 One layer down it is **not** one rule, and saying it was is what leaked next.
-Only `?`, `&` and `;` are URL structure there. `reportbundle` also ends a value
+Only `?`, `&` and `;` are URL structure there. `FreeText` also ends a value
 at whitespace, a quote or a backtick, because those bound a pasted shell word —
 and an encoder writes `%20` precisely because the space is *inside* a value, so
 the escaped spelling is evidence of content, not of a boundary. Counting the

@@ -29,12 +29,11 @@ const EscapeWidth = 3
 //     is a request for the literal text "%3F", not for a "?", so unwrapping it
 //     would make the walk redact a pair that does not exist and, worse, let a
 //     crafted value drive how many times the loop runs.
-//   - The free-text walk EMITS the text it scanned, and its output is scanned
-//     again — reportbundle.Capture runs Validate over its own bundle. A reader
-//     that peeled until the text stopped changing would hand back a string one
-//     layer shallower than it arrived, so the next pass would peel one more and
-//     find something new. Capture would then reject the bundle it just built,
-//     which is the failure that leaves a reporter with no bundle at all.
+//   - The free-text walk EMITS the text it scanned, and its output may be
+//     scanned or validated again. A reader that peeled until the text stopped
+//     changing would hand back a string one layer shallower than it arrived,
+//     so the next pass would peel one more and find something new, breaking
+//     idempotency for callers that re-validate redacted output.
 //
 // So "%253D" reads as the three characters "%25" followed by "3D", stays
 // undetected, and that limit is stated wherever the walks are documented.
@@ -133,7 +132,7 @@ func IndexBoundary(s, set string, depth BoundaryDepth) (int, int) {
 // spellings has to name it in both.
 //
 // The two sets exist because BoundaryDepth alone was too coarse for a walk over
-// PROSE. reportbundle's free-text scan ends a value at whitespace, a quote or a
+// PROSE. The free-text scan ends a value at whitespace, a quote or a
 // backtick as well as at a PairSeparators byte, and reading that whole set one
 // layer down cut a credential in half: an encoder writes "%20" precisely
 // because the space is INSIDE a value, so the escaped spelling is evidence of

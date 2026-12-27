@@ -4,6 +4,7 @@
 package iacreachability
 
 import (
+	"context"
 	"reflect"
 	"sort"
 	"testing"
@@ -12,7 +13,7 @@ import (
 func TestAnalyzeClassifiesUsedUnusedAndAmbiguousIaCArtifacts(t *testing.T) {
 	t.Parallel()
 
-	rows := Analyze(map[string][]File{
+	rows, err := AnalyzeContext(context.Background(), map[string][]File{
 		"terraform-stack": {
 			{RepoID: "terraform-stack", RelativePath: "main.tf", Content: `
 module "checkout_service" {
@@ -89,6 +90,9 @@ env:
     image: example/dynamic:latest`},
 		},
 	}, Options{IncludeAmbiguous: true})
+	if err != nil {
+		t.Fatalf("AnalyzeContext returned error: %v", err)
+	}
 
 	got := map[string]Reachability{}
 	for _, row := range rows {
@@ -121,7 +125,7 @@ env:
 func TestAnalyzeFiltersFamiliesAndAmbiguousRows(t *testing.T) {
 	t.Parallel()
 
-	rows := Analyze(map[string][]File{
+	rows, err := AnalyzeContext(context.Background(), map[string][]File{
 		"helm-controller": {
 			{RepoID: "helm-controller", RelativePath: "app.yaml", Content: `path: "charts/{{service}}"
 - service: dynamic-target`},
@@ -134,6 +138,9 @@ func TestAnalyzeFiltersFamiliesAndAmbiguousRows(t *testing.T) {
 			{RepoID: "terraform-modules", RelativePath: "modules/orphan-cache/main.tf", Content: `resource "aws_elasticache_cluster" "this" {}`},
 		},
 	}, Options{Families: map[string]bool{"helm": true}})
+	if err != nil {
+		t.Fatalf("AnalyzeContext returned error: %v", err)
+	}
 
 	var gotIDs []string
 	for _, row := range rows {

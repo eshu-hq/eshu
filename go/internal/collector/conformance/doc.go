@@ -3,7 +3,7 @@
 
 // Package conformance groups collector-owned test harnesses that prove
 // collector behavior against shared contracts without live-provider
-// credentials: fixture-to-runtime parity and fact-contract checks.
+// credentials: fact-contract and scope-cursor conformance checks.
 //
 // This package is a documentation-only namespace. Implementations live in
 // its leaf packages; collection behavior stays in the owning collector

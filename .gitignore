@@ -24,7 +24,6 @@ go/ingester
 go/mcp-server
 go/eshu
 go/projector
-go/proof-of-value
 go/reducer
 *.exe
 *.exe~
@@ -209,5 +208,4 @@ go/.gocache-*/
 !ingester/
 !mcp-server/
 !projector/
-!proof-of-value/
 !reducer/

@@ -93,12 +93,6 @@ func (c *fileTokenCache) get() []string {
 	return c.tokens
 }
 
-// Analyze classifies IaC artifacts from the provided repository files.
-func Analyze(filesByRepo map[string][]File, opts Options) []Row {
-	rows, _ := AnalyzeContext(context.Background(), filesByRepo, opts)
-	return rows
-}
-
 // AnalyzeContext classifies IaC artifacts from the provided repository files,
 // stopping promptly with ctx.Err() if ctx is canceled or its deadline expires.
 func AnalyzeContext(ctx context.Context, filesByRepo map[string][]File, opts Options) ([]Row, error) {

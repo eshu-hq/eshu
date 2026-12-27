@@ -81,7 +81,6 @@ go/internal/reducer/code/call/resolution_goldens_go_test.go:go/cmd/api/main.go
 go/internal/reducer/code/call/resolution_goldens_go_test.go:go/cmd/api/wiring.go
 go/internal/searchbench/evidence_test.go:go/cmd/api/main.go
 go/internal/searchembedruntime/config_test.go:go/cmd/api/main.go
-go/internal/searchpostgres/backend_test.go:go/cmd/api/main.go
 go/internal/searchretrieval/retrieval_test.go:go/cmd/api/main.go
 go/internal/storage/postgres/identity_local_must_change_password_test.go:go/cmd/api/seed_initial_admin.go
 
