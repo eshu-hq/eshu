@@ -48,6 +48,23 @@ func TestExtractInheritanceRowsImplementsHonorsResolutionMethodMetadata(t *testi
 			FactKind: "content_entity",
 			Payload: map[string]any{
 				"repo_id":     "repo-go-impl",
+				"entity_id":   "content-entity:gotypes-impl",
+				"entity_type": "Struct",
+				"entity_name": "GoTypesWorker",
+				"file_path":   "/src/gotypes_worker.go",
+				"language":    "go",
+				"start_line":  1,
+				"end_line":    20,
+				"entity_metadata": map[string]any{
+					"implemented_interfaces":                   []any{"Runner"},
+					"implemented_interfaces_resolution_method": codeprovenance.MethodCompilerTypeCheck,
+				},
+			},
+		},
+		{
+			FactKind: "content_entity",
+			Payload: map[string]any{
+				"repo_id":     "repo-go-impl",
 				"entity_id":   "content-entity:invalid-impl",
 				"entity_type": "Struct",
 				"entity_name": "InvalidWorker",
@@ -92,6 +109,9 @@ func TestExtractInheritanceRowsImplementsHonorsResolutionMethodMetadata(t *testi
 
 	if got, want := methodsByChild["content-entity:scip-impl"], codeprovenance.MethodSCIP; got != want {
 		t.Errorf("scip-impl IMPLEMENTS resolution_method = %q, want %q", got, want)
+	}
+	if got, want := methodsByChild["content-entity:gotypes-impl"], codeprovenance.MethodCompilerTypeCheck; got != want {
+		t.Errorf("gotypes-impl IMPLEMENTS resolution_method = %q, want %q", got, want)
 	}
 	if got, want := methodsByChild["content-entity:invalid-impl"], codeprovenance.MethodDeclared; got != want {
 		t.Errorf("invalid-impl IMPLEMENTS resolution_method = %q, want %q", got, want)

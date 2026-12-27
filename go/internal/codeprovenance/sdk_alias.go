@@ -11,6 +11,7 @@ type Method = sdkcodeprovenance.Method
 // Constants aliasing sdkcodeprovenance for core callers.
 const (
 	LegacyConfidence             = sdkcodeprovenance.LegacyConfidence
+	MethodCompilerTypeCheck      = sdkcodeprovenance.MethodCompilerTypeCheck
 	MethodCrossRepoExportPackage = sdkcodeprovenance.MethodCrossRepoExportPackage
 	MethodDeclared               = sdkcodeprovenance.MethodDeclared
 	MethodImportBinding          = sdkcodeprovenance.MethodImportBinding

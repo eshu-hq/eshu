@@ -77,8 +77,8 @@ github.com/eshu-hq/eshu-sdk/factschema v0.2.0 h1:m18aC8Gsw7bCR8mlnTcSH8yTBx4WtJZ
 github.com/eshu-hq/eshu-sdk/factschema v0.2.0/go.mod h1:4c9IutOBr9AEZWeBx8AJejafz80Cq2vTf2KfIJ7pr/Y=
 github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0 h1:QgvfGGxwN+GuuELwQbbZRr2GvQVGSwq02fVW9xq5H0w=
 github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0/go.mod h1:iTzK5HYLYj2ysVJoR2mJWhrfuhd+QiRHMyTu2R5ZdLM=
-github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0 h1:OvvHGXBizy7DA7rfgkk5Ol694nB9FgJLZZWrDckmsn8=
-github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0/go.mod h1:p1GVfgcPULTJBuLBHdfcNKLVts4useW5sBB2P5jyy7s=
+github.com/eshu-hq/eshu-sdk/runtimecontract v0.2.0 h1:USYw7I9ZurVavg7gE2o+JrG43NkC/wcLPFAl1Pu87zE=
+github.com/eshu-hq/eshu-sdk/runtimecontract v0.2.0/go.mod h1:Yxfq6VhFpXQS4LV/65cBQUknud/3QZDcGKgMRkwSoVE=
 github.com/eshu-hq/eshu-sdk/wirecontract v0.2.0 h1:qwb/7jcdUBg3QCUg9Kj5mHSOvxl8RpNGwm3Hl+osMXg=
 github.com/eshu-hq/eshu-sdk/wirecontract v0.2.0/go.mod h1:/sMu0A7JwWLvxsFqKTQz28N/pZ0rgAN638eyUfprvfM=
 github.com/eshu-hq/eshu-workflow v0.2.0 h1:ZBzeMONwvGc5gns2sa13J9Z0I7GuH1BDsMSGj8/hvZU=

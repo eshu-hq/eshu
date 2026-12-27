@@ -193,6 +193,9 @@ func strongerCodeCallSymbolMethod(
 	if left == codeprovenance.MethodSCIP || right == codeprovenance.MethodSCIP {
 		return codeprovenance.MethodSCIP
 	}
+	if left == codeprovenance.MethodCompilerTypeCheck || right == codeprovenance.MethodCompilerTypeCheck {
+		return codeprovenance.MethodCompilerTypeCheck
+	}
 	if left != "" {
 		return left
 	}

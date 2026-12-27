@@ -99,7 +99,7 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 					map[string]any{"name": "main", "line_number": 1, "end_line": 15, "uid": "uid:main"},
 				},
 				"function_calls_scip": []any{
-					// Direct file:line match with explicit declared method (go/types).
+					// Direct file:line match with explicit compiler_type_check method (go/types).
 					map[string]any{
 						"caller_file":       callerPath,
 						"caller_line":       1,
@@ -107,16 +107,16 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 						"callee_line":       1,
 						"ref_line":          4,
 						"relationship_type": "CALLS",
-						"resolution_method": codeprovenance.MethodDeclared,
+						"resolution_method": codeprovenance.MethodCompilerTypeCheck,
 					},
-					// Symbol fallback match with explicit declared method must NOT be overwritten to scip.
+					// Symbol fallback match with explicit compiler_type_check method must NOT be overwritten to scip.
 					map[string]any{
 						"caller_file":       callerPath,
 						"caller_line":       1,
 						"callee_symbol":     sym,
 						"ref_line":          6,
 						"relationship_type": "REFERENCES",
-						"resolution_method": codeprovenance.MethodDeclared,
+						"resolution_method": codeprovenance.MethodCompilerTypeCheck,
 					},
 					// Invalid resolution_method must fall back safely to scip.
 					map[string]any{
@@ -137,6 +137,25 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 						"ref_line":          10,
 						"relationship_type": "CALLS",
 						"resolution_method": codeprovenance.MethodUnspecified,
+					},
+					// Direct file:line match with explicit declared method (historical go/types compatibility).
+					map[string]any{
+						"caller_file":       callerPath,
+						"caller_line":       1,
+						"callee_file":       calleePath,
+						"callee_line":       1,
+						"ref_line":          12,
+						"relationship_type": "CALLS",
+						"resolution_method": codeprovenance.MethodDeclared,
+					},
+					// Symbol fallback match with explicit declared method must survive without SCIP overwrite.
+					map[string]any{
+						"caller_file":       callerPath,
+						"caller_line":       1,
+						"callee_symbol":     sym,
+						"ref_line":          14,
+						"relationship_type": "CALLS",
+						"resolution_method": codeprovenance.MethodDeclared,
 					},
 				},
 			},
@@ -160,8 +179,8 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 	}
 
 	_, rows := ExtractRows(envelopes)
-	if len(rows) != 4 {
-		t.Fatalf("len(rows) = %d, want 4; rows=%#v", len(rows), rows)
+	if len(rows) != 6 {
+		t.Fatalf("len(rows) = %d, want 6; rows=%#v", len(rows), rows)
 	}
 
 	byRefLine := map[int]map[string]any{}
@@ -169,11 +188,11 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 		byRefLine[shared.PayloadInt(row["ref_line"])] = row
 	}
 
-	if got := payloadcore.AnyToString(byRefLine[4]["resolution_method"]); got != codeprovenance.MethodDeclared {
-		t.Errorf("line 4 resolution_method = %q, want %q", got, codeprovenance.MethodDeclared)
+	if got := payloadcore.AnyToString(byRefLine[4]["resolution_method"]); got != codeprovenance.MethodCompilerTypeCheck {
+		t.Errorf("line 4 resolution_method = %q, want %q", got, codeprovenance.MethodCompilerTypeCheck)
 	}
-	if got := payloadcore.AnyToString(byRefLine[6]["resolution_method"]); got != codeprovenance.MethodDeclared {
-		t.Errorf("line 6 (symbol fallback) resolution_method = %q, want %q", got, codeprovenance.MethodDeclared)
+	if got := payloadcore.AnyToString(byRefLine[6]["resolution_method"]); got != codeprovenance.MethodCompilerTypeCheck {
+		t.Errorf("line 6 (symbol fallback) resolution_method = %q, want %q", got, codeprovenance.MethodCompilerTypeCheck)
 	}
 	if got := payloadcore.AnyToString(byRefLine[6]["relationship_type"]); got != "REFERENCES" {
 		t.Errorf("line 6 relationship_type = %q, want REFERENCES", got)
@@ -183,6 +202,12 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 	}
 	if got := payloadcore.AnyToString(byRefLine[10]["resolution_method"]); got != codeprovenance.MethodSCIP {
 		t.Errorf("line 10 (unspecified method fallback) resolution_method = %q, want %q", got, codeprovenance.MethodSCIP)
+	}
+	if got := payloadcore.AnyToString(byRefLine[12]["resolution_method"]); got != codeprovenance.MethodDeclared {
+		t.Errorf("line 12 (explicit declared direct) resolution_method = %q, want %q", got, codeprovenance.MethodDeclared)
+	}
+	if got := payloadcore.AnyToString(byRefLine[14]["resolution_method"]); got != codeprovenance.MethodDeclared {
+		t.Errorf("line 14 (explicit declared symbol fallback) resolution_method = %q, want %q", got, codeprovenance.MethodDeclared)
 	}
 }
 

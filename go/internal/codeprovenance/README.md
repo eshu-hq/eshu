@@ -29,11 +29,13 @@ Strongest to weakest, with the confidence each method derives:
 | Method | Derived confidence | Resolver mechanism |
 | --- | --- | --- |
 | `scip` | 0.99 | SCIP semantic symbol resolution |
+| `compiler_type_check` | 0.98 | Compiler type-checker analysis (e.g. Go `go/types`) |
 | `declared` | 0.95 | Explicitly declared in source (e.g. Python metaclass) |
 | `same_file` | 0.95 | Same-file lexical scope or unique name |
 | `import_binding` | 0.90 | Explicit import / package-qualified / re-export |
 | `type_inferred` | 0.80 | Receiver/return-type inference, dynamic alias, constructor |
 | `scope_unique_name` | 0.70 | Directory/package-scoped unique name, no import |
+| `cross_repo_export_package` | 0.70 | Cross-repository Go package import path match to a single exported function |
 | `repo_unique_name` | 0.50 | Repository-wide unique-name fallback |
 | `unspecified` | `LegacyConfidence` (0.95) | Not recorded: legacy or unclassified edge |
 
