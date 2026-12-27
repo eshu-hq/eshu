@@ -48,9 +48,9 @@ const (
 	ResolutionRepoUniqueName  = "repo_unique_name"
 	ResolutionSCIP            = "scip"
 	// ResolutionCompilerGo tags edges committed by Store.AnalyzeGo from
-	// go/types + hybrid RTA/CHA analysis. It is a localgraph-only
-	// extension of the ADR #2222 set (Arbiter Fork 1) and is never
-	// emitted by hosted reducer, cypher storage, or query paths.
+	// go/types + combined SSA/RTA + workspace-only interface dispatch. It is a
+	// localgraph-only extension of the ADR #2222 set (Arbiter Fork 1) and is
+	// never emitted by hosted reducer, cypher storage, or query paths.
 	ResolutionCompilerGo = "compiler_go"
 )
 
@@ -125,6 +125,8 @@ type GoAnalyzeStats struct {
 	ModulesFound       int      `json:"modules_found"`
 	PackagesLoaded     int      `json:"packages_loaded"`
 	PackagesFailed     int      `json:"packages_failed"`
+	TimedOutModules    int      `json:"timed_out_modules,omitempty"`
+	RTASkippedUnseeded int      `json:"rta_skipped_unseeded,omitempty"`
 	CoveredFiles       int      `json:"covered_files"`
 	SCIPPreservedFiles int      `json:"scip_preserved_files"`
 	EdgesWritten       int      `json:"edges_written"`

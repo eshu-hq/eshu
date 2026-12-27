@@ -12,11 +12,17 @@ import (
 	"strings"
 )
 
+type relPathResult struct {
+	rel string
+	ok  bool
+}
+
 type nodeResolver struct {
 	strict       bool
 	nodesByPath  map[string][]NodeSpan
 	worktreeRoot string
 	resolvedRoot string
+	relPathCache map[string]relPathResult
 }
 
 func newNodeResolver(worktreeRoot, resolvedRoot string, provided map[string][]NodeSpan) *nodeResolver {
@@ -25,6 +31,7 @@ func newNodeResolver(worktreeRoot, resolvedRoot string, provided map[string][]No
 		nodesByPath:  make(map[string][]NodeSpan, len(provided)),
 		worktreeRoot: worktreeRoot,
 		resolvedRoot: resolvedRoot,
+		relPathCache: make(map[string]relPathResult, 256),
 	}
 	for p, spans := range provided {
 		norm := filepath.ToSlash(filepath.Clean(p))
@@ -39,21 +46,30 @@ func (r *nodeResolver) toRelPath(absPath string) (string, bool) {
 	if absPath == "" {
 		return "", false
 	}
+	if cached, ok := r.relPathCache[absPath]; ok {
+		return cached.rel, cached.ok
+	}
+	res := r.computeRelPath(absPath)
+	r.relPathCache[absPath] = res
+	return res.rel, res.ok
+}
+
+func (r *nodeResolver) computeRelPath(absPath string) relPathResult {
 	clean := filepath.Clean(absPath)
 	if rel, ok := relWithinRoot(r.worktreeRoot, clean); ok {
-		return rel, true
+		return relPathResult{rel: rel, ok: true}
 	}
 	if r.resolvedRoot != "" && r.resolvedRoot != r.worktreeRoot {
 		if rel, ok := relWithinRoot(r.resolvedRoot, clean); ok {
-			return rel, true
+			return relPathResult{rel: rel, ok: true}
 		}
 		if evalPath, err := filepath.EvalSymlinks(clean); err == nil {
 			if rel, ok := relWithinRoot(r.resolvedRoot, filepath.Clean(evalPath)); ok {
-				return rel, true
+				return relPathResult{rel: rel, ok: true}
 			}
 		}
 	}
-	return "", false
+	return relPathResult{}
 }
 
 func relWithinRoot(root, target string) (string, bool) {

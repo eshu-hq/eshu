@@ -16,14 +16,13 @@
 // exactness_blockers, and symbol_roots tables); read-only coding-agent query
 // handlers live in eshu-mcp.
 //
-// Store.AnalyzeGo commits go/types + hybrid RTA/CHA edges with
-// resolution_method compiler_go (ResolutionCompilerGo) and
-// concrete-to-interface EdgeKindImplements edges under strict
-// scip > compiler_go > heuristic write precedence. Store.EvaluateDeadCode
-// projects the normalized tables into the exactdeadcode certifier, which
-// promotes a scope to exact truth only when every in-scope file carries
-// fresh compiler_go/scip coverage with zero blockers. The pure analysis
-// engines live in the gotypecheck and exactdeadcode subpackages. External
-// eshu-mcp readers must tolerate schema version 2 (coordination NOT_CHECKED
-// out-of-repo).
+// Store.AnalyzeGo commits go/types + combined SSA/RTA + workspace-only
+// go/types interface-dispatch edges with resolution_method compiler_go
+// (ResolutionCompilerGo) and concrete-to-interface EdgeKindImplements edges
+// under strict scip > compiler_go > heuristic write precedence.
+// Store.EvaluateDeadCode projects the normalized tables into the exactdeadcode
+// certifier, which promotes a scope to exact truth only when every in-scope
+// file carries fresh compiler_go/scip coverage with zero blockers. The pure
+// analysis engines live in the gotypecheck and exactdeadcode subpackages.
+// External eshu-mcp readers must tolerate schema version 2.
 package localgraph

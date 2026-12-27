@@ -32,8 +32,9 @@ type goCommitResult struct {
 	implements    int
 }
 
-// AnalyzeGo runs pure-Go compiler-exact Go analysis (go/types plus hybrid
-// RTA/CHA) over the indexed worktree strictly outside SQLite transactions,
+// AnalyzeGo runs pure-Go compiler-exact Go analysis (go/types plus combined
+// SSA/RTA and workspace-only interface dispatch) over the indexed worktree
+// strictly outside SQLite transactions,
 // then atomically commits compiler_go edges, file_exactness coverage,
 // exactness blockers, and symbol roots with in-transaction content-hash
 // verification. Fresh SCIP coverage and edges are never clobbered or
@@ -95,11 +96,15 @@ func (s *Store) AnalyzeGo(ctx context.Context, opts GoAnalyzeOptions) (GoAnalyze
 		}
 		stats = GoAnalyzeStats{
 			ModulesFound: result.Stats.ModulesFound, PackagesLoaded: result.Stats.PackagesLoaded,
-			PackagesFailed: result.Stats.PackagesFailed, CoveredFiles: committed.covered,
+			PackagesFailed: result.Stats.PackagesFailed, TimedOutModules: result.Stats.TimedOutModules,
+			RTASkippedUnseeded: result.Stats.RTASkippedUnseeded, CoveredFiles: committed.covered,
 			SCIPPreservedFiles: committed.scipPreserved, EdgesWritten: committed.edgesWritten,
 			CallsWritten: committed.calls, ReferencesWritten: committed.references,
 			ImplementsWritten: committed.implements, BlockersDetected: len(result.Blockers),
 			RootsDetected: len(result.Roots), GeneratedFiles: len(result.GeneratedFiles),
+		}
+		for _, td := range result.Timeouts {
+			s.logger.Warn("localgraph.gotypecheck.module_timeout", "worktree_id", worktreeID, "module", td.ModuleDir, "phase", td.Phase, "elapsed_ms", td.ElapsedMS)
 		}
 		for _, me := range result.ModuleErrors {
 			stats.ModuleErrors = append(stats.ModuleErrors, me.ModuleDir+": "+me.Message)
@@ -110,17 +115,12 @@ func (s *Store) AnalyzeGo(ctx context.Context, opts GoAnalyzeOptions) (GoAnalyze
 	s.goAnalyze.runs.Add(1)
 	s.goAnalyze.filesCovered.Add(int64(stats.CoveredFiles))
 	s.goAnalyze.edgesWritten.Add(int64(stats.EdgesWritten))
-	s.logger.Info(
-		"localgraph.gotypecheck.complete",
-		"worktree_id", worktreeID,
-		"covered_files", stats.CoveredFiles,
-		"scip_preserved_files", stats.SCIPPreservedFiles,
-		"edges_written", stats.EdgesWritten,
-		"blockers_detected", stats.BlockersDetected,
-		"roots_detected", stats.RootsDetected,
-		"module_errors", len(stats.ModuleErrors),
-		"duration_ms", stats.DurationMS,
-	)
+	s.logger.Info("localgraph.gotypecheck.complete",
+		"worktree_id", worktreeID, "covered_files", stats.CoveredFiles,
+		"scip_preserved_files", stats.SCIPPreservedFiles, "edges_written", stats.EdgesWritten,
+		"blockers_detected", stats.BlockersDetected, "roots_detected", stats.RootsDetected,
+		"module_errors", len(stats.ModuleErrors), "timed_out_modules", stats.TimedOutModules,
+		"rta_skipped_unseeded", stats.RTASkippedUnseeded, "duration_ms", stats.DurationMS)
 	return stats, nil
 }
 

@@ -4,37 +4,56 @@
 package gotypecheck
 
 import (
+	"context"
+	"fmt"
 	"go/token"
 	"go/types"
 
 	"golang.org/x/tools/go/callgraph"
-	"golang.org/x/tools/go/callgraph/cha"
 	"golang.org/x/tools/go/callgraph/rta"
 	"golang.org/x/tools/go/packages"
 	"golang.org/x/tools/go/ssa"
 	"golang.org/x/tools/go/ssa/ssautil"
 )
 
-// extractCallGraphEdges runs hybrid SSA + RTA (for main binaries when all
-// discovered roots seed cleanly) + CHA (for library packages and any unreached
-// or unseeded dynamic dispatch) and returns workspace CALLS edges.
-func extractCallGraphEdges(
+type rtaAnalysisResult struct {
+	edges           []Edge
+	coveredUIDs     map[string]struct{}
+	skippedUnseeded int
+	abortedPhase    string
+}
+
+// extractRTACallGraphEdges runs a single combined SSA + RTA pass when the
+// module contains at least one main package (Arbiter Fork C.4). Pure library
+// modules skip SSA creation and build entirely.
+func extractRTACallGraphEdges(
+	ctx context.Context,
 	pkgs []*packages.Package,
 	resolver *nodeResolver,
 	rootHints []RootHint,
-) []Edge {
+) (rtaAnalysisResult, error) {
+	result := rtaAnalysisResult{
+		coveredUIDs: make(map[string]struct{}),
+	}
 	if len(pkgs) == 0 {
-		return nil
+		return result, nil
+	}
+	if !hasMainPackage(pkgs) {
+		return result, nil
+	}
+	if err := ctx.Err(); err != nil {
+		result.abortedPhase = "ssa_create"
+		return result, fmt.Errorf("rta ssa_create canceled: %w", err)
 	}
 
 	prog, ssaPkgs := ssautil.Packages(pkgs, ssa.InstantiateGenerics)
-	prog.Build()
-
-	ssaByUID := indexSSAFunctionsByUID(prog, resolver)
-	rootUIDSet := make(map[string]struct{}, len(rootHints))
-	for _, r := range rootHints {
-		if r.UID != "" {
-			rootUIDSet[r.UID] = struct{}{}
+	for _, sp := range ssaPkgs {
+		if err := ctx.Err(); err != nil {
+			result.abortedPhase = "ssa_build"
+			return result, fmt.Errorf("rta ssa_build canceled: %w", err)
+		}
+		if sp != nil {
+			sp.Build()
 		}
 	}
 
@@ -44,54 +63,145 @@ func extractCallGraphEdges(
 			mainPkgs = append(mainPkgs, sp)
 		}
 	}
-
-	var edges []Edge
-	rtaCoveredFuncs := make(map[*ssa.Function]struct{})
-
-	for _, mainPkg := range mainPkgs {
-		rtaRoots, allSeeded := collectRTARoots(mainPkg, ssaByUID, rootUIDSet)
-		if len(rtaRoots) == 0 || !allSeeded {
-			continue
-		}
-		res := rta.Analyze(rtaRoots, true)
-		if res == nil || res.CallGraph == nil {
-			continue
-		}
-		realRuntimeTypes := collectRealRuntimeTypes(res)
-		for fn := range res.Reachable {
-			rtaCoveredFuncs[fn] = struct{}{}
-		}
-		edges = append(edges, collectEdgesFromCallGraph(prog, res.CallGraph, resolver, nil, realRuntimeTypes)...)
+	if len(mainPkgs) == 0 {
+		return result, nil
 	}
 
-	// Run CHA for library packages, unseeded main binaries, and any functions
-	// outside RTA's reachable main graph (skipping functions already precisely
-	// analyzed by RTA).
-	chaGraph := cha.CallGraph(prog)
-	if chaGraph != nil {
-		edges = append(edges, collectEdgesFromCallGraph(prog, chaGraph, resolver, rtaCoveredFuncs, nil)...)
+	if err := ctx.Err(); err != nil {
+		result.abortedPhase = "ssa_index"
+		return result, fmt.Errorf("rta ssa_index canceled: %w", err)
+	}
+	ssaByUID, err := indexWorkspaceSSAFunctionsByUID(ctx, prog, ssaPkgs, resolver)
+	if err != nil {
+		result.abortedPhase = "ssa_index"
+		return result, err
 	}
 
-	return edges
+	rootUIDSet := make(map[string]struct{}, len(rootHints))
+	for _, r := range rootHints {
+		if r.UID != "" {
+			rootUIDSet[r.UID] = struct{}{}
+		}
+	}
+
+	rtaRoots, allSeeded := collectCombinedRTARoots(mainPkgs, ssaByUID, rootUIDSet)
+	if len(rtaRoots) == 0 || !allSeeded {
+		if !allSeeded {
+			result.skippedUnseeded = len(mainPkgs)
+		}
+		return result, nil
+	}
+
+	if err := ctx.Err(); err != nil {
+		result.abortedPhase = "rta_analyze"
+		return result, fmt.Errorf("rta analyze canceled: %w", err)
+	}
+	res := rta.Analyze(rtaRoots, true)
+	if res == nil || res.CallGraph == nil {
+		return result, nil
+	}
+
+	if err := ctx.Err(); err != nil {
+		result.abortedPhase = "rta_edges"
+		return result, fmt.Errorf("rta edges canceled: %w", err)
+	}
+	realRuntimeTypes := collectRealRuntimeTypes(res)
+	for fn := range res.Reachable {
+		if !isAnalyzableRTACaller(fn) {
+			continue
+		}
+		if uid, _, ok := resolveSSAFunction(prog.Fset, fn, resolver); ok {
+			result.coveredUIDs[uid] = struct{}{}
+		}
+	}
+
+	edges, err := collectEdgesFromCallGraph(ctx, prog, res.CallGraph, resolver, realRuntimeTypes)
+	if err != nil {
+		result.abortedPhase = "rta_edges"
+		return result, err
+	}
+	result.edges = edges
+	return result, nil
 }
 
-func indexSSAFunctionsByUID(prog *ssa.Program, resolver *nodeResolver) map[string][]*ssa.Function {
-	byUID := make(map[string][]*ssa.Function)
-	for fn := range ssautil.AllFunctions(prog) {
-		if fn == nil || fn.Synthetic != "" || fn.Parent() != nil {
+func hasMainPackage(pkgs []*packages.Package) bool {
+	for _, pkg := range pkgs {
+		if pkg == nil || pkg.Types == nil || pkg.Name != "main" {
 			continue
 		}
+		if obj := pkg.Types.Scope().Lookup("main"); obj != nil {
+			if _, ok := obj.(*types.Func); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// indexWorkspaceSSAFunctionsByUID enumerates functions and methods declared in
+// workspace ssaPkgs only, avoiding ssautil.AllFunctions(prog) traversal over
+// hundreds of thousands of dependency functions (Arbiter Fork C.4).
+func indexWorkspaceSSAFunctionsByUID(
+	ctx context.Context,
+	prog *ssa.Program,
+	ssaPkgs []*ssa.Package,
+	resolver *nodeResolver,
+) (map[string][]*ssa.Function, error) {
+	byUID := make(map[string][]*ssa.Function)
+	seen := make(map[*ssa.Function]struct{})
+
+	addFn := func(fn *ssa.Function) {
+		if fn == nil || fn.Synthetic != "" || fn.Parent() != nil {
+			return
+		}
+		if _, dup := seen[fn]; dup {
+			return
+		}
+		seen[fn] = struct{}{}
 		uid, _, ok := resolveSSAFunction(prog.Fset, fn, resolver)
 		if !ok {
-			continue
+			return
 		}
 		byUID[uid] = append(byUID[uid], fn)
 	}
-	return byUID
+
+	addTypeMethods := func(t types.Type) {
+		if t == nil {
+			return
+		}
+		if named, ok := t.(*types.Named); ok && named.TypeParams().Len() > 0 {
+			return
+		}
+		for _, mset := range []*types.MethodSet{prog.MethodSets.MethodSet(t), prog.MethodSets.MethodSet(types.NewPointer(t))} {
+			for i := 0; i < mset.Len(); i++ {
+				if fn := prog.MethodValue(mset.At(i)); fn != nil {
+					addFn(fn)
+				}
+			}
+		}
+	}
+
+	for _, sp := range ssaPkgs {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("index workspace ssa functions canceled: %w", err)
+		}
+		if sp == nil {
+			continue
+		}
+		for _, member := range sp.Members {
+			switch m := member.(type) {
+			case *ssa.Function:
+				addFn(m)
+			case *ssa.Type:
+				addTypeMethods(m.Type())
+			}
+		}
+	}
+	return byUID, nil
 }
 
-func collectRTARoots(
-	mainPkg *ssa.Package,
+func collectCombinedRTARoots(
+	mainPkgs []*ssa.Package,
 	ssaByUID map[string][]*ssa.Function,
 	rootUIDSet map[string]struct{},
 ) ([]*ssa.Function, bool) {
@@ -108,8 +218,10 @@ func collectRTARoots(
 		roots = append(roots, fn)
 	}
 
-	add(mainPkg.Func("main"))
-	add(mainPkg.Func("init"))
+	for _, mainPkg := range mainPkgs {
+		add(mainPkg.Func("main"))
+		add(mainPkg.Func("init"))
+	}
 
 	allSeeded := true
 	for uid := range rootUIDSet {
@@ -170,39 +282,94 @@ func recordRuntimeType(set map[string]struct{}, t types.Type) {
 	}
 }
 
+type resolvedSSAFunc struct {
+	uid     string
+	relPath string
+	ok      bool
+}
+
+func resolveSSAFunctionCached(
+	cache map[*ssa.Function]resolvedSSAFunc,
+	fset *token.FileSet,
+	fn *ssa.Function,
+	resolver *nodeResolver,
+) (uid, relPath string, ok bool) {
+	if fn == nil {
+		return "", "", false
+	}
+	if cached, hit := cache[fn]; hit {
+		return cached.uid, cached.relPath, cached.ok
+	}
+	uid, relPath, ok = resolveSSAFunction(fset, fn, resolver)
+	cache[fn] = resolvedSSAFunc{uid: uid, relPath: relPath, ok: ok}
+	return uid, relPath, ok
+}
+
+func isAnalyzableRTACaller(fn *ssa.Function) bool {
+	if fn == nil {
+		return false
+	}
+	return fn.Synthetic == "" || fn.Synthetic == "package initializer" || fn.Origin() != nil
+}
+
 func collectEdgesFromCallGraph(
+	ctx context.Context,
 	prog *ssa.Program,
 	cg *callgraph.Graph,
 	resolver *nodeResolver,
-	skipCallers map[*ssa.Function]struct{},
 	realRuntimeTypes map[string]struct{},
-) []Edge {
+) ([]Edge, error) {
+	fnCache := make(map[*ssa.Function]resolvedSSAFunc, len(cg.Nodes))
+	seen := make(map[Edge]struct{})
 	var edges []Edge
 	for callerFn, node := range cg.Nodes {
-		if callerFn == nil || node == nil {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("collect callgraph edges canceled: %w", err)
+		}
+		if callerFn == nil || node == nil || len(node.Out) == 0 {
 			continue
 		}
-		if _, skip := skipCallers[callerFn]; skip {
+		if !isAnalyzableRTACaller(callerFn) {
 			continue
 		}
-		if callerFn.Synthetic != "" && callerFn.Synthetic != "package initializer" {
-			continue
+		// Resolve non-initializer caller ONCE before scanning node.Out: skips
+		// 100% of stdlib and third-party dependency callers in O(1).
+		isPkgInit := callerFn.Synthetic == "package initializer"
+		var callerUID, callerPath string
+		if !isPkgInit {
+			var ok bool
+			callerUID, callerPath, ok = resolveSSAFunctionCached(fnCache, prog.Fset, callerFn, resolver)
+			if !ok {
+				continue
+			}
 		}
-		for _, outEdge := range node.Out {
+		for idx, outEdge := range node.Out {
+			if idx&1023 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, fmt.Errorf("collect callgraph out-edges canceled: %w", err)
+				}
+			}
 			if outEdge == nil || outEdge.Callee == nil || outEdge.Callee.Func == nil {
 				continue
 			}
 			site := outEdge.Site
 			targets := unwrapCalleeTargets(outEdge.Callee, 0)
 			for _, calleeFn := range targets {
-				edge, ok := buildCallGraphEdge(prog.Fset, callerFn, site, calleeFn, resolver, realRuntimeTypes)
-				if ok {
-					edges = append(edges, edge)
+				edge, ok := buildCallGraphEdgeCached(
+					fnCache, prog.Fset, callerFn, isPkgInit, callerUID, callerPath, site, calleeFn, resolver, realRuntimeTypes,
+				)
+				if !ok {
+					continue
 				}
+				if _, dup := seen[edge]; dup {
+					continue
+				}
+				seen[edge] = struct{}{}
+				edges = append(edges, edge)
 			}
 		}
 	}
-	return edges
+	return edges, nil
 }
 
 func unwrapCalleeTargets(node *callgraph.Node, depth int) []*ssa.Function {
@@ -210,7 +377,7 @@ func unwrapCalleeTargets(node *callgraph.Node, depth int) []*ssa.Function {
 		return nil
 	}
 	fn := node.Func
-	if fn.Synthetic == "" {
+	if fn.Synthetic == "" || fn.Origin() != nil {
 		return []*ssa.Function{fn}
 	}
 	var out []*ssa.Function
@@ -222,9 +389,12 @@ func unwrapCalleeTargets(node *callgraph.Node, depth int) []*ssa.Function {
 	return out
 }
 
-func buildCallGraphEdge(
+func buildCallGraphEdgeCached(
+	fnCache map[*ssa.Function]resolvedSSAFunc,
 	fset *token.FileSet,
 	callerFn *ssa.Function,
+	isPkgInit bool,
+	callerUID, callerPath string,
 	site ssa.CallInstruction,
 	calleeFn *ssa.Function,
 	resolver *nodeResolver,
@@ -242,7 +412,7 @@ func buildCallGraphEdge(
 		}
 	}
 
-	targetUID, targetPath, ok := resolveSSAFunction(fset, calleeFn, resolver)
+	targetUID, targetPath, ok := resolveSSAFunctionCached(fnCache, fset, calleeFn, resolver)
 	if !ok {
 		return Edge{}, false
 	}
@@ -252,24 +422,20 @@ func buildCallGraphEdge(
 	if site != nil && site.Pos().IsValid() {
 		p := fset.Position(site.Pos())
 		siteLine = p.Line
-		if rel, inWS := resolver.toRelPath(p.Filename); inWS {
-			siteRelPath = rel
+		if isPkgInit {
+			if rel, inWS := resolver.toRelPath(p.Filename); inWS {
+				siteRelPath = rel
+			}
 		}
 	}
 
-	var sourceUID, sourcePath string
-	if callerFn.Synthetic == "package initializer" {
+	sourceUID, sourcePath := callerUID, callerPath
+	if isPkgInit {
 		if siteRelPath == "" {
 			return Edge{}, false
 		}
 		sourceUID = fileAnchorUID(siteRelPath)
 		sourcePath = siteRelPath
-	} else {
-		var resolved bool
-		sourceUID, sourcePath, resolved = resolveSSAFunction(fset, callerFn, resolver)
-		if !resolved {
-			return Edge{}, false
-		}
 	}
 
 	// Skip synthetic self-loops created when a function calls its own local anonymous closure.

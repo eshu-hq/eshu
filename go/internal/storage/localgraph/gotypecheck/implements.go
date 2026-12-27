@@ -4,6 +4,8 @@
 package gotypecheck
 
 import (
+	"context"
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -31,43 +33,61 @@ type namedInterfaceInfo struct {
 	path    string
 }
 
-func extractImplementsAndExternalRoots(pkgs []*packages.Package, resolver *nodeResolver) ([]Edge, []RootHint) {
-	concretes, wsIfaces, extIfaces := collectTypesForImplements(pkgs, resolver)
+func extractImplementsAndExternalRoots(
+	ctx context.Context,
+	pkgs []*packages.Package,
+	resolver *nodeResolver,
+) ([]workspaceConcreteType, []Edge, []RootHint, error) {
+	concretes, wsIfaces, extIfaces, errIface := collectTypesForImplements(pkgs, resolver)
+	genericInsts := collectGenericInstantiations(pkgs)
 	var edges []Edge
 	var roots []RootHint
 
 	for _, c := range concretes {
-		if c.isGeneric || len(c.methodSet) == 0 {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, nil, fmt.Errorf("extract implements canceled: %w", err)
+		}
+		if len(c.methodSet) == 0 {
 			continue
 		}
-		for _, wsIface := range wsIfaces {
-			if !hasAllMethodNames(c.methodSet, wsIface.iface) {
-				continue
-			}
-			if types.Implements(c.named, wsIface.iface) || types.Implements(c.ptrType, wsIface.iface) {
-				edges = append(edges, Edge{
-					SourceUID:  c.uid,
-					TargetUID:  wsIface.uid,
-					EdgeKind:   EdgeKindImplements,
-					SourcePath: c.path,
-					TargetPath: wsIface.path,
-					Line:       c.line,
-				})
+
+		insts := genericInsts[c.named]
+
+		// Arbiter Fork B.1: Every exported method of a workspace concrete type
+		// implementing builtin error (including generic error types) becomes a
+		// RootHint so stdlib/third-party anonymous-interface assertions on
+		// errors (Unwrap, Is, As, Timeout, Temporary, GRPCStatus, Cause, etc.)
+		// never produce false dead positives. Unexported methods stay precise.
+		if errIface != nil && concreteSatisfiesInterface(c, errIface, insts) {
+			roots = append(roots, collectErrorTypeExportedMethodRoots(c, resolver)...)
+		}
+
+		if !c.isGeneric {
+			for _, wsIface := range wsIfaces {
+				if !hasAllMethodNames(c.methodSet, wsIface.iface) {
+					continue
+				}
+				if types.Implements(c.named, wsIface.iface) || types.Implements(c.ptrType, wsIface.iface) {
+					edges = append(edges, Edge{
+						SourceUID:  c.uid,
+						TargetUID:  wsIface.uid,
+						EdgeKind:   EdgeKindImplements,
+						SourcePath: c.path,
+						TargetPath: wsIface.path,
+						Line:       c.line,
+					})
+				}
 			}
 		}
 
 		for _, extIface := range extIfaces {
-			if !hasAllMethodNames(c.methodSet, extIface.iface) {
-				continue
-			}
-			if !types.Implements(c.named, extIface.iface) && !types.Implements(c.ptrType, extIface.iface) {
+			if !concreteSatisfiesInterface(c, extIface.iface, insts) {
 				continue
 			}
 			for i := 0; i < extIface.iface.NumMethods(); i++ {
 				m := extIface.iface.Method(i)
-				obj, _, _ := types.LookupFieldOrMethod(c.named, true, c.pkg, m.Name())
-				implFn, ok := obj.(*types.Func)
-				if !ok {
+				implFn := lookupConcreteMethod(c, m.Name())
+				if implFn == nil {
 					continue
 				}
 				uid, relPath, resolved := resolver.resolveFunc(c.fset, implFn)
@@ -86,13 +106,55 @@ func extractImplementsAndExternalRoots(pkgs []*packages.Package, resolver *nodeR
 		}
 	}
 
-	return edges, roots
+	return concretes, edges, roots, nil
+}
+
+func collectErrorTypeExportedMethodRoots(c workspaceConcreteType, resolver *nodeResolver) []RootHint {
+	seen := make(map[string]struct{})
+	var roots []RootHint
+	typeName := ""
+	if c.named != nil && c.named.Obj() != nil {
+		typeName = c.named.Obj().Name()
+	}
+
+	addFromSet := func(mset *types.MethodSet) {
+		for i := 0; i < mset.Len(); i++ {
+			fn, ok := mset.At(i).Obj().(*types.Func)
+			if !ok || !ast.IsExported(fn.Name()) || fn.Name() == "Error" {
+				continue
+			}
+			uid, relPath, resolved := resolver.resolveFunc(c.fset, fn)
+			if !resolved {
+				continue
+			}
+			if _, dup := seen[uid]; dup {
+				continue
+			}
+			seen[uid] = struct{}{}
+			detail := fn.Name()
+			if typeName != "" {
+				detail = typeName + "." + fn.Name()
+			}
+			roots = append(roots, RootHint{
+				UID:       uid,
+				Path:      relPath,
+				Category:  "framework_callback_roots",
+				Kind:      "go.error_type_exported_method",
+				Framework: "errors",
+				Detail:    detail,
+			})
+		}
+	}
+
+	addFromSet(types.NewMethodSet(c.ptrType))
+	addFromSet(types.NewMethodSet(c.named))
+	return roots
 }
 
 func collectTypesForImplements(
 	pkgs []*packages.Package,
 	resolver *nodeResolver,
-) ([]workspaceConcreteType, []namedInterfaceInfo, []namedInterfaceInfo) {
+) ([]workspaceConcreteType, []namedInterfaceInfo, []namedInterfaceInfo, *types.Interface) {
 	seenConcrete := make(map[string]struct{})
 	seenWSIface := make(map[string]struct{})
 	seenExtIface := make(map[string]struct{})
@@ -100,16 +162,30 @@ func collectTypesForImplements(
 	var concretes []workspaceConcreteType
 	var wsIfaces []namedInterfaceInfo
 	var extIfaces []namedInterfaceInfo
+	var errIface *types.Interface
 
 	if errObj := types.Universe.Lookup("error"); errObj != nil {
-		if errIface, ok := errObj.Type().Underlying().(*types.Interface); ok && errIface.NumMethods() > 0 {
+		if ei, ok := errObj.Type().Underlying().(*types.Interface); ok && ei.NumMethods() > 0 {
+			errIface = ei
 			seenExtIface["builtin.error"] = struct{}{}
 			extIfaces = append(extIfaces, namedInterfaceInfo{
-				iface:   errIface,
+				iface:   ei,
 				name:    "error",
 				pkgPath: "builtin",
 			})
 		}
+	}
+
+	addExternalInterfaceInfo := func(info namedInterfaceInfo) {
+		if info.iface == nil || info.iface.NumMethods() == 0 {
+			return
+		}
+		key := info.pkgPath + "." + info.name
+		if _, dup := seenExtIface[key]; dup {
+			return
+		}
+		seenExtIface[key] = struct{}{}
+		extIfaces = append(extIfaces, info)
 	}
 
 	addExternalInterface := func(tn *types.TypeName, iface *types.Interface) {
@@ -120,16 +196,15 @@ func collectTypesForImplements(
 		if tn.Pkg() != nil && tn.Pkg().Path() != "" {
 			pkgPath = tn.Pkg().Path()
 		}
-		key := pkgPath + "." + tn.Name()
-		if _, dup := seenExtIface[key]; dup {
-			return
-		}
-		seenExtIface[key] = struct{}{}
-		extIfaces = append(extIfaces, namedInterfaceInfo{
+		addExternalInterfaceInfo(namedInterfaceInfo{
 			iface:   iface,
 			name:    tn.Name(),
 			pkgPath: pkgPath,
 		})
+	}
+
+	for _, synth := range buildSynthesizedStdlibInterfaces(pkgs) {
+		addExternalInterfaceInfo(synth)
 	}
 
 	for _, pkg := range pkgs {
@@ -140,7 +215,7 @@ func collectTypesForImplements(
 		collectPackageExternalInterfaces(pkg, resolver, addExternalInterface)
 	}
 
-	return concretes, wsIfaces, extIfaces
+	return concretes, wsIfaces, extIfaces, errIface
 }
 
 func collectPackageDeclaredTypes(

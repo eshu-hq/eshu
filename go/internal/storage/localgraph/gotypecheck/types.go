@@ -90,20 +90,30 @@ type ModuleError struct {
 	Message   string
 }
 
+// TimeoutDetail records a module analysis timeout with the phase and elapsed time
+// so callers can emit structured operator logs.
+type TimeoutDetail struct {
+	ModuleDir string
+	Phase     string
+	ElapsedMS int64
+}
+
 // Stats summarizes the work performed during an Analyze pass.
 type Stats struct {
-	ModulesFound      int
-	ModulesLoaded     int
-	PackagesLoaded    int
-	PackagesFailed    int
-	CoveredFiles      int
-	EdgesEmitted      int
-	CallsEmitted      int
-	ReferencesEmitted int
-	ImplementsEmitted int
-	BlockersDetected  int
-	RootsDetected     int
-	DurationMS        int64
+	ModulesFound       int
+	ModulesLoaded      int
+	PackagesLoaded     int
+	PackagesFailed     int
+	TimedOutModules    int
+	RTASkippedUnseeded int
+	CoveredFiles       int
+	EdgesEmitted       int
+	CallsEmitted       int
+	ReferencesEmitted  int
+	ImplementsEmitted  int
+	BlockersDetected   int
+	RootsDetected      int
+	DurationMS         int64
 }
 
 // Result is the deterministic output of Analyze.
@@ -114,6 +124,7 @@ type Result struct {
 	Blockers       []Blocker
 	Roots          []RootHint
 	ModuleErrors   []ModuleError
+	Timeouts       []TimeoutDetail
 	Stats          Stats
 }
 
