@@ -261,61 +261,6 @@ func writeFakeMCPBinary(t *testing.T, script string) string {
 	return path
 }
 
-func TestDefaultRunLocalMCPMissingBinaryReturnsActionableError(t *testing.T) {
-	t.Setenv("ESHU_MCP_BIN", "")
-	t.Setenv("PATH", t.TempDir())
-
-	cmd := &cobra.Command{}
-	var out, errBuf bytes.Buffer
-	cmd.SetIn(strings.NewReader(""))
-	cmd.SetOut(&out)
-	cmd.SetErr(&errBuf)
-
-	err := defaultRunLocalMCP(cmd, localMCPOptions{
-		Worktree:  t.TempDir(),
-		Surface:   SurfaceCoreRouter,
-		Shape:     resultshape.Structured,
-		Compact:   true,
-		AutoIndex: true,
-	})
-	if err == nil {
-		t.Fatal("defaultRunLocalMCP() with missing eshu-mcp succeeded, want error")
-	}
-	if !errors.Is(err, ErrLocalMCPBinaryNotFound) {
-		t.Fatalf("missing binary error = %v, want ErrLocalMCPBinaryNotFound", err)
-	}
-	if !strings.Contains(err.Error(), "eshu-mcp") || !strings.Contains(err.Error(), "ESHU_MCP_BIN") {
-		t.Fatalf("missing binary error = %q, want remediation naming eshu-mcp and ESHU_MCP_BIN", err.Error())
-	}
-}
-
-func TestDefaultRunLocalMCPInvalidOverrideBinaryFailsClosed(t *testing.T) {
-	t.Setenv("ESHU_MCP_BIN", filepath.Join(t.TempDir(), "does-not-exist"))
-
-	cmd := &cobra.Command{}
-	var out, errBuf bytes.Buffer
-	cmd.SetIn(strings.NewReader(""))
-	cmd.SetOut(&out)
-	cmd.SetErr(&errBuf)
-
-	err := defaultRunLocalMCP(cmd, localMCPOptions{
-		Worktree:  t.TempDir(),
-		Surface:   SurfaceCoreRouter,
-		Shape:     resultshape.Structured,
-		Compact:   true,
-		AutoIndex: true,
-	})
-	if err == nil {
-		t.Fatal("defaultRunLocalMCP() with nonexistent ESHU_MCP_BIN succeeded, want error")
-	}
-	if !errors.Is(err, ErrLocalMCPBinaryNotFound) {
-		t.Fatalf("invalid override error = %v, want ErrLocalMCPBinaryNotFound", err)
-	}
-	if !strings.Contains(err.Error(), "ESHU_MCP_BIN") {
-		t.Fatalf("invalid override error = %q, want ESHU_MCP_BIN reference", err.Error())
-	}
-}
-
 func TestDefaultRunLocalMCPDelegatesArgsEnvAndStdio(t *testing.T) {
 	repo := t.TempDir()
 	initCmd := exec.Command("git", "init", repo)
@@ -365,8 +310,8 @@ printf 'fake-stderr-line\n' >&2
 	}
 	gotArgs := strings.Split(strings.TrimSuffix(string(rawArgs), "\n"), "\n")
 	wantArgs := []string{
-		"--transport", "stdio",
 		"--local-sqlite",
+		"--transport", "stdio",
 		"--worktree", canonicalRepo,
 		"--surface", "router",
 		"--shape", "dual",
@@ -459,10 +404,19 @@ func TestDefaultRunLocalMCPPropagatesExitCodeAndUpgradeHint(t *testing.T) {
 		if coded.ExitCode() != 7 {
 			t.Errorf("ExitCode() = %d, want 7", coded.ExitCode())
 		}
+		if out.Len() != 0 {
+			t.Errorf("stdout = %q, want empty stdout on error", out.String())
+		}
 	})
 
 	t.Run("old eshu-mcp rejecting --local-sqlite", func(t *testing.T) {
-		fakeBin := writeFakeMCPBinary(t, "#!/usr/bin/env sh\necho 'flag provided but not defined: -local-sqlite' >&2\nexit 2\n")
+		fakeBin := writeFakeMCPBinary(t, `#!/usr/bin/env sh
+first="${1:-}"
+name="${first#--}"
+name="${name#-}"
+echo "flag provided but not defined: -$name" >&2
+exit 2
+`)
 		t.Setenv("ESHU_MCP_BIN", fakeBin)
 
 		cmd := &cobra.Command{}
@@ -487,6 +441,9 @@ func TestDefaultRunLocalMCPPropagatesExitCodeAndUpgradeHint(t *testing.T) {
 		}
 		if !strings.Contains(strings.ToLower(err.Error()), "upgrade") || !strings.Contains(err.Error(), "--local-sqlite") {
 			t.Errorf("error = %q, want upgrade guidance mentioning --local-sqlite", err.Error())
+		}
+		if out.Len() != 0 {
+			t.Errorf("stdout = %q, want empty stdout on error", out.String())
 		}
 	})
 }

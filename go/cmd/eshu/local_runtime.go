@@ -13,7 +13,10 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -23,10 +26,12 @@ import (
 )
 
 const (
-	localMCPBinEnv         = "ESHU_MCP_BIN"
-	localMCPDefaultBinary  = "eshu-mcp"
-	localIndexerBinEnv     = "ESHU_LOCAL_INDEXER_BIN"
-	localMCPSteerStderrCap = 4096
+	localMCPBinEnv          = "ESHU_MCP_BIN"
+	localMCPDefaultBinary   = "eshu-mcp"
+	localMCPFallbackBinary  = "eshu-mcp-server"
+	localIndexerBinEnv      = "ESHU_LOCAL_INDEXER_BIN"
+	localMCPStderrHeadCap   = 4096
+	localMCPCancelWaitDelay = 5 * time.Second
 )
 
 // ErrLocalMCPBinaryNotFound reports that no executable eshu-mcp binary could be
@@ -44,7 +49,7 @@ func (e *localMCPExitError) Error() string {
 }
 
 func (e *localMCPExitError) ExitCode() int {
-	if e.code == 0 {
+	if e.code <= 0 {
 		return 1
 	}
 	return e.code
@@ -160,17 +165,22 @@ func resolveLocalMCPBinary() (string, error) {
 		return resolved, nil
 	}
 
-	resolved, err := exec.LookPath(localMCPDefaultBinary)
-	if err != nil {
-		return "", fmt.Errorf(
-			"%w: %q was not found in PATH (%w); install or upgrade eshu-mcp (https://github.com/eshu-hq/eshu-mcp) or set %s=/path/to/eshu-mcp",
-			ErrLocalMCPBinaryNotFound,
-			localMCPDefaultBinary,
-			err,
-			localMCPBinEnv,
-		)
+	var lastErr error
+	for _, candidate := range []string{localMCPDefaultBinary, localMCPFallbackBinary} {
+		resolved, err := exec.LookPath(candidate)
+		if err == nil {
+			return resolved, nil
+		}
+		lastErr = err
 	}
-	return resolved, nil
+	return "", fmt.Errorf(
+		"%w: neither %q nor %q was found in PATH (%w); install or upgrade eshu-mcp (https://github.com/eshu-hq/eshu-mcp) or set %s=/path/to/eshu-mcp",
+		ErrLocalMCPBinaryNotFound,
+		localMCPDefaultBinary,
+		localMCPFallbackBinary,
+		lastErr,
+		localMCPBinEnv,
+	)
 }
 
 func buildLocalMCPEnv() []string {
@@ -197,6 +207,50 @@ func localMCPRejectedLocalSQLite(stderrText string) bool {
 		strings.Contains(lower, "unknown shorthand flag")
 }
 
+func classifyLocalMCPExitError(binPath string, exitErr *exec.ExitError, stderrHead string, logger *slog.Logger) *localMCPExitError {
+	code := exitErr.ExitCode()
+	if code < 0 {
+		if exitErr.ProcessState != nil {
+			if ws, ok := exitErr.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+				sig := ws.Signal()
+				sigCode := 128 + int(sig)
+				if sigCode <= 0 {
+					sigCode = 1
+				}
+				logger.Warn("eshu-mcp terminated by signal", "binary", binPath, "signal", sig.String(), "exit_code", sigCode)
+				return &localMCPExitError{
+					code:    sigCode,
+					message: fmt.Sprintf("eshu-mcp (%s) terminated by signal %s (exit %d)", binPath, sig.String(), sigCode),
+					err:     exitErr,
+				}
+			}
+		}
+		code = 1
+	}
+	if code <= 0 {
+		code = 1
+	}
+	if localMCPRejectedLocalSQLite(stderrHead) {
+		logger.Warn("eshu-mcp rejected --local-sqlite flag", "binary", binPath, "exit_code", code)
+		return &localMCPExitError{
+			code: code,
+			message: fmt.Sprintf(
+				"eshu-mcp (%s) rejected --local-sqlite (exit %d); upgrade eshu-mcp to a release supporting --local-sqlite --transport stdio or point %s at a compatible binary",
+				binPath,
+				code,
+				localMCPBinEnv,
+			),
+			err: exitErr,
+		}
+	}
+	logger.Warn("eshu-mcp exited with non-zero status", "binary", binPath, "exit_code", code)
+	return &localMCPExitError{
+		code:    code,
+		message: fmt.Sprintf("eshu-mcp (%s) exited with status %d", binPath, code),
+		err:     exitErr,
+	}
+}
+
 func defaultRunLocalMCP(cmd *cobra.Command, opts localMCPOptions) error {
 	ctx := cmd.Context()
 	if ctx == nil {
@@ -213,9 +267,11 @@ func defaultRunLocalMCP(cmd *cobra.Command, opts localMCPOptions) error {
 		return err
 	}
 
+	// Pass --local-sqlite first so older stdlib-flag eshu-mcp binaries reject it
+	// immediately and trigger localMCPRejectedLocalSQLite upgrade guidance.
 	args := []string{
-		"--transport", "stdio",
 		"--local-sqlite",
+		"--transport", "stdio",
 		"--worktree", identity.WorktreeRoot,
 		"--surface", string(opts.Surface),
 		"--shape", string(opts.Shape),
@@ -226,39 +282,30 @@ func defaultRunLocalMCP(cmd *cobra.Command, opts localMCPOptions) error {
 	// Stdout carries JSON-RPC 2.0 exclusively; operator logs go to stderr.
 	logger := slog.New(slog.NewJSONHandler(cmd.ErrOrStderr(), &slog.HandlerOptions{Level: slog.LevelWarn}))
 
-	var stderrTail boundedBuffer
-	stderrTail.max = localMCPSteerStderrCap
+	var stderrHead boundedBuffer
+	stderrHead.max = localMCPStderrHeadCap
+
+	sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	// #nosec G204 -- invokes operator-selected eshu-mcp binary with validated local stdio flags.
-	child := exec.CommandContext(ctx, binPath, args...)
+	child := exec.CommandContext(sigCtx, binPath, args...)
+	child.Cancel = func() error {
+		if child.Process == nil {
+			return nil
+		}
+		return child.Process.Signal(syscall.SIGTERM)
+	}
+	child.WaitDelay = localMCPCancelWaitDelay
 	child.Env = buildLocalMCPEnv()
 	child.Stdin = cmd.InOrStdin()
 	child.Stdout = cmd.OutOrStdout()
-	child.Stderr = io.MultiWriter(cmd.ErrOrStderr(), &stderrTail)
+	child.Stderr = io.MultiWriter(cmd.ErrOrStderr(), &stderrHead)
 
 	if err := child.Run(); err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
-			code := exitErr.ExitCode()
-			if localMCPRejectedLocalSQLite(stderrTail.buf.String()) {
-				logger.Warn("eshu-mcp rejected --local-sqlite flag", "binary", binPath, "exit_code", code)
-				return &localMCPExitError{
-					code: code,
-					message: fmt.Sprintf(
-						"eshu-mcp (%s) rejected --local-sqlite (exit %d); upgrade eshu-mcp to a release supporting --transport stdio --local-sqlite or point %s at a compatible binary",
-						binPath,
-						code,
-						localMCPBinEnv,
-					),
-					err: exitErr,
-				}
-			}
-			logger.Warn("eshu-mcp exited with non-zero status", "binary", binPath, "exit_code", code)
-			return &localMCPExitError{
-				code:    code,
-				message: fmt.Sprintf("eshu-mcp (%s) exited with status %d", binPath, code),
-				err:     exitErr,
-			}
+			return classifyLocalMCPExitError(binPath, exitErr, stderrHead.buf.String(), logger)
 		}
 		return fmt.Errorf("run eshu-mcp (%s): %w", binPath, err)
 	}
