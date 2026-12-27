@@ -106,7 +106,7 @@ jobs:
           # #13355 (Wave 3A): extract the digest-pinned static Git collector
           # satellite binary so host-run bootstrap-index/ingester invoke it over
           # collector-sdk/v1alpha4 without building CGO grammars in eshu core.
-          ESHU_COLLECTOR_GIT_IMAGE="${ESHU_COLLECTOR_GIT_IMAGE:-ghcr.io/eshu-hq/eshu-collector-git:v0.1.0@sha256:726df0ab8b7ee773f1d0adc073ee8f20f8eba467bae5d027621254f135f85c91}"
+          ESHU_COLLECTOR_GIT_IMAGE="${ESHU_COLLECTOR_GIT_IMAGE:-ghcr.io/eshu-hq/eshu-collector-git:v0.2.0@sha256:62a04ab6b17b2c8520142dee7383cd55720488f4780850ae75fe3840364613d6}"
           git_sat_cid="$(docker create "${ESHU_COLLECTOR_GIT_IMAGE}")"
           docker cp "${git_sat_cid}:/usr/local/bin/eshu-collector-git-satellite" "${BIN_DIR}/eshu-collector-git-satellite"
           docker rm -f "${git_sat_cid}" >/dev/null
