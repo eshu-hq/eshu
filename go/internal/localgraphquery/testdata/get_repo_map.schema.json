@@ -64,7 +64,7 @@
       "additionalProperties": false,
       "required": ["section", "detail", "total"],
       "properties": {
-        "section": { "type": "string", "enum": ["hubs", "clusters"] },
+        "section": { "type": "string", "enum": ["hubs", "clusters", "metadata"] },
         "detail": { "type": "string", "const": "response_byte_budget" },
         "total": { "type": "integer", "minimum": 0 }
       }
