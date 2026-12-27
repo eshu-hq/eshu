@@ -284,6 +284,7 @@ func ExtractRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 		}
 
 		if _, implementer := implementerEntityTypes[entityType]; implementer {
+			implementsMethod := inheritancePayloadImplementedInterfacesResolutionMethod(env.Payload)
 			for _, interfaceName := range implementedInterfaces {
 				parent, ok := entityIndex[inheritanceIndexKey{repoID: repoID, name: interfaceName}]
 				if !ok {
@@ -292,14 +293,12 @@ func ExtractRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 				if _, isInterface := interfaceLikeEntityTypes[parent.entityType]; !isInterface {
 					continue
 				}
-
 				edgeKey := childEntityID + "->" + parent.id + ":IMPLEMENTS"
 				if _, dup := seenEdges[edgeKey]; dup {
 					continue
 				}
 				seenEdges[edgeKey] = struct{}{}
-
-				rows = append(rows, declaredInheritanceRow(childEntityID, entityType, payloadcore.SemanticPayloadString(env.Payload, inheritanceEntityPathKey), parent, repoID, "IMPLEMENTS"))
+				rows = append(rows, inheritanceRowWithMethod(childEntityID, entityType, payloadcore.SemanticPayloadString(env.Payload, inheritanceEntityPathKey), parent, repoID, "IMPLEMENTS", implementsMethod))
 			}
 		}
 

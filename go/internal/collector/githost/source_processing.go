@@ -338,6 +338,8 @@ func (s *GitSource) buildSatelliteRequest(
 		ParseWorkers:            s.SnapshotOptions.ParseWorkers,
 		SCIPEnabled:             s.SnapshotOptions.SCIP.Enabled,
 		SCIPLanguages:           s.SnapshotOptions.SCIP.Languages,
+		SCIPArtifactPaths:       s.SnapshotOptions.SCIP.ArtifactPaths,
+		GoTypesEnabled:          s.SnapshotOptions.GoTypesEnabled,
 		IgnoredPathGlobs:        ignoredGlobs,
 		PreservedPathGlobs:      s.SnapshotOptions.DiscoveryOptions.PreservedPathGlobs,
 	}

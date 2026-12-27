@@ -4,12 +4,13 @@
 package inheritance
 
 import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
 // implementerEntityTypes are the entity types that may implement an interface.
-// Interface implementation is an explicit-keyword relationship; Go's structural
-// implements is intentionally out of this slice (gap analysis #2228).
 var implementerEntityTypes = map[string]struct{}{
 	"Class":  {},
 	"Struct": {},
@@ -28,4 +29,29 @@ var interfaceLikeEntityTypes = map[string]struct{}{
 // (issue #2229). It mirrors inheritancePayloadBases.
 func inheritancePayloadImplementedInterfaces(payload map[string]any) []string {
 	return payloadcore.SemanticPayloadMetadataStringSlice(payload, "implemented_interfaces")
+}
+
+// inheritancePayloadImplementedInterfacesResolutionMethod returns an explicit
+// valid provenance method from entity_metadata (such as "scip" from prebuilt
+// SCIP relationships) or defaults to MethodDeclared.
+func inheritancePayloadImplementedInterfacesResolutionMethod(payload map[string]any) codeprovenance.Method {
+	raw := strings.TrimSpace(payloadcore.SemanticPayloadMetadataString(payload, "implemented_interfaces_resolution_method"))
+	if raw != "" && codeprovenance.Valid(raw) {
+		return raw
+	}
+	return codeprovenance.MethodDeclared
+}
+
+func inheritanceRowWithMethod(
+	childEntityID string,
+	childEntityType string,
+	childPath string,
+	parent inheritanceEntityRef,
+	repoID string,
+	relationshipType string,
+	resolutionMethod codeprovenance.Method,
+) map[string]any {
+	row := declaredInheritanceRow(childEntityID, childEntityType, childPath, parent, repoID, relationshipType)
+	row["resolution_method"] = resolutionMethod
+	return row
 }

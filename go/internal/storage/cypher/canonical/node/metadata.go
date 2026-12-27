@@ -21,11 +21,15 @@ var EntityMetadataReservedProperties = map[string]struct{}{
 	"start_line":      {},
 	"uid":             {},
 
-	// Dead-code roots are high-volume analysis metadata. The dead-code API
-	// merges them from the content store by entity ID, so keeping them off the
-	// canonical graph avoids list-property writes on the hot entity path.
-	"dead_code_root_kinds": {},
-	"exactness_blockers":   {},
+	// Dead-code roots and exact-resolution analysis metadata stay in the
+	// PostgreSQL content store (merged by entity ID at query time) so
+	// canonical Neo4j entity writes do not carry high-volume analysis properties.
+	"dead_code_root_kinds":                     {},
+	"exactness_blockers":                       {},
+	"exact_resolution_covered":                 {},
+	"exact_resolution_source":                  {},
+	"scope_exactness_blockers":                 {},
+	"implemented_interfaces_resolution_method": {},
 }
 
 func EntityMetadataProperties(row map[string]any) map[string]any {

@@ -47,9 +47,10 @@ type DiscoveryOptions struct {
 // SnapshotSCIPConfig captures the SCIP runtime contract forwarded to the Git
 // satellite and folded into pre-parse identities.
 type SnapshotSCIPConfig struct {
-	Enabled   bool
-	Languages []string
-	Workers   int
+	Enabled       bool
+	Languages     []string
+	Workers       int
+	ArtifactPaths []string
 }
 
 // SatelliteOptions carries the per-snapshot options forwarded to the Git
@@ -58,6 +59,7 @@ type SatelliteOptions struct {
 	BinaryPath       string
 	ReposDir         string
 	SCIP             SnapshotSCIPConfig
+	GoTypesEnabled   *bool
 	ParseWorkers     int
 	DiscoveryOptions DiscoveryOptions
 	EmitDataflow     bool

@@ -68,6 +68,7 @@ func buildBootstrapCollector(
 		BinaryPath:       gitsatellite.ResolveBinaryPath(getenv),
 		ReposDir:         config.ReposDir,
 		SCIP:             githost.LoadSnapshotSCIPConfig(getenv),
+		GoTypesEnabled:   githost.LoadGoTypesEnabledFromEnv(getenv),
 		ParseWorkers:     config.ParseWorkers,
 		DiscoveryOptions: discoveryOptions,
 		EmitDataflow:     githost.LoadEmitDataflowGate(getenv),

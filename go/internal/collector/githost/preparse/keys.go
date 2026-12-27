@@ -13,6 +13,8 @@ var FoldedEnvKeys = map[string]string{
 	"ESHU_EMIT_DATAFLOW":                  "Config.EmitDataflow",
 	"SCIP_INDEXER":                        "Config.SCIPEnabled",
 	"SCIP_LANGUAGES":                      "Config.SCIPLanguages and Config.SCIPBinaries",
+	"ESHU_SCIP_ARTIFACT_PATHS":            "Config.SCIPArtifactPaths",
+	"ESHU_GO_TYPES_ENABLED":               "Config.GoTypesDisabled",
 	"ESHU_BOOTSTRAP_IS_DEPENDENCY":        "Config.DependencyMode",
 	"ESHU_BOOTSTRAP_PACKAGE_NAME":         "Config.DependencyName",
 	"ESHU_BOOTSTRAP_PACKAGE_LANGUAGE":     "Config.DependencyLanguage",

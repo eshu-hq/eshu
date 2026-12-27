@@ -17,7 +17,7 @@ run out-of-process inside `eshu-collector-git-satellite`, invoked over
 
 - **Configuration & env contracts**: `LoadRepoSyncConfig`,
   `NormalizeFilesystemConfigForBootstrap`, `LoadDiscoveryOptionsFromEnv`,
-  `LoadSnapshotSCIPConfig`, `LoadEmitDataflowGate`,
+  `LoadSnapshotSCIPConfig`, `LoadGoTypesEnabledFromEnv`, `LoadEmitDataflowGate`,
   `LoadWebhookTriggerHandoffConfig`.
 - **Repository discovery & selection**: `DiscoverFilesystemRepositoryIDs`
   (delegates to `internal/fsrepodiscovery`),
