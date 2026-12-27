@@ -3,7 +3,7 @@
   "language": "scala",
   "source_file": "Branchy.scala",
   "source_sha256": "34a7dc5b836ebc6b43317890b0ef914ba014ae07613c6d3c53deadc3ae419d42",
-  "satellite_version": "0.2.0",
+  "satellite_version": "0.2.1",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "12502164f3e1cff3609d150d63d6084c423f72dc9e9dc56edecf18fba7b597ec",
   "payload": {

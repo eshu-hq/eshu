@@ -50,7 +50,7 @@ a line there.
 | `groovy` | groovy | L2 structured fact | store | `.groovy` |  |  |
 | `haskell` | haskell | L2 structured fact | store | `.hs` |  |  |
 | `haskell_cabal` | haskell | L2 structured fact | metadata | `.cabal` |  |  |
-| `hcl` | terraform | L2 structured fact | store | `.hcl`, `.tf` |  |  |
+| `hcl` | terraform | L2 structured fact | store | `.hcl`, `.tf`, `.tf.json`, `.tofu`, `.tofu.json` |  |  |
 | `java` | java | L2 structured fact | store | `.java` |  |  |
 | `java_metadata` | java | L2 structured fact | store |  |  |  |
 | `javascript` | javascript | L2 structured fact | store | `.cjs`, `.js`, `.jsx`, `.mjs` |  |  |
@@ -91,6 +91,7 @@ Paths are matched case-insensitively:
 - `project/build.properties` bind to `sbt_properties`.
 - `.mvn/extensions.xml` bind to `raw_text`.
 - `*.tfvars.json`, `*.tfvars` bind to `tfvars`.
+- `*.tf.json`, `*.tofu.json` bind to `hcl`.
 - `conf.d/*.ini`, `php-fpm.d/*.conf`, `apache/**/*.conf`, `apache2/**/*.conf`, `httpd/**/*.conf` bind to `php_config`.
 - `**/WEB-INF/**/web.xml`, `**/WEB-INF/**/web-*.xml`, `components.xml`, `pages.xml`, `context.xml`, `server.xml`, `application*.properties`, `hibernate.properties`, `jdbc.properties`, `database.properties`, `datasource.properties`, `seam.properties`, `catalina.properties`, `log4j*.properties`, `config/**/*.properties`, `conf/**/*.properties`, `src/main/resources/**/*.properties`, `WEB-INF/**/*.properties`, `META-INF/**/*.properties`, `*.xml.j2`, `*.xml.jinja`, `*.xml.jinja2`, `*.properties.j2`, `*.properties.jinja`, `*.properties.jinja2` bind to `deploy_config`.
 - `constraints.txt`, `constraints-*.txt`, `constraints_*.txt` bind to `python_requirements`.

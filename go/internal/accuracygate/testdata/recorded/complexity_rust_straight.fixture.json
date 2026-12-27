@@ -3,7 +3,7 @@
   "language": "rust",
   "source_file": "straight.rs",
   "source_sha256": "dfb4c0a8c3d88364287666ab981e4b751ef6a26f297c3a83e92e4f03d0586a03",
-  "satellite_version": "0.2.0",
+  "satellite_version": "0.2.1",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "a13ba542bdb114108693e0bdcd20a928f925ce9a8771caecf5bd9d4665f2ba21",
   "payload": {

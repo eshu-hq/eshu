@@ -9,7 +9,7 @@
 # without modifying the file.
 set -euo pipefail
 
-readonly PINNED_SATELLITE_IMAGE="ghcr.io/eshu-hq/eshu-collector-git:sha-c29c75cb8907c429dfe982b77bef4626d3337edd@sha256:0f7815d960c8c1eba1e0428bfa10cd613a08c63ead337ceb37744c5953549f08"
+readonly PINNED_SATELLITE_IMAGE="ghcr.io/eshu-hq/eshu-collector-git:v0.2.1@sha256:32fb04617fd0b300d558a3663bc3bcb95b0e03f1044d540b2bd5afc1e24a99ca"
 readonly ADMISSION_DOC_REL="docs/public/languages/admitted-files.md"
 
 usage() {

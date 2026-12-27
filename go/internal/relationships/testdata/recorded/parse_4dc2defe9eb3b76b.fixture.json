@@ -3,7 +3,7 @@
   "language": "yaml",
   "source_file": "gitrepository.yaml",
   "source_sha256": "4dc2defe9eb3b76b18af0998f2c2e25b828ba8f2d902c4be37f51fe81c7eeeb4",
-  "satellite_version": "0.2.0",
+  "satellite_version": "0.2.1",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "ad61a3971f3b8bbe6f917dc4e4d242b581994a5a752d8eeb2ae044d2cd9d8e2f",
   "payload": {

@@ -3,7 +3,7 @@
   "language": "go",
   "source_file": "branchy.go",
   "source_sha256": "5716d9848193509d55618408dd74d39cfd9172a0df9796be6647d6ee437a2635",
-  "satellite_version": "0.2.0",
+  "satellite_version": "0.2.1",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "d419c51ef951fc12639ecbcc96ff2ef3990612cd67bf41ac68db5cd570317a5f",
   "payload": {

@@ -3,7 +3,7 @@
   "language": "go",
   "source_file": "sample.go",
   "source_sha256": "7888502200e889d1b6a2593f734d0cb197a972ee2d1bde43dfca2aa40879d3a6",
-  "satellite_version": "0.2.0",
+  "satellite_version": "0.2.1",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "3befd8e967aea7d76fbab1d86b02e2748bd3dc7515a52bd1ef00256257c3f0da",
   "payload": {
