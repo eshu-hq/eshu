@@ -28,9 +28,7 @@ import (
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
-	gitcollector "github.com/eshu-hq/eshu/go/internal/collector/repo/git"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/model"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -253,32 +251,29 @@ func (h *overlayHarness) commit(ctx context.Context, gen overlayGen) error {
 	h.gens[gen.id] = generation
 	h.mu.Unlock()
 	repoPath := h.repo.LocalPath
-	envelopes := []facts.Envelope{gitcontent.RepositoryFactEnvelope(
+	envelopes := []facts.Envelope{overlayRepositoryFactEnvelope(
 		repoPath, h.repo, "run-"+gen.id, h.scope.ScopeID, gen.id, observed, len(gen.files),
-		nil, false, "main", nil, gen.delta, gen.changed, gen.deleted, false, false, // reconcile, emptyScope
+		"main", gen.delta, gen.changed, gen.deleted,
 	)}
 	for _, file := range gen.files {
 		envelopes = append(envelopes,
-			gitcontent.FileFactEnvelope(repoPath, h.repo.ID, h.scope.ScopeID, gen.id, observed, map[string]any{
+			overlayFileFactEnvelope(repoPath, h.repo.ID, h.scope.ScopeID, gen.id, observed, map[string]any{
 				"path": repoPath + "/" + file.rel, "language": "go",
-			}, false),
-			gitcontent.ContentFactEnvelope(repoPath, h.repo.ID, h.scope.ScopeID, gen.id, observed, model.ContentFileSnapshot{
-				RelativePath: file.rel, Body: file.body, Digest: fmt.Sprintf("digest-%s-%s", gen.id, file.rel),
-				Language: "go", CommitSHA: gen.commit,
+			}),
+			overlayContentFactEnvelope(repoPath, h.repo.ID, h.scope.ScopeID, gen.id, observed, overlayContentFile{
+				relativePath: file.rel, body: file.body, digest: fmt.Sprintf("digest-%s-%s", gen.id, file.rel),
+				language: "go", commitSHA: gen.commit,
 			}),
 		)
 	}
-	// The collector's fileTombstoneEnvelope/contentTombstoneEnvelope for each
-	// deleted path (fact_builder_delta.go), rebuilt here because they are
-	// unexported in package git.
 	for _, rel := range gen.deleted {
-		fileTombstone := model.FactEnvelope("file", h.scope.ScopeID, gen.id, observed, "file:"+h.repo.ID+":"+rel,
+		fileTombstone := overlayFactEnvelope("file", h.scope.ScopeID, gen.id, observed, "file:"+h.repo.ID+":"+rel,
 			map[string]any{
 				"graph_id": h.repo.ID + ":" + rel, "graph_kind": "file", "repo_id": h.repo.ID,
 				"relative_path": rel, "is_dependency": false,
 			}, repoPath+"/"+rel)
 		fileTombstone.IsTombstone = true
-		contentTombstone := model.FactEnvelope("content", h.scope.ScopeID, gen.id, observed, "content:"+h.repo.ID+":"+rel,
+		contentTombstone := overlayFactEnvelope("content", h.scope.ScopeID, gen.id, observed, "content:"+h.repo.ID+":"+rel,
 			map[string]any{"content_path": rel, "content_digest": "", "repo_id": h.repo.ID}, repoPath+"/"+rel)
 		contentTombstone.IsTombstone = true
 		envelopes = append(envelopes, fileTombstone, contentTombstone)
@@ -437,7 +432,7 @@ func (h *overlayHarness) reconcileReason(ctx context.Context, gen overlayGen) st
 	if gen.delta {
 		return ""
 	}
-	due, reason := gitcollector.ReconcileSweepDecision(ctx, h.store, 24*time.Hour, time.Time{}, time.Time{}, time.Now().UTC(), h.scope.ScopeID, nil)
+	due, reason := githost.ReconcileSweepDecision(ctx, h.store, 24*time.Hour, time.Time{}, time.Time{}, time.Now().UTC(), h.scope.ScopeID, nil)
 	h.t.Logf("reconcile decision for full %s: due=%t reason=%s", gen.id, due, reason)
 	if !due {
 		return ""

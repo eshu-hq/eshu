@@ -5,13 +5,13 @@ package runtime
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/code"
 	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
@@ -20,17 +20,94 @@ import (
 
 // #8779: a delta projected over its #7797 union base writes the full tree but
 // derives reducer intents from its own facts only. The base rows below are the
-// ones the git collector emits on a full generation and withholds on a delta
-// (collector/repo/git/fact_builder.go): the workload_identity shared_followup
-// and the code_dataflow_scanned marker. Under the delta they would fire
-// workload_identity and the three value-flow domains, whose handlers load the
-// delta's facts alone and retract the whole scope.
+// ones the git collector emits on a full generation and withholds on a delta:
+// the workload_identity shared_followup and the code_dataflow_scanned marker.
+// Under the delta they would fire workload_identity and the three value-flow
+// domains, whose handlers load the delta's facts alone and retract the whole
+// scope.
 
 const (
 	unionIntentScopeID = "git-repository-scope:union-intents-8779"
 	unionIntentDeltaID = "gen-8779-delta-b"
 	unionIntentBaseID  = "gen-8779-base-a"
 )
+
+func unionIntentFactEnvelope(
+	factKind, scopeID, generationID string,
+	observedAt time.Time,
+	factKey string,
+	payload map[string]any,
+	sourceURI string,
+) facts.Envelope {
+	return facts.Envelope{
+		FactID: facts.StableID(
+			"GoGitCollectorFact",
+			map[string]any{
+				"fact_key":      factKey,
+				"fact_kind":     factKind,
+				"generation_id": generationID,
+				"scope_id":      scopeID,
+			},
+		),
+		ScopeID:          scopeID,
+		GenerationID:     generationID,
+		FactKind:         factKind,
+		StableFactKey:    factKey,
+		CollectorKind:    "git",
+		SourceConfidence: facts.SourceConfidenceObserved,
+		ObservedAt:       observedAt,
+		Payload:          payload,
+		SourceRef: facts.Ref{
+			SourceSystem:   "git",
+			ScopeID:        scopeID,
+			GenerationID:   generationID,
+			FactKey:        factKey,
+			SourceURI:      sourceURI,
+			SourceRecordID: factKey,
+		},
+	}
+}
+
+func unionIntentRepositoryFactEnvelope(
+	repoPath string,
+	repo repositoryidentity.Metadata,
+	sourceRunID, scopeID, generationID string,
+	observedAt time.Time,
+	parsedFileCount int,
+	defaultBranch string,
+	delta bool,
+	deltaRelativePaths []string,
+) facts.Envelope {
+	payload := map[string]any{
+		"graph_id":          repo.ID,
+		"graph_kind":        "repository",
+		"name":              repo.Name,
+		"repo_id":           repo.ID,
+		"parsed_file_count": fmt.Sprintf("%d", parsedFileCount),
+		"is_dependency":     false,
+	}
+	if repo.RepoSlug != "" {
+		payload["repo_slug"] = repo.RepoSlug
+	}
+	if repo.RemoteURL != "" {
+		payload["remote_url"] = repo.RemoteURL
+	}
+	if repo.LocalPath != "" {
+		payload["local_path"] = repo.LocalPath
+	}
+	if defaultBranch != "" {
+		payload["default_branch"] = defaultBranch
+	}
+	if delta {
+		payload["delta_generation"] = true
+		payload["delta_relative_paths"] = append([]string(nil), deltaRelativePaths...)
+		payload["delta_deleted_relative_paths"] = []string(nil)
+	}
+	if strings.TrimSpace(sourceRunID) != "" {
+		payload["source_run_id"] = sourceRunID
+	}
+	return unionIntentFactEnvelope("repository", scopeID, generationID, observedAt, "repository:"+repo.ID, payload, repoPath)
+}
 
 // unionIntentInput builds a union-shaped projection input: base facts for the
 // untouched other.go plus the base-only follow-ups, then the delta's own facts
@@ -58,32 +135,55 @@ func unionIntentInput(t *testing.T) (scope.IngestionScope, scope.ScopeGeneration
 		DeltaUnionBaseGenerationID: unionIntentBaseID,
 	}
 	fileFacts := func(generationID string, observed time.Time, rel, body, entity string) []facts.Envelope {
+		filePath := repoPath + "/" + rel
+		entityID := "fn-" + generationID + "-" + entity
 		return []facts.Envelope{
-			gitcontent.FileFactEnvelope(repoPath, repo.ID, unionIntentScopeID, generationID, observed,
-				map[string]any{"path": repoPath + "/" + rel, "language": "go"}, false),
-			gitcontent.ContentFactEnvelope(repoPath, repo.ID, unionIntentScopeID, generationID, observed,
-				model.ContentFileSnapshot{RelativePath: rel, Body: body, Digest: "digest-" + generationID + "-" + rel, Language: "go"}),
-			gitcontent.ContentEntityFactEnvelope(repoPath, repo.ID, unionIntentScopeID, generationID, observed,
-				model.ContentEntitySnapshot{
-					EntityID: "fn-" + generationID + "-" + entity, RelativePath: rel, EntityType: "Function",
-					EntityName: entity, StartLine: 2, EndLine: 2, Language: "go", IndexedAt: observed,
-				}),
+			unionIntentFactEnvelope("file", unionIntentScopeID, generationID, observed, "file:"+repo.ID+":"+rel, map[string]any{
+				"graph_id":         repo.ID + ":" + rel,
+				"graph_kind":       "file",
+				"repo_id":          repo.ID,
+				"relative_path":    rel,
+				"language":         "go",
+				"parsed_file_data": map[string]any{"path": filePath, "language": "go"},
+				"is_dependency":    false,
+			}, filePath),
+			unionIntentFactEnvelope("content", unionIntentScopeID, generationID, observed, "content:"+repo.ID+":"+rel, map[string]any{
+				"content_path":   rel,
+				"content_body":   body,
+				"content_digest": "digest-" + generationID + "-" + rel,
+				"repo_id":        repo.ID,
+				"language":       "go",
+			}, filepath.Join(repoPath, filepath.FromSlash(rel))),
+			unionIntentFactEnvelope("content_entity", unionIntentScopeID, generationID, observed, "content_entity:"+entityID, map[string]any{
+				"graph_id":      entityID,
+				"graph_kind":    "content_entity",
+				"entity_id":     entityID,
+				"repo_id":       repo.ID,
+				"relative_path": rel,
+				"entity_type":   "Function",
+				"entity_name":   entity,
+				"start_line":    2,
+				"end_line":      2,
+				"language":      "go",
+				"source_cache":  "",
+				"indexed_at":    observed.UTC().Format(time.RFC3339Nano),
+			}, filepath.Join(repoPath, filepath.FromSlash(rel))),
 		}
 	}
 	input := fileFacts(unionIntentBaseID, baseAt, "other.go", "package p\nfunc other() {}\n", "other")
 	input = append(input,
-		model.FactEnvelope("shared_followup", unionIntentScopeID, unionIntentBaseID, baseAt,
+		unionIntentFactEnvelope("shared_followup", unionIntentScopeID, unionIntentBaseID, baseAt,
 			"shared_followup:"+repo.ID+":workload_identity", map[string]any{
 				"reducer_domain": "workload_identity", "entity_key": "workload:" + repo.ID,
 				"reason": "repository snapshot emitted shared workload identity follow-up", "repo_id": repo.ID,
 			}, repoPath),
-		model.FactEnvelope(code.DataflowScannedFactKind, unionIntentScopeID, unionIntentBaseID, baseAt,
+		unionIntentFactEnvelope(code.DataflowScannedFactKind, unionIntentScopeID, unionIntentBaseID, baseAt,
 			code.DataflowScannedFactKind+":"+repo.ID, map[string]any{
 				"reason": "value-flow gate scanned the repository snapshot", "repo_id": repo.ID,
 			}, repoPath),
-		gitcontent.RepositoryFactEnvelope(repoPath, repo, "run-delta", unionIntentScopeID, unionIntentDeltaID, deltaAt, 1,
-			nil, false, "main", nil, true, []string{"keep.go"}, nil, false, false), // delta, reconcile, emptyScope
-		model.FactEnvelope("shared_followup", unionIntentScopeID, unionIntentDeltaID, deltaAt,
+		unionIntentRepositoryFactEnvelope(repoPath, repo, "run-delta", unionIntentScopeID, unionIntentDeltaID, deltaAt, 1,
+			"main", true, []string{"keep.go"}),
+		unionIntentFactEnvelope("shared_followup", unionIntentScopeID, unionIntentDeltaID, deltaAt,
 			"shared_followup:"+repo.ID+":rationale_materialization", map[string]any{
 				"reducer_domain": "rationale_materialization", "entity_key": "repo:" + repo.ID,
 				"reason": "repository snapshot emitted rationale follow-up", "repo_id": repo.ID,

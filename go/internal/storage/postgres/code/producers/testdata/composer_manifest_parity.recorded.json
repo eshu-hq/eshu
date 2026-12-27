@@ -1,0 +1,374 @@
+{
+  "cases": {
+    "\" acme/logging\"": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 4,
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 0,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "source_sha256": "98076c76e36c48fe8e354367699d2c2ab84aa7a00ed539c5082b1f48bd8e0f93"
+    },
+    "\"@acme/logging\"": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 4,
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 0,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "source_sha256": "66a866dd98a6bc9bc087d500dbbb6b85f1b89bf3f917323280a596a733e1dc7e"
+    },
+    "\"Acme/Logging\"": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 4,
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 0,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "source_sha256": "e3918edd674dd0d6611bcad9f7536c6bb1292ff5d1f402b824786c5dc0b7c880"
+    },
+    "\"a/b--c\"": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 4,
+            "export_name": "Acme\\Logging\\Logger",
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger",
+            "package_id": "a/b--c"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 0,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "source_sha256": "75eaffcfac8ab48b972f9d31f97d1d48926793b73e5286aa71714f90dee19427"
+    },
+    "\"acme-corp/log.ging_x\"": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 4,
+            "export_name": "Acme\\Logging\\Logger",
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger",
+            "package_id": "acme-corp/log.ging_x"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 0,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "source_sha256": "f71989c24e6caee40be0516af6d6e089e09f5df2f15713546584a9d365092965"
+    },
+    "\"acme/logging \"": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 4,
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 0,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "source_sha256": "317167f7330c8499c84bccab8928b102f7a53137b070831ce42bf8ba667169aa"
+    },
+    "\"acme/logging\"": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 4,
+            "export_name": "Acme\\Logging\\Logger",
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger",
+            "package_id": "acme/logging"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 0,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "source_sha256": "33f0ef5b480b4f994946332c980bc4adef5ae4edf6961e0144b176a4f61bfcf6"
+    },
+    "\"acme/logging/extra\"": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 4,
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 0,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "source_sha256": "1b907eea41afafafe5ee0bc54b2f6249f33ac7a42779b816d97e9162a439663f"
+    },
+    "\"logging\"": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 4,
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 0,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "source_sha256": "4954523f84884cf6c5723365763848add6ced19e71097b952c55a19f55736839"
+    },
+    "42": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 4,
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 0,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "source_sha256": "ac1ac5f33b4917e931e375483108e17575aac8118db28b51c7e3dd8b28b9a299"
+    },
+    "null": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 4,
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 0,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "source_sha256": "447720efd7c879f851d4e5124ec75f8c99976075b09cb28eaffbcdce213eaba3"
+    }
+  },
+  "source_php_sha256": "9e8b4c7969b08b75e3296e620fd0be106a8327795c1cd6bded8cd429c6a6c6eb"
+}

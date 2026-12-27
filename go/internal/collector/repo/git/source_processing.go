@@ -279,6 +279,12 @@ func (s *GitSource) snapshotOneRepository(
 		repository.IsDependency,
 		repository.Ref,
 	)
+	if repository.CommitFSManifest != nil {
+		commitManifest := repository.CommitFSManifest
+		generation.OnCommitted = func(context.Context) error {
+			return commitManifest()
+		}
+	}
 	if degraded {
 		s.recordIdentityDrop(ctx, identityDrop{
 			Reason: droppedReason, RepositoryID: metadata.ID,

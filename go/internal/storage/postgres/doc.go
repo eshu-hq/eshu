@@ -48,27 +48,19 @@
 // for file content, entity source, and entity names; bulk bootstrap defers all
 // three and publishes readiness only after catalog-shape validation succeeds.
 // SQLDB bootstrap owns one bounded session-level advisory lock on one
-// connection for the complete definition sequence, while each definition
-// retains its own lock timeout. Migration 062 also takes a transaction-scoped
-// advisory lock around the entity-name index check-and-create boundary so
-// concurrent migrators cannot race on the same catalog name. ReducerGraphDrain
-// gives local NornicDB code-call projection a read-only view of reducer
-// graph-domain backlog before it starts its edge write lane. Its canonical-code
-// quiescence probe admits only scopes whose collector contract requires the
-// code_entities_uid canonical-nodes phase (git, excluding repository_ref
-// overlays), so cloud, Terraform-state, and synthetic scopes such as eshu:global
-// cannot hold the code_calls or repo_dependency lane (#7133). Its
-// DescribeUncommittedCanonicalCodeScopes sibling names a capped sample of the
-// blocking scopes for the runner's blocked-lane log. Shared projection partition
-// leases use a domain-scoped advisory lock and reject active partition-count
-// rescaling for one domain so remapped file partitions cannot overlap old
-// in-flight writer claims. CloudResource-consuming reducer edge domains stay unclaimed until
-// their matching cloud_resource_uid canonical-nodes phase exists, including
-// provider relationship domains such as AWS and Azure.
-// Resource materialization conflict keys are versioned and hashed before they
-// reach durable queue rows; domains whose handlers still load, write, or
-// retract whole scope generations stay behind an explicit resource-scope
-// fallback fence until partition-filtered semantics are proven.
+// connection for the complete definition sequence while each definition keeps
+// its lock timeout; migration 062 also locks entity-name index creation.
+// ReducerGraphDrain provides a read-only view of reducer graph-domain backlog
+// for local NornicDB code-call projection; its canonical-code quiescence probe
+// admits only scopes whose collector contract requires code_entities_uid (git,
+// excluding repository_ref overlays, #7133), with DescribeUncommittedCanonicalCodeScopes
+// sampling blocking scopes. Shared projection partition leases use a
+// domain-scoped advisory lock and reject active partition-count rescaling.
+// CloudResource-consuming reducer edge domains wait for their matching
+// cloud_resource_uid canonical-nodes phase. Resource materialization conflict
+// keys are versioned and hashed before queue persistence; whole-scope domains
+// stay behind an explicit resource-scope fallback fence until partition-
+// filtered semantics are proven.
 // CodeValueFlowCurrentGenerationStore pages active repository scope generations
 // from ingestion_scopes so reducer-owned value-flow stale cleanup can run even
 // when a current generation emits no value-flow facts.
@@ -83,24 +75,29 @@
 // source-level replay request/completion path plus unresolved status aggregates
 // without storing consumed fact payloads.
 // GenerationRetentionStore prunes superseded source-generation history in
-// bounded transactions after recording safe hashed retention events; changed
-// since queries use those events to report retention_expired instead of a false
-// empty delta when a prior generation has aged out. The same transaction
-// prunes the changed-since link ledger rows of the pruned generations through
-// linksfreshnessstore, whose row counts join BatchRowLimit. It deletes the
-// three per-fact key sidecars (relationship_reference_candidate_keys,
-// package_manifest_consumption_keys, package_registry_identity_keys)
-// explicitly, by (scope_id, generation_id) before the generation delete and
-// by the page's fact ids on the over-limit chunk path, in that table order
-// (#7420), so no fact delete relies on their per-fact foreign key cascade.
-// Migrations 188 to 190 dropped those foreign keys, so these explicit key
-// sidecar deletes are what keep the sidecars free of orphan rows.
-// Before that transaction opens, each pass pre-deletes its candidates' search
-// index terms and documents in committed batches through the
-// search/index/retention leaf (#7427) and admits only generations that
-// drained and whose per-generation advisory lock it takes. Migration 191
-// dropped the terms generation foreign key, so no terms statement runs under
-// the scope lock, and the documents cascade finds no row.
+// bounded transactions after recording safe hashed retention events; changed-
+// since uses those events to report retention_expired instead of a false empty
+// delta. Its delta-base protection across CandidateQuery,
+// targeted_candidate_lock, and generation_retention_expired_blocked keeps the
+// base full generation plus every link ingested after it or activated at or
+// after base_activated_at against pod clock skew. Incremental delta chains
+// [F, D1, ..., Dk] live in the deltachain subpackage (MaxDeltaChainDepth = 32,
+// strictly backward activation chronology, visited cycle guard, batched
+// ResolveBatch in <= 2 SQL statements, mixed fenced->unfenced stepping,
+// effective live anchor file folding, and retention probing across every
+// superseded link). FactStore.LoadProjectionFacts takes the O(changed) fast
+// path only when a pending delta's immediate chain predecessor matches
+// active_generation_id and no Helm/Flux cross-file rules apply; otherwise it
+// folds the full chain. IngestionStore.DeltaChainDepth delegates to
+// deltachain.ActiveChainDepth. The same retention transaction prunes the
+// changed-since link ledger rows via linksfreshnessstore (counted against
+// BatchRowLimit) and deletes the three per-fact key sidecars
+// (relationship_reference_candidate_keys, package_manifest_consumption_keys,
+// package_registry_identity_keys) explicitly in that table order (#7420;
+// migrations 188-190 dropped their FKs). Before opening that transaction, each
+// pass pre-deletes search index terms and documents in committed batches via
+// search/index/retention (#7427; migration 191 dropped the terms FK) and admits
+// only drained generations whose per-generation advisory lock it acquires.
 // FactStore kind-filtered reads load the first 500-row page directly and, on
 // full first pages, scan tail fact_ids once and hydrate bounded PK chunks (#12963) in the same facts.Envelope metadata shape as full fact loads. FactStore also implements factload.ScopeGenerationFactKindLoader (#13036, generation_pair_facts.go): one UNNEST/WITH ORDINALITY + LATERAL statement reads one fact kind for many (scope, generation) pairs in pair order with closed-enum domain_family pruning (all eight on unknown kind), no LIMIT or tombstone filter, and protected static snapshot support, matching per-pair ListFactsByKind. Fact writes remove
 // JSONB-incompatible U+0000 characters without changing literal source text

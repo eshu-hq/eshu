@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 )
 
 // EshuSearchDocumentFactKind is the durable fact kind for curated search
@@ -77,7 +77,8 @@ func NewEshuSearchDocumentReader(reader db.Queryer) EshuSearchDocumentStore {
 const eshuSearchDocumentActiveDeltaTargetQuery = `
 SELECT active.generation_id,
        COALESCE(active.delta_baseline_commit_sha, ''),
-       COALESCE(active.delta_union_base_commit_sha, '')
+       COALESCE(active.delta_union_base_commit_sha, ''),
+       COALESCE(active.payload ->> 'delta_incremental', '') = 'true'
 FROM ingestion_scopes AS scope
 JOIN scope_generations AS active
   ON active.scope_id = scope.scope_id
@@ -88,8 +89,9 @@ WHERE scope.scope_id = $1
 `
 
 type eshuSearchDocumentDeltaTarget struct {
-	generationID string
-	commits      deltaUnionCommits
+	generationID     string
+	commits          deltaUnionCommits
+	deltaIncremental bool
 }
 
 // ListActiveDocuments returns the curated documents for the scope's active
@@ -211,25 +213,14 @@ func readEshuSearchDocumentDeltaTarget(
 	generationID string,
 ) (eshuSearchDocumentDeltaTarget, bool, error) {
 	if generationID != "" {
-		rows, err := queryer.QueryContext(ctx, deltaUnionTargetQuery, scopeID, generationID)
-		if err != nil {
-			return eshuSearchDocumentDeltaTarget{}, false, err
-		}
-		defer func() { _ = rows.Close() }()
-		if !rows.Next() {
-			return eshuSearchDocumentDeltaTarget{}, false, rows.Err()
-		}
-		var isDelta bool
-		var baseline, unionBase string
-		if err := rows.Scan(&isDelta, &baseline, &unionBase); err != nil {
-			return eshuSearchDocumentDeltaTarget{}, false, err
-		}
-		if err := rows.Err(); err != nil || !isDelta {
+		target, err := deltachain.ReadTarget(ctx, queryer, scopeID, generationID)
+		if err != nil || !target.IsDelta {
 			return eshuSearchDocumentDeltaTarget{}, false, err
 		}
 		return eshuSearchDocumentDeltaTarget{
-			generationID: generationID,
-			commits:      deltaUnionCommitsFor(baseline, unionBase),
+			generationID:     generationID,
+			commits:          target.Commits,
+			deltaIncremental: target.DeltaIncremental,
 		}, true, nil
 	}
 	rows, err := queryer.QueryContext(ctx, eshuSearchDocumentActiveDeltaTargetQuery, scopeID)
@@ -241,15 +232,17 @@ func readEshuSearchDocumentDeltaTarget(
 		return eshuSearchDocumentDeltaTarget{}, false, rows.Err()
 	}
 	var activeGenID, baseline, unionBase string
-	if err := rows.Scan(&activeGenID, &baseline, &unionBase); err != nil {
+	var deltaIncremental bool
+	if err := rows.Scan(&activeGenID, &baseline, &unionBase, &deltaIncremental); err != nil {
 		return eshuSearchDocumentDeltaTarget{}, false, err
 	}
 	if err := rows.Err(); err != nil {
 		return eshuSearchDocumentDeltaTarget{}, false, err
 	}
 	return eshuSearchDocumentDeltaTarget{
-		generationID: strings.TrimSpace(activeGenID),
-		commits:      deltaUnionCommitsFor(baseline, unionBase),
+		generationID:     strings.TrimSpace(activeGenID),
+		commits:          deltaUnionCommitsFor(baseline, unionBase),
+		deltaIncremental: deltaIncremental,
 	}, true, nil
 }
 
@@ -259,18 +252,40 @@ func listEshuSearchDocumentsDeltaOverlay(
 	filter EshuSearchDocumentFilter,
 	target eshuSearchDocumentDeltaTarget,
 ) ([]EshuSearchDocumentRow, error) {
-	base, err := resolveDeltaBaseFromCommits(ctx, queryer, filter.ScopeID, target.generationID, target.commits, false)
+	base, err := deltachain.ResolveChainForRead(ctx, queryer, filter.ScopeID, target.generationID, target.commits, target.deltaIncremental, false)
 	if err != nil {
 		return nil, fmt.Errorf("list active eshu search documents: %w", err)
 	}
-	if !base.resolved {
+	if !base.Resolved {
 		anchored := filter
 		anchored.GenerationID = target.generationID
 		query, args := buildEshuSearchDocumentQuery(anchored)
 		rows, _, err := scanEshuSearchDocuments(ctx, queryer, query, args, true)
 		return rows, err
 	}
-	query, args := buildEshuSearchDocumentDeltaOverlayQuery(filter, target.generationID, base.baseGenerationID, base.touchedPaths)
+	var (
+		query string
+		args  []any
+	)
+	if len(base.Chain) > 2 {
+		genIDs, ords, touchedOrds, touchedPaths := base.ChainSQLParams(target.generationID)
+		query, args = deltachain.BuildSearchDocumentChainOverlayQuery(
+			EshuSearchDocumentFactKind,
+			filter.ScopeID,
+			target.generationID,
+			genIDs,
+			ords,
+			touchedOrds,
+			touchedPaths,
+			filter.Limit,
+			filter.Offset,
+			func(addArg func(any) string) []string {
+				return appendEshuSearchDocumentFilterPredicates(filter, addArg)
+			},
+		)
+	} else {
+		query, args = buildEshuSearchDocumentDeltaOverlayQuery(filter, target.generationID, base.BaseGenerationID, base.TouchedPaths)
+	}
 	rows, _, err := scanEshuSearchDocuments(ctx, queryer, query, args, false)
 	return rows, err
 }
@@ -418,7 +433,7 @@ func buildEshuSearchDocumentDeltaOverlayQuery(
 	}
 	touchedClause := ""
 	if touchedArg != "" {
-		touchedClause = fmt.Sprintf("\n      AND NOT (%s = ANY(%s::text[]))", deltaNormalizedPathSQL("fact.payload->'document'->>'Path'"), touchedArg)
+		touchedClause = fmt.Sprintf("\n      AND NOT (%s = ANY(%s::text[]))", deltachain.NormalizedPathSQL("fact.payload->'document'->>'Path'"), touchedArg)
 	}
 
 	return fmt.Sprintf(`WITH delta_override AS (

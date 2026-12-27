@@ -5,6 +5,7 @@ package parser
 
 import (
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -136,4 +137,53 @@ func prescanMapFromPayload(sourcePath string, payload map[string]any, keys ...st
 		slices.Sort(paths)
 	}
 	return results
+}
+
+func TestPreScanFileResultsAndGoEvidenceHelpersMatchFullPasses(t *testing.T) {
+	t.Parallel()
+
+	engine, err := DefaultEngine()
+	if err != nil {
+		t.Fatalf("DefaultEngine() error = %v", err)
+	}
+	repoRoot := t.TempDir()
+	goModPath := filepath.Join(repoRoot, "go.mod")
+	aPath := filepath.Join(repoRoot, "a.go")
+	bPath := filepath.Join(repoRoot, "b.go")
+	writeTestFile(t, goModPath, "module example.com/test\n\ngo 1.24\n")
+	writeTestFile(t, aPath, "package main\ntype Runner interface { Run() }\nfunc NewRunner() Runner { return nil }\n")
+	writeTestFile(t, bPath, "package main\nfunc Call(r Runner) { r.Run(); NewRunner().Run() }\n")
+
+	fileResults, _, err := engine.PreScanRepositoryFileResultsSkippingOversize(repoRoot, []string{aPath, bPath}, 1)
+	if err != nil {
+		t.Fatalf("PreScanRepositoryFileResultsSkippingOversize() error = %v", err)
+	}
+	if len(fileResults) != 2 {
+		t.Fatalf("len(fileResults) = %d, want 2", len(fileResults))
+	}
+
+	resolved, err := engine.ResolveGoPrescanPaths(repoRoot, []string{aPath, bPath})
+	if err != nil || len(resolved) != 2 {
+		t.Fatalf("ResolveGoPrescanPaths() = (%v, %v), want 2 paths", resolved, err)
+	}
+	evidence, err := engine.PreScanGoFileEvidence(repoRoot, resolved, 1)
+	if err != nil {
+		t.Fatalf("PreScanGoFileEvidence() error = %v", err)
+	}
+	retMap := AggregateGoPackageInterfaceReturns(resolved, evidence)
+	chained, err := engine.PreScanGoChainedMethodCallRoots(repoRoot, resolved, retMap, 1)
+	if err != nil {
+		t.Fatalf("PreScanGoChainedMethodCallRoots() error = %v", err)
+	}
+	incRoots, err := AggregateGoPackageSemanticRoots(repoRoot, resolved, evidence, chained)
+	if err != nil {
+		t.Fatalf("AggregateGoPackageSemanticRoots() error = %v", err)
+	}
+	fullRoots, err := engine.PreScanGoPackageSemanticRootsWithWorkers(repoRoot, []string{aPath, bPath}, 1)
+	if err != nil {
+		t.Fatalf("PreScanGoPackageSemanticRootsWithWorkers() error = %v", err)
+	}
+	if !reflect.DeepEqual(incRoots, fullRoots) {
+		t.Fatalf("incremental semantic roots = %#v, want exact match with full %#v", incRoots, fullRoots)
+	}
 }

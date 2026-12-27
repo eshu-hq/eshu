@@ -1,0 +1,16 @@
+{
+  "files": {
+    "config/.npmrc": {
+      "content_body": "",
+      "source_sha256": "da654d26fe9393003ea8e6d1b8c61f03dd9348294442ed1681426f0f507d5672"
+    },
+    "infra/terraform.tfvars": {
+      "content_body": "db_password = REDACTED_password_literal\napp_secrets = {\n  stripe = REDACTED_value\n  token  = REDACTED_api_token\n}\nuser_data = <<EOT\nREDACTED_password_literal\nEOT\nREDACTED_api_token\nendpoint = REDACTED_password_literal\ninstance_count = 3\n",
+      "source_sha256": "1f12539ea6f6b41312f03da94bb1be45ae88b497ec59f370ae167f5c78e2252e"
+    },
+    "web/.yarnrc.yml": {
+      "content_body": "nodeLinker: node-modules\nnpmAuthToken: REDACTED_api_token\nnpmScopes:\n  acme:\n    npmAuthToken: REDACTED_aws_access_key\n    npmRegistryServer: \"https://REDACTED_password_literal@npm.example.com/\"\n# old token REDACTED_slack_token\nnpmAuthIdent: \"REDACTED_secret_literal\"\nunsafeHttpWhitelist:\n  - \"*.example.com\"\nnpmPublishRegistry: \"${NPM_PUBLISH}\"\nshortToken:\n  npmAuthToken: REDACTED_api_token\n",
+      "source_sha256": "ab72d0376294b256a88a1a01bde6e52ad72ff5aafb5994190557ad8d7256288b"
+    }
+  }
+}

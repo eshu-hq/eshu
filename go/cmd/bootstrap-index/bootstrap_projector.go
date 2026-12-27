@@ -251,6 +251,9 @@ func drainProjectorWorkItem(
 	// Load facts. A delta loads over its #7797 union base, and the base id
 	// from that same load widens the fact boundary in Project (#8779).
 	loaded, loadErr := factStore.LoadProjectionFacts(heartbeatCtx, work)
+	if loadErr == nil && loaded.FastPath {
+		loaded, loadErr = projector.ResolveFastPathGraphFallback(heartbeatCtx, work, loaded, runner, factStore, logger)
+	}
 	var projectGeneration scope.ScopeGeneration
 	if loadErr == nil {
 		projectGeneration, loadErr = loaded.ProjectionGeneration(work.Generation)
@@ -282,7 +285,7 @@ func drainProjectorWorkItem(
 	}
 
 	// Project
-	result, projectErr := runner.Project(heartbeatCtx, work.Scope, projectGeneration, factsForGeneration)
+	result, projectErr := runner.Project(loaded.WithProjectionContext(heartbeatCtx), work.Scope, projectGeneration, factsForGeneration)
 	if projectErr != nil {
 		if heartbeatErr := stopHeartbeat(); heartbeatErr != nil {
 			if dropLostBootstrapClaim(itemCtx, work, workerID, heartbeatErr, "heartbeat", span, logger) {

@@ -67,6 +67,7 @@ func TestSnapshotSkipsAFileThatGrewPastTheCapBeforePreScan(t *testing.T) {
 				repository := SelectedRepository{RepoPath: repoRoot}
 				if delta {
 					repository.Delta = true
+					repository.DeltaBaselineCommitSHA = "base-commit"
 					repository.FileTargets = []string{filepath.Join(repoRoot, "app.py"), filepath.Join(repoRoot, "grow.py")}
 				}
 				snapshotter := NativeRepositorySnapshotter{Engine: defaultCollectorTestEngine(t), ParseWorkers: workers}

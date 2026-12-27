@@ -403,9 +403,9 @@ func TestEshuSearchDocumentReaderUsesReadOnlySnapshotForDeltaOverlay(t *testing.
 			{rows: [][]any{{"f-delta", "scope-1", "gen-delta", "content_entities", now, testSearchDocPayloadBytes(t, "doc:delta"), true}}},
 		},
 		txResponses: []queueFakeRows{
-			{rows: [][]any{{"gen-delta", "commit-base", "commit-base"}}}, // active delta target
-			{rows: [][]any{{"scope-1", "gen-base", "completed"}}},        // base full lookup
-			{rows: [][]any{{"repository", repoPayload}}},                 // delta repository fact
+			{rows: [][]any{{"gen-delta", "commit-base", "commit-base", false}}}, // active delta target
+			{rows: [][]any{{"scope-1", "gen-base", "completed"}}},               // base full lookup
+			{rows: [][]any{{"repository", repoPayload}}},                        // delta repository fact
 			{rows: [][]any{{"f-delta", "scope-1", "gen-delta", "content_entities", now, testSearchDocPayloadBytes(t, "doc:delta")}, {"f-base", "scope-1", "gen-delta", "content_entities", now.Add(-time.Minute), testSearchDocPayloadBytes(t, "doc:base")}}}, // overlay rows
 		},
 	}

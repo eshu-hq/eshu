@@ -18,15 +18,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/carry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// successorGuardAnchorFilePathsQuery reads a delta's base full generation's
-// file paths for the exact union probe (#8750). It runs only when the
-// zero-query lower bound fails, a delta that may remove most of the base's
-// files; it is served by fact_records_scope_generation_idx plus heap reads of
-// the file rows.
 const successorGuardAnchorFilePathsQuery = `
 SELECT COALESCE(payload ->> 'relative_path', '')
 FROM fact_records
@@ -72,19 +68,21 @@ type successorPrior struct {
 	candidate backfill.UnchangedGenerationCandidate
 	found     bool
 	// priorLive: a prior generation is pending or active (#10037).
-	priorLive      bool
-	counts         guardFactCounts
-	orphanFallback bool
-	fromActive     bool
-	sizingID       string
-	candidateSide  guardPriorSide
-	activeSide     guardPriorSide
-	anchorID       string
-	anchorMissing  bool
-	anchorFiles    int
-	activeRead     bool
-	hasActive      bool
-	activeID       string
+	priorLive            bool
+	counts               guardFactCounts
+	orphanFallback       bool
+	fromActive           bool
+	sizingID             string
+	candidateSide        guardPriorSide
+	activeSide           guardPriorSide
+	anchorID             string
+	anchorIDs            []string
+	anchorEffectivePaths []string
+	anchorMissing        bool
+	anchorFiles          int
+	activeRead           bool
+	hasActive            bool
+	activeID             string
 }
 
 // sizing names how counts was derived, for the guard log.
@@ -176,11 +174,19 @@ func (s IngestionStore) successorPriorForGuard(
 	if !generation.IsDelta {
 		return prior, nil
 	}
-	// The anchor is the successor delta's union base (#8780): the full its
-	// changed set was diffed from, COALESCEd to the baseline for a delta
-	// without a recorded union base, exactly as the projector resolves it.
-	anchorID, err := store.resolveDeltaBaseAtCommit(ctx, scopeValue.ScopeID, generation.GenerationID,
-		deltaUnionCommitsFor(generation.DeltaBaselineCommitSHA, generation.DeltaUnionBaseCommitSHA))
+	// Resolve the anchor full generation: fenced deltas look up by union-base
+	// commit; unfenced incremental filesystem deltas (both commits empty)
+	// resolve the newest prior activated full generation (#R-F4).
+	commits := deltachain.CommitsFor(generation.DeltaBaselineCommitSHA, generation.DeltaUnionBaseCommitSHA)
+	var (
+		anchorID string
+		err      error
+	)
+	if commits.Baseline == "" && commits.UnionBase == "" {
+		anchorID, err = deltachain.ResolveUnfencedAnchor(ctx, database, scopeValue.ScopeID, generation.GenerationID)
+	} else {
+		anchorID, err = store.resolveDeltaBaseAtCommit(ctx, scopeValue.ScopeID, generation.GenerationID, commits)
+	}
 	if err != nil {
 		if isDeltaBaseMissing(err) {
 			prior.anchorMissing = true
@@ -189,10 +195,37 @@ func (s IngestionStore) successorPriorForGuard(
 		return successorPrior{}, fmt.Errorf("resolve delta successor anchor for scope %s: %w", scopeValue.ScopeID, err)
 	}
 	prior.anchorID = anchorID
-	// The anchor is a full generation, usually one a prior side already
-	// sized: the candidate when it is active, the active side when the
-	// candidate is pending (review N1). Reuse that count instead of reading
-	// it again.
+	prior.anchorIDs = []string{anchorID}
+	// If the currently active generation is an incremental delta chain rooted
+	// at anchorID, compute the exact effective live file set of
+	// [F, D1, ..., D(k-1)] so both input.AnchorFiles and touched-file counting
+	// operate over the same set (accounting for intermediate adds/deletes).
+	activeChainGenID := ""
+	switch {
+	case prior.candidate.Status == scope.GenerationStatusActive && prior.candidate.GenerationID != "" && prior.candidate.GenerationID != anchorID:
+		activeChainGenID = prior.candidate.GenerationID
+	case prior.hasActive && prior.activeID != "" && prior.activeID != anchorID:
+		activeChainGenID = prior.activeID
+	}
+	if activeChainGenID != "" {
+		if activeChain, activeTarget, want, chainErr := store.resolveDeltaUnionChain(ctx, scopeValue.ScopeID, activeChainGenID); chainErr == nil &&
+			want && activeTarget.DeltaIncremental && len(activeChain) >= 2 && activeChain[0].GenerationID == anchorID {
+			ids := make([]string, 0, len(activeChain))
+			for _, link := range activeChain {
+				ids = append(ids, link.GenerationID)
+			}
+			prior.anchorIDs = ids
+		}
+	}
+	if len(prior.anchorIDs) > 1 {
+		effectivePaths, effErr := deltachain.EffectiveLiveFilePaths(ctx, database, scopeValue.ScopeID, prior.anchorIDs)
+		if effErr != nil {
+			return successorPrior{}, fmt.Errorf("read delta successor anchor chain files for scope %s: %w", scopeValue.ScopeID, effErr)
+		}
+		prior.anchorEffectivePaths = effectivePaths
+		prior.anchorFiles = len(effectivePaths)
+		return prior, nil
+	}
 	for _, side := range []guardPriorSide{prior.candidateSide, prior.activeSide} {
 		if side.sized && side.id == anchorID && !side.unioned {
 			prior.anchorFiles = side.counts.Files
@@ -319,59 +352,10 @@ func (o *successorObserver) qualify(rel string) string {
 	return o.scope.FilePath(facts.Envelope{FactKind: "file", Payload: map[string]any{"relative_path": rel}})
 }
 
-// countAnchorFilesTouched counts the anchor's file rows inside touchedOrLive,
-// qualified with the delta's repository path exactly as OverlayDeltaBase
-// qualifies base rows. The caller passes its open commit transaction: the
-// probe runs while that transaction is open, and reading on it keeps a
-// probing commit to one connection (review F2). The anchor is an older,
-// committed generation, so READ COMMITTED visibility is the same as on the
-// pool.
-func (s IngestionStore) countAnchorFilesTouched(
-	ctx context.Context,
-	querier db.Queryer,
-	scopeID string,
-	anchorID string,
-	deltaScope facts.DeltaScope,
-	touchedOrLive map[string]struct{},
-) (int, error) {
-	rows, err := querier.QueryContext(ctx, successorGuardAnchorFilePathsQuery, scopeID, anchorID)
-	if err != nil {
-		return 0, fmt.Errorf("read delta successor anchor file paths: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	touched := 0
-	for rows.Next() {
-		var rel string
-		if err := rows.Scan(&rel); err != nil {
-			return 0, fmt.Errorf("read delta successor anchor file paths scan: %w", err)
-		}
-		qualified := deltaScope.FilePath(facts.Envelope{FactKind: "file", Payload: map[string]any{"relative_path": rel}})
-		if _, ok := touchedOrLive[qualified]; ok && qualified != "" {
-			touched++
-		}
-	}
-	return touched, rows.Err()
-}
-
-// refuseDestructiveSuccessor evaluates the #7926 successor-emptiness
-// backstop after the fact stream lands, when the successor's size is known,
-// and before any projector work is enqueued; commitScopeGeneration is the
-// only caller. A refusal rolls the commit transaction back — mirroring the
-// finalized-generation replay — so the prior generation stays active,
-// records the refusal under the destructive-successor reason, and reports
-// handled: the next collection recollects and is re-evaluated, instead of
-// retrying a successor the store will never accept. The projector never
-// sees the refused generation, so observation-preserving projection
-// behavior is unchanged.
-//
-// Sizing is like for like (#8750): a full successor is compared with the
-// prior's collector rows, and a delta successor with the file-level union
-// it will project over its anchor (backfill.DecideSuccessor). Only a delta
-// whose zero-query bound fails reads anything here: one probe of the
-// anchor's file paths on the commit transaction. Every decision logs the
-// successor_guard stage and counts
-// eshu_dp_ingestion_successor_guard_decisions_total. The caller marks its
-// transaction closed and returns success on a refusal.
+// refuseDestructiveSuccessor evaluates the #7926/#8750 destructive-successor
+// backstop after the fact stream lands and before projector work is enqueued.
+// Refusals roll the commit transaction back, record the skipped refresh and
+// eshu_dp_ingestion_successor_guard_decisions_total, and report handled.
 func (s IngestionStore) refuseDestructiveSuccessor(
 	ctx context.Context,
 	tx db.Transaction,
@@ -418,7 +402,15 @@ func (s IngestionStore) refuseDestructiveSuccessor(
 	var nonCarriedOutcome carry.NonCarriedGuardOutcome
 	if decision.NeedsProbe {
 		probeStart := time.Now()
-		touched, err := s.countAnchorFilesTouched(ctx, tx, scopeValue.ScopeID, prior.anchorID, observer.scope, touchedOrLive)
+		var (
+			touched int
+			err     error
+		)
+		if prior.anchorEffectivePaths != nil {
+			touched = deltachain.CountEffectivePathsTouched(prior.anchorEffectivePaths, observer.scope, touchedOrLive)
+		} else {
+			touched, err = deltachain.CountAnchorFilesTouched(ctx, tx, successorGuardAnchorFilePathsQuery, scopeValue.ScopeID, prior.anchorID, observer.scope, touchedOrLive)
+		}
 		probeDuration = time.Since(probeStart)
 		if err != nil {
 			return false, err

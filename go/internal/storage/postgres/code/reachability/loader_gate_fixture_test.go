@@ -60,13 +60,14 @@ LIMIT $1
 // succeeded, one completed code_calls intent, no pending intent, and no
 // watermark.
 type loaderGateRun struct {
-	name        string
-	isDelta     bool
-	workItems   map[string]string // domain -> status; nil means both succeeded
-	extraItem   [2]string         // optional second work item {domain, status}
-	pending     string            // projection domain of a pending intent; "" = none
-	completedAt time.Time
-	watermark   *loaderGateWatermark
+	name                string
+	isDelta             bool
+	legacyUnfencedDelta bool
+	workItems           map[string]string // domain -> status; nil means both succeeded
+	extraItem           [2]string         // optional second work item {domain, status}
+	pending             string            // projection domain of a pending intent; "" = none
+	completedAt         time.Time
+	watermark           *loaderGateWatermark
 	// oldGeneration seeds an older, superseded generation with its own run,
 	// acceptance row, and a NEWER completed intent; it must never leak.
 	oldGeneration bool
@@ -93,6 +94,7 @@ type loaderGateWatermark struct {
 type loaderGateRow struct {
 	ScopeID, RepositoryID, SourceRunID, GenerationID string
 	CompletedAt                                      time.Time
+	IsDelta                                          bool
 }
 
 // seedLoaderGateRun seeds one run under its own scope keyed by suffix+name
@@ -114,10 +116,14 @@ func seedLoaderGateRun(t *testing.T, ctx context.Context, db *sql.DB, suffix str
 	  (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
 	   observed_at, ingested_at, status, active_generation_id, payload)
 	  VALUES ($1,'repository','git',$1,'git',$1,$2,$2,'active',$3,'{}'::jsonb)`, scopeID, at, generationID)
-	generation := func(genID, status string, isDelta bool) {
+	generation := func(genID, status string, isDelta, legacyUnfenced bool) {
+		payload := `{}`
+		if isDelta && !legacyUnfenced {
+			payload = `{"delta_incremental":"true"}`
+		}
 		exec(`INSERT INTO scope_generations
-		  (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, is_delta)
-		  VALUES ($1,$2,'manual',$3,$3,$4,$3,$5)`, genID, scopeID, at, status, isDelta)
+		  (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, is_delta, payload)
+		  VALUES ($1,$2,'manual',$3,$3,$4,$3,$5,$6::jsonb)`, genID, scopeID, at, status, isDelta, payload)
 	}
 	acceptance := func(genID, sourceRunID string) {
 		exec(`INSERT INTO shared_projection_acceptance
@@ -141,14 +147,14 @@ func seedLoaderGateRun(t *testing.T, ctx context.Context, db *sql.DB, suffix str
 
 	if run.oldGeneration {
 		oldGen, oldRun := "old-"+generationID, "old-"+runID
-		generation(oldGen, "superseded", false)
+		generation(oldGen, "superseded", false, false)
 		acceptance(oldGen, oldRun)
 		later := at.Add(time.Hour)
 		intent("old", "code_calls", oldGen, oldRun, &later)
 		workItem("old-calls", oldGen, "code_call_materialization", "succeeded")
 		workItem("old-inh", oldGen, "inheritance_materialization", "succeeded")
 	}
-	generation(generationID, "active", run.isDelta)
+	generation(generationID, "active", run.isDelta, run.legacyUnfencedDelta)
 	acceptance(generationID, runID)
 	if !run.noCalls {
 		intent("done", "code_calls", generationID, runID, &at)
@@ -197,10 +203,22 @@ func queryLoaderGateRows(t *testing.T, ctx context.Context, db *sql.DB, statemen
 		t.Fatalf("query candidates: %v", err)
 	}
 	defer func() { _ = rows.Close() }()
+	cols, err := rows.Columns()
+	if err != nil {
+		t.Fatalf("candidate columns: %v", err)
+	}
 	var out []loaderGateRow
 	for rows.Next() {
 		var row loaderGateRow
-		if err := rows.Scan(&row.ScopeID, &row.RepositoryID, &row.SourceRunID, &row.GenerationID, &row.CompletedAt); err != nil {
+		switch len(cols) {
+		case 5:
+			err = rows.Scan(&row.ScopeID, &row.RepositoryID, &row.SourceRunID, &row.GenerationID, &row.CompletedAt)
+		case 6:
+			err = rows.Scan(&row.ScopeID, &row.RepositoryID, &row.SourceRunID, &row.GenerationID, &row.CompletedAt, &row.IsDelta)
+		default:
+			t.Fatalf("unexpected candidate column count %d (%v)", len(cols), cols)
+		}
+		if err != nil {
 			t.Fatalf("scan candidate: %v", err)
 		}
 		if scopes[row.ScopeID] {

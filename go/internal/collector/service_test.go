@@ -457,3 +457,79 @@ func TestServiceRunNilTelemetry(t *testing.T) {
 		t.Fatalf("CommitScopeGeneration() call count = %d, want %d", got, want)
 	}
 }
+
+func TestServiceOnCommittedRunsOnlyAfterDurableUnrefusedCommit(t *testing.T) {
+	t.Parallel()
+
+	scopeVal := scope.IngestionScope{ScopeID: "scope-on-commit", SourceSystem: "git", ScopeKind: scope.KindRepository, CollectorKind: scope.CollectorGit}
+	genVal := scope.ScopeGeneration{ScopeID: scopeVal.ScopeID, GenerationID: "gen-1", Status: scope.GenerationStatusPending}
+
+	t.Run("runs_after_successful_commit", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		var committed bool
+		var order []string
+		cg := FactsFromSlice(scopeVal, genVal, nil)
+		cg.OnCommitted = func(context.Context) error {
+			committed = true
+			order = append(order, "on_committed")
+			return nil
+		}
+		service := Service{
+			Source: &stubSource{collected: []CollectedGeneration{cg}, empty: cancel},
+			Committer: &stubCommitter{commit: func(context.Context, scope.IngestionScope, scope.ScopeGeneration, <-chan facts.Envelope) error {
+				order = append(order, "commit")
+				return nil
+			}},
+			PollInterval: time.Millisecond,
+		}
+		if err := service.Run(ctx); err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		if !committed || len(order) != 2 || order[0] != "commit" || order[1] != "on_committed" {
+			t.Fatalf("order = %v, committed = %v, want [commit on_committed]", order, committed)
+		}
+	})
+
+	t.Run("skipped_on_commit_error_or_refusal", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			refuse  bool
+			failErr error
+		}{
+			{name: "commit_error", failErr: errors.New("db boom")},
+			{name: "commit_refused", refuse: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				called := false
+				cg := FactsFromSlice(scopeVal, genVal, nil)
+				cg.OnCommitted = func(context.Context) error {
+					called = true
+					return nil
+				}
+				service := Service{
+					Source: &stubSource{collected: []CollectedGeneration{cg}, empty: cancel},
+					Committer: &stubCommitter{commit: func(c context.Context, _ scope.IngestionScope, _ scope.ScopeGeneration, _ <-chan facts.Envelope) error {
+						if tc.refuse {
+							MarkCommitRefused(c, CommitRefusal{Reason: "destructive_successor_refused"})
+						}
+						return tc.failErr
+					}},
+					PollInterval: time.Millisecond,
+				}
+				err := service.Run(ctx)
+				if tc.failErr != nil && err == nil {
+					t.Fatal("Run() error = nil, want commit error")
+				}
+				if tc.failErr == nil && err != nil {
+					t.Fatalf("Run() error = %v, want nil", err)
+				}
+				if called {
+					t.Fatalf("OnCommitted called on %s, want skipped", tc.name)
+				}
+			})
+		}
+	})
+}

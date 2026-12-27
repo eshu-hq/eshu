@@ -42,18 +42,32 @@ func (r Runtime) writeContentProjection(ctx context.Context, scopeValue scope.In
 			return content.Result{}, err
 		}
 	}
+	deltaMeta := DeltaProjectionContextFrom(ctx)
 	if r.Instruments != nil {
-		r.Instruments.ProjectorStageDuration.Record(ctx, time.Since(contentStart).Seconds(), metric.WithAttributes(
+		contentDur := time.Since(contentStart).Seconds()
+		r.Instruments.ProjectorStageDuration.Record(ctx, contentDur, metric.WithAttributes(
 			telemetry.AttrScopeKind(string(scopeValue.ScopeKind)),
 			attribute.String("stage", "content_write"),
 		))
+		if deltaMeta.Mode != "" && r.Instruments.ProjectorDeltaProjectionDuration != nil {
+			r.Instruments.ProjectorDeltaProjectionDuration.Record(ctx, contentDur, metric.WithAttributes(
+				attribute.String("mode", deltaMeta.Mode),
+				attribute.String("stage", telemetry.DeltaProjectionStageContentWrite),
+			))
+		}
 	}
-	r.logRuntimeStage(
-		ctx, scopeValue, mat.GenerationID, "content_write", contentStart,
+	contentLogAttrs := []any{
 		"content_record_count", len(mat.Records),
 		"content_entity_count", len(mat.Entities),
 		"content_repository_ref_count", len(mat.RepositoryRefs),
 		"deleted_count", contentResult.DeletedCount,
+	}
+	if deltaMeta.Mode != "" {
+		contentLogAttrs = append(contentLogAttrs, "delta_projection_mode", deltaMeta.Mode)
+	}
+	r.logRuntimeStage(
+		ctx, scopeValue, mat.GenerationID, "content_write", contentStart,
+		contentLogAttrs...,
 	)
 
 	return contentResult, nil
@@ -146,6 +160,7 @@ func (r Runtime) writeCanonicalProjection(
 		return fmt.Errorf("publish canonical graph phases: %w", err)
 	}
 
+	deltaMeta := DeltaProjectionContextFrom(ctx)
 	if r.Instruments != nil {
 		canonicalDur := time.Since(canonicalStart).Seconds()
 		r.Instruments.CanonicalProjectionDuration.Record(ctx, canonicalDur, metric.WithAttributes(
@@ -158,9 +173,14 @@ func (r Runtime) writeCanonicalProjection(
 			telemetry.AttrScopeKind(string(scopeValue.ScopeKind)),
 			attribute.String("stage", "canonical_write"),
 		))
+		if deltaMeta.Mode != "" && r.Instruments.ProjectorDeltaProjectionDuration != nil {
+			r.Instruments.ProjectorDeltaProjectionDuration.Record(ctx, canonicalDur, metric.WithAttributes(
+				attribute.String("mode", deltaMeta.Mode),
+				attribute.String("stage", telemetry.DeltaProjectionStageCanonicalWrite),
+			))
+		}
 	}
-	r.logRuntimeStage(
-		ctx, scopeValue, generationID, "canonical_write", canonicalStart,
+	canonicalLogAttrs := []any{
 		"repository_count", canonicalRepositoryCount(mat),
 		"directory_count", len(mat.Directories),
 		"file_count", len(mat.Files),
@@ -173,6 +193,13 @@ func (r Runtime) writeCanonicalProjection(
 		"package_registry_package_count", len(mat.PackageRegistryPackages),
 		"package_registry_version_count", len(mat.PackageRegistryVersions),
 		"package_registry_dependency_count", len(mat.PackageRegistryDependencies),
+	}
+	if deltaMeta.Mode != "" {
+		canonicalLogAttrs = append(canonicalLogAttrs, "delta_projection_mode", deltaMeta.Mode)
+	}
+	r.logRuntimeStage(
+		ctx, scopeValue, generationID, "canonical_write", canonicalStart,
+		canonicalLogAttrs...,
 	)
 
 	return nil

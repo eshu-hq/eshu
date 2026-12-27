@@ -6,14 +6,9 @@ package inventory_test
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser"
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 )
@@ -179,52 +174,10 @@ func TestReaderLiveBucketsParsedEntitiesByPathEnvironment(t *testing.T) {
 	database := postgres.SQLDB{DB: sqlDB}
 	repo := uniqueRepo(t)
 
-	const deployment = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\n"
-	const kustomization = "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - ../../base\n"
-	const terraform = "resource \"aws_s3_bucket\" \"logs\" {\n  bucket = \"logs\"\n}\n"
-
-	files := []struct {
-		path, bucket, label, body string
-	}{
-		{"argocd/api/overlays/platform-qa/deployment.yaml", "k8s_resources", "K8sResource", deployment},
-		{"argocd/api/overlays/platform-qa/kustomization.yaml", "kustomize_overlays", "KustomizeOverlay", kustomization},
-		{"argocd/api/overlays/platform-prod/deployment.yaml", "k8s_resources", "K8sResource", deployment},
-		{"argocd/api/overlays/retail-dev/deployment.yaml", "k8s_resources", "K8sResource", deployment},
-		{"argocd/api/overlays/retail-qa/deployment.yaml", "k8s_resources", "K8sResource", deployment},
-		{"argocd/api/overlays/retail-prod/kustomization.yaml", "kustomize_overlays", "KustomizeOverlay", kustomization},
-		{"argocd/api/base/deployment.yaml", "k8s_resources", "K8sResource", deployment},
-		{"argocd/api/base/kustomization.yaml", "kustomize_overlays", "KustomizeOverlay", kustomization},
-		{"environments/retail-qa/main.tf", "terraform_resources", "TerraformResource", terraform},
-		{"modules/storage/main.tf", "terraform_resources", "TerraformResource", terraform},
-	}
-
-	root := t.TempDir()
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v", err)
-	}
-	paths := make([]string, 0, len(files))
-	for _, file := range files {
-		absolute := filepath.Join(root, filepath.FromSlash(file.path))
-		if err := os.MkdirAll(filepath.Dir(absolute), 0o750); err != nil {
-			t.Fatalf("create %s: %v", filepath.Dir(absolute), err)
-		}
-		if err := os.WriteFile(absolute, []byte(file.body), 0o600); err != nil {
-			t.Fatalf("write %s: %v", absolute, err)
-		}
-		payload, err := engine.ParsePath(root, absolute, false, parser.Options{})
-		if err != nil {
-			t.Fatalf("ParsePath(%s) error = %v", file.path, err)
-		}
-		rows, _ := payload[file.bucket].([]map[string]any)
-		if len(rows) != 1 {
-			t.Fatalf("%s %s rows = %d, want 1", file.path, file.bucket, len(rows))
-		}
-		metadata, err := json.Marshal(canonical.EntityMetadataFromPayload(rows[0]))
-		if err != nil {
-			t.Fatalf("marshal %s metadata: %v", file.path, err)
-		}
-		putContent(t, ctx, sqlDB, repo, contentRow{file.path, file.path, file.label, file.label, string(metadata)})
+	metadataByPath := loadRecordedPathEnvironmentMetadata(t)
+	paths := make([]string, 0, len(pathEnvironmentFixtureFiles))
+	for _, file := range pathEnvironmentFixtureFiles {
+		putContent(t, ctx, sqlDB, repo, contentRow{file.path, file.path, file.label, file.label, metadataByPath[file.path]})
 		paths = append(paths, file.path)
 	}
 	if _, err := inventory.MirrorPaths(ctx, database, inventory.Target{RepoID: repo}, paths); err != nil {

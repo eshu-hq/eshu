@@ -221,6 +221,18 @@ directive (`go_mod_toolchain`), runtime `go`. `go 1.22` is `partial`,
 emit, and a repeated `go` or `toolchain` directive emits neither. A `go.mod`
 under `vendor` or `node_modules` emits nothing.
 
+## Incremental Semantic Pre-Scan
+
+For incremental delta indexing, `go/internal/parser` splits Go semantic
+pre-scanning into per-file and package-aggregation stages
+(`ResolveGoPrescanPaths`, `PreScanGoFileEvidence`,
+`AggregateGoPackageInterfaceReturns`, `PreScanGoChainedMethodCallRoots`, and
+`AggregateGoPackageSemanticRoots`) alongside per-file stat-aware import
+pre-scanning (`PreScanRepositoryFileResultsSkippingOversize`). Delta snapshots
+re-scan only changed Go files in Pass 1 and re-run Pass 5 only for packages
+whose interface-return digest changed, producing identical semantic roots to a
+full repository scan.
+
 ## Known Limitations
 - Runtime version declaration facts are emitted but nothing reads them yet (graph projection #8816, query tool #8817).
 - Generic type constraints may not be fully captured

@@ -200,7 +200,7 @@ func streamFacts(
 	w := model.NewFactStreamWriter(ch, count, ref)
 
 	// Repository fact (empty_scope declared only for walked-empty snapshots).
-	w.Send(gitcontent.RepositoryFactEnvelope(
+	repoEnvelope := gitcontent.RepositoryFactEnvelope(
 		repoPath, repo, sourceRunID, scopeID, generationID, observedAt,
 		snapshot.FileCount, snapshot.ImportsMap, isDependency,
 		repositoryDefaultBranch(snapshot.GitRefs),
@@ -208,7 +208,11 @@ func streamFacts(
 		snapshot.Delta, snapshot.DeltaRelativePaths, snapshot.DeletedRelativePaths,
 		snapshot.Reconcile,
 		snapshotDeclaresEmptyScope(snapshot),
-	))
+	)
+	if snapshot.Delta && snapshot.DeltaIncremental {
+		markDeltaIncrementalRepositoryFact(&repoEnvelope)
+	}
+	w.Send(repoEnvelope)
 
 	// Terraform state candidate facts. These are metadata-only advisory facts;
 	// raw state bytes are never read or persisted by the Git collector.

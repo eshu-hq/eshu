@@ -13,7 +13,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	gitcollector "github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -57,13 +57,13 @@ func driftRetractions(ctx context.Context, t *testing.T, reader *sdkmetric.Manua
 // sweepDecision runs the production reconcile decision with a fleet reindex
 // watermark and a 24 h interval.
 func (h *overlayHarness) sweepDecision(ctx context.Context, watermark time.Time) (bool, string) {
-	return gitcollector.ReconcileSweepDecision(ctx, h.store, 24*time.Hour, watermark, time.Time{}, time.Now().UTC(), h.scope.ScopeID, nil)
+	return githost.ReconcileSweepDecision(ctx, h.store, 24*time.Hour, watermark, time.Time{}, time.Now().UTC(), h.scope.ScopeID, nil)
 }
 
 // sweepDecisionAtHead is sweepDecision with the sync loop's post-fetch hold
 // at remoteHead (rulings a9-126, a9-128).
 func (h *overlayHarness) sweepDecisionAtHead(ctx context.Context, watermark time.Time, remoteHead string) (bool, string) {
-	return gitcollector.ReconcileSweepDecisionAtHead(ctx, h.store, 24*time.Hour, watermark, time.Time{}, time.Now().UTC(), h.scope.ScopeID, remoteHead, nil)
+	return githost.ReconcileSweepDecisionAtHead(ctx, h.store, 24*time.Hour, watermark, time.Time{}, time.Now().UTC(), h.scope.ScopeID, remoteHead, nil)
 }
 
 // plantWedgedPendingFull copies the active generation and its projector work

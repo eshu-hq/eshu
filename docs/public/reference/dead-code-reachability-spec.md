@@ -55,16 +55,17 @@ generation is a gap when it has no watermark for that generation, or the
 watermark is `truncated`, or its `verdict_schema_epoch` is below the current
 `CodeReachabilityVerdictSchemaEpoch` (the writer bumps it when verdict semantics
 change, and a snapshot built earlier carries the old ones), **and** that
-generation has a `code_calls` or
-`inheritance_edges` projection intent (completed or still pending). On a full
-generation a refresh intent (a projection intent whose payload `action` is `refresh`)
-does not count, because it carries no edge. On a delta generation any such intent counts,
-because a delta generation never gets a watermark. Between activation and the first
-per-edge intent the check also counts unfinished reducer work (#7602): a scope is a gap
-while any `fact_work_items` row for its active generation is not `succeeded` in the
-`code_call_materialization` or `inheritance_materialization` domain, including a
-dead-lettered one. A repository with no such intent and no such work has no code edges,
-cannot be a consumer, and is complete without a watermark. A repository with intents is never excluded for having zero
+generation has a `code_calls` or `inheritance_edges` projection intent (completed or still
+pending). On a full generation a refresh intent (a projection intent whose
+payload `action` is `refresh`) does not count, because it carries no edge. On
+a delta generation any such intent counts; once the reachability loader folds
+the delta lineage and writes the active generation's watermark, the repository
+is covered. Between activation and the first per-edge intent the check also
+counts unfinished reducer work (#7602): a scope is a gap while any
+`fact_work_items` row for its active generation is not `succeeded` in the
+`code_call_materialization` or `inheritance_materialization` domain, including
+a dead-lettered one. A repository with no such intent and no such work has no
+code edges, cannot be a consumer, and is complete without a watermark. A repository with intents is never excluded for having zero
 roots: without a snapshot none of its own edges has been examined, so one may still reach the producer symbol through its own edges alone (#7592: each snapshot is the transitive closure of its own repository's edges only; the walk never chains one repository's edges with another's, though within one repository several hops can apply). The check covers the consumers the request named (a named
 repository with no active generation is incomplete), otherwise the caller's
 grant, otherwise every repository with an active generation. When
@@ -122,11 +123,21 @@ hints at a refresh that another scope of the same repository would defeat, then 
 lowest generation id.
 
 `retryable` is a hint, not a promise. `true` means a snapshot is expected to
-appear or refresh without action. It can stay `true` for a long time when the
-active generation is a delta generation, or a full generation whose reducer work
-did not complete, because the loader schedules only complete runs; such a
-repository answers `no_snapshot_yet`, or `older_epoch` if a gated-out run left an
-older watermark, until a later full generation replaces it. The classification
+appear or refresh without action. Active delta generations are now scheduled
+by the reachability loader (`ReachabilityRunGateSQL`), which folds the ordered
+lineage chain `[F, D1, ..., Dk]` into effective active edges (base full minus
+retracted or overridden source files plus active delta edges, with target
+liveness checks and unambiguous callee-change reconciliation) and refreshes
+`code_reachability_repository_watermarks` for the active delta generation. That
+prevents cross-repo consumer coverage from regressing to `no_snapshot_yet` on
+delta activation.
+
+`retryable` can still stay `true` until the next full generation when a
+generation's reducer work did not complete, or when a delta's base full
+generation or an intermediate chain link is missing, pruned, or incomplete. In
+those cases the loader fails closed, withholds the watermark, and the
+repository answers `no_snapshot_yet` (or `older_epoch` if an older watermark
+exists) until a later full generation replaces it. The classification
 (`unknown_needs_evidence`) does not change. The top-level `retryable` is `true`
 only when every gap is retryable: each
 listed gap is retryable and `incomplete_truncated` is `false`, because a cut list
@@ -260,13 +271,20 @@ The default policy is intentionally conservative:
   reachability snapshot answers for the entities it has rows for; every other
   entity still gets the producer-anchored one-hop incoming read, whether or not
   the snapshot's watermark reads complete, because a watermark does not prove
-  its roots were adequate (#7547). The reducer builds a snapshot only for a
-  run whose edge set is complete. An active delta generation (changed files
-  only) activated after this change is not projected until the next full
-  generation, so dead-code reads for its entities fall back to the legacy
-  one-hop incoming read. A delta generation projected before this change
-  keeps its partial snapshot until the next generation; that only adds
-  reachability evidence, and the legacy read still covers the rest.
+  its roots were adequate (#7547).
+- The reducer projects both full and active delta generations whose reducer
+  work is complete and that have zero pending `code_calls` or
+  `inheritance_edges` intents (`ReachabilityRunGateSQL`). For an active delta
+  generation, the loader resolves `[F, D1, ..., Dk]` in one
+  `READ ONLY REPEATABLE READ` transaction, verifies `F` passes
+  `CompleteRunGateSQL` with no pruned links, folds effective active edges,
+  reconciles live and moved callees against `content_entities`, and stamps
+  `code_reachability_repository_watermarks`.
+- If a delta's base or any intermediate link is missing, pruned, or incomplete,
+  the loader fails closed and withholds the watermark (`no_snapshot_yet` until
+  the next full generation). `CompleteRunGateSQL` keeps
+  `NOT generation.is_delta` unchanged for single-generation legacy incoming
+  reads.
 - SQL trigger routines are protected when reducer materialization creates
   parser-proven trigger-to-function `EXECUTES` edges.
 - JavaScript and TypeScript candidates remain conservative because dynamic

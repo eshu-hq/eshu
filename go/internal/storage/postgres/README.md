@@ -79,17 +79,14 @@ High-signal invariants for this package:
   a numbered `migrations/*.sql` file (unreadable dynamic DDL must be listed in
   `ddlParityDynamicDDL`). Keep Go `EnsureSchema` DDL in lockstep with
   `migrations/*.sql`.
-- Cold-bootstrap content search indexing (`content_substring_index_state`)
-  defers the four trigram GIN indexes during cold bootstrap until projection
-  drains, then builds, `ANALYZE`s, verifies catalog shape, and publishes `ready`.
+- Cold-bootstrap content search indexing (`content_substring_index_state`) defers the four trigram GIN indexes during cold bootstrap until projection drains, then builds, `ANALYZE`s, verifies catalog shape, and publishes `ready`.
 - Fact writes batch at 500 rows, deduplicate `fact_id` per batch, strip JSONB
-  control bytes (`sanitizeJSONB`), and skip unchanged pending/active generations. `FactStore.ListFactsByKindForScopeGenerations` (#13036, `generation_pair_facts.go`) implements `factload.ScopeGenerationFactKindLoader` via one `UNNEST ... WITH ORDINALITY` + `CROSS JOIN LATERAL` statement per call, grouping rows in pair order with `(observed_at, fact_id)` stability, closed-enum `domain_family` pruning (all eight on unknown kind), no `LIMIT`/tombstone filter, empty `generation_id` equality, and protected static snapshot support, matching per-pair `ListFactsByKind`.
-- `VulnerabilitySuppressionStore` serializes operator scope mutations with a
-  row lock, clones the latest pending/active/failed full set into an immutable
-  generation ordered by lock-acquisition timestamp, and commits identical
-  payloads as no-ops unless the lineage head failed.
-- Canonical impact winners denormalize `suppression_expires_at` (migration 083)
-  so expired suppressions fail open without scanning all winners.
+  control bytes (`sanitizeJSONB`), record `delta_incremental` on
+  `scope_generations.payload` JSONB for incremental deltas, and skip unchanged
+  pending/active generations. `FactStore.ListFactsByKindForScopeGenerations` (#13036, `generation_pair_facts.go`) implements `factload.ScopeGenerationFactKindLoader` via one `UNNEST ... WITH ORDINALITY` + `CROSS JOIN LATERAL` statement per call, grouping rows in pair order with `(observed_at, fact_id)` stability, closed-enum `domain_family` pruning (all eight on unknown kind), no `LIMIT`/tombstone filter, empty `generation_id` equality, and protected static snapshot support, matching per-pair `ListFactsByKind`.
+- Incremental delta chains `[F, D1, ..., Dk]` resolve cycle-safely up to `MaxDeltaChainDepth = 32` (`deltachain/` + `delta_union_base.go`) via backward `(activated_at, generation_id)` ordering, a `visited` guard, and `generation_retention_events` probing across superseded links (failing closed with `DeltaBaseMissingError`, supporting both commit-linked Git and unfenced filesystem chains). All delta-chain readers (`delta_union`, `delta_overlay`, `eshu_search_document`, `changed_since`, `delta_union_completeness`, `successor_guard`, `ingestion_queries`, `supply/chain/index/asset`, `backfill/argocd_scope_index`) fold the verified chain in lockstep. `FactStore.LoadProjectionFacts` takes an `O(changed)` fast path for pending deltas over a live active prior generation (metadata-only chain check, zero base `fact_records` loaded, union fallback for Helm/Flux cross-file rules or rebuild/refinalize), `FactStore.CountFacts` counts only the delta's own rows, `IngestionStore.DeltaChainDepth` reports active chain depth (`0` for full/absent, `MaxDeltaChainDepth` fail-closed on invalid chains), and retention's `delta_base` protection guards `activated_at IS NOT NULL AND activated_at >= base_activated_at` alongside `(ingested_at, generation_id)` against clock skew.
+- `VulnerabilitySuppressionStore` serializes operator scope mutations with a row lock, clones the latest pending/active/failed full set into an immutable generation ordered by lock-acquisition timestamp, and commits identical payloads as no-ops unless the lineage head failed.
+- Canonical impact winners denormalize `suppression_expires_at` (migration 083) so expired suppressions fail open without scanning all winners.
 - The guarded winners full (`ResweepWinnersUnlessCurrent`) runs as a bounded
   sweep of short transactions over a persisted cursor (#11119, migration 371):
   start, identifier-edged batches, and one final watermark and contract stamp.

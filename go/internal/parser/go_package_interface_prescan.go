@@ -14,20 +14,11 @@ import (
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-// defaultPackagePrescanWorkerCap matches the existing snapshot parse-worker
-// default (min(UsableCPUs, 8)) the collector applies to its file-level parse
-// pool. Going above this would not help the Go package prescan because the
-// dominant cost after the per-file parse collapse is file I/O, and APFS
-// throughput tops out around this concurrency on M-series and Linux NVMe
-// alike.
+// defaultPackagePrescanWorkerCap matches the snapshot parse-worker default.
 const defaultPackagePrescanWorkerCap = 8
 
-// effectivePackagePrescanWorkers normalizes the worker count callers request.
-// A non-positive configured value selects the default min(UsableCPUs, cap);
-// any positive value is clamped to UsableCPUs*2 so a stale operator override
-// cannot over-subscribe the container. cpubudget.UsableCPUs() is cgroup-aware
-// (GOMAXPROCS(0) floored at 1); runtime.NumCPU() always reports the host
-// count and would over-subscribe under a cgroup CPU quota.
+// effectivePackagePrescanWorkers normalizes the worker count callers request,
+// defaulting to min(UsableCPUs, 8) and clamping positive overrides to 2x CPUs.
 func effectivePackagePrescanWorkers(configured int) int {
 	cpu := cpubudget.UsableCPUs()
 	if configured <= 0 {
@@ -43,17 +34,7 @@ func effectivePackagePrescanWorkers(configured int) int {
 }
 
 // PreScanGoPackageSemanticRoots returns package-level Go reachability evidence
-// that must be collected before per-file parsing. The result includes package
-// import paths, imported interface parameter contracts, imported receiver call
-// roots, chained interface-return receiver roots, and generic constraint roots.
-// The collector feeds these contracts back into per-file parsing so symbol
-// roots can be bounded by package and receiver evidence.
-//
-// This entrypoint preserves the original sequential signature for callers
-// that have no opinion on worker count; it delegates to
-// PreScanGoPackageSemanticRootsWithWorkers with a default of
-// min(UsableCPUs, 8) workers, matching the snapshot parse pool the collector
-// already runs.
+// collected before per-file parsing, delegating to the default worker pool.
 func (e *Engine) PreScanGoPackageSemanticRoots(
 	repoRoot string,
 	paths []string,
@@ -62,38 +43,38 @@ func (e *Engine) PreScanGoPackageSemanticRoots(
 }
 
 // PreScanGoPackageSemanticRootsWithWorkers is the worker-count-aware variant
-// of PreScanGoPackageSemanticRoots. The per-file parse passes run on a pool
-// of size effectivePackagePrescanWorkers(workers); zero or negative values
-// select the default min(UsableCPUs, 8). Aggregation across files stays on
-// the calling goroutine so the result is deterministic regardless of worker
-// scheduling.
-//
-// The implementation parses each Go file once, builds the per-file evidence
-// every package-level extractor needs, and feeds the result into a single
-// sequential aggregation pass. Files whose package declares same-package
-// interfaces with imported-receiver method returns get a second per-file
-// parse to compute chained method call roots; that secondary pass also runs
-// on the worker pool and is skipped entirely for packages without such
-// interfaces. Before this shape, the function ran seven separate per-file
-// parses sequentially regardless of package shape, which dominated the K8s
-// parse-stage wall (ADR row 1818 follow-up).
+// of PreScanGoPackageSemanticRoots. Per-file parse passes run on a pool of
+// size effectivePackagePrescanWorkers(workers); aggregation stays sequential
+// in caller-supplied file order for determinism.
 func (e *Engine) PreScanGoPackageSemanticRootsWithWorkers(
 	repoRoot string,
 	paths []string,
 	workers int,
 ) (GoPackageSemanticRoots, error) {
+	orderedPaths, err := e.ResolveGoPrescanPaths(repoRoot, paths)
+	if err != nil {
+		return nil, err
+	}
+	evidenceByPath, err := e.PreScanGoFileEvidence(repoRoot, orderedPaths, workers)
+	if err != nil {
+		return nil, err
+	}
+	packageInterfaceReturns := AggregateGoPackageInterfaceReturns(orderedPaths, evidenceByPath)
+	chainedByPath, err := e.PreScanGoChainedMethodCallRoots(repoRoot, orderedPaths, packageInterfaceReturns, workers)
+	if err != nil {
+		return nil, err
+	}
+	return AggregateGoPackageSemanticRoots(repoRoot, orderedPaths, evidenceByPath, chainedByPath)
+}
+
+// ResolveGoPrescanPaths filters and resolves Go source paths under repoRoot in
+// caller-supplied order.
+func (e *Engine) ResolveGoPrescanPaths(repoRoot string, paths []string) ([]string, error) {
 	resolvedRepoRoot, err := filepath.Abs(repoRoot)
 	if err != nil {
 		return nil, fmt.Errorf("resolve go package interface prescan repo root %q: %w", repoRoot, err)
 	}
-
-	workerCount := effectivePackagePrescanWorkers(workers)
-
-	// Filter and resolve Go paths before launching workers so the pool only
-	// dispatches real work and the post-parse aggregation loop has stable
-	// inputs.
-	prescanFiles := make([]prescanFile, 0, len(paths))
-	packageDirs := make(map[string]struct{})
+	out := make([]string, 0, len(paths))
 	for _, rawPath := range paths {
 		resolvedPath, err := filepath.Abs(rawPath)
 		if err != nil {
@@ -107,21 +88,27 @@ func (e *Engine) PreScanGoPackageSemanticRootsWithWorkers(
 		if !ok || definition.Language != "go" {
 			continue
 		}
-		packageDir := filepath.Dir(resolvedPath)
-		packageDirs[packageDir] = struct{}{}
-		prescanFiles = append(prescanFiles, prescanFile{
-			resolvedPath: resolvedPath,
-			packageDir:   packageDir,
-		})
+		out = append(out, resolvedPath)
 	}
+	return out, nil
+}
 
-	// Pass 1: one read+parse+walk per Go file collects every per-file evidence
-	// type the package-level aggregation needs. Workers consume slice indices
-	// and write evidence back to the same slot, so the post-parse aggregation
-	// loop iterates prescanFiles in the original caller-supplied order — that
-	// determinism keeps the aggregated GoImportedInterfaceParamMethods and
-	// GoDirectMethodCallRoots slice orderings byte-identical to the previous
-	// sequential shape.
+// PreScanGoFileEvidence runs Pass 1 (per-file Go semantic evidence) over paths
+// on the package prescan worker pool, keyed by resolved absolute path.
+func (e *Engine) PreScanGoFileEvidence(
+	repoRoot string,
+	paths []string,
+	workers int,
+) (map[string]*golangparser.PrescanFileEvidence, error) {
+	orderedPaths, err := e.ResolveGoPrescanPaths(repoRoot, paths)
+	if err != nil {
+		return nil, err
+	}
+	prescanFiles := make([]prescanFile, len(orderedPaths))
+	for i, p := range orderedPaths {
+		prescanFiles[i] = prescanFile{resolvedPath: p, packageDir: filepath.Dir(p)}
+	}
+	workerCount := effectivePackagePrescanWorkers(workers)
 	if err := e.runPackagePrescanPass(workerCount, prescanFiles, func(parser *tree_sitter.Parser, idx int) error {
 		evidence, err := golangparser.PreScanFileEvidence(parser, prescanFiles[idx].resolvedPath)
 		if err != nil {
@@ -132,9 +119,106 @@ func (e *Engine) PreScanGoPackageSemanticRootsWithWorkers(
 	}); err != nil {
 		return nil, err
 	}
+	out := make(map[string]*golangparser.PrescanFileEvidence, len(prescanFiles))
+	for _, fe := range prescanFiles {
+		out[fe.resolvedPath] = fe.evidence
+	}
+	return out, nil
+}
 
-	// Resolve per-package import paths from the nearest Go module root so
-	// monorepos with nested modules still produce durable function identity.
+// AggregateGoPackageInterfaceReturns combines per-file local interface return
+// metadata by package directory in caller-supplied file order (Pass 4).
+func AggregateGoPackageInterfaceReturns(
+	orderedPaths []string,
+	evidenceByPath map[string]*golangparser.PrescanFileEvidence,
+) map[string]map[string]string {
+	packageInterfaceReturns := make(map[string]map[string]string)
+	for _, resolvedPath := range orderedPaths {
+		evidence := evidenceByPath[resolvedPath]
+		if evidence == nil || len(evidence.LocalInterfaceImportedMethodReturns) == 0 {
+			continue
+		}
+		pkgDir := filepath.Dir(resolvedPath)
+		if packageInterfaceReturns[pkgDir] == nil {
+			packageInterfaceReturns[pkgDir] = make(map[string]string)
+		}
+		for key, typeName := range evidence.LocalInterfaceImportedMethodReturns {
+			packageInterfaceReturns[pkgDir][key] = typeName
+		}
+	}
+	return packageInterfaceReturns
+}
+
+// PreScanGoChainedMethodCallRoots runs Pass 5 (chained method call roots using
+// package-level interface returns) over paths whose package has non-empty
+// interface returns, keyed by resolved absolute path.
+func (e *Engine) PreScanGoChainedMethodCallRoots(
+	repoRoot string,
+	paths []string,
+	packageInterfaceReturns map[string]map[string]string,
+	workers int,
+) (map[string]golangparser.GoDirectMethodCallRoots, error) {
+	orderedPaths, err := e.ResolveGoPrescanPaths(repoRoot, paths)
+	if err != nil {
+		return nil, err
+	}
+	prescanFiles := make([]prescanFile, 0, len(orderedPaths))
+	for _, p := range orderedPaths {
+		pkgDir := filepath.Dir(p)
+		if len(packageInterfaceReturns[pkgDir]) == 0 {
+			continue
+		}
+		prescanFiles = append(prescanFiles, prescanFile{resolvedPath: p, packageDir: pkgDir})
+	}
+	chainedPerFile := make([]golangparser.GoDirectMethodCallRoots, len(prescanFiles))
+	workerCount := effectivePackagePrescanWorkers(workers)
+	if err := e.runPackagePrescanPass(workerCount, prescanFiles, func(parser *tree_sitter.Parser, idx int) error {
+		interfaceReturns := packageInterfaceReturns[prescanFiles[idx].packageDir]
+		fileRoots, err := golangparser.ImportedDirectMethodCallRootsWithInterfaceReturns(parser, prescanFiles[idx].resolvedPath, interfaceReturns)
+		if err != nil {
+			return err
+		}
+		chainedPerFile[idx] = fileRoots
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	out := make(map[string]golangparser.GoDirectMethodCallRoots, len(prescanFiles))
+	for i, fe := range prescanFiles {
+		if chainedPerFile[i] == nil {
+			out[fe.resolvedPath] = golangparser.GoDirectMethodCallRoots{}
+		} else {
+			out[fe.resolvedPath] = chainedPerFile[i]
+		}
+	}
+	return out, nil
+}
+
+// AggregateGoPackageSemanticRoots folds Pass 1 per-file evidence and Pass 5
+// per-file chained roots across orderedPaths in memory, producing byte-identical
+// output to PreScanGoPackageSemanticRootsWithWorkers.
+func AggregateGoPackageSemanticRoots(
+	repoRoot string,
+	orderedPaths []string,
+	evidenceByPath map[string]*golangparser.PrescanFileEvidence,
+	chainedByPath map[string]golangparser.GoDirectMethodCallRoots,
+) (GoPackageSemanticRoots, error) {
+	resolvedRepoRoot, err := filepath.Abs(repoRoot)
+	if err != nil {
+		return nil, fmt.Errorf("resolve go package interface prescan repo root %q: %w", repoRoot, err)
+	}
+	packageDirs := make(map[string]struct{})
+	prescanFiles := make([]prescanFile, 0, len(orderedPaths))
+	for _, resolvedPath := range orderedPaths {
+		pkgDir := filepath.Dir(resolvedPath)
+		packageDirs[pkgDir] = struct{}{}
+		prescanFiles = append(prescanFiles, prescanFile{
+			resolvedPath: resolvedPath,
+			packageDir:   pkgDir,
+			evidence:     evidenceByPath[resolvedPath],
+		})
+	}
+
 	packageImportPaths := make(map[string]string)
 	modulePathsByDir := make(map[string]string)
 	for packageDir := range packageDirs {
@@ -146,24 +230,17 @@ func (e *Engine) PreScanGoPackageSemanticRootsWithWorkers(
 		prescanFiles[i].importPath = packageImportPaths[prescanFiles[i].packageDir]
 	}
 
-	// Seed result map with one options entry per Go package directory observed
-	// in pass 1; the map keys remain stable across the rest of the function.
-	results := make(GoPackageSemanticRoots)
+	results := make(GoPackageSemanticRoots, len(packageDirs))
 	for packageDir := range packageDirs {
 		options := results[packageDir]
-		if options.ImportedInterfaceParamMethods == nil {
-			options.ImportedInterfaceParamMethods = make(GoImportedInterfaceParamMethods)
-		}
-		if options.DirectMethodCallRoots == nil {
-			options.DirectMethodCallRoots = make(GoDirectMethodCallRoots)
-		}
 		options.ImportPath = packageImportPaths[packageDir]
+		options.ImportedInterfaceParamMethods = make(GoImportedInterfaceParamMethods)
+		options.DirectMethodCallRoots = make(GoDirectMethodCallRoots)
 		results[packageDir] = options
 	}
 
-	// Aggregate pass 1 (consumer view) directly from per-file evidence.
 	for _, fe := range prescanFiles {
-		if len(fe.evidence.ImportedInterfaceParamMethods) == 0 {
+		if fe.evidence == nil || len(fe.evidence.ImportedInterfaceParamMethods) == 0 {
 			continue
 		}
 		options := results[fe.packageDir]
@@ -174,13 +251,10 @@ func (e *Engine) PreScanGoPackageSemanticRootsWithWorkers(
 		results[fe.packageDir] = options
 	}
 
-	// Aggregate pass 2 (producer view): qualified exported-interface param
-	// methods keyed by importPath.functionName, then fan out to every package's
-	// options so cross-package consumers see all known exports.
 	if len(packageImportPaths) > 0 {
 		qualifiedTargets := make(GoImportedInterfaceParamMethods)
 		for _, fe := range prescanFiles {
-			if fe.importPath == "" {
+			if fe.importPath == "" || fe.evidence == nil {
 				continue
 			}
 			for functionName, byIndex := range fe.evidence.ExportedInterfaceParamMethods {
@@ -200,52 +274,17 @@ func (e *Engine) PreScanGoPackageSemanticRootsWithWorkers(
 		}
 	}
 
-	// Aggregate pass 3 (direct method call roots with per-file interface
-	// returns) and pass 4 (package-local interface imported-method returns).
 	directMethodRoots := make(GoDirectMethodCallRoots)
-	packageInterfaceReturns := make(map[string]map[string]string)
 	for _, fe := range prescanFiles {
-		mergeGoDirectMethodCallRoots(
-			directMethodRoots,
-			GoDirectMethodCallRoots(fe.evidence.ImportedDirectMethodCallRoots),
-		)
-		if len(fe.evidence.LocalInterfaceImportedMethodReturns) == 0 {
-			continue
+		if fe.evidence != nil {
+			mergeGoDirectMethodCallRoots(directMethodRoots, GoDirectMethodCallRoots(fe.evidence.ImportedDirectMethodCallRoots))
 		}
-		if packageInterfaceReturns[fe.packageDir] == nil {
-			packageInterfaceReturns[fe.packageDir] = make(map[string]string)
-		}
-		for key, typeName := range fe.evidence.LocalInterfaceImportedMethodReturns {
-			packageInterfaceReturns[fe.packageDir][key] = typeName
-		}
-	}
-
-	// Pass 5 (chained method call roots using package-level interface returns)
-	// needs the pass-4 aggregate, so it runs as a second per-file parse for any
-	// file whose package has non-empty interface returns. Packages without such
-	// interfaces skip this pass entirely. Workers write each file's roots into
-	// the indexed slot so the post-parse merge stays deterministic.
-	chainedPerFile := make([]golangparser.GoDirectMethodCallRoots, len(prescanFiles))
-	if err := e.runPackagePrescanPass(workerCount, prescanFiles, func(parser *tree_sitter.Parser, idx int) error {
-		interfaceReturns := packageInterfaceReturns[prescanFiles[idx].packageDir]
-		if len(interfaceReturns) == 0 {
-			return nil
-		}
-		fileRoots, err := golangparser.ImportedDirectMethodCallRootsWithInterfaceReturns(parser, prescanFiles[idx].resolvedPath, interfaceReturns)
-		if err != nil {
-			return err
-		}
-		chainedPerFile[idx] = fileRoots
-		return nil
-	}); err != nil {
-		return nil, err
 	}
 	chainedDirectMethodRoots := make(GoDirectMethodCallRoots)
-	for _, fileRoots := range chainedPerFile {
-		if len(fileRoots) == 0 {
-			continue
+	for _, fe := range prescanFiles {
+		if fileRoots := chainedByPath[fe.resolvedPath]; len(fileRoots) > 0 {
+			mergeGoDirectMethodCallRoots(chainedDirectMethodRoots, GoDirectMethodCallRoots(fileRoots))
 		}
-		mergeGoDirectMethodCallRoots(chainedDirectMethodRoots, GoDirectMethodCallRoots(fileRoots))
 	}
 	mergeGoDirectMethodCallRoots(directMethodRoots, chainedDirectMethodRoots)
 	for packageDir, importPath := range packageImportPaths {
@@ -254,15 +293,13 @@ func (e *Engine) PreScanGoPackageSemanticRootsWithWorkers(
 		results[packageDir] = options
 	}
 
-	// Aggregate passes 6/7/8 (generic constraint methods) from per-file
-	// evidence. Same constraint-resolution shape as the previous loop in
-	// mergeGoPackageGenericConstraintMethodRoots; the difference is that the
-	// per-file slices and maps are no longer recomputed by re-parsing each
-	// file.
 	packageInterfaces := make(map[string]map[string][]string)
 	packageConstraints := make(map[string][]string)
 	packageMethods := make(map[string][]string)
 	for _, fe := range prescanFiles {
+		if fe.evidence == nil {
+			continue
+		}
 		if len(fe.evidence.LocalInterfaceMethods) > 0 && packageInterfaces[fe.packageDir] == nil {
 			packageInterfaces[fe.packageDir] = make(map[string][]string)
 		}
@@ -274,9 +311,6 @@ func (e *Engine) PreScanGoPackageSemanticRootsWithWorkers(
 	}
 	for packageDir, importPath := range packageImportPaths {
 		options := results[packageDir]
-		if options.DirectMethodCallRoots == nil {
-			options.DirectMethodCallRoots = make(GoDirectMethodCallRoots)
-		}
 		for _, constraint := range packageConstraints[packageDir] {
 			requiredMethods := packageInterfaces[packageDir][constraint]
 			if len(requiredMethods) == 0 {
@@ -296,7 +330,6 @@ func (e *Engine) PreScanGoPackageSemanticRootsWithWorkers(
 		}
 		results[packageDir] = options
 	}
-
 	return results, nil
 }
 

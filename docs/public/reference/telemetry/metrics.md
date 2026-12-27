@@ -1,8 +1,6 @@
 # Telemetry Metrics
 
-This page is the first-stop map for Eshu metrics. It keeps dashboard questions
-short and links to focused catalogs for source-specific and reducer/storage
-names.
+This page is the first-stop map for Eshu metrics, keeping dashboard questions short and linking to focused catalogs for source-specific and reducer/storage names.
 
 Current metric sources:
 
@@ -14,14 +12,9 @@ Current metric sources:
 
 ## Reading Metrics
 
-- Long-running runtimes expose `/metrics`.
-- Runtime metrics use the `eshu_runtime_` prefix.
-- Data-plane metrics use the `eshu_dp_` prefix.
-- Prometheus resource labels include `service_name` and `service_namespace`;
-  dashboards should filter by them.
-- High-cardinality identifiers do not belong in labels. Use logs and traces for
-  exact repository, scope, generation, locator, package, resource, delivery, or
-  work-item detail.
+- Long-running runtimes expose `/metrics` (`eshu_runtime_` for runtime metrics, `eshu_dp_` for data-plane metrics).
+- Prometheus resource labels include `service_name` and `service_namespace`; dashboards should filter by them.
+- High-cardinality identifiers do not belong in labels; use logs and traces for exact repository, scope, generation, locator, package, resource, delivery, or work-item detail.
 
 ## PostgreSQL Reader Access
 
@@ -263,7 +256,7 @@ Use these to locate the phase that changed before opening logs or traces:
 | `eshu_dp_facts_emitted_total` | Collector fact output volume. |
 | `eshu_dp_facts_committed_total` | Durable fact commit volume. |
 | `eshu_dp_generation_fact_count` | Fact volume per scope generation. |
-| `eshu_dp_collector_delta_baseline_fallback_total` | Git delta syncs that fell back to a full snapshot, by `skip_reason` (`no_projected_baseline`, `no_projected_full`, `baseline_unreachable`, `delta_exceeds_base_half`, `baseline_lookup_error`, `default_branch_changed`). |
+| `eshu_dp_collector_delta_baseline_fallback_total` | Git delta syncs that fell back to a full snapshot, by `skip_reason` (`no_projected_baseline`, `no_projected_full`, `baseline_unreachable`, `delta_exceeds_base_half`, `delta_chain_depth_exceeded`, `baseline_lookup_error`, `default_branch_changed`). |
 | `eshu_dp_collector_delta_touched_ratio` | Cumulative git delta touched paths over the union base's tracked files per delta sync, by `outcome` (`delta`, `delta_exceeds_base_half`). |
 | `eshu_dp_collector_repository_selection_evaluations_total` | Repository selection evaluations on shard 0, by `collector_kind`, `selector_kind` (`github_org`, `explicit`, `gitlab_group`), and `outcome` (`evaluated`, `listing_truncated`, `guard_tripped`, `store_error`). |
 | `eshu_dp_collector_repository_selection_scopes` | Gauge of the evaluating selector's known repository scopes by selection `state` (`selected`, `not_listed_pending`, `not_listed`, `archived_excluded`, `rule_excluded`) after the last `evaluated` cycle. |
@@ -303,6 +296,8 @@ Use these to locate the phase that changed before opening logs or traces:
 | `eshu_dp_reconciliation_convergence_total` | Denormalized graph edges classified by the dual-write reconciliation pass, by bounded `domain` and `drift_kind` (`in_sync` / `stale_generation` / `orphan_resolved_id`). Non-`in_sync` values are stranded edges whose denormalized `generation_id`/`resolved_id` no longer match the authoritative Postgres generation after a swap; a sustained nonzero `stale_generation` or `orphan_resolved_id` rate means a Postgres↔graph partial failure left inconsistent edges that the pass is retracting to converge. |
 | `eshu_dp_projector_run_duration_seconds` | Projector claim-and-project cycle cost. |
 | `eshu_dp_projector_stage_duration_seconds` | Projector substage duration. |
+| `eshu_dp_projector_delta_projection_duration_seconds` | Delta projection substage wall time in seconds (0.001–120 s buckets), by closed `mode` (`fast_path`, `union_rebuild`, `union_cross_file_fallback`) and `stage` (`load_facts`, `build_projection`, `canonical_write`, `content_write`). Paired with `delta_projection_mode` and `facts_loaded` on projector stage logs. |
+| `eshu_dp_code_reachability_delta_loads_total` | Code-reachability delta-generation chain loads by closed `outcome` (`loaded`, `base_unavailable`). A `base_unavailable` increment means a delta chain link was missing, retention-pruned, or lacked a complete base acceptance run, so the runner failed closed without stamping a reachability watermark. |
 | `eshu_dp_projector_ack_deferrals_total` | Projector Acks deferred because a same-scope ingestion commit held the scope row, by `outcome`: `retried`, `abandoned` (the 150-retry bound ran out), or `shutdown`. `retried` is counted before the lease renewal; a renewal that then ends the wait shows its result only in `eshu_dp_projector_ack_wait_seconds`. A rising `abandoned` rate means work is being dropped for re-projection after its lease expires. |
 | `eshu_dp_workflow_claim_commit_observer_failures_total` | `ClaimedService` post-commit observer hook errors, by `collector_kind` and `source_system`. The hook runs after a durable commit or an unchanged-generation resolution; an error never fails the claim, so a nonzero rate means a source's own progress state (for example the GitHub Actions run watermark or the vulnerability source-state success row) did not advance this cycle. Pair with the `claimed_generation_commit_observer_failed` span event. |
 | `eshu_dp_component_producer_grant_decisions_total` | Producer-grant allow/deny decisions for core-owned fact kinds, by `decision` (`allow`/`deny`), `stage` (`install`/`readback`/`activation`/`emission`), closed `reason` (`granted` or a deny reason), and core `fact_kind`. Producer id is span/log only. Emitted by `collector-component-extension` (readback, activation, emission) and `workflow-coordinator` (readback, activation); the CLI, API, and MCP server emit none, so separate the two emitters by `service_name`. See [Producer-Grant Decisions](logs.md#producer-grant-decisions). |

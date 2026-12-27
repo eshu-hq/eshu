@@ -18,7 +18,15 @@
 // PreflightDeltaBaseline before it loads facts, and Ack re-checks it (#7319):
 // a delta generation activates only while the scope's active commit equals
 // the commit the delta was diffed from; a refused delta is marked superseded
-// with its own failure class. When configured, Service also checks
+// with its own failure class. LoadProjectionFacts classifies each delta load
+// through DeltaUnionOutcome: pending deltas over a live active prior
+// generation take DeltaUnionFastPath (zero base fact rows loaded) when
+// RequiresDeltaUnionForCrossFileCanonical returns false, fall back to
+// DeltaUnionCrossFileFallback when changed or deleted paths or entities touch
+// cross-file canonical Helm or Flux rules, and use DeltaUnionRebuild for
+// active/rebuild or refinalize projections. ProjectionFacts.ProjectionGeneration
+// accepts DeltaUnionFastPath with an empty DeltaUnionBaseGenerationID while
+// still refusing DeltaUnionScopeMismatch before any write. When configured, Service also checks
 // SourcePacer (#10882) and AdmissionPrechecker (#11435) before starting a
 // heartbeat or calling LoadProjectionFacts, failing fast on global admission
 // deferral so retries never re-read multi-GB generations from page one. After LoadProjectionFacts and before its first graph or

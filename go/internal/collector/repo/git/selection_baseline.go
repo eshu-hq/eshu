@@ -52,7 +52,17 @@ func syncExistingRepository(
 		return updateRepository(ctx, config, repoPath, token, logger, event, scope.DeltaSyncBaseline{}, nil, "")
 	}
 	onFallback := func(reason string) { baseline.recordFallback(ctx, reason) }
-	updated, delta, sourceSHA, err := updateRepository(ctx, config, repoPath, token, logger, event, syncBaseline, onFallback, "")
+	var resolveChainDepth func() (int, error)
+	if depthResolver, ok := baseline.Resolver.(DeltaChainDepthResolver); ok && syncBaseline.ActiveIsDelta {
+		if scopeID := gitScopeIDForManagedRepo(config, repoPath); scopeID != "" {
+			resolveChainDepth = func() (int, error) {
+				return depthResolver.DeltaChainDepth(ctx, scopeID)
+			}
+		}
+	}
+	updated, delta, sourceSHA, err := updateRepositoryWithChainDepth(
+		ctx, config, repoPath, token, logger, event, syncBaseline, onFallback, "", resolveChainDepth,
+	)
 	baseline.recordTouchedRatio(ctx, delta)
 	return updated, delta, sourceSHA, err
 }
@@ -77,6 +87,15 @@ type DeltaBaselineResolver interface {
 	UncoveredProjectionWriters(ctx context.Context, scopeID string) ([]scope.UncoveredProjectionWriter, error)
 }
 
+// DeltaChainDepthResolver is an optional narrow interface implemented by
+// DeltaBaselineResolver providers to report the current incremental delta
+// chain depth since the newest activated full generation.
+type DeltaChainDepthResolver interface {
+	DeltaChainDepth(ctx context.Context, scopeID string) (int, error)
+}
+
+const maxDeltaChainDepth = 32
+
 // Delta-baseline fallback reasons: the closed skip_reason label set of
 // eshu_dp_collector_delta_baseline_fallback_total.
 const (
@@ -97,6 +116,9 @@ const (
 	// least half the union base's files, so a full snapshot is cheaper (#8780
 	// growth valve).
 	deltaFallbackDeltaExceedsBaseHalf = "delta_exceeds_base_half"
+	// deltaFallbackDeltaChainDepthExceeded: the incremental delta chain depth
+	// reached maxDeltaChainDepth, so a clean full snapshot re-roots the chain.
+	deltaFallbackDeltaChainDepthExceeded = "delta_chain_depth_exceeded"
 )
 
 // reconcilePolicyFromConfig lifts the reconciliation knobs off RepoSyncConfig

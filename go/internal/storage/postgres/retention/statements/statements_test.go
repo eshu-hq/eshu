@@ -115,3 +115,36 @@ func TestLiveContentFactFlagsQueryPrunesCodeDomainFamily(t *testing.T) {
 		t.Fatalf("LiveContentFactFlagsQuery missing NULL-safe code domain_family predicate %q:\n%s", want, LiveContentFactFlagsQuery)
 	}
 }
+
+func TestRetentionDeltaBaseClockSkewProtection(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name  string
+		sql   string
+		wants []string
+	}{
+		{
+			name: "CandidateQuery",
+			sql:  CandidateQuery,
+			wants: []string{
+				"generation.activated_at AS base_activated_at",
+				"ranked.activated_at >= base.base_activated_at",
+			},
+		},
+		{
+			name: "TargetedCandidateLock",
+			sql:  TargetedCandidateLock,
+			wants: []string{
+				"generation.activated_at AS base_activated_at",
+				"generation.activated_at >= base.base_activated_at",
+			},
+		},
+	} {
+		for _, want := range tc.wants {
+			if !strings.Contains(tc.sql, want) {
+				t.Fatalf("%s missing clock-skew delta protection %q", tc.name, want)
+			}
+		}
+	}
+}

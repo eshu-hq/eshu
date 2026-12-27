@@ -57,7 +57,7 @@ func TestTFStateOverlayTextsDerive(t *testing.T) {
 			}
 			for _, fragment := range []string{
 				"active_delta",
-				"delta_union_base_commit_sha",
+				"generation.activated_at IS NOT NULL",
 				fmt.Sprintf("fact.generation_id = ANY($%d::text[])", tc.scopeParam),
 			} {
 				if !strings.Contains(base, fragment) {

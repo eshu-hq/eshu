@@ -1,0 +1,81 @@
+{
+  "language": "python",
+  "payload": {
+    "classes": [],
+    "embedded_shell_commands": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 5,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "args": [],
+        "async": false,
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 10,
+        "lang": "python",
+        "line_number": 8,
+        "name": "late"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [
+      {
+        "full_import_name": "from typing import TYPE_CHECKING",
+        "import_type": "from",
+        "lang": "python",
+        "line_number": 1,
+        "name": "TYPE_CHECKING",
+        "source": "typing"
+      },
+      {
+        "full_import_name": "from .missing import Ghost",
+        "import_type": "from",
+        "inferred": true,
+        "lang": "python",
+        "line_number": 2,
+        "name": "Ghost",
+        "source": "./missing"
+      },
+      {
+        "alias": "collections",
+        "full_import_name": "import collections",
+        "import_type": "import",
+        "lang": "python",
+        "line_number": 5,
+        "name": "collections",
+        "source": "collections",
+        "type_only": true
+      },
+      {
+        "alias": "json",
+        "deferred": true,
+        "full_import_name": "import json",
+        "import_type": "import",
+        "lang": "python",
+        "line_number": 9,
+        "name": "json",
+        "source": "json"
+      }
+    ],
+    "is_dependency": false,
+    "lang": "python",
+    "modules": [],
+    "orm_table_mappings": [],
+    "path": "{{REPO_ROOT}}/import_flags_fixture.py",
+    "repo_path": "{{REPO_ROOT}}",
+    "type_annotations": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "import_flags_fixture.py",
+  "source_sha256": "f6fa2f8ab35de7298faff55f9e65b5f3388dd8e734d9d2d1d4c39b350c970c0a"
+}

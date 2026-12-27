@@ -1,0 +1,93 @@
+{
+  "language": "hcl",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 151,
+      "Digest": "89dd7522f01019a0334c97ae1adbad99897594147a5ac1621d138954e990ac39",
+      "Rejected": 0,
+      "State": "parsed_values",
+      "TokenCount": 1,
+      "Values": [
+        {
+          "Line": 2,
+          "Runtime": "terraform",
+          "SourceKind": "terraform_required_version",
+          "Value": ">= 1.5.0"
+        }
+      ]
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/backend_config_local_main.tf",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [
+      {
+        "backend_kind": "local",
+        "lang": "hcl",
+        "line_number": 3,
+        "name": "local",
+        "path": "{{REPO_ROOT}}/backend_config_local_main.tf"
+      }
+    ],
+    "terraform_blocks": [
+      {
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "terraform",
+        "path": "{{REPO_ROOT}}/backend_config_local_main.tf",
+        "required_provider_count": 0,
+        "required_provider_sources": "",
+        "required_providers": ""
+      }
+    ],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_resources": [
+      {
+        "attributes": {
+          "ami": "ami-0localbackend000001"
+        },
+        "lang": "hcl",
+        "line_number": 6,
+        "name": "aws_instance.local_backend_demo",
+        "path": "{{REPO_ROOT}}/backend_config_local_main.tf",
+        "provider": "aws",
+        "resource_category": "compute",
+        "resource_name": "local_backend_demo",
+        "resource_service": "instance",
+        "resource_type": "aws_instance"
+      }
+    ],
+    "terraform_variables": [],
+    "terragrunt_configs": [],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "backend_config_local_main.tf",
+  "source_sha256": "89dd7522f01019a0334c97ae1adbad99897594147a5ac1621d138954e990ac39"
+}

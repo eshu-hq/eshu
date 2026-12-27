@@ -343,22 +343,62 @@ JOIN scope_generations AS g
   ON g.scope_id = requested.scope_id
  AND g.generation_id = requested.generation_id
 LEFT JOIN LATERAL (
-    SELECT base.generation_id
-    FROM scope_generations AS base
-    WHERE g.is_delta
-      AND COALESCE(NULLIF(BTRIM(g.delta_union_base_commit_sha), ''), NULLIF(BTRIM(g.delta_baseline_commit_sha), '')) <> ''
-      AND base.scope_id = g.scope_id
-      AND base.is_delta = FALSE
-      AND base.activated_at IS NOT NULL
-      AND base.status IN ('active', 'completed', 'superseded')
-      AND base.source_commit_sha = COALESCE(NULLIF(BTRIM(g.delta_union_base_commit_sha), ''), NULLIF(BTRIM(g.delta_baseline_commit_sha), ''))
-    ORDER BY (base.status IN ('active', 'completed')) DESC, base.ingested_at DESC, base.generation_id DESC
-    LIMIT 1
-) AS resolved_base ON TRUE
+    SELECT ARRAY(
+        SELECT DISTINCT gen_id
+        FROM (
+            SELECT requested.generation_id AS gen_id
+            UNION ALL
+            SELECT base.generation_id
+            FROM scope_generations AS base
+            WHERE g.is_delta
+              AND COALESCE(g.payload ->> 'delta_incremental', '') <> 'true'
+              AND COALESCE(NULLIF(BTRIM(g.delta_union_base_commit_sha), ''), NULLIF(BTRIM(g.delta_baseline_commit_sha), '')) <> ''
+              AND base.scope_id = g.scope_id
+              AND base.is_delta = FALSE
+              AND base.activated_at IS NOT NULL
+              AND base.status IN ('active', 'completed', 'superseded')
+              AND base.source_commit_sha = COALESCE(NULLIF(BTRIM(g.delta_union_base_commit_sha), ''), NULLIF(BTRIM(g.delta_baseline_commit_sha), ''))
+            UNION ALL
+            SELECT chain_gen.generation_id
+            FROM (
+                SELECT base.activated_at AS floor_activated_at
+                FROM scope_generations AS base
+                WHERE g.is_delta
+                  AND COALESCE(g.payload ->> 'delta_incremental', '') = 'true'
+                  AND base.scope_id = g.scope_id
+                  AND base.is_delta = FALSE
+                  AND base.activated_at IS NOT NULL
+                  AND base.status IN ('active', 'completed', 'superseded')
+                  AND (
+                      g.activated_at IS NULL
+                      OR base.activated_at < g.activated_at
+                      OR (base.activated_at = g.activated_at AND base.generation_id < g.generation_id)
+                  )
+                  AND (
+                      COALESCE(NULLIF(BTRIM(g.delta_union_base_commit_sha), ''), NULLIF(BTRIM(g.delta_baseline_commit_sha), ''), '') = ''
+                      OR base.source_commit_sha = COALESCE(NULLIF(BTRIM(g.delta_union_base_commit_sha), ''), NULLIF(BTRIM(g.delta_baseline_commit_sha), ''))
+                  )
+                ORDER BY base.activated_at DESC, base.generation_id DESC
+                LIMIT 1
+            ) AS chain_floor
+            JOIN scope_generations AS chain_gen
+              ON chain_gen.scope_id = g.scope_id
+             AND chain_gen.activated_at IS NOT NULL
+             AND chain_gen.status IN ('active', 'completed', 'superseded')
+             AND chain_gen.activated_at >= chain_floor.floor_activated_at
+             AND (
+                 g.activated_at IS NULL
+                 OR chain_gen.activated_at < g.activated_at
+                 OR (chain_gen.activated_at = g.activated_at AND chain_gen.generation_id < g.generation_id)
+             )
+        ) AS all_gens
+        WHERE gen_id IS NOT NULL
+    ) AS gen_ids
+) AS resolved_gens ON TRUE
 WHERE latest.generation_id IS NOT NULL
   AND EXISTS (
     SELECT 1
-    FROM unnest(ARRAY[requested.generation_id, resolved_base.generation_id]::text[]) AS gens(gen_id)
+    FROM unnest(resolved_gens.gen_ids) AS gens(gen_id)
     CROSS JOIN unnest(ARRAY['content', 'file', 'gcp_cloud_relationship']::text[]) AS kinds(fact_kind)
     CROSS JOIN LATERAL (
         SELECT 1

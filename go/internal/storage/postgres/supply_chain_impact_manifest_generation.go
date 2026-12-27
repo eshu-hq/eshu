@@ -295,17 +295,42 @@ func readManifestView(
 	if !facts.ParseDeltaScope(view.Rows).IsDelta {
 		return view, nil
 	}
-	baseID, _, wantUnion, err := store.resolveDeltaUnionBase(ctx, scopeID, generationID)
+	chain, _, wantUnion, err := store.resolveDeltaUnionChain(ctx, scopeID, generationID)
 	var missing *projector.DeltaBaseMissingError
 	switch {
-	case errors.As(err, &missing), err == nil && (!wantUnion || strings.TrimSpace(baseID) == ""):
+	case errors.As(err, &missing), err == nil && (!wantUnion || len(chain) < 2 || strings.TrimSpace(chain[0].GenerationID) == ""):
 		view.BaseMissing = true
 		return view, nil
 	case err != nil:
 		return view, classifyFanOutReadError(err)
 	}
-	view.Base, err = cache.rowsFor(ctx, tx, scopeID, baseID)
-	return view, err
+	baseRows, err := cache.rowsFor(ctx, tx, scopeID, chain[0].GenerationID)
+	if err != nil {
+		return view, err
+	}
+	if len(chain) == 2 {
+		view.Base = baseRows
+		return view, nil
+	}
+	midLayers := make([][]facts.Envelope, 0, len(chain)-2)
+	for _, mid := range chain[1 : len(chain)-1] {
+		midRows, err := cache.rowsFor(ctx, tx, scopeID, mid.GenerationID)
+		if err != nil {
+			return view, err
+		}
+		if !facts.ParseDeltaScope(midRows).IsDelta {
+			view.BaseMissing = true
+			return view, nil
+		}
+		midLayers = append(midLayers, midRows)
+	}
+	foldedBase, err := facts.OverlayDeltaChain(baseRows, midLayers)
+	if err != nil {
+		view.BaseMissing = true
+		return view, nil
+	}
+	view.Base = foldedBase
+	return view, nil
 }
 
 // readManifestGenerationRows reads one generation's repository fact, live

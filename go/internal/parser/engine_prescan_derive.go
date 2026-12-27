@@ -5,6 +5,7 @@ package parser
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -112,6 +113,141 @@ func DerivedLanguagePreScanDispatchCountForTest() int64 {
 type PreScanSkip struct {
 	Path string
 	Err  error
+}
+
+// PreScanFileResult holds one file's import-map pre-scan names and optional
+// per-file timing metadata.
+type PreScanFileResult struct {
+	Path            string
+	Names           []string
+	Language        string
+	DurationSeconds float64
+	Dispatched      bool
+}
+
+// Stat converts r into a PreScanFileStat when a language pre-scanner ran.
+func (r PreScanFileResult) Stat() (PreScanFileStat, bool) {
+	if !r.Dispatched {
+		return PreScanFileStat{}, false
+	}
+	return PreScanFileStat{
+		Path:            r.Path,
+		Language:        r.Language,
+		DurationSeconds: r.DurationSeconds,
+	}, true
+}
+
+// PreScanRepositoryFileResultsSkippingOversize scans paths using the same
+// dispatch, worker pool, and oversize-skip rules as
+// PreScanRepositoryPathsSkippingOversizeStats, returning per-file results in
+// input order alongside oversize skips.
+func (e *Engine) PreScanRepositoryFileResultsSkippingOversize(
+	repoRoot string, paths []string, workers int,
+) ([]PreScanFileResult, []PreScanSkip, error) {
+	resolvedRepoRoot := strings.TrimSpace(repoRoot)
+	if resolvedRepoRoot != "" {
+		absRepoRoot, err := filepath.Abs(resolvedRepoRoot)
+		if err != nil {
+			return nil, nil, fmt.Errorf("resolve prescan repo root %q: %w", repoRoot, err)
+		}
+		resolvedRepoRoot = absRepoRoot
+	}
+	if workers <= 1 || len(paths) <= 1 {
+		return e.preScanFileResultsSequential(resolvedRepoRoot, paths, true)
+	}
+	return e.preScanFileResultsConcurrent(resolvedRepoRoot, paths, workers, true)
+}
+
+func (e *Engine) preScanFileResultsSequential(
+	resolvedRepoRoot string, paths []string, tolerateOversize bool,
+) ([]PreScanFileResult, []PreScanSkip, error) {
+	results := make([]PreScanFileResult, 0, len(paths))
+	var skips []PreScanSkip
+	for _, rawPath := range paths {
+		scanned, err := e.preScanOnePath(resolvedRepoRoot, rawPath)
+		if err != nil {
+			if skipsPreScanPath(tolerateOversize, rawPath, err) {
+				skips = append(skips, PreScanSkip{Path: rawPath, Err: err})
+				continue
+			}
+			return nil, nil, err
+		}
+		results = append(results, toPreScanFileResult(rawPath, scanned))
+	}
+	return results, skips, nil
+}
+
+func (e *Engine) preScanFileResultsConcurrent(
+	resolvedRepoRoot string, paths []string, workers int, tolerateOversize bool,
+) ([]PreScanFileResult, []PreScanSkip, error) {
+	type preScanJob struct {
+		index int
+		path  string
+	}
+	jobs := make(chan preScanJob, len(paths))
+	rawResults := make(chan preScanPathResult, len(paths))
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for job := range jobs {
+				scanned, err := e.preScanOnePath(resolvedRepoRoot, job.path)
+				scanned.index = job.index
+				scanned.err = err
+				rawResults <- scanned
+			}
+		}()
+	}
+	for i, path := range paths {
+		jobs <- preScanJob{index: i, path: path}
+	}
+	close(jobs)
+	go func() {
+		wg.Wait()
+		close(rawResults)
+	}()
+
+	resultSlice := make([]preScanPathResult, 0, len(paths))
+	for result := range rawResults {
+		resultSlice = append(resultSlice, result)
+	}
+	slices.SortFunc(resultSlice, func(left, right preScanPathResult) int {
+		return left.index - right.index
+	})
+
+	results := make([]PreScanFileResult, 0, len(resultSlice))
+	var skips []PreScanSkip
+	for _, result := range resultSlice {
+		rawPath := paths[result.index]
+		if result.err != nil {
+			if skipsPreScanPath(tolerateOversize, rawPath, result.err) {
+				skips = append(skips, PreScanSkip{Path: rawPath, Err: result.err})
+				continue
+			}
+			return nil, nil, result.err
+		}
+		results = append(results, toPreScanFileResult(rawPath, result))
+	}
+	return results, skips, nil
+}
+
+func toPreScanFileResult(rawPath string, scanned preScanPathResult) PreScanFileResult {
+	resolved := scanned.path
+	if resolved == "" {
+		if abs, err := filepath.Abs(rawPath); err == nil {
+			resolved = abs
+		} else {
+			resolved = rawPath
+		}
+	}
+	return PreScanFileResult{
+		Path:            resolved,
+		Names:           scanned.names,
+		Language:        scanned.language,
+		DurationSeconds: scanned.durationSeconds,
+		Dispatched:      scanned.dispatched,
+	}
 }
 
 // PreScanRepositoryPathsSkippingOversizeStats is

@@ -78,7 +78,7 @@ func TestDeriveDeltaOverlayBaseQueryKeepsTheManifestText(t *testing.T) {
 		joinBefore = "AND scope.active_generation_id = fact.generation_id"
 		joinAfter  = "AND scope.active_generation_id <> fact.generation_id\nJOIN scope_generations AS active_delta\n  ON active_delta.scope_id = scope.scope_id\n AND active_delta.generation_id = scope.active_generation_id"
 		genBefore  = "AND generation.status = 'active'"
-		genAfter   = "AND generation.is_delta = false\n  AND generation.activated_at IS NOT NULL\n  AND generation.source_commit_sha = COALESCE(NULLIF(TRIM(active_delta.delta_union_base_commit_sha), ''), NULLIF(TRIM(active_delta.delta_baseline_commit_sha), ''))\n  AND active_delta.is_delta = true\n  AND active_delta.status = 'active'\n  AND fact.generation_id = ANY($6::text[])"
+		genAfter   = "AND generation.activated_at IS NOT NULL\n  AND generation.status IN ('active', 'completed', 'superseded')\n  AND active_delta.is_delta = true\n  AND active_delta.status = 'active'\n  AND fact.generation_id = ANY($6::text[])"
 	)
 	for _, active := range []string{
 		listActivePackageManifestDependencyFactsQuery,

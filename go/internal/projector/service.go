@@ -304,6 +304,9 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 
 	loadStart := time.Now()
 	loaded, err := s.FactStore.LoadProjectionFacts(projectCtx, work)
+	if err == nil && loaded.FastPath {
+		loaded, err = ResolveFastPathGraphFallback(projectCtx, work, loaded, s.Runner, s.FactStore, s.Logger)
+	}
 	var projectGeneration scope.ScopeGeneration
 	if err == nil {
 		projectGeneration, err = loaded.ProjectionGeneration(work.Generation)
@@ -337,6 +340,7 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 		return s.failWork(workCtx, work, start, 0, err, workerID)
 	}
 	s.recordWorkStage(projectCtx, work, "load_facts", loadStart, len(factsForGeneration), workerID)
+	loaded.recordLoadDuration(projectCtx, s.Instruments, time.Since(loadStart))
 	if handled, err := s.markProjectionWriteStarted(workCtx, projectCtx, work, stopHeartbeat, start, workerID); handled {
 		return err
 	}
@@ -349,7 +353,8 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 	if work.AttemptCount > 1 {
 		scopeValue.PreviousGenerationExists = true
 	}
-	result, err := s.Runner.Project(projectCtx, scopeValue, projectGeneration, factsForGeneration)
+	runCtx := loaded.WithProjectionContext(projectCtx)
+	result, err := s.Runner.Project(runCtx, scopeValue, projectGeneration, factsForGeneration)
 	if err != nil {
 		if heartbeatErr := stopHeartbeat(); heartbeatErr != nil {
 			if s.recordSupersededWork(workCtx, work, start, len(factsForGeneration), heartbeatErr, workerID) ||
@@ -387,16 +392,6 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 
 	s.recordProjectionResult(ackCtx, work, start, "succeeded", len(factsForGeneration), nil, workerID)
 	return nil
-}
-
-// projectorAckContext lets a completed projection publish its durable queue ack
-// during owner shutdown without inheriting a canceled worker context.
-func projectorAckContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), defaultProjectorAckShutdownTimeout)
-}
-
-func projectorClaimCanceled(ctx context.Context, err error) bool {
-	return ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded))
 }
 
 // InitLargeGenSemaphore sets up the large-generation semaphore. Call after

@@ -318,6 +318,8 @@ func codeReachabilityProjectionRunnerFor(
 	logger *slog.Logger,
 ) *codeintel.CodeReachabilityProjectionRunner {
 	store := reachabilitystore.NewCodeReachabilityStore(database)
+	store.Logger = logger
+	store.DeltaLoadObserver = instruments.RecordCodeReachabilityDeltaLoad
 	maxPollInterval, auditInterval, idleProbeDisabled := loadCodeReachabilityProjectionIdleTuning(getenv)
 	return &codeintel.CodeReachabilityProjectionRunner{
 		InputLoader: store,

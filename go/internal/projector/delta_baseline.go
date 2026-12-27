@@ -98,7 +98,30 @@ const (
 	// duplicate stable keys. Such a delta never projected before #8779
 	// either, because the fact boundary rejected its base rows.
 	DeltaUnionScopeMismatch DeltaUnionOutcome = "union_scope_mismatch"
+	// DeltaUnionFastPath means a pending delta with a live active prior
+	// generation loaded only its own changed/deleted facts (zero base rows)
+	// after metadata-only chain verification and cross-file safety checks.
+	DeltaUnionFastPath DeltaUnionOutcome = "fast_path"
+	// DeltaUnionCrossFileFallback means a pending delta fell back to the full
+	// chain union because its changed or deleted paths or entities touched
+	// cross-file canonical Helm or Flux rules.
+	DeltaUnionCrossFileFallback DeltaUnionOutcome = "union_cross_file_fallback"
+	// DeltaUnionRebuild means an active/rebuilt delta (or a pending delta
+	// with no live active prior generation) loaded the full chain union for
+	// from-empty convergence.
+	DeltaUnionRebuild DeltaUnionOutcome = "union_rebuild"
 )
+
+// IsProjectableUnion reports whether outcome represents a valid union load
+// that Project may materialize over its resolved base chain.
+func (o DeltaUnionOutcome) IsProjectableUnion() bool {
+	switch o {
+	case DeltaUnionBaseFound, DeltaUnionCrossFileFallback, DeltaUnionRebuild:
+		return true
+	default:
+		return false
+	}
+}
 
 // DeltaBaselineOutcome is the closed result of one fence decision. The counted
 // values are the outcome label of eshu_dp_projector_delta_baseline_fence_total.
@@ -147,8 +170,12 @@ const (
 
 // Refused reports whether the outcome refuses the delta.
 func (o DeltaBaselineOutcome) Refused() bool {
-	return o == DeltaBaselineRefusedActiveDiffers || o == DeltaBaselineRefusedNoActive ||
-		o == DeltaBaselineRefusedBaseMissing
+	switch o {
+	case DeltaBaselineRefusedActiveDiffers, DeltaBaselineRefusedNoActive, DeltaBaselineRefusedBaseMissing:
+		return true
+	default:
+		return false
+	}
 }
 
 // counted reports whether the outcome is a label of the fence counter.

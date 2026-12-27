@@ -9,6 +9,8 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -17,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -38,7 +39,7 @@ const (
 // package.json.
 func seedLoaderJSProducer(t *testing.T, ctx context.Context, database db.Executor, suffix string, now time.Time) {
 	t.Helper()
-	producer := parseLoaderFixture(t, map[string]string{"package.json": loaderJSManifest, "src/index.ts": loaderJSProducer}, "src/index.ts")
+	producer := loadRecordedLoaderFixture(t, "js_producer", map[string]string{"package.json": loaderJSManifest, "src/index.ts": loaderJSProducer}, "src/index.ts")
 	scope, repo, generation := "scope:js-log"+suffix, "repository:r_js_log"+suffix, "generation-js-log"+suffix
 	seedActiveCodeCallSymbolRepositoryScope(t, ctx, database, scope, repo, generation, now)
 	seedActiveCodeCallSymbolManifest(t, ctx, database, repo, "package.json", loaderJSManifest, generation, now)
@@ -47,7 +48,7 @@ func seedLoaderJSProducer(t *testing.T, ctx context.Context, database db.Executo
 
 func loaderJSConsumerKeys(t *testing.T) []string {
 	t.Helper()
-	return callPackageKeys(parseLoaderFixture(t, map[string]string{
+	return callPackageKeys(loadRecordedLoaderFixture(t, "js_consumer", map[string]string{
 		"package.json": `{"name": "acme-app", "dependencies": {"@acme/log": "1.0.0"}}`,
 		"src/app.ts":   loaderJSConsumer,
 	}, "src/app.ts"))
@@ -94,11 +95,11 @@ func TestReducerContentionGateActiveCodeCallSymbolLoaderResolvesPHPInstanceKeys(
 	ctx, database := openActiveCodeCallSymbolContentSchema(t)
 	now := time.Now().UTC()
 	const manifest = `{"name": "acme/logging", "autoload": {"psr-4": {"Acme\\Logging\\": "src/"}}}`
-	producer := parseLoaderFixture(t, map[string]string{
+	producer := loadRecordedLoaderFixture(t, "php_instance_producer", map[string]string{
 		"composer.json":  manifest,
 		"src/Logger.php": "<?php\nnamespace Acme\\Logging;\n\nclass Logger\n{\n    public function info(string $message): void {}\n}\n",
 	}, "src/Logger.php")
-	consumer := parseLoaderFixture(t, map[string]string{
+	consumer := loadRecordedLoaderFixture(t, "php_instance_consumer", map[string]string{
 		"composer.json": `{"name": "acme/app", "autoload": {"psr-4": {"App\\": "app/"}}}`,
 		"composer.lock": `{"packages": [{"name": "acme/logging", "autoload": {"psr-4": {"Acme\\Logging\\": "src/"}}}]}`,
 		"app/Service.php": "<?php\nnamespace App;\n\nuse Acme\\Logging\\Logger;\n\n" +
@@ -116,11 +117,11 @@ func TestReducerContentionGateActiveCodeCallSymbolLoaderResolvesPHPFunctionKeys(
 	ctx, database := openActiveCodeCallSymbolContentSchema(t)
 	now := time.Now().UTC()
 	const manifest = `{"name": "acme/logging", "autoload": {"psr-4": {"Acme\\Logging\\": "src/"}, "files": ["src/functions.php"]}}`
-	producer := parseLoaderFixture(t, map[string]string{
+	producer := loadRecordedLoaderFixture(t, "php_function_producer", map[string]string{
 		"composer.json":     manifest,
 		"src/functions.php": "<?php\nnamespace Acme\\Logging;\n\nfunction format_message(string $message): string { return $message; }\n",
 	}, "src/functions.php")
-	consumer := parseLoaderFixture(t, map[string]string{
+	consumer := loadRecordedLoaderFixture(t, "php_function_consumer", map[string]string{
 		"composer.json": `{"name": "acme/app", "autoload": {"psr-4": {"App\\": "app/"}}}`,
 		"composer.lock": `{"packages": [{"name": "acme/logging", "autoload": {"psr-4": {"Acme\\Logging\\": "src/"}}}]}`,
 		"app/run.php":   "<?php\nnamespace App;\n\nuse function Acme\\Logging\\format_message;\n\nfunction run(): void\n{\n    format_message('y');\n}\n",
@@ -133,36 +134,50 @@ func TestReducerContentionGateActiveCodeCallSymbolLoaderResolvesPHPFunctionKeys(
 	})
 }
 
-// parseLoaderFixture writes files under a fresh repository root and returns
-// the parser.DefaultEngine payload of relativePath.
-func parseLoaderFixture(t *testing.T, files map[string]string, relativePath string) map[string]any {
+// loadRecordedLoaderFixture verifies every source file's sha256 against the
+// eshu-collector-git-satellite recorded fixture and returns its parsed_file_data
+// for relativePath.
+func loadRecordedLoaderFixture(t *testing.T, fixtureName string, files map[string]string, relativePath string) map[string]any {
 	t.Helper()
-	root := t.TempDir()
+	raw, err := os.ReadFile(filepath.Join("testdata", "active_symbol_loader_member_keys.recorded.json"))
+	if err != nil {
+		t.Fatalf("read recorded fixture: %v", err)
+	}
+	var bundle struct {
+		Fixtures map[string]struct {
+			RelativePath   string            `json:"relative_path"`
+			SourceSHA256   map[string]string `json:"source_sha256"`
+			ParsedFileData map[string]any    `json:"parsed_file_data"`
+		} `json:"fixtures"`
+	}
+	if err := json.Unmarshal(raw, &bundle); err != nil {
+		t.Fatalf("unmarshal recorded fixture: %v", err)
+	}
+	recorded, ok := bundle.Fixtures[fixtureName]
+	if !ok {
+		t.Fatalf("recorded fixture missing %q", fixtureName)
+	}
+	if recorded.RelativePath != relativePath {
+		t.Fatalf("fixture %q relative_path = %q, want %q", fixtureName, recorded.RelativePath, relativePath)
+	}
+	if len(files) != len(recorded.SourceSHA256) {
+		t.Fatalf("fixture %q file count = %d, recorded = %d", fixtureName, len(files), len(recorded.SourceSHA256))
+	}
 	for path, body := range files {
-		full := filepath.Join(root, path)
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			t.Fatalf("mkdir %s: %v", filepath.Dir(full), err)
-		}
-		if err := os.WriteFile(full, []byte(body), 0o600); err != nil {
-			t.Fatalf("write %s: %v", full, err)
+		sum := sha256.Sum256([]byte(body))
+		if got, want := hex.EncodeToString(sum[:]), recorded.SourceSHA256[path]; got != want {
+			t.Fatalf("fixture %q %s sha256 = %s, recorded = %s; re-record with eshu-collector-git-satellite record -tree", fixtureName, path, got, want)
 		}
 	}
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v, want nil", err)
-	}
-	payload, err := engine.ParsePath(root, filepath.Join(root, relativePath), false, parser.Options{})
-	if err != nil {
-		t.Fatalf("ParsePath(%q) error = %v, want nil", relativePath, err)
-	}
-	return payload
+	return recorded.ParsedFileData
 }
 
 // callPackageKeys returns the package_export_symbol of every call in payload.
 func callPackageKeys(payload map[string]any) []string {
-	calls, _ := payload["function_calls"].([]map[string]any)
+	rawCalls, _ := payload["function_calls"].([]any)
 	var keys []string
-	for _, call := range calls {
+	for _, entry := range rawCalls {
+		call, _ := entry.(map[string]any)
 		if key, _ := call["package_export_symbol"].(string); key != "" {
 			keys = append(keys, key)
 		}

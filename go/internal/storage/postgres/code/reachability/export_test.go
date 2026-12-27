@@ -16,6 +16,7 @@ var (
 	LoadCodeReachabilityRoots           = (*CodeReachabilityStore).loadCodeReachabilityRoots
 	LoadCodeReachabilityRailsRouteFacts = (*CodeReachabilityStore).loadCodeReachabilityRailsRouteFacts
 	LoadCodeReachabilityEdges           = (*CodeReachabilityStore).loadCodeReachabilityEdges
+	LoadDeltaCodeReachabilityEdges      = (*CodeReachabilityStore).loadDeltaCodeReachabilityEdges
 )
 
 // ListPendingCodeReachabilityInputsSQL exposes the loader's candidate

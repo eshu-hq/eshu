@@ -40,6 +40,7 @@ func TestNativeRepositorySelectorFilesystemForceReindexesUnchangedCorpus(t *test
 	if got, want := len(first.Repositories), 1; got != want {
 		t.Fatalf("len(first.Repositories) = %d, want %d", got, want)
 	}
+	commitSelectionBatchFSManifests(t, first)
 
 	plain := NativeRepositorySelector{Config: base}
 	second, err := plain.SelectRepositories(context.Background())

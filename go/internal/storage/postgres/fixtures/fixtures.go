@@ -133,5 +133,31 @@ func PadQueueFakeRow(row []any, columns int) []any {
 			return []any{matched, "dead_letter", false}
 		}
 	}
+	// Delta target rows (deltaUnionTargetQuery) carry six columns:
+	// (is_delta, baseline, union_base, delta_incremental, status, active_gen_id).
+	// Older 3-column fixtures omit the incremental/status/active-gen tail.
+	if columns == 6 && len(row) == 3 {
+		if _, isBool := row[0].(bool); isBool {
+			return append(row[:3:3], false, "", "")
+		}
+	}
+	// Delta overlay target rows (deltaOverlayTargetsQuery) carry six columns:
+	// (scope_id, generation_id, baseline, union_base, candidates_json, delta_incremental).
+	// Older 5-column fixtures omit delta_incremental.
+	if columns == 6 && len(row) == 5 {
+		if _, isStr := row[0].(string); isStr {
+			if _, isStr4 := row[4].(string); isStr4 {
+				return append(row[:5:5], false)
+			}
+		}
+	}
+	// Delta union active generation rows carry five columns:
+	// (scope_id, generation_id, is_delta, baseline, delta_incremental).
+	// Older 4-column fixtures omit delta_incremental.
+	if columns == 5 && len(row) == 4 {
+		if _, isBool := row[2].(bool); isBool {
+			return append(row[:4:4], false)
+		}
+	}
 	return row
 }

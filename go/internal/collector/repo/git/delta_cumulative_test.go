@@ -106,11 +106,11 @@ func (f cumulativeFixture) targets(names ...string) []string {
 	return out
 }
 
-// TestUpdateRepositoryDiffsCumulativeDeltaFromNewestFull is the #8780
-// collector proof: a delta over an active delta is diffed from the newest
-// activated full (the union base), deletes everything deleted since either
-// commit, records the active commit for the #7319 fence, and records the
-// union base for the projector.
+// TestUpdateRepositoryDiffsIncrementalDeltaFromActiveCommit verifies the v2
+// incremental remote Git delta contract: a delta over an active delta diffs
+// activeCommit..newRef for changed and deleted paths (so each PR merge only
+// reparses files touched in that PR), while still recording activeCommit as the
+// #7319 fence commit and fullCommit as the union base.
 func TestUpdateRepositoryDiffsCumulativeDeltaFromNewestFull(t *testing.T) {
 	f := newCumulativeFixture(t)
 	r := f.update(t, f.chainBaseline())
@@ -120,12 +120,12 @@ func TestUpdateRepositoryDiffsCumulativeDeltaFromNewestFull(t *testing.T) {
 	if len(r.fallbacks) != 0 {
 		t.Fatalf("fallback reasons = %v, want none", r.fallbacks)
 	}
-	if want := f.targets("b", "f"); !slices.Equal(r.delta.ChangedFileTargets, want) {
-		t.Fatalf("ChangedFileTargets = %v, want %v (AMR of F..C: a reverted and d re-added with F's bytes are unchanged from the base)",
+	if want := f.targets("a", "b", "d", "f"); !slices.Equal(r.delta.ChangedFileTargets, want) {
+		t.Fatalf("ChangedFileTargets = %v, want %v (incremental diff of active..C)",
 			r.delta.ChangedFileTargets, want)
 	}
 	if want := []string{"e"}; !slices.Equal(r.delta.DeletedRelativePaths, want) {
-		t.Fatalf("DeletedRelativePaths = %v, want %v (e was added by the active chain and is absent at C; d is back)",
+		t.Fatalf("DeletedRelativePaths = %v, want %v (e was added at c1 and deleted at C)",
 			r.delta.DeletedRelativePaths, want)
 	}
 	if r.delta.BaselineCommitSHA != f.active {
@@ -136,6 +136,107 @@ func TestUpdateRepositoryDiffsCumulativeDeltaFromNewestFull(t *testing.T) {
 	}
 	if r.sourceSHA != f.head {
 		t.Fatalf("sourceCommitSHA = %q, want head %q", r.sourceSHA, f.head)
+	}
+}
+
+func TestUpdateRepositoryIncrementalDeltaParsesOnlyLatestHopAndChecksCumulativeValve(t *testing.T) {
+	f := newCumulativeFixture(t)
+	// Add a 4th commit C2 that modifies only c (1 file) on top of C (which already touched b, f).
+	writeFixtureFile(t, filepath.Join(f.src, "c"), "c at C2\n")
+	runGit(t, f.src, "add", "-A")
+	runGit(t, f.src, "commit", "-qm", "C2")
+	c2 := runGit(t, f.src, "rev-parse", "HEAD")
+	runGit(t, f.remote, "fetch", "-q", f.src, "main:main")
+
+	// Active is f.head (C), full is f.full (F): incremental diff C..C2 touches only c.
+	r := f.update(t, scope.DeltaSyncBaseline{
+		ActiveCommitSHA:              f.head,
+		ActiveIsDelta:                true,
+		NewestActivatedFullCommitSHA: f.full,
+	})
+	if r.err != nil || !r.updated {
+		t.Fatalf("updateRepository() updated=%v err=%v fallbacks=%v", r.updated, r.err, r.fallbacks)
+	}
+	if want := f.targets("c"); !slices.Equal(r.delta.ChangedFileTargets, want) {
+		t.Fatalf("ChangedFileTargets = %v, want only latest hop %v", r.delta.ChangedFileTargets, want)
+	}
+	if len(r.delta.DeletedRelativePaths) != 0 {
+		t.Fatalf("DeletedRelativePaths = %v, want empty", r.delta.DeletedRelativePaths)
+	}
+	if r.sourceSHA != c2 {
+		t.Fatalf("sourceSHA = %q, want %q", r.sourceSHA, c2)
+	}
+}
+
+func TestUpdateRepositoryIncrementalRevertToFullEmitsDeltaWithoutTrippingValve(t *testing.T) {
+	f := newCumulativeFixture(t)
+	// Build a clean revert from c1 back to F's exact tree: F..revert has 0 diff,
+	// while c1..revert must still emit a, d (changed) and e (deleted).
+	writeFixtureFile(t, filepath.Join(f.src, "a"), "a at F\n")
+	writeFixtureFile(t, filepath.Join(f.src, "b"), "b at F\n")
+	writeFixtureFile(t, filepath.Join(f.src, "d"), "d at F\n")
+	runGit(t, f.src, "rm", "-q", "f")
+	runGit(t, f.src, "add", "-A")
+	runGit(t, f.src, "commit", "-qm", "revert-to-F")
+	runGit(t, f.remote, "fetch", "-q", f.src, "main:main")
+
+	r := f.update(t, f.chainBaseline())
+	if r.err != nil || !r.updated {
+		t.Fatalf("revert updateRepository() updated=%v err=%v fallbacks=%v", r.updated, r.err, r.fallbacks)
+	}
+	if len(r.fallbacks) != 0 {
+		t.Fatalf("revert fallbacks = %v, want none", r.fallbacks)
+	}
+	if want := f.targets("a", "d"); !slices.Equal(r.delta.ChangedFileTargets, want) {
+		t.Fatalf("revert ChangedFileTargets = %v, want %v", r.delta.ChangedFileTargets, want)
+	}
+	if want := []string{"e"}; !slices.Equal(r.delta.DeletedRelativePaths, want) {
+		t.Fatalf("revert DeletedRelativePaths = %v, want %v", r.delta.DeletedRelativePaths, want)
+	}
+}
+
+type chainDepthStubResolver struct {
+	*stubBaselineResolver
+	depth    int
+	depthErr error
+}
+
+func (r *chainDepthStubResolver) DeltaChainDepth(_ context.Context, _ string) (int, error) {
+	return r.depth, r.depthErr
+}
+
+func TestSyncGitRepositoriesDeltaChainDepthBound(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		depth     int
+		wantDelta bool
+	}{
+		{name: "below bound (31) stays incremental", depth: 31, wantDelta: true},
+		{name: "at bound (32) forces full snapshot", depth: 32, wantDelta: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCumulativeFixture(t)
+			reposDir := t.TempDir()
+			repoPath := f.moveIntoReposDir(t, reposDir)
+			baseline := f.chainBaseline()
+			resolver := &chainDepthStubResolver{
+				stubBaselineResolver: &stubBaselineResolver{baseline: &baseline},
+				depth:                tc.depth,
+			}
+			config := RepoSyncConfig{SourceMode: "explicit", ReposDir: reposDir, GitAuthMethod: "none", CloneDepth: 50}
+			synced, err := syncGitRepositoriesWithLogger(context.Background(), config, []string{"github/org/repo"},
+				discardLogger(), gitDeltaBaseline{Resolver: resolver})
+			if err != nil {
+				t.Fatalf("syncGitRepositoriesWithLogger() error = %v", err)
+			}
+			delta, hasDelta := synced.DeltaByRepoPath[repoPath]
+			if tc.wantDelta && (!hasDelta || delta.IsEmpty()) {
+				t.Fatalf("expected delta at depth %d, got hasDelta=%v delta=%+v", tc.depth, hasDelta, delta)
+			}
+			if !tc.wantDelta && (hasDelta && !delta.IsEmpty()) {
+				t.Fatalf("expected full fallback at depth %d, got delta=%+v", tc.depth, delta)
+			}
+		})
 	}
 }
 

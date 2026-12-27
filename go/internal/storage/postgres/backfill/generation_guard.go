@@ -30,11 +30,14 @@ func ValidateGenerationInput(
 	if generation.IsTerminal() {
 		return fmt.Errorf("generation %q must not be terminal before projection", generation.GenerationID)
 	}
-	// #7319: the one choke point for every writer. A delta must record the
-	// commit it diffed from so the projector can fence it; a full generation
-	// has no baseline.
+	// #7319: the one choke point for every writer. A commit-backed delta must
+	// record the commit it diffed from so the projector can fence it; an
+	// unfenced local filesystem delta (dirty worktree or non-git directory) has
+	// no SourceCommitSHA and relies on incremental activation-chronology chain
+	// resolution instead; a full generation has no baseline.
 	hasBaseline := strings.TrimSpace(generation.DeltaBaselineCommitSHA) != ""
-	if generation.IsDelta && !hasBaseline {
+	hasSourceCommit := strings.TrimSpace(generation.SourceCommitSHA) != ""
+	if generation.IsDelta && !hasBaseline && hasSourceCommit {
 		return fmt.Errorf("delta generation %q requires delta_baseline_commit_sha", generation.GenerationID)
 	}
 	if !generation.IsDelta && hasBaseline {

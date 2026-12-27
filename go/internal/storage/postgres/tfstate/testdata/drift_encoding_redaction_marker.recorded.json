@@ -1,0 +1,69 @@
+{
+  "language": "hcl",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 105,
+      "Digest": "14eb6f22efbdd76d5dd8965f3e358b7c84257548b39561478b2ad4e39b1a742a",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/drift_encoding_redaction_marker.tf",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [],
+    "terraform_blocks": [],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_resources": [
+      {
+        "attributes": {
+          "ami": "ami-0123456789abcdef0",
+          "instance_type": "t3.micro"
+        },
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "aws_instance.web",
+        "path": "{{REPO_ROOT}}/drift_encoding_redaction_marker.tf",
+        "provider": "aws",
+        "resource_category": "compute",
+        "resource_name": "web",
+        "resource_service": "instance",
+        "resource_type": "aws_instance"
+      }
+    ],
+    "terraform_variables": [],
+    "terragrunt_configs": [],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "drift_encoding_redaction_marker.tf",
+  "source_sha256": "14eb6f22efbdd76d5dd8965f3e358b7c84257548b39561478b2ad4e39b1a742a"
+}

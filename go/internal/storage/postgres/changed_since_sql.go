@@ -3,7 +3,10 @@
 
 package postgres
 
-import linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
+	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+)
 
 // resolveChangedSinceScopeQuery resolves one repository-kind (or any) scope and
 // its current active generation for a changed-since diff. It accepts a scope_id
@@ -339,15 +342,7 @@ LEFT JOIN LATERAL (
 ORDER BY bucket.fact_category ASC, bucket.classification ASC, sample.stable_fact_key ASC
 `
 
-// changedSinceDeltaRelativePathKindsSQL mirrors facts.deltaUnionFileKinds'
-// relative_path kinds so the delta-active SQL overlay drops base file-scoped
-// facts under delta touched/deleted paths identically to facts.OverlayDeltaBase.
-const changedSinceDeltaRelativePathKindsSQL = `'file', 'fileFact', 'content_entity', 'content_entityFact', 'parsed_file_data', 'parsed_file_dataFact', ` +
-	`'observability.source_instance', 'observability.declared_folder', 'observability.declared_dashboard', ` +
-	`'observability.declared_datasource', 'observability.declared_alert_rule', 'observability.declared_scrape_config', ` +
-	`'observability.declared_metric_rule', 'observability.declared_metric_route', 'observability.declared_log_route', ` +
-	`'observability.declared_trace_route', 'observability.applied_resource', 'observability.applied_sync_state', ` +
-	`'observability.coverage_warning'`
+const changedSinceDeltaRelativePathKindsSQL = deltachain.ChangedSinceRelativePathKindsSQL
 
 // changedSinceDeltaActiveClassificationCTEs overlays a delta active generation
 // ($3) over its resolved, non-pruned base full generation ($4) excluding base
@@ -382,9 +377,9 @@ current_effective_live_rows AS (
       AND NOT EXISTS (SELECT 1 FROM delta_stable_keys AS dk WHERE dk.stable_fact_key = fact.stable_fact_key)
       AND NOT (cardinality($5::text[]) > 0 AND (
           (fact.fact_kind IN (` + changedSinceDeltaRelativePathKindsSQL + `)
-           AND ` + deltaNormalizedPathPrefixSQL + `fact.payload->>'relative_path'` + deltaNormalizedPathSuffixSQL + ` = ANY($5::text[]))
+           AND ` + deltachain.NormalizedPathPrefixSQL + `fact.payload->>'relative_path'` + deltachain.NormalizedPathSuffixSQL + ` = ANY($5::text[]))
           OR (fact.fact_kind IN ('content', 'contentFact')
-              AND ` + deltaNormalizedPathPrefixSQL + `fact.payload->>'content_path'` + deltaNormalizedPathSuffixSQL + ` = ANY($5::text[]))
+              AND ` + deltachain.NormalizedPathPrefixSQL + `fact.payload->>'content_path'` + deltachain.NormalizedPathSuffixSQL + ` = ANY($5::text[]))
       ))
 ),
 current_active_keys AS (
@@ -483,3 +478,7 @@ LEFT JOIN LATERAL (
 ) AS sample ON TRUE
 ORDER BY bucket.fact_category ASC, bucket.classification ASC, sample.stable_fact_key ASC
 `
+
+// Multi-link incremental delta-chain changed-since queries live in
+// deltachain.ChangedSinceChainActiveQuery and
+// deltachain.ChangedSinceChainActiveOffsetQuery.
