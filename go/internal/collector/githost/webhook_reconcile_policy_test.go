@@ -115,18 +115,17 @@ func (f githostGitFixture) chainBaseline() scope.DeltaSyncBaseline {
 }
 
 type stubGitHostBaselineResolver struct {
-	baseline     scope.DeltaSyncBaseline
-	baselineErr  error
-	state        scope.FullReconcileState
-	stateErr     error
-	writers      []scope.UncoveredProjectionWriter
-	writersErr   error
-	fullCalls    int
-	baseCalls    int
-	depth        int
-	depthErr     error
-	depthCalls   int
-	includeDepth bool
+	baseline    scope.DeltaSyncBaseline
+	baselineErr error
+	state       scope.FullReconcileState
+	stateErr    error
+	writers     []scope.UncoveredProjectionWriter
+	writersErr  error
+	fullCalls   int
+	baseCalls   int
+	depth       int
+	depthErr    error
+	depthCalls  int
 }
 
 func (r *stubGitHostBaselineResolver) DeltaSyncBaseline(_ context.Context, _ string) (scope.DeltaSyncBaseline, error) {

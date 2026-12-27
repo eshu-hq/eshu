@@ -869,9 +869,10 @@ func BenchmarkChainedWebhook20PRSequence(b *testing.B) {
 
 				totalParsedFiles += int64(snap.FileCount)
 				totalFacts += prFacts
-				if pr == 1 {
+				switch pr {
+				case 1:
 					commit1Total += stepDur
-				} else if pr == chainedWebhookPRCount {
+				case chainedWebhookPRCount:
 					commit20Total += stepDur
 				}
 				prevSHA = commitSHA
@@ -955,9 +956,10 @@ func BenchmarkChainedWebhook20PRSequence(b *testing.B) {
 
 				totalParsedFiles += int64(snap.FileCount)
 				totalFacts += prFacts
-				if pr == 1 {
+				switch pr {
+				case 1:
 					commit1Total += stepDur
-				} else if pr == chainedWebhookPRCount {
+				case chainedWebhookPRCount:
 					commit20Total += stepDur
 				}
 				prevSHA = commitSHA

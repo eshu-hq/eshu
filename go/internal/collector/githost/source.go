@@ -9,13 +9,16 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/fscopy"
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -170,4 +173,66 @@ func filesystemRepoPaths(config RepoSyncConfig, repoID string) (string, string, 
 		return "", "", fmt.Errorf("resolve filesystem repo paths for %q: %w", repoID, err)
 	}
 	return sourcePath, targetPath, nil
+}
+
+func buildScope(repo repositoryidentity.Metadata, ref string) scope.IngestionScope {
+	metadata := map[string]string{
+		"repo_id":    repo.ID,
+		"repo_name":  repo.Name,
+		"source_key": repo.ID,
+	}
+	if repo.RepoSlug != "" {
+		metadata["repo_slug"] = repo.RepoSlug
+	}
+	if repo.RemoteURL != "" {
+		metadata["remote_url"] = repo.RemoteURL
+	}
+	if repo.LocalPath != "" {
+		metadata["local_path"] = repo.LocalPath
+	}
+
+	scopeID := scope.GitRepositoryScopePrefix + repo.ID
+	scopeKind := scope.KindRepository
+	if ref != "" {
+		scopeID = scopeID + "@" + ref
+		scopeKind = scope.KindRepositoryRef
+		metadata["ref"] = ref
+	}
+
+	return scope.IngestionScope{
+		ScopeID:       scopeID,
+		SourceSystem:  "git",
+		ScopeKind:     scopeKind,
+		CollectorKind: scope.CollectorGit,
+		PartitionKey:  repo.ID,
+		Metadata:      metadata,
+	}
+}
+
+func buildGeneration(
+	scopeID string,
+	sourceRunID string,
+	repoPath string,
+	observedAt time.Time,
+	freshnessHint string,
+	sourceCommitSHA string,
+	isDelta bool,
+) scope.ScopeGeneration {
+	return scope.ScopeGeneration{
+		GenerationID: facts.StableID(
+			"GitRepositorySnapshot",
+			map[string]any{
+				"repo_path":     repoPath,
+				"source_run_id": sourceRunID,
+			},
+		),
+		ScopeID:         scopeID,
+		ObservedAt:      observedAt,
+		IngestedAt:      observedAt,
+		Status:          scope.GenerationStatusPending,
+		TriggerKind:     scope.TriggerKindSnapshot,
+		FreshnessHint:   freshnessHint,
+		SourceCommitSHA: sourceCommitSHA,
+		IsDelta:         isDelta,
+	}
 }
