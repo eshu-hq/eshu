@@ -195,3 +195,49 @@ func TestScanFileASTBlockersPositiveAndNegative(t *testing.T) {
 		})
 	}
 }
+
+func TestUnmodeledRouterPrefixesIndividuallyPinned(t *testing.T) {
+	t.Parallel()
+
+	pinnedImports := []string{
+		"net/rpc",
+		"connectrpc.com/connect",
+		"github.com/gorilla/mux",
+		"github.com/gorilla/rpc",
+		"github.com/julienschmidt/httprouter",
+		"github.com/valyala/fasthttp",
+		"github.com/go-kit/kit",
+		"github.com/urfave/cli/v2",
+		"google.golang.org/grpc",
+		"go.uber.org/fx",
+		"go.uber.org/dig",
+		"github.com/google/wire",
+		"github.com/hibiken/asynq",
+		"go.temporal.io/sdk/worker",
+		"github.com/99designs/gqlgen/graphql",
+		"github.com/jmoiron/sqlx",
+		"gorm.io/gorm",
+		"entgo.io/ent",
+		"github.com/uptrace/bun",
+		"github.com/georgysavva/scany/v2/pgxscan",
+		"github.com/go-playground/validator/v10",
+		"github.com/mitchellh/mapstructure",
+		"github.com/spf13/viper",
+		"github.com/kelseyhightower/envconfig",
+		"github.com/caarlos0/env/v11",
+	}
+	if len(pinnedImports) != len(unmodeledRouterPrefixes) {
+		t.Fatalf("pinnedImports len = %d, want %d (keep every unmodeledRouterPrefixes entry individually pinned)",
+			len(pinnedImports), len(unmodeledRouterPrefixes))
+	}
+	for _, imp := range pinnedImports {
+		t.Run(imp, func(t *testing.T) {
+			t.Parallel()
+			src := "package p\n\nimport _ \"" + imp + "\"\n"
+			scan := ScanFileAST("pkg/single.go", []byte(src))
+			if !hasBlockerKind(scan.Blockers, BlockerUnmodeledRouter) {
+				t.Fatalf("import %q did not emit %s; blockers=%+v", imp, BlockerUnmodeledRouter, scan.Blockers)
+			}
+		})
+	}
+}
