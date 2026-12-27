@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package localgraph provides a pure-Go (CGO_ENABLED=0) embedded SQLite local
-// code-graph store and O(changed files) incremental indexer keyed by git
-// common-dir and worktree root under the eshulocal data root.
+// Package localgraph provides an embedded SQLite local code-graph store and
+// O(changed files) incremental indexer keyed by git common-dir and worktree
+// root under the eshulocal data root. Go files always use pure-Go go/ast;
+// non-Go languages use direct go-tree-sitter AST extraction under CGO_ENABLED=1
+// and fall back to the pure-Go lexical extractor under CGO_ENABLED=0.
 package localgraph

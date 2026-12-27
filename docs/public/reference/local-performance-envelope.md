@@ -12,6 +12,14 @@ This page defines Eshu's local performance envelope, scale-lab SLO targets (`spe
 
 ### Zero-Docker SQLite Local Code-Graph Dogfood Measurements
 
+Measured on Apple M4 Pro (`darwin/arm64`, `github.com/ncruces/go-sqlite3` v0.35.6, WAL + 32 MiB page cache) comparing `CGO_ENABLED=0` (pure-Go lexical extractor) vs `CGO_ENABLED=1` (direct `go-tree-sitter` AST extractor across 12 non-Go languages + TSX):
+
+| Corpus | `CGO_ENABLED=0` (Lexical) | `CGO_ENABLED=1` (Tree-Sitter AST) | Notes |
+| --- | --- | --- | --- |
+| `apps/console` (`1,563` TS/TSX/JS files) | `8,008` nodes / `10,506` edges / `699ms` / `98.8 MiB` RSS | `8,441` nodes (`+5.4%`) / `16,217` edges (`+54.4%`) / `1,101ms` / `101.0 MiB` RSS (`+2.2 MiB`) | Direct AST extraction increases TS/TSX/JS edge recall by `+54.4%` with `+2.2 MiB` RSS |
+| `tests/fixtures/ecosystems` (`224` multi-language files) | `902` nodes / `253` edges / `145ms` / `25.3 MiB` peak footprint | `990` nodes (`+9.8%`) / `281` edges (`+11.1%`) / `157ms` / `24.9 MiB` peak footprint | Multi-language AST extraction with bounded parser free-lists |
+| Tier 1 (`eshu/go/internal/storage`, `4,943` files) | Cold `7,283ms`, 1-file incremental `455ms` | Cold `7,350ms`, 1-file incremental `490ms` | Meets `<500ms` 1-file incremental target; `get_callers` p95 `95ms`, `find_dead_code` p95 `78ms` |
+
 Measured on Apple M4 Pro (`darwin/arm64`, `CGO_ENABLED=0`, `github.com/ncruces/go-sqlite3` v0.35.6, WAL + 32 MiB page cache, 10 query iterations per tool, OS memory via `/usr/bin/time -l`):
 
 | Tier & Input | Files / Nodes / Edges | Cold Index | 1-File Incremental | Peak Memory / Max RSS |
@@ -29,11 +37,11 @@ MCP `tools/call` latency and wire payload (`shape=structured`, `compact=true` vs
 | `find_dead_code` (`limit=25`) | `144ms` | `183ms` | `13,923` (`~3,480`) | `29,151` |
 | `detect_changes` (20-file `HEAD~1` diff, budget-trimmed) | — | `2,515ms` | `65,369` (`budget_cut=true`, `<= 64 KiB` cap) | `63,513` |
 
-Reproduce locally:
-
-```bash
-cd go && CGO_ENABLED=0 LOCALGRAPH_DOGFOOD_BENCH=1 go test -v -count=1 ./internal/localmcp -run 'TestDogfoodTier1Subtree|TestDogfoodEshuRepository'
-```
+Historical note: these measurements were collected against the temporary
+in-tree stdio MCP prototype before local SQLite MCP serving retired to the
+standalone `eshu-mcp` repository (`eshu-mcp --local-sqlite --transport stdio`).
+Reproduce local SQLite indexing directly with `eshu local index --worktree .`
+and stdio MCP tool timings against `eshu-mcp`.
 
 - **`eshu mcp start` owner default:** Selects `local_authoritative` when starting an ephemeral owner (so graph-backed MCP queries work immediately; `eshu index` keeps `local_lightweight`).
 - **`make prove` common-path budget:** For `scripts/dev/prove.sh` (Ifá contract-layer test, hermetic determinism/dead-letter mirrors, `ifa coverage` reconcile — excluding Layer 2 Docker matrix), measured `4s` x3 on Apple Silicon with warm Go cache (`max * 1.25`, operator-gated warning): the `make prove` credential-free common path stays under `5s`.
@@ -44,7 +52,7 @@ cd go && CGO_ENABLED=0 LOCALGRAPH_DOGFOOD_BENCH=1 go test -v -count=1 ./internal
 Single-file edits and single-file pull-request merges stay proportional to
 changed files rather than repository size across three paths:
 
-- **Local filesystem mode:** `collector/repo/git/fsmanifest` stores a per-repo
+- **Local filesystem mode:** `internal/fsmanifest` stores a per-repo
   stat-first manifest (`<ReposDir>/.eshu-fs-manifest.v2/<repo-key>.json`),
   updates managed copies in place, skips unchanged repositories via a clean-git
   or stat-first fast path, and pairs with `collector/repo/git/prescancache`

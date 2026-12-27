@@ -93,7 +93,7 @@ func (s *Store) applyIndexChanges(
 	isColdOrFull bool,
 ) (incrementalTxResult, error) {
 	if len(changed) <= parseBatchSize {
-		parsed, goCnt, lexCnt, err := parseChangedFilesParallel(ctx, changed, workers)
+		parsed, counts, err := parseChangedFilesParallel(ctx, changed, workers)
 		if err != nil {
 			return incrementalTxResult{}, fmt.Errorf("parse changed files: %w", err)
 		}
@@ -103,7 +103,7 @@ func (s *Store) applyIndexChanges(
 			res, txErr = s.applyParsedSingleTx(
 				ctx, tx, id, headSHA, indexedAt, cleanTree,
 				deletedPaths, changed, parsed, changedModules,
-				goCnt, lexCnt, isColdOrFull,
+				counts, isColdOrFull,
 			)
 			return txErr
 		})
@@ -167,18 +167,19 @@ func (s *Store) applyMultiBatchIndex(
 		return incrementalTxResult{}, err
 	}
 
-	var goASTTotal, lexicalTotal int64
+	var totalCounts extractorCounts
 	for start := 0; start < len(changed); start += parseBatchSize {
 		end := min(len(changed), start+parseBatchSize)
 		batch := changed[start:end]
 
 		// Parse strictly outside any SQLite write transaction.
-		parsed, goCnt, lexCnt, parseErr := parseChangedFilesParallel(ctx, batch, workers)
+		parsed, batchCounts, parseErr := parseChangedFilesParallel(ctx, batch, workers)
 		if parseErr != nil {
 			return incrementalTxResult{}, fmt.Errorf("parse file batch: %w", parseErr)
 		}
-		goASTTotal += goCnt
-		lexicalTotal += lexCnt
+		totalCounts.goAST += batchCounts.goAST
+		totalCounts.treeSitter += batchCounts.treeSitter
+		totalCounts.lexical += batchCounts.lexical
 
 		batchPaths := make([]string, len(batch))
 		for i, f := range batch {
@@ -212,8 +213,7 @@ func (s *Store) applyMultiBatchIndex(
 	}
 
 	var res incrementalTxResult
-	res.goASTCount = goASTTotal
-	res.lexicalCount = lexicalTotal
+	res.counts = totalCounts
 
 	err := s.runWriteTxWithRetry(ctx, "finalize batch index tx", func(tx *sql.Tx) error {
 		var affectedCallers []string

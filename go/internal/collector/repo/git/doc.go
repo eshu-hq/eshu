@@ -15,8 +15,9 @@
 // import cycle, so they cannot be split further without a dependency-inversion
 // The leaf emitters that CAN stand alone —
 // docs, observability, codeowners, submodule, catalog, tfstate, image,
-// deadline, fsmanifest, and prescancache —
-// are nested subpackages, with everything they share below them in model.
+// deadline, and prescancache —
+// are nested subpackages, with everything they share below them in model
+// (filesystem manifests are shared via internal/fsmanifest).
 //
 // Snapshot input shape is this package's contract. Git-backed selection captures
 // source-observed branch/ref heads so downstream query routes can expose branch
@@ -39,13 +40,14 @@
 // (delta_exceeds_base_half) and a 32-hop chain cap checked through the optional
 // DeltaChainDepthResolver interface (delta_chain_depth_exceeded).
 //
-// Filesystem-mode selection uses per-repository atomic manifests in fsmanifest
-// (stat-first diffing, clean-git fast path, in-place managed copy, and shard-0
-// discovered-repository tracking) to emit incremental deltas and skip unchanged
-// repositories instead of wiping and re-copying the workspace. Snapshot
-// pre-scan reuses prescancache to re-scan only changed files (and Go packages
-// whose InterfaceReturnsDigest changed) on delta snapshots while falling back
-// to a full pre-scan on cache miss or key mismatch.
+// Filesystem-mode selection uses per-repository atomic manifests in
+// internal/fsmanifest (stat-first diffing, clean-git fast path, in-place
+// managed copy, and shard-0 discovered-repository tracking) to emit
+// incremental deltas and skip unchanged repositories instead of wiping and
+// re-copying the workspace. Snapshot pre-scan reuses prescancache to re-scan
+// only changed files (and Go packages whose InterfaceReturnsDigest changed)
+// on delta snapshots while falling back to a full pre-scan on cache miss or
+// key mismatch.
 //
 // The periodic reconciliation sweep also forces a full snapshot for a scope
 // with #7389 uncovered projection writers (reason graph_dirty), subject only to

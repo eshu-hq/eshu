@@ -78,10 +78,17 @@ The parent-environment seam is not here: this package reads it through
 
 `internal/eshulocal` (workspace layout, owner lock and record, embedded
 Postgres), `internal/apicontract` (profile and graph-backend parsing),
-`internal/graph` and `internal/graphschemacompat` (Neo4j graph schema bootstrap
-and its applied marker), `internal/storage/postgres` (bootstrap definitions,
-content-search indexes, IaC reachability materialization), `internal/status`
-(the progress report), `internal/buildinfo`, and `internal/cpubudget`.
+`internal/fsrepodiscovery` (pure-stdlib filesystem repository discovery for
+deferred content-search index projector counts), `internal/graph` and
+`internal/graphschemacompat` (Neo4j graph schema bootstrap and its applied
+marker), `internal/storage/postgres` (bootstrap definitions, content-search
+indexes, IaC reachability materialization), `internal/status` (the progress
+report), `internal/buildinfo`, and `internal/cpubudget`.
+
+This package stays pure-Go under `CGO_ENABLED=0` and imports zero packages
+under `internal/collector` or `internal/parser` (pinned by
+`pure_go_boundary_test.go` and the `localsupervisor-no-collector` depguard
+rule).
 
 ## Telemetry
 

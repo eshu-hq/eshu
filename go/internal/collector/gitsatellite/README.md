@@ -24,7 +24,8 @@ pure-Go (`CGO_ENABLED=0`) with zero `internal/parser`, `tree-sitter`, or
   `contentpolicy.DefaultContentStorePathPatternDigest`.
 - **Streaming collection**: `Client.StreamRepository(ctx, req)` spawns
   `<binary> collect`, sends one JSON `collector.Request` over stdin (including
-  optional credentials and W3C `traceparent`/`tracestate`), validates every
+  `delta_incremental`, `repos_dir` for `.eshu-prescan-cache` reuse, optional
+  credentials, and W3C `traceparent`/`tracestate`), validates every
   fact and status frame incrementally through `collector.StreamValidator` and
   `stream.ReadOptions.ExpectedClaim`, converts facts via
   `factenvelope.InternalFromSDKFact`, and emits them directly onto

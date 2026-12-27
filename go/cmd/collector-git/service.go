@@ -45,6 +45,7 @@ func buildCollectorService(
 
 	snapshotOptions := githost.SatelliteOptions{
 		BinaryPath:       gitsatellite.ResolveBinaryPath(getenv),
+		ReposDir:         config.ReposDir,
 		SCIP:             githost.LoadSnapshotSCIPConfig(getenv),
 		ParseWorkers:     config.ParseWorkers,
 		DiscoveryOptions: discoveryOptions,

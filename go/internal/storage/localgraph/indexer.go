@@ -39,8 +39,15 @@ type discoveredFile struct {
 
 type indexedFileStat struct {
 	ContentHash string
+	Extractor   string
 	SizeBytes   int64
 	MtimeNS     int64
+}
+
+type extractorCounts struct {
+	goAST      int64
+	treeSitter int64
+	lexical    int64
 }
 
 // IndexWorktree performs an O(changed files) incremental (or full) index pass
@@ -93,7 +100,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	effectiveFull := opts.Full || inProgress
 
 	changed, deleted, unchanged, hashSkipped, err := hashAndPartitionFiles(
-		ctx, discovered, existingStats, effectiveFull, workers, started,
+		ctx, discovered, existingStats, effectiveFull, true, workers, started,
 	)
 	if err != nil {
 		return IndexStats{}, err
@@ -122,7 +129,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 		}
 		stats.Duration = time.Since(started)
 		stats.DurationMS = stats.Duration.Milliseconds()
-		s.recordIndexMetrics(stats, 0, 0)
+		s.recordIndexMetrics(stats, extractorCounts{})
 		return stats, nil
 	}
 
@@ -141,13 +148,16 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	stats.Duration = time.Since(started)
 	stats.DurationMS = stats.Duration.Milliseconds()
 
-	s.recordIndexMetrics(stats, txRes.goASTCount, txRes.lexicalCount)
+	s.recordIndexMetrics(stats, txRes.counts)
 	s.logger.Info(
 		"localgraph index complete",
 		"worktree_id", stats.WorktreeID,
 		"files_indexed", stats.FilesIndexed,
 		"files_skipped", stats.FilesSkipped,
 		"files_deleted", stats.FilesDeleted,
+		"go_ast_files", txRes.counts.goAST,
+		"tree_sitter_files", txRes.counts.treeSitter,
+		"lexical_files", txRes.counts.lexical,
 		"affected_files", stats.AffectedFiles,
 		"nodes_total", stats.NodesTotal,
 		"edges_total", stats.EdgesTotal,
@@ -231,6 +241,7 @@ func hashAndPartitionFiles(
 	discovered []discoveredFile,
 	existing map[string]indexedFileStat,
 	full bool,
+	reparseOnExtractorChange bool,
 	workers int,
 	now time.Time,
 ) (changed []discoveredFile, deleted []string, unchanged []string, hashSkipped int, err error) {
@@ -241,7 +252,8 @@ func hashAndPartitionFiles(
 		f := &discovered[i]
 		seen[f.RelPath] = struct{}{}
 		prev, ok := existing[f.RelPath]
-		if !full && ok && prev.MtimeNS > 0 && prev.SizeBytes == f.SizeBytes && prev.MtimeNS == f.MtimeNS {
+		extractorChanged := reparseOnExtractorChange && ok && prev.Extractor != f.Extractor
+		if !full && ok && !extractorChanged && prev.MtimeNS > 0 && prev.SizeBytes == f.SizeBytes && prev.MtimeNS == f.MtimeNS {
 			mtime := time.Unix(0, f.MtimeNS)
 			if now.Sub(mtime) >= racyGitWindow {
 				f.ContentHash = prev.ContentHash
@@ -264,7 +276,8 @@ func hashAndPartitionFiles(
 			}
 			f := discovered[idx]
 			prev, ok := existing[f.RelPath]
-			if full || !ok || prev.ContentHash != f.ContentHash {
+			extractorChanged := reparseOnExtractorChange && ok && prev.Extractor != f.Extractor
+			if full || !ok || prev.ContentHash != f.ContentHash || extractorChanged {
 				changed = append(changed, f)
 			} else {
 				unchanged = append(unchanged, f.RelPath)
@@ -313,9 +326,9 @@ func parseChangedFilesParallel(
 	ctx context.Context,
 	changed []discoveredFile,
 	workers int,
-) ([]extractedFile, int64, int64, error) {
+) ([]extractedFile, extractorCounts, error) {
 	if len(changed) == 0 {
-		return nil, 0, 0, nil
+		return nil, extractorCounts{}, nil
 	}
 	if workers > len(changed) {
 		workers = len(changed)
@@ -356,24 +369,27 @@ func parseChangedFilesParallel(
 	}
 	wg.Wait()
 
-	var goASTCount, lexicalCount int64
+	var counts extractorCounts
 	for i, err := range errs {
 		if err != nil {
-			return nil, 0, 0, err
+			return nil, extractorCounts{}, err
 		}
-		if results[i].Extractor == ExtractorGoAST {
-			goASTCount++
-		} else {
-			lexicalCount++
+		switch results[i].Extractor {
+		case ExtractorGoAST:
+			counts.goAST++
+		case ExtractorTreeSitter:
+			counts.treeSitter++
+		default:
+			counts.lexical++
 		}
 	}
-	return results, goASTCount, lexicalCount, nil
+	return results, counts, nil
 }
 
 func (s *Store) loadIndexedFileStats(ctx context.Context, worktreeID string) (map[string]indexedFileStat, error) {
 	rows, err := s.reader.QueryContext(
 		ctx,
-		`SELECT path, content_hash, size_bytes, mtime_ns FROM files WHERE worktree_id = ?`,
+		`SELECT path, content_hash, extractor, size_bytes, mtime_ns FROM files WHERE worktree_id = ?`,
 		worktreeID,
 	)
 	if err != nil {
@@ -387,7 +403,7 @@ func (s *Store) loadIndexedFileStats(ctx context.Context, worktreeID string) (ma
 	for rows.Next() {
 		var p string
 		var st indexedFileStat
-		if scanErr := rows.Scan(&p, &st.ContentHash, &st.SizeBytes, &st.MtimeNS); scanErr != nil {
+		if scanErr := rows.Scan(&p, &st.ContentHash, &st.Extractor, &st.SizeBytes, &st.MtimeNS); scanErr != nil {
 			return nil, s.wrapDBErr("scan indexed file stat", scanErr)
 		}
 		out[p] = st
@@ -433,16 +449,19 @@ func (s *Store) countGraphTotals(ctx context.Context, worktreeID string) (nodes 
 	return nodes, edges, nil
 }
 
-func (s *Store) recordIndexMetrics(stats IndexStats, goASTCount, lexicalCount int64) {
+func (s *Store) recordIndexMetrics(stats IndexStats, counts extractorCounts) {
 	s.indexRuns.Add(1)
 	s.filesIndexed.Add(int64(stats.FilesIndexed))
 	s.filesSkipped.Add(int64(stats.FilesSkipped))
 	s.filesDeleted.Add(int64(stats.FilesDeleted))
 	s.lastIndexMS.Store(stats.DurationMS)
-	if goASTCount > 0 {
-		s.goASTFiles.Add(goASTCount)
+	if counts.goAST > 0 {
+		s.goASTFiles.Add(counts.goAST)
 	}
-	if lexicalCount > 0 {
-		s.lexicalFiles.Add(lexicalCount)
+	if counts.treeSitter > 0 {
+		s.treeSitterFiles.Add(counts.treeSitter)
+	}
+	if counts.lexical > 0 {
+		s.lexicalFiles.Add(counts.lexical)
 	}
 }

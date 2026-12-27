@@ -75,13 +75,15 @@ Core-only bootstrap and repair commands remain in `eshu` because they directly
 operate core-owned schema and recovery state. They are utilities of the retained
 core, not independently released services.
 
-**Local zero-Docker stdio adapter (core, temporary exception to `#13258`):**
-`go/internal/localmcp` provides a stdio-only JSON-RPC adapter in `eshu` strictly
-for the single-machine embedded SQLite code-graph mode (`eshu local mcp`). It
-opens no HTTP or socket listener, dispatches only `go/internal/localgraphquery`
-local tools, proxies no hosted tool, and is enforced by an import-allowlist
-invariant test. **Retirement trigger:** retire `go/internal/localmcp` from core
-once `eshu-mcp` can serve the embedded local SQLite backend directly.
+**Local zero-Docker stdio adapter (retired to `eshu-mcp`):**
+The temporary `#13258` core exception (`localmcp`) has been retired and deleted
+from `eshu` (enforced by `TestInternalMCPRetired` in
+`go/internal/invariants/structure_test.go`). Local embedded SQLite MCP serving
+now lives in `eshu-mcp` (`eshu-mcp --transport stdio --local-sqlite`), while
+`eshu local mcp` acts as a thin stdio exec-delegation bridge resolving
+`ESHU_MCP_BIN` or `eshu-mcp` from `PATH` and forwarding
+`ESHU_LOCAL_INDEXER_BIN`. Stdlib-only git hook management and client snippet
+generation stay in `go/internal/localhooks`.
 
 ## Collector repositories
 

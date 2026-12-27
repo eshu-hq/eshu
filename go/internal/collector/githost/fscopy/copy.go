@@ -5,13 +5,12 @@ package fscopy
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/fsmanifest"
 )
 
 // SyncConfig carries the filesystem-mode workspace paths and options for SyncRepositories.
@@ -20,6 +19,7 @@ type SyncConfig struct {
 	FilesystemRoot   string
 	FilesystemDirect bool
 	ForceReindex     bool
+	RepoShardIndex   int
 	CheckoutName     func(repoID string) (string, error)
 }
 
@@ -35,102 +35,14 @@ func CanonicalLocalPath(localPath string) string {
 	return absolutePath
 }
 
-// SyncSelection captures the managed paths and copy-bound commit identities
-// selected during one filesystem synchronization cycle.
+// SyncSelection captures the managed paths, incremental deltas, copy-bound
+// commit identities, and pending manifests selected during one filesystem sync.
 type SyncSelection struct {
 	SelectedRepoPaths         []string
+	DeltaByRepoPath           map[string]Delta
 	SourceCommitSHAByRepoPath map[string]string
+	PendingManifestByRepoPath map[string]fsmanifest.RepoManifest
 	CorpusChanged             bool
-}
-
-// SyncRepositories materializes the selected filesystem repositories
-// for one collector cycle and reports whether the on-disk corpus changed.
-//
-// The returned bool is the full-corpus changed signal: it is true whenever the
-// FilesystemRoot fingerprint differs from the stored manifest (a new or mutated
-// corpus) and false on an unchanged re-poll. The signal is a property of the
-// whole FilesystemRoot, NOT of the per-shard repositoryIDs subset — fingerprint
-// is computed over the entire root, so every shard observes the same value. This
-// lets the basename-collision diagnostic fire on the designated emitter shard
-// even when that shard owns none of the changed repositoryIDs (issue #3700 P2).
-//
-// selectedPaths is the per-shard set of materialized repo paths and may be empty
-// for a shard that owns no repositoryIDs even when changed is true.
-func SyncRepositories(
-	ctx context.Context,
-	config SyncConfig,
-	repositoryIDs []string,
-) (SyncSelection, error) {
-	if strings.TrimSpace(config.FilesystemRoot) == "" {
-		return SyncSelection{}, fmt.Errorf("filesystem source mode requires ESHU_FILESYSTEM_ROOT")
-	}
-	currentManifest, err := FingerprintTree(config.FilesystemRoot)
-	if err != nil {
-		return SyncSelection{}, err
-	}
-	manifestPath := filepath.Join(config.ReposDir, ".eshu-fixture-manifest")
-	previousManifest, err := os.ReadFile(manifestPath) // #nosec G304 -- reads internal fixture-manifest file at a path derived from config.ReposDir, not user-supplied input
-	if err == nil && strings.TrimSpace(string(previousManifest)) == currentManifest && !config.ForceReindex {
-		return SyncSelection{}, nil
-	}
-	if err != nil && !os.IsNotExist(err) {
-		return SyncSelection{}, fmt.Errorf("read filesystem manifest: %w", err)
-	}
-
-	if err := os.MkdirAll(config.ReposDir, 0o750); err != nil { // #nosec G301 -- internal repos workspace directory
-		return SyncSelection{}, fmt.Errorf("create repos dir %q: %w", config.ReposDir, err)
-	}
-	if config.FilesystemDirect {
-		selectedPaths := make([]string, 0, len(repositoryIDs))
-		for _, repoID := range repositoryIDs {
-			if err := ctx.Err(); err != nil {
-				return SyncSelection{}, fmt.Errorf("sync filesystem direct canceled: %w", err)
-			}
-			sourcePath, _, err := RepoPaths(config, repoID)
-			if err != nil {
-				return SyncSelection{}, err
-			}
-			selectedPaths = append(selectedPaths, sourcePath)
-		}
-		if err := os.WriteFile(manifestPath, []byte(currentManifest), 0o600); err != nil { // #nosec G306 -- internal manifest file, owner-only access is correct
-			return SyncSelection{}, fmt.Errorf("write filesystem manifest: %w", err)
-		}
-		return SyncSelection{SelectedRepoPaths: selectedPaths, CorpusChanged: true}, nil
-	}
-	if err := CleanManagedWorkspace(config.ReposDir); err != nil {
-		return SyncSelection{}, err
-	}
-
-	selectedPaths := make([]string, 0, len(repositoryIDs))
-	copyBoundCommits := make(map[string]string, len(repositoryIDs))
-	for _, repoID := range repositoryIDs {
-		if err := ctx.Err(); err != nil {
-			return SyncSelection{}, fmt.Errorf("sync filesystem copy canceled: %w", err)
-		}
-		sourcePath, targetPath, err := RepoPaths(config, repoID)
-		if err != nil {
-			return SyncSelection{}, err
-		}
-		beforeCopyCommit := CleanWorktreeCommitSHA(ctx, sourcePath)
-		expectation := loadManagedCopyCommitExpectation(ctx, sourcePath, beforeCopyCommit)
-		copyMatchesCommit, err := copyRepositoryTreeFn(ctx, sourcePath, targetPath, expectation)
-		if err != nil {
-			return SyncSelection{}, fmt.Errorf("copy filesystem repository %q: %w", repoID, err)
-		}
-		if expectation != nil && copyMatchesCommit {
-			copyBoundCommits[CanonicalLocalPath(targetPath)] = beforeCopyCommit
-		}
-		selectedPaths = append(selectedPaths, targetPath)
-	}
-
-	if err := os.WriteFile(manifestPath, []byte(currentManifest), 0o600); err != nil { // #nosec G306 -- internal manifest file, owner-only access is correct
-		return SyncSelection{}, fmt.Errorf("write filesystem manifest: %w", err)
-	}
-	return SyncSelection{
-		SelectedRepoPaths:         selectedPaths,
-		SourceCommitSHAByRepoPath: copyBoundCommits,
-		CorpusChanged:             true,
-	}, nil
 }
 
 // RepoPaths resolves the source and managed target paths for one filesystem repository ID.
@@ -156,98 +68,6 @@ func RepoPaths(
 	sourcePath := filepath.Join(config.FilesystemRoot, filepath.FromSlash(repoID))
 	targetPath := filepath.Join(config.ReposDir, filepath.FromSlash(checkoutName))
 	return sourcePath, targetPath, nil
-}
-
-// FingerprintTree computes a deterministic content-metadata digest of root for change detection.
-func FingerprintTree(root string) (string, error) {
-	root, err := filepath.Abs(root)
-	if err != nil {
-		return "", fmt.Errorf("resolve fingerprint root %q: %w", root, err)
-	}
-
-	files := make([]string, 0)
-	ignoreCaches := newCollectorIgnoreCaches()
-	// A resolver that resolves nearest git roots but never asks which files git
-	// tracks. The fingerprint needs the same nearest-root ignore scope the
-	// managed copy uses (#5667) — otherwise the copy keeps a nested file the
-	// fingerprint ignores, editing only that file leaves the fingerprint
-	// unchanged, and syncFilesystemRepositories skips the recopy, leaving the
-	// copy and the emitted generation stale.
-	//
-	// It must NOT resolve tracked sets: fingerprintTree runs on every poll, and
-	// spawning `git ls-files` per nested root on a polling path is the cost this
-	// function has always avoided. resolve reports an empty set as RESOLVED
-	// rather than unavailable, which keeps the previous behaviour — a gitignore
-	// match skips, because nothing is tracked — while only the ROOT the match is
-	// evaluated against changes.
-	//
-	// Reporting it as unavailable instead would fire
-	// warnGitTrackedFilesUnavailable for every nested root on every poll, which
-	// is a false alarm: git is available, this path simply does not ask it.
-	ignoreCaches.tracked = &collectorTrackedResolver{
-		resolve:   func(string) (map[string]struct{}, bool) { return nil, true },
-		walkRoot:  root,
-		rootByDir: make(map[string]string),
-		setByRoot: make(map[string]map[string]struct{}),
-	}
-	if err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			// Skip entries we cannot read (permission denied, etc.)
-			if entry != nil && entry.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if path == root {
-			return nil
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return fmt.Errorf("relative fingerprint path %q: %w", path, err)
-		}
-		rel = filepath.ToSlash(filepath.Clean(rel))
-		name := entry.Name()
-		// Ignore-control files affect the next collection shape and must
-		// participate in the manifest even though normal hidden files do not.
-		if isCollectorIgnoreControlFile(name) {
-			if !entry.IsDir() {
-				files = append(files, path)
-			}
-			return nil
-		}
-		if shouldSkipFilesystemEntry(root, path, rel, name, entry.IsDir(), ignoreCaches) {
-			if entry.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			return nil
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		files = append(files, path)
-		return nil
-	}); err != nil {
-		return "", fmt.Errorf("walk fingerprint root %q: %w", root, err)
-	}
-	sort.Strings(files)
-
-	digest := sha256.New()
-	for _, filePath := range files {
-		rel, err := filepath.Rel(root, filePath)
-		if err != nil {
-			continue
-		}
-		info, err := os.Stat(filePath)
-		if err != nil {
-			continue
-		}
-		_, _ = digest.Write([]byte(filepath.ToSlash(rel)))
-		_, _ = fmt.Fprintf(digest, "%d:%d", info.ModTime().UnixNano(), info.Size())
-	}
-	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
 func copyRepositoryTreeWithExpectation(

@@ -58,15 +58,16 @@ func (s *Service) findSymbol(
 	for _, item := range items {
 		evidence.add(item.Extractor)
 	}
-	basis := evidence.basis(status.Extractors)
+	effective := evidence.effective(status.Extractors)
+	basis := effective.basis(nil)
 
 	level := apicontract.TruthLevelDerived
 	if isFreshnessStaleOrUnavailable(freshness.State) {
 		level = apicontract.TruthLevelFallback
-	} else if s.cfg.GoASTExactProven && basis == apicontract.TruthBasisSemanticFacts && (len(items) == 0 || evidence.allGoAST()) {
+	} else if s.cfg.GoASTExactProven && basis == apicontract.TruthBasisSemanticFacts && effective.allGoAST() {
 		level = apicontract.TruthLevelExact
 	}
-	reason := describeSymbolBasis(basis, level == apicontract.TruthLevelExact) + freshnessReasonSuffix(freshness)
+	reason := describeSymbolBasis(basis, effective, level == apicontract.TruthLevelExact) + freshnessReasonSuffix(freshness)
 	truth := newTruthEnvelope(ToolFindSymbol, level, basis, freshness, reason)
 
 	nextOff, truncated := nextOffsetPtr(normalized.Offset, len(items), total)
@@ -205,7 +206,8 @@ func (s *Service) runTraversal(
 	for _, h := range hits {
 		evidence.add(h.Symbol.Extractor)
 	}
-	basis := evidence.basis(status.Extractors)
+	effective := evidence.effective(status.Extractors)
+	basis := effective.basis(nil)
 	level := apicontract.TruthLevelDerived
 	if isFreshnessStaleOrUnavailable(freshness.State) {
 		level = apicontract.TruthLevelFallback
@@ -213,7 +215,7 @@ func (s *Service) runTraversal(
 	reason := fmt.Sprintf(
 		"%s traversal derived from %s%s",
 		direction,
-		describeCallGraphBasis(basis),
+		describeCallGraphBasis(basis, effective),
 		freshnessReasonSuffix(freshness),
 	)
 	truth := newTruthEnvelope(toolName, level, basis, freshness, reason)

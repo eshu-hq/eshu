@@ -19,6 +19,10 @@
 //     dry-run planning
 //   - local graph sidecar and supervisor lifecycle (`graph logs|start|status|stop`,
 //     `watch` / `w`, hidden `local-host watch|mcp-stdio|handshake|session|bootstrap-index`)
+//   - local SQLite code-graph utilities (`local index` over
+//     `internal/storage/localgraph`, `local mcp` delegating stdio serving to
+//     `eshu-mcp --transport stdio --local-sqlite`, and `local hooks
+//     install|snippet` over `internal/localhooks`)
 //   - core runtime and bootstrap launchers (`index` execing `eshu-bootstrap-index`,
 //     `mcp start` attaching stdio/HTTP MCP transports to the active local owner
 //     or execing `eshu-mcp-server`, `api start`, and `serve start` execing

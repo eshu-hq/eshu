@@ -108,6 +108,9 @@ func snapshotFreshnessHintForVersion(snapshot RepositorySnapshot, contentVersion
 		// either side is a different observation (ruling a9-120).
 		writeFreshnessHashf(h, "delta_baseline=%s\n", snapshot.DeltaBaselineCommitSHA)
 		writeFreshnessHashf(h, "delta_union_base=%s\n", snapshot.DeltaUnionBaseCommitSHA)
+		if snapshot.DeltaIncremental {
+			writeFreshnessHashf(h, "delta_incremental=%t\n", snapshot.DeltaIncremental)
+		}
 	}
 	for _, relativePath := range snapshot.DeltaRelativePaths {
 		writeFreshnessHashf(h, "delta_path:%s\n", relativePath)

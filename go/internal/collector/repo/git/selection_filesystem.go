@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/fsmanifest"
+	"github.com/eshu-hq/eshu/go/internal/fsmanifest"
 )
 
 // FilesystemSyncSelection captures the managed paths, per-repo deltas, and

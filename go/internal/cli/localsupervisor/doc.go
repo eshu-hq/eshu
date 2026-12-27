@@ -36,7 +36,9 @@
 // local_authoritative targets Neo4j (the only supported graph backend), resets
 // per-run Postgres and repo-cache state, applies the Neo4j graph schema, and
 // runs the reducer plus two one-shot finalizers that wait for the first queue
-// drain (deferred content-search indexes and IaC reachability materialization).
+// drain (deferred content-search indexes, which count expected projectors via
+// the stdlib-only internal/fsrepodiscovery package so localsupervisor stays
+// decoupled from internal/collector, and IaC reachability materialization).
 // Eshu does not embed or spawn a managed graph binary; operators run Neo4j
 // externally (for example via Docker Compose) or use local_lightweight.
 //

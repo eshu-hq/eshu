@@ -4,9 +4,8 @@
 
 `go/internal/collector/githost` implements the pure-Go core-host side of Eshu's
 Git repository collector (Arbiter Fork 3). It is wired into `cmd/collector-git`,
-`cmd/ingester`, `cmd/bootstrap-index`, and `cmd/eshu` (via
-`internal/cli/localsupervisor`) so all 12 Eshu core binaries compile with
-`CGO_ENABLED=0` and zero parser/tree-sitter/CGO dependencies.
+`cmd/ingester`, and `cmd/bootstrap-index` so all 12 Eshu core binaries compile
+with `CGO_ENABLED=0` and zero parser/tree-sitter/CGO dependencies.
 
 All parsing, SCIP indexing, content-store redaction, and Git fact generation
 run out-of-process inside `eshu-collector-git-satellite`, invoked over
@@ -19,16 +18,22 @@ run out-of-process inside `eshu-collector-git-satellite`, invoked over
   `NormalizeFilesystemConfigForBootstrap`, `LoadDiscoveryOptionsFromEnv`,
   `LoadSnapshotSCIPConfig`, `LoadEmitDataflowGate`,
   `LoadWebhookTriggerHandoffConfig`.
-- **Repository discovery & selection**: `DiscoverFilesystemRepositoryIDs`,
+- **Repository discovery & selection**: `DiscoverFilesystemRepositoryIDs`
+  (delegates to `internal/fsrepodiscovery`),
   `NativeRepositorySelector` (GitHub App/PAT org listing, GitLab group listing,
   explicit rules, filesystem sync via `githost/fscopy`, sharding, pinned refs,
   basename collision reporting, `repomembership.Observer`).
 - **Webhook handoff & priority**: `WebhookTriggerRepositorySelector`,
   `PriorityRepositorySelector`, sweep-yield probe, selection backpressure
   (`WireSelectionBackpressure`).
-- **Incremental delta & pre-parse skip**: `DeltaBaselineResolver`, cumulative
-  delta resolution, reconcile rotation, reindex watermarks, and host-side
-  `githost/preparse` skip/reproject execution.
+- **Incremental delta & pre-parse skip**: `DeltaBaselineResolver`, optional
+  `DeltaChainDepthResolver` (32-hop `delta_chain_depth_exceeded` cap),
+  incremental `activeCommit..newRef` delta resolution under the 50% cumulative
+  growth valve (`delta_exceeds_base_half`), per-repo `internal/fsmanifest` +
+  `githost/fscopy` incremental filesystem deltas with `OnCommitted` manifest
+  persistence, `DeltaIncremental` + `ReposDir` forwarding to the satellite,
+  reconcile rotation, reindex watermarks, and host-side `githost/preparse`
+  skip/reproject execution.
 - **Streaming orchestration**: `GitSource` runs largest-first two-lane worker
   scheduling (`SnapshotWorkers`, `LargeRepoThreshold`,
   `LargeRepoMaxConcurrent`, `StreamBuffer`), verifies satellite readiness once

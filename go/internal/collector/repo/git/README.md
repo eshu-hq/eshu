@@ -28,7 +28,6 @@ git/                     selection + snapshot + source (the tangled core)
   deadline/              per-command git deadlines for the sync loop (#8052)
   resolve/               per-host curloptResolve address cache (#8092)
   epoch/                 content epoch ledger folded into every freshness hint (#9097)
-  fsmanifest/            per-repo stat-first filesystem manifests for incremental deltas
   prescancache/          per-repo import-map and Go Pass 1/Pass 5 pre-scan cache
 ```
 Imports run one way: `git -> leaf -> model`. No leaf imports `git`.
@@ -200,7 +199,8 @@ against `F`'s `git ls-tree` count), or a chain depth at or above 32 hops
 
 In filesystem mode (`selection_filesystem.go`, `selection_copy_workspace.go`,
 `selection_native.go`), each repository owns an atomic manifest under
-`<ReposDir>/.eshu-fs-manifest.v2/<repo-key>.json` managed by the `fsmanifest`
+`<ReposDir>/.eshu-fs-manifest.v2/<repo-key>.json` managed by
+`go/internal/fsmanifest`
 subpackage (stdlib-only), and shard 0 records the pre-shard discovered
 repository set in `<ReposDir>/.eshu-fs-discovered-repos.v2.json` so
 `CorpusChanged` remains accurate across shards. Clean git checkouts take a fast

@@ -96,14 +96,15 @@ func (s *Service) detectChanges(
 		NextOffset:     nextOff,
 	}
 
-	basis := evidence.basis(status.Extractors)
+	effective := evidence.effective(status.Extractors)
+	basis := effective.basis(nil)
 	level := apicontract.TruthLevelDerived
 	if isFreshnessStaleOrUnavailable(freshness.State) {
 		level = apicontract.TruthLevelFallback
 	}
 	reason := fmt.Sprintf(
 		"git diff changed_files list is exact; call-graph blast radius is derived from %s%s",
-		describeCallGraphBasis(basis),
+		describeCallGraphBasis(basis, effective),
 		freshnessReasonSuffix(freshness),
 	)
 	truth := newTruthEnvelope(ToolDetectChanges, level, basis, freshness, reason)

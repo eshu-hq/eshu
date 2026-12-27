@@ -117,6 +117,9 @@ func buildRequestConfig(ctx context.Context, req CollectRequest) map[string]any 
 	}
 	setNonEmptyString(cfg, "delta_baseline_commit_sha", req.DeltaBaselineCommitSHA)
 	setNonEmptyString(cfg, "delta_union_base_commit_sha", req.DeltaUnionBaseCommitSHA)
+	if req.DeltaIncremental {
+		cfg["delta_incremental"] = true
+	}
 	if req.Reconcile {
 		cfg["reconcile"] = true
 	}

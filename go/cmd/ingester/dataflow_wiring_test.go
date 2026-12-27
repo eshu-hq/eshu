@@ -62,3 +62,12 @@ func TestBuildIngesterCollectorServiceLeavesDataflowOffByDefault(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildIngesterCollectorServiceForwardsReposDir(t *testing.T) {
+	t.Parallel()
+
+	want := t.TempDir()
+	if opts := ingesterSnapshotOptionsForEnv(t, map[string]string{"ESHU_REPOS_DIR": want}); opts.ReposDir != want {
+		t.Fatalf("ReposDir = %q, want %q", opts.ReposDir, want)
+	}
+}
