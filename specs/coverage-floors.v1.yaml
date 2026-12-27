@@ -48,7 +48,7 @@ packages:
   github.com/eshu-hq/eshu/go/cmd/fact-envelope-adapter: 8
   github.com/eshu-hq/eshu/go/cmd/fact-kind-registry: 58
   github.com/eshu-hq/eshu/go/cmd/factschema-diff: 83
-  github.com/eshu-hq/eshu/go/cmd/golden-corpus-gate: 65
+  github.com/eshu-hq/eshu/go/cmd/golden-corpus-gate: 58
   github.com/eshu-hq/eshu/go/cmd/ifa: 70
   github.com/eshu-hq/eshu/go/cmd/ingester: 66
   github.com/eshu-hq/eshu/go/cmd/mock-github: 52
@@ -56,7 +56,7 @@ packages:
   github.com/eshu-hq/eshu/go/cmd/mock-openai-compatible: 60
   github.com/eshu-hq/eshu/go/cmd/mock-prometheus-mimir: 52
   github.com/eshu-hq/eshu/go/cmd/payload-usage-manifest: 75
-  github.com/eshu-hq/eshu/go/cmd/projector: 37
+  github.com/eshu-hq/eshu/go/cmd/projector: 33
   github.com/eshu-hq/eshu/go/cmd/read-api-latency-gate: 62
   github.com/eshu-hq/eshu/go/cmd/reducer: 67
   github.com/eshu-hq/eshu/go/cmd/replay-coverage-gate: 70
