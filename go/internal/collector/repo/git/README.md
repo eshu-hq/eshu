@@ -182,6 +182,16 @@ with a row. This directory is over the dirgate cap, so a new file needs a
 growth trailer. The code lives in `selection_reconcile_config.go` and
 `selection_baseline.go`, not a new file.
 
+`WebhookTriggerRepositorySelector` constructs `gitDeltaBaseline` with
+`Reconcile: reconcilePolicy{MaxPerCycle: config.ReconcileMaxPerCycle}`
+(`Interval: 0`, so `Reconcile.enabled()` is false). Scheduled 24-hour periodic
+reconciles and `#7389` interrupted-write (`graph_dirty`) recovery therefore stay
+deferred to `NativeRepositorySelector` instead of hijacking a PR-merge webhook
+into a blocking full re-parse. Explicit operator fleet (`ReindexWatermark`) and
+per-repository (`RepositoryReindexWatermark`) reindex watermarks remain active
+on webhook-triggered scopes, and scopes with no projected baseline or no
+projected full still fall back to a full snapshot.
+
 Remote git deltas are incremental (`selection_cumulative_delta.go`,
 `selection_baseline.go`, `fact_builder_delta.go`). The resolver's
 `DeltaSyncBaseline` (or the same cycle's `FullReconcileState`) supplies the
@@ -211,14 +221,33 @@ verification on mismatches, updating managed copies in place and emitting a
 `ForceReindex`, ignore-rule digest changes, or >=50% touched-file ratios fall
 back to a clean full sync.
 
-Delta snapshots reuse `prescancache` (`<ReposDir>/.eshu-prescan-cache/<repo-key>.json`,
-`snapshot_native.go`, `snapshot_prescan_dedup.go`) to cache per-file import-map
-names, Go Pass 1 `PrescanFileEvidence`, Go Pass 5
-`ChainedDirectMethodCallRoots`, and per-package `InterfaceReturnsDigest` values.
-On a delta, only changed files (plus Go packages whose `InterfaceReturnsDigest`
-changed and same-package `.kt` siblings when a `.kt` file changes) are
-re-scanned; cache misses or key mismatches fall back to a full pre-scan and
-rewrite the cache.
+Delta snapshots reuse `prescancache` Schema v2
+(`<ReposDir>/.eshu-prescan-cache/<repo-key>.json`, `snapshot_native.go`,
+`snapshot_prescan_dedup.go`) keyed by `ScopeID`, canonical `RepoRoot`,
+`GoModDigest` (with persisted `GoModRelPaths`), `ParserVersion`
+(`GenerationContentVersion()`), and `DiscoveryConfigDigest`, with per-file
+capped `SHA256` stats and strict non-empty `HeadCommitSHA` validation on fenced
+deltas. On a warm fenced delta with `HasSymlinks == false`, no symlink targets,
+and no control-file touches (`.gitignore`, `.eshuignore`, `go.mod`, `.eshu/*`,
+`CODEOWNERS`, `.gitmodules`), `tryWarmFencedDeltaDiscovery` skips the full
+`resolveNativeSnapshotFileSet` walk and `O(N)` `os.Stat` loops, resolves only
+`FileTargets`, scans only `.github/workflows` via
+`image.CurrentWorkflowImageFileMetasFromDirWithReadFailures`, and re-scans only
+changed files (plus Go packages whose `InterfaceReturnsDigest` changed and
+same-directory `.kt`/`.kts` siblings when a Kotlin file changes or is deleted).
+Unfenced or fallback deltas heal mtime-only drift via capped `SHA256` without
+re-parsing; cache misses, key mismatches, control-file changes, or symlinks fall
+back cleanly to full discovery and full pre-scan and rewrite the cache.
+
+Delete-only deltas (`repository.Delta && len(repository.FileTargets) == 0`) keep
+`fileSet` empty (`FileCount = 0`) and parse zero files while still emitting file
+and content tombstones for `DeletedRelativePaths` and preserving
+`WorkflowImageFileMetas`, `CODEOWNERS` fallback candidates, and `.gitmodules`
+metadata. On a warm cache, deleted paths are evicted from `prescancache`
+(re-running `RunImportPreScan` only if a `.kt`/`.kts` path was deleted so
+same-directory Kotlin siblings refresh), `ImportsMap` is rebuilt in memory, and
+`HeadCommitSHA` is advanced atomically; on a cold cache, no incomplete cache
+file is written.
 
 An unchanged forced reconcile can skip the parse (#7978 follow-up, ruling
 a9-143). After the fetch, `skipParse` (`selection_cli.go`) compares the

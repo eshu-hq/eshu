@@ -4,10 +4,10 @@
 
 `go/internal/collector/repo/git/prescancache` stores per-file pre-scan results
 atomically under `<ReposDir>/.eshu-prescan-cache/<repo-key>.json` so delta
-snapshots re-scan only changed files (plus Kotlin package siblings on `.kt`
-changes and Go Pass 5 package files only when `InterfaceReturnsDigest` changes)
-while rebuilding byte-identical `ImportsMap` and `GoPackageSemanticRoots` in
-memory.
+snapshots re-scan only changed files (plus same-directory `.kt`/`.kts` siblings
+on Kotlin changes or deletions, and Go Pass 5 package files only when
+`InterfaceReturnsDigest` changes) while rebuilding byte-identical `ImportsMap`
+and `GoPackageSemanticRoots` in memory.
 
 ## Where this fits
 
@@ -33,12 +33,19 @@ snapshotting. This package delegates actual parsing and aggregation back to
   `ComputeGoModDigestForRelPaths`, `InterfaceReturnsDigest` — keying and digest
   helpers.
 - `NewEmpty`, `Load`, `LoadForDelta`, `LoadForFencedFastPath`, `Save` —
-  validation (including strict non-empty baseline commit checks on fenced
-  deltas) and atomic JSON persistence (`CreateTemp` + `Sync` + `Rename`).
+  validation (including strict non-empty `HeadCommitSHA` checks on fenced
+  deltas and `HasSymlinks == false` plus `GoModRelPaths` digest verification on
+  the warm fenced fast path) and atomic JSON persistence (`CreateTemp` + `Sync`
+  + `Rename`).
+- `(*RepoCache).SetDiscoveredPreScanAbsPaths`,
+  `(*RepoCache).UpdateDiscoveredPreScanRelPaths`,
+  `(*RepoCache).DiscoveredPreScanAbsPaths`, `(*RepoCache).EvictDeleted` —
+  incremental path-set maintenance and deletion eviction.
 - `RunImportPreScan`, `RecordDerivedImports`, `BuildImportsMap` — full,
-  unfenced (stat + SHA-256 drift healing), and fenced fast-path (zero `O(N)`
-  stat loop) import-map pre-scan with Kotlin sibling invalidation and
-  parse-derived language support.
+  unfenced (stat + capped SHA-256 mtime-drift healing), and warm fenced
+  fast-path (zero `O(N)` `os.Stat` loop) import-map pre-scan with `.kt`/`.kts`
+  sibling invalidation on changes or deletions and parse-derived language
+  support.
 - `RunGoSemanticPreScan` — full, unfenced, and fenced fast-path Go Pass 1 +
   Pass 5 semantic pre-scan gated by per-package `InterfaceReturnsDigest`.
 

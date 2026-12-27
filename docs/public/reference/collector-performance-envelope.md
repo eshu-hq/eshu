@@ -13,12 +13,47 @@ Related references:
 
 | Mechanism | Collector scope | Role | Authoritative backstop |
 | --- | --- | --- | --- |
-| Projected-commit delta sync | `git` | Diffs remote `HEAD` against the last projected commit (`DeltaSyncBaseline`). | Periodic [Reconciliation Sweep](reconciliation-sweep.md) full snapshots. |
+| Chained projected-commit deltas and cached pre-scan v2 | `git` | Diffs `activeCommit..newRef` incrementally (`delta_incremental: true`) with a 50% cumulative growth valve and 32-hop chain cap, keeps webhook syncs off scheduled 24h/`graph_dirty` reconciles, reuses per-scope cached pre-scan v2, and negotiates `incremental_delta` with the Git satellite. | Periodic [Reconciliation Sweep](reconciliation-sweep.md) full snapshots. |
 | Monotonic rolling-window cursors | `vulnerability_intelligence` (NVD and GHSA) | Tracks feed time windows in `vulnerability_nvd_window_cursors` and `vulnerability_ghsa_window_cursors`. | Existing NVD/GHSA planners and full-feed reconciliation. |
 | Generic CAS-fenced scope cursors | Non-Git satellite collectors (`collector_scope_cursors`) | Stores opaque ETags, state serials, digests, watermarks, or watch checkpoints per `(collector_instance_id, collector_kind, scope_id)`. | Periodic full scope reconciliation per collector family. |
 | Bounded live-infrastructure deltas | `aws`, `gcp`, `kubernetes_live` | Coalesces per-resource or per-UID change hints into bounded batches before falling back to a full slice scan or relist. | Scheduled full slice reconciliation or full cluster relist. |
 
 Existing `vulnerability_nvd_window_cursors` and `vulnerability_ghsa_window_cursors` tables stay untouched and owned by their existing planners; generic scope cursors chain alongside them without replacing them.
+
+## Git chained deltas, webhook fast lane, and incremental pre-scan
+
+Hosted Git collection keeps PR-merge sync work proportional to changed files while preserving full-snapshot equivalence and periodic reconciliation as the authoritative backstop.
+
+### Chained `activeCommit..newRef` deltas and chain bounds
+
+Remote Git delta sync diffs the scope's last projected commit (`DeltaSyncBaseline.ActiveCommitSHA`, never the local checkout `HEAD`) against the fetched remote ref (`git diff --name-status -z --find-renames activeCommit newRef`). Each delta repository fact records `delta_incremental: true`, the `#7319` fence commit (`delta_baseline_commit_sha`), and the newest activated full generation's commit (`delta_union_base_commit_sha`).
+
+- **Delete-only commits:** when a delta only removes paths (`len(FileTargets) == 0`), the snapshot parses zero files (`FileCount = 0`), emits file and content tombstones for `DeletedRelativePaths`, preserves `.github/workflows` static image metadata and `CODEOWNERS`/`.gitmodules` candidates, and updates the warm pre-scan cache in place.
+- **50% cumulative growth valve (`delta_exceeds_base_half`):** a metadata-only `git diff --name-only -z fullCommit newRef` compares cumulative touched paths since the union base against `fullCommit`'s `git ls-tree` file count; once touched paths reach 50% of the base, sync re-roots the chain with a full snapshot.
+- **32-hop chain-depth cap (`delta_chain_depth_exceeded`):** once `DeltaChainDepth(scopeID)` reaches 32 hops since the newest activated full generation, sync takes a clean full snapshot to bound downstream overlay depth.
+- **Baseline and branch fallbacks:** missing active or full baselines (`no_projected_baseline`, `no_projected_full`), unreachable commits (`baseline_unreachable`), baseline lookup errors (`baseline_lookup_error`), and default-branch changes (`default_branch_changed`) all fall back to full snapshots.
+
+### Webhook fast-lane reconcile policy
+
+Under the priority selector (`WebhookTriggerRepositorySelector` ahead of `NativeRepositorySelector`), `WebhookTriggerRepositorySelector` runs with its scheduled reconcile interval disabled (`Interval: 0`):
+
+- **Scheduled 24-hour reconciles and `graph_dirty` recovery** stay owned by background `NativeRepositorySelector` sweeps so an arriving PR-merge webhook is not turned into a blocking inline full-repository re-parse.
+- **Explicit operator reindex watermarks** (`POST /api/v0/admin/reindex`, both fleet `ReindexWatermark` and per-repository `RepositoryReindexWatermark`) remain honored on webhook-triggered scopes, and scopes with missing baselines or tripped chain bounds still take full snapshots.
+
+### Cached incremental pre-scan v2 (`prescancache`)
+
+Each repository scope maintains an atomic JSON cache under `<ReposDir>/.eshu-prescan-cache/<repo-key>.json` (`SchemaVersion = 2`) keyed by `ScopeID`, canonical `RepoRoot`, `GoModDigest` (with persisted nested `GoModRelPaths`), `ParserVersion` (`GenerationContentVersion()`), and `DiscoveryConfigDigest` (covering effective discovery rules and `shared.SourceReadCap()`). Fenced deltas require a strict non-empty `HeadCommitSHA` match, and cached entries track per-file `FileStat` (`Size`, `MtimeUnixNano`, and capped `SHA256`).
+
+- **Warm fenced discovery skip:** when a fenced delta hits a valid v2 cache with `HasSymlinks == false`, no symlink targets, and no changed or deleted control files (`.gitignore`, `.eshuignore`, `go.mod`, `.eshu/*`, `CODEOWNERS`, `.gitmodules`), discovery skips the full-repository walk and `O(N)` `os.Stat` loops, resolves only `FileTargets`, reads only `<repoPath>/.github/workflows` for static workflow image evidence, and re-scans only changed files (plus same-directory `.kt`/`.kts` siblings on Kotlin changes or deletions and Go Pass 5 files in packages whose `InterfaceReturnsDigest` changed).
+- **Automatic fallback and mtime healing:** any cache miss, key mismatch, control-file touch, or symlink falls back cleanly to full repository discovery and full pre-scan before rewriting the cache. Unfenced or fallback deltas check `(Size, MtimeUnixNano)` and heal mtime-only drift via capped SHA-256 without re-parsing.
+
+### Capability-gated `githost`/`gitsatellite` negotiation
+
+The pure-Go core host (`go/internal/collector/githost`) negotiates incremental deltas with the out-of-tree `eshu-collector-git-satellite` binary through `go/internal/collector/gitsatellite`:
+
+- **Lazy capability probe:** `githost` checks `VersionInfo.HasCapability("incremental_delta")` (`CapabilityIncrementalDelta`) only when a repository actually has a new commit to diff against a reachable baseline, keeping idle polls at zero satellite spawns.
+- **Delta request and zero-walk scheduling:** when supported, `githost` forwards `delta_incremental` and `prescan_cache_dir` over stdin JSON and sizes delta repositories from `len(repo.FileTargets)` instead of walking the checkout with `countRepositoryFiles`. Satellites that do not advertise `incremental_delta` stay on the cumulative `fullCommit..newRef` path without wire changes.
+- **Fail-closed stream verification:** when `req.DeltaIncremental` is true, `gitsatellite.Client.StreamRepository` aborts with `ErrMissingDeltaIncremental` if any streamed delta `repository` fact omits `delta_incremental: true`, preventing a mismatched satellite from committing a partial delta as cumulative.
 
 ## Generic scope cursor contract (`collector-sdk/v1alpha3`)
 

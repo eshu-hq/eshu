@@ -38,16 +38,31 @@
 // newest activated full commit. Two bounds re-root the chain with a full
 // snapshot: a 50% cumulative touched-file valve over fullCommit..newRef
 // (delta_exceeds_base_half) and a 32-hop chain cap checked through the optional
-// DeltaChainDepthResolver interface (delta_chain_depth_exceeded).
+// DeltaChainDepthResolver interface (delta_chain_depth_exceeded). Delete-only
+// deltas (Delta == true and len(FileTargets) == 0) parse zero files
+// (FileCount == 0), emit file and content tombstones, preserve workflow image,
+// CODEOWNERS, and .gitmodules metadata, and on a warm cache evict deleted
+// entries (refreshing same-directory .kt/.kts siblings on Kotlin deletion)
+// before advancing HeadCommitSHA.
+//
+// WebhookTriggerRepositorySelector leaves its scheduled reconcile interval at
+// zero (Interval: 0) so periodic 24-hour reconciles and graph_dirty recovery
+// stay owned by NativeRepositorySelector, while explicit fleet and
+// per-repository reindex watermarks remain active on webhook-triggered scopes.
 //
 // Filesystem-mode selection uses per-repository atomic manifests in
 // internal/fsmanifest (stat-first diffing, clean-git fast path, in-place
 // managed copy, and shard-0 discovered-repository tracking) to emit
 // incremental deltas and skip unchanged repositories instead of wiping and
-// re-copying the workspace. Snapshot pre-scan reuses prescancache to re-scan
-// only changed files (and Go packages whose InterfaceReturnsDigest changed)
-// on delta snapshots while falling back to a full pre-scan on cache miss or
-// key mismatch.
+// re-copying the workspace. Snapshot discovery and pre-scan reuse
+// prescancache v2 (keyed by ScopeID, canonical RepoRoot,
+// GoModDigest/GoModRelPaths, ParserVersion, DiscoveryConfigDigest, strict
+// non-empty HeadCommitSHA on fenced deltas, and per-file capped SHA256) so
+// warm fenced deltas skip the full-repo discovery walk and O(N) stat loops,
+// re-scan only changed files (plus same-directory .kt/.kts siblings and Go
+// packages whose InterfaceReturnsDigest changed), and fall back cleanly to
+// full discovery and full pre-scan on cache miss, key mismatch, control-file
+// changes, or symlinks.
 //
 // The periodic reconciliation sweep also forces a full snapshot for a scope
 // with #7389 uncovered projection writers (reason graph_dirty), subject only to
