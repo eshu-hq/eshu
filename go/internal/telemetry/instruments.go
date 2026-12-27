@@ -481,6 +481,10 @@ type Instruments struct {
 	// CodeReachabilityProjectionBackoff is the current idle backoff delay
 	// in seconds. Registered by registerCodeReachabilityIdle.
 	CodeReachabilityProjectionBackoff metric.Float64Gauge
+	// CodeReachabilityDeltaLoads counts delta-generation reachability edge
+	// chain loads by closed outcome (loaded, base_unavailable). Registered by
+	// registerCodeReachabilityIdle.
+	CodeReachabilityDeltaLoads metric.Int64Counter
 	// SharedProjectionPartitionsAtMaxBackoff counts partitions pinned at
 	// T_max backoff, sampled each cycle (#7724).
 	SharedProjectionPartitionsAtMaxBackoff metric.Int64Gauge
@@ -1924,13 +1928,17 @@ type Instruments struct {
 	SuccessorHolds                    *SuccessorHoldTracker
 	// ProjectorDeltaUnion counts delta-base union fact-load decisions by the
 	// closed outcome set (union_base_found, union_base_missing_refused,
-	// union_resolve_failed, union_scope_mismatch),
-	// and ProjectorDeltaUnionFacts carries the base, delta, and union fact
-	// counts behind each decision as histogram values (#7797). Labels never
-	// carry scope ids, generation ids, or commit SHAs. Registered in
+	// union_resolve_failed, union_scope_mismatch, fast_path,
+	// union_cross_file_fallback, union_rebuild),
+	// ProjectorDeltaUnionFacts carries the base, delta, and union fact
+	// counts behind each decision as histogram values (#7797), and
+	// ProjectorDeltaProjectionDuration records per-stage delta projection
+	// duration by closed mode and stage. Labels never carry scope ids,
+	// generation ids, or commit SHAs. Registered in
 	// instruments_delta_union.go.
-	ProjectorDeltaUnion      metric.Int64Counter
-	ProjectorDeltaUnionFacts metric.Int64Histogram
+	ProjectorDeltaUnion              metric.Int64Counter
+	ProjectorDeltaUnionFacts         metric.Int64Histogram
+	ProjectorDeltaProjectionDuration metric.Float64Histogram
 	// ConfigArtifactCandidates counts the config-artifact candidates of the
 	// deployment-artifact load of the repository story, repository context
 	// and service story or context routes (issue #7951), by outcome:
@@ -7488,12 +7496,11 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register ProjectorRunDuration histogram: %w", err)
 	}
 
-	projectorStageBuckets := []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120}
 	inst.ProjectorStageDuration, err = meter.Float64Histogram(
 		"eshu_dp_projector_stage_duration_seconds",
 		metric.WithDescription("Projector stage duration"),
 		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(projectorStageBuckets...),
+		metric.WithExplicitBucketBoundaries(projectorStageDurationBuckets...),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ProjectorStageDuration histogram: %w", err)
@@ -10839,6 +10846,10 @@ var ingestionCommitPinSlackBuckets = []float64{0, 1, 2.5, 5, 10, 20, 30, 40, 50,
 // test is 30 minutes. It lives here so the telemetry coverage gate checks it
 // against the documented bucket set.
 var advisoryGroupWatermarkWaitBuckets = []float64{1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600, 10800, 21600, 43200, 86400, 259200, 604800, 1209600}
+
+// projectorStageDurationBuckets are shared by ProjectorStageDuration and
+// ProjectorDeltaProjectionDuration (1 ms floor to 120 s ceiling).
+var projectorStageDurationBuckets = []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120}
 
 // advisoryCatalogRollupDurationBuckets span the #11492 advisory catalog rollup
 // maintainer pass duration histogram (registered in

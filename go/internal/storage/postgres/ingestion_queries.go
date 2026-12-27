@@ -329,11 +329,43 @@ func scopeGenerationPayload(generation scope.ScopeGeneration) string {
 	return string(encoded)
 }
 
+const markScopeGenerationDeltaIncrementalQuery = `
+UPDATE scope_generations
+SET payload = COALESCE(payload, '{}'::jsonb) || '{"delta_incremental": true}'::jsonb
+WHERE scope_id = $1
+  AND generation_id = $2
+`
+
+// markScopeGenerationDeltaIncremental records delta_incremental: true in
+// scope_generations.payload JSONB inside the commit transaction so
+// scope_generations-only readers can distinguish incremental v2 delta chains
+// without scanning fact_records or adding a DDL column.
+func markScopeGenerationDeltaIncremental(
+	ctx context.Context,
+	database db.ExecQueryer,
+	scopeID string,
+	generationID string,
+) error {
+	res, err := database.ExecContext(ctx, markScopeGenerationDeltaIncrementalQuery, scopeID, generationID)
+	if err != nil {
+		return fmt.Errorf("mark scope generation delta incremental: %w", err)
+	}
+	rowsAffected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("mark scope generation delta incremental rows affected: %w", err)
+	}
+	if rowsAffected == 0 {
+		return fmt.Errorf("mark scope generation delta incremental: generation %q for scope %q not found (0 rows affected)", generationID, scopeID)
+	}
+	return nil
+}
+
 // persistArgoCDManifestScopeIndex transactionally records the committed
-// generation's ArgoCD manifest and generator-config flags (#11942). For git
-// delta generations it resolves the base full generation via the #7797 rule
-// (reusing the successor guard's anchor when already resolved) so unchanged
-// base manifests and generator configs carry forward atomically.
+// generation's ArgoCD manifest and generator-config flags (#11942). For delta
+// generations it inherits monotonically from the immediate prior active
+// generation D(k-1) (or base full F when k=1 or no prior active generation was
+// observed by the successor guard) so unchanged manifests and generator configs
+// introduced in F or intermediate deltas D1..D(k-1) carry forward atomically.
 func (s IngestionStore) persistArgoCDManifestScopeIndex(
 	ctx context.Context,
 	tx db.ExecQueryer,
@@ -345,6 +377,14 @@ func (s IngestionStore) persistArgoCDManifestScopeIndex(
 	baseGenerationID := ""
 	if generation.IsDelta {
 		switch {
+		case prior.candidate.Status == scope.GenerationStatusActive &&
+			strings.TrimSpace(prior.candidate.GenerationID) != "" &&
+			strings.TrimSpace(prior.candidate.GenerationID) != generation.GenerationID:
+			baseGenerationID = strings.TrimSpace(prior.candidate.GenerationID)
+		case prior.hasActive &&
+			strings.TrimSpace(prior.activeID) != "" &&
+			strings.TrimSpace(prior.activeID) != generation.GenerationID:
+			baseGenerationID = strings.TrimSpace(prior.activeID)
 		case strings.TrimSpace(prior.anchorID) != "":
 			baseGenerationID = prior.anchorID
 		case !prior.anchorMissing && (strings.TrimSpace(generation.DeltaUnionBaseCommitSHA) != "" || strings.TrimSpace(generation.DeltaBaselineCommitSHA) != ""):

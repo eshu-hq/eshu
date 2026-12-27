@@ -36,6 +36,7 @@ that file under the 500-line cap; the counters and gauges stay there.
 | `FactEmitDuration` | `eshu_dp_fact_emit_duration_seconds` | 0.1–300 s |
 | `ProjectorRunDuration` | `eshu_dp_projector_run_duration_seconds` | 0.1–120 s |
 | `ProjectorStageDuration` | `eshu_dp_projector_stage_duration_seconds` | 0.001–120 s |
+| `ProjectorDeltaProjectionDuration` | `eshu_dp_projector_delta_projection_duration_seconds` | 0.001–120 s (reuses `projectorStageDurationBuckets`) |
 | `ProjectorAckWaitDuration` | `eshu_dp_projector_ack_wait_seconds` | 1–600 s |
 | `ProjectorWriteMarkerWaitDuration` | `eshu_dp_projector_write_marker_wait_seconds` | 1–600 s |
 | `ReducerRunDuration` | `eshu_dp_reducer_run_duration_seconds` | 0.05–900 s |

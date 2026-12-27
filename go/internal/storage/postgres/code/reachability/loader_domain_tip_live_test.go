@@ -81,9 +81,9 @@ func TestCodeReachabilityDomainTipMatchesPreTipStatement(t *testing.T) {
 		{name: "stray-run", noCalls: true, completedAt: *at(13), inheritanceAt: at(13), strayRunIntent: true},
 		{name: "tie-b", completedAt: *at(14)},
 		{name: "tie-a", noCalls: true, completedAt: *at(14), inheritanceAt: at(14)},
+		{name: "delta", isDelta: true, completedAt: *at(15), inheritanceAt: at(16)},
 	}
 	incomplete := []loaderGateRun{
-		{name: "delta", isDelta: true, completedAt: *at(15), inheritanceAt: at(16)},
 		{name: "inheritance-pending", completedAt: *at(17), inheritanceAt: at(18), pending: "inheritance_edges"},
 		{
 			name: "inheritance-item-missing", noCalls: true, completedAt: *at(19), inheritanceAt: at(19),
@@ -121,12 +121,13 @@ func TestCodeReachabilityDomainTipMatchesPreTipStatement(t *testing.T) {
 	for name, want := range map[string]*time.Time{
 		"inheritance-only": at(2), "calls-newer": at(4), "inheritance-newer": at(5),
 		"other-domain-newer": at(6), "watermark-older": at(8), "stale-epoch": at(11),
+		"delta": at(16),
 	} {
 		if gotAt, ok := byName[name]; !ok || !gotAt.Equal(*want) {
 			t.Errorf("run %s: completed_at %v (scheduled=%t), want %v", name, gotAt, ok, *want)
 		}
 	}
-	for _, name := range []string{"no-code-edge", "watermark-equal", "watermark-newer", "delta", "inheritance-pending", "inheritance-item-missing"} {
+	for _, name := range []string{"no-code-edge", "watermark-equal", "watermark-newer", "inheritance-pending", "inheritance-item-missing"} {
 		if _, ok := byName[name]; ok {
 			t.Errorf("run %s scheduled, want it held back", name)
 		}

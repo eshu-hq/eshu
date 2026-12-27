@@ -24,60 +24,79 @@ const (
 	defaultArgoCDScopeIndexIdlePollInterval   = time.Minute
 )
 
+const (
+	argoCDManifestFactPredicateSQL = `(lower(fact.payload::text) LIKE '%argoproj.io%'` +
+		` OR (jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'argocd_applicationsets') = 'array' AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'argocd_applicationsets') > 0)` +
+		` OR (jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'argocd_applications') = 'array' AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'argocd_applications') > 0)` +
+		` OR lower(COALESCE(fact.payload ->> 'artifact_type', '')) = 'argocd')`
+	argoCDGeneratorConfigPathPredicateSQL = `(lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yaml'` +
+		` OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yml'` +
+		` OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.json')`
+)
+
 // BackfillArgoCDManifestScopeIndexBatchQuery populates up to $1 unindexed
 // (scope_id, generation_id) generations into argocd_manifest_scope_index in one
-// idempotent statement (#11942).
-//
-// Invariants:
-//   - Full generations (is_delta = FALSE) are selected before delta generations
-//     so base rows land before their deltas; delta generations whose base is
-//     not yet indexed still fall back to probing the base generation's
-//     fact_records via the exact #7797 base-resolution rule.
-//   - FOR NO KEY UPDATE OF g SKIP LOCKED ensures peer backfill workers skip
-//     each other's in-flight candidate generations cleanly (zero duplicate
-//     work) while still allowing concurrent FK checks (FOR KEY SHARE) and
-//     skipping generations being deleted by retention.
-//   - Ordering the INSERT by (scope_id COLLATE "C", generation_id COLLATE "C")
-//     gives concurrent workers an identical lock order on conflict, and
-//     monotonic OR updates ensure a concurrent pending retry's TRUE is never
-//     overwritten to FALSE.
+// idempotent statement (#11942). Legacy cumulative deltas inherit from their
+// #7797 full base; incremental deltas (delta_incremental = true) inherit
+// monotonically across their entire prior chain [F, D1, ..., D(k-1)], matching
+// ListArgoCDBearingPartitionsParityOracleQuery.
 const BackfillArgoCDManifestScopeIndexBatchQuery = `
 WITH candidates AS MATERIALIZED (
-    SELECT
-        g.scope_id,
-        g.generation_id,
-        g.is_delta,
-        COALESCE(NULLIF(BTRIM(g.delta_union_base_commit_sha), ''), NULLIF(BTRIM(g.delta_baseline_commit_sha), '')) AS union_base_commit_sha
+    SELECT g.scope_id, g.generation_id, g.is_delta, g.activated_at,
+           COALESCE(g.payload ->> 'delta_incremental', '') = 'true' AS delta_incremental,
+           COALESCE(NULLIF(BTRIM(g.delta_union_base_commit_sha), ''), NULLIF(BTRIM(g.delta_baseline_commit_sha), ''), '') AS union_base_commit_sha
     FROM scope_generations AS g
     WHERE NOT EXISTS (
-        SELECT 1
-        FROM argocd_manifest_scope_index AS idx
-        WHERE idx.scope_id = g.scope_id
-          AND idx.generation_id = g.generation_id
+        SELECT 1 FROM argocd_manifest_scope_index AS idx
+        WHERE idx.scope_id = g.scope_id AND idx.generation_id = g.generation_id
     )
     ORDER BY g.is_delta ASC, g.ingested_at ASC, g.scope_id ASC, g.generation_id ASC
     LIMIT $1
     FOR NO KEY UPDATE OF g SKIP LOCKED
 ),
 resolved AS (
-    SELECT
-        c.scope_id,
-        c.generation_id,
-        resolved_base.generation_id AS base_generation_id
+    SELECT c.scope_id, c.generation_id, resolved_priors.prior_generation_ids
     FROM candidates AS c
     LEFT JOIN LATERAL (
-        SELECT base.generation_id
-        FROM scope_generations AS base
-        WHERE c.is_delta
-          AND c.union_base_commit_sha <> ''
-          AND base.scope_id = c.scope_id
-          AND base.is_delta = FALSE
-          AND base.activated_at IS NOT NULL
-          AND base.status IN ('active', 'completed', 'superseded')
-          AND base.source_commit_sha = c.union_base_commit_sha
-        ORDER BY (base.status IN ('active', 'completed')) DESC, base.ingested_at DESC, base.generation_id DESC
-        LIMIT 1
-    ) AS resolved_base ON TRUE
+        SELECT ARRAY(
+            SELECT DISTINCT gen_id
+            FROM (
+                (
+                    SELECT base.generation_id AS gen_id
+                    FROM scope_generations AS base
+                    WHERE c.is_delta AND NOT c.delta_incremental AND c.union_base_commit_sha <> ''
+                      AND base.scope_id = c.scope_id AND base.is_delta = FALSE
+                      AND base.activated_at IS NOT NULL AND base.status IN ('active', 'completed', 'superseded')
+                      AND base.source_commit_sha = c.union_base_commit_sha
+                    ORDER BY (base.status IN ('active', 'completed')) DESC, base.ingested_at DESC, base.generation_id DESC
+                    LIMIT 1
+                )
+                UNION ALL
+                (
+                    SELECT chain_gen.generation_id AS gen_id
+                    FROM (
+                        SELECT base.activated_at AS floor_activated_at
+                        FROM scope_generations AS base
+                        WHERE c.is_delta AND c.delta_incremental AND base.scope_id = c.scope_id
+                          AND base.is_delta = FALSE AND base.activated_at IS NOT NULL
+                          AND base.status IN ('active', 'completed', 'superseded')
+                          AND (c.activated_at IS NULL OR base.activated_at < c.activated_at
+                               OR (base.activated_at = c.activated_at AND base.generation_id < c.generation_id))
+                          AND (c.union_base_commit_sha = '' OR base.source_commit_sha = c.union_base_commit_sha)
+                        ORDER BY base.activated_at DESC, base.generation_id DESC
+                        LIMIT 1
+                    ) AS chain_floor
+                    JOIN scope_generations AS chain_gen
+                      ON chain_gen.scope_id = c.scope_id AND chain_gen.activated_at IS NOT NULL
+                     AND chain_gen.status IN ('active', 'completed', 'superseded')
+                     AND chain_gen.activated_at >= chain_floor.floor_activated_at
+                     AND (c.activated_at IS NULL OR chain_gen.activated_at < c.activated_at
+                          OR (chain_gen.activated_at = c.activated_at AND chain_gen.generation_id < c.generation_id))
+                )
+            ) AS all_priors
+            WHERE gen_id IS NOT NULL
+        ) AS prior_generation_ids
+    ) AS resolved_priors ON TRUE
 ),
 computed AS (
     SELECT
@@ -85,54 +104,32 @@ computed AS (
         r.generation_id,
         (
             EXISTS (
-                SELECT 1
-                FROM unnest(ARRAY['content', 'file', 'gcp_cloud_relationship']::text[]) AS kinds(fact_kind)
+                SELECT 1 FROM unnest(ARRAY['content', 'file', 'gcp_cloud_relationship']::text[]) AS kinds(fact_kind)
                 CROSS JOIN LATERAL (
-                    SELECT 1
-                    FROM fact_records AS fact
-                    WHERE fact.scope_id = r.scope_id
-                      AND fact.generation_id = r.generation_id
-                      AND fact.fact_kind = kinds.fact_kind
-                      AND (
-                        lower(fact.payload::text) LIKE '%argoproj.io%'
-                        OR (
-                          jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'argocd_applicationsets') = 'array'
-                          AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'argocd_applicationsets') > 0
-                        )
-                        OR (
-                          jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'argocd_applications') = 'array'
-                          AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'argocd_applications') > 0
-                        )
-                        OR lower(COALESCE(fact.payload ->> 'artifact_type', '')) = 'argocd'
-                      )
+                    SELECT 1 FROM fact_records AS fact
+                    WHERE fact.scope_id = r.scope_id AND fact.generation_id = r.generation_id
+                      AND fact.fact_kind = kinds.fact_kind AND ` + argoCDManifestFactPredicateSQL + `
                     LIMIT 1
                 ) AS matched
             )
-            OR COALESCE(base_idx.has_argocd_manifest, FALSE)
-            OR (
-                r.base_generation_id IS NOT NULL
-                AND base_idx.scope_id IS NULL
+            OR EXISTS (
+                SELECT 1 FROM argocd_manifest_scope_index AS prior_idx
+                WHERE prior_idx.scope_id = r.scope_id
+                  AND prior_idx.generation_id = ANY(r.prior_generation_ids)
+                  AND prior_idx.has_argocd_manifest
+            )
+            OR EXISTS (
+                SELECT 1 FROM unnest(r.prior_generation_ids) AS prior_gen(generation_id)
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM argocd_manifest_scope_index AS prior_idx
+                    WHERE prior_idx.scope_id = r.scope_id AND prior_idx.generation_id = prior_gen.generation_id
+                )
                 AND EXISTS (
-                    SELECT 1
-                    FROM unnest(ARRAY['content', 'file', 'gcp_cloud_relationship']::text[]) AS kinds(fact_kind)
+                    SELECT 1 FROM unnest(ARRAY['content', 'file', 'gcp_cloud_relationship']::text[]) AS kinds(fact_kind)
                     CROSS JOIN LATERAL (
-                        SELECT 1
-                        FROM fact_records AS fact
-                        WHERE fact.scope_id = r.scope_id
-                          AND fact.generation_id = r.base_generation_id
-                          AND fact.fact_kind = kinds.fact_kind
-                          AND (
-                            lower(fact.payload::text) LIKE '%argoproj.io%'
-                            OR (
-                              jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'argocd_applicationsets') = 'array'
-                              AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'argocd_applicationsets') > 0
-                            )
-                            OR (
-                              jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'argocd_applications') = 'array'
-                              AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'argocd_applications') > 0
-                            )
-                            OR lower(COALESCE(fact.payload ->> 'artifact_type', '')) = 'argocd'
-                          )
+                        SELECT 1 FROM fact_records AS fact
+                        WHERE fact.scope_id = r.scope_id AND fact.generation_id = prior_gen.generation_id
+                          AND fact.fact_kind = kinds.fact_kind AND ` + argoCDManifestFactPredicateSQL + `
                         LIMIT 1
                     ) AS matched
                 )
@@ -140,40 +137,32 @@ computed AS (
         ) AS has_argocd_manifest,
         (
             EXISTS (
-                SELECT 1
-                FROM unnest(ARRAY['content', 'file']::text[]) AS kinds(fact_kind)
+                SELECT 1 FROM unnest(ARRAY['content', 'file']::text[]) AS kinds(fact_kind)
                 CROSS JOIN LATERAL (
-                    SELECT 1
-                    FROM fact_records AS fact
-                    WHERE fact.scope_id = r.scope_id
-                      AND fact.generation_id = r.generation_id
-                      AND fact.fact_kind = kinds.fact_kind
-                      AND (
-                        lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yaml'
-                        OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yml'
-                        OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.json'
-                      )
+                    SELECT 1 FROM fact_records AS fact
+                    WHERE fact.scope_id = r.scope_id AND fact.generation_id = r.generation_id
+                      AND fact.fact_kind = kinds.fact_kind AND ` + argoCDGeneratorConfigPathPredicateSQL + `
                     LIMIT 1
                 ) AS matched
             )
-            OR COALESCE(base_idx.has_generator_config, FALSE)
-            OR (
-                r.base_generation_id IS NOT NULL
-                AND base_idx.scope_id IS NULL
+            OR EXISTS (
+                SELECT 1 FROM argocd_manifest_scope_index AS prior_idx
+                WHERE prior_idx.scope_id = r.scope_id
+                  AND prior_idx.generation_id = ANY(r.prior_generation_ids)
+                  AND prior_idx.has_generator_config
+            )
+            OR EXISTS (
+                SELECT 1 FROM unnest(r.prior_generation_ids) AS prior_gen(generation_id)
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM argocd_manifest_scope_index AS prior_idx
+                    WHERE prior_idx.scope_id = r.scope_id AND prior_idx.generation_id = prior_gen.generation_id
+                )
                 AND EXISTS (
-                    SELECT 1
-                    FROM unnest(ARRAY['content', 'file']::text[]) AS kinds(fact_kind)
+                    SELECT 1 FROM unnest(ARRAY['content', 'file']::text[]) AS kinds(fact_kind)
                     CROSS JOIN LATERAL (
-                        SELECT 1
-                        FROM fact_records AS fact
-                        WHERE fact.scope_id = r.scope_id
-                          AND fact.generation_id = r.base_generation_id
-                          AND fact.fact_kind = kinds.fact_kind
-                          AND (
-                            lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yaml'
-                            OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yml'
-                            OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.json'
-                          )
+                        SELECT 1 FROM fact_records AS fact
+                        WHERE fact.scope_id = r.scope_id AND fact.generation_id = prior_gen.generation_id
+                          AND fact.fact_kind = kinds.fact_kind AND ` + argoCDGeneratorConfigPathPredicateSQL + `
                         LIMIT 1
                     ) AS matched
                 )
@@ -182,61 +171,43 @@ computed AS (
         ARRAY(
             SELECT DISTINCT cfg_path
             FROM (
-                SELECT cfg_path
-                FROM unnest(ARRAY['content', 'file']::text[]) AS kinds(fact_kind)
+                SELECT cfg_path FROM unnest(ARRAY['content', 'file']::text[]) AS kinds(fact_kind)
                 CROSS JOIN LATERAL (
                     SELECT COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '') AS cfg_path
                     FROM fact_records AS fact
-                    WHERE fact.scope_id = r.scope_id
-                      AND fact.generation_id = r.generation_id
-                      AND fact.fact_kind = kinds.fact_kind
-                      AND (
-                        lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yaml'
-                        OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yml'
-                        OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.json'
-                      )
+                    WHERE fact.scope_id = r.scope_id AND fact.generation_id = r.generation_id
+                      AND fact.fact_kind = kinds.fact_kind AND ` + argoCDGeneratorConfigPathPredicateSQL + `
                     LIMIT 64
                 ) AS own_paths
                 UNION ALL
-                SELECT unnest(COALESCE(base_idx.generator_config_paths, '{}'::text[])) AS cfg_path
+                SELECT unnest(prior_idx.generator_config_paths) AS cfg_path
+                FROM argocd_manifest_scope_index AS prior_idx
+                WHERE prior_idx.scope_id = r.scope_id AND prior_idx.generation_id = ANY(r.prior_generation_ids)
                 UNION ALL
-                SELECT cfg_path
-                FROM unnest(ARRAY['content', 'file']::text[]) AS kinds(fact_kind)
+                SELECT cfg_path FROM unnest(r.prior_generation_ids) AS prior_gen(generation_id)
+                CROSS JOIN unnest(ARRAY['content', 'file']::text[]) AS kinds(fact_kind)
                 CROSS JOIN LATERAL (
                     SELECT COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '') AS cfg_path
                     FROM fact_records AS fact
-                    WHERE r.base_generation_id IS NOT NULL
-                      AND base_idx.scope_id IS NULL
-                      AND fact.scope_id = r.scope_id
-                      AND fact.generation_id = r.base_generation_id
-                      AND fact.fact_kind = kinds.fact_kind
-                      AND (
-                        lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yaml'
-                        OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yml'
-                        OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.json'
-                      )
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM argocd_manifest_scope_index AS prior_idx
+                        WHERE prior_idx.scope_id = r.scope_id AND prior_idx.generation_id = prior_gen.generation_id
+                    )
+                      AND fact.scope_id = r.scope_id AND fact.generation_id = prior_gen.generation_id
+                      AND fact.fact_kind = kinds.fact_kind AND ` + argoCDGeneratorConfigPathPredicateSQL + `
                     LIMIT 64
-                ) AS fallback_base_paths
+                ) AS fallback_prior_paths
             ) AS all_paths
             WHERE cfg_path <> ''
             ORDER BY cfg_path
             LIMIT 64
         ) AS generator_config_paths
     FROM resolved AS r
-    LEFT JOIN argocd_manifest_scope_index AS base_idx
-      ON base_idx.scope_id = r.scope_id
-     AND base_idx.generation_id = r.base_generation_id
 )
 INSERT INTO argocd_manifest_scope_index (
     scope_id, generation_id, has_argocd_manifest, has_generator_config, generator_config_paths, updated_at
 )
-SELECT
-    scope_id,
-    generation_id,
-    has_argocd_manifest,
-    has_generator_config,
-    generator_config_paths,
-    $2::timestamptz
+SELECT scope_id, generation_id, has_argocd_manifest, has_generator_config, generator_config_paths, $2::timestamptz
 FROM computed
 ORDER BY scope_id COLLATE "C", generation_id COLLATE "C"
 ON CONFLICT (scope_id, generation_id) DO UPDATE SET

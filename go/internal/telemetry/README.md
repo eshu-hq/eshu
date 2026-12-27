@@ -100,7 +100,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `IngestionGenerationOutcomes` | `eshu_dp_ingestion_generation_outcomes_total` |
 | `ProjectionsCompleted` | `eshu_dp_projections_completed_total` |
 | `ProjectorAckDeferrals` | `eshu_dp_projector_ack_deferrals_total` |
-| `ProjectorDeltaBaseMissingReindex` | `eshu_dp_projector_delta_base_missing_reindex_total` (`outcome`: `requested`, `failed`, `incomplete`, `skipped_unsupported_scope`): the best-effort reindex-watermark request after a delta base-missing refusal |
+| `ProjectorDeltaBaseMissingReindex`, `ProjectorDeltaProjectionDuration`, `CodeReachabilityDeltaLoads` | `eshu_dp_projector_delta_base_missing_reindex_total` (`outcome`: `requested`, `failed`, `incomplete`, `skipped_unsupported_scope`); `eshu_dp_projector_delta_projection_duration_seconds` (histogram, `mode`: `fast_path` \| `union_rebuild` \| `union_cross_file_fallback`, `stage`: `load_facts` \| `build_projection` \| `canonical_write` \| `content_write`, 0.001–120 s); `eshu_dp_code_reachability_delta_loads_total` (`outcome`: `loaded` \| `base_unavailable`) |
 | `ProjectorWriteMarkerDeferrals` | `eshu_dp_projector_write_marker_deferrals_total` |
 | `QueueDeadLetters` | `eshu_dp_queue_dead_letters_total` |
 | `ReducerIntentsEnqueued` | `eshu_dp_reducer_intents_enqueued_total` |

@@ -4,9 +4,13 @@
 package git
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -259,4 +263,122 @@ func collectorSuffixCandidates(rel string) []string {
 		candidates = append(candidates, strings.Join(parts[i:], "/"))
 	}
 	return candidates
+}
+
+func shouldSkipFilesystemEntry(
+	repoRoot string,
+	fullPath string,
+	rel string,
+	name string,
+	isDir bool,
+	caches collectorIgnoreCaches,
+) bool {
+	if name == ".DS_Store" {
+		return true
+	}
+	if strings.HasPrefix(name, ".") && !preserveFilesystemHiddenPath(rel) {
+		return true
+	}
+	if isCollectorEshuignoredInRepo(repoRoot, fullPath, caches.eshuignore) {
+		return true
+	}
+	ignoreRoot := caches.tracked.ignoreRootFor(fullPath, repoRoot)
+	if isCollectorGitignoredInRepo(ignoreRoot, fullPath, caches.gitignore) &&
+		!caches.tracked.trackedFile(fullPath) {
+		return true
+	}
+	if isDir {
+		probePath := filepath.Join(fullPath, "__eshu_dir_probe__")
+		if isCollectorEshuignoredInRepo(repoRoot, probePath, caches.eshuignore) {
+			return true
+		}
+		if isCollectorGitignoredInRepo(caches.tracked.ignoreRootFor(probePath, repoRoot), probePath, caches.gitignore) &&
+			!caches.tracked.trackedUnderDir(fullPath) {
+			return true
+		}
+	}
+	return rel == "."
+}
+
+func isCollectorIgnoreControlFile(name string) bool {
+	return name == ".gitignore" || name == ".eshuignore"
+}
+
+type collectorIgnoreCaches struct {
+	gitignore  map[string]*collectorGitignoreSpec
+	eshuignore map[string]*collectorGitignoreSpec
+	tracked    *collectorTrackedResolver
+}
+
+func newCollectorIgnoreCaches() collectorIgnoreCaches {
+	return collectorIgnoreCaches{
+		gitignore:  make(map[string]*collectorGitignoreSpec),
+		eshuignore: make(map[string]*collectorGitignoreSpec),
+	}
+}
+
+func fingerprintTree(root string) (string, error) {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve fingerprint root %q: %w", root, err)
+	}
+	files := make([]string, 0)
+	ignoreCaches := newCollectorIgnoreCaches()
+	ignoreCaches.tracked = &collectorTrackedResolver{
+		resolve:   func(string) (map[string]struct{}, bool) { return nil, true },
+		walkRoot:  root,
+		rootByDir: make(map[string]string),
+		setByRoot: make(map[string]map[string]struct{}),
+	}
+	if err := filepath.WalkDir(root, func(p string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			if entry != nil && entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if p == root {
+			return nil
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(filepath.Clean(rel))
+		name := entry.Name()
+		if isCollectorIgnoreControlFile(name) {
+			if !entry.IsDir() {
+				files = append(files, p)
+			}
+			return nil
+		}
+		if shouldSkipFilesystemEntry(root, p, rel, name, entry.IsDir(), ignoreCaches) {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 || entry.IsDir() {
+			return nil
+		}
+		files = append(files, p)
+		return nil
+	}); err != nil {
+		return "", fmt.Errorf("walk fingerprint root %q: %w", root, err)
+	}
+	sort.Strings(files)
+	digest := sha256.New()
+	for _, filePath := range files {
+		rel, err := filepath.Rel(root, filePath)
+		if err != nil {
+			continue
+		}
+		info, err := os.Stat(filePath)
+		if err != nil {
+			continue
+		}
+		_, _ = digest.Write([]byte(filepath.ToSlash(rel)))
+		_, _ = fmt.Fprintf(digest, "%d:%d", info.ModTime().UnixNano(), info.Size())
+	}
+	return hex.EncodeToString(digest.Sum(nil)), nil
 }

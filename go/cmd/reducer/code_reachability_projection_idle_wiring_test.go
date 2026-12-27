@@ -4,11 +4,15 @@
 package main
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
+	reachabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // TestCodeReachabilityProjectionIdleTuningDefaults pins the #10870 idle
@@ -104,5 +108,62 @@ func TestCodeReachabilityProjectionRunnerWiresIdleTuning(t *testing.T) {
 	}
 	if runner.InputLoader == nil || runner.RowWriter == nil {
 		t.Fatal("InputLoader/RowWriter must both be the Postgres store")
+	}
+}
+
+func TestCodeReachabilityProjectionRunnerWiresDeltaLoadObserver(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	instruments, err := telemetry.NewInstruments(provider.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+
+	runner := codeReachabilityProjectionRunnerFor(
+		activationWiringDB{t: t},
+		worker.RunnerConfig{PollInterval: time.Second, BatchLimit: 5},
+		2,
+		activationEnv(map[string]string{}),
+		instruments,
+		nil,
+	)
+	store, ok := runner.InputLoader.(*reachabilitystore.CodeReachabilityStore)
+	if !ok {
+		t.Fatalf("InputLoader = %T, want *reachabilitystore.CodeReachabilityStore", runner.InputLoader)
+	}
+	if store.DeltaLoadObserver == nil {
+		t.Fatal("DeltaLoadObserver = nil, want instruments.RecordCodeReachabilityDeltaLoad wired")
+	}
+	store.DeltaLoadObserver(context.Background(), reachabilitystore.DeltaLoadOutcomeLoaded)
+	store.DeltaLoadObserver(context.Background(), reachabilitystore.DeltaLoadOutcomeBaseUnavailable)
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	got := map[string]int64{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_code_reachability_delta_loads_total" {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				t.Fatalf("metric data = %T, want Sum[int64]", m.Data)
+			}
+			for _, dp := range sum.DataPoints {
+				for _, attr := range dp.Attributes.ToSlice() {
+					if string(attr.Key) == "outcome" {
+						got[attr.Value.AsString()] += dp.Value
+					}
+				}
+			}
+		}
+	}
+	if got["loaded"] != 1 || got["base_unavailable"] != 1 {
+		t.Fatalf("eshu_dp_code_reachability_delta_loads_total = %v, want loaded=1 base_unavailable=1", got)
 	}
 }

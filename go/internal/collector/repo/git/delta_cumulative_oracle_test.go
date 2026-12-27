@@ -182,13 +182,13 @@ func viewOf(envelopes []facts.Envelope) oracleView {
 	return v
 }
 
-// TestCumulativeDeltaUnionMatchesFullAtHead is the #8780 AC2 oracle: the
-// cumulative delta overlaid on its union base must hold the same facts as a
-// full generation built at the same head by the same builders.
+// TestCumulativeDeltaUnionMatchesFullAtHead verifies the multi-hop incremental
+// chain oracle: folding [F, d1, d2] sequentially via OverlayDeltaBase must hold
+// the same facts and canonical materialization as a full generation built at C.
 func TestCumulativeDeltaUnionMatchesFullAtHead(t *testing.T) {
 	r := newOracleRepo(t)
 	base := r.collect(t, r.full, "", "")
-	_ = r.collect(t, r.active, r.full, r.full)
+	d1 := r.collect(t, r.active, r.full, r.full)
 	d2 := r.collect(t, r.head, r.active, r.full)
 	reference := r.collect(t, r.head, "", "")
 
@@ -196,14 +196,15 @@ func TestCumulativeDeltaUnionMatchesFullAtHead(t *testing.T) {
 	for _, target := range d2.delta.ChangedFileTargets {
 		changed = append(changed, filepath.Base(target))
 	}
-	if want := []string{"b.go", "dashboard.yaml", "f.go"}; !slices.Equal(changed, want) {
-		t.Fatalf("d2 changed = %v, want %v", changed, want)
+	if want := []string{"a.go", "b.go", "d.go", "dashboard.yaml", "f.go"}; !slices.Equal(changed, want) {
+		t.Fatalf("d2 changed = %v, want %v (incremental active..head)", changed, want)
 	}
 	if want := []string{"e.go"}; !slices.Equal(d2.delta.DeletedRelativePaths, want) {
-		t.Fatalf("d2 deleted = %v, want %v (d.go is back with F's bytes)", d2.delta.DeletedRelativePaths, want)
+		t.Fatalf("d2 deleted = %v, want %v", d2.delta.DeletedRelativePaths, want)
 	}
 
-	union := facts.OverlayDeltaBase(base.facts, d2.facts, facts.ParseDeltaScope(d2.facts))
+	afterD1 := facts.OverlayDeltaBase(base.facts, d1.facts, facts.ParseDeltaScope(d1.facts))
+	union := facts.OverlayDeltaBase(afterD1, d2.facts, facts.ParseDeltaScope(d2.facts))
 	got, want := viewOf(union), viewOf(reference.facts)
 	// The full at C has 16 files (a-d, f, ten fillers, the dashboard), each
 	// with content entities, the dashboard's observability rows, and

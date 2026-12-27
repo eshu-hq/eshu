@@ -225,3 +225,47 @@ func TestDeltaUnionSelectionScenario(t *testing.T) {
 		t.Fatalf("selection-delta scenario failed, want pass: %+v", r)
 	}
 }
+
+func TestAssembleDeltaUnionExpectationFoldsMultiLinkChain(t *testing.T) {
+	rows := []DeltaUnionActiveRow{
+		{
+			RepoID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-f", GenerationStatus: "superseded", IsDelta: false,
+			Kind: "file", StableKey: "file:repo-1:keep.go", Path: "keep.go",
+		},
+		{
+			RepoID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-f", GenerationStatus: "superseded", IsDelta: false,
+			Kind: "file", StableKey: "file:repo-1:gone.go", Path: "gone.go",
+		},
+		{
+			RepoID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-d1", GenerationStatus: "superseded", IsDelta: true,
+			Kind: "file", StableKey: "file:repo-1:d1only.go", Path: "d1only.go",
+		},
+		{
+			RepoID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-d2", GenerationStatus: "active", IsDelta: true,
+			Kind: "file", StableKey: "file:repo-1:d2.go", Path: "d2.go",
+		},
+	}
+	expected := AssembleDeltaUnionExpectations(rows, map[string]DeltaUnionDeltaPaths{
+		"scope-1": {
+			BaselineCommit: "commit-d1",
+			Chain: []DeltaUnionChainLink{
+				{GenerationID: "gen-d1", Changed: []string{"d1only.go"}, Deleted: []string{"gone.go"}},
+				{GenerationID: "gen-d2", Changed: []string{"d2.go"}, Deleted: []string{"d1only.go"}},
+			},
+		},
+	})
+	if len(expected) != 1 {
+		t.Fatalf("expected len = %d, want 1", len(expected))
+	}
+	if _, ok := expected[0].Files["keep.go"]; !ok {
+		t.Fatalf("missing untouched base file keep.go in %+v", expected[0].Files)
+	}
+	if _, ok := expected[0].Files["d2.go"]; !ok {
+		t.Fatalf("missing d2.go in %+v", expected[0].Files)
+	}
+	for _, deleted := range []string{"gone.go", "d1only.go"} {
+		if _, ok := expected[0].Files[deleted]; ok {
+			t.Fatalf("deleted file %s resurrected in %+v", deleted, expected[0].Files)
+		}
+	}
+}

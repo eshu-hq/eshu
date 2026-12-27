@@ -17,14 +17,32 @@
 // current verdict-schema epoch exactly once (LoadPendingCodeReachabilityInputs's
 // upgrade-backfill predicate), without a watermark reset.
 //
-// LoadPendingCodeReachabilityInputs schedules only active runs whose code-edge
-// set is provably complete (CompleteRunGateSQL, the same check as the
-// dead-code query's run_gate): a full generation, both reducer
-// materialization work items succeeded, and no pending code_calls or
-// inheritance_edges intent. Each run's newest completed_at is read with one
-// backward index-tip probe per traversed domain on
-// shared_projection_intents_acceptance_completed_idx (#12926), which relies on
-// migration 522's dependency statistics to stay priced above the
+// LoadPendingCodeReachabilityInputs schedules active full and delta runs
+// whose reducer materialization work items succeeded, have zero pending
+// code_calls or inheritance_edges intents, and are not permanently
+// unresolvable legacy unfenced non-incremental deltas (ReachabilityRunGateSQL),
+// paginating past refused delta candidates via keyset continuation up to a
+// 100-page safety cap (emitting a structured WARN log
+// code_reachability.pending_scan_cap_reached if the cap is exhausted while
+// more candidates remain).
+// CompleteRunGateSQL keeps the stricter full-generation predicate
+// (NOT generation.is_delta) unchanged for eshu-api's single-generation legacy
+// incoming dead-code drift parity. For active delta candidates, the loader
+// opens one READ ONLY REPEATABLE READ snapshot to re-verify the target
+// generation is still active, resolve the cycle-safe lineage chain
+// [F, D1, ..., Dk] (fenced commit-linked, legacy cumulative, or unfenced
+// incremental filesystem), verify F against CompleteRunGateSQL and probe
+// generation_retention_events for every superseded link, fold per-link intents
+// after normalizing absolute and relative paths to canonical repo-relative
+// form, and reconcile source and target liveness plus same-repo moved callees
+// against content_entities (never rebinding cross-repo callees onto same-repo
+// entities). Any missing, pruned, incomplete, superseded, cyclic, or
+// over-depth lineage fails closed without returning a projection input or
+// stamping a watermark, emits a structured WARN log, and notifies
+// DeltaLoadObserver with DeltaLoadOutcomeBaseUnavailable. Each run's newest
+// completed_at is read with one backward index-tip probe per traversed domain
+// on shared_projection_intents_acceptance_completed_idx (#12926), which relies
+// on migration 522's dependency statistics to stay priced above the
 // acceptance_lookup_idx heap walk.
 //
 // LatestCompletedIntentTime is the #10870 idle cursor in front of that

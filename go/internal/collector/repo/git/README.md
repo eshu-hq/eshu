@@ -28,6 +28,8 @@ git/                     selection + snapshot + source (the tangled core)
   deadline/              per-command git deadlines for the sync loop (#8052)
   resolve/               per-host curloptResolve address cache (#8092)
   epoch/                 content epoch ledger folded into every freshness hint (#9097)
+  fsmanifest/            per-repo stat-first filesystem manifests for incremental deltas
+  prescancache/          per-repo import-map and Go Pass 1/Pass 5 pre-scan cache
 ```
 Imports run one way: `git -> leaf -> model`. No leaf imports `git`.
 
@@ -181,13 +183,42 @@ with a row. This directory is over the dirgate cap, so a new file needs a
 growth trailer. The code lives in `selection_reconcile_config.go` and
 `selection_baseline.go`, not a new file.
 
-Deltas are cumulative (#8780, `selection_cumulative_delta.go`). The resolver's
-`DeltaSyncBaseline` (or the same cycle's `FullReconcileState`) gives the
-active commit and the newest activated full's commit F. `updateRepository`
-diffs the changed set from F, deletes `D(F..head) ∪ D(active..head)`, and
-takes a full on `no_projected_full`, an unreachable commit, or the growth
-valve (`delta_exceeds_base_half` at half of F's `git ls-tree` count).
-Evidence: (#8780).
+Remote git deltas are incremental (`selection_cumulative_delta.go`,
+`selection_baseline.go`, `fact_builder_delta.go`). The resolver's
+`DeltaSyncBaseline` (or the same cycle's `FullReconcileState`) supplies the
+active commit and the newest activated full's commit `F`. `updateRepository`
+diffs `activeCommit..newRef`, stamps `delta_incremental: true` on the delta
+repository fact, keeps `DeltaBaselineCommitSHA` at `activeCommit` and
+`DeltaUnionBaseCommitSHA` at `F`, and falls back to a full snapshot on
+`no_projected_full`, an unreachable commit, the 50% cumulative growth valve
+(`delta_exceeds_base_half` via metadata-only `git diff --name-only F..newRef`
+against `F`'s `git ls-tree` count), or a chain depth at or above 32 hops
+(`delta_chain_depth_exceeded`) queried through the optional
+`DeltaChainDepthResolver` interface.
+
+## Filesystem incremental deltas and pre-scan cache
+
+In filesystem mode (`selection_filesystem.go`, `selection_copy_workspace.go`,
+`selection_native.go`), each repository owns an atomic manifest under
+`<ReposDir>/.eshu-fs-manifest.v2/<repo-key>.json` managed by the `fsmanifest`
+subpackage (stdlib-only), and shard 0 records the pre-shard discovered
+repository set in `<ReposDir>/.eshu-fs-discovered-repos.v2.json` so
+`CorpusChanged` remains accurate across shards. Clean git checkouts take a fast
+path that skips unchanged repositories or diffs commits directly; dirty git and
+non-git trees run a stat-first `(size, mtime_unix_nano)` check with SHA-256
+verification on mismatches, updating managed copies in place and emitting a
+`GitSyncDelta` instead of wiping the workspace. Missing manifests,
+`ForceReindex`, ignore-rule digest changes, or >=50% touched-file ratios fall
+back to a clean full sync.
+
+Delta snapshots reuse `prescancache` (`<ReposDir>/.eshu-prescan-cache/<repo-key>.json`,
+`snapshot_native.go`, `snapshot_prescan_dedup.go`) to cache per-file import-map
+names, Go Pass 1 `PrescanFileEvidence`, Go Pass 5
+`ChainedDirectMethodCallRoots`, and per-package `InterfaceReturnsDigest` values.
+On a delta, only changed files (plus Go packages whose `InterfaceReturnsDigest`
+changed and same-package `.kt` siblings when a `.kt` file changes) are
+re-scanned; cache misses or key mismatches fall back to a full pre-scan and
+rewrite the cache.
 
 An unchanged forced reconcile can skip the parse (#7978 follow-up, ruling
 a9-143). After the fetch, `skipParse` (`selection_cli.go`) compares the

@@ -140,6 +140,7 @@ func TestNativeRepositorySelectorSelectRepositoriesFilesystemReturnsEmptyBatchWh
 	if got, want := len(firstBatch.Repositories), 1; got != want {
 		t.Fatalf("len(first.Repositories) = %d, want %d", got, want)
 	}
+	commitSelectionBatchFSManifests(t, firstBatch)
 
 	secondBatch, err := selector.SelectRepositories(context.Background())
 	if err != nil {
@@ -179,6 +180,7 @@ func TestNativeRepositorySelectorSelectRepositoriesFilesystemIgnoresGitignoredMa
 	if got, want := len(firstBatch.Repositories), 1; got != want {
 		t.Fatalf("len(first.Repositories) = %d, want %d", got, want)
 	}
+	commitSelectionBatchFSManifests(t, firstBatch)
 
 	writeSelectionTestFile(t, filepath.Join(sourceRepo, "generated.log"), "second\n")
 	secondBatch, err := selector.SelectRepositories(context.Background())
@@ -219,6 +221,7 @@ func TestNativeRepositorySelectorSelectRepositoriesFilesystemIgnoresEshuignoredM
 	if got, want := len(firstBatch.Repositories), 1; got != want {
 		t.Fatalf("len(first.Repositories) = %d, want %d", got, want)
 	}
+	commitSelectionBatchFSManifests(t, firstBatch)
 
 	writeSelectionTestFile(t, filepath.Join(sourceRepo, "scratch.json"), "{\"version\":2}\n")
 	secondBatch, err := selector.SelectRepositories(context.Background())
@@ -259,6 +262,7 @@ func TestNativeRepositorySelectorSelectRepositoriesFilesystemReselectsWhenIgnore
 	if got, want := len(firstBatch.Repositories), 1; got != want {
 		t.Fatalf("len(first.Repositories) = %d, want %d", got, want)
 	}
+	commitSelectionBatchFSManifests(t, firstBatch)
 
 	writeSelectionTestFile(t, filepath.Join(sourceRepo, ".gitignore"), "other.log\n")
 	secondBatch, err := selector.SelectRepositories(context.Background())

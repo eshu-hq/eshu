@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -110,38 +111,51 @@ WHERE scope_id = $1
 ORDER BY source_entity_id ASC, target_entity_id ASC, relationship_type ASC
 `
 
-// LoadPendingCodeReachabilityInputs loads bounded active-generation snapshots
-// whose completed traversed code-edge intents are newer than materialized
-// reachability.
-func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
+const maxPendingCodeReachabilityPages = 100
+
+type pendingCodeReachabilityCandidate struct {
+	scopeID      string
+	repositoryID string
+	sourceRunID  string
+	generationID string
+	completedAt  time.Time
+	isDelta      bool
+}
+
+func (s *CodeReachabilityStore) loadPendingCodeReachabilityCandidatePage(
 	ctx context.Context,
 	limit int,
-) ([]codeintel.CodeReachabilityProjectionInput, error) {
-	if limit <= 0 {
-		limit = 10
+	hasCursor bool,
+	afterCompletedAt time.Time,
+	afterRepositoryID string,
+) ([]pendingCodeReachabilityCandidate, error) {
+	var (
+		query string
+		args  []any
+	)
+	if !hasCursor {
+		query = listPendingCodeReachabilityInputsSQL
+		args = []any{limit, CodeReachabilityVerdictSchemaEpoch}
+	} else {
+		query = listPendingCodeReachabilityInputsAfterSQL
+		args = []any{limit, CodeReachabilityVerdictSchemaEpoch, afterCompletedAt, afterRepositoryID}
 	}
-	rows, err := s.database.QueryContext(ctx, listPendingCodeReachabilityInputsSQL, limit, CodeReachabilityVerdictSchemaEpoch)
+	rows, err := s.database.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query pending code reachability inputs: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	type candidate struct {
-		scopeID      string
-		repositoryID string
-		sourceRunID  string
-		generationID string
-		completedAt  time.Time
-	}
-	candidates := make([]candidate, 0, limit)
+	candidates := make([]pendingCodeReachabilityCandidate, 0, limit)
 	for rows.Next() {
-		var candidate candidate
+		var candidate pendingCodeReachabilityCandidate
 		if err := rows.Scan(
 			&candidate.scopeID,
 			&candidate.repositoryID,
 			&candidate.sourceRunID,
 			&candidate.generationID,
 			&candidate.completedAt,
+			&candidate.isDelta,
 		); err != nil {
 			return nil, fmt.Errorf("scan pending code reachability input: %w", err)
 		}
@@ -150,42 +164,124 @@ func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	return candidates, nil
+}
 
-	inputs := make([]codeintel.CodeReachabilityProjectionInput, 0, len(candidates))
-	for _, candidate := range candidates {
-		roots, err := s.loadCodeReachabilityRoots(ctx, candidate.repositoryID)
+// LoadPendingCodeReachabilityInputs loads bounded active-generation snapshots
+// whose completed traversed code-edge intents are newer than materialized
+// reachability. When a page contains refused delta candidates, it paginates
+// forward via keyset continuation up to maxPendingCodeReachabilityPages and
+// emits a structured warning if the safety cap is exhausted while more
+// candidates remain.
+func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
+	ctx context.Context,
+	limit int,
+) ([]codeintel.CodeReachabilityProjectionInput, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+
+	inputs := make([]codeintel.CodeReachabilityProjectionInput, 0, limit)
+	var (
+		hasCursor         bool
+		afterCompletedAt  time.Time
+		afterRepositoryID string
+		pagesScanned      int
+		refusedDeltas     int
+		exhausted         bool
+	)
+	for page := 0; page < maxPendingCodeReachabilityPages && len(inputs) < limit; page++ {
+		candidates, err := s.loadPendingCodeReachabilityCandidatePage(
+			ctx, limit, hasCursor, afterCompletedAt, afterRepositoryID,
+		)
 		if err != nil {
 			return nil, err
 		}
-		edges, err := s.loadCodeReachabilityEdges(ctx, candidate.scopeID, candidate.repositoryID, candidate.sourceRunID, candidate.generationID)
-		if err != nil {
-			return nil, err
+		pagesScanned++
+		if len(candidates) == 0 {
+			exhausted = true
+			break
 		}
-		// Only pay for the repo-wide Ruby class-registry load when this
-		// repository actually has a controller-action root to evaluate; a
-		// non-Ruby or controller-free repository loads no classes.
-		var rubyClasses []codeintel.RubyClassEntity
-		var rubyRoutes codeintel.RubyRailsRouteFacts
-		if codeReachabilityRootsHaveRailsController(roots) {
-			rubyClasses, err = s.loadCodeReachabilityRubyClasses(ctx, candidate.repositoryID)
+		last := candidates[len(candidates)-1]
+		hasCursor = true
+		afterCompletedAt = last.completedAt
+		afterRepositoryID = last.repositoryID
+
+		for _, candidate := range candidates {
+			if len(inputs) >= limit {
+				break
+			}
+			var edges []codeintel.CodeReachabilityEdge
+			if candidate.isDelta {
+				var ok bool
+				edges, ok, err = s.loadDeltaCodeReachabilityEdges(
+					ctx,
+					candidate.scopeID,
+					candidate.repositoryID,
+					candidate.sourceRunID,
+					candidate.generationID,
+				)
+				if err != nil {
+					return nil, err
+				}
+				if !ok {
+					refusedDeltas++
+					continue
+				}
+			} else {
+				edges, err = s.loadCodeReachabilityEdges(ctx, candidate.scopeID, candidate.repositoryID, candidate.sourceRunID, candidate.generationID)
+				if err != nil {
+					return nil, err
+				}
+			}
+			roots, err := s.loadCodeReachabilityRoots(ctx, candidate.repositoryID)
 			if err != nil {
 				return nil, err
 			}
-			rubyRoutes, err = s.loadCodeReachabilityRailsRouteFacts(ctx, candidate.repositoryID)
-			if err != nil {
-				return nil, err
+			// Only pay for the repo-wide Ruby class-registry load when this
+			// repository actually has a controller-action root to evaluate; a
+			// non-Ruby or controller-free repository loads no classes.
+			var rubyClasses []codeintel.RubyClassEntity
+			var rubyRoutes codeintel.RubyRailsRouteFacts
+			if codeReachabilityRootsHaveRailsController(roots) {
+				rubyClasses, err = s.loadCodeReachabilityRubyClasses(ctx, candidate.repositoryID)
+				if err != nil {
+					return nil, err
+				}
+				rubyRoutes, err = s.loadCodeReachabilityRailsRouteFacts(ctx, candidate.repositoryID)
+				if err != nil {
+					return nil, err
+				}
 			}
+			if candidate.isDelta {
+				s.observeDeltaLoad(ctx, DeltaLoadOutcomeLoaded)
+			}
+			inputs = append(inputs, codeintel.CodeReachabilityProjectionInput{
+				ScopeID:      candidate.scopeID,
+				GenerationID: candidate.generationID,
+				RepositoryID: candidate.repositoryID,
+				Roots:        roots,
+				Edges:        edges,
+				RubyClasses:  rubyClasses,
+				RubyRoutes:   rubyRoutes,
+				UpdatedAt:    candidate.completedAt,
+			})
 		}
-		inputs = append(inputs, codeintel.CodeReachabilityProjectionInput{
-			ScopeID:      candidate.scopeID,
-			GenerationID: candidate.generationID,
-			RepositoryID: candidate.repositoryID,
-			Roots:        roots,
-			Edges:        edges,
-			RubyClasses:  rubyClasses,
-			RubyRoutes:   rubyRoutes,
-			UpdatedAt:    candidate.completedAt,
-		})
+		if len(candidates) < limit {
+			exhausted = true
+			break
+		}
+	}
+	if pagesScanned == maxPendingCodeReachabilityPages && len(inputs) < limit && !exhausted && s.Logger != nil {
+		s.Logger.WarnContext(
+			ctx,
+			"code reachability pending scan reached page cap with refused deltas; healthy repositories may be delayed",
+			slog.String("event_name", "code_reachability.pending_scan_cap_reached"),
+			slog.Int("pages_scanned", pagesScanned),
+			slog.Int("refused_deltas", refusedDeltas),
+			slog.Int("returned_inputs", len(inputs)),
+			slog.Int("limit", limit),
+		)
 	}
 	return inputs, nil
 }

@@ -20,6 +20,10 @@ package.
 
 - `Runtime` — the unit of work, carrying the writers and the identity locker.
 - `Result` — what one projection reports back to the service loop.
+- `DeltaProjectionContext`, `WithDeltaProjectionContext`,
+  `DeltaProjectionContextFrom` — per-run delta projection metadata (`Mode` and
+  authorized prior chain `BaseGenerationIDs`) passed through `context.Context`
+  from `FactStore.LoadProjectionFacts` into `Runtime.Project`.
 - `ReducerIntent`, `ReducerIntentWriter`, `IntentResult` — the reducer-intent
   vocabulary the queue consumes.
 - `CanonicalWriter`, `PackageRegistryIdentityLocker` — the injected
@@ -47,10 +51,19 @@ generation under projection, fails the whole projection. It is never written
 partially: a half-written generation is wrong graph truth, which the
 repository's accuracy rule ranks above throughput. The one widening is a delta
 projected over its #7797 union base (#8779): when the generation names
-`DeltaUnionBaseGenerationID`, that base's rows are admitted too. They feed
-canonical and content materialization, but reducer intents (per-fact and
-scope-generation) derive only from the delta's own facts, and a union whose
-own facts carry no `delta_generation` repository fact is refused.
+`DeltaUnionBaseGenerationID`, that root base's rows and every verified prior
+chain link in `DeltaProjectionContext.BaseGenerationIDs` (`[F, D1, ..., D(k-1)]`)
+are admitted too. They feed canonical and content materialization, but reducer
+intents (per-fact and scope-generation) derive only from the delta's own facts,
+and a union whose own facts carry no `delta_generation` repository fact is
+refused.
+
+**Zero-entity modified files still reap stale entities.** Before calling
+`ContentWriter.Write`, `buildProjection` marks `PurgeEntities = true` on every
+non-deleted `content.Record` whose path has zero non-deleted emitted entities.
+That lets steady-state delta fast-path writes remove stale `content_entities`
+when all functions or declarations are deleted from a modified file, without
+changing non-projector `ContentWriter` callers.
 
 **Payloads are borrowed, not cloned.** Projection reads the caller's fact
 payloads in place. Mutating one corrupts the caller's facts and the replay

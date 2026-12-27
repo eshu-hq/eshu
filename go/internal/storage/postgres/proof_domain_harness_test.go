@@ -364,19 +364,31 @@ func (database *proofDomainDB) QueryContext(_ context.Context, query string, arg
 		// exactly as the transaction did: the latest-generation
 		// content/file facts, unfiltered by anchor.
 		return newProofRows(proofLatestRelationshipFactRows(database.state)), nil
-	case strings.Contains(query, "COALESCE(delta_baseline_commit_sha, '')"):
-		// Delta-base union target read (#7797): serve the generation's delta
-		// identity from harness state. Proof generations are full, so the
-		// union never engages past this read; the route exists so the read
-		// resolves instead of failing the script.
+	case query == deltaUnionTargetQuery:
+		// Delta-base union target read (#7797 / v2 fast path): serve the
+		// generation's delta identity, status, and live active generation from
+		// harness state. Proof generations are full, so the union never
+		// engages past this read; the route exists so the read resolves
+		// instead of failing the script.
 		if len(args) != 2 {
 			return nil, fmt.Errorf("union target args = %d, want 2", len(args))
 		}
 		scopeID, _ := args[0].(string)
 		generationID, _ := args[1].(string)
+		activeGenID := ""
+		if sc, ok := database.state.scopes[scopeID]; ok {
+			activeGenID = sc.ActiveGenerationID
+		}
 		for id, generation := range database.state.generations {
 			if id == generationID && generation.ScopeID == scopeID {
-				return newProofRows([][]any{{generation.IsDelta, generation.DeltaBaselineCommitSHA, generation.DeltaUnionBaseCommitSHA}}), nil
+				return newProofRows([][]any{{
+					generation.IsDelta,
+					generation.DeltaBaselineCommitSHA,
+					generation.DeltaUnionBaseCommitSHA,
+					false,
+					string(generation.Status),
+					activeGenID,
+				}}), nil
 			}
 		}
 		return newProofRows(nil), nil

@@ -329,13 +329,12 @@ func TestCodeReachabilityPendingInputsPlanAtEpochBump(t *testing.T) {
 // ESHU_POSTGRES_DSN (completed_at ASC), so LIMIT assertions stay exact.
 var loaderGateBase = time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
 
-// loaderGateIncompleteRuns are the runs the #7547 completeness gate must hold
-// back: each has a completed intent and no watermark, so the pre-#7547
-// statement schedules every one of them.
+// loaderGateIncompleteRuns are the runs the reachability completeness gate
+// (ReachabilityRunGateSQL) must hold back: each has a completed intent and no
+// watermark, so the pre-#7547 statement schedules every one of them.
 func loaderGateIncompleteRuns() []loaderGateRun {
 	at := func(m int) time.Time { return loaderGateBase.Add(time.Duration(m) * time.Minute) }
 	return []loaderGateRun{
-		{name: "delta", isDelta: true, completedAt: at(1)},
 		{name: "calls-failed", completedAt: at(2), workItems: map[string]string{
 			"code_call_materialization": "failed", "inheritance_materialization": "succeeded",
 		}},
@@ -348,14 +347,15 @@ func loaderGateIncompleteRuns() []loaderGateRun {
 		}},
 		{name: "calls-pending", completedAt: at(6), pending: "code_calls"},
 		{name: "inheritance-pending", completedAt: at(7), pending: "inheritance_edges"},
+		{name: "legacy-unfenced-delta", isDelta: true, legacyUnfencedDelta: true, completedAt: at(8)},
 	}
 }
 
-// TestCodeReachabilityLoaderGateSkipsIncompleteRuns is the #7547 live proof
-// that the loader schedules only runs whose edge set is provably complete
-// (the dead-code run_gate): a delta generation, a materialization work item
-// that is missing or not (only) succeeded, or a pending code_calls or
-// inheritance_edges intent each keep the run out; a complete run stays in.
+// TestCodeReachabilityLoaderGateSkipsIncompleteRuns proves that the loader
+// schedules only runs whose reducer work items succeeded and have zero pending
+// code-edge intents (ReachabilityRunGateSQL): both complete full and complete
+// active delta runs are admitted, while any missing/non-succeeded work item or
+// pending code_calls/inheritance_edges intent keeps the run out.
 func TestCodeReachabilityLoaderGateSkipsIncompleteRuns(t *testing.T) {
 	ctx, db := openRouteLivenessLiveDB(t)
 	suffix := routeLivenessTestSuffix(t)
@@ -368,7 +368,8 @@ func TestCodeReachabilityLoaderGateSkipsIncompleteRuns(t *testing.T) {
 		incomplete[scope], all[scope] = true, true
 	}
 	complete := seedLoaderGateRun(t, ctx, db, suffix, loaderGateRun{name: "complete", completedAt: loaderGateBase})
-	all[complete] = true
+	completeDelta := seedLoaderGateRun(t, ctx, db, suffix, loaderGateRun{name: "complete-delta", isDelta: true, completedAt: loaderGateBase.Add(time.Minute)})
+	all[complete], all[completeDelta] = true, true
 
 	// Non-vacuous: the pre-#7547 statement admits every incomplete run.
 	legacy := queryLoaderGateRows(t, ctx, db, legacyListPendingCodeReachabilityInputsSQL, 100000, epoch, all)
@@ -381,8 +382,8 @@ func TestCodeReachabilityLoaderGateSkipsIncompleteRuns(t *testing.T) {
 			t.Errorf("incomplete run scheduled: %+v", row)
 		}
 	}
-	if len(got) != 1 || got[0].ScopeID != complete {
-		t.Fatalf("want only the complete run %q, got %+v", complete, got)
+	if len(got) != 2 || got[0].ScopeID != complete || got[0].IsDelta || got[1].ScopeID != completeDelta || !got[1].IsDelta {
+		t.Fatalf("want [complete (is_delta=false), complete-delta (is_delta=true)] = [%q, %q], got %+v", complete, completeDelta, got)
 	}
 }
 
@@ -435,7 +436,7 @@ func TestCodeReachabilityLoaderGateMatchesLegacyOnCompleteRuns(t *testing.T) {
 // TestCodeReachabilityLoaderGateEachPredicateIsLoadBearing seeds a mutation
 // per gate predicate: the production statement with exactly that predicate
 // removed must schedule exactly the incomplete runs only it holds back,
-// so no predicate of CompleteRunGateSQL is dead weight in the fixtures above.
+// so no predicate of ReachabilityRunGateSQL is dead weight in the fixtures above.
 func TestCodeReachabilityLoaderGateEachPredicateIsLoadBearing(t *testing.T) {
 	ctx, db := openRouteLivenessLiveDB(t)
 	suffix := routeLivenessTestSuffix(t)
@@ -447,24 +448,24 @@ func TestCodeReachabilityLoaderGateEachPredicateIsLoadBearing(t *testing.T) {
 		scope := seedLoaderGateRun(t, ctx, db, suffix, run)
 		scopeByName[run.name], all[scope] = scope, true
 	}
-	predicates := strings.Split(reachabilitystore.CompleteRunGateSQL, "\n      AND ")
-	// Each predicate, in CompleteRunGateSQL order, and the runs only it rejects.
+	predicates := strings.Split(reachabilitystore.ReachabilityRunGateSQL, "\n      AND ")
+	// Each predicate, in ReachabilityRunGateSQL order, and the runs only it rejects.
 	onlyRejects := [][]string{
-		{"delta"},
 		{"calls-missing"},
 		{"inheritance-missing"},
 		{"calls-retrying"},
 		{"calls-pending", "inheritance-pending"},
+		{"legacy-unfenced-delta"},
 	}
 	if len(predicates) != len(onlyRejects) {
-		t.Fatalf("CompleteRunGateSQL has %d predicates, mutation table covers %d", len(predicates), len(onlyRejects))
+		t.Fatalf("ReachabilityRunGateSQL has %d predicates, mutation table covers %d", len(predicates), len(onlyRejects))
 	}
 	for i, names := range onlyRejects {
 		kept := make([]string, 0, len(predicates)-1)
 		kept = append(kept, predicates[:i]...)
 		kept = append(kept, predicates[i+1:]...)
 		mutated := strings.Replace(reachabilitystore.ListPendingCodeReachabilityInputsSQL,
-			reachabilitystore.CompleteRunGateSQL, strings.Join(kept, "\n      AND "), 1)
+			reachabilitystore.ReachabilityRunGateSQL, strings.Join(kept, "\n      AND "), 1)
 		if mutated == reachabilitystore.ListPendingCodeReachabilityInputsSQL {
 			t.Fatalf("mutation %d did not change the statement", i)
 		}

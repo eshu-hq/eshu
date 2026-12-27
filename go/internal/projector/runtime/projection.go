@@ -108,6 +108,20 @@ func (r Result) ScopeGenerationKey() string {
 	return fmt.Sprintf("%s:%s", r.ScopeID, r.GenerationID)
 }
 
+// HasLiveRepository reports whether the underlying CanonicalWriter observes a
+// live Repository node for repoID in the canonical graph. Writers that do not
+// expose a presence probe default to true.
+func (r Runtime) HasLiveRepository(ctx context.Context, repoID string) (bool, error) {
+	type repoPresenceChecker interface {
+		HasLiveRepository(context.Context, string) (bool, error)
+	}
+	checker, ok := r.CanonicalWriter.(repoPresenceChecker)
+	if !ok {
+		return true, nil
+	}
+	return checker.HasLiveRepository(ctx, repoID)
+}
+
 func (Runtime) TraceSpanName() string {
 	return telemetry.SpanProjectorRun
 }
@@ -146,8 +160,19 @@ func (r Runtime) Project(ctx context.Context, scopeValue scope.IngestionScope, g
 		}, nil
 	}
 
+	deltaMeta := DeltaProjectionContextFrom(ctx)
+	var allowedBaseIDs map[string]struct{}
+	if len(deltaMeta.BaseGenerationIDs) > 0 {
+		allowedBaseIDs = make(map[string]struct{}, len(deltaMeta.BaseGenerationIDs))
+		for _, id := range deltaMeta.BaseGenerationIDs {
+			if id != "" {
+				allowedBaseIDs[id] = struct{}{}
+			}
+		}
+	}
+
 	buildStart := time.Now()
-	projection, err := buildProjection(scopeValue, generation, inputFacts)
+	projection, err := buildProjectionWithChain(scopeValue, generation, inputFacts, allowedBaseIDs)
 	if err != nil {
 		return Result{}, err
 	}
@@ -170,22 +195,36 @@ func (r Runtime) Project(ctx context.Context, scopeValue scope.IngestionScope, g
 		)
 	}
 	if r.Instruments != nil {
-		r.Instruments.ProjectorStageDuration.Record(ctx, time.Since(buildStart).Seconds(), metric.WithAttributes(
+		buildDur := time.Since(buildStart).Seconds()
+		r.Instruments.ProjectorStageDuration.Record(ctx, buildDur, metric.WithAttributes(
 			telemetry.AttrScopeKind(string(scopeValue.ScopeKind)),
 			attribute.String("stage", "build_projection"),
 		))
+		if deltaMeta.Mode != "" && r.Instruments.ProjectorDeltaProjectionDuration != nil {
+			r.Instruments.ProjectorDeltaProjectionDuration.Record(ctx, buildDur, metric.WithAttributes(
+				attribute.String("mode", deltaMeta.Mode),
+				attribute.String("stage", telemetry.DeltaProjectionStageBuildProjection),
+			))
+		}
 	}
-	r.logRuntimeStage(
-		ctx, scopeValue, generation.GenerationID, "build_projection", buildStart,
+	buildLogAttrs := []any{
 		"fact_count", len(inputFacts),
+		"facts_loaded", len(inputFacts),
 		"generation_fact_count", projection.ownedFactCount,
-		"union_base_fact_count", len(inputFacts)-projection.ownedFactCount,
+		"union_base_fact_count", len(inputFacts) - projection.ownedFactCount,
 		"chained", generation.DeltaUnionChained,
 		"content_record_count", len(projection.contentMaterialization.Records),
 		"content_entity_count", len(projection.contentMaterialization.Entities),
 		"content_repository_ref_count", len(projection.contentMaterialization.RepositoryRefs),
 		"reducer_intent_count", len(projection.reducerIntents),
 		"zero_refresh_intent_count", countZeroRefreshIntents(projection.reducerIntents),
+	}
+	if deltaMeta.Mode != "" {
+		buildLogAttrs = append(buildLogAttrs, "delta_projection_mode", deltaMeta.Mode)
+	}
+	r.logRuntimeStage(
+		ctx, scopeValue, generation.GenerationID, "build_projection", buildStart,
+		buildLogAttrs...,
 	)
 
 	result := Result{
@@ -272,7 +311,12 @@ type projection struct {
 	ownedFactCount int
 }
 
-func buildProjection(scopeValue scope.IngestionScope, generation scope.ScopeGeneration, inputFacts []facts.Envelope) (projection, error) {
+func buildProjectionWithChain(
+	scopeValue scope.IngestionScope,
+	generation scope.ScopeGeneration,
+	inputFacts []facts.Envelope,
+	allowedBaseIDs map[string]struct{},
+) (projection, error) {
 	// Ref-scoped repository scopes are gated from canonical projection. The
 	// canonical graph must contain only the default branch; multi-ref overlays
 	// belong to their own isolated namespace (epic #5393, enabler #5417).
@@ -314,7 +358,7 @@ func buildProjection(scopeValue scope.IngestionScope, generation scope.ScopeGene
 		// TestBuildProjectionDoesNotMutateInputFactPayloads for the regression
 		// guard.
 		fact := inputFacts[i]
-		if err := validateFactBoundary(scopeValue, generation, fact); err != nil {
+		if err := validateFactBoundaryWithChain(scopeValue, generation, fact, allowedBaseIDs); err != nil {
 			return projection{}, err
 		}
 		if err := decode.ValidateFactSchemaVersion(fact); err != nil {
@@ -341,6 +385,9 @@ func buildProjection(scopeValue scope.IngestionScope, generation scope.ScopeGene
 		if intent, ok := BuildReducerIntent(fact); ok {
 			intents = append(intents, intent)
 		}
+	}
+	if materializeContent {
+		markZeroEntityContentRecords(&contentMaterialization)
 	}
 	intents = appendScopeGenerationReducerIntents(intents, scopeValue, generation, owned)
 
@@ -380,6 +427,30 @@ func scopeRepoID(scopeValue scope.IngestionScope) string {
 	}
 
 	return strings.TrimSpace(scopeValue.Metadata["repo_id"])
+}
+
+// markZeroEntityContentRecords sets PurgeEntities = true on every non-deleted
+// content.Record whose path has zero non-deleted emitted entities, so
+// ContentWriter.Write reaps stale content_entities when all entities are
+// removed from a modified file without affecting non-projector callers.
+func markZeroEntityContentRecords(mat *content.Materialization) {
+	if len(mat.Records) == 0 {
+		return
+	}
+	entityPaths := make(map[string]struct{}, len(mat.Entities))
+	for i := range mat.Entities {
+		if !mat.Entities[i].Deleted {
+			entityPaths[mat.Entities[i].Path] = struct{}{}
+		}
+	}
+	for i := range mat.Records {
+		if mat.Records[i].Deleted {
+			continue
+		}
+		if _, hasEntity := entityPaths[mat.Records[i].Path]; !hasEntity {
+			mat.Records[i].PurgeEntities = true
+		}
+	}
 }
 
 // countZeroRefreshIntents counts the #12436 zero-refresh intents in intents.

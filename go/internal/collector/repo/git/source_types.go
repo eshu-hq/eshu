@@ -49,6 +49,7 @@ type SelectedRepository struct {
 	FileTargets          []string `json:"file_targets"`
 	GitRefs              []GitRef `json:"git_refs,omitempty"`
 	Delta                bool     `json:"delta,omitempty"`
+	DeltaIncremental     bool     `json:"delta_incremental,omitempty"`
 	DeletedRelativePaths []string `json:"deleted_relative_paths,omitempty"`
 	// DeltaBaselineCommitSHA is the commit a Delta selection was diffed from
 	// (#7319). Empty unless Delta is true.
@@ -88,6 +89,12 @@ type SelectedRepository struct {
 	// Empty on the default-branch selection (canonical identity unchanged).
 	// Enabler for epic #5393 / issue #5417.
 	Ref string `json:"ref,omitempty"`
+	// PrescanCacheDir holds the directory storing per-repo incremental pre-scan
+	// caches (<ReposDir>/.eshu-prescan-cache). Empty disables disk cache I/O.
+	PrescanCacheDir string `json:"prescan_cache_dir,omitempty"`
+	// CommitFSManifest, when set, atomically persists the staged filesystem
+	// delta manifest for this repository after its generation commits durably.
+	CommitFSManifest func() error `json:"-"`
 }
 
 // composerRuntimeSnapshot binds a normalized extraction to its parsed source digest.
@@ -244,6 +251,10 @@ type RepositorySnapshot struct {
 	// Delta marks snapshots that contain only file-scoped changes from a Git
 	// resync rather than a full repository view.
 	Delta bool `json:"delta,omitempty"`
+	// DeltaIncremental marks snapshots whose changed set was diffed
+	// incrementally from the active predecessor (v2 chain) rather than
+	// cumulatively from the root full generation.
+	DeltaIncremental bool `json:"delta_incremental,omitempty"`
 	// DeltaRelativePaths holds every repo-relative path touched by a delta
 	// generation, including deleted paths that have no parsed file payload.
 	DeltaRelativePaths []string `json:"delta_relative_paths,omitempty"`

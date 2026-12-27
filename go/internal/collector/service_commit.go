@@ -105,6 +105,11 @@ func (s Service) commitWithTelemetry(ctx context.Context, collected CollectedGen
 	if err != nil {
 		return fmt.Errorf("commit scope generation: %w", err)
 	}
+	if !commitRefused(ctx) && collected.OnCommitted != nil {
+		if hookErr := collected.OnCommitted(ctx); hookErr != nil && s.Logger != nil {
+			s.Logger.WarnContext(ctx, "collector post-commit hook failed", log.Err(hookErr))
+		}
+	}
 	return nil
 }
 

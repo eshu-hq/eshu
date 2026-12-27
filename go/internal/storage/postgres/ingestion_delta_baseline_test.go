@@ -35,20 +35,24 @@ func deltaBaselineInputGeneration(isDelta bool, baseline string) scope.ScopeGene
 func TestValidateGenerationInputRequiresDeltaBaseline(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name     string
-		isDelta  bool
-		baseline string
-		wantErr  string
+		name         string
+		isDelta      bool
+		sourceCommit string
+		baseline     string
+		wantErr      string
 	}{
-		{name: "delta with baseline", isDelta: true, baseline: "A"},
-		{name: "full without baseline"},
-		{name: "delta without baseline", isDelta: true, wantErr: "delta_baseline_commit_sha"},
-		{name: "delta with blank baseline", isDelta: true, baseline: "  ", wantErr: "delta_baseline_commit_sha"},
-		{name: "full with baseline", baseline: "A", wantErr: "delta_baseline_commit_sha"},
+		{name: "delta with baseline", isDelta: true, sourceCommit: "D", baseline: "A"},
+		{name: "unfenced filesystem delta without source commit", isDelta: true, sourceCommit: "", baseline: ""},
+		{name: "full without baseline", sourceCommit: "D"},
+		{name: "delta without baseline", isDelta: true, sourceCommit: "D", wantErr: "delta_baseline_commit_sha"},
+		{name: "delta with blank baseline", isDelta: true, sourceCommit: "D", baseline: "  ", wantErr: "delta_baseline_commit_sha"},
+		{name: "full with baseline", sourceCommit: "D", baseline: "A", wantErr: "delta_baseline_commit_sha"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := backfill.ValidateGenerationInput(deltaBaselineInputScope(), deltaBaselineInputGeneration(tc.isDelta, tc.baseline))
+			gen := deltaBaselineInputGeneration(tc.isDelta, tc.baseline)
+			gen.SourceCommitSHA = tc.sourceCommit
+			err := backfill.ValidateGenerationInput(deltaBaselineInputScope(), gen)
 			if tc.wantErr == "" {
 				if err != nil {
 					t.Fatalf("backfill.ValidateGenerationInput() = %v, want nil", err)

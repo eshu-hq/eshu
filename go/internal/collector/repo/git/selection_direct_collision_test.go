@@ -65,6 +65,7 @@ func TestNativeRepositorySelectorFilesystemDirect_NestedCorpusCollisionFires(t *
 	if len(batch.Repositories) == 0 {
 		t.Fatalf("expected a non-empty batch for a fresh nested corpus, got 0")
 	}
+	commitSelectionBatchFSManifests(t, batch)
 	if got := collectBasenameCollisionTotal(t, reader); got == 0 {
 		t.Errorf("eshu_dp_repository_basename_collision_total = 0, want > 0 in direct mode on a nested corpus")
 	}

@@ -75,11 +75,21 @@ type DeltaUnionActiveRow struct {
 	Entity           bool
 }
 
-// DeltaUnionDeltaPaths carries one active delta's touched paths.
+// DeltaUnionChainLink carries one delta generation's touched paths inside a
+// chronological incremental chain [D1, ..., Dk].
+type DeltaUnionChainLink struct {
+	GenerationID string
+	Changed      []string
+	Deleted      []string
+}
+
+// DeltaUnionDeltaPaths carries one active delta's touched paths (and optional
+// chronological Chain [D1, ..., Dk] for multi-link incremental delta chains).
 type DeltaUnionDeltaPaths struct {
 	BaselineCommit string
 	Changed        []string
 	Deleted        []string
+	Chain          []DeltaUnionChainLink
 }
 
 var deltaUnionFileKinds = map[string]bool{
@@ -148,22 +158,9 @@ func assembleDeltaUnionScope(scopeID string, rows []DeltaUnionActiveRow, delta D
 			}
 		}
 	}
-	deltaKeys := make(map[string]bool, len(activeRows))
-	for _, row := range activeRows {
-		if key := strings.TrimSpace(row.StableKey); key != "" {
-			deltaKeys[key] = true
-		}
-	}
-	touched := make(map[string]bool, len(delta.Changed)+len(delta.Deleted))
-	for _, p := range delta.Changed {
-		touched[p] = true
-	}
-	for _, p := range delta.Deleted {
-		touched[p] = true
-	}
 	merged := make(map[string]DeltaUnionActiveRow)
 	emptySeq := 0
-	merge := func(row DeltaUnionActiveRow) {
+	mergeRow := func(row DeltaUnionActiveRow) {
 		key := strings.TrimSpace(row.StableKey)
 		if key == "" {
 			emptySeq++
@@ -172,22 +169,20 @@ func assembleDeltaUnionScope(scopeID string, rows []DeltaUnionActiveRow, delta D
 		merged[key] = row
 	}
 	for _, row := range baseRows {
-		if row.Tombstone {
-			continue
+		if !row.Tombstone {
+			mergeRow(row)
 		}
-		if key := strings.TrimSpace(row.StableKey); key != "" && deltaKeys[key] {
-			continue
-		}
-		if deltaUnionFileKinds[row.Kind] && touched[row.Path] {
-			continue
-		}
-		merge(row)
 	}
-	for _, row := range activeRows {
-		if row.Tombstone {
-			continue
+	if exp.ActiveIsDelta && len(delta.Chain) > 1 {
+		rowsByGen := make(map[string][]DeltaUnionActiveRow)
+		for _, row := range rows {
+			rowsByGen[row.GenerationID] = append(rowsByGen[row.GenerationID], row)
 		}
-		merge(row)
+		for _, link := range delta.Chain {
+			applyDeltaUnionLayer(merged, rowsByGen[link.GenerationID], link.Changed, link.Deleted, mergeRow)
+		}
+	} else {
+		applyDeltaUnionLayer(merged, activeRows, delta.Changed, delta.Deleted, mergeRow)
 	}
 	for _, row := range merged {
 		if row.Path == "" {
@@ -203,6 +198,41 @@ func assembleDeltaUnionScope(scopeID string, rows []DeltaUnionActiveRow, delta D
 		}
 	}
 	return exp
+}
+
+func applyDeltaUnionLayer(
+	merged map[string]DeltaUnionActiveRow,
+	layerRows []DeltaUnionActiveRow,
+	changed, deleted []string,
+	mergeRow func(DeltaUnionActiveRow),
+) {
+	deltaKeys := make(map[string]bool, len(layerRows))
+	for _, row := range layerRows {
+		if key := strings.TrimSpace(row.StableKey); key != "" {
+			deltaKeys[key] = true
+		}
+	}
+	touched := make(map[string]bool, len(changed)+len(deleted))
+	for _, p := range changed {
+		touched[p] = true
+	}
+	for _, p := range deleted {
+		touched[p] = true
+	}
+	for k, existing := range merged {
+		if key := strings.TrimSpace(existing.StableKey); key != "" && deltaKeys[key] {
+			delete(merged, k)
+			continue
+		}
+		if deltaUnionFileKinds[existing.Kind] && touched[existing.Path] {
+			delete(merged, k)
+		}
+	}
+	for _, row := range layerRows {
+		if !row.Tombstone {
+			mergeRow(row)
+		}
+	}
 }
 
 // DeltaUnionRepoResult is the structured per-repository comparison.

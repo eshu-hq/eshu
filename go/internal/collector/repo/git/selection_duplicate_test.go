@@ -166,9 +166,11 @@ func TestNativeRepositorySelectorFilesystem_BasenameCollisionOnlyOnChange(t *tes
 	const warning = "repository basename collision detected (possible accidental corpus nesting)"
 
 	// Call 1 (first run): corpus is new → sync returns a non-empty batch → fire.
-	if _, err := selector.SelectRepositories(context.Background()); err != nil {
+	firstBatch, err := selector.SelectRepositories(context.Background())
+	if err != nil {
 		t.Fatalf("SelectRepositories call 1: %v", err)
 	}
+	commitSelectionBatchFSManifests(t, firstBatch)
 	if got := strings.Count(logBuf.String(), warning); got != 1 {
 		t.Fatalf("after first run: warning count = %d, want 1\n%s", got, logBuf.String())
 	}

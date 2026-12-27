@@ -4,6 +4,8 @@
 package facts
 
 import (
+	"fmt"
+	"maps"
 	"path"
 	"sort"
 	"strings"
@@ -69,6 +71,10 @@ var deltaUnionFileKinds = func() map[string]string {
 type DeltaScope struct {
 	// IsDelta reports whether the generation carries delta_generation facts.
 	IsDelta bool
+	// DeltaIncremental reports whether the delta generation carries
+	// delta_incremental: true (diffed from the immediate prior generation
+	// activeCommit..newRef rather than cumulative fullCommit..newRef).
+	DeltaIncremental bool
 	// RepoPath is the repository root the paths are qualified against,
 	// from the delta repository fact's path (or local_path fallback).
 	RepoPath string
@@ -96,6 +102,7 @@ func ParseDeltaScope(delta []Envelope) DeltaScope {
 			continue
 		}
 		scope.IsDelta = true
+		scope.DeltaIncremental = deltaPayloadBool(payload, "delta_incremental")
 		scope.RepoPath = deltaRepoPath(payload)
 		scope.Changed = qualifyDeltaUnionPaths(scope.RepoPath, deltaPayloadStrings(payload, "delta_relative_paths"))
 		scope.Deleted = qualifyDeltaUnionPaths(scope.RepoPath, deltaPayloadStrings(payload, "delta_deleted_relative_paths"))
@@ -192,6 +199,102 @@ func OverlayDeltaBase(base, delta []Envelope, scope DeltaScope) []Envelope {
 	}
 	merged = append(merged, delta...)
 	return stableOrderEnvelopes(merged, nil)
+}
+
+// OverlayDeltaChain folds a chronological chain of delta generations
+// [D1, ..., Dk] over a base full generation F via OverlayDeltaBase. Every
+// delta layer must carry a delta_generation repository fact; otherwise
+// OverlayDeltaChain fails closed with an error. For multi-link chains
+// (len(deltas) > 1), the final delta repository fact's payload is shallow-cloned
+// with synthesized effective net delta_relative_paths and
+// delta_deleted_relative_paths (((del_1 \ chg_2) ∪ del_2) ...) so rebuild and
+// refinalize retracts cover every file modified or deleted across the chain
+// without mutating caller-owned input payloads.
+func OverlayDeltaChain(base []Envelope, deltas [][]Envelope) ([]Envelope, error) {
+	if len(deltas) == 0 {
+		return stableOrderEnvelopes(base, nil), nil
+	}
+	merged := base
+	netChanged := make(map[string]struct{})
+	netDeleted := make(map[string]struct{})
+	for i, delta := range deltas {
+		scope := ParseDeltaScope(delta)
+		if !scope.IsDelta {
+			return nil, fmt.Errorf("delta chain link %d carries no delta_generation repository fact", i)
+		}
+		changedRel, deletedRel := parseDeltaRelativePathLists(delta)
+		for _, p := range changedRel {
+			delete(netDeleted, p)
+			netChanged[p] = struct{}{}
+		}
+		for _, p := range deletedRel {
+			delete(netChanged, p)
+			netDeleted[p] = struct{}{}
+		}
+		merged = OverlayDeltaBase(merged, delta, scope)
+	}
+	if len(deltas) <= 1 {
+		return merged, nil
+	}
+	for i := range merged {
+		if normalizeDeltaKind(merged[i].FactKind) != "repository" || !deltaPayloadBool(merged[i].Payload, "delta_generation") {
+			continue
+		}
+		clonedPayload := maps.Clone(merged[i].Payload)
+		if clonedPayload == nil {
+			clonedPayload = make(map[string]any, 2)
+		}
+		clonedPayload["delta_relative_paths"] = sortedPathSetAny(netChanged)
+		clonedPayload["delta_deleted_relative_paths"] = sortedPathSetAny(netDeleted)
+		merged[i].Payload = clonedPayload
+		break
+	}
+	return merged, nil
+}
+
+func parseDeltaRelativePathLists(delta []Envelope) (changed, deleted []string) {
+	for i := range delta {
+		if normalizeDeltaKind(delta[i].FactKind) != "repository" {
+			continue
+		}
+		if !deltaPayloadBool(delta[i].Payload, "delta_generation") {
+			continue
+		}
+		changed = cleanDeltaRelativePaths(deltaPayloadStrings(delta[i].Payload, "delta_relative_paths"))
+		deleted = cleanDeltaRelativePaths(deltaPayloadStrings(delta[i].Payload, "delta_deleted_relative_paths"))
+		return changed, deleted
+	}
+	return nil, nil
+}
+
+func cleanDeltaRelativePaths(relativePaths []string) []string {
+	out := make([]string, 0, len(relativePaths))
+	seen := make(map[string]struct{}, len(relativePaths))
+	for _, raw := range relativePaths {
+		cleaned := qualifyDeltaUnionPath("", raw)
+		if cleaned == "" {
+			continue
+		}
+		if _, dup := seen[cleaned]; dup {
+			continue
+		}
+		seen[cleaned] = struct{}{}
+		out = append(out, cleaned)
+	}
+	return out
+}
+
+func sortedPathSetAny(set map[string]struct{}) []any {
+	keys := make([]string, 0, len(set))
+	for p := range set {
+		keys = append(keys, p)
+	}
+	sort.Strings(keys)
+	out := make([]any, 0, len(keys))
+	for _, p := range keys {
+		out = append(out, p)
+	}
+	return out
 }
 
 // deltaUnionFilePath returns the repo-qualified file path of a

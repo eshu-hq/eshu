@@ -13,6 +13,44 @@ This page defines Eshu's local performance envelope, scale-lab SLO targets (`spe
 - **`make prove` common-path budget:** For `scripts/dev/prove.sh` (Ifá contract-layer test, hermetic determinism/dead-letter mirrors, `ifa coverage` reconcile — excluding Layer 2 Docker matrix), measured `4s` x3 on Apple Silicon with warm Go cache (`max * 1.25`, operator-gated warning): the `make prove` credential-free common path stays under `5s`.
 - **Compose semantic-search default:** API, MCP, and reducer default to `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER=auto_hash` (deterministic no-network `local-hash-v1` vectors when no governed provider profile is configured; yields to one governed profile if configured; bootstrap/ingester make no provider calls).
 
+## Incremental Indexing v2 (`O(changed files)`)
+
+Single-file edits and single-file pull-request merges stay proportional to
+changed files rather than repository size across three paths:
+
+- **Local filesystem mode:** `collector/repo/git/fsmanifest` stores a per-repo
+  stat-first manifest (`<ReposDir>/.eshu-fs-manifest.v2/<repo-key>.json`),
+  updates managed copies in place, skips unchanged repositories via a clean-git
+  or stat-first fast path, and pairs with `collector/repo/git/prescancache`
+  (`<ReposDir>/.eshu-prescan-cache/<repo-key>.json`) to re-scan only changed
+  files and affected Go packages.
+- **Webhook and hosted Git deltas:** Remote sync diffs `activeCommit..newRef`
+  (`delta_incremental: true`) and re-roots to a full snapshot at 32 hops
+  (`delta_chain_depth_exceeded`) or when a metadata-only diff from the base full
+  reaches 50% of base files (`delta_exceeds_base_half`).
+- **Steady-state projector fast path:** For pending deltas over a live active
+  prior generation, `FactStore.LoadProjectionFacts` verifies chain metadata
+  without scanning base `fact_records` rows and projects only touched files and
+  entities, falling back to full chain union when Helm or Flux cross-file
+  canonical rules apply.
+
+Micro-benchmark envelopes measured at HEAD on `linux/arm64` (16 cores,
+`-benchtime=500ms`):
+
+| Benchmark | Full / Union path | Incremental / Fast path |
+| --- | --- | --- |
+| `BenchmarkFilesystemIncrementalSingleFileEdit` (200-file repo, 1-file edit) | `112.5 ms/op`, `201` parsed & prescanned files, `20.9 MB/op` | `9.79 ms/op`, `1` parsed & prescanned file, `2.14 MB/op` |
+| `BenchmarkFactStoreLoadProjectionFactsUnion` vs `BenchmarkFactStoreLoadProjectionFactsFastPath` (2,000-file base, fake queryer) | `3.98 ms/op`, `8.42 MB/op`, `74,642 allocs/op` | `10.3 us/op`, `10.1 KB/op`, `152 allocs/op` |
+| `BenchmarkBuildMaterializationDeltaFastPathVsUnion` (2,000-file base vs 1 changed file) | `4.60 ms/op`, `13.9 MB/op`, `32,310 allocs/op` | `4.58 us/op`, `4.14 KB/op`, `49 allocs/op` |
+
+Reproduce from `go/`:
+
+```bash
+go test -run='^$' -bench='^BenchmarkFilesystemIncrementalSingleFileEdit$' -benchmem ./internal/collector/repo/git
+go test -run='^$' -bench='^Benchmark(FactStoreLoadProjectionFactsUnion|FactStoreLoadProjectionFactsFastPath)$' -benchmem ./internal/storage/postgres
+go test -run='^$' -bench='^BenchmarkBuildMaterializationDeltaFastPathVsUnion$' -benchmem ./internal/projector/canonical
+```
+
 ## Scale-Lab SLO Contract (`runtime_no_regression`)
 
 Governing default rule: **same-shape performance must not regress by more than 10 percent or 60 seconds without a tracked owner-approved exception and follow-up issue.** (Note: `reducer_drain_seconds` is further governed by the stricter Projection-Tail Backlog Target in [Reducer Claim-Latency Gate](reducer-claim-latency-gate.md), which stops on *either* >10% *or* >60s.) Never cite schema fixture `specs/scale-benchmark-artifact.sample.json` as measured evidence.

@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 )
 
 // deltaSyncBaselineQuery reads what a git delta sync diffs from (#8780), in
@@ -211,6 +212,13 @@ func (s IngestionStore) DeltaSyncBaseline(ctx context.Context, scopeID string) (
 	baseline.ActiveCommitSHA = strings.TrimSpace(baseline.ActiveCommitSHA)
 	baseline.NewestActivatedFullCommitSHA = strings.TrimSpace(baseline.NewestActivatedFullCommitSHA)
 	return baseline, nil
+}
+
+// DeltaChainDepth returns the number of consecutive delta generations on top of
+// the root full generation for scopeID's active generation (0 when full or
+// absent; MaxDeltaChainDepth fail-closed when broken, cyclic, or over-depth).
+func (s IngestionStore) DeltaChainDepth(ctx context.Context, scopeID string) (int, error) {
+	return deltachain.ActiveChainDepth(ctx, s.database, scopeID)
 }
 
 // fullReconcileStateQuery reads the two facts the reconciliation sweep decides

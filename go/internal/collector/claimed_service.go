@@ -378,6 +378,11 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 	if _, refused := disposition.Refusal(); refused {
 		return nil
 	}
+	if collected.OnCommitted != nil {
+		if hookErr := collected.OnCommitted(ctx); hookErr != nil && s.Logger != nil {
+			s.Logger.WarnContext(ctx, "claimed collector post-commit hook failed", slog.String("error", hookErr.Error()))
+		}
+	}
 	return s.completeGenerationDeadLetterReplay(ctx, collected)
 }
 

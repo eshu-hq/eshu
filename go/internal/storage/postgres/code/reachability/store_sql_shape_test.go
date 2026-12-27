@@ -108,12 +108,25 @@ func TestCodeReachabilityPendingInputsWatchAllTraversedDomains(t *testing.T) {
 			t.Fatalf("pending reachability query missing %q:\n%s", want, listPendingCodeReachabilityInputsSQL)
 		}
 	}
-	// #7547 shape: complete runs are selected first, then one LATERAL
-	// max(completed_at) per run (#12926: one per-domain arm each). The measured QA plan depends on both, and on
-	// never grouping the per-intent join (the pre-#7547 112 MB external sort).
+	// #7547 shape: ready runs are selected first via ReachabilityRunGateSQL
+	// (admitting active full and delta runs), then one LATERAL max(completed_at)
+	// per run (#12926: one per-domain arm each). The measured QA plan depends on
+	// both, and on never grouping the per-intent join (the pre-#7547 112 MB
+	// external sort). CompleteRunGateSQL stays unchanged (NOT generation.is_delta)
+	// for eshu-api's single-generation legacy incoming drift contract.
+	if !strings.HasPrefix(CompleteRunGateSQL, "NOT generation.is_delta\n      AND ") {
+		t.Fatalf("CompleteRunGateSQL must preserve NOT generation.is_delta prefix:\n%s", CompleteRunGateSQL)
+	}
+	baseCompleteGate := strings.TrimPrefix(CompleteRunGateSQL, "NOT generation.is_delta\n      AND ")
+	if !strings.HasPrefix(ReachabilityRunGateSQL, baseCompleteGate+"\n      AND ") {
+		t.Fatalf("ReachabilityRunGateSQL must preserve the four CompleteRunGateSQL completeness predicates:\nCompleteRunGateSQL:\n%s\nReachabilityRunGateSQL:\n%s", CompleteRunGateSQL, ReachabilityRunGateSQL)
+	}
 	for _, want := range []string{
 		"WITH ready AS MATERIALIZED (",
-		"WHERE " + CompleteRunGateSQL,
+		"generation.is_delta",
+		"ready.is_delta",
+		"SELECT scope_id, repository_id, source_run_id, generation_id, completed_at, is_delta",
+		"WHERE " + ReachabilityRunGateSQL,
 		"CROSS JOIN LATERAL (",
 		"ORDER BY completed_at ASC, repository_id ASC",
 		"LIMIT $1",
@@ -139,5 +152,32 @@ func TestCodeReachabilityPendingInputsWatchAllTraversedDomains(t *testing.T) {
 	}
 	if strings.Contains(upsertCodeReachabilityRepositoryWatermarkSQL, "GREATEST") {
 		t.Fatalf("watermark upsert must record the committed snapshot timestamp, not hide stale rows:\n%s", upsertCodeReachabilityRepositoryWatermarkSQL)
+	}
+}
+
+func TestReachabilityRunGateExcludesLegacyUnfencedNonIncrementalDeltas(t *testing.T) {
+	for _, want := range []string{
+		"generation.is_delta",
+		"coalesce(generation.payload->>'delta_incremental', '') <> 'true'",
+		"generation.delta_union_base_commit_sha",
+		"generation.delta_baseline_commit_sha",
+	} {
+		if !strings.Contains(ReachabilityRunGateSQL, want) {
+			t.Fatalf("ReachabilityRunGateSQL missing legacy unfenced delta exclusion %q:\n%s", want, ReachabilityRunGateSQL)
+		}
+	}
+	if !strings.HasPrefix(CompleteRunGateSQL, "NOT generation.is_delta\n      AND ") {
+		t.Fatalf("CompleteRunGateSQL must stay unchanged:\n%s", CompleteRunGateSQL)
+	}
+	for _, want := range []string{
+		"WITH ready AS MATERIALIZED (",
+		"CROSS JOIN LATERAL (",
+		"AND (completed_at, repository_id) > ($3, $4)",
+		"ORDER BY completed_at ASC, repository_id ASC",
+		"LIMIT $1",
+	} {
+		if !strings.Contains(listPendingCodeReachabilityInputsAfterSQL, want) {
+			t.Fatalf("continuation query missing %q:\n%s", want, listPendingCodeReachabilityInputsAfterSQL)
+		}
 	}
 }

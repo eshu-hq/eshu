@@ -8,7 +8,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -182,6 +184,14 @@ func CodeReachabilitySchemaSQL() string {
 // CodeReachabilityStore persists reducer-materialized code reachability rows.
 type CodeReachabilityStore struct {
 	database db.ExecQueryer
+	// DeltaLoadObserver, when non-nil, receives DeltaLoadOutcomeLoaded or
+	// DeltaLoadOutcomeBaseUnavailable for each active delta candidate evaluated
+	// by LoadPendingCodeReachabilityInputs.
+	DeltaLoadObserver func(ctx context.Context, outcome string)
+	// Logger, when non-nil, records structured warnings when a delta candidate
+	// fails closed because its lineage or base full run is unavailable.
+	Logger                 *slog.Logger
+	snapshotFallbackLogged atomic.Bool
 }
 
 // NewCodeReachabilityStore creates a Postgres-backed code reachability store.
