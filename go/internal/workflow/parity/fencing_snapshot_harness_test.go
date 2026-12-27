@@ -43,7 +43,7 @@ type FencingHighWaterKey struct {
 
 // fencingSnapshotQuery reads the committed fence maxima for one rehearsal
 // prefix in deterministic (generation, work item) order, mirroring the
-// cutover handover snapshot (scripts/lib/claim-plane-handover-snapshot-fences.sql).
+// retired cutover handover fence snapshot query.
 const fencingSnapshotQuery = `SELECT generation_id, work_item_id, claim_id, fencing_token
 FROM generation_commit_fences
 WHERE work_item_id LIKE $1

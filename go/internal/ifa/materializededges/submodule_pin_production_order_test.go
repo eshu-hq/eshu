@@ -5,12 +5,10 @@ package materializededges
 
 import (
 	"context"
-	"fmt"
 	"sort"
 	"testing"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
-	collectorsubmodule "github.com/eshu-hq/eshu/go/internal/collector/repo/submodule"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/ifa"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -71,18 +69,9 @@ func TestSubmodulePinFamilyCassetteUsesOneProductionIdentityPerPin(t *testing.T)
 			t.Fatalf("DecodeSubmodulePin(%s): %v", env.StableFactKey, err)
 		}
 		key := pin.ParentRepoID + "\x00" + pin.SubmodulePath
-		emitted := collectorsubmodule.Emit(
-			collectorsubmodule.FixtureContext{},
-			pin.ParentRepoID,
-			".gitmodules",
-			fmt.Sprintf("[submodule \"fixture\"]\n\tpath = %s\n\turl = https://git.example.invalid/fixture.git\n", pin.SubmodulePath),
-		)
-		if len(emitted) != 1 {
-			t.Fatalf("collector emitted %d facts for production pin identity (%q, %q), want 1", len(emitted), pin.ParentRepoID, pin.SubmodulePath)
-		}
-		wantStableKey := emitted[0].StableFactKey
+		wantStableKey := facts.SubmodulePinStableID(pin.ParentRepoID, pin.SubmodulePath)
 		if env.StableFactKey != wantStableKey {
-			t.Fatalf("production pin identity (%q, %q) stable key = %q, want collector-derived %q", pin.ParentRepoID, pin.SubmodulePath, env.StableFactKey, wantStableKey)
+			t.Fatalf("production pin identity (%q, %q) stable key = %q, want canonical %q", pin.ParentRepoID, pin.SubmodulePath, env.StableFactKey, wantStableKey)
 		}
 		if prior, ok := seen[key]; ok && prior != env.StableFactKey {
 			t.Fatalf("production pin identity (%q, %q) has distinct stable keys %q and %q", pin.ParentRepoID, pin.SubmodulePath, prior, env.StableFactKey)

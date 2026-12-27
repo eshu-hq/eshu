@@ -57,11 +57,9 @@
 // distribution (first and later samples, later n/p50/p95/min/max/stddev, the
 // per-run p95 spread, and an identity block identifying the corpus, run
 // shape, and binary) as JSON, before budget evaluation runs, so a leg that
-// goes on to breach its budget still yields a report.
-// scripts/compare-backend-latency.sh reads two such reports (one per
-// backend) and renders a markdown comparison table, refusing to compare two
-// legs whose identity disagrees in a field that must match (issue #6965
-// phase 6: proving a latency claim across NornicDB and Neo4j needs
-// distributions over repeated runs, not the single-sample comparisons this
-// binary produced before).
+// goes on to breach its budget still yields a report. External report
+// comparators read two such reports and refuse to compare legs whose identity
+// disagrees in a field that must match (issue #6965 phase 6: proving a latency
+// claim across backends needs distributions over repeated runs, not the
+// single-sample comparisons this binary produced before).
 package main

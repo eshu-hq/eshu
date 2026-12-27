@@ -1,0 +1,49 @@
+{
+  "language": "python",
+  "payload": {
+    "classes": [],
+    "embedded_shell_commands": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 10,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "args": [],
+        "async": false,
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 3,
+        "lang": "python",
+        "line_number": 2,
+        "name": "issue_invoice",
+        "rationale_comments": [
+          {
+            "kind": "HACK",
+            "text": "Invoices are immutable once issued."
+          }
+        ]
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "python",
+    "modules": [],
+    "orm_table_mappings": [],
+    "path": "{{REPO_ROOT}}/go/internal/ifa/testdata/rationale/python/services/billing/invoice.py",
+    "repo_path": "{{REPO_ROOT}}/go/internal/ifa/testdata/rationale/python/services/billing",
+    "type_annotations": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "go/internal/ifa/testdata/rationale/python/services/billing/invoice.py",
+  "source_sha256": "37faaf459a19c014d7e7f630866555896d1bb2abc7157e99562f1a48bfae8370"
+}

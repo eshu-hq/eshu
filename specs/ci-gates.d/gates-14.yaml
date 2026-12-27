@@ -4,7 +4,7 @@ gates:
     name: Parser Fixture Replay Tests
     category: exactness
     layer: replay
-    purpose: "Replays recorded parser fixtures against the real parser to prove its output stays deterministic."
+    purpose: "Verifies parserfixture contracts and committed fixtures hermetically in unit CI; live pinned satellite currency runs in e2e-tests.yml."
     tier: pre-pr
     blocking: true
     triggers:

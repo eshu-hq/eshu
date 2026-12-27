@@ -25,6 +25,7 @@ var pureGoCoreBinaries = []string{
 	"./cmd/bootstrap-index",
 	"./cmd/collector-git",
 	"./cmd/eshu",
+	"./cmd/ifa",
 	"./internal/collector/gitsatellite",
 	"./internal/collector/githost/...",
 }
@@ -33,13 +34,15 @@ var forbiddenCorePackagePrefixes = []string{
 	"github.com/eshu-hq/eshu/go/internal/parser",
 	"github.com/eshu-hq/eshu/go/internal/collector/repo",
 	"github.com/eshu-hq/eshu/go/internal/collector/git",
+	"github.com/eshu-hq/eshu/go/internal/workflowimage",
 }
 
 // TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps pins the #13355 Wave 3A
-// boundary: all 12 Eshu core binaries plus internal/collector/gitsatellite and
-// internal/collector/githost must resolve under CGO_ENABLED=0 with zero
-// internal/parser, tree-sitter, internal/collector/repo, internal/collector/git,
-// or runtime/cgo dependencies.
+// boundary: all 13 Eshu core binaries (including cmd/ifa) plus
+// internal/collector/gitsatellite and internal/collector/githost must resolve
+// under CGO_ENABLED=0 with zero internal/parser, tree-sitter,
+// internal/collector/repo, internal/collector/git, internal/workflowimage, or
+// runtime/cgo dependencies.
 //
 // Under CGO_ENABLED=0, `go list -deps` itself fails closed if any transitive
 // dependency requires a CGO-only tree-sitter grammar package (build constraints

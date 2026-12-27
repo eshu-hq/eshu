@@ -165,11 +165,8 @@ func submodulePinFamilyPinFact(pin submodulev1.Pin) facts.Envelope {
 	}
 	return facts.Envelope{
 		ScopeID: "scope-ifa-submodule-pin-family", GenerationID: submodulePinFamilyGenerationID,
-		FactKind: factschema.FactKindSubmodulePin,
-		StableFactKey: facts.StableID(facts.SubmodulePinFactKind, map[string]any{
-			"parent_repo_id": pin.ParentRepoID,
-			"submodule_path": pin.SubmodulePath,
-		}),
+		FactKind:         factschema.FactKindSubmodulePin,
+		StableFactKey:    facts.SubmodulePinStableID(pin.ParentRepoID, pin.SubmodulePath),
 		SchemaVersion:    "1.0.0",
 		CollectorKind:    "git",
 		SourceConfidence: "observed",

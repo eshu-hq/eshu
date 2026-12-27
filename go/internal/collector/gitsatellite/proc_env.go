@@ -50,14 +50,14 @@ var deniedTuningSecretSubstrings = []string{
 	"_DSN",
 }
 
-// allowedChildEnv filters parentEnv down to an explicit allowlist of safe
+// AllowedChildEnv filters parentEnv down to an explicit allowlist of safe
 // operational variables for satellite subprocesses. Parent secrets (such as
 // ESHU_GIT_TOKEN, GITHUB_TOKEN, GITLAB_TOKEN, ESHU_GITHUB_APP_*,
 // ESHU_POSTGRES_*, ESHU_NEO4J_*, DATABASE_URL) are never forwarded.
 //
 // Always returns a non-nil slice so exec.Cmd.Env never falls back to inheriting
 // the unfiltered parent process environment.
-func allowedChildEnv(parentEnv []string) []string {
+func AllowedChildEnv(parentEnv []string) []string {
 	out := make([]string, 0, len(parentEnv))
 	for _, entry := range parentEnv {
 		key, _, ok := strings.Cut(entry, "=")
@@ -105,10 +105,10 @@ var (
 	stderrPEMPattern         = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)`)
 )
 
-// sanitizeStderr redacts URL userinfo, bearer/basic credentials, provider
+// SanitizeStderr redacts URL userinfo, bearer/basic credentials, provider
 // tokens, key=value secrets, and PEM private keys before embedding satellite
 // stderr in returned errors.
-func sanitizeStderr(raw string, maxLen int) string {
+func SanitizeStderr(raw string, maxLen int) string {
 	s := strings.TrimSpace(raw)
 	if s == "" {
 		return ""

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Assert the two workflow gates call the tested capture-staging helper. Sourced
-# by golden-corpus-mirror-workflow-paths.sh after ${workflow} is set.
+# by test-verify-golden-corpus-gate.sh after ${workflow} is set.
 # shellcheck disable=SC2016,SC2034,SC2154
 
 extract_capture_run() {

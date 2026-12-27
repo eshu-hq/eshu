@@ -103,6 +103,9 @@ func TestEmitStableIDIsKeyedByRepoAndSubmodulePath(t *testing.T) {
 	body := "[submodule \"libfoo\"]\n\tpath = lib/foo\n\turl = https://github.com/example/libfoo.git\n"
 
 	base := Emit(ctx, "repo-1", ".gitmodules", body)[0]
+	if want := facts.SubmodulePinStableID("repo-1", "lib/foo"); base.StableFactKey != want {
+		t.Fatalf("StableFactKey = %q, want canonical facts.SubmodulePinStableID %q", base.StableFactKey, want)
+	}
 
 	// Re-emitting the identical entry (same repo, submodule path) must reuse
 	// the same stable key so the fact store upserts instead of duplicating.

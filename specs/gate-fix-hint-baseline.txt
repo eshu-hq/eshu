@@ -70,9 +70,7 @@ verify-read-api-latency-gate.sh
 verify-reducer-perf-gate.sh
 verify-remote-e2e-component-extension-oci.sh
 verify-remote-e2e-component-extension.sh
-verify-remote-e2e-go-reachability.sh
 verify-remote-e2e-pagerduty-component-extension.sh
-verify-remote-e2e-remediation-benchmark.sh
 verify-replay-coverage-gate.sh
 verify-replay-tier.sh
 verify-required-doc-sections.sh

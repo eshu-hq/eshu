@@ -39,9 +39,10 @@ func TestEmitterRelativeTreePreservesNestedPaths(t *testing.T) {
 	}
 
 	emitter, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
-		ScopeID:  "parser_fixture:nested",
-		RepoID:   "nested",
-		TreePath: relTree,
+		ScopeID:         "parser_fixture:nested",
+		RepoID:          "nested",
+		TreePath:        relTree,
+		SatelliteBinary: testSatelliteBinary(t),
 	})
 	if err != nil {
 		t.Fatalf("NewEmitter: %v", err)

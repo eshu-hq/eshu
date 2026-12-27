@@ -20,9 +20,10 @@ func recordGoFixture(t *testing.T) string {
 	t.Helper()
 	tc := demoCases()[0] // go
 	emitter, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
-		ScopeID:  tc.scopeID,
-		RepoID:   tc.repoID,
-		TreePath: tc.treePath,
+		ScopeID:         tc.scopeID,
+		RepoID:          tc.repoID,
+		TreePath:        tc.treePath,
+		SatelliteBinary: testSatelliteBinary(t),
 	})
 	if err != nil {
 		t.Fatalf("NewEmitter: %v", err)
@@ -46,9 +47,10 @@ func TestProvenanceRegressionDroppedSourceURIIsCaught(t *testing.T) {
 	// Live (correct) envelopes straight from the parser + emission seam.
 	tc := demoCases()[0]
 	emitter, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
-		ScopeID:  tc.scopeID,
-		RepoID:   tc.repoID,
-		TreePath: tc.treePath,
+		ScopeID:         tc.scopeID,
+		RepoID:          tc.repoID,
+		TreePath:        tc.treePath,
+		SatelliteBinary: testSatelliteBinary(t),
 	})
 	if err != nil {
 		t.Fatalf("NewEmitter: %v", err)
@@ -91,9 +93,10 @@ func TestProvenanceRegressionDroppedSourceURIIsCaught(t *testing.T) {
 func TestProvenanceRegressionChangedSourceURIIsCaught(t *testing.T) {
 	tc := demoCases()[0]
 	emitter, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
-		ScopeID:  tc.scopeID,
-		RepoID:   tc.repoID,
-		TreePath: tc.treePath,
+		ScopeID:         tc.scopeID,
+		RepoID:          tc.repoID,
+		TreePath:        tc.treePath,
+		SatelliteBinary: testSatelliteBinary(t),
 	})
 	if err != nil {
 		t.Fatalf("NewEmitter: %v", err)

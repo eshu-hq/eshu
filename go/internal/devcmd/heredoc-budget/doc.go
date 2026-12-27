@@ -124,9 +124,8 @@
 // unquoted level, including the extremely common close/escaped-quote/reopen
 // idiom for embedding a literal single quote inside a single-quoted string
 // — found missing during this same review, when it desynced the quote stack
-// on a real script in this repo
-// (scripts/verify-remote-e2e-remediation-benchmark.sh) and silently
-// swallowed a real over-budget heredoc dozens of lines later; and an
+// on a shell script in this repo (the now-retired remediation benchmark
+// verifier) and silently swallowed a real over-budget heredoc dozens of lines later; and an
 // unquoted, word-starting `#` that trails real code on the same line
 // (`echo x # <<EOF`) is now recognized as a genuine bash comment that ends
 // scanning for the rest of that line. This was a genuine fail-open, not

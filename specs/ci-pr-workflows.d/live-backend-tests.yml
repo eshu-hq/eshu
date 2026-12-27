@@ -124,6 +124,7 @@ workflows:
   - scripts/lib/live-gate-lock.sh
   - scripts/ci/install-apt-packages.sh
   - scripts/ci/go-mod-download-retry.sh
+  - scripts/test-remote-e2e-hosted-compose-render.sh
   - docker-compose.live-backend-nornicdb.yml
   - docker-compose.live-backend-neo4j.yml
   - docker-compose.yaml
