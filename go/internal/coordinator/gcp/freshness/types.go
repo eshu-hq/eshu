@@ -37,7 +37,40 @@ const (
 	TriggerStatusFailed TriggerStatus = "failed"
 )
 
+const (
+	// MaxAssetNameBytes bounds Trigger.AssetName and ResourceDeltaHint.AssetName.
+	MaxAssetNameBytes = 512
+	// MaxChangeMarkerBytes bounds Trigger.ChangeMarker and ResourceDeltaHint.ChangeMarker.
+	MaxChangeMarkerBytes = 256
+)
+
+// DeltaAction classifies the conservative asset mutation direction carried by
+// a GCP freshness trigger.
+type DeltaAction string
+
+const (
+	// DeltaActionUpsert indicates an asset was created or updated.
+	DeltaActionUpsert DeltaAction = "upsert"
+	// DeltaActionDelete indicates an asset was deleted.
+	DeltaActionDelete DeltaAction = "delete"
+	// DeltaActionUnknown indicates the mutation direction could not be
+	// classified conservatively, so callers must fall back to a full slice scan.
+	DeltaActionUnknown DeltaAction = "unknown"
+)
+
+// ReconciliationMode identifies whether a coalesced batch can be satisfied via
+// bounded per-asset delta hints or requires an authoritative full slice scan.
+type ReconciliationMode string
+
+const (
+	// ReconciliationModeResourceDelta applies bounded per-asset upsert/delete hints.
+	ReconciliationModeResourceDelta ReconciliationMode = "resource_delta"
+	// ReconciliationModeFullBackstop performs an authoritative full slice scan.
+	ReconciliationModeFullBackstop ReconciliationMode = "full_backstop"
+)
+
 // Trigger is one normalized GCP freshness event targeted at a scan tuple.
+// Raw resource.data and IAM policy blobs are never retained on Trigger.
 type Trigger struct {
 	EventID         string
 	Kind            EventKind
@@ -46,6 +79,9 @@ type Trigger struct {
 	AssetType       string
 	Location        string
 	ObservedAt      time.Time
+	AssetName       string
+	DeltaAction     DeltaAction
+	ChangeMarker    string
 }
 
 // StoredTrigger is the durable coalesced form of a Trigger.
@@ -109,6 +145,23 @@ func (t Trigger) Validate() error {
 	if t.ObservedAt.IsZero() {
 		return fmt.Errorf("observed_at must not be zero")
 	}
+	switch t.DeltaAction {
+	case "", DeltaActionUpsert, DeltaActionDelete, DeltaActionUnknown:
+	default:
+		return fmt.Errorf("unsupported delta_action %q", t.DeltaAction)
+	}
+	if len(t.AssetName) > MaxAssetNameBytes {
+		return fmt.Errorf("asset_name exceeds %d bytes", MaxAssetNameBytes)
+	}
+	if containsDisallowedControlByte(t.AssetName) {
+		return fmt.Errorf("asset_name must not contain CR, LF, or NUL bytes")
+	}
+	if len(t.ChangeMarker) > MaxChangeMarkerBytes {
+		return fmt.Errorf("change_marker exceeds %d bytes", MaxChangeMarkerBytes)
+	}
+	if containsDisallowedControlByte(t.ChangeMarker) {
+		return fmt.Errorf("change_marker must not contain CR, LF, or NUL bytes")
+	}
 	return nil
 }
 
@@ -168,7 +221,14 @@ func (t Trigger) normalized() Trigger {
 	t.AssetType = strings.TrimSpace(t.AssetType)
 	t.Location = strings.TrimSpace(t.Location)
 	t.ObservedAt = t.ObservedAt.UTC()
+	t.AssetName = strings.TrimSpace(t.AssetName)
+	t.DeltaAction = DeltaAction(strings.TrimSpace(string(t.DeltaAction)))
+	t.ChangeMarker = strings.TrimSpace(t.ChangeMarker)
 	return t
+}
+
+func containsDisallowedControlByte(value string) bool {
+	return strings.ContainsAny(value, "\x00\r\n")
 }
 
 func (t Trigger) deliveryKey() string {

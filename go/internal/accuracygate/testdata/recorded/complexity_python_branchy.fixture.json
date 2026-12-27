@@ -1,0 +1,55 @@
+{
+  "schema_version": "1",
+  "language": "python",
+  "source_file": "branchy.py",
+  "source_sha256": "fc0f3ca09ec77d2433b0dc4d6afdbcbd6e8908de2bd7877f520ee1c4d60a421a",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "d97e632be5f2fa0782f9e1644cc67c25abbb057346c4cf1d004016a53cbf2d1a",
+  "payload": {
+    "classes": [],
+    "embedded_shell_commands": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 13,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [
+      {
+        "full_name": "range",
+        "lang": "python",
+        "line_number": 4,
+        "name": "range"
+      }
+    ],
+    "functions": [
+      {
+        "args": [
+          "x"
+        ],
+        "async": false,
+        "cyclomatic_complexity": 4,
+        "decorators": [],
+        "end_line": 6,
+        "lang": "python",
+        "line_number": 1,
+        "name": "branchy"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "python",
+    "modules": [],
+    "orm_table_mappings": [],
+    "path": "{{REPO_ROOT}}/branchy.py",
+    "repo_path": "{{REPO_ROOT}}",
+    "type_annotations": [],
+    "variables": []
+  }
+}

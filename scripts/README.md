@@ -1,8 +1,30 @@
 # Scripts
 
-This directory holds local verification and helper scripts for Eshu maintainers.
-Most scripts assume they are run from a fresh checkout with Go, Docker,
-Postgres client tools, and `rg` available.
+This directory holds local verification, hook, generator, and runtime helper
+scripts for Eshu maintainers. Most scripts assume they are run from a fresh
+checkout with Go, Docker, Postgres client tools, and `rg` available.
+
+## Script Categories
+
+| Category | Location / pattern | Role |
+| --- | --- | --- |
+| Installers & local setup | `install-local-binaries.sh`, `docker-entrypoint.sh`, `demo-corpus-loki-reconcile.sh` | Build and install local Eshu binaries, container entrypoints, and demo fixtures |
+| Dev hooks & pre-push helpers | `dev/` (`pre-pr.sh`, `pre-push.sh`, `precommit-go.sh`, `prepush-proof-gate.sh`, `prove.sh`, `regen-conflicts.sh`) | Pre-commit and pre-push local floor, proof gates, and conflict recovery |
+| Generators & refresh tools | `generate-*.sh`, `generate-*.py`, `refresh-*.sh`, `extend-*.sh` | Deterministic generation of CI gate docs, env/fact/validation inventories, dashboards, and baselines |
+| CI image & workflow helpers | `ci/` (`compose.sh`, `mirror-images.sh`, `promote-moving-tags.sh`, `smoke-tools-image.sh`, `tools.Dockerfile`) | Pin-verified CI tool containers, image mirrors, release tags, and PR plan filtering |
+| Active runners & verifiers | `run-*.sh`, `verify-*.sh`, `verify_*.sh`, `security_intelligence_release_gate.sh`, `audit-agents-invariants.py` | Live/offline proof runners, release gates, and contract verifiers with hermetic `test-*.sh` / `test-*.py` self-tests |
+| Shared shell/Python libraries | `lib/` | Reusable helpers and fixtures sourced by active scripts and self-tests |
+
+## Policy: Where New Gates Belong
+
+New static-analysis or workflow/YAML gates belong in `go/internal/devcmd/`
+(for example `go/internal/devcmd/ci-gates` or a dedicated
+`go/internal/devcmd/<gate>` command) with Go tests, not multi-file bash/awk
+scripts. Keep new shell files in `scripts/` limited to thin wrappers,
+container/Compose orchestration, or operator proof runners that cannot live in
+Go.
+
+## Selected Script Notes
 
 Use `install-local-binaries.sh` when you need the full local binary set on
 `PATH` with the same names Eshu expects at runtime: `eshu`, `eshu-api`,
@@ -33,45 +55,9 @@ durable-state, queue-state, Postgres restore, or graph rebuild assumptions
 are missing. The mocked harness is
 `test-verify-hosted-helm-rollout-proof.sh` (same directory in that checkout).
 
-`collector-cutover-rollback.sh` rolls a collector back from an external
-component producer to the in-tree producer as a producer-authority transition
-(#8895). Its `plan`, `run`, and `verify` subcommands run the six steps in order
-from existing primitives (`eshu component disable`, `list`, and `revoke-grant`,
-`kubectl`, `helm`, and read-only `psql`) and refuse to continue while any
-non-in-tree instance of the collector kind holds claims, the component keeps an
-enabled activation, the worker is not provably stopped, or a grant is live.
-Read-only SQL lives in `lib/collector-cutover-rollback-*.sql`; the step, gate,
-truth, and plan code lives in the sibling `lib/collector-cutover-rollback-*.sh`
-files. The runbook is `docs/internal/runbooks/collector-cutover-rollback.md`.
-`--in-tree-direct` (#9027) covers a direct in-tree collector with no instance
-and no work items, such as the documentation collector: every claim of the kind
-is external, step 4 only scales the Deployment, and step 5 reads
-`lib/collector-cutover-rollback-direct-commit.sql` for a generation observed and
-activated after the window start (details in `docs/internal/runbooks/collector-cutover-rollback-direct.md`).
-Hung calls are bounded by `PGCONNECT_TIMEOUT` (default 10 seconds) and
-`ROLLBACK_KUBECTL_REQUEST_TIMEOUT` (default 30s). `ROLLBACK_CLOCK_SKEW_SECONDS`
-(default 30) widens the replay window. The stubbed harness is
-`test-collector-cutover-rollback.sh`, with its harness and cases in
-`lib/test-collector-cutover-rollback-*.sh`. `lib/test-collector-cutover-rollback-mutants.sh`
-applies each listed mutation to a scratch copy and fails unless the test kills it.
-`test-collector-cutover-rollback-sql.sh` runs every SQL file against a private
-throwaway Postgres built from the real migrations; run it, and update the SQL
-digest pins in the stub test, whenever a SQL file changes. Add `--bench N` to
-time the truth query on N generated facts.
-
-`verify-changelog-unreleased.sh` (#9096) fails a `CHANGELOG.md` with a second
-`## Unreleased` heading, a conflict marker, a duplicate entry, or a duplicate
-`### ` heading. An entry is keyed on its bold title joined across wrapped lines.
 `.gitattributes` marks the root `/CHANGELOG.md` `merge=union`, so parallel PRs
-rebase without a conflict. The two SDK changelogs keep conflicts: they are
-versioned release documents that this gate does not read. The gate catches the
-duplicates, second heading, and leftover markers that a keep-both merge can
-leave. Two branches that edit the same existing entry still merge to a file
-that passes it, so read such a merge. The seeded tests are
-`test-verify-changelog-unreleased.sh` (planted violations) and
-`test-changelog-union-merge.sh` (two branches append under `## Unreleased`; the
-merge conflicts without the attribute and applies cleanly with it; the SDK
-changelogs are not union-merged).
+rebase without a conflict. The pattern is anchored to the repository root so it
+applies only to the repository changelog.
 
 `verify-compose-helm-runtime-parity.sh` moved to eshu-hq/eshu-deploy under
 #8871; run it from an `ESHU_DEPLOY_CHECKOUT` checkout. It is the static
@@ -151,13 +137,6 @@ requiring Docker.
 before `workflow-coordinator` can plan scanner claims. Its harness is
 `test-remote-e2e-scanner-sbom-preflight.sh`.
 
-`e2e_remote_compose_suite.sh` builds the public-safe remote Compose evidence
-manifest from live aggregate collector, reducer, readback, runtime, pprof, log,
-and volume-proof inputs. It fails closed when reducer rows have source and
-reducer counts but no API/MCP readback proof. The mocked harness tests are
-`test-e2e-remote-compose-suite.sh` and
-`test-e2e-remote-compose-reducer-manifest.sh`.
-
 `verify-performance-evidence.sh` is the CI tripwire for hot-path runtime
 changes. It inspects the actual PR diff, including brand-new collector
 packages, and fails when changed Go code introduces Cypher, graph writes,
@@ -221,11 +200,8 @@ The runtime phase requires an explicit clean or preserved run kind, sanitized
 readback, pprof, CPU/memory, queue-terminal state, and aggregate volume proof;
 preserved runs also point at the prior clean evidence packet. The
 `readback-proof` phase accepts only aggregate API/MCP/CLI status and queue
-counters. Use `e2e_readback_parity.sh` to turn operator-local bounded API, MCP,
-and CLI result summaries into that public-safe proof; raw transcripts stay
-outside the repository. The companion test harnesses
-`test-e2e-readback-parity.sh`,
-`test-security_intelligence_release_gate.sh` and
+counters; raw transcripts stay outside the repository. The companion test
+harnesses `test-security_intelligence_release_gate.sh`,
 `test-security_intelligence_release_gate_proof_matrix.sh`,
 `test-security_intelligence_release_gate_runtime.sh`, and
 `test-security_intelligence_release_gate_k8s.sh` cover the offline phases and

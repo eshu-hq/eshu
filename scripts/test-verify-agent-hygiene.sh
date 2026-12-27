@@ -490,5 +490,11 @@ fi
 # shellcheck source=scripts/lib/test-agent-canon-symlinks.sh
 source "$here/lib/test-agent-canon-symlinks.sh"
 
+if rg -Fq 'pre-enqueue-check.sh' "$here/verify-no-ai-attribution.sh" "$here/verify-no-private-identifiers.sh"; then
+  no "hygiene scripts must not reference retired pre-enqueue-check.sh"
+else
+  ok "hygiene scripts point to ci-gates pre-enqueue-check"
+fi
+
 printf '\nagent-hygiene test mirror: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

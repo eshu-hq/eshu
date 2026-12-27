@@ -17,4 +17,4 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `runtime_declaration.version` | `git-core` | `declaration/declaration_handle` | `POST /api/v0/runtime-declarations/query` | `sdk/go/factschema/schema/runtime_declaration.version.v1.schema.json` |
+| `runtime_declaration.version` | `git-core` | `declaration/declaration_handle` | `POST /api/v0/runtime-declarations/query` | `github.com/eshu-hq/eshu-sdk/factschema/schema/runtime_declaration.version.v1.schema.json` |

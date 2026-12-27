@@ -1,0 +1,102 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "1eb60590bfddf618a276f49fec9d9334acd2c087af25e7e5405d54caaa382fac",
+  "files": {
+    "Usage.kt": {
+      "classes": [
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "Service"
+        },
+        {
+          "end_line": 9,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "Factory"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 4,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "Service",
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "Service"
+        },
+        {
+          "full_name": "Factory",
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "Factory"
+        },
+        {
+          "full_name": "createFactory().createService",
+          "inferred_obj_type": "Factory",
+          "lang": "kotlin",
+          "line_number": 14,
+          "name": "createService"
+        },
+        {
+          "full_name": "createFactory().createService().info",
+          "inferred_obj_type": "Service",
+          "lang": "kotlin",
+          "line_number": 14,
+          "name": "info"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Service",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "info"
+        },
+        {
+          "class_context": "Factory",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 8,
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "createService"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 11,
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "createFactory"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 15,
+          "lang": "kotlin",
+          "line_number": 13,
+          "name": "usage"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Usage.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

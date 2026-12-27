@@ -17,7 +17,7 @@ verifier="${repo_root}/scripts/verify-go-deadcode.sh"
 pass=0
 fail=0
 skips=0
-expected_assertions=70 # pinned; update when adding or removing a case
+expected_assertions=71 # pinned; update when adding or removing a case
 note_ok() { printf 'ok - %s\n' "$1"; pass=$((pass + 1)); }
 note_fail() { printf 'not ok - %s\n' "$1" >&2; fail=$((fail + 1)); }
 note_skip() { printf 'skip - %s (%s)\n' "$1" "$2"; skips=$((skips + 1)); }
@@ -29,14 +29,19 @@ verdict() {
 # --- Pin parity: verifier default == go.mod x/tools == workflow install -----
 verifier_pin="$(rg -o 'ESHU_DEADCODE_VERSION:-v[0-9]+\.[0-9]+\.[0-9]+' "${verifier}" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
 gomod_pin="$(rg -o 'golang\.org/x/tools v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/go/go.mod" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
-workflow_pin="$(rg -o 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/.github/workflows/go-deadcode.yml" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
-if [ -z "${verifier_pin}" ] || [ -z "${gomod_pin}" ] || [ -z "${workflow_pin}" ]; then
-  printf 'test-verify-go-deadcode: pin parity: could not resolve pins (verifier=%q gomod=%q workflow=%q)\n' "${verifier_pin}" "${gomod_pin}" "${workflow_pin}" >&2
+workflow_pins="$(rg -o 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/.github/workflows/go-deadcode.yml" | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -u || true)"
+header_pin="$(rg -o 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${verifier}" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+if [ -z "${verifier_pin}" ] || [ -z "${gomod_pin}" ] || [ -z "${workflow_pins}" ] || [ -z "${header_pin}" ]; then
+  printf 'test-verify-go-deadcode: pin parity: could not resolve pins (verifier=%q header=%q gomod=%q workflow=%q)\n' "${verifier_pin}" "${header_pin}" "${gomod_pin}" "${workflow_pins}" >&2
   exit 2
 fi
 pin_ok=1
-if [ "${verifier_pin}" = "${gomod_pin}" ] && [ "${verifier_pin}" = "${workflow_pin}" ]; then pin_ok=0; fi
-verdict "pin parity: deadcode ${verifier_pin} in verifier, go.mod, and workflow" "${pin_ok}"
+if [ "${verifier_pin}" = "${gomod_pin}" ] && [ "${verifier_pin}" = "${workflow_pins}" ] && [ "${verifier_pin}" = "${header_pin}" ]; then pin_ok=0; fi
+verdict "pin parity: deadcode ${verifier_pin} in verifier, header, go.mod, and workflow" "${pin_ok}"
+workflow_pin_count="$(rg -c 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/.github/workflows/go-deadcode.yml" || true)"
+pin_count_ok=1
+if [ "${workflow_pin_count}" = "2" ]; then pin_count_ok=0; fi
+verdict "pin parity: workflow installs pinned deadcode in both jobs" "${pin_count_ok}"
 
 # --- Default pins: heartbeat interval and RSS warning threshold ---------------
 # No behavioral case waits out a default-length interval or builds a

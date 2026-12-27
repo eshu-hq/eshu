@@ -1,5 +1,0 @@
-{
-  "cluster_id": "demo-cluster",
-  "namespace": "payments",
-  "name": "checkout"
-}

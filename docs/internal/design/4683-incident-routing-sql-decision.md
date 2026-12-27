@@ -156,7 +156,7 @@ As part of this issue, the test's asserted field set was completed: it was
 missing `service`, the nested object `serviceIncidentEvidenceQuery` reads via
 `payload->'service'->>'id'` (with a `service_id` fallback) to resolve an
 `incident.record`'s PagerDuty service reference. `service` is declared in
-`incident.record.v1.schema.json`; it just was not part of the lockstep
+`incident.record` v1 schema in `github.com/eshu-hq/eshu-sdk/factschema`; it just was not part of the lockstep
 assertion, so a rename of that property would not have been caught. It is now
 asserted.
 
@@ -165,8 +165,7 @@ asserted.
 - `incidentstore.ListAppliedPagerDutyServiceRoutingQuery` and `serviceIncidentEvidenceQuery`
   stay raw SQL permanently. No follow-up conversion issue exists or is
   needed.
-- `sdk/go/factschema/incident/v1/incident_routing.go` and
-  `sdk/go/factschema/incident/v1/README.md` document the source-fact fields
+- `github.com/eshu-hq/eshu-sdk/factschema/incident/v1` documents the source-fact fields
   these loaders read so the schemas keep declaring them, per
   `TestIncidentRoutingSQLProjectedFieldsAreSchemaDeclared`.
 - Any future field removal or rename in the incident source schemas that

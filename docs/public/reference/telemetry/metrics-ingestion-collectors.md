@@ -50,6 +50,12 @@ Across every collector below, high-cardinality and sensitive identifiers (reposi
 
 The counter is per process (sum across replicas; `increase()` misses the first mint after restart, so check raw series or span events for rare mints like KEV). Compare with `eshu_runtime_refresh_skipped_by_reason_total{reason}` (which lacks `collector_kind` and minted side). Mint-to-skip ratio query: `sum by (collector_kind) (increase(eshu_dp_ingestion_generation_outcomes_total{outcome="minted"}[1d])) / sum by (collector_kind) (increase(eshu_dp_ingestion_generation_outcomes_total[1d]))`. Per-scope evidence: INFO `ingestion refresh skipped` + span event `ingestion.refresh_skipped` (`scope_id`, `collector_kind`, `refresh_skip_reason`, `generation_id`, `matched_generation_id`); INFO `ingestion commit stage completed` (`stage=commit_transaction`, `refresh_outcome=minted`) + span event `ingestion.generation_minted` (`scope_id`, `collector_kind`, `generation_id`).
 
+## Generic Collector Scope Cursors
+
+| Metric | Key labels | Use |
+| --- | --- | --- |
+| `eshu_dp_collector_cursor_decisions_total` | `collector_kind` (closed `scope.AllCollectorKinds` or `other`), `outcome` (`injected`, `miss`, `advanced`, `unchanged_short_circuit`, `held`, `cas_conflict`, `invalid_cursor`, `other`) | Per-claim lookup, validation, hold, commit-arming, and CAS-conflict decisions for `collector_scope_cursors` (`go/internal/telemetry/instruments_collector_cursor.go`). `scope_id`, `collector_instance_id`, `etag`, `cursor_value`, and `generation_id` never become labels. See [Collector Performance Envelope](../collector-performance-envelope.md). |
+
 ## Terraform-State, OCI, Package Registry, And Vulnerability Intelligence
 
 | Metric | Key labels | Use |

@@ -364,10 +364,10 @@ build_bin read-api-latency-gate
 build_bin mcp-server
 
 # Recorded in the latency report's identity block (-api-binary-sha256 and
-# -core-binary-sha256 below) so a cross-backend comparison can refuse two
-# legs measured against different eshu-api or eshu-core-api builds -- see
-# scripts/compare-backend-latency.sh. Only computed (and only then does its
-# own log line print) when a report was actually asked for:
+# -core-binary-sha256 below) so a report consumer can refuse to compare two
+# legs measured against different eshu-api or eshu-core-api builds. Only
+# computed (and only then does its own log line print) when a report was
+# actually asked for:
 # GATE_LATENCY_REPORT is the only consumer, and CI's default invocation never
 # sets it, so computing/logging this unconditionally would add a shasum cost
 # and stdout lines to every default run.

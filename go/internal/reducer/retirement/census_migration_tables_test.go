@@ -454,4 +454,7 @@ func TestRetirementCensusCoversMigratedTables(t *testing.T) {
 	if entry, ok := RetireTableDispositionFor("fact_records_cutover_old"); !ok || !entry.InvisibleToScan || entry.Disposition != "reaped" {
 		t.Errorf("fact_records_cutover_old retirement entry = (%+v, %v), want invisible reaped staging", entry, ok)
 	}
+	if entry, ok := RetireTableDispositionFor("collector_scope_cursors"); !ok || entry.Disposition != "kept" {
+		t.Errorf("collector_scope_cursors retirement disposition = (%+v, %v), want kept", entry, ok)
+	}
 }

@@ -184,7 +184,8 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 		"go/internal/facts/README.md",
 		"go/internal/apicontract/README.md",
 		"go/internal/apicontract/toolcatalog/README.md",
-		"go/internal/parser/README.md",
+		"go/internal/collector/githost/README.md",
+		"go/internal/collector/gitsatellite/README.md",
 		"go/internal/projector/README.md",
 		"go/internal/reducer/README.md",
 		"go/internal/relationships/README.md",
@@ -219,7 +220,7 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 	// ruling), so this checks their enforcement instead: golangci-lint in CI,
 	// the OpenAPI lockstep gate in the registry, and doc.go and README.md on
 	// disk for every go/ package below. The other rules the ruling removed
-	// are enforced elsewhere (#12129): pre-enqueue-check.sh runs the publish
+	// are enforced elsewhere (#12129): ci-gates pre-enqueue-check runs the publish
 	// skill's shape check and fails an undeclared closing keyword in a PR
 	// body or branch commit; the exported-doc-comments registry gate runs
 	// revive's exported rule on new code plus go/cmd/doc-comment-lint for
@@ -229,10 +230,9 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 	assertFactKindRegistryGate(t, root)
 
 	// Every Go package directory under go/ must carry README.md
-	// alongside its doc.go. This is the new per-package convention; the
-	// eshu-folder-doc-keeper skill plus scripts/verify-doc-claims.sh enforce
-	// the content shape, but presence is enforced here so a contributor
-	// adding a package cannot skip the docs.
+	// alongside its doc.go. This is the per-package convention; the
+	// folder-doc-keeper skill defines the content shape, while presence is
+	// enforced here so a contributor adding a package cannot skip the docs.
 	goDir := filepath.Join(root, "go")
 	containerDirs := map[string]struct{}{
 		filepath.Join(goDir):                                           {}, //nolint:gocritic // badCall: each map key is a distinct path; the linter flags single-arg filepath.Join as suspicious, but here each call joins a different suffix.

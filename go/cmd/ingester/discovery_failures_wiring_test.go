@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -19,7 +19,7 @@ func TestBuildIngesterCollectorServiceSharesOneDiscoveryFailureCounter(t *testin
 	t.Parallel()
 
 	logger := slog.New(slog.DiscardHandler)
-	build := func(env map[string]string) git.RepositorySelector {
+	build := func(env map[string]string) githost.RepositorySelector {
 		t.Helper()
 		service, err := buildIngesterCollectorService(postgres.SQLDB{}, mapGetenv(env),
 			func() (string, error) { return t.TempDir(), nil },
@@ -27,12 +27,12 @@ func TestBuildIngesterCollectorServiceSharesOneDiscoveryFailureCounter(t *testin
 		if err != nil {
 			t.Fatalf("buildIngesterCollectorService() error = %v", err)
 		}
-		return service.Source.(*git.GitSource).Selector
+		return service.Source.(*githost.GitSource).Selector
 	}
 
-	priority := build(map[string]string{"ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED": "true"}).(git.PriorityRepositorySelector)
-	webhookSelector := priority.Selectors[0].(git.WebhookTriggerRepositorySelector)
-	native := priority.Selectors[1].(*git.NativeRepositorySelector)
+	priority := build(map[string]string{"ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED": "true"}).(githost.PriorityRepositorySelector)
+	webhookSelector := priority.Selectors[0].(githost.WebhookTriggerRepositorySelector)
+	native := priority.Selectors[1].(*githost.NativeRepositorySelector)
 	if native.DiscoveryFailures == nil {
 		t.Fatal("native selector has no shared DiscoveryFailures")
 	}
@@ -43,7 +43,7 @@ func TestBuildIngesterCollectorServiceSharesOneDiscoveryFailureCounter(t *testin
 	only := build(map[string]string{
 		"ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED": "true",
 		"ESHU_REPO_SCHEDULED_SYNC_ENABLED":     "false",
-	}).(git.WebhookTriggerRepositorySelector)
+	}).(githost.WebhookTriggerRepositorySelector)
 	if only.DiscoveryFailures == nil {
 		t.Fatal("webhook-only wiring: the webhook selector has no DiscoveryFailures, so its sync failures could not be capped")
 	}

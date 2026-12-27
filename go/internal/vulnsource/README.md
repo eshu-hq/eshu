@@ -21,8 +21,7 @@ packages against those keys rather than parsing scope ids.
 `source` token stored in `vulnerability_source_states` (#9420). The grammar is
 core-owned: the workflow coordinator mints `vuln-intel://osv/<ecosystem>/...`,
 `vuln-intel://nvd/_window/<start>-<end>`,
-`vuln-intel://first_epss/_slot/<bucket>/<page>` (#13248; plus legacy
-`vuln-intel://first_epss/_findings/<chunk>` during the additive transition),
+`vuln-intel://first_epss/_slot/<bucket>/<page>` (#13248, #13251),
 and configured targets use
 `vuln-intel://nvd/...`, `vuln-intel://cisa/kev`, `vuln-intel://first/epss`,
 `vuln-intel://ghsa/<reviewed|malware>`
@@ -54,12 +53,10 @@ The extension host and the coordinator read these shapes without a collector:
   queries behind it ride the run's `requested_scope_set`, never the scope id.
 - `ParseEPSSFindingsSlotScope` and `IsEPSSFindingsSlotScope` validate a
   hash-bucketed findings-derived EPSS slot scope,
-  `vuln-intel://first_epss/_slot/<bucket>/<page>` (#13248), enforcing canonical
-  non-negative decimal ordinals with `0 <= bucket < 64` and `page >= 0` and no
-  query or fragment. `ParseEPSSFindingsScope` and `IsEPSSFindingsScope` remain
-  for legacy `vuln-intel://first_epss/_findings/<chunk>` claims during the
-  additive transition. The CVE ids behind both shapes ride `requested_scope_set`,
-  never the scope id.
+  `vuln-intel://first_epss/_slot/<bucket>/<page>` (#13248, #13251), enforcing
+  canonical non-negative decimal ordinals with `0 <= bucket < 64` and
+  `page >= 0` and no query or fragment. The CVE ids behind a slot scope ride
+  `requested_scope_set`, never the scope id.
 - `DerivedScopePackageKeys` returns the package keys of a single-package or
   `_batch` derived OSV scope, with the claim path's bounds: 100 queries, blanks
   and repeats dropped. `SlotScopePackageKeys` does the same for a slot claim's

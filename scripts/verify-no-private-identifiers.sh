@@ -6,7 +6,7 @@
 # Repo rule: no environment name, employer environment prefix, organization
 # name, or real hashed repository id in public artifacts (issue #7803). The
 # patterns live in scripts/lib/private-identifier-pattern.sh, shared with
-# scripts/dev/pre-enqueue-check.sh and the eshu-publish check-shape.sh, so a
+# ci-gates pre-enqueue-check and the eshu-publish check-shape.sh, so a
 # commit message, a diff line, a PR body, and an issue draft are held to one
 # definition.
 #

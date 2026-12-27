@@ -149,8 +149,8 @@ admission, graph truth, or query truth.
 | Docs or navigation only | Strict MkDocs build and `git diff --check`. |
 | Collector family or hosted collector runtime | Collector authoring gate plus focused collector, fact, reducer, and runtime tests for the changed surface. |
 | Collector cassette or no-provider replay proof | The five-command conformance flow and the replay gates in [Cassette and Replay Proof](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cassette-replay.md). |
-| Parser or language support | Parser tests, integration or query proof, affected language docs, `scripts/verify-parser-relationship-kit.sh`, and docs build. |
-| Relationship mapping | Extractor/evidence tests with positive, negative, and ambiguous fixtures, reducer/materialization tests, query or story proof, `scripts/verify-parser-relationship-kit.sh`, and docs build. |
+| Parser or language support | Parser tests, integration or query proof, affected language docs, `cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..`, and docs build. |
+| Relationship mapping | Extractor/evidence tests with positive, negative, and ambiguous fixtures, reducer/materialization tests, query or story proof, `cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..`, and docs build. |
 | Runtime performance or hosted activation | Before/after or no-regression evidence plus observable metrics, traces, logs, or status fields. |
 
 Use [Local Testing](../reference/local-testing.md) as the gate map.
@@ -424,7 +424,7 @@ Use this checklist when triaging an extension PR.
   proof, and query/story truth proof.
 - Parser changes include parser fixtures, integration or query coverage, and
   updated language pages or matrices.
-- Parser and relationship changes pass `scripts/verify-parser-relationship-kit.sh`
+- Parser and relationship changes pass `cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..`
   so unsupported maturity claims and missing docs updates are caught before
   review.
 - Docs, navigation, and README changes pass strict MkDocs and `git diff --check`.

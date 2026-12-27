@@ -307,7 +307,7 @@ describe("DeadCodePage 3-tab workbench", () => {
     expect(screen.getByText("Candidates shown").closest(".stat-tile")).toHaveTextContent("—");
     expect(screen.getByText("Est. LOC shown").closest(".stat-tile")).toHaveTextContent("—");
     expect(screen.getByText("High confidence shown").closest(".stat-tile")).toHaveTextContent("—");
-    const repoTile = screen.getByRole("button", { name: "Show repository breakdown" });
+    const repoTile = screen.getByRole("button", { name: /Repositories represented/ });
     expect(repoTile).toBeDisabled();
     expect(repoTile).toHaveTextContent("—");
     expect(screen.getByText("Candidates unavailable")).toBeInTheDocument();

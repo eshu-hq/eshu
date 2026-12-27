@@ -99,11 +99,11 @@ matrices live here rather than on the public docs site:
   - [Timed graph rebuild on QA](runbooks/graph-rebuild-qa-timed.md)
   - [Workload identity cutover](runbooks/workload-identity-cutover-runbook.md)
   - [Legacy workload retirement](runbooks/legacy-workload-retirement-runbook.md)
-  - [Collector cutover rollback](runbooks/collector-cutover-rollback.md)
-  - [Collector cutover rollback, direct producer](runbooks/collector-cutover-rollback-direct.md)
+  - [Collector cutover rollback](runbooks/collector-cutover-rollback.md) (retired after in-tree collector removal)
+  - [Collector cutover rollback, direct producer](runbooks/collector-cutover-rollback-direct.md) (retired after in-tree collector removal)
   - [Collector cutover truth checks](runbooks/collector-cutover-truth-checks.md)
   - [Webhook satellite roll forward](runbooks/webhook-satellite-roll-forward.md)
   - [Delta-base union](runbooks/graph-delta-union.md)
   - [Park-holder runbook](runbooks/park-holder-runbook.md)
 - **Telemetry coverage contract (`docs/internal/observability/`)**
-  - [Telemetry coverage index](observability/telemetry-coverage.md) (X1 contract enforced by `scripts/verify-telemetry-coverage.sh` and its seven sibling parts/notes). The operator Grafana dashboard lives at `docs/dashboards/eshu-operator-overview.json`.
+  - [Telemetry coverage index](observability/telemetry-coverage.md) (X1 contract enforced by `ci-gates telemetry-coverage` and its seven sibling parts/notes). The operator Grafana dashboard lives at `docs/dashboards/eshu-operator-overview.json`.

@@ -17,4 +17,4 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `submodule.pin` | `git-core` | `reducer/reducer_handle_submodule` | `none` | `sdk/go/factschema/schema/submodule.pin.v1.schema.json` |
+| `submodule.pin` | `git-core` | `reducer/reducer_handle_submodule` | `none` | `github.com/eshu-hq/eshu-sdk/factschema/schema/submodule.pin.v1.schema.json` |

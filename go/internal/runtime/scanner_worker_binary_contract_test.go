@@ -51,15 +51,14 @@ func TestDockerfileCopiesCollectorSDKBeforeModuleDownload(t *testing.T) {
 	t.Parallel()
 
 	content := readRepositoryFile(t, "../../..", "Dockerfile")
-	sdkCopy := strings.Index(content, "COPY sdk/go/collector/go.mod ./sdk/go/collector/")
-	sdkSourceCopy := strings.Index(content, "COPY sdk/go/collector/ ./sdk/go/collector/")
+	if strings.Contains(content, "sdk/go/") {
+		t.Fatal("Dockerfile still copies retired in-tree sdk/go/ modules")
+	}
+	goModCopy := strings.Index(content, "COPY go/go.mod go/go.sum ./go/")
 	download := strings.Index(content, "go mod download")
 	build := strings.Index(content, "xx-go build")
-	if sdkCopy < 0 {
-		t.Fatal("Dockerfile does not copy sdk/go/collector/go.mod before module download")
-	}
-	if sdkSourceCopy < 0 {
-		t.Fatal("Dockerfile does not copy sdk/go/collector source before building binaries")
+	if goModCopy < 0 {
+		t.Fatal("Dockerfile does not copy go/go.mod and go/go.sum before module download")
 	}
 	if download < 0 {
 		t.Fatal("Dockerfile does not run go mod download")
@@ -67,11 +66,11 @@ func TestDockerfileCopiesCollectorSDKBeforeModuleDownload(t *testing.T) {
 	if build < 0 {
 		t.Fatal("Dockerfile does not build Go binaries")
 	}
-	if sdkCopy > download {
-		t.Fatalf("Dockerfile copies sdk/go/collector/go.mod after go mod download; sdk copy index=%d download index=%d", sdkCopy, download)
+	if goModCopy > download {
+		t.Fatalf("Dockerfile copies go/go.mod after go mod download; go.mod copy index=%d download index=%d", goModCopy, download)
 	}
-	if sdkSourceCopy > build {
-		t.Fatalf("Dockerfile copies sdk/go/collector source after building binaries; sdk copy index=%d build index=%d", sdkSourceCopy, build)
+	if download > build {
+		t.Fatalf("Dockerfile runs go mod download after building binaries; download index=%d build index=%d", download, build)
 	}
 }
 

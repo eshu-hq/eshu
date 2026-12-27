@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package terraformschema loads packaged Terraform provider schemas and
-// classifies resource types into ESHU-facing service and category labels.
+// Package terraformschema loads packaged Terraform provider schemas and infers
+// stable resource identity keys.
 //
 // LoadProviderSchema and LoadProviderSchemaFromFS read gzipped or plain JSON
 // produced by `terraform providers schema -json`, merge metadata-nested
@@ -10,9 +10,10 @@
 // (nil, nil); unreadable or malformed gzip/JSON schemas return a wrapped error.
 // InferIdentityKeys walks known identity attribute patterns to pick stable
 // name keys per resource.
-// ClassifyResourceCategory and ClassifyResourceService map raw resource
-// types onto exact resource classifications and the curated category and
-// service tables in categories.go.
+// Static Terraform resource service and category classification lives in
+// github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource so core
+// relationship extractors and out-of-tree HCL parsers classify every resource
+// type identically.
 // DefaultSchemaDir resolves the packaged schemas directory from the source
 // file location and lets ESHU_TERRAFORM_SCHEMA_DIR override that path for
 // focused schema tests. EmbeddedSchemasFS returns the same bundle through

@@ -1,0 +1,239 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "7364125169d25bbac507e15d46441ada115daae38e15890457dd921e132be802",
+  "files": {
+    "server/resources/orders.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "order",
+          "lang": "javascript",
+          "line_number": 2,
+          "name": "order"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "handlers.archive.apply",
+          "lang": "javascript",
+          "line_number": 9,
+          "name": "apply"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "order",
+          "lang": "javascript",
+          "line_number": 9,
+          "name": "order"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "archiveOrder",
+          "parameter_count": 1,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 10,
+          "lang": "javascript",
+          "line_number": 5,
+          "name": "run",
+          "parameter_count": 1,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/orders.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  },
+  "files_index_source": {
+    "server/resources/orders.js": {
+      "analytics_models": null,
+      "annotations": null,
+      "argocd_applications": null,
+      "argocd_applicationsets": null,
+      "atlantis_projects": null,
+      "atlantis_workflows": null,
+      "classes": [],
+      "cloudformation_conditions": null,
+      "cloudformation_cross_stack_exports": null,
+      "cloudformation_cross_stack_imports": null,
+      "cloudformation_outputs": null,
+      "cloudformation_parameters": null,
+      "cloudformation_resources": null,
+      "components": [],
+      "crossplane_claims": null,
+      "crossplane_compositions": null,
+      "crossplane_xrds": null,
+      "dashboard_assets": null,
+      "data_assets": null,
+      "data_columns": null,
+      "data_contracts": null,
+      "data_owners": null,
+      "data_quality_checks": null,
+      "embedded_shell_commands": [],
+      "enums": null,
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "flux_buckets": null,
+      "flux_git_repositories": null,
+      "flux_helm_releases": null,
+      "flux_helm_repositories": null,
+      "flux_kustomizations": null,
+      "flux_oci_repositories": null,
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "order",
+          "lang": "javascript",
+          "line_number": 2,
+          "name": "order"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "handlers.archive.apply",
+          "lang": "javascript",
+          "line_number": 9,
+          "name": "apply"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "order",
+          "lang": "javascript",
+          "line_number": 9,
+          "name": "order"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "archiveOrder",
+          "parameter_count": 1,
+          "source": "function archiveOrder(order) {\n  return order;\n}",
+          "type_parameters": [],
+          "uid": "content-entity:e_0445fc8ac2e0"
+        },
+        {
+          "decorators": [],
+          "end_line": 10,
+          "lang": "javascript",
+          "line_number": 5,
+          "name": "run",
+          "parameter_count": 1,
+          "source": "function run(order) {\n  const handlers = {\n    archive: archiveOrder,\n  };\n  return handlers.archive.apply(null, [order]);\n}",
+          "type_parameters": [],
+          "uid": "content-entity:e_52ed6a53ca56"
+        }
+      ],
+      "gitlab_jobs": null,
+      "gitlab_pipelines": null,
+      "helm_charts": null,
+      "helm_template_value_usages": null,
+      "helm_value_definitions": null,
+      "helm_values": null,
+      "iac_relevant": false,
+      "impl_blocks": null,
+      "imports": [],
+      "interfaces": null,
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "k8s_resources": null,
+      "kustomize_overlays": null,
+      "lang": "javascript",
+      "macros": null,
+      "modules": null,
+      "pagerduty_declarations": null,
+      "path": "{{REPO_ROOT}}/server/resources/orders.js",
+      "properties": null,
+      "protocol_implementations": null,
+      "protocols": null,
+      "query_executions": null,
+      "records": null,
+      "repo_path": "{{REPO_ROOT}}",
+      "sql_columns": null,
+      "sql_functions": null,
+      "sql_indexes": null,
+      "sql_migrations": null,
+      "sql_tables": null,
+      "sql_triggers": null,
+      "sql_views": null,
+      "structs": null,
+      "terraform_backends": null,
+      "terraform_blocks": null,
+      "terraform_checks": null,
+      "terraform_data_sources": null,
+      "terraform_imports": null,
+      "terraform_locals": null,
+      "terraform_lock_providers": null,
+      "terraform_modules": null,
+      "terraform_moved_blocks": null,
+      "terraform_outputs": null,
+      "terraform_providers": null,
+      "terraform_removed_blocks": null,
+      "terraform_resources": null,
+      "terraform_variables": null,
+      "terragrunt_configs": null,
+      "terragrunt_dependencies": null,
+      "terragrunt_inputs": null,
+      "terragrunt_locals": null,
+      "traits": null,
+      "type_aliases": null,
+      "type_annotations": null,
+      "typedefs": null,
+      "unions": null,
+      "variables": [
+        {
+          "end_line": 8,
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "handlers",
+          "uid": "content-entity:e_919a3485ffde"
+        }
+      ]
+    }
+  },
+  "imports_map": {
+    "archiveOrder": [
+      "{{REPO_ROOT}}/server/resources/orders.js"
+    ],
+    "run": [
+      "{{REPO_ROOT}}/server/resources/orders.js"
+    ]
+  }
+}

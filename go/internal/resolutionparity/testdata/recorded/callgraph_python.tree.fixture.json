@@ -1,0 +1,95 @@
+{
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "9c1f21381160f7930c0faf8b28a4b165a6801022572814bdd378228d28d7fab2",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "69243c65c896968308241d45a8351c549c40702d9cfdfb82cceb26d90fee2833",
+  "imports_map": {
+    "caller": [
+      "{{REPO_ROOT}}/main.py"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/main.py"
+    ]
+  },
+  "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
+    "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:main.py",
+        "source_uri": "{{REPO_ROOT}}/main.py",
+        "payload": {
+          "graph_id": "repository:r_fixture00:main.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "helper",
+                "lang": "python",
+                "line_number": 5,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 2,
+                "lang": "python",
+                "line_number": 1,
+                "name": "helper"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 4,
+                "name": "caller"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/main.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "main.py",
+          "repo_id": "repository:r_fixture00"
+        }
+      }
+    ]
+  }
+}

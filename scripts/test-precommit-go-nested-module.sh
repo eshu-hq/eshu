@@ -1,23 +1,25 @@
 #!/usr/bin/env bash
 #
 # Regression guard for nested Go modules under go/ (eshu-hq/eshu-api#456):
-# go/apilib carries its own go.mod, resolved independently of the go/ app
-# module. The hook used to lint and scan nested files from go/, where the
-# parent module cannot resolve them: golangci-lint typechecked them as a
-# missing package yet exited 0 ("0 issues"), and gosec's `go list` resolved
-# them to zero files ("nothing to scan"). Both read as clean without analyzing
-# anything. scripts/dev/precommit-go.sh now partitions changed packages by
-# enclosing module root and runs nested packages from inside their own root.
+# a nested module under go/ carries its own go.mod, resolved independently of
+# the go/ app module (originally go/apilib, retired in #13261). The hook used
+# to lint and scan nested files from go/, where the parent module cannot
+# resolve them: golangci-lint typechecked them as a missing package yet exited
+# 0 ("0 issues"), and gosec's `go list` resolved them to zero files ("nothing
+# to scan"). Both read as clean without analyzing anything.
+# scripts/dev/precommit-go.sh now partitions changed packages by enclosing
+# module root and runs nested packages from inside their own root.
 #
 # CASES (G = must pass, R = must fail)
-#   G1 lint arm on real go/apilib files: exit 0 and reports >= 1 package,
-#      without the old "does not contain package" typecheck error.
+#   G1 scratch repo: lint arm on nested go/nest/nest.go exits 0 and reports
+#      >= 1 package, without the old "does not contain package" typecheck error.
 #   R1 scratch repo: a planted unused variable inside a nested module fails
 #      the lint arm and names the symbol (negative control — a vacuous scan
 #      would exit 0, so expecting failure proves real analysis).
 #   G2 lint arm on a real main-module file: exit 0 (routing regression check).
-#   G3 gosec arm on a real go/apilib file: exit 0 and scans >= 1 package
-#      (proves gosec resolves nested packages instead of "nothing to scan").
+#   G3 scratch repo: gosec arm on nested go/nest/nest.go exits 0 and scans
+#      >= 1 package (proves gosec resolves nested packages instead of "nothing
+#      to scan").
 #   G4 scratch repo: gosec-changed on a nested-only change scans the nested
 #      package in changed scope, not the whole tree.
 #   G5 lint arm on a real tools/codemod file: exit 0 and reports >= 1
@@ -84,21 +86,6 @@ run_repo() {
 	set -e
 }
 
-# --- G1: lint arm on real go/apilib files routes into the nested module.
-run_repo lint go/apilib/readyz.go go/apilib/readyz_test.go
-if [ "${rc}" -ne 0 ]; then
-	fail "G1: lint go/apilib files exited ${rc}, want 0 (output: $(tail -n 3 "${out_file}" | tr '\n' ' '))"
-else
-	n="$(sed -n 's/^lint: \([0-9][0-9]*\) package.*/\1/p' "${out_file}" | head -1)"
-	if [ -z "${n}" ] || [ "${n}" -lt 1 ]; then
-		fail "G1: lint reported '${n}' packages, want >= 1"
-	elif rg --quiet --fixed-strings -- 'does not contain package' "${out_file}"; then
-		fail "G1: lint still typechecks nested files from the parent module"
-	else
-		pass "G1: lint go/apilib files: exit 0, ${n} package(s), no missing-package error"
-	fi
-fi
-
 # --- G2: a main-module file still lints as before (no routing regression).
 run_repo lint go/internal/cigates/changeset.go
 if [ "${rc}" -ne 0 ]; then
@@ -107,20 +94,6 @@ elif ! rg --quiet --fixed-strings -- 'lint: 1 package(s)' "${out_file}"; then
 	fail "G2: lint main-module file reports an unexpected package count (output: $(head -n 1 "${out_file}"))"
 else
 	pass "G2: lint main-module file: exit 0, 1 package"
-fi
-
-# --- G3: gosec arm on a real go/apilib file scans the nested package.
-run_repo gosec go/apilib/readyz.go
-if [ "${rc}" -ne 0 ]; then
-	fail "G3: gosec go/apilib file exited ${rc}, want 0 (output: $(tail -n 3 "${out_file}" | tr '\n' ' '))"
-else
-	line="$(rg --no-filename -- 'file\(s\) scanned in .* package' "${out_file}" | head -1)"
-	pkgs="$(printf '%s' "${line}" | sed -n 's/.*in \([0-9][0-9]*\) package.*/\1/p')"
-	if [ -z "${pkgs}" ] || [ "${pkgs}" -lt 1 ]; then
-		fail "G3: gosec scanned '${pkgs}' packages, want >= 1 (output: $(tail -n 2 "${out_file}" | tr '\n' ' '))"
-	else
-		pass "G3: gosec go/apilib file: exit 0, ${pkgs} package(s) scanned"
-	fi
 fi
 
 # --- G5: lint arm on a real tools/codemod file routes into that module.
@@ -178,6 +151,41 @@ cp "$(tool_seed golangci-lint "${golangci_version}" github.com/golangci/golangci
 	"${fx}/.git/eshu-precommit/golangci-lint-${golangci_version}"
 cp "$(tool_seed gosec "${gosec_version}" github.com/securego/gosec/v2/cmd/gosec)" \
 	"${fx}/.git/eshu-precommit/gosec-${gosec_version}"
+
+# --- G1: lint arm on nested go/nest module routes into the nested module.
+set +e
+( cd "${fx}" && bash "${script}" lint go/nest/nest.go ) >"${out_file}" 2>&1
+rc=$?
+set -e
+if [ "${rc}" -ne 0 ]; then
+	fail "G1: lint go/nest/nest.go exited ${rc}, want 0 (output: $(tail -n 3 "${out_file}" | tr '\n' ' '))"
+else
+	n="$(sed -n 's/^lint: \([0-9][0-9]*\) package.*/\1/p' "${out_file}" | head -1)"
+	if [ -z "${n}" ] || [ "${n}" -lt 1 ]; then
+		fail "G1: lint reported '${n}' packages, want >= 1"
+	elif rg --quiet --fixed-strings -- 'does not contain package' "${out_file}"; then
+		fail "G1: lint still typechecks nested files from the parent module"
+	else
+		pass "G1: lint go/nest/nest.go: exit 0, ${n} package(s), no missing-package error"
+	fi
+fi
+
+# --- G3: gosec arm on nested go/nest module scans the nested package.
+set +e
+( cd "${fx}" && bash "${script}" gosec go/nest/nest.go ) >"${out_file}" 2>&1
+rc=$?
+set -e
+if [ "${rc}" -ne 0 ]; then
+	fail "G3: gosec go/nest/nest.go exited ${rc}, want 0 (output: $(tail -n 3 "${out_file}" | tr '\n' ' '))"
+else
+	line="$(rg --no-filename -- 'file\(s\) scanned in .* package' "${out_file}" | head -1)"
+	pkgs="$(printf '%s' "${line}" | sed -n 's/.*in \([0-9][0-9]*\) package.*/\1/p')"
+	if [ -z "${pkgs}" ] || [ "${pkgs}" -lt 1 ]; then
+		fail "G3: gosec scanned '${pkgs}' packages, want >= 1 (output: $(tail -n 2 "${out_file}" | tr '\n' ' '))"
+	else
+		pass "G3: gosec go/nest/nest.go: exit 0, ${pkgs} package(s) scanned"
+	fi
+fi
 
 # --- R1: a nested-module violation fails the lint arm (negative control).
 printf 'package nest\n\n// nestedUnusedSeed must be reported by the unused linter.\nvar nestedUnusedSeed = 42\n' \

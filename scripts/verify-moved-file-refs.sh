@@ -8,13 +8,11 @@
 # out of the flat `go/internal/reducer/` root. Each move left behind pointers to
 # the paths it vacated -- in design docs, evidence notes, scoped AGENTS.md
 # files, package READMEs, SQL migration comments and Go doc comments -- and no
-# gate objected. `scripts/verify-doc-citations.sh` is the closest existing gate,
-# but it only tracks a citation carrying a `:NNN` line suffix; a BARE path
-# reference carries no line number, so it was never tracked at all. That is
-# deliberate there (a path-only reference survives line drift, which is why the
-# epic prefers writing them that way) and the cost is precisely this class: 53
-# dead reducer paths accumulated across docs/, scripts/, specs/ and go/ before
-# anyone counted them.
+# gate objected. The former line-citation checker only tracked citations
+# carrying a `:NNN` line suffix; a BARE path reference carries no line number,
+# so it was never tracked at all. Path-only references survive line drift, and
+# the cost was precisely this class: 53 dead reducer paths accumulated across
+# docs/, scripts/, specs/ and go/ before anyone counted them.
 #
 # Markdown files get the same attribution with a basename sweep. A link to a
 # vacated .md file is usually a same-directory basename ([text](sibling.md)),
@@ -412,10 +410,8 @@ if [ "${violations}" -gt 0 ]; then
   printf 'Each reference above names a file this branch moved or deleted, so it now\n' >&2
   printf 'resolves to nothing. Repoint it to the path shown, or drop it.\n' >&2
   printf '\n' >&2
-  printf 'Write the repoint WITHOUT a `:NNN` line suffix. scripts/verify-doc-citations.sh\n' >&2
-  printf 'refuses branch-authored LINE occurrences ("LINE debt may only decrease"), so a\n' >&2
-  printf 'repoint that keeps a line number is rejected outright; a path-only reference is\n' >&2
-  printf 'accepted and survives later line drift.\n' >&2
+  printf 'Write the repoint WITHOUT a `:NNN` line suffix; a path-only reference\n' >&2
+  printf 'survives later line drift without going stale.\n' >&2
   gate_print_fix "repoint each listed reference to the path shown (no :NNN line suffix) or drop it, then re-run bash scripts/verify-moved-file-refs.sh"
   printf '\n' >&2
   printf 'If a reference is deliberately historical -- a command transcript or a dated\n' >&2

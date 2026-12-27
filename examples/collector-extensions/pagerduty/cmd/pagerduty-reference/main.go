@@ -15,7 +15,7 @@ import (
 	"time"
 
 	pagerduty "github.com/eshu-hq/eshu/examples/collector-extensions/pagerduty"
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 type sdkRequest struct {

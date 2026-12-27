@@ -4,17 +4,21 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
 	scannerimagehost "github.com/eshu-hq/eshu/go/internal/collector/extensionhost/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/collectorcursor"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/carry"
 	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
@@ -144,4 +148,128 @@ func scannerImageHostSeams(
 		return nil, nil, fmt.Errorf("scanner image host seams: %w", err)
 	}
 	return resolver, recorder, nil
+}
+
+// scopeCursorStore wires the generic collector_scope_cursors Postgres store
+// into extensionhost for every collector kind hosted by
+// collector-component-extension. Satellites opt in per claim by consuming
+// Request.Config["host_scope_cursor"] and returning an additive top-level
+// "cursor" field or state="unchanged".
+func scopeCursorStore(database db.ExecQueryer) extensionhost.ScopeCursorStore {
+	if database == nil {
+		return nil
+	}
+	return scopeCursorStoreAdapter{store: collectorcursor.NewStore(database)}
+}
+
+type scopeCursorStoreAdapter struct {
+	store collectorcursor.Store
+}
+
+var _ extensionhost.ScopeCursorStore = scopeCursorStoreAdapter{}
+
+func (a scopeCursorStoreAdapter) GetScopeCursor(
+	ctx context.Context,
+	instanceID string,
+	kind scope.CollectorKind,
+	scopeID string,
+) (extensionhost.ScopeCursorState, bool, error) {
+	cursor, found, err := a.store.GetCursor(ctx, collectorcursor.Key{
+		CollectorInstanceID: instanceID,
+		CollectorKind:       string(kind),
+		ScopeID:             scopeID,
+	})
+	if err != nil || !found {
+		return extensionhost.ScopeCursorState{}, found, err
+	}
+	return extensionhost.ScopeCursorState{
+		CursorValue: cursor.CursorValue,
+		ETag:        cursor.ETag,
+		Serial:      cursor.Serial,
+		WatermarkAt: cursor.WatermarkAt,
+		Metadata:    maps.Clone(cursor.Metadata),
+		CASVersion:  cursor.CASVersion,
+		UpdatedAt:   cursor.UpdatedAt,
+	}, true, nil
+}
+
+func (a scopeCursorStoreAdapter) CompareAndAdvanceWriter(
+	instanceID string,
+	kind scope.CollectorKind,
+	scopeID string,
+	expectedVersion int64,
+	update extensionhost.ScopeCursorCommit,
+	opts extensionhost.ScopeCursorWriteOptions,
+) collector.GenerationStateWriter {
+	key := collectorcursor.Key{
+		CollectorInstanceID: instanceID,
+		CollectorKind:       string(kind),
+		ScopeID:             scopeID,
+	}
+	pgUpdate := collectorcursor.Update{
+		CursorValue:  update.CursorValue,
+		ETag:         update.ETag,
+		Serial:       update.Serial,
+		WatermarkAt:  update.WatermarkAt,
+		Metadata:     maps.Clone(update.Metadata),
+		GenerationID: update.GenerationID,
+		Outcome:      collectorcursor.Outcome(update.Outcome),
+		ObservedAt:   update.ObservedAt,
+	}
+	return func(ctx context.Context, exec collector.CommitExecutor) error {
+		writer := collectorcursor.CompareAndAdvanceWriter(
+			key,
+			expectedVersion,
+			pgUpdate,
+			collectorCursorWriterOptions(ctx, opts)...,
+		)
+		return writer(ctx, exec)
+	}
+}
+
+func (a scopeCursorStoreAdapter) TouchUnchangedWriter(
+	instanceID string,
+	kind scope.CollectorKind,
+	scopeID string,
+	expectedVersion int64,
+	generationID string,
+	observedAt time.Time,
+	opts extensionhost.ScopeCursorWriteOptions,
+) collector.GenerationStateWriter {
+	key := collectorcursor.Key{
+		CollectorInstanceID: instanceID,
+		CollectorKind:       string(kind),
+		ScopeID:             scopeID,
+	}
+	return func(ctx context.Context, exec collector.CommitExecutor) error {
+		writer := collectorcursor.TouchUnchangedWriter(
+			key,
+			expectedVersion,
+			generationID,
+			observedAt,
+			collectorCursorWriterOptions(ctx, opts)...,
+		)
+		return writer(ctx, exec)
+	}
+}
+
+func collectorCursorWriterOptions(
+	ctx context.Context,
+	opts extensionhost.ScopeCursorWriteOptions,
+) []collectorcursor.WriterOption {
+	writerOpts := make([]collectorcursor.WriterOption, 0, 3)
+	if opts.AllowCASConflictHold {
+		writerOpts = append(writerOpts, collectorcursor.WithIgnoreCASConflict())
+	}
+	if opts.OnCASConflict != nil {
+		writerOpts = append(writerOpts, collectorcursor.WithOnCASConflict(func() {
+			opts.OnCASConflict(ctx)
+		}))
+	}
+	if opts.OnApplied != nil {
+		writerOpts = append(writerOpts, collectorcursor.WithOnSuccess(func(int64) {
+			opts.OnApplied(ctx)
+		}))
+	}
+	return writerOpts
 }

@@ -112,6 +112,8 @@ func (f *fakeBatchResults) QueryRow() pgx.Row {
 
 func (f *fakeBatchResults) Close() error { return nil }
 
+func (*fakeBatchResults) Tx() pgx.Tx { return nil }
+
 // fakeBatchRow answers the lock statement's single float column.
 type fakeBatchRow struct {
 	wait float64

@@ -36,7 +36,7 @@ type validationContext struct {
 // discovered declarations and accumulates diagnostics. Each diagnostic
 // names the declaration file and line, the conflicting source location
 // when one exists, and the corrective action.
-func validateContracts(repoRoot string, families []discoveredFamily, bindings []discoveredBinding) diagnostics {
+func validateContracts(repoRoot, factschemaModDir string, families []discoveredFamily, bindings []discoveredBinding) diagnostics {
 	ctx := &validationContext{
 		repoRoot:      repoRoot,
 		families:      families,
@@ -49,7 +49,12 @@ func validateContracts(repoRoot string, families []discoveredFamily, bindings []
 	}
 	var diags diagnostics
 	ctx.indexFamilies(&diags)
-	ctx.symbols = loadKindSymbols(repoRoot, ctx.knownKinds)
+	symbols, err := loadKindSymbols(repoRoot, factschemaModDir, ctx.knownKinds)
+	if err != nil {
+		diags.addf(sourcePos{file: factschemaModDir, line: 1}, "load factschema symbols: %v; ACTION: verify go/go.mod pins github.com/eshu-hq/eshu-sdk/factschema", err)
+		return diags
+	}
+	ctx.symbols = symbols
 	ctx.validateFamilies(&diags)
 	bound := ctx.validateBindings(&diags)
 	ctx.validateKindStates(bound, &diags)

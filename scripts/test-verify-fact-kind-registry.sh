@@ -50,7 +50,7 @@ if ! rg -q 'No-provider' "$gen_doc"; then
   printf 'generated docs missing no-provider column\n' >&2
   exit 1
 fi
-if ! rg -q 'PayloadSchema: "sdk/go/factschema/schema/aws_resource.v1.schema.json"' "$gen_go"; then
+if ! rg -q 'PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_resource.v1.schema.json"' "$gen_go"; then
   printf 'generated Go missing wired aws_resource payload_schema\n' >&2
   exit 1
 fi

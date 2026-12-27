@@ -8,10 +8,11 @@
 //
 // The package owns only aggregation, scoring rollup, the checked-in baseline
 // contract, the threshold gate, and the published metrics snapshot. It does not
-// parse source, resolve calls, or run the reducer; the gate's test feeds it real
-// measurements taken from the parser, resolutionparity, and admissionaudit
-// harnesses, so the gate measures shipped behavior rather than re-asserting
-// hand-written numbers.
+// parse source, resolve calls, or run the reducer; the gate's test feeds it
+// measurements from satellite-recorded fixtures loaded via
+// `internal/testutil/recorded`, the reducer call-row extractor scored with
+// `internal/testutil/audit`, and the `admissionaudit` harness, so the gate
+// measures shipped behavior rather than re-asserting hand-written numbers.
 //
 // A Baseline holds a per-dimension Threshold floor and is loaded from a tracked
 // JSON file (LoadBaseline). Evaluate scores a Measurement against the baseline

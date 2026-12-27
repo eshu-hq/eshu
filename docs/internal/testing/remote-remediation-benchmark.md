@@ -5,21 +5,14 @@ affect full-chain supply-chain remediation proof. It promotes the target-story
 remote E2E proof into a repeatable measurement from a known CVE/package anchor
 to API/MCP remediation packet parity.
 
-The benchmark wraps `scripts/verify_remote_e2e_target_story.sh`; it does not
-start collectors, change reducer concurrency, create graph writes, or replace
-the remote Compose runtime-state gate. Run it only after the remote stack has
-already converged and the target-story manifest is available in the private
-operator environment.
+> Retired wrapper script (`#13376`): the standalone remediation benchmark
+> wrapper script was retired after its underlying target-story verifier
+> remained the active entry point. Run `scripts/verify_remote_e2e_target_story.sh`
+> directly (and `scripts/test-verify-remote-e2e-target-story.sh` for its
+> self-tests) after the remote stack converges.
 
-```bash
-export ESHU_REMOTE_E2E_TARGET_STORY_FILE=/path/to/private-target-story.json
-export ESHU_REMOTE_E2E_API_BASE_URL=http://127.0.0.1:8080/api/v0
-export ESHU_REMOTE_E2E_MCP_URL=http://127.0.0.1:8081/mcp/message
-export ESHU_REMOTE_E2E_IMAGE_DIGEST=sha256:<image-digest>
-
-scripts/verify-remote-e2e-remediation-benchmark.sh \
-  --artifacts .proof/remediation-benchmark
-```
+The manifest contract below documents the public-safe target-story fields kept
+in operator-local environments:
 
 The target-story manifest must include:
 
@@ -63,8 +56,8 @@ or if the explanation does not reach an owner/remediation packet. Raw API
 responses, MCP responses, provider values, URLs, local paths, tokens, account
 ids, repository names, and package names stay operator-local.
 
-Focused local verifier:
+Focused target-story verifier self-test:
 
 ```bash
-bash scripts/test-verify-remote-e2e-remediation-benchmark.sh
+bash scripts/test-verify-remote-e2e-target-story.sh
 ```

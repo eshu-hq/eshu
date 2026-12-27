@@ -190,7 +190,7 @@ func TestValidateFactKindRegistryAcceptsPopulatedV11Fields(t *testing.T) {
 	found := false
 	for i := range entries {
 		if entries[i].Kind == cloud.AWSResourceFactKind {
-			entries[i].PayloadSchema = "sdk/go/factschema/schema/aws_resource.v1.schema.json"
+			entries[i].PayloadSchema = "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_resource.v1.schema.json"
 			entries[i].DeprecatedIn = "1.2.0"
 			entries[i].RemovedIn = "2.0.0"
 			found = true
@@ -234,32 +234,32 @@ func TestReducerDerivedFindingGovernanceRegistry(t *testing.T) {
 		{
 			kind:          "reducer_supply_chain_impact_finding",
 			readSurface:   "GET /api/v0/supply-chain/impact/findings",
-			payloadSchema: "sdk/go/factschema/schema/reducer_supply_chain_impact_finding.v1.schema.json",
+			payloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/reducer_supply_chain_impact_finding.v1.schema.json",
 		},
 		{
 			kind:          "reducer_aws_cloud_runtime_drift_finding",
 			readSurface:   "POST /api/v0/aws/runtime-drift/findings",
-			payloadSchema: "sdk/go/factschema/schema/reducer_aws_cloud_runtime_drift_finding.v1.schema.json",
+			payloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/reducer_aws_cloud_runtime_drift_finding.v1.schema.json",
 		},
 		{
 			kind:          "reducer_multi_cloud_runtime_drift_finding",
 			readSurface:   "POST /api/v0/cloud/runtime-drift/findings",
-			payloadSchema: "sdk/go/factschema/schema/reducer_multi_cloud_runtime_drift_finding.v1.schema.json",
+			payloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/reducer_multi_cloud_runtime_drift_finding.v1.schema.json",
 		},
 		{
 			kind:          "reducer_package_ownership_correlation",
 			readSurface:   "GET /api/v0/package-registry/correlations",
-			payloadSchema: "sdk/go/factschema/schema/reducer_package_ownership_correlation.v1.schema.json",
+			payloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/reducer_package_ownership_correlation.v1.schema.json",
 		},
 		{
 			kind:          "reducer_package_consumption_correlation",
 			readSurface:   "GET /api/v0/package-registry/correlations",
-			payloadSchema: "sdk/go/factschema/schema/reducer_package_consumption_correlation.v1.schema.json",
+			payloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/reducer_package_consumption_correlation.v1.schema.json",
 		},
 		{
 			kind:          "reducer_package_publication_correlation",
 			readSurface:   "GET /api/v0/package-registry/correlations",
-			payloadSchema: "sdk/go/factschema/schema/reducer_package_publication_correlation.v1.schema.json",
+			payloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/reducer_package_publication_correlation.v1.schema.json",
 		},
 	}
 	for _, tc := range cases {
@@ -416,7 +416,7 @@ func TestEC2InstancePostureRegisteredWithPayloadSchema(t *testing.T) {
 	if !ok {
 		t.Fatalf("FactKindRegistryEntryFor(%q) ok = false, want true", cloud.EC2InstancePostureFactKind)
 	}
-	const wantSchema = "sdk/go/factschema/schema/ec2_instance_posture.v1.schema.json"
+	const wantSchema = "github.com/eshu-hq/eshu-sdk/factschema/schema/ec2_instance_posture.v1.schema.json"
 	if entry.PayloadSchema != wantSchema {
 		t.Fatalf("FactKindRegistryEntryFor(%q).PayloadSchema = %q, want %q", cloud.EC2InstancePostureFactKind, entry.PayloadSchema, wantSchema)
 	}

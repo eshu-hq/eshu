@@ -1,0 +1,147 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "b714a7f220160d4dca825f108b2bcae67be4607a744b52059283b5b7c0576d66",
+  "files": {
+    "Usage.kt": {
+      "classes": [
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "Box"
+        },
+        {
+          "end_line": 9,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "Service"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 4,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "Box",
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "Box"
+        },
+        {
+          "full_name": "Service",
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "Service"
+        },
+        {
+          "full_name": "Box",
+          "lang": "kotlin",
+          "line_number": 14,
+          "name": "Box"
+        },
+        {
+          "full_name": "Service",
+          "lang": "kotlin",
+          "line_number": 14,
+          "name": "Service"
+        },
+        {
+          "full_name": "createBox",
+          "lang": "kotlin",
+          "line_number": 15,
+          "name": "createBox"
+        },
+        {
+          "full_name": "typedBox.unwrap().info",
+          "inferred_obj_type": "Service",
+          "lang": "kotlin",
+          "line_number": 16,
+          "name": "info"
+        },
+        {
+          "full_name": "returnedBox.unwrap().info",
+          "inferred_obj_type": "Service",
+          "lang": "kotlin",
+          "line_number": 16,
+          "name": "info"
+        },
+        {
+          "full_name": "typedBox.unwrap",
+          "inferred_obj_type": "Box",
+          "lang": "kotlin",
+          "line_number": 16,
+          "name": "unwrap"
+        },
+        {
+          "full_name": "returnedBox.unwrap",
+          "inferred_obj_type": "Box",
+          "lang": "kotlin",
+          "line_number": 16,
+          "name": "unwrap"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Box",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "unwrap"
+        },
+        {
+          "class_context": "Service",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 8,
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "info"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 11,
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "createBox"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 17,
+          "lang": "kotlin",
+          "line_number": 13,
+          "name": "usage"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Usage.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 14,
+          "lang": "kotlin",
+          "line_number": 14,
+          "name": "typedBox"
+        },
+        {
+          "end_line": 15,
+          "lang": "kotlin",
+          "line_number": 15,
+          "name": "returnedBox"
+        }
+      ]
+    }
+  }
+}

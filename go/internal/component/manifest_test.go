@@ -184,6 +184,38 @@ func TestManifestValidateAdmitsExplicitCollectorSDKAlpha2(t *testing.T) {
 	}
 }
 
+func TestManifestValidateAdmitsExplicitCollectorSDKAlpha4(t *testing.T) {
+	t.Parallel()
+
+	for _, protocol := range []string{
+		CollectorSDKProtocolV1Alpha4,
+		" " + CollectorSDKProtocolV1Alpha4 + " ",
+	} {
+		manifest := validManifest()
+		manifest.Spec.Runtime.SDKProtocol = protocol
+
+		if err := manifest.Validate(); err != nil {
+			t.Fatalf("Validate() error = %v, want nil for protocol %q", err, protocol)
+		}
+	}
+
+	for _, protocol := range []string{"collector-sdk/v1alpha5", "collector-sdk/v2", " collector-sdk/v1alpha5 "} {
+		manifest := validManifest()
+		manifest.Spec.Runtime.SDKProtocol = protocol
+
+		err := manifest.Validate()
+		if err == nil {
+			t.Fatalf("Validate() error = nil, want rejection for protocol %q", protocol)
+		}
+		if !strings.Contains(err.Error(), "spec.runtime.sdkProtocol") {
+			t.Fatalf("Validate() error = %v, want SDK protocol error for %q", err, protocol)
+		}
+		if !strings.Contains(err.Error(), protocol) {
+			t.Fatalf("Validate() error = %v, want raw protocol value %q", err, protocol)
+		}
+	}
+}
+
 func TestManifestValidateRejectsUnsupportedRuntimeAdapter(t *testing.T) {
 	t.Parallel()
 

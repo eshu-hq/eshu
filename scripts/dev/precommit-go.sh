@@ -409,14 +409,13 @@ case "${cmd}" in
 			|| die "capability surface inventory is stale — run: cd go && ../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode generate"
 		;;
 	telemetry)
-		# The telemetry-coverage gate (verify-telemetry-coverage.yml): a new metric
-		# or pipeline stage must be reflected in the X1 coverage doc. It diffs
-		# against the PR base, so pin it to origin/main (the script's HEAD~1
-		# fallback only sees the last commit).
+		# The telemetry-coverage gate (static-contract-gates.yml): a new metric
+		# or pipeline stage must be reflected in the X1 coverage doc. Pin to
+		# origin/main so the whole branch diffs.
 		git -C "${repo_root}" fetch --no-tags origin main >/dev/null 2>&1 || true
 		base="origin/main"
 		git -C "${repo_root}" rev-parse --verify "${base}" >/dev/null 2>&1 || base="HEAD~1"
-		ESHU_TELEMETRY_COVERAGE_BASE="${base}" "${repo_root}/scripts/verify-telemetry-coverage.sh"
+		( cd "${go_dir}" && ESHU_TELEMETRY_COVERAGE_BASE="${base}" go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root "${repo_root}" )
 		;;
 	lint-all)
 		# Whole-module golangci-lint (./...), not just changed packages (catches

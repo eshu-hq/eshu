@@ -111,6 +111,27 @@ seam. `replaycoverage`, `cigates`, `goldengate` for the coverage-manifest
 reconciliation contract. `facts`, `storage/cypher`, `relationships` for
 family-specific fixture and identity-property lookups.
 
+This package (and `cmd/ifa`) is strictly pure Go (`CGO_ENABLED=0`) with zero
+dependencies on `internal/parser`, `internal/collector/repo`,
+`internal/collector/git`, `internal/workflowimage`, or tree-sitter. Parser-backed
+fixtures (`testdata/incidentroutingevidence/pagerduty.tf` and
+`testdata/rationale/python/...`) pair each source file with a sibling
+`*.recorded.json` lockstep fixture verified fail-closed via `source_sha256`.
+
+Lockstep regeneration contract for `*.recorded.json` fixtures:
+- **Owner**: the PR author updating any recorded source file or bumping the
+  pinned `eshu-collector-git` satellite version.
+- **Triggers**: any edit to `testdata/incidentroutingevidence/pagerduty.tf`,
+  any edit to `testdata/rationale/python/**/*.py`, or any pinned
+  `eshu-collector-git` release bump (which carries the pinned `eshu-parser`
+  release).
+- **Command**:
+  `eshu-collector-git-satellite record -file <abs-source> -repo-root <abs-root> -out <abs-out>`
+- **Verification cadence**: `source_sha256` lockstep is enforced fail-closed on
+  every `go test` and CI run; live regeneration/parity against the pinned
+  `eshu-collector-git-satellite` binary is re-verified whenever a fixture source
+  changes or the pinned `eshu-collector-git` version is bumped.
+
 ## Telemetry
 
 None. Every function here is a pure, in-memory guard or coverage

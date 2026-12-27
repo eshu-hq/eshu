@@ -139,13 +139,7 @@ setup and teardown; use them instead of hand-run Compose when you need
 acceptance evidence.
 
 ```bash
-./scripts/verify_collector_git_runtime_compose.sh
-./scripts/verify_projector_runtime_compose.sh
-./scripts/verify_reducer_runtime_compose.sh
-./scripts/verify_incremental_refresh_compose.sh
-./scripts/verify_webhook_refresh_compose.sh
 ./scripts/verify_relationship_platform_compose.sh
-./scripts/verify_admin_refinalize_compose.sh
 ./scripts/verify_graph_analysis_compose.sh
 ./scripts/verify_correlation_dsl_compose.sh
 ./scripts/verify-graph-rebuild-from-facts.sh
@@ -256,52 +250,22 @@ cd go
 go test ./internal/terraformschema ./internal/relationships ./internal/storage/postgres -count=1
 ```
 
-Terraform config-vs-state drift:
+## Diff-Scoped Gate Base
 
-```bash
-bash scripts/verify_tfstate_drift_compose.sh
-
-ESHU_TFSTATE_DRIFT_PROOF_OUT=/tmp/eshu-tfstate-drift-compose-$(date +%Y-%m-%d).md \
-  bash scripts/verify_tfstate_drift_compose.sh
-```
-
-The tier-2 and v2.5 collector end-to-end proofs
-(`verify_tfstate_drift_compose_tier2.sh`,
-`verify_tfstate_drift_compose_tier2_v25.sh`) run the extracted
-terraform-state satellite image (pinned by digest in the overlay, which
-accepts an image override for proof builds) against MinIO with
-`AWS_S3_ENDPOINT=http://minio:9000`. Tier 1 (handcrafted facts through
-the same reducer drift handler) remains the fast local gate; treat
-collector end-to-end drift as proven only on a green tier-2/v25 run
-(recorded in the PR body), per #9288.
-
-Webhook refresh:
-
-```bash
-bash scripts/verify_webhook_refresh_compose.sh
-```
-
-Expected observability: `webhook_refresh_triggers.status`, existing webhook
-decision/store metrics, bounded listener request logs, and ingester Git sync
-lifecycle logs.
-
-## Doc-Citation Debt Base
-
-`verify-doc-citations.sh` refuses raw `file.go:NNN` citations a branch adds
-("LINE debt may only decrease"). It compares the tree under test with a base
-commit, chosen in this order: the gate's base override variable (listed in
-`scripts/lib/doc-citation-lines.sh`); on a `pull_request` event, the first parent of the merge ref (`HEAD^1`), which is the base branch as
-GitHub combined it with the PR and does not move afterwards; then the shared
+Diff-scoped gates compare the tree under test with a base commit chosen in this
+order: any gate-specific base override variable; on a `pull_request` event, the
+first parent of the merge ref (`HEAD^1`), which is the base branch as GitHub
+combined it with the PR and does not move afterwards; then the shared
 `gate-diff-base.sh` order (`origin/$GITHUB_BASE_REF`, the merge base with
 `origin/main`, `HEAD~1`). Before this the CI run used the base branch tip
-fetched at job time. A commit that landed on `main` after the merge ref was
-built, and removed a citation the PR still carried, read as debt the PR added
-(#10131). The CI checkout keeps `HEAD^1` with `fetch-depth: 2`; a checkout
-without it falls back to the later steps in that order.
+fetched at job time, which could drift when commits landed on `main` after the
+merge ref was built (#10131). The CI checkout keeps `HEAD^1` with
+`fetch-depth: 2`; a checkout without it falls back to the later steps in that
+order.
 
-The same rule covers the other diff-scoped gates. On a `pull_request` run
-`verify-moved-file-refs.sh`, `verify-parser-relationship-kit.sh`,
-`verify-telemetry-coverage.sh`,
+On a `pull_request` run
+`verify-moved-file-refs.sh`, `ci-gates parser-relationship-kit`,
+`ci-gates telemetry-coverage`,
 `verify-exported-doc-comments.sh`,
 `verify-no-ephemeral-docs.sh`, and the Markdown and tooling line-cap ledger
 checks all follow the merge ref's first parent. Local runs keep their existing
@@ -317,7 +281,7 @@ a blocking check with a seeded RED/GREEN self-test (#12129):
 
 | Rule | Check | Self-test |
 | --- | --- | --- |
-| PR text passes the publish skill's shape check | the `shape` arm of `scripts/dev/pre-enqueue-check.sh` | `scripts/dev/test-pre-enqueue-check.sh` |
+| PR text passes the publish skill's shape check | the `shape` arm of `ci-gates pre-enqueue-check` | `cd go && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1` |
 | No closing keyword unless the issue should close | the `closing` arm of the same script | same |
 | Every new or changed exported Go identifier has a useful doc comment | registry gate `exported-doc-comments`: `scripts/verify-exported-doc-comments.sh` | `scripts/test-exported-doc-comments.sh` |
 
@@ -338,7 +302,7 @@ first parent of a pull-request merge ref, `origin/$GITHUB_BASE_REF` when CI sets
 it, the merge base with `origin/main` (unless that is `HEAD` itself), and
 `HEAD~1` as a last resort. With none of those the gate fails closed.
 
-`pre-enqueue-check.sh` finds the shape check in the kit-installed skill. See
+`ci-gates pre-enqueue-check` finds the shape check in the kit-installed skill. See
 [Pre-Merge Check](pre-merge-check.md) for the lookup order and the
 closing-keyword rule.
 
@@ -355,11 +319,10 @@ bash scripts/test-verify-moved-file-refs.sh         # Go-path mirror cases
 bash scripts/test-verify-moved-file-refs-md.sh      # Markdown-path mirror cases
 ```
 
-This is the residue the #6061 reducer subpackage split kept shipping, and
-`verify-doc-citations.sh` cannot see it: that gate only tracks a citation
-carrying a `:NNN` line suffix, so a **bare path reference is never tracked at
-all**. On `main` before #6525, 53 of 517 distinct `go/internal/reducer/*.go`
-paths named in `docs/`, `scripts/`, `specs/` and `go/` resolved to nothing.
+This is the residue the #6061 reducer subpackage split kept shipping, because
+bare path references without `:NNN` line numbers went untracked. On `main`
+before #6525, 53 of 517 distinct `go/internal/reducer/*.go` paths named in
+`docs/`, `scripts/`, `specs/` and `go/` resolved to nothing.
 
 Since #11532 the same gate also tracks Markdown files the branch moves or
 deletes. A link to a vacated `.md` file is usually a same-directory basename
@@ -388,10 +351,8 @@ so can never trip the gate. Working from the branch's own deleted/renamed set
 also keeps it cheap: a branch that moves nothing greps for nothing.
 
 For a rename, git's rename detection supplies the new path, so the failure names
-the repoint target. Write the repoint **without** a `:NNN` suffix —
-`verify-doc-citations.sh` refuses branch-authored LINE occurrences ("LINE debt
-may only decrease"), so a repoint that keeps a line number is rejected outright,
-while a path-only reference is accepted and survives later line drift.
+the repoint target. Write the repoint **without** a `:NNN` suffix so the
+path-only reference survives later line drift.
 
 A genuinely historical reference — a recorded command transcript, or a dated
 evidence note describing the tree as it stood at the time, where repointing

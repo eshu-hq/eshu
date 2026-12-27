@@ -56,10 +56,7 @@ func Emit(ctx FixtureContext, repoID, sourcePath, body string) []facts.Envelope 
 		if err != nil {
 			continue
 		}
-		stableKey := facts.StableID(facts.SubmodulePinFactKind, map[string]any{
-			"parent_repo_id": repoID,
-			"submodule_path": entry.Path,
-		})
+		stableKey := facts.SubmodulePinStableID(repoID, entry.Path)
 		envelopes = append(envelopes, newEnvelope(ctx, facts.SubmodulePinFactKind, stableKey, sourcePath, payload))
 	}
 	return envelopes

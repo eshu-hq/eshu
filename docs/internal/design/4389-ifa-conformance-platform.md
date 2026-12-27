@@ -233,7 +233,7 @@ Measured scale (all **exists**):
   registry model in `go/internal/cigates/registry.go:1-100`
   (Tier/Category/Requirements).
 - **Fail-closed coverage-gate template:**
-  `scripts/verify-telemetry-coverage.sh:1-100` (X1-X4); registered in
+  `go/internal/devcmd/ci-gates/telemetrycov/run.go:1-100` (X1-X4); registered in
   `specs/ci-gates.v1.yaml:543-560`; and the recorder/contract coverage gate
   already exists — `go/cmd/replay-coverage-gate/main.go:1-80` against
   `specs/replay-coverage-manifest.v1.yaml`, with reconciliation and

@@ -69,7 +69,7 @@ func TestTriggerSelectsDocsPath(t *testing.T) {
 		"mkdocs.yml",
 		"docs/public/reference/code-coverage-shield.json",
 		"go/internal/envregistry/README.md",
-		"scripts/lib/test-verify-parser-relationship-kit-*",
+		"scripts/lib/test-fixture-*",
 		"docs/dashboards/*.json",
 	}
 	for _, trigger := range selecting {
@@ -365,7 +365,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"go/internal/storage/postgres/migrations/001_ingestion_scopes.sql",
 		"go/internal/queryplan/testdata/statement-builders.yaml",
 		"go/internal/replay/parserfixture/testdata/trees/yaml/service.yaml",
-		"sdk/go/collector/client.go", "Dockerfile",
+		"Dockerfile",
 		"testdata/golden/sample.json",
 		"tests/fixtures/dogfood/java_real_repo/App.java",
 		"specs/satellite-pins/ocr.amd64.json",
@@ -528,12 +528,12 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 		return DornySomeMatch(goBuildStep.Filters["go_build"], []string{path}) &&
 			DornyEveryMatch(nonTestStep.Filters["non_test"], []string{path})
 	}
-	for _, want := range []string{"go/cmd/eshu/main.go", "sdk/go/collector/client.go", "scripts/install.sh", "scripts/test-install-sh.sh"} {
+	for _, want := range []string{"go/cmd/eshu/main.go", "scripts/install.sh", "scripts/test-install-sh.sh"} {
 		if !matchesBuildPush(want) {
 			t.Errorf("build.yml push filter unexpectedly skipped %q", want)
 		}
 	}
-	for _, skip := range []string{"sdk/go/collector/client_test.go", "go/internal/cigates/docsset_test.go", "go/README.md", "specs/live-postgres-readiness-weights.v2.json"} {
+	for _, skip := range []string{"go/internal/cigates/docsset_test.go", "go/README.md", "specs/live-postgres-readiness-weights.v2.json"} {
 		if matchesBuildPush(skip) {
 			t.Errorf("build.yml push filter unexpectedly selected %q", skip)
 		}

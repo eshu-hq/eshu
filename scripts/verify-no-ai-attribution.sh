@@ -24,7 +24,7 @@ if [ -z "$repo_root" ]; then
   repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 fi
 
-# The pattern is shared with scripts/dev/pre-enqueue-check.sh; the lib records
+# The pattern is shared with ci-gates pre-enqueue-check; the lib records
 # what it matches and why it is deliberately specific.
 # shellcheck source=scripts/lib/ai-attribution-pattern.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/ai-attribution-pattern.sh"

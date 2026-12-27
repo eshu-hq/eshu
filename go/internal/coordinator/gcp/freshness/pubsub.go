@@ -92,9 +92,11 @@ func NormalizePubSubPush(payload []byte) (Trigger, error) {
 	}
 
 	kind := EventKindAssetChange
+	deltaAction := DeltaActionUpsert
 	asset := feed.Asset
 	if feed.Deleted {
 		kind = EventKindAssetDeleted
+		deltaAction = DeltaActionDelete
 		if asset == nil {
 			asset = feed.PriorAsset
 		}
@@ -122,6 +124,9 @@ func NormalizePubSubPush(payload []byte) (Trigger, error) {
 		AssetType:       asset.AssetType,
 		Location:        asset.Resource.Location,
 		ObservedAt:      observedAt,
+		AssetName:       boundMetadataValue(asset.Name, MaxAssetNameBytes),
+		DeltaAction:     deltaAction,
+		ChangeMarker:    gcpChangeMarker(feed.Window.StartTime, asset.UpdateTime, eventID),
 	}
 	if err := trigger.Validate(); err != nil {
 		return Trigger{}, err
@@ -159,4 +164,22 @@ func firstTime(values ...time.Time) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+func gcpChangeMarker(windowStart time.Time, assetUpdate time.Time, messageID string) string {
+	if !windowStart.IsZero() {
+		return boundMetadataValue(windowStart.UTC().Format(time.RFC3339Nano), MaxChangeMarkerBytes)
+	}
+	if !assetUpdate.IsZero() {
+		return boundMetadataValue(assetUpdate.UTC().Format(time.RFC3339Nano), MaxChangeMarkerBytes)
+	}
+	return boundMetadataValue(messageID, MaxChangeMarkerBytes)
+}
+
+func boundMetadataValue(raw string, maxBytes int) string {
+	cleaned := strings.TrimSpace(raw)
+	if cleaned == "" || len(cleaned) > maxBytes || containsDisallowedControlByte(cleaned) {
+		return ""
+	}
+	return cleaned
 }

@@ -1,6 +1,6 @@
 # Pre-Merge Check
 
-`scripts/dev/pre-enqueue-check.sh` is a read-only check that fails closed.
+`ci-gates pre-enqueue-check` (`go/internal/devcmd/ci-gates/preenqueue/`) is a read-only check that fails closed.
 Maintainers run it immediately before approving a merge. It was written for the
 merge-queue enqueue step. `main` has had no merge queue since 2026-10-16, so
 the `merge-queue` arm reads an absent queue and passes with `queue empty`. This
@@ -11,7 +11,7 @@ reviewers inspect one report instead of re-running each query.
 
 ```bash
 GH_TOKEN="$(gh auth token --user <account>)" \
-  scripts/dev/pre-enqueue-check.sh <pr-number> <expected-head-sha>
+  (cd go && go run ./internal/devcmd/ci-gates pre-enqueue-check --repo-root .. <pr-number> <expected-head-sha>)
 ```
 
 `<expected-head-sha>` is the full 40-character SHA that passed review. The
@@ -66,21 +66,19 @@ objects only, and `git merge-tree --write-tree` writes loose objects only.
 ## Self-test
 
 ```bash
-bash scripts/dev/test-pre-enqueue-check.sh
+cd go && go test -race -count=1 ./internal/devcmd/ci-gates/preenqueue/...
 ```
 
-The self-test is hermetic. A fake `gh` on `PATH`
-(`scripts/lib/test-pre-enqueue-check-fake-gh.sh`) serves JSON for each case and
-rejects `gh pr checks --json` as `gh` 2.46.0 does. A fake `ci-gates`
-(`scripts/lib/test-pre-enqueue-check-fake-ci-gates.sh`) serves the per-case
-ruleset and manifest context lists, and one case runs the real
-`go run ./internal/devcmd/ci-gates` against `specs/ci-gates.v1.yaml`. The `shape` and `closing` cases live in `scripts/lib/test-pre-enqueue-check-body-cases.sh`. The kit is not installed in the CI job that runs the self-test, so a fake check-shape.sh (`scripts/lib/test-pre-enqueue-check-fake-check-shape.sh`, set through `PRE_ENQUEUE_CHECK_SHAPE`) speaks the real contract; `PRE_ENQUEUE_REAL_CHECK_SHAPE=<path>` also runs two cases through the real script. The checks-arm cases live in
-`scripts/lib/test-pre-enqueue-check-checks-cases.sh` and the `reviewd` handshake
-cases in `scripts/lib/test-pre-enqueue-check-reviewd-cases.sh`. The
-superseded-attempt cases (attempt 1 red, attempt 2 green, the disposition, the
-single-attempt pass, and a failing `filter=all` read) live in
-`scripts/lib/test-pre-enqueue-check-attempts-cases.sh`; the fake `gh` serves their second read from a temporary check-runs-all.json fixture. A local bare repository stands in for `origin`, so the merge-tree arms run real
-merges over real conflicts. One all-green case must exit `0`. Each arm has a
-seeded RED that must exit `1` with a single `FAIL` line naming that arm. The
-registry row is `pre-enqueue-check` in `specs/ci-gates.v1.yaml`, and CI runs the
-self-test in the `Verify ci-gate registry test mirror` job.
+The self-test is hermetic in Go (`go/internal/devcmd/ci-gates/preenqueue/`).
+Injectable fakes serve per-case GitHub data (check runs, commit statuses,
+GraphQL merge-queue and review-thread responses, `reviewd` verdicts, and
+superseded `filter=all` attempts), while real local bare git repositories stand
+in for `origin` so the `merge-main`, `merge-queue`, and `closing` arms run real
+merges, base-drift calculations, and `git log` commit scans. A test also loads
+the live `specs/ci-gates.v1.yaml` registry via `internal/cigates` and evaluates
+the real `scripts/lib/ai-attribution-pattern.sh` and
+`scripts/lib/private-identifier-pattern.sh` regexes. One all-green case exits
+`0`, and each arm has seeded REDs that exit `1` with a single `FAIL` line
+naming that arm. The registry row is `pre-enqueue-check` in
+`specs/ci-gates.v1.yaml`, and CI runs the self-test in the
+`Verify ci-gate registry test mirror` job.

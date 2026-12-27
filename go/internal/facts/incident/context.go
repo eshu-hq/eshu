@@ -73,10 +73,10 @@ var IncidentContextFamilyDeclaration = contract.Declare(contract.Family{
 	TruthProfile:           "provider_gated",
 	ProviderKeyIndependent: false,
 	Kinds: []contract.Kind{
-		{Kind: "change.record", PayloadSchema: "sdk/go/factschema/schema/change.record.v1.schema.json", Disposition: "read_only", NoReducerReason: "Consumed by read surfaces only; no reducer domain decodes it.", NoReducerEvidence: "read consumption in go/internal/query/incident/store"},
-		{Kind: "incident.alert", PayloadSchema: "sdk/go/factschema/schema/incident.alert.v1.schema.json"},
-		{Kind: "incident.lifecycle_event", PayloadSchema: "sdk/go/factschema/schema/incident.lifecycle_event.v1.schema.json", Disposition: "read_only", NoReducerReason: "Consumed by read surfaces only; no reducer domain decodes it.", NoReducerEvidence: "read consumption in go/internal/query/incident/store"},
-		{Kind: "incident.record", PayloadSchema: "sdk/go/factschema/schema/incident.record.v1.schema.json"},
+		{Kind: "change.record", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/change.record.v1.schema.json", Disposition: "read_only", NoReducerReason: "Consumed by read surfaces only; no reducer domain decodes it.", NoReducerEvidence: "read consumption in go/internal/query/incident/store"},
+		{Kind: "incident.alert", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident.alert.v1.schema.json"},
+		{Kind: "incident.lifecycle_event", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident.lifecycle_event.v1.schema.json", Disposition: "read_only", NoReducerReason: "Consumed by read surfaces only; no reducer domain decodes it.", NoReducerEvidence: "read consumption in go/internal/query/incident/store"},
+		{Kind: "incident.record", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident.record.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
 		{ID: "collector-pagerduty", Repository: "eshu-hq/eshu-collector-pagerduty", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"change.record", "incident.alert", "incident.lifecycle_event", "incident.record"}},

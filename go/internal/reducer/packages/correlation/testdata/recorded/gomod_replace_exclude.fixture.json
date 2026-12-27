@@ -1,0 +1,88 @@
+{
+  "schema_version": "1",
+  "language": "gomod",
+  "source_file": "go.mod",
+  "source_sha256": "4634a96bbb10ff0151de6ae855c5c1aa64137df9ad46819d50f99ea7afe7a9af",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "96767863b3f0fdf63c7b542cffce092769f5683f0a151d90781d0fa0d94a4a63",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "gomod_state": {
+      "exclude_count": 1,
+      "go_version": "1.22",
+      "indirect_count": 0,
+      "module_path": "example.com/app",
+      "replace_count": 1,
+      "replaced_modules": [
+        "example.com/standalone-replace"
+      ],
+      "require_count": 1,
+      "retract_count": 0,
+      "state": "parsed",
+      "toolchain": ""
+    },
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "gomod",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/go.mod",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "module_declaration",
+        "lang": "gomod",
+        "line_number": 1,
+        "lockfile": false,
+        "name": "example.com/app",
+        "package_manager": "go",
+        "section": "module",
+        "value": "example.com/app"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_depth": 1,
+        "dependency_path": [
+          "example.com/keeper"
+        ],
+        "direct_dependency": true,
+        "indirect": false,
+        "lang": "gomod",
+        "line_number": 5,
+        "lockfile": false,
+        "name": "example.com/keeper",
+        "package_manager": "go",
+        "resolved_module_path": "example.com/keeper",
+        "resolved_version": "v1.0.0",
+        "section": "require",
+        "value": "v1.0.0"
+      },
+      {
+        "config_kind": "dependency_replace",
+        "lang": "gomod",
+        "line_number": 7,
+        "lockfile": false,
+        "name": "example.com/standalone-replace",
+        "package_manager": "go",
+        "section": "replace",
+        "target_module": "example.com/new",
+        "target_version": "v1.5.0",
+        "value": ""
+      },
+      {
+        "config_kind": "dependency_exclude",
+        "lang": "gomod",
+        "line_number": 9,
+        "lockfile": false,
+        "name": "example.com/bad",
+        "package_manager": "go",
+        "section": "exclude",
+        "value": "v1.0.0"
+      }
+    ]
+  }
+}

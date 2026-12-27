@@ -1,0 +1,87 @@
+{
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "2a2839471c69494d5c9f4af3828da6c422df9728f8c650f2e81a288aa3e8b34b",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "c80bb505c16986777fbb0c91b8dc6f6a2044fa0ebdd31abc8f0ddb65d5631ff4",
+  "imports_map": {
+    "Caller": [
+      "{{REPO_ROOT}}/main.dart"
+    ],
+    "Helper": [
+      "{{REPO_ROOT}}/main.dart"
+    ]
+  },
+  "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
+    "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:main.dart",
+        "source_uri": "{{REPO_ROOT}}/main.dart",
+        "payload": {
+          "graph_id": "repository:r_fixture00:main.dart",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "dart",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 1,
+                "lang": "dart",
+                "line_number": 1,
+                "name": "Helper"
+              },
+              {
+                "end_line": 2,
+                "lang": "dart",
+                "line_number": 2,
+                "name": "Caller"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "full_name": "Helper",
+                "lang": "dart",
+                "line_number": 2,
+                "name": "Helper"
+              }
+            ],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "dart",
+            "path": "{{REPO_ROOT}}/main.dart",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": [
+              {
+                "end_line": 2,
+                "lang": "dart",
+                "line_number": 2,
+                "name": "value"
+              }
+            ]
+          },
+          "relative_path": "main.dart",
+          "repo_id": "repository:r_fixture00"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "0a06801f38ae2bdd2f3b851cbef310124216e18dadbb0e8bda6926427b897922",
+  "files": {
+    "help.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 3,
+          "lang": "go",
+          "line_number": 3,
+          "name": "helpFunc",
+          "parameter_count": 0
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/help.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [],
+      "variables": []
+    },
+    "main.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "call_kind": "go.composite_literal_type_reference",
+          "full_name": "CLI",
+          "lang": "go",
+          "line_number": 8,
+          "name": "CLI"
+        },
+        {
+          "call_kind": "go.function_value_reference",
+          "full_name": "HelpFunc",
+          "lang": "go",
+          "line_number": 8,
+          "name": "HelpFunc"
+        },
+        {
+          "call_kind": "go.function_value_reference",
+          "full_name": "helpFunc",
+          "lang": "go",
+          "line_number": 8,
+          "name": "helpFunc"
+        }
+      ],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 10,
+          "lang": "go",
+          "line_number": 7,
+          "name": "run",
+          "parameter_count": 0
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/main.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [
+        {
+          "dead_code_root_kinds": [
+            "go.type_reference"
+          ],
+          "end_line": 5,
+          "lang": "go",
+          "line_number": 3,
+          "name": "CLI"
+        }
+      ],
+      "variables": []
+    }
+  }
+}

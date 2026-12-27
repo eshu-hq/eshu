@@ -1,0 +1,96 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "705d3c58bbe98e9062ac84585b667d3a3fea0aab320b2c64d0af0dc2fe05a907",
+  "files": {
+    "build-plugin/src/main/java/example/BootZipCopyAction.java": {
+      "annotations": [],
+      "classes": [
+        {
+          "end_line": 11,
+          "lang": "java",
+          "line_number": 3,
+          "name": "BootZipCopyAction"
+        },
+        {
+          "end_line": 10,
+          "lang": "java",
+          "line_number": 6,
+          "name": "Processor"
+        },
+        {
+          "end_line": 17,
+          "lang": "java",
+          "line_number": 13,
+          "name": "LayerResolver"
+        }
+      ],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "argument_count": 1,
+          "argument_types": [
+            "FileCopyDetails"
+          ],
+          "full_name": "BootZipCopyAction.this.layerResolver.getLayer",
+          "inferred_obj_type": "LayerResolver",
+          "lang": "java",
+          "line_number": 8,
+          "name": "getLayer"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Processor",
+          "cyclomatic_complexity": 1,
+          "end_line": 9,
+          "lang": "java",
+          "line_number": 7,
+          "name": "process",
+          "parameter_count": 1,
+          "parameter_types": [
+            "FileCopyDetails"
+          ]
+        },
+        {
+          "class_context": "LayerResolver",
+          "cyclomatic_complexity": 1,
+          "end_line": 16,
+          "lang": "java",
+          "line_number": 14,
+          "name": "getLayer",
+          "parameter_count": 1,
+          "parameter_types": [
+            "FileCopyDetails"
+          ]
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "java",
+      "package_name": "example",
+      "path": "{{REPO_ROOT}}/build-plugin/src/main/java/example/BootZipCopyAction.java",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 4,
+          "lang": "java",
+          "line_number": 4,
+          "name": "layerResolver"
+        }
+      ]
+    }
+  }
+}

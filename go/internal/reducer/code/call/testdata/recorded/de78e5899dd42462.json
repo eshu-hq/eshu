@@ -1,0 +1,266 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "de78e5899dd42462a11969a2463e647e73b76bba8f429147cf38e41d16f114c2",
+  "files": {
+    "package.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "private"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "npm",
+        "name": "mono-root",
+        "raw_name": "mono-root"
+      },
+      "path": "{{REPO_ROOT}}/package.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "packages/app/package.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "dependencies"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "npm",
+        "name": "@acme/app",
+        "raw_name": "@acme/app"
+      },
+      "path": "{{REPO_ROOT}}/packages/app/package.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "config_kind": "dependency",
+          "dependency_scope": "runtime",
+          "development_dependency": false,
+          "lang": "json",
+          "line_number": 1,
+          "name": "@acme/widgets",
+          "package_manager": "npm",
+          "section": "dependencies",
+          "value": "1.0.0"
+        }
+      ]
+    },
+    "packages/app/src/page.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": [
+          "nextjs"
+        ],
+        "nextjs": {
+          "metadata_exports": "none",
+          "module_kind": "page",
+          "route_segments": [
+            "src"
+          ],
+          "runtime_boundary": "server"
+        }
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "widget",
+          "lang": "javascript",
+          "line_number": 4,
+          "name": "widget",
+          "package_export_symbol": "package:@acme/widgets#widget"
+        }
+      ],
+      "functions": [
+        {
+          "dead_code_root_kinds": [
+            "javascript.nextjs_app_export"
+          ],
+          "decorators": [],
+          "end_line": 5,
+          "export_name": "render",
+          "lang": "javascript",
+          "line_number": 3,
+          "name": "render",
+          "package_id": "@acme/app",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "widget",
+          "source": "@acme/widgets"
+        }
+      ],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "node_package_name": "@acme/app",
+      "path": "{{REPO_ROOT}}/packages/app/src/page.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "packages/widgets/index.js": {
+      "classes": [],
+      "components": [],
+      "dead_code_file_root_kinds": [
+        "javascript.node_package_entrypoint"
+      ],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 1,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "widget",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "node_package_name": "@acme/widgets",
+      "path": "{{REPO_ROOT}}/packages/widgets/index.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "packages/widgets/package.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "main"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "npm",
+        "name": "@acme/widgets",
+        "raw_name": "@acme/widgets"
+      },
+      "path": "{{REPO_ROOT}}/packages/widgets/package.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

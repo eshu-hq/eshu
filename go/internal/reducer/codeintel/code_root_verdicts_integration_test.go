@@ -4,38 +4,36 @@
 package codeintel_test
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/ruby"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
-// parseRubyCorpus parses each source file with the REAL Ruby parser and returns
-// the class entities and controller-action roots exactly as the collector would
-// derive them from the parser payload — no fabricated entities. This is the
-// #5376 anti-masking harness: the original P1 false positive was hidden by
-// hand-built RubyClassEntity.Name values (e.g. "Admin::BaseController") that the
-// parser's constantName can never emit. This test feeds genuine parser output.
-func parseRubyCorpus(t *testing.T, files map[string]string) ([]codeintel.RubyClassEntity, []codeintel.CodeReachabilityRoot) {
+// parseRubyCorpus loads the satellite-recorded Ruby parser emissions for files
+// (verifying SHA-256 against the inline corpus sources) and returns the class
+// entities and controller-action roots exactly as the collector derives them
+// from the parser payload — no fabricated entities. This is the #5376
+// anti-masking harness: the original P1 false positive was hidden by
+// hand-built RubyClassEntity.Name values (e.g. "Admin::BaseController") that
+// the parser's constantName can never emit.
+func parseRubyCorpus(t *testing.T, fixtureName string, files map[string]string) ([]codeintel.RubyClassEntity, []codeintel.CodeReachabilityRoot) {
 	t.Helper()
-	dir := t.TempDir()
+	tree := recorded.LoadTree(
+		t,
+		filepath.Join("testdata", "recorded", "ruby_"+fixtureName+".tree.fixture.json"),
+		files,
+		"/repo",
+	)
 	var classes []codeintel.RubyClassEntity
 	var roots []codeintel.CodeReachabilityRoot
-	for name, src := range files {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatalf("mkdir: %v", err)
+	for _, fact := range tree.Scope.Facts {
+		if fact.FactKind != "file" {
+			continue
 		}
-		if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
-			t.Fatalf("write %s: %v", name, err)
-		}
-		payload, err := ruby.Parse(path, false, shared.Options{})
-		if err != nil {
-			t.Fatalf("parse %s: %v", name, err)
-		}
+		name, _ := fact.Payload["relative_path"].(string)
+		payload, _ := recorded.NormalizeGoTypes(fact.Payload["parsed_file_data"]).(map[string]any)
 		classes = append(classes, rubyClassEntitiesFromPayload(t, payload)...)
 		roots = append(roots, rubyControllerRootsFromPayload(t, name, payload)...)
 	}
@@ -94,7 +92,7 @@ func rubyControllerRootsFromPayload(t *testing.T, file string, payload map[strin
 func TestBuildCodeRootVerdictsFromRealParserEmissions(t *testing.T) {
 	t.Parallel()
 
-	classes, roots := parseRubyCorpus(t, map[string]string{
+	classes, roots := parseRubyCorpus(t, "real_parser_emissions", map[string]string{
 		"app/controllers/widgets_controller.rb": `class WidgetsController < Admin::Base
   def index
     true
@@ -163,7 +161,7 @@ end
 func TestBuildCodeRootVerdictsLexicalScopeRestrictionFromRealParserEmissions(t *testing.T) {
 	t.Parallel()
 
-	classes, roots := parseRubyCorpus(t, map[string]string{
+	classes, roots := parseRubyCorpus(t, "lexical_scope_restriction", map[string]string{
 		"app/controllers/admin/orders_controller.rb": `module Admin
   class OrdersController < Base
     def index
@@ -221,7 +219,7 @@ end
 func TestBuildCodeRootVerdictsLexicalScopeCompactColonFormDoesNotMaskTrueReferentFromRealParserEmissions(t *testing.T) {
 	t.Parallel()
 
-	classes, roots := parseRubyCorpus(t, map[string]string{
+	classes, roots := parseRubyCorpus(t, "compact_colon_form", map[string]string{
 		"app/controllers/admin/orders_controller.rb": `class Admin::OrdersController < Base
   def index
     true
@@ -276,7 +274,7 @@ end
 func TestBuildCodeRootVerdictsAbsoluteReferenceFromRealParserEmissions(t *testing.T) {
 	t.Parallel()
 
-	classes, roots := parseRubyCorpus(t, map[string]string{
+	classes, roots := parseRubyCorpus(t, "absolute_reference", map[string]string{
 		"app/controllers/admin/orders_controller.rb": `module Admin
   class OrdersController < ::Base
     def index

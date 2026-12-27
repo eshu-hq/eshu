@@ -1,6 +1,7 @@
 # tfstate Drift Tier-2 E2E Fixture
 
-Fixture corpus for `scripts/verify_tfstate_drift_compose_tier2.sh`.
+Fixture corpus for Terraform config-vs-state drift Tier-2 E2E verification
+(the legacy Compose wrapper script was retired in `#13372`).
 
 Tier 1 at `../tfstate_drift/` seeds Postgres facts directly. Tier 2 starts from
 Terraform backend facts, then runs workflow planning, `collector-terraform-state`,

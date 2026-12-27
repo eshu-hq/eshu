@@ -257,3 +257,97 @@ func TestNormalizePubSubPushDropsResourceDataBlob(t *testing.T) {
 		t.Fatalf("Trigger leaked raw resource.data blob content: %s", encoded)
 	}
 }
+
+func TestNormalizePubSubPushPopulatesDeltaFieldsAndDropsIAMPolicy(t *testing.T) {
+	t.Parallel()
+
+	t.Run("upsert with window startTime and IAM policy dropped", func(t *testing.T) {
+		t.Parallel()
+
+		temporalAsset := `{
+			"asset": {
+				"name": "//compute.googleapis.com/projects/123456789012/zones/us-central1-a/instances/vm-1",
+				"assetType": "compute.googleapis.com/Instance",
+				"ancestors": ["projects/123456789012"],
+				"updateTime": "2026-06-01T11:58:00Z",
+				"iamPolicy": {"bindings": [{"role": "roles/owner", "members": ["user:secret-admin@example.com"]}]},
+				"resource": {"location": "us-central1-a", "data": {"secret": "raw-blob"}}
+			},
+			"deleted": false,
+			"window": {"startTime": "2026-06-01T11:59:00Z"}
+		}`
+		trigger, err := NormalizePubSubPush(temporalAssetPushEnvelope(t, temporalAsset))
+		if err != nil {
+			t.Fatalf("NormalizePubSubPush() error = %v, want nil", err)
+		}
+		if trigger.DeltaAction != DeltaActionUpsert {
+			t.Fatalf("DeltaAction = %q, want %q", trigger.DeltaAction, DeltaActionUpsert)
+		}
+		if trigger.AssetName != "//compute.googleapis.com/projects/123456789012/zones/us-central1-a/instances/vm-1" {
+			t.Fatalf("AssetName = %q, want full CAI asset name", trigger.AssetName)
+		}
+		if trigger.ChangeMarker != "2026-06-01T11:59:00Z" {
+			t.Fatalf("ChangeMarker = %q, want window startTime RFC3339", trigger.ChangeMarker)
+		}
+		encoded, err := json.Marshal(trigger)
+		if err != nil {
+			t.Fatalf("marshal trigger: %v", err)
+		}
+		if strings.Contains(string(encoded), "secret-admin@example.com") || strings.Contains(string(encoded), "raw-blob") {
+			t.Fatalf("Trigger leaked IAM policy or raw resource.data: %s", encoded)
+		}
+	})
+
+	t.Run("delete with updateTime fallback", func(t *testing.T) {
+		t.Parallel()
+
+		temporalAsset := `{
+			"priorAsset": {
+				"name": "//compute.googleapis.com/projects/123456789012/zones/us-central1-a/instances/vm-2",
+				"assetType": "compute.googleapis.com/Instance",
+				"ancestors": ["projects/123456789012"],
+				"updateTime": "2026-06-01T11:58:30Z",
+				"resource": {"location": "us-central1-a"}
+			},
+			"deleted": true
+		}`
+		trigger, err := NormalizePubSubPush(temporalAssetPushEnvelope(t, temporalAsset))
+		if err != nil {
+			t.Fatalf("NormalizePubSubPush() error = %v, want nil", err)
+		}
+		if trigger.DeltaAction != DeltaActionDelete {
+			t.Fatalf("DeltaAction = %q, want %q", trigger.DeltaAction, DeltaActionDelete)
+		}
+		if trigger.AssetName != "//compute.googleapis.com/projects/123456789012/zones/us-central1-a/instances/vm-2" {
+			t.Fatalf("AssetName = %q, want priorAsset name", trigger.AssetName)
+		}
+		if trigger.ChangeMarker != "2026-06-01T11:58:30Z" {
+			t.Fatalf("ChangeMarker = %q, want updateTime RFC3339", trigger.ChangeMarker)
+		}
+	})
+
+	t.Run("messageId fallback and oversized asset name dropped for fail-safe scan", func(t *testing.T) {
+		t.Parallel()
+
+		longName := "//compute.googleapis.com/projects/123456789012/zones/us-central1-a/instances/" + strings.Repeat("v", MaxAssetNameBytes)
+		temporalAsset := `{
+			"asset": {
+				"name": "` + longName + `",
+				"assetType": "compute.googleapis.com/Instance",
+				"ancestors": ["projects/123456789012"],
+				"resource": {"location": "us-central1-a"}
+			},
+			"deleted": false
+		}`
+		trigger, err := NormalizePubSubPush(temporalAssetPushEnvelope(t, temporalAsset))
+		if err != nil {
+			t.Fatalf("NormalizePubSubPush() error = %v, want nil", err)
+		}
+		if trigger.AssetName != "" {
+			t.Fatalf("AssetName = %q, want empty when exceeding %d bytes", trigger.AssetName, MaxAssetNameBytes)
+		}
+		if trigger.ChangeMarker != "123456789012345" {
+			t.Fatalf("ChangeMarker = %q, want messageId fallback", trigger.ChangeMarker)
+		}
+	})
+}

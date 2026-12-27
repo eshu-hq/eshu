@@ -64,7 +64,7 @@ go run ./cmd/ifa expectations \
 Prints the kind's read surface, its query-truth binding, and its payload
 schema path — for example, `gcp_cloud_resource` derives to
 `GET /api/v0/cloud/inventory` and
-`sdk/go/factschema/schema/gcp_cloud_resource.v1.schema.json`.
+`gcp_cloud_resource` v1 JSON Schema in `github.com/eshu-hq/eshu-sdk/factschema`.
 
 ## `drive`
 

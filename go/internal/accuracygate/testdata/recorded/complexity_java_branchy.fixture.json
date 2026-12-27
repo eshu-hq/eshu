@@ -1,0 +1,54 @@
+{
+  "schema_version": "1",
+  "language": "java",
+  "source_file": "Branchy.java",
+  "source_sha256": "01992b079239d131329d79de83dfd8675235cbc839502a758c3e1223a3590605",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "e807e636852a7156e3e1fd922d425fe818e23140e50f8baae79c6d27c06d9fe2",
+  "payload": {
+    "annotations": [],
+    "classes": [
+      {
+        "end_line": 7,
+        "lang": "java",
+        "line_number": 1,
+        "name": "Branchy"
+      }
+    ],
+    "enums": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 24,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "class_context": "Branchy",
+        "cyclomatic_complexity": 4,
+        "end_line": 6,
+        "lang": "java",
+        "line_number": 2,
+        "name": "branchy",
+        "parameter_count": 1,
+        "parameter_types": [
+          "int"
+        ]
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "interfaces": [],
+    "is_dependency": false,
+    "lang": "java",
+    "path": "{{REPO_ROOT}}/Branchy.java",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  }
+}

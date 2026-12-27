@@ -42,3 +42,18 @@ type StateClaimedCommitter interface {
 		GenerationStateWriter,
 	) error
 }
+
+// UnchangedStateClaimedCommitter persists collector-owned state for a claimed
+// generation whose content did not change (either an explicit Unchanged result
+// or a freshness-hint skip). It verifies the active workflow claim fence in a
+// short transaction, executes stateWriter, and commits without writing
+// fact_records, scope_generations, or projector work items.
+type UnchangedStateClaimedCommitter interface {
+	CommitClaimedUnchangedState(
+		context.Context,
+		workflow.ClaimMutation,
+		scope.IngestionScope,
+		scope.ScopeGeneration,
+		GenerationStateWriter,
+	) error
+}

@@ -1,0 +1,82 @@
+{
+  "schema_version": "1",
+  "language": "gomod",
+  "source_file": "go.mod",
+  "source_sha256": "982e10f31c0efab74fcff65241ad59c46fbf57961cf524075d4f56eeffac01e8",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "d12d903e88ce53dc9f78da191602bd25bab60180e9a4dcfc87ecdd2fc6e05860",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "gomod_state": {
+      "exclude_count": 0,
+      "go_version": "1.22",
+      "indirect_count": 1,
+      "module_path": "example.com/app",
+      "replace_count": 0,
+      "replaced_modules": [],
+      "require_count": 2,
+      "retract_count": 0,
+      "state": "parsed",
+      "toolchain": ""
+    },
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "gomod",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/go.mod",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "module_declaration",
+        "lang": "gomod",
+        "line_number": 1,
+        "lockfile": false,
+        "name": "example.com/app",
+        "package_manager": "go",
+        "section": "module",
+        "value": "example.com/app"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_depth": 1,
+        "dependency_path": [
+          "golang.org/x/text"
+        ],
+        "direct_dependency": true,
+        "indirect": false,
+        "lang": "gomod",
+        "line_number": 6,
+        "lockfile": false,
+        "name": "golang.org/x/text",
+        "package_manager": "go",
+        "resolved_module_path": "golang.org/x/text",
+        "resolved_version": "v0.3.7",
+        "section": "require",
+        "value": "v0.3.7"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_depth": 1,
+        "dependency_path": [
+          "golang.org/x/sys"
+        ],
+        "direct_dependency": false,
+        "indirect": true,
+        "lang": "gomod",
+        "line_number": 7,
+        "lockfile": false,
+        "name": "golang.org/x/sys",
+        "package_manager": "go",
+        "resolved_module_path": "golang.org/x/sys",
+        "resolved_version": "v0.10.0",
+        "section": "require-indirect",
+        "value": "v0.10.0"
+      }
+    ]
+  }
+}

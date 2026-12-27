@@ -38,7 +38,7 @@ docker buildx build --platform linux/amd64 \
   --build-arg BASE_IMAGE='ghcr.io/eshu-hq/ci-mirror-ubuntu@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55' \
   -f scripts/ci/tools.Dockerfile -t eshu-ci-tools:candidate --load "${stage}"
 rm -rf "${stage}"
-bash scripts/ci/test-tools-image.sh eshu-ci-tools:candidate
+bash scripts/ci/smoke-tools-image.sh eshu-ci-tools:candidate
 docker run --rm --platform linux/amd64 eshu-ci-tools:candidate \
   cat /usr/local/share/ci-tools/packages.tsv
 ```
@@ -65,8 +65,7 @@ ripgrep 15.2.0 musl tar SHA-256
 yq 4.54.1 Linux amd64 SHA-256
 `8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f`.
 Minimum supported yq is 4.44.3 (#8397): the oldest release the gate scripts'
-`strenv(TAB)` rows are proven on (4.44.3/4.49.2/4.54.1). CI runs the pin above;
-`scripts/verify-dockerhub-login.sh` fails closed on anything older.
+`strenv(TAB)` rows are proven on (4.44.3/4.49.2/4.54.1). CI runs the pin above.
 The Docker CLI 29.1.3 static tar and Compose 2.40.3 plugin are also
 checksum-pinned for each architecture in the Dockerfile. Only the CLI binary
 is extracted from Docker's tar; the image has no daemon or container runtime.

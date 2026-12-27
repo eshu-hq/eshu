@@ -368,7 +368,7 @@ describe("DeadCodePage", () => {
     );
 
     await screen.findByText("Unreferenced symbol unusedRoute");
-    fireEvent.click(screen.getByRole("button", { name: "Show repository breakdown" }));
+    fireEvent.click(screen.getByRole("button", { name: /Show repository breakdown/ }));
 
     expect(screen.getByRole("region", { name: "Repository breakdown" })).toBeInTheDocument();
     expect(screen.getByText("repository:r1")).toBeInTheDocument();
@@ -407,7 +407,7 @@ describe("DeadCodePage", () => {
     await waitFor(() =>
       expectLastDeadCodePost(post, { candidate_kind: "Trait", language: "typescript", limit: 25 }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Show repository breakdown" }));
+    fireEvent.click(screen.getByRole("button", { name: /Show repository breakdown/ }));
     const filteredLink = screen.getByRole("link", { name: "View candidates" });
     expect(filteredLink).toHaveAttribute(
       "href",
@@ -444,7 +444,7 @@ describe("DeadCodePage", () => {
     };
 
     renderDeadCode(<DeadCodePage model={model} />);
-    fireEvent.click(screen.getByRole("button", { name: "Show repository breakdown" }));
+    fireEvent.click(screen.getByRole("button", { name: /Show repository breakdown/ }));
 
     expect(screen.getByText("Canonical identifier unavailable")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "View candidates" })).not.toBeInTheDocument();

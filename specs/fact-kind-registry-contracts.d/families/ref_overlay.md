@@ -17,5 +17,5 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `config_key_divergence` | `git-core` | `none (unconsumed)` | `none` | `sdk/go/factschema/schema/config_key_divergence.v1.schema.json` |
-| `ref_overlay.branch_observation` | `git-core` | `none (unconsumed)` | `none` | `sdk/go/factschema/schema/ref_overlay.branch_observation.v1.schema.json` |
+| `config_key_divergence` | `git-core` | `none (unconsumed)` | `none` | `github.com/eshu-hq/eshu-sdk/factschema/schema/config_key_divergence.v1.schema.json` |
+| `ref_overlay.branch_observation` | `git-core` | `none (unconsumed)` | `none` | `github.com/eshu-hq/eshu-sdk/factschema/schema/ref_overlay.branch_observation.v1.schema.json` |

@@ -1,0 +1,59 @@
+{
+  "schema_version": "1",
+  "language": "groovy",
+  "source_file": "Jenkinsfile",
+  "source_sha256": "7efdf980e853cce5691cc5899effa038361db6f5a9c83472f27b67baf3a83261",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "b6a369b07a21323a1bc3b40b9c559a9363b737614c5e4122ce8597160149c61d",
+  "payload": {
+    "ansible_playbook_hints": [],
+    "classes": [],
+    "entry_points": [],
+    "fingerprint_stats": {
+      "below_floor": 0,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 0,
+      "no_body": 0
+    },
+    "function_calls": [
+      {
+        "lang": "groovy",
+        "line_number": 12,
+        "name": "pipelineDeploy"
+      }
+    ],
+    "functions": [
+      {
+        "dead_code_root_kinds": [
+          "groovy.jenkins_pipeline_entrypoint"
+        ],
+        "end_line": 5,
+        "framework": "jenkins",
+        "line_number": 5,
+        "name": "Jenkinsfile"
+      }
+    ],
+    "has_pre_deploy": false,
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "groovy",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/Jenkinsfile",
+    "pipeline_calls": [
+      "pipelineDeploy"
+    ],
+    "repo_path": "{{REPO_ROOT}}",
+    "shared_libraries": [
+      "controller-pipelines"
+    ],
+    "shell_commands": [
+      "./scripts/deploy.sh"
+    ],
+    "use_configd": null,
+    "variables": []
+  }
+}

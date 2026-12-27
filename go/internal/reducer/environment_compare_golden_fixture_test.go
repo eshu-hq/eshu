@@ -5,15 +5,14 @@ package reducer
 
 import (
 	"context"
-	"encoding/json"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 func TestGoldenDeployableFixtureMaterializesTwoCanonicalEnvironments(t *testing.T) {
@@ -22,26 +21,14 @@ func TestGoldenDeployableFixtureMaterializesTwoCanonicalEnvironments(t *testing.
 	fixtureRoot := filepath.Join("..", "..", "..", "tests", "fixtures", "ecosystems")
 	deployRoot := filepath.Join(fixtureRoot, "deployable-config")
 	sourceRoot := filepath.Join(fixtureRoot, "deployable-source")
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v", err)
-	}
 
-	parse := func(repoRoot, relativePath string) map[string]any {
+	parse := func(recordedName, repoRoot, relativePath string) map[string]any {
 		t.Helper()
-		payload, err := engine.ParsePath(repoRoot, filepath.Join(repoRoot, relativePath), false, parser.Options{})
-		if err != nil {
-			t.Fatalf("ParsePath(%q) error = %v", relativePath, err)
-		}
-		serialized, err := json.Marshal(payload)
-		if err != nil {
-			t.Fatalf("json.Marshal(ParsePath(%q)) error = %v", relativePath, err)
-		}
-		var decoded map[string]any
-		if err := json.Unmarshal(serialized, &decoded); err != nil {
-			t.Fatalf("json.Unmarshal(ParsePath(%q)) error = %v", relativePath, err)
-		}
-		return decoded
+		return recorded.LoadFileFromSource(
+			t,
+			filepath.Join("testdata", "recorded", recordedName),
+			filepath.Join(repoRoot, relativePath),
+		).Payload
 	}
 
 	now := time.Now().UTC()
@@ -69,7 +56,7 @@ func TestGoldenDeployableFixtureMaterializesTwoCanonicalEnvironments(t *testing.
 			"repo-deployable-source",
 			"Dockerfile",
 			"dockerfile",
-			parse(sourceRoot, "Dockerfile"),
+			parse("env_compare_dockerfile.fixture.json", sourceRoot, "Dockerfile"),
 			now,
 		),
 		goldenFixtureFileEnvelope(
@@ -77,7 +64,7 @@ func TestGoldenDeployableFixtureMaterializesTwoCanonicalEnvironments(t *testing.
 			"repo-deployable-config",
 			"application.yaml",
 			"yaml",
-			parse(deployRoot, "application.yaml"),
+			parse("env_compare_application_prod.fixture.json", deployRoot, "application.yaml"),
 			now,
 		),
 		goldenFixtureFileEnvelope(
@@ -85,7 +72,7 @@ func TestGoldenDeployableFixtureMaterializesTwoCanonicalEnvironments(t *testing.
 			"repo-deployable-config",
 			"application-stage.yaml",
 			"yaml",
-			parse(deployRoot, "application-stage.yaml"),
+			parse("env_compare_application_stage.fixture.json", deployRoot, "application-stage.yaml"),
 			now,
 		),
 		{

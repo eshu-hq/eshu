@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -33,26 +33,23 @@ func TestBuildCollectorServiceUsesIngestionStoreBoundary(t *testing.T) {
 	if service.Source == nil {
 		t.Fatal("buildCollectorService() source = nil, want non-nil")
 	}
-	if _, ok := service.Source.(*git.GitSource); !ok {
+	if _, ok := service.Source.(*githost.GitSource); !ok {
 		t.Fatalf(
-			"buildCollectorService() source type = %T, want *collector.GitSource",
+			"buildCollectorService() source type = %T, want *githost.GitSource",
 			service.Source,
 		)
 	}
-	source := service.Source.(*git.GitSource)
-	if _, ok := source.Selector.(*git.NativeRepositorySelector); !ok {
-		t.Fatalf("buildCollectorService() selector type = %T, want collector.NativeRepositorySelector", source.Selector)
+	source := service.Source.(*githost.GitSource)
+	if _, ok := source.Selector.(*githost.NativeRepositorySelector); !ok {
+		t.Fatalf("buildCollectorService() selector type = %T, want *githost.NativeRepositorySelector", source.Selector)
 	}
-	if _, ok := source.Snapshotter.(git.NativeRepositorySnapshotter); !ok {
-		t.Fatalf("buildCollectorService() snapshotter type = %T, want collector.NativeRepositorySnapshotter", source.Snapshotter)
-	}
-	snapshotter := source.Snapshotter.(git.NativeRepositorySnapshotter)
-	if snapshotter.SCIP.Enabled {
+	opts := source.SnapshotOptions
+	if opts.SCIP.Enabled {
 		t.Fatal("buildCollectorService() SCIP enabled by default = true, want false")
 	}
 	wantLanguages := []string{"python", "typescript", "javascript", "go", "rust", "java", "cpp", "c"}
-	if !reflect.DeepEqual(snapshotter.SCIP.Languages, wantLanguages) {
-		t.Fatalf("buildCollectorService() SCIP languages = %#v, want %#v", snapshotter.SCIP.Languages, wantLanguages)
+	if !reflect.DeepEqual(opts.SCIP.Languages, wantLanguages) {
+		t.Fatalf("buildCollectorService() SCIP languages = %#v, want %#v", opts.SCIP.Languages, wantLanguages)
 	}
 	if service.PollInterval <= 0 {
 		t.Fatalf(
@@ -87,9 +84,8 @@ func TestBuildCollectorServiceWiresExplicitSCIPEnable(t *testing.T) {
 		t.Fatalf("buildCollectorService() error = %v, want nil", err)
 	}
 
-	source := service.Source.(*git.GitSource)
-	snapshotter := source.Snapshotter.(git.NativeRepositorySnapshotter)
-	if !snapshotter.SCIP.Enabled {
+	source := service.Source.(*githost.GitSource)
+	if !source.SnapshotOptions.SCIP.Enabled {
 		t.Fatal("buildCollectorService() SCIP enabled = false, want true")
 	}
 }
@@ -107,12 +103,12 @@ func TestBuildCollectorServiceDoesNotRequireBridgeRepoRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildCollectorService() error = %v, want nil", err)
 	}
-	source, ok := service.Source.(*git.GitSource)
+	source, ok := service.Source.(*githost.GitSource)
 	if !ok {
-		t.Fatalf("buildCollectorService() source type = %T, want *collector.GitSource", service.Source)
+		t.Fatalf("buildCollectorService() source type = %T, want *githost.GitSource", service.Source)
 	}
-	if _, ok := source.Selector.(*git.NativeRepositorySelector); !ok {
-		t.Fatalf("buildCollectorService() selector type = %T, want collector.NativeRepositorySelector", source.Selector)
+	if _, ok := source.Selector.(*githost.NativeRepositorySelector); !ok {
+		t.Fatalf("buildCollectorService() selector type = %T, want *githost.NativeRepositorySelector", source.Selector)
 	}
 }
 
@@ -139,12 +135,11 @@ func TestBuildCollectorServiceWiresSCIPEnvironment(t *testing.T) {
 		t.Fatalf("buildCollectorService() error = %v, want nil", err)
 	}
 
-	source := service.Source.(*git.GitSource)
-	snapshotter := source.Snapshotter.(git.NativeRepositorySnapshotter)
-	if !snapshotter.SCIP.Enabled {
+	source := service.Source.(*githost.GitSource)
+	if !source.SnapshotOptions.SCIP.Enabled {
 		t.Fatal("SCIP enabled = false, want true")
 	}
-	if got, want := snapshotter.SCIP.Languages, []string{"python", "go"}; !reflect.DeepEqual(got, want) {
+	if got, want := source.SnapshotOptions.SCIP.Languages, []string{"python", "go"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("SCIP languages = %#v, want %#v", got, want)
 	}
 }
@@ -168,9 +163,8 @@ func TestBuildCollectorServiceWiresDiscoveryPathGlobOverlay(t *testing.T) {
 		t.Fatalf("buildCollectorService() error = %v, want nil", err)
 	}
 
-	source := service.Source.(*git.GitSource)
-	snapshotter := source.Snapshotter.(git.NativeRepositorySnapshotter)
-	if got, want := len(snapshotter.DiscoveryOptions.IgnoredPathGlobs), 1; got != want {
+	source := service.Source.(*githost.GitSource)
+	if got, want := len(source.SnapshotOptions.DiscoveryOptions.IgnoredPathGlobs), 1; got != want {
 		t.Fatalf("IgnoredPathGlobs length = %d, want %d", got, want)
 	}
 }
@@ -197,9 +191,9 @@ func TestBuildCollectorServiceWiresTelemetryIntoSourceAndService(t *testing.T) {
 		t.Fatalf("buildCollectorService() error = %v, want nil", err)
 	}
 
-	source, ok := service.Source.(*git.GitSource)
+	source, ok := service.Source.(*githost.GitSource)
 	if !ok {
-		t.Fatalf("buildCollectorService() source type = %T, want *collector.GitSource", service.Source)
+		t.Fatalf("buildCollectorService() source type = %T, want *githost.GitSource", service.Source)
 	}
 	if source.Tracer == nil || service.Tracer == nil {
 		t.Fatal("collector tracer wiring = nil, want non-nil")
@@ -210,7 +204,7 @@ func TestBuildCollectorServiceWiresTelemetryIntoSourceAndService(t *testing.T) {
 	if source.Logger == nil || service.Logger == nil {
 		t.Fatal("collector logger wiring = nil, want non-nil")
 	}
-	selector := source.Selector.(*git.NativeRepositorySelector)
+	selector := source.Selector.(*githost.NativeRepositorySelector)
 	if selector.Logger == nil {
 		t.Fatal("collector selector logger = nil, want non-nil")
 	}
@@ -241,17 +235,17 @@ func TestBuildCollectorServiceThreadsWebhookLeaseKnobs(t *testing.T) {
 		t.Fatalf("buildCollectorService() error = %v, want nil", err)
 	}
 
-	source := service.Source.(*git.GitSource)
-	priority, ok := source.Selector.(git.PriorityRepositorySelector)
+	source := service.Source.(*githost.GitSource)
+	priority, ok := source.Selector.(githost.PriorityRepositorySelector)
 	if !ok {
-		t.Fatalf("buildCollectorService() selector type = %T, want git.PriorityRepositorySelector", source.Selector)
+		t.Fatalf("buildCollectorService() selector type = %T, want githost.PriorityRepositorySelector", source.Selector)
 	}
 	if len(priority.Selectors) == 0 {
 		t.Fatal("buildCollectorService() priority selectors empty, want webhook selector first")
 	}
-	selector, ok := priority.Selectors[0].(git.WebhookTriggerRepositorySelector)
+	selector, ok := priority.Selectors[0].(githost.WebhookTriggerRepositorySelector)
 	if !ok {
-		t.Fatalf("buildCollectorService() first selector type = %T, want git.WebhookTriggerRepositorySelector", priority.Selectors[0])
+		t.Fatalf("buildCollectorService() first selector type = %T, want githost.WebhookTriggerRepositorySelector", priority.Selectors[0])
 	}
 	if selector.ClaimLeaseWindow != 30*time.Minute {
 		t.Fatalf("ClaimLeaseWindow = %v, want 30m", selector.ClaimLeaseWindow)

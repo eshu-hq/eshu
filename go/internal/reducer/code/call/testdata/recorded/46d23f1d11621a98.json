@@ -1,0 +1,242 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "46d23f1d11621a9841e5dae9ef5612f72f13bf9178b1ad3da45ec69235ce04a8",
+  "files": {
+    "package.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "main"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "path": "{{REPO_ROOT}}/package.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "server/files/SnapshotSync.ts": {
+      "classes": [
+        {
+          "decorators": [],
+          "end_line": 11,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "SnapshotSync",
+          "type_parameters": []
+        }
+      ],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "SnapshotSync.pathExists",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "pathExists"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "SnapshotSync",
+          "decorators": [],
+          "end_line": 2,
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "constructor",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "class_context": "SnapshotSync",
+          "decorators": [],
+          "end_line": 6,
+          "lang": "typescript",
+          "line_number": 4,
+          "name": "invoke",
+          "parameter_count": 0,
+          "type": "async",
+          "type_parameters": []
+        },
+        {
+          "class_context": "SnapshotSync",
+          "decorators": [],
+          "end_line": 10,
+          "lang": "typescript",
+          "line_number": 8,
+          "name": "pathExists",
+          "parameter_count": 0,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/files/SnapshotSync.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "server/files/index.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 0,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "full_import_name": "export * from \"./SnapshotSync\";",
+          "import_type": "reexport",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "*",
+          "original_name": "*",
+          "source": "./SnapshotSync"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/files/index.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "service-entry.ts": {
+      "classes": [],
+      "components": [],
+      "dead_code_file_root_kinds": [
+        "javascript.node_package_entrypoint"
+      ],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 0,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "constructor_call",
+          "full_name": "SnapshotSync",
+          "lang": "typescript",
+          "line_number": 3,
+          "name": "SnapshotSync"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "sync.invoke",
+          "inferred_obj_type": "SnapshotSync",
+          "lang": "typescript",
+          "line_number": 4,
+          "name": "invoke"
+        }
+      ],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "SnapshotSync",
+          "source": "./server/files"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/service-entry.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": [
+        {
+          "end_line": 3,
+          "lang": "typescript",
+          "line_number": 3,
+          "name": "sync"
+        }
+      ]
+    }
+  },
+  "imports_map": {
+    "SnapshotSync": [
+      "{{REPO_ROOT}}/server/files/SnapshotSync.ts"
+    ],
+    "constructor": [
+      "{{REPO_ROOT}}/server/files/SnapshotSync.ts"
+    ],
+    "invoke": [
+      "{{REPO_ROOT}}/server/files/SnapshotSync.ts"
+    ],
+    "pathExists": [
+      "{{REPO_ROOT}}/server/files/SnapshotSync.ts"
+    ]
+  }
+}

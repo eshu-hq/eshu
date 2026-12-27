@@ -4,20 +4,19 @@
 package parserfixture
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/replay"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
@@ -28,15 +27,20 @@ import (
 var _ replay.Source = (*Emitter)(nil)
 
 // Parser-fact scope identity constants. Parser file facts are produced by the
-// Git collector's emission seam, so the recorded scope mirrors that family.
+// pinned eshu-collector-git-satellite binary, so the recorded scope mirrors the
+// Git collector family.
 const (
 	// parserFactSourceSystem is the provenance source system for parser file
-	// facts, matching collector.ParserFileFactEnvelope's "git" source system.
+	// facts emitted by the Git satellite.
 	parserFactSourceSystem = "git"
 	// parserFactCollectorKind is the collector family label for parser file facts.
 	parserFactCollectorKind = "git"
 	// parserFactScopeKind classifies the recorded scope.
 	parserFactScopeKind = "repository"
+	// defaultSatelliteWaitDelay bounds post-cancellation pipe drain on the child.
+	defaultSatelliteWaitDelay = 5 * time.Second
+	// maxSatelliteStderrBytes bounds stderr retained for error diagnostics.
+	maxSatelliteStderrBytes = 4096
 )
 
 // emitterObservedAt is the fixed observation timestamp the emitter stamps onto
@@ -55,28 +59,32 @@ type EmitterOptions struct {
 	// (required). It must not contain checkout paths, commit SHAs, or hostnames so
 	// the recorded fixture stays portable.
 	RepoID string
-	// TreePath is the source tree the real parser runs over (required).
+	// TreePath is the source tree the pinned git satellite records over
+	// (required).
 	TreePath string
 	// GenerationID is the durable generation identity. Defaults to a value derived
 	// from ScopeID so a re-record is stable.
 	GenerationID string
+	// SatelliteBinary overrides the eshu-collector-git-satellite binary path.
+	// When empty, NewEmitter resolves it via gitsatellite.ResolveBinaryPath(os.Getenv).
+	SatelliteBinary string
 }
 
-// Emitter runs the real parser over a source tree and yields the file-fact
-// envelopes the Git collector's emission seam (collector.ParserFileFactEnvelope)
-// produces, so a recording captures production envelope shape and provenance
-// rather than a re-implementation. Emitter reads the local source tree; it makes
-// no network calls and needs no credentials. It is single-goroutine per
-// collector.Service; Next is not safe for concurrent use.
+// Emitter invokes the pinned eshu-collector-git-satellite subprocess
+// (`record -tree <absTree> -repo-id <repoID> -scope-id <scopeID>`), parses the
+// emitted canonical fixture JSON, and yields the resulting file-fact envelopes
+// as a CollectedGeneration. Core stays pure Go with no in-process parser or
+// CGO dependency; Emitter reads the local source tree through the satellite
+// subprocess and makes no network calls and needs no credentials. It is
+// single-goroutine per collector.Service; Next is not safe for concurrent use.
 type Emitter struct {
-	opts     EmitterOptions
-	engine   *parser.Engine
-	registry parser.Registry
-	drained  bool
+	opts            EmitterOptions
+	satelliteBinary string
+	drained         bool
 }
 
-// NewEmitter validates opts, constructs the default parser engine, and returns a
-// ready Emitter.
+// NewEmitter validates opts, resolves the tree path and satellite binary path,
+// and returns a ready Emitter.
 func NewEmitter(opts EmitterOptions) (*Emitter, error) {
 	if strings.TrimSpace(opts.ScopeID) == "" {
 		return nil, errors.New("parserfixture: scope_id is required")
@@ -94,13 +102,10 @@ func NewEmitter(opts EmitterOptions) (*Emitter, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("parserfixture: tree %q is not a directory", opts.TreePath)
 	}
-	// Resolve the tree to an absolute path. parser.Engine.ParsePath stores an
-	// absolute file path in each payload, and the Git collector seam relativizes
-	// that against the repo root. A relative repo root cannot relativize an
-	// absolute file path, so the collector would fall back to filepath.Base and
-	// collapse nested same-named files into one stable_fact_key / relative_path
-	// (the #4019 nested-path class). Normalizing here keeps provenance correct
-	// regardless of the caller's working directory.
+	// Resolve the tree to an absolute path before handing it to the satellite so
+	// relative tree paths still preserve nested directory segments in
+	// stable_fact_key and relative_path regardless of the caller's working
+	// directory (the #4019 nested-path class).
 	absTree, err := filepath.Abs(opts.TreePath)
 	if err != nil {
 		return nil, fmt.Errorf("parserfixture: resolve tree %q: %w", opts.TreePath, err)
@@ -112,12 +117,14 @@ func NewEmitter(opts EmitterOptions) (*Emitter, error) {
 		// re-derives the same value, so record is a no-op on it and live==replayed.
 		opts.GenerationID = replay.DerivedGenerationID(opts.ScopeID)
 	}
-	registry := parser.DefaultRegistry()
-	engine, err := parser.NewEngine(registry, parser.NewRuntime())
-	if err != nil {
-		return nil, fmt.Errorf("parserfixture: build parser engine: %w", err)
+	satelliteBinary := strings.TrimSpace(opts.SatelliteBinary)
+	if satelliteBinary == "" {
+		satelliteBinary = gitsatellite.ResolveBinaryPath(os.Getenv)
 	}
-	return &Emitter{opts: opts, engine: engine, registry: registry}, nil
+	return &Emitter{
+		opts:            opts,
+		satelliteBinary: satelliteBinary,
+	}, nil
 }
 
 // Next yields one CollectedGeneration carrying every parser file fact for the
@@ -128,12 +135,15 @@ func (e *Emitter) Next(ctx context.Context) (collector.CollectedGeneration, bool
 		e.drained = false
 		return collector.CollectedGeneration{}, false, nil
 	}
-	e.drained = true
+	if ctx == nil {
+		ctx = context.Background()
+	}
 
 	envelopes, err := e.emit(ctx)
 	if err != nil {
 		return collector.CollectedGeneration{}, false, err
 	}
+	e.drained = true
 
 	scopeValue := scope.IngestionScope{
 		ScopeID:       e.opts.ScopeID,
@@ -153,36 +163,70 @@ func (e *Emitter) Next(ctx context.Context) (collector.CollectedGeneration, bool
 	return collector.FactsFromSlice(scopeValue, generationValue, envelopes), true, nil
 }
 
-// emit walks the tree in sorted order, parses each registry-recognized file with
-// the real engine, and builds the real file-fact envelope for it. Files the
-// registry has no parser for are skipped (the same way the collector skips
-// unparseable files). The deterministic walk order plus stable_fact_key sorting
-// at canonicalization keep the recording stable.
+// emit runs `eshu-collector-git-satellite record -tree ... -repo-id ... -scope-id ...`,
+// decodes and validates the canonical fixture JSON written to stdout, and
+// materializes the corresponding facts.Envelope slice.
 func (e *Emitter) emit(ctx context.Context) ([]facts.Envelope, error) {
-	paths, err := e.parseablePaths()
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("parserfixture: %w", err)
+	}
+
+	args := []string{
+		"record",
+		"-tree", e.opts.TreePath,
+		"-repo-id", e.opts.RepoID,
+		"-scope-id", e.opts.ScopeID,
+	}
+	cmd := exec.CommandContext(ctx, e.satelliteBinary, args...) // #nosec G204 -- operator-configured or resolved pinned git satellite binary path
+	cmd.Env = gitsatellite.AllowedChildEnv(os.Environ())
+	cmd.WaitDelay = defaultSatelliteWaitDelay
+	var stdout bytes.Buffer
+	stderr := &boundedBuffer{max: maxSatelliteStderrBytes}
+	cmd.Stdout = &stdout
+	cmd.Stderr = stderr
+	if err := cmd.Run(); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, fmt.Errorf("parserfixture: git satellite %q record canceled: %w", e.satelliteBinary, ctxErr)
+		}
+		detail := gitsatellite.SanitizeStderr(stderr.String(), maxSatelliteStderrBytes)
+		if detail != "" {
+			return nil, fmt.Errorf(
+				"parserfixture: run git satellite %q record (set %s to a valid eshu-collector-git-satellite binary): %w (stderr=%q)",
+				e.satelliteBinary,
+				gitsatellite.BinaryEnv,
+				err,
+				detail,
+			)
+		}
+		return nil, fmt.Errorf(
+			"parserfixture: run git satellite %q record (set %s to a valid eshu-collector-git-satellite binary): %w",
+			e.satelliteBinary,
+			gitsatellite.BinaryEnv,
+			err,
+		)
+	}
+
+	recorded, err := ParseAndValidate(stdout.Bytes())
 	if err != nil {
+		return nil, fmt.Errorf("parserfixture: decode git satellite %q record output: %w", e.satelliteBinary, err)
+	}
+	if err := e.validateRecordedScope(recorded.Scope); err != nil {
 		return nil, err
 	}
-	envelopes := make([]facts.Envelope, 0, len(paths))
-	for _, path := range paths {
-		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("parserfixture: %w", err)
+
+	sc := recorded.Scope
+	sc.GenerationID = e.opts.GenerationID
+	sc.ObservedAt = emitterObservedAt
+
+	envelopes := make([]facts.Envelope, 0, len(sc.Facts))
+	for i, fct := range sc.Facts {
+		env, err := buildEnvelope(sc, fct)
+		if err != nil {
+			return nil, fmt.Errorf("parserfixture: build envelope for fact[%d]: %w", i, err)
 		}
-		parsed, parseErr := e.engine.ParsePath(e.opts.TreePath, path, false, parser.Options{})
-		if parseErr != nil {
-			// A file the registry claims but the parser cannot read is skipped, not
-			// fatal: the recording captures what the parser actually emits.
-			continue
-		}
-		env := git.ParserFileFactEnvelope(
-			e.opts.TreePath,
-			e.opts.RepoID,
-			e.opts.ScopeID,
-			e.opts.GenerationID,
-			emitterObservedAt,
-			parsed,
-			false,
-		)
+		// Preserve the satellite fact's recorded fencing token (0 when omitted)
+		// so Record -> toFact keeps canonical fixture JSON byte-identical.
+		env.FencingToken = fct.FencingToken
 		envelopes = append(envelopes, env)
 	}
 	if len(envelopes) == 0 {
@@ -191,27 +235,67 @@ func (e *Emitter) emit(ctx context.Context) ([]facts.Envelope, error) {
 	return envelopes, nil
 }
 
-// parseablePaths returns the registry-recognized files under the tree in sorted
-// order. Sorting makes the emission order deterministic regardless of the
-// filesystem's directory iteration order.
-func (e *Emitter) parseablePaths() ([]string, error) {
-	var paths []string
-	walkErr := filepath.WalkDir(e.opts.TreePath, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		if _, ok := e.registry.LookupByPath(path); !ok {
-			return nil
-		}
-		paths = append(paths, path)
-		return nil
-	})
-	if walkErr != nil {
-		return nil, fmt.Errorf("parserfixture: walk tree %q: %w", e.opts.TreePath, walkErr)
+func (e *Emitter) validateRecordedScope(sc Scope) error {
+	if sc.ScopeID != e.opts.ScopeID {
+		return fmt.Errorf(
+			"parserfixture: git satellite %q returned scope_id %q, want %q",
+			e.satelliteBinary,
+			sc.ScopeID,
+			e.opts.ScopeID,
+		)
 	}
-	sort.Strings(paths)
-	return paths, nil
+	if sc.RepoID != e.opts.RepoID {
+		return fmt.Errorf(
+			"parserfixture: git satellite %q returned repo_id %q, want %q",
+			e.satelliteBinary,
+			sc.RepoID,
+			e.opts.RepoID,
+		)
+	}
+	if sc.SourceSystem != parserFactSourceSystem {
+		return fmt.Errorf(
+			"parserfixture: git satellite %q returned source_system %q, want %q",
+			e.satelliteBinary,
+			sc.SourceSystem,
+			parserFactSourceSystem,
+		)
+	}
+	if sc.ScopeKind != parserFactScopeKind {
+		return fmt.Errorf(
+			"parserfixture: git satellite %q returned scope_kind %q, want %q",
+			e.satelliteBinary,
+			sc.ScopeKind,
+			parserFactScopeKind,
+		)
+	}
+	if sc.CollectorKind != parserFactCollectorKind {
+		return fmt.Errorf(
+			"parserfixture: git satellite %q returned collector_kind %q, want %q",
+			e.satelliteBinary,
+			sc.CollectorKind,
+			parserFactCollectorKind,
+		)
+	}
+	return nil
+}
+
+type boundedBuffer struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (b *boundedBuffer) Write(p []byte) (int, error) {
+	remaining := b.max - b.buf.Len()
+	if remaining > 0 {
+		if len(p) > remaining {
+			_, _ = b.buf.Write(p[:remaining])
+		} else {
+			_, _ = b.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (b *boundedBuffer) String() string {
+	return b.buf.String()
 }

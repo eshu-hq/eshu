@@ -1,0 +1,117 @@
+{
+  "schema_version": "1",
+  "language": "json",
+  "source_file": "package.json",
+  "source_sha256": "19b1118450ca2c5700aeeda01ca8e878c2074ce5b0dc5ba66ecabc7eada511f9",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "5579b67b1b3c50f4b26893c50278a6fda08c34be2fa34490bfeca48ae0724466",
+  "payload": {
+    "analytics_models": [],
+    "classes": [],
+    "cloudformation_conditions": [],
+    "cloudformation_cross_stack_exports": [],
+    "cloudformation_cross_stack_imports": [],
+    "cloudformation_outputs": [],
+    "cloudformation_parameters": [],
+    "cloudformation_resources": [],
+    "dashboard_assets": [],
+    "data_assets": [],
+    "data_columns": [],
+    "data_contracts": [],
+    "data_governance_annotations": [],
+    "data_intelligence_coverage": {
+      "confidence": 0,
+      "state": "unavailable",
+      "unresolved_references": []
+    },
+    "data_owners": [],
+    "data_quality_checks": [],
+    "data_relationships": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "json_metadata": {
+      "top_level_keys": [
+        "name",
+        "version",
+        "description",
+        "license",
+        "main",
+        "dependencies",
+        "devDependencies",
+        "peerDependencies"
+      ]
+    },
+    "lang": "json",
+    "module_inclusions": [],
+    "modules": [],
+    "package_manifest": {
+      "ecosystem": "npm",
+      "name": "@acme/lib-common",
+      "raw_name": "@acme/lib-common"
+    },
+    "path": "{{REPO_ROOT}}/package.json",
+    "query_executions": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 8,
+        "name": "express",
+        "package_manager": "npm",
+        "section": "dependencies",
+        "value": "^4.18.2"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 9,
+        "name": "lodash",
+        "package_manager": "npm",
+        "section": "dependencies",
+        "value": "^4.17.21"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "dev",
+        "development_dependency": true,
+        "lang": "json",
+        "line_number": 12,
+        "name": "vitest",
+        "package_manager": "npm",
+        "section": "devDependencies",
+        "value": "^2.0.0"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "dev",
+        "development_dependency": true,
+        "lang": "json",
+        "line_number": 13,
+        "name": "lodash",
+        "package_manager": "npm",
+        "section": "devDependencies",
+        "value": "^4.17.21"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "peer",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 16,
+        "name": "react",
+        "package_manager": "npm",
+        "section": "peerDependencies",
+        "value": "\u003e=18"
+      }
+    ]
+  }
+}

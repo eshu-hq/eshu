@@ -172,6 +172,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `WorkflowClaimFactsEmitted` | `eshu_dp_workflow_claim_facts_emitted_total` (labels: `collector_kind`, `source_system`) |
 | `ProducerGrantDecisions` | `eshu_dp_component_producer_grant_decisions_total` (labels: `decision`, `stage`, `reason`, `fact_kind`; record through `ProducerGrantDecisionRecorder`; log keys `producer_grant.*` and span event `component.producer_grant.decision` are in `contract/producer_grant.go`; producer id is never a label) |
 | `ComponentExtension*` (six instruments) | `eshu_dp_component_extension_{results_total,status_records_total,reported_facts_total,reported_warnings_total,source_latency_seconds,retry_after_seconds}` (#8908; labels: `collector_kind`, `state`, `status_class`, `failure_class`; record through `ComponentExtensionStatusRecorder`, which folds every label to a bounded set; log keys `extension_status.*` in `contract/component_extension.go`) |
+| `CollectorCursorDecisions` | `eshu_dp_collector_cursor_decisions_total` (labels: bounded `collector_kind` from `scope.AllCollectorKinds` with `other` fallback, closed `outcome` = `injected` \| `miss` \| `advanced` \| `unchanged_short_circuit` \| `held` \| `cas_conflict` \| `invalid_cursor` \| `other`; record through `RecordCollectorCursorDecision`; registered in `instruments_collector_cursor.go`; never labels `scope_id`, `instance_id`, `etag`, `cursor_value`, or `generation_id`) |
 | `AWSCarryForwardSlices`, `AWSCarryForwardFacts`, `AWSCarryForwardAge` | `eshu_dp_aws_carry_forward_slices_total`, `eshu_dp_aws_carry_forward_facts_total`, `eshu_dp_aws_carry_forward_age_seconds` (#12471, #12540; labels: `failure_class`, `outcome` with `expired` for slices and posture rows past the carry bound; the age histogram observes `carried` and `expired` slices and posture cuts only, buckets `AWSCarryForwardAgeBuckets` from 1h to 30d; registered in `instruments_component_extension.go`; record through `awscarry.RecordSliceOutcome` and `awscarry.RecordSliceAge`; span `collector.aws_carry_forward` in `contract/component_extension.go`; never a scope, account, or service label) |
 | `OCRRecognitions`, `OCRExtractions`, `OCRRedactedRegions` | `eshu_dp_ocr_recognitions_total` (labels: `outcome`), `eshu_dp_ocr_extractions_total` (labels: `status`), `eshu_dp_ocr_redacted_regions_total` (#9728; recorded by `collector/document/ocr/tesseract`; spans `ocr.extract` and `ocr.recognize` in `contract/ocr.go`) |
 | `DeferredBackfillEvidence` | `eshu_dp_deferred_backfill_evidence_total` |
@@ -495,6 +496,4 @@ See [operational helpers and invariants](operations.md) for logger setup, attrib
 
 ## SDK alias ownership
 
-Contract and logging leaf symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract` for core callers
-(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
-behavior change.
+Contract and logging leaf symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract` for core callers (eshu-sdk#143 AC3) with zero behavior change.

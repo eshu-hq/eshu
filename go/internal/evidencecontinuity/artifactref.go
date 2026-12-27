@@ -23,8 +23,7 @@ func proofLike(ref string) bool {
 	}
 	// A workflow run that recorded the evidence satisfies proof without a
 	// committed record (#9315): the ref must be a resolvable run pointer --
-	// a numeric run-id/artifact-name or a full run URL, the doc-citations
-	// bar (scripts/lib/doc-citation-artifacts.sh). A bare slash is not a
+	// a numeric run-id/artifact-name or a full run URL. A bare slash is not a
 	// namespace, so a slash-bearing non-pointer such as "see/above" is not
 	// proof. The committed test/script/golden paths below stay accepted
 	// unchanged.
@@ -91,8 +90,7 @@ func artifactURLWellformed(url string) bool {
 
 // artifactRefWellformed reports whether the ref after "artifact:" names a
 // resolvable run output: a numeric run id plus an artifact name, or a full
-// http(s) run URL -- the doc-citations bar
-// (scripts/lib/doc-citation-artifacts.sh). Anything else, including a
+// http(s) run URL. Anything else, including a
 // slash-bearing non-pointer such as "see/above" or a bare http(s) host
 // with no run segment such as "http://x", is not a pointer.
 func artifactRefWellformed(rest string) bool {

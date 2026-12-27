@@ -85,7 +85,6 @@ export async function executeDeadCodeControls(
 
   const breakdownToggle = page.getByRole("button", {
     name: controls.breakdownToggleName,
-    exact: true,
   });
   if ((await visibleCount(breakdownToggle)) !== 1) {
     return failed(workflow.id, "repository breakdown control did not render", shapes);

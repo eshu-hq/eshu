@@ -41,6 +41,9 @@ var (
 	ErrScopeQueryResolve = errors.New("resolve scope queries for claim")
 	// ErrDerivedTargetResolve marks a failure while resolving a derived target.
 	ErrDerivedTargetResolve = errors.New("resolve derived target for claim")
+	// ErrScopeCursorRead marks a failure while reading a scope's durable cursor
+	// from ScopeCursorStore before satellite launch.
+	ErrScopeCursorRead = errors.New("read scope cursor for claim")
 	// ErrRunnerConfig marks an invalid host runner configuration (missing command
 	// or unpinned OCI artifact reference).
 	ErrRunnerConfig = errors.New("extension runner configuration invalid")
@@ -76,6 +79,7 @@ const (
 	HostFailureReasonRunnerConfig         = "runner_config_invalid"
 	HostFailureReasonScopeQueryResolve    = "scope_query_resolve_failed"
 	HostFailureReasonDerivedTargetResolve = "derived_target_resolve_failed"
+	HostFailureReasonScopeCursorRead      = "scope_cursor_read_failed"
 	// #nosec G101 -- bounded failure reason identifier, not a credential.
 	HostFailureReasonTokenMint         = "token_mint_failed"
 	HostFailureReasonCommitPolicy      = "commit_policy_failed"
@@ -274,6 +278,8 @@ func classifyHostFailureReason(class string, cause error) string {
 		return HostFailureReasonDerivedTargetResolve
 	case errors.Is(cause, ErrScopeQueryResolve):
 		return HostFailureReasonScopeQueryResolve
+	case errors.Is(cause, ErrScopeCursorRead):
+		return HostFailureReasonScopeCursorRead
 	case errors.Is(cause, ErrRunnerConfig):
 		return HostFailureReasonRunnerConfig
 	case errors.Is(cause, ErrEncodeRequest):

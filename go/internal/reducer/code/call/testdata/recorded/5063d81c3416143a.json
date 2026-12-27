@@ -1,0 +1,61 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "5063d81c3416143adfb1aff15299f62ea15d1559c20cb93f06754280ee829bda",
+  "files": {
+    "src/main/java/com/example/PluginImpl.java": {
+      "annotations": [],
+      "classes": [
+        {
+          "end_line": 4,
+          "lang": "java",
+          "line_number": 3,
+          "name": "PluginImpl"
+        }
+      ],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 0,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "java",
+      "package_name": "com.example",
+      "path": "{{REPO_ROOT}}/src/main/java/com/example/PluginImpl.java",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "src/main/resources/META-INF/services/com.example.Plugin": {
+      "classes": [],
+      "function_calls": [
+        {
+          "call_kind": "java.service_loader_provider",
+          "full_name": "com.example.PluginImpl",
+          "lang": "java_metadata",
+          "line_number": 1,
+          "name": "PluginImpl",
+          "referenced_class": "com.example.PluginImpl"
+        }
+      ],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "lang": "java_metadata",
+      "path": "{{REPO_ROOT}}/src/main/resources/META-INF/services/com.example.Plugin",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

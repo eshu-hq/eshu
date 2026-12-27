@@ -15,11 +15,13 @@ tiers fails CI.
 
 `TestResolutionTierGoldens`:
 
-1. Parses every matching file in a language's `tests/fixtures/sample_projects`
-   corpus with the real `parser.DefaultEngine()`. Languages without a richer
-   sample-project tier corpus reuse source-authored exact-edge fixtures as
-   same-file smoke snapshots so every registered call-graph source language has
-   at least one tier entry.
+1. Loads satellite-recorded tree fixtures from `testdata/recorded` via
+   `internal/testutil/recorded` for each language's
+   `tests/fixtures/sample_projects` corpus (verifying every matching file on
+   disk is recorded and passes SHA-256 + producer-binding checks). Languages
+   without a richer sample-project tier corpus reuse recorded source-authored
+   exact-edge fixtures as same-file smoke snapshots so every registered
+   call-graph source language has at least one tier entry.
 2. Injects deterministic synthetic uids onto parsed entities (the ingester
    assigns real uids downstream; the golden harness stands in for that).
 3. Runs `codecall.ExtractRows` and tallies each row's `resolution_method`.
@@ -28,11 +30,12 @@ tiers fails CI.
 It runs in the normal `go test ./...` matrix, so the parity gate fires on any
 parser or edge-writer change without extra CI wiring.
 
-`TestGoldenCallGraphCorrectnessHarness` adds a second gate. It parses
-source-authored fixtures, injects deterministic entity uids, runs
-`codecall.ExtractRows`, and compares the observed caller→callee edges
-with independent expected edges through `parser/goldenaudit`. This catches a
-wrong target even when the edge keeps the same `resolution_method` tier.
+`TestGoldenCallGraphCorrectnessHarness` adds a second gate. It loads
+satellite-recorded source-authored fixtures via `internal/testutil/recorded`,
+injects deterministic entity uids, runs `codecall.ExtractRows`, and compares
+the observed caller→callee edges with independent expected edges through
+`internal/testutil/audit`. This catches a wrong target even when the edge keeps
+the same `resolution_method` tier.
 
 The exact-edge gate currently has source-backed passing fixtures for C, C#,
 C++, Dart, Elixir, Go, Groovy, Haskell, Java, JavaScript, Kotlin, Perl, PHP,

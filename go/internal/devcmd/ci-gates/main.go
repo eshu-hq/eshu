@@ -27,6 +27,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/internal/devcmd/ci-gates/parserkit"
+	"github.com/eshu-hq/eshu/go/internal/devcmd/ci-gates/preenqueue"
+	"github.com/eshu-hq/eshu/go/internal/devcmd/ci-gates/telemetrycov"
 )
 
 func main() {
@@ -68,12 +71,24 @@ func main() {
 		err = runPRPlan(args)
 	case "generate-leaf-filters":
 		err = runGenerateLeafFilters(args)
+	case "parser-relationship-kit":
+		err = parserkit.Run(args, os.Stdout, os.Stderr)
+	case "telemetry-coverage":
+		err = telemetrycov.Run(args, os.Stdout, os.Stderr)
+	case "pre-enqueue-check":
+		err = preenqueue.Run(args, os.Stdout, os.Stderr)
 	default:
 		_, _ = fmt.Fprintf(os.Stderr, "ci-gates: unknown subcommand %q\n", sub)
 		usage(os.Stderr)
 		os.Exit(2)
 	}
 	if err != nil {
+		if sub == "pre-enqueue-check" {
+			if !preenqueue.IsPrinted(err) {
+				_, _ = fmt.Fprintf(os.Stderr, "ci-gates %s: %v\n", sub, err)
+			}
+			os.Exit(preenqueue.ExitCode(err))
+		}
 		_, _ = fmt.Fprintf(os.Stderr, "ci-gates %s: %v\n", sub, err)
 		// `await` exits with a code that tells the required-gates publisher
 		// WHICH kind of non-success this was (#6075): a failed gate, gates

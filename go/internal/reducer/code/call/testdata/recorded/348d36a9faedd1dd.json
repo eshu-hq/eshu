@@ -1,0 +1,95 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "348d36a9faedd1dd6ae97b7328ebd02a0bad018d711218f776cf44cd82a39992",
+  "files": {
+    "handler.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "class_context": "CodeHandler",
+          "full_name": "h.transitiveRelationshipsGraphRow",
+          "lang": "go",
+          "line_number": 12,
+          "name": "transitiveRelationshipsGraphRow",
+          "receiver_identifier": "h",
+          "receiver_is_import_alias": false
+        },
+        {
+          "full_name": "fmt.Println",
+          "lang": "go",
+          "line_number": 13,
+          "name": "Println",
+          "receiver_identifier": "fmt",
+          "receiver_is_import_alias": true,
+          "stable_symbol_key": "scip-go gomod fmt Println()."
+        }
+      ],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 7,
+          "lang": "go",
+          "line_number": 7,
+          "name": "Println",
+          "parameter_count": 0
+        },
+        {
+          "class_context": "CodeHandler",
+          "cyclomatic_complexity": 1,
+          "dead_code_root_kinds": [
+            "go.direct_method_call"
+          ],
+          "decorators": [],
+          "end_line": 9,
+          "lang": "go",
+          "line_number": 9,
+          "name": "transitiveRelationshipsGraphRow",
+          "parameter_count": 0
+        },
+        {
+          "class_context": "CodeHandler",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 14,
+          "lang": "go",
+          "line_number": 11,
+          "name": "handleRelationships",
+          "parameter_count": 0
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "lang": "go",
+          "line_number": 3,
+          "name": "fmt"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/handler.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [
+        {
+          "end_line": 5,
+          "lang": "go",
+          "line_number": 5,
+          "name": "CodeHandler"
+        }
+      ],
+      "variables": []
+    }
+  }
+}

@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
@@ -20,19 +20,19 @@ func TestBuildCollectorServiceWiresSelectionObserver(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.DiscardHandler)
-	build := func(env map[string]string) git.RepositorySelector {
+	build := func(env map[string]string) githost.RepositorySelector {
 		t.Helper()
 		service, err := buildCollectorService(postgres.SQLDB{}, func(key string) string { return env[key] }, nil, nil, logger)
 		if err != nil {
 			t.Fatalf("buildCollectorService() error = %v", err)
 		}
-		return service.Source.(*git.GitSource).Selector
+		return service.Source.(*githost.GitSource).Selector
 	}
-	requireObserver := func(name string, selector git.RepositorySelector) {
+	requireObserver := func(name string, selector githost.RepositorySelector) {
 		t.Helper()
-		native, ok := selector.(*git.NativeRepositorySelector)
+		native, ok := selector.(*githost.NativeRepositorySelector)
 		if !ok {
-			t.Fatalf("%s = %T, want git.NativeRepositorySelector", name, selector)
+			t.Fatalf("%s = %T, want *githost.NativeRepositorySelector", name, selector)
 		}
 		wired, ok := native.SelectionObserver.(repomembership.Observer)
 		if !ok {
@@ -47,6 +47,6 @@ func TestBuildCollectorServiceWiresSelectionObserver(t *testing.T) {
 	}
 
 	requireObserver("native selector", build(map[string]string{}))
-	priority := build(map[string]string{"ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED": "true"}).(git.PriorityRepositorySelector)
+	priority := build(map[string]string{"ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED": "true"}).(githost.PriorityRepositorySelector)
 	requireObserver("priority native selector", priority.Selectors[1])
 }

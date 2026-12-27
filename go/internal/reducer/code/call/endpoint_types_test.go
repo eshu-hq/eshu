@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestExtractCodeCallRowsAnnotatesFunctionEndpointTypes(t *testing.T) {
@@ -55,15 +54,12 @@ func TestExtractCodeCallRowsAnnotatesFileRootEndpointType(t *testing.T) {
 seed();
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, []string{scriptPath})
 	if err != nil {
 		t.Fatalf("PreScanRepositoryPaths() error = %v, want nil", err)
 	}
-	payload, err := engine.ParsePath(repoRoot, scriptPath, false, parser.Options{})
+	payload, err := engine.ParsePath(repoRoot, scriptPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(script) error = %v, want nil", err)
 	}

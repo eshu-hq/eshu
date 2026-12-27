@@ -6,12 +6,18 @@ workflows:
   synchronize: true
   paths:
   - examples/collector-extensions/scorecard/**
-  - sdk/go/collector/**
-  - sdk/go/factschema/**
+  - examples/collector-extensions/pagerduty/**
+  - templates/collector/**
+  - go/go.mod
+  - go/go.sum
   - scripts/ci/go-mod-download-retry.sh
   - .github/workflows/scorecard-example-conformance.yml
   - specs/ci-pr-workflows.d/scorecard-example-conformance.yml
   jobs:
+  - pagerduty-test
+  - template-collector-test
   - test
   job_names:
+    pagerduty-test: PagerDuty example go test
+    template-collector-test: Template collector go test
     test: Scorecard example go test

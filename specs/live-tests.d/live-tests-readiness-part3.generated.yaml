@@ -284,6 +284,11 @@ tests:
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL 18 proof of the projected terminal-failure store that reads the migration 367 projection instead of collector_instances.configuration: under a column-granted role that cannot read configuration, ResolveTarget, Acknowledge, ListTerminalFailures and ListTerminalFailureAcks equal core's configured store on seedListFixture plus an extension-hosted instance whose projection is current with extension_hosted TRUE (the hosted class bounds to the extension-defined token); an enabled live row whose projection is not current is a typed refusal on the resolve, the list and the in-transaction re-resolve with no acknowledgement written, a disabled or deactivated row is not found, and a hosted-sensitive acknowledgement whose instance is not current fails the acks read whatever its enabled state while a read of insensitive records is served; isolated bootstrapped database per test"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/collectorcursor/store_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "disposable PostgreSQL 18 proof for collector_scope_cursors (migration 556): CHECK constraint bounds (including 4096B compact Go JSON passing 4224B PG jsonb_out headroom and >4224B failing with SQLSTATE 23514), PK Index Scan EXPLAIN (ANALYZE, BUFFERS) on GetCursor/CompareAndAdvance/TouchUnchanged, concurrent expectedVersion==0 insert race, concurrent v->v+1 update race, transaction rollback preservation, and TouchUnchanged preserving cas_version while detecting stale version conflicts"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/config/artifacts/backfill_live_test.go
     tag: ~
     class: postgres_ci

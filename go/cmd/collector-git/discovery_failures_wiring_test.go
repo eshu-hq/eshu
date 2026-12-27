@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -23,9 +23,9 @@ func TestBuildCollectorServiceSharesOneDiscoveryFailureCounter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildCollectorService() error = %v", err)
 	}
-	priority := service.Source.(*git.GitSource).Selector.(git.PriorityRepositorySelector)
-	webhookSelector := priority.Selectors[0].(git.WebhookTriggerRepositorySelector)
-	native := priority.Selectors[1].(*git.NativeRepositorySelector)
+	priority := service.Source.(*githost.GitSource).Selector.(githost.PriorityRepositorySelector)
+	webhookSelector := priority.Selectors[0].(githost.WebhookTriggerRepositorySelector)
+	native := priority.Selectors[1].(*githost.NativeRepositorySelector)
 	if native.DiscoveryFailures == nil {
 		t.Fatal("native selector has no shared DiscoveryFailures")
 	}

@@ -1,0 +1,87 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "e2257786e40b3f82e659ce622cdd0dafcdfc510277a236adecdba667d2c6b3b7",
+  "files": {
+    "Usage.kt": {
+      "classes": [
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "Service"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "Service",
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "Service"
+        },
+        {
+          "full_name": "createService",
+          "lang": "kotlin",
+          "line_number": 10,
+          "name": "createService"
+        },
+        {
+          "full_name": "service.info",
+          "inferred_obj_type": "Service",
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "info"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Service",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "info"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 7,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "createService"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 12,
+          "lang": "kotlin",
+          "line_number": 9,
+          "name": "usage"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Usage.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 10,
+          "lang": "kotlin",
+          "line_number": 10,
+          "name": "service"
+        }
+      ]
+    }
+  }
+}

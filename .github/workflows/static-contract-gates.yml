@@ -26,8 +26,8 @@ on:
       - 'go/go.sum'
       - 'specs/**'
       - 'scripts/**'
-      - 'sdk/**'
       - 'examples/**'
+      - 'templates/collector/**'
       - 'testdata/cassettes/**'
       - 'docs/**/*.md'
       - '*.md'
@@ -97,6 +97,9 @@ jobs:
       - name: Verify evidence continuity
         run: scripts/verify-evidence-continuity.sh
 
+      - name: Verify collector template CI caller
+        run: bash scripts/ci/test-template-collector-caller.sh
+
       - name: Verify docker-publish mirror-mode partition
         run: bash scripts/test-verify-docker-publish-moving-tags.sh && bash scripts/test-verify-docker-publish-pr-platforms.sh && bash scripts/test-promote-moving-tags.sh && bash scripts/dev/test-publish-ci-image-mirrors.sh && bash scripts/dev/test-docker-publish-ci-mirror-mode.sh && python3 scripts/test-release-draft-publish.py
 
@@ -112,10 +115,10 @@ jobs:
             specs/fact-kind-registry-contracts.d
 
       - name: Verify parser relationship kit
-        run: bash scripts/verify-parser-relationship-kit.sh
+        run: cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..
 
       - name: Verify telemetry coverage
-        run: scripts/verify-telemetry-coverage.sh
+        run: cd go && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ..
 
       - name: Verify operator dashboard parity
         run: |

@@ -1,5 +1,0 @@
-{
-  "source_instance_id": "tempo:prod",
-  "client_service": "api-gateway",
-  "provider": "tempo"
-}

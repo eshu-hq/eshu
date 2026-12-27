@@ -26,8 +26,8 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
-	gitcollector "github.com/eshu-hq/eshu/go/internal/collector/repo/git"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/rest"
+	gitcollector "github.com/eshu-hq/eshu/go/internal/collector/githost"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost/rest"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"

@@ -23,7 +23,7 @@ type StructField struct {
 	JSONName string
 	// Required is true when the field is a schema-required field: a
 	// non-pointer, non-slice, non-map type with no "omitempty" tag option.
-	// This mirrors the same rule sdk/go/factschema/decode.go's
+	// This mirrors the same rule github.com/eshu-hq/eshu-sdk/factschema/decode.go's
 	// requiredFields registration and internal/schemagen use, so the parsed
 	// shape agrees with the generated JSON Schema's "required" array without
 	// needing to invoke the schema generator.
@@ -56,11 +56,11 @@ func (s StructShape) FieldByGoName(name string) (StructField, bool) {
 
 // ParseStructShapes parses every top-level struct type declared directly in
 // the Go files under dir (non-recursive; each factschema family version
-// directory such as sdk/go/factschema/aws/v1 is flat) and returns a
+// directory such as github.com/eshu-hq/eshu-sdk/factschema/aws/v1 is flat) and returns a
 // StructShape per exported struct, keyed by pkgAlias.StructName.
 //
 // pkgAlias is the import alias the reducer package uses for this directory's
-// package (e.g. "awsv1" for sdk/go/factschema/aws/v1), supplied by the caller
+// package (e.g. "awsv1" for github.com/eshu-hq/eshu-sdk/factschema/aws/v1), supplied by the caller
 // because the alias is a reducer-side naming convention, not something this
 // directory's own package clause records.
 func ParseStructShapes(dir, pkgAlias string) (map[string]StructShape, error) {

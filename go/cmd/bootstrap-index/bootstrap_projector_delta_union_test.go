@@ -5,13 +5,14 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -112,13 +113,13 @@ func TestDrainProjectorProjectsDeltaOverUnionBase(t *testing.T) {
 		},
 	}
 	fileFact := func(generationID string, observed time.Time, rel string) facts.Envelope {
-		return gitcontent.FileFactEnvelope(repo.LocalPath, repo.ID, scopeID, generationID, observed,
-			map[string]any{"path": repo.LocalPath + "/" + rel, "language": "go"}, false)
+		return testBootstrapFileFactEnvelope(repo.LocalPath, repo.ID, scopeID, generationID, observed,
+			map[string]any{"path": repo.LocalPath + "/" + rel, "language": "go"})
 	}
 	store := &unionFactStore{facts: []facts.Envelope{
 		fileFact(bootstrapUnionBaseID, baseAt, "other.go"),
-		gitcontent.RepositoryFactEnvelope(repo.LocalPath, repo, "run-delta", scopeID, bootstrapUnionDeltaID, deltaAt, 1,
-			nil, false, "main", nil, true, []string{"keep.go"}, nil, false, false), // delta, reconcile, emptyScope
+		testBootstrapRepositoryFactEnvelope(repo.LocalPath, repo, "run-delta", scopeID, bootstrapUnionDeltaID, deltaAt, 1,
+			"main", true, []string{"keep.go"}),
 		fileFact(bootstrapUnionDeltaID, deltaAt, "keep.go"),
 	}}
 	canonicalWriter := &bootstrapCanonicalRecorder{}
@@ -148,5 +149,112 @@ func TestDrainProjectorProjectsDeltaOverUnionBase(t *testing.T) {
 	sort.Strings(files)
 	if got, want := strings.Join(files, ","), "keep.go,other.go"; got != want {
 		t.Fatalf("canonical files = %s, want %s", got, want)
+	}
+}
+
+func testBootstrapRepositoryFactEnvelope(
+	repoPath string,
+	repo repositoryidentity.Metadata,
+	sourceRunID string,
+	scopeID string,
+	generationID string,
+	observedAt time.Time,
+	parsedFileCount int,
+	defaultBranch string,
+	delta bool,
+	deltaRelativePaths []string,
+) facts.Envelope {
+	payload := map[string]any{
+		"graph_id":          repo.ID,
+		"graph_kind":        "repository",
+		"name":              repo.Name,
+		"repo_id":           repo.ID,
+		"parsed_file_count": fmt.Sprintf("%d", parsedFileCount),
+		"is_dependency":     false,
+	}
+	if repo.RepoSlug != "" {
+		payload["repo_slug"] = repo.RepoSlug
+	}
+	if repo.RemoteURL != "" {
+		payload["remote_url"] = repo.RemoteURL
+	}
+	if repo.LocalPath != "" {
+		payload["local_path"] = repo.LocalPath
+	}
+	if defaultBranch != "" {
+		payload["default_branch"] = defaultBranch
+	}
+	if delta {
+		payload["delta_generation"] = true
+		payload["delta_relative_paths"] = append([]string(nil), deltaRelativePaths...)
+		payload["delta_deleted_relative_paths"] = []string(nil)
+	}
+	if strings.TrimSpace(sourceRunID) != "" {
+		payload["source_run_id"] = sourceRunID
+	}
+	stableKey := "repository:" + repo.ID
+	return facts.Envelope{
+		FactID:           facts.StableID("GitFact", map[string]any{"scope_id": scopeID, "generation_id": generationID, "fact_kind": "repository", "stable_fact_key": stableKey}),
+		ScopeID:          scopeID,
+		GenerationID:     generationID,
+		FactKind:         "repository",
+		StableFactKey:    stableKey,
+		SchemaVersion:    "1.0.0",
+		CollectorKind:    string(scope.CollectorGit),
+		SourceConfidence: facts.SourceConfidenceObserved,
+		ObservedAt:       observedAt.UTC(),
+		Payload:          payload,
+		SourceRef: facts.Ref{
+			SourceSystem:   "git",
+			ScopeID:        scopeID,
+			GenerationID:   generationID,
+			FactKey:        stableKey,
+			SourceURI:      repoPath,
+			SourceRecordID: stableKey,
+		},
+	}
+}
+
+func testBootstrapFileFactEnvelope(
+	repoPath string,
+	repoID string,
+	scopeID string,
+	generationID string,
+	observedAt time.Time,
+	fileData map[string]any,
+) facts.Envelope {
+	filePath, _ := fileData["path"].(string)
+	rel := strings.TrimPrefix(filepath.ToSlash(strings.TrimPrefix(filePath, repoPath)), "/")
+	payload := map[string]any{
+		"graph_id":         repoID + ":" + rel,
+		"graph_kind":       "file",
+		"repo_id":          repoID,
+		"relative_path":    rel,
+		"parsed_file_data": fileData,
+		"is_dependency":    false,
+	}
+	if lang, _ := fileData["language"].(string); lang != "" {
+		payload["language"] = lang
+	}
+	stableKey := "file:" + repoID + ":" + rel
+	return facts.Envelope{
+		FactID:           facts.StableID("GitFact", map[string]any{"scope_id": scopeID, "generation_id": generationID, "fact_kind": "file", "stable_fact_key": stableKey}),
+		ScopeID:          scopeID,
+		GenerationID:     generationID,
+		FactKind:         "file",
+		StableFactKey:    stableKey,
+		SchemaVersion:    "1.0.0",
+		CollectorKind:    string(scope.CollectorGit),
+		SourceConfidence: facts.SourceConfidenceObserved,
+		ObservedAt:       observedAt.UTC(),
+		Payload:          payload,
+		SourceRef: facts.Ref{
+			SourceSystem:   "git",
+			ScopeID:        scopeID,
+			GenerationID:   generationID,
+			FactKey:        stableKey,
+			SourceURI:      filePath,
+			SourceRecordID: stableKey,
+		},
 	}
 }

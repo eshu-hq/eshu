@@ -3,7 +3,7 @@ family_id: ci_cd_run
 kind: ci.trigger_edge
 schema_version: 1.0.0
 read_surface: GET /api/v0/ci-cd/run-correlations
-payload_schema: sdk/go/factschema/schema/ci.trigger_edge.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/ci.trigger_edge.v1.schema.json
 payload_schema_registered: true
 producers:
     - collector-cicd-run

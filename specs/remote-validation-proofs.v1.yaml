@@ -1,5 +1,5 @@
 # Remote-validation deployed proofs for production-supported capability claims.
-# Validated by scripts/verify-remote-validation-artifacts.sh.
+# Validated by go/cmd/capability-inventory (-mode remote-validation).
 schema_version: 1
 proofs:
   - slug: prod-admission-decisions

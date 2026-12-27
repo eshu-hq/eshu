@@ -142,7 +142,7 @@ func TestBuildFamilyEntriesRejectsDanglingPayloadSchemaReference(t *testing.T) {
 		ReadSurface:            "GET /api/v0/cloud/inventory",
 		TruthProfile:           "provider_gated",
 		ProviderKeyIndependent: false,
-		PayloadSchemaOverrides: map[string]string{"aws_resource": "sdk/go/factschema/schema/does_not_exist.v1.schema.json"},
+		PayloadSchemaOverrides: map[string]string{"aws_resource": "github.com/eshu-hq/eshu-sdk/factschema/schema/does_not_exist.v1.schema.json"},
 		Kinds:                  []string{"aws_resource"},
 	}
 
@@ -159,9 +159,9 @@ func TestBuildFamilyEntriesRejectsDanglingPayloadSchemaReference(t *testing.T) {
 }
 
 func TestBuildFamilyEntriesAcceptsExistingPayloadSchemaReference(t *testing.T) {
-	repoRoot := t.TempDir()
-	schemaRel := "sdk/go/factschema/schema/aws_resource.v1.schema.json"
-	schemaAbs := filepath.Join(repoRoot, filepath.FromSlash(schemaRel))
+	schemaDir := t.TempDir()
+	schemaRel := "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_resource.v1.schema.json"
+	schemaAbs := filepath.Join(schemaDir, "aws_resource.v1.schema.json")
 	if err := writeTestFile(t, schemaAbs, "{}"); err != nil {
 		t.Fatalf("writeTestFile() error = %v", err)
 	}
@@ -187,7 +187,7 @@ func TestBuildFamilyEntriesAcceptsExistingPayloadSchemaReference(t *testing.T) {
 		Kinds:                  []string{"aws_resource"},
 	}
 
-	entries, err := buildFamilyEntries(repoRoot, "aws", live, spec)
+	entries, err := buildFamilyEntries(schemaDir, "aws", live, spec)
 	if err != nil {
 		t.Fatalf("buildFamilyEntries() error = %v, want nil", err)
 	}
@@ -285,7 +285,7 @@ func TestBuildFamilyEntriesRejectsNonSemverLifecycleMarkers(t *testing.T) {
 
 // TestBuildFamilyEntriesRejectsPayloadSchemaEscapingSchemaDir proves the
 // containment guard is not bypassable with `..` traversal: a ref whose cleaned
-// form resolves to a real repo file OUTSIDE sdk/go/factschema/schema/ must fail
+// form resolves to a real file OUTSIDE the resolved schema dir must fail
 // closed even though os.Stat on the resolved path would otherwise succeed.
 func TestBuildFamilyEntriesRejectsPayloadSchemaEscapingSchemaDir(t *testing.T) {
 	live := liveFamily{
@@ -312,38 +312,38 @@ func TestBuildFamilyEntriesRejectsPayloadSchemaEscapingSchemaDir(t *testing.T) {
 		name string
 		// ref is the payload_schema value under test.
 		ref string
-		// realTargetRel, when non-empty, is a repo-relative file the test
-		// creates so os.Stat on the resolved path WOULD succeed — proving the
-		// rejection comes from containment, not a dangling stat.
+		// realTargetRel, when non-empty, is a file outside schemaDir so
+		// os.Stat on the resolved path would succeed if containment failed.
 		realTargetRel string
 	}{
 		{
-			// Escapes to <repoRoot>/OUTSIDE.md, a real file (the four ../ climb
-			// schema -> factschema -> go -> sdk -> repoRoot), so os.Stat on the
-			// resolved path succeeds and only the containment check can reject it.
-			name:          "escapes to real repo file via traversal",
-			ref:           "sdk/go/factschema/schema/../../../../OUTSIDE.md",
+			name:          "escapes to real file via traversal",
+			ref:           "github.com/eshu-hq/eshu-sdk/factschema/schema/../OUTSIDE.md",
 			realTargetRel: "OUTSIDE.md",
 		},
 		{
 			name: "trailing-slash non-clean ref",
-			ref:  "sdk/go/factschema/schema/aws_resource.v1.schema.json/",
+			ref:  "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_resource.v1.schema.json/",
 		},
 		{
 			name: "dot-segment non-clean ref",
-			ref:  "sdk/go/factschema/schema/./aws_resource.v1.schema.json",
+			ref:  "github.com/eshu-hq/eshu-sdk/factschema/schema/./aws_resource.v1.schema.json",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			repoRoot := t.TempDir()
+			parent := t.TempDir()
+			schemaDir := filepath.Join(parent, "schema")
+			if err := os.MkdirAll(schemaDir, 0o750); err != nil {
+				t.Fatalf("MkdirAll() error = %v", err)
+			}
 			if tc.realTargetRel != "" {
-				target := filepath.Join(repoRoot, filepath.FromSlash(tc.realTargetRel))
+				target := filepath.Join(parent, filepath.FromSlash(tc.realTargetRel))
 				if err := writeTestFile(t, target, "x"); err != nil {
 					t.Fatalf("writeTestFile() error = %v", err)
 				}
 			}
-			_, err := buildFamilyEntries(repoRoot, "aws", live, baseSpec(tc.ref))
+			_, err := buildFamilyEntries(schemaDir, "aws", live, baseSpec(tc.ref))
 			if err == nil {
 				t.Fatalf("buildFamilyEntries() error = nil, want %q rejected", tc.ref)
 			}
@@ -359,9 +359,9 @@ func TestBuildFamilyEntriesRejectsPayloadSchemaEscapingSchemaDir(t *testing.T) {
 // flag set, and its payload_schema recorded, without needing a live
 // (XFactKinds, XSchemaVersion) helper — the live argument is zero.
 func TestBuildFamilyEntriesAdmissionExemptFamilySkipsLiveVersion(t *testing.T) {
-	repoRoot := t.TempDir()
-	schemaRel := "sdk/go/factschema/schema/file.v1.schema.json"
-	if err := writeTestFile(t, filepath.Join(repoRoot, filepath.FromSlash(schemaRel)), "{}"); err != nil {
+	schemaDir := t.TempDir()
+	schemaRel := "github.com/eshu-hq/eshu-sdk/factschema/schema/file.v1.schema.json"
+	if err := writeTestFile(t, filepath.Join(schemaDir, "file.v1.schema.json"), "{}"); err != nil {
 		t.Fatalf("writeTestFile() error = %v", err)
 	}
 	spec := familySpec{
@@ -378,7 +378,7 @@ func TestBuildFamilyEntriesAdmissionExemptFamilySkipsLiveVersion(t *testing.T) {
 	}
 
 	// live is intentionally zero: an exempt family has no live helper.
-	entries, err := buildFamilyEntries(repoRoot, "code", liveFamily{}, spec)
+	entries, err := buildFamilyEntries(schemaDir, "code", liveFamily{}, spec)
 	if err != nil {
 		t.Fatalf("buildFamilyEntries() error = %v, want nil", err)
 	}

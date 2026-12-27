@@ -2,32 +2,41 @@
 
 ## Purpose
 
-Diffs the generated JSON Schemas under `sdk/go/factschema/schema/` against a
-baseline git ref and fails the build when a schema broke compatibility
-without a corresponding major version bump. This is the "`buf breaking`
-equivalent for this stack" named in
+Diffs the generated JSON Schemas from
+`github.com/eshu-hq/eshu-sdk/factschema/schema` against a baseline and fails
+the build when a schema broke compatibility without a corresponding major
+version bump. This is the "`buf breaking` equivalent for this stack" named in
 [Contract System v1 §6, enforcement gate 1](../../../docs/internal/design/contract-system-v1.md#6-enforcement-gates).
 
 ## Ownership boundary
 
 This command owns only schema-vs-schema structural diffing. It does not own
-payload struct definitions (`sdk/go/factschema/aws/v1/...`), the schema
-generator (`sdk/go/factschema/internal/schemagen`), reducer decode behavior,
-or the reverse-direction payload-usage manifest gate (a separate, not-yet-
-built gate per issue #4569's "Out of scope").
+payload struct definitions (`github.com/eshu-hq/eshu-sdk/factschema`), the
+schema generator (`eshu-hq/eshu-sdk`), reducer decode behavior, or the
+reverse-direction payload-usage manifest gate.
 
 ## Baseline resolution
 
-There is no contracts release tag yet (only product `v0.0.x` tags), so this
-gate cannot diff against "the last contracts tag" the way the design doc's
-steady-state description implies. `-base-ref` names any git ref; the default
-is the merge-base of `HEAD` against `origin/main`. A schema file with **no
-counterpart** at the baseline ref (a brand-new fact kind) is **not** a
-break — it passes unconditionally. This keeps the gate correct before any
-contracts tag exists and forward-compatible afterward: once a
-`factschema-<version>` tag exists, pass it as `-base-ref` (for example in a
-release-time re-verification) to diff against the last released contract
-instead of the merge-base.
+Default mode (when `-schema-dir` and `-base-schema-dir` are omitted) parses
+`github.com/eshu-hq/eshu-sdk/factschema` from `go/go.mod` at `-base-ref`
+(default: the merge-base of `HEAD` against `origin/main`) and HEAD:
+
+- Fails closed if either `go/go.mod` contains a `replace` directive for
+  `github.com/eshu-hq/eshu-sdk/factschema`, omits the requirement, or fails
+  module download.
+- Prints the pinned version with `0 diffs` and exits 0 when both sides pin the
+  same version.
+- Downloads both versions explicitly with `go mod download -json` and diffs
+  their `schema/` directories when the pinned version changed.
+
+Two additional modes support tests and local inspection:
+
+- `-base-schema-dir <dir> -schema-dir <dir>` compares two schema directories
+  directly on disk using the same union and breaking-change checks.
+- `-schema-dir <dir> [-base-ref <ref>]` diffs files in `-schema-dir` against
+  the same relative path at `-base-ref`. A schema file with **no counterpart**
+  at the baseline ref (a brand-new fact kind) is **not** a break — it passes
+  unconditionally.
 
 ## Breaking-change rule
 
@@ -93,10 +102,9 @@ Run `go run ./cmd/factschema-diff -help` for the full flag reference.
 
 ## Dependencies
 
-Standard library only (`encoding/json`, `os/exec` for `git show` /
-`git merge-base`, `flag`). Does not import `sdk/go/factschema` or any
-`go/internal/...` package — it operates purely on the checked-in JSON Schema
-artifacts and git history, not on Go struct definitions.
+Standard library (`encoding/json`, `os/exec` for `git` and `go mod download`,
+`flag`) plus `golang.org/x/mod/modfile` to parse `go/go.mod`. Does not import
+`github.com/eshu-hq/eshu-sdk/factschema` or any `go/internal/...` package.
 
 ## Telemetry
 
@@ -105,19 +113,16 @@ contexts, never in a deployed Eshu process.
 
 ## Gotchas / invariants
 
-- The tool reads the **working tree's** current schema files and the
-  **baseline ref's** committed version of the same relative path — it does
-  not require the current schema to be committed, so it works against
-  in-progress edits before a commit.
+- Default mode checks `HEAD`'s working-tree `go/go.mod` against `-base-ref`'s
+  committed `go/go.mod`. Any `replace` directive targeting
+  `github.com/eshu-hq/eshu-sdk/factschema` fails closed.
 - `git merge-base HEAD origin/main` requires `origin/main` to be fetched
   locally (the standard state in a CI checkout and any repo clone that has
   run `git fetch`). Pass `-base-ref` explicitly to bypass merge-base
   resolution entirely (for example in a shallow or detached-HEAD context).
-- Only `sdk/go/factschema/schema/*.schema.json` files are compared. Adding a
-  schema outside `sdk/go/factschema/schema/` will not be picked up; use
-  `-schema-dir` to point at a different directory for local experimentation.
+- Only `*.schema.json` files directly under each `schema/` directory are
+  compared.
 
 ## Related docs
 
 - [Contract System v1](../../../docs/internal/design/contract-system-v1.md)
-- `sdk/go/factschema/README.md`

@@ -55,7 +55,6 @@ on:
     paths:
       - 'apps/console/src/**'
       - 'go/**'
-      - 'sdk/go/**'
       - 'specs/**'
       - 'docs/**'
       - '*.md'
@@ -143,7 +142,6 @@ jobs:
           filters: |
             go_mcp:
               - 'go/**'
-              - 'sdk/go/**'
               - '.github/workflows/mcp-schema-drift.yml'
               - 'scripts/go-test-run-guard.sh'
               - 'scripts/lib/go-test-run-guard.sh'

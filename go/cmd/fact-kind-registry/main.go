@@ -25,10 +25,11 @@ import (
 
 const supportedSpecVersion = "1.1.0"
 
-// payloadSchemaDir is the repo-relative directory that houses checked-in
-// JSON Schema artifacts. A family/kind's payload_schema value must resolve
-// to a file under this directory or generation fails closed.
-const payloadSchemaDir = "sdk/go/factschema/schema"
+// payloadSchemaDir is the canonical module path prefix for JSON Schema
+// artifacts under github.com/eshu-hq/eshu-sdk/factschema/schema. A family/kind's
+// payload_schema value must resolve to a file under the resolved module's
+// schema/ directory or generation fails closed.
+const payloadSchemaDir = "github.com/eshu-hq/eshu-sdk/factschema/schema"
 
 type options struct {
 	repoRoot string
@@ -62,10 +63,10 @@ type familySpec struct {
 	TruthProfile            string            `yaml:"truth_profile"`
 	PolicyGate              string            `yaml:"policy_gate"`
 	ProviderKeyIndependent  bool              `yaml:"provider_key_independent"`
-	// PayloadSchema is the family-level default repo-relative path to a
-	// checked-in JSON Schema artifact under sdk/go/factschema/schema/.
+	// PayloadSchema is the family-level default canonical path to a JSON Schema
+	// artifact under github.com/eshu-hq/eshu-sdk/factschema/schema/.
 	// Optional; most families leave this and the per-kind override unset
-	// until their fact kinds gain a typed sdk/go/factschema struct.
+	// until their fact kinds gain a typed factschema struct.
 	PayloadSchema string `yaml:"payload_schema"`
 	// PayloadSchemaOverrides sets payload_schema per kind, following the
 	// same per-kind override pattern as schema_version_overrides and
@@ -136,8 +137,13 @@ func run(args []string, stdout io.Writer, stderr io.Writer) error {
 // registry YAML, the generated Go registry and Markdown tables at
 // their existing paths, and the contracts.d shards and catalog pages.
 func buildOutputs(opts options) ([]outputFile, error) {
+	factschemaModDir, err := resolveFactschemaDir(opts.repoRoot)
+	if err != nil {
+		return nil, err
+	}
+	schemaDir := filepath.Join(factschemaModDir, "schema")
 	families, bindings, diags := discoverDeclarations(opts.repoRoot, filepath.Join(opts.repoRoot, "go"))
-	diags = append(diags, validateContracts(opts.repoRoot, families, bindings)...)
+	diags = append(diags, validateContracts(opts.repoRoot, factschemaModDir, families, bindings)...)
 	if len(families) == 0 && len(diags) == 0 {
 		diags.addf(sourcePos{file: "go", line: 1}, "no contract.Declare family declarations found; ACTION: declare each family beside its fact definitions")
 	}
@@ -145,7 +151,7 @@ func buildOutputs(opts options) ([]outputFile, error) {
 		return nil, err
 	}
 	spec := deriveSpec(families)
-	entries, err := buildRegistry(opts.repoRoot, spec)
+	entries, err := buildRegistry(schemaDir, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +217,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	return opts, nil
 }
 
-func buildRegistry(repoRoot string, spec specFile) ([]registryEntry, error) {
+func buildRegistry(schemaDir string, spec specFile) ([]registryEntry, error) {
 	liveByName := map[string]liveFamily{}
 	for _, family := range liveFamilies() {
 		liveByName[family.name] = family
@@ -229,7 +235,7 @@ func buildRegistry(repoRoot string, spec specFile) ([]registryEntry, error) {
 			// has none by design and is allowed through with a zero live.
 			return nil, fmt.Errorf("spec references unknown fact family %q", name)
 		}
-		familyEntries, err := buildFamilyEntries(repoRoot, name, live, familySpec)
+		familyEntries, err := buildFamilyEntries(schemaDir, name, live, familySpec)
 		if err != nil {
 			return nil, err
 		}
@@ -245,7 +251,7 @@ func buildRegistry(repoRoot string, spec specFile) ([]registryEntry, error) {
 	return entries, nil
 }
 
-func buildFamilyEntries(repoRoot, name string, live liveFamily, spec familySpec) ([]facts.FactKindRegistryEntry, error) {
+func buildFamilyEntries(schemaDir, name string, live liveFamily, spec familySpec) ([]facts.FactKindRegistryEntry, error) {
 	if err := validateFamilyMetadata(name, spec); err != nil {
 		return nil, err
 	}
@@ -313,7 +319,7 @@ func buildFamilyEntries(repoRoot, name string, live liveFamily, spec familySpec)
 		if override := strings.TrimSpace(spec.PayloadSchemaOverrides[kind]); override != "" {
 			payloadSchema = override
 		}
-		if err := validatePayloadSchemaReference(repoRoot, name, kind, payloadSchema); err != nil {
+		if err := validatePayloadSchemaReference(schemaDir, name, kind, payloadSchema); err != nil {
 			return nil, err
 		}
 		deprecatedIn := spec.DeprecatedIn

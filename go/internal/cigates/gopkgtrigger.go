@@ -95,10 +95,10 @@ var goPackageSubcommands = map[string]struct{}{
 // TestPgStatementReportContract`, and the row plus the static-contract dorny
 // filter carry `go/internal/cigates/**` as a trigger.
 // #10988 raised this from 35 to 36: collector-cutover-rollback's
-// local.command and local.test_command now run `go test
-// ./internal/cigates -run TestCollectorCutoverRollbackContract`, and the row
-// plus the static-contract dorny filter carry `go/internal/cigates/**` as a
-// trigger.
+// local.command and local.test_command ran `go test ./internal/cigates -run
+// TestCollectorCutoverRollbackContract` with `go/internal/cigates/**` as a
+// trigger. That gate and its rollback helper were later retired after
+// in-tree cloud collector removal (#13372).
 // #12036 raised this from 29 to 30: agents-invariants runs `go test` on
 // ./internal/invariants, selected by its `go/**` trigger.
 // #12130 raised this from 30 to 31: review-attest-pre-push runs `go test` on
@@ -113,7 +113,13 @@ var goPackageSubcommands = map[string]struct{}{
 // #13261 retired go-apilib, hot-cypher-source-coverage, and
 // ask-overlay-inventory-coverage with the query/ask/apilib surface, dropping
 // the count from 32 to 29.
-const goPackageGateCount = 29
+// #13374 migrated parser-relationship-kit from bash scripts to
+// `go run ./internal/devcmd/ci-gates parser-relationship-kit` and
+// `go test ./internal/devcmd/ci-gates/parserkit/...`, raising the count by 1.
+// #13375 migrated telemetry-coverage and pre-enqueue-check from bash scripts
+// into go/internal/devcmd/ci-gates/{telemetrycov,preenqueue}, raising the count
+// from 29 to 31.
+const goPackageGateCount = 31
 
 // argTrimCutset strips shell punctuation that can adhere to a token once a
 // command is split on whitespace: quotes, and the parentheses of a subshell.

@@ -4,12 +4,11 @@
 package relationships
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 )
@@ -101,34 +100,27 @@ func TestUnconditionalPayloadMarkersFollowParserOutput(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name string
-		yaml string
-		want bool
+		name        string
+		fixtureFile string
+		yaml        string
+		want        bool
 	}{
-		{"application", "apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: svc\n" +
+		{"application", "catalog_anchor_application.fixture.json", "apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: svc\n" +
 			"spec:\n  source:\n    repoURL: https://github.com/acme/svc.git\n    path: deploy\n", true},
-		{"applicationset", "apiVersion: argoproj.io/v1alpha1\nkind: ApplicationSet\nmetadata:\n  name: svc\n" +
+		{"applicationset", "catalog_anchor_applicationset.fixture.json", "apiVersion: argoproj.io/v1alpha1\nkind: ApplicationSet\nmetadata:\n  name: svc\n" +
 			"spec:\n  generators:\n    - git:\n        repoURL: https://github.com/acme/cfg.git\n", true},
-		{"flux gitrepository", "apiVersion: source.toolkit.fluxcd.io/v1\nkind: GitRepository\nmetadata:\n  name: svc\n" +
+		{"flux gitrepository", "catalog_anchor_flux_gitrepository.fixture.json", "apiVersion: source.toolkit.fluxcd.io/v1\nkind: GitRepository\nmetadata:\n  name: svc\n" +
 			"  namespace: flux-system\nspec:\n  url: https://github.com/acme/my%2Dapp\n  ref:\n    branch: main\n", true},
-		{"other yaml", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: svc\n", false},
+		{"other yaml", "catalog_anchor_other_yaml.fixture.json", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: svc\n", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			root := t.TempDir()
-			path := filepath.Join(root, "manifest.yaml")
-			if err := os.WriteFile(path, []byte(tc.yaml), 0o600); err != nil {
-				t.Fatalf("write manifest: %v", err)
-			}
-			engine, err := parser.DefaultEngine()
-			if err != nil {
-				t.Fatalf("DefaultEngine: %v", err)
-			}
-			parsed, err := engine.ParsePath(root, path, false, parser.Options{})
-			if err != nil {
-				t.Fatalf("ParsePath: %v", err)
-			}
+			parsed := recorded.LoadFile(
+				t,
+				filepath.Join("testdata", "recorded", tc.fixtureFile),
+				[]byte(tc.yaml),
+			).Payload
 			// Raw source text can hold "kind: Application" too. This test is about
 			// the buckets, so only they may decide.
 			delete(parsed, "source")

@@ -1,0 +1,111 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "de4094fa4c02111bf0ae09120eab1060d5dcfbc717ae169cffd47c91dca1c7e1",
+  "files": {
+    "app/Models/User.php": {
+      "classes": [
+        {
+          "end_line": 10,
+          "export_name": "App\\Models\\User",
+          "lang": "php",
+          "line_number": 4,
+          "name": "User",
+          "package_id": "acme/other-app"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "class_context": "User",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 9,
+          "export_name": "App\\Models\\User::find",
+          "lang": "php",
+          "line_number": 6,
+          "name": "find",
+          "package_id": "acme/other-app",
+          "parameters": [
+            "$id"
+          ],
+          "return_type": "self"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "php",
+      "namespace": "App\\Models",
+      "path": "{{REPO_ROOT}}/app/Models/User.php",
+      "php_parse_bounded": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "traits": [],
+      "variables": [
+        {
+          "class_context": null,
+          "context": "find",
+          "end_line": 6,
+          "lang": "php",
+          "line_number": 6,
+          "name": "$id",
+          "type": "int"
+        }
+      ]
+    },
+    "composer.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "autoload"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "composer",
+        "name": "acme/other-app",
+        "raw_name": "acme/other-app"
+      },
+      "path": "{{REPO_ROOT}}/composer.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

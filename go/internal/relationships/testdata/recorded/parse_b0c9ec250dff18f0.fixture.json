@@ -1,0 +1,100 @@
+{
+  "schema_version": "1",
+  "language": "hcl",
+  "source_file": "terragrunt.hcl",
+  "source_sha256": "b0c9ec250dff18f0fbd2d002e55cf34b94c37f52f5150204d258d137ca5116b1",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "5c99d0aae19e36e3c3b54cd7d33451d9260ee823f94758126faf5b9083e7f49e",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 281,
+      "Digest": "b0c9ec250dff18f0fbd2d002e55cf34b94c37f52f5150204d258d137ca5116b1",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/terragrunt.hcl",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [],
+    "terraform_blocks": [],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [
+      {
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "terragrunt",
+        "path": "{{REPO_ROOT}}/terragrunt.hcl",
+        "source": "../modules/app"
+      }
+    ],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_resources": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [
+      {
+        "find_in_parent_folders_paths": "../iac-eks-terragrunt-core/global.yaml",
+        "includes": "",
+        "inputs": "",
+        "lang": "hcl",
+        "line_number": 1,
+        "local_config_asset_paths": "../terraform-modules-aws/config/runtime.yaml",
+        "locals": "parent,runtime,vpc",
+        "name": "terragrunt",
+        "path": "{{REPO_ROOT}}/terragrunt.hcl",
+        "read_config_paths": "../iac-eks-terragrunt-core/vpc.hcl",
+        "terraform_source": "../modules/app"
+      }
+    ],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [
+      {
+        "lang": "hcl",
+        "line_number": 6,
+        "name": "vpc",
+        "path": "{{REPO_ROOT}}/terragrunt.hcl",
+        "value": "read_terragrunt_config(\"../iac-eks-terragrunt-core/vpc.hcl\")"
+      },
+      {
+        "lang": "hcl",
+        "line_number": 7,
+        "name": "parent",
+        "path": "{{REPO_ROOT}}/terragrunt.hcl",
+        "value": "find_in_parent_folders(\"../iac-eks-terragrunt-core/global.yaml\")"
+      },
+      {
+        "lang": "hcl",
+        "line_number": 8,
+        "name": "runtime",
+        "path": "{{REPO_ROOT}}/terragrunt.hcl",
+        "value": "yamldecode(file(\"../terraform-modules-aws/config/runtime.yaml\"))"
+      }
+    ],
+    "terragrunt_remote_states": [],
+    "variables": []
+  }
+}

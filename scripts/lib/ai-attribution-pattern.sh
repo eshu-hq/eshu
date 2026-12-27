@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # ai-attribution-pattern.sh: the one definition of what counts as AI
 # attribution in a commit, diff, or PR body. Sourced by
-# scripts/verify-no-ai-attribution.sh and scripts/dev/pre-enqueue-check.sh so
+# scripts/verify-no-ai-attribution.sh and ci-gates pre-enqueue-check so
 # the two cannot drift.
 #
 # Case-insensitive ERE of real AI-attribution markers. Deliberately specific so

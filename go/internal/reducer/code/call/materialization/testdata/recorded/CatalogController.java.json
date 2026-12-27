@@ -1,0 +1,186 @@
+{
+  "language": "java",
+  "payload": {
+    "annotations": [
+      {
+        "kind": "applied",
+        "lang": "java",
+        "line_number": 9,
+        "name": "RestController",
+        "target_kind": "class_declaration"
+      },
+      {
+        "kind": "applied",
+        "lang": "java",
+        "line_number": 10,
+        "name": "RequestMapping",
+        "target_kind": "class_declaration"
+      },
+      {
+        "kind": "applied",
+        "lang": "java",
+        "line_number": 12,
+        "name": "GetMapping",
+        "target_kind": "method_declaration"
+      },
+      {
+        "kind": "applied",
+        "lang": "java",
+        "line_number": 13,
+        "name": "PathVariable",
+        "target_kind": "method_declaration"
+      },
+      {
+        "kind": "applied",
+        "lang": "java",
+        "line_number": 17,
+        "name": "PostMapping",
+        "target_kind": "method_declaration"
+      }
+    ],
+    "classes": [
+      {
+        "dead_code_root_kinds": [
+          "java.spring_component_class"
+        ],
+        "decorators": [
+          "@RestController",
+          "@RequestMapping(\"/api/catalog\")"
+        ],
+        "end_line": 21,
+        "lang": "java",
+        "line_number": 11,
+        "name": "CatalogController"
+      }
+    ],
+    "enums": [],
+    "fingerprint_stats": {
+      "below_floor": 2,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 8,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": [
+        "spring"
+      ],
+      "spring": {
+        "route_entries": [
+          {
+            "handler": "show",
+            "method": "GET",
+            "path": "/api/catalog/items/{id}"
+          },
+          {
+            "handler": "create",
+            "method": "POST",
+            "path": "/api/catalog/items"
+          }
+        ],
+        "route_methods": [
+          "GET",
+          "POST"
+        ],
+        "route_paths": [
+          "/api/catalog/items/{id}",
+          "/api/catalog/items"
+        ]
+      }
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "class_context": "CatalogController",
+        "cyclomatic_complexity": 1,
+        "dead_code_root_kinds": [
+          "java.spring_request_mapping_method"
+        ],
+        "decorators": [
+          "@GetMapping(\"/items/{id}\")"
+        ],
+        "end_line": 15,
+        "lang": "java",
+        "line_number": 13,
+        "name": "show",
+        "parameter_count": 1,
+        "parameter_types": [
+          "String"
+        ]
+      },
+      {
+        "class_context": "CatalogController",
+        "cyclomatic_complexity": 1,
+        "dead_code_root_kinds": [
+          "java.spring_request_mapping_method"
+        ],
+        "decorators": [
+          "@PostMapping(\"/items\")"
+        ],
+        "end_line": 20,
+        "lang": "java",
+        "line_number": 18,
+        "name": "create",
+        "parameter_count": 0
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [
+      {
+        "alias": "GetMapping",
+        "full_import_name": "import org.springframework.web.bind.annotation.GetMapping;",
+        "import_type": "import",
+        "lang": "java",
+        "line_number": 3,
+        "name": "org.springframework.web.bind.annotation.GetMapping",
+        "source": "org.springframework.web.bind.annotation.GetMapping"
+      },
+      {
+        "alias": "PathVariable",
+        "full_import_name": "import org.springframework.web.bind.annotation.PathVariable;",
+        "import_type": "import",
+        "lang": "java",
+        "line_number": 4,
+        "name": "org.springframework.web.bind.annotation.PathVariable",
+        "source": "org.springframework.web.bind.annotation.PathVariable"
+      },
+      {
+        "alias": "PostMapping",
+        "full_import_name": "import org.springframework.web.bind.annotation.PostMapping;",
+        "import_type": "import",
+        "lang": "java",
+        "line_number": 5,
+        "name": "org.springframework.web.bind.annotation.PostMapping",
+        "source": "org.springframework.web.bind.annotation.PostMapping"
+      },
+      {
+        "alias": "RequestMapping",
+        "full_import_name": "import org.springframework.web.bind.annotation.RequestMapping;",
+        "import_type": "import",
+        "lang": "java",
+        "line_number": 6,
+        "name": "org.springframework.web.bind.annotation.RequestMapping",
+        "source": "org.springframework.web.bind.annotation.RequestMapping"
+      },
+      {
+        "alias": "RestController",
+        "full_import_name": "import org.springframework.web.bind.annotation.RestController;",
+        "import_type": "import",
+        "lang": "java",
+        "line_number": 7,
+        "name": "org.springframework.web.bind.annotation.RestController",
+        "source": "org.springframework.web.bind.annotation.RestController"
+      }
+    ],
+    "interfaces": [],
+    "is_dependency": false,
+    "lang": "java",
+    "package_name": "comprehensive.routes",
+    "path": "{{REPO_ROOT}}/routes/CatalogController.java",
+    "repo_path": "{{REPO_ROOT}}/routes",
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "routes/CatalogController.java",
+  "source_sha256": "5337139539619d9bb0a7c2e5302aa667c28c3ee2e19b4102b3127f19464e8a5a"
+}

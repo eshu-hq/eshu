@@ -51,148 +51,151 @@ done
 [[ -n "${output_markdown}" ]] || die "--output-markdown is required"
 [[ -f "${manifest}" ]] || die "manifest file not found: ${manifest}"
 command -v jq >/dev/null 2>&1 || die "jq is required"
-command -v ruby >/dev/null 2>&1 || die "ruby is required"
+command -v python3 >/dev/null 2>&1 || die "python3 is required"
 
 tmp_json="${output_json}.tmp"
 tmp_markdown="${output_markdown}.tmp"
 mkdir -p "$(dirname "${output_json}")" "$(dirname "${output_markdown}")"
 
-ruby -r json -r digest -r pathname -e '
-manifest_path, output_path = ARGV
-required_surfaces = %w[
-  facts
-  logs
-  metric_labels
-  status_errors
-  graph_properties
-  api_bodies
-  mcp_bodies
-  console_surfaces
-  audit_events
-  generated_docs
-  onboarding_artifacts
+python3 -c '
+import hashlib, json, os, re, sys
+
+manifest_path, output_path = sys.argv[1], sys.argv[2]
+required_surfaces = [
+    "facts",
+    "logs",
+    "metric_labels",
+    "status_errors",
+    "graph_properties",
+    "api_bodies",
+    "mcp_bodies",
+    "console_surfaces",
+    "audit_events",
+    "generated_docs",
+    "onboarding_artifacts",
 ]
 
-def fail_with(message)
-  warn message
-  exit 1
-end
+def fail_with(message):
+    sys.stderr.write(message + "\n")
+    sys.exit(1)
 
-manifest = JSON.parse(File.read(manifest_path))
-base_dir = File.expand_path(File.dirname(manifest_path))
+def is_numeric(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
-unless manifest["schema_version"] == 1
-  fail_with("manifest schema_version must be 1")
-end
+def to_s(value):
+    return "" if value is None else str(value)
 
-proof_id = manifest["proof_id"].to_s
-unless proof_id.match?(/\A[A-Za-z0-9._-]+\z/)
-  fail_with("proof_id must be public-safe")
-end
+with open(manifest_path, "r", encoding="utf-8") as fh:
+    manifest = json.load(fh)
+base_dir = os.path.abspath(os.path.dirname(manifest_path))
 
-generated_at = manifest["generated_at"].to_s
-unless generated_at.match?(/\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\z/)
-  fail_with("generated_at must be an RFC3339 UTC second timestamp")
-end
+schema_version = manifest.get("schema_version")
+if not (isinstance(schema_version, int) and not isinstance(schema_version, bool) and schema_version == 1):
+    fail_with("manifest schema_version must be 1")
 
-canaries = manifest["canaries"]
-unless canaries.is_a?(Array) && !canaries.empty? && canaries.all? { |value| value.is_a?(String) && !value.empty? }
-  fail_with("canaries must be a non-empty string array")
-end
+proof_id = to_s(manifest.get("proof_id"))
+if not re.fullmatch(r"[A-Za-z0-9._-]+", proof_id):
+    fail_with("proof_id must be public-safe")
 
-surfaces = manifest["surfaces"]
-unless surfaces.is_a?(Array)
-  fail_with("surfaces must be an array")
-end
+generated_at = to_s(manifest.get("generated_at"))
+if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", generated_at):
+    fail_with("generated_at must be an RFC3339 UTC second timestamp")
 
-names = surfaces.map { |entry| entry["surface"].to_s }
-unknown = names.uniq - required_surfaces
-unless unknown.empty?
-  fail_with("unknown surfaces: #{unknown.sort.join(", ")}")
-end
+canaries = manifest.get("canaries")
+if not (isinstance(canaries, list) and len(canaries) > 0 and all(isinstance(v, str) and len(v) > 0 for v in canaries)):
+    fail_with("canaries must be a non-empty string array")
 
-duplicates = names.group_by(&:itself).select { |_name, values| values.length > 1 }.keys
-unless duplicates.empty?
-  fail_with("duplicate surfaces: #{duplicates.sort.join(", ")}")
-end
+surfaces = manifest.get("surfaces")
+if not isinstance(surfaces, list):
+    fail_with("surfaces must be an array")
 
-missing = required_surfaces - names
-unless missing.empty?
-  fail_with("missing required surfaces: #{missing.join(", ")}")
-end
+names = [to_s(entry.get("surface")) for entry in surfaces]
+required_set = set(required_surfaces)
+unknown = sorted({n for n in names if n not in required_set})
+if unknown:
+    fail_with("unknown surfaces: " + ", ".join(unknown))
 
-private_pattern = Regexp.new(
-  [
-    "ghp_[A-Za-z0-9_]+",
-    "github_pat_[A-Za-z0-9_]+",
-    "glpat-[A-Za-z0-9_-]+",
-    "AKIA[0-9A-Z]{16}",
-    "ASIA[0-9A-Z]{16}",
-    "xox[baprs]-[A-Za-z0-9-]+",
-    "https?://\\S+",
-    "bolt://\\S+",
-    "postgres(?:ql)?://\\S+",
-    "arn:(?:aws|aws-us-gov|aws-cn):\\S+",
-    "(?:^|[^0-9])[0-9]{12}(?:[^0-9]|$)",
-    "(?:[0-9]{1,3}\\.){3}[0-9]{1,3}",
-    "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}",
-    "/(?:Users|home|private|var|tmp|Volumes|workspace|workspaces|repos|personal-repos)/\\S*"
-  ].join("|"),
-  Regexp::IGNORECASE
+counts = {}
+for n in names:
+    counts[n] = counts.get(n, 0) + 1
+duplicates = sorted(n for n, c in counts.items() if c > 1)
+if duplicates:
+    fail_with("duplicate surfaces: " + ", ".join(duplicates))
+
+present_set = set(names)
+missing = [s for s in required_surfaces if s not in present_set]
+if missing:
+    fail_with("missing required surfaces: " + ", ".join(missing))
+
+private_pattern = re.compile(
+    b"|".join([
+        rb"ghp_[A-Za-z0-9_]+",
+        rb"github_pat_[A-Za-z0-9_]+",
+        rb"glpat-[A-Za-z0-9_-]+",
+        rb"AKIA[0-9A-Z]{16}",
+        rb"ASIA[0-9A-Z]{16}",
+        rb"xox[baprs]-[A-Za-z0-9-]+",
+        rb"https?://\S+",
+        rb"bolt://\S+",
+        rb"postgres(?:ql)?://\S+",
+        rb"arn:(?:aws|aws-us-gov|aws-cn):\S+",
+        rb"(?:^|[^0-9])[0-9]{12}(?:[^0-9]|$)",
+        rb"(?:[0-9]{1,3}\.){3}[0-9]{1,3}",
+        rb"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+        rb"/(?:Users|home|private|var|tmp|Volumes|workspace|workspaces|repos|personal-repos)/\S*",
+    ]),
+    re.IGNORECASE,
 )
 
-surface_summaries = surfaces.sort_by { |entry| required_surfaces.index(entry["surface"]) }.map do |entry|
-  surface = entry["surface"].to_s
-  artifact = entry["artifact"].to_s
-  if artifact.empty? || artifact.start_with?("/", "~") || artifact.split(File::SEPARATOR).include?("..")
-    fail_with("artifact paths must stay relative to the manifest directory")
-  end
+order = {name: idx for idx, name in enumerate(required_surfaces)}
+surface_summaries = []
+for entry in sorted(surfaces, key=lambda e: order[to_s(e.get("surface"))]):
+    surface = to_s(entry.get("surface"))
+    artifact = to_s(entry.get("artifact"))
+    if not artifact or artifact.startswith(("/", "~")) or ".." in artifact.split(os.sep):
+        fail_with("artifact paths must stay relative to the manifest directory")
 
-  full_path = File.expand_path(artifact, base_dir)
-  unless full_path.start_with?(base_dir + File::SEPARATOR)
-    fail_with("artifact paths must stay relative to the manifest directory")
-  end
-  unless File.file?(full_path)
-    fail_with("artifact not found for surface #{surface}")
-  end
+    full_path = os.path.normpath(os.path.join(base_dir, artifact))
+    if not full_path.startswith(base_dir + os.sep):
+        fail_with("artifact paths must stay relative to the manifest directory")
+    if not os.path.isfile(full_path):
+        fail_with(f"artifact not found for surface {surface}")
 
-  body = File.binread(full_path)
-  canaries.each do |canary|
-    if body.include?(canary)
-      fail_with("declared canary leaked in surface #{surface}")
-    end
-  end
-  if private_pattern.match?(body)
-    fail_with("private-shaped value leaked in surface #{surface}")
-  end
+    with open(full_path, "rb") as afh:
+        body = afh.read()
+    for canary in canaries:
+        if canary.encode("utf-8") in body:
+            fail_with(f"declared canary leaked in surface {surface}")
+    if private_pattern.search(body):
+        fail_with(f"private-shaped value leaked in surface {surface}")
 
-  record_count = entry["record_count"]
-  unless record_count.is_a?(Numeric) && record_count >= 0
-    fail_with("record_count must be non-negative for surface #{surface}")
-  end
+    record_count = entry.get("record_count")
+    if not (is_numeric(record_count) and record_count >= 0):
+        fail_with(f"record_count must be non-negative for surface {surface}")
 
-  {
-    "surface" => surface,
-    "record_count" => record_count,
-    "byte_count" => body.bytesize,
-    "line_count" => body.lines.count,
-    "artifact_sha256" => Digest::SHA256.hexdigest(body)
-  }
-end
+    line_count = body.count(b"\n") + (1 if body and not body.endswith(b"\n") else 0)
+    surface_summaries.append({
+        "surface": surface,
+        "record_count": record_count,
+        "byte_count": len(body),
+        "line_count": line_count,
+        "artifact_sha256": hashlib.sha256(body).hexdigest(),
+    })
 
 summary = {
-  "status" => "pass",
-  "schema_version" => 1,
-  "proof_id" => proof_id,
-  "generated_at" => generated_at,
-  "required_surfaces" => required_surfaces,
-  "surface_count" => surface_summaries.length,
-  "canary_count" => canaries.length,
-  "surfaces" => surface_summaries,
-  "public_artifact_review" => "pass"
+    "status": "pass",
+    "schema_version": 1,
+    "proof_id": proof_id,
+    "generated_at": generated_at,
+    "required_surfaces": required_surfaces,
+    "surface_count": len(surface_summaries),
+    "canary_count": len(canaries),
+    "surfaces": surface_summaries,
+    "public_artifact_review": "pass",
 }
 
-File.write(output_path, JSON.pretty_generate(summary) + "\n")
+with open(output_path, "w", encoding="utf-8") as fh:
+    fh.write(json.dumps(summary, indent=2) + "\n")
 ' "${manifest}" "${tmp_json}" || die "negative leakage proof failed"
 
 jq -r '

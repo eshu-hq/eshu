@@ -97,6 +97,14 @@ else
 	esac
 fi
 
+if rg -Fq 'verify-telemetry-coverage.sh' "${repo_root}/scripts/dev/precommit-go.sh"; then
+	fail "precommit-go.sh must not invoke retired verify-telemetry-coverage.sh"
+elif rg -Fq 'go run ./internal/devcmd/ci-gates telemetry-coverage' "${repo_root}/scripts/dev/precommit-go.sh"; then
+	pass "precommit-go.sh telemetry arm invokes ci-gates telemetry-coverage"
+else
+	fail "precommit-go.sh telemetry arm missing ci-gates telemetry-coverage invocation"
+fi
+
 if [ "${failures}" -ne 0 ]; then
 	printf 'test-precommit-go-cgo-cflags: %d failure(s)\n' "${failures}" >&2
 	exit 1

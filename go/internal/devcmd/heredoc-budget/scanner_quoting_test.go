@@ -142,11 +142,11 @@ func TestScanContent_DoubleQuoteSpanningLinesWithoutBackslashAlsoTracked(t *test
 }
 
 // TestScanContent_EmbeddedSingleQuoteIdiomDoesNotDesyncStack guards a real
-// regression found while proving the quote-stack fix above against this
-// repo's own scripts/**/*.sh: scripts/verify-remote-e2e-remediation-benchmark.sh
-// uses the extremely common bash idiom for embedding a literal `'` inside a
-// single-quoted string — close (`'`), escaped literal quote (`\'`), reopen
-// (`'`) — twice in one regex literal. Without backslash-escape awareness at
+// regression found while proving the quote-stack fix above against the
+// repo's own scripts/**/*.sh (historically observed in the retired remediation
+// benchmark verifier, which used the common bash idiom for embedding a literal
+// `'` inside a single-quoted string — close (`'`), escaped literal quote (`\'`),
+// reopen (`'`) — twice in one regex literal). Without backslash-escape awareness at
 // the unquoted/base level, the scanner misreads the escaped `\'` as opening
 // a fresh quote frame that the immediately following reopen-`'` instantly
 // closes again, landing back at "base" one idiom-cycle too early. A literal

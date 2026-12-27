@@ -5,9 +5,8 @@ workflows:
   name: Fact Schema Diff
   synchronize: true
   paths:
-  - sdk/go/factschema/schema/**
-  - sdk/go/factschema/aws/v1/**
-  - sdk/go/factschema/internal/schemagen/**
+  - go/go.mod
+  - go/go.sum
   - go/cmd/factschema-diff/**
   - scripts/*verify-factschema-diff*.sh
   - scripts/ci/install-apt-packages.sh

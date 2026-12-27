@@ -1,0 +1,87 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "e9867f3e2daf084b48b5b57f8edff06e2e5d1f5582961c21daa2b62dd15f9752",
+  "files": {
+    "Usage.kt": {
+      "classes": [
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "ServiceBox"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "ServiceBox",
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "ServiceBox"
+        },
+        {
+          "full_name": "createBox",
+          "lang": "kotlin",
+          "line_number": 10,
+          "name": "createBox"
+        },
+        {
+          "full_name": "box.info",
+          "inferred_obj_type": "ServiceBox",
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "info"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "ServiceBox",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "info"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 7,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "createBox"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 12,
+          "lang": "kotlin",
+          "line_number": 9,
+          "name": "usage"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Usage.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 10,
+          "lang": "kotlin",
+          "line_number": 10,
+          "name": "box"
+        }
+      ]
+    }
+  }
+}

@@ -1,7 +1,7 @@
 # tfstate Drift Tier-2 v2.5 Fixture
 
-Fixture corpus for the Tier 2 v2.5 compose verifier:
-`scripts/verify_tfstate_drift_compose_tier2_v25.sh`.
+Fixture corpus for Terraform config-vs-state drift Tier-2 v2.5 multi-generation
+verification (the legacy Compose wrapper script was retired in `#13372`).
 
 Tier 2 v1 covers buckets A, B, D, and E from one collector pass. v2.5 covers
 the drift kinds that need generation history:

@@ -1,7 +1,7 @@
-github.com/eshu-hq/eshu-sdk/collector v0.2.0 h1:rOE/VncwUypjZ/b9364aifBJ2+8yYuxqutb0kqdggwA=
-github.com/eshu-hq/eshu-sdk/collector v0.2.0/go.mod h1:Qk5C32THibALhE9cPtQrQ48S0DAxtStJobU2ApqI2MI=
-github.com/eshu-hq/eshu-sdk/factschema v0.1.0 h1:x6NqBeL+X6+MnP4VY57gSseEnMFAGT6qcPcUkEX1um4=
-github.com/eshu-hq/eshu-sdk/factschema v0.1.0/go.mod h1:4c9IutOBr9AEZWeBx8AJejafz80Cq2vTf2KfIJ7pr/Y=
+github.com/eshu-hq/eshu-sdk/collector v0.3.0 h1:tjD6zJTPTJb13SywqirgENnw8MVfM9D19idf0qrojn0=
+github.com/eshu-hq/eshu-sdk/collector v0.3.0/go.mod h1:Qk5C32THibALhE9cPtQrQ48S0DAxtStJobU2ApqI2MI=
+github.com/eshu-hq/eshu-sdk/factschema v0.2.0 h1:m18aC8Gsw7bCR8mlnTcSH8yTBx4WtJZCDA8SPyvDnSw=
+github.com/eshu-hq/eshu-sdk/factschema v0.2.0/go.mod h1:4c9IutOBr9AEZWeBx8AJejafz80Cq2vTf2KfIJ7pr/Y=
 gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405 h1:yhCVgyC4o1eVCa2tZl7eS0r+SDo693bJlVdllGtEeKM=
 gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
 gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=

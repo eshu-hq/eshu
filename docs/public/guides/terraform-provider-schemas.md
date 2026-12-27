@@ -8,8 +8,10 @@ relationship evidence without hand-writing an extractor for every resource type.
 Schema assets live under `go/internal/terraformschema/schemas/*.json.gz`.
 Runtime ownership is split across:
 
-- `go/internal/terraformschema` for loading, identity-key inference, and
-  category classification (`categories.go`, `schema.go`)
+- `go/internal/terraformschema` for schema loading and identity-key inference
+  (`schema.go`)
+- `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` for static
+  resource service and category classification
 - `go/internal/relationships` for schema-driven relationship extraction
 - `go/internal/parser/hcl` for writing `provider`, `resource_service`, and
   `resource_category` onto Terraform resource rows
@@ -57,7 +59,8 @@ For each Terraform resource, Eshu infers:
   `*_identifier` fallbacks (`InferIdentityKeys`). Resources without a safe
   name-like attribute are skipped by the schema-driven extractor. Data sources
   are not registered as relationship evidence.
-- **Service category** from `go/internal/terraformschema/categories.go` using
+- **Service category** from
+  `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` using
   broad labels (`compute`, `storage`, `data`, `networking`, `messaging`,
   `security`, `cicd`, `monitoring`, `governance`, `infrastructure`).
 - **Repository candidates** when an identity matches indexed repo aliases.
@@ -74,10 +77,10 @@ For each Terraform resource, Eshu infers:
 3. If no prefix matches, fall back to the first service token and category
    `infrastructure`.
 
-When editing `categories.go`, prefer existing broad category labels across
-providers, choose the longest stable service prefix that avoids collisions, add
-collision tests, and avoid renaming existing category strings without a
-migration plan.
+When editing `parsercontract/terraform/resource`, prefer existing broad
+category labels across providers, choose the longest stable service prefix that
+avoids collisions, add collision tests, and avoid renaming existing category
+strings without a migration plan.
 
 ## Adding A Provider
 
@@ -114,8 +117,8 @@ Use this flow when a provider is not yet packaged under
    The packager reads the resolved version from `.terraform.lock.hcl`, gzips
    the schema, writes the runtime asset, and removes older packaged schemas for
    that provider.
-3. Update `go/internal/terraformschema/categories.go` only when the default
-   `infrastructure` category is too generic (or add an exact
+3. Update `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` only
+   when the default `infrastructure` category is too generic (or add an exact
    `resourceClassifications` entry if a suffix collides).
 4. Run schema and relationship tests, then update the packaged set table above.
 
@@ -139,7 +142,7 @@ Provider updates are data changes that can affect runtime extraction:
 | Removed resource types | Existing Terraform files may stop producing evidence for those types. |
 | Renamed resource types | Old indexed evidence remains until affected repositories are reindexed. |
 | Attribute shape changes | `InferIdentityKeys` only uses known string attributes and sorted `*_name`/`*_identifier` fallbacks. |
-| Category drift | New services default to `infrastructure` until `categories.go` is updated. |
+| Category drift | New services default to `infrastructure` until `parsercontract/terraform/resource` is updated. |
 
 4. Run verification tests and update the packaged set table above. Rollback is
    a normal git revert unless the runtime loader contract changed.

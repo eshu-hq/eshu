@@ -1336,8 +1336,8 @@ appears on **two** facts, both in the service-catalog schema and both consumed:
 
 | Fact | Field | Consumed at |
 | --- | --- | --- |
-| `service_catalog.repository_link` | `sdk/go/factschema/servicecatalog/v1/repository_link.go:72` | `go/internal/reducer/servicecatalog/service_catalog_correlation_index.go` |
-| `service_catalog.entity` | `sdk/go/factschema/servicecatalog/v1/entity.go:60` | `go/internal/reducer/servicecatalog/service_catalog_correlation_index.go` |
+| `service_catalog.repository_link` | `github.com/eshu-hq/eshu-sdk/factschema/servicecatalog/v1` (repository link, line 72) | `go/internal/reducer/servicecatalog/service_catalog_correlation_index.go` |
+| `service_catalog.entity` | `github.com/eshu-hq/eshu-sdk/factschema/servicecatalog/v1` (entity, line 60) | `go/internal/reducer/servicecatalog/service_catalog_correlation_index.go` |
 
 Both carry the identical comment, "a provider-asserted Eshu workload id,
 mirroring ServiceID", and both reach the correlation index through
@@ -1348,7 +1348,7 @@ collector emitting `service_catalog.entity` is as affected as one emitting
 `service_catalog.repository_link`.
 
 An earlier revision also attributed it to
-`sdk/go/factschema/aws/v1/attribute_shapes.go:56-63`, which does not contain the
+`github.com/eshu-hq/eshu-sdk/factschema/aws/v1` (attribute shapes, lines 56-63), which does not contain the
 phrase at all — `:45-49` calls those fields "collector-side
 workload-correlation tags", close to the opposite characterization. The tier-3
 argument below traces the AWS `Resource.Attributes` shape, so read it as resting

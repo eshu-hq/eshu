@@ -93,7 +93,7 @@ export function ImpactEntityList({
               <span className="impact-row-actions">
                 {inspectId !== undefined ? (
                   <button
-                    aria-label={`Inspect ${row.name} on graph`}
+                    aria-label={`Inspect graph for ${row.name}`}
                     className="btn-ghost"
                     onClick={() => onInspectEntity?.(inspectId)}
                     type="button"

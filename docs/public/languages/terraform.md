@@ -29,9 +29,10 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
 - The current Go runtime ships the documented Terraform parser surface, including first-class `terraform {}` block entities and provider-schema-backed relationship extraction.
 - The first-class `terraform_blocks` surface (`parseTerraformBlockRow` in `go/internal/parser/hcl/parser.go`) persists a standalone `terraform {}` entity per block and captures per-block `required_provider_versions` (`map[string]string`, omitted when no provider in that block declares a `version`) alongside `required_providers`, `required_provider_sources`, and `required_provider_count`. Multiple `terraform {}` blocks in one file keep their own `required_providers` metadata instead of duplicating across blocks.
 - Packer HCL2 files (`*.pkr.hcl` and `*.pkrvars.hcl`) dispatch to `go/internal/parser/packer` before Terraform block extraction runs, so Packer variables and locals never fall through into `terraform_variables` or `terraform_locals`. Packer extracts base AMI metadata, Ansible and shell provisioners, baked runtime declarations (`iac_runtime_evidence`), package dependencies, and metadata-only Vault/SSM/SecretsManager/env `secret_reference` rows with `source_cache_withheld: true`.
-- The packaged Terraform provider schemas are still intentionally present
-  because the Go runtime uses them for schema-driven relationship extraction.
-  They are part of the current relationship path.
+- The packaged Terraform provider schemas remain in core (`go/internal/terraformschema`)
+  because the Go runtime uses them for schema-driven relationship extraction, while
+  static resource category and service classification resolves via the shared pure-Go
+  `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` package.
 - An `aws_cognito_user_pool` resource's `lambda_config` block contributes an
   `attribute_references` map on its `terraform_resources` row
   (`go/internal/parser/hcl/terraform_resource_references.go`). Each key is a

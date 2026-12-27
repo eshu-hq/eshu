@@ -1,0 +1,236 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "d7d29bce8de01a9b3a69dd104b5e194f2c5714bf1fae832477bb3269f8dd196a",
+  "files": {
+    "server/handlers/health.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 1,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "healthHandler",
+          "parameter_count": 0,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": true,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/handlers/health.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "server/handlers/unrelated.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 1,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "unrelatedHandler",
+          "parameter_count": 0,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": true,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/handlers/unrelated.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "server/mixed-routes.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "fastify": {
+          "route_entries": [
+            {
+              "handler": "healthHandler",
+              "method": "GET",
+              "path": "/health"
+            }
+          ],
+          "route_methods": [
+            "GET"
+          ],
+          "route_paths": [
+            "/health"
+          ],
+          "server_symbols": [
+            "app"
+          ]
+        },
+        "frameworks": [
+          "fastify"
+        ]
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "fastify",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "fastify"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "app.route",
+          "lang": "typescript",
+          "line_number": 9,
+          "name": "route"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "healthHandler",
+          "lang": "typescript",
+          "line_number": 12,
+          "name": "healthHandler"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "registry.configure",
+          "lang": "typescript",
+          "line_number": 14,
+          "name": "configure"
+        }
+      ],
+      "functions": [
+        {
+          "context": "registry",
+          "context_type": "module",
+          "decorators": [],
+          "enclosing_function": "registry",
+          "end_line": 6,
+          "lang": "typescript",
+          "line_number": 6,
+          "name": "configure",
+          "parameter_count": 1,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 15,
+          "lang": "typescript",
+          "line_number": 8,
+          "name": "registerRoutes",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "fastify",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "default",
+          "source": "fastify"
+        },
+        {
+          "alias": "",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "healthHandler",
+          "source": "./handlers/health"
+        },
+        {
+          "alias": "",
+          "lang": "typescript",
+          "line_number": 3,
+          "name": "unrelatedHandler",
+          "source": "./handlers/unrelated"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/mixed-routes.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": [
+        {
+          "end_line": 5,
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "app"
+        },
+        {
+          "end_line": 6,
+          "lang": "typescript",
+          "line_number": 6,
+          "name": "registry"
+        }
+      ]
+    }
+  },
+  "imports_map": {
+    "configure": [
+      "{{REPO_ROOT}}/server/mixed-routes.ts"
+    ],
+    "healthHandler": [
+      "{{REPO_ROOT}}/server/handlers/health.ts"
+    ],
+    "registerRoutes": [
+      "{{REPO_ROOT}}/server/mixed-routes.ts"
+    ],
+    "unrelatedHandler": [
+      "{{REPO_ROOT}}/server/handlers/unrelated.ts"
+    ]
+  }
+}

@@ -96,8 +96,6 @@
 # false-green shape as the dark triggers this issue is about.
 ifa_live_gate_negative_seams=(
 	'docs/public/architecture.md'
-	'sdk/go/factschema/aws/v1/resource.go'
-	'sdk/go/factschema/azure/v1/resource.go'
 	'go/internal/parser/registry.go'
 	'go/internal/apicontract/openapispec/spec.go'
 	'go/internal/telemetry/instruments.go'

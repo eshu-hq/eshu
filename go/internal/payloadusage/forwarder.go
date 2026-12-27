@@ -197,7 +197,7 @@ type DecodeQualifiers map[string]struct{}
 // (reducer, projector, query, loader, relationships, replay) —
 // "schemadecode" (go/internal/reducer/schemadecode, a family package calling
 // its relocated seam directly per that package's "Adding a decoder"
-// guidance) and "factschema" (sdk/go/factschema, the SDK-level decode a
+// guidance) and "factschema" (github.com/eshu-hq/eshu-sdk/factschema, the SDK-level decode a
 // non-reducer consumer such as go/internal/storage/postgres's secrets_iam
 // trust-chain anchor decoder calls directly, bypassing schemadecode
 // entirely). This is an invariant to KEEP true, not a claim that it always

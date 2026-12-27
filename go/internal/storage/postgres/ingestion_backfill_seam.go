@@ -164,7 +164,7 @@ func (s IngestionStore) skipUnchangedGeneration(
 		}
 	}
 	s.backfillStore().RecordSkippedRefresh(ctx, scopeValue, generation, candidate.GenerationID, reason)
-	collector.MarkCommitUnchangedSkip(ctx)
+	collector.MarkCommitFreshnessSkip(ctx)
 	s.clearSuccessorHold(scopeValue)
 	return true, successorPrior{}, nil
 }

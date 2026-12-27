@@ -31,11 +31,21 @@ done
 bash "${verifier}" --artifacts "${fixtures}/good" >/dev/null \
 	|| die "verifier rejected the good OCI proof artifacts"
 
-# Each bad artifact set must fail closed.
-for bad in bad_process_adapter bad_floating_tag bad_leak_provenance; do
-	if bash "${verifier}" --artifacts "${fixtures}/${bad}" >/dev/null 2>&1; then
+# Each bad artifact set must fail closed for its specific OCI invariant
+# (not for missing base artifacts).
+assert_bad_fails_with() {
+	local bad="$1"
+	local expected_reason="$2"
+	local err
+	if err="$(bash "${verifier}" --artifacts "${fixtures}/${bad}" 2>&1)"; then
 		die "verifier accepted bad artifacts: ${bad}"
 	fi
-done
+	rg --fixed-strings --quiet "${expected_reason}" < <(printf '%s\n' "${err}") \
+		|| die "${bad} failed with unexpected reason: ${err} (expected: ${expected_reason})"
+}
+
+assert_bad_fails_with bad_process_adapter "provenance does not record adapter=oci"
+assert_bad_fails_with bad_floating_tag "provenance oci_image is not digest-pinned"
+assert_bad_fails_with bad_leak_provenance "forbidden material matched"
 
 printf 'component-extension OCI proof verifier self-test passed\n'

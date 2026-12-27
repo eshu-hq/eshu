@@ -3,7 +3,7 @@ family_id: work_item
 kind: work_item.status_metadata
 schema_version: 1.0.0
 read_surface: GET /api/v0/work-items/evidence
-payload_schema: sdk/go/factschema/schema/work_item.status_metadata.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/work_item.status_metadata.v1.schema.json
 payload_schema_registered: true
 producers:
     - collector-jira

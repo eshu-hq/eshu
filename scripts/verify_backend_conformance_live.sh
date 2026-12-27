@@ -7,9 +7,6 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 GRAPH_BACKEND="${ESHU_GRAPH_BACKEND:-neo4j}"
 case "$GRAPH_BACKEND" in
-    nornicdb)
-        DEFAULT_GRAPH_DATABASE="nornic"
-        ;;
     neo4j)
         DEFAULT_GRAPH_DATABASE="neo4j"
         ;;
@@ -35,16 +32,3 @@ echo "Running live backend conformance for $ESHU_GRAPH_BACKEND on $ESHU_NEO4J_UR
 
 cd "$REPO_ROOT/go"
 go test ./internal/backendconformance -run '^TestLiveBackendConformance$' -count=1 -v
-
-if [ "$ESHU_GRAPH_BACKEND" = "nornicdb" ]; then
-    set -o pipefail
-    python3 ../scripts/lib/nornic_conformance_events.py --source-check
-    echo "Running nine exact live NornicDB conformance proofs"
-    ESHU_NORNICDB_RETRY_CONTRACT_LIVE=1 \
-    ESHU_CLOUDRESOURCE_NODE_WRITER_LIVE=1 \
-    ESHU_SEMANTIC_ENTITY_NORNICDB_LIVE=1 \
-    ESHU_CYPHER_BOLT_DSN="$ESHU_NEO4J_URI" \
-    ESHU_CYPHER_BOLT_DATABASE="$ESHU_NEO4J_DATABASE" \
-        go test ./internal/storage/cypher ./internal/storage/cypher/cloud/resource -run '^(TestBuildLiveRetryContractRowsMirrorProductionPlatformBatch|TestCloudResourceNodeWriterLiveHeterogeneousBatchNeverPersistsLiteral|TestLiveNornicDBRelationshipSnapshotConflictRetryContract|TestLiveNornicDBRetryConflictClassificationContract|TestRunLiveRetryWritesConcurrentlyOverlapsBothWrites|TestSemanticEntityWriterLiveNornicDBConcurrentDistinctRepos|TestSemanticEntityWriterLiveNornicDBFullRepoRetractRecreatesSameUID|TestSemanticEntityWriterLiveNornicDBMaterializesVariableNodes|TestTerraformResourceWriterLiveClearsStaleAttributeOnRefresh)$' -json -count=1 -v | tee "${RUNNER_TEMP:-/tmp}/nornic-conformance.jsonl"
-    python3 ../scripts/lib/nornic_conformance_events.py --events "${RUNNER_TEMP:-/tmp}/nornic-conformance.jsonl"
-fi

@@ -2047,8 +2047,8 @@
           "list_service_catalog_correlations"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/collector ./internal/query ./internal/query/toolcatalog -count=1",
-          "scripts/verify-parser-relationship-kit.sh"
+          "cd go \u0026\u0026 go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..",
+          "cd go \u0026\u0026 go test ./internal/collector ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "go/internal/collector/testdata",
@@ -2921,11 +2921,6 @@
         "https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md"
       ],
       "notes": "Test-only synthetic SAML 2.0 IdP built solely for the #11889 auth E2E stack. Deliberately excluded from the released production image; not a production command. Serves a single fixed synthetic identity with no real authentication and an ephemeral per-boot signing key."
-    },
-    {
-      "category": "command",
-      "name": "parser-admission-doc",
-      "readiness": "implemented"
     },
     {
       "category": "command",

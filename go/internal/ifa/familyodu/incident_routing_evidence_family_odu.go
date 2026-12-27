@@ -34,11 +34,12 @@ import (
 // collector ships as a content_entity fact: the Odù carries it as one
 // (incidentRoutingEvidenceFamilyDeclaredContentEntityFact), so the committed
 // cassette the live gate replays projects the same content_entities row the
-// production loader reads. The family's guard derives Declared by running
-// the production HCL parser over the sibling pagerduty.tf fixture into a
-// pagerduty_declarations row and decoding it through the production
-// reducer/incident seam, then drives the production builder over Facts plus
-// Declared.
+// production loader reads. The family's guard derives Declared by verifying
+// the sibling pagerduty.tf source digest against its recorded lockstep
+// pagerduty.recorded.json fixture (produced by eshu-collector-git-satellite
+// record -file), reading its pagerduty_declarations row, and decoding it
+// through the production reducer/incident seam, then drives the production
+// builder over Facts plus Declared.
 //
 // Scope note: the scope below is deliberately NOT any sibling cassette's
 // scope. Scopes carry one ACTIVE generation; driving a second generation

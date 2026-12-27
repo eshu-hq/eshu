@@ -8,7 +8,6 @@ workflows:
   - main
   paths:
   - go/**
-  - sdk/go/**
   - .github/workflows/build.yml
   - .github/actions/retry-upload-artifact/**
   - scripts/ci/go-mod-download-retry.sh
@@ -19,7 +18,6 @@ workflows:
   # Appended last so every positive entry above keeps precedence for production
   # Go sources and build wiring (last match wins).
   - '!go/**/*_test.go'
-  - '!sdk/go/**/*_test.go'
   - '!**/*.md'
   jobs:
   - build

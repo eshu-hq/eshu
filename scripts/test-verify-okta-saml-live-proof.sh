@@ -13,6 +13,17 @@ fi
 
 bash -n "${verifier}"
 
+# Shadow ruby on PATH to prove the verifier runs on python3 stdlib with zero ruby dependency.
+fake_bin="${tmp_dir}/fake-bin"
+mkdir -p "${fake_bin}"
+cat >"${fake_bin}/ruby" <<'EOF'
+#!/usr/bin/env bash
+printf 'unexpected ruby invocation\n' >&2
+exit 99
+EOF
+chmod +x "${fake_bin}/ruby"
+export PATH="${fake_bin}:${PATH}"
+
 steps=(
 	sp_metadata
 	saml_login

@@ -61,6 +61,12 @@ gates:
       - "scripts/run-console-retained-e2e.sh"
       - "scripts/test-run-console-live-e2e.sh"
       - "scripts/test-run-console-retained-e2e.sh"
+      - "scripts/verify-auth-mcp-e2e-manifest.sh"
+      - "scripts/verify-auth-mcp-e2e-sensitivity.sh"
+      - "scripts/lib/auth_mcp_e2e_manifest.sh"
+      - "scripts/lib/auth_mcp_e2e_sensitivity.sh"
+      - "scripts/test-verify-auth-mcp-e2e-manifest.sh"
+      - "scripts/test-verify-auth-mcp-e2e-sensitivity.sh"
       - "scripts/ci/install-apt-packages.sh"
       - "scripts/console-live-e2e-runtime.mjs"
       - "scripts/lib/console-retained-create-proof-schema.sql"
@@ -82,7 +88,7 @@ gates:
       # APP_ROUTE_PATHS disagree, so a map-only edit must run it (#12039).
       - "specs/console-feature-map.v1.yaml"
     local:
-      command: "bash scripts/test-run-console-live-e2e.sh && bash scripts/test-run-console-retained-e2e.sh && npm run console:typecheck && npm run console:test && npm run console:build"
+      command: "bash scripts/test-run-console-live-e2e.sh && bash scripts/test-run-console-retained-e2e.sh && bash scripts/test-verify-auth-mcp-e2e-manifest.sh && bash scripts/test-verify-auth-mcp-e2e-sensitivity.sh && npm run console:typecheck && npm run console:test && npm run console:build"
       test_command: ""
     ci:
       workflow: frontend.yml

@@ -1,0 +1,103 @@
+{
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "7d86578285d0d77b9d3407c140f40b2bbc8eb912aeaf38aa000527fff41c8105",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "bbfdc1b9063992d27fb28a42656bfd8e911d4930b1ab6fbe2a5afd716b78c771",
+  "imports_map": {
+    "Program": [
+      "{{REPO_ROOT}}/Program.cs"
+    ],
+    "caller": [
+      "{{REPO_ROOT}}/Program.cs"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/Program.cs"
+    ]
+  },
+  "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
+    "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:Program.cs",
+        "source_uri": "{{REPO_ROOT}}/Program.cs",
+        "payload": {
+          "graph_id": "repository:r_fixture00:Program.cs",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "c_sharp",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 6,
+                "lang": "c_sharp",
+                "line_number": 1,
+                "name": "Program"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "lang": "c_sharp",
+                "line_number": 4,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "class_context": "Program",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 2,
+                "lang": "c_sharp",
+                "line_number": 2,
+                "name": "helper"
+              },
+              {
+                "class_context": "Program",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 5,
+                "lang": "c_sharp",
+                "line_number": 3,
+                "name": "caller"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "c_sharp",
+            "path": "{{REPO_ROOT}}/Program.cs",
+            "properties": [],
+            "records": [],
+            "repo_path": "{{REPO_ROOT}}",
+            "structs": [],
+            "variables": []
+          },
+          "relative_path": "Program.cs",
+          "repo_id": "repository:r_fixture00"
+        }
+      }
+    ]
+  }
+}

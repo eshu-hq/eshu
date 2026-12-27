@@ -186,16 +186,22 @@ func defaultOCIExec(ctx context.Context, name string, args []string, stdin []byt
 	return cmd.Run()
 }
 
+type singleCallWireResult struct {
+	sdkcollector.Result
+	Cursor *json.RawMessage `json:"cursor,omitempty"`
+}
+
 // decodeSDKResult decodes exactly one SDK result from either bounded runner
 // stdout buffer. It preserves JSON numbers for typed payload consumers and
-// rejects unknown fields, trailing JSON, and a page envelope. This is the
-// single-call decode: paged output goes through decodePagedSDKResult.
+// rejects unknown fields, trailing JSON, a page envelope, and a top-level
+// cursor envelope. This is the single-call decode: paged and cursor-emitting
+// output goes through decodePagedSDKResult.
 func decodeSDKResult(payload []byte) (sdkcollector.Result, error) {
-	var result sdkcollector.Result
+	var wire singleCallWireResult
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.DisallowUnknownFields()
 	decoder.UseNumber()
-	if err := decoder.Decode(&result); err != nil {
+	if err := decoder.Decode(&wire); err != nil {
 		return sdkcollector.Result{}, fmt.Errorf("%w: %w", ErrDecodeResult, err)
 	}
 	var trailing any
@@ -205,8 +211,11 @@ func decodeSDKResult(payload []byte) (sdkcollector.Result, error) {
 		}
 		return sdkcollector.Result{}, fmt.Errorf("%w trailer: %w", ErrDecodeResult, err)
 	}
-	if err := rejectPageEnvelope(result); err != nil {
+	if err := rejectPageEnvelope(wire.Result); err != nil {
 		return sdkcollector.Result{}, err
 	}
-	return result, nil
+	if err := rejectCursorEnvelope(wire.Cursor); err != nil {
+		return sdkcollector.Result{}, err
+	}
+	return wire.Result, nil
 }

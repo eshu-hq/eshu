@@ -108,8 +108,7 @@ that workflow. Automation workflows are explicitly outside the gate registry.
 | `refresh-terraform-schemas.yml` | Quarterly/manual packaged Terraform provider schema refresh PR | Automated freshness maintenance for `go/internal/terraformschema/schemas/`; retain outside merge gates. |
 | `replay-coverage-gate.yml` | Three blocking replay/auth coverage gates | Distinct replay/security proof; retain. |
 | `required-gates.yml` | Live ruleset audit only (fan-in and aggregate job deleted #10584; aggregate disabled 2026-11-03; RETAINED per #10977) | The ruleset requires only `go-core-complete` and `go-race-complete`, read directly with no publisher. Named consumer: the Main Health watcher reads the newest completed scheduled audit run and fails closed without it. Restore the trusted-publisher trust boundary if an aggregator returns. |
-| `scorecard-example-conformance.yml` | Blocking separate example module | Main Go module does not cover this; retain. |
-| `sdk-go.yml` | Blocking two separate SDK modules | Not duplicate main-module builds; retain. |
+| `scorecard-example-conformance.yml` | Runs standalone collector example and template conformance suites against `eshu-hq/eshu-sdk` | Retained; the legacy SDK workflow was retired in #13348. |
 | `security-scan.yml` | Blocking gosec/govulncheck; advisory Trivy | Preserve blocking vulnerability checks; schedule costly advisory scans where signal supports it. |
 | `static-contract-gates.yml` | Thirty-plus mainly blocking static contracts, advisory root-cause guard | Highest maintenance duplication: registry, filters, commands and check labels. Derive scheduling/matrix metadata from registry in follow-up; retire checks only with demonstrated replacement proof. |
 | `test.yml` | Blocking Go core/race/docs; separate lint plugin module | Primary Go authority; plugin module is distinct, not redundant. |
@@ -256,10 +255,11 @@ To re-enable everything, revert in this order and run each check after its step:
 2. Restore the registry rows (tier, `blocking`, `check_names`), then run the
    registry doc generator and the registry validator
    (`scripts/generate-ci-gates-doc.sh`, `scripts/verify-ci-gates-registry.sh`).
-3. Restore the pinned shapes the guards compare against:
-   `scripts/lib/nornic_conformance_runner.py` (e2e matrix) and the stage-step
-   name in `scripts/lib/golden-corpus-capture-leg-cases.sh`. Pass `nornicdb
-   neo4j` to `stage-differential-capture.sh`. (The replay-tier pins —
+3. Restore the pinned shapes the guards compare against: the stage-step
+   name in `scripts/lib/golden-corpus-capture-leg-cases.sh` (the dormant
+   NornicDB conformance helper scripts were retired in `#13372` under the
+   Neo4j-only backend policy). Pass `nornicdb neo4j` to
+   `stage-differential-capture.sh`. (The replay-tier pins —
    `scripts/lib/replay_tier_routes.py` and its digests — stay on the Neo4j
    shape from #10223; re-enabling NornicDB does not move the replay tier.)
 4. Delete the `nornicdb-ci-off` registry row, its two steps in

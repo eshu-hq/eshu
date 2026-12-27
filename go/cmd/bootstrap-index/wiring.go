@@ -16,8 +16,9 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/preparse"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost/preparse"
+	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/graph/capture"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -50,7 +51,7 @@ func buildBootstrapCollector(
 		StoreName:   "bootstrap-index",
 	}
 
-	config, err := git.LoadRepoSyncConfig("bootstrap-index", getenv)
+	config, err := githost.LoadRepoSyncConfig("bootstrap-index", getenv)
 	if err != nil {
 		return collectorDeps{}, err
 	}
@@ -59,29 +60,28 @@ func buildBootstrapCollector(
 		logger.Warn("bootstrap --force applies to filesystem source mode only; continuing without a forced re-parse",
 			slog.String("source_mode", config.SourceMode))
 	}
-	discoveryOptions, err := git.LoadDiscoveryOptionsFromEnv(getenv)
+	discoveryOptions, err := githost.LoadDiscoveryOptionsFromEnv(getenv)
 	if err != nil {
 		return collectorDeps{}, err
 	}
 
-	snapshotter := git.NativeRepositorySnapshotter{
-		SCIP:             git.LoadSnapshotSCIPConfig(getenv),
+	snapshotOptions := githost.SatelliteOptions{
+		BinaryPath:       gitsatellite.ResolveBinaryPath(getenv),
+		SCIP:             githost.LoadSnapshotSCIPConfig(getenv),
 		ParseWorkers:     config.ParseWorkers,
 		DiscoveryOptions: discoveryOptions,
-		EmitDataflow:     git.LoadEmitDataflowGate(getenv),
-		Tracer:           tracer,
-		Instruments:      instruments,
-		Logger:           logger,
+		EmitDataflow:     githost.LoadEmitDataflowGate(getenv),
+		GitlabHost:       config.GitlabHost,
 	}
-	source := &git.GitSource{
+	source := &githost.GitSource{
 		Component: "bootstrap-index",
 		// Preparse stamps each stored generation's pre-parse identity, so the
 		// ingester's first sweep can skip the parse (#7978 follow-up).
-		Selector: &git.NativeRepositorySelector{
+		Selector: &githost.NativeRepositorySelector{
 			Config: config, Logger: logger,
-			Preparse: func() preparse.Config { return git.PreparseConfigFor(snapshotter, config, nil, nil) },
+			Preparse: func() preparse.Config { return githost.PreparseConfigFor(snapshotOptions, config, nil, nil) },
 		},
-		Snapshotter:            snapshotter,
+		SnapshotOptions:        snapshotOptions,
 		SnapshotWorkers:        config.SnapshotWorkers,
 		LargeRepoThreshold:     config.LargeRepoThreshold,
 		LargeRepoMaxConcurrent: config.LargeRepoMaxConcurrent,

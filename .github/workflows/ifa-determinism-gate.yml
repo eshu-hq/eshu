@@ -40,7 +40,6 @@ on:
       - 'scripts/test-ifa-*.sh'
       - 'scripts/test-verify-ifa-*.sh'
       - 'scripts/verify-ifa-*.sh'
-      - 'sdk/go/**'
       - 'specs/ci-gates.d/**'
       - 'specs/ci-gates.v1.yaml'
       - 'specs/ci-images.v1.json'

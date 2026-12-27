@@ -22,7 +22,7 @@
 //     factschema_decode.go would silently miss a family whose wrappers live in
 //     a split file or non-reducer surface.
 //   - ParseStructShapes reads the typed struct packages
-//     (sdk/go/factschema/{aws,iam,incident}/v1) and extracts each struct's
+//     (github.com/eshu-hq/eshu-sdk/factschema/{aws,iam,incident}/v1) and extracts each struct's
 //     named, JSON-tagged fields (excluding the untyped Attributes pass-through
 //     tagged json:"-"), with a required/optional flag matching the same
 //     pointer/slice/map-or-omitempty rule the decode seam and the schema
@@ -70,7 +70,7 @@
 // # Entry points
 //
 // Load runs the full derivation pipeline and returns a Manifest. Gate runs
-// Load and then compares the result against sdk/go/factschema/schema/*.json
+// Load and then compares the result against github.com/eshu-hq/eshu-sdk/factschema/schema/*.json
 // after enforcing the raw-payload ratchet, returning any Violations. Both
 // accept a Paths struct whose fields default relative to RepoRoot via
 // ResolvePaths, so a caller only needs to supply the repository root in the

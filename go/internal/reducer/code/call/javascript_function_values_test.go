@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestExtractCodeCallRowsResolvesTopLevelImportedFunctionValueReferences(t *testing.T) {
@@ -193,10 +192,7 @@ export const startWorker = () => {
 func parsedJavaScriptFunctionValueRows(t *testing.T, repoRoot string, paths ...string) []map[string]any {
 	t.Helper()
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, paths)
 	if err != nil {
 		t.Fatalf("PreScanRepositoryPaths() error = %v, want nil", err)
@@ -212,7 +208,7 @@ func parsedJavaScriptFunctionValueRows(t *testing.T, repoRoot string, paths ...s
 		},
 	}
 	for _, path := range paths {
-		payload, err := engine.ParsePath(repoRoot, path, false, parser.Options{})
+		payload, err := engine.ParsePath(repoRoot, path, false, recordedParseOptions{})
 		if err != nil {
 			t.Fatalf("ParsePath(%s) error = %v, want nil", path, err)
 		}

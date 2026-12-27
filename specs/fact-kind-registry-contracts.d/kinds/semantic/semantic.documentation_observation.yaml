@@ -3,7 +3,7 @@ family_id: semantic
 kind: semantic.documentation_observation
 schema_version: 1.0.0
 read_surface: GET /api/v0/semantic/documentation-observations
-payload_schema: sdk/go/factschema/schema/semantic.documentation_observation.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/semantic.documentation_observation.v1.schema.json
 payload_schema_registered: true
 producers:
     - semantic-docs-emitter

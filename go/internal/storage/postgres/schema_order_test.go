@@ -543,6 +543,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// authorize_scanner_attempt_v2 / record_scanner_scan_result_v1 entrypoints.
 	"scanner_attempt_scan_generation_id",
 	"scanner_worker_producer_v2",
+	// Migration 556 adds collector_scope_cursors, the generic CAS-fenced
+	// per-scope cursor table for non-Git satellite collectors.
+	"collector_scope_cursors",
 }
 
 var orderedBootstrapDefinitionNames = append(

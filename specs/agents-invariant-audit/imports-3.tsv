@@ -443,7 +443,7 @@ b759a77504	ban	from:repo,!self self
 a247fc5a0d	ban	from:repo,!self self
 983e304fb7	ban	internal/storage/...
 08c2261c5a	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/tfstatewarning
-281770d28f	ban	from:sdk/go/collector self
+281770d28f	none	in-tree sdk/go/collector module retired in #13348; canonical github.com/eshu-hq/eshu-sdk/collector is external
 f581a78b83	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/collector
 0f39b04271	ban	internal/runtime/... internal/storage/... internal/query/... internal/graph/... internal/collector/...
 36f1bd0876	not-a-ban	Keep this package dependency-light so collectors, storage, query, and status can share the same closed enums without import cycles.

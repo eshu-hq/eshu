@@ -17,4 +17,4 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `s3_external_principal_grant` | `collector-aws-cloud` | `s3grant/s3grant_handle_s3_external_principal_grant` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/s3_external_principal_grant.v1.schema.json` |
+| `s3_external_principal_grant` | `collector-aws-cloud` | `s3grant/s3grant_handle_s3_external_principal_grant` | `GET /api/v0/secrets-iam/posture-summary` | `github.com/eshu-hq/eshu-sdk/factschema/schema/s3_external_principal_grant.v1.schema.json` |

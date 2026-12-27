@@ -6,6 +6,7 @@ package extensionconformance_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -218,7 +219,12 @@ func hasFindingCode(report conformance.Report, code conformance.FindingCode) boo
 func TestCanonicalSchemaDirMatchesFixturePack(t *testing.T) {
 	t.Parallel()
 
-	canonicalDir := filepath.Join("..", "..", "..", "sdk", "go", "factschema", "schema")
+	cmd := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu-sdk/factschema")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("resolve eshu-sdk/factschema module dir: %v", err)
+	}
+	canonicalDir := filepath.Join(strings.TrimSpace(string(out)), "schema")
 	for _, kind := range fixturepack.Kinds() {
 		kind := kind
 		t.Run(kind, func(t *testing.T) {

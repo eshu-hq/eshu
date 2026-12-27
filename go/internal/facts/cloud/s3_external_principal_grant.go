@@ -62,7 +62,7 @@ var S3ExternalPrincipalGrantFamilyDeclaration = contract.Declare(contract.Family
 	ReadSurface:            "GET /api/v0/secrets-iam/posture-summary",
 	TruthProfile:           "provider_gated",
 	ProviderKeyIndependent: false,
-	PayloadSchema:          "sdk/go/factschema/schema/s3_external_principal_grant.v1.schema.json",
+	PayloadSchema:          "github.com/eshu-hq/eshu-sdk/factschema/schema/s3_external_principal_grant.v1.schema.json",
 	Kinds: []contract.Kind{
 		{Kind: "s3_external_principal_grant"},
 	},

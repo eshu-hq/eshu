@@ -1,71 +1,5 @@
 version: v1
 gates:
-  # #9438 decision (recorded, not promoted): this gate stays tier pre-pr
-  # without local.pre_push: floor. The incident's failing test
-  # (TestCanonicalSchemaDirMatchesFixturePack) now runs on the floor through
-  # fixture_consumer_dirs, which maps sdk/go/factschema/schema/ to
-  # ./internal/extensionconformance (schema only: pack edits stay CI-only
-  # via TestFixturePackSchemasMatchCanonical); the in-module
-  # suite measured ~3s wall but the full gate command (vet/fmt/boundary/
-  # generate/drift across a second Go module) is heavier, and all three
-  # sdk-go siblings uniformly lack a floor entry. Revisit promotion for all
-  # three together if an in-module-only failure ever passes the floor.
-  - id: sdk-go-factschema
-    name: "SDK Go: factschema build/test/vet/fmt/boundary/generate"
-    category: exactness
-    layer: contract
-    purpose: "Builds, tests, and regenerates the factschema SDK module, failing if generated artifacts don't match committed source."
-    tier: pre-pr
-    blocking: true
-    triggers:
-      - "sdk/go/factschema/**"
-      - ".github/workflows/sdk-go.yml"
-      - "scripts/ci/install-apt-packages.sh"
-      - "scripts/ci/go-mod-download-retry.sh"
-    # #9621: the machine-readable file classes whose changes can alter the
-    # generated factschema artifacts. The drift check fails when no trigger
-    # matches one.
-    generator_inputs:
-      - "sdk/go/factschema/**"
-    local:
-      command: "cd sdk/go/factschema && go build ./... && go test ./... -count=1 && go vet ./... && test -z \"$(gofmt -l .)\" && ! go list -deps ./... | rg -q 'eshu-hq/eshu/go/internal' && go generate ./... && test -z \"$(git status --porcelain -- .)\""
-      test_command: ""
-    ci:
-      workflow: sdk-go.yml
-      job: "SDK Go: factschema"
-    requirements:
-      - go
-    ci_only_reason: ""
-    # #4602: same rationale as sdk-go-collector, plus a go generate drift
-    # check — factschema's derived JSON Schema/Go artifacts must match their
-    # source, or a schema edit without regeneration ships a stale artifact.
-
-  - id: sdk-go-apicontract
-    name: "SDK Go: apicontract build/test/vet/fmt/boundary"
-    category: exactness
-    layer: contract
-    purpose: "Builds, tests, vets, and formats the standalone API wire-contract SDK module, and blocks it from importing internal-only code."
-    tier: pre-pr
-    blocking: true
-    triggers:
-      - "sdk/go/apicontract/**"
-      - ".github/workflows/sdk-go.yml"
-      - "scripts/ci/install-apt-packages.sh"
-      - "scripts/ci/go-mod-download-retry.sh"
-    local:
-      command: "cd sdk/go/apicontract && go build ./... && go test ./... -count=1 && go vet ./... && test -z \"$(gofmt -l .)\" && ! go list -deps ./... | rg -q 'eshu-hq/eshu/go/internal'"
-      test_command: ""
-    ci:
-      workflow: sdk-go.yml
-      job: "SDK Go: apicontract"
-    requirements:
-      - go
-    ci_only_reason: ""
-    # #4602: same rationale as sdk-go-collector — sdk/go/apicontract is its
-    # own go.mod, resolved independently of the go/ app module. Without this
-    # gate a PR could go all-green while the wire-contract module failed to
-    # build/test, drifted from gofmt, or started importing go/internal.
-
   - id: mcp-schema-drift
     name: MCP Schema Drift
     category: exactness
@@ -106,9 +40,8 @@ gates:
   # Owner rows for the `Verify ReadOnlyTools count` and `Full MCP test suite`
   # jobs of mcp-schema-drift.yml. Both had no row, so a failing MCP test never
   # blocked a merge. Their `if:` skips them on a docs-only pull request and
-  # runs them on push; the triggers are go/** and sdk/go/**
-  # because the tool-catalog tests import the rest of the Go module and the two
-  # SDK modules it replaces from ../sdk. Green across the 90 most recent runs
+  # runs them on push; the trigger is go/** because the tool-catalog tests
+  # import the rest of the Go module. Green across the 90 most recent runs
   # of the workflow (push and pull_request).
   - id: mcp-tool-count
     name: MCP ReadOnlyTools count
@@ -119,7 +52,6 @@ gates:
     blocking: true
     triggers:
       - "go/**"
-      - "sdk/go/**"
       - "scripts/go-test-run-guard.sh"
       - "scripts/lib/go-test-run-guard.sh"
       - "scripts/ci/go-mod-download-retry.sh"
@@ -143,7 +75,6 @@ gates:
     blocking: true
     triggers:
       - "go/**"
-      - "sdk/go/**"
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/mcp-schema-drift.yml"
     local:
@@ -236,43 +167,15 @@ gates:
       - "go/internal/relationships/**"
       - "specs/language-feature-parity-ledger.v1.yaml"
       - "specs/parser-backing-ledger.v1.yaml"
-      - "scripts/lib/gate-diff-base.sh"
-      - "scripts/lib/parser_documented_test_commands.sh"
-      - "scripts/lib/parser_documented_test_goflags.sh"
-      - "scripts/lib/parser_documented_test_preamble_assignments.sh"
-      - "scripts/lib/parser_documented_test_scan.sh"
-      - "scripts/lib/parser_documented_test_selector.sh"
-      - "scripts/lib/parser_documented_test_workdir.sh"
-      - "scripts/lib/parser_selector_matcher.go"
-      - "scripts/lib/parser_relationship_language_ledger.sh"
-      - "scripts/lib/parser_relationship_comment_only_diff.sh"
-      - "scripts/lib/parser_relationship_dead_code_maturity.sh"
-      - "go/cmd/token-diff/**"
-      - "scripts/lib/test-verify-parser-relationship-kit-*"
-      - "scripts/test-verify-parser-relationship-kit.sh"
-      - "scripts/verify-parser-relationship-kit.sh"
+      - "go/internal/devcmd/ci-gates/**"
     self_test_triggers:
       - ".github/workflows/static-contract-gates.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/parser-backing-ledger.v1.yaml"
-      - "scripts/lib/gate-diff-base.sh"
-      - "scripts/lib/parser_documented_test_commands.sh"
-      - "scripts/lib/parser_documented_test_goflags.sh"
-      - "scripts/lib/parser_documented_test_preamble_assignments.sh"
-      - "scripts/lib/parser_documented_test_scan.sh"
-      - "scripts/lib/parser_documented_test_selector.sh"
-      - "scripts/lib/parser_documented_test_workdir.sh"
-      - "scripts/lib/parser_selector_matcher.go"
-      - "scripts/lib/parser_relationship_language_ledger.sh"
-      - "scripts/lib/parser_relationship_comment_only_diff.sh"
-      - "scripts/lib/parser_relationship_dead_code_maturity.sh"
-      - "go/cmd/token-diff/**"
-      - "scripts/lib/test-verify-parser-relationship-kit-*"
-      - "scripts/test-verify-parser-relationship-kit.sh"
-      - "scripts/verify-parser-relationship-kit.sh"
+      - "go/internal/devcmd/ci-gates/**"
     local:
-      command: "bash scripts/verify-parser-relationship-kit.sh"
-      test_command: "bash scripts/test-verify-parser-relationship-kit.sh"
+      command: "cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root .."
+      test_command: "cd go && go test ./internal/devcmd/ci-gates/parserkit/... -count=1"
       pre_push: deferred
       pre_push_reason: "Measured across 67 local pre-pr gate reports: median 45s, ~6% of total selected-gates time. Still runs in `make pre-pr`/`make pre-pr-full` and blocks merge via static-contract-gates.yml (required-gates-complete)."
     ci:

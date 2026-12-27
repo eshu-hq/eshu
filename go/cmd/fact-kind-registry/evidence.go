@@ -4,6 +4,7 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -30,33 +31,65 @@ type kindSymbols struct {
 // seams resolve against the complete constant set. A Decode seam
 // whose *FactKind* constant lives in a later-parsed file maps exactly
 // as one whose constant came first.
-func loadKindSymbols(repoRoot string, knownKinds map[string]bool) kindSymbols {
+func parseBuildFiles(root string, required bool) ([]*ast.File, error) {
+	if required {
+		info, err := os.Stat(root)
+		if err != nil {
+			return nil, fmt.Errorf("fact-kind-registry: stat factschema module dir %s: %w", root, err)
+		}
+		if !info.IsDir() {
+			return nil, fmt.Errorf("fact-kind-registry: factschema module path %s is not a directory", root)
+		}
+	}
+	var files []*ast.File
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			if required {
+				return walkErr
+			}
+			return nil
+		}
+		if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || !fileBuilds(filepath.Dir(path), entry.Name()) {
+			return nil
+		}
+		file, parseErr := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if parseErr != nil {
+			if required {
+				return fmt.Errorf("parse %s: %w", path, parseErr)
+			}
+			return nil
+		}
+		files = append(files, file)
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("fact-kind-registry: walk factschema module dir %s: %w", root, err)
+	}
+	return files, nil
+}
+
+func loadKindSymbols(repoRoot, factschemaModDir string, knownKinds map[string]bool) (kindSymbols, error) {
 	symbols := kindSymbols{identToKind: map[string]string{}, decodeToKind: map[string]string{}}
-	roots := []string{
-		filepath.Join(repoRoot, "go", "internal", "facts"),
-		filepath.Join(repoRoot, "sdk", "go", "factschema"),
-		// The reducer's shared decode seams wrap the SDK decoders;
-		// learning their Decode<Kind> mapping lets the evidence scan
-		// attribute consumption to the domain handlers that call them.
-		filepath.Join(repoRoot, "go", "internal", "reducer", "schemadecode"),
+	roots := []struct {
+		path     string
+		required bool
+	}{
+		{path: filepath.Join(repoRoot, "go", "internal", "facts")},
+		{path: filepath.Join(repoRoot, "go", "internal", "reducer", "schemadecode")},
+	}
+	if strings.TrimSpace(factschemaModDir) != "" {
+		roots = append(roots, struct {
+			path     string
+			required bool
+		}{path: factschemaModDir, required: true})
 	}
 	var files []*ast.File
 	for _, root := range roots {
-		_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-				return nil //nolint:nilerr // a missing tree yields no symbols; validation reports gaps.
-			}
-			if !fileBuilds(filepath.Dir(path), entry.Name()) {
-				return nil
-			}
-			fset := token.NewFileSet()
-			file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
-			if err != nil {
-				return nil
-			}
-			files = append(files, file)
-			return nil
-		})
+		parsed, err := parseBuildFiles(root.path, root.required)
+		if err != nil {
+			return kindSymbols{}, err
+		}
+		files = append(files, parsed...)
 	}
 	for _, file := range files {
 		collectConstSymbols(file, knownKinds, symbols.identToKind)
@@ -65,37 +98,11 @@ func loadKindSymbols(repoRoot string, knownKinds map[string]bool) kindSymbols {
 		collectDecodeSymbols(file, symbols)
 	}
 	collectReducerAliases(repoRoot, knownKinds, symbols)
-	return symbols
+	return symbols, nil
 }
 
-// collectReducerAliases learns two reducer-local vocabularies so
-// handler packages that use them get consumption credit: string
-// constants under the reducer tree whose values are fact kinds (the
-// factload kind constants), and decode-seam alias vars of the form
-// decodeX = schemadecode.DecodeX that root handlers call directly.
-//
-// Aliases resolve to a fixpoint so chained aliases (decodeA naming
-// decodeB, which names a seam) resolve regardless of declaration
-// order. Each round fills only unmapped names from the current maps,
-// so the loop terminates once a full round adds nothing.
 func collectReducerAliases(repoRoot string, knownKinds map[string]bool, symbols kindSymbols) {
-	root := filepath.Join(repoRoot, "go", "internal", "reducer")
-	var files []*ast.File
-	_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return nil //nolint:nilerr // a missing tree yields no symbols; validation reports gaps.
-		}
-		if !fileBuilds(filepath.Dir(path), entry.Name()) {
-			return nil
-		}
-		fset := token.NewFileSet()
-		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return nil
-		}
-		files = append(files, file)
-		return nil
-	})
+	files, _ := parseBuildFiles(filepath.Join(repoRoot, "go", "internal", "reducer"), false)
 	for _, file := range files {
 		collectConstSymbols(file, knownKinds, symbols.identToKind)
 	}

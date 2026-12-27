@@ -17,18 +17,13 @@ workflows:
   - docker-compose*.yml
   - deploy/**
   - scripts/verify_backend_conformance_live.sh
-  - scripts/lib/nornic_conformance_events.py
-  - scripts/lib/nornic_conformance_runner.py
-  - scripts/lib/nornic_conformance_inventory.json
-  - scripts/test-nornic-conformance-events.py
   - scripts/lib/verify-live-tests-ledger.py
-  - scripts/lib/nornic_cli_activation_guard.py
-  - scripts/test-nornic-ledger-guard-boundary.py
   - specs/live-tests.v1.yaml
   - specs/live-tests.d/**
   - specs/ci-gates.d/gates-09.yaml
   - .github/workflows/live-backend-tests.yml
   - scripts/ci/go-mod-download-retry.sh
+  - scripts/generate-parser-admission-doc.sh
   - .github/workflows/e2e-tests.yml
   - specs/ci-pr-workflows.d/e2e-tests.yml
   # Markdown prose is never compiled or executed: a markdown-only change must

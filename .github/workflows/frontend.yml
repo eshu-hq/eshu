@@ -199,6 +199,8 @@ jobs:
         run: |
           bash scripts/test-run-console-live-e2e.sh
           bash scripts/test-run-console-retained-e2e.sh
+          bash scripts/test-verify-auth-mcp-e2e-manifest.sh
+          bash scripts/test-verify-auth-mcp-e2e-sensitivity.sh
       - name: Typecheck console
         run: npm run console:typecheck
       - name: Test console

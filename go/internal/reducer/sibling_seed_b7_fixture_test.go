@@ -5,7 +5,6 @@ package reducer
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 // TestJenkinsSiblingSeedB7FixtureAdmitsDeployableConfigWorkload guards the
@@ -35,43 +34,27 @@ func TestJenkinsSiblingSeedB7FixtureAdmitsDeployableConfigWorkload(t *testing.T)
 
 	fixtureRoot := filepath.Join("..", "..", "..", "tests", "fixtures", "ecosystems",
 		"jenkins-ci-pipelines")
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v", err)
-	}
 
-	parse := func(relativePath string) map[string]any {
-		t.Helper()
-		payload, err := engine.ParsePath(fixtureRoot, filepath.Join(fixtureRoot, relativePath), false, parser.Options{})
-		if err != nil {
-			t.Fatalf("ParsePath(%q) error = %v", relativePath, err)
-		}
-		serialized, err := json.Marshal(payload)
-		if err != nil {
-			t.Fatalf("json.Marshal(ParsePath(%q)) error = %v", relativePath, err)
-		}
-		var decoded map[string]any
-		if err := json.Unmarshal(serialized, &decoded); err != nil {
-			t.Fatalf("json.Unmarshal(ParsePath(%q)) error = %v", relativePath, err)
-		}
-		return decoded
+	// The seed Dockerfile must resolve through the satellite parser registry as
+	// a Dockerfile: basename matching is what admits a nested Dockerfile path.
+	dockerFixture := recorded.LoadFileFromSource(
+		t,
+		filepath.Join("testdata", "recorded", "sibling_seed_dockerfile.fixture.json"),
+		filepath.Join(fixtureRoot, "deployable-config", "Dockerfile"),
+	)
+	if dockerFixture.Language != "dockerfile" {
+		t.Fatalf("sibling-seed Dockerfile language = %q, want %q", dockerFixture.Language, "dockerfile")
 	}
-
-	// The seed Dockerfile must resolve through the production registry as a
-	// Dockerfile: basename matching is what admits a nested Dockerfile path.
-	definition, ok := parser.DefaultRegistry().LookupByPath(
-		filepath.Join(fixtureRoot, "deployable-config", "Dockerfile"))
-	if !ok {
-		t.Fatal("no parser registered for the sibling-seed Dockerfile")
-	}
-	if definition.Language != "dockerfile" {
-		t.Fatalf("sibling-seed Dockerfile language = %q, want %q", definition.Language, "dockerfile")
-	}
-	dockerPayload := parse(filepath.Join("deployable-config", "Dockerfile"))
+	dockerPayload := dockerFixture.Payload
 	stages, _ := dockerPayload["dockerfile_stages"].([]any)
 	if len(stages) == 0 {
 		t.Fatalf("sibling-seed Dockerfile parsed zero stages: %v", dockerPayload)
 	}
+	jenkinsPayload := recorded.LoadFileFromSource(
+		t,
+		filepath.Join("testdata", "recorded", "sibling_seed_jenkinsfile.fixture.json"),
+		filepath.Join(fixtureRoot, "Jenkinsfile"),
+	).Payload
 
 	now := time.Now().UTC()
 	envelopes := []facts.Envelope{
@@ -89,7 +72,7 @@ func TestJenkinsSiblingSeedB7FixtureAdmitsDeployableConfigWorkload(t *testing.T)
 			"repository:r_jenkinsseed",
 			"Jenkinsfile",
 			"groovy",
-			parse("Jenkinsfile"),
+			jenkinsPayload,
 			now,
 		),
 		goldenFixtureFileEnvelope(

@@ -1,0 +1,116 @@
+{
+  "schema_version": "1",
+  "language": "json",
+  "source_file": "composer.json",
+  "source_sha256": "78d9b33ffddcc8c5e87d0533f0ca44e56a1600aaf0d72877ccd1a813d52a34f3",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "832e2a34f0a9ed3f7acedd51c1e3854747a83aa2279949adbef840de9f3563b8",
+  "payload": {
+    "analytics_models": [],
+    "classes": [],
+    "cloudformation_conditions": [],
+    "cloudformation_cross_stack_exports": [],
+    "cloudformation_cross_stack_imports": [],
+    "cloudformation_outputs": [],
+    "cloudformation_parameters": [],
+    "cloudformation_resources": [],
+    "composer_runtime_evidence": {
+      "ByteSize": 321,
+      "Digest": "78d9b33ffddcc8c5e87d0533f0ca44e56a1600aaf0d72877ccd1a813d52a34f3",
+      "Rejected": 0,
+      "Unavailable": false,
+      "Values": [
+        {
+          "Line": 6,
+          "SourceKind": "composer_json_require_php",
+          "Value": "\u003e=8.1"
+        }
+      ]
+    },
+    "dashboard_assets": [],
+    "data_assets": [],
+    "data_columns": [],
+    "data_contracts": [],
+    "data_governance_annotations": [],
+    "data_intelligence_coverage": {
+      "confidence": 0,
+      "state": "unavailable",
+      "unresolved_references": []
+    },
+    "data_owners": [],
+    "data_quality_checks": [],
+    "data_relationships": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "json_metadata": {
+      "top_level_keys": [
+        "name",
+        "description",
+        "license",
+        "require",
+        "require-dev"
+      ]
+    },
+    "lang": "json",
+    "module_inclusions": [],
+    "modules": [],
+    "package_manifest": {
+      "ecosystem": "composer",
+      "name": "acme/lib-common-php",
+      "raw_name": "acme/lib-common-php"
+    },
+    "path": "{{REPO_ROOT}}/composer.json",
+    "query_executions": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 6,
+        "name": "php",
+        "package_manager": "composer",
+        "section": "require",
+        "value": "\u003e=8.1"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 7,
+        "name": "monolog/monolog",
+        "package_manager": "composer",
+        "section": "require",
+        "value": "^3.5"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "dev",
+        "development_dependency": true,
+        "lang": "json",
+        "line_number": 10,
+        "name": "phpunit/phpunit",
+        "package_manager": "composer",
+        "section": "require-dev",
+        "value": "^10.5"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "dev",
+        "development_dependency": true,
+        "lang": "json",
+        "line_number": 11,
+        "name": "monolog/monolog",
+        "package_manager": "composer",
+        "section": "require-dev",
+        "value": "^3.5"
+      }
+    ]
+  }
+}

@@ -6,12 +6,12 @@ package main
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-func collectorGitSnapshotterForEnv(t *testing.T, env map[string]string) git.NativeRepositorySnapshotter {
+func collectorGitSnapshotOptionsForEnv(t *testing.T, env map[string]string) githost.SatelliteOptions {
 	t.Helper()
 
 	service, err := buildCollectorService(
@@ -22,7 +22,7 @@ func collectorGitSnapshotterForEnv(t *testing.T, env map[string]string) git.Nati
 	if err != nil {
 		t.Fatalf("buildCollectorService() error = %v, want nil", err)
 	}
-	return service.Source.(*git.GitSource).Snapshotter.(git.NativeRepositorySnapshotter)
+	return service.Source.(*githost.GitSource).SnapshotOptions
 }
 
 // TestBuildCollectorServiceHonorsEmitDataflowGate covers the one binary that
@@ -37,7 +37,7 @@ func collectorGitSnapshotterForEnv(t *testing.T, env map[string]string) git.Nati
 func TestBuildCollectorServiceHonorsEmitDataflowGate(t *testing.T) {
 	t.Parallel()
 
-	if snapshotter := collectorGitSnapshotterForEnv(t, map[string]string{"ESHU_EMIT_DATAFLOW": "true"}); !snapshotter.EmitDataflow {
+	if opts := collectorGitSnapshotOptionsForEnv(t, map[string]string{"ESHU_EMIT_DATAFLOW": "true"}); !opts.EmitDataflow {
 		t.Fatal("EmitDataflow = false with ESHU_EMIT_DATAFLOW=true, want true")
 	}
 }
@@ -53,7 +53,7 @@ func TestBuildCollectorServiceLeavesDataflowOffByDefault(t *testing.T) {
 		"false": {"ESHU_EMIT_DATAFLOW": "false"},
 		"junk":  {"ESHU_EMIT_DATAFLOW": "maybe"},
 	} {
-		if snapshotter := collectorGitSnapshotterForEnv(t, env); snapshotter.EmitDataflow {
+		if opts := collectorGitSnapshotOptionsForEnv(t, env); opts.EmitDataflow {
 			t.Errorf("%s: EmitDataflow = true, want false", name)
 		}
 	}

@@ -75,9 +75,13 @@ class FanInTest(unittest.TestCase):
         self.assertIsNotNone(command)
         expected = ["scripts/verify-live-postgres-readiness-drift.sh",
                     "scripts/test-verify-live-postgres-readiness-drift.sh",
+                    "scripts/test-generate-live-postgres-readiness.sh",
+                    "scripts/test-live-postgres-readiness-child-env.py",
+                    "scripts/test-live-postgres-readiness-gen-fragments.py",
+                    "scripts/test-live-postgres-readiness-gen-render.py",
+                    "scripts/test-live-postgres-readiness-gen-scan.py",
                     "scripts/test-live-postgres-readiness-shards.py",
                     "scripts/test-verify-live-tests-ledger.sh",
-                    "scripts/test-nornic-conformance-events.py",
                     "scripts/test-run-live-backend-tests.sh",
                     "scripts/test-live-backend-shards.py",
                     "scripts/test-live-backend-lifecycle.py",
@@ -93,7 +97,8 @@ class FanInTest(unittest.TestCase):
                     "scripts/test-ifa-scheduled-manifest.py",
                     "scripts/test-ifa-scheduled-bundle.py",
                     "scripts/test-ifa-scheduled-ledger-policy.py",
-                    "scripts/test-delta-union-scheduled.py"]
+                    "scripts/test-delta-union-scheduled.py",
+                    "scripts/test-remote-e2e-hosted-compose-render.sh"]
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             calls = root / "calls"
@@ -123,6 +128,14 @@ class FanInTest(unittest.TestCase):
             active = [line.strip() for line in step.splitlines()
                       if line.strip() and not line.strip().startswith("#")]
             self.assertEqual(active, [f"run: {command}"])
+        gen_tests = step_script("Test the readiness generator and helpers").splitlines()
+        self.assertEqual(gen_tests, [
+            "bash scripts/test-generate-live-postgres-readiness.sh",
+            "python3 scripts/test-live-postgres-readiness-child-env.py",
+            "python3 scripts/test-live-postgres-readiness-gen-fragments.py",
+            "python3 scripts/test-live-postgres-readiness-gen-render.py",
+            "python3 scripts/test-live-postgres-readiness-gen-scan.py",
+        ])
 
     def test_readiness_drift_import_closure_selects_the_mirror(self) -> None:
         """Every file the drift gate reads selects the mirror row and job (#11816)."""

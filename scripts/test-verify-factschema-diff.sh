@@ -39,7 +39,7 @@ baseline_schema='{
   "title": "Eshu aws.resource Payload (schema version 1)"
 }'
 
-schema_rel="sdk/go/factschema/schema/aws_resource.v1.schema.json"
+schema_rel="schema/aws_resource.v1.schema.json"
 
 git_env=(
   "GIT_AUTHOR_NAME=test" "GIT_AUTHOR_EMAIL=test@example.com"
@@ -62,6 +62,7 @@ run_gate() {
   local dir="$1"
   ESHU_FACTSCHEMA_DIFF_REPO_ROOT="$dir" \
     ESHU_FACTSCHEMA_DIFF_GO_DIR="${repo_root}/go" \
+    ESHU_FACTSCHEMA_DIFF_SCHEMA_DIR="$dir/schema" \
     "$repo_root/scripts/verify-factschema-diff.sh" -base-ref main
 }
 
@@ -303,7 +304,7 @@ new_kind_schema='{
   "required": ["kind"],
   "title": "Eshu incident.event Payload (schema version 1)"
 }'
-printf '%s\n' "$new_kind_schema" >"$dir_e/sdk/go/factschema/schema/incident_event.v1.schema.json"
+printf '%s\n' "$new_kind_schema" >"$dir_e/schema/incident_event.v1.schema.json"
 ( cd "$dir_e" && git add -A && env "${git_env[@]}" git commit -q -m "add new fact kind schema" )
 out_e="$(run_gate "$dir_e" 2>&1)" && rc_e=0 || rc_e=$?
 if [ "$rc_e" -eq 0 ]; then

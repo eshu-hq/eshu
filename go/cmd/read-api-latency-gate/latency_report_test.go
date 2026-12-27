@@ -62,7 +62,7 @@ func TestBuildLatencyReportIncludesColdAndWarmStats(t *testing.T) {
 		t.Errorf("Warm.StddevMS = %v, want > 0 for a non-constant sample set", r.Warm.StddevMS)
 	}
 
-	// Round-trips through JSON: the schema is what scripts/compare-backend-latency.sh reads.
+	// Round-trips through JSON: preserves the latency report schema for downstream readers.
 	data, err := json.Marshal(report)
 	if err != nil {
 		t.Fatalf("json.Marshal: %v", err)

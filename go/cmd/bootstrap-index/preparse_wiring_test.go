@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 )
 
 // bootstrapIndexPreparseSelectors pins how many selector structs with a
@@ -25,7 +25,7 @@ func TestBootstrapIndexSelectorCarriesPreparse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildBootstrapCollector() error = %v", err)
 	}
-	problems := checkPreparseWiring(deps.source.(*git.GitSource).Selector, bootstrapIndexPreparseSelectors)
+	problems := checkPreparseWiring(deps.source.(*githost.GitSource).Selector, bootstrapIndexPreparseSelectors)
 	if len(problems) > 0 {
 		t.Errorf("preparse wiring problems %v", problems)
 	}

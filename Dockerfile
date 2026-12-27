@@ -23,31 +23,28 @@ ARG ESHU_VERSION=dev
 # SOURCE_DATE_EPOCH. Unset must stay unset.
 ARG SOURCE_DATE_EPOCH
 
-# clang+lld for cross-compilation; xx-apk installs the target-arch sysroot.
-RUN apk add --no-cache git clang lld
-RUN xx-apk add --no-cache musl-dev gcc
+# git for module fetches; all 12 core binaries and mock targets compile pure-Go
+# with CGO_ENABLED=0 (tree-sitter/CGO parsing lives in collector-git-satellite).
+RUN apk add --no-cache git
 
 WORKDIR /build
 
 # Download modules natively (avoids QEMU + Go 1.26 TLS/crypto panics).
 COPY go/go.mod go/go.sum ./go/
-COPY sdk/go/collector/go.mod ./sdk/go/collector/
-COPY sdk/go/factschema/go.mod ./sdk/go/factschema/
 RUN cd go && GONOSUMDB='*' GONOSUMCHECK='*' go mod download
 
-# Copy Go source and local SDK modules referenced by go.mod replacements.
+# Copy Go source.
 COPY go/ ./go/
-COPY sdk/go/collector/ ./sdk/go/collector/
-COPY sdk/go/factschema/ ./sdk/go/factschema/
 
-# Build all Go binaries. xx-go sets GOARCH, CGO_ENABLED, and CC automatically
-# for the target platform. CGO is required for tree-sitter parser bindings.
+# Build all 12 Go binaries pure-Go (CGO_ENABLED=0). xx-go sets GOOS and GOARCH
+# for the target platform; tree-sitter/CGO parsing lives in the out-of-tree
+# eshu-collector-git satellite (collector-git-satellite stage below).
 # The eshu-api satellite repo owns the HTTP API server (api-satellite stage
 # below); go/cmd/core-api builds the headless eshu-core-api binary.
 RUN cd go \
-    && export CGO_ENABLED=1 \
+    && export CGO_ENABLED=0 \
     && export GOFLAGS="-buildvcs=false" \
-    && LDFLAGS="-s -w -buildid= -extldflags '-static' -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${ESHU_VERSION}" \
+    && LDFLAGS="-s -w -buildid= -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${ESHU_VERSION}" \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu ./cmd/eshu \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-ingester ./cmd/ingester \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-bootstrap-index ./cmd/bootstrap-index \
@@ -87,6 +84,15 @@ FROM ghcr.io/eshu-hq/eshu-mcp:0.3.0@sha256:02f166a064a50a009cf10fb3ea17c4a9b475b
 # GET /readyz; it has no /healthz.
 FROM ghcr.io/eshu-hq/eshu-api:sha-43c8420496463f3c0f896f86cb04b671a64eedf9@sha256:db6bb1615127e28efef6700fc4345542bd54b59aea676734c415c196f21d409b AS api-satellite
 
+# collector-git-satellite: the extracted Git repository parser/collector
+# satellite (#13355, Wave 3A). Core binaries (eshu-ingester,
+# eshu-bootstrap-index, eshu-collector-git) stay 100% pure-Go (CGO_ENABLED=0)
+# and invoke this digest-pinned satellite binary over collector-sdk/v1alpha4
+# NDJSON streaming at /usr/local/bin/eshu-collector-git-satellite (overridable
+# via ESHU_COLLECTOR_GIT_SATELLITE_BINARY). Like mcp-satellite and
+# api-satellite, this stage MUST stay before "Production stage".
+FROM ghcr.io/eshu-hq/eshu-collector-git:v0.1.0@sha256:726df0ab8b7ee773f1d0adc073ee8f20f8eba467bae5d027621254f135f85c91 AS collector-git-satellite
+
 # mock-oidc-idp: E2E-only synthetic OIDC IdP (issue #4971), built and shipped
 # as its own image, never as part of the product image below. A no-auth,
 # any-caller token-minting IdP must not ship inside the released Eshu image
@@ -107,9 +113,9 @@ FROM builder AS mock-oidc-builder
 # cross stage boundaries, and the builder stage no longer leaks it via ENV.
 ARG SOURCE_DATE_EPOCH
 RUN cd go \
-    && export CGO_ENABLED=1 \
+    && export CGO_ENABLED=0 \
     && export GOFLAGS="-buildvcs=false" \
-    && LDFLAGS="-s -w -buildid= -extldflags '-static' -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${ESHU_VERSION}" \
+    && LDFLAGS="-s -w -buildid= -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${ESHU_VERSION}" \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /mock-bin/eshu-mock-oidc-idp ./cmd/mock-oidc-idp
 
 FROM ${ESHU_ALPINE_IMAGE} AS mock-oidc-idp
@@ -146,9 +152,9 @@ CMD ["eshu-mock-oidc-idp"]
 FROM builder AS mock-github-builder
 ARG SOURCE_DATE_EPOCH
 RUN cd go \
-    && export CGO_ENABLED=1 \
+    && export CGO_ENABLED=0 \
     && export GOFLAGS="-buildvcs=false" \
-    && LDFLAGS="-s -w -buildid= -extldflags '-static' -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${ESHU_VERSION}" \
+    && LDFLAGS="-s -w -buildid= -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${ESHU_VERSION}" \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /mock-bin/eshu-mock-github ./cmd/mock-github
 
 FROM ${ESHU_ALPINE_IMAGE} AS mock-github
@@ -180,9 +186,9 @@ CMD ["eshu-mock-github"]
 FROM builder AS mock-saml-builder
 ARG SOURCE_DATE_EPOCH
 RUN cd go \
-    && export CGO_ENABLED=1 \
+    && export CGO_ENABLED=0 \
     && export GOFLAGS="-buildvcs=false" \
-    && LDFLAGS="-s -w -buildid= -extldflags '-static' -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${ESHU_VERSION}" \
+    && LDFLAGS="-s -w -buildid= -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${ESHU_VERSION}" \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /mock-bin/eshu-mock-saml-idp ./cmd/mock-saml-idp
 
 FROM ${ESHU_ALPINE_IMAGE} AS mock-saml-idp
@@ -256,6 +262,10 @@ COPY --from=mcp-satellite /eshu-mcp /usr/local/bin/eshu-mcp-server
 # path, so existing `eshu-api` commands keep resolving and boot standalone
 # without --core-base-url.
 COPY --from=api-satellite /eshu-api /usr/local/bin/eshu-api
+# Extracted Git repository parser/collector satellite (#13355, Wave 3A):
+# invoked by pure-Go eshu-ingester, eshu-bootstrap-index, and
+# eshu-collector-git over collector-sdk/v1alpha4 NDJSON streaming.
+COPY --from=collector-git-satellite /usr/local/bin/eshu-collector-git-satellite /usr/local/bin/eshu-collector-git-satellite
 # Release-image entrypoint (#11453, #13260): boots `eshu-api` standalone
 # and strips retired --core-base-url flags (ignoring ESHU_CORE_BASE_URL) so
 # legacy callers still boot cleanly; every other command execs untouched.

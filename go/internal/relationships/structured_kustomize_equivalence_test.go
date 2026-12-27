@@ -4,12 +4,11 @@
 package relationships
 
 import (
-	"os"
 	"path/filepath"
 	"sort"
 	"testing"
 
-	yamlparser "github.com/eshu-hq/eshu/go/internal/parser/yaml"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 // One kustomization carrying every entry shape that behaves differently:
@@ -57,15 +56,11 @@ images:
 func TestStructuredKustomizeCoversEveryRawValue(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
-	path := filepath.Join(dir, "kustomization.yaml")
-	if err := os.WriteFile(path, []byte(equivalenceKustomization), 0o600); err != nil {
-		t.Fatalf("write fixture: %v", err)
-	}
-	payload, err := yamlparser.Parse(path, false, yamlparser.Options{})
-	if err != nil {
-		t.Fatalf("parse fixture: %v", err)
-	}
+	payload := recorded.LoadFile(
+		t,
+		filepath.Join("testdata", "recorded", "structured_kustomize_equivalence.fixture.json"),
+		[]byte(equivalenceKustomization),
+	).Payload
 
 	// The catalog has to know the repositories every entry names, including the
 	// ones under the legacy `bases:` key. A value that matches nothing produces

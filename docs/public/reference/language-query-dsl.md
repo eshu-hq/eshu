@@ -435,8 +435,8 @@ When adding or promoting language-query support:
    backing, and deterministic no-provider proof.
 6. Update this page when accepted values, backing-store behavior, error
    semantics, truth ceilings, or HTTP/MCP parity changes.
-7. Run `scripts/verify-parser-relationship-kit.sh`, focused query tests, the
-   docs build, and `git diff --check`.
+7. Run `(cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..)`,
+   focused query tests, the docs build, and `git diff --check`.
 
 Guardrails:
 

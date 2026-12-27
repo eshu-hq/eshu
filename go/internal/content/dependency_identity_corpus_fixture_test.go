@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 // TestGoldenCorpusManifestFixturesGetSectionKeyedIdentity is the durable
@@ -82,8 +82,9 @@ func TestGoldenCorpusManifestFixturesGetSectionKeyedIdentity(t *testing.T) {
 	}
 }
 
-// parseCorpusManifestRows runs the real parser over one corpus fixture manifest
-// and returns its dependency Variable rows.
+// parseCorpusManifestRows loads the satellite-recorded parser output for one
+// corpus fixture manifest (verifying SHA-256 against the checked-in source
+// manifest) and returns its dependency Variable rows.
 func parseCorpusManifestRows(t *testing.T, manifest string) []map[string]any {
 	t.Helper()
 	_, thisFile, _, ok := runtime.Caller(0)
@@ -91,14 +92,21 @@ func parseCorpusManifestRows(t *testing.T, manifest string) []map[string]any {
 		t.Fatal("runtime.Caller failed")
 	}
 	root := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "tests", "fixtures", "ecosystems", "lib-common")
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v", err)
+	var fixtureFile string
+	switch manifest {
+	case "package.json":
+		fixtureFile = "lib_common_package_json.fixture.json"
+	case "composer.json":
+		fixtureFile = "lib_common_composer_json.fixture.json"
+	default:
+		t.Fatalf("unexpected corpus manifest %q", manifest)
 	}
-	payload, err := engine.ParsePath(root, filepath.Join(root, manifest), false, parser.Options{IndexSource: true})
-	if err != nil {
-		t.Fatalf("ParsePath(%s) error = %v", manifest, err)
-	}
+	loaded := recorded.LoadFileFromSource(
+		t,
+		filepath.Join("testdata", "recorded", fixtureFile),
+		filepath.Join(root, manifest),
+	)
+	payload := recorded.NormalizeGoTypes(loaded.Payload).(map[string]any)
 	rows, ok := payload["variables"].([]map[string]any)
 	if !ok || len(rows) == 0 {
 		t.Fatalf("%s produced no variable rows; the corpus fixture is not being parsed", manifest)

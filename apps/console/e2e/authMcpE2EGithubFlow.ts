@@ -413,7 +413,7 @@ export async function runShapeC(
     // not guarantee React has committed the allowedNav re-render on the very
     // next Playwright round trip.
     try {
-      await memberPage.waitForSelector('nav.sidebar a[aria-label="Admin"]', {
+      await memberPage.waitForSelector('nav.sidebar a[href="/admin"]', {
         timeout: 5000,
         state: "attached",
       });

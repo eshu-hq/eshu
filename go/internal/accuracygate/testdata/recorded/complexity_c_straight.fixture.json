@@ -1,0 +1,45 @@
+{
+  "schema_version": "1",
+  "language": "c",
+  "source_file": "straight.c",
+  "source_sha256": "f6022adddfa113b11d5501e8877d5adcf531b3325f99d3e565bb4bc9c8bdf2f9",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "265bd2ea6fca746cc1c7f01fa1387f5196e4f657a43c4ee9c3018835866b337a",
+  "payload": {
+    "classes": [],
+    "enums": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 7,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 1,
+        "lang": "c",
+        "line_number": 1,
+        "name": "straight"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "c",
+    "macros": [],
+    "path": "{{REPO_ROOT}}/straight.c",
+    "repo_path": "{{REPO_ROOT}}",
+    "structs": [],
+    "typedefs": [],
+    "unions": [],
+    "variables": []
+  }
+}

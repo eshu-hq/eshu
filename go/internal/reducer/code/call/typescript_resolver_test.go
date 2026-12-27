@@ -9,7 +9,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestExtractCodeCallRowsResolvesTypeScriptInterfaceTypedReceiver(t *testing.T) {
@@ -125,11 +124,8 @@ export function run(transport: Transport) {
 func parsedTypeScriptResolverPayload(t *testing.T, repoRoot string, filePath string) map[string]any {
 	t.Helper()
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
-	payload, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
+	engine := newRecordedParserEngine(t)
+	payload, err := engine.ParsePath(repoRoot, filePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", filePath, err)
 	}

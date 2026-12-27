@@ -1,0 +1,188 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "414ca864c29c61679dcd67ba2e030e4153d06c59aa2352fafdf8bdee6ac5a6da",
+  "files": {
+    "package.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "main"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "npm",
+        "name": "@acme/log",
+        "raw_name": "@acme/log"
+      },
+      "path": "{{REPO_ROOT}}/package.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "src/index.ts": {
+      "classes": [
+        {
+          "decorators": [],
+          "end_line": 4,
+          "export_name": "Logger",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "Logger",
+          "package_id": "@acme/log",
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 9,
+          "export_name": "default",
+          "lang": "typescript",
+          "line_number": 6,
+          "name": "Client",
+          "package_id": "@acme/log",
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 13,
+          "lang": "typescript",
+          "line_number": 11,
+          "name": "Hidden",
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 15,
+          "export_name": "Sub",
+          "lang": "typescript",
+          "line_number": 15,
+          "name": "Sub",
+          "package_id": "@acme/log",
+          "type_parameters": []
+        }
+      ],
+      "components": [],
+      "dead_code_file_root_kinds": [
+        "javascript.node_package_entrypoint"
+      ],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 5,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "constructor_call",
+          "full_name": "Logger",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "Logger"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Logger",
+          "decorators": [],
+          "end_line": 2,
+          "export_name": "Logger.create",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "create",
+          "package_id": "@acme/log",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "class_context": "Logger",
+          "decorators": [],
+          "end_line": 3,
+          "lang": "typescript",
+          "line_number": 3,
+          "name": "warn",
+          "parameter_count": 1,
+          "type_parameters": []
+        },
+        {
+          "class_context": "Client",
+          "decorators": [],
+          "end_line": 7,
+          "export_name": "default.connect",
+          "lang": "typescript",
+          "line_number": 7,
+          "name": "connect",
+          "package_id": "@acme/log",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "class_context": "Client",
+          "decorators": [],
+          "end_line": 8,
+          "lang": "typescript",
+          "line_number": 8,
+          "name": "send",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "class_context": "Hidden",
+          "decorators": [],
+          "end_line": 12,
+          "lang": "typescript",
+          "line_number": 12,
+          "name": "conceal",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "node_package_name": "@acme/log",
+      "path": "{{REPO_ROOT}}/src/index.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  }
+}

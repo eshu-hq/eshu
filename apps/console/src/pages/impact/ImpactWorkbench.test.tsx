@@ -101,7 +101,9 @@ describe("Impact workbench", () => {
   it("switches the graph to the deployment chain when a trace row is inspected", async () => {
     renderWorkbench("/impact?kind=service&target=checkout-service&tab=deployment");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Inspect checkout-events" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Inspect graph for checkout-events" }),
+    );
     expect(
       within(screen.getByRole("group", { name: "Graph mode" })).getByRole("button", {
         name: "Deployment chain",
@@ -119,7 +121,7 @@ describe("Impact workbench", () => {
       return panel;
     });
     expect(
-      within(inspector).getByRole("link", { name: "Open checkout-service in Graph Explorer" }),
+      within(inspector).getByRole("link", { name: "Open in Graph Explorer: checkout-service" }),
     ).toHaveAttribute("href", "/explorer?q=workload%3Acheckout-service");
     expect(
       within(inspector).getByRole("link", { name: "Investigate impact of checkout-service" }),
@@ -132,7 +134,7 @@ describe("Impact workbench", () => {
     const opaque = selectedPanel();
     expect(within(opaque).getByText("thing:opaque")).toBeInTheDocument();
     expect(
-      within(opaque).getByRole("link", { name: "Open opaque-node in Graph Explorer" }),
+      within(opaque).getByRole("link", { name: "Open in Graph Explorer: opaque-node" }),
     ).toBeInTheDocument();
     expect(
       within(opaque).queryByRole("link", { name: /Investigate impact/ }),
@@ -143,7 +145,7 @@ describe("Impact workbench", () => {
   it("makes affected rows actionable and expands code-surface symbols", async () => {
     renderWorkbench("/impact?kind=service&target=checkout-service");
 
-    const inspect = await screen.findByRole("button", { name: "Inspect payments-api on graph" });
+    const inspect = await screen.findByRole("button", { name: "Inspect graph for payments-api" });
     expect(
       screen.getByRole("link", { name: "Investigate impact of payments-api" }),
     ).toHaveAttribute("href", "/impact?kind=workload&target=payments-api");

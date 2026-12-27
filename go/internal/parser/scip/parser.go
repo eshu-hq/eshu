@@ -219,10 +219,14 @@ func definitionKind(symbol string, definition map[string]any) int32 {
 }
 
 func occurrenceLine(occurrence *scippb.Occurrence) int {
-	if len(occurrence.GetRange()) == 0 {
+	if occurrence == nil {
 		return 0
 	}
-	return int(occurrence.GetRange()[0]) + 1
+	r, ok := occurrence.SourceRange()
+	if !ok {
+		return 0
+	}
+	return int(r.Start.Line) + 1
 }
 
 var (

@@ -13,7 +13,10 @@ runtime endpoints), so each row anchors its budget on the corpus that collector
 actually ingests, expressed in the same claim / ingest / emit / project /
 wall-clock shape.
 
-Related: [Local Eshu Service Performance Envelope](../../public/reference/local-performance-envelope.md)
+Related: [Collector Performance Envelope (Public Reference)](../../public/reference/collector-performance-envelope.md)
+defines the conditional polling, generic scope-cursor, and live-infrastructure
+delta-intake contracts;
+[Local Eshu Service Performance Envelope](../../public/reference/local-performance-envelope.md)
 covers the laptop-scale query/start envelope and the dogfood tiers this page
 reuses; [Reducer Claim-Latency Gate](../../public/reference/reducer-claim-latency-gate.md) and
 [Cypher Performance](cypher-performance.md) own the downstream projection budget
@@ -182,6 +185,22 @@ but its full-corpus wall-clock is left as open evidence below.
 - **Dogfood tiers** (0-4) are defined in
   [Local Performance Envelope](../../public/reference/local-performance-envelope.md#dogfood-tiers) and
   reused here for corpus-size references.
+
+## Conditional Polling And Delta-Intake Contracts
+
+Non-Git satellite collectors can reduce upstream fetch cost and avoid redundant
+projection without modifying the emit budgets above by opting into the generic
+CAS-fenced scope-cursor contract (`collector_scope_cursors`,
+`extensionhost.HostScopeCursorKey`, and final-page `"cursor"` updates on
+`collector-sdk/v1alpha3`) and the bounded live-infrastructure delta contracts
+(`go/internal/coordinator/aws/freshness`,
+`go/internal/coordinator/gcp/freshness`, and
+`go/internal/coordinator/kubernetes/freshness`). Full wire bounds,
+`eshu_dp_collector_cursor_decisions_total` telemetry, the per-collector adoption
+table, and the out-of-tree satellite rollout checklist live in the public
+[Collector Performance Envelope](../../public/reference/collector-performance-envelope.md)
+reference; see also
+[Incremental Freshness Model](../../public/reference/incremental-freshness-model.md).
 
 ## Open Evidence
 

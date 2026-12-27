@@ -3,7 +3,7 @@ family_id: ref_overlay
 kind: config_key_divergence
 schema_version: 1.0.0
 read_surface: none
-payload_schema: sdk/go/factschema/schema/config_key_divergence.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/config_key_divergence.v1.schema.json
 payload_schema_registered: true
 producers:
     - git-core

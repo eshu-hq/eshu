@@ -56,7 +56,7 @@ var CodeownersFamilyDeclaration = contract.Declare(contract.Family{
 	TruthProfile:           "deterministic",
 	ProviderKeyIndependent: true,
 	Kinds: []contract.Kind{
-		{Kind: "codeowners.ownership", PayloadSchema: "sdk/go/factschema/schema/codeowners.ownership.v1.schema.json"},
+		{Kind: "codeowners.ownership", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/codeowners.ownership.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
 		{ID: "git-core", Repository: "eshu-hq/eshu", Path: "go/internal/collector/repo", AuthorityMode: "core_owned", Kinds: []string{"codeowners.ownership"}},

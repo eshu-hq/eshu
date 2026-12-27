@@ -7,7 +7,7 @@
 // kind's handlers actually read, derived from typed factschema.Decode* seams
 // across reducer, projector, query, loader, relationships, and replay
 // surfaces. Its gate fails when a handler reads a field no checked-in JSON
-// Schema (sdk/go/factschema/schema/*.json) declares — the reverse break the
+// Schema (github.com/eshu-hq/eshu-sdk/factschema/schema/*.json) declares — the reverse break the
 // forward-direction factschema-diff gate (issue #4569) cannot catch — and when
 // a new raw payload read appears on the loader/relationships/replay ratchet.
 //

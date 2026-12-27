@@ -57,23 +57,26 @@ fi
 # migrated aws_resource consumer reads resource.ResourceType (see
 # go/internal/reducer/aws_resource_materialization.go's cloudResourceNodeRow
 # and go/internal/reducer/aws_relationship_join.go's resource-uid helper).
-# Dropping it from the schema's properties+required arrays must fail the
-# gate and name the field, the fact kind, and at least one real handler file.
-schema_rel="sdk/go/factschema/schema/aws_resource.v1.schema.json"
-schema_path="${repo_root}/${schema_rel}"
-backup_path="${tmp_root}/aws_resource.v1.schema.json.bak"
-cp "$schema_path" "$backup_path"
-restore_schema() { cp "$backup_path" "$schema_path"; }
-trap 'restore_schema; rm -rf "$tmp_root"' EXIT
-
+# Copying the pinned eshu-sdk/factschema schema dir into a temp directory and
+# dropping resource_type there must fail the CLI gate and name the field, the
+# fact kind, and at least one real handler file — never mutating the read-only
+# Go module cache.
+factschema_mod_dir="$(cd "${repo_root}/go" && go list -mod=readonly -m -f '{{.Dir}}' github.com/eshu-hq/eshu-sdk/factschema)"
+tmp_schema_dir="${tmp_root}/schema"
+cp -R "${factschema_mod_dir}/schema" "$tmp_schema_dir"
+chmod -R u+w "$tmp_schema_dir"
+schema_path="${tmp_schema_dir}/aws_resource.v1.schema.json"
 broken_schema="${tmp_root}/aws_resource.v1.schema.broken.json"
 jq 'del(.properties.resource_type) | .required |= map(select(. != "resource_type"))' \
   <"$schema_path" >"$broken_schema"
-cp "$broken_schema" "$schema_path"
+mv "$broken_schema" "$schema_path"
 
 out_b_file="${tmp_root}/gate_output_b.txt"
-run_gate "$out_b_file"
-restore_schema
+rc=0
+(
+  cd "${repo_root}/go"
+  go run ./cmd/payload-usage-manifest -repo-root "$repo_root" -mode gate -schema-dir "$tmp_schema_dir" </dev/null
+) >"$out_b_file" 2>&1 || rc=$?
 
 b_ok=1
 if [ "$rc" -eq 0 ]; then
@@ -93,17 +96,6 @@ if [ "$b_ok" -eq 1 ]; then
 else
   cat "$out_b_file" >&2
   check "dropping a field a real handler reads fails and names handler + kind + field" 1
-fi
-
-# Restore is idempotent-safe: confirm the gate is green again after restore,
-# so this test does not leave the working tree in a broken state.
-out_b2_file="${tmp_root}/gate_output_b2.txt"
-run_gate "$out_b2_file"
-if [ "$rc" -eq 0 ]; then
-  check "schema restore leaves the gate green again" 0
-else
-  cat "$out_b2_file" >&2
-  check "schema restore leaves the gate green again" 1
 fi
 
 # --- (c) manifest generation is idempotent ---
@@ -138,7 +130,8 @@ for watched_path in \
   'go/internal/storage/postgres/**' \
   'go/internal/relationships/**' \
   'go/internal/replay/**' \
-  'sdk/go/factschema/**' \
+  'go/go.mod' \
+  'go/go.sum' \
   'go/internal/payloadusage/**' \
   'go/cmd/payload-usage-manifest/**'; do
   if ! rg -F -q -- "- ${watched_path}" "$fragment"; then

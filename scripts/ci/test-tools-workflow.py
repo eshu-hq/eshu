@@ -26,15 +26,11 @@ def workflow() -> dict[str, object]:
 # The ledger repin checklist is: these 6 container sites + ledger digest +
 # test hardcode + per-platform inventories.
 NEW_PIN_WORKFLOWS = (
-    "sdk-go.yml",
     "tagged-builds.yml",
     "verify-ci-gate-registry.yml",
 )
 
 NEW_PIN_JOBS = {
-    "sdk-go.yml#sdk-go-collector",
-    "sdk-go.yml#sdk-go-apicontract",
-    "sdk-go.yml#sdk-go-factschema",
     "tagged-builds.yml#tagged-builds",
     "verify-ci-gate-registry.yml#test-verify",
     "verify-ci-gate-registry.yml#verify",
@@ -119,10 +115,11 @@ class ToolsWorkflowTest(unittest.TestCase):
         for verifier in (
             "scripts/verify-edge-source-tool-coverage.sh",
             "scripts/verify-evidence-continuity.sh",
+            "scripts/ci/test-template-collector-caller.sh",
             "scripts/generate-contracttest.sh",
             "scripts/generate-fact-kind-registry.sh",
-            "scripts/verify-parser-relationship-kit.sh",
-            "scripts/verify-telemetry-coverage.sh",
+            "go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..",
+            "go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ..",
             "scripts/generate-operator-dashboard.sh",
             "scripts/verify-env-registry-doc.sh",
             "scripts/verify-cassette-author.sh",

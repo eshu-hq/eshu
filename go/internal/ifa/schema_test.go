@@ -16,7 +16,7 @@ func schemaBackedRegistry() map[string]facts.FactKindRegistryEntry {
 	return map[string]facts.FactKindRegistryEntry{
 		"aws_resource": {
 			Kind:          "aws_resource",
-			PayloadSchema: "sdk/go/factschema/schema/aws_resource.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_resource.v1.schema.json",
 		},
 		"aws_tag_observation": {
 			Kind:          "aws_tag_observation",

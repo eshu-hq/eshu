@@ -47,20 +47,21 @@ func withExecutionDeadline(ctx context.Context, deadline time.Time, usedMaxExec 
 	return context.WithDeadline(ctx, deadline)
 }
 
-// requestForWorkItemWithDeadline builds the satellite request for an
-// already-claimed work item with an explicit execution deadline. When a scope
-// query resolver is configured it delivers the run's requested_scope_set entry
-// on the claim (eshu-hq/eshu#9432); a resolver error fails the claim before
-// the satellite launches. Without a resolver the claim carries no scope
-// queries, byte-identical to the legacy shape old satellites read. A
-// configured derived target resolver adds the claim's target to its own config
-// clone under HostDerivedTargetKey; its errors classify the same way.
-func (s *Source) requestForWorkItemWithDeadline(ctx context.Context, item workflow.WorkItem, deadline time.Time) (Request, error) {
+// buildRequestWithDeadline builds the satellite request for an already-claimed
+// work item with an explicit execution deadline and resolves any host-owned
+// scope cursor state. When a scope query resolver is configured it delivers the
+// run's requested_scope_set entry on the claim (eshu-hq/eshu#9432); a resolver
+// error fails the claim before the satellite launches. Without a resolver the
+// claim carries no scope queries, byte-identical to the legacy shape old
+// satellites read. A configured derived target resolver adds the claim's target
+// to its own config clone under HostDerivedTargetKey; its errors classify the
+// same way.
+func (s *Source) buildRequestWithDeadline(ctx context.Context, item workflow.WorkItem, deadline time.Time) (Request, scopeCursorLookup, error) {
 	var transport collector.ResolvedScopeTransport
 	if s.scopeQueryResolver != nil {
 		resolved, err := s.scopeQueryResolver(ctx, item)
 		if err != nil {
-			return Request{}, fmt.Errorf("%w: %w", ErrScopeQueryResolve, err)
+			return Request{}, scopeCursorLookup{}, fmt.Errorf("%w: %w", ErrScopeQueryResolve, err)
 		}
 		transport = resolved
 	}
@@ -68,7 +69,7 @@ func (s *Source) requestForWorkItemWithDeadline(ctx context.Context, item workfl
 	if s.derivedTargetResolver != nil {
 		target, err := s.derivedTargetResolver(ctx, item)
 		if err != nil {
-			return Request{}, fmt.Errorf("%w: %w", ErrDerivedTargetResolve, err)
+			return Request{}, scopeCursorLookup{}, fmt.Errorf("%w: %w", ErrDerivedTargetResolve, err)
 		}
 		if target != nil {
 			if config == nil {
@@ -76,6 +77,16 @@ func (s *Source) requestForWorkItemWithDeadline(ctx context.Context, item workfl
 			}
 			config[HostDerivedTargetKey] = target
 		}
+	}
+	cursorLookup, cursorConfig, err := s.loadScopeCursor(ctx, item)
+	if err != nil {
+		return Request{}, scopeCursorLookup{}, err
+	}
+	if cursorConfig != nil {
+		if config == nil {
+			config = make(map[string]any, 1)
+		}
+		config[HostScopeCursorKey] = cursorConfig
 	}
 	return Request{
 		ProtocolVersion: s.contract.ProtocolVersion,
@@ -104,7 +115,7 @@ func (s *Source) requestForWorkItemWithDeadline(ctx context.Context, item workfl
 		},
 		Contract: s.contract,
 		Config:   config,
-	}, nil
+	}, cursorLookup, nil
 }
 
 func validateReturnedClaim(want sdkcollector.Claim, got sdkcollector.Claim) error {

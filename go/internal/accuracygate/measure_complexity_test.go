@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/accuracygate"
-	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 // complexityCase is one hand-counted cyclomatic-complexity expectation. A
@@ -119,12 +120,12 @@ func complexityScoredLanguages() map[string][]complexityCase {
 	}
 }
 
-// measureComplexity parses every fixture through the real engine and builds a
-// coverage Metric: a language is correct (scored) only when all of its cases
-// observe the hand-counted complexity. The per-language label records the
-// observed straight-line and branchy values so the published report shows
-// exactly what each language produced.
-func measureComplexity(t *testing.T, engine *parser.Engine) accuracygate.Metric {
+// measureComplexity loads every satellite-recorded fixture (verifying SHA-256
+// against its source) and builds a coverage Metric: a language is correct
+// (scored) only when all of its cases observe the hand-counted complexity. The
+// per-language label records the observed straight-line and branchy values so
+// the published report shows exactly what each language produced.
+func measureComplexity(t *testing.T) accuracygate.Metric {
 	t.Helper()
 
 	scored := complexityScoredLanguages()
@@ -137,7 +138,7 @@ func measureComplexity(t *testing.T, engine *parser.Engine) accuracygate.Metric 
 	labels := make(map[string]string, len(languages))
 	var correct []string
 	for _, language := range languages {
-		ok, detail := languageComputesRealComplexity(t, engine, scored[language])
+		ok, detail := languageComputesRealComplexity(t, scored[language])
 		labels[language] = detail
 		if ok {
 			correct = append(correct, language)
@@ -148,13 +149,13 @@ func measureComplexity(t *testing.T, engine *parser.Engine) accuracygate.Metric 
 
 // languageComputesRealComplexity reports whether every case for a language
 // observes its hand-counted complexity, plus a detail string for the report.
-func languageComputesRealComplexity(t *testing.T, engine *parser.Engine, cases []complexityCase) (bool, string) {
+func languageComputesRealComplexity(t *testing.T, cases []complexityCase) (bool, string) {
 	t.Helper()
 
 	allCorrect := true
 	parts := make([]string, 0, len(cases))
 	for _, complexityCase := range cases {
-		got, ok := observeComplexity(t, engine, complexityCase)
+		got, ok := observeComplexity(t, complexityCase)
 		parts = append(parts, fmt.Sprintf("%s=%d(want %d)", complexityCase.functionName, got, complexityCase.want))
 		if !ok || got != complexityCase.want {
 			allCorrect = false
@@ -167,19 +168,15 @@ func languageComputesRealComplexity(t *testing.T, engine *parser.Engine, cases [
 	return allCorrect, status + ":" + joinParts(parts)
 }
 
-// observeComplexity parses one fixture and returns the function's observed
-// cyclomatic complexity.
-func observeComplexity(t *testing.T, engine *parser.Engine, complexityCase complexityCase) (int, bool) {
+// observeComplexity loads one satellite-recorded fixture and returns the
+// function's observed cyclomatic complexity.
+func observeComplexity(t *testing.T, complexityCase complexityCase) (int, bool) {
 	t.Helper()
 
-	repoRoot := t.TempDir()
-	filePath := filepath.Join(repoRoot, complexityCase.fileName)
-	writeFixtureFile(t, filePath, complexityCase.source)
-
-	parsed, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
-	if err != nil {
-		t.Fatalf("ParsePath(%q) error = %v", complexityCase.fileName, err)
-	}
+	variant := strings.ToLower(strings.TrimSuffix(complexityCase.fileName, filepath.Ext(complexityCase.fileName)))
+	fixturePath := filepath.Join("testdata", "recorded", "complexity_"+complexityCase.language+"_"+variant+".fixture.json")
+	loaded := recorded.LoadFile(t, fixturePath, []byte(strings.TrimLeft(complexityCase.source, "\n")))
+	parsed := recorded.NormalizeGoTypes(loaded.Payload).(map[string]any)
 	functions, ok := parsed["functions"].([]map[string]any)
 	if !ok {
 		return 0, false

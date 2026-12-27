@@ -17,11 +17,11 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `cloudflare_access_app` | `collector-cloudflare` | `cloudflare/cloudflare_handle` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/cloudflare_access_app.v1.schema.json` |
-| `cloudflare_collection_warning` | `collector-cloudflare` | `cloudflare/cloudflare_handle` | `none` | `sdk/go/factschema/schema/cloudflare_collection_warning.v1.schema.json` |
-| `cloudflare_dns_record` | `collector-cloudflare` | `cloudflare/cloudflare_handle, dns/dns_handle_cloudflare` | `GET /api/v0/cloud/dns-records` | `sdk/go/factschema/schema/cloudflare_dns_record.v1.schema.json` |
-| `cloudflare_edge_rule` | `collector-cloudflare` | `cloudflare/cloudflare_handle` | `none` | `sdk/go/factschema/schema/cloudflare_edge_rule.v1.schema.json` |
-| `cloudflare_logpush_job` | `collector-cloudflare` | `cloudflare/cloudflare_handle` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/cloudflare_logpush_job.v1.schema.json` |
-| `cloudflare_waf_ruleset` | `collector-cloudflare` | `cloudflare/cloudflare_handle, internetexposure/indirect_exposure_cloudflare_waf` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/cloudflare_waf_ruleset.v1.schema.json` |
-| `cloudflare_zero_trust_tunnel` | `collector-cloudflare` | `cloudflare/cloudflare_handle` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/cloudflare_zero_trust_tunnel.v1.schema.json` |
-| `cloudflare_zone` | `collector-cloudflare` | `cloudflare/cloudflare_handle, dns/dns_handle_cloudflare` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/cloudflare_zone.v1.schema.json` |
+| `cloudflare_access_app` | `collector-cloudflare` | `cloudflare/cloudflare_handle` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_access_app.v1.schema.json` |
+| `cloudflare_collection_warning` | `collector-cloudflare` | `cloudflare/cloudflare_handle` | `none` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_collection_warning.v1.schema.json` |
+| `cloudflare_dns_record` | `collector-cloudflare` | `cloudflare/cloudflare_handle, dns/dns_handle_cloudflare` | `GET /api/v0/cloud/dns-records` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_dns_record.v1.schema.json` |
+| `cloudflare_edge_rule` | `collector-cloudflare` | `cloudflare/cloudflare_handle` | `none` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_edge_rule.v1.schema.json` |
+| `cloudflare_logpush_job` | `collector-cloudflare` | `cloudflare/cloudflare_handle` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_logpush_job.v1.schema.json` |
+| `cloudflare_waf_ruleset` | `collector-cloudflare` | `cloudflare/cloudflare_handle, internetexposure/indirect_exposure_cloudflare_waf` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_waf_ruleset.v1.schema.json` |
+| `cloudflare_zero_trust_tunnel` | `collector-cloudflare` | `cloudflare/cloudflare_handle` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_zero_trust_tunnel.v1.schema.json` |
+| `cloudflare_zone` | `collector-cloudflare` | `cloudflare/cloudflare_handle, dns/dns_handle_cloudflare` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_zone.v1.schema.json` |

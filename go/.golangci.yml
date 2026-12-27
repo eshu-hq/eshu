@@ -118,9 +118,10 @@ linters:
           deny:
             - pkg: github.com/eshu-hq/eshu/go/cmd
               desc: internal packages must not import cmd entrypoints; cmd wires internal, not the reverse
-        # #13355 Wave 0C: pure-Go core binaries and core runtime packages must
-        # not depend on internal/parser, tree-sitter, or git/repo collectors;
-        # shared contracts come from github.com/eshu-hq/eshu-sdk/parsercontract.
+        # #13355 Wave 3A: all 12 pure-Go core binaries, Git satellite host
+        # packages, and core runtime packages must not depend on
+        # internal/parser, tree-sitter, or legacy git/repo collectors; shared
+        # contracts come from github.com/eshu-hq/eshu-sdk/parsercontract.
         pure-go-core-no-parser-or-collector:
           files:
             - "!$test"
@@ -132,6 +133,13 @@ linters:
             - "**/cmd/bootstrap-data-plane/**"
             - "**/cmd/collector-component-extension/**"
             - "**/cmd/admin-status/**"
+            - "**/cmd/ingester/**"
+            - "**/cmd/bootstrap-index/**"
+            - "**/cmd/collector-git/**"
+            - "**/cmd/eshu/**"
+            - "**/internal/cli/localsupervisor/**"
+            - "**/internal/collector/gitsatellite/**"
+            - "**/internal/collector/githost/**"
             - "**/internal/reducer/**"
             - "**/internal/projector/**"
             - "**/internal/relationships/**"
@@ -143,7 +151,7 @@ linters:
               desc: pure-Go core packages must not import tree-sitter/CGO bindings (#13355)
             - pkg: github.com/eshu-hq/eshu/go/internal/collector/repo
               desc: pure-Go core packages must not import internal/collector/repo (#13355)
-            - pkg: github.com/eshu-hq/eshu/go/internal/collector/git
+            - pkg: github.com/eshu-hq/eshu/go/internal/collector/git/
               desc: pure-Go core packages must not import internal/collector/git (#13355)
     nolintlint:
       require-specific: true

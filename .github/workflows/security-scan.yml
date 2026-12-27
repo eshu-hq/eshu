@@ -85,7 +85,6 @@ jobs:
           filters: |
             go_security:
               - 'go/**'
-              - 'sdk/go/**'
               - '.github/workflows/security-scan.yml'
               - 'scripts/dev/precommit-go.sh'
               - 'scripts/lib/go-toolchain.sh'

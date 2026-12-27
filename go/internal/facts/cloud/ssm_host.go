@@ -84,12 +84,12 @@ var SSMHostFamilyDeclaration = contract.Declare(contract.Family{
 	Kinds: []contract.Kind{
 		{
 			Kind:          "aws_ssm_host_application",
-			PayloadSchema: "sdk/go/factschema/schema/aws_ssm_host_application.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_ssm_host_application.v1.schema.json",
 			ReadSurface:   "GET /api/v0/cloud/ssm-host-inventory",
 		},
 		{
 			Kind:          "aws_ssm_host_platform",
-			PayloadSchema: "sdk/go/factschema/schema/aws_ssm_host_platform.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_ssm_host_platform.v1.schema.json",
 			ReadSurface:   "GET /api/v0/cloud/ssm-host-inventory",
 		},
 	},

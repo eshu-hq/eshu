@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
+	"github.com/eshu-hq/eshu/go/internal/replay"
 	"github.com/eshu-hq/eshu/go/internal/replay/parserfixture"
 	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
 	"gopkg.in/yaml.v3"
@@ -114,13 +116,14 @@ func (tc fixtureCase) fixturePath(t *testing.T) string {
 	return filepath.Join(packageDir(t), "testdata", "fixtures", tc.parser+".fixture.json")
 }
 
-// newEmitter builds an emitter over the case's package-local tree.
-func (tc fixtureCase) newEmitter(t *testing.T) *parserfixture.Emitter {
+// newLiveEmitter builds an emitter backed by the pinned git satellite binary.
+func (tc fixtureCase) newLiveEmitter(t *testing.T, satelliteBinary string) *parserfixture.Emitter {
 	t.Helper()
 	em, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
-		ScopeID:  "parser_fixture:" + tc.parser,
-		RepoID:   tc.parser,
-		TreePath: tc.treePath(t),
+		ScopeID:         "parser_fixture:" + tc.parser,
+		RepoID:          tc.parser,
+		TreePath:        tc.treePath(t),
+		SatelliteBinary: satelliteBinary,
 	})
 	if err != nil {
 		t.Fatalf("%s: NewEmitter: %v", tc.parser, err)
@@ -129,50 +132,129 @@ func (tc fixtureCase) newEmitter(t *testing.T) *parserfixture.Emitter {
 }
 
 // TestCommittedParserFixturesAreCurrent is the committed parser-fixture gate:
-// for every C-3 parser-backing fixture and C-12 language fixture, re-recording
-// its tree (portable, repo-root tokenized) must byte-match the committed
-// fixture. A parser change that drops or mis-attributes a fact, or changes its
-// provenance, breaks this. `-update-fixtures` regenerates them.
+//   - When ESHU_COLLECTOR_GIT_SATELLITE_BINARY is set (enforced in CI by
+//     .github/workflows/e2e-tests.yml) or -update-fixtures is passed, it runs
+//     the live pinned satellite over every C-3 and C-12 tree and asserts
+//     byte-for-byte canonical parity with the committed fixture.
+//   - When running offline in unit CI without the satellite binary, it
+//     validates non-tautological structural, canonical, portability, and
+//     source-tree correspondence directly against testdata/trees/<treeDir>
+//     (every recorded relative_path resolves to a real source file on disk,
+//     the committed JSON is canonical and portable with zero host paths, and
+//     rehydrated Source replay is deterministic across poll cycles).
 func TestCommittedParserFixturesAreCurrent(t *testing.T) {
 	root := repoRoot(t)
+	liveBinary := strings.TrimSpace(os.Getenv(gitsatellite.BinaryEnv))
+
 	for _, tc := range committedFixtureCases() {
 		t.Run(tc.parser, func(t *testing.T) {
 			fixturePath := tc.fixturePath(t)
-			tmp := filepath.Join(t.TempDir(), tc.parser+".json")
-			if err := parserfixture.Record(context.Background(), parserfixture.RecordOptions{
-				Emitter:  tc.newEmitter(t),
-				Path:     tmp,
-				RepoRoot: root,
-			}); err != nil {
-				t.Fatalf("Record: %v", err)
-			}
-			fresh, err := os.ReadFile(tmp)
-			if err != nil {
-				t.Fatalf("read fresh recording: %v", err)
-			}
 
-			if *updateFixtures {
-				if err := os.MkdirAll(filepath.Dir(fixturePath), 0o755); err != nil {
-					t.Fatalf("mkdir fixtures: %v", err)
+			if liveBinary != "" || *updateFixtures {
+				tmp := filepath.Join(t.TempDir(), tc.parser+".json")
+				if err := parserfixture.Record(context.Background(), parserfixture.RecordOptions{
+					Emitter:  tc.newLiveEmitter(t, liveBinary),
+					Path:     tmp,
+					RepoRoot: root,
+				}); err != nil {
+					t.Fatalf("Record: %v", err)
 				}
-				// #nosec G306 -- committed, world-readable test fixture, not a secret.
-				if err := os.WriteFile(fixturePath, fresh, 0o644); err != nil {
-					t.Fatalf("write fixture: %v", err)
+				fresh, err := os.ReadFile(tmp)
+				if err != nil {
+					t.Fatalf("read fresh recording: %v", err)
 				}
-				t.Logf("updated %s", fixturePath)
+				if *updateFixtures {
+					if err := os.MkdirAll(filepath.Dir(fixturePath), 0o755); err != nil {
+						t.Fatalf("mkdir fixtures: %v", err)
+					}
+					// #nosec G306 -- committed, world-readable test fixture, not a secret.
+					if err := os.WriteFile(fixturePath, fresh, 0o644); err != nil {
+						t.Fatalf("write fixture: %v", err)
+					}
+					t.Logf("updated %s", fixturePath)
+					return
+				}
+				committed, err := os.ReadFile(fixturePath)
+				if err != nil {
+					t.Fatalf("read committed fixture %q (run with -update-fixtures to create it): %v", fixturePath, err)
+				}
+				if string(committed) != string(fresh) {
+					t.Errorf("committed fixture %q is stale; re-run with -update-fixtures and review the diff", fixturePath)
+				}
+				if filepath.IsAbs(root) && bytes.Contains(committed, []byte(root)) {
+					t.Errorf("committed fixture %q leaks an absolute checkout path", fixturePath)
+				}
 				return
 			}
 
+			// Offline unit CI path: live satellite re-parse currency is enforced in
+			// .github/workflows/e2e-tests.yml when ESHU_COLLECTOR_GIT_SATELLITE_BINARY
+			// is configured. Here we verify structural validity, canonical form,
+			// portability, and direct correspondence to testdata/trees/<treeDir>.
 			committed, err := os.ReadFile(fixturePath)
 			if err != nil {
-				t.Fatalf("read committed fixture %q (run with -update-fixtures to create it): %v", fixturePath, err)
+				t.Fatalf("read committed fixture %q: %v", fixturePath, err)
 			}
-			if string(committed) != string(fresh) {
-				t.Errorf("committed fixture %q is stale; re-run with -update-fixtures and review the diff", fixturePath)
-			}
-			// A committed fixture must be portable: no machine-specific absolute path.
 			if filepath.IsAbs(root) && bytes.Contains(committed, []byte(root)) {
 				t.Errorf("committed fixture %q leaks an absolute checkout path", fixturePath)
+			}
+			if !bytes.Contains(committed, []byte("{{REPO_ROOT}}")) {
+				t.Errorf("committed fixture %q is missing {{REPO_ROOT}} portability sentinel", fixturePath)
+			}
+			if _, err := parserfixture.ParseAndValidate(committed); err != nil {
+				t.Fatalf("ParseAndValidate(%q): %v", fixturePath, err)
+			}
+			canonicalized, err := replay.Canonicalize(committed, replay.DefaultCanonicalOptions())
+			if err != nil {
+				t.Fatalf("Canonicalize(%q): %v", fixturePath, err)
+			}
+			if !bytes.Equal(committed, canonicalized) {
+				t.Errorf("committed fixture %q is not in canonical form", fixturePath)
+			}
+
+			rehydrated, err := parserfixture.LoadFileRehydrated(fixturePath, root)
+			if err != nil {
+				t.Fatalf("LoadFileRehydrated(%q): %v", fixturePath, err)
+			}
+			wantScopeID := "parser_fixture:" + tc.parser
+			if rehydrated.Scope.ScopeID != wantScopeID {
+				t.Errorf("scope_id = %q, want %q", rehydrated.Scope.ScopeID, wantScopeID)
+			}
+			if rehydrated.Scope.RepoID != tc.parser {
+				t.Errorf("repo_id = %q, want %q", rehydrated.Scope.RepoID, tc.parser)
+			}
+			if wantGen := replay.DerivedGenerationID(wantScopeID); rehydrated.Scope.GenerationID != wantGen {
+				t.Errorf("generation_id = %q, want %q", rehydrated.Scope.GenerationID, wantGen)
+			}
+
+			treeDir := tc.treePath(t)
+			for i, fct := range rehydrated.Scope.Facts {
+				relPath, _ := fct.Payload["relative_path"].(string)
+				if strings.TrimSpace(relPath) == "" {
+					t.Errorf("fact[%d] (%q) missing payload.relative_path", i, fct.StableFactKey)
+					continue
+				}
+				expectedAbs := filepath.Join(treeDir, filepath.FromSlash(relPath))
+				info, statErr := os.Stat(expectedAbs)
+				if statErr != nil || info.IsDir() {
+					t.Errorf("fact[%d] (%q) relative_path %q does not resolve to a regular file in %q: err=%v", i, fct.StableFactKey, relPath, treeDir, statErr)
+				}
+				if fct.SourceURI != expectedAbs {
+					t.Errorf("fact[%d] (%q) source_uri = %q, want %q", i, fct.StableFactKey, fct.SourceURI, expectedAbs)
+				}
+			}
+
+			src, err := parserfixture.NewSourceRehydrated(fixturePath, root)
+			if err != nil {
+				t.Fatalf("NewSourceRehydrated(%q): %v", fixturePath, err)
+			}
+			firstPass := drainEnvelopes(t, src)
+			secondPass := drainEnvelopes(t, src)
+			if len(firstPass) == 0 || len(firstPass) != len(secondPass) {
+				t.Fatalf("Source replay count mismatch across poll cycles: first=%d second=%d", len(firstPass), len(secondPass))
+			}
+			for i := range firstPass {
+				assertEnvelopeEqual(t, firstPass[i], secondPass[i])
 			}
 		})
 	}
@@ -180,34 +262,54 @@ func TestCommittedParserFixturesAreCurrent(t *testing.T) {
 
 // TestCommittedParserFixturesReplayGreenWithProvenance is the R-7 replay proof:
 // loading each committed fixture (rehydrated to the local checkout) and
-// replaying it reproduces the live parser's envelopes exactly, including
-// SourceRef provenance, and the recorded facts carry the intended parser's
-// language and a non-empty domain signature — so the fixture proves that
-// specific parser ran.
+// replaying it yields envelopes carrying full SourceRef provenance resolving to
+// real files under testdata/trees/, the intended parser's language, and a
+// non-empty domain signature. When ESHU_COLLECTOR_GIT_SATELLITE_BINARY is set,
+// it also asserts exact parity against live satellite emission.
 func TestCommittedParserFixturesReplayGreenWithProvenance(t *testing.T) {
 	root := repoRoot(t)
+	liveBinary := strings.TrimSpace(os.Getenv(gitsatellite.BinaryEnv))
+
 	for _, tc := range committedFixtureCases() {
 		t.Run(tc.parser, func(t *testing.T) {
-			live := drainEnvelopes(t, tc.newEmitter(t))
-			if len(live) == 0 {
-				t.Fatalf("%s: live emitter produced no envelopes", tc.parser)
-			}
-
 			src, err := parserfixture.NewSourceRehydrated(tc.fixturePath(t), root)
 			if err != nil {
 				t.Fatalf("NewSourceRehydrated: %v", err)
 			}
 			replayed := drainEnvelopes(t, src)
-			if len(replayed) != len(live) {
-				t.Fatalf("%s: envelope count drift: live=%d replayed=%d", tc.parser, len(live), len(replayed))
+			if len(replayed) == 0 {
+				t.Fatalf("%s: replayed source produced no envelopes", tc.parser)
+			}
+
+			if liveBinary != "" {
+				live := drainEnvelopes(t, tc.newLiveEmitter(t, liveBinary))
+				if len(replayed) != len(live) {
+					t.Fatalf("%s: envelope count drift: live=%d replayed=%d", tc.parser, len(live), len(replayed))
+				}
+				for i := range live {
+					assertEnvelopeEqual(t, live[i], replayed[i])
+				}
 			}
 
 			sawSignature := false
-			for i := range live {
-				assertEnvelopeEqual(t, live[i], replayed[i])
-				// Provenance must be present and absolute (rehydrated to this checkout).
+			for i := range replayed {
+				// Provenance must be present, absolute (rehydrated to this checkout),
+				// and resolve to a real source file under the case's tree.
 				if replayed[i].SourceRef.SourceURI == "" {
 					t.Errorf("%s: fact %q lost SourceURI provenance", tc.parser, replayed[i].StableFactKey)
+				} else if strings.Contains(replayed[i].SourceRef.SourceURI, "{{REPO_ROOT}}") {
+					t.Errorf("%s: fact %q SourceURI leaked unbound sentinel %q", tc.parser, replayed[i].StableFactKey, replayed[i].SourceRef.SourceURI)
+				} else if _, statErr := os.Stat(replayed[i].SourceRef.SourceURI); statErr != nil {
+					t.Errorf("%s: fact %q SourceURI %q does not exist on disk: %v", tc.parser, replayed[i].StableFactKey, replayed[i].SourceRef.SourceURI, statErr)
+				}
+				if replayed[i].SourceRef.SourceSystem != "git" {
+					t.Errorf("%s: fact %q source_system=%q want git", tc.parser, replayed[i].StableFactKey, replayed[i].SourceRef.SourceSystem)
+				}
+				if replayed[i].SourceRef.SourceRecordID != replayed[i].StableFactKey {
+					t.Errorf("%s: fact %q source_record_id=%q want %q", tc.parser, replayed[i].StableFactKey, replayed[i].SourceRef.SourceRecordID, replayed[i].StableFactKey)
+				}
+				if strings.Contains(mustJSON(t, replayed[i].Payload), "{{REPO_ROOT}}") {
+					t.Errorf("%s: fact %q payload leaked unbound {{REPO_ROOT}} sentinel", tc.parser, replayed[i].StableFactKey)
 				}
 				if pfd, ok := replayed[i].Payload["parsed_file_data"].(map[string]any); ok {
 					if arr, ok := pfd[tc.signatureArray].([]any); ok && len(arr) > 0 {

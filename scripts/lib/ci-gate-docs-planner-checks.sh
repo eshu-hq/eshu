@@ -20,7 +20,6 @@ EOF
 		has "${build_fragment}" '  synchronize: true' &&
 		! has "${build_fragment}" '  paths_ignore:' &&
 		printf '%s\n' "${paths}" | rg -qFx '  - go/**' &&
-		printf '%s\n' "${paths}" | rg -qFx '  - sdk/go/**' &&
 		printf '%s\n' "${paths}" | rg -qFx "  - '!go/**/*_test.go'" &&
 		printf '%s\n' "${paths}" | rg -qFx "  - '!**/*.md'" &&
 		! printf '%s\n' "${paths}" | rg -qFx '  - docs/**' &&
@@ -30,7 +29,7 @@ EOF
 		[[ "${caller_if}" == "${expected_if}" ]]; then
 		ok 'build.yml docs-only PR filter is owned by the trusted planner and called from test.yml'
 	else
-		bad 'build.yml needs trusted fragment positive paths allowlist (go/**, sdk/go/**, !go/**/*_test.go, !**/*.md) and a planned callable caller'
+		bad 'build.yml needs trusted fragment positive paths allowlist (go/**, !go/**/*_test.go, !**/*.md) and a planned callable caller'
 	fi
 
 	# Both required Go status jobs must invoke the real assertion script with
@@ -162,7 +161,7 @@ run_docs_set_checks() {
 		ok 'all three code: filters negate nested markdown and the scoped JSON set'
 	fi
 	ok_all=1
-	for frag in bench.yml build.yml e2e-tests.yml live-backend-tests.yml sdk-go.yml; do
+	for frag in bench.yml build.yml e2e-tests.yml live-backend-tests.yml; do
 		if ! rg -qF -- "- '!**/*.md'" "${fragdir}/${frag}"; then
 			bad "${frag} fragment lacks the '!**/*.md' exclusion (#9200)"
 			ok_all=0

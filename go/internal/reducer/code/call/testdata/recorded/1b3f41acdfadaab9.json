@@ -1,0 +1,90 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "1b3f41acdfadaab9701600690f5f311517024fce6e934edcd7569713e157fdc7",
+  "files": {
+    "build-plugin/src/main/java/example/BootJar.java": {
+      "annotations": [],
+      "classes": [
+        {
+          "end_line": 13,
+          "lang": "java",
+          "line_number": 3,
+          "name": "BootJar"
+        },
+        {
+          "end_line": 12,
+          "implemented_interfaces": [
+            "Function"
+          ],
+          "lang": "java",
+          "line_number": 8,
+          "name": "ZipCompressionResolver"
+        }
+      ],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "argument_count": 1,
+          "argument_types": [
+            "FileCopyDetails"
+          ],
+          "class_context": "ZipCompressionResolver",
+          "enclosing_class_contexts": [
+            "ZipCompressionResolver",
+            "BootJar"
+          ],
+          "full_name": "resolveZipCompression",
+          "lang": "java",
+          "line_number": 10,
+          "name": "resolveZipCompression"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "BootJar",
+          "cyclomatic_complexity": 1,
+          "end_line": 6,
+          "lang": "java",
+          "line_number": 4,
+          "name": "resolveZipCompression",
+          "parameter_count": 1,
+          "parameter_types": [
+            "FileCopyDetails"
+          ]
+        },
+        {
+          "class_context": "ZipCompressionResolver",
+          "cyclomatic_complexity": 1,
+          "end_line": 11,
+          "lang": "java",
+          "line_number": 9,
+          "name": "apply",
+          "parameter_count": 1,
+          "parameter_types": [
+            "FileCopyDetails"
+          ]
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "java",
+      "package_name": "example",
+      "path": "{{REPO_ROOT}}/build-plugin/src/main/java/example/BootJar.java",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

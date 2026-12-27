@@ -16,7 +16,7 @@ import (
 // payload-usage manifest, derived from the typed factschema.Decode* calls in
 // factschema_decode.go, must never contain a used field this package's
 // reducer handlers read that the corresponding checked-in JSON Schema
-// (sdk/go/factschema/schema/*.json) does not declare. This is the reverse
+// (github.com/eshu-hq/eshu-sdk/factschema/schema/*.json) does not declare. This is the reverse
 // break the forward-direction factschema-diff gate (issue #4569) cannot
 // catch: a reducer that starts requiring a payload field no schema promises.
 //
