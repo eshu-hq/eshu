@@ -37,11 +37,11 @@ MCP `tools/call` latency and wire payload (`shape=structured`, `compact=true` vs
 | `find_dead_code` (`limit=25`) | `144ms` | `183ms` | `13,923` (`~3,480`) | `29,151` |
 | `detect_changes` (20-file `HEAD~1` diff, budget-trimmed) | — | `2,515ms` | `65,369` (`budget_cut=true`, `<= 64 KiB` cap) | `63,513` |
 
-Reproduce locally:
-
-```bash
-cd go && CGO_ENABLED=0 LOCALGRAPH_DOGFOOD_BENCH=1 go test -v -count=1 ./internal/localmcp -run 'TestDogfoodTier1Subtree|TestDogfoodEshuRepository'
-```
+Historical note: these measurements were collected against the temporary
+in-tree stdio MCP prototype before local SQLite MCP serving retired to the
+standalone `eshu-mcp` repository (`eshu-mcp --local-sqlite --transport stdio`).
+Reproduce local SQLite indexing directly with `eshu local index --worktree .`
+and stdio MCP tool timings against `eshu-mcp`.
 
 - **`eshu mcp start` owner default:** Selects `local_authoritative` when starting an ephemeral owner (so graph-backed MCP queries work immediately; `eshu index` keeps `local_lightweight`).
 - **`make prove` common-path budget:** For `scripts/dev/prove.sh` (Ifá contract-layer test, hermetic determinism/dead-letter mirrors, `ifa coverage` reconcile — excluding Layer 2 Docker matrix), measured `4s` x3 on Apple Silicon with warm Go cache (`max * 1.25`, operator-gated warning): the `make prove` credential-free common path stays under `5s`.

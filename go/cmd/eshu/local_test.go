@@ -6,14 +6,17 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 
 	"github.com/eshu-hq/eshu/go/internal/apicontract/resultshape"
-	"github.com/eshu-hq/eshu/go/internal/localmcp"
+	"github.com/eshu-hq/eshu/go/internal/localhooks"
 )
 
 func TestLocalCommandTreeAndFlagDefaults(t *testing.T) {
@@ -122,7 +125,7 @@ func TestLocalHooksInstallAndSnippetEndToEnd(t *testing.T) {
 		t.Fatalf("execLocalHooksInstall() error = %v", err)
 	}
 
-	var res localmcp.HookInstallResult
+	var res localhooks.HookInstallResult
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
 		t.Fatalf("Unmarshal hook result error = %v (output=%q)", err, out.String())
 	}
@@ -137,7 +140,7 @@ func TestLocalHooksInstallAndSnippetEndToEnd(t *testing.T) {
 	if err := execLocalHooksInstall(installCmd, nil); err != nil {
 		t.Fatalf("execLocalHooksInstall(--uninstall) error = %v", err)
 	}
-	var unRes localmcp.HookInstallResult
+	var unRes localhooks.HookInstallResult
 	if err := json.Unmarshal(out.Bytes(), &unRes); err != nil {
 		t.Fatalf("Unmarshal uninstall result error = %v", err)
 	}
@@ -153,7 +156,7 @@ func TestLocalHooksInstallAndSnippetEndToEnd(t *testing.T) {
 	snippetCmd.SetOut(&snippetOut)
 	t.Cleanup(func() {
 		snippetCmd.SetOut(nil)
-		_ = snippetCmd.Flags().Set("client", localmcp.ClientClaude)
+		_ = snippetCmd.Flags().Set("client", localhooks.ClientClaude)
 		_ = snippetCmd.Flags().Set("worktree", "")
 	})
 	if err := snippetCmd.Flags().Set("client", "codex"); err != nil {
@@ -218,7 +221,7 @@ func TestLocalIndexAndMCPRunnerDelegation(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_ = mcpCmd.Flags().Set("worktree", "")
-		_ = mcpCmd.Flags().Set("surface", string(localmcp.SurfaceCoreRouter))
+		_ = mcpCmd.Flags().Set("surface", string(SurfaceCoreRouter))
 		_ = mcpCmd.Flags().Set("shape", string(resultshape.Structured))
 		_ = mcpCmd.Flags().Set("compact", "true")
 		_ = mcpCmd.Flags().Set("auto-index", "true")
@@ -233,7 +236,7 @@ func TestLocalIndexAndMCPRunnerDelegation(t *testing.T) {
 	}
 	wantMCP := localMCPOptions{
 		Worktree:  "/tmp/wt",
-		Surface:   localmcp.SurfaceRouter,
+		Surface:   SurfaceRouter,
 		Shape:     resultshape.Dual,
 		Compact:   false,
 		AutoIndex: false,
@@ -247,4 +250,200 @@ func TestLocalIndexAndMCPRunnerDelegation(t *testing.T) {
 	if err := execLocalMCP(mcpCmd, nil); err == nil {
 		t.Fatal("execLocalMCP(invalid_surface) succeeded, want error")
 	}
+}
+
+func writeFakeMCPBinary(t *testing.T, script string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "fake-eshu-mcp")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake eshu-mcp binary: %v", err)
+	}
+	return path
+}
+
+func TestDefaultRunLocalMCPDelegatesArgsEnvAndStdio(t *testing.T) {
+	repo := t.TempDir()
+	initCmd := exec.Command("git", "init", repo)
+	if out, err := initCmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init failed: %v (%s)", err, string(out))
+	}
+	canonicalRepo, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		canonicalRepo = repo
+	}
+
+	argsFile := filepath.Join(t.TempDir(), "args.txt")
+	envFile := filepath.Join(t.TempDir(), "indexer.txt")
+	fakeBin := writeFakeMCPBinary(t, `#!/usr/bin/env sh
+set -eu
+printf '%s\n' "$@" > "$TEST_ARGS_FILE"
+printf '%s' "${ESHU_LOCAL_INDEXER_BIN:-}" > "$TEST_ENV_FILE"
+cat
+printf 'fake-stderr-line\n' >&2
+`)
+
+	t.Setenv("ESHU_MCP_BIN", fakeBin)
+	t.Setenv("ESHU_LOCAL_INDEXER_BIN", "")
+	t.Setenv("TEST_ARGS_FILE", argsFile)
+	t.Setenv("TEST_ENV_FILE", envFile)
+
+	cmd := &cobra.Command{}
+	var stdout, stderr bytes.Buffer
+	cmd.SetIn(strings.NewReader("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n"))
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+
+	err = defaultRunLocalMCP(cmd, localMCPOptions{
+		Worktree:  repo,
+		Surface:   SurfaceRouter,
+		Shape:     resultshape.Dual,
+		Compact:   false,
+		AutoIndex: false,
+	})
+	if err != nil {
+		t.Fatalf("defaultRunLocalMCP() error = %v", err)
+	}
+
+	rawArgs, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatalf("read captured args: %v", err)
+	}
+	gotArgs := strings.Split(strings.TrimSuffix(string(rawArgs), "\n"), "\n")
+	wantArgs := []string{
+		"--local-sqlite",
+		"--transport", "stdio",
+		"--worktree", canonicalRepo,
+		"--surface", "router",
+		"--shape", "dual",
+		"--compact=false",
+		"--auto-index=false",
+	}
+	if strings.Join(gotArgs, "|") != strings.Join(wantArgs, "|") {
+		t.Fatalf("forwarded args =\n  %q\nwant:\n  %q", gotArgs, wantArgs)
+	}
+
+	rawIndexer, err := os.ReadFile(envFile)
+	if err != nil {
+		t.Fatalf("read captured ESHU_LOCAL_INDEXER_BIN: %v", err)
+	}
+	wantExe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable(): %v", err)
+	}
+	if string(rawIndexer) != wantExe {
+		t.Errorf("ESHU_LOCAL_INDEXER_BIN = %q, want current executable %q", string(rawIndexer), wantExe)
+	}
+
+	if stdout.String() != "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n" {
+		t.Errorf("stdout = %q, want echoed stdin frame only", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "fake-stderr-line") {
+		t.Errorf("stderr = %q, want child stderr forwarded", stderr.String())
+	}
+}
+
+func TestDefaultRunLocalMCPPreservesExplicitIndexerBin(t *testing.T) {
+	envFile := filepath.Join(t.TempDir(), "indexer.txt")
+	fakeBin := writeFakeMCPBinary(t, `#!/usr/bin/env sh
+set -eu
+printf '%s' "${ESHU_LOCAL_INDEXER_BIN:-}" > "$TEST_ENV_FILE"
+`)
+	t.Setenv("ESHU_MCP_BIN", fakeBin)
+	t.Setenv("ESHU_LOCAL_INDEXER_BIN", "/custom/bin/eshu")
+	t.Setenv("TEST_ENV_FILE", envFile)
+
+	cmd := &cobra.Command{}
+	var stdout, stderr bytes.Buffer
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+
+	if err := defaultRunLocalMCP(cmd, localMCPOptions{
+		Worktree:  t.TempDir(),
+		Surface:   SurfaceCoreRouter,
+		Shape:     resultshape.Structured,
+		Compact:   true,
+		AutoIndex: true,
+	}); err != nil {
+		t.Fatalf("defaultRunLocalMCP() error = %v", err)
+	}
+	rawIndexer, err := os.ReadFile(envFile)
+	if err != nil {
+		t.Fatalf("read captured ESHU_LOCAL_INDEXER_BIN: %v", err)
+	}
+	if string(rawIndexer) != "/custom/bin/eshu" {
+		t.Errorf("ESHU_LOCAL_INDEXER_BIN = %q, want /custom/bin/eshu", string(rawIndexer))
+	}
+}
+
+func TestDefaultRunLocalMCPPropagatesExitCodeAndUpgradeHint(t *testing.T) {
+	t.Run("non-zero exit code", func(t *testing.T) {
+		fakeBin := writeFakeMCPBinary(t, "#!/usr/bin/env sh\nexit 7\n")
+		t.Setenv("ESHU_MCP_BIN", fakeBin)
+
+		cmd := &cobra.Command{}
+		var out, errBuf bytes.Buffer
+		cmd.SetIn(strings.NewReader(""))
+		cmd.SetOut(&out)
+		cmd.SetErr(&errBuf)
+
+		err := defaultRunLocalMCP(cmd, localMCPOptions{
+			Worktree:  t.TempDir(),
+			Surface:   SurfaceCoreRouter,
+			Shape:     resultshape.Structured,
+			Compact:   true,
+			AutoIndex: true,
+		})
+		if err == nil {
+			t.Fatal("defaultRunLocalMCP() succeeded on exit 7, want error")
+		}
+		var coded interface{ ExitCode() int }
+		if !errors.As(err, &coded) {
+			t.Fatalf("error %T (%v) does not implement ExitCode()", err, err)
+		}
+		if coded.ExitCode() != 7 {
+			t.Errorf("ExitCode() = %d, want 7", coded.ExitCode())
+		}
+		if out.Len() != 0 {
+			t.Errorf("stdout = %q, want empty stdout on error", out.String())
+		}
+	})
+
+	t.Run("old eshu-mcp rejecting --local-sqlite", func(t *testing.T) {
+		fakeBin := writeFakeMCPBinary(t, `#!/usr/bin/env sh
+first="${1:-}"
+name="${first#--}"
+name="${name#-}"
+echo "flag provided but not defined: -$name" >&2
+exit 2
+`)
+		t.Setenv("ESHU_MCP_BIN", fakeBin)
+
+		cmd := &cobra.Command{}
+		var out, errBuf bytes.Buffer
+		cmd.SetIn(strings.NewReader(""))
+		cmd.SetOut(&out)
+		cmd.SetErr(&errBuf)
+
+		err := defaultRunLocalMCP(cmd, localMCPOptions{
+			Worktree:  t.TempDir(),
+			Surface:   SurfaceCoreRouter,
+			Shape:     resultshape.Structured,
+			Compact:   true,
+			AutoIndex: true,
+		})
+		if err == nil {
+			t.Fatal("defaultRunLocalMCP() succeeded when --local-sqlite rejected, want error")
+		}
+		var coded interface{ ExitCode() int }
+		if !errors.As(err, &coded) || coded.ExitCode() != 2 {
+			t.Fatalf("error = %v, want ExitCode() == 2", err)
+		}
+		if !strings.Contains(strings.ToLower(err.Error()), "upgrade") || !strings.Contains(err.Error(), "--local-sqlite") {
+			t.Errorf("error = %q, want upgrade guidance mentioning --local-sqlite", err.Error())
+		}
+		if out.Len() != 0 {
+			t.Errorf("stdout = %q, want empty stdout on error", out.String())
+		}
+	})
 }

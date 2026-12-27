@@ -11,8 +11,36 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/eshu-hq/eshu/go/internal/apicontract/resultshape"
-	"github.com/eshu-hq/eshu/go/internal/localmcp"
+	"github.com/eshu-hq/eshu/go/internal/localhooks"
 )
+
+// Surface selects which tools eshu-mcp advertises in local SQLite stdio mode.
+type Surface string
+
+const (
+	// SurfaceCoreRouter advertises the high-signal coding-agent tools plus the
+	// find_tool/call_tool router (default).
+	SurfaceCoreRouter Surface = "core_router"
+	// SurfaceRouter advertises only find_tool and call_tool.
+	SurfaceRouter Surface = "router"
+	// SurfaceFull advertises all local domain tools plus find_tool and call_tool.
+	SurfaceFull Surface = "full"
+)
+
+// ParseSurface validates and normalizes a local MCP surface name. An empty
+// value defaults to SurfaceCoreRouter.
+func ParseSurface(raw string) (Surface, error) {
+	switch Surface(strings.ToLower(strings.TrimSpace(raw))) {
+	case "", SurfaceCoreRouter:
+		return SurfaceCoreRouter, nil
+	case SurfaceRouter:
+		return SurfaceRouter, nil
+	case SurfaceFull:
+		return SurfaceFull, nil
+	default:
+		return "", fmt.Errorf("unknown local MCP surface %q (want core_router, router, or full)", raw)
+	}
+}
 
 type localIndexOptions struct {
 	Worktree string
@@ -23,14 +51,14 @@ type localIndexOptions struct {
 
 type localMCPOptions struct {
 	Worktree  string
-	Surface   localmcp.Surface
+	Surface   Surface
 	Shape     resultshape.Mode
 	Compact   bool
 	AutoIndex bool
 }
 
-// Package-level injectable runners bound by Wave 2 to *localgraph.Store,
-// *localgraphquery.Service, and *localmcp.Server.
+// Package-level injectable runners bound to *localgraph.Store for indexing and
+// the eshu-mcp stdio delegation bridge for MCP serving.
 var (
 	runLocalIndex = defaultRunLocalIndex
 	runLocalMCP   = defaultRunLocalMCP
@@ -64,7 +92,7 @@ hook automation for single-machine and coding-agent workflows.
 		RunE:  execLocalMCP,
 	}
 	mcpCmd.Flags().String("worktree", "", "Git worktree or directory root to serve (defaults to current working directory)")
-	mcpCmd.Flags().String("surface", string(localmcp.SurfaceCoreRouter), "MCP tool surface: core_router, router, or full")
+	mcpCmd.Flags().String("surface", string(SurfaceCoreRouter), "MCP tool surface: core_router, router, or full")
 	mcpCmd.Flags().String("shape", string(resultshape.Structured), "MCP tool result shape: structured or dual")
 	mcpCmd.Flags().Bool("compact", true, "Emit terse single-line text summaries and compact JSON")
 	mcpCmd.Flags().Bool("auto-index", true, "Refresh the local SQLite index automatically before answering tool calls")
@@ -94,7 +122,7 @@ hook automation for single-machine and coding-agent workflows.
 		Short: "Print a zero-Docker stdio MCP client configuration snippet",
 		RunE:  execLocalHooksSnippet,
 	}
-	hooksSnippetCmd.Flags().String("client", localmcp.ClientClaude, "Target client format: claude, codex, or antigravity")
+	hooksSnippetCmd.Flags().String("client", localhooks.ClientClaude, "Target client format: claude, codex, or antigravity")
 	hooksSnippetCmd.Flags().String("worktree", "", "Git worktree root passed to --worktree in the generated snippet")
 	hooksCmd.AddCommand(hooksSnippetCmd)
 }
@@ -139,7 +167,7 @@ func execLocalMCP(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	surface, err := localmcp.ParseSurface(rawSurface)
+	surface, err := ParseSurface(rawSurface)
 	if err != nil {
 		return err
 	}
@@ -205,17 +233,17 @@ func execLocalHooksInstall(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	hookOpts := localmcp.HookOptions{
+	hookOpts := localhooks.HookOptions{
 		DryRun:                dryRun,
 		Sync:                  syncMode,
 		Binary:                binary,
 		AllowExternalHooksDir: allowExternal,
 	}
-	var result localmcp.HookInstallResult
+	var result localhooks.HookInstallResult
 	if uninstall {
-		result, err = localmcp.UninstallHooksWithOptions(worktree, hookOpts)
+		result, err = localhooks.UninstallHooksWithOptions(worktree, hookOpts)
 	} else {
-		result, err = localmcp.InstallHooks(worktree, hookOpts)
+		result, err = localhooks.InstallHooks(worktree, hookOpts)
 	}
 	if err != nil {
 		return err
@@ -239,7 +267,7 @@ func execLocalHooksSnippet(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	snippet, err := localmcp.ClientSnippet(client, worktree)
+	snippet, err := localhooks.ClientSnippet(client, worktree)
 	if err != nil {
 		return err
 	}
