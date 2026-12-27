@@ -4,6 +4,9 @@
 package toolcatalog
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"reflect"
 	"regexp"
@@ -94,10 +97,16 @@ func TestResolveHostedCodeGraphTools(t *testing.T) {
 		t.Fatalf("entries() error = %v", err)
 	}
 
+	// Source: eshu-mcp@8568ee6 contracts/tool-registry/v1/tool_definitions.json
+	// (git blob 71b75ee3f8140b6fa0e307df2024e255c7c10369). Pinning description
+	// and canonical input_schema SHA-256 digests catches any transcription or
+	// bound drift in tools.generated.json.
 	cases := []struct {
-		name     string
-		route    string
-		bodyKeys []string
+		name             string
+		route            string
+		bodyKeys         []string
+		wantDescSHA256   string
+		wantSchemaSHA256 string
 	}{
 		{
 			name:  "detect_changes",
@@ -114,6 +123,8 @@ func TestResolveHostedCodeGraphTools(t *testing.T) {
 				"repo_id",
 				"staged",
 			},
+			wantDescSHA256:   "873b2175034fbacde6fbf863a61926d60894d22487d4413c78d5da22dc013e4c",
+			wantSchemaSHA256: "3e1bb677b70c2d134553960a6e1dbd8641cf7a0c5db0de08eec47460dd8c91d3",
 		},
 		{
 			name:  "get_repo_map",
@@ -124,6 +135,8 @@ func TestResolveHostedCodeGraphTools(t *testing.T) {
 				"max_hubs",
 				"repo_id",
 			},
+			wantDescSHA256:   "531959831ba30b78d21944b76e131b55725cb81f9cc06827234b40066e51a810",
+			wantSchemaSHA256: "687dc1256f050a321c9d3ce3e0a938061f651058fd8c9f440f40b2a2efab2b7d",
 		},
 	}
 
@@ -134,6 +147,13 @@ func TestResolveHostedCodeGraphTools(t *testing.T) {
 		}
 		if got := entry.Method + " " + entry.Path; got != tc.route {
 			t.Errorf("tool %s route = %q, want %q", tc.name, got, tc.route)
+		}
+		descSum := sha256.Sum256([]byte(entry.Description))
+		if got := hex.EncodeToString(descSum[:]); got != tc.wantDescSHA256 {
+			t.Errorf("tool %s description sha256 = %s, want %s", tc.name, got, tc.wantDescSHA256)
+		}
+		if got := canonicalJSONSHA256(t, entry.InputSchema); got != tc.wantSchemaSHA256 {
+			t.Errorf("tool %s canonical input_schema sha256 = %s, want %s", tc.name, got, tc.wantSchemaSHA256)
 		}
 		gotKeys := make([]string, 0, len(entry.BodyKeys))
 		for _, bk := range entry.BodyKeys {
@@ -160,4 +180,20 @@ func TestResolveHostedCodeGraphTools(t *testing.T) {
 			t.Errorf("tool %s input_schema required = %v, want [repo_id]", tc.name, schema.Required)
 		}
 	}
+}
+
+func canonicalJSONSHA256(t *testing.T, raw json.RawMessage) string {
+	t.Helper()
+	var parsed any
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		t.Fatalf("unmarshal input_schema: %v", err)
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(parsed); err != nil {
+		t.Fatalf("encode canonical input_schema: %v", err)
+	}
+	sum := sha256.Sum256(bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
+	return hex.EncodeToString(sum[:])
 }
