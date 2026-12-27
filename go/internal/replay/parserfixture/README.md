@@ -5,40 +5,42 @@ provenance, for the offline replay tier (R-7, epic #4102 Phase 2).
 
 ## Purpose
 
-Parsers turn source files into `map[string]any` payloads; the Git collector's
-fact-emission seam wraps each parsed file into a durable `facts.Envelope` with
-provenance (`SourceRef.SourceURI` = the file path, a stable fact key, and a
-source-record id). This flavor records those real envelopes over a source tree
-and replays them credential-free, so a parser-fact provenance regression (a
-dropped or changed `SourceURI`/`SourceRecordID`/line ref) is detectable by an
-offline gate without running the parser or shipping a source tree.
+Parsers in the out-of-tree `eshu-collector-git-satellite` binary turn source
+files into `map[string]any` payloads wrapped in durable `"file"` fact envelopes
+with provenance (`SourceRef.SourceURI` = the file path, a stable fact key, and
+a source-record id). This flavor records those canonical envelopes over a source
+tree and replays them credential-free, so a parser-fact provenance regression
+(a dropped or changed `SourceURI`/`SourceRecordID`/line ref) is detectable by an
+offline gate without running the satellite or shipping a source tree.
 
 It is a sibling of `replay/cassette` (which records live-collector facts). The
 two share the canonical serialization core in `replay` (`Canonicalize`).
 
 ## The seam recorded at
 
-The flavor records at the genuine production parser-to-envelope seam, not a
-re-implementation:
+The flavor stays pure Go in core (no `internal/parser`, `collector/repo/git`,
+tree-sitter, or CGO imports) and records at the pinned satellite subprocess
+seam:
 
 ```
-parser.Engine.ParsePath(tree, file, ...)   // real parser -> map[string]any payload
-   -> collector.ParserFileFactEnvelope(...) // real "file" fact envelope + provenance
-        (thin export over the Git collector's unexported fileFactEnvelope)
+eshu-collector-git-satellite record -tree <absTree> -repo-id <repoID> -scope-id <scopeID>
+   -> canonical parserfixture JSON on stdout (real parser + real file-fact envelope seam)
+   -> parserfixture.Emitter decodes/validates and materializes []facts.Envelope
 ```
 
-`collector.ParserFileFactEnvelope` is the exported entry point added for this
-flavor; it delegates to the same `fileFactEnvelope` the streaming Git fact
-builder uses, so the recorded envelope's `FactID` (from `facts.StableID`),
-`StableFactKey` (`file:<repoID>:<relativePath>`), and full `SourceRef` are
-production-faithful.
+`Emitter` resolves the satellite binary via `EmitterOptions.SatelliteBinary`,
+falling back to `gitsatellite.ResolveBinaryPath(os.Getenv)`. When the binary is
+missing or exits non-zero, `Emitter.Next` fails closed with a wrapped error
+naming `ESHU_COLLECTOR_GIT_SATELLITE_BINARY`.
 
 ## Pieces
 
-- `Emitter` (`emitter.go`) — record side. Walks the tree in sorted order, runs
-  the real parser on each registry-recognized file, and yields the real file
-  fact envelopes as one `collector.CollectedGeneration`. Reads local files only;
-  no network, no credentials.
+- `Emitter` (`emitter.go`) — record side. Normalizes `TreePath` to an absolute
+  path, runs `eshu-collector-git-satellite record -tree ...` as a subprocess,
+  validates the emitted canonical fixture JSON, and yields the file fact
+  envelopes as one `collector.CollectedGeneration` (honoring custom
+  `GenerationID` or deriving `replay.DerivedGenerationID(ScopeID)`). Reads local
+  files via the satellite only; no network, no credentials.
 - `Record` (`recorder.go`) — drains an `Emitter` and writes a canonical fixture.
   Re-recording the same tree is byte-identical (canonical determinism).
 - `Source` (`source.go`) — replay side. Loads a fixture and reproduces the same
@@ -88,7 +90,7 @@ Recordings driven over an absolute tree are therefore machine-specific. A
 committed fixture must instead be portable: record with `RecordOptions.RepoRoot`
 so the repository root is tokenized to `{{REPO_ROOT}}`, and replay it with
 `NewSourceRehydrated(path, repoRoot)` so the sentinel binds back to the local
-checkout and the envelopes match the live parser byte-for-byte. A temp-dir
+checkout and the envelopes match the live satellite byte-for-byte. A temp-dir
 recording (no `RepoRoot`) keeps absolute paths and replays through `NewSource`.
 
 ## Committed fixtures (C-3, #4175; C-12, #4365)
@@ -110,35 +112,45 @@ visibility-only `json` and `sql` rows in the language parser scoreboard.
 `committed_fixtures_test.go` is the proof gate (`proof_gate: parserfixture-tests`
 in the manifest):
 
-- `TestCommittedParserFixturesAreCurrent` re-records each tree with the live
-  parser and asserts it byte-matches the committed fixture, so a parser change
-  that drops or mis-attributes a fact shows up as a fixture diff in CI.
+- `TestCommittedParserFixturesAreCurrent` verifies every committed fixture is
+  portable, rehydrates cleanly, and matches canonical `Record` output; when
+  `ESHU_COLLECTOR_GIT_SATELLITE_BINARY` is set (or `-update-fixtures` is
+  passed), it re-records every tree with the live satellite and asserts
+  byte-for-byte parity.
 - `TestCommittedParserFixturesReplayGreenWithProvenance` replays each committed
   fixture (rehydrated) and asserts the envelopes + `SourceRef` provenance match
-  the live parser and that the intended parser's domain extraction ran.
+  the emitter, resolve to real source files under `testdata/trees/`, and carry
+  the intended parser's language and non-empty domain signature.
 - `TestLedgerCasesMatchSpec` fails if the parser-backing ledger gains or loses a
   parser without a matching C-3 fixture, keeping that denominator at 100%.
 
-Regenerate after a deliberate parser change, then review the diff:
+Regenerate after a deliberate satellite parser change, then review the diff:
 
 ```bash
-cd go && go test ./internal/replay/parserfixture/ -update-fixtures -count=1
+cd go && ESHU_COLLECTOR_GIT_SATELLITE_BINARY=/path/to/eshu-collector-git-satellite \
+  go test ./internal/replay/parserfixture/ -update-fixtures -count=1
 ```
 
 ## R-5 integration status
 
 R-7 ships with its own offline round-trip + provenance-regression Go test
 (`acceptance_test.go`, `provenance_test.go`) — that is the load-bearing offline
-gate for this flavor. The R-5 offline replay tier (#4107) is not yet on `main`,
-so this package is intentionally NOT coupled to it. The clean seam for R-5 to
-exercise these fixtures is `parserfixture.Source` (a `replay.Source`) plus
-`parserfixture.NewSource(path)`; when R-5 lands, a thin adapter registers the
-parser fixtures into that tier with no change to this package's contract. A
-committed, portable fixture exposes `parserfixture.NewSourceRehydrated(path,
-repoRoot)` for the same purpose.
+gate for this flavor. The clean seam for offline replay tiers to exercise these
+fixtures is `parserfixture.Source` (a `replay.Source`) plus
+`parserfixture.NewSource(path)` and `parserfixture.NewSourceRehydrated(path,
+repoRoot)`.
 
 ## Validate
 
+Hermetic pure-Go run (stub helper-process satellite, zero CGO):
+
 ```bash
-cd go && go test ./internal/replay/parserfixture/... -count=1
+cd go && CGO_ENABLED=0 go test ./internal/replay/parserfixture/... -count=1
+```
+
+Live pinned satellite parity run:
+
+```bash
+cd go && ESHU_COLLECTOR_GIT_SATELLITE_BINARY=/path/to/eshu-collector-git-satellite \
+  CGO_ENABLED=0 go test ./internal/replay/parserfixture/... -count=1
 ```

@@ -86,11 +86,12 @@ func drainEnvelopes(t *testing.T, src collector.Source) []facts.Envelope {
 func TestRecordReplayRoundTripPreservesEnvelopesAndProvenance(t *testing.T) {
 	for _, tc := range demoCases() {
 		t.Run(tc.name, func(t *testing.T) {
-			// Record side: run the real parser + the real envelope emission seam.
+			// Record side: invoke the configured satellite binary (or hermetic stub).
 			emitter, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
-				ScopeID:  tc.scopeID,
-				RepoID:   tc.repoID,
-				TreePath: tc.treePath,
+				ScopeID:         tc.scopeID,
+				RepoID:          tc.repoID,
+				TreePath:        tc.treePath,
+				SatelliteBinary: testSatelliteBinary(t),
 			})
 			if err != nil {
 				t.Fatalf("NewEmitter: %v", err)

@@ -163,7 +163,7 @@ results are derived from the inputs rather than written by hand. See
 - `ifa-dead-letter-matrix` (blocking): Drives a deliberately malformed Odù cassette at 1, 2, and 4 workers and fails if the dead-letter row set ever differs.
 - `ifa-fault-injection` (blocking): Verifies Ifá's fault-injection matrix recovers deterministically from injected failures across graph-write families. Live cells need Docker and a toolchain.
 - `ifa-static-mirror` (blocking): Runs the three Ifa static mirrors and the Neo4j wiring guard so a stale hand-kept copy or a NornicDB rewire fails closed.
-- `parserfixture-tests` (blocking): Replays recorded parser fixtures against the real parser to prove its output stays deterministic.
+- `parserfixture-tests` (blocking): Verifies parserfixture contracts and committed fixtures hermetically in unit CI; live pinned satellite currency runs in e2e-tests.yml.
 - `replay-tier` (blocking): Replays recorded ingest/projector cassettes offline and checks the results match the real Neo4j backend.
 
 ### Truth: Does the whole system produce the known right answer? (7 gates)
