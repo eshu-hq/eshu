@@ -25,14 +25,13 @@ the `gotypecheck` subpackage), per-scope exact dead-code certification
 normalized `file_exactness`, `exactness_blockers`, and `symbol_roots` tables,
 and cross-file incremental upsert/retract logic.
 Read-only query handlers live in `eshu-mcp` (retired from core in `#13403`).
-External `eshu-mcp` readers must tolerate schema version 2 (coordination
-NOT_CHECKED out-of-repo).
+External `eshu-mcp` readers must tolerate schema version 2.
 
 ## Dependencies
 
 Standard library, `github.com/ncruces/go-sqlite3/driver`,
 `google.golang.org/protobuf` (`encoding/protowire` SCIP wire decoder),
-`golang.org/x/tools` (`go/packages`, `go/ssa`, `callgraph/{cha,rta}` via the
+`golang.org/x/tools` (`go/packages`, `go/ssa`, `callgraph/rta` via the
 `gotypecheck` subpackage), and
 `go/internal/eshulocal` under `CGO_ENABLED=0`. Under `//go:build cgo`, directly
 binds `github.com/tree-sitter/go-tree-sitter` and the grammar packages already
@@ -50,8 +49,11 @@ duration in milliseconds), each `IngestSCIP` pass (`localgraph.scip.ingest`:
 documents, covered files, edges written, unmatched symbols, tool name, index
 SHA-256, duration), each `AnalyzeGo` pass
 (`localgraph.gotypecheck.complete`: covered and SCIP-preserved files, edges
-written, blockers, roots, module errors, duration), degraded post-index
-type-checks (`localgraph.gotypecheck.degraded`), and each `EvaluateDeadCode`
+written, blockers, roots, module errors, `timed_out_modules`,
+`rta_skipped_unseeded`, duration), per-module timeout warnings
+(`localgraph.gotypecheck.module_timeout`: module, phase, elapsed_ms), degraded
+post-index type-checks (`localgraph.gotypecheck.degraded`), and each
+`EvaluateDeadCode`
 pass (`localgraph.deadcode.evaluate`: scope, truth level, certification, dead
 and test-only counts, blockers, truncation, duration). Tracks in-process
 atomic counters on `Store` (index runs, file counts, `SQLITE_BUSY` retries,
@@ -128,8 +130,9 @@ counters, and dead-code evaluation/exact/dead counters).
   exclusively by `Store.AnalyzeGo`; heuristic and SCIP paths never emit
   `compiler_go` or `IMPLEMENTS`.
 - Subpackages: `gotypecheck` owns module discovery, `go/types` edge and
-  `IMPLEMENTS` extraction, hybrid RTA/CHA dispatch, AST blocker scanning, and
-  framework root hints; `exactdeadcode` owns Go root classification, two-pass
+  `IMPLEMENTS` extraction, combined SSA/RTA + workspace-only `go/types`
+  interface dispatch, AST blocker scanning, and framework/error-type root hints;
+  `exactdeadcode` owns Go root classification, two-pass
   reachability (`live`, `test_only_consumers`, `unused`), and the single
   fail-closed `CertifyScope` exactness predicate.
 

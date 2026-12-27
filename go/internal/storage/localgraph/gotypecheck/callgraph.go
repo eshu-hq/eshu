@@ -107,6 +107,9 @@ func extractRTACallGraphEdges(
 	}
 	realRuntimeTypes := collectRealRuntimeTypes(res)
 	for fn := range res.Reachable {
+		if !isAnalyzableRTACaller(fn) {
+			continue
+		}
 		if uid, _, ok := resolveSSAFunction(prog.Fset, fn, resolver); ok {
 			result.coveredUIDs[uid] = struct{}{}
 		}
@@ -302,6 +305,13 @@ func resolveSSAFunctionCached(
 	return uid, relPath, ok
 }
 
+func isAnalyzableRTACaller(fn *ssa.Function) bool {
+	if fn == nil {
+		return false
+	}
+	return fn.Synthetic == "" || fn.Synthetic == "package initializer" || fn.Origin() != nil
+}
+
 func collectEdgesFromCallGraph(
 	ctx context.Context,
 	prog *ssa.Program,
@@ -319,7 +329,7 @@ func collectEdgesFromCallGraph(
 		if callerFn == nil || node == nil || len(node.Out) == 0 {
 			continue
 		}
-		if callerFn.Synthetic != "" && callerFn.Synthetic != "package initializer" {
+		if !isAnalyzableRTACaller(callerFn) {
 			continue
 		}
 		// Resolve non-initializer caller ONCE before scanning node.Out: skips
@@ -367,7 +377,7 @@ func unwrapCalleeTargets(node *callgraph.Node, depth int) []*ssa.Function {
 		return nil
 	}
 	fn := node.Func
-	if fn.Synthetic == "" {
+	if fn.Synthetic == "" || fn.Origin() != nil {
 		return []*ssa.Function{fn}
 	}
 	var out []*ssa.Function

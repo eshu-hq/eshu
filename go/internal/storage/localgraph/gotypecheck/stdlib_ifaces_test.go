@@ -119,6 +119,69 @@ func main() {
 	}
 }
 
+// TestGenericErrorTypeExportedMethodsNotReportedDead proves P1-1:
+// generic concrete workspace error types (e.g. type gerr[T any]) receive
+// error-type exported-method and builtin error roots so Error()/Unwrap() are
+// never certified dead under exactdeadcode, while unexported methods stay dead.
+func TestGenericErrorTypeExportedMethodsNotReportedDead(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+
+	writeFiles(t, dir, map[string]string{
+		"go.mod": "module example.com/genericerr\n\ngo 1.24\n",
+		"main.go": `package main
+
+type gerr[T any] struct {
+	val   T
+	cause error
+}
+
+func (e *gerr[T]) Error() string  { return "generic" }
+func (e *gerr[T]) Unwrap() error  { return e.cause }
+func (e *gerr[T]) deadHelper()    {}
+
+func makeGenericErr() error {
+	return &gerr[int]{val: 1}
+}
+
+func main() {
+	_ = makeGenericErr()
+}
+`,
+	})
+
+	res, err := Analyze(context.Background(), Options{
+		WorktreeRoot: dir,
+		IncludeTests: true,
+	})
+	if err != nil {
+		t.Fatalf("Analyze returned error: %v", err)
+	}
+	if len(res.Blockers) != 0 {
+		t.Fatalf("expected 0 blockers, got %+v", res.Blockers)
+	}
+	if !hasRoot(res.Roots, "main.go:method:gerr.Error", "framework_callback_roots", "go.stdlib_or_external_interface_method") {
+		t.Errorf("missing error.Error root for generic error type gerr; roots=%+v", res.Roots)
+	}
+	if !hasRoot(res.Roots, "main.go:method:gerr.Unwrap", "framework_callback_roots", "go.error_type_exported_method") {
+		t.Errorf("missing go.error_type_exported_method root for generic gerr.Unwrap; roots=%+v", res.Roots)
+	}
+
+	snap := buildExactDeadCodeSnapshotForTest(t, dir, res)
+	report := exactdeadcode.Evaluate(snap, exactdeadcode.Options{})
+	if report.Truth.Level != exactdeadcode.TruthExact {
+		t.Fatalf("Truth.Level = %q (blockers=%+v), want exact", report.Truth.Level, report.Analysis.ObservedBlockers)
+	}
+	var deadUIDs []string
+	for _, d := range report.Dead {
+		deadUIDs = append(deadUIDs, d.UID)
+	}
+	wantDead := []string{"main.go:method:gerr.deadHelper"}
+	if !slices.Equal(deadUIDs, wantDead) {
+		t.Fatalf("exact dead UIDs = %v, want %v", deadUIDs, wantDead)
+	}
+}
+
 func TestSynthesizedNonErrorStdlibInterfaces(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

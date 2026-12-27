@@ -39,6 +39,7 @@ func extractImplementsAndExternalRoots(
 	resolver *nodeResolver,
 ) ([]workspaceConcreteType, []Edge, []RootHint, error) {
 	concretes, wsIfaces, extIfaces, errIface := collectTypesForImplements(pkgs, resolver)
+	genericInsts := collectGenericInstantiations(pkgs)
 	var edges []Edge
 	var roots []RootHint
 
@@ -46,47 +47,47 @@ func extractImplementsAndExternalRoots(
 		if err := ctx.Err(); err != nil {
 			return nil, nil, nil, fmt.Errorf("extract implements canceled: %w", err)
 		}
-		if c.isGeneric || len(c.methodSet) == 0 {
+		if len(c.methodSet) == 0 {
 			continue
 		}
 
+		insts := genericInsts[c.named]
+
 		// Arbiter Fork B.1: Every exported method of a workspace concrete type
-		// implementing builtin error becomes a RootHint so stdlib/third-party
-		// anonymous-interface assertions on errors (Unwrap, Is, As, Timeout,
-		// Temporary, GRPCStatus, Cause, etc.) never produce false dead positives.
-		// Unexported methods stay precise.
-		if errIface != nil && (types.Implements(c.named, errIface) || types.Implements(c.ptrType, errIface)) {
+		// implementing builtin error (including generic error types) becomes a
+		// RootHint so stdlib/third-party anonymous-interface assertions on
+		// errors (Unwrap, Is, As, Timeout, Temporary, GRPCStatus, Cause, etc.)
+		// never produce false dead positives. Unexported methods stay precise.
+		if errIface != nil && concreteSatisfiesInterface(c, errIface, insts) {
 			roots = append(roots, collectErrorTypeExportedMethodRoots(c, resolver)...)
 		}
 
-		for _, wsIface := range wsIfaces {
-			if !hasAllMethodNames(c.methodSet, wsIface.iface) {
-				continue
-			}
-			if types.Implements(c.named, wsIface.iface) || types.Implements(c.ptrType, wsIface.iface) {
-				edges = append(edges, Edge{
-					SourceUID:  c.uid,
-					TargetUID:  wsIface.uid,
-					EdgeKind:   EdgeKindImplements,
-					SourcePath: c.path,
-					TargetPath: wsIface.path,
-					Line:       c.line,
-				})
+		if !c.isGeneric {
+			for _, wsIface := range wsIfaces {
+				if !hasAllMethodNames(c.methodSet, wsIface.iface) {
+					continue
+				}
+				if types.Implements(c.named, wsIface.iface) || types.Implements(c.ptrType, wsIface.iface) {
+					edges = append(edges, Edge{
+						SourceUID:  c.uid,
+						TargetUID:  wsIface.uid,
+						EdgeKind:   EdgeKindImplements,
+						SourcePath: c.path,
+						TargetPath: wsIface.path,
+						Line:       c.line,
+					})
+				}
 			}
 		}
 
 		for _, extIface := range extIfaces {
-			if !hasAllMethodNames(c.methodSet, extIface.iface) {
-				continue
-			}
-			if !types.Implements(c.named, extIface.iface) && !types.Implements(c.ptrType, extIface.iface) {
+			if !concreteSatisfiesInterface(c, extIface.iface, insts) {
 				continue
 			}
 			for i := 0; i < extIface.iface.NumMethods(); i++ {
 				m := extIface.iface.Method(i)
-				obj, _, _ := types.LookupFieldOrMethod(c.named, true, c.pkg, m.Name())
-				implFn, ok := obj.(*types.Func)
-				if !ok {
+				implFn := lookupConcreteMethod(c, m.Name())
+				if implFn == nil {
 					continue
 				}
 				uid, relPath, resolved := resolver.resolveFunc(c.fset, implFn)

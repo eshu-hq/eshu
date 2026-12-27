@@ -32,8 +32,9 @@ type goCommitResult struct {
 	implements    int
 }
 
-// AnalyzeGo runs pure-Go compiler-exact Go analysis (go/types plus hybrid
-// RTA/CHA) over the indexed worktree strictly outside SQLite transactions,
+// AnalyzeGo runs pure-Go compiler-exact Go analysis (go/types plus combined
+// SSA/RTA and workspace-only interface dispatch) over the indexed worktree
+// strictly outside SQLite transactions,
 // then atomically commits compiler_go edges, file_exactness coverage,
 // exactness blockers, and symbol roots with in-transaction content-hash
 // verification. Fresh SCIP coverage and edges are never clobbered or

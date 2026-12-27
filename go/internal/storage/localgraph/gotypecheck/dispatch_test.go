@@ -6,6 +6,8 @@ package gotypecheck
 import (
 	"context"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/localgraph/exactdeadcode"
 )
 
 // TestWorkspaceInterfaceDispatchSoundness proves C-P1:
@@ -131,6 +133,72 @@ func WirePredicate() bool {
 	// Same-signature unreferenced function must NOT get a spurious CHA CALLS edge.
 	if hasAnyIncomingEdgeKind(res.Edges, "lib.go:function:deadSameSignature", EdgeKindCalls) {
 		t.Errorf("deadSameSignature received spurious CALLS edge (CHA signature bleed); edges=%+v", res.Edges)
+	}
+}
+
+// TestGenericFunctionsInMainBinaryPreserveInterfaceDispatch proves P0-1:
+// generic functions instantiated inside a package main binary (including deep
+// generic call chains and type-parameter receivers) must emit interface
+// dispatch edges to concrete targets so exactdeadcode never falsely certifies
+// reachable implementations as dead.
+func TestGenericFunctionsInMainBinaryPreserveInterfaceDispatch(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+
+	writeFiles(t, dir, map[string]string{
+		"go.mod": "module example.com/genericmain\n\ngo 1.24\n",
+		"main.go": `package main
+
+type greeter interface {
+	greet() string
+}
+
+type english struct{}
+
+func (english) greet() string { return "hi" }
+
+type spanish struct{}
+
+func (spanish) greet() string { return "hola" }
+
+func d[T any](g greeter) string { return g.greet() }
+func c[T any](g greeter) string { return d[T](g) }
+func b[T any](g greeter) string { return c[T](g) }
+func a[T any](g greeter) string { return b[T](g) }
+
+func runTP[G greeter](g G) string { return g.greet() }
+
+func main() {
+	_ = a[int](english{})
+	_ = runTP(spanish{})
+}
+`,
+	})
+
+	res, err := Analyze(context.Background(), Options{
+		WorktreeRoot: dir,
+		IncludeTests: true,
+	})
+	if err != nil {
+		t.Fatalf("Analyze returned error: %v", err)
+	}
+	if len(res.Blockers) != 0 {
+		t.Fatalf("expected 0 blockers, got %+v", res.Blockers)
+	}
+	if !hasEdge(res.Edges, "main.go:function:d", "main.go:method:english.greet", EdgeKindCalls) {
+		t.Errorf("missing CALLS edge d -> english.greet; edges=%+v", res.Edges)
+	}
+	if !hasEdge(res.Edges, "main.go:function:runTP", "main.go:method:spanish.greet", EdgeKindCalls) {
+		t.Errorf("missing CALLS edge runTP -> spanish.greet; edges=%+v", res.Edges)
+	}
+
+	snap := buildExactDeadCodeSnapshotForTest(t, dir, res)
+	report := exactdeadcode.Evaluate(snap, exactdeadcode.Options{})
+	if report.Truth.Level != exactdeadcode.TruthExact {
+		t.Fatalf("Truth.Level = %q (blockers=%+v), want exact", report.Truth.Level, report.Analysis.ObservedBlockers)
+	}
+	if len(report.Dead) != 0 {
+		t.Fatalf("expected 0 dead symbols in generic main binary, got %+v", report.Dead)
 	}
 }
 

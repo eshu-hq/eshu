@@ -48,9 +48,9 @@ const (
 	ResolutionRepoUniqueName  = "repo_unique_name"
 	ResolutionSCIP            = "scip"
 	// ResolutionCompilerGo tags edges committed by Store.AnalyzeGo from
-	// go/types + hybrid RTA/CHA analysis. It is a localgraph-only
-	// extension of the ADR #2222 set (Arbiter Fork 1) and is never
-	// emitted by hosted reducer, cypher storage, or query paths.
+	// go/types + combined SSA/RTA + workspace-only interface dispatch. It is a
+	// localgraph-only extension of the ADR #2222 set (Arbiter Fork 1) and is
+	// never emitted by hosted reducer, cypher storage, or query paths.
 	ResolutionCompilerGo = "compiler_go"
 )
 
