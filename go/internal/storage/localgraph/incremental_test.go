@@ -23,7 +23,7 @@ type graphSnapshot struct {
 func snapshotStore(t *testing.T, s *Store) graphSnapshot {
 	t.Helper()
 	ctx := context.Background()
-	wid := s.WorktreeID()
+	wid := testWorktreeID(s)
 
 	queryLines := func(q string, cols int) []string {
 		rows, err := s.reader.QueryContext(ctx, q, wid)
@@ -138,13 +138,13 @@ func Entry() int {
 	}
 
 	// Verify cross-file caller edge Entry -> Compute exists.
-	computeRecs, _, err := incStore.FindSymbols(ctx, SymbolQuery{Symbol: "Compute"})
+	computeRecs, err := testFindSymbols(ctx, incStore, "Compute", "")
 	if err != nil || len(computeRecs) != 1 {
 		t.Fatalf("expected 1 Compute symbol, got %d (err=%v)", len(computeRecs), err)
 	}
-	callers, totalCallers, err := incStore.GetCallers(ctx, computeRecs[0].UID, 3, 10, 0)
-	if err != nil || totalCallers != 2 {
-		t.Fatalf("expected 2 callers of Compute (Entry + Run), got %d (err=%v, hits=%+v)", totalCallers, err, callers)
+	callers, err := testGetCallers(ctx, incStore, computeRecs[0].UID, 3)
+	if err != nil || len(callers) != 2 {
+		t.Fatalf("expected 2 callers of Compute (Entry + Run), got %d (err=%v, hits=%+v)", len(callers), err, callers)
 	}
 
 	// Step 2: Edit ONLY callee.go (shift Compute lines & add ExtraHelper).
@@ -179,9 +179,9 @@ func (w *Worker) Run() int {
 		t.Fatalf("expected >=2 affected caller files (callee + unchanged caller), got %d", stats2.AffectedFiles)
 	}
 
-	callersAfterEdit, totalAfterEdit, err := incStore.GetCallers(ctx, computeRecs[0].UID, 3, 10, 0)
-	if err != nil || totalAfterEdit != 2 {
-		t.Fatalf("cross-file caller lost after callee edit: total=%d err=%v hits=%+v", totalAfterEdit, err, callersAfterEdit)
+	callersAfterEdit, err := testGetCallers(ctx, incStore, computeRecs[0].UID, 3)
+	if err != nil || len(callersAfterEdit) != 2 {
+		t.Fatalf("cross-file caller lost after callee edit: total=%d err=%v hits=%+v", len(callersAfterEdit), err, callersAfterEdit)
 	}
 	assertEquivalenceWithColdIndex(t, repoDir, incStore)
 
@@ -267,21 +267,21 @@ func CallUnique() {
 	}
 
 	// Ambiguous py/caller.py -> shared_fn() MUST emit 0 CALLS edges.
-	runAmbig, _, err := store.FindSymbols(ctx, SymbolQuery{Symbol: "run_ambig"})
+	runAmbig, err := testFindSymbols(ctx, store, "run_ambig", "")
 	if err != nil || len(runAmbig) != 1 {
 		t.Fatalf("find run_ambig: len=%d err=%v", len(runAmbig), err)
 	}
-	callees, total, err := store.GetCallees(ctx, runAmbig[0].UID, 2, 10, 0)
-	if err != nil || total != 0 || len(callees) != 0 {
-		t.Fatalf("ambiguous call must emit 0 edges, got total=%d hits=%+v err=%v", total, callees, err)
+	callees, err := testGetCallees(ctx, store, runAmbig[0].UID, 2)
+	if err != nil || len(callees) != 0 {
+		t.Fatalf("ambiguous call must emit 0 edges, got hits=%+v err=%v", callees, err)
 	}
 
 	// Explicit import_binding a.Dup() MUST resolve unambiguously to pkg/a/a.go:function:Dup.
-	callExplicit, _, err := store.FindSymbols(ctx, SymbolQuery{Symbol: "CallExplicit"})
+	callExplicit, err := testFindSymbols(ctx, store, "CallExplicit", "")
 	if err != nil || len(callExplicit) != 1 {
 		t.Fatalf("find CallExplicit: len=%d err=%v", len(callExplicit), err)
 	}
-	explicitCallees, _, err := store.GetCallees(ctx, callExplicit[0].UID, 1, 10, 0)
+	explicitCallees, err := testGetCallees(ctx, store, callExplicit[0].UID, 1)
 	if err != nil || len(explicitCallees) != 1 {
 		t.Fatalf("expected 1 callee for a.Dup(), got %+v err=%v", explicitCallees, err)
 	}
@@ -290,11 +290,11 @@ func CallUnique() {
 	}
 
 	// Incremental ambiguity: adding another UniqueTarget() MUST drop the repo_unique_name edge!
-	callUnique, _, err := store.FindSymbols(ctx, SymbolQuery{Symbol: "CallUnique"})
+	callUnique, err := testFindSymbols(ctx, store, "CallUnique", "")
 	if err != nil || len(callUnique) != 1 {
 		t.Fatalf("find CallUnique: %v", err)
 	}
-	before, _, err := store.GetCallees(ctx, callUnique[0].UID, 1, 10, 0)
+	before, err := testGetCallees(ctx, store, callUnique[0].UID, 1)
 	if err != nil || len(before) != 1 || before[0].ResolutionMethod != ResolutionRepoUniqueName {
 		t.Fatalf("expected 1 repo_unique_name callee before dup, got %+v err=%v", before, err)
 	}
@@ -305,9 +305,9 @@ func UniqueTarget() {}
 	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir}); err != nil {
 		t.Fatalf("re-index after adding duplicate: %v", err)
 	}
-	after, totalAfter, err := store.GetCallees(ctx, callUnique[0].UID, 1, 10, 0)
-	if err != nil || totalAfter != 0 || len(after) != 0 {
-		t.Fatalf("expected 0 callees after UniqueTarget became ambiguous, got total=%d hits=%+v err=%v", totalAfter, after, err)
+	after, err := testGetCallees(ctx, store, callUnique[0].UID, 1)
+	if err != nil || len(after) != 0 {
+		t.Fatalf("expected 0 callees after UniqueTarget became ambiguous, got hits=%+v err=%v", after, err)
 	}
 	assertEquivalenceWithColdIndex(t, repoDir, store)
 
@@ -324,7 +324,7 @@ func UniqueTarget() {}
 		 FROM edges e
 		 JOIN files f ON f.worktree_id = e.worktree_id AND f.path = e.source_path
 		 WHERE e.worktree_id = ?`,
-		store.WorktreeID(),
+		testWorktreeID(store),
 	)
 	if err != nil {
 		t.Fatalf("query all edges: %v", err)

@@ -20,9 +20,6 @@ import (
 	_ "github.com/ncruces/go-sqlite3/driver"
 )
 
-// Compile-time check that *Store satisfies Reader.
-var _ Reader = (*Store)(nil)
-
 type storeConfig struct {
 	autoRebuild   bool
 	busyTimeoutMS int
@@ -64,11 +61,9 @@ func WithLogger(logger *slog.Logger) Option {
 // Store is an embedded pure-Go SQLite code-graph store with separated writer
 // and read-only reader connection pools.
 type Store struct {
-	dbPath        string
-	busyTimeoutMS int
-	writer        *sql.DB
-	reader        *sql.DB
-	logger        *slog.Logger
+	writer *sql.DB
+	reader *sql.DB
+	logger *slog.Logger
 
 	mu           sync.RWMutex
 	worktreeID   string
@@ -129,14 +124,12 @@ func Open(ctx context.Context, dbPath string, opts ...Option) (*Store, error) {
 	}
 
 	s := &Store{
-		dbPath:        absDBPath,
-		busyTimeoutMS: cfg.busyTimeoutMS,
-		writer:        writer,
-		reader:        reader,
-		logger:        cfg.logger,
-		worktreeID:    cfg.identity.WorktreeID,
-		commonDir:     cfg.identity.CommonDir,
-		worktreeRoot:  cfg.worktreeRoot,
+		writer:       writer,
+		reader:       reader,
+		logger:       cfg.logger,
+		worktreeID:   cfg.identity.WorktreeID,
+		commonDir:    cfg.identity.CommonDir,
+		worktreeRoot: cfg.worktreeRoot,
 	}
 
 	if err := s.hydrateWorktreeMetadata(ctx); err != nil {
@@ -303,33 +296,6 @@ func (s *Store) WorktreeRoot() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.worktreeRoot
-}
-
-// WorktreeID returns the worktree ID bound to this store.
-func (s *Store) WorktreeID() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.worktreeID
-}
-
-// DBPath returns the absolute path to the SQLite database file.
-func (s *Store) DBPath() string {
-	return s.dbPath
-}
-
-// Metrics returns a snapshot of in-process operator telemetry counters.
-func (s *Store) Metrics() StoreMetrics {
-	return StoreMetrics{
-		IndexRuns:       s.indexRuns.Load(),
-		FilesIndexed:    s.filesIndexed.Load(),
-		FilesSkipped:    s.filesSkipped.Load(),
-		FilesDeleted:    s.filesDeleted.Load(),
-		BusyRetries:     s.busyRetries.Load(),
-		LastIndexMS:     s.lastIndexMS.Load(),
-		GoASTFiles:      s.goASTFiles.Load(),
-		TreeSitterFiles: s.treeSitterFiles.Load(),
-		LexicalFiles:    s.lexicalFiles.Load(),
-	}
 }
 
 func (s *Store) setWorktreeIdentity(id WorktreeIdentity) {

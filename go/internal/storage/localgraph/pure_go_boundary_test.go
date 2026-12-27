@@ -14,9 +14,9 @@ import (
 )
 
 // TestLocalGraphPackagesRemainPureGo pins Arbiter Fork 2 / C2.7: the zero-Docker
-// local SQLite packages (localgraph, localgraphquery, localhooks) must resolve
-// cleanly under CGO_ENABLED=0 with zero CgoFiles and zero dependencies on
-// runtime/cgo, internal/parser, tree-sitter, or internal/collector/{repo,git}.
+// local SQLite packages (localgraph, localhooks) must resolve cleanly under
+// CGO_ENABLED=0 with zero CgoFiles and zero dependencies on runtime/cgo,
+// internal/parser, tree-sitter, or internal/collector/{repo,git}.
 func TestLocalGraphPackagesRemainPureGo(t *testing.T) {
 	t.Parallel()
 
@@ -28,7 +28,6 @@ func TestLocalGraphPackagesRemainPureGo(t *testing.T) {
 
 	packages := []string{
 		"./internal/storage/localgraph/...",
-		"./internal/localgraphquery/...",
 		"./internal/localhooks/...",
 	}
 	args := append([]string{"list", "-deps", "-f", "{{.ImportPath}} {{len .CgoFiles}}"}, packages...)

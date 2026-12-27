@@ -5,9 +5,12 @@ package resolutionparity
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
+
+	_ "github.com/ncruces/go-sqlite3/driver"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/localgraph"
 )
@@ -79,27 +82,51 @@ func validateAmount(amount int) error {
 		t.Fatalf("IndexWorktree: %v", err)
 	}
 
+	db, err := sql.Open("sqlite3", "file:"+filepath.ToSlash(dbPath)+"?mode=ro")
+	if err != nil {
+		t.Fatalf("sql.Open parity sqlite: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	rows, err := db.QueryContext(
+		context.Background(),
+		`SELECT name, start_line, extractor FROM nodes WHERE language = 'go'`,
+	)
+	if err != nil {
+		t.Fatalf("query localgraph nodes: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	type localDecl struct {
+		startLine int
+		extractor string
+	}
+	indexed := map[string]localDecl{}
+	for rows.Next() {
+		var name, extractor string
+		var startLine int
+		if err := rows.Scan(&name, &startLine, &extractor); err != nil {
+			t.Fatalf("scan node: %v", err)
+		}
+		indexed[name] = localDecl{startLine: startLine, extractor: extractor}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("rows.Err: %v", err)
+	}
+
 	localDecls := map[string]int{}
 	for name, wantLine := range canonicalDecls {
-		syms, _, err := store.FindSymbols(context.Background(), localgraph.SymbolQuery{
-			Symbol:    name,
-			MatchMode: "exact",
-			Language:  "go",
-			Limit:     10,
-		})
-		if err != nil {
-			t.Fatalf("FindSymbols(%q): %v", name, err)
-		}
-		if len(syms) == 0 {
+		got, ok := indexed[name]
+		if !ok {
 			t.Errorf("localgraph missing canonical Go declaration %q (line %d)", name, wantLine)
 			continue
 		}
-		localDecls[name] = syms[0].StartLine
-		if syms[0].StartLine != wantLine {
-			t.Errorf("declaration %q start_line = %d, want canonical %d", name, syms[0].StartLine, wantLine)
+		localDecls[name] = got.startLine
+		if got.startLine != wantLine {
+			t.Errorf("declaration %q start_line = %d, want canonical %d", name, got.startLine, wantLine)
 		}
-		if syms[0].Extractor != localgraph.ExtractorGoAST {
-			t.Errorf("declaration %q extractor = %q, want %q", name, syms[0].Extractor, localgraph.ExtractorGoAST)
+		if got.extractor != localgraph.ExtractorGoAST {
+			t.Errorf("declaration %q extractor = %q, want %q", name, got.extractor, localgraph.ExtractorGoAST)
 		}
 	}
 	if len(localDecls) != len(canonicalDecls) {

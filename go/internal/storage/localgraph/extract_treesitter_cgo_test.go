@@ -34,9 +34,9 @@ func TestTreeSitterMultiLanguageRichASTFixtures(t *testing.T) {
 		t.Fatalf("FilesIndexed = %d, want 17", stats.FilesIndexed)
 	}
 
-	m := store.Metrics()
+	m := testStoreMetrics(store)
 	if m.GoASTFiles != 1 || m.TreeSitterFiles != 16 || m.LexicalFiles != 0 {
-		t.Fatalf("unexpected StoreMetrics: %+v (want go_ast=1, tree_sitter=16, lexical=0)", m)
+		t.Fatalf("unexpected store metrics: %+v (want go_ast=1, tree_sitter=16, lexical=0)", m)
 	}
 
 	assertRichTreeSitterSymbols(t, ctx, store)
@@ -87,11 +87,11 @@ func assertRichTreeSitterSymbols(t *testing.T, ctx context.Context, store *Store
 	}
 
 	for _, want := range mustFind {
-		syms, _, err := store.FindSymbols(ctx, SymbolQuery{Symbol: want.name, Language: want.lang})
+		syms, err := testFindSymbols(ctx, store, want.name, want.lang)
 		if err != nil || len(syms) == 0 {
 			t.Fatalf("missing symbol %s (%s): len=%d err=%v", want.name, want.lang, len(syms), err)
 		}
-		var matched *SymbolRecord
+		var matched *testSymbol
 		for i := range syms {
 			if syms[i].Kind == want.kind && syms[i].Receiver == want.receiver {
 				matched = &syms[i]
@@ -115,7 +115,7 @@ func assertRichTreeSitterSymbols(t *testing.T, ctx context.Context, store *Store
 		}
 	}
 
-	goSyms, _, err := store.FindSymbols(ctx, SymbolQuery{Symbol: "GoEntry", Language: "go"})
+	goSyms, err := testFindSymbols(ctx, store, "GoEntry", "go")
 	if err != nil || len(goSyms) != 1 || goSyms[0].Extractor != ExtractorGoAST {
 		t.Fatalf("GoEntry should remain go_ast, got %+v err=%v", goSyms, err)
 	}
@@ -146,13 +146,13 @@ func assertRichTreeSitterEdges(t *testing.T, ctx context.Context, store *Store) 
 	}
 
 	for _, edge := range mustHaveCaller {
-		syms, _, err := store.FindSymbols(ctx, SymbolQuery{Symbol: edge.callee, Language: edge.lang})
+		syms, err := testFindSymbols(ctx, store, edge.callee, edge.lang)
 		if err != nil || len(syms) == 0 {
 			t.Fatalf("find callee %s (%s): err=%v", edge.callee, edge.lang, err)
 		}
-		callers, _, err := store.GetCallers(ctx, syms[0].UID, 2, 20, 0)
+		callers, err := testGetCallers(ctx, store, syms[0].UID, 2)
 		if err != nil {
-			t.Fatalf("GetCallers(%s): %v", edge.callee, err)
+			t.Fatalf("testGetCallers(%s): %v", edge.callee, err)
 		}
 		found := false
 		for _, c := range callers {
@@ -166,11 +166,12 @@ func assertRichTreeSitterEdges(t *testing.T, ctx context.Context, store *Store) 
 		}
 	}
 
+	wid := testWorktreeID(store)
 	var reexportImports int
 	if err := store.reader.QueryRowContext(
 		ctx,
 		`SELECT COUNT(*) FROM edges WHERE worktree_id = ? AND edge_kind = ? AND source_path IN ('web/index.ts', 'native/lib.rs')`,
-		store.WorktreeID(), EdgeKindImports,
+		wid, EdgeKindImports,
 	).Scan(&reexportImports); err != nil {
 		t.Fatalf("query re-export imports: %v", err)
 	}
@@ -187,7 +188,7 @@ func assertRichTreeSitterEdges(t *testing.T, ctx context.Context, store *Store) 
 		 WHERE e.worktree_id = ? AND e.edge_kind = ?
 		   AND e.source_path = 'web/legacy.js'
 		   AND src.name = 'LegacyPrinter' AND dst.name = 'BasePrinter'`,
-		store.WorktreeID(), EdgeKindInherits,
+		wid, EdgeKindInherits,
 	).Scan(&jsInheritsCount); err != nil {
 		t.Fatalf("query JS INHERITS edge: %v", err)
 	}
@@ -199,7 +200,7 @@ func assertRichTreeSitterEdges(t *testing.T, ctx context.Context, store *Store) 
 	if err := store.reader.QueryRowContext(
 		ctx,
 		`SELECT COUNT(*) FROM edges WHERE worktree_id = ? AND edge_kind = ?`,
-		store.WorktreeID(), EdgeKindInherits,
+		wid, EdgeKindInherits,
 	).Scan(&inheritsCount); err != nil {
 		t.Fatalf("query INHERITS edges: %v", err)
 	}

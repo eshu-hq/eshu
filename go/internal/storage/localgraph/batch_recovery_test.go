@@ -73,13 +73,14 @@ func TestMultiBatchInterruptionRecoversToExactGraph(t *testing.T) {
 		}
 		testBeforeParseFileHook = nil
 
-		// Freshness must report stale (NOT false fresh) while index_in_progress is set.
-		rep, err := store.CheckFreshness(ctx, repoDir)
+		// worktree_in_progress must remain set while multi-batch indexing is incomplete.
+		wid := testWorktreeID(store)
+		inProgress, err := store.isWorktreeIndexInProgress(ctx, wid)
 		if err != nil {
-			t.Fatalf("CheckFreshness after mid-batch cancel: %v", err)
+			t.Fatalf("isWorktreeIndexInProgress after mid-batch cancel: %v", err)
 		}
-		if rep.State != "stale" {
-			t.Fatalf("CheckFreshness after mid-batch cancel = %+v, want state=stale", rep)
+		if !inProgress {
+			t.Fatal("expected worktree_in_progress=true after mid-batch cancel")
 		}
 
 		// Subsequent non-Full IndexWorktree must recover exact node and edge counts.
@@ -91,9 +92,9 @@ func TestMultiBatchInterruptionRecoversToExactGraph(t *testing.T) {
 			t.Fatalf("mid-batch recovery mismatch: got (%d nodes, %d edges), want (%d, %d)",
 				recStats.NodesTotal, recStats.EdgesTotal, refStats.NodesTotal, refStats.EdgesTotal)
 		}
-		repAfter, err := store.CheckFreshness(ctx, repoDir)
-		if err != nil || repAfter.State != "fresh" {
-			t.Fatalf("CheckFreshness after recovery = (%+v, %v), want state=fresh", repAfter, err)
+		inProgressAfter, err := store.isWorktreeIndexInProgress(ctx, wid)
+		if err != nil || inProgressAfter {
+			t.Fatalf("isWorktreeIndexInProgress after recovery = (%v, %v), want false", inProgressAfter, err)
 		}
 	})
 
@@ -115,13 +116,14 @@ func TestMultiBatchInterruptionRecoversToExactGraph(t *testing.T) {
 		}
 		testBeforeFinalizeBatchHook = nil
 
-		// Every file already has matching disk hash, yet edges=0: MUST report stale!
-		rep, err := store.CheckFreshness(ctx, repoDir)
+		// Every file already has matching disk hash, yet edges=0: in_progress MUST stay set!
+		wid := testWorktreeID(store)
+		inProgress, err := store.isWorktreeIndexInProgress(ctx, wid)
 		if err != nil {
-			t.Fatalf("CheckFreshness before finalize: %v", err)
+			t.Fatalf("isWorktreeIndexInProgress before finalize: %v", err)
 		}
-		if rep.State != "stale" {
-			t.Fatalf("CheckFreshness with 0 finalized edges = %+v, want state=stale", rep)
+		if !inProgress {
+			t.Fatal("expected worktree_in_progress=true with 0 finalized edges")
 		}
 
 		// Non-Full retry must NOT take the unchanged fast path; it must restore all edges.
@@ -133,9 +135,9 @@ func TestMultiBatchInterruptionRecoversToExactGraph(t *testing.T) {
 			t.Fatalf("pre-finalize recovery mismatch: got (%d nodes, %d edges), want (%d, %d)",
 				recStats.NodesTotal, recStats.EdgesTotal, refStats.NodesTotal, refStats.EdgesTotal)
 		}
-		repAfter, err := store.CheckFreshness(ctx, repoDir)
-		if err != nil || repAfter.State != "fresh" {
-			t.Fatalf("CheckFreshness after pre-finalize recovery = (%+v, %v), want state=fresh", repAfter, err)
+		inProgressAfter, err := store.isWorktreeIndexInProgress(ctx, wid)
+		if err != nil || inProgressAfter {
+			t.Fatalf("isWorktreeIndexInProgress after pre-finalize recovery = (%v, %v), want false", inProgressAfter, err)
 		}
 	})
 }
