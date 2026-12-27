@@ -4,6 +4,7 @@
 package call
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
@@ -126,6 +127,16 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 						"relationship_type": "CALLS",
 						"resolution_method": "not_a_real_method",
 					},
+					// MethodUnspecified is valid for readers but unclassified; fresh rows must default to scip.
+					map[string]any{
+						"caller_file":       callerPath,
+						"caller_line":       1,
+						"callee_file":       calleePath,
+						"callee_line":       1,
+						"ref_line":          10,
+						"relationship_type": "CALLS",
+						"resolution_method": codeprovenance.MethodUnspecified,
+					},
 				},
 			},
 		}},
@@ -148,8 +159,8 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 	}
 
 	_, rows := ExtractRows(envelopes)
-	if len(rows) != 3 {
-		t.Fatalf("len(rows) = %d, want 3; rows=%#v", len(rows), rows)
+	if len(rows) != 4 {
+		t.Fatalf("len(rows) = %d, want 4; rows=%#v", len(rows), rows)
 	}
 
 	byRefLine := map[int]map[string]any{}
@@ -168,5 +179,57 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 	}
 	if got := payloadcore.AnyToString(byRefLine[8]["resolution_method"]); got != codeprovenance.MethodSCIP {
 		t.Errorf("line 8 (invalid method fallback) resolution_method = %q, want %q", got, codeprovenance.MethodSCIP)
+	}
+	if got := payloadcore.AnyToString(byRefLine[10]["resolution_method"]); got != codeprovenance.MethodSCIP {
+		t.Errorf("line 10 (unspecified method fallback) resolution_method = %q, want %q", got, codeprovenance.MethodSCIP)
+	}
+}
+
+func BenchmarkExtractSCIPCodeCallRows(b *testing.B) {
+	const fileCount = 50
+	const edgesPerFile = 20
+	envelopes := make([]facts.Envelope, 0, fileCount)
+	for i := 0; i < fileCount; i++ {
+		path := fmt.Sprintf("/repo/pkg/file_%02d.go", i)
+		nextPath := fmt.Sprintf("/repo/pkg/file_%02d.go", (i+1)%fileCount)
+		edges := make([]any, 0, edgesPerFile)
+		for j := 0; j < edgesPerFile; j++ {
+			relType := "CALLS"
+			if j%2 == 1 {
+				relType = "REFERENCES"
+			}
+			edges = append(edges, map[string]any{
+				"caller_file":       path,
+				"caller_line":       1,
+				"callee_file":       nextPath,
+				"callee_line":       1,
+				"ref_line":          j + 2,
+				"relationship_type": relType,
+				"resolution_method": codeprovenance.MethodDeclared,
+			})
+		}
+		envelopes = append(envelopes, facts.Envelope{
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-bench-scip",
+				"relative_path": fmt.Sprintf("pkg/file_%02d.go", i),
+				"parsed_file_data": map[string]any{
+					"path": path,
+					"functions": []any{
+						map[string]any{"name": fmt.Sprintf("Fn%02d", i), "line_number": 1, "end_line": 40, "uid": fmt.Sprintf("uid:fn%02d", i)},
+					},
+					"function_calls_scip": edges,
+				},
+			},
+		})
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, rows := ExtractRows(envelopes)
+		if len(rows) == 0 {
+			b.Fatal("expected rows")
+		}
 	}
 }

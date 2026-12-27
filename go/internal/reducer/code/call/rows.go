@@ -28,7 +28,7 @@ func extractSCIPCodeCallRows(
 		calleeFile := payloadcore.AnyToString(edge["callee_file"])
 
 		explicitMethod := strings.TrimSpace(payloadcore.AnyToString(edge["resolution_method"]))
-		hasExplicitMethod := explicitMethod != "" && codeprovenance.Valid(explicitMethod)
+		hasExplicitMethod := explicitMethod != "" && codeprovenance.Classified(explicitMethod)
 		resolutionMethod := codeprovenance.MethodSCIP
 		if hasExplicitMethod {
 			resolutionMethod = explicitMethod
@@ -36,7 +36,7 @@ func extractSCIPCodeCallRows(
 		if calleeID == "" {
 			var fallbackMethod string
 			calleeID, calleeFile, fallbackMethod = shared.ResolveSymbolCallee(entityIndex, edge)
-			if !hasExplicitMethod && codeprovenance.Valid(fallbackMethod) {
+			if !hasExplicitMethod && codeprovenance.Classified(fallbackMethod) {
 				resolutionMethod = fallbackMethod
 			}
 		}

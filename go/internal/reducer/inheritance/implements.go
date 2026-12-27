@@ -36,7 +36,7 @@ func inheritancePayloadImplementedInterfaces(payload map[string]any) []string {
 // SCIP relationships) or defaults to MethodDeclared.
 func inheritancePayloadImplementedInterfacesResolutionMethod(payload map[string]any) codeprovenance.Method {
 	raw := strings.TrimSpace(payloadcore.SemanticPayloadMetadataString(payload, "implemented_interfaces_resolution_method"))
-	if raw != "" && codeprovenance.Valid(raw) {
+	if raw != "" && codeprovenance.Classified(raw) {
 		return raw
 	}
 	return codeprovenance.MethodDeclared
