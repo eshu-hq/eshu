@@ -144,124 +144,30 @@ signal for #10880 AC3. Setting `ESHU_GRAPH_BACKEND=nornicdb` fails closed.
 bash scripts/verify-golden-corpus-gate.sh
 ```
 
-### Neo4j capture checks (statement and writer coverage)
-
-Beyond the per-backend snapshot, CI runs two isolated **differential capture**
-jobs (`pair: [1, 2]`, `graph_backend: [neo4j]`), each replaying the same corpus
-with statement capture enabled. The blocking join downloads both Neo4j capture
-artifacts, verifies that every producer succeeded and wrote nonempty recordings,
-and runs the Neo4j `statement-coverage` and `writer-coverage` checks. The
-earlier two-backend comparison phase (`-phase=backend-diff` and its `-diff-*`
-flags) was retired when NornicDB support was removed.
-
-Capture jobs have 30-minute timeouts; the join has 15 minutes. A failed or
-cancelled producer, failed upload, or missing artifact cannot satisfy the join.
-Use **Re-run all jobs** after a capture failure: partial reruns do not recreate
-the other successful legs under the new attempt and the join rejects them.
-
-Run the local unit and static checks (no Docker):
-
-```bash
-cd go && go test ./cmd/golden-corpus-gate -count=1
-bash scripts/test-verify-golden-corpus-gate.sh
-```
-
-### Statement coverage (Neo4j execution proof)
-
-Beyond result parity, CI joins the Neo4j pair captures against the checked-in
-statement-builder manifest (`go/internal/queryplan/testdata/statement-builders.yaml`)
-and fails when an inventoried, unexempted builder never executed on Neo4j,
-or when a recorded read returned zero rows on every execution without a
-reasoned read exemption (`statement-coverage` in `golden-corpus-gate.yml`,
-same blocking row as the differential oracle in `specs/ci-gates.v1.yaml`).
-Coverage is Neo4j-only: NornicDB is not a coverage target, and builders that
-run only on a NornicDB branch carry a manifest exemption with reason.
-Coverage also sees only what the capture legs execute: after #10890 was
-reverted (restoring live query-phase Cypher under differential capture),
-the manifest carries both the reducer/sweep/writer read exemptions and
-the active query-path read exemptions. Every read exemption must name a
-read the capture binaries still record, or it fails as `stale-exemption`.
-Unmatched executions are advisory (`unattributed`); writes that never carried
-Bolt counters are advisory (`write-without-counters`), since a MERGE that
-matched-existing legitimately reports zeros. An exemption excuses execution
-proof, never drift: templates, fragments, and the source digest still pin the
-symbol, and the manifest validator rejects any drift in them. A read
-exemption names the builder identity (go-relative `path:symbol` of the
-direct `Run`/`RunSingle` caller, recorded by the capture wrapper) plus a
-stable anchor fragment the recorded text must contain — never the full
-statement text, so projection edits that keep the anchor leave the
-exemption working. The identity is canonical: the leading symbol segment
-is parenthesized (`(Reader).Enumerate`, `(*Store).Lookup`), because the Go
-runtime renders value-receiver methods bare while pointer receivers keep
-their parens — capture and manifest load apply the same rule, so authors
-may write either form. An exemption whose callsite produces no
-anchor-matching recording on any backend fails as `stale-exemption`,
-naming the callsite plus the anchor (one callsite may hold several
-exemptions, so the anchor tells the operator which one rotted). A
-matching read that failed on every backend still counts as usage — the
-read ran, it only never answered — while the read itself stays advisory
-failed-only. Digest-less records mix failed reads with writes, so only
-records the read seam marked as reads count: a failed write whose text
-contains an anchor never masks a stale exemption.
-
-A same-parameter sibling read is judged as one read. When a handler issues
-one single-label `MATCH (v:Label)` per candidate label with byte-identical
-parameters, either a first-hit-wins dispatch (label disjunctions return
-zero rows on the pinned NornicDB build, #7006) or an independent per-label
-fan-out whose rows are concatenated or merged in Go, every label besides
-the owning label misses by construction for a present id. Texts that are
-identical after stripping the leading single-label anchor and folding a uid
-index-seek conjunct `v.uid = $p AND v.id = $p` to the `v.id = $p` predicate
-it implies (#7089), and that the recordings show executed with
-byte-identical parameters, form one family keyed by the unlabeled text: the family is always-empty only if no member
-ever returned rows, and a read exemption naming the probing callsite with
-the unlabeled text as its anchor covers it.
-Members that never returned rows while their family did are advisory
-(`dispatch-miss`, named for the motivating dispatch case). The rule groups
-per-label fan-outs too, so a fan-out member broken on every execution stays
-green while a sibling returns rows and shows up only as an advisory miss.
-Reads that share a text modulo label but never shared parameters stay
-independent.
-
-The verdict is per (text, callsite): a callsite whose executions of a
-row-bearing text all returned zero rows still fails as `callsite ::
-text` unless an exemption names that callsite — the family row-maximum
-never excuses one callsite miss.
-
-Run it over local captures (single pair is enough; CI merges both Neo4j
-pairing dirs by backend):
-
-```bash
-cd go && go run ./cmd/golden-corpus-gate -phase=statement-coverage \
-  -coverage-manifest=internal/queryplan/testdata/statement-builders.yaml \
-  -coverage-dirs=/tmp/diff-capture/neo4j
-```
-
-### Id writer coverage and the anchor census
+### Anchor census and module identity
 
 The Neo4j entity-context anchor reaches a node through a uid-constrained label
-with `uid = id`, or through an id-constrained label. Two checks look for a node
-with an id outside that set.
-
-The `graph/anchor_census` check is the authority. It runs in the graph phase on
-the Neo4j leg after the replay and fails the leg when a node with an id is
-unreachable by the anchor, or when the graph holds no id-bearing node.
+with `uid = id`, or through an id-constrained label. The `graph/anchor_census`
+check is the authority: it runs in the graph phase on the Neo4j leg after the
+replay and fails the leg when a node with an id is unreachable by the anchor,
+or when the graph holds no id-bearing node.
 
 The `graph/module_identity` check (#8168) runs on the same leg after it. It
 fails when two keyed canonical Module nodes share a `(name, lang)` (the
 issue's duplicate query returns a row) or when a canonical Module
 (`uid IS NULL`) has no `import_key`. The detail names up to 20 duplicate keys.
 
-The `writer-coverage` phase is a heuristic pre-filter. It reads the same capture
-recordings and looks for a statement that writes a node id on a node with no label
-from those two sets. A dynamic `SET n += <map>` on an uncovered label is reported
-unless the recorded parameters show the map has no `id` key. It reports the shapes
-the tests in `go/internal/graph/anchor` cover; that package's README lists them
-and its known blind spots. An empty capture, or one with no id write, fails.
+The earlier differential capture workflow (`differential-capture` /
+`differential` jobs, `-phase=backend-diff`, `-phase=statement-coverage`, and
+`-phase=writer-coverage`) was retired along with `go/internal/graph/capture`
+and `go/internal/backendconformance/statementmanifest` once Neo4j became the
+sole supported graph backend.
+
+Run the local unit and static checks (no Docker):
 
 ```bash
-cd go && go run ./cmd/golden-corpus-gate -phase=writer-coverage \
-  -coverage-dirs=/tmp/diff-capture/neo4j
+cd go && go test ./cmd/golden-corpus-gate -count=1
+bash scripts/test-verify-golden-corpus-gate.sh
 ```
 
 ### The cross-run lock

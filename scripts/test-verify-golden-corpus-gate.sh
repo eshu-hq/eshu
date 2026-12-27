@@ -68,13 +68,6 @@ golden_step_openers="$(sed -n "/${golden_step_opener}/=" "${prepr}" | wc -l | tr
 require_in_region "pre-pr golden-corpus live step runs the blocking Neo4j leg (#7362)" "${prepr}" \
 	"/${golden_step_opener}/,/|| rc=1/" \
 	'env ESHU_GRAPH_BACKEND=neo4j bash "${repo_root}/scripts/verify-golden-corpus-gate.sh"'
-capture_leg_cases_lib="${repo_root}/scripts/lib/golden-corpus-capture-leg-cases.sh"
-[[ -f "${capture_leg_cases_lib}" ]] || fail "missing capture leg cases lib: ${capture_leg_cases_lib}"
-bash -n "${capture_leg_cases_lib}" || fail "golden-corpus-capture-leg-cases.sh has a syntax error"
-# shellcheck source=scripts/lib/golden-corpus-capture-leg-cases.sh
-. "${capture_leg_cases_lib}"
-[[ "${capture_leg_cases_completed:-0}" -eq 1 ]] ||
-	fail "golden-corpus-capture-leg-cases.sh did not run to completion (gutted, or returned early)"
 # Anchored to the golden-corpus selector line, not the whole file: the fragment
 # could otherwise be moved onto an unrelated selector and still pass. The
 # leading `^(?!\s*#)` keeps a commented-out selector from standing in for the

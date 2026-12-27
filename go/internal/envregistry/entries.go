@@ -372,8 +372,6 @@ var coreEntries = []Entry{
 	// carried here per the package doc so the docs-cli-env-refs ratchet has
 	// code ownership for every public citation. Gate tooling only; never set
 	// any of these in production.
-	{Name: "ESHU_DIFFERENTIAL_CAPTURE", Type: VarString, Subsystem: "backend-conformance", Description: "Set to 1 to record differential statement fingerprints during a gate run; recording additionally requires ESHU_DIFFERENTIAL_CAPTURE_DIR, and a stray flag alone never records outside a gate run."},
-	{Name: "ESHU_DIFFERENTIAL_CAPTURE_DIR", Type: VarString, Subsystem: "backend-conformance", Description: "Directory differential recording files land in; the run fails closed when ESHU_DIFFERENTIAL_CAPTURE is set without it."},
 	{Name: "ESHU_DEPLOY_CHECKOUT", Type: VarString, Subsystem: "backend-conformance", Description: "Filesystem path to an eshu-hq/eshu-deploy checkout that contract tests, proof gates, and operator docs read the extracted deploy assets (Helm chart, Compose files, GitOps overlays, deploy docs) from; every reader fails closed when it is unset or the checkout drifts from the pinned commit (#8871)."},
 	{Name: "ESHU_REPOS_DIR", Type: VarString, Subsystem: "backend-conformance", Description: "Repository checkout directory override shared by collectors, CLI supervision, and gate scripts; each reader falls back to its own default when unset."},
 	{Name: "ESHU_COLLECTOR_GIT_SATELLITE_BINARY", Type: VarString, Subsystem: "runtime", Description: "Path to the out-of-tree eshu-collector-git-satellite binary invoked by pure-Go Git collector hosts (collector-git, ingester, bootstrap-index) over collector-sdk/v1alpha4 NDJSON streaming; defaults to /usr/local/bin/eshu-collector-git-satellite."},

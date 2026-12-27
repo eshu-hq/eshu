@@ -23,7 +23,7 @@ owners:
 capabilities:
   - capability: ask.natural_language_answer
     display_name: Ask Eshu Natural-Language Answer
-    owner_package: internal/apicontract/answer
+    owner_package: internal/apicontract
     maturity: gated
     maturity_reason: "Ask is default-off and requires ESHU_ASK_ENABLED plus an agent_reasoning provider profile; without both, the HTTP and MCP surfaces return unavailable instead of running the engine."
     docs:
@@ -32,7 +32,7 @@ capabilities:
       - "Scoped-token support, SSE streaming, and Tier-2 sandbox wiring are planned follow-ups."
     console: false
   - capability: query.playbooks
-    owner_package: internal/apicontract/playbook
+    owner_package: internal/apicontract
     console: true
   - capability: query.investigation_workflows
     display_name: Investigation Workflows

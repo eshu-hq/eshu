@@ -4,7 +4,7 @@ Answer packets and visualization packets are first-class composition layers buil
 
 ## Answer Packet (`AnswerPacket`)
 
-Implemented in `go/internal/apicontract/answer/packet.go`. An `AnswerPacket` turns query truth into a prompt-ready response plan while keeping the canonical envelope addressable (`result_ref` / optional `result`) and evidence handles intact.
+An `AnswerPacket` (served by the extracted `eshu-api` satellite over the canonical `ResponseEnvelope`) turns query truth into a prompt-ready response plan while keeping the canonical envelope addressable (`result_ref` / optional `result`) and evidence handles intact.
 
 ### Field Contract
 

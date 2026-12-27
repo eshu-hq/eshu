@@ -84,7 +84,7 @@ The suite proves **graph projection truth** — that a collector's facts project
 the nodes, edges, and correlations the spec demands, deterministically. It does
 **not** exercise the live reducer queue drain or a real graph backend; those need
 the full pipeline and are covered by the in-repo `golden-corpus-gate` and the
-`internal/replay/offlinetier` real-NornicDB tier. The split is deliberate: this
+`internal/replay/offlinetier` real-Neo4j tier. The split is deliberate: this
 suite is the part a contributor can run anywhere, instantly, with nothing
 installed but Go.
 

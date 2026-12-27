@@ -37,8 +37,7 @@ func checkGoldenCorpusUploadRouting(workflow []byte) string {
 	}
 	const wrapper = "./.github/actions/retry-upload-artifact"
 	required := map[string]bool{
-		"Upload capture recording":             false,
-		"Upload capture recordings on failure": false,
+		"Upload failure diagnostics bundle": false,
 	}
 	for _, job := range parsed.Jobs {
 		for _, step := range job.Steps {
@@ -67,29 +66,24 @@ var goldenCorpusUploadMutations = []struct {
 	name, old, replacement string
 }{
 	{
-		"per-leg upload reverts to bare v4",
-		"uses: ./.github/actions/retry-upload-artifact\n        with:\n          name: differential-capture-",
-		"uses: actions/upload-artifact@v4\n        with:\n          name: differential-capture-",
-	},
-	{
-		"failure bundle reverts to bare v4",
-		"uses: ./.github/actions/retry-upload-artifact\n        with:\n          name: differential-joined-capture-",
-		"uses: actions/upload-artifact@v4\n        with:\n          name: differential-joined-capture-",
+		"failure diagnostics bundle reverts to bare v4",
+		"uses: ./.github/actions/retry-upload-artifact\n        with:\n          name: failure-diagnostics-",
+		"uses: actions/upload-artifact@v4\n        with:\n          name: failure-diagnostics-",
 	},
 	{
 		"bare v5 upload slips past a version pin",
-		"uses: ./.github/actions/retry-upload-artifact\n        with:\n          name: differential-capture-",
-		"uses: actions/upload-artifact@v5\n        with:\n          name: differential-capture-",
+		"uses: ./.github/actions/retry-upload-artifact\n        with:\n          name: failure-diagnostics-",
+		"uses: actions/upload-artifact@v5\n        with:\n          name: failure-diagnostics-",
 	},
 	{
-		"failure bundle renamed away",
-		"      - name: Upload capture recordings on failure\n",
-		"      - name: Upload capture recordings eventually\n",
+		"failure diagnostics bundle renamed away",
+		"      - name: Upload failure diagnostics bundle\n",
+		"      - name: Upload failure diagnostics eventually\n",
 	},
 	{
-		"per-leg upload step removed",
-		"      - name: Upload capture recording\n",
-		"      # Upload capture recording removed\n",
+		"failure diagnostics upload step removed",
+		"      - name: Upload failure diagnostics bundle\n",
+		"      # Upload failure diagnostics bundle removed\n",
 	},
 }
 

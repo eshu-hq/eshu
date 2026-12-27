@@ -8,7 +8,6 @@ apps/console/src/api/operationsBoard.ts:go/internal/collector/repo/git/source_pr
 go/internal/capabilitycatalog/data/surface-inventory.generated.json:go/internal/collector/repo/git/documentation_facts_test.go
 go/internal/cigates/prplan_test.go:go/internal/parser/rust/README.md
 go/internal/cigates/stacked_base_plan_test.go:go/internal/collector/repo/git/fact_builder.go
-go/internal/collector/servicecatalog/backstage_test.go:go/internal/collector/git/content/envelopes.go
 go/internal/content/artifacts/testdata/guard/fixtures.jsonl:go/internal/parser/cloudformation/parser_helpers.go
 go/internal/content/artifacts/testdata/guard/fixtures.jsonl:go/internal/parser/hcl/pagerduty_declarations.go
 go/internal/content/artifacts/testdata/guard/fixtures.jsonl:go/internal/parser/yaml/node_decode.go

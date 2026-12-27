@@ -8,13 +8,11 @@
 # cleanup() in scripts/lib/golden-corpus-cleanup.sh BEFORE the compose
 # teardown and the `rm -rf "${work_dir}"`, so the Postgres queries below
 # still have a database to read and the work_dir files still exist. It stages:
-#   (i)   the leg's ESHU_DIFFERENTIAL_CAPTURE_DIR *.jsonl recordings as-is
-#         (skipped when unset: the corpus-gate job runs no capture leg);
-#   (ii)  from work_dir: logs/e2e-20repo-repository-runtime-snapshot.json,
+#   (i)   from work_dir: logs/e2e-20repo-repository-runtime-snapshot.json,
 #         logs/persisted-aggregate-counts.json (the aggregate-counts oracle),
 #         logs/phase-timings.json, plus last-200-line tails of every
 #         host-binary *.log passed through sed redaction;
-#   (iii) reducer-domain.json from three bounded read-only SELECTs against
+#   (ii)  reducer-domain.json from three bounded read-only SELECTs against
 #         the gate Postgres: terraform-state scope/generation commit counts,
 #         drift findings by finding_kind, and the IaC management finding
 #         count. Counts and small group-bys only: no full dumps, no DSNs, no
@@ -95,8 +93,7 @@ stage_failure_diagnostics() {
 	local dest="${dest_root}/${job}"
 	local max_kb="${GOLDEN_CORPUS_DIAG_MAX_KB:-102400}"
 	case "${max_kb}" in '' | *[!0-9]*) max_kb=102400 ;; esac
-	local staged=0 capture_n=0 snap_n=0 tails_n=0 truncated_tails=false
-	local capture_dir="${ESHU_DIFFERENTIAL_CAPTURE_DIR:-}"
+	local staged=0 snap_n=0 tails_n=0 truncated_tails=false
 	local logf base q1 q2 q3 q1_ok q2_ok q3_ok bundle_kb tailf tmpf
 	if [[ -z "${job}" ]]; then
 		printf '::error title=Failure diagnostics::refusing to stage: empty job name\n' >&2
@@ -108,23 +105,11 @@ stage_failure_diagnostics() {
 		return 1
 	fi
 	rm -rf "${dest}"
-	if ! mkdir -p "${dest}/capture" "${dest}/log-tails"; then
+	if ! mkdir -p "${dest}/log-tails"; then
 		printf '::error title=Failure diagnostics::cannot create bundle dir %s\n' "${dest}" >&2
 		return 1
 	fi
-	# (i) differential capture recordings, as-is, regular files only.
-	if [[ -n "${capture_dir}" && -d "${capture_dir}" ]]; then
-		for logf in "${capture_dir}"/*.jsonl; do
-			[[ -f "${logf}" && ! -L "${logf}" ]] || continue
-			if cp -p "${logf}" "${dest}/capture/"; then
-				staged=$((staged + 1))
-				capture_n=$((capture_n + 1))
-			else
-				printf 'failure-diagnostics: skipping unreadable capture file %s\n' "${logf}" >&2
-			fi
-		done
-	fi
-	# (ii) fixed work_dir JSONs, as-is when the run reached them.
+	# (i) fixed work_dir JSONs, as-is when the run reached them.
 	for base in e2e-20repo-repository-runtime-snapshot.json persisted-aggregate-counts.json phase-timings.json; do
 		if [[ -f "${log_dir}/${base}" && ! -L "${log_dir}/${base}" ]]; then
 			if cp -p "${log_dir}/${base}" "${dest}/"; then
@@ -232,15 +217,14 @@ WHERE fact_kind IN ('reducer_aws_cloud_runtime_drift_finding', 'reducer_multi_cl
 		fi
 	fi
 	if (( staged == 0 )); then
-		printf '::error title=Failure diagnostics::nothing to stage (no capture, no work_dir files, no query answers); staging nothing\n' >&2
+		printf '::error title=Failure diagnostics::nothing to stage (no work_dir files, no query answers); staging nothing\n' >&2
 		rm -rf "${dest}"
 		return 1
 	fi
-	if ! printf '{"job":"%s","staged_at":"%s","commit":"%s","capture_files":%d,"snapshot_files":%d,"log_tails":%d,"reducer_domain":"%s","truncated_tails":%s,"bundle_kb":%s}\n' \
+	if ! printf '{"job":"%s","staged_at":"%s","commit":"%s","snapshot_files":%d,"log_tails":%d,"reducer_domain":"%s","truncated_tails":%s,"bundle_kb":%s}\n' \
 		"$(printf '%s' "${job}" | sed 's/\\/\\\\/g; s/"/\\"/g')" \
 		"$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 		"$(git rev-parse HEAD 2>/dev/null || printf 'unknown')" \
-		"${capture_n}" \
 		"${snap_n}" \
 		"${tails_n}" \
 		"$("${q1_ok}" && "${q2_ok}" && "${q3_ok}" && printf 'ok' || printf 'partial')" \
