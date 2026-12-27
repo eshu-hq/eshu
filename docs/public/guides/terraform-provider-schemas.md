@@ -88,12 +88,13 @@ For each Terraform resource, Eshu infers:
 ## Adding Or Refreshing A Provider
 
 Provider bundles are added and refreshed in `eshu-sdk`, not in this
-repository. Follow the module README there: each major is pinned by
-`terraformschema/terraform_providers/<namespace>.<type>.v<major>/versions.tf` and packaged by
-that repository's `scripts/generate_terraform_provider_schema.sh` and
-`scripts/package_terraform_schemas.sh`. The quarterly refresh workflow also
-runs there. Eshu picks up a new bundle set when the
-`github.com/eshu-hq/eshu-sdk/terraformschema` pin in `go/go.mod` is bumped.
+repository. Follow the module README there: each major is pinned under
+`eshu-sdk/terraformschema/terraform_providers/<namespace>.<type>.v<major>/versions.tf`
+and packaged with the
+[`eshu-sdk` schema generation and packaging tooling](https://github.com/eshu-hq/eshu-sdk/tree/main/scripts).
+The quarterly refresh workflow also runs there. Eshu picks up a new bundle set
+when the `github.com/eshu-hq/eshu-sdk/terraformschema` pin in `go/go.mod` is
+bumped.
 
 ## Operator Override
 
