@@ -308,24 +308,22 @@ or GitOps workflow.
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `ESHU_POSTGRES_DSN` | yes | Postgres connection string. |
-| `ESHU_GRAPH_BACKEND` | no | `neo4j` (only validated canonical backend; process, Helm, and local Docker Compose default) or `nornicdb` (unvalidated; explicit opt-in for local embedded development only). |
-| `NEO4J_URI` | yes | Bolt URI for Neo4j (validated) or NornicDB (unvalidated local testing). |
+| `ESHU_GRAPH_BACKEND` | no | `neo4j` (sole supported graph backend; process, Helm, and local Docker Compose default). Retired `nornicdb`/`nornic` values fail closed. |
+| `NEO4J_URI` | yes | Bolt URI for Neo4j. |
 | `NEO4J_USERNAME` / `NEO4J_PASSWORD` | yes | Bolt client credentials. |
-| `DEFAULT_DATABASE` | no | Bolt database name (`neo4j` default for Neo4j; `nornic` default when `ESHU_GRAPH_BACKEND=nornicdb`). |
+| `DEFAULT_DATABASE` | no | Bolt database name (defaults to `neo4j`). |
 | `ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT` | no | Per graph DDL statement deadline, default `2m`. |
 | `ESHU_GRAPH_SCHEMA_ADOPT_EXISTING` | no | Adopt a complete existing graph schema by writing the fingerprint marker. |
 | `ESHU_GRAPH_SCHEMA_ADOPT_ONLY` | no | Refuse graph DDL when a missing or incompatible marker cannot be adopted from a complete inspected catalog. Default `false`. |
 | `ESHU_GRAPH_SCHEMA_FORCE_REAPPLY` | no | Apply graph schema despite a matching marker. For disaster recovery, after the graph was wiped and Postgres kept. |
 
 Existing-schema adoption inspects `SHOW CONSTRAINTS` and `SHOW INDEXES`, then
-fails closed if inspection errors. Unset adoption is opportunistic for NornicDB
-and disabled for Neo4j; truthy values require adoption support. A graph that
-still has an object the schema drops (the retired constraints above) is
-not adopted, so the DDL pass runs the drop. When inspection
-finds an incomplete NornicDB schema, bootstrap forwards only missing objects to
-the strict DDL pass. Existing indexes and constraints are skipped before they
-reach the backend, avoiding repeated populated-index backfills during additive
-schema upgrades.
+fails closed if inspection errors. Unset adoption is disabled for Neo4j; truthy
+values require adoption support. A graph that still has an object the schema
+drops (the retired constraints above) is not adopted, so the DDL pass runs the
+drop. Existing indexes and constraints are skipped before they reach the
+backend, avoiding repeated populated-index backfills during additive schema
+upgrades.
 
 Set `ESHU_GRAPH_SCHEMA_ADOPT_ONLY=true` only for a controlled migration that
 must not run graph DDL. It makes catalog inspection mandatory when the marker

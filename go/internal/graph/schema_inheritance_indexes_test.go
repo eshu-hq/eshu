@@ -8,9 +8,9 @@ import "testing"
 func TestSchemaStatementsIncludeInheritanceRetractLookupIndexes(t *testing.T) {
 	t.Parallel()
 
-	stmts, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
+	stmts, err := SchemaStatementsForBackend(SchemaBackendNeo4j)
 	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", SchemaBackendNornicDB, err)
+		t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", SchemaBackendNeo4j, err)
 	}
 
 	expected := []string{

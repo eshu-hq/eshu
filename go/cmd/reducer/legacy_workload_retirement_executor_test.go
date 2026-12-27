@@ -116,8 +116,8 @@ func TestLegacyWorkloadRetirementIsNeo4jOnly(t *testing.T) {
 		if rec := postLegacyRetirement(t, runtimecfg.GraphBackendNeo4j, body); rec.Code != http.StatusOK {
 			t.Errorf("neo4j %s status = %d body = %s", body, rec.Code, rec.Body)
 		}
-		if rec := postLegacyRetirement(t, runtimecfg.GraphBackendNornicDB, body); rec.Code != http.StatusNotImplemented {
-			t.Errorf("nornicdb %s status = %d, want 501", body, rec.Code)
+		if rec := postLegacyRetirement(t, runtimecfg.GraphBackend("other"), body); rec.Code != http.StatusNotImplemented {
+			t.Errorf("non-neo4j %s status = %d, want 501", body, rec.Code)
 		}
 	}
 }

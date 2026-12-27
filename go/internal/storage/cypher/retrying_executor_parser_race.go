@@ -86,7 +86,7 @@ func detectNeo4jParserIntervalRace(err error, stmts []Statement) (neo4jParserInt
 		return none, false
 	}
 	var neo4jErr *neo4jdriver.Neo4jError
-	if !errors.As(err, &neo4jErr) || neo4jErr.Code != nornicDBStatementSyntaxErrorCode {
+	if !errors.As(err, &neo4jErr) || neo4jErr.Code != neo4jStatementSyntaxErrorCode {
 		return none, false
 	}
 	m := neo4jUndefinedVariablePattern.FindStringSubmatch(neo4jErr.Msg)

@@ -104,9 +104,9 @@ SET r.id = row.uid,
 // via attributePromotionKeysForType, so the REMOVE list can never
 // drift from the allowlist it must fully cover.
 //
-// This is the ONLY property-removal shape proven to execute correctly
-// against the pinned NornicDB executor, github.com/orneryd/nornicdb v1.0.45
-// per go/go.mod, verified directly against that resolved module -- not a
+// This is the ONLY property-removal shape originally proven against the
+// formerly pinned NornicDB executor (v1.0.45, retired), verified directly
+// against that resolved module -- not a
 // fork checkout -- after review round 9's P0 fix cited a fork-HEAD-only file
 // that does not exist at the pinned version (#5441 review round 9 follow-up;
 // see (#5441) for the durable

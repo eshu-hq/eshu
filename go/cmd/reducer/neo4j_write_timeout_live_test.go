@@ -16,7 +16,6 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -67,7 +66,7 @@ func TestLiveNeo4jCanonicalWriteTimeoutAbortsBlockedWrite(t *testing.T) {
 		}
 		return ""
 	}
-	txTimeout := reducerTransactionTimeout(runtimecfg.GraphBackendNeo4j, getenv)
+	txTimeout := reducerTransactionTimeout(getenv)
 	if txTimeout != configured {
 		t.Fatalf("reducerTransactionTimeout(neo4j) = %s, want %s", txTimeout, configured)
 	}

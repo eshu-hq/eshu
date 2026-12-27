@@ -12,7 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph"
 )
 
-func TestApplyLocalGraphBootstrapAppliesNornicDBSchema(t *testing.T) {
+func TestApplyLocalGraphBootstrapAppliesNeo4jSchema(t *testing.T) {
 	originalApplySchema := localGraphApplySchema
 	t.Cleanup(func() {
 		localGraphApplySchema = originalApplySchema
@@ -37,13 +37,13 @@ func TestApplyLocalGraphBootstrapAppliesNornicDBSchema(t *testing.T) {
 		context.Background(),
 		RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		},
 		&ManagedGraph{
-			Backend:  querycontract.GraphBackendNornicDB,
+			Backend:  querycontract.GraphBackendNeo4j,
 			Address:  "127.0.0.1",
 			BoltPort: 17687,
-			Username: "admin",
+			Username: "neo4j",
 			Password: "workspace-secret",
 		},
 	)
@@ -53,14 +53,14 @@ func TestApplyLocalGraphBootstrapAppliesNornicDBSchema(t *testing.T) {
 	if !called {
 		t.Fatal("applyLocalGraphBootstrap() did not apply graph schema")
 	}
-	if gotBackend != graph.SchemaBackendNornicDB {
-		t.Fatalf("schema backend = %q, want %q", gotBackend, graph.SchemaBackendNornicDB)
+	if gotBackend != graph.SchemaBackendNeo4j {
+		t.Fatalf("schema backend = %q, want %q", gotBackend, graph.SchemaBackendNeo4j)
 	}
 	if gotURI != "bolt://127.0.0.1:17687" {
 		t.Fatalf("ESHU_NEO4J_URI = %q, want bolt://127.0.0.1:17687", gotURI)
 	}
-	if gotBackendEnv != string(querycontract.GraphBackendNornicDB) {
-		t.Fatalf("ESHU_GRAPH_BACKEND = %q, want %q", gotBackendEnv, querycontract.GraphBackendNornicDB)
+	if gotBackendEnv != string(querycontract.GraphBackendNeo4j) {
+		t.Fatalf("ESHU_GRAPH_BACKEND = %q, want %q", gotBackendEnv, querycontract.GraphBackendNeo4j)
 	}
 }
 
@@ -69,12 +69,26 @@ func TestApplyLocalGraphBootstrapRejectsBackendMismatch(t *testing.T) {
 		context.Background(),
 		RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		},
-		&ManagedGraph{Backend: querycontract.GraphBackendNeo4j},
+		&ManagedGraph{Backend: "other"},
 	)
 	if err == nil || !strings.Contains(err.Error(), "backend mismatch") {
 		t.Fatalf("applyLocalGraphBootstrap() error = %v, want backend mismatch", err)
+	}
+}
+
+func TestApplyLocalGraphBootstrapRejectsUnsupportedBackend(t *testing.T) {
+	err := applyLocalGraphBootstrap(
+		context.Background(),
+		RuntimeConfig{
+			Profile:      querycontract.ProfileLocalAuthoritative,
+			GraphBackend: "nornicdb",
+		},
+		&ManagedGraph{Backend: "nornicdb"},
+	)
+	if err == nil || !strings.Contains(err.Error(), "only \"neo4j\" is supported") {
+		t.Fatalf("applyLocalGraphBootstrap() error = %v, want neo4j-only error", err)
 	}
 }
 

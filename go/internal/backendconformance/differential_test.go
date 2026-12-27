@@ -238,7 +238,7 @@ func TestRecordingGraphQueryCapturesReads(t *testing.T) {
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "1")
 	recorder := NewDifferentialRecorder()
 	inner := stubDifferentialGraphQuery{rows: []map[string]any{{"n": 1}, {"n": 2}}}
-	query := WrapGraphQuery(inner, recorder, "nornicdb")
+	query := WrapGraphQuery(inner, recorder, "neo4j")
 	rows, err := query.Run(context.Background(), "MATCH (n) RETURN n", map[string]any{"x": 1})
 	if err != nil {
 		t.Fatal(err)
@@ -251,7 +251,7 @@ func TestRecordingGraphQueryCapturesReads(t *testing.T) {
 		t.Fatalf("records = %d, want 1", len(records))
 	}
 	rec := records[0]
-	if rec.Backend != "nornicdb" || rec.RowCount != 2 || rec.Failed || rec.Digest == "" {
+	if rec.Backend != "neo4j" || rec.RowCount != 2 || rec.Failed || rec.Digest == "" {
 		t.Fatalf("record = %+v, want backend/rowcount/digest set and not failed", rec)
 	}
 	fp, err := FingerprintStatement("MATCH (n) RETURN n", map[string]any{"x": 1})
@@ -330,7 +330,7 @@ func TestRecordingExecutorCapturesWrites(t *testing.T) {
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "1")
 	recorder := NewDifferentialRecorder()
 	inner := &stubDifferentialExecutor{}
-	exec := WrapExecutor(inner, recorder, "nornicdb")
+	exec := WrapExecutor(inner, recorder, "neo4j")
 	stmt := sourcecypher.Statement{Cypher: "MERGE (n:File {path: $path})", Parameters: map[string]any{"path": "a"}}
 	if err := exec.Execute(context.Background(), stmt); err != nil {
 		t.Fatal(err)
@@ -342,7 +342,7 @@ func TestRecordingExecutorCapturesWrites(t *testing.T) {
 	if len(records) != 1 {
 		t.Fatalf("records = %d, want 1", len(records))
 	}
-	if records[0].Backend != "nornicdb" || records[0].Failed || records[0].RowCount != 0 {
+	if records[0].Backend != "neo4j" || records[0].Failed || records[0].RowCount != 0 {
 		t.Fatalf("record = %+v, want a clean write record", records[0])
 	}
 }
@@ -350,7 +350,7 @@ func TestRecordingExecutorCapturesWrites(t *testing.T) {
 func TestRecordingExecutorStripsWithoutGroupSupport(t *testing.T) {
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "1")
 	recorder := NewDifferentialRecorder()
-	exec := WrapExecutor(&stubDifferentialExecutor{}, recorder, "nornicdb")
+	exec := WrapExecutor(&stubDifferentialExecutor{}, recorder, "neo4j")
 	checks := map[string]bool{
 		"group": false,
 		"phase": false,
@@ -387,7 +387,7 @@ func TestRecordingExecutorStripsWithoutGroupSupport(t *testing.T) {
 func TestRecordingExecutorPhaseGroupRequiresInnerSupport(t *testing.T) {
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "1")
 	recorder := NewDifferentialRecorder()
-	exec := WrapExecutor(&stubDifferentialGroupOnlyExecutor{}, recorder, "nornicdb")
+	exec := WrapExecutor(&stubDifferentialGroupOnlyExecutor{}, recorder, "neo4j")
 	phased, ok := exec.(interface {
 		ExecutePhaseGroup(context.Context, []sourcecypher.Statement) error
 	})
@@ -400,44 +400,6 @@ func TestRecordingExecutorPhaseGroupRequiresInnerSupport(t *testing.T) {
 	}
 	if len(recorder.Records()) != 0 {
 		t.Fatalf("failed phase recorded %d records", len(recorder.Records()))
-	}
-}
-
-// TestCompareRecordingsCatchesSeededDivergenceRED is the seeded-violation half
-// of the slice-2 RED/GREEN pair: two recordings that differ in exactly one
-// statement's rows must compare unequal, naming the divergent fingerprint.
-func TestCompareRecordingsCatchesSeededDivergenceRED(t *testing.T) {
-	t.Parallel()
-	nornicdb := []DifferentialRecord{
-		{Backend: "nornicdb", Fingerprint: DifferentialFingerprint{Statement: "MATCH (n) RETURN n"}, RowCount: 2, Digest: "digest-same"},
-		{Backend: "nornicdb", Fingerprint: DifferentialFingerprint{Statement: "MATCH (m) RETURN m"}, RowCount: 0, Digest: "digest-empty"},
-	}
-	neo4j := []DifferentialRecord{
-		{Backend: "neo4j", Fingerprint: DifferentialFingerprint{Statement: "MATCH (n) RETURN n"}, RowCount: 2, Digest: "digest-same"},
-		{Backend: "neo4j", Fingerprint: DifferentialFingerprint{Statement: "MATCH (m) RETURN m"}, RowCount: 1, Digest: "digest-seeded-divergence"},
-	}
-	diffs := CompareRecordings(nornicdb, neo4j)
-	if len(diffs) != 1 {
-		t.Fatalf("differences = %v, want exactly the seeded divergence", diffs)
-	}
-	if diffs[0].Fingerprint.Statement != "MATCH (m) RETURN m" {
-		t.Fatalf("difference names %+v, want the divergent statement", diffs[0].Fingerprint)
-	}
-}
-
-// TestCompareRecordingsAcceptsIdenticalPairGREEN is the other half: the same
-// comparison over two recordings that agree backend-for-backend must report
-// nothing. Without it the RED test alone could not distinguish "detects a
-// real divergence" from "reports every recording as divergent".
-func TestCompareRecordingsAcceptsIdenticalPairGREEN(t *testing.T) {
-	t.Parallel()
-	mk := func(backend string) []DifferentialRecord {
-		return []DifferentialRecord{
-			{Backend: backend, Fingerprint: DifferentialFingerprint{Statement: "MATCH (n) RETURN n"}, RowCount: 1, Digest: "digest-same"},
-		}
-	}
-	if diffs := CompareRecordings(mk("nornicdb"), mk("neo4j")); len(diffs) != 0 {
-		t.Fatalf("differences = %v, want none for an agreeing pair", diffs)
 	}
 }
 
@@ -484,7 +446,7 @@ func TestRecordingExecutorFansGroupOutToStatements(t *testing.T) {
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "1")
 	recorder := NewDifferentialRecorder()
 	inner := &stubDifferentialGroupExecutor{}
-	exec := WrapExecutor(inner, recorder, "nornicdb")
+	exec := WrapExecutor(inner, recorder, "neo4j")
 	stmts := []sourcecypher.Statement{
 		{Cypher: "MERGE (a:A {id: $id})", Parameters: map[string]any{"id": 1}},
 		{Cypher: "MERGE (b:B {id: $id})", Parameters: map[string]any{"id": 2}},
@@ -506,7 +468,7 @@ func TestRecordingExecutorFansGroupOutToStatements(t *testing.T) {
 		t.Fatalf("records = %d, want one per grouped statement", len(records))
 	}
 	for _, rec := range records {
-		if rec.Failed || rec.Backend != "nornicdb" || rec.Digest != "" || rec.RowCount != 0 {
+		if rec.Failed || rec.Backend != "neo4j" || rec.Digest != "" || rec.RowCount != 0 {
 			t.Fatalf("record = %+v, want a clean write record carrying the call outcome", rec)
 		}
 	}
@@ -519,7 +481,7 @@ func TestRecordingExecutorFansFailedGroupOutToStatements(t *testing.T) {
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "1")
 	recorder := NewDifferentialRecorder()
 	inner := &stubDifferentialGroupExecutor{stubDifferentialExecutor: stubDifferentialExecutor{err: errors.New("commit failed")}}
-	exec := WrapExecutor(inner, recorder, "nornicdb")
+	exec := WrapExecutor(inner, recorder, "neo4j")
 	phased, ok := exec.(interface {
 		ExecutePhaseGroup(context.Context, []sourcecypher.Statement) error
 	})
@@ -575,94 +537,18 @@ func TestRecordingGraphQueryCapturesSingleNilRow(t *testing.T) {
 	}
 }
 
-func TestCompareRecordingsFlagsRepeatedDivergence(t *testing.T) {
-	t.Parallel()
-	fp := DifferentialFingerprint{Statement: "MATCH (n) RETURN n"}
-	stable := []DifferentialRecord{
-		{Backend: "nornicdb", Fingerprint: fp, RowCount: 1, Digest: "d1"},
-		{Backend: "nornicdb", Fingerprint: fp, RowCount: 1, Digest: "d1"},
-	}
-	flaky := []DifferentialRecord{
-		{Backend: "neo4j", Fingerprint: fp, RowCount: 1, Digest: "d1"},
-		{Backend: "neo4j", Fingerprint: fp, RowCount: 1, Digest: "d2"},
-	}
-	if diffs := CompareRecordings(stable, stable); len(diffs) != 0 {
-		t.Fatalf("repeated identical executions differ: %v", diffs)
-	}
-	diffs := CompareRecordings(stable, flaky)
-	if len(diffs) != 1 {
-		t.Fatalf("differences = %v, want the repeated-execution divergence", diffs)
-	}
-}
-
-// TestCompareRecordingsFlagsOneSidedFailure is the regression for the #6889
-// post-merge P1: a write that succeeds on one backend and fails on the other
-// must compare unequal, even though both records carry an empty digest and a
-// zero row count.
-func TestCompareRecordingsFlagsOneSidedFailure(t *testing.T) {
-	t.Parallel()
-	fp := DifferentialFingerprint{Statement: "MERGE (n:File {path: $path})", Parameters: `{"path":"a"}`}
-	a := []DifferentialRecord{
-		{Backend: "nornicdb", Fingerprint: fp, Failed: false},
-	}
-	b := []DifferentialRecord{
-		{Backend: "neo4j", Fingerprint: fp, Failed: true},
-	}
-	diffs := CompareRecordings(a, b)
-	if len(diffs) != 1 {
-		t.Fatalf("differences = %v, want the one-sided failure", diffs)
-	}
-	if diffs[0].Fingerprint != fp {
-		t.Fatalf("difference names %+v, want the failed statement", diffs[0].Fingerprint)
-	}
-}
-
-// TestCompareRecordingsFlagsDoubledWrite pins that execution-count
-// divergence compares unequal even when every execution agrees: the
-// per-fingerprint digest multiset differs in length, so a doubled write
-// (2 vs 3 successful executions) cannot pass silent.
-func TestCompareRecordingsFlagsDoubledWrite(t *testing.T) {
-	t.Parallel()
-	fp := DifferentialFingerprint{Statement: "MERGE (n:File {path: $path})", Parameters: `{"path":"a"}`}
-	mk := func(n int) []DifferentialRecord {
-		out := make([]DifferentialRecord, 0, n)
-		for range n {
-			out = append(out, DifferentialRecord{Backend: "x", Fingerprint: fp})
-		}
-		return out
-	}
-	if diffs := CompareRecordings(mk(2), mk(2)); len(diffs) != 0 {
-		t.Fatalf("differences = %v, want none for equal execution counts", diffs)
-	}
-	diffs := CompareRecordings(mk(2), mk(3))
-	if len(diffs) != 1 {
-		t.Fatalf("differences = %v, want the doubled write", diffs)
-	}
-}
-
-func TestCompareRecordingsReportsMissingStatements(t *testing.T) {
-	t.Parallel()
-	a := []DifferentialRecord{
-		{Backend: "a", Fingerprint: DifferentialFingerprint{Statement: "MATCH (n) RETURN n"}, Digest: "d"},
-	}
-	diffs := CompareRecordings(a, nil)
-	if len(diffs) != 1 || diffs[0].Fingerprint.Statement != "MATCH (n) RETURN n" {
-		t.Fatalf("differences = %v, want the one-sided statement", diffs)
-	}
-}
-
 func TestWrappersPassThroughWhenCaptureDisabled(t *testing.T) {
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "")
 	recorder := NewDifferentialRecorder()
 	inner := stubDifferentialGraphQuery{rows: []map[string]any{{"n": 1}}}
-	if _, err := WrapGraphQuery(inner, recorder, "nornicdb").Run(context.Background(), "MATCH (n) RETURN n", nil); err != nil {
+	if _, err := WrapGraphQuery(inner, recorder, "neo4j").Run(context.Background(), "MATCH (n) RETURN n", nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(recorder.Records()) != 0 {
 		t.Fatal("disabled capture still recorded")
 	}
 	innerExec := &stubDifferentialExecutor{}
-	if err := WrapExecutor(innerExec, recorder, "nornicdb").Execute(context.Background(), sourcecypher.Statement{Cypher: "MERGE (n)"}); err != nil {
+	if err := WrapExecutor(innerExec, recorder, "neo4j").Execute(context.Background(), sourcecypher.Statement{Cypher: "MERGE (n)"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(recorder.Records()) != 0 {
@@ -689,7 +575,7 @@ func TestRecorderStreamsEveryAddedRecord(t *testing.T) {
 		streamed = append(streamed, record)
 	}
 	inner := stubDifferentialGraphQuery{rows: []map[string]any{{"n": 1}}}
-	if _, err := WrapGraphQuery(inner, recorder, "nornicdb").Run(context.Background(), "MATCH (n) RETURN n", nil); err != nil {
+	if _, err := WrapGraphQuery(inner, recorder, "neo4j").Run(context.Background(), "MATCH (n) RETURN n", nil); err != nil {
 		t.Fatal(err)
 	}
 	// Streaming is the bounded-memory mode (#12106): the record reaches
@@ -700,7 +586,7 @@ func TestRecorderStreamsEveryAddedRecord(t *testing.T) {
 	if recorder.Added() != 1 {
 		t.Fatalf("Added() = %d, want 1", recorder.Added())
 	}
-	if streamed[0].Backend != "nornicdb" {
-		t.Fatalf("streamed = %+v, want the nornicdb record", streamed[0])
+	if streamed[0].Backend != "neo4j" {
+		t.Fatalf("streamed = %+v, want the neo4j record", streamed[0])
 	}
 }

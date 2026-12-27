@@ -14,12 +14,9 @@
 // flood. The bound is opt-in and not a serialization fix: the ceiling is
 // configurable and greater than one, so useful write concurrency is preserved.
 //
-// bootstrap-index (issue #4515, Lane B) wires the gate around the inner
-// GroupExecutor-capable layer of its canonical NornicDB executor, not around
-// its outer PhaseGroupExecutor entry point, because that outer call fans out
-// into multiple concurrent inner GroupExecutor calls; gating only the outer
-// call would leave the fan-out unbounded. See
-// cmd/bootstrap-index/nornicdb_wiring.go and this package's README for detail.
+// bootstrap-index (issue #4515, Lane B) wires the gate around its canonical
+// Neo4j GroupExecutor so every concurrent worker draws from the same shared
+// permit pool. See cmd/bootstrap-index/wiring.go and this package's README.
 //
 // The package exists on its own (rather than in internal/runtime) to avoid an
 // import cycle: the cypher package's internal tests import internal/runtime, so

@@ -53,7 +53,7 @@ func TestSchemaIndexesIncludeCloudAndDNSLookupIndexes(t *testing.T) {
 		if !slices.Contains(allStmts, want.stmt) {
 			t.Errorf("SchemaStatements() missing %q", want.stmt)
 		}
-		for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+		for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 			stmts, err := SchemaStatementsForBackend(backend)
 			if err != nil {
 				t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", backend, err)
@@ -78,7 +78,7 @@ func TestSchemaIndexesIncludeCloudAndDNSLookupIndexes(t *testing.T) {
 	if slices.Contains(allStmts, redundantDNSIDIndex) {
 		t.Errorf("SchemaStatements() must not contain redundant %q (shadows d_n_s_record_uid_unique on Neo4j)", redundantDNSIDIndex)
 	}
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		stmts, err := SchemaStatementsForBackend(backend)
 		if err != nil {
 			t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", backend, err)

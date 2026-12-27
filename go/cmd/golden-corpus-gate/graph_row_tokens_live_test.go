@@ -1,31 +1,26 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Live proof for the #6782 row-token graph check: the gate's own Bolt reader
 // (boltGraphCounter.ListGraphElementProperties) returns node and edge property
-// maps on both backends, the check flags a junk token, and it passes real data
-// that only looks like one (a File named "row.go", an explicit nil).
+// maps on Neo4j, the check flags a literal junk token, and it passes real data
+// that only looks like one (a File named "row.go", an explicit nil, or an
+// omitted key that Neo4j leaves absent).
 //
-// Run each against a fresh, isolated container (the check scans the whole
+// Run against a fresh, isolated Neo4j container (the check scans the whole
 // graph, so the expected counts assume an empty database):
 //
-//	docker run -d --name eshu-6782-rt-nornic -p 127.0.0.1:28060:7687 \
-//	  -e NORNICDB_NO_AUTH=true -e NORNICDB_EMBEDDING_ENABLED=false \
-//	  ghcr.io/eshu-hq/nornicdb-amd64-cpu:v1.5.2-hotfix@sha256:ece888de07a150a353f8fbf4755bb92f1126b3878828b81b964fcefaec956ac5
 //	docker run -d --name eshu-6782-rt-neo4j -p 127.0.0.1:28061:7687 -e NEO4J_AUTH=none \
 //	  neo4j:2026-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
-//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:28060 go test ./cmd/golden-corpus-gate \
-//	  -tags live_nornicdb_answer_truth -run TestLiveUnresolvedRowTokenCheck -count=1 -v
-//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:28061 ESHU_LIVE_GRAPH_BACKEND=neo4j \
-//	  go test ./cmd/golden-corpus-gate -tags live_nornicdb_answer_truth \
+//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:28061 \
+//	  go test ./cmd/golden-corpus-gate -tags live_neo4j_answer_truth \
 //	  -run TestLiveUnresolvedRowTokenCheck -count=1 -v
 package main
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"os"
 	"strings"
@@ -50,22 +45,6 @@ func (e liveSchemaExecutor) ExecuteCypher(ctx context.Context, stmt graph.Cypher
 	return err
 }
 
-// QueryBackendVersion implements graph.BackendVersionQuerier against the live
-// backend, so this proof passes the #11535 version gate before the production
-// NornicDB schema applies (the Neo4j leg never consults it).
-func (e liveSchemaExecutor) QueryBackendVersion(ctx context.Context) (string, error) {
-	result, err := neo4j.ExecuteQuery(ctx, e.driver,
-		graph.NornicDBBackendVersionCypher, nil,
-		neo4j.EagerResultTransformer, neo4j.ExecuteQueryWithDatabase(e.db))
-	if err != nil {
-		return "", fmt.Errorf("query nornicdb backend version: %w", err)
-	}
-	if len(result.Records) == 0 || len(result.Records[0].Values) == 0 {
-		return "", fmt.Errorf("nornicdb backend version: dbms.components() returned no rows")
-	}
-	return graph.NornicDBComponentVersionFromCell(result.Records[0].Values[0])
-}
-
 func TestLiveUnresolvedRowTokenCheck(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -74,10 +53,10 @@ func TestLiveUnresolvedRowTokenCheck(t *testing.T) {
 	if uri == "" {
 		t.Fatal("ESHU_NEO4J_URI is required")
 	}
-	backend := graph.SchemaBackendNornicDB
-	db := "nornic"
-	if strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_BACKEND")) == string(graph.SchemaBackendNeo4j) {
-		backend, db = graph.SchemaBackendNeo4j, "neo4j"
+	backend := graph.SchemaBackendNeo4j
+	db := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_DATABASE"))
+	if db == "" {
+		db = "neo4j"
 	}
 	driver, err := neo4j.NewDriverWithContext(uri, neo4j.NoAuth())
 	if err != nil {
@@ -147,9 +126,8 @@ MERGE (a)-[rel:CALLS]->(c) SET rel.call_kind = 'row.call_kind'`, nil)
 	if strings.Contains(finding.Detail, "row.go") {
 		t.Fatalf("%s: a File named row.go was flagged: %s", backend, finding.Detail)
 	}
-	// NornicDB v1.3.3 stores the omitted key as text; Neo4j leaves it absent.
-	wantMissingKeyJunk := backend == graph.SchemaBackendNornicDB
-	if got := strings.Contains(finding.Detail, "edge DEPENDS_ON.source_tool=row.source_tool (1)"); got != wantMissingKeyJunk {
-		t.Fatalf("%s: missing-key junk flagged=%t, want %t: %s", backend, got, wantMissingKeyJunk, finding.Detail)
+	// Neo4j leaves an omitted UNWIND row key absent rather than storing literal text.
+	if strings.Contains(finding.Detail, "edge DEPENDS_ON.source_tool=row.source_tool (1)") {
+		t.Fatalf("%s: omitted-key property unexpectedly flagged: %s", backend, finding.Detail)
 	}
 }

@@ -6,14 +6,12 @@ package main
 import (
 	"context"
 	"errors"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/app"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -25,24 +23,6 @@ func (f runnerFunc) Run(ctx context.Context) error { return f(ctx) }
 
 var _ app.Runner = runnerFunc(nil)
 
-func TestProjectorWorkerCountDefaultsToCPUForNornicDBLocalAuthoritative(t *testing.T) {
-	t.Parallel()
-
-	got := projectorWorkerCount(func(key string) string {
-		switch key {
-		case "ESHU_QUERY_PROFILE":
-			return "local_authoritative"
-		case "ESHU_GRAPH_BACKEND":
-			return "nornicdb"
-		default:
-			return ""
-		}
-	})
-	if got != runtime.GOMAXPROCS(0) {
-		t.Fatalf("projectorWorkerCount() = %d, want runtime.GOMAXPROCS(0)", got)
-	}
-}
-
 func TestProjectorWorkerCountKeepsExplicitOverride(t *testing.T) {
 	t.Parallel()
 
@@ -52,8 +32,6 @@ func TestProjectorWorkerCountKeepsExplicitOverride(t *testing.T) {
 			return "3"
 		case "ESHU_QUERY_PROFILE":
 			return "local_authoritative"
-		case "ESHU_GRAPH_BACKEND":
-			return "nornicdb"
 		default:
 			return ""
 		}
@@ -411,92 +389,18 @@ func TestCompositeRunnerExitsOnContextCancel(t *testing.T) {
 	}
 }
 
-func TestOpenIngesterCanonicalWriterAcceptsNornicDBOnSharedBoltPath(t *testing.T) {
-	t.Parallel()
-
-	_, closer, err := openIngesterCanonicalWriter(context.Background(), postgres.SQLDB{}, func(key string) string {
-		switch key {
-		case "ESHU_GRAPH_BACKEND":
-			return "nornicdb"
-		default:
-			return ""
-		}
-	}, nil, nil, nil)
-	if closer != nil {
-		_ = closer.Close()
-	}
-	if err == nil {
-		t.Fatal("openIngesterCanonicalWriter() error = nil, want non-nil")
-	}
-	if !strings.Contains(err.Error(), "ESHU_NEO4J_URI") && !strings.Contains(err.Error(), "NEO4J_URI") {
-		t.Fatalf("openIngesterCanonicalWriter() error = %q, want shared bolt config context", err)
-	}
-}
-
 func TestCanonicalExecutorForGraphBackendKeepsNeo4jGrouped(t *testing.T) {
 	t.Parallel()
 
 	executor := canonicalExecutorForGraphBackend(
 		&groupCapableIngesterExecutor{},
-		runtimecfg.GraphBackendNeo4j,
 		0,
-		false,
-		defaultNornicDBPhaseGroupStatements,
-		defaultNornicDBFilePhaseStatements,
-		defaultNornicDBStructuralEdgePhaseStatements,
-		defaultNornicDBEntityPhaseStatements,
-		nil,
-		0,
-		defaultNornicDBCanonicalRetractBatchSize,
 		nil,
 		nil,
 		nil,
 	)
 	if _, ok := executor.(sourcecypher.GroupExecutor); !ok {
 		t.Fatal("Neo4j canonical executor does not implement GroupExecutor")
-	}
-}
-
-func TestCanonicalExecutorForGraphBackendUsesNornicDBPhaseGroupsByDefault(t *testing.T) {
-	t.Parallel()
-
-	inner := &groupCapableIngesterExecutor{}
-	executor := canonicalExecutorForGraphBackend(
-		inner,
-		runtimecfg.GraphBackendNornicDB,
-		0,
-		false,
-		defaultNornicDBPhaseGroupStatements,
-		defaultNornicDBFilePhaseStatements,
-		defaultNornicDBStructuralEdgePhaseStatements,
-		defaultNornicDBEntityPhaseStatements,
-		nil,
-		0,
-		defaultNornicDBCanonicalRetractBatchSize,
-		nil,
-		nil,
-		nil,
-	)
-	if _, ok := executor.(sourcecypher.GroupExecutor); ok {
-		t.Fatal("NornicDB canonical executor implements GroupExecutor, want non-atomic phase-group surface")
-	}
-	pge, ok := executor.(sourcecypher.PhaseGroupExecutor)
-	if !ok {
-		t.Fatal("NornicDB canonical executor does not implement PhaseGroupExecutor by default")
-	}
-
-	err := executor.Execute(context.Background(), sourcecypher.Statement{Cypher: "RETURN 1"})
-	if err != nil {
-		t.Fatalf("Execute() error = %v, want nil", err)
-	}
-	if inner.executeCalls != 1 {
-		t.Fatalf("inner Execute calls = %d, want 1", inner.executeCalls)
-	}
-	if err := pge.ExecutePhaseGroup(context.Background(), []sourcecypher.Statement{{Cypher: "RETURN 2"}}); err != nil {
-		t.Fatalf("ExecutePhaseGroup() error = %v, want nil", err)
-	}
-	if inner.groupCalls != 1 {
-		t.Fatalf("inner ExecuteGroup calls = %d, want 1", inner.groupCalls)
 	}
 }
 

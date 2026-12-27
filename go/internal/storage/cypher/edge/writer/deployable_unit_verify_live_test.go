@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 package writer
 
@@ -26,7 +26,7 @@ import (
 // ESHU_LIVE_GRAPH_BACKEND, ESHU_LIVE_GRAPH_DATABASE, auth disabled). Locally:
 //
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:<port> ESHU_LIVE_GRAPH_BACKEND=neo4j \
-//	  go test -tags live_nornicdb_answer_truth ./internal/storage/cypher/edge/writer \
+//	  go test -tags live_neo4j_answer_truth ./internal/storage/cypher/edge/writer \
 //	  -run '^TestLiveVerifyDeployableUnitEdges' -count=1 -v
 
 func openLiveVerifyRunner(t *testing.T) *boltRetractTestRunner {
@@ -37,10 +37,7 @@ func openLiveVerifyRunner(t *testing.T) *boltRetractTestRunner {
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_DATABASE"))
 	if database == "" {
-		database = "nornic"
-		if strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_BACKEND")) == "neo4j" {
-			database = "neo4j"
-		}
+		database = "neo4j"
 	}
 	driver, err := neo4jdriver.NewDriverWithContext(uri, neo4jdriver.NoAuth())
 	if err != nil {

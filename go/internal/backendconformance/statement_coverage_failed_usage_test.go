@@ -48,18 +48,15 @@ func failedUsageWrite(backend, callsite, statement string, failed bool) Differen
 // the read itself stays advisory failed-only (reported, never failing).
 func TestAllBackendsFailedReadsCountAsExemptionUsage(t *testing.T) {
 	records := map[string][]DifferentialRecord{
-		"neo4j":    {failedUsageRead("neo4j", identityCallsite, identityText)},
-		"nornicdb": {failedUsageRead("nornicdb", identityCallsite, identityText)},
+		"neo4j": {failedUsageRead("neo4j", identityCallsite, identityText)},
 	}
 	report := ComputeStatementCoverage(identityManifest(), records)
 	if failures := report.Failures(); len(failures) != 0 {
-		t.Fatalf("Failures() = %v, want none: all-backends-failed reads count as exemption usage", failures)
+		t.Fatalf("Failures() = %v, want none: failed reads count as exemption usage", failures)
 	}
 	want := normalizeCoverageText(identityText)
-	for _, backend := range []string{"neo4j", "nornicdb"} {
-		if !slices.Contains(report.ByBackend[backend].FailedReads, want) {
-			t.Fatalf("%s FailedReads = %v, want it to contain %q: the read stays advisory failed-only", backend, report.ByBackend[backend].FailedReads, want)
-		}
+	if !slices.Contains(report.ByBackend["neo4j"].FailedReads, want) {
+		t.Fatalf("neo4j FailedReads = %v, want it to contain %q: the read stays advisory failed-only", report.ByBackend["neo4j"].FailedReads, want)
 	}
 }
 

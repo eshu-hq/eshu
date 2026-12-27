@@ -51,7 +51,7 @@ flowchart TB
   A["main: telemetry.NewBootstrap"] --> B["LoadConfig(serviceName)"]
   B --> C["ConfigureMemoryLimit(logger)"]
   C --> D["OpenPostgresForWorkload(ctx, os.Getenv, PostgresWorkloadRuntime)"]
-  D --> E["OpenNeo4jDriver(ctx, os.Getenv)\nor LoadGraphBackend + nornicdb path"]
+  D --> E["OpenNeo4jDriver(ctx, os.Getenv)"]
   E --> F["LoadRetryPolicyConfig(os.Getenv, stage)"]
   F --> G["app.NewHostedWithStatusServer\n  -> NewLifecycle(cfg)\n  -> NewStatusAdminServer(cfg, reader, opts...)"]
   G --> H["Application.Run(ctx)\n  -> Lifecycle.Start\n  -> Runner.Run blocks\n  -> Lifecycle.Stop on exit"]
@@ -96,10 +96,9 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
 
 ### Data-store helpers
 
-- `GraphBackend` — string type; constants `GraphBackendNeo4j` (`"neo4j"`) and
-  `GraphBackendNornicDB` (`"nornicdb"`); `LoadGraphBackend` reads
-  `ESHU_GRAPH_BACKEND`, empty defaults to `neo4j`, invalid values fail at
-  startup
+- `GraphBackend` — string type; constant `GraphBackendNeo4j` (`"neo4j"`);
+  `LoadGraphBackend` reads `ESHU_GRAPH_BACKEND`, empty defaults to `neo4j`,
+  unsupported values (including `nornicdb` / `nornic`) fail closed at startup
 - `PostgresConfig` / `PostgresPoolSetter` — config struct and interface for
   pool tuning; loaded by `LoadPostgresConfig` from `ESHU_FACT_STORE_DSN`,
   `ESHU_CONTENT_STORE_DSN`, or `ESHU_POSTGRES_DSN` plus optional pool knobs
@@ -133,7 +132,7 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
   verifies actual session identity and the bootstrap-owned privilege profile
 - `ESHU_POSTGRES_ROLE_BOUNDARY_REQUIRED=true` is a required-mode assertion
   emitted by Helm; an empty contract Secret value then fails before any dial
-- `OpenNeo4jDriver(ctx, getenv)` — opens a Neo4j/NornicDB Bolt driver,
+- `OpenNeo4jDriver(ctx, getenv)` — opens a Neo4j Bolt driver,
   applies `ApplyNeo4jConfig`, verifies connectivity; returns
   `neo4jdriver.DriverWithContext`
 - `ConfigurePostgresPool(target, cfg)` — applies `PostgresConfig` to any
@@ -329,8 +328,7 @@ Prometheus output after the hand-rolled gauges at the same `/metrics` endpoint.
 - `/readyz` (readiness) runs the bounded migration-receipt and core
   status-schema probe plus any probes registered via `WithReadinessProbes`. The API and MCP server
   register `PostgresReadinessProbe` (bounded `PingContext`) and
-  `GraphReadinessProbe` (bounded Bolt `VerifyConnectivity`, covering both Neo4j
-  and NornicDB). Each probe runs concurrently under its own bounded timeout; a
+  `GraphReadinessProbe` (bounded Bolt `VerifyConnectivity` against Neo4j). Each probe runs concurrently under its own bounded timeout; a
   failure returns `503` with a cause body naming every failing dependency
   (e.g. `graph: ...; postgres: ...`). A nil graph driver (local lightweight
   profile) reports ready so readiness is not gated on an unused dependency.
@@ -367,13 +365,11 @@ Prometheus output after the hand-rolled gauges at the same `/metrics` endpoint.
   bounded limit to request source-level replay.
 - Admin endpoints have no authentication. They must be bound to the admin port
   (default `0.0.0.0:9464`) and not exposed on the public API port.
-- `compose_defaults_test.go` enforces that `docker-compose.yaml` sets
-  `ESHU_GRAPH_BACKEND=nornicdb` for all graph runtime services and that the
+- `compose_defaults_test.go` enforces that `docker-compose.neo4j.yml` sets
+  `ESHU_GRAPH_BACKEND=neo4j` for all graph runtime services and that the
   telemetry overlay is never mixed into a run without an explicit base file.
-- `compose_nornicdb_image_test.go` enforces that Compose pulls the immutable
-  eshu-hq self-built NornicDB image by default, keeps Compose, Helm, and R-5 on the same
-  digest, uses the `missing` pull policy, defaults to the live-proven amd64
-  platform, and mounts fresh version-specific graph storage.
+- `compose_neo4j_image_test.go` keeps the Neo4j replay-tier, golden-corpus
+  gate, and Compose image digest pins in lockstep.
 
 ## Extension points
 
@@ -405,13 +401,11 @@ Prometheus output after the hand-rolled gauges at the same `/metrics` endpoint.
   handler already folds any non-200 status answer into
   `eshu_runtime_status_snapshot_available 0`, so Prometheus sees a 200 scrape.
 
-- `LoadGraphBackend` with an unrecognized value fails at startup, not at
-  first use. `data_stores.go:90` is the only valid switch for the backend
-  env var; do not add new backend strings without updating this switch and
-  the NornicDB ADR.
-- `OpenNeo4jDriver` returns an error when `ESHU_GRAPH_BACKEND` is not
-  `neo4j` or `nornicdb` (`data_stores.go:290`). Both backends use the same
-  Bolt driver path.
+- `LoadGraphBackend` with an unrecognized or unsupported value fails closed at
+  startup, not at first use. `data_stores.go` is the only valid switch for
+  `ESHU_GRAPH_BACKEND`; only `neo4j` (or empty) is accepted.
+- `OpenNeo4jDriver` returns an error when `ESHU_GRAPH_BACKEND` is not `neo4j`
+  (or empty).
 - `NewStatusMetricsServer` returns `(nil, nil)` when `MetricsAddr` is empty.
   Callers must handle the nil return; MountStatusServer in `internal/app`
   checks this.

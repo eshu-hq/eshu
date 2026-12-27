@@ -83,14 +83,14 @@ func TestJoinedExprReadsExactlyFields(t *testing.T) {
 }
 
 // TestInfraSearchKeyStatementDialect proves the dialect decides at
-// construction: Neo4j appends the clause to infra-label statements, NornicDB
+// construction: On appends the clause to infra-label statements, Off
 // returns the statement byte for byte, and a non-infra label is never keyed.
 func TestInfraSearchKeyStatementDialect(t *testing.T) {
 	t.Parallel()
 
 	const base = "UNWIND $rows AS row\nMERGE (r:CloudResource {uid: row.uid})\nSET r.name = row.name"
 	if got := Statement(Off, "CloudResource", "r", base); got != base {
-		t.Fatalf("NornicDB statement = %q, want the base statement unchanged", got)
+		t.Fatalf("Off statement = %q, want the base statement unchanged", got)
 	}
 	want := base + "\n" + Clause("r")
 	if got := Statement(On, "CloudResource", "r", base); got != want {
@@ -108,15 +108,14 @@ func TestDialectForBackend(t *testing.T) {
 	t.Parallel()
 
 	for backend, want := range map[graph.SchemaBackend]Dialect{
-		graph.SchemaBackendNeo4j:    On,
-		graph.SchemaBackendNornicDB: Off,
+		graph.SchemaBackendNeo4j: On,
 	} {
 		got, err := DialectForBackend(backend)
 		if err != nil || got != want {
 			t.Fatalf("DialectForBackend(%q) = %v, %v; want %v", backend, got, err, want)
 		}
 	}
-	for _, bad := range []graph.SchemaBackend{"", "memgraph"} {
+	for _, bad := range []graph.SchemaBackend{"", "memgraph", "nornicdb"} {
 		if _, err := DialectForBackend(bad); err == nil {
 			t.Fatalf("DialectForBackend(%q) error = nil, want an error", bad)
 		}

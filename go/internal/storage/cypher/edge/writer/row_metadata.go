@@ -25,8 +25,8 @@ import (
 // on any of the five widened relationship types — see the Candidate doc
 // comment in go/internal/relationships/models.go. Absent values copy as ""
 // (never omitted, never Cypher null), matching every other optional field
-// here (resolution_source, rationale): the pinned NornicDB Go module
-// (github.com/orneryd/nornicdb v1.0.45, go/go.mod) per-property SET path
+// here (resolution_source, rationale): the formerly pinned NornicDB Go module
+// (v1.0.45, retired) per-property SET path
 // stores a nil RHS as a literal nil-valued property instead of removing it
 // (empirically verified in-process against that exact module -- see
 // (#5441)), diverging from

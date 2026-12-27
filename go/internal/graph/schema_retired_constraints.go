@@ -16,38 +16,15 @@ import (
 // entity_retract deletes the prior generation's node, so a key on (name, path)
 // or (path) alone saw two nodes and failed the delta with
 // ConstraintValidationFailed. Uniqueness for these labels rests on
-// <label>_uid_unique, as it already did on NornicDB for the composite forms
-// (nornicDBSchemaConstraint); #7097 retired the three single-property ones
-// there too (nornicDBRetiredUniqueConstraints).
+// <label>_uid_unique.
 //
-// The CREATE statements stay in schemaConstraints; each dialect filters the
-// ones it retires out of the emitted list.
+// The CREATE statements stay in schemaConstraints; the Neo4j dialect filters
+// the retired ones out of the emitted list.
 var neo4jRetiredUniqueConstraints = []string{
 	"kustomize_unique",
 	"helm_chart_unique",
 	"helm_values_unique",
 	"tf_module_unique",
-	"tg_config_unique",
-}
-
-// nornicDBRetiredUniqueConstraints names the NornicDB uniqueness constraints
-// retired for the same reason as neo4jRetiredUniqueConstraints (#7097).
-// NornicDB never created the composite tf_module_unique and helm_chart_unique
-// (nornicDBSchemaConstraint drops the composite form), so only the three
-// single-property path constraints narrowed the uid identity. NornicDB reports
-// the resulting UNIQUE violation as Neo.TransientError.Transaction.Outdated, so
-// the work item retried instead of dead-lettering.
-//
-// Unlike Neo4j, no replacement path index is added: on the pinned NornicDB the
-// delta entity retract filters repo_id, evidence_source, path IN $file_paths
-// and generation_id together, and that shape is a label scan with or without a
-// path index or constraint. NornicDB does seek a path index for path = $p and
-// for IN alone, so the retract is a pre-existing gap, not an unanchorable
-// shape. An index would cost writes and a backfill for no read today
-// (evidence 7097).
-var nornicDBRetiredUniqueConstraints = []string{
-	"kustomize_unique",
-	"helm_values_unique",
 	"tg_config_unique",
 }
 
@@ -89,10 +66,4 @@ func isRetiredConstraint(cypher string, names []string) bool {
 // Neo4j uniqueness constraints.
 func isNeo4jRetiredConstraint(cypher string) bool {
 	return isRetiredConstraint(cypher, neo4jRetiredUniqueConstraints)
-}
-
-// isNornicDBRetiredConstraint reports whether cypher creates one of the
-// retired NornicDB uniqueness constraints.
-func isNornicDBRetiredConstraint(cypher string) bool {
-	return isRetiredConstraint(cypher, nornicDBRetiredUniqueConstraints)
 }

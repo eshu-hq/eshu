@@ -9,39 +9,24 @@ import (
 	"testing"
 	"time"
 
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
-// TestCanonicalExecutorForGraphBackendBoundsNeo4jWritesLikeNornicDB pins
-// retry parity for a timed-out ingester canonical write: on both backends a
-// non-RUNS_ON group that outlives ESHU_CANONICAL_WRITE_TIMEOUT must end as a
-// retryable graph_write_timeout, so it requeues instead of dead-lettering.
-func TestCanonicalExecutorForGraphBackendBoundsNeo4jWritesLikeNornicDB(t *testing.T) {
+// TestCanonicalExecutorForGraphBackendBoundsNeo4jWrites pins retry behavior
+// for a timed-out ingester canonical write: a group that outlives
+// ESHU_CANONICAL_WRITE_TIMEOUT must end as a retryable graph_write_timeout,
+// so it requeues instead of dead-lettering.
+func TestCanonicalExecutorForGraphBackendBoundsNeo4jWrites(t *testing.T) {
 	t.Parallel()
 
-	for _, backend := range []runtimecfg.GraphBackend{runtimecfg.GraphBackendNeo4j, runtimecfg.GraphBackendNornicDB} {
-		t.Run(string(backend), func(t *testing.T) {
-			t.Parallel()
-			executor := canonicalExecutorForGraphBackend(
-				blockingNeo4jTimeoutExecutor{},
-				backend,
-				canonicalTransactionTimeout(backend, timeoutGetenv("20ms")),
-				false,
-				defaultNornicDBPhaseGroupStatements,
-				defaultNornicDBFilePhaseStatements,
-				defaultNornicDBStructuralEdgePhaseStatements,
-				defaultNornicDBEntityPhaseStatements,
-				nil,
-				0,
-				defaultNornicDBCanonicalRetractBatchSize,
-				nil,
-				nil,
-				nil,
-			)
-			requireRetryableGraphWriteTimeout(t, runBoundedCanonicalGroup(t, executor))
-		})
-	}
+	executor := canonicalExecutorForGraphBackend(
+		blockingNeo4jTimeoutExecutor{},
+		canonicalTransactionTimeout(timeoutGetenv("20ms")),
+		nil,
+		nil,
+		nil,
+	)
+	requireRetryableGraphWriteTimeout(t, runBoundedCanonicalGroup(t, executor))
 }
 
 // TestCanonicalExecutorForGraphBackendBoundsUnsetNeo4jByDefault pins that an
@@ -53,16 +38,7 @@ func TestCanonicalExecutorForGraphBackendBoundsUnsetNeo4jByDefault(t *testing.T)
 	build := func(raw string) sourcecypher.Executor {
 		return canonicalExecutorForGraphBackend(
 			blockingNeo4jTimeoutExecutor{},
-			runtimecfg.GraphBackendNeo4j,
-			canonicalTransactionTimeout(runtimecfg.GraphBackendNeo4j, timeoutGetenv(raw)),
-			false,
-			defaultNornicDBPhaseGroupStatements,
-			defaultNornicDBFilePhaseStatements,
-			defaultNornicDBStructuralEdgePhaseStatements,
-			defaultNornicDBEntityPhaseStatements,
-			nil,
-			0,
-			defaultNornicDBCanonicalRetractBatchSize,
+			canonicalTransactionTimeout(timeoutGetenv(raw)),
 			nil,
 			nil,
 			nil,

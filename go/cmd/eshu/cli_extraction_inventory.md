@@ -19,9 +19,9 @@ removed from `go/cmd/eshu` in `#9671`).
 ## Post-removal survivor surface in `go/cmd/eshu`
 
 Surviving visible top-level commands in `go/cmd/eshu`:
-`admin`, `api`, `component`, `graph`, `help`, `index`, `install`, `local`,
-`mcp` (`mcp start` only), `serve`, `version`, `w`, `watch` (plus Cobra
-built-in `completion` and hidden `local-host`).
+`admin`, `api`, `component`, `graph`, `help`, `index`, `local`, `mcp`
+(`mcp start` only), `serve`, `version`, `w`, `watch` (plus Cobra built-in
+`completion` and hidden `local-host`).
 
 ## Command classification
 
@@ -52,14 +52,14 @@ built-in `completion` and hidden `local-host`).
 | `first-run-benchmark` | EXTRACT | REMOVED | Offline envelope scorer moved to `eshu-cli`. |
 | `finalize` | STUB | REMOVED | Deprecated removed stub; recovery is Go ingester owned. |
 | `freshness` | EXTRACT | REMOVED | Read-only generation-lifecycle client moved to `eshu-cli`. |
-| `graph` | RETAIN | RETAINED | Local backend sidecar lifecycle (`logs`, `start`, `status`, `stop`, `upgrade`). RUNTIME launcher retained in core with `local-host`/`localsupervisor` per the arbiter ruling. |
+| `graph` | RETAIN | RETAINED | Local backend sidecar lifecycle (`logs`, `start`, `status`, `stop`). RUNTIME launcher retained in core with `local-host`/`localsupervisor` per the arbiter ruling. |
 | `help` | EXTRACT | RETAINED | Cobra help; mechanical root plumbing. |
 | `hosted-onboard` | EXTRACT | REMOVED | Team onboarding client moved to `eshu-cli`. |
 | `hosted-setup` | EXTRACT | REMOVED | First-connection flow client moved to `eshu-cli`. |
 | `i` | EXTRACT | REMOVED | Shortcut for `index` moved to `eshu-cli`. |
 | `index` | RETAIN | RETAINED | Core bootstrap-index launcher (`runIndex` execs `eshu-bootstrap-index` with `ESHU_DISCOVERY_REPORT`). |
 | `index-status` | EXTRACT | REMOVED | Read-only checkpoint status client moved to `eshu-cli`. |
-| `install` | EXTRACT | RETAINED | Local backend tooling install (`nornicdb`) with `graphinstall` retained alongside `graph upgrade` and pinned install-seam/fail-closed source policy tests (`--sha256` required for remote sources, `--full` reserved, non-nil `VersionReader` required). |
+| `install` | EXTRACT | REMOVED | Retired with local graph binary installation; Neo4j is the only supported graph backend. |
 | `investigation` | EXTRACT | REMOVED | Evidence-packet export client moved to `eshu-cli`. |
 | `list` / `ls` | EXTRACT | REMOVED | Read-only repository listing clients moved to `eshu-cli`. |
 | `local` | RETAIN | RETAINED | Zero-Docker embedded SQLite code-graph mode (`index`, `mcp`, `hooks install`, `hooks snippet`) retained in core `eshu` per the arbiter ruling (C2.6). |
@@ -110,7 +110,7 @@ built-in `completion` and hidden `local-host`).
 `ESHU_COMPONENT_REVOKE_PUBLISHERS`, `ESHU_COMPONENT_CORE_VERSION`,
 `ESHU_MCP_TRANSPORT`, `ESHU_GRAPH_BACKEND`, `ESHU_POSTGRES_DSN`,
 `ESHU_QUERY_PROFILE`, `ESHU_DISCOVERY_REPORT`, `ESHU_API_ADDR`,
-`ESHU_NORNICDB_RUNTIME`, `ESHU_AUTH_SETUP_REOPEN`.
+`ESHU_AUTH_SETUP_REOPEN`.
 
 ## Output and exit contract
 

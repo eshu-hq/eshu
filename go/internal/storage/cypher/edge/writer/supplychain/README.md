@@ -74,7 +74,7 @@ same two rules.
 - Keep retracts sequential; do not move them onto `ExecuteGroup`.
 - A change to a template needs a live Neo4j run of
   `writer_live_test.go` and `writer_anchor_live_test.go` (build tag
-  `live_nornicdb_answer_truth`).
+  `live_neo4j_answer_truth`).
 
 ## Telemetry
 

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -47,7 +46,6 @@ func TestBootstrapCanonicalExecutorForwardsExecuteProbe(t *testing.T) {
 	gate := newBootstrapCanonicalGate(getenv, nil)
 	composed, err := bootstrapCanonicalExecutorForGraphBackend(
 		raw,
-		runtimecfg.GraphBackendNeo4j,
 		getenv,
 		nil,
 		nil,

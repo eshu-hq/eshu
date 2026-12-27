@@ -152,7 +152,7 @@ func openBoltTestRunner(tb testing.TB) *boltRetractTestRunner {
 	}
 
 	// Derive database name from ESHU_CYPHER_BOLT_DATABASE, then the
-	// live-backend runner's per-backend pin, or default to "nornic".
+	// live-backend runner's per-backend pin, or default to "neo4j".
 	database := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_DATABASE"))
 	if database == "" {
 		database = strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_DATABASE"))
@@ -161,7 +161,7 @@ func openBoltTestRunner(tb testing.TB) *boltRetractTestRunner {
 		database = strings.TrimSpace(os.Getenv("ESHU_NEO4J_DATABASE"))
 	}
 	if database == "" {
-		database = "nornic"
+		database = "neo4j"
 	}
 
 	driver, err := neo4jdriver.NewDriverWithContext(dsn, neo4jdriver.NoAuth())

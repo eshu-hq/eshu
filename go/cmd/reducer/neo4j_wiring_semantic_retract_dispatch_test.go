@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -43,49 +42,6 @@ func anyReducerCypherContains(cyphers []string, sub string) bool {
 	return false
 }
 
-// TestSemanticEntityWriterForGraphBackendNornicDBGroupsRetractWithUpserts
-// proves the FACTORY (semanticEntityWriterForGraphBackend) leaves the NornicDB
-// semantic retract inside the grouped, atomic transaction: driven by a
-// group-capable executor, the Module CONTAINS edge retract (DELETE rel) and
-// the UNWIND upserts both route through ExecuteGroup, with nothing on
-// autocommit Execute. There is no DETACH DELETE anywhere: #8359 replaced the
-// shared-node delete with per-label edge retracts plus an edgeless-node reap.
-//
-// This inverts the #4367 assertion it replaces, deliberately. That one required
-// the retract on autocommit Execute because grouped DETACH DELETEs under-applied
-// on NornicDB v1.1.11 and silently left semantic nodes behind. #5323 measured
-// the grouped retract correct on 1.2.1 and 1.2.2, #6176 re-measured it on the
-// deployed 1.2.2 build, and the supported floor now sits above v1.1.11 — so
-// re-splitting the retract onto Execute would give up the atomic retract+upsert
-// rollback for a defect no supported backend has (#6176).
-func TestSemanticEntityWriterForGraphBackendNornicDBGroupsRetractWithUpserts(t *testing.T) {
-	t.Parallel()
-
-	exec := &routeRecordingReducerExecutor{}
-	writer, err := semanticEntityWriterForGraphBackend(exec, 100, runtimecfg.GraphBackendNornicDB, func(string) string { return "" }, nil)
-	if err != nil {
-		t.Fatalf("semanticEntityWriterForGraphBackend() error = %v", err)
-	}
-	if _, err := writer.WriteSemanticEntities(context.Background(), semantic.EntityWrite{
-		RepoIDs: []string{"repo-1"},
-		Rows:    []semantic.EntityRow{semanticModuleRow("module-ts-1")},
-	}); err != nil {
-		t.Fatalf("WriteSemanticEntities() error = %v", err)
-	}
-	if len(exec.executeCyphers) != 0 {
-		t.Fatalf("NornicDB factory: %d statement(s) routed through autocommit Execute, want 0 — retract and upsert must commit in one atomic ExecuteGroup", len(exec.executeCyphers))
-	}
-	if !anyReducerCypherContains(exec.groupCyphers, "MATCH (src:File)-[rel:CONTAINS]->(n:Module)") {
-		t.Fatal("NornicDB factory: the Module CONTAINS edge retract must be inside the grouped transaction with the upserts")
-	}
-	if anyReducerCypherContains(exec.groupCyphers, "DETACH DELETE") {
-		t.Fatal("NornicDB factory: no DETACH DELETE may run against nodes shared with the canonical writer")
-	}
-	if !anyReducerCypherContains(exec.groupCyphers, "UNWIND $rows AS row") {
-		t.Fatal("NornicDB factory: upserts must still batch through ExecuteGroup")
-	}
-}
-
 // TestSemanticEntityWriterForGraphBackendNeo4jRoutesRetractGrouped proves the
 // factory does NOT enable sequential retract for Neo4j: retract and upsert both
 // route through ExecuteGroup (one atomic transaction), with zero statements on
@@ -96,7 +52,7 @@ func TestSemanticEntityWriterForGraphBackendNeo4jRoutesRetractGrouped(t *testing
 	t.Parallel()
 
 	exec := &routeRecordingReducerExecutor{}
-	writer, err := semanticEntityWriterForGraphBackend(exec, 100, runtimecfg.GraphBackendNeo4j, func(string) string { return "" }, nil)
+	writer, err := semanticEntityWriterForGraphBackend(exec, 100, nil)
 	if err != nil {
 		t.Fatalf("semanticEntityWriterForGraphBackend() error = %v", err)
 	}

@@ -150,11 +150,10 @@ func ReadinessProbesForDependencies(db *sql.DB, driver neo4jdriver.DriverWithCon
 	return probes
 }
 
-// GraphReadinessProbe verifies graph backend (Bolt) connectivity for /readyz.
-// The same Bolt driver fronts both Neo4j and NornicDB, so one probe covers both
-// backends. A nil driver (for example the local lightweight profile that
-// disables the graph) reports ready so readiness is not gated on a dependency
-// the service does not use.
+// GraphReadinessProbe verifies Neo4j Bolt connectivity for /readyz.
+// A nil driver (for example the local lightweight profile that disables the
+// graph) reports ready so readiness is not gated on a dependency the service
+// does not use.
 func GraphReadinessProbe(driver neo4jdriver.DriverWithContext, timeout time.Duration) ReadinessProbe {
 	return ReadinessProbe{
 		Name:    "graph",

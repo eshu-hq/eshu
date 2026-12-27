@@ -24,7 +24,7 @@ flowchart LR
 A node is reachable when it has an `id` and either sits on an id-constrained
 label, or sits on a uid-constrained label with `uid = id`. A node counts once.
 `Classify` is that definition in Go; `CensusCypher` is the same definition as
-one AllNodesScan, and `census_live_test.go` (tag `live_nornicdb_answer_truth`)
+one AllNodesScan, and `census_live_test.go` (tag `live_neo4j_answer_truth`)
 holds the two together on a real Neo4j.
 
 ## Files

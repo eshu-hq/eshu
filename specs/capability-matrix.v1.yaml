@@ -3,7 +3,7 @@ updated_at: 2026-05-14
 owners:
   - platform-engineering
 profiles: [local_lightweight, local_authoritative, local_full_stack, production]
-graph_backends: [neo4j, nornicdb]
+graph_backends: [neo4j]
 capabilities:
   - capability: code_search.exact_symbol
     tools: [find_code]

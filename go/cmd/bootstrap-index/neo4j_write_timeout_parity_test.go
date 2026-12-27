@@ -9,29 +9,22 @@ import (
 	"testing"
 	"time"
 
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
-// TestBootstrapCanonicalExecutorBoundsNeo4jWritesLikeNornicDB pins retry
-// parity for a timed-out bootstrap canonical write: on both backends a
-// non-RUNS_ON group that outlives ESHU_CANONICAL_WRITE_TIMEOUT must end as a
-// retryable graph_write_timeout.
-func TestBootstrapCanonicalExecutorBoundsNeo4jWritesLikeNornicDB(t *testing.T) {
+// TestBootstrapCanonicalExecutorBoundsNeo4jWrites pins retry behavior for a
+// timed-out bootstrap canonical write: a group that outlives
+// ESHU_CANONICAL_WRITE_TIMEOUT must end as a retryable graph_write_timeout.
+func TestBootstrapCanonicalExecutorBoundsNeo4jWrites(t *testing.T) {
 	t.Parallel()
 
-	for _, backend := range []runtimecfg.GraphBackend{runtimecfg.GraphBackendNeo4j, runtimecfg.GraphBackendNornicDB} {
-		t.Run(string(backend), func(t *testing.T) {
-			t.Parallel()
-			executor, err := bootstrapCanonicalExecutorForGraphBackend(
-				blockingNeo4jTimeoutExecutor{}, backend, timeoutGetenv("20ms"), nil, nil, nil, nil,
-			)
-			if err != nil {
-				t.Fatalf("bootstrapCanonicalExecutorForGraphBackend() error = %v", err)
-			}
-			requireRetryableGraphWriteTimeout(t, runBoundedCanonicalGroup(t, executor))
-		})
+	executor, err := bootstrapCanonicalExecutorForGraphBackend(
+		blockingNeo4jTimeoutExecutor{}, timeoutGetenv("20ms"), nil, nil, nil, nil,
+	)
+	if err != nil {
+		t.Fatalf("bootstrapCanonicalExecutorForGraphBackend() error = %v", err)
 	}
+	requireRetryableGraphWriteTimeout(t, runBoundedCanonicalGroup(t, executor))
 }
 
 // TestBootstrapCanonicalExecutorBoundsUnsetNeo4jByDefault pins that an unset
@@ -43,7 +36,7 @@ func TestBootstrapCanonicalExecutorBoundsUnsetNeo4jByDefault(t *testing.T) {
 	build := func(t *testing.T, raw string) sourcecypher.Executor {
 		t.Helper()
 		executor, err := bootstrapCanonicalExecutorForGraphBackend(
-			blockingNeo4jTimeoutExecutor{}, runtimecfg.GraphBackendNeo4j, timeoutGetenv(raw), nil, nil, nil, nil,
+			blockingNeo4jTimeoutExecutor{}, timeoutGetenv(raw), nil, nil, nil, nil,
 		)
 		if err != nil {
 			t.Fatalf("bootstrapCanonicalExecutorForGraphBackend() error = %v", err)

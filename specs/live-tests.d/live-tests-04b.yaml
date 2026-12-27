@@ -40,77 +40,77 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/storage/cypher/edge/writer/advisory_group_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#10411 seeded Neo4j proof of the production AdvisoryGroupWriter reconcile: thin node plus exact AFFECTED_BY pairs by direct Cypher readback, idempotent replay under the advisory_group_id unique constraint, single-pair stale retract, absent-Repository edges write nothing, empty reconcile deletes the node (run-unique repository and group ids, cleanup on pass and fail); Neo4j-only because Neo4j is the supported backend; local -race run on neo4j:2026-community took 1.35 s package wall"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/advisory_group_backend_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#11161 seeded backend-agnostic proof of the production AdvisoryGroupWriter reconcile after the FOREACH-free rewrite: write plus exact pairs and node stamps by plain MATCH readback, idempotent replay with zero write stats, stamp update resync, stale retract, empty cleanup, and duplicate-tolerant parallel convergence through the production RetryingExecutor seam (run-unique repository and group ids, cleanup on pass and fail); Neo4j leg is the CI-blocking proof, NornicDB leg runs locally and skips the parallel phase there (NornicDB races concurrent same-id MERGE instead of serializing); local -race run on neo4j:2026-community took 1.50 s package wall"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/advisory_group_impact_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12258 seeded Neo4j regression proof that the production AdvisoryGroupWriter edgeless and empty-reconcile deletes still remove an AdvisoryGroup that also carries AFFECTED_BY_IMAGE, AFFECTED_BY_WORKLOAD and REFERENCES_ADVISORY edges (DETACH DELETE; failed before the fix with ConstraintValidationFailed), run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; local -race run took 0.10 s test wall, 1.90 s package wall"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/supplychain/writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12258 seeded Neo4j proof of the production supply-chain evidence graph writer: SBOM, attestation, CI run, CI deployment and security alert nodes plus their anchor edges by direct Cypher readback, replay writes zero properties, fenced stale-edge and component retraction, ambiguous PackageVersion writes no edge, advisory impact image and workload edges reconcile, run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; local -race run took 0.68 s test wall, 1.77 s package wall"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/supplychain/writer_anchor_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12260 seeded Neo4j proof of the supply-chain graph anchors: HAS_SBOM, HAS_ATTESTATION, CONTAINS_COMPONENT, PRODUCES_IMAGE and AFFECTED_BY_IMAGE attach to a multi-arch ContainerImageIndex digest once, replay writes nothing, a digest move retracts them; repo-scoped workload keys reach DEFINES workloads and retract exactly; a provider alert resolved to a canonical repository id carries FLAGS_REPOSITORY and is deleted by the repository retirement cascade; run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; local -race run took 0.35 s test wall, 1.72 s package wall on a warm container (4.28 s on a cold one)"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/supplychain/writer_live_generation_fence_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12769 seeded Neo4j proof of generation-aware supply-chain graph fencing: newer generation on attempt 1 (token 1) supersedes older retried generation (token 2) across alerts, SBOMs and CI/CD; stale older-generation retry (token 2) and same-generation stale lease (token 1) are rejected and counted in WriteStats.FenceRejected for both updates and deletes; replay converges with zero stats; two generations at an identical (observed_at, token) resolve to the greater generation_id in either arrival order; run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/observability_topology_document_bridge_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12263 F2a seeded Neo4j proof that the AlertRule-to-DocumentationDocument DOCUMENTED_IN bridge converges regardless of write order (document first or rule first), drops the old edge and binds the new document when the rule's runbook_url changes without re-projecting the document, leaves no edge when two documents share the URL, and stays isolated from the observability writer's own evidence; Neo4j-only matching canonical graph backend support; not run in the authoring lane (compile-checked only), first CI run is the measurement"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/workitem/writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12263 seeded Neo4j proof of the production work item graph writer tombstone: an older-fence tombstone leaves the WorkItem and its LINKED_TO_REPO and BLOCKS edges in place and is counted in WriteStats.FenceRejected, a not-older tombstone DETACH DELETEs the node with both edges, the unrelated WorkItem and the Repository anchor survive, replay writes nothing; applies the production schema, run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; not run in the authoring lane (compile-checked only), first CI run is the measurement"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/workitem/writer_tracking_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12263 F1 seeded Neo4j proof of the ClaimIncidentTracking / WriteIncidentTracking fencing and claim protocol: a write carrying a superseded or wrong claim writes no TRACKED_BY edge and keeps the holder's claim, a stale-fence claim writes nothing, a held-claim write lands and releases its claim token, and 250 concurrent W/R race iterations converge on the exact active incident set with zero leftover claim tokens; applies the production schema, run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; not run in the authoring lane (compile-checked only), first CI run is the measurement"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/document/writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12263 seeded Neo4j proof of the production documentation document graph writer: an older-fence Deletion and an older-fence complete-generation Sweep leave the DocumentationDocument and its AlertRule DOCUMENTED_IN edge in place and are counted in WriteStats.FenceRejected, a not-older Deletion or Sweep DETACH DELETEs only the dropped document and its bridge edge, kept documents, another scope's document, a document stamped by another writer and the AlertRule survive, replay writes nothing; applies the production schema, run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; not run in the authoring lane (compile-checked only), first CI run is the measurement"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/incidentfinding/writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12857 seeded Neo4j proof of the production incident-to-cloud-security-finding TRIGGERED_BY_FINDING bridge (Index, Match, Projector, Writer): claim/write/retract protocol, wrong-claim and stale-generation fence rejection, exact finding ARN and finding ID matches, derived single-candidate vs ambiguous 2-candidate (0 edges), and both arrival orders (finding-first and incident-first); applies production Incident and CloudSecurityFinding schema, run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; compile-checked locally, first CI run is the measurement"
     backends: neo4j
   - file: go/internal/reducer/advisory/group/parity_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: scheduled
     reason: "#10411 seeded bidirectional parity proof: production handler over the production winners reader and AdvisoryGroupWriter, graph (repository_id, package_id) pairs equal Postgres qualifying pairs in both directions across a CVE-keyed and an advisory-keyed group with excluded rows seeded; needs BOTH a disposable PostgreSQL (ESHU_POSTGRES_TEST_DSN) and Neo4j (ESHU_NEO4J_URI), which no single CI job provides today, so it runs in the scheduled live lane / on demand; local both-backend run took 0.34 s package wall"
     backends: neo4j
   - file: go/internal/reducer/advisory/group/drain_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: scheduled
     reason: "#10411 criterion-9 queue-drain proof: production AdvisoryGroupProjectionEnqueuer into the production reducer queue, production claim (conflict-key partition), handler, ack until the queue drains empty, graph readback matches the qualifying winners; needs BOTH a disposable PostgreSQL (ESHU_POSTGRES_TEST_DSN) and Neo4j (ESHU_NEO4J_URI), which no single CI job provides today, so it runs in the scheduled live lane / on demand; local both-backend run took 0.18 s package wall"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/runtime_declaration_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#8816 seeded Neo4j proof of the runtime_declaration_projection handler over the production RuntimeDeclarationWriter: idempotent replay, in-place edit, full-generation and delta retracts, and 8 concurrent repositories sharing pin-file paths (run-unique repository ids, cleanup on pass and fail); Neo4j-only because Neo4j is the supported backend and the proof relies on its composite uniqueness constraint; local -race runs on neo4j:2026-community took 1.17-1.27 s package wall (3 runs)"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/runtime_declaration_retract_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#8816 seeded Neo4j retract edge cases for the runtime_declaration_projection handler and RuntimeDeclarationWriter: a delta that shrinks a pin file, a renamed pin file, a full generation after the last pin file is deleted (a foreign evidence_source node survives), and one path retract over two repositories with crossed path lists (run-unique repository ids, cleanup on pass and fail); Neo4j-only for the same reason as runtime_declaration_live_test.go; local -race run of all five runtime declaration live tests took 3.06 s package wall"
     backends: neo4j

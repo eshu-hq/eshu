@@ -18,7 +18,7 @@ execs `eshu-mcp-server`. `eshu graph start` owns the local-authoritative
 supervisor and discovers `eshu-reducer` and `eshu-ingester` via `PATH`.
 
 Reusable command logic lives under `go/internal/cli/*` (`admin`, `apierr`,
-`component`, `config`, `docs`, `graphinstall`, `localsupervisor`, `procexec`)
+`component`, `config`, `docs`, `localsupervisor`, `procexec`)
 because this directory is `package main` and cannot be imported. Service launch
 detail: `eshu mcp start` stdio and standalone HTTP exec into
 `local-host mcp-stdio` and `eshu-mcp-server` (`-addr`/`-core-base-url`); the
@@ -49,10 +49,8 @@ plus the satellite. The satellite address travels on flags, never on
     `ESHU_COMPONENT_CORE_VERSION` (or `--core-version`, `#9090`), and
     `inspect`/`verify`/`conform` honor recorded producer grants in
     `--component-home` (`#8909`)
-  - `graph` and `install` (`graph.go`, wrapping `internal/cli/localsupervisor`
-    and `internal/cli/graphinstall`): `graph logs|start|status|stop|upgrade`
-    and `install nornicdb` (preserving the managed-home filesystem seam and
-    fail-closed source policy)
+  - `graph` (`graph.go`, wrapping `internal/cli/localsupervisor`):
+    `graph logs|start|status|stop`
   - `watch` and `w` (`watch.go`): re-exec `local-host watch` for a workspace
   - `local` (`local.go`, `local_runtime.go`, wrapping `internal/storage/localgraph`
     and `internal/localhooks`): zero-Docker embedded SQLite code-graph mode
@@ -90,8 +88,8 @@ no datastore.
 
 ## Gotchas / invariants
 
-Local-host, owner lock, worker sizing, progress panel, `mcp start` attach, and
-embedded NornicDB invariants live in
+Local-host, owner lock, worker sizing, progress panel, and `mcp start` attach
+invariants live in
 [`gotchas-local-runtime-and-graph.md`](gotchas-local-runtime-and-graph.md).
 
 Two invariants belong to the root command rather than to any subcommand:
@@ -104,5 +102,5 @@ Two invariants belong to the root command rather than to any subcommand:
 - [Service runtimes](../../../docs/public/deployment/service-runtimes.md)
 - [CLI extraction inventory](cli_extraction_inventory.md)
 - [eshu-cli extraction contract](testdata/8874-eshu-cli-contract.md) —
-  version pairs, credential handling, demo asset split, local-host boundary,
-  and install fail-closed policy (`#8874`, `#9671`)
+  version pairs, credential handling, demo asset split, and local-host boundary
+  (`#8874`, `#9671`)

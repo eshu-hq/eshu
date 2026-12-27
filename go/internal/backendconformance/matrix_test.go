@@ -61,28 +61,6 @@ func TestBackendConformanceMatrixKeepsNeo4jAsDefault(t *testing.T) {
 	}
 }
 
-func TestBackendConformanceMatrixDefinesNornicDBProfileGates(t *testing.T) {
-	t.Parallel()
-
-	matrix := loadRepositoryBackendMatrix(t)
-	if err := matrix.Validate(); err != nil {
-		t.Fatalf("backend conformance matrix invalid: %v", err)
-	}
-
-	for _, profile := range RequiredProfileMatrixProfiles() {
-		gate, ok := matrix.ProfileGate(BackendNornicDB, profile)
-		if !ok {
-			t.Fatalf("NornicDB profile gate %q missing", profile)
-		}
-		if gate.Status == ProfileGateStatusUnknown {
-			t.Fatalf("NornicDB profile gate %q has unknown status", profile)
-		}
-		if len(gate.Verification) == 0 {
-			t.Fatalf("NornicDB profile gate %q has no verification", profile)
-		}
-	}
-}
-
 func TestBackendConformanceMatrixRejectsEmptyVerificationEntries(t *testing.T) {
 	t.Parallel()
 
@@ -90,21 +68,21 @@ func TestBackendConformanceMatrixRejectsEmptyVerificationEntries(t *testing.T) {
 updated_at: 2026-05-04
 owners: [platform-engineering]
 backends:
-  - id: nornicdb
+  - id: neo4j
     default: true
     official: true
-    classification: experimental
+    classification: production-capable
     capabilities:
       canonical_writes:
-        status: experimental
+        status: supported
         verification:
           - go_test: ""
         notes: has empty verification value
       direct_graph_reads: {status: supported, verification: [{go_test: ./internal/query}], notes: ok}
       path_traversal: {status: supported, verification: [{go_test: ./internal/query}], notes: ok}
       full_text_support: {status: not_required, verification: [], notes: ok}
-      dead_code_readiness: {status: experimental, verification: [{go_test: ./internal/query}], notes: ok}
-      performance_envelope: {status: experimental, verification: [{remote_validation: proof}], notes: ok}
+      dead_code_readiness: {status: supported, verification: [{go_test: ./internal/query}], notes: ok}
+      performance_envelope: {status: supported, verification: [{remote_validation: proof}], notes: ok}
 `)
 
 	matrix, err := ParseMatrix(raw)
@@ -123,21 +101,21 @@ func TestBackendConformanceMatrixRejectsUnknownVerificationKeys(t *testing.T) {
 updated_at: 2026-05-04
 owners: [platform-engineering]
 backends:
-  - id: nornicdb
+  - id: neo4j
     default: true
     official: true
-    classification: experimental
+    classification: production-capable
     capabilities:
       canonical_writes:
-        status: experimental
+        status: supported
         verification:
           - typo_gate: ./internal/backendconformance
         notes: has unknown verification key
       direct_graph_reads: {status: supported, verification: [{go_test: ./internal/query}], notes: ok}
       path_traversal: {status: supported, verification: [{go_test: ./internal/query}], notes: ok}
       full_text_support: {status: not_required, verification: [], notes: ok}
-      dead_code_readiness: {status: experimental, verification: [{go_test: ./internal/query}], notes: ok}
-      performance_envelope: {status: experimental, verification: [{remote_validation: proof}], notes: ok}
+      dead_code_readiness: {status: supported, verification: [{go_test: ./internal/query}], notes: ok}
+      performance_envelope: {status: supported, verification: [{remote_validation: proof}], notes: ok}
 `)
 
 	matrix, err := ParseMatrix(raw)

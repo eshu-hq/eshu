@@ -12,37 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
-
-// resolveNornicDBGroupedWrites reports whether NornicDB semantic grouped canonical
-// writes are enabled for the configured graph backend. Grouped writes only apply
-// to the NornicDB backend; any other backend is always false. A configuration
-// error is surfaced to the caller, and an enabled flag is logged once at startup
-// so an operator can confirm conformance mode is active. Extracted from the
-// reducer service builder to keep the entrypoint under the package size budget.
-func resolveNornicDBGroupedWrites(
-	getenv func(string) string,
-	graphBackend runtimecfg.GraphBackend,
-	logger *slog.Logger,
-) (bool, error) {
-	if graphBackend != runtimecfg.GraphBackendNornicDB {
-		return false, nil
-	}
-	grouped, err := nornicDBCanonicalGroupedWrites(getenv)
-	if err != nil {
-		return false, err
-	}
-	if grouped && logger != nil {
-		logger.Warn("NornicDB semantic grouped writes enabled for conformance",
-			"graph_backend", string(graphBackend),
-			"grouped_writes", true,
-			"env_var", nornicDBCanonicalGroupedWritesEnv)
-	}
-	return grouped, nil
-}
 
 // multiCloudRuntimeDriftWiring builds the production adapters for the
 // provider-neutral runtime drift publication domain (issues #1997, #1998).

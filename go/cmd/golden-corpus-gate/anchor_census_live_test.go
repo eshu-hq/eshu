@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Live proof of the gate's census check on a real Neo4j (#7212): the gate's own
 // Bolt reader (boltGraphCounter.AnchorCensus and ResidualLabelSets) runs the
@@ -13,7 +13,7 @@
 //	docker compose -p eshu-7212-live -f docker-compose.live-backend-neo4j.yml up -d --wait
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:7687 ESHU_LIVE_GRAPH_BACKEND=neo4j \
 //	  ESHU_LIVE_GRAPH_DATABASE=neo4j go test ./cmd/golden-corpus-gate \
-//	  -tags live_nornicdb_answer_truth -run TestLiveAnchorCensusCheck -count=1 -v
+//	  -tags live_neo4j_answer_truth -run TestLiveAnchorCensusCheck -count=1 -v
 package main
 
 import (

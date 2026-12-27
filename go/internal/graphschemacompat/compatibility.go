@@ -188,8 +188,6 @@ func schemaBackendForRuntime(backend runtimecfg.GraphBackend) (graph.SchemaBacke
 	switch backend {
 	case runtimecfg.GraphBackendNeo4j:
 		return graph.SchemaBackendNeo4j, nil
-	case runtimecfg.GraphBackendNornicDB:
-		return graph.SchemaBackendNornicDB, nil
 	default:
 		return "", fmt.Errorf("unsupported graph backend for schema compatibility %q", backend)
 	}

@@ -24,7 +24,7 @@ import (
 func TestRunReappliesGraphSchemaWhenForcedAfterGraphWipe(t *testing.T) {
 	t.Parallel()
 
-	backend := graph.SchemaBackendNornicDB
+	backend := graph.SchemaBackendNeo4j
 	fingerprint, _, err := graphSchemaFingerprint(backend)
 	if err != nil {
 		t.Fatalf("graphSchemaFingerprint() error = %v, want nil", err)

@@ -68,19 +68,19 @@ func TestRunOwnedLocalHostWithLayoutAuthoritativeStartsManagedGraph(t *testing.T
 		}, nil
 	}
 	localHostStartManagedGraph = func(ctx context.Context, layout eshulocal.Layout, runtimeConfig RuntimeConfig) (*ManagedGraph, error) {
-		if runtimeConfig.GraphBackend != querycontract.GraphBackendNornicDB {
-			t.Fatalf("runtimeConfig.GraphBackend = %q, want %q", runtimeConfig.GraphBackend, querycontract.GraphBackendNornicDB)
+		if runtimeConfig.GraphBackend != querycontract.GraphBackendNeo4j {
+			t.Fatalf("runtimeConfig.GraphBackend = %q, want %q", runtimeConfig.GraphBackend, querycontract.GraphBackendNeo4j)
 		}
 		return &ManagedGraph{
-			Backend:    querycontract.GraphBackendNornicDB,
-			Version:    "1.0.42",
-			BinaryPath: "/tmp/nornicdb",
+			Backend:    querycontract.GraphBackendNeo4j,
+			Version:    "5.26.0",
+			BinaryPath: "/tmp/neo4j",
 			Address:    "127.0.0.1",
 			BoltPort:   17687,
 			HTTPPort:   17474,
-			DataDir:    "/workspace/graph/nornicdb",
-			LogPath:    "/workspace/logs/graph-nornicdb.log",
-			Username:   "admin",
+			DataDir:    "/workspace/graph/neo4j",
+			LogPath:    "/workspace/logs/graph.log",
+			Username:   "neo4j",
 			Password:   "workspace-secret",
 			PID:        88,
 			Cmd:        &exec.Cmd{},
@@ -94,8 +94,8 @@ func TestRunOwnedLocalHostWithLayoutAuthoritativeStartsManagedGraph(t *testing.T
 	}
 	graphBootstrapped := false
 	localHostApplyGraphBootstrap = func(ctx context.Context, runtimeConfig RuntimeConfig, graph *ManagedGraph) error {
-		if runtimeConfig.GraphBackend != querycontract.GraphBackendNornicDB {
-			t.Fatalf("graph bootstrap backend = %q, want %q", runtimeConfig.GraphBackend, querycontract.GraphBackendNornicDB)
+		if runtimeConfig.GraphBackend != querycontract.GraphBackendNeo4j {
+			t.Fatalf("graph bootstrap backend = %q, want %q", runtimeConfig.GraphBackend, querycontract.GraphBackendNeo4j)
 		}
 		if graph == nil || graph.BoltPort != 17687 {
 			t.Fatalf("graph bootstrap managed graph = %#v, want bolt port 17687", graph)
@@ -166,8 +166,8 @@ func TestRunOwnedLocalHostWithLayoutAuthoritativeStartsManagedGraph(t *testing.T
 	if written.GraphPID != 88 {
 		t.Fatalf("written.GraphPID = %d, want %d", written.GraphPID, 88)
 	}
-	if written.GraphBackend != string(querycontract.GraphBackendNornicDB) {
-		t.Fatalf("written.GraphBackend = %q, want %q", written.GraphBackend, querycontract.GraphBackendNornicDB)
+	if written.GraphBackend != string(querycontract.GraphBackendNeo4j) {
+		t.Fatalf("written.GraphBackend = %q, want %q", written.GraphBackend, querycontract.GraphBackendNeo4j)
 	}
 	if written.GraphBoltPort != 17687 {
 		t.Fatalf("written.GraphBoltPort = %d, want %d", written.GraphBoltPort, 17687)
@@ -175,11 +175,11 @@ func TestRunOwnedLocalHostWithLayoutAuthoritativeStartsManagedGraph(t *testing.T
 	if written.GraphHTTPPort != 17474 {
 		t.Fatalf("written.GraphHTTPPort = %d, want %d", written.GraphHTTPPort, 17474)
 	}
-	if written.GraphVersion != "1.0.42" {
-		t.Fatalf("written.GraphVersion = %q, want %q", written.GraphVersion, "1.0.42")
+	if written.GraphVersion != "5.26.0" {
+		t.Fatalf("written.GraphVersion = %q, want %q", written.GraphVersion, "5.26.0")
 	}
-	if written.GraphUsername != "admin" {
-		t.Fatalf("written.GraphUsername = %q, want %q", written.GraphUsername, "admin")
+	if written.GraphUsername != "neo4j" {
+		t.Fatalf("written.GraphUsername = %q, want %q", written.GraphUsername, "neo4j")
 	}
 	if written.GraphPassword != "workspace-secret" {
 		t.Fatalf("written.GraphPassword = %q, want %q", written.GraphPassword, "workspace-secret")
@@ -254,7 +254,7 @@ func TestRunOwnedLocalHostWithLayoutAuthoritativeResetsStateBeforePostgres(t *te
 	localHostStartManagedGraph = func(ctx context.Context, layout eshulocal.Layout, runtimeConfig RuntimeConfig) (*ManagedGraph, error) {
 		order = append(order, "graph")
 		return &ManagedGraph{
-			Backend:  querycontract.GraphBackendNornicDB,
+			Backend:  querycontract.GraphBackendNeo4j,
 			Address:  "127.0.0.1",
 			BoltPort: 17687,
 			HTTPPort: 17474,
@@ -293,8 +293,52 @@ func TestRunOwnedLocalHostWithLayoutAuthoritativeResetsStateBeforePostgres(t *te
 	if err != nil {
 		t.Fatalf("RunOwnedHostWithLayout() error = %v, want nil", err)
 	}
-	if got, want := order, []string{"prepare", "reset", "postgres", "graph", "marker"}; !slices.Equal(got, want) {
+	if got, want := order, []string{"prepare", "graph", "reset", "postgres", "marker"}; !slices.Equal(got, want) {
 		t.Fatalf("order = %#v, want %#v", got, want)
+	}
+}
+
+func TestRunOwnedHostWithLayoutAuthoritativeFailsClosedWithoutResettingState(t *testing.T) {
+	t.Setenv("ESHU_QUERY_PROFILE", string(querycontract.ProfileLocalAuthoritative))
+
+	root := t.TempDir()
+	layout := eshulocal.Layout{
+		WorkspaceID:     "workspace-id",
+		WorkspaceRoot:   filepath.Join(root, "repo"),
+		OwnerRecordPath: filepath.Join(root, "owner.json"),
+		PostgresDir:     filepath.Join(root, "postgres"),
+		GraphDir:        filepath.Join(root, "graph"),
+		LogsDir:         filepath.Join(root, "logs"),
+		CacheDir:        filepath.Join(root, "cache"),
+	}
+	sentinel := filepath.Join(layout.PostgresDir, "data", "PG_VERSION")
+	if err := os.MkdirAll(filepath.Dir(sentinel), 0o755); err != nil {
+		t.Fatalf("MkdirAll(%q): %v", sentinel, err)
+	}
+	if err := os.WriteFile(sentinel, []byte("18\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile(%q): %v", sentinel, err)
+	}
+
+	originalPrepareWorkspace := localHostPrepareWorkspace
+	originalStartEmbeddedPostgres := localHostStartEmbeddedPostgres
+	t.Cleanup(func() {
+		localHostPrepareWorkspace = originalPrepareWorkspace
+		localHostStartEmbeddedPostgres = originalStartEmbeddedPostgres
+	})
+	localHostPrepareWorkspace = func(eshulocal.Layout) (*eshulocal.OwnerLock, error) {
+		return &eshulocal.OwnerLock{}, nil
+	}
+	localHostStartEmbeddedPostgres = func(context.Context, eshulocal.Layout) (*eshulocal.ManagedPostgres, error) {
+		t.Fatal("embedded postgres must not start when managed local graph startup fails closed")
+		return nil, nil
+	}
+
+	err := RunOwnedHostWithLayout(context.Background(), io.Discard, layout, ModeWatch)
+	if err == nil {
+		t.Fatal("RunOwnedHostWithLayout() error = nil, want managed local graph unsupported error")
+	}
+	if _, statErr := os.Stat(sentinel); statErr != nil {
+		t.Fatalf("expected %q to survive failed authoritative start, got stat error: %v", sentinel, statErr)
 	}
 }
 
@@ -310,8 +354,7 @@ func TestResetLocalAuthoritativeStatePreservesPostgresBinariesAndLogs(t *testing
 		filepath.Join(layout.PostgresDir, "data", "PG_VERSION"),
 		filepath.Join(layout.PostgresDir, "runtime", "postmaster.pid"),
 		filepath.Join(layout.PostgresDir, "binaries", "bin", "pg_ctl"),
-		filepath.Join(layout.GraphDir, "nornicdb", "graph.db"),
-		filepath.Join(layout.LogsDir, "graph-nornicdb.log"),
+		filepath.Join(layout.LogsDir, "graph.log"),
 		filepath.Join(layout.CacheDir, "repos", ".eshu-fixture-manifest"),
 		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-18.6.1-linux-arm64", ".complete"),
 		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-18.6.1-linux-arm64", "postgresql-18.6.1-linux-arm64", "bin", "pg_ctl"),
@@ -331,7 +374,6 @@ func TestResetLocalAuthoritativeStatePreservesPostgresBinariesAndLogs(t *testing
 	for _, path := range []string{
 		filepath.Join(layout.PostgresDir, "data"),
 		filepath.Join(layout.PostgresDir, "runtime"),
-		filepath.Join(layout.GraphDir, "nornicdb"),
 		filepath.Join(layout.CacheDir, "repos"),
 	} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -340,7 +382,7 @@ func TestResetLocalAuthoritativeStatePreservesPostgresBinariesAndLogs(t *testing
 	}
 	for _, path := range []string{
 		filepath.Join(layout.PostgresDir, "binaries", "bin", "pg_ctl"),
-		filepath.Join(layout.LogsDir, "graph-nornicdb.log"),
+		filepath.Join(layout.LogsDir, "graph.log"),
 		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-18.6.1-linux-arm64", ".complete"),
 		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-18.6.1-linux-arm64", "postgresql-18.6.1-linux-arm64", "bin", "pg_ctl"),
 	} {
@@ -355,7 +397,6 @@ func TestRunOwnedHostWithLayoutClosesManagedPostgresOnBootstrapFailure(t *testin
 		name              string
 		profile           querycontract.QueryProfile
 		bootstrapErr      error
-		graphStartErr     error
 		graphBootstrapErr error
 		wantGraphShutdown bool
 	}{
@@ -365,9 +406,10 @@ func TestRunOwnedHostWithLayoutClosesManagedPostgresOnBootstrapFailure(t *testin
 			bootstrapErr: errors.New("apply local postgres bootstrap: migration 515 failed"),
 		},
 		{
-			name:          "managed graph start failure closes embedded postgres",
-			profile:       querycontract.ProfileLocalAuthoritative,
-			graphStartErr: errors.New("start graph failed"),
+			name:              "authoritative postgres bootstrap failure stops managed graph and closes embedded postgres",
+			profile:           querycontract.ProfileLocalAuthoritative,
+			bootstrapErr:      errors.New("apply local postgres bootstrap: migration 515 failed"),
+			wantGraphShutdown: true,
 		},
 		{
 			name:              "graph bootstrap failure stops graph and closes embedded postgres",
@@ -428,11 +470,8 @@ func TestRunOwnedHostWithLayoutClosesManagedPostgresOnBootstrapFailure(t *testin
 
 			graphStopped := false
 			localHostStartManagedGraph = func(context.Context, eshulocal.Layout, RuntimeConfig) (*ManagedGraph, error) {
-				if tc.graphStartErr != nil {
-					return nil, tc.graphStartErr
-				}
 				return &ManagedGraph{
-					Backend:  querycontract.GraphBackendNornicDB,
+					Backend:  querycontract.GraphBackendNeo4j,
 					Address:  "127.0.0.1",
 					BoltPort: 17687,
 					HTTPPort: 17474,
@@ -459,9 +498,6 @@ func TestRunOwnedHostWithLayoutClosesManagedPostgresOnBootstrapFailure(t *testin
 
 			wantErr := tc.bootstrapErr
 			if wantErr == nil {
-				wantErr = tc.graphStartErr
-			}
-			if wantErr == nil {
 				wantErr = tc.graphBootstrapErr
 			}
 			if !errors.Is(err, wantErr) {
@@ -476,7 +512,7 @@ func TestRunOwnedHostWithLayoutClosesManagedPostgresOnBootstrapFailure(t *testin
 				t.Fatalf("pg_ctl stop args = %q, want %q", got, "-D "+dataDir+" stop -m fast\n")
 			}
 			if tc.wantGraphShutdown && !graphStopped {
-				t.Fatal("managed graph shutdown was not called on graph bootstrap failure")
+				t.Fatal("managed graph shutdown was not called on bootstrap failure")
 			}
 		})
 	}

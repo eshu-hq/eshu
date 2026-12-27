@@ -27,7 +27,7 @@ func TestRetryingExecutorRetriesShortFormPlatformCommitUniqueConflict(t *testing
 	t.Parallel()
 
 	inner := &typedPlatformConflictExecutor{err: &neo4jdriver.Neo4jError{
-		Code: nornicDBStatementSyntaxErrorCode,
+		Code: neo4jStatementSyntaxErrorCode,
 		Msg:  "commit failed: constraint violation: UNIQUE on Platform.[id]",
 	}}
 	reader := metric.NewManualReader()

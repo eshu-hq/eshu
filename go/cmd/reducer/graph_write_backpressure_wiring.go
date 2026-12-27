@@ -8,7 +8,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -127,15 +126,11 @@ func (g reducerGraphWriteGate) boundCypherExecutor(inner reducer.CypherExecutor)
 // total stays bounded by the legacy ceiling (#4448 P1).
 func (g reducerGraphWriteGate) boundSemanticEntityExecutor(
 	rawExecutor sourcecypher.Executor,
-	graphBackend runtimecfg.GraphBackend,
 	writeTimeout time.Duration,
-	nornicDBGroupedWrites bool,
 ) sourcecypher.Executor {
 	inner := semanticEntityExecutorForGraphBackend(
 		rawExecutor,
-		graphBackend,
 		writeTimeout,
-		nornicDBGroupedWrites,
 	)
 	aggregateBound := graphbackpressure.WrapExecutorWithGate(inner, g.aggregateGate)
 	return graphbackpressure.WrapExecutorWithGate(aggregateBound, g.semanticGate)

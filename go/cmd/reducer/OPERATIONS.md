@@ -49,10 +49,9 @@ operator-facing signals, scaling guidance, and runtime invariants for the
 
 ## Operational notes
 
-- The graph backend is selected via `ESHU_GRAPH_BACKEND` (default `neo4j`; set
-  `ESHU_GRAPH_BACKEND=nornicdb` explicitly for local embedded NornicDB
-  development), and invalid values fail at startup. The Postgres DSN is
-  configured via `ESHU_POSTGRES_DSN`.
+- The graph backend is selected via `ESHU_GRAPH_BACKEND` (canonical `neo4j`),
+  and invalid values fail at startup. The Postgres DSN is configured via
+  `ESHU_POSTGRES_DSN`.
 - Scale the `resolution-engine` Deployment when queue age rises and workers
   remain busy. Do not scale it to fix Postgres saturation — fix database
   pressure first.
@@ -61,9 +60,6 @@ operator-facing signals, scaling guidance, and runtime invariants for the
   queues or graph drivers.
 - In Kubernetes, size the Postgres connection pool to accommodate
   `ESHU_REDUCER_WORKERS × replica_count` concurrent connections.
-- On NornicDB, the default reducer worker count now matches host CPU count.
-  Lower it only when queue, conflict-key, and graph-write telemetry show
-  backend saturation or unsafe overlap.
 - Worker leases renew at `LeaseDuration / 2`; a retry delay shorter than
   the lease TTL causes claims to churn.
 - No-Regression Evidence (#11306): the stale-reader startup retry is
@@ -77,19 +73,11 @@ operator-facing signals, scaling guidance, and runtime invariants for the
   reader` with attempt, delay, and redacted reason, and `/readyz` reports
   not-ready on the `winners_stale_access` probe; no new metric or stage.
   Focused reducer tests pass, including under `-race`.
-- The projector drain gate (ESHU_QUERY_PROFILE=local-authoritative +
-  ESHU_GRAPH_BACKEND=nornicdb) delays semantic-entity claims until
-  source-local projectors have finished.
 - Local semantic/hybrid search needs the reducer build flag and API/MCP read
   flag enabled independently. Enabling the reducer flag alone builds ready
   sidecar rows but does not change public route behavior.
-- In that same local-authoritative NornicDB profile, `CodeCallProjectionRunner`
-  is wired with `NewReducerGraphDrain` so code-call edge projection waits until
-  reducer-owned graph domains have drained. Keep this as a scheduling gate, not
-  a graph-truth shortcut. Separately (#6184), the runner always carries a
-  `CanonicalQuiescence` checker on every backend/profile so cross-repository
-  edges wait for every code scope's canonical-nodes phase — the DR gate stack
-  runs non-authoritative with the drain off, which is where the loss was measured.
+- `CodeCallProjectionRunner` carries a `CanonicalQuiescence` checker (#6184) so
+  cross-repository edges wait for every code scope's canonical-nodes phase.
   Only code-bearing scopes hold that gate (#7133): collectors whose contract
   requires the `code_entities_uid` canonical-nodes phase (git), excluding
   `repository_ref` overlays. When the lane is blocked, look for
@@ -100,9 +88,6 @@ operator-facing signals, scaling guidance, and runtime invariants for the
 
 - Invalid ESHU_GRAPH_BACKEND values fail at startup via
   `runtimecfg.LoadGraphBackend`.
-- ESHU_NORNICDB_CANONICAL_GROUPED_WRITES=true is only for conformance
-  validation; grouped canonical writes on NornicDB are not promoted to
-  production default.
 - Handler code must not branch on graph backend type directly; backend
   differences belong in `storage/cypher` narrow seams only.
 - Handlers depend on `graph_projection_phase_state` rows published by the

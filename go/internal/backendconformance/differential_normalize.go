@@ -311,29 +311,6 @@ func sortListByEncoding(out []any) []any {
 	return out
 }
 
-// sortElementLists sorts every list inside an UNWIND element view by
-// encoding, so the same logical write with evidence in a different order
-// keys identically. Unlike [canonicalizeDigestValue] it blinds nothing:
-// lineage cells keep distinguishing elements, and only order noise cancels.
-func sortElementLists(value any) any {
-	switch typed := value.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(typed))
-		for key, item := range typed {
-			out[key] = sortElementLists(item)
-		}
-		return out
-	case []any:
-		out := make([]any, 0, len(typed))
-		for _, item := range typed {
-			out = append(out, sortElementLists(item))
-		}
-		return sortListByEncoding(out)
-	default:
-		return value
-	}
-}
-
 // canonicalJSON encodes value for list ordering. Values here already passed
 // the JSON round-trip, so encoding cannot fail; on failure the comparison
 // falls back to formatted output rather than failing the digest.

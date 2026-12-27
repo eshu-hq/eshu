@@ -20,8 +20,6 @@ REDUCER_PACKAGE = PACKAGE_PREFIX + "reducer"
 ADDITIONAL_TIER_TESTS = {
     REPLAY_PACKAGE: {
         "TestOfflineReplayTierGraphTruth",
-        "TestNornicDBFunctionProjectionEvaluatesAfterOptionalMatch",
-        "TestNornicDBChainedOptionalMatchEvaluatesSecondHop",
     },
     REDUCER_PACKAGE: {"TestReducerProvenanceReplayTombstoneGraphTruth"},
 }
@@ -77,7 +75,7 @@ def verify_inventory(root: Path, inventory: dict[str, object]) -> None:
     expected_selector |= ADDITIONAL_TIER_TESTS[REDUCER_PACKAGE]
     if (not isinstance(selector, str)
             or set(selector.split("|")) != expected_selector
-            or len(selector.split("|")) != 31):
+            or len(selector.split("|")) != 29):
         raise ValueError("replay selector does not name exactly the enrolled and retained tests")
     source_pins = inventory.get("proof_source_sha256")
     if (not isinstance(source_pins, dict)

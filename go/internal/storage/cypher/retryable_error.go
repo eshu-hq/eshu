@@ -16,130 +16,7 @@ const (
 	nornicDBLegacyWriteConflictDelimiter = ": conflict: "
 	nornicDBV131WriteConflictDelimiter   = ": conflict detected: "
 	nornicDBWriteConflictSuffix          = " changed after transaction start"
-
-	nornicDBRestartTransactionStartCode = "Neo.ClientError.Transaction.TransactionStartFailed"
-	nornicDBRestartTransactionStartMsg  = "failed to write WAL tx begin: wal: closed"
-	// nornicDBEngineClosedTransactionStartMsg is the SECOND spelling NornicDB
-	// uses for the same begin-side teardown, reported when the engine itself is
-	// already closed rather than only its WAL. Observed live in the
-	// restart-backend-between-phase-groups cell:
-	//   Neo.ClientError.Transaction.TransactionStartFailed
-	//   (failed to start transaction: engine is closed)
-	// dead-lettered a gcp_relationship_materialization write as
-	// failure_class=projection_bug. Both spellings mean no transaction body has
-	// run, so replay is equally safe; matching only the WAL wording made the
-	// restart cell intermittently fail on the very fault it injects, and did so
-	// as a terminal classification rather than a retry.
-	nornicDBEngineClosedTransactionStartMsg = "failed to start transaction: engine is closed"
-	// nornicDBStoreClosingCommitMsg is the body NornicDB reports under
-	// nornicDBTransactionCommitFailedCode when its embedded Badger store has
-	// already blocked writes for shutdown, so the commit is refused rather than
-	// attempted. "Writes are blocked, possibly due to DropAll or Close" is
-	// Badger's own exported ErrBlockedWrites sentence, which is why matching it
-	// is stable across NornicDB builds; the code is checked alongside it so an
-	// unrelated commit failure stays terminal.
-	nornicDBStoreClosingCommitMsg = "Writes are blocked, possibly due to DropAll or Close"
-	// nornicDBStoreClosedMsg is what NornicDB reports once the store is closed
-	// rather than merely closing: Badger's own ErrDBClosed sentence
-	// ("DB Closed", dgraph-io/badger/v4 v4.9.2 errors.go:116, the Badger
-	// version NornicDB v1.1.11 requires).
-	//
-	// That text reaches Eshu on two paths, but only ONE guard below matches
-	// this bare constant -- isNornicDBStoreClosedStatementFailure. The
-	// commit-side guard matches the full operation-prefixed spellings declared
-	// after this constant instead, because the bare tail is not safe under the
-	// commit code; nornicDBStoreClosedCommitMsg carries the reason.
-	//
-	// The path this constant serves is the UNWIND MERGE chain fast path, which
-	// reports the closed store mid-statement, e.g.
-	// "UNWIND MERGE chain create failed: checking node existence: reading node:
-	// DB Closed". It arrives under nornicDBStatementSyntaxErrorCode -- the same
-	// code a genuinely malformed query uses -- so the message, not the code, is
-	// what separates a backend teardown from a Cypher bug here.
-	nornicDBStoreClosedMsg = "DB Closed"
-	// nornicDBStoreClosedCommitMsg is the commit-path spelling of the same
-	// condition, matched with its operation prefix rather than by its
-	// "DB Closed" tail.
-	//
-	// The tail alone is NOT safe under the commit code. A genuine constraint
-	// violation is reported there with the conflicting identity inlined --
-	// `Node with uid="..." already exists` -- and identities are
-	// evidence-derived, so one can carry a repo-relative path or any other
-	// text, "DB Closed" included. Matching the tail would classify that
-	// terminal schema conflict as a backend restart; the queue would retry it
-	// and apply backpressure until the attempt budget was spent, turning a
-	// loud stop into a slow one.
-	//
-	// The statement-side guard can use the bare tail because its code is
-	// Statement.SyntaxError, which a schema conflict never carries (#6162).
-	//
-	// PROVENANCE for this spelling and its sibling below, so both literals can
-	// be checked against the backend without a live run. At the NornicDB v1.1.11
-	// revision where this spelling was established, BadgerTransaction.Commit
-	// (pkg/storage/badger_transaction.go:1610) makes two store calls back to
-	// back and wraps each with its own operation prefix:
-	//
-	//	badger_transaction.go:1680  fmt.Errorf("allocating mvcc commit version: %w", err)
-	//	badger_transaction.go:1685  fmt.Errorf("materializing mvcc commit state: %w", err)
-	//
-	// The %w on a closed store is Badger's ErrDBClosed, "DB Closed"
-	// (nornicDBStoreClosedMsg above). The outer "commit failed: " that the
-	// driver reports comes from pkg/cypher/executor.go:2168, whose own comment
-	// calls that substring a wire contract for downstream Bolt classifiers.
-	// Composing those three gives the two literals verbatim.
-	nornicDBStoreClosedCommitMsg = "materializing mvcc commit state: DB Closed"
-	// nornicDBStoreClosedCommitAllocMsg is the sibling shape at the same commit
-	// site, wrapped at badger_transaction.go:1680 (see the provenance block
-	// above). It is the earlier of the two calls: Commit allocates the MVCC
-	// version immediately before materializing it.
-	//
-	// The allocation half reaches the store only on a namespace cache MISS.
-	// allocateMVCCVersion (pkg/storage/badger.go:1007) delegates to
-	// namespaceMVCC (pkg/storage/badger_mvcc_per_namespace.go:101), which
-	// returns a cached namespaceMVCCState from memory on a hit and touches no
-	// store. Only the first write to a namespace in a process falls through to
-	// loadPersistedNamespaceSequence (badger_mvcc_per_namespace.go:251) and
-	// recoverNamespaceMVCCFloor (:275); both run b.db.View, which answers
-	// "DB Closed" on an already-closed store. Rarer than its sibling, which is
-	// why the live dead-letter surfaced the other one first, but the same
-	// backend restart and the same retry decision.
-	nornicDBStoreClosedCommitAllocMsg = "allocating mvcc commit version: DB Closed"
-	// nornicDBStoreClosedCommitValidationMsg is the v1.3.3 commit-validation
-	// spelling observed in Ifa run 35259033020. At NornicDB v1.3.3 commit
-	// 1680-1681, a closed-store read during snapshot validation rolls the
-	// transaction back and discards its Badger writes before the storage commit
-	// at 1755. Bolt reports the bare ErrStorageClosed as this exact message.
-	// Match the entire body: a constraint diagnostic can contain arbitrary
-	// evidence-derived identities, including the words "storage closed".
-	nornicDBStoreClosedCommitValidationMsg = "commit failed: storage closed"
-	// nornicDBStoreClosedCommitReadOpener and ...Tail bracket the fourth
-	// commit-side spelling, observed in Ifa run 35819550601: a Badger point
-	// read inside commit validation on a store Close has already torn down.
-	// Badger v4.9.6 txn.go:470 wraps it y.Wrapf(err, "DB::Get key: %q", key)
-	// and y.Wrap (y/error.go:60) renders "%s err: %+v", so the body reads
-	// `commit failed: DB::Get key: "<key bytes>" err: DB Closed`. Both Commit
-	// callers at NornicDB 6ac958a9 (validateAllConstraints,
-	// validateSnapshotIsolationConflicts) roll back with discard before any
-	// durable write, so replay is safe. The quoted-key opener plus the exact
-	// tail is what keeps a constraint diagnostic terminal: that one ends in
-	// "already exists" whatever its inlined identity carries.
-	nornicDBStoreClosedCommitReadOpener = `DB::Get key: "`
-	nornicDBStoreClosedCommitReadTail   = `" err: DB Closed`
-	// nornicDBStoreClosedCommitPropertyKeysMsg: NornicDB e022384c persists the
-	// property key dictionary at commit (property_key_dictionary.go:288, db nil
-	// only after Close; wrapped at badger_transaction.go:1753) before any
-	// durable write, and rolls back. Exact match, as for the validation body.
-	nornicDBStoreClosedCommitPropertyKeysMsg = "commit failed: persisting property key dictionary: " +
-		"property key dictionary persistence requires an open database"
 )
-
-// isNornicDBStoreClosedCommitReadBody matches the Badger Get wrap of a closed
-// store as the executor reports it at commit (see the two constants above).
-func isNornicDBStoreClosedCommitReadBody(msg string) bool {
-	return strings.HasPrefix(msg, "commit failed: ") &&
-		strings.Contains(msg, nornicDBStoreClosedCommitReadOpener) &&
-		strings.HasSuffix(msg, nornicDBStoreClosedCommitReadTail)
-}
 
 // isNornicDBWriteConflict recognizes NornicDB transaction-age conflicts. The
 // v1.3.1 wording is accepted only with the typed Transaction.Outdated code: a
@@ -246,15 +123,9 @@ func (e *schemaFenceError) Retryable() bool { return true }
 
 // WrapRetryableNeo4jError inspects err for graph-write failures that are safe
 // to retry from the durable reducer queue. It wraps known retryable Neo4j error
-// codes, driver retry-budget exhaustion, connectivity failures, and the three
-// NornicDB failures a backend restart emits: the transaction-start failure
-// raised once the WAL is closed or the engine is closed (matched on exact
-// messages), the commit failure raised once the store has blocked writes for
-// shutdown or is closed outright (including the closed property key
-// dictionary, matched exactly), and the statement failure raised once the
-// store is closed outright. Every one requires its error code as well.
-// Malformed connectivity errors remain terminal, and all other errors are
-// returned unchanged.
+// codes, driver retry-budget exhaustion, and connectivity failures. Malformed
+// connectivity errors remain terminal, and all other errors are returned
+// unchanged.
 func WrapRetryableNeo4jError(err error) error {
 	if err == nil {
 		return nil
@@ -272,15 +143,6 @@ func WrapRetryableNeo4jError(err error) error {
 	var connectivityErr *neo4jdriver.ConnectivityError
 	if errors.As(err, &connectivityErr) {
 		return &neo4jRetryableError{inner: err, code: "ConnectivityError"}
-	}
-	if isNornicDBRestartTransactionStartFailure(err) {
-		return &neo4jRetryableError{inner: err, code: nornicDBRestartTransactionStartCode}
-	}
-	if isNornicDBStoreClosingCommitFailure(err) {
-		return &neo4jRetryableError{inner: err, code: nornicDBTransactionCommitFailedCode}
-	}
-	if isNornicDBStoreClosedStatementFailure(err) {
-		return &neo4jRetryableError{inner: err, code: nornicDBStatementSyntaxErrorCode}
 	}
 	var neo4jErr *neo4jdriver.Neo4jError
 	if !errors.As(err, &neo4jErr) {
@@ -334,118 +196,7 @@ func isMalformedNeo4jConnectivityError(err error) bool {
 	return errors.As(err, &connectivityErr) && connectivityErr.Inner == nil
 }
 
-// isNornicDBRestartTransactionStartFailure recognizes the begin-side failures a
-// backend restart produces. NornicDB reports the same condition under two
-// message spellings -- the WAL closing ahead of a new transaction, and the
-// engine already being closed -- and this accepts both. No transaction body has
-// run in either case, so immediate and durable queue replay are equally safe.
-// Keep the message guard alongside the code because NornicDB reports this
-// backend-unavailable condition under a ClientError prefix, which would
-// otherwise classify as a terminal projection bug.
-func isNornicDBRestartTransactionStartFailure(err error) bool {
-	var neo4jErr *neo4jdriver.Neo4jError
-	return errors.As(err, &neo4jErr) &&
-		neo4jErr.Code == nornicDBRestartTransactionStartCode &&
-		(neo4jErr.Msg == nornicDBRestartTransactionStartMsg ||
-			neo4jErr.Msg == nornicDBEngineClosedTransactionStartMsg)
-}
-
-// isNornicDBStoreClosingCommitFailure recognizes the commit-side twin of
-// isNornicDBRestartTransactionStartFailure: a backend restart that reaches the
-// store between the transaction body and its commit, so Badger refuses the
-// commit instead of the WAL refusing the begin. A restart interrupts a
-// canonical write at one of four points -- store healthy, store closing
-// (here), WAL closed (the start failure above), process gone (a
-// *neo4jdriver.ConnectivityError) -- and this one was the only point still
-// classified as terminal, which dead-lettered a restart as failure_class
-// projection_bug and stranded every intent gated on the phase it would have
-// published.
-//
-// Retry here means DURABLE QUEUE replay only; this shape is deliberately kept
-// out of classifyTransientNeo4jError, which replays a transaction body in
-// place. A commit failure leaves an outcome this process cannot observe, and
-// that file already excludes the driver's own CommitFailedDeadError for
-// exactly that reason. Queue replay needs no such observation: it re-runs the
-// whole handler, and the canonical writers it drives are MERGE-shaped upserts
-// that converge on the same node or edge however many times they run. Measured
-// against the pinned image, a restart under a long grouped transaction rolls
-// every executed statement back rather than tearing, so a replay finds nothing
-// half-applied to begin with; and the relationship handlers keep a second
-// guarantee anyway -- shouldSkipRetract stops skipping the prior-generation
-// retract once AttemptCount exceeds 1, which would sweep a partial from any
-// other source before the replay rewrites the scope.
-//
-// Both the code and the message are required, matching the start-failure guard
-// beside it: NornicDB reports this backend-unavailable condition under a
-// ClientError prefix that a real constraint violation also uses, so the code
-// alone would swallow genuine terminal commit failures.
-//
-// Like the start-side guard, this accepts more than one body for the one
-// condition, because the store reports commit-side teardown differently
-// depending on how far into shutdown it is:
-//
-//	nornicDBStoreClosingCommitMsg      Badger refusing a commit while the
-//	                                   store is still CLOSING
-//	nornicDBStoreClosedCommitMsg       the store already CLOSED under the open
-//	                                   transaction, failing the materialize call
-//	nornicDBStoreClosedCommitAllocMsg  the same closed store, failing the
-//	                                   version-allocation call just before it
-//	nornicDBStoreClosedCommitValidationMsg  a closed-store read during commit
-//	                                         validation on v1.3.3
-//	nornicDBStoreClosedCommitRead{Opener,Tail}  the same read, reported through
-//	                                         Badger's own Get wrap (run 35819550601)
-//	nornicDBStoreClosedCommitPropertyKeysMsg  the property key dictionary
-//	                                          persisted on a closed store
-//
-// so the full second shape reads:
-//
-//	Neo.ClientError.Transaction.TransactionCommitFailed
-//	commit failed: materializing mvcc commit state: DB Closed
-//
-// That shape dead-lettered gcp_resource_materialization as projection_bug in
-// run 32665272053: the cross-product of the #6142 guards (this commit code,
-// the statement guard's "DB Closed" body) matched neither. Refs #6162.
-//
-// This guard does NOT match the bare "DB Closed" tail. The two closed-store
-// bodies carry their operation prefix, and that is what keeps the widening
-// safe: a genuine constraint violation is reported under this same commit code
-// with the conflicting identity inlined, identities are evidence-derived, and
-// one carrying the tail is plausible where one carrying the whole prefix is
-// not. The statement-side guard can match the bare constant because its code
-// is Statement.SyntaxError, which a schema conflict never carries.
-func isNornicDBStoreClosingCommitFailure(err error) bool {
-	var neo4jErr *neo4jdriver.Neo4jError
-	return errors.As(err, &neo4jErr) &&
-		neo4jErr.Code == nornicDBTransactionCommitFailedCode &&
-		(neo4jErr.Msg == nornicDBStoreClosedCommitValidationMsg ||
-			neo4jErr.Msg == nornicDBStoreClosedCommitPropertyKeysMsg ||
-			isNornicDBStoreClosedCommitReadBody(neo4jErr.Msg) ||
-			strings.Contains(neo4jErr.Msg, nornicDBStoreClosingCommitMsg) ||
-			strings.Contains(neo4jErr.Msg, nornicDBStoreClosedCommitMsg) ||
-			strings.Contains(neo4jErr.Msg, nornicDBStoreClosedCommitAllocMsg))
-}
-
-// isNornicDBStoreClosedStatementFailure recognizes a statement that failed
-// because the store was already closed under it. NornicDB's UNWIND MERGE chain
-// fast path reports this as nornicDBStatementSyntaxErrorCode, so the code alone
-// cannot be trusted -- a genuinely malformed query carries the same one. The
-// "DB Closed" body is what makes it unambiguous.
-//
-// It needs no statement-shape guard, but NOT because nothing was written -- an
-// earlier version of this comment claimed that and it is false. This error was
-// raised live from a WRITE transaction that had already executed 4,597 of
-// 20,000 statements. Replay is safe on the measured outcome instead: that same
-// probe found the interrupted transaction rolled back whole (survived=0 of
-// 20,000), so there is nothing half-applied for a replay to double up. See
-// evidence-6142-backend-restart-transient-classification.md.
-func isNornicDBStoreClosedStatementFailure(err error) bool {
-	var neo4jErr *neo4jdriver.Neo4jError
-	return errors.As(err, &neo4jErr) &&
-		neo4jErr.Code == nornicDBStatementSyntaxErrorCode &&
-		strings.Contains(neo4jErr.Msg, nornicDBStoreClosedMsg)
-}
-
-// isNornicDBCommitTimeUniqueConflict matches NornicDB's commit-time UNIQUE
+// isNornicDBCommitTimeUniqueConflict matches commit-time UNIQUE constraint
 // constraint violations across binary versions. Older NornicDB releases
 // wrap the failure as "failed to commit implicit transaction: constraint
 // violation:..."; timothyswt/nornicdb-amd64-cpu:v1.0.45 and later surface a

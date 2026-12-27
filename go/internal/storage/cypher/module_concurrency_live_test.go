@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 package cypher
 
@@ -63,7 +63,7 @@ type moduleConcurrencyTotals struct {
 // that it is unique, so each transaction creates its own node for a key the
 // other has not committed yet.
 //
-// Gate: build tag live_nornicdb_answer_truth, and ESHU_CYPHER_BOLT_DSN or
+// Gate: build tag live_neo4j_answer_truth, and ESHU_CYPHER_BOLT_DSN or
 // ESHU_NEO4J_URI (the live-backend CI runner's variable) pointing at a Neo4j
 // backend; the test skips on any other kernel because the locking it proves is
 // Neo4j's.

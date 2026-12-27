@@ -1,11 +1,11 @@
 tests:
   - file: go/cmd/bootstrap-data-plane/module_import_key_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#8168 seeded Neo4j proof of the bootstrap Module import_key migration on a fresh backend: canonical duplicates, a lang-less node, an adopted semantic node, a same-key semantic node, and a keyed-plus-unkeyed pair; asserts one keyed node per key with IMPORTS counts and properties kept, semantic nodes and CONTAINS untouched, the constraint present, and zero writes on a second run; Neo4j-only (NornicDB gets no populated-store migration); local run 0.7 s"
     backends: neo4j
   - file: go/cmd/bootstrap-data-plane/repository_normalized_remote_url_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12263 seeded Neo4j proof of the bootstrap Repository normalized_remote_url backfill on a fresh backend: HTTPS .git and SCP remotes get the writer's normalized form, a whitespace remote and a remote-less node stay null, an already-set value is kept, a stale compare-and-set row writes nothing, and a second run with page size 2 writes nothing; Neo4j-only; compiled, not yet run locally"
     backends: neo4j
@@ -13,10 +13,6 @@ tests:
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
-  - file: go/cmd/bootstrap-data-plane/schema_delta_live_test.go
-    tag: live_graph_schema_delta_proof
-    class: scheduled
-    reason: live-gated proof outside the answer-truth family; unmeasured cost — promote to blocking with timing evidence
   - file: go/cmd/bootstrap-index/bootstrap_db_live_test.go
     tag: ~
     class: scheduled
@@ -26,7 +22,7 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/cmd/golden-corpus-gate/anchor_census_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: deterministic seeded proof of the gate's id-anchor census check (#7212) through its own Bolt reader on a fresh Neo4j with the production schema, with planted id-only and null-uid nodes; the check is Neo4j-only, so the test itself self-skips on NornicDB; runs on Neo4j in the live-backend CI job
     backends: neo4j
@@ -36,27 +32,15 @@ tests:
     reason: "linuxdynasty: postgres-scheduled daily/manual PostgreSQL 18.6 runner; disposable template0 database; 1 golden corpus residual test, 15.090s process wall; -race -count=1, one run and pass each"
     runner: postgres-scheduled
   - file: go/cmd/golden-corpus-gate/graph_row_tokens_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: deterministic seeded answer-truth proof; runs on both backends in the live-backend CI job
-  - file: go/cmd/ingester/files_group_probe_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/cmd/ingester/neo4j_write_timeout_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; proves a timed-out Neo4j ingester canonical write requeues as retryable graph_write_timeout; one local run on neo4j:2026-community took 4.46s — promote to blocking with repeated timing evidence
     backends: neo4j
   - file: go/cmd/ingester/wiring_canonical_writer_tfstate_resolvers_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/cmd/ingester/wiring_nornicdb_drain_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/cmd/ingester/wiring_nornicdb_probed_drain_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
@@ -97,7 +81,7 @@ tests:
     class: scheduled
     reason: slow or environment-bound by nature (perf/SLO/theory); runs in the scheduled live lane, not blocking
   - file: go/cmd/reducer/id_anchor_census_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: deterministic seeded proof of the reducer id-anchor census startup pass (#7212) through the raw session runner, a real OTel reader, and the log line, with one planted id-only node; Neo4j-only, so the test itself self-skips on NornicDB; runs on Neo4j in the live-backend CI job
     backends: neo4j
@@ -112,8 +96,8 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; asserts Neo4j-only termination codes (LockClientStopped from a timeout and from TERMINATE TRANSACTIONS requeues, TransactionTimedOutClientConfiguration stays terminal); one local run on neo4j:2026-community took 7.40s — promote to blocking with repeated timing evidence
     backends: neo4j
-  - file: go/cmd/reducer/nornicdb_workload_instance_retraction_lookup_live_test.go
-    tag: live_nornicdb_answer_truth
+  - file: go/cmd/reducer/workload_instance_retraction_lookup_live_test.go
+    tag: live_neo4j_answer_truth
     class: ci
     reason: deterministic seeded answer-truth proof; runs on both backends in the live-backend CI job
   - file: go/cmd/reducer/package_manifest_backfill_cancel_live_test.go
@@ -134,7 +118,7 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/cmd/reducer/repository_retirement_graph_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#10822 S3 deterministic seeded proof (unique tag prefix, cleanup on pass and fail); GraphRetractStage + CensusStage through the production wiring adapter empty a retired repository (canonical File/Directory/Function, Parameter, Workload/WorkloadInstance/Endpoint/CIRun/CIDeployment/SecurityAlert, DocumentationDocument, taint evidence), demote the Repository preserving a live incoming edge, leave live and nested peers intact, skip G5p on a shared root with the census still advancing, and fail closed graph_residue_remaining on seeded residue; Neo4j-only, so the test self-skips unless the resolved database is neo4j; local run on ci-neo4j-community took 6.1s"
     backends: neo4j
@@ -143,16 +127,16 @@ tests:
     class: scheduled
     reason: "untagged #6671 barrier proof gated by env Skip (ESHU_NEO4J_URI); on neo4j:2026-community 300 barrier plus 300 sequential trials take ~86s for TestRunsOnConcurrentWritersOneEdgePerPairLive and ~47s for TestRunsOnConcurrentWritersCrossRepoTupleWinsLive, both green — promote to ci with timing evidence at the 60-trial default"
     backends: neo4j
-  - file: go/cmd/reducer/runs_on_pair_isolation_nornicdb_live_test.go
+  - file: go/cmd/reducer/runs_on_pair_isolation_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/cmd/reducer/semantic_canonical_owner_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic seeded #10110 canonical-ownership regression (delta move + full-regeneration re-key through the production canonical and Neo4j-wired semantic writers, unique repo prefix, cleanup on pass and fail); Neo4j-only, so the test self-skips unless the resolved database is neo4j; local run on neo4j:2026-community took 0.93s; runs on Neo4j in the live-backend CI job"
     backends: neo4j
-  - file: go/cmd/reducer/workload_dependency_lookup_nornicdb_live_test.go
+  - file: go/cmd/reducer/workload_dependency_lookup_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
@@ -165,10 +149,6 @@ tests:
     class: scheduled
     reason: "tagged (!windows) disposable embedded-Postgres proof of the 8877 zero-fact window cycle, gated by env Skip; window-scoped with no standing runner"
   - file: go/internal/facts/cloud/kubernetes_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/graph/capture/differential_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence

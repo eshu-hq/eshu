@@ -18,19 +18,9 @@
 // surface together with the `/admin/replay`, `/admin/refinalize`, and
 // `/admin/replay-collector-generations` routes. Collector commit failures
 // before projector work exists are recorded through the shared collector
-// generation dead-letter sink. For local-authoritative NornicDB runs,
-// projector workers default to NumCPU unless explicitly
-// configured; NornicDB phase grouping keeps canonical retractions outside
-// matching upsert groups, directory/file writes stay in separate bounded
-// phases, and entity containment is batched into row-scoped entity upserts
-// unless explicitly disabled for fallback comparison. The NornicDB
-// canonical entity phases additionally dispatch grouped chunks across a
-// bounded worker pool sized by ESHU_NORNICDB_ENTITY_PHASE_CONCURRENCY;
-// chunks inside one entity label MERGE on disjoint entity_id keys so the
-// parallel path is safe. The pool stays open for the lifetime of one
-// entity-phase call and consumes chunks from a streaming channel as the
-// producer buffers them, so the slowest chunk in one batch no longer
-// stalls workers that have already finished their share.
+// generation dead-letter sink. Projector workers default to min(NumCPU, 8)
+// unless explicitly configured via ESHU_PROJECTOR_WORKERS, and canonical Neo4j
+// writes fold entity containment into row-scoped batched entity upserts.
 // If ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED is true, the repository selector
 // checks queued GitHub, GitLab, and Bitbucket webhook refresh triggers before
 // scheduled polling, marks unsupported providers failed, and still sends

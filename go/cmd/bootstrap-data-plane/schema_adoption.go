@@ -102,21 +102,13 @@ type graphSchemaInspector interface {
 }
 
 // graphSchemaAdoptionModeFromEnv returns the schema adoption policy for a
-// marker-missing run. NornicDB defaults to opportunistic adoption because
-// re-running CREATE CONSTRAINT IF NOT EXISTS against a large retained graph can
-// spend minutes per constraint refreshing unique values.
-func graphSchemaAdoptionModeFromEnv(getenv func(string) string, backend graph.SchemaBackend) graphSchemaAdoptionMode {
+// marker-missing run. Adoption is opt-in on Neo4j via
+// ESHU_GRAPH_SCHEMA_ADOPT_EXISTING.
+func graphSchemaAdoptionModeFromEnv(getenv func(string) string, _ graph.SchemaBackend) graphSchemaAdoptionMode {
 	raw := strings.ToLower(strings.TrimSpace(getenv(graphSchemaAdoptExistingEnv)))
 	switch raw {
 	case "1", "true", "t", "yes", "y", "on":
 		return graphSchemaAdoptionRequired
-	case "0", "false", "f", "no", "n", "off":
-		return graphSchemaAdoptionDisabled
-	case "":
-		if backend == graph.SchemaBackendNornicDB {
-			return graphSchemaAdoptionOpportunistic
-		}
-		return graphSchemaAdoptionDisabled
 	default:
 		return graphSchemaAdoptionDisabled
 	}
@@ -192,35 +184,6 @@ func adoptExistingGraphSchema(
 		)
 	}
 	return true, actualNames, nil
-}
-
-type missingGraphSchemaExecutor struct {
-	executor      graph.CypherExecutor
-	existingNames map[string]struct{}
-}
-
-func (e *missingGraphSchemaExecutor) ExecuteCypher(
-	ctx context.Context,
-	statement graph.CypherStatement,
-) error {
-	name, err := graphSchemaObjectName(statement.Cypher)
-	if err == nil {
-		if _, exists := e.existingNames[name]; exists {
-			return nil
-		}
-	}
-	return e.executor.ExecuteCypher(ctx, statement)
-}
-
-// QueryBackendVersion implements graph.BackendVersionQuerier by delegating to
-// the wrapped executor. A wrapped executor that cannot report a version fails
-// the #11535 schema gate closed.
-func (e *missingGraphSchemaExecutor) QueryBackendVersion(ctx context.Context) (string, error) {
-	querier, ok := e.executor.(graph.BackendVersionQuerier)
-	if !ok {
-		return "", fmt.Errorf("schema executor %T cannot report the backend version", e.executor)
-	}
-	return querier.QueryBackendVersion(ctx)
 }
 
 func expectedGraphSchemaObjectNames(backend graph.SchemaBackend) (map[string]struct{}, error) {

@@ -10,13 +10,11 @@
 // exits before telemetry or store setup. Otherwise the binary opens Postgres
 // through the runtime config helpers, applies unrecorded fact-store, queue,
 // content, and audit migrations via postgres.ApplyBootstrap, then
-// opens the configured graph backend (Neo4j or NornicDB) and applies the
-// schema bootstrap through graph.EnsureSchemaWithBackendStrict. When the
-// Postgres graph-schema marker is missing for NornicDB, the binary first
-// inspects SHOW CONSTRAINTS and SHOW INDEXES and adopts the existing schema
-// if every expected object is already present. When only some NornicDB objects
-// are missing, the inspected existing objects are skipped before DDL reaches
-// the backend, so an additive migration applies only its missing delta. Graph DDL statements run under
+// opens Neo4j and applies the schema bootstrap through
+// graph.EnsureSchemaWithBackendStrict. When ESHU_GRAPH_SCHEMA_ADOPT_EXISTING
+// is enabled and the Postgres graph-schema marker is missing, the binary first
+// inspects SHOW CONSTRAINTS and SHOW INDEXES and adopts the existing schema if
+// every expected object is already present. Graph DDL statements run under
 // a per-statement deadline so startup failures name the stuck schema phase
 // instead of waiting for the outer Kubernetes or Compose deadline. On Neo4j,
 // after the DDL (or a complete adoption) and before the marker, it runs the

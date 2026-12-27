@@ -4,7 +4,6 @@
 package runtime
 
 import (
-	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -32,25 +31,6 @@ type composeService struct {
 	DependsOn   any            `yaml:"depends_on"`
 	Environment map[string]any `yaml:"environment"`
 	Volumes     []any          `yaml:"volumes"`
-}
-
-func TestDefaultComposeUsesNornicDBBackend(t *testing.T) {
-	t.Parallel()
-
-	doc := readComposeDocument(t, "docker-compose.yaml")
-	if _, ok := doc.Services["nornicdb"]; !ok {
-		t.Fatal("docker-compose.yaml missing nornicdb service")
-	}
-	if _, ok := doc.Services["neo4j"]; ok {
-		t.Fatal("docker-compose.yaml includes neo4j service; default compose should use NornicDB")
-	}
-
-	for _, serviceName := range graphRuntimeServices() {
-		service := requireComposeService(t, doc, serviceName)
-		assertComposeEnv(t, service, "ESHU_GRAPH_BACKEND", "nornicdb")
-		assertComposeEnv(t, service, "DEFAULT_DATABASE", "nornic")
-		assertComposeEnv(t, service, "NEO4J_URI", "bolt://nornicdb:7687")
-	}
 }
 
 func TestNeo4jComposeUsesNeo4jBackend(t *testing.T) {
@@ -415,24 +395,6 @@ func readRepositoryFile(t *testing.T, root, relativePath string) string {
 		t.Fatalf("read %s: %v", relativePath, err)
 	}
 	return string(raw)
-}
-
-func assertComposeNamedVolume(t *testing.T, service composeService, source string, target string) {
-	t.Helper()
-
-	for _, volume := range service.Volumes {
-		if short, ok := volume.(string); ok && short == source+":"+target {
-			return
-		}
-		fields, ok := volume.(map[string]any)
-		if !ok {
-			continue
-		}
-		if fmt.Sprint(fields["source"]) == source && fmt.Sprint(fields["target"]) == target {
-			return
-		}
-	}
-	t.Fatalf("compose service missing volume source=%q target=%q in %#v", source, target, service.Volumes)
 }
 
 func requireComposeService(t *testing.T, doc composeDocument, name string) composeService {

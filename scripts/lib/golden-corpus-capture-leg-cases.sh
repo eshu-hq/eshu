@@ -46,9 +46,9 @@ rg -q '^    needs: differential-capture$' <<<"${join_header}" ||
 rg --fixed-strings --line-regexp --quiet '    if: ${{ always() }}' <<<"${join_header}" ||
   fail 'differential join must run after a failed or cancelled capture leg'
 
-require_in 'golden-corpus-gate.yml Compare step id (#6965)' "${workflow}" 'id: compare'
-require_in 'golden-corpus-gate.yml capture upload on advisory failure (#6965)' "${workflow}" \
-  "failure() || steps.compare.outcome == 'failure'"
+upload_block="$(sed -n '/^      - name: Upload capture recordings on failure$/,/^      - name: /p' "${workflow}")"
+rg --fixed-strings --line-regexp --quiet '        if: ${{ !cancelled() && failure() }}' <<<"${upload_block}" ||
+  fail 'golden-corpus-gate.yml capture upload on failure must run when !cancelled() && failure()'
 
 bash "${repo_root}/scripts/test-stage-differential-capture.sh" ||
   fail 'differential capture staging cases failed'

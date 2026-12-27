@@ -26,6 +26,7 @@ class ReplayTierRoutesTests(unittest.TestCase):
         self.assertIsNotNone(re.compile(ROUTES.PREPR_SELECTOR).match(GOLDEN_WORKFLOW))
         live_sel = ROUTES._prepr_selector((ROOT / "scripts/dev/pre-pr.sh").read_text())
         self.assertIsNotNone(live_sel.match(GOLDEN_WORKFLOW))
+        self.assertNotIn("storage/nornicdb", ROUTES.PREPR_SELECTOR)
 
 
 if __name__ == "__main__":

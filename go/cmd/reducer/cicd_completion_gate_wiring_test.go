@@ -29,7 +29,7 @@ func TestCICDCompletionOwedMarkerFencesOnTheWorkQueueLeaseOwner(t *testing.T) {
 	}
 	queue, err := configureReducerQueue(
 		nil, runtimecfg.RetryPolicyConfig{}, nil, false, func(string) string { return "" },
-		runtimecfg.GraphBackendNornicDB, clock.System(), nil, nil,
+		runtimecfg.GraphBackendNeo4j, clock.System(), nil, nil,
 	)
 	if err != nil {
 		t.Fatalf("configureReducerQueue: %v", err)

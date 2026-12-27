@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Shared harness for the #7285 live graph proofs: the real canonical writer
-// and the real workload materializer against one Bolt backend.
+// and the real workload materializer against Neo4j over Bolt.
 //
-// Run against an isolated Neo4j container (the owner's graph-proof backend):
+// Run against an isolated Neo4j container (the canonical graph backend):
 //
 //	docker run -d --name eshu-7285-neo4j -e NEO4J_AUTH=none \
 //	  -p 127.0.0.1:38687:7687 neo4j:2026-community
 //
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:38687 ESHU_NEO4J_DATABASE=neo4j \
 //	  ESHU_LIVE_GRAPH_BACKEND=neo4j go test ./internal/reducer \
-//	  -tags live_nornicdb_answer_truth -run 'TestLiveRepository' -count=1 -v
+//	  -tags live_neo4j_answer_truth -run 'TestLiveRepository' -count=1 -v
 //
 // The live-backend CI job (scripts/run-live-backend-tests.sh) exports the
-// same variables for both NornicDB and Neo4j.
+// same variables for Neo4j.
 package reducer_test
 
 import (
@@ -35,7 +35,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	storagenornicdb "github.com/eshu-hq/eshu/go/internal/storage/nornicdb"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -80,14 +79,14 @@ func openRepoRetryLive(t *testing.T) *repoRetryLive {
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_NEO4J_DATABASE"))
 	if database == "" {
-		database = "nornic"
+		database = "neo4j"
 	}
 	backend := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_BACKEND"))
 	if backend == "" {
 		backend = strings.TrimSpace(os.Getenv("ESHU_GRAPH_BACKEND"))
 	}
 	if backend == "" {
-		backend = "nornicdb"
+		backend = "neo4j"
 	}
 	driver, err := neo4jdriver.NewDriverWithContext(uri, neo4jdriver.NoAuth())
 	if err != nil {
@@ -104,11 +103,7 @@ func openRepoRetryLive(t *testing.T) *repoRetryLive {
 		backend: backend,
 		prefix:  fmt.Sprintf("wd7285-%d", time.Now().UnixNano()),
 	}
-	schemaBackend := graph.SchemaBackendNornicDB
-	if backend == "neo4j" {
-		schemaBackend = graph.SchemaBackendNeo4j
-	}
-	if err := graph.EnsureSchemaWithBackend(ctx, live.exec, nil, schemaBackend); err != nil {
+	if err := graph.EnsureSchemaWithBackend(ctx, live.exec, nil, graph.SchemaBackendNeo4j); err != nil {
 		t.Fatalf("apply %s schema: %v", backend, err)
 	}
 	live.cleanup(t)
@@ -138,47 +133,21 @@ func (l *repoRetryLive) repoID(name string) string { return "repository:" + l.pr
 
 func (l *repoRetryLive) repoPath(name string) string { return l.pathPrefix() + "/" + name }
 
-// writerShapes returns the two production executor shapes: the atomic
-// GroupExecutor (the Neo4j projector path) and the phase-group executor (the
-// NornicDB projector path). Both must keep reducer edges across a retry.
+// writerShapes returns the production Neo4j atomic GroupExecutor writer shape.
 func (l *repoRetryLive) writerShapes() map[string]*cypher.CanonicalNodeWriter {
 	return l.instrumentedWriterShapes(nil)
 }
 
-// backendWriter applies the production writer configuration for the live
-// backend under test. Non-Neo4j backends select the bare path-conflict
-// retirement shape, exactly as the production NornicDB wirings do: the
-// attributed shape's OPTIONAL MATCH + WITH collect composition drops its id
-// guard on NornicDB and deletes the live node in steady state (#8173). An
-// untuned writer on NornicDB is not a production configuration.
+// backendWriter returns the production Neo4j writer configuration unchanged.
 func (l *repoRetryLive) backendWriter(writer *cypher.CanonicalNodeWriter) *cypher.CanonicalNodeWriter {
-	if l.backend != "neo4j" {
-		writer = writer.WithBareRepositoryRetirement()
-	}
 	return writer
 }
 
 // instrumentedWriterShapes is writerShapes with the writer's telemetry
 // instruments wired, so a test can read the writer's own counters (#7324).
 func (l *repoRetryLive) instrumentedWriterShapes(instruments *telemetry.Instruments) map[string]*cypher.CanonicalNodeWriter {
-	phaseExecutor := storagenornicdb.PhaseGroupExecutor{
-		Inner:                    l.exec,
-		MaxStatements:            storagenornicdb.DefaultPhaseGroupStatements,
-		DirectoryMaxStatements:   storagenornicdb.DefaultDirectoryPhaseStatements,
-		FileMaxStatements:        storagenornicdb.DefaultFilePhaseStatements,
-		EntityMaxStatements:      storagenornicdb.DefaultEntityPhaseStatements,
-		EntityLabelMaxStatements: storagenornicdb.DefaultEntityLabelPhaseStatements(storagenornicdb.DefaultEntityPhaseStatements),
-		EntityPhaseConcurrency:   storagenornicdb.DefaultEntityPhaseConcurrency(),
-		DrainReader:              l.exec,
-		RetractBatchSize:         storagenornicdb.DefaultCanonicalRetractBatchSize,
-	}
-	phaseWriter := cypher.NewCanonicalNodeWriter(phaseExecutor, 500, instruments)
-	if l.backend != "neo4j" {
-		phaseWriter = storagenornicdb.ConfigureCanonicalWriter(phaseWriter, storagenornicdb.DefaultWriterConfig())
-	}
 	return map[string]*cypher.CanonicalNodeWriter{
 		"atomic_group": l.backendWriter(cypher.NewCanonicalNodeWriter(l.exec, 500, instruments)),
-		"phase_group":  l.backendWriter(phaseWriter),
 	}
 }
 
@@ -258,9 +227,8 @@ func (l *repoRetryLive) write(ctx context.Context, t *testing.T, w *cypher.Canon
 
 // reducerExecutor adapts the Bolt executor to the reducer's CypherExecutor and
 // CypherGroupExecutor contracts. ExecuteCypher is auto-commit, as the
-// production reducerCypherExecutor dispatches it (an UNWIND ... DELETE must
-// not move into a managed transaction, see docs/internal/nornicdb/pitfalls.md), and it
-// retries driver-retryable errors such as DeadlockDetected, as the production
+// production reducerCypherExecutor dispatches it, and it retries
+// driver-retryable errors such as DeadlockDetected, as the production
 // sourcecypher.RetryingExecutor wrapping it does.
 type reducerExecutor struct {
 	exec           provenanceReplayExecutor

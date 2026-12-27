@@ -236,12 +236,11 @@ func (o observer) ObserveBackpressureWait(ctx context.Context, operation string,
 // (GroupExecutor, TimeoutExecutor). Callers can therefore wire Wrap
 // unconditionally and let the env knob decide whether the bound is active.
 //
-// When inner does NOT implement GroupExecutor (e.g. ExecuteOnlyExecutor with
-// ESHU_NORNICDB_CANONICAL_GROUPED_WRITES=false), Wrap returns an
-// ExecuteOnlyBackpressureExecutor that intentionally strips ExecuteGroup from
-// the returned type. This ensures callers that type-assert GroupExecutor take
-// the sequential fallback path instead of hitting errInnerNoExecuteGroup inside
-// BackpressureExecutor.ExecuteGroup.
+// When inner does NOT implement GroupExecutor (e.g. ExecuteOnlyExecutor), Wrap
+// returns an ExecuteOnlyBackpressureExecutor that intentionally strips
+// ExecuteGroup from the returned type. This ensures callers that type-assert
+// GroupExecutor take the sequential fallback path instead of hitting
+// errInnerNoExecuteGroup inside BackpressureExecutor.ExecuteGroup.
 func Wrap(inner cypher.Executor, maxInFlight int, instruments *telemetry.Instruments) cypher.Executor {
 	if maxInFlight <= 0 {
 		return inner

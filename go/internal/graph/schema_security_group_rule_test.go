@@ -24,17 +24,3 @@ func TestSchemaStatementsContainsSecurityGroupRuleSchema(t *testing.T) {
 		assertContainsStatement(t, stmts, want)
 	}
 }
-
-// TestSchemaStatementsForBackendDropsSecurityGroupRuleNornicDBUIDLookupIndex asserts
-// the NornicDB schema drops the retired uid lookup index for the rule node,
-// so the uid uniqueness constraint (whose 1.5.x backing index serves the
-// idempotent uid MERGE) can be created.
-func TestSchemaStatementsForBackendDropsSecurityGroupRuleNornicDBUIDLookupIndex(t *testing.T) {
-	t.Parallel()
-
-	stmts, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend returned error: %v", err)
-	}
-	assertContainsStatement(t, stmts, "DROP INDEX nornicdb_security_group_rule_uid_lookup IF EXISTS")
-}

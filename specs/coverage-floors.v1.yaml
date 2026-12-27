@@ -78,7 +78,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/cli/component: 41
   github.com/eshu-hq/eshu/go/internal/cli/config: 92
   github.com/eshu-hq/eshu/go/internal/cli/docs: 42
-  github.com/eshu-hq/eshu/go/internal/cli/graphinstall: 66
   github.com/eshu-hq/eshu/go/internal/cli/localsupervisor: 59
   github.com/eshu-hq/eshu/go/internal/cli/procexec: 94
   github.com/eshu-hq/eshu/go/internal/clock: 100
@@ -491,7 +490,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity: 88
   github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan: 94
   github.com/eshu-hq/eshu/go/internal/storage/cypher: 80
-  github.com/eshu-hq/eshu/go/internal/storage/nornicdb: 54
   github.com/eshu-hq/eshu/go/internal/storage/postgres/activation: 5
   github.com/eshu-hq/eshu/go/internal/storage/postgres/admission: 77
   github.com/eshu-hq/eshu/go/internal/storage/postgres/array: 95

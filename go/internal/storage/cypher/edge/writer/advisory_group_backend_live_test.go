@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 package writer
 
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -20,19 +19,12 @@ import (
 )
 
 // openAdvisoryGroupLiveBackend opens the production AdvisoryGroupWriter
-// against whichever backend ESHU_NEO4J_URI points at, applying that
-// backend's AdvisoryGroup schema. It exists because openAdvisoryGroupLive
-// always applies the Neo4j DDL: issue #11161 is a NornicDB-vs-Neo4j
-// dialect gap, so the regression must run the writer on the gate-default
-// NornicDB image, not only on pinned Neo4j.
+// against the live Neo4j backend pointed to by ESHU_NEO4J_URI and applies the
+// AdvisoryGroup schema DDL.
 func openAdvisoryGroupLiveBackend(t *testing.T) (*boltRetractTestRunner, *AdvisoryGroupWriter) {
 	t.Helper()
 	runner := openLiveVerifyRunner(t)
-	backend := graph.SchemaBackendNornicDB
-	if strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_BACKEND")) == "neo4j" {
-		backend = graph.SchemaBackendNeo4j
-	}
-	stmts, err := graph.SchemaStatementsForBackend(backend)
+	stmts, err := graph.SchemaStatementsForBackend(graph.SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("schema statements: %v", err)
 	}
@@ -191,17 +183,6 @@ func TestBoltAdvisoryGroupReconcileLiveBackend(t *testing.T) {
 // pre-#11161 single statement serialized duplicates on the group MERGE's
 // exclusive lock; the edge merge keeps that MERGE for the same reason.
 func TestBoltAdvisoryGroupParallelConvergenceLiveBackend(t *testing.T) {
-	// Pinned to Neo4j: NornicDB does not serialize concurrent same-id
-	// MERGEs, so duplicate same-group reconciles race the
-	// advisory_group_id uniqueness constraint (commit-time UNIQUE
-	// violation) instead of serializing on locks. That engine gap is
-	// orthogonal to #11161 — the reconcile shape is proven
-	// contention-free where the backend serializes MERGE, and the
-	// NornicDB proof this issue needs is the single-threaded
-	// idempotent/replay-zero contract above.
-	if strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_BACKEND")) != "neo4j" {
-		t.Skip("parallel convergence needs MERGE mutual exclusion; NornicDB races same-id MERGE (see #11161)")
-	}
 	runner, _ := openAdvisoryGroupLiveBackend(t)
 	// Same production seam as the pinned suite: the persistent
 	// RetryingExecutor absorbs transient deadlocks from concurrent

@@ -161,8 +161,8 @@ scalar properties (`tf_attr_instance_type`, `tf_attr_ami`, ...) — see
 `internal/storage/cypher/canonical/terraform/attribute_promotion.go` (#5441). OCI
 registry facts are projected as digest-addressed image
 manifest/index/descriptor rows; tag facts remain weak mutable observations and
-do not define image identity. The projector never calls a Neo4j or NornicDB
-driver directly.
+do not define image identity. The projector never calls a Neo4j driver
+directly.
 Package-registry facts are projected only for stable ecosystem identity and
 package-native dependency truth: `PackageRegistryPackageRow`,
 `PackageRegistryVersionRow`, and `PackageRegistryDependencyRow` create package,
@@ -358,8 +358,8 @@ extracted builder packages (`internal/projector/...`) cover:
   advisory locks for those UIDs around `CanonicalWriter.Write`. This coordinates
   the ingester embedded projector, standalone projector, and bootstrap-index
   across process boundaries while preserving concurrency for unrelated package
-  identities. NornicDB MERGE retry remains the safety net for backend-level
-  commit races and changed error formats.
+  identities. `RetryingExecutor` remains the safety net for transient Neo4j
+  deadlocks and lock contention.
 
 ## Extension points
 

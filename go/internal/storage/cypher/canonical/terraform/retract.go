@@ -15,9 +15,8 @@ import (
 // ONLY migration shape used: a single MATCH ... SET ... REMOVE statement, no
 // UNWIND, no MERGE.
 //
-// Two backend facts were verified directly against the pinned NornicDB
-// module (github.com/orneryd/nornicdb v1.0.45 per go/go.mod, resolved via
-// `go list -m -f '{{.Dir}}'`, not a fork checkout) before writing this shape,
+// Two historical backend facts were verified directly against the formerly
+// pinned NornicDB module (v1.0.45, retired) before writing this shape,
 // mirroring the #5441 review round 9 tracing methodology this file's sibling
 // (tfstate_canonical_writer.go) already documents:
 //

@@ -23,7 +23,7 @@ func TestLocalHostProgressTUIModelRendersKnownWorkTable(t *testing.T) {
 		workspaceRoot: "/workspace/repo",
 		runtimeConfig: RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		},
 	}
 	updated, cmd := model.Update(localHostProgressReportMsg{report: statuspkg.Report{
@@ -69,7 +69,7 @@ func TestLocalHostProgressTUIModelAlignsKnownWorkColumnsWithStyledBars(t *testin
 	model := localHostProgressTUIModel{
 		runtimeConfig: RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		},
 	}
 	updated, _ := model.Update(localHostProgressReportMsg{report: statuspkg.Report{
@@ -120,7 +120,7 @@ func TestLocalHostProgressTUIModelShowsCompleteVerdict(t *testing.T) {
 	model := localHostProgressTUIModel{
 		runtimeConfig: RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		},
 	}
 	updated, _ := model.Update(localHostProgressReportMsg{report: statuspkg.Report{
@@ -153,7 +153,7 @@ func TestLocalHostProgressTUIModelShowsSharedProjectionBacklog(t *testing.T) {
 	model := localHostProgressTUIModel{
 		runtimeConfig: RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		},
 	}
 	updated, _ := model.Update(localHostProgressReportMsg{report: statuspkg.Report{
@@ -198,7 +198,7 @@ func TestLocalHostProgressTUIModelKeepsCollectorPendingAsIndexing(t *testing.T) 
 	model := localHostProgressTUIModel{
 		runtimeConfig: RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		},
 	}
 	updated, _ := model.Update(localHostProgressReportMsg{report: statuspkg.Report{
@@ -231,7 +231,7 @@ func TestLocalHostProgressTUIModelTreatsActiveCollectorGenerationAsCurrent(t *te
 	model := localHostProgressTUIModel{
 		runtimeConfig: RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		},
 	}
 	updated, _ := model.Update(localHostProgressReportMsg{report: statuspkg.Report{

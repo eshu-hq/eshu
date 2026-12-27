@@ -43,21 +43,11 @@ func seedSinkRecords(t *testing.T, sink *Sink, backend string) []backendconforma
 // the sink wrote, grouped by backend.
 func TestSinkRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	nornic, err := OpenDir(dir, "nornicdb", "query-test")
-	if err != nil {
-		t.Fatalf("OpenDir() error = %v", err)
-	}
-	wantNornic := seedSinkRecords(t, nornic, "nornicdb")
-	if err := nornic.Close(); err != nil {
-		t.Fatalf("Close() error = %v", err)
-	}
 	neo, err := OpenDir(dir, "neo4j", "query-test")
 	if err != nil {
 		t.Fatalf("OpenDir() error = %v", err)
 	}
 	wantNeo := seedSinkRecords(t, neo, "neo4j")
-	wantNeo[0].Digest = "bbb"
-	wantNeo[1].Digest = "bbb"
 	if err := neo.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
 	}
@@ -66,16 +56,13 @@ func TestSinkRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDir() error = %v", err)
 	}
-	if len(byBackend["nornicdb"]) != len(wantNornic) {
-		t.Fatalf("LoadDir() nornicdb records = %d, want %d", len(byBackend["nornicdb"]), len(wantNornic))
-	}
-	for i, got := range byBackend["nornicdb"] {
-		if got != wantNornic[i] {
-			t.Fatalf("LoadDir() nornicdb record %d = %+v, want %+v", i, got, wantNornic[i])
-		}
-	}
 	if len(byBackend["neo4j"]) != len(wantNeo) {
 		t.Fatalf("LoadDir() neo4j records = %d, want %d", len(byBackend["neo4j"]), len(wantNeo))
+	}
+	for i, got := range byBackend["neo4j"] {
+		if got != wantNeo[i] {
+			t.Fatalf("LoadDir() neo4j record %d = %+v, want %+v", i, got, wantNeo[i])
+		}
 	}
 }
 
@@ -85,17 +72,17 @@ func TestSinkRoundTrip(t *testing.T) {
 // statement, never the whole recording.
 func TestSinkRecordDurableWithoutClose(t *testing.T) {
 	dir := t.TempDir()
-	sink, err := OpenDir(dir, "nornicdb", "drain-test")
+	sink, err := OpenDir(dir, "neo4j", "drain-test")
 	if err != nil {
 		t.Fatalf("OpenDir() error = %v", err)
 	}
-	seedSinkRecords(t, sink, "nornicdb")
+	seedSinkRecords(t, sink, "neo4j")
 	byBackend, err := LoadDir(dir)
 	if err != nil {
 		t.Fatalf("LoadDir() error = %v", err)
 	}
-	if len(byBackend["nornicdb"]) != 2 {
-		t.Fatalf("LoadDir() nornicdb records = %d, want 2 without Close", len(byBackend["nornicdb"]))
+	if len(byBackend["neo4j"]) != 2 {
+		t.Fatalf("LoadDir() neo4j records = %d, want 2 without Close", len(byBackend["neo4j"]))
 	}
 	if err := sink.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
@@ -107,7 +94,7 @@ func TestSinkRecordDurableWithoutClose(t *testing.T) {
 // loader never mistakes an empty run for a backend with zero statements.
 func TestSinkCloseWithoutAppendWritesNoFile(t *testing.T) {
 	dir := t.TempDir()
-	sink, err := OpenDir(dir, "nornicdb", "query-test")
+	sink, err := OpenDir(dir, "neo4j", "query-test")
 	if err != nil {
 		t.Fatalf("OpenDir() error = %v", err)
 	}
@@ -123,13 +110,10 @@ func TestSinkCloseWithoutAppendWritesNoFile(t *testing.T) {
 	}
 }
 
-// TestLoadDirRejectsUnknownBackend keeps a mislabeled recording from
-// silently joining the wrong side of the diff: a backend label outside the
-// known pair fails the load.
+// TestLoadDirRejectsUnknownBackend rejects recordings labeled with any
+// unsupported backend.
 func TestLoadDirRejectsUnknownBackend(t *testing.T) {
 	dir := t.TempDir()
-	// A mislabeled file can only arrive by hand or by a writer older than
-	// the recording-side check, so the test writes it directly.
 	raw := `{"phase":"","record":{"Fingerprint":{"Statement":"MATCH (n:R) RETURN n","Parameters":"null"},"Backend":"cassandra","RowCount":1,"Digest":"x","Failed":false}}` + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "rogue-1.jsonl"), []byte(raw), 0o644); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
@@ -145,11 +129,11 @@ func TestLoadDirRejectsUnknownBackend(t *testing.T) {
 func TestSinkUsesRestrictedPermissions(t *testing.T) {
 	parent := t.TempDir()
 	dir := filepath.Join(parent, "capture")
-	sink, err := OpenDir(dir, "nornicdb", "query-test")
+	sink, err := OpenDir(dir, "neo4j", "query-test")
 	if err != nil {
 		t.Fatalf("OpenDir() error = %v", err)
 	}
-	seedSinkRecords(t, sink, "nornicdb")
+	seedSinkRecords(t, sink, "neo4j")
 	if err := sink.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
 	}

@@ -41,13 +41,9 @@ in this release (PR-1 is dark). The read cutover is #7245 PR-2.
 
 `Statement(dialect, label, alias, cypher)` appends the clause when `dialect` is
 `On` and `label` is an infra search label. `Off` returns `cypher` byte for
-byte. `DialectForBackend` maps `graph.SchemaBackendNeo4j` to `On` and
-`graph.SchemaBackendNornicDB` to `Off`. The zero `Dialect` is invalid, and
-`MustDialect` panics on it in the writer `WithDialect` constructors.
-
-NornicDB is `Off` because the pinned image does not evaluate `IS :: STRING`.
-It stores the expression text as the property value. The schema gives
-NornicDB no key index either.
+byte. `DialectForBackend` maps `graph.SchemaBackendNeo4j` to `On` and rejects
+unsupported backends. The zero `Dialect` is invalid, and `MustDialect` panics
+on it in the writer `WithDialect` constructors.
 
 ## Backfill
 

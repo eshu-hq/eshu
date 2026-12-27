@@ -79,9 +79,9 @@ func TestWriterCoveragePhaseSetOptIn(t *testing.T) {
 
 // GREEN: the clean tree's recorded writers all name an anchor label.
 func TestWriterCoverageCleanReplayPasses(t *testing.T) {
-	neo4j := writeWriterRecordings(t, "neo4j", canonicalWrites)
-	nornic := writeWriterRecordings(t, "nornicdb", canonicalWrites)
-	if out, err := runWriterCoveragePhase(t, neo4j+","+nornic); err != nil {
+	leg1 := writeWriterRecordings(t, "neo4j", canonicalWrites)
+	leg2 := writeWriterRecordings(t, "neo4j", canonicalWrites)
+	if out, err := runWriterCoveragePhase(t, leg1+","+leg2); err != nil {
 		t.Fatalf("clean replay failed the writer-coverage gate: %v\n%s", err, out)
 	}
 }

@@ -35,10 +35,6 @@ type ReadCase struct {
 	// with the wrong values -- a count that ignores DISTINCT, or a projection
 	// that echoes its expression text -- which MinRows cannot see.
 	WantRows []map[string]any
-	// Overrides pins what a named backend returns today when that differs
-	// from the correct WantRows. Each entry must name its tracking issue; see
-	// BackendOverride. Only RunReadCorpusFor applies them.
-	Overrides map[BackendID]BackendOverride
 }
 
 // WriteCase is one backend-neutral graph write shape.
@@ -61,9 +57,6 @@ type CaseResult struct {
 	Capability CapabilityClass
 	Rows       int
 	Statements int
-	// Divergence is the tracking issue of the backend override the read was
-	// held to, or empty when it was held to the correct rows.
-	Divergence string
 }
 
 // DefaultReadCorpus returns the deterministic read corpus used as the common
@@ -287,11 +280,44 @@ func backendConformanceContainmentParams() map[string]any {
 }
 
 // RunReadCorpus runs read cases against a GraphQuery implementation and returns
-// a report with row counts per case. It applies no backend override: every
-// exact-row case must return its correct WantRows. Live runs against a known
-// backend use RunReadCorpusFor.
+// a report with row counts per case. Every exact-row case must return its
+// expected WantRows. Every case is validated before any query runs.
 func RunReadCorpus(ctx context.Context, graph GraphQuery, cases []ReadCase) (Report, error) {
-	return RunReadCorpusFor(ctx, graph, "", cases)
+	if graph == nil {
+		return Report{}, fmt.Errorf("graph query is required")
+	}
+	if len(cases) == 0 {
+		return Report{}, fmt.Errorf("read corpus must include at least one case")
+	}
+	for _, tc := range cases {
+		if err := validateReadCase(tc); err != nil {
+			return Report{}, err
+		}
+	}
+
+	report := Report{Results: make([]CaseResult, 0, len(cases))}
+	for _, tc := range cases {
+		caseCtx, cancel := context.WithTimeout(ctx, corpusTimeout)
+		rows, err := graph.Run(caseCtx, tc.Cypher, tc.Parameters)
+		cancel()
+		if err != nil {
+			return Report{}, fmt.Errorf("read case %q: %w", tc.Name, err)
+		}
+		if tc.MinRows > 0 && len(rows) < tc.MinRows {
+			return Report{}, fmt.Errorf("read case %q returned %d rows, want at least %d", tc.Name, len(rows), tc.MinRows)
+		}
+		if tc.WantRows != nil {
+			if err := compareReadRows(rows, tc.WantRows); err != nil {
+				return Report{}, fmt.Errorf("read case %q: %w", tc.Name, err)
+			}
+		}
+		report.Results = append(report.Results, CaseResult{
+			Name:       tc.Name,
+			Capability: tc.Capability,
+			Rows:       len(rows),
+		})
+	}
+	return report, nil
 }
 
 // RunWriteCorpus runs write cases against a Cypher executor. Cases that require
@@ -333,34 +359,6 @@ func RunWriteCorpus(ctx context.Context, executor sourcecypher.Executor, cases [
 	return report, nil
 }
 
-// RunPhaseWriteCorpus runs write cases against a phase-group executor. This is
-// the default shape for NornicDB canonical writes, where Eshu commits bounded
-// phase batches instead of assuming one transaction for a whole materialization.
-func RunPhaseWriteCorpus(ctx context.Context, executor sourcecypher.PhaseGroupExecutor, cases []WriteCase) (Report, error) {
-	if executor == nil {
-		return Report{}, fmt.Errorf("phase-group cypher executor is required")
-	}
-	if len(cases) == 0 {
-		return Report{}, fmt.Errorf("write corpus must include at least one case")
-	}
-
-	report := Report{Results: make([]CaseResult, 0, len(cases))}
-	for _, tc := range cases {
-		if err := validateWriteCase(tc); err != nil {
-			return Report{}, err
-		}
-		if err := executor.ExecutePhaseGroup(ctx, tc.Statements); err != nil {
-			return Report{}, fmt.Errorf("write case %q: %w", tc.Name, err)
-		}
-		report.Results = append(report.Results, CaseResult{
-			Name:       tc.Name,
-			Capability: tc.Capability,
-			Statements: len(tc.Statements),
-		})
-	}
-	return report, nil
-}
-
 // validateReadCase rejects incomplete read cases and obvious mutation shapes
 // before they can reach a backend.
 func validateReadCase(tc ReadCase) error {
@@ -379,7 +377,7 @@ func validateReadCase(tc ReadCase) error {
 	if tc.MinRows < 0 {
 		return fmt.Errorf("read case %q minimum rows must be zero or positive", tc.Name)
 	}
-	return validateReadCaseOverrides(tc)
+	return nil
 }
 
 // validateWriteCase rejects incomplete write cases and empty statement groups.

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"strings"
 	"testing"
 	"time"
 
@@ -281,7 +280,7 @@ func TestRunAdoptsExistingGraphSchemaWhenMarkerMissing(t *testing.T) {
 func TestRunAppliesGraphSchemaWhenAdoptionFindsMissingObjects(t *testing.T) {
 	t.Parallel()
 
-	expectedNames, err := expectedGraphSchemaObjectNames(graph.SchemaBackendNornicDB)
+	expectedNames, err := expectedGraphSchemaObjectNames(graph.SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("expectedGraphSchemaObjectNames() error = %v, want nil", err)
 	}
@@ -299,7 +298,7 @@ func TestRunAppliesGraphSchemaWhenAdoptionFindsMissingObjects(t *testing.T) {
 		func(key string) string {
 			switch key {
 			case "ESHU_GRAPH_BACKEND":
-				return "nornicdb"
+				return "neo4j"
 			case graphSchemaAdoptExistingEnv:
 				return "true"
 			default:
@@ -336,11 +335,8 @@ func TestRunAppliesGraphSchemaWhenAdoptionFindsMissingObjects(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run() error = %v, want nil", err)
 	}
-	if got, want := executor.calls, 1; got != want {
-		t.Fatalf("underlying graph schema calls = %d, want only the missing object (%d)", got, want)
-	}
-	if len(executor.cyphers) != 1 || !strings.Contains(executor.cyphers[0], "repository_id") {
-		t.Fatalf("underlying graph schema statements = %v, want only repository_id", executor.cyphers)
+	if got, want := executor.calls, 2; got != want {
+		t.Fatalf("underlying graph schema calls = %d, want %d", got, want)
 	}
 	if got, want := inspector.calls, 1; got != want {
 		t.Fatalf("schema inspector calls = %d, want %d", got, want)

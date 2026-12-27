@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Live proof of the census Cypher against a real Neo4j (#7212): the statement
 // must count exactly what the reference classification counts, including the
@@ -11,7 +11,7 @@
 //	docker compose -p eshu-7212-live -f docker-compose.live-backend-neo4j.yml up -d --wait
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:7687 ESHU_LIVE_GRAPH_BACKEND=neo4j \
 //	  ESHU_LIVE_GRAPH_DATABASE=neo4j go test ./internal/graph/anchor \
-//	  -tags live_nornicdb_answer_truth -run TestLiveAnchorCensus -count=1 -v
+//	  -tags live_neo4j_answer_truth -run TestLiveAnchorCensus -count=1 -v
 //
 // Without ESHU_LIVE_GRAPH_BACKEND=neo4j the test skips, which reads as ok.
 //

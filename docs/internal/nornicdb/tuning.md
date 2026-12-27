@@ -193,8 +193,8 @@ a truly global budget across processes is a larger design tracked separately. Op
 more write headroom should raise it; the goal is to sit at the knee, not below
 it.
 
-Bootstrap-index's canonical NornicDB executor
-(`bootstrapNornicDBPhaseGroupExecutor` in `go/cmd/bootstrap-index/nornicdb_wiring.go`)
+Bootstrap-index's former canonical NornicDB executor
+(bootstrapNornicDBPhaseGroupExecutor in the retired go/cmd/bootstrap-index/nornicdb_wiring.go)
 implements `cypher.PhaseGroupExecutor` (`ExecutePhaseGroup`), and for the
 `entities`/`entity_containment` phases its `ExecutePhaseGroup` fans a single
 call out into up to `ESHU_NORNICDB_ENTITY_PHASE_CONCURRENCY` concurrent
@@ -231,22 +231,22 @@ and threaded into `bootstrapCanonicalExecutorForGraphBackend` as a single
 shared instance, so the ceiling bounds in-flight writes across every
 `projector.Service` worker goroutine for the whole run, not per-worker.
 
-Bootstrap peak-concurrency proof:
-`TestBootstrapCanonicalGateBoundsConcurrentEntityFanOut`
-(`go/cmd/bootstrap-index/nornicdb_canonical_gate_fanout_test.go`) drives
+Historical bootstrap peak-concurrency proof (retired with NornicDB):
+TestBootstrapCanonicalGateBoundsConcurrentEntityFanOut
+(formerly go/cmd/bootstrap-index/nornicdb_canonical_gate_fanout_test.go) drove
 `ExecutePhaseGroup` with `entityPhaseConcurrency=8` and a gate ceiling of 2,
-and asserts peak concurrent inner `ExecuteGroup` calls reaches exactly 2
+and asserted peak concurrent inner `ExecuteGroup` calls reached exactly 2
 (before the inner-layer fix: unbounded up to 8; after: capped at, and reaching,
-2), with every chunk still executing — this is the confirmed-bug regression:
+2), with every chunk still executing — this was the confirmed-bug regression:
 gating the outer `ExecutePhaseGroup` call alone would still show unbounded
 concurrency at the inner `ExecuteGroup` layer.
-`TestBootstrapCanonicalGateTerminatesUnderMixedFanOutPressure` drives a mix of
-succeeding and failing concurrent chunks at a ceiling of 3 and asserts the
-whole `ExecutePhaseGroup` call terminates within a bounded deadline, proving
+TestBootstrapCanonicalGateTerminatesUnderMixedFanOutPressure drove a mix of
+succeeding and failing concurrent chunks at a ceiling of 3 and asserted the
+whole `ExecutePhaseGroup` call terminated within a bounded deadline, proving
 the permit releases on both the success and the error path so a saturated
 pool cannot deadlock.
-`TestBootstrapCanonicalGateDisabledFanOutIsUnbounded` proves the default (nil
-gate) path lets the fan-out reach its full configured
+TestBootstrapCanonicalGateDisabledFanOutIsUnbounded proved the default (nil
+gate) path let the fan-out reach its full configured
 `entityPhaseConcurrency`, matching pre-existing behavior with the gate
 disabled.
 

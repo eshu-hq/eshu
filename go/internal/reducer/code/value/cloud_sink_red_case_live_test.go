@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Stale RED case for the B-7 sl-value-flow-cloud-sink row (#6785),
 // split out of cloud_sink_loader_live_test.go so the passing loader tests
@@ -65,7 +65,7 @@ func TestLivePre6761CloudSinkStatementReturnsNoRows(t *testing.T) {
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_NEO4J_DATABASE"))
 	if database == "" {
-		database = "nornic"
+		database = "neo4j"
 	}
 	if database != "nornic" {
 		t.Skip("the pre-#6761 empty-result defect is NornicDB-specific; Neo4j answers the old statement")

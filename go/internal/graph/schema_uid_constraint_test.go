@@ -22,7 +22,7 @@ import (
 func TestHasUIDUniquenessConstraintMatchesSchemaDDL(t *testing.T) {
 	t.Parallel()
 
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		stmts, err := SchemaStatementsForBackend(backend)
 		if err != nil {
 			t.Fatalf("SchemaStatementsForBackend(%q) error = %v", backend, err)
@@ -66,7 +66,7 @@ func TestUIDUniquenessConstrainedLabelsIsTheSchemaDDLSet(t *testing.T) {
 		t.Fatalf("UIDUniquenessConstrainedLabels() = %v, want sorted and without duplicates", got)
 	}
 	uidRe := regexp.MustCompile(`FOR \((\w+):(\w+)\) REQUIRE (\w+)\.uid IS UNIQUE`)
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		stmts, err := SchemaStatementsForBackend(backend)
 		if err != nil {
 			t.Fatalf("SchemaStatementsForBackend(%q) error = %v", backend, err)

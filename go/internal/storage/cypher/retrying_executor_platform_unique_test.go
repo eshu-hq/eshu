@@ -61,7 +61,7 @@ func (e *concurrentPlatformConflictExecutor) Execute(_ context.Context, stmt Sta
 	if snapshot != e.version {
 		e.conflicts++
 		return &neo4jdriver.Neo4jError{
-			Code: nornicDBStatementSyntaxErrorCode,
+			Code: neo4jStatementSyntaxErrorCode,
 			Msg:  nornicDBPlatformCommitUniqueConflictMessage,
 		}
 	}
@@ -84,7 +84,7 @@ func TestRetryingExecutorRetriesTypedNornicDBPlatformCommitUniqueConflict(t *tes
 	t.Parallel()
 
 	inner := &typedPlatformConflictExecutor{err: &neo4jdriver.Neo4jError{
-		Code: nornicDBStatementSyntaxErrorCode,
+		Code: neo4jStatementSyntaxErrorCode,
 		Msg:  nornicDBPlatformCommitUniqueConflictMessage,
 	}}
 	retrying := &RetryingExecutor{
@@ -118,7 +118,7 @@ func TestNornicDBPlatformCommitUniqueConflictRetryStaysNarrow(t *testing.T) {
 		{
 			name: "ordinary syntax error",
 			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
+				Code: neo4jStatementSyntaxErrorCode,
 				Msg:  "Invalid input 'BROKEN': expected a graph pattern",
 			},
 			cypher: "MERGE (p:Platform {id: $id}) BROKEN",
@@ -126,7 +126,7 @@ func TestNornicDBPlatformCommitUniqueConflictRetryStaysNarrow(t *testing.T) {
 		{
 			name: "unique conflict without merge",
 			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
+				Code: neo4jStatementSyntaxErrorCode,
 				Msg:  nornicDBPlatformCommitUniqueConflictMessage,
 			},
 			cypher: "CREATE (p:Platform {id: $id})",
@@ -134,7 +134,7 @@ func TestNornicDBPlatformCommitUniqueConflictRetryStaysNarrow(t *testing.T) {
 		{
 			name: "syntax error unique body without commit failure",
 			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
+				Code: neo4jStatementSyntaxErrorCode,
 				Msg: "constraint violation: Constraint violation (UNIQUE on Platform.[id]): " +
 					"Node with id=platform:kubernetes:none:prod:prod:none already exists",
 			},
@@ -143,7 +143,7 @@ func TestNornicDBPlatformCommitUniqueConflictRetryStaysNarrow(t *testing.T) {
 		{
 			name: "commit failure without unique constraint",
 			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
+				Code: neo4jStatementSyntaxErrorCode,
 				Msg:  "commit failed: constraint violation: Platform node already exists",
 			},
 			cypher: "MERGE (p:Platform {id: $id})",
@@ -155,7 +155,7 @@ func TestNornicDBPlatformCommitUniqueConflictRetryStaysNarrow(t *testing.T) {
 			// The guard stays narrow via these non-Platform short forms.
 			name: "short form on another label stays terminal",
 			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
+				Code: neo4jStatementSyntaxErrorCode,
 				Msg:  "commit failed: constraint violation: UNIQUE on Workload.[id]",
 			},
 			cypher: "MERGE (w:Workload {id: $id})",
@@ -163,7 +163,7 @@ func TestNornicDBPlatformCommitUniqueConflictRetryStaysNarrow(t *testing.T) {
 		{
 			name: "short form on another property stays terminal",
 			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
+				Code: neo4jStatementSyntaxErrorCode,
 				Msg:  "commit failed: constraint violation: UNIQUE on Platform.[uid]",
 			},
 			cypher: "MERGE (p:Platform {id: $id})",
@@ -171,7 +171,7 @@ func TestNornicDBPlatformCommitUniqueConflictRetryStaysNarrow(t *testing.T) {
 		{
 			name: "unique mention without commit failure stays terminal",
 			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
+				Code: neo4jStatementSyntaxErrorCode,
 				Msg:  "constraint violation: UNIQUE on Platform.[id]",
 			},
 			cypher: "MERGE (p:Platform {id: $id})",
@@ -183,7 +183,7 @@ func TestNornicDBPlatformCommitUniqueConflictRetryStaysNarrow(t *testing.T) {
 			// moves or weakens it.
 			name: "short form without merge stays terminal",
 			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
+				Code: neo4jStatementSyntaxErrorCode,
 				Msg:  "commit failed: constraint violation: UNIQUE on Platform.[id]",
 			},
 			cypher: "CREATE (p:Platform {id: $id})",
@@ -195,77 +195,6 @@ func TestNornicDBPlatformCommitUniqueConflictRetryStaysNarrow(t *testing.T) {
 			t.Parallel()
 			if got := classifyRetryableGraphWriteError(tt.err, Statement{Cypher: tt.cypher}); got != "" {
 				t.Fatalf("retry reason = %q, want terminal error", got)
-			}
-		})
-	}
-}
-
-func TestLiveNornicDBOnCreateCommitUniqueConflictShapeRequiresSyntaxError(t *testing.T) {
-	t.Parallel()
-
-	const platformID = "nornicdb-retry-contract-platform"
-	tests := []struct {
-		name string
-		err  error
-		want bool
-	}{
-		{
-			name: "exact syntax compatibility shape",
-			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
-				Msg: "commit failed: constraint violation: " +
-					"Constraint violation (UNIQUE on Platform.[id]): " +
-					"Node with id=" + platformID + " already exists",
-			},
-			want: true,
-		},
-		{
-			name: "already supported transaction code",
-			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBTransactionCommitFailedCode,
-				Msg: "commit failed: constraint violation: " +
-					"Constraint violation (UNIQUE on Platform.[id]): " +
-					"Node with id=" + platformID + " already exists",
-			},
-			want: false,
-		},
-		{
-			name: "wrong constrained label",
-			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
-				Msg: "commit failed: constraint violation: " +
-					"Constraint violation (UNIQUE on Other.[id]): " +
-					"Node with id=" + platformID + " already exists",
-			},
-			want: false,
-		},
-		{
-			name: "wrong constrained property",
-			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
-				Msg: "commit failed: constraint violation: " +
-					"Constraint violation (UNIQUE on Platform.[uid]): " +
-					"Node with uid=" + platformID + " already exists",
-			},
-			want: false,
-		},
-		{
-			name: "different platform id",
-			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
-				Msg: "commit failed: constraint violation: " +
-					"Constraint violation (UNIQUE on Platform.[id]): " +
-					"Node with id=another-platform already exists",
-			},
-			want: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := isLiveNornicDBOnCreateCommitUniqueConflict(tt.err, platformID); got != tt.want {
-				t.Fatalf("live compatibility shape = %t, want %t", got, tt.want)
 			}
 		})
 	}

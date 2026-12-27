@@ -309,7 +309,7 @@ class HelperEnrollmentTest(unittest.TestCase):
     def test_helper_and_consumer_row_class_runner_and_tag_fail_closed(self) -> None:
         for path in (HELPER, CONSUMER):
             for field, value in (("class", "scheduled"), ("runner", "other"),
-                                 ("tag", "live_nornicdb_answer_truth")):
+                                 ("tag", "live_neo4j_answer_truth")):
                 with self.subTest(path=path, field=field):
                     original = self.ledger.read_text(encoding="utf-8")
                     row = f"  - file: {path}\n"

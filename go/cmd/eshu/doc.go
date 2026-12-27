@@ -17,10 +17,8 @@
 //     including #8909 grant-gated manifest inspection, verification, and
 //     fixture conformance with stable JSON output, classified errors, and
 //     dry-run planning
-//   - local graph sidecar and supervisor lifecycle (`graph logs|start|status|stop|upgrade`,
-//     `watch` / `w`, hidden `local-host watch|mcp-stdio|handshake|session|bootstrap-index`), plus managed backend
-//     installation (`install nornicdb`) with its pinned filesystem seam and
-//     fail-closed source policy
+//   - local graph sidecar and supervisor lifecycle (`graph logs|start|status|stop`,
+//     `watch` / `w`, hidden `local-host watch|mcp-stdio|handshake|session|bootstrap-index`)
 //   - local SQLite code-graph utilities (`local index` over
 //     `internal/storage/localgraph`, `local mcp` delegating stdio serving to
 //     `eshu-mcp --transport stdio --local-sqlite`, and `local hooks
@@ -31,15 +29,13 @@
 //     `eshu-api`)
 //   - standard Cobra root plumbing (`version`, `help`, `completion`)
 //
-// Its local-authoritative graph path acquires owner.lock, reclaims ownerless
-// live Postgres only after PID, socket, and protocol probes agree, clears
-// rebuildable local authoritative Postgres, graph, and filesystem-selector
-// state, starts embedded NornicDB by default, allows external process mode
-// only when ESHU_NORNICDB_RUNTIME=process is explicit, injects workspace-scoped
-// Bolt credentials and CPU-count worker defaults into child services, keeps
-// noisy child runtime logs in workspace log files by default while rendering a
-// Bubble Tea known-work progress panel from the shared status store on
-// terminals, and hands off to Go runtime binaries discovered through PATH.
-// Exit codes reflect the underlying Cobra command result or typed
-// commandExitError code.
+// Its local-authoritative graph path targets Neo4j (the only supported graph
+// backend), acquires owner.lock, reclaims ownerless live Postgres only after
+// PID, socket, and protocol probes agree, clears rebuildable local
+// authoritative Postgres and filesystem-selector state, injects CPU-count
+// worker defaults into child services, keeps noisy child runtime logs in
+// workspace log files by default while rendering a Bubble Tea known-work
+// progress panel from the shared status store on terminals, and hands off to
+// Go runtime binaries discovered through PATH. Exit codes reflect the
+// underlying Cobra command result or typed commandExitError code.
 package main

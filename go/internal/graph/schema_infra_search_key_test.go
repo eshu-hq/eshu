@@ -25,51 +25,44 @@ const infraSearchKeyIndexStatement = "CREATE FULLTEXT INDEX infra_search_key_ft 
 	"ON EACH [n.infra_search_key, n.infra_search_ovf] " +
 	"OPTIONS {indexConfig: {`fulltext.analyzer`: 'keyword', `fulltext.eventually_consistent`: false}}"
 
-// TestSchemaInfraSearchKeyIndexIsNeo4jOnly pins the #7245 DDL: Neo4j lists
-// and executes exactly the one FULLTEXT statement, NornicDB neither lists nor
-// executes anything that mentions the key or flag, so the NornicDB statement
-// list (and fingerprint) stays what it was.
-func TestSchemaInfraSearchKeyIndexIsNeo4jOnly(t *testing.T) {
+// TestSchemaInfraSearchKeyIndexIsEmittedOnNeo4j pins the #7245 DDL: Neo4j lists
+// and executes exactly the one FULLTEXT statement.
+func TestSchemaInfraSearchKeyIndexIsEmittedOnNeo4j(t *testing.T) {
 	t.Parallel()
 
 	if got := len(InfraSearchKeyLabels()); got != 27 {
 		t.Fatalf("InfraSearchKeyLabels() has %d labels, want 27", got)
 	}
-	for _, tc := range []struct {
-		backend SchemaBackend
-		want    int
-	}{{SchemaBackendNeo4j, 1}, {SchemaBackendNornicDB, 0}} {
-		listed, err := SchemaStatementsForBackend(tc.backend)
-		if err != nil {
-			t.Fatalf("SchemaStatementsForBackend(%s) error = %v", tc.backend, err)
-		}
-		executor := &schemaRecordingExecutor{version: "NornicDB v1.5.2-hotfix"}
-		if err := EnsureSchemaWithBackend(context.Background(), executor, nil, tc.backend); err != nil {
-			t.Fatalf("EnsureSchemaWithBackend(%s) error = %v", tc.backend, err)
-		}
-		executed := make([]string, 0, len(executor.calls))
-		for _, call := range executor.calls {
-			executed = append(executed, call.Cypher)
-		}
-		for name, stmts := range map[string][]string{"listed": listed, "executed": executed} {
-			mentions := 0
-			for _, stmt := range stmts {
-				if strings.Contains(stmt, InfraSearchKeyProperty) || strings.Contains(stmt, InfraSearchOverflowProperty) {
-					mentions++
-					if stmt != infraSearchKeyIndexStatement {
-						t.Errorf("%s %s statement = %q, want the ruled FULLTEXT DDL", tc.backend, name, stmt)
-					}
+	listed, err := SchemaStatementsForBackend(SchemaBackendNeo4j)
+	if err != nil {
+		t.Fatalf("SchemaStatementsForBackend(neo4j) error = %v", err)
+	}
+	executor := &schemaRecordingExecutor{}
+	if err := EnsureSchemaWithBackend(context.Background(), executor, nil, SchemaBackendNeo4j); err != nil {
+		t.Fatalf("EnsureSchemaWithBackend(neo4j) error = %v", err)
+	}
+	executed := make([]string, 0, len(executor.calls))
+	for _, call := range executor.calls {
+		executed = append(executed, call.Cypher)
+	}
+	for name, stmts := range map[string][]string{"listed": listed, "executed": executed} {
+		mentions := 0
+		for _, stmt := range stmts {
+			if strings.Contains(stmt, InfraSearchKeyProperty) || strings.Contains(stmt, InfraSearchOverflowProperty) {
+				mentions++
+				if stmt != infraSearchKeyIndexStatement {
+					t.Errorf("%s statement = %q, want the ruled FULLTEXT DDL", name, stmt)
 				}
 			}
-			if mentions != tc.want {
-				t.Errorf("%s %s %d infra search key statements, want %d", tc.backend, name, mentions, tc.want)
-			}
+		}
+		if mentions != 1 {
+			t.Errorf("%s %d infra search key statements, want 1", name, mentions)
 		}
 	}
-	if slices.ContainsFunc(schemaFulltextIndexes, func(ft fulltextIndex) bool {
-		return strings.Contains(ft.fallback, InfraSearchKeyProperty) || strings.Contains(ft.primary, InfraSearchKeyProperty)
+	if slices.ContainsFunc(schemaFulltextIndexes, func(stmt string) bool {
+		return strings.Contains(stmt, InfraSearchKeyProperty)
 	}) {
-		t.Fatal("the infra search key index is in schemaFulltextIndexes; NornicDB would receive its procedure form")
+		t.Fatal("the infra search key index should remain in neo4jInfraSearchKeyIndexes, not schemaFulltextIndexes")
 	}
 }
 

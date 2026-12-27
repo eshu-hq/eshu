@@ -7,7 +7,7 @@
 //
 // Each EdgeType constant's string value is the exact Cypher relationship type
 // emitted on the wire and MUST stay byte-identical to the historical literal it
-// replaces. Both the NornicDB and Neo4j backends consume the same raw Cypher
+// replaces. Neo4j consumes the same raw Cypher
 // relationship type, so renaming a constant value is a breaking graph-contract
 // change that silently invalidates stored edges and every reader matching the
 // old type.

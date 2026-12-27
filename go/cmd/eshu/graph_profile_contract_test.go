@@ -18,7 +18,7 @@ import (
 )
 
 // TestRunGraphStartEnvUsesCoreContract proves `eshu graph start` launches the
-// local-host supervisor with the authoritative profile and the nornicdb graph
+// local-host supervisor with the authoritative profile and the neo4j graph
 // backend taken from the core-owned querycontract ports.
 func TestRunGraphStartEnvUsesCoreContract(t *testing.T) {
 	originalExecutable := procexec.Executable
@@ -64,8 +64,8 @@ func TestRunGraphStartEnvUsesCoreContract(t *testing.T) {
 	if got := envValue(gotEnv, "ESHU_QUERY_PROFILE"); got != string(querycontract.ProfileLocalAuthoritative) {
 		t.Fatalf("ESHU_QUERY_PROFILE = %q, want %q", got, string(querycontract.ProfileLocalAuthoritative))
 	}
-	if got := envValue(gotEnv, "ESHU_GRAPH_BACKEND"); got != string(querycontract.GraphBackendNornicDB) {
-		t.Fatalf("ESHU_GRAPH_BACKEND = %q, want %q", got, string(querycontract.GraphBackendNornicDB))
+	if got := envValue(gotEnv, "ESHU_GRAPH_BACKEND"); got != string(querycontract.GraphBackendNeo4j) {
+		t.Fatalf("ESHU_GRAPH_BACKEND = %q, want %q", got, string(querycontract.GraphBackendNeo4j))
 	}
 	if !strings.Contains(strings.Join(gotEnv, "\x00"), localsupervisor.ProgressModeEnv+"=") {
 		t.Fatalf("exec env is missing %s", localsupervisor.ProgressModeEnv)

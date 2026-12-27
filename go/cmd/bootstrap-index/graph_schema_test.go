@@ -136,9 +136,10 @@ func TestRunReturnsGraphSchemaErrorBeforeOpeningGraph(t *testing.T) {
 func TestEnsureBootstrapGraphSchemaAppliesAndMarksMissingMarker(t *testing.T) {
 	t.Parallel()
 
-	app := graph.MustSchemaApplicationForBackend(graph.SchemaBackendNornicDB)
+	app := graph.MustSchemaApplicationForBackend(graph.SchemaBackendNeo4j)
 	database := &graphSchemaBootstrapDB{app: app, missingUntilMarked: true}
-	executor := &recordingGraphSchemaExecutor{version: "NornicDB v1.5.2-hotfix"}
+	executor := &recordingGraphSchemaExecutor{}
+	var events []string
 	closed := false
 	err := ensureBootstrapGraphSchemaWithOpener(
 		context.Background(),
@@ -146,10 +147,15 @@ func TestEnsureBootstrapGraphSchemaAppliesAndMarksMissingMarker(t *testing.T) {
 		func(string) string { return "" },
 		nil,
 		func(context.Context, func(string) string) (bootstrapGraphSchema, error) {
-			return bootstrapGraphSchema{backend: graph.SchemaBackendNornicDB, executor: executor, close: func() error {
-				closed = true
-				return nil
-			}}, nil
+			return bootstrapGraphSchema{
+				backend:  graph.SchemaBackendNeo4j,
+				executor: executor,
+				reader:   fakeModuleCheckReader{events: &events},
+				close: func() error {
+					closed = true
+					return nil
+				},
+			}, nil
 		},
 	)
 	if err != nil {
@@ -170,7 +176,7 @@ func TestEnsureBootstrapGraphSchemaRejectsIncompatibleMarkerWithoutOpeningGraph(
 	t.Parallel()
 
 	database := &graphSchemaBootstrapDB{
-		app: graph.MustSchemaApplicationForBackend(graph.SchemaBackendNornicDB),
+		app: graph.MustSchemaApplicationForBackend(graph.SchemaBackendNeo4j),
 		rows: [][]any{{
 			"different-fingerprint",
 			[]byte(`[]`),
@@ -201,7 +207,7 @@ func TestEnsureBootstrapGraphSchemaRejectsIncompatibleMarkerWithoutOpeningGraph(
 func TestEnsureBootstrapGraphSchemaDoesNotMarkAfterApplyFailure(t *testing.T) {
 	t.Parallel()
 
-	app := graph.MustSchemaApplicationForBackend(graph.SchemaBackendNornicDB)
+	app := graph.MustSchemaApplicationForBackend(graph.SchemaBackendNeo4j)
 	database := &graphSchemaBootstrapDB{app: app, missingUntilMarked: true}
 	executor := &recordingGraphSchemaExecutor{err: errors.New("schema apply failed")}
 	err := ensureBootstrapGraphSchemaWithOpener(
@@ -210,7 +216,7 @@ func TestEnsureBootstrapGraphSchemaDoesNotMarkAfterApplyFailure(t *testing.T) {
 		func(string) string { return "" },
 		nil,
 		func(context.Context, func(string) string) (bootstrapGraphSchema, error) {
-			return bootstrapGraphSchema{backend: graph.SchemaBackendNornicDB, executor: executor, close: func() error { return nil }}, nil
+			return bootstrapGraphSchema{backend: graph.SchemaBackendNeo4j, executor: executor, close: func() error { return nil }}, nil
 		},
 	)
 	if err == nil {
@@ -254,22 +260,9 @@ func (f *graphSchemaBootstrapDB) QueryContext(context.Context, string, ...any) (
 type recordingGraphSchemaExecutor struct {
 	count int
 	err   error
-	// version is the self-reported backend version the fake answers with.
-	// NornicDB applies refuse without it (fail closed).
-	version string
 }
 
 func (r *recordingGraphSchemaExecutor) ExecuteCypher(context.Context, graph.CypherStatement) error {
 	r.count++
 	return r.err
-}
-
-// QueryBackendVersion implements graph.BackendVersionQuerier for schema-gate
-// tests. An empty version fails the gate closed, like an executor that
-// cannot report one.
-func (r *recordingGraphSchemaExecutor) QueryBackendVersion(_ context.Context) (string, error) {
-	if r.version == "" {
-		return "", errors.New("recordingGraphSchemaExecutor has no backend version configured")
-	}
-	return r.version, nil
 }

@@ -170,14 +170,13 @@ func TestDrainProjectorDrainGateProfiles(t *testing.T) {
 		want    bool
 		wantErr bool
 	}{
-		"nornicdb authoritative drains": {profile: "local_authoritative", backend: runtimecfg.GraphBackendNornicDB, want: true},
-		"nornicdb lightweight skips":    {profile: "local_lightweight", backend: runtimecfg.GraphBackendNornicDB},
-		"neo4j authoritative skips":     {profile: "local_authoritative", backend: runtimecfg.GraphBackendNeo4j},
-		"unknown profile fails":         {profile: "bogus", backend: runtimecfg.GraphBackendNornicDB, wantErr: true},
+		"neo4j lightweight skips":   {profile: "local_lightweight", backend: runtimecfg.GraphBackendNeo4j},
+		"neo4j authoritative skips": {profile: "local_authoritative", backend: runtimecfg.GraphBackendNeo4j},
+		"unknown profile fails":     {profile: "bogus", backend: runtimecfg.GraphBackendNeo4j, wantErr: true},
 		"contract profile identical": {
 			profile: string(runtimeprofile.ProfileLocalAuthoritative),
-			backend: runtimecfg.GraphBackendNornicDB,
-			want:    true,
+			backend: runtimecfg.GraphBackendNeo4j,
+			want:    false,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

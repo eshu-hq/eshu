@@ -17,7 +17,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
@@ -119,9 +118,8 @@ func TestIngesterNeo4jExecutorReportsWriteCountsOnEveryStatementPath(t *testing.
 		Parameters: map[string]any{"path": "/repos/service", "repo_id": "repository:r_new"},
 	}
 	cases := map[string]struct {
-		profileFileGroups bool
-		run               func(context.Context, ingesterNeo4jExecutor) error
-		want              int
+		run  func(context.Context, ingesterNeo4jExecutor) error
+		want int
 	}{
 		"Execute": {run: func(ctx context.Context, e ingesterNeo4jExecutor) error {
 			return e.Execute(ctx, cleanup)
@@ -129,9 +127,6 @@ func TestIngesterNeo4jExecutorReportsWriteCountsOnEveryStatementPath(t *testing.
 		"ExecuteGroup": {run: func(ctx context.Context, e ingesterNeo4jExecutor) error {
 			return e.ExecuteGroup(ctx, []sourcecypher.Statement{cleanup, {Cypher: "RETURN 1"}})
 		}, want: 2},
-		"ExecuteGroup file-group probe": {profileFileGroups: true, run: func(ctx context.Context, e ingesterNeo4jExecutor) error {
-			return e.ExecuteGroup(ctx, []sourcecypher.Statement{testFileProbeStatement(t)})
-		}, want: 1},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -139,8 +134,7 @@ func TestIngesterNeo4jExecutorReportsWriteCountsOnEveryStatementPath(t *testing.
 			collector := sourcecypher.NewWriteCountsCollector()
 			ctx := sourcecypher.WithWriteCountsCollector(context.Background(), collector)
 			exec := ingesterNeo4jExecutor{
-				Driver:            &summaryDriver{cleanupNodes: 1, cleanupRelationships: 5},
-				ProfileFileGroups: tc.profileFileGroups,
+				Driver: &summaryDriver{cleanupNodes: 1, cleanupRelationships: 5},
 			}
 			if err := tc.run(ctx, exec); err != nil {
 				t.Fatalf("run: %v", err)
@@ -160,75 +154,66 @@ func TestIngesterNeo4jExecutorReportsWriteCountsOnEveryStatementPath(t *testing.
 
 // TestIngesterCanonicalWriterReportsPathConflictRetirement drives the real
 // ingester executor chain (canonicalExecutorForGraphBackend over
-// ingesterNeo4jExecutor) under the canonical writer on the retry shape, for
-// both graph backends: the Neo4j atomic group (ExecuteGroup) and the NornicDB
-// phase-group retract phase (Execute).
+// ingesterNeo4jExecutor) under the canonical writer on the retry shape.
 func TestIngesterCanonicalWriterReportsPathConflictRetirement(t *testing.T) {
 	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
 		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo})
 	})
 
-	for _, backend := range []runtimecfg.GraphBackend{runtimecfg.GraphBackendNeo4j, runtimecfg.GraphBackendNornicDB} {
-		t.Run(string(backend), func(t *testing.T) {
-			logs.Reset()
-			reader := sdkmetric.NewManualReader()
-			instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
-			if err != nil {
-				t.Fatalf("NewInstruments: %v", err)
-			}
-			chain := canonicalExecutorForGraphBackend(
-				ingesterNeo4jExecutor{Driver: &summaryDriver{cleanupNodes: 1, cleanupRelationships: 5}, Instruments: instruments},
-				backend, 0, false,
-				defaultNornicDBPhaseGroupStatements, defaultNornicDBFilePhaseStatements,
-				defaultNornicDBStructuralEdgePhaseStatements, defaultNornicDBEntityPhaseStatements,
-				nil, 1, 0, nil, instruments, nil,
-			)
-			err = sourcecypher.NewCanonicalNodeWriter(chain, 500, instruments).Write(context.Background(), canonical.CanonicalMaterialization{
-				ScopeID: "scope-1", GenerationID: "gen-2", RepoID: "repository:r_new", RepoPath: "/repos/service",
-				Repository: &canonical.RepositoryRow{RepoID: "repository:r_new", Name: "service", Path: "/repos/service"},
-			})
-			if err != nil {
-				t.Fatalf("Write() error = %v", err)
-			}
+	logs.Reset()
+	reader := sdkmetric.NewManualReader()
+	instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	chain := canonicalExecutorForGraphBackend(
+		ingesterNeo4jExecutor{Driver: &summaryDriver{cleanupNodes: 1, cleanupRelationships: 5}, Instruments: instruments},
+		0, nil, instruments, nil,
+	)
+	err = sourcecypher.NewCanonicalNodeWriter(chain, 500, instruments).Write(context.Background(), canonical.CanonicalMaterialization{
+		ScopeID: "scope-1", GenerationID: "gen-2", RepoID: "repository:r_new", RepoPath: "/repos/service",
+		Repository: &canonical.RepositoryRow{RepoID: "repository:r_new", Name: "service", Path: "/repos/service"},
+	})
+	if err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
 
-			var retired []map[string]any
-			for _, line := range bytes.Split(bytes.TrimSpace(logs.Bytes()), []byte("\n")) {
-				var entry map[string]any
-				if json.Unmarshal(line, &entry) == nil && entry["msg"] == "canonical repository retired" {
-					retired = append(retired, entry)
+	var retired []map[string]any
+	for _, line := range bytes.Split(bytes.TrimSpace(logs.Bytes()), []byte("\n")) {
+		var entry map[string]any
+		if json.Unmarshal(line, &entry) == nil && entry["msg"] == "canonical repository retired" {
+			retired = append(retired, entry)
+		}
+	}
+	if len(retired) != 1 {
+		t.Fatalf("`canonical repository retired` lines = %d, want 1; logs = %s", len(retired), logs.String())
+	}
+	for key, want := range map[string]any{
+		"level": "WARN", "nodes_deleted": float64(1), "relationships_deleted": float64(5), "deletes_counted": true,
+	} {
+		if retired[0][key] != want {
+			t.Fatalf("retirement log %s = %#v, want %#v; entry = %v", key, retired[0][key], want, retired[0])
+		}
+	}
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("collect: %v", err)
+	}
+	var dropped int64
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if m.Name != "eshu_dp_canonical_repository_retirements_total" {
+				continue
+			}
+			for _, point := range m.Data.(metricdata.Sum[int64]).DataPoints {
+				if v, ok := point.Attributes.Value(telemetry.MetricDimensionOutcome); ok &&
+					v.AsString() == telemetry.RepositoryRetirementOutcomeDroppedRelationships {
+					dropped += point.Value
 				}
 			}
-			if len(retired) != 1 {
-				t.Fatalf("`canonical repository retired` lines = %d, want 1; logs = %s", len(retired), logs.String())
-			}
-			for key, want := range map[string]any{
-				"level": "WARN", "nodes_deleted": float64(1), "relationships_deleted": float64(5), "deletes_counted": true,
-			} {
-				if retired[0][key] != want {
-					t.Fatalf("retirement log %s = %#v, want %#v; entry = %v", key, retired[0][key], want, retired[0])
-				}
-			}
-			var rm metricdata.ResourceMetrics
-			if err := reader.Collect(context.Background(), &rm); err != nil {
-				t.Fatalf("collect: %v", err)
-			}
-			var dropped int64
-			for _, scope := range rm.ScopeMetrics {
-				for _, m := range scope.Metrics {
-					if m.Name != "eshu_dp_canonical_repository_retirements_total" {
-						continue
-					}
-					for _, point := range m.Data.(metricdata.Sum[int64]).DataPoints {
-						if v, ok := point.Attributes.Value(telemetry.MetricDimensionOutcome); ok &&
-							v.AsString() == telemetry.RepositoryRetirementOutcomeDroppedRelationships {
-							dropped += point.Value
-						}
-					}
-				}
-			}
-			if dropped != 1 {
-				t.Fatalf("eshu_dp_canonical_repository_retirements_total{outcome=dropped_relationships} = %d, want 1", dropped)
-			}
-		})
+		}
+	}
+	if dropped != 1 {
+		t.Fatalf("eshu_dp_canonical_repository_retirements_total{outcome=dropped_relationships} = %d, want 1", dropped)
 	}
 }

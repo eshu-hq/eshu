@@ -1,13 +1,10 @@
 # Golden Corpus Gate
 
-!!! note "NornicDB legs are off in CI"
-    By owner order (2026-11-05) the NornicDB corpus cell and the NornicDB
-    differential captures do not run in CI while Neo4j is the supported backend
-    (#7331). The Neo4j gate (`corpus-gate (neo4j)`) and the Neo4j-only
-    differential (statement and writer coverage) still run and block. Run the
-    NornicDB gate by hand with `bash scripts/verify-golden-corpus-gate.sh`. To
-    turn the legs back on, see "Re-enabling NornicDB CI" in
-    `docs/internal/ci-workflow-inventory.md`.
+!!! note "Neo4j is the sole supported graph backend"
+    By owner order (2026-11-05) Neo4j is the sole supported graph backend
+    (#7331), and NornicDB runtime/CI support has been retired. The Neo4j gate
+    (`corpus-gate (neo4j)`) and the Neo4j-only capture checks (statement and
+    writer coverage) run and block.
 
 The golden end-to-end corpus gate is the headline guard against "Eshu stops
 working end to end." One command runs the full pipeline — `sync → discover →
@@ -138,108 +135,35 @@ bash scripts/verify-golden-corpus-gate.sh
 
 ### Backend selection
 
-The gate runs against Neo4j, the supported backend (#7331), by default: the
-orchestrator uses `docker-compose.neo4j.yml`, the `neo4j` service, and the
-`neo4j` database, and every snapshot assertion is the blocking parity signal
-for #10880 AC3. To run the watch-only NornicDB leg instead, opt in explicitly
-(`ESHU_GRAPH_BACKEND=nornicdb` switches to `compose/docker-compose.yaml`); it stays
-below the #11535 1.5 schema floor, so its result is NOT_CHECKED:
+The gate runs exclusively against Neo4j, the canonical supported backend (#7331):
+the orchestrator uses `compose/docker-compose.neo4j.yml`, the `neo4j` service,
+and the `neo4j` database, and every snapshot assertion is the blocking parity
+signal for #10880 AC3. Setting `ESHU_GRAPH_BACKEND=nornicdb` fails closed.
 
 ```bash
 bash scripts/verify-golden-corpus-gate.sh
-# ESHU_GRAPH_BACKEND=nornicdb bash scripts/verify-golden-corpus-gate.sh  # opt-in, watch-only
 ```
 
-The snapshot is one contract for both backends. A Neo4j-only failure is a
-backend divergence to diagnose, not a reason to loosen the snapshot: find which
-backend matches the documented contract, and fix Eshu (or file the backend
-defect) accordingly. The first Neo4j run (#6782) found two such divergences: a
-Neo4j-only `shortestPath()` error on a self-recursive call chain, and a
-NornicDB-only bogus `source_tool` written from a missing UNWIND row key. See
-[Backend Conformance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/backend-conformance.md#golden-corpus-on-both-backends).
-The cross-run lock below applies to both backends, so run them one after the
-other on one host.
+### Neo4j capture checks (statement and writer coverage)
 
-### Differential oracle (NornicDB vs Neo4j)
+Beyond the per-backend snapshot, CI runs two isolated **differential capture**
+jobs (`pair: [1, 2]`, `graph_backend: [neo4j]`), each replaying the same corpus
+with statement capture enabled. The blocking join downloads both Neo4j capture
+artifacts, verifies that every producer succeeded and wrote nonempty recordings,
+and runs the Neo4j `statement-coverage` and `writer-coverage` checks. The
+earlier two-backend comparison phase (`-phase=backend-diff` and its `-diff-*`
+flags) was retired when NornicDB support was removed.
 
-Beyond the per-backend snapshot, CI runs four isolated **differential capture**
-jobs (two pairings times two backends), each replaying the same corpus with
-statement capture on. A required join downloads the current attempt’s four
-artifacts and diffs the recordings (`differential nornicdb vs neo4j` in `golden-corpus-gate.yml`,
-registered as `golden-corpus-differential` in `specs/ci-gates.v1.yaml`). The
-comparison step is advisory discovery (#6965): a divergence becomes a warning
-and uploads the recordings, and it is filed as an issue rather than blocking
-the PR. The B-7 capture jobs, the join’s check that every producer succeeded and wrote
-nonempty recordings, and the statement/writer coverage checks still block.
 Capture jobs have 30-minute timeouts; the join has 15 minutes. A failed or
 cancelled producer, failed upload, or missing artifact cannot satisfy the join.
 Use **Re-run all jobs** after a capture failure: partial reruns do not recreate
-the other successful legs under the new attempt and the join rejects them. Every
-executed graph statement is fingerprinted (normalized text plus bound
-parameters) with a digest of its result rows; the comparison step fails on
-any statement whose digest differs, naming the statement so the warning points
-at its production source. In CI that failure is the advisory outcome above, not
-a failed job. A side with no recordings fails the comparison too, but the
-blocking guard against a half-finished run is the capture-leg check: it fails
-the job when any leg wrote no recordings, so a lost capture can never look
-green.
+the other successful legs under the new attempt and the join rejects them.
 
-CI runs **two leg pairings** and reports only divergences that reproduce
-across both (multi-leg quorum): pairing-local scheduling noise drops out,
-while a systematic backend divergence reproduces as a comparison failure, the
-advisory finding to file as an issue.
-
-From here to the statement coverage section, "fails" and "required" describe
-the comparison step's own verdict. In CI that step is advisory, so none of them
-fails the job.
-
-| Finding | Meaning |
-| --- | --- |
-| `nornicdb_vs_neo4j_quorum` | Reproduced divergences of a required kind. Fails the comparison step. (Reproduced advisory divergences stay advisory here; the ceiling below is their tripwire.) |
-| `nornicdb_vs_neo4j_executions` | Reproduced execution-count or row-total divergences with agreeing results (scheduling noise: drain passes, retries, extra poll iterations). Advisory. |
-| `nornicdb_vs_neo4j_transient` | Divergences on registered transient-state reads, whose digests disagree because the result depends on the drain point. Advisory, always visible. |
-| `nornicdb_vs_neo4j_tie_order` | Divergences on registered tie-order reads: ORDER BY over tied keys with no truncation, where delivery order is backend-undefined but the row multiset agrees. Advisory, always visible. |
-| `nornicdb_vs_neo4j_executions_ceiling` | Required tripwire: the reproduced advisory total (scheduling-noise plus transient-read plus tie-order) exceeded `-diff-executions-advisory-max` (CI passes 200). |
-| `nornicdb_vs_neo4j_nonreproducing` | Pairing-local divergences the quorum dropped. Informational. |
-
-Known, accepted divergences are passed via `-diff-allowlist=<path>` (the
-committed NornicDB-vs-Neo4j allowlist spec was retired when Neo4j became the
-sole supported graph backend). Each `entries` item names the
-exact statement fingerprint (plus optional binding narrowing), the divergence
-kind it excuses (`missing`, `results`, `failures`, or the whole statement —
-there is no `executions` or `rowcount` tier; the parser rejects both), the
-reason, the upstream issue, and the owner. Every entry must match at least one
-divergence in the run: a stale entry fails even a green run, so a fixed bug
-cannot linger as a permanent exemption. Beside entries, a `transient_reads`
-section registers transient-state reads (orphan scans over `uid IS NULL`,
-orphan-sweep pages on `eshu_orphan_observed_at_unix`): fingerprint-keyed with
-the same reason and upstream accountability, no tier, never stale-checked, but
-the parse guard requires a transient-state marker in the statement, and only
-the observed-noise kinds are held — a backend error or a one-sided recording
-on a transient read still fails. A `tie_order_reads` section registers
-ORDER BY reads with no `LIMIT` or `SKIP` whose keys can tie
-(fingerprint-keyed with the same reason and upstream accountability, no
-tier, never stale-checked): tied delivery order agrees on most runs by
-design, so stale-checking it fails the gate on exactly the runs where both
-backends agree. The parse guard requires `ORDER BY` and rejects `LIMIT` /
-`SKIP` — with truncation, tied keys change which rows return, and that is
-row truth that must stay required — and only the `results` kind is held.
-
-Replay a CI capture locally with an explicit allowlist file (single-pair mode,
-which reports under the `nornicdb_vs_neo4j` finding name rather than the
-quorum table above; quorum needs two pairing dirs):
+Run the local unit and static checks (no Docker):
 
 ```bash
-cd go && go run ./cmd/golden-corpus-gate -phase=backend-diff \
-  -diff-left=/tmp/diff-capture/nornicdb -diff-right=/tmp/diff-capture/neo4j \
-  -diff-allowlist=/path/to/backend-divergence-allowlist.yaml
-```
-
-The static mirror plus the gate's seeded RED/GREEN unit pair are the local
-proof (no Docker):
-
-```bash
-cd go && go test ./cmd/golden-corpus-gate -run 'TestBackendDiff|TestRunBackendDiff' -count=1
+cd go && go test ./cmd/golden-corpus-gate -count=1
+bash scripts/test-verify-golden-corpus-gate.sh
 ```
 
 ### Statement coverage (Neo4j execution proof)
@@ -337,7 +261,7 @@ and its known blind spots. An empty capture, or one with no id write, fails.
 
 ```bash
 cd go && go run ./cmd/golden-corpus-gate -phase=writer-coverage \
-  -coverage-dirs=/tmp/diff-capture/nornicdb,/tmp/diff-capture/neo4j
+  -coverage-dirs=/tmp/diff-capture/neo4j
 ```
 
 ### The cross-run lock
@@ -389,7 +313,7 @@ Tear down the stack **from the worktree that took `--keep`** because its
 environment and Compose files define the retained project and backend:
 
 ```bash
-docker compose -f compose/docker-compose.yaml down -v  # ESHU_GRAPH_BACKEND=neo4j: docker-compose.neo4j.yml
+docker compose -f compose/docker-compose.neo4j.yml down -v
 rm -f "$(git rev-parse --path-format=absolute --git-common-dir)/eshu-live-gate.lock" \
       "$(git rev-parse --path-format=absolute --git-common-dir)/eshu-live-gate.lock.keep"
 ```

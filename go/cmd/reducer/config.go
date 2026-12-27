@@ -153,14 +153,11 @@ func loadReducerQueueConfig(getenv func(string) string) (runtimecfg.RetryPolicyC
 	return runtimecfg.LoadRetryPolicyConfig(getenv, "REDUCER")
 }
 
-func loadReducerBatchClaimSize(getenv func(string) string, workers int, graphBackend runtimecfg.GraphBackend) int {
+func loadReducerBatchClaimSize(getenv func(string) string, workers int, _ runtimecfg.GraphBackend) int {
 	if raw := strings.TrimSpace(getenv(reducerBatchClaimEnv)); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
 			return n
 		}
-	}
-	if graphBackend == runtimecfg.GraphBackendNornicDB {
-		return workers
 	}
 	n := workers * 4
 	if n > 64 {
@@ -305,33 +302,24 @@ func loadReducerBatchClaimFunnelEnabled(getenv func(string) string) (bool, error
 
 func loadReducerProjectorDrainGate(
 	getenv func(string) string,
-	graphBackend runtimecfg.GraphBackend,
+	_ runtimecfg.GraphBackend,
 ) (bool, error) {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	profile, err := runtimeprofile.ParseQueryProfile(getenv(queryProfileEnv))
-	if err != nil {
+	if _, err := runtimeprofile.ParseQueryProfile(getenv(queryProfileEnv)); err != nil {
 		return false, err
 	}
-	return graphBackend == runtimecfg.GraphBackendNornicDB &&
-		profile == runtimeprofile.ProfileLocalAuthoritative, nil
+	return false, nil
 }
 
-func loadReducerWorkerCount(getenv func(string) string, graphBackend runtimecfg.GraphBackend) int {
+func loadReducerWorkerCount(getenv func(string) string, _ runtimecfg.GraphBackend) int {
 	if getenv != nil {
 		if raw := strings.TrimSpace(getenv(reducerWorkersEnv)); raw != "" {
 			if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
 				return n
 			}
 		}
-	}
-	if graphBackend == runtimecfg.GraphBackendNornicDB {
-		n := cpubudget.UsableCPUs()
-		if n < 1 {
-			n = 1
-		}
-		return n
 	}
 	n := cpubudget.UsableCPUs()
 	if n > 4 {

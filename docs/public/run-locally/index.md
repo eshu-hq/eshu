@@ -114,22 +114,24 @@ Installed binaries:
 
 Every installed binary supports a safe version probe before opening stores or
 listeners (`eshu --version`, `eshu-api --version`, `eshu-core-api -version`,
-`eshu-ingester -v`, `eshu-reducer -v`). Build-tag, build-version, and
-process-mode NornicDB overrides (`eshu install nornicdb --from <source>`) are
-documented in
+`eshu-ingester -v`, `eshu-reducer -v`). Build-tag and build-version overrides
+are documented in
 [Runtime & Storage Environment](../reference/environment-variables.md#subsystem-contracts)
 and [Graph Backend Operations](../reference/graph-backend-operations.md).
 
-When explicitly qualifying embedded local mode:
+For local Postgres-only MCP mode (without a graph backend):
 
 ```bash
-eshu graph start --workspace-root "$PWD"   # Ctrl-C or `eshu graph stop --workspace-root "$PWD"`
-eshu mcp start --workspace-root "$PWD"     # stdio MCP; add --transport http --host 127.0.0.1 --port 8081 for HTTP
+eshu mcp start --profile local_lightweight --workspace-root "$PWD"
+eshu mcp start --profile local_lightweight --transport http --host 127.0.0.1 --port 8081 --workspace-root "$PWD"
+eshu config validate
 ```
 
-`eshu graph start` does not start the full HTTP API. Read-side CLI commands
-(`eshu list`, `eshu stats`, `eshu analyze ...`) require Docker Compose or
-`eshu api start` against Postgres and Neo4j.
+Managed local graph startup is not supported for Neo4j (`eshu graph start` and
+default `local_authoritative` fail closed without modifying workspace state).
+Full graph-backed local workflows and read-side CLI commands (`eshu list`,
+`eshu stats`, `eshu analyze ...`) use Docker Compose or an external Neo4j
+instance with Postgres.
 
 ## Next steps
 

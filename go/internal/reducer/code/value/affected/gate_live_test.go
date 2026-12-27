@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
-// Live proof for #6785: the affected-repo gate statements answer on the
-// pinned NornicDB image against a seeded repo chain.
+// Live proof for #6785: the affected-repo gate statements answer on Neo4j
+// against a seeded repo chain.
 //
-// Run against an isolated container on the pinned image:
+// Run against an isolated Neo4j container:
 //
-//	docker run -d --name eshu-answer-truth -e NORNICDB_NO_AUTH=true \
-//	  -e NORNICDB_EMBEDDING_ENABLED=false -p 127.0.0.1:27687:7687 \
-//	  ghcr.io/eshu-hq/nornicdb-amd64-cpu:v1.5.2-hotfix@sha256:ece888de07a150a353f8fbf4755bb92f1126b3878828b81b964fcefaec956ac5
-//
-//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:27687 go test ./internal/reducer/code/value/affected \
-//	  -tags live_nornicdb_answer_truth -run TestLiveAffectedGate -count=1 -v
+//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:7687 go test ./internal/reducer/code/value/affected \
+//	  -tags live_neo4j_answer_truth -run TestLiveAffectedGate -count=1 -v
 package affected
 
 import (
@@ -101,7 +97,7 @@ func TestLiveAffectedGate(t *testing.T) {
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_NEO4J_DATABASE"))
 	if database == "" {
-		database = "nornic"
+		database = "neo4j"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

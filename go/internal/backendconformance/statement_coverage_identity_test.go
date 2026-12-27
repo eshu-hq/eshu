@@ -304,7 +304,7 @@ func BenchmarkRecordCallsite(b *testing.B) {
 func TestCaptureSmokeRecordsCallerIdentity(t *testing.T) {
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "1")
 	recorder := NewDifferentialRecorder()
-	query := WrapGraphQuery(stubDifferentialGraphQuery{}, recorder, "nornicdb")
+	query := WrapGraphQuery(stubDifferentialGraphQuery{}, recorder, "neo4j")
 	if _, err := identitySmokeCaller(query); err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func identitySmokeMiddle(q GraphQuery) ([]map[string]any, error) {
 func TestCaptureSmokeRecordsImmediateCallerIdentity(t *testing.T) {
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "1")
 	recorder := NewDifferentialRecorder()
-	query := WrapGraphQuery(stubDifferentialGraphQuery{}, recorder, "nornicdb")
+	query := WrapGraphQuery(stubDifferentialGraphQuery{}, recorder, "neo4j")
 	if _, err := identitySmokeOuter(query); err != nil {
 		t.Fatal(err)
 	}

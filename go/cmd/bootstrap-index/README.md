@@ -93,9 +93,8 @@ retry; once `collectorDone` is closed, `maxEmptyPolls` (5) consecutive empty
 claims trigger a clean exit via the `errProjectorDrained` sentinel.
 
 Bootstrap uses the same canonical writer policy as the steady-state ingester.
-That keeps graph-property filtering, NornicDB phase-group behavior, and
-row-scoped batched entity containment aligned between one-shot seeding and
-local-authoritative watch runs.
+That keeps graph-property filtering and row-scoped batched entity containment
+aligned between one-shot seeding and steady-state runs.
 
 `deployment_mapping` work items may project and succeed, or remain pending,
 during this phase. Both outcomes are valid because `backward_evidence` is not
@@ -181,10 +180,8 @@ dependency injection:
   `run` and `runPipelined`
 - `drainingWorkSource` (`bootstrap_pipeline.go`) — wraps `ProjectorWorkSource`
   to add drain-then-exit behavior
-- `bootstrapNeo4jExecutor` (`wiring.go:231`) — `DriverWithContext`-based Bolt
+- `bootstrapNeo4jExecutor` (`wiring.go`) — `DriverWithContext`-based Bolt
   session executor for canonical writes
-- `bootstrapNornicDBPhaseGroupExecutor` (`nornicdb_wiring.go:109`) — NornicDB
-  phase-group chunking `Executor` wrapper
 
 Function-type aliases (`openBootstrapDBFn`, `applyBootstrapFn`,
 `ensureBootstrapGraphSchemaFn`, `openGraphFn`, `buildCollectorFn`,
@@ -211,8 +208,7 @@ Internal packages:
 
 The `projector.CanonicalWriter` interface is the write-side abstraction. The
 concrete writer is `sourcecypher.NewCanonicalNodeWriter`, which sits in front of
-`bootstrapNeo4jExecutor`. Both Neo4j and NornicDB run through the same writer;
-backend differences are confined to the executor layer in `nornicdb_wiring.go`.
+`bootstrapNeo4jExecutor` on Neo4j.
 
 ## Telemetry
 
@@ -315,29 +311,20 @@ Failure-class log keys emitted via `telemetry.FailureClassAttr`:
 | Variable | Default | Effect |
 | --- | --- | --- |
 | ESHU_POSTGRES_DSN | required | Postgres connection string |
-| ESHU_GRAPH_BACKEND | `neo4j` | Graph backend; `neo4j` (default) or `nornicdb`; invalid value fails at startup |
+| ESHU_GRAPH_BACKEND | `neo4j` | Graph backend (`neo4j`); invalid value fails at startup |
 | ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT | `2m` | Per graph DDL statement deadline when a direct bootstrap-index run must initialize a marker-missing graph schema |
 | NEO4J_URI | required | Bolt URI |
 | NEO4J_USERNAME | required | Bolt auth username |
 | NEO4J_PASSWORD | required | Bolt auth password |
-| DEFAULT_DATABASE | `neo4j` | Bolt database name (`neo4j` for Neo4j, `nornic` for NornicDB) |
+| DEFAULT_DATABASE | `neo4j` | Bolt database name |
 | `ESHU_NEO4J_BATCH_SIZE` | backend default | Canonical node batch size |
 | `ESHU_PROJECTION_WORKERS` | `min(NumCPU, 8)` | Concurrent projection goroutines |
 | `ESHU_DEFERRED_BACKFILL_CONCURRENCY` | `min(NumCPU, 8)`, hard cap `8` | Concurrent per-repository batch transactions in the deferred relationship-evidence backfill; one pooled connection per batch. Bootstrap-index requires `ESHU_POSTGRES_MAX_OPEN_CONNS>=2` because its run-scoped bulk-load lock pins one connection. |
 | `ESHU_DISCOVERY_REPORT` | `""` | File path to write discovery advisory JSON; empty disables |
-| `ESHU_CANONICAL_WRITE_TIMEOUT` | `30s` (NornicDB); `300s` (Neo4j) | Graph write transaction timeout. Neo4j falls back to the `300s` default when unset or invalid (#7471); only an explicit non-positive duration leaves writes unbounded. |
+| `ESHU_CANONICAL_WRITE_TIMEOUT` | `300s` | Neo4j graph write transaction timeout. Falls back to the `300s` default when unset or invalid (#7471); only an explicit non-positive duration leaves writes unbounded. |
 | `ESHU_NEO4J_PROFILE_GROUP_STATEMENTS` | `false` | Opt-in Neo4j grouped-write statement attempt logs for performance diagnostics |
-| `ESHU_NORNICDB_CANONICAL_GROUPED_WRITES` | `false` | Conformance toggle; on NornicDB it commits per dependency phase — whole-materialization atomic is unsupported (#4027) |
-| `ESHU_NORNICDB_PHASE_GROUP_STATEMENTS` | `500` | NornicDB phase group statement cap |
-| `ESHU_NORNICDB_FILE_BATCH_SIZE` | `100` | NornicDB file upsert row cap |
-| `ESHU_NORNICDB_ENTITY_BATCH_SIZE` | `100` | NornicDB entity upsert row cap |
-| `ESHU_NORNICDB_ENTITY_LABEL_BATCH_SIZES` | per-label defaults | Per-label batch size overrides (`Label=size,...`) |
-| `ESHU_NORNICDB_ENTITY_PHASE_CONCURRENCY` | `NumCPU`, clamped to `16` | Parallel canonical `entities` and `entity_containment` phase chunk dispatch on NornicDB |
-| `ESHU_NORNICDB_BATCHED_ENTITY_CONTAINMENT` | `true` | Fold entity containment into row-scoped entity upserts; set `false` only for measured fallback comparisons |
 | `ESHU_PPROF_ADDR` | unset (disabled) | Opt-in `net/http/pprof` endpoint via `runtime.NewPprofServer`; port-only inputs bind to `127.0.0.1` |
 | `ESHU_CHANGED_SINCE_LINK_ENABLED` | `false` | Dark (#7127 PR-3b): the projector Ack journals each activation it commits into `changed_since_activations` (`source = 'ack'`), as the ingester's does, gated so it never waits on the reducer's journal pass; off, Ack sends no ledger SQL. Same parse as the reducer (`linksfreshnessstore.Enabled`). |
-
-Full NornicDB tuning reference: `docs/internal/nornicdb/tuning.md`.
 
 ## Operational notes
 
@@ -358,20 +345,6 @@ Full NornicDB tuning reference: `docs/internal/nornicdb/tuning.md`.
   generation) is expected, not a failure, and never logs at ERROR; the
   required `writeMarker` runs after LoadProjectionFacts, before any write, and once
   it is set the heartbeat no longer supersedes that generation (#7389). A load that fails with `projector.DeltaBaseMissingError` (a delta whose #7797 union base is gone) is retired through the shared `projector.RefuseDeltaUnionBaseMissing`, like the projector service: the fence supersedes it as `refused_base_missing` (`projector_delta_base_missing`) and records the reindex watermark, and it never reaches the queue's Fail path (#8779).
-- **NornicDB grouped writes.** `ESHU_NORNICDB_CANONICAL_GROUPED_WRITES=false`
-  by default. The toggle is conformance-only; on NornicDB both states commit per
-  dependency phase, because whole-materialization atomic canonical writes silently
-  drop files nested under a directory — an UNWIND-driven MATCH cannot see a
-  same-transaction MERGE (#4027). Whole-materialization atomic applies only to a
-  same-transaction read-your-writes backend (Neo4j), via the ingester path's
-  GroupExecutor.
-- **NornicDB entity containment.** Bootstrap enables row-scoped batched entity
-  containment for NornicDB (`configureBootstrapCanonicalWriter`) so cold-start
-  indexing and the steady-state ingester use the same high-cardinality entity
-  write shape. Set `ESHU_NORNICDB_BATCHED_ENTITY_CONTAINMENT=false` only for a
-  measured comparison against the older file-scoped shape; do not use one slow
-  run as a reason to disable the default without statement counts, phase
-  timings, retry state, and terminal queue state.
 - **Discovery advisory reports.** Set `ESHU_DISCOVERY_REPORT=<path>` to write a
   per-repo advisory JSON. Useful for diagnosing oversized repositories before
   committing to a full bootstrap run.
@@ -433,5 +406,4 @@ for the full evidence (performance, no-regression, and observability notes).
 - [Docker Compose deployment](../../../docs/public/run-locally/docker-compose.md)
 - [Architecture — Bootstrap Index](../../../docs/public/architecture.md)
 - [Local Testing](../../../docs/public/reference/local-testing.md)
-- [NornicDB tuning](../../../docs/internal/nornicdb/tuning.md)
 - [ADR: Bootstrap Relationship Backfill Quadratic Cost](../../../docs/public/services/ingester.md#bootstrap-index-one-shot-seeding)

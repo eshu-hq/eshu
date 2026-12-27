@@ -13,7 +13,7 @@ func TestDNSRecordSchemaConstraintAndIndexLandOnBothBackends(t *testing.T) {
 
 	const wantConstraint = "CREATE CONSTRAINT d_n_s_record_uid_unique IF NOT EXISTS FOR (n:DNSRecord) REQUIRE n.uid IS UNIQUE"
 	const wantIndex = "CREATE INDEX dns_record_scope_id IF NOT EXISTS FOR (d:DNSRecord) ON (d.scope_id)"
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		statements, err := SchemaStatementsForBackend(backend)
 		if err != nil {
 			t.Fatalf("SchemaStatementsForBackend(%q) error = %v", backend, err)

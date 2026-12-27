@@ -18,11 +18,9 @@ import (
 // same source the startup fence compares against.
 const graphSchemaInventoryFlag = "--graph-schema-inventory"
 
-// graphSchemaInventoryBackends fixes the stdout order: neo4j first, then
-// nornicdb. The mode never reads ESHU_GRAPH_BACKEND; it always prints both.
+// graphSchemaInventoryBackends lists the canonical graph schema backend.
 var graphSchemaInventoryBackends = []graph.SchemaBackend{
 	graph.SchemaBackendNeo4j,
-	graph.SchemaBackendNornicDB,
 }
 
 type graphSchemaInventory struct {

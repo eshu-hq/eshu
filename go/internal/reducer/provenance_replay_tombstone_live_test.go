@@ -145,11 +145,7 @@ func TestReducerProvenanceReplayTombstoneGraphTruth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load graph backend: %v", err)
 	}
-	schemaBackend := graph.SchemaBackendNornicDB
-	if backend == runtimecfg.GraphBackendNeo4j {
-		schemaBackend = graph.SchemaBackendNeo4j
-	}
-	if err := graph.EnsureSchemaWithBackendStrict(ctx, executor, nil, schemaBackend); err != nil {
+	if err := graph.EnsureSchemaWithBackendStrict(ctx, executor, nil, graph.SchemaBackendNeo4j); err != nil {
 		t.Fatalf("ensure replay-tier %s schema: %v", backend, err)
 	}
 	cleanupProvenanceReplayGraph(ctx, t, executor)

@@ -34,7 +34,7 @@ func TestIDAnchorCensusStartsOnlyOnNeo4j(t *testing.T) {
 		want    bool
 	}{
 		{"neo4j enabled", cfg, runtimecfg.GraphBackendNeo4j, true},
-		{"nornicdb", cfg, runtimecfg.GraphBackendNornicDB, false},
+		{"non-neo4j", cfg, runtimecfg.GraphBackend("other"), false},
 		{"neo4j disabled", idAnchorCensusConfig{}, runtimecfg.GraphBackendNeo4j, false},
 	}
 	for _, tc := range tests {

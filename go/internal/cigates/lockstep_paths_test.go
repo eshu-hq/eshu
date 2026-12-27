@@ -106,8 +106,6 @@ var allowedUnresolvedReads = map[string]string{
 	"go/internal/collector/repo/git/snapshot_copy_bound_commit_test.go|workflowPath":                                                      "synthetic workflow name in a tmpdir git repo (never committed)",
 	"go/internal/collector/repo/git/snapshot_source_commit_sha_test.go|FileTargets":                                                       "tmpdir repo file written then snapshotted (fixture)",
 	"go/internal/deploy/extraction_contract_test.go|helm/eshu/values.schema.json":                                                         "deploy asset read from the pinned eshu-deploy checkout via ESHU_DEPLOY_CHECKOUT (#8871 in-tree removal)",
-	"go/internal/runtime/compose_nornicdb_image_test.go|docs/kubernetes/helm-routing-and-storage-values.md":                               "deploy asset read from the pinned eshu-deploy checkout via ESHU_DEPLOY_CHECKOUT (#8871 in-tree removal)",
-	"go/internal/runtime/compose_nornicdb_image_test.go|docs/run-locally/docker-compose.md":                                               "deploy asset read from the pinned eshu-deploy checkout via ESHU_DEPLOY_CHECKOUT (#8871 in-tree removal)",
 	"go/internal/correlation/drift/tfconfigstate/fixture_corpus_test.go|path":                                                             "param-dir helper; callers pass testdata corpus dirs (code)",
 	"go/internal/demospec/manifest_test.go|cassettePath":                                                                                  "testdata/cassettes tree (code)",
 	"go/internal/demospec/manifest_test.go|supply-chain-demo.json":                                                                        "testdata cassette filename joined under a repo fixture root (code)",

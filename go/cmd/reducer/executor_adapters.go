@@ -7,13 +7,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
-	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/capture"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/legacy/retire"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -336,80 +333,4 @@ func (e cypherRunnerStatementExecutor) ExecuteCountedWriteGroup(ctx context.Cont
 		return nil, fmt.Errorf("cypher runner %T does not support counted writes: %w", e.runner, sourcecypher.ErrCountedWriteUnsupported)
 	}
 	return cw.RunCypherCountedWriteGroup(ctx, stmts)
-}
-
-type nornicDBSemanticObservedExecutor struct {
-	inner sourcecypher.Executor
-}
-
-func (e nornicDBSemanticObservedExecutor) Execute(ctx context.Context, stmt sourcecypher.Statement) error {
-	if e.inner == nil {
-		return nil
-	}
-	start := time.Now()
-	err := e.inner.Execute(ctx, stmt)
-	duration := time.Since(start)
-	attrs := []any{
-		"graph_backend", string(runtimecfg.GraphBackendNornicDB),
-		"label", semanticStatementLabel(stmt),
-		"rows", semanticStatementRows(stmt),
-		"duration_s", duration.Seconds(),
-		"operation", string(stmt.Operation),
-		"statement", semanticStatementSummary(stmt),
-	}
-	if err != nil {
-		attrs = append(attrs, "error", err.Error())
-		slog.Warn("nornicdb semantic statement failed", attrs...)
-		return err
-	}
-	slog.Info("nornicdb semantic statement completed", attrs...)
-	return nil
-}
-
-func semanticStatementLabel(stmt sourcecypher.Statement) string {
-	label, _ := stmt.Parameters[sourcecypher.StatementMetadataEntityLabelKey].(string)
-	label = strings.TrimSpace(label)
-	if label != "" {
-		return label
-	}
-	if stmt.Operation == sourcecypher.OperationCanonicalRetract {
-		return "semantic_retract"
-	}
-	return "unknown"
-}
-
-func semanticStatementRows(stmt sourcecypher.Statement) int {
-	if rows, ok := stmt.Parameters["rows"].([]map[string]any); ok {
-		return len(rows)
-	}
-	if rows, ok := stmt.Parameters["rows"].([]any); ok {
-		return len(rows)
-	}
-	if repoIDs, ok := stmt.Parameters["repo_ids"].([]string); ok {
-		return len(repoIDs)
-	}
-	if _, ok := stmt.Parameters["entity_id"]; ok {
-		return 1
-	}
-	return 0
-}
-
-func semanticStatementSummary(stmt sourcecypher.Statement) string {
-	if summary, ok := stmt.Parameters[sourcecypher.StatementMetadataSummaryKey].(string); ok {
-		if summary = strings.TrimSpace(summary); summary != "" {
-			return summary
-		}
-	}
-	return summarizeReducerCypher(stmt.Cypher)
-}
-
-func summarizeReducerCypher(cypher string) string {
-	fields := strings.Fields(cypher)
-	if len(fields) == 0 {
-		return ""
-	}
-	if len(fields) > 16 {
-		fields = fields[:16]
-	}
-	return strings.Join(fields, " ")
 }

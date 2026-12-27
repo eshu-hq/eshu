@@ -59,32 +59,25 @@ const (
 
 func coverageRecordsFixture() map[string][]DifferentialRecord {
 	return map[string][]DifferentialRecord{
-		"nornicdb": {
+		"neo4j": {
 			{
-				Backend:     "nornicdb",
+				Backend:     "neo4j",
 				Fingerprint: DifferentialFingerprint{Statement: "MERGE (n:File {path: $path})", Parameters: `{"path":"a"}`},
 				RowCount:    0,
 			},
 			{
-				Backend:     "nornicdb",
+				Backend:     "neo4j",
 				Callsite:    coverageOtherCallsite,
 				Fingerprint: DifferentialFingerprint{Statement: "MATCH (r:Repository) RETURN r", Parameters: `{}`},
 				RowCount:    0,
 				Digest:      "empty-digest",
 			},
 			{
-				Backend:     "nornicdb",
+				Backend:     "neo4j",
 				Callsite:    coverageAdminCallsite,
 				Fingerprint: DifferentialFingerprint{Statement: "MATCH (a:Admin) RETURN a", Parameters: `{}`},
 				RowCount:    0,
 				Digest:      "empty-digest",
-			},
-		},
-		"neo4j": {
-			{
-				Backend:     "neo4j",
-				Fingerprint: DifferentialFingerprint{Statement: "MERGE (n:File {path: $path})", Parameters: `{"path":"a"}`},
-				RowCount:    0,
 			},
 		},
 	}
@@ -97,13 +90,12 @@ func coverageRecordsFixture() map[string][]DifferentialRecord {
 func TestComputeStatementCoverageFailsSeededViolations(t *testing.T) {
 	report := ComputeStatementCoverage(coverageManifestFixture(), coverageRecordsFixture())
 	failures := report.Failures()
-	assertFailure(t, failures, "nornicdb", CoverageNeverExecuted, "writer.go:buildLabel")
 	assertFailure(t, failures, "neo4j", CoverageNeverExecuted, "writer.go:buildLabel")
-	assertFailure(t, failures, "nornicdb", CoverageAlwaysEmptyRead, coverageOtherCallsite+" :: MATCH (r:Repository) RETURN r")
+	assertFailure(t, failures, "neo4j", CoverageAlwaysEmptyRead, coverageOtherCallsite+" :: MATCH (r:Repository) RETURN r")
 	assertNoFailureFor(t, failures, "writer.go:buildForwarded")
 	assertNoFailureFor(t, failures, coverageAdminCallsite)
-	if len(failures) != 3 {
-		t.Fatalf("Failures() = %v, want exactly the 3 seeded violations", failures)
+	if len(failures) != 2 {
+		t.Fatalf("Failures() = %v, want exactly the 2 seeded violations", failures)
 	}
 }
 
@@ -111,20 +103,6 @@ func TestComputeStatementCoverageFailsSeededViolations(t *testing.T) {
 // same manifest with every rule satisfied reports no failures.
 func TestComputeStatementCoveragePassesCoveredManifest(t *testing.T) {
 	records := coverageRecordsFixture()
-	records["nornicdb"] = append(records["nornicdb"],
-		DifferentialRecord{
-			Backend:     "nornicdb",
-			Fingerprint: DifferentialFingerprint{Statement: "MERGE (n:Label) RETURN n", Parameters: `{}`},
-			RowCount:    0,
-		},
-		DifferentialRecord{
-			Backend:     "nornicdb",
-			Callsite:    coverageOtherCallsite,
-			Fingerprint: DifferentialFingerprint{Statement: "MATCH (r:Repository) RETURN r", Parameters: `{}`},
-			RowCount:    3,
-			Digest:      "rows-digest",
-		},
-	)
 	records["neo4j"] = append(records["neo4j"],
 		DifferentialRecord{
 			Backend:     "neo4j",
@@ -147,17 +125,17 @@ func TestComputeStatementCoveragePassesCoveredManifest(t *testing.T) {
 
 func TestComputeStatementCoverageListsUnattributedRecords(t *testing.T) {
 	records := map[string][]DifferentialRecord{
-		"nornicdb": {
+		"neo4j": {
 			{
-				Backend:     "nornicdb",
+				Backend:     "neo4j",
 				Fingerprint: DifferentialFingerprint{Statement: "MERGE (x:Unknown) RETURN x", Parameters: `{}`},
 			},
 		},
 	}
 	report := ComputeStatementCoverage(coverageManifestFixture(), records)
-	backend, ok := report.ByBackend["nornicdb"]
+	backend, ok := report.ByBackend["neo4j"]
 	if !ok {
-		t.Fatal("report has no nornicdb section")
+		t.Fatal("report has no neo4j section")
 	}
 	found := false
 	for _, text := range backend.Unattributed {

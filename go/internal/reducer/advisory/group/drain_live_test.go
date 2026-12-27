@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 package group_test
 
@@ -32,7 +32,7 @@ import (
 // graph readback matches the qualifying winners. It needs both backends:
 //
 //	cd go && ESHU_POSTGRES_TEST_DSN=postgres://... ESHU_NEO4J_URI=bolt://127.0.0.1:<port> \
-//	  ESHU_LIVE_GRAPH_BACKEND=neo4j go test -tags live_nornicdb_answer_truth \
+//	  ESHU_LIVE_GRAPH_BACKEND=neo4j go test -tags live_neo4j_answer_truth \
 //	  ./internal/reducer/advisory/group -run '^TestAdvisoryGroupQueueDrainLive' -count=1 -v
 func TestAdvisoryGroupQueueDrainLive(t *testing.T) {
 	pgDSN := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))

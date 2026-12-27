@@ -184,41 +184,6 @@ func TestRunPassesNeo4jBackendToSchemaApplicator(t *testing.T) {
 	}
 }
 
-func TestRunPassesNornicDBBackendToSchemaApplicator(t *testing.T) {
-	t.Parallel()
-
-	logger := testLogger(t)
-	var gotBackend graph.SchemaBackend
-
-	err := run(
-		context.Background(),
-		func(key string) string {
-			if key == "ESHU_GRAPH_BACKEND" {
-				return "nornicdb"
-			}
-			return ""
-		},
-		logger,
-		func(context.Context, func(string) string) (bootstrapDB, error) {
-			return &fakeBootstrapDB{}, nil
-		},
-		func(context.Context, bootstrapExecutor) error {
-			return nil
-		},
-		noopNeo4j,
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, backend graph.SchemaBackend) error {
-			gotBackend = backend
-			return nil
-		},
-	)
-	if err != nil {
-		t.Fatalf("run() error = %v, want nil", err)
-	}
-	if gotBackend != graph.SchemaBackendNornicDB {
-		t.Fatalf("schema backend = %q, want %q", gotBackend, graph.SchemaBackendNornicDB)
-	}
-}
-
 func TestRunReturnsCloseErrorWhenBootstrapSucceeds(t *testing.T) {
 	t.Parallel()
 

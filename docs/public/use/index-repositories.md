@@ -86,19 +86,18 @@ Use `index` when you only need to launch `eshu-bootstrap-index`:
 eshu index .
 ```
 
-If you are explicitly testing a NornicDB backend instead of Neo4j (not
-currently validated for local development or deployment), set
-`ESHU_GRAPH_BACKEND=nornicdb`, `DEFAULT_DATABASE=nornic`, and
-`ESHU_NEO4J_DATABASE=nornic`.
+Neo4j is the sole supported graph backend (`ESHU_GRAPH_BACKEND=neo4j`,
+`DEFAULT_DATABASE=neo4j`, `ESHU_NEO4J_DATABASE=neo4j`). Retired NornicDB
+settings fail closed.
 
 ## Start a local Eshu service (unvalidated)
 
-Embedded local service mode (`eshu graph start` with embedded NornicDB) is not
-currently validated; use Docker Compose with Neo4j above for local development.
-If you are explicitly testing or qualifying embedded mode:
+Local service startup with an embedded graph backend has been retired; use
+Docker Compose with Neo4j above for local development. You can still inspect
+existing local workspace service status with:
 
 ```bash
-eshu graph start --workspace-root "$PWD"
+eshu graph status --workspace-root "$PWD"
 ```
 
 See [Run locally](../run-locally/index.md#local-binaries-unvalidated).

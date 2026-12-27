@@ -125,10 +125,10 @@ func RunOwnedHost(ctx context.Context, out io.Writer, workspaceRoot string, mode
 
 // defaultProfileForMode picks the owner profile used when the operator has not
 // requested one explicitly. An MCP stdio owner defaults to local_authoritative
-// so a fresh `eshu mcp start` boots embedded Postgres + NornicDB + reducer +
-// ingester in one binary and can answer graph-backed questions (transitive
-// callers, import dependencies, read-only Cypher) immediately. Watch-mode owners
-// (the lightweight indexer) stay Postgres-only by default.
+// so a fresh `eshu mcp start` boots embedded Postgres + reducer + ingester
+// against Neo4j and can answer graph-backed questions (transitive callers,
+// import dependencies, read-only Cypher) immediately. Watch-mode owners (the
+// lightweight indexer) stay Postgres-only by default.
 func defaultProfileForMode(mode HostMode) querycontract.QueryProfile {
 	if mode == ModeMCPStdio {
 		return querycontract.ProfileLocalAuthoritative
@@ -160,7 +160,17 @@ func RunOwnedHostWithLayout(ctx context.Context, out io.Writer, layout eshulocal
 		}
 	}()
 
+	var managedGraph *ManagedGraph
 	if runtimeConfig.Profile == querycontract.ProfileLocalAuthoritative {
+		managedGraph, err = localHostStartManagedGraph(ctx, layout, runtimeConfig)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if err := StopManagedGraph(managedGraph, GraphShutdownTimeout); err != nil && retErr == nil {
+				retErr = err
+			}
+		}()
 		if err := localHostResetAuthoritativeState(layout); err != nil {
 			return err
 		}
@@ -182,17 +192,7 @@ func RunOwnedHostWithLayout(ctx context.Context, out io.Writer, layout eshulocal
 	}
 	_, _ = fmt.Fprintln(out, "local postgres schema ready")
 
-	var managedGraph *ManagedGraph
 	if runtimeConfig.Profile == querycontract.ProfileLocalAuthoritative {
-		managedGraph, err = localHostStartManagedGraph(ctx, layout, runtimeConfig)
-		if err != nil {
-			return err
-		}
-		defer func() {
-			if err := StopManagedGraph(managedGraph, GraphShutdownTimeout); err != nil && retErr == nil {
-				retErr = err
-			}
-		}()
 		_, _ = fmt.Fprintln(out, "bootstrapping local graph schema...")
 		if err := localHostApplyGraphBootstrap(ctx, runtimeConfig, managedGraph); err != nil {
 			return err
@@ -385,7 +385,7 @@ func localHostReducerOverrides(expectedProjectors int, runtimeConfig RuntimeConf
 	if expectedProjectors > 0 {
 		overrides[reducerExpectedSourceLocalProjectorsEnv] = strconv.Itoa(expectedProjectors)
 	}
-	if shouldTuneLocalAuthoritativeNornicDB(runtimeConfig) {
+	if shouldTuneLocalAuthoritative(runtimeConfig) {
 		setOverrideIfUnset(overrides, getenv, "ESHU_REDUCER_WORKERS", strconv.Itoa(localHostCPUCount()))
 	}
 	return overrides

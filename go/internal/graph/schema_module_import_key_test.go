@@ -19,7 +19,7 @@ const moduleImportKeyConstraint = "CREATE CONSTRAINT module_import_key IF NOT EX
 func TestModuleImportKeyConstraintLandsOnBothBackends(t *testing.T) {
 	t.Parallel()
 
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		statements, err := SchemaStatementsForBackend(backend)
 		if err != nil {
 			t.Fatalf("SchemaStatementsForBackend(%q) error = %v", backend, err)
@@ -60,7 +60,6 @@ func TestModuleImportKeyIsAWriteIdentityCutover(t *testing.T) {
 		compatible  []string
 	}{
 		{SchemaBackendNeo4j, graphSchemaNeo4jPreModuleImportKeyFingerprint, graphSchemaNeo4jPreSSMHostFingerprint, []string{graphSchemaNeo4jPreScopeRetirementIndexesFingerprint}},
-		{SchemaBackendNornicDB, graphSchemaNornicDBPreModuleImportKeyFingerprint, graphSchemaNornicDBPreSSMHostFingerprint, []string{graphSchemaNornicDBPreScopeRetirementIndexesFingerprint}},
 	} {
 		backend := tc.backend
 		app, err := SchemaApplicationForBackend(backend)
@@ -106,15 +105,6 @@ func TestPreModuleImportKeyApplicationsRetainTheirAdditiveChain(t *testing.T) {
 				graphSchemaNeo4jPreUnconstrainedUIDIndexFingerprint,
 				graphSchemaNeo4jPreInfraEvidenceSourceIndexFingerprint,
 				graphSchemaNeo4jPreDirectoryRepoIDIndexFingerprint,
-			},
-		},
-		{
-			backend:     SchemaBackendNornicDB,
-			fingerprint: graphSchemaNornicDBPreModuleImportKeyFingerprint,
-			compatible: []string{
-				graphSchemaNornicDBPreRetiredNarrowConstraintsFingerprint,
-				graphSchemaNornicDBPreInfraEvidenceSourceIndexFingerprint,
-				graphSchemaNornicDBPreDirectoryRepoIDIndexFingerprint,
 			},
 		},
 	} {

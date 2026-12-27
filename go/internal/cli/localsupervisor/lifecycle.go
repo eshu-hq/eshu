@@ -14,7 +14,6 @@ import (
 	"time"
 
 	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
-	"github.com/eshu-hq/eshu/go/internal/cli/graphinstall"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
 )
 
@@ -25,8 +24,6 @@ var (
 	}
 	graphReadOwnerRecord    = eshulocal.ReadOwnerRecord
 	graphAcquireOwnerLock   = eshulocal.AcquireOwnerLock
-	graphResolveBinary      = ResolveGraphBinary
-	graphReadVersion        = readLocalGraphVersion
 	graphProcessAlive       = eshulocal.ProcessAlive
 	graphOwnerSocketHealthy = eshulocal.SocketHealthy
 	graphStopPostgres       = eshulocal.StopEmbeddedPostgres
@@ -35,7 +32,6 @@ var (
 	graphSignalProcess      = signalProcess
 	graphStopPollInterval   = 200 * time.Millisecond
 	graphStopTimeout        = GraphShutdownTimeout
-	graphInstallNornicDB    = graphinstall.Install
 )
 
 // StatusOutput is the `eshu graph status` payload. The CLI wrapper marshals it;
@@ -86,20 +82,13 @@ func layoutForWorkspaceRoot(explicitRoot string) (eshulocal.Layout, error) {
 }
 
 // StatusForLayout reports what the workspace's local graph backend is doing:
-// whether a backend binary is installed, whether an owner holds the workspace,
-// and whether the recorded graph process answers HTTP and Bolt.
+// whether an owner holds the workspace and whether the recorded graph backend
+// answers HTTP and Bolt.
 func StatusForLayout(layout eshulocal.Layout) (StatusOutput, error) {
 	status := StatusOutput{
 		WorkspaceRoot: layout.WorkspaceRoot,
 		WorkspaceID:   layout.WorkspaceID,
-		GraphLogPath:  filepath.Join(layout.LogsDir, "graph-nornicdb.log"),
-	}
-	if binaryPath, err := graphResolveBinary(); err == nil {
-		status.GraphInstalled = true
-		status.GraphBinaryPath = binaryPath
-		if version, versionErr := graphReadVersion(binaryPath); versionErr == nil {
-			status.GraphVersion = version
-		}
+		GraphLogPath:  filepath.Join(layout.LogsDir, "graph.log"),
 	}
 
 	record, err := graphReadOwnerRecord(layout.OwnerRecordPath)
@@ -139,9 +128,23 @@ func StatusForLayout(layout eshulocal.Layout) (StatusOutput, error) {
 // LogsForLayout copies the workspace graph backend log to out, and writes it
 // nowhere else, so a test can pass a buffer and read back exactly what an
 // operator would see. `eshu graph logs` passes os.Stdout. A nil out discards.
+// Pre-upgrade workspaces wrote graph-nornicdb.log; when graph.log is absent,
+// LogsForLayout falls back read-only to that legacy log path.
 func LogsForLayout(layout eshulocal.Layout, out io.Writer) error {
-	logPath := filepath.Join(layout.LogsDir, "graph-nornicdb.log")
+	logPath := filepath.Join(layout.LogsDir, "graph.log")
 	file, err := os.Open(logPath) // #nosec G304 -- logPath is program-constructed from layout.LogsDir and a fixed filename literal
+	if errors.Is(err, os.ErrNotExist) {
+		legacyPath := filepath.Join(layout.LogsDir, "graph-nornicdb.log")
+		legacyFile, legacyErr := os.Open(legacyPath) // #nosec G304 -- legacyPath is program-constructed from layout.LogsDir and a fixed filename literal
+		if legacyErr == nil {
+			logPath = legacyPath
+			file = legacyFile
+			err = nil
+		} else if !errors.Is(legacyErr, os.ErrNotExist) {
+			logPath = legacyPath
+			err = legacyErr
+		}
+	}
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("graph log does not exist at %q; start local_authoritative with eshu watch first", logPath)
@@ -313,21 +316,6 @@ func waitForOwnerStop(record eshulocal.OwnerRecord, timeout time.Duration) error
 		time.Sleep(graphStopPollInterval)
 	}
 	return fmt.Errorf("local Eshu service pid %d did not stop within %s", record.PID, timeout)
-}
-
-// UpgradeForLayout replaces the managed graph backend binary. It refuses while
-// the workspace owner or its graph backend is still alive, because replacing the
-// binary underneath a running backend leaves the recorded version lying.
-func UpgradeForLayout(layout eshulocal.Layout, opts graphinstall.Options) (graphinstall.Result, error) {
-	record, err := graphReadOwnerRecord(layout.OwnerRecordPath)
-	if err == nil && (graphProcessAlive(record.PID) || graphStopGraphHealthy(record)) {
-		return graphinstall.Result{}, fmt.Errorf("workspace graph backend is running; run eshu graph stop before upgrade")
-	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return graphinstall.Result{}, err
-	}
-	opts.Force = true
-	return graphInstallNornicDB(opts)
 }
 
 func waitForGraphStop(record eshulocal.OwnerRecord, timeout time.Duration) error {

@@ -269,9 +269,9 @@ returned zero. See
 (#5681)
 for the historical before/after and the isolated executor characterization.
 
-The replay-tier tests
-`TestNornicDBFunctionProjectionEvaluatesAfterOptionalMatch` and
-`TestNornicDBChainedOptionalMatchEvaluatesSecondHop` exercise the
+The former replay-tier tests
+TestNornicDBFunctionProjectionEvaluatesAfterOptionalMatch and
+TestNornicDBChainedOptionalMatchEvaluatesSecondHop (retired with NornicDB) exercised the
 measured boundary directly against v1.3.3. They require evaluated values for
 both the relationship-seeded shapes and the node-only compound path; the
 literal-placeholder negative control now belongs to pre-v1.3.3 backends only.

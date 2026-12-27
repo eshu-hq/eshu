@@ -47,92 +47,37 @@ ESHU_POSTGRES_DSN=... golden-corpus-gate -phase=drains \
   -snapshot=testdata/golden/e2e-20repo-snapshot.json -drain-timeout=10m
 
 # Graph + query (after the API is up):
-ESHU_GRAPH_BACKEND=nornicdb NEO4J_URI=... ESHU_API_KEY=... \
+ESHU_GRAPH_BACKEND=neo4j NEO4J_URI=... ESHU_API_KEY=... \
   golden-corpus-gate -phase=graph,query -api-base-url=http://localhost:8080
 
 # Timing (orchestrator passes observed wall time):
 golden-corpus-gate -phase=timing -budget-seconds=900 -elapsed-seconds=1100 -budget-multiplier=2
 
-# Backend-diff (compare NornicDB vs Neo4j differential capture recordings):
-golden-corpus-gate -phase=backend-diff \
-  -diff-left=/tmp/diff-capture/nornicdb -diff-right=/tmp/diff-capture/neo4j
-
-# Backend-diff, multi-leg quorum (two pairings; only reproduced divergences fail):
-golden-corpus-gate -phase=backend-diff \
-  -diff-left=/tmp/diff-capture/pair1/nornicdb -diff-right=/tmp/diff-capture/pair1/neo4j \
-  -diff-left2=/tmp/diff-capture/pair2/nornicdb -diff-right2=/tmp/diff-capture/pair2/neo4j
+# Statement coverage (join Neo4j statement capture recordings against the builder manifest, #6783):
+golden-corpus-gate -phase=statement-coverage \
+  -coverage-dirs=/tmp/diff-capture/neo4j
 
 # Writer coverage (heuristic pre-filter for unanchored id writers, #7212):
 golden-corpus-gate -phase=writer-coverage \
-  -coverage-dirs=/tmp/diff-capture/nornicdb,/tmp/diff-capture/neo4j
+  -coverage-dirs=/tmp/diff-capture/neo4j
 ```
 
-The writer-coverage phase is opt-in and excluded from `-phase=all`, like
-backend-diff. It reads the same capture recordings and looks for a statement that
+The `statement-coverage` and `writer-coverage` phases are opt-in and excluded
+from `-phase=all`: they need capture directories produced by replaying the
+corpus with `ESHU_DIFFERENTIAL_CAPTURE=1` and `ESHU_DIFFERENTIAL_CAPTURE_DIR`
+set on Neo4j. `writer-coverage` reads the capture recordings and looks for a statement that
 writes a node id on a node with no label in the union of the uid-constrained and
 id-constrained label sets (`go/internal/graph/anchor`), because the Neo4j
 entity-context anchor reaches a node only through such a label. It is a heuristic
 pre-filter: the package README names the shapes it reports and its known blind
 spots. An empty capture, or a capture with no id write, fails. The authority is
-the required `graph/anchor_census` check in the graph phase on the Neo4j leg:
-after the replay, no node with an id may be unreachable by the anchor. Off Neo4j
-the check records a non-required skip with its reason. The required
-`graph/module_identity` check (#8168) runs beside it on the Neo4j leg: the
+the required `graph/anchor_census` check in the graph phase on Neo4j:
+after the replay, no node with an id may be unreachable by the anchor. The required
+`graph/module_identity` check (#8168) runs beside it on Neo4j: the
 issue's duplicate query (`MATCH (m:Module) WHERE m.import_key IS NOT NULL
 WITH m.name AS name, m.lang AS lang, count(m) AS n WHERE n > 1 RETURN name,
 lang, n`) must return zero rows, and no canonical Module (`uid IS NULL`) may
-lack `import_key`. Off Neo4j it records a non-required skip.
-
-The backend-diff phase is opt-in and excluded from `-phase=all`: it needs
-two backends' recording directories, which a normal single-backend B-7 run
-never has. Recordings come from replaying the corpus with
-`ESHU_DIFFERENTIAL_CAPTURE=1` and `ESHU_DIFFERENTIAL_CAPTURE_DIR` set (one
-directory per backend). Every divergence the caller-supplied
-`-diff-allowlist` YAML does not excuse fails the gate
-as a required finding; a run that recorded only one backend fails closed.
-With `-diff-left2`/`-diff-right2` the phase runs multi-leg quorum instead:
-both pairings are excused independently and only divergences reproducing
-across pairings (same fingerprint and kind) fail as required; pairing-local
-noise is reported as an advisory finding. Reproduced execution-count and
-row-total divergences with agreeing results (`executions` and `rowcount`
-kinds) are also advisory (`nornicdb_vs_neo4j_executions`, #6782 permanent
-disposition as extended by the option-2 slice): the two backends drain at
-systematically different speeds, so pass counts reproduce across pairings,
-and one leg observes a converged row in one more poll iteration than the
-other, so row totals reproduce too, while row truth is still compared
-through the `results` and `missing` kinds on every read. The
-advisory finding's detail names the top 3 statements by reproduced-divergence
-count (`backendconformance.TopAdvisoryStatementReports`), not only the first
-recorded, so a regression concentrated on a handful of statements is visible
-without reading the full pairing dump. Divergences on registered
-transient-state reads (`transient_reads` in the allowlist spec, #6782
-option 1 — orphan scans whose digest disagrees across legs because the
-result depends on the drain point) report in their own advisory finding
-(`nornicdb_vs_neo4j_transient`), never in the executions advisory whose
-"agreeing results" wording would be false, and never as a failure.
-Divergences on registered tie-order reads (`tie_order_reads` in the
-allowlist spec, #6782 entry-44 flap — ORDER BY over tied keys with no
-truncation, where delivery order is backend-undefined but the row
-multiset agrees) report in their own advisory finding
-(`nornicdb_vs_neo4j_tie_order`) for the same reason, and never as a
-failure.
-
-That advisory total is otherwise unbounded (#6941): a backend regression that
-triples drain passes would still report as an advisory `WARN` and pass the
-gate. `-diff-executions-advisory-max` (quorum mode only; 0 disables it, the
-default) puts a ceiling on the reproduced advisory total — the reproduced
-scheduling-noise count plus reproduced transient-read and tie-order
-exclusions, so a systematic divergence on a registered statement cannot
-hide behind timing or ordering noise indefinitely. Above it the phase adds a required, failing
-`nornicdb_vs_neo4j_executions_ceiling` finding naming
-the observed count, the ceiling, and the top statements, instead of leaving
-the total to grow silently. CI passes `-diff-executions-advisory-max=200`:
-observed advisory totals on this corpus were 12-70 across nine CI runs and
-four replayed capture artifacts (run IDs in
-(#6782), "Calibration"), so 200
-is a systemic-regression tripwire (~2.9x the observed max), not a tuning
-target. Within the ceiling (or with it disabled) the existing advisory
-finding behaves exactly as before — no ceiling finding is added.
+lack `import_key`.
 
 Environment variables match the services under test: `ESHU_POSTGRES_DSN`,
 `ESHU_GRAPH_BACKEND`, `NEO4J_URI` / `NEO4J_USERNAME` / `NEO4J_PASSWORD` /
@@ -207,9 +152,8 @@ write stores; see `go/internal/goldengate/README.md` for the coverage limit. The
 because NornicDB does not reliably evaluate `WHERE` on these shapes.
 
 - Live proof: `TestLiveUnresolvedRowTokenCheck` (build tag
-  `live_nornicdb_answer_truth`) passes on NornicDB v1.3.3 (flags both the
-  omitted-key edge and a literal token) and on `neo4j:2026-community` (flags
-  only the literal token).
+  `live_neo4j_answer_truth`) passes on `neo4j:2026-community` (flags a literal
+  token while leaving omitted keys absent and passing valid values).
 
 ## Query shapes
 
@@ -287,12 +231,8 @@ scans an entire response.
   (#10022). The orchestrator drives it from
   `scripts/lib/golden-corpus-delta-reader.sh`.
 - `report.go` — finding aggregation, severity, and rendering.
-- `backenddiff.go` — the backend-diff phase: compare two backends'
-  differential capture directories against the divergence allowlist (#6782),
-  with multi-leg quorum across two pairings via `-diff-left2`/`-diff-right2`,
-  and a `-diff-executions-advisory-max` ceiling on the reproduced advisory
-  scheduling-noise total (execution counts or row totals) in quorum mode
-  (#6941, extended by the #6782 option-2 slice).
+- `statementcoverage.go` — the statement-coverage phase: join Neo4j statement
+  capture recordings against the checked-in builder manifest (#6783).
 - `writer_coverage.go` — the writer-coverage phase: join the capture recordings
   against `anchor.CheckWriters` (#7212).
 - `anchor_census.go` — the `graph/anchor_census` check and the Bolt census

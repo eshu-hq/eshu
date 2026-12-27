@@ -26,7 +26,7 @@ func TestIdentityCacheWaitBoundIsOneHeartbeatOfTheQueueLease(t *testing.T) {
 		nil,
 		false,
 		func(string) string { return "" },
-		runtimecfg.GraphBackendNornicDB,
+		runtimecfg.GraphBackendNeo4j,
 		clock.System(),
 		nil,
 		nil,

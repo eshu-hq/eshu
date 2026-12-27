@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -23,7 +22,7 @@ func TestSemanticEntityWriterForGraphBackendKeepsCanonicalOwnershipForNeo4j(t *t
 	t.Parallel()
 
 	executor := &recordingReducerStatementExecutor{}
-	writer, err := semanticEntityWriterForGraphBackend(executor, 100, runtimecfg.GraphBackendNeo4j, func(string) string { return "" }, nil)
+	writer, err := semanticEntityWriterForGraphBackend(executor, 100, nil)
 	if err != nil {
 		t.Fatalf("semanticEntityWriterForGraphBackend() error = %v", err)
 	}
@@ -91,7 +90,7 @@ func TestSemanticEntityWriterForGraphBackendNeo4jDeltaRetractKeepsBroadShape(t *
 	t.Parallel()
 
 	executor := &recordingReducerStatementExecutor{}
-	writer, err := semanticEntityWriterForGraphBackend(executor, 100, runtimecfg.GraphBackendNeo4j, func(string) string { return "" }, nil)
+	writer, err := semanticEntityWriterForGraphBackend(executor, 100, nil)
 	if err != nil {
 		t.Fatalf("semanticEntityWriterForGraphBackend() error = %v", err)
 	}

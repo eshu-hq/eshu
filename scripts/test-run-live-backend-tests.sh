@@ -35,7 +35,7 @@ probe() {
 
 # ── GREEN: defaults parse ────────────────────────────────────────────────
 out="$(probe)" || fail "default invocation failed"
-[[ "${out}" == *"backend=both tags=live_nornicdb_answer_truth keep=0 use_compose=1"* ]] ||
+[[ "${out}" == *"backend=both tags=live_neo4j_answer_truth keep=0 use_compose=1"* ]] ||
 	fail "unexpected defaults: ${out}"
 
 # ── GREEN: space form parses identically to equals form ──────────────────
@@ -58,7 +58,7 @@ seed_dir="$(mktemp -d)"
 trap 'rm -rf "${seed_dir}"' EXIT
 flat_ledger="${seed_dir}/flat-ledger.yaml"
 python3 "${repo_root}/scripts/lib/live_tests_registry.py" flatten "${ledger}" >"${flat_ledger}"
-sed 's/^    tag: live_nornicdb_answer_truth$/    tag: bogus_future_tag/' "${flat_ledger}" >"${seed_dir}/ledger.yaml"
+sed 's/^    tag: live_neo4j_answer_truth$/    tag: bogus_future_tag/' "${flat_ledger}" >"${seed_dir}/ledger.yaml"
 tag_err="$(python3 "${targets}" "${seed_dir}/ledger.yaml" "${repo_root}" 2>&1)" && fail "wrong-tag ci row accepted"
 [[ "${tag_err}" == *"unexpected tag"* ]] || fail "wrong-tag rejection names no tag: ${tag_err}"
 
