@@ -29,6 +29,6 @@ export const siteFacts = {
   experimentalCollectors: 1,
   productRepos: 33,
   orgRepos: 38,
-  verifiedCapabilities: 206,
+  verifiedCapabilities: 208,
   cliCommandFamilies: 34,
 } as const;
