@@ -20,7 +20,9 @@
 //   - local graph sidecar and supervisor lifecycle (`graph logs|start|status|stop`,
 //     `watch` / `w`, hidden `local-host watch|mcp-stdio|handshake|session|bootstrap-index`)
 //   - local SQLite code-graph utilities (`local index` over
-//     `internal/storage/localgraph`, `local mcp` delegating stdio serving to
+//     `internal/storage/localgraph` with opt-in `--go-typecheck`
+//     compiler-exact Go analysis, `local dead-code` per-scope exact
+//     dead-code evaluation, `local mcp` delegating stdio serving to
 //     `eshu-mcp --transport stdio --local-sqlite`, and `local hooks
 //     install|snippet` over `internal/localhooks`)
 //   - core runtime and bootstrap launchers (`index` execing `eshu-bootstrap-index`,

@@ -204,9 +204,10 @@ func (s *Store) commitSCIPEdgesTx(
 			edgesBySource[e.SourcePath]++
 		}
 
-		// Only supersede heuristic CALLS/REFERENCES edges on files that have a
-		// non-empty replacement SCIP edge set so empty/definition-only SCIP
-		// documents never silently wipe pre-existing heuristic edges.
+		// Only supersede heuristic and compiler_go CALLS/REFERENCES/IMPLEMENTS
+		// edges on files that have a non-empty replacement SCIP edge set so
+		// empty/definition-only SCIP documents never silently wipe
+		// pre-existing edges. SCIP outranks compiler_go (Arbiter Fork 1).
 		replaceSources := make([]string, 0, len(edgesBySource))
 		for _, p := range activeCovered {
 			if edgesBySource[p] > 0 {
@@ -220,7 +221,7 @@ func (s *Store) commitSCIPEdgesTx(
 				 WHERE worktree_id = ?
 				   AND source_path IN (%s)
 				   AND (
-				     (edge_kind IN ('CALLS', 'REFERENCES') AND resolution_method != 'scip')
+				     (edge_kind IN ('CALLS', 'REFERENCES', 'IMPLEMENTS') AND resolution_method != 'scip')
 				     OR resolution_method = 'scip'
 				   )`,
 				worktreeID, chunk,
@@ -257,6 +258,9 @@ func (s *Store) commitSCIPEdgesTx(
 			}
 		}
 
+		if err := upsertSCIPExactnessTx(ctx, tx, worktreeID, activeCovered, currentHashes, indexedAt); err != nil {
+			return s.wrapDBErr("upsert scip file_exactness", err)
+		}
 		if err := upsertSCIPMetaTx(ctx, tx, worktreeID, indexSHA, indexedAt, toolName, activeCovered); err != nil {
 			return s.wrapDBErr("upsert scip metadata", err)
 		}
@@ -295,6 +299,126 @@ func upsertSCIPMetaTx(
 			kv[0], kv[1],
 		); err != nil {
 			return fmt.Errorf("upsert meta %q: %w", kv[0], err)
+		}
+	}
+	return nil
+}
+
+// upsertSCIPExactnessTx records canonical scip coverage in file_exactness
+// for every committed SCIP-covered file. The legacy
+// scip_covered_files:<wt> meta row is retained separately for PR #13413
+// readers; exactdeadcode reads file_exactness exclusively.
+func upsertSCIPExactnessTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	worktreeID string,
+	activeCovered []string,
+	currentHashes map[string]string,
+	analyzedAt string,
+) error {
+	if len(activeCovered) == 0 {
+		return nil
+	}
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO file_exactness(worktree_id, path, coverage_method, content_hash, analyzed_at)
+		VALUES (?, ?, 'scip', ?, ?)
+		ON CONFLICT(worktree_id, path) DO UPDATE SET
+		  coverage_method = excluded.coverage_method,
+		  content_hash = excluded.content_hash,
+		  analyzed_at = excluded.analyzed_at
+	`)
+	if err != nil {
+		return fmt.Errorf("prepare upsert scip file_exactness: %w", err)
+	}
+	defer func() {
+		_ = stmt.Close()
+	}()
+	for _, p := range activeCovered {
+		hash, ok := currentHashes[p]
+		if !ok || hash == "" {
+			continue
+		}
+		if _, err := stmt.ExecContext(ctx, worktreeID, p, hash, analyzedAt); err != nil {
+			return fmt.Errorf("upsert scip file_exactness %q: %w", p, err)
+		}
+	}
+	return nil
+}
+
+type fileExactnessRow struct {
+	method string
+	hash   string
+}
+
+// loadFileExactnessTx reads current file_exactness rows inside the write
+// transaction so SCIP-preservation decisions cannot race a SCIP commit.
+func loadFileExactnessTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	worktreeID string,
+	paths []string,
+) (map[string]fileExactnessRow, error) {
+	out := make(map[string]fileExactnessRow, len(paths))
+	for _, chunk := range chunkStrings(paths, sqlInChunkSize) {
+		query, args := buildInQuery(
+			`SELECT path, coverage_method, content_hash FROM file_exactness
+			 WHERE worktree_id = ? AND path IN (%s)`,
+			worktreeID, chunk,
+		)
+		rows, err := tx.QueryContext(ctx, query, args...)
+		if err != nil {
+			return nil, fmt.Errorf("query file_exactness: %w", err)
+		}
+		for rows.Next() {
+			var p string
+			var row fileExactnessRow
+			scanErr := rows.Scan(&p, &row.method, &row.hash)
+			if scanErr != nil {
+				_ = rows.Close()
+				return nil, fmt.Errorf("scan file_exactness: %w", scanErr)
+			}
+			out[p] = row
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("iterate file_exactness: %w", err)
+		}
+		_ = rows.Close()
+	}
+	return out, nil
+}
+
+// upsertCompilerExactnessTx records compiler_go coverage for actively
+// covered files. Fresh SCIP files are excluded by the caller, so this
+// upsert can never downgrade scip coverage.
+func upsertCompilerExactnessTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	worktreeID string,
+	activeCovered []string,
+	currentHashes map[string]string,
+	analyzedAt string,
+) error {
+	if len(activeCovered) == 0 {
+		return nil
+	}
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO file_exactness(worktree_id, path, coverage_method, content_hash, analyzed_at)
+		VALUES (?, ?, 'compiler_go', ?, ?)
+		ON CONFLICT(worktree_id, path) DO UPDATE SET
+		  coverage_method = excluded.coverage_method,
+		  content_hash = excluded.content_hash,
+		  analyzed_at = excluded.analyzed_at
+	`)
+	if err != nil {
+		return fmt.Errorf("prepare upsert compiler_go file_exactness: %w", err)
+	}
+	defer func() {
+		_ = stmt.Close()
+	}()
+	for _, p := range activeCovered {
+		if _, err := stmt.ExecContext(ctx, worktreeID, p, currentHashes[p], analyzedAt); err != nil {
+			return fmt.Errorf("upsert compiler_go file_exactness %q: %w", p, err)
 		}
 	}
 	return nil

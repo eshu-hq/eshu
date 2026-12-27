@@ -25,6 +25,7 @@ func TestLocalCommandTreeAndFlagDefaults(t *testing.T) {
 	for _, path := range [][]string{
 		{"local"},
 		{"local", "index"},
+		{"local", "dead-code"},
 		{"local", "mcp"},
 		{"local", "hooks"},
 		{"local", "hooks", "install"},
@@ -61,10 +62,11 @@ func TestLocalCommandTreeAndFlagDefaults(t *testing.T) {
 		t.Fatalf("Find(local index) error = %v", err)
 	}
 	for flagName, want := range map[string]string{
-		"worktree": "",
-		"full":     "false",
-		"json":     "false",
-		"quiet":    "false",
+		"worktree":     "",
+		"full":         "false",
+		"json":         "false",
+		"quiet":        "false",
+		"go-typecheck": "false",
 	} {
 		f := indexCmd.Flags().Lookup(flagName)
 		if f == nil {
@@ -203,6 +205,8 @@ func TestLocalIndexAndMCPRunnerDelegation(t *testing.T) {
 		_ = indexCmd.Flags().Set("full", "false")
 		_ = indexCmd.Flags().Set("json", "false")
 		_ = indexCmd.Flags().Set("quiet", "false")
+		_ = indexCmd.Flags().Set("scip", "")
+		_ = indexCmd.Flags().Set("go-typecheck", "false")
 	})
 	_ = indexCmd.Flags().Set("worktree", "/tmp/wt")
 	_ = indexCmd.Flags().Set("full", "true")

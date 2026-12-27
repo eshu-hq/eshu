@@ -9,8 +9,21 @@
 // ParityProvenTreeSitterLanguages) and fall back to the pure-Go lexical
 // extractor under CGO_ENABLED=0.
 //
-// Core owns the write/index/SCIP surface (ResolveWorktreeIdentity, Open,
-// IndexWorktree, IngestSCIP, WorktreeRoot, Close) and the rebuildable SQLite
-// schema (SchemaVersion 1); read-only coding-agent query handlers live in
-// eshu-mcp.
+// Core owns the write/index/SCIP/compiler-exact surface
+// (ResolveWorktreeIdentity, Open, IndexWorktree, IngestSCIP, AnalyzeGo,
+// EvaluateDeadCode, WorktreeRoot, Close) and the rebuildable SQLite schema
+// (SchemaVersion 2, including the cascade-owned file_exactness,
+// exactness_blockers, and symbol_roots tables); read-only coding-agent query
+// handlers live in eshu-mcp.
+//
+// Store.AnalyzeGo commits go/types + hybrid RTA/CHA edges with
+// resolution_method compiler_go (ResolutionCompilerGo) and
+// concrete-to-interface EdgeKindImplements edges under strict
+// scip > compiler_go > heuristic write precedence. Store.EvaluateDeadCode
+// projects the normalized tables into the exactdeadcode certifier, which
+// promotes a scope to exact truth only when every in-scope file carries
+// fresh compiler_go/scip coverage with zero blockers. The pure analysis
+// engines live in the gotypecheck and exactdeadcode subpackages. External
+// eshu-mcp readers must tolerate schema version 2 (coordination NOT_CHECKED
+// out-of-repo).
 package localgraph

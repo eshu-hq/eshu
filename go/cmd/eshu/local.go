@@ -43,11 +43,23 @@ func ParseSurface(raw string) (Surface, error) {
 }
 
 type localIndexOptions struct {
-	Worktree string
-	Full     bool
-	JSON     bool
-	Quiet    bool
-	SCIP     string
+	Worktree    string
+	Full        bool
+	JSON        bool
+	Quiet       bool
+	SCIP        string
+	GoTypeCheck bool
+}
+
+type localDeadCodeOptions struct {
+	Worktree         string
+	Scope            string
+	JSON             bool
+	Limit            int
+	Offset           int
+	ClosedWorld      bool
+	IncludeGenerated bool
+	GoTypeCheck      bool
 }
 
 type localMCPOptions struct {
@@ -61,8 +73,9 @@ type localMCPOptions struct {
 // Package-level injectable runners bound to *localgraph.Store for indexing and
 // the eshu-mcp stdio delegation bridge for MCP serving.
 var (
-	runLocalIndex = defaultRunLocalIndex
-	runLocalMCP   = defaultRunLocalMCP
+	runLocalIndex    = defaultRunLocalIndex
+	runLocalMCP      = defaultRunLocalMCP
+	runLocalDeadCode = defaultRunLocalDeadCode
 )
 
 func init() {
@@ -86,7 +99,23 @@ hook automation for single-machine and coding-agent workflows.
 	indexCmd.Flags().Bool("json", false, "Emit indexing statistics as JSON")
 	indexCmd.Flags().Bool("quiet", false, "Suppress non-error output")
 	indexCmd.Flags().String("scip", "", "Optional SCIP index file (index.scip) to ingest exact call/reference edges after indexing")
+	indexCmd.Flags().Bool("go-typecheck", false, "Run compiler-exact Go analysis (compiler_go edges, blockers, roots) after indexing")
 	localCmd.AddCommand(indexCmd)
+
+	deadCodeCmd := &cobra.Command{
+		Use:   "dead-code",
+		Short: "Evaluate per-scope exact dead code over the local SQLite code graph",
+		RunE:  execLocalDeadCode,
+	}
+	deadCodeCmd.Flags().String("worktree", "", "Git worktree or directory root to evaluate (defaults to current working directory)")
+	deadCodeCmd.Flags().String("scope", "", "Scope path prefix to certify and report (defaults to whole worktree)")
+	deadCodeCmd.Flags().Bool("json", false, "Emit the full dead-code report as JSON")
+	deadCodeCmd.Flags().Int("limit", 0, "Maximum dead and test-only candidates to return per list (0 means evaluator default)")
+	deadCodeCmd.Flags().Int("offset", 0, "Candidate page offset (any offset withholds exact truth)")
+	deadCodeCmd.Flags().Bool("closed-world", false, "Treat exported library symbols as dead-code candidates instead of public-API roots")
+	deadCodeCmd.Flags().Bool("include-generated", false, "Include generated Go files as dead-code candidates")
+	deadCodeCmd.Flags().Bool("go-typecheck", false, "Index and run compiler-exact Go analysis before evaluating")
+	localCmd.AddCommand(deadCodeCmd)
 
 	mcpCmd := &cobra.Command{
 		Use:   "mcp",
@@ -153,12 +182,66 @@ func execLocalIndex(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	goTypeCheck, err := cmd.Flags().GetBool("go-typecheck")
+	if err != nil {
+		return err
+	}
 	return runLocalIndex(cmd, localIndexOptions{
-		Worktree: strings.TrimSpace(worktree),
-		Full:     full,
-		JSON:     asJSON,
-		Quiet:    quiet,
-		SCIP:     strings.TrimSpace(scipPath),
+		Worktree:    strings.TrimSpace(worktree),
+		Full:        full,
+		JSON:        asJSON,
+		Quiet:       quiet,
+		SCIP:        strings.TrimSpace(scipPath),
+		GoTypeCheck: goTypeCheck,
+	})
+}
+
+func execLocalDeadCode(cmd *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("eshu local dead-code accepts flags only, got %d argument(s)", len(args))
+	}
+	flags := cmd.Flags()
+	worktree, err := flags.GetString("worktree")
+	if err != nil {
+		return err
+	}
+	scope, err := flags.GetString("scope")
+	if err != nil {
+		return err
+	}
+	asJSON, err := flags.GetBool("json")
+	if err != nil {
+		return err
+	}
+	limit, err := flags.GetInt("limit")
+	if err != nil {
+		return err
+	}
+	offset, err := flags.GetInt("offset")
+	if err != nil {
+		return err
+	}
+	closedWorld, err := flags.GetBool("closed-world")
+	if err != nil {
+		return err
+	}
+	includeGenerated, err := flags.GetBool("include-generated")
+	if err != nil {
+		return err
+	}
+	goTypeCheck, err := flags.GetBool("go-typecheck")
+	if err != nil {
+		return err
+	}
+	return runLocalDeadCode(cmd, localDeadCodeOptions{
+		Worktree:         strings.TrimSpace(worktree),
+		Scope:            strings.TrimSpace(scope),
+		JSON:             asJSON,
+		Limit:            limit,
+		Offset:           offset,
+		ClosedWorld:      closedWorld,
+		IncludeGenerated: includeGenerated,
+		GoTypeCheck:      goTypeCheck,
 	})
 }
 

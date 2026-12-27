@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package localgraph
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/localgraph/exactdeadcode"
+	"github.com/eshu-hq/eshu/go/internal/storage/localgraph/gotypecheck"
+)
+
+// generatedFilesMetaKey names the meta row holding JSON-encoded Go
+// generated-file paths recorded by the latest AnalyzeGo pass.
+func generatedFilesMetaKey(worktreeID string) string { return "generated_files:" + worktreeID }
+
+// requireIndexedWorktreeID returns the bound worktree id, hydrating it from
+// persisted worktree metadata when the store was reopened without identity.
+func (s *Store) requireIndexedWorktreeID(ctx context.Context, op string) (string, error) {
+	if err := s.hydrateWorktreeMetadata(ctx); err != nil {
+		return "", err
+	}
+	s.mu.RLock()
+	id := s.worktreeID
+	s.mu.RUnlock()
+	if id == "" {
+		return "", fmt.Errorf("localgraph store has no indexed worktree; run IndexWorktree before %s", op)
+	}
+	return id, nil
+}
+
+// EvaluateDeadCode loads files, file_exactness, nodes, edges, blockers,
+// symbol roots, and skipped files for the bound worktree into an
+// exactdeadcode.Snapshot and runs the fail-closed per-scope certifier.
+// Generated files are recovered from the recorded generated-files meta row
+// and go.generated_file roots.
+func (s *Store) EvaluateDeadCode(ctx context.Context, opts DeadCodeOptions) (exactdeadcode.Report, error) {
+	started := time.Now()
+	if err := ctx.Err(); err != nil {
+		return exactdeadcode.Report{}, fmt.Errorf("evaluate dead code context cancelled: %w", err)
+	}
+	if root := strings.TrimSpace(opts.WorktreeRoot); root != "" {
+		id, err := ResolveWorktreeIdentity(root)
+		if err != nil {
+			return exactdeadcode.Report{}, fmt.Errorf("resolve dead-code worktree identity: %w", err)
+		}
+		s.setWorktreeIdentity(id)
+	}
+	worktreeID, err := s.requireIndexedWorktreeID(ctx, "EvaluateDeadCode")
+	if err != nil {
+		return exactdeadcode.Report{}, err
+	}
+	snapshot, err := s.loadDeadCodeSnapshot(ctx, worktreeID)
+	if err != nil {
+		return exactdeadcode.Report{}, err
+	}
+	report := exactdeadcode.Evaluate(snapshot, opts.Options)
+
+	s.deadCode.evaluations.Add(1)
+	if report.Analysis.ExactnessCertified {
+		s.deadCode.exactReports.Add(1)
+	}
+	s.deadCode.deadReported.Add(int64(report.TotalDead))
+	s.logger.Info(
+		"localgraph.deadcode.evaluate",
+		"worktree_id", worktreeID,
+		"scope", report.ScopePrefix,
+		"truth_level", report.Truth.Level,
+		"exactness_certified", report.Analysis.ExactnessCertified,
+		"dead", report.TotalDead,
+		"test_only", report.TotalTestOnly,
+		"blockers", len(report.Analysis.ObservedBlockers),
+		"truncated", report.Truncated,
+		"duration_ms", time.Since(started).Milliseconds(),
+	)
+	return report, nil
+}
+
+// loadDeadCodeSnapshot projects normalized schema-v2 rows into the
+// transport-free exactdeadcode.Snapshot for one worktree.
+func (s *Store) loadDeadCodeSnapshot(ctx context.Context, worktreeID string) (exactdeadcode.Snapshot, error) {
+	snap := exactdeadcode.Snapshot{WorktreeID: worktreeID}
+	var err error
+	if snap.Roots, err = s.loadSymbolRoots(ctx, worktreeID); err != nil {
+		return exactdeadcode.Snapshot{}, err
+	}
+	generated, err := s.loadMetaStringList(ctx, generatedFilesMetaKey(worktreeID))
+	if err != nil {
+		return exactdeadcode.Snapshot{}, err
+	}
+	generatedSet := make(map[string]struct{}, len(generated))
+	for _, p := range generated {
+		generatedSet[p] = struct{}{}
+	}
+	for _, r := range snap.Roots {
+		if r.Kind == "go.generated_file" {
+			generatedSet[r.Path] = struct{}{}
+		}
+	}
+	if snap.Files, err = s.loadSnapshotFiles(ctx, worktreeID, generatedSet); err != nil {
+		return exactdeadcode.Snapshot{}, err
+	}
+	if snap.SkippedFiles, err = s.loadMetaStringList(ctx, skippedFilesMetaKey(worktreeID)); err != nil {
+		return exactdeadcode.Snapshot{}, err
+	}
+	if snap.Coverage, err = s.loadSnapshotCoverage(ctx, worktreeID); err != nil {
+		return exactdeadcode.Snapshot{}, err
+	}
+	if snap.Nodes, err = s.loadSnapshotNodes(ctx, worktreeID); err != nil {
+		return exactdeadcode.Snapshot{}, err
+	}
+	if snap.Edges, err = s.loadSnapshotEdges(ctx, worktreeID); err != nil {
+		return exactdeadcode.Snapshot{}, err
+	}
+	if snap.Blockers, err = s.loadSnapshotBlockers(ctx, worktreeID); err != nil {
+		return exactdeadcode.Snapshot{}, err
+	}
+	return snap, nil
+}
+
+// loadMetaStringList decodes a JSON string-array meta value; a missing or
+// malformed row yields an empty list. Malformed data fails safe for
+// skipped/generated lists because per-file coverage and blockers still
+// gate exactness independently.
+func (s *Store) loadMetaStringList(ctx context.Context, key string) ([]string, error) {
+	var raw string
+	err := s.reader.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, s.wrapDBErr("load meta list", err)
+	}
+	var out []string
+	if jsonErr := json.Unmarshal([]byte(raw), &out); jsonErr != nil {
+		return nil, nil
+	}
+	return out, nil
+}
+
+// loadSnapshotFiles projects files rows, marking generated and test files.
+func (s *Store) loadSnapshotFiles(ctx context.Context, worktreeID string, generatedSet map[string]struct{}) ([]exactdeadcode.FileRecord, error) {
+	rows, err := s.reader.QueryContext(ctx,
+		`SELECT path, content_hash, language, extractor FROM files WHERE worktree_id = ? ORDER BY path ASC`,
+		worktreeID)
+	if err != nil {
+		return nil, s.wrapDBErr("load snapshot files", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []exactdeadcode.FileRecord
+	for rows.Next() {
+		var f exactdeadcode.FileRecord
+		if scanErr := rows.Scan(&f.Path, &f.ContentHash, &f.Language, &f.Extractor); scanErr != nil {
+			return nil, s.wrapDBErr("scan snapshot file", scanErr)
+		}
+		_, f.IsGenerated = generatedSet[f.Path]
+		f.IsTest = strings.HasSuffix(f.Path, "_test.go")
+		out = append(out, f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.wrapDBErr("iterate snapshot files", err)
+	}
+	return out, nil
+}
+
+// loadSnapshotCoverage projects normalized file_exactness rows.
+func (s *Store) loadSnapshotCoverage(ctx context.Context, worktreeID string) ([]exactdeadcode.FileCoverage, error) {
+	rows, err := s.reader.QueryContext(ctx,
+		`SELECT path, coverage_method, content_hash FROM file_exactness WHERE worktree_id = ? ORDER BY path ASC`,
+		worktreeID)
+	if err != nil {
+		return nil, s.wrapDBErr("load snapshot coverage", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []exactdeadcode.FileCoverage
+	for rows.Next() {
+		var c exactdeadcode.FileCoverage
+		if scanErr := rows.Scan(&c.Path, &c.CoverageMethod, &c.ContentHash); scanErr != nil {
+			return nil, s.wrapDBErr("scan snapshot coverage", scanErr)
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.wrapDBErr("iterate snapshot coverage", err)
+	}
+	return out, nil
+}
+
+// loadSnapshotNodes projects indexed symbol nodes.
+func (s *Store) loadSnapshotNodes(ctx context.Context, worktreeID string) ([]exactdeadcode.NodeRecord, error) {
+	rows, err := s.reader.QueryContext(ctx,
+		`SELECT uid, path, name, qualified, kind, language, receiver, module_path, signature, exported, is_test, start_line, end_line
+		 FROM nodes WHERE worktree_id = ? ORDER BY path ASC, start_line ASC, uid ASC`,
+		worktreeID)
+	if err != nil {
+		return nil, s.wrapDBErr("load snapshot nodes", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []exactdeadcode.NodeRecord
+	for rows.Next() {
+		var n exactdeadcode.NodeRecord
+		var exported, isTest int
+		if scanErr := rows.Scan(&n.UID, &n.Path, &n.Name, &n.Qualified, &n.Kind, &n.Language,
+			&n.Receiver, &n.ModulePath, &n.Signature, &exported, &isTest, &n.StartLine, &n.EndLine); scanErr != nil {
+			return nil, s.wrapDBErr("scan snapshot node", scanErr)
+		}
+		n.Exported, n.IsTest = exported != 0, isTest != 0
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.wrapDBErr("iterate snapshot nodes", err)
+	}
+	return out, nil
+}
+
+// loadSnapshotEdges projects directed code edges in deterministic order.
+func (s *Store) loadSnapshotEdges(ctx context.Context, worktreeID string) ([]exactdeadcode.EdgeRecord, error) {
+	rows, err := s.reader.QueryContext(ctx,
+		`SELECT source_uid, target_uid, edge_kind, source_path, resolution_method, line
+		 FROM edges WHERE worktree_id = ? ORDER BY source_path ASC, line ASC, source_uid ASC, target_uid ASC, edge_kind ASC`,
+		worktreeID)
+	if err != nil {
+		return nil, s.wrapDBErr("load snapshot edges", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []exactdeadcode.EdgeRecord
+	for rows.Next() {
+		var e exactdeadcode.EdgeRecord
+		if scanErr := rows.Scan(&e.SourceUID, &e.TargetUID, &e.EdgeKind, &e.SourcePath, &e.ResolutionMethod, &e.Line); scanErr != nil {
+			return nil, s.wrapDBErr("scan snapshot edge", scanErr)
+		}
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.wrapDBErr("iterate snapshot edges", err)
+	}
+	return out, nil
+}
+
+// loadSnapshotBlockers projects exactness_blockers rows.
+func (s *Store) loadSnapshotBlockers(ctx context.Context, worktreeID string) ([]exactdeadcode.BlockerRecord, error) {
+	rows, err := s.reader.QueryContext(ctx,
+		`SELECT path, blocker_kind, line, detail FROM exactness_blockers
+		 WHERE worktree_id = ? ORDER BY path ASC, line ASC, blocker_kind ASC, detail ASC`,
+		worktreeID)
+	if err != nil {
+		return nil, s.wrapDBErr("load snapshot blockers", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []exactdeadcode.BlockerRecord
+	for rows.Next() {
+		var b exactdeadcode.BlockerRecord
+		if scanErr := rows.Scan(&b.Path, &b.Kind, &b.Line, &b.Detail); scanErr != nil {
+			return nil, s.wrapDBErr("scan snapshot blocker", scanErr)
+		}
+		out = append(out, b)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.wrapDBErr("iterate snapshot blockers", err)
+	}
+	return out, nil
+}
+
+// loadSymbolRoots projects persisted symbol_roots rows.
+func (s *Store) loadSymbolRoots(ctx context.Context, worktreeID string) ([]exactdeadcode.SymbolRootRecord, error) {
+	rows, err := s.reader.QueryContext(ctx,
+		`SELECT uid, path, root_category, root_kind, framework, detail FROM symbol_roots
+		 WHERE worktree_id = ? ORDER BY uid ASC, root_category ASC, root_kind ASC`,
+		worktreeID)
+	if err != nil {
+		return nil, s.wrapDBErr("load symbol roots", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []exactdeadcode.SymbolRootRecord
+	for rows.Next() {
+		var r exactdeadcode.SymbolRootRecord
+		if scanErr := rows.Scan(&r.UID, &r.Path, &r.Category, &r.Kind, &r.Framework, &r.Detail); scanErr != nil {
+			return nil, s.wrapDBErr("scan symbol root", scanErr)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.wrapDBErr("iterate symbol roots", err)
+	}
+	return out, nil
+}
+
+// insertGeneratedRootsTx marks every indexed symbol in generated Go files
+// as generated_and_tool_owned so dead-code evaluation can exclude them.
+func insertGeneratedRootsTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	worktreeID string,
+	generatedFresh []string,
+	nodesByPath map[string][]gotypecheck.NodeSpan,
+) error {
+	if len(generatedFresh) == 0 {
+		return nil
+	}
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT OR IGNORE INTO symbol_roots(worktree_id, uid, path, root_category, root_kind, framework, detail)
+		VALUES (?, ?, ?, ?, ?, '', '')
+	`)
+	if err != nil {
+		return fmt.Errorf("prepare insert generated root: %w", err)
+	}
+	defer func() {
+		_ = stmt.Close()
+	}()
+	for _, p := range generatedFresh {
+		for _, n := range nodesByPath[p] {
+			if _, err := stmt.ExecContext(
+				ctx, worktreeID, n.UID, p,
+				exactdeadcode.RootCategoryGeneratedAndToolOwned, "go.generated_file",
+			); err != nil {
+				return fmt.Errorf("insert generated root %q: %w", n.UID, err)
+			}
+		}
+	}
+	return nil
+}
+
+// upsertGeneratedFilesMetaTx replaces the generated-files record consumed
+// by EvaluateDeadCode when projecting FileRecord.IsGenerated.
+func upsertGeneratedFilesMetaTx(ctx context.Context, tx *sql.Tx, worktreeID string, paths []string) error {
+	if paths == nil {
+		paths = []string{}
+	}
+	encoded, err := json.Marshal(paths)
+	if err != nil {
+		return fmt.Errorf("marshal generated files: %w", err)
+	}
+	if _, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO meta(key, value) VALUES (?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		generatedFilesMetaKey(worktreeID), string(encoded),
+	); err != nil {
+		return fmt.Errorf("upsert generated files meta: %w", err)
+	}
+	return nil
+}

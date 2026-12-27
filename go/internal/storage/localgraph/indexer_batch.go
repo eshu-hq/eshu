@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 )
 
@@ -91,6 +92,7 @@ func (s *Store) applyIndexChanges(
 	changedModules []string,
 	workers int,
 	isColdOrFull bool,
+	skippedPaths []string,
 ) (incrementalTxResult, error) {
 	if len(changed) <= parseBatchSize {
 		parsed, counts, err := parseChangedFilesParallel(ctx, changed, workers)
@@ -103,7 +105,7 @@ func (s *Store) applyIndexChanges(
 			res, txErr = s.applyParsedSingleTx(
 				ctx, tx, id, headSHA, indexedAt, cleanTree,
 				deletedPaths, changed, parsed, changedModules,
-				counts, isColdOrFull,
+				counts, isColdOrFull, skippedPaths,
 			)
 			return txErr
 		})
@@ -112,7 +114,7 @@ func (s *Store) applyIndexChanges(
 
 	return s.applyMultiBatchIndex(
 		ctx, id, headSHA, indexedAt, cleanTree,
-		deletedPaths, changed, changedModules, workers, isColdOrFull,
+		deletedPaths, changed, changedModules, workers, isColdOrFull, skippedPaths,
 	)
 }
 
@@ -126,6 +128,7 @@ func (s *Store) applyMultiBatchIndex(
 	changedModules []string,
 	workers int,
 	isColdOrFull bool,
+	skippedPaths []string,
 ) (incrementalTxResult, error) {
 	changedPaths := make([]string, len(changed))
 	for i, f := range changed {
@@ -196,7 +199,7 @@ func (s *Store) applyMultiBatchIndex(
 	return s.finalizeMultiBatchTx(
 		ctx, id, headSHA, indexedAt, cleanTree,
 		deletedPaths, changedPaths, changedModules,
-		affectedNamesSet, priorEdgeCallers, totalCounts, isColdOrFull,
+		affectedNamesSet, priorEdgeCallers, totalCounts, isColdOrFull, skippedPaths,
 	)
 }
 
@@ -262,6 +265,7 @@ func (s *Store) finalizeMultiBatchTx(
 	affectedNamesSet, priorEdgeCallers map[string]struct{},
 	totalCounts extractorCounts,
 	isColdOrFull bool,
+	skippedPaths []string,
 ) (incrementalTxResult, error) {
 	var res incrementalTxResult
 	res.counts = totalCounts
@@ -307,10 +311,33 @@ func (s *Store) finalizeMultiBatchTx(
 		if err := upsertWorktreeInProgressTx(ctx, tx, id.WorktreeID, false); err != nil {
 			return s.wrapDBErr("clear worktree in-progress flag", err)
 		}
+		if err := upsertSkippedFilesTx(ctx, tx, id.WorktreeID, skippedPaths); err != nil {
+			return s.wrapDBErr("upsert skipped files", err)
+		}
 		return nil
 	})
 	if err != nil {
 		return incrementalTxResult{}, err
 	}
 	return res, nil
+}
+
+// mergeSortedPaths returns the sorted deduplicated union of two path lists.
+func mergeSortedPaths(a, b []string) []string {
+	if len(a) == 0 && len(b) == 0 {
+		return nil
+	}
+	set := make(map[string]struct{}, len(a)+len(b))
+	for _, p := range a {
+		set[p] = struct{}{}
+	}
+	for _, p := range b {
+		set[p] = struct{}{}
+	}
+	out := make([]string, 0, len(set))
+	for p := range set {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
 }

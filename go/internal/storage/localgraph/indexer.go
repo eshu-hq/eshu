@@ -84,7 +84,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 		workers = maxWorkersCap
 	}
 
-	discovered, skipped, err := discoverWorkspaceFiles(ctx, id.WorktreeRoot, maxFileBytes)
+	discovered, skipped, capSkippedPaths, err := discoverWorkspaceFiles(ctx, id.WorktreeRoot, maxFileBytes)
 	if err != nil {
 		return IndexStats{}, err
 	}
@@ -99,12 +99,15 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	}
 	effectiveFull := opts.Full || inProgress
 
-	changed, deleted, unchanged, hashSkipped, err := hashAndPartitionFiles(
+	changed, deleted, unchanged, hashSkipped, hashSkippedPaths, err := hashAndPartitionFiles(
 		ctx, discovered, existingStats, effectiveFull, workers, started,
 	)
 	if err != nil {
 		return IndexStats{}, err
 	}
+	// Only size-cap and hash/read skips count toward exactness: .gitignored
+	// files are intentionally excluded from skipped_files (Arbiter Fork 4).
+	skippedPaths := mergeSortedPaths(capSkippedPaths, hashSkippedPaths)
 	changedModules := computeChangedModules(discovered, existingStats)
 
 	headSHA := currentGitHeadSHA(ctx, id.WorktreeRoot)
@@ -120,7 +123,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	stats.FullRebuild = effectiveFull
 
 	if !inProgress && len(changed) == 0 && len(deleted) == 0 {
-		if err := s.touchWorktreeMetadata(ctx, id, headSHA, indexedAt, cleanTree); err != nil {
+		if err := s.touchWorktreeMetadata(ctx, id, headSHA, indexedAt, cleanTree, skippedPaths); err != nil {
 			return IndexStats{}, err
 		}
 		stats.NodesTotal, stats.EdgesTotal, err = s.countGraphTotals(ctx, id.WorktreeID)
@@ -130,12 +133,15 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 		stats.Duration = time.Since(started)
 		stats.DurationMS = stats.Duration.Milliseconds()
 		s.recordIndexMetrics(stats, extractorCounts{})
+		if err := s.maybeAnalyzeGoAfterIndex(ctx, id.WorktreeRoot, &stats, opts.GoTypeCheck); err != nil {
+			return IndexStats{}, err
+		}
 		return stats, nil
 	}
 
 	isColdOrFull := effectiveFull || len(existingStats) == 0
 	txRes, err := s.applyIndexChanges(
-		ctx, id, headSHA, indexedAt, cleanTree, deleted, changed, changedModules, workers, isColdOrFull,
+		ctx, id, headSHA, indexedAt, cleanTree, deleted, changed, changedModules, workers, isColdOrFull, skippedPaths,
 	)
 	if err != nil {
 		return IndexStats{}, err
@@ -171,18 +177,25 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 		"edges_total", stats.EdgesTotal,
 		"duration_ms", stats.DurationMS,
 	)
+	if err := s.maybeAnalyzeGoAfterIndex(ctx, id.WorktreeRoot, &stats, opts.GoTypeCheck); err != nil {
+		return IndexStats{}, err
+	}
 	return stats, nil
 }
 
+// discoverWorkspaceFiles walks the worktree and also returns the sorted
+// relative paths skipped for size-cap or stat failures (never .gitignored
+// paths) so exactness certification can fail closed on partial indexes.
 func discoverWorkspaceFiles(
 	ctx context.Context,
 	worktreeRoot string,
 	maxFileBytes int64,
-) ([]discoveredFile, int, error) {
+) ([]discoveredFile, int, []string, error) {
 	matcher := &gitignoreMatcher{}
 	matcher.addRules(loadGitignoreFile(worktreeRoot, ""))
 
 	var files []discoveredFile
+	var capSkipped []string
 	skipped := 0
 
 	walkErr := filepath.WalkDir(worktreeRoot, func(absPath string, d fs.DirEntry, err error) error {
@@ -221,6 +234,7 @@ func discoverWorkspaceFiles(
 		info, infoErr := d.Info()
 		if infoErr != nil || info.Size() > maxFileBytes {
 			skipped++
+			capSkipped = append(capSkipped, relPath)
 			return nil
 		}
 
@@ -235,15 +249,18 @@ func discoverWorkspaceFiles(
 		return nil
 	})
 	if walkErr != nil {
-		return nil, skipped, fmt.Errorf("walk worktree %q: %w", worktreeRoot, walkErr)
+		return nil, skipped, nil, fmt.Errorf("walk worktree %q: %w", worktreeRoot, walkErr)
 	}
 
 	sort.Slice(files, func(i, j int) bool {
 		return files[i].RelPath < files[j].RelPath
 	})
-	return files, skipped, nil
+	sort.Strings(capSkipped)
+	return files, skipped, capSkipped, nil
 }
 
+// hashAndPartitionFiles also reports paths whose hashing failed so the
+// caller can persist them as exactness-relevant skipped source files.
 func hashAndPartitionFiles(
 	ctx context.Context,
 	discovered []discoveredFile,
@@ -251,7 +268,7 @@ func hashAndPartitionFiles(
 	full bool,
 	workers int,
 	now time.Time,
-) (changed []discoveredFile, deleted []string, unchanged []string, hashSkipped int, err error) {
+) (changed []discoveredFile, deleted []string, unchanged []string, hashSkipped int, hashSkippedPaths []string, err error) {
 	seen := make(map[string]struct{}, len(discovered))
 	needHashIdx := make([]int, 0, len(discovered))
 
@@ -276,9 +293,10 @@ func hashAndPartitionFiles(
 		for pos, idx := range needHashIdx {
 			if hashErrs[pos] != nil {
 				if ctx.Err() != nil {
-					return nil, nil, nil, 0, fmt.Errorf("hash cancelled: %w", ctx.Err())
+					return nil, nil, nil, 0, nil, fmt.Errorf("hash cancelled: %w", ctx.Err())
 				}
 				hashSkipped++
+				hashSkippedPaths = append(hashSkippedPaths, discovered[idx].RelPath)
 				continue
 			}
 			f := discovered[idx]
@@ -299,7 +317,8 @@ func hashAndPartitionFiles(
 	}
 	sort.Strings(deleted)
 	sort.Strings(unchanged)
-	return changed, deleted, unchanged, hashSkipped, nil
+	sort.Strings(hashSkippedPaths)
+	return changed, deleted, unchanged, hashSkipped, hashSkippedPaths, nil
 }
 
 func computeChangedModules(
@@ -426,6 +445,7 @@ func (s *Store) touchWorktreeMetadata(
 	id WorktreeIdentity,
 	headSHA, indexedAt string,
 	cleanTree bool,
+	skippedPaths []string,
 ) error {
 	return s.runWriteTxWithRetry(ctx, "touch worktree tx", func(tx *sql.Tx) error {
 		if err := upsertWorktreeRowTx(ctx, tx, id, headSHA, indexedAt); err != nil {
@@ -433,6 +453,9 @@ func (s *Store) touchWorktreeMetadata(
 		}
 		if err := upsertWorktreeCleanFlagTx(ctx, tx, id.WorktreeID, cleanTree); err != nil {
 			return s.wrapDBErr("upsert worktree clean flag", err)
+		}
+		if err := upsertSkippedFilesTx(ctx, tx, id.WorktreeID, skippedPaths); err != nil {
+			return s.wrapDBErr("upsert skipped files", err)
 		}
 		return nil
 	})
