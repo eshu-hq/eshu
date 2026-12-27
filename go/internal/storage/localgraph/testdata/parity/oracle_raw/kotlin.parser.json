@@ -1,0 +1,132 @@
+{
+  "language": "kotlin",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "eb87d434142a41db46c6a222eef35eb1f380e5d8",
+  "fixtures": [
+    {
+      "fixture": "Sample.kt",
+      "fixture_sha256": "cfcf24187bd4a6fb38bbe5c6e0f28010b3a10d2a23033177dfa8f679ee2be191",
+      "buckets": {
+        "classes": [
+          {
+            "declaration_kind": "enum",
+            "end_line": 23,
+            "lang": "kotlin",
+            "line_number": 20,
+            "name": "Mode"
+          },
+          {
+            "declaration_kind": "object",
+            "end_line": 29,
+            "lang": "kotlin",
+            "line_number": 25,
+            "name": "Defaults"
+          },
+          {
+            "dead_code_root_kinds": [
+              "kotlin.spring_component_class"
+            ],
+            "declaration_kind": "class",
+            "end_line": 59,
+            "lang": "kotlin",
+            "line_number": 41,
+            "name": "OrderProcessor"
+          }
+        ],
+        "functions": [
+          {
+            "class_context": "Processor",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "kotlin.interface_method"
+            ],
+            "decorators": [],
+            "end_line": 17,
+            "lang": "kotlin",
+            "line_number": 17,
+            "name": "process"
+          },
+          {
+            "class_context": "Defaults",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 28,
+            "lang": "kotlin",
+            "line_number": 26,
+            "name": "defaultSeed"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 39,
+            "lang": "kotlin",
+            "line_number": 31,
+            "name": "topCompute"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 37,
+            "lang": "kotlin",
+            "line_number": 35,
+            "name": "nestedAdjust"
+          },
+          {
+            "class_context": "OrderProcessor",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "kotlin.override_method",
+              "kotlin.interface_implementation_method"
+            ],
+            "decorators": [],
+            "end_line": 45,
+            "lang": "kotlin",
+            "line_number": 43,
+            "name": "process"
+          },
+          {
+            "class_context": "OrderProcessor",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 49,
+            "lang": "kotlin",
+            "line_number": 47,
+            "name": "topCompute"
+          },
+          {
+            "class_context": "OrderProcessor",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 53,
+            "lang": "kotlin",
+            "line_number": 51,
+            "name": "secretScale"
+          },
+          {
+            "class_context": "OrderProcessor",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "kotlin.junit_test_method"
+            ],
+            "decorators": [],
+            "end_line": 58,
+            "lang": "kotlin",
+            "line_number": 55,
+            "name": "verifyProcess"
+          }
+        ],
+        "interfaces": [
+          {
+            "dead_code_root_kinds": [
+              "kotlin.interface_type"
+            ],
+            "end_line": 18,
+            "lang": "kotlin",
+            "line_number": 16,
+            "name": "Processor"
+          }
+        ]
+      }
+    }
+  ]
+}

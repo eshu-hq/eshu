@@ -1,0 +1,96 @@
+{
+  "language": "javascript",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "eb87d434142a41db46c6a222eef35eb1f380e5d8",
+  "fixtures": [
+    {
+      "fixture": "sample.js",
+      "fixture_sha256": "fcb41159b9df14fdc19fc02354ca92942bea5cbec0c6e9db7c2d066c896943af",
+      "buckets": {
+        "classes": [
+          {
+            "end_line": 34,
+            "lang": "javascript",
+            "line_number": 30,
+            "name": "BaseRunner"
+          },
+          {
+            "end_line": 44,
+            "lang": "javascript",
+            "line_number": 36,
+            "name": "JobRunner"
+          }
+        ],
+        "functions": [
+          {
+            "decorators": [],
+            "end_line": 19,
+            "lang": "javascript",
+            "line_number": 11,
+            "name": "transformList",
+            "parameter_count": 2,
+            "type_parameters": []
+          },
+          {
+            "decorators": [],
+            "enclosing_function": "transformList",
+            "end_line": 17,
+            "lang": "javascript",
+            "line_number": 15,
+            "name": "innerScale",
+            "parameter_count": 1,
+            "type_parameters": []
+          },
+          {
+            "decorators": [],
+            "end_line": 23,
+            "lang": "javascript",
+            "line_number": 21,
+            "name": "localHelper",
+            "parameter_count": 1,
+            "type_parameters": []
+          },
+          {
+            "decorators": [],
+            "end_line": 28,
+            "lang": "javascript",
+            "line_number": 25,
+            "name": "formatTag",
+            "parameter_count": 2,
+            "type_parameters": []
+          },
+          {
+            "class_context": "BaseRunner",
+            "decorators": [],
+            "end_line": 33,
+            "lang": "javascript",
+            "line_number": 31,
+            "name": "run",
+            "parameter_count": 1,
+            "type_parameters": []
+          },
+          {
+            "class_context": "JobRunner",
+            "decorators": [],
+            "end_line": 39,
+            "lang": "javascript",
+            "line_number": 37,
+            "name": "transformList",
+            "parameter_count": 1,
+            "type_parameters": []
+          },
+          {
+            "class_context": "JobRunner",
+            "decorators": [],
+            "end_line": 43,
+            "lang": "javascript",
+            "line_number": 41,
+            "name": "_privateStep",
+            "parameter_count": 1,
+            "type_parameters": []
+          }
+        ]
+      }
+    }
+  ]
+}

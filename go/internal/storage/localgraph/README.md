@@ -59,8 +59,12 @@ file counts, `SQLITE_BUSY` retries, extractor counts, and SCIP import counters).
   oracle recorded in `testdata/parity/*.golden.json` (all 12 non-Go tree-sitter
   languages following `eshu-hq/eshu-parser#4`: `c`, `cpp`, `csharp`, `java`,
   `javascript`, `kotlin`, `php`, `python`, `ruby`, `rust`, `swift`, and
-  `typescript` including `.tsx`). Any language outside the proven set stays out
-  of the allowlist.
+  `typescript` including `.tsx`). Raw `eshu-parser` payloads
+  (`testdata/parity/oracle_raw/*.parser.json`) and SHA-256 digests
+  (`testdata/parity/oracle_provenance.json`) are reproducibly generated and
+  verified by `scripts/resnapshot-localgraph-parity-oracle.sh` and pinned in
+  `TestParityOracleRawPayloadsMatchGoldensAndProvenance`. Any language outside
+  the proven set stays out of the allowlist.
 - `Store.IngestSCIP` enforces bounded reads (`MaxBytes`, default 128 MiB),
   rejects path-traversal `RelativePath` entries, decodes SCIP protobuf wire
   payloads via `google.golang.org/protobuf/encoding/protowire` and parses SCIP

@@ -1,0 +1,132 @@
+{
+  "language": "ruby",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "eb87d434142a41db46c6a222eef35eb1f380e5d8",
+  "fixtures": [
+    {
+      "fixture": "sample.rb",
+      "fixture_sha256": "b988458e496baeb369c7f2f1e702eebf77bb9287fcfeea180721cee0df947cd1",
+      "buckets": {
+        "classes": [
+          {
+            "end_line": 30,
+            "lang": "ruby",
+            "line_number": 26,
+            "name": "BaseWorker",
+            "qualified_name": "BaseWorker",
+            "type": "class"
+          },
+          {
+            "bases": [
+              "BaseWorker"
+            ],
+            "end_line": 44,
+            "lang": "ruby",
+            "line_number": 32,
+            "name": "JobWorker",
+            "qualified_bases": [
+              "BaseWorker"
+            ],
+            "qualified_name": "JobWorker",
+            "type": "class"
+          }
+        ],
+        "functions": [
+          {
+            "args": [
+              "name",
+              "suffix"
+            ],
+            "context": "Helpers",
+            "context_type": "module",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 23,
+            "lang": "ruby",
+            "line_number": 18,
+            "name": "format_item",
+            "type": "instance"
+          },
+          {
+            "args": [
+              "val"
+            ],
+            "class_context": "BaseWorker",
+            "context": "BaseWorker",
+            "context_type": "class",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 29,
+            "lang": "ruby",
+            "line_number": 27,
+            "name": "execute",
+            "type": "instance"
+          },
+          {
+            "args": [
+              "val"
+            ],
+            "class_context": "JobWorker",
+            "context": "JobWorker",
+            "context_type": "class",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 35,
+            "lang": "ruby",
+            "line_number": 33,
+            "name": "execute",
+            "type": "instance"
+          },
+          {
+            "args": [
+              "val"
+            ],
+            "class_context": "JobWorker",
+            "context": "JobWorker",
+            "context_type": "class",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 39,
+            "lang": "ruby",
+            "line_number": 37,
+            "name": "_internal_step",
+            "type": "instance"
+          },
+          {
+            "args": [],
+            "class_context": "JobWorker",
+            "context": "JobWorker",
+            "context_type": "class",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 43,
+            "lang": "ruby",
+            "line_number": 41,
+            "name": "build_default",
+            "type": "singleton"
+          },
+          {
+            "args": [
+              "x"
+            ],
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 48,
+            "lang": "ruby",
+            "line_number": 46,
+            "name": "top_level_dispatch",
+            "type": "instance"
+          }
+        ],
+        "modules": [
+          {
+            "end_line": 24,
+            "lang": "ruby",
+            "line_number": 17,
+            "name": "Helpers"
+          }
+        ]
+      }
+    }
+  ]
+}

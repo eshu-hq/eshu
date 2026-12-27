@@ -1,0 +1,106 @@
+{
+  "language": "python",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "eb87d434142a41db46c6a222eef35eb1f380e5d8",
+  "fixtures": [
+    {
+      "fixture": "sample.py",
+      "fixture_sha256": "661029c7636c7dd44d00d0fbe3af4989c1878aefc628a7a4e6e27d340ae11b28",
+      "buckets": {
+        "classes": [
+          {
+            "end_line": 32,
+            "lang": "python",
+            "line_number": 31,
+            "name": "BaseModel"
+          },
+          {
+            "bases": [
+              "BaseModel"
+            ],
+            "dead_code_root_kinds": [
+              "python.dataclass_model"
+            ],
+            "decorators": [
+              "@dataclass"
+            ],
+            "end_line": 42,
+            "lang": "python",
+            "line_number": 36,
+            "name": "Scorer"
+          }
+        ],
+        "functions": [
+          {
+            "args": [
+              "weight"
+            ],
+            "async": false,
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 20,
+            "lang": "python",
+            "line_number": 13,
+            "name": "compute_score"
+          },
+          {
+            "args": [],
+            "async": false,
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 18,
+            "lang": "python",
+            "line_number": 17,
+            "name": "inner_clamp"
+          },
+          {
+            "args": [],
+            "async": false,
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 24,
+            "lang": "python",
+            "line_number": 23,
+            "name": "_private_helper"
+          },
+          {
+            "args": [],
+            "async": false,
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 28,
+            "lang": "python",
+            "line_number": 27,
+            "name": "test_compute_score"
+          },
+          {
+            "args": [],
+            "async": false,
+            "class_context": "Scorer",
+            "cyclomatic_complexity": 1,
+            "decorators": [
+              "@staticmethod"
+            ],
+            "end_line": 39,
+            "lang": "python",
+            "line_number": 38,
+            "name": "compute_score"
+          },
+          {
+            "args": [
+              "self"
+            ],
+            "async": false,
+            "class_context": "Scorer",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 42,
+            "lang": "python",
+            "line_number": 41,
+            "name": "_internal_reset"
+          }
+        ]
+      }
+    }
+  ]
+}

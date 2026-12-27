@@ -1,0 +1,155 @@
+{
+  "language": "rust",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "eb87d434142a41db46c6a222eef35eb1f380e5d8",
+  "fixtures": [
+    {
+      "fixture": "sample.rs",
+      "fixture_sha256": "f30c34bf299962546ce5d38140b95fd994cd67ad349310a8e65a09c607e823f6",
+      "buckets": {
+        "classes": [
+          {
+            "dead_code_root_kinds": [
+              "rust.public_api_item"
+            ],
+            "declaration_kind": "enum",
+            "end_line": 18,
+            "lang": "rust",
+            "line_number": 15,
+            "name": "Status",
+            "visibility": "pub"
+          },
+          {
+            "attribute_paths": [
+              "derive"
+            ],
+            "dead_code_root_kinds": [
+              "rust.public_api_item"
+            ],
+            "declaration_kind": "struct",
+            "decorators": [
+              "#[derive(Debug)]"
+            ],
+            "derives": [
+              "Debug"
+            ],
+            "end_line": 23,
+            "lang": "rust",
+            "line_number": 21,
+            "name": "Engine",
+            "type_parameters": [
+              "T"
+            ],
+            "visibility": "pub"
+          }
+        ],
+        "functions": [
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 10,
+            "lang": "rust",
+            "line_number": 10,
+            "name": "run",
+            "trait_context": "Runnable"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "rust.public_api_item"
+            ],
+            "decorators": [],
+            "end_line": 35,
+            "lang": "rust",
+            "line_number": 25,
+            "name": "compute_metric",
+            "type_parameters": [
+              "T"
+            ],
+            "visibility": "pub"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 31,
+            "lang": "rust",
+            "line_number": 29,
+            "name": "inner_step"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 39,
+            "lang": "rust",
+            "line_number": 37,
+            "name": "private_helper"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "rust.public_api_item"
+            ],
+            "decorators": [],
+            "end_line": 44,
+            "impl_context": "Engine",
+            "impl_kind": "inherent_impl",
+            "lang": "rust",
+            "line_number": 42,
+            "name": "compute_metric",
+            "visibility": "pub"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 48,
+            "impl_context": "Engine",
+            "impl_kind": "inherent_impl",
+            "lang": "rust",
+            "line_number": 46,
+            "name": "internal_tick"
+          },
+          {
+            "attribute_paths": [
+              "test"
+            ],
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "rust.test_function"
+            ],
+            "decorators": [
+              "#[test]"
+            ],
+            "end_line": 54,
+            "lang": "rust",
+            "line_number": 52,
+            "name": "test_engine_metric"
+          }
+        ],
+        "traits": [
+          {
+            "dead_code_root_kinds": [
+              "rust.public_api_item"
+            ],
+            "end_line": 11,
+            "lang": "rust",
+            "line_number": 9,
+            "name": "Runnable",
+            "visibility": "pub"
+          }
+        ],
+        "type_aliases": [
+          {
+            "dead_code_root_kinds": [
+              "rust.public_api_item"
+            ],
+            "end_line": 13,
+            "lang": "rust",
+            "line_number": 13,
+            "name": "WorkerId",
+            "visibility": "pub"
+          }
+        ]
+      }
+    }
+  ]
+}

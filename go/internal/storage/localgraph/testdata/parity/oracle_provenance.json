@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "eb87d434142a41db46c6a222eef35eb1f380e5d8",
+  "languages": [
+    {
+      "language": "c",
+      "raw_sha256": "698c096e9fabdad92622adb386ad42847d39a07d79020e428d69c87c8c045293",
+      "golden_sha256": "907112007a0fe01009be087f00957a5cc0b904e50aca75f73f44e892c15a8b4c"
+    },
+    {
+      "language": "cpp",
+      "raw_sha256": "71b62f0b854d7571caab15c19977a4150c080dae8203ffea8914a1ba03933c3f",
+      "golden_sha256": "e27d38899de9f20f99200de11e8b9177ad852e8be4a745aa0a90293f952a8bdb"
+    },
+    {
+      "language": "csharp",
+      "raw_sha256": "cf68d3ddf17e7ba6893fa01723d6c30dec65f235920786ce666587613fdfd404",
+      "golden_sha256": "dff585709ccd33197bffc020479538dbea1837650ed13621f1eca400e760e21e"
+    },
+    {
+      "language": "java",
+      "raw_sha256": "0b09ee6d4ca821a37b42d13f7352ff4edb8e1ab9c9332bdd2ccf687aaf6d3179",
+      "golden_sha256": "1895cd81aefc0cba1287f391cba8f8a45704fe8084d7c5abc6bda925298dfc37"
+    },
+    {
+      "language": "javascript",
+      "raw_sha256": "3bc994af6dc7bcf207330dfeb848ae393875e81098a08a88187e77a444c04165",
+      "golden_sha256": "ae187d8a560d6b67b38f64beab2e268110f8c766bd0fed5fe0ff025df650e67b"
+    },
+    {
+      "language": "kotlin",
+      "raw_sha256": "24304845315b367fc597d6b08db9bcc45921892bd1cbc174a2cd52559fb6f176",
+      "golden_sha256": "5dc7af0986b51c1f7667dc14c283ff37d3a5b90800e09bc470450c3eba023b53"
+    },
+    {
+      "language": "php",
+      "raw_sha256": "4a680eda83be86f94fa18543814a48d77d585360738a35347cda70e8e4ca69b5",
+      "golden_sha256": "5529f113d51ce3352bd70cbb79ff268d3510e256083daefc0c91fb800f02fa76"
+    },
+    {
+      "language": "python",
+      "raw_sha256": "c35cc1508f2260e6cb2d9e4cb28d6ba175d7aec0fd9a88599b69bc473f470d38",
+      "golden_sha256": "f493aa2564c9be64fdeb7763d120ae146c72ba0ba1378d5d162100496041f86a"
+    },
+    {
+      "language": "ruby",
+      "raw_sha256": "361a752d3718c8997852d03e11dc8b3d1f616a4a2ad5d3d849241e6f3fa67f56",
+      "golden_sha256": "1082da4648e3b9d229b7f0fefcb9e7a37f86581c0a5947261539f4e5abfd51fb"
+    },
+    {
+      "language": "rust",
+      "raw_sha256": "2aece52b5a5da87a3d3472ed7d4f4136c10df3b7e0b93d818be6c853af3e2580",
+      "golden_sha256": "01528b4ef73a592f01a928cd91f2eeffdc2e6c7ec6beb412dcb13c85a7719e32"
+    },
+    {
+      "language": "swift",
+      "raw_sha256": "164ace4437a4f41c748523088e3dd503c33f21c51df6ef57ea9371cac4eef6d9",
+      "golden_sha256": "64b9ad363a00407b55a0069fab60f6c931e586a5f1f0b3201f9d741a42a3eef9"
+    },
+    {
+      "language": "typescript",
+      "raw_sha256": "aa0a24b6c7e3b807a1162d822be569445788de17f4c497be8772042c9e645373",
+      "golden_sha256": "bd714e40828c8109834402c67bc3e26fcb9d280f2487812a6c0da2813b3cf3f7"
+    }
+  ]
+}

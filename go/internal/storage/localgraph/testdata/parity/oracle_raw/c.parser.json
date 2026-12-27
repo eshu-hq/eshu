@@ -1,0 +1,64 @@
+{
+  "language": "c",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "eb87d434142a41db46c6a222eef35eb1f380e5d8",
+  "fixtures": [
+    {
+      "fixture": "sample.c",
+      "fixture_sha256": "8c7f963ae48321484e95bd16bc6207d68c1862f973de0fe8044dea227528189d",
+      "buckets": {
+        "enums": [
+          {
+            "end_line": 17,
+            "lang": "c",
+            "line_number": 14,
+            "name": "Color"
+          }
+        ],
+        "functions": [
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 28,
+            "lang": "c",
+            "line_number": 26,
+            "name": "internal_scale"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 36,
+            "lang": "c",
+            "line_number": 30,
+            "name": "compute_distance"
+          }
+        ],
+        "structs": [
+          {
+            "end_line": 12,
+            "lang": "c",
+            "line_number": 9,
+            "name": "Point"
+          }
+        ],
+        "typedefs": [
+          {
+            "end_line": 24,
+            "lang": "c",
+            "line_number": 24,
+            "name": "MetricId",
+            "type": "int"
+          }
+        ],
+        "unions": [
+          {
+            "end_line": 22,
+            "lang": "c",
+            "line_number": 19,
+            "name": "Payload"
+          }
+        ]
+      }
+    }
+  ]
+}

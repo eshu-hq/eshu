@@ -1,0 +1,101 @@
+{
+  "language": "cpp",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "eb87d434142a41db46c6a222eef35eb1f380e5d8",
+  "fixtures": [
+    {
+      "fixture": "sample.cpp",
+      "fixture_sha256": "9776a334be560c72468c65572e9707b518645cd4678eafcd26e78eddf8b454e7",
+      "buckets": {
+        "classes": [
+          {
+            "end_line": 27,
+            "lang": "cpp",
+            "line_number": 22,
+            "name": "BaseCalc"
+          },
+          {
+            "end_line": 43,
+            "lang": "cpp",
+            "line_number": 29,
+            "name": "FastCalc"
+          }
+        ],
+        "enums": [
+          {
+            "end_line": 18,
+            "lang": "cpp",
+            "line_number": 15,
+            "name": "State"
+          }
+        ],
+        "functions": [
+          {
+            "class_context": "BaseCalc",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "cpp.virtual_method"
+            ],
+            "decorators": [],
+            "end_line": 26,
+            "lang": "cpp",
+            "line_number": 24,
+            "name": "compute"
+          },
+          {
+            "class_context": "FastCalc",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 35,
+            "lang": "cpp",
+            "line_number": 31,
+            "name": "compute"
+          },
+          {
+            "class_context": "FastCalc",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 42,
+            "lang": "cpp",
+            "line_number": 40,
+            "name": "internalStep"
+          },
+          {
+            "class_context": "FastCalc",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 47,
+            "lang": "cpp",
+            "line_number": 45,
+            "name": "outOfLine"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 54,
+            "lang": "cpp",
+            "line_number": 49,
+            "name": "top_level_compute"
+          }
+        ],
+        "structs": [
+          {
+            "end_line": 13,
+            "lang": "cpp",
+            "line_number": 11,
+            "name": "Metric"
+          }
+        ],
+        "typedefs": [
+          {
+            "end_line": 20,
+            "lang": "cpp",
+            "line_number": 20,
+            "name": "CounterId",
+            "type": "int"
+          }
+        ]
+      }
+    }
+  ]
+}
