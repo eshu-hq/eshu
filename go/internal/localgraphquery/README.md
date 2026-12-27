@@ -45,11 +45,22 @@ logger is configured via `WithLogger`.
 
 ## Gotchas / invariants
 
-- Never imports `net` or `net/http` (enforced by `no_http_test.go`).
+- Never imports `net` or `net/http` (enforced by `no_http_test.go`), and never
+  directly imports `tree-sitter` or `go/internal/parser`.
 - Never emits `truth.backend`; reports `"store": "sqlite"` in payload metadata.
 - Never emits `truth.basis = "authoritative_graph"`.
-- `find_symbol` emits `truth.level = "exact"` only when `WithGoASTExactProven(true)`,
-  all returned rows are `go_ast`, and freshness is `fresh`.
+- Extractor truth semantics:
+  - `go_ast`-only or `tree_sitter`-only (or mixed `go_ast` + `tree_sitter`)
+    rows emit `truth.basis = "semantic_facts"`; mixed semantic + `lexical` rows
+    emit `truth.basis = "hybrid"`; `lexical`-only rows emit
+    `truth.basis = "content_index"`.
+  - `find_symbol` emits `truth.level = "exact"` only when
+    `WithGoASTExactProven(true)`, all effective evidence is strictly `go_ast`
+    (never `tree_sitter` or mixed `go_ast` + `tree_sitter`), and freshness is
+    `fresh`.
+  - `truth.reason` reflects the exact extractor evidence (`pure-Go go/ast`,
+    `tree-sitter AST`, `lexical extractor`, or their explicit combination) and
+    never attributes `tree_sitter` rows to `pure-Go go/ast`.
 - `find_dead_code` never exceeds `truth.level = "derived"` and always lists
   static-analysis blind spots (`reflection, interface satisfaction, exported API,
   build tags, generated code`) in `truth.reason`.

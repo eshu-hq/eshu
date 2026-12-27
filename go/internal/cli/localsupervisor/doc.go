@@ -36,7 +36,9 @@
 // local_authoritative additionally resets per-run state, starts the graph
 // backend, applies the graph schema, and runs the reducer plus two one-shot
 // finalizers that wait for the first queue drain (deferred content-search
-// indexes and IaC reachability materialization).
+// indexes, which count expected projectors via the stdlib-only
+// internal/fsrepodiscovery package so localsupervisor stays decoupled from
+// internal/collector, and IaC reachability materialization).
 //
 // The graph backend runs either as a child process or in-process. The
 // in-process runtime is linked in only under the nolocalllm build tag; a plain

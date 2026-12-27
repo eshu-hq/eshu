@@ -12,6 +12,14 @@ This page defines Eshu's local performance envelope, scale-lab SLO targets (`spe
 
 ### Zero-Docker SQLite Local Code-Graph Dogfood Measurements
 
+Measured on Apple M4 Pro (`darwin/arm64`, `github.com/ncruces/go-sqlite3` v0.35.6, WAL + 32 MiB page cache) comparing `CGO_ENABLED=0` (pure-Go lexical extractor) vs `CGO_ENABLED=1` (direct `go-tree-sitter` AST extractor across 12 non-Go languages + TSX):
+
+| Corpus | `CGO_ENABLED=0` (Lexical) | `CGO_ENABLED=1` (Tree-Sitter AST) | Notes |
+| --- | --- | --- | --- |
+| `apps/console` (`1,563` TS/TSX/JS files) | `8,008` nodes / `10,506` edges / `699ms` / `98.8 MiB` RSS | `8,441` nodes (`+5.4%`) / `16,217` edges (`+54.4%`) / `1,101ms` / `101.0 MiB` RSS (`+2.2 MiB`) | Direct AST extraction increases TS/TSX/JS edge recall by `+54.4%` with `+2.2 MiB` RSS |
+| `tests/fixtures/ecosystems` (`224` multi-language files) | `902` nodes / `253` edges / `145ms` / `25.3 MiB` peak footprint | `990` nodes (`+9.8%`) / `281` edges (`+11.1%`) / `157ms` / `24.9 MiB` peak footprint | Multi-language AST extraction with bounded parser free-lists |
+| Tier 1 (`eshu/go/internal/storage`, `4,943` files) | Cold `7,283ms`, 1-file incremental `455ms` | Cold `7,350ms`, 1-file incremental `490ms` | Meets `<500ms` 1-file incremental target; `get_callers` p95 `95ms`, `find_dead_code` p95 `78ms` |
+
 Measured on Apple M4 Pro (`darwin/arm64`, `CGO_ENABLED=0`, `github.com/ncruces/go-sqlite3` v0.35.6, WAL + 32 MiB page cache, 10 query iterations per tool, OS memory via `/usr/bin/time -l`):
 
 | Tier & Input | Files / Nodes / Edges | Cold Index | 1-File Incremental | Peak Memory / Max RSS |

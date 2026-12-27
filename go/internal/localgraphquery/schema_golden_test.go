@@ -100,6 +100,58 @@ func TestLiveResponsesConformToSchemaGoldens(t *testing.T) {
 		t.Fatalf("GetRepoMap: %v", err)
 	}
 	assertEnvelopeRequiredFields(t, "get_repo_map.schema.json", rmEnv)
+
+	// Validate tree_sitter payloads against both golden schemas as well.
+	tsReader := newDefaultMockReader()
+	tsReader.status.Extractors = []string{localgraph.ExtractorTreeSitter}
+	tsReader.byFileRanges["web/app.ts"] = []localgraph.SymbolRecord{
+		{UID: "sym:web/app.ts:render", Path: "web/app.ts", Name: "render", Qualified: "web.render", Kind: "function", Language: "typescript", Extractor: localgraph.ExtractorTreeSitter, StartLine: 1, EndLine: 10},
+	}
+	tsReader.hubs = []localgraph.HubRecord{
+		{
+			Symbol:   localgraph.SymbolRecord{UID: "sym:web/app.ts:render", Path: "web/app.ts", Name: "render", Qualified: "web.render", Kind: "function", Language: "typescript", Extractor: localgraph.ExtractorTreeSitter, StartLine: 1, EndLine: 10},
+			InDegree: 4,
+			OutCount: 1,
+		},
+	}
+	tsSvc := NewService(tsReader, WithClock(fixedClock()), WithGitRunner(func(_ context.Context, _ string, _ ...string) ([]byte, error) {
+		return []byte("diff --git a/web/app.ts b/web/app.ts\n--- a/web/app.ts\n+++ b/web/app.ts\n@@ -2,1 +2,2 @@\n+x\n"), nil
+	}))
+	tsDC, err := tsSvc.DetectChanges(context.Background(), DetectChangesRequest{})
+	if err != nil {
+		t.Fatalf("DetectChanges (tree_sitter): %v", err)
+	}
+	assertEnvelopeRequiredFields(t, "detect_changes.schema.json", tsDC)
+	assertSymbolExtractorAllowed(t, "detect_changes.schema.json", "symbol_record", localgraph.ExtractorTreeSitter)
+
+	tsRM, err := tsSvc.GetRepoMap(context.Background(), RepoMapRequest{})
+	if err != nil {
+		t.Fatalf("GetRepoMap (tree_sitter): %v", err)
+	}
+	assertEnvelopeRequiredFields(t, "get_repo_map.schema.json", tsRM)
+	assertSymbolExtractorAllowed(t, "get_repo_map.schema.json", "repo_map_hub", localgraph.ExtractorTreeSitter)
+}
+
+func assertSymbolExtractorAllowed(t *testing.T, schemaFile, defName, extractor string) {
+	t.Helper()
+	rawSchema, err := os.ReadFile(filepath.Join("testdata", schemaFile))
+	if err != nil {
+		t.Fatalf("read %s: %v", schemaFile, err)
+	}
+	var schema map[string]any
+	if err := json.Unmarshal(rawSchema, &schema); err != nil {
+		t.Fatalf("unmarshal %s: %v", schemaFile, err)
+	}
+	defs := schema["$defs"].(map[string]any)
+	objDef := defs[defName].(map[string]any)
+	props := objDef["properties"].(map[string]any)
+	extProp := props["extractor"].(map[string]any)
+	for _, v := range asAnySlice(extProp["enum"]) {
+		if v == extractor {
+			return
+		}
+	}
+	t.Errorf("%s#/$defs/%s extractor enum missing %q", schemaFile, defName, extractor)
 }
 
 func assertSchemaPropsMatchStruct(t *testing.T, label string, rawDef any, typ reflect.Type) {

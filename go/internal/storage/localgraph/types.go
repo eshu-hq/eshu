@@ -15,8 +15,9 @@ const SchemaVersion = 1
 
 // Extractor constants identify how facts for a file or symbol were produced.
 const (
-	ExtractorGoAST   = "go_ast"
-	ExtractorLexical = "lexical"
+	ExtractorGoAST      = "go_ast"
+	ExtractorTreeSitter = "tree_sitter"
+	ExtractorLexical    = "lexical"
 )
 
 // Edge kind constants represent structural relationships stored in localgraph.
@@ -166,14 +167,15 @@ type FreshnessReport struct {
 
 // StoreMetrics holds operator telemetry counters for a Store instance.
 type StoreMetrics struct {
-	IndexRuns    int64 `json:"index_runs"`
-	FilesIndexed int64 `json:"files_indexed"`
-	FilesSkipped int64 `json:"files_skipped"`
-	FilesDeleted int64 `json:"files_deleted"`
-	BusyRetries  int64 `json:"busy_retries"`
-	LastIndexMS  int64 `json:"last_index_ms"`
-	GoASTFiles   int64 `json:"go_ast_files"`
-	LexicalFiles int64 `json:"lexical_files"`
+	IndexRuns       int64 `json:"index_runs"`
+	FilesIndexed    int64 `json:"files_indexed"`
+	FilesSkipped    int64 `json:"files_skipped"`
+	FilesDeleted    int64 `json:"files_deleted"`
+	BusyRetries     int64 `json:"busy_retries"`
+	LastIndexMS     int64 `json:"last_index_ms"`
+	GoASTFiles      int64 `json:"go_ast_files"`
+	TreeSitterFiles int64 `json:"tree_sitter_files"`
+	LexicalFiles    int64 `json:"lexical_files"`
 }
 
 // IndexStatus summarizes the current persisted state of a localgraph Store.

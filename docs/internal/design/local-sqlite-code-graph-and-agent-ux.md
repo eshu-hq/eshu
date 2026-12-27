@@ -313,9 +313,31 @@ Tool-level `"store": "sqlite"` is reported in `data.store` (never in `truth.back
 - **Tier 1 (`eshu/go/internal/storage` — 4,920 files, 33,645 nodes, 139,902 edges)**: cold index `6.81s`, 1-file incremental rebuild `360ms` (`<500ms` target), peak memory footprint `109.5 MiB` / max RSS `153.8 MiB` (`<200 MiB` target), `get_repo_map` `5,901` bytes (`~1,475` est. tokens via `bytes/4`, p95 `510ms`), `find_symbol` p95 `135ms`, `get_callers` p95 `157ms`, `find_dead_code` p95 `144ms`.
 - **Tier 2 (full `eshu` repo — 18,586 files, 122,066 nodes, 502,882 edges)**: cold index `40.32s`, no-op incremental `441ms`, 1-file incremental rebuild `1,197ms`, peak memory footprint `146.7 MiB` / max RSS `217.1 MiB`, `get_repo_map` `5,688` bytes (`~1,422` est. tokens, vs `12,021` bytes `dual`), `find_symbol` p95 `251ms` (`1,088` vs `2,322` bytes), `get_callers` p95 `338ms` (`14,105` vs `29,464` bytes), `find_dead_code` p95 `183ms` (`13,923` vs `29,151` bytes), `detect_changes` (20-file `HEAD~1` diff) p95 `2,515ms` (`65,369` bytes, budget-trimmed cleanly under the 64 KiB cap).
 
-## 9. Explicitly Deferred Follow-Ups (Arbiter Fork 5)
+## 9. Explicitly Deferred Follow-Ups and Tracking Issues (Arbiter Fork 5)
 
-1. **DEFER — IDE-specific native extensions**: VS Code, JetBrains, and editor-specific plugins beyond standard MCP stdio + git/Claude/Codex/Antigravity hooks.
-2. **DEFER — Cross-repo hosted API/MCP promotion**: Registering `detect_changes` / `get_repo_map` in `eshu-hq/eshu-mcp` and `eshu-hq/eshu-api` and promoting request/response types into `sdk/go/apicontract`.
-3. **DEFER — Optional `//go:build cgo` tree-sitter extractor bridge**: Bridging `go/internal/parser` into `localgraph` for non-Go semantic ASTs when CGO is available.
-4. **DEFER — `localsupervisor` decoupling**: Decoupling `go/internal/cli/localsupervisor/content_search_indexes.go` from `collector/repo/git` in its own PR with dedicated Neo4j local-mode regression tests.
+1. **DEFER — IDE-specific native extensions**: VS Code, JetBrains, and editor-specific plugins beyond standard MCP stdio + git/Claude/Codex/Antigravity hooks (core tracking issues: `eshu#13403`, `eshu#13404`, `eshu#13405`).
+2. **DEFER — Cross-repo hosted API/MCP/SDK promotion**: Promoting request/response types into `sdk/go/apicontract` (`eshu-sdk#164`) and registering `detect_changes` / `get_repo_map` in `eshu-hq/eshu-mcp` (`eshu-mcp#159`) and `eshu-hq/eshu-api` (`eshu-api#914`).
+3. **IMPLEMENTED (Arbiter Fork B — Section 10) — Optional `//go:build cgo` tree-sitter extractor**: Direct `go-tree-sitter` AST extraction in `localgraph` without importing `go/internal/parser`.
+4. **IMPLEMENTED (Arbiter Fork D — Section 10) — `localsupervisor` decoupling**: Pure-stdlib `go/internal/fsrepodiscovery` extraction decoupling `localsupervisor` from `internal/collector`.
+
+## 10. Fork 5 Implementation Follow-Ups (Arbiter Forks B & D)
+
+### 10.1 Arbiter Fork B: Build-Tagged Direct `go-tree-sitter` Extractor (`//go:build cgo`)
+
+- **Boundary preserved**: `go/internal/storage/localgraph/` compiles cleanly under `CGO_ENABLED=0` (pure-Go `go_ast` + `lexical`) and upgrades 12 non-Go languages plus TSX (TypeScript, TSX, JavaScript, Python, Rust, Java, Ruby, PHP, C, C++, C#, Kotlin, Swift) under `CGO_ENABLED=1` via direct `github.com/tree-sitter/go-tree-sitter` bindings already pinned in `go/go.mod`. `localgraph` never imports `go/internal/parser` and manages `*tree_sitter.Parser` instances in bounded per-language buffered-channel free-lists with explicit `Close()` on overflow.
+- **Schema and incremental invalidation**: Keeps `SchemaVersion = 1` (`files.extractor` and `nodes.extractor` accept `tree_sitter` alongside `go_ast` and `lexical`). `IndexWorktree` passes `reparseOnExtractorChange = true` so switching between `lexical` and `tree_sitter` re-parses unchanged files and updates stored extractor provenance. `CheckFreshness` passes `reparseOnExtractorChange = false` so a clean worktree indexed with `tree_sitter` remains `"fresh"` when read by a `!cgo` (`CGO_ENABLED=0`) binary.
+- **Truth-label honesty**: `tree_sitter` lifts `truth.basis` to `semantic_facts` (or `hybrid` when mixed with `lexical`), while keeping `find_symbol` and all call-graph / analysis tools capped at `truth.level = "derived"` (`exact` stays exclusive to parity-proven, fresh `go_ast`-only symbol lookups). `get_repo_map` always incorporates worktree-wide `status.Extractors` into its truth evidence so polyglot repositories never misreport `"pure-Go go/ast"` when top hubs happen to be Go symbols.
+
+### 10.2 Arbiter Fork D: `fsrepodiscovery` Decoupling for `localsupervisor`
+
+- Extracted the pure-stdlib filesystem repository root walker (`DiscoverRepositoryIDs`, `HasGitMarker`) into `go/internal/fsrepodiscovery/` with zero internal or third-party dependencies.
+- Both `go/internal/cli/localsupervisor` and `go/internal/collector/githost` (`DiscoverFilesystemRepositoryIDs`) now share `fsrepodiscovery`, removing `localsupervisor`'s dependency on `internal/collector`.
+- Pinned by `go/internal/cli/localsupervisor/pure_go_boundary_test.go` (`CGO_ENABLED=0 go list -deps` forbidding `internal/collector`, `internal/parser`, `runtime/cgo`, and `tree-sitter`) and the `localsupervisor-no-collector` depguard rule in `go/.golangci.yml`.
+
+### 10.3 Measured Wave 3A Dogfood Results (`CGO_ENABLED=0` vs `CGO_ENABLED=1`, Apple M4 Pro)
+
+| Corpus | `CGO_ENABLED=0` (Lexical) | `CGO_ENABLED=1` (Tree-Sitter AST) | Delta / Notes |
+| --- | --- | --- | --- |
+| `apps/console` (`1,563` TS/TSX/JS files) | `8,008` nodes / `10,506` edges / `699ms` / `98.8 MiB` RSS | `8,441` nodes / `16,217` edges / `1,101ms` / `101.0 MiB` RSS | `+5.4%` nodes, `+54.4%` edges, `+2.2 MiB` RSS |
+| `tests/fixtures/ecosystems` (`224` multi-language files) | `902` nodes / `253` edges / `145ms` / `25.3 MiB` peak footprint | `990` nodes / `281` edges / `157ms` / `24.9 MiB` peak footprint | `+9.8%` nodes, `+11.1%` edges, `-0.4 MiB` footprint |
+| Tier 1 (`eshu/go/internal/storage`, `4,943` files) | Cold `7,283ms`, 1-file incremental `455ms` | Cold `7,350ms`, 1-file incremental `490ms` | `<500ms` incremental target met; `get_callers` p95 `95ms`, `find_dead_code` p95 `78ms` |

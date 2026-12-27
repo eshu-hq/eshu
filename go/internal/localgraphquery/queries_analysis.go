@@ -73,14 +73,15 @@ func (s *Service) findFunctionCallChain(
 			evidence.add(node.Extractor)
 		}
 	}
-	basis := evidence.basis(status.Extractors)
+	effective := evidence.effective(status.Extractors)
+	basis := effective.basis(nil)
 	level := apicontract.TruthLevelDerived
 	if isFreshnessStaleOrUnavailable(freshness.State) {
 		level = apicontract.TruthLevelFallback
 	}
 	reason := fmt.Sprintf(
 		"call chains derived from %s%s",
-		describeCallGraphBasis(basis),
+		describeCallGraphBasis(basis, effective),
 		freshnessReasonSuffix(freshness),
 	)
 	truth := newTruthEnvelope(ToolFindFunctionCallChain, level, basis, freshness, reason)
@@ -240,14 +241,15 @@ func (s *Service) findDeadCode(
 	for _, item := range items {
 		evidence.add(item.Extractor)
 	}
-	basis := evidence.basis(status.Extractors)
+	effective := evidence.effective(status.Extractors)
+	basis := effective.basis(nil)
 	level := apicontract.TruthLevelDerived
 	if isFreshnessStaleOrUnavailable(freshness.State) {
 		level = apicontract.TruthLevelFallback
 	}
 	reason := fmt.Sprintf(
 		"static dead-code candidates from %s cannot rule out dynamic dispatch; blind spots: %s%s",
-		describeCallGraphBasis(basis),
+		describeCallGraphBasis(basis, effective),
 		deadCodeBlindSpotSummary,
 		freshnessReasonSuffix(freshness),
 	)

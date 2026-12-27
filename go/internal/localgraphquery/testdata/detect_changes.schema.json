@@ -52,7 +52,7 @@
         "qualified": { "type": "string" },
         "kind": { "type": "string" },
         "language": { "type": "string" },
-        "extractor": { "type": "string", "enum": ["go_ast", "lexical"] },
+        "extractor": { "type": "string", "enum": ["go_ast", "tree_sitter", "lexical"] },
         "exported": { "type": "boolean" },
         "is_test": { "type": "boolean" },
         "start_line": { "type": "integer", "minimum": 1 },

@@ -122,10 +122,14 @@ func extractFileContent(relPath, contentHash, language, extractor string, src []
 		ModulePath:  modulePath,
 	}
 
-	if extractor == ExtractorGoAST {
+	switch extractor {
+	case ExtractorGoAST:
 		return extractGoFile(base, src)
+	case ExtractorTreeSitter:
+		return extractTreeSitterFile(base, src)
+	default:
+		return extractLexicalFile(base, src)
 	}
-	return extractLexicalFile(base, src)
 }
 
 func dedupRawRefs(refs []extractedRawRef) []extractedRawRef {

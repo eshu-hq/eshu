@@ -75,14 +75,15 @@ type Store struct {
 	commonDir    string
 	worktreeRoot string
 
-	indexRuns    atomic.Int64
-	filesIndexed atomic.Int64
-	filesSkipped atomic.Int64
-	filesDeleted atomic.Int64
-	busyRetries  atomic.Int64
-	lastIndexMS  atomic.Int64
-	goASTFiles   atomic.Int64
-	lexicalFiles atomic.Int64
+	indexRuns       atomic.Int64
+	filesIndexed    atomic.Int64
+	filesSkipped    atomic.Int64
+	filesDeleted    atomic.Int64
+	busyRetries     atomic.Int64
+	lastIndexMS     atomic.Int64
+	goASTFiles      atomic.Int64
+	treeSitterFiles atomic.Int64
+	lexicalFiles    atomic.Int64
 }
 
 // Open opens or initializes a localgraph SQLite store at dbPath.
@@ -319,14 +320,15 @@ func (s *Store) DBPath() string {
 // Metrics returns a snapshot of in-process operator telemetry counters.
 func (s *Store) Metrics() StoreMetrics {
 	return StoreMetrics{
-		IndexRuns:    s.indexRuns.Load(),
-		FilesIndexed: s.filesIndexed.Load(),
-		FilesSkipped: s.filesSkipped.Load(),
-		FilesDeleted: s.filesDeleted.Load(),
-		BusyRetries:  s.busyRetries.Load(),
-		LastIndexMS:  s.lastIndexMS.Load(),
-		GoASTFiles:   s.goASTFiles.Load(),
-		LexicalFiles: s.lexicalFiles.Load(),
+		IndexRuns:       s.indexRuns.Load(),
+		FilesIndexed:    s.filesIndexed.Load(),
+		FilesSkipped:    s.filesSkipped.Load(),
+		FilesDeleted:    s.filesDeleted.Load(),
+		BusyRetries:     s.busyRetries.Load(),
+		LastIndexMS:     s.lastIndexMS.Load(),
+		GoASTFiles:      s.goASTFiles.Load(),
+		TreeSitterFiles: s.treeSitterFiles.Load(),
+		LexicalFiles:    s.lexicalFiles.Load(),
 	}
 }
 
