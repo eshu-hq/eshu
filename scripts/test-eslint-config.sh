@@ -244,6 +244,13 @@ assert.deepStrictEqual(
   ["**/*.test.ts", "**/*.test.tsx"],
   "eslint.config.js console-guard ignores globs drifted",
 );
+const globalIgnores = prodConfig.find((c) => Array.isArray(c.ignores) && !c.files && !c.rules)?.ignores ?? [];
+for (const parserCorpus of [
+  "go/internal/replay/parserfixture/testdata/**",
+  "go/internal/storage/localgraph/testdata/**",
+]) {
+  assert.ok(globalIgnores.includes(parserCorpus), `eslint.config.js must ignore parser corpus ${parserCorpus}`);
+}
 console.log("test-eslint-config: production eslint.config.js rule, zone, and glob parity verified");
 '
 

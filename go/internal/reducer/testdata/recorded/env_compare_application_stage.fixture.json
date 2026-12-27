@@ -3,7 +3,7 @@
   "language": "yaml",
   "source_file": "application-stage.yaml",
   "source_sha256": "25eb8d49fa7cd6ad99771d3753b9ba26fb31ce53598d3bdd4a52fb00d007971b",
-  "satellite_version": "0.1.0",
+  "satellite_version": "0.2.0",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "893668656009a67e21bf316e06e7e83850cc5acceca7e7e9cbc225d763fd86e5",
   "payload": {

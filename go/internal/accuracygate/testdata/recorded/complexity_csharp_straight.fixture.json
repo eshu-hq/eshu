@@ -3,7 +3,7 @@
   "language": "c_sharp",
   "source_file": "Straight.cs",
   "source_sha256": "765e43dabc501e9904e35377b0b2c915da2d268c8c4b84106b4dbcaeabd8d111",
-  "satellite_version": "0.1.0",
+  "satellite_version": "0.2.0",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "c37775a56b288314a85448ff9b342008be958dce0b1ec45090cab88f4543d2ef",
   "payload": {

@@ -3,7 +3,7 @@
   "language": "c",
   "source_file": "branchy.c",
   "source_sha256": "886d53ff7d2162863b5b09e4f68f688c54c362f3e8b9dbadc6a3c9eacd46023f",
-  "satellite_version": "0.1.0",
+  "satellite_version": "0.2.0",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "d63f6556de8909907376086525d993f3a44c599fe8084e8e9430460cbd9d0e48",
   "payload": {

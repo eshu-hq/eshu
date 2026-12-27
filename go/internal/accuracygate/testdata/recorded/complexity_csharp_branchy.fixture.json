@@ -3,7 +3,7 @@
   "language": "c_sharp",
   "source_file": "Branchy.cs",
   "source_sha256": "50a0b5bc4332df527b0f35e912221ee1b9c2cae7dec45b3751e53a22e99a785b",
-  "satellite_version": "0.1.0",
+  "satellite_version": "0.2.0",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "48eb12bde86b0fa1da70a6e3aadf2dc3740176df3ebcda591caaa39f38e15c5b",
   "payload": {

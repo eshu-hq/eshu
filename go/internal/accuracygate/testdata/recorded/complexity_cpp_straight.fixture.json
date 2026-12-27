@@ -3,7 +3,7 @@
   "language": "cpp",
   "source_file": "straight.cpp",
   "source_sha256": "f6022adddfa113b11d5501e8877d5adcf531b3325f99d3e565bb4bc9c8bdf2f9",
-  "satellite_version": "0.1.0",
+  "satellite_version": "0.2.0",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "2ebcd4cea30268ba1704575565fc5cbfeb6a17314e71de7736f9c85142b1b45b",
   "payload": {

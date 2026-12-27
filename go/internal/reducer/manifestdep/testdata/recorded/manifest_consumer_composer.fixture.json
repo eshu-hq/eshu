@@ -3,7 +3,7 @@
   "language": "json",
   "source_file": "composer.json",
   "source_sha256": "c78941c3462f95b0804a9261bc80f8ad5f13e7fc70dabbf76703ad3b3bf87e38",
-  "satellite_version": "0.1.0",
+  "satellite_version": "0.2.0",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "ef0e0c045822712a15ad76ddabbb7bc8ccd1ed515bc033cd1d29978c539ba053",
   "payload": {
