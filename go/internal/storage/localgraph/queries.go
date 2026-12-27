@@ -56,6 +56,13 @@ func (s *Store) CheckFreshness(ctx context.Context, worktreeRoot string) (Freshn
 	}
 
 	currentHead := currentGitHeadSHA(ctx, resolvedRoot)
+	inProgress, err := s.isWorktreeIndexInProgress(ctx, worktreeID)
+	if err != nil {
+		return FreshnessReport{}, err
+	}
+	if inProgress {
+		return FreshnessReport{State: "stale", IndexedHeadSHA: indexedHead, CurrentHeadSHA: currentHead, Reason: "previous multi-batch index did not finalize"}, nil
+	}
 	if indexedHead != "" && currentHead != "" {
 		report, handled, gitErr := s.checkGitFreshness(ctx, worktreeID, resolvedRoot, indexedHead, currentHead)
 		if gitErr != nil && errors.Is(gitErr, ErrStoreBusy) {

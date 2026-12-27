@@ -410,10 +410,7 @@ func TestIndexWorktreeDoesNotHoldWriteLockDuringParsing(t *testing.T) {
 
 	var probeErr error
 	var probeRuns int
-	probeOnce := func(relPath string) {
-		if probeRuns > 0 {
-			return
-		}
+	probeEveryFile := func(relPath string) {
 		probeRuns++
 		tx, err := probeDB.BeginTx(ctx, nil)
 		if err != nil {
@@ -425,7 +422,9 @@ func TestIndexWorktreeDoesNotHoldWriteLockDuringParsing(t *testing.T) {
 			probeErr = err
 			return
 		}
-		probeErr = tx.Commit()
+		if err := tx.Commit(); err != nil {
+			probeErr = err
+		}
 	}
 
 	origHook := testBeforeParseFileHook
@@ -436,22 +435,22 @@ func TestIndexWorktreeDoesNotHoldWriteLockDuringParsing(t *testing.T) {
 	})
 
 	// 1. Single-batch path (<= parseBatchSize): parsing must not hold write lock.
-	testBeforeParseFileHook = probeOnce
+	testBeforeParseFileHook = probeEveryFile
 	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir, Workers: 1}); err != nil {
 		t.Fatalf("single-batch IndexWorktree: %v", err)
 	}
-	if probeRuns == 0 || probeErr != nil {
+	if probeRuns != 5 || probeErr != nil {
 		t.Fatalf("single-batch parse lock probe failed (runs=%d, err=%v): write lock held during parsing", probeRuns, probeErr)
 	}
 
-	// 2. Multi-batch path (> parseBatchSize): parsing each batch must not hold write lock.
+	// 2. Multi-batch path (> parseBatchSize): parsing every batch (1, 2, 3) must not hold write lock.
 	parseBatchSize = 2
 	probeRuns = 0
 	probeErr = nil
 	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir, Full: true, Workers: 1}); err != nil {
 		t.Fatalf("multi-batch IndexWorktree: %v", err)
 	}
-	if probeRuns == 0 || probeErr != nil {
+	if probeRuns != 5 || probeErr != nil {
 		t.Fatalf("multi-batch parse lock probe failed (runs=%d, err=%v): write lock held during parsing", probeRuns, probeErr)
 	}
 }

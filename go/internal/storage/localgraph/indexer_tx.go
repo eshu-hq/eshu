@@ -124,6 +124,9 @@ func (s *Store) applyParsedSingleTx(
 	if err := upsertWorktreeCleanFlagTx(ctx, tx, id.WorktreeID, cleanTree); err != nil {
 		return incrementalTxResult{}, s.wrapDBErr("upsert worktree clean flag", err)
 	}
+	if err := upsertWorktreeInProgressTx(ctx, tx, id.WorktreeID, false); err != nil {
+		return incrementalTxResult{}, s.wrapDBErr("clear worktree in-progress flag", err)
+	}
 	return res, nil
 }
 

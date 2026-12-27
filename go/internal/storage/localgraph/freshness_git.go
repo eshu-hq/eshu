@@ -18,6 +18,42 @@ func worktreeCleanMetaKey(worktreeID string) string {
 	return "worktree_clean:" + worktreeID
 }
 
+func worktreeInProgressMetaKey(worktreeID string) string {
+	return "worktree_in_progress:" + worktreeID
+}
+
+func upsertWorktreeInProgressTx(ctx context.Context, tx *sql.Tx, worktreeID string, inProgress bool) error {
+	val := "0"
+	if inProgress {
+		val = "1"
+	}
+	if _, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO meta(key, value) VALUES (?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		worktreeInProgressMetaKey(worktreeID), val,
+	); err != nil {
+		return fmt.Errorf("upsert worktree in-progress flag: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) isWorktreeIndexInProgress(ctx context.Context, worktreeID string) (bool, error) {
+	var val string
+	err := s.reader.QueryRowContext(
+		ctx,
+		`SELECT value FROM meta WHERE key = ?`,
+		worktreeInProgressMetaKey(worktreeID),
+	).Scan(&val)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, s.wrapDBErr("read worktree in-progress flag", err)
+	}
+	return val == "1", nil
+}
+
 // isGitWorkingTreeClean reports whether resolvedRoot has zero dirty/untracked
 // tracked-or-source files under `git status --porcelain=v1 -z`.
 func isGitWorkingTreeClean(ctx context.Context, resolvedRoot string) bool {

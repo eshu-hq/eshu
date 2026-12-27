@@ -86,9 +86,14 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	if err != nil {
 		return IndexStats{}, err
 	}
+	inProgress, err := s.isWorktreeIndexInProgress(ctx, id.WorktreeID)
+	if err != nil {
+		return IndexStats{}, err
+	}
+	effectiveFull := opts.Full || inProgress
 
 	changed, deleted, unchanged, hashSkipped, err := hashAndPartitionFiles(
-		ctx, discovered, existingStats, opts.Full, workers, started,
+		ctx, discovered, existingStats, effectiveFull, workers, started,
 	)
 	if err != nil {
 		return IndexStats{}, err
@@ -105,9 +110,9 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	stats.FilesScanned = len(discovered)
 	stats.FilesSkipped = skipped + len(unchanged) + hashSkipped
 	stats.FilesDeleted = len(deleted)
-	stats.FullRebuild = opts.Full
+	stats.FullRebuild = effectiveFull
 
-	if len(changed) == 0 && len(deleted) == 0 {
+	if !inProgress && len(changed) == 0 && len(deleted) == 0 {
 		if err := s.touchWorktreeMetadata(ctx, id, headSHA, indexedAt, cleanTree); err != nil {
 			return IndexStats{}, err
 		}
@@ -121,7 +126,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 		return stats, nil
 	}
 
-	isColdOrFull := opts.Full || len(existingStats) == 0
+	isColdOrFull := effectiveFull || len(existingStats) == 0
 	txRes, err := s.applyIndexChanges(
 		ctx, id, headSHA, indexedAt, cleanTree, deleted, changed, changedModules, workers, isColdOrFull,
 	)

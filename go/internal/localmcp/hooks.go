@@ -140,6 +140,9 @@ func InstallHooks(worktreeRoot string, opts HookOptions) (HookInstallResult, err
 
 	for _, name := range managedGitHooks {
 		hookPath := filepath.Join(hooksDir, name)
+		if err := validateHooksDirContainment(root, hookPath, opts.AllowExternalHooksDir); err != nil {
+			return HookInstallResult{}, err
+		}
 		action, err := installSingleHook(hookPath, block, opts.DryRun)
 		if err != nil {
 			return HookInstallResult{}, err
@@ -184,6 +187,9 @@ func UninstallHooksWithOptions(worktreeRoot string, opts HookOptions) (HookInsta
 
 	for _, name := range managedGitHooks {
 		hookPath := filepath.Join(hooksDir, name)
+		if err := validateHooksDirContainment(root, hookPath, opts.AllowExternalHooksDir); err != nil {
+			return HookInstallResult{}, err
+		}
 		action, err := uninstallSingleHook(hookPath, opts.DryRun)
 		if err != nil {
 			return HookInstallResult{}, err

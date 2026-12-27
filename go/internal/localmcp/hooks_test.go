@@ -273,3 +273,35 @@ func TestInstallHooksRejectsSymlinkEscapeInGitHooksDir(t *testing.T) {
 		t.Fatalf("refused InstallHooks() wrote into symlink target %s", outsideDir)
 	}
 }
+
+func TestInstallHooksRejectsDanglingAndHookFileSymlinkEscapes(t *testing.T) {
+	t.Parallel()
+
+	// 1. Dangling symlink at .git/hooks must be refused.
+	repo1 := initTempGitRepo(t)
+	hooks1 := filepath.Join(repo1, ".git", "hooks")
+	if err := os.RemoveAll(hooks1); err != nil {
+		t.Fatalf("RemoveAll: %v", err)
+	}
+	if err := os.Symlink(filepath.Join(t.TempDir(), "nonexistent-target"), hooks1); err != nil {
+		t.Fatalf("Symlink dangling: %v", err)
+	}
+	if _, err := InstallHooks(repo1, HookOptions{}); !errors.Is(err, ErrExternalHooksDir) {
+		t.Fatalf("dangling .git/hooks symlink = %v, want ErrExternalHooksDir", err)
+	}
+
+	// 2. Individual hook file symlinked outside .git must also be refused.
+	repo2 := initTempGitRepo(t)
+	outsideFile := filepath.Join(t.TempDir(), "escape-script")
+	if err := os.WriteFile(outsideFile, []byte("#!/bin/sh\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	hookFile := filepath.Join(repo2, ".git", "hooks", "post-commit")
+	_ = os.Remove(hookFile)
+	if err := os.Symlink(outsideFile, hookFile); err != nil {
+		t.Fatalf("Symlink hook file: %v", err)
+	}
+	if _, err := InstallHooks(repo2, HookOptions{}); !errors.Is(err, ErrExternalHooksDir) {
+		t.Fatalf("symlinked post-commit file = %v, want ErrExternalHooksDir", err)
+	}
+}

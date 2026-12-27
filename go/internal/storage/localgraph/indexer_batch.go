@@ -22,6 +22,11 @@ const (
 // and parsing. Always nil in production.
 var testBeforeParseFileHook func(relPath string)
 
+// testBeforeFinalizeBatchHook is an optional test-only hook invoked right
+// before finalize batch index tx begins, allowing tests to simulate
+// interruption between file batch commits and final edge resolution.
+var testBeforeFinalizeBatchHook func() error
+
 func (s *Store) runWriteTxWithRetry(ctx context.Context, op string, fn func(*sql.Tx) error) error {
 	var lastErr error
 	delay := writeTxBaseDelay
@@ -135,6 +140,9 @@ func (s *Store) applyMultiBatchIndex(
 		if err := upsertWorktreeCleanFlagTx(ctx, tx, id.WorktreeID, false); err != nil {
 			return s.wrapDBErr("clear worktree clean flag", err)
 		}
+		if err := upsertWorktreeInProgressTx(ctx, tx, id.WorktreeID, true); err != nil {
+			return s.wrapDBErr("mark worktree index in progress", err)
+		}
 		if isColdOrFull {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM files WHERE worktree_id = ?`, id.WorktreeID); err != nil {
 				return s.wrapDBErr("clear worktree files for full rebuild", err)
@@ -197,6 +205,12 @@ func (s *Store) applyMultiBatchIndex(
 		}
 	}
 
+	if hook := testBeforeFinalizeBatchHook; hook != nil {
+		if hookErr := hook(); hookErr != nil {
+			return incrementalTxResult{}, fmt.Errorf("finalize batch interrupted: %w", hookErr)
+		}
+	}
+
 	var res incrementalTxResult
 	res.goASTCount = goASTTotal
 	res.lexicalCount = lexicalTotal
@@ -230,6 +244,9 @@ func (s *Store) applyMultiBatchIndex(
 		}
 		if err := upsertWorktreeCleanFlagTx(ctx, tx, id.WorktreeID, cleanTree); err != nil {
 			return s.wrapDBErr("upsert worktree clean flag", err)
+		}
+		if err := upsertWorktreeInProgressTx(ctx, tx, id.WorktreeID, false); err != nil {
+			return s.wrapDBErr("clear worktree in-progress flag", err)
 		}
 		return nil
 	})
