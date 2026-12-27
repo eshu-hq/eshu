@@ -213,3 +213,49 @@ func TestResponseByteBudgetListTruncationAndOverBudgetError(t *testing.T) {
 		}
 	})
 }
+
+func TestBudgetCutUpdatesDataCountToMatchTrimmedSlice(t *testing.T) {
+	t.Parallel()
+
+	items := make([]map[string]any, 20)
+	for i := range items {
+		items[i] = map[string]any{
+			"name":    "Sym",
+			"padding": strings.Repeat("x", 400),
+		}
+	}
+	env := apicontract.ResponseEnvelope{
+		Data: map[string]any{
+			"store":  "sqlite",
+			"items":  items,
+			"count":  len(items),
+			"total":  len(items),
+			"offset": 0,
+		},
+		Truth: &apicontract.TruthEnvelope{
+			Level:      apicontract.TruthLevelDerived,
+			Capability: "localgraph.find_symbol",
+			Profile:    apicontract.ProfileLocalLightweight,
+			Freshness:  apicontract.TruthFreshness{State: apicontract.FreshnessFresh},
+		},
+	}
+
+	res, cut, _, err := RenderEnvelope(ToolFindSymbol, env, RenderOptions{
+		Shape:      resultshape.Structured,
+		Compact:    true,
+		ByteBudget: 2500,
+	})
+	if err != nil {
+		t.Fatalf("RenderEnvelope() error = %v", err)
+	}
+	if !cut {
+		t.Fatal("expected budget cut")
+	}
+	rendered := res.StructuredContent.(apicontract.ResponseEnvelope)
+	dataMap := rendered.Data.(map[string]any)
+	trimmedItems := dataMap["items"].([]any)
+	gotCount, ok := intFromAny(dataMap["count"])
+	if !ok || gotCount != len(trimmedItems) {
+		t.Fatalf("data.count = %v, want %d to match trimmed items length", dataMap["count"], len(trimmedItems))
+	}
+}

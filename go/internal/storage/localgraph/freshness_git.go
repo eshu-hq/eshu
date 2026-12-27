@@ -14,11 +14,127 @@ import (
 	"strings"
 )
 
-// checkGitFreshness uses `git status --porcelain` (O(dirty files) via git's
-// index stat cache) when indexedHead and currentHead are both known. It only
-// handles the clean-HEAD match or quick dirty-file check; if a file was
-// modified inside a dirty tree and already indexed at the exact same content
-// hash, it verifies that hash directly against the files table.
+func worktreeCleanMetaKey(worktreeID string) string {
+	return "worktree_clean:" + worktreeID
+}
+
+// isGitWorkingTreeClean reports whether resolvedRoot has zero dirty/untracked
+// tracked-or-source files under `git status --porcelain=v1 -z`.
+func isGitWorkingTreeClean(ctx context.Context, resolvedRoot string) bool {
+	if strings.TrimSpace(resolvedRoot) == "" {
+		return false
+	}
+	cmdCtx, cancel := context.WithTimeout(ctx, gitCommandTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(cmdCtx, "git", "-C", resolvedRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+	cmd.Env = cleanGitEnv(os.Environ())
+	out, err := cmd.Output()
+	if err != nil {
+		return false
+	}
+	for _, entry := range parseGitStatusPorcelainZ(out) {
+		for _, rel := range entry.paths() {
+			if hasPrunedDirSegment(rel) {
+				continue
+			}
+			if _, _, ok := classifySourceFile(rel); ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func upsertWorktreeCleanFlagTx(ctx context.Context, tx *sql.Tx, worktreeID string, clean bool) error {
+	val := "0"
+	if clean {
+		val = "1"
+	}
+	if _, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO meta(key, value) VALUES (?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		worktreeCleanMetaKey(worktreeID), val,
+	); err != nil {
+		return fmt.Errorf("upsert worktree clean flag: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) wasIndexedTreeClean(ctx context.Context, worktreeID string) (bool, error) {
+	var val string
+	err := s.reader.QueryRowContext(
+		ctx,
+		`SELECT value FROM meta WHERE key = ?`,
+		worktreeCleanMetaKey(worktreeID),
+	).Scan(&val)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, s.wrapDBErr("read worktree clean flag", err)
+	}
+	return val == "1", nil
+}
+
+type gitStatusEntry struct {
+	xy      string
+	path    string
+	oldPath string
+}
+
+func (e gitStatusEntry) paths() []string {
+	if e.oldPath != "" && e.oldPath != e.path {
+		return []string{e.oldPath, e.path}
+	}
+	if e.path == "" {
+		return nil
+	}
+	return []string{e.path}
+}
+
+func parseGitStatusPorcelainZ(raw []byte) []gitStatusEntry {
+	if len(raw) == 0 {
+		return nil
+	}
+	tokens := strings.Split(string(raw), "\x00")
+	var entries []gitStatusEntry
+	for i := 0; i < len(tokens); i++ {
+		tok := tokens[i]
+		if len(tok) < 4 {
+			continue
+		}
+		xy := tok[:2]
+		curPath := filepath.ToSlash(tok[3:])
+		entry := gitStatusEntry{
+			xy:   xy,
+			path: curPath,
+		}
+		if (xy[0] == 'R' || xy[0] == 'C' || xy[1] == 'R' || xy[1] == 'C') && i+1 < len(tokens) {
+			i++
+			entry.oldPath = filepath.ToSlash(tokens[i])
+		}
+		entries = append(entries, entry)
+	}
+	return entries
+}
+
+func hasPrunedDirSegment(relPath string) bool {
+	parts := strings.Split(filepath.ToSlash(relPath), "/")
+	for i := 0; i < len(parts)-1; i++ {
+		if isPrunedDirName(parts[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkGitFreshness uses `git status --porcelain=v1 -z` (O(dirty files)) ONLY
+// when indexedHead == currentHead and the tree was clean when indexed. If the
+// index was built over a dirty tree, it returns handled=false so CheckFreshness
+// falls back to full stat/hash verification (preventing false "fresh" after
+// reverting or deleting a previously indexed dirty file).
 func (s *Store) checkGitFreshness(
 	ctx context.Context,
 	worktreeID, resolvedRoot, indexedHead, currentHead string,
@@ -32,75 +148,51 @@ func (s *Store) checkGitFreshness(
 		}, true, nil
 	}
 
-	cmd := exec.CommandContext(ctx, "git", "-C", resolvedRoot, "status", "--porcelain", "--untracked-files=all")
+	wasClean, err := s.wasIndexedTreeClean(ctx, worktreeID)
+	if err != nil {
+		return FreshnessReport{}, false, err
+	}
+	if !wasClean {
+		return FreshnessReport{}, false, nil
+	}
+
+	cmdCtx, cancel := context.WithTimeout(ctx, gitCommandTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(cmdCtx, "git", "-C", resolvedRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+	cmd.Env = cleanGitEnv(os.Environ())
 	out, err := cmd.Output()
 	if err != nil {
 		return FreshnessReport{}, false, fmt.Errorf("git status freshness check: %w", err)
 	}
 
-	lines := strings.Split(strings.TrimRight(string(out), "\r\n"), "\n")
+	entries := parseGitStatusPorcelainZ(out)
+	seenPaths := make(map[string]struct{}, len(entries))
 	changedCount := 0
 	deletedCount := 0
 
-	for _, line := range lines {
-		if len(line) < 4 {
-			continue
-		}
-		xy := line[:2]
-		rel := strings.TrimSpace(line[3:])
-		if idx := strings.Index(rel, " -> "); idx >= 0 {
-			rel = strings.TrimSpace(rel[idx+4:])
-		}
-		rel = strings.Trim(rel, `"`)
-		rel = filepath.ToSlash(rel)
-		if rel == "" {
-			continue
-		}
-		if _, _, ok := classifySourceFile(rel); !ok {
-			continue
-		}
-
-		absPath := filepath.Join(resolvedRoot, filepath.FromSlash(rel))
-		info, statErr := os.Stat(absPath)
-		if errors.Is(statErr, os.ErrNotExist) || strings.Contains(xy, "D") {
-			var existing string
-			qErr := s.reader.QueryRowContext(
-				ctx,
-				`SELECT content_hash FROM files WHERE worktree_id = ? AND path = ?`,
-				worktreeID, rel,
-			).Scan(&existing)
-			if qErr == nil {
-				deletedCount++
+	for _, entry := range entries {
+		for _, rel := range entry.paths() {
+			if rel == "" || hasPrunedDirSegment(rel) {
+				continue
 			}
-			continue
-		}
-		if statErr != nil || info.IsDir() || info.Size() > defaultMaxFileBytes {
-			continue
-		}
+			if _, dup := seenPaths[rel]; dup {
+				continue
+			}
+			seenPaths[rel] = struct{}{}
+			if _, _, ok := classifySourceFile(rel); !ok {
+				continue
+			}
 
-		var prevHash string
-		var prevSize, prevMtime int64
-		qErr := s.reader.QueryRowContext(
-			ctx,
-			`SELECT content_hash, size_bytes, mtime_ns FROM files WHERE worktree_id = ? AND path = ?`,
-			worktreeID, rel,
-		).Scan(&prevHash, &prevSize, &prevMtime)
-		if errors.Is(qErr, sql.ErrNoRows) {
-			changedCount++
-			continue
-		}
-		if qErr != nil {
-			return FreshnessReport{}, false, fmt.Errorf("query indexed file %q: %w", rel, qErr)
-		}
-		if prevSize == info.Size() && prevMtime == info.ModTime().UnixNano() {
-			continue
-		}
-		h, hErr := hashFileSHA256(absPath)
-		if hErr != nil {
-			continue
-		}
-		if h != prevHash {
-			changedCount++
+			changed, deleted, checkErr := s.classifyDirtyGitFile(ctx, worktreeID, resolvedRoot, rel, entry)
+			if checkErr != nil {
+				return FreshnessReport{}, false, checkErr
+			}
+			if deleted {
+				deletedCount++
+			} else if changed {
+				changedCount++
+			}
 		}
 	}
 
@@ -116,4 +208,56 @@ func (s *Store) checkGitFreshness(
 		report.Reason = fmt.Sprintf("%d changed and %d deleted file(s) since last index", changedCount, deletedCount)
 	}
 	return report, true, nil
+}
+
+func (s *Store) classifyDirtyGitFile(
+	ctx context.Context,
+	worktreeID, resolvedRoot, rel string,
+	entry gitStatusEntry,
+) (changed bool, deleted bool, err error) {
+	absPath := filepath.Join(resolvedRoot, filepath.FromSlash(rel))
+	info, statErr := os.Stat(absPath)
+	isDeleted := errors.Is(statErr, os.ErrNotExist) ||
+		(rel == entry.oldPath) ||
+		(rel == entry.path && strings.Contains(entry.xy, "D"))
+	if isDeleted {
+		var existing string
+		qErr := s.reader.QueryRowContext(
+			ctx,
+			`SELECT content_hash FROM files WHERE worktree_id = ? AND path = ?`,
+			worktreeID, rel,
+		).Scan(&existing)
+		if qErr == nil {
+			return false, true, nil
+		}
+		if errors.Is(qErr, sql.ErrNoRows) {
+			return false, false, nil
+		}
+		return false, false, s.wrapDBErr("check deleted git file", qErr)
+	}
+	if statErr != nil || info.IsDir() || info.Size() > defaultMaxFileBytes {
+		return false, false, nil
+	}
+
+	var prevHash string
+	var prevSize, prevMtime int64
+	qErr := s.reader.QueryRowContext(
+		ctx,
+		`SELECT content_hash, size_bytes, mtime_ns FROM files WHERE worktree_id = ? AND path = ?`,
+		worktreeID, rel,
+	).Scan(&prevHash, &prevSize, &prevMtime)
+	if errors.Is(qErr, sql.ErrNoRows) {
+		return true, false, nil
+	}
+	if qErr != nil {
+		return false, false, s.wrapDBErr("query indexed file freshness", qErr)
+	}
+	if prevSize == info.Size() && prevMtime == info.ModTime().UnixNano() {
+		return false, false, nil
+	}
+	h, hErr := hashFileSHA256(absPath)
+	if hErr != nil {
+		return false, false, nil
+	}
+	return h != prevHash, false, nil
 }

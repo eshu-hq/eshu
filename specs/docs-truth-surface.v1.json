@@ -420,6 +420,49 @@
     },
     {
       "path": [
+        "local"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "local",
+        "hooks"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "local",
+        "hooks",
+        "install"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "local",
+        "hooks",
+        "snippet"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "local",
+        "index"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "local",
+        "mcp"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
         "mcp"
       ],
       "allows_args": false

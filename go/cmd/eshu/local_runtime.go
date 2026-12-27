@@ -25,7 +25,11 @@ type localAutoIndexer struct {
 }
 
 func (a *localAutoIndexer) EnsureFresh(ctx context.Context) error {
-	_, err := a.store.IndexWorktree(ctx, localgraph.IndexOptions{
+	report, err := a.store.CheckFreshness(ctx, a.worktreeRoot)
+	if err == nil && report.State == "fresh" {
+		return nil
+	}
+	_, err = a.store.IndexWorktree(ctx, localgraph.IndexOptions{
 		WorktreeRoot: a.worktreeRoot,
 	})
 	if err != nil {
@@ -132,14 +136,8 @@ func defaultRunLocalMCP(cmd *cobra.Command, opts localMCPOptions) error {
 		_ = store.Close()
 	}()
 
-	if opts.AutoIndex {
-		if _, err := store.IndexWorktree(ctx, localgraph.IndexOptions{
-			WorktreeRoot: identity.WorktreeRoot,
-		}); err != nil {
-			return fmt.Errorf("initial local SQLite index: %w", err)
-		}
-	}
-
+	// Defer auto-indexing to tool calls (via localAutoIndexer.EnsureFresh) so
+	// MCP `initialize` answers immediately without blocking on a cold index.
 	querySvc := localgraphquery.NewService(
 		store,
 		localgraphquery.WithWorktreeRoot(identity.WorktreeRoot),

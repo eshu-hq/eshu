@@ -210,6 +210,9 @@ func buildBudgetCutEnvelope(
 ) apicontract.ResponseEnvelope {
 	clonedData := maps.Clone(dataMap)
 	clonedData[listKey] = prefix
+	if _, hasCount := clonedData["count"]; hasCount {
+		clonedData["count"] = len(prefix)
+	}
 	clonedData["truncated"] = true
 	clonedData["next_offset"] = baseOffset + len(prefix)
 

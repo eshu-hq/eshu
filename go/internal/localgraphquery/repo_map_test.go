@@ -59,8 +59,8 @@ func TestGetRepoMapCompactAndByteBudget(t *testing.T) {
 		t.Fatalf("GetRepoMap: %v", err)
 	}
 	assertTruthInvariants(t, env, ToolGetRepoMap)
-	if env.Truth.Level != apicontract.TruthLevelDerived {
-		t.Errorf("truth.level = %q, want derived", env.Truth.Level)
+	if env.Truth.Level != apicontract.TruthLevelPartial {
+		t.Errorf("truth.level = %q, want partial when budget-trimmed", env.Truth.Level)
 	}
 	if !env.Truth.Truncated || len(env.Truth.Omissions) == 0 {
 		t.Fatalf("expected truth.truncated=true and truth.omissions when trimmed, got truncated=%v omissions=%+v", env.Truth.Truncated, env.Truth.Omissions)
@@ -119,6 +119,9 @@ func TestGetRepoMapSmallerMaxBytesAndFields(t *testing.T) {
 	}
 	if len(raw) > 1400 {
 		t.Fatalf("marshaled bytes = %d, exceeds requested max_bytes=1400", len(raw))
+	}
+	if env.Truth == nil || !env.Truth.Truncated || env.Truth.Level != apicontract.TruthLevelPartial {
+		t.Fatalf("budget-trimmed get_repo_map must emit truth.level=partial and truncated=true, got %+v", env.Truth)
 	}
 }
 

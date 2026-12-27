@@ -325,3 +325,62 @@ func writeTestFile(t *testing.T, root, relPath, content string) {
 		t.Fatalf("write %q: %v", fullPath, err)
 	}
 }
+
+func TestCheckGitFreshnessDirtyRevertRenameAndPrunedDirs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	repoDir := t.TempDir()
+	runGitTestCmd(t, repoDir, "init")
+	runGitTestCmd(t, repoDir, "config", "user.email", "test@eshu.local")
+	runGitTestCmd(t, repoDir, "config", "user.name", "Eshu Test")
+
+	writeTestFile(t, repoDir, "pkg/a.go", "package pkg\nfunc Original() {}\n")
+	runGitTestCmd(t, repoDir, "add", ".")
+	runGitTestCmd(t, repoDir, "commit", "-m", "init")
+
+	dbPath := filepath.Join(t.TempDir(), "freshness.sqlite")
+	store, err := Open(ctx, dbPath, WithWorktreeRoot(repoDir))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	// 1. Index clean repo + verify untracked file inside pruned dir (vendor/) stays fresh.
+	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir}); err != nil {
+		t.Fatalf("clean IndexWorktree: %v", err)
+	}
+	writeTestFile(t, repoDir, "vendor/dep/dep.go", "package dep\nfunc Dep() {}\n")
+	rep, err := store.CheckFreshness(ctx, repoDir)
+	if err != nil {
+		t.Fatalf("CheckFreshness with vendor file: %v", err)
+	}
+	if rep.State != "fresh" {
+		t.Fatalf("untracked file in pruned vendor/ caused false stale: %+v", rep)
+	}
+
+	// 2. Rename tracked source file to non-source file -> must detect stale deletion.
+	runGitTestCmd(t, repoDir, "mv", "pkg/a.go", "pkg/a.txt")
+	rep, err = store.CheckFreshness(ctx, repoDir)
+	if err != nil {
+		t.Fatalf("CheckFreshness after rename to non-source: %v", err)
+	}
+	if rep.State != "stale" || rep.DeletedFiles < 1 {
+		t.Fatalf("rename pkg/a.go -> pkg/a.txt must report stale deletion, got %+v", rep)
+	}
+	runGitTestCmd(t, repoDir, "reset", "--hard", "HEAD")
+
+	// 3. Index while dirty (uncommitted edit), then revert -> must report stale, NOT false fresh.
+	writeTestFile(t, repoDir, "pkg/a.go", "package pkg\nfunc DirtyEdit() {}\n")
+	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir}); err != nil {
+		t.Fatalf("dirty IndexWorktree: %v", err)
+	}
+	runGitTestCmd(t, repoDir, "checkout", "--", "pkg/a.go")
+	rep, err = store.CheckFreshness(ctx, repoDir)
+	if err != nil {
+		t.Fatalf("CheckFreshness after dirty revert: %v", err)
+	}
+	if rep.State != "stale" {
+		t.Fatalf("reverting previously indexed dirty edit must report stale, got %+v", rep)
+	}
+}

@@ -363,3 +363,42 @@ func mustMarshalRaw(t *testing.T, v any) json.RawMessage {
 	t.Helper()
 	return json.RawMessage(mustMarshalJSON(t, v))
 }
+
+func TestServerPreservesTypedExecutorErrors(t *testing.T) {
+	t.Parallel()
+
+	exec := &stubExecutor{
+		fn: func(_ context.Context, toolName string, _ map[string]any) (apicontract.ResponseEnvelope, error) {
+			return apicontract.ResponseEnvelope{
+				Error: &apicontract.ErrorEnvelope{
+					Code:       apicontract.ErrorCodeOverloaded,
+					Capability: "localgraph." + toolName,
+					Message:    "sqlite store busy",
+				},
+			}, errors.New("localgraph store busy")
+		},
+	}
+
+	var logBuf bytes.Buffer
+	srv := NewServer(exec, WithLogger(slog.New(slog.NewJSONHandler(&logBuf, nil))))
+	req := mustMarshalJSON(t, JSONRPCRequest{
+		JSONRPC: JSONRPCVersion,
+		ID:      json.RawMessage("1"),
+		Method:  "tools/call",
+		Params: mustMarshalRaw(t, ToolsCallParams{
+			Name:      ToolFindSymbol,
+			Arguments: map[string]any{"symbol": "Foo"},
+		}),
+	})
+	var out bytes.Buffer
+	if err := srv.ServeStdio(context.Background(), bytes.NewReader(append(req, '\n')), &out); err != nil {
+		t.Fatalf("ServeStdio() error = %v", err)
+	}
+	resps := readAllResponses(t, &out)
+	resMap := resps[0].Result.(map[string]any)
+	sc := resMap["structuredContent"].(map[string]any)
+	errObj := sc["error"].(map[string]any)
+	if errObj["code"] != string(apicontract.ErrorCodeOverloaded) {
+		t.Fatalf("error code = %v, want %s (must preserve typed executor error)", errObj["code"], apicontract.ErrorCodeOverloaded)
+	}
+}

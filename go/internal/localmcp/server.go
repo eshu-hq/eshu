@@ -378,6 +378,18 @@ func (s *Server) executeTool(ctx context.Context, toolName string, args map[stri
 
 	env, err := s.exec.Execute(ctx, targetName, targetArgs)
 	if err != nil {
+		if env.Error != nil {
+			if env.Truth == nil {
+				env.Truth = &apicontract.TruthEnvelope{
+					Level:      apicontract.TruthLevelFallback,
+					Capability: "localgraph." + targetName,
+					Profile:    apicontract.ProfileLocalLightweight,
+					Freshness:  apicontract.TruthFreshness{State: apicontract.FreshnessUnavailable},
+					Reason:     env.Error.Message,
+				}
+			}
+			return s.finishToolCall(ctx, targetName, started, env)
+		}
 		return s.finishToolCall(ctx, targetName, started, errorEnvelope(
 			targetName,
 			apicontract.ErrorCodeInternalError,

@@ -205,6 +205,7 @@ func fitRepoMapBudget(
 ) (apicontract.ResponseEnvelope, bool, error) {
 	origHubs := len(data.Hubs)
 	origClusters := len(data.Clusters)
+	metadataStripped := false
 
 	measure := func(d RepoMapData, t *apicontract.TruthEnvelope) (apicontract.ResponseEnvelope, int, error) {
 		tCopy := *t
@@ -223,8 +224,20 @@ func fitRepoMapBudget(
 				Total:   origHubs,
 			})
 		}
+		if metadataStripped {
+			omissions = append(omissions, apicontract.TruthOmission{
+				Section: "metadata",
+				Detail:  "response_byte_budget",
+				Total:   2,
+			})
+		}
 		tCopy.Omissions = omissions
-		tCopy.Truncated = len(omissions) > 0
+		if len(omissions) > 0 {
+			tCopy.Truncated = true
+			tCopy.Level = apicontract.TruthLevelPartial
+		} else {
+			tCopy.Truncated = false
+		}
 
 		// Converge ByteSize and EstimatedTokens against the serialized envelope length.
 		var env apicontract.ResponseEnvelope
@@ -270,6 +283,7 @@ func fitRepoMapBudget(
 	if size > maxBytes {
 		data.WorktreeRoot = ""
 		data.Languages = nil
+		metadataStripped = true
 		env, _, err = measure(data, truth)
 		if err != nil {
 			return apicontract.ResponseEnvelope{}, true, err

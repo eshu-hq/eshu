@@ -20,7 +20,7 @@ const (
 	defaultSymbolLimit   = 50
 	maxSymbolLimit       = 500
 	defaultDeadCodeLimit = 50
-	maxDeadCodeLimit     = 200
+	maxDeadCodeLimit     = 500
 	maxDeadCodeOffset    = 2499
 	maxDeadCodeScan      = 2500
 )
@@ -57,7 +57,11 @@ func (s *Store) CheckFreshness(ctx context.Context, worktreeRoot string) (Freshn
 
 	currentHead := currentGitHeadSHA(ctx, resolvedRoot)
 	if indexedHead != "" && currentHead != "" {
-		if report, handled, err := s.checkGitFreshness(ctx, worktreeID, resolvedRoot, indexedHead, currentHead); err == nil && handled {
+		report, handled, gitErr := s.checkGitFreshness(ctx, worktreeID, resolvedRoot, indexedHead, currentHead)
+		if gitErr != nil && errors.Is(gitErr, ErrStoreBusy) {
+			return FreshnessReport{}, gitErr
+		}
+		if gitErr == nil && handled {
 			return report, nil
 		}
 	}

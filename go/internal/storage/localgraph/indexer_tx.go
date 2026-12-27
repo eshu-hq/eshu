@@ -22,6 +22,7 @@ func (s *Store) applyIncrementalTx(
 	ctx context.Context,
 	id WorktreeIdentity,
 	headSHA, indexedAt string,
+	cleanTree bool,
 	deletedPaths []string,
 	changed []discoveredFile,
 	changedModules []string,
@@ -108,6 +109,10 @@ func (s *Store) applyIncrementalTx(
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM edges WHERE worktree_id = ?`, id.WorktreeID).Scan(&res.edgesTotal); err != nil {
 		return incrementalTxResult{}, s.wrapDBErr("count edges in tx", err)
+	}
+
+	if err := upsertWorktreeCleanFlagTx(ctx, tx, id.WorktreeID, cleanTree); err != nil {
+		return incrementalTxResult{}, s.wrapDBErr("upsert worktree clean flag", err)
 	}
 
 	if err := tx.Commit(); err != nil {

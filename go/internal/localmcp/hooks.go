@@ -5,13 +5,31 @@ package localmcp
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
+
+const gitHooksCmdTimeout = 10 * time.Second
+
+func stripHookGitEnv(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		key, _, _ := strings.Cut(kv, "=")
+		switch key {
+		case "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE":
+			continue
+		default:
+			out = append(out, kv)
+		}
+	}
+	return out
+}
 
 // Fenced markers bracketing Eshu's managed snippet inside git hook files.
 const (
@@ -52,7 +70,11 @@ func ResolveGitHooksDir(worktreeRoot string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cmd := exec.Command("git", "-C", root, "rev-parse", "--git-path", "hooks")
+	ctx, cancel := context.WithTimeout(context.Background(), gitHooksCmdTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--git-path", "hooks")
+	cmd.Env = stripHookGitEnv(os.Environ())
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -84,6 +106,10 @@ func InstallHooks(worktreeRoot string, opts HookOptions) (HookInstallResult, err
 	hooksDir, err := ResolveGitHooksDir(root)
 	if err != nil {
 		return HookInstallResult{}, err
+	}
+
+	if strings.ContainsAny(opts.Binary, "\r\n\x00") {
+		return HookInstallResult{}, fmt.Errorf("invalid --binary value: control characters are not permitted")
 	}
 
 	block := renderHookBlock(opts)

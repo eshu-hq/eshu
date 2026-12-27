@@ -198,3 +198,15 @@ func TestClientSnippets(t *testing.T) {
 		t.Fatal("ClientSnippet(unsupported-ide) succeeded, want error")
 	}
 }
+
+func TestInstallHooksRejectsControlCharactersInBinary(t *testing.T) {
+	t.Parallel()
+
+	repo := initTempGitRepo(t)
+	_, err := InstallHooks(repo, HookOptions{
+		Binary: "eshu\n# END ESHU LOCAL CODEGRAPH\necho injected",
+	})
+	if err == nil {
+		t.Fatal("InstallHooks() accepted newline in --binary, want error")
+	}
+}

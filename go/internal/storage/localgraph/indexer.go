@@ -93,6 +93,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	changedModules := computeChangedModules(discovered, existingStats)
 
 	headSHA := currentGitHeadSHA(ctx, id.WorktreeRoot)
+	cleanTree := headSHA != "" && isGitWorkingTreeClean(ctx, id.WorktreeRoot)
 	indexedAt := time.Now().UTC().Format(time.RFC3339)
 
 	var stats IndexStats
@@ -104,7 +105,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	stats.FullRebuild = opts.Full
 
 	if len(changed) == 0 && len(deleted) == 0 {
-		if err := s.touchWorktreeMetadata(ctx, id, headSHA, indexedAt); err != nil {
+		if err := s.touchWorktreeMetadata(ctx, id, headSHA, indexedAt, cleanTree); err != nil {
 			return IndexStats{}, err
 		}
 		stats.NodesTotal, stats.EdgesTotal, err = s.countGraphTotals(ctx, id.WorktreeID)
@@ -119,7 +120,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 
 	isColdOrFull := opts.Full || len(existingStats) == 0
 	txRes, err := s.applyIncrementalTx(
-		ctx, id, headSHA, indexedAt, deleted, changed, changedModules, workers, isColdOrFull,
+		ctx, id, headSHA, indexedAt, cleanTree, deleted, changed, changedModules, workers, isColdOrFull,
 	)
 	if err != nil {
 		return IndexStats{}, err
@@ -390,6 +391,7 @@ func (s *Store) touchWorktreeMetadata(
 	ctx context.Context,
 	id WorktreeIdentity,
 	headSHA, indexedAt string,
+	cleanTree bool,
 ) error {
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -411,6 +413,9 @@ func (s *Store) touchWorktreeMetadata(
 		id.WorktreeID, id.CommonDir, id.WorktreeRoot, headSHA, indexedAt,
 	); err != nil {
 		return s.wrapDBErr("upsert worktree metadata", err)
+	}
+	if err := upsertWorktreeCleanFlagTx(ctx, tx, id.WorktreeID, cleanTree); err != nil {
+		return s.wrapDBErr("upsert worktree clean flag", err)
 	}
 
 	if err := tx.Commit(); err != nil {
