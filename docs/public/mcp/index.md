@@ -29,9 +29,10 @@ HTTP (`POST /mcp`, `DELETE /mcp`) alongside legacy HTTP+SSE (`GET /sse` +
 
 | Shape | Use it when | Endpoint |
 | --- | --- | --- |
-| Docker Compose HTTP service (recommended locally) | You want the supported local API, MCP, Postgres, and Neo4j stack. | `http://localhost:8081/mcp` on both `compose/docker-compose.yaml` and source-build `compose/docker-compose.neo4j.yml` (`v0.3.0`, which also serves legacy `GET /sse` + `POST /mcp/message`) |
+| Zero-Docker local SQLite (`eshu local mcp`) | Single-machine coding-agent code-graph dev on one repo/worktree (`detect_changes`, `get_repo_map`, symbols, callers/callees, call chains, dead code) with no Docker or Neo4j. Defaults to `core_router` + `shape=structured` + `compact=true`. | `eshu local mcp --worktree <repo>` (stdio; run `eshu local hooks snippet --client claude\|codex\|antigravity`) |
+| Docker Compose HTTP service (multi-repo / full SDLC) | You want the supported local API, MCP, Postgres, and Neo4j stack across multiple repos, cloud/IaC, and security context. | `http://localhost:8081/mcp` on both `compose/docker-compose.yaml` and source-build `compose/docker-compose.neo4j.yml` (`v0.3.0`, which also serves legacy `GET /sse` + `POST /mcp/message`) |
 | Deployed HTTP service | You want assistants to query shared indexed state. | Deployed `mcp-server` runtime (`POST /mcp`) |
-| Local stdio / HTTP owner (unvalidated) | You are explicitly testing the unvalidated embedded NornicDB workspace owner (`eshu mcp start --workspace-root <repo>`). Use Docker Compose for routine local development. | `eshu mcp start --workspace-root <repo>` (optional `--transport http --host 127.0.0.1 --port 8081`) |
+| Local stdio / HTTP owner (unvalidated) | You are explicitly testing the unvalidated embedded NornicDB workspace owner (`eshu mcp start --workspace-root <repo>`). Use `eshu local mcp` for single-repo code-graph dev or Docker Compose for full SDLC. | `eshu mcp start --workspace-root <repo>` (optional `--transport http --host 127.0.0.1 --port 8081`) |
 
 From an [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout, start
 the default pre-built Neo4j stack (API on `http://localhost:8080`, MCP on

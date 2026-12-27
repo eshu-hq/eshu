@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eshu.dev/schemas/localgraphquery/get_repo_map.schema.json",
+  "title": "localgraphquery.get_repo_map",
+  "description": "Canonical request and response contract for localgraphquery get_repo_map (hard <= 6000 byte budget).",
+  "$defs": {
+    "repo_map_hub": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "name",
+        "kind",
+        "path",
+        "start_line",
+        "in_degree",
+        "out_degree"
+      ],
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "qualified": { "type": "string" },
+        "kind": { "type": "string" },
+        "path": { "type": "string" },
+        "start_line": { "type": "integer", "minimum": 1 },
+        "in_degree": { "type": "integer", "minimum": 0 },
+        "out_degree": { "type": "integer", "minimum": 0 },
+        "language": { "type": "string" },
+        "extractor": { "type": "string", "enum": ["go_ast", "lexical"] }
+      }
+    },
+    "module_cluster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "module_path",
+        "file_count",
+        "symbol_count",
+        "languages",
+        "top_symbols",
+        "incoming_refs"
+      ],
+      "properties": {
+        "module_path": { "type": "string" },
+        "file_count": { "type": "integer", "minimum": 0 },
+        "symbol_count": { "type": "integer", "minimum": 0 },
+        "languages": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "top_symbols": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "imports_out": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "incoming_refs": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "truth_omission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["section", "detail", "total"],
+      "properties": {
+        "section": { "type": "string", "enum": ["hubs", "clusters"] },
+        "detail": { "type": "string", "const": "response_byte_budget" },
+        "total": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "truth_envelope": {
+      "type": "object",
+      "required": ["level", "capability", "profile", "basis", "freshness"],
+      "properties": {
+        "level": { "type": "string", "const": "derived" },
+        "capability": { "type": "string", "const": "localgraph.get_repo_map" },
+        "profile": { "type": "string", "const": "local_lightweight" },
+        "basis": {
+          "type": "string",
+          "enum": ["semantic_facts", "content_index", "hybrid"]
+        },
+        "freshness": {
+          "type": "object",
+          "required": ["state"],
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": ["fresh", "stale", "building", "unavailable"]
+            },
+            "observed_at": { "type": "string" },
+            "detail": { "type": "string" }
+          }
+        },
+        "reason": { "type": "string" },
+        "truncated": { "type": "boolean" },
+        "omissions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/truth_omission" }
+        }
+      },
+      "not": {
+        "required": ["backend"]
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_hubs": {
+          "type": "integer",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100
+        },
+        "max_clusters": {
+          "type": "integer",
+          "default": 15,
+          "minimum": 1,
+          "maximum": 100
+        },
+        "max_bytes": {
+          "type": "integer",
+          "default": 6000,
+          "minimum": 512,
+          "maximum": 6000
+        },
+        "fields": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string" }
+        },
+        "repo_id": {
+          "type": "string",
+          "description": "Optional local worktree identifier; rejected if mismatched"
+        }
+      }
+    },
+    "response_data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "store",
+        "file_count",
+        "node_count",
+        "edge_count",
+        "hubs",
+        "clusters",
+        "byte_size",
+        "estimated_tokens",
+        "token_estimate_method"
+      ],
+      "properties": {
+        "store": { "type": "string", "const": "sqlite" },
+        "worktree_root": { "type": "string" },
+        "file_count": { "type": "integer", "minimum": 0 },
+        "node_count": { "type": "integer", "minimum": 0 },
+        "edge_count": { "type": "integer", "minimum": 0 },
+        "languages": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "hubs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/repo_map_hub" }
+        },
+        "clusters": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/module_cluster" }
+        },
+        "byte_size": { "type": "integer", "minimum": 1, "maximum": 6000 },
+        "estimated_tokens": { "type": "integer", "minimum": 0 },
+        "token_estimate_method": { "type": "string", "const": "bytes_div_4" }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data", "truth", "error"],
+      "properties": {
+        "data": { "$ref": "#/$defs/response_data" },
+        "truth": { "$ref": "#/$defs/truth_envelope" },
+        "error": { "type": ["object", "null"] }
+      }
+    }
+  }
+}

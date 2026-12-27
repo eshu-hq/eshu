@@ -1,12 +1,56 @@
 # Local MCP
 
-MCP is how most AI assistants talk to Eshu. For local development and
-evaluation, use the **Docker Compose MCP service** backed by Neo4j. The
-workspace-local embedded NornicDB owner (`eshu graph start` / workspace-local
-`eshu mcp start`) is **not currently validated** until NornicDB (or another
-embedded graph backend) is qualified.
+MCP is how most AI assistants talk to Eshu. Choose the local mode that matches
+your scope:
 
-## Use the Compose MCP service (recommended)
+- **Zero-Docker embedded SQLite code-graph (`eshu local mcp`):** Best for
+  single-machine coding-agent workflows on one repository or git worktree
+  (symbols, callers/callees, call chains, `detect_changes` git-diff blast
+  radius, `get_repo_map` hub/cluster summary, and dead-code candidates) with no
+  Docker, Postgres, or Neo4j required.
+- **Docker Compose MCP service (Neo4j + Postgres):** Best for org-wide,
+  multi-repository, cloud/IaC, security, and full SDLC context (228 tools).
+- The older workspace-local embedded NornicDB owner (`eshu graph start` /
+  workspace-local `eshu mcp start`) remains **not currently validated**.
+
+## Zero-Docker local SQLite code-graph (`eshu local`)
+
+Index the current repository or worktree into `${ESHU_HOME}/local/codegraph/`
+(never inside the working tree; sibling worktrees are isolated by
+`git --git-common-dir` + worktree root):
+
+```bash
+eshu local index --worktree /path/to/repo
+```
+
+Start the zero-Docker stdio MCP server (defaults to `core_router` tool surface,
+`shape=structured` with no duplicate embedded resource block, `compact=true`,
+hard `64 KiB` response byte budget, and automatic incremental refresh):
+
+```bash
+eshu local mcp --worktree /path/to/repo
+```
+
+Install idempotent `post-commit` and `post-checkout` git hooks for background
+O(changed files) refresh, and print ready-to-paste client configs for Claude
+Code, Codex, or Antigravity:
+
+```bash
+eshu local hooks install --worktree /path/to/repo
+eshu local hooks snippet --client claude --worktree /path/to/repo
+eshu local hooks snippet --client codex --worktree /path/to/repo
+eshu local hooks snippet --client antigravity --worktree /path/to/repo
+```
+
+Local SQLite mode emits honest truth labels: `truth.profile="local_lightweight"`,
+`truth.backend` omitted (`data.store="sqlite"`), `exact` only for fresh
+parity-proven Go AST declarations, and `derived` for callers/callees/call
+chains, `get_repo_map`, `detect_changes` blast radius, non-Go lexical facts, and
+`find_dead_code` (with explicit static-analysis blind spots). For full
+multi-repo, cloud, Kubernetes, or security-posture graphs, use Docker Compose
+with Neo4j below.
+
+## Use the Compose MCP service (multi-repo / full SDLC)
 
 From an [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout, start
 the default Neo4j Compose stack (published pre-built images, binds

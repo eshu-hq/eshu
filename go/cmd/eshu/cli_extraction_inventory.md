@@ -19,7 +19,7 @@ removed from `go/cmd/eshu` in `#9671`).
 ## Post-removal survivor surface in `go/cmd/eshu`
 
 Surviving visible top-level commands in `go/cmd/eshu`:
-`admin`, `api`, `component`, `graph`, `help`, `index`, `mcp`
+`admin`, `api`, `component`, `graph`, `help`, `index`, `local`, `mcp`
 (`mcp start` only), `serve`, `version`, `w`, `watch` (plus Cobra built-in
 `completion` and hidden `local-host`).
 
@@ -62,6 +62,7 @@ Surviving visible top-level commands in `go/cmd/eshu`:
 | `install` | EXTRACT | REMOVED | Retired with local graph binary installation; Neo4j is the only supported graph backend. |
 | `investigation` | EXTRACT | REMOVED | Evidence-packet export client moved to `eshu-cli`. |
 | `list` / `ls` | EXTRACT | REMOVED | Read-only repository listing clients moved to `eshu-cli`. |
+| `local` | RETAIN | RETAINED | Zero-Docker embedded SQLite code-graph mode (`index`, `mcp`, `hooks install`, `hooks snippet`) retained in core `eshu` per the arbiter ruling (C2.6). |
 | `local-host` | RUNTIME | RETAINED | Hidden re-exec target (`watch`, `mcp-stdio`) and `local-host/v1` protocol (`handshake`, `session`, `bootstrap-index`); internal plumbing, follows the supervisor. Never user-typed. |
 | `m` | EXTRACT | REMOVED | Shortcut for `mcp setup` moved to `eshu-cli`. |
 | `map` | EXTRACT | REMOVED | Bounded neighborhood client moved to `eshu-cli`. |

@@ -52,6 +52,8 @@ plus the satellite. The satellite address travels on flags, never on
   - `graph` (`graph.go`, wrapping `internal/cli/localsupervisor`):
     `graph logs|start|status|stop`
   - `watch` and `w` (`watch.go`): re-exec `local-host watch` for a workspace
+  - `local` (`local.go`, wrapping `internal/localmcp`): zero-Docker embedded
+    SQLite code-graph mode (`index`, `mcp`, `hooks install`, `hooks snippet`)
   - `local-host` (hidden, `local_host.go`): internal re-exec target (`watch`,
     `mcp-stdio`) and `local-host/v1` protocol (`handshake`, `session`,
     `bootstrap-index`) with signal handling over `internal/cli/localsupervisor`
