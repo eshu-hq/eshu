@@ -31,21 +31,17 @@ SSA type-checking (owned by `gotypecheck`), or CLI/MCP transport formatting
 - `ClassifyGoRoots(snapshot Snapshot, opts Options) []SymbolRootRecord` — merges
   pre-extracted roots with derived Go entrypoints, public API, framework
   callbacks, generated markers, and test roots.
-- `ClassifyGoFileRoots(relPath string, src []byte, nodes []NodeRecord) []SymbolRootRecord`
-  — pure `go/ast` extractor for Go entrypoints, tests, generated files, and
-  modeled framework registrations.
-- `IsGeneratedGoSource`, `IsGoTestFile`, `AllBlockerKinds`,
-  `IsKnownBlockerKind`, `ModeledGoFrameworks` — closed-vocabulary and file
+- `IsGoTestFile` and `ModeledGoFrameworks` — closed-vocabulary and file
   classification helpers.
 
 See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-- Go standard library only (`go/ast`, `go/parser`, `go/token`, `encoding/json`,
-  `fmt`, `path`, `regexp`, `slices`, `sort`, `strings`, `unicode`).
+- Go standard library only (`encoding/json`, `fmt`, `path`, `slices`, `sort`,
+  `strings`, `unicode`).
 - Zero dependencies on `localgraph`, `gotypecheck`, `runtime/cgo`,
-  `internal/parser`, `tree-sitter`, or `internal/collector/{repo,git}`.
+  `tree-sitter`, or retired parser/collector packages.
 
 ## Telemetry
 

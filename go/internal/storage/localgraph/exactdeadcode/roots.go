@@ -4,46 +4,14 @@
 package exactdeadcode
 
 import (
-	"go/parser"
-	"go/token"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
-var goGeneratedHeaderRE = regexp.MustCompile(`^// Code generated .* DO NOT EDIT\.$`)
-
 // IsGoTestFile reports whether relPath is a Go test file (*_test.go).
 func IsGoTestFile(relPath string) bool {
 	return strings.HasSuffix(normalizeRelPath(relPath), "_test.go")
-}
-
-// IsGeneratedGoSource reports whether src carries the standard Go generated-file
-// marker (`^// Code generated .* DO NOT EDIT\.$`). When src parses as Go, only
-// actual comments are inspected so string literals cannot false-positive.
-func IsGeneratedGoSource(src []byte) bool {
-	if len(src) == 0 {
-		return false
-	}
-	fset := token.NewFileSet()
-	if file, err := parser.ParseFile(fset, "", src, parser.ParseComments); err == nil && file != nil {
-		for _, cg := range file.Comments {
-			for _, c := range cg.List {
-				line := strings.TrimRight(c.Text, "\r")
-				if goGeneratedHeaderRE.MatchString(line) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	for line := range strings.SplitSeq(string(src), "\n") {
-		if goGeneratedHeaderRE.MatchString(strings.TrimRight(line, "\r")) {
-			return true
-		}
-	}
-	return false
 }
 
 // ClassifyGoRoots merges pre-extracted snapshot.Roots with derived Go roots

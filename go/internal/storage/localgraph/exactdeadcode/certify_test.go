@@ -124,17 +124,13 @@ func TestCertifyScopePositiveCases(t *testing.T) {
 func TestCertifyScopeAll15BlockersFailClosed(t *testing.T) {
 	t.Parallel()
 
-	allKinds := AllBlockerKinds()
-	if len(allKinds) != 15 {
-		t.Fatalf("AllBlockerKinds() len = %d, want 15", len(allKinds))
+	if len(allBlockerKinds) != 15 {
+		t.Fatalf("allBlockerKinds len = %d, want 15", len(allBlockerKinds))
 	}
 
-	for _, kind := range allKinds {
+	for _, kind := range allBlockerKinds {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
-			if !IsKnownBlockerKind(kind) {
-				t.Fatalf("IsKnownBlockerKind(%q) = false", kind)
-			}
 			snap := exactGoSnapshot()
 			snap.Blockers = []BlockerRecord{
 				{Path: "internal/svc/svc.go", Kind: kind, Line: 7, Detail: "synthetic " + kind},

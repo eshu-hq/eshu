@@ -195,19 +195,6 @@ func TestEvaluatePublicAPIVsInternalAndExternalCallers(t *testing.T) {
 func TestEvaluateModeledFrameworksPopulateRecognizedAndSuppressHandlers(t *testing.T) {
 	t.Parallel()
 
-	src := []byte(`package srv
-import (
-	"net/http"
-	"github.com/gin-gonic/gin"
-)
-func liveGin(c *gin.Context) {}
-func liveHTTP(w http.ResponseWriter, r *http.Request) {}
-func deadFunc() {}
-func wire(r *gin.Engine) {
-	r.GET("/a", liveGin)
-	http.HandleFunc("/b", liveHTTP)
-}
-`)
 	nodes := []NodeRecord{
 		{UID: "internal/srv/srv.go:function:liveGin", Path: "internal/srv/srv.go", Name: "liveGin", Kind: "function", Language: "go", StartLine: 6},
 		{UID: "internal/srv/srv.go:function:liveHTTP", Path: "internal/srv/srv.go", Name: "liveHTTP", Kind: "function", Language: "go", StartLine: 7},
@@ -215,7 +202,10 @@ func wire(r *gin.Engine) {
 		{UID: "internal/srv/srv.go:function:wire", Path: "internal/srv/srv.go", Name: "wire", Kind: "function", Language: "go", StartLine: 9},
 		{UID: "cmd/srv/main.go:function:main", Path: "cmd/srv/main.go", Name: "main", Kind: "function", Language: "go", StartLine: 3},
 	}
-	astRoots := ClassifyGoFileRoots("internal/srv/srv.go", src, nodes)
+	frameworkRoots := []SymbolRootRecord{
+		{UID: "internal/srv/srv.go:function:liveGin", Path: "internal/srv/srv.go", Category: RootCategoryHTTPAndRPCRoots, Kind: "go.gin_handler", Framework: FrameworkGin},
+		{UID: "internal/srv/srv.go:function:liveHTTP", Path: "internal/srv/srv.go", Category: RootCategoryHTTPAndRPCRoots, Kind: "go.net_http_handler", Framework: FrameworkNetHTTP},
+	}
 
 	snap := Snapshot{
 		Files: []FileRecord{
@@ -230,7 +220,7 @@ func wire(r *gin.Engine) {
 		Edges: []EdgeRecord{
 			{SourceUID: "cmd/srv/main.go:function:main", TargetUID: "internal/srv/srv.go:function:wire", EdgeKind: EdgeKindCalls, SourcePath: "cmd/srv/main.go"},
 		},
-		Roots: astRoots,
+		Roots: frameworkRoots,
 	}
 
 	report := Evaluate(snap, Options{})

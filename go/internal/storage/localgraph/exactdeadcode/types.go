@@ -110,23 +110,6 @@ var modeledGoFrameworks = []string{
 	FrameworkNetHTTP,
 }
 
-// AllBlockerKinds returns a sorted copy of all 15 closed blocker kinds.
-func AllBlockerKinds() []string {
-	out := make([]string, len(allBlockerKinds))
-	copy(out, allBlockerKinds)
-	return out
-}
-
-// IsKnownBlockerKind reports whether kind is in the closed 15-value blocker set.
-func IsKnownBlockerKind(kind string) bool {
-	for _, k := range allBlockerKinds {
-		if k == kind {
-			return true
-		}
-	}
-	return false
-}
-
 // ModeledGoFrameworks returns a sorted copy of the 7 modeled Go frameworks.
 func ModeledGoFrameworks() []string {
 	out := make([]string, len(modeledGoFrameworks))
@@ -188,7 +171,7 @@ type BlockerRecord struct {
 }
 
 // SymbolRootRecord describes one live root entry from symbol_roots or derived
-// by ClassifyGoRoots / ClassifyGoFileRoots.
+// by ClassifyGoRoots.
 type SymbolRootRecord struct {
 	UID       string `json:"uid"`
 	Path      string `json:"path"`
