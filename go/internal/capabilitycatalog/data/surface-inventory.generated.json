@@ -3314,6 +3314,11 @@
     },
     {
       "category": "mcp_tool",
+      "name": "detect_changes",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "dispatch_cfg_summary",
       "readiness": "implemented"
     },
@@ -3605,6 +3610,11 @@
     {
       "category": "mcp_tool",
       "name": "get_repo_context",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "get_repo_map",
       "readiness": "implemented"
     },
     {

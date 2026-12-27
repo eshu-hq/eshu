@@ -274,6 +274,8 @@ coverage:
   - {surface: capability:code_search.topic_investigation, scenario: capability_claim, scenario_type: baseline, ref: code_search.topic_investigation, proof_gate: capability-inventory}
   - {surface: capability:code_search.variable_lookup, scenario: capability_claim, scenario_type: baseline, ref: code_search.variable_lookup, proof_gate: capability-inventory}
   - {surface: capability:code_to_cloud.trace_exposure_path, scenario: capability_claim, scenario_type: baseline, ref: code_to_cloud.trace_exposure_path, proof_gate: capability-inventory}
+  - {surface: capability:codegraph.detect_changes, scenario: capability_claim, scenario_type: baseline, ref: codegraph.detect_changes, proof_gate: capability-inventory}
+  - {surface: capability:codegraph.get_repo_map, scenario: capability_claim, scenario_type: baseline, ref: codegraph.get_repo_map, proof_gate: capability-inventory}
   - {surface: capability:collector_extraction_readiness.family, scenario: capability_claim, scenario_type: baseline, ref: collector_extraction_readiness.family, proof_gate: capability-inventory}
   - {surface: capability:collector_extraction_readiness.list, scenario: capability_claim, scenario_type: baseline, ref: collector_extraction_readiness.list, proof_gate: capability-inventory}
   - {surface: capability:component_extensions.diagnostics, scenario: capability_claim, scenario_type: baseline, ref: component_extensions.diagnostics, proof_gate: capability-inventory}

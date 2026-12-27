@@ -62,6 +62,12 @@ capabilities:
   - capability: operations.status
     owner_package: internal/status
     console: true
+  - capability: codegraph.detect_changes
+    display_name: Code Graph Detect Changes
+    console: false
+  - capability: codegraph.get_repo_map
+    display_name: Code Graph Repo Map
+    console: false
 
   # Per-ecosystem reachability rows (issue #3021). Reachability rides the
   # supply-chain impact envelope, so these rows share its surfaces. Go is

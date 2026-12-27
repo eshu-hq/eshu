@@ -61,7 +61,7 @@ refresh, probes (`/health`, `/readyz`, `/metrics`), and optional internal
 commit-claim intake (`:8089`), with no Neo4j driver and no HTTP query mux.
 Standalone `eshu-api` (from the `eshu-api` repository) serves all HTTP query
 and auth routes directly against Postgres and Neo4j. `eshu-mcp-server` (from the `eshu-mcp` repository) serves the read-only MCP
-tool catalog (mirrored as 219 tools in `internal/apicontract/toolcatalog`,
+tool catalog (mirrored as 221 tools in `internal/apicontract/toolcatalog`,
 `ReadOnlyTools`, pinned by `TestReadOnlyTools`, for CLI and audit/gate checks)
 and routes HTTP tool calls to `eshu-api` via `-core-base-url`. In local workspace mode,
 the supervisor starts standalone `eshu-api` (never retired

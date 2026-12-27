@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 545,
-    "covered": 506,
+    "total": 547,
+    "covered": 508,
     "uncovered": 1,
     "unresolved": 0,
     "exempt": 38,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 205,
-      "covered": 205,
+      "total": 207,
+      "covered": 207,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 287,
-      "covered": 259,
+      "total": 289,
+      "covered": 261,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 28,
@@ -752,6 +752,26 @@
       "ref": "code_to_cloud.trace_exposure_path",
       "proof_gate": "capability-inventory",
       "detail": "capability \"code_to_cloud.trace_exposure_path\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:codegraph.detect_changes",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "codegraph.detect_changes",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"codegraph.detect_changes\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:codegraph.get_repo_map",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "codegraph.get_repo_map",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"codegraph.get_repo_map\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",

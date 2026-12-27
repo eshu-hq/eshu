@@ -4,6 +4,8 @@
 package toolcatalog
 
 import (
+	"encoding/json"
+	"reflect"
 	"regexp"
 	"testing"
 )
@@ -35,7 +37,7 @@ func TestCatalogSweepDisclosurePatternCompiles(t *testing.T) {
 
 func TestReadOnlyTools(t *testing.T) {
 	t.Parallel()
-	if got, want := len(ReadOnlyTools()), 219; got != want {
+	if got, want := len(ReadOnlyTools()), 221; got != want {
 		t.Fatalf("len(ReadOnlyTools()) = %d, want %d", got, want)
 	}
 }
@@ -82,6 +84,80 @@ func TestResolveEvidenceContinuityTools(t *testing.T) {
 		}
 		if got := entry.Method + " " + entry.Path; got != want {
 			t.Errorf("tool %s route = %q, want %q", tool, got, want)
+		}
+	}
+}
+
+func TestResolveHostedCodeGraphTools(t *testing.T) {
+	t.Parallel()
+	if _, err := entries(); err != nil {
+		t.Fatalf("entries() error = %v", err)
+	}
+
+	cases := []struct {
+		name     string
+		route    string
+		bodyKeys []string
+	}{
+		{
+			name:  "detect_changes",
+			route: "POST /api/v0/code/detect-changes",
+			bodyKeys: []string{
+				"base_ref",
+				"changed_files",
+				"commit_range",
+				"include_untracked",
+				"limit",
+				"max_callers_per_symbol",
+				"max_depth",
+				"offset",
+				"repo_id",
+				"staged",
+			},
+		},
+		{
+			name:  "get_repo_map",
+			route: "POST /api/v0/code/repo-map",
+			bodyKeys: []string{
+				"max_bytes",
+				"max_clusters",
+				"max_hubs",
+				"repo_id",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		entry, ok := byName[tc.name]
+		if !ok {
+			t.Fatalf("tool %q missing from embedded toolcatalog snapshot", tc.name)
+		}
+		if got := entry.Method + " " + entry.Path; got != tc.route {
+			t.Errorf("tool %s route = %q, want %q", tc.name, got, tc.route)
+		}
+		gotKeys := make([]string, 0, len(entry.BodyKeys))
+		for _, bk := range entry.BodyKeys {
+			if bk.Key != bk.Arg {
+				t.Errorf("tool %s body key %+v has mismatched key/arg", tc.name, bk)
+			}
+			gotKeys = append(gotKeys, bk.Key)
+		}
+		if !reflect.DeepEqual(gotKeys, tc.bodyKeys) {
+			t.Errorf("tool %s body_keys = %v, want %v", tc.name, gotKeys, tc.bodyKeys)
+		}
+
+		var schema struct {
+			Properties map[string]any `json:"properties"`
+			Required   []string       `json:"required"`
+		}
+		if err := json.Unmarshal(entry.InputSchema, &schema); err != nil {
+			t.Fatalf("tool %s input_schema unmarshal: %v", tc.name, err)
+		}
+		if _, hasRepoID := schema.Properties["repo_id"]; !hasRepoID {
+			t.Errorf("tool %s input_schema missing repo_id property", tc.name)
+		}
+		if !reflect.DeepEqual(schema.Required, []string{"repo_id"}) {
+			t.Errorf("tool %s input_schema required = %v, want [repo_id]", tc.name, schema.Required)
 		}
 	}
 }

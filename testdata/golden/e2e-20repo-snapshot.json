@@ -8564,6 +8564,56 @@
           "limit": 10
         }
       },
+      "detect_changes": {
+        "description": "MCP tool coverage shape for detect_changes backed by POST /api/v0/code/detect-changes; asserts the canonical wirecontract/codegraph truth envelope and kept in lockstep with ReadOnlyTools(). Zero floor: object-shaped response with no results_field; the required JSON values and paths carry the assertion, not a result count.",
+        "envelope": true,
+        "required_response_fields": [
+          "data",
+          "truth",
+          "error"
+        ],
+        "required_json_paths": [
+          "data.store",
+          "data.file_list_truth",
+          "data.risk",
+          "data.summary.changed_files_count",
+          "data.changed_files",
+          "data.changed_symbols",
+          "data.affected_tests"
+        ],
+        "required_json_values": {
+          "truth.capability": "codegraph.detect_changes"
+        },
+        "arguments": {
+          "repo_id": "orders-api",
+          "limit": 50
+        }
+      },
+      "get_repo_map": {
+        "description": "MCP tool coverage shape for get_repo_map backed by POST /api/v0/code/repo-map; asserts the canonical wirecontract/codegraph truth envelope within the <= 6000 byte ceiling and kept in lockstep with ReadOnlyTools(). Zero floor: object-shaped response with no results_field; the required JSON values and paths carry the assertion, not a result count.",
+        "envelope": true,
+        "required_response_fields": [
+          "data",
+          "truth",
+          "error"
+        ],
+        "required_json_paths": [
+          "data.store",
+          "data.file_count",
+          "data.node_count",
+          "data.edge_count",
+          "data.hubs",
+          "data.clusters",
+          "data.byte_size",
+          "data.estimated_tokens"
+        ],
+        "required_json_values": {
+          "truth.capability": "codegraph.get_repo_map"
+        },
+        "arguments": {
+          "repo_id": "orders-api"
+        }
+      },
       "list_escalation_policies": {
         "description": "MCP tool coverage shape for list_escalation_policies backed by GET /api/v0/incidents/escalation-policies; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
         "required_response_fields": [
