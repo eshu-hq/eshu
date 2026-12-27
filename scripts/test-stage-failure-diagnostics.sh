@@ -53,11 +53,10 @@ pg() {
 
 seed_populated() {
 	local root="$1" i n
-	mkdir -p "${root}/work/logs" "${root}/capture" "${root}/tmp"
+	mkdir -p "${root}/work/logs" "${root}/tmp"
 	printf '{"snapshot":"repository-runtime","repos":20}\n' >"${root}/work/logs/e2e-20repo-repository-runtime-snapshot.json"
 	printf '{"oracle":"persisted-aggregate-counts"}\n' >"${root}/work/logs/persisted-aggregate-counts.json"
 	printf '{"phases":{"graph_query":3}}\n' >"${root}/work/logs/phase-timings.json"
-	printf '{"leg":"pair1-neo4j","statements":12}\n' >"${root}/capture/recording.jsonl"
 	# The Bearer lines below are LIVE seeds, not pre-redacted ones (this
 	# includes the lowercase authorization: line): Case 1 asserts each
 	# token's absence from the staged bundle, so every Authorization rule
@@ -107,11 +106,10 @@ seed_populated() {
 	ln -s "${root}/outside-secret.log" "${root}/work/logs/linked.log"
 }
 
-# Case 1: a populated work_dir stages (i)+(ii)+(iii) with redacted tails.
+# Case 1: a populated work_dir stages (i)+(ii) with redacted tails.
 seed_populated "${fixture}/pop"
 export RUNNER_TEMP="${fixture}/pop/tmp"
 export GATE_COMPOSE_PROJECT="diag-test-job"
-export ESHU_DIFFERENTIAL_CAPTURE_DIR="${fixture}/pop/capture"
 export PG_CALL_LOG="${fixture}/pop/pg-calls.txt"
 work_dir="${fixture}/pop/work"
 log_dir="${fixture}/pop/work/logs"
@@ -120,8 +118,6 @@ stage_failure_diagnostics >"${fixture}/pop/stage.out" 2>"${fixture}/pop/stage.er
 dest="${fixture}/pop/tmp/golden-corpus-failure/diag-test-job"
 [[ -d "${dest}" ]] || fail "bundle dir missing: ${dest}"
 rg -q -F -- "${dest}" "${fixture}/pop/stage.out" || fail "staging must print the bundle dir"
-cmp -s "${fixture}/pop/capture/recording.jsonl" "${dest}/capture/recording.jsonl" ||
-	fail "capture *.jsonl must be staged as-is"
 for f in e2e-20repo-repository-runtime-snapshot.json persisted-aggregate-counts.json phase-timings.json; do
 	cmp -s "${log_dir}/${f}" "${dest}/${f}" || fail "${f} must be staged as-is"
 done
@@ -181,20 +177,18 @@ export RUNNER_TEMP="${fixture}/missing-tmp"
 mkdir -p "${RUNNER_TEMP}"
 work_dir="${fixture}/does-not-exist"
 log_dir="${fixture}/does-not-exist/logs"
-unset ESHU_DIFFERENTIAL_CAPTURE_DIR
 expect_failure missing_input stage_failure_diagnostics "missing-job"
 rg -q '::error' "${fixture}/missing_input.log" || fail "missing input must fail loud"
 test ! -e "${RUNNER_TEMP}/golden-corpus-failure/missing-job" ||
 	fail "missing input must leave no bundle behind"
 
 # Case 3: empty logs plus failing Postgres fails closed.
-mkdir -p "${fixture}/empty/work/logs" "${fixture}/empty/capture" "${fixture}/empty-tmp"
+mkdir -p "${fixture}/empty/work/logs" "${fixture}/empty-tmp"
 pg() {
 	printf '%s\n' "$1" >>"${PG_CALL_LOG}"
 	return 1
 }
 export RUNNER_TEMP="${fixture}/empty-tmp"
-export ESHU_DIFFERENTIAL_CAPTURE_DIR="${fixture}/empty/capture"
 export PG_CALL_LOG="${fixture}/empty/pg-calls.txt"
 work_dir="${fixture}/empty/work"
 log_dir="${fixture}/empty/work/logs"
@@ -212,16 +206,14 @@ pg() {
 		*) return 1 ;;
 	esac
 }
-mkdir -p "${fixture}/cap/work/logs" "${fixture}/cap/capture" "${fixture}/cap-tmp"
+mkdir -p "${fixture}/cap/work/logs" "${fixture}/cap-tmp"
 printf '{"snapshot":"repository-runtime"}\n' >"${fixture}/cap/work/logs/e2e-20repo-repository-runtime-snapshot.json"
-printf '{"leg":"cap"}\n' >"${fixture}/cap/capture/recording.jsonl"
 for i in $(seq 1 60); do
 	for n in $(seq 1 300); do
 		printf 'diag-cap-log %02d line %03d ..................................................................\n' "${i}" "${n}" >>"${fixture}/cap/work/logs/host-${i}.log"
 	done
 done
 export RUNNER_TEMP="${fixture}/cap-tmp"
-export ESHU_DIFFERENTIAL_CAPTURE_DIR="${fixture}/cap/capture"
 export PG_CALL_LOG="${fixture}/cap/pg-calls.txt"
 export GOLDEN_CORPUS_DIAG_MAX_KB=1024
 work_dir="${fixture}/cap/work"
@@ -233,8 +225,6 @@ for i in $(seq 1 60); do
 	[[ "$(wc -l <"${cap_dest}/log-tails/host-${i}.log.tail" | tr -d ' ')" -eq 50 ]] ||
 		fail "over-cap tails must truncate to 50 lines first"
 done
-cmp -s "${fixture}/cap/capture/recording.jsonl" "${cap_dest}/capture/recording.jsonl" ||
-	fail "cap truncation must not touch the capture recording"
 cmp -s "${log_dir}/e2e-20repo-repository-runtime-snapshot.json" "${cap_dest}/e2e-20repo-repository-runtime-snapshot.json" ||
 	fail "cap truncation must not touch the runtime snapshot"
 jq -e '.truncated_tails == true' "${cap_dest}/manifest.json" >/dev/null ||
@@ -242,12 +232,10 @@ jq -e '.truncated_tails == true' "${cap_dest}/manifest.json" >/dev/null ||
 unset GOLDEN_CORPUS_DIAG_MAX_KB
 
 # Case 5: still over the cap after truncation fails loud with no bundle.
-mkdir -p "${fixture}/huge/work/logs" "${fixture}/huge/capture" "${fixture}/huge-tmp"
-printf '{"snapshot":"repository-runtime"}\n' >"${fixture}/huge/work/logs/e2e-20repo-repository-runtime-snapshot.json"
-head -c 2000000 /dev/zero | tr '\0' 'c' >"${fixture}/huge/capture/big.jsonl"
+mkdir -p "${fixture}/huge/work/logs" "${fixture}/huge-tmp"
+head -c 2000000 /dev/zero | tr '\0' 'c' >"${fixture}/huge/work/logs/e2e-20repo-repository-runtime-snapshot.json"
 printf 'small log line\n' >"${fixture}/huge/work/logs/api.log"
 export RUNNER_TEMP="${fixture}/huge-tmp"
-export ESHU_DIFFERENTIAL_CAPTURE_DIR="${fixture}/huge/capture"
 export PG_CALL_LOG="${fixture}/huge/pg-calls.txt"
 export GOLDEN_CORPUS_DIAG_MAX_KB=1024
 work_dir="${fixture}/huge/work"

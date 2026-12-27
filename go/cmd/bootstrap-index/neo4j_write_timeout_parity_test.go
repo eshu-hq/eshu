@@ -19,7 +19,7 @@ func TestBootstrapCanonicalExecutorBoundsNeo4jWrites(t *testing.T) {
 	t.Parallel()
 
 	executor, err := bootstrapCanonicalExecutorForGraphBackend(
-		blockingNeo4jTimeoutExecutor{}, timeoutGetenv("20ms"), nil, nil, nil, nil,
+		blockingNeo4jTimeoutExecutor{}, timeoutGetenv("20ms"), nil, nil, nil,
 	)
 	if err != nil {
 		t.Fatalf("bootstrapCanonicalExecutorForGraphBackend() error = %v", err)
@@ -36,7 +36,7 @@ func TestBootstrapCanonicalExecutorBoundsUnsetNeo4jByDefault(t *testing.T) {
 	build := func(t *testing.T, raw string) sourcecypher.Executor {
 		t.Helper()
 		executor, err := bootstrapCanonicalExecutorForGraphBackend(
-			blockingNeo4jTimeoutExecutor{}, timeoutGetenv(raw), nil, nil, nil, nil,
+			blockingNeo4jTimeoutExecutor{}, timeoutGetenv(raw), nil, nil, nil,
 		)
 		if err != nil {
 			t.Fatalf("bootstrapCanonicalExecutorForGraphBackend() error = %v", err)

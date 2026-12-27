@@ -49,10 +49,15 @@ const (
 	// 150 -> 139 in #13255 when the 11 internal/collector/awscloud/ exclusions
 	// were deleted alongside the stranded awscloud scanner tree.
 	// Lowered to 89 in #13398 after excising dead Go packages (serviceintel,
-	// answerquality, vulnerabilityparityproof, exports), then to 68 in #13355
+	// answerquality, vulnerabilityparityproof, exports), to 68 in #13355
 	// when the 21 retired internal/parser, internal/collector/repo, and
-	// internal/workflowimage exclusions were deleted.
-	maxGolangciExclusionRules = 68
+	// internal/workflowimage exclusions were deleted, and to 65 when the 3
+	// retired internal/collector/preflight/ooxml,
+	// internal/collector/servicecatalog, and internal/semanticdocs wrapcheck
+	// exclusions were deleted alongside those packages, and to 64 when
+	// internal/backendconformance/differential_normalize_test.go was retired
+	// with the differential capture stack.
+	maxGolangciExclusionRules = 64
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,
@@ -105,7 +110,7 @@ var allowedWeakCondFiles = []string{
 	"go/internal/cigates/glob.go",
 	"go/internal/cigates/lockstep_discovery_scan_test.go",
 	"go/internal/collector/extensionhost/nvd_baseline_commit_position_test.go",
-	"go/internal/graph/anchor/proof.go",
+	"go/internal/graph/anchor/proof_test.go",
 	"go/internal/graph/schema_id_constraint.go",
 	"go/internal/graph/schema_id_constraint_test.go",
 	"go/internal/graph/schema_uid_constraint_test.go",

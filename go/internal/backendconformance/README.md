@@ -1,8 +1,7 @@
 # Backend Conformance
 
 `backendconformance` owns the reusable graph-backend proof harness for matrix
-validation, deterministic Neo4j read/write corpora, and statement coverage
-analysis.
+validation and the deterministic Neo4j read/write corpora.
 
 ## Conformance flow
 
@@ -38,10 +37,6 @@ The package keeps two contracts together:
 - the machine-readable backend matrix in `specs/backend-conformance.v1.yaml`
 - the read and write corpora used to exercise `GraphQuery` and Cypher executor
   adapters, including atomic grouped writes and transaction-visibility cases
-- statement recording (`DifferentialRecorder`, `WrapGraphQuery`, `WrapExecutor`)
-  and coverage analysis (`ComputeStatementCoverage`) joined against the
-  checked-in `statementmanifest` builder inventory for the Neo4j
-  statement-coverage (#6783) and writer-coverage (#7212) gates
 
 Default Go tests validate the matrix and harness without starting Neo4j.
 `scripts/verify_backend_conformance_live.sh` turns on the opt-in live test and

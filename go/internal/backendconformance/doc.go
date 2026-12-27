@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package backendconformance defines the graph-backend conformance matrix,
-// reusable read/write corpora, and statement coverage analysis for Neo4j.
+// Package backendconformance defines the graph-backend conformance matrix
+// and the reusable Neo4j read/write test corpora.
 //
 // The package deliberately keeps the default test path free of live database
 // requirements. Integration tests can import the same read and write corpora,
@@ -16,11 +16,4 @@
 //
 // [WriteCorpusFor] appends the semantic :Module write cases built from the
 // production semantic-entity writer that the reducer wires for Neo4j.
-//
-// Statement recording ([DifferentialRecorder] with [WrapGraphQuery] and
-// [WrapExecutor]) captures statement fingerprints, callsite attribution, and
-// write counters when ESHU_DIFFERENTIAL_CAPTURE=1 for Neo4j statement-coverage
-// and writer-coverage gates (#6783, #7212). [ComputeStatementCoverage] joins
-// recorded executions against the checked-in statementmanifest builder
-// inventory.
 package backendconformance

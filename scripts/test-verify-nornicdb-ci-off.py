@@ -391,10 +391,10 @@ class RealTreeMutantTest(unittest.TestCase):
                            "- graph_backend: nornicdb")
         self.assertEqual(self.run_gate(root).returncode, 1)
 
-    def test_differential_matrix_restored_fails(self) -> None:
-        """RED: the differential capture matrix runs NornicDB again."""
-        root = self.mutant("golden-corpus-gate.yml", "graph_backend: [neo4j]\n",
-                           "graph_backend: [neo4j, nornicdb]\n")
+    def test_corpus_gate_nornicdb_cell_restored_fails(self) -> None:
+        """RED: the golden-corpus-gate NornicDB matrix cell comes back."""
+        root = self.mutant("golden-corpus-gate.yml", "#   - graph_backend: nornicdb",
+                           "- graph_backend: nornicdb")
         self.assertEqual(self.run_gate(root).returncode, 1)
 
     def test_committed_tree_copy_is_clean(self) -> None:

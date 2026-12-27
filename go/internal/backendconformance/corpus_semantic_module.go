@@ -85,7 +85,7 @@ func SemanticEntityWriterFor(backend BackendID) (SemanticEntityWriterFactory, er
 // WriteCorpusFor returns DefaultWriteCorpus plus the write cases whose
 // statements depend on the backend dialect: the semantic Module cases, built
 // from the production writer backend runs. The live test runs this corpus, so
-// every read in DefaultReadCorpus has its seed on both backends.
+// every read in DefaultReadCorpus has its seed on Neo4j.
 func WriteCorpusFor(backend BackendID) ([]WriteCase, error) {
 	factory, err := SemanticEntityWriterFor(backend)
 	if err != nil {
@@ -197,8 +197,8 @@ RETURN f.path AS file_path, m.uid AS uid, m.lang AS lang, m.evidence_source AS e
 		},
 		{
 			// The canonical import Module is read on its own identity, the
-			// import_key the canonical MERGE keys on (#8168). Both backends
-			// create it uid-NULL beside the stray semantic node, and the
+			// import_key the canonical MERGE keys on (#8168). Neo4j
+			// creates it uid-NULL beside the stray semantic node, and the
 			// canonical write leaves that node's properties alone.
 			Name:       semanticModuleImportReadCaseName,
 			Capability: CapabilityCanonicalWrites,

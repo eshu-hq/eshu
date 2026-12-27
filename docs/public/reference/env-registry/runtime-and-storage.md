@@ -9,8 +9,6 @@ Shared runtime settings, Postgres, the graph backend, and backend conformance te
 | Variable | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `ESHU_DEPLOY_CHECKOUT` | string | — | Filesystem path to an eshu-hq/eshu-deploy checkout that contract tests, proof gates, and operator docs read the extracted deploy assets (Helm chart, Compose files, GitOps overlays, deploy docs) from; every reader fails closed when it is unset or the checkout drifts from the pinned commit. |
-| `ESHU_DIFFERENTIAL_CAPTURE` | string | — | Set to 1 to record differential statement fingerprints during a gate run; recording additionally requires ESHU_DIFFERENTIAL_CAPTURE_DIR, and a stray flag alone never records outside a gate run. |
-| `ESHU_DIFFERENTIAL_CAPTURE_DIR` | string | — | Directory differential recording files land in; the run fails closed when ESHU_DIFFERENTIAL_CAPTURE is set without it. |
 | `ESHU_FLEET_GATE_MAX_ELAPSED` | duration | `30s` | Ceiling on source commit to service rollup read in the fleet acceptance gate, as a positive Go duration; exceeding it fails the gate, and an unparseable or non-positive value fails the test instead of falling back to the default. |
 | `ESHU_FLEET_GATE_PROOF_DISPOSABLE` | string | — | Set to 1 to confirm ESHU_FLEET_GATE_PROOF_DSN names a disposable server the fleet acceptance gate may create and drop databases on; the tests fail closed without it. |
 | `ESHU_FLEET_GATE_PROOF_DSN` | string | — | Administrative DSN (database postgres) of a disposable PostgreSQL 18 server for the fleet acceptance gate live tests (go/internal/storage/postgres); each test creates and drops its own database, and the tests skip when unset. |

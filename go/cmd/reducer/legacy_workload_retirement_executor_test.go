@@ -42,7 +42,7 @@ func (r *countingRunner) RunCypherGroup(context.Context, []sourcecypher.Statemen
 func TestReducerCypherExecutorCountsNodeDeletesAndForwardsToAnOuterCollector(t *testing.T) {
 	t.Parallel()
 	runner := &countingRunner{deleted: 3}
-	executor := newReducerCypherExecutor(runner, nil, nil)
+	executor := newReducerCypherExecutor(runner, nil)
 
 	outer := sourcecypher.NewWriteCountsCollector()
 	ctx := sourcecypher.WithWriteCountsCollector(context.Background(), outer)
@@ -62,7 +62,7 @@ func TestReducerCypherExecutorCountingNodeDeletesRetriesATransientErrorOnce(t *t
 	t.Parallel()
 	transient := &neo4jdriver.Neo4jError{Code: "Neo.TransientError.Transaction.DeadlockDetected", Msg: "deadlock"}
 	runner := &countingRunner{errs: []error{transient}, deleted: 1}
-	executor := newReducerCypherExecutor(runner, nil, nil)
+	executor := newReducerCypherExecutor(runner, nil)
 
 	got, err := executor.ExecuteCypherCountingNodeDeletes(context.Background(), "MATCH (w:Workload) WHERE w.id IN $ids DETACH DELETE w", map[string]any{"ids": []string{"a"}})
 	if err != nil || got != 1 || runner.calls != 2 {

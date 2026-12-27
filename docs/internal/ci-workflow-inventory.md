@@ -228,7 +228,7 @@ whatever the exact-text pins around those lines say.
 | Offline replay tier | `verify-replay-tier.yml` / `replay-tier` | `if: ${{ false }}` | `replay-tier`: manual, non-blocking, `disabled:` marker (#10223) |
 | E2E NornicDB cell | `e2e-tests.yml` / `test` | matrix cell commented out | `e2e-tests`: `test (nornicdb)` removed from `check_names` |
 | Golden corpus NornicDB cell | `golden-corpus-gate.yml` / `corpus-gate` | matrix cell commented out | `golden-corpus-gate`: manual, non-blocking, no `check_names` |
-| Differential NornicDB captures | `golden-corpus-gate.yml` / `differential-capture`, `differential` | matrix is `[neo4j]`; staging names `neo4j`; backend-diff step is `if: ${{ false }}`; writer coverage reads Neo4j only | `golden-corpus-differential`: stays blocking (Neo4j only) |
+| Differential NornicDB captures | `golden-corpus-gate.yml` (retired) | `differential-capture` and `differential` jobs retired along with differential statement capture | `golden-corpus-differential` row retired |
 | Live-backend NornicDB leg | `live-backend-tests.yml` / `live-backend-shards`, `live-backend` | shard matrix is `[2, 3, 4]`; aggregate runs `expand --backend neo4j` and `--skip-shard 1/4` | `live-backend-tests`: stays blocking (Neo4j shards) |
 | Read-API latency cell | read-api-latency-gate workflow, `latency-gate` job (the workflow was removed later in #9669) | `if: ${{ false }}` (2026-11-03) | `read-api-latency-gate`: manual, non-blocking (registry row retired with the workflow) |
 
@@ -255,11 +255,10 @@ To re-enable everything, revert in this order and run each check after its step:
 2. Restore the registry rows (tier, `blocking`, `check_names`), then run the
    registry doc generator and the registry validator
    (`scripts/generate-ci-gates-doc.sh`, `scripts/verify-ci-gates-registry.sh`).
-3. Restore the pinned shapes the guards compare against: the stage-step
-   name in `scripts/lib/golden-corpus-capture-leg-cases.sh` (the dormant
-   NornicDB conformance helper scripts were retired in `#13372` under the
-   Neo4j-only backend policy). Pass `nornicdb neo4j` to
-   `stage-differential-capture.sh`. (The replay-tier pins —
+3. Restore the pinned shapes the guards compare against (the dormant
+   NornicDB conformance helper scripts were retired in `#13372` and the
+   differential-capture jobs were retired with differential statement capture
+   under the Neo4j-only backend policy). (The replay-tier pins —
    `scripts/lib/replay_tier_routes.py` and its digests — stay on the Neo4j
    shape from #10223; re-enabling NornicDB does not move the replay tier.)
 4. Delete the `nornicdb-ci-off` registry row, its two steps in

@@ -504,3 +504,13 @@ func TestDefaultRegistrySecurityPostureTimeout(t *testing.T) {
 		t.Fatalf("%s metadata = (%q, %q, %q), want (duration, 15s, api)", name, entry.Type, entry.Default, entry.Subsystem)
 	}
 }
+
+func TestDefaultRegistryOmitsRetiredDifferentialCaptureVars(t *testing.T) {
+	t.Parallel()
+	r := Default()
+	for _, name := range []string{"ESHU_DIFFERENTIAL_CAPTURE", "ESHU_DIFFERENTIAL_CAPTURE_DIR"} {
+		if _, ok := r.Lookup(name); ok {
+			t.Fatalf("%s must not be registered after retiring differential capture", name)
+		}
+	}
+}

@@ -20,8 +20,8 @@
 //     This count is the authority. It runs as the required graph/anchor_census
 //     check on the Neo4j legs after the golden-corpus replay, and as the
 //     reducer's gauge on each deployment.
-//   - [CheckWriters] is a heuristic pre-filter over Cypher text, recorded or
-//     literal. It reports a node-id write whose node carries no label in
+//   - A test-only Cypher static analyzer (`CheckWriters`, exercised by
+//     `sweep_test.go`) reports a node-id write whose node carries no label in
 //     [Labels], for the shapes its test rows cover, which the package README
 //     names beside the test functions. It is not a full Cypher parser. The
 //     README also lists its known blind spots (not exhaustive); the census is

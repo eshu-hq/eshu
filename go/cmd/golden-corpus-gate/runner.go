@@ -51,19 +51,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		_, err = stdout.Write(raw)
 		return err
 	}
-	phases := phaseSet(o.phase)
+	phases, err := phaseSet(o.phase)
+	if err != nil {
+		return err
+	}
 	var r Report
 
-	if phases["statement-coverage"] {
-		if err := runStatementCoverage(o, stdout, &r); err != nil {
-			return fmt.Errorf("statement-coverage phase: %w", err)
-		}
-	}
-	if phases["writer-coverage"] {
-		if err := runWriterCoverage(o, stdout, &r); err != nil {
-			return fmt.Errorf("writer-coverage phase: %w", err)
-		}
-	}
 	var snap Snapshot
 	if needsSnapshot(phases) {
 		var err error
@@ -330,37 +323,40 @@ func runDemoAnswers(ctx context.Context, o options, getenv func(string) string, 
 }
 
 // phaseSet expands the comma-separated phase flag, treating "all" as every phase.
-// statement-coverage and writer-coverage are opt-in and excluded from "all":
-// they need capture directories, which a normal B-7 run does not provide unless
-// statement capture is enabled. delta-readers is opt-in too: it needs the delta
-// fixture repository the orchestrator stages (#10022).
-func phaseSet(raw string) map[string]bool {
+// delta-readers is opt-in and excluded from "all": it needs the delta
+// fixture repository the orchestrator stages (#10022). Unknown or retired phase
+// tokens fail closed instead of silently running zero phases.
+func phaseSet(raw string) (map[string]bool, error) {
 	all := map[string]bool{"drains": true, "graph": true, "query": true, "timing": true, "demo-answers": true, "delta-union": true}
 	out := map[string]bool{}
 	for _, p := range strings.Split(raw, ",") {
 		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
 		if p == "all" {
 			// Expand in place and keep consuming tokens: an explicit
-			// "all,statement-coverage" must not silently drop statement-coverage.
+			// "all,delta-readers" must not silently drop delta-readers.
 			for k := range all {
 				out[k] = true
 			}
 			continue
 		}
-		if all[p] || p == "statement-coverage" || p == "writer-coverage" || p == "delta-readers" {
+		if all[p] || p == "delta-readers" {
 			out[p] = true
+			continue
 		}
+		return nil, fmt.Errorf("unknown phase %q", p)
 	}
-	return out
+	return out, nil
 }
 
 // needsSnapshot reports whether any requested phase reads the golden
-// snapshot. statement-coverage, writer-coverage, and delta-union read capture
-// recordings or the live system instead of the snapshot, so pure invocations
-// of those phases skip the snapshot load.
+// snapshot. delta-union reads the live system instead of the snapshot, so a
+// pure invocation of that phase skips the snapshot load.
 func needsSnapshot(phases map[string]bool) bool {
 	for p := range phases {
-		if p != "statement-coverage" && p != "writer-coverage" && p != "delta-union" {
+		if p != "delta-union" {
 			return true
 		}
 	}

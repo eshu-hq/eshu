@@ -19,8 +19,7 @@ type residualExplainer interface {
 	ResidualLabelSets(ctx context.Context) (string, error)
 }
 
-// checkAnchorCensus is the corpus-scale census half of the writer-coverage
-// gate (#7212). After the replay, on the Neo4j leg, no node with an id may be
+// checkAnchorCensus is the corpus-scale anchor census (#7212). After the replay, on the Neo4j leg, no node with an id may be
 // unreachable by the labeled entity-context anchor. The check is required and
 // corpus-size independent. Off Neo4j it records a non-required skip: the
 // NornicDB loop keeps the unlabeled fallback, so the invariant is not its

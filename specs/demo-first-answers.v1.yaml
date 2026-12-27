@@ -25,10 +25,11 @@ design: >
   deployment -> cloud resource, incident -> service, cross-repo dependency, and
   observability -> workload. A demo user sees the platform's core claim — code,
   infra, and runtime evidence joined into one graph — inside the first five
-  answers. Each question maps to an existing playbook, MCP tool, CLI verb, or
-  HTTP route; none of them introduce a new query capability, and each expected
-  answer was captured live against the golden-corpus-gate stack before this
-  spec was finalized.
+  answers. Each question maps to an existing MCP tool, CLI verb, or HTTP route
+  (with playbook-shaped questions carrying an explicit execute target against a
+  shipped API or MCP surface); none of them introduce a new query capability,
+  and each expected answer was captured live against the golden-corpus-gate
+  stack before this spec was finalized.
   .
   Two questions were pinned to the surface the corpus actually populates rather
   than the first candidate. Q2 (deployment -> cloud resource) uses

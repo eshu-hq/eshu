@@ -59,7 +59,7 @@ d572a9af29	not-checkable	One branch of a decision procedure for where to move a 
 d998afcf64	not-checkable	One branch of a decision procedure for where to move a symbol, not a property of the tree.
 341f9ee1a6	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
 37f6b2e5d8	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
-37f65498a5	documented:go/internal/collector/preflight/archive/README.md:48	This package has no runtime side effects
+37f65498a5	documented:go/internal/collector/preflight/media/README.md:53	This package has no runtime side effects
 d9a52eb813	not-checkable	Cancellation behaviour is proven by each preflight package's own tests, with no single structural form.
 9101b1506c	not-checkable	Whether an emission change updates cassettes and snapshots is a property of a change, not of the tree.
 30437913d4	not-checkable	Agreement between a pre-count and its emitter is behaviour over inputs, with no structural form.
@@ -102,7 +102,7 @@ aa5d9e9877	not-checkable	The manifest family count is queryplan data with no rul
 1377282bb8	nav
 7097073d39	nav
 251bd757d2	not-checkable	Whether a doc comment is useful or a placeholder is a judgement about prose.
-47c73a9adf	describes-gate:golden-corpus-differential
+47c73a9adf	not-checkable	golden-corpus-differential gate retired with NornicDB backend and graph/capture
 1bda2c858b	not-checkable	go/internal/query/compare retired to eshu-api in #13261
 a75bfc3c95	nav
 316020c975	not-checkable	go/internal/query/openapi retired to eshu-api in #13261

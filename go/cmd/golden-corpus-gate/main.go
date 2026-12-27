@@ -66,8 +66,6 @@ type options struct {
 	printLocalBackendRepoPath   string
 	localBackendScopeID         string
 	printPersistedAggregates    bool
-	coverageManifest            string
-	coverageDirs                string
 	// deltaReaderStage and deltaReaderIgnoreExpectedFailures drive the
 	// opt-in delta-readers phase (#10022).
 	deltaReaderStage                  string
@@ -78,7 +76,7 @@ func parseFlags(args []string) (options, error) {
 	fs := flag.NewFlagSet("golden-corpus-gate", flag.ContinueOnError)
 	var o options
 	fs.StringVar(&o.snapshotPath, "snapshot", "testdata/golden/e2e-20repo-snapshot.json", "path to the B-12 golden snapshot")
-	fs.StringVar(&o.phase, "phase", "all", "comma-separated phases to run: drains,graph,query,timing,demo-answers,delta-union,delta-readers,statement-coverage,writer-coverage,all (statement-coverage and writer-coverage are opt-in and excluded from all: they need capture directories, #6783, #7212; delta-readers is opt-in because it needs the delta fixture repository, #10022)")
+	fs.StringVar(&o.phase, "phase", "all", "comma-separated phases to run: drains,graph,query,timing,demo-answers,delta-union,delta-readers,all (delta-readers is opt-in because it needs the delta fixture repository, #10022)")
 	fs.StringVar(&o.demoManifestPath, "demo-manifest", "specs/demo-first-answers.v1.yaml", "path to the demo-first-answers manifest asserted live by the demo-answers phase (#4776)")
 	fs.StringVar(&o.apiBaseURL, "api-base-url", "http://localhost:8080", "base URL of a running eshu-api satellite or eshu-core-api for query truth (same read surface; flag overrides the default)")
 	fs.StringVar(&o.mcpBaseURL, "mcp-base-url", "", "base URL of a running eshu-mcp-server (http transport); when set, the query phase also asserts the snapshot's MCP tool query shapes live (#3866)")
@@ -101,8 +99,6 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&o.printLocalBackendRepoPath, "print-local-backend-scope-id", "", "compute-and-print mode (issue #5594): given the terraform_local_backend_demo fixture repo's real, run-time git-checkout absolute path (the repository fact's local_path), print the state_snapshot:local:<hash> scope_id a bare backend \"local\" {} block at repo root would resolve to, then exit 0 without running any phase. A BackendLocal locator is an absolute path derived from that run-time checkout root, unlike every other backend kind, so the snapshot cannot pin it as a literal string; the orchestrator resolves it after bootstrap-index and feeds it back via -local-backend-scope-id.")
 	fs.StringVar(&o.localBackendScopeID, "local-backend-scope-id", "", "the real, run-time computed scope_id for the terraform_local_backend_demo fixture (from -print-local-backend-scope-id), substituted into the snapshot's $LOCAL_BACKEND_SCOPE_ID$ sentinel before the query phase runs. Empty (default) leaves the snapshot unchanged.")
 	fs.BoolVar(&o.printPersistedAggregates, "print-persisted-aggregate-counts", false, "read and print strict JSON aggregate counts directly from persisted graph nodes, then exit without calling API or MCP surfaces")
-	fs.StringVar(&o.coverageManifest, "coverage-manifest", "go/internal/backendconformance/statementmanifest/testdata/statement-builders.yaml", "path to the checked-in statement builders manifest joined against capture recordings (#6783)")
-	fs.StringVar(&o.coverageDirs, "coverage-dirs", "", "comma-separated directories of Neo4j statement capture recordings to cover, one per leg (recordings merge by backend); read by the statement-coverage and writer-coverage phases")
 	fs.StringVar(&o.deltaReaderStage, "delta-reader-stage", "delta", "delta-readers phase stage (#10022): full asserts every graph.delta_reader_assertions edge on the fixture's base full generation; delta asserts them after the delta generation is active")
 	fs.BoolVar(&o.deltaReaderIgnoreExpectedFailures, "delta-reader-ignore-expected-failures", false, "delta-readers phase (#10022): treat every edge as plainly required, ignoring expected_failure markers, to capture the RED of the open delta-reader defects")
 	if err := fs.Parse(args); err != nil {

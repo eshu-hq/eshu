@@ -45,6 +45,7 @@ func TestContractEncodeAdoptionRatchet(t *testing.T) {
 		// (eshu-hq/eshu-collector-pagerduty, cutover #8863), which owns its
 		// encoder adoption; no pagerduty adoption target remains in-tree.
 		// document/export was an unimported dormant package and was retired.
+		// semanticdocs was an unimported dormant package and was retired.
 		{
 			path: "document/media/extract.go",
 			calls: []string{
@@ -72,10 +73,6 @@ func TestContractEncodeAdoptionRatchet(t *testing.T) {
 				"EncodeEvidencePacket",
 				"EncodeFinding",
 			},
-		},
-		{
-			path:  "../semanticdocs/emitter.go",
-			calls: []string{"EncodeSemanticDocumentationObservation"},
 		},
 	}
 

@@ -109,7 +109,7 @@ func TestRepositoryRetirementGraphStagesLive(t *testing.T) {
 		RuntimeDeclaration: edgewriter.NewRuntimeDeclarationWriter(executor, 0),
 		IncidentRouting:    edgewriter.NewIncidentRoutingEvidenceWriter(executor, 0),
 		Provenance:         edgewriter.NewProvenanceEdgeWriter(executor, 0),
-		Platform:           reducer.NewInfrastructurePlatformMaterializer(newReducerCypherExecutor(bolt, nil, nil)),
+		Platform:           reducer.NewInfrastructurePlatformMaterializer(newReducerCypherExecutor(bolt, nil)),
 		SharedEvidence:     "finalization/workloads",
 	}
 

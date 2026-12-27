@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/facts/contract"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 )
 
@@ -39,6 +40,18 @@ func TestSemanticFactKindRegistry(t *testing.T) {
 	gotKinds[0] = "mutated"
 	if SemanticFactKinds()[0] != SemanticDocumentationObservationFactKind {
 		t.Fatalf("SemanticFactKinds() returned mutable backing slice: %#v", SemanticFactKinds())
+	}
+
+	if len(SemanticFamilyDeclaration.Producers) != 2 {
+		t.Fatalf("SemanticFamilyDeclaration.Producers len = %d, want 2", len(SemanticFamilyDeclaration.Producers))
+	}
+	for _, producer := range SemanticFamilyDeclaration.Producers {
+		if producer.AuthorityMode != contract.AuthorityUnproduced {
+			t.Fatalf("producer %q authority_mode = %q, want %q", producer.ID, producer.AuthorityMode, contract.AuthorityUnproduced)
+		}
+		if producer.Path != "none" {
+			t.Fatalf("producer %q path = %q, want \"none\"", producer.ID, producer.Path)
+		}
 	}
 }
 

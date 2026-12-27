@@ -48,7 +48,7 @@ packages:
   github.com/eshu-hq/eshu/go/cmd/fact-envelope-adapter: 8
   github.com/eshu-hq/eshu/go/cmd/fact-kind-registry: 58
   github.com/eshu-hq/eshu/go/cmd/factschema-diff: 83
-  github.com/eshu-hq/eshu/go/cmd/golden-corpus-gate: 65
+  github.com/eshu-hq/eshu/go/cmd/golden-corpus-gate: 58
   github.com/eshu-hq/eshu/go/cmd/ifa: 70
   github.com/eshu-hq/eshu/go/cmd/ingester: 66
   github.com/eshu-hq/eshu/go/cmd/mock-github: 52
@@ -56,7 +56,7 @@ packages:
   github.com/eshu-hq/eshu/go/cmd/mock-openai-compatible: 60
   github.com/eshu-hq/eshu/go/cmd/mock-prometheus-mimir: 52
   github.com/eshu-hq/eshu/go/cmd/payload-usage-manifest: 75
-  github.com/eshu-hq/eshu/go/cmd/projector: 37
+  github.com/eshu-hq/eshu/go/cmd/projector: 33
   github.com/eshu-hq/eshu/go/cmd/read-api-latency-gate: 62
   github.com/eshu-hq/eshu/go/cmd/reducer: 67
   github.com/eshu-hq/eshu/go/cmd/replay-coverage-gate: 70
@@ -93,10 +93,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/collector/extensionhost/vulnerability: 96
   github.com/eshu-hq/eshu/go/internal/collector/extensionhost: 89
   github.com/eshu-hq/eshu/go/internal/collector/git/content: 91
-  github.com/eshu-hq/eshu/go/internal/collector/preflight/archive: 85
-  github.com/eshu-hq/eshu/go/internal/collector/preflight/diagram: 83
   github.com/eshu-hq/eshu/go/internal/collector/preflight/media: 87
-  github.com/eshu-hq/eshu/go/internal/collector/preflight/ooxml: 86
   github.com/eshu-hq/eshu/go/internal/collector/preflight/picture: 83
   github.com/eshu-hq/eshu/go/internal/collector/repo/codeowners: 92
   github.com/eshu-hq/eshu/go/internal/collector/repo/discovery: 84
@@ -122,7 +119,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/collector/repo/submodule: 90
   github.com/eshu-hq/eshu/go/internal/collector/scannercomponent: 94
   github.com/eshu-hq/eshu/go/internal/collector/sdk: 82
-  github.com/eshu-hq/eshu/go/internal/collector/servicecatalog: 88
   github.com/eshu-hq/eshu/go/internal/collector: 82
   github.com/eshu-hq/eshu/go/internal/component: 85
   github.com/eshu-hq/eshu/go/internal/componentindex: 84
@@ -182,7 +178,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/goldengate: 90
   github.com/eshu-hq/eshu/go/internal/governanceaudit: 94
   github.com/eshu-hq/eshu/go/internal/graph/anchor: 93
-  github.com/eshu-hq/eshu/go/internal/graph/capture: 75
   github.com/eshu-hq/eshu/go/internal/graph/edgetype: 90
   github.com/eshu-hq/eshu/go/internal/graph/legacy/workload: 92
   github.com/eshu-hq/eshu/go/internal/graph: 91
@@ -436,8 +431,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/searchvector: 83
   github.com/eshu-hq/eshu/go/internal/secret/detect: 100
   github.com/eshu-hq/eshu/go/internal/secretcrypto: 93
-  github.com/eshu-hq/eshu/go/internal/semanticcode: 85
-  github.com/eshu-hq/eshu/go/internal/semanticdocs: 93
   github.com/eshu-hq/eshu/go/internal/semanticguard: 92
   github.com/eshu-hq/eshu/go/internal/semanticpolicy: 78
   github.com/eshu-hq/eshu/go/internal/semanticprofile: 76

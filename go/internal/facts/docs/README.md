@@ -64,8 +64,8 @@ the reverse edge is an import cycle.
   `ACLSummary`, `EvidenceRef`, `EncodeACLSummary`, and `EncodeEvidenceRefs`
   (the transitional `compat_docs.go` re-export was retired in #6950
   batch 3 once the last caller moved)
-- `internal/doctruth`, `internal/semanticdocs` and the documentation
-  collector path reach these names through `docs.*` directly
+- `internal/doctruth` and the documentation collector path reach these
+  names through `docs.*` directly
 
 ## Telemetry
 

@@ -47,10 +47,10 @@ positive `MinimumResults` with a missing, blank, or misnamed `ResultsField`
 ## Dependencies
 
 - `gopkg.in/yaml.v3` for parsing.
-- No internal Eshu package dependency at the loader level. The package's test
-  suite (not the loader) imports `go/internal/apicontract/playbook` to check
-  playbook IDs against `playbook.Catalog()` — a test-only dependency, so
-  `demospec` itself stays import-cycle-free.
+- No internal Eshu package dependency (production or test). Playbook entries
+  are verified via their non-blank `surface.ref` and their `surface.execute`
+  callable target against the golden snapshot's `query_shapes`, keeping
+  `demospec` import-cycle-free.
 
 ## Telemetry
 
@@ -68,9 +68,10 @@ read path; it emits no metrics, spans, or logs.
   `artifacts.cassettes[]` entry resolves to
   `testdata/cassettes/<family>/supply-chain-demo.json`, every
   `artifacts.repos[]` entry resolves to a directory under
-  `tests/fixtures/ecosystems/`, every `kind: playbook` ref is a real
-  `playbook.Catalog()` ID, and every `kind: mcp/cli/http` ref matches a
-  key in `testdata/golden/e2e-20repo-snapshot.json`'s `query_shapes` — is
+  `tests/fixtures/ecosystems/`, every `kind: playbook` entry carries a
+  non-blank ref with a live `surface.execute` target, and every
+  `kind: mcp/cli/http` ref matches a key in
+  `testdata/golden/e2e-20repo-snapshot.json`'s `query_shapes` — is
   proven only by `manifest_test.go`'s `TestDemoFirstAnswers`. Do not assume a
   manifest that parses is a manifest that is correct.
 - HTTP surface refs are matched by method + path prefix, ignoring the

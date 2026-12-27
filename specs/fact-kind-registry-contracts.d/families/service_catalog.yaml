@@ -23,9 +23,9 @@ kinds:
     - service_catalog.warning
 producers:
     - id: git-service-catalog-core
-      repository: eshu-hq/eshu
-      path: go/internal/collector/servicecatalog
-      authority_mode: core_owned
+      repository: eshu-hq/eshu-collector-git
+      path: .
+      authority_mode: core_issued_grant
       kinds:
         - service_catalog.api_link
         - service_catalog.dependency

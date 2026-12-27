@@ -6,7 +6,6 @@ package main
 import (
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/graph/capture"
 	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -17,7 +16,6 @@ func projectorCanonicalExecutorForGraphBackend(
 	getenv func(string) string,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
-	captureSession *capture.Session,
 ) sourcecypher.Executor {
 	instrumentedExecutor := &sourcecypher.InstrumentedExecutor{
 		Inner: &sourcecypher.RetryingExecutor{
@@ -36,10 +34,10 @@ func projectorCanonicalExecutorForGraphBackend(
 	// instead of dead-lettering recoverable projector work (issue #3560). The
 	// wrapper sits outside retry/timeout so one permit covers a whole write
 	// attempt; a non-positive ESHU_GRAPH_WRITE_MAX_IN_FLIGHT leaves it a
-	// passthrough. A nil session returns the chain unchanged.
-	return captureSession.Writer(graphbackpressure.Wrap(
+	// passthrough.
+	return graphbackpressure.Wrap(
 		outer,
 		graphbackpressure.MaxInFlight(getenv),
 		instruments,
-	))
+	)
 }

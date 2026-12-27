@@ -52,26 +52,9 @@ ESHU_GRAPH_BACKEND=neo4j NEO4J_URI=... ESHU_API_KEY=... \
 
 # Timing (orchestrator passes observed wall time):
 golden-corpus-gate -phase=timing -budget-seconds=900 -elapsed-seconds=1100 -budget-multiplier=2
-
-# Statement coverage (join Neo4j statement capture recordings against the builder manifest, #6783):
-golden-corpus-gate -phase=statement-coverage \
-  -coverage-dirs=/tmp/diff-capture/neo4j
-
-# Writer coverage (heuristic pre-filter for unanchored id writers, #7212):
-golden-corpus-gate -phase=writer-coverage \
-  -coverage-dirs=/tmp/diff-capture/neo4j
 ```
 
-The `statement-coverage` and `writer-coverage` phases are opt-in and excluded
-from `-phase=all`: they need capture directories produced by replaying the
-corpus with `ESHU_DIFFERENTIAL_CAPTURE=1` and `ESHU_DIFFERENTIAL_CAPTURE_DIR`
-set on Neo4j. `writer-coverage` reads the capture recordings and looks for a statement that
-writes a node id on a node with no label in the union of the uid-constrained and
-id-constrained label sets (`go/internal/graph/anchor`), because the Neo4j
-entity-context anchor reaches a node only through such a label. It is a heuristic
-pre-filter: the package README names the shapes it reports and its known blind
-spots. An empty capture, or a capture with no id write, fails. The authority is
-the required `graph/anchor_census` check in the graph phase on Neo4j:
+The required `graph/anchor_census` check runs in the graph phase on Neo4j:
 after the replay, no node with an id may be unreachable by the anchor. The required
 `graph/module_identity` check (#8168) runs beside it on Neo4j: the
 issue's duplicate query (`MATCH (m:Module) WHERE m.import_key IS NOT NULL
@@ -231,10 +214,6 @@ scans an entire response.
   (#10022). The orchestrator drives it from
   `scripts/lib/golden-corpus-delta-reader.sh`.
 - `report.go` — finding aggregation, severity, and rendering.
-- `statementcoverage.go` — the statement-coverage phase: join Neo4j statement
-  capture recordings against the checked-in builder manifest (#6783).
-- `writer_coverage.go` — the writer-coverage phase: join the capture recordings
-  against `anchor.CheckWriters` (#7212).
 - `anchor_census.go` — the `graph/anchor_census` check and the Bolt census
   read behind it (#7212).
 - `module_identity.go` — the `graph/module_identity` check and the Bolt

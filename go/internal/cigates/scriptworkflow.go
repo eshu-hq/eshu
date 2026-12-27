@@ -44,7 +44,9 @@ var verifyScriptRE = regexp.MustCompile(`scripts/verify-[\w.-]+\.sh`)
 // its shell verifier to Go under ci-gates (#13374).
 // The telemetry-coverage gate left this subset when it migrated from bash to
 // go/internal/devcmd/ci-gates/telemetrycov (#13375).
-const scriptWorkflowSoundSubsetCount = 44
+// The golden-corpus-differential gate left this subset when differential
+// capture was retired under the Neo4j-only backend policy.
+const scriptWorkflowSoundSubsetCount = 43
 
 // runStep is the minimal shape needed to read a step's executable command.
 type runStep struct {

@@ -46,19 +46,9 @@
 //     edges must stay lost until their defect is fixed (a surviving one fails
 //     as XPASS). Opt-in and excluded from "all": it needs the git-origin
 //     fixture the orchestrator stages.
-//   - statement-coverage: joins the Neo4j statement capture recordings
-//     against the checked-in statement-builders manifest (#6783). Opt-in and
-//     excluded from "all": it needs capture directories. It fails closed on an
-//     empty capture or any manifest builder never executed.
-//   - writer-coverage: a heuristic pre-filter (#7212) that reads the
-//     Neo4j statement capture recordings for a statement writing a node id on a node
-//     with no uid-constrained or id-constrained label. It reports the shapes the
-//     tests in go/internal/graph/anchor cover. Opt-in and excluded from "all". It
-//     fails on an empty capture and on a capture with no id write.
 //   - graph/anchor_census, inside the graph phase on the Neo4j leg (#7212): the
 //     required check that no node with an id is unreachable by the labeled
-//     entity-context anchor. It is the authority; writer-coverage is the
-//     pre-filter.
+//     entity-context anchor.
 //   - graph/module_identity, inside the graph phase on the Neo4j leg (#8168):
 //     the required check that the issue's duplicate query returns zero rows
 //     and no canonical Module (uid IS NULL) lacks import_key.

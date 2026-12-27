@@ -82,7 +82,6 @@ func TestProjectorCanonicalExecutorBoundsUnsetNeo4jGroupedWrites(t *testing.T) {
 			getenv,
 			nil,
 			nil,
-			nil, // no capture session: passthrough
 		)
 	}
 	t.Run("unset wraps with default", func(t *testing.T) {

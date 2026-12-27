@@ -10,7 +10,6 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/graph/capture"
 	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -40,15 +39,13 @@ func bootstrapCanonicalTransactionTimeout(getenv func(string) string) time.Durat
 }
 
 // bootstrapCanonicalExecutorForGraphBackend wraps the raw Neo4j executor with
-// retry, instrumentation, write timeout, backpressure gate, and statement
-// capture (when enabled).
+// retry, instrumentation, write timeout, and the backpressure gate.
 func bootstrapCanonicalExecutorForGraphBackend(
 	rawExecutor sourcecypher.Executor,
 	getenv func(string) string,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	gate *sourcecypher.BackpressureGate,
-	captureSession *capture.Session,
 ) (sourcecypher.Executor, error) {
 	instrumented := &sourcecypher.InstrumentedExecutor{
 		Inner: &sourcecypher.RetryingExecutor{
@@ -60,7 +57,7 @@ func bootstrapCanonicalExecutorForGraphBackend(
 		Instruments: instruments,
 	}
 	bounded := boundNeo4jWrites(instrumented, bootstrapCanonicalTransactionTimeout(getenv))
-	return captureSession.Writer(graphbackpressure.WrapExecutorWithGate(bounded, gate)), nil
+	return graphbackpressure.WrapExecutorWithGate(bounded, gate), nil
 }
 
 // neo4jCanonicalWriteTimeout returns the server-side transaction timeout for

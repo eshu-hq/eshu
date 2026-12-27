@@ -50,7 +50,6 @@ func TestBootstrapCanonicalExecutorForwardsExecuteProbe(t *testing.T) {
 		nil,
 		nil,
 		gate,
-		nil,
 	)
 	if err != nil {
 		t.Fatalf("bootstrapCanonicalExecutorForGraphBackend() error = %v", err)

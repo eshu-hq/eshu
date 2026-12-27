@@ -105,6 +105,6 @@ var ServiceCatalogFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "service_catalog.warning", Disposition: "unconsumed", NoReducerReason: "No decode-side consumer today; the service-catalog correlation decodes only entity, ownership, repository_link, and operational_link.", NoReducerEvidence: "no-consumer search over reducer, projector, query, and storage trees; kind-disclosure ledger retired with internal/mcp (#13258)"},
 	},
 	Producers: []contract.Producer{
-		{ID: "git-service-catalog-core", Repository: "eshu-hq/eshu", Path: "go/internal/collector/servicecatalog", AuthorityMode: "core_owned", Kinds: []string{"service_catalog.api_link", "service_catalog.dependency", "service_catalog.entity", "service_catalog.operational_link", "service_catalog.ownership", "service_catalog.repository_link", "service_catalog.scorecard_definition", "service_catalog.scorecard_result", "service_catalog.warning"}},
+		{ID: "git-service-catalog-core", Repository: "eshu-hq/eshu-collector-git", Path: ".", AuthorityMode: contract.AuthorityCoreIssuedGrant, Kinds: []string{"service_catalog.api_link", "service_catalog.dependency", "service_catalog.entity", "service_catalog.operational_link", "service_catalog.ownership", "service_catalog.repository_link", "service_catalog.scorecard_definition", "service_catalog.scorecard_result", "service_catalog.warning"}},
 	},
 })

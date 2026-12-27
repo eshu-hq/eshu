@@ -48,7 +48,8 @@ func TestDispositionAndAuthorityWireValues(t *testing.T) {
 		DispositionCollectorOnly != "collector_only" || DispositionUnconsumed != "unconsumed" {
 		t.Fatal("disposition wire values changed")
 	}
-	if AuthorityCoreOwned != "core_owned" || AuthorityCoreIssuedGrant != "core_issued_grant" {
+	if AuthorityCoreOwned != "core_owned" || AuthorityCoreIssuedGrant != "core_issued_grant" ||
+		AuthorityUnproduced != "unproduced" {
 		t.Fatal("authority mode wire values changed")
 	}
 }

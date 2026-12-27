@@ -18,7 +18,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/cpubudget"
 	"github.com/eshu-hq/eshu/go/internal/graph"
-	"github.com/eshu-hq/eshu/go/internal/graph/capture"
 	"github.com/eshu-hq/eshu/go/internal/graphschemacompat"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
@@ -262,13 +261,6 @@ func openProjectorCanonicalWriter(
 	if err != nil {
 		return nil, nil, err
 	}
-	// Statement capture (#6783, #7212) opens before any datastore so a
-	// half-configured capture fails closed with nothing to leak: the flag
-	// without a directory errors here instead of running uncaptured.
-	captureSession, err := capture.Open(getenv, "projector")
-	if err != nil {
-		return nil, nil, fmt.Errorf("open differential capture: %w", err)
-	}
 	// Re-checks the applied graph schema marker while this process runs, so a
 	// schema application recorded underneath an already-started projector stops
 	// its canonical writes instead of only refusing the next one to start.
@@ -293,11 +285,10 @@ func openProjectorCanonicalWriter(
 		getenv,
 		tracer,
 		instruments,
-		captureSession,
 	)
 	writer, err := newProjectorCanonicalNodeWriter(executor, graphBackend, neo4jBatchSize(getenv), instruments)
 	if err != nil {
-		_ = projectorNeo4jDriverCloser{Driver: driver, captureSession: captureSession}.Close()
+		_ = projectorNeo4jDriverCloser{Driver: driver}.Close()
 		return nil, nil, err
 	}
 	writer = decorateProjectorCanonicalWriter(
@@ -311,7 +302,7 @@ func openProjectorCanonicalWriter(
 	)
 
 	return writer,
-		projectorNeo4jDriverCloser{Driver: driver, captureSession: captureSession},
+		projectorNeo4jDriverCloser{Driver: driver},
 		nil
 }
 
