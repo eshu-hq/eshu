@@ -89,6 +89,7 @@ func loadGitignoreFile(rootDir, relDir string) []gitignoreRule {
 		filePath = filepath.Join(rootDir, filepath.FromSlash(relDir), ".gitignore")
 	}
 
+	// #nosec G304 -- filePath joins rootDir and walked relDir with literal .gitignore filename.
 	f, err := os.Open(filePath)
 	if err != nil {
 		return nil

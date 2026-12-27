@@ -27,6 +27,7 @@ func isGitWorkingTreeClean(ctx context.Context, resolvedRoot string) bool {
 	cmdCtx, cancel := context.WithTimeout(ctx, gitCommandTimeout)
 	defer cancel()
 
+	// #nosec G204 -- invokes fixed git binary with -C resolvedRoot and literal status flags.
 	cmd := exec.CommandContext(cmdCtx, "git", "-C", resolvedRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all")
 	cmd.Env = cleanGitEnv(os.Environ())
 	out, err := cmd.Output()
@@ -159,6 +160,7 @@ func (s *Store) checkGitFreshness(
 	cmdCtx, cancel := context.WithTimeout(ctx, gitCommandTimeout)
 	defer cancel()
 
+	// #nosec G204 -- invokes fixed git binary with -C resolvedRoot and literal status flags.
 	cmd := exec.CommandContext(cmdCtx, "git", "-C", resolvedRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all")
 	cmd.Env = cleanGitEnv(os.Environ())
 	out, err := cmd.Output()

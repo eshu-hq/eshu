@@ -128,7 +128,7 @@ func Open(ctx context.Context, dbPath string, opts ...Option) (*Store, error) {
 	if err := checkSupportedFilesystem(parentDir); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(parentDir, 0o755); err != nil {
+	if err := os.MkdirAll(parentDir, 0o750); err != nil {
 		return nil, fmt.Errorf("create db parent directory %q: %w", parentDir, err)
 	}
 

@@ -39,6 +39,7 @@ func defaultGitRunner(ctx context.Context, worktreeRoot string, args ...string) 
 	fullArgs = append(fullArgs, "-C", worktreeRoot)
 	fullArgs = append(fullArgs, args...)
 
+	// #nosec G204 -- invokes fixed git binary with -C worktreeRoot and validated diff/status flags.
 	cmd := exec.CommandContext(ctx, "git", fullArgs...)
 	cmd.Env = stripAmbientGitEnv(os.Environ())
 	var stdout, stderr bytes.Buffer

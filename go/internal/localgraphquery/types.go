@@ -25,8 +25,9 @@ const (
 
 // Payload metadata constants reported outside truth.backend.
 const (
-	StoreKindSQLite     = "sqlite"
-	FileListTruthExact  = "exact"
+	StoreKindSQLite    = "sqlite"
+	FileListTruthExact = "exact"
+	// #nosec G101 -- token-estimation method identifier, not a credential.
 	TokenEstimateMethod = "bytes_div_4"
 )
 

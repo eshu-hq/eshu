@@ -73,6 +73,7 @@ func ResolveGitHooksDir(worktreeRoot string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitHooksCmdTimeout)
 	defer cancel()
 
+	// #nosec G204 -- invokes fixed git binary with -C root and literal rev-parse arguments.
 	cmd := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--git-path", "hooks")
 	cmd.Env = stripHookGitEnv(os.Environ())
 	var stdout, stderr bytes.Buffer
@@ -121,7 +122,7 @@ func InstallHooks(worktreeRoot string, opts HookOptions) (HookInstallResult, err
 	}
 
 	if !opts.DryRun {
-		if err := os.MkdirAll(hooksDir, 0o755); err != nil {
+		if err := os.MkdirAll(hooksDir, 0o750); err != nil {
 			return HookInstallResult{}, fmt.Errorf("create git hooks dir %s: %w", hooksDir, err)
 		}
 	}
@@ -227,6 +228,7 @@ func shellQuoteToken(token string) string {
 }
 
 func installSingleHook(hookPath, block string, dryRun bool) (string, error) {
+	// #nosec G304 -- hookPath joins git rev-parse hooks dir with constant managed hook name.
 	raw, err := os.ReadFile(hookPath)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("read git hook %s: %w", hookPath, err)
@@ -246,6 +248,7 @@ func installSingleHook(hookPath, block string, dryRun bool) (string, error) {
 		next, replaced, hasFence := upsertFencedBlock(existing, block)
 		if hasFence && next == existing {
 			if !dryRun {
+				// #nosec G302 -- git hook script requires executable permission bit.
 				if chmodErr := os.Chmod(hookPath, 0o755); chmodErr != nil {
 					return "", fmt.Errorf("chmod git hook %s: %w", hookPath, chmodErr)
 				}
@@ -266,9 +269,11 @@ func installSingleHook(hookPath, block string, dryRun bool) (string, error) {
 		}
 	}
 
+	// #nosec G306,G703 -- hookPath is git hooks dir + constant hook name and requires 0755 execute permission.
 	if err := os.WriteFile(hookPath, []byte(updated), 0o755); err != nil {
 		return "", fmt.Errorf("write git hook %s: %w", hookPath, err)
 	}
+	// #nosec G302 -- git hook script requires executable permission bit.
 	if err := os.Chmod(hookPath, 0o755); err != nil {
 		return "", fmt.Errorf("chmod git hook %s: %w", hookPath, err)
 	}
@@ -276,6 +281,7 @@ func installSingleHook(hookPath, block string, dryRun bool) (string, error) {
 }
 
 func uninstallSingleHook(hookPath string, dryRun bool) (string, error) {
+	// #nosec G304 -- hookPath joins git rev-parse hooks dir with constant managed hook name.
 	raw, err := os.ReadFile(hookPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -300,6 +306,7 @@ func uninstallSingleHook(hookPath string, dryRun bool) (string, error) {
 		return "removed", nil
 	}
 
+	// #nosec G306,G703 -- hookPath is git hooks dir + constant hook name and requires 0755 execute permission.
 	if err := os.WriteFile(hookPath, []byte(remaining), 0o755); err != nil {
 		return "", fmt.Errorf("rewrite git hook %s: %w", hookPath, err)
 	}

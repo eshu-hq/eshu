@@ -108,6 +108,7 @@ func currentGitHeadSHA(ctx context.Context, worktreeRoot string) string {
 
 func runGitCommand(ctx context.Context, dir string, args ...string) (string, error) {
 	fullArgs := append([]string{"-C", dir}, args...)
+	// #nosec G204 -- invokes fixed git binary with -C dir and internal rev-parse arguments.
 	cmd := exec.CommandContext(ctx, "git", fullArgs...)
 	cmd.Env = cleanGitEnv(os.Environ())
 

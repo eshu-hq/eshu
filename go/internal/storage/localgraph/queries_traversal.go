@@ -89,6 +89,7 @@ func (s *Store) walkCallsCTE(
 	}
 
 	var total int
+	// #nosec G202 -- cte is selected from two hardcoded SQL literals with ? bind placeholders.
 	countSQL := cte + `
 		SELECT COUNT(DISTINCT w.uid)
 		FROM walk w
@@ -102,6 +103,7 @@ func (s *Store) walkCallsCTE(
 		return nil, total, nil
 	}
 
+	// #nosec G202 -- cte is selected from two hardcoded SQL literals with ? bind placeholders.
 	selectSQL := cte + `
 		SELECT w.uid, MIN(w.depth) AS min_depth, w.via_method, w.call_line,
 		       n.path, n.name, n.qualified, n.kind, n.language, n.extractor,

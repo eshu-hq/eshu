@@ -304,6 +304,7 @@ func hashFilesParallel(
 }
 
 func hashFileSHA256(absPath string) (string, error) {
+	// #nosec G304 -- absPath is discovered by walking the configured worktreeRoot.
 	f, err := os.Open(absPath)
 	if err != nil {
 		return "", fmt.Errorf("open %q: %w", absPath, err)

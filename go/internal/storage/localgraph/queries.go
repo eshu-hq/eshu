@@ -155,6 +155,7 @@ func (s *Store) FindSymbols(ctx context.Context, req SymbolQuery) ([]SymbolRecor
 	whereSQL := strings.Join(whereClauses, " AND ")
 
 	var total int
+	// #nosec G202 -- whereSQL joins hardcoded predicate literals with ? bind placeholders only.
 	countSQL := `SELECT COUNT(*) FROM nodes WHERE ` + whereSQL
 	if err := s.reader.QueryRowContext(ctx, countSQL, args...).Scan(&total); err != nil {
 		return nil, 0, s.wrapDBErr("count symbols", err)
@@ -163,6 +164,7 @@ func (s *Store) FindSymbols(ctx context.Context, req SymbolQuery) ([]SymbolRecor
 		return nil, total, nil
 	}
 
+	// #nosec G202 -- whereSQL joins hardcoded predicate literals with ? bind placeholders only.
 	querySQL := `
 		SELECT uid, path, name, qualified, kind, language, extractor,
 		       exported, is_test, start_line, end_line, signature, receiver, module_path, content_hash
@@ -287,6 +289,7 @@ func (s *Store) FindDeadCode(ctx context.Context, req DeadCodeQuery) ([]SymbolRe
 	whereSQL := strings.Join(whereClauses, " AND ")
 
 	var total int
+	// #nosec G201 -- whereSQL joins hardcoded predicate literals with ? bind placeholders and integer constant maxDeadCodeScan.
 	countSQL := fmt.Sprintf(`SELECT COUNT(*) FROM (SELECT 1 FROM nodes n INDEXED BY idx_nodes_path_lines WHERE %s LIMIT %d)`, whereSQL, maxDeadCodeScan)
 	if err := s.reader.QueryRowContext(ctx, countSQL, args...).Scan(&total); err != nil {
 		return nil, 0, s.wrapDBErr("count dead code candidates", err)
