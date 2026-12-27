@@ -22,6 +22,7 @@ func TestSDKAliasParity(t *testing.T) {
 		SDKPkg:   "github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance",
 		Pins: map[string]sdklockstep.Pin{
 			"LegacyConfidence":             {Local: LegacyConfidence, SDK: sdkcodeprovenance.LegacyConfidence, Want: 0.95},
+			"MethodCompilerTypeCheck":      {Local: MethodCompilerTypeCheck, SDK: sdkcodeprovenance.MethodCompilerTypeCheck, Want: "compiler_type_check"},
 			"MethodCrossRepoExportPackage": {Local: MethodCrossRepoExportPackage, SDK: sdkcodeprovenance.MethodCrossRepoExportPackage, Want: "cross_repo_export_package"},
 			"MethodDeclared":               {Local: MethodDeclared, SDK: sdkcodeprovenance.MethodDeclared, Want: "declared"},
 			"MethodImportBinding":          {Local: MethodImportBinding, SDK: sdkcodeprovenance.MethodImportBinding, Want: "import_binding"},

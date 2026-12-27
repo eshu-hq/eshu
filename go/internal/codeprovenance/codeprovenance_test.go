@@ -13,6 +13,7 @@ func TestConfidenceMatchesADRTierTable(t *testing.T) {
 		want   float64
 	}{
 		{MethodSCIP, 0.99},
+		{MethodCompilerTypeCheck, 0.98},
 		{MethodDeclared, 0.95},
 		{MethodSameFile, 0.95},
 		{MethodImportBinding, 0.90},
@@ -43,9 +44,9 @@ func TestValidAndClassified(t *testing.T) {
 	t.Parallel()
 
 	classified := []Method{
-		MethodSCIP, MethodDeclared, MethodSameFile, MethodImportBinding,
-		MethodTypeInferred, MethodScopeUniqueName, MethodCrossRepoExportPackage,
-		MethodRepoUniqueName,
+		MethodSCIP, MethodCompilerTypeCheck, MethodDeclared, MethodSameFile,
+		MethodImportBinding, MethodTypeInferred, MethodScopeUniqueName,
+		MethodCrossRepoExportPackage, MethodRepoUniqueName,
 	}
 	for _, method := range classified {
 		if !Valid(method) {
@@ -74,9 +75,9 @@ func TestReasonIsNonEmptyForEveryVocabularyValue(t *testing.T) {
 	t.Parallel()
 
 	all := []Method{
-		MethodSCIP, MethodDeclared, MethodSameFile, MethodImportBinding,
-		MethodTypeInferred, MethodScopeUniqueName, MethodCrossRepoExportPackage,
-		MethodRepoUniqueName, MethodUnspecified,
+		MethodSCIP, MethodCompilerTypeCheck, MethodDeclared, MethodSameFile,
+		MethodImportBinding, MethodTypeInferred, MethodScopeUniqueName,
+		MethodCrossRepoExportPackage, MethodRepoUniqueName, MethodUnspecified,
 	}
 	for _, method := range all {
 		if Reason(method) == "" {
@@ -94,9 +95,9 @@ func TestEveryConfidenceTierHasAReason(t *testing.T) {
 	t.Parallel()
 
 	all := []Method{
-		MethodSCIP, MethodDeclared, MethodSameFile, MethodImportBinding,
-		MethodTypeInferred, MethodScopeUniqueName, MethodCrossRepoExportPackage,
-		MethodRepoUniqueName, MethodUnspecified,
+		MethodSCIP, MethodCompilerTypeCheck, MethodDeclared, MethodSameFile,
+		MethodImportBinding, MethodTypeInferred, MethodScopeUniqueName,
+		MethodCrossRepoExportPackage, MethodRepoUniqueName, MethodUnspecified,
 	}
 	for _, method := range all {
 		if !Valid(method) {
