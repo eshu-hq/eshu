@@ -346,10 +346,9 @@ Known limits:
   package must not emit claim candidates, graph relationships, ownership truth,
   deployment truth, incident truth, or service truth.
 - A caller must provide a transcript engine; there is no default engine or
-  hosted provider fallback. In-tree backends are the out-of-process
-  whisper.cpp speech-to-text engine in `whispercpp/` (#9729) and the
-  deterministic DTMF decoder in `dtmf/`, kept as a fixture backend. Both are
-  for explicit QA-tier injection only.
+  hosted provider fallback. The in-tree backend is the out-of-process
+  whisper.cpp speech-to-text engine in `whispercpp/` (#9729), for explicit
+  QA-tier injection only.
 
 ## Related docs
 

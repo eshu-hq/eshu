@@ -2,11 +2,11 @@
 
 ## Purpose
 
-`correlation` aggregates the rule, engine, admission, model, and explain
+`correlation` aggregates the rule, engine, admission, and model
 sub-packages and exposes lightweight reporting helpers (`Summary`,
 `BuildSummary`) that fold one engine.Evaluation into operator-facing
-counters. The root package does not perform evaluation, admission, or
-rendering; it depends on `correlation/engine` and `correlation/model` only to
+counters. The root package does not perform evaluation or admission;
+it depends on `correlation/engine` and `correlation/model` only to
 derive deterministic summary counters and observability attributes from an
 already-completed evaluation.
 
@@ -20,7 +20,6 @@ flowchart LR
   D --> C
   C --> E["engine.Evaluation\nordered results"]
   E --> F["correlation.BuildSummary\noperator counters"]
-  E --> G["explain.Render\nstable text block"]
   E --> H["reducer materialization\nprojection input"]
 ```
 
@@ -32,8 +31,7 @@ reporting layer, not the orchestration layer.
 - Owns: `Summary` shape, `BuildSummary` reduction logic, and the observability
   attribute shape derived from those counters.
 - Does not own: rule-pack contents (rules), evaluation logic (engine),
-  admission gating (admission), explain rendering (explain), or candidate
-  types (model).
+  admission gating (admission), or candidate types (model).
 - Does not write to the graph or queue. Callers in `go/internal/reducer`
   consume engine.Evaluation directly to feed projection input loaders.
 

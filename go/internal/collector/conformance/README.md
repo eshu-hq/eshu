@@ -11,11 +11,11 @@ packages.
 ## Ownership boundary
 
 The namespace owns no runtime declarations, extraction, provider access,
-fact emission, storage calls, graph writes, or telemetry. Its `parity`
-child owns only the fixture-to-runtime parity harness for claim-driven
-collectors. The future `contract` child owns fact-contract checks.
+fact emission, storage calls, graph writes, or telemetry. Its `contract`
+child owns fact-contract checks, and its `cursor` child owns scope-cursor
+conformance contracts.
 
 ## Exported surface
 
-None. This parent is documentation-only. See the `parity` child for its
-exported surface.
+None. This parent is documentation-only. See the `contract` child for its
+exported surface and the `cursor` child for its conformance suites.

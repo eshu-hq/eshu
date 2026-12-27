@@ -12,8 +12,7 @@ collection behavior stays in the owning collector packages.
 The namespace owns no runtime declarations, extraction, provider access,
 fact emission, storage calls, graph writes, or telemetry. Its `archive`
 child owns only metadata-only classification of `.zip`, `.tar`, `.tar.gz`,
-and `.tgz` packages. Its `pdf` child owns only metadata-only classification
-of `.pdf` sources. Its `diagram` child owns only metadata-only
+and `.tgz` packages. Its `diagram` child owns only metadata-only
 classification of `.svg`, `.drawio`, `.excalidraw`, `.mmd`, `.mermaid`,
 `.puml`, `.plantuml`, and `.d2` sources. Its `picture` child owns only
 metadata-only classification of `.png`, `.jpeg`, `.jpg`, and `.gif` sources.
@@ -23,10 +22,9 @@ of `.docx`, `.xlsx`, and `.pptx` sources.
 
 ## Exported surface
 
-None. This parent is documentation-only. See the `archive`, `pdf`,
-`diagram`, `picture`, `media`, and `ooxml`
-children for `Options`, `Result`, `Warning`, `Preflight`, and the format
-and warning constants.
+None. This parent is documentation-only. See the `archive`, `diagram`,
+`picture`, `media`, and `ooxml` children for `Options`, `Result`,
+`Warning`, `Preflight`, and the format and warning constants.
 
 ## Dependencies
 

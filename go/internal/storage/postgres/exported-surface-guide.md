@@ -125,8 +125,6 @@ the concrete adapters stay here.
   (batch); `ErrReducerClaimRejected`
 - `QueueObserverStore` / `NewQueueObserverStore` — queue depth, age, and
   blockage queries for the status surface
-- `awsstore.AWSScanStatusStore` / `awsstore.NewAWSScanStatusStore` — per AWS
-  tuple scanner and commit status for `/admin/status`
 - `PostgresAWSCloudRuntimeDriftEvidenceLoader` — bounded AWS resource →
   active Terraform state → owned Terraform config join for the
   `aws_cloud_runtime_drift` reducer domain, including explicit unknown and
@@ -268,18 +266,8 @@ the concrete adapters stay here.
 
 **AWS pagination checkpoints**
 
-- `awsstore.AWSPaginationCheckpointStore` / `awsstore.NewAWSPaginationCheckpointStore`
-  — persists claim-fenced AWS page tokens in `aws_scan_pagination_checkpoints`.
-  `Save` rejects older fencing tokens, `ExpireStale` removes prior-generation
-  rows for one AWS claim boundary, and `Complete` deletes operation state after
-  a terminal page.
-
 **Decision store**
 
-- `decisionsstore.DecisionStore` / `decisionsstore.NewDecisionStore`
-  (`storage/postgres/decisions`) — upserts `projection_decisions` and
-  `projection_decision_evidence`; `decisionsstore.DecisionFilter` for scoped
-  reads
 - `admissionstore.AdmissionDecisionStore` / `admissionstore.NewAdmissionDecisionStore` (`storage/postgres/admission`) — upserts
   `admission_decisions` and `admission_decision_evidence`; reads require
   domain, scope, and generation bounds before optional state/anchor filters.
@@ -385,7 +373,7 @@ the concrete adapters stay here.
 - `BootstrapDefinitions`, `ApplyBootstrap`,
   `ApplyBootstrapWithoutContentSearchIndexes`, `EnsureContentSearchIndexes`,
   `ValidateDefinitions`, `ApplyDefinitions`, `ApplyDefinitionsWithLockTimeout`
-- Per-table DDL helpers: `decisionsstore.DecisionSchemaSQL`, `RelationshipSchemaSQL`,
+- Per-table DDL helpers: `RelationshipSchemaSQL`,
   `SharedIntentSchemaSQL`, `SharedProjectionAcceptanceSchemaSQL`,
   `GraphProjectionPhaseStateSchemaSQL`, `GraphProjectionPhaseRepairQueueSchemaSQL`,
   `WorkflowControlSchemaSQL`, `WorkflowCoordinatorStateSchemaSQL`,
