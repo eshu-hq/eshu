@@ -33,8 +33,6 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -101,38 +99,38 @@ func commitUnionGen(ctx context.Context, h *overlayHarness, gen overlayGen, enti
 	h.gens[gen.id] = generation
 	h.mu.Unlock()
 	repoPath := h.repo.LocalPath
-	envelopes := []facts.Envelope{gitcontent.RepositoryFactEnvelope(
+	envelopes := []facts.Envelope{overlayRepositoryFactEnvelope(
 		repoPath, h.repo, "run-"+gen.id, h.scope.ScopeID, gen.id, observed, len(gen.files),
-		nil, false, "main", nil, gen.delta, gen.changed, gen.deleted, false, false, // reconcile, emptyScope
+		"main", gen.delta, gen.changed, gen.deleted,
 	)}
 	for _, file := range gen.files {
 		envelopes = append(envelopes,
-			gitcontent.FileFactEnvelope(repoPath, h.repo.ID, h.scope.ScopeID, gen.id, observed, map[string]any{
+			overlayFileFactEnvelope(repoPath, h.repo.ID, h.scope.ScopeID, gen.id, observed, map[string]any{
 				"path": repoPath + "/" + file.rel, "language": "go",
-			}, false),
-			gitcontent.ContentFactEnvelope(repoPath, h.repo.ID, h.scope.ScopeID, gen.id, observed, model.ContentFileSnapshot{
-				RelativePath: file.rel, Body: file.body, Digest: fmt.Sprintf("digest-%s-%s", gen.id, file.rel),
-				Language: "go", CommitSHA: gen.commit,
+			}),
+			overlayContentFactEnvelope(repoPath, h.repo.ID, h.scope.ScopeID, gen.id, observed, overlayContentFile{
+				relativePath: file.rel, body: file.body, digest: fmt.Sprintf("digest-%s-%s", gen.id, file.rel),
+				language: "go", commitSHA: gen.commit,
 			}),
 		)
 	}
 	for _, entity := range entities {
 		envelopes = append(envelopes,
-			gitcontent.ContentEntityFactEnvelope(repoPath, h.repo.ID, h.scope.ScopeID, gen.id, observed, model.ContentEntitySnapshot{
-				EntityID: entity.id, RelativePath: entity.rel, EntityType: "Function",
-				EntityName: entity.name, StartLine: 1, EndLine: 3, Language: "go",
-				IndexedAt: observed,
+			overlayContentEntityFactEnvelope(repoPath, h.repo.ID, h.scope.ScopeID, gen.id, observed, overlayContentEntity{
+				entityID: entity.id, relativePath: entity.rel, entityType: "Function",
+				entityName: entity.name, startLine: 1, endLine: 3, language: "go",
+				indexedAt: observed,
 			}),
 		)
 	}
 	for _, rel := range gen.deleted {
-		fileTombstone := model.FactEnvelope("file", h.scope.ScopeID, gen.id, observed, "file:"+h.repo.ID+":"+rel,
+		fileTombstone := overlayFactEnvelope("file", h.scope.ScopeID, gen.id, observed, "file:"+h.repo.ID+":"+rel,
 			map[string]any{
 				"graph_id": h.repo.ID + ":" + rel, "graph_kind": "file", "repo_id": h.repo.ID,
 				"relative_path": rel, "is_dependency": false,
 			}, repoPath+"/"+rel)
 		fileTombstone.IsTombstone = true
-		contentTombstone := model.FactEnvelope("content", h.scope.ScopeID, gen.id, observed, "content:"+h.repo.ID+":"+rel,
+		contentTombstone := overlayFactEnvelope("content", h.scope.ScopeID, gen.id, observed, "content:"+h.repo.ID+":"+rel,
 			map[string]any{"content_path": rel, "content_digest": "", "repo_id": h.repo.ID}, repoPath+"/"+rel)
 		contentTombstone.IsTombstone = true
 		envelopes = append(envelopes, fileTombstone, contentTombstone)

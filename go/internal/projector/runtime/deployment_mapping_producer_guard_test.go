@@ -15,21 +15,23 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
 )
 
-// Single-producer guard for deployment_mapping (#10823 S3, proof-only).
+// Single-producer guard for deployment_mapping (#10823 S3, proof-only; updated
+// for the pure-Go core + Git satellite boundary in #13355).
 //
 // A deployment_mapping reducer work item enters the queue one way in
-// production: the git collector emits one shared_followup fact per
-// repository whose payload sets reducer_domain to deployment_mapping
-// (deploymentMappingFactEnvelope in
-// go/internal/collector/repo/git/followup_facts.go, sent from streamFacts),
-// and this package's BuildReducerIntent (reducer_intent.go) converts that
-// fact — via reducer_domain or the shared_domain spelling — into the
-// ReducerIntent the queue consumes. The claim-fenced relationship
-// activation keys off exactly that one claimed item per scope generation,
-// so a second producer would create a second activation authority the
-// retention contract does not account for.
+// production: the external eshu-collector-git satellite emits one
+// shared_followup fact per repository whose payload sets reducer_domain to
+// deployment_mapping (admitted through gitsatellite.DefaultContract()), and
+// this package's BuildReducerIntent (reducer_intent.go) converts that fact —
+// via reducer_domain or the shared_domain spelling — into the ReducerIntent
+// the queue consumes. The claim-fenced relationship activation keys off
+// exactly that one claimed item per scope generation, so any in-tree producer
+// in go/internal would create a second activation authority the retention
+// contract does not account for.
 //
 // The guard scans every non-test Go source under go/internal for the
 // spellings that would produce deployment_mapping work:
@@ -43,26 +45,32 @@ import (
 // Go comments are stripped with the Go scanner before scanning, so a
 // producer spelling in prose does not count.
 //
-// Exactly one production producer is authorized. Two matches are exempt
+// Zero active in-tree producers are authorized. Two matches are exempt
 // because they do not enqueue work: go/internal/ifa/ is the conformance
 // cassette layer (imported by cmd/ifa and tests, never by the collector,
 // ingester, or reducer binaries), and the platformfam canonical writer
 // stamps reducer_domain on the platform_materialization fact the
 // deployment_mapping handler itself writes as output, not on a
-// shared_followup fact that re-enters BuildReducerIntent.
+// shared_followup fact that re-enters BuildReducerIntent. That exempt stamp
+// also serves as the live non-vacuity anchor proving the scanner and regexes
+// still match real tree sources. While the legacy in-tree git collector
+// package awaits Wave 3A-3 deletion, its retired followup_facts.go may appear
+// at most once (0 once deleted).
 //
 // Limits: this is a text scan, like the resolved_relationships writers
 // guard. A domain assembled at runtime (concatenation, a variable holding
 // the string, a payload built by reflection) passes it; review any new
 // code that builds followup payloads dynamically.
 
-const authorizedDeploymentMappingProducer = "go/internal/collector/repo/git/followup_facts.go"
+const (
+	deploymentMappingExemptOutputStamp   = "go/internal/reducer/platformfam/platform_materialization_writer.go"
+	deploymentMappingExemptPrefix        = "go/internal/ifa/"
+	legacyRetiredDeploymentMappingSource = "go/internal/collector/repo/git/followup_facts.go"
+)
 
 var deploymentMappingProducerExemptions = []string{
-	"go/internal/reducer/platformfam/platform_materialization_writer.go",
+	deploymentMappingExemptOutputStamp,
 }
-
-const deploymentMappingExemptPrefix = "go/internal/ifa/"
 
 var deploymentMappingProducerPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`"(?:reducer_domain|shared_domain)"\s*:\s*"deployment_mapping"`),
@@ -113,11 +121,14 @@ func stripDeploymentMappingGoComments(src string) string {
 }
 
 // scanDeploymentMappingProducers returns every unauthorized producer
-// violation in files (display name to source). The authorized producer must
-// appear exactly once: a scan that finds no producer is broken, not clean.
+// violation in files (display name to source). Zero active in-tree producers
+// are permitted (the sole producer is the external eshu-collector-git
+// satellite); the exempt output stamp must still match at least once so a
+// broken scanner cannot pass vacuously.
 func scanDeploymentMappingProducers(files map[string]string) []string {
 	var violations []string
-	authorized := 0
+	legacyMatches := 0
+	exemptStampMatches := 0
 	for name, src := range files {
 		src = stripDeploymentMappingGoComments(src)
 		rel := deploymentMappingRelPath(name)
@@ -129,19 +140,24 @@ func scanDeploymentMappingProducers(files map[string]string) []string {
 			continue
 		}
 		switch {
-		case deploymentMappingSourceMatches(name, authorizedDeploymentMappingProducer):
-			authorized += count
+		case deploymentMappingSourceMatches(name, legacyRetiredDeploymentMappingSource):
+			legacyMatches += count
 		case strings.HasPrefix(rel, deploymentMappingExemptPrefix):
 			// Conformance cassettes only; see the guard header.
 		case isDeploymentMappingExempt(name):
 			// Handler output stamp; see the guard header.
+			exemptStampMatches += count
 		default:
 			violations = append(violations, rel+": unauthorized deployment_mapping producer spelling")
 		}
 	}
-	if authorized != 1 {
-		violations = append(violations, authorizedDeploymentMappingProducer+
-			": authorized deployment_mapping producer appears "+strconv.Itoa(authorized)+" times, want exactly 1")
+	if legacyMatches > 1 {
+		violations = append(violations, legacyRetiredDeploymentMappingSource+
+			": legacy deployment_mapping producer appears "+strconv.Itoa(legacyMatches)+" times, want at most 1")
+	}
+	if exemptStampMatches == 0 {
+		violations = append(violations, deploymentMappingExemptOutputStamp+
+			": exempt handler stamp matched 0 times; scanner or patterns may be broken")
 	}
 	sort.Strings(violations)
 	return violations
@@ -195,33 +211,45 @@ func deploymentMappingGoSources(t *testing.T) map[string]string {
 }
 
 // TestDeploymentMappingHasSingleProducer fails when any non-test Go source
-// outside the one authorized producer can enqueue deployment_mapping work,
-// or when the authorized producer spelling disappears.
+// under go/internal can enqueue deployment_mapping work (the sole producer is
+// the external eshu-collector-git satellite admitted via
+// gitsatellite.DefaultContract()), or when the scanner stops matching the
+// known exempt stamp.
 func TestDeploymentMappingHasSingleProducer(t *testing.T) {
 	t.Parallel()
+
+	var satelliteDeclaresSharedFollowup bool
+	for _, fact := range gitsatellite.DefaultContract().Facts {
+		if fact.Kind == "shared_followup" {
+			satelliteDeclaresSharedFollowup = true
+			break
+		}
+	}
+	if !satelliteDeclaresSharedFollowup {
+		t.Fatal("gitsatellite.DefaultContract() does not declare shared_followup; external git satellite is the sole authorized deployment_mapping producer")
+	}
 
 	files := deploymentMappingGoSources(t)
 	if len(files) == 0 {
 		t.Fatal("no deployment_mapping sources scanned; the scan is broken, not the code")
 	}
 	if violations := scanDeploymentMappingProducers(files); len(violations) > 0 {
-		t.Fatalf("deployment_mapping gained a producer outside %s; the claim-fenced activation "+
-			"and the #10823 retention contract assume a single producer:\n  %s",
-			authorizedDeploymentMappingProducer, strings.Join(violations, "\n  "))
+		t.Fatalf("deployment_mapping gained an unauthorized in-tree producer; the claim-fenced activation "+
+			"and the #10823 retention contract assume a single satellite producer:\n  %s",
+			strings.Join(violations, "\n  "))
 	}
 }
 
 // TestDeploymentMappingProducerGuardBitesOnPlantedProducers is the seeded
-// RED/GREEN pair: the authorized producer alone passes, and every planted
-// second producer spelling fails.
+// RED/GREEN pair: a clean pure-Go core with only the exempt output stamp
+// passes, and every planted in-tree producer spelling fails.
 func TestDeploymentMappingProducerGuardBitesOnPlantedProducers(t *testing.T) {
 	t.Parallel()
 
-	authorized := "package git\nfunc deploymentMappingFactEnvelope() {\n" +
-		"\tpayload := map[string]any{\"reducer_domain\": \"deployment_mapping\"}\n\t_ = payload\n}\n"
-	clean := map[string]string{authorizedDeploymentMappingProducer: authorized}
+	exemptStamp := "package platformfam\nvar p = map[string]any{\"reducer_domain\": string(reducercontract.DomainDeploymentMapping)}\n"
+	clean := map[string]string{deploymentMappingExemptOutputStamp: exemptStamp}
 	if got := scanDeploymentMappingProducers(clean); len(got) != 0 {
-		t.Fatalf("authorized producer alone flagged: %v", got)
+		t.Fatalf("clean exempt-only core flagged: %v", got)
 	}
 
 	planted := map[string]string{
@@ -234,33 +262,34 @@ func TestDeploymentMappingProducerGuardBitesOnPlantedProducers(t *testing.T) {
 	}
 	for label, src := range planted {
 		files := map[string]string{
-			authorizedDeploymentMappingProducer:       authorized,
-			"go/internal/collector/other/producer.go": src,
+			deploymentMappingExemptOutputStamp:          exemptStamp,
+			"go/internal/collector/githost/producer.go": src,
 		}
 		if got := scanDeploymentMappingProducers(files); len(got) == 0 {
 			t.Errorf("%s was not flagged", label)
 		}
 	}
 
-	// The authorized producer spelled twice, or missing entirely, also
-	// fails: the guard must not pass vacuously.
+	// Duplicate legacy spelling or missing exempt anchor also fails: the guard
+	// must not pass vacuously.
+	legacyProducer := "package git\nfunc deploymentMappingFactEnvelope() {\n" +
+		"\tpayload := map[string]any{\"reducer_domain\": \"deployment_mapping\"}\n\t_ = payload\n}\n"
 	if got := scanDeploymentMappingProducers(map[string]string{
-		authorizedDeploymentMappingProducer: authorized + authorized,
+		deploymentMappingExemptOutputStamp:   exemptStamp,
+		legacyRetiredDeploymentMappingSource: legacyProducer + legacyProducer,
 	}); len(got) == 0 {
-		t.Error("authorized producer spelled twice was not flagged")
+		t.Error("legacy producer spelled twice was not flagged")
 	}
 	if got := scanDeploymentMappingProducers(map[string]string{
-		"go/internal/collector/repo/git/other.go": "package git\nconst x = 1\n",
+		"go/internal/collector/githost/other.go": "package githost\nconst x = 1\n",
 	}); len(got) == 0 {
-		t.Error("missing authorized producer was not flagged")
+		t.Error("missing exempt anchor was not flagged (vacuous scan)")
 	}
 
-	// The exempt handler stamp and conformance cassettes stay clean beside
-	// the authorized producer.
+	// The exempt handler stamp and conformance cassettes stay clean.
 	exempt := map[string]string{
-		authorizedDeploymentMappingProducer:                                  authorized,
-		"go/internal/reducer/platformfam/platform_materialization_writer.go": "package x\nvar p = map[string]any{\"reducer_domain\": string(reducercontract.DomainDeploymentMapping)}\n",
-		"go/internal/ifa/some_catalog.go":                                    "package ifa\nvar f = familyFollowupFact(\"deployment_mapping\", \"deployment:repo-1\")\n",
+		deploymentMappingExemptOutputStamp: exemptStamp,
+		"go/internal/ifa/some_catalog.go":  "package ifa\nvar f = familyFollowupFact(\"deployment_mapping\", \"deployment:repo-1\")\n",
 	}
 	if got := scanDeploymentMappingProducers(exempt); len(got) != 0 {
 		t.Fatalf("exempt non-producers flagged: %v", got)
@@ -268,7 +297,7 @@ func TestDeploymentMappingProducerGuardBitesOnPlantedProducers(t *testing.T) {
 
 	// Producer spellings inside Go comments are prose, not producers.
 	commentOnly := map[string]string{
-		authorizedDeploymentMappingProducer: authorized,
+		deploymentMappingExemptOutputStamp: exemptStamp,
 		"go/internal/collector/other/note.go": "package x\n" +
 			"// ReducerIntent{Domain: \"deployment_mapping\"} is documented here and must not count\n" +
 			"// \"reducer_domain\": \"deployment_mapping\" likewise\n",

@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
 	"github.com/eshu-hq/eshu/go/internal/secret/detect"
 )
 
@@ -186,7 +186,7 @@ VALUES ('repository', 'requested', $1)`, f.w)
 	if before["npmrc.files_with_raw_finding"] != 1 {
 		t.Errorf("census before the purge: npmrc.files_with_raw_finding = %d, want 1 (the seed must be detector-visible)", before["npmrc.files_with_raw_finding"])
 	}
-	gauge := NewContentPolicyRawRowsStore(SQLDB{DB: f.db}, parser.DefaultRegistry().ContentStorePathPattern())
+	gauge := NewContentPolicyRawRowsStore(SQLDB{DB: f.db}, contentpolicy.DefaultContentStorePathPattern)
 	if n, err := gauge.ContentPolicyRawRows(f.ctx); err != nil || n == 0 {
 		t.Fatalf("raw-rows gauge before = %d (%v), want raw rows", n, err)
 	}

@@ -13,9 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/secret/detect"
 )
 
@@ -59,15 +57,14 @@ var policyFindingsSeeds = []string{
 func TestContentPolicyKeepsEveryRawFindingLive(t *testing.T) {
 	proof := openReprojectProof(t)
 	ctx, db := t.Context(), proof.db
-	registry := parser.DefaultRegistry()
 	files := map[string]string{"web/.yarnrc.yml": policyFindingsYarnrc, "infra/terraform.tfvars": policyFindingsTfvars}
 	records := make([]content.Record, 0, len(files))
 	for path, raw := range files {
-		stored := gitcontent.ApplyContentStore(registry.ContentStoreForPath(path), raw)
-		if stored.Outcome != gitcontent.StoreOutcomeRedacted {
-			t.Fatalf("%s: outcome %q, want redacted", path, stored.Outcome)
+		storedBody := loadRecordedContentPolicyBody(t, path, raw)
+		if storedBody == "" || storedBody == raw {
+			t.Fatalf("%s: recorded satellite body was not redacted", path)
 		}
-		records = append(records, content.Record{Path: path, Body: stored.Body})
+		records = append(records, content.Record{Path: path, Body: storedBody})
 	}
 	writer := NewContentWriter(SQLDB{DB: db})
 	if _, err := writer.Write(ctx, content.Materialization{RepoID: "repo-8833", ScopeID: "scope-8833", GenerationID: "gen-8833", Records: records}); err != nil {
