@@ -3,7 +3,7 @@
   "language": "hcl",
   "source_file": "main.tf",
   "source_sha256": "0d5e431d0900afcadf624e77085cc87e17fc330d6636e720ee2cf42b6675e892",
-  "satellite_version": "0.1.0",
+  "satellite_version": "0.2.0",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "6f0d0c7b643b55d15434467318683c2d01e779fd15ecd5dafd7b342b3a3107a8",
   "payload": {

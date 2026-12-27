@@ -3,7 +3,7 @@
   "language": "c",
   "source_file": "straight.c",
   "source_sha256": "f6022adddfa113b11d5501e8877d5adcf531b3325f99d3e565bb4bc9c8bdf2f9",
-  "satellite_version": "0.1.0",
+  "satellite_version": "0.2.0",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "265bd2ea6fca746cc1c7f01fa1387f5196e4f657a43c4ee9c3018835866b337a",
   "payload": {

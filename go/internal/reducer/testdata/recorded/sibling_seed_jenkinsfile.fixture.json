@@ -3,7 +3,7 @@
   "language": "groovy",
   "source_file": "Jenkinsfile",
   "source_sha256": "fe113981187d0a121bf4eb77dd17ed8a512e81fc6a4cba0c8ff8e889d5458f3c",
-  "satellite_version": "0.1.0",
+  "satellite_version": "0.2.0",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "55b404807f2b7ea9fadbfe373416264be4af6dffab625ebe2c8c5b6805a674a8",
   "payload": {

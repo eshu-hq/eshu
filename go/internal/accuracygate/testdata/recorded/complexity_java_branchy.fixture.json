@@ -3,7 +3,7 @@
   "language": "java",
   "source_file": "Branchy.java",
   "source_sha256": "01992b079239d131329d79de83dfd8675235cbc839502a758c3e1223a3590605",
-  "satellite_version": "0.1.0",
+  "satellite_version": "0.2.0",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "e807e636852a7156e3e1fd922d425fe818e23140e50f8baae79c6d27c06d9fe2",
   "payload": {

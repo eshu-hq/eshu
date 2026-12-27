@@ -3,7 +3,7 @@
   "language": "hcl",
   "source_file": "terragrunt.hcl",
   "source_sha256": "b0c9ec250dff18f0fbd2d002e55cf34b94c37f52f5150204d258d137ca5116b1",
-  "satellite_version": "0.1.0",
+  "satellite_version": "0.2.0",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "5c99d0aae19e36e3c3b54cd7d33451d9260ee823f94758126faf5b9083e7f49e",
   "payload": {
