@@ -1,0 +1,90 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "9f7b0b60a57cf21d7248c45e6df608862ba0803bd91ba837b9c1d4e6b3e002b0",
+  "files": {
+    "src/main/java/example/ReflectionBootstrap.java": {
+      "annotations": [],
+      "classes": [
+        {
+          "end_line": 8,
+          "lang": "java",
+          "line_number": 3,
+          "name": "ReflectionBootstrap"
+        },
+        {
+          "end_line": 13,
+          "lang": "java",
+          "line_number": 10,
+          "name": "Plugin"
+        }
+      ],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "argument_count": 1,
+          "argument_types": [
+            "String"
+          ],
+          "full_name": "Class.forName",
+          "lang": "java",
+          "line_number": 5,
+          "name": "forName"
+        },
+        {
+          "argument_count": 1,
+          "argument_types": [
+            "String"
+          ],
+          "full_name": "Plugin.class.getDeclaredMethod",
+          "lang": "java",
+          "line_number": 6,
+          "name": "getDeclaredMethod"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "ReflectionBootstrap",
+          "cyclomatic_complexity": 1,
+          "end_line": 7,
+          "lang": "java",
+          "line_number": 4,
+          "name": "bootstrap",
+          "parameter_count": 2,
+          "parameter_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "class_context": "Plugin",
+          "cyclomatic_complexity": 1,
+          "end_line": 12,
+          "lang": "java",
+          "line_number": 11,
+          "name": "run",
+          "parameter_count": 0
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "java",
+      "package_name": "example",
+      "path": "{{REPO_ROOT}}/src/main/java/example/ReflectionBootstrap.java",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

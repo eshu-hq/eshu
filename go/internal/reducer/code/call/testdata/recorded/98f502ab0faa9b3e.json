@@ -1,0 +1,59 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "98f502ab0faa9b3e37f9b99973a2117618d7d50d129d38b68833f6dca2c682fc",
+  "files": {
+    "scripts/seed.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "seed",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "seed"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "seed",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/scripts/seed.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "seed": [
+      "{{REPO_ROOT}}/scripts/seed.ts"
+    ]
+  }
+}

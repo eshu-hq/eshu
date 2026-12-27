@@ -1,0 +1,112 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "72d7007ec73883fc674fdfe8bf5615443611770bf0bbc42130021992fdcab699",
+  "files": {
+    "build-plugin/src/main/java/example/LayerResolver.java": {
+      "annotations": [],
+      "classes": [
+        {
+          "end_line": 19,
+          "lang": "java",
+          "line_number": 3,
+          "name": "LayerResolver"
+        }
+      ],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 4,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "argument_count": 1,
+          "argument_types": [
+            "FileCopyDetails"
+          ],
+          "class_context": "LayerResolver",
+          "full_name": "asLibrary",
+          "lang": "java",
+          "line_number": 5,
+          "name": "asLibrary"
+        },
+        {
+          "argument_count": 1,
+          "argument_types": [
+            "Library"
+          ],
+          "class_context": "LayerResolver",
+          "full_name": "getLayer",
+          "lang": "java",
+          "line_number": 5,
+          "name": "getLayer"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "LayerResolver",
+          "cyclomatic_complexity": 1,
+          "end_line": 6,
+          "lang": "java",
+          "line_number": 4,
+          "name": "getLayer",
+          "parameter_count": 1,
+          "parameter_types": [
+            "FileCopyDetails"
+          ]
+        },
+        {
+          "class_context": "LayerResolver",
+          "cyclomatic_complexity": 1,
+          "end_line": 10,
+          "lang": "java",
+          "line_number": 8,
+          "name": "getLayer",
+          "parameter_count": 1,
+          "parameter_types": [
+            "Library"
+          ]
+        },
+        {
+          "class_context": "LayerResolver",
+          "cyclomatic_complexity": 1,
+          "end_line": 14,
+          "lang": "java",
+          "line_number": 12,
+          "name": "getLayer",
+          "parameter_count": 1,
+          "parameter_types": [
+            "String"
+          ]
+        },
+        {
+          "class_context": "LayerResolver",
+          "cyclomatic_complexity": 1,
+          "end_line": 18,
+          "lang": "java",
+          "line_number": 16,
+          "name": "asLibrary",
+          "parameter_count": 1,
+          "parameter_types": [
+            "FileCopyDetails"
+          ]
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "java",
+      "package_name": "example",
+      "path": "{{REPO_ROOT}}/build-plugin/src/main/java/example/LayerResolver.java",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "e011193b2d2374127e7c0ce6bf4c1da7be3b56ddca8a4ca9aa106d72b467de70",
+  "files": {
+    "Api.kt": {
+      "classes": [
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "Service"
+        },
+        {
+          "end_line": 9,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "Factory"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "Service",
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "Service"
+        },
+        {
+          "full_name": "Factory",
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "Factory"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Service",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "info"
+        },
+        {
+          "class_context": "Factory",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 8,
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "createService"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 11,
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "createFactory"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Api.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "Usage.kt": {
+      "classes": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "createFactory().createService",
+          "inferred_obj_type": "Factory",
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "createService"
+        },
+        {
+          "full_name": "service.info",
+          "inferred_obj_type": "Service",
+          "lang": "kotlin",
+          "line_number": 5,
+          "name": "info"
+        }
+      ],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 6,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "usage"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Usage.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "service"
+        }
+      ]
+    }
+  }
+}

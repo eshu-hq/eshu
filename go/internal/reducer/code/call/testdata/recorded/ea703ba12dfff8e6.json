@@ -1,0 +1,130 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "ea703ba12dfff8e61aed34937e3908175ff6a8649c6a519f8dc48fdac95d6ca2",
+  "files": {
+    "cli/src/main/java/hudson/cli/CLI.java": {
+      "annotations": [],
+      "classes": [
+        {
+          "end_line": 19,
+          "lang": "java",
+          "line_number": 3,
+          "name": "CLI"
+        }
+      ],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 4,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "argument_count": 1,
+          "argument_types": [
+            "String"
+          ],
+          "class_context": "CLI",
+          "full_name": "_main",
+          "lang": "java",
+          "line_number": 5,
+          "name": "_main"
+        },
+        {
+          "argument_count": 1,
+          "argument_types": [
+            "int"
+          ],
+          "full_name": "System.exit",
+          "lang": "java",
+          "line_number": 5,
+          "name": "exit"
+        },
+        {
+          "argument_count": 0,
+          "class_context": "CLI",
+          "full_name": "computeVersion",
+          "lang": "java",
+          "line_number": 9,
+          "name": "computeVersion"
+        },
+        {
+          "argument_count": 1,
+          "argument_types": [
+            "String"
+          ],
+          "class_context": "CLI",
+          "full_name": "printUsage",
+          "lang": "java",
+          "line_number": 9,
+          "name": "printUsage"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "CLI",
+          "cyclomatic_complexity": 1,
+          "dead_code_root_kinds": [
+            "java.main_method"
+          ],
+          "end_line": 6,
+          "lang": "java",
+          "line_number": 4,
+          "name": "main",
+          "parameter_count": 1,
+          "parameter_types": [
+            "String"
+          ]
+        },
+        {
+          "class_context": "CLI",
+          "cyclomatic_complexity": 1,
+          "end_line": 11,
+          "lang": "java",
+          "line_number": 8,
+          "name": "_main",
+          "parameter_count": 1,
+          "parameter_types": [
+            "String"
+          ]
+        },
+        {
+          "class_context": "CLI",
+          "cyclomatic_complexity": 1,
+          "end_line": 15,
+          "lang": "java",
+          "line_number": 13,
+          "name": "computeVersion",
+          "parameter_count": 0
+        },
+        {
+          "class_context": "CLI",
+          "cyclomatic_complexity": 1,
+          "end_line": 18,
+          "lang": "java",
+          "line_number": 17,
+          "name": "printUsage",
+          "parameter_count": 1,
+          "parameter_types": [
+            "String"
+          ]
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "java",
+      "package_name": "hudson.cli",
+      "path": "{{REPO_ROOT}}/cli/src/main/java/hudson/cli/CLI.java",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

@@ -9,7 +9,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
@@ -31,10 +30,7 @@ func parsePackageKeyRepo(t *testing.T, repoID string, files map[string]string) p
 	t.Helper()
 
 	root := t.TempDir()
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	for relativePath, body := range files {
 		writeReducerTestFile(t, filepath.Join(root, relativePath), body)
 	}
@@ -44,7 +40,7 @@ func parsePackageKeyRepo(t *testing.T, repoID string, files map[string]string) p
 			continue
 		}
 		path := filepath.Join(root, relativePath)
-		payload, err := engine.ParsePath(root, path, false, parser.Options{})
+		payload, err := engine.ParsePath(root, path, false, recordedParseOptions{})
 		if err != nil {
 			t.Fatalf("ParsePath(%q) error = %v, want nil", relativePath, err)
 		}

@@ -1,0 +1,66 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "bb6bcf6d4f3cd41d1d5fd11f7ccadd5e86c695a9aeb642b6c1fdd20bd88cb3f1",
+  "files": {
+    "Classes.kt": {
+      "classes": [
+        {
+          "end_line": 9,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "Person"
+        },
+        {
+          "end_line": 6,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "Companion"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "Person",
+          "lang": "kotlin",
+          "line_number": 5,
+          "name": "Person"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Person",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 5,
+          "name": "create"
+        },
+        {
+          "class_context": "Person",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 8,
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "greet"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Classes.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

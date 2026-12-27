@@ -1,0 +1,127 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "b6d04a3733e409f7cbfa8d28e345be1a02f3f2d1b027aacfe3d01d0bf81e0510",
+  "files": {
+    "cmd/kube-apiserver/app/options/completion.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "call_kind": "go.composite_literal_type_reference",
+          "full_name": "CompletedOptions",
+          "lang": "go",
+          "line_number": 9,
+          "name": "CompletedOptions"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "ServerRunOptions",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 10,
+          "lang": "go",
+          "line_number": 8,
+          "name": "Complete",
+          "parameter_count": 1,
+          "return_type": "CompletedOptions"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "lang": "go",
+          "line_number": 3,
+          "name": "context"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/cmd/kube-apiserver/app/options/completion.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [
+        {
+          "end_line": 5,
+          "lang": "go",
+          "line_number": 5,
+          "name": "ServerRunOptions"
+        },
+        {
+          "dead_code_root_kinds": [
+            "go.type_reference"
+          ],
+          "end_line": 6,
+          "lang": "go",
+          "line_number": 6,
+          "name": "CompletedOptions"
+        }
+      ],
+      "variables": []
+    },
+    "cmd/kube-apiserver/app/server.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "s.Complete",
+          "inferred_obj_type": "ServerRunOptions",
+          "lang": "go",
+          "line_number": 9,
+          "name": "Complete",
+          "receiver_identifier": "s",
+          "receiver_is_import_alias": false
+        }
+      ],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 11,
+          "lang": "go",
+          "line_number": 8,
+          "name": "NewAPIServerCommand",
+          "parameter_count": 2,
+          "return_type": "error"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "lang": "go",
+          "line_number": 4,
+          "name": "context"
+        },
+        {
+          "lang": "go",
+          "line_number": 5,
+          "name": "k8s.io/kubernetes/cmd/kube-apiserver/app/options"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/cmd/kube-apiserver/app/server.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [],
+      "variables": []
+    }
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "13aa2e11a9beb2c36fcd659eeb6c56dff89afd90eaabc072ff35cc7fff1f3c51",
+  "files": {
+    "package.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [
+        {
+          "args": [],
+          "context": "scripts",
+          "context_type": "json",
+          "cyclomatic_complexity": 0,
+          "end_line": 3,
+          "function_kind": "json_script",
+          "lang": "json",
+          "line_number": 3,
+          "name": "create:version",
+          "source": "node scripts/create-new-version.js"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "scripts"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "path": "{{REPO_ROOT}}/package.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "scripts/create-new-version.js": {
+      "classes": [],
+      "components": [],
+      "dead_code_file_root_kinds": [
+        "javascript.node_package_script"
+      ],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 5,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "updateCurrent",
+          "lang": "javascript",
+          "line_number": 2,
+          "name": "updateCurrent"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "updateNext",
+          "lang": "javascript",
+          "line_number": 3,
+          "name": "updateNext"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "findAndUpdate",
+          "lang": "javascript",
+          "line_number": 8,
+          "name": "findAndUpdate"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "findAndUpdate",
+          "lang": "javascript",
+          "line_number": 13,
+          "name": "findAndUpdate"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "main",
+          "lang": "javascript",
+          "line_number": 16,
+          "name": "main"
+        }
+      ],
+      "functions": [
+        {
+          "dead_code_root_kinds": [
+            "javascript.node_package_script"
+          ],
+          "decorators": [],
+          "end_line": 4,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "main",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 9,
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "updateCurrent",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "enclosing_function": "updateCurrent",
+          "end_line": 7,
+          "lang": "javascript",
+          "line_number": 7,
+          "name": "findAndUpdate",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 14,
+          "lang": "javascript",
+          "line_number": 11,
+          "name": "updateNext",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "enclosing_function": "updateNext",
+          "end_line": 12,
+          "lang": "javascript",
+          "line_number": 12,
+          "name": "findAndUpdate",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/scripts/create-new-version.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "findAndUpdate": [
+      "{{REPO_ROOT}}/scripts/create-new-version.js"
+    ],
+    "main": [
+      "{{REPO_ROOT}}/scripts/create-new-version.js"
+    ],
+    "updateCurrent": [
+      "{{REPO_ROOT}}/scripts/create-new-version.js"
+    ],
+    "updateNext": [
+      "{{REPO_ROOT}}/scripts/create-new-version.js"
+    ]
+  }
+}

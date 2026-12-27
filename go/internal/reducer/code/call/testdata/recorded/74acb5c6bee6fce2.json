@@ -1,0 +1,60 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "74acb5c6bee6fce2e2cd057164d1ec0653113c8cb2b0d95707e261015a49905a",
+  "files": {
+    "Usage.kt": {
+      "classes": [
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "Service"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "(any as Service).info",
+          "inferred_obj_type": "Service",
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "info"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Service",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "info"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 9,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "usage"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Usage.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "fcef941dfe1f6e6c9a13e9b63d8d8f2c5d97da946b0cc8848287bc9fbf790d6b",
+  "files": {
+    "bin/worker.pl": {
+      "classes": [
+        {
+          "dead_code_root_kinds": [
+            "perl.package_namespace"
+          ],
+          "end_line": 1,
+          "full_name": "App::Worker",
+          "lang": "perl",
+          "line_number": 1,
+          "name": "Worker"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "full_name": "App::Util::execute",
+          "lang": "perl",
+          "line_number": 5,
+          "name": "App::Util::execute"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Worker",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 6,
+          "full_name": "App::Worker::run",
+          "lang": "perl",
+          "line_number": 4,
+          "name": "run"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "lang": "perl",
+          "line_number": 2,
+          "name": "App::Util"
+        }
+      ],
+      "is_dependency": false,
+      "lang": "perl",
+      "path": "{{REPO_ROOT}}/bin/worker.pl",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "lib/App/Util.pm": {
+      "classes": [
+        {
+          "dead_code_root_kinds": [
+            "perl.package_namespace"
+          ],
+          "end_line": 1,
+          "full_name": "App::Util",
+          "lang": "perl",
+          "line_number": 1,
+          "name": "Util"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "class_context": "Util",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 5,
+          "full_name": "App::Util::execute",
+          "lang": "perl",
+          "line_number": 3,
+          "name": "execute"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "lang": "perl",
+      "path": "{{REPO_ROOT}}/lib/App/Util.pm",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "App::Util": [
+      "{{REPO_ROOT}}/lib/App/Util.pm"
+    ],
+    "App::Util::execute": [
+      "{{REPO_ROOT}}/lib/App/Util.pm"
+    ],
+    "Util": [
+      "{{REPO_ROOT}}/lib/App/Util.pm"
+    ],
+    "execute": [
+      "{{REPO_ROOT}}/lib/App/Util.pm"
+    ]
+  }
+}

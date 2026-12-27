@@ -135,6 +135,11 @@ describe("siteContent", () => {
     expect(
       surfaceInventory.surfaces.some((s) => s.category === "command" && s.name === "skillgen"),
     ).toBe(false);
+    expect(
+      surfaceInventory.surfaces.some(
+        (s) => s.category === "command" && s.name === "parser-admission-doc",
+      ),
+    ).toBe(false);
 
     expect(repositoriesDoc).toContain(`${facts.productRepos} product repositories`);
     expect(repositoriesDoc).toContain(`for ${facts.orgRepos} in total`);

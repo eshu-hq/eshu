@@ -1,0 +1,92 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "b2c8e098db7014df9a51b8a09d7ef299b320580b40314837e45bc93f31b9e880",
+  "files": {
+    "Worker.kt": {
+      "classes": [
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "Service"
+        },
+        {
+          "end_line": 15,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "Worker"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "Service",
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "Service"
+        },
+        {
+          "full_name": "active.info",
+          "inferred_obj_type": "Service",
+          "lang": "kotlin",
+          "line_number": 13,
+          "name": "info"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Service",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "info"
+        },
+        {
+          "class_context": "Worker",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 14,
+          "lang": "kotlin",
+          "line_number": 10,
+          "name": "run"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Worker.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 8,
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "service"
+        },
+        {
+          "end_line": 11,
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "logger"
+        },
+        {
+          "end_line": 12,
+          "lang": "kotlin",
+          "line_number": 12,
+          "name": "active"
+        }
+      ]
+    }
+  }
+}

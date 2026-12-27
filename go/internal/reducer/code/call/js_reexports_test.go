@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestExtractCodeCallRowsResolvesParsedJavaScriptStaticRelativeReExports(t *testing.T) {
@@ -112,27 +111,24 @@ func parsedJavaScriptReExportCodeCallRows(
 ) []map[string]any {
 	t.Helper()
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, []string{callerPath, barrelPath, calleePath, decoyPath})
 	if err != nil {
 		t.Fatalf("PreScanRepositoryPaths() error = %v, want nil", err)
 	}
-	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(caller) error = %v, want nil", err)
 	}
-	barrelPayload, err := engine.ParsePath(repoRoot, barrelPath, false, parser.Options{})
+	barrelPayload, err := engine.ParsePath(repoRoot, barrelPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(barrel) error = %v, want nil", err)
 	}
-	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, parser.Options{})
+	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(callee) error = %v, want nil", err)
 	}
-	decoyPayload, err := engine.ParsePath(repoRoot, decoyPath, false, parser.Options{})
+	decoyPayload, err := engine.ParsePath(repoRoot, decoyPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(decoy) error = %v, want nil", err)
 	}
@@ -193,23 +189,20 @@ func parsedJavaScriptReExportClassCodeCallRows(
 ) []map[string]any {
 	t.Helper()
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, []string{callerPath, barrelPath, calleePath})
 	if err != nil {
 		t.Fatalf("PreScanRepositoryPaths() error = %v, want nil", err)
 	}
-	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(caller) error = %v, want nil", err)
 	}
-	barrelPayload, err := engine.ParsePath(repoRoot, barrelPath, false, parser.Options{})
+	barrelPayload, err := engine.ParsePath(repoRoot, barrelPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(barrel) error = %v, want nil", err)
 	}
-	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, parser.Options{})
+	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(callee) error = %v, want nil", err)
 	}

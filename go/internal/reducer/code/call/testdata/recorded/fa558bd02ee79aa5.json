@@ -1,0 +1,114 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "fa558bd02ee79aa57f4394c4550c2b162a0441261dbc61661dedb415030c6dd7",
+  "files": {
+    "server/controllers/alerts.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 0,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "require"
+        },
+        {
+          "call_kind": "javascript.hapi_route_handler_reference",
+          "full_name": "alerts.adsNotLive",
+          "lang": "javascript",
+          "line_number": 5,
+          "name": "adsNotLive"
+        }
+      ],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "alerts",
+          "full_import_name": "const alerts = require(\"../resources/alerts\")",
+          "import_type": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "*",
+          "source": "../resources/alerts"
+        }
+      ],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/controllers/alerts.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 1,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "alerts"
+        }
+      ]
+    },
+    "server/resources/alerts.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "reply.response",
+          "lang": "javascript",
+          "line_number": 2,
+          "name": "response"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "adsNotLive",
+          "parameter_count": 2,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/alerts.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "adsNotLive": [
+      "{{REPO_ROOT}}/server/resources/alerts.js"
+    ]
+  }
+}

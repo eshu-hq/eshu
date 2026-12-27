@@ -1,0 +1,69 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "f9f6ffc905b47b5b9655e023b8d8c90975be3fbe4f590e3b4b97e5bec0406940",
+  "files": {
+    "Worker.kt": {
+      "classes": [
+        {
+          "end_line": 9,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "Worker"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "class_context": "Worker",
+          "full_name": "this.helper",
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "helper"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Worker",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "helper"
+        },
+        {
+          "class_context": "Worker",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 8,
+          "lang": "kotlin",
+          "line_number": 6,
+          "name": "run"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 11,
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "helper"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Worker.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

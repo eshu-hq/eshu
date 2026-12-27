@@ -1,0 +1,166 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "3baf9118615149f0bdcba34efc4907c8c241f8b74fe7164bf2b57904af7db8a2",
+  "files": {
+    "server/service.ts": {
+      "classes": [
+        {
+          "decorators": [],
+          "end_line": 13,
+          "lang": "typescript",
+          "line_number": 3,
+          "name": "SearchService",
+          "type_parameters": []
+        }
+      ],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "typescript.type_reference",
+          "full_name": "Worker",
+          "lang": "typescript",
+          "line_number": 4,
+          "name": "Worker"
+        },
+        {
+          "call_kind": "typescript.type_reference",
+          "full_name": "Worker",
+          "lang": "typescript",
+          "line_number": 6,
+          "name": "Worker"
+        },
+        {
+          "call_kind": "function_call",
+          "class_context": "SearchService",
+          "full_name": "this.worker.invoke",
+          "inferred_obj_type": "Worker",
+          "lang": "typescript",
+          "line_number": 11,
+          "name": "invoke"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "SearchService",
+          "decorators": [],
+          "end_line": 8,
+          "lang": "typescript",
+          "line_number": 6,
+          "name": "constructor",
+          "parameter_count": 1,
+          "type_parameters": []
+        },
+        {
+          "class_context": "SearchService",
+          "decorators": [],
+          "end_line": 12,
+          "lang": "typescript",
+          "line_number": 10,
+          "name": "searchText",
+          "parameter_count": 0,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "Worker",
+          "source": "./worker"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/service.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "server/worker.ts": {
+      "classes": [
+        {
+          "decorators": [],
+          "end_line": 5,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "Worker",
+          "type_parameters": []
+        }
+      ],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "class_context": "Worker",
+          "decorators": [],
+          "end_line": 4,
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "invoke",
+          "parameter_count": 0,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/worker.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "SearchService": [
+      "{{REPO_ROOT}}/server/service.ts"
+    ],
+    "Worker": [
+      "{{REPO_ROOT}}/server/worker.ts"
+    ],
+    "constructor": [
+      "{{REPO_ROOT}}/server/service.ts"
+    ],
+    "invoke": [
+      "{{REPO_ROOT}}/server/worker.ts"
+    ],
+    "searchText": [
+      "{{REPO_ROOT}}/server/service.ts"
+    ]
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "25df93a64b0eb8bacad7912a5128949d95cd8d1e29daef1194f73a24d5f88ca1",
+  "files": {
+    "Api.kt": {
+      "classes": [
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "Service"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "Service",
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "Service"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Service",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "info"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 7,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "createService"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Api.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "Usage.kt": {
+      "classes": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "createService",
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "createService"
+        },
+        {
+          "full_name": "active.info",
+          "inferred_obj_type": "Service",
+          "lang": "kotlin",
+          "line_number": 6,
+          "name": "info"
+        }
+      ],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 7,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "usage"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Usage.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "provider"
+        },
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 5,
+          "name": "active"
+        }
+      ]
+    }
+  }
+}

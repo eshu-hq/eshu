@@ -1,0 +1,132 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "4005abf9b02cd7e4e9ddf9df11effbb880cd5cb713d81f9ac6e9f88ea4a16305",
+  "files": {
+    "workers/process-job.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "job.id",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "id"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "processJob",
+          "parameter_count": 1,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/workers/process-job.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "workers/queue.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "constructor_call",
+          "full_name": "Worker",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "Worker"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "processJob",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "processJob"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 6,
+          "lang": "typescript",
+          "line_number": 4,
+          "name": "startWorker",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "Worker",
+          "source": "bullmq"
+        },
+        {
+          "alias": "",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "processJob",
+          "source": "./process-job"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/workers/queue.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "processJob": [
+      "{{REPO_ROOT}}/workers/process-job.ts"
+    ],
+    "startWorker": [
+      "{{REPO_ROOT}}/workers/queue.ts"
+    ]
+  }
+}

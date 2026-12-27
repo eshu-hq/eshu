@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestExtractCodeCallRowsResolvesGoReceiverVariableCallsWithoutTreatingImportsAsLocal(t *testing.T) {
@@ -35,12 +34,9 @@ func (h *CodeHandler) handleRelationships() {
 		t.Fatalf("WriteFile(%q) error = %v, want nil", callerPath, err)
 	}
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", callerPath, err)
 	}
@@ -115,12 +111,9 @@ func addDemoTestCases() {
 		t.Fatalf("WriteFile(%q) error = %v, want nil", callerPath, err)
 	}
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	payload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	payload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", callerPath, err)
 	}
@@ -176,12 +169,9 @@ func addDemoTestCases(harness *HTTPHarness) {
 		t.Fatalf("WriteFile(%q) error = %v, want nil", callerPath, err)
 	}
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	payload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	payload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", callerPath, err)
 	}
@@ -241,12 +231,9 @@ func runControllers(controllerDescriptors map[string]*ControllerDescriptor) {
 		t.Fatalf("WriteFile(%q) error = %v, want nil", callerPath, err)
 	}
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	payload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	payload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", callerPath, err)
 	}
@@ -307,12 +294,9 @@ func runControllers() {
 		t.Fatalf("WriteFile(%q) error = %v, want nil", callerPath, err)
 	}
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	payload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	payload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", callerPath, err)
 	}
@@ -388,16 +372,13 @@ func (s *ServerRunOptions) Complete(ctx context.Context) (CompletedOptions, erro
 		t.Fatalf("WriteFile(%q) error = %v, want nil", calleePath, err)
 	}
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", callerPath, err)
 	}
-	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, parser.Options{})
+	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", calleePath, err)
 	}

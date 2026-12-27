@@ -9,7 +9,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestCodeCallResolutionMethodPerlPackageImportBinding(t *testing.T) {
@@ -147,10 +146,7 @@ sub execute {
 }
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, []string{callerPath, calleePath})
 	if err != nil {
 		t.Fatalf("PreScanRepositoryPaths() error = %v, want nil", err)
@@ -158,11 +154,11 @@ sub execute {
 	if len(importsMap["App::Util"]) == 0 {
 		t.Fatalf("importsMap[App::Util] = %#v, want callee path", importsMap["App::Util"])
 	}
-	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(caller) error = %v, want nil", err)
 	}
-	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, parser.Options{})
+	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(callee) error = %v, want nil", err)
 	}

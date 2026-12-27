@@ -1,0 +1,107 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "ffb5cae571d185fe0ab5fdefbccf9a169c1cde77bef8bc870ee7aaae90672b8c",
+  "files": {
+    "server/init/plugins/services.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "typescript.type_reference",
+          "full_name": "ServerWithConfigAndServices",
+          "lang": "typescript",
+          "line_number": 13,
+          "name": "ServerWithConfigAndServices"
+        },
+        {
+          "call_kind": "typescript.type_reference",
+          "full_name": "AppConfig",
+          "lang": "typescript",
+          "line_number": 14,
+          "name": "AppConfig"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "appConfig",
+          "lang": "typescript",
+          "line_number": 15,
+          "name": "appConfig"
+        }
+      ],
+      "functions": [
+        {
+          "context": "plugin",
+          "context_type": "module",
+          "dead_code_root_kinds": [
+            "javascript.hapi_plugin_register"
+          ],
+          "decorators": [],
+          "enclosing_function": "plugin",
+          "end_line": 16,
+          "lang": "typescript",
+          "line_number": 12,
+          "name": "register",
+          "parameter_count": 1,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [
+        {
+          "end_line": 3,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "AppConfig",
+          "type_parameters": []
+        },
+        {
+          "end_line": 9,
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "ServerWithConfigAndServices",
+          "type_parameters": []
+        }
+      ],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/init/plugins/services.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": [
+        {
+          "end_line": 17,
+          "lang": "typescript",
+          "line_number": 11,
+          "name": "plugin"
+        }
+      ]
+    }
+  },
+  "imports_map": {
+    "AppConfig": [
+      "{{REPO_ROOT}}/server/init/plugins/services.ts"
+    ],
+    "ServerWithConfigAndServices": [
+      "{{REPO_ROOT}}/server/init/plugins/services.ts"
+    ],
+    "register": [
+      "{{REPO_ROOT}}/server/init/plugins/services.ts"
+    ]
+  }
+}

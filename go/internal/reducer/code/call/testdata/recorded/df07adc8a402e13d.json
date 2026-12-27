@@ -1,0 +1,83 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "df07adc8a402e13d715e394cef338a3e8e4ee50f448ba544715d2d3b227cdfb2",
+  "files": {
+    "build-plugin/src/main/java/example/ProtobufPluginAction.java": {
+      "annotations": [],
+      "classes": [
+        {
+          "end_line": 18,
+          "lang": "java",
+          "line_number": 3,
+          "name": "ProtobufPluginAction"
+        },
+        {
+          "end_line": 17,
+          "lang": "java",
+          "line_number": 13,
+          "name": "VersionAlignment"
+        }
+      ],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "argument_count": 1,
+          "argument_types": [
+            "DependencyResolveDetails"
+          ],
+          "full_name": "alignment.accepts",
+          "inferred_obj_type": "VersionAlignment",
+          "lang": "java",
+          "line_number": 6,
+          "name": "accepts"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "ProtobufPluginAction",
+          "cyclomatic_complexity": 3,
+          "end_line": 11,
+          "lang": "java",
+          "line_number": 4,
+          "name": "versionAlignmentFor",
+          "parameter_count": 1,
+          "parameter_types": [
+            "DependencyResolveDetails"
+          ]
+        },
+        {
+          "class_context": "VersionAlignment",
+          "cyclomatic_complexity": 1,
+          "end_line": 16,
+          "lang": "java",
+          "line_number": 14,
+          "name": "accepts",
+          "parameter_count": 1,
+          "parameter_types": [
+            "DependencyResolveDetails"
+          ]
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "java",
+      "package_name": "example",
+      "path": "{{REPO_ROOT}}/build-plugin/src/main/java/example/ProtobufPluginAction.java",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

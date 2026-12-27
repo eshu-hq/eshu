@@ -1,0 +1,185 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "401225d55abf8abf2e9ab09cec16ad4f1bc5e0081b185aefe86b50ea06d74efa",
+  "files": {
+    "app/controllers/api_controller.rb": {
+      "classes": [
+        {
+          "end_line": 20,
+          "lang": "ruby",
+          "line_number": 1,
+          "name": "ApiController",
+          "qualified_name": "Admin::ApiController",
+          "type": "class"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 4,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "args": [],
+          "class_context": "ApiController",
+          "context": "create",
+          "context_type": "def",
+          "full_name": "build_scopes",
+          "inferred_obj_type": null,
+          "is_dependency": false,
+          "lang": "ruby",
+          "line_number": 3,
+          "name": "build_scopes"
+        },
+        {
+          "args": [],
+          "class_context": "ApiController",
+          "context": "create",
+          "context_type": "def",
+          "full_name": "api_key.scopes",
+          "inferred_obj_type": null,
+          "is_dependency": false,
+          "lang": "ruby",
+          "line_number": 3,
+          "name": "scopes"
+        },
+        {
+          "args": [],
+          "class_context": "ApiController",
+          "context": "create",
+          "context_type": "def",
+          "full_name": "log_api_key",
+          "inferred_obj_type": null,
+          "is_dependency": false,
+          "lang": "ruby",
+          "line_number": 4,
+          "name": "log_api_key"
+        },
+        {
+          "args": [],
+          "class_context": "ApiController",
+          "context": "create",
+          "context_type": "def",
+          "full_name": "api_key.saved_changes",
+          "inferred_obj_type": null,
+          "is_dependency": false,
+          "lang": "ruby",
+          "line_number": 4,
+          "name": "saved_changes"
+        },
+        {
+          "args": [],
+          "class_context": "ApiController",
+          "context": "build_scopes",
+          "context_type": "def",
+          "full_name": "build_params",
+          "inferred_obj_type": null,
+          "is_dependency": false,
+          "lang": "ruby",
+          "line_number": 10,
+          "name": "build_params"
+        },
+        {
+          "args": [],
+          "class_context": "ApiController",
+          "context": "log_api_key",
+          "context_type": "def",
+          "full_name": "StaffActionLogger.new.log_api_key",
+          "inferred_obj_type": null,
+          "is_dependency": false,
+          "lang": "ruby",
+          "line_number": 18,
+          "name": "log_api_key"
+        },
+        {
+          "args": [],
+          "class_context": "ApiController",
+          "context": "log_api_key",
+          "context_type": "def",
+          "full_name": "StaffActionLogger.new",
+          "inferred_obj_type": null,
+          "is_dependency": false,
+          "lang": "ruby",
+          "line_number": 18,
+          "name": "new"
+        }
+      ],
+      "functions": [
+        {
+          "args": [],
+          "class_context": "ApiController",
+          "context": "ApiController",
+          "context_type": "class",
+          "cyclomatic_complexity": 1,
+          "dead_code_root_kinds": [
+            "ruby.rails_controller_action"
+          ],
+          "decorators": [],
+          "end_line": 5,
+          "lang": "ruby",
+          "line_number": 2,
+          "name": "create",
+          "type": "instance"
+        },
+        {
+          "args": [],
+          "class_context": "ApiController",
+          "context": "ApiController",
+          "context_type": "class",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 11,
+          "lang": "ruby",
+          "line_number": 9,
+          "name": "build_scopes",
+          "type": "instance"
+        },
+        {
+          "args": [
+            "params"
+          ],
+          "class_context": "ApiController",
+          "context": "ApiController",
+          "context_type": "class",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 15,
+          "lang": "ruby",
+          "line_number": 13,
+          "name": "build_params",
+          "type": "instance"
+        },
+        {
+          "args": [
+            "args"
+          ],
+          "class_context": "ApiController",
+          "context": "ApiController",
+          "context_type": "class",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 19,
+          "lang": "ruby",
+          "line_number": 17,
+          "name": "log_api_key",
+          "type": "instance"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "lang": "ruby",
+      "module_inclusions": [],
+      "modules": [],
+      "path": "{{REPO_ROOT}}/app/controllers/api_controller.rb",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

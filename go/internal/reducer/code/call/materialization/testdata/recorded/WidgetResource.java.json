@@ -1,0 +1,120 @@
+{
+  "language": "java",
+  "payload": {
+    "annotations": [
+      {
+        "kind": "applied",
+        "lang": "java",
+        "line_number": 6,
+        "name": "Path",
+        "target_kind": "class_declaration"
+      },
+      {
+        "kind": "applied",
+        "lang": "java",
+        "line_number": 8,
+        "name": "GET",
+        "target_kind": "method_declaration"
+      },
+      {
+        "kind": "applied",
+        "lang": "java",
+        "line_number": 9,
+        "name": "Path",
+        "target_kind": "method_declaration"
+      }
+    ],
+    "classes": [
+      {
+        "decorators": [
+          "@Path(\"/widgets\")"
+        ],
+        "end_line": 13,
+        "lang": "java",
+        "line_number": 7,
+        "name": "WidgetResource"
+      }
+    ],
+    "enums": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 4,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": [
+        "jax_rs"
+      ],
+      "jax_rs": {
+        "route_entries": [
+          {
+            "handler": "get",
+            "method": "GET",
+            "path": "/widgets/{id}"
+          }
+        ],
+        "route_methods": [
+          "GET"
+        ],
+        "route_paths": [
+          "/widgets/{id}"
+        ]
+      }
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "class_context": "WidgetResource",
+        "cyclomatic_complexity": 1,
+        "dead_code_root_kinds": [
+          "java.stapler_web_method"
+        ],
+        "decorators": [
+          "@GET",
+          "@Path(\"/{id}\")"
+        ],
+        "end_line": 12,
+        "lang": "java",
+        "line_number": 10,
+        "name": "get",
+        "parameter_count": 1,
+        "parameter_types": [
+          "String"
+        ]
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [
+      {
+        "alias": "GET",
+        "full_import_name": "import jakarta.ws.rs.GET;",
+        "import_type": "import",
+        "lang": "java",
+        "line_number": 3,
+        "name": "jakarta.ws.rs.GET",
+        "source": "jakarta.ws.rs.GET"
+      },
+      {
+        "alias": "Path",
+        "full_import_name": "import jakarta.ws.rs.Path;",
+        "import_type": "import",
+        "lang": "java",
+        "line_number": 4,
+        "name": "jakarta.ws.rs.Path",
+        "source": "jakarta.ws.rs.Path"
+      }
+    ],
+    "interfaces": [],
+    "is_dependency": false,
+    "lang": "java",
+    "package_name": "comprehensive.routes",
+    "path": "{{REPO_ROOT}}/routes/WidgetResource.java",
+    "repo_path": "{{REPO_ROOT}}/routes",
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "routes/WidgetResource.java",
+  "source_sha256": "79b2f26cd0cf00ae488e8a694cc0eadf04448131bf40342bfc1b065a3af7e7c0"
+}

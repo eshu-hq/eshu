@@ -1,0 +1,217 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "4c254c3c4311da0de1da295fadac9fe2b987226842f9c27bf6a37a91bd020b53",
+  "files": {
+    "app/Service.php": {
+      "classes": [
+        {
+          "end_line": 13,
+          "export_name": "App\\Service",
+          "lang": "php",
+          "line_number": 6,
+          "name": "Service",
+          "package_id": "acme/app"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "args": [],
+          "class_context": [
+            null,
+            null
+          ],
+          "context": [
+            "run",
+            "method_declaration",
+            8
+          ],
+          "full_name": "Logger",
+          "inferred_obj_type": "Logger",
+          "is_dependency": false,
+          "lang": "php",
+          "line_number": 10,
+          "name": "Logger",
+          "package_export_symbol": "package:acme/logging#Acme\\Logging\\Logger"
+        },
+        {
+          "args": [
+            "'x'"
+          ],
+          "class_context": [
+            null,
+            null
+          ],
+          "context": [
+            "run",
+            "method_declaration",
+            8
+          ],
+          "full_name": "$logger.info",
+          "inferred_obj_type": "Logger",
+          "is_dependency": false,
+          "lang": "php",
+          "line_number": 11,
+          "name": "info",
+          "package_export_symbol": "package:acme/logging#Acme\\Logging\\Logger-\u003einfo"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Service",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 12,
+          "export_name": "App\\Service-\u003erun",
+          "lang": "php",
+          "line_number": 8,
+          "name": "run",
+          "package_id": "acme/app",
+          "parameters": [],
+          "return_type": "void"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "",
+          "context": [
+            null,
+            null
+          ],
+          "full_import_name": "use Acme\\Logging\\Logger;",
+          "import_type": "use",
+          "is_dependency": false,
+          "lang": "php",
+          "line_number": 4,
+          "name": "Acme\\Logging\\Logger"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "php",
+      "namespace": "App",
+      "path": "{{REPO_ROOT}}/app/Service.php",
+      "php_parse_bounded": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "traits": [],
+      "variables": [
+        {
+          "class_context": null,
+          "context": "run",
+          "end_line": 10,
+          "lang": "php",
+          "line_number": 10,
+          "name": "$logger",
+          "type": "Logger"
+        }
+      ]
+    },
+    "composer.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "require",
+          "autoload"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "composer",
+        "name": "acme/app",
+        "raw_name": "acme/app"
+      },
+      "path": "{{REPO_ROOT}}/composer.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "config_kind": "dependency",
+          "dependency_scope": "runtime",
+          "development_dependency": false,
+          "lang": "json",
+          "line_number": 1,
+          "name": "acme/logging",
+          "package_manager": "composer",
+          "section": "require",
+          "value": "^1.0"
+        }
+      ]
+    },
+    "composer.lock": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "packages"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "path": "{{REPO_ROOT}}/composer.lock",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

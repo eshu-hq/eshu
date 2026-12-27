@@ -1,0 +1,84 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "7c4730d91b2f5db3f892068edd11dfca109022a95af3764c25f9d588edc1c8fd",
+  "files": {
+    "server/resources/salesforce/order-wrapper-mixin-listing.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "value",
+          "lang": "javascript",
+          "line_number": 2,
+          "name": "value"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "_enhanceValue.call",
+          "lang": "javascript",
+          "line_number": 7,
+          "name": "call"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "defaultValue",
+          "lang": "javascript",
+          "line_number": 7,
+          "name": "defaultValue"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "key",
+          "lang": "javascript",
+          "line_number": 7,
+          "name": "key"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "_enhanceValue",
+          "parameter_count": 2,
+          "type_parameters": []
+        },
+        {
+          "dead_code_root_kinds": [
+            "javascript.commonjs_mixin_export"
+          ],
+          "decorators": [],
+          "end_line": 8,
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "getFromListing",
+          "parameter_count": 2,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/salesforce/order-wrapper-mixin-listing.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}
