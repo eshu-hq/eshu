@@ -54,11 +54,12 @@ func (s *Service) getRepoMap(
 
 	hubs, evidence := toRankedRepoMapHubs(rawHubs)
 	clusters := sortModuleClusters(rawClusters)
-	basis := evidence.basis(status.Extractors)
+	effective := evidence.effective(status.Extractors)
+	basis := effective.basis(nil)
 
 	reason := fmt.Sprintf(
 		"ranked and summarized repo map derived from %s%s",
-		describeCallGraphBasis(basis),
+		describeCallGraphBasis(basis, effective),
 		freshnessReasonSuffix(freshness),
 	)
 	// get_repo_map is always derived (ranked/summarized projection, C3.4).

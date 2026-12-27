@@ -14,8 +14,7 @@ type incrementalTxResult struct {
 	affectedCount int
 	nodesTotal    int
 	edgesTotal    int
-	goASTCount    int64
-	lexicalCount  int64
+	counts        extractorCounts
 }
 
 func upsertWorktreeRowTx(
@@ -51,7 +50,7 @@ func (s *Store) applyParsedSingleTx(
 	changed []discoveredFile,
 	parsed []extractedFile,
 	changedModules []string,
-	goASTTotal, lexicalTotal int64,
+	counts extractorCounts,
 	isColdOrFull bool,
 ) (incrementalTxResult, error) {
 	if err := upsertWorktreeRowTx(ctx, tx, id, headSHA, indexedAt); err != nil {
@@ -111,8 +110,7 @@ func (s *Store) applyParsedSingleTx(
 
 	var res incrementalTxResult
 	res.affectedCount = len(affectedCallers)
-	res.goASTCount = goASTTotal
-	res.lexicalCount = lexicalTotal
+	res.counts = counts
 
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE worktree_id = ?`, id.WorktreeID).Scan(&res.nodesTotal); err != nil {
 		return incrementalTxResult{}, s.wrapDBErr("count nodes in tx", err)

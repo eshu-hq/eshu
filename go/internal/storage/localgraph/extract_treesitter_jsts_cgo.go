@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+//go:build cgo
+
+package localgraph
+
+import (
+	"strings"
+
+	tree_sitter "github.com/tree-sitter/go-tree-sitter"
+)
+
+func (e *tsExtractor) walkJSTS(n *tree_sitter.Node, receiver, callerUID string, exported bool) {
+	if n == nil {
+		return
+	}
+	switch n.Kind() {
+	case "import_statement":
+		e.extractJSTSImport(n)
+		return
+	case "export_statement":
+		e.extractJSTSExport(n, receiver, callerUID)
+		return
+	case "class_declaration", "abstract_class_declaration":
+		e.extractJSTSClass(n, exported, "")
+		return
+	case "interface_declaration":
+		e.extractJSTSInterface(n, exported)
+		return
+	case "type_alias_declaration", "enum_declaration":
+		e.extractJSTSTypeOrEnum(n, exported)
+		return
+	case "function_declaration", "generator_function_declaration":
+		e.extractJSTSFunc(n, receiver, exported)
+		return
+	case "method_definition", "abstract_method_signature":
+		e.extractJSTSMethod(n, receiver)
+		return
+	case "public_field_definition", "field_definition":
+		if e.extractJSTSFieldFunc(n, receiver) {
+			return
+		}
+	case "lexical_declaration", "variable_declaration":
+		e.extractJSTSVarDecls(n, receiver, callerUID, exported)
+		return
+	case "call_expression":
+		e.extractJSTSCall(n, receiver, callerUID)
+	case "new_expression":
+		e.extractJSTSNew(n, receiver, callerUID)
+	}
+
+	for i := uint(0); i < n.ChildCount(); i++ {
+		e.walkJSTS(n.Child(i), receiver, callerUID, false)
+	}
+}
+
+func (e *tsExtractor) extractJSTSImport(n *tree_sitter.Node) {
+	sourceNode := n.ChildByFieldName("source")
+	if sourceNode == nil {
+		return
+	}
+	importPath := strings.Trim(e.text(sourceNode), `"'`)
+	if importPath == "" {
+		return
+	}
+	line := tsStartLine(n)
+	e.addImport(importPath, defaultLexicalImportAlias(importPath), line)
+
+	var visitClause func(cur *tree_sitter.Node)
+	visitClause = func(cur *tree_sitter.Node) {
+		if cur == nil {
+			return
+		}
+		switch cur.Kind() {
+		case "import_specifier":
+			aliasNode := cur.ChildByFieldName("alias")
+			nameNode := cur.ChildByFieldName("name")
+			if aliasNode != nil {
+				e.addImport(importPath, e.text(aliasNode), line)
+			} else if nameNode != nil {
+				e.addImport(importPath, e.text(nameNode), line)
+			}
+			return
+		case "namespace_import":
+			if id := tsFindFirstChildByKinds(cur, "identifier"); id != nil {
+				e.addImport(importPath, e.text(id), line)
+			}
+			return
+		case "identifier":
+			if cur.Parent() != nil && cur.Parent().Kind() == "import_clause" {
+				e.addImport(importPath, e.text(cur), line)
+			}
+			return
+		}
+		for i := uint(0); i < cur.ChildCount(); i++ {
+			visitClause(cur.Child(i))
+		}
+	}
+	visitClause(n)
+}
+
+func (e *tsExtractor) extractJSTSExport(n *tree_sitter.Node, receiver, callerUID string) {
+	line := tsStartLine(n)
+	sourceNode := n.ChildByFieldName("source")
+	if sourceNode != nil {
+		// Re-export: export { a, b as c } from './mod' or export * from './mod'.
+		importPath := strings.Trim(e.text(sourceNode), `"'`)
+		if importPath != "" {
+			e.addImport(importPath, defaultLexicalImportAlias(importPath), line)
+			var visitExport func(cur *tree_sitter.Node)
+			visitExport = func(cur *tree_sitter.Node) {
+				if cur == nil {
+					return
+				}
+				switch cur.Kind() {
+				case "export_specifier":
+					nameNode := cur.ChildByFieldName("name")
+					aliasNode := cur.ChildByFieldName("alias")
+					if nameNode != nil {
+						name := e.text(nameNode)
+						e.addImport(importPath, name, line)
+						e.addReference(fileModuleUID(e.out.Path), "", name, line)
+					}
+					if aliasNode != nil {
+						e.addImport(importPath, e.text(aliasNode), line)
+					}
+					return
+				case "namespace_export":
+					if id := tsFindFirstChildByKinds(cur, "identifier"); id != nil {
+						e.addImport(importPath, e.text(id), line)
+					}
+					return
+				}
+				for i := uint(0); i < cur.ChildCount(); i++ {
+					visitExport(cur.Child(i))
+				}
+			}
+			visitExport(n)
+		}
+		return
+	}
+
+	decs := e.collectChildKindsText(n, "decorator")
+	if decl := n.ChildByFieldName("declaration"); decl != nil {
+		if decl.Kind() == "class_declaration" || decl.Kind() == "abstract_class_declaration" {
+			e.extractJSTSClass(decl, true, decs)
+			return
+		}
+		e.walkJSTS(decl, receiver, callerUID, true)
+		return
+	}
+
+	// Default export of anonymous/named expression or local `export { foo }`.
+	for i := uint(0); i < n.ChildCount(); i++ {
+		ch := n.Child(i)
+		if ch == nil {
+			continue
+		}
+		switch ch.Kind() {
+		case "export_clause":
+			for j := uint(0); j < ch.ChildCount(); j++ {
+				spec := ch.Child(j)
+				if spec != nil && spec.Kind() == "export_specifier" {
+					if nameNode := spec.ChildByFieldName("name"); nameNode != nil {
+						e.addReference(fileModuleUID(e.out.Path), "", e.text(nameNode), tsStartLine(spec))
+					}
+				}
+			}
+		default:
+			e.walkJSTS(ch, receiver, callerUID, true)
+		}
+	}
+}
+
+func (e *tsExtractor) extractJSTSClass(n *tree_sitter.Node, exported bool, outerDecs string) {
+	nameNode := n.ChildByFieldName("name")
+	if nameNode == nil {
+		nameNode = tsFindFirstChildByKinds(n, "type_identifier", "identifier")
+	}
+	name := e.text(nameNode)
+	if name == "" {
+		return
+	}
+	decs := strings.TrimSpace(outerDecs + " " + e.collectChildKindsText(n, "decorator"))
+	uid := e.addNode(n, name, "class", "", exported, false, decs)
+
+	for i := uint(0); i < n.ChildCount(); i++ {
+		ch := n.Child(i)
+		if ch == nil {
+			continue
+		}
+		switch ch.Kind() {
+		case "class_heritage":
+			e.extractJSTSHeritage(ch, uid)
+		case "class_body":
+			for j := uint(0); j < ch.ChildCount(); j++ {
+				e.walkJSTS(ch.Child(j), name, "", false)
+			}
+		}
+	}
+}
+
+func (e *tsExtractor) extractJSTSHeritage(heritage *tree_sitter.Node, uid string) {
+	for i := uint(0); i < heritage.ChildCount(); i++ {
+		ch := heritage.Child(i)
+		if ch == nil {
+			continue
+		}
+		switch ch.Kind() {
+		case "extends_clause", "implements_clause":
+			raw := strings.TrimPrefix(strings.TrimPrefix(e.text(ch), "extends"), "implements")
+			e.addInherits(uid, raw, tsStartLine(ch))
+		}
+	}
+}
+
+func (e *tsExtractor) extractJSTSInterface(n *tree_sitter.Node, exported bool) {
+	nameNode := n.ChildByFieldName("name")
+	if nameNode == nil {
+		nameNode = tsFindFirstChildByKinds(n, "type_identifier", "identifier")
+	}
+	name := e.text(nameNode)
+	if name == "" {
+		return
+	}
+	uid := e.addNode(n, name, "interface", "", exported, false, "")
+	for i := uint(0); i < n.ChildCount(); i++ {
+		ch := n.Child(i)
+		if ch != nil && ch.Kind() == "extends_type_clause" {
+			raw := strings.TrimPrefix(e.text(ch), "extends")
+			e.addInherits(uid, raw, tsStartLine(ch))
+		}
+	}
+}
+
+func (e *tsExtractor) extractJSTSTypeOrEnum(n *tree_sitter.Node, exported bool) {
+	nameNode := n.ChildByFieldName("name")
+	if nameNode == nil {
+		nameNode = tsFindFirstChildByKinds(n, "type_identifier", "identifier")
+	}
+	name := e.text(nameNode)
+	if name == "" {
+		return
+	}
+	e.addNode(n, name, "type", "", exported, false, "")
+}
+
+func (e *tsExtractor) extractJSTSFunc(n *tree_sitter.Node, receiver string, exported bool) {
+	nameNode := n.ChildByFieldName("name")
+	name := e.text(nameNode)
+	if name == "" {
+		return
+	}
+	uid := e.addNode(n, name, "function", "", exported, false, "")
+	if body := n.ChildByFieldName("body"); body != nil {
+		e.walkJSTS(body, receiver, uid, false)
+	}
+}
+
+func (e *tsExtractor) extractJSTSMethod(n *tree_sitter.Node, receiver string) {
+	nameNode := n.ChildByFieldName("name")
+	name := e.text(nameNode)
+	if name == "" {
+		return
+	}
+	exported := !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, "#")
+	for i := uint(0); i < n.ChildCount(); i++ {
+		ch := n.Child(i)
+		if ch != nil && ch.Kind() == "accessibility_modifier" && e.text(ch) == "private" {
+			exported = false
+		}
+	}
+	decs := strings.TrimSpace(e.collectLeadingSiblingsText(n, "decorator") + " " + e.collectChildKindsText(n, "decorator"))
+	uid := e.addNode(n, name, "method", receiver, exported, false, decs)
+	if body := n.ChildByFieldName("body"); body != nil {
+		e.walkJSTS(body, receiver, uid, false)
+	}
+}
+
+func (e *tsExtractor) extractJSTSFieldFunc(n *tree_sitter.Node, receiver string) bool {
+	val := n.ChildByFieldName("value")
+	if val == nil || (val.Kind() != "arrow_function" && val.Kind() != "function_expression") {
+		return false
+	}
+	nameNode := n.ChildByFieldName("name")
+	name := e.text(nameNode)
+	if name == "" {
+		return false
+	}
+	exported := !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, "#")
+	decs := e.collectLeadingSiblingsText(n, "decorator")
+	uid := e.addNode(n, name, "method", receiver, exported, false, decs)
+	if body := val.ChildByFieldName("body"); body != nil {
+		e.walkJSTS(body, receiver, uid, false)
+	}
+	return true
+}
+
+func (e *tsExtractor) extractJSTSVarDecls(n *tree_sitter.Node, receiver, callerUID string, exported bool) {
+	for i := uint(0); i < n.ChildCount(); i++ {
+		decl := n.Child(i)
+		if decl == nil || decl.Kind() != "variable_declarator" {
+			continue
+		}
+		nameNode := decl.ChildByFieldName("name")
+		valNode := decl.ChildByFieldName("value")
+		if valNode == nil {
+			continue
+		}
+		if e.tryExtractRequire(nameNode, valNode) {
+			continue
+		}
+		if valNode.Kind() == "arrow_function" || valNode.Kind() == "function_expression" || valNode.Kind() == "generator_function" {
+			if nameNode != nil && nameNode.Kind() == "identifier" {
+				name := e.text(nameNode)
+				uid := e.addNode(decl, name, "function", "", exported, false, "")
+				if body := valNode.ChildByFieldName("body"); body != nil {
+					e.walkJSTS(body, receiver, uid, false)
+				}
+				continue
+			}
+		}
+		e.walkJSTS(valNode, receiver, callerUID, false)
+	}
+}
+
+func (e *tsExtractor) tryExtractRequire(nameNode, valNode *tree_sitter.Node) bool {
+	if valNode == nil || valNode.Kind() != "call_expression" {
+		return false
+	}
+	fn := valNode.ChildByFieldName("function")
+	if fn == nil || e.text(fn) != "require" {
+		return false
+	}
+	args := valNode.ChildByFieldName("arguments")
+	if args == nil {
+		return false
+	}
+	strNode := tsFindFirstChildByKinds(args, "string")
+	if strNode == nil {
+		return false
+	}
+	importPath := strings.Trim(e.text(strNode), `"'`)
+	if importPath == "" {
+		return false
+	}
+	line := tsStartLine(valNode)
+	e.addImport(importPath, defaultLexicalImportAlias(importPath), line)
+	if nameNode == nil {
+		return true
+	}
+	switch nameNode.Kind() {
+	case "identifier":
+		e.addImport(importPath, e.text(nameNode), line)
+	case "object_pattern":
+		for i := uint(0); i < nameNode.ChildCount(); i++ {
+			ch := nameNode.Child(i)
+			if ch == nil {
+				continue
+			}
+			switch ch.Kind() {
+			case "shorthand_property_identifier_pattern":
+				e.addImport(importPath, e.text(ch), line)
+			case "pair_pattern":
+				if val := ch.ChildByFieldName("value"); val != nil {
+					e.addImport(importPath, e.text(val), line)
+				}
+			}
+		}
+	}
+	return true
+}
+
+func (e *tsExtractor) extractJSTSCall(n *tree_sitter.Node, receiver, callerUID string) {
+	fn := n.ChildByFieldName("function")
+	if fn == nil {
+		return
+	}
+	if e.text(fn) == "require" {
+		e.tryExtractRequire(nil, n)
+		return
+	}
+	if callerUID == "" {
+		return
+	}
+	line := tsStartLine(n)
+	switch fn.Kind() {
+	case "identifier":
+		e.addCall(callerUID, receiver, "", e.text(fn), line)
+	case "member_expression":
+		prop := fn.ChildByFieldName("property")
+		obj := fn.ChildByFieldName("object")
+		if prop == nil {
+			return
+		}
+		qual := ""
+		if obj != nil {
+			if obj.Kind() == "identifier" || obj.Kind() == "this" || obj.Kind() == "super" {
+				qual = e.text(obj)
+			} else if obj.Kind() == "member_expression" {
+				if objProp := obj.ChildByFieldName("property"); objProp != nil {
+					qual = e.text(objProp)
+				}
+			}
+		}
+		e.addCall(callerUID, receiver, qual, e.text(prop), line)
+	}
+}
+
+func (e *tsExtractor) extractJSTSNew(n *tree_sitter.Node, receiver, callerUID string) {
+	if callerUID == "" {
+		return
+	}
+	ctor := n.ChildByFieldName("constructor")
+	if ctor == nil {
+		return
+	}
+	line := tsStartLine(n)
+	switch ctor.Kind() {
+	case "identifier":
+		e.addCall(callerUID, receiver, "", e.text(ctor), line)
+	case "member_expression":
+		prop := ctor.ChildByFieldName("property")
+		obj := ctor.ChildByFieldName("object")
+		if prop != nil {
+			qual := ""
+			if obj != nil && obj.Kind() == "identifier" {
+				qual = e.text(obj)
+			}
+			e.addCall(callerUID, receiver, qual, e.text(prop), line)
+		}
+	}
+}

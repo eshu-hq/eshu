@@ -15,14 +15,17 @@ import (
 )
 
 type extractorEvidence struct {
-	hasGoAST   bool
-	hasLexical bool
+	hasGoAST      bool
+	hasTreeSitter bool
+	hasLexical    bool
 }
 
 func (e *extractorEvidence) add(extractor string) {
 	switch strings.TrimSpace(extractor) {
 	case localgraph.ExtractorGoAST:
 		e.hasGoAST = true
+	case localgraph.ExtractorTreeSitter:
+		e.hasTreeSitter = true
 	case localgraph.ExtractorLexical:
 		e.hasLexical = true
 	}
@@ -35,18 +38,26 @@ func (e *extractorEvidence) addAll(extractors []string) {
 }
 
 func (e *extractorEvidence) empty() bool {
-	return !e.hasGoAST && !e.hasLexical
+	return !e.hasGoAST && !e.hasTreeSitter && !e.hasLexical
+}
+
+func (e extractorEvidence) effective(fallbackExtractors []string) extractorEvidence {
+	if e.empty() {
+		e.addAll(fallbackExtractors)
+	}
+	return e
+}
+
+func (e extractorEvidence) hasSemantic() bool {
+	return e.hasGoAST || e.hasTreeSitter
 }
 
 func (e extractorEvidence) basis(fallbackExtractors []string) apicontract.TruthBasis {
-	effective := e
-	if effective.empty() {
-		effective.addAll(fallbackExtractors)
-	}
+	eff := e.effective(fallbackExtractors)
 	switch {
-	case effective.hasGoAST && !effective.hasLexical:
+	case eff.hasSemantic() && !eff.hasLexical:
 		return apicontract.TruthBasisSemanticFacts
-	case !effective.hasGoAST && effective.hasLexical:
+	case !eff.hasSemantic() && eff.hasLexical:
 		return apicontract.TruthBasisContentIndex
 	default:
 		return apicontract.TruthBasisHybrid
@@ -54,36 +65,72 @@ func (e extractorEvidence) basis(fallbackExtractors []string) apicontract.TruthB
 }
 
 func (e extractorEvidence) allGoAST() bool {
-	return e.hasGoAST && !e.hasLexical
+	return e.hasGoAST && !e.hasTreeSitter && !e.hasLexical
 }
 
-func describeCallGraphBasis(basis apicontract.TruthBasis) string {
+func describeCallGraphBasis(basis apicontract.TruthBasis, ev extractorEvidence) string {
 	switch basis {
 	case apicontract.TruthBasisSemanticFacts:
-		return "pure-Go go/ast, no type checking"
+		switch {
+		case ev.hasGoAST && !ev.hasTreeSitter:
+			return "pure-Go go/ast, no type checking"
+		case !ev.hasGoAST && ev.hasTreeSitter:
+			return "tree-sitter AST, no type checking"
+		case ev.hasGoAST && ev.hasTreeSitter:
+			return "mixed pure-Go go/ast and tree-sitter AST, no type checking"
+		default:
+			return "local SQLite call-graph edges (no type checking)"
+		}
 	case apicontract.TruthBasisContentIndex:
 		return "lexical extractor"
 	case apicontract.TruthBasisHybrid:
-		return "mixed pure-Go go/ast, no type checking and lexical extractor"
+		switch {
+		case ev.hasGoAST && ev.hasTreeSitter && ev.hasLexical:
+			return "mixed pure-Go go/ast, tree-sitter AST, and lexical extractor"
+		case ev.hasTreeSitter && ev.hasLexical:
+			return "mixed tree-sitter AST, no type checking and lexical extractor"
+		case ev.hasGoAST && ev.hasLexical:
+			return "mixed pure-Go go/ast, no type checking and lexical extractor"
+		default:
+			return "local SQLite call-graph edges (pure-Go go/ast, tree-sitter AST, or lexical extractor)"
+		}
 	case apicontract.TruthBasisAuthoritativeGraph,
 		apicontract.TruthBasisRuntimeState,
 		apicontract.TruthBasisNoBackendRead:
-		return "local SQLite call-graph edges (pure-Go go/ast, no type checking / lexical extractor)"
+		return "local SQLite call-graph edges (pure-Go go/ast, tree-sitter AST, or lexical extractor)"
 	}
-	return "local SQLite call-graph edges (pure-Go go/ast, no type checking / lexical extractor)"
+	return "local SQLite call-graph edges (pure-Go go/ast, tree-sitter AST, or lexical extractor)"
 }
 
-func describeSymbolBasis(basis apicontract.TruthBasis, exactProven bool) string {
+func describeSymbolBasis(basis apicontract.TruthBasis, ev extractorEvidence, exactProven bool) string {
 	switch basis {
 	case apicontract.TruthBasisSemanticFacts:
-		if exactProven {
-			return "pure-Go go/ast declarations (parity-proven, fresh local index)"
+		switch {
+		case ev.hasGoAST && !ev.hasTreeSitter:
+			if exactProven {
+				return "pure-Go go/ast declarations (parity-proven, fresh local index)"
+			}
+			return "pure-Go go/ast declarations (exact parity unverified)"
+		case !ev.hasGoAST && ev.hasTreeSitter:
+			return "tree-sitter AST declarations (no type checking)"
+		case ev.hasGoAST && ev.hasTreeSitter:
+			return "mixed pure-Go go/ast and tree-sitter AST declarations (no type checking)"
+		default:
+			return "local SQLite symbol index"
 		}
-		return "pure-Go go/ast declarations (exact parity unverified)"
 	case apicontract.TruthBasisContentIndex:
 		return "lexical extractor symbol definitions"
 	case apicontract.TruthBasisHybrid:
-		return "mixed pure-Go go/ast and lexical extractor symbol definitions"
+		switch {
+		case ev.hasGoAST && ev.hasTreeSitter && ev.hasLexical:
+			return "mixed pure-Go go/ast, tree-sitter AST, and lexical extractor symbol definitions"
+		case ev.hasTreeSitter && ev.hasLexical:
+			return "mixed tree-sitter AST and lexical extractor symbol definitions"
+		case ev.hasGoAST && ev.hasLexical:
+			return "mixed pure-Go go/ast and lexical extractor symbol definitions"
+		default:
+			return "local SQLite symbol index"
+		}
 	case apicontract.TruthBasisAuthoritativeGraph,
 		apicontract.TruthBasisRuntimeState,
 		apicontract.TruthBasisNoBackendRead:

@@ -84,7 +84,7 @@ func (s *Store) CheckFreshness(ctx context.Context, worktreeRoot string) (Freshn
 
 	workers := min(max(1, runtime.GOMAXPROCS(0)), maxWorkersCap)
 	changed, deleted, _, _, err := hashAndPartitionFiles(
-		ctx, discovered, existingStats, false, workers, time.Now(),
+		ctx, discovered, existingStats, false, false, workers, time.Now(),
 	)
 	if err != nil {
 		return FreshnessReport{}, err

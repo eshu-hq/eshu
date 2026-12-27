@@ -26,7 +26,7 @@
         "in_degree": { "type": "integer", "minimum": 0 },
         "out_degree": { "type": "integer", "minimum": 0 },
         "language": { "type": "string" },
-        "extractor": { "type": "string", "enum": ["go_ast", "lexical"] }
+        "extractor": { "type": "string", "enum": ["go_ast", "tree_sitter", "lexical"] }
       }
     },
     "module_cluster": {
@@ -73,7 +73,7 @@
       "type": "object",
       "required": ["level", "capability", "profile", "basis", "freshness"],
       "properties": {
-        "level": { "type": "string", "const": "derived" },
+        "level": { "type": "string", "enum": ["derived", "partial", "fallback"] },
         "capability": { "type": "string", "const": "localgraph.get_repo_map" },
         "profile": { "type": "string", "const": "local_lightweight" },
         "basis": {

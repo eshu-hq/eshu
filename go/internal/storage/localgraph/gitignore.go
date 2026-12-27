@@ -65,7 +65,7 @@ func classifySourceFile(relPath string) (language string, extractor string, supp
 	if lang == "go" {
 		return lang, ExtractorGoAST, true
 	}
-	return lang, ExtractorLexical, true
+	return lang, nonGoExtractorForLanguage(lang), true
 }
 
 type gitignoreRule struct {
