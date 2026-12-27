@@ -5,57 +5,157 @@ package recorded
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
 )
 
-// TestRecordedSampleFixturesMatchLiveSatellite always verifies committed
-// fixtures (the package-local sample plus representative bulk FileFixture and
-// TreeFixture records from migrated packages) through LoadFileFromSource and
-// LoadTreeFromDir, enforcing source_sha256, satellite_version,
-// content_policy_digest, and payload_sha256 hermetically. When
-// ESHU_COLLECTOR_GIT_SATELLITE_BINARY is set (wired in CI e2e-tests.yml), it
-// additionally proves `<binary> version --json`, `<binary> record -file`, and
-// `<binary> record -tree` reproduce payloads reflect.DeepEqual to the committed
-// fixtures across both single-file and tree formats.
+type liveFileCase struct {
+	pkg          string
+	fixturePath  string
+	wantLanguage string
+	// On-disk source (when sourceDir != "") OR inline source (when inlineName != "").
+	sourceDir    string
+	sourceFile   string
+	inlineName   string
+	inlineSource string
+}
+
+type liveTreeCase struct {
+	pkg          string
+	fixturePath  string
+	sourceDir    string
+	requiredExts []string
+	inlineFiles  map[string]string
+}
+
+func recordedLiveCases() ([]liveFileCase, []liveTreeCase) {
+	files := []liveFileCase{
+		{
+			pkg:          "internal/testutil/recorded",
+			fixturePath:  "testdata/sample.recorded.json",
+			wantLanguage: "go",
+			sourceDir:    "testdata",
+			sourceFile:   "sample.go",
+		},
+		{
+			pkg:          "internal/relationships",
+			fixturePath:  "../../relationships/testdata/recorded/ansible_jenkins_jenkinsfile.fixture.json",
+			wantLanguage: "groovy",
+			sourceDir:    "../../../../tests/fixtures/ecosystems/ansible_jenkins_automation",
+			sourceFile:   "Jenkinsfile",
+		},
+		{
+			pkg:          "internal/accuracygate",
+			fixturePath:  "../../accuracygate/testdata/recorded/complexity_go_branchy.fixture.json",
+			wantLanguage: "go",
+			inlineName:   "branchy.go",
+			inlineSource: "package p\n\nfunc Branchy(x int) int {\n\tif x > 0 && x < 10 {\n\t\treturn 1\n\t}\n\tfor range []int{} {\n\t}\n\tswitch x {\n\tcase 1:\n\t\treturn 2\n\t}\n\treturn 0\n}\n",
+		},
+		{
+			pkg:          "internal/content",
+			fixturePath:  "../../content/testdata/recorded/lib_common_package_json.fixture.json",
+			wantLanguage: "json",
+			sourceDir:    "../../../../tests/fixtures/ecosystems/lib-common",
+			sourceFile:   "package.json",
+		},
+		{
+			pkg:          "internal/reducer/manifestdep",
+			fixturePath:  "../../reducer/manifestdep/testdata/recorded/manifest_owner_npm_sdk.fixture.json",
+			wantLanguage: "json",
+			inlineName:   "package.json",
+			inlineSource: `{"name": "@acme/shared-sdk", "version": "1.0.0"}`,
+		},
+		{
+			pkg:          "internal/reducer/packages/correlation",
+			fixturePath:  "../../reducer/packages/correlation/testdata/recorded/gomod_require.fixture.json",
+			wantLanguage: "gomod",
+			inlineName:   "go.mod",
+			inlineSource: "module example.com/app\n\ngo 1.22\n\nrequire (\n\tgolang.org/x/text v0.3.7\n\tgolang.org/x/sys v0.10.0 // indirect\n)\n",
+		},
+		{
+			pkg:          "internal/reducer",
+			fixturePath:  "../../reducer/testdata/recorded/env_compare_application_prod.fixture.json",
+			wantLanguage: "yaml",
+			sourceDir:    "../../../../tests/fixtures/ecosystems/deployable-config",
+			sourceFile:   "application.yaml",
+		},
+	}
+
+	trees := []liveTreeCase{
+		{
+			pkg:          "internal/resolutionparity",
+			fixturePath:  "../../resolutionparity/testdata/recorded/tiers_java.tree.fixture.json",
+			sourceDir:    "../../../../tests/fixtures/sample_projects/sample_project_java",
+			requiredExts: []string{".java"},
+		},
+		{
+			pkg:         "internal/reducer/codeintel",
+			fixturePath: "../../reducer/codeintel/testdata/recorded/ruby_absolute_reference.tree.fixture.json",
+			inlineFiles: map[string]string{
+				"app/controllers/admin/orders_controller.rb": "module Admin\n  class OrdersController < ::Base\n    def index\n      true\n    end\n  end\nend\n",
+				"app/controllers/admin/base.rb":              "module Admin\n  class Base < ActiveRecord::Base\n  end\nend\n",
+			},
+		},
+	}
+
+	return files, trees
+}
+
+// TestRecordedSampleFixturesMatchLiveSatellite verifies at least one
+// representative fixture from every consuming package of internal/testutil/recorded
+// (all 9 packages across FileFixture and TreeFixture formats). Hermetically
+// (always run, zero t.Skip), it enforces source_sha256, satellite_version,
+// content_policy_digest, payload_sha256, mutated-source rejection, and complete
+// package-table coverage. When ESHU_COLLECTOR_GIT_SATELLITE_BINARY is set
+// (wired in CI e2e-tests.yml), it additionally runs `<binary> version --json`,
+// `<binary> record -file`, and `<binary> record -tree` across all 9 packages
+// and asserts reflect.DeepEqual payload equivalence against each committed
+// fixture.
 func TestRecordedSampleFixturesMatchLiveSatellite(t *testing.T) {
 	t.Parallel()
 
-	const (
-		samplePath          = "testdata/sample.go"
-		committedSamplePath = "testdata/sample.recorded.json"
-		bulkJenkinsSource   = "../../../../tests/fixtures/ecosystems/ansible_jenkins_automation/Jenkinsfile"
-		bulkJenkinsFixture  = "../../relationships/testdata/recorded/ansible_jenkins_jenkinsfile.fixture.json"
-		bulkJavaTreeDir     = "../../../../tests/fixtures/sample_projects/sample_project_java"
-		bulkJavaTreeFixture = "../../resolutionparity/testdata/recorded/tiers_java.tree.fixture.json"
-	)
+	fileCases, treeCases := recordedLiveCases()
+	assertAllConsumingPackagesCovered(t, fileCases, treeCases)
 
-	// Hermetic verification of sample + bulk FileFixture + bulk TreeFixture (zero t.Skip).
-	committedSample := LoadFileFromSource(t, committedSamplePath, samplePath)
-	if committedSample.Language != "go" {
-		t.Fatalf("committed sample Language = %q, want go", committedSample.Language)
+	// Hermetic verification of every consuming package's representative fixture.
+	committedFiles := make([]FileFixture, len(fileCases))
+	for i, tc := range fileCases {
+		if tc.sourceDir != "" {
+			committedFiles[i] = LoadFileFromSource(t, tc.fixturePath, filepath.Join(tc.sourceDir, tc.sourceFile))
+		} else {
+			committedFiles[i] = LoadFile(t, tc.fixturePath, []byte(tc.inlineSource))
+		}
+		if committedFiles[i].Language != tc.wantLanguage {
+			t.Fatalf("%s (%s): committed Language = %q, want %q", tc.pkg, tc.fixturePath, committedFiles[i].Language, tc.wantLanguage)
+		}
 	}
+
 	srcBytes, err := os.ReadFile("testdata/sample.go")
 	if err != nil {
-		t.Fatalf("read %q: %v", samplePath, err)
+		t.Fatalf("read testdata/sample.go: %v", err)
 	}
-	if _, err := loadFile(committedSamplePath, append(srcBytes, []byte("\n// mutated\n")...)); err == nil {
+	if _, err := loadFile("testdata/sample.recorded.json", append(srcBytes, []byte("\n// mutated\n")...)); err == nil {
 		t.Fatal("committed sample fixture accepted mutated source")
 	}
 
-	committedBulkFile := LoadFileFromSource(t, bulkJenkinsFixture, bulkJenkinsSource)
-	if committedBulkFile.Language != "groovy" {
-		t.Fatalf("committed bulk Jenkinsfile Language = %q, want groovy", committedBulkFile.Language)
-	}
-	committedBulkTree := LoadTreeFromDir(t, bulkJavaTreeFixture, bulkJavaTreeDir, []string{".java"}, "{{REPO_ROOT}}")
-	if len(committedBulkTree.Scope.Facts) == 0 {
-		t.Fatal("committed bulk Java tree fixture contains zero facts")
+	committedTrees := make([]TreeFixture, len(treeCases))
+	for i, tc := range treeCases {
+		if tc.sourceDir != "" {
+			committedTrees[i] = LoadTreeFromDir(t, tc.fixturePath, tc.sourceDir, tc.requiredExts, "{{REPO_ROOT}}")
+		} else {
+			committedTrees[i] = LoadTree(t, tc.fixturePath, tc.inlineFiles, "{{REPO_ROOT}}")
+		}
+		if len(committedTrees[i].Scope.Facts) == 0 {
+			t.Fatalf("%s (%s): committed tree fixture contains zero facts", tc.pkg, tc.fixturePath)
+		}
 	}
 
 	binary := strings.TrimSpace(os.Getenv("ESHU_COLLECTOR_GIT_SATELLITE_BINARY"))
@@ -64,10 +164,78 @@ func TestRecordedSampleFixturesMatchLiveSatellite(t *testing.T) {
 	}
 	cleanBin := filepath.Clean(binary)
 
-	verifyLiveSatelliteVersion(t, cleanBin, committedSample.SatelliteVersion)
-	verifyLiveFileEquivalence(t, cleanBin, "testdata", "sample.go", committedSample)
-	verifyLiveFileEquivalence(t, cleanBin, "../../../../tests/fixtures/ecosystems/ansible_jenkins_automation", "Jenkinsfile", committedBulkFile)
-	verifyLiveTreeEquivalence(t, cleanBin, bulkJavaTreeDir, committedBulkTree)
+	verifyLiveSatelliteVersion(t, cleanBin, committedFiles[0].SatelliteVersion)
+	for i, tc := range fileCases {
+		t.Run("file/"+tc.pkg, func(t *testing.T) {
+			t.Parallel()
+			verifyLiveFileCase(t, cleanBin, tc, committedFiles[i])
+		})
+	}
+	for i, tc := range treeCases {
+		t.Run("tree/"+tc.pkg, func(t *testing.T) {
+			t.Parallel()
+			verifyLiveTreeCase(t, cleanBin, tc, committedTrees[i])
+		})
+	}
+}
+
+// assertAllConsumingPackagesCovered fails if any package under go/internal
+// imports internal/testutil/recorded without a representative case in
+// recordedLiveCases.
+func assertAllConsumingPackagesCovered(t *testing.T, fileCases []liveFileCase, treeCases []liveTreeCase) {
+	t.Helper()
+
+	covered := make(map[string]struct{}, len(fileCases)+len(treeCases))
+	for _, tc := range fileCases {
+		covered[tc.pkg] = struct{}{}
+	}
+	for _, tc := range treeCases {
+		covered[tc.pkg] = struct{}{}
+	}
+	if len(covered) < 9 {
+		t.Fatalf("covered %d consuming packages, want at least 9: %v", len(covered), covered)
+	}
+
+	const importLine = `"github.com/eshu-hq/eshu/go/internal/testutil/recorded"`
+	internalFS := os.DirFS("../..")
+	consumers := map[string]struct{}{"internal/testutil/recorded": {}}
+	err := fs.WalkDir(internalFS, ".", func(rel string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			if d.Name() == "testdata" || d.Name() == "vendor" {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(rel, "_test.go") {
+			return nil
+		}
+		body, err := fs.ReadFile(internalFS, rel)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(body), importLine) {
+			pkgDir := filepath.ToSlash(filepath.Dir(rel))
+			consumers["internal/"+pkgDir] = struct{}{}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk internal packages: %v", err)
+	}
+
+	var missing []string
+	for pkg := range consumers {
+		if _, ok := covered[pkg]; !ok {
+			missing = append(missing, pkg)
+		}
+	}
+	sort.Strings(missing)
+	if len(missing) > 0 {
+		t.Fatalf("packages importing internal/testutil/recorded missing from live satellite equivalence table: %v", missing)
+	}
 }
 
 func verifyLiveSatelliteVersion(t *testing.T, cleanBin, wantVersion string) {
@@ -93,14 +261,25 @@ func verifyLiveSatelliteVersion(t *testing.T, cleanBin, wantVersion string) {
 	}
 }
 
-func verifyLiveFileEquivalence(t *testing.T, cleanBin, repoDirRel, fileName string, committed FileFixture) {
+func verifyLiveFileCase(t *testing.T, cleanBin string, tc liveFileCase, committed FileFixture) {
 	t.Helper()
 
-	absRoot, err := filepath.Abs(repoDirRel)
-	if err != nil {
-		t.Fatalf("filepath.Abs(%q): %v", repoDirRel, err)
+	var absRoot, absSource string
+	if tc.sourceDir != "" {
+		var err error
+		absRoot, err = filepath.Abs(tc.sourceDir)
+		if err != nil {
+			t.Fatalf("filepath.Abs(%q): %v", tc.sourceDir, err)
+		}
+		absSource = filepath.Join(absRoot, tc.sourceFile)
+	} else {
+		absRoot = t.TempDir()
+		absSource = filepath.Join(absRoot, tc.inlineName)
+		if err := os.WriteFile(absSource, []byte(tc.inlineSource), 0o600); err != nil {
+			t.Fatalf("write inline source %q: %v", tc.inlineName, err)
+		}
 	}
-	absSource := filepath.Join(absRoot, fileName)
+
 	liveFixture := filepath.Join(t.TempDir(), "live.fixture.json")
 	cmd := exec.Command(cleanBin, "record", "-file", absSource, "-repo-root", absRoot, "-out", liveFixture) // #nosec G204 -- test invokes caller-configured satellite binary path
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -115,26 +294,42 @@ func verifyLiveFileEquivalence(t *testing.T, cleanBin, repoDirRel, fileName stri
 		t.Fatalf("unmarshal live fixture: %v", err)
 	}
 	if live.SourceSHA256 != committed.SourceSHA256 {
-		t.Fatalf("live record -file %q source_sha256 = %q, want %q", fileName, live.SourceSHA256, committed.SourceSHA256)
+		t.Fatalf("live record -file %s source_sha256 = %q, want %q", tc.pkg, live.SourceSHA256, committed.SourceSHA256)
 	}
 	if live.Language != committed.Language {
-		t.Fatalf("live record -file %q language = %q, want %q", fileName, live.Language, committed.Language)
+		t.Fatalf("live record -file %s language = %q, want %q", tc.pkg, live.Language, committed.Language)
 	}
 	livePayload := normalizeForLiveCompare(live.Payload, absRoot)
 	wantPayload := normalizeForLiveCompare(committed.Payload, absRoot)
 	if !reflect.DeepEqual(livePayload, wantPayload) {
-		t.Fatalf("live satellite record -file %q diverged from committed fixture:\ngot:  %#v\nwant: %#v",
-			fileName, livePayload, wantPayload)
+		t.Fatalf("live satellite record -file %s diverged from committed %q:\ngot:  %#v\nwant: %#v",
+			tc.pkg, tc.fixturePath, livePayload, wantPayload)
 	}
 }
 
-func verifyLiveTreeEquivalence(t *testing.T, cleanBin, treeDirRel string, committed TreeFixture) {
+func verifyLiveTreeCase(t *testing.T, cleanBin string, tc liveTreeCase, committed TreeFixture) {
 	t.Helper()
 
-	absTree, err := filepath.Abs(treeDirRel)
-	if err != nil {
-		t.Fatalf("filepath.Abs(%q): %v", treeDirRel, err)
+	var absTree string
+	if tc.sourceDir != "" {
+		var err error
+		absTree, err = filepath.Abs(tc.sourceDir)
+		if err != nil {
+			t.Fatalf("filepath.Abs(%q): %v", tc.sourceDir, err)
+		}
+	} else {
+		absTree = t.TempDir()
+		for rel, body := range tc.inlineFiles {
+			full := filepath.Join(absTree, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatalf("mkdir %q: %v", full, err)
+			}
+			if err := os.WriteFile(full, []byte(body), 0o600); err != nil {
+				t.Fatalf("write %q: %v", full, err)
+			}
+		}
 	}
+
 	liveFixture := filepath.Join(t.TempDir(), "live.tree.json")
 	cmd := exec.Command( // #nosec G204 -- test invokes caller-configured satellite binary path
 		cleanBin, "record",
@@ -156,17 +351,17 @@ func verifyLiveTreeEquivalence(t *testing.T, cleanBin, treeDirRel string, commit
 		t.Fatalf("unmarshal live tree fixture: %v", err)
 	}
 	if live.SourceSHA256 != committed.SourceSHA256 {
-		t.Fatalf("live record -tree %q source_sha256 = %q, want %q", treeDirRel, live.SourceSHA256, committed.SourceSHA256)
+		t.Fatalf("live record -tree %s source_sha256 = %q, want %q", tc.pkg, live.SourceSHA256, committed.SourceSHA256)
 	}
 	if len(live.Scope.Facts) != len(committed.Scope.Facts) {
-		t.Fatalf("live record -tree %q fact count = %d, want %d", treeDirRel, len(live.Scope.Facts), len(committed.Scope.Facts))
+		t.Fatalf("live record -tree %s fact count = %d, want %d", tc.pkg, len(live.Scope.Facts), len(committed.Scope.Facts))
 	}
 	for i := range committed.Scope.Facts {
 		gotFact := normalizeForLiveCompare(live.Scope.Facts[i].Payload, absTree)
 		wantFact := normalizeForLiveCompare(committed.Scope.Facts[i].Payload, absTree)
 		if !reflect.DeepEqual(gotFact, wantFact) {
-			t.Fatalf("live record -tree %q fact[%d] diverged from committed fixture:\ngot:  %#v\nwant: %#v",
-				treeDirRel, i, gotFact, wantFact)
+			t.Fatalf("live record -tree %s fact[%d] diverged from committed %q:\ngot:  %#v\nwant: %#v",
+				tc.pkg, i, tc.fixturePath, gotFact, wantFact)
 		}
 	}
 }
