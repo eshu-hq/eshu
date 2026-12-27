@@ -115,6 +115,18 @@ func TestLoadQuerySuiteAcceptsProofWrappedSuite(t *testing.T) {
 	}
 }
 
+func TestEnvOrReturnsFallbackOrValue(t *testing.T) {
+	const key = "ESHU_SEARCH_BENCH_TEST_ENV_OR"
+	t.Setenv(key, "")
+	if got := envOr(key, "fallback"); got != "fallback" {
+		t.Fatalf("envOr(empty) = %q, want fallback", got)
+	}
+	t.Setenv(key, "configured")
+	if got := envOr(key, "fallback"); got != "configured" {
+		t.Fatalf("envOr(set) = %q, want configured", got)
+	}
+}
+
 func validSearchBenchQuerySuite() searchbench.QuerySuite {
 	queries := make([]searchbench.Query, 0, searchbench.MinimumQuerySuiteSize)
 	for i := 1; i <= searchbench.MinimumQuerySuiteSize; i++ {
