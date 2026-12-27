@@ -106,7 +106,7 @@ jobs:
           # #13355 (Wave 3A): extract the digest-pinned static Git collector
           # satellite binary so host-run bootstrap-index/ingester invoke it over
           # collector-sdk/v1alpha4 without building CGO grammars in eshu core.
-          ESHU_COLLECTOR_GIT_IMAGE="${ESHU_COLLECTOR_GIT_IMAGE:-ghcr.io/eshu-hq/eshu-collector-git:sha-c29c75cb8907c429dfe982b77bef4626d3337edd@sha256:0f7815d960c8c1eba1e0428bfa10cd613a08c63ead337ceb37744c5953549f08}"
+          ESHU_COLLECTOR_GIT_IMAGE="${ESHU_COLLECTOR_GIT_IMAGE:-ghcr.io/eshu-hq/eshu-collector-git:v0.2.1@sha256:32fb04617fd0b300d558a3663bc3bcb95b0e03f1044d540b2bd5afc1e24a99ca}"
           git_sat_cid="$(docker create "${ESHU_COLLECTOR_GIT_IMAGE}")"
           docker cp "${git_sat_cid}:/usr/local/bin/eshu-collector-git-satellite" "${BIN_DIR}/eshu-collector-git-satellite"
           docker rm -f "${git_sat_cid}" >/dev/null
@@ -172,7 +172,7 @@ jobs:
           bash scripts/generate-parser-admission-doc.sh --check
           cd go
           CGO_ENABLED=0 go test -count=1 -v \
-            -run '^(TestLiveSatelliteReadinessAndStreamIfConfigured)$' \
+            -run '^(TestLiveSatelliteReadinessAndStreamIfConfigured|TestSatelliteDeduplicatesRepeatedClaimsAndManifestEntities)$' \
             ./internal/collector/gitsatellite
           CGO_ENABLED=0 go test -count=1 -v \
             -run '^(TestCommittedParserFixturesAreCurrent|TestCommittedParserFixturesReplayGreenWithProvenance|TestRecordReplayRoundTripPreservesEnvelopesAndProvenance|TestEmitterRelativeTreePreservesNestedPaths)$' \

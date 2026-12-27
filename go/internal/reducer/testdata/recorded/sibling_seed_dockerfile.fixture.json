@@ -3,7 +3,7 @@
   "language": "dockerfile",
   "source_file": "deployable-config/Dockerfile",
   "source_sha256": "ed54f6bb089a7647712d04a044bb864172b1b472bfe8ee2d61793b68f98c2669",
-  "satellite_version": "0.2.0",
+  "satellite_version": "0.2.1",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "1e99a21f205d625304af94a666092b2c43a34885ad9fbf5ed49a28b729b94213",
   "payload": {

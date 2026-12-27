@@ -3,7 +3,7 @@
   "language": "sbt",
   "source_file": "build.sbt",
   "source_sha256": "c5345e4aa656a4be680bc95234c8784796d6e1f26839621007c79981bca635cb",
-  "satellite_version": "0.2.0",
+  "satellite_version": "0.2.1",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "3099058186a3e1e70aecf678033b577961aa361fe78a2e31136e8aed887cd830",
   "payload": {

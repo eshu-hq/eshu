@@ -3,7 +3,7 @@
   "language": "json",
   "source_file": "package.json",
   "source_sha256": "389c9bbbd924d0d0dbecb0c8140d3f765dead2ada8bd45774290b5f88fb8b1e7",
-  "satellite_version": "0.2.0",
+  "satellite_version": "0.2.1",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "6a8a1fb8476ff37f4195a5e51db7eca755adae7264c13380ab5e26e28d35463a",
   "payload": {
