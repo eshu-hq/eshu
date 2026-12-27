@@ -575,20 +575,13 @@ linters:
       - path: 'internal/capabilitycatalog/'
         linters:
           - wrapcheck
-      # Collector SDK HTTP, preflight OOXML, and servicecatalog are at the
-      # boundary with upstream formats and HTTP transports.
+      # Collector SDK HTTP is at the boundary with upstream HTTP transports.
       - path: 'internal/collector/sdk/'
-        linters:
-          - wrapcheck
-      - path: 'internal/collector/preflight/ooxml/'
-        linters:
-          - wrapcheck
-      - path: 'internal/collector/servicecatalog/'
         linters:
           - wrapcheck
       # Graph batch/schema, tool catalog, projector
       # service, relationships tfstatebackend, search layers,
-      # semanticdocs, status, telemetry logging, and workflowimage
+      # status, telemetry logging, and workflowimage
       # are at the boundary with the read/runtime surface.
       - path: 'internal/graph/'
         linters:
@@ -600,9 +593,6 @@ linters:
         linters:
           - wrapcheck
       - path: 'internal/search'
-        linters:
-          - wrapcheck
-      - path: 'internal/semanticdocs/'
         linters:
           - wrapcheck
       - path: 'internal/status/'

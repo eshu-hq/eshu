@@ -11,8 +11,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu/go/internal/apicontract/playbook"
 )
 
 // TestDemoFirstAnswers is the failing-test-first referential-integrity oracle
@@ -33,7 +31,6 @@ func TestDemoFirstAnswers(t *testing.T) {
 		t.Fatalf("manifest declares %d questions, want exactly %d", got, want)
 	}
 
-	playbookIDs := loadPlaybookIDs()
 	snapshot := loadGoldenSnapshot(t, root)
 	correlationIDs := snapshot.requiredCorrelationIDs()
 
@@ -41,7 +38,7 @@ func TestDemoFirstAnswers(t *testing.T) {
 	for _, q := range m.Questions {
 		t.Run(q.ID, func(t *testing.T) {
 			assertArtifactsExist(t, root, q)
-			assertSurfaceResolves(t, q, playbookIDs, snapshot)
+			assertSurfaceResolves(t, q, snapshot)
 			assertExecuteResolves(t, q, snapshot)
 		})
 		demonstrated = append(demonstrated, q.ExpectedAnswer.DemonstratesCorrelations...)
@@ -80,14 +77,18 @@ func assertArtifactsExist(t *testing.T, root string, q Question) {
 }
 
 // assertSurfaceResolves fails the test if a question's surface ref does not
-// resolve to a real playbook ID (kind=playbook) or a real key in the golden
-// snapshot's query_shapes registry (kind=mcp/cli/http).
-func assertSurfaceResolves(t *testing.T, q Question, playbookIDs map[string]struct{}, snapshot goldenSnapshot) {
+// satisfy the surface contract: a non-blank ref plus executable target for
+// kind=playbook (verified against the golden snapshot by assertExecuteResolves),
+// or a real key in the golden snapshot's query_shapes registry (kind=mcp/cli/http).
+func assertSurfaceResolves(t *testing.T, q Question, snapshot goldenSnapshot) {
 	t.Helper()
 	switch q.Surface.Kind {
 	case SurfaceKindPlaybook:
-		if _, ok := playbookIDs[q.Surface.Ref]; !ok {
-			t.Errorf("question %s: surface ref %q is not a playbook id in playbook.Catalog()", q.ID, q.Surface.Ref)
+		if strings.TrimSpace(q.Surface.Ref) == "" {
+			t.Errorf("question %s: playbook surface ref must not be blank", q.ID)
+		}
+		if q.Surface.Execute == nil {
+			t.Errorf("question %s: playbook surface must declare an execute target", q.ID)
 		}
 	case SurfaceKindMCP:
 		shape, ok := snapshot.QueryShapes.MCP[q.Surface.Ref]
@@ -235,16 +236,6 @@ func splitHTTPKey(key string) (method, path string) {
 		path = path[:i]
 	}
 	return method, path
-}
-
-// loadPlaybookIDs returns the set of playbook IDs playbook.Catalog()
-// declares, the proven-surface registry for kind=playbook manifest entries.
-func loadPlaybookIDs() map[string]struct{} {
-	ids := make(map[string]struct{})
-	for _, pb := range playbook.Catalog() {
-		ids[pb.ID] = struct{}{}
-	}
-	return ids
 }
 
 // goldenSnapshot is the minimal subset of testdata/golden/e2e-20repo-snapshot.json

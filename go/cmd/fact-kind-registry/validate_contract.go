@@ -176,8 +176,15 @@ func (c *validationContext) validateProducers(fam *discoveredFamily, diags *diag
 		seenProducer[producer.ID] = pos
 		switch producer.AuthorityMode {
 		case contract.AuthorityCoreOwned, contract.AuthorityCoreIssuedGrant:
+		case contract.AuthorityUnproduced:
+			if producer.Path != "none" {
+				diags.addf(pos, "family %q producer %q has AuthorityMode %q with Path %q; ACTION: set Path to \"none\" for an unproduced producer", f.ID, producer.ID, producer.AuthorityMode, producer.Path)
+			}
+			if producer.Repository != f.OwnerRepository {
+				diags.addf(pos, "family %q producer %q has AuthorityMode %q with Repository %q (family OwnerRepository is %q); ACTION: set Repository to %q", f.ID, producer.ID, producer.AuthorityMode, producer.Repository, f.OwnerRepository, f.OwnerRepository)
+			}
 		default:
-			diags.addf(pos, "family %q producer %q has unsupported AuthorityMode %q; ACTION: use core_owned or core_issued_grant", f.ID, producer.ID, producer.AuthorityMode)
+			diags.addf(pos, "family %q producer %q has unsupported AuthorityMode %q; ACTION: use core_owned, core_issued_grant, or unproduced", f.ID, producer.ID, producer.AuthorityMode)
 		}
 		if producer.PlannedRepository != "" && producer.PlannedRepository == producer.Repository {
 			diags.addf(pos, "family %q producer %q plans to move to its current repository %q; ACTION: clear PlannedRepository when the producer stays", f.ID, producer.ID, producer.Repository)

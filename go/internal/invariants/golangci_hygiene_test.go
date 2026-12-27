@@ -49,10 +49,13 @@ const (
 	// 150 -> 139 in #13255 when the 11 internal/collector/awscloud/ exclusions
 	// were deleted alongside the stranded awscloud scanner tree.
 	// Lowered to 89 in #13398 after excising dead Go packages (serviceintel,
-	// answerquality, vulnerabilityparityproof, exports), then to 68 in #13355
+	// answerquality, vulnerabilityparityproof, exports), to 68 in #13355
 	// when the 21 retired internal/parser, internal/collector/repo, and
-	// internal/workflowimage exclusions were deleted.
-	maxGolangciExclusionRules = 68
+	// internal/workflowimage exclusions were deleted, and to 65 when the 3
+	// retired internal/collector/preflight/ooxml,
+	// internal/collector/servicecatalog, and internal/semanticdocs wrapcheck
+	// exclusions were deleted alongside those packages.
+	maxGolangciExclusionRules = 65
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,

@@ -26,10 +26,70 @@ const (
 type AuthorityMode string
 
 const (
-	AuthorityCoreOwned AuthorityMode = "core_owned"
+	AuthorityCoreOwned       AuthorityMode = "core_owned"
 	AuthorityCoreIssuedGrant AuthorityMode = "core_issued_grant"
+	AuthorityUnproduced      AuthorityMode = "unproduced"
 )
 `
+
+// TestValidateProducersAuthorityUnproduced proves AuthorityUnproduced is
+// accepted only when Path is "none" and Repository matches OwnerRepository,
+// failing closed on any other Path or Repository.
+func TestValidateProducersAuthorityUnproduced(t *testing.T) {
+	t.Run("valid unproduced producer passes", func(t *testing.T) {
+		files := fixtureFiles()
+		files["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(strings.ReplaceAll(fixtureFamily,
+			`Path: "go/internal/collector/test"`, `Path: "none"`),
+			`AuthorityMode: "core_issued_grant"`, `AuthorityMode: contract.AuthorityUnproduced`)
+		files["go/internal/facts/contract/contract.go"] = fixtureContractConsts
+		root := writeFixtureTree(t, files)
+		if got := runGuards(t, root); got != "" {
+			t.Fatalf("valid AuthorityUnproduced producer produced diagnostics:\n%s", got)
+		}
+	})
+
+	cases := []struct {
+		name   string
+		mutate func(string) string
+		want   string
+	}{
+		{
+			name: "rejects non-none path",
+			mutate: func(src string) string {
+				return strings.ReplaceAll(src,
+					`AuthorityMode: "core_issued_grant"`, `AuthorityMode: contract.AuthorityUnproduced`)
+			},
+			want: `Path to "none"`,
+		},
+		{
+			name: "rejects mismatched repository",
+			mutate: func(src string) string {
+				src = strings.ReplaceAll(src, `ID: "collector-test", Repository: "eshu-hq/eshu"`, `ID: "collector-test", Repository: "eshu-hq/eshu-collector-other"`)
+				src = strings.ReplaceAll(src, `Path: "go/internal/collector/test"`, `Path: "none"`)
+				return strings.ReplaceAll(src, `AuthorityMode: "core_issued_grant"`, `AuthorityMode: contract.AuthorityUnproduced`)
+			},
+			want: `OwnerRepository`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			files := fixtureFiles()
+			files["go/internal/facts/cloud/fam.go"] = tc.mutate(fixtureFamily)
+			files["go/internal/facts/contract/contract.go"] = fixtureContractConsts
+			root := writeFixtureTree(t, files)
+			got := runGuards(t, root)
+			if got == "" {
+				t.Fatalf("seeded violation %q passed; want diagnostic containing %q", tc.name, tc.want)
+			}
+			if !strings.Contains(got, tc.want) {
+				t.Fatalf("diagnostics = %q, want substring %q", got, tc.want)
+			}
+			if !strings.Contains(got, ".go:") || !strings.Contains(got, "ACTION:") {
+				t.Fatalf("diagnostics must carry file:line and ACTION, got %q", got)
+			}
+		})
+	}
+}
 
 // TestDiscoveryAcceptsContractTypedConstants proves declarations may
 // spell Disposition and AuthorityMode with the contract package's own

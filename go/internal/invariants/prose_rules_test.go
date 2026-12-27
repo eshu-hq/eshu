@@ -69,7 +69,6 @@ var stdlibShadowBannedNames = map[string]bool{
 // allowedStdlibShadowPackages is the shrink-only allowlist of pre-existing
 // package directories whose package name shadows a Go stdlib package.
 var allowedStdlibShadowPackages = map[string]bool{
-	"go/internal/collector/preflight/archive":         true,
 	"go/internal/projector/cloud/aws/image":           true,
 	"go/internal/projector/cloud/aws/runtime":         true,
 	"go/internal/projector/cloud/runtime":             true,

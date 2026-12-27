@@ -41,6 +41,13 @@ const (
 	// subset of core-owned kinds. Recording the mode here creates no
 	// grant and changes no authorization behavior.
 	AuthorityCoreIssuedGrant AuthorityMode = "core_issued_grant"
+	// AuthorityUnproduced marks a declared placeholder producer for
+	// core-owned fact kinds whose schemas and read surfaces remain
+	// supported while no shipped runtime producer currently emits them.
+	// Declarations using this mode must set Path to "none" and
+	// Repository to the family's OwnerRepository; recording it creates
+	// no emission grant.
+	AuthorityUnproduced AuthorityMode = "unproduced"
 )
 
 // Family is one typed fact-family declaration: the build-time source of

@@ -96,15 +96,15 @@ func TestFactIDProducersDeriveFromScopeAndGeneration(t *testing.T) {
 }
 
 // TestFactIDProducerGuardSeededViolations is the RED half: the guard must
-// fail on a planted violation. The two semantic emitters are the original
-// #11203 offenders, so the seed rewrites each real emitter back to the bare
-// stable key and requires the guard to flag exactly those two files, while
-// the unmodified emitters stay clean.
+// fail on a planted violation. It seeds two real shipped facts.Envelope
+// emitters by rewriting each multiline FactID: facts.StableID(...), literal
+// back to the bare stable key and requires the guard to flag exactly those
+// two files, while the unmodified emitters stay clean.
 func TestFactIDProducerGuardSeededViolations(t *testing.T) {
 	root := goSourceRoot(t)
 	emitters := []string{
-		"internal/semanticdocs/emitter.go",
-		"internal/semanticcode/emitter.go",
+		"internal/collector/document/ocr/extract.go",
+		"internal/collector/document/media/extract.go",
 	}
 	all := readProductionGoFiles(t, root)
 
@@ -120,14 +120,18 @@ func TestFactIDProducerGuardSeededViolations(t *testing.T) {
 		if start < 0 {
 			t.Fatalf("%s has no FactID literal to seed", name)
 		}
-		end := start + strings.Index(body[start:], "\n")
-		// Plant the exact original defect: the stable key alone as the id.
-		seeded[name] = body[:start] + "FactID:           stableKey," + body[end:]
+		endRel := strings.Index(body[start:], "}),")
+		if endRel < 0 {
+			t.Fatalf("%s has no multiline FactID StableID literal to seed", name)
+		}
+		end := start + endRel + len("}),")
+		// Plant the exact defect: the bare stable key alone as the id.
+		seeded[name] = body[:start] + "FactID: key," + body[end:]
 	}
 
 	// The seed needs the sibling helper files the scan resolves through.
 	for name, body := range all {
-		if strings.HasPrefix(name, "internal/semanticdocs/") || strings.HasPrefix(name, "internal/semanticcode/") {
+		if strings.HasPrefix(name, "internal/collector/document/ocr/") || strings.HasPrefix(name, "internal/collector/document/media/") {
 			if _, isEmitter := clean[name]; !isEmitter {
 				clean[name] = body
 				seeded[name] = body
