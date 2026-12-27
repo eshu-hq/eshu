@@ -129,9 +129,10 @@ func defaultRunLocalIndex(cmd *cobra.Command, opts localIndexOptions) error {
 	}()
 
 	stats, err := store.IndexWorktree(ctx, localgraph.IndexOptions{
-		WorktreeRoot: identity.WorktreeRoot,
-		Full:         opts.Full,
-		GoTypeCheck:  opts.GoTypeCheck,
+		WorktreeRoot:       identity.WorktreeRoot,
+		Full:               opts.Full,
+		GoTypeCheck:        opts.GoTypeCheck,
+		GoTypeCheckTimeout: localgraph.DefaultGoAnalyzeTimeout,
 	})
 	if err != nil {
 		return fmt.Errorf("index local code graph: %w", err)
@@ -234,8 +235,9 @@ func defaultRunLocalDeadCode(cmd *cobra.Command, opts localDeadCodeOptions) erro
 	var report exactdeadcode.Report
 	if opts.GoTypeCheck {
 		if _, indexErr := store.IndexWorktree(ctx, localgraph.IndexOptions{
-			WorktreeRoot: identity.WorktreeRoot,
-			GoTypeCheck:  true,
+			WorktreeRoot:       identity.WorktreeRoot,
+			GoTypeCheck:        true,
+			GoTypeCheckTimeout: localgraph.DefaultGoAnalyzeTimeout,
 		}); indexErr != nil {
 			return fmt.Errorf("index local code graph: %w", indexErr)
 		}

@@ -167,6 +167,11 @@ func TestScanFileASTBlockersPositiveAndNegative(t *testing.T) {
 			src:       "package p\n\n\t//go:embed data.txt\nvar data string\n  //export IndentedCallback\nfunc IndentedCallback() {}\n",
 			wantKinds: []string{BlockerGoEmbed, BlockerCgoUsage},
 		},
+		{
+			name:      "extended_dynamic_dispatch_rpc_and_config_libraries",
+			src:       "package p\n\nimport (\n\t_ \"net/rpc\"\n\t_ \"connectrpc.com/connect\"\n\t_ \"github.com/valyala/fasthttp\"\n\t_ \"github.com/go-playground/validator/v10\"\n\t_ \"github.com/mitchellh/mapstructure\"\n\t_ \"github.com/spf13/viper\"\n)\n",
+			wantKinds: []string{BlockerUnmodeledRouter},
+		},
 	}
 
 	for _, tc := range cases {

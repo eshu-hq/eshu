@@ -71,6 +71,10 @@ type WorktreeIdentity struct {
 	DBPath       string `json:"db_path"`
 }
 
+// DefaultGoAnalyzeTimeout bounds opt-in AnalyzeGo calls so a large or stalled
+// Go module cannot hang local indexing or CLI commands indefinitely.
+const DefaultGoAnalyzeTimeout = 2 * time.Minute
+
 // IndexOptions configures one incremental or full indexing pass.
 type IndexOptions struct {
 	WorktreeRoot string
@@ -81,6 +85,8 @@ type IndexOptions struct {
 	// successful index commit when true. It defaults to false (Arbiter
 	// Fork 5b); Go module or type-check failures never fail indexing.
 	GoTypeCheck bool
+	// GoTypeCheckTimeout overrides DefaultGoAnalyzeTimeout when > 0.
+	GoTypeCheckTimeout time.Duration
 }
 
 // IndexStats summarizes the work performed by one IndexWorktree pass.

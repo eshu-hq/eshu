@@ -133,7 +133,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 		stats.Duration = time.Since(started)
 		stats.DurationMS = stats.Duration.Milliseconds()
 		s.recordIndexMetrics(stats, extractorCounts{})
-		if err := s.maybeAnalyzeGoAfterIndex(ctx, id.WorktreeRoot, &stats, opts.GoTypeCheck); err != nil {
+		if err := s.maybeAnalyzeGoAfterIndex(ctx, id.WorktreeRoot, &stats, opts.GoTypeCheck, opts.GoTypeCheckTimeout); err != nil {
 			return IndexStats{}, err
 		}
 		return stats, nil
@@ -177,7 +177,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 		"edges_total", stats.EdgesTotal,
 		"duration_ms", stats.DurationMS,
 	)
-	if err := s.maybeAnalyzeGoAfterIndex(ctx, id.WorktreeRoot, &stats, opts.GoTypeCheck); err != nil {
+	if err := s.maybeAnalyzeGoAfterIndex(ctx, id.WorktreeRoot, &stats, opts.GoTypeCheck, opts.GoTypeCheckTimeout); err != nil {
 		return IndexStats{}, err
 	}
 	return stats, nil

@@ -70,6 +70,10 @@ func (s *Store) AnalyzeGo(ctx context.Context, opts GoAnalyzeOptions) (GoAnalyze
 	}
 
 	stats := GoAnalyzeStats{ModuleErrors: nil}
+	timeout := opts.Timeout
+	if timeout <= 0 {
+		timeout = DefaultGoAnalyzeTimeout
+	}
 	if len(goFiles) > 0 {
 		result, analyzeErr := gotypecheck.Analyze(ctx, gotypecheck.Options{
 			WorktreeRoot:   root,
@@ -77,7 +81,7 @@ func (s *Store) AnalyzeGo(ctx context.Context, opts GoAnalyzeOptions) (GoAnalyze
 			IncludeTests:   !opts.ExcludeTests,
 			NodesByPath:    nodesByPath,
 			IndexedGoFiles: goFiles,
-			Timeout:        opts.Timeout,
+			Timeout:        timeout,
 		})
 		if analyzeErr != nil {
 			s.goAnalyze.failures.Add(1)
@@ -124,16 +128,19 @@ func (s *Store) AnalyzeGo(ctx context.Context, opts GoAnalyzeOptions) (GoAnalyze
 // index commit. Analysis failures degrade gracefully (warn log only) so
 // IndexWorktree never fails on Go module or type-check problems; only
 // context cancellation propagates.
-func (s *Store) maybeAnalyzeGoAfterIndex(ctx context.Context, root string, stats *IndexStats, enabled bool) error {
+func (s *Store) maybeAnalyzeGoAfterIndex(ctx context.Context, root string, stats *IndexStats, enabled bool, timeout time.Duration) error {
 	if !enabled {
 		return nil
 	}
-	goStats, err := s.AnalyzeGo(ctx, GoAnalyzeOptions{WorktreeRoot: root, IncludeTests: true})
+	if timeout <= 0 {
+		timeout = DefaultGoAnalyzeTimeout
+	}
+	goStats, err := s.AnalyzeGo(ctx, GoAnalyzeOptions{WorktreeRoot: root, IncludeTests: true, Timeout: timeout})
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return fmt.Errorf("go typecheck after index: %w", ctxErr)
 		}
-		s.logger.Warn("localgraph.gotypecheck.degraded", "worktree_id", stats.WorktreeID, "error", err.Error())
+		s.logger.Warn("localgraph.gotypecheck.degraded", "worktree_id", stats.WorktreeID, "timeout_ms", timeout.Milliseconds(), "error", err.Error())
 		return nil
 	}
 	stats.GoTypeCheck = &goStats

@@ -23,8 +23,13 @@ var generatedHeaderPattern = regexp.MustCompile(`^// Code generated .* DO NOT ED
 // ORM/struct-scan frameworks whose handler/callback dispatch is not modeled by
 // exactdeadcode.
 var unmodeledRouterPrefixes = []string{
+	"net/rpc",
+	"connectrpc.com/connect",
 	"github.com/gorilla/mux",
+	"github.com/gorilla/rpc",
 	"github.com/julienschmidt/httprouter",
+	"github.com/valyala/fasthttp",
+	"github.com/go-kit/kit",
 	"github.com/urfave/cli",
 	"google.golang.org/grpc",
 	"go.uber.org/fx",
@@ -38,6 +43,11 @@ var unmodeledRouterPrefixes = []string{
 	"entgo.io/ent",
 	"github.com/uptrace/bun",
 	"github.com/georgysavva/scany",
+	"github.com/go-playground/validator",
+	"github.com/mitchellh/mapstructure",
+	"github.com/spf13/viper",
+	"github.com/kelseyhightower/envconfig",
+	"github.com/caarlos0/env",
 }
 
 // ScanFileAST inspects a Go source file purely via go/parser and comment

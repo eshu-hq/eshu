@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/localgraph/exactdeadcode"
 )
@@ -452,5 +453,25 @@ func TestAnalyzeGoBrokenModuleGracefulFallback(t *testing.T) {
 	if report.Truth.Level != exactdeadcode.TruthDerived || report.Analysis.ExactnessCertified {
 		t.Errorf("broken-module truth = %+v certified=%t, want derived",
 			report.Truth, report.Analysis.ExactnessCertified)
+	}
+}
+
+// TestIndexWorktreeGoTypeCheckTimeoutDegradesGracefully proves an expired
+// GoTypeCheckTimeout degrades cleanly (preserving AST index facts and derived
+// truth) rather than hanging or failing IndexWorktree.
+func TestIndexWorktreeGoTypeCheckTimeoutDegradesGracefully(t *testing.T) {
+	root := writeExactAppFixture(t)
+	store := newGoFixtureStore(t)
+
+	stats := indexOnly(t, store, root, IndexOptions{
+		GoTypeCheck:        true,
+		GoTypeCheckTimeout: time.Nanosecond,
+	})
+	if stats.FilesIndexed == 0 {
+		t.Fatal("timed-out typecheck lost indexed files, want AST facts preserved")
+	}
+	report := evaluateOnly(t, store, root, exactdeadcode.Options{})
+	if report.Truth.Level != exactdeadcode.TruthDerived {
+		t.Errorf("timed-out typecheck truth = %s, want derived", report.Truth.Level)
 	}
 }

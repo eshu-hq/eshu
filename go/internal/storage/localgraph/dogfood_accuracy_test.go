@@ -5,8 +5,10 @@ package localgraph
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -262,5 +264,136 @@ func TestDogfoodAccuracyAuditBounded(t *testing.T) {
 	}
 	if totalChecked == 0 {
 		t.Fatal("dogfood checked zero dead functions; audit did not exercise dead-code output")
+	}
+}
+
+// TestAnalyzeGoScaledMultiPackageBudget provides scaled-performance proof for
+// whole-worktree IndexWorktree + AnalyzeGo + EvaluateDeadCode on a generated
+// 50-package / 251-file Go module (cross-package calls, interface dispatch,
+// generics, and 50 known dead unexported functions) with explicit wall-time
+// and heap budgets.
+func TestAnalyzeGoScaledMultiPackageBudget(t *testing.T) {
+	const (
+		numPackages          = 50
+		filesPerPackage      = 5
+		indexBudgetMS        = 5000
+		analyzeBudgetMS      = 15000
+		evaluateBudgetMS     = 1000
+		heapAllocBudgetMiB   = 512.0
+		expectedDeadFuncs    = numPackages
+		expectedIndexedFiles = 1 + numPackages*filesPerPackage
+	)
+
+	root := t.TempDir()
+	files := make(map[string]string, expectedIndexedFiles+1)
+	files["go.mod"] = "module example.com/scaledbench\n\ngo 1.24\n"
+
+	var mainImports strings.Builder
+	var mainBody strings.Builder
+	for i := 0; i < numPackages; i++ {
+		pkg := fmt.Sprintf("pkg%02d", i)
+		fmt.Fprintf(&mainImports, "\t\"example.com/scaledbench/internal/%s\"\n", pkg)
+		fmt.Fprintf(&mainBody, "\t_ = %s.Entry(%d)\n", pkg, i)
+
+		files[fmt.Sprintf("internal/%s/entry.go", pkg)] = fmt.Sprintf(`package %s
+
+type Runner interface {
+	Run(v int) int
+}
+
+func Entry(v int) int {
+	var r Runner = &impl{}
+	return r.Run(transform(v))
+}
+`, pkg)
+		files[fmt.Sprintf("internal/%s/impl.go", pkg)] = fmt.Sprintf(`package %s
+
+type impl struct{}
+
+func (i *impl) Run(v int) int {
+	return helperA(v) + helperB(v)
+}
+`, pkg)
+		files[fmt.Sprintf("internal/%s/generic.go", pkg)] = fmt.Sprintf(`package %s
+
+func identity[T any](v T) T {
+	return v
+}
+
+func transform(v int) int {
+	return identity(v) + 1
+}
+`, pkg)
+		files[fmt.Sprintf("internal/%s/helpers.go", pkg)] = fmt.Sprintf(`package %s
+
+func helperA(v int) int { return v * 2 }
+func helperB(v int) int { return v + 3 }
+`, pkg)
+		files[fmt.Sprintf("internal/%s/dead.go", pkg)] = fmt.Sprintf(`package %s
+
+func deadUnexported%02d(v int) int {
+	return v - 1
+}
+`, pkg, i)
+	}
+	files["cmd/app/main.go"] = fmt.Sprintf("package main\n\nimport (\n%s)\n\nfunc main() {\n%s}\n",
+		mainImports.String(), mainBody.String())
+
+	writeGoFiles(t, root, files)
+	store := newGoFixtureStore(t)
+
+	runtime.GC()
+	var memBefore runtime.MemStats
+	runtime.ReadMemStats(&memBefore)
+
+	indexStart := time.Now()
+	idxStats := indexOnly(t, store, root, IndexOptions{})
+	indexMS := time.Since(indexStart).Milliseconds()
+
+	analyzeStart := time.Now()
+	goStats := analyzeOnly(t, store, root)
+	analyzeMS := time.Since(analyzeStart).Milliseconds()
+
+	evalStart := time.Now()
+	report := evaluateOnly(t, store, root, exactdeadcode.Options{Limit: 200})
+	evalMS := time.Since(evalStart).Milliseconds()
+
+	var memAfter runtime.MemStats
+	runtime.ReadMemStats(&memAfter)
+	totalAllocMiB := float64(memAfter.TotalAlloc-memBefore.TotalAlloc) / (1024 * 1024)
+	heapAllocMiB := float64(memAfter.HeapAlloc) / (1024 * 1024)
+
+	t.Logf("scaled-perf packages=%d files=%d nodes=%d covered=%d compiler_go_edges=%d "+
+		"calls=%d refs=%d implements=%d truth=%s certified=%t dead=%d "+
+		"index_ms=%d analyze_ms=%d evaluate_ms=%d heap_alloc_mib=%.1f total_alloc_mib=%.1f",
+		numPackages+1, idxStats.FilesIndexed, idxStats.NodesTotal, goStats.CoveredFiles,
+		goStats.EdgesWritten, goStats.CallsWritten, goStats.ReferencesWritten, goStats.ImplementsWritten,
+		report.Truth.Level, report.Analysis.ExactnessCertified, report.TotalDead,
+		indexMS, analyzeMS, evalMS, heapAllocMiB, totalAllocMiB)
+
+	if idxStats.FilesIndexed != expectedIndexedFiles {
+		t.Fatalf("FilesIndexed = %d, want %d", idxStats.FilesIndexed, expectedIndexedFiles)
+	}
+	if goStats.CoveredFiles != expectedIndexedFiles {
+		t.Fatalf("CoveredFiles = %d, want %d", goStats.CoveredFiles, expectedIndexedFiles)
+	}
+	if report.Truth.Level != exactdeadcode.TruthExact || !report.Analysis.ExactnessCertified {
+		t.Fatalf("scaled truth = %+v certified=%t blockers=%+v, want exact",
+			report.Truth, report.Analysis.ExactnessCertified, report.Analysis.ObservedBlockers)
+	}
+	if report.TotalDead != expectedDeadFuncs || len(report.Dead) != expectedDeadFuncs {
+		t.Fatalf("scaled dead count = total=%d len=%d, want %d", report.TotalDead, len(report.Dead), expectedDeadFuncs)
+	}
+	if indexMS > indexBudgetMS {
+		t.Errorf("index_ms = %d exceeds budget %d", indexMS, indexBudgetMS)
+	}
+	if analyzeMS > analyzeBudgetMS {
+		t.Errorf("analyze_ms = %d exceeds budget %d", analyzeMS, analyzeBudgetMS)
+	}
+	if evalMS > evaluateBudgetMS {
+		t.Errorf("evaluate_ms = %d exceeds budget %d", evalMS, evaluateBudgetMS)
+	}
+	if heapAllocMiB > heapAllocBudgetMiB {
+		t.Errorf("heap_alloc_mib = %.1f exceeds budget %.1f", heapAllocMiB, heapAllocBudgetMiB)
 	}
 }
