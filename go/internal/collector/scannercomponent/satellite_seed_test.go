@@ -392,9 +392,9 @@ spec:
     adapter: process
   artifacts:
     - platform: linux/amd64
-      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:b743cabe8864e4e683fad55521563a65fb19a805fb40706604d95d86d7b6582e
+      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:fe089d1ea4764afc827e617abc2a200e7a8c834ee5df55f90bd1dc9647436623
     - platform: linux/arm64
-      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:eef02a3c4feed23239be0177e9e5d700091ec1f4c307b6012dbd4640e520586d
+      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:0be0d5908b08007300ba9bb29990434fccbd1029792b2c226aa1ca3b5e6393d6
   emittedFacts:
     - kind: documentation_document
       payloadSchemaRef: documentation_document
@@ -433,9 +433,9 @@ spec:
     adapter: process
   artifacts:
     - platform: linux/amd64
-      image: ghcr.io/eshu-hq/eshu-collector-media-import@sha256:0bcca1022f465b8985c346ff5072993127da22753065712466bbffab1f8e616f
+      image: ghcr.io/eshu-hq/eshu-collector-media-import@sha256:142e7b35e86a9d2e9148fa628f242fcdd1dd6093635e28c9634b56a4c2148f0d
     - platform: linux/arm64
-      image: ghcr.io/eshu-hq/eshu-collector-media-import@sha256:9e9dd9256dde6fadaba56f4aeac20b3e8475aeb02a3e591a3453aa90cfc0df92
+      image: ghcr.io/eshu-hq/eshu-collector-media-import@sha256:2666551b9e41013e06416c22dfa06a82dd7df50f35009462fca5787509409901
   emittedFacts:
     - kind: documentation_document
       schemaVersions:
