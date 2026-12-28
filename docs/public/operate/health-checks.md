@@ -59,7 +59,7 @@ Eshu exposes four operator views: metrics (`eshu_dp_*` data-plane metrics and `e
 
 ## Default Footprint and Sizing
 
-Shipped per-pod defaults in `helm/eshu/values.yaml` (all default to 1 replica; measure your corpus before committing hardware). Neo4j is Eshu's only validated graph backend ([Graph Backend Operations](../reference/graph-backend-operations.md)); notes for unvalidated local NornicDB live in [NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/tuning.md).
+Shipped per-pod defaults in `helm/eshu/values.yaml` (all default to 1 replica; measure your corpus before committing hardware). Neo4j is Eshu's only validated graph backend ([Graph Backend Operations](../reference/graph-backend-operations.md)); notes for unvalidated local NornicDB live in NornicDB Tuning.
 
 | Workload (`values.yaml` key) | CPU req / limit | Memory req / limit | Storage |
 | --- | --- | --- | --- |

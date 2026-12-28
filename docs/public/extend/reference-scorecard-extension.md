@@ -50,7 +50,7 @@ checks local CLI readback. It does not mutate the operator's normal
 
 ## Remote Compose Proof Harness
 
-The remote Compose proof (issues #2126/#1923) runs the component through the
+The remote Compose proof runs the component through the
 `collector-component-extension` worker against a stack and verifies the result.
 The verifier checks recorded harness artifacts against the proof invariants and
 is self-tested independently of any running stack:
@@ -154,7 +154,7 @@ is the remaining registry-publish step.
 ### End-to-End In-Compose Run
 
 The verifier above proves the OCI run contract in isolation. The in-Compose
-harness (issue #2156) proves the remaining single-container wiring: the running
+harness proves the remaining single-container wiring: the running
 `component-extension-collector` worker claims a Scorecard work item, launches the
 digest-pinned artifact with `docker run` through the host container runtime, and
 commits `dev.eshu.examples.scorecard.*` facts through `collector.ClaimedService`
@@ -199,7 +199,7 @@ layers on it — the driver rebuilds it by default.
 ## Publishing The Reference Image
 
 The proofs above pin a locally built digest. To make the canonical artifact in
-`manifest.oci.yaml` publicly pullable (issues #1980/#2169), a maintainer
+`manifest.oci.yaml` publicly pullable, a maintainer
 publishes it to the org registry and pins the resulting digest. Both steps are
 scripts, so no credential is embedded in the repo:
 

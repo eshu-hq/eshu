@@ -21,7 +21,7 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
 | tsconfig targeted metadata | `tsconfig-targeted-metadata` | supported | `variables` | `name, line_number, value, config_kind` | `node:Variable` | `eshu-parser:json/json_language_test.go::TestDefaultEngineParsePathJSONPreservesDocumentOrderForMetadataAndConfigBuckets` | Compose-backed fixture verification | - |
 | Generic JSON metadata only | `generic-json-metadata-only` | partial | `json_metadata` | `top_level_keys` | `-` | `eshu-parser:json/json_language_test.go::TestDefaultEngineParsePathJSONPreservesDocumentOrderForMetadataAndConfigBuckets` | Compose-backed fixture verification | Arbitrary JSON files stay intentionally quiet to avoid graph noise; `json_metadata.top_level_keys` is parsed but not exposed as a queryable graph node, matching the JSON Config row's Query Surfacing `-` in [Support Maturity](support-maturity.md). |
 | JSON CloudFormation templates | `cloudformation-json-delegation` | supported | `cloudformation_resources` | `name, line_number, file_format` | `node:CloudFormationResource` | `eshu-parser:cloudformation/parser_test.go::TestParsePersistsFileFormat` | Compose-backed fixture verification | JSON CloudFormation now shares the same parser path as YAML and persists `file_format` on CloudFormation rows. |
-| dbt manifest lineage | `dbt-manifest-lineage` | supported | `analytics_models`, `data_assets`, `data_relationships` | `name, line_number` | parsed-only (`COMPILES_TO`, `ASSET_DERIVES_FROM`, `COLUMN_DERIVES_FROM`, `USES_MACRO` in the `data_relationships` bucket; not materialized to the graph or exposed through `content_relationships` — see [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md#tier-3-no-edge-level-tool-intentional)) | `eshu-parser:dbtsql/json_dbt_test.go::TestApplyDBTManifestDocumentIncludesMacroDependenciesAndLineage`, `eshu-parser:dbtsql/json_dbt_test.go::TestDefaultEngineParsePathJSONDBTManifestWildcardExpansionAndCoalesce` | Compose-backed fixture verification | dbt `manifest.json` compiled-model lineage is parsed into the `analytics_models`/`data_assets`/`data_relationships` buckets, mirroring the SQL-side dbt lineage documented in [SQL](sql.md); the relationships stay in the parser payload and are not currently materialized to the graph. |
+| dbt manifest lineage | `dbt-manifest-lineage` | supported | `analytics_models`, `data_assets`, `data_relationships` | `name, line_number` | parsed-only (`COMPILES_TO`, `ASSET_DERIVES_FROM`, `COLUMN_DERIVES_FROM`, `USES_MACRO` in the `data_relationships` bucket; not materialized to the graph or exposed through `content_relationships` — see Edge Source-Tool Provenance) | `eshu-parser:dbtsql/json_dbt_test.go::TestApplyDBTManifestDocumentIncludesMacroDependenciesAndLineage`, `eshu-parser:dbtsql/json_dbt_test.go::TestDefaultEngineParsePathJSONDBTManifestWildcardExpansionAndCoalesce` | Compose-backed fixture verification | dbt `manifest.json` compiled-model lineage is parsed into the `analytics_models`/`data_assets`/`data_relationships` buckets, mirroring the SQL-side dbt lineage documented in [SQL](sql.md); the relationships stay in the parser payload and are not currently materialized to the graph. |
 
 ## Framework And Library Support
 
@@ -45,7 +45,7 @@ Not claimed today:
   and `\r\n`. A file using classic-Mac line endings previously had everything
   after its first line comment absorbed into that comment, so `Parse` returned
   `unexpected end of JSON input` and the file yielded no entities at all -- a
-  whole-file loss rather than a partial one (#6268). Block comments are
+  whole-file loss rather than a partial one. Block comments are
   unchanged: `/* */` is blanked in full, line breaks included, because the
   offset map that keeps `line_number` accurate depends on it.
 
@@ -53,7 +53,7 @@ Not claimed today:
   Recovering a classic-Mac JSONC file is only half the fix: while line counting
   looked for `\n` alone, every row that file produced -- each `extends`,
   `references` entry, and `compilerOptions.paths` alias -- reported line 1, and
-  the content identity derived from those positions was wrong with it (#6268).
+  the content identity derived from those positions was wrong with it.
 
 ## Package Manifest Ownership And Dependencies
 
@@ -61,7 +61,7 @@ For first-party in-tree package manifests (`package.json` and `composer.json`),
 `eshu-parser:json` attaches normalized `package_manifest` metadata
 (`ecosystem`, `name`, `raw_name`) alongside scoped dependency rows so
 `go/internal/reducer/manifestdep` can resolve cross-repository `DEPENDS_ON`
-edges without an external registry collector (#12707):
+edges without an external registry collector:
 
 - `package.json`: emits `package_manifest` with `ecosystem: "npm"` and a
   trimmed lowercase `name` when top-level `name` is a non-empty string, plus
@@ -92,15 +92,15 @@ is dropped and logged by count, never emitted, and a `package.json` that is
 not readable JSON emits nothing.
 
 ## Known Limitations
-- Runtime version declaration facts are emitted but nothing reads them yet (graph projection #8816, query tool #8817).
+- Runtime version declaration facts are emitted but nothing reads them yet (graph projection, query tool).
 - Generic JSON files emit metadata only and do not expand arbitrary nested objects into graph nodes
-- `json_metadata.top_level_keys` is parsed and returned in the parser payload, but it is not queryable: no reducer, content materializer, or query/MCP reader consumes it today. There is no `property:File` graph surface for this capability. The properties/`Property` bucket this row previously implied it fed is unimplemented repository-wide (no emitter, reducer, or query reader for `:Property` nodes; tracked as issue #5341) and is out of scope for this fix. The `generic-json-metadata-only` row's `partial` status is parser-proof only; it does not have the consumer proof [Support Maturity](support-maturity.md)'s promotion rule requires for `partial`, and is recorded here rather than silently passing as compliant
+- `json_metadata.top_level_keys` is parsed and returned in the parser payload, but it is not queryable: no reducer, content materializer, or query/MCP reader consumes it today. There is no `property:File` graph surface for this capability. The properties/`Property` bucket this row previously implied it fed is unimplemented repository-wide (no emitter, reducer, or query reader for `:Property` nodes; tracked as) and is out of scope for this fix. The `generic-json-metadata-only` row's `partial` status is parser-proof only; it does not have the consumer proof [Support Maturity](support-maturity.md)'s promotion rule requires for `partial`, and is recorded here rather than silently passing as compliant
 - `json_metadata.top_level_keys` is preserved in JSON source order for every JSON file. Manifest files that also emit source-ordered dependency, script, or TypeScript path rows (`package.json`, `composer.json`, `tsconfig*.json`) retain nested key order through a full ordered decode; every other file derives the top-level key order alone through a lighter key-order scan. Both paths yield identical `top_level_keys`; the distinction is an internal cost optimization, not a change in emitted evidence
 - npm `package-lock.json`, Composer `composer.lock`, NuGet `packages.lock.json`, Pipenv `Pipfile.lock`, and SwiftPM `Package.resolved` are parsed into exact-version dependency rows where the source file proves registry-style package identity and version; Pub `pubspec` coverage is YAML-owned. The per-ecosystem coverage map for supply-chain impact lives in [Dependency And Lockfile Coverage](../reference/dependency-coverage.md)
 - Minified JSON assets are intentionally kept metadata-only to avoid graph noise
 - `line_number` on `package.json`/`composer.json`/`tsconfig*.json` dependency,
   script, and TypeScript-path rows, and on the npm/Composer/NuGet/Pipfile/Swift
-  lockfile rows, is the row's real JSON source line (issue #5329), replacing a
+  lockfile rows, is the row's real JSON source line, replacing a
   previously fabricated per-section counter. Because `content.CanonicalEntityID`
   hashes `line_number` into the materialized entity's identity, this is a
   one-time content-entity identity migration, live-verified against an
@@ -136,4 +136,4 @@ not readable JSON emits nothing.
       unchanged on disk keeps its old-identity rows until that file's next real
       content change triggers a reprocess. The deeper cleanup — removing
       `line_number` from content-store dependency identity so reordering never
-      churns identity — is tracked in #5357.
+      churns identity — is.

@@ -7,8 +7,11 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
 )
 
 // testEnv writes a minimal specs dir, snapshot, and manifest so run() exercises
@@ -173,5 +176,31 @@ coverage:
 	}
 	if !strings.Contains(string(data), `"status": "unresolved"`) {
 		t.Fatalf("report should mark stale proof gate unresolved:\n%s", data)
+	}
+}
+
+func TestWriteCoverageSummaryHasNoTrackerReferences(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	report := replaycoverage.CoverageReport{
+		Blocking: true,
+		Summaries: []replaycoverage.RegistrySummary{
+			{Registry: "collector", Total: 10, Covered: 9, Exempt: 1, PercentSatisfied: 100},
+		},
+		Totals: replaycoverage.RegistrySummary{
+			Registry: "TOTAL", Total: 10, Covered: 9, Exempt: 1, PercentSatisfied: 100,
+		},
+		LanguageScoreboard: replaycoverage.LanguageScoreboard{
+			Total: 20, Exempt: 5, Fixture: 15, Uncovered: 0, PercentSatisfied: 100,
+		},
+	}
+	writeCoverageSummary(&buf, report)
+	got := buf.String()
+	if !strings.Contains(got, "(parser-fixture worklist)") {
+		t.Fatalf("summary missing parser-fixture worklist label:\n%s", got)
+	}
+	leakRe := regexp.MustCompile(`(?i)#[0-9]{3,6}|\bepic\b|\barb[i]ter\b`)
+	if loc := leakRe.FindString(got); loc != "" {
+		t.Fatalf("summary leaked internal tracker label %q:\n%s", loc, got)
 	}
 }

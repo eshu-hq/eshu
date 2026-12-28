@@ -221,4 +221,4 @@ paths cover states that do not change again after racing once:
 - [Bootstrap Runtime Services](../deployment/service-runtimes-bootstrap.md)
 - [CLI Indexing](../reference/cli-reference.md#indexing-and-watch)
 - [Local Testing](../reference/local-testing.md)
-- [Profiling And Concurrency](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/profiling-and-concurrency.md)
+- Profiling And Concurrency

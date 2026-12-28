@@ -35,7 +35,7 @@ state, write or retract edges, and mark intents processed.
 Claim-path performance and correctness changes are gated by the
 [Reducer Claim-Latency Gate](../reference/reducer-claim-latency-gate.md).
 Code graph conflict-key changes must satisfy the
-[Code-Graph Sub-Scope Partitioning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/code-graph-subscope-partitioning.md)
+Code-Graph Sub-Scope Partitioning
 contract before claiming intra-repo reducer concurrency.
 
 The generation-retention runner prunes superseded source-generation history in
@@ -56,7 +56,7 @@ PostgreSQL 18.6). The setting is transaction-local: it does not change the poole
 connection or the server configuration, and there is no environment variable for
 it. The version fence's DELETE transition table (migration 186) counts against
 the same 64MB: a 100,000-row prune of 1 KiB bodies writes about 181 MB of temp
-files (`pg_stat_database.temp_bytes`, `log_temp_files`; follow-up #8268).
+files (`pg_stat_database.temp_bytes`, `log_temp_files`; follow-up).
 
 `work_mem` is a per-plan-node allowance, not a per-statement budget. Each sort or
 hash node in a retention statement may use up to 64MB, a hash node up to twice that
@@ -66,7 +66,7 @@ statement. The row-count statement that opens each batch has not been timed warm
 at 5x on the remote host. On a laptop cold shape (10 generations of 6,000 keys, no
 planner statistics) its two grouping sorts spill to disk at 4MB and stay in memory
 at 64MB. The earlier figure of about 4.9 s warm at 5x measured the statement it
-replaced (issue #6809), not the current one.
+replaced, not the current one.
 
 The graph orphan cleanup runner counts, marks, and deletes only aged
 zero-relationship graph nodes in the closed cleanup label set. It is not a
@@ -80,7 +80,7 @@ run duplicate label-wide graph mutations at the same time.
 
 ### Changed-since link domain (dark)
 
-The `changed_since_link` domain (#7127) keeps a changed-since ledger (migration
+The `changed_since_link` domain keeps a changed-since ledger (migration
 136). Each generation activation becomes a link: the keys that changed since
 the scope's last linked generation. A later release answers `get_changed_since`
 from these links. Until then nothing reads the ledger. The domain is off by
@@ -103,7 +103,7 @@ batch is being filled it is deferred with reason `row_limit_ledger` and leads
 a later batch. Each such batch adds one to
 `eshu_dp_generation_retention_over_limit_batches_total`, and the cycle log
 reports `rows_over_batch_row_limit`. A generation over the limit on its own
-rows drains one bounded chunk per cycle instead of skipping forever (#7981):
+rows drains one bounded chunk per cycle instead of skipping forever:
 the pre-screen diverts the oldest over-limit candidate past the count, the
 pass re-locks it with the batch and deletes one bounded page of oldest facts
 (keyset order, primary-key delete, at most `BatchRowLimit` rows and never more
@@ -113,7 +113,7 @@ keeping the ledger-before-generations order.
 Each chunk cycle reports `row_limit_chunked` with its drained rows, so the
 runner retries soon; a crash resumes on the still-superseded row with no
 progress table. `row_limit_own_rows` remains only for the recount race; the
-deferred rest keep `row_limit` (ADR #2248). Every pass rolls its selection
+deferred rest keep `row_limit` (ADR). Every pass rolls its selection
 back to a savepoint, plans unlocked, and re-locks only the selected set in
 `(scope, generation)` order with `SKIP LOCKED` before it recounts and
 deletes. The cycle log's `locked_scope_rows` counts the distinct scopes
@@ -146,7 +146,7 @@ over linear is not mainly the buffer cache. The smaller runs wrote fewer
 full-page images per row (68-216 bytes of WAL per row); the cause of the
 excess was not isolated. On a CPU-saturated host (load at or above the CPU
 count), runs that the rule above excludes took several times the quiet-host
-figures with identical buffer work (measured before #7279 changed the
+figures with identical buffer work (measured before changed the
 retention transaction).
 
 The envelope has an edge. At 1,542,402 rows the delete's in-memory list of
@@ -227,15 +227,15 @@ gauges each cycle. Replicas and workers never share an obligation.
 The obligation, producer-activation, and sharded backstop loops start by default
 (`ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=true`,
 `ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=true`, `ESHU_RELATIONSHIP_BACKSTOP_ENABLED=true`
-when `ESHU_REDUCER_MAINTENANCE_ENABLED=true`, #11942 Stage 2B); one obligation
+when `ESHU_REDUCER_MAINTENANCE_ENABLED=true`, Stage 2B); one obligation
 claim holds its row for `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m` interim).
 A `work_pending` finalize (handler still claimed) shortens it to a fixed 5s
-requeue, keeping any shorter claim lease (#12581).
+requeue, keeping any shorter claim lease.
 `postgres.ActivationMaintainer` runs the partition-scoped maintenance pass under
 the current catalog without blocking on corpus-wide churn; `bootstrap-index`
 keeps whole-corpus maintenance while `backstop.Runner` converges stale memos and
-missed triggers. Only `closure_too_deep` and `fact_load_budget_exceeded` (#11536,
-owed partition parked while healthy siblings commit) hold at lease cadence. Off
+missed triggers. Only `closure_too_deep` and `fact_load_budget_exceeded`
+(owed partition parked while healthy siblings commit) hold at lease cadence. Off
 obligations stay `pending` until generation retention (`ON DELETE CASCADE`).
 
 The wake writes `visible_at` on the database clock, while the reducer's claim
@@ -334,7 +334,7 @@ and `scope_generations` row.
 `deployable_unit_correlation` edge write found an endpoint `Repository` node
 that another scope has not committed to the graph yet. It is also
 non-counting, with the same frozen `attempt_count` and constant retry delay,
-because the node arrives later with no ordering against this intent (#7268).
+because the node arrives later with no ordering against this intent.
 The wait is bounded by elapsed time, not attempts: 30 minutes after the
 intent's repair cycle began (`COALESCE(reopened_at, created_at)`), the handler
 logs `shared edge target absent past the wait bound` on the reducer's
@@ -344,7 +344,7 @@ From then on the row spends `ESHU_REDUCER_MAX_ATTEMPTS` and dead-letters, so a
 target that never appears fails loudly. A failing existence probe is not a
 readiness miss. It counts from the first attempt.
 `workload_materialization_deployment_source_target_not_ready` follows the same
-rule for the workload materializer's deploy `Repository` target (#6759).
+rule for the workload materializer's deploy `Repository` target.
 
 ## Configuration
 
@@ -389,12 +389,12 @@ Important env vars:
   rolling-upgrade fence marks; with it off, one write from an older binary or
   manual SQL keeps unscoped infra aggregate reads on the graph
   (`eshu_dp_infra_inventory_dirty_repos`, admin status `infra_inventory`). The
-  marker backfill (#11196) always runs at boot; the loop waits for its marker.
+  marker backfill always runs at boot; the loop waits for its marker.
 - `ESHU_INFRA_INVENTORY_RECONCILE_INTERVAL` (default `5m`, wait between cycles)
 - `ESHU_INFRA_INVENTORY_RECONCILE_REPO_BUDGET` (default `500`, repositories per cycle)
 - `ESHU_STATUS_SUMMARY_WRITER_ENABLED` (default `false`): run the periodic
-  status summary writer (#7009), which stores the active-work summary, the
-  Terraform-state admin evidence, and the workflow coordinator snapshot (#8828)
+  status summary writer, which stores the active-work summary, the
+  Terraform-state admin evidence, and the workflow coordinator snapshot
   in `status_summary_snapshots` (three rows, each in its own transaction in one
   pass). One replica computes per tick under a
   transaction advisory lock; the others skip.
@@ -418,8 +418,8 @@ Important env vars:
 `ESHU_REDUCER_HANDLES_ROUTE_PRESENCE_GATE_ENABLED` defaults to `true` and gates
 the symbol→runtime edges on their target having committed, so they cannot drop on
 a cold first generation: `Function-[:HANDLES_ROUTE]->Endpoint` on its target
-`(repo_id, path)` `:Endpoint` (#2809), and `Function-[:RUNS_IN]->Workload` on the
-repo having a committed `:Workload` (#2855). Both share one presence store and
+`(repo_id, path)` `:Endpoint`, and `Function-[:RUNS_IN]->Workload` on the
+repo having a committed `:Workload`. Both share one presence store and
 this one flag. It is independent of
 `ESHU_REDUCER_SECRETS_IAM_GRAPH_PROJECTION_ENABLED`: the secrets/IAM flag never
 enables or disables these gates, and this kill switch never widens uid presence
@@ -470,7 +470,7 @@ Start with:
   `generation_lock_timeout`, `slot_busy`, `journal_busy` for a skipped
   journal pass; chain-break reason `prior_pruned` is
   a rebase that also counts as a linked root)
-- activation obligations (#7584, consumer on by default):
+- activation obligations (consumer on by default):
   `eshu_dp_activation_obligations{status}`,
   `eshu_dp_activation_obligation_oldest_open_age_seconds`,
   `eshu_dp_activation_obligation_finalize_total{outcome}`,
@@ -493,6 +493,6 @@ Start with:
 - [Service Runtimes](../deployment/service-runtimes.md)
 - [Collector And Reducer Readiness](../reference/collector-reducer-readiness.md)
 - [Reducer Claim-Latency Gate](../reference/reducer-claim-latency-gate.md)
-- [Code-Graph Sub-Scope Partitioning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/code-graph-subscope-partitioning.md)
+- Code-Graph Sub-Scope Partitioning
 - [Telemetry Overview](../reference/telemetry/index.md)
 - [Local Testing](../reference/local-testing.md)

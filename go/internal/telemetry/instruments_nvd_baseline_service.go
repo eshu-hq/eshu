@@ -141,7 +141,7 @@ func registerNVDBaselineService(meter metric.Meter, inst *Instruments) error {
 	var err error
 	inst.NVDBaselineETA, err = meter.Float64Gauge(
 		"eshu_dp_nvd_baseline_eta_seconds",
-		metric.WithDescription("Estimated seconds until the NVD baseline run commits its remaining records at the sampler's trailing six-hour rate (remaining records over that rate, started years only; #10746)"),
+		metric.WithDescription("Estimated seconds until the NVD baseline run commits its remaining records at the sampler's trailing six-hour rate (remaining records over that rate, started years only)"),
 		metric.WithUnit("s"),
 	)
 	if err != nil {
@@ -149,7 +149,7 @@ func registerNVDBaselineService(meter metric.Meter, inst *Instruments) error {
 	}
 	inst.NVDBaselineOldestNotDoneAge, err = meter.Float64Gauge(
 		"eshu_dp_nvd_baseline_oldest_not_done_age_seconds",
-		metric.WithDescription("Age in seconds of the NVD baseline run's oldest not-done chunk by drain phase (the commit time of the generation the chunk waits on; #10746)"),
+		metric.WithDescription("Age in seconds of the NVD baseline run's oldest not-done chunk by drain phase (the commit time of the generation the chunk waits on)"),
 		metric.WithUnit("s"),
 	)
 	if err != nil {
@@ -157,21 +157,21 @@ func registerNVDBaselineService(meter metric.Meter, inst *Instruments) error {
 	}
 	inst.NVDBaselineDrainProbeTimeouts, err = meter.Int64Counter(
 		"eshu_dp_nvd_baseline_drain_probe_timeouts_total",
-		metric.WithDescription("Total NVD baseline drain probe reads that hit their statement timeout or context deadline, by plan tick (#10746): the years the service could not prove drained and the planner holds as baseline_drain_unloaded"),
+		metric.WithDescription("Total NVD baseline drain probe reads that hit their statement timeout or context deadline, by plan tick: the years the service could not prove drained and the planner holds as baseline_drain_unloaded"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineDrainProbeTimeouts counter: %w", err)
 	}
 	inst.NVDBaselinePaused, err = meter.Int64Gauge(
 		"eshu_dp_nvd_baseline_paused",
-		metric.WithDescription("Whether the NVD baseline operator pause control is active (1 while paused and holding at the checkpoint under baseline_paused, 0 while running; #10829)"),
+		metric.WithDescription("Whether the NVD baseline operator pause control is active (1 while paused and holding at the checkpoint under baseline_paused, 0 while running)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselinePaused gauge: %w", err)
 	}
 	inst.NVDBaselineControlTransitions, err = meter.Int64Counter(
 		"eshu_dp_nvd_baseline_control_transitions_total",
-		metric.WithDescription("Total applied NVD baseline operator pause/resume control transitions (#10829), labeled by closed action (paused, resumed)"),
+		metric.WithDescription("Total applied NVD baseline operator pause/resume control transitions, labeled by closed action (paused, resumed)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineControlTransitions counter: %w", err)

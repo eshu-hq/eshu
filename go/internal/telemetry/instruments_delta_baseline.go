@@ -18,7 +18,7 @@ func registerProjectorDeltaBaselineFence(meter metric.Meter, inst *Instruments) 
 	var err error
 	if inst.ProjectorDeltaBaselineFence, err = meter.Int64Counter(
 		"eshu_dp_projector_delta_baseline_fence_total",
-		metric.WithDescription("Projector delta-baseline fence decisions by phase (preflight, ack) and outcome (#7319)"),
+		metric.WithDescription("Projector delta-baseline fence decisions by phase (preflight, ack) and outcome"),
 	); err != nil {
 		return fmt.Errorf("register ProjectorDeltaBaselineFence counter: %w", err)
 	}
@@ -56,7 +56,7 @@ func registerCollectorDeltaTouchedRatio(meter metric.Meter, inst *Instruments) e
 	var err error
 	if inst.DeltaTouchedRatio, err = meter.Float64Histogram(
 		"eshu_dp_collector_delta_touched_ratio",
-		metric.WithDescription("Cumulative git delta touched paths over the union base's tracked files per delta sync (#8780), "+
+		metric.WithDescription("Cumulative git delta touched paths over the union base's tracked files per delta sync, "+
 			"by outcome: delta (used) or delta_exceeds_base_half (the growth valve took a full snapshot)"),
 		metric.WithExplicitBucketBoundaries(deltaTouchedRatioBuckets...),
 	); err != nil {

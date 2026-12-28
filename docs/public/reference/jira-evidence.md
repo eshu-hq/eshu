@@ -20,7 +20,7 @@ This contract covers the completion boundary for the Jira collector line:
 - redaction, fixture, retry, and stale-source expectations
 
 Existing Jira collector, webhook freshness, and incident-context behavior from
-#1026, #1031, and #1027 form the baseline. This page does not replace that
+,, and form the baseline. This page does not replace that
 shape; it defines the contract that follow-up expansion work must preserve.
 
 The current implemented fact kinds are:

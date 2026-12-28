@@ -3,7 +3,7 @@
 This page defines the provider-specific design baseline for the GCP cloud
 collector. It is a child of the
 [Multi-Cloud Runtime Collector Contract](multi-cloud-collector-contract.md).
-Issues #1997 and #2644 record a completed security-only sanitized live smoke,
+ record a completed security-only sanitized live smoke,
 but this page does not promise full promotion until the deployed-shape
 [Promotion Proof](collector-reducer-readiness.md#promotion-proof) is recorded.
 
@@ -27,7 +27,7 @@ The second slice adds fixture-driven runtime scaffolding: a `collector.Source`
 implementation (satellite GCP runtime) that drains Cloud
 Asset Inventory pages through a `PageProvider` seam, fences generations, and
 emits the scoped telemetry. Production claimed-live wiring now lives in the
-extracted satellite (`eshu-hq/eshu-collector-gcp-cloud`, issue #8856): it selects one enabled
+extracted satellite (`eshu-hq/eshu-collector-gcp-cloud`): it selects one enabled
 claim-capable GCP collector instance, requires `live_collection_enabled=true`,
 uses workflow claims for generation/fencing identity, and binds the claim
 generation and fencing token before the drain. The live Cloud Asset Inventory transport is the
@@ -37,7 +37,7 @@ size, response bytes, timeouts, retries, backoff, OAuth scope, and asset-family
 filters. The Helm chart starts only explicit claimed-live mode and remains
 default-off. No test runs a live Google Cloud call by default or in CI. The
 environment-gated `TestLiveSmokeCloudAssetInventory` security smoke is the
-documented #1997/#2644 exception.
+documented exception.
 
 Shared multi-cloud reducer admission and API/MCP readback for the
 `gcp_cloud_resource` identity are now implemented and fixture-proven. The
@@ -83,8 +83,8 @@ redaction-safe workload-pool subject fingerprint used by Kubernetes
 pool, namespace, Kubernetes ServiceAccount name, and IAM member strings are not
 persisted in those trust facts.
 
-The full-promotion lane remains gated. Issues #1997 and #2644 record a completed
-security-only sanitized smoke for the bounded read-only live path and redaction
+The full-promotion lane remains gated. A completed
+security-only sanitized smoke is recorded for the bounded read-only live path and redaction
 posture. That evidence is not a deployment-shape promotion record: the remaining
 proof must cover runtime health and status, claim leases and heartbeats, reducer
 drain to zero, and graph/read-model/API/MCP agreement. It can build on the
@@ -110,7 +110,7 @@ usable. It also emits `gcp_dns_record` from parsed CAI
 `dns.googleapis.com/ResourceRecordSet` assets when record type, record name, and
 managed-zone identity are usable. Opt-in direct/effective Resource Manager tag
 API collection emits tag-key/value-fingerprint evidence and inheritance state.
-The completed #1997/#2644 security smoke does not promote those facts beyond
+The completed security smoke does not promote those facts beyond
 their stated reducer/read-model contracts. `gcp_iam_policy_observation`
 facts feed only the `gcp_iam_bindings_current` read model, `gcp_dns_record`
 facts feed only `dns_record_materialization`, and `gcp_collection_warning`
@@ -471,7 +471,7 @@ sparse page is qualified against the instance's own project; an already
 CAI-prefixed reference is not double-prefixed). No CMEK edge is emitted: CMEK is
 a per-database property (`encryptionConfig.kmsKeyName`) carried by the child
 `spanner.googleapis.com/Database` asset type — a separate typed-depth extractor
-(`extractor_spanner_database.go`, #4622) — not by the Instance resource, so
+ (`extractor_spanner_database.go`) — not by the Instance resource, so
 fabricating a KMS edge here would assert a relationship the Instance does not
 carry (the child Database extractor owns the CMEK edge, the same way the child
 Table extractor owns the BigQuery Table→Dataset edge rather than the Dataset
@@ -483,7 +483,7 @@ endpoints (`endpointUris`) are intentionally not declared as a struct field at
 all, so they are never decoded into Go memory in the first place.
 
 **Spanner Database** (`spanner.googleapis.com/Database`) is the child asset
-type this ticket adds, completing the CMEK/edge ownership split #4317
+type this ticket adds, completing the CMEK/edge ownership split
 deliberately deferred. It captures lifecycle state (including
 `READY_OPTIMIZING`, a database still being optimized after a restore),
 `databaseDialect` (`GOOGLE_STANDARD_SQL`/`POSTGRESQL`), `versionRetentionPeriod`,
@@ -1161,8 +1161,8 @@ versus `ExternalVpnGateway` — distinguishes the topology), and
 `router` is configured; and surfaces the resolved gateway, peer, and router
 resource names as correlation anchors. This extractor reuses
 `assetTypeComputeVPNGateway` (declared by the Cloud VPN Gateway extractor,
-#4302) and `assetTypeComputeRouter` (declared by the Cloud Router extractor,
-#4301), never redeclaring either, exactly as this extractor already reuses
+) and `assetTypeComputeRouter` (declared by the Cloud Router extractor,
+), never redeclaring either, exactly as this extractor already reuses
 `assetTypeComputeVpnTunnel` (declared by the Route extractor)
 and `assetTypeComputeTargetVPNGateway` (declared by the ForwardingRule
 extractor). The tunnel's own `peerIp`, `sharedSecret`, `sharedSecretHash`, and
@@ -1211,7 +1211,7 @@ InterconnectAttachment resource carries no `network` field of its own, per the
 live Compute v1 discovery document; only an L2_DEDICATED attachment's nested
 `l2Forwarding.network` names an attached VPC network. This extractor reuses
 `assetTypeComputeInterconnectAttachment` and `assetTypeComputeRouter` (both
-declared by the Cloud Router extractor, #4301), never redeclaring either —
+declared by the Cloud Router extractor), never redeclaring either —
 that extractor's own `router_interface_linked_interconnect_attachment` edge
 already targets `assetTypeComputeInterconnectAttachment` (the attachment
 itself, not the underlying Interconnect). This extractor declares
@@ -1708,7 +1708,7 @@ Implemented slices:
 
 Remaining gated slices:
 
-1. Deployed-shape full-promotion proof. The #1997/#2644 security-only
+1. Deployed-shape full-promotion proof. The security-only
    sanitized smoke is already recorded.
 
 Observability change: the first slice adds the `gcp_cloud_resource`,

@@ -50,11 +50,10 @@ or layers.
 
 ## See It
 
-**How the pieces fit.** Sources feed intake and optional collectors, committing
-versioned facts into Postgres. The ingester's embedded projector writes
-source-local canonical nodes behind the shared Cypher seam, the reducer links
-cross-source evidence into the Neo4j graph, and `eshu-api` reads both stores
-directly to serve the Console, `eshu-mcp`, and `eshu-cli`.
+**How the pieces fit.** Read-only collectors observe your repositories, cloud
+accounts, and tools, then store immutable facts in Postgres. Background workers
+turn those facts into a linked Neo4j graph. `eshu-api` queries both stores
+directly so the Console, CLI, and MCP server always return the same answer.
 
 ![Eshu architecture: your systems feed intake services, eshu-workflow, and 20 read-only collectors (19 optional + 1 experimental). They emit facts into Postgres. The ingester's embedded projector writes source-local canonical nodes and the reducer links cross-source evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](docs/public/assets/eshu-architecture.svg)
 
@@ -117,13 +116,12 @@ contract.
 | Security and IAM posture | Surface hardcoded secrets, secret-access paths, and IAM trust and privilege chains with the evidence behind each finding. <!-- capability-state: id=security.hardcoded_secrets state=general_availability --> <!-- capability-state: id=secrets_iam.secret_access_paths.list state=general_availability --> <!-- product-claim: id=readme.security-iam.evidence-backed-findings --> |
 | Change-risk analysis | Ask for blast radius, shared dependencies, change surface, and direct versus transitive relationships before a change lands. <!-- capability-state: id=platform_impact.blast_radius state=general_availability --> <!-- product-claim: id=readme.change-risk.blast-radius --> |
 | IaC and re-platforming | Find unmanaged resources, propose Terraform import plans, and compose multi-cloud re-platforming plans. <!-- capability-state: id=replatforming.plan.readiness state=general_availability --> <!-- product-claim: id=readme.replatforming.plan-readiness --> |
-| AI assistant context | Serve indexed truth through 221 read-only MCP tools in the verified core catalog (`eshu-mcp` `v0.3.0` ships the 228-tool registry, or 224 when opt-in `ESHU_MCP_QUERY_PROFILE=production` is set, over Streamable HTTP `POST /mcp`, with `batch_call_tools` in router mode), so Claude, Codex, Cursor, VS Code, Antigravity, and other clients answer with evidence instead of guessing. <!-- capability-state: id=capability_catalog.list state=general_availability --> <!-- product-claim: id=readme.mcp-tool-count.indexed-truth --> |
+| AI assistant context | Serve indexed graph evidence to Claude, Codex, Cursor, VS Code, and Antigravity over Streamable HTTP MCP (228 read-only tools in `eshu-mcp` `v0.3.0`, or a 3-tool router mode to keep agent context small). See the [MCP reference](docs/public/reference/mcp-reference.md) for profile and catalog counts. <!-- capability-state: id=capability_catalog.list state=general_availability --> <!-- product-claim: id=readme.mcp-tool-count.indexed-truth --> |
 | Operations visibility | Track ingestion, reducer queues, graph writes, runtime drift, freshness, health, metrics, traces, and logs. <!-- capability-state: id=freshness.changed_since state=general_availability --> <!-- product-claim: id=readme.operations-visibility.freshness --> |
 | Extensibility | Add parsers, collectors, package-registry sources, Terraform providers, and language support with fixture-backed tests. |
 
 IaC means infrastructure as code (Terraform, Helm, Kubernetes manifests). The
-Go code coverage badge links to an advisory package report. It is one signal,
-not a replacement for end-to-end fixture and replay verification.
+Go code coverage badge links to an advisory package report. It is one signal, not a replacement for end-to-end fixture and replay verification.
 
 ## Quickstart
 
@@ -136,11 +134,9 @@ not a replacement for end-to-end fixture and replay verification.
 > service, use Helm from
 > [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 
-```mermaid
-flowchart LR
-  Step1["1. Try the demo\n(eshu demo up, zero credentials)"] --> Step2["2. Connect your stack\n(Docker Compose or Helm)"]
-  Step2 --> Step3["3. Wire AI assistants\n(eshu mcp setup)"]
-```
+1. **Try the demo** (`eshu demo up`, zero credentials)
+2. **Connect your stack** (Docker Compose or Helm)
+3. **Wire AI assistants** (`eshu mcp setup`)
 
 ### Start with the zero-credential demo
 
@@ -281,11 +277,11 @@ You can also generate these snippets with standalone `eshu-cli` (`v0.2.3+`):
 > **Which endpoint am I using?** The snippets above target both local Compose
 > stacks (`compose/docker-compose.yaml` and source-build
 > `compose/docker-compose.neo4j.yml`) and Helm deployments, all of which run
-> `ghcr.io/eshu-hq/eshu-mcp:0.3.0` over Streamable HTTP at `POST /mcp` (228
-> tools, or 224 under `ESHU_MCP_QUERY_PROFILE=production`, with the 3-tool
-> router `find_tool`, `call_tool`, `batch_call_tools`). `eshu-mcp` `v0.3.0`
-> also keeps legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`) available for
-> older clients; see
+> `ghcr.io/eshu-hq/eshu-mcp:0.3.0` over Streamable HTTP at `POST /mcp` (the
+> 228-tool registry, or 224 under `ESHU_MCP_QUERY_PROFILE=production`, with
+> the 3-tool router `find_tool`, `call_tool`, `batch_call_tools`). `eshu-mcp`
+> `v0.3.0` also keeps legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`)
+> available for older clients; see
 > [Connect MCP](docs/public/mcp/index.md#copy-paste-client-configs) for client
 > config snippets.
 
@@ -347,28 +343,17 @@ status and details.
 
 ### Which `eshu` binary?
 
-The user-facing CLI has completed its move out of core into standalone
-[eshu-cli](https://github.com/eshu-hq/eshu-cli):
+Most users only need the standalone
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli) binary (`scripts/install.sh`,
+`v0.2.3+`). It runs queries, `eshu demo`, `eshu first-run`, `eshu mcp setup`,
+`eshu mcp tools`, `eshu docs verify`, and `eshu vuln-scan` against a local
+Compose or hosted stack.
 
-- **Standalone `eshu-cli`** (installed by `scripts/install.sh`, `v0.2.3+`) owns
-  all user CLI commands with full parity: repository queries, API reads,
-  `eshu mcp setup`, `eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`,
-  `eshu docs verify` (backed by core's versioned
-  `specs/docs-truth-surface.v1.json`; `--persist` stays core-internal),
-  `eshu vuln-scan` (`provider-parity`, configured-service `repo`, and automatic
-  local-runtime `repo` startup over core's redacted `local-host/v1` subprocess
-  protocol), plus `scan`, `first-run`, `first-run-benchmark`, `hosted-setup`,
-  `hosted-onboard`, `assistant`, `investigation`, `evidence`,
-  `evidence-packet-dogfood`, and `competitive-parity`.
-- **Core `eshu`** (built from this repository) owns local runtime, indexing,
-  admin, and component commands (`admin`, `api`, `component`, `graph`, `index`,
-  `install`, `mcp start`, `serve`, `watch`, and `w`). Superseded user commands
-  were retired from core `main`; in `eshu-cli`, only the 4 core-retained stubs
-  (`admin`, `graph`, `watch`, `w`) point back to the core `eshu` binary.
-
-Both core `eshu` and standalone `eshu-cli` install a binary named `eshu`. If you
-keep both on one machine, check your `PATH` order (`which -a eshu`) or install
-`eshu-cli` under a distinct alias.
+Build core `eshu` from this repository only if you operate host-side admin,
+indexing, local SQLite MCP, or component commands (`admin`, `api`, `component`,
+`graph`, `index`, `local`, `mcp start`, `serve`, `watch`, and `w`). If you
+install both, check `which -a eshu` to confirm which binary comes first on
+`PATH`.
 
 To write your own collector, use the GA Go modules in
 [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) (`github.com/eshu-hq/eshu-sdk/collector`,
@@ -413,7 +398,7 @@ notes before upgrading.
 | Area | Status |
 | --- | --- |
 | Local Docker Compose stack | Supported path for local development and evaluation with Neo4j + Postgres (via [eshu-deploy](https://github.com/eshu-hq/eshu-deploy): `compose/docker-compose.yaml` for pre-built images, `compose/docker-compose.neo4j.yml` for local source builds) |
-| Kubernetes (Helm) | Chart 0.1.0 (oci://ghcr.io/eshu-hq/charts/eshu --version 0.1.0); see the [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
+| Kubernetes (Helm) | Chart 0.5.1 (`oci://ghcr.io/eshu-hq/charts/eshu --version 0.5.1`); see the [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
 | Graph backend | Neo4j is the only validated graph backend (used by both Helm deployments and local Docker Compose). Embedded NornicDB is unvalidated and deferred until a future embedded backend is qualified. |
 | HTTP API and MCP server | Supported |
 | Embedded local binary mode (`eshu graph start` / local stdio MCP) | Unvalidated (requires validating NornicDB or another embedded graph backend); use Docker Compose with Neo4j for local development for now |
@@ -423,19 +408,18 @@ notes before upgrading.
 
 ## How It Works
 
-Parsers and collectors read your repositories, docs, infrastructure, images,
-packages, and runtime signals, committing versioned facts into Postgres. Hosted
-collectors and webhooks never write the graph directly. Behind the shared
-Cypher seam, the ingester's embedded projector (or standalone `eshu-projector`)
-writes source-local canonical nodes, and the reducer (`eshu-reducer`) claims
-queued work to materialize cross-source correlations, shared edges, replay,
-repair, and Postgres read models. `eshu-api` reads both stores directly, and
-the Console, `eshu-mcp`, and `eshu-cli` all reach your data through it, so
-every surface returns the same answer.
+Parsers and read-only collectors read your repositories, docs, infrastructure,
+images, packages, and runtime signals, committing versioned facts into
+Postgres. Hosted collectors and webhooks never write the graph directly. The
+projector writes source-local canonical nodes, and the reducer (`eshu-reducer`)
+claims queued work to materialize cross-source correlations, shared edges,
+replay, repair, and Postgres read models in Neo4j. `eshu-api` reads both stores
+directly, and the Console, `eshu-mcp`, and `eshu-cli` all reach your data
+through it, so every surface returns the same answer.
 
 Read [How Eshu works](docs/public/concepts/how-it-works.md),
 [Architecture](docs/public/architecture.md) (including what runs where), and
-[REPOSITORIES.md](REPOSITORIES.md) for one line on each of the 33 product
+[REPOSITORIES.md](REPOSITORIES.md) for one line on each of the 34 product
 repositories.
 
 ## Documentation

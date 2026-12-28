@@ -20,9 +20,9 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
 | Compositions | `compositions` | supported | `crossplane_compositions` | `name, line_number` | `node:CrossplaneComposition` | `eshu-parser:yaml/engine_yaml_semantics_crossplane_test.go::TestDefaultEngineParsePathYAMLCrossplaneResources` | Compose-backed fixture verification | - |
 | Composition composite type ref | `composition-composite-type-ref` | supported | `crossplane_compositions` | `name, line_number, composite_api_version, composite_kind` | `property:Composition.composite_ref` | `eshu-parser:yaml/engine_yaml_semantics_crossplane_test.go::TestDefaultEngineParsePathYAMLCrossplaneResources` | Compose-backed fixture verification | - |
 | Composition resources list | `composition-resources-list` | supported | `crossplane_compositions` | `name, line_number, resource_count, resource_names` | `property:Composition.resources` | `eshu-parser:yaml/engine_yaml_semantics_crossplane_test.go::TestDefaultEngineParsePathYAMLCrossplaneResources` | Compose-backed fixture verification | - |
-| Claims | `claims` | supported | `k8s_resources` | `name, line_number, api_version, kind` | `node:K8sResource` + `edge:SATISFIED_BY -> CrossplaneXRD` | `eshu-parser:yaml/engine_yaml_semantics_crossplane_test.go::TestDefaultEngineParsePathYAMLCrossplaneResources`, `go/internal/reducer/crossplane/satisfied_by_edge_rows_test.go`, `go/internal/reducer/crossplane/satisfied_by_composite_kind_test.go` | Compose-backed fixture verification | A Claim or direct Composite Resource (XR) is never parser-labeled (issues #5347, #12641): it parses as a generic K8sResource row and the reducer correlation layer classifies it by resolving (group, kind) against exactly one CrossplaneXRD's (spec.group, spec.claimNames.kind) for a Claim or (spec.group, spec.names.kind) for a direct XR, materializing the SATISFIED_BY edge. |
-| Package install source repository | `crossplane-package-install-deploys-from` | supported | n/a (ingestion-time evidence, not a parser bucket) | `crossplane_package, crossplane_package_kind, crossplane_object_name, crossplane_match_mode, crossplane_package_identity, matched_value` | `edge:Repository-[DEPLOYS_FROM]->Repository` (`CROSSPLANE_PACKAGE_INSTALL`) | `go/internal/relationships/crossplane_package_evidence_test.go`, `go/internal/relationships/crossplane_b7_fixture_test.go`, `go/internal/relationships/catalog_anchor_superset_test.go` | B-7 golden corpus (`crossplane-platform-packages` -> `crossplane-config-base`: `rc-179`, `rn-crossplane-package-install-evidence-artifact`, HTTP/MCP `get_repo_context` + `POST /api/v0/relationships/edges`, issue #12665) | Discovered in Go at ingestion-commit time (`discoverCrossplanePackageEvidence`, issue #12641) from a `pkg.crossplane.io` Configuration, Provider, or Function `spec.package`; the reducer later admits the evidence. An owner-qualified path matches only a repository whose owner/name `repo_slug` (or remote URL) equals the path's last two segments; a single-segment or ECR path matches only an exact repository name. Exactly one other repository emits the edge; zero, 2+, or same-repo matches emit nothing and are tallied by `eshu_dp_crossplane_package_resolution_total`. |
-| Package dependency source repository | `crossplane-package-dependency-depends-on` | supported | n/a (ingestion-time evidence, not a parser bucket) | `crossplane_package, crossplane_package_kind, crossplane_object_name, crossplane_match_mode, crossplane_package_identity, matched_value` | `edge:Repository-[DEPENDS_ON]->Repository` (`CROSSPLANE_PACKAGE_DEPENDENCY`) | `go/internal/relationships/crossplane_package_evidence_test.go`, `go/internal/relationships/crossplane_b7_fixture_test.go`, `go/internal/relationships/catalog_anchor_superset_test.go` | B-7 golden corpus (`crossplane-platform-packages` -> `crossplane-config-network`: `rc-180`, `rn-crossplane-package-dependency-evidence-artifact`, HTTP/MCP `get_repo_context`, issue #12665) | Same fail-closed resolution as package installs, applied to each `meta.pkg.crossplane.io` package's `spec.dependsOn` entry (`configuration`, `provider`, `function`, or `package` with `kind`). |
+| Claims | `claims` | supported | `k8s_resources` | `name, line_number, api_version, kind` | `node:K8sResource` + `edge:SATISFIED_BY -> CrossplaneXRD` | `eshu-parser:yaml/engine_yaml_semantics_crossplane_test.go::TestDefaultEngineParsePathYAMLCrossplaneResources`, `go/internal/reducer/crossplane/satisfied_by_edge_rows_test.go`, `go/internal/reducer/crossplane/satisfied_by_composite_kind_test.go` | Compose-backed fixture verification | A Claim or direct Composite Resource (XR) is never parser-labeled: it parses as a generic K8sResource row and the reducer correlation layer classifies it by resolving (group, kind) against exactly one CrossplaneXRD's (spec.group, spec.claimNames.kind) for a Claim or (spec.group, spec.names.kind) for a direct XR, materializing the SATISFIED_BY edge. |
+| Package install source repository | `crossplane-package-install-deploys-from` | supported | n/a (ingestion-time evidence, not a parser bucket) | `crossplane_package, crossplane_package_kind, crossplane_object_name, crossplane_match_mode, crossplane_package_identity, matched_value` | `edge:Repository-[DEPLOYS_FROM]->Repository` (`CROSSPLANE_PACKAGE_INSTALL`) | `go/internal/relationships/crossplane_package_evidence_test.go`, `go/internal/relationships/crossplane_b7_fixture_test.go`, `go/internal/relationships/catalog_anchor_superset_test.go` | B-7 golden corpus (`crossplane-platform-packages` -> `crossplane-config-base`: `rc-179`, `rn-crossplane-package-install-evidence-artifact`, HTTP/MCP `get_repo_context` + `POST /api/v0/relationships/edges`) | Discovered in Go at ingestion-commit time (`discoverCrossplanePackageEvidence`) from a `pkg.crossplane.io` Configuration, Provider, or Function `spec.package`; the reducer later admits the evidence. An owner-qualified path matches only a repository whose owner/name `repo_slug` (or remote URL) equals the path's last two segments; a single-segment or ECR path matches only an exact repository name. Exactly one other repository emits the edge; zero, 2+, or same-repo matches emit nothing and are tallied by `eshu_dp_crossplane_package_resolution_total`. |
+| Package dependency source repository | `crossplane-package-dependency-depends-on` | supported | n/a (ingestion-time evidence, not a parser bucket) | `crossplane_package, crossplane_package_kind, crossplane_object_name, crossplane_match_mode, crossplane_package_identity, matched_value` | `edge:Repository-[DEPENDS_ON]->Repository` (`CROSSPLANE_PACKAGE_DEPENDENCY`) | `go/internal/relationships/crossplane_package_evidence_test.go`, `go/internal/relationships/crossplane_b7_fixture_test.go`, `go/internal/relationships/catalog_anchor_superset_test.go` | B-7 golden corpus (`crossplane-platform-packages` -> `crossplane-config-network`: `rc-180`, `rn-crossplane-package-dependency-evidence-artifact`, HTTP/MCP `get_repo_context`) | Same fail-closed resolution as package installs, applied to each `meta.pkg.crossplane.io` package's `spec.dependsOn` entry (`configuration`, `provider`, `function`, or `package` with `kind`). |
 
 ## Framework And Library Support
 
@@ -50,10 +50,10 @@ Not claimed today:
   indexed repositories is treated as ambiguous.
 - Usage of Composition Functions (pipeline steps) is not captured as structured nodes
 - A Composition's `compositeTypeRef` is stored as properties only; no
-  `CrossplaneComposition -> CrossplaneXRD` edge is materialized. Issue #12641
+  `CrossplaneComposition -> CrossplaneXRD` edge is materialized.
   leaves it out of scope because it needs its own edge type, writer, and
   coverage registration.
-- A Claim is edge-only (issue #5347): it stays a `K8sResource` node — the
+- A Claim is edge-only: it stays a `K8sResource` node — the
   `SATISFIED_BY` edge to its `CrossplaneXRD` IS the classification, never a
   `CrossplaneClaim` graph label. Relabeling would collide with the per-label
   generation-retract in the canonical node writer and risk deleting live
@@ -63,17 +63,17 @@ Not claimed today:
   not a parse-time label — resolves against exactly one `CrossplaneXRD`'s
   (`spec.group`, `spec.claimNames.kind`) for a Claim (`resolution_mode`
   `group_claim_kind`) or (`spec.group`, `spec.names.kind`) for a direct
-  Composite Resource (`group_composite_kind`, issue #12641). A
+  Composite Resource (`group_composite_kind`). A
   cluster-scoped-only XRD with no `claimNames` is joinable by its composite
   kind alone. A zero-match row is an ordinary Kubernetes object, and a 2+
   match across either identity (including one XRD's claim kind equal to
   another's composite kind) is ambiguous; both produce no edge
-  (see [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md)).
+  (see Edge Source-Tool Provenance).
   `POST /api/v0/impact/blast-radius` with `target_type: crossplane_xrd`
   reports `complete: true` with `SATISFIED_BY` listed as `materialized: true`
   in `coverage` (see
   [HTTP API reference](../reference/http-api/iac-content-infra.md)).
-- Cross-scope XRD-lag false-negative window (closed, issue #5476): the
+- Cross-scope XRD-lag false-negative window (closed): the
   SATISFIED_BY correlation is intentionally ungated within a repo (the Claim
   and any same-repo XRD are projector-canonical nodes committed before the
   correlation intent is enqueued, so no same-scope race exists), but a Claim
@@ -103,7 +103,7 @@ Not claimed today:
   for the fencing and trigger design. This does not contradict the blast-radius
   `coverage` fields: `materialized:true`/`complete` report that a writer
   produces the SATISFIED_BY edge type (the writer-existence contract from
-  #5330), not that every possible edge instance is currently present — the
+), not that every possible edge instance is currently present — the
   same eventual-consistency property every cross-repo correlation edge (e.g.
   RUNS_IMAGE, which still carries this same unclosed gap) has, since no
   correlation edge can form until both endpoints are ingested.

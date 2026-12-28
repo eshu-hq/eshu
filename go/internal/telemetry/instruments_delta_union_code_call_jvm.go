@@ -18,13 +18,13 @@ func registerDeltaUnionCodeCallJVMInstruments(meter metric.Meter, inst *Instrume
 	var err error
 	if inst.CodeCallSymbolDefinitionReadDeltaUnion, err = meter.Int64Counter(
 		"eshu_dp_code_call_symbol_definition_read_delta_union_total",
-		metric.WithDescription("Delta-base union decisions of code-call symbol definition reads, one per delta-active scope a read reached (union_resolve_failed: once per failed read), by read and outcome (#10003)"),
+		metric.WithDescription("Delta-base union decisions of code-call symbol definition reads, one per delta-active scope a read reached (union_resolve_failed: once per failed read), by read and outcome"),
 	); err != nil {
 		return fmt.Errorf("register CodeCallSymbolDefinitionReadDeltaUnion counter: %w", err)
 	}
 	if inst.JVMReachabilityReadDeltaUnion, err = meter.Int64Counter(
 		"eshu_dp_jvm_reachability_read_delta_union_total",
-		metric.WithDescription("Delta-base union decisions of JVM reachability reads, one per delta-active scope a read reached (union_resolve_failed: once per failed read), by read and outcome (#10003)"),
+		metric.WithDescription("Delta-base union decisions of JVM reachability reads, one per delta-active scope a read reached (union_resolve_failed: once per failed read), by read and outcome"),
 	); err != nil {
 		return fmt.Errorf("register JVMReachabilityReadDeltaUnion counter: %w", err)
 	}

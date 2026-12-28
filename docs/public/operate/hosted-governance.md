@@ -362,9 +362,9 @@ membership changes refresh inside a bounded public-safe window.
 6. Keep actor identifiers, tenant names, repository names, source identifiers, prompts, provider responses, credential handles, private URLs, and token values out of tickets.
 
 Rolling-upgrade note: the audit reader keeps a row whose actor class, scope class, decision,
-or event type it does not know (#6574) and logs `governance audit list kept a value this build
+or event type it does not know and logs `governance audit list kept a value this build
 does not know` at WARN in the API pod's JSON log, once per field per list call, with `field`,
-`rows`, and `values`: that pod is older than the writer. Any pod on a build before #6574 (the
+`rows`, and `values`: that pod is older than the writer. Any pod on a build before (the
 `browser_session` release included) still answers `GET /api/v0/auth/admin/audit/events` with 500 for a page holding a newer class.
 
 Actor-class cut-over note: a dashboard cookie session is `browser_session` on
@@ -374,7 +374,7 @@ presented. A request that carries no credential in the open posture (auth
 enforcement not configured, so every admin route is open) is `anonymous` on
 `admin_recovery_action` rows, where it was `shared_token` with the synthetic
 identity before this release. Rows written before the release that carries
-#6566 still hold `operator` (identity mutations) or `shared_token` (recovery
+ still hold `operator` (identity mutations) or `shared_token` (recovery
 actions by a cookie session or by an open-posture request) and are not
 rewritten, so a filter by actor class that spans that window includes both
 values.

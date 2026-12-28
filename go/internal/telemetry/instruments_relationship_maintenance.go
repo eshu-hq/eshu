@@ -44,7 +44,7 @@ func registerRelationshipMaintenanceInstruments(meter metric.Meter, inst *Instru
 	var err error
 	if inst.RelationshipIncrementalTriggerDuration, err = meter.Float64Histogram(
 		"eshu_dp_relationship_incremental_trigger_duration_seconds",
-		metric.WithDescription("Duration of incremental relationship maintenance triggers (#11942 Stage 2B), labeled by trigger_kind (obligation, producer_activation, completion_wake, backstop) and outcome (success, skipped, error)"),
+		metric.WithDescription("Duration of incremental relationship maintenance triggers, labeled by trigger_kind (obligation, producer_activation, completion_wake, backstop) and outcome (success, skipped, error)"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(relationshipMaintenanceDurationBuckets...),
 	); err != nil {
@@ -52,13 +52,13 @@ func registerRelationshipMaintenanceInstruments(meter metric.Meter, inst *Instru
 	}
 	if inst.RelationshipBackstopDrift, err = meter.Int64Counter(
 		"eshu_dp_relationship_backstop_drift_total",
-		metric.WithDescription("Drifted partitions or changed correlation domains repaired by the sharded relationship backstop (#11942 Stage 2B), labeled by closed reason (missing_phase, reopen_owed, memo_stale, argocd_stale, correlation_changed)"),
+		metric.WithDescription("Drifted partitions or changed correlation domains repaired by the sharded relationship backstop, labeled by closed reason (missing_phase, reopen_owed, memo_stale, argocd_stale, correlation_changed)"),
 	); err != nil {
 		return fmt.Errorf("register RelationshipBackstopDrift counter: %w", err)
 	}
 	if inst.RelationshipBackstopShardDuration, err = meter.Float64Histogram(
 		"eshu_dp_relationship_backstop_shard_duration_seconds",
-		metric.WithDescription("Wall time of one sharded relationship backstop shard tick (#11942 Stage 2B), labeled by outcome (success, contended, lease_lost, error)"),
+		metric.WithDescription("Wall time of one sharded relationship backstop shard tick, labeled by outcome (success, contended, lease_lost, error)"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(relationshipMaintenanceDurationBuckets...),
 	); err != nil {

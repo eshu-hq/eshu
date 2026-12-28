@@ -15,7 +15,7 @@ func registerCanonicalFilelessWipeGuard(meter metric.Meter, inst *Instruments) e
 	var err error
 	if inst.CanonicalFilelessWipeGuard, err = meter.Int64Counter(
 		"eshu_dp_canonical_fileless_wipe_guard_total",
-		metric.WithDescription("Canonical writer file-less wipe guard decisions, by closed outcome (refused_prior_files, probe_unsupported, probe_failed) (#8657)"),
+		metric.WithDescription("Canonical writer file-less wipe guard decisions, by closed outcome (refused_prior_files, probe_unsupported, probe_failed)"),
 	); err != nil {
 		return fmt.Errorf("register CanonicalFilelessWipeGuard counter: %w", err)
 	}

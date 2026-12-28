@@ -18,7 +18,7 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
 | Functions | `functions` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
 | Structs | `structs` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
 | Interfaces | `interfaces` | supported | `interfaces` | `name, line_number` | `node:Interface` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
-| Imports | `imports` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | Duplicate import aliases resolve deterministically to the lexicographically smallest path ([#6947](https://github.com/eshu-hq/eshu/issues/6947)) |
+| Imports | `imports` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | Duplicate import aliases resolve deterministically to the lexicographically smallest path  |
 | Function calls | `function-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
 | Variables | `variables` | supported | `variables` | `name, line_number` | `node:Variable` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
 | Methods (receivers) | `methods-receivers` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
@@ -62,8 +62,7 @@ Not claimed today:
 
 `Parse` (`eshu-parser:golang/language.go`) used to build several of its
 per-file indexes with independent full-tree walks over the same syntax tree.
-Epic #4831 tracks collapsing the Go parser's full-tree walk count; #4839
-consolidated three of those redundant walks without changing any observable
+Three of those redundant walks were consolidated without changing any observable
 output:
 
 - **Constructor-return dedup**: `constructorReturns` was computed once in
@@ -102,14 +101,14 @@ post-merge dumps showed the parser's output was byte-for-byte identical
 (symmetric set difference `0/0`) for every corpus file whose own source was
 not part of this change; the only differing entries were the six files this
 change edited (their own line numbers and declarations changed, as expected)
-plus one new file. See epic #4831 and issue #4839.
+plus one new file.
 
-The harness itself is deterministic as of issue #6947: wall-clock timing is
+The harness itself is deterministic: wall-clock timing is
 canonicalized out of the dump, and duplicate import aliases resolve to the
 lexicographically smallest path, so two runs over one tree dump identical
 rows.
 
-- **Dead-code resolution re-walk elimination (#4920):** `goCollectSemanticDeadCodeRoots`
+- **Dead-code resolution re-walk elimination:** `goCollectSemanticDeadCodeRoots`
   (`eshu-parser:golang/deadcode/semantic/roots.go`) was running two
   independent full-tree `walkNamed` traversals for each file — one to resolve
   every `var_spec`, `short_var_declaration`, `assignment_statement`,
@@ -133,9 +132,9 @@ broad, both `diff`/`comm -3` clean). This harness runs under `GO_PARSE_DUMP`
 and is a manual differential, not a CI gate. The walk-count test
 (`walk_count_test.go`, using `shared.SetWalkNamedHookForTest`) asserts the
 per-file `shared.WalkNamed` count dropped from 60 to 58 (exactly the 2 removed
-dead-code resolution re-walks). See epic #4917 and issue #4920.
+dead-code resolution re-walks).
 
-- **Framework-semantics import gate (#5219):** `goHTTPFrameworkSemantics`
+- **Framework-semantics import gate:** `goHTTPFrameworkSemantics`
   (`eshu-parser:golang/framework_routes.go`) builds a parent-lookup and
   walks the whole tree for every Go file, but it can only emit
   `framework_semantics` route entries when the file imports `net/http` or one
@@ -156,9 +155,9 @@ Accuracy proof: the `framework_semantics` payload is byte-identical old-vs-new
 `...RunsForNetHTTPImport` and `TestGoFileImportsRouteFrameworkCoversEveryGatedImport`
 in `framework_semantics_gate_test.go`, plus the walk-count assertion in
 `walk_count_test.go` dropping from 58 to 55 (the 3 removed framework-pass
-walks). See issue #5219.
+walks).
 
-- **Scoped variable-type delta memoization (#5219):** `goVariableTypeIndex.ForNode`
+- **Scoped variable-type delta memoization:** `goVariableTypeIndex.ForNode`
   (`eshu-parser:golang/symbols/variable_index.go`) reconstructs the
   variable-type map visible at a call site by replaying the enclosing scope's
   declarations that precede it. `goCollectSemanticDeadCodeRoots` calls it once
@@ -177,18 +176,18 @@ Accuracy proof: the `GO_PARSE_DUMP` differential over `go/internal` is
 byte-identical old-vs-new (symmetric set difference `0/0`) for every file whose
 own source was not edited. `TestGoVariableTypeIndexForNodeRespectsBindingOrder`
 pins the startByte-ordered, later-binding-wins invariant against the real index
-and fails if ForNode stops honoring the query position. See issue #5219.
+and fails if ForNode stops honoring the query position.
 
 ## Import Flags
 Go import entries carry no `type_only`, `deferred`, or `inferred` flag (issue
-#7344). Every import form is retained as an ordinary import entry — including
+). Every import form is retained as an ordinary import entry — including
 blank (`_`) and dot (`.`) imports, whose local binding is recorded verbatim in
 the entry's `alias` field (plain imports carry no `alias` key) — because the Go
 compiler rejects an import cycle even when one edge is a blank or dot import.
 Dropping or flagging one would hide a real cycle. The decision is pinned by
 `eshu-parser:golang/engine_go_import_flags_test.go::TestDefaultEngineParsePathGoImportsCarryNoFlags`.
 
-Delta `CALLS` derivation (issue #10301) reads that binding back: same-package
+Delta `CALLS` derivation reads that binding back: same-package
 callee keys are derived only for files whose imports are all plain (no `alias`
 key). A file with a dot import keeps today's behavior because the dot-imported
 package's exported names enter the bare namespace, so a bare callee may belong
@@ -198,7 +197,7 @@ Pinned by
 `go/internal/reducer/code/call/shared/symbol_index_delta_test.go::TestSamePackageGoCalleeKeysForDeltaRepos`.
 
 ## Package Cycles
-`file_import_cycles` answers Go at package level (`language=go`, issue #7347):
+`file_import_cycles` answers Go at package level (`language=go`):
 the Go compiler forbids package cycles, so a file-level answer would report
 same-package false positives by construction. Each parsed file reports its own
 package import path (`package_import_path`, from the collector's per-directory
@@ -234,6 +233,6 @@ whose interface-return digest changed, producing identical semantic roots to a
 full repository scan.
 
 ## Known Limitations
-- Runtime version declaration facts are emitted but nothing reads them yet (graph projection #8816, query tool #8817).
+- Runtime version declaration facts are emitted but nothing reads them yet (graph projection, query tool).
 - Generic type constraints may not be fully captured
 - Channel types not separately tracked

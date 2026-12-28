@@ -70,7 +70,7 @@ func registerSupplyChainImpactFanOutSiteInstruments(meter metric.Meter, inst *In
 	var err error
 	if inst.SupplyChainImpactFanOutSiteDuration, err = meter.Float64Histogram(
 		"eshu_dp_supply_chain_impact_fanout_site_duration_seconds",
-		metric.WithDescription("Supply-chain impact holder fan-out time in seconds by site (in_flight_early, inflight_read, holder_reads, holder_prefilter, reopen_loop, state_update), one sample per site a pass entered (#10972)"),
+		metric.WithDescription("Supply-chain impact holder fan-out time in seconds by site (in_flight_early, inflight_read, holder_reads, holder_prefilter, reopen_loop, state_update), one sample per site a pass entered"),
 		metric.WithExplicitBucketBoundaries(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 180),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactFanOutSiteDuration histogram: %w", err)

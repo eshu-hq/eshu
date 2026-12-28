@@ -17,7 +17,7 @@ func registerServiceCatalogRuntimeReadiness(meter metric.Meter, inst *Instrument
 		"eshu_dp_service_catalog_runtime_readiness_total",
 		metric.WithDescription("Service catalog runtime readiness fence decisions by reducer domain and outcome "+
 			"(ready/no_producer/deferred/bound_exceeded): whether the runtime evidence read waited on "+
-			"in-flight workload_materialization work (#7816)"),
+			"in-flight workload_materialization work"),
 	); err != nil {
 		return fmt.Errorf("register ServiceCatalogRuntimeReadiness counter: %w", err)
 	}
@@ -33,7 +33,7 @@ func registerServiceCatalogRuntimeRetrigger(meter metric.Meter, inst *Instrument
 		"eshu_dp_service_catalog_runtime_retrigger_total",
 		metric.WithDescription("Service catalog correlation rows re-triggered by a succeeded runtime producer ACK, "+
 			"by producer domain and outcome (reopened/replay_flagged add rows; none adds one per ACK that "+
-			"matched no catalog row) (#8169)"),
+			"matched no catalog row)"),
 	); err != nil {
 		return fmt.Errorf("register ServiceCatalogRuntimeRetrigger counter: %w", err)
 	}

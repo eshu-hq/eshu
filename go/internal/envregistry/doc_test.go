@@ -351,8 +351,8 @@ func TestDefaultRegistryIncludesRepositoryRetirementRunnerEnabled(t *testing.T) 
 	if entry.Type != VarBool || entry.Subsystem != "reducer" || entry.Default != "true" {
 		t.Fatalf("entry = (%q, %q, %q), want (bool, reducer, true)", entry.Type, entry.Subsystem, entry.Default)
 	}
-	if !strings.Contains(entry.Description, "Enabled by default after the S5 cutover") {
-		t.Fatalf("description %q missing S5 default-on note", entry.Description)
+	if !strings.Contains(entry.Description, "Enabled by default") {
+		t.Fatalf("description %q missing default-on note", entry.Description)
 	}
 	if !strings.Contains(entry.Description, "eshu_dp_repository_retirement_runner_stages_total") {
 		t.Fatalf("description %q missing S2 stages counter", entry.Description)

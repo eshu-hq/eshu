@@ -21,7 +21,7 @@ preflight and the docs freshness guard.
 The matrix and Go contract (`go/internal/query/contract`) remain the source
 of truth for runtime behavior. The catalog adds the editorial and reconciliation
 layer; it never changes runtime truth. See
-[Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md).
+Capability Conformance Spec.
 
 ## Generated artifact
 
@@ -214,7 +214,7 @@ finding:
   every one of its triggering events (pull requests, pushes, the weekly
   schedule, and manual dispatch), with a bounded 30-second timeout.
 
-Before #4073, the product-claim-ledger workflow ran `-mode docs` twice per
+Previously, the product-claim-ledger workflow ran `-mode docs` twice per
 invocation (once without live checks, once with), duplicating its own
 capability-state/collector-state scan on top of the identical scan
 mcp-schema-drift.yml already ran. The narrower mode removes both repeats
@@ -256,10 +256,10 @@ and `fact_records_collector` (plus readiness tables);
 winners table, and `fact_records_reducer`;
 `supply_chain.impact_explanation.read` answers from the supports table,
 `fact_records_reducer`, and `fact_records_collector` (plus readiness tables).
-Store-honesty enforcement is partial: the layer-2 audit is live (#11251),
-the waiver burn-down is still open (#11212), and graph/content reads are not
+Store-honesty enforcement is partial: the layer-2 audit is live,
+the waiver burn-down is still open, and graph/content reads are not
 recorded — so this catalog does not claim every capability is fully
-enforced (background measurements are tracked on #10880).
+enforced (background measurements remain in progress).
 
 ## Authorization Catalog
 
@@ -313,7 +313,7 @@ visibility by default.
 
 ## Related
 
-- [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md)
+- Capability Conformance Spec
 - [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md)
 - [Hosted Governance Posture](../operate/hosted-governance.md)
 - [First-Run Setup and SSO](../operate/first-run-setup-and-sso.md)

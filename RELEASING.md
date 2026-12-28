@@ -2,11 +2,10 @@
 
 SDK Go modules (`apicontract`, `collector`, `factschema`, `runtimecontract`,
 `wirecontract`) are released exclusively from
-[`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk). The legacy in-tree
-`sdk/go/*` copies were retired in
-[#13348](https://github.com/eshu-hq/eshu/issues/13348); do not tag `sdk/go/*`
-from this repository. See [SDK Compatibility](docs/public/extend/index.md) for
-the supported module versions.
+[`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk). Legacy in-tree
+`sdk/go/*` copies have been retired; do not tag `sdk/go/*` from this
+repository. See [SDK Compatibility](docs/public/extend/index.md) for the
+supported module versions.
 
 The core Eshu release (a bare `vX.Y.Z` tag that publishes the Docker image and
 CLI binaries) is cut from this repository. The deployment Helm chart is released
@@ -19,8 +18,7 @@ binaries and stages a *draft* release, while `Publish Image`
 (`docker-publish.yml`) builds and pushes the images, then attaches the image
 SBOM and publishes the release.
 
-No image or release publishes without a person approving it on GitHub
-([#12181](https://github.com/eshu-hq/eshu/issues/12181)). On a tag push,
+No image or release publishes without a person approving it on GitHub. On a tag push,
 and on a manual `workflow_dispatch` run that targets any tag (including a
 bare-semver tag like `1.2.3`) with `mode=release`, the `release-approval`
 job in `docker-publish.yml` requests the `release-publish` GitHub

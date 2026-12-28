@@ -61,4 +61,4 @@ These guarantees document current runtime behavior so collector authors do not h
 - [Component Package Manager](component-package-manager.md)
 - [Plugin Trust Model and Component Producer Grants](plugin-trust-model.md)
 - [Collector Authoring](../guides/collector-authoring.md)
-- [Contract System v1 Design](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/contract-system-v1.md)
+- Contract System v1 Design

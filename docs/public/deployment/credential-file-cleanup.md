@@ -1,7 +1,7 @@
 # Credential File Cleanup
 
 Eshu stores `.yarnrc.yml` marker-redacted and `*.tfvars` and `*.tfvars.json`
-as an allowlist skeleton (#8833; see
+as an allowlist skeleton (see
 [Admitted files](../languages/admitted-files.md#content-store-policy)). Rows
 written before that release can still hold the verbatim file. This page is the
 one-shot cleanup for them: the run order, the read-only census, the purge SQL,
@@ -58,7 +58,7 @@ Statement A bumps the scope's document projection revision together with the
 matching vector scope revisions, which is the in-process semantic and hybrid
 search cache key. A replica that indexed a scope before the purge therefore
 misses its cache on the next search and rebuilds from the database: no
-restart is needed after a run (#9049).
+restart is needed after a run.
 
 The drain takes `ceil(repositories / cap)` selection cycles.
 
@@ -82,8 +82,7 @@ consecutive scrapes:
 The entities statement and census 3 take the file row's generation or the
 entity's own `indexed_at`, whichever is older relative to `W`: an entity row
 that still holds a raw `source_cache` under a file row rebuilt at or after
-`W` is still blanked and counted while its own `indexed_at` predates `W`
-(#9167).
+`W` is still blanked and counted while its own `indexed_at` predates `W`.
 
 `files`, `repos`, `reference_rows`, `search_documents`, and
 `search_fact_payloads` size the work and never reach zero: a redacted row keeps
@@ -149,7 +148,7 @@ SELECT
     WHERE lower(e.relative_path) ~ '(^|/)\.yarnrc\.yml$|\.tfvars(\.json)?$'
       AND e.source_cache <> ''
       AND (COALESCE(g.ingested_at, '-infinity') < (SELECT at FROM w)
-        OR e.indexed_at < (SELECT at FROM w)))             -- a stale entity under a rebuilt file (#9167)
+        OR e.indexed_at < (SELECT at FROM w)))             -- a stale entity under a rebuilt file
                                                            AS raw_entity_rows,
   (SELECT count(*) FROM content_file_references r
     LEFT JOIN content_files f ON f.repo_id = r.repo_id
@@ -225,7 +224,7 @@ The reindex rebuilds all of them from the redacted rows. Every statement keeps
 the guard "the copy's generation was ingested before `w` and the copy is
 non-empty"; the entities statement additionally catches a stale entity whose
 own `indexed_at` predates `w` even when its file row was rebuilt at or after
-`w` (#9167). The references, entities, and files statements lock the batch first
+`w`. The references, entities, and files statements lock the batch first
 and test the guard again in a second statement of the same transaction, so a
 row the writer rebuilt after `W` is never blanked.
 
@@ -264,7 +263,7 @@ WHERE r.repo_id = b.repo_id AND r.relative_path = b.relative_path
 COMMIT;
 
 -- Statement entities: an entity takes its file row's generation, or its own
--- indexed_at when the file row was rebuilt without it (#9167).
+-- indexed_at when the file row was rebuilt without it.
 BEGIN;
 CREATE TEMP TABLE batch ON COMMIT DROP AS
   SELECT e.entity_id
@@ -317,7 +316,7 @@ COMMIT;
 -- The bump CTEs move the scope's document projection revision together with
 -- the matching vector scope revisions, so a replica that indexed the scope
 -- before the purge misses its in-process semantic/hybrid cache on the next
--- search and rebuilds from the database with no restart (#9049). They touch
+-- search and rebuilds from the database with no restart. They touch
 -- only scopes the batch deletes from, and only while the projection is
 -- ready (an in-flight build already moved the revision), so a pass that
 -- deletes nothing touches nothing and the repeat-until-zero loop still ends.

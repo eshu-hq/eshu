@@ -10,7 +10,7 @@ This report is ordinary executable Go test coverage. It is one signal, not a rep
 
 - Scope: Go package coverage from `go test ./... -covermode=count`.
 - Reproducibility: the checked-in summary conservatively floors the repository percentage to a whole percent. Exact covered-statement counts remain available in the uploaded raw profile, and the workflow log retains the one-decimal percentage, because equivalent passing concurrency tests can execute different scheduler branches.
-- Frontend/TypeScript coverage: not included yet; Vitest exists, but this baseline avoids adding new JS coverage infrastructure in #4227.
+- Frontend/TypeScript coverage: not included yet; Vitest exists, and this baseline covers Go packages only.
 - Policy: advisory baseline. The report exposes gaps without failing unrelated PRs solely because historical coverage is low.
 - Follow-up: make package-level no-regression checks blocking after the baseline is trustworthy.
 

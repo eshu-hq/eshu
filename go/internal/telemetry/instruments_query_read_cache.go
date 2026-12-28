@@ -55,28 +55,28 @@ func registerQueryReadCacheInstruments(meter metric.Meter, inst *Instruments) er
 	var err error
 	if inst.QueryReadCacheRequests, err = meter.Int64Counter(
 		"eshu_dp_query_read_cache_requests_total",
-		metric.WithDescription("Query read-cache middleware request outcomes by closed route family (security, cloud_resources, supply_chain, status) and outcome (hit, not_modified, miss, coalesced, bypass, canceled, error) (#12490)"),
+		metric.WithDescription("Query read-cache middleware request outcomes by closed route family (security, cloud_resources, supply_chain, status) and outcome (hit, not_modified, miss, coalesced, bypass, canceled, error)"),
 		metric.WithUnit("{request}"),
 	); err != nil {
 		return fmt.Errorf("register QueryReadCacheRequests counter: %w", err)
 	}
 	if inst.QueryReadCacheEvictions, err = meter.Int64Counter(
 		"eshu_dp_query_read_cache_evictions_total",
-		metric.WithDescription("Query read-cache entry evictions by closed route family and reason (expired, capacity, purge) (#12490)"),
+		metric.WithDescription("Query read-cache entry evictions by closed route family and reason (expired, capacity, purge)"),
 		metric.WithUnit("{entry}"),
 	); err != nil {
 		return fmt.Errorf("register QueryReadCacheEvictions counter: %w", err)
 	}
 	if inst.QueryReadCacheEntries, err = meter.Int64Gauge(
 		"eshu_dp_query_read_cache_entries",
-		metric.WithDescription("Current number of live entries stored in the query read cache (#12490)"),
+		metric.WithDescription("Current number of live entries stored in the query read cache"),
 		metric.WithUnit("{entry}"),
 	); err != nil {
 		return fmt.Errorf("register QueryReadCacheEntries gauge: %w", err)
 	}
 	if inst.QueryReadCacheBytes, err = meter.Int64Gauge(
 		"eshu_dp_query_read_cache_bytes",
-		metric.WithDescription("Current cached payload byte footprint stored in the query read cache (#12490)"),
+		metric.WithDescription("Current cached payload byte footprint stored in the query read cache"),
 		metric.WithUnit("By"),
 	); err != nil {
 		return fmt.Errorf("register QueryReadCacheBytes gauge: %w", err)

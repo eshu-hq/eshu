@@ -30,7 +30,7 @@ func registerDeferredBackfillTargeted(meter metric.Meter, inst *Instruments) err
 	var err error
 	if inst.DeferredBackfillTargetedDuration, err = meter.Float64Histogram(
 		"eshu_dp_deferred_backfill_targeted_duration_seconds",
-		metric.WithDescription("Wall time of one partition-scoped deferred relationship maintenance pass (#7584, #11536), by pass outcome (completed, catalog_changed, no_memo_baseline, closure_too_deep, fact_load_budget_exceeded, error)"),
+		metric.WithDescription("Wall time of one partition-scoped deferred relationship maintenance pass, by pass outcome (completed, catalog_changed, no_memo_baseline, closure_too_deep, fact_load_budget_exceeded, error)"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120),
 	); err != nil {
@@ -38,25 +38,25 @@ func registerDeferredBackfillTargeted(meter metric.Meter, inst *Instruments) err
 	}
 	if inst.DeferredBackfillTargetedOutcomes, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_targeted_outcomes_total",
-		metric.WithDescription("Partition-scoped deferred maintenance owed-partition results (#7584): one per owed partition (published, not_active, inapplicable, retry), never per pass"),
+		metric.WithDescription("Partition-scoped deferred maintenance owed-partition results: one per owed partition (published, not_active, inapplicable, retry), never per pass"),
 	); err != nil {
 		return fmt.Errorf("register DeferredBackfillTargetedOutcomes counter: %w", err)
 	}
 	if inst.DeferredBackfillTargetedReopened, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_targeted_reopened_total",
-		metric.WithDescription("Succeeded reducer work items the partition-scoped deferred maintenance pass reopened (#7584), by domain"),
+		metric.WithDescription("Succeeded reducer work items the partition-scoped deferred maintenance pass reopened, by domain"),
 	); err != nil {
 		return fmt.Errorf("register DeferredBackfillTargetedReopened counter: %w", err)
 	}
 	if inst.DeferredBackfillTargetedInboundRows, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_targeted_inbound_rows_total",
-		metric.WithDescription("Anchor-scoped inbound fact rows the partition-scoped deferred maintenance pass's closure streamed across all partitions and rounds (#9781, #12941); the inbound byte budget bounds each partition"),
+		metric.WithDescription("Anchor-scoped inbound fact rows the partition-scoped deferred maintenance pass's closure streamed across all partitions and rounds; the inbound byte budget bounds each partition"),
 	); err != nil {
 		return fmt.Errorf("register DeferredBackfillTargetedInboundRows counter: %w", err)
 	}
 	if inst.DeferredBackfillTargetedInboundBytes, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_targeted_inbound_bytes_total",
-		metric.WithDescription("Raw payload bytes of the anchor-scoped inbound facts the partition-scoped deferred maintenance pass's closure streamed across all partitions and rounds (#9781, #12941); the inbound byte budget bounds each partition"),
+		metric.WithDescription("Raw payload bytes of the anchor-scoped inbound facts the partition-scoped deferred maintenance pass's closure streamed across all partitions and rounds; the inbound byte budget bounds each partition"),
 		metric.WithUnit("By"),
 	); err != nil {
 		return fmt.Errorf("register DeferredBackfillTargetedInboundBytes counter: %w", err)

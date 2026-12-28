@@ -19,12 +19,13 @@
 #      or docs/public/**/*.md (excluding testdata/ and reference/generated/).
 #   4. No newly added code-review round annotations (`review round <N>`,
 #      case-insensitive) inside docs/public/**/*.md (excluding generated/).
-#   5. No newly added raw tracker references (`#NNNN` or `owner/repo#NNNN`)
-#      inside the hand-maintained metric catalogs
-#      docs/public/reference/telemetry/metrics*.md. Operators read these
-#      tables; a bare issue number tells them nothing. The generated
-#      environment-variable reference gets the same guarantee from its
-#      renderer (go/internal/envregistry publicText).
+#   5. No newly added raw tracker references (`#NNNN`, `owner/repo#NNNN`,
+#      `issue #N`, `PR #N`, or GitHub issue/PR URLs) or AI-workflow jargon
+#      (`Wave N`, `Epic #N`, `arbiter ruling`, `ruling aN`, `codex review`,
+#      `No-Regression Evidence:`, `No-Observability-Change:`) inside
+#      docs/public/**/*.md (including env-registry/, excluding releases/ and
+#      decisions/), root *.md (excluding CHANGELOG.md), and go/**/*.md
+#      (excluding testdata/, vendor/, generated/).
 #
 # Proof belongs in the GitHub PR description or CI workflow artifacts. Arbiter
 # rulings and extraction checklists belong in GitHub issue comments.
@@ -70,10 +71,14 @@ tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/eshu-no-ephemeral-docs.XXXXXX")"
 trap 'rm -rf "$tmp_dir"' EXIT
 
 marker_re='(^|[[:space:]])[*_]*(Performance Evidence|Benchmark Evidence|No-Regression Evidence|Observability Evidence|No-Observability-Change)([[:space:]]*(\([^()]*\)|\[[^\[\]]*\]))?[*_]*[[:space:]]*:'
-heading_re='^##[[:space:]]+((Evidence|Evidence Notes|Current Hot-Path Evidence|Move evidence|Runtime Scaffolding Evidence|Performance Evidence)[[:space:]]*$|.*#[0-9]{3,5}([^0-9]|$))'
+heading_re='^##[[:space:]]+((Evidence|Evidence Notes|Current Hot-Path Evidence|Move evidence|Runtime Scaffolding Evidence|Performance Evidence)[[:space:]]*$|.*#[0-9]{3,6}([^0-9]|$))'
 review_round_re='\breview[[:space:]_-]+round[[:space:]_-]+[0-9]+\b'
-issue_ref_re='(^|[^[:alnum:]_&/-])([[:alnum:]_.-]+/[[:alnum:]_.-]+)?#[0-9]{3,6}([^0-9]|$)'
-issue_ref_msg='added raw tracker reference in a public metric catalog; describe the behavior instead of citing an issue number'
+issue_ref_core='(#[0-9]{3,6}|[[:alnum:]_.-]+/[[:alnum:]_.-]+#[0-9]{1,6})([^0-9]|$)'
+issue_ref_other='(\b(issues?|PR|epic)[[:space:]]+#[0-9]+|https://github\.com/eshu-hq/[^[:space:])]+/(issues|pull)/[0-9]+)'
+issue_ref_re="((^|[^[:alnum:]_&/-])${issue_ref_core}|${issue_ref_other})"
+ai_jargon_re='\b(wave[[:space:]]+[0-9]+|epic[[:space:]]+#?[0-9]+|arbiter[[:space:]]+ruling|ruling[[:space:]]+a[0-9]+|codex[[:space:]]+review)\b'
+issue_ref_msg='added raw tracker reference or GitHub issue/PR URL in public/package docs; describe the behavior instead of citing an issue number'
+ai_jargon_msg='added internal AI-workflow jargon (Wave/Epic/arbiter ruling/codex review) in public/package docs; use durable product language instead'
 
 failures=0
 fail_msg() {
@@ -97,15 +102,29 @@ is_go_markdown() {
 is_public_markdown() {
   local rel="$1"
   case "$rel" in
-    docs/public/reference/generated/*|docs/public/reference/env-registry/*|*/testdata/*|*/generated/*) return 1 ;;
+    docs/public/reference/generated/*|*/testdata/*|*/generated/*) return 1 ;;
     docs/public/*.md) return 0 ;;
     *) return 1 ;;
   esac
 }
 
-is_metric_catalog_markdown() {
-  case "$1" in
-    docs/public/reference/telemetry/metrics*.md) return 0 ;;
+is_root_markdown() {
+  local rel="$1"
+  case "$rel" in
+    */*) return 1 ;;
+    CHANGELOG.md) return 1 ;;
+    *.md) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_tracker_checked_markdown() {
+  local rel="$1"
+  case "$rel" in
+    CHANGELOG.md|docs/public/releases/*|docs/public/decisions/*|docs/public/reference/generated/*|*/testdata/*|*/vendor/*|*/generated/*) return 1 ;;
+    docs/public/*.md|go/*.md) return 0 ;;
+    */*) return 1 ;;
+    *.md) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -150,10 +169,12 @@ scan_added_lines_for_file() {
   local rel="$1"
   local abs="${repo_root}/${rel}"
   [ -f "$abs" ] || return 0
-  local check_go=0 check_pub=0
+  local check_go=0 check_pub=0 check_root=0 check_tracker=0
   is_go_markdown "$rel" && check_go=1
   is_public_markdown "$rel" && check_pub=1
-  [ "$check_go" -eq 1 ] || [ "$check_pub" -eq 1 ] || return 0
+  is_root_markdown "$rel" && check_root=1
+  is_tracker_checked_markdown "$rel" && check_tracker=1
+  [ "$check_go" -eq 1 ] || [ "$check_pub" -eq 1 ] || [ "$check_root" -eq 1 ] || [ "$check_tracker" -eq 1 ] || return 0
 
   local scan_file="${tmp_dir}/added-lines.txt"
   if [ -n "$base" ] && git -C "$repo_root" cat-file -e "${base}:${rel}" 2>/dev/null; then
@@ -165,7 +186,7 @@ scan_added_lines_for_file() {
   [ -s "$scan_file" ] || return 0
 
   local rg_rc
-  if [ "$check_go" -eq 1 ] || [ "$check_pub" -eq 1 ]; then
+  if [ "$check_go" -eq 1 ] || [ "$check_pub" -eq 1 ] || [ "$check_root" -eq 1 ]; then
     rg_rc=0
     rg --no-config -q -e "$marker_re" "$scan_file" || rg_rc=$?
     if [ "$rg_rc" -eq 0 ]; then
@@ -176,13 +197,15 @@ scan_added_lines_for_file() {
     fi
   fi
 
-  rg_rc=0
-  rg --no-config -iq -e "$heading_re" "$scan_file" || rg_rc=$?
-  if [ "$rg_rc" -eq 0 ]; then
-    fail_msg "${rel}: added PR-dump or issue-numbered H2 heading; put PR proof in the GitHub PR body and keep package/public headings durable and issue-free"
-  elif [ "$rg_rc" -gt 1 ]; then
-    printf 'verify-no-ephemeral-docs: rg failed scanning headings in %s (exit %s)\n' "$rel" "$rg_rc" >&2
-    exit 2
+  if [ "$check_go" -eq 1 ] || [ "$check_pub" -eq 1 ]; then
+    rg_rc=0
+    rg --no-config -iq -e "$heading_re" "$scan_file" || rg_rc=$?
+    if [ "$rg_rc" -eq 0 ]; then
+      fail_msg "${rel}: added PR-dump or issue-numbered H2 heading; put PR proof in the GitHub PR body and keep package/public headings durable and issue-free"
+    elif [ "$rg_rc" -gt 1 ]; then
+      printf 'verify-no-ephemeral-docs: rg failed scanning headings in %s (exit %s)\n' "$rel" "$rg_rc" >&2
+      exit 2
+    fi
   fi
 
   if [ "$check_pub" -eq 1 ]; then
@@ -196,13 +219,22 @@ scan_added_lines_for_file() {
     fi
   fi
 
-  if is_metric_catalog_markdown "$rel"; then
+  if [ "$check_tracker" -eq 1 ]; then
     rg_rc=0
-    rg --no-config -q -e "$issue_ref_re" "$scan_file" || rg_rc=$?
+    rg --no-config -iq -e "$issue_ref_re" "$scan_file" || rg_rc=$?
     if [ "$rg_rc" -eq 0 ]; then
       fail_msg "${rel}: ${issue_ref_msg}"
     elif [ "$rg_rc" -gt 1 ]; then
       printf 'verify-no-ephemeral-docs: rg failed scanning tracker references in %s (exit %s)\n' "$rel" "$rg_rc" >&2
+      exit 2
+    fi
+
+    rg_rc=0
+    rg --no-config -iq -e "$ai_jargon_re" "$scan_file" || rg_rc=$?
+    if [ "$rg_rc" -eq 0 ]; then
+      fail_msg "${rel}: ${ai_jargon_msg}"
+    elif [ "$rg_rc" -gt 1 ]; then
+      printf 'verify-no-ephemeral-docs: rg failed scanning AI-workflow jargon in %s (exit %s)\n' "$rel" "$rg_rc" >&2
       exit 2
     fi
   fi
@@ -254,7 +286,7 @@ else
     done <"$added_names"
 
     added_md="${tmp_dir}/added-md.txt"
-    git -C "$repo_root" diff --no-renames --unified=0 "$diff_range" -- 'go/*.md' 'go/**/*.md' 'docs/public/*.md' 'docs/public/**/*.md' \
+    git -C "$repo_root" diff --no-renames --unified=0 "$diff_range" -- '*.md' 'go/*.md' 'go/**/*.md' 'docs/public/*.md' 'docs/public/**/*.md' \
       | awk '
           substr($0, 1, 6) == "+++ b/" { cur = substr($0, 7); next }
           $0 == "+++ /dev/null" { cur = ""; next }
@@ -264,7 +296,7 @@ else
         ' >"$added_md"
 
     if [ -s "$added_md" ]; then
-      # Check PR evidence markers in go/**/*.md and docs/public/**/*.md.
+      # Check PR evidence markers in go/**/*.md, docs/public/**/*.md, and root *.md.
       hits_file="${tmp_dir}/marker-hits.txt"
       rg_rc=0
       rg --no-config --no-filename --no-line-number -e "$marker_re" "$added_md" >"$hits_file" || rg_rc=$?
@@ -277,7 +309,7 @@ else
         awk -F'\t' '{ print $1 }' "$hits_file" | sort -u >"$hit_names"
         while IFS= read -r hit_file; do
           [ -n "$hit_file" ] || continue
-          if is_go_markdown "$hit_file" || is_public_markdown "$hit_file"; then
+          if is_go_markdown "$hit_file" || is_public_markdown "$hit_file" || is_root_markdown "$hit_file"; then
             fail_msg "${hit_file}: added PR evidence marker in package/public docs; put Performance/Observability Evidence markers in the GitHub PR body (verified by scripts/verify-performance-evidence.sh --pr-body) instead of repo docs"
           fi
         done <"$hit_names"
@@ -324,11 +356,14 @@ else
         done <"$rr_names"
       fi
 
-      # Check raw tracker references in the public metric catalogs.
+      # Check raw tracker references & GitHub issue/PR URLs in public, root, and go Markdown.
+      # Match either directly after <TAB> (column 0 of the added line) or after a
+      # non-identifier boundary inside the added line, so column-0 refs like
+      # `#12345` or `eshu-hq/eshu#12345` cannot bypass git-diff mode.
       ref_hits="${tmp_dir}/issue-ref-hits.txt"
-      ref_tab_re="^[^${tab}]+${tab}.*${issue_ref_re}"
+      ref_tab_re="^[^${tab}]+${tab}((.*[^[:alnum:]_&/-])?${issue_ref_core}|.*${issue_ref_other})"
       rg_rc=0
-      rg --no-config --no-filename --no-line-number -e "$ref_tab_re" "$added_md" >"$ref_hits" || rg_rc=$?
+      rg --no-config -i --no-filename --no-line-number -e "$ref_tab_re" "$added_md" >"$ref_hits" || rg_rc=$?
       if [ "$rg_rc" -gt 1 ]; then
         printf 'verify-no-ephemeral-docs: rg failed scanning added tracker references (exit %s)\n' "$rg_rc" >&2
         exit 2
@@ -338,10 +373,30 @@ else
         awk -F'\t' '{ print $1 }' "$ref_hits" | sort -u >"$ref_names"
         while IFS= read -r hit_file; do
           [ -n "$hit_file" ] || continue
-          if is_metric_catalog_markdown "$hit_file"; then
+          if is_tracker_checked_markdown "$hit_file"; then
             fail_msg "${hit_file}: ${issue_ref_msg}"
           fi
         done <"$ref_names"
+      fi
+
+      # Check AI-workflow jargon (Wave N, Epic #N, arbiter ruling, ruling aN, codex review).
+      jargon_hits="${tmp_dir}/ai-jargon-hits.txt"
+      jargon_tab_re="^[^${tab}]+${tab}.*${ai_jargon_re}"
+      rg_rc=0
+      rg --no-config -i --no-filename --no-line-number -e "$jargon_tab_re" "$added_md" >"$jargon_hits" || rg_rc=$?
+      if [ "$rg_rc" -gt 1 ]; then
+        printf 'verify-no-ephemeral-docs: rg failed scanning added AI-workflow jargon (exit %s)\n' "$rg_rc" >&2
+        exit 2
+      fi
+      if [ -s "$jargon_hits" ]; then
+        jargon_names="${tmp_dir}/ai-jargon-names.txt"
+        awk -F'\t' '{ print $1 }' "$jargon_hits" | sort -u >"$jargon_names"
+        while IFS= read -r hit_file; do
+          [ -n "$hit_file" ] || continue
+          if is_tracker_checked_markdown "$hit_file"; then
+            fail_msg "${hit_file}: ${ai_jargon_msg}"
+          fi
+        done <"$jargon_names"
       fi
     fi
   fi

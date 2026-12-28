@@ -23,7 +23,7 @@ reference pages are optimized for lookup.
 | [Configuration and runtime](environment-variables.md) | Environment variables, storage/runtime settings, readiness probes, and runtime admin behavior. |
 | [Contract reference](contracts.md) | Durable source contracts for facts, collectors, reducers, evidence packets, security intelligence, and generated reference families. |
 | [Proof and validation](proof-and-validation.md) | Proof gates, validation matrices, local testing, replay coverage, security gates, and benchmark evidence. |
-| [Docs catalog metadata](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/docs-catalog.md) | Metadata schema and verifier contract for the human-first documentation IA. |
+| Docs catalog metadata | Metadata schema and verifier contract for the human-first documentation IA. |
 | [Local host and capabilities](capability-catalog.md) | Capability catalogs, authorization, local-host lifecycle, graph backend behavior, and query playbooks. |
 | [Supported versions and boundaries](supported-versions-and-boundaries.md) | Bundled Terraform provider ceilings, parser/resolver coverage, package ecosystems, SBOM/attestation limits, integration contracts, and CLI/Console boundaries. |
 | [Telemetry](telemetry/index.md) | Metrics, traces, logs, runtime signals, and cross-service correlation. |

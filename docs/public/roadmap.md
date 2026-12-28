@@ -17,10 +17,8 @@ GitHub stays the durable source of truth:
 
 - [Eshu Roadmap project](https://github.com/orgs/eshu-hq/projects/1)
 - [Open Eshu milestones](https://github.com/eshu-hq/eshu/milestones)
-- [Contract system epic #4566](https://github.com/eshu-hq/eshu/issues/4566)
-- [Ifa conformance epic #4389](https://github.com/eshu-hq/eshu/issues/4389)
-- [First-run epic #4592](https://github.com/eshu-hq/eshu/issues/4592)
-- [Docs restructure epic #4593](https://github.com/eshu-hq/eshu/issues/4593)
+- [Public Architecture Decisions](decisions/index.md)
+- [Collector and Reducer Readiness](reference/collector-reducer-readiness.md)
 
 ## Now
 
@@ -30,22 +28,22 @@ gate says so.
 
 | Workstream | State | Public source of truth | What readers can use now |
 | --- | --- | --- | --- |
-| Versioned collector-to-reducer contracts | Closed | [#4566](https://github.com/eshu-hq/eshu/issues/4566) | Contracted fact shapes, generated reference families, and drift gates give docs and reducers a shared source of truth. |
-| Human-first docs architecture | Active | [#4593](https://github.com/eshu-hq/eshu/issues/4593) | The docs now route readers through Get Started, Tutorials, How-to Guides, Concepts, Reference, and Operate without removing the proof corpus. |
-| Generated reference and docs checks | Active | [#4593](https://github.com/eshu-hq/eshu/issues/4593) | OpenAPI, MCP, environment, catalog, and prose checks keep public docs tied to repo truth. |
-| First successful run path | Active | [#4592](https://github.com/eshu-hq/eshu/issues/4592) | Zero-credential demo (`eshu demo up`) and `eshu first-run` are shipped in `eshu-cli v0.2.3+` + `eshu-deploy`, paired with [Demo Mode](getting-started/first-five-questions.md#start-the-demo-stack), [First Successful Run](getting-started/first-successful-run.md), and [Start Here](start-here.md). |
+| Versioned collector-to-reducer contracts | Complete | [Contracts reference](reference/contracts.md) | Contracted fact shapes, generated reference families, and drift gates give docs and reducers a shared source of truth. |
+| Human-first docs architecture | Active | [Docs Home](index.md) | The docs route readers through Get Started, Tutorials, How-to Guides, Concepts, Reference, and Operate without removing the proof corpus. |
+| Generated reference and docs checks | Active | [Proof and Validation](reference/proof-and-validation.md) | OpenAPI, MCP, environment, catalog, and prose checks keep public docs tied to repo truth. |
+| First successful run path | Active | [First Successful Run](getting-started/first-successful-run.md) | Zero-credential demo (`eshu demo up`) and `eshu first-run` are shipped in `eshu-cli v0.2.3+` + `eshu-deploy`, paired with [Demo Mode](getting-started/first-five-questions.md#start-the-demo-stack), [First Successful Run](getting-started/first-successful-run.md), and [Start Here](start-here.md). |
 
 ## Next
 
 Next means the work is in the adoption sequence and has public acceptance
-criteria, but still needs issue closure or a stronger proof gate before it is
-described as complete.
+criteria, but still needs stronger proof gates before it is described as
+complete.
 
 | Workstream | Planned outcome | Gate before calling it done |
 | --- | --- | --- |
-| First-run onboarding expansion | Broader UI/API onboarding proof and hosted-stack parity building on the shipped `eshu demo up` and `eshu first-run` flows (`eshu-cli v0.2.3+` + `eshu-deploy`). | [#4592](https://github.com/eshu-hq/eshu/issues/4592) closes with end-to-end UI/API agreement and hosted parity proof. |
-| Ifa conformance platform | One conformance surface for docs, contracts, fixtures, and CI evidence. | [#4389](https://github.com/eshu-hq/eshu/issues/4389) closes with reproducible gates instead of one-off proof notes. |
-| Docs restructure completion | The public docs become the default adoption route while maintainer/proof material remains searchable. | [#4593](https://github.com/eshu-hq/eshu/issues/4593) closes after every child issue is merged and the strict docs build stays green. |
+| First-run onboarding expansion | Broader UI/API onboarding proof and hosted-stack parity building on the shipped `eshu demo up` and `eshu first-run` flows (`eshu-cli v0.2.3+` + `eshu-deploy`). | End-to-end UI/API agreement and hosted parity proof. |
+| Conformance platform | One conformance surface for docs, contracts, fixtures, and CI evidence. | Reproducible conformance gates covering every required surface instead of one-off proof notes. |
+| Docs restructure completion | The public docs become the default adoption route while maintainer/proof material remains searchable. | Strict docs build, catalog checks, and truth verification stay green across every section. |
 | `0.x` stabilization beyond `v0.1.0` | Consistent runtime parity across local, Compose, and Kubernetes deployments following core `v0.1.0`. | Runtime parity, full E2E proof, query truth, collector readiness, deployment safety, and performance evidence all agree. |
 
 ## Later
@@ -86,7 +84,7 @@ stability commitment requires these gates to agree:
 
 | Gate | What must be true before a 1.0 stability commitment |
 | --- | --- |
-| Runtime parity | Docker Compose and Kubernetes use the same service contracts for API, MCP, ingester, reducer, workflow coordinator, claim-driven collectors, bootstrap, Postgres, and Neo4j (the canonical deployment graph backend per decision #7331). |
+| Runtime parity | Docker Compose and Kubernetes use the same service contracts for API, MCP, ingester, reducer, workflow coordinator, claim-driven collectors, bootstrap, Postgres, and Neo4j (the canonical deployment graph backend; see [Decisions](decisions/index.md)). |
 | Full E2E proof | A clean-volume run and a preserved-volume restart complete without dead letters, stale terminal state, or hidden recovery work. |
 | Query truth | API and MCP reads return bounded, explainable results from indexed evidence instead of whole-graph scans or inferred shortcuts. |
 | Collector readiness | Enabled collectors prove source collection, reducer projection, API/MCP read visibility, retries, and operator telemetry before becoming default deployment paths. |
@@ -110,9 +108,9 @@ State uses the canonical readiness lanes defined in
 
 | Cloud posture surface | State | Gate before promotion |
 | --- | --- | --- |
-| AWS | `implemented` | None. AWS cloud resource materialization is promoted to production with conflict-safe, versioned graph updates. |
+| AWS | `partial` | AWS resource materialization uses conflict-safe, versioned graph updates; full collector lane promotion waits on end-to-end target-cluster promotion proof across all enabled scanners and drift reads. |
 | GCP | `gated` | Scoped per-partition query proof and a deployed-environment promotion proof (an initial sanitized security-only smoke is complete); currently falls back to broad resource-scope lookups. |
-| Azure | `gated` | Scoped per-partition query proof and a live tenant smoke ([#3066](https://github.com/eshu-hq/eshu/issues/3066)); currently falls back to broad resource-scope lookups. |
+| Azure | `gated` | Scoped per-partition query proof and a live tenant smoke; currently falls back to broad resource-scope lookups. |
 | EC2-instance and security-group nodes | `partial` | Scoped per-partition query proof; currently falls back to broad resource-scope lookups. |
 | Kubernetes live posture | `foundation_only` | Dedicated materializer with conflict-safe graph updates and live Kubernetes (EKS) proof. |
 
@@ -124,19 +122,18 @@ Reachability is a per-ecosystem capability, not a single switch.
 | --- | --- | --- |
 | Go | Production path | govulncheck reachability, always on. |
 | JVM, Maven, and Gradle | Partial | Bounded reducer family. |
-| Python | Preview, opt-in | [`ESHU_EMIT_DATAFLOW`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md) gate. |
-| TypeScript and JavaScript | Preview, opt-in | [`ESHU_EMIT_DATAFLOW`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md) gate. |
+| Python | Preview, opt-in | `ESHU_EMIT_DATAFLOW` opt-in gate (see [Security Intelligence](reference/security-intelligence.md)). |
+| TypeScript and JavaScript | Preview, opt-in | `ESHU_EMIT_DATAFLOW` opt-in gate (see [Security Intelligence](reference/security-intelligence.md)). |
 
-Value-flow emission ships as an explicitly gated preview. Launch copy that
-mentions taint analysis or value-flow tracking must reference the gate; see
-[Value-Flow Emission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md) for the decision
-record.
+Value-flow emission ships as an explicitly gated preview. Documentation that
+mentions taint analysis or value-flow tracking notes the `ESHU_EMIT_DATAFLOW`
+opt-in boundary.
 
 ### Retrieval And Graph Backend Evaluation
 
 Neo4j is the supported canonical graph backend and NornicDB is secondary,
-not supported for deployment (decision #7331); the Compose and local CLI
-startup pins follow that decision's phase-2 landing. Semantic retrieval, BM25,
+not supported for deployment (see [Decisions](decisions/index.md)); Compose
+and local CLI startup pins follow that contract. Semantic retrieval, BM25,
 and vector search are separate evaluation
 tracks. They should only move into default runtime behavior after memory,
 startup, query latency, accuracy, and operator-debug evidence justify the
@@ -147,7 +144,8 @@ trade-off.
 - Milestones group release-sized outcomes.
 - Labels identify domain ownership such as collectors, schema, supply chain,
   deployment, or API/MCP.
-- Epic issues collect child work when a feature spans source collection,
-  reducers, graph writes, API/MCP reads, deployment, and documentation.
+- Tracking groups collect multi-surface work when a feature spans source
+  collection, reducers, graph writes, API/MCP reads, deployment, and
+  documentation.
 - A closed issue means the scoped acceptance criteria were met; it does not
   automatically mean the whole feature family is release-ready.

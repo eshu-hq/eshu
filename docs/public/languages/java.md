@@ -26,7 +26,7 @@ parser mechanics live in `eshu-parser:java/README.md`.
 | Dead-code roots | Parser metadata and reducer `REFERENCES` edges suppress parser-proven runtime and framework roots from cleanup candidates. |
 | Gradle version catalog | `gradle/libs.versions.toml` emits one dependency row per `[libraries]` entry with `groupId:artifactId` identity, and one `gradle_plugin` row per `[plugins]` entry. A version is `resolved` only when the file spells out one exact version, either directly or through `version.ref` to a plain `[versions]` string; a rich version, a missing reference, an interpolation, or a selector (`1.+`, `latest.release`, a range, `1.0!!`, `1.0@jar`) stays `unresolved` with no value. Aliases match the way Gradle normalizes them (`-`, `_` and `.` are one separator), and an alias that collides with another in its table stays `unresolved`, because Gradle keeps only one of them. An alias written as a dotted entry (`alias.module = ...`) or a `[libraries.alias]` sub-table emits no row but still collides, and two aliases with one Gradle accessor name (`fooBar`, `foo-bar`) collide too. A construct outside the documented grammar yields no row and is counted, including a `version.ref` (dotted or table form) that is not a string or is empty, the same as `version = 123`, and a file TOML rejects, such as one that defines a key or table twice in any form, yields no rows. Rows declare a dependency without proving a build script uses it. The grammar is in `eshu-parser:gradle/catalog/README.md`. |
 | Gradle wrapper pin | `gradle/wrapper/gradle-wrapper.properties` emits one `gradle_distribution` row with the Gradle version and the `bin` or `all` distribution type, read from the archive name at the end of `distributionUrl` (`gradle-8.5-bin.zip`). A `distributionUrl` can carry `user:password@` userinfo, so the file is admitted under the `metadata` content-store policy (an empty-body row keeps the path and the source digest) and the row carries no URL, host, userinfo, query, or other property. A value outside the documented archive-name grammar, such as a repeated `distributionUrl`, a version-less `gradle-bin.zip`, or a custom archive name, yields no row and is counted in `gradle_wrapper_state.unsupported_count`. The row is not a package dependency and the package reducer ignores it. The grammar is in `eshu-parser:gradle/wrapper/README.md`. |
-| Maven POM manifest ownership and dependencies | `pom.xml` parsing (`eshu-parser:maven`) extracts the normalized lowercase `groupId:artifactId` owner coordinate into `package_manifest` (`ecosystem: "maven"`), falling back to `<parent><groupId>` when top-level `<groupId>` is omitted and resolving file-local `<properties>` references while failing closed on missing coordinates or unresolved `${...}` placeholders (`ExtractPackageCoordinate`). Dependency rows are emitted for `<dependencies>`, `<dependencyManagement>`, and `<profiles>`. `go/internal/reducer/manifestdep` resolves declared dependencies against unique active in-tree Maven owners into repo-to-repo `DEPENDS_ON` edges (`MAVEN_MANIFEST_DEPENDENCY`, `evidence_source: "projection/manifest-dependencies"`, `source_tool: "maven"`, confidence `0.88`; #12707). `<dependencyManagement>` rows (version pins and BOM imports) are explicitly excluded from `DEPENDS_ON` projection, as are manifests under `node_modules*`, `vendor/`, or fixture directories (`test`, `tests`, `fixtures`, `testdata`, `examples`), ambiguous multi-repo owners, self-dependencies, and external coordinates. |
+| Maven POM manifest ownership and dependencies | `pom.xml` parsing (`eshu-parser:maven`) extracts the normalized lowercase `groupId:artifactId` owner coordinate into `package_manifest` (`ecosystem: "maven"`), falling back to `<parent><groupId>` when top-level `<groupId>` is omitted and resolving file-local `<properties>` references while failing closed on missing coordinates or unresolved `${...}` placeholders (`ExtractPackageCoordinate`). Dependency rows are emitted for `<dependencies>`, `<dependencyManagement>`, and `<profiles>`. `go/internal/reducer/manifestdep` resolves declared dependencies against unique active in-tree Maven owners into repo-to-repo `DEPENDS_ON` edges (`MAVEN_MANIFEST_DEPENDENCY`, `evidence_source: "projection/manifest-dependencies"`, `source_tool: "maven"`, confidence `0.88`). `<dependencyManagement>` rows (version pins and BOM imports) are explicitly excluded from `DEPENDS_ON` projection, as are manifests under `node_modules*`, `vendor/`, or fixture directories (`test`, `tests`, `fixtures`, `testdata`, `examples`), ambiguous multi-repo owners, self-dependencies, and external coordinates. |
 | Framework route entries | Literal Spring MVC/WebFlux, JAX-RS, and Micronaut route annotations emit exact `framework_semantics.<framework>.route_entries` with handler names. The shared reducer resolves each entry to a `HANDLES_ROUTE` edge, proven through the reducer's real `HANDLES_ROUTE` intent resolution and the `trace_route_callers` surface reading graph rows derived from that intent (a fake graph reader, not a materialized graph). |
 
 Primary proof:
@@ -83,11 +83,11 @@ Modeled roots and evidence include:
 | Normalization | `supported` |
 | Framework packs | Spring, Gradle, JUnit, Jenkins, Stapler, ServiceLoader, serialization, bounded reflection |
 | Query surfacing | `supported` |
-| Real-repo validation | `real-repo-validated` (#5399) |
+| Real-repo validation | `real-repo-validated` |
 | End-to-end indexing | `fixture-backed` |
 | Dead-code exactness | `derived`, not cleanup-safe exact truth |
 
-Real-Repo Validation earned `real-repo-validated` (#5399) through a committed,
+Real-Repo Validation earned `real-repo-validated` through a committed,
 offline-reproducible dogfood artifact: `scripts/dogfood-java.sh` runs the
 standing `TestDogfoodJavaRealRepoSnapshot` regression test
 (`eshu-parser:java/dogfood_real_repo_test.go`) against the committed
@@ -159,7 +159,7 @@ Not claimed today:
 ## Import Flags
 
 Java import entries carry no `type_only`, `deferred`, or `inferred` flag (issue
-#7344). Plain, `import static`, and on-demand (`.*`) imports are all retained,
+). Plain, `import static`, and on-demand (`.*`) imports are all retained,
 and a static import is a compile-time dependency like any other. `import_type`
 keeps the `static` spelling so a consumer can tell the forms apart. The decision
 is pinned by `TestDefaultEngineParsePathJavaImportsCarryNoFlags`.
@@ -167,7 +167,7 @@ is pinned by `TestDefaultEngineParsePathJavaImportsCarryNoFlags`.
 ## Package Cycles
 
 `file_import_cycles` answers Java at package level (`language=java`, issue
-#7349): an import names a fully qualified class while a cycle node is a
+): an import names a fully qualified class while a cycle node is a
 package, so files collapse into packages. Each parsed file reports its declared
 package (`package_name`, absent for default-package files); the projector stamps
 it onto every `IMPORTS` edge the file emits as `source_package`, the statement
@@ -209,8 +209,7 @@ the EmitDataflow add-on from 4 to 2) while keeping parser output byte-identical,
 verified by a one-time old-vs-new `0/0` symmetric-diff over the fixture corpus
 via the opt-in `JAVA_PARSE_DUMP` harness (`equivalence_dump_test.go`, a manual
 differential — not a standing CI gate); standing regression protection comes
-from the Java parser package tests and the B-12 golden snapshot (epic #4831,
-#4838).
+from the Java parser package tests and the B-12 golden snapshot.
 Contributors adding a new index builder should extend the relevant shared pass
 rather than add another full-tree walk when the builder has no dependency on
 another builder's completed output.

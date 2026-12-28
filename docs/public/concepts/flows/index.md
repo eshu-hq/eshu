@@ -150,8 +150,7 @@ flowchart TB
   warnings on the answer, never as read-path blocking.
 - **Proof signals**: MCP tool call, response-byte, over-budget, fallback, and
   paged-response metrics; envelope `limit`, `truncated`, truth class, and
-  freshness fields. Code: `go/internal/query/`, `go/internal/mcp/`,
-  `go/cmd/eshu/`.
+  freshness fields. Code: `eshu-api`, `eshu-mcp`, and `go/internal/apicontract/`.
 
 ## Deployment topology
 
@@ -160,22 +159,16 @@ changing how services and data stores are packaged and scaled.
 
 ```mermaid
 flowchart TB
-  subgraph Clients["Users and Assistants"]
-    Browser["Console Browser"]
-    CLI["eshu CLI / Automation"]
-    Agent["MCP Client (Claude, Codex, Cursor)"]
+  subgraph Clients["Users & Integrations"]
+    UI["Console, CLI & MCP Clients"]
     Hooks["Git / Cloud Webhooks"]
   end
 
-  subgraph Cluster["Kubernetes Cluster (eshu-deploy Helm chart)"]
-    API["API Deployment\nHTTP /api/v0 + /admin"]
-    MCP["MCP Server Deployment\nHTTP / MCP"]
-    WH["Webhook Listener\nDeployment (optional)"]
-    ING["Ingester StatefulSet\nrepo sync, parse, embedded projector\n+ Workspace PVC"]
-    COORD["Workflow Coordinator\nDeployment (optional)"]
-    COLL["Hosted Collectors &\nScanner Workers (optional)"]
-    RED["Resolution Engine\nDeployment (per-lane)"]
-    BOOT["Schema Bootstrap Job\nPostgres + Graph DDL"]
+  subgraph Cluster["Cluster Workloads (eshu-deploy)"]
+    API["eshu-api & eshu-mcp\nHTTP API + MCP"]
+    ING["Ingester & Collectors\nGit, webhook, workflow, scanners"]
+    RED["Resolution Engine\nper-lane reducers"]
+    BOOT["Schema Bootstrap Job\nPostgres + Neo4j DDL"]
   end
 
   subgraph Stores["External Data Stores"]
@@ -183,23 +176,16 @@ flowchart TB
     NEO[("Neo4j (Primary)\ncanonical graph")]
   end
 
-  Browser --> API
-  CLI --> API
-  Agent --> MCP
-  Hooks --> WH
-
+  UI --> API
+  Hooks --> ING
   API --> PG
   API --> NEO
-  MCP -->|"tool calls over HTTP"| API
-  WH --> PG
-  ING -->|"facts and work"| PG
+  ING -->|"facts & work"| PG
   ING -->|"source-local nodes"| NEO
-  COORD --> PG
-  COLL --> PG
   RED <-->|"claim, ack, read models"| PG
   RED -->|"cross-source edges & repair"| NEO
-  BOOT -. "runs DDL before Ready" .-> PG
-  BOOT -. "runs constraints before Ready" .-> NEO
+  BOOT -. "DDL before Ready" .-> PG
+  BOOT -. "constraints before Ready" .-> NEO
 ```
 
 Key boundaries: webhooks, hosted collectors, and scanner workers commit facts

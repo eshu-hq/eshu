@@ -52,7 +52,7 @@ func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, in
 	var err error
 	if inst.SupplyChainImpactWinnersFullSweepBatchDuration, err = meter.Float64Histogram(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_batch_duration_seconds",
-		metric.WithDescription("Wall time of one committed bounded full winners sweep batch transaction (#11119): staging fold, range probe, rank, apply, cursor advance and commit. Every sweep transaction must stay at or under 60 s; the copies budget doubles under 5 s, holds up to 20 s and halves above 20 s."),
+		metric.WithDescription("Wall time of one committed bounded full winners sweep batch transaction: staging fold, range probe, rank, apply, cursor advance and commit. Every sweep transaction must stay at or under 60 s; the copies budget doubles under 5 s, holds up to 20 s and halves above 20 s."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(supplyChainImpactWinnersFullSweepBuckets...),
 	); err != nil {
@@ -60,7 +60,7 @@ func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, in
 	}
 	if inst.SupplyChainImpactWinnersFullSweepLockWait, err = meter.Float64Histogram(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_lock_wait_seconds",
-		metric.WithDescription("Time one bounded full winners sweep call spent retrying the resweep advisory lock (#11119), by outcome: claimed (a step ran after the wait) or busy (the call gave the tick back; the persisted cursor resumes on the next tick)."),
+		metric.WithDescription("Time one bounded full winners sweep call spent retrying the resweep advisory lock, by outcome: claimed (a step ran after the wait) or busy (the call gave the tick back; the persisted cursor resumes on the next tick)."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(supplyChainImpactWinnersFullSweepBuckets...),
 	); err != nil {
@@ -68,55 +68,55 @@ func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, in
 	}
 	if inst.SupplyChainImpactWinnersFullSweepStarts, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_starts_total",
-		metric.WithDescription("Bounded full winners sweeps started (#11119), by restart: true when a running sweep of an older contract or pinned not-ready by an older binary was replaced, which discards its cursor."),
+		metric.WithDescription("Bounded full winners sweeps started, by restart: true when a running sweep of an older contract or pinned not-ready by an older binary was replaced, which discards its cursor."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepStarts counter: %w", err)
 	}
 	if inst.SupplyChainImpactWinnersFullSweepFinishes, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_finishes_total",
-		metric.WithDescription("Bounded full winners sweeps whose final transaction committed the watermark and contract stamp (#11119)."),
+		metric.WithDescription("Bounded full winners sweeps whose final transaction committed the watermark and contract stamp."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepFinishes counter: %w", err)
 	}
 	if inst.SupplyChainImpactWinnersFullSweepHalvings, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_budget_halvings_total",
-		metric.WithDescription("Bounded full winners sweep batches (#11119) that aborted and retried the same cursor at half the copies budget, by cause: statement_timeout (SQLSTATE 57014) or step_deadline (the 55 s per-step transaction deadline). At the 2,500-copy floor the abort is the call's error instead."),
+		metric.WithDescription("Bounded full winners sweep batches that aborted and retried the same cursor at half the copies budget, by cause: statement_timeout (SQLSTATE 57014) or step_deadline (the 55 s per-step transaction deadline). At the 2,500-copy floor the abort is the call's error instead."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepHalvings counter: %w", err)
 	}
 	if inst.SupplyChainImpactWinnersFullSweepSkips, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_skips_total",
-		metric.WithDescription("Bounded full winners sweep calls (#11119) that ran no step, by reason: lock_busy (the resweep lock stayed busy; the cursor resumes next tick), contract_current, stood_down, supports_not_ready (a closed gate writes nothing), full_not_needed (the supports-ready start re-read full_needed false under the lock), no_running_sweep and restart_not_proven (a continue-only call never starts a sweep)."),
+		metric.WithDescription("Bounded full winners sweep calls that ran no step, by reason: lock_busy (the resweep lock stayed busy; the cursor resumes next tick), contract_current, stood_down, supports_not_ready (a closed gate writes nothing), full_not_needed (the supports-ready start re-read full_needed false under the lock), no_running_sweep and restart_not_proven (a continue-only call never starts a sweep)."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepSkips counter: %w", err)
 	}
 	if inst.SupplyChainImpactWinnersFullSweepAborts, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_aborts_total",
-		metric.WithDescription("Running bounded full winners sweeps (#11119) a step ended without a stamp, by cause: supports_not_ready (the gate closed mid-sweep), full_not_needed or restart_not_proven (a restart the call could not prove its start reason for). The aborted sweep's batches stay committed; the next start is a new sweep from a NULL cursor."),
+		metric.WithDescription("Running bounded full winners sweeps a step ended without a stamp, by cause: supports_not_ready (the gate closed mid-sweep), full_not_needed or restart_not_proven (a restart the call could not prove its start reason for). The aborted sweep's batches stay committed; the next start is a new sweep from a NULL cursor."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepAborts counter: %w", err)
 	}
 	if inst.SupplyChainImpactWinnersFullSweepInProgress, err = meter.Int64Gauge(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_in_progress",
-		metric.WithDescription("1 while the persisted bounded full winners sweep row (#11119) has a sweep running, 0 when none, as this process last read it (after each sweep commit and on every maintainer contract read)."),
+		metric.WithDescription("1 while the persisted bounded full winners sweep row has a sweep running, 0 when none, as this process last read it (after each sweep commit and on every maintainer contract read)."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepInProgress gauge: %w", err)
 	}
 	if inst.SupplyChainImpactWinnersFullSweepBatchesDone, err = meter.Int64Gauge(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_batches_done",
-		metric.WithDescription("Batches the running bounded full winners sweep (#11119) has committed, from the persisted sweep row as this process last read it; 0 when no sweep runs. It survives pod rolls because the row does."),
+		metric.WithDescription("Batches the running bounded full winners sweep has committed, from the persisted sweep row as this process last read it; 0 when no sweep runs. It survives pod rolls because the row does."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepBatchesDone gauge: %w", err)
 	}
 	if inst.SupplyChainImpactWinnersFullSweepCopiesScanned, err = meter.Int64Gauge(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_copies_scanned",
-		metric.WithDescription("covering_winner_idx entries the running bounded full winners sweep (#11119) has read, from the persisted sweep row as this process last read it; 0 when no sweep runs. Compare it with the supports row estimate to read progress."),
+		metric.WithDescription("covering_winner_idx entries the running bounded full winners sweep has read, from the persisted sweep row as this process last read it; 0 when no sweep runs. Compare it with the supports row estimate to read progress."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepCopiesScanned gauge: %w", err)
 	}
 	if inst.SupplyChainImpactWinnersScannedVolumeEscapes, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_scanned_volume_escapes_total",
-		metric.WithDescription("Keyed winners ticks (#11442) whose first admitted identifier alone held more pre-filter copies than twice the scanned-copies budget, so the tick admitted nothing and started or deferred to the bounded full sweep with reason scanned_volume instead of wedging on the probe. The hot copy count rides the tick log and span, never a metric label."),
+		metric.WithDescription("Keyed winners ticks whose first admitted identifier alone held more pre-filter copies than twice the scanned-copies budget, so the tick admitted nothing and started or deferred to the bounded full sweep with reason scanned_volume instead of wedging on the probe. The hot copy count rides the tick log and span, never a metric label."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersScannedVolumeEscapes counter: %w", err)
 	}

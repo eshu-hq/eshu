@@ -3,7 +3,7 @@
 This page defines the provider-specific contract for the Azure cloud collector.
 It is a child of the
 [Multi-Cloud Runtime Collector Contract](multi-cloud-collector-contract.md).
-The in-tree producer was POC-retired (issue #8853): claimed-live transport and
+The in-tree producer was POC-retired: claimed-live transport and
 default-off Helm exposure were implemented in-tree, then deleted with the
 producer trees; the satellite (`eshu-hq/eshu-collector-azure-cloud`) holds them
 live-unproven. This contract does not by itself promote Azure beyond its gated
@@ -17,7 +17,7 @@ truth.
 
 ## Status
 
-**POC-retired (issue #8853).** The in-tree Azure producer
+**POC-retired.** The in-tree Azure producer
 (`go/internal/collector/cloud/azure` and `go/cmd/collector-azure-cloud`,
 including the `-mode claimed-live` runtime and default-off Helm exposure) was
 deleted as a retired proof-of-concept, not as a completed cutover. No core
@@ -110,9 +110,9 @@ for graph readback. It does not call Azure, mint target nodes from relationship
 facts, or activate API/MCP readback lanes.
 
 Claimed-live command wiring and default-off Helm exposure existed for the
-Resource Graph lane (issue #3024) and were retired with the in-tree producer
-(issue #8853). Sanitized live proof against a real tenant and its security
-review remain gated (tracked by #9825/#9826, superseding issue #3066);
+Resource Graph lane and were retired with the in-tree producer.
+Sanitized live proof against a real tenant and its security
+review remain gated;
 ARM-fallback live activation and API/MCP readback promotion remain gated until
 their own proof lands. The
 `azure_cloud_relationship` envelope builder
@@ -323,26 +323,26 @@ The first code PRs must prove these cases before any live smoke:
 
 1. Add fact constants, schema helpers, and fixture payload tests. **(done)**
 2. Add a Resource Graph client adapter with mocked `Resources` and
-   `resourcechanges` responses. **(done in-tree, retired by #8853; the seam now
+   `resourcechanges` responses. **(done in-tree, later retired; the seam now
    lives in the satellite, live-unproven.)**
 3. Add an allowlisted ARM fallback adapter with read-only mocked `GET`
-   responses. **(done in-tree behind explicit injection, retired by #8853 —
+   responses. **(done in-tree behind explicit injection, retired by —
    claimed-live served the `resource_graph` lane only.)**
 4. Add the collector runtime and source fact emission. **(done in-tree:
    `runtime.Source` + `collector-azure-cloud` over a fixture/gated
    `PageProvider`, plus the claim-driven `-mode claimed-live` runtime through
-   `collector.ClaimedService` with fixture-proven claim handoff — retired by
-   #8853, not a cutover.)**
+   `collector.ClaimedService` with fixture-proven claim handoff — retired
+   in-tree, not a cutover.)**
 5. Add reducer admission for resource identity, tag evidence, change evidence,
    relationships, and warnings.
 6. Add API/MCP readback truth tests for Azure evidence states.
 7. Add Helm and live-smoke support only after the runtime and reducer contract
    pass fixture gates. **(default-off Helm exposure done in-tree — deployment,
-   metrics service, ServiceMonitor, render-time validation, issue #3024 —
-   retired by #8853.)**
+   metrics service, ServiceMonitor, and render-time validation —
+   retired in-tree.)**
 
 Remaining promotion evidence is the partition-filtered handler proof plus the
-satellite sanitized real-tenant proof and security review tracked by #9825/#9826
-(superseding issue #3066). ARM-fallback live activation, later source-family
+satellite sanitized real-tenant proof and security review.
+ARM-fallback live activation, later source-family
 scan loops, and their own fixture/live proof remain separate implementation
 work.

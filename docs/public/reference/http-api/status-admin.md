@@ -163,7 +163,7 @@ check runs after `query_readback` passes and fails closed on read errors (WARN
 Detection runs on Neo4j only: when 5,000 candidates yield zero leftovers (or no
 verdict is recorded), the check reports `unknown` with no `failure_class`. Clear
 leftovers via the
-[leftover retirement runbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/legacy-workload-retirement-runbook.md).
+leftover retirement runbook.
 
 ## Pipeline, Collector, And Ingester Status
 
@@ -458,7 +458,7 @@ Backfill, dead-letter, skip, and reindex accept an optional
   (`status`, `failure_class`, `failure_message`, `updated_at`) from
   `failure_details` when present (cleared by replay).
 - `GET /api/v0/admin/delta-union/completeness`: read-only delta-union
-  completeness report ([Delta-base union](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-delta-union.md)).
+  completeness report (Delta-base union).
 - `POST /api/v0/admin/collector-failures/acknowledge` and
   `/acknowledgements/query`: see
   [Collector Terminal Failure Readiness](collector-terminal-failure.md#acknowledge-a-failure).

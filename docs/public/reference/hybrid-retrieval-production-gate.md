@@ -5,7 +5,7 @@ This is the admission gate for treating Eshu `semantic` and `hybrid` search as
 defines the benchmark inputs, the acceptance thresholds, the degradation
 classes, and the no-regression expectations for the API and MCP surfaces.
 
-It complements [Semantic Hybrid Search Admission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/semantic-hybrid-search-admission.md),
+It complements Semantic Hybrid Search Admission,
 which defines *when the route may serve* a real embedder-backed path. This gate
 defines *when that path is good enough to call production-grade*, with measured
 thresholds.
@@ -108,7 +108,7 @@ Graph-neighborhood reranking (prototyped in the retired `searchrerank` package) 
 is **accepted as opt-in** with measured evidence: mean nDCG@3 improved 0.7232 →
 1.0000 over a labeled fixture suite with no regression and the no-signal case
 held neutral. The accept decision, thresholds, and reproduction are recorded in
-(#2678).
+.
 Reranking never changes the result set, scores, or truth labels, so it does not
 affect the retrieval thresholds above; it only reorders the in-scope results.
 
@@ -146,7 +146,7 @@ git diff --check
 
 ## Related docs
 
-- [Semantic Hybrid Search Admission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/semantic-hybrid-search-admission.md)
+- Semantic Hybrid Search Admission
 - [Semantic Search Route](http-api/ask.md#semantic-search-route)
 - [Search Retrieval Contract](search-retrieval-contract.md)
-- (#2678)
+-

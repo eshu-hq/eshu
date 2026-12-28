@@ -63,7 +63,7 @@ func registerWorkloadCandidateProbeInstruments(meter metric.Meter, inst *Instrum
 	var err error
 	if inst.ReducerWorkloadCandidateProbe, err = meter.Int64Counter(
 		"eshu_dp_reducer_workload_candidate_probe_total",
-		metric.WithDescription("Workload bulk-load pre-gate candidate-precondition probe calls by outcome (may_hold, no_candidates, error) and error cause_class (#9986)"),
+		metric.WithDescription("Workload bulk-load pre-gate candidate-precondition probe calls by outcome (may_hold, no_candidates, error) and error cause_class"),
 	); err != nil {
 		return fmt.Errorf("register ReducerWorkloadCandidateProbe counter: %w", err)
 	}

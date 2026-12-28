@@ -18,7 +18,7 @@ func registerIngestionClaimFenceInstruments(meter metric.Meter, inst *Instrument
 	var err error
 	if inst.IngestionClaimFenceRejections, err = meter.Int64Counter(
 		"eshu_dp_ingestion_claim_fence_rejections_total",
-		metric.WithDescription("Claim-plane ingestion commits refused by the cross-service commit fence (#9376), "+
+		metric.WithDescription("Claim-plane ingestion commits refused by the cross-service commit fence, "+
 			"by reason: stale_fence, not_found, fence_token, fence_claim_mismatch (terminal) or "+
 			"deadline, pin_unavailable (retryable)"),
 	); err != nil {
@@ -26,7 +26,7 @@ func registerIngestionClaimFenceInstruments(meter metric.Meter, inst *Instrument
 	}
 	if inst.IngestionCommitRepins, err = meter.Int64Counter(
 		"eshu_dp_ingestion_commit_repins_total",
-		metric.WithDescription("Claim-plane pin extensions during one ingestion commit (#9376), by outcome: "+
+		metric.WithDescription("Claim-plane pin extensions during one ingestion commit, by outcome: "+
 			"ok, stale (the commit is cancelled), error (the pre-COMMIT deadline check decides)"),
 	); err != nil {
 		return fmt.Errorf("register IngestionCommitRepins counter: %w", err)
@@ -34,7 +34,7 @@ func registerIngestionClaimFenceInstruments(meter metric.Meter, inst *Instrument
 	if inst.IngestionCommitPinSlack, err = meter.Float64Histogram(
 		"eshu_dp_ingestion_commit_pin_slack_seconds",
 		metric.WithDescription("Latest claim-plane pin deadline minus the Go clock at the pre-COMMIT check of a "+
-			"claim-plane ingestion commit (#9376); a sample below the 5 s margin is a deadline refusal"),
+			"claim-plane ingestion commit; a sample below the 5 s margin is a deadline refusal"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(ingestionCommitPinSlackBuckets...),
 	); err != nil {

@@ -26,6 +26,10 @@ func TestPublicTextStripsTrackerReferences(t *testing.T) {
 		{"inline reference", "Run the #7635 producer-activation consumer.", "Run the producer-activation consumer."},
 		{"since reference", "On by default since #11942 Stage 2B. Accepts 1.", "On by default. Accepts 1."},
 		{"ruling label", "enrichment (Arbiter Ruling 4, eshu-hq/eshu#12858).", "enrichment."},
+		{"alpha ruling label", "fails startup (ruling a9-143.1).", "fails startup."},
+		{"pr and bin codes", "guarded by flag (PR-3c) until rollout passes (BIN1) in Wave 2.", "guarded by flag until rollout passes."},
+		{"cutover shorthand", "enabled after S5 cutover.", "enabled."},
+		{"evidence trailers", "Checks files. No-Regression Evidence: docs only. No-Observability-Change: none.", "Checks files."},
 		{"loopback list stays intact", "origin (localhost, 127.0.0.1, ::1) (#4964).", "origin (localhost, 127.0.0.1, ::1)."},
 	}
 	for _, tc := range cases {
@@ -44,7 +48,7 @@ func TestPublicTextStripsTrackerReferences(t *testing.T) {
 // descriptions may keep them for maintainers; the renderer must drop them.
 func TestRenderedReferenceCarriesNoTrackerReferences(t *testing.T) {
 	t.Parallel()
-	banned := regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_&/-])(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]{3,6}\b|\barbiter\b|\bB-(?:7|12)\b|\bIfá\b|\bPR[0-9][0-9a-z-]*\b|\bS[0-9]+:|\bStage\s+[0-9]`)
+	banned := regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_&/-])(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]{3,6}\b|\barbiter\b|\bruling\s+a[0-9]|\bNo-Regression\s+Evidence:|\bNo-Observability-Change:|\bBIN[0-9]+\b|\bB-(?:7|12)\b|\bIfá\b|\bPR-?[0-9][0-9a-z-]*\b|\bS[0-9]+(?::|\s+cutover)\b|\bStage\s+[0-9]|\bWave\s+[0-9]`)
 	pages, err := Default().RenderPages()
 	if err != nil {
 		t.Fatalf("render reference pages: %v", err)

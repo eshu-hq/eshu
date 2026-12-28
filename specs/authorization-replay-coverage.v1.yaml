@@ -1,6 +1,6 @@
 # Authorization replay proof ledger.
 # HTTP/MCP route authorization handlers and scoped-route contract tests moved
-# to eshu-hq/eshu-api (#13261); authz_family surfaces are explicitly exempted
+# to eshu-hq/eshu-api; authz_family surfaces are explicitly exempted
 # at the satellite boundary in specs/replay-coverage-manifest.v1.yaml.
 version: v1
 scenarios: []

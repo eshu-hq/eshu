@@ -74,4 +74,4 @@ Each generation hashes `security_alert_target_set` into `scope_generations.paylo
 
 ## Acceptance Gates
 
-Security intelligence readiness requires passing source-fact, reducer-readiness, API/MCP scope, provider-parity, remote Compose, Kubernetes, and performance gates aggregated by `scripts/security_intelligence_release_gate.sh` ([Security Intelligence Release Gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/security-intelligence-release-gate.md)).
+Security intelligence readiness requires passing source-fact, reducer-readiness, API/MCP scope, provider-parity, remote Compose, Kubernetes, and performance gates aggregated by `scripts/security_intelligence_release_gate.sh` (Security Intelligence Release Gate).

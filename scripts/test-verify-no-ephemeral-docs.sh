@@ -236,9 +236,9 @@ assert_err_contains "vacated telemetry path review round rejected in --files mod
 pub_env_dir="$(init_repo pub-env-registry)"
 mkdir -p "${pub_env_dir}/docs/public/reference/env-registry"
 printf '# Runtime\n\n| `ESHU_EXAMPLE` | No-Regression Evidence: generated from code |\n' >"${pub_env_dir}/docs/public/reference/env-registry/runtime-and-storage.md"
-git -C "${pub_env_dir}" add . && git -C "${pub_env_dir}" commit -q -m "add generated env-registry page"
-run_case "docs/public/reference/env-registry passes" 0 "${pub_env_dir}"
-run_case "docs/public/reference/env-registry passes in --files mode" 0 "${pub_env_dir}" --files docs/public/reference/env-registry/runtime-and-storage.md
+git -C "${pub_env_dir}" add . && git -C "${pub_env_dir}" commit -q -m "add generated env-registry page with leaked evidence marker"
+run_case "docs/public/reference/env-registry with PR evidence marker rejected" 1 "${pub_env_dir}"
+run_case "docs/public/reference/env-registry with PR evidence marker rejected in --files mode" 1 "${pub_env_dir}" --files docs/public/reference/env-registry/runtime-and-storage.md
 
 # 13. Adding code-review round annotations (`review round <N>`, case-insensitive) to docs/public/**/*.md fails (RED), while generated/internal docs pass (GREEN).
 pub_rr_dir="$(init_repo pub-review-round)"
@@ -294,11 +294,47 @@ git -C "${ref_q_dir}" add . && git -C "${ref_q_dir}" commit -q -m "add qualified
 run_case "qualified tracker reference in metric catalog rejected" 1 "${ref_q_dir}"
 
 ref_ok_dir="$(init_repo metric-catalog-ref-exempt)"
-mkdir -p "${ref_ok_dir}/docs/public/reference/telemetry" "${ref_ok_dir}/docs/public/operate"
+mkdir -p "${ref_ok_dir}/docs/public/reference/telemetry" "${ref_ok_dir}/docs/public/releases" "${ref_ok_dir}/docs/public/decisions"
 printf '# Metrics\n\nSee [logs](logs.md#field-1234) for details.\n' >"${ref_ok_dir}/docs/public/reference/telemetry/metrics.md"
-printf '# Ops\n\nFixed in #7047.\n' >"${ref_ok_dir}/docs/public/operate/ops.md"
-git -C "${ref_ok_dir}" add . && git -C "${ref_ok_dir}" commit -q -m "anchor and out-of-scope reference"
-run_case "anchor in metric catalog and reference outside it pass" 0 "${ref_ok_dir}"
-run_case "anchor in metric catalog and reference outside it pass in --files mode" 0 "${ref_ok_dir}" --files docs/public/reference/telemetry/metrics.md docs/public/operate/ops.md
+printf '# Changelog\n\n- Fixed in #7047.\n' >"${ref_ok_dir}/CHANGELOG.md"
+printf '# Release v0.1.0\n\nShipped in #7047.\n' >"${ref_ok_dir}/docs/public/releases/v0.1.0.md"
+printf '# ADR 001\n\nDecided in #7047.\n' >"${ref_ok_dir}/docs/public/decisions/adr-001.md"
+git -C "${ref_ok_dir}" add . && git -C "${ref_ok_dir}" commit -q -m "anchor and allowlisted changelog/release/decision references"
+run_case "anchor and allowlisted changelog/release/decision references pass" 0 "${ref_ok_dir}"
+run_case "anchor and allowlisted changelog/release/decision references pass in --files mode" 0 "${ref_ok_dir}" --files docs/public/reference/telemetry/metrics.md CHANGELOG.md docs/public/releases/v0.1.0.md docs/public/decisions/adr-001.md
+
+# 15. Public docs (including env-registry/), root *.md (excluding CHANGELOG.md),
+#     and go/**/*.md reject raw tracker references and AI-workflow jargon.
+leak_dir="$(init_repo public-and-root-leaks)"
+mkdir -p "${leak_dir}/docs/public/reference/env-registry" "${leak_dir}/docs/public/operate"
+printf '# Env\n\nFails startup (ruling a9-143.1).\n' >"${leak_dir}/docs/public/reference/env-registry/runtime.md"
+printf '# Ops\n\nFixed in #7047 during Wave 2.\n' >"${leak_dir}/docs/public/operate/ops.md"
+printf '# Root\n\nSee https://github.com/eshu-hq/eshu/issues/9999 for details.\n' >"${leak_dir}/RELEASING.md"
+git -C "${leak_dir}" add . && git -C "${leak_dir}" commit -q -m "add leaks in env-registry, ops, and root doc"
+run_case "leaks in env-registry, public ops, and root doc rejected" 1 "${leak_dir}"
+assert_err_contains "env-registry leak named" "docs/public/reference/env-registry/runtime.md"
+assert_err_contains "ops leak named" "docs/public/operate/ops.md"
+assert_err_contains "root doc leak named" "RELEASING.md"
+run_case "leaks rejected in --files mode" 1 "${leak_dir}" --files docs/public/reference/env-registry/runtime.md docs/public/operate/ops.md RELEASING.md
+
+# 16. Column-0 tracker refs (`#12345`, `eshu-hq/eshu#12345`), 6-digit refs
+#     (`#123456`), and 1-2 digit qualified satellite refs (`eshu-hq/eshu-api#12`)
+#     must be rejected in both git-diff mode and --files mode.
+col0_dir="$(init_repo col0-and-6digit-refs)"
+mkdir -p "${col0_dir}/docs/public/operate"
+printf '# Col0 Bare\n\n#12345 tracks this.\n' >"${col0_dir}/docs/public/operate/col0-bare.md"
+printf '# Col0 Qual\n\neshu-hq/eshu#12345 tracks this.\n' >"${col0_dir}/docs/public/operate/col0-qual.md"
+printf '# Six Digit\n\nTracked in #123456.\n' >"${col0_dir}/docs/public/operate/six-digit.md"
+printf '# Short Satellite\n\nTracked in eshu-hq/eshu-api#12.\n' >"${col0_dir}/docs/public/operate/sat-short.md"
+git -C "${col0_dir}" add . && git -C "${col0_dir}" commit -q -m "add col0, 6-digit, and short satellite tracker refs"
+run_case "col0, 6-digit, and short satellite refs rejected in git-diff mode" 1 "${col0_dir}"
+assert_err_contains "col0 bare ref named" "docs/public/operate/col0-bare.md"
+assert_err_contains "col0 qualified ref named" "docs/public/operate/col0-qual.md"
+assert_err_contains "6-digit ref named" "docs/public/operate/six-digit.md"
+assert_err_contains "short satellite ref named" "docs/public/operate/sat-short.md"
+run_case "col0 bare ref rejected in --files mode" 1 "${col0_dir}" --files docs/public/operate/col0-bare.md
+run_case "col0 qualified ref rejected in --files mode" 1 "${col0_dir}" --files docs/public/operate/col0-qual.md
+run_case "6-digit ref rejected in --files mode" 1 "${col0_dir}" --files docs/public/operate/six-digit.md
+run_case "short satellite ref rejected in --files mode" 1 "${col0_dir}" --files docs/public/operate/sat-short.md
 
 printf 'test-verify-no-ephemeral-docs: all cases passed\n'

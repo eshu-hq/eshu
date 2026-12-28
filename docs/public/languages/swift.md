@@ -39,7 +39,7 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
   `source_kind` `swift_version`, first effective line). Only a plain numeric
   release such as `5.9` or `6.0.1` gets version parts; a release tag
   (`swift-5.9-RELEASE`) or a snapshot name stays an `alias` as written. Nothing
-  reads the fact yet (graph projection #8816, query tool #8817). The file holds
+  reads the fact yet (graph projection, query tool). The file holds
   a toolchain version or a snapshot name and no credentials.
 - A `Package.swift` `swift-tools-version` comment emits a second
   `runtime_declaration.version` fact (runtime `swift`, `source_kind`
@@ -60,7 +60,7 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
   dispatch, property-wrapper generated code, result-builder expansion,
   Objective-C runtime dispatch, and broad public API surfaces are named
   exactness blockers rather than hidden assumptions.
-- Swift's Real-Repo Validation grade is `real-repo-validated` (#5399), earned
+- Swift's Real-Repo Validation grade is `real-repo-validated`, earned
   by a committed, offline-reproducible dogfood artifact: `scripts/dogfood-swift.sh`
   runs the standing `TestDogfoodSwiftRealRepoSnapshot` regression test
   (`eshu-parser:swift/dogfood_real_repo_test.go`) against the committed
@@ -121,7 +121,7 @@ output byte-identical, verified by a one-time old-vs-new `0/0` symmetric-diff
 over the fixture corpus via the opt-in `SWIFT_PARSE_DUMP` harness
 (`equivalence_dump_test.go`, a manual differential — not a standing CI gate);
 standing regression protection comes from the Swift parser package tests and
-the B-12 golden snapshot (epic #4831, #4841). Contributors adding new
+the B-12 golden snapshot. Contributors adding new
 same-file semantic evidence should extend `collectSwiftFileFacts` rather than
 add another full-tree walk when the evidence has no dependency on another
 collector's completed output.

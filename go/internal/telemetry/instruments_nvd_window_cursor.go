@@ -178,7 +178,7 @@ func registerNVDCursorLag(meter metric.Meter, inst *Instruments) error {
 	var err error
 	inst.NVDCursorLagSeconds, err = meter.Float64ObservableGauge(
 		"eshu_dp_vulnerability_nvd_cursor_lag_seconds",
-		metric.WithDescription("NVD rolling-window lag in seconds per source and transport (stored head minus cursor, both server-stamped; #9877). On the feed transport the head is the feed horizon, not the server clock (#10716). Rising lag with flat clock skew means the planner or claims are behind. Process-local: max across this process's recorded positions; a series exists only while a position is recorded"),
+		metric.WithDescription("NVD rolling-window lag in seconds per source and transport (stored head minus cursor, both server-stamped). On the feed transport the head is the feed horizon, not the server clock. Rising lag with flat clock skew means the planner or claims are behind. Process-local: max across this process's recorded positions; a series exists only while a position is recorded"),
 		metric.WithFloat64Callback(func(_ context.Context, o metric.Float64Observer) error {
 			for series, lag := range inst.NVDCursorLags.LagSeconds() {
 				o.Observe(lag, metric.WithAttributes(
@@ -194,7 +194,7 @@ func registerNVDCursorLag(meter metric.Meter, inst *Instruments) error {
 	}
 	inst.NVDTimeAnomalies, err = meter.Int64Counter(
 		"eshu_dp_vulnerability_nvd_time_anomalies_total",
-		metric.WithDescription("Total NVD unreliable-time observations per source (#9877): unknown head, clock skew past the 5-minute budget, or record timestamps past head plus budget. The reason rides the span, never a label"),
+		metric.WithDescription("Total NVD unreliable-time observations per source: unknown head, clock skew past the 5-minute budget, or record timestamps past head plus budget. The reason rides the span, never a label"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDTimeAnomalies counter: %w", err)
@@ -213,19 +213,19 @@ func registerNVDWindowTransport(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.NVDWindowClaims, err = meter.Int64Counter(
 		"eshu_dp_vulnerability_nvd_window_claims_total",
-		metric.WithDescription("Total NVD window claim outcomes by transport (api, feed, unknown) and outcome (committed, refused, failed_retryable, failed_terminal; #10716). Emitted by the extension host once per claim at its final outcome: a commit, a refusal, a failed attempt, a failed commit, or a failed attempt-row write. A claim that fails before the satellite runs, or is rejected for an identity mismatch, is not counted"),
+		metric.WithDescription("Total NVD window claim outcomes by transport (api, feed, unknown) and outcome (committed, refused, failed_retryable, failed_terminal). Emitted by the extension host once per claim at its final outcome: a commit, a refusal, a failed attempt, a failed commit, or a failed attempt-row write. A claim that fails before the satellite runs, or is rejected for an identity mismatch, is not counted"),
 	); err != nil {
 		return fmt.Errorf("register NVDWindowClaims counter: %w", err)
 	}
 	if inst.NVDWindowCursorAdvances, err = meter.Int64Counter(
 		"eshu_dp_vulnerability_nvd_window_cursor_advance_total",
-		metric.WithDescription("Total committed NVD windows by transport and cursor verdict (#10716): advanced means the commit transaction armed the cursor compare-and-advance, held means the facts committed and the satellite's verdict held the cursor"),
+		metric.WithDescription("Total committed NVD windows by transport and cursor verdict: advanced means the commit transaction armed the cursor compare-and-advance, held means the facts committed and the satellite's verdict held the cursor"),
 	); err != nil {
 		return fmt.Errorf("register NVDWindowCursorAdvances counter: %w", err)
 	}
 	if inst.NVDWindowClaimDuration, err = meter.Float64Histogram(
 		"eshu_dp_vulnerability_nvd_window_claim_duration_seconds",
-		metric.WithDescription("Wall time of one NVD window claim on the extension host, claim start to commit or failure, by transport and outcome (#10716)"),
+		metric.WithDescription("Wall time of one NVD window claim on the extension host, claim start to commit or failure, by transport and outcome"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(1, 2.5, 5, 10, 30, 60, 120, 300, 600, 900),
 	); err != nil {
@@ -234,7 +234,7 @@ func registerNVDWindowTransport(meter metric.Meter, inst *Instruments) error {
 	inst.NVDFeedAges = NewNVDFeedAgeTracker(nil)
 	if inst.NVDFeedAgeSeconds, err = meter.Float64ObservableGauge(
 		"eshu_dp_vulnerability_nvd_feed_age_seconds",
-		metric.WithDescription("Age in seconds of the newest NVD 2.0 feed meta time the satellite stamped on a completed window claim, now minus that time, per source (#10716). The host records the stamp from any served window, so a feed NVD stopped regenerating reads older at every scrape instead of freezing at the last claim. A time ahead of the host clock is clamped to now. Computed at scrape time. Process-local: a series exists only after a feed time was recorded in this process"),
+		metric.WithDescription("Age in seconds of the newest NVD 2.0 feed meta time the satellite stamped on a completed window claim, now minus that time, per source. The host records the stamp from any served window, so a feed NVD stopped regenerating reads older at every scrape instead of freezing at the last claim. A time ahead of the host clock is clamped to now. Computed at scrape time. Process-local: a series exists only after a feed time was recorded in this process"),
 		metric.WithUnit("s"),
 		metric.WithFloat64Callback(func(_ context.Context, o metric.Float64Observer) error {
 			for source, age := range inst.NVDFeedAges.AgeSecondsBySource() {
@@ -247,25 +247,25 @@ func registerNVDWindowTransport(meter metric.Meter, inst *Instruments) error {
 	}
 	if inst.NVDFeedGuardTrips, err = meter.Int64Counter(
 		"eshu_dp_vulnerability_nvd_feed_guard_trips_total",
-		metric.WithDescription("Total NVD feed guard trips by closed failure class (nvd_feed_year_stale, nvd_feed_group_oversize, nvd_feed_probe_failed, other; #10716). Each trip routed its window to the API walk, so any value above zero is worth a look"),
+		metric.WithDescription("Total NVD feed guard trips by closed failure class (nvd_feed_year_stale, nvd_feed_group_oversize, nvd_feed_probe_failed, other). Each trip routed its window to the API walk, so any value above zero is worth a look"),
 	); err != nil {
 		return fmt.Errorf("register NVDFeedGuardTrips counter: %w", err)
 	}
 	if inst.NVDFeedDeadlineShort, err = meter.Int64Counter(
 		"eshu_dp_vulnerability_nvd_feed_deadline_short_total",
-		metric.WithDescription("Total NVD window claims routed to the API walk because under 150 seconds of claim deadline remained for the feed path (#10716)"),
+		metric.WithDescription("Total NVD window claims routed to the API walk because under 150 seconds of claim deadline remained for the feed path"),
 	); err != nil {
 		return fmt.Errorf("register NVDFeedDeadlineShort counter: %w", err)
 	}
 	if inst.NVDFeedSHA256Mismatch, err = meter.Int64Counter(
 		"eshu_dp_vulnerability_nvd_feed_sha256_mismatch_total",
-		metric.WithDescription("Total NVD claims that failed retryable because the feed body served for a selected window did not match the digest in its feed meta file (#10716). A mismatch while only probing the feed counts as a probe-failed guard trip instead"),
+		metric.WithDescription("Total NVD claims that failed retryable because the feed body served for a selected window did not match the digest in its feed meta file. A mismatch while only probing the feed counts as a probe-failed guard trip instead"),
 	); err != nil {
 		return fmt.Errorf("register NVDFeedSHA256Mismatch counter: %w", err)
 	}
 	if inst.NVDFeedMetaUnavailable, err = meter.Int64Counter(
 		"eshu_dp_vulnerability_nvd_feed_meta_unavailable_total",
-		metric.WithDescription("Total NVD window claims that found the feed meta file missing or failing and ran the API walk instead (#10716). A sustained rate means the feed is gone"),
+		metric.WithDescription("Total NVD window claims that found the feed meta file missing or failing and ran the API walk instead. A sustained rate means the feed is gone"),
 	); err != nil {
 		return fmt.Errorf("register NVDFeedMetaUnavailable counter: %w", err)
 	}

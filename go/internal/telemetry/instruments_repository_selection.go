@@ -93,43 +93,43 @@ func registerRepositorySelection(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.RepositorySelectionEvaluations, err = meter.Int64Counter(
 		"eshu_dp_collector_repository_selection_evaluations_total",
-		metric.WithDescription("Git collector repository selection evaluations by collector_kind, selector_kind (github_org, explicit, gitlab_group), and outcome (evaluated, listing_truncated, guard_tripped, store_error) (#7625, #7765)"),
+		metric.WithDescription("Git collector repository selection evaluations by collector_kind, selector_kind (github_org, explicit, gitlab_group), and outcome (evaluated, listing_truncated, guard_tripped, store_error)"),
 	); err != nil {
 		return fmt.Errorf("register RepositorySelectionEvaluations counter: %w", err)
 	}
 	if inst.RepositorySelectionScopes, err = meter.Int64Gauge(
 		"eshu_dp_collector_repository_selection_scopes",
-		metric.WithDescription("Known repository scopes of the evaluating githubOrg or gitlabGroup selector by collector_kind and state (selected, not_listed_pending, not_listed, archived_excluded, rule_excluded), sampled after each evaluated cycle (#7625, #7765)"),
+		metric.WithDescription("Known repository scopes of the evaluating githubOrg or gitlabGroup selector by collector_kind and state (selected, not_listed_pending, not_listed, archived_excluded, rule_excluded), sampled after each evaluated cycle"),
 	); err != nil {
 		return fmt.Errorf("register RepositorySelectionScopes gauge: %w", err)
 	}
 	if inst.RepositorySelectionProbe, err = meter.Int64Counter(
 		"eshu_dp_collector_repository_selection_probe_total",
-		metric.WithDescription("Git collector upstream classification probe answers by collector_kind and outcome (transferred, renamed, still_present, not_found_or_inaccessible, kept_prior); kept_prior means the probe was inconclusive and the prior verdict stands (#8454)"),
+		metric.WithDescription("Git collector upstream classification probe answers by collector_kind and outcome (transferred, renamed, still_present, not_found_or_inaccessible, kept_prior); kept_prior means the probe was inconclusive and the prior verdict stands"),
 	); err != nil {
 		return fmt.Errorf("register RepositorySelectionProbe counter: %w", err)
 	}
 	if inst.RepositorySelectionClassifications, err = meter.Int64Gauge(
 		"eshu_dp_collector_repository_selection_classifications",
-		metric.WithDescription("Confirmed not_listed repository scopes of the probing githubOrg selector by collector_kind and classification (transferred, renamed, still_present, not_found_or_inaccessible, unclassified), sampled after each evaluated cycle that probed (#8454)"),
+		metric.WithDescription("Confirmed not_listed repository scopes of the probing githubOrg selector by collector_kind and classification (transferred, renamed, still_present, not_found_or_inaccessible, unclassified), sampled after each evaluated cycle that probed"),
 	); err != nil {
 		return fmt.Errorf("register RepositorySelectionClassifications gauge: %w", err)
 	}
 	if inst.RepositoryListingRequests, err = meter.Int64Counter(
 		"eshu_dp_collector_repository_listing_requests_total",
-		metric.WithDescription("Git collector repository listing requests by collector_kind, provider (gitlab), and outcome (success, retried, rate_limited, http_error, transport_error, decode_error) (#7765)"),
+		metric.WithDescription("Git collector repository listing requests by collector_kind, provider (gitlab), and outcome (success, retried, rate_limited, http_error, transport_error, decode_error)"),
 	); err != nil {
 		return fmt.Errorf("register RepositoryListingRequests counter: %w", err)
 	}
 	if inst.RepositorySelectionObservationsDeleted, err = meter.Int64Counter(
 		"eshu_dp_collector_repository_selection_observations_deleted_total",
-		metric.WithDescription("Expired repository_selection_observations rows deleted by the git collector's sweep, by collector_kind; a row is deleted only after its liveness window plus the expired-observation grace, and a not_listed row only once its selector's cycle marker is older than that too (#7774, #7840)"),
+		metric.WithDescription("Expired repository_selection_observations rows deleted by the git collector's sweep, by collector_kind; a row is deleted only after its liveness window plus the expired-observation grace, and a not_listed row only once its selector's cycle marker is older than that too"),
 	); err != nil {
 		return fmt.Errorf("register RepositorySelectionObservationsDeleted counter: %w", err)
 	}
 	if inst.RepositorySelectionNotListedReclaimed, err = meter.Int64Counter(
 		"eshu_dp_collector_repository_selection_not_listed_reclaimed_total",
-		metric.WithDescription("Abandoned selectors' not_listed repository_selection_observations rows reclaimed by the git collector's sweep, by collector_kind; a subset of eshu_dp_collector_repository_selection_observations_deleted_total, counted when the selector's cycle marker is missing or older than the row's liveness window plus the expired-observation grace (#7840)"),
+		metric.WithDescription("Abandoned selectors' not_listed repository_selection_observations rows reclaimed by the git collector's sweep, by collector_kind; a subset of eshu_dp_collector_repository_selection_observations_deleted_total, counted when the selector's cycle marker is missing or older than the row's liveness window plus the expired-observation grace"),
 	); err != nil {
 		return fmt.Errorf("register RepositorySelectionNotListedReclaimed counter: %w", err)
 	}

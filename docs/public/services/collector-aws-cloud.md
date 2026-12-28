@@ -33,17 +33,19 @@ truth, or infer service ownership.
 6. Confirm scanner status and commit status before debugging reducer or query
    results.
 
-```text
-ESHU_COLLECTOR_INSTANCES_JSON
-  -> select aws instance
-  -> claim workflow item
-  -> parse account/region/service target
-  -> authorize target scope
-  -> acquire credentials
-  -> run scanner
-  -> commit reported source facts
-  -> write scanner and commit status
-  -> heartbeat/release claim
+```mermaid
+flowchart LR
+  subgraph Control["Claim & Scope Check"]
+    Coord["Workflow Coordinator\n(account, region, service)"] --> Claim["AWS Collector Satellite\nauthorize target scope"]
+  end
+  subgraph Auth["Read-Only Provider Boundary"]
+    IAM["Ambient Workload Identity\n(IRSA / Instance Role)"] --> Scan["Metadata-Only AWS Scanner\nread-only APIs"]
+  end
+  subgraph Storage["Eshu Facts Boundary (No Graph Write)"]
+    Redact["Redaction Filter\nstrip secrets & tokens"] --> PG[("PostgreSQL\nreported facts + status")]
+  end
+  Claim --> IAM
+  Scan --> Redact
 ```
 
 Facts are reported evidence. Reducer domains decide whether AWS observations

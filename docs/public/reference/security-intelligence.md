@@ -555,4 +555,4 @@ User-facing references for individual supply-chain surfaces:
 - [Standalone Vulnerability Scanner Boundary](standalone-vulnerability-scanner-boundary.md) — scanner boundary, confidence matrix, and read contract (what is admitted, refused, or partial).
 - [Secrets and IAM Posture Collector Contract](secrets-iam-posture-collector-contract.md) — Vault live permissions and redacted hardcoded-secret investigation.
 - [SARIF Export](standalone-vulnerability-scanner-boundary.md#sarif-export-and-cli-scanner-contract) — SARIF v2.1.0 finding export and CLI contract.
-- [Value-Flow Emission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md) — the `ESHU_EMIT_DATAFLOW` gate.
+- Value-Flow Emission — the `ESHU_EMIT_DATAFLOW` gate.

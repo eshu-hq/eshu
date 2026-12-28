@@ -25,7 +25,7 @@ func registerWorkflowClaimStatsInstruments(meter metric.Meter, inst *Instruments
 	var err error
 	if inst.WorkflowWorkItemsStatsAnalyze, err = meter.Int64Counter(
 		"eshu_dp_workflow_work_items_stats_analyze_total",
-		metric.WithDescription("Post-admission ANALYZE (SKIP_LOCKED) on workflow_work_items by admission site (enqueue, guarded, scanner) and outcome (analyzed, skipped, failed) (#9871)"),
+		metric.WithDescription("Post-admission ANALYZE (SKIP_LOCKED) on workflow_work_items by admission site (enqueue, guarded, scanner) and outcome (analyzed, skipped, failed)"),
 	); err != nil {
 		return fmt.Errorf("register WorkflowWorkItemsStatsAnalyze counter: %w", err)
 	}

@@ -9,12 +9,11 @@ landing: true
 
 # Build an evidence graph for your engineering organization
 
-Eshu turns your repositories, infrastructure, dependencies, documentation,
-incidents, and runtime signals into one self-hosted context graph. Engineers
-ask in the Console, CLI, or HTTP API; AI assistants ask over MCP. Every answer
-carries a wire-level `truth.level` (`exact`, `derived`, `partial`, or
-`fallback`), reports `missing_evidence` when required data is absent, or refuses
-with `unsupported_capability` when the active profile cannot answer accurately.
+Eshu links your code, infrastructure, dependencies, documentation, and
+incidents into one self-hosted graph. Engineers query it from the Console, CLI,
+or HTTP API, and AI assistants connect over MCP. Every answer cites its source
+files and carries a confidence label — when required data is missing or
+disabled, Eshu tells you instead of guessing.
 
 [Demo mode (zero credentials)](getting-started/first-five-questions.md){ .md-button .md-button--primary }
 [First successful run](getting-started/first-successful-run.md){ .md-button }
@@ -22,11 +21,9 @@ with `unsupported_capability` when the active profile cannot answer accurately.
 
 ## How teams adopt Eshu
 
-```mermaid
-flowchart LR
-  Step1["1. Try the demo\n(eshu demo up, zero credentials)"] --> Step2["2. Connect your stack\n(Docker Compose or Helm)"]
-  Step2 --> Step3["3. Wire AI assistants\n(eshu mcp setup)"]
-```
+1. **Try the demo** — run `eshu demo up` on synthetic data with zero credentials.
+2. **Connect your stack** — deploy with Docker Compose or Kubernetes Helm (`eshu-deploy`).
+3. **Wire AI assistants** — run `eshu mcp setup` for Claude, Codex, Cursor, VS Code, or Antigravity.
 
 ## Choose your path
 
@@ -71,6 +68,7 @@ flowchart LR
     your organization without installing anything first.
 
     - [Why Eshu & engineering leaders](why-eshu.md)
+    - [Security & data boundary (CISO brief)](operate/security-and-data-boundary.md)
     - [Start here](start-here.md) · [Use cases](why-eshu.md#real-world-use-cases)
     - [How Eshu works](concepts/how-it-works.md) · [System architecture](architecture.md)
     - [Reference contracts](reference/index.md) · [Roadmap](roadmap.md)

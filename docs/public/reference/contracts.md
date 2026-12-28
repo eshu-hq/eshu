@@ -20,8 +20,8 @@ collector, reducer, query, API, MCP, or generated-reference boundaries.
 | Fact shape, versioning, and reducer guarantees | [Fact Envelope Reference](fact-envelope-reference.md) and [Fact Schema Versioning](fact-schema-versioning.md) |
 | API and MCP contracts | [HTTP API](http-api.md), [MCP Reference](mcp-reference.md), and [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md) |
 | Environment source of truth | [Environment Variables and Configuration](environment-variables.md) and [Environment Variable Registry](env-registry.md) |
-| Documentation IA metadata | [Docs Catalog Metadata](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/docs-catalog.md) |
-| Collector contracts | [Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md), [Multi-Cloud Runtime Collector Contract](multi-cloud-collector-contract.md), and provider-specific collector contracts |
+| Documentation IA metadata | Docs Catalog Metadata |
+| Collector contracts | Collector Repository Migration Policy, [Multi-Cloud Runtime Collector Contract](multi-cloud-collector-contract.md), and provider-specific collector contracts |
 | Evidence and answer contracts | [First-Run Evidence, Bundles, and Citation Handles](first-run-evidence.md) and [Answer Packet Contract](answer-packets.md) |
 
 ## Placement

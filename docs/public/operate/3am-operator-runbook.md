@@ -39,7 +39,7 @@ reported `truth.freshness.state = stale`.
   reports pending projection work. Each observed cause carries a bounded
   `next_check` drilldown.
 - **Metric:** `eshu_runtime_queue_oldest_outstanding_age_seconds` and
-  `eshu_dp_queue_oldest_age_seconds` show how far behind projection is, counting each fact work item from `COALESCE(reopened_at, created_at)` (an item restarts at the reopen whenever it becomes outstanding again: a reducer reopen from `succeeded`, a dead-letter or failed replay, the poison sweep, or a projector re-drive, #9320; a re-driven claim whose lease expired keeps its earlier age).
+  `eshu_dp_queue_oldest_age_seconds` show how far behind projection is, counting each fact work item from `COALESCE(reopened_at, created_at)` (an item restarts at the reopen whenever it becomes outstanding again: a reducer reopen from `succeeded`, a dead-letter or failed replay, the poison sweep, or a projector re-drive, a re-driven claim whose lease expired keeps its earlier age).
 - **Trace / log field:** pivot on `generation_id` and `domain` from the
   freshness `recent_transitions` rows to the `projector.run` and `reducer.run`
   spans for the lagging scope; `pipeline_phase` separates `projection` from
@@ -74,7 +74,7 @@ reported `truth.freshness.state = stale`.
   `query_failed` (a store error), or `canceled` (the caller left; not
   counted). `no_authorized_repositories` is a scoped token with no grants; fix
   its grants. An `org_repository_*` reason or
-  `provider_open_alert_page_limit_reached` (#8943) means the collector is
+  `provider_open_alert_page_limit_reached` means the collector is
   healthy but did not read that repository of an `org` target in full, so the
   empty answer is `target_incomplete`, `derived`, and `fresh`: key on
   `coverage.state`, not freshness. `org_repository_fanout_cap_reached` is a
@@ -84,7 +84,7 @@ reported `truth.freshness.state = stale`.
   of one target, or the collector logged `security_alert.org_fanout_over_cap`
   at startup, split the target into org targets of at most 100 same-org
   repositories with disjoint allowlists and distinct `scope_id` values, or use
-  `repository`-scope targets (#9019 tracks doing it automatically). `org_repository_read_rate_limited` is a
+  `repository`-scope targets (tracks doing it automatically). `org_repository_read_rate_limited` is a
   rate limit that stopped the fan-out: wait for the limit to reset or raise the
   credential's budget. `org_repository_alerts_disabled` means Dependabot alerts
   are off for the repository: enable them. `org_repository_read_failed` and
@@ -155,7 +155,7 @@ is waiting by design. The repository has alert facts and owned dependency
 evidence, but the package has no impact finding yet. Two failure classes mark
 the wait, and they differ in what the wait costs:
 
-- `security_alert_reconciliation_impact_not_ready` (#8827): the
+- `security_alert_reconciliation_impact_not_ready`: the
   `supply_chain_impact` work of the same scope and generation is still pending,
   retrying, claimed, or running. This wait is free: the queue keeps
   `attempt_count`, so the reconciliation can wait through any number of
@@ -315,7 +315,7 @@ Dead-letter counts are rising in the operator read model
     accepted or refused replay records an `admin_recovery_action` governance audit
     event carrying no secret values. See
     [Safe Replay Workflow](../reference/http-api/status-admin.md#safe-replay-workflow).
-- **Own-gate dead letters (#7597):** a `deployable_unit_correlation` or
+- **Own-gate dead letters:** a `deployable_unit_correlation` or
   `workload_materialization` dead letter in `*_producer_dead_lettered` or
   `*_producer_missing` waits on its scope generation's `deployment_mapping`
   producer. Replay or fix the producer first; its activation reopens these
@@ -343,7 +343,7 @@ Queries are slow or erroring while the queue looks healthy.
 - **Safe remediation:** confirm the backend's own health and headroom before
   touching Eshu. Do not raise worker or batch defaults to compensate for a slow
   backend; that moves contention, it does not remove it. See
-  [Cypher Performance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cypher-performance.md).
+  Cypher Performance.
 
 ## Symptom: missing proof
 
@@ -368,7 +368,7 @@ A release gate or audit needs a proof artifact that is not present.
 `package_registry_identity_keys` or `security_alert_reconciliation_keys`
 grows while retention prunes facts.
 
-- **Census:** since #7420 no foreign key removes these rows with their facts;
+- **Census:** no foreign key removes these rows with their facts;
   retention deletes them explicitly. Run the read-only census below
   (`OrphanCensusSQL` in `go/internal/storage/postgres/facts/keys/census.go`):
   one row per table, scope and generation with orphan key rows, nothing on a healthy
@@ -380,7 +380,7 @@ grows while retention prunes facts.
   from its pre-count` names a pruned batch whose key delete removed more or
   fewer rows than the batch counted (`fact_key_rows_pruned`, `fact_key_rows_counted`).
   The pre-count joins keys to their facts, so extra deleted rows were orphans; rerun the census.
-- **Rollout check:** if one release carries both #7420 changes (the explicit
+- **Rollout check:** if one release carries both changes (the explicit
   key deletes and migrations 188 to 190), a retention pod from the older image
   that still runs after `db-migrate` prunes generations without deleting their
   keys. Run the census once the rollout completes.
@@ -455,15 +455,15 @@ SELECT (SELECT count(*) FROM relationship) AS relationship_reference_candidate_k
 
 `eshu_search_index_terms` or `eshu_search_index_documents` grows while retention holds superseded generations for the fact-history window. Readers join the scope's active generation, so a superseded generation's index rows are read-invisible; they are derived from facts the hold keeps anyway.
 
-- **Census:** run the attribution query (#7932) on a replica with the deployed settings to confirm the bytes sit in superseded generations' index rows rather than live bloat.
-- **Flag:** `ESHU_GENERATION_RETENTION_SEARCH_INDEX_SUPERSEDED_SWEEP_ENABLED` (bool, default `false`). With the switch off the sweep issues no SQL. Enablement is HELD until primary dead-tuple/bloat measurements for the terms and documents families are attached to #8231 — do not enable on row-count estimates alone.
+- **Census:** run the attribution query on a replica with the deployed settings to confirm the bytes sit in superseded generations' index rows rather than live bloat.
+- **Flag:** `ESHU_GENERATION_RETENTION_SEARCH_INDEX_SUPERSEDED_SWEEP_ENABLED` (bool, default `false`). With the switch off the sweep issues no SQL. Enablement is HELD until primary dead-tuple/bloat measurements for the terms and documents families are attached to — do not enable on row-count estimates alone.
 - **Metric:** `eshu_dp_search_index_superseded_rows_swept_total{table}` moves per swept table while the sweep drains the backlog; phases `census_search_index_superseded` and `sweep_search_index_superseded` on `eshu_dp_generation_retention_phase_duration_seconds` time the listing and the batches.
 - **Log:** one `generation retention search index superseded batch committed` line per committed batch (`scope_id`, `generation_id`, `table`, `batch_rows_deleted`); the per-run `generation retention search index superseded sweep completed` line carries `candidates`, `rows_swept`, `batches`, and `unswept_generations`. A backlog that does not fall across runs with rising `unswept_generations` means batches keep finding their generations ineligible — check the per-generation `... superseded generation swept` outcome (`ineligible` with live work or a moved active pointer; the sweep never touches those).
 - **Safe remediation:** none needed for correctness — answers stay correct while the rows sit there; the cost is storage. To stop a running sweep, unset the flag and roll the reducer; committed batches stay deleted and later passes list nothing new. To restore a swept generation's index, re-run its search-document projection from the held facts (rebuild on demand, never eager). See [Generation Retention Search Index Pre-Delete](../reference/telemetry/generation-retention-search-index.md#search-index-pre-delete-superseded-sweep-census-and-online-reindex).
 
 ## Symptom: relationship tables keep growing
 
-`relationship_evidence_facts`, `relationship_candidates`, `resolved_relationships` or `relationship_generations` grow with every re-index. Retention removes a generation's rows once no scope generation, active generation row or scope pointer names it (#10823). Deletes are on: `ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ENABLED` defaults to `true` and the census always runs.
+`relationship_evidence_facts`, `relationship_candidates`, `resolved_relationships` or `relationship_generations` grow with every re-index. Retention removes a generation's rows once no scope generation, active generation row or scope pointer names it. Deletes are on: `ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ENABLED` defaults to `true` and the census always runs.
 
 - **Census:** `eshu_dp_relationship_retention_orphan_generations{table}` (saturates at 5,000). Take exact counts, estimate WAL (orphan rows x 1.7 KB; replicas split the drain, so they raise the rate, not the total; measured 0.34 KB per row when a generation's rows sit together, and up to 4.3 KB right after a checkpoint, a figure from before each delete took a row lock, which adds about 55 B per row) and lower `..._ROW_CAP` if the drain rate is too high.
 - **Deadlock check:** read `pg_stat_database.deadlocks` before and after a drain; the delta must be 0. The sweep never waits for a row lock, so it is no link in a row-lock cycle with a purge; a non-zero delta points at some other statement.
@@ -472,7 +472,7 @@ SELECT (SELECT count(*) FROM relationship) AS relationship_reference_candidate_k
 
 ## Symptom: container-image support tables keep growing
 
-`container_image_identity_support_sets` and `container_image_identity_supports` retain superseded sets outside `active_set_id`, `last_set_id`, and the 1h grace window (#12152). Deletes default off: `ESHU_RETENTION_CONTAINER_IMAGE_SUPPORT_DELETES_ENABLED=false` runs only the read-only census.
+`container_image_identity_support_sets` and `container_image_identity_supports` retain superseded sets outside `active_set_id`, `last_set_id`, and the 1h grace window. Deletes default off: `ESHU_RETENTION_CONTAINER_IMAGE_SUPPORT_DELETES_ENABLED=false` runs only the read-only census.
 
 - **Census & progress:** watch `eshu_dp_retention_container_image_support_unreferenced_sets` (current eligible set backlog), `eshu_dp_retention_container_image_support_rows_swept_total{table}`, and `eshu_dp_retention_container_image_support_capped_total` (capped passes accelerate cadence to `pollInterval/6` unless `lock_timeout` occurred).
 - **Contention & deadlocks:** inspect `eshu_dp_retention_container_image_support_sets_skipped_total{reason}` (`lock_busy` from `FOR UPDATE SKIP LOCKED` or `lock_timeout` from the 500ms `lock_timeout` guard) and `eshu_dp_generation_retention_failures_total{reason="container_image_support_sweep"}`. Verify `pg_stat_database.deadlocks` delta stays `0`; a persistent `lock_timeout` streak points to long-running concurrent writers on `container_image_identity_support_sets`.

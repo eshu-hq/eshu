@@ -198,78 +198,18 @@ downgrading the answer.
 
 ## See how the repositories fit together
 
-Eshu ships from 33 repositories: 30 that make up the product and three
-tooling and experimental ones. This core holds the parsers, fact store,
+Eshu ships from 34 product repositories (35 active public repositories
+including `.github`). This core repository holds the pure-Go fact store,
 projector, reducer, headless `eshu-core-api`, the Console source
-(`apps/console`), and docs. `eshu-api` owns the HTTP query, auth, Ask
-Eshu, and canonical OpenAPI surface.
+(`apps/console`), and docs. Tree-sitter parsing and Git repository snapshotting
+run out-of-tree in `eshu-parser` and `eshu-collector-git`, and `eshu-api` owns
+the HTTP query, auth, Ask Eshu, and canonical OpenAPI surface.
 
-```mermaid
-flowchart TB
-  subgraph Core["Core"]
-    eshu["eshu: parsers, facts, reducer, projector, eshu-core-api, docs"]
-  end
-  subgraph Satellites["Required satellites"]
-    api["eshu-api"]
-    mcp["eshu-mcp"]
-    cli["eshu-cli"]
-    sdk["eshu-sdk"]
-    deploy["eshu-deploy"]
-  end
-  subgraph Platform["Platform services"]
-    ingester["eshu-ingester (skeleton)"]
-    webhook["eshu-webhook"]
-    workflow["eshu-workflow"]
-    scanner["eshu-scanner-worker"]
-    exthost["eshu-extension-host"]
-  end
-  subgraph Collectors["Optional collectors (19)"]
-    subgraph CloudInfra["Cloud and infrastructure"]
-      aws["aws-cloud"]
-      azure["azure-cloud"]
-      gcp["gcp-cloud"]
-      k8s["kubernetes-live"]
-      tfstate["terraform-state"]
-      vault["vault-live"]
-    end
-    subgraph CodeSec["Code, CI, and supply-chain security"]
-      cicd["cicd-run"]
-      oci["oci-registry"]
-      pkg["package-registry"]
-      sbom["sbom-attestation"]
-      vuln["vulnerability-intelligence"]
-      alerts["security-alerts"]
-    end
-    subgraph ObsOps["Observability, operations, and knowledge"]
-      grafana["grafana"]
-      prom["prometheus-mimir"]
-      loki["loki"]
-      tempo["tempo"]
-      pagerduty["pagerduty"]
-      jira["jira"]
-      confluence["confluence"]
-    end
-  end
-  subgraph Tooling["Tooling and experimental"]
-    agentkit["eshu-agent-kit"]
-    automations["eshu-automations"]
-    cloudflare["eshu-collector-cloudflare"]
-  end
-  Collectors -->|"facts"| eshu
-  Platform -->|"facts and work"| eshu
-  api -->|"reads Postgres and Neo4j"| eshu
-  mcp -->|"HTTP"| api
-  cli -->|"HTTP"| api
-  sdk -.->|"shared contracts"| Collectors
-  deploy -.->|"Helm and Compose"| eshu
-  automations -.->|"REST and MCP"| api
-```
-
-Collector boxes drop the `eshu-collector-` prefix. Collectors observe one
-outside system each and emit facts; none of them writes the graph. The
-repository map in the project root, `REPOSITORIES.md`, gives one line per
-repository, and [Collector and reducer readiness](reference/collector-reducer-readiness.md)
-says which collector families are ready to enable.
+Collectors observe one outside system each and emit facts; none of them writes
+the graph. See the root `REPOSITORIES.md` for the grouped repository-family
+diagram and one-line summary of every repository, and
+[Collector and reducer readiness](reference/collector-reducer-readiness.md) for
+which collector families are ready to enable.
 
 ## Keep backend differences behind the seam
 
@@ -361,8 +301,8 @@ Maintainer implementation details live in `go/cmd/ingester/README.md`,
 | Service workflows and operator checkpoints | [Service workflows and operator checkpoints](#service-workflows-and-operator-checkpoints) |
 | Status, readiness, and failure surfaces | [Runtime admin API](reference/health-readiness.md#mounted-runtime-admin-endpoints) |
 | Metrics, traces, logs, and correlation | [Telemetry](reference/telemetry/index.md) |
-| Backend operation and compatibility | [Graph backend operations](reference/graph-backend-operations.md) and [backend conformance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/backend-conformance.md) |
-| Profile capabilities and truth levels | [Capability conformance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md) and [truth labels](reference/truth-label-protocol.md) |
+| Backend operation and compatibility | [Graph backend operations](reference/graph-backend-operations.md) and backend conformance |
+| Profile capabilities and truth levels | Capability conformance and [truth labels](reference/truth-label-protocol.md) |
 | Supported versions and format boundaries | [Supported Versions And Boundaries](reference/supported-versions-and-boundaries.md) |
 | Collector and reducer readiness | [Collector and reducer readiness](reference/collector-reducer-readiness.md) |
 | Fact and plugin contracts | [Fact schema versioning](reference/fact-schema-versioning.md) and [plugin trust](reference/plugin-trust-model.md) |

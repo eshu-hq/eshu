@@ -51,7 +51,7 @@ func registerOwnGateWakeInstruments(meter metric.Meter, inst *Instruments) error
 	var err error
 	if inst.ReducerOwnGateWake, err = meter.Int64Counter(
 		"eshu_dp_reducer_own_gate_wake_total",
-		metric.WithDescription("Own-gate consumer wake statements by site (activation: inside a relationship-generation activation; fail: after a consumer's own counting dead letter) and outcome (reopened, noop, error) (#7597)"),
+		metric.WithDescription("Own-gate consumer wake statements by site (activation: inside a relationship-generation activation; fail: after a consumer's own counting dead letter) and outcome (reopened, noop, error)"),
 	); err != nil {
 		return fmt.Errorf("register ReducerOwnGateWake counter: %w", err)
 	}

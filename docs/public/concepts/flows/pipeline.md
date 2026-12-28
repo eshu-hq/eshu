@@ -59,30 +59,33 @@ flowchart TB
 Every waiting line in the reducer path lives here (for the drain-loop chart,
 see `go/internal/reducer/queue-and-runners.md`).
 
+### Claim, lease, and retry lifecycle
+
 ```mermaid
-flowchart TB
-  Proj["Projector enqueues\npending, no lease"] --> Adm{"Admission gate\ndepth < high-water mark?"}
-  Adm -->|no: 5m wait, retry| Proj
-  Adm -->|yes| RQ["Reducer queue\nfact_work_items"]
-  RQ --> Claim["Claim\nSKIP LOCKED + recheck:\nreadiness, generation fence,\nconflict domain, visibility"]
-  Claim --> Lease["Lease triple\nowner + expiry + attempt\nheartbeat renews"]
+flowchart LR
+  Proj["Projector enqueue"] --> Adm{"Admission gate\nunder high-water?"}
+  Adm -->|"no: 5m wait"| Proj
+  Adm -->|"yes"| RQ["fact_work_items\npending / retrying"]
+  RQ -->|"SKIP LOCKED + fences"| Lease["Claim + heartbeat lease"]
   Lease --> Exec["Execute handler"]
-  Exec --> Ack["Ack variants\nper-domain completion events"]
-  Ack --> XScope["Cross-scope completion\ncross_scope_completion_events"]
-  XScope --> RQ
-  Exec --> SPI["Shared projection\nshared_projection_intents"]
-  Exec --> WinQ["Winners dirty queue\ndirty_staging -> dirty_log"]
-  Exec --> AssetQ["Asset dirty triggers\nsupply_chain_impact_asset_dirty_triggers\nSKIP LOCKED + lease + version CAS"]
-  AssetQ -->|"ReopenHolderDetailed"| RQ
-  Exec --> Retry{"Retryable\n+ budget left?"}
-  Retry -->|yes| Wait["Waiting set-aside (reducer_waiting_items)\nor timer backoff (retrying)"]
+  Exec -->|"done"| Ack["Ack & publish phase"]
+  Exec -->|"retryable"| Wait["Waiting / backoff"]
   Wait --> RQ
-  Retry -->|no| DL["Dead letter\ntriage metadata"]
-  Sweep["Generation sweep\nold rows to superseded"]
-  Reopen["Maintenance reopen\none transaction + breaker"]
-  Reopen -->|reopen| RQ
-  Reopen -->|park| Stay["Stay succeeded\nnext pass re-lists"]
-  WC["Control-plane queue\nworkflow_work_items\nseparate table + lifecycle"]
+  Exec -->|"exhausted"| DL["Dead letter"]
+```
+
+### Downstream fan-out and maintenance reopen
+
+```mermaid
+flowchart LR
+  Exec["Completed handler"] --> XScope["Cross-scope completion"]
+  Exec --> SPI["Shared projection intents"]
+  Exec --> WinQ["Winners dirty queue"]
+  Exec --> AssetQ["Asset dirty triggers"]
+  XScope --> RQ["fact_work_items"]
+  AssetQ --> RQ
+  Reopen["Maintenance reopen / sweep"] --> RQ
+  WC["Control-plane queue\nworkflow_work_items"] -.->|"collector claims"| RQ
 ```
 
 ### Main reducer queue (`fact_work_items`)
@@ -205,26 +208,27 @@ consult [Troubleshooting](../../operate/troubleshooting.md) or
 This is the deepest reducer path: vulnerability and SBOM evidence becomes
 per-scope findings, winners, advisory groups, and holder/asset re-evaluations.
 
+### Evaluation and projection path
+
 ```mermaid
-flowchart TB
-  Intent["Reducer intent claimed\nsupply_chain_impact handler"] --> Gates["Pre-load gates\nmanifest marker, SBOM wait,\nproducer floor"]
-  Gates --> Load["Evidence load\nown scope, repo, manifest,\nSSM host cross-scope, reachability"]
-  Load -.->|"ListSSMHostFactEnvelopes"| AWS["AWS SSM host\nplatform + app rows"]
-  Load --> Scope["Scoped recompute\nfast path or full fallback"]
-  Scope --> Build["Build + suppress\nfindings, one suppression index"]
-  Build --> Tx["Write transaction\nlock, diff, fence, upsert supports"]
-  Tx --> Guard["Write-on-change guard\ndigest + evidence-set check"]
-  Guard -->|"upsert / retract"| Dirty["Winners dirty queue\ndirty_staging -> dirty_log"]
-  Dirty --> Win["Winners maintainer\ncanonical_winners + watermark"]
-  Guard --> Adv["Advisory-group projection"]
-  Win -->|"30m post-claim stale bound"| Adv
-  Adv -->|"watermark behind"| Wait["reducer_waiting_items"]
-  Guard --> Fan["Holder fan-out\nReopenHolderDetailed"]
-  Fan --> RQ["Same reducer queue"]
-  Guard -->|"coalesced asset trigger"| AssetQ["Asset dirty triggers\nSKIP LOCKED + version CAS"]
-  Intent -.->|"Catalog/asset index path (default-on)"| CatIdx["vuln_catalog_* / asset_*_keys\n+ winners cve_owner_idx"]
-  CatIdx -.->|"set-based invalidation"| AssetQ
-  AssetQ -->|"ReopenHolderDetailed"| RQ
+flowchart LR
+  Intent["Claim supply_chain_impact"] --> Gates["Pre-load gates\nSBOM & producer floor"]
+  Gates --> Load["Load evidence\nrepo, manifest, SSM, reachability"]
+  Load --> Build["Scoped recompute +\nsuppression index"]
+  Build --> Tx["Write supports +\nchange guard"]
+  Tx --> Dirty["Winners dirty queue\n-> canonical winners"]
+  Dirty --> Adv["Advisory-group projection\n(watermark wait if behind)"]
+```
+
+### Invalidation and holder fan-out
+
+```mermaid
+flowchart LR
+  Tx["Support change"] --> Fan["Holder fan-out"]
+  Tx --> AssetQ["Coalesced asset\ndirty triggers"]
+  CatIdx["Catalog & asset key indexes\n(set-based invalidation)"] -.-> AssetQ
+  Fan --> RQ["fact_work_items"]
+  AssetQ --> RQ
 ```
 
 - **Walk**: Claim intent → pre-load gates (bounded SBOM/manifest waits and

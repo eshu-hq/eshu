@@ -277,9 +277,9 @@ internal/envregistry/pages.go:109:20: unreachable func: Registry.renderPages
 internal/envregistry/pages.go:139:6: unreachable func: assignSubsystems
 internal/envregistry/pages.go:197:6: unreachable func: renderFamilyPage
 internal/envregistry/pages.go:211:6: unreachable func: renderIndex
-internal/envregistry/public_text.go:46:6: unreachable func: publicText
-internal/envregistry/public_text.go:67:6: unreachable func: stripInternalRefs
-internal/envregistry/public_text.go:74:6: unreachable func: tidySeparators
+internal/envregistry/public_text.go:52:6: unreachable func: publicText
+internal/envregistry/public_text.go:78:6: unreachable func: stripInternalRefs
+internal/envregistry/public_text.go:86:6: unreachable func: tidySeparators
 internal/envregistry/registry.go:129:20: unreachable func: Registry.Entries
 internal/eol/catalog.go:310:6: unreachable func: ResolveVersion
 internal/eol/snapshot.go:235:6: unreachable func: DefaultSnapshot

@@ -255,12 +255,10 @@ question says so instead of returning a weaker answer.
 
 ### Router surface
 
-An MCP setting (`ESHU_MCP_TOOL_SURFACE=router`) that shows your assistant the
-router tools (`find_tool`, `call_tool`, and `batch_call_tools` in `eshu-mcp`
-`v0.3.0`; core's env registry and the `ESHU_MCP_REF=v0.2.18` local-installer
-pin describe the 2-tool `find_tool`/`call_tool` baseline)
-instead of the full list, so the tool list takes less of the assistant's
-context. The default surface is `full`.
+Setting `ESHU_MCP_TOOL_SURFACE=router` exposes three discovery and execution
+tools (`find_tool`, `call_tool`, and `batch_call_tools`) instead of the full
+tool catalog. Use it to reduce token overhead in coding assistants. The
+default surface is `full`.
 
 ### Service story
 
@@ -312,6 +310,6 @@ the module and repository that own it.
 
 ### Workspace
 
-On a laptop, the repository your editor or assistant has open. `eshu mcp
-start` indexes the workspace with embedded local storage, so you can try Eshu
-without running a shared service.
+On a laptop, the repository checkout your editor or assistant has open. Use
+`eshu local mcp` for zero-Docker single-repository indexing over SQLite stdio,
+or Docker Compose with Neo4j for multi-repository evaluation.

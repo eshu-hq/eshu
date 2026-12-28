@@ -185,7 +185,7 @@ func registerSupplyChainImpactPassOutcomeInstruments(meter metric.Meter, inst *I
 	var err error
 	if inst.SupplyChainImpactPassOutcomeTotal, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_pass_outcome_total",
-		metric.WithDescription("Completed supply-chain impact findings passes by reducer domain, mode (full, scoped, scoped_fallback_sentinel, scoped_fallback_out_of_stamp), pass reason (scoped, no_stamp, sentinel, no_seed, out_of_stamp, engaged_protection), re-pend cause (first, retry, drain, fanout_rerun, other_repend, unknown), whether the pass changed output (changed, unchanged) and change class (none, unknown) (#10972)"),
+		metric.WithDescription("Completed supply-chain impact findings passes by reducer domain, mode (full, scoped, scoped_fallback_sentinel, scoped_fallback_out_of_stamp), pass reason (scoped, no_stamp, sentinel, no_seed, out_of_stamp, engaged_protection), re-pend cause (first, retry, drain, fanout_rerun, other_repend, unknown), whether the pass changed output (changed, unchanged) and change class (none, unknown)"),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactPassOutcomeTotal counter: %w", err)
 	}

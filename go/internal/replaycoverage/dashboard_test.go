@@ -163,7 +163,7 @@ func TestRenderDashboardLanguageScoreboardSection(t *testing.T) {
 		"1 corpus-exercised, 1 parser-fixture, 1 uncovered",
 		"Uncovered (1)",
 		"`c`",
-		"#4365", // the C-12 worklist pointer
+		"parser fixture-backfill worklist",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("scoreboard dashboard missing %q", want)

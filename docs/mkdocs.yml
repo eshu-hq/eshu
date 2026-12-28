@@ -191,6 +191,7 @@ nav:
       - Graph Rebuild From Facts: operate/graph-rebuild-from-facts.md
       - First-Run Setup, SSO & Users: operate/first-run-setup-and-sso.md
       - MCP Client Auth: operate/mcp-client-auth.md
+      - Security & Data Boundary: operate/security-and-data-boundary.md
       - Hosted Governance: operate/hosted-governance.md
       - Hosted Operations Runbook: operate/hosted-operations-runbook.md
       - Go Reachability Operator Plan: operate/go-reachability-operator-plan.md

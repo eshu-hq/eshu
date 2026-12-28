@@ -57,9 +57,9 @@ Workload and service context also carry `limitations` on the primary graph-mater
 fallback above: once a repository is resolved, an auxiliary infrastructure read that fails degrades the response to a 200
 with an empty `infrastructure` list and appends `infrastructure_read_degraded`, and a healthy infrastructure read that lands
 past its bound appends `infrastructure_truncated`. `partial_reasons` promotes these same reasons into its sorted,
-de-duplicated array. A failed outgoing dependencies, API surface, language or source-tool read degrades the same way (#6810):
+de-duplicated array. A failed outgoing dependencies, API surface, language or source-tool read degrades the same way:
 `relationships_read_degraded`, `api_surface_read_degraded`, `languages_read_degraded`, `source_tool_breakdown_read_degraded`.
-A deployment-artifact candidate bound (#7951) appends `deployment_artifacts_candidates_budget_reached` (the 12,000-candidate
+A deployment-artifact candidate bound appends `deployment_artifacts_candidates_budget_reached` (the 12,000-candidate
 request budget ran out), `deployment_artifacts_related_file_list_truncated_at_5000` (a related repository has more than 5,000
 files) or `deployment_artifacts_anchor_file_list_truncated_at_5000` (the service repository has more than 5,000 files). Each
 makes the deployment evidence a lower bound and sets `result_limits.truncated`.
@@ -308,7 +308,7 @@ candidate domains are fully covered and `evidence_boundaries` is absent from
 every service story response. `evidence_graph` alone still omits ci_cd/supply-chain
 graph edges — it is built from the workload context rather than a BUILT_FROM
 graph read, so container_image_identity's BUILT_FROM edges (projected since
-issue #5457) are not wired into it — but that narrower sub-surface gap is not
+) are not wired into it — but that narrower sub-surface gap is not
 disclosed as a whole-route boundary.
 
 ### Hostname classification

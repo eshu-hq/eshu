@@ -38,7 +38,7 @@ func registerRuntimeInvariantInstruments(meter metric.Meter, inst *Instruments) 
 	var err error
 	if inst.InvariantViolations, err = meter.Int64Counter(
 		"eshu_dp_runtime_invariant_violations_total",
-		metric.WithDescription("Core data-platform invariant violations caught by go/internal/invariant Always/Never assertions, by assertion name (issue #12388). Issue #12388 names the series eshu_runtime_invariant_violations_total; it is registered under the frozen eshu_dp_ prefix this contract requires."),
+		metric.WithDescription("Core data-platform invariant violations caught by go/internal/invariant Always/Never assertions, by assertion name; registered under the frozen eshu_dp_ prefix required by the telemetry contract."),
 	); err != nil {
 		return fmt.Errorf("register InvariantViolations counter: %w", err)
 	}

@@ -122,7 +122,7 @@ meta-build, is parsed: its `sbt_state.meta_build` is `true` and every row from
 it is partial, because those dependencies are on the build definition's
 classpath, not the project's. sbt rows join a Maven registry identity through
 the artifact they publish, never through the unsuffixed row name
-([#8961](https://github.com/eshu-hq/eshu/issues/8961)):
+:
 
 | Row | Joins Maven package |
 | --- | --- |
@@ -136,7 +136,7 @@ label and `sbt_binary_artifact` can name a Maven artifact. The join is identity
 evidence for package consumption and security-alert matching. It adds no JVM
 package API evidence, so an sbt-sourced finding does not claim package
 reachability. sbt rows use the section-keyed entity id
-([#8962](https://github.com/eshu-hq/eshu/issues/8962)): the identity
+: the identity
 discriminator folds in the declared revision and the cross-version label, so
 two declarations of one `organization:name` in a section — at different
 revisions, or `%` vs `%%` — keep distinct ids across a line move. Stored rows minted under the old line-keyed scheme are reaped on the next
@@ -197,13 +197,13 @@ Known limits of the sbt reading:
   dynamic dispatch, reflection, sbt source sets, dynamic or generated Play
   routes, compiler plugin output, and broad public API surfaces remain named
   exactness blockers.
-- Historical note (not current grade evidence): an Issue #105 dogfood run
+- Historical note (not current grade evidence): an dogfood run
   covered `playframework/playframework` at
   `bcdc682de2250bbd0f2788bc5acc06f6d66ad5a7` and `scala/scala` at
   `25075e9b9b79954a0f99de515618901818822e62`, and both returned fresh `derived`
   dead-code API truth after queue drain. That run left no committed,
   offline-reproducible artifact, so it never backed a grade on its own.
-- Scala's Real-Repo Validation grade is `real-repo-validated` (#5399), earned
+- Scala's Real-Repo Validation grade is `real-repo-validated`, earned
   by a committed, offline-reproducible dogfood artifact: `scripts/dogfood-scala.sh`
   runs the standing `TestDogfoodScalaRealRepoSnapshot` regression test
   (`eshu-parser:scala/dogfood_real_repo_test.go`) against the committed
@@ -267,7 +267,7 @@ byte-identical, verified by a one-time old-vs-new `0/0` symmetric-diff over
 the fixture corpus via the opt-in `SCALA_PARSE_DUMP` harness
 (`equivalence_dump_test.go`, a manual differential — not a standing CI gate);
 standing regression protection comes from the Scala parser package tests and
-the B-12 golden snapshot (epic #4831, #4841). Contributors adding a new
+the B-12 golden snapshot. Contributors adding a new
 framework-route detector should extend the shared pass rather than add
 another full-tree walk when the detector has no dependency on another
 detector's completed output.

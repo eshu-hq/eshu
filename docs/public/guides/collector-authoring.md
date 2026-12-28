@@ -8,7 +8,7 @@ For deployed lanes and readiness gaps, see
 For GCP and Azure cloud collector design, see
 [Multi-Cloud Runtime Collector Contract](../reference/multi-cloud-collector-contract.md).
 For moving an existing collector out of tree, see
-[Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md).
+Collector Repository Migration Policy.
 
 ## Contract To Lock First
 
@@ -78,10 +78,10 @@ duration fields, redaction-sensitive validation, and provider config error
 messages belong.
 
 The first generated parity slice covered `collector-pagerduty` (and formerly
-`collector-jira`, extracted to `eshu-hq/eshu-collector-jira` in #8858).
+`collector-jira`, extracted to `eshu-hq/eshu-collector-jira`).
 PagerDuty generated 326 shared entrypoint lines from about 37 manifest lines;
-PagerDuty itself was extracted to `eshu-hq/eshu-collector-pagerduty` in #8863
-and the manifest is empty as of #10619. New standard claimed collectors
+PagerDuty itself was extracted to `eshu-hq/eshu-collector-pagerduty`
+and the manifest is empty. New standard claimed collectors
 therefore avoid roughly 287 lines of handwritten shared boilerplate before
 provider-specific target config is added.
 
@@ -136,7 +136,7 @@ guard. The command derives the redaction-key pre-flight requirement (`ESHU_AWS_*
 and the missing-key error message from
 `awsruntime.ServiceKindsRequiringRedactionKey()`, so adding a redaction scanner
 touches zero shared command lines (the in-tree command config was removed
-on the #8852 extraction; the `eshu-hq/eshu-collector-aws-cloud`
+on the extraction; the `eshu-hq/eshu-collector-aws-cloud`
 satellite owns command wiring now). Scanners
 that need no key leave the flag unset.
 
@@ -188,7 +188,7 @@ collector, fact, projector, reducer, and runtime packages.
 - [System Architecture](../architecture.md)
 - [Source Layout](../reference/source-layout.md)
 - [Multi-Cloud Runtime Collector Contract](../reference/multi-cloud-collector-contract.md)
-- [Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md)
+- Collector Repository Migration Policy
 - [Relationship Mapping](../reference/relationship-mapping.md)
 - [Local Testing](../reference/local-testing.md)
 - [Telemetry Overview](../reference/telemetry/metrics-ingestion-collectors.md)

@@ -63,21 +63,20 @@ Proof: `eshu-parser:rust/runtime_evidence_test.go::TestCargoRuntimeEvidenceUsesD
 - A `Cargo.toml` or `Cargo.lock` that nests deeper than 64 levels (arrays,
   inline tables, and dotted-key segments, counted outside strings and
   comments) is reported as unparseable and emits no dependency rows. The TOML
-  decoder has no depth bound and would otherwise overflow its stack
-  ([#8985](https://github.com/eshu-hq/eshu/issues/8985)). Real Cargo files
+  decoder has no depth bound and would otherwise overflow its stack.
+  Real Cargo files
   nest about four levels.
 - A `Cargo.toml` or `Cargo.lock` with an implausible number of keys in one
   table (about 7,000 keys, against 45 in the widest of 290 real files) is also
   reported as unparseable. The TOML decoder takes time quadratic in the keys
-  of a table: 100,000 keys held a parse worker for 18.5 seconds
-  ([#8991](https://github.com/eshu-hq/eshu/issues/8991)). A lockfile with
+  of a table: 100,000 keys held a parse worker for 18.5 seconds.
+  A lockfile with
   tens of thousands of `[[package]]` sections still parses.
 
 ## Parser Performance
 
-`Parse` walks the tree-sitter AST once per file instead of three times
-(issue [#4840](https://github.com/eshu-hq/eshu/issues/4840), child of epic
-[#4831](https://github.com/eshu-hq/eshu/issues/4831)). Previously
+`Parse` walks the tree-sitter AST once per file instead of three times.
+Previously
 `rustBenchmarkFunctionNames`, the main payload walk, and axum route detection
 (inside `buildRustFrameworkSemantics`) each performed a separate full
 `shared.WalkNamed` traversal over the same tree. The axum route scan is now
@@ -132,4 +131,4 @@ Not claimed today:
 - Broader route-to-handler truth for generated Axum routers, Actix service
   configuration, Rocket mounting/ranking/runtime guards, and other Rust web
   frameworks is tracked by
-  [#4163](https://github.com/eshu-hq/eshu/issues/4163).
+  .

@@ -179,7 +179,7 @@ func registerSupplyChainImpactSupportsInstruments(meter metric.Meter, inst *Inst
 	}
 	if inst.SupplyChainImpactWinnersSupportsNotReady, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_supports_not_ready_total",
-		metric.WithDescription("Supply-chain impact winners maintainer ticks the maintainer supports gate refused, by path (full, keyed, audit). A refused tick claims no lease, writes nothing and leaves the watermark alone. Since #12921 the storage gate is unconditionally ready, so this stays flat"),
+		metric.WithDescription("Supply-chain impact winners maintainer ticks the maintainer supports gate refused, by path (full, keyed, audit). A refused tick claims no lease, writes nothing and leaves the watermark alone. Since the storage gate is unconditionally ready, so this stays flat"),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersSupportsNotReady counter: %w", err)
 	}

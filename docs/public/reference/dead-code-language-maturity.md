@@ -91,7 +91,7 @@ Separate from the hosted nine-condition satellite path above, the `local_lightwe
 1. Non-empty scope (`len(F(S)) > 0`).
 2. 100% of files in scope carry fresh `compiler_go` or `scip` coverage with matching `files.content_hash`.
 3. Zero observed exactness blockers across all files in scope, including generated and `*_test.go` files, plus zero skipped source files (`skipped_source_file`).
-4. Every non-test file in scope is a certified exact language (`go` only; any other non-test language emits `unsupported_exact_language`). Non-Go compiler frontends stay on the SCIP path deferred to PR #13413.
+4. Every non-test file in scope is a certified exact language (`go` only; any other non-test language emits `unsupported_exact_language`). Non-Go compiler frontends stay on the SCIP path deferred to.
 5. Module-wide `go_linkname` guard plus exact-grade sibling coverage when evaluating exported non-library symbols in `internal/` or `cmd/` (unexported symbols need only their own scope covered; a missing sibling yields `partial_module_scope`).
 6. Untruncated output (`truncated == false`, covering the candidate-scan cap, `limit`, `offset > 0`, and the byte-budget cap).
 

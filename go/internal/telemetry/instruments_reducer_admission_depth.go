@@ -64,13 +64,13 @@ func registerReducerAdmissionDepthInstruments(meter metric.Meter, inst *Instrume
 	var err error
 	if inst.ReducerAdmissionDepthReads, err = meter.Int64Counter(
 		"eshu_dp_reducer_admission_depth_reads_total",
-		metric.WithDescription("Ingester reducer admission depth lookups per decision by operation (queue_depth, graph_write_timeout_depth) and outcome (read, shared, held, error, cancelled); read counts successful statements a decision started; error and cancelled count once per waiter (#11233)"),
+		metric.WithDescription("Ingester reducer admission depth lookups per decision by operation (queue_depth, graph_write_timeout_depth) and outcome (read, shared, held, error, cancelled); read counts successful statements a decision started; error and cancelled count once per waiter"),
 	); err != nil {
 		return fmt.Errorf("register ReducerAdmissionDepthReads counter: %w", err)
 	}
 	if inst.ReducerAdmissionDepthAge, err = meter.Float64Histogram(
 		"eshu_dp_reducer_admission_depth_age_seconds",
-		metric.WithDescription("Age of the oldest queue depth an ingester reducer admission decision used, from the start of its read (#11233)"),
+		metric.WithDescription("Age of the oldest queue depth an ingester reducer admission decision used, from the start of its read"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 30),
 	); err != nil {
@@ -78,7 +78,7 @@ func registerReducerAdmissionDepthInstruments(meter metric.Meter, inst *Instrume
 	}
 	if inst.ReducerAdmissionReadBackoff, err = meter.Float64Gauge(
 		"eshu_dp_reducer_admission_read_backoff_seconds",
-		metric.WithDescription("Current interval between ingester reducer admission depth reads while the gate defers; 0 while it admits (#11233)"),
+		metric.WithDescription("Current interval between ingester reducer admission depth reads while the gate defers; 0 while it admits"),
 		metric.WithUnit("s"),
 	); err != nil {
 		return fmt.Errorf("register ReducerAdmissionReadBackoff gauge: %w", err)

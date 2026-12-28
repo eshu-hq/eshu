@@ -54,8 +54,7 @@ func RenderDashboard(rep CoverageReport) []byte {
 	b.WriteString("class does not apply. ")
 	b.WriteString("The inventory check itself is credential-free and Docker-free; backend-required ")
 	b.WriteString("scenarios run in their named proof gates. This dashboard is generated from the ")
-	b.WriteString("C-1 coverage manifest and the source-of-truth registries (epic ")
-	b.WriteString("[#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the ")
+	b.WriteString("replay coverage manifest and the source-of-truth registries; it is refreshed by the ")
 	b.WriteString("replay-coverage gate so the gap is reviewable in a PR diff.\n\n")
 
 	fmt.Fprintf(&b, "**Overall: %d/%d surfaces satisfied (%.2f%%)** — mode: %s.\n\n",
@@ -88,14 +87,12 @@ func writeLanguageScoreboard(b *strings.Builder, rep CoverageReport) {
 		return
 	}
 	b.WriteString("## Language parser coverage\n\n")
-	b.WriteString("Visibility-only scoreboard (C-11, ")
-	b.WriteString("[#4364](https://github.com/eshu-hq/eshu/issues/4364)) over every language in ")
+	b.WriteString("Visibility-only scoreboard over every language in ")
 	b.WriteString("`specs/language-feature-parity-ledger.v1.yaml`. A language is satisfied when it is ")
 	b.WriteString("*exempt* because the golden-corpus 20-repo corpus exercises it end-to-end, or ")
 	b.WriteString("*fixture* because `specs/replay-coverage-manifest.v1.yaml` maps the matching ")
 	b.WriteString("`parser:<language>` surface to a committed parser-fixture scenario. The rest are *uncovered* ")
-	b.WriteString("— the C-12 ([#4365](https://github.com/eshu-hq/eshu/issues/4365)) fixture-backfill ")
-	b.WriteString("worklist. This scoreboard does not gate the build.\n\n")
+	b.WriteString("and form the parser fixture-backfill worklist. This scoreboard does not gate the build.\n\n")
 	fmt.Fprintf(b, "**%d/%d languages satisfied (%.2f%%); %d corpus-exercised, %d parser-fixture, %d uncovered.**\n\n",
 		board.Exempt+board.Fixture, board.Total, board.PercentSatisfied, board.Exempt, board.Fixture, board.Uncovered)
 

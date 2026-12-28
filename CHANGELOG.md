@@ -38,9 +38,11 @@ Commit-level pre-release engineering history remains in `git log`.
   `component`.
 - **Deployment assets moved to `eshu-deploy`.** The Helm chart, Docker Compose
   stacks, and Kubernetes deployment guides live in
-  [eshu-hq/eshu-deploy](https://github.com/eshu-hq/eshu-deploy). Local Compose
-  runs from `eshu-deploy` with `ESHU_REPO_ROOT` pointing at your `eshu`
-  checkout (`docker compose -f compose/docker-compose.yaml up -d --build`).
+  [eshu-hq/eshu-deploy](https://github.com/eshu-hq/eshu-deploy). The default
+  local stack runs pre-built images with
+  `docker compose -f compose/docker-compose.yaml up -d`; local source builds
+  use `compose/docker-compose.neo4j.yml` with `ESHU_REPO_ROOT` pointing at
+  your `eshu` checkout.
 - **Neo4j is the canonical deployed graph backend.** Production and shared
   deployments run against Neo4j (`compose/docker-compose.neo4j.yml` on Compose
   or Neo4j via Helm); embedded local storage is limited to single-workspace
@@ -53,16 +55,16 @@ Commit-level pre-release engineering history remains in `git log`.
 
 ### AI assistants and MCP
 
-- **Verified 219-tool core MCP catalog and `eshu-mcp` release progression.**
-  Core's verified catalog (`go/internal/apicontract/toolcatalog`) defines 219
-  read-only tools. The currently pinned Compose image
-  (`ghcr.io/eshu-hq/eshu-mcp:0.2.18`) serves 180 tools over HTTP+SSE
-  (`GET /sse` and `POST /mcp/message`) with the 2-tool router (`find_tool`,
-  `call_tool`). Shipped `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`)
-  expands the registry to 228 tools (all 228 advertised by default, or 224 when
-  opt-in `ESHU_MCP_QUERY_PROFILE=production` is set to hide 4 experimental
-  code-divergence tools), adds Streamable HTTP (`POST /mcp`, `DELETE /mcp`),
-  and adds `batch_call_tools` to the router.
+- **Verified 221-tool core MCP catalog and `eshu-mcp` `v0.3.0` default stack.**
+  Core's verified catalog (`go/internal/apicontract/toolcatalog`) defines 221
+  read-only tools. The default Compose stack pins
+  `ghcr.io/eshu-hq/eshu-mcp:0.3.0`, which serves the 228-tool registry (all
+  228 advertised by default, or 224 when opt-in
+  `ESHU_MCP_QUERY_PROFILE=production` is set to hide 4 experimental
+  code-divergence tools) over Streamable HTTP (`POST /mcp`, `DELETE /mcp`)
+  and legacy HTTP+SSE (`GET /sse`, `POST /mcp/message`), with
+  `batch_call_tools` included in the 3-tool router (`find_tool`, `call_tool`,
+  `batch_call_tools`).
 - **Router surface and single-copy `structured` shape.** The default MCP tool
   surface is `full`; setting `ESHU_MCP_TOOL_SURFACE=router` advertises the
   compact router (`find_tool` and `call_tool` in `v0.2.18`, plus

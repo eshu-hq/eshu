@@ -113,13 +113,13 @@ merging.
 
 ## Per-Handler Materialization Budget
 
-Splitting reducer files (Epic D) does not make materialization faster — the
+Splitting reducer files does not make materialization faster — the
 per-handler cost is the same whether the handlers live in one package or many.
-B-9 (#3802) locks that cost with an absolute per-handler latency budget so a
+B-9 locks that cost with an absolute per-handler latency budget so a
 materialization or correlation handler regression is caught on `main`
 regardless of the file or monorepo layout. This is complementary to the
 claim-latency budget above (which governs the queue claim SQL) and to the
-benchstat-relative bench-regression gate (B-2 / #3795, a >10% sec/op drift vs a
+benchstat-relative bench-regression gate (B-2 /, a >10% sec/op drift vs a
 committed baseline). The per-handler gate instead asserts each handler stays
 under a fixed `ns/op` ceiling.
 
@@ -188,7 +188,7 @@ regression.
 
 ## Projection-Tail Backlog Target
 
-The materialization phase is the git-collector end-to-end long pole (#3624): the
+The materialization phase is the git-collector end-to-end long pole: the
 emission phase front-loads tens of thousands of materialization intents and the
 reducer drains them slower than they arrive, producing multi-minute intent waits
 and a long projection tail before any repository reaches a fully-projected
@@ -210,7 +210,7 @@ corpus — use the small proof ladder first per `eshu-diagnostic-rigor`):
   60 seconds worse than that band must stop and profile before merge.
 - `intent_wait_seconds` (resolution-engine cycle) is the projection-tail signal:
   it must trend toward zero as the tail drains, not plateau in the multi-minute
-  range that #3624 captured (~1,526 s).
+  range that captured (~1,526 s).
 - A cycle reporting `written_rows: 0` while domains remain pending is a
   readiness/ordering signal, not progress, and must be classified (upstream
   inputs not ready vs genuinely empty work) before any worker change.
@@ -225,11 +225,11 @@ commit id, backend, and clean-volume state).
 ## Baseline Win
 
 The deferred relationship-evidence backfill's **fact-LOAD** query was the
-dominant at-scale long pole feeding materialization readiness (#3710): a single
+dominant at-scale long pole feeding materialization readiness: a single
 `O(facts × catalog)` sequential scan over the whole latest-generation fact set
 with a per-row self-exclusion regex over `lower(payload::text)`. On a de-nested
 896-repo run (~3.5M facts, NornicDB) it ran ~20 min+ serially and blocked the
-whole relationship-backfill phase. PR #3725 (#3710) partitioned the load per
+whole relationship-backfill phase. Parallelizing the backfill partitioned the load per
 `(scope_id, generation_id)` across the deferred-maintenance worker pool, added a
 partial `pg_trgm` GIN index on the `$1` arm inside a `MATERIALIZED` CTE, and
 replaced the `$2` self-exclusion boundary regex with an escaped, truth-equivalent
@@ -290,6 +290,6 @@ Use the smallest gate that proves the touched boundary.
 
 - [Resolution Engine](../services/resolution-engine.md)
 - [Collector And Reducer Readiness](collector-reducer-readiness.md)
-- [Profiling And Concurrency](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/profiling-and-concurrency.md)
+- Profiling And Concurrency
 - [Telemetry Overview](telemetry/index.md)
 - [Reducer And Storage Metrics](telemetry/metrics-reducer-storage.md)

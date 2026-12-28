@@ -47,8 +47,7 @@ Not claimed today:
   the normal parse stage (the shared javascript-family parser bounds
   JavaScript, TypeScript, and TSX identically); see
   [JavaScript Parser](javascript.md#known-limitations) for the bound, which
-  also covers the repository pre-scan stage (#4766,
-  [#4808](https://github.com/eshu-hq/eshu/issues/4808)).
+  also covers the repository pre-scan stage.
 
 ## Related Docs
 

@@ -30,7 +30,7 @@ func registerReducerRequeueInstruments(meter metric.Meter, inst *Instruments) er
 	var err error
 	inst.ReducerRequeueTotal, err = meter.Int64Counter(
 		"eshu_dp_reducer_requeue_total",
-		metric.WithDescription("Reducer queue rows returned to an outstanding state, by closed-vocabulary requeue reason (#11615). Every requeue writer emits its actually-transitioned row count; claimed or running rows newly flagged for replay-debt count at schedule time, and the database ACK-trigger conversion they later cause is never double-counted."),
+		metric.WithDescription("Reducer queue rows returned to an outstanding state, by closed-vocabulary requeue reason. Every requeue writer emits its actually-transitioned row count; claimed or running rows newly flagged for replay-debt count at schedule time, and the database ACK-trigger conversion they later cause is never double-counted."),
 	)
 	if err != nil {
 		return fmt.Errorf("register ReducerRequeueTotal counter: %w", err)
@@ -46,7 +46,7 @@ func registerRequeueReasonGauges(inst *Instruments, meter metric.Meter, obs Requ
 	var err error
 	inst.RequeueReasonDepth, err = meter.Int64ObservableGauge(
 		"eshu_dp_reducer_requeue_depth",
-		metric.WithDescription("Live reducer queue depth by stage, status, and requeue reason; NULL reasons read as legacy_unclassified (#11615)"),
+		metric.WithDescription("Live reducer queue depth by stage, status, and requeue reason; NULL reasons read as legacy_unclassified"),
 		metric.WithInt64Callback(func(ctx context.Context, o metric.Int64Observer) error {
 			depths, err := obs.RequeueReasonDepths(ctx)
 			if err != nil {
@@ -74,7 +74,7 @@ func registerRequeueReasonGauges(inst *Instruments, meter metric.Meter, obs Requ
 	}
 	inst.RequeueReasonOldestAge, err = meter.Float64ObservableGauge(
 		"eshu_dp_reducer_requeue_oldest_age_seconds",
-		metric.WithDescription("Age in seconds of the oldest outstanding reducer queue item by requeue reason; NULL reasons read as legacy_unclassified (#11615)"),
+		metric.WithDescription("Age in seconds of the oldest outstanding reducer queue item by requeue reason; NULL reasons read as legacy_unclassified"),
 		metric.WithUnit("s"),
 		metric.WithFloat64Callback(func(ctx context.Context, o metric.Float64Observer) error {
 			ages, err := obs.RequeueReasonOldestAge(ctx)
