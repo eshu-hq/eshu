@@ -2,9 +2,9 @@
   "schema_version": "1",
   "language": "git",
   "source_sha256": "7d86578285d0d77b9d3407c140f40b2bbc8eb912aeaf38aa000527fff41c8105",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "bbfdc1b9063992d27fb28a42656bfd8e911d4930b1ab6fbe2a5afd716b78c771",
+  "payload_sha256": "b343ac681b7ab255d2c6bf5be9a0e97d4f93e8dca4ab25b115b5cdcb3d8baf89",
   "imports_map": {
     "Program": [
       "{{REPO_ROOT}}/Program.cs"
@@ -29,6 +29,7 @@
         "collector_kind": "git",
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:Program.cs",
+        "source_confidence": "observed",
         "source_uri": "{{REPO_ROOT}}/Program.cs",
         "payload": {
           "graph_id": "repository:r_fixture00:Program.cs",
@@ -57,6 +58,7 @@
             },
             "function_calls": [
               {
+                "full_name": "helper",
                 "lang": "c_sharp",
                 "line_number": 4,
                 "name": "helper"

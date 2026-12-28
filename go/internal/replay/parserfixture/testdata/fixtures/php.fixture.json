@@ -21,6 +21,7 @@
                 "name": "OrderService"
               }
             ],
+            "enums": [],
             "fingerprint_stats": {
               "below_floor": 3,
               "fingerprinted": 0,

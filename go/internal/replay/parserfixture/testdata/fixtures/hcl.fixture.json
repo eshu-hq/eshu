@@ -86,6 +86,7 @@
                 "resource_service": "iam"
               }
             ],
+            "terraform_ephemeral_resources": [],
             "terraform_imports": [],
             "terraform_locals": [],
             "terraform_lock_providers": [],
@@ -202,6 +203,7 @@
             "terraform_blocks": [],
             "terraform_checks": [],
             "terraform_data_sources": [],
+            "terraform_ephemeral_resources": [],
             "terraform_imports": [],
             "terraform_locals": [],
             "terraform_lock_providers": [],

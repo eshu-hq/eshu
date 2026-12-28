@@ -3,7 +3,7 @@
   "language": "yaml",
   "source_file": "Chart.yaml",
   "source_sha256": "e433b8a84bc030437be902fd4ccff0277e190af3ced08df79aaa4e8e4dc43492",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "f9e2e06b23f417839d3d8e3230e8e1ae3b7690a07181f061f1556d648d661d27",
   "payload": {

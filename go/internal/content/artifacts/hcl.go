@@ -35,8 +35,11 @@ const (
 	// hclConfigVarFile (.tfvars, .tfvars.json) emits a row from its path alone;
 	// its content is not read.
 	hclConfigVarFile
-	// hclConfigSourceFile (terragrunt.hcl, .tf, .hcl) is scanned for config
-	// asset references, so its content is read.
+	// hclConfigSourceFile (terragrunt.hcl, .tf, .tofu, .tf.json, .tofu.json,
+	// .hcl) is scanned for config asset references, so its content is read.
+	// The suffix set matches relationships/tfconfig configSuffixes plus .hcl,
+	// so a file the parser admits as HCL configuration is never classified
+	// hclConfigNone here.
 	hclConfigSourceFile
 )
 
@@ -48,7 +51,7 @@ func classifyHCLConfigFile(relativePath string) hclConfigFileKind {
 	switch {
 	case strings.HasSuffix(lowerBase, ".tfvars"), strings.HasSuffix(lowerBase, ".tfvars.json"):
 		return hclConfigVarFile
-	case lowerBase == "terragrunt.hcl", strings.HasSuffix(lowerBase, ".tf"), strings.HasSuffix(lowerBase, ".hcl"):
+	case lowerBase == "terragrunt.hcl", strings.HasSuffix(lowerBase, ".tf"), strings.HasSuffix(lowerBase, ".tofu"), strings.HasSuffix(lowerBase, ".tf.json"), strings.HasSuffix(lowerBase, ".tofu.json"), strings.HasSuffix(lowerBase, ".hcl"):
 		return hclConfigSourceFile
 	default:
 		return hclConfigNone
@@ -202,6 +205,7 @@ func isLocalishConfigArtifactPath(value string) bool {
 	lower := strings.ToLower(trimmed)
 	if strings.HasSuffix(lower, ".hcl") ||
 		strings.HasSuffix(lower, ".tf") ||
+		strings.HasSuffix(lower, ".tofu") ||
 		strings.HasSuffix(lower, ".yaml") ||
 		strings.HasSuffix(lower, ".yml") ||
 		strings.HasSuffix(lower, ".json") ||
@@ -344,6 +348,7 @@ func normalizeConfigAssetLiteral(value string, localAssignments map[string]strin
 		!strings.HasSuffix(strings.ToLower(trimmed), ".tpl") &&
 		!strings.HasSuffix(strings.ToLower(trimmed), ".tmpl") &&
 		!strings.HasSuffix(strings.ToLower(trimmed), ".hcl") &&
+		!strings.HasSuffix(strings.ToLower(trimmed), ".tofu") &&
 		!strings.HasSuffix(strings.ToLower(trimmed), ".tf") {
 		return ""
 	}

@@ -102,7 +102,7 @@ files an extractor reads. The selection is the first `allowance` candidates in
 is what is read for them:
 
 1. `configArtifactReadsContent` names the files an extractor reads by itself:
-   kustomization files, Docker Compose artifacts, `terragrunt.hcl`/`.tf`/`.hcl`
+   kustomization files, Docker Compose artifacts, `terragrunt.hcl`/`.tf`/`.tofu`/`.tf.json`/`.tofu.json`/`.hcl`
    files, and a conventional Ansible playbook name the path rules leave to the
    content heuristic. Its single source is the selectors the extractors branch
    on (`isKustomizationIndexPath`, `IsDockerComposeArtifact`,

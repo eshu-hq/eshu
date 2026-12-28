@@ -172,7 +172,7 @@ func isConfigArtifactCandidate(file File) bool {
 		return true
 	case strings.HasSuffix(lowerBase, ".tfvars"), strings.HasSuffix(lowerBase, ".tfvars.json"):
 		return true
-	case strings.HasSuffix(lowerBase, ".tf"), strings.HasSuffix(lowerBase, ".hcl"):
+	case strings.HasSuffix(lowerBase, ".tf"), strings.HasSuffix(lowerBase, ".tofu"), strings.HasSuffix(lowerBase, ".hcl"):
 		return true
 	case strings.HasSuffix(lowerBase, ".yaml"), strings.HasSuffix(lowerBase, ".yml"), strings.HasSuffix(lowerBase, ".json"):
 		return true

@@ -3,7 +3,7 @@
   "language": "python_toml",
   "source_file": "pyproject.toml",
   "source_sha256": "06e184c363d0c08a0f73a812cf2b600251a6b9e3fbf7811e4a233c9bbf444944",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "01cb670878580f033fd765ae1e494542a678782e35b2374d85400ed8cbf8e359",
   "payload": {

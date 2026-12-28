@@ -3,7 +3,7 @@
   "language": "rust",
   "source_file": "branchy.rs",
   "source_sha256": "2599c35623d10894313202815bdb7ce6b05c4e9e2518d285e2210abc041fbcb3",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "093a59f86d8ab9de27b2a0b98eb0098eca6387a071f4b2e31c291f4851ba8160",
   "payload": {

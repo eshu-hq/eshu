@@ -2,7 +2,7 @@
   "schema_version": "1",
   "language": "git",
   "source_sha256": "82d0e98065cf5f55b1bf29ce0045343dcb1643d77f9459f6a0ec35dfe8e584b4",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "f6d9f254835ee9c7dc99e6297a2a2a65d1e05366781349c9d8615e0858c84da4",
   "imports_map": {

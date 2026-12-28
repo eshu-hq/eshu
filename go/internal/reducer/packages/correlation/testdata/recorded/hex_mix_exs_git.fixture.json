@@ -3,7 +3,7 @@
   "language": "elixir",
   "source_file": "mix.exs",
   "source_sha256": "8e85c7ecef1975b120c769cbccbec33c6453b6c2878e99954f7b8a871432b393",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "ace0d4d92d74cd4757c43f304eb0f30d409516035313c7ee1d288837344b282c",
   "payload": {

@@ -3,7 +3,7 @@
   "language": "maven",
   "source_file": "pom.xml",
   "source_sha256": "a6350689cf309f2d966737bd4fd5cc169774edd0708a6ea0e21e17ad88477c8e",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "fcb944b1a2a2f4677932092ae27d51aa688a025acd326c71b2af25a6ebf2bf7b",
   "payload": {

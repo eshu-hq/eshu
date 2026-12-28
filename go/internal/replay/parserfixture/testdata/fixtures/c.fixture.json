@@ -75,32 +75,7 @@
             "macros": [],
             "path": "{{REPO_ROOT}}/go/internal/replay/parserfixture/testdata/trees/c/orders.c",
             "repo_path": "{{REPO_ROOT}}/go/internal/replay/parserfixture/testdata/trees/c",
-            "structs": [
-              {
-                "end_line": 4,
-                "lang": "c",
-                "line_number": 4,
-                "name": "order"
-              },
-              {
-                "end_line": 5,
-                "lang": "c",
-                "line_number": 5,
-                "name": "order"
-              },
-              {
-                "end_line": 5,
-                "lang": "c",
-                "line_number": 5,
-                "name": "order"
-              },
-              {
-                "end_line": 11,
-                "lang": "c",
-                "line_number": 11,
-                "name": "order"
-              }
-            ],
+            "structs": [],
             "typedefs": [],
             "unions": [],
             "variables": []

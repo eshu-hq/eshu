@@ -3,7 +3,7 @@
   "language": "gomod",
   "source_file": "go.mod",
   "source_sha256": "4634a96bbb10ff0151de6ae855c5c1aa64137df9ad46819d50f99ea7afe7a9af",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "96767863b3f0fdf63c7b542cffce092769f5683f0a151d90781d0fa0d94a4a63",
   "payload": {
