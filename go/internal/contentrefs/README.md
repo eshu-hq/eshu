@@ -35,8 +35,8 @@ projector stages. This package has no internal-package imports and no I/O.
   and deduplicated.
 - `HostnameCandidates(content string) []HostnameCandidate` — returns sorted
   hostname-shaped candidates classified as exact hostname evidence, rejected
-  config-key evidence, rejected field-path evidence, or ambiguous
-  more-evidence-needed support.
+  config-key evidence, rejected field-path evidence, rejected reference-domain
+  evidence, or ambiguous more-evidence-needed support.
 - `ServiceNames(content string) []string` — returns normalized lowercase
   hyphenated names with at least three parts that look like cross-repository
   service references. Output is sorted and deduplicated.
@@ -60,11 +60,14 @@ None. The calling projector stage emits metrics for the reference write path.
   are skipped entirely, keeping extraction noise low.
 - `Hostnames` false-positive filtering removes: file extension TLDs (`.jpg`,
   `.json`, `.ts`, `.yaml`, etc.), code-shaped TLDs (`.endpoint`, `.host`,
-  `.hostname`, etc.), dotted config keys, fixture field paths, segments with
-  CamelCase characters, and JS/TS prototype keyword segments such as `exports`,
-  `prototype`, `constructor`. `HostnameCandidates` returns those rejected or
-  ambiguous tokens with reason codes so read surfaces can explain why they were
-  not promoted.
+  `.hostname`, etc.), documentation/example/reference domains (`example.com`,
+  `example.org`, `example.net`, `github.com`, `stackoverflow.com`, `semver.org`,
+  `regexr.com`, and their subdomains), non-URL code member expressions (such as
+  `server.plugins.config.get`), dotted config keys, fixture field paths,
+  segments with CamelCase characters, and JS/TS prototype keyword segments such
+  as `exports`, `prototype`, `constructor`. `HostnameCandidates` returns those
+  rejected or ambiguous tokens with reason codes so read surfaces can explain
+  why they were not promoted.
 - `ServiceNames` candidates must have at least three hyphen-separated parts
   and a total length of 5 to 100 characters. Double hyphens are rejected. The
   fixed denylist — `content-type`, `max-old-space-size`, `pull-requests` — is
