@@ -62,6 +62,12 @@ type DiscoveryCandidate struct {
 	// BackendUID identifies the canonical TerraformBackend graph node whose
 	// parsed configuration produced this state candidate, when known.
 	BackendUID string
+	// ConfigRelativePath is the repo-relative path of the config file that
+	// declared the backend (for example environments/qa/backend.tf).
+	// Unlike RelativePath, which names a local state file, this names the
+	// owning stack directory so drift evidence can scope module-call
+	// resolution to that stack in multi-environment monorepos.
+	ConfigRelativePath string
 }
 
 // DiscoveryQuery scopes graph-backed Terraform backend fact reads.

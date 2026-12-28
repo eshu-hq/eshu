@@ -269,6 +269,7 @@ func ResolveTerraformStateConfigMatchAmbiguity(
 				extQueries = append(extQueries, TerraformStateExternalModuleMatchQuery{
 					UID:           out[idx].UID,
 					OwningRepoID:  out[idx].OwningRepoID,
+					BackendUID:    out[idx].OwningBackendUID,
 					ModuleAddress: moduleAddr,
 					ModuleNames:   moduleNames,
 					ResourceName:  targetAddress,

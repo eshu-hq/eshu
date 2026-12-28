@@ -158,12 +158,20 @@ func backendConfigS3Candidate(
 			BackendKind: BackendS3,
 			Locator:     "s3://" + resolvedBucket + "/" + resolvedKey,
 		},
-		Source:        DiscoveryCandidateSourceGraph,
-		RepoID:        strings.TrimSpace(repoID),
-		Region:        resolvedRegion,
-		DynamoDBTable: dynamoDBTable,
-		BackendUID:    terraformBackendUID(repoID, repoLocalPath, backend),
+		Source:             DiscoveryCandidateSourceGraph,
+		RepoID:             strings.TrimSpace(repoID),
+		Region:             resolvedRegion,
+		DynamoDBTable:      dynamoDBTable,
+		BackendUID:         terraformBackendUID(repoID, repoLocalPath, backend),
+		ConfigRelativePath: backendConfigRelativePath(repoLocalPath, backend),
 	}, true
+}
+
+// backendConfigRelativePath returns the repo-relative config file path
+// that declared the backend, preferring an explicit relative_path over the
+// parser's path field.
+func backendConfigRelativePath(repoLocalPath string, backend map[string]any) string {
+	return backendSourceRelativePath(repoLocalPath, backendStringValue(backend, "relative_path", "path"))
 }
 
 func terraformBackendUID(repoID, repoLocalPath string, backend map[string]any) string {

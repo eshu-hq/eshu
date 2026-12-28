@@ -35,11 +35,15 @@ flowchart LR
   resolver depends on; implementations expose
   `ListTerraformBackendsByLocator`.
 - `TerraformBackendRow` (`resolver.go`) — one sealed config-side row,
-  including `BackendUID` when uniquely resolved within the commit.
+  including `BackendUID` and `BackendRelativePath` when uniquely resolved
+  within the commit.
 - `CommitAnchor` (`resolver.go`) — the resolver output: repo id, scope id,
-  commit hash, observed-at timestamp, `LocatorDefaulted`, and `BackendUID`
+  commit hash, observed-at timestamp, `LocatorDefaulted`, `BackendUID`
   (cleared if duplicate backend blocks share the locator within the winning
-  commit).
+  commit), and `BackendRelativePath`, the repo-relative config file that
+  declared the winning backend (cleared under the same uniqueness rule as
+  `BackendUID`). Consumers use it to scope module-call resolution to the
+  owning stack directory in multi-environment monorepos.
 - `ErrNoConfigRepoOwnsBackend` (`resolver.go:80`) — operator-owned
   state; classifier must not run.
 - `ErrAmbiguousBackendOwner` (`resolver.go:87`) — more than one repo

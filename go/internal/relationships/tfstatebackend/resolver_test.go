@@ -430,3 +430,45 @@ func TestResolverPreservesUniqueBackendUIDAndRejectsDuplicateWinningBlocks(t *te
 		})
 	}
 }
+
+func TestResolverPreservesUniqueBackendRelativePath(t *testing.T) {
+	t.Parallel()
+	newer := time.Date(2026, 5, 11, 12, 0, 0, 0, time.UTC)
+	row := func(relPath string) TerraformBackendRow {
+		return TerraformBackendRow{
+			RepoID: "repo-mono", ScopeID: "repository:repo-mono", CommitID: "gen-new",
+			CommitObservedAt: newer, BackendKind: "s3", LocatorHash: "hash-1",
+			BackendUID: "backend-uid-1", BackendRelativePath: relPath,
+		}
+	}
+	cases := []struct {
+		name string
+		rows []TerraformBackendRow
+		want string
+	}{
+		{name: "unique path preserved", rows: []TerraformBackendRow{row("environments/qa/backend.tf")}, want: "environments/qa/backend.tf"},
+		{name: "agreeing duplicate rows preserved", rows: []TerraformBackendRow{row("environments/qa/backend.tf"), row("environments/qa/backend.tf")}, want: "environments/qa/backend.tf"},
+		{name: "conflicting paths cleared", rows: []TerraformBackendRow{row("environments/qa/backend.tf"), row("environments/prod/backend.tf")}, want: ""},
+		{name: "blank path cleared", rows: []TerraformBackendRow{row("")}, want: ""},
+		{name: "path then blank cleared", rows: []TerraformBackendRow{row("environments/qa/backend.tf"), row("  ")}, want: ""},
+		{name: "blank then path cleared", rows: []TerraformBackendRow{row(""), row("environments/qa/backend.tf")}, want: ""},
+		{name: "dot path cleared", rows: []TerraformBackendRow{row(".")}, want: ""},
+		{name: "windows separators normalized", rows: []TerraformBackendRow{row(`environments\qa\backend.tf`)}, want: "environments/qa/backend.tf"},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			anchor, err := NewResolver(&stubQuery{rows: tc.rows}).ResolveConfigCommitForBackend(context.Background(), "s3", "hash-1")
+			if err != nil {
+				t.Fatalf("err = %v, want nil", err)
+			}
+			if anchor.BackendRelativePath != tc.want {
+				t.Fatalf("BackendRelativePath = %q, want %q", anchor.BackendRelativePath, tc.want)
+			}
+			if anchor.BackendUID != "backend-uid-1" && len(tc.rows) == 1 {
+				t.Fatalf("BackendUID = %q, want backend-uid-1 (conversion field order)", anchor.BackendUID)
+			}
+		})
+	}
+}

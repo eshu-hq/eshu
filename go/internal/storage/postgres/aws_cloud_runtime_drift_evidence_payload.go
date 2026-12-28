@@ -4,10 +4,12 @@
 package postgres
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
+	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/redact"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -243,6 +245,107 @@ func configRowAttributesFromAnchor(anchor tfstatebackend.CommitAnchor) map[strin
 		return nil
 	}
 	return map[string]string{"git_repo_id": repoID}
+}
+
+// batchAWSRuntimeDriftConfigResolver optionally resolves every state
+// snapshot backend anchor in one call. Loaders assert it so test stubs
+// implementing only the singular resolver keep compiling unchanged.
+type batchAWSRuntimeDriftConfigResolver interface {
+	ResolveConfigCommitsForBackends(
+		ctx context.Context,
+		keys []tfstatebackend.BackendLocatorKey,
+	) (map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution, error)
+}
+
+// awsConfigCacheKey identifies one raw repo config read shared by every
+// state scope anchored at the same config snapshot.
+type awsConfigCacheKey struct {
+	scopeID  string
+	commitID string
+}
+
+// awsCachedConfigBundle holds one raw config read: the master address map
+// (never mutated after build) plus raw module entries so each state scope
+// derives fresh rows and stack-scoped external modules without aliasing.
+type awsCachedConfigBundle struct {
+	byAddress map[string]*tfconfigstate.ResourceRow
+	entries   tfstate.ModuleCallEntries
+}
+
+// awsConfigLoadState carries per-run batching state for
+// loadConfigByStateScope: preloaded backend anchors and raw config bundles.
+type awsConfigLoadState struct {
+	preloaded map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution
+	bundles   map[awsConfigCacheKey]awsCachedConfigBundle
+}
+
+// loadConfigBundleForAnchor loads config rows for one anchor without
+// per-run caching.
+func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigBundleForAnchor(
+	ctx context.Context,
+	anchor tfstatebackend.CommitAnchor,
+) (awsRuntimeConfigRows, error) {
+	return l.loadConfigBundleForAnchorWithState(ctx, anchor, nil)
+}
+
+// loadConfigBundleForAnchorWithState builds fresh per-state-scope config
+// rows from the cached raw bundle for anchor's (scope, commit), loading the
+// raw bundle once per distinct snapshot within a drift run.
+func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigBundleForAnchorWithState(
+	ctx context.Context,
+	anchor tfstatebackend.CommitAnchor,
+	state *awsConfigLoadState,
+) (awsRuntimeConfigRows, error) {
+	key := awsConfigCacheKey{scopeID: anchor.ScopeID, commitID: anchor.CommitID}
+	bundle, cached := awsCachedConfigBundle{}, false
+	if state != nil {
+		bundle, cached = state.bundles[key]
+	}
+	if !cached {
+		var err error
+		bundle, err = l.loadRawConfigBundle(ctx, anchor)
+		if err != nil {
+			return awsRuntimeConfigRows{}, err
+		}
+		if state != nil {
+			if state.bundles == nil {
+				state.bundles = map[awsConfigCacheKey]awsCachedConfigBundle{}
+			}
+			state.bundles[key] = bundle
+		}
+	}
+	out := make(map[string]*cloudruntime.ResourceRow, len(bundle.byAddress))
+	for address, row := range bundle.byAddress {
+		out[address] = &cloudruntime.ResourceRow{Address: row.Address, ResourceType: row.ResourceType, ScopeID: anchor.ScopeID, Attributes: configRowAttributesFromAnchor(anchor)}
+	}
+	externalCalls := bundle.entries.ExternalModulesForStack(ctx, anchor.RepoID, anchor.BackendRelativePath)
+	return awsRuntimeConfigRows{byAddress: out, externalModules: tfstate.ExternalModuleCallsByAddress(externalCalls), anchor: anchor}, nil
+}
+
+// loadRawConfigBundle performs the single raw config read for one anchor
+// snapshot through the delta overlay when wired, else the pinned read.
+func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadRawConfigBundle(
+	ctx context.Context,
+	anchor tfstatebackend.CommitAnchor,
+) (awsCachedConfigBundle, error) {
+	if l.OverlaidConfig != nil {
+		overlaid, err := l.OverlaidConfig(ctx, anchor.ScopeID, anchor.CommitID)
+		if err != nil {
+			return awsCachedConfigBundle{}, err
+		}
+		return awsCachedConfigBundle{byAddress: overlaid.ConfigByAddress(), entries: overlaid.ModuleCallEntries()}, nil
+	}
+	loader := tfstate.PostgresDriftEvidenceLoader{DB: l.DB, Logger: l.Logger, Instruments: l.Instruments}
+	entries, err := loader.LoadModuleCallEntriesForCommit(ctx, anchor.ScopeID, anchor.CommitID)
+	if err != nil {
+		return awsCachedConfigBundle{}, err
+	}
+	prefixMap, confidenceMap := entries.PrefixMaps(ctx, loader.UnresolvedRecorder())
+	configRows, err := loader.LoadConfigByAddress(ctx, anchor.ScopeID, anchor.CommitID, prefixMap, confidenceMap)
+	if err != nil {
+		return awsCachedConfigBundle{}, err
+	}
+	return awsCachedConfigBundle{byAddress: configRows, entries: entries}, nil
 }
 
 func parseStateSnapshotScope(scopeID string) (backendKind, locatorHash string, ok bool) {

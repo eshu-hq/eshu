@@ -43,6 +43,12 @@ type CommitAnchor struct {
 	// within the winning commit share the same locator key or UID metadata was
 	// absent.
 	BackendUID string
+	// BackendRelativePath is the repo-relative config file path that declared
+	// the winning backend (for example environments/qa/backend.tf) when
+	// every row in the winning (scope, commit) agrees on one non-empty path,
+	// or "" otherwise. It scopes module-call resolution to the owning
+	// stack directory in multi-environment monorepos.
+	BackendRelativePath string
 }
 
 // TerraformBackendRow is one sealed config-side row from a
@@ -62,6 +68,9 @@ type TerraformBackendRow struct {
 	LocatorDefaulted bool
 	// BackendUID mirrors CommitAnchor.BackendUID in the exact same field position.
 	BackendUID string
+	// BackendRelativePath mirrors CommitAnchor.BackendRelativePath in the
+	// exact same field position.
+	BackendRelativePath string
 }
 
 // TerraformBackendQuery is the narrow port the resolver depends on. The port
@@ -295,6 +304,7 @@ func resolveCommitFromRows(rows []TerraformBackendRow) (CommitAnchor, error) {
 	})
 	winner := sorted[0]
 	winner.BackendUID = resolveUniqueWinningBackendUID(sorted, winner.ScopeID, winner.CommitID)
+	winner.BackendRelativePath = resolveUniqueWinningBackendRelativePath(sorted, winner.ScopeID, winner.CommitID)
 	return CommitAnchor(winner), nil
 }
 
@@ -317,4 +327,49 @@ func resolveUniqueWinningBackendUID(rows []TerraformBackendRow, scopeID, commitI
 		}
 	}
 	return uniqueUID
+}
+
+// resolveUniqueWinningBackendRelativePath mirrors
+// resolveUniqueWinningBackendUID's uniqueness contract for the backend
+// config relative path: it returns the cleaned path only when every row in
+// the winning (scope, commit) agrees on one non-empty path.
+func resolveUniqueWinningBackendRelativePath(rows []TerraformBackendRow, scopeID, commitID string) string {
+	uniquePath := ""
+	for _, row := range rows {
+		if row.ScopeID != scopeID || row.CommitID != commitID {
+			continue
+		}
+		relPath := strings.TrimSpace(row.BackendRelativePath)
+		if relPath == "" {
+			return ""
+		}
+		relPath = cleanBackendRelativePath(relPath)
+		if relPath == "" {
+			return ""
+		}
+		if uniquePath == "" {
+			uniquePath = relPath
+			continue
+		}
+		if relPath != uniquePath {
+			return ""
+		}
+	}
+	return uniquePath
+}
+
+// cleanBackendRelativePath normalizes a repo-relative config path to
+// forward-slash cleaned form without leading or trailing slashes.
+func cleanBackendRelativePath(relPath string) string {
+	cleaned := strings.ReplaceAll(strings.TrimSpace(relPath), "\\", "/")
+	for strings.Contains(cleaned, "//") {
+		cleaned = strings.ReplaceAll(cleaned, "//", "/")
+	}
+	cleaned = strings.Trim(strings.TrimPrefix(cleaned, "./"), "/")
+	switch cleaned {
+	case "", ".":
+		return ""
+	default:
+		return cleaned
+	}
 }

@@ -763,3 +763,204 @@ func TestPostgresAWSCloudRuntimeDriftEvidenceLoaderHandlesSecondaryModuleGenerat
 		t.Fatalf("arn2 Config = %#v, want clean fallback to owning module declaration module.rds_racy", got)
 	}
 }
+
+// stubBatchAWSRuntimeDriftConfigResolver proves one batched anchor
+// resolution serves every state snapshot in a drift run.
+type stubBatchAWSRuntimeDriftConfigResolver struct {
+	stubAWSRuntimeDriftConfigResolver
+	batchCalls int
+	batchKeys  []tfstatebackend.BackendLocatorKey
+	batchErr   error
+}
+
+func (s *stubBatchAWSRuntimeDriftConfigResolver) ResolveConfigCommitsForBackends(
+	ctx context.Context,
+	keys []tfstatebackend.BackendLocatorKey,
+) (map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution, error) {
+	s.batchCalls++
+	s.batchKeys = append([]tfstatebackend.BackendLocatorKey(nil), keys...)
+	if s.batchErr != nil {
+		return nil, s.batchErr
+	}
+	out := make(map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution, len(keys))
+	for _, key := range keys {
+		// Resolve directly from the anchor map so singular call counts stay
+		// attributable to the loader, not this stub.
+		anchor, ok := s.anchors[key.BackendKind+":"+key.LocatorHash]
+		if !ok {
+			out[key] = tfstatebackend.BackendCommitResolution{Err: tfstatebackend.ErrNoConfigRepoOwnsBackend}
+			continue
+		}
+		out[key] = tfstatebackend.BackendCommitResolution{Anchor: anchor}
+	}
+	return out, nil
+}
+
+func TestPostgresAWSCloudRuntimeDriftEvidenceLoaderBatchesAnchorsAndCachesConfig(t *testing.T) {
+	t.Parallel()
+	const (
+		awsScopeID    = "aws:123456789012:us-east-1:lambda"
+		awsGeneration = "aws-gen-batch-1"
+		monoScope     = "repository:mono"
+		monoGen       = "mono-gen-1"
+		otherScope    = "repository:other"
+		otherGen      = "other-gen-1"
+	)
+	type snap struct{ scope, hash, arn string }
+	snaps := []snap{
+		{"state_snapshot:s3:hash-qa", "hash-qa", "arn:aws:lambda:us-east-1:123456789012:function:qa"},
+		{"state_snapshot:s3:hash-prod", "hash-prod", "arn:aws:lambda:us-east-1:123456789012:function:prod"},
+		{"state_snapshot:s3:hash-qa2", "hash-qa2", "arn:aws:lambda:us-east-1:123456789012:function:qa2"},
+		{"state_snapshot:s3:hash-o1", "hash-o1", "arn:aws:lambda:us-east-1:123456789012:function:o1"},
+		{"state_snapshot:s3:hash-o2", "hash-o2", "arn:aws:lambda:us-east-1:123456789012:function:o2"},
+	}
+	var cloudRows, stateRows [][]any
+	for _, s := range snaps {
+		cloudRows = append(cloudRows, []any{s.arn, []byte(`{"arn":"` + s.arn + `","resource_id":"x","resource_type":"aws_lambda_function"}`)})
+		addr := "module.api_gateway_package_manager.aws_lambda_function.this"
+		stateRows = append(stateRows, []any{s.scope, "state-gen-1", addr, fixtureAWSRuntimeStatePayload(addr, "aws_lambda_function", s.arn)})
+	}
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: cloudRows}, {rows: stateRows}}}
+	monoAnchor := func(hash, backendPath string) tfstatebackend.CommitAnchor {
+		return tfstatebackend.CommitAnchor{RepoID: "mono", ScopeID: monoScope, CommitID: monoGen, BackendKind: "s3", LocatorHash: hash, BackendRelativePath: backendPath}
+	}
+	resolver := &stubBatchAWSRuntimeDriftConfigResolver{stubAWSRuntimeDriftConfigResolver: stubAWSRuntimeDriftConfigResolver{
+		anchors: map[string]tfstatebackend.CommitAnchor{
+			"s3:hash-qa":   monoAnchor("hash-qa", "environments/qa/backend.tf"),
+			"s3:hash-prod": monoAnchor("hash-prod", "environments/prod/backend.tf"),
+			"s3:hash-qa2":  monoAnchor("hash-qa2", "environments/qa/backend.tf"),
+			"s3:hash-o1":   {RepoID: "other", ScopeID: otherScope, CommitID: otherGen, BackendKind: "s3", LocatorHash: "hash-o1", BackendRelativePath: "backend.tf"},
+			"s3:hash-o2":   {RepoID: "other", ScopeID: otherScope, CommitID: otherGen, BackendKind: "s3", LocatorHash: "hash-o2", BackendRelativePath: "backend.tf"},
+		},
+	}}
+	monoModules, err := tfstate.ModuleEntriesFromPayloads([][]byte{[]byte(`[
+		{"name":"api_gateway_package_manager","source":"terraform-aws-modules/apigateway-v2/aws","path":"environments/dev/resources.tf","uid":"mod-dev","line_number":10},
+		{"name":"api_gateway_package_manager","source":"terraform-aws-modules/apigateway-v2/aws","path":"environments/qa/resources.tf","uid":"mod-qa","line_number":10},
+		{"name":"api_gateway_package_manager","source":"terraform-aws-modules/apigateway-v2/aws","path":"environments/prod/resources.tf","uid":"mod-prod","line_number":10}
+	]`)})
+	if err != nil {
+		t.Fatalf("ModuleEntriesFromPayloads() error = %v", err)
+	}
+	otherModules, err := tfstate.ModuleEntriesFromPayloads([][]byte{[]byte(`[
+		{"name":"api_gateway_package_manager","source":"terraform-aws-modules/apigateway-v2/aws","path":"main.tf","uid":"mod-other","line_number":10}
+	]`)})
+	if err != nil {
+		t.Fatalf("ModuleEntriesFromPayloads(other) error = %v", err)
+	}
+	overlayCalls := map[string]int{}
+	sharedMaster := map[string]*tfconfigstate.ResourceRow{}
+	overlaid := func(_ context.Context, scopeID, generationID string) (tfstate.OverlaidConfig, error) {
+		overlayCalls[scopeID+"\x00"+generationID]++
+		switch scopeID {
+		case monoScope:
+			return tfstate.NewOverlaidConfig(sharedMaster, nil, nil).WithModuleEntries(monoModules), nil
+		case otherScope:
+			return tfstate.NewOverlaidConfig(map[string]*tfconfigstate.ResourceRow{}, nil, nil).WithModuleEntries(otherModules), nil
+		default:
+			t.Fatalf("unexpected OverlaidConfig scope %q", scopeID)
+			return tfstate.OverlaidConfig{}, nil
+		}
+	}
+	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: db, ConfigResolver: resolver, OverlaidConfig: overlaid}
+	rows, err := loader.LoadAWSCloudRuntimeDriftEvidence(context.Background(), awsScopeID, awsGeneration)
+	if err != nil {
+		t.Fatalf("LoadAWSCloudRuntimeDriftEvidence() error = %v", err)
+	}
+	if resolver.batchCalls != 1 {
+		t.Fatalf("ResolveConfigCommitsForBackends calls = %d, want 1", resolver.batchCalls)
+	}
+	if len(resolver.calls) != 0 {
+		t.Fatalf("singular ResolveConfigCommitForBackend calls = %v, want none", resolver.calls)
+	}
+	wantKeys := []tfstatebackend.BackendLocatorKey{
+		{BackendKind: "s3", LocatorHash: "hash-o1"},
+		{BackendKind: "s3", LocatorHash: "hash-o2"},
+		{BackendKind: "s3", LocatorHash: "hash-prod"},
+		{BackendKind: "s3", LocatorHash: "hash-qa"},
+		{BackendKind: "s3", LocatorHash: "hash-qa2"},
+	}
+	if len(resolver.batchKeys) != len(wantKeys) {
+		t.Fatalf("batch keys = %+v, want %+v", resolver.batchKeys, wantKeys)
+	}
+	for i, want := range wantKeys {
+		if resolver.batchKeys[i] != want {
+			t.Fatalf("batchKeys[%d] = %+v, want %+v (deterministic sorted-scope order)", i, resolver.batchKeys[i], want)
+		}
+	}
+	if got := overlayCalls[monoScope+"\x00"+monoGen]; got != 1 {
+		t.Fatalf("mono OverlaidConfig calls = %d, want 1 per distinct (scope, commit)", got)
+	}
+	if got := overlayCalls[otherScope+"\x00"+otherGen]; got != 1 {
+		t.Fatalf("other OverlaidConfig calls = %d, want 1", got)
+	}
+	if len(sharedMaster) != 0 {
+		t.Fatalf("cached master config map mutated by per-scope attach: %+v", sharedMaster)
+	}
+	byARN := map[string]cloudruntime.AddressedRow{}
+	for _, r := range rows {
+		byARN[r.ARN] = r
+	}
+	wantModuleUID := map[string]string{
+		snaps[0].arn: "mod-qa", snaps[1].arn: "mod-prod", snaps[2].arn: "mod-qa",
+		snaps[3].arn: "mod-other", snaps[4].arn: "mod-other",
+	}
+	for arn, wantUID := range wantModuleUID {
+		row := byARN[arn]
+		if row.Config == nil || row.Config.ModuleBacking == nil {
+			t.Fatalf("%s Config = %#v, want module-backed config", arn, row.Config)
+		}
+		if row.Config.ModuleBacking.ModuleUID != wantUID {
+			t.Fatalf("%s ModuleUID = %q, want %q (stack-scoped, non-aliased)", arn, row.Config.ModuleBacking.ModuleUID, wantUID)
+		}
+		if row.FindingKind == cloudruntime.FindingKindAmbiguousCloudResource {
+			t.Fatalf("%s unexpectedly ambiguous: %+v", arn, row.WarningFlags)
+		}
+	}
+	if got := len(db.queries); got != 2 {
+		t.Fatalf("db queries = %d, want 2 (cloud + state only; config via cache)", got)
+	}
+}
+
+func TestPostgresAWSCloudRuntimeDriftEvidenceLoaderWrapsBatchResolverError(t *testing.T) {
+	t.Parallel()
+	sentinel := errors.New("batch resolver offline")
+	resolver := &stubBatchAWSRuntimeDriftConfigResolver{batchErr: sentinel}
+	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: reanchorDriftDB(), ConfigResolver: resolver}
+	_, err := loader.LoadAWSCloudRuntimeDriftEvidence(context.Background(), "aws:scope", "aws-gen")
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("LoadAWSCloudRuntimeDriftEvidence() error = %v, want wrapped %v", err, sentinel)
+	}
+	if resolver.batchCalls != 1 || len(resolver.calls) != 0 {
+		t.Fatalf("batchCalls=%d singular=%v, want 1 batch and no singular fallback", resolver.batchCalls, resolver.calls)
+	}
+}
+
+func TestLoadConfigBundleForAnchorWithStateInitializesNilBundleCache(t *testing.T) {
+	t.Parallel()
+	anchor := tfstatebackend.CommitAnchor{RepoID: "mono", ScopeID: "repository:mono", CommitID: "gen-1", BackendKind: "s3", LocatorHash: "h1", BackendRelativePath: "backend.tf"}
+	overlayCalls := 0
+	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+		OverlaidConfig: func(_ context.Context, _, _ string) (tfstate.OverlaidConfig, error) {
+			overlayCalls++
+			return tfstate.NewOverlaidConfig(map[string]*tfconfigstate.ResourceRow{
+				"aws_s3_bucket.b": {Address: "aws_s3_bucket.b", ResourceType: "aws_s3_bucket"},
+			}, nil, nil), nil
+		},
+	}
+	state := &awsConfigLoadState{}
+	first, err := loader.loadConfigBundleForAnchorWithState(context.Background(), anchor, state)
+	if err != nil || first.byAddress["aws_s3_bucket.b"] == nil {
+		t.Fatalf("first bundle = %+v, %v", first, err)
+	}
+	second, err := loader.loadConfigBundleForAnchorWithState(context.Background(), anchor, state)
+	if err != nil || second.byAddress["aws_s3_bucket.b"] == nil {
+		t.Fatalf("second bundle = %+v, %v", second, err)
+	}
+	if overlayCalls != 1 {
+		t.Fatalf("OverlaidConfig calls = %d, want 1 (nil bundles map must initialize and cache)", overlayCalls)
+	}
+	first.byAddress["aws_s3_bucket.injected"] = &cloudruntime.ResourceRow{Address: "aws_s3_bucket.injected"}
+	if _, leaked := second.byAddress["aws_s3_bucket.injected"]; leaked {
+		t.Fatal("per-scope byAddress maps alias each other")
+	}
+}

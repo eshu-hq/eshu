@@ -27,7 +27,7 @@ wrapping, the writer API, and canonical phase dispatch.
   `ResolveTerraformStateConfigMatchAmbiguity` additionally resolves external-module state
   resources by resolving the owning repo's `:TerraformModule` declarations first (indexed
   by `tf_module_repo_name` and failing closed on absent, local, or ambiguous/mixed
-  declarations), deduplicating `(owning_repo_id, module_name)` and `(owning_repo_id, address)`
+  declarations), deduplicating `(owning_repo_id, backend_uid, module_name)` and `(owning_repo_id, address)` (the declaration lookup also returns the owning `TerraformBackend` path so the outermost module name resolves only against declarations in that backend's stack directory, while inner names stay repo-wide)
   Bolt lookups, and matching `USES_MODULE` cross-repo `:TerraformResource` candidates only
   when target repository identity and any `//subdir` match the resolved git or cross-repo-local
   declaration; otherwise linking opaque external modules to the owning `:TerraformModule`

@@ -86,10 +86,11 @@ func backendConfigLocalCandidate(
 			BackendKind: BackendLocal,
 			Locator:     absoluteLocator,
 		},
-		Source:           DiscoveryCandidateSourceGraph,
-		RepoID:           strings.TrimSpace(repoID),
-		LocatorDefaulted: defaulted,
-		BackendUID:       terraformBackendUID(repoID, repoLocalPath, backend),
+		Source:             DiscoveryCandidateSourceGraph,
+		RepoID:             strings.TrimSpace(repoID),
+		LocatorDefaulted:   defaulted,
+		BackendUID:         terraformBackendUID(repoID, repoLocalPath, backend),
+		ConfigRelativePath: backendConfigRelativePath(repoLocalPath, backend),
 	}, true
 }
 

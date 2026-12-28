@@ -96,13 +96,17 @@ func RunTerraformStateExternalModuleMatchQueries(
 	moduleCandidates := make([]terraformstate.ExternalModuleDeclarationCandidate, 0, len(declRecords))
 	for _, rec := range declRecords {
 		repoID, _ := rec["owning_repo_id"].(string)
+		backendUID, _ := rec["backend_uid"].(string)
 		modName, _ := rec["module_name"].(string)
 		targetUID, _ := rec["target_uid"].(string)
 		modSource, _ := rec["module_source"].(string)
 		modPath, _ := rec["module_path"].(string)
+		backendPath, _ := rec["backend_path"].(string)
 		if repoID != "" && modName != "" && targetUID != "" {
 			moduleCandidates = append(moduleCandidates, terraformstate.ExternalModuleDeclarationCandidate{
 				OwningRepoID: repoID,
+				BackendUID:   backendUID,
+				BackendPath:  backendPath,
 				ModuleName:   modName,
 				TargetUID:    targetUID,
 				ModuleSource: modSource,

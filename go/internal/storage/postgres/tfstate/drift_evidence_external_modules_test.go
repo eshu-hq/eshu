@@ -634,3 +634,193 @@ func TestExtractExternalModuleCallsMarksMixedBlankAndExternalAmbiguous(t *testin
 		t.Fatalf("blank name entry calls = %+v, want empty", calls)
 	}
 }
+
+// multiEnvMonorepoEntries builds a three-environment monorepo where every
+// environment declares the same external module names from its own stack dir.
+func multiEnvMonorepoEntries() []moduleCallEntry {
+	var entries []moduleCallEntry
+	for _, env := range []string{"dev", "qa", "prod"} {
+		entries = append(entries,
+			moduleCallEntry{name: "api_gateway_package_manager", source: "terraform-aws-modules/apigateway-v2/aws", path: "environments/" + env + "/resources.tf", uid: "mod-" + env + "-apigw", lineNumber: 10},
+			moduleCallEntry{name: "kms_git", source: "git::https://github.com/org/tf-kms.git?ref=v1.0", path: "environments/" + env + "/resources.tf", uid: "mod-" + env + "-kms", lineNumber: 20},
+		)
+	}
+	return entries
+}
+
+func TestExtractExternalModuleCallsForStackScopesMultiEnvMonorepo(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	entries := multiEnvMonorepoEntries()
+	repoWide := extractExternalModuleCalls(ctx, "repo-mono", entries)
+	for _, call := range repoWide {
+		if !call.Ambiguous {
+			t.Fatalf("repo-wide call %+v, want Ambiguous=true", call)
+		}
+	}
+	calls := extractExternalModuleCallsForStack(ctx, "repo-mono", entries, "environments/qa/backend.tf")
+	byAddr := ExternalModuleCallsByAddress(calls)
+	if len(calls) != 2 {
+		t.Fatalf("stack calls = %+v, want 2 unique qa calls", calls)
+	}
+	apigw := byAddr["module.api_gateway_package_manager"]
+	if apigw.Ambiguous || apigw.ModuleUID != "mod-qa-apigw" || apigw.SourceFilePath != "environments/qa/resources.tf" {
+		t.Fatalf("qa apigw = %+v, want unique mod-qa-apigw", apigw)
+	}
+	kms := byAddr["module.kms_git"]
+	if kms.Ambiguous || kms.ModuleUID != "mod-qa-kms" {
+		t.Fatalf("qa kms = %+v, want unique mod-qa-kms", kms)
+	}
+	overlaid := NewOverlaidConfig(nil, nil, nil).WithModuleEntries(entries)
+	ocalls, err := overlaid.ExternalModulesForStack(ctx, "repo-mono", "environments/qa/backend.tf")
+	if err != nil || len(ocalls) != 2 || ocalls[0].Ambiguous {
+		t.Fatalf("OverlaidConfig.ExternalModulesForStack = %+v, %v", ocalls, err)
+	}
+	if got := backendStackDir("environments/qa/backend.tf"); got != "environments/qa" {
+		t.Fatalf("backendStackDir = %q, want environments/qa", got)
+	}
+	if got := backendStackDir(""); got != "" {
+		t.Fatalf("backendStackDir blank = %q, want empty", got)
+	}
+	if got := backendStackDir("backend.tf"); got != "." {
+		t.Fatalf("backendStackDir root file = %q, want . (repo root stack)", got)
+	}
+	rootAndSubdir := []moduleCallEntry{
+		{name: "vpc", source: "terraform-aws-modules/vpc/aws", path: "main.tf", uid: "mod-root-vpc", lineNumber: 1},
+		{name: "vpc", source: "terraform-aws-modules/vpc/aws", path: "examples/complete/main.tf", uid: "mod-ex-vpc", lineNumber: 1},
+		{name: "subdir_only", source: "terraform-aws-modules/s3-bucket/aws", path: "environments/prod/main.tf", uid: "mod-prod-s3", lineNumber: 2},
+	}
+	rootCalls := extractExternalModuleCallsForStack(ctx, "repo-root", rootAndSubdir, "backend.tf")
+	rootByAddr := ExternalModuleCallsByAddress(rootCalls)
+	if len(rootByAddr) != 1 || rootByAddr["module.vpc"].Ambiguous || rootByAddr["module.vpc"].ModuleUID != "mod-root-vpc" {
+		t.Fatalf("repo-root backend.tf calls = %+v, want only unique mod-root-vpc (never colliding with examples or borrowing subdir)", rootByAddr)
+	}
+}
+
+func TestExtractExternalModuleCallsForStackFailsClosed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	entries := []moduleCallEntry{
+		{name: "deleted_mod", source: "terraform-aws-modules/s3-bucket/aws", path: "environments/prod/resources.tf", uid: "mod-prod-del", lineNumber: 5},
+		{name: "kept", source: "terraform-aws-modules/vpc/aws", path: "environments/qa/resources.tf", uid: "mod-qa-kept", lineNumber: 5},
+	}
+	calls := extractExternalModuleCallsForStack(ctx, "repo-mono", entries, "environments/qa/backend.tf")
+	if _, ok := ExternalModuleCallsByAddress(calls)["module.deleted_mod"]; ok {
+		t.Fatalf("deleted_mod borrowed from prod: %+v", calls)
+	}
+	dup := []moduleCallEntry{
+		{name: "dup", source: "terraform-aws-modules/a/aws", path: "environments/qa/a.tf", uid: "mod-dup-a", lineNumber: 1},
+		{name: "dup", source: "terraform-aws-modules/b/aws", path: "environments/qa/b.tf", uid: "mod-dup-b", lineNumber: 1},
+		{name: "dup", source: "terraform-aws-modules/a/aws", path: "environments/prod/a.tf", uid: "mod-prod-a", lineNumber: 1},
+	}
+	dupCalls := extractExternalModuleCallsForStack(ctx, "repo-mono", dup, "environments/qa/backend.tf")
+	if len(dupCalls) != 1 || !dupCalls[0].Ambiguous {
+		t.Fatalf("in-stack dup = %+v, want single Ambiguous=true", dupCalls)
+	}
+	mixed := []moduleCallEntry{
+		{name: "mix", source: "./modules/mix", path: "environments/qa/a.tf", uid: "mod-mix-local", lineNumber: 1},
+		{name: "mix", source: "terraform-aws-modules/mix/aws", path: "environments/qa/b.tf", uid: "mod-mix-ext", lineNumber: 1},
+	}
+	mixedCalls := extractExternalModuleCallsForStack(ctx, "repo-mono", mixed, "environments/qa/backend.tf")
+	if len(mixedCalls) != 1 || !mixedCalls[0].Ambiguous {
+		t.Fatalf("in-stack mixed = %+v, want single Ambiguous=true", mixedCalls)
+	}
+	tg := extractExternalModuleCallsForStack(ctx, "repo-mono", entries, "environments/qa/terragrunt.hcl")
+	if _, ok := ExternalModuleCallsByAddress(tg)["module.deleted_mod"]; ok {
+		t.Fatalf("terragrunt with in-stack entries must not fall back: %+v", tg)
+	}
+	tgEmpty := extractExternalModuleCallsForStack(ctx, "repo-mono", entries, "live/qa/terragrunt.hcl")
+	if _, ok := ExternalModuleCallsByAddress(tgEmpty)["module.deleted_mod"]; !ok {
+		t.Fatalf("terragrunt empty stackDir should fall back repo-wide: %+v", tgEmpty)
+	}
+	blank := extractExternalModuleCallsForStack(ctx, "repo-mono", entries, "")
+	if _, ok := ExternalModuleCallsByAddress(blank)["module.deleted_mod"]; !ok {
+		t.Fatalf("blank backend path should be repo-wide: %+v", blank)
+	}
+}
+
+func TestExtractExternalModuleCallsForStackNestedLocalToExternal(t *testing.T) {
+	t.Parallel()
+	entries := []moduleCallEntry{
+		{name: "shared", source: "../../shared", path: "environments/qa/main.tf", uid: "mod-qa-shared", lineNumber: 1},
+		{name: "kms", source: "terraform-aws-modules/kms/aws", path: "shared/main.tf", uid: "mod-shared-kms", lineNumber: 1},
+		{name: "shared", source: "../../shared", path: "environments/prod/main.tf", uid: "mod-prod-shared", lineNumber: 1},
+		{name: "prod_only", source: "terraform-aws-modules/rds/aws", path: "environments/prod/main.tf", uid: "mod-prod-rds", lineNumber: 2},
+	}
+	calls := extractExternalModuleCallsForStack(context.Background(), "repo-mono", entries, "environments/qa/backend.tf")
+	byAddr := ExternalModuleCallsByAddress(calls)
+	kms, ok := byAddr["module.shared.module.kms"]
+	if !ok || kms.Ambiguous || kms.ModuleUID != "mod-shared-kms" {
+		t.Fatalf("nested kms = %+v ok=%v, want unique mod-shared-kms via qa shared", kms, ok)
+	}
+	if _, leaked := byAddr["module.prod_only"]; leaked {
+		t.Fatalf("prod module leaked into qa stack: %+v", calls)
+	}
+}
+
+func TestLoadExternalModuleCallsForStackUsesAnchorBackendPath(t *testing.T) {
+	t.Parallel()
+	anchor := tfstatebackend.CommitAnchor{
+		RepoID: "repo-mono", ScopeID: "repository:repo-mono", CommitID: "gen-1",
+		BackendKind: "s3", LocatorHash: "h1", BackendRelativePath: "environments/qa/backend.tf",
+	}
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{fixtureModuleCallsArray(
+		fixtureModuleCallRowWithMeta("api_gateway_package_manager", "terraform-aws-modules/apigateway-v2/aws", "environments/dev/resources.tf", "mod-dev", 10),
+		fixtureModuleCallRowWithMeta("api_gateway_package_manager", "terraform-aws-modules/apigateway-v2/aws", "environments/qa/resources.tf", "mod-qa", 10),
+		fixtureModuleCallRowWithMeta("api_gateway_package_manager", "terraform-aws-modules/apigateway-v2/aws", "environments/prod/resources.tf", "mod-prod", 10),
+	)}}}}}
+	loader := PostgresDriftEvidenceLoader{DB: db}
+	calls, err := loader.LoadExternalModuleCallsForStack(context.Background(), anchor)
+	if err != nil || len(calls) != 1 || calls[0].Ambiguous || calls[0].ModuleUID != "mod-qa" {
+		t.Fatalf("LoadExternalModuleCallsForStack = %+v, %v; want unique mod-qa", calls, err)
+	}
+	db2 := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{fixtureModuleCallsArray(
+		fixtureModuleCallRowWithMeta("api_gateway_package_manager", "terraform-aws-modules/apigateway-v2/aws", "environments/qa/resources.tf", "mod-qa", 10),
+		fixtureModuleCallRowWithMeta("api_gateway_package_manager", "terraform-aws-modules/apigateway-v2/aws", "environments/prod/resources.tf", "mod-prod", 10),
+	)}}}}}
+	calls2, err := PostgresDriftEvidenceLoader{DB: db2}.LoadExternalModuleCalls(context.Background(), anchor)
+	if err != nil || len(calls2) != 1 || calls2[0].ModuleUID != "mod-qa" {
+		t.Fatalf("LoadExternalModuleCalls(anchor stack) = %+v, %v; want mod-qa", calls2, err)
+	}
+}
+
+func TestOverlaidConfigExternalModulesRequireHasModules(t *testing.T) {
+	t.Parallel()
+	entries := multiEnvMonorepoEntries()
+	// Entries present but hasModules unset (zero-value overlay): no calls.
+	bare := OverlaidConfig{moduleEntries: entries}
+	if calls, err := bare.ExternalModulesForStack(context.Background(), "repo-mono", "environments/qa/backend.tf"); err != nil || calls != nil {
+		t.Fatalf("hasModules=false ExternalModulesForStack = %+v, %v; want nil, nil", calls, err)
+	}
+	if calls, err := bare.ExternalModuleCalls(context.Background(), "repo-mono"); err != nil || calls != nil {
+		t.Fatalf("hasModules=false ExternalModuleCalls = %+v, %v; want nil, nil", calls, err)
+	}
+	// hasModules set but no entries: also nil.
+	empty := NewOverlaidConfig(nil, nil, nil).WithModuleEntries(nil)
+	if calls, err := empty.ExternalModulesForStack(context.Background(), "repo-mono", "environments/qa/backend.tf"); err != nil || calls != nil {
+		t.Fatalf("empty entries ExternalModulesForStack = %+v, %v; want nil, nil", calls, err)
+	}
+}
+
+func TestLoadModuleCallEntriesForCommitPaths(t *testing.T) {
+	t.Parallel()
+	if _, err := (PostgresDriftEvidenceLoader{}).LoadModuleCallEntriesForCommit(context.Background(), "s", "g"); err == nil {
+		t.Fatal("LoadModuleCallEntriesForCommit(nil DB) error = nil, want database required error")
+	}
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{fixtureModuleCallsArray(
+		fixtureModuleCallRowWithMeta("svc", "./modules/svc", "environments/qa/main.tf", "mod-svc", 1),
+		fixtureModuleCallRowWithMeta("kms", "terraform-aws-modules/kms/aws", "environments/qa/modules/svc/main.tf", "mod-kms", 2),
+	)}}}}}
+	bundle, err := (PostgresDriftEvidenceLoader{DB: db}).LoadModuleCallEntriesForCommit(context.Background(), "repository:mono", "gen-1")
+	if err != nil {
+		t.Fatalf("LoadModuleCallEntriesForCommit() error = %v", err)
+	}
+	prefixMap, _ := bundle.PrefixMaps(context.Background(), nopUnresolvedRecorder{})
+	if got := prefixMap["environments/qa/modules/svc"]; len(got) != 1 || got[0] != "module.svc" {
+		t.Fatalf("PrefixMaps = %+v, want module.svc prefix for svc callee", prefixMap)
+	}
+	calls := bundle.ExternalModulesForStack(context.Background(), "repo-mono", "environments/qa/backend.tf")
+	if len(calls) != 1 || calls[0].ModuleAddress != "module.svc.module.kms" || calls[0].ModuleUID != "mod-kms" {
+		t.Fatalf("bundle stack calls = %+v, want module.svc.module.kms -> mod-kms", calls)
+	}
+}

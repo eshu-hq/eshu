@@ -43,12 +43,27 @@ func (l PostgresDriftEvidenceLoader) LoadModulePrefixAndExternalCalls(
 	owningRepoID string,
 	recorder unresolvedRecorder,
 ) (modulePrefixMap, moduleResolutionConfidenceMap, []ExternalModuleCall, error) {
+	return l.LoadModulePrefixAndExternalCallsForStack(ctx, scopeID, generationID, owningRepoID, "", recorder)
+}
+
+// LoadModulePrefixAndExternalCallsForStack is LoadModulePrefixAndExternalCalls
+// with external module extraction scoped to the stack directory owning
+// backendRelativePath. The prefix maps stay repo-wide because config
+// resource addressing already keys off declaring file paths.
+func (l PostgresDriftEvidenceLoader) LoadModulePrefixAndExternalCallsForStack(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	owningRepoID string,
+	backendRelativePath string,
+	recorder unresolvedRecorder,
+) (modulePrefixMap, moduleResolutionConfidenceMap, []ExternalModuleCall, error) {
 	entries, err := l.loadModuleCallEntries(ctx, scopeID, generationID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	prefixMap, confidenceMap := buildModulePrefixMapPure(ctx, entries, recorder)
-	externalCalls := extractExternalModuleCalls(ctx, owningRepoID, entries)
+	externalCalls := extractExternalModuleCallsForStack(ctx, owningRepoID, entries, backendRelativePath)
 	return prefixMap, confidenceMap, externalCalls, nil
 }
 

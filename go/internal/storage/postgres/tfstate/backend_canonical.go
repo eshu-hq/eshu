@@ -416,14 +416,15 @@ func appendMatchingBackendRowsByKeysFromCandidates(
 			continue
 		}
 		out[key] = append(out[key], tfstatebackend.TerraformBackendRow{
-			RepoID:           strings.TrimSpace(repoID),
-			ScopeID:          strings.TrimSpace(scopeID),
-			CommitID:         strings.TrimSpace(generationID),
-			CommitObservedAt: observedAt.UTC(),
-			BackendKind:      gotKind,
-			LocatorHash:      gotHash,
-			LocatorDefaulted: candidate.LocatorDefaulted,
-			BackendUID:       strings.TrimSpace(candidate.BackendUID),
+			RepoID:              strings.TrimSpace(repoID),
+			ScopeID:             strings.TrimSpace(scopeID),
+			CommitID:            strings.TrimSpace(generationID),
+			CommitObservedAt:    observedAt.UTC(),
+			BackendKind:         gotKind,
+			LocatorHash:         gotHash,
+			LocatorDefaulted:    candidate.LocatorDefaulted,
+			BackendUID:          strings.TrimSpace(candidate.BackendUID),
+			BackendRelativePath: strings.TrimSpace(candidate.ConfigRelativePath),
 		})
 	}
 }

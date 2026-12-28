@@ -377,6 +377,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.scope_id = ANY($1::text[])
+  AND scope.scope_id = ANY($1::text[])
   AND fact.fact_kind IN ('file', 'content')
   AND fact.source_system = 'git'
   AND fact.is_tombstone = FALSE
