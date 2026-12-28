@@ -10,22 +10,48 @@ import (
 
 var reCallSite = regexp.MustCompile(`(?:([A-Za-z_][A-Za-z0-9_]*)\s*(?:\.|::|->)\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
 
-var lexicalKeywords = map[string]struct{}{
-	"if": {}, "else": {}, "elif": {}, "for": {}, "while": {},
-	"switch": {}, "case": {}, "catch": {}, "except": {}, "finally": {},
-	"return": {}, "yield": {}, "throw": {}, "raise": {}, "new": {},
-	"delete": {}, "typeof": {}, "instanceof": {}, "sizeof": {}, "alignof": {},
-	"def": {}, "class": {}, "function": {}, "fn": {}, "func": {},
-	"fun": {}, "struct": {}, "interface": {}, "enum": {}, "trait": {},
-	"impl": {}, "module": {}, "import": {}, "from": {}, "export": {},
-	"require": {}, "include": {}, "using": {}, "namespace": {}, "package": {},
-	"async": {}, "await": {}, "with": {}, "as": {}, "in": {},
-	"is": {}, "not": {}, "and": {}, "or": {}, "assert": {},
-	"super": {}, "this": {}, "self": {}, "match": {}, "loop": {},
-	"when": {}, "guard": {}, "defer": {}, "do": {}, "try": {},
-	"print": {}, "println": {}, "len": {}, "range": {}, "list": {},
-	"dict": {}, "set": {}, "tuple": {}, "str": {}, "int": {},
-	"float": {}, "bool": {}, "type": {}, "object": {}, "void": {},
+var lexicalKeywords = makeKeywordSet(
+	"if else elif for while switch case catch except finally return yield throw raise new " +
+		"delete typeof instanceof sizeof alignof def class function fn func fun struct interface " +
+		"enum trait impl module import from export require include using namespace package async " +
+		"await with as in is not and or assert super this self match loop when guard defer do try " +
+		"print println len range list dict set tuple str int float bool type object void",
+)
+
+func makeKeywordSet(words string) map[string]struct{} {
+	set := make(map[string]struct{})
+	for w := range strings.FieldsSeq(words) {
+		set[w] = struct{}{}
+	}
+	return set
+}
+
+var (
+	commonCallKeywords = makeKeywordSet("if else for while do switch case try catch finally return throw yield await new delete typeof sizeof super this self")
+	jstsCallKeywords   = makeKeywordSet("if else for while do switch case try catch finally return throw yield await new delete typeof instanceof void in with super this function class import export async debugger")
+	langCallKeywords   = map[string]map[string]struct{}{
+		"javascript": jstsCallKeywords,
+		"typescript": jstsCallKeywords,
+		"python":     makeKeywordSet("if else elif for while try except finally return yield raise assert with await async and or not in is as from import def class lambda del pass break continue global nonlocal super self"),
+		"rust":       makeKeywordSet("if else for while loop match return break continue yield await async unsafe move in as where fn struct enum trait impl mod use super self Self"),
+		"ruby":       makeKeywordSet("if unless else elsif case when while until for do begin rescue ensure return yield break next redo retry super self and or not in def class module"),
+		"java":       makeKeywordSet("if else for while do switch case try catch finally return throw yield new instanceof assert synchronized super this class interface enum import package"),
+		"php":        makeKeywordSet("if else elseif for foreach while do switch case match try catch finally return throw yield new instanceof isset unset empty eval echo print include include_once require require_once array list fn function class interface trait enum namespace use self parent static this"),
+		"c":          makeKeywordSet("if else for while do switch case return goto sizeof alignof _Alignof typeof struct enum union typedef"),
+		"cpp":        makeKeywordSet("if else for while do switch case try catch return throw goto new delete sizeof alignof typeof typeid decltype noexcept co_await co_return co_yield this class struct enum union namespace using typedef static_cast dynamic_cast const_cast reinterpret_cast"),
+		"csharp":     makeKeywordSet("if else for foreach while do switch case try catch finally return throw yield await new typeof sizeof nameof default is as in lock using fixed checked unchecked this base class struct interface enum namespace"),
+		"kotlin":     makeKeywordSet("if else for while do when try catch finally return throw is in as typeof super this fun class interface object package import"),
+		"swift":      makeKeywordSet("if else guard for while repeat switch case do try catch defer return throw await in is as where super self Self func class struct enum protocol import"),
+	}
+)
+
+func isCallKeyword(lang, target string) bool {
+	if table, ok := langCallKeywords[strings.ToLower(strings.TrimSpace(lang))]; ok {
+		_, kw := table[target]
+		return kw
+	}
+	_, kw := commonCallKeywords[target]
+	return kw
 }
 
 // stripCommentsAndStrings replaces comment and string literal contents with
@@ -88,7 +114,6 @@ func stripCommentsAndStrings(src []byte, lang string) []string {
 		}
 
 		if hashComment && ch == '#' {
-			// Preserve Rust-like attributes? Rust does not use hashComment.
 			inLineComment = true
 			out[i] = ' '
 			continue
@@ -227,11 +252,7 @@ func collectPrecedingDecorators(rawLines []string, idx int) string {
 	return strings.Join(decs, " ")
 }
 
-func scanBodyCalls(
-	out *extractedFile,
-	cleanLines []string,
-	node extractedNode,
-) {
+func scanBodyCalls(out *extractedFile, cleanLines []string, node extractedNode) {
 	startIdx := max(0, node.StartLine-1)
 	endIdx := min(len(cleanLines), node.EndLine)
 	for i := startIdx; i < endIdx; i++ {
@@ -243,7 +264,7 @@ func scanBodyCalls(
 			if target == "" {
 				continue
 			}
-			if _, kw := lexicalKeywords[target]; kw {
+			if qualifier == "" && isCallKeyword(out.Language, target) {
 				continue
 			}
 			// Skip the declaration signature itself on start line.
@@ -254,12 +275,8 @@ func scanBodyCalls(
 				qualifier = node.Receiver
 			}
 			out.RawRefs = append(out.RawRefs, extractedRawRef{
-				SourceUID:  node.UID,
-				SourcePath: out.Path,
-				EdgeKind:   EdgeKindCalls,
-				TargetName: target,
-				Qualifier:  qualifier,
-				Line:       i + 1,
+				SourceUID: node.UID, SourcePath: out.Path, EdgeKind: EdgeKindCalls,
+				TargetName: target, Qualifier: qualifier, Line: i + 1,
 			})
 		}
 	}
@@ -297,12 +314,187 @@ func isIdentifier(s string) bool {
 		c := s[i]
 		isAlpha := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
 		isDigit := c >= '0' && c <= '9'
-		if i == 0 && !isAlpha {
-			return false
-		}
-		if !isAlpha && !isDigit {
+		if !isAlpha && (i == 0 || !isDigit) {
 			return false
 		}
 	}
 	return true
+}
+
+type pendingSuperCall struct {
+	sourceUID, receiver, origQual, baseHint, target string
+	line                                            int
+}
+
+type pendingCtorCall struct {
+	sourceUID, ctorName string
+	line                int
+}
+
+type fileRefIndex struct {
+	nodeByUID         map[string]extractedNode
+	typeNodesByName   map[string][]extractedNode
+	classNodesByName  map[string][]extractedNode
+	methodsByReceiver map[string]map[string]bool
+	inheritsBySource  map[string][]string
+	fileImportQuals   map[string]bool
+}
+
+func buildFileRefIndex(out *extractedFile) fileRefIndex {
+	idx := fileRefIndex{
+		nodeByUID:         make(map[string]extractedNode, len(out.Nodes)),
+		typeNodesByName:   make(map[string][]extractedNode),
+		classNodesByName:  make(map[string][]extractedNode),
+		methodsByReceiver: make(map[string]map[string]bool),
+		inheritsBySource:  make(map[string][]string),
+		fileImportQuals:   make(map[string]bool),
+	}
+	for _, n := range out.Nodes {
+		idx.nodeByUID[n.UID] = n
+		switch n.Kind {
+		case "class":
+			idx.typeNodesByName[n.Name] = append(idx.typeNodesByName[n.Name], n)
+			idx.classNodesByName[n.Name] = append(idx.classNodesByName[n.Name], n)
+		case "struct", "interface", "type":
+			idx.typeNodesByName[n.Name] = append(idx.typeNodesByName[n.Name], n)
+		case "method":
+			if n.Receiver != "" {
+				if idx.methodsByReceiver[n.Receiver] == nil {
+					idx.methodsByReceiver[n.Receiver] = make(map[string]bool)
+				}
+				idx.methodsByReceiver[n.Receiver][n.Name] = true
+			}
+		}
+	}
+	for _, r := range out.RawRefs {
+		switch r.EdgeKind {
+		case EdgeKindInherits:
+			if r.SourceUID != "" && r.TargetName != "" {
+				idx.inheritsBySource[r.SourceUID] = appendUniqueString(idx.inheritsBySource[r.SourceUID], r.TargetName)
+			}
+		case EdgeKindImports:
+			if r.Qualifier != "" && r.Qualifier != "_" {
+				idx.fileImportQuals[r.Qualifier] = true
+			}
+		}
+	}
+	return idx
+}
+
+func (idx fileRefIndex) findAncestorMethodOwners(selfName string, startBases []string, method string, classesOnly bool) []string {
+	visited := map[string]bool{selfName: true}
+	queue := append([]string(nil), startBases...)
+	var owners []string
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		if cur == "" || visited[cur] {
+			continue
+		}
+		visited[cur] = true
+		nodes := idx.typeNodesByName[cur]
+		if classesOnly {
+			nodes = idx.classNodesByName[cur]
+			if len(nodes) != 1 {
+				continue
+			}
+		}
+		if idx.methodsByReceiver[cur][method] {
+			owners = append(owners, cur)
+			continue
+		}
+		for _, tn := range nodes {
+			queue = append(queue, idx.inheritsBySource[tn.UID]...)
+		}
+	}
+	return owners
+}
+
+func (idx fileRefIndex) resolveSuperCallQualifier(pc pendingSuperCall) (string, bool) {
+	srcNode := idx.nodeByUID[pc.sourceUID]
+	fallbackQual := pc.origQual
+	if pc.baseHint != "" {
+		fallbackQual = pc.baseHint
+	}
+	if pc.receiver != "" && len(idx.typeNodesByName[pc.receiver]) == 1 {
+		directBases := idx.inheritsBySource[idx.typeNodesByName[pc.receiver][0].UID]
+		startBases := directBases
+		if pc.baseHint != "" {
+			startBases = []string{pc.baseHint}
+		}
+		matching := idx.findAncestorMethodOwners(pc.receiver, startBases, pc.target, false)
+		if len(matching) == 1 {
+			return matching[0], true
+		}
+		if len(matching) > 1 {
+			if pc.baseHint == "" {
+				var classMatches []string
+				for _, m := range matching {
+					if len(idx.classNodesByName[m]) == 1 {
+						classMatches = append(classMatches, m)
+					}
+				}
+				if len(classMatches) == 1 {
+					return classMatches[0], true
+				}
+			}
+			return "", false
+		}
+		if pc.baseHint == "" && len(directBases) == 1 {
+			fallbackQual = directBases[0]
+		}
+	}
+	if pc.target == srcNode.Name || (pc.receiver != "" && idx.methodsByReceiver[pc.receiver][pc.target]) {
+		return "", false
+	}
+	return fallbackQual, true
+}
+
+func finalizeExtractedRefs(out *extractedFile, pendingSuper []pendingSuperCall, pendingCtor []pendingCtorCall) {
+	idx := buildFileRefIndex(out)
+
+	filtered := out.RawRefs[:0]
+	for _, ref := range out.RawRefs {
+		if ref.EdgeKind == EdgeKindCalls && ref.Qualifier != "" {
+			if srcNode, ok := idx.nodeByUID[ref.SourceUID]; ok &&
+				ref.TargetName == srcNode.Name &&
+				ref.Qualifier != srcNode.Receiver &&
+				ref.Qualifier != "this" && ref.Qualifier != "self" &&
+				ref.Qualifier != "Self" && ref.Qualifier != "cls" &&
+				!idx.fileImportQuals[ref.Qualifier] &&
+				!idx.methodsByReceiver[ref.Qualifier][ref.TargetName] {
+				continue
+			}
+		}
+		filtered = append(filtered, ref)
+	}
+	out.RawRefs = filtered
+
+	for _, pc := range pendingSuper {
+		if qual, emit := idx.resolveSuperCallQualifier(pc); emit {
+			out.RawRefs = append(out.RawRefs, extractedRawRef{
+				SourceUID: pc.sourceUID, SourcePath: out.Path, EdgeKind: EdgeKindCalls,
+				TargetName: pc.target, Qualifier: qual, Line: pc.line,
+			})
+		}
+	}
+
+	for _, pc := range pendingCtor {
+		classes := idx.classNodesByName[pc.ctorName]
+		if len(classes) != 1 {
+			continue
+		}
+		owner := pc.ctorName
+		if !idx.methodsByReceiver[pc.ctorName]["constructor"] {
+			owners := idx.findAncestorMethodOwners(pc.ctorName, idx.inheritsBySource[classes[0].UID], "constructor", true)
+			if len(owners) != 1 {
+				continue
+			}
+			owner = owners[0]
+		}
+		out.RawRefs = append(out.RawRefs, extractedRawRef{
+			SourceUID: pc.sourceUID, SourcePath: out.Path, EdgeKind: EdgeKindCalls,
+			TargetName: "constructor", Qualifier: owner, Line: pc.line,
+		})
+	}
 }
