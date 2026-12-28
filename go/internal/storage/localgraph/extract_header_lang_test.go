@@ -100,31 +100,31 @@ int eval_item(struct item *it, int operator);
 			wantLang: "cpp",
 		},
 		{
-			name:     "cpp operator equality overload",
-			relPath:  "inc/eq.h",
+			name:     "cpp operator spaceship overload",
+			relPath:  "inc/cmp.h",
 			lang:     "c",
-			src:      "struct Token { int id; };\nint operator==(struct Token a, struct Token b);\n",
+			src:      "struct Token { int id; };\nint operator<=>(struct Token a, struct Token b);\n",
 			wantLang: "cpp",
 		},
 		{
-			name:     "cpp operator new overload",
+			name:     "cpp operator array new overload",
 			relPath:  "inc/alloc.h",
 			lang:     "c",
-			src:      "void* operator new(unsigned long sz);\n",
+			src:      "void* operator new[](unsigned long sz);\n",
 			wantLang: "cpp",
 		},
 		{
-			name:     "cpp operator call and subscript",
+			name:     "cpp operator subscript overload",
 			relPath:  "inc/functor.h",
 			lang:     "c",
-			src:      "struct Fn { int operator()(int x); int operator[](int i); };\n",
+			src:      "struct Fn { int operator[](int i); };\n",
 			wantLang: "cpp",
 		},
 		{
-			name:     "cpp operator plus overload",
-			relPath:  "inc/add.h",
+			name:     "cpp operator pointer-to-member overload",
+			relPath:  "inc/ptm.h",
 			lang:     "c",
-			src:      "struct Vec { int x; };\nstruct Vec operator+(struct Vec a, struct Vec b);\n",
+			src:      "struct Ptr { int operator->*(int m); };\n",
 			wantLang: "cpp",
 		},
 		{
@@ -139,6 +139,80 @@ int eval_item(struct item *it, int operator);
 			relPath:  "inc/widget.h",
 			lang:     "cpp",
 			src:      "struct expr { int operator; };\n",
+			wantLang: "cpp",
+		},
+		{
+			name:     "pure C operator comparison and compound assignment stay C",
+			relPath:  "inc/probe.h",
+			lang:     "c",
+			src:      "int eval(int operator, int a) { if (operator == a) { operator += 1; } return operator != a; }\n",
+			wantLang: "c",
+		},
+		{
+			name:    "pure C operator with parenthesized and cast operands stays C",
+			relPath: "inc/probe_paren.h",
+			lang:    "c",
+			src: `int eval_parens(int operator, int a, int b, int mask, int flag, int n, int limit) {
+    int operator_init = 0;
+    int *p = 0;
+    operator = (a);
+    operator = (int)b;
+    operator += (1);
+    if (operator == (a + b)) { return 1; }
+    if (operator==(a+b)) { return 1; }
+    if (operator < (limit)) { return 1; }
+    if (operator && (flag)) { return 1; }
+    while (operator != (a)) { break; }
+    if (flag) return operator == (int)a;
+    if (mask) return operator * (a + b);
+    if (n) return operator & (mask);
+    return operator << (n);
+}
+int init_decl(int x, int y) {
+    int operator = (x);
+    int *q = (int *)0;
+    (void)operator;
+    (void)q;
+    return y;
+}
+`,
+			wantLang: "c",
+		},
+		{
+			name:    "pure C operator operand, continuation, for-cond, and array-init expressions stay C",
+			relPath: "inc/probe_cont.h",
+			lang:    "c",
+			src: `int helper(int v);
+int eval_cont(int operator, int a, int b, int c, int mask, int n) {
+    int i;
+    int vals[] = { a + operator * (b) };
+    int r =
+        b + operator * (c);
+    int s = a
+        + operator * (b);
+    for (i = 0; i + operator < (n); i++) {
+        a + operator * (b);
+        mask & operator * (b);
+    }
+    helper(
+        b + operator * (c)
+    );
+    if (
+        b + operator < (n)
+    ) {
+        return
+            b + operator * (c);
+    }
+    return vals[0] + r + s;
+}
+`,
+			wantLang: "c",
+		},
+		{
+			name:     "C++ operator delete[] declaration classifies as C++",
+			relPath:  "inc/ops.h",
+			lang:     "c",
+			src:      "void operator delete[](void *p);\n",
 			wantLang: "cpp",
 		},
 	}
@@ -159,6 +233,9 @@ func TestHeaderLanguageIndexWorktree(t *testing.T) {
     int operator;
 };
 int eval(int operator, int a) {
+    if (operator == a) {
+        operator += 1;
+    }
     return operator + a;
 }
 `,
@@ -197,14 +274,12 @@ int compute() { return 2; }
 		"inc/vec.h": `#include <vector>
 int count(std::vector<int> v) { return 0; }
 `,
-		"inc/op_eq.h": `struct Token {
-    int id;
+		"inc/op_sub.h": `struct Arr {
+    int data[4];
+    int operator[](int idx) { return data[idx]; }
 };
-int operator==(struct Token a, struct Token b) {
-    return a.id == b.id;
-}
 `,
-		"inc/op_new.h": `void* operator new(unsigned long sz) {
+		"inc/op_new_arr.h": `void* operator new[](unsigned long sz) {
     return 0;
 }
 `,

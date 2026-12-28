@@ -175,7 +175,9 @@ var (
 	reCppScopeRes   = regexp.MustCompile(`\b[A-Za-z_][A-Za-z0-9_]*\s*::\s*~?[A-Za-z_][A-Za-z0-9_]*`)
 	reCppAccessSpec = regexp.MustCompile(`(?:^|[;{}])\s*(?:public|private|protected)\s*:`)
 	reCppKeyword    = regexp.MustCompile(`\b(?:constexpr|nullptr|noexcept|typename|virtual|explicit|mutable|decltype|static_cast|dynamic_cast|reinterpret_cast|const_cast)\b`)
-	reCppOperator   = regexp.MustCompile(`\boperator\s*(?:==|!=|<=|>=|<=>|<<=?|>>=?|\+=|-=|\*=|/=|%=|&=|\|=|\^=|\+\+|--|->\*?|&&|\|\||\(\s*\)|\[\s*\]|[+\-*/%^&|~!<>=]\s*\(|new\b|delete\b|co_await\b)`)
+	// Only match C++ operator overload syntax that is grammatically impossible
+	// in C so pure-C headers using `operator` as an identifier never false-positive.
+	reCppOperator = regexp.MustCompile(`\boperator\s*(?:\[\s*\]\s*\(|<=>|->\*|(?:new|delete)\s*\[\s*\]\s*\()`)
 )
 
 var cppStdHeaders = map[string]struct{}{
