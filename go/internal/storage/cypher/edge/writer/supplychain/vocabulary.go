@@ -4,7 +4,7 @@
 package supplychain
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
+	graphmodel "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 // labelContainerImageIndex is the OCI writer's label for a multi-arch image

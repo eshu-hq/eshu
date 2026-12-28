@@ -4,7 +4,7 @@
 package flux
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 )
 
 // fluxHelmSourceRefKindToLabel maps a Flux HelmRelease's

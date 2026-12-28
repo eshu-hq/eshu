@@ -3,6 +3,8 @@
 
 package semantic
 
+import contractsemantic "github.com/eshu-hq/eshu/go/internal/contract/model/semantic"
+
 import (
 	"context"
 	"fmt"
@@ -20,63 +22,22 @@ import (
 )
 
 // EntityRow holds one canonical semantic-entity materialization row.
-type EntityRow struct {
-	RepoID       string
-	EntityID     string
-	EntityType   string
-	EntityName   string
-	FilePath     string
-	RelativePath string
-	Language     string
-	StartLine    int
-	EndLine      int
-	Metadata     map[string]any
-}
+type EntityRow = contractsemantic.EntityRow
 
 // EntityWrite captures one canonical semantic-entity write request.
-type EntityWrite struct {
-	RepoIDs         []string
-	Rows            []EntityRow
-	SkipRetract     bool
-	DeltaProjection bool
-	DeltaFilePaths  []string
-	// ScopeID and GenerationID stamp the owning generation for the
-	// writer-side freshness fence; empty keeps the legacy unfenced path.
-	ScopeID      string
-	GenerationID string
-}
+type EntityWrite = contractsemantic.EntityWrite
 
 // EntityWriteResult captures the canonical semantic-entity write outcome.
 //
 // On a fence abort only CanonicalWrites/Groups describe the dispatched
 // prefix; the maps and ID list below still cover the full admitted write.
-type EntityWriteResult struct {
-	CanonicalWrites int
-	// Groups counts grouped transactions dispatched; oversized writes split
-	// into sequential row-bounded groups. Per-statement fallback reports 0.
-	Groups int
-	// RowsAttemptedByLabel counts admitted rows per entity type. RowsMatchedByLabel
-	// counts the subset whose upsert statement addresses a node identity that
-	// exists by construction or by derivation agreement (see cypher's
-	// verifySemanticEntityMatchIdentities, #8359). A MATCH-owned row whose uid
-	// is not the projector's derivation can no-op silently, so the handler
-	// WARNs on the difference and fails the work item non-retryably (#8587).
-	RowsAttemptedByLabel map[string]int
-	RowsMatchedByLabel   map[string]int
-	// UnmatchedEntityIDs names admitted rows that matched no canonical node
-	// identity, in admission order. Writers that cannot verify (hermetic
-	// fakes) leave it empty, which the handler reads as "nothing to report",
-	// never as proof every row landed.
-	UnmatchedEntityIDs []string
-}
+type EntityWriteResult = contractsemantic.EntityWriteResult
 
 // EntityWriter persists Annotation, Typedef, TypeAlias,
 // TypeAnnotation, Component, Module, ImplBlock, Protocol,
 // ProtocolImplementation, Variable, and callable Function semantic nodes into
 // Neo4j.
-type EntityWriter interface {
-	WriteSemanticEntities(context.Context, EntityWrite) (EntityWriteResult, error)
-}
+type EntityWriter = contractsemantic.EntityWriter
 
 // Handler reduces one semantic-entity follow-up
 // into canonical graph writes. It loads parser facts, extracts canonical

@@ -7,7 +7,8 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
 
@@ -113,16 +114,16 @@ func BuildRetractCodeCallEdgeStatementsByFilePath(filePaths []string, evidenceSo
 // transaction count, and hot path.
 func isCanonicalRunsOnReplaySafeGroup(stmts []Statement) bool {
 	if len(stmts) == 3 {
-		group := make([]reducer.CypherGroupStatement, len(stmts))
+		group := make([]contractwrite.Statement, len(stmts))
 		for i, stmt := range stmts {
 			if stmt.Operation != OperationCanonicalUpsert {
 				break
 			}
-			group[i] = reducer.CypherGroupStatement{
+			group[i] = contractwrite.Statement{
 				Cypher: stmt.Cypher, Parameters: stmt.Parameters,
 			}
 		}
-		if reducer.IsWorkloadRunsOnReplayGroup(group) {
+		if contractwrite.IsWorkloadRunsOnReplayGroup(group) {
 			return true
 		}
 	}

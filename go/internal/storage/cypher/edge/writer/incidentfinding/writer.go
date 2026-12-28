@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
+	bridge "github.com/eshu-hq/eshu/go/internal/contract/model/incident"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 )
@@ -51,7 +53,7 @@ type boltSchemaExecutor struct {
 	runner *boltRetractTestRunner
 }
 
-func (e boltSchemaExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (e boltSchemaExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return e.runner.runCypherGroup(ctx, Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
 }
 

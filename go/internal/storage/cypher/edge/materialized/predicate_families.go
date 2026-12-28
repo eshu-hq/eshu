@@ -6,7 +6,8 @@ package materialized
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	contractevidence "github.com/eshu-hq/eshu/go/internal/contract/evidence"
+
 	azurerelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
 	gcprelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource"
@@ -120,7 +121,7 @@ var predicateScopedMaterializedEdgeFamilies = map[string]PredicateScopedEdgeFami
 		Writers: []PredicateScopedEdgeWriter{
 			{
 				TypePrefix:         resource.AWSRelationshipCypherTypePrefix,
-				EvidenceSource:     reducer.AWSRelationshipEvidenceSource(),
+				EvidenceSource:     contractevidence.AWSRelationshipEvidenceSource(),
 				UpsertCypherFormat: resource.CanonicalCloudResourceEdgeUpsertCypherFormat,
 				RetractCyphers: []string{
 					resource.RetractCloudResourceEdgesCypher,
@@ -129,7 +130,7 @@ var predicateScopedMaterializedEdgeFamilies = map[string]PredicateScopedEdgeFami
 			},
 			{
 				TypePrefix:         gcprelationship.GCPRelationshipCypherTypePrefix,
-				EvidenceSource:     reducer.GCPRelationshipEvidenceSource(),
+				EvidenceSource:     contractevidence.GCPRelationshipEvidenceSource(),
 				UpsertCypherFormat: gcprelationship.CanonicalGCPCloudResourceEdgeUpsertCypherFormat,
 				RetractCyphers: []string{
 					gcprelationship.RetractGCPCloudResourceEdgesCypher,
@@ -138,7 +139,7 @@ var predicateScopedMaterializedEdgeFamilies = map[string]PredicateScopedEdgeFami
 			},
 			{
 				TypePrefix:         azurerelationship.AzureRelationshipCypherTypePrefix,
-				EvidenceSource:     reducer.AzureRelationshipEvidenceSource(),
+				EvidenceSource:     contractevidence.AzureRelationshipEvidenceSource(),
 				UpsertCypherFormat: azurerelationship.CanonicalAzureCloudResourceEdgeUpsertCypherFormat,
 				RetractCyphers: []string{
 					azurerelationship.RetractAzureCloudResourceEdgesCypher,

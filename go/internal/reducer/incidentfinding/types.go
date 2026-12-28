@@ -3,8 +3,9 @@
 
 package incidentfinding
 
+import contractincident "github.com/eshu-hq/eshu/go/internal/contract/model/incident"
+
 import (
-	"context"
 	"time"
 )
 
@@ -53,105 +54,46 @@ const (
 // IncidentEvidence is the incident-side proof for one committed Incident:
 // only the fields the matcher may read (alert_key, summary, title). No alert
 // custom-details body is collected today, so the exact tier reads these only.
-type IncidentEvidence struct {
-	IncidentUID  string
-	ScopeID      string
-	GenerationID string
-	Title        string
-	AlertKey     string
-	Summary      string
-	CreatedAt    time.Time
-}
+type IncidentEvidence = contractincident.IncidentEvidence
 
 // FindingCandidate is one committed :CloudSecurityFinding the matcher may
 // link to. Sample findings stay candidates: operators want to see why a
 // sample batch paged.
-type FindingCandidate struct {
-	FindingUID  string
-	FindingID   string
-	FindingARN  string
-	AccountID   string
-	FindingType string
-	ScopeID     string
-	FirstSeenAt time.Time
-	LastSeenAt  time.Time
-	IsSample    bool
-}
+type FindingCandidate = contractincident.FindingCandidate
 
 // Edge is one desired TRIGGERED_BY_FINDING relationship
 // relationship with its full property set. There is deliberately no matched_at:
 // a wall-clock value would churn the MERGE on replay.
-type Edge struct {
-	IncidentUID      string
-	FindingUID       string
-	ResolutionMethod string
-	SourceConfidence string
-	MatchedKey       string
-	MatchedField     string
-	// ScopeID is the incident's PagerDuty scope, which owns the edge.
-	ScopeID string
-	// FindingScopeID is the finding's scope, recorded for provenance.
-	FindingScopeID string
-	GenerationID   string
-}
+type Edge = contractincident.Edge
 
 // IncidentSet is the full desired TRIGGERED_BY_FINDING set for one Incident.
 // Both callers write the full set, empty included, so stale edges retract.
-type IncidentSet struct {
-	IncidentUID  string
-	ScopeID      string
-	GenerationID string
-	Edges        []Edge
-}
+type IncidentSet = contractincident.IncidentSet
 
 // KeyRow is one side-table row: an extracted finding key of one incident,
 // with the incident evidence the finding-side caller re-matches from.
-type KeyRow struct {
-	FindingKey string
-	Incident   IncidentEvidence
-}
+type KeyRow = contractincident.KeyRow
 
 // KeyStore is the Postgres side table of extracted incident finding keys,
 // indexed on finding_key. The incident caller replaces one scope
 // generation's rows; the finding caller reads incidents by finding key.
-type KeyStore interface {
-	ReplaceIncidentKeys(ctx context.Context, scopeID, generationID string, rows []KeyRow) error
-	IncidentsForFindingKeys(ctx context.Context, keys []string) ([]IncidentEvidence, error)
-}
+type KeyStore = contractincident.KeyStore
 
 // GraphQueryRunner executes one read-only Cypher statement and returns its rows.
-type GraphQueryRunner interface {
-	Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error)
-}
+type GraphQueryRunner = contractincident.GraphQueryRunner
 
 // FindingIndex returns the committed finding candidates for one incident:
 // exact-key hits plus the bounded derived pool (same account and type near
 // the incident time). Implementations must stay anchor-indexed and bounded.
-type FindingIndex interface {
-	CandidatesForIncident(ctx context.Context, inc IncidentEvidence, keys []string) ([]FindingCandidate, error)
-}
+type FindingIndex = contractincident.FindingIndex
 
 // ClaimResult reports how many Incident rows a claim took.
-type ClaimResult struct {
-	Claimed int
-	Counted bool
-}
+type ClaimResult = contractincident.ClaimResult
 
 // WriteStats reports what one claimed write changed.
-type WriteStats struct {
-	EdgesCreated int
-	EdgesDeleted int
-	// Released counts rows that still held the claim at release; the gap to
-	// Claimed is the fence_rejected signal.
-	Released int
-	Counted  bool
-}
+type WriteStats = contractincident.WriteStats
 
 // Writer persists TRIGGERED_BY_FINDING under the TRACKED_BY claim/fence
 // protocol: claim the Incident, then write its full set under the claim,
 // then release. It MATCHes both anchors and never creates either one.
-type Writer interface {
-	ClaimIncidentFinding(ctx context.Context, sets []IncidentSet, claim string) (ClaimResult, error)
-	WriteIncidentFinding(ctx context.Context, sets []IncidentSet, claim string) (WriteStats, error)
-	ReleaseIncidentFinding(ctx context.Context, sets []IncidentSet, claim string) error
-}
+type Writer = contractincident.Writer

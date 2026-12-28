@@ -7,8 +7,8 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/model/tfaddr"
 )
 
 const (

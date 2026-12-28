@@ -4,6 +4,7 @@
 package contract
 
 import (
+	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
 	"errors"
 	"fmt"
 	"slices"
@@ -71,7 +72,7 @@ type FailureRecord struct {
 // go/internal/storage/postgres/reducer_queue_readiness_sql.go): the target
 // node is committed by another scope's materialization with no happens-before
 // against the batch, so the miss is a timing state, not a payload defect.
-const SharedEdgeTargetNotReadyFailureClass = "shared_edge_target_not_ready"
+const SharedEdgeTargetNotReadyFailureClass = contractfailure.SharedEdgeTargetNotReadyFailureClass
 
 // RetryableError marks reducer failures that should re-enter the durable queue.
 type RetryableError interface {

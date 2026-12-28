@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	failure "github.com/eshu-hq/eshu/go/internal/contract/failure"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	"github.com/eshu-hq/eshu/go/internal/contract/model/semantic"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -37,7 +39,7 @@ func (w *SemanticEntityWriter) WithGenerationCheck(
 // GenerationNotYetActiveError, which means the generation is about to
 // activate rather than superseded — aborts wrapped with %w and fail-closed,
 // never as supersession. A stale verdict on a stamped write aborts with
-// semantic.ErrGenerationSuperseded; on an unstamped write the verdict is
+// failure.ErrGenerationSuperseded; on an unstamped write the verdict is
 // ambiguous (the probe ran with empty IDs), so it fails closed with an
 // error instead of silently superseding or writing.
 func (w *SemanticEntityWriter) fenceSemanticGroup(
@@ -61,7 +63,7 @@ func (w *SemanticEntityWriter) fenceSemanticGroup(
 	return fmt.Errorf(
 		"semantic entity write for scope %s generation %s superseded: %w",
 		write.ScopeID, write.GenerationID,
-		sourcecypher.WrapRetryableNeo4jError(semantic.ErrGenerationSuperseded),
+		sourcecypher.WrapRetryableNeo4jError(failure.ErrGenerationSuperseded),
 	)
 }
 

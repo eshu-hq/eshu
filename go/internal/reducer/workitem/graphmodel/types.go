@@ -3,13 +3,12 @@
 
 package graphmodel
 
+import contractworkitem "github.com/eshu-hq/eshu/go/internal/contract/model/workitem"
+
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 )
 
 // Labels and relationship types this package owns (#12263).
@@ -47,11 +46,11 @@ const (
 )
 
 // Fence is the generation-aware write fence (#12769); see fenced.Fence.
-type Fence = fenced.Fence
+type Fence = contractworkitem.Fence
 
 // Direction says which endpoint of a WorkItem-to-WorkItem edge the owning
 // node is.
-type Direction string
+type Direction = contractworkitem.Direction
 
 const (
 	// Outbound means (owner)-[rel]->(target).
@@ -62,81 +61,30 @@ const (
 
 // Edge is one desired WorkItem-to-WorkItem edge the node owns. TargetKey is
 // the target's work_item_key in the same scope and provider.
-type Edge struct {
-	Type      string
-	Direction Direction
-	TargetKey string
-}
+type Edge = contractworkitem.Edge
 
 // Node is one WorkItem and the full desired set of edges it owns.
-type Node struct {
-	UID      string
-	Provider string
-	// Key is the work_item_key, the anchor other WorkItems name.
-	Key string
-	// ParentKey is the parent work_item_key; CHILD_OF exists iff a single
-	// WorkItem of the same scope and provider carries that key.
-	ParentKey  string
-	Fence      Fence
-	Properties map[string]any
-	// RepositoryIDs are the exact canonical repository ids LINKED_TO_REPO
-	// targets.
-	RepositoryIDs []string
-	// Edges are the BLOCKS and RELATES_TO edges the node reports.
-	Edges []Edge
-}
+type Node = contractworkitem.Node
 
 // Deletion is a tombstoned work item. The writer deletes the node and its
 // edges only when Fence is not older than the stored node's fence.
-type Deletion struct {
-	UID   string
-	Fence Fence
-}
+type Deletion = contractworkitem.Deletion
 
 // Write is one scope's WorkItem graph projection.
-type Write struct {
-	ScopeID      string
-	GenerationID string
-	Nodes        []Node
-	Deletions    []Deletion
-}
+type Write = contractworkitem.Write
 
 // TrackingRow is the full desired TRACKED_BY set for one WorkItem.
 // IncidentUIDs are the Incident uids whose exact URL fingerprint matches one
 // of the item's links; an empty list retracts every TRACKED_BY edge into the
 // item. Fence is the stored winning row's fence: the writer claims and
 // touches the edges only when the graph node carries exactly that fence.
-type TrackingRow struct {
-	UID          string
-	ScopeID      string
-	Fence        Fence
-	IncidentUIDs []string
-}
+type TrackingRow = contractworkitem.TrackingRow
 
 // WriteStats counts what one write changed.
-type WriteStats struct {
-	NodesCreated  int
-	NodesDeleted  int
-	EdgesCreated  int
-	EdgesDeleted  int
-	PropertiesSet int
-	// FenceRejected counts node updates and deletions a stored node's fence
-	// outranked, when the executor reports counted writes.
-	FenceRejected int
-	// TrackingReleased counts tracking rows whose own claim the write still
-	// held at its final release, when the executor reports counted writes.
-	TrackingReleased int
-}
+type WriteStats = contractworkitem.WriteStats
 
 // ClaimResult reports what one ClaimIncidentTracking call claimed.
-type ClaimResult struct {
-	// Claimed counts rows whose WorkItem carried the row's exact fence and
-	// now carries the claim token.
-	Claimed int
-	// Counted is false when the executor reports no counted writes; Claimed
-	// and the write's TrackingReleased are then not meaningful.
-	Counted bool
-}
+type ClaimResult = contractworkitem.ClaimResult
 
 // Writer persists the work item graph. The storage/cypher workitem writer
 // implements it.
@@ -150,12 +98,7 @@ type ClaimResult struct {
 // so the last claimer's set, built from an incident read made after its
 // claim, is the one that lands. claim must be unique per attempt and never
 // reused on retry.
-type Writer interface {
-	WriteWorkItemGraph(ctx context.Context, write Write) (WriteStats, error)
-	ClaimIncidentTracking(ctx context.Context, rows []TrackingRow, claim string) (ClaimResult, error)
-	WriteIncidentTracking(ctx context.Context, rows []TrackingRow, claim string) (WriteStats, error)
-	ReleaseIncidentTracking(ctx context.Context, rows []TrackingRow, claim string) error
-}
+type Writer = contractworkitem.Writer
 
 // NodeUID is the WorkItem uid: a sha256 over the read model's own key
 // (scope, provider, provider_work_item_id). One Jira site maps to one scope,

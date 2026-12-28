@@ -4,8 +4,7 @@
 package materialized
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	contractevidence "github.com/eshu-hq/eshu/go/internal/contract/evidence"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/exposure"
@@ -109,7 +108,7 @@ var materializedEdgeEndpointsByFamily = map[string]map[string]MaterializedEdgeEn
 		"RUNS_ON": {
 			FromLabel:              "WorkloadInstance",
 			ToLabel:                "Platform",
-			EvidenceSource:         crossrepo.CrossRepoEvidenceSource,
+			EvidenceSource:         contractevidence.CrossRepoEvidenceSource,
 			OneEdgePerEndpointPair: true,
 		},
 	},
@@ -117,7 +116,7 @@ var materializedEdgeEndpointsByFamily = map[string]map[string]MaterializedEdgeEn
 		"DEPENDS_ON": {
 			FromLabel:      "Workload",
 			ToLabel:        "Workload",
-			EvidenceSource: reducer.EvidenceSourceWorkloads,
+			EvidenceSource: contractevidence.EvidenceSourceWorkloads,
 		},
 	},
 	// TARGETS_ENVIRONMENT is shared, and it is the first DIRECT-materialization
@@ -142,7 +141,7 @@ var materializedEdgeEndpointsByFamily = map[string]map[string]MaterializedEdgeEn
 		"TARGETS_ENVIRONMENT": {
 			FromLabel:      "KubernetesNamespace",
 			ToLabel:        "Environment",
-			EvidenceSource: reducer.KubernetesNamespaceEvidenceSource,
+			EvidenceSource: contractevidence.KubernetesNamespaceEvidenceSource,
 		},
 	},
 	// CONTAINS is the canonical node writer's containment type too

@@ -3,6 +3,8 @@
 
 package canonical
 
+import contractcanonical "github.com/eshu-hq/eshu/go/internal/contract/canonical"
+
 import "github.com/eshu-hq/eshu/go/internal/graph"
 
 // MaxIndexedKeyBytes is the largest UTF-8 byte length the canonical write
@@ -28,24 +30,7 @@ func ModuleImportKey(name, language string) string {
 
 // OversizedIndexKey records one node row DropOversizedIndexKeys removed
 // because its indexed key exceeded MaxIndexedKeyBytes.
-type OversizedIndexKey struct {
-	// Label is the graph node label the row would have written, for example
-	// "Module", "Function", or "Parameter". It is a closed set.
-	Label string
-	// Property is the largest indexed property in the key: "name", "path", or
-	// "import_key" for Module.
-	Property string
-	// KeyBytes is the UTF-8 byte length of the measured key.
-	KeyBytes int
-	// EntityID is the canonical entity uid, empty for Module and Parameter.
-	EntityID string
-	// FilePath is the source file of the row, empty for Module.
-	FilePath string
-	// ValuePrefix is at most graph.IndexValuePrefixBytes of the oversized
-	// property's value, cut on a rune boundary (graph.IndexValuePrefix), for
-	// operator triage.
-	ValuePrefix string
-}
+type OversizedIndexKey = contractcanonical.OversizedIndexKey
 
 // DropOversizedIndexKeys removes every row whose indexed graph key would exceed
 // MaxIndexedKeyBytes and returns the reduced materialization plus one record

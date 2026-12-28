@@ -4,6 +4,7 @@
 package main
 
 import (
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"context"
 	"errors"
 	"fmt"
@@ -39,7 +40,7 @@ type graphRowReader interface {
 // (required on Neo4j), and a close func (nil when there is nothing to close).
 type bootstrapGraphSchema struct {
 	backend  graph.SchemaBackend
-	executor graph.CypherExecutor
+	executor sdkgraph.CypherExecutor
 	reader   graphRowReader
 	close    func() error
 }
@@ -267,7 +268,7 @@ func bootstrapGraphSchemaStatementTimeout(getenv func(string) string) (time.Dura
 	return timeout, nil
 }
 
-func (e bootstrapNeo4jExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (e bootstrapNeo4jExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return e.Execute(ctx, sourcecypher.Statement{
 		Cypher:     stmt.Cypher,
 		Parameters: stmt.Parameters,

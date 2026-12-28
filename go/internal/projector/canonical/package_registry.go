@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	contractcanonical "github.com/eshu-hq/eshu/go/internal/contract/canonical"
+
 	"github.com/eshu-hq/eshu/go/internal/projector/decode"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
@@ -19,91 +21,15 @@ import (
 // PackageRegistryPackageRow carries one stable package identity for canonical
 // graph projection. Source hints are intentionally not represented here because
 // registry metadata alone is provenance, not repository ownership truth.
-type PackageRegistryPackageRow struct {
-	UID                 string
-	Ecosystem           string
-	Registry            string
-	RawName             string
-	NormalizedName      string
-	Namespace           string
-	Classifier          string
-	PURL                string
-	BOMRef              string
-	PackageManager      string
-	SourcePath          string
-	SourceSpecificID    string
-	Visibility          string
-	SourceFactID        string
-	StableFactKey       string
-	SourceSystem        string
-	SourceRecordID      string
-	SourceConfidence    string
-	CollectorKind       string
-	CorrelationAnchors  []string
-	CollectorInstanceID string
-	ObservedAt          time.Time
-}
+type PackageRegistryPackageRow = contractcanonical.PackageRegistryPackageRow
 
 // PackageRegistryVersionRow carries one stable package version identity for
 // canonical graph projection.
-type PackageRegistryVersionRow struct {
-	UID                 string
-	PackageID           string
-	Ecosystem           string
-	Registry            string
-	Version             string
-	PURL                string
-	BOMRef              string
-	PackageManager      string
-	PublishedAt         time.Time
-	IsYanked            bool
-	IsUnlisted          bool
-	IsDeprecated        bool
-	IsRetracted         bool
-	ArtifactURLs        []string
-	Checksums           map[string]string
-	SourceFactID        string
-	StableFactKey       string
-	SourceSystem        string
-	SourceRecordID      string
-	SourceConfidence    string
-	CollectorKind       string
-	CorrelationAnchors  []string
-	CollectorInstanceID string
-	ObservedAt          time.Time
-}
+type PackageRegistryVersionRow = contractcanonical.PackageRegistryVersionRow
 
 // PackageRegistryDependencyRow carries one package-native dependency edge with
 // ecosystem-specific scope, type, marker, and optional/exclusion semantics.
-type PackageRegistryDependencyRow struct {
-	UID                  string
-	PackageID            string
-	VersionID            string
-	Version              string
-	DependencyPackageID  string
-	DependencyEcosystem  string
-	DependencyRegistry   string
-	DependencyNamespace  string
-	DependencyNormalized string
-	DependencyPURL       string
-	DependencyBOMRef     string
-	DependencyManager    string
-	DependencyRange      string
-	DependencyType       string
-	TargetFramework      string
-	Marker               string
-	Optional             bool
-	Excluded             bool
-	SourceFactID         string
-	StableFactKey        string
-	SourceSystem         string
-	SourceRecordID       string
-	SourceConfidence     string
-	CollectorKind        string
-	CorrelationAnchors   []string
-	CollectorInstanceID  string
-	ObservedAt           time.Time
-}
+type PackageRegistryDependencyRow = contractcanonical.PackageRegistryDependencyRow
 
 // ExtractPackageRegistryRows projects committed package_registry fact
 // envelopes into canonical package/version/dependency rows on mat, decoding

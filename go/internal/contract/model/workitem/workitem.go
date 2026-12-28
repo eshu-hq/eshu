@@ -175,3 +175,34 @@ func IncidentUID(providerIncidentID string) string {
 	sum := sha256.Sum256([]byte(AnchorIncident + "|pagerduty|" + strings.TrimSpace(providerIncidentID)))
 	return hex.EncodeToString(sum[:])
 }
+
+// After reports whether f strictly outranks other.
+func (f Fence) After(other Fence) bool {
+	if f.GenerationID == other.GenerationID {
+		if f.Token != other.Token {
+			return f.Token > other.Token
+		}
+		return f.ObservedAt.After(other.ObservedAt)
+	}
+	if !f.ObservedAt.Equal(other.ObservedAt) {
+		return f.ObservedAt.After(other.ObservedAt)
+	}
+	if f.Token != other.Token {
+		return f.Token > other.Token
+	}
+	return f.GenerationID > other.GenerationID
+}
+
+// OrGeneration returns f with empty GenerationID set to generationID.
+func (f Fence) OrGeneration(generationID string) Fence {
+	if f.GenerationID == "" {
+		f.GenerationID = generationID
+	}
+	return f
+}
+
+// edgeKey is the keep-list identity for one desired edge.
+func edgeKey(e Edge) string { return e.Type + "|" + string(e.Direction) + "|" + e.TargetKey }
+
+// EdgeKey is the keep-list identity the writer compares stored edges with.
+func EdgeKey(e Edge) string { return edgeKey(e) }

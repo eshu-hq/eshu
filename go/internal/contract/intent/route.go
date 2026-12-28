@@ -118,3 +118,18 @@ func UniqueRepositoryIDs(rows []Row) []string {
 	sort.Strings(repositoryIDs)
 	return repositoryIDs
 }
+
+// UnroutableRowForCodeCallShortfallWaitExceeded builds the dead-letter row.
+func UnroutableRowForCodeCallShortfallWaitExceeded(row Row, evidenceSource string, decidedAt time.Time) UnroutableRow {
+	return UnroutableRow{
+		IntentID:         row.IntentID,
+		ProjectionDomain: row.ProjectionDomain,
+		PartitionKey:     row.PartitionKey,
+		RepositoryID:     RowRepoID(row),
+		ScopeID:          row.ScopeID,
+		GenerationID:     row.GenerationID,
+		EvidenceSource:   evidenceSource,
+		Reason:           UnroutableReasonCodeCallShortfallWaitExceeded,
+		DecidedAt:        decidedAt.UTC(),
+	}
+}

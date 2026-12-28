@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"reflect"
 
+	failure "github.com/eshu-hq/eshu/go/internal/contract/failure"
+
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	"github.com/eshu-hq/eshu/go/internal/contract/model/semantic"
 )
 
 // DefaultMaxGroupRows caps how many UNWIND parameter rows one grouped
@@ -350,7 +352,7 @@ func (w *SemanticEntityWriter) WriteSemanticEntities(
 	// dispatch passes the generation fence first (#8628, writer_fence.go).
 	groups, dispatched, err := w.dispatchSemanticStatements(ctx, write, stmts)
 	if err != nil {
-		if errors.Is(err, semantic.ErrGenerationSuperseded) {
+		if errors.Is(err, failure.ErrGenerationSuperseded) {
 			return semantic.EntityWriteResult{
 				CanonicalWrites:      dispatched,
 				Groups:               groups,

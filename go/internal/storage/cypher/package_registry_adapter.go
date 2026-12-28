@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/package/registry"
 
 	"go.opentelemetry.io/otel/attribute"

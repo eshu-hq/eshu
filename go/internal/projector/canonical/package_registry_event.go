@@ -5,7 +5,8 @@ package canonical
 
 import (
 	"strings"
-	"time"
+
+	contractcanonical "github.com/eshu-hq/eshu/go/internal/contract/canonical"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/decode"
 
@@ -19,29 +20,7 @@ import (
 // before this row existed, package_registry.registry_event facts were
 // collected and read by nothing, so a package's publish/yank/deprecate
 // history had no graph representation at all.
-type PackageRegistryEventRow struct {
-	UID                 string
-	PackageID           string
-	VersionID           string
-	Version             string
-	Ecosystem           string
-	Registry            string
-	EventKey            string
-	EventType           string
-	ArtifactKey         string
-	Actor               string
-	Message             string
-	OccurredAt          time.Time
-	SourceFactID        string
-	StableFactKey       string
-	SourceSystem        string
-	SourceRecordID      string
-	SourceConfidence    string
-	CollectorKind       string
-	CorrelationAnchors  []string
-	CollectorInstanceID string
-	ObservedAt          time.Time
-}
+type PackageRegistryEventRow = contractcanonical.PackageRegistryEventRow
 
 // packageRegistryEventRow decodes one package_registry.registry_event
 // envelope through the typed factschema seam and builds its canonical row. A

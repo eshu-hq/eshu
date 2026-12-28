@@ -14,6 +14,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 )
 
 func TestSchemaStatementsContainsExpectedConstraints(t *testing.T) {
@@ -287,12 +289,12 @@ func TestLabelToSnake(t *testing.T) {
 }
 
 type schemaRecordingExecutor struct {
-	calls   []CypherStatement
+	calls   []sdkgraph.CypherStatement
 	failErr error
 	failOn  func(string) bool
 }
 
-func (r *schemaRecordingExecutor) ExecuteCypher(_ context.Context, stmt CypherStatement) error {
+func (r *schemaRecordingExecutor) ExecuteCypher(_ context.Context, stmt sdkgraph.CypherStatement) error {
 	r.calls = append(r.calls, stmt)
 	if r.failOn != nil && r.failOn(stmt.Cypher) {
 		if r.failErr != nil {

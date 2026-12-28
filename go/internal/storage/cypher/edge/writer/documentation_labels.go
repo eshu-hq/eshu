@@ -4,7 +4,7 @@
 package writer
 
 import (
-	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
+	docgraph "github.com/eshu-hq/eshu/go/internal/contract/model/doc"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )

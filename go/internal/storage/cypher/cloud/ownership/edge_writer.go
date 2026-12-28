@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
+	reducerownership "github.com/eshu-hq/eshu/go/internal/contract/model/ownership"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	reducerownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 

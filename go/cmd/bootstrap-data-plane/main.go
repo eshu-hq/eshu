@@ -4,6 +4,7 @@
 package main
 
 import (
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"context"
 	"encoding/json"
 	"errors"
@@ -41,7 +42,7 @@ type bootstrapDB interface {
 }
 
 type neo4jDeps struct {
-	executor  graph.CypherExecutor
+	executor  sdkgraph.CypherExecutor
 	inspector graphSchemaInspector
 	// runner reads and writes in auto-commit transactions for the Neo4j
 	// infra search key readiness probe and backfill (#7245).
@@ -53,7 +54,7 @@ type (
 	openBootstrapDBFn func(context.Context, func(string) string) (bootstrapDB, error)
 	applyPostgresFn   func(context.Context, bootstrapExecutor) error
 	openNeo4jFn       func(context.Context, func(string) string) (neo4jDeps, error)
-	applyNeo4jFn      func(context.Context, graph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error
+	applyNeo4jFn      func(context.Context, sdkgraph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error
 )
 
 const (
@@ -228,7 +229,7 @@ func run(
 		}
 	}()
 
-	graphExecutor := graph.CypherExecutor(&statementTimeoutExecutor{
+	graphExecutor := sdkgraph.CypherExecutor(&statementTimeoutExecutor{
 		executor: nd.executor,
 		timeout:  statementTimeout,
 	})
@@ -425,11 +426,11 @@ func openNeo4j(ctx context.Context, getenv func(string) string) (neo4jDeps, erro
 }
 
 type statementTimeoutExecutor struct {
-	executor graph.CypherExecutor
+	executor sdkgraph.CypherExecutor
 	timeout  time.Duration
 }
 
-func (e *statementTimeoutExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (e *statementTimeoutExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	statementCtx, cancel := context.WithTimeout(ctx, e.timeout)
 	defer cancel()
 
@@ -446,14 +447,14 @@ func (e *statementTimeoutExecutor) ExecuteCypher(ctx context.Context, stmt graph
 	return nil
 }
 
-// neo4jSchemaExecutor adapts the Neo4j driver to the graph.CypherExecutor
+// neo4jSchemaExecutor adapts the Neo4j driver to the sdkgraph.CypherExecutor
 // interface for schema DDL execution.
 type neo4jSchemaExecutor struct {
 	driver       neo4jdriver.DriverWithContext
 	databaseName string
 }
 
-func (e *neo4jSchemaExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (e *neo4jSchemaExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	session := e.driver.NewSession(ctx, neo4jdriver.SessionConfig{
 		AccessMode:   neo4jdriver.AccessModeWrite,
 		DatabaseName: e.databaseName,

@@ -6,7 +6,8 @@ package canonical
 import (
 	"fmt"
 	"strings"
-	"time"
+
+	contractcanonical "github.com/eshu-hq/eshu/go/internal/contract/canonical"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/decode"
 
@@ -16,123 +17,24 @@ import (
 
 // OCIRegistryRepositoryRow carries one observed OCI registry repository for
 // canonical graph projection.
-type OCIRegistryRepositoryRow struct {
-	UID              string
-	Provider         string
-	Registry         string
-	Repository       string
-	Visibility       string
-	AuthMode         string
-	SourceFactID     string
-	StableFactKey    string
-	SourceSystem     string
-	SourceRecordID   string
-	SourceConfidence string
-	CollectorKind    string
-	ObservedAt       time.Time
-}
+type OCIRegistryRepositoryRow = contractcanonical.OCIRegistryRepositoryRow
 
 // OCIImageManifestRow carries one digest-addressed OCI image manifest.
-type OCIImageManifestRow struct {
-	UID                  string
-	RepositoryID         string
-	Digest               string
-	MediaType            string
-	SizeBytes            int64
-	ArtifactType         string
-	SourceTag            string
-	ConfigDigest         string
-	LayerDigests         []string
-	SourceFactID         string
-	StableFactKey        string
-	SourceSystem         string
-	SourceRecordID       string
-	SourceConfidence     string
-	CollectorKind        string
-	CorrelationAnchors   []string
-	CollectorInstanceID  string
-	ResolvedDescriptorID string
-	ObservedAt           time.Time
-}
+type OCIImageManifestRow = contractcanonical.OCIImageManifestRow
 
 // OCIImageIndexRow carries one digest-addressed OCI image index.
-type OCIImageIndexRow struct {
-	UID                string
-	RepositoryID       string
-	Digest             string
-	MediaType          string
-	SizeBytes          int64
-	ArtifactType       string
-	ManifestDigests    []string
-	SourceFactID       string
-	StableFactKey      string
-	SourceSystem       string
-	SourceRecordID     string
-	SourceConfidence   string
-	CollectorKind      string
-	CorrelationAnchors []string
-	ObservedAt         time.Time
-}
+type OCIImageIndexRow = contractcanonical.OCIImageIndexRow
 
 // OCIImageDescriptorRow carries one reusable digest-addressed descriptor.
-type OCIImageDescriptorRow struct {
-	UID              string
-	RepositoryID     string
-	Digest           string
-	MediaType        string
-	SizeBytes        int64
-	ArtifactType     string
-	SourceFactID     string
-	StableFactKey    string
-	SourceSystem     string
-	SourceRecordID   string
-	SourceConfidence string
-	CollectorKind    string
-	ObservedAt       time.Time
-}
+type OCIImageDescriptorRow = contractcanonical.OCIImageDescriptorRow
 
 // OCIImageTagObservationRow carries mutable tag-to-digest evidence. Its UID is
 // an observation identity, not image identity; ResolvedDescriptorUID is the
 // digest-backed target when a digest was reported.
-type OCIImageTagObservationRow struct {
-	UID                   string
-	RepositoryID          string
-	ImageRef              string
-	Tag                   string
-	ResolvedDigest        string
-	ResolvedDescriptorUID string
-	MediaType             string
-	PreviousDigest        string
-	Mutated               bool
-	IdentityStrength      string
-	SourceFactID          string
-	StableFactKey         string
-	SourceSystem          string
-	SourceRecordID        string
-	SourceConfidence      string
-	CollectorKind         string
-	ObservedAt            time.Time
-}
+type OCIImageTagObservationRow = contractcanonical.OCIImageTagObservationRow
 
 // OCIImageReferrerRow carries one subject/referrer descriptor observation.
-type OCIImageReferrerRow struct {
-	UID               string
-	RepositoryID      string
-	SubjectDigest     string
-	SubjectMediaType  string
-	ReferrerDigest    string
-	ReferrerMediaType string
-	ArtifactType      string
-	SizeBytes         int64
-	SourceAPIPath     string
-	SourceFactID      string
-	StableFactKey     string
-	SourceSystem      string
-	SourceRecordID    string
-	SourceConfidence  string
-	CollectorKind     string
-	ObservedAt        time.Time
-}
+type OCIImageReferrerRow = contractcanonical.OCIImageReferrerRow
 
 // ExtractOCIRegistryRows projects committed OCI registry fact envelopes into
 // digest-keyed canonical image rows on mat, decoding each fact through the typed

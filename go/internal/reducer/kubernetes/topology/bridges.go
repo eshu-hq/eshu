@@ -4,6 +4,7 @@
 package topology
 
 import (
+	contractkube "github.com/eshu-hq/eshu/go/internal/contract/model/kube"
 	"context"
 	"fmt"
 	"sort"
@@ -44,23 +45,15 @@ type CrossScopeLookup interface {
 }
 
 // WorkloadInstanceVia names the graph path that found a candidate.
-type WorkloadInstanceVia string
+type WorkloadInstanceVia = contractkube.WorkloadInstanceVia
 
 const (
-	// WorkloadInstanceViaRepoID marks an instance whose repo_id is the
-	// GitOps source repository.
-	WorkloadInstanceViaRepoID WorkloadInstanceVia = "repo_id"
-	// WorkloadInstanceViaDeploymentSource marks an instance whose
-	// DEPLOYMENT_SOURCE edge points at the GitOps source repository.
-	WorkloadInstanceViaDeploymentSource WorkloadInstanceVia = "deployment_source"
+	WorkloadInstanceViaRepoID = contractkube.WorkloadInstanceViaRepoID
+	WorkloadInstanceViaDeploymentSource = contractkube.WorkloadInstanceViaDeploymentSource
 )
 
-// WorkloadInstanceCandidate is one declared WorkloadInstance reachable from a
-// GitOps source repository.
-type WorkloadInstanceCandidate struct {
-	RepoID, InstanceID, Name, Environment string
-	Via                                   WorkloadInstanceVia
-}
+// WorkloadInstanceCandidate aliases the Layer 0 contract.
+type WorkloadInstanceCandidate = contractkube.WorkloadInstanceCandidate
 
 // Bridge target labels and resolution methods.
 const (

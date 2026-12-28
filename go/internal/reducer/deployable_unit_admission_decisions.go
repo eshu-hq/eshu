@@ -4,6 +4,8 @@
 package reducer
 
 import (
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
 	"context"
 	"errors"
 	"fmt"
@@ -26,25 +28,16 @@ import (
 // state, so the class counts toward the retry budget and a repeat
 // dead-letters loudly; a missing endpoint node instead returns the
 // non-counting SharedEdgeTargetNotReadyFailureClass.
-const DeployableUnitEdgeWriteUnverifiedFailureClass = "deployable_unit_edge_write_unverified"
+const DeployableUnitEdgeWriteUnverifiedFailureClass = contractfailure.DeployableUnitEdgeWriteUnverifiedFailureClass
 
 // ErrDeployableUnitEdgeVerificationUnavailable is returned by a
 // DeployableUnitEdgeVerifier whose graph executor cannot run read probes. The
 // handler then treats the run as unverified: it still succeeds, but records
 // no reopen fingerprint, so the next maintenance pass re-opens it (#8283).
-var ErrDeployableUnitEdgeVerificationUnavailable = errors.New("deployable unit edge verification unavailable: graph executor has no probe capability")
+var ErrDeployableUnitEdgeVerificationUnavailable = contractfailure.ErrDeployableUnitEdgeVerificationUnavailable
 
-// DeployableUnitEdgeVerifier proves that every admitted
-// CORRELATES_DEPLOYABLE_UNIT edge row is present in the graph after the write
-// (#8283, verified success). It returns nil when every edge is present, an
-// error classed SharedEdgeTargetNotReadyFailureClass when an edge is missing
-// because an endpoint Repository node is absent, an error classed
-// DeployableUnitEdgeWriteUnverifiedFailureClass when the edge is missing with
-// both endpoints present, and an unclassed retryable error when a probe could
-// not run. The edge writer implements it.
-type DeployableUnitEdgeVerifier interface {
-	VerifyDeployableUnitEdges(ctx context.Context, rows []sharedintent.Row, evidenceSource string) error
-}
+// DeployableUnitEdgeVerifier aliases the Layer 0 contract.
+type DeployableUnitEdgeVerifier = contractwrite.DeployableUnitEdgeVerifier
 
 // verifyDeployableUnitEdges proves the admitted edge rows the write just
 // MERGEd are present in the graph (#8283, verified success). The canonical

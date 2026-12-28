@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 )
 
@@ -54,7 +54,7 @@ import (
 // #5446 adds three more FIXED keys to this same SET clause --
 // r.provider, r.provider_source_address, r.provider_alias -- sourced from
 // the new provider-binding pre-pass (terraformStateProviderBindingsByResource,
-// go/internal/projector/canonical/terraform_state.go), not the dynamic tf_attr_*
+// go/internal/contract/canonical/terraform_state.go), not the dynamic tf_attr_*
 // allowlist. These are ordinary UNCONDITIONAL SETs exactly like the
 // pre-existing r.mode/r.provider_address/etc fixed keys immediately above
 // them: row.provider/row.provider_source_address/row.provider_alias are

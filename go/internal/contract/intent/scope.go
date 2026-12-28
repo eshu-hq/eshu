@@ -95,18 +95,12 @@ func UnroutableRowForUnusableDeltaScope(row Row, evidenceSource string, decidedA
 }
 
 func boolPayload(payload map[string]any, key string) bool {
-	switch value := payload[key].(type) {
-	case bool:
-		return value
-	case string:
-		trimmed := strings.TrimSpace(value)
-		if trimmed == "" {
-			return false
-		}
-		return strings.EqualFold(trimmed, "true")
-	default:
+	value, ok := payload[key]
+	if !ok {
 		return false
 	}
+	typed, ok := value.(bool)
+	return ok && typed
 }
 
 func usableDeltaFilePaths(payload map[string]any) []string {

@@ -8,7 +8,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 )
 
 // Retirement graph-retraction statements (Deliverable 2 step 2c, #8659).

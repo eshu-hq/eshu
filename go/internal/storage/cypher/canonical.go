@@ -3,6 +3,8 @@
 
 package cypher
 
+import contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 // Canonical domain Cypher statements. These match the Python
 // resolution/workloads/batches.py patterns exactly, porting UNWIND-batch
 // writes to single-row parameterised statements suitable for the Go
@@ -11,11 +13,11 @@ package cypher
 const (
 	// OperationCanonicalUpsert writes or refreshes one canonical domain node
 	// or edge.
-	OperationCanonicalUpsert Operation = "canonical_upsert"
+	OperationCanonicalUpsert = contractwrite.OperationCanonicalUpsert
 
 	// OperationCanonicalRetract removes canonical domain edges or orphan
 	// nodes.
-	OperationCanonicalRetract Operation = "canonical_retract"
+	OperationCanonicalRetract = contractwrite.OperationCanonicalRetract
 
 	// OperationCanonicalProbe runs a read-only statement that answers whether
 	// a paired retract would remove anything, without mutating the graph (see
@@ -35,7 +37,7 @@ const (
 	// dispatch only through ExecuteProbe, never Execute/ExecuteGroup -- but the
 	// vocabulary is shared, so adding a value here is a routing change and
 	// should be weighed as one.
-	OperationCanonicalProbe Operation = "canonical_probe"
+	OperationCanonicalProbe = contractwrite.OperationCanonicalProbe
 
 	// OperationCanonicalCountProbe runs a read-only COUNT statement that
 	// reports how many rows a paired retract would remove, without mutating
@@ -47,7 +49,7 @@ const (
 	// statements dispatch only through ExecuteCountProbe, never
 	// Execute/ExecuteGroup, so the value never reaches the grouping,
 	// chunking, or drain paths above.
-	OperationCanonicalCountProbe Operation = "canonical_count_probe"
+	OperationCanonicalCountProbe = contractwrite.OperationCanonicalCountProbe
 )
 
 // --- Cypher templates ---

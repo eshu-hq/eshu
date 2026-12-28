@@ -116,3 +116,31 @@ type WriteStats struct {
 type Writer interface {
 	WriteDocumentGraph(ctx context.Context, write Write) (WriteStats, error)
 }
+
+// After reports whether f strictly outranks other.
+func (f Fence) After(other Fence) bool {
+	if f.GenerationID == other.GenerationID {
+		if f.Token != other.Token {
+			return f.Token > other.Token
+		}
+		return f.ObservedAt.After(other.ObservedAt)
+	}
+	if !f.ObservedAt.Equal(other.ObservedAt) {
+		return f.ObservedAt.After(other.ObservedAt)
+	}
+	if f.Token != other.Token {
+		return f.Token > other.Token
+	}
+	return f.GenerationID > other.GenerationID
+}
+
+// OrGeneration returns f with empty GenerationID set to generationID.
+func (f Fence) OrGeneration(generationID string) Fence {
+	if f.GenerationID == "" {
+		f.GenerationID = generationID
+	}
+	return f
+}
+
+// TargetKindRepositoryRemoteURL is the target kind of a documentation edge.
+const TargetKindRepositoryRemoteURL = "repository_remote_url"
