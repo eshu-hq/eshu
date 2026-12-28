@@ -319,3 +319,36 @@ func TestRunTerraformStateExternalModuleMatchQueriesDeduplicatesAndGuardsCrossRe
 		t.Fatalf("u-local matched %+v, want absent", got["u-local"])
 	}
 }
+
+func TestRunTerraformStateExternalModuleMatchQueriesPropagatesBackendPathScoping(t *testing.T) {
+	t.Parallel()
+
+	matcher := ExternalModuleSourceMatcher{
+		IsExternalSource: tfstate.IsExternalModuleSource,
+		ParseGitSource:   tfstate.ParseGitModuleSource,
+		NormalizeGitURL:  tfstate.NormalizeGitRepoURL,
+	}
+	queries := []TerraformStateExternalModuleMatchQuery{
+		{UID: "u-qa", OwningRepoID: "repo-mono", BackendUID: "backend-qa", ModuleAddress: "module.apigw", ModuleNames: []string{"apigw"}, ResourceName: "aws_apigatewayv2_api.this"},
+		{UID: "u-prod", OwningRepoID: "repo-mono", BackendUID: "backend-prod", ModuleAddress: "module.apigw", ModuleNames: []string{"apigw"}, ResourceName: "aws_apigatewayv2_api.this"},
+	}
+	runRead := func(_ context.Context, _ string, _ map[string]any) ([]map[string]any, error) {
+		return []map[string]any{
+			{"owning_repo_id": "repo-mono", "backend_uid": "backend-qa", "backend_path": "environments/qa/backend.tf", "module_name": "apigw", "target_uid": "mod-qa", "module_source": "terraform-aws-modules/apigateway-v2/aws", "module_path": "environments/qa/resources.tf"},
+			{"owning_repo_id": "repo-mono", "backend_uid": "backend-qa", "backend_path": "environments/qa/backend.tf", "module_name": "apigw", "target_uid": "mod-prod", "module_source": "terraform-aws-modules/apigateway-v2/aws", "module_path": "environments/prod/resources.tf"},
+			{"owning_repo_id": "repo-mono", "backend_uid": "backend-prod", "backend_path": "environments/prod/backend.tf", "module_name": "apigw", "target_uid": "mod-qa", "module_source": "terraform-aws-modules/apigateway-v2/aws", "module_path": "environments/qa/resources.tf"},
+			{"owning_repo_id": "repo-mono", "backend_uid": "backend-prod", "backend_path": "environments/prod/backend.tf", "module_name": "apigw", "target_uid": "mod-prod", "module_source": "terraform-aws-modules/apigateway-v2/aws", "module_path": "environments/prod/resources.tf"},
+		}, nil
+	}
+
+	got, err := RunTerraformStateExternalModuleMatchQueries(context.Background(), runRead, queries, matcher)
+	if err != nil {
+		t.Fatalf("RunTerraformStateExternalModuleMatchQueries() error = %v", err)
+	}
+	if got["u-qa"].TargetUID != "mod-qa" || got["u-qa"].Ambiguous {
+		t.Fatalf("u-qa = %+v, want unique mod-qa", got["u-qa"])
+	}
+	if got["u-prod"].TargetUID != "mod-prod" || got["u-prod"].Ambiguous {
+		t.Fatalf("u-prod = %+v, want unique mod-prod", got["u-prod"])
+	}
+}
