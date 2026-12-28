@@ -54,8 +54,6 @@ func TestFaultingExecutorRestartRecordsTriggerGroupBeforeSentinel(t *testing.T) 
 		Operation:  cypher.OperationCanonicalUpsert,
 		Cypher:     "UNWIND $rows AS row MERGE (n {uid: row.uid})",
 		Parameters: map[string]any{"scope_id": "scope-a", "rows": []any{map[string]any{"uid": "node-1"}}},
-		Drain:      true,
-		DrainVar:   "n",
 	}}
 
 	if err := fe.ExecuteGroup(context.Background(), firstGroup); err != nil {
@@ -89,7 +87,7 @@ func TestFaultingExecutorRestartRecordsTriggerGroupBeforeSentinel(t *testing.T) 
 		t.Fatalf("trigger statements = %d, want 1", len(record.Statements))
 	}
 	got := record.Statements[0]
-	if got.Operation != cypher.OperationCanonicalUpsert || got.Cypher != statements[0].Cypher || !got.Drain || got.DrainVar != "n" {
+	if got.Operation != cypher.OperationCanonicalUpsert || got.Cypher != statements[0].Cypher {
 		t.Fatalf("trigger statement metadata = %+v, want %+v", got, statements[0])
 	}
 	rows, ok := got.Parameters["rows"].([]any)

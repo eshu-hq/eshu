@@ -51,23 +51,21 @@ func (r *RetryingExecutor) Execute(ctx context.Context, stmt Statement) error {
 }
 
 // ExecuteGroup delegates to Inner.ExecuteGroup, retrying on transient Neo4j
-// errors, relationship snapshot conflicts, and commit-time UNIQUE conflicts
-// when every statement in the group is replay-safe and converges on
-// re-execution. Without this retry, concurrent canonical writers on the
-// same identity surface backend races as non-retryable projection failures
-// even though re-executing the group is safe by construction. Worker-knob
-// serialization (e.g. ESHU_PROJECTION_WORKERS=1) is not an acceptable
-// mitigation under the root AGENTS.md rule against serializing work to mask a
-// race — the design must absorb the race here.
+// errors, connectivity failures, and the Neo4j Cypher parser interval race
+// when the operation converges on re-execution. Without this retry, transient
+// graph conflicts surface as non-retryable projection failures even though
+// re-executing the group is safe by construction. Worker-knob serialization
+// (e.g. ESHU_PROJECTION_WORKERS=1) is not an acceptable mitigation under the
+// root AGENTS.md rule against serializing work to mask a race — the design
+// must absorb the race here.
 //
 // Driver-level session.ExecuteWrite retries handle Neo.TransientError.*
 // codes. If the driver returns TransactionExecutionLimit after exhausting its
-// own budget, this loop does not repeat that entire budget. The outer loop
-// additionally covers Neo.ClientError.Transaction.TransactionCommitFailed
-// when the typed code or fallback message classifies as a the graph backend commit-time
-// UNIQUE conflict on a MERGE-shaped group.
-// An exact the graph backend client transaction timeout on a recognized atomic RUNS_ON
-// group goes to the durable queue after rollback, without another local attempt.
+// own budget, this loop does not repeat that entire budget; concurrent
+// same-identity conflicts rely on driver TransientError retry plus durable-queue
+// requeue. An exact Neo4j client transaction timeout on a recognized atomic
+// RUNS_ON group goes to the durable queue after rollback, without another local
+// attempt.
 func (r *RetryingExecutor) ExecuteGroup(ctx context.Context, stmts []Statement) error {
 	ge, ok := r.Inner.(GroupExecutor)
 	if !ok {

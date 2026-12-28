@@ -152,15 +152,9 @@ DELETE e`
 // family, tfstate_canonical_writer_retract.go) rather than inventing a new
 // batching shape.
 //
-// Emitted with Drain=true and an empty DrainVar: this is a relationship
-// DELETE mixed into the terraform_state phase alongside sibling MERGE
-// upserts, the same the graph backend grouped-ExecuteWrite silent-no-op class (#4476)
-// the Atlantis, Flux, GitLab, and Helm structural-edge retractions already
-// guard against (canonical_atlantis_edges.go et al. -- see writer.go's
-// Statement.DrainVar doc comment for the bounded-mixed-phase-relationship-
-// retract convention this follows). buildTerraformStateStatements runs this
-// BEFORE TerraformStateMatchesConfigEdgeParts' MERGE, matching that
-// precedent's retract-then-MERGE ordering.
+// Marked IsRetract=true so buildTerraformStateStatements runs this BEFORE
+// TerraformStateMatchesConfigEdgeParts' MERGE, matching the retract-then-MERGE
+// ordering used by the other structural-edge retractions.
 func TerraformStateMatchesConfigEdgeRetractParts(mat canonical.CanonicalMaterialization, batchSize int) []Part {
 	return terraformStateResourceEdgeRetractParts(
 		mat,

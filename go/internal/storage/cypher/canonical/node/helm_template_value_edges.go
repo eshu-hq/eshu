@@ -203,15 +203,8 @@ func HelmTemplateValueEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 					"source_uids":   sourceUIDs,
 					"generation_id": mat.GenerationID,
 				},
-				// Drain-mark this relationship retract so the graph backend phase-group
-				// executor runs it as a standalone autocommit statement rather than
-				// inside the grouped structural-edges ExecuteWrite transaction. An
-				// UNWIND relationship DELETE inside an explicit multi-statement
-				// transaction selects and buffers the deletes but they do not survive
-				// COMMIT (a the graph backend transaction-layer limitation, #4476); autocommit
-				// deletes correctly. The dedicated HELM_VALUE_REFERENCE type keeps the
-				// delete-index small, so a single autocommit DELETE is fast and no
-				// LIMIT drain loop is needed for the realistic Helm value edge count.
+				// Mark as a retract so the caller can dispatch the relationship
+				// deletion cleanly before the sibling HELM_VALUE_REFERENCE upserts.
 				IsRetract: true,
 			})
 		}

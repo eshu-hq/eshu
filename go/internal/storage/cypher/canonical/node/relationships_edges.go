@@ -313,10 +313,9 @@ MATCH (source_repo)-[rel:` + RepoDependencyRelationshipEdgeTypes + `]->(:Reposit
 WHERE rel.evidence_source = $evidence_source
 DELETE rel`
 
-// Split single-hop MATCHes for the same the graph backend v1.1.11 reason as the
-// RUNS_ON write template above: the chained direction-reversing path deletes
-// nothing (probed), so the retract fans the traversal into shared-variable
-// hops.
+// RetractRepoRunsOnEdgesCypher retracts RUNS_ON edges owned by the given
+// repositories using split single-hop MATCH clauses to avoid chained
+// direction-reversing path traversals.
 const RetractRepoRunsOnEdgesCypher = `UNWIND $repo_ids AS repo_id
 MATCH (repo:Repository {id: repo_id})-[:DEFINES]->(w:Workload)
 MATCH (i:WorkloadInstance)-[:INSTANCE_OF]->(w)

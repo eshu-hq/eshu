@@ -92,10 +92,8 @@ type PhaseGroupExecutor interface {
 // ProbeExecutor is an optional capability an Executor implementation can add
 // to answer whether a read-only Cypher statement would match at least one row,
 // without mutating the graph. It exists so a caller planning an expensive
-// bounded-cost retract (a the graph backend DELETE whose cost tracks store size rather
-// than rows deleted -- see the graph backend pitfalls notes) can
-// probe first with the identical MATCH/WHERE shape and skip the delete when it
-// would remove zero rows (#5998).
+// retract can probe first with the identical MATCH/WHERE shape and skip the
+// delete when it would remove zero rows (#5998).
 //
 // Every wrapper in this package that forwards GroupExecutor to its Inner MUST
 // forward ProbeExecutor the same way, or the capability is silently swallowed

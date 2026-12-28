@@ -173,20 +173,13 @@ func NewNamespaceNodeWriter(executor sourcecypher.Executor, batchSize int) *Name
 // retract with sequential Execute calls, NEVER through GroupExecutor: on the
 // graph backend v1.1.11 a relationship DELETE dispatched through
 // ExecuteGroup (the real production reducer executor -- cmd/reducer wires
-// NamespaceNodeWriter through reducerNeo4jExecutor.ExecuteGroup,
-// one managed Bolt transaction, for every backend including the graph backend) can
-// under-apply even as the sole statement in the group, while the identical
-// statement run auto-commit (Execute) deletes correctly -- the same class of
-// defect the cloud-correlation writers fixed via their own dispatchRetract
-// helper (see AzureCloudResourceEdgeWriter.dispatchRetract and
-// evidence-4367-cloud-edge-retract.md); this writer mirrors that established
-// pattern rather than the unrelated the graph backend phase-group Drain mechanism the
-// offline canonical projector uses, which this reducer-owned writer's
-// executor never routes through. Running the retract to completion before
-// building the upsert statements keeps the ordering correct regardless of
-// how the upsert batches are dispatched below. The write is idempotent: the
-// same uid converges on one node and at most one TARGETS_ENVIRONMENT edge
-// across batches, retries, and generations.
+// NamespaceNodeWriter through reducerNeo4jExecutor.ExecuteGroup, one managed
+// Bolt transaction) mirrors the dispatchRetract pattern used by the
+// cloud-correlation writers (see AzureCloudResourceEdgeWriter.dispatchRetract).
+// Running the retract to completion before building the upsert statements keeps
+// the ordering correct regardless of how the upsert batches are dispatched
+// below. The write is idempotent: the same uid converges on one node and at
+// most one TARGETS_ENVIRONMENT edge across batches, retries, and generations.
 func (w *NamespaceNodeWriter) WriteKubernetesNamespaceNodes(
 	ctx context.Context,
 	rows []map[string]any,

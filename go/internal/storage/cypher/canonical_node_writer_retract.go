@@ -57,9 +57,7 @@ func (w *CanonicalNodeWriter) buildRetractStatements(mat canonical.CanonicalMate
 			"file_paths":    filePaths,
 		}
 	}
-	// this is one of the 4 unbounded full-refresh DETACH DELETE
-	// statements. The the graph backend executor converts it into a bounded drain loop.
-	// Delta and positive-list retracts are never marked Drain (see issue #4232).
+	// Retract stale File nodes from prior generations (or removed files on delta).
 	stmts = append(stmts, Statement{
 		Operation:  OperationCanonicalRetract,
 		Cypher:     fileRetractCypher,
@@ -128,8 +126,7 @@ func (w *CanonicalNodeWriter) buildEntityRetractStatements(mat canonical.Canonic
 	labels := node.RetractEntityLabels()
 	stmts := make([]Statement, 0, len(labels))
 	for _, label := range labels {
-		// unbounded full-refresh entity DETACH DELETE per label
-		// (issue #4232). DrainVar is always "n" — the template variable name.
+		// Full-refresh entity DETACH DELETE per label (issue #4232).
 		stmts = append(stmts, Statement{
 			Operation: OperationCanonicalRetract,
 			Cypher:    fmt.Sprintf(node.RetractEntityTemplate, label),

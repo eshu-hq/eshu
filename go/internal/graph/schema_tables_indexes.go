@@ -18,23 +18,17 @@ var schemaPerformanceIndexes = []string{
 	"CREATE INDEX function_repo_id IF NOT EXISTS FOR (f:Function) ON (f.repo_id)",
 	"CREATE INDEX function_path IF NOT EXISTS FOR (f:Function) ON (f.path)",
 	// The retirement G5f File retract (#8659) anchors on `(f:File)` by
-	// `repo_id`, the same shape as the function retracts above. Declared
-	// for both backends so the retract seeks on Neo4j alike:
-	// live Neo4j EXPLAIN moved the statement from NodeByLabelScan to a
-	// RANGE seek on this index. `f.repo_id` is immutable per node (a File
-	// belongs to one repository for its whole life), so every write after
-	// the first maintains the value already held.
+	// `repo_id`, the same shape as the function retracts above: live Neo4j
+	// EXPLAIN moved the statement from NodeByLabelScan to a RANGE seek on
+	// this index. `f.repo_id` is immutable per node (a File belongs to one
+	// repository for its whole life), so every write after the first
+	// maintains the value already held.
 	"CREATE INDEX file_repo_id IF NOT EXISTS FOR (f:File) ON (f.repo_id)",
 	// The directory language-query route (#6541) seeks a granted repository's
 	// directories by `(d:Directory {repo_id: rid})` instead of walking a
-	// variable-length CONTAINS chain to a Repository node. On the pinned
-	// the graph backend build an inline property inside a MATCH pattern is served by an
-	// index seek while the identical predicate in a WHERE is not, so this
-	// index is what makes that anchor a seek rather than a Directory label
-	// scan: the same aggregation measured 53ms as a seek against 4.964s
-	// through a WHERE at a grant of one repository. It is declared for both
-	// backends because the query-plan gate profiles the statement on Neo4j,
-	// where the anchor must plan as NodeIndexSeek.
+	// variable-length CONTAINS chain to a Repository node. The query-plan
+	// gate profiles this statement on Neo4j, where the anchor must plan as
+	// NodeIndexSeek.
 	//
 	// The write-side cost is real and is not zero: `d.repo_id` is written by
 	// every Directory MERGE and SET the canonical projector emits
@@ -117,17 +111,7 @@ var schemaPerformanceIndexes = []string{
 	// in this repo"). The only existing constraint on this label
 	// (kustomize_unique, ko.path IS UNIQUE) is not repo-scoped, so without this
 	// index a repo-scoped WHERE ko.repo_id = $repo_id predicate falls back to a
-	// full KustomizeOverlay label scan -- measured directly against a pinned
-	// eshu-the graph backend-pr261:149245885258 instance seeded with 100,000
-	// KustomizeOverlay nodes across 5,000 repos (20 per repo): warm median
-	// query time for the target repo's 20 rows dropped from 280.7us to
-	// 241.7us (p90 385.3us to 311.5us) after this index reached ONLINE (SHOW
-	// INDEXES). The graph backend Bolt transport returns no PROFILE/EXPLAIN
-	// plan metadata (reproduced: both return zero rows and a nil plan),
-	// matching the documented limitation in
-	// (#5410), so
-	// wall-clock timing on this discriminating shape is the available proof,
-	// not a plan-tree db-hit count.
+	// full KustomizeOverlay label scan.
 	"CREATE INDEX kustomize_overlay_repo_id IF NOT EXISTS FOR (ko:KustomizeOverlay) ON (ko.repo_id)",
 	// KubernetesWorkload lookup indexes back graph-backed reads of the live
 	// workload node (the #388 PR3 RUNS edge anchors on the uid, which the

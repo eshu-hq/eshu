@@ -62,7 +62,7 @@ gates:
     ci:
       workflow: golden-corpus-gate.yml
       job: "Golden corpus gate"
-    requirements: [go, docker, nornicdb]
+    requirements: [go, docker]
     ci_only_reason: ""
     local_only_reason: ""
 `), 0o600); err != nil {
