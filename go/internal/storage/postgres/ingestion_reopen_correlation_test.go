@@ -425,9 +425,16 @@ func TestKubernetesTopologyEpochProbeQueryShape(t *testing.T) {
 	t.Parallel()
 
 	query := probeKubernetesTopologyReopenEpochQuery
+	if reducercontract.KubernetesTopologyMaterializationLogicVersion != 2 {
+		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 2", reducercontract.KubernetesTopologyMaterializationLogicVersion)
+	}
 	for _, want := range []string{
 		"'aws_resource_materialization'", "'ec2_instance_node_materialization'",
 		"'dns_record_materialization'", "'workload_materialization'",
+		"w.domain = 'kubernetes_topology_materialization'",
+		"'kubernetes_topology_materialization:'",
+		"FROM container_identity_reopen_epochs AS e",
+		"WHERE e.work_item_id = w.work_item_id",
 		"w.stage = 'reducer'", "w.status = 'succeeded'",
 		"w.scope_id = s.scope_id", "w.generation_id = s.active_generation_id",
 		"s.status = 'active'", "g.status = 'active'",
@@ -438,6 +445,12 @@ func TestKubernetesTopologyEpochProbeQueryShape(t *testing.T) {
 		if !strings.Contains(query, want) {
 			t.Fatalf("topology epoch probe lacks %q:\n%s", want, query)
 		}
+	}
+	// kubernetes_topology_materialization must NOT sit inside the
+	// status='succeeded'-only IN (...) list, or a same-generation reopen
+	// drops its own token while running and causes a reopen loop.
+	if strings.Contains(query, "'workload_materialization', 'kubernetes_topology_materialization'") {
+		t.Fatalf("kubernetes_topology_materialization must not be filtered solely on w.status = 'succeeded':\n%s", query)
 	}
 	if strings.Contains(query, "updated_at") || strings.Contains(query, "max(") || strings.Contains(query, "attempt_count") {
 		t.Fatalf("topology epoch probe reads a churning or reset column:\n%s", query)

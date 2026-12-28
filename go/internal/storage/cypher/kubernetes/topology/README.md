@@ -3,8 +3,8 @@
 ## Purpose
 
 Cypher writer for live Kubernetes topology. `GraphWriter` MERGEs the
-eight topology node labels, the eight intra-cluster edge types, and the
-five cross-domain bridge types that the
+eight topology node labels, the seven intra-cluster edge types, and the
+six cross-domain/cross-cluster bridge types that the
 `kubernetes_topology_materialization` reducer domain
 (`go/internal/reducer/kubernetes/topology`) resolves, and it retracts what a
 newer generation did not refresh.
@@ -24,11 +24,10 @@ graph.
 | `MOUNTS_PVC` | `KubernetesWorkload` | `KubernetesPVC` |
 | `USES_SECRET_REF` | `KubernetesWorkload`, `KubernetesIngress`, `KubernetesGatewayRoute` | `KubernetesSecret` |
 | `MATERIALIZES_SECRET` | `KubernetesExternalSecret` | `KubernetesSecret` |
-| `SYNCS_RESOURCE` | `KubernetesGitOpsApplication` | `KubernetesWorkload` |
 
-Bridges (`bridge_edges.go`) target nodes other domains own and only MATCH
-them: `CloudResource` and `DNSRecord` by `uid`, `Repository` and
-`WorkloadInstance` by `id`.
+Bridges (`bridge_edges.go`) target nodes other domains or cluster scopes own
+and only MATCH them: `CloudResource`, `DNSRecord`, and `KubernetesWorkload`
+by `uid`, `Repository` and `WorkloadInstance` by `id`.
 
 | Bridge | Source label(s) | Target label(s) |
 |---|---|---|
@@ -36,6 +35,7 @@ them: `CloudResource` and `DNSRecord` by `uid`, `Repository` and
 | `EXPOSED_VIA` | `KubernetesIngress`, `KubernetesService`, `KubernetesGatewayRoute` | `CloudResource`, `DNSRecord` |
 | `READS_REMOTE_SECRET` | `KubernetesExternalSecret` | `CloudResource` |
 | `DEPLOYS_FROM` | `KubernetesGitOpsApplication` | `Repository` |
+| `SYNCS_RESOURCE` | `KubernetesGitOpsApplication` | `KubernetesWorkload` |
 | `BINDS_LIVE_WORKLOAD` | `KubernetesWorkload` | `WorkloadInstance` |
 
 `KubernetesWorkload` is only MATCHed. The workload materialization domain owns
@@ -67,8 +67,8 @@ and whose `generation_id` differs from the current one.
 | `RetractStaleKubernetesTopologyEdgesBySources` | partial snapshot: stale edges from the observed source uids only |
 | `RetractStaleKubernetesTopologyNodes` | complete snapshot: `DETACH DELETE` stale topology nodes |
 
-| `RetractStaleKubernetesTopologyBridges` | any snapshot: per observed source, delete bridges whose `TYPE\|target_key` is not in the keep list (generation-independent, so a same-generation reopen is correct) |
-| `RetractStaleKubernetesTopologyBridgesInCluster` | complete snapshot: prior-generation bridges cluster-wide |
+| `RetractStaleKubernetesTopologyBridges` | any snapshot: per observed source, delete outbound bridges whose `TYPE\|target_key` is not in the keep list, and per observed `KubernetesWorkload`, delete inbound bridges whose `TYPE\|source.uid` is not in the keep list (generation-independent, so a same-generation reopen is correct for both single-cluster and hub-and-spoke `SYNCS_RESOURCE`) |
+| `RetractStaleKubernetesTopologyBridgesInCluster` | complete snapshot: prior-generation outbound bridges cluster-wide per bridge source label, plus prior-generation inbound bridges targeting `KubernetesWorkload` nodes in the cluster |
 
 The bridge retracts name the whole bridge alternation and fence on `scope_id`
 and `evidence_source`, so `EXPOSED_VIA` and `DEPLOYS_FROM` edges that

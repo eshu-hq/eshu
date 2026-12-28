@@ -34,17 +34,19 @@ func TestWriteBridgesMatchesBothEndpointsByTheirIdentityKey(t *testing.T) {
 	rows := []map[string]any{
 		bridgeRow(string(edgetype.BackedBy), NodeLabel, CloudResourceLabel, "node-1", "cr-1", "provider_id_ec2_instance_id"),
 		bridgeRow(string(edgetype.DeploysFrom), GitOpsApplicationLabel, RepositoryLabel, "app-1", "repo-1", "gitops_repo_url"),
+		bridgeRow(string(edgetype.SyncsResource), GitOpsApplicationLabel, WorkloadLabel, "app-1", "wl-1", "argocd_tracking_annotation"),
 		bridgeRow(string(edgetype.BindsLiveWorkload), WorkloadLabel, WorkloadInstanceLabel, "wl-1", "wi-1", "gitops_repo_workload_name"),
 	}
 	if err := w.WriteKubernetesTopologyBridges(t.Context(), rows, "scope-1", "gen-1", EvidenceSource); err != nil {
 		t.Fatalf("WriteKubernetesTopologyBridges() error = %v", err)
 	}
-	if len(exec.grouped) != 1 || len(exec.grouped[0]) != 3 {
-		t.Fatalf("grouped = %v, want one group of three shape statements", len(exec.grouped))
+	if len(exec.grouped) != 1 || len(exec.grouped[0]) != 4 {
+		t.Fatalf("grouped = %v, want one group of four shape statements", len(exec.grouped))
 	}
 	want := map[string]string{
 		"BACKED_BY":           "MATCH (target:CloudResource {uid: row.target_key})",
 		"DEPLOYS_FROM":        "MATCH (target:Repository {id: row.target_key})",
+		"SYNCS_RESOURCE":      "MATCH (target:KubernetesWorkload {uid: row.target_key})",
 		"BINDS_LIVE_WORKLOAD": "MATCH (target:WorkloadInstance {id: row.target_key})",
 	}
 	for _, stmt := range exec.grouped[0] {
@@ -157,9 +159,11 @@ func TestRetractBridgesInClusterSweepsEveryBridgeSourceLabel(t *testing.T) {
 	if err := w.RetractStaleKubernetesTopologyBridgesInCluster(t.Context(), "scope-1", "c1", "gen-2", EvidenceSource); err != nil {
 		t.Fatalf("RetractStaleKubernetesTopologyBridgesInCluster() error = %v", err)
 	}
-	if len(exec.executed) != len(bridgeSourceLabels()) {
-		t.Fatalf("executed = %d, want one sweep per bridge source label (%d)", len(exec.executed), len(bridgeSourceLabels()))
+	wantCount := len(bridgeSourceLabels()) + 1
+	if len(exec.executed) != wantCount {
+		t.Fatalf("executed = %d, want one outbound sweep per bridge source label plus one inbound workload sweep (%d)", len(exec.executed), wantCount)
 	}
+	sawInbound := false
 	for _, stmt := range exec.executed {
 		if !strings.Contains(stmt.Cypher, "[rel:"+bridgeAlternation()+"]") {
 			t.Errorf("sweep does not name the bridge vocabulary:\n%s", stmt.Cypher)
@@ -167,9 +171,92 @@ func TestRetractBridgesInClusterSweepsEveryBridgeSourceLabel(t *testing.T) {
 		if strings.Contains(stmt.Cypher, string(edgetype.SelectsPod)) {
 			t.Errorf("bridge sweep names an intra-cluster type:\n%s", stmt.Cypher)
 		}
+		if strings.Contains(stmt.Cypher, "MATCH (t:"+WorkloadLabel+" {cluster_id: $cluster_id})") &&
+			strings.Contains(stmt.Cypher, "MATCH ()-[rel:"+bridgeAlternation()+"]->(t)") {
+			sawInbound = true
+		}
+	}
+	if !sawInbound {
+		t.Error("cluster sweep did not emit inbound KubernetesWorkload-anchored retract")
 	}
 	if err := w.RetractStaleKubernetesTopologyBridgesInCluster(t.Context(), "scope-1", "", "gen-2", EvidenceSource); err == nil {
 		t.Error("cluster sweep without cluster_id error = nil, want rejection")
+	}
+}
+
+func TestRetractBridgesRunsInboundDesiredSetRetractForObservedWorkloads(t *testing.T) {
+	t.Parallel()
+	exec := &spyExecutor{}
+	w := NewClusterGraphWriter(exec, 10)
+	rows := []map[string]any{
+		bridgeRow(string(edgetype.SyncsResource), GitOpsApplicationLabel, WorkloadLabel, "hub-app-1", "wl-1", "argocd_tracking_annotation"),
+		bridgeRow(string(edgetype.BindsLiveWorkload), WorkloadLabel, WorkloadInstanceLabel, "wl-1", "wi-1", "gitops_repo_workload_name"),
+	}
+	// Spoke scope observes workloads only; hub-app-1 lives in another cluster scope.
+	sources := map[string][]string{WorkloadLabel: {"wl-1", "wl-2"}}
+	if err := w.RetractStaleKubernetesTopologyBridges(t.Context(), rows, sources, "k8s://spoke", EvidenceSource); err != nil {
+		t.Fatalf("RetractStaleKubernetesTopologyBridges() error = %v", err)
+	}
+	if len(exec.executed) != 2 {
+		t.Fatalf("executed = %d, want outbound + inbound desired-set retracts for KubernetesWorkload", len(exec.executed))
+	}
+	var inbound *sourcecypher.Statement
+	for i := range exec.executed {
+		stmt := &exec.executed[i]
+		if strings.Contains(stmt.Cypher, "->(target:"+WorkloadLabel+" {uid: row.target_uid})") {
+			inbound = stmt
+		}
+	}
+	if inbound == nil {
+		t.Fatalf("missing inbound KubernetesWorkload desired-set retract in %+v", exec.executed)
+	}
+	for _, needle := range []string{
+		"MATCH (source)-[rel:" + bridgeAlternation() + "]->(target:" + WorkloadLabel + " {uid: row.target_uid})",
+		"rel.scope_id = $scope_id",
+		"rel.evidence_source = $evidence_source",
+		"AND NOT (type(rel) + '|' + coalesce(source.uid, '')) IN row.keep_keys",
+	} {
+		if !strings.Contains(inbound.Cypher, needle) {
+			t.Errorf("inbound desired-set retract lacks %q:\n%s", needle, inbound.Cypher)
+		}
+	}
+	if strings.Contains(inbound.Cypher, "generation_id") {
+		t.Errorf("inbound desired-set retract must not key on generation_id:\n%s", inbound.Cypher)
+	}
+	keep := map[string][]string{}
+	for _, row := range inbound.Parameters["rows"].([]map[string]any) {
+		keep[row["target_uid"].(string)] = row["keep_keys"].([]string)
+	}
+	if got := keep["wl-1"]; len(got) != 1 || got[0] != "SYNCS_RESOURCE|hub-app-1" {
+		t.Errorf("wl-1 inbound keep_keys = %v, want [SYNCS_RESOURCE|hub-app-1]", got)
+	}
+	if got, ok := keep["wl-2"]; !ok || len(got) != 0 {
+		t.Errorf("wl-2 inbound keep_keys = %v (present=%v), want empty keep_keys", got, ok)
+	}
+}
+
+func TestBridgeRetractVariantsIncludeBothInboundWorkloadTemplates(t *testing.T) {
+	t.Parallel()
+	variants := BridgeRetractVariants()
+	wantCount := 2*len(bridgeSourceLabels()) + 2
+	if len(variants) != wantCount {
+		t.Fatalf("BridgeRetractVariants() len = %d, want %d", len(variants), wantCount)
+	}
+	var hasInboundDesired, hasInboundSweep bool
+	for _, v := range variants {
+		if !strings.Contains(v, "[rel:"+bridgeAlternation()+"]") {
+			t.Errorf("variant does not name full bridge alternation:\n%s", v)
+		}
+		if strings.Contains(v, "->(target:"+WorkloadLabel+" {uid: row.target_uid})") {
+			hasInboundDesired = true
+		}
+		if strings.Contains(v, "MATCH (t:"+WorkloadLabel+" {cluster_id: $cluster_id})") &&
+			strings.Contains(v, "MATCH ()-[rel:"+bridgeAlternation()+"]->(t)") {
+			hasInboundSweep = true
+		}
+	}
+	if !hasInboundDesired || !hasInboundSweep {
+		t.Fatalf("BridgeRetractVariants missing inbound templates: desired=%v sweep=%v", hasInboundDesired, hasInboundSweep)
 	}
 }
 
@@ -180,8 +267,11 @@ func TestBridgeAndIntraVocabulariesAreDisjoint(t *testing.T) {
 			t.Errorf("%s is in both vocabularies; intra sweeps would retract bridges by generation", relType)
 		}
 	}
-	if !strings.Contains(edgeAlternation(), string(edgetype.SyncsResource)) {
-		t.Error("SYNCS_RESOURCE is intra-cluster and must ride the generation sweep")
+	if !strings.Contains(bridgeAlternation(), string(edgetype.SyncsResource)) {
+		t.Error("SYNCS_RESOURCE must belong to bridgeVocabulary for unified single-cluster and hub-and-spoke projection")
+	}
+	if strings.Contains(edgeAlternation(), string(edgetype.SyncsResource)) {
+		t.Error("SYNCS_RESOURCE must not remain in edgeVocabulary")
 	}
 }
 

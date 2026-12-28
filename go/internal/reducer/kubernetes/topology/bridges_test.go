@@ -21,15 +21,18 @@ const (
 )
 
 type fakeLookup struct {
-	aws       []facts.Envelope
-	dns       []k8sstore.DNSRecordCandidate
-	repos     []facts.Envelope
-	instances []WorkloadInstanceCandidate
-	err       error
-	lbErr     error // fails LookupAWSLoadBalancers only
-	awsKeys   []string
-	lbHosts   []string
-	repoReads int
+	aws         []facts.Envelope
+	dns         []k8sstore.DNSRecordCandidate
+	gitopsApps  []facts.Envelope
+	repos       []facts.Envelope
+	instances   []WorkloadInstanceCandidate
+	err         error
+	lbErr       error // fails LookupAWSLoadBalancers only
+	awsKeys     []string
+	lbHosts     []string
+	gitopsNames []string
+	gitopsReads int
+	repoReads   int
 }
 
 func (f *fakeLookup) LookupAWSResources(_ context.Context, keys, _ []string) ([]facts.Envelope, error) {
@@ -91,6 +94,25 @@ func envelopeKeys(env facts.Envelope) []string {
 
 func (f *fakeLookup) LookupDNSRecords(context.Context, []string, []string, []string) ([]k8sstore.DNSRecordCandidate, error) {
 	return f.dns, f.err
+}
+
+func (f *fakeLookup) LookupGitOpsApplications(_ context.Context, names []string) ([]facts.Envelope, error) {
+	f.gitopsReads++
+	f.gitopsNames = names
+	if f.err != nil {
+		return nil, f.err
+	}
+	asked := map[string]struct{}{}
+	for _, name := range names {
+		asked[name] = struct{}{}
+	}
+	var out []facts.Envelope
+	for _, env := range f.gitopsApps {
+		if _, ok := asked[rowString(env.Payload, "name")]; ok {
+			out = append(out, env)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeLookup) ListActiveRepositoryFacts(context.Context) ([]facts.Envelope, error) {

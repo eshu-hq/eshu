@@ -25,6 +25,10 @@ or worker lane is needed. `cmd/reducer` wires
 - `ErrConflictingClusters` — facts name more than one cluster and the intent
   names none.
 - `PruneStatusNoCluster` — no cluster could key the rows; nothing written.
+- `ExtractGitOpsExtras`, `GitOpsExtras`, `IsInClusterDestinationServer` —
+  shared pure helper called after `DecodeKubernetesLiveGitOpsApplication` to
+  extract credential-stripped multi-source repository URLs, allowlisted
+  `sources` metadata, and destination cluster identity.
 
 ## Rules
 
@@ -46,7 +50,10 @@ No Secret or ConfigMap value is stored (the facts carry none). Annotations
 are never stored; only the Argo CD tracking-id app name is read from them.
 `metadata_summary` is built field by field from a per-kind list, never by
 marshaling a decoded struct. Userinfo, query strings, and fragments in GitOps
-`repo_url` and `destination_server` are removed. The strip fails closed:
+`repo_url`, `sources[].repo_url`, `source_repo_urls[]`, and
+`destination_server` are removed, and `sources[]` keeps only the strict
+allowlist (`repo_url`, `path`, `chart`, `target_revision`, `ref`). The strip
+fails closed:
 only a hierarchical URL (scheme and host, userinfo removed) or a strict
 SCP-style `user@host:path` remote is kept, and any other value still holding
 `@`, `?`, `#`, or `;`, or that does not parse, is dropped. A tombstone whose

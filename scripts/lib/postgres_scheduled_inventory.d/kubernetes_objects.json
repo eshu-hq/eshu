@@ -16,7 +16,8 @@
     "group": "kubernetes_objects",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
     "tests": [
-      "TestCrossScopeStoreLiveReadsOnlyActiveGenerations"
+      "TestCrossScopeStoreLiveReadsOnlyActiveGenerations",
+      "TestLookupGitOpsApplicationsLivePopulatedUnforcedPlan"
     ]
   }
 }

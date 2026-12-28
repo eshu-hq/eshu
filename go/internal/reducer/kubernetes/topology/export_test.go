@@ -15,12 +15,12 @@ import (
 var (
 	NodeLabelsForTest            = nodeLabels
 	WorkloadLabelForTest         = workloadLabel
-	BridgeTypesForTest           = []string{relBackedBy, relExposedVia, relReadsRemoteSecret, relDeploysFrom, relBindsLiveWorkload}
+	BridgeTypesForTest           = []string{relBackedBy, relExposedVia, relReadsRemoteSecret, relDeploysFrom, relSyncsResource, relBindsLiveWorkload}
 	CloudResourceLabelForTest    = cloudResourceLabel
 	DNSRecordLabelForTest        = dnsRecordLabel
 	RepositoryLabelForTest       = repositoryLabel
 	WorkloadInstanceLabelForTest = workloadInstanceLabel
-	EdgeTypesForTest             = []string{relOwnsWorkload, relRoutesToService, relSelectsPod, relScheduledOn, relMountsPVC, relUsesSecretRef, relMaterializesSecret, relSyncsResource}
+	EdgeTypesForTest             = []string{relOwnsWorkload, relRoutesToService, relSelectsPod, relScheduledOn, relMountsPVC, relUsesSecretRef, relMaterializesSecret}
 )
 
 // FullFixtureForTest returns the every-edge-type fixture generation.

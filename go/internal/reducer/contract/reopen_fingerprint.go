@@ -190,16 +190,23 @@ type ServiceCatalogCorrelationReopenFingerprintRecorder interface {
 // kubernetes_topology_materialization bridge logic a recorded epoch was taken
 // under (#12231). Bump it when a bridge match rule changes so every recorded
 // item re-opens once under the new logic.
-const KubernetesTopologyMaterializationLogicVersion = 1
+//
+// Version history:
+//   - 1: initial live Kubernetes topology bridge epoch contract (#12231).
+//   - 2: unified cross-cluster hub-and-spoke Argo CD SYNCS_RESOURCE bridge and
+//     multi-source GitOps repository/workload binding (#13458).
+const KubernetesTopologyMaterializationLogicVersion = 2
 
 // KubernetesTopologyReopenEpoch is the bridge-target epoch a
-// kubernetes_topology_materialization run read (#12231): the count and
+// kubernetes_topology_materialization run read (#12231, #13458): the count and
 // ordered-set fingerprint of the succeeded producer work items (AWS resource,
 // EC2 instance node, DNS record, and workload materialization) on active
-// generations, plus the active git scope generations that commit Repository
-// nodes. It moves when a bridge target first lands or its generation changes.
-// It has the identity epoch's shape and shares its table, keyed by
-// work_item_id.
+// generations, committed kubernetes_topology_materialization generations (for
+// hub-and-spoke KubernetesGitOpsApplication nodes, keyed so same-generation
+// reopens stay stable), plus the active git scope generations that commit
+// Repository nodes. It moves when a bridge target first lands or its
+// generation changes. It has the identity epoch's shape and shares its table,
+// keyed by work_item_id.
 type KubernetesTopologyReopenEpoch = ContainerIdentityReopenEpoch
 
 // KubernetesTopologyReopenEpochProber reads the current

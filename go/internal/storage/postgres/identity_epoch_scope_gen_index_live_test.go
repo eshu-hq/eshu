@@ -443,6 +443,7 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	// last_attempt_at, so its run marker renders empty.
 	wantTokens := []string{
 		"dns_record_materialization:aws:topo-b:topo-b-g1",
+		"kubernetes_topology_materialization:aws:topo-b:topo-b-g1",
 		"repository:git:topo-a:topo-a-g1",
 		"workload_materialization:git:topo-a:topo-a-g1:",
 	}
@@ -452,8 +453,8 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProbeKubernetesTopologyReopenEpoch() error = %v", err)
 	}
-	if epoch.EpochCount != 3 || epoch.EpochFingerprint != hex.EncodeToString(sum[:]) || epoch.EpochMaxObservedAt != nil {
-		t.Fatalf("epoch = %+v, want count 3, fingerprint over %v, nil max", epoch, wantTokens)
+	if epoch.EpochCount != 4 || epoch.EpochFingerprint != hex.EncodeToString(sum[:]) || epoch.EpochMaxObservedAt != nil {
+		t.Fatalf("epoch = %+v, want count 4, fingerprint over %v, nil max", epoch, wantTokens)
 	}
 
 	exec(`INSERT INTO container_identity_reopen_epochs (work_item_id, epoch_count, epoch_max_observed_at, epoch_fingerprint,
@@ -520,9 +521,120 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	if changed() {
 		t.Fatal("a same-generation dns_record_materialization replay moved the topology epoch")
 	}
+	// A same-generation reopen of w-topology itself must NOT drop its token
+	// while pending or running (because its recorded epoch row persists), so
+	// reopening w-topology converges without looping (#13458).
+	beforeReopen, err := store.ProbeKubernetesTopologyReopenEpoch(ctx)
+	if err != nil {
+		t.Fatalf("ProbeKubernetesTopologyReopenEpoch() before reopen error = %v", err)
+	}
+	exec(`UPDATE fact_work_items SET status = 'running', updated_at = now() WHERE work_item_id = 'w-topology'`)
+	whileRunning, err := store.ProbeKubernetesTopologyReopenEpoch(ctx)
+	if err != nil {
+		t.Fatalf("ProbeKubernetesTopologyReopenEpoch() while running error = %v", err)
+	}
+	if whileRunning.EpochCount != beforeReopen.EpochCount || whileRunning.EpochFingerprint != beforeReopen.EpochFingerprint {
+		t.Fatalf("same-generation reopen of w-topology mutated epoch mid-run: before=%+v running=%+v", beforeReopen, whileRunning)
+	}
+	exec(`UPDATE fact_work_items SET status = 'succeeded', updated_at = now() WHERE work_item_id = 'w-topology'`)
+	if changed() {
+		t.Fatal("same-generation reopen of w-topology left input_changed true")
+	}
+
+	// A hub cluster committing a new kubernetes_topology_materialization
+	// generation moves the epoch so spoke scopes reopen; while still pending
+	// with no recorded epoch row, it must NOT move the epoch prematurely.
+	scope("k8s:hub-c", "kubernetes", "hub-c-g1")
+	generation("hub-c-g1", "k8s:hub-c", "active")
+	item("w-hub-topo", "k8s:hub-c", "hub-c-g1", "kubernetes_topology_materialization", "pending")
+	if changed() {
+		t.Fatal("uncommitted pending hub kubernetes_topology_materialization moved epoch prematurely")
+	}
+	exec(`UPDATE fact_work_items SET status = 'succeeded', updated_at = now() WHERE work_item_id = 'w-hub-topo'`)
+	if !changed() {
+		t.Fatal("committed hub kubernetes_topology_materialization did not move the topology epoch")
+	}
+	rerecord()
+
 	item("w-ec2", "aws:topo-b", "topo-b-g1", "ec2_instance_node_materialization", "succeeded")
 	if !changed() {
 		t.Fatal("a new succeeded bridge producer did not move the topology epoch")
+	}
+
+	// Run-1 lifecycle (#13458): a scope generation's FIRST topology run has
+	// no recorded epoch row while running, so its own token is absent and it
+	// records E0 missing itself. Succeeding adds its token (E1 != E0), which
+	// re-opens it exactly once. The reopened run holds a recorded epoch row,
+	// so its token stays present while running (E2 == E1) and after it
+	// records and succeeds (E3 == E2): quiesced, no infinite loop.
+	scope("k8s:run1", "kubernetes", "run1-g1")
+	generation("run1-g1", "k8s:run1", "active")
+	item("w-run1", "k8s:run1", "run1-g1", "kubernetes_topology_materialization", "pending")
+	ingestion := NewIngestionStore(SQLDB{DB: sqlDB})
+	claimRun1 := func() time.Time {
+		t.Helper()
+		var claimedAt time.Time
+		if err := sqlDB.QueryRowContext(ctx, `UPDATE fact_work_items
+		    SET status = 'running', last_attempt_at = clock_timestamp(),
+		        claim_until = clock_timestamp() + interval '5 minutes',
+		        lease_owner = 'proof', updated_at = clock_timestamp()
+		    WHERE work_item_id = 'w-run1' RETURNING last_attempt_at`).Scan(&claimedAt); err != nil {
+			t.Fatalf("claim w-run1: %v", err)
+		}
+		return claimedAt
+	}
+	probeRun1 := func(label string) reducercontract.KubernetesTopologyReopenEpoch {
+		t.Helper()
+		current, err := store.ProbeKubernetesTopologyReopenEpoch(ctx)
+		if err != nil {
+			t.Fatalf("ProbeKubernetesTopologyReopenEpoch(%s) error = %v", label, err)
+		}
+		return current
+	}
+	recordRun1 := func(claimedAt time.Time, epoch reducercontract.KubernetesTopologyReopenEpoch) {
+		t.Helper()
+		if err := ingestion.RecordKubernetesTopologyReopenEpoch(ctx, "w-run1", claimedAt, epoch); err != nil {
+			t.Fatalf("RecordKubernetesTopologyReopenEpoch(w-run1): %v", err)
+		}
+	}
+	succeedRun1 := func() {
+		t.Helper()
+		exec(`UPDATE fact_work_items SET status = 'succeeded', lease_owner = NULL, claim_until = NULL,
+		    updated_at = clock_timestamp() WHERE work_item_id = 'w-run1'`)
+	}
+	run1Changed := func() bool {
+		t.Helper()
+		var verdict bool
+		if err := sqlDB.QueryRowContext(ctx, `SELECT input_changed FROM (`+listKubernetesTopologyReopenCandidatesQuery+`) AS l
+		    WHERE work_item_id = 'w-run1'`, "kubernetes_topology_materialization").Scan(&verdict); err != nil {
+			t.Fatalf("w-run1 reopen listing: %v", err)
+		}
+		return verdict
+	}
+	claimed1 := claimRun1()
+	e0 := probeRun1("E0")
+	recordRun1(claimed1, e0)
+	succeedRun1()
+	e1 := probeRun1("E1")
+	if e1.EpochCount != e0.EpochCount+1 || e1.EpochFingerprint == e0.EpochFingerprint {
+		t.Fatalf("first-generation self-token: E0=%+v E1=%+v, want E1 with exactly one more token than E0", e0, e1)
+	}
+	if !run1Changed() {
+		t.Fatal("w-run1 did not read as changed after its first run: the bounded 1x self-reopen never fires")
+	}
+	claimed2 := claimRun1()
+	e2 := probeRun1("E2")
+	if e2.EpochCount != e1.EpochCount || e2.EpochFingerprint != e1.EpochFingerprint {
+		t.Fatalf("reopened w-run1 lost its token while running: E1=%+v E2=%+v, want equal", e1, e2)
+	}
+	recordRun1(claimed2, e2)
+	succeedRun1()
+	e3 := probeRun1("E3")
+	if e3.EpochCount != e2.EpochCount || e3.EpochFingerprint != e2.EpochFingerprint {
+		t.Fatalf("w-run1 did not quiesce after its self-reopen: E2=%+v E3=%+v, want equal (infinite loop)", e2, e3)
+	}
+	if run1Changed() {
+		t.Fatal("w-run1 still reads as changed after its bounded self-reopen quiesced")
 	}
 
 	// Fleet-scale plan: 2,000 active scopes, 12 reducer domains each.
@@ -541,7 +653,24 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	                  'sql_relationship_materialization','inheritance_materialization','deployment_mapping'])[d],
 	           'succeeded', '{}'::jsonb, now(), now()
 	    FROM generate_series(1, 2000) AS s CROSS JOIN generate_series(1, 12) AS d`)
-	exec(`VACUUM ANALYZE ingestion_scopes, scope_generations, fact_work_items`)
+	// #13458: also seed the kubernetes_topology_materialization UNION ALL
+	// arm at fleet cardinality -- one item per plan scope, half succeeded and
+	// half running -- plus recorded epoch rows for every succeeded item and
+	// half the running ones, so the plan below genuinely exercises both the
+	// w.status = 'succeeded' path and the OR EXISTS epoch-row path (a PK
+	// probe on container_identity_reopen_epochs), not an empty arm.
+	exec(`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
+	    SELECT 'plan-topo-' || s, 'plan-' || s, 'plan-g-' || s, 'reducer',
+	           'kubernetes_topology_materialization',
+	           CASE WHEN s % 2 = 0 THEN 'succeeded' ELSE 'running' END,
+	           '{}'::jsonb, now(), now()
+	    FROM generate_series(1, 2000) AS s`)
+	exec(`INSERT INTO container_identity_reopen_epochs (work_item_id, epoch_count, epoch_max_observed_at, epoch_fingerprint,
+	    logic_version, claimed_at, recorded_at)
+	    SELECT 'plan-topo-' || s, 1, NULL, 'plan', $1, now(), now()
+	    FROM generate_series(1, 2000) AS s
+	    WHERE s % 2 = 0 OR s % 4 = 1`, reducercontract.KubernetesTopologyMaterializationLogicVersion)
+	exec(`VACUUM ANALYZE ingestion_scopes, scope_generations, fact_work_items, container_identity_reopen_epochs`)
 	plan := explainIdentityEpochProbePlan(ctx, t, sqlDB, probeKubernetesTopologyReopenEpochQuery)
 	var docs []struct {
 		Plan map[string]any `json:"Plan"`
@@ -551,6 +680,7 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	}
 	var workItemIndex string
 	seqScanOnWorkItems := false
+	var epochAccess []string
 	var walk func(node map[string]any)
 	walk = func(node map[string]any) {
 		relation, _ := node["Relation Name"].(string)
@@ -561,6 +691,10 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 		if relation == "fact_work_items" && nodeType == "Seq Scan" {
 			seqScanOnWorkItems = true
 		}
+		if relation == "container_identity_reopen_epochs" {
+			index, _ := node["Index Name"].(string)
+			epochAccess = append(epochAccess, nodeType+" "+index)
+		}
 		if children, ok := node["Plans"].([]any); ok {
 			for _, child := range children {
 				if m, ok := child.(map[string]any); ok {
@@ -570,8 +704,8 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 		}
 	}
 	walk(docs[0].Plan)
-	t.Logf("probeKubernetesTopologyReopenEpochQuery: exec=%.3fms shared_hit=%d fact_work_items_index=%q seq_scan_fact_work_items=%t",
-		plan.executionTimeMS, plan.sharedHitBlocks, workItemIndex, seqScanOnWorkItems)
+	t.Logf("probeKubernetesTopologyReopenEpochQuery: exec=%.3fms shared_hit=%d fact_work_items_index=%q seq_scan_fact_work_items=%t epochs_access=%v",
+		plan.executionTimeMS, plan.sharedHitBlocks, workItemIndex, seqScanOnWorkItems, epochAccess)
 	if plan.seqScanOnFacts || seqScanOnWorkItems || workItemIndex == "" {
 		t.Fatalf("topology probe must read fact_work_items through an index and never touch fact_records:\n%s", plan.raw)
 	}

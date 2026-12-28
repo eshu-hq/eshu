@@ -73,8 +73,9 @@ var nodeLabels = map[string][]string{
 		"load_balancer_hostnames", "tls_secret_names",
 	},
 	GitOpsApplicationLabel: {
-		"controller_kind", "repo_url", "path", "target_revision",
-		"destination_namespace", "tracking_id", "project", "sync_status", "health_status",
+		"controller_kind", "repo_url", "source_repo_urls", "path", "target_revision",
+		"destination_server", "destination_cluster_id", "destination_namespace",
+		"tracking_id", "project", "sync_status", "health_status",
 	},
 }
 
@@ -117,7 +118,6 @@ var edgeVocabulary = map[string][]edgeShape{
 	string(edgetype.MountsPVC):          {{WorkloadLabel, PVCLabel}},
 	string(edgetype.UsesSecretRef):      {{WorkloadLabel, SecretLabel}, {IngressLabel, SecretLabel}, {GatewayRouteLabel, SecretLabel}},
 	string(edgetype.MaterializesSecret): {{ExternalSecretLabel, SecretLabel}},
-	string(edgetype.SyncsResource):      {{GitOpsApplicationLabel, WorkloadLabel}},
 }
 
 var edgeDescriptions = map[string]string{
@@ -128,7 +128,6 @@ var edgeDescriptions = map[string]string{
 	string(edgetype.MountsPVC):          "workload persistent volume claim mount edge (GraphWriter in kubernetes/topology/writer.go)",
 	string(edgetype.UsesSecretRef):      "workload, ingress, or route secret reference edge (GraphWriter in kubernetes/topology/writer.go)",
 	string(edgetype.MaterializesSecret): "external secret target secret edge (GraphWriter in kubernetes/topology/writer.go)",
-	string(edgetype.SyncsResource):      "Argo CD application to synced live workload edge (GraphWriter in kubernetes/topology/writer.go)",
 }
 
 // RelationshipTypes returns the closed intra-cluster edge vocabulary keyed by
@@ -307,8 +306,11 @@ SET n.id = row.id,
     n.evidence_source = row.evidence_source,
     n.controller_kind = row.controller_kind,
     n.repo_url = row.repo_url,
+    n.source_repo_urls = row.source_repo_urls,
     n.path = row.path,
     n.target_revision = row.target_revision,
+    n.destination_server = row.destination_server,
+    n.destination_cluster_id = row.destination_cluster_id,
     n.destination_namespace = row.destination_namespace,
     n.tracking_id = row.tracking_id,
     n.project = row.project,
