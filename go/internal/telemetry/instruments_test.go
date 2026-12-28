@@ -1114,3 +1114,30 @@ func TestAttrOwnershipFamilyIndirectExposure(t *testing.T) {
 		t.Fatalf("AttrOwnershipFamily value = %q, want %q", got, "indirect_exposure")
 	}
 }
+
+func TestKubernetesCorrelationEdgesMetricDescription(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+
+	inst, err := NewInstruments(provider.Meter("test"))
+	require.NoError(t, err)
+	inst.KubernetesCorrelationEdges.Add(context.Background(), 1)
+
+	var rm metricdata.ResourceMetrics
+	require.NoError(t, reader.Collect(context.Background(), &rm))
+
+	const wantName = "eshu_dp_kubernetes_correlation_edges_total"
+	const wantDesc = "Total canonical RUNS_IMAGE live-workload edges committed by resolution_mode (digest, owned_pod_cri_digest)"
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if m.Name == wantName {
+				assert.Equal(t, wantDesc, m.Description)
+				return
+			}
+		}
+	}
+	t.Fatalf("metric %s not collected", wantName)
+}

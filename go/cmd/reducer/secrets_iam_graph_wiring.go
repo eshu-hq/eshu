@@ -72,6 +72,12 @@ func secretsIAMGraphProjectionWriter(
 		return nil, err
 	}
 	if !enabled {
+		if logger != nil {
+			logger.Info("secrets/IAM graph projection disabled; set env var to enable live exact-only graph writes",
+				"env_var", secretsIAMGraphProjectionEnabledEnv,
+				"domain", string(reducer.DomainSecretsIAMGraphProjection),
+				"enabled", false)
+		}
 		return nil, nil
 	}
 	if logger != nil {

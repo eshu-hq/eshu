@@ -369,10 +369,10 @@ func (h KubernetesCorrelationMaterializationHandler) workloadNodesReady(intent r
 }
 
 // recordEdgeCounter emits the RUNS_IMAGE edge-projection counter dimensioned by
-// resolution_mode (digest — the only edge-eligible exact join), the contract
-// registered for eshu_dp_kubernetes_correlation_edges_total. The skipped tally
-// (exact decisions with no resolvable source node) goes to the completion log, not
-// a metric label, so cardinality stays bounded.
+// resolution_mode (digest or owned_pod_cri_digest — the closed exact join-mode
+// set), the contract registered for eshu_dp_kubernetes_correlation_edges_total.
+// The skipped tally (exact decisions with no resolvable source node) goes to
+// the completion log, not a metric label, so cardinality stays bounded.
 func (h KubernetesCorrelationMaterializationHandler) recordEdgeCounter(
 	ctx context.Context,
 	rows []map[string]any,

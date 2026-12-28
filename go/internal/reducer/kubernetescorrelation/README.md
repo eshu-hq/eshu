@@ -24,7 +24,12 @@ itself — PR1 is fact-only.
 classifier and promotes to a graph edge ONLY the exact image decisions that
 resolve both a live `KubernetesWorkload` node uid (the collector-emitted
 `object_id`) and a digest-addressed OCI source node uid (via
-`SourceImageDigestJoinIndex`). Everything else — derived / ambiguous /
+`SourceImageDigestJoinIndex`). Exact decisions come from two closed resolution
+modes: `digest` (a declared digest ref or a direct CRI-resolved digest on the
+workload itself) and `owned_pod_cri_digest` (a single agreeing CRI-resolved
+digest propagated upward to a controller workload from its owned Pods across
+non-tombstoned structural `owner_reference` chains, matching the controller's
+own declared raw image ref). Everything else — derived / ambiguous /
 unresolved / stale / rejected outcomes, and the structural `owner_reference`
 identity decision — stays provenance-only and fabricates no edge; an exact
 decision whose source digest resolves no canonical node is counted skipped,
@@ -96,7 +101,8 @@ subpackages.
 
 `eshu_dp_kubernetes_correlations_total` (labels: `domain`, `outcome`,
 `drift_kind` — `KubernetesCorrelationHandler.emitCounters`),
-`eshu_dp_kubernetes_correlation_edges_total` (label: `resolution_mode` —
+`eshu_dp_kubernetes_correlation_edges_total` (label: `resolution_mode` in
+`{digest, owned_pod_cri_digest}` —
 `KubernetesCorrelationMaterializationHandler.recordEdgeCounter`),
 `eshu_dp_reducer_input_invalid_facts_total{domain, fact_kind}` (a malformed
 required field quarantined through `factdecode.RecordQuarantinedFacts`),
@@ -147,7 +153,11 @@ names, same emission sites, only the package that owns the code moved.
 - **An exact `owner_reference` identity decision never produces a RUNS_IMAGE
   edge.** It is a workload->workload structural edge (no `SourceDigest`),
   naturally excluded from `kubernetesDecisionIsImageEdgeEligible` — do not
-  special-case it to route through the image-edge slice.
+  special-case it to route through the image-edge slice. Non-tombstoned
+  `owner_reference` edges are, however, traversed upward to propagate owned-Pod
+  CRI-resolved digests onto owning controllers (`owned_pod_cri_digest`);
+  `selector_match`, `ingress_to_service`, and tombstoned relationships are
+  never traversed for digest propagation.
 
 ## Related docs
 

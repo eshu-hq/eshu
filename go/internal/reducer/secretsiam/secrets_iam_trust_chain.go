@@ -335,6 +335,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	// the row's work_item_id is stable per scope generation, so a retry
 	// collapses onto the same row instead of duplicating handler work.
 	followUpStart := h.now()
+	followUpEnqueued := false
 	if h.GraphProjectionFollowUp != nil {
 		if err := h.GraphProjectionFollowUp.EnqueueGraphProjectionFollowUp(
 			ctx, intent.ScopeID, intent.GenerationID, intent.SourceSystem,
@@ -346,6 +347,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 			recordTrustChainSpanError(span, err)
 			return reducercontract.Result{}, err
 		}
+		followUpEnqueued = true
 	}
 	followUpDuration = h.now().Sub(followUpStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.follow_up", followUpDuration)
@@ -358,6 +360,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		slog.Int("loaded_fact_count", stats.LoadedFactCount),
 		slog.Int("expansion_passes", stats.ExpansionPasses),
 		slog.Bool("truncated", stats.Truncated),
+		slog.Bool("graph_projection_followup_enqueued", followUpEnqueued),
 		slog.Float64("load_seconds", loadDuration.Seconds()),
 		slog.Float64("build_seconds", buildDuration.Seconds()),
 		slog.Float64("write_seconds", writeDuration.Seconds()),

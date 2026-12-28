@@ -22,13 +22,15 @@
 //
 // [KubernetesCorrelationMaterializationHandler] re-runs the same pure
 // classifier and promotes to a graph edge ONLY the exact image decisions
-// that resolve both a live KubernetesWorkload node uid and a
-// digest-addressed OCI source node uid. It gates on the
-// canonical-nodes-committed readiness phase the kubernetes_workload node
-// slice (reducer root) publishes on the KubernetesWorkload keyspace — read
-// through [gpphase.KeyFromScope] directly rather than importing the reducer
-// root, since this family only needs the readiness key, never publishes a
-// state itself.
+// (resolution_mode "digest" from direct declared/CRI digests, or
+// "owned_pod_cri_digest" from agreeing owned-Pod CRI digests propagated upward
+// over non-tombstoned owner_reference chains) that resolve both a live
+// KubernetesWorkload node uid and a digest-addressed OCI source node uid. It
+// gates on the canonical-nodes-committed readiness phase the
+// kubernetes_workload node slice (reducer root) publishes on the
+// KubernetesWorkload keyspace — read through [gpphase.KeyFromScope] directly
+// rather than importing the reducer root, since this family only needs the
+// readiness key, never publishes a state itself.
 //
 // This package imports internal/reducer/contract (the Intent/Result/Domain
 // vocabulary, aliased reducercontract), internal/reducer/factload (fact
