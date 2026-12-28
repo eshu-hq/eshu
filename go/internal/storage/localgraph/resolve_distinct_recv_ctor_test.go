@@ -11,13 +11,28 @@ import (
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode"
 )
 
+func assertSelfEdgeCount(t *testing.T, store *Store, uid string, want int) {
+	t.Helper()
+	var got int
+	if err := store.reader.QueryRow(
+		`SELECT COUNT(*) FROM edges WHERE source_uid = ? AND target_uid = ? AND edge_kind = ?`,
+		uid, uid, EdgeKindCalls,
+	).Scan(&got); err != nil {
+		t.Fatalf("query self-edge for %s: %v", uid, err)
+	}
+	if got != want {
+		t.Errorf("%s self-edge count in edges table = %d, want %d", uid, got, want)
+	}
+}
+
 func TestResolveDistinctReceiverCrossFileAndSelfRecursionGuard(t *testing.T) {
 	ctx := context.Background()
 
-	// 1. C#: Helper.cs + Form.cs — cross-file Helper.Dispose() MUST resolve to
+	// 1. C#: Helper.cs + Form.cs + Solo.cs — cross-file Helper.Dispose() MUST resolve to
 	// Helper.Dispose, while unindexed ExternalService.Dispose(), Components.Dispose(),
-	// components.Dispose(), and null-conditional getComp()?.Dispose() MUST emit ZERO
-	// self-edges on Form.Dispose and MUST NOT falsely jump to Helper.Dispose.
+	// components.Dispose(), and null-conditional getComp()?.Dispose() in single-method Solo.cs
+	// MUST hit the resolve.go self-recursion guard (0 self-edges in SQLite edges table) and
+	// MUST NOT falsely jump to Helper.Dispose.
 	csDir := t.TempDir()
 	writeTestFile(t, csDir, "Helper.cs", `
 public class Helper {
@@ -30,6 +45,8 @@ public class Form {
         Helper.Dispose();
     }
 }
+`)
+	writeTestFile(t, csDir, "Solo.cs", `
 public class IsolatedForm {
     public void Dispose() {
         ExternalService.Dispose();
@@ -75,12 +92,15 @@ public class IsolatedForm {
 			t.Fatalf("testGetCallers(%s.Dispose): %v", recv, err)
 		}
 		if len(callers) != 0 {
-			t.Errorf("%s.Dispose got unexpected callers (self-edge?): %+v", recv, callers)
+			t.Errorf("%s.Dispose got unexpected callers: %+v", recv, callers)
 		}
+		// Direct SQLite edges query (testGetCallers excludes source_uid == target_uid).
+		assertSelfEdgeCount(t, csStore, uidByRecv[recv], 0)
 	}
 
-	// 2. C++: base.h + derived.cpp — cross-file Base::update() MUST resolve to
-	// Base.update while unindexed other.update() inside Derived::update() emits no self-edge.
+	// 2. C++: base.h + derived.cpp + solo.cpp — cross-file Base::update() MUST resolve to
+	// Base.update while unindexed external.update() in single-method solo.cpp hits the
+	// resolve.go self-recursion guard and stores 0 self-edges in SQLite.
 	cppDir := t.TempDir()
 	writeTestFile(t, cppDir, "base.h", `
 class Base {
@@ -96,6 +116,8 @@ public:
         Base::update();
     }
 };
+`)
+	writeTestFile(t, cppDir, "solo.cpp", `
 class Unrelated {
 public:
     void update() {
@@ -140,6 +162,7 @@ public:
 		if len(callers) != 0 {
 			t.Errorf("%s.update got unexpected callers: %+v", recv, callers)
 		}
+		assertSelfEdgeCount(t, cppStore, cppUID[recv], 0)
 	}
 
 	// 3. Genuine self-recursion (this.Dispose() / Form.Dispose() / self.step() / cls.run())
@@ -165,16 +188,7 @@ public class Recur {
 		t.Fatalf("testFindSymbols(Recur.Dispose): len=%d err=%v", len(recSyms), err)
 	}
 	// Verify the genuine self-edge directly in SQLite edges (BFS caller traversal skips visited start UID).
-	var selfCount int
-	if err := recStore.reader.QueryRow(
-		`SELECT COUNT(*) FROM edges WHERE source_uid = ? AND target_uid = ? AND edge_kind = ?`,
-		recSyms[0].UID, recSyms[0].UID, EdgeKindCalls,
-	).Scan(&selfCount); err != nil {
-		t.Fatalf("query self-edge: %v", err)
-	}
-	if selfCount != 1 {
-		t.Errorf("genuine this.Dispose() self-edge count = %d, want 1", selfCount)
-	}
+	assertSelfEdgeCount(t, recStore, recSyms[0].UID, 1)
 }
 
 func TestResolveCrossFileJSConstructorReceiverFiltering(t *testing.T) {
@@ -427,5 +441,33 @@ class ExternalChild : ServiceBase {
 	}
 	if !foundChildToBase {
 		t.Errorf("expected lexical Child.Dispose -> Base.Dispose edge, got %+v", edges)
+	}
+
+	// Single-method lexical file: components.Dispose() MUST hit resolve.go's self-recursion
+	// guard directly (without same-file ambiguity short-circuiting) and emit 0 self-edges.
+	soloSrc := []byte(`
+class SoloExternal : ServiceBase {
+    public override void Dispose() {
+        components.Dispose();
+    }
+}
+`)
+	soloEF := extractFileContent("SoloExternal.cs", "h-lex-solo", "csharp", ExtractorLexical, soloSrc)
+	soloCands := make(map[string][]candidateNode)
+	for _, n := range soloEF.Nodes {
+		soloCands[n.Name] = append(soloCands[n.Name], candidateNode{
+			UID: n.UID, Path: n.Path, Name: n.Name, Kind: n.Kind,
+			Language: n.Language, Exported: n.Exported, Receiver: n.Receiver,
+		})
+	}
+	soloEdges := resolveFileRawRefs(
+		fileResolveMeta{Path: soloEF.Path, Language: soloEF.Language, Extractor: ExtractorLexical},
+		soloEF.RawRefs,
+		resolveContext{candidatesByName: soloCands},
+	)
+	for _, e := range soloEdges {
+		if e.SourceUID == e.TargetUID {
+			t.Errorf("single-method lexical resolution emitted self-edge: %+v", e)
+		}
 	}
 }

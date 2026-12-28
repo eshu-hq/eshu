@@ -253,18 +253,17 @@ func collectPrecedingDecorators(rawLines []string, idx int) string {
 }
 
 func scanBodyCalls(out *extractedFile, cleanLines []string, node extractedNode) {
-	startIdx := max(0, node.StartLine-1)
-	endIdx := min(len(cleanLines), node.EndLine)
+	startIdx, endIdx := max(0, node.StartLine-1), min(len(cleanLines), node.EndLine)
 	for i := startIdx; i < endIdx; i++ {
 		line := cleanLines[i]
-		matches := reCallSite.FindAllStringSubmatch(line, -1)
-		for _, m := range matches {
-			qualifier := m[1]
-			target := m[2]
-			if target == "" {
-				continue
+		for _, idx := range reCallSite.FindAllStringSubmatchIndex(line, -1) {
+			qualifier, target := "", line[idx[4]:idx[5]]
+			if idx[2] >= 0 {
+				qualifier = line[idx[2]:idx[3]]
+			} else if pre := strings.TrimRight(line[:idx[4]], " \t"); (strings.HasSuffix(pre, ".") && !strings.HasSuffix(pre, "..")) || strings.HasSuffix(pre, "->") {
+				qualifier = "*"
 			}
-			if qualifier == "" && isCallKeyword(out.Language, target) {
+			if target == "" || (qualifier == "" && isCallKeyword(out.Language, target)) {
 				continue
 			}
 			// Skip the declaration signature itself on start line.
