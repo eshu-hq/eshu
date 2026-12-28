@@ -211,6 +211,34 @@ export default function makeNamespace() {
   return [a, b];
 }
 `)
+	writeTestFile(t, repoDir, "alias_consumer.ts", `
+import { Widget as AliasedWidget, NoCtor as AliasedNoCtor } from './models';
+
+export default function makeAliased() {
+  const a = new AliasedWidget('alias');
+  const b = new AliasedNoCtor();
+  return [a, b];
+}
+`)
+	writeTestFile(t, repoDir, "non_ident_consumer.ts", `
+import { Widget } from './models';
+
+export class NonIdentHolder {
+  make(a: any) {
+    const x = new a.b.Widget('nested');
+    const y = new this.Widget('this-prop');
+    return [x, y, Widget];
+  }
+}
+`)
+	writeTestFile(t, repoDir, "dup_alias_consumer.ts", `
+import { Widget as Dup } from './models';
+import { UnusedSibling as Dup } from './models';
+
+export function makeAmbiguousAlias() {
+  return new Dup();
+}
+`)
 
 	store, err := Open(ctx, filepath.Join(t.TempDir(), "js_ctors.sqlite"))
 	if err != nil {
@@ -240,12 +268,19 @@ export default function makeNamespace() {
 		if err != nil {
 			t.Fatalf("testGetCallers(Widget.constructor): %v", err)
 		}
-		if len(widgetCallers) != 2 {
-			t.Fatalf("Widget.constructor callers = %+v, want 2 (makeNamed + makeNamespace)", widgetCallers)
+		if len(widgetCallers) != 3 {
+			t.Fatalf("Widget.constructor callers = %+v, want 3 (makeNamed + makeNamespace + makeAliased)", widgetCallers)
 		}
+		gotCallerNames := make(map[string]bool, len(widgetCallers))
 		for _, caller := range widgetCallers {
+			gotCallerNames[caller.Symbol.Name] = true
 			if caller.ResolutionMethod != ResolutionImportBinding {
 				t.Errorf("Widget.constructor caller %s resolution = %q, want %q", caller.Symbol.UID, caller.ResolutionMethod, ResolutionImportBinding)
+			}
+		}
+		for _, want := range []string{"makeNamed", "makeNamespace", "makeAliased"} {
+			if !gotCallerNames[want] {
+				t.Errorf("Widget.constructor missing expected caller %q in %+v", want, widgetCallers)
 			}
 		}
 
@@ -280,6 +315,43 @@ export default function makeNamespace() {
 	}
 	if len(siblingCallers) != 0 {
 		t.Fatalf("UnusedSibling.constructor got false cross-file callers: %+v", siblingCallers)
+	}
+}
+
+func TestResolveJSNewNonIdentifierMemberSameFileNoCtorEdge(t *testing.T) {
+	ctx := context.Background()
+	repoDir := t.TempDir()
+	writeTestFile(t, repoDir, "same_file.ts", `
+class Widget {
+  constructor() {}
+}
+
+export class Holder {
+  build(a: any) {
+    const x = new a.b.Widget();
+    const y = new this.Widget();
+    return [x, y];
+  }
+}
+`)
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "same_file_non_ident.sqlite"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = store.Close() }()
+	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir}); err != nil {
+		t.Fatalf("IndexWorktree: %v", err)
+	}
+	ctors, err := testFindSymbols(ctx, store, "constructor", "typescript")
+	if err != nil || len(ctors) != 1 {
+		t.Fatalf("testFindSymbols(constructor): len=%d err=%v", len(ctors), err)
+	}
+	callers, err := testGetCallers(ctx, store, ctors[0].UID, 1)
+	if err != nil {
+		t.Fatalf("testGetCallers(Widget.constructor): %v", err)
+	}
+	if len(callers) != 0 {
+		t.Fatalf("new a.b.Widget()/new this.Widget() fabricated same-file Widget.constructor callers: %+v", callers)
 	}
 }
 

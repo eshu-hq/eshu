@@ -29,7 +29,7 @@ func (e *tsExtractor) walkJSTSNode(n *tree_sitter.Node, receiver, callerUID stri
 	}
 	switch n.Kind() {
 	case "import_statement":
-		e.extractJSTSImport(n)
+		e.extractJSTSImport(n, state)
 		return
 	case "export_statement":
 		e.extractJSTSExport(n, receiver, callerUID, state)
@@ -67,7 +67,7 @@ func (e *tsExtractor) walkJSTSNode(n *tree_sitter.Node, receiver, callerUID stri
 	case "call_expression":
 		e.extractJSTSCall(n, receiver, callerUID)
 	case "new_expression":
-		e.extractJSTSNew(n, receiver, callerUID)
+		e.extractJSTSNew(n, receiver, callerUID, state)
 	}
 
 	for i := uint(0); i < n.ChildCount(); i++ {
@@ -75,7 +75,7 @@ func (e *tsExtractor) walkJSTSNode(n *tree_sitter.Node, receiver, callerUID stri
 	}
 }
 
-func (e *tsExtractor) extractJSTSImport(n *tree_sitter.Node) {
+func (e *tsExtractor) extractJSTSImport(n *tree_sitter.Node, state *jstsWalkState) {
 	sourceNode := n.ChildByFieldName("source")
 	if sourceNode == nil {
 		return
@@ -94,10 +94,11 @@ func (e *tsExtractor) extractJSTSImport(n *tree_sitter.Node) {
 		}
 		switch cur.Kind() {
 		case "import_specifier":
-			aliasNode := cur.ChildByFieldName("alias")
-			nameNode := cur.ChildByFieldName("name")
+			aliasNode, nameNode := cur.ChildByFieldName("alias"), cur.ChildByFieldName("name")
 			if aliasNode != nil {
-				e.addImport(importPath, e.text(aliasNode), line)
+				alias := e.text(aliasNode)
+				e.addImport(importPath, alias, line)
+				state.recordImportAlias(alias, e.text(nameNode))
 			} else if nameNode != nil {
 				e.addImport(importPath, e.text(nameNode), line)
 			}
@@ -446,8 +447,7 @@ func (e *tsExtractor) extractJSTSCall(n *tree_sitter.Node, receiver, callerUID s
 		e.tryExtractRequire(nil, n)
 		return
 	}
-	effectiveCaller := e.jstsEffectiveCaller(callerUID)
-	line := tsStartLine(n)
+	effectiveCaller, line := e.jstsEffectiveCaller(callerUID), tsStartLine(n)
 	switch fn.Kind() {
 	case "identifier":
 		e.addCall(effectiveCaller, receiver, "", e.text(fn), line)
@@ -468,29 +468,27 @@ func (e *tsExtractor) extractJSTSCall(n *tree_sitter.Node, receiver, callerUID s
 	}
 }
 
-func (e *tsExtractor) extractJSTSNew(n *tree_sitter.Node, receiver, callerUID string) {
+func (e *tsExtractor) extractJSTSNew(n *tree_sitter.Node, receiver, callerUID string, state *jstsWalkState) {
 	ctor := n.ChildByFieldName("constructor")
 	if ctor == nil {
 		return
 	}
-	effectiveCaller := e.jstsEffectiveCaller(callerUID)
-	line := tsStartLine(n)
+	effectiveCaller, line := e.jstsEffectiveCaller(callerUID), tsStartLine(n)
 	switch ctor.Kind() {
 	case "identifier":
 		ctorName := e.text(ctor)
 		e.addCall(effectiveCaller, receiver, "", ctorName, line)
-		e.addPendingCtorCall(effectiveCaller, "", ctorName, line)
+		qual, target := state.resolveImportCtor(ctorName)
+		e.addPendingCtorCall(effectiveCaller, qual, target, line)
 	case "member_expression":
-		prop := ctor.ChildByFieldName("property")
-		obj := ctor.ChildByFieldName("object")
+		prop, obj := ctor.ChildByFieldName("property"), ctor.ChildByFieldName("object")
 		if prop != nil {
-			qual := ""
+			propName, qual := e.text(prop), ""
 			if obj != nil && obj.Kind() == "identifier" {
 				qual = e.text(obj)
+				e.addPendingCtorCall(effectiveCaller, qual, propName, line)
 			}
-			propName := e.text(prop)
 			e.addCall(effectiveCaller, receiver, qual, propName, line)
-			e.addPendingCtorCall(effectiveCaller, qual, propName, line)
 		}
 	}
 	if args := n.ChildByFieldName("arguments"); args != nil {
