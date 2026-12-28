@@ -86,7 +86,12 @@ func isStdlibQualifier(lang, qualifier string) bool {
 	case "python":
 		switch qualifier {
 		case "dict", "list", "set", "str", "tuple",
-			"int", "float", "bool", "bytes", "object", "builtins":
+			"int", "float", "bool", "bytes", "object", "builtins",
+			"os", "sys", "re", "json", "math", "time", "logging",
+			"typing", "functools", "itertools", "collections",
+			"datetime", "pathlib", "subprocess", "urllib", "http",
+			"asyncio", "unittest", "pytest", "io", "shutil",
+			"tempfile", "hashlib", "uuid", "dataclasses", "enum":
 			return true
 		}
 	case "javascript", "typescript":

@@ -444,6 +444,12 @@ class Bag:
 
     def real_method(self):
         return 1
+
+    def loads(self):
+        return {}
+
+    def match(self):
+        return None
 `,
 		"py/caller.py": `def use_bag(d, obj):
     dict.items(d)
@@ -452,6 +458,8 @@ class Bag:
     obj.entries()
     obj.pairs()
     obj.real_method()
+    json.loads("{}")
+    re.match("a", "b")
 `,
 	})
 
@@ -459,6 +467,8 @@ class Bag:
 	testAssertNoCallEdge(t, ctx, store, "use_bag", "python", "keys", "python")
 	testAssertNoCallEdge(t, ctx, store, "use_bag", "python", "entries", "python")
 	testAssertNoCallEdge(t, ctx, store, "use_bag", "python", "pairs", "python")
+	testAssertNoCallEdge(t, ctx, store, "use_bag", "python", "loads", "python")
+	testAssertNoCallEdge(t, ctx, store, "use_bag", "python", "match", "python")
 	testAssertHasCallEdge(t, ctx, store, "use_bag", "python", "real_method", "python")
 }
 
