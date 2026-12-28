@@ -15,8 +15,23 @@ leaf peers (`scope`, `invariant`, `graph/edgetype`).
 | Package | Role |
 | --- | --- |
 | `actions/ref` | GitHub Actions workflow and action reference parsing and pinning checks |
+| `canonical` | Canonical graph materialization rows and index-key bounds for Wave 1B inversion |
 | `clock` | Injectable `Clock` seam (`System`, `NowFunc`, `Simulated`) for deterministic replay |
 | `cpu` | Container-quota-aware `UsableCPUs` worker sizing |
+| `domain` | Reducer domain vocabulary and generation freshness checks |
+| `evidence` | Shared evidence-source tokens for graph writes |
+| `failure` | Shared failure classes and sentinels for graph writes |
+| `graph/write` | Cypher statement, executor, and write contracts for Wave 1B inversion |
+| `intent` | Shared-intent rows, reports, and refresh/retract contracts |
+| `model/advisory` | Advisory group DTOs and writers |
+| `model/doc` | Documentation graph DTOs and writers |
+| `model/incident` | Incident finding DTOs and writers |
+| `model/kube` | Kubernetes topology DTOs |
+| `model/ownership` | Cloud ownership DTOs |
+| `model/semantic` | Semantic entity DTOs and writers |
+| `model/supply` | Supply-chain graph DTOs and writers |
+| `model/tfaddr` | Terraform address normalization and resource rows |
+| `model/workitem` | Work-item graph DTOs and writers |
 | `queue` | Durable work-item status, retry state, and failure record models |
 | `repo/identity` | Canonical repository identity and remote URL normalization |
 | `source/tool` | Closed canonical `source_tool` provenance vocabulary |
