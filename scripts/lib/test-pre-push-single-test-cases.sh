@@ -57,6 +57,16 @@ case "${kept}" in *"./internal/consumer "*) ;; *) fail "case S3: a package outsi
 printf '%s\n' ./internal/vanished >> "${race_list}"
 kept="$(printf '%s\n' ./internal/vanished | pre_push_plain_test_dirs "${race_list}" | tr '\n' ' ')"
 case "${kept}" in *"./internal/vanished "*) ;; *) fail "case S3b: an unreadable package dir was dropped instead of kept (kept: ${kept})" ;; esac
+# S3c: pin the helper's header comment against the real tree. It names
+# internal/graph as a package whose !race files keep the plain run, and no
+# longer names whispercpp, which left the tree with the media-import
+# satellite extraction. If either fact changes, the comment must be updated
+# in the same change.
+go_dir="${repo_root}/go"
+pre_push_has_norace_file ./internal/graph ||
+	fail "case S3c: internal/graph has no !race file any more; update the pre-push-test-dedupe.sh header comment"
+[[ ! -d "${go_dir}/internal/collector/document/media/whispercpp" ]] ||
+	fail "case S3c: whispercpp is back in tree; restore it to the pre-push-test-dedupe.sh header comment if it carries a !race file"
 go_dir="${saved_go_dir}"
 
 # --- S4-S5: the real driver, with a go stand-in that logs every call ---

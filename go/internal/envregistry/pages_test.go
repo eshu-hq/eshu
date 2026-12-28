@@ -285,3 +285,55 @@ func TestIndexExplainsMovedSubsystemAnchors(t *testing.T) {
 		}
 	}
 }
+
+// TestExcisedCollectorSatellitesHaveNoPageOrEntries pins the document-import
+// and media-import extraction: the collectors-signals page they last anchored
+// is gone, and the registry carries no ESHU_DOC_IMPORT_* or
+// ESHU_MEDIA_IMPORT_* entries, because the standalone satellites
+// (eshu-hq/eshu-collector-document-import and
+// eshu-hq/eshu-collector-media-import) read their own activation config
+// through the component-extension host.
+func TestExcisedCollectorSatellitesHaveNoPageOrEntries(t *testing.T) {
+	t.Parallel()
+	excisedSubsystems := map[string]bool{
+		"collector-document-import": true,
+		"collector-media-import":    true,
+	}
+	for _, spec := range pageLayout {
+		if spec.Slug == "collectors-signals" {
+			t.Error("pageLayout still publishes the excised collectors-signals page")
+		}
+		for _, subsystem := range spec.Subsystems {
+			if excisedSubsystems[subsystem] {
+				t.Errorf("page %q still claims excised subsystem %q", spec.Slug, subsystem)
+			}
+		}
+	}
+	// Positive control: a surviving collector family page still renders, so
+	// the absence checks below cannot pass on an empty render.
+	pages := mustRenderPages(t, Default())
+	foundPlatform := false
+	for _, p := range pages {
+		if p.Path == PagesDir+"/collectors-platform.md" {
+			foundPlatform = true
+		}
+		if p.Path == PagesDir+"/collectors-signals.md" {
+			t.Error("RenderPages still emits the excised collectors-signals page")
+		}
+	}
+	if !foundPlatform {
+		t.Fatal("RenderPages no longer emits the surviving collectors-platform page")
+	}
+	entries := Default().Entries()
+	if len(entries) == 0 {
+		t.Fatal("Default registry has no entries; absence checks would pass vacuously")
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name, "ESHU_DOC_IMPORT_") || strings.HasPrefix(e.Name, "ESHU_MEDIA_IMPORT_") {
+			t.Errorf("registry still carries excised entry %s (subsystem %s)", e.Name, e.Subsystem)
+		}
+		if excisedSubsystems[e.Subsystem] {
+			t.Errorf("entry %s still uses excised subsystem %s", e.Name, e.Subsystem)
+		}
+	}
+}
