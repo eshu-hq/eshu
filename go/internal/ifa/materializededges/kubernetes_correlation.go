@@ -37,13 +37,17 @@ const kubernetesCorrelationFamily = "kubernetes_correlation"
 // contain and the guard reds instead of quietly asserting less.
 const kubernetesCorrelationRelationshipType = "RUNS_IMAGE"
 
-// kubernetesCorrelationResolutionMode is the writer's only resolution mode,
-// stamped on every row. Digest-form live refs resolve against the source
-// digest index (exact), tag-form refs against the tag index (derived);
-// only exact digest outcomes promote to edges, so every row this guard can
-// see carries this single mode: pinning it catches a future second mode
-// silently changing what the rows claim.
-const kubernetesCorrelationResolutionMode = "digest"
+// kubernetesCorrelationResolutionModes is the writer's closed set of
+// resolution modes: digest (direct declared digest or direct CRI-resolved
+// digest on the workload itself) and owned_pod_cri_digest (exact CRI-resolved
+// digest propagated upward to a controller workload from its owned Pods via
+// structural owner_reference edges). A row outside the set fails the guard;
+// the expected-edge fixture pins which mode each individual edge carries, so
+// a mode mismatch on any edge still fails closed.
+var kubernetesCorrelationResolutionModes = map[string]struct{}{
+	"digest":               {},
+	"owned_pod_cri_digest": {},
+}
 
 // kubernetesCorrelationExpectedEdgesRelPath is the family's hand-derived
 // expected-edge fixture, repoRoot-anchored.
@@ -67,10 +71,11 @@ func kubernetesCorrelationExpectedEdgesPath(repoRoot string) string {
 // template MATCHes) while a workload naming a tombstone-only digest stays
 // stale, a workload naming a tag two digests share stays ambiguous, and a
 // workload naming an unobserved digest stays unresolved — each resolving
-// to nothing rather than to a fabricated edge. The resolution mode is
-// pinned on every row (single-mode contract), and the skip taxonomy itself
-// stays covered by the reducer's own unit tests: the guard asserts the
-// exact two-edge set, so a ghost edge or a dropped producer reds here
+// to nothing rather than to a fabricated edge. Every row's resolution mode
+// must be in the closed set ({digest, owned_pod_cri_digest}) and the
+// expected-edge fixture pins each edge's exact mode; the skip taxonomy
+// itself stays covered by the reducer's own unit tests: the guard asserts
+// the exact edge set, so a ghost edge or a dropped producer reds here
 // either way.
 //
 // The Odù's facts pass through to the extractor unpartitioned: the
@@ -110,8 +115,9 @@ func resolveKubernetesCorrelationMaterializedEdges(odu ifa.Odu, expectedEdgesPat
 		return false, fmt.Sprintf("odù %q: ExtractKubernetesCorrelationEdgeRows produced zero RUNS_IMAGE rows; this fixture cannot prove anything", odu.Name)
 	}
 	for index, row := range rows {
-		if got := anyToStringValue(row["resolution_mode"]); got != kubernetesCorrelationResolutionMode {
-			return false, fmt.Sprintf("odù %q: row %d carries resolution_mode %q, want %q (the writer's single-mode contract)", odu.Name, index, got, kubernetesCorrelationResolutionMode)
+		got := anyToStringValue(row["resolution_mode"])
+		if _, known := kubernetesCorrelationResolutionModes[got]; !known {
+			return false, fmt.Sprintf("odù %q: row %d carries resolution_mode %q, want digest or owned_pod_cri_digest (the writer's closed mode set)", odu.Name, index, got)
 		}
 	}
 

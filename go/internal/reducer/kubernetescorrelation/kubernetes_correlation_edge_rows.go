@@ -24,13 +24,11 @@ const kubernetesRunsImageRelType = string(edgetype.RunsImage)
 // kubernetesCorrelationEdgeTally is the bounded, honest accounting surface for
 // the RUNS_IMAGE edge projection (issue #388 PR3, mirroring the #805 §6 and #391
 // PR3 tallies). Both the metric and the completion log read materialized vs
-// skipped counts keyed by the closed image join-mode vocabulary (only digest is
-// edge-eligible), so cardinality stays bounded.
+// skipped counts keyed by the closed exact image join-mode vocabulary
+// ({digest, owned_pod_cri_digest}), so cardinality stays bounded.
 type kubernetesCorrelationEdgeTally struct {
-	// materialized counts RUNS_IMAGE edges written, keyed by join mode. Only
-	// joinModeDigest is edge-eligible (exact, digest-addressed source node), so in
-	// practice this carries a single key; keeping it a map mirrors the AWS/COVERS
-	// tallies and leaves room for a future exact join mode without a shape change.
+	// materialized counts RUNS_IMAGE edges written, keyed by exact join mode
+	// (joinModeDigest or joinModeOwnedPodCRIDigest).
 	materialized map[string]int
 	// skipped counts exact correlation decisions that did NOT produce an edge
 	// because the source digest resolved no canonical OCI node uid in this
@@ -108,11 +106,15 @@ func ExtractKubernetesCorrelationEdgeRows(
 		relType  string
 		source   string
 	}
-	seen := make(map[edgeKey]struct{}, len(decisions))
+	seenIndex := make(map[edgeKey]int, len(decisions))
 	rows := make([]map[string]any, 0, len(decisions))
 
 	for _, decision := range decisions {
 		if !kubernetesDecisionIsImageEdgeEligible(decision) {
+			continue
+		}
+		resolutionMode, ok := kubernetesCorrelationEdgeResolutionMode(decision.JoinMode)
+		if !ok {
 			continue
 		}
 		sourceNode, ok := sourceIndex.ResolveDigestNode(decision.SourceDigest)
@@ -122,7 +124,7 @@ func ExtractKubernetesCorrelationEdgeRows(
 			// generation (e.g. tag-only evidence). Count it so an operator can see
 			// exact coverage the graph cannot anchor yet, rather than writing a
 			// dangling edge to a node that does not exist.
-			tally.skipped[joinModeDigest]++
+			tally.skipped[resolutionMode]++
 			continue
 		}
 		key := edgeKey{
@@ -130,17 +132,28 @@ func ExtractKubernetesCorrelationEdgeRows(
 			relType:  kubernetesRunsImageRelType,
 			source:   sourceNode.UID,
 		}
-		if _, dup := seen[key]; dup {
+		if existingIdx, dup := seenIndex[key]; dup {
+			// Direct digest outranks owned-Pod propagated CRI digest for the
+			// same (workload, source) edge regardless of image_ref sort order.
+			if resolutionMode == joinModeDigest && payloadcore.AnyToString(rows[existingIdx]["resolution_mode"]) == joinModeOwnedPodCRIDigest {
+				tally.materialized[joinModeOwnedPodCRIDigest]--
+				if tally.materialized[joinModeOwnedPodCRIDigest] == 0 {
+					delete(tally.materialized, joinModeOwnedPodCRIDigest)
+				}
+				tally.materialized[joinModeDigest]++
+				rows[existingIdx]["resolution_mode"] = joinModeDigest
+				rows[existingIdx]["image_ref"] = decision.ImageRef
+			}
 			continue
 		}
-		seen[key] = struct{}{}
-		tally.materialized[joinModeDigest]++
+		seenIndex[key] = len(rows)
+		tally.materialized[resolutionMode]++
 		rows = append(rows, map[string]any{
 			"workload_uid":    decision.WorkloadObjectID,
 			"source_uid":      sourceNode.UID,
 			"source_label":    sourceNode.Label,
 			"rel_type":        kubernetesRunsImageRelType,
-			"resolution_mode": joinModeDigest,
+			"resolution_mode": resolutionMode,
 			"image_ref":       decision.ImageRef,
 			"source_digest":   decision.SourceDigest,
 		})
@@ -174,4 +187,16 @@ func kubernetesDecisionIsImageEdgeEligible(decision KubernetesCorrelationDecisio
 		decision.WorkloadObjectID != "" &&
 		decision.SourceDigest != "" &&
 		decision.IdentityEdgeKey == ""
+}
+
+// kubernetesCorrelationEdgeResolutionMode screens a decision's JoinMode against
+// the closed set of exact RUNS_IMAGE edge resolution modes. Any unexpected mode
+// is rejected rather than silently rewritten.
+func kubernetesCorrelationEdgeResolutionMode(joinMode string) (string, bool) {
+	switch joinMode {
+	case joinModeDigest, joinModeOwnedPodCRIDigest:
+		return joinMode, true
+	default:
+		return "", false
+	}
 }

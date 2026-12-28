@@ -29,11 +29,16 @@ const (
 )
 
 // Image join modes record which identity path resolved a live image reference
-// to a deployment source: a digest match (strongest) or a repository+tag match
-// (weaker). They are payload-only and never a metric label.
+// to a deployment source: a direct digest or direct CRI-resolved digest match
+// (strongest), an exact CRI-resolved digest propagated upward from owned Pods
+// via structural owner_reference edges, or a repository+tag match (weaker,
+// provenance-only). Only digest and owned_pod_cri_digest promote to RUNS_IMAGE
+// edges and appear as the resolution_mode label on
+// eshu_dp_kubernetes_correlation_edges_total.
 const (
-	joinModeDigest = "digest"
-	joinModeTag    = "repository_tag"
+	joinModeDigest            = "digest"
+	joinModeOwnedPodCRIDigest = "owned_pod_cri_digest"
+	joinModeTag               = "repository_tag"
 )
 
 // kubernetesWorkload is one live pod-template-backed workload identity, the
@@ -52,6 +57,12 @@ type kubernetesWorkload struct {
 	// Deployments/ReplicaSets (pod spec only) carry no resolved digests so this
 	// map is empty for them.
 	resolvedImageDigests map[string]resolvedImageDigest
+	// propagatedImageDigests maps a declared raw image reference to CRI-resolved
+	// digests propagated upward from owned Pods via structural owner_reference
+	// chains, stored separately from direct resolvedImageDigests so direct CRI
+	// digests keep joinModeDigest while propagated digests carry
+	// joinModeOwnedPodCRIDigest and full provenance.
+	propagatedImageDigests map[string]propagatedImageDigest
 }
 
 // resolvedImageDigest holds every distinct CRI-resolved digest reference
@@ -168,6 +179,7 @@ func buildKubernetesCorrelationIndex(envelopes []facts.Envelope) (kubernetesCorr
 		}
 	}
 	index.sort()
+	index.propagateOwnedPodCRIDigests()
 	return index, quarantined, nil
 }
 
@@ -225,6 +237,9 @@ func workloadImageRefs(podTemplate kuberneteslivev1.PodTemplate) []string {
 }
 
 func (index *kubernetesCorrelationIndex) ingestRelationship(env facts.Envelope) error {
+	if env.IsTombstone {
+		return nil
+	}
 	relationship, err := schemadecode.DecodeKubernetesLiveRelationship(env)
 	if err != nil {
 		return err
@@ -316,7 +331,10 @@ func (index *kubernetesCorrelationIndex) sort() {
 		if left.toObjectID != right.toObjectID {
 			return left.toObjectID < right.toObjectID
 		}
-		return left.relationshipType < right.relationshipType
+		if left.relationshipType != right.relationshipType {
+			return left.relationshipType < right.relationshipType
+		}
+		return left.factID < right.factID
 	})
 	index.warnings = payloadcore.UniqueSortedStrings(index.warnings)
 }

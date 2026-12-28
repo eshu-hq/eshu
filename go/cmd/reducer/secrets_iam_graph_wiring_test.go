@@ -3,7 +3,14 @@
 
 package main
 
-import "testing"
+import (
+	"bytes"
+	"encoding/json"
+	"log/slog"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer"
+)
 
 // envFunc builds a getenv closure backed by a fixed map.
 func envFunc(values map[string]string) func(string) string {
@@ -49,5 +56,79 @@ func TestSecretsIAMGraphProjectionWriterMalformed(t *testing.T) {
 	getenv := envFunc(map[string]string{secretsIAMGraphProjectionEnabledEnv: "yes-please"})
 	if _, err := secretsIAMGraphProjectionWriter(getenv, nil, 100, nil); err == nil {
 		t.Fatal("writer error = nil, want non-nil for malformed flag value")
+	}
+}
+
+// TestSecretsIAMGraphProjectionWriterLogsDisabledStartup proves that when the
+// opt-in flag is off and a logger is provided, startup emits an explicit INFO
+// log naming the env var, domain, and enabled=false.
+func TestSecretsIAMGraphProjectionWriterLogsDisabledStartup(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	writer, err := secretsIAMGraphProjectionWriter(envFunc(nil), nil, 100, logger)
+	if err != nil {
+		t.Fatalf("writer error = %v, want nil", err)
+	}
+	if writer != nil {
+		t.Fatalf("writer = %v, want nil when flag is unset", writer)
+	}
+
+	var entry map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &entry); err != nil {
+		t.Fatalf("unmarshal startup log %q: %v", buf.String(), err)
+	}
+	if got, want := entry["level"], "INFO"; got != want {
+		t.Fatalf("level = %v, want %q", got, want)
+	}
+	if got, want := entry["msg"], "secrets/IAM graph projection disabled; set env var to enable live exact-only graph writes"; got != want {
+		t.Fatalf("msg = %v, want %q", got, want)
+	}
+	if got, want := entry["env_var"], secretsIAMGraphProjectionEnabledEnv; got != want {
+		t.Fatalf("env_var = %v, want %q", got, want)
+	}
+	if got, want := entry["domain"], string(reducer.DomainSecretsIAMGraphProjection); got != want {
+		t.Fatalf("domain = %v, want %q", got, want)
+	}
+	if got, ok := entry["enabled"].(bool); !ok || got {
+		t.Fatalf("enabled = %v (%T), want false", entry["enabled"], entry["enabled"])
+	}
+}
+
+// TestSecretsIAMGraphProjectionWriterLogsEnabledStartup proves that when the
+// opt-in flag is on and a logger is provided, startup emits the WARN log naming
+// the env var and domain.
+func TestSecretsIAMGraphProjectionWriterLogsEnabledStartup(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	getenv := envFunc(map[string]string{secretsIAMGraphProjectionEnabledEnv: "true"})
+	writer, err := secretsIAMGraphProjectionWriter(getenv, nil, 100, logger)
+	if err != nil {
+		t.Fatalf("writer error = %v, want nil", err)
+	}
+	if writer == nil {
+		t.Fatal("writer = nil, want live writer when flag is enabled")
+	}
+
+	var entry map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &entry); err != nil {
+		t.Fatalf("unmarshal startup log %q: %v", buf.String(), err)
+	}
+	if got, want := entry["level"], "WARN"; got != want {
+		t.Fatalf("level = %v, want %q", got, want)
+	}
+	if got, want := entry["msg"], "secrets/IAM graph projection ENABLED: live exact-only graph writes are active"; got != want {
+		t.Fatalf("msg = %v, want %q", got, want)
+	}
+	if got, want := entry["env_var"], secretsIAMGraphProjectionEnabledEnv; got != want {
+		t.Fatalf("env_var = %v, want %q", got, want)
+	}
+	if got, want := entry["domain"], string(reducer.DomainSecretsIAMGraphProjection); got != want {
+		t.Fatalf("domain = %v, want %q", got, want)
 	}
 }

@@ -76,8 +76,8 @@ func classifyWorkloadImages(
 }
 
 // classifyImageRef joins one parsed live image reference to the deployment
-// source index using digest-first, then CRI-resolved digest, then
-// repository+tag precedence.
+// source index using declared digest, then direct CRI-resolved digest, then
+// owned-Pod propagated CRI-resolved digest, then repository+tag precedence.
 func classifyImageRef(
 	workload kubernetesWorkload,
 	parsed containerimage.ParsedContainerImageRef,
@@ -107,6 +107,19 @@ func classifyImageRef(
 		}
 	}
 
+	// When a controller workload carries no direct CRI digest but its owned Pods
+	// (linked via structural owner_reference chains) report CRI-resolved digests
+	// for the same declared raw image ref, propagate that exact runtime truth.
+	if propagated, hasPropagated := workload.propagatedImageDigests[parsed.Raw]; hasPropagated {
+		base.EvidenceFactIDs = appendEvidence(base.EvidenceFactIDs, propagated.evidenceFactIDs...)
+		if propagated.resolved.conflicting() {
+			return classifyConflictingOwnedPodCRIDigests(base, propagated.resolved.candidates)
+		}
+		if digest := promotableCRIRef(propagated.resolved.candidates, index); digest != "" {
+			return classifyImageByCRIDigestWithMode(base, digest, index, joinModeOwnedPodCRIDigest)
+		}
+	}
+
 	return classifyImageByTag(base, parsed, index)
 }
 
@@ -125,14 +138,23 @@ func promotableCRIRef(candidates []string, index kubernetesCorrelationIndex) str
 	if len(candidates) == 0 {
 		return ""
 	}
+	firstTombstoned := ""
 	for _, candidate := range candidates {
 		parsed, ok := containerimage.ParseContainerImageRef(candidate)
 		if !ok || parsed.Digest == "" || parsed.RepositoryKey == "" {
 			continue
 		}
-		if _, resolved := index.resolveDigest(parsed.RepositoryKey, parsed.Digest); resolved {
-			return candidate
+		if source, resolved := index.resolveDigest(parsed.RepositoryKey, parsed.Digest); resolved {
+			if !source.tombstone {
+				return candidate
+			}
+			if firstTombstoned == "" {
+				firstTombstoned = candidate
+			}
 		}
+	}
+	if firstTombstoned != "" {
+		return firstTombstoned
 	}
 	return candidates[0]
 }
@@ -155,6 +177,19 @@ func classifyConflictingCRIDigests(
 	base.CandidateSourceDigests = criCandidateDigests(candidates)
 	base.NonPromotion = "containers sharing one declared image reference reported different CRI-resolved digests; not promoted to a single runtime identity"
 	base.Reason = "declared image reference resolved to multiple CRI digests"
+	return base
+}
+
+func classifyConflictingOwnedPodCRIDigests(
+	base KubernetesCorrelationDecision,
+	candidates []string,
+) KubernetesCorrelationDecision {
+	base.Outcome = KubernetesCorrelationAmbiguous
+	base.DriftKind = driftUnknown
+	base.ProvenanceOnly = true
+	base.CandidateSourceDigests = criCandidateDigests(candidates)
+	base.NonPromotion = "owned pods sharing one declared image reference reported different CRI-resolved digests; not promoted to a single runtime identity"
+	base.Reason = "declared image reference resolved to multiple owned-pod CRI digests"
 	return base
 }
 
@@ -182,6 +217,15 @@ func classifyImageByCRIDigest(
 	base KubernetesCorrelationDecision,
 	resolvedDigest string,
 	index kubernetesCorrelationIndex,
+) KubernetesCorrelationDecision {
+	return classifyImageByCRIDigestWithMode(base, resolvedDigest, index, joinModeDigest)
+}
+
+func classifyImageByCRIDigestWithMode(
+	base KubernetesCorrelationDecision,
+	resolvedDigest string,
+	index kubernetesCorrelationIndex,
+	joinMode string,
 ) KubernetesCorrelationDecision {
 	parsed, ok := containerimage.ParseContainerImageRef(resolvedDigest)
 	if !ok || parsed.Digest == "" {
@@ -222,8 +266,12 @@ func classifyImageByCRIDigest(
 	base.Outcome = KubernetesCorrelationExact
 	base.DriftKind = driftInSync
 	base.ProvenanceOnly = false
-	base.JoinMode = joinModeDigest
-	base.Reason = "CRI-resolved digest matches an active deployment-source digest"
+	base.JoinMode = joinMode
+	if joinMode == joinModeOwnedPodCRIDigest {
+		base.Reason = "owned-pod CRI-resolved digest matches an active deployment-source digest"
+	} else {
+		base.Reason = "CRI-resolved digest matches an active deployment-source digest"
+	}
 	return base
 }
 

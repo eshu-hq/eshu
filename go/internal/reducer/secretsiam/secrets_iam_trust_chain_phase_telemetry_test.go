@@ -319,3 +319,56 @@ func TestSecretsIAMTrustChainHandlerWrapsWriteFailure(t *testing.T) {
 		t.Fatalf("Handle() error = %v, want wrapped write failure", err)
 	}
 }
+
+// TestSecretsIAMTrustChainHandlerLogsGraphProjectionFollowUpEnqueued proves the
+// completion log explicitly reports whether the graph-projection follow-up was
+// enqueued (false when disabled/nil, true when wired and enqueued). Captures
+// the slog default so it must not run in parallel.
+func TestSecretsIAMTrustChainHandlerLogsGraphProjectionFollowUpEnqueued(t *testing.T) {
+	cases := []struct {
+		name     string
+		followUp GraphProjectionFollowUpWriter
+		wantAttr string
+	}{
+		{
+			name:     "disabled nil follow-up",
+			followUp: nil,
+			wantAttr: `"graph_projection_followup_enqueued":false`,
+		},
+		{
+			name:     "enabled wired follow-up",
+			followUp: &recordingGraphProjectionFollowUpWriter{},
+			wantAttr: `"graph_projection_followup_enqueued":true`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+				return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+			})
+			handler := SecretsIAMTrustChainHandler{
+				EvidenceLoader:          &recordingSecretsIAMTrustChainEvidenceLoader{},
+				Writer:                  &recordingSecretsIAMTrustChainWriter{},
+				GraphProjectionFollowUp: tc.followUp,
+			}
+			if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+				IntentID:     "intent-1",
+				ScopeID:      "aws-scope",
+				GenerationID: "aws-gen",
+				Domain:       reducercontract.DomainSecretsIAMTrustChain,
+			}); err != nil {
+				t.Fatalf("Handle() error = %v, want nil", err)
+			}
+			out := buf.String()
+			for _, want := range []string{
+				"secrets/IAM trust-chain completed",
+				tc.wantAttr,
+			} {
+				if !strings.Contains(out, want) {
+					t.Fatalf("completion log missing %q:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
