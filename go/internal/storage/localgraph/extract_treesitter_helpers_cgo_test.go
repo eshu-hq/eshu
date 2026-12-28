@@ -321,8 +321,9 @@ class Worker:
 			t.Fatalf("testGetCallers(%s): %v", tc.name, err)
 		}
 		if len(callers) != 0 {
-			t.Fatalf("expected 0 callers (no self-edge) for %s (%s), got %+v", tc.name, tc.lang, callers)
+			t.Fatalf("expected 0 callers for %s (%s), got %+v", tc.name, tc.lang, callers)
 		}
+		assertSelfEdgeCount(t, store, syms[0].UID, 0)
 	}
 }
 
