@@ -19,14 +19,27 @@ A node is eligible only when every clause holds:
 
 1. Its id is exactly `workload:<name>` for its own `name`, and it has no
    `generation_id`.
-2. No `WorkloadInstance` references it, by an `INSTANCE_OF` edge or by the
-   instance's `workload_id` property.
+2. Either no `WorkloadInstance` references it (by an `INSTANCE_OF` edge or by
+   the instance's `workload_id` property), or every referencing
+   `WorkloadInstance` is a verified superseded pre-#5385 legacy instance.
+   A verified superseded legacy instance has id
+   `workload-instance:<name>:<environment>`, has no `generation_id`, has a
+   trimmed name matching the candidate and a non-blank `repo_id` of its own
+   matching the candidate's, has an empty `workload_id` or one naming the
+   candidate itself, has a generation-stamped canonical twin
+   `WorkloadInstance` attached via `INSTANCE_OF` to the scoped `Workload`
+   twin with matching `workload_id` and `repo_id`, and has only safe outgoing
+   edges: `INSTANCE_OF` to the candidate `Workload`, `DEPLOYMENT_SOURCE` to a
+   `Repository`, or `RUNS_ON` to a `Platform`. Verified superseded legacy
+   instances are co-retired atomically with the legacy `Workload`.
 3. A scoped twin exists: a node with id `workload:<repo_id>:<name>` for the same
    `repo_id` and name, with a `generation_id`, that the same repository
    `DEFINES`. A same-named node in a different repository is not a twin.
-4. Every relationship on the leftover is a `DEFINES` from its own repository or a
-   `SAME_NAME` to another `Workload`. Anything else (`DOCUMENTS`, `DEPENDS_ON`,
-   `EXPOSES_ENDPOINT`, `USES`, `RUNS_ON`, and so on) blocks the node.
+4. Every relationship on the leftover is a `DEFINES` from its own repository, a
+   `SAME_NAME` to another `Workload`, or an incoming `INSTANCE_OF` from a
+   verified superseded legacy `WorkloadInstance` (clause 2). Anything else
+   (`DOCUMENTS`, `DEPENDS_ON`, `EXPOSES_ENDPOINT`, `USES`, `RUNS_ON`, and so
+   on) blocks the node.
 
 Two scoped nodes that share a name in different repositories are a genuine
 ambiguity, not a leftover. The resolver keeps refusing to pick between them and
@@ -62,7 +75,7 @@ The response lists candidates with `eligible` and, for blocked nodes,
 
 | `blocked_reason` | meaning | what to do |
 | --- | --- | --- |
-| `has_instances` | an instance still references the node | find why an instance keeps the old id; do not delete |
+| `has_instances` | a referencing `WorkloadInstance` is not a verified superseded legacy instance and so cannot be safely co-retired (this also fires when the candidate has no scoped twin: fail-closed precedence puts `has_instances` ahead of `no_twin`) | find why an instance keeps the old id; do not delete |
 | `no_twin` | no scoped twin the same repository defines (names and repository ids compare trimmed, so a padded leftover is judged against its trimmed twin) | wait for workload materialization, or investigate; deleting would lose the only node |
 | `relationships` | an edge outside the safe set; `relationships` shows counts by type | decide whether that evidence lives on the twin; remove it deliberately or leave the node |
 
@@ -107,28 +120,45 @@ curl -s -X POST http://<reducer-admin>/admin/retire-legacy-workloads \
 ```
 
 `reason` is required and goes to the log. `dry_run` has no default: a body
-without it is rejected. Each request retires at most 100 nodes in one short
-transaction. The route runs on Neo4j only; on any other graph backend it answers
+without it is rejected. Each request retires at most 100 candidates in one
+short transaction. The route runs on Neo4j only; on any other graph backend it answers
 `501` to dry runs and execute alike. A reducer with no graph writer wired
 answers `503` to an execute; dry runs still work there.
 
 Execute is irreversible. There is no undo; recovering a deleted node means
 rebuilding it from facts (re-materializing the repository).
 
-The statement takes each node's write lock and then re-checks every clause, so
-it does not trust the dry run. What that covers, measured on Neo4j 2026.08.1:
+The delete statement (`DeleteNeo4jCypher`) takes each named `Workload` node's
+write lock first, collects every referencing `WorkloadInstance` node into
+`insts`, takes each instance's write lock, and then re-checks every clause, so
+it does not trust the dry run. The re-check includes guards against
+newly-arrived instances outside `insts`. When every referencing instance is a
+verified superseded legacy instance, the statement atomically deletes those
+instances together with the legacy `Workload`. What that covers, measured on
+Neo4j 2026.08.1:
 
 - A change committed before the statement runs (a new instance, a new edge, a
   twin that lost its `DEFINES`) keeps the node.
-- A writer that changes the node itself while the statement runs makes the
-  statement wait; it then reads the committed change and keeps the node.
-- A writer that creates an `INSTANCE_OF` or other edge to the node while the
-  statement runs makes the two transactions wait on each other. Neo4j aborts
-  one with a deadlock error: if it aborts the delete, nothing is deleted and the
-  retry keeps the node; if it aborts the writer, its edge never existed.
-- Not covered: a `WorkloadInstance` created with only a `workload_id` property
-  naming the node, or the twin losing its `DEFINES`, while the statement runs.
-  Neither touches the node, so the statement does not see it.
+- A writer that changes the `Workload` node or any locked `x IN insts` while
+  the statement runs makes the statement wait; it then reads the committed
+  change and keeps the node.
+- A writer that creates an `INSTANCE_OF` or other edge to the `Workload` node
+  or a locked `x IN insts` while the statement runs makes the two transactions
+  wait on each other. Neo4j aborts one with a deadlock error: if it aborts the
+  delete, nothing is deleted and the retry keeps the node; if it aborts the
+  writer, its edge never existed.
+- Not covered: a writer that touches neither the `Workload`, a locked
+  `x IN insts`, nor their relationships while the statement runs — a new
+  `WorkloadInstance` created with only a `workload_id` property naming the
+  `Workload`, the canonical `Workload` twin losing its `DEFINES`, or a
+  canonical `WorkloadInstance` twin losing its `INSTANCE_OF`. None of these is
+  seen by the statement.
+
+The response's `deleted` count comes from Neo4j's `NodesDeleted()`, which
+counts every node the statement deletes. When a legacy `Workload` is
+co-retired with `k` verified superseded `WorkloadInstance` nodes, Neo4j
+reports `1 + k` deleted nodes for that workload, so `deleted` can exceed the
+eligible `Workload` candidate count.
 
 So run execute in a quiet window, and send it to one reducer pod: the reducer's
 request lock is per process and does not span replicas. A second run deletes
