@@ -69,8 +69,7 @@ func (e *tsExtractor) extractJavaType(n *tree_sitter.Node) {
 	mods := tsFindFirstChildByKinds(n, "modifiers")
 	modText := e.text(mods)
 	exported := !strings.Contains(modText, "private")
-	decs := e.collectChildKindsText(mods, "marker_annotation", "annotation")
-	uid := e.addNodeWithStart(n, nameNode, name, kind, "", exported, false, decs)
+	uid := e.addNodeWithStart(n, nameNode, name, kind, "", exported, false, "")
 
 	for i := uint(0); i < n.ChildCount(); i++ {
 		ch := n.Child(i)
@@ -103,7 +102,7 @@ func (e *tsExtractor) extractJavaMethod(n *tree_sitter.Node, className string) {
 	if className == "" {
 		kind = "function"
 	}
-	uid := e.addNodeWithStart(n, nameNode, name, kind, className, exported, isTestFn, decs)
+	uid := e.addNodeWithStart(n, nameNode, name, kind, className, exported, isTestFn, "")
 	if body := n.ChildByFieldName("body"); body != nil {
 		e.walkJava(body, className, uid)
 	}
@@ -160,8 +159,7 @@ func (e *tsExtractor) extractKotlinType(n *tree_sitter.Node) {
 	}
 	mods := tsFindFirstChildByKinds(n, "modifiers")
 	exported := !strings.Contains(e.text(mods), "private")
-	decs := e.collectChildKindsText(mods, "annotation")
-	uid := e.addNode(n, name, kind, "", exported, false, decs)
+	uid := e.addNode(n, name, kind, "", exported, false, "")
 
 	for i := uint(0); i < n.ChildCount(); i++ {
 		ch := n.Child(i)
@@ -196,7 +194,7 @@ func (e *tsExtractor) extractKotlinFunc(n *tree_sitter.Node, className, callerUI
 	exported := !strings.Contains(e.text(mods), "private")
 	decs := e.collectChildKindsText(mods, "annotation")
 	isTestFn := strings.Contains(decs, "@Test")
-	uid := e.addNode(n, name, kind, recv, exported, isTestFn, decs)
+	uid := e.addNode(n, name, kind, recv, exported, isTestFn, "")
 	if body := tsFindFirstChildByKinds(n, "function_body"); body != nil {
 		e.walkKotlin(body, className, uid)
 	}
@@ -215,10 +213,24 @@ func (e *tsExtractor) extractKotlinCall(n *tree_sitter.Node, className, callerUI
 	case "simple_identifier", "identifier":
 		e.addCall(callerUID, className, "", e.text(target), line)
 	case "navigation_expression":
+		if recv := target.NamedChild(0); recv != nil && recv.Kind() == "super_expression" {
+			if member := target.NamedChild(target.NamedChildCount() - 1); member != nil && member != recv {
+				method := strings.TrimPrefix(strings.TrimSpace(e.text(member)), ".")
+				baseHint := ""
+				if ut := tsFindFirstChildByKinds(recv, "user_type", "type_identifier"); ut != nil {
+					baseHint = strings.TrimSpace(e.text(ut))
+					if idx := strings.LastIndex(baseHint, "."); idx >= 0 {
+						baseHint = strings.TrimSpace(baseHint[idx+1:])
+					}
+				}
+				e.addSuperCall(callerUID, className, "super", baseHint, method, line)
+				return
+			}
+		}
 		parts := strings.Split(e.text(target), ".")
 		if len(parts) >= 2 {
 			method := strings.TrimSpace(parts[len(parts)-1])
-			qual := strings.TrimSpace(parts[len(parts)-2])
+			qual := strings.TrimSuffix(strings.TrimSpace(parts[len(parts)-2]), "?")
 			e.addCall(callerUID, className, qual, method, line)
 		}
 	}
