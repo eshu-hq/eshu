@@ -36,6 +36,22 @@
 // KV v2 metadata endpoint never projects SECRETS_IAM_GRANTS_SECRET_READ, and
 // a winning deny yields a gap and no path.
 //
+// # Direct AWS chains (no Vault)
+//
+// A ServiceAccount with no exact Vault Kubernetes auth role still resolves
+// its AWS hop on its own: an EKS IRSA annotation or Pod Identity
+// association, the matching aws_iam_principal fact, and an exact IAM trust
+// (a non-wildcard Allow for its precise web-identity subject, or the
+// pods.eks.amazonaws.com service principal) emit one exact direct chain per
+// (workload, role) with empty Vault join keys. The projection turns it into
+// only SECRETS_IAM_USES_SERVICE_ACCOUNT and SECRETS_IAM_ASSUMES_IAM_ROLE,
+// with no Vault nodes or secret access paths: the chain asserts who the
+// workload runs as in AWS, not which secrets it can read. A missing
+// principal stays an unresolved missing_iam_principal gap and a non-exact
+// trust stays a partial missing_exact_iam_trust gap, exactly as on the
+// Vault path, and a workload with an exact Vault role never also gets a
+// direct chain to the same role.
+//
 // # Partial is a first-class answer
 //
 // [SecretsIAMTrustChainState] has six values, not two. A chain that resolved
@@ -76,9 +92,13 @@
 // # Observability
 //
 // The trust-chain handler emits eshu_dp_secrets_iam_reducer_trust_chains_total
-// (labeled by result and confidence) and
+// (labeled by result and confidence),
 // eshu_dp_secrets_iam_posture_observations_total (labeled by risk_type and
-// severity). The graph projection handler emits
+// severity), and eshu_dp_secrets_iam_aws_identity_outcomes_total (labeled
+// by outcome: direct_exact, missing_iam_principal, or
+// missing_exact_iam_trust) for the direct no-Vault AWS path; the same
+// direct counts ride the handler span (direct_aws_chains,
+// missing_iam_principal_gaps) and its completion log. The graph projection handler emits
 // eshu_dp_secrets_iam_graph_nodes_written_total (node_type),
 // eshu_dp_secrets_iam_graph_edges_written_total (edge_type) and
 // eshu_dp_secrets_iam_graph_skipped_total (skip_reason), and, when a Tracer

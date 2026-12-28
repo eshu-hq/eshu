@@ -57,9 +57,10 @@ const (
 // The fixture join keys, fingerprints, and ARNs. Two service accounts carry
 // exact chains through both identity mechanisms (IRSA web-identity and EKS
 // Pod Identity) and produce two edges; lane F's exact Vault Kubernetes
-// binding produces the third even though its AWS trust is a Deny. Every
-// other lane is a deliberate non-producer proving the chain resolves to
-// nothing where it must.
+// binding produces the third even though its AWS trust is a Deny. Lanes C
+// and E produce no Vault edge but resolve direct AWS chains; the remaining
+// lanes are deliberate non-producers proving the chain resolves to nothing
+// where it must.
 const (
 	authFamilyServiceAccountA = "sha256:sa-auth-app-a"
 	authFamilyServiceAccountB = "sha256:sa-auth-app-b"
@@ -244,9 +245,12 @@ func appendAuthenticatesLaneB(factsForOdu *[]facts.Envelope, oduName, scopeID, g
 	appendAuthVaultRole(factsForOdu, oduName, scopeID, generationID, authFamilyVaultRole2, []string{authFamilyServiceAccountB}, false)
 }
 
-// appendAuthenticatesLaneC appends lane C, NO EDGE: full surroundings but no
-// Vault role bound to the service account, so the chain cannot take the
-// Vault hop. The ghost-bound role never joins any chain either.
+// appendAuthenticatesLaneC appends lane C, NO AUTHENTICATES EDGE: full
+// surroundings but no Vault role bound to the service account, so the chain
+// cannot take the Vault hop. The exact IRSA evidence still resolves a
+// direct AWS chain, so the lane produces USES_SERVICE_ACCOUNT and
+// ASSUMES_IAM_ROLE edges and carries endpoint observations. The ghost-bound
+// role never joins any chain either.
 func appendAuthenticatesLaneC(factsForOdu *[]facts.Envelope, oduName, scopeID, generationID string) {
 	appendAuthServiceAccount(factsForOdu, oduName, scopeID, generationID, authFamilyServiceAccountC)
 	appendAuthWorkloadUse(factsForOdu, oduName, scopeID, generationID, authFamilyServiceAccountC, "c")
@@ -268,9 +272,11 @@ func appendAuthenticatesLaneD(factsForOdu *[]facts.Envelope, oduName, scopeID, g
 	appendAuthWebIdentityTrust(factsForOdu, oduName, scopeID, generationID, authFamilyRoleARND, authFamilySubjectD, "Allow", true)
 }
 
-// appendAuthenticatesLaneE appends lane E, NO EDGE: a wildcard Vault
-// bound-service-account selector refuses the exact join, so the role
-// contributes no chain.
+// appendAuthenticatesLaneE appends lane E, NO AUTHENTICATES EDGE: a wildcard
+// Vault bound-service-account selector refuses the exact Vault join, so the
+// role contributes no Vault chain. The exact Pod Identity evidence still
+// resolves a direct AWS chain, so the lane produces USES_SERVICE_ACCOUNT
+// and ASSUMES_IAM_ROLE edges and carries endpoint observations.
 func appendAuthenticatesLaneE(factsForOdu *[]facts.Envelope, oduName, scopeID, generationID string) {
 	appendAuthServiceAccount(factsForOdu, oduName, scopeID, generationID, authFamilyServiceAccountE)
 	appendAuthWorkloadUse(factsForOdu, oduName, scopeID, generationID, authFamilyServiceAccountE, "e")
@@ -303,19 +309,28 @@ func appendAuthenticatesLaneF(factsForOdu *[]facts.Envelope, oduName, scopeID, g
 // materialization). Both endpoints are fixture-local -- no other scope in
 // any gate corpus commits them -- so the family carries its own
 // observations, the same self-contained posture the iam_can_assume family
-// uses for its bucket resource. Only producing lanes need them: lane F's
-// Vault Kubernetes chain emits a USES_SERVICE_ACCOUNT edge, so its workload
-// needs a pod template, but it emits no ASSUMES_IAM_ROLE edge, so its IAM
-// role needs no aws_resource. No other lane's endpoints are ever looked up.
+// uses for its bucket resource. Only producing lanes need them: lanes C and
+// E emit direct AWS USES_SERVICE_ACCOUNT and ASSUMES_IAM_ROLE edges even
+// though they take no Vault hop, so their workloads and IAM roles need
+// observations too. Lane F's Vault Kubernetes chain emits a
+// USES_SERVICE_ACCOUNT edge, so its workload needs a pod template, but it
+// emits no ASSUMES_IAM_ROLE edge, so its IAM role needs no aws_resource. No
+// other lane's endpoints are ever looked up.
 func appendAuthEndpointObservations(factsForOdu *[]facts.Envelope, oduName, scopeID, generationID string) {
 	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
 		"eshu-fixture-authenticates", authenticatesVaultRoleFamilyWorkloadID("a"), "a", "auth-app-a")
 	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
 		"eshu-fixture-authenticates", authenticatesVaultRoleFamilyWorkloadID("b"), "b", "auth-app-b")
 	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
+		"eshu-fixture-authenticates", authenticatesVaultRoleFamilyWorkloadID("c"), "c", "auth-app-c")
+	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
+		"eshu-fixture-authenticates", authenticatesVaultRoleFamilyWorkloadID("e"), "e", "auth-app-e")
+	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
 		"eshu-fixture-authenticates", authenticatesVaultRoleFamilyWorkloadID("f"), "f", "auth-app-f")
 	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, authFamilyRoleARNA, "auth-app-a")
 	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, authFamilyRoleARNB, "auth-app-b")
+	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, authFamilyRoleARNC, "auth-app-c")
+	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, authFamilyRoleARNE, "auth-app-e")
 }
 
 // appendVaultWorkloadPodTemplate appends the pod-template fact for one
@@ -409,7 +424,7 @@ func AuthenticatesVaultRoleFamilyOdu() CatalogOdu {
 	const oduName = AuthenticatesVaultRoleFamilyOduName
 	const scopeID = authenticatesVaultRoleFamilyScopeID
 	const generationID = authenticatesVaultRoleFamilyGenerationID
-	factsForOdu := make([]facts.Envelope, 0, 40)
+	factsForOdu := make([]facts.Envelope, 0, 44)
 
 	appendAuthenticatesLaneA(&factsForOdu, oduName, scopeID, generationID)
 	appendAuthenticatesLaneB(&factsForOdu, oduName, scopeID, generationID)
@@ -421,6 +436,6 @@ func AuthenticatesVaultRoleFamilyOdu() CatalogOdu {
 
 	return CatalogOdu{
 		Odu:    Odu{Name: AuthenticatesVaultRoleFamilyOduName, Facts: factsForOdu},
-		Detail: "forty facts for the direct-materialization authenticates_vault_role family: two exact chains with Vault hops across both identity mechanisms (IRSA web-identity and EKS Pod Identity) producing two edges, a Vault Kubernetes chain whose exact auth-role binding produces a third edge despite a Deny AWS trust, four deliberate non-producers covering the missing-Vault-hop, ghost-bound-role, no-Vault-role, and wildcard-Vault-selector branches, and five endpoint observations (pod templates for the producing lanes' workloads and aws_resource facts for the exact AWS lanes' IAM roles) so the live projection's endpoint-readiness gate finds the cross-scope endpoints no other scope commits, so the expected set proves both Vault authentication and restraint",
+		Detail: "forty-four facts for the direct-materialization authenticates_vault_role family: two exact chains with Vault hops across both identity mechanisms (IRSA web-identity and EKS Pod Identity) producing two edges, a Vault Kubernetes chain whose exact auth-role binding produces a third edge despite a Deny AWS trust, two direct AWS chains that take no Vault hop (missing-Vault-hop and wildcard-Vault-selector lanes), the ghost-bound-role and no-Vault-role controls, and nine endpoint observations (pod templates for the producing lanes' workloads and aws_resource facts for the exact AWS lanes' IAM roles, including the direct AWS lanes) so the live projection's endpoint-readiness gate finds the cross-scope endpoints no other scope commits, so the expected set proves both Vault authentication and restraint",
 	}
 }

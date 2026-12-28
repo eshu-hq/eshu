@@ -45,19 +45,28 @@ func secretsIAMExactChains(index secretsIAMIndex) (
 		roles := index.irsa[serviceAccountKey]
 		vaultRoles := index.vaultRoles[serviceAccountKey]
 		if len(vaultRoles) == 0 {
+			// GCP Workload Identity service accounts stay on the GCP lane
+			// alone, exactly as before: no direct AWS chain and no
+			// missing-hop gap, even when IRSA evidence is also present.
 			if len(gcpChains) > 0 || hasGCPBinding {
 				continue
 			}
-			gaps = append(gaps, secretsIAMGap(
-				"missing_identity_provider_hop",
-				SecretsIAMTrustChainStateUnresolved,
-				"service account is missing IAM role or Vault Kubernetes auth-role evidence",
-				serviceAccountKey,
-				serviceAccountFactIDs(accounts),
-				[]string{"eks_irsa_annotation", "vault_auth_role"},
-				nil,
-			))
-			continue
+			if len(roles) == 0 {
+				gaps = append(gaps, secretsIAMGap(
+					"missing_identity_provider_hop",
+					SecretsIAMTrustChainStateUnresolved,
+					"service account is missing IAM role or Vault Kubernetes auth-role evidence",
+					serviceAccountKey,
+					serviceAccountFactIDs(accounts),
+					[]string{"eks_irsa_annotation", "vault_auth_role"},
+					nil,
+				))
+				continue
+			}
+			// No Vault hop, but the service account carries AWS IAM-role
+			// evidence: fall through to the role loop, which emits one
+			// direct AWS chain per (workload, role) instead of stopping
+			// here. The principal and exact-trust checks are unchanged.
 		}
 		// covered records the (workload, Vault role) pairs an exact AWS chain
 		// carries, so the Vault-Kubernetes chain below fills only the rest.
@@ -91,6 +100,12 @@ func secretsIAMExactChains(index secretsIAMIndex) (
 				continue
 			}
 			roleUID := secretsIAMRoleCloudResourceUID(roleARN, principals)
+			if len(vaultRoles) == 0 {
+				for _, workload := range workloads {
+					chains = append(chains, secretsIAMDirectAWSChain(serviceAccountKey, workload, roleEvidence, trust, roleUID))
+				}
+				continue
+			}
 			for _, vaultRole := range vaultRoles {
 				for _, workload := range workloads {
 					chain := secretsIAMChain(serviceAccountKey, workload, roleEvidence, trust, vaultRole, roleUID)
@@ -182,6 +197,42 @@ func secretsIAMChain(
 		EvidenceFactIDs:         payloadcore.UniqueSortedStrings(evidence),
 		SourceScopes:            payloadcore.UniqueSortedStrings([]string{workload.env.ScopeID, roleEvidence.env.ScopeID, trust.ScopeID, vaultRole.env.ScopeID}),
 		SourceGenerations:       payloadcore.UniqueSortedStrings([]string{workload.env.GenerationID, roleEvidence.env.GenerationID, trust.GenerationID, vaultRole.env.GenerationID}),
+	}
+}
+
+// secretsIAMDirectAWSChainKind is the ChainID kind for a workload that
+// assumes an AWS IAM role directly (EKS IRSA or Pod Identity) with no Vault
+// hop in between.
+const secretsIAMDirectAWSChainKind = "aws_direct_identity_trust_chain" // #nosec G101 -- chain_kind label string, not a credential
+
+// secretsIAMDirectAWSChain builds the direct AWS chain row: the Vault join
+// keys stay empty and no Vault secret-access paths hang off it, so the
+// graph projection writes only the service-account use and IAM-role assume
+// edges. The ChainID kind is distinct from the Vault chain's, so a direct
+// chain can never collide with (or renumber) a Vault-present chain.
+func secretsIAMDirectAWSChain(
+	serviceAccountKey string,
+	workload secretsIAMWorkload,
+	roleEvidence secretsIAMIRSA,
+	trust facts.Envelope,
+	iamRoleCloudResourceUID string,
+) SecretsIAMIdentityTrustChain {
+	roleFingerprint := secretsIAMFingerprint("iam_role", roleEvidence.roleARN)
+	workloadObjectID := stringOrEmpty(workload.decoded.WorkloadObjectID)
+	evidence := []string{workload.env.FactID, roleEvidence.env.FactID, trust.FactID}
+	return SecretsIAMIdentityTrustChain{
+		ChainID:                 secretsIAMID(secretsIAMDirectAWSChainKind, serviceAccountKey, workloadObjectID, roleFingerprint),
+		State:                   SecretsIAMTrustChainStateExact,
+		Confidence:              "exact",
+		ServiceAccountJoinKey:   serviceAccountKey,
+		WorkloadObjectID:        workloadObjectID,
+		WorkloadKind:            stringOrEmpty(workload.decoded.WorkloadKind),
+		IAMRoleFingerprint:      roleFingerprint,
+		IAMRoleCloudResourceUID: iamRoleCloudResourceUID,
+		IAMRoleAssumeMode:       secretsIAMRoleAssumeMode(roleEvidence.env.FactKind),
+		EvidenceFactIDs:         payloadcore.UniqueSortedStrings(evidence),
+		SourceScopes:            payloadcore.UniqueSortedStrings([]string{workload.env.ScopeID, roleEvidence.env.ScopeID, trust.ScopeID}),
+		SourceGenerations:       payloadcore.UniqueSortedStrings([]string{workload.env.GenerationID, roleEvidence.env.GenerationID, trust.GenerationID}),
 	}
 }
 

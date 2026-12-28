@@ -628,6 +628,76 @@
             "cluster_id": "eshu-fixture-uses",
             "containers": [
               {
+                "image": "ghcr.io/eshu-hq/eshu-fixture-uses-app-c@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "init": false,
+                "name": "uses-app-c-c0"
+              }
+            ],
+            "correlation_anchors": [
+              "wl-uses-c"
+            ],
+            "group_version_resource": "apps/v1/deployments",
+            "image_refs": [
+              "ghcr.io/eshu-hq/eshu-fixture-uses-app-c@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            ],
+            "labels": {
+              "app": "uses-app-c"
+            },
+            "name": "uses-app-c",
+            "namespace": "default",
+            "object_id": "wl-uses-c",
+            "selector": {
+              "app": "uses-app-c"
+            },
+            "service_account": "uses-app-c"
+          },
+          "schema_version": "1.4.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "wl-uses-c"
+        },
+        {
+          "collector_kind": "kubernetes_live",
+          "fact_kind": "kubernetes_live.pod_template",
+          "fencing_token": 1,
+          "payload": {
+            "cluster_id": "eshu-fixture-uses",
+            "containers": [
+              {
+                "image": "ghcr.io/eshu-hq/eshu-fixture-uses-app-e@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "init": false,
+                "name": "uses-app-e-c0"
+              }
+            ],
+            "correlation_anchors": [
+              "wl-uses-e"
+            ],
+            "group_version_resource": "apps/v1/deployments",
+            "image_refs": [
+              "ghcr.io/eshu-hq/eshu-fixture-uses-app-e@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+            ],
+            "labels": {
+              "app": "uses-app-e"
+            },
+            "name": "uses-app-e",
+            "namespace": "default",
+            "object_id": "wl-uses-e",
+            "selector": {
+              "app": "uses-app-e"
+            },
+            "service_account": "uses-app-e"
+          },
+          "schema_version": "1.4.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "wl-uses-e"
+        },
+        {
+          "collector_kind": "kubernetes_live",
+          "fact_kind": "kubernetes_live.pod_template",
+          "fencing_token": 1,
+          "payload": {
+            "cluster_id": "eshu-fixture-uses",
+            "containers": [
+              {
                 "image": "ghcr.io/eshu-hq/eshu-fixture-uses-app-f@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
                 "init": false,
                 "name": "uses-app-f-c0"
@@ -694,6 +764,46 @@
           "schema_version": "1.0.0",
           "source_confidence": "observed",
           "stable_fact_key": "aws:123456789012:us-east-1:aws_iam_role:arn:aws:iam::123456789012:role/uses-app-b"
+        },
+        {
+          "collector_kind": "aws",
+          "fact_kind": "aws_resource",
+          "fencing_token": 1,
+          "payload": {
+            "account_id": "123456789012",
+            "arn": "arn:aws:iam::123456789012:role/uses-app-c",
+            "correlation_anchors": [
+              "arn:aws:iam::123456789012:role/uses-app-c"
+            ],
+            "name": "uses-app-c",
+            "region": "us-east-1",
+            "resource_id": "arn:aws:iam::123456789012:role/uses-app-c",
+            "resource_type": "aws_iam_role",
+            "service_kind": "iam"
+          },
+          "schema_version": "1.0.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "aws:123456789012:us-east-1:aws_iam_role:arn:aws:iam::123456789012:role/uses-app-c"
+        },
+        {
+          "collector_kind": "aws",
+          "fact_kind": "aws_resource",
+          "fencing_token": 1,
+          "payload": {
+            "account_id": "123456789012",
+            "arn": "arn:aws:iam::123456789012:role/uses-app-e",
+            "correlation_anchors": [
+              "arn:aws:iam::123456789012:role/uses-app-e"
+            ],
+            "name": "uses-app-e",
+            "region": "us-east-1",
+            "resource_id": "arn:aws:iam::123456789012:role/uses-app-e",
+            "resource_type": "aws_iam_role",
+            "service_kind": "iam"
+          },
+          "schema_version": "1.0.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "aws:123456789012:us-east-1:aws_iam_role:arn:aws:iam::123456789012:role/uses-app-e"
         }
       ],
       "generation_id": "gen-ifa-uses-vault-policy-family-1",

@@ -1,6 +1,6 @@
 {
   "odu": "odu:ifa-assumes-iam-role-family",
-  "note": "The shared-cell live variant of the assumes_iam_role expected set. The per-Odu file (ifa-assumes-iam-role-family-expected-edges.json) names the two edges the assumes fixture scope produces; a shared determinism cell graph ALSO holds the authenticates, uses, and grants fixture scopes, whose exact chains resolve the same IAM-role endpoint and therefore materialize eight more SECRETS_IAM_ASSUMES_IAM_ROLE edges (sa-auth-app-a/b through roles auth-app-a/b, sa-uses-app-a/b through roles uses-app-a/b, and sa-grants-app-7/8/a/b through roles grants-app-7/8/a/b), AND the uses-service-account fixture scope, whose two exact chains resolve the same endpoint and therefore materialize two more edges (the orders service account through its IRSA role, assume_mode web_identity, and the billing service account through its EKS Pod Identity role, assume_mode pod_identity; both confidence exact, observed live in the uses leaf drive). The projection handler writes every edge set its read models resolve in one run, so the type's exact live set is twelve edges, not two. Fresh-stack fault cells drive one vault cassette and keep asserting the two-edge file; only the shared-cell determinism assert uses this file. The assume_mode property follows the IAM-role evidence kind per scope (web_identity for IRSA lanes, pod_identity for EKS Pod Identity lanes); the CloudResource targets are the redaction-safe uids each scope's trust chain resolves from its aws_iam_principal scan boundary and role ARN.",
+  "note": "The shared-cell live variant of the assumes_iam_role expected set. The per-Odu file (ifa-assumes-iam-role-family-expected-edges.json) names the two edges the assumes fixture scope produces; a shared determinism cell graph ALSO holds the authenticates, uses, and grants fixture scopes, whose exact chains resolve the same IAM-role endpoint and therefore materialize fourteen more SECRETS_IAM_ASSUMES_IAM_ROLE edges (sa-auth-app-a/b/c/e through roles auth-app-a/b/c/e, sa-uses-app-a/b/c/e through roles uses-app-a/b/c/e, and sa-grants-app-7/8/a/b/c/e through roles grants-app-7/8/a/b/c/e; the c/e lanes take no Vault hop and resolve as direct AWS chains), AND the uses-service-account fixture scope, whose two exact chains resolve the same endpoint and therefore materialize two more edges (the orders service account through its IRSA role, assume_mode web_identity, and the billing service account through its EKS Pod Identity role, assume_mode pod_identity; both confidence exact, observed live in the uses leaf drive). The projection handler writes every edge set its read models resolve in one run, so the type's exact live set is eighteen edges, not two. Fresh-stack fault cells drive one vault cassette and keep asserting the two-edge file; only the shared-cell determinism assert uses this file. The assume_mode property follows the IAM-role evidence kind per scope (web_identity for IRSA lanes, pod_identity for EKS Pod Identity lanes); the CloudResource targets are the redaction-safe uids each scope's trust chain resolves from its aws_iam_principal scan boundary and role ARN.",
   "edges": [
     {
       "relationship_type": "SECRETS_IAM_ASSUMES_IAM_ROLE",
@@ -94,6 +94,54 @@
       "relationship_type": "SECRETS_IAM_ASSUMES_IAM_ROLE",
       "source_entity_id": "sha256:billing-service-account",
       "target_entity_id": "fcc70e7fc7ef164515bd5b7479ee057ea07d73f7922b49cb0dc18b5ea45c42ab",
+      "properties": {
+        "assume_mode": "pod_identity"
+      }
+    },
+    {
+      "relationship_type": "SECRETS_IAM_ASSUMES_IAM_ROLE",
+      "source_entity_id": "sha256:sa-auth-app-c",
+      "target_entity_id": "170b2bd78ba12e80cbe283d1fbbc215d3bad4d0c79a0ba50442759e47fef15bd",
+      "properties": {
+        "assume_mode": "web_identity"
+      }
+    },
+    {
+      "relationship_type": "SECRETS_IAM_ASSUMES_IAM_ROLE",
+      "source_entity_id": "sha256:sa-auth-app-e",
+      "target_entity_id": "15c7ab2fe5c598bf901d705f4c763b6b8fe727d80b0edce68a00ad0b5bacb0fa",
+      "properties": {
+        "assume_mode": "pod_identity"
+      }
+    },
+    {
+      "relationship_type": "SECRETS_IAM_ASSUMES_IAM_ROLE",
+      "source_entity_id": "sha256:sa-uses-app-c",
+      "target_entity_id": "4763034eca50e71761ba328f40af852a1848bf37b05a023c5ac0987422d74fe8",
+      "properties": {
+        "assume_mode": "web_identity"
+      }
+    },
+    {
+      "relationship_type": "SECRETS_IAM_ASSUMES_IAM_ROLE",
+      "source_entity_id": "sha256:sa-uses-app-e",
+      "target_entity_id": "ec4d03b87b8bd5f689b3e1c6b96f4f71899bdc305c37d58cd00821d6387cc7b1",
+      "properties": {
+        "assume_mode": "pod_identity"
+      }
+    },
+    {
+      "relationship_type": "SECRETS_IAM_ASSUMES_IAM_ROLE",
+      "source_entity_id": "sha256:sa-grants-app-c",
+      "target_entity_id": "c729b137871008e29b100665812616b3fd89eac0c14406b818ae8b1a2478f774",
+      "properties": {
+        "assume_mode": "web_identity"
+      }
+    },
+    {
+      "relationship_type": "SECRETS_IAM_ASSUMES_IAM_ROLE",
+      "source_entity_id": "sha256:sa-grants-app-e",
+      "target_entity_id": "28912cab287fd7614c9bcc3ab235810d3ead020d405c9d82894e8376a2612d27",
       "properties": {
         "assume_mode": "pod_identity"
       }
