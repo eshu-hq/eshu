@@ -26,6 +26,7 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.FactsEmitted, "FactsEmitted counter should be registered")
 	assert.NotNil(t, inst.KubernetesTopologyWrites, "KubernetesTopologyWrites counter should be registered")
 	assert.NotNil(t, inst.KubernetesTopologyRefsSkipped, "KubernetesTopologyRefsSkipped counter should be registered")
+	assert.NotNil(t, inst.KubernetesTopologyCrossplaneAWSBridge, "KubernetesTopologyCrossplaneAWSBridge counter should be registered")
 	assert.NotNil(t, inst.FactsCommitted, "FactsCommitted counter should be registered")
 	assert.NotNil(t, inst.ProjectionsCompleted, "ProjectionsCompleted counter should be registered")
 	assert.NotNil(t, inst.ReducerIntentsEnqueued, "ReducerIntentsEnqueued counter should be registered")

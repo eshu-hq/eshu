@@ -135,6 +135,31 @@ var deniedDynamicPlatformResources = map[string]struct{}{
 	"services":                 {},
 }
 
+// crossplaneAWSManagedGroupSuffixes are the Upbound AWS provider API-group
+// suffixes (cluster-scoped and namespaced "m" variants). Each provider service
+// group is "<service>" + suffix, for example iam.aws.upbound.io.
+var crossplaneAWSManagedGroupSuffixes = []string{".aws.upbound.io", ".aws.m.upbound.io"}
+
+// isAllowedCrossplaneManagedResource reports whether a resource that
+// deniedDynamicPlatformResources blocks by name is nevertheless a Crossplane
+// managed resource because its API group is group-qualified to an Upbound AWS
+// provider service. Today the only exception is "roles": an
+// iam.aws.upbound.io (or iam.aws.m.upbound.io) Role is an AWS IAM role managed
+// resource, not a Kubernetes RBAC Role. The group must be lowercase with a
+// non-empty service prefix, so a bare aws.upbound.io, an empty prefix, an
+// uppercase spoof, rbac.authorization.k8s.io, and every other group stay denied.
+func isAllowedCrossplaneManagedResource(group, resource string) bool {
+	if resource != "roles" || group != strings.ToLower(group) {
+		return false
+	}
+	for _, suffix := range crossplaneAWSManagedGroupSuffixes {
+		if prefix, ok := strings.CutSuffix(group, suffix); ok && prefix != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // splitGVR parses the collector's "group/version/resource" label, where the
 // core API group is spelled "core". It returns the Kubernetes apiVersion
 // ("v1" for core, "apps/v1" otherwise) and the resource segment.

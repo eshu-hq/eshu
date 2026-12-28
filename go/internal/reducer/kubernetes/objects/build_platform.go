@@ -256,7 +256,7 @@ func ResolvePlatformResourceKind(family, gvr, payloadKind string) (string, error
 	if _, reservedStatic := resourceKinds[resource]; reservedStatic {
 		return "", platformInputInvalid("group_version_resource", fmt.Errorf("%w: %q is a non-platform resource", errPlatformResourceUnmappedGVR, gvr))
 	}
-	if _, deniedCore := deniedDynamicPlatformResources[resource]; deniedCore {
+	if _, deniedCore := deniedDynamicPlatformResources[strings.ToLower(resource)]; deniedCore && !isAllowedCrossplaneManagedResource(group, resource) {
 		return "", platformInputInvalid("group_version_resource", fmt.Errorf("%w: %q is a core/built-in resource", errPlatformResourceUnmappedGVR, gvr))
 	}
 	if !isValidKubernetesKind(payloadKind) {

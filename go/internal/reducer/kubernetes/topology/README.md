@@ -100,7 +100,7 @@ repository generation moved.
 | `BridgeWriter` | the bridge graph port; the same `GraphWriter` implements it |
 | `BridgeDependencies` | what the bridges need; its zero value keeps topology intra-cluster |
 | `CrossScopeLookup` / `CrossScopeSources` | the cross-scope read port and its composition of `CloudLookup`, `RepositoryLister`, `WorkloadInstanceLookup` |
-| `ResolveBridges` / `Bridges` | the bridge resolver and its rows, observed sources, and skips |
+| `ResolveBridges` / `Bridges` | the bridge resolver and its rows, observed sources, skips, and Crossplane AWS ARN outcomes |
 | `Build` / `Snapshot` | the pure fact-to-row builder and its result |
 | `DomainDefinition` | the additive domain definition |
 | `FactKinds` | the `kubernetes_live` kinds the domain loads |
@@ -114,5 +114,11 @@ repository generation moved.
 - `eshu_dp_kubernetes_topology_writes_total{write_kind, graph_label}`;
   bridges use `write_kind="bridge"`.
 - `eshu_dp_kubernetes_topology_refs_skipped_total{skip_reason}`.
+- `eshu_dp_kubernetes_topology_crossplane_aws_bridge_total{outcome}`: one count
+  per exact AWS ARN anchor on a Crossplane managed resource (for example an
+  `iam.aws.upbound.io` Role), with `outcome` = `linked` \| `unresolved` \|
+  `ambiguous`. Emitted after the bridge write and retracts succeed, so a failed
+  write that retries does not double-count `linked`. Unresolved and ambiguous
+  anchors are also in `refs_skipped_total`.
 - Completion log `kubernetes topology materialization completed` with the
   skip breakdown and the reconciliation mode.
