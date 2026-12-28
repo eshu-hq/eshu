@@ -35,8 +35,7 @@ type Options struct {
 	PageSize int
 }
 
-// DefaultMaxExamined bounds candidates examined when Options.MaxExamined is
-// zero.
+// DefaultMaxExamined bounds candidates when Options.MaxExamined is zero.
 const DefaultMaxExamined = 1000
 
 // Report is the outcome of one detection pass.

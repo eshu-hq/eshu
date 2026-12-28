@@ -19,13 +19,6 @@
 // the handle format did not move with the re-key; the package README names
 // each one and records why it stays.
 //
-// The package also supplies read-side classification and precedence helpers:
-// [ClassifyWorkloadSelector], [StripWorkloadHandlePrefix], and
-// [FormatWorkloadHandle] for the handle ladder; [IsCanonicalWorkloadID] and
-// [IsLegacyWorkloadID] for exact node-id shape checks; and
-// [PreferCanonicalWorkloads] to drop a legacy name-only candidate only when
-// its same-repository canonical twin is present beside it.
-//
 // The package is a leaf by design and must stay one. It mirrors
 // internal/repositoryidentity, which owns the canonical repository id for the
 // same reason. Keeping identity construction in a dependency-free package means
