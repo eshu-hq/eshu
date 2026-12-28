@@ -92,7 +92,7 @@ collectors on legacy paths.
 
 ### Choosing A Pin For New Or Migrated Collectors
 
-1. Pin `github.com/eshu-hq/eshu-sdk/collector` (`collector/v0.3.0`) and `github.com/eshu-hq/eshu-sdk/factschema` (`factschema/v0.3.0`).
+1. Pin `github.com/eshu-hq/eshu-sdk/collector` (`collector/v0.4.1`) and `github.com/eshu-hq/eshu-sdk/factschema` (`factschema/v0.3.0`).
 2. Declare `payloadSchemaRef` for every emitted fact reusing a core payload shape and run `conformance.Run` with `Request.PayloadSchemas` ([Community Extension Authoring](community-extension-authoring.md#validate-payload-shape-against-pinned-fact-schemas)).
 3. Set `spec.compatibleCore: ">=0.0.5 <0.2.0"` in `manifest.yaml` and re-run conformance in CI before bumping pins.
 
