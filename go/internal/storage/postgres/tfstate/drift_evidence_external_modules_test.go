@@ -276,6 +276,90 @@ func TestClassifyModuleSourceHandlesPrivateRegistrySubmodulesAndBareGit(t *testi
 			source:     "modules/platform/vpc/inner",
 			wantCallee: "modules/platform/vpc/inner",
 		},
+		{
+			name:       "explicit_tfr_dotless_localhost",
+			callDir:    ".",
+			source:     "tfr://localhost/org/mod/aws",
+			wantReason: unresolvedReasonExternalRegistry,
+		},
+		{
+			name:       "explicit_tfr_dotless_host_with_port",
+			callDir:    ".",
+			source:     "tfr://registry:5000/org/mod/aws",
+			wantReason: unresolvedReasonExternalRegistry,
+		},
+		{
+			name:       "explicit_tfr_dotless_host_with_port_submodule_and_query",
+			callDir:    ".",
+			source:     "tfr://registry:5000/org/mod/aws//modules/sub?version=1.0",
+			wantReason: unresolvedReasonExternalRegistry,
+		},
+		{
+			name:       "bare_four_segment_dotless_host_is_local",
+			callDir:    ".",
+			source:     "localhost/org/mod/aws",
+			wantCallee: "localhost/org/mod/aws",
+		},
+		{
+			name:       "explicit_tfr_localhost_empty_path_not_registry",
+			callDir:    ".",
+			source:     "tfr://localhost/",
+			wantCallee: "tfr:/localhost",
+		},
+		{
+			name:       "explicit_tfr_empty_host_with_port_not_registry",
+			callDir:    ".",
+			source:     "tfr://:5000/org/mod/aws",
+			wantCallee: "tfr:/:5000/org/mod/aws",
+		},
+		{
+			name:       "explicit_tfr_non_numeric_port_not_registry",
+			callDir:    ".",
+			source:     "tfr://registry:abc/org/mod/aws",
+			wantCallee: "tfr:/registry:abc/org/mod/aws",
+		},
+		{
+			name:       "explicit_tfr_leading_dash_host_not_registry",
+			callDir:    ".",
+			source:     "tfr://-bad/org/mod/aws",
+			wantCallee: "tfr:/-bad/org/mod/aws",
+		},
+		{
+			name:       "explicit_tfr_extra_colon_host_not_registry",
+			callDir:    ".",
+			source:     "tfr://a:b:5000/org/mod/aws",
+			wantCallee: "tfr:/a:b:5000/org/mod/aws",
+		},
+		{
+			name:       "explicit_tfr_leading_dot_host_not_registry",
+			callDir:    ".",
+			source:     "tfr://.bad/org/mod/aws",
+			wantCallee: "tfr:/.bad/org/mod/aws",
+		},
+		{
+			name:       "explicit_tfr_trailing_dot_before_port_not_registry",
+			callDir:    ".",
+			source:     "tfr://bad.:5000/org/mod/aws",
+			wantCallee: "tfr:/bad.:5000/org/mod/aws",
+		},
+		{
+			name:       "explicit_tfr_whitespace_host_not_registry",
+			callDir:    ".",
+			source:     "tfr://bad host/org/mod/aws",
+			wantCallee: "tfr:/bad host/org/mod/aws",
+		},
+		{
+			name:       "explicit_tfr_backslash_host_not_registry",
+			callDir:    ".",
+			source:     `tfr://bad\host/org/mod/aws`,
+			wantCallee: `tfr:/bad\host/org/mod/aws`,
+		},
+		{
+			name:       "explicit_tfr_empty_port_not_registry",
+			callDir:    ".",
+			source:     "tfr://registry:/org/mod/aws",
+			wantCallee: "tfr:/registry:/org/mod/aws",
+		},
 	}
 
 	for _, tc := range cases {
@@ -486,5 +570,67 @@ func TestExternalModuleStateResolverUsesOverlaidConfigForSubdir(t *testing.T) {
 	}
 	if sibling.ResolvedResourceAddr != "" {
 		t.Fatalf("sibling subdir resource leaked into overlaid subdir result: %+v", sibling)
+	}
+}
+
+func TestIsExternalModuleSourceFailsClosedOnBlank(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		filePath string
+		source   string
+		want     bool
+	}{
+		{name: "empty_source", filePath: "main.tf", source: "", want: false},
+		{name: "whitespace_source", filePath: "main.tf", source: "   \t\n", want: false},
+		{name: "local_relative", filePath: "main.tf", source: "./modules/vpc", want: false},
+		{name: "local_parent_in_repo", filePath: "envs/prod/main.tf", source: "../modules/vpc", want: false},
+		{name: "public_registry", filePath: "main.tf", source: "terraform-aws-modules/vpc/aws", want: true},
+		{name: "tfr_dotless_host", filePath: "main.tf", source: "tfr://registry:5000/org/mod/aws", want: true},
+		{name: "external_git", filePath: "main.tf", source: "git::https://github.com/org/tf-rds.git", want: true},
+		{name: "external_archive", filePath: "main.tf", source: "https://artifacts.example.com/mod.zip", want: true},
+		{name: "cross_repo_local", filePath: "main.tf", source: "../shared-infra/modules/rds", want: true},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := IsExternalModuleSource(tc.filePath, tc.source); got != tc.want {
+				t.Fatalf("IsExternalModuleSource(%q, %q) = %v, want %v", tc.filePath, tc.source, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestExtractExternalModuleCallsMarksMixedBlankAndExternalAmbiguous(t *testing.T) {
+	t.Parallel()
+
+	blankEntry := moduleCallEntry{name: "vpc", source: "   ", path: "envs/dev/main.tf", uid: "mod-blank-vpc", lineNumber: 3}
+	extEntry := moduleCallEntry{name: "vpc", source: "terraform-aws-modules/vpc/aws", path: "envs/prod/main.tf", uid: "mod-ext-vpc", lineNumber: 3}
+
+	for _, tc := range []struct {
+		name    string
+		entries []moduleCallEntry
+	}{
+		{name: "blank_then_external", entries: []moduleCallEntry{blankEntry, extEntry}},
+		{name: "external_then_blank", entries: []moduleCallEntry{extEntry, blankEntry}},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			calls := extractExternalModuleCalls(context.Background(), "repo-mono", tc.entries)
+			if len(calls) != 1 || !calls[0].Ambiguous || calls[0].ModuleAddress != "module.vpc" {
+				t.Fatalf("calls = %+v, want single Ambiguous=true module.vpc", calls)
+			}
+		})
+	}
+
+	if calls := extractExternalModuleCalls(context.Background(), "repo-mono", []moduleCallEntry{blankEntry}); len(calls) != 0 {
+		t.Fatalf("lone blank entry calls = %+v, want empty", calls)
+	}
+	blankName := moduleCallEntry{name: "   ", source: "terraform-aws-modules/vpc/aws", path: "envs/prod/main.tf", uid: "mod-unnamed", lineNumber: 3}
+	if calls := extractExternalModuleCalls(context.Background(), "repo-mono", []moduleCallEntry{blankName}); len(calls) != 0 {
+		t.Fatalf("blank name entry calls = %+v, want empty", calls)
 	}
 }

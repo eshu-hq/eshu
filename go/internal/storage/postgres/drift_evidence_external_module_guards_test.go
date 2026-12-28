@@ -6,10 +6,12 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
@@ -310,4 +312,203 @@ func TestConfigRowFromExternalModuleResolutionFallsBackToModule(t *testing.T) {
 	if got.ModuleBacking == nil || got.ModuleBacking.ModuleUID != "mod-app" {
 		t.Fatalf("ModuleBacking = %+v, want mod-app", got.ModuleBacking)
 	}
+}
+
+type benchGitScopesQueryer struct {
+	repos []tfstate.IndexedGitModuleRepo
+	calls int
+}
+
+func (q *benchGitScopesQueryer) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	q.calls++
+	return &benchGitScopesRows{repos: q.repos}, nil
+}
+
+type benchGitScopesRows struct {
+	repos []tfstate.IndexedGitModuleRepo
+	idx   int
+}
+
+func (r *benchGitScopesRows) Next() bool {
+	return r.idx < len(r.repos)
+}
+
+func (r *benchGitScopesRows) Scan(dest ...any) error {
+	if r.idx >= len(r.repos) {
+		return errors.New("scan past end of rows")
+	}
+	if len(dest) != 5 {
+		return fmt.Errorf("scan dest count = %d, want 5", len(dest))
+	}
+	repo := r.repos[r.idx]
+	*dest[0].(*string) = repo.ScopeID
+	*dest[1].(*string) = repo.RepoID
+	*dest[2].(*string) = repo.GenerationID
+	*dest[3].(*string) = repo.RemoteURL
+	*dest[4].(*string) = repo.RepoSlug
+	r.idx++
+	return nil
+}
+
+func (r *benchGitScopesRows) Err() error   { return nil }
+func (r *benchGitScopesRows) Close() error { return nil }
+
+func BenchmarkAttachModuleBackedConfigRows(b *testing.B) {
+	const (
+		totalResources = 500
+		moduleCount    = 20
+		perModule      = totalResources / moduleCount
+	)
+	anchor := tfstatebackend.CommitAnchor{RepoID: "stack-infra", ScopeID: "repository:stack-infra", CommitID: "gen-1"}
+	ctx := context.Background()
+
+	b.Run("registry_500x20", func(b *testing.B) {
+		extModules := make(map[string]tfstate.ExternalModuleCall, moduleCount)
+		stateByARN := make(map[string][]awsRuntimeStateResourceRow, totalResources)
+		for m := 0; m < moduleCount; m++ {
+			modAddr := fmt.Sprintf("module.reg_%02d", m)
+			extModules[modAddr] = tfstate.ExternalModuleCall{
+				ModuleAddress:  modAddr,
+				ModuleSource:   fmt.Sprintf("terraform-aws-modules/mod-%02d/aws", m),
+				Classification: "external_registry",
+				ModuleUID:      fmt.Sprintf("mod-reg-%02d", m),
+			}
+			for r := 0; r < perModule; r++ {
+				arn := fmt.Sprintf("arn:aws:s3:::bucket-reg-%02d-%02d", m, r)
+				stateByARN[arn] = []awsRuntimeStateResourceRow{{
+					scopeID:      guardsStateScope,
+					generationID: "state-gen-1",
+					resource: &cloudruntime.ResourceRow{
+						Address:      fmt.Sprintf("%s.aws_s3_bucket.this[%d]", modAddr, r),
+						ResourceType: "aws_s3_bucket",
+					},
+				}}
+			}
+		}
+		loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{}
+
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			configByScope := map[string]awsRuntimeConfigRows{
+				guardsStateScope: {
+					byAddress:       make(map[string]*cloudruntime.ResourceRow, totalResources),
+					externalModules: extModules,
+					anchor:          anchor,
+				},
+			}
+			if err := loader.attachModuleBackedConfigRows(ctx, stateByARN, configByScope); err != nil {
+				b.Fatalf("attachModuleBackedConfigRows() error = %v", err)
+			}
+			if got := len(configByScope[guardsStateScope].byAddress); got != totalResources {
+				b.Fatalf("len(byAddress) = %d, want %d", got, totalResources)
+			}
+		}
+	})
+
+	b.Run("mixed_git_and_registry_500x20", func(b *testing.B) {
+		const (
+			regModules = 10
+			gitModules = 10
+		)
+		extModules := make(map[string]tfstate.ExternalModuleCall, moduleCount)
+		stateByARN := make(map[string][]awsRuntimeStateResourceRow, totalResources)
+		gitRepos := make([]tfstate.IndexedGitModuleRepo, 0, gitModules)
+		overlaidByScope := make(map[string]tfstate.OverlaidConfig, gitModules)
+
+		for m := 0; m < regModules; m++ {
+			modAddr := fmt.Sprintf("module.reg_%02d", m)
+			extModules[modAddr] = tfstate.ExternalModuleCall{
+				ModuleAddress:  modAddr,
+				ModuleSource:   fmt.Sprintf("terraform-aws-modules/mod-%02d/aws", m),
+				Classification: "external_registry",
+				ModuleUID:      fmt.Sprintf("mod-reg-%02d", m),
+			}
+			for r := 0; r < perModule; r++ {
+				arn := fmt.Sprintf("arn:aws:s3:::bucket-reg-%02d-%02d", m, r)
+				stateByARN[arn] = []awsRuntimeStateResourceRow{{
+					scopeID:      guardsStateScope,
+					generationID: "state-gen-1",
+					resource: &cloudruntime.ResourceRow{
+						Address:      fmt.Sprintf("%s.aws_s3_bucket.this[%d]", modAddr, r),
+						ResourceType: "aws_s3_bucket",
+					},
+				}}
+			}
+		}
+
+		resEntries, err := tfstate.DecodeConfigResourceEntries([]byte(`[
+			{"name":"aws_rds_cluster_instance.this","resource_type":"aws_rds_cluster_instance","resource_name":"this","path":"modules/core/main.tf","lang":"hcl","line_number":5}
+		]`))
+		if err != nil {
+			b.Fatalf("DecodeConfigResourceEntries() error = %v", err)
+		}
+		for m := 0; m < gitModules; m++ {
+			repoID := fmt.Sprintf("tf-mod-%02d", m)
+			scopeID := "repository:" + repoID
+			genID := fmt.Sprintf("gen-mod-%02d", m)
+			modAddr := fmt.Sprintf("module.git_%02d", m)
+			extModules[modAddr] = tfstate.ExternalModuleCall{
+				ModuleAddress:  modAddr,
+				ModuleSource:   fmt.Sprintf("git::https://github.com/org/%s.git//modules/core?ref=v1.0", repoID),
+				Classification: tfstate.ExternalModuleClassificationExternalGit,
+				ModuleUID:      fmt.Sprintf("mod-git-%02d", m),
+			}
+			gitRepos = append(gitRepos, tfstate.IndexedGitModuleRepo{
+				ScopeID:      scopeID,
+				RepoID:       repoID,
+				GenerationID: genID,
+				RemoteURL:    fmt.Sprintf("https://github.com/org/%s.git", repoID),
+				RepoSlug:     fmt.Sprintf("org/%s", repoID),
+			})
+			overlaidByScope[scopeID] = tfstate.NewOverlaidConfig(nil, nil, nil).WithResourceEntries(resEntries)
+			for r := 0; r < perModule; r++ {
+				arn := fmt.Sprintf("arn:aws:rds:us-east-1:123456789012:db:inst-%02d-%02d", m, r)
+				stateByARN[arn] = []awsRuntimeStateResourceRow{{
+					scopeID:      guardsStateScope,
+					generationID: "state-gen-1",
+					resource: &cloudruntime.ResourceRow{
+						Address:      fmt.Sprintf("%s.aws_rds_cluster_instance.this[%d]", modAddr, r),
+						ResourceType: "aws_rds_cluster_instance",
+					},
+				}}
+			}
+		}
+
+		queryer := &benchGitScopesQueryer{repos: gitRepos}
+		overlayCalls := 0
+		loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+			DB: queryer,
+			OverlaidConfig: func(_ context.Context, scopeID, _ string) (tfstate.OverlaidConfig, error) {
+				overlayCalls++
+				return overlaidByScope[scopeID], nil
+			},
+		}
+
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			beforeQueryCalls := queryer.calls
+			beforeOverlayCalls := overlayCalls
+			configByScope := map[string]awsRuntimeConfigRows{
+				guardsStateScope: {
+					byAddress:       make(map[string]*cloudruntime.ResourceRow, totalResources),
+					externalModules: extModules,
+					anchor:          anchor,
+				},
+			}
+			if err := loader.attachModuleBackedConfigRows(ctx, stateByARN, configByScope); err != nil {
+				b.Fatalf("attachModuleBackedConfigRows() error = %v", err)
+			}
+			if got := len(configByScope[guardsStateScope].byAddress); got != totalResources {
+				b.Fatalf("len(byAddress) = %d, want %d", got, totalResources)
+			}
+			if got := queryer.calls - beforeQueryCalls; got != 1 {
+				b.Fatalf("ListIndexedGitModuleRepos calls per pass = %d, want 1 (cached across all 250 git resources)", got)
+			}
+			if got := overlayCalls - beforeOverlayCalls; got != gitModules {
+				b.Fatalf("OverlaidConfig calls per pass = %d, want %d (cached per git module repo)", got, gitModules)
+			}
+		}
+	})
 }

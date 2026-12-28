@@ -552,6 +552,37 @@ func TestExternalModuleLookupRowsDeduplicateBeforeBoltQueries(t *testing.T) {
 	}
 }
 
+func TestPlanExternalModuleMatchResolutionFailsClosedWithNilIsExternalSource(t *testing.T) {
+	t.Parallel()
+
+	queries := []TerraformStateExternalModuleMatchQuery{
+		{UID: "u-reg", OwningRepoID: "repo-stack", ModuleAddress: "module.db", ModuleNames: []string{"db"}, ResourceName: "aws_rds_cluster_instance.this"},
+		{UID: "u-git", OwningRepoID: "repo-stack", ModuleAddress: "module.rds", ModuleNames: []string{"rds"}, ResourceName: "aws_rds_cluster_instance.this"},
+	}
+	modCands := []ExternalModuleDeclarationCandidate{
+		{OwningRepoID: "repo-stack", ModuleName: "db", TargetUID: "mod-db", ModuleSource: "registry.example/org/rds/aws", ModulePath: "main.tf"},
+		{OwningRepoID: "repo-stack", ModuleName: "rds", TargetUID: "mod-rds", ModuleSource: "git::https://github.com/org/tf-rds.git//modules/cluster?ref=v1.0", ModulePath: "main.tf"},
+	}
+	resCands := []ExternalModuleResourceCandidate{{
+		OwningRepoID:               "repo-stack",
+		Address:                    "aws_rds_cluster_instance.this",
+		TargetUID:                  "res-rds-this",
+		TargetRepoID:               "repo-tf-rds",
+		TargetRelativePath:         "modules/cluster/main.tf",
+		TargetRepoNormalizedRemote: "https://github.com/org/tf-rds",
+	}}
+
+	var zeroMatcher ExternalModuleSourceMatcher
+	plan := PlanExternalModuleMatchResolution(queries, modCands, zeroMatcher)
+	if len(plan.ResourceLookupRows()) != 0 {
+		t.Fatalf("ResourceLookupRows() = %+v, want 0 when IsExternalSource is nil", plan.ResourceLookupRows())
+	}
+	got := CompleteExternalModuleMatchResolution(queries, plan, resCands, zeroMatcher)
+	if len(got) != 0 {
+		t.Fatalf("CompleteExternalModuleMatchResolution() = %+v, want empty when IsExternalSource is nil", got)
+	}
+}
+
 // reduceExternalModuleMatchCandidates deterministically reduces owning-repo
 // module declaration candidates and cross-repo resource candidates into one
 // TerraformStateExternalModuleMatchResult per query UID.

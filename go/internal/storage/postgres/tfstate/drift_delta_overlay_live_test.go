@@ -87,6 +87,12 @@ func TestDriftReadsLiveBaselineSingleGeneration(t *testing.T) {
 		t.Fatalf("removed_from_config candidates = %d, want 0", got)
 	}
 	t.Logf("%d statements\n%s", counter.count(), counter.fingerprint())
+
+	t.Run("external_module_readers", func(t *testing.T) {
+		extDB := openDriftDeltaOverlayLiveSchema(t, ctx, dsn)
+		seedExternalModuleReadersLiveFixture(t, ctx, extDB)
+		verifyExternalModuleReadersLive(t, ctx, extDB)
+	})
 }
 
 // countDriftKindCandidates counts candidates carrying a drift_kind evidence
@@ -287,5 +293,159 @@ INSERT INTO fact_records
 VALUES ($1, $2, 'st-gen-1', 'terraform_state_resource', $3, 'terraform-state', $3, $4, $4, $5::jsonb)`,
 			"fact-state-"+name, stateScope, "state:aws_instance."+name, now,
 			`{"address":"aws_instance.`+name+`","type":"aws_instance","attributes":{}}`)
+	}
+}
+
+func seedExternalModuleReadersLiveFixture(t *testing.T, ctx context.Context, sqlDB *sql.DB) {
+	t.Helper()
+	now := time.Now().UTC()
+	exec := func(what, statement string, args ...any) {
+		t.Helper()
+		if _, err := sqlDB.ExecContext(ctx, statement, args...); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+
+	// Active git repos (returned by ListIndexedGitModuleRepos) plus excluded
+	// retired git repo, NULL active_generation_id git repo, and non-git scope.
+	// Every non-null active_generation_id is unique per ingestion_scopes_active_generation_idx.
+	exec("seed stack-app git scope", `
+INSERT INTO ingestion_scopes
+    (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ('repository:stack-app', 'repository', 'git', 'stack-app', 'git', 'stack-app', $1, $1, 'active', 'gen-stack-1',
+        '{"remote_url":"https://github.com/org/stack-app.git","repo_slug":"org/stack-app"}'::jsonb)`, now)
+	exec("seed tf-rds git scope", `
+INSERT INTO ingestion_scopes
+    (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ('repository:tf-rds', 'repository', 'git', 'tf-rds', 'git', 'tf-rds', $1, $1, 'active', 'gen-rds-1',
+        '{"remote_url":"https://github.com/org/tf-rds.git","repo_slug":"org/tf-rds"}'::jsonb)`, now)
+	exec("seed retired git scope", `
+INSERT INTO ingestion_scopes
+    (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ('repository:tf-retired', 'repository', 'git', 'tf-retired', 'git', 'tf-retired', $1, $1, 'retired', 'gen-retired-1',
+        '{"remote_url":"https://github.com/org/tf-retired.git","repo_slug":"org/tf-retired"}'::jsonb)`, now)
+	exec("seed unseeded git scope", `
+INSERT INTO ingestion_scopes
+    (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ('repository:tf-unseeded', 'repository', 'git', 'tf-unseeded', 'git', 'tf-unseeded', $1, $1, 'active', NULL,
+        '{"remote_url":"https://github.com/org/tf-unseeded.git","repo_slug":"org/tf-unseeded"}'::jsonb)`, now)
+	exec("seed state snapshot scope", `
+INSERT INTO ingestion_scopes
+    (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ('state_snapshot:s3:ext-mod-hash', 'state_snapshot', 'terraform-state', 'state_snapshot:s3:ext-mod-hash', 'terraform-state', 'state_snapshot:s3:ext-mod-hash', $1, $1, 'active', 'gen-state-ext-1',
+        '{}'::jsonb)`, now)
+
+	for _, gen := range []struct{ id, scopeID, sha string }{
+		{"gen-stack-1", "repository:stack-app", "commit-stack-1"},
+		{"gen-rds-1", "repository:tf-rds", "commit-rds-1"},
+		{"gen-retired-1", "repository:tf-retired", "commit-retired-1"},
+		{"gen-state-ext-1", "state_snapshot:s3:ext-mod-hash", ""},
+	} {
+		exec("seed generation "+gen.id, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, source_commit_sha, observed_at, ingested_at, activated_at, status)
+VALUES ($1, $2, 'sync', NULLIF($3, ''), $4, $4, $4, 'active')`,
+			gen.id, gen.scopeID, gen.sha, now)
+	}
+
+	insertGitFile := func(factID, scopeID, generationID, stableKey, payload string) {
+		t.Helper()
+		exec("seed fact "+factID, `
+INSERT INTO fact_records
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, domain_family, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'file', $4, 'git', $4, 'code', $5, $5, $6::jsonb)`,
+			factID, scopeID, generationID, stableKey, now, payload)
+	}
+
+	insertGitFile("fact-stack-prod", "repository:stack-app", "gen-stack-1", "file:stack-app:envs/prod/main.tf",
+		`{"repo_id":"stack-app","relative_path":"envs/prod/main.tf","parsed_file_data":{"terraform_modules":[`+
+			`{"name":"rds","source":"git::https://github.com/org/tf-rds.git//modules/cluster?ref=v1.0","path":"envs/prod/main.tf","uid":"mod-uid-rds","line_number":10},`+
+			`{"name":"private_reg","source":"tfr://registry:5000/org/mod/aws","path":"envs/prod/main.tf","uid":"mod-uid-tfr","line_number":20},`+
+			`{"name":"vpc","source":"terraform-aws-modules/vpc/aws","path":"envs/prod/main.tf","uid":"mod-uid-vpc-ext","line_number":30},`+
+			`{"name":"blank_only","source":"   ","path":"envs/prod/main.tf","uid":"mod-uid-blank","line_number":40}`+
+			`]}}`)
+	insertGitFile("fact-stack-dev", "repository:stack-app", "gen-stack-1", "file:stack-app:envs/dev/main.tf",
+		`{"repo_id":"stack-app","relative_path":"envs/dev/main.tf","parsed_file_data":{"terraform_modules":[`+
+			`{"name":"vpc","source":"./modules/vpc","path":"envs/dev/main.tf","uid":"mod-uid-vpc-local","line_number":5}`+
+			`]}}`)
+	insertGitFile("fact-stack-scalar-null", "repository:stack-app", "gen-stack-1", "file:stack-app:envs/scalar/null.tf",
+		`{"repo_id":"stack-app","relative_path":"envs/scalar/null.tf","parsed_file_data":{"terraform_modules":null}}`)
+	insertGitFile("fact-stack-scalar-str", "repository:stack-app", "gen-stack-1", "file:stack-app:envs/scalar/str.tf",
+		`{"repo_id":"stack-app","relative_path":"envs/scalar/str.tf","parsed_file_data":{"terraform_modules":"not-an-array"}}`)
+
+	insertGitFile("fact-rds-cluster", "repository:tf-rds", "gen-rds-1", "file:tf-rds:modules/cluster/main.tf",
+		`{"repo_id":"tf-rds","relative_path":"modules/cluster/main.tf","parsed_file_data":{`+
+			`"terraform_modules":[{"name":"replica","source":"./replica","path":"modules/cluster/main.tf","line_number":1}],`+
+			`"terraform_resources":[{"name":"aws_rds_cluster_instance.this","resource_type":"aws_rds_cluster_instance","resource_name":"this","path":"modules/cluster/main.tf","line_number":5}]}}`)
+	insertGitFile("fact-rds-replica", "repository:tf-rds", "gen-rds-1", "file:tf-rds:modules/cluster/replica/main.tf",
+		`{"repo_id":"tf-rds","relative_path":"modules/cluster/replica/main.tf","parsed_file_data":{`+
+			`"terraform_modules":[],`+
+			`"terraform_resources":[{"name":"aws_rds_cluster_instance.ro","resource_type":"aws_rds_cluster_instance","resource_name":"ro","path":"modules/cluster/replica/main.tf","line_number":2}]}}`)
+	insertGitFile("fact-rds-other", "repository:tf-rds", "gen-rds-1", "file:tf-rds:modules/other/main.tf",
+		`{"repo_id":"tf-rds","relative_path":"modules/other/main.tf","parsed_file_data":{`+
+			`"terraform_modules":[],`+
+			`"terraform_resources":[{"name":"aws_s3_bucket.unrelated","resource_type":"aws_s3_bucket","resource_name":"unrelated","path":"modules/other/main.tf","line_number":1}]}}`)
+}
+
+func verifyExternalModuleReadersLive(t *testing.T, ctx context.Context, sqlDB *sql.DB) {
+	t.Helper()
+	loader := PostgresDriftEvidenceLoader{DB: tfstateSQLDB{db: sqlDB}}
+
+	repos, err := loader.ListIndexedGitModuleRepos(ctx)
+	if err != nil {
+		t.Fatalf("ListIndexedGitModuleRepos() error = %v", err)
+	}
+	if len(repos) != 2 {
+		t.Fatalf("ListIndexedGitModuleRepos() = %+v (len %d), want 2 active git repos only", repos, len(repos))
+	}
+	if repos[0].ScopeID != "repository:stack-app" || repos[0].RepoID != "stack-app" ||
+		repos[0].GenerationID != "gen-stack-1" || repos[0].RemoteURL != "https://github.com/org/stack-app.git" ||
+		repos[0].RepoSlug != "org/stack-app" {
+		t.Fatalf("repos[0] = %+v, want repository:stack-app with remote_url and repo_slug", repos[0])
+	}
+	if repos[1].ScopeID != "repository:tf-rds" || repos[1].RepoID != "tf-rds" ||
+		repos[1].GenerationID != "gen-rds-1" || repos[1].RemoteURL != "https://github.com/org/tf-rds.git" ||
+		repos[1].RepoSlug != "org/tf-rds" {
+		t.Fatalf("repos[1] = %+v, want repository:tf-rds with remote_url and repo_slug", repos[1])
+	}
+
+	anchor := tfstatebackend.CommitAnchor{
+		RepoID:   "stack-app",
+		ScopeID:  "repository:stack-app",
+		CommitID: "gen-stack-1",
+	}
+	calls, err := loader.LoadExternalModuleCalls(ctx, anchor)
+	if err != nil {
+		t.Fatalf("LoadExternalModuleCalls() error = %v", err)
+	}
+	if len(calls) != 3 {
+		t.Fatalf("LoadExternalModuleCalls() = %+v (len %d), want 3 calls (private_reg, rds, ambiguous vpc)", calls, len(calls))
+	}
+	if calls[0].ModuleAddress != "module.private_reg" || calls[0].Classification != unresolvedReasonExternalRegistry ||
+		calls[0].ModuleSource != "tfr://registry:5000/org/mod/aws" || calls[0].ModuleUID != "mod-uid-tfr" || calls[0].Ambiguous {
+		t.Fatalf("calls[0] = %+v, want unambiguous external_registry module.private_reg", calls[0])
+	}
+	if calls[1].ModuleAddress != "module.rds" || calls[1].Classification != unresolvedReasonExternalGit ||
+		calls[1].ModuleUID != "mod-uid-rds" || calls[1].Ambiguous {
+		t.Fatalf("calls[1] = %+v, want unambiguous external_git module.rds", calls[1])
+	}
+	if calls[2].ModuleAddress != "module.vpc" || !calls[2].Ambiguous {
+		t.Fatalf("calls[2] = %+v, want Ambiguous=true module.vpc", calls[2])
+	}
+
+	cfg, err := loader.LoadConfigByAddressForSubdir(ctx, "repository:tf-rds", "gen-rds-1", "modules/cluster")
+	if err != nil {
+		t.Fatalf("LoadConfigByAddressForSubdir() error = %v", err)
+	}
+	if len(cfg) != 2 {
+		t.Fatalf("LoadConfigByAddressForSubdir() len = %d, want 2: %+v", len(cfg), cfg)
+	}
+	if cfg["aws_rds_cluster_instance.this"] == nil {
+		t.Fatalf("missing aws_rds_cluster_instance.this in %+v", cfg)
+	}
+	if cfg["module.replica.aws_rds_cluster_instance.ro"] == nil {
+		t.Fatalf("missing module.replica.aws_rds_cluster_instance.ro in %+v", cfg)
+	}
+	if cfg["aws_s3_bucket.unrelated"] != nil {
+		t.Fatalf("unrelated sibling resource aws_s3_bucket.unrelated leaked into subdir load: %+v", cfg)
 	}
 }
