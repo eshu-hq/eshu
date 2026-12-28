@@ -186,7 +186,6 @@ func ArgoCDEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 					"generation_id": mat.GenerationID,
 				},
 				IsRetract: true,
-				Drain:     true,
 			})
 		}
 		if len(appSetUIDs) > 0 {
@@ -201,7 +200,6 @@ func ArgoCDEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 						"generation_id": mat.GenerationID,
 					},
 					IsRetract: true,
-					Drain:     true,
 				})
 			}
 		}

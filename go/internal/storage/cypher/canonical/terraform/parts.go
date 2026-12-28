@@ -14,10 +14,6 @@ type Part struct {
 	Parameters map[string]any
 	// IsRetract selects the root canonical retract operation.
 	IsRetract bool
-	// Drain requests standalone execution before grouped upserts.
-	Drain bool
-	// DrainVar identifies a variable drained from a mixed statement group.
-	DrainVar string
 }
 
 const (

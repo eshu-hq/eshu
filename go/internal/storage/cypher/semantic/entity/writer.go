@@ -17,10 +17,9 @@ import (
 
 // DefaultMaxGroupRows caps how many UNWIND parameter rows one grouped
 // semantic transaction may hold. Backends reject a single request past
-// their transaction size ceiling (NornicDB: "Txn is too big to fit into
-// one request"), so the writer splits larger materializations into
-// sequential bounded groups. Retract statements carry no row parameters
-// and do not count toward the cap.
+// their transaction size ceiling, so the writer splits larger
+// materializations into sequential bounded groups. Retract statements carry
+// no row parameters and do not count toward the cap.
 const DefaultMaxGroupRows = 2000
 
 // SemanticEntityWriter writes Annotation, Typedef, TypeAlias, TypeAnnotation,
@@ -35,7 +34,6 @@ type SemanticEntityWriter struct {
 	MaxGroupRows          int
 	entityLabelBatchSizes map[string]int
 	writeMode             semanticEntityWriteMode
-	retractMode           semanticEntityRetractMode
 	// generationCheck fences every dispatched group on the owning
 	// generation's freshness (#8628); nil keeps the legacy unfenced
 	// path. Set it with WithGenerationCheck (writer_fence.go).
@@ -43,25 +41,13 @@ type SemanticEntityWriter struct {
 }
 
 // semanticEntityWriteMode names the exact Cypher row shape used by the writer.
-// Keep new backend adaptations here instead of layering additional booleans.
 type semanticEntityWriteMode int
 
 const (
 	semanticEntityWriteModeLegacyRows semanticEntityWriteMode = iota
 	semanticEntityWriteModeParameterizedRows
 	semanticEntityWriteModeBatchedProperties
-	semanticEntityWriteModeMergeFirstRows
-	semanticEntityWriteModeCanonicalNodeRows
 	semanticEntityWriteModeCanonicalNodeRowsLegacyOrder
-)
-
-// semanticEntityRetractMode names how stale semantic nodes are removed before
-// upserting the current semantic rows.
-type semanticEntityRetractMode int
-
-const (
-	semanticEntityRetractModeBroadLabels semanticEntityRetractMode = iota
-	semanticEntityRetractModeLabelScoped
 )
 
 // NewSemanticEntityWriter returns a semantic-entity writer backed by the given sourcecypher.Executor.
@@ -89,42 +75,12 @@ func NewSemanticEntityWriterWithBatchedProperties(executor sourcecypher.Executor
 	}
 }
 
-// NewSemanticEntityWriterWithMergeFirstRows returns a semantic-entity writer
-// whose batched Cypher starts with the node MERGE before file containment. This
-// keeps NornicDB on its generalized UNWIND/MERGE batch hot path while retaining
-// the explicit per-label SET fields used by the legacy row templates.
-func NewSemanticEntityWriterWithMergeFirstRows(executor sourcecypher.Executor, batchSize int) *SemanticEntityWriter {
-	return &SemanticEntityWriter{
-		executor:  executor,
-		BatchSize: batchSize,
-		writeMode: semanticEntityWriteModeMergeFirstRows,
-	}
-}
-
-// NewSemanticEntityWriterWithCanonicalNodeRows returns a semantic-entity writer
-// that enriches canonical source-local nodes by uid without re-owning File
-// containment. This keeps source-local projection responsible for node
-// lifecycle and CONTAINS edges while letting backend adapters avoid repeated
-// relationship-existence checks on already-materialized entities.
-func NewSemanticEntityWriterWithCanonicalNodeRows(executor sourcecypher.Executor, batchSize int) *SemanticEntityWriter {
-	return &SemanticEntityWriter{
-		executor:  executor,
-		BatchSize: batchSize,
-		writeMode: semanticEntityWriteModeCanonicalNodeRows,
-	}
-}
-
 // NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder returns a
-// semantic-entity writer with the canonical-node ownership split of
-// NewSemanticEntityWriterWithCanonicalNodeRows — canonical-owned labels are
-// enriched by uid with MATCH, without re-stamping evidence_source or
-// re-MERGEing the canonical File CONTAINS edge — while semantic-owned labels
-// (Variable, Module) keep the legacy MATCH-File-first templates and the
-// retract stays the broad pipe-label shape. Neo4j runs this mode (#10110):
-// the merge-first rewrite would create fileless semantic-owned nodes when
-// the File is absent, and the broad retract is live-proven there, while
-// NornicDB needs merge-first rows and label-scoped retracts for its batch
-// hot path.
+// semantic-entity writer with canonical-node ownership: canonical-owned labels
+// are enriched by uid with MATCH, without re-stamping evidence_source or
+// re-MERGEing the canonical File CONTAINS edge, while semantic-owned labels
+// (Variable, Module) keep the MATCH-File-first templates and the retract uses
+// the broad pipe-label shape (#10110).
 func NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor sourcecypher.Executor, batchSize int) *SemanticEntityWriter {
 	return &SemanticEntityWriter{
 		executor:  executor,
@@ -134,10 +90,9 @@ func NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor sourcecyph
 }
 
 // enrichesCanonicalNodes reports whether the writer enriches canonical-owned
-// nodes by uid instead of MERGEing them, in either canonical-node mode.
+// nodes by uid instead of MERGEing them.
 func (w *SemanticEntityWriter) enrichesCanonicalNodes() bool {
-	return w.writeMode == semanticEntityWriteModeCanonicalNodeRows ||
-		w.writeMode == semanticEntityWriteModeCanonicalNodeRowsLegacyOrder
+	return w.writeMode == semanticEntityWriteModeCanonicalNodeRowsLegacyOrder
 }
 
 func (w *SemanticEntityWriter) batchSize() int {
@@ -145,17 +100,6 @@ func (w *SemanticEntityWriter) batchSize() int {
 		return sourcecypher.DefaultBatchSize
 	}
 	return w.BatchSize
-}
-
-// WithLabelScopedRetract deletes stale semantic nodes one label at a time.
-// This keeps the broad multi-label retract available by default while
-// letting adapters with different label-pattern costs use the same writer seam.
-func (w *SemanticEntityWriter) WithLabelScopedRetract() *SemanticEntityWriter {
-	if w == nil {
-		return w
-	}
-	w.retractMode = semanticEntityRetractModeLabelScoped
-	return w
 }
 
 // WithMaxGroupRows caps UNWIND parameter rows per grouped transaction; values
@@ -267,17 +211,8 @@ func splitSemanticStatements(stmts []sourcecypher.Statement, limit int) [][]sour
 // statement order, so no single transaction exceeds the backend request
 // ceiling; each group commits atomically and a group failure aborts the
 // write, with the work item retry replaying all groups to convergence.
-// Executors that expose only Execute (NornicDB's default
-// ExecuteOnlyExecutor, and test stubs) fall back to a per-statement loop
-// in the same order.
-//
-// The retract used to be held out of the group and dispatched one autocommit
-// statement at a time on NornicDB, because grouped DETACH DELETEs under-applied
-// there and silently left nodes behind (#4367). That is a NornicDB v1.1.11
-// defect and Eshu's supported floor is now above it — #5323 measured the grouped
-// retract correct on 1.2.1 and 1.2.2, and #6176 re-measured it on the deployed
-// 1.2.2 build — so the split is gone and the atomic retract→upsert window is
-// back on every backend.
+// Executors that expose only Execute (such as test stubs) fall back to a
+// per-statement loop in the same order.
 func (w *SemanticEntityWriter) WriteSemanticEntities(
 	ctx context.Context,
 	write semantic.EntityWrite,
@@ -297,10 +232,6 @@ func (w *SemanticEntityWriter) WriteSemanticEntities(
 
 	// Retract statements lead the grouped statement list so retract+upsert
 	// commit in one atomic transaction wherever the executor is group-capable.
-	// Their Cypher is the WHERE ... IN shape (semantic_entity_statements.go),
-	// not the UNWIND-batched MATCH ... DELETE that no-ops inside a NornicDB
-	// managed transaction — see the retract entry in
-	// docs/internal/nornicdb/pitfalls.md.
 	var stmts []sourcecypher.Statement
 	if !write.SkipRetract {
 		if write.DeltaProjection {
@@ -343,42 +274,6 @@ func (w *SemanticEntityWriter) WriteSemanticEntities(
 				stmts = append(stmts, sourcecypher.Statement{
 					Operation: sourcecypher.OperationCanonicalUpsert,
 					Cypher:    semanticEntityBatchedPropertiesUpsertCypher(plan.label),
-					Parameters: map[string]any{
-						"rows": batchRows,
-						sourcecypher.StatementMetadataEntityLabelKey: plan.label,
-						sourcecypher.StatementMetadataSummaryKey:     semanticEntityStatementSummary(plan.label, batchRows),
-					},
-				})
-			}
-			writes += len(rows)
-		}
-	case semanticEntityWriteModeMergeFirstRows, semanticEntityWriteModeCanonicalNodeRows:
-		rowsByLabel := newSemanticRowsByLabel()
-		for _, row := range write.Rows {
-			rowMap, ok := buildSemanticEntityRowMap(row)
-			if !ok {
-				continue
-			}
-			rowsByLabel[row.EntityType] = append(rowsByLabel[row.EntityType], rowMap)
-		}
-
-		for _, plan := range semanticEntityPlans() {
-			rows := rowsByLabel[plan.label]
-			batchSize := w.batchSizeForLabel(plan.label)
-			for start := 0; start < len(rows); start += batchSize {
-				end := start + batchSize
-				if end > len(rows) {
-					end = len(rows)
-				}
-				batchRows := rows[start:end]
-				cypher := semanticEntityMergeFirstRowsUpsertCypher(plan.cypher)
-				if w.writeMode == semanticEntityWriteModeCanonicalNodeRows &&
-					semanticEntityCanonicalNodeOwnedLabel(plan.label) {
-					cypher = semanticEntityCanonicalNodeRowsUpsertCypher(plan.label, plan.cypher)
-				}
-				stmts = append(stmts, sourcecypher.Statement{
-					Operation: sourcecypher.OperationCanonicalUpsert,
-					Cypher:    cypher,
 					Parameters: map[string]any{
 						"rows": batchRows,
 						sourcecypher.StatementMetadataEntityLabelKey: plan.label,
@@ -451,9 +346,8 @@ func (w *SemanticEntityWriter) WriteSemanticEntities(
 	}
 
 	// Prefer grouped execution; fall back to per-statement dispatch
-	// for executors that expose only Execute — NornicDB's default
-	// ExecuteOnlyExecutor, and test stubs. Every dispatch passes the
-	// generation fence first (#8628, writer_fence.go).
+	// for executors that expose only Execute (such as test stubs). Every
+	// dispatch passes the generation fence first (#8628, writer_fence.go).
 	groups, dispatched, err := w.dispatchSemanticStatements(ctx, write, stmts)
 	if err != nil {
 		if errors.Is(err, semantic.ErrGenerationSuperseded) {

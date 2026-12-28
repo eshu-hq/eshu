@@ -33,11 +33,10 @@ var iamCanAssumeRelationshipVocabulary = map[string]struct{}{
 // between two already-materialized IAM CloudResource nodes: the assuming
 // principal (role/user) and the role whose trust policy grants the assume. The
 // relationship type is a validated static token from the closed vocabulary (the
-// single %s); keeping it out of a relationship-property MERGE lets NornicDB use
-// its relationship hot path (#805 §5.3: a property-keyed relationship MERGE
-// timed out at 20s vs 0–1ms for a static token) while preserving one edge per
-// (principal uid, CAN_ASSUME, role uid). Two MATCHes precede the MERGE so a row
-// whose principal or role node is absent produces no edge and no fabricated
+// single %s); keeping it out of a relationship-property MERGE preserves one
+// edge per (principal uid, CAN_ASSUME, role uid). Two MATCHes precede the MERGE
+// so a row whose principal or role node is absent produces no edge and no
+// fabricated
 // node.
 const CanonicalIAMCanAssumeEdgeUpsertCypherFormat = `UNWIND $rows AS row
 MATCH (principal:CloudResource {uid: row.principal_uid})
@@ -218,13 +217,8 @@ func (w *IAMCanAssumeEdgeWriter) dispatch(ctx context.Context, stmts []sourcecyp
 }
 
 // dispatchRetract runs retract statements sequentially through Execute,
-// never ExecuteGroup. On the pinned NornicDB v1.1.11 a DELETE dispatched
-// through a managed transaction (ExecuteGroup) under-applies even for a
-// single statement (docs/internal/nornicdb/pitfalls.md); cmd/reducer
-// wires GroupExecutor unconditionally for every graph backend including
-// NornicDB (reducerNeo4jExecutor.ExecuteGroup), so the write-path dispatch()
-// helper above is unsafe for retracts. Retract statements are idempotent and
-// independently scoped, so sequential auto-commit execution is safe.
+// never ExecuteGroup. Retract statements are idempotent and independently
+// scoped, so sequential auto-commit execution is safe.
 func (w *IAMCanAssumeEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	for _, stmt := range stmts {
 		if err := w.executor.Execute(ctx, stmt); err != nil {

@@ -50,9 +50,6 @@ func TestKubernetesNamespaceNodeWriterRetractsOnlyAbsentOwnedClusterNodes(t *tes
 	if got, want := stmt.Parameters["evidence_source"], "reducer/kubernetes-namespaces"; got != want {
 		t.Fatalf("evidence_source = %#v, want %#v", got, want)
 	}
-	if !stmt.Drain || stmt.DrainVar != "n" {
-		t.Fatalf("Drain = %t, DrainVar = %q, want true and n", stmt.Drain, stmt.DrainVar)
-	}
 }
 
 func TestKubernetesNamespaceNodeWriterRetractRequiresScopeIdentity(t *testing.T) {

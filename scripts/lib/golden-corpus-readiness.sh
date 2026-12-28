@@ -42,12 +42,10 @@ start_golden_corpus_backends() {
 	backends_ready=false
 	for _ in $(seq 1 60); do
 		graph_ready=false
-		# NornicDB is one process whose HTTP and Bolt listeners start together;
-		# this health request performs a real TCP and HTTP round trip.
-		if [[ "${graph_service}" == "nornicdb" ]]; then
-			docker compose "${compose_args[@]}" exec -T nornicdb wget --spider -q http://localhost:7474/health >/dev/null 2>&1 && graph_ready=true
-		else
-			docker compose "${compose_args[@]}" exec -T neo4j cypher-shell -u neo4j -p "${ESHU_NEO4J_PASSWORD}" "RETURN 1" >/dev/null 2>&1 && graph_ready=true
+		# Neo4j answers a trivial Cypher read through its Bolt listener; this
+		# probe performs a real container-exec round trip.
+		if docker compose "${compose_args[@]}" exec -T neo4j cypher-shell -u neo4j -p "${ESHU_NEO4J_PASSWORD}" "RETURN 1" >/dev/null 2>&1; then
+			graph_ready=true
 		fi
 		# Require both the container socket probe and the host TCP path used by
 		# every following consumer; either check alone can report too early.

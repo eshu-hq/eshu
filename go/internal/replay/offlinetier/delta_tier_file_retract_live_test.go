@@ -5,7 +5,7 @@ package offlinetier_test
 
 // File-retract coverage (C-14 #4367). A File tombstoned in gen2 is removed by the
 // production delta file retract (node.RetractDeltaDeletedFilesCypher) on a
-// real NornicDB, while a surviving File remains. This exercises the offline
+// real Neo4j, while a surviving File remains. This exercises the offline
 // delta tier's new tombstoned-file collection: DeltaMaterializationFromGenerations
 // now maps gen2 tombstoned git.file facts into DeltaDeletedFilePaths, mirroring
 // the directory-tombstone path.
@@ -26,10 +26,10 @@ const (
 )
 
 // TestDeltaFileRetractGraphTruth proves a File present in gen1 and tombstoned in
-// gen2 is retracted (count=0) on a real NornicDB while a surviving File remains.
+// gen2 is retracted (count=0) on a real Neo4j while a surviving File remains.
 func TestDeltaFileRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the file-retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the file-retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

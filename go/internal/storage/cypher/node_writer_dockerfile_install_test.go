@@ -46,7 +46,7 @@ func TestDockerfileInstallWriterClearsOptionalVersionAndRetractsStaleNodes(t *te
 	foundRetract := false
 	for _, stmt := range writer.buildEntityRetractStatements(mat) {
 		if strings.Contains(stmt.Cypher, "DockerfileInstall") && strings.Contains(stmt.Cypher, "DETACH DELETE") {
-			foundRetract = stmt.Drain && stmt.Parameters["repo_id"] == "repo-a" && stmt.Parameters["generation_id"] == "gen-2"
+			foundRetract = stmt.Parameters["repo_id"] == "repo-a" && stmt.Parameters["generation_id"] == "gen-2"
 		}
 	}
 	if !foundRetract {

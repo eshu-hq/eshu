@@ -20,11 +20,9 @@ import (
 //
 // Package, PackageVersion, and ContainerImage all carry a second label
 // (PackageRegistryPackage/PackageRegistryPackageVersion, OciImageManifest).
-// NornicDB does not make a node MERGE'd with multiple labels in one atomic
-// transaction visible to a later same-transaction UNWIND-driven MATCH
-// (package/registry/edge_writer.go), so these edge writes must run in a
-// transaction that starts after the node-owning transaction commits. This
-// writer dispatches through its own Executor call rather than joining the
+// These edge writes run in a transaction that starts after the node-owning
+// transaction commits. This writer dispatches through its own Executor call
+// rather than joining the
 // ingestion CanonicalNodeWriter's atomic group, and reducer correlation
 // intents (package_source_correlation, container_image_identity) only run
 // once their source facts are active in Postgres — so the deferred-write
@@ -78,9 +76,8 @@ const (
 // shared-verb isolation (RequiredCorrelation.EvidenceKinds,
 // CountCorrelationWithEvidence in cmd/golden-corpus-gate/graph_bolt.go) narrows a
 // relationship count to edges whose evidence_kinds list contains a given
-// token -- evaluated in Go, not Cypher, because a NornicDB WHERE clause over
-// an arbitrary relationship property does not filter (see that function's
-// comment). BUILT_FROM has two independent owners: container_image_identity
+// token (evaluated in Go; see CountCorrelationWithEvidence's comment).
+// BUILT_FROM has two independent owners: container_image_identity
 // and the exact workflow-image slice of ci_cd_run_correlation. The canonical
 // MERGE identity includes scope_id and evidence_source (#5827), while
 // evidence_kinds remains the query-time ownership discriminator. PUBLISHES
@@ -219,10 +216,8 @@ func NewProvenanceEdgeWriter(executor sourcecypher.Executor, batchSize int) *Pro
 // WritePublishesEdges upserts PUBLISHES edges for the given rows. Each row
 // MUST carry repository_id and exactly one of package_id or version_id; rows
 // are bucketed by which target key is present so the Package and
-// PackageVersion targets use their own MATCH-typed Cypher (NornicDB does not
-// reliably support a node-label disjunction MATCH, the #5116 sibling
-// constraint). scopeID, generationID, and evidenceSource are stamped onto
-// every edge.
+// PackageVersion targets each use their own single-label MATCH Cypher.
+// scopeID, generationID, and evidenceSource are stamped onto every edge.
 func (w *ProvenanceEdgeWriter) WritePublishesEdges(
 	ctx context.Context,
 	rows []map[string]any,
@@ -291,11 +286,7 @@ func (w *ProvenanceEdgeWriter) WriteBuiltFromEdges(
 
 // RetractPublishesEdges removes this writer's PUBLISHES edges for one
 // scope+evidence_source. It is a no-op for a blank scopeID. The delete is
-// dispatched as a sequential autocommit Execute, never ExecuteGroup: on the
-// pinned NornicDB v1.1.11 a DELETE dispatched through a managed transaction
-// under-applies, even a single statement (see
-// kubernetes_correlation.go dispatchRetract and
-// docs/internal/nornicdb/pitfalls.md).
+// dispatched as a sequential autocommit Execute, never ExecuteGroup.
 func (w *ProvenanceEdgeWriter) RetractPublishesEdges(
 	ctx context.Context,
 	scopeID string,
@@ -409,25 +400,15 @@ func (w *ProvenanceEdgeWriter) dispatch(ctx context.Context, stmts []sourcecyphe
 }
 
 // dispatchRetract routes retract statements through sequential Execute calls,
-// never ExecuteGroup. On the pinned NornicDB v1.1.11 a DELETE dispatched
-// through ExecuteGroup / a managed transaction under-applies -- even a single
-// statement -- while the identical statement run as an auto-commit
-// transaction (Execute) deletes correctly. See
-// docs/internal/nornicdb/pitfalls.md and
-// KubernetesCorrelationEdgeWriter.dispatchRetract for the same rationale.
+// never ExecuteGroup.
 func (w *ProvenanceEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	return w.dispatchSequential(ctx, stmts)
 }
 
 // dispatchSequential runs each statement as its own auto-commit Execute, never
-// ExecuteGroup. Two distinct NornicDB v1.1.11 managed-transaction defects share
-// this remedy: a DELETE under a managed transaction under-applies (the retract
-// path), and the UnwindMergeChain fast-path that a same-label two-MATCH-MERGE
-// selects (ContainerImage-[:DERIVED_FROM]->ContainerImage, #5460) throws
-// `UnwindMergeChain relationship update failed: not found` under a managed
-// transaction when one endpoint node is not yet committed, instead of the
-// missing-endpoint no-op the #5472 contract requires. The identical MERGE run
-// as an auto-commit Execute no-ops cleanly on a missing endpoint and
+// ExecuteGroup. Used by retract and DERIVED_FROM writes so each statement
+// commits independently and no-ops cleanly on a missing endpoint (#5460,
+// #5472).
 // re-projects the edge on a later generation once both nodes exist. BUILT_FROM
 // and PUBLISHES writes may group: their two endpoints are different labels and
 // do not select that fast path.

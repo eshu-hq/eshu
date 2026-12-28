@@ -51,8 +51,8 @@ the reducer's handle ladder skips edges as `workload_handle_ambiguous`.
   matches no selector, because selectors are trimmed on entry.
 - The negative clauses are decided in Go on purpose, so one code path serves
   readiness, the dry run, and the pre-delete verification, and the reads avoid
-  the shapes `docs/internal/nornicdb/pitfalls.md` records as unreliable
-  on NornicDB. Only Neo4j was tested, by owner direction.
+  the shapes `the graph backend pitfalls notes` records as unreliable
+  on the graph backend. Only Neo4j was tested, by owner direction.
 - `DeleteNeo4jCypher` takes each named `Workload` node's write lock first,
   collects referencing `WorkloadInstance` nodes into deduplicated `insts`,
   takes each instance's write lock, re-evaluates every clause inside the

@@ -182,35 +182,6 @@ func TestParserIntervalRaceStaysNarrow(t *testing.T) {
 	}
 }
 
-// TestParserIntervalRaceLeavesNornicDBClassificationUnchanged proves the
-// existing NornicDB SyntaxError exceptions keep their reasons.
-func TestParserIntervalRaceLeavesNornicDBClassificationUnchanged(t *testing.T) {
-	t.Parallel()
-
-	merge := Statement{Operation: OperationCanonicalUpsert, Cypher: "MERGE (a)-[r:R]->(b)"}
-	snapshot := &neo4jdriver.Neo4jError{
-		Code: neo4jStatementSyntaxErrorCode,
-		Msg:  nornicDBRelationshipSnapshotConflictMessage,
-	}
-	if got := classifyRetryableGraphWriteError(snapshot, merge); got != graphWriteRetryReasonWriteConflict {
-		t.Errorf("snapshot single reason = %q, want %q", got, graphWriteRetryReasonWriteConflict)
-	}
-	if got := classifyRetryableGraphWriteGroupError(snapshot, []Statement{merge}); got != graphWriteRetryReasonWriteConflict {
-		t.Errorf("snapshot group reason = %q, want %q", got, graphWriteRetryReasonWriteConflict)
-	}
-	unique := &neo4jdriver.Neo4jError{
-		Code: neo4jStatementSyntaxErrorCode,
-		Msg:  nornicDBPlatformCommitUniqueConflictMessage,
-	}
-	if got := classifyRetryableGraphWriteGroupError(unique, []Statement{merge}); got != graphWriteRetryReasonUniqueConflict {
-		t.Errorf("unique group reason = %q, want %q", got, graphWriteRetryReasonUniqueConflict)
-	}
-	plain := &neo4jdriver.Neo4jError{Code: neo4jStatementSyntaxErrorCode, Msg: "Invalid input 'X'"}
-	if got := classifyRetryableGraphWriteGroupError(plain, []Statement{merge}); got != "" {
-		t.Errorf("plain syntax group reason = %q, want terminal", got)
-	}
-}
-
 type parserRaceGroupExecutor struct {
 	calls   atomic.Int32
 	failFor int32

@@ -261,7 +261,7 @@ func sqlFamilyRepositoryFact(generationID string, delta bool, deltaRelativePaths
 // the eight SQL entities: the entity node write is a SILENT no-op with no
 // error and a misleadingly successful "entity label summary complete=true"
 // log line (the log describes the attempted batch, not the per-row MATCH
-// outcome). This was reproduced live against a real Postgres+NornicDB stack
+// outcome). This was reproduced live against a real Postgres+graph stack
 // while verifying #5351's flagged claim 3 (endpoint-node projection) before
 // this fixture existed with the fact below: proof that "an edge MATCH with a
 // missing endpoint node is a silent no-op" (the spec's own caution) applies

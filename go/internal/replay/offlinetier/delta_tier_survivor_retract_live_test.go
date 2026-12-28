@@ -7,7 +7,7 @@ package offlinetier_test
 // have surviving instances in the base delta cassette, so a bare-label count
 // cannot prove their retract. Each gets a doomed instance in gen1 (absent from
 // gen2); this test proves the doomed instance is retracted (count=0) while a
-// survivor of the same label remains (count=1), on a real NornicDB — a scoped
+// survivor of the same label remains (count=1), on a real Neo4j — a scoped
 // retract, not a wholesale label delete. (File uses a structural file-retract
 // path the offline delta tier does not yet drive; it is a tracked follow-up.)
 //
@@ -31,10 +31,10 @@ const (
 
 // TestDeltaSurvivorScopedRetractGraphTruth proves GitlabJob and GitlabPipeline
 // instances present in gen1 and absent from gen2 are retracted to count=0, while
-// a same-label survivor remains, on a real NornicDB.
+// a same-label survivor remains, on a real Neo4j.
 func TestDeltaSurvivorScopedRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the survivor-scoped retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the survivor-scoped retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

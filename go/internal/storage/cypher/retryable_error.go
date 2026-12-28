@@ -5,66 +5,11 @@ package cypher
 
 import (
 	"errors"
-	"strings"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 const malformedNeo4jConnectivityErrorMessage = "neo4j connectivity error is missing its underlying cause"
-
-const (
-	nornicDBLegacyWriteConflictDelimiter = ": conflict: "
-	nornicDBV131WriteConflictDelimiter   = ": conflict detected: "
-	nornicDBWriteConflictSuffix          = " changed after transaction start"
-)
-
-// isNornicDBWriteConflict recognizes NornicDB transaction-age conflicts. The
-// v1.3.1 wording is accepted only with the typed Transaction.Outdated code: a
-// string-only lookalike must not turn a terminal error into retryable work.
-func isNornicDBWriteConflict(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	var neo4jErr *neo4jdriver.Neo4jError
-	if errors.As(err, &neo4jErr) && strings.TrimSpace(neo4jErr.Code) != "" {
-		if neo4jErr.Code != nornicDBTransactionOutdatedCode {
-			return false
-		}
-		return isNornicDBWriteConflictMessage(neo4jErr.Msg, true)
-	}
-
-	// Preserve the legacy string-wrapped compatibility contract. The new
-	// v1.3.1 delimiter has a typed code and deliberately has no raw fallback.
-	return isNornicDBWriteConflictMessage(err.Error(), false)
-}
-
-func isNornicDBWriteConflictMessage(msg string, allowV131 bool) bool {
-	if !strings.HasSuffix(msg, nornicDBWriteConflictSuffix) {
-		return false
-	}
-	if isNornicDBWriteConflictBody(msg, nornicDBLegacyWriteConflictDelimiter) {
-		return true
-	}
-	return allowV131 && isNornicDBWriteConflictBody(msg, nornicDBV131WriteConflictDelimiter)
-}
-
-func isNornicDBWriteConflictBody(msg, delimiter string) bool {
-	delimiterIndex := strings.Index(msg, delimiter)
-	if delimiterIndex < 0 {
-		return false
-	}
-	body := msg[delimiterIndex+len(delimiter) : len(msg)-len(nornicDBWriteConflictSuffix)]
-	switch {
-	case strings.HasPrefix(body, "edge "):
-		body = strings.TrimPrefix(body, "edge ")
-	case strings.HasPrefix(body, "node "):
-		body = strings.TrimPrefix(body, "node ")
-	default:
-		return false
-	}
-	return body != "" && body == strings.TrimSpace(body)
-}
 
 var errMalformedNeo4jConnectivity = errors.New(malformedNeo4jConnectivityErrorMessage)
 
@@ -194,48 +139,4 @@ func hasUnknownTransactionOutcome(err error) bool {
 func isMalformedNeo4jConnectivityError(err error) bool {
 	var connectivityErr *neo4jdriver.ConnectivityError
 	return errors.As(err, &connectivityErr) && connectivityErr.Inner == nil
-}
-
-// isNornicDBCommitTimeUniqueConflict matches commit-time UNIQUE constraint
-// constraint violations across binary versions. Older NornicDB releases
-// wrap the failure as "failed to commit implicit transaction: constraint
-// violation:..."; timothyswt/nornicdb-amd64-cpu:v1.0.45 and later surface a
-// Neo4jError with code Neo.ClientError.Transaction.TransactionCommitFailed
-// and body "commit failed: constraint violation:...". Both shapes describe
-// the same race-on-commit class and are safe to retry on a MERGE-shaped
-// write where MERGE re-execution will match the now-committed node.
-func isNornicDBCommitTimeUniqueConflict(msg string) bool {
-	if !isNornicDBUniqueConflictBody(msg) {
-		return false
-	}
-	return strings.Contains(msg, "failed to commit implicit transaction") ||
-		strings.Contains(msg, "commit failed") ||
-		strings.Contains(msg, "TransactionCommitFailed")
-}
-
-func isNornicDBUniqueConflictBody(msg string) bool {
-	if !strings.Contains(msg, "constraint violation") {
-		return false
-	}
-	if !strings.Contains(msg, "UNIQUE on") {
-		return false
-	}
-	if !strings.Contains(msg, "already exists") {
-		return false
-	}
-	return true
-}
-
-// isNornicDBShortFormPlatformIDUniqueConflict matches the truncated
-// commit-failure surface captured on the #6922 differential leg:
-// "commit failed: constraint violation: UNIQUE on Platform.[id]" with no
-// "already exists" tail. The commit-failed prefix proves the failure
-// occurred at commit (not parse), and the constraint address names the exact
-// Platform id uniqueness key the workload finalizer MERGEs, so a
-// MERGE-guarded replay converges on the winning node. Scoped to
-// Platform.[id] only: short forms naming any other label or property stay
-// terminal, as do UNIQUE mentions without the commit-failure prefix.
-func isNornicDBShortFormPlatformIDUniqueConflict(msg string) bool {
-	return strings.Contains(msg, "commit failed: constraint violation") &&
-		strings.Contains(msg, "UNIQUE on Platform.[id]")
 }

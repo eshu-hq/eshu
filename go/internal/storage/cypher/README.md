@@ -80,7 +80,7 @@ registry and its lockstep specs (`specs/replay-depth-requirements.v1.yaml`,
 `OrphanSweepStore` cleans disconnected nodes across the closed label set
 (`Repository`, `Platform`, `EvidenceArtifact`, `File`, `Directory`, `Module`)
 without relationship-existence predicates (`NOT (n)--()` / `COUNT { (n)--() } = 0`
-mis-evaluate on pinned NornicDB). It computes `orphans = candidates - connected`
+mis-evaluate on graph backend). It computes `orphans = candidates - connected`
 in Go from two bounded reads per label: S1 (`BuildCandidateOrphanNodesQuery`,
 cursor-paged by identity key, excluding `Repository` nodes owned by
 `projector/canonical` and requiring `uid IS NULL` on `Module`) and S2
@@ -106,7 +106,7 @@ Domain-specific canonical and edge write contracts:
   `Struct`, `TypeAlias`) and label+`repo_id`/`path` retract seeds.
 - **SQL & shell edges**: `DomainSQLRelationships` writes `QUERIES_TABLE`,
   `TRIGGERS`, `EXECUTES`, `INDEXES`, `REFERENCES_TABLE`, `WRITES_TO`, and
-  `MIGRATES` (auto-commit on NornicDB via `SQLRelationshipSequentialWrites`);
+  `MIGRATES` (auto-commit on the graph backend via `SQLRelationshipSequentialWrites`);
   `DomainShellExec` writes `EXECUTES_SHELL` metadata without raw arguments/env.
 - **Repo dependencies**: retracts run repository-edge, `RUNS_ON`, and
   evidence-artifact cleanup sequentially (`projection/code-imports` omits
@@ -128,7 +128,7 @@ Domain-specific canonical and edge write contracts:
 
 The executor chain in `cmd/` wraps concrete drivers with
 `TimeoutExecutor` -> `RetryingExecutor` -> `InstrumentedExecutor`.
-`RetryingExecutor` retries typed transient driver errors, NornicDB MERGE unique
+`RetryingExecutor` retries typed transient driver errors, Neo4j MERGE unique
 conflicts, and replay-safe relationship snapshot conflicts with exponential
 backoff, leaving `CommitFailedDeadError` (unknown commit outcome) to durable
 queue replay.
@@ -208,7 +208,7 @@ Neo4j driver wiring.
   runs that skip the data-plane schema step are setup diagnostics, not backend
   acceptance evidence.
 - `eshu_dp_neo4j_deadlock_retries_total` rising signals transient graph-write
-  retry pressure. Check structured retry logs first: deadlocks or NornicDB
+  retry pressure. Check structured retry logs first: deadlocks or the graph backend
   unique conflicts usually point at concurrent MERGE contention on shared nodes
   (Repository, Directory, Module), while driver `ConnectivityError` points at
   backend reachability, pool pressure, restart, or network churn. Check worker
@@ -301,8 +301,8 @@ against these nodes exactly as the AWS relationship edge resolves against
   hints need reducer admission first.
 - Orphan sweep statements must stay on the closed label set and must never
   contain a relationship-existence predicate (`NOT (n)--()`, `(n)--()`, or
-  `COUNT { (n)--() } = 0` are all mis-evaluated on the pinned NornicDB
-  backends -- see `docs/internal/nornicdb/pitfalls.md`). Orphan status
+  `COUNT { (n)--() } = 0` are all mis-evaluated on the graph backend
+  backends -- see `the graph backend pitfalls notes`). Orphan status
   must be computed as a Go-side anti-join between a label+evidence_source scan
   (S1) and a concrete-relationship-variable MATCH anchored on caller-supplied
   identity keys (S2); the clear/mark/sweep writes must stay key-anchored
@@ -321,7 +321,7 @@ against these nodes exactly as the AWS relationship edge resolves against
 - Canonical entity containment refreshes prune stale `CONTAINS` edges from
   current `Class` and `Function` parents. Keep those cleanup statements
   label-anchored on `uid`; unlabelled UID anchors are portable Cypher but can
-  miss the NornicDB and Neo4j hot path for this package's schema.
+  miss the Neo4j hot path for this package's schema.
 - Code reference writes must allow type targets (`Struct`, `Interface`,
   `TypeAlias`) as well as callable targets. Do not route Go composite-literal
   or TypeScript type references through `CALLS`; dead-code queries depend on
@@ -329,7 +329,7 @@ against these nodes exactly as the AWS relationship edge resolves against
 - Code-call endpoint labels are whitelist values, not caller-controlled Cypher.
   `EdgeWriter` accepts exact `Function`, `Class`, `File`, `Interface`,
   `Struct`, and `TypeAlias` labels for code relationship endpoints. This keeps
-  Java, Go, Python, and TypeScript rows on NornicDB's bounded label-plus-`uid`
+  Java, Go, Python, and TypeScript rows on the graph backend's bounded label-plus-`uid`
   lookup path instead of the broader label-family fallback. Unknown or missing
   labels still fall back to the older query shape for legacy rows.
 - SQL relationship endpoint labels are also whitelist values. `EdgeWriter`
@@ -359,20 +359,16 @@ against these nodes exactly as the AWS relationship edge resolves against
 - Repository cleanup first deletes an existing `Repository` found by unique
   `path` when its `id` differs from the current repository id, then the
   `repository` phase runs the normal id-based MERGE. Keeping this in a separate
-  `PhaseGroupExecutor` phase lets NornicDB validate the unique `path` after the
+  `PhaseGroupExecutor` phase lets the graph backend validate the unique `path` after the
   delete commits and before the new id owns that path.
-- `RetryingExecutor.Execute` retries commit-time UNIQUE conflicts for a
-  MERGE-shaped statement. `ExecuteGroup` retries those and typed NornicDB
-  relationship-update snapshot conflicts only for replay-safe groups; both
-  use the `runWithRetry` loop in `retrying_executor.go`. Driver-level
-  `session.ExecuteWrite` handles Neo.TransientError.* codes. The Eshu layer
-  recognizes exact NornicDB commit-UNIQUE bodies, including the pinned
-  backend's Statement.SyntaxError compatibility shape, under the MERGE guard.
-  Mixed non-MERGE groups stay terminal except the two exact atomic RUNS_ON
-  groups proven replay-safe by `isCanonicalRunsOnReplaySafeGroup`. For those
-  groups only, a typed rollback-complete transaction timeout defers once to
-  the bounded queue as `graph_write_timeout`, without another local attempt:
-  NornicDB v1.3.3's, or Neo4j's TransactionTimedOutClientConfiguration and
+- `RetryingExecutor` retries typed transient Neo4j driver errors (deadlocks,
+  lock timeouts, connectivity loss) and the Neo4j parser interval race via
+  the `runWithRetry` loop in `retrying_executor.go`. Driver-level
+  `session.ExecuteWrite` handles Neo.TransientError.* codes. For the two
+  exact atomic RUNS_ON groups proven replay-safe by
+  `isCanonicalRunsOnReplaySafeGroup`, a typed rollback-complete transaction
+  timeout defers once to the bounded queue as `graph_write_timeout`, without
+  another local attempt: Neo4j's TransactionTimedOutClientConfiguration and
   TransactionTimedOut. Elsewhere these stay terminal, never retried locally;
   nested under a connectivity or driver-limit wrapper they stay terminal too.
   Neo4j's LockClientStopped is not a timeout (any termination during a lock
@@ -380,17 +376,6 @@ against these nodes exactly as the AWS relationship edge resolves against
 - `ExecuteOnlyExecutor` intentionally hides `GroupExecutor`. Use it when the
   caller must not hold a large atomic transaction (e.g., during source-local
   ingestion that runs concurrently with canonical projection).
-- `isNornicDBMergeUniqueConflict` treats commit-time unique constraint
-  violations on MERGE Cypher as retryable because a concurrent writer may have
-  created the intended node between match and commit
-  (`retrying_executor.go`). `isNornicDBCommitTimeUniqueConflict`
-  matches both the older `failed to commit implicit transaction:...`
-  wrapping and the v1.0.45+ `commit failed: constraint violation:...` /
-  `TransactionCommitFailed` wrapping so the classifier stays current
-  across pinned binaries (`retryable_error.go`).
-- The compatibility commit-UNIQUE classifier requires the commit-failure prefix,
-  `constraint violation`, `UNIQUE on`, `already exists`, and MERGE-shaped
-  Cypher; only losing concurrent MERGE batches pay the bounded retry backoff.
 - Backend dialect differences (Cypher syntax, transaction shape, constraint
   behavior) belong in documented seams here or in `cmd/` wiring. Do not add
   product-specific branches in callers, and do not create a separate writer
@@ -411,8 +396,8 @@ for that row. Retract matches only
 `(:WorkloadInstance)-[rel:USES]->(:CloudResource)` with the reducer evidence
 source and scope filter.
 
-- **Statement-parameter sanitization (`phase/group/sanitize.go`)**: strip `_eshu_*` diagnostic metadata before Bolt execution; unreferenced parameters on grouped `DETACH DELETE` silently no-op on NornicDB.
-- **Shared-writer row-key defaults**: `WriteCloudResourceNodes` default-fills every `row.<key>` referenced by its `SET` clause (`cloudResourceRowKeyDefaults`, pinned by `TestCloudResourceRowKeyDefaultsCoversEverySetKey`) so NornicDB never persists stringified `"row.<key>"` literals on heterogeneous `UNWIND` batches.
+- **Statement-parameter sanitization (`phase/group/sanitize.go`)**: strip `_eshu_*` diagnostic metadata before Bolt execution; unreferenced parameters on grouped `DETACH DELETE` silently no-op on the graph backend.
+- **Shared-writer row-key defaults**: `WriteCloudResourceNodes` default-fills every `row.<key>` referenced by its `SET` clause (`cloudResourceRowKeyDefaults`, pinned by `TestCloudResourceRowKeyDefaultsCoversEverySetKey`) so the graph backend never persists stringified `"row.<key>"` literals on heterogeneous `UNWIND` batches.
 - **Restart error classification (`retryable_error.go`)**: begin-side (`wal: closed`, `engine is closed`) and commit-side (`Writes are blocked`, `allocating mvcc commit version: DB Closed`, `materializing mvcc commit state: DB Closed`) teardown spellings stay strictly paired with their Neo4j error codes so real schema conflicts remain terminal.
 - **Determinism teeth (`ifadeterminismteeth` build tag)**: non-idempotent stamp clauses are compiled out of all normal/CI/production builds (`!ifadeterminismteeth`, pinned by `TestCanonicalCloudResourceUpsertCypherExcludesTeethClauseByDefault`).
 

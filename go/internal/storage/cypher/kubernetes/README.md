@@ -44,7 +44,7 @@ statement metadata keys are unchanged.
   with-environment template: no `Environment` node, no
   `TARGETS_ENVIRONMENT` edge.
 - The stale-edge retract dispatches through sequential `Execute`, never
-  `ExecuteGroup` (NornicDB managed-transaction DELETE under-applies).
+  `ExecuteGroup`.
 - `MERGE` is on the stable `uid` identity only; mutable properties are
   `SET` separately so retries converge.
 - `buildBatchedRetractStatements` duplicates the parent helper (flux-seam
@@ -54,5 +54,4 @@ statement metadata keys are unchanged.
 ## Related docs
 
 - `docs/internal/gates/cypher-performance.md`
-- `docs/internal/nornicdb/pitfalls.md`
 - `go/internal/storage/cypher/README.md`

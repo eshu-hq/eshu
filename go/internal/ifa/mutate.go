@@ -18,7 +18,7 @@ import (
 // ClassificationInputInvalid, but the surrounding runtime treats them very
 // differently — proven empirically with
 // scripts/verify-ifa-dead-letter-determinism.sh against a real Postgres +
-// NornicDB stack, not just by reading the decode seam:
+// graph stack, not just by reading the decode seam:
 //
 //   - A missing required field passes every earlier admission gate (its
 //     schema_version is untouched) and is QUARANTINED per fact once a

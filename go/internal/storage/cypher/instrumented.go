@@ -312,7 +312,7 @@ func (i *InstrumentedExecutor) ExecuteCountedWriteGroup(ctx context.Context, stm
 
 // recordStatementBatchMetrics emits one bounded row-count signal per UNWIND
 // statement. Grouped Neo4j writes use this to expose the same phase and label
-// clues available to NornicDB phase-group logs without splitting the transaction.
+// clues available to the graph backend phase-group logs without splitting the transaction.
 func (i *InstrumentedExecutor) recordStatementBatchMetrics(ctx context.Context, statement Statement) {
 	if i.Instruments == nil || i.Instruments.Neo4jBatchSize == nil || i.Instruments.Neo4jBatchesExecuted == nil {
 		return

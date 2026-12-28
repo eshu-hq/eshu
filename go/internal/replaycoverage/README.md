@@ -157,8 +157,7 @@ that names it to `StatusProofOff`. Those surfaces:
 Everything else about a proof gate stays strict. A manual, non-blocking row with
 no marker, a marker on a job that can still run, a marker that cannot be checked,
 a blank or unknown name, and a row with no local command are invalid and fail the
-gate. To bring the surfaces back, re-enable the gate (see
-`docs/internal/ci-workflow-inventory.md`, "Re-enabling NornicDB CI") or point the
+gate. To bring the surfaces back, re-enable the gate or point the
 manifest rows at a gate that runs. The dashboard regenerates through
 `cd go && go test ./cmd/replay-coverage-gate/ -update-dashboard`.
 

@@ -64,18 +64,17 @@ func TestCrossRepoRunsOnAtomicGroupReplaysCommitConflicts(t *testing.T) {
 		err  error
 	}{
 		{
-			name: "commit unique conflict",
+			name: "deadlock detected",
 			err: &neo4jdriver.Neo4jError{
-				Code: "Neo.ClientError.Transaction.TransactionCommitFailed",
-				Msg: "commit failed: constraint violation: Constraint violation (UNIQUE on Platform.[id]): " +
-					"Node with id=" + platformID + " already exists",
+				Code: "Neo.TransientError.Transaction.DeadlockDetected",
+				Msg:  "ForsetiClient[transactionId=1] can't acquire ExclusiveLock on NODE(1)",
 			},
 		},
 		{
-			name: "relationship snapshot conflict",
+			name: "lock acquisition timeout",
 			err: &neo4jdriver.Neo4jError{
-				Code: "Neo.ClientError.Statement.SyntaxError",
-				Msg:  "UNWIND MERGE chain relationship update failed: not found",
+				Code: "Neo.TransientError.Transaction.LockAcquisitionTimeout",
+				Msg:  "Unable to acquire lock within configured timeout",
 			},
 		},
 	}

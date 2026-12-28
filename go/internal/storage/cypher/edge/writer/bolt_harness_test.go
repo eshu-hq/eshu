@@ -151,7 +151,12 @@ func openBoltTestRunner(tb testing.TB) *boltRetractTestRunner {
 		database = "neo4j"
 	}
 
-	driver, err := neo4jdriver.NewDriverWithContext(dsn, neo4jdriver.NoAuth())
+	auth := neo4jdriver.NoAuth()
+	if user := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_USER")); user != "" {
+		auth = neo4jdriver.BasicAuth(user, os.Getenv("ESHU_CYPHER_BOLT_PASSWORD"), "")
+	}
+
+	driver, err := neo4jdriver.NewDriverWithContext(dsn, auth)
 	if err != nil {
 		tb.Fatalf("open bolt driver %q: %v", dsn, err)
 	}

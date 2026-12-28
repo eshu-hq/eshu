@@ -6,7 +6,8 @@
 // TypeAnnotation, Component, Module, ImplBlock, Protocol,
 // ProtocolImplementation, Variable, and semantic Function nodes) through a
 // sourcecypher.Executor in whole-scope, delta, and per-file narrowed modes,
-// with batching, label-scoped retracts, and fail-closed delta narrowing.
+// with batching, canonical-node ownership enrichment, and fail-closed delta
+// narrowing.
 //
 // The writer and its Cypher templates live here; the parent cypher package
 // owns the Executor/Statement seam this package builds on. The parent never

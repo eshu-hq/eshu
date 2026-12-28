@@ -75,8 +75,6 @@ const (
 	ReqNode Requirement = "node"
 	// ReqDocker requires Docker.
 	ReqDocker Requirement = "docker"
-	// ReqNornicDB requires a running NornicDB instance.
-	ReqNornicDB Requirement = "nornicdb"
 	// ReqPostgres requires a running Postgres instance.
 	ReqPostgres Requirement = "postgres"
 	// ReqNetwork requires external network access.
@@ -295,7 +293,6 @@ var validRequirements = map[Requirement]struct{}{
 	ReqGo:           {},
 	ReqNode:         {},
 	ReqDocker:       {},
-	ReqNornicDB:     {},
 	ReqPostgres:     {},
 	ReqNetwork:      {},
 	ReqCredentials:  {},

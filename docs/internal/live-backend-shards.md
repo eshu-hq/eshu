@@ -1,18 +1,20 @@
 # Live backend shard execution
 
 The live-test ledger remains the source of truth for CI coverage. The local
-command `bash scripts/run-live-backend-tests.sh --backend both` runs its full
+command `bash scripts/run-live-backend-tests.sh --backend neo4j` runs its full
 plan sequentially. Every file receives a fresh database, and successful teardown
 requires the owned Compose containers and volumes to be absent.
 
-Hosted CI uses four isolated runner jobs: shard `1/4` owns all NornicDB tuples;
-shards `2/4`, `3/4`, and `4/4` split Neo4j's canonical order into contiguous
-chunks of `ceil(Neo4j tuples / 3)`. Backend pins and complete test expressions
-come from the ledger extractor. New rows enter the partition automatically.
+Hosted CI uses three isolated runner jobs: shards `2/4`, `3/4`, and `4/4`
+split Neo4j's canonical order into contiguous chunks of
+`ceil(Neo4j tuples / 3)`. Shard `1/4` was the retired NornicDB leg; it selects
+nothing, and the runner fails it instead of certifying missing coverage.
+Backend pins and complete test expressions come from the ledger extractor.
+New rows enter the partition automatically.
 An empty selected shard fails instead of certifying missing coverage.
 
-NornicDB stays in one shard because profiling found Neo4j consumed roughly
-three quarters of the serial lane. Reassess this allocation as the ledger grows;
+Neo4j keeps three shards because profiling found it consumed roughly three
+quarters of the old serial lane. Reassess this allocation as the ledger grows;
 per-target phase timings expose a new long pole without dropping coverage.
 
 For an individual shard, run:

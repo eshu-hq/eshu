@@ -69,7 +69,7 @@ type neo4jParserIntervalRace struct {
 // statement is parsed, before it runs, and every group RetryingExecutor
 // receives runs as one managed transaction (one session.ExecuteWrite), so the
 // driver rolls the whole transaction back and nothing was applied. Replay
-// safety rests on that atomicity, not on AllStatementsAreReplaySafe; the
+// safety rests on that atomicity; the
 // non-first-generation canonical group that hit #8190 holds
 // `generation_id <> $generation_id` retracts that the shape check rejects. The
 // class stays bound to this exact header and code, never to a commit-time

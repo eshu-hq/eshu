@@ -188,31 +188,6 @@ func (w *CanonicalNodeWriter) buildEntityStatements(mat canonical.CanonicalMater
 			batchRows = batchRows[:0]
 		}
 		for _, row := range byLabel[label] {
-			if canonicalEntityRowNeedsSingletonFallback(label, row) {
-				flushBatch()
-				mode := canonicalEntitySingletonFallbackMode(label, row)
-				stmts = append(stmts, Statement{
-					Operation: OperationCanonicalUpsert,
-					Cypher:    search.Statement(w.searchKey, label, "n", fmt.Sprintf(node.EntitySingletonUpsertTemplate, label)),
-					Parameters: map[string]any{
-						"entity_id":                        row["entity_id"],
-						"props":                            row["props"],
-						"generation_id":                    row["generation_id"],
-						StatementMetadataPhaseKey:          CanonicalPhaseEntities,
-						StatementMetadataEntityLabelKey:    label,
-						StatementMetadataPhaseGroupModeKey: mode,
-						StatementMetadataScopeIDKey:        mat.ScopeID,
-						StatementMetadataGenerationIDKey:   mat.GenerationID,
-						StatementMetadataSummaryKey: fmt.Sprintf(
-							"label=%s rows=1 entity_id=%v fallback=%s",
-							label,
-							row["entity_id"],
-							canonicalEntitySingletonFallbackName(mode),
-						),
-					},
-				})
-				continue
-			}
 			batchRows = append(batchRows, row)
 			if len(batchRows) >= batchSize {
 				flushBatch()
@@ -277,25 +252,6 @@ func (w *CanonicalNodeWriter) buildEntityStatementsWithContainment(mat canonical
 				batchRows = batchRows[:0]
 			}
 			for _, row := range byFile[filePath] {
-				if canonicalEntityRowNeedsSingletonFallback(label, row) {
-					flushBatch()
-					mode := canonicalEntitySingletonFallbackMode(label, row)
-					stmts = append(stmts, canonicalNodeEntitySingletonWithContainmentStatement(
-						w.searchKey,
-						label,
-						filePath,
-						row,
-						fmt.Sprintf(
-							"label=%s rows=1 entity_id=%v fallback=%s containment=inline",
-							label,
-							row["entity_id"],
-							canonicalEntitySingletonFallbackName(mode),
-						),
-						mat.ScopeID,
-						mat.GenerationID,
-					))
-					continue
-				}
 				batchRows = append(batchRows, row)
 				if len(batchRows) >= batchSize {
 					flushBatch()
@@ -357,26 +313,6 @@ func (w *CanonicalNodeWriter) buildEntityStatementsWithBatchedContainment(mat ca
 			batchRows = batchRows[:0]
 		}
 		for _, row := range byLabel[label] {
-			if canonicalEntityRowNeedsSingletonFallback(label, row) {
-				flushBatch()
-				filePath, _ := row["file_path"].(string)
-				mode := canonicalEntitySingletonFallbackMode(label, row)
-				stmts = append(stmts, canonicalNodeEntitySingletonWithContainmentStatement(
-					w.searchKey,
-					label,
-					filePath,
-					row,
-					fmt.Sprintf(
-						"label=%s rows=1 entity_id=%v fallback=%s containment=inline",
-						label,
-						row["entity_id"],
-						canonicalEntitySingletonFallbackName(mode),
-					),
-					mat.ScopeID,
-					mat.GenerationID,
-				))
-				continue
-			}
 			batchRows = append(batchRows, row)
 			if len(batchRows) >= batchSize {
 				flushBatch()

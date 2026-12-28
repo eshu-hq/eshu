@@ -1068,11 +1068,6 @@ internal/secret/detect/detect.go:325:6: unreachable func: mayMatch
 internal/semanticpolicy/egress.go:70:6: unreachable func: EvaluateEgress
 internal/semanticprofile/config.go:133:6: unreachable func: LoadStatusesFromEnv
 internal/storage/cypher/backpressure_executor.go:161:6: unreachable func: NewBackpressureExecutor
-internal/storage/cypher/bounded_retract_drain.go:110:6: unreachable func: boundedRetractBody
-internal/storage/cypher/bounded_retract_drain.go:129:6: unreachable func: isRelationshipAnchored
-internal/storage/cypher/bounded_retract_drain.go:140:6: unreachable func: lastLine
-internal/storage/cypher/bounded_retract_drain.go:45:6: unreachable func: BuildBoundedRetractDrainCypher
-internal/storage/cypher/bounded_retract_drain.go:95:6: unreachable func: BuildBoundedRetractProbeCypher
 internal/storage/cypher/canonical.go:338:6: unreachable func: BuildCanonicalWorkloadUpsert
 internal/storage/cypher/canonical.go:354:6: unreachable func: BuildCanonicalWorkloadInstanceUpsert
 internal/storage/cypher/canonical.go:372:6: unreachable func: BuildCanonicalRuntimePlatformUpsert
@@ -1131,11 +1126,9 @@ internal/storage/cypher/scope_retirement_retract.go:125:6: unreachable func: Sco
 internal/storage/cypher/scope_retirement_retract.go:150:6: unreachable func: ScopeRetirementCountSBOMComponentEdgesCypher
 internal/storage/cypher/scope_retirement_retract.go:186:6: unreachable func: ScopeRetirementCountLabelNodesCypher
 internal/storage/cypher/scope_retirement_retract.go:194:6: unreachable func: PreviewStandaloneScopeGraph
-internal/storage/cypher/semantic/entity/writer.go:109:6: unreachable func: NewSemanticEntityWriterWithCanonicalNodeRows
 internal/storage/cypher/semantic/entity/writer.go:68:6: unreachable func: NewSemanticEntityWriter
 internal/storage/cypher/semantic/entity/writer.go:74:6: unreachable func: NewSemanticEntityWriterWithParameterizedRows
 internal/storage/cypher/semantic/entity/writer.go:84:6: unreachable func: NewSemanticEntityWriterWithBatchedProperties
-internal/storage/cypher/semantic/entity/writer.go:96:6: unreachable func: NewSemanticEntityWriterWithMergeFirstRows
 internal/storage/cypher/statement_chunk.go:100:6: unreachable func: cloneParameters
 internal/storage/cypher/statement_chunk.go:24:6: unreachable func: ChunkPositiveStringSliceRetractStatement
 internal/storage/cypher/statement_chunk.go:44:6: unreachable func: positiveStringSliceRetractParam

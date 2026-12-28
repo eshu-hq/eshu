@@ -272,12 +272,8 @@ func checkRoutedBatchTargets(
 
 // executeArtifactStatements runs repo_dependency evidence-artifact batches
 // sequentially in auto-commit transactions after the main write group has
-// committed. The artifact templates MATCH the Repository endpoints the main
-// batch MERGEs; on NornicDB a MATCH in a later statement of the same managed
-// transaction does not see those in-transaction MERGEs, so a co-located
-// artifact batch silently writes nothing while the call succeeds and the
-// intents complete (#6184 run15: mains present, artifact family absent in a
-// settled index, healed only by refinalize). A probe-guard retry cannot fix
+// committed, so the artifact templates MATCH committed Repository endpoints
+// (#6184). A probe-guard retry cannot fix
 // that shape — the re-run misses identically in its own transaction — so the
 // statements are separated instead. Sequential auto-commit after commit is
 // the same remedy #5410 (SQL relationship writes, acknowledged without

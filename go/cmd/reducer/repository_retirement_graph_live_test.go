@@ -98,7 +98,6 @@ func TestRepositoryRetirementGraphStagesLive(t *testing.T) {
 	bolt := neo4jSessionRunner{Driver: driver, DatabaseName: database, TxTimeout: 30 * time.Second}
 	executor := newReducerNeo4jExecutor(bolt, nil)
 	edgeWriter := edgewriter.NewEdgeWriter(executor, 0)
-	edgeWriter.Reader = bolt
 	deps := graphadapter.Deps{
 		EdgeWriter:         edgeWriter,
 		Executor:           executor,

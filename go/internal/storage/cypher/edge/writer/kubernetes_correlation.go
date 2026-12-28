@@ -44,10 +44,10 @@ var kubernetesEdgeSourceLabelVocabulary = map[string]struct{}{
 
 // CanonicalKubernetesCorrelationEdgeUpsertCypherFormat batches RUNS_IMAGE edge
 // upserts between an already-materialized KubernetesWorkload node and the
-// digest-addressed OCI source node it was observed running. The relationship type
-// is the static RUNS_IMAGE token (kept out of the MERGE property map so NornicDB
-// uses its relationship hot path, #805 §5.3) and the source-node label is a
-// validated static token from the closed source vocabulary. Two MATCHes precede
+// digest-addressed OCI source node it was observed running. The relationship
+// type is the static RUNS_IMAGE token (#805 §5.3) and the source-node label is
+// a validated static token from the closed source vocabulary. Two MATCHes
+// precede
 // the MERGE so a row whose workload or source node is absent produces no edge and
 // no fabricated node. The single %s is the source-node label.
 const CanonicalKubernetesCorrelationEdgeUpsertCypherFormat = `UNWIND $rows AS row
@@ -250,13 +250,8 @@ func (w *KubernetesCorrelationEdgeWriter) dispatch(ctx context.Context, stmts []
 }
 
 // dispatchRetract routes retract statements through sequential Execute calls,
-// never ExecuteGroup. On the pinned NornicDB v1.1.11 a DELETE dispatched
-// through ExecuteGroup / a managed transaction under-applies — even a single
-// statement — while the identical statement run as an auto-commit transaction
-// (Execute) deletes correctly. See
-// docs/internal/nornicdb/pitfalls.md and
-// CodeInterprocEvidenceWriter.dispatchRetract for the same rationale applied
-// to the code-interproc evidence retract.
+// never ExecuteGroup. Retract statements are idempotent and independently
+// scoped, so sequential auto-commit execution is safe.
 func (w *KubernetesCorrelationEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil

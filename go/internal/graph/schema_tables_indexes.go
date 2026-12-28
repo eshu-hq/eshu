@@ -13,13 +13,13 @@ package graph
 var schemaPerformanceIndexes = []string{
 	"CREATE INDEX function_lang IF NOT EXISTS FOR (f:Function) ON (f.lang)",
 	// Function and inheritance edge retractions anchor cleanup by repo_id or
-	// changed file path. Keep those cleanup passes index-backed on NornicDB
+	// changed file path. Keep those cleanup passes index-backed on the graph backend
 	// instead of scanning every code-entity label in large corpora.
 	"CREATE INDEX function_repo_id IF NOT EXISTS FOR (f:Function) ON (f.repo_id)",
 	"CREATE INDEX function_path IF NOT EXISTS FOR (f:Function) ON (f.path)",
 	// The retirement G5f File retract (#8659) anchors on `(f:File)` by
 	// `repo_id`, the same shape as the function retracts above. Declared
-	// for both backends so the retract seeks on Neo4j and NornicDB alike:
+	// for both backends so the retract seeks on Neo4j alike:
 	// live Neo4j EXPLAIN moved the statement from NodeByLabelScan to a
 	// RANGE seek on this index. `f.repo_id` is immutable per node (a File
 	// belongs to one repository for its whole life), so every write after
@@ -28,7 +28,7 @@ var schemaPerformanceIndexes = []string{
 	// The directory language-query route (#6541) seeks a granted repository's
 	// directories by `(d:Directory {repo_id: rid})` instead of walking a
 	// variable-length CONTAINS chain to a Repository node. On the pinned
-	// NornicDB build an inline property inside a MATCH pattern is served by an
+	// the graph backend build an inline property inside a MATCH pattern is served by an
 	// index seek while the identical predicate in a WHERE is not, so this
 	// index is what makes that anchor a seek rather than a Directory label
 	// scan: the same aggregation measured 53ms as a seek against 4.964s
@@ -49,7 +49,7 @@ var schemaPerformanceIndexes = []string{
 	// write after the first writes the value the node already holds -- is a
 	// secondary comfort, and only the immutability itself is established (#6541
 	// verified d.repo_id == Repository.id, and that one Directory belongs to
-	// one repository). Whether NornicDB charges a same-value SET less index
+	// one repository). Whether the graph backend charges a same-value SET less index
 	// maintenance than a value-changing one is NOT verified: that is a claim
 	// about the backend's index implementation with no measurement behind it,
 	// which is why the trade is not rested on it. The projection-side delta at
@@ -118,11 +118,11 @@ var schemaPerformanceIndexes = []string{
 	// (kustomize_unique, ko.path IS UNIQUE) is not repo-scoped, so without this
 	// index a repo-scoped WHERE ko.repo_id = $repo_id predicate falls back to a
 	// full KustomizeOverlay label scan -- measured directly against a pinned
-	// eshu-nornicdb-pr261:149245885258 instance seeded with 100,000
+	// eshu-the graph backend-pr261:149245885258 instance seeded with 100,000
 	// KustomizeOverlay nodes across 5,000 repos (20 per repo): warm median
 	// query time for the target repo's 20 rows dropped from 280.7us to
 	// 241.7us (p90 385.3us to 311.5us) after this index reached ONLINE (SHOW
-	// INDEXES). The pinned NornicDB Bolt transport returns no PROFILE/EXPLAIN
+	// INDEXES). The graph backend Bolt transport returns no PROFILE/EXPLAIN
 	// plan metadata (reproduced: both return zero rows and a nil plan),
 	// matching the documented limitation in
 	// (#5410), so
@@ -156,10 +156,10 @@ var schemaPerformanceIndexes = []string{
 	// n.environment_state` (issue #5651). uidConstraintLabels in
 	// schema_tables.go already backs the reducer's uid MERGE
 	// (kubernetes/namespace.go) with a uid uniqueness constraint
-	// plus, on NornicDB, a matching uid lookup index; these two mirror the
+	// plus, on the graph backend, a matching uid lookup index; these two mirror the
 	// KubernetesWorkload cluster_id/namespace pair immediately above for the
 	// sibling node label. Without these, a cluster- or namespace-scoped read
-	// falls back to a KubernetesNamespace label scan. NornicDB rejects the
+	// falls back to a KubernetesNamespace label scan. the graph backend rejects the
 	// composite `(cluster_id, namespace)` *constraint* syntax (see the
 	// nornicDBMergeLookupIndexes doc comment below); composite *index*
 	// support has not been separately verified, so this conservatively
@@ -184,7 +184,7 @@ var schemaPerformanceIndexes = []string{
 	// read "runtime = $r AND version_major < $n" (#8816, read by #8817). On the
 	// pinned Neo4j a PROFILE over 10,000 declarations in 1,000 repositories
 	// plans a NodeIndexSeek on this index (10,066 db hits for a 50-row page);
-	// see (#8816). NornicDB
+	// see (#8816). the graph backend
 	// registers a composite index under its first property only (see the
 	// module_name_lookup comment in schema_tables.go), so there it backs the
 	// runtime equality alone.
@@ -361,7 +361,7 @@ var schemaPerformanceIndexes = []string{
 	//     (entityMapResolverQueries' "terraform"/"tf"/"terraform_resource"
 	//     case and entityMapGenericResolverQueries' fallback), a
 	//     bound-property MATCH that falls back to a full label scan without
-	//     a backing index on the pinned NornicDB executor.
+	//     a backing index on the graph backend executor.
 	//   - tf_state_resource_address backs entity_map_resolver.go's
 	//     `MATCH (n:TerraformStateResource {address: $from})` candidate
 	//     lookup, which both call sites try BEFORE the name lookup above

@@ -11,12 +11,9 @@ import (
 
 // The whole-scope retracts UNWIND $repo_ids and anchor the source node with an
 // inline {repo_id: ...} property, and the by-file retracts UNWIND $file_paths
-// with an inline {path: ...} anchor, rather than a `WHERE source.repo_id IN
-// $repo_ids` / `WHERE source.path IN $file_paths` predicate (#4708). On NornicDB
-// a compound `WHERE <node.prop> AND <rel.prop>` is not split, so the start-node
-// property index is not consulted and the delete degrades to a full label scan.
-// For the large indexed source label (`:Function`, which has repo_id/path node
-// indexes) the inline anchor binds via the index and expands from the tiny bound
+// with an inline {path: ...} anchor (#4708). For the large indexed source label
+// (`:Function`, which has repo_id/path node indexes) the inline anchor binds
+// via the index and expands from the tiny bound
 // set — ~11s -> ~0.002s. The small SQL entity labels (SqlTable/SqlView/... , all
 // under ~1k nodes here and without a repo_id/path index) still label-scan, but
 // over a tiny population that is already cheap and no worse than the old
@@ -24,10 +21,9 @@ import (
 // data).
 
 // sqlRelationshipRetractRelTypes is the relationship-type disjunction every
-// per-label SQL retract statement deletes. Relationship-type disjunction is
-// supported on NornicDB; node-label disjunction is not (#5116). The scope
-// predicate (source label + repo/path anchor + rel.evidence_source) already
-// bounds each statement to this domain's edges, so the broad rel-type list
+// per-label SQL retract statement deletes (#5116). The scope predicate (source
+// label + repo/path anchor + rel.evidence_source) already bounds each statement
+// to this domain's edges, so the broad rel-type list
 // cannot over-delete — it exists so every (source label, relationship type)
 // pair the write path can create is retractable. READS_FROM was added and
 // REFERENCES_TABLE was kept (#5345): the write path no longer produces
@@ -48,15 +44,9 @@ var sqlRelationshipRetractSourceLabels = []string{
 }
 
 // buildSQLRelationshipRetractStatements emits one retract statement per source
-// label.
-//
-// A single statement cannot bind all source labels on NornicDB: a node-label
-// disjunction MATCH (source:SqlTable|SqlView|...) matches zero rows, and on
-// NornicDB v1.1.11 an unlabeled MATCH (source) scan is unreliable — it
-// silently drops some source labels, inconsistently by internal
-// label-iteration state (#5116). Single-label MATCH is the only shape that
-// reliably matches every source on both pinned versions, so the retract fans
-// out to one statement per label. unwindParam is the Cypher parameter carrying
+// label (#5116). Single-label MATCH anchors each statement directly on its
+// source label and property index, so the retract fans out to one statement
+// per label. unwindParam is the Cypher parameter carrying
 // scopeValues ("repo_ids" or "file_paths"), alias its per-row UNWIND name, and
 // anchorProp the source property the inline anchor binds ("repo_id" or
 // "path"); see the #4708 note above for why the anchor is inline.

@@ -34,9 +34,8 @@ var s3LogsToRelationshipVocabulary = map[string]struct{}{
 // emits server-access logs and the target log bucket those logs are delivered
 // to. The relationship type is a validated static token from the closed
 // vocabulary (the single %s); keeping it out of a relationship-property MERGE
-// lets NornicDB use its relationship hot path (#805 §5.3: a property-keyed
-// relationship MERGE timed out at 20s vs 0–1ms for a static token) while
-// preserving one edge per (source uid, LOGS_TO, target uid). Two MATCHes precede
+// preserves one edge per (source uid, LOGS_TO, target uid) without property-
+// keyed relationship MERGE overhead. Two MATCHes precede
 // the MERGE so a row whose source or target node is absent produces no edge and
 // no fabricated node.
 const CanonicalS3LogsToEdgeUpsertCypherFormat = `UNWIND $rows AS row
@@ -217,13 +216,8 @@ func (w *S3LogsToEdgeWriter) dispatch(ctx context.Context, stmts []sourcecypher.
 }
 
 // dispatchRetract routes retract statements through sequential Execute calls,
-// never ExecuteGroup. On the pinned NornicDB v1.1.11 a DELETE dispatched
-// through ExecuteGroup / a managed transaction under-applies — even a single
-// statement — while the identical statement run as an auto-commit transaction
-// (Execute) deletes correctly. See
-// docs/internal/nornicdb/pitfalls.md and
-// CodeInterprocEvidenceWriter.dispatchRetract for the same rationale applied
-// to the code-interproc evidence retract.
+// never ExecuteGroup. Retract statements are idempotent and independently
+// scoped, so sequential auto-commit execution is safe.
 func (w *S3LogsToEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil

@@ -17,7 +17,7 @@ import (
 // edges through the backend-neutral Executor seam. Upserts are batched UNWIND
 // statements dispatched as one group when the executor supports it; every
 // retract runs through sequential Execute, never ExecuteGroup, because a
-// DELETE inside a managed group transaction can under-apply on NornicDB.
+// DELETE inside a managed group transaction can under-apply on the graph backend.
 type GraphWriter struct {
 	executor  sourcecypher.Executor
 	batchSize int

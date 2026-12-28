@@ -6,14 +6,9 @@ package writer
 // No-group dispatch guards for the C-14 #4367 IAM-edge retract backfill
 // (CAN_ASSUME, CAN_ESCALATE_TO, CAN_PERFORM).
 //
-// On the pinned NornicDB v1.1.11 a retract DELETE dispatched through
-// ExecuteGroup / a managed transaction under-applies even for a single
-// statement (docs/internal/nornicdb/pitfalls.md). IAMCanAssumeEdgeWriter,
-// IAMEscalationEdgeWriter, and IAMCanPerformEdgeWriter each routed their single
-// retract statement through the shared dispatch() helper, which uses
-// ExecuteGroup whenever the executor implements GroupExecutor -- the shape
-// cmd/reducer wires unconditionally for every graph backend including
-// NornicDB. Each writer now routes its Retract* method through a
+// IAMCanAssumeEdgeWriter, IAMEscalationEdgeWriter, and IAMCanPerformEdgeWriter
+// each route their Retract* method through a dedicated sequential Execute
+// helper rather than ExecuteGroup.
 // dispatchRetract helper (sequential Execute, never ExecuteGroup).
 //
 // These guards use sqlSequentialRecordingExecutor (sql_retract_test.go),

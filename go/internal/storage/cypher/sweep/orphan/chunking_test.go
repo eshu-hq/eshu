@@ -57,13 +57,9 @@ func TestReadConnectedKeysChunksAboveChunkSizeAndUnionsResults(t *testing.T) {
 	reader := &chunkCountingOrphanReader{}
 	store := &OrphanSweepStore{Reader: reader}
 
-	// #5147 finding 2: the UNWIND-per-key anchored S2 read's own
-	// per-statement cost scales super-linearly with key-list size on both
-	// pinned NornicDB backends (measured ~4.7s at 5,000 keys unchunked vs
-	// ~570ms chunked at 500 keys/round trip -- see
-	// evidence-5147-orphan-sweep-antijoin.md). readConnectedKeys must split
-	// any key list larger than defaultOrphanSweepConnectedKeysChunkSize into
-	// multiple bounded round trips rather than issue one unbounded anchor.
+	// #5147 finding 2: readConnectedKeys must split any key list larger than
+	// defaultOrphanSweepConnectedKeysChunkSize into multiple bounded round
+	// trips rather than issue one unbounded anchor.
 	total := defaultOrphanSweepConnectedKeysChunkSize*2 + 7
 	keys := make([]string, total)
 	for i := range keys {

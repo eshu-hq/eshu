@@ -30,14 +30,9 @@ var incidentRoutingSlotRelationshipTypes = map[string]string{
 }
 
 // canonicalIncidentRoutingEvidenceIncidentUpsertCypher commits the incident
-// anchor nodes BEFORE the edge group runs. The edge statements re-MERGE the
-// same incident uid once per slot, so without this phase the group would
-// need read-your-writes across statements inside one transaction to see the
-// first statement's create -- which NornicDB does not provide for the write
-// path (its documented gap covers the whole-materialization transaction
-// shape, and the phase-group executor's cross-chunk safety rests on
-// disjoint MERGE keys). Committed first, every later MERGE only ever
-// matches; the edge group then shares the key safely because nothing in it
+// anchor nodes BEFORE the edge group runs. Committed first, every later edge
+// statement's incident MERGE only ever matches, so the edge group shares the
+// key safely without contention.
 // creates.
 const canonicalIncidentRoutingEvidenceIncidentUpsertCypher = `UNWIND $incidents AS row
 MERGE (incident:IncidentRoutingEvidence {uid: row.incident_uid})
@@ -169,12 +164,8 @@ func NewIncidentRoutingEvidenceWriter(executor sourcecypher.Executor, batchSize 
 //
 // The write runs in two phases. Phase one commits the distinct incident
 // anchor nodes on their own; phase two upserts the per-slot routing nodes
-// and edges in one group. The edge statements re-MERGE the same incident
-// uid once per slot, so committing the anchor first is what keeps the group
-// safe: NornicDB does not provide read-your-writes across statements inside
-// one transaction, and a group that creates the shared anchor would fail
-// deterministically with a UNIQUE violation on commit instead of matching
-// it. Committed first, every later MERGE only ever matches.
+// and edges in one group so every later MERGE matches an already-committed
+// anchor.
 func (w *IncidentRoutingEvidenceWriter) WriteIncidentRoutingEvidence(
 	ctx context.Context,
 	rows []map[string]any,
@@ -332,11 +323,9 @@ func (w *IncidentRoutingEvidenceWriter) dispatch(ctx context.Context, stmts []so
 }
 
 // dispatchRetract runs retract statements sequentially through Execute, each in
-// its own auto-commit transaction — never ExecuteGroup. On NornicDB v1.1.11 a
-// retract inside a managed transaction can under-apply even as a single
-// statement (#4367/#5128/#5146/#5152). RetractIncidentRoutingEvidence routes
-// through this so the retract is never batched with a sibling write via
-// ExecuteGroup.
+// its own auto-commit transaction — never ExecuteGroup.
+// RetractIncidentRoutingEvidence routes through this so the retract is never
+// batched with a sibling write via ExecuteGroup.
 func (w *IncidentRoutingEvidenceWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil

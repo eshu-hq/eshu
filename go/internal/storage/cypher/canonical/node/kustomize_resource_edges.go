@@ -76,7 +76,6 @@ func KustomizeResourceEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 				"generation_id": mat.GenerationID,
 			},
 			IsRetract: true,
-			Drain:     true,
 		})
 	}
 

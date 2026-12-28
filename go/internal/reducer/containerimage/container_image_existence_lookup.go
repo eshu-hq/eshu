@@ -50,8 +50,9 @@ type GraphContainerImageExistenceLookup struct {
 
 // containerImageExistingUIDsCypher is a single-clause UNWIND read: the
 // UNWIND-bound candidate value anchors a concrete MATCH, and the RETURN alias
-// uses a distinct name from the UNWIND binding variable, per the NornicDB
-// variable-shadowing pitfall (docs/internal/nornicdb/pitfalls.md).
+// uses a distinct name from the UNWIND binding variable, per the
+// UNWIND variable-shadowing pitfall: reusing the binding name as the
+// RETURN alias silently returns zero rows.
 // Reads are not subject to the pinned backend's bare-MATCH SET no-op (issue
 // #5652); this query only reads, so it needs no MERGE workaround.
 const containerImageExistingUIDsCypher = `UNWIND $candidate_uids AS candidate_uid

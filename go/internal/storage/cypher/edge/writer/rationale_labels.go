@@ -121,11 +121,8 @@ const (
 
 // retractRationaleEdgesWithProbe implements the #5998 probe-then-delete guard
 // for the whole-repository rationale EXPLAINS retract (RetractEdges,
-// DomainRationaleEdges branch). On the pinned NornicDB build the shipped
-// DELETE costs roughly 18s per statement even when it deletes zero rows
-// (ledger:5998-zero-row-explains-delete-large-store), because its cost tracks
-// store size rather than rows deleted, while the identical MATCH run as a read
-// stays at roughly 21ms on the same store. That
+// DomainRationaleEdges branch), checking for matching edges via a read probe
+// before issuing the DELETE statements. That
 // 21ms figure timed the pre-change RETURN rel shape
 // (ledger:5998-explains-existence-probe-read); the shipped RETURN true LIMIT 1
 // returns a literal instead of serializing a relationship and was never timed
@@ -195,11 +192,8 @@ func (w *EdgeWriter) retractRationaleEdgesWithProbe(
 // EXPLAINS edge retraction statements for target code entities owned by the
 // given repo-qualified paths.
 //
-// A single statement cannot bind all target labels on NornicDB: a bare MATCH
-// whose target carries a node-label disjunction matches zero rows on v1.1.11
-// (probed — the combined statement deleted nothing while these per-label
-// statements deleted every edge), so the retract fans out to one statement per
-// label in RationaleExplainsTargetLabels, the same list the write template's
+// The retract fans out to one statement per label in
+// RationaleExplainsTargetLabels, the same list the write template's
 // disjunction is built from. The statements run sequentially, each in its own
 // transaction, for the managed-transaction reason documented on
 // executeCodeCallRetractStatements.

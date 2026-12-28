@@ -58,11 +58,11 @@ const (
 )
 
 // TestReducerRationaleEdgeRetractGraphTruth proves the rationale EXPLAINS
-// delta retract deletes only the changed file's edges on a real NornicDB. It
+// delta retract deletes only the changed file's edges on a real Neo4j. It
 // is the failing-then-green regression for the rationale sibling of #5116.
 func TestReducerRationaleEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the rationale-edge retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the rationale-edge retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

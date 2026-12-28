@@ -161,11 +161,10 @@ func TestIAMCanPerformEdgeWriterIdempotentInputDoesNotMutateCaller(t *testing.T)
 
 // TestIAMCanPerformEdgeRetractScopesByEvidenceSource proves the retract deletes
 // only this reducer's edges, scoped by scope_id + evidence_source, never
-// touches endpoint nodes, and never dispatches through ExecuteGroup (a
-// managed transaction under-applies a retract DELETE on NornicDB v1.1.11;
-// docs/internal/nornicdb/pitfalls.md). sqlSequentialRecordingExecutor
-// implements GroupExecutor and records group calls, so a revert to the
-// grouped dispatch() would fail this test.
+// touches endpoint nodes, and dispatches through sequential Execute rather
+// than ExecuteGroup. sqlSequentialRecordingExecutor implements GroupExecutor
+// and records group calls, so a revert to the grouped dispatch() would fail
+// this test.
 func TestIAMCanPerformEdgeRetractScopesByEvidenceSource(t *testing.T) {
 	t.Parallel()
 

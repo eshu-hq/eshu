@@ -53,11 +53,11 @@ SET r.evidence_source = 'projector/canonical', r.generation_id = row.generation_
 // survive but the relationship changes. The subsequent MERGE rewrites current
 // edges with the current generation. Emitted with Drain=true (see
 // atlantisEdgeStatements): this is an UNWIND relationship DELETE inside the
-// mixed structural_edges phase, and on NornicDB such a DELETE silently no-ops
+// mixed structural_edges phase, and on the graph backend such a DELETE silently no-ops
 // when it runs inside the phase's grouped ExecuteWrite transaction alongside
 // the sibling MANAGES/DEPENDS_ON/USES_WORKFLOW MERGE upserts (#4476, the same
 // class the Helm and GitLab structural edges already guard against). The
-// NornicDB phase-group executor runs a Drain-marked statement as its own
+// the graph backend phase-group executor runs a statement as its own
 // standalone autocommit statement before the grouped upserts.
 const retractAtlantisManagesEdgesCypher = `UNWIND $source_uids AS uid
 MATCH (p:AtlantisProject {uid: uid})-[r:MANAGES]->(:Directory)
@@ -65,7 +65,7 @@ WHERE r.evidence_source = 'projector/canonical' AND r.generation_id <> $generati
 DELETE r`
 
 // retractAtlantisDependsOnEdgesCypher deletes stale ATLANTIS_DEPENDS_ON edges
-// from this materialization's AtlantisProject source nodes. Drain-marked for
+// from this materialization's AtlantisProject source nodes. for
 // the same autocommit reason as retractAtlantisManagesEdgesCypher.
 const retractAtlantisDependsOnEdgesCypher = `UNWIND $source_uids AS uid
 MATCH (p:AtlantisProject {uid: uid})-[r:ATLANTIS_DEPENDS_ON]->(:AtlantisProject)
@@ -73,7 +73,7 @@ WHERE r.evidence_source = 'projector/canonical' AND r.generation_id <> $generati
 DELETE r`
 
 // retractAtlantisUsesWorkflowEdgesCypher deletes stale USES_WORKFLOW edges from
-// this materialization's AtlantisProject source nodes. Drain-marked for the
+// this materialization's AtlantisProject source nodes. for the
 // same autocommit reason as retractAtlantisManagesEdgesCypher.
 const retractAtlantisUsesWorkflowEdgesCypher = `UNWIND $source_uids AS uid
 MATCH (p:AtlantisProject {uid: uid})-[r:USES_WORKFLOW]->(:AtlantisWorkflow)
@@ -97,7 +97,7 @@ type atlantisProjectEntity struct {
 // Edges are resolved in Go and matched by canonical key (uid / Directory.path),
 // which is robust where bound-variable property matching is not. The root
 // atlantisEdgeStatements wrapper maps these parts onto Statements; retract
-// parts are Drain-marked exactly as before.
+// parts are exactly as before.
 func AtlantisEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 	projects := collectAtlantisProjectEntities(mat.Entities)
 	if len(projects) == 0 {
@@ -154,7 +154,7 @@ func AtlantisEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 	var stmts []Part
 	if !mat.FirstGeneration {
 		if sourceUIDs := atlantisProjectSourceUIDs(projects); len(sourceUIDs) > 0 {
-			// Retract stale edges BEFORE the MERGE, Drain-marked so the NornicDB
+			// Retract stale edges BEFORE the MERGE, so the graph backend
 			// phase-group executor runs each as a standalone autocommit statement
 			// rather than inside the mixed structural_edges ExecuteWrite
 			// transaction: an UNWIND relationship DELETE silently no-ops there
@@ -172,7 +172,6 @@ func AtlantisEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 						"generation_id": mat.GenerationID,
 					},
 					IsRetract: true,
-					Drain:     true,
 				})
 			}
 		}

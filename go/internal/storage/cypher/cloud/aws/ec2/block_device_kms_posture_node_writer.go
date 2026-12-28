@@ -14,10 +14,7 @@ const canonicalPhaseEC2BlockDeviceKMSPosture = "ec2_block_device_kms_posture"
 
 const ec2BlockDeviceKMSPostureNodeLabel = "CloudResource:EC2BlockDeviceKMSPosture"
 
-// canonicalEC2BlockDeviceKMSPostureNodeUpsertCypher anchors with MERGE, not a
-// bare MATCH. Issue #5652: on the pinned production NornicDB image
-// (nornicdb-cpu-bge:v1.1.11) a bare-MATCH-anchored UNWIND SET silently drops
-// its write (statement reports success; the property is never persisted).
+// canonicalEC2BlockDeviceKMSPostureNodeUpsertCypher anchors with MERGE (#5652).
 // MERGE is not a blind substitute for this writer's never-create contract —
 // WriteEC2BlockDeviceKMSPostureNodes only ever MERGEs a uid that
 // sourcecypher.FilterRowsToExistingCloudResourceUIDs already confirmed exists via a
@@ -183,11 +180,9 @@ func (w *EC2BlockDeviceKMSPostureNodeWriter) dispatch(ctx context.Context, stmts
 }
 
 // dispatchRetract runs retract statements sequentially through Execute, each in
-// its own auto-commit transaction — never ExecuteGroup. On NornicDB v1.1.11 a
-// DELETE inside a managed transaction can under-apply even as a single statement
-// (#4367/#5128/#5146/#5152): the grouped DELETE leaves the node in place while
-// the same statement auto-committed deletes it. RetractEC2BlockDeviceKMSPostureNodes
-// routes through this so the KMS-posture node retract is never batched with a
+// its own auto-commit transaction — never ExecuteGroup.
+// RetractEC2BlockDeviceKMSPostureNodes routes through this so the KMS-posture
+// node retract is never batched with a
 // sibling write via ExecuteGroup.
 func (w *EC2BlockDeviceKMSPostureNodeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {

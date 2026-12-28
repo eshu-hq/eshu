@@ -44,8 +44,6 @@ func wrapTerraformParts(parts []terraformstate.Part) []Statement {
 			Operation:  operation,
 			Cypher:     part.Cypher,
 			Parameters: part.Parameters,
-			Drain:      part.Drain,
-			DrainVar:   part.DrainVar,
 		})
 	}
 	return statements

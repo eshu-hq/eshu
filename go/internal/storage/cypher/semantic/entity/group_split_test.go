@@ -14,8 +14,7 @@ import (
 )
 
 // cappedGroupExecutor simulates a graph backend that rejects any grouped
-// transaction holding more than maxRows parameter rows in a single request
-// (NornicDB: "Txn is too big to fit into one request").
+// transaction holding more than maxRows parameter rows in a single request.
 type cappedGroupExecutor struct {
 	maxRows int
 	groups  [][]sourcecypher.Statement

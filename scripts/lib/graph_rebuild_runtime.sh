@@ -25,10 +25,10 @@ wait_for_interrupt_point() {
 
 	for ((attempt = 1; attempt <= timeout_seconds; attempt++)); do
 		# Do not use a whole-graph count or a computed numeric projection here.
-		# NornicDB v1.3.2 has returned an empty result for both shapes while label
-		# identity queries returned thousands of nodes. A bounded label probe is
-		# sufficient: interruption needs to prove that projection started, not
-		# count the partial graph exactly.
+		# On the retired NornicDB backend an empty result came back for both
+		# shapes while label identity queries returned thousands of nodes.
+		# A bounded label probe is sufficient: interruption needs to prove
+		# that projection started, not count the partial graph exactly.
 		sentinel="$(graph_scalar 'MATCH (n) RETURN labels(n)[0] AS present LIMIT 1')"
 		work="$(queue_active_count)"
 		if [[ -n "${sentinel}" && "${sentinel}" != "0" && "${work}" =~ ^[0-9]+$ ]] \
@@ -87,9 +87,10 @@ assert_identity_snapshot_sane() {
 # graph_pairs runs a two-column key/count query and emits key=count lines.
 graph_pairs() {
 	local statement="$1" prefix="$2"
-	curl -fsS -H 'Content-Type: application/json' \
+	curl -fsS -u "neo4j:${ESHU_NEO4J_PASSWORD:-change-me}" \
+		-H 'Content-Type: application/json' \
 		-d "$(jq -nc --arg s "$statement" '{statements:[{statement:$s}]}')" \
-		"${GRAPH_BASE}/db/nornic/tx/commit" \
+		"${GRAPH_BASE}/db/neo4j/tx/commit" \
 		| jq -r --arg p "$prefix" '.results[0].data[] | "\($p)\(.row[0])=\(.row[1])"'
 }
 
@@ -113,16 +114,18 @@ node_identity_expr() {
 
 # graph_lines runs a single-column query and emits one raw line per row.
 graph_lines() {
-	curl -fsS -H 'Content-Type: application/json' \
+	curl -fsS -u "neo4j:${ESHU_NEO4J_PASSWORD:-change-me}" \
+		-H 'Content-Type: application/json' \
 		-d "$(jq -nc --arg s "$1" '{statements:[{statement:$s}]}')" \
-		"${GRAPH_BASE}/db/nornic/tx/commit" \
+		"${GRAPH_BASE}/db/neo4j/tx/commit" \
 		| jq -r '.results[0].data[] | .row[0] // ""'
 }
 
 # snapshot_sets writes every node and edge identity, preserving duplicates so
 # multiplicity remains part of the comparison. Nodes are queried one label at a
-# time because this backend returns null when an UNWIND-produced label is
-# concatenated, and bare labels are validated before interpolation.
+# time because the retired NornicDB backend returned null when an
+# UNWIND-produced label was concatenated, and bare labels are validated
+# before interpolation.
 snapshot_sets() {
 	local out_dir="$1"
 	mkdir -p "$out_dir"
@@ -133,7 +136,7 @@ snapshot_sets() {
 	while IFS= read -r label; do
 		[[ -n "$label" ]] || continue
 		if [[ ! "$label" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-			echo "Refusing to compare: node label '$label' needs quoting, which this backend does not support." >&2
+			echo "Refusing to compare: node label '$label' needs quoting, which the snapshot comparison does not support." >&2
 			return 1
 		fi
 		graph_lines "MATCH (n:${label}) RETURN ${node_expr} AS k ORDER BY k" \

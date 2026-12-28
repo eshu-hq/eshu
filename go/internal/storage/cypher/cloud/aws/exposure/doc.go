@@ -14,5 +14,5 @@
 // for cross-generation write-then-retract) and scope-wide retractions
 // (RetractScopeIndirectExposureEdges / RetractScopeIndirectExposureNodes, before
 // same-generation refresh rewrites) dispatch sequentially via Execute (never
-// ExecuteGroup) for NornicDB safety.
+// ExecuteGroup).
 package exposure

@@ -134,8 +134,6 @@ non_dsn_proofs:
     reason: runs repo-dependency projection workers against an in-memory intent store and an overlap-recording writer; no env read, no backend
   - file: go/internal/status/collector_promotion_proof_test.go
     reason: classifies collector promotion proofs from in-memory status reports and catalogs; no env read, no backend
-  - file: go/internal/storage/cypher/retrying_executor_concurrency_proof_test.go
-    reason: drives RetryingExecutor against mergeConflictGraph, an in-memory stand-in that reproduces the commit-time MERGE conflict deterministically; no env read, no graph backend
   - file: go/internal/storage/postgres/reducer_claim_partition_proof_test.go
     reason: hermetic design proof for 11430 with pinned PostgreSQL md5 vectors, in-process election and watermark models, and a structural check on shipped SQL text; no database, no env read
 

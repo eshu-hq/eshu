@@ -149,9 +149,8 @@ func (w *CodeInterprocEvidenceWriter) WriteCodeInterprocEvidence(
 			"evidence_source": evidenceSource,
 		})
 		// The row builder adds the why-trail keys only for findings that have
-		// a trail, but the upsert reads both. Send them as nil when absent:
-		// the pinned NornicDB v1.3.3 stores the literal text
-		// "row.why_trail_json" for a missing UNWIND row key (#6782).
+		// a trail, but the upsert reads both, so send them as nil when absent
+		// (#6782).
 		for _, key := range codeInterprocEvidenceOptionalRowKeys {
 			if _, present := cloned[key]; !present {
 				cloned[key] = nil
@@ -401,12 +400,8 @@ func (w *CodeInterprocEvidenceWriter) dispatch(ctx context.Context, stmts []sour
 }
 
 // dispatchRetract runs retract statements sequentially through Execute, each
-// in its own auto-commit transaction — never ExecuteGroup. Two measured
-// NornicDB behaviors require this: on v1.1.9 a bolt driver bug made
-// UNWIND … MATCH … -[rel]-> … DELETE rel inside session.ExecuteWrite / tx.Run
-// match nothing while the same statement via session.Run (autocommit) worked,
-// and on v1.1.11 a DELETE inside a managed transaction under-applies even as
-// a single statement (measured here: the scope retract's grouped DELETE left
+// in its own auto-commit transaction — never ExecuteGroup. Each statement is
+// independently scoped and idempotent.
 // the edge in place while the same statement auto-committed deletes it;
 // #5128/#5146 measured the same for multi-statement groups). Every
 // TAINT_FLOWS_TO retract routes through this.

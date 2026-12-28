@@ -17,14 +17,14 @@ func TestSemanticEntityWriterScopesDeltaRetractToFilePaths(t *testing.T) {
 	t.Parallel()
 
 	executor := &recordingExecutor{}
-	writer := NewSemanticEntityWriterWithCanonicalNodeRows(executor, 100)
+	writer := NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor, 100)
 
 	_, err := writer.WriteSemanticEntities(context.Background(), semantic.EntityWrite{
 		RepoIDs:         []string{"repo-1"},
 		DeltaProjection: true,
 		DeltaFilePaths:  []string{"/repo/src/changed.go", "/repo/src/deleted.go"},
 		Rows: []semantic.EntityRow{
-			semanticNornicDBFunctionRow("function-go-1"),
+			legacyOrderRow("function-go-1", "Function"),
 		},
 	})
 	if err != nil {

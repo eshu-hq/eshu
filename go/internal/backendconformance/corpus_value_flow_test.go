@@ -11,7 +11,7 @@ import (
 
 // TestValueFlowCasesAreInTheDefaultCorpora pins the cases into the default
 // corpora with exact rows. They used to sit behind an opt-in because the old
-// single statement failed on NornicDB; an opt-in would now only hide a
+// single statement failed; an opt-in would now only hide a
 // regression from the blocking live gate.
 func TestValueFlowCasesAreInTheDefaultCorpora(t *testing.T) {
 	for _, name := range []string{valueFlowWorkloadRowsCaseName, valueFlowTargetsCaseName} {

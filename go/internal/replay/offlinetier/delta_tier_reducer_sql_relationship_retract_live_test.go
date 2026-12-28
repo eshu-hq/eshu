@@ -61,7 +61,7 @@ var sqlRetractInScopeFixtures = []sqlRetractFixture{
 // regression for the managed multi-DELETE bug on NornicDB v1.1.11.
 func TestReducerSQLRelationshipRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 to run the SQL relationship retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 to run the SQL relationship retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

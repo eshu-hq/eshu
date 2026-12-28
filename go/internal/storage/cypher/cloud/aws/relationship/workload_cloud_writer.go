@@ -181,11 +181,7 @@ func (w *WorkloadCloudRelationshipWriter) dispatch(ctx context.Context, stmts []
 }
 
 // dispatchRetract runs retract statements sequentially through Execute, each
-// in its own auto-commit transaction — never ExecuteGroup. On NornicDB
-// v1.1.11 a DELETE inside a managed transaction can under-apply even as a
-// single statement (measured for the TAINT_FLOWS_TO retract in
-// CodeInterprocEvidenceWriter.dispatchRetract and the SQL-relationship and
-// repo-dependency retracts, #4367/#5128/#5146/#5152): the grouped DELETE
+// in its own auto-commit transaction — never ExecuteGroup.
 // leaves the edge in place while the same statement auto-committed deletes
 // it. RetractWorkloadCloudRelationshipEdges routes through this so the USES
 // retract is never batched with a sibling write via ExecuteGroup.

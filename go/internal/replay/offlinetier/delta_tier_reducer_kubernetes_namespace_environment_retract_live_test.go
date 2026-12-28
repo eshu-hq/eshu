@@ -103,7 +103,7 @@ func nsEnvRetractRow(uid, environment string) map[string]any {
 }
 
 // TestReducerKubernetesNamespaceEnvironmentRetractGraphTruth proves, on a
-// real NornicDB, that a namespace's TARGETS_ENVIRONMENT edge is correctly
+// real Neo4j, that a namespace's TARGETS_ENVIRONMENT edge is correctly
 // retracted-then-replaced across two reducer generations:
 //
 //   - bound(prod) -> unbound: the TARGETS_ENVIRONMENT edge is gone (not left
@@ -113,7 +113,7 @@ func nsEnvRetractRow(uid, environment string) map[string]any {
 //     survives, pointing at stage -- not two, not stale prod.
 func TestReducerKubernetesNamespaceEnvironmentRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the KubernetesNamespace environment-retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the KubernetesNamespace environment-retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)

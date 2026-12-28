@@ -20,12 +20,11 @@ import (
 )
 
 // mixedRunsOnRetryExecutor records the complete main group on each attempt.
-// A first-attempt commit failure represents an atomic rollback, so the
+// A first-attempt transient failure represents an atomic rollback, so the
 // writer must replay every main route, not only the RUNS_ON cleanup or
 // upsert. Evidence-artifact statements run sequentially after the main group
-// commits (#6184 run15: same-transaction MATCHes miss the main batch's
-// in-transaction MERGEs on NornicDB), so single writes are expected exactly
-// for the artifact batch.
+// commits (#6184), so single writes are expected exactly for the artifact
+// batch.
 type mixedRunsOnRetryExecutor struct {
 	groups       [][]sourcecypher.Statement
 	snapshots    [][]byte
@@ -46,9 +45,8 @@ func (e *mixedRunsOnRetryExecutor) ExecuteGroup(_ context.Context, statements []
 	e.groups = append(e.groups, append([]sourcecypher.Statement(nil), statements...))
 	if len(e.groups) == 1 {
 		return &neo4jdriver.Neo4jError{
-			Code: "Neo.ClientError.Transaction.TransactionCommitFailed",
-			Msg: "commit failed: constraint violation: Constraint violation (UNIQUE on Repository.[id]): " +
-				"Node with id=service-repo already exists",
+			Code: "Neo.TransientError.Transaction.DeadlockDetected",
+			Msg:  "ForsetiClient[transactionId=1] can't acquire ExclusiveLock on NODE(1)",
 		}
 	}
 	return nil
@@ -117,8 +115,12 @@ func TestEdgeWriterMixedRepoDependencyRunsOnGroupReplaysWholeCommit(t *testing.T
 	}
 
 	group := inner.groups[1]
-	if sourcecypher.AllStatementsAreReplaySafe(group) {
-		t.Fatal("mixed RUNS_ON group unexpectedly passed the generic replay classifier")
+	transientErr := &neo4jdriver.Neo4jError{
+		Code: "Neo.TransientError.Transaction.DeadlockDetected",
+		Msg:  "ForsetiClient[transactionId=1] can't acquire ExclusiveLock on NODE(1)",
+	}
+	if reason := sourcecypher.ClassifyRetryableGraphWriteGroupError(transientErr, group); reason == "" {
+		t.Fatal("mixed RUNS_ON group transient deadlock was not classified retryable")
 	}
 	// The main group replays wholly without the evidence-artifact batch:
 	// artifacts follow sequentially after the main group commits, so the

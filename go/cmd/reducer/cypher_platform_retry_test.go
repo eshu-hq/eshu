@@ -10,15 +10,14 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
-func TestReducerCypherExecutorRetriesTypedNornicDBPlatformCommitUniqueConflict(t *testing.T) {
+func TestReducerCypherExecutorRetriesTypedNeo4jDeadlock(t *testing.T) {
 	t.Parallel()
 
 	session := &fakeNeo4jSession{errs: []error{
 		&neo4jdriver.Neo4jError{
-			Code: "Neo.ClientError.Statement.SyntaxError",
-			Msg: "commit failed: constraint violation: " +
-				"Constraint violation (UNIQUE on Platform.[id]): " +
-				"Node with id=platform:kubernetes:none:prod:prod:none already exists",
+			Code: "Neo.TransientError.Transaction.DeadlockDetected",
+			Msg: "Neo.TransientError.Transaction.DeadlockDetected: " +
+				"DeadlockDetected: could not acquire lock on Platform(id=platform:kubernetes:none:prod:prod:none)",
 		},
 		nil,
 	}}

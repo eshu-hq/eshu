@@ -78,7 +78,7 @@ SET r.evidence_source = 'projector/canonical', r.generation_id = row.generation_
 // (not only the uids touched this cycle, see kustomizeRetractSourceUIDs), so
 // an overlay that lost its last base -- or whose target base was deleted this
 // cycle -- still has its stale edge dropped even though it produces no MERGE
-// row itself. Drain-marked for the same mixed structural_edges autocommit
+// row itself. for the same mixed structural_edges autocommit
 // path as the GitLab retracts: a grouped relationship DELETE can no-op inside
 // the structural_edges ExecuteWrite transaction, so this runs as a standalone
 // autocommit statement before the sibling MERGE.
@@ -100,7 +100,7 @@ DELETE r`
 // MERGE, not MATCH, anchors the row despite the KustomizeOverlay node always
 // already existing by the time this statement runs (created earlier in the
 // same materialization's entities phase): reproduced directly against the
-// pinned NornicDB backend (isolated Compose project, torn down after
+// graph backend backend (isolated Compose project, torn down after
 // capture) that `UNWIND $rows AS row MATCH (n:Label {uid: row.uid}) SET
 // n.prop = row.val` (bare MATCH, no MERGE, no other clause) silently applies
 // no SET at all, regardless of same- or cross-transaction timing, while the
@@ -417,7 +417,6 @@ func KustomizeEdgeParts(
 				"generation_id": mat.GenerationID,
 			},
 			IsRetract: true,
-			Drain:     true,
 		})
 	}
 	if len(mergeRows) > 0 {

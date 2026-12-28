@@ -274,7 +274,7 @@ SET env_rel.evidence_source = row.evidence_source,
     env_rel.resolved_id = row.resolved_id`
 
 // The Repository->Workload<-WorkloadInstance traversal is split into two
-// single-hop MATCHes sharing the workload variable: on NornicDB v1.1.11 a
+// single-hop MATCHes sharing the workload variable: on the graph backend v1.1.11 a
 // multi-hop path pattern with a direction reversal
 // ((repo)-[:DEFINES]->(:Workload)<-[:INSTANCE_OF]-(i)) matches zero rows
 // (probed — the chained shape wrote nothing while the split shape writes),
@@ -313,7 +313,7 @@ MATCH (source_repo)-[rel:` + RepoDependencyRelationshipEdgeTypes + `]->(:Reposit
 WHERE rel.evidence_source = $evidence_source
 DELETE rel`
 
-// Split single-hop MATCHes for the same NornicDB v1.1.11 reason as the
+// Split single-hop MATCHes for the same the graph backend v1.1.11 reason as the
 // RUNS_ON write template above: the chained direction-reversing path deletes
 // nothing (probed), so the retract fans the traversal into shared-variable
 // hops.

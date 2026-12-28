@@ -19,17 +19,10 @@ const (
 	defaultOrphanSweepTTL        = 7 * 24 * time.Hour
 
 	// defaultOrphanSweepConnectedKeysChunkSize bounds how many keys one
-	// BuildConnectedKeysQuery round trip anchors on. #5147 finding 2 measured
-	// the UNWIND-per-key anchored S2 read's own per-statement cost scaling
-	// super-linearly with key-list size on both pinned NornicDB backends
-	// (roughly quadratic: 200 keys ~14ms, 5,000 keys ~4.7s). Splitting one
-	// large key list into fixed-size chunked round trips keeps each
-	// individual statement's key count small and empirically recovers close
-	// to linear total cost (5,000 keys in 10 chunks of 500: ~570ms measured,
-	// vs ~4.7s unchunked -- see evidence-5147-orphan-sweep-antijoin.md). This
-	// preserves the anchored, CountLimit-bounded read shape -- it never falls
-	// back to an unbounded full-label scan, so it carries no additional
-	// relationship-existence-predicate or unbounded-backlog-scan risk.
+	// BuildConnectedKeysQuery round trip anchors on. Splitting one large key
+	// list into fixed-size chunked round trips keeps each individual
+	// statement's key count small and bounded while preserving the anchored,
+	// CountLimit-bounded read shape (see evidence-5147-orphan-sweep-antijoin.md).
 	defaultOrphanSweepConnectedKeysChunkSize = 500
 )
 
@@ -100,14 +93,9 @@ type OrphanSweepResult struct {
 // OrphanSweepStore counts, marks, and deletes disconnected graph nodes through
 // backend-neutral Cypher seams.
 //
-// The store never relies on a relationship-existence predicate (`NOT
-// (n)--()`, `(n)--()`, or `COUNT { (n)--() } = 0`): on the pinned NornicDB
-// backends every such predicate is mis-evaluated (see
-// docs/internal/nornicdb/pitfalls.md). Instead it computes orphan
-// status as a Go-side anti-join between two concrete-relationship-variable
+// The store computes orphan status as a Go-side anti-join between two bounded
 // reads: candidates (S1, a label+evidence_source scan) and connected keys
-// (S2, `MATCH (n:Label {key: k})-[r]-(m)`, the only relationship primitive
-// proven reliable on both pinned backends). For EvidenceArtifact the S2
+// (S2, `MATCH (n:Label {key: k})-[r]-(m)`). For EvidenceArtifact the S2
 // read checks the typed incoming source edge instead (#7322). See
 // queries.go for the read builders and
 // writes.go for the key-anchored writes.
@@ -238,9 +226,7 @@ func (s *OrphanSweepStore) runOrphanSweepCycle(
 		return out, nil
 	}
 
-	// S2: the only relationship primitive proven reliable on both pinned
-	// NornicDB backends -- a concrete relationship-variable MATCH anchored on
-	// the candidate keys.
+	// S2: concrete relationship-variable MATCH anchored on the candidate keys.
 	connectedKeys, err := s.readConnectedKeys(ctx, label, candidateKeys)
 	if err != nil {
 		return out, err

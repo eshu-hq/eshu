@@ -8,9 +8,9 @@ package workload
 // scoped twin, only safe relationships) are decided in Go by [Evaluate] over
 // these reads, so the readiness check, the dry run, and the pre-delete
 // verification share one code path. That also keeps the reads clear of the
-// shapes docs/internal/nornicdb/pitfalls.md records as unreliable on
-// NornicDB (relationship-existence predicates, `EXISTS {}`, `OPTIONAL MATCH`
-// with an aggregate); NornicDB was not tested here, by owner direction.
+// shapes the graph backend pitfalls notes records as unreliable on
+// the graph backend (relationship-existence predicates, `EXISTS {}`, `OPTIONAL MATCH`
+// with an aggregate); the graph backend was not tested here, by owner direction.
 
 // candidatePageCypher pages the name-only Workload nodes without a
 // generation_id, keyset-ordered by id. Both parameters are always bound:

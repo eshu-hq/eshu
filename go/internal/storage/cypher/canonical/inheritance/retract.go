@@ -11,9 +11,9 @@ var InheritanceRetractChildLabels = []string{"Function", "Class", "Interface", "
 
 // InheritanceRetractParts emits one retract part per child label.
 //
-// A single statement cannot bind all child labels on NornicDB: a node-label
+// A single statement cannot bind all child labels on the graph backend: a node-label
 // disjunction MATCH (child:Function|Class|...) matches zero rows, and on
-// NornicDB v1.1.11 an unlabeled MATCH (child) scan is unreliable — it silently
+// the graph backend v1.1.11 an unlabeled MATCH (child) scan is unreliable — it silently
 // drops some child labels. Single-label MATCH is the only shape that reliably
 // matches every child on both pinned versions, so the retract fans out to one
 // part per label (#5116/#4367). The relationship-type disjunction and the

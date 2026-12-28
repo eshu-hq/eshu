@@ -83,9 +83,6 @@ func TestHelmChartEdgePartsValuesAndDependencyTiers(t *testing.T) {
 		t.Fatalf("retract parts = %d, want 2 (READS_CONFIG_FROM and DEPENDS_ON)", got)
 	}
 	for _, p := range parts {
-		if p.IsRetract && !p.Drain {
-			t.Fatalf("retract missing Drain=true: %s", p.Cypher)
-		}
 		if !p.IsRetract && strings.Contains(p.Cypher, "MERGE (") && !strings.Contains(p.Cypher, "MERGE (c)-[r:") {
 			t.Fatalf("unexpected non-relationship MERGE: %s", p.Cypher)
 		}

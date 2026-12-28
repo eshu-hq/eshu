@@ -23,7 +23,7 @@
 # (baseline_semantic_entity_containment,
 # killworker_semantic_entity_containment,
 # failgraphwrite_semantic_entity_containment) against a live Postgres +
-# NornicDB stack. The cells rely on the driver's strict mode and globals
+# Neo4j stack. The cells rely on the driver's strict mode and globals
 # (bin_dir, tagged_bin_dir, log_dir, work_dir, use_compose, compose_file,
 # FAULT_COMPOSE_PROJECT, ESHU_POSTGRES_DSN, CLAIMED_ROW_WAIT_TIMEOUT,
 # drive_workers, wall_times, bg_pids, log, die, plus the fresh_stack /
@@ -236,8 +236,9 @@ cell_killworker_semantic_entity_containment() {
 # letters. Anchor read off EXECUTED statement text, not source text: every
 # per-label template in go/internal/storage/cypher/semantic/entity shares
 # the bare `MERGE (f)-[rel:CONTAINS]->(n)` line (the SETs follow it), and on
-# NornicDB the reducer wires the canonical-node-rows writer whose rewrite
-# preserves that line for semantic-owned labels, so the anchor carries the
+# the retired NornicDB backend the reducer wired the canonical-node-rows
+# writer whose rewrite preserved that line for semantic-owned labels, so the
+# anchor carries the
 # FULL form that matches executed statement text. A parameterized form would
 # match the dedicated [rel:CONTAINS] retract DELETEs instead, and a PREFIX
 # form stopping before `->(n)` would also match the node MERGE above it --

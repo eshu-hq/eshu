@@ -50,7 +50,7 @@ API_TIMEOUT_SECONDS="${ESHU_PUBLIC_PROOF_API_TIMEOUT_SECONDS:-30}"
 
 # Default host ports. Each is rebased to a free port at runtime so this proof
 # can run alongside other local stacks. The graph backend host ports are mapped
-# through the NEO4J_* compose variables (the NORNICDB_* names are in-container).
+# through the NEO4J_* compose variables.
 POSTGRES_PORT_BASE="${ESHU_POSTGRES_PORT:-25432}"
 NEO4J_HTTP_PORT_BASE="${NEO4J_HTTP_PORT:-27474}"
 NEO4J_BOLT_PORT_BASE="${NEO4J_BOLT_PORT:-27687}"
@@ -373,7 +373,7 @@ main() {
 	echo "Starting default Compose stack + workflow-coordinator (public-safe, no credentials)..."
 	"${COMPOSE_CMD[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 	"${COMPOSE_CMD[@]}" up -d --build \
-		nornicdb postgres db-migrate eshu mcp-server resolution-engine workflow-coordinator
+		neo4j postgres db-migrate eshu mcp-server resolution-engine workflow-coordinator
 
 	echo "Waiting for API, MCP, and coordinator readiness..."
 	wait_for_http "http://127.0.0.1:${ESHU_HTTP_PORT}/healthz" 120 2

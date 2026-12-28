@@ -27,12 +27,8 @@ const (
 //
 // ON CREATE keeps creation unconditional and replay-safe without any
 // conditional clause: on a matched node the clause is a no-op, so a replay
-// sets zero properties (#10411 criterion 11). It is FOREACH-free by design:
-// NornicDB cannot parse a FOREACH clause between or after MERGEs, so the
-// pre-#11161 single-statement upsert dead-lettered on the gate-default
-// backend ("UNWIND MATCH failed: end node variable ..."). The statement
-// carries no UNWIND at all, so it never takes the WITH-then-UNWIND shape
-// NornicDB drops (upstream #408).
+// sets zero properties (#10411 criterion 11). The statement is FOREACH-free
+// and carries no UNWIND (#11161).
 const AdvisoryGroupNodeCreateCypher = `MERGE (g:AdvisoryGroup {id: $id})
 ON CREATE SET g.cve_ids = $cve_ids, g.advisory_ids = $advisory_ids, g.member_count = $member_count`
 
@@ -41,12 +37,7 @@ ON CREATE SET g.cve_ids = $cve_ids, g.advisory_ids = $advisory_ids, g.member_cou
 // SET when every value already matches, so a replay sets zero properties
 // (#10411 criterion 11).
 //
-// The gate is MATCH-WITH-WHERE by design: NornicDB rejects a WHERE directly
-// after MATCH when the predicate compares list parameters ("RETURN clause
-// contains empty expression"), while the WITH-carried form is proven on
-// both backends. No MERGE precedes the gate: a WITH-WHERE gate after a MERGE
-// is unreliable on NornicDB (the #11161 investigation found the node SET
-// silently skipped and the replay counter wrong).
+// The gate uses MATCH-WITH-WHERE with no preceding MERGE (#11161).
 const AdvisoryGroupNodeUpdateCypher = `MATCH (g:AdvisoryGroup {id: $id})
 WITH g WHERE coalesce(g.cve_ids, []) <> $cve_ids OR coalesce(g.advisory_ids, []) <> $advisory_ids OR coalesce(g.member_count, -1) <> $member_count
 SET g.cve_ids = $cve_ids, g.advisory_ids = $advisory_ids, g.member_count = $member_count`
@@ -69,13 +60,8 @@ SET g.cve_ids = $cve_ids, g.advisory_ids = $advisory_ids, g.member_count = $memb
 // statement below stamps them.
 //
 // MERGE-only keeps creation unconditional and replay-safe with no clause
-// after the MERGE at all: a matched edge is a no-op. An ON CREATE SET was
-// tried and reverted: NornicDB silently skips ON CREATE after an
-// UNWIND-driven MERGE (edge created but unstamped, counters zero), so stamps
-// stay in the update statement on every backend. FOREACH-free by design,
-// same as the node statements (#11161). The statement opens UNWIND-first
-// like every sibling upsert, so it never takes the WITH-then-UNWIND shape
-// NornicDB drops (upstream #408).
+// after the MERGE at all: a matched edge is a no-op, and stamps ride the
+// update statement below. FOREACH-free and UNWIND-first (#11161).
 const AdvisoryGroupEdgeMergeCypher = `UNWIND $rows AS row
 MATCH (r:Repository {id: row.repository_id})
 MERGE (g:AdvisoryGroup {id: $id})
@@ -86,9 +72,7 @@ MERGE (r)-[e:AFFECTED_BY {package_id: row.package_id}]->(g)`
 // when both stamps already match, so a replay sets zero properties (#10411
 // criterion 11).
 //
-// The gate is MATCH-WHERE by design, with no WITH in between: NornicDB
-// ignores a WHERE after WITH on this shape, while the WITH-free form is
-// proven on both backends (#11161). No MERGE precedes the gate.
+// The gate uses MATCH-WHERE with no preceding MERGE (#11161).
 const AdvisoryGroupEdgeUpdateCypher = `UNWIND $rows AS row
 MATCH (r:Repository {id: row.repository_id})-[e:AFFECTED_BY {package_id: row.package_id}]->(g:AdvisoryGroup {id: $id})
 WHERE coalesce(e.ecosystem, '') <> row.ecosystem OR coalesce(e.purl, '') <> row.purl
@@ -104,12 +88,10 @@ SET e.ecosystem = row.ecosystem, e.purl = row.purl`
 // separator the advisory parity proof uses), so a repository and a package
 // that each appear in different kept pairs do not keep their cross pair
 // alive. The IN scans the bound $keepkeys parameter (bounded by the group's
-// own degree), never an UNWIND variable. The composite form is deliberate:
-// NornicDB never matches ANY over a parameter list of maps (the pre-#11161
-// shape kept every edge on the gate-default backend), while IN over a flat
-// string list is proven on both backends. The predicate complements the
-// parameter, so this statement must never ride ExecuteGroup: the retry
-// classifier keeps complement-of-parameter retracts terminal, and this
+// own degree), never an UNWIND variable, using a flat string list (#11161).
+// The predicate complements the parameter, so this statement must never ride
+// ExecuteGroup: the retry classifier keeps complement-of-parameter retracts
+// terminal, and this
 // writer dispatches sequentially like the RuntimeDeclarationWriter retracts.
 const AdvisoryGroupStaleEdgeRetractCypher = `MATCH (g:AdvisoryGroup {id: $id})<-[e:AFFECTED_BY]-(r:Repository)
 WHERE NOT (r.id + '|' + e.package_id) IN $keepkeys
@@ -118,10 +100,7 @@ DELETE e`
 // AdvisoryGroupDeleteEdgelessCypher removes the group node when no
 // AFFECTED_BY edge remains — after a stale-edge retract took the last edge,
 // or when every qualifying repository was absent from the graph. Anchored
-// by unique id; the WHERE-NOT pattern keeps the shape portable. The earlier
-// OPTIONAL-MATCH-plus-count form evaluated its DELETE on NornicDB even for
-// groups that still had edges (#11161), so the count gate must never come
-// back.
+// by unique id; the WHERE-NOT pattern keeps the shape portable (#11161).
 //
 // DETACH, because the #12258 AFFECTED_BY_IMAGE, AFFECTED_BY_WORKLOAD, and
 // REFERENCES_ADVISORY edges also end on the group: Neo4j refuses a plain
@@ -146,9 +125,7 @@ DETACH DELETE g`
 // contract); WITH DISTINCT g collapses its rows back to the one node so the
 // single DETACH DELETE runs once. A relationship variable never goes into
 // the DETACH DELETE list: DETACH is a node operation, and the bound edge
-// would be null on the edgeless path. The earlier split form (DELETE e,
-// then WITH DISTINCT g, then DELETE g) left the node behind on NornicDB
-// (#11161); this form has one delete clause, so that shape stays retired.
+// would be null on the edgeless path (#11161).
 const AdvisoryGroupEmptyRetractCypher = `MATCH (g:AdvisoryGroup {id: $id})
 OPTIONAL MATCH (g)<-[e:AFFECTED_BY]-()
 WITH DISTINCT g

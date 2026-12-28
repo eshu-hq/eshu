@@ -67,7 +67,7 @@ cached per Cypher text (bounded at 4096 entries); on a loaded Apple M5 Max the
 steady-state cost measured 87-134 µs for a 500-row semantic Function batch and
 131-144 µs for a 500-row canonical entity batch, with 0 allocations.
 `storage/cypher.InstrumentedExecutor` calls it on every graph write, so it
-applies to every writer on both backends.
+applies to every writer on Neo4j.
 
 The analyzer reads the shapes Eshu writers use: any keyword case, backtick
 labels, `UNWIND $rows AS row`, `WITH row AS r` and `WITH row.props AS p`
@@ -299,7 +299,7 @@ unindexed property comparisons per candidate node, while NEW seeks the
 smaller (~10%) reduction at this node count; both are directionally consistent
 with, and the same order of magnitude as, this package's existing
 `kustomize_overlay_repo_id` evidence (280.7us -> 241.7us, ~14%, at 100,000
-nodes) — this pinned NornicDB build's in-memory label scan is already fast at
+nodes) — this graph backend build's in-memory label scan is already fast at
 sub-500K-node single-tenant scale, so the wall-clock win is real but modest;
 the constraint's primary value is upstream of query latency, matching the
 "Correctness win" classification: it turns
@@ -312,7 +312,7 @@ Exactness: OLD and NEW returned byte-identical row sets for every shape above
 (same `uid`/`cluster_id`/`namespace`/`environment_state` values, same 0-row
 absence for the not-found shapes) — this is a pure index/constraint addition,
 output-preserving by construction. Idempotency/concurrency: the exact
-generated DDL strings (the `uid` constraint, the NornicDB `uid` lookup index,
+generated DDL strings (the `uid` constraint, the graph backend `uid` lookup index,
 and both `cluster_id`/`namespace` indexes) were applied twice against the same
 live container; the second application returned zero errors, `SHOW INDEXES`
 stayed at `ONLINE`/100% with no duplicate entries, `SHOW CONSTRAINTS` stayed

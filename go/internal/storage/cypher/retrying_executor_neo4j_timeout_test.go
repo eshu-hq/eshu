@@ -40,7 +40,7 @@ func TestRetryingExecutorDefersNeo4jTransactionTimeoutForReplaySafeGroup(t *test
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			inner := &nornicDBTimeoutGroupExecutor{err: timeoutErr}
+			inner := &transactionTimeoutGroupExecutor{err: timeoutErr}
 			executor := &RetryingExecutor{Inner: inner, MaxRetries: 3, BaseDelay: time.Nanosecond}
 
 			err := executor.ExecuteGroup(context.Background(), crossRepoRunsOnReplayGroup())
@@ -65,7 +65,7 @@ func TestRetryingExecutorKeepsNeo4jTransactionTimeoutTerminalOutsideReplaySafeGr
 		t.Run(name+" single statement", func(t *testing.T) {
 			t.Parallel()
 
-			inner := &nornicDBTimeoutExecutor{err: timeoutErr, failFor: 1}
+			inner := &transactionTimeoutExecutor{err: timeoutErr, failFor: 1}
 			executor := &RetryingExecutor{Inner: inner, MaxRetries: 3, BaseDelay: time.Nanosecond}
 
 			err := executor.Execute(context.Background(), Statement{
@@ -79,7 +79,7 @@ func TestRetryingExecutorKeepsNeo4jTransactionTimeoutTerminalOutsideReplaySafeGr
 		t.Run(name+" unrelated group", func(t *testing.T) {
 			t.Parallel()
 
-			inner := &nornicDBTimeoutGroupExecutor{err: timeoutErr}
+			inner := &transactionTimeoutGroupExecutor{err: timeoutErr}
 			executor := &RetryingExecutor{Inner: inner, MaxRetries: 3, BaseDelay: time.Nanosecond}
 
 			err := executor.ExecuteGroup(context.Background(), []Statement{{
@@ -96,7 +96,7 @@ func TestRetryingExecutorKeepsNeo4jTransactionTimeoutTerminalOutsideReplaySafeGr
 			commitAmbiguousErr := &neo4jdriver.ConnectivityError{
 				Inner: fmt.Errorf("Connection lost during commit: %w", timeoutErr),
 			}
-			inner := &nornicDBTimeoutGroupExecutor{err: commitAmbiguousErr}
+			inner := &transactionTimeoutGroupExecutor{err: commitAmbiguousErr}
 			executor := &RetryingExecutor{Inner: inner, MaxRetries: 3, BaseDelay: time.Nanosecond}
 
 			err := executor.ExecuteGroup(context.Background(), crossRepoRunsOnReplayGroup())

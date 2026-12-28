@@ -56,9 +56,6 @@ func TestKustomizeResourceEdgePartsFiltersAndResolvesManifests(t *testing.T) {
 	if len(parts) != 2 {
 		t.Fatalf("len(parts) = %d, want 2 (1 retract + 1 merge)", len(parts))
 	}
-	if !parts[0].IsRetract || !parts[0].Drain {
-		t.Fatalf("first part must be Drain-marked retract: %+v", parts[0])
-	}
 	wantUIDs := []string{"ko-empty", "ko-prod"}
 	if got := parts[0].Parameters["source_uids"].([]string); !slices.Equal(got, wantUIDs) {
 		t.Fatalf("retract source_uids = %v, want %v", got, wantUIDs)

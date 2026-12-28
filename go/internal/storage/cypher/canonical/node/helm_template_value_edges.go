@@ -25,7 +25,7 @@ const helmTemplateValueReferenceEvidenceKind = "HELM_TEMPLATE_VALUE_REFERENCE"
 //
 // The edge uses a DEDICATED HELM_VALUE_REFERENCE relationship type rather than
 // the generic REFERENCES type. This is a performance requirement, not a naming
-// preference: on NornicDB a relationship DELETE scales with the size of the
+// preference: on the graph backend a relationship DELETE scales with the size of the
 // relationship-TYPE index, so retracting stale Helm edges against the shared
 // REFERENCES type (which also holds every code-symbol call, ~52k at repo scale)
 // is O(all-REFERENCES) per delete and blows the canonical-write budget (#4464,
@@ -54,7 +54,7 @@ SET r.evidence_source = 'projector/canonical',
 // the subsequent MERGE re-writes the current edge. Because HELM_VALUE_REFERENCE
 // is a dedicated type, this DELETE only touches the small Helm value edge
 // population, never the large shared REFERENCES index (#4476). The writer marks
-// this statement Drain so the NornicDB phase-group executor runs it as a
+// this statement Drain so the graph backend phase-group executor runs it as a
 // standalone autocommit statement: an UNWIND relationship DELETE inside the
 // grouped ExecuteWrite transaction silently no-ops on commit, so it must run
 // autocommit to actually persist the deletes.
@@ -77,7 +77,7 @@ DELETE r`
 // It is scoped to this materialization's usage source uids (indexed seed) and,
 // once the legacy edges are gone, matches nothing and is cheap. Not
 // generation-guarded: every such edge is legacy and must be removed regardless
-// of generation. Drain-marked so it runs autocommit (an UNWIND relationship
+// of generation. so it runs autocommit (an UNWIND relationship
 // DELETE no-ops inside the grouped ExecuteWrite transaction, #4476).
 const retractLegacyHelmReferenceEdgesCypher = `UNWIND $source_uids AS uid
 MATCH (u:HelmTemplateValueUsage {uid: uid})-[r:REFERENCES]->(:HelmValueDefinition)
@@ -101,7 +101,7 @@ type helmTemplateValueEntity struct {
 // cross-link. Edges are resolved in Go and matched by uid, which is robust where
 // bound-variable property matching is not. The root
 // helmTemplateValueEdgeStatements wrapper maps these parts onto Statements;
-// retract parts are Drain-marked exactly as before.
+// retract parts are exactly as before.
 func HelmTemplateValueEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 	var usages []helmTemplateValueEntity
 	// definitionUIDByChartAndName: "<chartDir>\x00<dotted.path>" -> definition uid.
@@ -174,7 +174,7 @@ func HelmTemplateValueEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 	// miss legacy edges left by a prior gen that never activated. Both DELETEs
 	// are therefore provable no-ops on a true first generation. The
 	// legacy-type retract in particular MATCHes on the large shared REFERENCES
-	// type (~47k edges at repo scale); on NornicDB the planner does not seed on
+	// type (~47k edges at repo scale); on the graph backend the planner does not seed on
 	// the indexed usage uid and full-scans REFERENCES, timing out at 30s on a
 	// cold ingest even though it matches nothing (a #4708-class planner miss that
 	// was the dominant bootstrap canonical-write timeout in a 909-repo E2E).
@@ -187,7 +187,7 @@ func HelmTemplateValueEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 		if sourceUIDs := helmTemplateValueSourceUIDs(rows); len(sourceUIDs) > 0 {
 			// One-time upgrade migration: drop any legacy Helm edges written on the
 			// shared REFERENCES type by a pre-#4476 release, before the new-type
-			// retract/MERGE. Drain-marked (autocommit) and emitted first so it runs
+			// retract/MERGE. (autocommit) and emitted first so it runs
 			// before the dedicated-type writes in the same phase; matches nothing
 			// once an installation has converged to HELM_VALUE_REFERENCE.
 			stmts = append(stmts, Part{
@@ -196,7 +196,6 @@ func HelmTemplateValueEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 					"source_uids": sourceUIDs,
 				},
 				IsRetract: true,
-				Drain:     true,
 			})
 			stmts = append(stmts, Part{
 				Cypher: retractHelmTemplateValueReferenceEdgesCypher,
@@ -204,17 +203,16 @@ func HelmTemplateValueEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 					"source_uids":   sourceUIDs,
 					"generation_id": mat.GenerationID,
 				},
-				// Drain-mark this relationship retract so the NornicDB phase-group
+				// Drain-mark this relationship retract so the graph backend phase-group
 				// executor runs it as a standalone autocommit statement rather than
 				// inside the grouped structural-edges ExecuteWrite transaction. An
 				// UNWIND relationship DELETE inside an explicit multi-statement
 				// transaction selects and buffers the deletes but they do not survive
-				// COMMIT (a NornicDB transaction-layer limitation, #4476); autocommit
+				// COMMIT (a the graph backend transaction-layer limitation, #4476); autocommit
 				// deletes correctly. The dedicated HELM_VALUE_REFERENCE type keeps the
 				// delete-index small, so a single autocommit DELETE is fast and no
 				// LIMIT drain loop is needed for the realistic Helm value edge count.
 				IsRetract: true,
-				Drain:     true,
 			})
 		}
 	}

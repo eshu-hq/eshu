@@ -58,11 +58,11 @@ const (
 
 // TestReducerInheritanceEdgeRetractGraphTruth proves the inheritance edge retract
 // path (INHERITS/IMPLEMENTS/OVERRIDES/ALIASES) deletes only the in-scope edges
-// on a real NornicDB.
+// on a real Neo4j.
 // It is the failing-then-green regression for the #4367 inheritance slice.
 func TestReducerInheritanceEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the inheritance-edge retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the inheritance-edge retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

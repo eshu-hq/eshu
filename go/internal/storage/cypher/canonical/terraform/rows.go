@@ -22,7 +22,7 @@ func ResourceRows(mat canonical.CanonicalMaterialization) []map[string]any {
 		// properties. attrs is always a non-nil map (never Go nil / Cypher
 		// null) so the additive `r += row.attrs` merge in
 		// TerraformStateResourceUpsertCypher is always a well-typed
-		// map-merge — an empty map is a safe no-op on the pinned NornicDB
+		// map-merge — an empty map is a safe no-op on the graph backend
 		// executor (pkg/cypher/set_helpers.go applySetMapMergeToNode ranges
 		// over the resolved map's entries), matching the same
 		// always-present-map convention canonicalEntityProperties already

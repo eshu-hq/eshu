@@ -195,7 +195,7 @@ is_hot_path_by_content() {
 is_runtime_config_by_content() {
   local path="$1"
   local abs="$repo_root/$path"
-  local pattern='\b(ESHU_GRAPH_BACKEND|ESHU_[A-Z0-9_]*(WORKER|WORKERS|BATCH|TIMEOUT|PPROF|NORNICDB)[A-Z0-9_]*|NORNICDB_[A-Z0-9_]*(EMBEDDING|PPROF|BATCH|TIMEOUT|WORKER|WORKERS)[A-Z0-9_]*)\b'
+  local pattern='\b(ESHU_GRAPH_BACKEND|ESHU_[A-Z0-9_]*(WORKER|WORKERS|BATCH|TIMEOUT|PPROF)[A-Z0-9_]*)\b'
   if [ -f "$abs" ] && rg --no-config -q -e "$pattern" "$abs"; then
     return 0
   fi

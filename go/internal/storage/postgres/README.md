@@ -211,9 +211,9 @@ over-fetch and re-sort in Go.
 `ownerstore.GraphNodeOwnerStore` (`graph/owner/store.go`, migration
 `056_graph_node_owner.sql`) is the Postgres-atomic resolver for cross-scope
 same-uid node ownership. When two ingestion scopes carry the same resource
-identity, both project the same canonical node uid and race to write its scope-derived properties; NornicDB does
-not reliably detect concurrent property-write conflicts on a shared existing
-node, so the graph write alone cannot pick a deterministic winner.
+identity, both project the same canonical node uid and race to write its scope-derived properties; concurrent
+property-write conflicts on a shared existing node have no deterministic
+winner in the graph write alone, so the ledger picks one.
 `ResolveOwnedUIDs` runs the per-uid critical section against a caller
 transaction: it acquires all per-uid transaction-scoped advisory locks in one
 sorted statement (deadlock-free), batch-upserts the `graph_node_owner` ledger

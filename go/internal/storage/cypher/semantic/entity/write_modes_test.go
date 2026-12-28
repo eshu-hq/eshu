@@ -31,16 +31,6 @@ func TestSemanticEntityWriterConstructorsSetExclusiveWriteModes(t *testing.T) {
 			want: semanticEntityWriteModeBatchedProperties,
 		},
 		{
-			name: "merge-first rows",
-			got:  NewSemanticEntityWriterWithMergeFirstRows(&recordingExecutor{}, 0),
-			want: semanticEntityWriteModeMergeFirstRows,
-		},
-		{
-			name: "canonical node rows",
-			got:  NewSemanticEntityWriterWithCanonicalNodeRows(&recordingExecutor{}, 0),
-			want: semanticEntityWriteModeCanonicalNodeRows,
-		},
-		{
 			name: "canonical node rows legacy order",
 			got:  NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(&recordingExecutor{}, 0),
 			want: semanticEntityWriteModeCanonicalNodeRowsLegacyOrder,

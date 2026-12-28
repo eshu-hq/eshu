@@ -57,11 +57,11 @@ SET r.evidence_source = 'projector/canonical', r.generation_id = row.generation_
 // three -- matching the MATCH-then-anonymous-target shape, no label needed to
 // select the stale edge. Emitted with Drain=true (see
 // EdgeParts): this is an UNWIND relationship DELETE
-// inside the mixed structural_edges phase, and on NornicDB such a DELETE
+// inside the mixed structural_edges phase, and on the graph backend such a DELETE
 // silently no-ops when it runs inside the phase's grouped ExecuteWrite
 // transaction alongside the sibling RECONCILES_FROM MERGE upserts (#4476, the
 // same class the Atlantis, Helm, and GitLab structural edges already guard
-// against). The NornicDB phase-group executor runs a Drain-marked statement as
+// against). The the graph backend phase-group executor runs a statement as
 // its own standalone autocommit statement before the grouped upserts.
 const retractFluxReconcilesFromEdgesCypher = `UNWIND $source_uids AS uid
 MATCH (k:FluxKustomization {uid: uid})-[r:RECONCILES_FROM]->()
@@ -384,7 +384,7 @@ func metadataString(metadata map[string]any, key string) string {
 // nilIfEmptyString returns nil for an empty string, else the string itself.
 // Used for row fields that must be OMITTED from the graph edge (never written
 // as an empty string) when unknown: a Cypher `SET r.prop = null` removes the
-// property entirely (Neo4j/NornicDB semantics), so passing nil through the
+// property entirely (Neo4j/the graph backend semantics), so passing nil through the
 // row achieves "omitted when unknown" without a second per-row branch in the
 // Cypher template.
 func nilIfEmptyString(s string) any {

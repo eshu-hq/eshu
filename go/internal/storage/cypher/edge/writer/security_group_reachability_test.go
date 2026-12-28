@@ -170,14 +170,11 @@ func TestSecurityGroupReachabilityRetractScopesByEvidenceAndScope(t *testing.T) 
 	t.Parallel()
 
 	// Retract statements run through sequential Execute calls, never
-	// ExecuteGroup: on the pinned NornicDB v1.1.11 a DELETE dispatched through
-	// ExecuteGroup under-applies even for two statements sharing one managed
-	// transaction (docs/internal/nornicdb/pitfalls.md).
-	// sqlSequentialRecordingExecutor implements GroupExecutor and records
-	// group calls, so a revert to the grouped dispatch fails here. A plain
-	// recordingExecutor cannot detect a revert: without GroupExecutor the old
-	// grouped dispatch takes its sequential fallback and produces identical
-	// Execute calls.
+	// ExecuteGroup. sqlSequentialRecordingExecutor implements GroupExecutor
+	// and records group calls, so a revert to the grouped dispatch fails here.
+	// A plain recordingExecutor cannot detect a revert: without GroupExecutor
+	// the old grouped dispatch takes its sequential fallback and produces
+	// identical Execute calls.
 	executor := &sqlSequentialRecordingExecutor{}
 	writer := group.NewSecurityGroupReachabilityWriter(executor, 500)
 	if err := writer.RetractSecurityGroupReachability(context.Background(), []string{"scope-1"}, "gen-2", sgReachabilityEvidence); err != nil {

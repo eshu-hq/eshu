@@ -17,7 +17,7 @@
 #     external child tests keep exercising Engine behavior, and a changed
 #     package whose only black-box coverage sits in a sibling package also
 #     selects that sibling (pre_pr_cross_package_test_dirs).
-#     Integration suites that need Postgres or NornicDB are CI's job — see
+#     Integration suites that need Postgres or a live graph backend are CI's job — see
 #     docs/public/reference/local-testing.md.
 #   - 500-line file cap + package docs: the cheap structural gates.
 #   - Nested Go modules (a go.mod under go/ besides go/go.mod itself) run the test and race lanes from their own module roots, partitioned at execution time by nearest go.mod.
@@ -248,7 +248,7 @@ step_race() {
 
 # --- path-triggered live lane -------------------------------------------------
 # The gates above are static and credential-free. The gates below block a PR in
-# CI but need a live backend (Docker/NornicDB/Postgres) or a toolchain (Node,
+# CI but need a live backend (Docker/Postgres) or a toolchain (Node,
 # network). Each runs ONLY when the diff touches its trigger paths, and only if
 # its prerequisite is present. A triggered gate whose prerequisite is missing is
 # DEFERRED to CI with a loud warning and listed in the final summary, so the run
@@ -317,8 +317,7 @@ step_live() {
 	# that trips the corpus gate in CI also runs (or is honestly deferred) here —
 	# not just the internal/ packages. Includes the go/cmd entrypoints, demospec,
 	# the demo-first-answers spec, and the gate's own scripts/workflow. Runs on
-	# Neo4j because that leg (golden-corpus-gate-neo4j) is the blocking one in CI;
-	# the NornicDB leg is watch-only (#7362).
+	# Neo4j because that leg (golden-corpus-gate-neo4j) is the blocking one in CI.
 	run_or_defer golden-corpus \
 		'^(go/internal/(collector|parser|projector|reducer|query|relationships|storage|demospec|ask|askwiring)/|go/cmd/(bootstrap-index|ingester|projector|reducer|api|golden-corpus-gate|mock-prometheus-mimir|mock-openai-compatible)/|go/cmd/collector-|go/go\.(mod|sum)$|testdata/(golden|cassettes)/|tests/fixtures/ecosystems/|specs/live-tests(\.v1\.yaml|\.d/)|scripts/(lib/golden_corpus_identity\.py|test-golden-corpus-identity\.py|lib/verify-live-tests-ledger\.py|lib/live_tests_registry\.py|verify-live-tests-ledger\.sh)|specs/demo-first-answers\.v1\.yaml|scripts/(verify-golden-corpus-gate|test-verify-golden-corpus-gate)\.sh|scripts/lib/(golden-corpus-.+|test-golden-corpus-.+|live-gate-lock)\.sh|\.github/workflows/golden-corpus-gate\.yml)' \
 		'docker info' \

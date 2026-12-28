@@ -100,7 +100,7 @@ SET d.id = row.uid,
 // node's first projection, and never overwritten by a later observation of the
 // same (repository_id, tag, resolved_digest) uid. This is genuine set-once
 // semantics in a single statement: ON CREATE reads no persisted property (it
-// only fires on creation), so it sidesteps NornicDB's same-statement
+// only fires on creation), so it sidesteps the graph backend's same-statement
 // self-reference shadow (a fused CASE/coalesce guard regressed to
 // last-write-wins) AND the cross-transaction multi-label visibility gap that
 // makes a deferred MATCH...SET unreliable in the real write pipeline. Under the
@@ -382,7 +382,7 @@ func ociImageTagObservationRows(mat canonical.CanonicalMaterialization) []map[st
 // ordered values (the reader's ORDER BY t.first_observed_at would otherwise
 // fall back to the unrelated uid tiebreak). The width is fixed (always three
 // fractional digits and a literal Z), so lexicographic order equals
-// chronological order on both NornicDB and Neo4j — unlike time.RFC3339Nano,
+// chronological order on both Neo4j — unlike time.RFC3339Nano,
 // which trims trailing zeros and breaks that invariant.
 const ociTagFirstObservedLayout = "2006-01-02T15:04:05.000Z"
 

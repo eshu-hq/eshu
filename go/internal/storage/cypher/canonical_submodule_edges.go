@@ -13,7 +13,7 @@ import (
 // submodule_path — is empty so an unresolvable edge is never written.
 // pinned_sha is always sent, nil when unknown, so a fact with no gitlink
 // observes as a Cypher null rather than an empty string. The key must be
-// present even without a value: the pinned NornicDB v1.3.3 stores the literal
+// present even without a value: the graph backend v1.3.3 stores the literal
 // text "row.pinned_sha" for a missing UNWIND row key (#6782).
 func BuildSubmodulePinRowMap(
 	payload map[string]any,

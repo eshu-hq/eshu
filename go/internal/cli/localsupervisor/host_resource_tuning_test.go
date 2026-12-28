@@ -43,14 +43,10 @@ func TestLocalHostReducerOverridesTuneAuthoritativeNeo4jToHostCPU(t *testing.T) 
 	localHostNumCPU = func() int { return 12 }
 
 	got := localHostReducerOverrides(
-		2,
 		RuntimeConfig{Profile: querycontract.ProfileLocalAuthoritative, GraphBackend: querycontract.GraphBackendNeo4j},
 		func(string) string { return "" },
 	)
 
-	if got[reducerExpectedSourceLocalProjectorsEnv] != "2" {
-		t.Fatalf("%s = %q, want 2", reducerExpectedSourceLocalProjectorsEnv, got[reducerExpectedSourceLocalProjectorsEnv])
-	}
 	if got["ESHU_REDUCER_WORKERS"] != "12" {
 		t.Fatalf("ESHU_REDUCER_WORKERS = %q, want 12", got["ESHU_REDUCER_WORKERS"])
 	}
@@ -85,7 +81,7 @@ func TestLocalHostResourceOverridesPreserveExplicitEnvironment(t *testing.T) {
 		runtimeConfig,
 		getenv,
 	)
-	reducer := localHostReducerOverrides(0, runtimeConfig, getenv)
+	reducer := localHostReducerOverrides(runtimeConfig, getenv)
 
 	if ingester["ESHU_SNAPSHOT_WORKERS"] != "" {
 		t.Fatalf("ESHU_SNAPSHOT_WORKERS override = %q, want unset when user env exists", ingester["ESHU_SNAPSHOT_WORKERS"])

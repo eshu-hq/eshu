@@ -413,8 +413,7 @@ func (w *IndirectExposureWriter) dispatch(ctx context.Context, stmts []sourcecyp
 }
 
 // dispatchRetract runs retract statements sequentially through Execute, never
-// ExecuteGroup, because grouped DELETE/REMOVE statements can under-apply on
-// NornicDB v1.1.11.
+// ExecuteGroup.
 func (w *IndirectExposureWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	for _, stmt := range stmts {
 		if err := w.executor.Execute(ctx, stmt); err != nil {

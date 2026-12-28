@@ -179,22 +179,22 @@ cost. Do not add the overlay to normal Compose, Helm, or Kubernetes defaults.
 ## CPU Capture During A Phase
 
 For perf investigations that need a CPU profile from the ingester, or matched
-profiles from both the ingester and a co-running NornicDB child process,
+profiles from both the ingester and a co-running second Go service,
 `scripts/capture-cpu-profile.sh` takes a run directory, the ingester pprof
-endpoint, and an optional NornicDB pprof endpoint.
+endpoint, and an optional auxiliary service pprof endpoint.
 
 ```bash
 ESHU_PPROF_ADDR=127.0.0.1:0 \
-NORNICDB_PPROF_ENABLED=true \
-NORNICDB_PPROF_LISTEN=127.0.0.1:19091 \
 eshu graph start --workspace-root /path/to/repo --logs terminal \
   > /tmp/run-X/run.log 2>&1 &
 
 INGESTER_PPROF=$(rg -o '"pprof server listening","addr":"[^"]+","service_name":"ingester"' \
   /tmp/run-X/run.log | rg -o '127\.0\.0\.1:[0-9]+' | head -1)
+# AUX_PPROF is the pprof address of any second Go service in the run
+# (another binary started with ESHU_PPROF_ADDR set).
 
 PPROF_CPU_S=20 PPROF_SLEEP_S=5 \
-  scripts/capture-cpu-profile.sh /tmp/run-X "$INGESTER_PPROF" 127.0.0.1:19091
+  scripts/capture-cpu-profile.sh /tmp/run-X "$INGESTER_PPROF" "$AUX_PPROF"
 ```
 
 For ingester-only parser profiling, omit the third argument or pass `-` and
@@ -208,9 +208,9 @@ PPROF_LOG_MARKER='"stage":"pre_scan"' PPROF_CPU_S=30 PPROF_SLEEP_S=0 \
 Profiles land in `$RUN_DIR/profiles/`:
 
 - `ingester-cpu-${PPROF_CPU_S}s.pb.gz`
-- `nornicdb-cpu-${PPROF_CPU_S}s.pb.gz` when a NornicDB endpoint is provided
-- `nornicdb-{heap,allocs}.pb.gz` plus `*goroutines.txt` snapshots when a
-  NornicDB endpoint is provided
+- `aux-cpu-${PPROF_CPU_S}s.pb.gz` when an aux endpoint is provided
+- `aux-{heap,allocs}.pb.gz` plus `*goroutines.txt` snapshots when an
+  aux endpoint is provided
 - `watcher.log`
 
 If the CPU profile is zero bytes, check `watcher.log` for curl exit codes.

@@ -56,8 +56,7 @@ var securityGroupEndpointLabelVocabulary = map[string]struct{}{
 // hash of the SG anchor uid, direction, protocol, normalized port range, and
 // source); mutable properties are SET separately so duplicate input rows and
 // reducer retries converge on one node. Port and protocol live as NODE properties
-// keyed in the uid (Option D), never in a relationship-property MERGE that times
-// out at 20s on NornicDB (#805 §5.3).
+// keyed in the uid (Option D), never in a relationship-property MERGE (#805 §5.3).
 const canonicalSecurityGroupRuleNodeUpsertCypher = `UNWIND $rows AS row
 MERGE (r:SecurityGroupRule {uid: row.uid})
 SET r.id = row.uid,
@@ -385,12 +384,9 @@ func (w *SecurityGroupReachabilityWriter) RetractSecurityGroupReachability(
 		})
 	}
 
-	// Routed through dispatchRetract (sequential Execute, never ExecuteGroup):
-	// on the pinned NornicDB v1.1.11 a DELETE dispatched through ExecuteGroup
-	// under-applies even for two statements sharing one managed transaction.
-	// dispatchRetract already exists on this type for the ledger-anchored
-	// retract path (security_reachability_edge_writer_ledger.go); this
-	// whole-scope retract now shares it instead of going through dispatch.
+	// Routed through dispatchRetract (sequential Execute, never ExecuteGroup),
+	// shared with the ledger-anchored retract path
+	// (security_reachability_edge_writer_ledger.go).
 	return w.dispatchRetract(ctx, stmts)
 }
 

@@ -27,8 +27,8 @@ set -euo pipefail
 #   GOV_PROOF_API_PORT    host port for the API     (default: 28080)
 #   GOV_PROOF_MCP_PORT    host port for the MCP srv  (default: 28081)
 #   GOV_PROOF_PG_PORT     host port for postgres     (default: 25932)
-#   GOV_PROOF_NEO4J_HTTP  host port for nornicdb http(default: 27574)
-#   GOV_PROOF_NEO4J_BOLT  host port for nornicdb bolt(default: 27787)
+#   GOV_PROOF_NEO4J_HTTP  host port for neo4j http(default: 27574)
+#   GOV_PROOF_NEO4J_BOLT  host port for neo4j bolt(default: 27787)
 
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." && pwd))"
 
@@ -320,8 +320,8 @@ JSON
 # Provenance: reproducibility/audit metadata. Only low-cardinality identifiers
 # and a port-only metrics handle are recorded; no token, host path, or IP leaks.
 eshu_commit="$(git -C "${repo_root}" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-backend="$(compose exec -T eshu printenv ESHU_GRAPH_BACKEND 2>/dev/null | tr -d '[:space:]' || echo nornicdb)"
-[[ -n "${backend}" ]] || backend="nornicdb"
+backend="$(compose exec -T eshu printenv ESHU_GRAPH_BACKEND 2>/dev/null | tr -d '[:space:]' || echo neo4j)"
+[[ -n "${backend}" ]] || backend="neo4j"
 cat >"${artifacts_dir}/provenance.json" <<JSON
 {
   "eshu_commit": "${eshu_commit}",

@@ -385,4 +385,3 @@ Sources used:
 - [NornicDB search methodology docs](https://raw.githubusercontent.com/orneryd/NornicDB/main/docs/performance/searching.md)
 - [NornicDB graph-only mode request](https://github.com/orneryd/NornicDB/issues/175)
 - [NornicDB per-database search flag PR](https://github.com/orneryd/NornicDB/pull/177)
-- [Eshu NornicDB tuning](../nornicdb/tuning.md)

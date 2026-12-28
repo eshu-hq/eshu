@@ -98,9 +98,6 @@ func TestArgoCDEdgePartsApplicationAndApplicationSet(t *testing.T) {
 			if seenUpsert {
 				t.Fatalf("retract part appeared after upsert: %s", p.Cypher)
 			}
-			if !p.Drain {
-				t.Fatalf("retract part missing Drain=true: %s", p.Cypher)
-			}
 			retractCount++
 		} else {
 			seenUpsert = true

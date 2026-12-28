@@ -13,11 +13,9 @@ import (
 )
 
 // This file holds the two bounded orphan-sweep reads (S1 candidates, S2
-// connected keys) and the store helpers that run them. Neither statement
-// contains a relationship-existence predicate: S1 has no relationship clause
-// at all, and S2 is the one relationship primitive proven reliable on both
-// pinned NornicDB backends -- a concrete relationship-variable MATCH anchored
-// on caller-supplied keys. store.go computes orphan/connected status as
+// connected keys) and the store helpers that run them. S1 has no relationship
+// clause, and S2 uses a concrete relationship-variable MATCH anchored on
+// caller-supplied keys. store.go computes orphan/connected status as
 // a Go-side anti-join over these two reads' results.
 
 // orphanSweepCandidate is one S1 row: a node eligible for orphan sweeping,
@@ -92,11 +90,9 @@ func orphanSweepKeyExpr(property string, position int) string {
 // the standard keyset comparison -- past the leading property, or equal there
 // and past the next. A name-only cursor would resume strictly after a name and
 // skip whichever of its languages fell on the far side of a page boundary.
-// The comparison is expressed as separate property comparisons rather than
-// ORDER BY over the projected aliases: on the pinned backend
-// eshu-nornicdb-pr290:3722b483c02c, `ORDER BY <return alias>` is not honored,
-// while ordering the WITH-projected values is (verified through the Bolt
-// driver, five rows across three names paged two at a time).
+// The comparison is expressed as separate property comparisons ordered over
+// WITH-projected values (verified through the Bolt driver, five rows across
+// three names paged two at a time).
 func BuildCandidateOrphanNodesQuery(label OrphanSweepLabel, limit int, cursor orphanSweepKey) (sourcecypher.Statement, bool) {
 	match, ok := orphanLabelMatch(label)
 	if !ok {
@@ -181,14 +177,10 @@ func cursorValue(cursor orphanSweepKey, position int) string {
 // HAS_DEPLOYMENT_EVIDENCE source edge: the node is evidence of its source
 // repository's relationship, so a sourceless artifact is orphaned even when
 // it still carries target or environment edges. Both shapes are a concrete
-// relationship variable in a MATCH anchored on a caller-supplied key, never
-// a negated or counted pattern-existence predicate, which is the only shape
-// proven reliable on both pinned NornicDB backends.
+// relationship variable in a MATCH anchored on a caller-supplied key.
 //
 // The UNWIND binding variable is deliberately named candidate_key rather than
-// key: reusing the RETURN alias name for the UNWIND variable silently returns
-// zero rows on the pinned NornicDB backends instead of erroring (see
-// docs/internal/nornicdb/pitfalls.md).
+// key so it stays distinct from the RETURN alias name.
 func BuildConnectedKeysQuery(label OrphanSweepLabel, keys []orphanSweepKey) (sourcecypher.Statement, bool) {
 	match, ok := orphanLabelMatch(label)
 	if !ok {

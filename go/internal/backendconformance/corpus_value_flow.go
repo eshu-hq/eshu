@@ -15,12 +15,12 @@ import (
 // History, so the shape of these cases makes sense. The loader used to run one
 // statement that aggregated the workloads per (function, action) pair, kept the
 // pairs with exactly one, took the workload with a subscript, and matched on to
-// the cloud resources. It returned zero rows on NornicDB with no error, which
-// silently emptied every value-flow cloud sink projection. On the pinned v1.3.3
+// the cloud resources. It returned zero rows with no error, which
+// silently emptied every value-flow cloud sink projection. On the pinned
 // image the aggregation, subscript and IN predicate were all correct; what
 // emptied it was the projection: a function call in RETURN (type(), labels())
-// after a MATCH ... WITH ... MATCH chain drops every row (#6690,
-// orneryd/NornicDB#400). That pair ran here behind an opt-in with a CI gate that
+// after a MATCH ... WITH ... MATCH chain drops every row (#6690).
+// That pair ran here behind an opt-in with a CI gate that
 // expected it to fail.
 //
 // The loader now reads raw (function, action, workload) rows, does the
@@ -28,12 +28,12 @@ import (
 // UNWIND-first chain of single-hop MATCHes that also re-reads each function's
 // current workloads, so a pair whose RUNS_IN changed between the two reads is
 // dropped rather than trusted. Both statements answer correctly on
-// NornicDB v1.3.3 and on Neo4j, so they run in the default corpora, where a
-// regression on either backend fails the blocking live-conformance gate.
+// Neo4j, so they run in the default corpora, where a regression fails
+// the blocking live-conformance gate.
 //
 // The cases assert exact rows, not a minimum count. A minimum count cannot tell
 // a correct answer from one that also lets through the function that runs in two
-// workloads, and that is exactly the wrong answer an earlier NornicDB build gave
+// workloads, and that is exactly the wrong answer an earlier build gave
 // for this query.
 
 // Case names. They are constants because the guards look the cases up by name.

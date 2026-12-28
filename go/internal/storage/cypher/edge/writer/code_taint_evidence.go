@@ -324,9 +324,7 @@ func (w *CodeTaintEvidenceWriter) dispatch(ctx context.Context, stmts []sourcecy
 }
 
 // dispatchRetract routes retract statements through sequential Execute calls,
-// never ExecuteGroup. See CodeInterprocEvidenceWriter.dispatchRetract for the
-// rationale: NornicDB v1.1.9 bolt driver bug with UNWIND/MATCH/DELETE inside
-// session.ExecuteWrite / tx.Run.
+// never ExecuteGroup.
 func (w *CodeTaintEvidenceWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil

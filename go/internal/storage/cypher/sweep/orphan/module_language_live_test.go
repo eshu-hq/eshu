@@ -29,7 +29,7 @@ import (
 // map-valued UNWIND rows, and the coalesce(n.lang, '<absent>') comparison --
 // behaves on the real backend rather than only in the fixture.
 //
-// Gate: ESHU_CYPHER_BOLT_DSN must point at a NornicDB backend.
+// Gate: ESHU_CYPHER_BOLT_DSN must point at a live Neo4j backend.
 func TestLiveOrphanSweepModuleSameNameDifferentLanguages(t *testing.T) {
 	runner := openBoltTestRunner(t)
 	t.Cleanup(func() { runner.close(context.Background()) })
@@ -116,7 +116,7 @@ func TestLiveOrphanSweepModuleSameNameDifferentLanguages(t *testing.T) {
 // in process by
 // TestOrphanSweepSweepsLangLessModuleBesideConnectedEmptyLanguageOne.
 //
-// Gate: ESHU_CYPHER_BOLT_DSN must point at a NornicDB backend.
+// Gate: ESHU_CYPHER_BOLT_DSN must point at a live Neo4j backend.
 func TestLiveOrphanSweepModuleWithNoLanguageIsStillReachable(t *testing.T) {
 	runner := openBoltTestRunner(t)
 	t.Cleanup(func() { runner.close(context.Background()) })

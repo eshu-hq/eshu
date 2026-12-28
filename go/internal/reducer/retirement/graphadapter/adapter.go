@@ -246,7 +246,7 @@ func retirementGraphStatements(step string, stmts []sourcecypher.Statement) []re
 	for _, stmt := range stmts {
 		out = append(out, retirementrunner.GraphStatement{
 			Name: step, Cypher: stmt.Cypher, Parameters: stmt.Parameters,
-			Operation: string(stmt.Operation), Drain: stmt.Drain, DrainVar: stmt.DrainVar,
+			Operation: string(stmt.Operation),
 		})
 	}
 	return out
@@ -297,8 +297,6 @@ func (a Adapter) Execute(ctx context.Context, stmt retirementrunner.GraphStateme
 		Operation:  sourcecypher.Operation(stmt.Operation),
 		Cypher:     stmt.Cypher,
 		Parameters: stmt.Parameters,
-		Drain:      stmt.Drain,
-		DrainVar:   stmt.DrainVar,
 	})
 	if err != nil {
 		return sourcecypher.WrapRetryableNeo4jError(

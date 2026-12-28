@@ -19,11 +19,10 @@ backend-conformance corpus) reach the writer through this import path.
 
 ## Exported surface
 
-- `SemanticEntityWriter`, `NewSemanticEntityWriter` and the five row-shape
+- `SemanticEntityWriter`, `NewSemanticEntityWriter`, and the row-shape
   constructors (`WithParameterizedRows`, `WithBatchedProperties`,
-  `WithMergeFirstRows`, `WithCanonicalNodeRows`,
-  `WithCanonicalNodeRowsLegacyOrder`), `WithLabelScopedRetract`,
-  `WithMaxGroupRows`, `WithEntityLabelBatchSize`, `WithGenerationCheck`
+  `WithCanonicalNodeRowsLegacyOrder`), `WithMaxGroupRows`,
+  `WithEntityLabelBatchSize`, `WithGenerationCheck`
   (per-group generation fence, `writer_fence.go`)
 - `DefaultMaxGroupRows` — UNWIND row cap per grouped transaction
 - `SemanticEntityEvidenceSource` and the `RetractSemanticEntityContainment*`
@@ -68,8 +67,8 @@ superseded log covers the operator-visible exit.
   carries backend and performance evidence.
 - Retracts lead upserts in statement order so retract+upsert commits atomically
   on group-capable executors.
-- The retract Cypher is the `WHERE ... IN` shape, not UNWIND-batched
-  `MATCH ... DELETE` (which no-ops inside a NornicDB managed transaction).
+- The retract Cypher uses the `WHERE ... IN` shape for repo-wide and delta
+  file-path scoping.
 - `WrapRetryableNeo4jError` wraps every error path so transient failures
   requeue instead of dead-lettering.
 - Delta projection requires file paths (fail-closed); retract statements

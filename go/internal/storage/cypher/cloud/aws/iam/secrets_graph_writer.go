@@ -179,8 +179,7 @@ DETACH DELETE n`
 	// SECRETS_IAM_* edges whose START node is a retained endpoint
 	// (KubernetesWorkload). Normal rows are removed by the ServiceAccount
 	// DETACH DELETE below; this pass intentionally runs after node retraction so
-	// Bolt-backed NornicDB does not have to delete a relationship and then
-	// DETACH DELETE its target in one managed transaction.
+	// relationship deletion and target DETACH DELETE stay cleanly separated.
 	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Account" but the value is a scoped DELETE query with bound parameters, not a credential literal
 	secretsIAMUsesServiceAccountEdgeRetractCypher = `MATCH (:KubernetesWorkload)-[rel:SECRETS_IAM_USES_SERVICE_ACCOUNT]->()
 WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
@@ -343,8 +342,7 @@ func (w *SecretsIAMGraphWriter) RetractScope(
 		}
 	}
 	// Retracts commit one bounded entity cleanup at a time. The statements are
-	// idempotent by scope+evidence_source, and this keeps NornicDB from holding
-	// one mixed DELETE/DETACH DELETE transaction across all secrets/IAM labels.
+	// idempotent by scope+evidence_source, keeping each label's cleanup bounded.
 	return w.dispatchSequential(ctx, stmts)
 }
 

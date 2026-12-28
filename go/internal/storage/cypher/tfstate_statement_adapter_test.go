@@ -40,22 +40,20 @@ func TestTerraformStatePartsAdaptWithoutChangingStatements(t *testing.T) {
 			Operation:  wantOperation,
 			Cypher:     part.Cypher,
 			Parameters: part.Parameters,
-			Drain:      part.Drain,
-			DrainVar:   part.DrainVar,
 		}
 		if !reflect.DeepEqual(statements[i], want) {
 			t.Fatalf("statement[%d] = %#v, want %#v", i, statements[i], want)
 		}
 	}
 
-	var drainedRetract bool
+	var matchesStateRetract bool
 	for _, stmt := range statements {
-		if stmt.Operation == OperationCanonicalRetract && stmt.Drain && stmt.DrainVar == "" &&
+		if stmt.Operation == OperationCanonicalRetract &&
 			stmt.Parameters[StatementMetadataEntityLabelKey] == "MATCHES_STATE" {
-			drainedRetract = true
+			matchesStateRetract = true
 		}
 	}
-	if !drainedRetract {
-		t.Fatal("MATCHES_STATE relationship retract lost Drain=true with an empty DrainVar")
+	if !matchesStateRetract {
+		t.Fatal("MATCHES_STATE relationship retract missing from adapted statements")
 	}
 }

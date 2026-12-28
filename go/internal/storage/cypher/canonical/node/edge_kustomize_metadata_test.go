@@ -85,7 +85,7 @@ func TestKustomizeEdgePartsRebuildsEdges(t *testing.T) {
 		{UID: "overlay-persisted", Path: "overlays/legacy/kustomization.yaml", BaseRefs: []string{"../base"}},
 	}}
 	parts := KustomizeEdgeParts(context.Background(), kustomizeMaterialization(), resolver)
-	// Property write + one Drain-marked retract + one EXTENDS_BASE merge.
+	// Property write + one retract + one EXTENDS_BASE merge.
 	if len(parts) != 3 {
 		t.Fatalf("len(parts) = %d, want 3 (property + retract + merge)", len(parts))
 	}
@@ -97,9 +97,6 @@ func TestKustomizeEdgePartsRebuildsEdges(t *testing.T) {
 		case strings.Contains(parts[i].Cypher, "EXTENDS_BASE"):
 			merge = &parts[i]
 		}
-	}
-	if retract == nil || !retract.Drain {
-		t.Fatalf("no Drain-marked retract in %d parts", len(parts))
 	}
 	uids, ok := retract.Parameters["source_uids"].([]string)
 	if !ok || len(uids) != 3 {
@@ -575,9 +572,6 @@ func TestCodeCallRetractParts(t *testing.T) {
 		t.Fatalf("len(parts) = %d, want one per source label (%d)", len(parts), len(CodeCallRetractSourceLabels))
 	}
 	for _, part := range parts {
-		if !part.IsRetract || part.Drain {
-			t.Errorf("part %+v: retracts are IsRetract without Drain", part.Parameters)
-		}
 		if !strings.Contains(part.Cypher, "CALLS|REFERENCES|INSTANTIATES") {
 			t.Errorf("part cypher %q misses the rel-type disjunction", part.Cypher)
 		}

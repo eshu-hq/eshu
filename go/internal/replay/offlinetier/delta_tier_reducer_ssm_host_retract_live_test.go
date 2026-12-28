@@ -10,7 +10,7 @@
 // there is deliberately no edge-only retract writer (the conflicted-platform
 // path retracts the node with no replacement; the supersession read matches
 // edges by endpoint uid, so a surviving edge without its node can never
-// surface). This test proves that graph truth on a real NornicDB: platform
+// surface). This test proves that graph truth on a real Neo4j: platform
 // retract removes the node AND its REPORTED_WITH edge while the paired
 // application node survives, and stale app retract removes the aged node,
 // all scoped (same evidence_source, different scope_id survives).
@@ -86,13 +86,13 @@ func ssmRetractEdgeRow(appUID, platformUID string) map[string]any {
 
 // TestReducerSSMHostRetractGraphTruth proves the SSM host inventory retract
 // paths delete exactly the in-scope tombstoned nodes and their incident
-// REPORTED_WITH edges on a real NornicDB: platform retract first (the paired
+// REPORTED_WITH edges on a real Neo4j: platform retract first (the paired
 // application node must survive its platform's DETACH DELETE), then stale
 // application retract, with the out-of-scope host's full triple surviving
 // both.
 func TestReducerSSMHostRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the SSM host retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the SSM host retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

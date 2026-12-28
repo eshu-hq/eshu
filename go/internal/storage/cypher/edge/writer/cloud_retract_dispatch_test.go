@@ -5,12 +5,8 @@ package writer
 
 // No-group dispatch guards for the C-14 #4367 cloud-correlation retract fix.
 //
-// On the pinned NornicDB v1.1.11 a retract DELETE dispatched through
-// ExecuteGroup / a managed transaction under-applies even for a single
-// statement, while the identical statement run as an auto-commit transaction
-// (Execute) deletes correctly (docs/internal/nornicdb/pitfalls.md).
-// Each writer's Retract* method must therefore route through its
-// dispatchRetract helper (sequential Execute, never ExecuteGroup).
+// Each writer's Retract* method routes through its dispatchRetract helper
+// (sequential Execute, never ExecuteGroup).
 //
 // These guards use sqlSequentialRecordingExecutor (sql_retract_test.go),
 // which implements GroupExecutor and records group calls, so a

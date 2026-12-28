@@ -114,7 +114,7 @@ func TestSemanticCanonicalRetractRunsDedicatedEdgeRetractWithoutDetach(t *testin
 	t.Parallel()
 
 	executor := &recordingExecutor{}
-	writer := NewSemanticEntityWriterWithCanonicalNodeRows(executor, 0).WithLabelScopedRetract()
+	writer := NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor, 0)
 	if _, err := writer.WriteSemanticEntities(context.Background(), semantic.EntityWrite{
 		RepoIDs: []string{"repo-1"},
 	}); err != nil {
@@ -161,10 +161,9 @@ func TestSemanticContainmentWritesStampEdgeEvidenceSource(t *testing.T) {
 	}
 }
 
-// The NornicDB dispatch is plans-driven while the broad consts,
-// SemanticEntityContainmentTargetLabels(), and the endpoint constraint are
-// alternation-driven: a plan label missing from the alternation would
-// retract label-scoped but leak in broad mode.
+// The broad consts, SemanticEntityContainmentTargetLabels(), and the endpoint
+// constraint are alternation-driven: a plan label missing from the alternation
+// would leak in broad retract mode.
 func TestSemanticEntityPlanLabelsMatchSplitAlternation(t *testing.T) {
 	t.Parallel()
 

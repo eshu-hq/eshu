@@ -273,35 +273,18 @@ func semanticEntityBatchedPropertiesUpsertCypher(label string) string {
 		"SET rel.evidence_source = row.properties.evidence_source"
 }
 
-func semanticEntityMergeFirstRowsUpsertCypher(cypher string) string {
-	const unwindLine = "UNWIND $rows AS row\n"
-	const fileMatchLine = "MATCH (f:File {path: row.file_path})\n"
-	const containmentMerge = "MERGE (f)-[rel:CONTAINS]->(n)"
-
-	if !strings.HasPrefix(cypher, unwindLine+fileMatchLine) {
-		return cypher
-	}
-	rewritten := unwindLine + strings.TrimPrefix(cypher, unwindLine+fileMatchLine)
-	containmentIndex := strings.LastIndex(rewritten, containmentMerge)
-	if containmentIndex < 0 {
-		return rewritten
-	}
-	return rewritten[:containmentIndex] + fileMatchLine + rewritten[containmentIndex:]
-}
-
 func semanticEntityCanonicalNodeRowsUpsertCypher(label string, cypher string) string {
 	if !semanticEntityCanonicalNodeOwnedLabel(label) {
-		return semanticEntityMergeFirstRowsUpsertCypher(cypher)
+		return cypher
 	}
 	const fileMatchLine = "MATCH (f:File {path: row.file_path})"
 	const containmentMerge = "MERGE (f)-[rel:CONTAINS]->(n)"
 	const evidenceSourceAssignment = "n.evidence_source = row.evidence_source"
 	const relEvidenceSourceAssignment = "SET rel.evidence_source = row.evidence_source"
 
-	rewritten := semanticEntityMergeFirstRowsUpsertCypher(cypher)
 	// anchor-census: dynamic-label writer; label set bounded by TestSemanticEntityUpsertLabelsAreAnchorLabels
-	rewritten = strings.Replace(
-		rewritten,
+	rewritten := strings.Replace(
+		cypher,
 		"MERGE (n:"+label+" {uid: row.entity_id})",
 		"MATCH (n:"+label+" {uid: row.entity_id})",
 		1,

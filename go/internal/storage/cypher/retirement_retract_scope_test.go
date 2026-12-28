@@ -57,9 +57,6 @@ func TestBuildRetirementScopeNodeRetractStatements(t *testing.T) {
 		if got := stmt.Parameters["evidence_source"]; got != w.evidenceSource {
 			t.Errorf("statement %d evidence_source = %v, want %s", i, got, w.evidenceSource)
 		}
-		if !isIdempotentRetractStatement(stmt) {
-			t.Errorf("G5s statement %d must stay replay-safe:\n%s", i, stmt.Cypher)
-		}
 	}
 }
 

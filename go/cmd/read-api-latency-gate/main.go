@@ -20,8 +20,8 @@ import (
 
 func main() {
 	postgresDSN := flag.String("postgres-dsn", envOr("ESHU_POSTGRES_DSN", ""), "Postgres DSN to seed and read status/readiness routes against")
-	graphURI := flag.String("graph-uri", envOr("NEO4J_URI", "bolt://localhost:7687"), "NornicDB/Neo4j bolt URI to seed infra label nodes into")
-	graphDatabase := flag.String("graph-database", envOr("DEFAULT_DATABASE", "nornic"), "graph database name")
+	graphURI := flag.String("graph-uri", envOr("NEO4J_URI", "bolt://localhost:7687"), "Neo4j bolt URI to seed infra label nodes into")
+	graphDatabase := flag.String("graph-database", envOr("DEFAULT_DATABASE", "neo4j"), "Neo4j database name")
 	graphUsername := flag.String("graph-username", os.Getenv("NEO4J_USERNAME"), "graph username (empty for no-auth backends)")
 	graphPassword := flag.String("graph-password", os.Getenv("NEO4J_PASSWORD"), "graph password")
 	apiBaseURL := flag.String("api-base-url", envOr("READ_API_LATENCY_GATE_BASE_URL", "http://localhost:18080"), "running eshu-api satellite or eshu-core-api base URL (same read surface; flag overrides the default and the env)")

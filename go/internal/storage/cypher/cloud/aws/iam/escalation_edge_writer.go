@@ -23,8 +23,7 @@ const canonicalPhaseIAMEscalationEdge = "iam_escalation_edge"
 // endpoints are the uniform :CloudResource label and the relationship type is this
 // static token. The escalation primitive lives in an edge PROPERTY (rel.primitives),
 // never in the relationship type, so the MERGE keys on the stable
-// (principal_uid, CAN_ESCALATE_TO, target_uid) identity and stays on NornicDB's
-// relationship hot path (#805 §5.3, mirrored from RUNS_IMAGE #388).
+// (principal_uid, CAN_ESCALATE_TO, target_uid) identity (#805 §5.3).
 const iamEscalationEdgeLabel = "CAN_ESCALATE_TO"
 
 // CanonicalIAMEscalationEdgeUpsertCypher batches CAN_ESCALATE_TO edge upserts
@@ -192,13 +191,8 @@ func (w *IAMEscalationEdgeWriter) dispatch(ctx context.Context, stmts []sourcecy
 }
 
 // dispatchRetract runs retract statements sequentially through Execute,
-// never ExecuteGroup. On the pinned NornicDB v1.1.11 a DELETE dispatched
-// through a managed transaction (ExecuteGroup) under-applies even for a
-// single statement (docs/internal/nornicdb/pitfalls.md); cmd/reducer
-// wires GroupExecutor unconditionally for every graph backend including
-// NornicDB (reducerNeo4jExecutor.ExecuteGroup), so the write-path dispatch()
-// helper above is unsafe for retracts. Retract statements are idempotent and
-// independently scoped, so sequential auto-commit execution is safe.
+// never ExecuteGroup. Retract statements are idempotent and independently
+// scoped, so sequential auto-commit execution is safe.
 func (w *IAMEscalationEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	for _, stmt := range stmts {
 		if err := w.executor.Execute(ctx, stmt); err != nil {

@@ -336,7 +336,7 @@ if rg -q '^export ESHU_QUERY_PROFILE="local_full_stack"$' "${script}"; then
 	fail "query profile must honor an explicit caller override"
 fi
 for compose_case in \
-	"${repo_root}/scripts/lib/golden-corpus-readiness.sh:3" \
+	"${repo_root}/scripts/lib/golden-corpus-readiness.sh:2" \
 	"${cleanup_lib}:1" "${host_helpers_lib}:1" \
 	"${repo_root}/scripts/lib/golden-corpus-dead-code-fixtures.sh:1"; do
 	compose_owner="${compose_case%:*}"

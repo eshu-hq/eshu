@@ -112,7 +112,7 @@ func TestStructuralEdgeFamilyOrder(t *testing.T) {
 	}
 
 	// Intra-flux: every flux retract precedes every flux upsert, and every
-	// flux retract is Drain-marked for NornicDB autocommit routing (#4476).
+	// flux retract is for NornicDB autocommit routing (#4476).
 	lastRetract, firstUpsert := -1, -1
 	for i, stmt := range stmts {
 		if familyAt[i] != 1 {
@@ -121,9 +121,6 @@ func TestStructuralEdgeFamilyOrder(t *testing.T) {
 		switch stmt.Operation {
 		case OperationCanonicalRetract:
 			lastRetract = i
-			if !stmt.Drain {
-				t.Fatalf("flux retract statement %d has Drain = false, want true", i)
-			}
 		case OperationCanonicalUpsert:
 			if firstUpsert == -1 {
 				firstUpsert = i

@@ -16,14 +16,11 @@ const (
 	ec2InstanceIdentityNodeLabel      = "CloudResource:EC2InstanceIdentity"
 )
 
-// canonicalEC2InstanceIdentityUpdateCypher anchors with MERGE, not a bare
-// MATCH, for the same reason canonicalRDSPostureUpdateCypher does (issue
-// #5652: a bare-MATCH-anchored UNWIND SET can silently drop its write on the
-// pinned production NornicDB image). MERGE is safe here only because
-// WriteEC2InstanceIdentityNodes only ever MERGEs a uid that
-// sourcecypher.FilterRowsToExistingCloudResourceUIDs already confirmed exists via a
-// separate read — this writer's never-create contract — so MERGE always
-// matches and never creates.
+// canonicalEC2InstanceIdentityUpdateCypher anchors with MERGE (#5652). MERGE
+// is safe here only because WriteEC2InstanceIdentityNodes only ever MERGEs a
+// uid that sourcecypher.FilterRowsToExistingCloudResourceUIDs already
+// confirmed exists via a separate read — this writer's never-create contract —
+// so MERGE always matches and never creates.
 //
 // Every SET property here is disjoint from canonicalEC2InstanceUpsertCypher's
 // (instance_node_writer.go) SET list: ami_id, display_name, launch_template_id,
@@ -190,11 +187,9 @@ func (w *EC2InstanceIdentityNodeWriter) dispatch(ctx context.Context, stmts []so
 }
 
 // dispatchRetract runs retract statements sequentially through Execute, each
-// in its own auto-commit transaction — never ExecuteGroup. On NornicDB v1.1.11
-// a retract inside a managed transaction can under-apply even as a single
-// statement (#4367/#5128/#5146/#5152). RetractEC2InstanceIdentityNodes routes
-// through this so the retract is never batched with a sibling write via
-// ExecuteGroup.
+// in its own auto-commit transaction — never ExecuteGroup.
+// RetractEC2InstanceIdentityNodes routes through this so the retract is never
+// batched with a sibling write via ExecuteGroup.
 func (w *EC2InstanceIdentityNodeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil

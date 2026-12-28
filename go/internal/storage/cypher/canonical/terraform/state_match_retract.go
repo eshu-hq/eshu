@@ -154,7 +154,7 @@ DELETE e`
 //
 // Emitted with Drain=true and an empty DrainVar: this is a relationship
 // DELETE mixed into the terraform_state phase alongside sibling MERGE
-// upserts, the same NornicDB grouped-ExecuteWrite silent-no-op class (#4476)
+// upserts, the same the graph backend grouped-ExecuteWrite silent-no-op class (#4476)
 // the Atlantis, Flux, GitLab, and Helm structural-edge retractions already
 // guard against (canonical_atlantis_edges.go et al. -- see writer.go's
 // Statement.DrainVar doc comment for the bounded-mixed-phase-relationship-
@@ -212,7 +212,6 @@ func terraformStateResourceEdgeRetractParts(
 				generationIDKey: mat.GenerationID,
 				summaryKey:      summary,
 			},
-			Drain: true,
 		})
 	}
 	return statements

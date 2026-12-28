@@ -51,7 +51,7 @@
 // connection for the complete definition sequence while each definition keeps
 // its lock timeout; migration 062 also locks entity-name index creation.
 // ReducerGraphDrain provides a read-only view of reducer graph-domain backlog
-// for local NornicDB code-call projection; its canonical-code quiescence probe
+// for local code-call projection; its canonical-code quiescence probe
 // admits only scopes whose collector contract requires code_entities_uid (git,
 // excluding repository_ref overlays, #7133), with DescribeUncommittedCanonicalCodeScopes
 // sampling blocking scopes. Shared projection partition leases use a

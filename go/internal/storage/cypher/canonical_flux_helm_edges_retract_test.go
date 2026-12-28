@@ -34,9 +34,6 @@ func TestFluxHelmReconcilesFromRetractsHelmReleaseAnchoredEdgesBeforeMerge(t *te
 	if retract.Operation != OperationCanonicalRetract {
 		t.Fatalf("statement 0 Operation = %q, want %q", retract.Operation, OperationCanonicalRetract)
 	}
-	if !retract.Drain {
-		t.Fatal("HelmRelease-anchored retract statement has Drain = false, want true (Drain from first commit, mirroring the Kustomization-anchored retract, #4476)")
-	}
 	if !strings.Contains(retract.Cypher, "FluxHelmRelease {uid: uid}") ||
 		!strings.Contains(retract.Cypher, "[r:RECONCILES_FROM]") ||
 		!strings.Contains(retract.Cypher, "r.evidence_source = 'projector/canonical'") ||

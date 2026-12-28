@@ -140,9 +140,6 @@ func TestRunOwnedLocalHostWithLayoutAuthoritativeStartsManagedGraph(t *testing.T
 		if envValue(env, "ESHU_NEO4J_URI") != "bolt://127.0.0.1:17687" {
 			t.Fatalf("ESHU_NEO4J_URI = %q, want %q", envValue(env, "ESHU_NEO4J_URI"), "bolt://127.0.0.1:17687")
 		}
-		if name == "eshu-reducer" && envValue(env, "ESHU_REDUCER_EXPECTED_SOURCE_LOCAL_PROJECTORS") != "2" {
-			t.Fatalf("ESHU_REDUCER_EXPECTED_SOURCE_LOCAL_PROJECTORS = %q, want 2", envValue(env, "ESHU_REDUCER_EXPECTED_SOURCE_LOCAL_PROJECTORS"))
-		}
 		return &exec.Cmd{}, nil
 	}
 	WaitManagedChildren = func(ctx context.Context, children []Child, allowCleanExit string) error {

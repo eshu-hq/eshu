@@ -19,11 +19,6 @@ const (
 	// them after the first drain instead of holding start-up up.
 	deferContentSearchIndexesEnv = "ESHU_LOCAL_AUTHORITATIVE_DEFER_CONTENT_SEARCH_INDEXES"
 
-	// reducerExpectedSourceLocalProjectorsEnv tells the reducer child how many
-	// local projectors have to report before source-local work counts as
-	// drained. The owner sets it from the workspace's repo count.
-	reducerExpectedSourceLocalProjectorsEnv = "ESHU_REDUCER_EXPECTED_SOURCE_LOCAL_PROJECTORS"
-
 	// ProgressModeEnv selects the owner's own progress display. The owner reads
 	// it from its process environment; unset, or set to anything unrecognised,
 	// is read as ProgressModeAuto.

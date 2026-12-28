@@ -42,11 +42,9 @@ const (
 // relationship type is a sanitized static token derived from the observed Cloud
 // Asset Inventory relationship type and prefixed `GCP_`, so GCP relationship
 // edges stay provider-distinct from AWS edges while sharing the CloudResource
-// node substrate. Keeping that token out of the relationship MERGE property map
-// is required for NornicDB to use its relationship hot path while preserving one
-// edge per (source uid, relationship type, target uid). Two MATCHes precede the
-// MERGE so a row whose source or target node is absent produces no edge and no
-// fabricated node.
+// node substrate, preserving one edge per (source uid, relationship type,
+// target uid). Two MATCHes precede the MERGE so a row whose source or target
+// node is absent produces no edge and no fabricated node.
 const canonicalGCPCloudResourceEdgeUpsertCypherFormat = `UNWIND $rows AS row
 MATCH (source:CloudResource {uid: row.source_uid})
 MATCH (target:CloudResource {uid: row.target_uid})
@@ -74,14 +72,10 @@ DELETE rel`
 // of retractGCPCloudResourceEdgesCypher: it enumerates source CloudResource
 // uids via a `WHERE source.uid IN $source_uids` predicate instead of scanning
 // the whole :CloudResource label. `source.uid IN $source_uids` (a
-// single-clause MATCH with the IN-list predicate on the source node, not a
-// separate UNWIND + property-map MATCH) seeds the CloudResource.uid index so
-// the engine expands adjacency for only the ledger-enumerated sources instead
-// of the whole label; this depends on the NornicDB IN-list start-node index
-// seed fix (orneryd/NornicDB#258) and measured ~300s/timeout on the prior
-// UNWIND-based shape. The single-clause form also binds the relationship
-// correctly, unlike a two-clause `MATCH (source) MATCH ()-[rel]->()` split
-// (orneryd/NornicDB#257). A bare `[rel]` is safe and required here: GCP's
+// single-clause MATCH with the IN-list predicate on the source node) seeds the
+// CloudResource.uid index so the engine expands adjacency for only the
+// ledger-enumerated sources instead of the whole label. A bare `[rel]` is safe
+// and required here: GCP's
 // Cloud Asset Inventory relationship vocabulary is open
 // (canonicalGCPRelationshipCypherType accepts any charset-safe token), so
 // enumerating relationship types would require an ever-growing allowlist; the
@@ -303,8 +297,8 @@ func (w *GCPCloudResourceEdgeWriter) dispatch(ctx context.Context, stmts []sourc
 }
 
 // dispatchRetract routes anchored-retract statements through sequential
-// Execute calls, never ExecuteGroup, for the same NornicDB bolt-driver reason
-// documented on CloudResourceEdgeWriter.dispatchRetract.
+// Execute calls, never ExecuteGroup, mirroring
+// CloudResourceEdgeWriter.dispatchRetract.
 func (w *GCPCloudResourceEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil

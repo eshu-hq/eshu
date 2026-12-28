@@ -188,9 +188,8 @@ func (e liveExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatem
 	return e.Execute(ctx, cypher.Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
 }
 
-// Run executes a read query and returns its rows, satisfying
-// cypher.OrphanSweepReader so liveExecutor can double as EdgeWriter.Reader for
-// the shell-exec orphan-cleanup retract's S1/S2 anti-join reads.
+// Run executes a read query and returns its rows for orphan-sweep and live
+// verification readers.
 func (e liveExecutor) Run(ctx context.Context, cypherText string, params map[string]any) ([]map[string]any, error) {
 	session := e.driver.NewSession(ctx, e.sessionConfig(neo4jdriver.AccessModeRead))
 	defer func() { _ = session.Close(ctx) }()

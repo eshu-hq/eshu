@@ -7,9 +7,9 @@
 // reads (candidates and connected keys) and applying only key-anchored
 // writes for the exact key sets the anti-join produced.
 //
-// The store never relies on a relationship-existence predicate: every such
-// predicate is mis-evaluated on the pinned NornicDB backends. See
-// docs/internal/nornicdb/pitfalls.md and store.go.
+// The store computes orphan status via a Go-side anti-join over explicit
+// candidate and connected-key reads rather than an inline relationship-
+// existence predicate. See store.go.
 //
 // This is a Pattern-B leaf: it imports the parent cypher package for the
 // Executor and Statement types (edge/writer precedent). The parent and

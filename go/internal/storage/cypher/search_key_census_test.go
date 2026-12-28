@@ -443,10 +443,10 @@ func (s *censusScanner) scan() (findings []censusFinding, keyedWrites int) {
 }
 
 // censusMinKeyedWrites is the floor on keyed statements the production scan
-// must find: five canonical entity templates, three Terraform state upserts,
+// must find: three canonical entity templates, three Terraform state upserts,
 // and the CloudResource and EC2 instance upserts. Fewer means the census
 // stopped reading them and a clean result would be vacuous.
-const censusMinKeyedWrites = 10
+const censusMinKeyedWrites = 8
 
 // TestInfraSearchKeyCensus fails when a production statement sets a searched
 // field on an infra search label without the shared key clause.

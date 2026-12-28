@@ -29,8 +29,6 @@ NornicDB (secondary backend, local embedded development only):
   it.
 - Read the relevant upstream NornicDB pkg/cypher/ and pkg/storage/ source for the production
   query shape.
-- Check [NornicDB Pitfalls](../nornicdb/pitfalls.md) and
-  [NornicDB Tuning](../nornicdb/tuning.md).
 
 For both backends, prove any unfamiliar query pattern against the pinned binary
 before designing production code around it. Record the backend version or
@@ -174,14 +172,12 @@ A query handler may branch on an explicit backend value only with a fail-safe de
 | --- | --- | --- |
 | Cypher feature support | Cypher manual for pinned major | `pkg/cypher/*.go` in NornicDB-New |
 | Storage/constraint behavior | Operations manual | `pkg/storage/*.go` in NornicDB-New |
-| Known traps | Neo4j changelog | [NornicDB Pitfalls](../nornicdb/pitfalls.md) |
-| Runtime knobs | Neo4j config reference | [NornicDB Tuning](../nornicdb/tuning.md) |
+| Known traps | Neo4j changelog | Upstream NornicDB source (`pkg/cypher/*.go`); the backend traps notes are retired |
+| Runtime knobs | Neo4j config reference | Backend env reference; the NornicDB tuning notes are retired |
 | Version pinning | `NEO4J_IMAGE` | `NORNICDB_IMAGE` |
 
 ## Related Docs
 
-- [NornicDB Pitfalls](../nornicdb/pitfalls.md)
-- [NornicDB Tuning](../nornicdb/tuning.md)
 - [Local Testing](../../public/reference/local-testing.md)
 - [Telemetry Overview](../../public/reference/telemetry/index.md)
 - [Graph Backend Operations](../../public/reference/graph-backend-operations.md)

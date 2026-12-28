@@ -320,7 +320,7 @@ func buildReducerServiceWithLSNReader(
 			"domains", reducerDomainStrings(claimDomains),
 		)
 	}
-	workQueue, err := configureReducerQueue(database, retryCfg, claimDomains, projectorDrainGate, getenv, graphBackend, clk, instruments, logger)
+	workQueue, err := configureReducerQueue(database, retryCfg, claimDomains, getenv, clk, instruments, logger)
 	if err != nil {
 		return reducer.Service{}, err
 	}
@@ -574,10 +574,8 @@ func buildReducerServiceWithLSNReader(
 	}
 	serviceExecutor := leaseExpiryBarrier.wrapReducer(executor)
 
-	// graphReader already satisfies OrphanSweepReader (readport.GraphQuery.Run has
-	// the same shape) and is the same read port graphOrphanSweepRunnerFor uses.
 	edgeWriter := newSharedProjectionEdgeWriter(neo4jExec, neo4jBatchSize(getenv),
-		instruments, logger, graphReader, codeCallEdgeBatchSize, codeCallEdgeGroupBatchSize,
+		instruments, logger, codeCallEdgeBatchSize, codeCallEdgeGroupBatchSize,
 		inheritanceEdgeGroupBatchSize, sqlRelationshipEdgeGroupBatchSize)
 	edgeWriter.RepoDependencyRetractStatementTiming = repoDependencyRetractStatementTiming
 

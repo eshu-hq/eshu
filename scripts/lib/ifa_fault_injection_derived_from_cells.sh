@@ -24,7 +24,7 @@
 # (baseline_derived_from,
 # killworker_derived_from,
 # failgraphwrite_derived_from) against a live Postgres +
-# NornicDB stack. The cells rely on the driver's strict mode and globals
+# Neo4j stack. The cells rely on the driver's strict mode and globals
 # (bin_dir, tagged_bin_dir, log_dir, work_dir, use_compose, compose_file,
 # FAULT_COMPOSE_PROJECT, ESHU_POSTGRES_DSN, CLAIMED_ROW_WAIT_TIMEOUT,
 # drive_workers, wall_times, bg_pids, log, die, plus the fresh_stack /
