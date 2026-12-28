@@ -356,7 +356,7 @@ func (b *builder) addGitOpsApplication(env facts.Envelope) error {
 	if err != nil {
 		return err
 	}
-	extras := objects.ExtractGitOpsExtras(env, app)
+	extras := objects.ExtractGitOpsExtras(app)
 	uid, kept := b.putNode(env, gitOpsApplicationLabel, common{app.ObjectID, app.ClusterID, app.Namespace, app.Name, app.UID}, map[string]any{
 		"controller_kind": optional(app.ControllerKind),
 		// Fail closed: a URL that may still carry a credential is dropped.

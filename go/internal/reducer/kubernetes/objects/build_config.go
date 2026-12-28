@@ -134,8 +134,8 @@ func buildPV(env facts.Envelope) (built, error) {
 	return b, nil
 }
 
-// GitOpsExtras holds the credential-stripped, allowlisted transitional
-// multi-source and destination fields extracted from a decoded
+// GitOpsExtras holds the credential-stripped, allowlisted multi-source
+// and destination fields extracted from a decoded
 // kubernetes_live.gitops_application fact.
 type GitOpsExtras struct {
 	DestinationServer    string
@@ -184,12 +184,12 @@ func IsInClusterDestinationServer(raw string) bool {
 
 // ExtractGitOpsExtras extracts credential-stripped multi-source repository
 // URLs, sanitized allowlisted source metadata, and destination cluster
-// identity from env after schemadecode.DecodeKubernetesLiveGitOpsApplication
-// has validated the fact envelope.
-func ExtractGitOpsExtras(env facts.Envelope, app kuberneteslivev1.GitOpsApplication) GitOpsExtras {
+// identity from a GitOps application decoded by
+// schemadecode.DecodeKubernetesLiveGitOpsApplication.
+func ExtractGitOpsExtras(app kuberneteslivev1.GitOpsApplication) GitOpsExtras {
 	destServer := StripURLCredentials(deref(app.DestinationServer))
-	destName := payloadTrimmedString(env.Payload, "destination_name")
-	destClusterID := payloadTrimmedString(env.Payload, "destination_cluster_id")
+	destName := deref(app.DestinationName)
+	destClusterID := deref(app.DestinationClusterID)
 	if destClusterID == "" && (IsInClusterDestinationServer(destServer) || strings.EqualFold(destName, "in-cluster")) {
 		destClusterID = deref(app.ClusterID)
 	}
@@ -200,15 +200,20 @@ func ExtractGitOpsExtras(env facts.Envelope, app kuberneteslivev1.GitOpsApplicat
 	}
 
 	var sources []map[string]any
-	for _, rawSource := range payloadObjectSlice(env.Payload, "sources") {
+	for _, source := range app.Sources {
 		clean := map[string]any{}
-		if repo := StripURLCredentials(payloadTrimmedString(rawSource, "repo_url")); repo != "" {
+		if repo := StripURLCredentials(source.RepoURL); repo != "" {
 			clean["repo_url"] = repo
 			repoURLs = append(repoURLs, repo)
 		}
-		for _, key := range []string{"path", "chart", "target_revision", "ref"} {
-			if value := payloadTrimmedString(rawSource, key); value != "" {
-				clean[key] = value
+		for _, field := range []struct{ key, value string }{
+			{"path", source.Path},
+			{"chart", source.Chart},
+			{"target_revision", source.TargetRevision},
+			{"ref", source.Ref},
+		} {
+			if value := strings.TrimSpace(field.value); value != "" {
+				clean[field.key] = value
 			}
 		}
 		if len(clean) > 0 {
@@ -216,7 +221,7 @@ func ExtractGitOpsExtras(env facts.Envelope, app kuberneteslivev1.GitOpsApplicat
 		}
 	}
 
-	for _, rawURL := range payloadStringSlice(env.Payload, "source_repo_urls") {
+	for _, rawURL := range app.SourceRepoURLs {
 		if repo := StripURLCredentials(rawURL); repo != "" {
 			repoURLs = append(repoURLs, repo)
 		}
@@ -231,63 +236,12 @@ func ExtractGitOpsExtras(env facts.Envelope, app kuberneteslivev1.GitOpsApplicat
 	}
 }
 
-func payloadTrimmedString(payload map[string]any, key string) string {
-	if len(payload) == 0 {
-		return ""
-	}
-	value, ok := payload[key].(string)
-	if !ok {
-		return ""
-	}
-	return strings.TrimSpace(value)
-}
-
-func payloadStringSlice(payload map[string]any, key string) []string {
-	if len(payload) == 0 {
-		return nil
-	}
-	switch values := payload[key].(type) {
-	case []string:
-		return values
-	case []any:
-		out := make([]string, 0, len(values))
-		for _, item := range values {
-			if text, ok := item.(string); ok {
-				out = append(out, text)
-			}
-		}
-		return out
-	default:
-		return nil
-	}
-}
-
-func payloadObjectSlice(payload map[string]any, key string) []map[string]any {
-	if len(payload) == 0 {
-		return nil
-	}
-	switch values := payload[key].(type) {
-	case []map[string]any:
-		return values
-	case []any:
-		out := make([]map[string]any, 0, len(values))
-		for _, item := range values {
-			if obj, ok := item.(map[string]any); ok {
-				out = append(out, obj)
-			}
-		}
-		return out
-	default:
-		return nil
-	}
-}
-
 func buildGitOpsApplication(env facts.Envelope) (built, error) {
 	app, err := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
 	if err != nil {
 		return built{}, err
 	}
-	extras := ExtractGitOpsExtras(env, app)
+	extras := ExtractGitOpsExtras(app)
 	b := base(env, kindFromGVR(deref(app.GroupVersionResource), "GitOpsApplication"), header{
 		objectID: app.ObjectID, cluster: app.ClusterID, namespace: app.Namespace, name: app.Name,
 		uid: app.UID, gvr: app.GroupVersionResource, labels: app.Labels,

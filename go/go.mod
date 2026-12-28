@@ -12,9 +12,9 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/crewjam/saml v0.6.5
 	github.com/eshu-hq/eshu-sdk/collector v0.4.1
-	github.com/eshu-hq/eshu-sdk/factschema v0.2.0
+	github.com/eshu-hq/eshu-sdk/factschema v0.3.0
 	github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0
-	github.com/eshu-hq/eshu-sdk/runtimecontract v0.3.1
+	github.com/eshu-hq/eshu-sdk/runtimecontract v0.4.0
 	github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0
 	github.com/eshu-hq/eshu-sdk/wirecontract v0.3.0
 	github.com/eshu-hq/eshu-workflow v0.2.0

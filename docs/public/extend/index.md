@@ -45,19 +45,19 @@ directives and no dependency on `github.com/eshu-hq/eshu/go/internal/...`:
 | Module path | Published GA tag | Purpose | Wire / schema line |
 | --- | --- | --- | --- |
 | `github.com/eshu-hq/eshu-sdk/collector` | `collector/v0.3.0` | Collector types, redaction helpers, validator, conformance harness | `collector-sdk/v1alpha1` (default); `v1alpha2`/`v1alpha3` opt-in |
-| `github.com/eshu-hq/eshu-sdk/factschema` | `factschema/v0.2.0` | Versioned fact envelopes, typed decoders, package identity normalization, payload schemas | Payload schema major `1` |
-| `github.com/eshu-hq/eshu-sdk/runtimecontract` | `runtimecontract/v0.1.0` | Shared runtime health, status, and lifecycle contract types | Runtime contract `v1` |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `factschema/v0.3.0` | Versioned fact envelopes, typed decoders, package identity normalization, payload schemas | Payload schema major `1` |
+| `github.com/eshu-hq/eshu-sdk/runtimecontract` | `runtimecontract/v0.4.0` | Shared runtime health, status, and lifecycle contract types | Runtime contract `v1` |
 | `github.com/eshu-hq/eshu-sdk/wirecontract` | `wirecontract/v0.2.0` | Thin-client wire shapes and HTTP envelope helpers (`wirecontract/httpwire`, envelopes, profiles, MCP tools, client env registry) | Client wire contract `v1` (`application/eshu.envelope+json`) |
 | `github.com/eshu-hq/eshu-sdk/apicontract` | `apicontract/v0.1.1` (deprecated) | Deprecated in favor of `github.com/eshu-hq/eshu-sdk/wirecontract/httpwire` | `application/eshu.envelope+json` |
 
 ```bash
 go get github.com/eshu-hq/eshu-sdk/collector@v0.3.0
-go get github.com/eshu-hq/eshu-sdk/factschema@v0.2.0
+go get github.com/eshu-hq/eshu-sdk/factschema@v0.3.0
 ```
 
 Pin exact versions in `go.mod` rather than `@latest`. Core `eshu` (`go/go.mod`)
-pins the four active GA modules (`collector/v0.3.0`, `factschema/v0.2.0`,
-`runtimecontract/v0.1.0`, and `wirecontract/v0.2.0`) directly and does not
+pins the four active GA modules (`collector/v0.3.0`, `factschema/v0.3.0`,
+`runtimecontract/v0.4.0`, and `wirecontract/v0.2.0`) directly and does not
 import the deprecated `apicontract` module. All new external collectors,
 satellites, and clients should target these GA tags.
 
@@ -92,7 +92,7 @@ collectors on legacy paths.
 
 ### Choosing A Pin For New Or Migrated Collectors
 
-1. Pin `github.com/eshu-hq/eshu-sdk/collector` (`collector/v0.3.0`) and `github.com/eshu-hq/eshu-sdk/factschema` (`factschema/v0.2.0`).
+1. Pin `github.com/eshu-hq/eshu-sdk/collector` (`collector/v0.3.0`) and `github.com/eshu-hq/eshu-sdk/factschema` (`factschema/v0.3.0`).
 2. Declare `payloadSchemaRef` for every emitted fact reusing a core payload shape and run `conformance.Run` with `Request.PayloadSchemas` ([Community Extension Authoring](community-extension-authoring.md#validate-payload-shape-against-pinned-fact-schemas)).
 3. Set `spec.compatibleCore: ">=0.0.5 <0.2.0"` in `manifest.yaml` and re-run conformance in CI before bumping pins.
 

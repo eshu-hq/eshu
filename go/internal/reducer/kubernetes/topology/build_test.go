@@ -5,11 +5,16 @@ package topology
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	kuberneteslivev1 "github.com/eshu-hq/eshu-sdk/factschema/kuberneteslive/v1"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
 
 var testObserved = time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
@@ -277,6 +282,62 @@ func TestBuildNodeRowsAreMetadataOnlyAndCredentialFree(t *testing.T) {
 	}
 	if got := snapshot.Nodes[nodeLabel][0]["instance_id"]; got != "i-0abc123" {
 		t.Fatalf("instance_id = %v, want i-0abc123", got)
+	}
+}
+
+// TestBuildGitOpsApplicationFromFactschemaRoundTrip proves the typed
+// multi-source and destination fields survive a real factschema
+// Encode -> schemadecode Decode round-trip and land on the topology row
+// through objects.ExtractGitOpsExtras.
+func TestBuildGitOpsApplicationFromFactschemaRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	clusterID := "c1"
+	namespace := "payments"
+	name := "payments-api"
+	gvr := argoApplicationsGVR
+	repoURL := "https://tok:pass@github.com/acme/values.git?private_token=x"
+	destServer := "https://12345.gr7.us-east-1.eks.amazonaws.com"
+	destName := "spoke-prod"
+	destClusterID := "spoke-a"
+	want := kuberneteslivev1.GitOpsApplication{
+		ObjectID:             "app-rt",
+		ClusterID:            &clusterID,
+		Namespace:            &namespace,
+		Name:                 &name,
+		GroupVersionResource: &gvr,
+		RepoURL:              &repoURL,
+		DestinationServer:    &destServer,
+		DestinationName:      &destName,
+		DestinationClusterID: &destClusterID,
+		Sources: []kuberneteslivev1.GitOpsSource{
+			{RepoURL: "https://user:pw@github.com/acme/charts.git#frag", Path: "charts/api", Chart: "api", TargetRevision: "1.2.3", Ref: "values"},
+		},
+		SourceRepoURLs: []string{"https://github.com/acme/extra.git?token=drop"},
+	}
+	payload, err := factschema.EncodeKubernetesLiveGitOpsApplication(want)
+	if err != nil {
+		t.Fatalf("EncodeKubernetesLiveGitOpsApplication: %v", err)
+	}
+	env := envelope(t, cloud.KubernetesGitOpsApplicationFactKind, "f-app-rt", payload)
+	decoded, err := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
+	if err != nil {
+		t.Fatalf("DecodeKubernetesLiveGitOpsApplication: %v", err)
+	}
+	if !reflect.DeepEqual(decoded, want) {
+		t.Fatalf("decoded = %#v, want round-trip %#v", decoded, want)
+	}
+
+	apps := build(t, env).Nodes[gitOpsApplicationLabel]
+	if len(apps) != 1 {
+		t.Fatalf("apps = %v, want one row", apps)
+	}
+	if got := apps[0]["destination_cluster_id"]; got != "spoke-a" {
+		t.Fatalf("destination_cluster_id = %v, want spoke-a", got)
+	}
+	wantURLs := []string{"https://github.com/acme/charts.git", "https://github.com/acme/extra.git", "https://github.com/acme/values.git"}
+	if got := rowStrings(apps[0], "source_repo_urls"); !reflect.DeepEqual(got, wantURLs) {
+		t.Fatalf("source_repo_urls = %v, want %v", got, wantURLs)
 	}
 }
 
