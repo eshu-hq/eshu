@@ -235,27 +235,27 @@ func extractEntities(envelopes []facts.Envelope, repoID, repoPath string) []Enti
 			continue
 		}
 
-		// Module and Parameter have dedicated write phases (F and G) that use
-		// different MERGE keys ((name, lang) for Module, a composite key for
-		// Parameter). Writing them through the generic entity phase (E) which
-		// MERGEs by uid would violate their uniqueness constraints.
+		// Module and Parameter have dedicated write phases (F and G) with
+		// different MERGE keys ((name, lang), a composite key); the generic
+		// uid-MERGE phase (E) would violate their uniqueness constraints.
 		if label == "Module" || label == "Parameter" {
 			continue
 		}
-		// Plain Variable rows remain in the content store/search surface. The
-		// reducer-owned semantic entity path writes the much smaller graph
-		// subset for module attributes and TSX component assertions.
+		// Plain Variable rows stay in the content store/search surface; the
+		// reducer-owned semantic path writes the smaller graph subset.
 		if label == "Variable" {
 			continue
 		}
-
 		entityName, _ := decode.PayloadString(p, "entity_name")
 		relativePath, _ := decode.PayloadString(p, "relative_path")
 		if relativePath == "" {
 			relativePath, _ = decode.PayloadString(p, "path")
 		}
-		if (label == "CrossplaneXRD" || label == "CrossplaneComposition") && crossplanepath.IsExcludedPath(relativePath) {
-			continue
+		if crossplanepath.IsExcludedPath(relativePath) {
+			switch label {
+			case "CrossplaneXRD", "CrossplaneComposition":
+				continue
+			}
 		}
 		startLine, _ := decode.PayloadInt(p, "start_line")
 		endLine, _ := decode.PayloadInt(p, "end_line")

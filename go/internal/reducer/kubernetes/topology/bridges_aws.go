@@ -117,8 +117,10 @@ func resolveAWSBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Sn
 			return nil, lookupError("aws resources by arn", err)
 		}
 		for _, env := range envelopes {
-			if c, _, ok := decodeAWSCandidate(env); ok && c.arn != "" {
-				byARN[c.arn] = append(byARN[c.arn], c)
+			if c, _, ok := decodeAWSCandidate(env); ok {
+				if c.arn != "" {
+					byARN[c.arn] = append(byARN[c.arn], c)
+				}
 			}
 		}
 	}

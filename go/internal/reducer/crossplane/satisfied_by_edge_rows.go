@@ -237,16 +237,12 @@ func ExtractCrossplaneSatisfiedByEdgeRows(
 		}
 	}
 
-	if (len(claims) == 0 && len(compositions) == 0) || (len(xrdsByKey) == 0 && len(xrdsByCompositeKey) == 0) {
-		return nil, tally, nil
-	}
-
 	type edgeKey struct {
 		relType string
 		claim   string
 		xrd     string
 	}
-	seen := make(map[edgeKey]struct{}, len(claims)+len(compositions))
+	seen := make(map[edgeKey]struct{})
 	rows := make([]map[string]any, 0, len(claims)+len(compositions))
 
 	for _, claim := range claims {
