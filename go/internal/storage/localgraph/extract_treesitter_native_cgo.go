@@ -249,11 +249,15 @@ func (e *tsExtractor) extractCSharpCall(n *tree_sitter.Node, className, callerUI
 	case "identifier":
 		e.addCall(callerUID, className, "", e.text(fn), line)
 	case "member_access_expression":
-		name := e.text(fn.ChildByFieldName("name"))
+		name := e.extractCSharpMemberName(fn.ChildByFieldName("name"))
 		expr := e.text(fn.ChildByFieldName("expression"))
 		if idx := strings.LastIndex(expr, "."); idx >= 0 {
 			expr = expr[idx+1:]
 		}
+		e.addCall(callerUID, className, expr, name, line)
+	case "member_binding_expression":
+		name := e.extractCSharpMemberName(fn.ChildByFieldName("name"))
+		expr := e.extractCSharpConditionalReceiver(n)
 		e.addCall(callerUID, className, expr, name, line)
 	case "generic_name":
 		if id := tsFindFirstChildByKinds(fn, "identifier"); id != nil {
@@ -262,7 +266,58 @@ func (e *tsExtractor) extractCSharpCall(n *tree_sitter.Node, className, callerUI
 	}
 }
 
+func (e *tsExtractor) extractCSharpConditionalReceiver(n *tree_sitter.Node) string {
+	for cur := n; cur != nil; cur = cur.Parent() {
+		p := cur.Parent()
+		if p == nil || p.Kind() != "conditional_access_expression" {
+			continue
+		}
+		cond := p.ChildByFieldName("condition")
+		if cond != nil && cur.StartByte() == cond.StartByte() && cur.EndByte() == cond.EndByte() {
+			continue
+		}
+		expr := strings.TrimSpace(e.text(cond))
+		if idx := strings.LastIndex(expr, "."); idx >= 0 {
+			expr = expr[idx+1:]
+		}
+		expr = strings.TrimRight(strings.TrimSpace(expr), "?!")
+		if expr != "" {
+			return expr
+		}
+		return "*"
+	}
+	return "*"
+}
+
+func (e *tsExtractor) extractCSharpMemberName(n *tree_sitter.Node) string {
+	if n == nil {
+		return ""
+	}
+	if n.Kind() == "generic_name" {
+		if id := tsFindFirstChildByKinds(n, "identifier"); id != nil {
+			return e.text(id)
+		}
+	}
+	return e.text(n)
+}
+
+type pendingSwiftExtension struct {
+	typeName string
+	baseText string
+	line     int
+}
+
 func (e *tsExtractor) walkSwift(n *tree_sitter.Node, className, callerUID string) {
+	var pending []pendingSwiftExtension
+	e.walkSwiftNode(n, className, callerUID, &pending)
+	for _, ext := range pending {
+		if uid := e.findUniqueSameFileTypeUID(ext.typeName); uid != "" {
+			e.addInherits(uid, ext.baseText, ext.line)
+		}
+	}
+}
+
+func (e *tsExtractor) walkSwiftNode(n *tree_sitter.Node, className, callerUID string, pending *[]pendingSwiftExtension) {
 	if n == nil {
 		return
 	}
@@ -272,7 +327,7 @@ func (e *tsExtractor) walkSwift(n *tree_sitter.Node, className, callerUID string
 		e.addImport(raw, "", tsStartLine(n))
 		return
 	case "class_declaration", "protocol_declaration":
-		e.extractSwiftType(n)
+		e.extractSwiftType(n, pending)
 		return
 	case "typealias_declaration":
 		if nameNode := n.ChildByFieldName("name"); nameNode != nil {
@@ -280,18 +335,54 @@ func (e *tsExtractor) walkSwift(n *tree_sitter.Node, className, callerUID string
 		}
 		return
 	case "function_declaration", "protocol_function_declaration", "init_declaration":
-		e.extractSwiftFunc(n, className, callerUID)
+		e.extractSwiftFunc(n, className, callerUID, pending)
 		return
 	case "call_expression":
 		e.extractSwiftCall(n, className, callerUID)
 	}
 
 	for i := uint(0); i < n.ChildCount(); i++ {
-		e.walkSwift(n.Child(i), className, callerUID)
+		e.walkSwiftNode(n.Child(i), className, callerUID, pending)
 	}
 }
 
-func (e *tsExtractor) extractSwiftType(n *tree_sitter.Node) {
+func hasSwiftDeclarationKeyword(n *tree_sitter.Node, kw string) bool {
+	if n == nil {
+		return false
+	}
+	for i := uint(0); i < n.ChildCount(); i++ {
+		ch := n.Child(i)
+		if ch == nil {
+			continue
+		}
+		if ch.Kind() == "class_body" || ch.Kind() == "enum_class_body" {
+			break
+		}
+		if !ch.IsNamed() && ch.Kind() == kw {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *tsExtractor) findUniqueSameFileTypeUID(name string) string {
+	var found string
+	for _, node := range e.out.Nodes {
+		if node.Name != name {
+			continue
+		}
+		switch node.Kind {
+		case "class", "struct", "interface", "type":
+			if found != "" {
+				return ""
+			}
+			found = node.UID
+		}
+	}
+	return found
+}
+
+func (e *tsExtractor) extractSwiftType(n *tree_sitter.Node, pending *[]pendingSwiftExtension) {
 	nameNode := n.ChildByFieldName("name")
 	if nameNode == nil {
 		nameNode = tsFindFirstChildByKinds(n, "type_identifier", "user_type", "simple_identifier")
@@ -300,14 +391,29 @@ func (e *tsExtractor) extractSwiftType(n *tree_sitter.Node) {
 	if name == "" {
 		return
 	}
+	if n.Kind() == "class_declaration" && hasSwiftDeclarationKeyword(n, "extension") {
+		for i := uint(0); i < n.ChildCount(); i++ {
+			ch := n.Child(i)
+			if ch != nil && ch.Kind() == "inheritance_specifier" {
+				*pending = append(*pending, pendingSwiftExtension{
+					typeName: name,
+					baseText: e.text(ch),
+					line:     tsStartLine(ch),
+				})
+			}
+		}
+		if body := n.ChildByFieldName("body"); body != nil {
+			e.walkSwiftNode(body, name, "", pending)
+		}
+		return
+	}
 	kind := "class"
-	head := e.signature(n, "")
 	switch {
 	case n.Kind() == "protocol_declaration":
 		kind = "interface"
-	case strings.Contains(head, "struct "):
+	case hasSwiftDeclarationKeyword(n, "struct"):
 		kind = "struct"
-	case strings.Contains(head, "enum "):
+	case hasSwiftDeclarationKeyword(n, "enum"):
 		kind = "type"
 	}
 	mods := tsFindFirstChildByKinds(n, "modifiers")
@@ -318,19 +424,16 @@ func (e *tsExtractor) extractSwiftType(n *tree_sitter.Node) {
 
 	for i := uint(0); i < n.ChildCount(); i++ {
 		ch := n.Child(i)
-		if ch == nil {
-			continue
-		}
-		if ch.Kind() == "inheritance_specifier" {
+		if ch != nil && ch.Kind() == "inheritance_specifier" {
 			e.addInherits(uid, e.text(ch), tsStartLine(ch))
 		}
 	}
 	if body := n.ChildByFieldName("body"); body != nil {
-		e.walkSwift(body, name, "")
+		e.walkSwiftNode(body, name, "", pending)
 	}
 }
 
-func (e *tsExtractor) extractSwiftFunc(n *tree_sitter.Node, className, callerUID string) {
+func (e *tsExtractor) extractSwiftFunc(n *tree_sitter.Node, className, callerUID string, pending *[]pendingSwiftExtension) {
 	name := "init"
 	if n.Kind() != "init_declaration" {
 		nameNode := n.ChildByFieldName("name")
@@ -354,7 +457,7 @@ func (e *tsExtractor) extractSwiftFunc(n *tree_sitter.Node, className, callerUID
 	decs := e.collectChildKindsText(mods, "attribute")
 	uid := e.addNode(n, name, kind, recv, exported, false, decs)
 	if body := n.ChildByFieldName("body"); body != nil {
-		e.walkSwift(body, className, uid)
+		e.walkSwiftNode(body, className, uid, pending)
 	}
 }
 
@@ -374,7 +477,7 @@ func (e *tsExtractor) extractSwiftCall(n *tree_sitter.Node, className, callerUID
 		parts := strings.Split(e.text(fn), ".")
 		if len(parts) >= 2 {
 			method := strings.TrimSpace(parts[len(parts)-1])
-			qual := strings.TrimSpace(parts[len(parts)-2])
+			qual := strings.TrimRight(strings.TrimSpace(parts[len(parts)-2]), "?!")
 			e.addCall(callerUID, className, qual, method, line)
 		}
 	}

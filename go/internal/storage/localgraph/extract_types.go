@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"path"
+	"regexp"
 	"strings"
 )
 
@@ -111,6 +112,7 @@ func qualifiedSymbolName(modulePath, receiver, name string) string {
 }
 
 func extractFileContent(relPath, contentHash, language, extractor string, src []byte) extractedFile {
+	language = detectHeaderLanguage(relPath, language, src)
 	modulePath := relativeModulePath(relPath)
 	base := extractedFile{
 		Path:        relPath,
@@ -163,4 +165,89 @@ func dedupRawRefs(refs []extractedRawRef) []extractedRawRef {
 		out = append(out, r)
 	}
 	return out
+}
+
+var (
+	reCppStdInclude = regexp.MustCompile(`^\s*#\s*include\s*<([a-z_]+)>`)
+	reCppNamespace  = regexp.MustCompile(`\b(?:using\s+namespace\b|namespace\s+(?:[A-Za-z_][A-Za-z0-9_]*|\{|::))`)
+	reCppTemplate   = regexp.MustCompile(`\btemplate\s*<`)
+	reCppClassDecl  = regexp.MustCompile(`(?:^|[;{}:])\s*(?:friend\s+)?class\s+(?:[A-Za-z_][A-Za-z0-9_]*|\[\[)|\benum\s+(?:class|struct)\b`)
+	reCppScopeRes   = regexp.MustCompile(`\b[A-Za-z_][A-Za-z0-9_]*\s*::\s*~?[A-Za-z_][A-Za-z0-9_]*`)
+	reCppAccessSpec = regexp.MustCompile(`(?:^|[;{}])\s*(?:public|private|protected)\s*:`)
+	reCppKeyword    = regexp.MustCompile(`\b(?:constexpr|nullptr|noexcept|typename|virtual|explicit|mutable|decltype|static_cast|dynamic_cast|reinterpret_cast|const_cast)\b`)
+	// Only match C++ operator overload syntax that is grammatically impossible
+	// in C so pure-C headers using `operator` as an identifier never false-positive.
+	reCppOperator = regexp.MustCompile(`\boperator\s*(?:\[\s*\]\s*\(|<=>|->\*|(?:new|delete)\s*\[\s*\]\s*\()`)
+)
+
+var cppStdHeaders = map[string]struct{}{
+	"algorithm":     {},
+	"array":         {},
+	"atomic":        {},
+	"chrono":        {},
+	"cstdint":       {},
+	"cstdio":        {},
+	"cstdlib":       {},
+	"cstring":       {},
+	"deque":         {},
+	"filesystem":    {},
+	"fstream":       {},
+	"functional":    {},
+	"iostream":      {},
+	"list":          {},
+	"map":           {},
+	"memory":        {},
+	"mutex":         {},
+	"optional":      {},
+	"queue":         {},
+	"set":           {},
+	"span":          {},
+	"sstream":       {},
+	"stack":         {},
+	"stdexcept":     {},
+	"string":        {},
+	"string_view":   {},
+	"thread":        {},
+	"tuple":         {},
+	"type_traits":   {},
+	"unordered_map": {},
+	"unordered_set": {},
+	"utility":       {},
+	"variant":       {},
+	"vector":        {},
+}
+
+// detectHeaderLanguage upgrades C-classified `.h` headers to `"cpp"` when their
+// non-comment, non-string contents contain genuine C++ syntax or standard C++
+// library includes. Pure C headers with `#ifdef __cplusplus` / `extern "C"`
+// compatibility guards remain `"c"`.
+func detectHeaderLanguage(relPath, language string, src []byte) string {
+	if language != "c" || !strings.EqualFold(path.Ext(relPath), ".h") {
+		return language
+	}
+	cleanLines := stripCommentsAndStrings(src, "cpp")
+	for _, line := range cleanLines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "#") {
+			if m := reCppStdInclude.FindStringSubmatch(trimmed); len(m) == 2 {
+				if _, ok := cppStdHeaders[m[1]]; ok {
+					return "cpp"
+				}
+			}
+			continue
+		}
+		if reCppNamespace.MatchString(line) ||
+			reCppTemplate.MatchString(line) ||
+			reCppClassDecl.MatchString(line) ||
+			reCppScopeRes.MatchString(line) ||
+			reCppAccessSpec.MatchString(line) ||
+			reCppKeyword.MatchString(line) ||
+			reCppOperator.MatchString(line) {
+			return "cpp"
+		}
+	}
+	return "c"
 }
