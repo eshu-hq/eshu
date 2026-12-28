@@ -163,7 +163,8 @@ func ocrDocumentationEnvelopes(t *testing.T) []facts.Envelope {
 // extracted documentation satellites wrap theirs: the fact ID hashes the
 // stable key together with the scope and generation.
 func documentationEnvelope(factType, scopeID, generationID, sourceURI string, observedAt time.Time,
-	kind, stableKey, schemaVersion string, payload map[string]any) facts.Envelope {
+	kind, stableKey, schemaVersion string, payload map[string]any,
+) facts.Envelope {
 	return facts.Envelope{
 		FactID: facts.StableID(factType, map[string]any{
 			"fact_kind":     kind,
