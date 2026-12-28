@@ -22,10 +22,11 @@ K8sResource kind), so the query, index, and ledger fence are unchanged.
 
 ## Ownership boundary
 
-This package owns the sweep's target-discovery query, the claim/completion
-state and already-satisfied ledger statements, and the
-`CrossplaneSatisfiedByRedriveSweeper`, `CrossplaneRedriveStateStore`, and
-`CrossplaneRedriveTargetLedgerStore` types. The parent `postgres` package
+This package owns the sweep's target-discovery queries, the claim/completion
+state, the already-satisfied Claim ledger, and the per-scope Composition
+target-key store (`CrossplaneSatisfiedByRedriveSweeper`,
+`CrossplaneRedriveStateStore`, `CrossplaneRedriveTargetLedgerStore`, and
+`CrossplaneCompositionTargetStore`). The parent `postgres` package
 keeps the schema bootstrap registry (`BootstrapDefinitions`) that the
 `migrations/076_crossplane_satisfied_by_redrive_state.sql` migration
 registers against, and keeps `ProjectorQueue.Ack`'s post-commit trigger
@@ -51,6 +52,9 @@ handler. `internal/reducer/crossplane` owns the
   `CrossplaneRedriveClaim`.
 - `CrossplaneRedriveTargetLedgerStore` with
   `NewCrossplaneRedriveTargetLedgerStore` and `RecordRedriven`.
+- `CrossplaneCompositionTargetStore` with
+  `NewCrossplaneCompositionTargetStore`, `ReplaceScopeTargets`,
+  `UpdateConfirmedXRD`, and `ListCrossplaneCompositionRedriveTargetScopesQuery`.
 
 See `doc.go` for the godoc contract.
 
@@ -70,6 +74,10 @@ See `doc.go` for the godoc contract.
   `crossplane.CrossplaneSatisfiedByMaterializationHandler`, strictly after it
   commits a SATISFIED_BY edge — NEVER from the sweep. See the fence (3) entry
   below for why.
+- `composition_targets.go` — `CrossplaneCompositionTargetStore`
+  (`ReplaceScopeTargets`, `UpdateConfirmedXRD`) and
+  `ListCrossplaneCompositionRedriveTargetScopesQuery` for the cross-scope
+  Composition redrive leg (`read="composition"`).
 - `sweep.go`, `sweep_batch.go` —
   `CrossplaneSatisfiedByRedriveSweeper.Sweep` (the live post-Ack trigger path)
   and `.SweepBatch` (the startup/periodic catch-up recovery path); both share
@@ -290,12 +298,14 @@ Low-cardinality only, no per-scope/per-XRD label:
 `eshu_dp_crossplane_redrive_sweeps_total` (by `outcome`:
 `no_active_xrd`/`already_in_progress`/`completed`/`reclaimed_mid_sweep`/
 `sweep_error`), `eshu_dp_crossplane_redrive_targets_enqueued_total` and
-`eshu_dp_crossplane_redrive_pages_processed_total`, both by `read`: `active`
-or `delta_base`, the discovery leg that found the target or ran the page.
-A target both legs reach counts once, for `active`. A rising
-`delta_base` count means delta-active scopes are being re-driven from their
-base. No `delta_base` series at all, while scopes are delta-active, means the
-leg is not wired.
+`eshu_dp_crossplane_redrive_pages_processed_total`, both by `read`: `active`,
+`delta_base`, or `composition`, the discovery leg that found the target or ran
+the page. A target multiple legs reach counts once, for the first leg that
+found it. A rising `delta_base` count means delta-active Claim scopes are
+being re-driven from their base. A rising `composition` count means
+Composition scopes whose `confirmed_xrd_uid` differed from an activating XRD
+are being re-driven. No `delta_base` series at all, while scopes are
+delta-active, means the leg is not wired.
 
 ## Related docs
 

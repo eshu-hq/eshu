@@ -17,8 +17,9 @@ import (
 // eshu_dp_crossplane_redrive_pages_processed_total: the discovery leg that
 // found a target or ran a page (#10094).
 const (
-	crossplaneRedriveReadActive    = "active"
-	crossplaneRedriveReadDeltaBase = "delta_base"
+	crossplaneRedriveReadActive      = "active"
+	crossplaneRedriveReadDeltaBase   = "delta_base"
+	crossplaneRedriveReadComposition = "composition"
 )
 
 // CrossplaneRedriveTargetScope is one discovered target Claim scope and the
@@ -136,14 +137,38 @@ func (s CrossplaneSatisfiedByRedriveSweeper) deltaBaseLeg(baseGenerations []stri
 	}
 }
 
+// compositionLeg pages ListCrossplaneCompositionRedriveTargetScopesQuery on
+// the sweeper's DB for one XRD's composite key and UID.
+func (s CrossplaneSatisfiedByRedriveSweeper) compositionLeg(xrdUID string) crossplaneRedriveLeg {
+	return crossplaneRedriveLeg{
+		read: crossplaneRedriveReadComposition,
+		fetch: func(ctx context.Context, page CrossplaneRedriveTargetPage) ([]CrossplaneRedriveTargetScope, error) {
+			return QueryCrossplaneRedriveTargetScopes(
+				ctx,
+				s.DB,
+				"list crossplane composition redrive target scopes",
+				ListCrossplaneCompositionRedriveTargetScopesQuery,
+				page.Group,
+				page.ClaimKind,
+				page.XRDScopeID,
+				page.AfterScopeID,
+				page.Limit,
+				xrdUID,
+			)
+		},
+	}
+}
+
 // runLegs runs the fan-out's discovery legs for every join key in order:
-// the active leg for every key, then (with a DeltaBase collaborator) one
-// delta-active scope lookup, then the delta-base leg for every key. Each
-// leg pages with its own cursor; seenTargets dedupes across legs and keys.
+// the active leg for every claim/XR key, then (with a DeltaBase collaborator)
+// one delta-active scope lookup and the delta-base leg for every claim/XR key,
+// then the composition leg for every composite (group, composite_kind, xrd_uid)
+// key. Each leg pages with its own cursor; seenTargets dedupes across legs and
+// keys.
 //
-// The lookup runs after the last active page of every key. A scope that was
-// delta-active when its active page ran was delta-active before the lookup,
-// so the base leg reaches it. A scope that turns delta-active later was
+// The delta lookup runs after the last active page of every claim key. A scope
+// that was delta-active when its active page ran was delta-active before the
+// lookup, so the base leg reaches it. A scope that turns delta-active later was
 // full-active when its active page ran, so the active leg already scheduled
 // it. Reading the lookup first would miss a scope that turns delta-active
 // through a delta touching no K8s file: such a delta derives no SATISFIED_BY
@@ -153,33 +178,35 @@ func (s CrossplaneSatisfiedByRedriveSweeper) runLegs(
 	ctx context.Context,
 	xrdScopeID string,
 	xrdGenerationID string,
-	keys []crossplaneRedriveXRDJoinKey,
+	keys crossplaneRedriveXRDKeys,
 	seenTargets map[string]struct{},
 	result *CrossplaneRedriveSweepResult,
 ) (bool, error) {
 	active := s.activeLeg()
-	for _, key := range keys {
+	for _, key := range keys.claimKeys {
 		superseded, err := s.sweepJoinKey(ctx, xrdScopeID, xrdGenerationID, key, active, seenTargets, result)
 		if err != nil || superseded {
 			return superseded, err
 		}
 	}
-	if s.DeltaBase == nil {
-		return false, nil
+	if s.DeltaBase != nil && len(keys.claimKeys) > 0 {
+		baseGenerations, err := s.DeltaBase.CrossplaneRedriveDeltaBaseGenerations(ctx)
+		if err != nil {
+			return false, fmt.Errorf("read crossplane redrive delta base generations: %w", err)
+		}
+		if len(baseGenerations) > 0 {
+			base := s.deltaBaseLeg(baseGenerations)
+			for _, key := range keys.claimKeys {
+				superseded, err := s.sweepJoinKey(ctx, xrdScopeID, xrdGenerationID, key, base, seenTargets, result)
+				if err != nil || superseded {
+					return superseded, err
+				}
+			}
+		}
 	}
-	baseGenerations, err := s.DeltaBase.CrossplaneRedriveDeltaBaseGenerations(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read crossplane redrive delta base generations: %w", err)
-	}
-	if len(baseGenerations) == 0 {
-		// No candidate base generation (no delta-active scope with an
-		// activated full generation at its union-base commit): no base
-		// statement runs.
-		return false, nil
-	}
-	base := s.deltaBaseLeg(baseGenerations)
-	for _, key := range keys {
-		superseded, err := s.sweepJoinKey(ctx, xrdScopeID, xrdGenerationID, key, base, seenTargets, result)
+	for _, compKey := range keys.compositeKeys {
+		joinKey := crossplaneRedriveXRDJoinKey{group: compKey.group, kind: compKey.compositeKind}
+		superseded, err := s.sweepJoinKey(ctx, xrdScopeID, xrdGenerationID, joinKey, s.compositionLeg(compKey.xrdUID), seenTargets, result)
 		if err != nil || superseded {
 			return superseded, err
 		}
@@ -193,12 +220,15 @@ func (s CrossplaneSatisfiedByRedriveSweeper) recordTargetsAndPages(ctx context.C
 	if s.Instruments == nil {
 		return
 	}
+	activeTargets := result.TargetsEnqueued - result.DeltaBaseTargetsEnqueued - result.CompositionTargetsEnqueued
+	activePages := result.PagesProcessed - result.DeltaBasePagesProcessed - result.CompositionPagesProcessed
 	legs := []struct {
 		read          string
 		targets, page int
 	}{
-		{crossplaneRedriveReadActive, result.TargetsEnqueued - result.DeltaBaseTargetsEnqueued, result.PagesProcessed - result.DeltaBasePagesProcessed},
+		{crossplaneRedriveReadActive, activeTargets, activePages},
 		{crossplaneRedriveReadDeltaBase, result.DeltaBaseTargetsEnqueued, result.DeltaBasePagesProcessed},
+		{crossplaneRedriveReadComposition, result.CompositionTargetsEnqueued, result.CompositionPagesProcessed},
 	}
 	for _, leg := range legs {
 		attrs := metric.WithAttributes(telemetry.AttrRead(leg.read))

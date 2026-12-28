@@ -161,6 +161,7 @@ var RetireTableDispositions = map[string]RetireTableEntry{
 	"pagerduty_entities_current":                  {Table: "pagerduty_entities_current", KeyColumns: []string{"scope_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migrations/474_observability_pagerduty_read_models.sql ON DELETE CASCADE)"},
 	"incidents_current":                           {Table: "incidents_current", KeyColumns: []string{"scope_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migrations/474_observability_pagerduty_read_models.sql ON DELETE CASCADE)"},
 	"incident_finding_keys":                       {Table: "incident_finding_keys", KeyColumns: []string{"scope_id", "generation_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migrations/507_incident_finding_keys.sql ON DELETE CASCADE)"},
+	"crossplane_composition_targets":              {Table: "crossplane_composition_targets", KeyColumns: []string{"scope_id", "generation_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migrations/557_crossplane_composition_targets.sql ON DELETE CASCADE)"},
 	"cloud_vulnerability_posture_current":         {Table: "cloud_vulnerability_posture_current", KeyColumns: []string{"scope_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migrations/482_cloud_vulnerability_posture_read_models.sql ON DELETE CASCADE)"},
 	"cloud_vulnerability_snapshots":               {Table: "cloud_vulnerability_snapshots", KeyColumns: []string{"scope_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migrations/482_cloud_vulnerability_posture_read_models.sql ON DELETE CASCADE)"},
 	"cloud_vulnerability_findings":                {Table: "cloud_vulnerability_findings", KeyColumns: []string{"scope_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migrations/482_cloud_vulnerability_posture_read_models.sql ON DELETE CASCADE)"},
@@ -278,8 +279,7 @@ var RetireTableDispositions = map[string]RetireTableEntry{
 	"scanner_advisory_public_registrations": {Table: "scanner_advisory_public_registrations", KeyColumns: []string{"advisory_scope_id"}, RemoveSteps: []string{}, Disposition: "kept", Reason: "keyed by advisory policy scopes, not repository scopes"},
 }
 
-// RetireTableDispositionFor returns the census entry for one table, or false
-// when unclassified (turned into a failure by the live census test).
+// RetireTableDispositionFor returns the census entry for one table, or false when unclassified.
 func RetireTableDispositionFor(table string) (RetireTableEntry, bool) {
 	entry, ok := RetireTableDispositions[table]
 	return entry, ok

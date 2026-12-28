@@ -50,7 +50,9 @@ projector-side intent trigger that enqueues this domain's intent
 |---|---|
 | `CrossplaneSatisfiedByMaterializationHandler` | the reducer intent handler |
 | `CrossplaneSatisfiedByEdgeWriter` | the graph write/retract port |
-| `CrossplaneRedriveTargetLedgerWriter` | the cross-scope redrive-ledger write port |
+| `CrossplaneRedriveTargetLedgerWriter` | the cross-scope Claim redrive-ledger write port |
+| `CompositionTargetKey` | composite `(composite_group, composite_kind)` identity for Composition redrive |
+| `CompositionTargetStore` | per-scope Composition target-key and confirmed-XRD persistence port |
 | `ExtractCrossplaneSatisfiedByEdgeRows` | pure in-memory hash-join row extraction, O(n) over candidates |
 | `CrossplaneSatisfiedByMaterializationDomainDefinition()` | `DomainDefinition` constructor for root's additive-domain registration |
 | `GraphQueryRunner` | locally-declared port (see Dependencies) |
@@ -123,14 +125,7 @@ read with a retryable error instead. See
   Do not remove the uid-dedup or a same-repo Claim/XRD pair will read as a
   false ambiguity (this exact regression is the B-7 golden-corpus rc-151
   assertion `satisfied_by_edge_rows_test.go` guards).
-- **Cross-scope redrive covers Claims only, not Compositions.** The redrive
-  sweep and ledger track `SATISFIED_BY` Claim rows; Composition `IMPLEMENTS`
-  rows are excluded from the ledger, and Composition candidates load from the
-  intent's own scope. A Composition whose XRD lands or changes later in
-  another scope therefore keeps a missing `IMPLEMENTS` edge until the
-  Composition's own scope materializes again. This boundary is tracked by a
-  follow-up issue for cross-scope Composition redrive; do not assume the
-  Claim redrive path covers it.
+- **Cross-scope Composition redrive uses `crossplane_composition_targets`, never the Claim redrive ledger.** `ReplaceScopeTargets` runs before graph writes under a per-scope advisory lock and active-generation fence; when it inserts a new key that had zero initial `IMPLEMENTS` matches, a single Dekker reload re-reads active XRD facts before retract/write. Post-write, `IMPLEMENTS` edges are confirmed with `(scope_id, evidence_source)` and `UpdateConfirmedXRD` stamps `confirmed_xrd_uid` only when every resolved `IMPLEMENTS` row for a key confirms against the same XRD UID; unresolved, ambiguous, or partially confirmed keys reset to `""` so future XRD activations re-drive the scope. Composition `IMPLEMENTS` rows remain excluded from `crossplane_satisfied_by_redrive_target_ledger`.
 
 ## Related docs
 

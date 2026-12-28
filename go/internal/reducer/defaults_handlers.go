@@ -255,6 +255,9 @@ type CrossplaneHandlers struct {
 	// crossplane.CrossplaneSatisfiedByMaterializationHandler.EdgeExistenceReader's
 	// doc comment).
 	CrossplaneSatisfiedByEdgeExistenceReader crossplane.GraphQueryRunner
+	// CrossplaneCompositionTargets persists per-scope CrossplaneComposition
+	// target keys and confirmed XRD UIDs for cross-scope redrive. Optional.
+	CrossplaneCompositionTargets crossplane.CompositionTargetStore
 }
 
 // SupplyChainSecurityHandlers groups the supply-chain, secrets/IAM, and

@@ -31,7 +31,7 @@ import (
 func CrossplaneSatisfiedByMaterializationDomainDefinition() reducercontract.DomainDefinition {
 	return reducercontract.DomainDefinition{
 		Domain:  reducercontract.DomainCrossplaneSatisfiedByMaterialization,
-		Summary: "project Crossplane Claim -> XRD classification decisions into canonical SATISFIED_BY graph edges",
+		Summary: "project Crossplane Claim/XR -> XRD SATISFIED_BY and Composition -> XRD IMPLEMENTS graph edges",
 		Ownership: reducercontract.OwnershipShape{
 			CrossSource:    true,
 			CrossScope:     true,
@@ -81,17 +81,19 @@ type CrossplaneRedriveTargetLedgerWriter interface {
 }
 
 // CrossplaneSatisfiedByMaterializationHandler reduces one Crossplane
-// classification materialization intent into canonical SATISFIED_BY edge
-// writes. It loads the intent scope's Claim candidates (K8sResource rows)
-// plus the cross-scope active CrossplaneXRD facts (see loadEdgeFacts; a
-// delta-active scope reads overlaid on its base full generation, #10005),
-// resolves each candidate's (group, kind) against exactly one XRD's
-// (spec.group, spec.claimNames.kind) for a Claim or (spec.group,
-// spec.names.kind) for a direct Composite Resource (issue #12641), and hands
-// the
-// resulting batch to the edge writer. A zero-match candidate is an ordinary
-// Kubernetes object and an ambiguous (2+ match) candidate stays
-// provenance-only; neither fabricates an edge.
+// classification materialization intent into canonical SATISFIED_BY
+// (K8sResource -> CrossplaneXRD) and IMPLEMENTS (CrossplaneComposition ->
+// CrossplaneXRD) edge writes. It loads the intent scope's active Claim/XR
+// candidates (K8sResource rows) and CrossplaneComposition candidates plus the
+// cross-scope active CrossplaneXRD facts (see loadEdgeFacts; a delta-active
+// scope reads overlaid on its base full generation, #10005), resolves each
+// Claim/XR's (group, kind) against exactly one XRD's (spec.group,
+// spec.claimNames.kind) or (spec.group, spec.names.kind) (issue #12641) and
+// each Composition's (composite_api_version group, composite_kind) exclusively
+// against one XRD's (spec.group, spec.names.kind) (issue #13461), and hands
+// the resulting batch to the edge writer. A zero-match candidate is skipped
+// and an ambiguous (2+ match) candidate stays provenance-only; neither
+// fabricates an edge.
 //
 // Deviation from the locked design's dual-keyspace readiness gate (reviewed
 // and accepted, issue #5347): this handler does NOT gate on a
@@ -153,15 +155,19 @@ type CrossplaneSatisfiedByMaterializationHandler struct {
 	// incorrect-and-silent.
 	RedriveTargetLedger CrossplaneRedriveTargetLedgerWriter
 	// EdgeExistenceReader confirms which resolved rows actually have a
-	// committed SATISFIED_BY edge after WriteCrossplaneSatisfiedByEdges
-	// returns (issue #5476 P1-b): the writer's MATCH-MATCH-MERGE
+	// committed SATISFIED_BY or IMPLEMENTS edge after
+	// WriteCrossplaneSatisfiedByEdges returns: the writer's MATCH-MATCH-MERGE
 	// deliberately no-ops (nil error, no edge) when an endpoint node is
 	// absent, so a nil write error alone does not prove a row's edge
 	// committed. Nil is safe in the conservative direction: no row is ever
 	// confirmed, so RedriveTargetLedger is never written for an unconfirmed
-	// row (see confirmWrittenCrossplaneSatisfiedByEdges's doc comment) --
-	// correct-but-wasteful, never a false "satisfied" fence.
+	// row and CompositionTargets stamps "" conservatively.
 	EdgeExistenceReader GraphQueryRunner
+	// CompositionTargets persists per-scope CrossplaneComposition target keys
+	// and their confirmed XRD UIDs so cross-scope XRD sweeps re-drive
+	// Composition scopes when target XRDs land, move, change UID, or become
+	// ambiguous. Nil skips composition target-key tracking.
+	CompositionTargets CompositionTargetStore
 }
 
 // Handle executes one Crossplane SATISFIED_BY materialization intent.
@@ -209,6 +215,24 @@ func (h CrossplaneSatisfiedByMaterializationHandler) Handle(
 	}
 	extractDuration := time.Since(extractStart)
 
+	compositionTargetKeys := extractCrossplaneCompositionTargetKeys(envelopes)
+	if h.CompositionTargets != nil {
+		hasNewKey, err := h.CompositionTargets.ReplaceScopeTargets(ctx, intent.ScopeID, intent.GenerationID, compositionTargetKeys)
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("replace crossplane composition targets: %w", err)
+		}
+		if hasNewKey && hasUnresolvedCompositionTargetKey(compositionTargetKeys, rows) {
+			envelopes, err = h.loadEdgeFacts(ctx, intent)
+			if err != nil {
+				return reducercontract.Result{}, err
+			}
+			rows, tally, err = ExtractCrossplaneSatisfiedByEdgeRows(envelopes)
+			if err != nil {
+				return reducercontract.Result{}, err
+			}
+		}
+	}
+
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
 	if err != nil {
 		return reducercontract.Result{}, err
@@ -242,6 +266,7 @@ func (h CrossplaneSatisfiedByMaterializationHandler) Handle(
 		writeDuration = time.Since(writeStart)
 		h.recordRedriveLedgerForConfirmedEdges(ctx, intent.ScopeID, rows)
 	}
+	h.updateConfirmedCompositionTargets(ctx, intent.ScopeID, intent.GenerationID, compositionTargetKeys, rows)
 
 	h.recordEdgeCounter(ctx, rows)
 	logCrossplaneSatisfiedByMaterializationCompleted(ctx, crossplaneSatisfiedByMaterializationTiming{
@@ -257,13 +282,17 @@ func (h CrossplaneSatisfiedByMaterializationHandler) Handle(
 		totalDuration:    time.Since(totalStart),
 	})
 
+	implementsCount := tally.materialized[crossplaneSatisfiedByResolutionModeCompositionCompositeRef]
+	satisfiedByCount := len(rows) - implementsCount
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   reducercontract.DomainCrossplaneSatisfiedByMaterialization,
 		Status:   reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
-			"materialized %d SATISFIED_BY edge(s) from %d fact(s); %d candidate(s) matched 2+ XRDs (ambiguous, skipped)",
+			"materialized %d Crossplane edge(s) (%d SATISFIED_BY, %d IMPLEMENTS) from %d fact(s); %d candidate(s) matched 2+ XRDs (ambiguous, skipped)",
 			len(rows),
+			satisfiedByCount,
+			implementsCount,
 			len(envelopes),
 			tally.ambiguousSkipped,
 		),

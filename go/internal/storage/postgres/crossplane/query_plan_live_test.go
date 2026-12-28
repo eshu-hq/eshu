@@ -346,3 +346,210 @@ func crossplaneRedriveMustExec(ctx context.Context, t *testing.T, conn crossplan
 		t.Fatalf("exec %q: %v", query, err)
 	}
 }
+
+// TestCrossplaneCompositionRedriveTargetDiscoveryQueryPlanLive proves
+// ListCrossplaneCompositionRedriveTargetScopesQuery stays index-backed on
+// crossplane_composition_targets_pkey under both force_custom_plan and
+// force_generic_plan across >= 4,000 scopes (~1.5% matching), with zero
+// Seq Scan, zero Sort, zero fact_records scan, and exact row-set equivalence
+// (0/0 symmetric diff) against an index-disabled scan.
+func TestCrossplaneCompositionRedriveTargetDiscoveryQueryPlanLive(t *testing.T) {
+	db, _ := crossplaneRedriveProofDB(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("acquire connection: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	if _, err := conn.ExecContext(ctx, `SET synchronous_commit = off`); err != nil {
+		t.Fatalf("relax synchronous_commit: %v", err)
+	}
+
+	now := time.Now().UTC()
+	const (
+		numScopes            = 4000
+		matchingUnconfirmed  = 60 // 1.5% matching unconfirmed/stale targets
+		matchingConfirmed    = 10 // already confirmed against activatingXRDUID (must be filtered out)
+		xrdScopeID           = "scope-xrd-comp-plan"
+		matchGroup           = "database.example.org"
+		matchKind            = "XPostgreSQL"
+		activatingXRDUID     = "xrd:pg-v2"
+		staleConfirmedXRDUID = "xrd:pg-v1"
+	)
+
+	crossplaneRedriveMustExec(ctx, t, conn, `
+		INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+		SELECT
+			'scope-comp-plan-' || lpad(d::text, 5, '0'),
+			'repository', 'git',
+			'scope-comp-plan-' || lpad(d::text, 5, '0'),
+			'git', 'p1', $1, $1, 'active',
+			'gen-comp-plan-' || lpad(d::text, 5, '0'),
+			'{}'::jsonb
+		FROM generate_series(0, $2::int - 1) AS d
+	`, now, numScopes)
+	crossplaneRedriveMustExec(ctx, t, conn, `
+		INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
+		SELECT
+			'gen-comp-plan-' || lpad(d::text, 5, '0'),
+			'scope-comp-plan-' || lpad(d::text, 5, '0'),
+			'sync', $1, $1, 'active', $1, '{}'::jsonb
+		FROM generate_series(0, $2::int - 1) AS d
+	`, now, numScopes)
+	crossplaneRedriveMustExec(ctx, t, conn, `
+		INSERT INTO crossplane_composition_targets (scope_id, generation_id, composite_group, composite_kind, confirmed_xrd_uid, updated_at)
+		SELECT
+			'scope-comp-plan-' || lpad(d::text, 5, '0'),
+			'gen-comp-plan-' || lpad(d::text, 5, '0'),
+			CASE WHEN d < $3 THEN $4 ELSE 'noise-' || (d % 997)::text || '.example.org' END,
+			CASE WHEN d < $3 THEN $5 ELSE 'XNoise' || (d % 53)::text END,
+			CASE
+				WHEN d < ($6 / 2) THEN ''
+				WHEN d < $6 THEN $7
+				WHEN d < $3 THEN $8
+				ELSE ''
+			END,
+			$1
+		FROM generate_series(0, $2::int - 1) AS d
+	`, now, numScopes, matchingUnconfirmed+matchingConfirmed, matchGroup, matchKind, matchingUnconfirmed, staleConfirmedXRDUID, activatingXRDUID)
+
+	if _, err := conn.ExecContext(ctx, `ANALYZE crossplane_composition_targets; ANALYZE ingestion_scopes; ANALYZE scope_generations;`); err != nil {
+		t.Fatalf("analyze: %v", err)
+	}
+
+	const stmtName = "crossplane_comp_redrive_plan_stmt"
+	if _, err := conn.ExecContext(ctx,
+		"PREPARE "+stmtName+" (text, text, text, text, int, text) AS "+crossplanestore.ListCrossplaneCompositionRedriveTargetScopesQuery,
+	); err != nil {
+		t.Fatalf("prepare plan statement: %v", err)
+	}
+	defer func() {
+		_, _ = conn.ExecContext(ctx, "DEALLOCATE "+stmtName)
+	}()
+
+	explainMode := func(label, planCacheMode string, disableIndex bool) string {
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin explain tx: %v", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if planCacheMode != "" {
+			if _, err := tx.ExecContext(ctx, `SET LOCAL plan_cache_mode = `+planCacheMode); err != nil {
+				t.Fatalf("set plan_cache_mode=%s: %v", planCacheMode, err)
+			}
+		}
+		if disableIndex {
+			if _, err := tx.ExecContext(ctx, `SET LOCAL enable_indexscan = off`); err != nil {
+				t.Fatalf("disable indexscan: %v", err)
+			}
+			if _, err := tx.ExecContext(ctx, `SET LOCAL enable_bitmapscan = off`); err != nil {
+				t.Fatalf("disable bitmapscan: %v", err)
+			}
+		}
+		rows, err := tx.QueryContext(ctx,
+			fmt.Sprintf("EXPLAIN (ANALYZE, BUFFERS) EXECUTE %s ('%s', '%s', '%s', '', 500, '%s')",
+				stmtName, matchGroup, matchKind, xrdScopeID, activatingXRDUID),
+		)
+		if err != nil {
+			t.Fatalf("%s: explain execute: %v", label, err)
+		}
+		var plan strings.Builder
+		for rows.Next() {
+			var line string
+			if scanErr := rows.Scan(&line); scanErr != nil {
+				_ = rows.Close()
+				t.Fatalf("scan explain line: %v", scanErr)
+			}
+			plan.WriteString(line)
+			plan.WriteString("\n")
+		}
+		_ = rows.Close()
+		t.Logf("=== %s ===\n%s", label, plan.String())
+		return plan.String()
+	}
+
+	assertIndexPlan := func(label, plan string) {
+		t.Helper()
+		if !strings.Contains(plan, "Index Scan") || !strings.Contains(plan, "crossplane_composition_targets_pkey") {
+			t.Fatalf("%s: expected Index Scan on crossplane_composition_targets_pkey:\n%s", label, plan)
+		}
+		if strings.Contains(plan, "Seq Scan") {
+			t.Fatalf("%s: unexpected Seq Scan:\n%s", label, plan)
+		}
+		if strings.Contains(plan, "Sort") {
+			t.Fatalf("%s: unexpected Sort:\n%s", label, plan)
+		}
+		if strings.Contains(plan, "fact_records") {
+			t.Fatalf("%s: unexpected fact_records scan:\n%s", label, plan)
+		}
+	}
+
+	customPlan := explainMode("COMPOSITION REDRIVE (force_custom_plan)", "force_custom_plan", false)
+	assertIndexPlan("force_custom_plan", customPlan)
+
+	genericPlan := explainMode("COMPOSITION REDRIVE (force_generic_plan)", "force_generic_plan", false)
+	assertIndexPlan("force_generic_plan", genericPlan)
+
+	_ = explainMode("COMPOSITION REDRIVE (indexscan/bitmapscan disabled)", "force_custom_plan", true)
+
+	collect := func(disableIndex bool) map[string]struct{} {
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin collect tx: %v", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if disableIndex {
+			if _, err := tx.ExecContext(ctx, `SET LOCAL enable_indexscan = off`); err != nil {
+				t.Fatalf("disable indexscan: %v", err)
+			}
+			if _, err := tx.ExecContext(ctx, `SET LOCAL enable_bitmapscan = off`); err != nil {
+				t.Fatalf("disable bitmapscan: %v", err)
+			}
+		}
+		out := make(map[string]struct{})
+		after := ""
+		const pageSize = 25
+		for {
+			rows, err := tx.QueryContext(ctx,
+				crossplanestore.ListCrossplaneCompositionRedriveTargetScopesQuery,
+				matchGroup, matchKind, xrdScopeID, after, pageSize, activatingXRDUID,
+			)
+			if err != nil {
+				t.Fatalf("query composition targets: %v", err)
+			}
+			count := 0
+			var last string
+			for rows.Next() {
+				var scopeID, genID string
+				if scanErr := rows.Scan(&scopeID, &genID); scanErr != nil {
+					_ = rows.Close()
+					t.Fatalf("scan composition target: %v", scanErr)
+				}
+				out[scopeID+"@"+genID] = struct{}{}
+				last = scopeID
+				count++
+			}
+			_ = rows.Close()
+			if count < pageSize {
+				break
+			}
+			after = last
+		}
+		return out
+	}
+
+	naive := collect(true)
+	indexed := collect(false)
+	onlyNaive, onlyIndexed := crossplaneRedriveSymmetricDiff(naive, indexed)
+	t.Logf("composition_redrive naive=%d indexed=%d symmetric_diff_naive_only=%d symmetric_diff_indexed_only=%d",
+		len(naive), len(indexed), len(onlyNaive), len(onlyIndexed))
+	if len(onlyNaive) != 0 || len(onlyIndexed) != 0 {
+		t.Fatalf("row-set mismatch: naive_only=%v indexed_only=%v", onlyNaive, onlyIndexed)
+	}
+	if len(indexed) != matchingUnconfirmed {
+		t.Fatalf("expected %d matching unconfirmed scopes, got %d", matchingUnconfirmed, len(indexed))
+	}
+}

@@ -21,15 +21,22 @@
 // and hands the resulting batch to [CrossplaneSatisfiedByEdgeWriter]. Zero-match
 // candidates and ambiguous (2+ distinct XRD) candidates produce no edge.
 //
+// After extracting initial edge rows and before graph writes, the handler
+// replaces the scope's active CrossplaneComposition target keys in
+// [CompositionTargetStore] (advisory-locked and active-generation-fenced).
+// When ReplaceScopeTargets reports at least one newly inserted target key and
+// at least one target key had zero resolved IMPLEMENTS edges, the handler runs
+// a single post-commit Dekker reload of active XRD facts before retract/write
+// so a concurrent XRD activation that swept before the target row committed is
+// never missed.
+//
 // After a successful write, the handler confirms which SATISFIED_BY rows
 // actually committed (issue #5476 P1-b; Composition IMPLEMENTS rows are
-// excluded from the redrive ledger) and records only the confirmed subset into
-// [CrossplaneRedriveTargetLedgerWriter].
-//
-// Scope boundary (#13482): the cross-scope redrive sweep re-enqueues Claim
-// scopes only. Composition candidates load from the intent's own scope, so a
-// Composition whose XRD lands or changes later in another scope is not
-// re-driven when that XRD activates; its IMPLEMENTS edge appears on the
-// Composition scope's next own materialization, not before. Closing that gap
-// is tracked in #13482 and is deliberately out of scope here.
+// excluded from the Claim redrive ledger) and records only the confirmed subset
+// into [CrossplaneRedriveTargetLedgerWriter]. For Composition target keys, the
+// handler separately confirms scope-owned IMPLEMENTS edges in the graph and
+// stamps confirmed_xrd_uid only when every resolved IMPLEMENTS edge for a key
+// confirmed against the same XRD UID; unresolved, ambiguous, or partially
+// confirmed keys stamp "" conservatively so future XRD sweeps re-drive the
+// scope (#13482).
 package crossplane

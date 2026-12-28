@@ -63,6 +63,24 @@ type crossplaneRedriveXRDJoinKey struct {
 	kind  string
 }
 
+// crossplaneRedriveXRDCompositeKey is one (group, composite_kind, xrd_uid)
+// identity used by the Composition redrive leg. Populated exclusively from
+// spec.names.kind (never claim_kind) when entity_id is non-empty.
+type crossplaneRedriveXRDCompositeKey struct {
+	group         string
+	compositeKind string
+	xrdUID        string
+}
+
+type crossplaneRedriveXRDKeys struct {
+	claimKeys     []crossplaneRedriveXRDJoinKey
+	compositeKeys []crossplaneRedriveXRDCompositeKey
+}
+
+func (k crossplaneRedriveXRDKeys) empty() bool {
+	return len(k.claimKeys) == 0 && len(k.compositeKeys) == 0
+}
+
 // CrossplaneRedriveSweepResult reports one Sweep call's outcome. Attempted is
 // false when the sweep never started real work (no active XRD in the
 // generation, or the row was already claimed/completed by another owner).
@@ -77,6 +95,11 @@ type CrossplaneRedriveSweepResult struct {
 	// (#10094). A target both legs reach counts once, for the active leg.
 	DeltaBaseTargetsEnqueued int
 	DeltaBasePagesProcessed  int
+	// CompositionTargetsEnqueued and CompositionPagesProcessed are the part of
+	// TargetsEnqueued and PagesProcessed the composition leg contributed. A
+	// target already reached by an earlier leg counts once, for that leg.
+	CompositionTargetsEnqueued int
+	CompositionPagesProcessed  int
 	// Outcome is a small fixed vocabulary suitable for a low-cardinality
 	// telemetry label: no_active_xrd, already_in_progress, completed,
 	// reclaimed_mid_sweep, sweep_error.
@@ -219,7 +242,7 @@ func (s CrossplaneSatisfiedByRedriveSweeper) Sweep(
 	if err != nil {
 		return CrossplaneRedriveSweepResult{}, err
 	}
-	if len(keys) == 0 {
+	if keys.empty() {
 		// No active XRD in this exact generation (never had one, or already
 		// superseded -- fence (a)). Resolve the already-claimed row to
 		// completed immediately rather than leaving it claimed until the
@@ -318,13 +341,19 @@ func (s CrossplaneSatisfiedByRedriveSweeper) sweepJoinKey(
 				return false, fmt.Errorf("replay crossplane satisfied-by materialization for %q: stable work item is not schedulable", target.ScopeID)
 			}
 			seenTargets[target.ScopeID] = struct{}{}
-			if leg.read == crossplaneRedriveReadDeltaBase {
+			switch leg.read {
+			case crossplaneRedriveReadDeltaBase:
 				result.DeltaBaseTargetsEnqueued++
+			case crossplaneRedriveReadComposition:
+				result.CompositionTargetsEnqueued++
 			}
 		}
 		result.PagesProcessed++
-		if leg.read == crossplaneRedriveReadDeltaBase {
+		switch leg.read {
+		case crossplaneRedriveReadDeltaBase:
 			result.DeltaBasePagesProcessed++
+		case crossplaneRedriveReadComposition:
+			result.CompositionPagesProcessed++
 		}
 
 		if len(targets) < page.Limit {
@@ -367,19 +396,20 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 	ctx context.Context,
 	xrdScopeID string,
 	xrdGenerationID string,
-) ([]crossplaneRedriveXRDJoinKey, error) {
+) (crossplaneRedriveXRDKeys, error) {
 	rows, err := s.DB.QueryContext(ctx, listActiveCrossplaneXRDsInGenerationQuery, xrdScopeID, xrdGenerationID)
 	if err != nil {
-		return nil, fmt.Errorf("list active crossplane xrds in generation: %w", err)
+		return crossplaneRedriveXRDKeys{}, fmt.Errorf("list active crossplane xrds in generation: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	seen := make(map[crossplaneRedriveXRDJoinKey]struct{})
-	var keys []crossplaneRedriveXRDJoinKey
+	seenClaims := make(map[crossplaneRedriveXRDJoinKey]struct{})
+	seenComposites := make(map[crossplaneRedriveXRDCompositeKey]struct{})
+	var out crossplaneRedriveXRDKeys
 	for rows.Next() {
 		var raw []byte
 		if scanErr := rows.Scan(&raw); scanErr != nil {
-			return nil, fmt.Errorf("scan active crossplane xrd: %w", scanErr)
+			return crossplaneRedriveXRDKeys{}, fmt.Errorf("scan active crossplane xrd: %w", scanErr)
 		}
 		payload, jsonErr := payloadstore.UnmarshalFactPayload(raw)
 		if jsonErr != nil {
@@ -388,7 +418,7 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 		if crossplanepath.IsExcludedPath(crossplaneRedriveXRDRelativePath(raw)) {
 			continue
 		}
-		group, kind, claimKind := crossplaneRedriveXRDFields(payload)
+		entityID, group, kind, claimKind := crossplaneRedriveXRDFields(payload)
 		if group == "" {
 			continue
 		}
@@ -397,20 +427,31 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 				continue
 			}
 			key := crossplaneRedriveXRDJoinKey{group: group, kind: candidateKind}
-			if _, dup := seen[key]; dup {
+			if _, dup := seenClaims[key]; dup {
 				continue
 			}
-			seen[key] = struct{}{}
-			keys = append(keys, key)
+			seenClaims[key] = struct{}{}
+			out.claimKeys = append(out.claimKeys, key)
+		}
+		if kind != "" && entityID != "" {
+			compKey := crossplaneRedriveXRDCompositeKey{
+				group:         group,
+				compositeKind: kind,
+				xrdUID:        entityID,
+			}
+			if _, dup := seenComposites[compKey]; !dup {
+				seenComposites[compKey] = struct{}{}
+				out.compositeKeys = append(out.compositeKeys, compKey)
+			}
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list active crossplane xrds in generation: %w", err)
+		return crossplaneRedriveXRDKeys{}, fmt.Errorf("list active crossplane xrds in generation: %w", err)
 	}
-	return keys, nil
+	return out, nil
 }
 
-// crossplaneRedriveXRDFields reads (spec.group, spec.names.kind,
+// crossplaneRedriveXRDFields reads (entity_id, spec.group, spec.names.kind,
 // spec.claimNames.kind) from a CrossplaneXRD content_entity payload. Mirrors
 // reducer.crossplaneXRDCandidateFromPayload's field paths exactly (nested
 // under entity_metadata, per
@@ -418,15 +459,16 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 // duplicated locally rather than imported because the reducer package's
 // helpers are unexported and this package must not reach into reducer
 // internals. Keep both in sync if the parser's payload shape changes.
-func crossplaneRedriveXRDFields(payload map[string]any) (group, kind, claimKind string) {
+func crossplaneRedriveXRDFields(payload map[string]any) (entityID, group, kind, claimKind string) {
+	entityID, _ = payload["entity_id"].(string)
 	metadata, ok := payload["entity_metadata"].(map[string]any)
 	if !ok {
-		return "", "", ""
+		return "", "", "", ""
 	}
 	group, _ = metadata["group"].(string)
 	kind, _ = metadata["kind"].(string)
 	claimKind, _ = metadata["claim_kind"].(string)
-	return group, kind, claimKind
+	return entityID, group, kind, claimKind
 }
 
 func crossplaneRedriveXRDRelativePath(raw []byte) string {

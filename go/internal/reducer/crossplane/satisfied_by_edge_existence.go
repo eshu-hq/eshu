@@ -31,6 +31,18 @@ const crossplaneSatisfiedByEdgeExistsCypher = `UNWIND $rows AS candidate
 MATCH (claim:K8sResource {uid: candidate.claim_uid})-[:SATISFIED_BY]->(xrd:CrossplaneXRD {uid: candidate.xrd_uid})
 RETURN candidate.claim_uid AS confirmed_claim_uid, candidate.xrd_uid AS confirmed_xrd_uid`
 
+// crossplaneImplementsEdgeExistsCypher confirms, per (claim_uid, xrd_uid)
+// pair, whether an IMPLEMENTS edge owned by this scope and evidence source
+// actually exists in the graph post-write. Uses the same distinct UNWIND
+// variable ("candidate") as crossplaneSatisfiedByEdgeExistsCypher.
+const crossplaneImplementsEdgeExistsCypher = `UNWIND $rows AS candidate
+MATCH (comp:CrossplaneComposition {uid: candidate.claim_uid})-[:IMPLEMENTS {scope_id: $scope_id, evidence_source: $evidence_source}]->(xrd:CrossplaneXRD {uid: candidate.xrd_uid})
+RETURN candidate.claim_uid AS confirmed_claim_uid, candidate.xrd_uid AS confirmed_xrd_uid`
+
+func crossplaneEdgePairKey(row map[string]any) string {
+	return payloadcore.AnyToString(row["claim_uid"]) + "->" + payloadcore.AnyToString(row["xrd_uid"])
+}
+
 // confirmWrittenCrossplaneSatisfiedByEdges filters rows down to the subset
 // whose SATISFIED_BY edge is confirmed present in the graph, post-write
 // (issue #5476 P1-b). Recording an unconfirmed row into the redrive ledger
@@ -51,17 +63,57 @@ func (h CrossplaneSatisfiedByMaterializationHandler) confirmWrittenCrossplaneSat
 	ctx context.Context,
 	rows []map[string]any,
 ) ([]map[string]any, error) {
+	return h.confirmWrittenCrossplaneEdges(
+		ctx,
+		rows,
+		crossplaneSatisfiedByRelType,
+		crossplaneSatisfiedByEdgeExistsCypher,
+		nil,
+		"confirm written crossplane satisfied-by edges",
+	)
+}
+
+// confirmWrittenCrossplaneImplementsEdges filters rows down to the subset
+// whose scope-owned IMPLEMENTS edge is confirmed present in the graph,
+// post-write. Mirrors confirmWrittenCrossplaneSatisfiedByEdges: a nil
+// EdgeExistenceReader returns (nil, nil) conservatively.
+func (h CrossplaneSatisfiedByMaterializationHandler) confirmWrittenCrossplaneImplementsEdges(
+	ctx context.Context,
+	targetScopeID string,
+	rows []map[string]any,
+) ([]map[string]any, error) {
+	return h.confirmWrittenCrossplaneEdges(
+		ctx,
+		rows,
+		crossplaneImplementsRelType,
+		crossplaneImplementsEdgeExistsCypher,
+		map[string]any{
+			"scope_id":        targetScopeID,
+			"evidence_source": crossplaneSatisfiedByEdgeEvidenceSource,
+		},
+		"confirm written crossplane implements edges",
+	)
+}
+
+func (h CrossplaneSatisfiedByMaterializationHandler) confirmWrittenCrossplaneEdges(
+	ctx context.Context,
+	rows []map[string]any,
+	relType string,
+	cypher string,
+	extraParams map[string]any,
+	errPrefix string,
+) ([]map[string]any, error) {
 	if h.EdgeExistenceReader == nil || len(rows) == 0 {
 		return nil, nil
 	}
 
-	satisfiedByRows := make([]map[string]any, 0, len(rows))
+	matchingRows := make([]map[string]any, 0, len(rows))
 	candidates := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["rel_type"]) != crossplaneSatisfiedByRelType {
+		if payloadcore.AnyToString(row["rel_type"]) != relType {
 			continue
 		}
-		satisfiedByRows = append(satisfiedByRows, row)
+		matchingRows = append(matchingRows, row)
 		candidates = append(candidates, map[string]any{
 			"claim_uid": row["claim_uid"],
 			"xrd_uid":   row["xrd_uid"],
@@ -71,11 +123,15 @@ func (h CrossplaneSatisfiedByMaterializationHandler) confirmWrittenCrossplaneSat
 		return nil, nil
 	}
 
-	confirmed, err := h.EdgeExistenceReader.Run(ctx, crossplaneSatisfiedByEdgeExistsCypher, map[string]any{
-		"rows": candidates,
-	})
+	params := make(map[string]any)
+	for key, value := range extraParams {
+		params[key] = value
+	}
+	params["rows"] = candidates
+
+	confirmed, err := h.EdgeExistenceReader.Run(ctx, cypher, params)
 	if err != nil {
-		return nil, fmt.Errorf("confirm written crossplane satisfied-by edges: %w", err)
+		return nil, fmt.Errorf("%s: %w", errPrefix, err)
 	}
 
 	confirmedPairs := make(map[string]struct{}, len(confirmed))
@@ -88,10 +144,9 @@ func (h CrossplaneSatisfiedByMaterializationHandler) confirmWrittenCrossplaneSat
 		confirmedPairs[claimUID+"->"+xrdUID] = struct{}{}
 	}
 
-	filtered := make([]map[string]any, 0, len(satisfiedByRows))
-	for _, row := range satisfiedByRows {
-		key := payloadcore.AnyToString(row["claim_uid"]) + "->" + payloadcore.AnyToString(row["xrd_uid"])
-		if _, ok := confirmedPairs[key]; ok {
+	filtered := make([]map[string]any, 0, len(matchingRows))
+	for _, row := range matchingRows {
+		if _, ok := confirmedPairs[crossplaneEdgePairKey(row)]; ok {
 			filtered = append(filtered, row)
 		}
 	}
