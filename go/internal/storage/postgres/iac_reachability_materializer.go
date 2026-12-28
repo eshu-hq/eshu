@@ -249,12 +249,7 @@ func streamActiveIaCContentFiles(
 	if err != nil {
 		return false, err
 	}
-	rowsClosed := false
-	defer func() {
-		if !rowsClosed {
-			_ = rows.Close()
-		}
-	}()
+	defer func() { _ = rows.Close() }()
 
 	needsRepoMetadata := false
 	var deferredCompose []deferredComposeRef
@@ -294,7 +289,6 @@ func streamActiveIaCContentFiles(
 	if err := rows.Close(); err != nil {
 		return false, err
 	}
-	rowsClosed = true
 
 	if len(deferredCompose) > 0 {
 		if err := addDeferredIaCComposeFiles(ctx, queryer, activeGenerations, stream, deferredCompose); err != nil {
