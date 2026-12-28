@@ -236,3 +236,38 @@ func TestEvaluateBackendConfigOtherBackendKindsProduceNoCandidateOrWarning(t *te
 		})
 	}
 }
+
+func TestEvaluateBackendConfigCarriesConfigRelativePath(t *testing.T) {
+	t.Parallel()
+	repoLocalPath := filepath.FromSlash("/repos/platform-infra")
+	// Local backend: config path is the declaring .tf file, not the state file.
+	localResult := EvaluateBackendConfig("platform-infra", BackendConfigContext{
+		Backends:      []map[string]any{localBackendFixture(filepath.Join(repoLocalPath, "environments", "qa", "backend.tf"), "custom.tfstate")},
+		RepoLocalPath: repoLocalPath,
+	})
+	if len(localResult.Candidates) != 1 {
+		t.Fatalf("local candidates = %+v, want 1", localResult.Candidates)
+	}
+	if got, want := localResult.Candidates[0].ConfigRelativePath, "environments/qa/backend.tf"; got != want {
+		t.Fatalf("local ConfigRelativePath = %q, want %q", got, want)
+	}
+	if got := localResult.Candidates[0].RelativePath; got != "" {
+		t.Fatalf("local RelativePath = %q, want empty (not overloaded)", got)
+	}
+	// S3 backend with relative parser path.
+	s3Result := EvaluateBackendConfig("platform-infra", BackendConfigContext{
+		Backends: []map[string]any{{
+			"backend_kind": "s3", "name": "s3", "path": "environments/qa/backend.tf",
+			"bucket": "tfstate-bucket", "bucket_is_literal": true,
+			"key": "qa/terraform.tfstate", "key_is_literal": true,
+			"region": "us-east-1", "region_is_literal": true,
+		}},
+		RepoLocalPath: repoLocalPath,
+	})
+	if len(s3Result.Candidates) != 1 {
+		t.Fatalf("s3 candidates = %+v warnings %+v, want 1", s3Result.Candidates, s3Result.Warnings)
+	}
+	if got, want := s3Result.Candidates[0].ConfigRelativePath, "environments/qa/backend.tf"; got != want {
+		t.Fatalf("s3 ConfigRelativePath = %q, want %q", got, want)
+	}
+}

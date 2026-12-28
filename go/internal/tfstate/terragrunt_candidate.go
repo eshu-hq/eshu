@@ -41,7 +41,7 @@ func TerragruntRemoteStateCandidate(repoID, repoLocalPath string, row map[string
 	backendKind := strings.TrimSpace(stringAttr(row, "backend_kind", "name"))
 	switch backendKind {
 	case string(BackendS3):
-		return terragruntRemoteStateS3Candidate(repoID, row)
+		return terragruntRemoteStateS3Candidate(repoID, repoLocalPath, row)
 	case string(BackendLocal):
 		return terragruntRemoteStateLocalCandidate(repoID, repoLocalPath, row)
 	default:
@@ -54,7 +54,7 @@ func TerragruntRemoteStateCandidate(repoID, repoLocalPath string, row map[string
 // layouts (the discovery contract treats those as ambiguous), and rejects
 // prefix-only keys. The optional dynamodb_table attribute is recorded only
 // when itself a literal value.
-func terragruntRemoteStateS3Candidate(repoID string, row map[string]any) (DiscoveryCandidate, bool) {
+func terragruntRemoteStateS3Candidate(repoID, repoLocalPath string, row map[string]any) (DiscoveryCandidate, bool) {
 	if strings.TrimSpace(stringAttr(row, "workspace_key_prefix")) != "" {
 		return DiscoveryCandidate{}, false
 	}
@@ -75,10 +75,11 @@ func terragruntRemoteStateS3Candidate(repoID string, row map[string]any) (Discov
 			BackendKind: BackendS3,
 			Locator:     "s3://" + bucket + "/" + key,
 		},
-		Source:        DiscoveryCandidateSourceGraph,
-		RepoID:        repoID,
-		Region:        region,
-		DynamoDBTable: dynamoDBTable,
+		Source:             DiscoveryCandidateSourceGraph,
+		RepoID:             repoID,
+		Region:             region,
+		DynamoDBTable:      dynamoDBTable,
+		ConfigRelativePath: backendSourceRelativePath(repoLocalPath, stringAttr(row, "relative_path", "path")),
 	}, true
 }
 
@@ -119,10 +120,11 @@ func terragruntRemoteStateLocalCandidate(repoID, repoLocalPath string, row map[s
 			BackendKind: BackendLocal,
 			Locator:     cleanedPath,
 		},
-		Source:       DiscoveryCandidateSourceGitLocalFile,
-		RepoID:       repoID,
-		RelativePath: filepath.ToSlash(relative),
-		StateInVCS:   true,
+		Source:             DiscoveryCandidateSourceGitLocalFile,
+		RepoID:             repoID,
+		RelativePath:       filepath.ToSlash(relative),
+		StateInVCS:         true,
+		ConfigRelativePath: backendSourceRelativePath(repoLocalPath, stringAttr(row, "relative_path")),
 	}, true
 }
 

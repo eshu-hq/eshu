@@ -63,13 +63,14 @@ func (l PostgresDriftEvidenceLoader) loadModuleCallEntries(
 	return entries, nil
 }
 
-// LoadExternalModuleCalls reads `terraform_modules` facts for the committed
-// config snapshot named by anchor and returns non-local external module call
-// metadata keyed to each expanded Terraform module address.
-func (l PostgresDriftEvidenceLoader) LoadExternalModuleCalls(
-	ctx context.Context,
-	anchor tfstatebackend.CommitAnchor,
-) ([]ExternalModuleCall, error) {
+// LoadExternalModuleCalls returns external module calls for anchor's config
+// snapshot, scoped to the anchor backend's stack directory when known.
+func (l PostgresDriftEvidenceLoader) LoadExternalModuleCalls(ctx context.Context, anchor tfstatebackend.CommitAnchor) ([]ExternalModuleCall, error) {
+	return l.LoadExternalModuleCallsForStack(ctx, anchor)
+}
+
+// LoadExternalModuleCallsForStack is LoadExternalModuleCalls with explicit stack scoping.
+func (l PostgresDriftEvidenceLoader) LoadExternalModuleCallsForStack(ctx context.Context, anchor tfstatebackend.CommitAnchor) ([]ExternalModuleCall, error) {
 	if strings.TrimSpace(anchor.ScopeID) == "" || strings.TrimSpace(anchor.CommitID) == "" {
 		return nil, nil
 	}
@@ -79,25 +80,25 @@ func (l PostgresDriftEvidenceLoader) LoadExternalModuleCalls(
 			return nil, err
 		}
 		if overlaid.hasModules {
-			return extractExternalModuleCalls(ctx, anchor.RepoID, overlaid.moduleEntries), nil
+			return extractExternalModuleCallsForStack(ctx, anchor.RepoID, overlaid.moduleEntries, anchor.BackendRelativePath), nil
 		}
 	}
 	entries, err := l.loadModuleCallEntries(ctx, anchor.ScopeID, anchor.CommitID)
 	if err != nil {
 		return nil, err
 	}
-	return extractExternalModuleCalls(ctx, anchor.RepoID, entries), nil
+	return extractExternalModuleCallsForStack(ctx, anchor.RepoID, entries, anchor.BackendRelativePath), nil
 }
 
-func extractExternalModuleCalls(
-	ctx context.Context,
-	owningRepoID string,
-	entries []moduleCallEntry,
-) []ExternalModuleCall {
+func extractExternalModuleCalls(ctx context.Context, owningRepoID string, entries []moduleCallEntry) []ExternalModuleCall {
+	return extractExternalModuleCallsForStack(ctx, owningRepoID, entries, "")
+}
+
+// extractExternalModuleCallsScoped is the shared extraction core; restrict limits entries to mapped call-site dirs.
+func extractExternalModuleCallsScoped(owningRepoID string, entries []moduleCallEntry, prefixes modulePrefixMap, restrict bool) []ExternalModuleCall {
 	if len(entries) == 0 {
 		return nil
 	}
-	prefixes, _ := buildModulePrefixMapPure(ctx, entries, nopUnresolvedRecorder{})
 
 	type moduleDeclState struct {
 		hasLocal    bool
@@ -124,7 +125,10 @@ func extractExternalModuleCalls(
 			isExternal = isPreservedExternalModuleClassification(reason)
 		}
 
-		callerPrefixes := prefixes[callSiteDir]
+		callerPrefixes, reachable := prefixes[callSiteDir]
+		if restrict && !reachable {
+			continue
+		}
 		if len(callerPrefixes) == 0 {
 			callerPrefixes = []string{""}
 		}

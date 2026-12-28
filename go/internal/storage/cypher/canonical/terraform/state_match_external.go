@@ -5,7 +5,9 @@ package terraform
 
 import (
 	"context"
+	"path"
 	"sort"
+	"strings"
 )
 
 const (
@@ -55,13 +57,16 @@ SET e.evidence_source = 'projector/tfstate',
 // m.relative_path over repo-qualified m.path so cross_repo_local detection
 // sees repo-relative paths.
 const TerraformStateExternalModuleDeclarationCandidatesCypher = `UNWIND $rows AS row
+OPTIONAL MATCH (b:TerraformBackend {uid: row.backend_uid})
 MATCH (m:TerraformModule {repo_id: row.owning_repo_id, name: row.module_name})
 WHERE m.evidence_source = 'projector/canonical'
 RETURN row.owning_repo_id AS owning_repo_id,
+       row.backend_uid AS backend_uid,
        row.module_name AS module_name,
        m.uid AS target_uid,
        m.source AS module_source,
-       COALESCE(m.relative_path, m.path) AS module_path`
+       COALESCE(m.relative_path, m.path) AS module_path,
+       COALESCE(b.relative_path, b.path, '') AS backend_path`
 
 // TerraformStateExternalModuleResourceCandidatesCypher locates candidate
 // TerraformResource nodes inside repositories linked from the owning stack via
@@ -88,8 +93,12 @@ RETURN row.owning_repo_id AS owning_repo_id,
 // MATCHES_STATE fallback lookup when zero same-repo TerraformResource nodes
 // matched a module-prefixed state resource.
 type TerraformStateExternalModuleMatchQuery struct {
-	UID           string
-	OwningRepoID  string
+	UID          string
+	OwningRepoID string
+	// BackendUID identifies the owning TerraformBackend node when uniquely
+	// resolved; it scopes outermost module declarations to that backend's
+	// stack directory. Empty keeps repo-wide resolution.
+	BackendUID    string
 	ModuleAddress string
 	// ModuleNames lists candidate HCL module block labels ordered innermost to
 	// outermost (index 0 is deepest).
@@ -134,6 +143,8 @@ type ExternalModuleSourceMatcher struct {
 // TerraformStateExternalModuleDeclarationCandidatesCypher.
 type ExternalModuleDeclarationCandidate struct {
 	OwningRepoID string
+	BackendUID   string
+	BackendPath  string
 	ModuleName   string
 	TargetUID    string
 	ModuleSource string
@@ -177,12 +188,12 @@ func (p ExternalModuleDeclarationPlan) ResourceLookupRows() []map[string]any {
 }
 
 // BuildExternalModuleDeclarationLookupRows deduplicates (owning_repo_id,
-// module_name) pairs across queries in deterministic sorted order before
-// issuing TerraformStateExternalModuleDeclarationCandidatesCypher.
+// backend_uid, module_name) triples across queries in deterministic sorted
+// order before issuing TerraformStateExternalModuleDeclarationCandidatesCypher.
 func BuildExternalModuleDeclarationLookupRows(
 	queries []TerraformStateExternalModuleMatchQuery,
 ) []map[string]any {
-	type key struct{ repoID, modName string }
+	type key struct{ repoID, backendUID, modName string }
 	seen := make(map[key]struct{}, len(queries))
 	keys := make([]key, 0, len(queries))
 	for _, q := range queries {
@@ -193,7 +204,7 @@ func BuildExternalModuleDeclarationLookupRows(
 			if name == "" {
 				continue
 			}
-			k := key{repoID: q.OwningRepoID, modName: name}
+			k := key{repoID: q.OwningRepoID, backendUID: q.BackendUID, modName: name}
 			if _, ok := seen[k]; ok {
 				continue
 			}
@@ -205,16 +216,52 @@ func BuildExternalModuleDeclarationLookupRows(
 		if keys[i].repoID != keys[j].repoID {
 			return keys[i].repoID < keys[j].repoID
 		}
+		if keys[i].backendUID != keys[j].backendUID {
+			return keys[i].backendUID < keys[j].backendUID
+		}
 		return keys[i].modName < keys[j].modName
 	})
 	rows := make([]map[string]any, len(keys))
 	for i, k := range keys {
 		rows[i] = map[string]any{
 			"owning_repo_id": k.repoID,
+			"backend_uid":    k.backendUID,
 			"module_name":    k.modName,
 		}
 	}
 	return rows
+}
+
+// cleanModuleDir returns the cleaned directory of a repo-relative config
+// file path, or "" for a repo-root file.
+func cleanModuleDir(filePath string) string {
+	cleaned := path.Clean(strings.TrimSpace(strings.ReplaceAll(filePath, "\\", "/")))
+	switch cleaned {
+	case "", ".":
+		return ""
+	}
+	dir := path.Dir(cleaned)
+	switch dir {
+	case "", ".":
+		return ""
+	default:
+		return dir
+	}
+}
+
+// filterCandidatesToStackDir keeps only declarations whose declaring file
+// lives directly in stackDir.
+func filterCandidatesToStackDir(
+	cands map[string]ExternalModuleDeclarationCandidate,
+	stackDir string,
+) map[string]ExternalModuleDeclarationCandidate {
+	out := make(map[string]ExternalModuleDeclarationCandidate, len(cands))
+	for uid, c := range cands {
+		if cleanModuleDir(c.ModulePath) == stackDir {
+			out[uid] = c
+		}
+	}
+	return out
 }
 
 // PlanExternalModuleMatchResolution resolves each query's owning-repo
@@ -227,17 +274,25 @@ func PlanExternalModuleMatchResolution(
 	moduleCandidates []ExternalModuleDeclarationCandidate,
 	matcher ExternalModuleSourceMatcher,
 ) ExternalModuleDeclarationPlan {
-	type repoModKey struct{ repoID, modName string }
+	type repoModKey struct{ repoID, backendUID, modName string }
+	type repoBackendKey struct{ repoID, backendUID string }
 	byRepoMod := make(map[repoModKey]map[string]ExternalModuleDeclarationCandidate, len(moduleCandidates))
+	backendPathByKey := make(map[repoBackendKey]string, len(moduleCandidates))
 	for _, c := range moduleCandidates {
 		if c.OwningRepoID == "" || c.ModuleName == "" || c.TargetUID == "" {
 			continue
 		}
-		k := repoModKey{repoID: c.OwningRepoID, modName: c.ModuleName}
+		k := repoModKey{repoID: c.OwningRepoID, backendUID: c.BackendUID, modName: c.ModuleName}
 		if byRepoMod[k] == nil {
 			byRepoMod[k] = map[string]ExternalModuleDeclarationCandidate{}
 		}
 		byRepoMod[k][c.TargetUID] = c
+		bk := repoBackendKey{repoID: c.OwningRepoID, backendUID: c.BackendUID}
+		if _, exists := backendPathByKey[bk]; !exists {
+			if trimmed := strings.TrimSpace(c.BackendPath); trimmed != "" {
+				backendPathByKey[bk] = trimmed
+			}
+		}
 	}
 
 	type repoAddrKey struct{ repoID, addr string }
@@ -253,8 +308,23 @@ func PlanExternalModuleMatchResolution(
 		if q.UID == "" || q.OwningRepoID == "" {
 			continue
 		}
-		for _, modName := range q.ModuleNames {
-			allCands := byRepoMod[repoModKey{repoID: q.OwningRepoID, modName: modName}]
+		backendPath := backendPathByKey[repoBackendKey{repoID: q.OwningRepoID, backendUID: q.BackendUID}]
+		for i, modName := range q.ModuleNames {
+			allCands := byRepoMod[repoModKey{repoID: q.OwningRepoID, backendUID: q.BackendUID, modName: modName}]
+			if q.BackendUID != "" && backendPath != "" && i == len(q.ModuleNames)-1 && len(allCands) > 0 {
+				// Outermost call: scope strictly to the owning backend's
+				// stack directory for .tf backends so sibling environment
+				// stacks never collide or lend declarations. Non-.tf
+				// backends fall back repo-wide only when the stack
+				// directory declares nothing.
+				filtered := filterCandidatesToStackDir(allCands, cleanModuleDir(backendPath))
+				switch {
+				case strings.HasSuffix(strings.ToLower(strings.TrimSpace(backendPath)), ".tf"):
+					allCands = filtered
+				case len(filtered) > 0:
+					allCands = filtered
+				}
+			}
 			if len(allCands) == 0 {
 				continue
 			}
