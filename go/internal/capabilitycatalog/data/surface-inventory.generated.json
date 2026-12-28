@@ -2799,17 +2799,7 @@
     },
     {
       "category": "command",
-      "name": "collector-document-import",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
       "name": "collector-git",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
-      "name": "collector-media-import",
       "readiness": "implemented"
     },
     {

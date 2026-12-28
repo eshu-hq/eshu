@@ -5,8 +5,11 @@ package docs
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/facts/contract"
 )
 
 func TestDocumentationDocumentPayloadIsSourceNeutral(t *testing.T) {
@@ -383,6 +386,52 @@ func TestDocumentationFamilyPayloadSchemasUseCanonicalPrefix(t *testing.T) {
 	for _, k := range DocumentationFamilyDeclaration.Kinds {
 		if !strings.HasPrefix(k.PayloadSchema, wantPrefix) {
 			t.Errorf("%s PayloadSchema = %q, want prefix %q", k.Kind, k.PayloadSchema, wantPrefix)
+		}
+	}
+}
+
+// TestDocumentationFamilyProducersAreStandaloneSatellites pins the
+// document-import, media-import, and git extraction: the document and
+// section kinds are produced by the standalone satellite repositories over
+// core-issued grants, and no producer still points at an excised in-tree
+// collector path.
+func TestDocumentationFamilyProducersAreStandaloneSatellites(t *testing.T) {
+	t.Parallel()
+	wantSatellites := map[string]string{
+		"collector-document-import": "eshu-hq/eshu-collector-document-import",
+		"collector-media-import":    "eshu-hq/eshu-collector-media-import",
+		"git-document-core":         "eshu-hq/eshu-collector-git",
+	}
+	producers := DocumentationFamilyDeclaration.Producers
+	if len(producers) == 0 {
+		t.Fatal("DocumentationFamilyDeclaration declares no producers")
+	}
+	byID := make(map[string]contract.Producer, len(producers))
+	for _, p := range producers {
+		byID[p.ID] = p
+		if strings.HasPrefix(p.Path, "go/internal/collector/") || strings.HasPrefix(p.Path, "go/cmd/collector-") {
+			t.Errorf("producer %s still points at excised in-tree path %q in %s", p.ID, p.Path, p.Repository)
+		}
+	}
+	for id, wantRepo := range wantSatellites {
+		p, ok := byID[id]
+		if !ok {
+			t.Errorf("missing standalone satellite producer %s", id)
+			continue
+		}
+		if p.Repository != wantRepo {
+			t.Errorf("producer %s Repository = %q, want %q", id, p.Repository, wantRepo)
+		}
+		if p.Path != "." {
+			t.Errorf("producer %s Path = %q, want the satellite root %q", id, p.Path, ".")
+		}
+		if p.AuthorityMode != contract.AuthorityCoreIssuedGrant {
+			t.Errorf("producer %s AuthorityMode = %q, want %q", id, p.AuthorityMode, contract.AuthorityCoreIssuedGrant)
+		}
+		for _, kind := range []string{DocumentFactKind, SectionFactKind} {
+			if !slices.Contains(p.Kinds, kind) {
+				t.Errorf("producer %s does not declare kind %s (kinds: %v)", id, kind, p.Kinds)
+			}
 		}
 	}
 }

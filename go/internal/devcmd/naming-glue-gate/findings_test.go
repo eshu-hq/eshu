@@ -36,7 +36,7 @@ func TestApplyDispositionNonBlockingNeverSetsBlock(t *testing.T) {
 func TestReportViolationsFiltersAndSorts(t *testing.T) {
 	r := Report{Findings: []Finding{
 		{Path: "go/internal/query/taghistory", Verdict: VerdictGluedCompound, Evidence: "tag+history"},
-		{Path: "go/internal/collector/preflight", Verdict: VerdictAcceptable, Evidence: "single word"},
+		{Path: "go/internal/query/entity", Verdict: VerdictAcceptable, Evidence: "single word"},
 		{Path: "go/internal/reducer/workloadinstance", Verdict: VerdictGluedCompound, Evidence: "workload+instance"},
 	}}
 

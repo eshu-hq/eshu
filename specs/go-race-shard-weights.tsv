@@ -25,7 +25,6 @@ github.com/eshu-hq/eshu/go/internal/testutil/postgresproof	48.84
 github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core	43.85
 github.com/eshu-hq/eshu/go/internal/collector/extensionhost	36.70
 github.com/eshu-hq/eshu/go/internal/graph/anchor	34.14
-github.com/eshu-hq/eshu/go/internal/collector/document/ocr/tesseract	32.32
 github.com/eshu-hq/eshu/go/internal/payloadusage	31.01
 github.com/eshu-hq/eshu/go/internal/reducer	28.86
 github.com/eshu-hq/eshu/go/internal/parser/rust	25.37
@@ -44,7 +43,6 @@ github.com/eshu-hq/eshu/go/internal/facts	15.72
 github.com/eshu-hq/eshu/go/internal/devcmd/pr-watch	15.08
 github.com/eshu-hq/eshu/go/cmd/tagged-vet-cache	14.18
 github.com/eshu-hq/eshu/go/internal/parser/nuget	13.72
-github.com/eshu-hq/eshu/go/internal/collector/document/media/whispercpp	12.96
 github.com/eshu-hq/eshu/go/internal/devcmd/dirgate	12.37
 github.com/eshu-hq/eshu/go/cmd/capability-inventory	12.32
 github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary	11.91
@@ -52,7 +50,6 @@ github.com/eshu-hq/eshu/go/cmd/eshu	11.51
 github.com/eshu-hq/eshu/go/cmd/payload-usage-manifest	10.41
 github.com/eshu-hq/eshu/go/cmd/read-api-latency-gate	9.95
 github.com/eshu-hq/eshu/go/internal/capabilitycatalog	9.81
-github.com/eshu-hq/eshu/go/internal/collector/document/ocr	8.94
 github.com/eshu-hq/eshu/go/internal/runtime	8.86
 github.com/eshu-hq/eshu/go/internal/parser/pythondep	7.90
 github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill	7.35

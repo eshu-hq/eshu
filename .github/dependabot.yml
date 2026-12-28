@@ -30,20 +30,4 @@ updates:
         patterns:
           - "*"
 
-  - package-ecosystem: "docker"
-    directory: "/docker/satellites/ocr"
-    schedule:
-      interval: "weekly"
-    groups:
-      all:
-        patterns:
-          - "*"
 
-  - package-ecosystem: "docker"
-    directory: "/docker/satellites/transcription"
-    schedule:
-      interval: "weekly"
-    groups:
-      all:
-        patterns:
-          - "*"

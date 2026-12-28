@@ -6,6 +6,8 @@ read_surface: GET /api/v0/documentation/facts
 payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_document.v1.schema.json
 payload_schema_registered: true
 producers:
+    - collector-document-import
+    - collector-media-import
     - git-document-core
 reducer_bindings:
     - reducer/reducer_handle_documentation

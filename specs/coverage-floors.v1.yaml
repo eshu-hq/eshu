@@ -39,9 +39,7 @@ packages:
   github.com/eshu-hq/eshu/go/cmd/bootstrap-index: 68
   github.com/eshu-hq/eshu/go/cmd/capability-inventory: 78
   github.com/eshu-hq/eshu/go/cmd/collector-component-extension: 67
-  github.com/eshu-hq/eshu/go/cmd/collector-document-import: 68
   github.com/eshu-hq/eshu/go/cmd/collector-git: 26
-  github.com/eshu-hq/eshu/go/cmd/collector-media-import: 67
   github.com/eshu-hq/eshu/go/cmd/core-api: 6
   github.com/eshu-hq/eshu/go/cmd/docs-cli-env-refs: 80
   github.com/eshu-hq/eshu/go/cmd/eshu: 70
@@ -82,18 +80,12 @@ packages:
   github.com/eshu-hq/eshu/go/internal/collector/claim/store: 98
   github.com/eshu-hq/eshu/go/internal/collector/conformance/contract/gen: 88
   github.com/eshu-hq/eshu/go/internal/collector/conformance/contract: 72
-  github.com/eshu-hq/eshu/go/internal/collector/document/media/whispercpp: 93
-  github.com/eshu-hq/eshu/go/internal/collector/document/media: 90
-  github.com/eshu-hq/eshu/go/internal/collector/document/ocr/tesseract: 92
-  github.com/eshu-hq/eshu/go/internal/collector/document/ocr: 92
   github.com/eshu-hq/eshu/go/internal/collector/entrypoints/cmd/collector-entrypoints-gen: 74
   github.com/eshu-hq/eshu/go/internal/collector/entrypoints: 88
   github.com/eshu-hq/eshu/go/internal/collector/extensionhost/remote/claim: 88
   github.com/eshu-hq/eshu/go/internal/collector/extensionhost/vulnerability: 96
   github.com/eshu-hq/eshu/go/internal/collector/extensionhost: 89
   github.com/eshu-hq/eshu/go/internal/collector/git/content: 91
-  github.com/eshu-hq/eshu/go/internal/collector/preflight/media: 87
-  github.com/eshu-hq/eshu/go/internal/collector/preflight/picture: 83
   github.com/eshu-hq/eshu/go/internal/collector/repo/codeowners: 92
   github.com/eshu-hq/eshu/go/internal/collector/repo/discovery: 84
   github.com/eshu-hq/eshu/go/internal/collector/repo/git/codeowners: 0

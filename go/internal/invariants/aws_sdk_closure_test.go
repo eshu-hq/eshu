@@ -19,8 +19,10 @@ const (
 )
 
 // minCmdPackages guards against go/cmd or go/internal/devcmd moving and the
-// command-closure check seeing nothing (#12597).
-const minCmdPackages = 40
+// command-closure check seeing nothing (#12597). It sits one below the
+// live package count: 39 since the document-import and media-import
+// collector commands moved to their extracted satellites.
+const minCmdPackages = 38
 
 // commandAWSSDKClosureImports returns findings for every package under
 // go/cmd/... and go/internal/devcmd/... whose production or test import

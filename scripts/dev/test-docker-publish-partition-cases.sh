@@ -414,35 +414,42 @@ run_partition_selftests() {
     'PR build must not pass build-contexts' \
     'PR build-push build-contexts override'
 
-  sed 's|--build-arg "ESHU_GO_IMAGE=\${{ env.ESHU_GO_IMAGE }}"|--build-arg "ESHU_GO_IMAGE=golang:latest"|' \
-    "${pr_workflow}" > "${pscratch}/pr-run-build-arg.yml"
+  # No PR job carries a raw --build-arg run step any more, so append a
+  # synthetic run step to verify-reproducibility (the last PR job) and
+  # prove the read-only jq rules still flag each override shape.
+  cp "${pr_workflow}" "${pscratch}/pr-run-build-arg.yml"
+  printf '      - name: Seeded synthetic build\n        run: docker buildx build --build-arg "ESHU_GO_IMAGE=golang:latest" .\n' \
+    >> "${pscratch}/pr-run-build-arg.yml"
   cmp -s "${pr_workflow}" "${pscratch}/pr-run-build-arg.yml" &&
     fail 'seeded PR run --build-arg mutation changed nothing'
   expect_case_violation "${workflow}" "${pscratch}/pr-run-build-arg.yml" "${caller_workflow}" \
     'run step --build-arg ESHU_GO_IMAGE must reference' \
-    'PR verify-satellite-gates literal ESHU_GO_IMAGE --build-arg'
+    'PR verify-reproducibility literal ESHU_GO_IMAGE --build-arg'
 
-  sed 's|--build-arg "ESHU_GO_IMAGE=\${{ env.ESHU_GO_IMAGE }}"|--build-arg "ESHU_GO_IMAGE"|' \
-    "${pr_workflow}" > "${pscratch}/pr-run-build-arg-bare.yml"
+  cp "${pr_workflow}" "${pscratch}/pr-run-build-arg-bare.yml"
+  printf '      - name: Seeded synthetic build\n        run: docker buildx build --build-arg "ESHU_GO_IMAGE" .\n' \
+    >> "${pscratch}/pr-run-build-arg-bare.yml"
   cmp -s "${pr_workflow}" "${pscratch}/pr-run-build-arg-bare.yml" &&
     fail 'seeded PR run name-only --build-arg mutation changed nothing'
   expect_case_violation "${workflow}" "${pscratch}/pr-run-build-arg-bare.yml" "${caller_workflow}" \
     'run step --build-arg ESHU_GO_IMAGE must not omit' \
-    'PR verify-satellite-gates name-only ESHU_GO_IMAGE --build-arg'
+    'PR verify-reproducibility name-only ESHU_GO_IMAGE --build-arg'
 
-  sed 's|--build-arg "ESHU_GO_IMAGE=\${{ env.ESHU_GO_IMAGE }}"|--build-context golang=docker-image://golang:latest --build-arg "ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}"|' \
-    "${pr_workflow}" > "${pscratch}/pr-run-build-context.yml"
+  cp "${pr_workflow}" "${pscratch}/pr-run-build-context.yml"
+  printf '      - name: Seeded synthetic build\n        run: docker buildx build --build-context golang=docker-image://golang:latest --build-arg "ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}" .\n' \
+    >> "${pscratch}/pr-run-build-context.yml"
   cmp -s "${pr_workflow}" "${pscratch}/pr-run-build-context.yml" &&
     fail 'seeded PR run --build-context mutation changed nothing'
   expect_case_violation "${workflow}" "${pscratch}/pr-run-build-context.yml" "${caller_workflow}" \
     'run step must not pass --build-context' \
-    'PR verify-satellite-gates --build-context override'
+    'PR verify-reproducibility --build-context override'
 
-  sed 's|--build-arg "ESHU_GO_IMAGE=\${{ env.ESHU_GO_IMAGE }}"|"--build-context=golang=docker-image://golang:latest" --build-arg "ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}"|' \
-    "${pr_workflow}" > "${pscratch}/pr-run-build-context-quoted.yml"
+  cp "${pr_workflow}" "${pscratch}/pr-run-build-context-quoted.yml"
+  printf '      - name: Seeded synthetic build\n        run: docker buildx build "--build-context=golang=docker-image://golang:latest" --build-arg "ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}" .\n' \
+    >> "${pscratch}/pr-run-build-context-quoted.yml"
   cmp -s "${pr_workflow}" "${pscratch}/pr-run-build-context-quoted.yml" &&
     fail 'seeded PR run quoted --build-context mutation changed nothing'
   expect_case_violation "${workflow}" "${pscratch}/pr-run-build-context-quoted.yml" "${caller_workflow}" \
     'run step must not pass --build-context' \
-    'PR verify-satellite-gates quoted --build-context override'
+    'PR verify-reproducibility quoted --build-context override'
 }

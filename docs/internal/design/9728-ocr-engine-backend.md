@@ -1,7 +1,10 @@
 # OCR Engine Backend Decision: Out-of-Process Tesseract LSTM (#9728)
 
 Status: Accepted for the gate-2 lane of #8879 (2026-11-01). No caller is wired,
-and gate 2 is not met (section 6).
+and gate 2 is not met (section 6). The backend and its sandbox proof have
+since moved with the document-import collector to
+[eshu-collector-document-import](https://github.com/eshu-hq/eshu-collector-document-import);
+path citations below name that repository's copies.
 
 Related: #8879 (ingester extraction), #9382 (gate evidence), PR #9737 (the
 5x7 `LocalEngine`), design 1737 (visual media ingestion).
@@ -43,7 +46,9 @@ requirement.
 ## 3. Decision
 
 Option A: run the distro `tesseract` 5.5.0 binary out of process from the
-new `go/internal/collector/document/ocr/tesseract` package.
+new tesseract package, which has since moved with the document-import
+collector to the standalone eshu-hq/eshu-collector-document-import
+repository linked above.
 
 - Invocation: `tesseract stdin stdout --oem 1 --psm 3 -l eng --tessdata-dir
   <dir> -c tessedit_create_tsv=1 -c tessedit_create_txt=0`. The man page
@@ -63,9 +68,9 @@ new `go/internal/collector/document/ocr/tesseract` package.
 - Provenance of record: the digest-pinned Alpine 3.21 index
   (`alpine:3.21@sha256:48b0309c…`) plus the exact, Alpine-signed apk version
   of every package that owns an object `ldd` lists for `/usr/bin/tesseract`
-  (15 objects, 15 packages, same versions on arm64 and amd64) in
-  `scripts/ocr-sandbox/Dockerfile`. The per-architecture digests in
-  `scripts/prove-ocr-sandbox.sh` (binary, library set, eng.traineddata) are
+  (15 objects, 15 packages, same versions on arm64 and amd64) in the
+  satellite's OCR sandbox Dockerfile. The per-architecture digests in the
+  satellite's sandbox proof script (binary, library set, eng.traineddata) are
   the pin the proof enforces after every build and the engine re-checks at
   construction and per call. Gate-2 criterion 'model digest pinned in the
   image' is met for eng.traineddata (`sha256:daa0c97d…`); arbiter-eshu
@@ -85,7 +90,7 @@ new `go/internal/collector/document/ocr/tesseract` package.
   - eng.traineddata `sha256:daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047`
   - tesseract arm64 `sha256:62a760cd…`; amd64 `sha256:38b441bd…`
   - library set arm64 `sha256:06b8e927…`; amd64 `sha256:76cf903d…`
-  The full values live in `scripts/prove-ocr-sandbox.sh`.
+  The full values live in the satellite's sandbox proof script.
 - Recorded version: `5.5.0; binary=sha256:<hex>; libs=sha256:<hex> (15
   files); eng.traineddata=sha256:<hex>`. `ocr.Extract` copies it unchanged
   into section metadata `ocr_engine_version`, beside `ocr_engine=tesseract`.
@@ -155,14 +160,15 @@ child reported `ru_maxrss` of 13,232, 310,448, and 822,960 KiB under parents
 holding 10, 300, and 800 MiB. Its own VmHWM was 1,828 kB each time. An
 earlier draft enforced a 1 GiB cap on `ru_maxrss`. Under `-race`, the
 parent's RSS pushed every fake-binary unit-test run past that cap
-(`memory_exceeded`). `TestRunReportsChildOnlyPeakRSS` is the regression for
-this.
+(`memory_exceeded`). The satellite's child-only peak-RSS regression test
+(TestRunReportsChildOnlyPeakRSS in eshu-collector-document-import) is the
+regression for this.
 
 ## 5. Sandbox proof
 
-`scripts/prove-ocr-sandbox.sh` builds the static engine test binary, bakes it
-with the pinned binary, libraries, model, and rendered fixtures
-(`scripts/ocr-sandbox/Dockerfile`), verifies every pin, and runs:
+The satellite's sandbox proof script builds the static engine test binary,
+bakes it with the pinned binary, libraries, model, and rendered fixtures
+(its OCR sandbox Dockerfile), verifies every pin, and runs:
 
 ```text
 docker run --network none --read-only --cap-drop ALL
@@ -208,12 +214,13 @@ admitted, PNG, JPEG, GIF, and WebP all complete through `ocr.Extract`. The
 QA-tier caller is still the open residual.
 
 - WebP: resolved by #9780. `preflight/picture` reads the WebP canvas size with
-  the bounded RIFF header parser (same shape as `tesseract/input.go`, no
-  decoder dependency), and the sandbox proof shows WebP completing with both
-  canary lines redacted.
+  the bounded RIFF header parser (same shape as the satellite's tesseract
+  input parser in eshu-collector-document-import, no decoder dependency),
+  and the sandbox proof shows WebP completing with both canary lines redacted.
 
   - No-Regression Evidence: same-host arm64 comparison of the two
-    `TestSandboxRealTesseract` runs recorded above (baseline commit
+    real-tesseract sandbox runs recorded above (TestSandboxRealTesseract in
+    eshu-collector-document-import; baseline commit
     `0211283d28`, after = this change; pinned tesseract 5.5.0 on the pinned
     Alpine 3.21 digest; input = the four rendered fixtures plus two form
     layouts). Per-fixture wall time stays about 0.14 s and peak RSS about
@@ -230,11 +237,13 @@ QA-tier caller is still the open residual.
   after a marker region (symbol-only regions between them are withheld too),
   or sits to the right of one on the same row. The rule and its limits
   are in the OCR README under "Label and value redaction".
-  `TestExtractRedactsValueOnLineBelowLabel`,
-  `TestExtractRedactsValuesThatFollowALabelInReadingOrder`, and
-  `TestExtractRedactsValueInTheColumnBesideALabel` prove it with fakes. The
-  `form-stacked.png` and `form-columns.png` fixtures in
-  `TestSandboxRealTesseract` prove it on the real binary. Against the pre-fix
+  The satellite's label/redaction tests in eshu-collector-document-import
+  (TestExtractRedactsValueOnLineBelowLabel,
+  TestExtractRedactsValuesThatFollowALabelInReadingOrder, and
+  TestExtractRedactsValueInTheColumnBesideALabel) prove it with fakes. The
+  `form-stacked.png` and `form-columns.png` fixtures in its
+  real-tesseract sandbox test (TestSandboxRealTesseract) prove it on the
+  real binary. Against the pre-fix
   `ocr.Extract`, `form-stacked.png` fails with 1 of 5 sections redacted and
   the canary in the envelopes. With the row clause disabled,
   `form-columns.png` fails with 3 of 10 redacted and the canary in the

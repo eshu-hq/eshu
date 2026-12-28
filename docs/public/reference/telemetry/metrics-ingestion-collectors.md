@@ -102,7 +102,7 @@ Actions webhook intake uses the shared webhook metrics and `webhook.handle` span
 
 ## Media Transcript Engine
 
-The local whisper.cpp engine (`go/internal/collector/document/media/whispercpp`) emits no transcript text, stderr, file paths, or source names (redaction counts belong to the `media.Extract` caller via `redacted=true`):
+The local whisper.cpp engine (in the extracted [eshu-collector-media-import](https://github.com/eshu-hq/eshu-collector-media-import) satellite) emits no transcript text, stderr, file paths, or source names (redaction counts belong to the satellite's extract caller via `redacted=true`):
 
 | Signal | Labels or attributes | Use |
 | --- | --- | --- |

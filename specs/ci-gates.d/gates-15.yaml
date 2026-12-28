@@ -37,7 +37,7 @@ gates:
     name: Alpine apk floors match the repository
     category: exactness
     layer: contract
-    purpose: "Fails when an audited apk floor (root, named mock, satellite, or seed stage) is below the lowest served across built arches; splits print SPLIT but stay green."
+    purpose: "Fails when an audited apk floor (root or named mock stage) is below the lowest served across built arches; splits print SPLIT but stay green."
     tier: pre-pr
     blocking: true
     # Path-triggered only: the Dockerfile, the publish workflows, and the
@@ -56,16 +56,11 @@ gates:
       - "scripts/verify-apk-floors.sh"
       - "scripts/test-verify-apk-floors.sh"
       - "scripts/fixtures/apk-floors/**"
-      - "docker/satellites/ocr/Dockerfile"
-      - "docker/satellites/transcription/Dockerfile"
-      - "go/cmd/collector-document-import/Dockerfile.seed"
-      - "go/cmd/collector-media-import/Dockerfile.seed"
-      - "specs/satellite-pins/**"
     local:
       # Same stage sets CI audits in docker-publish-pr.yml verify-apk-floors:
-      # the root final stage (bare invocation) plus the two satellite, two
-      # seed, and three mock stage sets. Keep in sync with that job.
-      command: "bash scripts/verify-apk-floors.sh && bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/ocr/Dockerfile && bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/transcription/Dockerfile && bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-document-import/Dockerfile.seed && bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-media-import/Dockerfile.seed && bash scripts/verify-apk-floors.sh --stage mock-oidc-idp && bash scripts/verify-apk-floors.sh --stage mock-github && bash scripts/verify-apk-floors.sh --stage mock-saml-idp"
+      # the root final stage (bare invocation) plus the three mock stage
+      # sets. Keep in sync with that job.
+      command: "bash scripts/verify-apk-floors.sh && bash scripts/verify-apk-floors.sh --stage mock-oidc-idp && bash scripts/verify-apk-floors.sh --stage mock-github && bash scripts/verify-apk-floors.sh --stage mock-saml-idp"
       test_command: "bash scripts/test-verify-apk-floors.sh"
     ci:
       workflow: docker-publish-pr.yml
@@ -83,10 +78,6 @@ gates:
     blocking: false
     triggers:
       - "Dockerfile"
-      - "docker/satellites/ocr/Dockerfile"
-      - "docker/satellites/transcription/Dockerfile"
-      - "go/cmd/collector-document-import/Dockerfile.seed"
-      - "go/cmd/collector-media-import/Dockerfile.seed"
       - ".github/workflows/apk-floors-drift.yml"
       - "scripts/verify-apk-floors.sh"
       - "scripts/test-verify-apk-floors.sh"
@@ -116,29 +107,6 @@ gates:
       - network
     ci_only_reason: "weekly scheduled run against the live satellite release API; the hermetic mirror runs in the pre-push floor and the lane self-test step"
 
-  - id: ocr-sandbox-proof
-    name: OCR sandbox proof
-    category: exactness
-    layer: secondary
-    purpose: "Rebuilds the OCR proof image weekly and on proof-surface changes, so a superseded exact pin surfaces without a repo change."
-    tier: ci-heavy
-    blocking: false
-    triggers:
-      - ".github/workflows/ocr-sandbox-proof.yml"
-      - "scripts/ocr-sandbox/Dockerfile"
-      - "scripts/prove-ocr-sandbox.sh"
-      - "specs/live-tests.v1.yaml"
-      - "scripts/lib/non_dsn_proof_events.py"
-      - "scripts/lib/live_tests_proof_dsn.py"
-      - "scripts/lib/live_tests_registry.py"
-      - "go/internal/collector/document/ocr/tesseract/**"
-    ci:
-      workflow: ocr-sandbox-proof.yml
-      job: "OCR sandbox proof"
-    requirements:
-      - network
-    ci_only_reason: "push-triggered docker build plus weekly scheduled proof run against the live Alpine repository; the lane proves it locally before merge"
-
   - id: docker-publish
     name: Docker image publication
     category: release
@@ -149,8 +117,6 @@ gates:
     triggers:
       - "go/**"
       - "Dockerfile"
-      - "docker/satellites/**"
-      - "specs/satellite-pins/**"
     ci:
       workflow: docker-publish.yml
       job: "build-and-push-image"
@@ -179,29 +145,6 @@ gates:
       - release_token
     ci_only_reason: "post-merge publication requires registry push credentials and cannot block its own merge"
 
-  - id: satellite-gates
-    name: Satellite digest gates hold for every satellite x arch
-    category: exactness
-    layer: contract
-    purpose: "Fails when a satellite digest gate does not hold for any satellite x arch (binary, model, version, or library set drifted from its pin file)."
-    tier: ci-heavy
-    blocking: true
-    triggers:
-      - "docker/satellites/ocr/Dockerfile"
-      - "docker/satellites/transcription/Dockerfile"
-      - "docker/satellites/README.md"
-      - "specs/satellite-pins/**"
-      - ".github/workflows/docker-publish.yml"
-      - ".github/workflows/docker-publish-pr.yml"
-      - "scripts/ci/select-docker-publish-lanes.sh"
-      - "scripts/ci/test-docker-publish-extracted-steps.sh"
-    ci:
-      workflow: docker-publish-pr.yml
-      job: "verify-satellite-gates"
-    requirements:
-      - network
-      - docker
-    ci_only_reason: "multi-arch image builds (including emulated whisper builds) run CI-only; the pins and floors are proven locally by the digest-gate builds and floor audits before merge"
 
   # Non-blocking since the owner decision to move macOS CI to nightly +
   # workflow_dispatch (macos.yml has no pull_request or push trigger).

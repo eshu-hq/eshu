@@ -346,7 +346,9 @@ var DocumentationFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "documentation_source", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_source.v1.schema.json", Disposition: "read_only", NoReducerReason: "Consumed by read surfaces only; no reducer domain decodes it.", NoReducerEvidence: "read consumption in go/internal/query"},
 	},
 	Producers: []contract.Producer{
-		{ID: "git-document-core", Repository: "eshu-hq/eshu", Path: "go/internal/collector/document", AuthorityMode: "core_owned", Kinds: []string{"documentation_document", "documentation_entity_mention", "documentation_link", "documentation_section", "documentation_source"}},
+		{ID: "git-document-core", Repository: "eshu-hq/eshu-collector-git", Path: ".", AuthorityMode: "core_issued_grant", Kinds: []string{"documentation_document", "documentation_entity_mention", "documentation_link", "documentation_section", "documentation_source"}},
+		{ID: "collector-document-import", Repository: "eshu-hq/eshu-collector-document-import", Path: ".", AuthorityMode: "core_issued_grant", Kinds: []string{"documentation_document", "documentation_section"}},
+		{ID: "collector-media-import", Repository: "eshu-hq/eshu-collector-media-import", Path: ".", AuthorityMode: "core_issued_grant", Kinds: []string{"documentation_document", "documentation_section"}},
 		{ID: "doctruth-verifier", Repository: "eshu-hq/eshu", Path: "go/internal/doctruth", AuthorityMode: "core_owned", Kinds: []string{"documentation_claim_candidate", "documentation_evidence_packet", "documentation_finding"}},
 	},
 })

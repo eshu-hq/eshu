@@ -21,7 +21,6 @@ go_race:
   - 'specs/capability-matrix.v1.yaml'
   - 'specs/remote-validation-baseline.txt'
   - 'specs/remote-validation-frozen.txt'
-  - 'specs/satellite-pins/**'
   - 'specs/go-race-shard-weights.tsv'
   - 'scripts/ci/resolve-go-race-scope.sh'
   - 'scripts/ci/run-go-race-shard.sh'

@@ -4,8 +4,6 @@
 package runtime
 
 import (
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -13,6 +11,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/component"
 )
 
@@ -22,15 +21,17 @@ import (
 // the eshu-deploy chart: identity, digest-only seed image (linux/amd64, the
 // QA node arch), and the exact emitted fact kinds the component needs. The
 // chart-side copy is applied in the deploy step; these entries are what it
-// must match. Digests are the integration local-proof content digests (both
-// seed gates PASS per arch); promotion re-pins them to the pushed digests.
+// must match. Digests are the published pure-Go satellite digests from
+// eshu-hq/eshu-collector-document-import and
+// eshu-hq/eshu-collector-media-import, bound to the host-side
+// scannercomponent.SatelliteSeedPins registry below.
 const satelliteActivationValues = `
 - instanceId: ocr-cx-qa
   componentId: dev.eshu.collector.document_import
   componentVersion: 0.1.0
   mode: scheduled
   seed:
-    image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:1f5c4b85319aad295045b5fefe7a22f996716a07bbf387d1160b22d24e00e1d6
+    image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:89fe3ffe17cf1bba8797a9eaef7a0133495c035b2980b9f1d97da5f14b44bd22
     command: ["/usr/local/bin/collector", "seed"]
     pullPolicy: IfNotPresent
   grants:
@@ -45,7 +46,7 @@ const satelliteActivationValues = `
   componentVersion: 0.1.0
   mode: scheduled
   seed:
-    image: ghcr.io/eshu-hq/eshu-collector-media-import@sha256:bae515ec1b7543696a1641eccbfa7c5e6c73220702573c54690f771eee455ce4
+    image: ghcr.io/eshu-hq/eshu-collector-media-import@sha256:142e7b35e86a9d2e9148fa628f242fcdd1dd6093635e28c9634b56a4c2148f0d
     command: ["/usr/local/bin/collector", "seed"]
     pullPolicy: IfNotPresent
   grants:
@@ -84,11 +85,93 @@ var (
 	satelliteModePattern       = regexp.MustCompile(`^[a-z0-9_-]+$`)
 )
 
-// satelliteManifestPaths binds each satellite component id to its authored
-// manifest, the arbiter-ruled source of truth (Refs #8879).
-var satelliteManifestPaths = map[string]string{
-	"dev.eshu.collector.document_import": filepath.Join("..", "..", "cmd", "collector-document-import", "manifest.yaml"),
-	"dev.eshu.collector.media_import":    filepath.Join("..", "..", "cmd", "collector-media-import", "manifest.yaml"),
+// satelliteManifestFixtures mirrors the caller manifests the extracted
+// satellite repositories publish (eshu-hq/eshu-collector-document-import
+// and eshu-hq/eshu-collector-media-import), pinned to the published
+// pure-Go seed digests: the arbiter-ruled source of truth, now carried as
+// a contract fixture because no caller manifest.yaml lives in this tree
+// (Refs #8879).
+var satelliteManifestFixtures = map[string]string{
+	"dev.eshu.collector.document_import": `
+apiVersion: eshu.dev/v1alpha1
+kind: ComponentPackage
+metadata:
+  id: dev.eshu.collector.document_import
+  name: Document import collector (OCR satellite caller)
+  publisher: eshu-hq
+  version: 0.1.0
+spec:
+  compatibleCore: ">=0.0.5 <0.2.0"
+  componentType: collector
+  collectorKinds:
+    - documentation
+  runtime:
+    sdkProtocol: collector-sdk/v1alpha1
+    adapter: process
+  artifacts:
+    - platform: linux/amd64
+      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:89fe3ffe17cf1bba8797a9eaef7a0133495c035b2980b9f1d97da5f14b44bd22
+    - platform: linux/arm64
+      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:a416bb8c6aa1d079a90d97952e3f544d8553c051ef56790fb9ebb7a14d03a46f
+  emittedFacts:
+    - kind: documentation_document
+      payloadSchemaRef: documentation_document
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - observed
+    - kind: documentation_section
+      payloadSchemaRef: documentation_section
+      schemaVersions:
+        - 1.1.0
+      sourceConfidence:
+        - observed
+  consumerContracts:
+    reducer:
+      phases:
+        - documentation_materialization
+  telemetry:
+    metricsPrefix: eshu_dp_collector_document_import_
+`,
+	"dev.eshu.collector.media_import": `
+apiVersion: eshu.dev/v1alpha1
+kind: ComponentPackage
+metadata:
+  id: dev.eshu.collector.media_import
+  name: Media-import transcription satellite (8879 seed)
+  publisher: eshu-hq
+  version: 0.1.0
+spec:
+  compatibleCore: ">=0.0.5 <0.2.0"
+  componentType: collector
+  collectorKinds:
+    - documentation
+  runtime:
+    sdkProtocol: collector-sdk/v1alpha1
+    adapter: process
+  artifacts:
+    - platform: linux/amd64
+      image: ghcr.io/eshu-hq/eshu-collector-media-import@sha256:142e7b35e86a9d2e9148fa628f242fcdd1dd6093635e28c9634b56a4c2148f0d
+    - platform: linux/arm64
+      image: ghcr.io/eshu-hq/eshu-collector-media-import@sha256:2666551b9e41013e06416c22dfa06a82dd7df50f35009462fca5787509409901
+  emittedFacts:
+    - kind: documentation_document
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - observed
+    - kind: documentation_section
+      schemaVersions:
+        - 1.1.0
+      sourceConfidence:
+        - observed
+  consumerContracts:
+    reducer:
+      phases:
+        - documentation_materialization
+  telemetry:
+    metricsPrefix: eshu_dp_media_transcript_
+`,
 }
 
 func parseSatelliteActivations(t *testing.T) []satelliteActivation {
@@ -104,17 +187,28 @@ func parseSatelliteActivations(t *testing.T) []satelliteActivation {
 func loadSatelliteManifest(t *testing.T, componentID string) component.Manifest {
 	t.Helper()
 
-	path, ok := satelliteManifestPaths[componentID]
+	fixture, ok := satelliteManifestFixtures[componentID]
 	if !ok {
-		t.Fatalf("no manifest path for componentId %q", componentID)
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
+		t.Fatalf("no manifest fixture for componentId %q", componentID)
 	}
 	var manifest component.Manifest
-	if err := yaml.Unmarshal(raw, &manifest); err != nil {
-		t.Fatalf("decode %s: %v", path, err)
+	if err := yaml.Unmarshal([]byte(fixture), &manifest); err != nil {
+		t.Fatalf("decode manifest fixture for %q: %v", componentID, err)
+	}
+	// The fixture must stay identical to the host-side admission registry:
+	// every artifact equals the scannercomponent pin for its platform, or
+	// the activation contract would bless an image admission refuses.
+	pins, ok := scannercomponent.SatelliteSeedPins()[componentID]
+	if !ok {
+		t.Fatalf("no satellite seed pins for componentId %q", componentID)
+	}
+	if len(manifest.Spec.Artifacts) != len(pins) {
+		t.Fatalf("manifest fixture for %q artifacts = %d, registry pins = %d, want equality", componentID, len(manifest.Spec.Artifacts), len(pins))
+	}
+	for _, artifact := range manifest.Spec.Artifacts {
+		if want, ok := pins[artifact.Platform]; !ok || artifact.Image != want {
+			t.Fatalf("manifest fixture artifact for %q/%s differs from the registry pin", componentID, artifact.Platform)
+		}
 	}
 	return manifest
 }

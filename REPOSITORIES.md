@@ -1,9 +1,9 @@
 # Repository Map
 
-Eshu is split across 37 product repositories in the
+Eshu is split across 39 product repositories in the
 [`eshu-hq`](https://github.com/eshu-hq) organization. Including the
 organization profile repository (`.github`), that is
-38 active public repositories in total (supporting upstream forks and test
+40 active public repositories in total (supporting upstream forks and test
 fixtures such as `embedded-postgres`, `saml`, `tree-sitter-elixir`, and
 `eshu-go-reachability-fixture` are excluded from the product count, and the
 legacy `eshu-ingester` skeleton is archived). Here's the full product list
@@ -33,7 +33,7 @@ the linked truth. Before you enable a collector family, have a read of
 
 ```mermaid
 flowchart LR
-  Collectors["Read-only collectors (20)\nGit, cloud, K8s, IaC, supply chain, obs"] -->|"versioned facts"| Core["Core data plane (eshu)\nPostgres facts, reducer, Neo4j graph"]
+  Collectors["Read-only collectors (22)\nGit, cloud, K8s, IaC, supply chain, obs"] -->|"versioned facts"| Core["Core data plane (eshu)\nPostgres facts, reducer, Neo4j graph"]
   Workers["Platform services (5)\nparser, webhook, workflow, scanner, exthost"] -->|"parsed facts & work"| Core
   Core -->|"direct store reads"| API["Read API (eshu-api)\nHTTP API, auth, OpenAPI"]
   API -->|"REST & MCP"| Clients["Clients & assistants\neshu-mcp, eshu-cli, automations"]
@@ -91,6 +91,8 @@ flowchart LR
 - [eshu-collector-jira](https://github.com/eshu-hq/eshu-collector-jira) — reads Jira work items.
 - [eshu-collector-pagerduty](https://github.com/eshu-hq/eshu-collector-pagerduty) — reads PagerDuty incidents.
 - [eshu-collector-confluence](https://github.com/eshu-hq/eshu-collector-confluence) — reads your Confluence docs.
+- [eshu-collector-document-import](https://github.com/eshu-hq/eshu-collector-document-import) — runs OCR over reviewed document images and hands Eshu the text. It runs inside the core's component-extension collector host rather than as its own service.
+- [eshu-collector-media-import](https://github.com/eshu-hq/eshu-collector-media-import) — transcribes reviewed audio into timestamped text. It runs inside the core's component-extension collector host rather than as its own service.
 
 ## Collectors: observability
 

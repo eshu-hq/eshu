@@ -32,8 +32,8 @@ exact binary set on `PATH`.
 | `eshu-bootstrap-data-plane` | `bootstrap-data-plane/` | One-shot data-plane schema migration and graph DDL setup |
 | `eshu-collector-git` | `collector-git/` | Local git-collector verification runtime |
 | `eshu-collector-component-extension` | `collector-component-extension/` | Long-running process-backed component extension collector |
-| `eshu-collector-document-import` | `collector-document-import/` | One-shot disabled-by-default reviewed-image OCR drain (no deployment) |
-| `eshu-collector-media-import` | `collector-media-import/` | One-shot disabled-by-default QA-tier-only reviewed-audio transcript drain (no deployment) |
+| `eshu-collector-document-import` | External satellite ([eshu-collector-document-import](https://github.com/eshu-hq/eshu-collector-document-import)) | One-shot disabled-by-default reviewed-image OCR drain (no deployment) |
+| `eshu-collector-media-import` | External satellite ([eshu-collector-media-import](https://github.com/eshu-hq/eshu-collector-media-import)) | One-shot disabled-by-default QA-tier-only reviewed-audio transcript drain (no deployment) |
 | `eshu-webhook-intake` | `webhook-intake/` | Long-running core intake host for the extracted webhook satellite |
 | `eshu-derived-planner` | `derived-planner/` | Long-running core derived-target workflow planner over `workflow.v1` |
 | `eshu-admin-status` | `admin-status/` | Local admin/status report renderer |

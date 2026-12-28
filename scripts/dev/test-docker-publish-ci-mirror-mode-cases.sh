@@ -52,7 +52,7 @@ run_mirror_mode_selftests() {
     hit && sub(/^    if: /, "      ") { print "    if: >-"; hit = 0 }
     { print }' "${workflow}" > "${scratch}/block-if.yml"
   expect_violation "${scratch}/block-if.yml" 'build-and-push-mock-images release condition' 'block-scalar if'
-  sed "/^  changes:/,/^  verify-satellite-gates:/s/inputs.mode == 'release'/inputs.mode == 'ci-mirrors-publish'/" \
+  sed "/^  changes:/,/^  release-approval:/s/inputs.mode == 'release'/inputs.mode == 'ci-mirrors-publish'/" \
     "${workflow}" > "${scratch}/bad.yml"
   expect_violation "${scratch}/bad.yml" 'changes release condition' 'mirror-dispatch violation'
   # One seeded flip per guarded release job (#12499): flipping a single
@@ -64,7 +64,7 @@ run_mirror_mode_selftests() {
     file_order+=("${line}")
   done < <(awk '/^jobs:$/{ in_jobs = 1 } in_jobs && /^  [A-Za-z][A-Za-z0-9_-]*:$/{ print substr($0, 3, length($0) - 3) }' "${workflow}")
   [[ "${#file_order[@]}" -gt 0 ]] || fail 'seeded flips found no job headers in the workflow'
-  guarded_jobs=(changes release-approval verify-satellite-gates build-and-push-image
+  guarded_jobs=(changes release-approval build-and-push-image
     build-and-push-mock-images promote-moving-tags
     verify-reproducibility attach-release-sbom)
   for guarded in "${guarded_jobs[@]}"; do
@@ -289,9 +289,9 @@ run_mirror_mode_selftests() {
   awk '{ print } /^  publish-ci-service-mirrors:$/{ print "    defaults:"; print "      run:"; print "        shell: bash" }' \
     "${workflow}" > "${scratch}/mirror-defaults.yml"
   expect_violation "${scratch}/mirror-defaults.yml" 'carries a defaults' 'mirror-job defaults block'
-  awk '/^  [A-Za-z][A-Za-z0-9_-]*:$/{ in_target = ($0 == "  verify-satellite-gates:") } in_target && /^    permissions:$/{ skip_block = 1; next } skip_block && /^      /{ next } skip_block { skip_block = 0 } { print }' \
+  awk '/^  [A-Za-z][A-Za-z0-9_-]*:$/{ in_target = ($0 == "  verify-reproducibility:") } in_target && /^    permissions:$/{ skip_block = 1; next } skip_block && /^      /{ next } skip_block { skip_block = 0 } { print }' \
     "${workflow}" > "${scratch}/no-job-permissions.yml"
-  rg -q '^  verify-satellite-gates:$' "${scratch}/no-job-permissions.yml" ||
+  rg -q '^  verify-reproducibility:$' "${scratch}/no-job-permissions.yml" ||
     fail 'seeded permissions strip removed the job itself'
   expect_violation "${scratch}/no-job-permissions.yml" 'without an allowlist entry' 'job without permissions'
   awk '{ print } /^  changes:$/{ print "    uses: ./.github/workflows/evil-reusable.yml" }' \
@@ -368,10 +368,10 @@ run_mirror_mode_selftests() {
 
   # Release-job permission values are pinned, not only their presence.
   awk '/^  [A-Za-z][A-Za-z0-9_-]*:$/ { job = $0 } { print }
-    job == "  verify-satellite-gates:" && /^      contents: read$/ {
+    job == "  verify-reproducibility:" && /^      contents: read$/ {
       print "      packages: write"; print "      id-token: write"
     }' "${workflow}" > "${scratch}/release-perms.yml"
-  expect_violation "${scratch}/release-perms.yml" 'verify-satellite-gates permissions' 'widened release-job permissions'
+  expect_violation "${scratch}/release-perms.yml" 'verify-reproducibility permissions' 'widened release-job permissions'
   awk '{ print } /^  changes:$/ { print "    permissions:"; print "      packages: write" }' \
     "${workflow}" > "${scratch}/changes-perms.yml"
   expect_violation "${scratch}/changes-perms.yml" 'changes permissions' 'permissions added to the changes job'

@@ -4,15 +4,11 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
-	"math"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/document/media"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 )
@@ -80,111 +76,82 @@ func TestFactStoreUpsertFactsPersistsMediaTranscriptDocumentationFacts(t *testin
 	}
 }
 
+// mediaTranscriptDocumentationEnvelopes builds the document and section
+// envelopes the extracted media-import satellite emits for one transcript
+// segment, directly from the docs encoders: the shape its Extract produced
+// in-tree before the satellite moved to
+// eshu-hq/eshu-collector-media-import.
 func mediaTranscriptDocumentationEnvelopes(t *testing.T) []facts.Envelope {
 	t.Helper()
 
-	result, err := media.Extract(context.Background(), media.Request{
-		ScopeID:      "doc-source:git:repo-media",
-		GenerationID: "gen-media-1",
-		ObservedAt:   time.Date(2026, time.June, 9, 12, 0, 0, 0, time.UTC),
-		SourceSystem: "git",
-		SourceURI:    "docs/incident.wav",
-		SourceName:   "docs/incident.wav",
-		SourceID:     "doc-source:git:repo-media",
+	const (
+		scopeID      = "doc-source:git:repo-media"
+		generationID = "gen-media-1"
+		sourceURI    = "docs/incident.wav"
+		content      = "Restore the service from the runbook."
+	)
+	observedAt := time.Date(2026, time.June, 9, 12, 0, 0, 0, time.UTC)
+	sourceHash := hashDocumentationText(content)
+	document := docs.DocumentPayload{
+		SourceID:     scopeID,
 		DocumentID:   "doc:git:repo-media:docs/incident.wav",
-		ExternalID:   "docs/incident.wav",
+		ExternalID:   sourceURI,
 		RevisionID:   "rev-1",
 		CanonicalURI: "git://repo-media/docs/incident.wav",
 		Title:        "Transcript fixture",
-		Body:         encodeTestWAV(t, 3000),
-		Engine: transcriptEngineFunc(func(context.Context, media.Media) (media.EngineResult, error) {
-			return media.EngineResult{
-				EngineName:    "synthetic-transcript",
-				EngineVersion: "fixture",
-				Language:      "en",
-				Segments: []media.Segment{{
-					SegmentID:    "restore",
-					Text:         "Restore the service from the runbook.",
-					StartMillis:  1000,
-					EndMillis:    2500,
-					Confidence:   0.92,
-					SpeakerLabel: "speaker-a",
-				}},
-			}, nil
-		}),
-	})
+		DocumentType: "media",
+		Format:       "media_transcript",
+		Language:     "en",
+		SourceMetadata: map[string]string{
+			"format_family":               "media_transcript",
+			"incident_media_source_class": "transcript_chunk",
+			"transcript_status":           "completed",
+			"transcript_segment_count":    "1",
+			"source_hash":                 sourceHash,
+		},
+		ContentHash: sourceHash,
+	}
+	section := docs.SectionPayload{
+		DocumentID:     document.DocumentID,
+		RevisionID:     document.RevisionID,
+		SectionID:      "transcript:restore",
+		SectionAnchor:  "transcript-restore",
+		HeadingText:    "Transcript segment",
+		OrdinalPath:    []int{1},
+		Content:        content,
+		ContentFormat:  "text/plain",
+		TextHash:       hashDocumentationText(content),
+		ExcerptHash:    hashDocumentationText(content),
+		SourceStartRef: "time:00:00:01.000",
+		SourceEndRef:   "time:00:00:02.500",
+		SourceMetadata: map[string]string{
+			"format_family":               "media_transcript",
+			"incident_media_source_class": "transcript_chunk",
+			"transcript_engine":           "synthetic-transcript",
+			"transcript_engine_version":   "fixture",
+			"confidence_bucket":           "high",
+			"source_hash":                 sourceHash,
+			"start_millis":                "1000",
+			"end_millis":                  "2500",
+			"segment_duration_millis":     "1500",
+			"language":                    "en",
+			"speaker_label_present":       "true",
+			"speaker_label_hash":          hashDocumentationText("speaker-a"),
+		},
+	}
+
+	documentPayload, err := docs.EncodeDocument(document)
 	if err != nil {
-		t.Fatalf("media.Extract() error = %v, want nil", err)
+		t.Fatalf("docs.EncodeDocument() error = %v, want nil", err)
 	}
-	return result.Envelopes
-}
-
-type transcriptEngineFunc func(context.Context, media.Media) (media.EngineResult, error)
-
-func (f transcriptEngineFunc) Transcribe(ctx context.Context, input media.Media) (media.EngineResult, error) {
-	return f(ctx, input)
-}
-
-func encodeTestWAV(t *testing.T, durationMillis int) []byte {
-	t.Helper()
-
-	const (
-		sampleRate    = 8000
-		bitsPerSample = 16
-		channels      = 1
-	)
-	bytesPerSample := bitsPerSample / 8
-	byteRate := sampleRate * channels * bytesPerSample
-	dataSize := byteRate * durationMillis / 1000
-	var buffer bytes.Buffer
-	writeString(t, &buffer, "RIFF")
-	writeUint32(t, &buffer, checkedUint32(t, 36+dataSize))
-	writeString(t, &buffer, "WAVE")
-	writeString(t, &buffer, "fmt ")
-	writeUint32(t, &buffer, 16)
-	writeUint16(t, &buffer, 1)
-	writeUint16(t, &buffer, channels)
-	writeUint32(t, &buffer, sampleRate)
-	writeUint32(t, &buffer, checkedUint32(t, byteRate))
-	writeUint16(t, &buffer, channels*bytesPerSample)
-	writeUint16(t, &buffer, bitsPerSample)
-	writeString(t, &buffer, "data")
-	writeUint32(t, &buffer, checkedUint32(t, dataSize))
-	buffer.Write(make([]byte, dataSize))
-	return buffer.Bytes()
-}
-
-func writeString(t *testing.T, buffer *bytes.Buffer, value string) {
-	t.Helper()
-	if _, err := buffer.WriteString(value); err != nil {
-		t.Fatalf("WriteString(%q) error = %v, want nil", value, err)
+	sectionPayload, err := docs.EncodeSection(section)
+	if err != nil {
+		t.Fatalf("docs.EncodeSection() error = %v, want nil", err)
 	}
-}
-
-func writeUint16(t *testing.T, buffer *bytes.Buffer, value int) {
-	t.Helper()
-	if value < 0 || value > math.MaxUint16 {
-		t.Fatalf("writeUint16(%d) out of range, want 0..%d", value, math.MaxUint16)
-		return
-	}
-	if err := binary.Write(buffer, binary.LittleEndian, uint16(value)); err != nil {
-		t.Fatalf("binary.Write(%d) error = %v, want nil", value, err)
-	}
-}
-
-// checkedUint32 converts value to uint32 and fails the test when it does not fit.
-func checkedUint32(t *testing.T, value int) uint32 {
-	t.Helper()
-	if value < 0 || value > math.MaxUint32 {
-		t.Fatalf("checkedUint32(%d) out of range, want 0..%d", value, uint32(math.MaxUint32))
-		return 0
-	}
-	return uint32(value)
-}
-
-func writeUint32(t *testing.T, buffer *bytes.Buffer, value uint32) {
-	t.Helper()
-	if err := binary.Write(buffer, binary.LittleEndian, value); err != nil {
-		t.Fatalf("binary.Write(%d) error = %v, want nil", value, err)
+	return []facts.Envelope{
+		documentationEnvelope("DocumentationMediaFact", scopeID, generationID, sourceURI, observedAt,
+			docs.DocumentFactKind, docs.DocumentStableID(document), docs.FactSchemaVersion, documentPayload),
+		documentationEnvelope("DocumentationMediaFact", scopeID, generationID, sourceURI, observedAt,
+			docs.SectionFactKind, docs.SectionStableID(section), docs.SectionFactSchemaVersion, sectionPayload),
 	}
 }

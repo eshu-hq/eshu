@@ -4,18 +4,16 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
-	"image"
-	"image/color"
-	"image/png"
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/document/ocr"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
@@ -82,64 +80,121 @@ func TestFactStoreUpsertFactsPersistsOCRDocumentationFacts(t *testing.T) {
 	}
 }
 
+// ocrDocumentationEnvelopes builds the document and section envelopes the
+// extracted document-import satellite emits for one OCR region, directly
+// from the docs encoders: the shape its Extract produced in-tree before the
+// satellite moved to eshu-hq/eshu-collector-document-import.
 func ocrDocumentationEnvelopes(t *testing.T) []facts.Envelope {
 	t.Helper()
 
-	body := encodeOCRPNG(t)
-	result, err := ocr.Extract(context.Background(), ocr.Request{
-		ScopeID:      "doc-source:git:repo-ocr",
-		GenerationID: "gen-ocr-1",
-		ObservedAt:   time.Date(2026, time.June, 9, 12, 0, 0, 0, time.UTC),
-		SourceSystem: "git",
-		SourceURI:    "docs/architecture.png",
-		SourceName:   "docs/architecture.png",
-		SourceID:     "doc-source:git:repo-ocr",
+	const (
+		scopeID      = "doc-source:git:repo-ocr"
+		generationID = "gen-ocr-1"
+		sourceURI    = "docs/architecture.png"
+		content      = "Architecture dashboard"
+	)
+	observedAt := time.Date(2026, time.June, 9, 12, 0, 0, 0, time.UTC)
+	sourceHash := hashDocumentationText(content)
+	document := docs.DocumentPayload{
+		SourceID:     scopeID,
 		DocumentID:   "doc:git:repo-ocr:docs/architecture.png",
-		ExternalID:   "docs/architecture.png",
+		ExternalID:   sourceURI,
 		RevisionID:   "rev-1",
 		CanonicalURI: "git://repo-ocr/docs/architecture.png",
 		Title:        "OCR fixture",
-		Body:         body,
-		Engine: ocrEngineFunc(func(context.Context, ocr.Image) (ocr.EngineResult, error) {
-			return ocr.EngineResult{
-				EngineName:    "synthetic-ocr",
-				EngineVersion: "fixture",
-				Language:      "en",
-				Regions: []ocr.Region{{
-					RegionID:   "title",
-					Text:       "Architecture dashboard",
-					Bounds:     ocr.Bounds{X: 0.10, Y: 0.20, Width: 0.70, Height: 0.15},
-					Confidence: 0.92,
-				}},
-			}, nil
-		}),
-	})
+		DocumentType: "image",
+		Format:       "image_ocr",
+		Language:     "en",
+		SourceMetadata: map[string]string{
+			"format_family":               "image_ocr",
+			"incident_media_source_class": "ocr_region",
+			"ocr_status":                  "completed",
+			"ocr_region_count":            "1",
+			"source_hash":                 sourceHash,
+		},
+		ContentHash: sourceHash,
+	}
+	section := docs.SectionPayload{
+		DocumentID:     document.DocumentID,
+		RevisionID:     document.RevisionID,
+		SectionID:      "ocr:title",
+		SectionAnchor:  "ocr-region-title",
+		HeadingText:    "OCR region",
+		OrdinalPath:    []int{1},
+		Content:        content,
+		ContentFormat:  "text/plain",
+		TextHash:       hashDocumentationText(content),
+		ExcerptHash:    hashDocumentationText(content),
+		SourceStartRef: "frame:0",
+		SourceEndRef:   "frame:0",
+		SourceMetadata: map[string]string{
+			"format_family":               "image_ocr",
+			"incident_media_source_class": "ocr_region",
+			"ocr_engine":                  "synthetic-ocr",
+			"ocr_engine_version":          "fixture",
+			"confidence_bucket":           "high",
+			"source_hash":                 sourceHash,
+			"frame_index":                 "0",
+			"bounds_x":                    "0.1000",
+			"bounds_y":                    "0.2000",
+			"bounds_width":                "0.7000",
+			"bounds_height":               "0.1500",
+			"language":                    "en",
+		},
+	}
+
+	documentPayload, err := docs.EncodeDocument(document)
 	if err != nil {
-		t.Fatalf("ocr.Extract() error = %v, want nil", err)
+		t.Fatalf("docs.EncodeDocument() error = %v, want nil", err)
 	}
-	return result.Envelopes
+	sectionPayload, err := docs.EncodeSection(section)
+	if err != nil {
+		t.Fatalf("docs.EncodeSection() error = %v, want nil", err)
+	}
+	return []facts.Envelope{
+		documentationEnvelope("DocumentationOCRFact", scopeID, generationID, sourceURI, observedAt,
+			docs.DocumentFactKind, docs.DocumentStableID(document), docs.FactSchemaVersion, documentPayload),
+		documentationEnvelope("DocumentationOCRFact", scopeID, generationID, sourceURI, observedAt,
+			docs.SectionFactKind, docs.SectionStableID(section), docs.SectionFactSchemaVersion, sectionPayload),
+	}
 }
 
-type ocrEngineFunc func(context.Context, ocr.Image) (ocr.EngineResult, error)
-
-func (f ocrEngineFunc) Recognize(ctx context.Context, image ocr.Image) (ocr.EngineResult, error) {
-	return f(ctx, image)
+// documentationEnvelope wraps one encoded documentation payload the way the
+// extracted documentation satellites wrap theirs: the fact ID hashes the
+// stable key together with the scope and generation.
+func documentationEnvelope(factType, scopeID, generationID, sourceURI string, observedAt time.Time,
+	kind, stableKey, schemaVersion string, payload map[string]any,
+) facts.Envelope {
+	return facts.Envelope{
+		FactID: facts.StableID(factType, map[string]any{
+			"fact_kind":     kind,
+			"stable_key":    stableKey,
+			"scope_id":      scopeID,
+			"generation_id": generationID,
+		}),
+		ScopeID:          scopeID,
+		GenerationID:     generationID,
+		FactKind:         kind,
+		StableFactKey:    stableKey,
+		SchemaVersion:    schemaVersion,
+		CollectorKind:    string(scope.CollectorDocumentation),
+		SourceConfidence: facts.SourceConfidenceObserved,
+		ObservedAt:       observedAt,
+		Payload:          payload,
+		SourceRef: facts.Ref{
+			SourceSystem:   "git",
+			ScopeID:        scopeID,
+			GenerationID:   generationID,
+			FactKey:        stableKey,
+			SourceURI:      sourceURI,
+			SourceRecordID: sourceURI,
+		},
+	}
 }
 
-func encodeOCRPNG(t *testing.T) []byte {
-	t.Helper()
-
-	img := image.NewRGBA(image.Rect(0, 0, 4, 2))
-	for y := 0; y < 2; y++ {
-		for x := 0; x < 4; x++ {
-			img.Set(x, y, color.RGBA{R: 0x22, G: 0x44, B: 0x66, A: 0xff})
-		}
-	}
-	var buffer bytes.Buffer
-	if err := png.Encode(&buffer, img); err != nil {
-		t.Fatalf("png.Encode() error = %v, want nil", err)
-	}
-	return buffer.Bytes()
+func hashDocumentationText(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 func factRowsFromEnvelopes(t *testing.T, envelopes []facts.Envelope) [][]any {

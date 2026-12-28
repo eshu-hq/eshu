@@ -284,7 +284,7 @@ def verify_sibling_tag_workflows() -> list[str]:
                   "promote-moving-tags", "attach-release-sbom"):
         if "release-approval" not in normalize_needs(dp[gated].get("needs")):
             errs.append(f"docker-publish.yml: {gated} does not need release-approval")
-    out = {"changes": {"image": "true", "mocks": "true", "satellites": "true"}}
+    out = {"changes": {"image": "true", "mocks": "true"}}
     approved = {"changes": "success", "release-approval": "success"}
     # Approved tag push: every publish lane runs (table: job, priors, message).
     ok_sbom = {**approved, "build-and-push-image": "success"}

@@ -5,7 +5,7 @@
 # plain `go test` runs, so a plain pass over a package that the race pass also
 # covers only repeats work. The one exception is a file constrained
 # `//go:build !race`: it is compiled out of the race binary, so its tests run
-# only in the plain pass (internal/graph, whispercpp and toml/nesting have such
+# only in the plain pass (internal/graph and toml/nesting have such
 # files). A package with one keeps its plain run.
 #
 # Expects go_dir (the repo's go/ directory) from the caller.

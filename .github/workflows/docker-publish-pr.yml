@@ -43,7 +43,6 @@ jobs:
       image: ${{ steps.filter.outputs.image }}
       apkfloors: ${{ steps.filter.outputs.apkfloors }}
       scannerpins: ${{ steps.filter.outputs.scannerpins }}
-      satellites: ${{ steps.filter.outputs.satellites }}
       mocks: ${{ steps.filter.outputs.mocks }}
     steps:
       - name: Checkout repository
@@ -80,13 +79,9 @@ jobs:
       - name: Verify apk floors against the Alpine repository
         if: ${{ env.LANE_APPLIES == 'true' }}
         run: bash scripts/verify-apk-floors.sh
-      - name: Audit satellite, seed, and mock stage floors
+      - name: Audit mock stage floors
         if: ${{ env.LANE_APPLIES == 'true' }}
         run: |
-          bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/ocr/Dockerfile
-          bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/transcription/Dockerfile
-          bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-document-import/Dockerfile.seed
-          bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-media-import/Dockerfile.seed
           bash scripts/verify-apk-floors.sh --stage mock-oidc-idp
           bash scripts/verify-apk-floors.sh --stage mock-github
           bash scripts/verify-apk-floors.sh --stage mock-saml-idp
@@ -122,77 +117,6 @@ jobs:
           CRANE_BIN: ${{ runner.temp }}/crane
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify-scanner-digest-pins.sh
-  verify-satellite-gates:
-    needs: [changes]
-    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-satellite-gates') && needs.changes.outputs.satellites == 'true' }}
-    env:
-      LANE_APPLIES: ${{ needs.changes.outputs.satellites }}
-    timeout-minutes: 75
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - sat: ocr
-            arch: amd64
-          - sat: ocr
-            arch: arm64
-          - sat: transcription
-            arch: amd64
-          - sat: transcription
-            arch: arm64
-    steps:
-      - name: Checkout repository
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up Docker Buildx
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v4
-        with:
-          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
-      - name: Read pin digests
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        id: pins
-        run: |
-          python3 - <<'EOF' >>"${GITHUB_OUTPUT}"
-          import json, re
-          sat = '${{ matrix.sat }}'
-          p = json.load(open(f'specs/satellite-pins/{sat}.${{ matrix.arch }}.json'))
-          print('binary=' + p['binary']['sha256'])
-          print('libs=' + p['libraries_set_sha256'])
-          print('model=' + p['model']['sha256'])
-          print('engine_version=' + p['engine'].get('version', ''))
-          extra = []
-          if 'revision' in p.get('model', {}):
-              dockerfile = open(f'docker/satellites/{sat}/Dockerfile').read()
-              for key in ('WHISPER_MODEL_SHA256', 'WHISPER_MODEL_REVISION'):
-                  m = re.search(rf'^ARG {key}=(\S+)\s*$', dockerfile, re.M)
-                  assert m, f'Dockerfile default {key} missing for {sat}'
-                  pin_value = p['model']['sha256'] if key.endswith('SHA256') else p['model']['revision']
-                  assert m.group(1) == pin_value, f'{key} default {m.group(1)} != pin {pin_value}'
-                  extra.append(f'--build-arg {key}={pin_value}')
-              print('extra_args=' + ' '.join(extra))
-          else:
-              print('extra_args=')
-          EOF
-      - name: Build satellite gate image
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        run: |
-          docker buildx build --platform "linux/${{ matrix.arch }}" \
-            -f "docker/satellites/${{ matrix.sat }}/Dockerfile" \
-            --build-arg "ESHU_ALPINE_IMAGE=${{ env.ESHU_ALPINE_IMAGE }}" \
-            --build-arg "ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}" \
-            --build-arg "ESHU_VERSION=${{ github.sha }}" \
-            --build-arg "EXPECT_BINARY_SHA256=${{ steps.pins.outputs.binary }}" \
-            --build-arg "EXPECT_LIBS_SHA256=${{ steps.pins.outputs.libs }}" \
-            --build-arg "EXPECT_MODEL_SHA256=${{ steps.pins.outputs.model }}" \
-            --build-arg "EXPECT_ENGINE_VERSION=${{ steps.pins.outputs.engine_version }}" \
-            ${{ steps.pins.outputs.extra_args }} \
-            .
   build-image:
     needs: [changes]
     if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'build-image') && needs.changes.outputs.image == 'true' }}

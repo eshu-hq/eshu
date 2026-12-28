@@ -86,13 +86,15 @@ var pageLayout = []pageSpec{
 	// subsystems with in-tree variables, and both moved to their extracted
 	// satellites. Cloud and Kubernetes collectors never had entries here;
 	// their satellites read their own activation config.
-	{
-		Slug: "collectors-signals", Title: "Observability, delivery, and security collectors",
-		Summary: "One-shot document-import and media-import collectors. CI/CD run now collects from its extracted satellite (eshu-hq/eshu-collector-cicd-run). Jira now collects from its extracted satellite (eshu-hq/eshu-collector-jira). Tempo now collects from its extracted satellite (eshu-hq/eshu-collector-tempo). Loki now collects from its extracted satellite (eshu-hq/eshu-collector-loki). Vulnerability intelligence now collects from its extracted satellite (eshu-hq/eshu-collector-vulnerability-intelligence). SBOM attestation now collects from its extracted satellite (eshu-hq/eshu-collector-sbom-attestation). PagerDuty now collects from its extracted satellite (eshu-hq/eshu-collector-pagerduty). Security alert now collects from its extracted satellite (eshu-hq/eshu-collector-security-alerts). Grafana now collects from its extracted satellite (eshu-hq/eshu-collector-grafana). Prometheus/Mimir now collects from its extracted satellite (eshu-hq/eshu-collector-prometheus-mimir).",
-		Subsystems: []string{
-			"collector-document-import", "collector-media-import",
-		},
-	},
+	// The observability, delivery, and security collectors page went away
+	// when its last in-tree subsystems, document-import and media-import,
+	// moved to their extracted satellites
+	// (eshu-hq/eshu-collector-document-import and
+	// eshu-hq/eshu-collector-media-import): every collector it listed now
+	// collects from an extracted satellite (CI/CD run, Jira, Tempo, Loki,
+	// vulnerability intelligence, SBOM attestation, PagerDuty, security
+	// alert, Grafana, Prometheus/Mimir, document-import, media-import), and
+	// the satellites read their own activation config.
 }
 
 const generatedMarker = "<!-- Generated from go/internal/envregistry. Do not edit by hand; " +
