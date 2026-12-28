@@ -3,9 +3,9 @@
   "language": "cpp",
   "source_file": "straight.cpp",
   "source_sha256": "f6022adddfa113b11d5501e8877d5adcf531b3325f99d3e565bb4bc9c8bdf2f9",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "2ebcd4cea30268ba1704575565fc5cbfeb6a17314e71de7736f9c85142b1b45b",
+  "payload_sha256": "c11897e56dbf84e325328be014823691b819c2d436a964822af96893129f7991",
   "payload": {
     "classes": [],
     "enums": [],
@@ -13,7 +13,7 @@
       "below_floor": 1,
       "fingerprinted": 0,
       "has_error": 0,
-      "micros_total": 9,
+      "micros_total": 7,
       "no_body": 0
     },
     "framework_semantics": {
@@ -38,6 +38,7 @@
     "path": "{{REPO_ROOT}}/straight.cpp",
     "repo_path": "{{REPO_ROOT}}",
     "structs": [],
+    "typedefs": [],
     "unions": [],
     "variables": []
   }

@@ -3,9 +3,9 @@
   "language": "cpp",
   "source_file": "branchy.cpp",
   "source_sha256": "886d53ff7d2162863b5b09e4f68f688c54c362f3e8b9dbadc6a3c9eacd46023f",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "f5b9747903bfbf9f3afc299e9e869dc3b09b11f3139b29ec4264c6473931a45b",
+  "payload_sha256": "dd9d2ceeee6536a539332d587579fdbdbab604bd40bdeef1564a729b231c8d49",
   "payload": {
     "classes": [],
     "enums": [],
@@ -13,7 +13,7 @@
       "below_floor": 1,
       "fingerprinted": 0,
       "has_error": 0,
-      "micros_total": 25,
+      "micros_total": 46,
       "no_body": 0
     },
     "framework_semantics": {
@@ -38,15 +38,7 @@
     "path": "{{REPO_ROOT}}/branchy.cpp",
     "repo_path": "{{REPO_ROOT}}",
     "structs": [],
-    "typedefs": [
-      {
-        "end_line": 3,
-        "lang": "cpp",
-        "line_number": 3,
-        "name": "i",
-        "type": "int"
-      }
-    ],
+    "typedefs": [],
     "unions": [],
     "variables": []
   }

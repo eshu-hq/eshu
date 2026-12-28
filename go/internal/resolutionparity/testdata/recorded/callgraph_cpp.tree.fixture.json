@@ -2,9 +2,9 @@
   "schema_version": "1",
   "language": "git",
   "source_sha256": "128cb86e28a67576a9064a21cd1d84b920ab9e811e38cebf314b3845207895ed",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "7684d18c90f7ded199e1ba0941a360823dcbe58525e4bfc3c4cd74bc9f58bd81",
+  "payload_sha256": "90e893fd53c2866eb46822d8ed0754f43034c78d9a78173fd5339e3a1e999eee",
   "imports_map": {
     "caller": [
       "{{REPO_ROOT}}/main.cpp"
@@ -26,6 +26,7 @@
         "collector_kind": "git",
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:main.cpp",
+        "source_confidence": "observed",
         "source_uri": "{{REPO_ROOT}}/main.cpp",
         "payload": {
           "graph_id": "repository:r_fixture00:main.cpp",
@@ -78,6 +79,7 @@
             "path": "{{REPO_ROOT}}/main.cpp",
             "repo_path": "{{REPO_ROOT}}",
             "structs": [],
+            "typedefs": [],
             "unions": [],
             "variables": []
           },

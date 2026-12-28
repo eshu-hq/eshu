@@ -3,7 +3,7 @@
   "language": "yaml",
   "source_file": "kustomization.yaml",
   "source_sha256": "4cecfab7b53c47601433e7dc881743c7e7fc383481b1b78a12b04e5df9a24fb7",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "98c1f494b6499fd90f9dddaf5728e42a84d185d86a3889e3edb08c8c374a3798",
   "payload": {

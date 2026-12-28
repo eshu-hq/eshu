@@ -3,7 +3,7 @@
   "language": "python",
   "source_file": "straight.py",
   "source_sha256": "f0b10c8ec0782556646f0084b712b3aef0ddf9a4bc8374a8e305492725e6c50e",
-  "satellite_version": "0.2.1",
+  "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
   "payload_sha256": "f3ea9399fc84b90c2ef5b7f36c95c87d7204c2a62dc6ba4480949f0044d01dba",
   "payload": {
