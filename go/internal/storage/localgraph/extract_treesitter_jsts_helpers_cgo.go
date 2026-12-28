@@ -68,6 +68,18 @@ func (e *tsExtractor) jstsEffectiveCaller(callerUID string) string {
 	return fileModuleUID(e.out.Path)
 }
 
+func (e *tsExtractor) addPendingCtorCall(sourceUID, ctorName string, line int) {
+	ctorName = strings.TrimSpace(ctorName)
+	if sourceUID == "" || ctorName == "" {
+		return
+	}
+	e.pendingCtorCalls = append(e.pendingCtorCalls, pendingCtorCall{
+		sourceUID: sourceUID,
+		ctorName:  ctorName,
+		line:      line,
+	})
+}
+
 func (e *tsExtractor) jstsMemberQualifier(obj *tree_sitter.Node, receiver string) string {
 	if obj == nil {
 		return ""
