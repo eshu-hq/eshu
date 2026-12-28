@@ -231,7 +231,7 @@ fi
 # Structural invariants (Refs eshu-hq/eshu#13494): the committed floors file
 # must stay non-trivial and grounded in the live module without hardcoding
 # entry counts (extractions legitimately move them).
-env_gated_count="$(rg --count -- '^  - ' "${floors}")"
+env_gated_count="$(rg --count -- '^  - ' "${floors}" || printf '0')"
 if [[ "${env_gated_count}" -ge 1 ]]; then
 	record_pass "committed env_gated list is non-empty"
 else
@@ -241,7 +241,7 @@ env_gated_bad=""
 while IFS= read -r line; do
 	pkg="${line#  - }"
 	rel="${pkg#github.com/eshu-hq/eshu/go/}"
-	if [[ "${rel}" == "${pkg}" || ! -d "${repo_root}/go/${rel}" ]]; then
+	if [[ -z "${rel}" || "${rel}" == "${pkg}" || ! -d "${repo_root}/go/${rel}" ]]; then
 		env_gated_bad="${pkg}"
 		break
 	fi
@@ -251,8 +251,9 @@ if [[ -z "${env_gated_bad}" ]]; then
 else
 	record_fail "committed env_gated entry has no go/ directory: ${env_gated_bad}"
 fi
-floor_count="$(rg --count -- '^  github\.com/eshu-hq/eshu/go/[^:]+: [0-9]+$' "${floors}")"
+floor_count="$(rg --count -- '^  github\.com/eshu-hq/eshu/go/[^:]+: [0-9]+$' "${floors}" || printf '0')"
 live_pkg_dirs="$(rg --files "${repo_root}/go" -g '*.go' | sed 's|/[^/]*$||' | sort -u | wc -l)"
+live_pkg_dirs=$((live_pkg_dirs))
 if [[ "${floor_count}" -ge 300 && "$((floor_count * 2))" -ge "${live_pkg_dirs}" ]]; then
 	record_pass "committed per-package floors cover the measured module (${floor_count} floors over ${live_pkg_dirs} live packages)"
 else
