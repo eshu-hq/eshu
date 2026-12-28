@@ -8,6 +8,8 @@ import (
 	"context"
 	"slices"
 	"strings"
+
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // StateKeyResolutionMode names how a terraform_remote_state read was tied to
@@ -38,6 +40,11 @@ type StateKeyOwner struct {
 	StateKey    string
 	Bucket      string
 	BucketExact bool
+	// Account and Environment carry optional context from the owning backend's
+	// tfvars, Terragrunt inputs, bucket, or path for cross-environment
+	// disambiguation when multiple owners share a state key.
+	Account     string
+	Environment string
 }
 
 // StateKeyRequest is one terraform_remote_state read to resolve.
@@ -47,6 +54,13 @@ type StateKeyRequest struct {
 	Bucket         string
 	BucketExact    bool
 	ConsumerRepoID string
+	// ReaderBucket, ReaderAccount, and ReaderEnvironment carry optional
+	// context from the reading state snapshot scope or HCL config used only
+	// to disambiguate shared state keys across environments when BucketExact
+	// is false.
+	ReaderBucket      string
+	ReaderAccount     string
+	ReaderEnvironment string
 }
 
 // StateKeyResolution holds the outcome for one StateKeyRequest.
@@ -89,7 +103,8 @@ func MatchStateKeyOwners(req StateKeyRequest, owners []StateKeyOwner) (CommitAnc
 	reqBucket := strings.TrimSpace(req.Bucket)
 	reqExact := req.BucketExact && reqBucket != ""
 
-	var exact, fallback []TerraformBackendRow
+	var exact []TerraformBackendRow
+	var fallbackOwners []StateKeyOwner
 	for _, owner := range owners {
 		repoID := strings.TrimSpace(owner.Row.RepoID)
 		if repoID == "" || repoID == consumer {
@@ -106,15 +121,222 @@ func MatchStateKeyOwners(req StateKeyRequest, owners []StateKeyOwner) (CommitAnc
 		case reqExact && ownerExact:
 			// Two literal buckets that disagree name different state objects.
 		default:
-			fallback = append(fallback, owner.Row)
+			fallbackOwners = append(fallbackOwners, owner)
 		}
 	}
 	if len(exact) > 0 {
 		anchor, err := resolveCommitFromRows(exact)
 		return anchor, StateKeyModeExactLocator, err
 	}
-	anchor, err := resolveCommitFromRows(fallback)
+	chosen := fallbackOwners
+	if hasCompetingOwners(fallbackOwners) {
+		chosen = disambiguateFallbackOwners(req, fallbackOwners)
+		if hasCompetingOwners(chosen) {
+			return CommitAnchor{}, StateKeyModeUniqueKeyFallback, &AmbiguousBackendOwnerError{
+				Candidates: stateKeyOwnerRows(chosen),
+			}
+		}
+	}
+	if len(chosen) > 0 {
+		_, readerAcct, readerEnv := readerDisambiguationContext(req)
+		if readerAcct != "" || readerEnv != "" {
+			compatible := make([]StateKeyOwner, 0, len(chosen))
+			for _, owner := range chosen {
+				if !ownerConflictsWithReader(owner, readerAcct, readerEnv) {
+					compatible = append(compatible, owner)
+				}
+			}
+			chosen = compatible
+		}
+	}
+	anchor, err := resolveCommitFromRows(stateKeyOwnerRows(chosen))
 	return anchor, StateKeyModeUniqueKeyFallback, err
+}
+
+func stateKeyOwnerRows(owners []StateKeyOwner) []TerraformBackendRow {
+	rows := make([]TerraformBackendRow, len(owners))
+	for i, owner := range owners {
+		rows[i] = owner.Row
+	}
+	return rows
+}
+
+func hasCompetingOwners(owners []StateKeyOwner) bool {
+	if len(owners) <= 1 {
+		return false
+	}
+	firstRepo := strings.TrimSpace(owners[0].Row.RepoID)
+	firstUID := strings.TrimSpace(owners[0].Row.BackendUID)
+	firstHash := strings.TrimSpace(owners[0].Row.LocatorHash)
+	firstAcct, firstEnv := ownerDisambiguationContext(owners[0])
+	for _, owner := range owners[1:] {
+		if strings.TrimSpace(owner.Row.RepoID) != firstRepo {
+			return true
+		}
+		if uid := strings.TrimSpace(owner.Row.BackendUID); uid != "" && firstUID != "" && uid != firstUID {
+			return true
+		}
+		if h := strings.TrimSpace(owner.Row.LocatorHash); h != "" && firstHash != "" && h != firstHash {
+			return true
+		}
+		acct, env := ownerDisambiguationContext(owner)
+		if acct != "" && firstAcct != "" && acct != firstAcct {
+			return true
+		}
+		if env != "" && firstEnv != "" && env != firstEnv {
+			return true
+		}
+	}
+	return false
+}
+
+func readerDisambiguationContext(req StateKeyRequest) (readerBucket, readerAcct, readerEnv string) {
+	readerBucket = strings.TrimSpace(req.ReaderBucket)
+	contextBucket := readerBucket
+	if contextBucket == "" && req.BucketExact {
+		contextBucket = strings.TrimSpace(req.Bucket)
+	}
+	derivedAcct, derivedEnv := coretfstate.ExtractScopeContext(contextBucket, "", "", nil)
+	readerAcct = strings.ToLower(strings.TrimSpace(req.ReaderAccount))
+	if readerAcct == "" {
+		readerAcct = derivedAcct
+	}
+	readerEnv = normalizeStateKeyEnv(req.ReaderEnvironment)
+	if readerEnv == "" {
+		readerEnv = derivedEnv
+	}
+	return readerBucket, readerAcct, readerEnv
+}
+
+func disambiguateFallbackOwners(req StateKeyRequest, owners []StateKeyOwner) []StateKeyOwner {
+	readerBucket, readerAcct, readerEnv := readerDisambiguationContext(req)
+	if readerBucket == "" && readerAcct == "" && readerEnv == "" {
+		return owners
+	}
+
+	candidates := owners
+
+	// Tier 1: Exact reader state bucket match.
+	if readerBucket != "" {
+		var matched, excluded []StateKeyOwner
+		for _, owner := range candidates {
+			if owner.BucketExact && strings.EqualFold(strings.TrimSpace(owner.Bucket), readerBucket) {
+				matched = append(matched, owner)
+			} else {
+				excluded = append(excluded, owner)
+			}
+		}
+		if len(matched) > 0 {
+			for _, ex := range excluded {
+				if !ownerDistinguishedInTier1(ex, readerBucket, readerAcct, readerEnv) {
+					return owners
+				}
+			}
+			return matched
+		}
+	}
+
+	// Tier 2: Reader cloud account match. Because Tier 1 did not match on
+	// bucket, an unknown-account competitor is only distinguished by a
+	// conflicting non-empty environment, never by a differing bucket name.
+	if readerAcct != "" {
+		var matched, conflicting, unknown []StateKeyOwner
+		for _, owner := range candidates {
+			ownerAcct, _ := ownerDisambiguationContext(owner)
+			switch ownerAcct {
+			case "":
+				unknown = append(unknown, owner)
+			case readerAcct:
+				matched = append(matched, owner)
+			default:
+				conflicting = append(conflicting, owner)
+			}
+		}
+		if len(matched) > 0 {
+			for _, unk := range unknown {
+				_, unkEnv := ownerDisambiguationContext(unk)
+				if unkEnv == "" || readerEnv == "" || unkEnv == readerEnv {
+					return owners
+				}
+			}
+			if !hasCompetingOwners(matched) {
+				return matched
+			}
+			candidates = matched
+		} else if len(conflicting) > 0 {
+			// Every known owner explicitly belongs to a different account:
+			// refuse to cross accounts on environment alone.
+			return owners
+		}
+	}
+
+	// Tier 3: Reader environment match.
+	if readerEnv != "" {
+		var matched, unknown []StateKeyOwner
+		for _, owner := range candidates {
+			_, ownerEnv := ownerDisambiguationContext(owner)
+			switch ownerEnv {
+			case "":
+				unknown = append(unknown, owner)
+			case readerEnv:
+				matched = append(matched, owner)
+			}
+		}
+		if len(matched) > 0 && len(unknown) == 0 {
+			return matched
+		}
+	}
+
+	return owners
+}
+
+func ownerDisambiguationContext(owner StateKeyOwner) (account, env string) {
+	bucket := ""
+	if owner.BucketExact {
+		bucket = strings.TrimSpace(owner.Bucket)
+	}
+	derivedAcct, derivedEnv := coretfstate.ExtractScopeContext(bucket, "", "", nil)
+	account = strings.ToLower(strings.TrimSpace(owner.Account))
+	if account == "" {
+		account = derivedAcct
+	}
+	env = normalizeStateKeyEnv(owner.Environment)
+	if env == "" {
+		env = derivedEnv
+	}
+	return account, env
+}
+
+func ownerConflictsWithReader(owner StateKeyOwner, readerAcct, readerEnv string) bool {
+	ownerAcct, ownerEnv := ownerDisambiguationContext(owner)
+	if ownerAcct != "" && readerAcct != "" && ownerAcct != readerAcct {
+		return true
+	}
+	if ownerEnv != "" && readerEnv != "" && ownerEnv != readerEnv {
+		return true
+	}
+	return false
+}
+
+func ownerDistinguishedInTier1(owner StateKeyOwner, readerBucket, readerAcct, readerEnv string) bool {
+	if owner.BucketExact {
+		b := strings.TrimSpace(owner.Bucket)
+		if b != "" && readerBucket != "" && !strings.EqualFold(b, readerBucket) {
+			return true
+		}
+	}
+	return ownerConflictsWithReader(owner, readerAcct, readerEnv)
+}
+
+func normalizeStateKeyEnv(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if canon := coretfstate.CanonicalEnvironment(trimmed); canon != "" {
+		return canon
+	}
+	return strings.ToLower(trimmed)
 }
 
 // ResolveStateKeyOwners resolves every request with one batched

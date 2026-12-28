@@ -343,3 +343,56 @@ WHERE fact.scope_id = $1
   AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
 `
+
+// ActiveBackendVarInputFilesForOverlayQuery is the delta-overlay-capable twin
+// of listBackendVarInputFilesForGenerationsQuery (cross_stack_lookup_sql.go).
+// It reads *.tfvars / *.tfvars.json rows (fact_kind = 'content' or 'file') and
+// Terragrunt input rows (fact_kind = 'file') for the requested scope IDs at
+// $1::text[], leaving $2 unbound for deriveDeltaOverlayBaseQuery's candidate
+// base generation IDs. It carries fact_kind alongside fact_id, stable_fact_key,
+// is_tombstone, and relative_path so the parent package's overlayEnvelope can
+// attribute content facts via content_path and file facts via relative_path.
+const ActiveBackendVarInputFilesForOverlayQuery = `
+SELECT
+    fact.fact_id AS fact_id,
+    fact.scope_id AS scope_id,
+    fact.generation_id AS generation_id,
+    fact.fact_kind AS fact_kind,
+    fact.stable_fact_key AS stable_fact_key,
+    fact.is_tombstone AS is_tombstone,
+    COALESCE(NULLIF(fact.payload->>'relative_path', ''), fact.payload->>'content_path', '') AS relative_path,
+    COALESCE(fact.payload->>'repo_id', '') AS repo_id,
+    COALESCE(NULLIF(fact.payload->>'content', ''), fact.payload->>'content_body', '') AS content,
+    CASE
+      WHEN fact.fact_kind = 'file'
+      THEN COALESCE(fact.payload->'parsed_file_data'->'terragrunt_inputs', '[]'::jsonb)
+      ELSE '[]'::jsonb
+    END AS terragrunt_inputs,
+    fact.observed_at AS observed_at
+FROM fact_records AS fact
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = fact.scope_id
+ AND scope.active_generation_id = fact.generation_id
+JOIN scope_generations AS generation
+  ON generation.scope_id = fact.scope_id
+ AND generation.generation_id = fact.generation_id
+WHERE fact.scope_id = ANY($1::text[])
+  AND fact.fact_kind IN ('file', 'content')
+  AND fact.source_system = 'git'
+  AND fact.is_tombstone = FALSE
+  AND generation.status = 'active'
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
+  AND (
+      lower(COALESCE(NULLIF(fact.payload->>'relative_path', ''), fact.payload->>'content_path', '')) LIKE '%.tfvars'
+   OR lower(COALESCE(NULLIF(fact.payload->>'relative_path', ''), fact.payload->>'content_path', '')) LIKE '%.tfvars.json'
+   OR (
+       fact.fact_kind = 'file'
+       AND CASE
+             WHEN jsonb_typeof(fact.payload->'parsed_file_data'->'terragrunt_inputs') = 'array'
+             THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terragrunt_inputs')
+             ELSE 0
+           END > 0
+   )
+  )
+ORDER BY fact.scope_id ASC, fact.observed_at ASC, fact.fact_id ASC
+`

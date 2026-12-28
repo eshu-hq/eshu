@@ -6,10 +6,12 @@ package tfstate
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
@@ -28,10 +30,11 @@ func StateKeyLocatorHash(backendKind, stateKey string) string {
 }
 
 // ListTerraformBackendsByStateKeys scans the active canonical backend rows
-// once (the same statement ListTerraformBackendsByLocators runs) and returns,
-// per requested (backend_kind, key), every backend block declaring that key,
-// bucket resolved or not. Self rows are kept: the resolver excludes the
-// consumer repository.
+// once (the same statement ListTerraformBackendsByLocators runs), loads
+// *.tfvars and Terragrunt inputs for any repo generation that still has an
+// unresolved S3 backend bucket or key expression, and returns per requested
+// (backend_kind, key) every backend block declaring that key. Self rows are
+// kept: the resolver excludes the consumer repository.
 func (q PostgresTerraformBackendQuery) ListTerraformBackendsByStateKeys(
 	ctx context.Context,
 	keys []tfstatebackend.BackendStateKey,
@@ -45,7 +48,7 @@ func (q PostgresTerraformBackendQuery) ListTerraformBackendsByStateKeys(
 		return out, nil
 	}
 	start := time.Now()
-	groups, err := q.loadCanonicalContexts(ctx)
+	groups, err := q.loadCanonicalContextsWithVarInputs(ctx, false)
 	if err != nil {
 		recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, q.Caller, start, true)
 		return nil, err
@@ -58,6 +61,96 @@ func (q PostgresTerraformBackendQuery) ListTerraformBackendsByStateKeys(
 	}
 	recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, q.Caller, start, false)
 	return out, nil
+}
+
+func (q PostgresTerraformBackendQuery) loadCanonicalContextsWithVarInputs(
+	ctx context.Context,
+	requireFullCandidate bool,
+) ([]*terraformBackendCanonicalContext, error) {
+	groups, err := q.loadCanonicalContexts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := q.enrichUnresolvedCanonicalVarInputs(ctx, groups, requireFullCandidate); err != nil {
+		return nil, err
+	}
+	return groups, nil
+}
+
+func (q PostgresTerraformBackendQuery) enrichUnresolvedCanonicalVarInputs(
+	ctx context.Context,
+	groups []*terraformBackendCanonicalContext,
+	requireFullCandidate bool,
+) error {
+	type scopeGenKey struct {
+		scopeID string
+		genID   string
+	}
+	needed := make(map[scopeGenKey][]*terraformBackendCanonicalContext)
+	for _, g := range groups {
+		if !contextNeedsBackendVarInputs(g.repoID, g.repoLocalPath, g.context, requireFullCandidate) {
+			continue
+		}
+		k := scopeGenKey{scopeID: g.scopeID, genID: g.generationID}
+		needed[k] = append(needed[k], g)
+	}
+	if len(needed) == 0 {
+		return nil
+	}
+
+	keys := make([]scopeGenKey, 0, len(needed))
+	for k := range needed {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].scopeID != keys[j].scopeID {
+			return keys[i].scopeID < keys[j].scopeID
+		}
+		return keys[i].genID < keys[j].genID
+	})
+	scopeIDs := make([]string, len(keys))
+	genIDs := make([]string, len(keys))
+	for i, k := range keys {
+		scopeIDs[i] = k.scopeID
+		genIDs[i] = k.genID
+	}
+
+	rows, err := q.DB.QueryContext(
+		db.WithQuerySummary(ctx, "terraform_backend_var_inputs"),
+		listBackendVarInputFilesForGenerationsQuery,
+		array.StringArray(scopeIDs),
+		array.StringArray(genIDs),
+	)
+	if err != nil {
+		return fmt.Errorf("list terraform backend var input files: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		var scopeID, genID, repoID, relPath, content string
+		var rawTG []byte
+		if scanErr := rows.Scan(&scopeID, &genID, &repoID, &relPath, &content, &rawTG); scanErr != nil {
+			return fmt.Errorf("scan terraform backend var input row: %w", scanErr)
+		}
+		scopeID = strings.TrimSpace(scopeID)
+		genID = strings.TrimSpace(genID)
+		repoID = strings.TrimSpace(repoID)
+
+		targets := needed[scopeGenKey{scopeID: scopeID, genID: genID}]
+		if len(targets) == 0 {
+			continue
+		}
+		for _, g := range targets {
+			if repoID != "" && g.repoID != "" && repoID != g.repoID {
+				continue
+			}
+			appendBackendVarInputToContext(&g.context, relPath, content, rawTG)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate terraform backend var input rows: %w", err)
+	}
+	return nil
 }
 
 // loadCanonicalContexts runs listTerraformBackendCanonicalRowsQuery and
@@ -141,10 +234,12 @@ func appendStateKeyOwnersFromContext(
 	keySet map[tfstatebackend.BackendStateKey]struct{},
 ) {
 	candidates := coretfstate.EvaluateBackendStateKeys(repoID, coretfstate.BackendConfigContext{
-		Backends:      contextValue.Backends,
-		Variables:     contextValue.Variables,
-		Locals:        contextValue.Locals,
-		RepoLocalPath: repoLocalPath,
+		Backends:         contextValue.Backends,
+		Variables:        contextValue.Variables,
+		Locals:           contextValue.Locals,
+		Tfvars:           contextValue.Tfvars,
+		TerragruntInputs: contextValue.TerragruntInputs,
+		RepoLocalPath:    repoLocalPath,
 	})
 	for _, candidate := range candidates {
 		kind := string(candidate.BackendKind)
@@ -169,6 +264,8 @@ func appendStateKeyOwnersFromContext(
 			StateKey:    candidate.StateKey,
 			Bucket:      candidate.Bucket,
 			BucketExact: candidate.BucketExact,
+			Account:     candidate.Account,
+			Environment: candidate.Environment,
 		})
 	}
 }

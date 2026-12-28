@@ -38,7 +38,7 @@ Code `CALLS`/`REFERENCES` edges use `resolution_method` instead; never compare n
 | Family | Evidence examples | Common relationship types |
 | --- | --- | --- |
 | Terraform | `app_repo`, `app_name`, GitHub repo fields, IAM/SSM permissions, config paths, module sources, provider-schema identity | `PROVISIONS_DEPENDENCY_FOR`, `READS_CONFIG_FROM`, `USES_MODULE`, `RUNS_ON` |
-| Terraform remote state | `data "terraform_remote_state"` (`TERRAFORM_REMOTE_STATE`) by exact literal `(backend, bucket, key)` or unique S3 backend literal `key`; unresolved/ambiguous/self/mismatch emit nothing | `READS_CONFIG_FROM` |
+| Terraform remote state | `data "terraform_remote_state"` (`TERRAFORM_REMOTE_STATE`) by exact literal `(backend, bucket, key)`, `*.tfvars`/Terragrunt input evaluation, or context-disambiguated S3 `key` across active state scopes (including indexed `[*]` addresses); unresolved/conflicting/ambiguous/self emit nothing | `READS_CONFIG_FROM`, `READS_REMOTE_STATE` |
 | Terragrunt | Dependency `config_path`, repo-local/repo-bearing helper paths, module sources (unsupported helpers emit nothing) | `DISCOVERS_CONFIG_IN`, `USES_MODULE`, `PROVISIONS_DEPENDENCY_FOR` |
 | Helm | Structured `image.repository` values; URL-shaped `Chart.yaml` `home`/`sources` and dependency `name`/`repository` (never chart's own `name`, `description`, or `keywords`) | `DEPLOYS_FROM` |
 | Kustomize | `resources`, `components`, `bases`, `helmCharts`, `images` only (inline patches/generators/annotations excluded) | `DEPLOYS_FROM` |

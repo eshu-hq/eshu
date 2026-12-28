@@ -253,13 +253,14 @@ func (s CrossStackStore) loadTagStateCandidates(
 func (s CrossStackStore) resolveBackendsAndModules(
 	ctx context.Context,
 	scopeList []string,
+	unredactedCoords map[int]unredactedRemoteStateCoords,
 	evidence *tfstatecloud.CrossStackEvidence,
 ) error {
 	if s.BackendResolver == nil || (len(scopeList) == 0 && len(evidence.RemoteStateReads) == 0) {
 		return nil
 	}
 	keysSet := make(map[tfstatebackend.BackendLocatorKey]struct{})
-	scopeKeys := make(map[string]tfstatebackend.BackendLocatorKey, len(scopeList))
+	scopeKeys := make(map[string]tfstatebackend.BackendLocatorKey, len(scopeList)+len(evidence.RemoteStateReads))
 	for _, sc := range scopeList {
 		if k, ok := parseStateSnapshotScopeLocator(sc); ok {
 			keysSet[k] = struct{}{}
@@ -267,6 +268,14 @@ func (s CrossStackStore) resolveBackendsAndModules(
 		}
 	}
 	for _, rr := range evidence.RemoteStateReads {
+		if sc := strings.TrimSpace(rr.StateScopeID); sc != "" {
+			if _, exists := scopeKeys[sc]; !exists {
+				if k, ok := parseStateSnapshotScopeLocator(sc); ok {
+					keysSet[k] = struct{}{}
+					scopeKeys[sc] = k
+				}
+			}
+		}
 		if rr.BackendKind != "" && rr.LocatorHash != "" {
 			keysSet[tfstatebackend.BackendLocatorKey{
 				BackendKind: rr.BackendKind,
@@ -286,11 +295,15 @@ func (s CrossStackStore) resolveBackendsAndModules(
 
 	applyRemoteStateBackendResolutions(resolutions, evidence.RemoteStateReads)
 
-	if err := s.enrichRedactedRemoteStateFromHCL(ctx, scopeKeys, resolutions, evidence); err != nil {
+	if err := s.enrichRemoteStateFromHCLAndStateKeys(ctx, scopeKeys, resolutions, unredactedCoords, evidence); err != nil {
 		return err
 	}
 
-	for sc, key := range scopeKeys {
+	for _, sc := range scopeList {
+		key, ok := scopeKeys[sc]
+		if !ok {
+			continue
+		}
 		res, ok := resolutions[key]
 		if !ok || res.Err != nil {
 			continue
@@ -361,7 +374,9 @@ func extractCorrelationAnchorHashes(items []stateCorrelationAnchorJSON) []string
 	seen := make(map[string]struct{}, len(items))
 	for _, m := range items {
 		kind := strings.TrimSpace(m.AnchorKind)
-		if kind != "arn" && kind != "id" && kind != "name" {
+		switch kind {
+		case "arn", "id", "name":
+		default:
 			continue
 		}
 		if h := strings.TrimSpace(m.ValueHash); h != "" {

@@ -40,9 +40,11 @@ const backendNotCandidateReason = "backend attribute did not resolve to an exact
 // BackendConfigContext carries parser-emitted Terraform backend evidence from
 // one active repository generation.
 type BackendConfigContext struct {
-	Backends  []map[string]any
-	Variables []map[string]any
-	Locals    []map[string]any
+	Backends         []map[string]any
+	Variables        []map[string]any
+	Locals           []map[string]any
+	Tfvars           []map[string]any
+	TerragruntInputs []map[string]any
 	// RepoLocalPath is the absolute filesystem root the repository checkout
 	// used to produce Backends/Variables/Locals was cloned into, mirrored
 	// from the durable `repository` fact's `local_path` payload field for the
@@ -92,6 +94,10 @@ func EvaluateBackendConfig(repoID string, contextValue BackendConfigContext) Bac
 		resolution := newBackendResolutionContext(contextValue, backendStringValue(backend, "path"))
 		if candidate, ok := backendConfigCandidate(repoID, backend, resolution, contextValue.RepoLocalPath); ok {
 			result.Candidates = append(result.Candidates, candidate)
+			continue
+		}
+		if overlayCandidates := evaluateBackendConfigOverlays(repoID, backend, resolution, contextValue); len(overlayCandidates) > 0 {
+			result.Candidates = append(result.Candidates, overlayCandidates...)
 			continue
 		}
 		result.Warnings = append(result.Warnings, backendExpressionWarnings(repoID, backend, resolution)...)

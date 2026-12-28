@@ -17,8 +17,9 @@ import (
 	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
-func parseRemoteStateReads(rows []rawStateFactRow) []tfstatecloud.RemoteStateReadEvidence {
+func parseRemoteStateReadsWithCoords(rows []rawStateFactRow) ([]tfstatecloud.RemoteStateReadEvidence, map[int]unredactedRemoteStateCoords) {
 	out := make([]tfstatecloud.RemoteStateReadEvidence, 0, len(rows))
+	var coords map[int]unredactedRemoteStateCoords
 	for _, r := range rows {
 		doc := r.Decoded
 		addr := strings.TrimSpace(doc.Address)
@@ -41,6 +42,18 @@ func parseRemoteStateReads(rows []rawStateFactRow) []tfstatecloud.RemoteStateRea
 			sort.Strings(outputNames)
 		}
 
+		idx := len(out)
+		if backendKind == string(coretfstate.BackendS3) && len(doc.Attributes.Config) > 0 {
+			bucket := strings.TrimSpace(CoerceJSONString(doc.Attributes.Config["bucket"]))
+			key := strings.TrimSpace(CoerceJSONString(doc.Attributes.Config["key"]))
+			if bucket != "" && key != "" && !strings.HasSuffix(key, "/") {
+				if coords == nil {
+					coords = make(map[int]unredactedRemoteStateCoords)
+				}
+				coords[idx] = unredactedRemoteStateCoords{bucket: bucket, stateKey: key}
+			}
+		}
+
 		out = append(out, tfstatecloud.RemoteStateReadEvidence{
 			StateScopeID:     r.ScopeID,
 			Lineage:          lineage,
@@ -52,7 +65,7 @@ func parseRemoteStateReads(rows []rawStateFactRow) []tfstatecloud.RemoteStateRea
 			OutputNames:      outputNames,
 		})
 	}
-	return out
+	return out, coords
 }
 
 func remoteStateLocatorHash(backendKind string, cfg map[string]any) string {
@@ -95,49 +108,6 @@ func remoteStateLocatorHash(backendKind string, cfg map[string]any) string {
 	return coretfstate.ScopeLocatorHash(coretfstate.BackendKind(backendKind), locator)
 }
 
-// remoteStateBackendRemote is the HCP Terraform / Terraform Enterprise backend
-// kind. The collector's owner-side scopes use it for both the "remote" backend
-// and the "cloud" block, so the consumer side folds "cloud" into it too.
-const remoteStateBackendRemote = "remote"
-
-// remoteStateDefaultTFEHostname is the host HCP Terraform implies when a
-// remote backend config omits hostname, matching the collector's default.
-const remoteStateDefaultTFEHostname = "app.terraform.io"
-
-func normalizeRemoteStateBackendKind(raw string) string {
-	kind := strings.ToLower(strings.TrimSpace(raw))
-	if kind == "cloud" {
-		return remoteStateBackendRemote
-	}
-	return kind
-}
-
-// remoteStateTFELocator builds "tfe://<hostname>/<organization>/<workspace>",
-// the collector's owner-side locator for one HCP Terraform or Terraform
-// Enterprise workspace. The workspace comes from the parser's flat
-// "workspace" / "workspaces.name" keys or a state config's nested
-// workspaces.name. A workspaces.prefix names several states, so it, a missing
-// organization, or a segment containing "/" yields no locator.
-func remoteStateTFELocator(cfg map[string]any) string {
-	hostname := strings.ToLower(strings.TrimSpace(CoerceJSONString(cfg["hostname"])))
-	if hostname == "" {
-		hostname = remoteStateDefaultTFEHostname
-	}
-	organization := strings.TrimSpace(CoerceJSONString(cfg["organization"]))
-	workspace := strings.TrimSpace(CoerceJSONString(cfg["workspace"]))
-	if workspace == "" {
-		workspace = strings.TrimSpace(CoerceJSONString(cfg["workspaces.name"]))
-	}
-	if workspaces, ok := cfg["workspaces"].(map[string]any); ok && workspace == "" {
-		workspace = strings.TrimSpace(CoerceJSONString(workspaces["name"]))
-	}
-	if organization == "" || workspace == "" || strings.Contains(hostname, "/") ||
-		strings.Contains(organization, "/") || strings.Contains(workspace, "/") {
-		return ""
-	}
-	return "tfe://" + hostname + "/" + organization + "/" + workspace
-}
-
 func applyRemoteStateBackendResolutions(
 	resolutions map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution,
 	reads []tfstatecloud.RemoteStateReadEvidence,
@@ -162,10 +132,11 @@ func applyRemoteStateBackendResolutions(
 	}
 }
 
-func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
+func (s CrossStackStore) enrichRemoteStateFromHCLAndStateKeys(
 	ctx context.Context,
 	scopeKeys map[string]tfstatebackend.BackendLocatorKey,
 	resolutions map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution,
+	unredactedCoords map[int]unredactedRemoteStateCoords,
 	evidence *tfstatecloud.CrossStackEvidence,
 ) error {
 	if s.DB == nil || len(evidence.RemoteStateReads) == 0 {
@@ -176,6 +147,14 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 		scopeID  string
 		commitID string
 	}
+	scopeContexts := make(map[string]stateSnapshotScopeContext)
+	if err := s.recoverUnresolvedReaderScopesViaStateKeys(ctx, scopeKeys, resolutions, scopeContexts, unredactedCoords, evidence.RemoteStateReads); err != nil {
+		return err
+	}
+
+	keyFallback := make(map[int]tfstatebackend.StateKeyRequest)
+	appendUnredactedKeyFallbackRequests(keyFallback, scopeKeys, resolutions, unredactedCoords, evidence.RemoteStateReads)
+
 	pendingByCommit := make(map[commitKey][]int)
 	consumerRepoByCommit := make(map[commitKey]string)
 	for i, rr := range evidence.RemoteStateReads {
@@ -200,7 +179,10 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 		consumerRepoByCommit[ck] = strings.TrimSpace(res.Anchor.RepoID)
 	}
 	if len(pendingByCommit) == 0 {
-		return nil
+		if len(keyFallback) == 0 {
+			return nil
+		}
+		return s.applyRemoteStateKeyFallback(ctx, keyFallback, scopeContexts, evidence.RemoteStateReads)
 	}
 
 	commits := make([]commitKey, 0, len(pendingByCommit))
@@ -215,7 +197,6 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 	})
 
 	extraKeys := make(map[tfstatebackend.BackendLocatorKey]struct{})
-	keyFallback := make(map[int]tfstatebackend.StateKeyRequest)
 	for _, ck := range commits {
 		indices := pendingByCommit[ck]
 		needsPrefix := false
@@ -239,7 +220,7 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 		}
 		for _, idx := range indices {
 			rr := &evidence.RemoteStateReads[idx]
-			cand, ok := locatorsByAddr[rr.Address]
+			cand, ok := lookupHCLRemoteStateLocator(locatorsByAddr, rr.Address)
 			if !ok || cand.ambiguous {
 				if ok && cand.ambiguous {
 					rr.Ambiguous = true
@@ -249,10 +230,12 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 			rr.BackendKind = cand.backendKind
 			if cand.stateKey != "" {
 				keyFallback[idx] = tfstatebackend.StateKeyRequest{
-					Key:            tfstatebackend.BackendStateKey{BackendKind: cand.backendKind, StateKey: cand.stateKey},
-					Bucket:         cand.bucket,
-					BucketExact:    cand.bucketExact,
-					ConsumerRepoID: consumerRepoByCommit[ck],
+					Key:               tfstatebackend.BackendStateKey{BackendKind: cand.backendKind, StateKey: cand.stateKey},
+					Bucket:            cand.bucket,
+					BucketExact:       cand.bucketExact,
+					ConsumerRepoID:    consumerRepoByCommit[ck],
+					ReaderAccount:     cand.readerAccount,
+					ReaderEnvironment: cand.readerEnv,
 				}
 			}
 			if cand.locatorHash == "" {
@@ -276,7 +259,7 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 		}
 	}
 	applyRemoteStateBackendResolutions(resolutions, evidence.RemoteStateReads)
-	return s.applyRemoteStateKeyFallback(ctx, keyFallback, evidence.RemoteStateReads)
+	return s.applyRemoteStateKeyFallback(ctx, keyFallback, scopeContexts, evidence.RemoteStateReads)
 }
 
 // hclRemoteStateLocator is the HCL-side locator for one remote-state address.
@@ -284,39 +267,84 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 // bucket/bucketExact) is set whenever the key is a literal, so the
 // unique-key fallback can run when the exact locator finds no owner.
 type hclRemoteStateLocator struct {
-	backendKind string
-	locatorHash string
-	stateKey    string
-	bucket      string
-	bucketExact bool
-	ambiguous   bool
+	backendKind   string
+	locatorHash   string
+	stateKey      string
+	bucket        string
+	bucketExact   bool
+	readerAccount string
+	readerEnv     string
+	ambiguous     bool
 }
 
 // applyRemoteStateKeyFallback resolves reads the exact locator left without a
 // target through the unique (backend_kind, key) owner rule
 // (tfstatebackend.MatchStateKeyOwners, issue #12701): one non-self owner
 // resolves with resolution_mode=unique_key_fallback, more than one marks the
-// read ambiguous, none leaves it unresolved.
+// read ambiguous, none leaves it unresolved. For reads with non-literal
+// buckets, it loads the reader's state_snapshot scope context from
+// ingestion_scopes so MatchStateKeyOwners can disambiguate shared state keys
+// across environments while failing closed on genuine ambiguity.
 func (s CrossStackStore) applyRemoteStateKeyFallback(
 	ctx context.Context,
 	requests map[int]tfstatebackend.StateKeyRequest,
+	scopeContexts map[string]stateSnapshotScopeContext,
 	reads []tfstatecloud.RemoteStateReadEvidence,
 ) error {
 	pending := make([]int, 0, len(requests))
-	for idx := range requests {
+	var missingContextScopes []string
+	missingScopeSet := make(map[string]struct{})
+	for idx, req := range requests {
 		rr := reads[idx]
 		if rr.Ambiguous || strings.TrimSpace(rr.TargetBackendUID) != "" {
 			continue
 		}
 		pending = append(pending, idx)
+		if !req.BucketExact && req.ReaderBucket == "" && strings.TrimSpace(rr.StateScopeID) != "" {
+			if _, cached := scopeContexts[rr.StateScopeID]; !cached {
+				if _, seen := missingScopeSet[rr.StateScopeID]; !seen {
+					missingScopeSet[rr.StateScopeID] = struct{}{}
+					missingContextScopes = append(missingContextScopes, rr.StateScopeID)
+				}
+			}
+		}
 	}
 	if len(pending) == 0 || s.BackendResolver == nil {
 		return nil
 	}
 	sort.Ints(pending)
+
+	if len(missingContextScopes) > 0 && s.DB != nil {
+		sort.Strings(missingContextScopes)
+		loaded, err := s.loadStateScopeContexts(ctx, missingContextScopes)
+		if err != nil {
+			return fmt.Errorf("load reader state scope contexts for remote_state key fallback: %w", err)
+		}
+		for sc, scCtx := range loaded {
+			scopeContexts[sc] = scCtx
+		}
+	}
+
 	reqs := make([]tfstatebackend.StateKeyRequest, 0, len(pending))
+	enrichedReqByIdx := make(map[int]tfstatebackend.StateKeyRequest, len(pending))
 	for _, idx := range pending {
-		reqs = append(reqs, requests[idx])
+		req := requests[idx]
+		if scCtx, ok := scopeContexts[reads[idx].StateScopeID]; ok {
+			// Prefer live state_snapshot scope context over HCL file-path
+			// heuristics so shared module paths (e.g. modules/shared/data.tf)
+			// never shadow the live snapshot's environment or account.
+			if scCtx.bucket != "" {
+				req.ReaderBucket = scCtx.bucket
+			}
+			if scCtx.account != "" {
+				req.ReaderAccount = scCtx.account
+			}
+			if scCtx.environment != "" {
+				req.ReaderEnvironment = scCtx.environment
+			}
+		}
+		enrichedReqByIdx[idx] = req
+		reqs = append(reqs, req)
 	}
 	resolved, err := s.BackendResolver.ResolveStateKeyOwners(ctx, reqs)
 	if err != nil {
@@ -324,7 +352,7 @@ func (s CrossStackStore) applyRemoteStateKeyFallback(
 	}
 	for _, idx := range pending {
 		rr := &reads[idx]
-		res := resolved[requests[idx]]
+		res := resolved[enrichedReqByIdx[idx]]
 		switch {
 		case errors.Is(res.Err, tfstatebackend.ErrAmbiguousBackendOwner):
 			rr.Ambiguous = true
@@ -335,8 +363,11 @@ func (s CrossStackStore) applyRemoteStateKeyFallback(
 		default:
 			rr.LocatorHash = strings.TrimSpace(res.Anchor.LocatorHash)
 			rr.TargetBackendUID = strings.TrimSpace(res.Anchor.BackendUID)
-			if res.Mode == tfstatebackend.StateKeyModeUniqueKeyFallback {
+			switch res.Mode {
+			case tfstatebackend.StateKeyModeUniqueKeyFallback:
 				rr.ResolutionMode = string(res.Mode)
+			case tfstatebackend.StateKeyModeExactLocator:
+				rr.ResolutionMode = "backend_config_exact"
 			}
 		}
 	}
@@ -400,15 +431,27 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 			if dataName == "" || backendKind == "" || (locatorHash == "" && stateKey == "") {
 				continue
 			}
+			filePath := strings.TrimSpace(CoerceJSONString(entry["path"]))
+			var cfgVars map[string]string
+			if len(cfg) > 0 {
+				cfgVars = make(map[string]string, len(cfg))
+				for _, keyName := range []string{"aws_account_id", "account_id", "role_arn", "environment", "env", "workspace", "profile", "aws_profile"} {
+					if val := strings.TrimSpace(CoerceJSONString(cfg[keyName])); val != "" {
+						cfgVars[keyName] = val
+					}
+				}
+			}
+			readerAccount, readerEnv := coretfstate.ExtractScopeContext(bucket, "", filePath, cfgVars)
 			next := hclRemoteStateLocator{
-				backendKind: backendKind,
-				locatorHash: locatorHash,
-				stateKey:    stateKey,
-				bucket:      bucket,
-				bucketExact: bucketExact,
+				backendKind:   backendKind,
+				locatorHash:   locatorHash,
+				stateKey:      stateKey,
+				bucket:        bucket,
+				bucketExact:   bucketExact,
+				readerAccount: readerAccount,
+				readerEnv:     readerEnv,
 			}
 
-			filePath := strings.TrimSpace(CoerceJSONString(entry["path"]))
 			dir := path.Dir(filePath)
 			if dir == "" {
 				dir = "."
@@ -434,27 +477,4 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 		return nil, err
 	}
 	return out, nil
-}
-
-// remoteStateKeyLocator reads the S3 state key, and the bucket when literal,
-// from a terraform_data_sources row's remote_state_locator map (issue
-// #12701). It returns an empty key unless the key is a literal: the unique-key
-// fallback never resolves an interpolated key. Only S3 is supported, matching
-// coretfstate.EvaluateBackendStateKeys on the owner side.
-func remoteStateKeyLocator(backendKind string, entry map[string]any) (stateKey, bucket string, bucketExact bool) {
-	if backendKind != string(coretfstate.BackendS3) {
-		return "", "", false
-	}
-	locator, _ := entry["remote_state_locator"].(map[string]any)
-	if literal, _ := locator["key_is_literal"].(bool); !literal {
-		return "", "", false
-	}
-	stateKey = strings.TrimSpace(CoerceJSONString(locator["key"]))
-	if stateKey == "" || strings.HasSuffix(stateKey, "/") {
-		return "", "", false
-	}
-	if literal, _ := locator["bucket_is_literal"].(bool); literal {
-		bucket = strings.TrimSpace(CoerceJSONString(locator["bucket"]))
-	}
-	return stateKey, bucket, bucket != ""
 }

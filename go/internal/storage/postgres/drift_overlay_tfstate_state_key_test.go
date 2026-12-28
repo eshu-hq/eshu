@@ -5,12 +5,17 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // TestStateKeyOwnersFromDriftRowsAnchorsLiveGeneration pins issue #12701 on
@@ -39,8 +44,15 @@ func TestStateKeyOwnersFromDriftRowsAnchorsLiveGeneration(t *testing.T) {
 	key := tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"}
 	out := map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{}
 
-	if err := stateKeyOwnersFromDriftRows(rows, targets, map[tfstatebackend.BackendStateKey]struct{}{key: {}}, out); err != nil {
-		t.Fatalf("stateKeyOwnersFromDriftRows() error = %v", err)
+	groups, err := groupDriftCanonicalRows(rows, targets)
+	if err != nil {
+		t.Fatalf("groupDriftCanonicalRows() error = %v", err)
+	}
+	for _, group := range groups {
+		tfstate.AppendStateKeyOwnersFromContext(
+			out, group.repoID, group.scopeID, group.commitID, group.observedAt,
+			group.repoLocalPath, group.context, map[tfstatebackend.BackendStateKey]struct{}{key: {}},
+		)
 	}
 	owners := out[key]
 	if len(owners) != 1 || len(out) != 1 {
@@ -248,4 +260,189 @@ func TestListTerraformBackendsByStateKeysReturnsEmptyWithoutReadingForNoKeys(t *
 			}
 		})
 	}
+}
+
+type driftCrossStackRoutingQueryer struct {
+	route func(query string, args []any) queueFakeRows
+}
+
+func (q driftCrossStackRoutingQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, nil
+}
+
+func (q driftCrossStackRoutingQueryer) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	resp := q.route(query, args)
+	if resp.err != nil {
+		return nil, resp.err
+	}
+	return &queueFakeRows{rows: resp.rows}, nil
+}
+
+func (q driftCrossStackRoutingQueryer) BeginReadOnlyRepeatableRead(context.Context) (db.Transaction, error) {
+	return driftCrossStackRoutingTx{driftCrossStackRoutingQueryer: q}, nil
+}
+
+type driftCrossStackRoutingTx struct{ driftCrossStackRoutingQueryer }
+
+func (driftCrossStackRoutingTx) Commit() error   { return nil }
+func (driftCrossStackRoutingTx) Rollback() error { return nil }
+
+// TestCrossStackStoreThroughTerraformDriftOverlayResolvesTfvarsReads exercises
+// the production cmd/reducer wiring (CrossStackStore + tfstatebackend.NewResolver
+// backed by TerraformDriftOverlay) for both redacted and unredacted
+// data.terraform_remote_state reads targeting backends whose buckets resolve
+// through *.tfvars (fact_kind = 'content') and Terragrunt inputs, including
+// delta-active repository generations.
+func TestCrossStackStoreThroughTerraformDriftOverlayResolvesTfvarsReads(t *testing.T) {
+	t.Parallel()
+
+	observed := time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)
+	appQAScope := "state_snapshot:s3:" + coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://acme-qa-terraform-state/app/terraform.tfstate")
+	netQALocatorHash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://acme-qa-terraform-state/stack-a/terraform.tfstate")
+
+	activeCanonicalRows := [][]any{
+		{
+			"repo-app-a", "repository:repo-app-a", "gen-app-a", observed, "/repos/repo-app-a",
+			[]byte(`{"terraform_backends":[{"backend_kind":"s3","bucket":"${var.aws_profile}-terraform-state","bucket_is_literal":false,"key":"app/terraform.tfstate","key_is_literal":true,"region":"us-east-1","region_is_literal":true,"path":"/repos/repo-app-a/backend.tf","line_number":2,"uid":"tb-app-a"}],"terraform_variables":[],"terraform_locals":[]}`),
+			"f-app-a", "file:repo-app-a:backend.tf", false, "backend.tf",
+		},
+		{
+			"repo-net-a", "repository:repo-net-a", "gen-net-a-delta", observed, "/repos/repo-net-a",
+			[]byte(`{"terraform_backends":[{"backend_kind":"s3","bucket":"${var.aws_profile}-terraform-state","bucket_is_literal":false,"key":"stack-a/terraform.tfstate","key_is_literal":true,"region":"us-east-1","region_is_literal":true,"path":"/repos/repo-net-a/backend.tf","line_number":2,"uid":"tb-net-a"}],"terraform_variables":[],"terraform_locals":[]}`),
+			"f-net-a-delta", "file:repo-net-a:backend.tf", false, "backend.tf",
+		},
+		{
+			"repo-net-b", "repository:repo-net-b", "gen-net-b", observed, "/repos/repo-net-b",
+			[]byte(`{"terraform_backends":[{"backend_kind":"s3","bucket":"${var.aws_profile}-terraform-state","bucket_is_literal":false,"key":"stack-a/terraform.tfstate","key_is_literal":true,"region":"us-east-1","region_is_literal":true,"path":"/repos/repo-net-b/backend.tf","line_number":2,"uid":"tb-net-b"}],"terraform_variables":[],"terraform_locals":[]}`),
+			"f-net-b", "file:repo-net-b:backend.tf", false, "backend.tf",
+		},
+	}
+
+	activeVarInputRows := [][]any{
+		{
+			"c-app-a", "repository:repo-app-a", "gen-app-a", "content", "content:repo-app-a:envs/qa.tfvars", false,
+			"envs/qa.tfvars", "repo-app-a", "aws_profile = \"acme-qa\"\n", []byte(`[]`), observed,
+		},
+		{
+			"f-net-b-tg", "repository:repo-net-b", "gen-net-b", "file", "file:repo-net-b:envs/prod/terragrunt.hcl", false,
+			"envs/prod/terragrunt.hcl", "repo-net-b", "",
+			[]byte(`[{"name":"aws_profile","value":"acme-prod","path":"envs/prod/terragrunt.hcl"}]`), observed,
+		},
+	}
+
+	// Base full generation for delta-active repo-net-a holds the untouched
+	// skeletonized envs/qa.tfvars content fact.
+	baseVarInputRows := [][]any{
+		{
+			"c-net-a-base", "repository:repo-net-a", "gen-net-a-base", "content", "content:repo-net-a:envs/qa.tfvars", false,
+			"envs/qa.tfvars", "repo-net-a", "REDACTED_secret_literal\naws_profile = \"acme-qa\"\n", []byte(`[]`), observed.Add(-time.Hour),
+		},
+	}
+
+	deltaTargets := [][]any{{
+		"repository:repo-net-a", "gen-net-a-delta", "sha-base", "", `["gen-net-a-base"]`, false,
+	}}
+	deltaBaseResolution := [][]any{{
+		"repository:repo-net-a", "gen-net-a-base", "completed",
+	}}
+	deltaInputs := [][]any{{
+		"repo-fact-delta", "repository:repo-net-a", "gen-net-a-delta", "repository",
+		"repository:repo-net-a", "v1", "git", int64(1), "high", "git", "repo", "/repos/repo-net-a", "",
+		observed, false,
+		[]byte(`{"repo_id":"repo-net-a","path":"/repos/repo-net-a","delta_generation":true,"delta_relative_paths":["backend.tf"],"delta_deleted_relative_paths":[]}`),
+	}}
+
+	makeStore := func(remoteStateRow []byte) tfstate.CrossStackStore {
+		queryer := driftCrossStackRoutingQueryer{
+			route: func(query string, _ []any) queueFakeRows {
+				switch {
+				case strings.Contains(query, "COALESCE(fact.payload->>'type', '') = 'terraform_remote_state'"):
+					return queueFakeRows{rows: [][]any{{
+						"rs-1", appQAScope, "gen-state-1", "lin-app-qa", remoteStateRow,
+					}}}
+				case strings.Contains(query, "delta_baseline_commit_sha"):
+					return queueFakeRows{rows: deltaTargets}
+				case strings.Contains(query, "source_commit_sha"):
+					return queueFakeRows{rows: deltaBaseResolution}
+				case strings.Contains(query, "fact.fact_kind IN ('repository', 'repositoryFact')"):
+					return queueFakeRows{rows: deltaInputs}
+				case strings.Contains(query, "terragrunt_inputs"):
+					if strings.Contains(query, "active_delta") {
+						return queueFakeRows{rows: baseVarInputRows}
+					}
+					return queueFakeRows{rows: activeVarInputRows}
+				case strings.Contains(query, "terraform_backend_context"):
+					if strings.Contains(query, "active_delta") {
+						return queueFakeRows{}
+					}
+					return queueFakeRows{rows: activeCanonicalRows}
+				case strings.Contains(query, "ingestion_scopes AS scope") && strings.Contains(query, "scope.source_key"):
+					return queueFakeRows{rows: [][]any{{
+						appQAScope, "s3://acme-qa-terraform-state/app/terraform.tfstate", "qa", []byte(`{}`),
+					}}}
+				case strings.Contains(query, "terraform_data_sources"):
+					return queueFakeRows{rows: [][]any{{[]byte(`[{"name":"terraform_remote_state.stack_a","data_type":"terraform_remote_state","data_name":"stack_a","backend":"s3","remote_state_config":{"key":"stack-a/terraform.tfstate"},"remote_state_locator":{"bucket":"${var.aws_profile}-terraform-state","bucket_is_literal":false,"key":"stack-a/terraform.tfstate","key_is_literal":true},"path":"main.tf","line_number":10}]`)}}}
+				case strings.Contains(query, "terraform_modules"):
+					return queueFakeRows{}
+				default:
+					return queueFakeRows{}
+				}
+			},
+		}
+		store := tfstate.NewCrossStackStore(queryer)
+		driftOverlay := TerraformDriftOverlay{
+			Store:  NewFactStore(queryer),
+			Caller: tfstate.TerraformBackendCallerReducer,
+		}
+		store.BackendResolver = tfstatebackend.NewResolver(driftOverlay)
+		return store
+	}
+
+	t.Run("redacted remote state read resolves delta-overlaid tfvars owner", func(t *testing.T) {
+		t.Parallel()
+		redactedRow := []byte(`{"mode":"data","type":"terraform_remote_state","address":"data.terraform_remote_state.stack_a","attributes":{"backend":{"redacted":true},"config":{"redacted":true}}}`)
+		evidence, err := makeStore(redactedRow).LoadCrossStackEvidence(context.Background(), tfstatecloud.CrossStackQuery{})
+		if err != nil {
+			t.Fatalf("LoadCrossStackEvidence() error = %v", err)
+		}
+		if len(evidence.RemoteStateReads) != 1 {
+			t.Fatalf("RemoteStateReads = %#v, want 1", evidence.RemoteStateReads)
+		}
+		got := evidence.RemoteStateReads[0]
+		if got.Ambiguous || got.TargetBackendUID != "tb-net-a" || got.LocatorHash != netQALocatorHash {
+			t.Fatalf("redacted read = %#v, want TargetBackendUID=tb-net-a LocatorHash=%s", got, netQALocatorHash)
+		}
+	})
+
+	t.Run("unredacted remote state read resolves delta-overlaid tfvars owner", func(t *testing.T) {
+		t.Parallel()
+		unredactedRow := []byte(`{"mode":"data","type":"terraform_remote_state","address":"data.terraform_remote_state.stack_a","attributes":{"backend":"s3","config":{"bucket":"acme-qa-terraform-state","key":"stack-a/terraform.tfstate"}}}`)
+		evidence, err := makeStore(unredactedRow).LoadCrossStackEvidence(context.Background(), tfstatecloud.CrossStackQuery{})
+		if err != nil {
+			t.Fatalf("LoadCrossStackEvidence() error = %v", err)
+		}
+		if len(evidence.RemoteStateReads) != 1 {
+			t.Fatalf("RemoteStateReads = %#v, want 1", evidence.RemoteStateReads)
+		}
+		got := evidence.RemoteStateReads[0]
+		if got.Ambiguous || got.TargetBackendUID != "tb-net-a" || got.LocatorHash != netQALocatorHash {
+			t.Fatalf("unredacted read = %#v, want TargetBackendUID=tb-net-a LocatorHash=%s", got, netQALocatorHash)
+		}
+	})
+
+	t.Run("negative: unredacted read with disagreeing literal bucket never matches tfvars owners", func(t *testing.T) {
+		t.Parallel()
+		unredactedMismatch := []byte(`{"mode":"data","type":"terraform_remote_state","address":"data.terraform_remote_state.stack_a","attributes":{"backend":"s3","config":{"bucket":"acme-other-terraform-state","key":"stack-a/terraform.tfstate"}}}`)
+		evidence, err := makeStore(unredactedMismatch).LoadCrossStackEvidence(context.Background(), tfstatecloud.CrossStackQuery{})
+		if err != nil {
+			t.Fatalf("LoadCrossStackEvidence() error = %v", err)
+		}
+		if len(evidence.RemoteStateReads) != 1 {
+			t.Fatalf("RemoteStateReads = %#v, want 1", evidence.RemoteStateReads)
+		}
+		got := evidence.RemoteStateReads[0]
+		if got.Ambiguous || got.TargetBackendUID != "" {
+			t.Fatalf("mismatched unredacted read = %#v, want unresolved (Ambiguous=false, empty TargetBackendUID)", got)
+		}
+	})
 }
