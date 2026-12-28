@@ -296,9 +296,9 @@ func (s *IdentitySubjectStore) SelectBootstrapCredential(
 // accidentally consumes another subject's still-pending bootstrap envelope.
 // consumed is true only when this call performed the transition; repeat
 // calls (already consumed, or no matching row for this tenant/workspace/
-// subject) are a no-op returning consumed=false with no error, so
-// AuthenticateLocalIdentity can call this unconditionally on every
-// successful login without special-casing the non-bootstrap case.
+// subject) are a no-op returning consumed=false with no error, so a
+// login path can call this unconditionally on every successful login
+// without special-casing the non-bootstrap case.
 func (s *IdentitySubjectStore) ConsumeBootstrapCredential(
 	ctx context.Context,
 	tenantID, workspaceID, subjectIDHash string,

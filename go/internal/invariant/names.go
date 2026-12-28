@@ -14,9 +14,6 @@ type Name string
 
 // Assertion names, one per production call site.
 const (
-	// NameSemanticQueueAttemptCountMonotonic guards the strictly
-	// increasing AttemptCount step in semanticqueue.Retry.
-	NameSemanticQueueAttemptCountMonotonic Name = "semanticqueue.attempt_count_monotonic"
 	// NameRepositoryIdentityCanonicalRemoteKeyValid guards that a
 	// remote-derived canonical identity in https:// form is a valid
 	// host/path remote key in repositoryidentity.CanonicalRepositoryID.
@@ -39,7 +36,6 @@ const (
 // new constant here fails the test.
 func AllNames() []Name {
 	return []Name{
-		NameSemanticQueueAttemptCountMonotonic,
 		NameRepositoryIdentityCanonicalRemoteKeyValid,
 		NameActivationLeaseTokenPositive,
 		NamePostgresProjectorClaimAttemptPositive,

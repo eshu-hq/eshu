@@ -57,11 +57,11 @@ func TestAlwaysViolationPanicsInTest(t *testing.T) {
 			t.Fatal("Always(false, ...) did not panic under go test")
 			return
 		}
-		if !strings.Contains(panicText(r), "semanticqueue.attempt_count_monotonic") {
+		if !strings.Contains(panicText(r), "repositoryidentity.canonical_remote_key_valid") {
 			t.Fatalf("panic %q does not name the invariant", panicText(r))
 		}
 	}()
-	Always(false, NameSemanticQueueAttemptCountMonotonic, "previous", 4, "next", 4)
+	Always(false, NameRepositoryIdentityCanonicalRemoteKeyValid, "previous", 4, "next", 4)
 }
 
 func TestNeverViolationPanicsInTest(t *testing.T) {
@@ -104,13 +104,13 @@ func TestViolationProdPathReportsWithoutPanic(t *testing.T) {
 			t.Fatalf("prod path panicked: %v", r)
 		}
 	}()
-	Always(false, NameSemanticQueueAttemptCountMonotonic, "previous", 4)
+	Always(false, NameRepositoryIdentityCanonicalRemoteKeyValid, "previous", 4)
 
 	if calls.Load() != 1 {
 		t.Fatalf("reporter calls = %d, want 1", calls.Load())
 	}
 	name, _ := gotName.Load().(string)
-	if name != "semanticqueue.attempt_count_monotonic" {
+	if name != "repositoryidentity.canonical_remote_key_valid" {
 		t.Fatalf("reporter name = %q, want invariant name", name)
 	}
 }

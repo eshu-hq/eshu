@@ -42,7 +42,7 @@ Surviving visible top-level commands in `go/cmd/eshu`:
 | `delete` / `rm` | STUB | REMOVED | Removed stubs pointing at admin deletion flows (which stay). |
 | `demo` | EXTRACT | REMOVED | Split per the arbiter ruling: command moved to `eshu-cli`; Compose assets and compatibility matrix moved to `eshu-deploy` under #8871. `ESHU_DEMO_COMPOSE_FILE` stays the cross-repo seam. |
 | `demo-benchmark` | EXTRACT | REMOVED | Offline envelope scorer moved to `eshu-cli`. |
-| `docs` | EXTRACT | REMOVED | `docs verify` CLI command moved to `eshu-cli`; `go/internal/cli/docs` stays in-tree while `go/cmd/golden-corpus-gate` imports it. |
+| `docs` | EXTRACT | REMOVED | `docs verify` CLI command moved to `eshu-cli`; `go/internal/cli/docs` was removed after `go/cmd/golden-corpus-gate` was decoupled onto a frozen verifier fixture. |
 | `doctor` | EXTRACT | REMOVED | Diagnostics reporter moved to `eshu-cli`. |
 | `ecosystem` | EXTRACT | REMOVED | Ecosystem overview client and stubs moved to `eshu-cli`. |
 | `evidence` | EXTRACT | REMOVED | Portable bundle export/validate client moved to `eshu-cli`. |

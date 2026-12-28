@@ -199,88 +199,6 @@ WHERE invite_id = $1
   AND tombstoned_at IS NULL
 `
 
-// #nosec G101 -- SQL SELECT whose const name contains "Credential"; the value is a fully-parameterized query selecting the password_hash column, not a credential literal
-const selectLocalIdentityCredentialQuery = `
-SELECT
-    u.user_id,
-    m.tenant_id,
-    m.workspace_id,
-    u.subject_id_hash,
-    c.password_hash,
-    u.status,
-    u.disabled_at,
-    a.locked_until,
-    COALESCE(a.failed_attempts, 0),
-    EXISTS (
-        SELECT 1
-        FROM identity_membership_roles mr
-        WHERE mr.tenant_id = m.tenant_id
-          AND mr.workspace_id = m.workspace_id
-          AND mr.user_id = u.user_id
-          AND mr.role_id IN ('owner', 'tenant_admin')
-          AND mr.status = 'active'
-          AND mr.tombstoned_at IS NULL
-          AND mr.effective_at <= $2
-          AND (mr.expires_at IS NULL OR mr.expires_at > $2)
-    ) AS has_admin_role,
-    EXISTS (
-        SELECT 1
-        FROM identity_mfa_factors f
-        WHERE f.user_id = u.user_id
-          AND f.status = 'active'
-          AND f.revoked_at IS NULL
-    ) AS has_active_mfa,
-    m.policy_revision_hash,
-    c.must_change_password
-FROM identity_users u
-JOIN identity_local_credentials c ON c.user_id = u.user_id
-JOIN identity_tenant_memberships m ON m.user_id = u.user_id
-LEFT JOIN identity_local_auth_attempts a ON a.user_id = u.user_id
-WHERE u.subject_id_hash = $1
-  AND u.tombstoned_at IS NULL
-  AND c.status = 'active'
-  AND c.revoked_at IS NULL
-  AND m.status = 'active'
-  AND m.disabled_at IS NULL
-  AND m.tombstoned_at IS NULL
-  AND m.effective_at <= $2
-  AND (m.expires_at IS NULL OR m.expires_at > $2)
-ORDER BY m.effective_at DESC, c.rotated_at DESC
-LIMIT 1
-`
-
-// selectLocalIdentityCredentialForUpdateQuery is selectLocalIdentityCredentialQuery
-// plus a row lock scoped to the identity_local_credentials row only (FOR
-// UPDATE OF c). RotateLocalIdentityPassword (identity_local_rotate.go) uses
-// this inside a transaction so a concurrent second rotation attempt against
-// the same credential blocks on the row lock, then re-evaluates
-// "c.status = 'active'" against the first rotation's committed result under
-// Read Committed's EvalPlanQual recheck: the second transaction sees the
-// credential already revoked and returns no row, rather than accepting a
-// stale password a second time (issue #4976 concurrency requirement).
-// #nosec G101 -- SQL SELECT whose const name contains "Credential"; the value is a fully-parameterized query selecting the password_hash column, not a credential literal
-const selectLocalIdentityCredentialForUpdateQuery = selectLocalIdentityCredentialQuery + `
-FOR UPDATE OF c
-`
-
-const upsertLocalIdentityFailedAttemptQuery = `
-INSERT INTO identity_local_auth_attempts (
-    user_id,
-    failed_attempts,
-    locked_until,
-    last_failed_at,
-    updated_at
-) VALUES ($1, 1, CASE WHEN 1 >= $2::int THEN $3::timestamptz ELSE NULL END, $4, $4)
-ON CONFLICT (user_id) DO UPDATE
-SET failed_attempts = identity_local_auth_attempts.failed_attempts + 1,
-    locked_until = CASE
-        WHEN identity_local_auth_attempts.failed_attempts + 1 >= $2::int THEN $3::timestamptz
-        ELSE identity_local_auth_attempts.locked_until
-    END,
-    last_failed_at = EXCLUDED.last_failed_at,
-    updated_at = EXCLUDED.updated_at
-`
-
 const clearLocalIdentityFailedAttemptsQuery = `
 DELETE FROM identity_local_auth_attempts
 WHERE user_id = $1
@@ -317,17 +235,6 @@ WHERE role_assignment.tenant_id = $1
   AND role.tombstoned_at IS NULL
 ORDER BY role_assignment.role_id ASC
 LIMIT $5
-`
-
-const consumeLocalIdentityRecoveryCodeQuery = `
-UPDATE identity_mfa_recovery_codes
-SET status = 'used',
-    used_at = $3
-WHERE user_id = $1
-  AND recovery_code_hash = $2
-  AND status = 'active'
-  AND used_at IS NULL
-  AND revoked_at IS NULL
 `
 
 const revokeLocalIdentityCredentialsQuery = `

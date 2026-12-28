@@ -15,8 +15,8 @@ legacy_scheduled_exemptions:
   baseline_main: 4ba12b3152a837e0e77b259b91e2312b5288023d
   steward: linuxdynasty
   tracking_issue: 7533
-  count: 236
-  sha256: 2260c77954fd446cd1e1f339c3984bc3d4df8376629bfa31dcd358e2ac91ba61
+  count: 234
+  sha256: a3e6b390d1fab33ec17ae5bafdf0d0c5b192806731eceb736461e8d2e3662680
 
 purpose: >
   Classify every live backend proof in go/ as graph CI, PostgreSQL CI,

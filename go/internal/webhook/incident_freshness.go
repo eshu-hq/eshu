@@ -4,96 +4,12 @@
 package webhook
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
-
-type pagerDutyIncidentPayload struct {
-	Event struct {
-		ID         string          `json:"id"`
-		EventType  string          `json:"event_type"`
-		OccurredAt time.Time       `json:"occurred_at"`
-		Data       json.RawMessage `json:"data"`
-	} `json:"event"`
-}
-
-type jiraIncidentPayload struct {
-	WebhookEvent string           `json:"webhookEvent"`
-	Timestamp    int64            `json:"timestamp"`
-	Issue        jiraIssuePayload `json:"issue"`
-}
-
-type jiraIssuePayload struct {
-	ID   string `json:"id"`
-	Key  string `json:"key"`
-	Self string `json:"self"`
-}
-
-// ErrUnsupportedIncidentFreshnessEvent marks a verified provider webhook that
-// is not allowed to wake an incident-source collector.
-var ErrUnsupportedIncidentFreshnessEvent = errors.New("unsupported incident freshness event")
-
-// NormalizePagerDutyIncidentFreshness maps a verified PagerDuty webhook into a
-// scoped collector refresh trigger without treating the payload as fact truth.
-func NormalizePagerDutyIncidentFreshness(
-	scopeID string,
-	deliveryID string,
-	payload []byte,
-	receivedAt time.Time,
-) (IncidentFreshnessTrigger, error) {
-	var decoded pagerDutyIncidentPayload
-	if err := json.Unmarshal(payload, &decoded); err != nil {
-		return IncidentFreshnessTrigger{}, fmt.Errorf("decode PagerDuty webhook event: %w", err)
-	}
-	eventID := textutil.FirstNonEmpty(decoded.Event.ID, deliveryID)
-	trigger := IncidentFreshnessTrigger{
-		Provider:   ProviderPagerDuty,
-		EventKind:  textutil.FirstNonEmpty(decoded.Event.EventType, "pagerduty.webhook"),
-		EventID:    eventID,
-		ScopeID:    scopeID,
-		ResourceID: pagerDutyResourceID(decoded.Event.Data),
-		ObservedAt: firstTime(decoded.Event.OccurredAt, receivedAt),
-	}
-	return trigger.normalized(), trigger.Validate()
-}
-
-// NormalizeJiraIncidentFreshness maps a verified Jira Cloud webhook into a
-// scoped collector refresh trigger without promoting issue payload fields to
-// durable work-item truth.
-func NormalizeJiraIncidentFreshness(
-	scopeID string,
-	deliveryID string,
-	payload []byte,
-	receivedAt time.Time,
-) (IncidentFreshnessTrigger, error) {
-	var decoded jiraIncidentPayload
-	if err := json.Unmarshal(payload, &decoded); err != nil {
-		return IncidentFreshnessTrigger{}, fmt.Errorf("decode Jira webhook event: %w", err)
-	}
-	observedAt := receivedAt
-	if decoded.Timestamp > 0 {
-		observedAt = time.UnixMilli(decoded.Timestamp).UTC()
-	}
-	eventKind := textutil.FirstNonEmpty(decoded.WebhookEvent, "jira.webhook")
-	if !supportedJiraIncidentFreshnessEvent(eventKind) {
-		return IncidentFreshnessTrigger{}, fmt.Errorf("%w: jira webhook event %q", ErrUnsupportedIncidentFreshnessEvent, eventKind)
-	}
-	trigger := IncidentFreshnessTrigger{
-		Provider:   ProviderJira,
-		EventKind:  eventKind,
-		EventID:    deliveryID,
-		ScopeID:    scopeID,
-		ResourceID: jiraIssueResourceID(decoded.Issue),
-		ObservedAt: observedAt,
-	}
-	return trigger.normalized(), trigger.Validate()
-}
 
 // Validate checks that an incident freshness trigger is scoped to one
 // configured source collector target.
@@ -167,59 +83,4 @@ func (t IncidentFreshnessTrigger) normalized() IncidentFreshnessTrigger {
 	t.ResourceID = strings.TrimSpace(t.ResourceID)
 	t.ObservedAt = t.ObservedAt.UTC()
 	return t
-}
-
-func supportedJiraIncidentFreshnessEvent(eventKind string) bool {
-	switch strings.TrimSpace(eventKind) {
-	case "jira:issue_created", "jira:issue_updated", "jira:issue_deleted":
-		return true
-	default:
-		return false
-	}
-}
-
-func jiraIssueResourceID(issue jiraIssuePayload) string {
-	if id := textutil.FirstNonEmpty(issue.Key, issue.ID); id != "" {
-		return id
-	}
-	self := strings.TrimSpace(issue.Self)
-	if self == "" {
-		return ""
-	}
-	return "jira_self:" + facts.StableID("JiraWebhookIssueSelf", map[string]any{"self": self})
-}
-
-func pagerDutyResourceID(raw json.RawMessage) string {
-	var data map[string]any
-	if len(raw) == 0 {
-		return ""
-	}
-	if err := json.Unmarshal(raw, &data); err != nil {
-		return ""
-	}
-	return textutil.FirstNonEmpty(
-		stringValue(data, "id"),
-		stringValue(data, "html_url"),
-		stringValue(data, "self"),
-	)
-}
-
-func stringValue(values map[string]any, key string) string {
-	value, ok := values[key]
-	if !ok {
-		return ""
-	}
-	if text, ok := value.(string); ok {
-		return strings.TrimSpace(text)
-	}
-	return ""
-}
-
-func firstTime(values ...time.Time) time.Time {
-	for _, value := range values {
-		if !value.IsZero() {
-			return value.UTC()
-		}
-	}
-	return time.Time{}
 }

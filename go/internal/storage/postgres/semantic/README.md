@@ -38,8 +38,8 @@ injected database handle; the instrumented handle owns query telemetry.
 
 - `SemanticExtractionObservabilityQuery` never selects raw source identifiers,
   hashes, prompt bodies, response bodies, or failure details.
-- Status string literals are matched locally without importing
-  `internal/semanticqueue` or `internal/semanticguard`.
+- Status string literals are matched locally; no semantic queue or guard
+  package is imported.
 - Do not import the parent `postgres` package: that is an import cycle.
 
 ## Related docs

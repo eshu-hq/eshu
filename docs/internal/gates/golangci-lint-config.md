@@ -47,7 +47,7 @@ and `internal/projector/` in favour of the injected
 `internal/clock.Clock`; `eshunolint` requires every `//nolint`
 directive to cite a `#<issue>` reference; `eshuexhaustive` requires
 switches over the closed domain enums (facts truth profiles, queue
-statuses, semanticqueue and searchbench enums) to case every member
+statuses and searchbench enums) to case every member
 even when a `default:` is present, while the repo-wide `exhaustive`
 keeps `default-signifies-exhaustive: true` for open switches.
 `eshuclock` (which also reports a dot-import of `"time"` in scope)

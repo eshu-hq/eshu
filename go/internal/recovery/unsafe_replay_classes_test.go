@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
-	"github.com/eshu-hq/eshu/go/internal/semanticqueue"
 )
 
 // TestUnsafeReplayFailureClassesPinnedToSourceConstants keeps the one
@@ -17,7 +16,7 @@ import (
 // manual-review triage class.
 func TestUnsafeReplayFailureClassesPinnedToSourceConstants(t *testing.T) {
 	t.Parallel()
-	want := []string{string(failure.FailureClassInputInvalid), string(semanticqueue.StatusUnsafePayload)}
+	want := []string{string(failure.FailureClassInputInvalid), statusUnsafePayload}
 	want = append(want, failure.ManualReviewTriageClasses()...)
 	guidance := UnsafeReplayFailureClassGuidance()
 	for _, class := range want {

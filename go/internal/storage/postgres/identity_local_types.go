@@ -88,47 +88,8 @@ type LocalIdentityInvitationAcceptance struct {
 	AcceptedAt             time.Time
 }
 
-// LocalIdentityAuthenticationAttempt contains the raw password proof and
-// MFA proof used to authenticate one local user. Exactly one MFA proof
-// field is expected when the account requires MFA: MFATOTPCode is checked
-// first when both are set (see AuthenticateLocalIdentity), so a recovery
-// code is never consumed when a TOTP code was also submitted.
-type LocalIdentityAuthenticationAttempt struct {
-	SubjectIDHash         string
-	Password              string
-	MFARecoveryCodeHash   string
-	ConsumeRecoveryCodeAt time.Time
-	// MFATOTPCode is the raw (unhashed) authenticator-app code submitted at
-	// login (issue #4986). Unlike MFARecoveryCodeHash, this is never hashed
-	// by the caller — it is verified against the user's sealed TOTP secret
-	// inside AuthenticateLocalIdentity via verifyLocalIdentityTOTPCode.
-	MFATOTPCode string
-	Now         time.Time
-}
-
-// LocalIdentityAuthStatus is the bounded result of local credential validation.
-type LocalIdentityAuthStatus string
-
-const (
-	// LocalIdentityAuthAuthenticated means the password and required MFA passed.
-	LocalIdentityAuthAuthenticated LocalIdentityAuthStatus = "authenticated"
-	// LocalIdentityAuthInvalid means the submitted credential proof failed.
-	LocalIdentityAuthInvalid LocalIdentityAuthStatus = "invalid"
-	// LocalIdentityAuthMFARequired means the account needs MFA proof before login.
-	LocalIdentityAuthMFARequired LocalIdentityAuthStatus = "mfa_required"
-	// LocalIdentityAuthLocked means local login is temporarily locked.
-	LocalIdentityAuthLocked LocalIdentityAuthStatus = "locked"
-	// LocalIdentityAuthDisabled means the local identity is disabled.
-	LocalIdentityAuthDisabled LocalIdentityAuthStatus = "disabled"
-	// LocalIdentityAuthMustChangePassword means the password and any required
-	// MFA proof both passed, but the credential is flagged
-	// must_change_password=true (issue #4976): no session is issued until the
-	// caller rotates the password through
-	// IdentitySubjectStore.RotateLocalIdentityPassword.
-	LocalIdentityAuthMustChangePassword LocalIdentityAuthStatus = "must_change_password"
-)
-
-// LocalIdentityAuthContext is the authorization context returned after login.
+// LocalIdentityAuthContext is the authorization context resolved for a
+// break-glass local identity.
 //
 // RoleIDs, PermissionCatalogEnforced, AllowedPermissionFeatures, and
 // AllowedPermissionDataClasses carry the same permission-catalog snapshot a
@@ -146,14 +107,6 @@ type LocalIdentityAuthContext struct {
 	PermissionCatalogEnforced    bool
 	AllowedPermissionFeatures    []string
 	AllowedPermissionDataClasses []string
-}
-
-// LocalIdentityAuthenticationResult is the hash-safe login result.
-type LocalIdentityAuthenticationResult struct {
-	Status        LocalIdentityAuthStatus
-	Authenticated bool
-	Auth          LocalIdentityAuthContext
-	LockedUntil   time.Time
 }
 
 // LocalIdentityPasswordReset rotates the local password and clears lockout.
@@ -249,46 +202,6 @@ type LocalIdentityAPITokenRotate struct {
 	// insert (self-service rotate, issue #5164). Empty keeps the unrestricted
 	// all-scope admin path.
 	OwnerSubjectIDHash string
-}
-
-type localIdentityCredentialRow struct {
-	UserID             string
-	TenantID           string
-	WorkspaceID        string
-	SubjectIDHash      string
-	PasswordHash       string
-	Status             string
-	DisabledAt         time.Time
-	LockedUntil        time.Time
-	FailedAttempts     int64
-	HasAdminRole       bool
-	HasActiveMFA       bool
-	PolicyRevisionHash string
-	MustChangePassword bool
-}
-
-// LocalIdentityPasswordRotation is a self-service credential rotation: the
-// caller proves the CURRENT password (and MFA recovery-code proof, if the
-// account has an active MFA factor) before the new password is accepted.
-// Unlike LocalIdentityPasswordReset (admin-only, requires an existing
-// all-scope session), rotation never depends on the caller already holding a
-// session -- it is the only path a must-change-password credential (issue
-// #4976) can use to ever obtain one. On success the new credential always has
-// must_change_password=false, whether or not it was true before.
-type LocalIdentityPasswordRotation struct {
-	SubjectIDHash             string
-	CurrentPassword           string
-	NewPasswordHash           string
-	NewPasswordAlgorithm      string
-	NewPasswordParametersHash string
-	CredentialID              string
-	MFARecoveryCodeHash       string
-	ConsumeRecoveryCodeAt     time.Time
-	// MFATOTPCode is the raw authenticator-app code re-proved at rotation
-	// time (issue #4986), checked before MFARecoveryCodeHash when both are
-	// set — see RotateLocalIdentityPassword.
-	MFATOTPCode string
-	Now         time.Time
 }
 
 type localIdentityInvitationRow struct {

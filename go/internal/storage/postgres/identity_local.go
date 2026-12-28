@@ -7,15 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scalars"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tenant"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
 // BootstrapLocalIdentity creates the first local owner/admin identity exactly
@@ -147,135 +144,6 @@ func (s *IdentitySubjectStore) AcceptLocalIdentityInvitation(
 	}
 	committed = true
 	return nil
-}
-
-// AuthenticateLocalIdentity validates a local password and required admin MFA.
-func (s *IdentitySubjectStore) AuthenticateLocalIdentity(
-	ctx context.Context,
-	attempt LocalIdentityAuthenticationAttempt,
-) (LocalIdentityAuthenticationResult, error) {
-	if s.database == nil {
-		return LocalIdentityAuthenticationResult{}, errors.New("identity subject store database is required")
-	}
-	attempt = normalizeAuthenticationAttempt(attempt)
-	if attempt.SubjectIDHash == "" || attempt.Password == "" {
-		return LocalIdentityAuthenticationResult{Status: LocalIdentityAuthInvalid}, nil
-	}
-	row, ok, err := selectLocalIdentityCredential(ctx, s.database, attempt.SubjectIDHash, attempt.Now)
-	if err != nil {
-		return LocalIdentityAuthenticationResult{}, err
-	}
-	if !ok {
-		return LocalIdentityAuthenticationResult{Status: LocalIdentityAuthInvalid}, nil
-	}
-	if row.Status != "active" || !row.DisabledAt.IsZero() {
-		return LocalIdentityAuthenticationResult{Status: LocalIdentityAuthDisabled}, nil
-	}
-	if !row.LockedUntil.IsZero() && row.LockedUntil.After(attempt.Now) {
-		return LocalIdentityAuthenticationResult{Status: LocalIdentityAuthLocked, LockedUntil: row.LockedUntil}, nil
-	}
-	if bcrypt.CompareHashAndPassword([]byte(row.PasswordHash), []byte(attempt.Password)) != nil {
-		return s.recordFailedLocalIdentityAttempt(ctx, row, attempt.Now)
-	}
-	// Forced password rotation (issue #4976): checked right after the password
-	// proves out and BEFORE the MFA gate below. A must-change credential can
-	// never obtain a session through this login path regardless of MFA, so
-	// consuming the MFA recovery code here would burn it for nothing — and the
-	// env-seeded admin is seeded with a SINGLE one-time recovery code, so a
-	// consume here left it unable to complete RotateLocalIdentityPassword,
-	// which demands that same code again (codex PR #5054 P1 review). Deferring
-	// the MFA proof to rotation costs no security: the session is issued only
-	// at rotation, after password AND MFA both prove there. No session and none
-	// of the tail's session-issuance side effects run here; they happen inside
-	// RotateLocalIdentityPassword (identity_local_rotate.go) once the caller
-	// actually rotates.
-	if row.MustChangePassword {
-		return LocalIdentityAuthenticationResult{
-			Status: LocalIdentityAuthMustChangePassword,
-			Auth: LocalIdentityAuthContext{
-				TenantID:           row.TenantID,
-				WorkspaceID:        row.WorkspaceID,
-				SubjectIDHash:      row.SubjectIDHash,
-				SubjectClass:       "local_user",
-				PolicyRevisionHash: row.PolicyRevisionHash,
-				AllScopes:          row.HasAdminRole,
-			},
-		}, nil
-	}
-	// MFA at login is required unconditionally for every admin/owner, and for
-	// every other local user once the tenant's require_mfa_for_all_users
-	// sign-in policy is on (issue #5001, extending the invitation-accept-only
-	// check from issue #4968). Before this change a non-admin was only ever
-	// checked for MFA once, at invitation-accept time
-	// (signInPolicyRequiresMFAForUsers in identity_sign_in_policy.go, enforced
-	// in AcceptLocalIdentityInvitation above): a non-admin local user created
-	// before the policy turned on, or created while it was off, was never
-	// re-checked here at login. That gap only bit when require_sso=false
-	// (require_sso=true already blocks non-admin local login entirely via
-	// requireSSODecision in go/internal/query/local/sign_in_policy_gate.go).
-	//
-	// Admins NEVER read this policy: an admin always requires MFA regardless
-	// of its value, so reading it would only create a way for an
-	// identity_sign_in_policies outage to deny a local ADMIN login before the
-	// handler's documented policy_read_error_admin_allowed break-glass path
-	// ever gets a chance to apply (issue #5001 P1 review finding). The read
-	// happens only for a non-admin, and fails CLOSED there: a read error
-	// denies that login rather than silently skipping the check, mirroring
-	// the require_sso fail-closed stance for non-admins.
-	mfaRequiredAtLogin := row.HasAdminRole
-	if !row.HasAdminRole {
-		requireMFAForAllUsers, err := signInPolicyRequiresMFAForUsers(ctx, s.database, row.TenantID)
-		if err != nil {
-			slog.ErrorContext(ctx, "local login mfa-for-all policy read failed; login denied",
-				"subject_class", "local_user", "tenant_id", row.TenantID, "error", err)
-			return LocalIdentityAuthenticationResult{}, err
-		}
-		mfaRequiredAtLogin = requireMFAForAllUsers
-	}
-	// Admin and non-admin share one enforcement block so the recovery-code
-	// consumption, TOTP verification, and failed-attempt handling never
-	// drift between them.
-	if mfaRequiredAtLogin {
-		if !row.HasActiveMFA || (attempt.MFARecoveryCodeHash == "" && attempt.MFATOTPCode == "") {
-			// Auth carries only the fields the caller's require_sso gate needs
-			// (go/internal/query handleLogin, issue #5001 P2 review finding):
-			// a non-admin can never satisfy an MFA challenge through local
-			// login when require_sso is ALSO on for the tenant, so the handler
-			// must be able to run requireSSODecision against this identity
-			// BEFORE surfacing mfa_required. The result stays unauthenticated
-			// (Authenticated is not set) — no session is implied.
-			return LocalIdentityAuthenticationResult{
-				Status: LocalIdentityAuthMFARequired,
-				Auth: LocalIdentityAuthContext{
-					TenantID:           row.TenantID,
-					WorkspaceID:        row.WorkspaceID,
-					SubjectIDHash:      row.SubjectIDHash,
-					SubjectClass:       "local_user",
-					PolicyRevisionHash: row.PolicyRevisionHash,
-					AllScopes:          row.HasAdminRole,
-				},
-			}, nil
-		}
-		// TOTP is checked first when both a TOTP code and a recovery code
-		// hash are submitted (issue #4986): a recovery code is single-use, so
-		// preferring the non-consuming TOTP proof whenever one is present
-		// avoids burning a one-time code the caller did not need to spend.
-		if attempt.MFATOTPCode != "" {
-			verified, _, err := s.verifyLocalIdentityTOTPCode(ctx, s.database, row.UserID, attempt.MFATOTPCode, attempt.Now)
-			if err != nil {
-				return LocalIdentityAuthenticationResult{}, err
-			}
-			if !verified {
-				return s.recordFailedLocalIdentityAttempt(ctx, row, attempt.Now)
-			}
-		} else if err := consumeLocalIdentityRecoveryCode(ctx, s.database, row.UserID, attempt); err != nil {
-			if errors.Is(err, errLocalIdentityRecoveryCodeInvalid) {
-				return s.recordFailedLocalIdentityAttempt(ctx, row, attempt.Now)
-			}
-			return LocalIdentityAuthenticationResult{}, err
-		}
-	}
-	return s.finishLocalIdentityAuthentication(ctx, row, attempt.Now)
 }
 
 // resolveLocalIdentityRoles returns the active membership role IDs for one local

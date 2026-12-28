@@ -71,10 +71,6 @@ None. Standard library only (`log/slog`, `sync/atomic`, `testing`, `fmt`).
   claimed row carries at least 1). A lost increment on a row that already
   had `attempt_count > 0` stays invisible here — this is not a
   monotonicity boundary.
-- `go/internal/semanticqueue/lifecycle.go` (`Retry`):
-  `semanticqueue.attempt_count_monotonic`. `Retry` currently has no
-  production callers (tests only); the assertion stays as the package-local
-  contract, and the live runtime boundary is the projector claim above.
 - `go/internal/repositoryidentity/identity.go` (`CanonicalRepositoryID`):
   `repositoryidentity.canonical_remote_key_valid`.
 - `go/internal/storage/postgres/activation/producer_obligation.go`

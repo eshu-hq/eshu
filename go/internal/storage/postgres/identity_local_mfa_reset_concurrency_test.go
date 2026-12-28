@@ -19,8 +19,8 @@ import (
 // lock and no unique constraint on (user_id, factor_kind) for active
 // identity_mfa_factors rows (identity_mfa_factors_user_active_idx is a
 // non-unique partial index — see identity_subjects.go), can both commit an
-// active recovery-code factor for that user. AuthenticateLocalIdentity still
-// works (it looks up by (user_id, recovery_code_hash)), but the duplicate
+// active recovery-code factor for that user. A login lookup by
+// (user_id, recovery_code_hash) would still work, but the duplicate
 // active state is silent and must be prevented by construction.
 //
 // The fake-queryer unit tests in identity_local_lifecycle_test.go-adjacent

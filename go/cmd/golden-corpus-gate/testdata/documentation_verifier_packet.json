@@ -1,0 +1,143 @@
+{
+  "findings": [
+    {
+      "finding_id": "finding:32ed1db5c099084ca21cc53adc204be920c0c990687fe9fe46d27320329502f9",
+      "finding_version": "2026-12-28T16:26:57.111562886Z#documentation-verify:2026-12-28T16:26:57.110452054Z:26ae6be045a09baf2b2e8e88",
+      "finding_type": "documentation_claim_verification",
+      "status": "valid",
+      "truth_level": "exact",
+      "freshness_state": "fresh",
+      "source_id": "doc-source:305a07f689f01ec59a4b1ada51fe0735b94cba9c854b23b56e93ee848c46783f",
+      "document_id": "doc:1ee4c74559a75bf567c278b03082bcbb8f2c7c7d113e424ada5e9c562c373567",
+      "section_id": "line:b87ca3d2a9ff2bb7ef8fd6ac0e2be8dc52f1eb36038e60f487a56a41c65ef0a4",
+      "claim_id": "claim:9754f033c973cc09f15348968097406d7876955f62917c8d32016e2c19502a8c",
+      "claim_type": "http_endpoint",
+      "claim_text": "GET /api/v0/documentation/findings",
+      "normalized_claim": "GET /api/v0/documentation/findings",
+      "summary": "http_endpoint claim valid: GET /api/v0/documentation/findings",
+      "evidence_packet_id": "doc-packet:692b952dbd2aae3d03ab3bb2f2821c9da692c08d3bc48f7d1f1a68c5a0c48a10",
+      "claim_byte_offset": 6,
+      "claim_byte_length": 34
+    }
+  ],
+  "evidence_packets": [
+    {
+      "packet_id": "doc-packet:692b952dbd2aae3d03ab3bb2f2821c9da692c08d3bc48f7d1f1a68c5a0c48a10",
+      "packet_version": "2026-12-28T16:26:57.111562886Z#documentation-verify:2026-12-28T16:26:57.110452054Z:26ae6be045a09baf2b2e8e88",
+      "finding_id": "finding:32ed1db5c099084ca21cc53adc204be920c0c990687fe9fe46d27320329502f9",
+      "payload": {
+        "bounded_excerpt": {
+          "source_end_ref": "line:b87ca3d2a9ff2bb7ef8fd6ac0e2be8dc52f1eb36038e60f487a56a41c65ef0a4",
+          "source_start_ref": "line:b87ca3d2a9ff2bb7ef8fd6ac0e2be8dc52f1eb36038e60f487a56a41c65ef0a4",
+          "text": "GET /api/v0/documentation/findings",
+          "text_hash": "bea0fe9cca6cbf227923ce2b749963f0d42dac67e1c99a36ced00106aa6eb469"
+        },
+        "current_truth": {
+          "claim_key": "http_endpoint",
+          "documented_value": "GET /api/v0/documentation/findings",
+          "freshness_state": "fresh",
+          "truth_level": "exact"
+        },
+        "document": {
+          "canonical_uri": "file:///testdata/golden/documentation-positive.md",
+          "document_id": "doc:1ee4c74559a75bf567c278b03082bcbb8f2c7c7d113e424ada5e9c562c373567",
+          "revision_id": "sha256:e773ec1e6a8c72a629e40de6ac8e0ea7624210ae6f0be3a7706bd0bc406a04d9",
+          "source_id": "doc-source:305a07f689f01ec59a4b1ada51fe0735b94cba9c854b23b56e93ee848c46783f",
+          "title": "../../../testdata/golden/documentation-positive.md",
+          "truncated": false
+        },
+        "evidence_refs": [
+          {
+            "source_record_id": "../../../testdata/golden/documentation-positive.md",
+            "source_system": "local_docs",
+            "source_uri": "file:///testdata/golden/documentation-positive.md"
+          }
+        ],
+        "finding": {
+          "claim_byte_length": 34,
+          "claim_byte_offset": 6,
+          "claim_id": "claim:9754f033c973cc09f15348968097406d7876955f62917c8d32016e2c19502a8c",
+          "claim_text": "GET /api/v0/documentation/findings",
+          "claim_type": "http_endpoint",
+          "document_id": "doc:1ee4c74559a75bf567c278b03082bcbb8f2c7c7d113e424ada5e9c562c373567",
+          "evidence_packet_id": "doc-packet:692b952dbd2aae3d03ab3bb2f2821c9da692c08d3bc48f7d1f1a68c5a0c48a10",
+          "evidence_packet_url": "/api/v0/documentation/findings/finding:32ed1db5c099084ca21cc53adc204be920c0c990687fe9fe46d27320329502f9/evidence-packet",
+          "finding_id": "finding:32ed1db5c099084ca21cc53adc204be920c0c990687fe9fe46d27320329502f9",
+          "finding_type": "documentation_claim_verification",
+          "finding_version": "2026-12-28T16:26:57.111562886Z#documentation-verify:2026-12-28T16:26:57.110452054Z:26ae6be045a09baf2b2e8e88",
+          "freshness_state": "fresh",
+          "normalized_claim": "GET /api/v0/documentation/findings",
+          "permissions": {
+            "packet_redacted": false,
+            "source_acl_evaluated": true,
+            "viewer_can_read_source": true,
+            "write_permission_decision": "external_updater_must_check"
+          },
+          "section_id": "line:b87ca3d2a9ff2bb7ef8fd6ac0e2be8dc52f1eb36038e60f487a56a41c65ef0a4",
+          "source_id": "doc-source:305a07f689f01ec59a4b1ada51fe0735b94cba9c854b23b56e93ee848c46783f",
+          "states": {
+            "finding_state": "valid",
+            "freshness_state": "fresh",
+            "permission_decision": "allowed"
+          },
+          "status": "valid",
+          "summary": "http_endpoint claim valid: GET /api/v0/documentation/findings",
+          "truth_level": "exact"
+        },
+        "finding_id": "finding:32ed1db5c099084ca21cc53adc204be920c0c990687fe9fe46d27320329502f9",
+        "generated_at": "2026-12-28T16:26:57.111562886Z#documentation-verify:2026-12-28T16:26:57.110452054Z:26ae6be045a09baf2b2e8e88",
+        "linked_entities": [],
+        "packet_id": "doc-packet:692b952dbd2aae3d03ab3bb2f2821c9da692c08d3bc48f7d1f1a68c5a0c48a10",
+        "packet_version": "2026-12-28T16:26:57.111562886Z#documentation-verify:2026-12-28T16:26:57.110452054Z:26ae6be045a09baf2b2e8e88",
+        "permissions": {
+          "packet_redacted": false,
+          "source_acl_evaluated": true,
+          "viewer_can_read_source": true,
+          "write_permission_decision": "external_updater_must_check"
+        },
+        "section": {
+          "section_id": "line:b87ca3d2a9ff2bb7ef8fd6ac0e2be8dc52f1eb36038e60f487a56a41c65ef0a4",
+          "source_end_ref": "line:b87ca3d2a9ff2bb7ef8fd6ac0e2be8dc52f1eb36038e60f487a56a41c65ef0a4",
+          "source_start_ref": "line:b87ca3d2a9ff2bb7ef8fd6ac0e2be8dc52f1eb36038e60f487a56a41c65ef0a4"
+        },
+        "states": {
+          "finding_state": "valid",
+          "freshness_state": "fresh",
+          "permission_decision": "allowed"
+        },
+        "truth": {
+          "ambiguity": [],
+          "basis": "documentation verifier truth source comparison",
+          "label": "exact"
+        },
+        "unified_evidence": {
+          "citation": {
+            "byte_length": 34,
+            "byte_offset": 6,
+            "content_hash": "bea0fe9cca6cbf227923ce2b749963f0d42dac67e1c99a36ced00106aa6eb469",
+            "entity_id": "doc:1ee4c74559a75bf567c278b03082bcbb8f2c7c7d113e424ada5e9c562c373567"
+          },
+          "confidence": 1,
+          "kind": "documentation_claim_verification",
+          "provenance": {
+            "basis": "derived",
+            "rationale": "http_endpoint claim valid: GET /api/v0/documentation/findings",
+            "source": "documentation_verifier"
+          }
+        }
+      }
+    }
+  ],
+  "summary": {
+    "documents_scanned": 1,
+    "bytes_scanned": 60,
+    "claims_checked": 1,
+    "valid": 1,
+    "contradicted": 0,
+    "missing_evidence": 0,
+    "unsupported_claim_type": 0,
+    "evidence_packets": 1,
+    "documentation_findings": 1
+  },
+  "truncated": false
+}

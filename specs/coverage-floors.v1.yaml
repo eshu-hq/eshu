@@ -74,7 +74,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/cli/apierr: 100
   github.com/eshu-hq/eshu/go/internal/cli/component: 41
   github.com/eshu-hq/eshu/go/internal/cli/config: 92
-  github.com/eshu-hq/eshu/go/internal/cli/docs: 42
   github.com/eshu-hq/eshu/go/internal/cli/localsupervisor: 59
   github.com/eshu-hq/eshu/go/internal/cli/procexec: 94
   github.com/eshu-hq/eshu/go/internal/clock: 100
@@ -431,10 +430,8 @@ packages:
   github.com/eshu-hq/eshu/go/internal/searchvector: 83
   github.com/eshu-hq/eshu/go/internal/secret/detect: 100
   github.com/eshu-hq/eshu/go/internal/secretcrypto: 93
-  github.com/eshu-hq/eshu/go/internal/semanticguard: 92
   github.com/eshu-hq/eshu/go/internal/semanticpolicy: 78
   github.com/eshu-hq/eshu/go/internal/semanticprofile: 76
-  github.com/eshu-hq/eshu/go/internal/semanticqueue: 91
   github.com/eshu-hq/eshu/go/internal/sourcetool: 100
   github.com/eshu-hq/eshu/go/internal/status/changedsince: 0
   github.com/eshu-hq/eshu/go/internal/status/cloud: 0
@@ -538,7 +535,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/testutil/contentreader: 91
   github.com/eshu-hq/eshu/go/internal/testutil/postgresproof: 30
   github.com/eshu-hq/eshu/go/internal/tfstatewarning: 0
-  github.com/eshu-hq/eshu/go/internal/totp: 85
   github.com/eshu-hq/eshu/go/internal/truth: 90
   github.com/eshu-hq/eshu/go/internal/urlredact: 91
   github.com/eshu-hq/eshu/go/internal/vulnsource: 90

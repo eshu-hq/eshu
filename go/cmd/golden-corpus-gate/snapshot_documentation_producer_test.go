@@ -4,14 +4,47 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
-
-	clidocs "github.com/eshu-hq/eshu/go/internal/cli/docs"
 )
+
+// frozenVerifierOutput is the documentation-verifier output captured from
+// the retired in-tree producer (go/internal/cli/docs, removed with the
+// docs CLI extraction). The fixture freezes the producer-generated
+// finding and evidence packet for testdata/golden/documentation-positive.md
+// so the shape assertions below keep exercising real producer output
+// without importing the retired package.
+type frozenVerifierOutput struct {
+	Findings []struct {
+		FindingID  string `json:"finding_id"`
+		Status     string `json:"status"`
+		ClaimType  string `json:"claim_type"`
+		DocumentID string `json:"document_id"`
+		SectionID  string `json:"section_id"`
+	} `json:"findings"`
+	EvidencePackets []struct {
+		PacketID      string         `json:"packet_id"`
+		PacketVersion string         `json:"packet_version"`
+		FindingID     string         `json:"finding_id"`
+		Payload       map[string]any `json:"payload"`
+	} `json:"evidence_packets"`
+}
+
+func loadFrozenVerifierOutput(t *testing.T) frozenVerifierOutput {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join("testdata", "documentation_verifier_packet.json"))
+	if err != nil {
+		t.Fatalf("read frozen verifier fixture: %v", err)
+	}
+	var out frozenVerifierOutput
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("decode frozen verifier fixture: %v", err)
+	}
+	return out
+}
 
 // TestGoldenDocumentationPacketRequiresProducerProof guards the readback claim:
 // a hand-authored packet without source citation and verifier provenance must
@@ -45,19 +78,13 @@ func TestGoldenDocumentationPacketRequiresProducerProof(t *testing.T) {
 func TestGoldenDocumentationPacketShapeRejectsUnprovenReadback(t *testing.T) {
 	t.Parallel()
 
-	document := filepath.Join("..", "..", "..", "testdata", "golden", "documentation-positive.md")
-	result, err := clidocs.Verify(context.Background(), clidocs.VerifyOptions{
-		Path: document, Limit: 1, MaxDocumentBytes: 256 * 1024, ImageTruth: "local",
-	}, clidocs.Deps{})
-	if err != nil {
-		t.Fatalf("verify public documentation fixture: %v", err)
+	result := loadFrozenVerifierOutput(t)
+	if len(result.Findings) != 1 || len(result.EvidencePackets) != 1 {
+		t.Fatalf("verifier fixture holds %d findings and %d packets, want one each",
+			len(result.Findings), len(result.EvidencePackets))
 	}
-	if len(result.Verification.Findings) != 1 || len(result.Verification.EvidencePackets) != 1 {
-		t.Fatalf("verifier emitted %d findings and %d packets, want one each",
-			len(result.Verification.Findings), len(result.Verification.EvidencePackets))
-	}
-	finding := result.Verification.Findings[0]
-	packet := result.Verification.EvidencePackets[0]
+	finding := result.Findings[0]
+	packet := result.EvidencePackets[0]
 	if finding.Status != "valid" || finding.ClaimType != "http_endpoint" {
 		t.Fatalf("verifier finding = %+v, want valid HTTP endpoint", finding)
 	}

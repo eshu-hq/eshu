@@ -128,6 +128,7 @@ var allowedUnresolvedReads = map[string]string{
 // test and the chain shape. Every other manifest entry must be
 // scanner-detected, or the stale check fails.
 var manuallyVerifiedLockstep = map[string]string{
+	"testdata/golden/documentation-positive.md": "snapshot_documentation_producer_test.go asserts against testdata/documentation_verifier_packet.json, the frozen verifier output captured from this source document before go/internal/cli/docs was removed; the source document is the fixture provenance, not a runtime read",
 	"AGENTS.md": "compose_defaults_test.go stats the repo-root AGENTS.md through os.Stat(filepath.Join(root, \"AGENTS.md\")) (bare literal on a multi-arg call); the caller-relative target cannot resolve statically",
 	"specs/remote-validation-inventory.generated.json": "capability-inventory remote_validation_mode_test.go reads the generated inventory through filepath.FromSlash(capabilitycatalog.RemoteValidationInventoryPath)",
 }

@@ -4,89 +4,9 @@
 package webhook
 
 import (
-	"errors"
-	"strings"
 	"testing"
 	"time"
 )
-
-func TestNormalizeJiraIncidentFreshnessRejectsUnsupportedEvent(t *testing.T) {
-	t.Parallel()
-
-	_, err := NormalizeJiraIncidentFreshness(
-		"jira:site:example",
-		"delivery-project-1",
-		[]byte(`{
-			"webhookEvent": "project_deleted",
-			"timestamp": 1780250400000,
-			"project": {"id": "10000", "key": "OPS"}
-		}`),
-		time.Date(2026, time.May, 31, 18, 0, 0, 0, time.UTC),
-	)
-	if err == nil {
-		t.Fatal("NormalizeJiraIncidentFreshness() error = nil, want unsupported event error")
-	}
-	if !errors.Is(err, ErrUnsupportedIncidentFreshnessEvent) {
-		t.Fatalf("NormalizeJiraIncidentFreshness() error = %v, want unsupported event sentinel", err)
-	}
-}
-
-func TestNormalizeJiraIncidentFreshnessAcceptsDelayedIssueDeletedEvent(t *testing.T) {
-	t.Parallel()
-
-	receivedAt := time.Date(2026, time.May, 31, 18, 30, 0, 0, time.UTC)
-	trigger, err := NormalizeJiraIncidentFreshness(
-		"jira:site:example",
-		"delivery-delete-1",
-		[]byte(`{
-			"webhookEvent": "jira:issue_deleted",
-			"timestamp": 1780248600000,
-			"issue": {"id": "10001", "key": "OPS-123"}
-		}`),
-		receivedAt,
-	)
-	if err != nil {
-		t.Fatalf("NormalizeJiraIncidentFreshness() error = %v, want nil", err)
-	}
-	if got, want := trigger.EventKind, "jira:issue_deleted"; got != want {
-		t.Fatalf("EventKind = %q, want %q", got, want)
-	}
-	if got, want := trigger.ResourceID, "OPS-123"; got != want {
-		t.Fatalf("ResourceID = %q, want %q", got, want)
-	}
-	if !trigger.ObservedAt.Before(receivedAt) {
-		t.Fatalf("ObservedAt = %s, want delayed provider timestamp before %s", trigger.ObservedAt, receivedAt)
-	}
-}
-
-func TestNormalizeJiraIncidentFreshnessFingerprintsSelfOnlyResource(t *testing.T) {
-	t.Parallel()
-
-	trigger, err := NormalizeJiraIncidentFreshness(
-		"jira:site:example",
-		"delivery-self-1",
-		[]byte(`{
-			"webhookEvent": "jira:issue_updated",
-			"timestamp": 1780250400000,
-			"issue": {"self": "https://example.atlassian.net/rest/api/3/issue/10001?token=secret"}
-		}`),
-		time.Date(2026, time.May, 31, 18, 0, 0, 0, time.UTC),
-	)
-	if err != nil {
-		t.Fatalf("NormalizeJiraIncidentFreshness() error = %v, want nil", err)
-	}
-	if trigger.ResourceID == "" {
-		t.Fatal("ResourceID = empty, want bounded fingerprint")
-	}
-	for _, sensitive := range []string{"https://", "example.atlassian.net", "token=secret"} {
-		if strings.Contains(trigger.ResourceID, sensitive) {
-			t.Fatalf("ResourceID = %q, must not contain %q", trigger.ResourceID, sensitive)
-		}
-	}
-	if !strings.HasPrefix(trigger.ResourceID, "jira_self:") {
-		t.Fatalf("ResourceID = %q, want jira_self fingerprint prefix", trigger.ResourceID)
-	}
-}
 
 func TestNewStoredJiraIncidentFreshnessUsesProviderDeliveryAndScopeKeys(t *testing.T) {
 	t.Parallel()
@@ -108,5 +28,59 @@ func TestNewStoredJiraIncidentFreshnessUsesProviderDeliveryAndScopeKeys(t *testi
 	}
 	if got, want := stored.FreshnessKey, "jira_cloud:jira:site:example"; got != want {
 		t.Fatalf("FreshnessKey = %q, want %q", got, want)
+	}
+}
+
+func TestIncidentFreshnessTriggerValidateRejectsIncompleteTriggers(t *testing.T) {
+	t.Parallel()
+
+	valid := IncidentFreshnessTrigger{
+		Provider:   ProviderPagerDuty,
+		EventKind:  "incident.created",
+		EventID:    "delivery-1",
+		ScopeID:    "pagerduty:svc:example",
+		ObservedAt: time.Date(2026, time.May, 31, 18, 0, 0, 0, time.UTC),
+	}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v, want nil", err)
+	}
+	for name, mutate := range map[string]func(*IncidentFreshnessTrigger){
+		"provider":    func(tr *IncidentFreshnessTrigger) { tr.Provider = ProviderGitHub },
+		"event kind":  func(tr *IncidentFreshnessTrigger) { tr.EventKind = "" },
+		"event id":    func(tr *IncidentFreshnessTrigger) { tr.EventID = "" },
+		"scope id":    func(tr *IncidentFreshnessTrigger) { tr.ScopeID = "" },
+		"observed at": func(tr *IncidentFreshnessTrigger) { tr.ObservedAt = time.Time{} },
+	} {
+		trigger := valid
+		mutate(&trigger)
+		if err := trigger.Validate(); err == nil {
+			t.Fatalf("Validate() with missing %s error = nil, want rejection", name)
+		}
+	}
+}
+
+func TestNewStoredIncidentFreshnessTriggerRejectsZeroReceivedAtAndDefaultsObservedAt(t *testing.T) {
+	t.Parallel()
+
+	trigger := IncidentFreshnessTrigger{
+		Provider:  ProviderPagerDuty,
+		EventKind: "incident.created",
+		EventID:   "delivery-1",
+		ScopeID:   "pagerduty:svc:example",
+	}
+	if _, err := NewStoredIncidentFreshnessTrigger(trigger, time.Time{}); err == nil {
+		t.Fatal("NewStoredIncidentFreshnessTrigger() with zero received_at error = nil, want rejection")
+	}
+	receivedAt := time.Date(2026, time.May, 31, 18, 0, 0, 0, time.UTC)
+	stored, err := NewStoredIncidentFreshnessTrigger(trigger, receivedAt)
+	if err != nil {
+		t.Fatalf("NewStoredIncidentFreshnessTrigger() error = %v, want nil", err)
+	}
+	if !stored.ObservedAt.Equal(receivedAt) {
+		t.Fatalf("ObservedAt = %s, want default to received_at %s", stored.ObservedAt, receivedAt)
+	}
+	trigger.Provider = ProviderGitHub
+	if _, err := NewStoredIncidentFreshnessTrigger(trigger, receivedAt); err == nil {
+		t.Fatal("NewStoredIncidentFreshnessTrigger() with unsupported provider error = nil, want rejection")
 	}
 }
