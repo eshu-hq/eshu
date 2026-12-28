@@ -46,7 +46,9 @@ requirement.
 ## 3. Decision
 
 Option A: run the distro `tesseract` 5.5.0 binary out of process from the
-new `go/internal/collector/document/ocr/tesseract` package.
+new tesseract package, which has since moved with the document-import
+collector to the standalone eshu-hq/eshu-collector-document-import
+repository linked above.
 
 - Invocation: `tesseract stdin stdout --oem 1 --psm 3 -l eng --tessdata-dir
   <dir> -c tessedit_create_tsv=1 -c tessedit_create_txt=0`. The man page
@@ -158,8 +160,9 @@ child reported `ru_maxrss` of 13,232, 310,448, and 822,960 KiB under parents
 holding 10, 300, and 800 MiB. Its own VmHWM was 1,828 kB each time. An
 earlier draft enforced a 1 GiB cap on `ru_maxrss`. Under `-race`, the
 parent's RSS pushed every fake-binary unit-test run past that cap
-(`memory_exceeded`). `TestRunReportsChildOnlyPeakRSS` is the regression for
-this.
+(`memory_exceeded`). The satellite's child-only peak-RSS regression test
+(TestRunReportsChildOnlyPeakRSS in eshu-collector-document-import) is the
+regression for this.
 
 ## 5. Sandbox proof
 
@@ -211,12 +214,13 @@ admitted, PNG, JPEG, GIF, and WebP all complete through `ocr.Extract`. The
 QA-tier caller is still the open residual.
 
 - WebP: resolved by #9780. `preflight/picture` reads the WebP canvas size with
-  the bounded RIFF header parser (same shape as `tesseract/input.go`, no
-  decoder dependency), and the sandbox proof shows WebP completing with both
-  canary lines redacted.
+  the bounded RIFF header parser (same shape as the satellite's tesseract
+  input parser in eshu-collector-document-import, no decoder dependency),
+  and the sandbox proof shows WebP completing with both canary lines redacted.
 
   - No-Regression Evidence: same-host arm64 comparison of the two
-    `TestSandboxRealTesseract` runs recorded above (baseline commit
+    real-tesseract sandbox runs recorded above (TestSandboxRealTesseract in
+    eshu-collector-document-import; baseline commit
     `0211283d28`, after = this change; pinned tesseract 5.5.0 on the pinned
     Alpine 3.21 digest; input = the four rendered fixtures plus two form
     layouts). Per-fixture wall time stays about 0.14 s and peak RSS about
@@ -233,11 +237,13 @@ QA-tier caller is still the open residual.
   after a marker region (symbol-only regions between them are withheld too),
   or sits to the right of one on the same row. The rule and its limits
   are in the OCR README under "Label and value redaction".
-  `TestExtractRedactsValueOnLineBelowLabel`,
-  `TestExtractRedactsValuesThatFollowALabelInReadingOrder`, and
-  `TestExtractRedactsValueInTheColumnBesideALabel` prove it with fakes. The
-  `form-stacked.png` and `form-columns.png` fixtures in
-  `TestSandboxRealTesseract` prove it on the real binary. Against the pre-fix
+  The satellite's label/redaction tests in eshu-collector-document-import
+  (TestExtractRedactsValueOnLineBelowLabel,
+  TestExtractRedactsValuesThatFollowALabelInReadingOrder, and
+  TestExtractRedactsValueInTheColumnBesideALabel) prove it with fakes. The
+  `form-stacked.png` and `form-columns.png` fixtures in its
+  real-tesseract sandbox test (TestSandboxRealTesseract) prove it on the
+  real binary. Against the pre-fix
   `ocr.Extract`, `form-stacked.png` fails with 1 of 5 sections redacted and
   the canary in the envelopes. With the row clause disabled,
   `form-columns.png` fails with 3 of 10 redacted and the canary in the

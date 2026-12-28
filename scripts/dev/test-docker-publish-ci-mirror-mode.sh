@@ -57,9 +57,6 @@ expected_release_condition() {
     release-approval)
       printf '${{ startsWith(github.ref, '\''refs/tags/'\'') && (github.event_name == '\''push'\'' || (github.event_name == '\''workflow_dispatch'\'' && inputs.mode == '\''release'\'')) }}\n'
       ;;
-    verify-satellite-gates)
-      printf '${{ %s && needs.changes.outputs.satellites == '\''true'\'' }}\n' "${guard}"
-      ;;
     verify-reproducibility)
       printf '${{ !failure() && !cancelled() && needs.build-and-push-image.result == '\''success'\'' && %s && needs.changes.outputs.image == '\''true'\'' }}\n' "${guard}"
       ;;
@@ -90,9 +87,6 @@ expected_pr_condition() {
       ;;
     verify-scanner-digest-pins)
       printf '${{ %s && needs.changes.outputs.scannerpins == '\''true'\'' }}\n' "${plan}"
-      ;;
-    verify-satellite-gates)
-      printf '${{ %s && needs.changes.outputs.satellites == '\''true'\'' }}\n' "${plan}"
       ;;
     build-image | verify-reproducibility)
       printf '${{ %s && needs.changes.outputs.image == '\''true'\'' }}\n' "${plan}"
@@ -203,7 +197,7 @@ done
 # Release-plus-mirror job partition (PR-only jobs live in docker-publish-pr.yml).
 expected_jobs=(changes release-approval build-and-push-image build-and-push-mock-images
   promote-moving-tags verify-reproducibility
-  verify-satellite-gates attach-release-sbom publish-ci-service-mirrors
+  attach-release-sbom publish-ci-service-mirrors
   verify-public-ci-service-mirrors)
 actual_jobs="$(yq ea -o=json -I=0 \
   '[to_entries | .[] | select(.key == "jobs") | .value | keys | .[]]' \
@@ -229,7 +223,7 @@ done
 
 for job in changes release-approval build-and-push-image build-and-push-mock-images \
   promote-moving-tags verify-reproducibility \
-  verify-satellite-gates attach-release-sbom; do
+  attach-release-sbom; do
   condition="$(job_condition "${workflow}" "${job}")"
   [[ "${condition}" == "$(expected_release_condition "${job}")" ]] ||
     fail "${job} release condition differs from its guarded exact shape"
@@ -297,7 +291,7 @@ for job in "${expected_jobs[@]}"; do
       expected_perms='[{"contents":"read","packages":"write"}]'
       ;;
     attach-release-sbom) expected_perms='[{"actions":"read","contents":"write"}]' ;;
-    verify-satellite-gates | verify-reproducibility | verify-public-ci-service-mirrors | release-approval)
+    verify-reproducibility | verify-public-ci-service-mirrors | release-approval)
       expected_perms="${read_only_perms}"
       ;;
     *) fail "no pinned permissions for job: ${job}" ;;
@@ -360,7 +354,7 @@ expected_pr_env="$(jq -c -S '.IMAGE_PLATFORMS = "linux/amd64"' <<< "${top_env_va
   fail 'PR workflow top-level env mirror/image digests or values differ from docker-publish.yml'
 
 expected_pr_jobs=(changes verify-apk-floors verify-scanner-digest-pins
-  verify-satellite-gates build-image build-mock-images
+  build-image build-mock-images
   verify-reproducibility)
 actual_pr_jobs="$(yq ea -o=json -I=0 \
   '[to_entries | .[] | select(.key == "jobs") | .value | keys | .[]]' \
