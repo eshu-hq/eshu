@@ -409,18 +409,6 @@ func (e *tsExtractor) addSuperCall(sourceUID, receiver, origQual, baseHint, targ
 	})
 }
 
-func (e *tsExtractor) addPendingCtorCall(sourceUID, ctorName string, line int) {
-	ctorName = strings.TrimSpace(ctorName)
-	if sourceUID == "" || ctorName == "" {
-		return
-	}
-	e.pendingCtorCalls = append(e.pendingCtorCalls, pendingCtorCall{
-		sourceUID: sourceUID,
-		ctorName:  ctorName,
-		line:      line,
-	})
-}
-
 func (e *tsExtractor) finalizeRefs() {
 	finalizeExtractedRefs(e.out, e.pendingSuperCalls, e.pendingCtorCalls)
 	e.pendingSuperCalls = nil

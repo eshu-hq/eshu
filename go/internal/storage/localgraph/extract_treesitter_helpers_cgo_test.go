@@ -599,13 +599,15 @@ func TestTreeSitterHelpersPendingCtorCalls(t *testing.T) {
 		{SourceUID: "ctors.ts:class:AmbigChild", SourcePath: "ctors.ts", EdgeKind: EdgeKindInherits, TargetName: "AmbigB", Line: 20},
 	}
 
-	ext.addPendingCtorCall("ctors.ts:function:main", "Direct", 1)
-	ext.addPendingCtorCall("ctors.ts:function:main", "Leaf", 2)
-	ext.addPendingCtorCall("ctors.ts:function:main", "OverrideLeaf", 3)
-	ext.addPendingCtorCall("ctors.ts:function:main", "AmbigChild", 4)
-	ext.addPendingCtorCall("ctors.ts:function:main", "Dup", 5)
-	ext.addPendingCtorCall("ctors.ts:function:main", "NoCtor", 6)
-	ext.addPendingCtorCall("ctors.ts:function:main", "External", 7)
+	ext.pendingCtorCalls = append(ext.pendingCtorCalls,
+		pendingCtorCall{sourceUID: "ctors.ts:function:main", ctorName: "Direct", line: 1},
+		pendingCtorCall{sourceUID: "ctors.ts:function:main", ctorName: "Leaf", line: 2},
+		pendingCtorCall{sourceUID: "ctors.ts:function:main", ctorName: "OverrideLeaf", line: 3},
+		pendingCtorCall{sourceUID: "ctors.ts:function:main", ctorName: "AmbigChild", line: 4},
+		pendingCtorCall{sourceUID: "ctors.ts:function:main", ctorName: "Dup", line: 5},
+		pendingCtorCall{sourceUID: "ctors.ts:function:main", ctorName: "NoCtor", line: 6},
+		pendingCtorCall{sourceUID: "ctors.ts:function:main", ctorName: "External", line: 7},
+	)
 
 	ext.finalizeRefs()
 
