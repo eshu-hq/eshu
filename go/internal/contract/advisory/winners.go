@@ -79,8 +79,24 @@ type WinnersReader interface {
 	AdvisoryGroupWinnersFullSweepState(ctx context.Context) (WinnersFullSweepState, error)
 }
 
+// WinnersWatermarkNotReadyFailureClass classifies a projection deferred
+// because the supply-chain impact canonical winners watermark has not yet
+// passed the intent's enqueue time. It is enrolled in the reducer queue's
+// non-counting retry classes: the wait is for the winners maintainer, not
+// a defect in this intent, so it must not erode the retry budget.
 const WinnersWatermarkNotReadyFailureClass = "advisory_group_winners_watermark_not_ready"
 
+// WinnersWatermarkStaleFailureClass classifies the same wait after the
+// post-claim deferral has exceeded the winners watermark max wait. It is
+// deliberately not enrolled as non-counting: a watermark stuck that long
+// past the first deferral means the maintainer is down, and the intent
+// should burn its budget and dead-letter visibly rather than wait in
+// silence.
 const WinnersWatermarkStaleFailureClass = "advisory_group_winners_watermark_stale"
 
+// PayloadKeyFirstUnderlyingDataAt is the intent payload key under which the
+// enqueue pass stamps the advisory group's first underlying data time
+// (RFC3339Nano) as provenance for the watermark stale bound; an origin
+// with no underlying times stamps nothing and the handler falls back to
+// the post-claim deferral clock.
 const PayloadKeyFirstUnderlyingDataAt = "first_underlying_data_at"

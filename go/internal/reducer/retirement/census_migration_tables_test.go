@@ -433,7 +433,7 @@ func TestRetirementCensusCoversMigratedTables(t *testing.T) {
 	}
 	sort.Strings(unclassified)
 	for _, name := range unclassified {
-		t.Errorf("table %q is not in the retirement census; record its disposition in RetireTableDispositions (go/internal/reducer/retirement/census.go)", name)
+		t.Errorf("table %q is not in the retirement census; record its disposition in RetireTableDispositions (go/internal/contract/retirement/census.go)", name)
 	}
 	var stale []string
 	for name, entry := range RetireTableDispositions {

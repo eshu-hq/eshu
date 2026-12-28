@@ -22,6 +22,22 @@ import (
 // is a reducer-queue class, whichever package the error type lives in.
 const reducerImportPath = "github.com/eshu-hq/eshu/go/internal/reducer"
 
+// readinessImportPath is the import path of the Layer 0 readiness contract
+// package the reducer-tree failure-class constants now live in. A
+// FailureClass() that returns a constant from this package directly is a
+// reducer-queue class too, so the scan tracks it alongside the reducer
+// tree; without it a direct `return readiness.<Class>` would drop out of
+// the enrollment guard silently (the #6014-shaped hole, one move later).
+const readinessImportPath = "github.com/eshu-hq/eshu/go/internal/contract/readiness"
+
+// isTrackedFailureClassImport reports whether importPath is a package whose
+// failure-class constants the enrollment scan resolves: the reducer tree
+// (root or a family subpackage) or the Layer 0 contract/readiness package.
+func isTrackedFailureClassImport(importPath string) bool {
+	return importPath == readinessImportPath ||
+		importPath == reducerImportPath || strings.HasPrefix(importPath, reducerImportPath+"/")
+}
+
 // reducerTreeConstants maps each reducer-tree import path to its package-level
 // string constants, read from the files the enrollment scan already parsed. It
 // is what lets a selector such as reducer.SharedEdgeTargetNotReadyFailureClass,
@@ -93,8 +109,8 @@ func reducerTreeConstants(reducerDir string, parsedFiles map[string]*ast.File) (
 
 // parseReducerClassReferencesOutsideTree parses every non-test Go file under
 // internalDir that the root/immediate-subpackage scan did not already parse and
-// that could return a reducer-tree failure class: it must mention both
-// FailureClass() and the reducer import path. The byte prefilter keeps the walk
+// that could return a reducer-tree or contract/readiness failure class: it
+// must mention both FailureClass() and one of those import paths. The byte prefilter keeps the walk
 // over thousands of files cheap; a file it skips cannot satisfy the selector
 // rule below, so it is not a false negative.
 //
@@ -132,7 +148,9 @@ func parseReducerClassReferencesOutsideTree(
 		if readErr != nil {
 			return readErr
 		}
-		if !bytes.Contains(src, []byte("FailureClass()")) || !bytes.Contains(src, []byte(`"`+reducerImportPath)) {
+		if !bytes.Contains(src, []byte("FailureClass()")) ||
+			(!bytes.Contains(src, []byte(`"`+reducerImportPath)) &&
+				!bytes.Contains(src, []byte(`"`+readinessImportPath))) {
 			return nil
 		}
 		parsed, parseErr := parser.ParseFile(fset, filePath, src, 0)
@@ -149,7 +167,8 @@ func parseReducerClassReferencesOutsideTree(
 }
 
 // reducerSelectorClass resolves a FailureClass body of the form
-// `return pkg.Name`, where pkg is an import of the reducer tree, to the
+// `return pkg.Name`, where pkg is an import of the reducer tree or of the
+// Layer 0 contract/readiness package, to the
 // constant's string, following alias hops (a root alias into the contract
 // package, for example) to the literal. It returns (value, "", true) when
 // resolved, ("", "pkg.Name", true) when pkg is a reducer-tree import but the
@@ -178,7 +197,7 @@ func reducerSelectorClass(
 		return "", "", false
 	}
 	importPath := importPathForName(file, pkg.Name)
-	if importPath != reducerImportPath && !strings.HasPrefix(importPath, reducerImportPath+"/") {
+	if !isTrackedFailureClassImport(importPath) {
 		return "", "", false
 	}
 	if value, ok := consts[importPath][sel.Sel.Name]; ok {
@@ -203,6 +222,109 @@ func reducerSelectorClass(
 		target, ok = aliases[parts[0]][parts[1]]
 	}
 	return "", pkg.Name + "." + sel.Sel.Name, true
+}
+
+// failureClassFuncForTest extracts the FailureClass method from a parsed
+// synthetic source file for the seeded selector tests below.
+func failureClassFuncForTest(t *testing.T, src string) (*ast.File, *ast.FuncDecl) {
+	t.Helper()
+	parsed, err := parser.ParseFile(token.NewFileSet(), "seeded.go", src, 0)
+	if err != nil {
+		t.Fatalf("parse seeded source: %v", err)
+	}
+	for _, decl := range parsed.Decls {
+		if fn, isFunc := decl.(*ast.FuncDecl); isFunc && fn.Name.Name == "FailureClass" {
+			return parsed, fn
+		}
+	}
+	t.Fatal("seeded source declares no FailureClass method")
+	return nil, nil
+}
+
+// TestReadinessDirectContractSelectorIsDetected is the seeded negative for
+// the contract/readiness move: a Retryable() type whose FailureClass()
+// returns a contract/readiness constant DIRECTLY (no reducer-tree alias)
+// must be recognised as a tracked selector. An unenrolled seeded constant
+// resolves to the fail-closed unreadable marker ("pkg.Name") rather than
+// dropping out of the scan, and an enrolled constant resolves to its
+// literal. Before the scan tracked contract/readiness, both shapes
+// returned isReducerSelector=false and the class vanished silently.
+func TestReadinessDirectContractSelectorIsDetected(t *testing.T) {
+	t.Parallel()
+
+	consts := map[string]map[string]string{
+		"github.com/eshu-hq/eshu/go/internal/contract/readiness": {
+			"DNSRecordNodesNotReadyFailureClass": "dns_record_nodes_not_ready",
+		},
+	}
+	aliases := map[string]map[string]string{}
+
+	unenrolled := "package seeded\n\n" +
+		"import \"github.com/eshu-hq/eshu/go/internal/contract/readiness\"\n\n" +
+		"type seededErr struct{}\n\n" +
+		"func (seededErr) Retryable() bool { return true }\n\n" +
+		"func (seededErr) FailureClass() string {\n" +
+		"\treturn readiness.SeededUnenrolledNotReadyFailureClass\n}\n"
+	file, fn := failureClassFuncForTest(t, unenrolled)
+	class, unresolved, isSelector := reducerSelectorClass(file, fn, consts, aliases)
+	if !isSelector {
+		t.Fatalf("direct readiness.SeededUnenrolledNotReadyFailureClass: isSelector=false, want true (the class would drop out of the enrollment scan silently)")
+	}
+	if class != "" || unresolved != "readiness.SeededUnenrolledNotReadyFailureClass" {
+		t.Fatalf("direct unenrolled readiness selector resolved to (%q, %q), want fail-closed unreadable marker", class, unresolved)
+	}
+
+	enrolled := "package seeded\n\n" +
+		"import \"github.com/eshu-hq/eshu/go/internal/contract/readiness\"\n\n" +
+		"type seededErr struct{}\n\n" +
+		"func (seededErr) Retryable() bool { return true }\n\n" +
+		"func (seededErr) FailureClass() string {\n" +
+		"\treturn readiness.DNSRecordNodesNotReadyFailureClass\n}\n"
+	file, fn = failureClassFuncForTest(t, enrolled)
+	class, unresolved, isSelector = reducerSelectorClass(file, fn, consts, aliases)
+	if !isSelector || class != "dns_record_nodes_not_ready" || unresolved != "" {
+		t.Fatalf("direct enrolled readiness selector resolved to (%q, %q, %v), want the literal", class, unresolved, isSelector)
+	}
+}
+
+// TestReturnedStringLiteralVerifiesReadinessBinding pins the sel.X check
+// in returnedStringLiteral: a same-file alias constant whose value is a
+// selector resolves against contract/readiness only when the selector's
+// package identifier actually binds to that import (plain or aliased). A
+// same-named selector from a foreign package must fail closed as
+// unreadable, not resolve by name coincidence.
+func TestReturnedStringLiteralVerifiesReadinessBinding(t *testing.T) {
+	t.Parallel()
+
+	bound := "package seeded\n\n" +
+		"import \"github.com/eshu-hq/eshu/go/internal/contract/readiness\"\n\n" +
+		"const seededClass = readiness.DNSRecordNodesNotReadyFailureClass\n\n" +
+		"type seededErr struct{}\n\n" +
+		"func (seededErr) FailureClass() string { return seededClass }\n"
+	file, fn := failureClassFuncForTest(t, bound)
+	if value, unresolved := returnedStringLiteral(file, fn); value != "dns_record_nodes_not_ready" || unresolved != "" {
+		t.Fatalf("readiness-bound alias resolved to (%q, %q), want the literal", value, unresolved)
+	}
+
+	aliased := "package seeded\n\n" +
+		"import rdy \"github.com/eshu-hq/eshu/go/internal/contract/readiness\"\n\n" +
+		"const seededClass = rdy.DNSRecordNodesNotReadyFailureClass\n\n" +
+		"type seededErr struct{}\n\n" +
+		"func (seededErr) FailureClass() string { return seededClass }\n"
+	file, fn = failureClassFuncForTest(t, aliased)
+	if value, unresolved := returnedStringLiteral(file, fn); value != "dns_record_nodes_not_ready" || unresolved != "" {
+		t.Fatalf("aliased-readiness-bound alias resolved to (%q, %q), want the literal", value, unresolved)
+	}
+
+	foreign := "package seeded\n\n" +
+		"import other \"example.com/other\"\n\n" +
+		"const seededClass = other.DNSRecordNodesNotReadyFailureClass\n\n" +
+		"type seededErr struct{}\n\n" +
+		"func (seededErr) FailureClass() string { return seededClass }\n"
+	file, fn = failureClassFuncForTest(t, foreign)
+	if value, unresolved := returnedStringLiteral(file, fn); value != "" || unresolved != "seededClass" {
+		t.Fatalf("foreign-package selector resolved to (%q, %q), want fail-closed unreadable", value, unresolved)
+	}
 }
 
 // importPathForName returns the import path file binds to name, honouring an

@@ -226,10 +226,10 @@ func TestCoordinatorImportsNoFactPersistence(t *testing.T) {
 var truthScopeKnownReaders = map[string]string{
 	// Retirement disposition census: documents that workflow_work_items is
 	// kept because a later claim for a retired repo is refused at commit.
-	"go/internal/reducer/retirement/census.go": "retirement census",
+	"go/internal/contract/retirement/census.go": "retirement census",
 	// Standalone collector scope retirement census (#12770): no truth-surface
 	// workflow query.
-	"go/internal/reducer/retirement/standalone_census.go": "standalone retirement census",
+	"go/internal/contract/retirement/standalone_census.go": "standalone retirement census",
 }
 
 // truthScopePinnedReaderHits pins the per-marker workflow-state reference
@@ -239,10 +239,10 @@ var truthScopeKnownReaders = map[string]string{
 // Refresh deliberately with the test when the reader's legitimate
 // references change.
 var truthScopePinnedReaderHits = map[string]map[string]int{
-	"go/internal/reducer/retirement/census.go": {
+	"go/internal/contract/retirement/census.go": {
 		"workflow_runs": 2, "workflow_work_items": 4,
 	},
-	"go/internal/reducer/retirement/standalone_census.go": {
+	"go/internal/contract/retirement/standalone_census.go": {
 		"workflow_work_items": 2,
 	},
 }

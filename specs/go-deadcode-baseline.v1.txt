@@ -860,13 +860,13 @@ internal/reducer/code/value/fixpoint_cache.go:462:6: unreachable func: sortedSan
 internal/reducer/code/value/fixpoint_cache.go:496:6: unreachable func: sortedStrings
 internal/reducer/code/value/fixpoint_cache.go:56:6: unreachable func: SolveProgramIncremental
 internal/reducer/code/value/fixpoint_cache.go:71:6: unreachable func: SolveProgramIncrementalDurable
-internal/reducer/code/value/program_assembly.go:110:6: unreachable func: filterEffects
-internal/reducer/code/value/program_assembly.go:137:6: unreachable func: sortedFunctionIDs
-internal/reducer/code/value/program_assembly.go:59:6: unreachable func: BuildProgram
+internal/contract/code/value/assembly.go:110:6: unreachable func: filterEffects
+internal/contract/code/value/assembly.go:137:6: unreachable func: sortedFunctionIDs
+internal/contract/code/value/assembly.go:59:6: unreachable func: BuildProgram
 internal/reducer/code/value/program_assembly_runner.go:48:32: unreachable func: ProgramAssemblyRunner.ProcessOnce
 internal/reducer/code/value/program_assembly_runner.go:91:32: unreachable func: ProgramAssemblyRunner.batchLimit
 internal/reducer/codedivergence/verify.go:72:6: unreachable func: Admitted
-internal/reducer/codeintel/code_reachability_projection.go:155:6: unreachable func: BuildCodeReachabilityRows
+internal/contract/code/intel/reachability.go:155:6: unreachable func: BuildCodeReachabilityRows
 internal/reducer/codeintel/ruby/controller.go:158:6: unreachable func: IsRailsController
 internal/reducer/containerimage/container_image_identity_decisions.go:33:6: unreachable func: BuildContainerImageIdentityDecisions
 internal/reducer/containerimage/container_image_identity_replay_export.go:31:6: unreachable func: ContainerImageBuiltFromRowsForReplayTest
@@ -902,7 +902,7 @@ internal/reducer/ec2instance/ec2_instance_node_rows.go:39:6: unreachable func: E
 internal/reducer/ecs_binding.go:145:6: unreachable func: ExtractWorkloadECSBindingRows
 internal/reducer/eshusearch/eshu_search_document_index_writer.go:304:6: unreachable func: sortedSearchIndexTerms
 internal/reducer/factwrite/owner_guard.go:175:6: unreachable func: CanProbeOwners
-internal/reducer/gpphase/phasestate.go:45:23: unreachable func: IntentAnchor.AcceptanceUnitID
+internal/contract/phase/phasestate.go:43:23: unreachable func: IntentAnchor.AcceptanceUnitID
 internal/reducer/iamcan/iam_can_perform.go:117:6: unreachable func: ExtractIAMCanPerformEdges
 internal/reducer/iamcan/iam_can_perform.go:146:6: unreachable func: extractIAMCanPerformEdges
 internal/reducer/iamcan/iam_can_perform_materialization.go:436:6: unreachable func: SplitIAMCanPerformEnvelopes
@@ -937,7 +937,7 @@ internal/reducer/rationale_delta_scope.go:146:6: unreachable func: buildRational
 internal/reducer/rationale_delta_scope.go:161:6: unreachable func: buildRationaleDeltaRetractRows
 internal/reducer/repo_dependency_projection_acceptance_cycle.go:20:42: unreachable func: RepoDependencyProjectionRunner.processAcceptanceUnit
 internal/reducer/repo_dependency_projection_quarantine.go:359:42: unreachable func: RepoDependencyProjectionRunner.selectAcceptanceUnitWork
-internal/reducer/retirement/census.go:284:6: unreachable func: RetireTableDispositionFor
+internal/contract/retirement/census.go:284:6: unreachable func: RetireTableDispositionFor
 internal/reducer/retirement/plan.go:175:6: unreachable func: RetirementDomainPlanFor
 internal/reducer/retirement/plan.go:231:6: unreachable func: RetirementLeaseDomainFor
 internal/reducer/sbomattest/sbom_attestation_attachment.go:347:6: unreachable func: BuildSBOMAttestationAttachmentDecisions

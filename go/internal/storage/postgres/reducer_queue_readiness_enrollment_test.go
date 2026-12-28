@@ -172,6 +172,13 @@ func readinessFailureClassesInReducer(t *testing.T) (map[string]string, []unread
 	// *_not_ready class there belongs to another queue (collectors), not this
 	// one.
 	consts, aliases := reducerTreeConstants(reducerDir, parsedFiles)
+	// The failure-class constants themselves live in the Layer 0
+	// contract/readiness package since the Tier-1 move; the reducer tree
+	// only re-exports them (recorded as aliases above). Seed that package's
+	// literals into the same consts map so a direct
+	// `return readiness.<Class>` selector — and an alias chain ending at
+	// one — resolves through reducerSelectorClass instead of dropping out.
+	consts[readinessImportPath] = readinessConstValuesMap()
 	internalDir := filepath.Join(reducerDir, "..")
 	outsideFiles := parseReducerClassReferencesOutsideTree(t, fset, internalDir, parsedFiles)
 
@@ -207,7 +214,7 @@ func readinessFailureClassesInReducer(t *testing.T) (map[string]string, []unread
 					if !inTree {
 						continue
 					}
-					class, unresolvedIdent = returnedStringLiteral(fn)
+					class, unresolvedIdent = returnedStringLiteral(file, fn)
 				}
 				switch {
 				case strings.HasSuffix(class, "_not_ready"):
@@ -298,7 +305,7 @@ func returnsTrue(fn *ast.FuncDecl) bool {
 //
 // A body that returns neither a string literal nor a bare identifier yields
 // ("", "") and is simply not scanned.
-func returnedStringLiteral(fn *ast.FuncDecl) (string, string) {
+func returnedStringLiteral(file *ast.File, fn *ast.FuncDecl) (string, string) {
 	if fn.Body == nil || len(fn.Body.List) != 1 {
 		return "", ""
 	}
@@ -327,7 +334,16 @@ func returnedStringLiteral(fn *ast.FuncDecl) (string, string) {
 		if sel, isSelector := spec.Values[0].(*ast.SelectorExpr); isSelector {
 			// The class constants moved to the Layer 0 contract/readiness
 			// package; the reducer declaration re-exports them, so resolve
-			// the selector against that package's literals.
+			// the selector against that package's literals — but only when
+			// sel.X actually binds to contract/readiness in this file.
+			// Resolving by selector name alone would let a same-named
+			// constant from any other package masquerade as a readiness
+			// class; an unbound or foreign selector fails closed as
+			// unreadable instead.
+			pkgIdent, isIdent := sel.X.(*ast.Ident)
+			if !isIdent || importPathForName(file, pkgIdent.Name) != readinessImportPath {
+				return "", result.Name
+			}
 			if value, found := readinessStringConst(sel.Sel.Name); found {
 				return value, ""
 			}
@@ -347,16 +363,33 @@ func returnedStringLiteral(fn *ast.FuncDecl) (string, string) {
 	}
 }
 
-var readinessConstValuesOnce sync.Once
-var readinessConstValues map[string]string
+var (
+	readinessConstValuesOnce sync.Once
+	readinessConstValues     map[string]string
+)
 
 // readinessStringConst resolves a constant name in
 // go/internal/contract/readiness to its string literal, parsed once from
 // that package's non-test sources.
 func readinessStringConst(name string) (string, bool) {
+	value, found := readinessConstValuesMap()[name]
+	return value, found
+}
+
+// readinessConstValuesMap returns every string constant in
+// go/internal/contract/readiness keyed by name, parsed once. The package
+// directory is anchored at this file's location via runtime.Caller(0),
+// never at the process working directory: a CWD-relative join silently
+// reads nothing (and resolves nothing) when the test binary runs from
+// anywhere but the package directory.
+func readinessConstValuesMap() map[string]string {
 	readinessConstValuesOnce.Do(func() {
 		readinessConstValues = map[string]string{}
-		dir := filepath.Join("..", "..", "contract", "readiness")
+		_, thisFile, _, ok := runtime.Caller(0)
+		if !ok {
+			return
+		}
+		dir := filepath.Join(filepath.Dir(thisFile), "..", "..", "contract", "readiness")
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			return
@@ -397,6 +430,5 @@ func readinessStringConst(name string) (string, bool) {
 			}
 		}
 	})
-	value, found := readinessConstValues[name]
-	return value, found
+	return readinessConstValues
 }

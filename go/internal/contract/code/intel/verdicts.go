@@ -14,13 +14,17 @@ const (
 
 	// CodeRootVerdictConfirmed marks a root the repo-wide decision still
 	// considers a genuine framework root. Stored for provenance only; the query
-	// never acts on it. Aliases the shared rubycontroller value so the writer
-	// (here) and the reader (the dead-code query) can never drift.
+	// never acts on it. The literal matches VerdictConfirmed in
+	// reducer/codeintel/ruby/controller.go, the package both the reducer
+	// (writer) and the dead-code query (reader) import, so the writer, the
+	// reader, and this contract copy cannot drift apart silently.
 	CodeRootVerdictConfirmed = "confirmed"
 	// CodeRootVerdictDowngraded marks a root the repo-wide decision positively
 	// resolved onward to a non-controller reject branch. The query acts ONLY on
 	// downgraded rows; absence means "the reducer proved nothing" and the root
-	// is kept (lag-safety keystone). Aliases the shared rubycontroller value.
+	// is kept (lag-safety keystone). The literal matches VerdictDowngraded in
+	// reducer/codeintel/ruby/controller.go for the same anti-drift reason as
+	// CodeRootVerdictConfirmed above.
 	CodeRootVerdictDowngraded = "downgraded"
 )
 
@@ -123,12 +127,12 @@ const (
 	// every other route outcome keeps.
 	ReasonRouteUnreachable = "route_unreachable"
 
-	// RouteEvidenceNoData: the repo shows no observed Rails route evidence at
+	// RouteEvidenceNoData is the outcome when the repo shows no observed Rails route evidence at
 	// all (no routes.rb was parsed, or it registered zero routes and zero
 	// dynamic-route calls). Inconclusive -- the reducer proved nothing about
 	// routing, so the action stays exactly as #5376 ancestry left it.
 	RouteEvidenceNoData = "no_route_data"
-	// RouteEvidenceAmbiguous: the repo's routes.rb contains at least one
+	// RouteEvidenceAmbiguous is the outcome when the repo's routes.rb contains at least one
 	// route registration the parser cannot resolve into an exact
 	// "controller#action" (a resources/resource DSL macro, or an explicit
 	// `to:` target such as a namespaced "admin/posts#show"). The exact
@@ -136,9 +140,9 @@ const (
 	// EVERY controller action in the repo keeps -- the false-negative-safer
 	// bias #5494 requires.
 	RouteEvidenceAmbiguous = "unmodeled_routes_present"
-	// RouteEvidenceRouted: an exact route_entries handler matches this action.
+	// RouteEvidenceRouted is the outcome when an exact route_entries handler matches this action.
 	RouteEvidenceRouted = "routed"
-	// RouteEvidenceUnrouted: the repo's route surface is exact-only (no
+	// RouteEvidenceUnrouted is the outcome when the repo's route surface is exact-only (no
 	// unmodeled routes anywhere) and proves no route reaches this action --
 	// the #5494 positive dead-route signal.
 	RouteEvidenceUnrouted = "route_unreachable"
