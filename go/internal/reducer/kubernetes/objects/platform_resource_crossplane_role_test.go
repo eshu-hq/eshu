@@ -73,6 +73,9 @@ func TestProjectPlatformResourceKeepsRolesDeniedOutsideCrossplaneAWSGroups(t *te
 		{"aws group rolebindings", "iam.aws.upbound.io/v1/rolebindings", "RoleBinding"},
 		{"aws group clusterroles", "iam.aws.upbound.io/v1/clusterroles", "ClusterRole"},
 		{"aws m group secrets", "iam.aws.m.upbound.io/v1/secrets", "Secret"},
+		{"capitalized custom group roles", "custom.example.com/v1/Roles", "Role"},
+		{"capitalized aws group roles", "iam.aws.upbound.io/v1beta1/Roles", "Role"},
+		{"capitalized aws group secrets", "iam.aws.upbound.io/v1/Secrets", "Secret"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
