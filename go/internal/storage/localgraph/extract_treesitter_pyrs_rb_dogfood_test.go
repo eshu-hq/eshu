@@ -209,7 +209,7 @@ def check_input(value):
 	if err != nil {
 		t.Fatalf("EvaluateDeadCode(cache/): %v", err)
 	}
-	for _, live := range []string{"set", "_store"} {
+	for _, live := range []string{"set", "store"} {
 		if c, isDead := findCandidate(cacheReport.Dead, live, "Cache"); isDead {
 			t.Errorf("expected Cache.%s to stay live in cache/, flagged dead: %+v", live, c)
 		}
@@ -236,7 +236,7 @@ def check_input(value):
 		{"guard", "Service"},
 		{"guard", ""},
 		{"set", "Cache"},
-		{"_store", "Cache"},
+		{"store", "Cache"},
 		{"_helper", "Service"},
 		{"inner_closure", ""},
 	} {
