@@ -243,3 +243,108 @@ func TestExtractCodeCallRowsPHPClassMethodDoesNotShadowStandaloneFunction(t *tes
 		t.Fatalf("callee_entity_id = %#v, want %#v", got, want)
 	}
 }
+
+func TestExtractCodeCallRowsPHPBlocksCrossLanguageClassMethodWhileNonPHPResolves(t *testing.T) {
+	t.Parallel()
+
+	repoRoot := t.TempDir()
+	envelopes := []facts.Envelope{
+		{
+			FactKind: "repository",
+			Payload:  map[string]any{"repo_id": "repo-poly-guard"},
+		},
+		{
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-poly-guard",
+				"relative_path": "lib/worker.rb",
+				"parsed_file_data": map[string]any{
+					"path": filepath.Join(repoRoot, "lib/worker.rb"),
+					"functions": []any{
+						map[string]any{
+							"name":          "is_numeric",
+							"class_context": "RubyValidator",
+							"line_number":   2,
+							"end_line":      4,
+							"lang":          "ruby",
+							"uid":           "content-entity:rb-is-numeric",
+						},
+						map[string]any{
+							"name":          "run_task",
+							"class_context": "Worker",
+							"line_number":   6,
+							"end_line":      8,
+							"lang":          "ruby",
+							"uid":           "content-entity:rb-run-task",
+						},
+					},
+				},
+			},
+		},
+		{
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-poly-guard",
+				"relative_path": "app/check.php",
+				"parsed_file_data": map[string]any{
+					"path": filepath.Join(repoRoot, "app/check.php"),
+					"functions": []any{
+						map[string]any{
+							"name":        "check_php",
+							"line_number": 2,
+							"end_line":    5,
+							"lang":        "php",
+							"uid":         "content-entity:php-check",
+						},
+					},
+					"function_calls": []any{
+						map[string]any{
+							"name":        "is_numeric",
+							"full_name":   "is_numeric",
+							"line_number": 3,
+							"lang":        "php",
+						},
+					},
+				},
+			},
+		},
+		{
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-poly-guard",
+				"relative_path": "app/main.rb",
+				"parsed_file_data": map[string]any{
+					"path": filepath.Join(repoRoot, "app/main.rb"),
+					"functions": []any{
+						map[string]any{
+							"name":        "main_rb",
+							"line_number": 2,
+							"end_line":    5,
+							"lang":        "ruby",
+							"uid":         "content-entity:rb-main",
+						},
+					},
+					"function_calls": []any{
+						map[string]any{
+							"name":        "run_task",
+							"full_name":   "run_task",
+							"line_number": 3,
+							"lang":        "ruby",
+						},
+					},
+				},
+			},
+		},
+	}
+
+	_, rows := ExtractRows(envelopes)
+	if len(rows) != 1 {
+		t.Fatalf("len(rows) = %d, want 1 (ruby resolves, php blocked); rows=%#v", len(rows), rows)
+	}
+	if got, want := rows[0]["caller_entity_id"], "content-entity:rb-main"; got != want {
+		t.Fatalf("caller_entity_id = %#v, want %#v", got, want)
+	}
+	if got, want := rows[0]["callee_entity_id"], "content-entity:rb-run-task"; got != want {
+		t.Fatalf("callee_entity_id = %#v, want %#v", got, want)
+	}
+}

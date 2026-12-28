@@ -46,9 +46,6 @@ func ResolveSameFileCalleeEntityID(
 				continue
 			}
 			if entityID := index.UniqueNameByRepoPath(repositoryID, fileKey, name); entityID != "" {
-				if language == "php" && index.EntityHasClassContext(entityID) {
-					continue
-				}
 				return entityID
 			}
 		}
@@ -283,10 +280,6 @@ func PreferredPath(rawPath string, relativePath string) string {
 		return normalized
 	}
 	return NormalizePath(rawPath)
-}
-
-func codeCallFunctionCandidateNames(item map[string]any) []string {
-	return codeCallFunctionIndexCandidateNames(item, false)
 }
 
 func codeCallFunctionIndexCandidateNames(item map[string]any, excludeBareName bool) []string {
