@@ -126,4 +126,19 @@ func TestPadQueueFakeRowRules(t *testing.T) {
 	if got = PadQueueFakeRow([]any{"not-bool", "sha-b", "sha-f"}, 6); len(got) != 3 {
 		t.Fatalf("PadQueueFakeRow(non-bool 3-wide, 6) width = %d, want 3 unchanged", len(got))
 	}
+
+	// Drift commit queries gained a trailing relative_path column: a lone
+	// []byte payload widens with "", other lone values stay unchanged.
+	if got = PadQueueFakeRow([]any{[]byte(`[]`)}, 2); len(got) != 2 || got[1] != "" {
+		t.Fatalf("PadQueueFakeRow(bytes 1-wide, 2) = %#v, want 2-wide with \"\"", got)
+	}
+	if got = PadQueueFakeRow([]any{"not-bytes"}, 2); len(got) != 1 {
+		t.Fatalf("PadQueueFakeRow(string 1-wide, 2) width = %d, want 1 unchanged", len(got))
+	}
+	if got = PadQueueFakeRow([]any{[]byte(`[]`), "keep"}, 2); len(got) != 2 || got[1] != "keep" {
+		t.Fatalf("PadQueueFakeRow(bytes 2-wide, 2) = %#v, want explicit second column preserved", got)
+	}
+	if got = PadQueueFakeRow([]any{[]byte(`[]`)}, 5); len(got) != 1 {
+		t.Fatalf("PadQueueFakeRow(bytes 1-wide, 5) width = %d, want 1 unchanged", len(got))
+	}
 }

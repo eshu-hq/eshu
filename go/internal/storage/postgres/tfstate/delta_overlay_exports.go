@@ -423,3 +423,30 @@ func AppendBackendVarInputToContext(
 ) {
 	appendBackendVarInputToContext(dst, relPath, content, rawTG)
 }
+
+// ModuleFilePayload pairs one file fact's repo-relative path with its raw
+// terraform_modules payload array.
+type ModuleFilePayload struct {
+	RelativePath string
+	Payload      []byte
+}
+
+// ModuleEntriesFromFilePayloads decodes file payloads like
+// ModuleEntriesFromPayloads, preserving each file's repo-relative path
+// on the decoded entries for stack/subdir matching.
+func ModuleEntriesFromFilePayloads(files []ModuleFilePayload) ([]moduleCallEntry, error) {
+	var entries []moduleCallEntry
+	for _, file := range files {
+		decodedEntries, err := ModuleEntriesFromPayloads([][]byte{file.Payload})
+		if err != nil {
+			return nil, err
+		}
+		for i := range decodedEntries {
+			if rel := file.RelativePath; rel != "" {
+				decodedEntries[i].relativePath = rel
+			}
+		}
+		entries = append(entries, decodedEntries...)
+	}
+	return entries, nil
+}

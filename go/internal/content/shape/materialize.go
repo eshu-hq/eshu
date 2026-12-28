@@ -220,6 +220,21 @@ func materializeEntities(repoID string, path string, file File) ([]content.Entit
 		sourceCache := entitySourceCache(indexed.label, indexed.item, file.Body, startLine, endLine)
 		metadata := cloneAnyMap(indexed.item.Metadata)
 		sourceCache, metadata = limitEntitySourceCache(indexed.label, indexed.item.ArtifactType, sourceCache, metadata)
+		// TerraformModule's Source is the HCL `source` attribute, not code:
+		// carry it as metadata so projection writes m.source. EntityID is
+		// unaffected (TerraformModule is outside the dependency gate).
+		if indexed.label == "TerraformModule" {
+			if src := strings.TrimSpace(indexed.item.Source); src != "" {
+				existing, present := metadata["source"]
+				existingText, isText := existing.(string)
+				if !present || existing == nil || (isText && strings.TrimSpace(existingText) == "") {
+					if metadata == nil {
+						metadata = make(map[string]any, 1)
+					}
+					metadata["source"] = src
+				}
+			}
+		}
 		entities = append(entities, content.EntityRecord{
 			EntityID:        content.CanonicalEntityIDWithMetadata(repoID, path, indexed.label, indexed.item.Name, startLine, metadata),
 			Path:            path,

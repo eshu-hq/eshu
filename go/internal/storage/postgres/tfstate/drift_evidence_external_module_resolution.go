@@ -121,11 +121,12 @@ func (l PostgresDriftEvidenceLoader) LoadConfigByAddressForSubdir(
 	}
 	scopedModules := make([]moduleCallEntry, 0, len(rawModules))
 	for _, entry := range rawModules {
-		relPath, ok := trimSubdirPrefix(entry.path, cleanSubdir)
+		relPath, ok := trimSubdirPrefix(entry.effectiveRelativePath(), cleanSubdir)
 		if !ok {
 			continue
 		}
 		entry.path = relPath
+		entry.relativePath = relPath
 		scopedModules = append(scopedModules, entry)
 	}
 	prefixMap, confidenceMap := buildModulePrefixMapPure(ctx, scopedModules, nopUnresolvedRecorder{})
@@ -139,7 +140,8 @@ func (l PostgresDriftEvidenceLoader) LoadConfigByAddressForSubdir(
 	out := map[string]*tfconfigstate.ResourceRow{}
 	for rows.Next() {
 		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
+		var relativePath string
+		if err := rows.Scan(&raw, &relativePath); err != nil {
 			return nil, fmt.Errorf("scan subdir config terraform_resources: %w", err)
 		}
 		entries, err := decodeJSONArray(raw, "terraform_resources")
@@ -147,7 +149,10 @@ func (l PostgresDriftEvidenceLoader) LoadConfigByAddressForSubdir(
 			return nil, err
 		}
 		for _, entry := range entries {
-			relPath, ok := trimSubdirPrefix(CoerceJSONString(entry["path"]), cleanSubdir)
+			if strings.TrimSpace(CoerceJSONString(entry["relative_path"])) == "" && strings.TrimSpace(relativePath) != "" {
+				entry["relative_path"] = strings.TrimSpace(relativePath)
+			}
+			relPath, ok := trimSubdirPrefix(resourceEntryEffectivePath(entry), cleanSubdir)
 			if !ok {
 				continue
 			}
@@ -156,6 +161,7 @@ func (l PostgresDriftEvidenceLoader) LoadConfigByAddressForSubdir(
 				scoped[k] = v
 			}
 			scoped["path"] = relPath
+			scoped["relative_path"] = relPath
 			emitConfigRowsForEntry(scoped, prefixMap, confidenceMap, out)
 		}
 	}
