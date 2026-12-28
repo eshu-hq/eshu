@@ -15,6 +15,17 @@ import (
 
 type jstsWalkState struct {
 	exportedNames map[string]bool
+	topLevelUIDs  map[string]bool
+}
+
+func (s *jstsWalkState) recordTopLevelUID(uid string) {
+	if s == nil || uid == "" {
+		return
+	}
+	if s.topLevelUIDs == nil {
+		s.topLevelUIDs = make(map[string]bool)
+	}
+	s.topLevelUIDs[uid] = true
 }
 
 func (s *jstsWalkState) markExported(name string) {
@@ -30,7 +41,7 @@ func (e *tsExtractor) propagateJSTSExports(state *jstsWalkState) {
 		return
 	}
 	for i := range e.out.Nodes {
-		if e.out.Nodes[i].Receiver == "" && state.exportedNames[e.out.Nodes[i].Name] {
+		if e.out.Nodes[i].Receiver == "" && state.topLevelUIDs[e.out.Nodes[i].UID] && state.exportedNames[e.out.Nodes[i].Name] {
 			e.out.Nodes[i].Exported = true
 		}
 	}
@@ -290,7 +301,7 @@ func (e *tsExtractor) extractJSTSExportValue(val *tree_sitter.Node, receiver, ca
 		e.walkJSTSNode(val, receiver, exportCaller, false, state)
 	case "class", "class_declaration", "abstract_class_declaration":
 		if name := e.jstsDeclName(val); name != "" {
-			e.extractJSTSClass(val, true, decs, state)
+			e.extractJSTSClass(val, true, decs, true, state)
 			e.addReference(fileUID, "", name, tsStartLine(val))
 			return
 		}
@@ -385,7 +396,7 @@ func (e *tsExtractor) extractJSTSCommonJSDirectValue(right *tree_sitter.Node, re
 		e.walkJSTSNode(right, receiver, fileUID, false, state)
 	case "class", "class_declaration", "abstract_class_declaration":
 		if name := e.jstsDeclName(right); name != "" {
-			e.extractJSTSClass(right, true, "", state)
+			e.extractJSTSClass(right, true, "", true, state)
 			e.addReference(fileUID, "", name, tsStartLine(right))
 			return
 		}

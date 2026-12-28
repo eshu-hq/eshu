@@ -15,7 +15,10 @@ func (e *tsExtractor) walkJSTS(n *tree_sitter.Node, receiver, callerUID string, 
 	if n == nil {
 		return
 	}
-	state := &jstsWalkState{exportedNames: make(map[string]bool)}
+	state := &jstsWalkState{
+		exportedNames: make(map[string]bool),
+		topLevelUIDs:  make(map[string]bool),
+	}
 	e.walkJSTSNode(n, receiver, callerUID, exported, state)
 	e.propagateJSTSExports(state)
 }
@@ -32,16 +35,16 @@ func (e *tsExtractor) walkJSTSNode(n *tree_sitter.Node, receiver, callerUID stri
 		e.extractJSTSExport(n, receiver, callerUID, state)
 		return
 	case "class_declaration", "abstract_class_declaration":
-		e.extractJSTSClass(n, exported, "", state)
+		e.extractJSTSClass(n, exported, "", callerUID == "" && receiver == "", state)
 		return
 	case "interface_declaration":
-		e.extractJSTSInterface(n, exported)
+		e.extractJSTSInterface(n, exported, callerUID == "" && receiver == "", state)
 		return
 	case "type_alias_declaration", "enum_declaration":
-		e.extractJSTSTypeOrEnum(n, exported)
+		e.extractJSTSTypeOrEnum(n, exported, callerUID == "" && receiver == "", state)
 		return
 	case "function_declaration", "generator_function_declaration":
-		e.extractJSTSFunc(n, receiver, exported, state)
+		e.extractJSTSFunc(n, receiver, exported, callerUID == "" && receiver == "", state)
 		return
 	case "method_definition", "abstract_method_signature":
 		e.extractJSTSMethod(n, receiver, state)
@@ -163,14 +166,14 @@ func (e *tsExtractor) extractJSTSExport(n *tree_sitter.Node, receiver, callerUID
 	if decl := n.ChildByFieldName("declaration"); decl != nil {
 		switch decl.Kind() {
 		case "class_declaration", "abstract_class_declaration":
-			e.extractJSTSClass(decl, true, decs, state)
+			e.extractJSTSClass(decl, true, decs, callerUID == "" && receiver == "", state)
 			if isDefault {
 				if name := e.jstsDeclName(decl); name != "" {
 					e.addReference(fileModuleUID(e.out.Path), "", name, tsStartLine(decl))
 				}
 			}
 		case "function_declaration", "generator_function_declaration":
-			e.extractJSTSFunc(decl, receiver, true, state)
+			e.extractJSTSFunc(decl, receiver, true, callerUID == "" && receiver == "", state)
 			if isDefault {
 				if name := e.jstsDeclName(decl); name != "" {
 					e.addReference(fileModuleUID(e.out.Path), "", name, tsStartLine(decl))
@@ -214,7 +217,7 @@ func (e *tsExtractor) extractJSTSExport(n *tree_sitter.Node, receiver, callerUID
 	}
 }
 
-func (e *tsExtractor) extractJSTSClass(n *tree_sitter.Node, exported bool, outerDecs string, state *jstsWalkState) {
+func (e *tsExtractor) extractJSTSClass(n *tree_sitter.Node, exported bool, outerDecs string, topLevel bool, state *jstsWalkState) {
 	nameNode := n.ChildByFieldName("name")
 	if nameNode == nil {
 		nameNode = tsFindFirstChildByKinds(n, "type_identifier", "identifier")
@@ -225,6 +228,9 @@ func (e *tsExtractor) extractJSTSClass(n *tree_sitter.Node, exported bool, outer
 	}
 	decs := strings.TrimSpace(outerDecs + " " + e.collectChildKindsText(n, "decorator"))
 	uid := e.addNode(n, name, "class", "", exported, false, decs)
+	if topLevel {
+		state.recordTopLevelUID(uid)
+	}
 
 	for i := uint(0); i < n.ChildCount(); i++ {
 		ch := n.Child(i)
@@ -262,7 +268,7 @@ func (e *tsExtractor) extractJSTSHeritage(heritage *tree_sitter.Node, uid string
 	}
 }
 
-func (e *tsExtractor) extractJSTSInterface(n *tree_sitter.Node, exported bool) {
+func (e *tsExtractor) extractJSTSInterface(n *tree_sitter.Node, exported, topLevel bool, state *jstsWalkState) {
 	nameNode := n.ChildByFieldName("name")
 	if nameNode == nil {
 		nameNode = tsFindFirstChildByKinds(n, "type_identifier", "identifier")
@@ -272,6 +278,9 @@ func (e *tsExtractor) extractJSTSInterface(n *tree_sitter.Node, exported bool) {
 		return
 	}
 	uid := e.addNode(n, name, "interface", "", exported, false, "")
+	if topLevel {
+		state.recordTopLevelUID(uid)
+	}
 	for i := uint(0); i < n.ChildCount(); i++ {
 		ch := n.Child(i)
 		if ch != nil && ch.Kind() == "extends_type_clause" {
@@ -281,7 +290,7 @@ func (e *tsExtractor) extractJSTSInterface(n *tree_sitter.Node, exported bool) {
 	}
 }
 
-func (e *tsExtractor) extractJSTSTypeOrEnum(n *tree_sitter.Node, exported bool) {
+func (e *tsExtractor) extractJSTSTypeOrEnum(n *tree_sitter.Node, exported, topLevel bool, state *jstsWalkState) {
 	nameNode := n.ChildByFieldName("name")
 	if nameNode == nil {
 		nameNode = tsFindFirstChildByKinds(n, "type_identifier", "identifier")
@@ -290,16 +299,22 @@ func (e *tsExtractor) extractJSTSTypeOrEnum(n *tree_sitter.Node, exported bool) 
 	if name == "" {
 		return
 	}
-	e.addNode(n, name, "type", "", exported, false, "")
+	uid := e.addNode(n, name, "type", "", exported, false, "")
+	if topLevel {
+		state.recordTopLevelUID(uid)
+	}
 }
 
-func (e *tsExtractor) extractJSTSFunc(n *tree_sitter.Node, receiver string, exported bool, state *jstsWalkState) {
+func (e *tsExtractor) extractJSTSFunc(n *tree_sitter.Node, receiver string, exported, topLevel bool, state *jstsWalkState) {
 	nameNode := n.ChildByFieldName("name")
 	name := e.text(nameNode)
 	if name == "" {
 		return
 	}
 	uid := e.addNode(n, name, "function", "", exported, false, "")
+	if topLevel {
+		state.recordTopLevelUID(uid)
+	}
 	if body := n.ChildByFieldName("body"); body != nil {
 		e.walkJSTSNode(body, receiver, uid, false, state)
 	}
@@ -362,6 +377,9 @@ func (e *tsExtractor) extractJSTSVarDecls(n *tree_sitter.Node, receiver, callerU
 			if nameNode != nil && nameNode.Kind() == "identifier" {
 				name := e.text(nameNode)
 				uid := e.addNode(decl, name, "function", "", exported, false, "")
+				if callerUID == "" && receiver == "" {
+					state.recordTopLevelUID(uid)
+				}
 				if body := valNode.ChildByFieldName("body"); body != nil {
 					e.walkJSTSNode(body, receiver, uid, false, state)
 				}

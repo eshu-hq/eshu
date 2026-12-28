@@ -639,3 +639,46 @@ export default function build() {
 		t.Errorf("Baz.constructor should be dead")
 	}
 }
+
+func TestJSTSExportPropagationDoesNotMarkShadowedNestedSymbol(t *testing.T) {
+	ctx := context.Background()
+	files := map[string]string{
+		"shadow.ts": `function shared() {
+  function shared() {
+    return 1;
+  }
+  return shared();
+}
+
+export function outer() {
+  const shared = () => 2;
+  return shared();
+}
+
+export { shared };
+`,
+	}
+
+	store, _ := indexAndEvalJSTS(t, files)
+	syms, err := testFindSymbols(ctx, store, "shared", "typescript")
+	if err != nil {
+		t.Fatalf("findSymbols(shared): %v", err)
+	}
+	if len(syms) != 3 {
+		t.Fatalf("expected 3 'shared' function nodes (top-level + 2 nested), got %d: %+v", len(syms), syms)
+	}
+	exportedCount := 0
+	for _, s := range syms {
+		if s.StartLine == 1 {
+			if !s.Exported {
+				t.Errorf("top-level shared (line %d, uid=%s) Exported=false, want true", s.StartLine, s.UID)
+			}
+			exportedCount++
+		} else if s.Exported {
+			t.Errorf("nested shadowed shared (line %d, uid=%s) Exported=true, want false", s.StartLine, s.UID)
+		}
+	}
+	if exportedCount != 1 {
+		t.Errorf("exported top-level count = %d, want 1", exportedCount)
+	}
+}
