@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/localgraph/exactdeadcode"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode"
 )
 
 // TestErrorTypeExportedMethodsAndNegativeControls proves B-P1:

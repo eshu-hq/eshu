@@ -1,7 +1,7 @@
 # Compiler-Exact Go Resolution and Per-Scope Exact Dead-Code Certification for Localgraph
 
 Status: **Approved with Binding Modifications (Arbiter-Eshu Ruling, 2026-12-27)**
-Scope: Pure-Go (`CGO_ENABLED=0`) compiler-exact Go call/implements/reference extraction (`go/internal/storage/localgraph/gotypecheck/`), per-scope exact dead-code certification (`go/internal/storage/localgraph/exactdeadcode/`), SQLite cache integration (`go/internal/storage/localgraph/`), and CLI wiring (`go/cmd/eshu/local*.go`).
+Scope: Pure-Go (`CGO_ENABLED=0`) compiler-exact Go call/implements/reference extraction (`go/internal/storage/localgraph/gotypecheck/`), per-scope exact dead-code certification (now shared in `github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode`), SQLite cache integration (`go/internal/storage/localgraph/`), and CLI wiring (`go/cmd/eshu/local*.go`).
 Base commit: `origin/main @ 15a6db3eeb` (PR #13413 merged).
 Related docs:
 - `docs/internal/design/local-sqlite-code-graph-and-agent-ux.md`
@@ -36,7 +36,7 @@ After PR #13413 (`15a6db3eeb`), `go/internal/storage/localgraph/` provides:
 
 - **Directory cap (`dirgate`)**: `go/internal/storage/localgraph/` currently holds 35 of 40 allowed non-test `.go` files. New compiler analysis and exact dead-code logic MUST live in dedicated subpackages:
   - `go/internal/storage/localgraph/gotypecheck/`
-  - `go/internal/storage/localgraph/exactdeadcode/`
+  - `github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode` (extracted from core)
 - **Pure-Go boundary**: Both `go/internal/storage/localgraph/pure_go_boundary_test.go` and `go/internal/contentpolicy/pure_go_core_boundary_test.go` run `CGO_ENABLED=0 go list -deps ./internal/storage/localgraph/...` and fail closed on any `CgoFiles > 0`, `runtime/cgo`, retired parser packages, `tree-sitter`, or retired repo/git collector dependencies.
 - **CLI surface contract**: `go/cmd/eshu/docs_truth_surface_test.go` pins `specs/docs-truth-surface.v1.json` to `rootCmd`; any new `eshu local` flags or subcommands MUST regenerate that spec via `bash scripts/generate-docs-truth-surface.sh`.
 - **Non-Go frontends**: Non-Go compiler frontends are explicitly out of scope (deferred to PR #13413's SCIP ingestion path).
@@ -189,7 +189,7 @@ Every blocker is a closed enum value in `gotypecheck` / `exactdeadcode`:
 
 ## 5. Contract (c): Go Root Models & `test_only_consumers` (`exactdeadcode`)
 
-Package: `go/internal/storage/localgraph/exactdeadcode/`
+Package: `github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode` (extracted from core `localgraph` so core and `eshu-mcp` share one certifier)
 
 ### 5.1 Root Categories (Aligned with `dead-code-reachability-spec.md`)
 
@@ -281,8 +281,8 @@ Aligned with `docs/public/reference/truth-label-protocol.md` and Fork 3 of `loca
   - `Analyze(ctx context.Context, opts Options) (Result, error)`
   - Blocker constants (`BlockerReflectUsage`, `BlockerUnsafeUsage`, `BlockerPluginUsage`, `BlockerGoLinkname`, `BlockerCgoUsage`, `BlockerUnmodeledRouter`, `BlockerUncompiledBuildTag`, `BlockerTypecheckError`, `BlockerMissingCompilerCoverage`).
 
-### Wave 1B: `go/internal/storage/localgraph/exactdeadcode/`
-- Files: `doc.go`, `README.md`, `AGENTS.md`, `types.go`, `roots.go`, `certify.go`, `evaluate.go`, `evaluate_test.go`.
+### Wave 1B: `exactdeadcode` (extracted to `eshu-sdk/runtimecontract/exactdeadcode`)
+- Modules: Go root classification, two-pass reachability evaluation, response bounding, and 6-clause `CertifyScope` exactness certification.
 - Pure Go (`CGO_ENABLED=0`), transport-free, operates on pure domain structs (`Snapshot`, `ScopeOptions`) so it is 100% unit-testable without SQLite and directly consumable by `localgraph.Store.EvaluateDeadCode` and `eshu-mcp`.
 - Exports:
   - `Evaluate(snapshot Snapshot, opts Options) Report`
