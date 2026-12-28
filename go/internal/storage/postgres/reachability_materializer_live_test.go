@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #13460 disposable PostgreSQL proof that the streaming MaterializeIaCReachability (path-only Pass 1, exact-regex Compose-first content Pass 2, deferred Compose UNNEST re-read) and listActiveRepositoryMetadataSQL resolve a cross-repo ArgoCD ApplicationSet overlay end to end on real Postgres, with tombstoned repository facts (is_tombstone IS FALSE) excluded from the metadata winner; skipped unless ESHU_POSTGRES_DSN or ESHU_TEST_PG_DSN names a disposable test database server
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
@@ -22,20 +18,17 @@ import (
 )
 
 // TestMaterializeIaCReachabilityLivePostgres exercises the streaming
-// materializer against a real Postgres (ESHU_POSTGRES_DSN or
-// ESHU_TEST_PG_DSN): a control repo's ArgoCD ApplicationSet reaches a
-// Kustomize overlay in a target repo only when listActiveRepositoryMetadataSQL
-// returns the target's live (non-tombstone) repository metadata.
+// materializer against a real Postgres (ESHU_POSTGRES_DSN): a control repo's
+// ArgoCD ApplicationSet reaches a Kustomize overlay in a target repo only
+// when listActiveRepositoryMetadataSQL returns the target's live (non-
+// tombstone) repository metadata.
 func TestMaterializeIaCReachabilityLivePostgres(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
 	if dsn == "" {
-		dsn = strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
+		t.Skip("set ESHU_POSTGRES_DSN to run the live IaC reachability materializer proof")
 	}
-	if dsn == "" {
-		t.Skip("set ESHU_POSTGRES_DSN or ESHU_TEST_PG_DSN to run the live IaC reachability materializer proof")
-	}
-	// ESHU_POSTGRES_DSN (in the readiness_c scheduled runner) or
-	// ESHU_TEST_PG_DSN is a dedicated disposable test server DSN.
+	// ESHU_POSTGRES_DSN (in the readiness_b scheduled runner) is a dedicated
+	// disposable test server DSN.
 	database := openIsolatedBootstrapSchema(t, disposableAdminDSN(t, dsn), "1", "iac_reach_live")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

@@ -98,6 +98,13 @@
       "TestMigration532DropObsoleteFactIndexesShape"
     ]
   },
+  "go/internal/storage/postgres/reachability_materializer_live_test.go": {
+    "group": "readiness_b",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestMaterializeIaCReachabilityLivePostgres"
+    ]
+  },
   "go/internal/storage/postgres/reducer_queue_aws_cloud_image_readiness_live_test.go": {
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
