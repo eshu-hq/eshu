@@ -295,6 +295,13 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		recordTrustChainSpanError(span, err)
 		return reducercontract.Result{}, err
 	}
+	directCounts := countSecretsIAMDirectAWS(models)
+	if span != nil {
+		span.SetAttributes(
+			attribute.Int("secrets_iam_trust_chain.direct_aws_chains", directCounts.exact),
+			attribute.Int("secrets_iam_trust_chain.missing_iam_principal_gaps", directCounts.missingPrincipal),
+		)
+	}
 	writeStart := h.now()
 	writeResult, err := h.Writer.WriteSecretsIAMTrustChainReadModels(ctx, SecretsIAMTrustChainWrite{
 		IntentID:     intent.IntentID,
@@ -352,6 +359,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	followUpDuration = h.now().Sub(followUpStart)
 	recordTrustChainPhase(span, "secrets_iam_trust_chain.follow_up", followUpDuration)
 	h.emitCounters(ctx, models)
+	h.emitDirectAWSCounters(ctx, directCounts)
 	slog.InfoContext(
 		ctx, "secrets/IAM trust-chain completed",
 		log.ScopeID(intent.ScopeID),
@@ -361,6 +369,8 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		slog.Int("expansion_passes", stats.ExpansionPasses),
 		slog.Bool("truncated", stats.Truncated),
 		slog.Bool("graph_projection_followup_enqueued", followUpEnqueued),
+		slog.Int("direct_aws_chains", directCounts.exact),
+		slog.Int("missing_iam_principal_gaps", directCounts.missingPrincipal),
 		slog.Float64("load_seconds", loadDuration.Seconds()),
 		slog.Float64("build_seconds", buildDuration.Seconds()),
 		slog.Float64("write_seconds", writeDuration.Seconds()),

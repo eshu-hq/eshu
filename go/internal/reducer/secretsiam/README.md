@@ -14,7 +14,8 @@ them, and nothing else in the reducer depends on its internals.
 |---|---|---|
 | `SecretsIAMTrustChainHandler` | `secrets_iam_trust_chain.go` | the reducer handler for `secrets_iam_trust_chain` |
 | `BuildSecretsIAMTrustChainReadModels` | `secrets_iam_trust_chain_build.go` | joins the evidence packet into the four read models |
-| identity resolution | `secrets_iam_trust_chain_resolve.go` | matches service accounts to IAM roles, Vault roles and GCP identities |
+| identity resolution | `secrets_iam_trust_chain_resolve.go` | matches service accounts to IAM roles, Vault roles and GCP identities, including the direct no-Vault AWS chain |
+| direct AWS outcomes | `secrets_iam_direct_aws.go` | counts direct (no-Vault) AWS chains and principal/trust gaps for the handler counter, span and completion log |
 | Vault Kubernetes chain | `secrets_iam_trust_chain_vault_k8s.go` | emits a `vault_k8s_identity_trust_chain` for each (workload, Vault auth role) pair that no AWS chain already covers, when the role binds the ServiceAccount join key exactly |
 | Vault ACL matching | `secrets_iam_vault_paths.go`, `secrets_iam_vault_policy_match.go` | resolves a role's token policies to secret access paths with Vault `+` and trailing `*` glob matching, and Vault's cross-policy precedence (highest-priority path wins, one path unions its capabilities) |
 | Vault cloud bridge | `secrets_iam_vault_cloud_bridge.go` | resolves a Vault AWS or GCP auth role to the one `CloudResource` principal it binds exactly |
@@ -102,6 +103,26 @@ their capabilities. If that winning union holds `deny`, the role gets a
 v2 `metadata` endpoint never projects `SECRETS_IAM_GRANTS_SECRET_READ`; it counts
 as the skip reason `metadata_access_segment`.
 
+## Direct AWS chains (no Vault)
+
+A ServiceAccount does not need a Vault hop for its AWS identity to be
+recorded. When no exact Vault Kubernetes auth role binds it, an EKS IRSA
+annotation or Pod Identity association plus the matching
+`aws_iam_principal` fact and an exact IAM trust — a non-wildcard `Allow`
+for its precise web-identity subject, or the `pods.eks.amazonaws.com`
+service principal for Pod Identity — emit one exact direct chain per
+(workload, role), with empty Vault join keys and no secret access paths.
+The projection writes only `SECRETS_IAM_USES_SERVICE_ACCOUNT` and
+`SECRETS_IAM_ASSUMES_IAM_ROLE` (to the IAM role's `CloudResource`), and no
+Vault nodes or edges: the chain says who the workload runs as in AWS, not
+which secrets it can read. A missing principal stays an unresolved
+`missing_iam_principal` gap and a non-exact trust a partial
+`missing_exact_iam_trust` gap, the same as on the Vault path. A wildcard
+Vault selector therefore still admits no Vault hop, but it no longer hides
+the exact AWS hop either. A service account with an exact Vault role
+never gets a second direct chain to the same role, and its chain identity
+is unchanged. GCP Workload Identity accounts stay on the GCP lane alone.
+
 ## Two gates keep the graph honest
 
 **Registration.** The reducer root registers the projection domain only when
@@ -153,6 +174,7 @@ name them:
 |---|---|---|
 | trust chain | `eshu_dp_secrets_iam_reducer_trust_chains_total` | `result`, `confidence` |
 | trust chain | `eshu_dp_secrets_iam_posture_observations_total` | `risk_type`, `severity` |
+| trust chain | `eshu_dp_secrets_iam_aws_identity_outcomes_total` | `outcome` (`direct_exact`, `missing_iam_principal`, `missing_exact_iam_trust`) |
 | graph projection | `eshu_dp_secrets_iam_graph_nodes_written_total` | `node_type` |
 | graph projection | `eshu_dp_secrets_iam_graph_edges_written_total` | `edge_type` |
 | graph projection | `eshu_dp_secrets_iam_graph_skipped_total` | `skip_reason` |

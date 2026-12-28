@@ -1060,6 +1060,12 @@ type Instruments struct {
 	// severity. It is the 3 AM signal for why exact chains are not being
 	// admitted.
 	SecretsIAMPostureObservations metric.Int64Counter
+	// SecretsIAMAWSIdentityOutcomes counts secrets/IAM AWS identity
+	// resolution on the no-Vault (direct EKS IRSA / Pod Identity) path by
+	// bounded outcome: direct_exact, missing_iam_principal, or
+	// missing_exact_iam_trust. It is the operator signal for how many
+	// workloads reach an IAM role without Vault and why the rest stop.
+	SecretsIAMAWSIdentityOutcomes metric.Int64Counter
 	// ObservabilityCoverageCorrelations counts reducer-owned observability
 	// coverage correlation decisions (issue #391). Labels: domain
 	// (observability_coverage_correlation), outcome (exact / derived / ambiguous /
@@ -5741,6 +5747,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SecretsIAMPostureObservations counter: %w", err)
+	}
+
+	inst.SecretsIAMAWSIdentityOutcomes, err = meter.Int64Counter(
+		"eshu_dp_secrets_iam_aws_identity_outcomes_total",
+		metric.WithDescription("Total secrets/IAM direct AWS identity outcomes (no Vault hop) by outcome: direct_exact, missing_iam_principal, missing_exact_iam_trust"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register SecretsIAMAWSIdentityOutcomes counter: %w", err)
 	}
 
 	inst.ObservabilityCoverageCorrelations, err = meter.Int64Counter(

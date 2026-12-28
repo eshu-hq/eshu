@@ -240,8 +240,17 @@ func TestBuildSecretsIAMTrustChainReadModelsRejectsWildcardVaultSelector(t *test
 	if err != nil {
 		t.Fatalf("BuildSecretsIAMTrustChainReadModels() error = %v, want nil", err)
 	}
-	if got := len(models.IdentityTrustChains); got != 0 {
-		t.Fatalf("IdentityTrustChains len = %d, want 0 for wildcard Vault selector", got)
+	// The wildcard selector admits no Vault hop. The exact Pod Identity
+	// trust still stands on its own as a direct AWS chain: the
+	// workload can assume the IAM role even though no exact Vault role
+	// binds it. The chain therefore carries no Vault fields, and the
+	// wildcard selector stays partial posture evidence below.
+	if got, want := len(models.IdentityTrustChains), 1; got != want {
+		t.Fatalf("IdentityTrustChains len = %d, want %d direct AWS chain: %#v", got, want, models.IdentityTrustChains)
+	}
+	direct := models.IdentityTrustChains[0]
+	if direct.State != SecretsIAMTrustChainStateExact || direct.VaultRoleJoinKey != "" || direct.VaultPolicyJoinKeys != nil {
+		t.Fatalf("wildcard Vault selector leaked into chain: %#v", direct)
 	}
 	observation := secretsIAMPostureObservationByRisk(t, models, "wildcard_vault_service_account_selector")
 	if got, want := observation.State, SecretsIAMTrustChainStatePartial; got != want {
