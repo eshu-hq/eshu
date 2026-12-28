@@ -17,7 +17,8 @@ import (
 //
 //   - kustomization files, which the kustomize walk decodes for references;
 //   - Docker Compose artifacts, which the compose extractor decodes;
-//   - terragrunt.hcl, .tf and .hcl files, which the HCL extractor scans;
+//   - terragrunt.hcl, .tf, .tofu, .tf.json, .tofu.json and .hcl files, which
+//     the HCL extractor scans;
 //   - a conventional Ansible playbook name that the path rules leave to the
 //     content heuristic.
 //
