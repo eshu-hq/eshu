@@ -415,10 +415,11 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 		if jsonErr != nil {
 			continue
 		}
-		if crossplanepath.IsExcludedPath(crossplaneRedriveXRDRelativePath(raw)) {
+		entityID, relPath := crossplaneRedriveXRDMeta(raw)
+		if crossplanepath.IsExcludedPath(relPath) {
 			continue
 		}
-		entityID, group, kind, claimKind := crossplaneRedriveXRDFields(payload)
+		group, kind, claimKind := crossplaneRedriveXRDFields(payload)
 		if group == "" {
 			continue
 		}
@@ -451,7 +452,7 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 	return out, nil
 }
 
-// crossplaneRedriveXRDFields reads (entity_id, spec.group, spec.names.kind,
+// crossplaneRedriveXRDFields reads (spec.group, spec.names.kind,
 // spec.claimNames.kind) from a CrossplaneXRD content_entity payload. Mirrors
 // reducer.crossplaneXRDCandidateFromPayload's field paths exactly (nested
 // under entity_metadata, per
@@ -459,30 +460,30 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 // duplicated locally rather than imported because the reducer package's
 // helpers are unexported and this package must not reach into reducer
 // internals. Keep both in sync if the parser's payload shape changes.
-func crossplaneRedriveXRDFields(payload map[string]any) (entityID, group, kind, claimKind string) {
-	entityID, _ = payload["entity_id"].(string)
+func crossplaneRedriveXRDFields(payload map[string]any) (group, kind, claimKind string) {
 	metadata, ok := payload["entity_metadata"].(map[string]any)
 	if !ok {
-		return "", "", "", ""
+		return "", "", ""
 	}
 	group, _ = metadata["group"].(string)
 	kind, _ = metadata["kind"].(string)
 	claimKind, _ = metadata["claim_kind"].(string)
-	return entityID, group, kind, claimKind
+	return group, kind, claimKind
 }
 
-func crossplaneRedriveXRDRelativePath(raw []byte) string {
+func crossplaneRedriveXRDMeta(raw []byte) (entityID, relPath string) {
 	var meta struct {
+		EntityID     string `json:"entity_id"`
 		RelativePath string `json:"relative_path"`
 		Path         string `json:"path"`
 	}
 	if err := json.Unmarshal(raw, &meta); err != nil {
-		return ""
+		return "", ""
 	}
 	if meta.RelativePath != "" {
-		return meta.RelativePath
+		return meta.EntityID, meta.RelativePath
 	}
-	return meta.Path
+	return meta.EntityID, meta.Path
 }
 
 func (s CrossplaneSatisfiedByRedriveSweeper) recordSweep(ctx context.Context, outcome string) {
