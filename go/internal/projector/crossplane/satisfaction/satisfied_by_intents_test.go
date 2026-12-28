@@ -144,3 +144,65 @@ func TestBuildCrossplaneSatisfiedByMaterializationReducerIntentSourceSystemPrefe
 			intent.SourceSystem, "kubelet_scanner")
 	}
 }
+
+func TestBuildCrossplaneSatisfiedByMaterializationReducerIntentFromCrossplaneCompositionCandidate(t *testing.T) {
+	t.Parallel()
+
+	lookup := projectorintent.NewFactLookup([]facts.Envelope{{
+		FactKind: "content_entity",
+		FactID:   "fact-comp-1",
+		Payload: map[string]any{
+			"entity_type":   "CrossplaneComposition",
+			"relative_path": "compositions/rds/composition.yaml",
+		},
+	}})
+	if _, ok := BuildCrossplaneSatisfiedByMaterializationReducerIntent("scope-1", "gen-1", lookup); !ok {
+		t.Fatal("no intent queued for a CrossplaneComposition content_entity fact")
+	}
+}
+
+func TestBuildCrossplaneSatisfiedByMaterializationReducerIntentSkipsExcludedPaths(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		payload map[string]any
+		wantOK  bool
+	}{
+		{
+			name:    "excluded testdata K8sResource via relative_path",
+			payload: map[string]any{"entity_type": "K8sResource", "relative_path": "pkg/testdata/claim.yaml"},
+			wantOK:  false,
+		},
+		{
+			name:    "excluded examples CrossplaneXRD via path fallback",
+			payload: map[string]any{"entity_type": "CrossplaneXRD", "path": "examples/xrd.yaml"},
+			wantOK:  false,
+		},
+		{
+			name:    "excluded patch CrossplaneComposition",
+			payload: map[string]any{"entity_type": "CrossplaneComposition", "relative_path": "overlays/prod/rds-patch.yml"},
+			wantOK:  false,
+		},
+		{
+			name:    "non-excluded attestations path triggers",
+			payload: map[string]any{"entity_type": "CrossplaneComposition", "relative_path": "attestations/comp.yaml"},
+			wantOK:  true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			lookup := projectorintent.NewFactLookup([]facts.Envelope{{
+				FactKind: "content_entity",
+				FactID:   "fact-1",
+				Payload:  tc.payload,
+			}})
+			_, ok := BuildCrossplaneSatisfiedByMaterializationReducerIntent("scope-1", "gen-1", lookup)
+			if ok != tc.wantOK {
+				t.Fatalf("ok = %v, want %v", ok, tc.wantOK)
+			}
+		})
+	}
+}

@@ -20,8 +20,8 @@ import "testing"
 func TestCrossplaneSatisfiedByFamilyOduStableKeysAreUnique(t *testing.T) {
 	t.Parallel()
 	odu := CrossplaneSatisfiedByFamilyOdu().Odu
-	if len(odu.Facts) != 24 {
-		t.Fatalf("crossplane_satisfied_by Odù carries %d facts, want 24 (2 repositories + 11 files + 4 XRDs + 7 K8sResource candidates)", len(odu.Facts))
+	if len(odu.Facts) != 26 {
+		t.Fatalf("crossplane_satisfied_by Odù carries %d facts, want 26 (2 repositories + 12 files + 4 XRDs + 1 CrossplaneComposition + 7 K8sResource candidates)", len(odu.Facts))
 	}
 	seen := make(map[string]string, len(odu.Facts))
 	for _, env := range odu.Facts {

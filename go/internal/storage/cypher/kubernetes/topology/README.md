@@ -3,7 +3,7 @@
 ## Purpose
 
 Cypher writer for live Kubernetes topology. `GraphWriter` MERGEs the
-eight topology node labels, the seven intra-cluster edge types, and the
+nine topology node labels, the seven intra-cluster edge types, and the
 six cross-domain/cross-cluster bridge types that the
 `kubernetes_topology_materialization` reducer domain
 (`go/internal/reducer/kubernetes/topology`) resolves, and it retracts what a
@@ -31,7 +31,7 @@ by `uid`, `Repository` and `WorkloadInstance` by `id`.
 
 | Bridge | Source label(s) | Target label(s) |
 |---|---|---|
-| `BACKED_BY` | `KubernetesNode`, `KubernetesPVC` | `CloudResource` |
+| `BACKED_BY` | `KubernetesCrossplaneResource`, `KubernetesNode`, `KubernetesPVC` | `CloudResource` |
 | `EXPOSED_VIA` | `KubernetesIngress`, `KubernetesService`, `KubernetesGatewayRoute` | `CloudResource`, `DNSRecord` |
 | `READS_REMOTE_SECRET` | `KubernetesExternalSecret` | `CloudResource` |
 | `DEPLOYS_FROM` | `KubernetesGitOpsApplication` | `Repository` |

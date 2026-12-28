@@ -845,6 +845,7 @@ coverage:
   - {surface: retractable_node:KubernetesExternalSecret, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_node:KubernetesGatewayRoute, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_node:KubernetesGitOpsApplication, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_node:KubernetesCrossplaneResource, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_edge:OWNS_WORKLOAD, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   # Work item and documentation document graph writers (#12263): fenced tombstone
   # DETACH DELETE (and the documentation complete-generation sweep) on live Neo4j,

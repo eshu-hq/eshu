@@ -75,7 +75,10 @@ func (w *CrossplaneSatisfiedByEdgeWriter) WriteCrossplaneSatisfiedByEdges(
 		return fmt.Errorf("crossplane satisfied-by edge writer executor is required")
 	}
 
-	parts := leaf.BuildUpsertParts(rows, scopeID, generationID, evidenceSource, w.batchSize)
+	parts, err := leaf.BuildUpsertParts(rows, scopeID, generationID, evidenceSource, w.batchSize)
+	if err != nil {
+		return err
+	}
 	return w.dispatch(ctx, wrapCrossplaneParts(parts))
 }
 
@@ -96,8 +99,8 @@ func (w *CrossplaneSatisfiedByEdgeWriter) RetractCrossplaneSatisfiedByEdges(
 		return fmt.Errorf("crossplane satisfied-by edge writer executor is required")
 	}
 
-	part := leaf.BuildRetractPart(scopeIDs, generationID, evidenceSource)
-	return w.dispatchRetract(ctx, wrapCrossplaneParts([]leaf.Part{part}))
+	parts := leaf.BuildRetractParts(scopeIDs, generationID, evidenceSource)
+	return w.dispatchRetract(ctx, wrapCrossplaneParts(parts))
 }
 
 // wrapCrossplaneParts converts the canonical/crossplane leaf's

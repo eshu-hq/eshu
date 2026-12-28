@@ -87,3 +87,47 @@ func TestLoadActiveXRDJoinKeysIncludesCompositeKinds(t *testing.T) {
 		t.Fatalf("join keys = %v, want %v", got, want)
 	}
 }
+
+func xrdPayloadWithPath(t *testing.T, pathKey, pathVal string, metadata map[string]any) []byte {
+	t.Helper()
+	payload := map[string]any{
+		"entity_type":     "CrossplaneXRD",
+		"entity_metadata": metadata,
+	}
+	if pathKey != "" {
+		payload[pathKey] = pathVal
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("json.Marshal(): %v", err)
+	}
+	return raw
+}
+
+func TestLoadActiveXRDJoinKeysSkipsExcludedPaths(t *testing.T) {
+	t.Parallel()
+
+	sweeper := CrossplaneSatisfiedByRedriveSweeper{DB: xrdPayloadDB{payloads: [][]byte{
+		xrdPayloadWithPath(t, "relative_path", "apis/database/xrd.yaml", map[string]any{"group": "prod.example.com", "kind": "XDB", "claim_kind": "DB"}),
+		xrdPayloadWithPath(t, "relative_path", "apis/testdata/xrd.yaml", map[string]any{"group": "test.example.com", "kind": "XTest", "claim_kind": "Test"}),
+		xrdPayloadWithPath(t, "path", "examples/xrd.yaml", map[string]any{"group": "example.example.com", "kind": "XExample", "claim_kind": "Example"}),
+		xrdPayloadWithPath(t, "relative_path", "overlays/db-patch.yaml", map[string]any{"group": "patch.example.com", "kind": "XPatch", "claim_kind": "Patch"}),
+	}}}
+
+	keys, err := sweeper.loadActiveXRDJoinKeys(context.Background(), "xrd-scope", "xrd-gen")
+	if err != nil {
+		t.Fatalf("loadActiveXRDJoinKeys(): %v", err)
+	}
+	got := make([]string, 0, len(keys))
+	for _, key := range keys {
+		got = append(got, key.group+"/"+key.kind)
+	}
+	slices.Sort(got)
+	want := []string{
+		"prod.example.com/DB",
+		"prod.example.com/XDB",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("join keys = %v, want %v", got, want)
+	}
+}

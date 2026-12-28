@@ -28,6 +28,7 @@ func TestCrossplaneReaderTextsDeriveDeltaOverlayBase(t *testing.T) {
 	}{
 		{"xrd", listActiveCrossplaneXRDFactsQuery, crossplaneXRDDeltaOverlayScopeParam, "AND fact.generation_id = ANY($4::text[])"},
 		{"claim", listActiveCrossplaneClaimCandidateFactsQuery, crossplaneClaimDeltaOverlayScopeParam, "AND fact.generation_id = ANY($5::text[])"},
+		{"composition", listActiveCrossplaneCompositionCandidateFactsQuery, crossplaneCompositionDeltaOverlayScopeParam, "AND fact.generation_id = ANY($5::text[])"},
 	} {
 		derived, err := deriveDeltaOverlayBaseQuery(tc.active, tc.param)
 		if err != nil {
@@ -43,17 +44,27 @@ func TestCrossplaneReaderTextsDeriveDeltaOverlayBase(t *testing.T) {
 	if !strings.Contains(listActiveCrossplaneClaimCandidateFactsQuery, "WHERE fact.scope_id = $1") {
 		t.Fatal("claim text is not anchored on the intent scope at $1")
 	}
+	if strings.Contains(listActiveCrossplaneClaimCandidateFactsQuery, "CrossplaneComposition") {
+		t.Fatal("claim text must stay strictly K8sResource-only to preserve partial index fact_records_active_k8s_claim_redrive_idx")
+	}
+	if !strings.Contains(listActiveCrossplaneCompositionCandidateFactsQuery, "WHERE fact.scope_id = $1") {
+		t.Fatal("composition text is not anchored on the intent scope at $1")
+	}
 }
 
 // TestListActiveCrossplaneSatisfiedByFactsStatements pins the statements one
 // materialization load issues, on one snapshot with one target lookup: with
-// no delta-active scope only the two active reads and the lookup run; a base
+// no delta-active scope only the three active reads and the lookup run; a base
 // read runs only for a leg that can reach a delta-active scope with a
-// baseline, and the claim leg only for the intent scope itself.
+// baseline, and the claim and composition legs only for the intent scope itself.
 func TestListActiveCrossplaneSatisfiedByFactsStatements(t *testing.T) {
 	t.Parallel()
 
 	claimBase, err := deriveDeltaOverlayBaseQuery(listActiveCrossplaneClaimCandidateFactsQuery, crossplaneClaimDeltaOverlayScopeParam)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compBase, err := deriveDeltaOverlayBaseQuery(listActiveCrossplaneCompositionCandidateFactsQuery, crossplaneCompositionDeltaOverlayScopeParam)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,22 +79,46 @@ func TestListActiveCrossplaneSatisfiedByFactsStatements(t *testing.T) {
 	}{
 		{
 			name: "no delta-active scope",
-			want: []string{listActiveCrossplaneClaimCandidateFactsQuery, deltaOverlayTargetsQuery, listActiveCrossplaneXRDFactsQuery},
+			want: []string{
+				listActiveCrossplaneClaimCandidateFactsQuery,
+				deltaOverlayTargetsQuery,
+				listActiveCrossplaneCompositionCandidateFactsQuery,
+				listActiveCrossplaneXRDFactsQuery,
+			},
 		},
 		{
 			name:    "another scope is delta-active",
 			targets: [][]any{{"platform", "platform-delta", "c0", "", `[]`}},
-			want:    []string{listActiveCrossplaneClaimCandidateFactsQuery, deltaOverlayTargetsQuery, listActiveCrossplaneXRDFactsQuery, xrdBase},
+			want: []string{
+				listActiveCrossplaneClaimCandidateFactsQuery,
+				deltaOverlayTargetsQuery,
+				listActiveCrossplaneCompositionCandidateFactsQuery,
+				listActiveCrossplaneXRDFactsQuery,
+				xrdBase,
+			},
 		},
 		{
 			name:    "the intent scope is delta-active",
 			targets: [][]any{{"app", "app-delta", "c0", "", `["base-1"]`}},
-			want:    []string{listActiveCrossplaneClaimCandidateFactsQuery, deltaOverlayTargetsQuery, claimBase, listActiveCrossplaneXRDFactsQuery, xrdBase},
+			want: []string{
+				listActiveCrossplaneClaimCandidateFactsQuery,
+				deltaOverlayTargetsQuery,
+				claimBase,
+				listActiveCrossplaneCompositionCandidateFactsQuery,
+				compBase,
+				listActiveCrossplaneXRDFactsQuery,
+				xrdBase,
+			},
 		},
 		{
 			name:    "a legacy delta has no baseline",
 			targets: [][]any{{"app", "app-delta", "", "", `[]`}},
-			want:    []string{listActiveCrossplaneClaimCandidateFactsQuery, deltaOverlayTargetsQuery, listActiveCrossplaneXRDFactsQuery},
+			want: []string{
+				listActiveCrossplaneClaimCandidateFactsQuery,
+				deltaOverlayTargetsQuery,
+				listActiveCrossplaneCompositionCandidateFactsQuery,
+				listActiveCrossplaneXRDFactsQuery,
+			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

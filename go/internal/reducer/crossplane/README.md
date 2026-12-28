@@ -83,13 +83,14 @@ with no logic duplicated.
 ## Telemetry
 
 `eshu_dp_crossplane_satisfied_by_edges_total` (dimensioned by
-`resolution_mode`: `group_claim_kind` or `group_composite_kind`), plus the standard `eshu_dp_reducer_executions_total` /
+`resolution_mode`: `group_claim_kind`, `group_composite_kind`, or
+`composition_composite_ref`), plus the standard `eshu_dp_reducer_executions_total` /
 `eshu_dp_reducer_run_duration_seconds` for handler execution and
 `eshu_dp_canonical_write_duration_seconds` for the graph write. The handler
 also emits one structured "crossplane satisfied-by materialization
 completed" log per intent. The store records each delta-overlay decision of
 the read on `eshu_dp_crossplane_satisfied_by_read_delta_union_total` by
-`read` (`claim` or `xrd`) and `outcome`, with a WARN line starting
+`read` (`claim`, `composition`, or `xrd`) and `outcome`, with a WARN line starting
 "crossplane satisfied-by read" for a refused base or a mismatch. A refused
 base or a mismatch on either leg then fails the intent before the retract
 with the non-retryable failure class `crossplane_satisfied_by_delta_base_refused`

@@ -179,6 +179,7 @@ var schemaPerformanceIndexes = []string{
 	"CREATE INDEX kubernetes_external_secret_cluster_id IF NOT EXISTS FOR (n:KubernetesExternalSecret) ON (n.cluster_id)",
 	"CREATE INDEX kubernetes_gateway_route_cluster_id IF NOT EXISTS FOR (n:KubernetesGatewayRoute) ON (n.cluster_id)",
 	"CREATE INDEX kubernetes_gitops_application_cluster_id IF NOT EXISTS FOR (n:KubernetesGitOpsApplication) ON (n.cluster_id)",
+	"CREATE INDEX kubernetes_crossplane_resource_cluster_id IF NOT EXISTS FOR (n:KubernetesCrossplaneResource) ON (n.cluster_id)",
 	// RuntimeDeclaration (runtime, version_major) backs the version-threshold
 	// read "runtime = $r AND version_major < $n" (#8816, read by #8817). On the
 	// pinned Neo4j a PROFILE over 10,000 declarations in 1,000 repositories

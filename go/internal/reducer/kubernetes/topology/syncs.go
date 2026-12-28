@@ -89,9 +89,23 @@ type BridgeInputs struct {
 	// ArgoApps are the in-snapshot Argo CD Applications observed this
 	// generation, by uid.
 	ArgoApps []ArgoApplicationIdentity
+	// CrossplaneResources are the live Crossplane platform/managed resources
+	// observed this generation, carrying correlation_anchors off the Neo4j node.
+	CrossplaneResources []CrossplaneResourceIdentity
 	// NamespaceEnvironments maps (cluster, namespace) to the canonical
 	// environment its labels bind. Unbound namespaces are absent.
 	NamespaceEnvironments map[ClusterNamespace]string
+}
+
+// CrossplaneResourceIdentity carries the bridge-resolution metadata of one
+// live Crossplane platform_resource so correlation_anchors stay off the Neo4j
+// node while remaining available to resolveAWSBridges (#13461).
+type CrossplaneResourceIdentity struct {
+	UID                string
+	ClusterID          string
+	Group              string
+	Resource           string
+	CorrelationAnchors []string
 }
 
 // ClusterNamespace is one namespace within one cluster.
@@ -136,6 +150,9 @@ func (b *builder) bridgeInputs() BridgeInputs {
 	}
 	for _, uid := range slices.Sorted(maps.Keys(b.argoApps)) {
 		out.ArgoApps = append(out.ArgoApps, b.argoApps[uid])
+	}
+	for _, uid := range slices.Sorted(maps.Keys(b.crossplaneResources)) {
+		out.CrossplaneResources = append(out.CrossplaneResources, b.crossplaneResources[uid])
 	}
 	return out
 }

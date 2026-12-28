@@ -2,9 +2,11 @@
 
 ## Purpose
 
-This package builds Crossplane Claim (`K8sResource`) -> XRD (`CrossplaneXRD`)
-`SATISFIED_BY` edge rows and statement-free write parts: the batched
-`MATCH`-`MATCH`-`MERGE` upsert and the scope-plus-evidence-source retract.
+This package builds Crossplane Claim/XR (`K8sResource`) -> XRD (`CrossplaneXRD`)
+`SATISFIED_BY` and `CrossplaneComposition` -> XRD (`CrossplaneXRD`) `IMPLEMENTS`
+edge rows and statement-free write parts: batched
+`MATCH`-`MATCH`-`MERGE` upserts partitioned by `rel_type` and both
+scope-plus-evidence-source retracts.
 
 ## Ownership boundary
 
@@ -14,13 +16,15 @@ wrapping, the writer API, and `Executor` dispatch.
 
 ## Exported surface
 
-- `BuildUpsertParts` — build one batched upsert part per row batch
-- `BuildRetractPart` — build the single stale-edge retract part
+- `BuildUpsertParts` — partition rows by `rel_type` (`SATISFIED_BY`, `IMPLEMENTS`; fail closed on unknown) and build batched upsert parts
+- `BuildRetractParts` — build both stale-edge retract parts (`K8sResource` and `CrossplaneComposition` anchors)
 - `CloneRowsWithScope` — copy rows with scope/generation/evidence injected
 - `Part` — statement-free Cypher plus parameters and execution flags
 - `MaterializedEdgeTypes` — registry the blast-radius coverage gate merges in
-- `SatisfiedByEdgeUpsertCypher`, `RetractSatisfiedByEdgesCypher`, `Phase`,
-  `EdgeLabel`, `EvidenceSource` — template and metadata constants
+- `SatisfiedByEdgeUpsertCypher`, `CompositionImplementsEdgeUpsertCypher`,
+  `RetractSatisfiedByEdgesCypher`, `RetractCompositionImplementsEdgesCypher`,
+  `Phase`, `EdgeLabel`, `ImplementsEdgeLabel`, `EvidenceSource` — template and
+  metadata constants
 
 See `doc.go` for the package contract.
 

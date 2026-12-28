@@ -22,6 +22,9 @@ type CrossScopeLookup interface {
 	// LookupAWSResources returns active aws_resource facts of resourceTypes
 	// whose arn, resource_id, or correlation anchor equals one of keys.
 	LookupAWSResources(ctx context.Context, keys, resourceTypes []string) ([]facts.Envelope, error)
+	// LookupAWSResourcesByARN returns active aws_resource facts whose exact
+	// payload ARN equals one of arns across any resource type (#13461).
+	LookupAWSResourcesByARN(ctx context.Context, arns []string) ([]facts.Envelope, error)
 	// LookupAWSLoadBalancers returns active ELBv2 and classic ELB
 	// aws_resource facts with a correlation anchor that equals one of hosts
 	// after k8sstore.NormalizeLoadBalancerHost folds both sides.
@@ -66,12 +69,13 @@ const (
 	repositoryLabel       = "Repository"
 	workloadInstanceLabel = "WorkloadInstance"
 
-	resolutionEC2InstanceID     = "provider_id_ec2_instance_id"
-	resolutionEBSVolumeHandle   = "csi_ebs_volume_handle"
-	resolutionEFSVolumeHandle   = "csi_efs_volume_handle"
-	resolutionLoadBalancerHost  = "load_balancer_hostname"
-	resolutionDNSRecordHostname = "dns_record_hostname"
-	resolutionDNSRecordLBTarget = "dns_record_lb_target"
+	resolutionEC2InstanceID                  = "provider_id_ec2_instance_id"
+	resolutionEBSVolumeHandle                = "csi_ebs_volume_handle"
+	resolutionEFSVolumeHandle                = "csi_efs_volume_handle"
+	resolutionCrossplaneCorrelationAnchorARN = "crossplane_correlation_anchor_arn"
+	resolutionLoadBalancerHost               = "load_balancer_hostname"
+	resolutionDNSRecordHostname              = "dns_record_hostname"
+	resolutionDNSRecordLBTarget              = "dns_record_lb_target"
 	// resolutionDNSAliasLoadBalancerHost marks a gateway route with no
 	// balancer hostname of its own, linked to the one in-scope balancer its
 	// bound DNS records all alias (#12429).
@@ -95,7 +99,7 @@ var (
 // bridgeSourceLabels are every label that sources a bridge; the desired-set
 // retract runs over each observed uid of these labels.
 var bridgeSourceLabels = []string{
-	externalSecretLabel, gatewayRouteLabel, gitOpsApplicationLabel, ingressLabel,
+	crossplaneResourceLabel, externalSecretLabel, gatewayRouteLabel, gitOpsApplicationLabel, ingressLabel,
 	nodeLabel, pvcLabel, serviceLabel, workloadLabel,
 }
 
@@ -237,6 +241,7 @@ func rowStrings(row map[string]any, key string) []string {
 // *storage/postgres/kubernetes.CrossScopeStore implements it.
 type CloudLookup interface {
 	LookupAWSResources(ctx context.Context, keys, resourceTypes []string) ([]facts.Envelope, error)
+	LookupAWSResourcesByARN(ctx context.Context, arns []string) ([]facts.Envelope, error)
 	LookupAWSLoadBalancers(ctx context.Context, hosts []string) ([]facts.Envelope, error)
 	LookupDNSRecords(ctx context.Context, names, aliasTargets, recordTypes []string) ([]k8sstore.DNSRecordCandidate, error)
 	LookupGitOpsApplications(ctx context.Context, names []string) ([]facts.Envelope, error)

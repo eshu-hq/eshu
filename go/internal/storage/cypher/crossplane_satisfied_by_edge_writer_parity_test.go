@@ -29,7 +29,12 @@ SET rel.resolution_mode = row.resolution_mode,
 // goldenRetractCrossplaneSatisfiedByEdgesCypher pins the exact pre-move
 // (#6694) retract template byte-for-byte, same contract as the upsert golden
 // above.
-const goldenRetractCrossplaneSatisfiedByEdgesCypher = `MATCH (:K8sResource)-[rel:SATISFIED_BY]->(:CrossplaneXRD)
+const goldenRetractCrossplaneSatisfiedByEdgesCypher = `MATCH (:K8sResource)-[rel:IMPLEMENTS|SATISFIED_BY]->(:CrossplaneXRD)
+WHERE rel.scope_id IN $scope_ids
+  AND rel.evidence_source = $evidence_source
+DELETE rel`
+
+const goldenRetractCrossplaneCompositionImplementsEdgesCypher = `MATCH (:CrossplaneComposition)-[rel:IMPLEMENTS|SATISFIED_BY]->(:CrossplaneXRD)
 WHERE rel.scope_id IN $scope_ids
   AND rel.evidence_source = $evidence_source
 DELETE rel`
@@ -46,7 +51,10 @@ func TestCrossplaneSatisfiedByEdgeLeafParityUpsertByteIdentical(t *testing.T) {
 		t.Fatalf("WriteCrossplaneSatisfiedByEdges returned error: %v", err)
 	}
 
-	parts := leaf.BuildUpsertParts(rows, "scope-1", "gen-1", crossplaneSatisfiedByEvidenceSource, 2)
+	parts, err := leaf.BuildUpsertParts(rows, "scope-1", "gen-1", crossplaneSatisfiedByEvidenceSource, 2)
+	if err != nil {
+		t.Fatalf("leaf.BuildUpsertParts returned error: %v", err)
+	}
 	if len(executor.calls) != len(parts) {
 		t.Fatalf("root statements = %d, leaf parts = %d", len(executor.calls), len(parts))
 	}
@@ -85,29 +93,38 @@ func TestCrossplaneSatisfiedByEdgeLeafParityRetractByteIdentical(t *testing.T) {
 	); err != nil {
 		t.Fatalf("RetractCrossplaneSatisfiedByEdges returned error: %v", err)
 	}
-	if len(executor.calls) != 1 {
-		t.Fatalf("len(calls) = %d, want 1 retract statement", len(executor.calls))
+	if len(executor.calls) != 2 {
+		t.Fatalf("len(calls) = %d, want 2 retract statements", len(executor.calls))
 	}
 
-	part := leaf.BuildRetractPart([]string{"scope-1", "scope-2"}, "gen-1", crossplaneSatisfiedByEvidenceSource)
-	stmt := executor.calls[0]
-	if stmt.Operation != OperationCanonicalRetract {
-		t.Fatalf("retract Operation = %v, want OperationCanonicalRetract", stmt.Operation)
+	parts := leaf.BuildRetractParts([]string{"scope-1", "scope-2"}, "gen-1", crossplaneSatisfiedByEvidenceSource)
+	wantGoldens := []string{
+		goldenRetractCrossplaneSatisfiedByEdgesCypher,
+		goldenRetractCrossplaneCompositionImplementsEdgesCypher,
 	}
-	if stmt.Cypher != part.Cypher {
-		t.Fatalf("retract Cypher differs from leaf part:\nroot:\n%s\nleaf:\n%s", stmt.Cypher, part.Cypher)
-	}
-	if !reflect.DeepEqual(stmt.Parameters, part.Parameters) {
-		t.Fatalf("retract parameters differ from leaf part:\nroot: %#v\nleaf: %#v", stmt.Parameters, part.Parameters)
-	}
-	if stmt.Cypher != goldenRetractCrossplaneSatisfiedByEdgesCypher {
-		t.Fatalf("retract Cypher drifted from the pre-move golden template:\n%s", stmt.Cypher)
+	for i, part := range parts {
+		stmt := executor.calls[i]
+		if stmt.Operation != OperationCanonicalRetract {
+			t.Fatalf("retract[%d] Operation = %v, want OperationCanonicalRetract", i, stmt.Operation)
+		}
+		if stmt.Cypher != part.Cypher {
+			t.Fatalf("retract[%d] Cypher differs from leaf part:\nroot:\n%s\nleaf:\n%s", i, stmt.Cypher, part.Cypher)
+		}
+		if !reflect.DeepEqual(stmt.Parameters, part.Parameters) {
+			t.Fatalf("retract[%d] parameters differ from leaf part:\nroot: %#v\nleaf: %#v", i, stmt.Parameters, part.Parameters)
+		}
+		if stmt.Cypher != wantGoldens[i] {
+			t.Fatalf("retract[%d] Cypher drifted from golden template:\n%s", i, stmt.Cypher)
+		}
+		if !part.IsRetract {
+			t.Fatalf("leaf retract part[%d] must set IsRetract", i)
+		}
 	}
 	if leaf.RetractSatisfiedByEdgesCypher != goldenRetractCrossplaneSatisfiedByEdgesCypher {
-		t.Fatalf("leaf retract template drifted from the pre-move golden template:\n%s", leaf.RetractSatisfiedByEdgesCypher)
+		t.Fatalf("leaf retract template drifted:\n%s", leaf.RetractSatisfiedByEdgesCypher)
 	}
-	if !part.IsRetract {
-		t.Fatal("leaf retract part must set IsRetract so the root adapter maps it to OperationCanonicalRetract")
+	if leaf.RetractCompositionImplementsEdgesCypher != goldenRetractCrossplaneCompositionImplementsEdgesCypher {
+		t.Fatalf("leaf composition retract template drifted:\n%s", leaf.RetractCompositionImplementsEdgesCypher)
 	}
 }
 
@@ -120,7 +137,10 @@ func TestCrossplaneLeafMetadataKeysMatchParent(t *testing.T) {
 	// phase/entity-label/summary dimensions. Parameters are looked up by the
 	// PARENT keys — a leaf-side rename makes these lookups miss and fails.
 	rows := crossplaneSatisfiedByEdgeRows(3)
-	upserts := leaf.BuildUpsertParts(rows, "scope-1", "gen-1", crossplaneSatisfiedByEvidenceSource, 2)
+	upserts, err := leaf.BuildUpsertParts(rows, "scope-1", "gen-1", crossplaneSatisfiedByEvidenceSource, 2)
+	if err != nil {
+		t.Fatalf("leaf.BuildUpsertParts returned error: %v", err)
+	}
 	if len(upserts) == 0 {
 		t.Fatal("no upsert parts built")
 	}
@@ -135,14 +155,17 @@ func TestCrossplaneLeafMetadataKeysMatchParent(t *testing.T) {
 			t.Fatalf("upsert part[%d] missing Parameters[%q]", i, StatementMetadataSummaryKey)
 		}
 	}
-	retract := leaf.BuildRetractPart([]string{"scope-1"}, "gen-1", crossplaneSatisfiedByEvidenceSource)
-	if got := retract.Parameters[StatementMetadataPhaseKey]; got != leaf.Phase {
-		t.Fatalf("retract Parameters[%q] = %#v, want leaf phase %q", StatementMetadataPhaseKey, got, leaf.Phase)
-	}
-	if got := retract.Parameters[StatementMetadataEntityLabelKey]; got != leaf.EdgeLabel {
-		t.Fatalf("retract Parameters[%q] = %#v, want leaf edge label %q", StatementMetadataEntityLabelKey, got, leaf.EdgeLabel)
-	}
-	if _, ok := retract.Parameters[StatementMetadataSummaryKey]; !ok {
-		t.Fatalf("retract missing Parameters[%q]", StatementMetadataSummaryKey)
+	retracts := leaf.BuildRetractParts([]string{"scope-1"}, "gen-1", crossplaneSatisfiedByEvidenceSource)
+	wantLabels := []string{leaf.EdgeLabel, leaf.ImplementsEdgeLabel}
+	for i, retract := range retracts {
+		if got := retract.Parameters[StatementMetadataPhaseKey]; got != leaf.Phase {
+			t.Fatalf("retract[%d] Parameters[%q] = %#v, want leaf phase %q", i, StatementMetadataPhaseKey, got, leaf.Phase)
+		}
+		if got := retract.Parameters[StatementMetadataEntityLabelKey]; got != wantLabels[i] {
+			t.Fatalf("retract[%d] Parameters[%q] = %#v, want %q", i, StatementMetadataEntityLabelKey, got, wantLabels[i])
+		}
+		if _, ok := retract.Parameters[StatementMetadataSummaryKey]; !ok {
+			t.Fatalf("retract[%d] missing Parameters[%q]", i, StatementMetadataSummaryKey)
+		}
 	}
 }

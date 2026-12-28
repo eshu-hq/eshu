@@ -13,21 +13,22 @@ const EvidenceSource = "reducer/kubernetes-topology"
 // Graph labels the domain writes or matches. They equal the storage writer's
 // closed vocabulary; TestLabelsMatchWriterVocabulary holds them in lockstep.
 const (
-	workloadLabel          = "KubernetesWorkload"
-	serviceLabel           = "KubernetesService"
-	ingressLabel           = "KubernetesIngress"
-	nodeLabel              = "KubernetesNode"
-	pvcLabel               = "KubernetesPVC"
-	secretLabel            = "KubernetesSecret"         // #nosec G101 -- graph node-label constant, not a credential
-	externalSecretLabel    = "KubernetesExternalSecret" // #nosec G101 -- graph node-label constant, not a credential
-	gatewayRouteLabel      = "KubernetesGatewayRoute"
-	gitOpsApplicationLabel = "KubernetesGitOpsApplication"
+	workloadLabel           = "KubernetesWorkload"
+	serviceLabel            = "KubernetesService"
+	ingressLabel            = "KubernetesIngress"
+	nodeLabel               = "KubernetesNode"
+	pvcLabel                = "KubernetesPVC"
+	secretLabel             = "KubernetesSecret"         // #nosec G101 -- graph node-label constant, not a credential
+	externalSecretLabel     = "KubernetesExternalSecret" // #nosec G101 -- graph node-label constant, not a credential
+	gatewayRouteLabel       = "KubernetesGatewayRoute"
+	gitOpsApplicationLabel  = "KubernetesGitOpsApplication"
+	crossplaneResourceLabel = "KubernetesCrossplaneResource"
 )
 
 // nodeLabels are the labels this domain MERGEs, in sorted order. The workload
 // label is excluded: DomainKubernetesWorkloadMaterialization owns it.
 var nodeLabels = []string{
-	externalSecretLabel, gatewayRouteLabel, gitOpsApplicationLabel, ingressLabel,
+	crossplaneResourceLabel, externalSecretLabel, gatewayRouteLabel, gitOpsApplicationLabel, ingressLabel,
 	nodeLabel, pvcLabel, secretLabel, serviceLabel,
 }
 

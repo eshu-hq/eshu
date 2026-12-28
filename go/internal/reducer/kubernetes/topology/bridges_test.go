@@ -29,6 +29,7 @@ type fakeLookup struct {
 	err         error
 	lbErr       error // fails LookupAWSLoadBalancers only
 	awsKeys     []string
+	awsARNs     []string
 	lbHosts     []string
 	gitopsNames []string
 	gitopsReads int
@@ -51,6 +52,26 @@ func (f *fakeLookup) LookupAWSResources(_ context.Context, keys, _ []string) ([]
 			if _, ok := asked[key]; ok {
 				out = append(out, env)
 				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeLookup) LookupAWSResourcesByARN(_ context.Context, arns []string) ([]facts.Envelope, error) {
+	f.awsARNs = arns
+	if f.err != nil {
+		return nil, f.err
+	}
+	asked := map[string]struct{}{}
+	for _, arn := range arns {
+		asked[arn] = struct{}{}
+	}
+	var out []facts.Envelope
+	for _, env := range f.aws {
+		if arn := rowString(env.Payload, "arn"); arn != "" {
+			if _, ok := asked[arn]; ok {
+				out = append(out, env)
 			}
 		}
 	}

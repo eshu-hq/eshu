@@ -110,7 +110,7 @@ func TestRedactionCanaryNoUnlistedFieldIsStored(t *testing.T) {
 		cloud.KubernetesExternalSecretFactKind:        &kuberneteslivev1.ExternalSecret{},
 		cloud.KubernetesGatewayRouteFactKind:          &kuberneteslivev1.GatewayRoute{},
 		cloud.KubernetesGitOpsApplicationFactKind:     &kuberneteslivev1.GitOpsApplication{},
-		cloud.KubernetesPlatformResourceFactKind:      &platformResource{},
+		cloud.KubernetesPlatformResourceFactKind:      &PlatformResource{},
 	}
 	if len(payloads) != len(objectFactKinds) {
 		t.Fatalf("canary covers %d kinds, projector handles %d", len(payloads), len(objectFactKinds))
@@ -122,7 +122,7 @@ func TestRedactionCanaryNoUnlistedFieldIsStored(t *testing.T) {
 			if secret, ok := typed.(*kuberneteslivev1.SecretMetadata); ok {
 				secret.ObservationSource = kuberneteslivev1.SecretObservationSourceLiveMetadata
 			}
-			if pr, ok := typed.(*platformResource); ok {
+			if pr, ok := typed.(*PlatformResource); ok {
 				pr.Family = platformFamilyArgoCD
 				pr.GroupVersionResource = "argoproj.io/v1alpha1/appprojects"
 				pr.Kind = "AppProject"

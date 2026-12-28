@@ -29,6 +29,12 @@ or worker lane is needed. `cmd/reducer` wires
   shared pure helper called after `DecodeKubernetesLiveGitOpsApplication` to
   extract credential-stripped multi-source repository URLs, allowlisted
   `sources` metadata, and destination cluster identity.
+- `PlatformResource`, `PlatformResourceCrossplaneSummary`,
+  `PlatformFamilyCrossplane`, `DecodePlatformResource`, `ParsePlatformGVR`,
+  `ResolvePlatformResourceKind`, `StripPackageRefCredentials` — shared
+  `kubernetes_live.platform_resource` decoder, validator, and credential
+  stripper reused by `internal/reducer/kubernetes/topology` so both domains
+  enforce identical quarantine and denylist rules.
 
 ## Rules
 

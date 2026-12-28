@@ -4,6 +4,7 @@
 package materialized
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
@@ -103,6 +104,17 @@ var multiTypeDirectMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 			cloudflare.RetractStaleCloudflareEdgesCypher,
 		},
 		IdentityCypher: cloudflare.CanonicalCloudflareEdgeUpsertCypherFormat,
+	},
+	// crossplane_satisfied_by owns both SATISFIED_BY (K8sResource ->
+	// CrossplaneXRD) and IMPLEMENTS (CrossplaneComposition -> CrossplaneXRD)
+	// (#13461). Both retract variants name the full alternation with
+	// scope_id and evidence_source predicates.
+	"crossplane_satisfied_by": {
+		EdgeTypes:       crossplane.MaterializedEdgeTypes(),
+		RetractKind:     retractKindRelAlternation,
+		RetractCypher:   crossplane.RetractSatisfiedByEdgesCypher,
+		RetractVariants: []string{crossplane.RetractCompositionImplementsEdgesCypher},
+		IdentityCypher:  crossplane.SatisfiedByEdgeUpsertCypher,
 	},
 	// kubernetes_topology is the closed-vocabulary relAlternation family for
 	// the live intra-cluster Kubernetes edges (#12231). Every held retract

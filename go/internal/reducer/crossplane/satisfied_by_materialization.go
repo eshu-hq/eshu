@@ -342,6 +342,9 @@ func (h CrossplaneSatisfiedByMaterializationHandler) recordRedriveLedger(
 	type identity struct{ group, kind string }
 	seen := make(map[identity]struct{}, len(rows))
 	for _, row := range rows {
+		if payloadcore.AnyToString(row["rel_type"]) != crossplaneSatisfiedByRelType {
+			continue
+		}
 		group := payloadcore.AnyToString(row["claim_group"])
 		kind := payloadcore.AnyToString(row["claim_kind"])
 		if group == "" || kind == "" {

@@ -39,18 +39,22 @@ func TestCrossplaneSatisfiedByGuardAcceptsBothResolutionModes(t *testing.T) {
 	if !ok {
 		t.Fatalf("guard rejected the committed fixture: %s", detail)
 	}
-	if !strings.Contains(detail, "3-edge") {
-		t.Fatalf("detail = %q, want the 3-edge SATISFIED_BY set (two claim-kind, one composite-kind)", detail)
+	if !strings.Contains(detail, "4-edge") {
+		t.Fatalf("detail = %q, want the 4-edge SATISFIED_BY/IMPLEMENTS set (two claim-kind, one composite-kind, one composition-implements)", detail)
 	}
 }
 
-// TestCrossplaneSatisfiedByResolutionModesAreExactlyTheWritersTwo pins the
-// closed set. A third mode must be added here deliberately, with a fixture
+// TestCrossplaneSatisfiedByResolutionModesAreExactlyTheWritersThree pins the
+// closed set. A fourth mode must be added here deliberately, with a fixture
 // edge that carries it.
-func TestCrossplaneSatisfiedByResolutionModesAreExactlyTheWritersTwo(t *testing.T) {
+func TestCrossplaneSatisfiedByResolutionModesAreExactlyTheWritersThree(t *testing.T) {
 	t.Parallel()
 
-	want := map[string]struct{}{"group_claim_kind": {}, "group_composite_kind": {}}
+	want := map[string]struct{}{
+		"group_claim_kind":          {},
+		"group_composite_kind":      {},
+		"composition_composite_ref": {},
+	}
 	if len(crossplaneSatisfiedByResolutionModes) != len(want) {
 		t.Fatalf("modes = %v, want %v", crossplaneSatisfiedByResolutionModes, want)
 	}

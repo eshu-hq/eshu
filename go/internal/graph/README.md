@@ -409,3 +409,11 @@ Leaf symbols (cypher, entity) in this package alias
 change. `schema_infra_search_key.go` stays byte-identical to the frozen graph
 schema, with lockstep parity against the SDK package enforced by
 `TestInfraSearchKeyMatchesSDK`.
+
+The `eshu-sdk/runtimecontract` UID-constraint mirror
+(`UIDUniquenessConstrainedLabels`) temporarily lags core by one label:
+`KubernetesCrossplaneResource` is constrained in core DDL but is not
+yet in the pinned SDK release. `TestUIDUniquenessConstrainedLabelsMatchesSDK`
+pins that gap through `pendingSDKUIDLabels` and fails once the SDK ships the
+label, so the pin gets deleted with the next `eshu-sdk/runtimecontract`
+release instead of going stale.

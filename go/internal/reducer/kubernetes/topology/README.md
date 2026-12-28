@@ -16,6 +16,7 @@ them and the existing `KubernetesWorkload` nodes.
 | `KubernetesExternalSecret` | `kubernetes_live.external_secret` |
 | `KubernetesGatewayRoute` | `kubernetes_live.gateway_route` |
 | `KubernetesGitOpsApplication` | `kubernetes_live.gitops_application` (credential-stripped `repo_url`, `source_repo_urls`, `destination_server`, `destination_cluster_id`) |
+| `KubernetesCrossplaneResource` | `kubernetes_live.platform_resource` (`family == "crossplane"`, credential-stripped `package_ref`, `ready_status`, `synced_status`; `correlation_anchors` stay off the node) |
 
 | Edge | Evidence |
 |---|---|
@@ -36,6 +37,7 @@ one candidate matches; zero is `unresolved`, more than one is `ambiguous`.
 |---|---|---|
 | `KubernetesNode BACKED_BY` | EC2 `CloudResource` | `providerID` instance id, same region when known |
 | `KubernetesPVC BACKED_BY` | EBS or EFS `CloudResource` | CSI volume handle for `ebs.csi.aws.com` / `efs.csi.aws.com` |
+| `KubernetesCrossplaneResource BACKED_BY` | AWS `CloudResource` | exact AWS ARN (`arn:aws:`, `arn:aws-cn:`, `arn:aws-us-gov:`) from `correlation_anchors` (`crossplane_correlation_anchor_arn`), excluding `pkg.crossplane.io` and `providerconfigs`, filtered by cluster AWS scope when known (global services allowed) |
 | `Ingress / Service / GatewayRoute EXPOSED_VIA` | load balancer `CloudResource` | status load-balancer hostname; bare IP literals are ignored |
 | `Ingress / Service / GatewayRoute EXPOSED_VIA` | `DNSRecord` | A/AAAA/CNAME name with no disagreeing target, or an alias target equal to exactly one object's LB hostname. Several records under one (name, type), such as split-horizon private and public zones, each bind only when every one has exactly one comparable target and all agree |
 | `GatewayRoute EXPOSED_VIA` (`dns_alias_load_balancer_hostname`) | load balancer `CloudResource` | for a route with no LB hostname of its own (an IP-only Envoy Gateway): the one alias target every bound DNS record carries, matching exactly one ELB in the cluster's AWS scope |

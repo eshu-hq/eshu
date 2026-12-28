@@ -105,7 +105,7 @@ func TestRetractableNodeEntityLabelsIncludesDNSRecord(t *testing.T) {
 	for _, label := range []string{
 		"DNSRecord", "ToxicCombinationFinding", "CloudSecurityFinding",
 		"KubernetesService", "KubernetesIngress", "KubernetesNode", "KubernetesPVC",
-		"KubernetesSecret", "KubernetesExternalSecret", "KubernetesGatewayRoute", "KubernetesGitOpsApplication",
+		"KubernetesSecret", "KubernetesExternalSecret", "KubernetesGatewayRoute", "KubernetesGitOpsApplication", "KubernetesCrossplaneResource",
 	} {
 		if !slices.Contains(got, label) {
 			t.Fatalf("RetractableNodeEntityLabels missing %s", label)

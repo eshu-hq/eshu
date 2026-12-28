@@ -7,23 +7,22 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/crossplanepath"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
-// crossplaneSatisfiedByRelType is the canonical relationship type for the
-// Crossplane Claim/XR -> XRD classification edge (issues #5347, #12641). It is a single
-// static token from a closed vocabulary; the edge writer interpolates it into
-// the relationship-type position (which cannot be parameterized) and
-// validates it against this exact constant.
-const crossplaneSatisfiedByRelType = string(edgetype.SatisfiedBy)
+// crossplaneSatisfiedByRelType and crossplaneImplementsRelType are the closed
+// canonical relationship types for the Crossplane correlation domain
+// (issues #5347, #12641, #13461).
+const (
+	crossplaneSatisfiedByRelType = string(edgetype.SatisfiedBy)
+	crossplaneImplementsRelType  = string(edgetype.Implements)
+)
 
-// The two resolution modes this domain produces, one per XRD identity a
-// K8sResource candidate's exact (group, kind) can match. They are the edge
-// counter's resolution_mode dimension and the edge's resolution_mode
-// property, so an operator can tell a Claim edge from a direct-XR edge.
+// The resolution modes this domain produces, one per XRD join identity.
 const (
 	// crossplaneSatisfiedByResolutionModeGroupClaimKind is a Claim: the
 	// candidate's (group, kind) equals one XRD's (spec.group,
@@ -33,21 +32,18 @@ const (
 	// Composite Resource (XR): the candidate's (group, kind) equals one
 	// XRD's (spec.group, spec.names.kind) (issue #12641).
 	crossplaneSatisfiedByResolutionModeGroupCompositeKind = "group_composite_kind"
+	// crossplaneSatisfiedByResolutionModeCompositionCompositeRef is a
+	// Composition implementing an XRD's composite type: the Composition's
+	// (composite_api_version group, composite_kind) equals one XRD's
+	// (spec.group, spec.names.kind) (issue #13461).
+	crossplaneSatisfiedByResolutionModeCompositionCompositeRef = "composition_composite_ref"
 )
 
-// crossplaneEntityTypeK8sResource and crossplaneEntityTypeXRD are the
-// content_entity payload entity_type values that identify a Claim candidate
-// and an XRD candidate respectively. They are the canonical Neo4j label
-// strings (PascalCase) internal/content/shape/materialize.go's
-// materializeEntities stamps onto every content entity's entity_type field —
-// not the lowercase keys of internal/projector/canonical/materialization.go's
-// entityTypeLabelMap, which map the OTHER direction (content-store string ->
-// label) and are never themselves the stored value for a git-sourced content
-// entity. A Claim is never parser-labeled (issue #5347): it is a generic
-// K8sResource row whose (group, kind) resolves against exactly one XRD.
+// Canonical Neo4j label strings stamped on content_entity payloads.
 const (
 	crossplaneEntityTypeK8sResource = "K8sResource"
 	crossplaneEntityTypeXRD         = "CrossplaneXRD"
+	crossplaneEntityTypeComposition = "CrossplaneComposition"
 )
 
 // crossplaneSatisfiedByEdgeTally is the bounded, honest accounting surface
@@ -78,6 +74,16 @@ func (t crossplaneSatisfiedByEdgeTally) totalMaterialized() int {
 // resolve to a Claim: its canonical node uid plus the (group, kind) join key
 // derived from its api_version/kind fields.
 type crossplaneClaimCandidate struct {
+	uid   string
+	group string
+	kind  string
+}
+
+// crossplaneCompositionCandidate is one CrossplaneComposition content_entity
+// row that can resolve to an XRD's composite type: its canonical node uid plus
+// the (group, composite_kind) join key derived from composite_api_version and
+// composite_kind.
+type crossplaneCompositionCandidate struct {
 	uid   string
 	group string
 	kind  string
@@ -170,8 +176,11 @@ func ExtractCrossplaneSatisfiedByEdgeRows(
 	tally := newCrossplaneSatisfiedByEdgeTally()
 
 	claims := make([]crossplaneClaimCandidate, 0, len(envelopes))
+	compositions := make([]crossplaneCompositionCandidate, 0)
 	xrdsByKey := make(map[crossplaneXRDJoinKey][]crossplaneXRDIndexEntry)
 	xrdUIDsSeenByKey := make(map[crossplaneXRDJoinKey]map[string]struct{})
+	xrdsByCompositeKey := make(map[crossplaneXRDJoinKey][]string)
+	xrdUIDsSeenByCompositeKey := make(map[crossplaneXRDJoinKey]map[string]struct{})
 
 	for _, envelope := range envelopes {
 		if envelope.FactKind != factload.FactKindContentEntity || envelope.IsTombstone {
@@ -180,10 +189,23 @@ func ExtractCrossplaneSatisfiedByEdgeRows(
 		entityType := crossplaneContentEntityType(envelope.Payload)
 		switch entityType {
 		case crossplaneEntityTypeK8sResource:
+			if crossplanepath.IsExcludedPath(crossplanePayloadRelativePath(envelope.Payload)) {
+				continue
+			}
 			if candidate, ok := crossplaneClaimCandidateFromPayload(envelope.Payload); ok {
 				claims = append(claims, candidate)
 			}
+		case crossplaneEntityTypeComposition:
+			if crossplanepath.IsExcludedPath(crossplanePayloadRelativePath(envelope.Payload)) {
+				continue
+			}
+			if candidate, ok := crossplaneCompositionCandidateFromPayload(envelope.Payload); ok {
+				compositions = append(compositions, candidate)
+			}
 		case crossplaneEntityTypeXRD:
+			if crossplanepath.IsExcludedPath(crossplanePayloadRelativePath(envelope.Payload)) {
+				continue
+			}
 			xrd, ok := crossplaneXRDCandidateFromPayload(envelope.Payload)
 			if !ok {
 				continue
@@ -200,19 +222,32 @@ func ExtractCrossplaneSatisfiedByEdgeRows(
 				seen[entry.uid] = struct{}{}
 				xrdsByKey[entry.key] = append(xrdsByKey[entry.key], entry)
 			}
+			if xrd.kind != "" {
+				compKey := crossplaneXRDJoinKey{group: xrd.group, kind: xrd.kind}
+				seen := xrdUIDsSeenByCompositeKey[compKey]
+				if seen == nil {
+					seen = make(map[string]struct{})
+					xrdUIDsSeenByCompositeKey[compKey] = seen
+				}
+				if _, dup := seen[xrd.uid]; !dup {
+					seen[xrd.uid] = struct{}{}
+					xrdsByCompositeKey[compKey] = append(xrdsByCompositeKey[compKey], xrd.uid)
+				}
+			}
 		}
 	}
 
-	if len(claims) == 0 || len(xrdsByKey) == 0 {
+	if (len(claims) == 0 && len(compositions) == 0) || (len(xrdsByKey) == 0 && len(xrdsByCompositeKey) == 0) {
 		return nil, tally, nil
 	}
 
 	type edgeKey struct {
-		claim string
-		xrd   string
+		relType string
+		claim   string
+		xrd     string
 	}
-	seen := make(map[edgeKey]struct{}, len(claims))
-	rows := make([]map[string]any, 0, len(claims))
+	seen := make(map[edgeKey]struct{}, len(claims)+len(compositions))
+	rows := make([]map[string]any, 0, len(claims)+len(compositions))
 
 	for _, claim := range claims {
 		key := crossplaneXRDJoinKey{group: claim.group, kind: claim.kind}
@@ -222,7 +257,7 @@ func ExtractCrossplaneSatisfiedByEdgeRows(
 			continue
 		case 1:
 			xrdUID, mode := matches[0].uid, matches[0].mode
-			edge := edgeKey{claim: claim.uid, xrd: xrdUID}
+			edge := edgeKey{relType: crossplaneSatisfiedByRelType, claim: claim.uid, xrd: xrdUID}
 			if _, dup := seen[edge]; dup {
 				continue
 			}
@@ -241,14 +276,49 @@ func ExtractCrossplaneSatisfiedByEdgeRows(
 		}
 	}
 
+	for _, comp := range compositions {
+		key := crossplaneXRDJoinKey{group: comp.group, kind: comp.kind}
+		matches := xrdsByCompositeKey[key]
+		switch len(matches) {
+		case 0:
+			continue
+		case 1:
+			xrdUID := matches[0]
+			edge := edgeKey{relType: crossplaneImplementsRelType, claim: comp.uid, xrd: xrdUID}
+			if _, dup := seen[edge]; dup {
+				continue
+			}
+			seen[edge] = struct{}{}
+			tally.materialized[crossplaneSatisfiedByResolutionModeCompositionCompositeRef]++
+			rows = append(rows, map[string]any{
+				"claim_uid":       comp.uid,
+				"xrd_uid":         xrdUID,
+				"rel_type":        crossplaneImplementsRelType,
+				"resolution_mode": crossplaneSatisfiedByResolutionModeCompositionCompositeRef,
+				"claim_group":     comp.group,
+				"claim_kind":      comp.kind,
+			})
+		default:
+			tally.ambiguousSkipped++
+		}
+	}
+
 	if len(rows) == 0 {
 		return nil, tally, nil
 	}
 
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["claim_uid"]) + "->" + payloadcore.AnyToString(rows[a]["xrd_uid"])
-		right := payloadcore.AnyToString(rows[b]["claim_uid"]) + "->" + payloadcore.AnyToString(rows[b]["xrd_uid"])
-		return left < right
+		leftRel := payloadcore.AnyToString(rows[a]["rel_type"])
+		rightRel := payloadcore.AnyToString(rows[b]["rel_type"])
+		if leftRel != rightRel {
+			return leftRel < rightRel
+		}
+		leftClaim := payloadcore.AnyToString(rows[a]["claim_uid"])
+		rightClaim := payloadcore.AnyToString(rows[b]["claim_uid"])
+		if leftClaim != rightClaim {
+			return leftClaim < rightClaim
+		}
+		return payloadcore.AnyToString(rows[a]["xrd_uid"]) < payloadcore.AnyToString(rows[b]["xrd_uid"])
 	})
 	return rows, tally, nil
 }
@@ -285,6 +355,34 @@ func crossplaneEntityMetadataString(payload map[string]any, key string) string {
 		return ""
 	}
 	return payloadcore.PayloadStr(metadata, key)
+}
+
+func crossplanePayloadRelativePath(payload map[string]any) string {
+	if relPath := payloadcore.PayloadStr(payload, "relative_path"); relPath != "" {
+		return relPath
+	}
+	return payloadcore.PayloadStr(payload, "path")
+}
+
+// crossplaneCompositionCandidateFromPayload builds a Composition candidate
+// from a CrossplaneComposition content_entity row. group is derived from
+// composite_api_version's segment before the first "/". An empty entity_id,
+// empty group, or empty composite_kind excludes the row from matching.
+func crossplaneCompositionCandidateFromPayload(payload map[string]any) (crossplaneCompositionCandidate, bool) {
+	uid := payloadcore.PayloadStr(payload, "entity_id")
+	if uid == "" {
+		return crossplaneCompositionCandidate{}, false
+	}
+	apiVersion := crossplaneEntityMetadataString(payload, "composite_api_version")
+	kind := crossplaneEntityMetadataString(payload, "composite_kind")
+	if kind == "" {
+		return crossplaneCompositionCandidate{}, false
+	}
+	group := crossplaneAPIVersionGroup(apiVersion)
+	if group == "" {
+		return crossplaneCompositionCandidate{}, false
+	}
+	return crossplaneCompositionCandidate{uid: uid, group: group, kind: kind}, true
 }
 
 // crossplaneClaimCandidateFromPayload builds a Claim candidate from a

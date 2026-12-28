@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
@@ -379,6 +380,7 @@ func TestMultiTypeDirectTableDerivationsMatchWriterVocabularies(t *testing.T) {
 		"cloud_resource_container_image": {},
 		"cloud_dns":                      {},
 		"cloudflare_origin_edges":        {},
+		"crossplane_satisfied_by":        {},
 		"kubernetes_topology":            {},
 	}
 	for relType := range edgewriter.ObservabilityCoverageRelationshipTypes() {
@@ -398,6 +400,9 @@ func TestMultiTypeDirectTableDerivationsMatchWriterVocabularies(t *testing.T) {
 	}
 	for relType := range cloudflare.CloudflareRelationshipTypes() {
 		derived["cloudflare_origin_edges"][relType] = struct{}{}
+	}
+	for relType := range crossplane.MaterializedEdgeTypes() {
+		derived["crossplane_satisfied_by"][relType] = struct{}{}
 	}
 	for relType := range topology.RelationshipTypes() {
 		derived["kubernetes_topology"][relType] = struct{}{}

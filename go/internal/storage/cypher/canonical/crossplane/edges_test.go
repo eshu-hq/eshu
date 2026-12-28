@@ -27,7 +27,11 @@ func testRows(n int) []map[string]any {
 func TestBuildUpsertPartsEmptyRowsIsNil(t *testing.T) {
 	t.Parallel()
 
-	if parts := BuildUpsertParts(nil, "scope-1", "gen-1", EvidenceSource, 0); parts != nil {
+	parts, err := BuildUpsertParts(nil, "scope-1", "gen-1", EvidenceSource, 0)
+	if err != nil {
+		t.Fatalf("BuildUpsertParts(nil) error = %v", err)
+	}
+	if parts != nil {
 		t.Fatalf("BuildUpsertParts(nil) = %d parts, want nil", len(parts))
 	}
 }
@@ -35,7 +39,10 @@ func TestBuildUpsertPartsEmptyRowsIsNil(t *testing.T) {
 func TestBuildUpsertPartsUsesStaticRelTypeMatchMatchMerge(t *testing.T) {
 	t.Parallel()
 
-	parts := BuildUpsertParts(testRows(1), "scope-1", "gen-1", EvidenceSource, 0)
+	parts, err := BuildUpsertParts(testRows(1), "scope-1", "gen-1", EvidenceSource, 0)
+	if err != nil {
+		t.Fatalf("BuildUpsertParts() error = %v", err)
+	}
 	if len(parts) != 1 {
 		t.Fatalf("len(parts) = %d, want 1", len(parts))
 	}
@@ -68,7 +75,10 @@ func TestBuildUpsertPartsUsesStaticRelTypeMatchMatchMerge(t *testing.T) {
 func TestBuildUpsertPartsBatchesRows(t *testing.T) {
 	t.Parallel()
 
-	parts := BuildUpsertParts(testRows(5), "scope-1", "gen-1", EvidenceSource, 2)
+	parts, err := BuildUpsertParts(testRows(5), "scope-1", "gen-1", EvidenceSource, 2)
+	if err != nil {
+		t.Fatalf("BuildUpsertParts() error = %v", err)
+	}
 	if len(parts) != 3 {
 		t.Fatalf("len(parts) = %d, want 3 batched parts", len(parts))
 	}
@@ -87,7 +97,10 @@ func TestBuildUpsertPartsBatchesRows(t *testing.T) {
 func TestBuildUpsertPartsAnnotatesScopeGenerationEvidence(t *testing.T) {
 	t.Parallel()
 
-	parts := BuildUpsertParts(testRows(1), "scope-1", "gen-1", EvidenceSource, 0)
+	parts, err := BuildUpsertParts(testRows(1), "scope-1", "gen-1", EvidenceSource, 0)
+	if err != nil {
+		t.Fatalf("BuildUpsertParts() error = %v", err)
+	}
 	rows, ok := parts[0].Parameters["rows"].([]map[string]any)
 	if !ok {
 		t.Fatalf("rows parameter type = %T, want []map[string]any", parts[0].Parameters["rows"])
@@ -126,7 +139,9 @@ func TestBuildUpsertPartsDoesNotMutateInput(t *testing.T) {
 	t.Parallel()
 
 	rows := testRows(2)
-	BuildUpsertParts(rows, "scope-1", "gen-1", EvidenceSource, 0)
+	if _, err := BuildUpsertParts(rows, "scope-1", "gen-1", EvidenceSource, 0); err != nil {
+		t.Fatalf("BuildUpsertParts() error = %v", err)
+	}
 	for i, row := range rows {
 		for _, key := range []string{"scope_id", "generation_id", "evidence_source"} {
 			if _, ok := row[key]; ok {
@@ -136,38 +151,85 @@ func TestBuildUpsertPartsDoesNotMutateInput(t *testing.T) {
 	}
 }
 
-func TestBuildRetractPartScopesByEvidenceSource(t *testing.T) {
+func TestBuildUpsertPartsPartitionsImplementsAndRejectsUnknownRelType(t *testing.T) {
 	t.Parallel()
 
-	part := BuildRetractPart([]string{"scope-1"}, "gen-1", EvidenceSource)
-	if !part.IsRetract {
-		t.Fatal("retract part must set IsRetract")
+	rows := []map[string]any{
+		{
+			"claim_uid":       "content-entity:claim-a",
+			"xrd_uid":         "content-entity:xrd-a",
+			"rel_type":        "SATISFIED_BY",
+			"resolution_mode": "group_claim_kind",
+			"claim_group":     "database.example.org",
+			"claim_kind":      "PostgreSQL",
+		},
+		{
+			"claim_uid":       "content-entity:comp-a",
+			"xrd_uid":         "content-entity:xrd-a",
+			"rel_type":        "IMPLEMENTS",
+			"resolution_mode": "composition_composite_ref",
+			"claim_group":     "database.example.org",
+			"claim_kind":      "XPostgreSQL",
+		},
 	}
-	cypher := part.Cypher
-	if !strings.Contains(cypher, "MATCH (:K8sResource)-[rel:SATISFIED_BY]->(:CrossplaneXRD)") {
-		t.Fatalf("retract must target reducer-owned SATISFIED_BY edges:\n%s", cypher)
+	parts, err := BuildUpsertParts(rows, "scope-1", "gen-1", EvidenceSource, 0)
+	if err != nil {
+		t.Fatalf("BuildUpsertParts() error = %v", err)
 	}
-	// The retract MUST filter on the edge's own scope_id. K8sResource and
-	// CrossplaneXRD nodes are cross-generation canonical and carry no
-	// reducer scope_id, so a node-scoped predicate would be a silent no-op
-	// that leaks stale edges.
-	if !strings.Contains(cypher, "rel.scope_id IN $scope_ids") {
-		t.Fatalf("retract must filter by the edge scope_id:\n%s", cypher)
+	if len(parts) != 2 {
+		t.Fatalf("len(parts) = %d, want 2 (SATISFIED_BY + IMPLEMENTS)", len(parts))
 	}
-	if !strings.Contains(cypher, "rel.evidence_source = $evidence_source") {
-		t.Fatalf("retract must be scoped to this writer's evidence_source:\n%s", cypher)
+	if parts[0].Cypher != SatisfiedByEdgeUpsertCypher || parts[0].Parameters[entityLabelKey] != EdgeLabel {
+		t.Fatalf("parts[0] = %#v, want SatisfiedByEdgeUpsertCypher / SATISFIED_BY", parts[0])
 	}
-	if !strings.Contains(cypher, "DELETE rel") {
-		t.Fatalf("retract must DELETE only the edge:\n%s", cypher)
+	if parts[1].Cypher != CompositionImplementsEdgeUpsertCypher || parts[1].Parameters[entityLabelKey] != ImplementsEdgeLabel {
+		t.Fatalf("parts[1] = %#v, want CompositionImplementsEdgeUpsertCypher / IMPLEMENTS", parts[1])
 	}
-	if strings.Contains(cypher, "DETACH DELETE") {
-		t.Fatalf("retract must not delete endpoint nodes:\n%s", cypher)
+
+	if _, err := BuildUpsertParts([]map[string]any{{
+		"claim_uid": "a", "xrd_uid": "b", "rel_type": "UNKNOWN_REL",
+	}}, "scope-1", "gen-1", EvidenceSource, 0); err == nil {
+		t.Fatal("BuildUpsertParts accepted unknown rel_type, want fail-closed error")
 	}
-	if got := part.Parameters["scope_ids"]; !equalStrings(got, []string{"scope-1"}) {
-		t.Fatalf("scope_ids = %#v, want [scope-1]", part.Parameters["scope_ids"])
+}
+
+func TestBuildRetractPartsScopesByEvidenceSource(t *testing.T) {
+	t.Parallel()
+
+	parts := BuildRetractParts([]string{"scope-1"}, "gen-1", EvidenceSource)
+	if len(parts) != 2 {
+		t.Fatalf("len(parts) = %d, want 2 (K8sResource + CrossplaneComposition retracts)", len(parts))
 	}
-	if got := part.Parameters["evidence_source"]; got != EvidenceSource {
-		t.Fatalf("evidence_source = %v, want %v", got, EvidenceSource)
+	wantPatterns := []string{
+		"MATCH (:K8sResource)-[rel:IMPLEMENTS|SATISFIED_BY]->(:CrossplaneXRD)",
+		"MATCH (:CrossplaneComposition)-[rel:IMPLEMENTS|SATISFIED_BY]->(:CrossplaneXRD)",
+	}
+	for i, part := range parts {
+		if !part.IsRetract {
+			t.Fatalf("parts[%d] must set IsRetract", i)
+		}
+		cypher := part.Cypher
+		if !strings.Contains(cypher, wantPatterns[i]) {
+			t.Fatalf("parts[%d] retract missing %q:\n%s", i, wantPatterns[i], cypher)
+		}
+		if !strings.Contains(cypher, "rel.scope_id IN $scope_ids") {
+			t.Fatalf("parts[%d] retract must filter by edge scope_id:\n%s", i, cypher)
+		}
+		if !strings.Contains(cypher, "rel.evidence_source = $evidence_source") {
+			t.Fatalf("parts[%d] retract must be scoped to evidence_source:\n%s", i, cypher)
+		}
+		if !strings.Contains(cypher, "DELETE rel") {
+			t.Fatalf("parts[%d] retract must DELETE only the edge:\n%s", i, cypher)
+		}
+		if strings.Contains(cypher, "DETACH DELETE") {
+			t.Fatalf("parts[%d] retract must not delete endpoint nodes:\n%s", i, cypher)
+		}
+		if got := part.Parameters["scope_ids"]; !equalStrings(got, []string{"scope-1"}) {
+			t.Fatalf("parts[%d] scope_ids = %#v, want [scope-1]", i, got)
+		}
+		if got := part.Parameters["evidence_source"]; got != EvidenceSource {
+			t.Fatalf("parts[%d] evidence_source = %v, want %v", i, got, EvidenceSource)
+		}
 	}
 }
 
@@ -237,7 +299,10 @@ func TestBuildUpsertPartsCarriesCompositeKindRowsThrough(t *testing.T) {
 		"claim_group":     "platform.example.org",
 		"claim_kind":      "XClusterScoped",
 	}}
-	parts := BuildUpsertParts(rows, "scope-1", "gen-1", EvidenceSource, 0)
+	parts, err := BuildUpsertParts(rows, "scope-1", "gen-1", EvidenceSource, 0)
+	if err != nil {
+		t.Fatalf("BuildUpsertParts() error = %v", err)
+	}
 	if len(parts) != 1 {
 		t.Fatalf("len(parts) = %d, want 1", len(parts))
 	}

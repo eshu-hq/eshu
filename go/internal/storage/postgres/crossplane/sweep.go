@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/crossplanepath"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"go.opentelemetry.io/otel/metric"
@@ -383,6 +384,9 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 		if jsonErr != nil {
 			continue
 		}
+		if crossplanepath.IsExcludedPath(crossplaneRedriveXRDRelativePath(payload)) {
+			continue
+		}
 		group, kind, claimKind := crossplaneRedriveXRDFields(payload)
 		if group == "" {
 			continue
@@ -422,6 +426,14 @@ func crossplaneRedriveXRDFields(payload map[string]any) (group, kind, claimKind 
 	kind, _ = metadata["kind"].(string)
 	claimKind, _ = metadata["claim_kind"].(string)
 	return group, kind, claimKind
+}
+
+func crossplaneRedriveXRDRelativePath(payload map[string]any) string {
+	if relPath, ok := payload["relative_path"].(string); ok && relPath != "" {
+		return relPath
+	}
+	relPath, _ := payload["path"].(string)
+	return relPath
 }
 
 func (s CrossplaneSatisfiedByRedriveSweeper) recordSweep(ctx context.Context, outcome string) {

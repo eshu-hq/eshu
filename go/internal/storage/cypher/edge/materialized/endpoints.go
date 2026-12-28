@@ -6,6 +6,8 @@ package materialized
 import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/crossplane"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/exposure"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
@@ -206,9 +208,43 @@ var materializedEdgeEndpointsByFamily = map[string]map[string]MaterializedEdgeEn
 			EvidenceSource: exposure.IndirectExposureEvidenceSource,
 		},
 	},
+	// IMPLEMENTS is shared between code inheritance_edges (code entity ->
+	// code entity) and crossplane_satisfied_by (CrossplaneComposition ->
+	// CrossplaneXRD, #13461). Endpoint labels plus evidence_source keep the
+	// two families cleanly partitioned in assert-edges.
+	"crossplane_satisfied_by": {
+		"SATISFIED_BY": {
+			FromLabel:      "K8sResource",
+			ToLabel:        "CrossplaneXRD",
+			EvidenceSource: crossplane.EvidenceSource,
+		},
+		"IMPLEMENTS": {
+			FromLabel:      "CrossplaneComposition",
+			ToLabel:        "CrossplaneXRD",
+			EvidenceSource: crossplane.EvidenceSource,
+		},
+	},
+	"inheritance_edges": {
+		"INHERITS": {
+			FromLabels: inheritance.InheritanceRetractChildLabels,
+			ToLabels:   inheritance.InheritanceRetractChildLabels,
+		},
+		"OVERRIDES": {
+			FromLabels: inheritance.InheritanceRetractChildLabels,
+			ToLabels:   inheritance.InheritanceRetractChildLabels,
+		},
+		"ALIASES": {
+			FromLabels: inheritance.InheritanceRetractChildLabels,
+			ToLabels:   inheritance.InheritanceRetractChildLabels,
+		},
+		"IMPLEMENTS": {
+			FromLabels: inheritance.InheritanceRetractChildLabels,
+			ToLabels:   inheritance.InheritanceRetractChildLabels,
+		},
+	},
 	"kubernetes_topology_bridges": {
 		"BACKED_BY": {
-			FromLabels:     []string{topology.NodeLabel, topology.PVCLabel},
+			FromLabels:     []string{topology.CrossplaneResourceLabel, topology.NodeLabel, topology.PVCLabel},
 			ToLabel:        topology.CloudResourceLabel,
 			EvidenceSource: topology.EvidenceSource,
 		},

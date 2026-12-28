@@ -4,6 +4,7 @@
 package satisfaction
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/crossplanepath"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -73,8 +74,12 @@ func triggerFact(envelope facts.Envelope) bool {
 		return false
 	}
 	switch entityType {
-	case "K8sResource", "CrossplaneXRD":
-		return true
+	case "K8sResource", "CrossplaneXRD", "CrossplaneComposition":
+		relPath, _ := payloadString(envelope.Payload, "relative_path")
+		if relPath == "" {
+			relPath, _ = payloadString(envelope.Payload, "path")
+		}
+		return !crossplanepath.IsExcludedPath(relPath)
 	default:
 		return false
 	}

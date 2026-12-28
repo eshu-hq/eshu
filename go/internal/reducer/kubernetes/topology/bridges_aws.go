@@ -39,7 +39,7 @@ var bridgeAWSResourceTypes = []string{
 
 // awsCandidate is one active AWS resource a bridge may target.
 type awsCandidate struct {
-	uid, resourceType, accountID, region string
+	uid, arn, resourceType, accountID, region string
 }
 
 // awsScope is one (account, region) pair.
@@ -92,8 +92,8 @@ var normalizeLBHost = k8sstore.NormalizeLoadBalancerHost
 // resolveAWSBridges resolves the AWS-targeted bridges and returns each
 // cluster's AWS scope for the bridges that resolve later.
 func resolveAWSBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot, set *bridgeSet) (map[string]*awsScope, error) {
-	keys, hosts := awsLookupKeys(snapshot), lbLookupHosts(snapshot)
-	if len(keys) == 0 && len(hosts) == 0 {
+	keys, hosts, crossplaneARNs := awsLookupKeys(snapshot), lbLookupHosts(snapshot), crossplaneAWSARNs(snapshot)
+	if len(keys) == 0 && len(hosts) == 0 && len(crossplaneARNs) == 0 {
 		return nil, nil
 	}
 	ix := awsIndex{byKey: map[string][]awsCandidate{}, byLBHost: map[string][]awsCandidate{}}
@@ -110,6 +110,18 @@ func resolveAWSBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Sn
 			}
 		}
 	}
+	byARN := map[string][]awsCandidate{}
+	if len(crossplaneARNs) > 0 {
+		envelopes, err := lookup.LookupAWSResourcesByARN(ctx, crossplaneARNs)
+		if err != nil {
+			return nil, lookupError("aws resources by arn", err)
+		}
+		for _, env := range envelopes {
+			if c, _, ok := decodeAWSCandidate(env); ok && c.arn != "" {
+				byARN[c.arn] = append(byARN[c.arn], c)
+			}
+		}
+	}
 	if len(hosts) > 0 {
 		byLBHost, err := lookupLoadBalancers(ctx, lookup, hosts)
 		if err != nil {
@@ -121,6 +133,7 @@ func resolveAWSBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Sn
 	resolvePVCBridges(snapshot, ix, scopes, set)
 	resolveLoadBalancerBridges(snapshot, ix, scopes, set)
 	resolveSecretBridges(snapshot, ix, scopes, set)
+	resolveCrossplaneBridges(snapshot, byARN, scopes, set)
 	return scopes, nil
 }
 
@@ -171,6 +184,7 @@ func decodeAWSCandidate(env facts.Envelope) (awsCandidate, []string, bool) {
 	}
 	c := awsCandidate{
 		uid:          payloadcore.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID),
+		arn:          arn,
 		resourceType: resource.ResourceType,
 		accountID:    resource.AccountID,
 		region:       resource.Region,
@@ -382,5 +396,87 @@ func addUnique(set *bridgeSet, relType, label string, row map[string]any, matche
 			optionalString(rowString(row, "cluster_id")))
 	default:
 		set.skip(skipAmbiguous)
+	}
+}
+
+func isStaticCrossplaneControlPlane(cr CrossplaneResourceIdentity) bool {
+	return cr.Group == "pkg.crossplane.io" || cr.Resource == "providerconfigs"
+}
+
+func isAWSARN(value string) bool {
+	return strings.HasPrefix(value, "arn:aws:") ||
+		strings.HasPrefix(value, "arn:aws-cn:") ||
+		strings.HasPrefix(value, "arn:aws-us-gov:")
+}
+
+// arnRegion returns the region segment (index 3) of an AWS ARN
+// ("arn:partition:service:region:account:resource"). Global services such as
+// IAM and S3 carry an empty region segment.
+func arnRegion(arn string) string {
+	parts := strings.SplitN(arn, ":", 6)
+	if len(parts) < 5 {
+		return ""
+	}
+	return strings.TrimSpace(parts[3])
+}
+
+func crossplaneAWSARNs(snapshot Snapshot) []string {
+	var arns []string
+	for _, cr := range snapshot.Bridge.CrossplaneResources {
+		if isStaticCrossplaneControlPlane(cr) {
+			continue
+		}
+		for _, anchor := range cr.CorrelationAnchors {
+			if isAWSARN(anchor) {
+				arns = append(arns, anchor)
+			}
+		}
+	}
+	return sortedUnique(arns)
+}
+
+func inCrossplaneAWSScope(c awsCandidate, arn string, scope *awsScope) bool {
+	if scope == nil {
+		return true
+	}
+	if c.accountID != scope.accountID {
+		return false
+	}
+	if c.region == scope.region || c.region == "" || strings.EqualFold(c.region, "global") || arnRegion(arn) == "" {
+		return true
+	}
+	return false
+}
+
+// resolveCrossplaneBridges links live dynamic KubernetesCrossplaneResource
+// nodes to AWS CloudResource nodes strictly by exact AWS ARN anchors (#13461).
+// Static Crossplane control-plane objects (pkg.crossplane.io and
+// providerconfigs) are excluded.
+func resolveCrossplaneBridges(snapshot Snapshot, byARN map[string][]awsCandidate, scopes map[string]*awsScope, set *bridgeSet) {
+	for _, cr := range snapshot.Bridge.CrossplaneResources {
+		if isStaticCrossplaneControlPlane(cr) {
+			continue
+		}
+		scope := scopes[cr.ClusterID]
+		for _, anchor := range sortedUnique(cr.CorrelationAnchors) {
+			if !isAWSARN(anchor) {
+				continue
+			}
+			var candidates []awsCandidate
+			for _, c := range byARN[anchor] {
+				if inCrossplaneAWSScope(c, anchor, scope) {
+					candidates = append(candidates, c)
+				}
+			}
+			switch matches := distinctUIDs(candidates); len(matches) {
+			case 0:
+				set.skip(skipUnresolved)
+			case 1:
+				set.add(relBackedBy, crossplaneResourceLabel, cr.UID, cloudResourceLabel, matches[0].uid,
+					resolutionCrossplaneCorrelationAnchorARN, anchor, optionalString(cr.ClusterID))
+			default:
+				set.skip(skipAmbiguous)
+			}
+		}
 	}
 }

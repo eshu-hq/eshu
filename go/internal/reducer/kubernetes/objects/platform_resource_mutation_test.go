@@ -29,7 +29,7 @@ func TestDecodePlatformResourceErrorWrappingAndEdgeCases(t *testing.T) {
 		t.Parallel()
 		env := platformEnvelope(t, "f-nil-payload", nil)
 		env.Payload = nil
-		_, err := decodePlatformResource(env)
+		_, err := DecodePlatformResource(env)
 		if !errors.Is(err, errPlatformResourceRequiredString) {
 			t.Fatalf("err = %v, want errors.Is(errPlatformResourceRequiredString)", err)
 		}
@@ -43,7 +43,7 @@ func TestDecodePlatformResourceErrorWrappingAndEdgeCases(t *testing.T) {
 			"kind":                   "NodePool",
 		})
 		payload["object_id"] = nil
-		_, err := decodePlatformResource(platformEnvelope(t, "f-nil-val", payload))
+		_, err := DecodePlatformResource(platformEnvelope(t, "f-nil-val", payload))
 		if !errors.Is(err, errPlatformResourceRequiredString) {
 			t.Fatalf("err = %v, want errors.Is(errPlatformResourceRequiredString)", err)
 		}
@@ -56,7 +56,7 @@ func TestDecodePlatformResourceErrorWrappingAndEdgeCases(t *testing.T) {
 			"group_version_resource": "karpenter.sh/v1/nodepools",
 			"kind":                   42,
 		})
-		_, err := decodePlatformResource(platformEnvelope(t, "f-int-val", payload))
+		_, err := DecodePlatformResource(platformEnvelope(t, "f-int-val", payload))
 		if !errors.Is(err, errPlatformResourceRequiredString) {
 			t.Fatalf("err = %v, want errors.Is(errPlatformResourceRequiredString)", err)
 		}
@@ -70,7 +70,7 @@ func TestDecodePlatformResourceErrorWrappingAndEdgeCases(t *testing.T) {
 			"kind":                   "NodePool",
 			"unmarshalable":          make(chan int),
 		})
-		_, err := decodePlatformResource(platformEnvelope(t, "f-chan", payload))
+		_, err := DecodePlatformResource(platformEnvelope(t, "f-chan", payload))
 		var unsupported *json.UnsupportedTypeError
 		if !errors.As(err, &unsupported) {
 			t.Fatalf("err = %v, want errors.As(*json.UnsupportedTypeError)", err)
@@ -85,7 +85,7 @@ func TestDecodePlatformResourceErrorWrappingAndEdgeCases(t *testing.T) {
 			"kind":                   "NodePool",
 			"conditions":             "not-a-slice",
 		})
-		_, err := decodePlatformResource(platformEnvelope(t, "f-bad-cond", payload))
+		_, err := DecodePlatformResource(platformEnvelope(t, "f-bad-cond", payload))
 		var typeErr *json.UnmarshalTypeError
 		if !errors.As(err, &typeErr) {
 			t.Fatalf("err = %v, want errors.As(*json.UnmarshalTypeError)", err)
@@ -103,7 +103,7 @@ func TestDecodePlatformResourceErrorWrappingAndEdgeCases(t *testing.T) {
 			"group_version_resource": "karpenter.sh/v1/nodepools",
 			"kind":                   "NodePool",
 		})
-		_, err := decodePlatformResource(platformEnvelope(t, "f-flux", payload))
+		_, err := DecodePlatformResource(platformEnvelope(t, "f-flux", payload))
 		if !errors.Is(err, errPlatformResourceUnknownFamily) {
 			t.Fatalf("err = %v, want errors.Is(errPlatformResourceUnknownFamily)", err)
 		}
@@ -127,11 +127,11 @@ func TestParsePlatformGVRAndKindAndGroupBoundaries(t *testing.T) {
 		" argoproj.io/v1/appprojects",
 	}
 	for _, gvr := range invalidGVRs {
-		if g, v, r, ok := parsePlatformGVR(gvr); ok {
-			t.Errorf("parsePlatformGVR(%q) = (%q,%q,%q,true), want ok=false", gvr, g, v, r)
+		if g, v, r, ok := ParsePlatformGVR(gvr); ok {
+			t.Errorf("ParsePlatformGVR(%q) = (%q,%q,%q,true), want ok=false", gvr, g, v, r)
 		}
 	}
-	g, v, r, ok := parsePlatformGVR("argoproj.io/v1alpha1/appprojects")
+	g, v, r, ok := ParsePlatformGVR("argoproj.io/v1alpha1/appprojects")
 	if !ok || g != "argoproj.io" || v != "v1alpha1" || r != "appprojects" {
 		t.Fatalf("parsePlatformGVR valid = (%q,%q,%q,%v)", g, v, r, ok)
 	}
@@ -192,9 +192,9 @@ func TestResolvePlatformResourceKindErrorWrapping(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := resolvePlatformResourceKind(tc.family, tc.gvr, tc.kind)
+			_, err := ResolvePlatformResourceKind(tc.family, tc.gvr, tc.kind)
 			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("resolvePlatformResourceKind(%q,%q,%q) err = %v, want errors.Is(%v)", tc.family, tc.gvr, tc.kind, err, tc.wantErr)
+				t.Fatalf("ResolvePlatformResourceKind(%q,%q,%q) err = %v, want errors.Is(%v)", tc.family, tc.gvr, tc.kind, err, tc.wantErr)
 			}
 		})
 	}
@@ -269,9 +269,9 @@ func TestPlatformResourceMirrorMatchesSDKStruct(t *testing.T) {
 	sdkStructs := parseStructJSONTags(t, sdkPath)
 
 	pairs := [][2]string{
-		{"platformResource", "PlatformResource"},
+		{"PlatformResource", "PlatformResource"},
 		{"platformResourceArgoCDSummary", "PlatformResourceArgoCDSummary"},
-		{"platformResourceCrossplaneSummary", "PlatformResourceCrossplaneSummary"},
+		{"PlatformResourceCrossplaneSummary", "PlatformResourceCrossplaneSummary"},
 		{"platformResourceKarpenterSummary", "PlatformResourceKarpenterSummary"},
 		{"platformResourceGrafanaSummary", "PlatformResourceGrafanaSummary"},
 	}
