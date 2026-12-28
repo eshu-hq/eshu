@@ -5,10 +5,16 @@ package localgraph
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -95,19 +101,41 @@ func (s *Store) loadDeadCodeSnapshotWithHook(
 	worktreeID string,
 	afterFilesHook func(),
 ) (exactdeadcode.Snapshot, error) {
+	snap, worktreeRoot, err := s.loadDeadCodeSnapshotTx(ctx, worktreeID, afterFilesHook)
+	if err != nil {
+		return exactdeadcode.Snapshot{}, err
+	}
+	// Populate Go PackageName after the read-only SQLite transaction closes so
+	// WAL read locks are never held across filesystem I/O, and hash-verify each
+	// file against its snapshotted ContentHash so stale on-disk edits cannot
+	// tear the snapshot.
+	populateSnapshotGoPackageNames(worktreeRoot, snap.Files)
+	return snap, nil
+}
+
+func (s *Store) loadDeadCodeSnapshotTx(
+	ctx context.Context,
+	worktreeID string,
+	afterFilesHook func(),
+) (exactdeadcode.Snapshot, string, error) {
 	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return exactdeadcode.Snapshot{}, s.wrapDBErr("begin dead-code snapshot tx", err)
+		return exactdeadcode.Snapshot{}, "", s.wrapDBErr("begin dead-code snapshot tx", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	worktreeRoot, err := s.loadWorktreeRootTx(ctx, tx, worktreeID)
+	if err != nil {
+		return exactdeadcode.Snapshot{}, "", err
+	}
+
 	snap := exactdeadcode.Snapshot{WorktreeID: worktreeID}
 	if snap.Roots, err = s.loadSymbolRootsTx(ctx, tx, worktreeID); err != nil {
-		return exactdeadcode.Snapshot{}, err
+		return exactdeadcode.Snapshot{}, "", err
 	}
 	generated, err := s.loadMetaStringListTx(ctx, tx, generatedFilesMetaKey(worktreeID))
 	if err != nil {
-		return exactdeadcode.Snapshot{}, err
+		return exactdeadcode.Snapshot{}, "", err
 	}
 	generatedSet := make(map[string]struct{}, len(generated))
 	for _, p := range generated {
@@ -119,27 +147,27 @@ func (s *Store) loadDeadCodeSnapshotWithHook(
 		}
 	}
 	if snap.Files, err = s.loadSnapshotFilesTx(ctx, tx, worktreeID, generatedSet); err != nil {
-		return exactdeadcode.Snapshot{}, err
+		return exactdeadcode.Snapshot{}, "", err
 	}
 	if afterFilesHook != nil {
 		afterFilesHook()
 	}
 	if snap.SkippedFiles, err = s.loadMetaStringListTx(ctx, tx, skippedFilesMetaKey(worktreeID)); err != nil {
-		return exactdeadcode.Snapshot{}, err
+		return exactdeadcode.Snapshot{}, "", err
 	}
 	if snap.Coverage, err = s.loadSnapshotCoverageTx(ctx, tx, worktreeID); err != nil {
-		return exactdeadcode.Snapshot{}, err
+		return exactdeadcode.Snapshot{}, "", err
 	}
 	if snap.Nodes, err = s.loadSnapshotNodesTx(ctx, tx, worktreeID); err != nil {
-		return exactdeadcode.Snapshot{}, err
+		return exactdeadcode.Snapshot{}, "", err
 	}
 	if snap.Edges, err = s.loadSnapshotEdgesTx(ctx, tx, worktreeID); err != nil {
-		return exactdeadcode.Snapshot{}, err
+		return exactdeadcode.Snapshot{}, "", err
 	}
 	if snap.Blockers, err = s.loadSnapshotBlockersTx(ctx, tx, worktreeID); err != nil {
-		return exactdeadcode.Snapshot{}, err
+		return exactdeadcode.Snapshot{}, "", err
 	}
-	return snap, nil
+	return snap, worktreeRoot, nil
 }
 
 // loadMetaStringListTx decodes a JSON string-array meta value; a missing row
@@ -185,6 +213,68 @@ func (s *Store) loadSnapshotFilesTx(ctx context.Context, tx *sql.Tx, worktreeID 
 		return nil, s.wrapDBErr("iterate snapshot files", err)
 	}
 	return out, nil
+}
+
+func populateSnapshotGoPackageNames(worktreeRoot string, files []exactdeadcode.FileRecord) {
+	if strings.TrimSpace(worktreeRoot) == "" {
+		return
+	}
+	for i := range files {
+		if strings.EqualFold(strings.TrimSpace(files[i].Language), "go") {
+			files[i].PackageName = readGoPackageName(worktreeRoot, files[i].Path, files[i].ContentHash)
+		}
+	}
+}
+
+// loadWorktreeRootTx reads the persisted worktree_root inside tx so a
+// reopened store without in-memory identity still resolves on-disk files;
+// it falls back to the in-memory root when no row is recorded.
+func (s *Store) loadWorktreeRootTx(ctx context.Context, tx *sql.Tx, worktreeID string) (string, error) {
+	var root string
+	err := tx.QueryRowContext(ctx, `SELECT worktree_root FROM worktrees WHERE worktree_id = ?`, worktreeID).Scan(&root)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", s.wrapDBErr("load snapshot worktree root", err)
+	}
+	if strings.TrimSpace(root) != "" {
+		return root, nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.worktreeRoot, nil
+}
+
+// readGoPackageName returns the package clause name of the Go file at
+// relPath under worktreeRoot after verifying its SHA-256 matches
+// expectedContentHash. Missing, stale, escaped, or unparseable files return ""
+// so offline or concurrently modified worktrees never tear the snapshot.
+func readGoPackageName(worktreeRoot, relPath, expectedContentHash string) string {
+	expected := strings.TrimSpace(expectedContentHash)
+	if strings.TrimSpace(worktreeRoot) == "" || strings.TrimSpace(relPath) == "" || expected == "" {
+		return ""
+	}
+	cleanRoot := filepath.Clean(worktreeRoot)
+	cleanRel := filepath.Clean(filepath.FromSlash(relPath))
+	if filepath.IsAbs(cleanRel) || cleanRel == ".." || strings.HasPrefix(cleanRel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	full := filepath.Join(cleanRoot, cleanRel)
+	rel, err := filepath.Rel(cleanRoot, full)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	src, err := os.ReadFile(full) // #nosec G304 -- path containment verified above via filepath.Rel
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(src)
+	if hex.EncodeToString(sum[:]) != expected {
+		return ""
+	}
+	f, err := parser.ParseFile(token.NewFileSet(), full, src, parser.PackageClauseOnly)
+	if err != nil || f == nil || f.Name == nil {
+		return ""
+	}
+	return f.Name.Name
 }
 
 // loadSnapshotCoverageTx projects normalized file_exactness rows.

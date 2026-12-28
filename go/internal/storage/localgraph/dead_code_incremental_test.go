@@ -185,3 +185,181 @@ func main() {}
 		t.Fatalf("symbol_roots = %+v, want %+v", got, want)
 	}
 }
+
+// TestEvaluateDeadCodeOffsetAppliesUniformlyAcrossBuckets proves the
+// compiled binary uses runtimecontract v0.3.1 (#13445): Options
+// {Limit: 1, Offset: 1} must slice every result bucket (dead,
+// test_only_consumers, and suppressed) from index 1 while preserving the
+// pre-slice totals. Under v0.3.0 the suppressed bucket ignored Offset.
+func TestEvaluateDeadCodeOffsetAppliesUniformlyAcrossBuckets(t *testing.T) {
+	root := t.TempDir()
+	writeGoFiles(t, root, map[string]string{
+		"go.mod": "module example.com/offsetmod\n\ngo 1.24\n",
+		"pkg/svc/svc.go": `package svc
+
+func PublicA() {}
+
+func PublicB() {}
+
+func PublicC() {}
+
+func testOnlyA() {}
+
+func testOnlyB() {}
+
+func testOnlyC() {}
+
+func deadA() {}
+
+func deadB() {}
+
+func deadC() {}
+`,
+		"pkg/svc/svc_test.go": `package svc
+
+import "testing"
+
+func TestSvc(t *testing.T) {
+	testOnlyA()
+	testOnlyB()
+	testOnlyC()
+}
+`,
+	})
+
+	store := newGoFixtureStore(t)
+	indexOnly(t, store, root, IndexOptions{})
+	analyzeOnly(t, store, root)
+
+	base := evaluateOnly(t, store, root, exactdeadcode.Options{})
+	if len(base.Dead) < 3 || len(base.TestOnlyConsumers) < 3 || len(base.Suppressed) < 3 {
+		t.Fatalf("baseline buckets dead=%+v testOnly=%+v suppressed=%+v, want >=3 each",
+			base.Dead, base.TestOnlyConsumers, base.Suppressed)
+	}
+	for _, name := range []string{"deadA", "deadB", "deadC"} {
+		if !deadNameSet(base.Dead)[name] {
+			t.Errorf("baseline expected %s in Dead, got %+v", name, base.Dead)
+		}
+	}
+	for _, name := range []string{"testOnlyA", "testOnlyB", "testOnlyC"} {
+		if !deadNameSet(base.TestOnlyConsumers)[name] {
+			t.Errorf("baseline expected %s in TestOnlyConsumers, got %+v", name, base.TestOnlyConsumers)
+		}
+	}
+	for _, name := range []string{"PublicA", "PublicB", "PublicC"} {
+		supp, ok := suppressedRootByName(base.Suppressed, name)
+		if !ok || supp.RootCategory != exactdeadcode.RootCategoryLibraryPublicAPI {
+			t.Errorf("baseline expected %s suppressed as library_public_api, got %+v ok=%t", name, supp, ok)
+		}
+	}
+
+	paged := evaluateOnly(t, store, root, exactdeadcode.Options{Limit: 1, Offset: 1})
+	if paged.TotalDead != base.TotalDead || paged.TotalTestOnly != base.TotalTestOnly {
+		t.Errorf("paged totals dead=%d testOnly=%d, want pre-slice totals dead=%d testOnly=%d",
+			paged.TotalDead, paged.TotalTestOnly, base.TotalDead, base.TotalTestOnly)
+	}
+	if len(paged.Dead) != 1 || paged.Dead[0].UID != base.Dead[1].UID {
+		t.Errorf("paged Dead = %+v, want exactly baseline Dead[1] (%+v)", paged.Dead, base.Dead[1])
+	}
+	if len(paged.TestOnlyConsumers) != 1 || paged.TestOnlyConsumers[0].UID != base.TestOnlyConsumers[1].UID {
+		t.Errorf("paged TestOnlyConsumers = %+v, want exactly baseline TestOnlyConsumers[1] (%+v)",
+			paged.TestOnlyConsumers, base.TestOnlyConsumers[1])
+	}
+	if len(paged.Suppressed) != 1 || paged.Suppressed[0].UID != base.Suppressed[1].UID {
+		t.Errorf("paged Suppressed = %+v, want exactly baseline Suppressed[1] (%+v); "+
+			"suppressed ignoring Offset means runtimecontract < v0.3.1", paged.Suppressed, base.Suppressed[1])
+	}
+}
+
+// TestLoadDeadCodeSnapshotPopulatesPackageNameAndLibMainNotRoot proves
+// loadDeadCodeSnapshot fills FileRecord.PackageName from each Go file's
+// package clause on disk, and that a zero-arg func main() in a non-main
+// package (libmain) is NOT derived as a go.main_function root by
+// exactdeadcode even after every persisted symbol_roots row is cleared.
+func TestLoadDeadCodeSnapshotPopulatesPackageNameAndLibMainNotRoot(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	writeGoFiles(t, root, map[string]string{
+		"go.mod": "module example.com/pkgname\n\ngo 1.24\n",
+		"app.go": `package main
+
+func main() {
+	live()
+}
+
+func live() {}
+`,
+		"pkg/libmain/helper.go": `package libmain
+
+func main() {}
+
+func ExportedHelper() {}
+`,
+	})
+
+	store := newGoFixtureStore(t)
+	indexOnly(t, store, root, IndexOptions{})
+	wid := testWorktreeID(store)
+
+	snap, err := store.loadDeadCodeSnapshot(ctx, wid)
+	if err != nil {
+		t.Fatalf("loadDeadCodeSnapshot: %v", err)
+	}
+	pkgByPath := make(map[string]string, len(snap.Files))
+	for _, f := range snap.Files {
+		pkgByPath[f.Path] = f.PackageName
+	}
+	if got := pkgByPath["app.go"]; got != "main" {
+		t.Errorf("PackageName[app.go] = %q, want %q (files=%+v)", got, "main", snap.Files)
+	}
+	if got := pkgByPath["pkg/libmain/helper.go"]; got != "libmain" {
+		t.Errorf("PackageName[pkg/libmain/helper.go] = %q, want %q (files=%+v)", got, "libmain", snap.Files)
+	}
+
+	// Clear every persisted root so classification derives roots purely
+	// from FileRecord.PackageName + node signatures.
+	if _, err := store.writer.ExecContext(ctx, `DELETE FROM symbol_roots WHERE worktree_id = ?`, wid); err != nil {
+		t.Fatalf("clear symbol_roots: %v", err)
+	}
+
+	report := evaluateOnly(t, store, root, exactdeadcode.Options{})
+	for _, s := range report.Suppressed {
+		if s.Path == "pkg/libmain/helper.go" && s.Name == "main" {
+			t.Fatalf("libmain zero-arg func main() must not be suppressed as a root, got %+v", s)
+		}
+	}
+	libMainDead := false
+	for _, c := range report.Dead {
+		if c.Path == "pkg/libmain/helper.go" && c.Name == "main" {
+			libMainDead = true
+		}
+	}
+	if !libMainDead {
+		t.Errorf("libmain func main() must be dead (not a go.main_function root), dead=%+v suppressed=%+v",
+			report.Dead, report.Suppressed)
+	}
+	if supp, ok := suppressedRootByName(report.Suppressed, "ExportedHelper"); !ok ||
+		supp.RootCategory != exactdeadcode.RootCategoryLibraryPublicAPI {
+		t.Errorf("ExportedHelper must stay suppressed as library_public_api, got %+v ok=%t", supp, ok)
+	}
+	mainSupp, ok := suppressedRootByName(report.Suppressed, "main")
+	if !ok || mainSupp.Path != "app.go" || mainSupp.RootKind != "go.main_function" {
+		t.Errorf("app.go main must stay suppressed as go.main_function, got %+v ok=%t", mainSupp, ok)
+	}
+
+	// Staleness guard: modifying pkg/libmain/helper.go on disk without
+	// re-indexing must fail the ContentHash check and leave PackageName empty
+	// rather than reading post-snapshot disk state into the snapshot.
+	if err := os.WriteFile(filepath.Join(root, "pkg", "libmain", "helper.go"), []byte("package main\nfunc main() {}\n"), 0o600); err != nil {
+		t.Fatalf("overwrite pkg/libmain/helper.go: %v", err)
+	}
+	staleSnap, err := store.loadDeadCodeSnapshot(ctx, wid)
+	if err != nil {
+		t.Fatalf("loadDeadCodeSnapshot(stale): %v", err)
+	}
+	for _, f := range staleSnap.Files {
+		if f.Path == "pkg/libmain/helper.go" && f.PackageName != "" {
+			t.Fatalf("stale pkg/libmain/helper.go PackageName = %q, want empty on ContentHash mismatch", f.PackageName)
+		}
+	}
+}
