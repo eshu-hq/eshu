@@ -149,14 +149,14 @@ func registerConfigArtifactDeriveInstruments(meter metric.Meter, inst *Instrumen
 	if inst.ConfigArtifactDerives, err = meter.Int64Counter(
 		"eshu_dp_config_artifact_derives_total",
 		metric.WithDescription("Per-repository config-artifact derives by trigger (write, backfill, repair) and outcome "+
-			"(ok, superseded, error, panic, timeout, canceled, encoding_unsupported, fence_missing) (#8155). "+
+			"(ok, superseded, error, panic, timeout, canceled, encoding_unsupported, fence_missing). "+
 			"No repository label"),
 	); err != nil {
 		return fmt.Errorf("register ConfigArtifactDerives counter: %w", err)
 	}
 	if inst.ConfigArtifactDeriveDuration, err = meter.Float64Histogram(
 		"eshu_dp_config_artifact_derive_duration_seconds",
-		metric.WithDescription("Wall time of one per-repository config-artifact derive, by trigger (#8155). "+
+		metric.WithDescription("Wall time of one per-repository config-artifact derive, by trigger. "+
 			"The caller can wait up to the derive deadline plus the 5 s failure-record bound"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(configArtifactDeriveDurationBuckets...),
@@ -216,7 +216,7 @@ func registerConfigArtifactWalkerInstruments(meter metric.Meter, inst *Instrumen
 	if inst.ConfigArtifactReconcile, err = meter.Int64Counter(
 		"eshu_dp_config_artifact_reconcile_total",
 		metric.WithDescription("Per-repository config-artifact walker outcomes by outcome "+
-			"(match, repaired, superseded, error, skipped) (#8155). "+
+			"(match, repaired, superseded, error, skipped). "+
 			"No repository label"),
 	); err != nil {
 		return fmt.Errorf("register ConfigArtifactReconcile counter: %w", err)
@@ -224,7 +224,7 @@ func registerConfigArtifactWalkerInstruments(meter metric.Meter, inst *Instrumen
 	if inst.ConfigArtifactStaleRepos, err = meter.Int64Gauge(
 		"eshu_dp_config_artifact_stale_repos",
 		metric.WithDescription("Config-artifact repositories needing a derive at the last walker cycle, "+
-			"by dirty-join reason (missing, failed, stale_version, stale_extractor, retry) (#8155). "+
+			"by dirty-join reason (missing, failed, stale_version, stale_extractor, retry). "+
 			"Bounded to the walk page budget (PageBudget, 500 by default): a larger backlog reads as the budget, not the true backlog. "+
 			"Skipped repositories stay counted under their reason. No repository label"),
 	); err != nil {
@@ -269,7 +269,7 @@ func registerConfigArtifactShadowCompareInstruments(meter metric.Meter, inst *In
 	if inst.ConfigArtifactShadowCompare, err = meter.Int64Counter(
 		"eshu_dp_config_artifact_shadow_compare_total",
 		metric.WithDescription("Per-repository config-artifact shadow compare outcomes by outcome "+
-			"(match, mismatch, stored_missing) (#8155). "+
+			"(match, mismatch, stored_missing). "+
 			"No repository label"),
 	); err != nil {
 		return fmt.Errorf("register ConfigArtifactShadowCompare counter: %w", err)
@@ -353,7 +353,7 @@ func registerConfigArtifactReadInstruments(meter metric.Meter, inst *Instruments
 		"eshu_dp_config_artifact_reads_total",
 		metric.WithDescription("Related repositories of the deployment-artifact read path served stored or live, "+
 			"by source (stored: trusted stored rows; live: the whole mode in live and shadow mode, the per-repository fallback in stored mode) "+
-			"and reason (trusted, missing, stale_version, stale_extractor, failed, mode_live, stored_error) (#8155). "+
+			"and reason (trusted, missing, stale_version, stale_extractor, failed, mode_live, stored_error). "+
 			"No repository label"),
 	); err != nil {
 		return fmt.Errorf("register ConfigArtifactReads counter: %w", err)

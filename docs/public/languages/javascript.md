@@ -25,8 +25,8 @@ Detailed parser mechanics live in `eshu-parser:README.md` and
 | Graph-backed queries | `code/language-query`, `code/search`, `entities/resolve`, entity-context, `code/call-chain`, `code/relationships`, `code/complexity`, and dead-code responses preserve JavaScript semantic metadata when graph or content rows carry it. |
 | Semantic metadata | JSDoc, generator signal, getter/setter/async method kind, semantic summaries, `semantic_profile`, and `javascript_semantics`. |
 | Repository pre-scan | Function and class names, function-valued object members, static computed object keys, and CommonJS property or subscript export assignments such as `module.exports.name = ...`, `module.exports['name'] = ...`, and `exports.name = ...` feed the deterministic import map used by reducer code-call resolution. |
-| Cross-repository package calls | A real call bound to a bare package import that a `package.json` between the file and the repository root declares as a dependency (`local()`, `new Local()`, `<Local />`, `ns.member()` on a namespace import) carries `package_export_symbol`; an exported top-level function or class carries `package_id` (nearest `package.json` name) and `export_name`. A `package.json` under a directory segment named `test`, `tests`, `fixtures`, `testdata`, or `examples` (any ASCII letter case) is treated as test data, not a published package: it is not read as a package producer, and files it owns carry no `package_id` or `export_name`, even when it repeats a real package name (#8244). Those files still carry `node_package_name`, because that field records which package owns the file, not that the package is published. A real package whose `package.json` sits under one of those segments gets no package key, so calls into it stay unresolved; they are never linked to the wrong package. The reducer links the call only when exactly one indexed definition carries the key. A public static method of an exported class (not an accessor, a computed name, or a `private`, `protected`, or `#private` member) carries `export_name` `<Export>.<method>`, where `<Export>` is the class's export name (`default` only for the main or module entry file's default export); a consumer keys `C.m()` and `D.m()` on a named or default import and `ns.C.m()` on a namespace import, so a default-import member never resolves to a named export (#8280). Such a member key also needs a closed import-name rule: every occurrence of the import name in the file is the import, a call, `new`, or JSX use of it or of a member chain on it, a TypeScript type position, or a read that runs no user code; any other occurrence (an import alias, a using declaration, an assignment, a property write, a plain read) leaves its member calls unkeyed, and a file with a `with` statement, a `\u` escape, or `eval` keys no member call. A method that a class field, a TypeScript parameter property, or a `this.<name> =` write of the same name shadows gets no key. Instance method calls are not keyed (#8280: a parser cannot prove a receiver's object). The #7601 plain-call keys use the same closed import-name rule (#8310): an import name keys a plain call only for the import clause, the call, a `new` constructor, a JSX tag, a member read or call object, or a TypeScript type position; any other occurrence (an import alias, a `using` declaration, a block `let`, a sloppy `eval` var, an assignment to the name, or a bare read) leaves the call unkeyed, and a file with a `with` statement, a `\u` escape, or `eval` keys no plain call. Type references, type-only imports, subpaths, export clauses, and CommonJS producers are not linked yet (#7601). A `jsconfig.json` alias resolves in-repo like a `tsconfig.json` one and stays unkeyed even when the name is also declared; an npm alias dependency is keyed under its target package, and an unparseable target stays unkeyed (#7613). Files owned by a `package.json` also carry `node_package_name` (nearest `package.json` name; absent when no manifest owns the file); an unresolved key to an external package no longer falls back to a same-named in-repository function, while a key to a same-repository workspace package keeps its repo-unique fallback, so same-repository export-clause and CommonJS producers link when their name is repo-unique (#7610). |
-| In-tree npm manifest dependencies | `package.json` parsing (`eshu-parser:json`) attaches normalized `package_manifest` owner metadata (`ecosystem: "npm"`, trimmed lowercase `name`) and emits scoped dependency rows for `dependencies`, `devDependencies`, `optionalDependencies`, and `peerDependencies`. `go/internal/reducer/manifestdep` resolves those entries (including `npm:<target>@<range>` alias specs) against active in-tree `package.json` owners across indexed repositories into repo-to-repo `DEPENDS_ON` edges (`NPM_MANIFEST_DEPENDENCY`, `evidence_source: "projection/manifest-dependencies"`, `source_tool: "npm"`, confidence `0.88`; #12707). Manifests under `node_modules*`, `vendor/`, or fixture directories (`test`, `tests`, `fixtures`, `testdata`, `examples`) are excluded from both ownership and consumption; ambiguous multi-repo owners, self-dependencies, and external packages emit no edge. |
+| Cross-repository package calls | A real call bound to a bare package import that a `package.json` between the file and the repository root declares as a dependency (`local()`, `new Local()`, `<Local />`, `ns.member()` on a namespace import) carries `package_export_symbol`; an exported top-level function or class carries `package_id` (nearest `package.json` name) and `export_name`. A `package.json` under a directory segment named `test`, `tests`, `fixtures`, `testdata`, or `examples` (any ASCII letter case) is treated as test data, not a published package: it is not read as a package producer, and files it owns carry no `package_id` or `export_name`, even when it repeats a real package name. Those files still carry `node_package_name`, because that field records which package owns the file, not that the package is published. A real package whose `package.json` sits under one of those segments gets no package key, so calls into it stay unresolved; they are never linked to the wrong package. The reducer links the call only when exactly one indexed definition carries the key. A public static method of an exported class (not an accessor, a computed name, or a `private`, `protected`, or `#private` member) carries `export_name` `<Export>.<method>`, where `<Export>` is the class's export name (`default` only for the main or module entry file's default export); a consumer keys `C.m()` and `D.m()` on a named or default import and `ns.C.m()` on a namespace import, so a default-import member never resolves to a named export. Such a member key also needs a closed import-name rule: every occurrence of the import name in the file is the import, a call, `new`, or JSX use of it or of a member chain on it, a TypeScript type position, or a read that runs no user code; any other occurrence (an import alias, a using declaration, an assignment, a property write, a plain read) leaves its member calls unkeyed, and a file with a `with` statement, a `\u` escape, or `eval` keys no member call. A method that a class field, a TypeScript parameter property, or a `this.<name> =` write of the same name shadows gets no key. Instance method calls are not keyed (a parser cannot prove a receiver's object). The plain-call keys use the same closed import-name rule: an import name keys a plain call only for the import clause, the call, a `new` constructor, a JSX tag, a member read or call object, or a TypeScript type position; any other occurrence (an import alias, a `using` declaration, a block `let`, a sloppy `eval` var, an assignment to the name, or a bare read) leaves the call unkeyed, and a file with a `with` statement, a `\u` escape, or `eval` keys no plain call. Type references, type-only imports, subpaths, export clauses, and CommonJS producers are not linked yet. A `jsconfig.json` alias resolves in-repo like a `tsconfig.json` one and stays unkeyed even when the name is also declared; an npm alias dependency is keyed under its target package, and an unparseable target stays unkeyed. Files owned by a `package.json` also carry `node_package_name` (nearest `package.json` name; absent when no manifest owns the file); an unresolved key to an external package no longer falls back to a same-named in-repository function, while a key to a same-repository workspace package keeps its repo-unique fallback, so same-repository export-clause and CommonJS producers link when their name is repo-unique. |
+| In-tree npm manifest dependencies | `package.json` parsing (`eshu-parser:json`) attaches normalized `package_manifest` owner metadata (`ecosystem: "npm"`, trimmed lowercase `name`) and emits scoped dependency rows for `dependencies`, `devDependencies`, `optionalDependencies`, and `peerDependencies`. `go/internal/reducer/manifestdep` resolves those entries (including `npm:<target>@<range>` alias specs) against active in-tree `package.json` owners across indexed repositories into repo-to-repo `DEPENDS_ON` edges (`NPM_MANIFEST_DEPENDENCY`, `evidence_source: "projection/manifest-dependencies"`, `source_tool: "npm"`, confidence `0.88`). Manifests under `node_modules*`, `vendor/`, or fixture directories (`test`, `tests`, `fixtures`, `testdata`, `examples`) are excluded from both ownership and consumption; ambiguous multi-repo owners, self-dependencies, and external packages emit no edge. |
 
 ## Capability Claim Ledger
 
@@ -79,7 +79,7 @@ Focused coverage lives in
 `go/internal/query/codequery/deadcode/node_typescript_matrix_test.go`.
 
 Dead-code detection lives in `eshu-parser:javascript/deadcode`, split
-out of the parser package by #6771. Deciding that a call registers a framework
+out of the parser package into its own subpackage. Deciding that a call registers a framework
 route, or reading a sibling file's exports, belongs to the parent parser, so
 the subpackage asks for those answers through two interfaces it declares
 itself: `SiblingSource` and `FrameworkEvidence`. Declaring them in the consumer
@@ -139,7 +139,7 @@ Not claimed today:
 
 ## Package Cycles
 `file_import_cycles` answers TypeScript, TSX, and JavaScript at npm-package
-level (`language=typescript`, `tsx`, or `javascript`, issue #7348): a
+level (`language=typescript`, `tsx`, or `javascript`): a
 file-level answer over bare specifiers would join unrelated files that happen
 to import the same package name, so files collapse into packages. Each parsed file reports its owning package
 (`node_package_name`, the nearest `package.json` name); the projector stamps
@@ -166,10 +166,10 @@ proves the package acyclic.
   parse skipped entirely in the normal parse stage (the shared
   javascript-family parser bounds TypeScript and TSX identically), to bound
   superlinear tree-sitter parse cost on very large generated files such as
-  minified webpack bundles (#4766). No entities are extracted from a bounded
+  minified webpack bundles. No entities are extracted from a bounded
   file. The bound is recorded in `payload["js_parse_bounded"]` and logged,
   never silently dropped. The repository pre-scan stage is bounded by the
-  same cap ([#4808](https://github.com/eshu-hq/eshu/issues/4808)): a bounded
+  same cap : a bounded
   file contributes no pre-scan names and the bound is logged, since pre-scan
   has no payload map to carry a `js_parse_bounded` row.
 - A re-export import row comes only from a real `export { ... } from "m"`,
@@ -177,17 +177,15 @@ proves the package acyclic.
   "m"` statement whose module specifier is a single string literal. Trailing
   import-attribute clauses (`with`/`assert`) do not block the row, and
   TypeScript `import x = require("m")` and `export import X = require("m")`
-  produce `require` import rows
-  ([#7059](https://github.com/eshu-hq/eshu/issues/7059)). Declaration
+  produce `require` import rows. Declaration
   exports (`export class`, `export const`, `export default`, ...) never produce
   one, whatever text their bodies, comments, or strings contain
-  ([#7056](https://github.com/eshu-hq/eshu/issues/7056)).
+  .
 - A string-literal module export name (`export { a as 'from' } from "m"`,
   `import { 'b c' as d } from "m"`) is recorded as the literal's value with
   ECMAScript escapes decoded, so `'x'` and `"x"` name the same symbol and a quoted
   barrel re-export still roots its original declaration in the dead-code
-  public-surface walk
-  ([#7461](https://github.com/eshu-hq/eshu/issues/7461)). A name
+  public-surface walk. A name
   with leading or trailing whitespace is skipped, because the reducer trims names
   and it would resolve as a different symbol, as is a name holding a NUL (stored
   payloads drop it), and so is a name whose escape cannot
@@ -214,8 +212,8 @@ keeping parser output byte-identical, verified by a one-time old-vs-new `0/0`
 symmetric-diff over the fixture corpus via the opt-in `JSTS_PARSE_DUMP` harness
 (`equivalence_dump_test.go`, a manual differential — not a standing CI gate);
 standing regression protection comes from the JS/TS parser package tests and
-the B-12 golden snapshot (epic #4831, #4868). This is distinct from the shipped
-TypeScript public-surface reexport BFS cache (#4765), which it does not touch.
+the B-12 golden snapshot. This is distinct from the shipped
+TypeScript public-surface reexport BFS cache, which it does not touch.
 Contributors adding a new index builder should extend the shared dispatch walk
 rather than add another full-tree walk when the builder has no dependency on
 another builder's completed output.
@@ -226,7 +224,7 @@ previously computed again in two downstream consumers
 `detectFastifySemantics`), each running its own full-tree traversal. The
 precomputed map is now threaded from `buildJavaScriptRootIndexes` through
 both call chains, removing two redundant traversals per file that imports
-Fastify (#4905).
+Fastify.
 
 Output is byte-identical on the fixture corpus (JSTS_PARSE_DUMP manual
 differential 0/0), the B-12 golden snapshot is unchanged, and the JS/TS parser

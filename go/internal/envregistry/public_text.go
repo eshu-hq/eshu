@@ -25,8 +25,14 @@ var (
 			`(?:\s+(?:stage\s+[0-9][0-9a-z-]*|pr(?:-?[0-9][-0-9a-z]*|-[a-z][-0-9a-z]*)|item\s+[0-9]+|box\s+[0-9]+|leaf\s+[0-9]+|phase\s+[0-9]+|schedule\s+leg))*`)
 
 	// internalLabelPattern matches review and planning shorthand that has no
-	// meaning outside the project's own issue threads.
-	internalLabelPattern = regexp.MustCompile(`(?i)\s*\b(?:arbiter\s+ruling\s+[0-9]+|arbiter-ruled|F-[0-9]+)\b`)
+	// meaning outside the project's own issue threads, along with any leading
+	// preposition ("after", "in", "during", "per", "since", "for", "from",
+	// "under") that only anchored that shorthand.
+	internalLabelPattern = regexp.MustCompile(`(?i)\s*(?:\b(?:after|during|for|from|in|per|see|since|under)\s+)?\b(?:arbiter\s+ruling\s+[0-9]+|arbiter-ruled|ruling\s+a[0-9]+(?:-[0-9]+(?:\.[0-9]+)*)?|F-[0-9]+|BIN[0-9]+|PR-[0-9][0-9a-z-]*|S[0-9]+\s+cutover|Wave\s+[0-9]+)\b`)
+
+	// evidenceBlockPattern strips pasted PR evidence trailers that belong in
+	// pull-request bodies, never in operator-facing env-var descriptions.
+	evidenceBlockPattern = regexp.MustCompile(`(?i)\s*\b(?:No-Regression\s+Evidence|No-Observability-Change|Observability\s+Evidence|Performance\s+Evidence):[^.]*\.?`)
 
 	// parentheticalPattern matches one non-nested parenthetical and the
 	// whitespace before it, so an emptied parenthetical leaves no gap behind.
@@ -44,13 +50,17 @@ var (
 // the separators and spacing the removal leaves behind. Text without a
 // tracker reference or internal label is returned unchanged.
 func publicText(description string) string {
-	if !issuePhrasePattern.MatchString(description) && !internalLabelPattern.MatchString(description) {
+	if !issuePhrasePattern.MatchString(description) &&
+		!internalLabelPattern.MatchString(description) &&
+		!evidenceBlockPattern.MatchString(description) {
 		return description
 	}
 	out := parentheticalPattern.ReplaceAllStringFunc(description, func(match string) string {
 		sub := parentheticalPattern.FindStringSubmatch(match)
 		inner := sub[1]
-		if !issuePhrasePattern.MatchString(inner) && !internalLabelPattern.MatchString(inner) {
+		if !issuePhrasePattern.MatchString(inner) &&
+			!internalLabelPattern.MatchString(inner) &&
+			!evidenceBlockPattern.MatchString(inner) {
 			return match
 		}
 		cleaned := tidySeparators(stripInternalRefs(inner))
@@ -60,11 +70,13 @@ func publicText(description string) string {
 		prefix, _, _ := strings.Cut(match, "(")
 		return prefix + "(" + cleaned + ")"
 	})
-	return strings.TrimSpace(stripInternalRefs(out))
+	return strings.TrimSpace(spaceRunPattern.ReplaceAllString(stripInternalRefs(out), " "))
 }
 
-// stripInternalRefs removes every tracker phrase and internal label.
+// stripInternalRefs removes every tracker phrase, internal label, and pasted
+// PR evidence trailer.
 func stripInternalRefs(text string) string {
+	text = evidenceBlockPattern.ReplaceAllString(text, "")
 	text = issuePhrasePattern.ReplaceAllString(text, "")
 	return internalLabelPattern.ReplaceAllString(text, "")
 }

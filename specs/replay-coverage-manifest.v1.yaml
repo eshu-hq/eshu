@@ -140,7 +140,7 @@ coverage:
   - {surface: "cli_surface:eshu hosted-onboard --json", scenario: cli_golden, scenario_type: baseline, ref: "eshu hosted-onboard --json", proof_gate: golden-corpus-gate-neo4j}
 
   # C-10 (#4189): HTTP/MCP route authorization handlers and scoped-route contract
-  # tests moved to eshu-hq/eshu-api (#13261); authz_family surfaces are exempted
+  # tests moved to eshu-hq/eshu-api; authz_family surfaces are exempted
   # at the satellite boundary in exemptions below.
 
   # C-3 (#4175): parser-backing-ledger parsers. Each fixture is an R-7 parser
@@ -1010,10 +1010,10 @@ exemptions:
   # ApplyCloudTrailLookupEnv in the extracted satellite.
   - surface: read_surface:GET /api/v0/security/cloudtrail/activity
     reason: >-
-      Dormant dual-opt-in AWS API enrichment (#12858): aws_cloudtrail_activity_summary
+      Dormant dual-opt-in AWS API enrichment: aws_cloudtrail_activity_summary
       facts are emitted only when both scope config cloudtrail_lookup.enabled and
       ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED are true against AWS cloudtrail:LookupEvents
-      (dormant until satellite wiring lands in eshu-hq/eshu-collector-aws-cloud#122),
+      (dormant until satellite wiring lands in eshu-collector-aws-cloud),
       so the offline credential-free golden-corpus fixture produces zero facts for
       this surface. Route auth, scoped-token isolation, grant-scoped Postgres SQL,
       and 256 KiB response budgeting are owned by eshu-api after API/collector
@@ -1034,7 +1034,7 @@ exemptions:
       no materialization path yet (DispositionUnconsumed, read_surface
       none). A cost scenario must drive the domain's real production
       writer; no writer exists, so there is nothing whose cost a scenario
-      could bound. Remove when the #5393 overlay-projection leaf lands,
+      could bound. Remove when the overlay-projection leaf lands,
       with its cost-counting test.
 
   # eshu-hq/eshu#12301 / #12305 -> #12303 exemption REMOVED: the cloudflare reducer
@@ -1053,53 +1053,53 @@ exemptions:
   # contract tests moved to eshu-hq/eshu-api; no in-tree query route handlers
   # remain in eshu-hq/eshu to execute authz_scoped_route against.
   - surface: authz_family:admin_recovery:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:admin_recovery:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:ask_search:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:ask_search:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:audit_export:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:audit_export:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:cloud_iac:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:cloud_iac:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:docs_semantic:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:docs_semantic:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:operations_status:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:operations_status:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:operator_dead_letters:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:operator_dead_letters:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:repository_content:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:repository_content:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:roles_grants:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:roles_grants:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:secrets_iam:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:secrets_iam:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:service_runtime:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:service_runtime:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:supply_chain:in_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
   - surface: authz_family:supply_chain:out_of_grant
-    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api."
 
 # C-11 (#4364): language-parser coverage scoreboard. The denominator is every
 # language in specs/language-feature-parity-ledger.v1.yaml (32 languages). This

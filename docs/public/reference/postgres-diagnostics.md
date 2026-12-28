@@ -184,7 +184,7 @@ rounds stay in the evidence note for the record.)
   statistics entry, which Eshu expects to be a hard case for the module.
   Eshu's real workload is mixed and far lower-rate, where the overhead
   matters less in absolute milliseconds.
-- Raw rounds, harness, and caveats: (#7596).
+- Raw rounds, harness, and caveats are recorded in the benchmark ledger:
   Ledger rows: `7650-select-lat-delta-median-pct`,
   `7650-select-lat-delta-mean-pct`, `7650-select-lat-delta-sd-pct`,
   `7650-write-lat-delta-median-pct`, `7650-write-lat-delta-mean-pct`,
@@ -193,7 +193,7 @@ rounds stay in the evidence note for the record.)
 
 Three more Compose stacks get these settings through `extends` of the base
 postgres service (all under `compose/` in `$ESHU_DEPLOY_CHECKOUT`, moved to
-eshu-deploy under #8871): `docker-compose.e2e.yaml`, `docker-compose.demo.corpus.yaml`,
+eshu-deploy): `docker-compose.e2e.yaml`, `docker-compose.demo.corpus.yaml`,
 and `docker-compose.remote-e2e.foundation.yaml`. The first run on those stacks
 after this change is a run with a new Postgres configuration. Keep that in mind
 when you compare it with a baseline from before the change.

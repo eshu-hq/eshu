@@ -32,19 +32,19 @@ func registerCanonicalRepositoryRetirements(meter metric.Meter, inst *Instrument
 	var err error
 	if inst.CanonicalRepositoryRetirements, err = meter.Int64Counter(
 		"eshu_dp_canonical_repository_retirements_total",
-		metric.WithDescription("Different-id Repository nodes the canonical writer retired at a re-projected path, by outcome (clean, dropped_relationships) (#7324)"),
+		metric.WithDescription("Different-id Repository nodes the canonical writer retired at a re-projected path, by outcome (clean, dropped_relationships)"),
 	); err != nil {
 		return fmt.Errorf("register CanonicalRepositoryRetirements counter: %w", err)
 	}
 	if inst.CanonicalRepositoryRetiredRelationships, err = meter.Int64Counter(
 		"eshu_dp_canonical_repository_retired_relationships_total",
-		metric.WithDescription("Relationships the canonical writer's path-conflict retirement dropped with the retired Repository, by closed direction (incoming, outgoing) and owner class (reducer, projector, other) (#7324)"),
+		metric.WithDescription("Relationships the canonical writer's path-conflict retirement dropped with the retired Repository, by closed direction (incoming, outgoing) and owner class (reducer, projector, other)"),
 	); err != nil {
 		return fmt.Errorf("register CanonicalRepositoryRetiredRelationships counter: %w", err)
 	}
 	if inst.CanonicalRepositoryStubsCreated, err = meter.Int64Counter(
 		"eshu_dp_canonical_repository_stubs_created_total",
-		metric.WithDescription("Repository nodes a shared-edge writer MERGE-created by id because no node held that id, by writer (repo_dependency, submodule_pin) (#7446)"),
+		metric.WithDescription("Repository nodes a shared-edge writer MERGE-created by id because no node held that id, by writer (repo_dependency, submodule_pin)"),
 	); err != nil {
 		return fmt.Errorf("register CanonicalRepositoryStubsCreated counter: %w", err)
 	}

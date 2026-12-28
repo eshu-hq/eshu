@@ -1,8 +1,8 @@
 # Golden Corpus Gate
 
 !!! note "Neo4j is the sole supported graph backend"
-    By owner order (2026-11-05) Neo4j is the sole supported graph backend
-    (#7331), and NornicDB runtime/CI support has been retired. The Neo4j gate
+    By owner order (2026-11-05) Neo4j is the sole supported graph backend,
+    and NornicDB runtime/CI support has been retired. The Neo4j gate
     (`corpus-gate (neo4j)`) and the Neo4j-only capture checks (statement and
     writer coverage) run and block.
 
@@ -22,13 +22,13 @@ The gate asserts the four B-7 acceptance buckets:
 
 | Bucket | Assertion |
 | --- | --- |
-| (a) drains | `fact_work_items` residual rows and `shared_projection_intents` nonterminal rows both reach their snapshot bound. The `shared_projection_intents` check is the decisive one — a zero `fact_work_items` queue alone misses held projection intents (see #3859). To avoid passing on an *unreduced* pipeline, the drain is **populated-then-drained**: it is accepted only after the reducer has been observed to emit the `repo_dependency` domain (`-require-populated-domains`), so a poll that fires before the reducer starts cannot read an empty `0/0` and pass. The `repo_dependency` subset is reported because it is the primary drain signal. |
-| (b) graph truth | Required correlations exist (`rc-1` deployable-unit, `rc-3` cross-repo `DEPENDS_ON`, ...). Per-label node and per-relationship edge counts are reported against the snapshot tolerances. No node or edge property may hold an unresolved `row.<key>` token, the text NornicDB stores when a writer omits an `UNWIND` row key it reads (#6782). |
+| (a) drains | `fact_work_items` residual rows and `shared_projection_intents` nonterminal rows both reach their snapshot bound. The `shared_projection_intents` check is the decisive one — a zero `fact_work_items` queue alone misses held projection intents. To avoid passing on an *unreduced* pipeline, the drain is **populated-then-drained**: it is accepted only after the reducer has been observed to emit the `repo_dependency` domain (`-require-populated-domains`), so a poll that fires before the reducer starts cannot read an empty `0/0` and pass. The `repo_dependency` subset is reported because it is the primary drain signal. |
+| (b) graph truth | Required correlations exist (`rc-1` deployable-unit, `rc-3` cross-repo `DEPENDS_ON`, ...). Per-label node and per-relationship edge counts are reported against the snapshot tolerances. No node or edge property may hold an unresolved `row.<key>` token, the text NornicDB stores when a writer omits an `UNWIND` row key it reads. |
 | (c) query truth | Canonical HTTP responses (`GET /api/v0/repositories`, `GET /api/v0/status/operator-control-plane`) carry their required shape. |
-| (d) timing | The total pipeline wall time stays within a budget multiple, and — when the orchestrator supplies per-phase timings (B-11, #3804) — each gated phase stays within its `e2e-baseline.json` baseline. See [Macro per-phase regression](#macro-per-phase-regression). |
+| (d) timing | The total pipeline wall time stays within a budget multiple, and — when the orchestrator supplies per-phase timings (B-11) — each gated phase stays within its `e2e-baseline.json` baseline. See [Macro per-phase regression](#macro-per-phase-regression). |
 
 Before cassette replay, the orchestrator also runs a bounded Postgres lifecycle
-proof for container image identity demotion (#5853). It publishes one current
+proof for container image identity demotion. It publishes one current
 `tag_resolved` support, follows it with `stale_tag`, and requires the production
 support writer to select an explicit empty current set. This transition cannot
 be expressed deterministically by the static cassette corpus after collector
@@ -48,9 +48,9 @@ before collection if the retirement path stops biting.
   Postgres + the graph backend, runs `bootstrap-index` and the bounded demotion
   lifecycle proof, replays the cassettes, drains the projector and reducer,
   starts `eshu-api`, and invokes the gate.
-- **Delta-reader leg** (#10022) collects one fixture repository from a git
+- **Delta-reader leg** collects one fixture repository from a git
   origin, then as a real delta, and asserts reducer outputs at both stages. See
-  [Golden-corpus delta readers](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-delta-union.md#golden-corpus-delta-readers-10022).
+  Golden-corpus delta readers.
 
 ## Minimal-then-grow
 
@@ -66,7 +66,7 @@ surface without blocking.
 The blocking correlation set is configurable via `-required-correlations`.
 `scripts/verify-golden-corpus-gate.sh` passes `-required-correlations="all"`,
 which single-sources the blocking set from the snapshot's own
-`required_correlations` ids (#4596): promoting a newly-added `rc-N` to blocking
+`required_correlations` ids: promoting a newly-added `rc-N` to blocking
 is a one-file edit to the snapshot, not also a hand-edit to a second,
 duplicated comma-separated id list in the script. To stage a new `rc-N` as
 advisory-only before it is proven, pass an explicit comma-separated subset
@@ -75,8 +75,8 @@ value blocks nothing.
 
 ## Macro per-phase regression
 
-B-2 (#3795) catches a per-*function* `ns/op` regression with benchstat; B-11
-(#3804) catches a per-*phase* wall-clock regression that no single benchmark
+B-2 catches a per-*function* `ns/op` regression with benchstat; B-11
+ catches a per-*phase* wall-clock regression that no single benchmark
 would surface. The orchestrator captures the wall-clock of each pipeline phase
 (`bootstrap`, `collect`, `first_drain`, `maintenance_drains`, `graph_query`),
 emits it as `phase-timings.json`, and the gate compares each phase against the
@@ -135,10 +135,10 @@ bash scripts/verify-golden-corpus-gate.sh
 
 ### Backend selection
 
-The gate runs exclusively against Neo4j, the canonical supported backend (#7331):
+The gate runs exclusively against Neo4j, the canonical supported backend:
 the orchestrator uses `compose/docker-compose.neo4j.yml`, the `neo4j` service,
 and the `neo4j` database, and every snapshot assertion is the blocking parity
-signal for #10880 AC3. Setting `ESHU_GRAPH_BACKEND=nornicdb` fails closed.
+signal for AC3. Setting `ESHU_GRAPH_BACKEND=nornicdb` fails closed.
 
 ```bash
 bash scripts/verify-golden-corpus-gate.sh
@@ -152,7 +152,7 @@ check is the authority: it runs in the graph phase on the Neo4j leg after the
 replay and fails the leg when a node with an id is unreachable by the anchor,
 or when the graph holds no id-bearing node.
 
-The `graph/module_identity` check (#8168) runs on the same leg after it. It
+The `graph/module_identity` check runs on the same leg after it. It
 fails when two keyed canonical Module nodes share a `(name, lang)` (the
 issue's duplicate query returns a row) or when a canonical Module
 (`uid IS NULL`) has no `import_key`. The detail names up to 20 duplicate keys.
@@ -211,7 +211,7 @@ retention age in seconds. The decision fails closed when Docker is unavailable,
 the Compose query fails, the marker is unreadable or malformed, the current
 clock is unavailable, the timestamp is missing, invalid, or in the future, the
 project is empty, or the stale marker cannot be removed. A four-field marker
-written by the earlier open #5987 branch also remains fail-closed: it identifies
+written by the earlier open branch also remains fail-closed: it identifies
 the holder but reports the retention age as unknown rather than guessing or
 reclaiming it.
 
@@ -240,7 +240,7 @@ a separate scheduling change with waiter cleanup and cancellation semantics.
 
 ### Retained-marker evidence
 
-No-Regression Evidence: The conflict domain is the shared git-common-dir lock
+
 and marker for live gates within one clone. The no-marker fast path checks the
 filesystem and makes no Docker query. A valid marker-present liveness decision
 makes one `docker compose -p <project> ps -q` query while it owns the main lock
@@ -253,7 +253,7 @@ starts two contenders against one stale marker and proves the second never
 queries Docker while the first owns the main lock; the first contender's
 replacement marker remains intact.
 
-Observability Evidence: Refusals write the retained Compose project, worktree,
+
 holder pid, elapsed age or an explicit unknown-age state, and the decision
 reason to stderr. Reasons distinguish a running project, Docker unavailable,
 query failure, malformed or incompatible marker data, clock/timestamp failure,

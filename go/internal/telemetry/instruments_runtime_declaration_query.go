@@ -39,7 +39,7 @@ func registerRuntimeDeclarationQuery(meter metric.Meter, inst *Instruments) erro
 	buckets := []float64{0.002, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 1.5, 2.5, 5, 10}
 	if inst.RuntimeDeclarationQueryDuration, err = meter.Float64Histogram(
 		"eshu_dp_runtime_declaration_query_duration_seconds",
-		metric.WithDescription("Graph read duration behind the runtime declaration read surface, by closed operation and outcome (#8817)"),
+		metric.WithDescription("Graph read duration behind the runtime declaration read surface, by closed operation and outcome"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(buckets...),
 	); err != nil {
@@ -47,7 +47,7 @@ func registerRuntimeDeclarationQuery(meter metric.Meter, inst *Instruments) erro
 	}
 	if inst.RuntimeDeclarationQueryExcluded, err = meter.Int64Counter(
 		"eshu_dp_runtime_declaration_query_excluded_total",
-		metric.WithDescription("Declarations a version comparison could not place, by closed reason (range, alias, unresolved, partial, other) (#8817)"),
+		metric.WithDescription("Declarations a version comparison could not place, by closed reason (range, alias, unresolved, partial, other)"),
 		metric.WithUnit("{declaration}"),
 	); err != nil {
 		return fmt.Errorf("register RuntimeDeclarationQueryExcluded counter: %w", err)

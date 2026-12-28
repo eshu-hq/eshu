@@ -28,7 +28,7 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
 | Method invocations | `method-invocations` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
 | Object creation | `object-creation` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
 | Inheritance (`base_list`) | `inheritance-base-list` | supported | `classes` | `name, line_number, bases` | `relationship:INHERITS` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
-| Dead-code roots | `dead-code-roots` | derived | `functions.metadata.dead_code_root_kinds` | `name, line_number, dead_code_root_kinds` | `code_quality.dead_code` root suppression | `eshu-parser:csharp/csharp_dead_code_roots_test.go::TestDefaultEngineParsePathCSharpEmitsDeadCodeRootKinds`, eshu-api (`TestHandleDeadCodeExcludesCSharpRootKindsFromMetadata`) | Compose-backed C# dogfood required by issue #97 | Main methods, constructors, overrides, same-file interface methods and implementations, ASP.NET controller actions, hosted-service callbacks, test methods, and serialization callbacks are modeled as derived roots. |
+| Dead-code roots | `dead-code-roots` | derived | `functions.metadata.dead_code_root_kinds` | `name, line_number, dead_code_root_kinds` | `code_quality.dead_code` root suppression | `eshu-parser:csharp/csharp_dead_code_roots_test.go::TestDefaultEngineParsePathCSharpEmitsDeadCodeRootKinds`, eshu-api (`TestHandleDeadCodeExcludesCSharpRootKindsFromMetadata`) | Compose-backed C# dogfood required | Main methods, constructors, overrides, same-file interface methods and implementations, ASP.NET controller actions, hosted-service callbacks, test methods, and serialization callbacks are modeled as derived roots. |
 | ASP.NET attribute route truth | `aspnet-attribute-route-truth` | supported | `framework_semantics.aspnet.route_entries` | `method, path, handler` for literal controller/action attributes; handlers are class-qualified when the declaring controller is known | `HANDLES_ROUTE` when reducer can resolve the exact handler | `eshu-parser:csharp/csharp_route_semantics_test.go::TestDefaultEngineParsePathCSharpASPNetAttributeRouteEntries`, `go/internal/reducer/code/call/materialization/routes_csharp_test.go::TestBuildHandlesRouteIntentRowsEmitsCSharpASPNetExactEntries` | Shared reducer route projection proof | Literal ASP.NET Core MVC/Web API attributes emit exact entries only when the route path and method handler are source-proven. Token substitution, nonliteral routes, `[NonAction]`, generated routes, and convention routing do not fabricate handler edges. |
 | ASP.NET minimal API route truth | `aspnet-minimal-api-route-truth` | supported | `framework_semantics.aspnet_minimal_api.route_entries` | `method, path, handler` for literal `Map*` calls with named handlers | `HANDLES_ROUTE` when reducer can resolve the exact handler | `eshu-parser:csharp/csharp_route_semantics_test.go::TestDefaultEngineParsePathCSharpASPNetMinimalAPIRouteEntries`, `go/internal/reducer/code/call/materialization/routes_csharp_test.go::TestBuildHandlesRouteIntentRowsEmitsCSharpASPNetExactEntries` | Shared reducer route projection proof | Literal `MapGet`, `MapPost`, `MapPut`, `MapPatch`, `MapDelete`, and literal `MapMethods` registrations emit exact entries only when the handler is a bare identifier. Lambdas, method values, dynamic paths, endpoint filters, and generated/runtime route registrations remain unclaimed. |
 | ASP.NET convention route truth | `aspnet-convention-route-truth` | partial | - | - | - | `eshu-parser:csharp/csharp_route_semantics_test.go` | Explicit unsupported-route wording on this page | Controller/action conventions, `[controller]`/`[action]` token expansion, runtime discovery, and generated manifests are not exact route-to-handler truth today. |
@@ -58,7 +58,7 @@ Supported today:
 - Main methods, constructors, overrides, and same-file interface methods and
   implementations are also modeled as root evidence.
 - `Directory.Packages.props` and `Directory.Build.props` are admitted by exact
-  file name and parsed by the same `nuget_project` path (#8824). Central
+  file name and parsed by the same `nuget_project` path. Central
   `PackageVersion` and `GlobalPackageReference` declarations, shared
   `PackageReference` items, and literal `PropertyGroup` values become rows of
   their own; a `PackageVersion` is a version pin and is not joined to the
@@ -93,14 +93,14 @@ Supported today:
   `eshu-parser` because the Engine method set must remain there. Requested
   versions, resolved MSBuild property versions, unresolved-property partial
   evidence (a `%XX`-escaped version is unresolved, and an escaped
-  `Include`/`Update` spec emits no row, as in the props scanner, #8994), and PrivateAssets dev/test signals are preserved for the
+  `Include`/`Update` spec emits no row, as in the props scanner), and PrivateAssets dev/test signals are preserved for the
   supply-chain impact reducer. Multi-targeting identity keys the same package
   name across `<ItemGroup>`s by BOTH the item-level and group-level `Condition`
   (the parser exposes them as separate `condition_item` and `condition_group`
   metadata rather than an item-over-group override), so two genuinely
   different-target declarations that share an identical item-level `Condition`
   under groups with different group-level (`$(TargetFramework)`) conditions mint
-  distinct entity ids instead of silently collapsing to one (#5725). Standard
+  distinct entity ids instead of silently collapsing to one. Standard
   per-`ItemGroup` conditioning (item empty) is unaffected — its identity is
   byte-identical to before.
 
@@ -140,7 +140,7 @@ parser output byte-identical, verified by a one-time old-vs-new `0/0`
 symmetric-diff over the fixture corpus via the opt-in `CS_PARSE_DUMP` harness
 (`equivalence_dump_test.go`, a manual differential — not a standing CI gate);
 standing regression protection comes from the C# parser package tests and the
-B-12 golden snapshot (epic #4831, #4869). Contributors adding a new fact
+B-12 golden snapshot. Contributors adding a new fact
 collector should
 extend the shared pass rather than add another full-tree walk when the
 collector has no dependency on another collector's completed output.

@@ -30,6 +30,22 @@ behavior documented below.
 See [Deployment Topology Flow](../concepts/flows/index.md#deployment-topology) for a
 visual diagram of every service, store, and ingress path.
 
+### Local vs. hosted topology
+
+```mermaid
+flowchart TB
+  subgraph Local["Local Evaluation (Single Host)"]
+    LCLI["eshu local mcp\n(SQLite stdio, 1 repo)"]
+    LComp["Docker Compose (eshu-deploy)\neshu-api :8080 · eshu-mcp :8081\nlocal Postgres + Neo4j"]
+  end
+  subgraph Hosted["Shared Team Deployment (Kubernetes / Helm)"]
+    HAuth["OIDC / SAML / Scoped Tokens\n+ Console UI"]
+    HWork["eshu-api · eshu-mcp · Ingester\nReducer · Optional Collectors"]
+    HStore[("Managed PostgreSQL +\nNeo4j Cluster")]
+    HAuth --> HWork --> HStore
+  end
+```
+
 ## Service runtime ownership
 
 Each Eshu runtime has one job and one scaling shape. Before tuning replicas or

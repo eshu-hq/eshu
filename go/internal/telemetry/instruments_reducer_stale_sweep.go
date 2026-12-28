@@ -20,19 +20,19 @@ func registerReducerStaleSweepInstruments(meter metric.Meter, inst *Instruments)
 	var err error
 	if inst.ReducerStaleSweptRows, err = meter.Int64Counter(
 		"eshu_dp_reducer_stale_generation_swept_rows_total",
-		metric.WithDescription("Reducer fact_work_items rows terminalized as superseded by the periodic stale-generation sweep (#10863)"),
+		metric.WithDescription("Reducer fact_work_items rows terminalized as superseded by the periodic stale-generation sweep"),
 	); err != nil {
 		return fmt.Errorf("register ReducerStaleSweptRows counter: %w", err)
 	}
 	if inst.ReducerStaleSweepPasses, err = meter.Int64Counter(
 		"eshu_dp_reducer_stale_generation_sweep_passes_total",
-		metric.WithDescription("Periodic reducer stale-generation sweep cycles by outcome (ok, failed) (#10863)"),
+		metric.WithDescription("Periodic reducer stale-generation sweep cycles by outcome (ok, failed)"),
 	); err != nil {
 		return fmt.Errorf("register ReducerStaleSweepPasses counter: %w", err)
 	}
 	if inst.ReducerStaleSweepDuration, err = meter.Float64Histogram(
 		"eshu_dp_reducer_stale_generation_sweep_duration_seconds",
-		metric.WithDescription("Periodic reducer stale-generation sweep cycle duration in seconds by outcome (ok, failed) (#10863)"),
+		metric.WithDescription("Periodic reducer stale-generation sweep cycle duration in seconds by outcome (ok, failed)"),
 		metric.WithExplicitBucketBoundaries(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30),
 	); err != nil {
 		return fmt.Errorf("register ReducerStaleSweepDuration histogram: %w", err)

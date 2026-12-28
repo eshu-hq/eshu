@@ -65,28 +65,28 @@ func registerCollectorInstanceProjectionRepair(meter metric.Meter, inst *Instrum
 	var err error
 	if inst.CollectorInstanceProjectionRepairPasses, err = meter.Int64Counter(
 		"eshu_dp_collector_instance_projection_repair_passes_total",
-		metric.WithDescription("collector_instances projection repair passes run by the workflow coordinator after reconcile, by closed outcome (#11715)"),
+		metric.WithDescription("collector_instances projection repair passes run by the workflow coordinator after reconcile, by closed outcome"),
 		metric.WithUnit("{pass}"),
 	); err != nil {
 		return fmt.Errorf("register CollectorInstanceProjectionRepairPasses counter: %w", err)
 	}
 	if inst.CollectorInstanceProjectionRepairRows, err = meter.Int64Counter(
 		"eshu_dp_collector_instance_projection_repair_rows_total",
-		metric.WithDescription("collector_instances rows the projection repair sweep tried, by closed outcome repaired, raced, or suppressed (#11715)"),
+		metric.WithDescription("collector_instances rows the projection repair sweep tried, by closed outcome repaired, raced, or suppressed"),
 		metric.WithUnit("{row}"),
 	); err != nil {
 		return fmt.Errorf("register CollectorInstanceProjectionRepairRows counter: %w", err)
 	}
 	if inst.CollectorInstanceProjectionNotCurrentRows, err = meter.Int64Gauge(
 		"eshu_dp_collector_instance_projection_not_current_rows",
-		metric.WithDescription("enabled, live collector_instances rows whose projection was still not current after the last successful repair pass: the rows the satellite reader refuses (#11715)"),
+		metric.WithDescription("enabled, live collector_instances rows whose projection was still not current after the last successful repair pass: the rows the satellite reader refuses"),
 		metric.WithUnit("{row}"),
 	); err != nil {
 		return fmt.Errorf("register CollectorInstanceProjectionNotCurrentRows gauge: %w", err)
 	}
 	if inst.CollectorInstanceProjectionAckedDisabledNotCurrentRows, err = meter.Int64Gauge(
 		"eshu_dp_collector_instance_projection_acked_disabled_not_current_rows",
-		metric.WithDescription("disabled or deactivated collector_instances rows whose projection was still not current after the last successful repair pass and that a hosted-sensitive terminal-failure acknowledgement names: the rows the satellite acknowledgements reader refuses (#11755)"),
+		metric.WithDescription("disabled or deactivated collector_instances rows whose projection was still not current after the last successful repair pass and that a hosted-sensitive terminal-failure acknowledgement names: the rows the satellite acknowledgements reader refuses"),
 		metric.WithUnit("{row}"),
 	); err != nil {
 		return fmt.Errorf("register CollectorInstanceProjectionAckedDisabledNotCurrentRows gauge: %w", err)

@@ -68,13 +68,13 @@ ORDER BY generation.ingested_at DESC, generation.generation_id DESC
 LIMIT 1
 ```
 
-The same hint and `source_commit_sha` make a duplicate, never stored (#7978);
+The same hint and `source_commit_sha` make a duplicate, never stored;
 the git hint (v3) folds the collector, parser, and fact-schema version. The
 store drains the fact stream, writes no generation, fact, document, or term
 row, and logs `refresh_skipped=true` with a closed `refresh_skip_reason`. A
 reconciliation that matches the `active` generation re-opens its projector work
 instead and stamps `reconcile_reason` and `reconcile_requested_at` on it; an unchanged sweep reconcile can skip the parse as well ([Reconciliation Sweep](reconciliation-sweep.md#skipping-the-parse-of-an-unchanged-repository); see
-(#7978)).
+).
 
 The hint is a fast-path optimization, not the authority. An empty hint, a
 missing scope ID, or a default-branch change never triggers that skip. A retry of an already published or
@@ -92,7 +92,7 @@ only the changed files (a **delta generation**). The baseline must be chosen
 carefully. Using the local working-copy HEAD is unsafe — if a prior generation's
 projection failed *after* its checkout advanced HEAD, the next sync would diff
 from the already-advanced HEAD and silently skip the unprojected changes, leaving
-stale graph state that retraction never cleans (epic #2340).
+stale graph state that retraction never cleans.
 
 The baseline is therefore the source commit of the most recent generation that
 reached a projected state, not the local HEAD. Each generation records the commit
@@ -108,11 +108,11 @@ cycle's `FullReconcileState` read carries both and no second statement runs.
 The active generation is the one whose content the graph holds; Ack swaps it
 in one transaction, so a reader sees exactly one. A `pending`, `failed`, or
 `superseded` generation is never the active baseline, even if it wrote part of
-the graph (#7389, #7317). With no active generation the sync takes a full.
+the graph. With no active generation the sync takes a full.
 
-A git delta is incremental (`delta_incremental: true`): changed and deleted paths are diffed from the active generation's commit to the new ref (`activeCommit..newRef`), parsing and emitting facts only for files touched since the prior active commit. It records `activeCommit` as `delta_baseline_commit_sha` (the #7319 Ack fence) and the newest activated full's commit `F` as `delta_union_base_commit_sha`. A sync whose remote head equals the active commit stores nothing.
+A git delta is incremental (`delta_incremental: true`): changed and deleted paths are diffed from the active generation's commit to the new ref (`activeCommit..newRef`), parsing and emitting facts only for files touched since the prior active commit. It records `activeCommit` as `delta_baseline_commit_sha` (the Ack fence) and the newest activated full's commit `F` as `delta_union_base_commit_sha`. A sync whose remote head equals the active commit stores nothing.
 
-On steady-state projection of a pending delta over a live active prior generation, the projector takes an `O(changed)` fast path (`fast_path`): it verifies chain metadata without loading base `fact_records` rows and writes only touched files and entities, falling back to full chain union (`union_cross_file_fallback`) when changed or deleted paths touch cross-file Helm or Flux rules. Rebuilds, refinalizes, and Postgres read-overlay consumers fold the bounded chain `[F, D1, ..., Dk]` sequentially through cycle-safe activation-ordered resolution (`MaxDeltaChainDepth = 32`); legacy cumulative deltas without `delta_incremental: true` remain readable as single-link overlays. See [Delta-base union](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-delta-union.md#cumulative-deltas-8780).
+On steady-state projection of a pending delta over a live active prior generation, the projector takes an `O(changed)` fast path (`fast_path`): it verifies chain metadata without loading base `fact_records` rows and writes only touched files and entities, falling back to full chain union (`union_cross_file_fallback`) when changed or deleted paths touch cross-file Helm or Flux rules. Rebuilds, refinalizes, and Postgres read-overlay consumers fold the bounded chain `[F, D1, ..., Dk]` sequentially through cycle-safe activation-ordered resolution (`MaxDeltaChainDepth = 32`); legacy cumulative deltas without `delta_incremental: true` remain readable as single-link overlays.
 
 Local filesystem mode also emits incremental deltas without re-copying or re-parsing unchanged repositories using an atomic stat-first per-repo manifest under `.eshu-fs-manifest.v2/`, an in-place managed copy, and a per-repo pre-scan cache under `.eshu-prescan-cache/`. Unchanged repos are skipped, single-file edits copy and parse only changed paths, and ignore-rule changes or >=50% touched-file ratios fall back to a full snapshot.
 
@@ -120,10 +120,10 @@ The sync falls back to a full snapshot when no trustworthy baseline exists or a 
 
 - **First sync / no active generation** (`no_projected_baseline`) or active generation without an activated full (`no_projected_full`).
 - **Divergence / shallow-clone prune** (`baseline_unreachable`): the active or union-base commit is unreachable (`git cat-file -e <sha>^{commit}` fails).
-- **Growth valve** (`delta_exceeds_base_half`, #8780): metadata-only `git diff --name-only` between union base `F` and the new head touches at least half of `F`'s tracked files (`git ls-tree`); `eshu_dp_collector_delta_touched_ratio` records every checked ratio.
+- **Growth valve** (`delta_exceeds_base_half`): metadata-only `git diff --name-only` between union base `F` and the new head touches at least half of `F`'s tracked files (`git ls-tree`); `eshu_dp_collector_delta_touched_ratio` records every checked ratio.
 - **Chain depth bound** (`delta_chain_depth_exceeded`): the active incremental delta chain reached `MaxDeltaChainDepth` (32 consecutive deltas since the newest activated full), checked through `DeltaChainDepthResolver`.
 - **Baseline lookup error** (`baseline_lookup_error`): the Postgres resolver failed; sync logs `git_delta_baseline_lookup_failed` and takes a full snapshot rather than trusting local HEAD.
-- **Default branch changed** (`default_branch_changed`, #7678): each fetch stores remote `HEAD` under `refs/eshu/remote-head`; when it differs from or drops the tracked branch, sync re-resolves the default branch, repoints `refs/remotes/origin/HEAD`, logs WARN `git repository default branch changed` (`previous_branch`, `branch`, `detection` of `moved`/`missing_ref`), and takes a full snapshot carrying `DefaultBranchChanged` under the existing remote-URL scope ID.
+- **Default branch changed** (`default_branch_changed`): each fetch stores remote `HEAD` under `refs/eshu/remote-head`; when it differs from or drops the tracked branch, sync re-resolves the default branch, repoints `refs/remotes/origin/HEAD`, logs WARN `git repository default branch changed` (`previous_branch`, `branch`, `detection` of `moved`/`missing_ref`), and takes a full snapshot carrying `DefaultBranchChanged` under the existing remote-URL scope ID.
 Each fallback increments `eshu_dp_collector_delta_baseline_fallback_total`, labeled by `skip_reason` (`no_projected_baseline`, `no_projected_full`, `baseline_unreachable`, `delta_exceeds_base_half`, `delta_chain_depth_exceeded`, `baseline_lookup_error`, `default_branch_changed`).
 
 The projector keeps the baseline honest with a write-through contract: an
@@ -132,7 +132,7 @@ first write, and the heartbeat never abandons a started projection write to a
 newer generation, so it runs to Ack and a stale delta diffed from the old
 active commit is refused before it writes. Every other retirement of a started
 write (claim-path or Ack obsolete supersede, dead letter, lease expiry, Ack
-refusal) is healed by a forced full: the sweep's `graph_dirty` reason (#7389)
+refusal) is healed by a forced full: the sweep's `graph_dirty` reason
 forces the scope even when the remote head equals the active commit. See
 [Reconciliation Sweep](reconciliation-sweep.md#delta-baseline-fence). In the common case where projection
 succeeds, the local branch ref still pins the last projected commit, so the
@@ -214,7 +214,7 @@ five ordered steps in a single transaction:
 2. Mark the claimed projector work item succeeded, checking owner and attempt.
 3. Supersede obsolete terminal work and generations for the scope.
 4. Supersede the scope's prior active generation.
-5. Activate the target generation, unless it is already `superseded` (#7130): then Ack rolls back, marks the work item superseded and returns `ErrWorkSuperseded`.
+5. Activate the target generation, unless it is already `superseded`: then Ack rolls back, marks the work item superseded and returns `ErrWorkSuperseded`.
 
 If the claim check rejects a stale attempt, the transaction rolls back the
 scope update. The scope lock serializes same-scope ingestion commits with Ack.
@@ -313,7 +313,7 @@ into evidence categories (files, content entities, and the remaining facts):
 
 Retired and superseded are never collapsed into `unchanged`.
 
-Two normalizations keep the verdicts about repository change (#7127):
+Two normalizations keep the verdicts about repository change:
 
 - **`content_entity.indexed_at` is ignored.** The git collector stamps each
   `content_entity` payload with the snapshot time
@@ -337,7 +337,7 @@ with `unavailable_reason=retention_expired`; the freshness cause is `retention_e
 points to `get_generation_lifecycle`. A delta generation (`is_delta`, an incremental resync) holds only the
 changed files' facts plus tombstones, so a window with one at either end returns `unavailable=true` with
 `unavailable_reason=baseline_not_comparable` and `since_is_delta` or `current_is_delta`, never a raw diff
-that reports untouched keys as removed or added (#7282). No freshness cause applies. A delta generation
+that reports untouched keys as removed or added. No freshness cause applies. A delta generation
 strictly between two full generations is diffed normally, because both ends are full snapshots.
 
 The response carries the resolved canonical repository identity even for a legacy scope-id request.
@@ -347,7 +347,7 @@ a scope with no current active generation returns an `unavailable` diff (and a `
 Service-scope deltas are now **partially available**. A service is a
 reducer-materialized correlation spread across many source scopes and
 generations, not a single ingestion scope with one generation lineage, so the
-repository-scope diff above does not apply directly. The fix (issue #1943) is a
+repository-scope diff above does not apply directly. The fix is a
 versioned per-service materialization snapshot with a generation-independent
 per-evidence diff key:
 
@@ -355,7 +355,7 @@ per-evidence diff key:
   (one active generation per ingestion scope and `service_id`, enforced by a
   partial unique index on `(scope_id, service_id)`; `scope_id` is the scope of
   the reducer intent that wrote the generation, so two scopes that correlate
-  one service id keep separate lineages, issue #6475). The reducer commits a new generation on each
+  one service id keep separate lineages). The reducer commits a new generation on each
   service re-materialization; an identical re-materialization is a no-op.
 - `service_evidence_snapshots` holds generation-stable evidence rows keyed by a
   generation-independent `service_evidence_key` (for example
@@ -402,19 +402,19 @@ handling as the repository-scope surface. An unknown `service_id` returns
 service with no current active generation returns an explicit `unavailable` diff
 rather than zero deltas.
 Each scope keeps its own lineage per service id; see
-[lineage selection](http-api/status-admin.md#service-scope-changed-since) (#6475).
+[lineage selection](http-api/status-admin.md#service-scope-changed-since).
 
-The **ownership** (#1943), **deployment** (#1985), **runtime** (#1986),
-**dependencies** (#1987), **docs** (#1988), **incidents** (#1989), and
-**vulnerabilities** (#1990) families ship, completing the six service evidence
+The **ownership**, **deployment**, **runtime**,
+**dependencies**, **docs**, **incidents**, and
+**vulnerabilities** families ship, completing the six service evidence
 families. The incidents family's production loader is held behind a durable
-PagerDuty-provider-to-Eshu-catalog service-id join (a tracked #1989 follow-up),
+PagerDuty-provider-to-Eshu-catalog service-id join (a tracked follow-up),
 and the vulnerabilities family's loader is held behind a durable
-service-to-repository-to-package-to-advisory join (a tracked #1990 follow-up), so
+service-to-repository-to-package-to-advisory join (a tracked follow-up), so
 their rows materialize once those joins exist. The
 investigation, the reason each evidence family needed this foundation, and the
 recommended snapshot contract are recorded in the internal design note for issue
-#1943.
+.
 
 ## How hosted teams verify freshness without full re-index churn
 
@@ -454,7 +454,7 @@ rendered from Postgres, not from the graph backend.
 | Which MCP tool reports index progress? | `get_index_status` (the `next_check` target for most causes) | Bounded follow-up call carried on freshness causes. |
 | Is a scope current from the CLI? | `eshu` scan-status readiness | Treats `failed` generations as terminal and reports `pending` generations as still catching up. |
 | What changed in a repository scope since a prior generation or instant? | `GET /api/v0/freshness/changed-since` (`get_changed_since` MCP tool, `eshu freshness changed-since`) | Diffs the prior generation's fact set against the current active generation's fact set by `stable_fact_key`. Returns per-category (files, content entities, facts) added/updated/unchanged/retired/superseded counts with bounded sample handles. A scope with no current active generation returns an explicit unavailable diff, never zero deltas; a pruned prior generation returns `unavailable_reason=retention_expired` with `get_generation_lifecycle` as the bounded next check; a delta generation at either end returns `unavailable_reason=baseline_not_comparable`. |
-| What changed for a service since a prior service generation? | `GET /api/v0/freshness/services/changed-since` (`get_service_changed_since` MCP tool, `eshu freshness service-changed-since`) | Diffs a prior service materialization generation against the current active generation over `service_evidence_snapshots`, keyed by generation-independent `service_evidence_key`. Reports the ownership (#1943), deployment (#1985), runtime (#1986), dependencies (#1987), docs (#1988), incidents (#1989), and vulnerabilities (#1990) families; per-family added/updated/unchanged/retired/superseded counts with bounded sample handles. Unknown `service_id` returns `service_not_found`; no current active generation returns an explicit unavailable diff, never zero deltas. |
+| What changed for a service since a prior service generation? | `GET /api/v0/freshness/services/changed-since` (`get_service_changed_since` MCP tool, `eshu freshness service-changed-since`) | Diffs a prior service materialization generation against the current active generation over `service_evidence_snapshots`, keyed by generation-independent `service_evidence_key`. Reports the ownership, deployment, runtime, dependencies, docs, incidents, and vulnerabilities families; per-family added/updated/unchanged/retired/superseded counts with bounded sample handles. Unknown `service_id` returns `service_not_found`; no current active generation returns an explicit unavailable diff, never zero deltas. |
 
 `scope_activity` summarizes per-scope observation activity. `generation_history`
 summarizes generation counts by status (including pending and failed).

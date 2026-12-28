@@ -171,7 +171,7 @@ variable whose value is under the detector's six-character floor
 `api_token = REDACTED_value` would match the detector.
 
 Three Terraform evidence shapes are kept so relationship discovery still reads
-them (the #8833 differential measured the loss without them):
+them (the differential measured the loss without them):
 
 - an `app_repo` or `app_name` value that is a name, `owner/name`, or a plain
   `https://host/path` URL with no userinfo, query, or fragment;
@@ -243,25 +243,25 @@ they are. A registry that binds no non-store policy keeps today's fingerprint.
 ### Which files use each policy
 
 Seven definitions bind a policy other than `store`. The first four are recorded
-in the credential-file design record (#8813);
-`runtime.txt` was added for Python runtime declarations (#9308), `php.ini` and
-its companions for PHP configuration evidence (#9304), and
-`project/build.properties` for sbt launcher pins (#9308). Each file has
+in the credential-file design record;
+`runtime.txt` was added for Python runtime declarations, `php.ini` and
+its companions for PHP configuration evidence, and
+`project/build.properties` for sbt launcher pins. Each file has
 its own parser definition, so the policy never reaches other `.tf`, `.hcl`,
 `.yaml`, `.yml`, or `.ini` files. Every other definition uses `store`.
 
 | File | Definition | Policy | Mode |
 | --- | --- | --- | --- |
-| `.yarnrc.yml` | `yarnrc` (yaml engine) | `redact` | `marker`: credential keys `npmAuthToken` and `npmAuthIdent` at any nesting (top level, `npmScopes.*`, `npmRegistries.*`), URL userinfo keys `npmRegistryServer`, `npmPublishRegistry`, `httpProxy`, `httpsProxy` (#8833) |
-| `*.tfvars`, `*.tfvars.json` | `tfvars` (hcl engine) | `redact` | `skeleton` (#8833) |
-| `.npmrc` | `npmrc` | `metadata` | none (#8978) |
-| `gradle-wrapper.properties` | `gradle_wrapper` | `metadata` | none (#8822) |
-| `runtime.txt` | `runtime_txt` | `metadata` | none (#9308) |
-| `php.ini`, `.htaccess`, Apache and `php-fpm.d` confs | `php_config` | `metadata` | none (#9304) |
-| `project/build.properties` | `sbt_properties` | `metadata` | none (#9308) |
+| `.yarnrc.yml` | `yarnrc` (yaml engine) | `redact` | `marker`: credential keys `npmAuthToken` and `npmAuthIdent` at any nesting (top level, `npmScopes.*`, `npmRegistries.*`), URL userinfo keys `npmRegistryServer`, `npmPublishRegistry`, `httpProxy`, `httpsProxy` |
+| `*.tfvars`, `*.tfvars.json` | `tfvars` (hcl engine) | `redact` | `skeleton` |
+| `.npmrc` | `npmrc` | `metadata` | none |
+| `gradle-wrapper.properties` | `gradle_wrapper` | `metadata` | none |
+| `runtime.txt` | `runtime_txt` | `metadata` | none |
+| `php.ini`, `.htaccess`, Apache and `php-fpm.d` confs | `php_config` | `metadata` | none |
+| `project/build.properties` | `sbt_properties` | `metadata` | none |
 | `gradle.properties`, `nuget.config` | none | `metadata`, if a later record admits them | none |
 
-The hcl engine parses a `.tfvars.json` body via `ParseJSON` since #9048,
+The hcl engine parses a `.tfvars.json` body via `ParseJSON`,
 projecting it onto the same body shape as the equivalent `.tfvars` file (line
 numbers stay 0 by design); the skeleton policy applies as it does for `.tfvars`.
 
@@ -291,7 +291,7 @@ Some names are left out on purpose:
   repository tree and file counts keep the path, no body is stored, and its
   `registry=` and `@scope:registry=` URLs are reported with any userinfo, query,
   and fragment removed.
-  `gradle-wrapper.properties` is the other exception (#8822): it is admitted
+  `gradle-wrapper.properties` is the other exception: it is admitted
   under `metadata` because its `distributionUrl` can carry `user:password@`
   userinfo, and only the Gradle version and the `bin` or `all` distribution
   type are reported.

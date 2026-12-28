@@ -50,7 +50,7 @@ Current coverage limits:
 3. **Reachability is per-ecosystem and honestly gated.** Go reachability
    (govulncheck) is always on; Python, TypeScript, and JavaScript value-flow
    reachability is opt-in behind
-   [`ESHU_EMIT_DATAFLOW`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md);
+   `ESHU_EMIT_DATAFLOW`;
    JVM reachability is bounded. See
    [Vulnerability Scanner Confidence Matrix](reference/standalone-vulnerability-scanner-boundary.md#confidence-matrix-and-reachability-maturity).
 
@@ -62,7 +62,7 @@ Current coverage limits:
 | Read contract & impact findings | Admitted/refused/partial contract, suppression, reachability | [Read Contract](reference/standalone-vulnerability-scanner-boundary.md#vulnerability-scanner-read-contract-get_vulnerability_scanner_read_contract), [MCP Reference](reference/mcp-reference.md) |
 | Secret scanning & SARIF v2.1.0 export | Redacted secret findings; GitHub/GitLab/IDE/SIEM SARIF | [Hardcoded Secrets](reference/secrets-iam-posture-collector-contract.md#hardcoded-secrets-investigation-securityhardcoded_secrets), [SARIF Export](reference/standalone-vulnerability-scanner-boundary.md#sarif-export-and-cli-scanner-contract) |
 | Go reachability (govulncheck) | Always on | [Confidence Matrix](reference/standalone-vulnerability-scanner-boundary.md#confidence-matrix-and-reachability-maturity) |
-| Python / TS / JS value-flow reachability | Preview, opt-in (`ESHU_EMIT_DATAFLOW`) | [Value-Flow Emission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md) |
+| Python / TS / JS value-flow reachability | Preview, opt-in (`ESHU_EMIT_DATAFLOW`) | Value-Flow Emission |
 | JVM reachability | Bounded (partial coverage) | [Confidence Matrix](reference/standalone-vulnerability-scanner-boundary.md#confidence-matrix-and-reachability-maturity) |
 | AWS cloud posture | `implemented` (production-promoted; `aws_resource_materialization`) | [Collector And Reducer Readiness](reference/collector-reducer-readiness.md) |
 | GCP / Azure cloud posture | `gated` | [Roadmap](roadmap.md#promotion-readiness) |

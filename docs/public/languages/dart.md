@@ -40,12 +40,12 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
   (`eshu-parser:dart/calls.go`) replaced an earlier byte-scanner that
   misclassified every function/method/constructor declaration as a call to
   itself, materializing a spurious self-loop `CALLS` edge for every
-  declaration in the corpus (eshu-hq/eshu#5332). Declarations and calls are
+  declaration in the corpus. Declarations and calls are
   disjoint grammar node kinds, so a declaration can no longer be
   misclassified as a call, while genuine recursion (a function calling
   itself) still produces a real self-edge. Call-site detection now runs in the
   same single tree traversal as declaration extraction (folded into
-  `dartSyntaxIndex.collect` via `dartCallChain.observe`, eshu-hq/eshu#5350) —
+  `dartSyntaxIndex.collect` via `dartCallChain.observe`) —
   an output-preserving optimization (byte-identical `function_calls`, guarded by
   the frozen `oracleWalkDartCallSites` differential), not a behavior change.
 
@@ -71,7 +71,7 @@ imports and exports, package export surfaces, dynamic dispatch, Flutter route
 and lifecycle wiring, generated code, reflection/mirrors, and broad public API
 surfaces.
 
-Historical note (not current grade evidence): an Issue #98 dogfood run used
+Historical note (not current grade evidence): an dogfood run used
 isolated Docker Compose project names against `flutter/flutter` and
 `dart-lang/http` and reported `truth.level=derived`,
 `dead_code_language_maturity.dart=derived`, and the six modeled Dart root kinds
@@ -80,7 +80,7 @@ artifact, so it never backed a grade on its own.
 
 Dart's Real-Repo Validation and End-to-End Indexing grades are `supported`.
 The live golden-corpus gate stages `dart_comprehensive` and attributes Dart
-relationship and query assertions in the B-12 snapshot. The separate #5399
+relationship and query assertions in the B-12 snapshot. The separate
 offline-reproducible dogfood artifact, `scripts/dogfood-dart.sh`,
 runs the standing `TestDogfoodDartRealRepoSnapshot` regression test
 (`eshu-parser:dart/dogfood_real_repo_test.go`) against the committed

@@ -106,5 +106,4 @@ surfaces:
 
 These edges do not carry a `source_tool` (Atlantis governance edges are
 self-labeling, not cross-tool-correlated), so they do not appear in the
-catalog's per-verb `source_tools` breakdown. This closes the query-surface gap
-tracked in [#5369](https://github.com/eshu-hq/eshu/issues/5369).
+catalog's per-verb `source_tools` breakdown. This closes the query-surface gap.

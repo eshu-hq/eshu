@@ -18,7 +18,7 @@ func registerSearchDocumentGenerationSuperseded(meter metric.Meter, inst *Instru
 	var err error
 	if inst.SearchDocumentGenerationSuperseded, err = meter.Int64Counter(
 		"eshu_dp_search_document_generation_superseded_total",
-		metric.WithDescription("Search-document projections abandoned because their generation was superseded, by phase (page, finalize) (#7458)"),
+		metric.WithDescription("Search-document projections abandoned because their generation was superseded, by phase (page, finalize)"),
 	); err != nil {
 		return fmt.Errorf("register SearchDocumentGenerationSuperseded counter: %w", err)
 	}

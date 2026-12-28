@@ -23,19 +23,19 @@ func registerReconcileParseSkipDecisions(meter metric.Meter, inst *Instruments) 
 	var err error
 	if inst.ReconcileParseSkipDecisions, err = meter.Int64Counter(
 		"eshu_dp_collector_reconcile_parse_skip_decisions_total",
-		metric.WithDescription("Pre-parse skip decisions of forced git reconciles by outcome (#7978)"),
+		metric.WithDescription("Pre-parse skip decisions of forced git reconciles by outcome"),
 	); err != nil {
 		return fmt.Errorf("register ReconcileParseSkipDecisions counter: %w", err)
 	}
 	if inst.PreparseIdentityDropped, err = meter.Int64Counter(
 		"eshu_dp_collector_preparse_identity_dropped_total",
-		metric.WithDescription("Git snapshots and fact streams that kept the pre-parse identity off a generation, by reason (#7978)"),
+		metric.WithDescription("Git snapshots and fact streams that kept the pre-parse identity off a generation, by reason"),
 	); err != nil {
 		return fmt.Errorf("register PreparseIdentityDropped counter: %w", err)
 	}
 	if inst.ReconcileParseSkipPersistentDrops, err = meter.Int64Counter(
 		"eshu_dp_collector_reconcile_parse_skip_persistent_drops_total",
-		metric.WithDescription("Forced git reconciles that skipped the parse while carrying recorded stream drops (#8185)"),
+		metric.WithDescription("Forced git reconciles that skipped the parse while carrying recorded stream drops"),
 	); err != nil {
 		return fmt.Errorf("register ReconcileParseSkipPersistentDrops counter: %w", err)
 	}

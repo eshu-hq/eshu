@@ -182,7 +182,7 @@ saturation. `image_refs` contains images from returned bounded Kubernetes rows
 only; images belonging solely to omitted rows are not returned.
 
 `image_registry_truth_limits` discloses the bound on the OCI registry-truth
-read that resolves `image_refs` into `image_registry_truth` (issue #6590).
+read that resolves `image_refs` into `image_registry_truth`.
 Every underlying tag-observation and image-by-digest statement carries
 `LIMIT $row_limit` (`statement_row_limit`, 750 = `max_keys_per_statement` x 3);
 `image_registry_truth_complete` is `false` only when an image ref's row set

@@ -43,7 +43,7 @@ Not claimed today:
   dynamic symbol lookup, and external linkage remain exactness blockers.
 - Exact route-to-handler truth for C HTTP frameworks or project-local callback
   registries is tracked by
-  [#4116](https://github.com/eshu-hq/eshu/issues/4116).
+  .
 
 ## Known Limitations
 - Function pointer declarations are not modeled as callable entities
@@ -73,6 +73,6 @@ slice (not per-kind grouped slices) matters: when a single function
 accumulates root kinds from both a call expression and a declaration, the
 `dead_code_root_kinds` slice order must match their relative source position,
 exactly as the eliminated second walk produced (mirrors the ordering fix
-landed for C++ in #4844/#4924). Forward references (a call or declaration
+landed for C++). Forward references (a call or declaration
 naming a function defined later in the file) still resolve correctly, because
 the function map is complete before any resolution loop runs.

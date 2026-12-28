@@ -6,7 +6,7 @@ separate source of truth.
 
 For source-language relationship resolution, SCIP corroboration, or golden audit
 work, also follow the
-[Source-Language Resolver Contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/source-language-resolver-contract.md).
+Source-Language Resolver Contract.
 Use `eshu-parser:goldenaudit` for source-language golden graph fixtures:
 expected nodes and edges must be authored from the fixture contract, not copied
 from observed Eshu output.
@@ -34,7 +34,7 @@ Read a file's bytes through `shared.ReadSource` (or the engine-local
 up front and primes a call-scoped cache keyed by absolute path, so a parser that
 reads through `shared.ReadSource` reuses that single physical read instead of
 issuing its own; a parser that bypasses it forces a redundant second read of the
-same file. A side read of another repository file (a header, a sibling module, a manifest) uses `shared.ReadFileCapped`, never `os.ReadFile`, so it keeps the 64 MiB per-file read cap (`shared.MaxSourceBytes`, #8986); `TestParserTreeReadsRepositoryFilesThroughTheCap` fails on a new raw read.
+same file. A side read of another repository file (a header, a sibling module, a manifest) uses `shared.ReadFileCapped`, never `os.ReadFile`, so it keeps the 64 MiB per-file read cap (`shared.MaxSourceBytes`); `TestParserTreeReadsRepositoryFilesThroughTheCap` fails on a new raw read.
 
 Repository-wide config that many files share (a language's project manifest,
 not a single source file) should be memoized per resolved config path, not
@@ -66,7 +66,7 @@ key would leak one package's config into a sibling package's files.
 several regex scans (a Go template line-control scan, a Terraform
 `templatefile()` scan, and the marker scans described below), costing roughly
 7.5ms on a large PHP/JS file -- about 5% of `ParsePath` wall time across a full
-corpus (issue #4768). Most source files carry no IaC/template signal at all,
+corpus. Most source files carry no IaC/template signal at all,
 so `shouldSkipContentMetadata` (`eshu-parser:content/gate.go`)
 gates the call: it skips `inferContentMetadata` and uses the zero-value
 `contentMetadata{}` only when the file's extension, path segments, basename,
@@ -78,8 +78,8 @@ to call root-family detection (`inferRootFamily`), which internally
 re-scanned the same five marker regexes (Go-template expression, Jinja
 statement, and Terraform interpolation/directive/`templatefile()`) that
 `inferContentMetadata` itself scans again a few lines later -- pure
-duplicated work, since root-family detection has exactly one call site
-(issue #4805). The fix hoists those marker scans to run once and passes the
+duplicated work, since root-family detection has exactly one call site.
+The fix hoists those marker scans to run once and passes the
 results down via a small struct, preserving root-family detection's original
 unfiltered match semantics exactly (see `eshu-parser:README.md#hoisted-marker-scan`
 for the full before/after proof).
@@ -159,10 +159,10 @@ parser-family extension.
 9. Run the focused Go tests, `(cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..)`, the docs build, and `git diff --check`.
 10. When the contribution adds a parser, extension, or file binding, add one
     file for the parser key to the git collector's content-version fixture (the
-    registry fingerprint moves `GenerationContentVersion` on its own, #7986), then
+    registry fingerprint moves `GenerationContentVersion` on its own), then
     run `scripts/generate-parser-admission-doc.sh` ([table](languages/admitted-files.md)).
     Existing repositories pick up a new name at their next reconciliation sweep.
-    Do not add a name that is conventionally a credential carrier (#8809, #8813).
+    Do not add a name that is conventionally a credential carrier.
 
 ### Import/symbol names: derived from parse for tree-sitter languages
 
@@ -233,7 +233,7 @@ Do not promote support because a parser emits rows. Support starts when the
 normal user-facing read path can answer with documented truth and limitations.
 If the feature is source evidence only, call it source evidence only.
 Relationship-resolution promotions must satisfy the
-[Source-Language Resolver Contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/source-language-resolver-contract.md):
+Source-Language Resolver Contract:
 direct or corroborated evidence can be admitted only with reducer and read-path
 proof, while ambiguous or unsupported evidence stays reviewable but non-canonical.
 
@@ -286,7 +286,7 @@ graph is identical for every source file inside one package: the walk starts
 at the same public entry file and follows the same re-export edges regardless
 of which file is currently being parsed.
 
-To avoid re-parsing that identical closure once per file (issue #4765), the
+To avoid re-parsing that identical closure once per file, the
 per-node facts the walk needs from each file it visits -- its static re-export
 edges, its named-import bindings, and which imported names each of its public
 declarations mentions -- are memoized in a package-root-scoped cache
@@ -301,7 +301,7 @@ cache key is `(package root, file path, mtime, size)`, so:
 - Concurrent parse workers touching the same package coalesce onto one
   in-flight computation per `(package root, file path)` key instead of racing
   a duplicate parse (single-flight, mirroring the tsconfig/package.json
-  config-scope cache from issue #4515 P2a).
+  config-scope cache P2a).
 
 Contributors changing the TypeScript public-surface walk
 (`javaScriptTypeScriptSurfaceRootKinds`, the reexport and imported-type-reference
@@ -315,11 +315,11 @@ closure is parsed.
 
 JavaScript, TypeScript, TSX, and PHP source files larger than 1 MiB have their
 tree-sitter parse skipped entirely in the normal parse stage, mirroring the
-SQL segment byte cap (`eshu-parser:sql/segments.go`, #4422). Large
+SQL segment byte cap (`eshu-parser:sql/segments.go`). Large
 generated files -- a minified webpack bundle, a bundled vendor library, a CID
 font map -- parse superlinearly under tree-sitter in that stage; full-corpus
 discovery finds pathological files in this size range across real
-repositories (#4766). Normal hand-written source is tens of KB, so 1 MiB is
+repositories. Normal hand-written source is tens of KB, so 1 MiB is
 generous headroom above any legitimate single file.
 
 The cap lives in each language family's `Parse` entry point
@@ -332,11 +332,11 @@ a dropped parse is observable rather than silent.
 
 The same cap also covers the repository pre-scan stage (`preScanNames` in
 `eshu-parser:javascript/prescan.go` and
-`eshu-parser:php/prescan.go`, closing the gap tracked by #4808).
+`eshu-parser:php/prescan.go`, closing the gap).
 Pre-scan runs across the full repository on every delta sync -- unlike the
 normal parse stage, which only visits changed targets -- so an over-cap file
 would otherwise still pay the same superlinear parse cost there even after
-#4766 bounded the normal parse stage. A bounded file contributes no pre-scan
+the normal parse stage was bounded. A bounded file contributes no pre-scan
 names, mirroring `Parse`'s bounded (empty) payload for the same file; the
 bound is logged (`javascript-family pre-scan file bounded` /
 `php pre-scan file bounded`) since pre-scan has no payload map to carry a
@@ -347,7 +347,7 @@ bound is logged (`javascript-family pre-scan file bounded` /
 `shared.ReadSource` is the single read boundary every language `Parse` in
 `eshu-parser` goes through, and it rewrites carriage returns to `\n`
 before any parser sees the bytes -- but only in a source that contains **no
-`\n` at all** (#6306). Any source with a newline in it is returned unchanged,
+`\n` at all**. Any source with a newline in it is returned unchanged,
 as the caller's own slice.
 
 This exists because nothing downstream treats a lone `\r` as a line break.
@@ -429,8 +429,8 @@ Two rules follow for new parser code:
 
 The rewrite is length-preserving on purpose: a `\r` becomes `\n` in place and
 no byte is added or removed, so a byte offset into the returned buffer still
-addresses the same byte on disk. The JSONC offset translator
-(#5358), the SQL entity spans and every `IndexSource` snippet depend on that.
+addresses the same byte on disk. The JSONC offset translator,
+the SQL entity spans, and every `IndexSource` snippet depend on that.
 Collapsing CRLF to LF would shift all of them, which is why normalization
 stops at the bare CR.
 
@@ -444,7 +444,7 @@ move for any file.
 Parser subsystems that fan work across goroutines size their worker pools from
 `cpubudget.UsableCPUs()`, not `runtime.GOMAXPROCS`/`runtime.NumCPU`, so parser
 concurrency respects the container's effective cgroup CPU limit instead of the
-host core count (#4456, #4759). This prevents oversubscription when the
+host core count. This prevents oversubscription when the
 ingester runs under a constrained CPU quota. When adding a new concurrent
 parser stage, size its pool from `cpubudget.UsableCPUs()` and honor any
 existing worker-count override (e.g. `ESHU_PARSE_WORKERS`) with the same

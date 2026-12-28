@@ -32,14 +32,14 @@ func registerInfraSearchKeyInstruments(meter metric.Meter, inst *Instruments) er
 		metric.WithDescription("Infra resource searches by the statement that served them (search_path: fulltext "+
 			"or legacy) and why (reason: ready, flag_off, not_ready, index_not_online, unkeyed, ft_error, "+
 			"backend, no_query, query_too_long). legacy/ft_error means the infra_search_key_ft read failed and the legacy "+
-			"statement answered that request (#7245)"),
+			"statement answered that request"),
 	); err != nil {
 		return fmt.Errorf("register InfraSearchPath counter: %w", err)
 	}
 	if inst.InfraSearchKeyReady, err = meter.Int64Gauge(
 		"eshu_dp_infra_search_key_ready",
 		metric.WithDescription("1 when the last infra search key readiness probe found infra_search_key_ft "+
-			"ONLINE and no unkeyed infra node that holds a searched field, else 0 (#7245). Only a ready process "+
+			"ONLINE and no unkeyed infra node that holds a searched field, else 0. Only a ready process "+
 			"can serve the full-text search"),
 	); err != nil {
 		return fmt.Errorf("register InfraSearchKeyReady gauge: %w", err)
@@ -47,7 +47,7 @@ func registerInfraSearchKeyInstruments(meter metric.Meter, inst *Instruments) er
 	if inst.InfraSearchKeyIndexOnline, err = meter.Int64Gauge(
 		"eshu_dp_infra_search_key_index_online",
 		metric.WithDescription("1 when the last readiness probe read infra_search_key_ft as ONLINE, else 0 "+
-			"(missing, POPULATING, FAILED, or the probe failed) (#7245)"),
+			"(missing, POPULATING, FAILED, or the probe failed)"),
 	); err != nil {
 		return fmt.Errorf("register InfraSearchKeyIndexOnline gauge: %w", err)
 	}
@@ -55,7 +55,7 @@ func registerInfraSearchKeyInstruments(meter metric.Meter, inst *Instruments) er
 		"eshu_dp_infra_search_key_unkeyed_nodes",
 		metric.WithDescription("Infra search label nodes with no infra_search_ovf flag that hold at least one "+
 			"searched field, at the last successful readiness probe: nodes the search could match but the "+
-			"full-text index cannot find (#7245). Non-zero keeps the search on the legacy statement"),
+			"full-text index cannot find. Non-zero keeps the search on the legacy statement"),
 	); err != nil {
 		return fmt.Errorf("register InfraSearchKeyUnkeyedNodes gauge: %w", err)
 	}

@@ -142,7 +142,7 @@ across repositories; `service_id` disambiguates within one). Each candidate in
 `next_selector: {"argument": "service_id", "value": "<id>"}`. Leftover
 name-only `workload:<name>` nodes carry `legacy_id: true`; choose a scoped
 candidate and retire leftovers via the
-[retirement runbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/legacy-workload-retirement-runbook.md).
+retirement runbook.
 
 ## Status and evidence route failures
 

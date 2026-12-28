@@ -44,7 +44,7 @@ func registerProjectorDeltaUnion(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.ProjectorDeltaUnion, err = meter.Int64Counter(
 		"eshu_dp_projector_delta_union_total",
-		metric.WithDescription("Delta-base union and fast-path fact-load decisions by outcome (#7797): "+
+		metric.WithDescription("Delta-base union and fast-path fact-load decisions by outcome: "+
 			"union_base_found (the delta projected over its base full generation), "+
 			"union_base_missing_refused (no projected base, the delta was refused), "+
 			"union_resolve_failed (non-refusal lookup error, the work retries), "+
@@ -57,7 +57,7 @@ func registerProjectorDeltaUnion(meter metric.Meter, inst *Instruments) error {
 	}
 	if inst.ProjectorDeltaUnionFacts, err = meter.Int64Histogram(
 		"eshu_dp_projector_delta_union_facts",
-		metric.WithDescription("Fact counts behind one delta-base union or fast-path read (#7797), by outcome and kind (base, delta, union)"),
+		metric.WithDescription("Fact counts behind one delta-base union or fast-path read, by outcome and kind (base, delta, union)"),
 		metric.WithExplicitBucketBoundaries(deltaUnionFactCountBuckets...),
 	); err != nil {
 		return fmt.Errorf("register ProjectorDeltaUnionFacts histogram: %w", err)

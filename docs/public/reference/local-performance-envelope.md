@@ -1,6 +1,6 @@
 # Local Performance Envelope and SLO Contract
 
-This page defines Eshu's local performance envelope, scale-lab SLO targets (`specs/scale-lab-corpus.v1.yaml`), and next-phase Postgres/reducer scaling boundaries. Reference laptop hardware: Apple Silicon or mid-range x86 with >= 4 cores and 16 GB RAM. For per-collector claim/ingest/project budgets (896-repo git gold point), see [Collector Performance Envelope](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-performance-envelope.md).
+This page defines Eshu's local performance envelope, scale-lab SLO targets (`specs/scale-lab-corpus.v1.yaml`), and next-phase Postgres/reducer scaling boundaries. Reference laptop hardware: Apple Silicon or mid-range x86 with >= 4 cores and 16 GB RAM. For per-collector claim/ingest/project budgets (896-repo git gold point), see Collector Performance Envelope.
 
 ## Target Profiles
 
@@ -110,12 +110,12 @@ Recorded decision: the fixture-scale number is all this metric carries. Reason: 
 
 Named 896-repo git Tier-4 reference phases (pipelined — do not sum): bootstrap projection complete `1,245 s`, deferred relationship backfill `882 s`, parse stage total `~675 s`.
 
-Other lockstep-bound budget surfaces: [Reducer Claim-Latency Gate](reducer-claim-latency-gate.md), [Hybrid Retrieval Production Gate](hybrid-retrieval-production-gate.md), [Demo TTFA Benchmark](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/demo-ttfa-benchmark.md), and [First Five Minutes Benchmark](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/first-five-minutes-benchmark.md).
+Other lockstep-bound budget surfaces: [Reducer Claim-Latency Gate](reducer-claim-latency-gate.md), [Hybrid Retrieval Production Gate](hybrid-retrieval-production-gate.md), Demo TTFA Benchmark, and First Five Minutes Benchmark.
 
 ## Dogfood Tiers and Evidence Rules
 
 - **Tiers:** `0` synthetic fixtures; `1` active repo (<5K files / 50K entities); `2` large repo (<25K files / 300K entities); `3` stress repo (>25K files / 300K entities); `4` multi-repo corpus.
-- **Rules:** Apply schema before indexing; record collector complete, projection/bootstrap complete, and queue-zero separately; walk the proof ladder in order; treat timeouts as symptoms (never ship serialization/batch-size-1 as a permanent perf fix); record `Performance Evidence:` / `Benchmark Evidence:` / `No-Regression Evidence:` and `Observability Evidence:` / `No-Observability-Change:` in the PR description (never committed ephemeral files).
+- **Rules:** Apply schema before indexing; record collector complete, projection/bootstrap complete, and queue-zero separately; walk the proof ladder in order; treat timeouts as symptoms (never ship serialization/batch-size-1 as a permanent perf fix); record performance and observability evidence in the PR description rather than committed ephemeral files.
 
 ## Next-Phase Scale Envelope
 

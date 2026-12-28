@@ -11,7 +11,7 @@ Use:
   unsupported capability details
 - the `Dead-code Support` section on each parser page for root modeling,
   query evidence, checked fixtures, and bounded limitations
-- [Source-Language Resolver Contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/source-language-resolver-contract.md)
+- Source-Language Resolver Contract
   for call, import, inheritance, interface, overload, SCIP, and golden-audit
   proof rules
 
@@ -45,7 +45,7 @@ The `Real-Repo Validation` and `End-to-End Indexing` columns of the matrix below
 use a three-grade scale. The grades are defined mechanically against the live
 B-7 golden-corpus gate, not asserted by hand: a language earns `supported` only
 when its fixture is staged in `corpus_fixtures` and asserted by B-12 attribution
-(#5336).
+.
 
 - **`supported`** — the language is routed through the full live pipeline
   (`discover -> reduce -> project -> query`) by the golden-corpus gate. A
@@ -78,8 +78,8 @@ when its fixture is staged in `corpus_fixtures` and asserted by B-12 attribution
   snapshot or cassette. Any external repository and pinned commit SHA is
   recorded only as provenance metadata, never as a CI-fetched dependency. This
   grade defines the promotion path off `fixture-backed`. Dart, Java, Scala, and
-  Swift earned it in #5399 (spun off from #5336's downgrade); Swift has since
-  been promoted to `supported` via its golden-corpus staging in #5378. Each has a
+  Swift earned it following the initial maturity downgrade; Swift has since
+  been promoted to `supported` via its golden-corpus staging. Each has a
   `scripts/dogfood-<language>.sh` script that runs a standing
   `TestDogfood<Language>RealRepoSnapshot` regression test
   (`eshu-parser:<language>/dogfood_real_repo_test.go`) against a
@@ -108,7 +108,7 @@ evidence, this matrix, the language page, and
 the change affects dead-code roots.
 
 For audited family-level closure status and bounded gaps, see
-[`../reference/parity-closure-matrix.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/parity-closure-matrix.md).
+`../reference/parity-closure-matrix.md`.
 
 ## Parser Backing Ledger
 
@@ -155,10 +155,10 @@ parser relationship kit verifier fails when a language page claims a supported,
 partial, or derived feature that is missing from this ledger, or when a ledger
 row points at stale implementation, test, or docs paths.
 
-This ledger is deliberately narrower than the product-claim ledger in #4060:
+This ledger is deliberately narrower than the product-claim ledger:
 it only gates language and configuration parser claims. Broad route parity,
 outbound contract extraction, and cross-repo impact workflows remain tracked in
-#4038 through #4042, #4043, and #4046 unless the current ledger row marks a
+ through,, and unless the current ledger row marks a
 feature supported with deterministic proof.
 
 | Parser | Parser Class | Grammar Routing | Normalization | Framework Or Root Evidence | Modeled Evidence | Query Surfacing | Real-Repo Validation | End-to-End Indexing |

@@ -79,13 +79,13 @@ func registerContentSearchIndexFinalizeInstruments(meter metric.Meter, inst *Ins
 	var err error
 	if inst.ContentSearchIndexFinalizeRuns, err = meter.Int64Counter(
 		"eshu_dp_content_search_index_finalize_runs_total",
-		metric.WithDescription("Reducer content search index finalizer passes whose trigger held (state not ready, content present, queue drained on two consecutive polls), by outcome (success, skipped, error, canceled); ready and still-waiting polls are not counted (#9964)"),
+		metric.WithDescription("Reducer content search index finalizer passes whose trigger held (state not ready, content present, queue drained on two consecutive polls), by outcome (success, skipped, error, canceled); ready and still-waiting polls are not counted"),
 	); err != nil {
 		return fmt.Errorf("register ContentSearchIndexFinalizeRuns counter: %w", err)
 	}
 	if inst.ContentSearchIndexFinalizeDuration, err = meter.Float64Histogram(
 		"eshu_dp_content_search_index_finalize_duration_seconds",
-		metric.WithDescription("Wall time of one reducer content search index build attempt (claim, trigram index build, ANALYZE, ready publication), by outcome (#9964)"),
+		metric.WithDescription("Wall time of one reducer content search index build attempt (claim, trigram index build, ANALYZE, ready publication), by outcome"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(0.01, 0.1, 0.5, 1, 5, 15, 60, 300, 900, 1800, 3600),
 	); err != nil {
@@ -93,7 +93,7 @@ func registerContentSearchIndexFinalizeInstruments(meter metric.Meter, inst *Ins
 	}
 	if inst.ContentSearchIndexFinalizeLastSuccess, err = meter.Int64Gauge(
 		"eshu_dp_content_search_index_finalize_last_success_unixtime",
-		metric.WithDescription("Unix second of the last reducer content search index finalizer pass that published the substring indexes ready (#9964)"),
+		metric.WithDescription("Unix second of the last reducer content search index finalizer pass that published the substring indexes ready"),
 	); err != nil {
 		return fmt.Errorf("register ContentSearchIndexFinalizeLastSuccess gauge: %w", err)
 	}

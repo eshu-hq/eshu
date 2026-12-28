@@ -4411,7 +4411,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ReducerAdmissionSourceConsultFailures, err = meter.Int64Counter(
 		"eshu_dp_reducer_admission_source_consult_failures_total",
-		metric.WithDescription("Total per-source reducer backpressure consults the admission writer failed to read and failed open on, by source_system (#10882)"),
+		metric.WithDescription("Total per-source reducer backpressure consults the admission writer failed to read and failed open on, by source_system"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ReducerAdmissionSourceConsultFailures counter: %w", err)
@@ -4451,7 +4451,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ProjectorRetrySurge, err = meter.Int64Counter(
 		"eshu_dp_projector_retry_surge_total",
-		metric.WithDescription("Total projector work-item retries scheduled with exponential backoff and jitter, labeled by failure_class (#4450)"),
+		metric.WithDescription("Total projector work-item retries scheduled with exponential backoff and jitter, labeled by failure_class"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ProjectorRetrySurge counter: %w", err)
@@ -4459,7 +4459,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ProjectorAdmissionWaitRetries, err = meter.Int64Counter(
 		"eshu_dp_projector_admission_wait_retries_total",
-		metric.WithDescription("Total projector work-item retries scheduled for backpressure admission-timeout waits against the dedicated admission budget (#10671)"),
+		metric.WithDescription("Total projector work-item retries scheduled for backpressure admission-timeout waits against the dedicated admission budget"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ProjectorAdmissionWaitRetries counter: %w", err)
@@ -4467,7 +4467,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ProjectorIdleWakes, err = meter.Int64Counter(
 		"eshu_dp_projector_idle_wakes_total",
-		metric.WithDescription("Times the first claim after the whole projector process was idle (no claim for 5 s) woke its sleeping workers out of the idle poll backoff (#11186); at most one per poll interval per process"),
+		metric.WithDescription("Times the first claim after the whole projector process was idle (no claim for 5 s) woke its sleeping workers out of the idle poll backoff; at most one per poll interval per process"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ProjectorIdleWakes counter: %w", err)
@@ -4475,7 +4475,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkWakeNotifications, err = meter.Int64Counter(
 		"eshu_dp_work_wake_notifications_total",
-		metric.WithDescription("Total PostgreSQL LISTEN/NOTIFY push-wake notifications received by the dedicated unpooled work-wake listener, labeled by closed stage (projector, reducer) (#11941)"),
+		metric.WithDescription("Total PostgreSQL LISTEN/NOTIFY push-wake notifications received by the dedicated unpooled work-wake listener, labeled by closed stage (projector, reducer)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkWakeNotifications counter: %w", err)
@@ -4483,7 +4483,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkWakeReconnects, err = meter.Int64Counter(
 		"eshu_dp_work_wake_reconnects_total",
-		metric.WithDescription("Total reconnects of the dedicated unpooled PostgreSQL LISTEN/NOTIFY work-wake listener after a connection drop, labeled by closed stage (projector, reducer) (#11941)"),
+		metric.WithDescription("Total reconnects of the dedicated unpooled PostgreSQL LISTEN/NOTIFY work-wake listener after a connection drop, labeled by closed stage (projector, reducer)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkWakeReconnects counter: %w", err)
@@ -4491,7 +4491,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkWakeFallbackPolls, err = meter.Int64Counter(
 		"eshu_dp_work_wake_fallback_polls_total",
-		metric.WithDescription("Total idle fallback poll wakes triggered by the 2s-5s safety-net timer when no push-wake notification arrived, labeled by closed stage (projector, reducer) (#11941)"),
+		metric.WithDescription("Total idle fallback poll wakes triggered by the 2s-5s safety-net timer when no push-wake notification arrived, labeled by closed stage (projector, reducer)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkWakeFallbackPolls counter: %w", err)
@@ -4499,7 +4499,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ProjectorSourcePacedRetries, err = meter.Int64Counter(
 		"eshu_dp_projector_source_paced_retries_total",
-		metric.WithDescription("Total projector work-item retries scheduled because the batch's source was paced and the admission wait outlasted its bound; spends no attempt budget (#10882)"),
+		metric.WithDescription("Total projector work-item retries scheduled because the batch's source was paced and the admission wait outlasted its bound; spends no attempt budget"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ProjectorSourcePacedRetries counter: %w", err)
@@ -4507,7 +4507,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ProjectorAckDeferrals, err = meter.Int64Counter(
 		"eshu_dp_projector_ack_deferrals_total",
-		metric.WithDescription("Total projector Acks deferred by a busy scope row, labeled by what the wait loop did next: retried, abandoned, or shutdown (#6803)"),
+		metric.WithDescription("Total projector Acks deferred by a busy scope row, labeled by what the wait loop did next: retried, abandoned, or shutdown"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ProjectorAckDeferrals counter: %w", err)
@@ -4516,7 +4516,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	ackWaitBuckets := []float64{1, 2.5, 5, 10, 30, 60, 120, 180, 300, 600}
 	inst.ProjectorAckWaitDuration, err = meter.Float64Histogram(
 		"eshu_dp_projector_ack_wait_seconds",
-		metric.WithDescription("Time a projector Ack waited for a busy scope row, recorded only for deferred Acks and labeled by terminal outcome (#6803)"),
+		metric.WithDescription("Time a projector Ack waited for a busy scope row, recorded only for deferred Acks and labeled by terminal outcome"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(ackWaitBuckets...),
 	)
@@ -4526,7 +4526,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ProjectorWriteMarkerDeferrals, err = meter.Int64Counter(
 		"eshu_dp_projector_write_marker_deferrals_total",
-		metric.WithDescription("Total projector write-marker attempts deferred by a busy generation row, labeled by what the wait loop did next: retried, gave_up, or shutdown (#7470)"),
+		metric.WithDescription("Total projector write-marker attempts deferred by a busy generation row, labeled by what the wait loop did next: retried, gave_up, or shutdown"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ProjectorWriteMarkerDeferrals counter: %w", err)
@@ -4535,7 +4535,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	writeMarkerWaitBuckets := []float64{1, 2.5, 5, 10, 30, 60, 120, 180, 300, 600}
 	inst.ProjectorWriteMarkerWaitDuration, err = meter.Float64Histogram(
 		"eshu_dp_projector_write_marker_wait_seconds",
-		metric.WithDescription("Time a projector write marker waited for a busy generation row, recorded only for deferred markers and labeled by terminal outcome (#7470)"),
+		metric.WithDescription("Time a projector write marker waited for a busy generation row, recorded only for deferred markers and labeled by terminal outcome"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(writeMarkerWaitBuckets...),
 	)
@@ -4545,7 +4545,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ReducerRetrySurge, err = meter.Int64Counter(
 		"eshu_dp_reducer_retry_surge_total",
-		metric.WithDescription("Total reducer intent retries scheduled with exponential backoff and jitter, labeled by failure_class (#4450)"),
+		metric.WithDescription("Total reducer intent retries scheduled with exponential backoff and jitter, labeled by failure_class"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ReducerRetrySurge counter: %w", err)
@@ -4553,7 +4553,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkflowRunTerminalDeadLetterBlocks, err = meter.Int64Counter(
 		"eshu_dp_workflow_run_terminal_dead_letter_blocks_total",
-		metric.WithDescription("Total workflow run completeness reconciliations that terminated a run because a required phase's owning reducer domain had a terminal fact_work_items dead-letter, labeled by collector_kind and domain (#4459)"),
+		metric.WithDescription("Total workflow run completeness reconciliations that terminated a run because a required phase's owning reducer domain had a terminal fact_work_items dead-letter, labeled by collector_kind and domain"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkflowRunTerminalDeadLetterBlocks counter: %w", err)
@@ -4561,7 +4561,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkflowRunUnknownTriggerSkips, err = meter.Int64Counter(
 		"eshu_dp_workflow_run_unknown_trigger_skips_total",
-		metric.WithDescription("Total workflow runs skipped by run reconciliation because their trigger kind is outside the closed trigger set, unlabeled (#10369)"),
+		metric.WithDescription("Total workflow runs skipped by run reconciliation because their trigger kind is outside the closed trigger set, unlabeled"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkflowRunUnknownTriggerSkips counter: %w", err)
@@ -4569,7 +4569,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkflowClaimQuotaExceeded, err = meter.Int64Counter(
 		"eshu_dp_workflow_claim_quota_exceeded_total",
-		metric.WithDescription("Total claims that found eligible work but granted nothing because the per-component generation quota blocked them, labeled by collector_kind and quota_kind (#8471)"),
+		metric.WithDescription("Total claims that found eligible work but granted nothing because the per-component generation quota blocked them, labeled by collector_kind and quota_kind"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkflowClaimQuotaExceeded counter: %w", err)
@@ -4577,7 +4577,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkflowClaimQuotaUnreadableFallback, err = meter.Int64Counter(
 		"eshu_dp_workflow_claim_quota_unreadable_fallback_total",
-		metric.WithDescription("Total claims that took the floor-rate fallback because the quota state was unreadable, labeled by collector_kind (#8471)"),
+		metric.WithDescription("Total claims that took the floor-rate fallback because the quota state was unreadable, labeled by collector_kind"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkflowClaimQuotaUnreadableFallback counter: %w", err)
@@ -4690,7 +4690,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	laneGateBuckets := []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30}
 	inst.SharedProjectionLaneGateDuration, err = meter.Float64Histogram(
 		"eshu_dp_shared_projection_lane_gate_seconds",
-		metric.WithDescription("One lane-wide gate probe's latency per successful gate consultation, by domain and bounded reason; recorded on every consultation that produced an answer so the gate's own cost is visible even when the lane runs free (#7166)"),
+		metric.WithDescription("One lane-wide gate probe's latency per successful gate consultation, by domain and bounded reason; recorded on every consultation that produced an answer so the gate's own cost is visible even when the lane runs free"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(laneGateBuckets...),
 	)
@@ -4951,7 +4951,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkloadIdentityRejected, err = meter.Int64Counter(
 		"eshu_dp_workload_identity_rejected_total",
-		metric.WithDescription("Total workload and workload-instance candidates dropped at materialization for an unusable repository-scoped identity, by bounded reason (blank_segment, colon_in_name, colon_in_environment); a drop is counted, never silent (#5385)"),
+		metric.WithDescription("Total workload and workload-instance candidates dropped at materialization for an unusable repository-scoped identity, by bounded reason (blank_segment, colon_in_name, colon_in_environment); a drop is counted, never silent"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkloadIdentityRejected counter: %w", err)
@@ -4959,7 +4959,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkloadHandleResolutions, err = meter.Int64Counter(
 		"eshu_dp_workload_handle_resolution_total",
-		metric.WithDescription("Total provider-asserted workload handle resolutions through the #5385 ladder, by bounded surface (reducer) and outcome (exact, unique_by_name, ambiguous, miss); rising ambiguous on reducer means a collector needs workload_repository_id"),
+		metric.WithDescription("Total provider-asserted workload handle resolutions through the ladder, by bounded surface (reducer) and outcome (exact, unique_by_name, ambiguous, miss); rising ambiguous on reducer means a collector needs workload_repository_id"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkloadHandleResolutions counter: %w", err)
@@ -4967,7 +4967,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkloadLegacyRetirements, err = meter.Int64Counter(
 		"eshu_dp_workload_legacy_retirements_total",
-		metric.WithDescription("Total name-only Workload nodes (pre-#5385 leftovers) judged by an executed legacy-workload retirement request, by bounded outcome (deleted, blocked_has_instances, blocked_no_twin, blocked_relationships); dry runs record nothing, and a blocked outcome means the node was kept (#8795)"),
+		metric.WithDescription("Total name-only Workload nodes (pre- leftovers) judged by an executed legacy-workload retirement request, by bounded outcome (deleted, blocked_has_instances, blocked_no_twin, blocked_relationships); dry runs record nothing, and a blocked outcome means the node was kept"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkloadLegacyRetirements counter: %w", err)
@@ -5146,7 +5146,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CloudSecurityFindingSliceSkippedWarnings, err = meter.Int64Counter(
 		"eshu_dp_cloud_security_finding_slice_skipped_warnings_total",
-		metric.WithDescription("Covered-service aws_warning facts a cloud security finding pass left out because the scope's slice is dedicated to another service, by service (#12538)"),
+		metric.WithDescription("Covered-service aws_warning facts a cloud security finding pass left out because the scope's slice is dedicated to another service, by service"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CloudSecurityFindingSliceSkippedWarnings counter: %w", err)
@@ -5154,7 +5154,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CloudSecurityFindingTransientTAWarningsExcluded, err = meter.Int64Counter(
 		"eshu_dp_cloud_security_finding_transient_ta_warnings_excluded_total",
-		metric.WithDescription("Transient Trusted Advisor aws_warning facts a cloud security finding pass excluded from TA coverage, so prior TA rows stay unless TA facts, a control-plane fact, or a covering non-transient TA warning in the same generation covers TA, by service and error_class (#12523)"),
+		metric.WithDescription("Transient Trusted Advisor aws_warning facts a cloud security finding pass excluded from TA coverage, so prior TA rows stay unless TA facts, a control-plane fact, or a covering non-transient TA warning in the same generation covers TA, by service and error_class"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CloudSecurityFindingTransientTAWarningsExcluded counter: %w", err)
@@ -5265,7 +5265,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SecurityAlertTruncatedReads, err = meter.Int64Counter(
 		"eshu_dp_security_alert_truncated_reads_total",
-		metric.WithDescription("Provider security-alert reads that hit max_pages before the provider stream ended, by provider and endpoint operation (list_repo_alerts, list_org_alerts) (#8805)"),
+		metric.WithDescription("Provider security-alert reads that hit max_pages before the provider stream ended, by provider and endpoint operation (list_repo_alerts, list_org_alerts)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SecurityAlertTruncatedReads counter: %w", err)
@@ -5273,7 +5273,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SecurityAlertOrgFanoutRepositories, err = meter.Int64Counter(
 		"eshu_dp_security_alert_org_fanout_repositories_total",
-		metric.WithDescription("Allowlisted repositories handled by the per-repository fan-out after a truncated org-scope security-alert read, by provider and outcome (complete, truncated, failed, alerts_disabled, rate_limited, skipped_cap, stopped) (#8805)"),
+		metric.WithDescription("Allowlisted repositories handled by the per-repository fan-out after a truncated org-scope security-alert read, by provider and outcome (complete, truncated, failed, alerts_disabled, rate_limited, skipped_cap, stopped)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SecurityAlertOrgFanoutRepositories counter: %w", err)
@@ -5785,7 +5785,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.KubernetesTopologyWrites, err = meter.Int64Counter(
 		"eshu_dp_kubernetes_topology_writes_total",
-		metric.WithDescription("Total live Kubernetes topology graph writes by write_kind (node, edge) and graph_label (#12231)"),
+		metric.WithDescription("Total live Kubernetes topology graph writes by write_kind (node, edge) and graph_label"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register KubernetesTopologyWrites counter: %w", err)
@@ -5793,7 +5793,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.KubernetesTopologyRefsSkipped, err = meter.Int64Counter(
 		"eshu_dp_kubernetes_topology_refs_skipped_total",
-		metric.WithDescription("Total live Kubernetes topology references that produced no edge, by skip_reason (unresolved, ambiguous, endpoint_missing) (#12231)"),
+		metric.WithDescription("Total live Kubernetes topology references that produced no edge, by skip_reason (unresolved, ambiguous, endpoint_missing)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register KubernetesTopologyRefsSkipped counter: %w", err)
@@ -5809,7 +5809,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CrossplaneSatisfiedByReadDeltaUnion, err = meter.Int64Counter(
 		"eshu_dp_crossplane_satisfied_by_read_delta_union_total",
-		metric.WithDescription("Delta-base union decisions of Crossplane SATISFIED_BY reads, one per delta-active scope a read reached (union_resolve_failed: once per failed read), by read (xrd or claim) and outcome (#10003, #10005)"),
+		metric.WithDescription("Delta-base union decisions of Crossplane SATISFIED_BY reads, one per delta-active scope a read reached (union_resolve_failed: once per failed read), by read (xrd or claim) and outcome"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CrossplaneSatisfiedByReadDeltaUnion counter: %w", err)
@@ -5825,7 +5825,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CrossplaneRedriveTargetsEnqueued, err = meter.Int64Counter(
 		"eshu_dp_crossplane_redrive_targets_enqueued_total",
-		metric.WithDescription("Total distinct target Claim scopes the cross-scope Crossplane re-drive sweep enqueued or reopened a SATISFIED_BY intent for, by read (active or delta_base discovery leg, #10094)"),
+		metric.WithDescription("Total distinct target Claim scopes the cross-scope Crossplane re-drive sweep enqueued or reopened a SATISFIED_BY intent for, by read (active or delta_base discovery leg)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CrossplaneRedriveTargetsEnqueued counter: %w", err)
@@ -5833,7 +5833,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CrossplaneRedrivePagesProcessed, err = meter.Int64Counter(
 		"eshu_dp_crossplane_redrive_pages_processed_total",
-		metric.WithDescription("Total keyset-paginated pages the cross-scope Crossplane re-drive sweep's target-discovery legs processed, by read (active or delta_base, #10094)"),
+		metric.WithDescription("Total keyset-paginated pages the cross-scope Crossplane re-drive sweep's target-discovery legs processed, by read (active or delta_base)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CrossplaneRedrivePagesProcessed counter: %w", err)
@@ -5983,7 +5983,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 	inst.SupplyChainImpactOSAdvisoryAliasGroups, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_os_advisory_alias_groups_total",
-		metric.WithDescription("Vulnerability records a supply-chain impact pass examined for alias-connected advisory grouping, by result (grouped, ungrouped, quarantined_record_cap, quarantined_group_cap, denied): grouped means the record's aliases edges filed it under the component's group id; ungrouped means the record's component is its own singleton; quarantined means the record or its component exceeded a cap and keeps its per-record key with a marker; denied means a deny-listed id dropped the record entirely (#10407)."),
+		metric.WithDescription("Vulnerability records a supply-chain impact pass examined for alias-connected advisory grouping, by result (grouped, ungrouped, quarantined_record_cap, quarantined_group_cap, denied): grouped means the record's aliases edges filed it under the component's group id; ungrouped means the record's component is its own singleton; quarantined means the record or its component exceeded a cap and keeps its per-record key with a marker; denied means a deny-listed id dropped the record entirely."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupplyChainImpactOSAdvisoryAliasGroups counter: %w", err)
@@ -5996,7 +5996,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	advisoryGroupComputeBuckets := []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5}
 	inst.SupplyChainImpactAdvisoryGroupSize, err = meter.Float64Histogram(
 		"eshu_dp_supply_chain_impact_advisory_group_size",
-		metric.WithDescription("Member-id count of each grouped alias-connected advisory component one supply-chain impact pass formed (#10407)."),
+		metric.WithDescription("Member-id count of each grouped alias-connected advisory component one supply-chain impact pass formed."),
 		metric.WithExplicitBucketBoundaries(advisoryGroupSizeBuckets...),
 	)
 	if err != nil {
@@ -6004,7 +6004,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 	inst.SupplyChainImpactAdvisoryGroupComputeDuration, err = meter.Float64Histogram(
 		"eshu_dp_supply_chain_impact_advisory_group_compute_duration_seconds",
-		metric.WithDescription("Wall time in seconds of the alias-connected advisory grouping pass per supply-chain impact index build (#10407)."),
+		metric.WithDescription("Wall time in seconds of the alias-connected advisory grouping pass per supply-chain impact index build."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(advisoryGroupComputeBuckets...),
 	)
@@ -6052,7 +6052,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainImpactActiveEvidenceBranchDuration, err = meter.Float64Histogram(
 		"eshu_dp_supply_chain_impact_active_evidence_branch_seconds",
-		metric.WithDescription("Wall time of one supply-chain impact active-evidence statement, by closed branch label (#8880)"),
+		metric.WithDescription("Wall time of one supply-chain impact active-evidence statement, by closed branch label"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30),
 	)
@@ -6062,7 +6062,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainImpactActiveEvidenceBranchRows, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_active_evidence_branch_rows_total",
-		metric.WithDescription("Total rows returned by supply-chain impact active-evidence statements, by closed branch label (#8880)"),
+		metric.WithDescription("Total rows returned by supply-chain impact active-evidence statements, by closed branch label"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupplyChainImpactActiveEvidenceBranchRows counter: %w", err)
@@ -6070,7 +6070,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainImpactActiveEvidencePayloadBytes, err = meter.Int64Histogram(
 		"eshu_dp_supply_chain_impact_active_evidence_payload_bytes",
-		metric.WithDescription("Raw payload bytes one supply-chain impact active-evidence statement read, by closed branch label: payload_page and identity are retained decoded, file_fold is folded and dropped (#9781)"),
+		metric.WithDescription("Raw payload bytes one supply-chain impact active-evidence statement read, by closed branch label: payload_page and identity are retained decoded, file_fold is folded and dropped"),
 		metric.WithUnit("By"),
 		metric.WithExplicitBucketBoundaries(1e4, 1e5, 1e6, 4e6, 16e6, 64e6, 256e6, 1e9),
 	)
@@ -6080,7 +6080,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainImpactActiveEvidenceGuardRows, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_active_evidence_foreign_key_guard_rows_total",
-		metric.WithDescription("Total rows the supply-chain impact foreign-key guard returned; nonzero means a payload contract carries an identity key its branch does not probe (#8880)"),
+		metric.WithDescription("Total rows the supply-chain impact foreign-key guard returned; nonzero means a payload contract carries an identity key its branch does not probe"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupplyChainImpactActiveEvidenceGuardRows counter: %w", err)
@@ -6096,7 +6096,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainImpactFanOut, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_fanout_total",
-		metric.WithDescription("Total one-hop holder fan-out outcomes after a supply-chain impact write, by reducer domain, outcome, and cause (the committing generation's evidence family: epss, kev, advisory, suppression, package_evidence, mixed, other); read outcomes (read_error, read_timeout) also carry the site dimension naming the failed read (#10564)"),
+		metric.WithDescription("Total one-hop holder fan-out outcomes after a supply-chain impact write, by reducer domain, outcome, and cause (the committing generation's evidence family: epss, kev, advisory, suppression, package_evidence, mixed, other); read outcomes (read_error, read_timeout) also carry the site dimension naming the failed read"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupplyChainImpactFanOut counter: %w", err)
@@ -6104,7 +6104,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainImpactRekeyTotal, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_rekey_total",
-		metric.WithDescription("Total supply-chain impact passes that touched an advisory group, by reducer domain and closed re-key outcome (merge, split, member_only, retire_only; #10408)"),
+		metric.WithDescription("Total supply-chain impact passes that touched an advisory group, by reducer domain and closed re-key outcome (merge, split, member_only, retire_only)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupplyChainImpactRekeyTotal counter: %w", err)
@@ -6112,7 +6112,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainImpactSuppressionCarriedViaMember, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_suppression_carried_via_member_total",
-		metric.WithDescription("Total suppression coverage a supply-chain impact re-key wave carried through a member anchor, by reducer domain and re-key outcome (#10408)"),
+		metric.WithDescription("Total suppression coverage a supply-chain impact re-key wave carried through a member anchor, by reducer domain and re-key outcome"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupplyChainImpactSuppressionCarriedViaMember counter: %w", err)
@@ -6120,7 +6120,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainImpactSuppressionIdentityMatched, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_suppression_identity_matched_total",
-		metric.WithDescription("Total supply-chain suppression decisions by the identity field and route (direct or advisory-group member) through which the winning suppression named the finding (#10409)"),
+		metric.WithDescription("Total supply-chain suppression decisions by the identity field and route (direct or advisory-group member) through which the winning suppression named the finding"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupplyChainImpactSuppressionIdentityMatched counter: %w", err)
@@ -6128,7 +6128,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainImpactSuppressionOrphanedBySplit, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_suppression_orphaned_by_split_total",
-		metric.WithDescription("Total suppressions a supply-chain impact re-key wave orphaned, by reducer domain and re-key outcome (#10408)"),
+		metric.WithDescription("Total suppressions a supply-chain impact re-key wave orphaned, by reducer domain and re-key outcome"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupplyChainImpactSuppressionOrphanedBySplit counter: %w", err)
@@ -6145,7 +6145,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	suppressionDiffBuckets := []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30}
 	inst.SupplyChainSuppressionDiffTotal, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_suppression_diff_total",
-		metric.WithDescription("Total supply-chain impact suppression diff decisions per pass, by reducer domain, outcome, and baseline kind (#10019)"),
+		metric.WithDescription("Total supply-chain impact suppression diff decisions per pass, by reducer domain, outcome, and baseline kind"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupplyChainSuppressionDiffTotal counter: %w", err)
@@ -6153,7 +6153,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainSuppressionDiffDuration, err = meter.Float64Histogram(
 		"eshu_dp_supply_chain_impact_suppression_diff_duration_seconds",
-		metric.WithDescription("Wall time of one supply-chain impact pass's suppression diff, by reducer domain and outcome (#10019)"),
+		metric.WithDescription("Wall time of one supply-chain impact pass's suppression diff, by reducer domain and outcome"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(suppressionDiffBuckets...),
 	)
@@ -6163,7 +6163,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainSuppressionWalkTruncatedTotal, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_suppression_walk_truncated_total",
-		metric.WithDescription("Total unwalked generations of supply-chain impact suppression diff walks that exceeded the pair cap, by reducer domain and baseline kind (#10019)"),
+		metric.WithDescription("Total unwalked generations of supply-chain impact suppression diff walks that exceeded the pair cap, by reducer domain and baseline kind"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupplyChainSuppressionWalkTruncatedTotal counter: %w", err)
@@ -6171,7 +6171,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupplyChainSuppressionNoIdentityScopeTotal, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_suppression_no_identity_scope_total",
-		metric.WithDescription("Total distinct changed suppressions naming neither a CVE nor an advisory id on either side of the supply-chain impact suppression diff, by reducer domain (#10019, #10409)"),
+		metric.WithDescription("Total distinct changed suppressions naming neither a CVE nor an advisory id on either side of the supply-chain impact suppression diff, by reducer domain"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupplyChainSuppressionNoIdentityScopeTotal counter: %w", err)
@@ -6387,7 +6387,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ConfigStateDriftRepoReopenOutcomes, err = meter.Int64Counter(
 		"eshu_dp_config_state_drift_repo_reopen_outcomes_total",
-		metric.WithDescription("Total repository-activation config_state_drift reopen evaluations by bounded outcome (#12217)"),
+		metric.WithDescription("Total repository-activation config_state_drift reopen evaluations by bounded outcome"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ConfigStateDriftRepoReopenOutcomes counter: %w", err)
@@ -6411,7 +6411,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CrossScopeOwnershipContendedRows, err = meter.Int64Counter(
 		"eshu_dp_cross_scope_ownership_contended_rows_total",
-		metric.WithDescription("Total #5007 owner-ledger node rows a graphowner batch lost to a higher-order-key cross-scope contributor, by family"),
+		metric.WithDescription("Total owner-ledger node rows a graphowner batch lost to a higher-order-key cross-scope contributor, by family"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CrossScopeOwnershipContendedRows counter: %w", err)
@@ -6419,7 +6419,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.LockOnlyGateLockedRows, err = meter.Int64Counter(
 		"eshu_dp_lock_only_gate_locked_rows_total",
-		metric.WithDescription("Total #5062/#5101 graphowner LockOnlyGate rows written under the per-uid advisory-lock critical section, by family"),
+		metric.WithDescription("Total/ graphowner LockOnlyGate rows written under the per-uid advisory-lock critical section, by family"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register LockOnlyGateLockedRows counter: %w", err)
@@ -6428,7 +6428,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	lockOnlyGateLockWaitBuckets := []float64{0, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 5, 10}
 	inst.LockOnlyGateLockWaitDuration, err = meter.Float64Histogram(
 		"eshu_dp_lock_only_gate_lock_wait_seconds",
-		metric.WithDescription("#5062/#5101 graphowner LockOnlyGate advisory-lock acquisition wait per chunk, by family"),
+		metric.WithDescription("/ graphowner LockOnlyGate advisory-lock acquisition wait per chunk, by family"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(lockOnlyGateLockWaitBuckets...),
 	)
@@ -6548,7 +6548,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 	inst.PackageManifestNonASCIINames, err = meter.Int64Counter(
 		"eshu_dp_package_manifest_non_ascii_names_total",
-		metric.WithDescription("Manifest dependency rows whose package name holds non-ASCII letters, keyed without Unicode case folding (#9584), by ecosystem"),
+		metric.WithDescription("Manifest dependency rows whose package name holds non-ASCII letters, keyed without Unicode case folding, by ecosystem"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register PackageManifestNonASCIINames counter: %w", err)
@@ -6767,7 +6767,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.TerraformCatalogDeclarationsProjected, err = meter.Int64Counter(
 		"eshu_dp_terraform_catalog_declarations_projected_total",
-		metric.WithDescription("Total Terraform provider and module catalog declarations projected by closed kind and source_kind (#12225)"),
+		metric.WithDescription("Total Terraform provider and module catalog declarations projected by closed kind and source_kind"),
 		metric.WithUnit("{declaration}"),
 	)
 	if err != nil {
@@ -7034,7 +7034,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkflowClaimPacingEngagedTotal, err = meter.Int64Counter(
 		"eshu_dp_workflow_claim_pacing_engaged_total",
-		metric.WithDescription("Claim-pacing latch engagements by pacing signal (issue #8470)"),
+		metric.WithDescription("Claim-pacing latch engagements by pacing signal"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkflowClaimPacingEngagedTotal counter: %w", err)
@@ -7042,7 +7042,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkflowClaimPacingStuckTotal, err = meter.Int64Counter(
 		"eshu_dp_workflow_claim_pacing_stuck_total",
-		metric.WithDescription("Claim-pacing verdicts stuck engaged past the engagement bound with depth still above release (issue #8470)"),
+		metric.WithDescription("Claim-pacing verdicts stuck engaged past the engagement bound with depth still above release"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkflowClaimPacingStuckTotal counter: %w", err)
@@ -7050,7 +7050,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkflowClaimPacingActive, err = meter.Int64UpDownCounter(
 		"eshu_dp_workflow_claim_pacing_active",
-		metric.WithDescription("Whether the claim-pacing latch is engaged, by pacing signal (issue #8470)"),
+		metric.WithDescription("Whether the claim-pacing latch is engaged, by pacing signal"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkflowClaimPacingActive up-down counter: %w", err)
@@ -7058,7 +7058,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkflowClaimPacingDelayDuration, err = meter.Float64Histogram(
 		"eshu_dp_workflow_claim_pacing_delay_seconds",
-		metric.WithDescription("Grant delay carried by a paced claim (issue #8470)"),
+		metric.WithDescription("Grant delay carried by a paced claim"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(workflowClaimWaitBuckets...),
 	)
@@ -7068,7 +7068,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkflowClaimPacingDepthPending, err = meter.Int64Gauge(
 		"eshu_dp_workflow_claim_pacing_depth_pending",
-		metric.WithDescription("Pending work-item depth behind one pacing consult: the claiming family with the domain label, system-wide without it (issue #8472)"),
+		metric.WithDescription("Pending work-item depth behind one pacing consult: the claiming family with the domain label, system-wide without it"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkflowClaimPacingDepthPending gauge: %w", err)
@@ -7097,7 +7097,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.WorkflowClaimLeaseLost, err = meter.Int64Counter(
 		"eshu_dp_workflow_claim_lease_lost_total",
-		metric.WithDescription("Background workflow claim heartbeat renewals that failed and canceled the active claim context, labeled by collector_kind, source_system, and outcome (fenced or heartbeat_error) (#12854)"),
+		metric.WithDescription("Background workflow claim heartbeat renewals that failed and canceled the active claim context, labeled by collector_kind, source_system, and outcome (fenced or heartbeat_error)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkflowClaimLeaseLost counter: %w", err)
@@ -7105,7 +7105,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.GraphWriteBackpressureEngaged, err = meter.Int64Counter(
 		"eshu_dp_graph_write_backpressure_engaged_total",
-		metric.WithDescription("Graph writes that blocked for an in-flight permit because the write path hit its concurrency ceiling, labeled by operation and gate (canonical or semantic) (issues #3560, #4448)"),
+		metric.WithDescription("Graph writes that blocked for an in-flight permit because the write path hit its concurrency ceiling, labeled by operation and gate (canonical or semantic)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register GraphWriteBackpressureEngaged counter: %w", err)
@@ -7113,7 +7113,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.GraphWriteBackpressureWaitDuration, err = meter.Float64Histogram(
 		"eshu_dp_graph_write_backpressure_wait_seconds",
-		metric.WithDescription("Time a graph write blocked waiting for an in-flight permit, labeled by operation and gate (canonical or semantic) (issues #3560, #4448)"),
+		metric.WithDescription("Time a graph write blocked waiting for an in-flight permit, labeled by operation and gate (canonical or semantic)"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(workflowClaimWaitBuckets...),
 	)
@@ -7124,7 +7124,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	repositoryCatalogRowBuckets := []float64{0, 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000}
 	inst.RepositoryCatalogLoadRows, err = meter.Int64Histogram(
 		"eshu_dp_repository_catalog_load_rows",
-		metric.WithDescription("Rows returned by one cross-scope repository catalog load (ListActiveRepositoryFacts), labeled by the calling reducer domain (#9567)"),
+		metric.WithDescription("Rows returned by one cross-scope repository catalog load (ListActiveRepositoryFacts), labeled by the calling reducer domain"),
 		metric.WithExplicitBucketBoundaries(repositoryCatalogRowBuckets...),
 	)
 	if err != nil {
@@ -7134,7 +7134,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	repositoryCatalogByteBuckets := []float64{1024, 10240, 102400, 1048576, 10485760, 52428800, 104857600, 268435456}
 	inst.RepositoryCatalogLoadBytes, err = meter.Int64Histogram(
 		"eshu_dp_repository_catalog_load_payload_bytes",
-		metric.WithDescription("Raw payload bytes scanned by one cross-scope repository catalog load (ListActiveRepositoryFacts), labeled by the calling reducer domain (#9567)"),
+		metric.WithDescription("Raw payload bytes scanned by one cross-scope repository catalog load (ListActiveRepositoryFacts), labeled by the calling reducer domain"),
 		metric.WithUnit("By"),
 		metric.WithExplicitBucketBoundaries(repositoryCatalogByteBuckets...),
 	)
@@ -7744,7 +7744,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 	if inst.CanonicalTerraformTracksStateSkipped, err = meter.Int64Counter(
 		"eshu_dp_canonical_terraform_tracks_state_skipped_total",
-		metric.WithDescription("TerraformStateResource rows skipped by canonical TRACKS_STATE edge emission, by closed reason (resolver_not_wired, blank_backend_uid, no_owner, ambiguous_owner, blank_backend_identity, transient_failure, unresolved_ownership) (#12220)"),
+		metric.WithDescription("TerraformStateResource rows skipped by canonical TRACKS_STATE edge emission, by closed reason (resolver_not_wired, blank_backend_uid, no_owner, ambiguous_owner, blank_backend_identity, transient_failure, unresolved_ownership)"),
 		metric.WithUnit("{row}"),
 	); err != nil {
 		return nil, fmt.Errorf("register CanonicalTerraformTracksStateSkipped counter: %w", err)
@@ -7754,14 +7754,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 	if inst.AdminReplayLedgerOutcomes, err = meter.Int64Counter(
 		"eshu_dp_admin_replay_ledger_outcomes_total",
-		metric.WithDescription("Admin replay-ledger claim outcomes across ledger-backed mutation routes, by closed operation and outcome (#11779, #11765)"),
+		metric.WithDescription("Admin replay-ledger claim outcomes across ledger-backed mutation routes, by closed operation and outcome"),
 		metric.WithUnit("{claim}"),
 	); err != nil {
 		return nil, fmt.Errorf("register AdminReplayLedgerOutcomes counter: %w", err)
 	}
 	if inst.AdminReplayLedgerStrandedInProgress, err = meter.Int64Gauge(
 		"eshu_dp_admin_replay_ledger_stranded_in_progress",
-		metric.WithDescription("Opportunistic count of expired in_progress admin_replay_requests rows observed on ledger claim (#11765)"),
+		metric.WithDescription("Opportunistic count of expired in_progress admin_replay_requests rows observed on ledger claim"),
 		metric.WithUnit("{row}"),
 	); err != nil {
 		return nil, fmt.Errorf("register AdminReplayLedgerStrandedInProgress gauge: %w", err)
@@ -7804,7 +7804,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 	if inst.IngestionSuccessorGuardDecisions, err = meter.Int64Counter(
 		"eshu_dp_ingestion_successor_guard_decisions_total",
-		metric.WithDescription("Destructive-successor guard decisions per commit (#8750), by kind (full, delta), "+
+		metric.WithDescription("Destructive-successor guard decisions per commit, by kind (full, delta), "+
 			"rule (trusted_deletion, no_prior, orphan_fallback, empty, collector_ratio, anchor_missing, file_union_bound, file_union_exact, write_once, non_carried_loader_failure, other) "+
 			"and outcome (stored, refused)"),
 	); err != nil {
@@ -7940,7 +7940,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.QueueDeadLetters, err = meter.Int64Counter(
 		"eshu_dp_queue_dead_letters_total",
-		metric.WithDescription("Work items a projector or reducer Fail path dead-lettered, labeled by queue and failure_class (#7386)"),
+		metric.WithDescription("Work items a projector or reducer Fail path dead-lettered, labeled by queue and failure_class"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register QueueDeadLetters counter: %w", err)
@@ -7948,7 +7948,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.SupersededGenerationFence, err = meter.Int64Counter(
 		"eshu_dp_superseded_generation_fence_total",
-		metric.WithDescription("Projector work stopped by a superseded-generation fence, labeled by failure_class: Ack and Heartbeat refusals and replay skips (#7130)"),
+		metric.WithDescription("Projector work stopped by a superseded-generation fence, labeled by failure_class: Ack and Heartbeat refusals and replay skips"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register SupersededGenerationFence counter: %w", err)
@@ -7956,7 +7956,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ProjectorZombieHeal, err = meter.Int64Counter(
 		"eshu_dp_projector_zombie_heal_total",
-		metric.WithDescription("Active-generation heal attempts after a zombie refusal, labeled by outcome (#7209)"),
+		metric.WithDescription("Active-generation heal attempts after a zombie refusal, labeled by outcome"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ProjectorZombieHeal counter: %w", err)
@@ -8083,7 +8083,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		metric.WithDescription("Per-(domain, partition_id) wall time for one ProcessPartitionOnce call "+
 			"(lease claim + selection + retract + write + mark_completed). "+
 			"Bounded dims: domain is the fixed domain set; partition_id is 0-based ≤ ESHU_SHARED_PROJECTION_PARTITION_COUNT. "+
-			"Primary long-pole signal for #3624: identifies which (domain, partition) pair dominates cycle latency."),
+			"Primary long-pole signal for: identifies which (domain, partition) pair dominates cycle latency."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(sharedProjectionProcessingBuckets...),
 	)
@@ -8277,7 +8277,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	batchClaimFunnelBuckets := []float64{1, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384}
 	inst.BatchClaimCandidates, err = meter.Int64Histogram(
 		"eshu_dp_reducer_batch_claim_candidates",
-		metric.WithDescription("Reducer batch-claim candidate rows entering the admission funnel per async snapshot (#10565, #12919)"),
+		metric.WithDescription("Reducer batch-claim candidate rows entering the admission funnel per async snapshot"),
 		metric.WithExplicitBucketBoundaries(batchClaimFunnelBuckets...),
 	)
 	if err != nil {
@@ -8285,7 +8285,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 	inst.BatchClaimRepresentatives, err = meter.Int64Histogram(
 		"eshu_dp_reducer_batch_claim_representatives",
-		metric.WithDescription("Reducer batch-claim conflict-key representatives admitted past the fence per async snapshot (#10565, #12919)"),
+		metric.WithDescription("Reducer batch-claim conflict-key representatives admitted past the fence per async snapshot"),
 		metric.WithExplicitBucketBoundaries(batchClaimFunnelBuckets...),
 	)
 	if err != nil {
@@ -8294,7 +8294,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	inst.BatchClaimDrops, err = meter.Int64Counter(
 		"eshu_dp_reducer_batch_claim_drops_total",
 		metric.WithDescription("Reducer batch-claim candidates dropped between the funnel stages per async snapshot, by closed reason "+
-			"(not_ready, not_representative, live_lease_fence; projector_drain, semantic_cap, over_limit, and lock_lost retained in closed set but not emitted) (#10565, #12919). "+
+			"(not_ready, not_representative, live_lease_fence; projector_drain, semantic_cap, over_limit, and lock_lost retained in closed set but not emitted). "+
 			"No repository label"),
 	)
 	if err != nil {
@@ -8303,7 +8303,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	inst.ReducerClaimLiveLeaseConflicts, err = meter.Int64Counter(
 		"eshu_dp_reducer_claim_live_lease_conflicts_total",
 		metric.WithDescription("Reducer claims deferred by a live lease conflict on the conflict key, by closed "+
-			"claim_mode (batch, single) and constraint (main, mirror) (#11081). "+
+			"claim_mode (batch, single) and constraint (main, mirror). "+
 			"No repository label"),
 	)
 	if err != nil {
@@ -8312,7 +8312,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	inst.ReservedSlotClaims, err = meter.Int64Counter(
 		"eshu_dp_reducer_batch_claim_reserved_slot_total",
 		metric.WithDescription("Reducer batch-claim reserved search-doc slot outcomes per claim, by closed outcome "+
-			"(reserved_used, fallback) (#10581). No repository label"),
+			"(reserved_used, fallback). No repository label"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ReservedSlotClaims counter: %w", err)
@@ -8370,7 +8370,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.DeployableUnitEdgeVerify, err = meter.Int64Counter(
 		"eshu_dp_deployable_unit_edge_verify_total",
-		metric.WithDescription("Total post-write verification verdicts of admitted CORRELATES_DEPLOYABLE_UNIT edges (#8283), by outcome=present|missing_target|missing_edge|probe_error"),
+		metric.WithDescription("Total post-write verification verdicts of admitted CORRELATES_DEPLOYABLE_UNIT edges, by outcome=present|missing_target|missing_edge|probe_error"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register DeployableUnitEdgeVerify counter: %w", err)
@@ -8415,7 +8415,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CodeCallEdgeSubmittedRows, err = meter.Int64Counter(
 		"eshu_dp_code_call_edge_submitted_rows_total",
-		metric.WithDescription("Total code-call edge rows a partition visit's write attempted, by domain (#10938)"),
+		metric.WithDescription("Total code-call edge rows a partition visit's write attempted, by domain"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CodeCallEdgeSubmittedRows counter: %w", err)
@@ -8423,7 +8423,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CodeCallEdgeMatchedRows, err = meter.Int64Counter(
 		"eshu_dp_code_call_edge_matched_rows_total",
-		metric.WithDescription("Total code-call rows whose MATCH bound and whose MERGE committed, by domain (#10938)"),
+		metric.WithDescription("Total code-call rows whose MATCH bound and whose MERGE committed, by domain"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CodeCallEdgeMatchedRows counter: %w", err)
@@ -8442,7 +8442,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ProducerManifestTagOutcomes, err = meter.Int64Counter(
 		"eshu_dp_producer_manifest_tag_outcomes_total",
-		metric.WithDescription("Code-call producer manifest rows by generation-tag outcome, labeled by kind (package|composer|gomod) and outcome (clean|null_tag|dangling_tag|unactivated_tag|manifest_less) (#7760)"),
+		metric.WithDescription("Code-call producer manifest rows by generation-tag outcome, labeled by kind (package|composer|gomod) and outcome (clean|null_tag|dangling_tag|unactivated_tag|manifest_less)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ProducerManifestTagOutcomes counter: %w", err)
@@ -8597,7 +8597,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	deferredBackfillFactCountBuckets := []float64{0, 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000}
 	inst.DeferredBackfillPartitionLoadFactCount, err = meter.Int64Histogram(
 		"eshu_dp_deferred_backfill_partition_load_fact_count",
-		metric.WithDescription("Facts loaded by each per-scope (scope_id, generation_id) deferred fact-load query task. Unattributed like its duration sibling; a long tail isolates the task whose payload size, not only wall time, dominates the pass (issue #5096)."),
+		metric.WithDescription("Facts loaded by each per-scope (scope_id, generation_id) deferred fact-load query task. Unattributed like its duration sibling; a long tail isolates the task whose payload size, not only wall time, dominates the pass."),
 		metric.WithUnit("{fact}"),
 		metric.WithExplicitBucketBoundaries(deferredBackfillFactCountBuckets...),
 	)
@@ -8607,7 +8607,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.DeferredBackfillPartitionsSkipped, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_partitions_skipped_total",
-		metric.WithDescription("Total deferred backfill partitions skipped by the partition memo gate: a matching-fingerprint memo row exists and the partition is not ArgoCD-bearing (issue #3624 Track 1 / B'). A rising skip count with a stable catalog is the operator-visible steady-state signal."),
+		metric.WithDescription("Total deferred backfill partitions skipped by the partition memo gate: a matching-fingerprint memo row exists and the partition is not ArgoCD-bearing. A rising skip count with a stable catalog is the operator-visible steady-state signal."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register DeferredBackfillPartitionsSkipped counter: %w", err)
@@ -8615,7 +8615,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.DeferredBackfillPartitionsLoaded, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_partitions_loaded_total",
-		metric.WithDescription("Total deferred backfill partitions loaded despite a partition memo lookup, labeled by reason=memo_miss (no memo row, or the catalog fingerprint changed). ArgoCD-bearing partitions are excluded from the memo on the write side, so they surface here as memo_miss reloads (issue #3624 Track 1 / B')."),
+		metric.WithDescription("Total deferred backfill partitions loaded despite a partition memo lookup, labeled by reason=memo_miss (no memo row, or the catalog fingerprint changed). ArgoCD-bearing partitions are excluded from the memo on the write side, so they surface here as memo_miss reloads."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register DeferredBackfillPartitionsLoaded counter: %w", err)
@@ -8623,7 +8623,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.DeferredBackfillPartitionsParked, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_partitions_parked_total",
-		metric.WithDescription("Total deferred backfill partitions parked because their own fact load breached the fact-load budget, labeled by reason=fact_load_budget_exceeded (issue #11536). A parked partition contributes no facts and receives no readiness or memo publication this pass while its healthy siblings commit normally; the deferred_backfill_partition_parked log names the scope. Sustained non-zero means a partition outgrew its per-partition load budget or its 120s statement timeout."),
+		metric.WithDescription("Total deferred backfill partitions parked because their own fact load breached the fact-load budget, labeled by reason=fact_load_budget_exceeded. A parked partition contributes no facts and receives no readiness or memo publication this pass while its healthy siblings commit normally; the deferred_backfill_partition_parked log names the scope. Sustained non-zero means a partition outgrew its per-partition load budget or its 120s statement timeout."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register DeferredBackfillPartitionsParked counter: %w", err)
@@ -8649,7 +8649,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.DeferredBackfillFanInSkipped, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_fanin_skipped_total",
-		metric.WithDescription("Total partitions the fan-in did not publish, labeled by reason: generation_advanced_since_batch when the under-lock re-read disagrees with the batch, generation_advanced_since_snapshot when the fact-load snapshot does, and unchanged_since_memo when the whole pass did not change the partition's evidence, its scope is still on that generation, and its readiness row already exists (#8082). A generation that advances after that unlocked check can still land in unchanged_since_memo; one that advances before it keeps generation_advanced_since_batch. Sustained non-zero for the two generation reasons means ingestion is outrunning the maintenance pass; unchanged_since_memo is the normal steady state."),
+		metric.WithDescription("Total partitions the fan-in did not publish, labeled by reason: generation_advanced_since_batch when the under-lock re-read disagrees with the batch, generation_advanced_since_snapshot when the fact-load snapshot does, and unchanged_since_memo when the whole pass did not change the partition's evidence, its scope is still on that generation, and its readiness row already exists. A generation that advances after that unlocked check can still land in unchanged_since_memo; one that advances before it keeps generation_advanced_since_batch. Sustained non-zero for the two generation reasons means ingestion is outrunning the maintenance pass; unchanged_since_memo is the normal steady state."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register DeferredBackfillFanInSkipped counter: %w", err)
@@ -8673,7 +8673,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.ReopenSkippedByPartitionMemo, err = meter.Int64Counter(
 		"eshu_dp_reopen_skipped_by_partition_memo_total",
-		metric.WithDescription("Total succeeded deployment_mapping/code_import_repo_edge reducer work items whose reopen was skipped because their partition's backward evidence is already committed under the current catalog fingerprint (issue #4770), labeled by domain and reason=catalog_unchanged."),
+		metric.WithDescription("Total succeeded deployment_mapping/code_import_repo_edge reducer work items whose reopen was skipped because their partition's backward evidence is already committed under the current catalog fingerprint, labeled by domain and reason=catalog_unchanged."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ReopenSkippedByPartitionMemo counter: %w", err)
@@ -8681,7 +8681,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.MaintenanceReopenParkedByBreaker, err = meter.Int64Counter(
 		"eshu_dp_maintenance_reopen_parked_by_breaker_total",
-		metric.WithDescription("Total succeeded deployment_mapping/code_import_repo_edge reducer work items the periodic maintenance pass deferred into the durable owed set because the bounded reopen wave had no budget left that pass (#11728), labeled by domain."),
+		metric.WithDescription("Total succeeded deployment_mapping/code_import_repo_edge reducer work items the periodic maintenance pass deferred into the durable owed set because the bounded reopen wave had no budget left that pass, labeled by domain."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register MaintenanceReopenParkedByBreaker counter: %w", err)
@@ -8697,7 +8697,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CorrelationReopenSkipped, err = meter.Int64Counter(
 		"eshu_dp_correlation_reopen_skipped_total",
-		metric.WithDescription("Total succeeded correlation reducer work items the deferred-maintenance reopen left succeeded because their recorded input fingerprint matches their current resolved input (#8283, #10878), labeled by domain and reason=input_unchanged."),
+		metric.WithDescription("Total succeeded correlation reducer work items the deferred-maintenance reopen left succeeded because their recorded input fingerprint matches their current resolved input, labeled by domain and reason=input_unchanged."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CorrelationReopenSkipped counter: %w", err)
@@ -8705,7 +8705,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.AWSDriftIncrementalChangedKeys, err = meter.Int64Counter(
 		"eshu_dp_aws_drift_incremental_changed_keys_total",
-		metric.WithDescription("Total ARN keys one aws_cloud_runtime_drift run classified, labeled by mode=delta|full (#10878 AC6)."),
+		metric.WithDescription("Total ARN keys one aws_cloud_runtime_drift run classified, labeled by mode=delta|full."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register AWSDriftIncrementalChangedKeys counter: %w", err)
@@ -8713,7 +8713,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.AWSDriftIncrementalSkipped, err = meter.Int64Counter(
 		"eshu_dp_aws_drift_incremental_skipped_total",
-		metric.WithDescription("Total aws_cloud_runtime_drift runs that re-derived nothing because the ARN snapshot matched the last success, labeled by reason=input_unchanged (#10878 AC6)."),
+		metric.WithDescription("Total aws_cloud_runtime_drift runs that re-derived nothing because the ARN snapshot matched the last success, labeled by reason=input_unchanged."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register AWSDriftIncrementalSkipped counter: %w", err)
@@ -8721,7 +8721,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.AWSDriftIncrementalFallbackFull, err = meter.Int64Counter(
 		"eshu_dp_aws_drift_incremental_fallback_full_total",
-		metric.WithDescription("Total aws_cloud_runtime_drift runs that re-derived the whole generation because the change signal was unreadable, labeled by the closed fallback reason (#10878 AC6)."),
+		metric.WithDescription("Total aws_cloud_runtime_drift runs that re-derived the whole generation because the change signal was unreadable, labeled by the closed fallback reason."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register AWSDriftIncrementalFallbackFull counter: %w", err)
@@ -8729,7 +8729,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.AWSDriftIncrementalAuditCorrections, err = meter.Int64Counter(
 		"eshu_dp_aws_drift_incremental_audit_corrections_total",
-		metric.WithDescription("Total admitted candidates a daily aws_cloud_runtime_drift audit found the delta run missed: full-minus-delta on correlation keys (#10878 AC3)."),
+		metric.WithDescription("Total admitted candidates a daily aws_cloud_runtime_drift audit found the delta run missed: full-minus-delta on correlation keys."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register AWSDriftIncrementalAuditCorrections counter: %w", err)
@@ -8737,7 +8737,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.AWSDriftIncrementalAudits, err = meter.Int64Counter(
 		"eshu_dp_aws_drift_incremental_audits_total",
-		metric.WithDescription("Total daily aws_cloud_runtime_drift audit_due reconstructions, labeled by the closed outcome clean, correcting, or failed (#11032)."),
+		metric.WithDescription("Total daily aws_cloud_runtime_drift audit_due reconstructions, labeled by the closed outcome clean, correcting, or failed."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register AWSDriftIncrementalAudits counter: %w", err)
@@ -8938,7 +8938,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	dispatchLeaseBuckets := []float64{1, 2.5, 5, 10, 30, 60, 120, 180, 300, 600}
 	inst.WorkflowClaimDispatchLeaseRemaining, err = meter.Float64Histogram(
 		"eshu_dp_workflow_claim_dispatch_lease_remaining_seconds",
-		metric.WithDescription("Granted lease seconds remaining when a claimed-service run dispatches its satellite, labeled by collector_kind and source_system. Values near zero precede fail-closed deadline expiry (eshu-hq/eshu#9205)."),
+		metric.WithDescription("Granted lease seconds remaining when a claimed-service run dispatches its satellite, labeled by collector_kind and source_system. Values near zero precede fail-closed deadline expiry."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(dispatchLeaseBuckets...),
 	)
@@ -10754,25 +10754,25 @@ func registerVulnerabilitySourceStateInstruments(meter metric.Meter, inst *Instr
 	var err error
 	if inst.VulnerabilitySourceStateStaleWritesSkipped, err = meter.Int64Counter(
 		"eshu_dp_vulnerability_source_state_stale_writes_skipped_total",
-		metric.WithDescription("Vulnerability source-state writes the monotonic upsert skipped because a newer claim attempt already owns the row, by status (freshness_state) and result (terminal_status) (#9420)"),
+		metric.WithDescription("Vulnerability source-state writes the monotonic upsert skipped because a newer claim attempt already owns the row, by status (freshness_state) and result (terminal_status)"),
 	); err != nil {
 		return fmt.Errorf("register VulnerabilitySourceStateStaleWritesSkipped counter: %w", err)
 	}
 	if inst.VulnerabilitySourceStateWriteFailures, err = meter.Int64Counter(
 		"eshu_dp_vulnerability_source_state_write_failures_total",
-		metric.WithDescription("Vulnerability source-state writes that failed in the store, by status (freshness_state) and result (terminal_status) (#9420)"),
+		metric.WithDescription("Vulnerability source-state writes that failed in the store, by status (freshness_state) and result (terminal_status)"),
 	); err != nil {
 		return fmt.Errorf("register VulnerabilitySourceStateWriteFailures counter: %w", err)
 	}
 	if inst.VulnerabilitySourceStateLastSuccessClamped, err = meter.Int64Counter(
 		"eshu_dp_vulnerability_source_state_last_success_clamped_total",
-		metric.WithDescription("Vulnerability source-state success rows whose extension-reported observed time was later than the host's processing time and was recorded as the processing time, by source (#10008)"),
+		metric.WithDescription("Vulnerability source-state success rows whose extension-reported observed time was later than the host's processing time and was recorded as the processing time, by source"),
 	); err != nil {
 		return fmt.Errorf("register VulnerabilitySourceStateLastSuccessClamped counter: %w", err)
 	}
 	if inst.VulnerabilitySourceStateRefusedCommits, err = meter.Int64Counter(
 		"eshu_dp_vulnerability_source_state_refused_commits_total",
-		metric.WithDescription("Claims whose generation the committer refused, so the source keeps its last success, by source (#10037)"),
+		metric.WithDescription("Claims whose generation the committer refused, so the source keeps its last success, by source"),
 	); err != nil {
 		return fmt.Errorf("register VulnerabilitySourceStateRefusedCommits counter: %w", err)
 	}
@@ -10785,7 +10785,7 @@ func registerClaimCommitObserverInstruments(meter metric.Meter, inst *Instrument
 	var err error
 	if inst.WorkflowClaimCommitObserverFailures, err = meter.Int64Counter(
 		"eshu_dp_workflow_claim_commit_observer_failures_total",
-		metric.WithDescription("ClaimedService post-commit observer hook errors after a durable commit or unchanged resolution; non-fatal to the claim, labeled by collector_kind and source_system (#9420)"),
+		metric.WithDescription("ClaimedService post-commit observer hook errors after a durable commit or unchanged resolution; non-fatal to the claim, labeled by collector_kind and source_system"),
 	); err != nil {
 		return fmt.Errorf("register WorkflowClaimCommitObserverFailures counter: %w", err)
 	}

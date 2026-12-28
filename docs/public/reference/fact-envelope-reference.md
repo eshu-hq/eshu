@@ -250,7 +250,7 @@ emits no fact. The S3 scanner derives it from the same transient
 key policy with `GetKeyPolicy` (one bounded control-plane read per key policy
 name). It emits no graph edge from the collector; the reducer consumes it as the
 resource-policy source for conservative CAN_PERFORM projection under issue
-#1134.
+.
 
 Conditioned `aws_iam_permission` and `aws_resource_policy_permission` facts
 include the normalized condition key/operator summary in their stable identity
@@ -267,8 +267,8 @@ per-volume block-device metadata, and tenancy / Nitro-enclave state. It NEVER
 carries the user-data content (which can embed secrets), instance console output,
 environment variables, or any other instance payload, and it emits no graph
 edges and no `aws_resource` inventory fact for the instance. Reducers own the
-USES_PROFILE join to the IAM instance profile (#1146), the block-device KMS
-posture projection (#1304), and the derived internet-exposed flag (#1135).
+USES_PROFILE join to the IAM instance profile, the block-device KMS
+posture projection, and the derived internet-exposed flag.
 Per-volume encryption is not reported by DescribeInstances, so each block
 device's `encrypted` stays unset (`null`) here. The EC2 scanner separately emits
 metadata-only `aws_ec2_volume` resource facts and volume-to-KMS relationship

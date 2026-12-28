@@ -19,7 +19,7 @@ func registerCrossScopeCompletionSuppressedInstruments(meter metric.Meter, inst 
 	var err error
 	if inst.CrossScopeCompletionSuppressed, err = meter.Int64Counter(
 		"eshu_dp_cross_scope_completion_suppressed_total",
-		metric.WithDescription("Producer passes whose acknowledgement adds no cross-scope completion event because the pass changed nothing a consumer reads, by producer domain (#10972)"),
+		metric.WithDescription("Producer passes whose acknowledgement adds no cross-scope completion event because the pass changed nothing a consumer reads, by producer domain"),
 	); err != nil {
 		return fmt.Errorf("register CrossScopeCompletionSuppressed counter: %w", err)
 	}

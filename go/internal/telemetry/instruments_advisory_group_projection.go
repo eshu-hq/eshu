@@ -205,7 +205,7 @@ func registerAdvisoryGroupProjectionInstruments(meter metric.Meter, inst *Instru
 	}
 	if inst.AdvisoryGroupProjectionFirstClaimLag, err = meter.Float64Histogram(
 		"eshu_dp_advisory_group_projection_first_claim_lag_seconds",
-		metric.WithDescription("Seconds from the advisory-group projection repair-cycle start (COALESCE(reopened_at, created_at)) to the claim that produced the watermark-wait verdict (#11075). The pre-claim half of the wait split: queue residency before the handler ever evaluated the row. On retries this measures the latest claim (ClaimedAt is last_attempt_at, overwritten per claim), not the first."),
+		metric.WithDescription("Seconds from the advisory-group projection repair-cycle start (COALESCE(reopened_at, created_at)) to the claim that produced the watermark-wait verdict. The pre-claim half of the wait split: queue residency before the handler ever evaluated the row. On retries this measures the latest claim (ClaimedAt is last_attempt_at, overwritten per claim), not the first."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(advisoryGroupWatermarkWaitBuckets...),
 	); err != nil {
@@ -213,7 +213,7 @@ func registerAdvisoryGroupProjectionInstruments(meter metric.Meter, inst *Instru
 	}
 	if inst.AdvisoryGroupProjectionPostClaimDeferral, err = meter.Float64Histogram(
 		"eshu_dp_advisory_group_projection_post_claim_deferral_seconds",
-		metric.WithDescription("Seconds from the first winners-watermark deferral of the current repair cycle to the verdict (#11075). Zero on a first deferral; in steady state past 1800 s the verdict flips to stale. While a bounded full winners resweep is running (#12030), the stale bound measures from max(first_deferral, sweep.UpdatedAt) and during post-sweep drain from last_full_completed_at, so this histogram alone no longer decides stale."),
+		metric.WithDescription("Seconds from the first winners-watermark deferral of the current repair cycle to the verdict. Zero on a first deferral; in steady state past 1800 s the verdict flips to stale. While a bounded full winners resweep is running, the stale bound measures from max(first_deferral, sweep.UpdatedAt) and during post-sweep drain from last_full_completed_at, so this histogram alone no longer decides stale."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(advisoryGroupWatermarkWaitBuckets...),
 	); err != nil {
@@ -221,7 +221,7 @@ func registerAdvisoryGroupProjectionInstruments(meter metric.Meter, inst *Instru
 	}
 	if inst.AdvisoryGroupProjectionWatermarkAge, err = meter.Float64Histogram(
 		"eshu_dp_advisory_group_projection_watermark_age_seconds",
-		metric.WithDescription("Seconds from the canonical winners watermark the verdict read to the verdict time (#11075). A maintainer stall reads as age growing past 1800 s; a slow-but-advancing maintainer reads as a small age with a positive gap."),
+		metric.WithDescription("Seconds from the canonical winners watermark the verdict read to the verdict time. A maintainer stall reads as age growing past 1800 s; a slow-but-advancing maintainer reads as a small age with a positive gap."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(advisoryGroupWatermarkWaitBuckets...),
 	); err != nil {
@@ -229,7 +229,7 @@ func registerAdvisoryGroupProjectionInstruments(meter metric.Meter, inst *Instru
 	}
 	if inst.AdvisoryGroupProjectionWatermarkGap, err = meter.Float64Histogram(
 		"eshu_dp_advisory_group_projection_watermark_gap_seconds",
-		metric.WithDescription("Seconds the canonical winners watermark still trails the repair-cycle bound at the verdict (#11075): the per-row E-R the watermark must close before the intent reconciles."),
+		metric.WithDescription("Seconds the canonical winners watermark still trails the repair-cycle bound at the verdict: the per-row E-R the watermark must close before the intent reconciles."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(advisoryGroupWatermarkWaitBuckets...),
 	); err != nil {
@@ -237,19 +237,19 @@ func registerAdvisoryGroupProjectionInstruments(meter metric.Meter, inst *Instru
 	}
 	if inst.AdvisoryGroupProjectionWatermarkWaits, err = meter.Int64Counter(
 		"eshu_dp_advisory_group_projection_watermark_waits_total",
-		metric.WithDescription("Advisory-group projection winners-watermark wait verdicts (#11075), by failure class (advisory_group_winners_watermark_not_ready or advisory_group_winners_watermark_stale), attempt bucket (1, 2, 3plus), and closed advisory origin (nvd, ghsa, other; #11080). Born-stale churn reads as attempt-1 stale verdicts; a healthy regime reads as not_ready only."),
+		metric.WithDescription("Advisory-group projection winners-watermark wait verdicts, by failure class (advisory_group_winners_watermark_not_ready or advisory_group_winners_watermark_stale), attempt bucket (1, 2, 3plus), and closed advisory origin (nvd, ghsa, other). Born-stale churn reads as attempt-1 stale verdicts; a healthy regime reads as not_ready only."),
 	); err != nil {
 		return fmt.Errorf("register AdvisoryGroupProjectionWatermarkWaits counter: %w", err)
 	}
 	if inst.AdvisoryGroupProjectionWatermarkMarkerLoss, err = meter.Int64Counter(
 		"eshu_dp_advisory_group_projection_watermark_deferral_marker_missing_total",
-		metric.WithDescription("Advisory-group projection winners-watermark wait verdicts whose prior failure class was a watermark-wait class but whose same-cycle first-deferral marker was missing, unparsable, or future-dated (#11089), by prior failure class and reason. The stale clock restarted at that evaluation; a non-zero rate means deferral markers are being lost between verdicts. Genuine first deferrals, healthy markers, and prior-cycle markers are not counted."),
+		metric.WithDescription("Advisory-group projection winners-watermark wait verdicts whose prior failure class was a watermark-wait class but whose same-cycle first-deferral marker was missing, unparsable, or future-dated, by prior failure class and reason. The stale clock restarted at that evaluation; a non-zero rate means deferral markers are being lost between verdicts. Genuine first deferrals, healthy markers, and prior-cycle markers are not counted."),
 	); err != nil {
 		return fmt.Errorf("register AdvisoryGroupProjectionWatermarkMarkerLoss counter: %w", err)
 	}
 	if inst.AdvisoryGroupProjectionWatermarkSweepHolds, err = meter.Int64Counter(
 		"eshu_dp_advisory_group_projection_watermark_sweep_holds_total",
-		metric.WithDescription("Advisory-group projection winners-watermark wait verdicts evaluated under a bounded full winners sweep (#12030), by closed hold_state (active_sweep, stalled_sweep, post_sweep_drain). Steady-state deferrals with no active or recent full sweep are not counted."),
+		metric.WithDescription("Advisory-group projection winners-watermark wait verdicts evaluated under a bounded full winners sweep, by closed hold_state (active_sweep, stalled_sweep, post_sweep_drain). Steady-state deferrals with no active or recent full sweep are not counted."),
 	); err != nil {
 		return fmt.Errorf("register AdvisoryGroupProjectionWatermarkSweepHolds counter: %w", err)
 	}
@@ -411,19 +411,19 @@ func registerAdvisoryCatalogRollupInstruments(meter metric.Meter, inst *Instrume
 	var err error
 	if inst.AdvisoryCatalogReadRoute, err = meter.Int64Counter(
 		"eshu_dp_advisory_catalog_read_route_total",
-		metric.WithDescription("Advisory catalog read requests by route (rollup, live_fallback, live_forced) (#11492)"),
+		metric.WithDescription("Advisory catalog read requests by route (rollup, live_fallback, live_forced)"),
 	); err != nil {
 		return fmt.Errorf("register AdvisoryCatalogReadRoute counter: %w", err)
 	}
 	if inst.AdvisoryCatalogRollupRuns, err = meter.Int64Counter(
 		"eshu_dp_advisory_catalog_rollup_runs_total",
-		metric.WithDescription("Advisory catalog rollup maintainer executions by phase (backfill, dirty_drain, full_sweep) and outcome (succeeded, skipped, failed) (#11492)"),
+		metric.WithDescription("Advisory catalog rollup maintainer executions by phase (backfill, dirty_drain, full_sweep) and outcome (succeeded, skipped, failed)"),
 	); err != nil {
 		return fmt.Errorf("register AdvisoryCatalogRollupRuns counter: %w", err)
 	}
 	if inst.AdvisoryCatalogRollupDuration, err = meter.Float64Histogram(
 		"eshu_dp_advisory_catalog_rollup_duration_seconds",
-		metric.WithDescription("Wall-clock duration of one advisory catalog rollup maintainer pass by phase (#11492)"),
+		metric.WithDescription("Wall-clock duration of one advisory catalog rollup maintainer pass by phase"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(advisoryCatalogRollupDurationBuckets...),
 	); err != nil {
@@ -431,25 +431,25 @@ func registerAdvisoryCatalogRollupInstruments(meter metric.Meter, inst *Instrume
 	}
 	if inst.AdvisoryCatalogRollupKeysRecomputed, err = meter.Int64Counter(
 		"eshu_dp_advisory_catalog_rollup_keys_recomputed_total",
-		metric.WithDescription("Canonical advisory keys recomputed by the advisory catalog rollup maintainer by phase (#11492)"),
+		metric.WithDescription("Canonical advisory keys recomputed by the advisory catalog rollup maintainer by phase"),
 	); err != nil {
 		return fmt.Errorf("register AdvisoryCatalogRollupKeysRecomputed counter: %w", err)
 	}
 	if inst.AdvisoryCatalogRollupDirtyRowsDrained, err = meter.Int64Counter(
 		"eshu_dp_advisory_catalog_rollup_dirty_rows_drained_total",
-		metric.WithDescription("Dirty-scope queue rows drained by the advisory catalog rollup maintainer (#11492)"),
+		metric.WithDescription("Dirty-scope queue rows drained by the advisory catalog rollup maintainer"),
 	); err != nil {
 		return fmt.Errorf("register AdvisoryCatalogRollupDirtyRowsDrained counter: %w", err)
 	}
 	if inst.AdvisoryCatalogRollupDirtyQueueDepth, err = meter.Int64Gauge(
 		"eshu_dp_advisory_catalog_rollup_dirty_queue_depth",
-		metric.WithDescription("Pending rows in advisory_catalog_dirty_scopes after the last maintainer observation (#11492)"),
+		metric.WithDescription("Pending rows in advisory_catalog_dirty_scopes after the last maintainer observation"),
 	); err != nil {
 		return fmt.Errorf("register AdvisoryCatalogRollupDirtyQueueDepth gauge: %w", err)
 	}
 	if inst.AdvisoryCatalogRollupBackfillComplete, err = meter.Int64Gauge(
 		"eshu_dp_advisory_catalog_rollup_backfill_complete",
-		metric.WithDescription("1 when advisory_catalog_rollup_state.backfill_complete is TRUE for the current contract version, 0 otherwise (#11492)"),
+		metric.WithDescription("1 when advisory_catalog_rollup_state.backfill_complete is TRUE for the current contract version, 0 otherwise"),
 	); err != nil {
 		return fmt.Errorf("register AdvisoryCatalogRollupBackfillComplete gauge: %w", err)
 	}

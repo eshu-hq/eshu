@@ -104,7 +104,7 @@ func registerSupplyChainImpactWinnersInstruments(meter metric.Meter, inst *Instr
 	}
 	if inst.SupplyChainImpactStaleCopyRepairs, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_stale_copy_repairs_total",
-		metric.WithDescription("Retraction-state flips a pass wrote against its stored baseline, by transition (active_to_retracted, retracted_to_active), the originating scope's own first-derivation flip included. It does not say how many stale copies remain: a stale active copy can outrank a retracted copy in the default findings view until its scope re-derives, and that remaining count is not measured (#10765)."),
+		metric.WithDescription("Retraction-state flips a pass wrote against its stored baseline, by transition (active_to_retracted, retracted_to_active), the originating scope's own first-derivation flip included. It does not say how many stale copies remain: a stale active copy can outrank a retracted copy in the default findings view until its scope re-derives, and that remaining count is not measured."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactStaleCopyRepairs counter: %w", err)
 	}
@@ -156,7 +156,7 @@ func registerSupplyChainImpactAttachmentWait(meter metric.Meter, inst *Instrumen
 			"sbom_attestation_attachment work, by reducer domain and outcome "+
 			"(deferred_in_flight/producer_failed/bound_exceeded): whether an impact pass deferred without "+
 			"spending an attempt because its own attachment work was in flight, or ran without an attachment "+
-			"that dead-lettered or failed, or that showed no sign of life past the bound (#11105)"),
+			"that dead-lettered or failed, or that showed no sign of life past the bound"),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactAttachmentWait counter: %w", err)
 	}

@@ -67,19 +67,19 @@ func registerSupplyChainGraphInstruments(meter metric.Meter, inst *Instruments) 
 	var err error
 	if inst.SupplyChainGraphWrites, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_graph_writes_total",
-		metric.WithDescription("Supply-chain graph projection outcomes by family (sbom_attestation_graph, cicd_graph, security_alert_graph, advisory_group_impact) and outcome (edges_desired, ambiguous_skipped, undecodable_skipped, unresolved_skipped, nodes_created, nodes_deleted, edges_created, edges_deleted, fence_rejected, failed) (#12258, #12769)"),
+		metric.WithDescription("Supply-chain graph projection outcomes by family (sbom_attestation_graph, cicd_graph, security_alert_graph, advisory_group_impact) and outcome (edges_desired, ambiguous_skipped, undecodable_skipped, unresolved_skipped, nodes_created, nodes_deleted, edges_created, edges_deleted, fence_rejected, failed)"),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainGraphWrites counter: %w", err)
 	}
 	if inst.GraphBridgeWrites, err = meter.Int64Counter(
 		"eshu_dp_graph_bridge_writes_total",
-		metric.WithDescription("#12263/#12857 graph bridge projection outcomes by family (work_item_graph, incident_work_item_tracking, documentation_document_graph, incident_security_finding) and outcome (edges_desired, ambiguous_skipped, undecodable_skipped, unresolved_skipped, nodes_created, nodes_deleted, edges_created, edges_deleted, fence_rejected, failed, exact, derived, unlinked)"),
+		metric.WithDescription("/ graph bridge projection outcomes by family (work_item_graph, incident_work_item_tracking, documentation_document_graph, incident_security_finding) and outcome (edges_desired, ambiguous_skipped, undecodable_skipped, unresolved_skipped, nodes_created, nodes_deleted, edges_created, edges_deleted, fence_rejected, failed, exact, derived, unlinked)"),
 	); err != nil {
 		return fmt.Errorf("register GraphBridgeWrites counter: %w", err)
 	}
 	if inst.ServiceStorySectionWithheld, err = meter.Int64Counter(
 		"eshu_dp_service_story_section_withheld_total",
-		metric.WithDescription("Bounded service-story sections withheld for scoped callers by family (cloud_resources, vault_access_paths) and reason (uncorrelated_cloud_resources_withheld_for_scoped_token, vault_access_paths_require_unscoped_or_scope_grant) (#12264)"),
+		metric.WithDescription("Bounded service-story sections withheld for scoped callers by family (cloud_resources, vault_access_paths) and reason (uncorrelated_cloud_resources_withheld_for_scoped_token, vault_access_paths_require_unscoped_or_scope_grant)"),
 	); err != nil {
 		return fmt.Errorf("register ServiceStorySectionWithheld counter: %w", err)
 	}

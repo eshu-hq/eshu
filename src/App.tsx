@@ -174,7 +174,7 @@ export function App(): React.JSX.Element {
           >
             <div className="principles-head">
               <span className="section-kicker">Engineering guarantees</span>
-              <h2 id="principles-title">Built for proof, not hype</h2>
+              <h2 id="principles-title">How Eshu stays honest</h2>
             </div>
 
             <div className="principles-editorial">

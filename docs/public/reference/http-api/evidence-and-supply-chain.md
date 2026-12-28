@@ -23,7 +23,7 @@ pointers instead of embedding every Postgres evidence row.
   The response never exposes the raw scope identifier through these fields.
 - `artifacts[].source_location` records `repo_id`, `repo_name`, `path`, and
   line range when the extractor emitted line data.
-- `artifacts[].ref_value` and `artifacts[].ref_pinned` (issue #5372, GitHub
+- `artifacts[].ref_value` and `artifacts[].ref_pinned` (GitHub
   Actions artifacts only): the raw `@ref` an action or reusable workflow
   step pins to, and whether that ref is a full-length commit SHA (the only
   ref shape that is immutable). Both fields are omitted together when the
@@ -104,7 +104,7 @@ packet, preserves distinct line ranges and reasons for the same file, and
 returns `coverage.truncated` when the caller should request another packet.
 It reads the Postgres content store and does not traverse the graph.
 
-Each hydrated citation carries the unified evidence contract (issue #3489): a
+Each hydrated citation carries the unified evidence contract: a
 `confidence` score (carried through from the handle's optional `confidence`), a
 byte-level citation (`start_line`/`end_line` plus `byte_offset`/`byte_length`
 into the source content, with `content_hash` and `commit_sha` pinning the cited
@@ -117,7 +117,7 @@ and documentation evidence all describe proof the same way.
 
 `GET /api/v0/evidence/bundle`
 
-Composes and returns a share-safe `evidence_bundle.v1` artifact (issue #4045)
+Composes and returns a share-safe `evidence_bundle.v1` artifact
 from the same status providers backing `GET /api/v0/status/index`, `GET
 /api/v0/status/pipeline`, and `GET /api/v0/status/collectors`, so the console
 and `eshu evidence bundle export --live` link to or generate the identical
@@ -155,13 +155,13 @@ families stay visible as `unsupported_claim_type`.
 
 `GET /api/v0/documentation/findings` accepts finding, source, document,
 status, truth, freshness, scope, generation, repository, time, limit, and cursor
-filters. Defaults bind to active generations; [generation labels](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/documentation-updater-actuator-contract.md#generation-binding) explain historical and empty reads.
+filters. Defaults bind to active generations; generation labels explain historical and empty reads.
 
 `GET /api/v0/documentation/facts` accepts source, document, section, repository,
 target, service, scope, generation, search, updated time, limit, and cursor
 filters, and returns `facts`, `count`, `limit`, `truncated`, `missing_evidence`,
 `states`, `generation_binding`, and `next_cursor` on a truncated page. Without
-`generation_id` it reads the active generation ([generation binding](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/documentation-updater-actuator-contract.md#generation-binding)).
+`generation_id` it reads the active generation (generation binding).
 The optional `fact_kind` filter accepts the canonical
 `semantic.documentation_observation` kind plus `semantic_observation` and
 `documentation_observation` aliases. These rows remain provenance-only semantic
@@ -184,7 +184,7 @@ cannot, and a finding can be fresh yet denied. The field is omitted when the
 source asserted no bounded ACL claim (absence means "no ACL claim").
 
 Each finding and packet also carries a bounded `access_disposition` enforced
-from `source_acl_state` and the per-caller read decision (#2164):
+from `source_acl_state` and the per-caller read decision:
 
 | Disposition | Behavior |
 | --- | --- |
@@ -197,7 +197,7 @@ from `source_acl_state` and the per-caller read decision (#2164):
 A reader can therefore distinguish "no evidence" from "evidence exists but is
 denied, partial, or stale." Withholding is fail-closed: a denied or partial
 source never has its content or excerpt returned. The disclosure is a distinct
-axis from the freshness/truth taxonomy (#2138): `freshness_state`, `truth_level`,
+axis from the freshness/truth taxonomy: `freshness_state`, `truth_level`,
 `missing_evidence`, `unsupported_reason`, and the other truth labels are
 preserved on a withheld row and never collapsed into the permission error.
 
@@ -442,7 +442,7 @@ alone.
 
 ## Codeowners Ownership
 
-`GET /api/v0/codeowners/ownership` (issue #5419 Phase 4) is a bounded,
+`GET /api/v0/codeowners/ownership` is a bounded,
 repository-anchored read over the Phase 3 `DECLARES_CODEOWNER` graph edges
 (`Repository -[:DECLARES_CODEOWNER]-> CodeownerTeam`, one edge per CODEOWNERS
 rule pattern and owner pair), plus an `effective_owner` resolved by
@@ -755,7 +755,7 @@ evidence, workload/service/environment anchors, priority metadata, and missing
 evidence separate. Priority is an explainable triage score only. A `critical`
 or `high` priority bucket never turns missing version, package, SBOM, image,
 deployment, or workload evidence into `affected_exact` or `affected_derived`
-truth. The additive `exploited_tier` (item 4.5, #9882) ranks exploited-ness
+truth. The additive `exploited_tier` (item 4.5) ranks exploited-ness
 alongside the score and obeys the same rule: even `kev` never promotes missing
 evidence to exact truth.
 
@@ -815,11 +815,11 @@ preserve audit signal. Every finding row carries a `suppression` block (always p
 callers can explain why a finding is hidden or why a related suppression did not apply. Provider dismissals are evidence: the reducer surfaces them as
 `provider_dismissed` without removing the finding from the default view. `advisory_retracted` is set by the reducer alone, when the newest copy of every source record of the CVE is an NVD
 `Rejected` record or an OSV withdrawn record, and a live source keeps the finding active, except that on an OS package finding only records that list the package and join this host count, so a live record for another package, one with no package fact, or one whose fact has no installed package, SBOM path or consuming repository behind it does not; one record may arrive as several copies in several scopes and only the newest copy per (source, advisory id) counts, so an older active copy does not block a newer withdrawn or rejected copy's retraction; the reason and any `replaced_by` CVE ids ride in
-`provenance.advisory_retraction`. After the reducer commits a pass that changed or retracted a finding, it reopens every other scope that holds an active copy of the same CVE (including the operator suppression scope), so those copies re-derive and the retraction, or its reversal, reaches each copy once that holder's next pass runs, instead of waiting for the scope's own cadence; a restored record returns each copy to its state before the retraction. A retracted finding keeps the priority it computed from its remaining evidence: the reducer does not zero or cap `priority_score` or `priority_bucket`, so sorting and paging do not change, and a retracted finding earns no CVSS contribution because a retracted record lends no severity, on the package and the product (CPE) path alike, so a product-keyed finding whose every record, after newest-copy reduction, is rejected or withdrawn reports `cvss_score` 0 and scores from its remaining evidence (eshu-hq/eshu#10764). Its priority output says it was retracted: `priority_reason_codes` includes `advisory_retracted`, `priority_contributions[]` carries a zero-contribution `advisory_retracted` row (`input` `advisory_retraction`, `value` the retraction reason code), and `priority_reason` leads with the retraction. Read `suppression.state`, or filter with `suppression_state=advisory_retracted`, to separate retracted findings from live ones; with `include_suppressed=true`, `by_priority_bucket` counts a retracted finding under the bucket it computed.
+`provenance.advisory_retraction`. After the reducer commits a pass that changed or retracted a finding, it reopens every other scope that holds an active copy of the same CVE (including the operator suppression scope), so those copies re-derive and the retraction, or its reversal, reaches each copy once that holder's next pass runs, instead of waiting for the scope's own cadence; a restored record returns each copy to its state before the retraction. A retracted finding keeps the priority it computed from its remaining evidence: the reducer does not zero or cap `priority_score` or `priority_bucket`, so sorting and paging do not change, and a retracted finding earns no CVSS contribution because a retracted record lends no severity, on the package and the product (CPE) path alike, so a product-keyed finding whose every record, after newest-copy reduction, is rejected or withdrawn reports `cvss_score` 0 and scores from its remaining evidence. Its priority output says it was retracted: `priority_reason_codes` includes `advisory_retracted`, `priority_contributions[]` carries a zero-contribution `advisory_retracted` row (`input` `advisory_retraction`, `value` the retraction reason code), and `priority_reason` leads with the retraction. Read `suppression.state`, or filter with `suppression_state=advisory_retracted`, to separate retracted findings from live ones; with `include_suppressed=true`, `by_priority_bucket` counts a retracted finding under the bucket it computed.
 
 Version fields intentionally do not collapse into one string:
 
-- `observed_version`: exact installed version from lockfile, manifest, SBOM, or image evidence when known. A repository that installs several versions of one package gets one finding per version, for manifest and lockfile evidence and for provider-alert-seeded findings alike, each judged on its own (#11113, #11121).
+- `observed_version`: exact installed version from lockfile, manifest, SBOM, or image evidence when known. A repository that installs several versions of one package gets one finding per version, for manifest and lockfile evidence and for provider-alert-seeded findings alike, each judged on its own.
 - `requested_range`: original manifest/requested dependency value, including range-only values such as npm caret ranges.
 - `fixed_version`: source-selected fixed version when advisory evidence reports one.
 - `vulnerable_range`: source-reported affected range expression copied from the advisory the reducer's provenance selector picked. Persisted on the canonical finding payload so the findings list, the explain route, and
@@ -841,11 +841,11 @@ Priority fields intentionally describe urgency without changing impact truth:
   CISA KEV, advisory age, dependency scope, direct/transitive relationship,
   exact/range-only/missing version evidence, SBOM/image evidence, deployed
   workload evidence, owned repository evidence, and fixed-version availability.
-- `exploited_tier`: additive exploited rank from item 4.5 (#9882): `kev` for
+- `exploited_tier`: additive exploited rank from item 4.5: `kev` for
   CISA KEV, `ssvc_active` for SSVC active exploitation (reserved until 4.1),
   `epss` for EPSS without an exploited listing, `none` otherwise. Omitted for
   rows written before the tier existed.
-- `missing_evidence[]` entry `active supply-chain evidence expansion limit reached`: this copy was derived by a pass whose evidence load stopped short, so any evidence field, the status, or the row's existence may be incomplete. Read the row as possibly incomplete. The reducer stamps the entry on every finding of such a pass, not only on the ones the cut affected, because the pass cannot name the findings it did not reach. It costs at most 5 priority points. It has no weight of its own: it loses 5 through the flat `missing_evidence_present` contribution that any `missing_evidence[]` entry earns, so it costs 0 on a finding that already lists other missing evidence, or when the known-fixed cap (20) or the 0 clamp absorbs it. It is not a ranking term; it moves a copy's rank only through `priority_score`. A scope whose passes all stop short keeps the entry (#11156).
+- `missing_evidence[]` entry `active supply-chain evidence expansion limit reached`: this copy was derived by a pass whose evidence load stopped short, so any evidence field, the status, or the row's existence may be incomplete. Read the row as possibly incomplete. The reducer stamps the entry on every finding of such a pass, not only on the ones the cut affected, because the pass cannot name the findings it did not reach. It costs at most 5 priority points. It has no weight of its own: it loses 5 through the flat `missing_evidence_present` contribution that any `missing_evidence[]` entry earns, so it costs 0 on a finding that already lists other missing evidence, or when the known-fixed cap (20) or the 0 clamp absorbs it. It is not a ranking term; it moves a copy's rank only through `priority_score`. A scope whose passes all stop short keeps the entry.
 
 Reachability fields are enrichment and prioritization metadata. They do not
 change `impact_status`, `confidence`, missing-evidence truth, suppression
@@ -1086,7 +1086,7 @@ correlation lacks explicit `service_id` or `workload_id` anchors, the row
 reports `service/workload catalog anchor missing` instead of saying
 service-catalog correlation evidence is absent.
 
-The reducer-baked top-level `environment_evidence` (issue #5426) is an object
+The reducer-baked top-level `environment_evidence` is an object
 keyed by each name in `environments[]`, valued `deploy_event` or `declared`:
 `deploy_event` means a
 `ci.deployment_event` observed at the deploying run's commit corroborated that
@@ -1094,7 +1094,7 @@ environment; `declared` means only the CI-declared workflow job gate did, with
 no deployment-event corroboration. When two deployments report the same
 environment name with different evidence states, `deploy_event` always wins.
 The field is omitted entirely when a finding has no recorded environment
-evidence — including rows written before #5426 landed — rather than reporting a
+evidence — including rows written before landed — rather than reporting a
 fabricated value. This field also tightens `runtime_reachability`/deployment
 promotion: a `cicd_run_correlation` deployment that only links to a finding
 through repository plus environment plus an operational anchor (no digest or
@@ -1119,7 +1119,7 @@ environment (labelled `declared`), its `cicd_run_correlation` evidence hop, and
 its correlation fact ID, so `deployment_truth_tier` stays
 `provenance_ci_declared`. Only the promotion to `deployed_image` is withheld.
 
-Each finding also discloses `version_resolution_tier` (issue #5469): which
+Each finding also discloses `version_resolution_tier`: which
 deployment-truth tier the judged `subject_digest`/`image_ref`/`observed_version`
 was actually resolved from, using the same tier vocabulary as
 `deployment_truth_tier` (see [Deployment Truth Tiers](../truth-label-protocol.md#deployment-truth-tiers)).
@@ -1154,7 +1154,7 @@ disagrees with a digest-based winner: that cross-axis case reports
 `agreement: not_comparable` rather than a misleading `disagrees`, since a
 dpkg version string can never meaningfully equal a sha256 digest (`agreement`
 is a closed three-state vocabulary, not a boolean; review finding R6).
-`declared_ref` never appears in either field: #5393 has no evidence producer
+`declared_ref` never appears in either field: has no evidence producer
 wired yet.
 
 An exact `kubernetes_runtime_workload_refs` match also supplies the parent's
@@ -1428,7 +1428,7 @@ resolution before reading reducer-owned aggregate facts.
 
 `provider_state` and `reconciliation_status` may narrow an anchored request,
 but they are filters only and are rejected when sent without one of the anchors
-above. An empty list, count, or first inventory page is classified from the security-alert collector's state (#8803): `coverage.state` is `complete`, `target_incomplete`, or `not_configured`, and a non-complete answer carries `coverage.reasons`, a `derived` or `fallback` truth level, and non-fresh freshness (except an unread organization repository, below, which is `derived` and `fresh`); a collector-state non-complete answer also carries the `missing_collector_completion` cause, which a grantless answer, an unread-repository answer, and a failed state read (`collector_state_unavailable`) do not ([state table](../security-intelligence-source-coverage.md#provider-alert-parity-eshu-collector-security-alerts)). A repository of an organization target that the collector did not read in full (past the 100-repository fan-out cap, or after a failed, stopped, rate-limited, or alerts-disabled read) is `target_incomplete` with an `org_repository_*` or `provider_open_alert_page_limit_reached` reason, `derived` truth, `fresh` freshness, and no freshness cause, so key on `coverage.state` rather than freshness ([org read state](../security-intelligence-source-coverage.md#provider-alert-parity-eshu-collector-security-alerts)). Without `repository_id`, `complete` reports configured-target health only; anchor by `repository_id` for repository coverage. A scoped token with no grants gets `not_configured` with reason `no_authorized_repositories` and no collector read. A zero-row answer is clean only when coverage.state is complete and the reducer's security_alert_reconciliation domain has no pending or dead-lettered work for the scope (`get_freshness_causality`). The `coverage` object on an empty inventory page and `collector_readiness` are additive fields.
+above. An empty list, count, or first inventory page is classified from the security-alert collector's state: `coverage.state` is `complete`, `target_incomplete`, or `not_configured`, and a non-complete answer carries `coverage.reasons`, a `derived` or `fallback` truth level, and non-fresh freshness (except an unread organization repository, below, which is `derived` and `fresh`); a collector-state non-complete answer also carries the `missing_collector_completion` cause, which a grantless answer, an unread-repository answer, and a failed state read (`collector_state_unavailable`) do not ([state table](../security-intelligence-source-coverage.md#provider-alert-parity-eshu-collector-security-alerts)). A repository of an organization target that the collector did not read in full (past the 100-repository fan-out cap, or after a failed, stopped, rate-limited, or alerts-disabled read) is `target_incomplete` with an `org_repository_*` or `provider_open_alert_page_limit_reached` reason, `derived` truth, `fresh` freshness, and no freshness cause, so key on `coverage.state` rather than freshness ([org read state](../security-intelligence-source-coverage.md#provider-alert-parity-eshu-collector-security-alerts)). Without `repository_id`, `complete` reports configured-target health only; anchor by `repository_id` for repository coverage. A scoped token with no grants gets `not_configured` with reason `no_authorized_repositories` and no collector read. A zero-row answer is clean only when coverage.state is complete and the reducer's security_alert_reconciliation domain has no pending or dead-lettered work for the scope (`get_freshness_causality`). The `coverage` object on an empty inventory page and `collector_readiness` are additive fields.
 
 Rows keep `provider_alert`, `eshu_package`, and `eshu_impact` as separate
 objects. Provider alert fields preserve reported alert ID/number, state,
@@ -1447,7 +1447,7 @@ Each row also carries `reason_code` and may carry structured
 unsupported, or ambiguous rows did not become matched impact rows. Missing
 evidence entries name a bounded `kind`, stable `reason`, and optional
 `evidence_id`; they do not embed raw provider payloads, private repository
-names, account names, hosts, or environment names. An `unmatched` row the reducer wrote after it stopped waiting for impact evidence also carries the closed `impact_wait_outcome` (`gave_up_unmatched` or `gave_up_bound_exceeded`); a genuine no-match, where the same generation's `supply_chain_impact` work all succeeded and matched nothing, omits it; rows from a pre-#8956 binary, including during a rolling deploy, carry no field, so there an untagged row is not proof of a genuine no-match ([persisted rows](../telemetry/graph-read-safety.md#security-alert-reconciliation-impact-wait), #8956).
+names, account names, hosts, or environment names. An `unmatched` row the reducer wrote after it stopped waiting for impact evidence also carries the closed `impact_wait_outcome` (`gave_up_unmatched` or `gave_up_bound_exceeded`); a genuine no-match, where the same generation's `supply_chain_impact` work all succeeded and matched nothing, omits it; rows from earlier binaries, including during a rolling deploy, carry no field, so there an untagged row is not proof of a genuine no-match ([persisted rows](../telemetry/graph-read-safety.md#security-alert-reconciliation-impact-wait)).
 
 A representative proof run can render the row-level reconciliation table
 without exposing private source details:

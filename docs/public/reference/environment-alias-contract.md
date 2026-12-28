@@ -52,8 +52,8 @@ classes:
 | operator_declared | Emitted today |
 | hostname_inference | Emitted today |
 | explicit_alias_config | Defined for later wiring |
-| argocd_destination | Defined for #5444 |
-| namespace_label | Landed for #5434 |
+| argocd_destination | Defined for |
+| namespace_label | Landed for |
 
 The defined-for-later classes exist in the vocabulary so callers can reference
 them by constant; their producers land in follow-on work.
@@ -64,7 +64,7 @@ them by constant; their producers land in follow-on work.
 vocabulary for a workload with no resolved environment. The constant's
 runtime wiring is landing incrementally with the consumers that emit the new
 evidence classes, which surface unbindable evidence as `environment-unbound`
-instead of dropping it silently: #5434 (namespace labels) has landed --
+instead of dropping it silently: (namespace labels) has landed --
 `go/internal/reducer/kubernetes_namespace_materialization.go`'s
 `KubernetesNamespaceMaterializationHandler` classifies every
 `kubernetes_live.namespace` fact whose labels carry no alias-recognized
@@ -73,7 +73,7 @@ node for it. Complete Kubernetes live cluster snapshots also retract
 `KubernetesNamespace` nodes absent from the new generation (including a
 successful empty list) and their incident environment edge; partial snapshots
 and generations containing an invalid namespace fact remain additive and never
-delete prior truth. #5444 (ArgoCD destination) is not yet wired. Existing `'unknown'`
+delete prior truth. ArgoCD destination aliasing is not yet wired. Existing `'unknown'`
 buckets, `missing_environment` tallies, and compare-handler messages are
 **not** rewired to this value and remain wire-compatible.
 

@@ -73,11 +73,10 @@ git diff --check
 Internal verification runbooks, benchmark harnesses, CI gate tables, and
 pre-push workflow details live in the repository under `docs/internal/`:
 
-- [Maintainer testing guides](https://github.com/eshu-hq/eshu/tree/main/docs/internal/testing)
-  (`docs/internal/testing/`): verification gates, quick verification matrix,
+- Maintainer testing guides (`docs/internal/testing/`): verification gates, quick verification matrix,
   pre-commit hooks, pre-push merge rules, profiling, and remote Compose suites.
-- [CI Gates Reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/registry.md)
+- CI Gates Reference
   (`docs/internal/gates/registry.md`): generated from `specs/ci-gates.v1.yaml`.
-- [Run the proof suite](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/run-the-proof-suite.md)
+- Run the proof suite
   (`docs/internal/testing/run-the-proof-suite.md`): Ifá/Odù conformance
   execution guide.

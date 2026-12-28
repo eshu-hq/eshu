@@ -92,7 +92,7 @@ export const capabilityTabs: readonly CapabilityTab[] = [
         title: "Multi-language vulnerability reachability",
         tag: "Go GA · Value-flow opt-in",
         description:
-          "Go reachability via govulncheck (GA), value-flow taint reachability for Python, TypeScript, JavaScript, Java, and C# (opt-in via ESHU_EMIT_DATAFLOW), and bounded JVM reachability (preview).",
+          "Go reachability via govulncheck (GA), value-flow taint reachability for Python, TypeScript, and JavaScript (opt-in via ESHU_EMIT_DATAFLOW), and bounded JVM reachability (preview).",
       },
       {
         title: "CI-ready standalone scanner (SARIF & VEX)",

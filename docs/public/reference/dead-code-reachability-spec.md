@@ -36,8 +36,8 @@ A symbol with no consumer row is only `dead` when no consumer repository the
 answer is judged against is a coverage gap. No row means "not called" only for a
 repository whose snapshot holds its calls; a repository whose active generation
 has no snapshot, a truncated one, or one built under an older verdict schema
-epoch contributes no rows, or wrong ones, for symbols it really does call
-(#7547). Those three cases are all the check detects; see the limits below.
+epoch contributes no rows, or wrong ones, for symbols it really does call.
+Those three cases are all the check detects; see the limits below.
 
 Each request runs one coverage statement against
 `code_reachability_repository_watermarks`. A repository scope with an active
@@ -51,12 +51,12 @@ payload `action` is `refresh`) does not count, because it carries no edge. On
 a delta generation any such intent counts; once the reachability loader folds
 the delta lineage and writes the active generation's watermark, the repository
 is covered. Between activation and the first per-edge intent the check also
-counts unfinished reducer work (#7602): a scope is a gap while any
+counts unfinished reducer work: a scope is a gap while any
 `fact_work_items` row for its active generation is not `succeeded` in the
 `code_call_materialization` or `inheritance_materialization` domain, including
 a dead-lettered one. A repository with no such intent and no such work has no
 code edges, cannot be a consumer, and is complete without a watermark. A repository with intents is never excluded for having zero
-roots: without a snapshot none of its own edges has been examined, so one may still reach the producer symbol through its own edges alone (#7592: each snapshot is the transitive closure of its own repository's edges only; the walk never chains one repository's edges with another's, though within one repository several hops can apply). The check covers the consumers the request named (a named
+roots: without a snapshot none of its own edges has been examined, so one may still reach the producer symbol through its own edges alone (each snapshot is the transitive closure of its own repository's edges only; the walk never chains one repository's edges with another's, though within one repository several hops can apply). The check covers the consumers the request named (a named
 repository with no active generation is incomplete), otherwise the caller's
 grant, otherwise every repository with an active generation. When
 it finds a gap, a candidate with no strong live consumer evidence comes back
@@ -73,7 +73,7 @@ evidence read was unavailable, or the store cannot answer the check.
 `incomplete` says why each repository is a gap and whether a snapshot is expected
 without action.
 Each entry has `repository_id`, `state`, `generation_id`, `retryable`, and a
-plain-language `reason` and `next_step` (#7594):
+plain-language `reason` and `next_step`:
 
 | `state` | Meaning | `retryable` |
 | --- | --- | --- |
@@ -252,7 +252,7 @@ The `dead_code_incoming_entity_ids` span also carries
 `dead_code_incoming.read_mode`: `active_run` when the legacy incoming read was
 answered from the repository's active acceptance run because that run provably
 holds its complete edge set, and `all_generations` when the read fell back to
-every completed edge across retained generations (#7249).
+every completed edge across retained generations.
 
 ## Default Policy
 
@@ -267,7 +267,7 @@ The default policy is intentionally conservative:
   reachability snapshot answers for the entities it has rows for; every other
   entity still gets the producer-anchored one-hop incoming read, whether or not
   the snapshot's watermark reads complete, because a watermark does not prove
-  its roots were adequate (#7547).
+  its roots were adequate.
 - The reducer projects both full and active delta generations whose reducer
   work is complete and that have zero pending `code_calls` or
   `inheritance_edges` intents (`ReachabilityRunGateSQL`). For an active delta
@@ -315,11 +315,11 @@ content-index coverage from the content files only: `content_coverage_available`
 `file_count`, `languages`, `content_last_indexed_at`, and `freshness_state`.
 `content_last_indexed_at` is the newest `indexed_at` of the repository's indexed
 files; it moves when a file is written with a change beyond
-commit_sha/generation_id lineage, not on a pure replay (#8950, #8915). It no longer
+commit_sha/generation_id lineage, not on a pure replay. It no longer
 folds in the newest entity timestamp, so it can be older than before when
 entities were indexed after the last file; a repository with entities but no
 indexed files reports `freshness_state` as `not_reported`. The block no
-longer carries `entity_count` (#7525): a per-call scan nothing here uses.
+longer carries `entity_count`: a per-call scan nothing here uses.
 `entity_count` remains on `GET /api/v0/repositories/{repo_id}/stats` and
 `/coverage`. A whole-index request reports no repository coverage.
 
@@ -352,7 +352,7 @@ no entity-level consumer evidence falls back to the repository's incoming
 relationships, which are the same for every such candidate; they used to be
 copied into each row's `consumer_evidence` (about 12 KB per row on the measured
 QA repository, enough to push a default-args reply over the MCP budget,
-#7129). The route now puts them in `data.boundary_consumer_evidence`, with
+). The route now puts them in `data.boundary_consumer_evidence`, with
 `data.boundary_consumer_evidence_count`, after the request's `consumer_repo_ids`
 selector and the caller's grant. Both keys are always present. The list is
 empty, and the count 0, when no row used the fallback: every candidate had its
@@ -370,8 +370,8 @@ row field. A client that read a fallback row's `consumer_evidence` for its
 citations should read `boundary_consumer_evidence` instead. Entity-level
 evidence stays on its row.
 
-Per-entity evidence is bounded by `evidence_detail`, `full` or `handles`
-(#7129). One SQL page can hold up to 1,000 evidence items across the candidate
+Per-entity evidence is bounded by `evidence_detail`, `full` or `handles`.
+One SQL page can hold up to 1,000 evidence items across the candidate
 rows, about 616 bytes each, so a page of 25 rows with 40 items each is roughly
 1.2 MB of `consumer_evidence` alone. The MCP tool `find_cross_repo_dead_code`
 defaults to `handles`, including when `consumer_repo_ids` is named; an explicit

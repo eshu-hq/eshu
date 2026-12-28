@@ -24,7 +24,7 @@ The mounted Go runtime admin OpenAPI contract lives in
 | --- | --- |
 | Health, readiness, index status, queue/admin controls, ingester status | [Status and admin routes](http-api/status-admin.md) |
 | Capability maturity catalog (`GET /api/v0/capabilities`) | [Capability Catalog](capability-catalog.md#surfaces) |
-| Surface inventory readiness (`GET /api/v0/surface-inventory`) | [Surface Inventory](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/surface-inventory.md#drift-gate) |
+| Surface inventory readiness (`GET /api/v0/surface-inventory`) | Surface Inventory |
 | Dashboard browser sessions, SAML SSO, and CSRF-safe Console auth | [Dashboard browser sessions](http-api/dashboard-sessions.md) |
 | Component extension inventory and diagnostics | [Status and admin routes](http-api/status-admin.md#component-extension-inventory) and [Component Package Manager](component-package-manager.md) |
 | Deployment evidence, admission decisions, citations, live evidence bundle, documentation findings, packages, CI/CD, SBOM, vulnerability impact with read-time runtime corroboration (grouped inventory: [service, workload, environment](http-api/evidence-and-supply-chain.md#vulnerability-impact-grouped-inventory)), codeowners ownership | [Evidence and supply-chain routes](http-api/evidence-and-supply-chain.md) |
@@ -67,7 +67,7 @@ rules, and error-code list are owned by
 [Truth Label Protocol](truth-label-protocol.md).
 
 Runtime profile ceilings are owned by
-[Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md). High-authority
+Capability Conformance Spec. High-authority
 capabilities such as transitive call graphs, call-chain paths, dead-code
 cleanup, and cross-repo impact must return `unsupported_capability` when the
 active profile cannot answer correctly. Per-request timing travels as a
@@ -115,14 +115,14 @@ Both are timeouts and transient.
 The dead-code routes (`POST /api/v0/code/dead-code`, `.../cross-repo`,
 `.../investigate`), `POST /api/v0/iac/dead`,
 `GET /api/v0/supply-chain/impact/findings` (its findings read and cloud-runtime
-probe read, #7548, as well as its kubernetes-runtime and runtime-context
+probe read,, as well as its kubernetes-runtime and runtime-context
 probes), and every other route that writes its failures through the shared
 graph-read helper answer:
 
 | Condition | HTTP status | Error code | Message |
 | --- | --- | --- | --- |
 | Replica behind the writer checkpoint, or reader connection acquisition or identity check timed out | `503` | `backend_unavailable` | `database read temporarily unavailable; retry shortly` |
-| Reader build not qualified for shared-snapshot export (#7957; permanent) | `503` | `backend_unavailable` | `shared-snapshot read refused: the PostgreSQL reader build is not qualified for snapshot export` |
+| Reader build not qualified for shared-snapshot export (permanent) | `503` | `backend_unavailable` | `shared-snapshot read refused: the PostgreSQL reader build is not qualified for snapshot export` |
 
 The shared-snapshot refusal applies to `POST /api/v0/code/topics/investigate`
 and the change-planning routes that read code-topic evidence
@@ -165,21 +165,21 @@ shared-helper selector lookup covered in
 [Selector And Read Failures](http-api/selector-and-read-failures.md#client-cancels)
 answers `499`, and so does every supply-chain query route and the compare and
 semantic search routes; that page also
-says which direct `500` writes the query guard tests catch (#7674). Every
+says which direct `500` writes the query guard tests catch. Every
 supply-chain query route sends its store reads through the shared helper first
-(#7549): a stale or timed-out guarded reader answers the retryable `503` with `Retry-After` above, while any other
+: a stale or timed-out guarded reader answers the retryable `503` with `Retry-After` above, while any other
 store failure stays a handler-owned `500` with a fixed message per route and
 step, never the backend error text, and a
 `supply_chain_query.stage_failed` log line. A client cancel on those routes
 answers `499` with the same fixed message and no `stage_failed` line; it logs
-an INFO `supply_chain_query.stage_canceled` line instead (#7674). The repository-selector reads on
+an INFO `supply_chain_query.stage_canceled` line instead. The repository-selector reads on
 the security-alert reconciliation list, count, and inventory routes (the
-catalog match and the provider repository-scope lookup) map the same way
-(#7567), and their other failures answer `500` with a `stage_failed` line for
+catalog match and the provider repository-scope lookup) map the same way,
+and their other failures answer `500` with a `stage_failed` line for
 stage `repository_catalog_match` or `provider_repository_scope_lookup`. When
 the catalog has no match, the exact selector resolution on those routes runs
 as stage `repository_selector_resolve` and maps the same way; its `500` carries
-the fixed message `repository selector lookup failed` (#7626).
+the fixed message `repository selector lookup failed`.
 The repository-selector lookup failure, post-selector read failure, and
 client-cancel contracts are in
 [Selector And Read Failures](http-api/selector-and-read-failures.md).
@@ -222,7 +222,7 @@ per the handler, and its detail never carries the driver's own message, which
 names the database user, the database, and the dialed address on a connection
 failure and a relation, column, constraint, or bound value on a server error. A
 business read through the guarded reader pool ends in a fixed text such as
-`PostgreSQL reader query failed` (#7482). A call through the writer pool
+`PostgreSQL reader query failed`. A call through the writer pool
 (authorization, audit, mutation, sign-in, and the admin, recovery, and supply-chain
 routes that use it) ends in one of four fixed texts:
 `postgres store unavailable` (a connection that could not be made or was lost),
@@ -318,16 +318,16 @@ document, so a generated client has a case for it without deploying under
 `hosted_multi_tenant` to discover the status.
 
 No route currently refuses a scoped caller in every mode for lack of a grant
-binding. `pendingRowFilteringRoutes` in the Go source (#5167) is the ledger for
+binding. `pendingRowFilteringRoutes` in the Go source is the ledger for
 such a route: one listed there declares `403`, states the reason in its OpenAPI
 description, and repeats it in its MCP tool description. The last entry,
-`GET /api/v0/freshness/services/changed-since`, left it when #6475 put the
+`GET /api/v0/freshness/services/changed-since`, left it when put the
 writing ingestion scope on every service lineage row, so the route now binds
 the caller's grant in SQL like the other freshness reads. Details are in the
 [service changed-since reference](http-api/status-admin.md#service-scope-changed-since).
 
 `GET /api/v0/status/index` and its legacy alias `GET /api/v0/index-status` are
-grant-filtered routes of this kind (#5167). A restricted scoped caller does not
+grant-filtered routes of this kind. A restricted scoped caller does not
 get the deployment-wide report; it gets a `repository_count` counted over its
 granted repositories inside the graph query, plus a `withheld_sections` list
 naming what it does not receive. See
@@ -361,7 +361,7 @@ challenge. See [MCP OAuth 2.1 Discovery](../operate/mcp-client-auth.md#rfc-9728-
 `POST /api/v0/impact/explain-dependency-path`, and
 `POST /api/v0/impact/trace-exposure-path` walk through nodes that carry no
 `repo_id`, so a scoped caller's grant is applied node by node over the bounded
-page rather than as one query predicate (#5167):
+page rather than as one query predicate:
 
 - A `Repository` is owned when its id is granted. A `Workload`,
   `WorkloadInstance`, `TerraformResource`, `TerraformModule`,
@@ -436,6 +436,6 @@ Moved. See
 ## Related References
 
 - [Truth Label Protocol](truth-label-protocol.md)
-- [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md)
+- Capability Conformance Spec
 - [Runtime Admin API](health-readiness.md#mounted-runtime-admin-endpoints) and [Admin Replay Retry Allowance](http-api/status-admin.md#admin-replay-retry-allowance) (the retries a replayed projector row gets)
 - [Local Testing](local-testing.md)

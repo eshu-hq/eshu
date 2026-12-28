@@ -10,7 +10,7 @@ packet builders own canonical Eshu truth.
 
 For migrating an existing built-in collector into its own repository, start
 with the
-[Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md).
+Collector Repository Migration Policy.
 
 ## Choose The Boundary First
 
@@ -148,7 +148,7 @@ admission, graph truth, or query truth.
 | --- | --- |
 | Docs or navigation only | Strict MkDocs build and `git diff --check`. |
 | Collector family or hosted collector runtime | Collector authoring gate plus focused collector, fact, reducer, and runtime tests for the changed surface. |
-| Collector cassette or no-provider replay proof | The five-command conformance flow and the replay gates in [Cassette and Replay Proof](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cassette-replay.md). |
+| Collector cassette or no-provider replay proof | The five-command conformance flow and the replay gates in Cassette and Replay Proof. |
 | Parser or language support | Parser tests, integration or query proof, affected language docs, `cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..`, and docs build. |
 | Relationship mapping | Extractor/evidence tests with positive, negative, and ambiguous fixtures, reducer/materialization tests, query or story proof, `cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..`, and docs build. |
 | Runtime performance or hosted activation | Before/after or no-regression evidence plus observable metrics, traces, logs, or status fields. |
@@ -437,7 +437,7 @@ Use this checklist when triaging an extension PR.
   source scope, generation, failure class, queue state, and slow stage.
 - New metrics use bounded labels. Source IDs, file paths, resource names,
   package names, provider URLs, and credentials do not become metric labels.
-- Any `No-Observability-Change:` claim names existing signals that diagnose the
+- Any PR that adds no new metrics names existing signals that diagnose the
   path.
 
 ### Documentation
@@ -474,7 +474,7 @@ Use this checklist when triaging an extension PR.
 - [Fact Envelope Reference](../reference/fact-envelope-reference.md)
 - [Reducer Guarantees](../reference/fact-schema-versioning.md#reducer-guarantees-for-collectors)
 - [Collector Authoring](../guides/collector-authoring.md)
-- [Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md)
+- Collector Repository Migration Policy
 - [Language Support](../contributing-language-support.md)
 - [Relationship Mapping](../reference/relationship-mapping.md)
 - [Semantic Enrichment Posture](../reference/search-retrieval-contract.md#semantic-enrichment-posture)

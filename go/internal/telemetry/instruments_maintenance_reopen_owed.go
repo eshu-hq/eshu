@@ -27,19 +27,19 @@ func registerMaintenanceReopenOwedInstruments(meter metric.Meter, inst *Instrume
 	var err error
 	if inst.MaintenanceReopenOwedReplayed, err = meter.Int64Counter(
 		"eshu_dp_maintenance_reopen_owed_replayed_total",
-		metric.WithDescription("Owed deferred-maintenance reopen partitions left by an earlier pass that the bounded reopen wave admitted and replayed, by domain (#11728)"),
+		metric.WithDescription("Owed deferred-maintenance reopen partitions left by an earlier pass that the bounded reopen wave admitted and replayed, by domain"),
 	); err != nil {
 		return fmt.Errorf("register MaintenanceReopenOwedReplayed counter: %w", err)
 	}
 	if inst.MaintenanceReopenOwedPartitions, err = meter.Int64Gauge(
 		"eshu_dp_maintenance_reopen_owed_partitions",
-		metric.WithDescription("Partitions still owed a deferred-maintenance reopen after the last committed pass, by domain (#11728)"),
+		metric.WithDescription("Partitions still owed a deferred-maintenance reopen after the last committed pass, by domain"),
 	); err != nil {
 		return fmt.Errorf("register MaintenanceReopenOwedPartitions gauge: %w", err)
 	}
 	if inst.MaintenanceReopenOwedOldestAgeSecs, err = meter.Float64Gauge(
 		"eshu_dp_maintenance_reopen_owed_oldest_age_seconds",
-		metric.WithDescription("Age in seconds of the oldest partition still owed a deferred-maintenance reopen after the last committed pass, 0 when none, by domain (#11728)"),
+		metric.WithDescription("Age in seconds of the oldest partition still owed a deferred-maintenance reopen after the last committed pass, 0 when none, by domain"),
 		metric.WithUnit("s"),
 	); err != nil {
 		return fmt.Errorf("register MaintenanceReopenOwedOldestAgeSecs gauge: %w", err)

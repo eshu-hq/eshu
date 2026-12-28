@@ -60,7 +60,7 @@ func registerMaintenanceGateInstruments(meter metric.Meter, inst *Instruments) e
 	var err error
 	if inst.ReducerMaintenanceGatePauses, err = meter.Int64Counter(
 		"eshu_dp_reducer_maintenance_gate_pauses_total",
-		metric.WithDescription("Reducer maintenance gate pauses by loop and reason (concurrency_limit, index_build, replay_lag, probe_error) (#12922); alert on a sustained probe_error rate"),
+		metric.WithDescription("Reducer maintenance gate pauses by loop and reason (concurrency_limit, index_build, replay_lag, probe_error); alert on a sustained probe_error rate"),
 	); err != nil {
 		return fmt.Errorf("register ReducerMaintenanceGatePauses counter: %w", err)
 	}

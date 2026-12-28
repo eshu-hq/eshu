@@ -26,7 +26,7 @@ Each generation records whether it was a delta on `scope_generations.is_delta`.
 The sweep reads `FullReconcileState` for the scope: the ingest time of the
 newest **activated** full generation, and the newest full generation of any
 status. A reconciliation snapshot keeps its content freshness hint and carries
-its reason on the generation (#7978). It never stores a duplicate:
+its reason on the generation. It never stores a duplicate:
 
 - When the snapshot's hint (v3: content plus collector, parser, and fact-schema
   version) and commit equal the **active** full generation's, the ingestion
@@ -42,10 +42,10 @@ its reason on the generation (#7978). It never stores a duplicate:
 
 A re-projection does not retract graph state stamped with the active generation
 id itself; only a projector defect or a manual graph edit can create such
-state (ruling a9-117 Q1).
+state (Q1).
 
 The obligation is measured on the last projected full generation, and the
-throttle on the latest full attempt (#7288). With `Interval` =
+throttle on the latest full attempt. With `Interval` =
 `ESHU_REPO_RECONCILE_INTERVAL_HOURS`, the first matching row decides; the reason
 is the bounded label on the sweep's counters and log:
 
@@ -91,7 +91,7 @@ The sweep is bounded and scheduled, not a full re-index:
 ## Visiting order
 
 The sweep visits repositories in rotating order, so a persistently due head cannot starve the tail when more repositories are due than the per-cycle cap allows. Requested reindexes stay pinned first; the rest rotate from the cycle offset and resume after the last served repository, reproducibly per list and offset, within `ceil(due / limit)` cycles.
-A walk cut short for a queued webhook trigger (#8123) resumes after the last *visited* repository instead and covers only the unvisited tail, so the cap and the valve keep their per-cycle meaning across the partial cycles of one logical sweep.
+A walk cut short for a queued webhook trigger resumes after the last *visited* repository instead and covers only the unvisited tail, so the cap and the valve keep their per-cycle meaning across the partial cycles of one logical sweep.
 The gauge `eshu_dp_collector_reconciliation_due_unvisited` samples the due-but-unvisited remainder per bounded `reason`, zeros included.
 
 Cost is one full re-observation and projection per scope per interval — the same
@@ -114,7 +114,7 @@ sweep holds off increments `eshu_dp_collector_reconciliation_suppressed_total`,
 labeled by `reason` (`reconcile_in_flight`, `reconcile_retry_backoff`,
 `in_flight_expired_held`). A sustained suppression rate with few forced
 reconciliations points at projector lag, not at the sweep.
-`in_flight_expired_held` (ruling a9-126) means a full generation has been
+`in_flight_expired_held` means a full generation has been
 pending for longer than `Interval` at the remote head and its projector work is
 still live, so the sweep holds the scope instead of parsing it again: the
 reducer or projector is behind on this scope. Read the projector queue for the
@@ -134,8 +134,8 @@ snapshot is stored and supersedes it). A
 reconcile re-projection that is dead-lettered before its Ack leaves the
 generation active and its scope pointer in place; the next sweep forces
 `reconcile_request_stale`, which stores a generation. Any other dead letter of
-a generation (a #7209 heal or liveness re-drive, a rebuild re-drive, or a
-first projection) marks it failed and clears the pointer, as before #7978
+a generation (a heal or liveness re-drive, a rebuild re-drive, or a
+first projection) marks it failed and clears the pointer, as before
 (rulings a9-130, a9-130.1).
 
 When the canonical graph writer applies that forced snapshot, successful stale
@@ -144,7 +144,7 @@ cleanup statements also increment
 `domain="canonical_graph"`, `write_phase`, and `kind="node"` or `kind="edge"`.
 The full-snapshot counter answers "did reconciliation run?"; the drift
 retraction counter answers "did it actually delete stale graph state?" A
-re-projection of an already-active full generation (#7978 reconcile, #7209
+re-projection of an already-active full generation (reconcile,
 heal of any collector, liveness re-drive, rebuild or refinalize) counts as a
 reconciliation there; a first projection does not. Alert on
 sustained nonzero retractions after the first reconciliation window, and use
@@ -155,14 +155,14 @@ specific source. Those identifiers are intentionally not metric labels.
 
 Before the skip, a forced reconcile of an unchanged repository fetched, checked
 out, discovered, parsed, and built the whole fact stream, and only then did the
-store notice that nothing had changed and re-project the active generation
-(#7978). Measured on one host: about 24 s wall and 43 s CPU for a 2,011-file
+store notice that nothing had changed and re-project the active generation.
+Measured on one host: about 24 s wall and 43 s CPU for a 2,011-file
 repository, and about 3.7 min wall and 6 min CPU for a 26,301-file one.
 
-The collector now decides before the parse (ruling a9-143). After the fetch it
+The collector now decides before the parse. After the fetch it
 computes a **pre-parse identity**: the content version, the remote head, the
 default branch, and every configuration input that changes emitted facts (the
-discovery ignore and preserve globs, the [value-flow gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md), `SCIP_INDEXER`,
+discovery ignore and preserve globs, the value-flow gate, `SCIP_INDEXER`,
 `SCIP_LANGUAGES` and the content digest of each SCIP indexer binary, and the bootstrap
 dependency settings). Every stored generation and every re-open after a parse
 stamps the identity on the generation. The first sweep after a deploy parses
@@ -172,7 +172,7 @@ snapshot that fell back from SCIP or could not read a file stamps no identity,
 so the next sweep reads `identity_absent` and parses again. A generation whose
 fact stream dropped a file it could not read keeps its identity, is marked
 `stream_dropped`, and records the dropped paths (`stream_dropped_paths`, at most
-32, #8185). The next equal snapshot re-opens each recorded path first: a path
+32). The next equal snapshot re-opens each recorded path first: a path
 that reads now parses to heal, still-failing paths keep the skip (counter
 `eshu_dp_collector_reconcile_parse_skip_persistent_drops_total`); drops still
 log WARN `git_snapshot_preparse_identity_dropped` and count by reason.
@@ -205,7 +205,7 @@ repository parses at least every N intervals, so an input the identity does not
 cover stays stale for at most N intervals; at the daily default that is one
 parse per repository per week. Set a larger N to parse less often, or 0 to
 always parse. A negative or non-integer value stops the collector at startup
-with an error that names the variable and the value. The opt-in `ESHU_REPO_RECONCILE_STAMP_IDENTITY_WITHOUT_PARSE` stamp (#8095, off by default) writes a proven unchanged identity without parsing; unproven generations parse as before, and `stamped_without_parse` counts the stamps.
+with an error that names the variable and the value. The opt-in `ESHU_REPO_RECONCILE_STAMP_IDENTITY_WITHOUT_PARSE` stamp (off by default) writes a proven unchanged identity without parsing; unproven generations parse as before, and `stamped_without_parse` counts the stamps.
 
 Each decision increments
 `eshu_dp_collector_reconcile_parse_skip_decisions_total{outcome}` and adds a span
@@ -229,24 +229,24 @@ identity.
 
 `POST /api/v0/admin/reindex` (or `eshu admin reindex`) forces a full re-parse
 of every git repository, for example after an upgrade that changes what the
-parsers emit (#7620). It records a fleet **reindex watermark**:
+parsers emit. It records a fleet **reindex watermark**:
 `runtime_ingester_control.reindex_request_requested_at` for the `repository`
 ingester, stamped by Postgres and never moved backward. The response returns it
 as `requested_at`; with an [Idempotency-Key](http-api/status-admin.md#admin-idempotency-key-header) a retry gets the recorded one.
 
 Every git ingester shard reads the watermark once per sync cycle, one
 primary-key read. A watermark is checked before the sweep and `graph_dirty`
-(ruling a9-125): while it is pending it decides the scope, so the forced full
+: while it is pending it decides the scope, so the forced full
 carries the reindex reason and stores the re-parse instead of re-projecting.
 
 | Scope state | Decision | Reason |
 | --- | --- | --- |
 | newest activated full generation was itself stored (ingested) at or after the watermark; a re-projection Ack does not count | the sweep and `graph_dirty` decide as usual | `fresh` or a sweep reason |
 | in-flight or recently failed full (the throttle rows above) | hold | `reconcile_in_flight` or `reconcile_retry_backoff` |
-| newest full is `pending`, `Interval` old or older, at the remote head, with live projector work | hold, checked after the fetch (ruling a9-128) | `in_flight_expired_held` |
+| newest full is `pending`, `Interval` old or older, at the remote head, with live projector work | hold, checked after the fetch | `in_flight_expired_held` |
 | otherwise, including a scope with no activated full | force | `reindex_requested` |
 
-The hold covers an explicit reindex too (ruling a9-128). While a full of the
+The hold covers an explicit reindex too. While a full generation of the
 same commit is pending with live work, the store would skip any snapshot of
 that commit as `pending_same_identity`, so a forced parse there could not
 change anything. The re-parse waits one activation of that pending full: if
@@ -260,8 +260,8 @@ A forced reindex takes no delta and a slot in
 `ESHU_REPO_RECONCILE_MAX_PER_CYCLE`, so a large fleet re-parses over several
 cycles. An explicit reindex request stores the re-parse as a new generation
 even when the content identity (commit, hint, and content version) is
-unchanged (ruling a9-125); the sweep, `graph_dirty`, webhook, and scheduled
-sync re-project the active generation instead (#7978). A pending watermark
+unchanged; the sweep, `graph_dirty`, webhook, and scheduled
+sync re-project the active generation instead. A pending watermark
 beats `interval_elapsed` and `graph_dirty`, and only a stored full ingested at
 or after it satisfies it, so a re-projection never answers a reindex. The request is never claimed and has no
 completion status. It is satisfied scope by scope: a forced full is ingested at
@@ -304,13 +304,13 @@ Watch progress with
 `eshu_dp_collector_reconciliation_full_snapshots_total{reason="reindex_requested"}`
 and the `git_reconcile_forced` log. When that counter stops rising while the
 suppression counter is flat, no scope the sync visits is still due. A scope the
-sync never visits is not covered (#7625).
+sync never visits is not covered.
 
 ### Content-version gate coverage
 
 The content-version gate is three checks. The pin test fails when the facts
 emitted for any content-version fixture file differ from the per-file ledger
-`go/internal/collector/repo/git/epoch/ledger.tsv` (#9097); its re-pin advances
+`go/internal/collector/repo/git/epoch/ledger.tsv`; its re-pin advances
 the folded epoch only when a file's output moved on unchanged input, so a
 fixture-only change keeps every hint (see that package's README). The coverage
 guard fails when a registered parser has no fixture file. The parser-set
@@ -369,7 +369,7 @@ later watermark, otherwise `reindex_requested`.
 A refinalize (`POST /api/v0/admin/recover-generations`,
 `POST /api/v0/admin/refinalize`, or the runtime `/admin/refinalize`) writes the
 same rows, with the same upsert, for each git default-branch scope it
-re-projects through a delta generation (#7797). It does that inside its own
+re-projects through a delta generation. It does that inside its own
 transaction, so the rows commit or roll back with the re-enqueue. A delta
 restores only its changed files onto a wiped graph; the forced full restores the
 rest. The response reports those scopes in `delta_active_scopes` and the rows
@@ -384,9 +384,9 @@ and the `git_reconcile_forced` log for the requested `scope_id`.
 ## Delta baseline fence
 
 A delta generation is diffed while some commit is active; another generation
-can activate while it is parsed, committed, or projected (#7319). The
+can activate while it is parsed, committed, or projected. The
 collector records that active commit, read when its cycle starts, on
-`scope_generations.delta_baseline_commit_sha`. Since #8780 a delta's changed
+`scope_generations.delta_baseline_commit_sha`. A delta's changed
 set is diffed from the newest activated full's commit instead, recorded
 separately as `delta_union_base_commit_sha` (the union base); the fence column
 stays the active commit at diff time. The projector enforces one invariant:
@@ -430,7 +430,7 @@ phase. The next cycle re-diffs fenced on the new active commit, so recovery
 needs no trigger.
 
 What the fence does not enforce on its own: that the graph content equals the
-baseline commit. The write-through contract (#7389) closes that gap. Before
+baseline commit. The write-through contract closes that gap. Before
 its first graph or content write, after it loads facts, a projector attempt
 sets its generation's `projection_write_started_at` marker (the latest write
 start, fenced on its claim). The heartbeat never supersedes a generation whose
@@ -449,7 +449,7 @@ retry-backoff throttle, never by a fresh full, and counted against
 is forced a cycle later). Setting `ESHU_REPO_RECONCILE_INTERVAL_HOURS=0` also
 disables this heal. A marked writer is released only by its own completion,
 failure, or a lease expiry after its process dies; on Neo4j
-`ESHU_CANONICAL_WRITE_TIMEOUT` defaults to `300s` (#7471), so a hung write
+`ESHU_CANONICAL_WRITE_TIMEOUT` defaults to `300s`, so a hung write
 aborts and requeues at the bound instead of freezing that scope's freshness
 until the worker restarts (which now takes an explicit unbounded opt-out).
 The heal is paced by that throttle: a pending heal full holds the scope for up

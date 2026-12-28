@@ -57,13 +57,13 @@ func registerRepoDependencyReplayCounters(meter metric.Meter, inst *Instruments)
 	var err error
 	if inst.RepoDependencyReplaySkipped, err = meter.Int64Counter(
 		"eshu_dp_repo_dependency_replay_skipped_total",
-		metric.WithDescription("Repo-dependency workload-materialization replay requests skipped because their generation is no longer the scope's active generation, by reason (inactive_generation) (#7670)"),
+		metric.WithDescription("Repo-dependency workload-materialization replay requests skipped because their generation is no longer the scope's active generation, by reason (inactive_generation)"),
 	); err != nil {
 		return fmt.Errorf("register RepoDependencyReplaySkipped counter: %w", err)
 	}
 	if inst.RepoDependencyGenerationAnomalies, err = meter.Int64Counter(
 		"eshu_dp_repo_dependency_generation_anomalies_total",
-		metric.WithDescription("Repo-dependency generation states that need an operator's eye, by reason (superseded_item_on_active_generation and unscheduled_fenced_replay_on_active_generation fail the cycle closed; dead_lettered_item_on_active_generation defers only the affected acceptance unit without lease quarantine; inactive_accepted_generation counts rows that still project) (#7670, #11874)"),
+		metric.WithDescription("Repo-dependency generation states that need an operator's eye, by reason (superseded_item_on_active_generation and unscheduled_fenced_replay_on_active_generation fail the cycle closed; dead_lettered_item_on_active_generation defers only the affected acceptance unit without lease quarantine; inactive_accepted_generation counts rows that still project)"),
 	); err != nil {
 		return fmt.Errorf("register RepoDependencyGenerationAnomalies counter: %w", err)
 	}

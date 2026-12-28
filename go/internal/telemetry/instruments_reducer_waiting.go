@@ -131,49 +131,49 @@ func registerReducerWaitingInstruments(meter metric.Meter, inst *Instruments) er
 	var err error
 	if inst.ReducerWaitingWake, err = meter.Int64Counter(
 		"eshu_dp_reducer_waiting_wake_total",
-		metric.WithDescription("Reducer waiting-set-aside wake statements by site (in_tx: inside a providing save's transaction; audit: the 5-minute slow audit; phase_exact_in_tx and phase_exact_post_commit: the #11104 exact-phase wake inside and after the phase publish; ack_post_commit: the #11228 projector Ack re-wake after its commit; winners_post_commit, relationship_post_commit, and phase_coarse_post_commit: the #11250 post-commit re-wakes for winners resweeps, relationship activations, and tx-backed coarse phase publishes; park_rendezvous: a generation-activation wait that stood behind an in-flight activation of its provider while parking, #11256) and outcome (reopened, noop, error; waited, timeout, error for park_rendezvous) (#10876)"),
+		metric.WithDescription("Reducer waiting-set-aside wake statements by site (in_tx: inside a providing save's transaction; audit: the 5-minute slow audit; phase_exact_in_tx and phase_exact_post_commit: the exact-phase wake inside and after the phase publish; ack_post_commit: the projector Ack re-wake after its commit; winners_post_commit, relationship_post_commit, and phase_coarse_post_commit: the post-commit re-wakes for winners resweeps, relationship activations, and tx-backed coarse phase publishes; park_rendezvous: a generation-activation wait that stood behind an in-flight activation of its provider while parking) and outcome (reopened, noop, error; waited, timeout, error for park_rendezvous)"),
 	); err != nil {
 		return fmt.Errorf("register ReducerWaitingWake counter: %w", err)
 	}
 	if inst.ReducerWaitingMissedWake, err = meter.Int64Counter(
 		"eshu_dp_reducer_waiting_missed_wake_total",
-		metric.WithDescription("Reducer waits the audit reopened a full audit interval after they parked, meaning an earlier pass should have caught them (#10876)"),
+		metric.WithDescription("Reducer waits the audit reopened a full audit interval after they parked, meaning an earlier pass should have caught them"),
 	); err != nil {
 		return fmt.Errorf("register ReducerWaitingMissedWake counter: %w", err)
 	}
 	if inst.ReducerWaitingKeyBounded, err = meter.Int64Counter(
 		"eshu_dp_reducer_waiting_key_bounded_total",
-		metric.WithDescription("Narrowed corpus waits whose key could not carry the full blocking or read scope set inside the reducer_waiting_items primary-key btree row limit, by reason (cut: parked with a sorted prefix; unrepresentable: nothing parked and the queue's 10-minute backstop retries; index_row_rejected: Postgres still rejected the park INSERT with SQLSTATE 54000 and Fail logged it and returned nil). A parked wait still wakes on its retained scopes and the retried handler re-checks the full fence (#11297)"),
+		metric.WithDescription("Narrowed corpus waits whose key could not carry the full blocking or read scope set inside the reducer_waiting_items primary-key btree row limit, by reason (cut: parked with a sorted prefix; unrepresentable: nothing parked and the queue's 10-minute backstop retries; index_row_rejected: Postgres still rejected the park INSERT with SQLSTATE 54000 and Fail logged it and returned nil). A parked wait still wakes on its retained scopes and the retried handler re-checks the full fence"),
 	); err != nil {
 		return fmt.Errorf("register ReducerWaitingKeyBounded counter: %w", err)
 	}
 	if inst.ReducerWaitingParkDeadlockRetries, err = meter.Int64Counter(
 		"eshu_dp_reducer_waiting_park_deadlock_retries_total",
-		metric.WithDescription("Atomic waiting-park attempts Postgres aborted with a deadlock (SQLSTATE 40P01) that ReducerQueue.Fail is about to retry, by phase (park_transaction: the whole park transaction re-runs; recheck: only the post-commit satisfaction re-check re-runs) and failure_class (deadlock). Bounded by the shared claim-conflict attempt bound with jittered backoff (#12143, #12617)"),
+		metric.WithDescription("Atomic waiting-park attempts Postgres aborted with a deadlock (SQLSTATE 40P01) that ReducerQueue.Fail is about to retry, by phase (park_transaction: the whole park transaction re-runs; recheck: only the post-commit satisfaction re-check re-runs) and failure_class (deadlock). Bounded by the shared claim-conflict attempt bound with jittered backoff"),
 	); err != nil {
 		return fmt.Errorf("register ReducerWaitingParkDeadlockRetries counter: %w", err)
 	}
 	if inst.ReducerWaitingFallbackResolved, err = meter.Int64Counter(
 		"eshu_dp_reducer_waiting_fallback_resolved_total",
-		metric.WithDescription("Parked reducer waits a fallback resolved instead of a wake, by reason (failure_class), the reason's registered wake site (wake_site: in_tx, completion_event, audit, or unregistered) and outcome (reopened: the slow audit reopened a satisfied wait; backstop: the reducer claimed the row at its 10-minute backstop with its wait row still present; reconciled: the queue row had already left the parked state and the audit dropped its wait row). A reopened or backstop count on a reason whose wake_site is not audit is a lost wake (#11228)"),
+		metric.WithDescription("Parked reducer waits a fallback resolved instead of a wake, by reason (failure_class), the reason's registered wake site (wake_site: in_tx, completion_event, audit, or unregistered) and outcome (reopened: the slow audit reopened a satisfied wait; backstop: the reducer claimed the row at its 10-minute backstop with its wait row still present; reconciled: the queue row had already left the parked state and the audit dropped its wait row). A reopened or backstop count on a reason whose wake_site is not audit is a lost wake"),
 	); err != nil {
 		return fmt.Errorf("register ReducerWaitingFallbackResolved counter: %w", err)
 	}
 	if inst.ReducerWaitingReconcileSkipped, err = meter.Int64Counter(
 		"eshu_dp_reducer_waiting_reconcile_skipped_total",
-		metric.WithDescription("Wait-row reconciles the waiting audit skipped for a later pass instead of deleting, by failure_class and reason (wait_row_unavailable: a re-park, wake, or other auditor holds the wait row or it is already gone; queue_row_parked: the queue row re-read under the wait row's lock is parked again) (#12621)"),
+		metric.WithDescription("Wait-row reconciles the waiting audit skipped for a later pass instead of deleting, by failure_class and reason (wait_row_unavailable: a re-park, wake, or other auditor holds the wait row or it is already gone; queue_row_parked: the queue row re-read under the wait row's lock is parked again)"),
 	); err != nil {
 		return fmt.Errorf("register ReducerWaitingReconcileSkipped counter: %w", err)
 	}
 	if inst.ReducerWaitingCount, err = meter.Int64Gauge(
 		"eshu_dp_reducer_waiting_items",
-		metric.WithDescription("Parked reducer waits by reason (failure_class), recorded by the waiting audit each cycle (#10876)"),
+		metric.WithDescription("Parked reducer waits by reason (failure_class), recorded by the waiting audit each cycle"),
 	); err != nil {
 		return fmt.Errorf("register ReducerWaitingCount gauge: %w", err)
 	}
 	if inst.ReducerWaitingOldestAge, err = meter.Int64Gauge(
 		"eshu_dp_reducer_waiting_oldest_age_seconds",
-		metric.WithDescription("Age in seconds of the oldest parked reducer wait by reason (failure_class), recorded by the waiting audit each cycle (#10876)"),
+		metric.WithDescription("Age in seconds of the oldest parked reducer wait by reason (failure_class), recorded by the waiting audit each cycle"),
 	); err != nil {
 		return fmt.Errorf("register ReducerWaitingOldestAge gauge: %w", err)
 	}

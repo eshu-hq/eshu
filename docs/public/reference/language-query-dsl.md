@@ -43,7 +43,7 @@ returns the data object itself.
 `repo_id` is a selector, not a raw id. It is resolved through the same
 repository-selector path the rest of the code family uses
 (`ApplyRepositorySelectorForAccess`, served by the `eshu-api` query service
-since `#13261` retired the in-tree `go/internal/query/` copy),
+since the in-tree `go/internal/query/` copy was retired),
 before either backend is read, so a repository name resolves as readily as a
 canonical id -- and a
 NON-CANONICAL selector that resolves to no repository is rejected with `400`
@@ -106,13 +106,12 @@ projector stamped on each file or entity, bound as a list of spellings:
 the canonical name plus the parser's own key where they differ (`tsx` for
 `typescript`, `jsx` for `javascript`, `c_sharp` for `csharp`). It does not test
 file extensions; the `ENDS WITH` fallback the builders used to carry admitted
-every file on the pinned NornicDB build (#6546, recorded in
-[NornicDB Path-Predicate Pitfalls](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/path-predicate-pitfalls.md)).
+every file on the pinned NornicDB build.
 A file answers under the language whose parser claimed its extension, so `.h`
 headers are `cpp` rather than `c`. An extension no parser claims never becomes
 a File node and is under no language at all. Of the four the retired fallback
 map promised but no parser claimed, `.hxx`, `.kts` and `.pyi` are registered
-under cpp, kotlin and python since #6578 and answer like their siblings;
+under cpp, kotlin and python and answer like their siblings;
 `.lhs` stays unclaimed because the Haskell grammar has no literate mode and
 drops every symbol of a bird-track file.
 
@@ -165,9 +164,9 @@ served by `get_entity_context`, which resolves the `FluxKustomization` /
 `source_ref_*`, `chart_ref_*`, `ref_*`, `bucket_name`, `endpoint`, `provider`,
 `source_path`, `target_namespace`, `chart`, `chart_version`, `repo_type`,
 `generate_name`) through content-metadata enrichment, and by
-`list_relationship_edges` for the `RECONCILES_FROM` verb (issue #5360 PR B; a
+`list_relationship_edges` for the `RECONCILES_FROM` verb (a
 `FluxKustomization` reconciling manifests from its resolved source CR --
-extended by issue #5483 C1 to `FluxHelmRelease` chart/chartRef resolution,
+extended by C1 to `FluxHelmRelease` chart/chartRef resolution,
 though the HelmRelease-sourced edges are reachable only through
 `get_entity_context`, not the `list_relationship_edges` slice, which stays
 anchored on `FluxKustomization`). `resolve_entity` by name is a separate,
@@ -180,7 +179,7 @@ guard-classified functions only.
 
 `directory` is graph-only -- it has no content-store fallback, so a graphless
 profile answers it with `501 unsupported_capability` rather than an empty page
--- and since #6541 it is the one entity type this route does not serve with a
+-- and it is the one entity type this route does not serve with a
 single self-sufficient graph statement. What a caller sees differs from the
 other entity types in these ways.
 
@@ -189,7 +188,7 @@ other entity types in these ways.
 repository. A stale `CONTAINS` edge to a File owned by another repository, or
 to a File without an owner, does not increase `file_count`. A directory with
 no matching-language, owned File is absent rather than returned with count
-zero. This closes the cross-repository aggregate-count window in #6703; the
+zero. This closes the cross-repository aggregate-count window; the
 route still does not return File paths or identities through directory rows.
 
 **Ordering and page membership are now a function of the data.** Directory rows
@@ -215,7 +214,7 @@ so an integrator must test `entity_id == ""` and treat `file_path` as an
 optional key rather than comparing either against `null`. A directory result
 therefore carries `entity_id` (empty), `name`, `labels`, `repo_id`,
 `file_count`, and `repo_name` when the name lookup resolved. That predates
-#6541 and is not fixed by it; it is stated here because it is also what makes
+ and is not fixed by it; it is stated here because it is also what makes
 the tie residual above invisible on the wire -- two rows tied on all three keys
 serialize identically, both carrying `entity_id: ""` and neither carrying
 `file_path`.
@@ -249,7 +248,7 @@ page needs.
 This entity type depends on the `directory_repo_id` index over
 `Directory.repo_id` (declared in `go/internal/graph/schema_tables_indexes.go`
 and applied by `eshu-bootstrap-data-plane`). The index is a precondition, not
-an enhancement, and what skipping it costs depends on who calls. The #6541
+an enhancement, and what skipping it costs depends on who calls. The
 pre-File-ownership shape was measured on a 50-repository corpus at limit 50:
 without the index it was slower than the statement it replaced *for unscoped
 callers* -- 15.384s against 12.484s. An unscoped deployment that skips it is
@@ -259,17 +258,12 @@ against 16.228s, grant-50 15.987s against 33.964s), but far slower than with it
 (grant-50 8.534s against 15.987s). The queryplan
 manifest entry `QP-LANGUAGE-DIRECTORY` names it in `required_schema`, and the
 live planner gate profiles the statement against Neo4j with the index present
-and rejects any plan that is not anchored on it. Those historical measurements
-are in
-(#6541) and
-(#6541); the #6703
-ownership-check measurements are in
-(#6703).
+and rejects any plan that is not anchored on it.
 
 ## Capability Mapping
 
 Selected semantic filters answer symbol-graph capabilities from the
-[capability matrix](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md). Truth ceilings for those
+capability matrix. Truth ceilings for those
 capabilities are:
 
 | Capability | `local_lightweight` | `local_authoritative` | `local_full_stack` | `production` |
@@ -343,7 +337,7 @@ Direct HTTP response:
 | `hybrid_graph_and_content` | The graph served the result and at least one row was enriched with Postgres content-store metadata. |
 | `postgres_content_store` | The Postgres content store served the entire answer -- either the entity type is content-only, no live graph backend is configured (the normal shape for a graphless profile: `local_lightweight` or `ESHU_DISABLE_NEO4J=true` wire a driverless `*Neo4jReader` rather than a nil one, and this route treats that the same as no graph reader), or a graph-first read returned zero rows and the content-store fallback served the result instead. |
 | `no_backend_read` | No backend was read at all: the page a scoped token with no repository grants gets, answered from the grant alone without touching either backend. The truth envelope's `reason` names that case exactly, its `basis` is the matching `no_backend_read`, and the same pair appears on `POST /api/v0/code/imports/investigate`'s equivalent page. |
-| `unavailable` | Defensive fallback for a truth basis this route does not otherwise recognize. It is not reachable under the current dispatch: every reading branch of `handleLanguageQuery` only ever passes `TruthBasisAuthoritativeGraph`, `TruthBasisHybrid`, or `TruthBasisContentIndex`, and the empty-grant page passes `TruthBasisNoBackendRead`. Until #6544 this value carried the no-read meaning as well, because neither vocabulary had a member for a page produced without a read; both now do. |
+| `unavailable` | Defensive fallback for a truth basis this route does not otherwise recognize. It is not reachable under the current dispatch: every reading branch of `handleLanguageQuery` only ever passes `TruthBasisAuthoritativeGraph`, `TruthBasisHybrid`, or `TruthBasisContentIndex`, and the empty-grant page passes `TruthBasisNoBackendRead`. Until this value carried the no-read meaning as well, because neither vocabulary had a member for a page produced without a read; both now do. |
 
 ### Content-metadata enrichment
 
@@ -353,7 +347,7 @@ A graph-owned value wins over a content value at the same key. Which content
 rows the route reads depends on the row's graph label.
 
 **Id-anchored labels.** For `Function`, `Class`, `Struct`, `Enum`, `Union`,
-`Macro`, `TypeAnnotation`, `Annotation`, and `TerragruntDependency` (#7247),
+`Macro`, `TypeAnnotation`, `Annotation`, and `TerragruntDependency`,
 the graph node's `entity_id` is the content store's primary key for the same
 entity. The route reads those rows by the page's own ids: one bounded lookup,
 bound to the request's `repo_id` or the caller's repository grant. It reads no
@@ -378,7 +372,7 @@ reaches the enrichment: `Repository`, `Directory`, `File`, `Protocol`,
 `TerraformRemovedBlock`. Their rows carry only graph metadata, with no content
 read.
 
-**What changed in #7247.** The row set, the order, and every non-metadata
+**What changed.** The row set, the order, and every non-metadata
 field are unchanged. Rows of an id-anchored label that the page read used to
 miss now carry their content metadata. The same answer can therefore move
 from `basis: authoritative_graph` / `source_backend: graph` to
@@ -454,19 +448,19 @@ Guardrails:
 
 - [HTTP API Reference](http-api.md)
 - [MCP Guide](../mcp/index.md#read-the-response-envelope)
-- [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md)
+- Capability Conformance Spec
 - [Truth Label Protocol](truth-label-protocol.md)
 
 ## Where the implementation lives
 
-The DSL described above is unchanged by the #6060 handler-family split and the
-later #6642 move of the route's own handler family, but the code behind it has
+The DSL described above is unchanged by the handler-family split and the
+later move of the route's own handler family, but the code behind it has
 moved twice, and the note is here so a reader tracing a field back to its
 producer does not start in the wrong package.
 
 `POST /api/v0/code/language-query` itself -- the handler, its Mount method,
 the four Cypher builders, and the language name/spelling registry -- lives in
-`internal/query/language` (#6642). The same package also carries
+`internal/query/language`. The same package also carries
 `MountLanguageQuery` (`query_mount.go`), a single-route mount seam that
 registers only this route on a caller's mux from `LanguageQueryDeps` so a
 library consumer (the eshu-api extraction, eshu#9669) serves the unchanged
@@ -481,7 +475,7 @@ The graph-row metadata projection that fills a language-query result's
 resolves to, live in `internal/query/querycontract/taxonomy`. The graph-first
 content-backed map (`GraphFirstContentBackedEntityTypes`, with
 `internal/query/language`'s `entities.go` keeping a same-value alias) is
-canonical there too since the #6060 entity move; no mapping entry changed. The
+canonical there too since the entity move; no mapping entry changed. The
 Cypher projection fragment those reads splice into their statements lives in
 `internal/query/graph/rows`, which is separate because it also decodes
 graph-driver row types that the dependency-neutral contract package may not

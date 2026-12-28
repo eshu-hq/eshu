@@ -7,7 +7,7 @@ Related references:
 - [Local Performance Envelope](local-performance-envelope.md) covers laptop-scale query and startup profiles, scale-lab SLO targets, and Postgres/reducer scaling boundaries.
 - [Incremental Freshness Model](incremental-freshness-model.md) describes freshness-hint deduplication, git projected-commit delta sync, generation lifecycle promotion, and changed-since queries.
 - [Ingestion And Collector Metrics](telemetry/metrics-ingestion-collectors.md) catalogs collector metrics, including `eshu_dp_collector_cursor_decisions_total`.
-- [Collector Performance Envelope Gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-performance-envelope.md) records per-collector emit microbenchmarks and the 896-repository git full-corpus gold points.
+- Collector Performance Envelope Gate records per-collector emit microbenchmarks and the 896-repository git full-corpus gold points.
 
 ## How incremental contracts fit by collector family
 
@@ -26,7 +26,7 @@ Hosted Git collection keeps PR-merge sync work proportional to changed files whi
 
 ### Chained `activeCommit..newRef` deltas and chain bounds
 
-Remote Git delta sync diffs the scope's last projected commit (`DeltaSyncBaseline.ActiveCommitSHA`, never the local checkout `HEAD`) against the fetched remote ref (`git diff --name-status -z --find-renames activeCommit newRef`). Each delta repository fact records `delta_incremental: true`, the `#7319` fence commit (`delta_baseline_commit_sha`), and the newest activated full generation's commit (`delta_union_base_commit_sha`).
+Remote Git delta sync diffs the scope's last projected commit (`DeltaSyncBaseline.ActiveCommitSHA`, never the local checkout `HEAD`) against the fetched remote ref (`git diff --name-status -z --find-renames activeCommit newRef`). Each delta repository fact records `delta_incremental: true`, the fence commit (`delta_baseline_commit_sha`), and the newest activated full generation's commit (`delta_union_base_commit_sha`).
 
 - **Delete-only commits:** when a delta only removes paths (`len(FileTargets) == 0`), the snapshot parses zero files (`FileCount = 0`), emits file and content tombstones for `DeletedRelativePaths`, preserves `.github/workflows` static image metadata and `CODEOWNERS`/`.gitmodules` candidates, and updates the warm pre-scan cache in place.
 - **50% cumulative growth valve (`delta_exceeds_base_half`):** a metadata-only `git diff --name-only -z fullCommit newRef` compares cumulative touched paths since the union base against `fullCommit`'s `git ls-tree` file count; once touched paths reach 50% of the base, sync re-roots the chain with a full snapshot.
@@ -202,4 +202,4 @@ External satellite collector repositories roll out conditional polling and delta
 - [Reconciliation Sweep](reconciliation-sweep.md)
 - [Ingestion And Collector Metrics](telemetry/metrics-ingestion-collectors.md#generic-collector-scope-cursors)
 - [Collector Authoring](../guides/collector-authoring.md)
-- [Collector Performance Envelope Gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-performance-envelope.md)
+- Collector Performance Envelope Gate

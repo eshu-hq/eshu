@@ -16,6 +16,16 @@ Facts are the durable boundary between intake and the graph, so work can be
 retried, replayed, and recovered. Understanding the pipeline helps you ask
 better questions and interpret the answers.
 
+```mermaid
+flowchart LR
+  Sync["1. Sync & Discover\nGit + ignore rules"] --> Parse["2. Parse\neshu-parser + IaC"]
+  Parse --> Facts["3. Emit Facts\nPostgres fact store"]
+  Coll["Optional Collectors\ncloud, CI, SBOM, ops"] -->|"read-only facts"| Facts
+  Facts --> Queue["4. Queue & Reduce\nfact_work_items + reducer"]
+  Queue --> Graph["5. Project Graph\nNeo4j + Postgres read models"]
+  Graph --> Query["6. Query\neshu-api, Console, CLI, MCP"]
+```
+
 ## 1. Discovery
 
 Eshu syncs each repository, then walks its file tree honoring `.gitignore` and
@@ -41,9 +51,10 @@ Each file is routed to the appropriate parser:
 - **CloudFormation / Docker Compose** — resource, output, and service
   definitions are parsed from JSON/YAML templates
 
-Language parsing is owned by native Go packages. Add new parser capability by
-extending the Go parser or relationship packages with fixtures and focused
-tests.
+Language parsing runs out-of-tree in `eshu-parser` (invoked via
+`eshu-collector-git` over the collector SDK protocol). Add new parser
+capability in `eshu-parser` or relationship extraction in
+`go/internal/relationships/` with fixtures and focused tests.
 
 ## 3. Fact emission and external collectors
 
@@ -129,6 +140,6 @@ same results, different interfaces.
 | Conformance and fault proof | [IFA Conformance Platform](ifa-conformance-platform.md) |
 | Service-by-service workflow | [Service Workflows](../architecture.md#service-workflows-and-operator-checkpoints) |
 | Truth levels | [Truth Label Protocol](../reference/truth-label-protocol.md) |
-| Capability support by profile | [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md) |
+| Capability support by profile | Capability Conformance Spec |
 | Architecture decisions | [Decisions](../decisions/index.md) |
 | Test ecosystems that exercise this pipeline | [Fixture Ecosystems](../guides/fixture-ecosystems.md) |

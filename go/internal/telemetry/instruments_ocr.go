@@ -27,13 +27,13 @@ func registerOCRInstruments(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.OCRRecognitions, err = meter.Int64Counter(
 		"eshu_dp_ocr_recognitions_total",
-		metric.WithDescription("OCR subprocess recognitions by outcome (success, no_text, input_rejected, timeout, canceled, output_oversize, exec_failed, signaled, parse_failed, region_cap_exceeded, digest_mismatch, internal) (#9728)"),
+		metric.WithDescription("OCR subprocess recognitions by outcome (success, no_text, input_rejected, timeout, canceled, output_oversize, exec_failed, signaled, parse_failed, region_cap_exceeded, digest_mismatch, internal)"),
 	); err != nil {
 		return fmt.Errorf("register OCRRecognitions counter: %w", err)
 	}
 	if inst.OCRRecognitionDuration, err = meter.Float64Histogram(
 		"eshu_dp_ocr_recognition_duration_seconds",
-		metric.WithDescription("Wall time of one OCR recognition including the sandboxed subprocess, by outcome (#9728)"),
+		metric.WithDescription("Wall time of one OCR recognition including the sandboxed subprocess, by outcome"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(ocrDurationBuckets...),
 	); err != nil {
@@ -41,7 +41,7 @@ func registerOCRInstruments(meter metric.Meter, inst *Instruments) error {
 	}
 	if inst.OCRPeakRSS, err = meter.Int64Histogram(
 		"eshu_dp_ocr_engine_peak_rss_bytes",
-		metric.WithDescription("Sampled peak resident set size (/proc VmHWM) of the OCR subprocess itself, for runs that started; rusage maxrss is not used because it inherits the spawning parent's RSS on Linux (#9728)"),
+		metric.WithDescription("Sampled peak resident set size (/proc VmHWM) of the OCR subprocess itself, for runs that started; rusage maxrss is not used because it inherits the spawning parent's RSS on Linux"),
 		metric.WithUnit("By"),
 		metric.WithExplicitBucketBoundaries(ocrPeakRSSBuckets...),
 	); err != nil {
@@ -49,13 +49,13 @@ func registerOCRInstruments(meter metric.Meter, inst *Instruments) error {
 	}
 	if inst.OCRExtractions, err = meter.Int64Counter(
 		"eshu_dp_ocr_extractions_total",
-		metric.WithDescription("OCR image extractions by status (completed, no_text, skipped, failed) (#9728)"),
+		metric.WithDescription("OCR image extractions by status (completed, no_text, skipped, failed)"),
 	); err != nil {
 		return fmt.Errorf("register OCRExtractions counter: %w", err)
 	}
 	if inst.OCRRedactedRegions, err = meter.Int64Counter(
 		"eshu_dp_ocr_redacted_regions_total",
-		metric.WithDescription("OCR regions whose text was redacted before documentation facts were built (#9728)"),
+		metric.WithDescription("OCR regions whose text was redacted before documentation facts were built"),
 	); err != nil {
 		return fmt.Errorf("register OCRRedactedRegions counter: %w", err)
 	}

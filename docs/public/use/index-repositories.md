@@ -212,4 +212,4 @@ go test ./internal/collector \
 
 See also [CLI Reference](../reference/cli-reference.md#indexing-and-watch),
 [Environment Variables and Configuration](../reference/environment-variables.md#configuration-surfaces),
-and [Local testing discovery advisory](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/discovery-advisory.md).
+and Local testing discovery advisory.

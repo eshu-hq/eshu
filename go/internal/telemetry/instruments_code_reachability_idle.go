@@ -65,19 +65,19 @@ func registerCodeReachabilityIdle(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.CodeReachabilityProjectionCycles, err = meter.Int64Counter(
 		"eshu_dp_code_reachability_projection_cycles_total",
-		metric.WithDescription("Code-reachability projection runner cycles by kind (probe_skip, probe_triggered_full, audit_full, drain_full, productive); only non-skip kinds run the full candidate query (#10870)"),
+		metric.WithDescription("Code-reachability projection runner cycles by kind (probe_skip, probe_triggered_full, audit_full, drain_full, productive); only non-skip kinds run the full candidate query"),
 	); err != nil {
 		return fmt.Errorf("register CodeReachabilityProjectionCycles counter: %w", err)
 	}
 	if inst.CodeReachabilityProjectionInputsFound, err = meter.Int64Counter(
 		"eshu_dp_code_reachability_projection_inputs_found_total",
-		metric.WithDescription("Code-reachability projection inputs found by the full candidate query, by trigger (probe, audit); an audit rate above zero is the short-list-miss class (#10870)"),
+		metric.WithDescription("Code-reachability projection inputs found by the full candidate query, by trigger (probe, audit); an audit rate above zero is the short-list-miss class"),
 	); err != nil {
 		return fmt.Errorf("register CodeReachabilityProjectionInputsFound counter: %w", err)
 	}
 	if inst.CodeReachabilityProjectionBackoff, err = meter.Float64Gauge(
 		"eshu_dp_code_reachability_projection_backoff_seconds",
-		metric.WithDescription("Current code-reachability projection idle backoff delay in seconds; 0 means a productive cycle re-polled immediately (#10870)"),
+		metric.WithDescription("Current code-reachability projection idle backoff delay in seconds; 0 means a productive cycle re-polled immediately"),
 	); err != nil {
 		return fmt.Errorf("register CodeReachabilityProjectionBackoff gauge: %w", err)
 	}

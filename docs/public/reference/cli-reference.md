@@ -7,7 +7,7 @@ Use this page as the command, flag, and runtime reference for the `eshu` CLI. Ru
 Eshu splits CLI ownership across two binaries:
 
 - **Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`)** ships full user CLI parity: API reads, repository queries, impact analysis, playbooks, reports, `eshu mcp setup`, `eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`, `eshu docs verify` (backed by core's `specs/docs-truth-surface.v1.json` merged with `eshu-cli`'s command tree; `--persist` stays core-internal and fails closed in `eshu-cli`), `eshu vuln-scan` (`provider-parity`, configured-service `repo`, and workspace-local `repo` autostart over core's redacted `local-host/v1` protocol), plus `scan`, `first-run`, `first-run-benchmark`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, `evidence-packet-dogfood`, and `competitive-parity`.
-- **Core `eshu`** (built from this repository) owns local runtime, indexing, admin, and component commands (`admin`, `api`, `component`, `graph`, `help`, `index`, `install`, `mcp start`, `serve`, `version`, `w`, `watch`). In `eshu-cli`, the four core-retained stubs (`admin`, `graph`, `watch`, `w`) point back to core `eshu`.
+- **Core `eshu`** (built from this repository) owns local runtime, indexing, admin, and component commands (`admin`, `api`, `component`, `graph`, `help`, `index`, `local`, `mcp start`, `serve`, `version`, `w`, `watch`). In `eshu-cli`, the four core-retained stubs (`admin`, `graph`, `watch`, `w`) point back to core `eshu`.
 
 CLI read commands call the HTTP API, not MCP. MCP is the assistant and IDE integration surface.
 
@@ -32,7 +32,7 @@ Runtime-only variables (`ESHU_SEMANTIC_PROVIDER_PROFILES_JSON`, `ESHU_SEMANTIC_E
 
 - **Commands honoring remote flags:** `scan`, `index-status`, `admin` (`reindex`, `repository retire`, `collector-failure acknowledge`, `tuning-report`, `facts replay|dead-letter|skip|backfill|list|decisions|replay-events`), `docs verify` (for API-backed container-image checks), `find` (`name`, `pattern`, `type`, `variable`, `content`, `decorator`, `argument`), `analyze` (`calls`, `callers`, `chain`, `deps`, `tree`, `complexity`, `dead-code`, `overrides`, `variable`), `map`, `trace service`, `mcp setup --hosted`.
 - **API-backed commands without per-command remote flags (use config, env, or localhost):** `list`, `stats`, `query`, and `workspace status` (registers flags in help, but handler uses config/env).
-- **Local runtime commands:** `index`, `watch`, `workspace watch`, `graph`, `install nornicdb`, `mcp`, `api start`, `serve start`, `neo4j setup`, `config`, `component`.
+- **Local runtime commands:** `index`, `watch`, `workspace watch`, `graph`, `local`, `mcp`, `api start`, `serve start`, `neo4j setup`, `config`, `component`.
 
 ## Quick Workflows
 
@@ -55,7 +55,7 @@ eshu admin facts replay --work-item-id fact-work-123 --reason "dependency restor
 
 | Family | Owner | Commands | Reference |
 | --- | --- | --- | --- |
-| Local setup & runtime | Core `eshu` (`mcp setup/tools` in `eshu-cli`) | `graph`, `mcp start|setup|tools`, `api`, `serve`, `install nornicdb` | [Local Binaries](../run-locally/index.md#local-binaries-unvalidated), [Graph Backend Operations](graph-backend-operations.md), [Service Runtimes](../deployment/service-runtimes.md) |
+| Local setup & runtime | Core `eshu` (`mcp setup/tools` in `eshu-cli`) | `graph`, `local`, `mcp start|setup|tools`, `api`, `serve` | [Local Binaries](../run-locally/index.md#local-binaries-unvalidated), [Graph Backend Operations](graph-backend-operations.md), [Service Runtimes](../deployment/service-runtimes.md) |
 | Guided onboarding & demo | `eshu-cli` | `demo up|status|down`, `demo-benchmark`, `first-run`, `first-run report` | [Demo Mode](../getting-started/first-five-questions.md#start-the-demo-stack), [First-Run Evidence](first-run-evidence.md) |
 | Indexing & workspaces | Core (`index`, `watch`, `w`) / `eshu-cli` (`scan`, `workspace`, `list`, `stats`, `index-status`) | See [Indexing and Watch](#indexing-and-watch) below | [Index Repositories](../use/index-repositories.md) |
 | Code search & analysis | `eshu-cli` | `find`, `analyze`, `query` (see [Code Analysis and Search](#code-analysis-and-search)) | [Ask Code Questions](../use/code-questions.md), [Language Query DSL](language-query-dsl.md) |

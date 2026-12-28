@@ -132,7 +132,7 @@ Only the `smoke` and `small` scale-lab slots are hermetic and run on every CI
 pass. `medium`, `large`, and `pathological` slots are `operator_gated` — they
 require controlled hardware and calibrated thresholds rather than a shared CI
 runner. See
-[Scale slots and the perf contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/scale-slots-and-perf-contract.md).
+Scale slots and the perf contract.
 
 ## Why "Ifá"
 
@@ -146,12 +146,12 @@ from one input set.
 
 ## Where to go next
 
-- [CI gates reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/registry.md) — generated from `specs/ci-gates.v1.yaml`.
-- [Ifá CLI reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/ifa-cli.md) — the seven `ifa` verbs and flags.
-- [Scale slots and the perf contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/scale-slots-and-perf-contract.md).
+- CI gates reference — generated from `specs/ci-gates.v1.yaml`.
+- Ifá CLI reference — the seven `ifa` verbs and flags.
+- Scale slots and the perf contract.
 - [Local testing reference](../reference/local-testing.md).
 - Maintainer guides:
-  [`run-the-proof-suite.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/run-the-proof-suite.md),
-  [`add-an-odu.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/add-an-odu.md),
-  [`debug-a-failing-gate.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/debug-a-failing-gate.md),
-  and [`prove-a-change.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/prove-a-change.md).
+  `run-the-proof-suite.md`,
+  `add-an-odu.md`,
+  `debug-a-failing-gate.md`,
+  and `prove-a-change.md`.

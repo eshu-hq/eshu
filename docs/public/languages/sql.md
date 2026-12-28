@@ -20,9 +20,9 @@ full matrix, see [Parser Feature Matrix](feature-matrix.md) and
 | Surface | Current contract |
 | --- | --- |
 | Schema objects | Tables, columns, views, materialized views, indexes, functions, procedures, triggers, and migration metadata. |
-| Relationships | Parsed and materialized to the graph: `HAS_COLUMN`; `READS_FROM` (view/function -> table or view, select-only direct edges, #5345); `REFERENCES_TABLE` (FK table -> table, #5410); `WRITES_TO` (function/procedure -> table for `INSERT`/`UPDATE`/`DELETE`, #5410); `TRIGGERS`; `EXECUTES`; `QUERIES_TABLE`; `INDEXES`; and `MIGRATES` (migration file -> target it creates, alters, DML-writes, or drops; select-only mentions are excluded, #5346, #5482). DROP targets are operation metadata only: they do not fabricate `SqlTable` entities or imply that an existing table is absent from head state. SQL-table blast radius follows `READS_FROM` through at most two view hops; stored graph edges remain direct. See [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md#tier-3-no-edge-level-tool-intentional). |
+| Relationships | Parsed and materialized to the graph: `HAS_COLUMN`; `READS_FROM` (view/function -> table or view, select-only direct edges); `REFERENCES_TABLE` (FK table -> table); `WRITES_TO` (function/procedure -> table for `INSERT`/`UPDATE`/`DELETE`); `TRIGGERS`; `EXECUTES`; `QUERIES_TABLE`; `INDEXES`; and `MIGRATES` (migration file -> target it creates, alters, DML-writes, or drops; select-only mentions are excluded). DROP targets are operation metadata only: they do not fabricate `SqlTable` entities or imply that an existing table is absent from head state. SQL-table blast radius follows `READS_FROM` through at most two view hops; stored graph edges remain direct. See Edge Source-Tool Provenance. |
 | Routine metadata | Bounded Postgres-style function and procedure bodies, including dollar-quoted bodies and `LANGUAGE` metadata. |
-| dbt lineage | Compiled-model lineage for supported select expressions, safe scalar wrappers, and documented unresolved summaries. Parsed into the `data_relationships` payload bucket (`COMPILES_TO`, `ASSET_DERIVES_FROM`, `COLUMN_DERIVES_FROM`, `USES_MACRO`) but not currently materialized to the graph or exposed through `content_relationships` — see [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md#tier-3-no-edge-level-tool-intentional). |
+| dbt lineage | Compiled-model lineage for supported select expressions, safe scalar wrappers, and documented unresolved summaries. Parsed into the `data_relationships` payload bucket (`COMPILES_TO`, `ASSET_DERIVES_FROM`, `COLUMN_DERIVES_FROM`, `USES_MACRO`) but not currently materialized to the graph or exposed through `content_relationships` — see Edge Source-Tool Provenance. |
 | Query fallback | SQL content entities can surface through entity resolve/context when materialized content rows exist. |
 
 ## Operational Notes
@@ -62,16 +62,16 @@ Not claimed today:
   `DROP`-target recovery: in a file using classic-Mac line endings the first
   `--` comment previously ran to end of file, so the whole migration arrived as
   one unterminated statement and every table after that comment was missing
-  (#6268).
+.
 
 - Line numbers count a bare `\r` as a line break, and count a `\r\n` pair once.
   A recovered entity in a classic-Mac file is stamped with its own source line
-  rather than line 1 (#6268).
+  rather than line 1.
 
 - When a malformed statement leaves a parenthesis open, the next `CREATE` or
   `ALTER` at the start of a line is still a recovery boundary after a bare `\r`.
   It previously read as mid-line, so the malformed statement absorbed the ones
-  that followed it (#6268).
+  that followed it.
 
 ## Known Limitations
 
@@ -84,7 +84,7 @@ Not claimed today:
 - A single SQL statement segment larger than 256 KiB has its dollar-quoted
   routine body elided (or, if still oversized, its parse skipped) before
   tree-sitter runs, to bound a superlinear/aborting parse on very large routine
-  bodies (#4422). The routine's signature entity is still extracted;
+  bodies. The routine's signature entity is still extracted;
   `READS_FROM` and `WRITES_TO` mentions sourced from inside the elided body are not. The bound
   is recorded in `payload["sql_parse_bounded"]` and logged, never silently
   dropped.

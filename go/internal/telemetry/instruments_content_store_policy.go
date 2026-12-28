@@ -100,42 +100,42 @@ func registerContentStorePolicyInstruments(meter metric.Meter, inst *Instruments
 	var err error
 	if inst.ContentStorePolicyFiles, err = meter.Int64Counter(
 		"eshu_dp_collector_content_store_files_total",
-		metric.WithDescription("Files the git collector applied a non-store content-store policy to, by policy (metadata, redact), redactor (marker, skeleton, none) and outcome (metadata, redacted, clean, redactor_failed) (#8812, #8833)"),
+		metric.WithDescription("Files the git collector applied a non-store content-store policy to, by policy (metadata, redact), redactor (marker, skeleton, none) and outcome (metadata, redacted, clean, redactor_failed)"),
 	); err != nil {
 		return fmt.Errorf("register ContentStorePolicyFiles counter: %w", err)
 	}
 
 	if inst.ContentFileUpserts, err = meter.Int64Counter(
 		"eshu_dp_content_file_upserts_total",
-		metric.WithDescription("content_files rows per ContentWriter upsert batch by outcome (inserted, unchanged_skipped, metadata_only, content_changed), snapshot (full, delta) and batch_class (small, large; small batches are classified one in eight, so weight them back with the unclassified counters); outcome is classified by a content-free pre-read that compares the caller-supplied content digest, so it is a proxy for body equality (#8950)"),
+		metric.WithDescription("content_files rows per ContentWriter upsert batch by outcome (inserted, unchanged_skipped, metadata_only, content_changed), snapshot (full, delta) and batch_class (small, large; small batches are classified one in eight, so weight them back with the unclassified counters); outcome is classified by a content-free pre-read that compares the caller-supplied content digest, so it is a proxy for body equality"),
 		metric.WithUnit("{file}"),
 	); err != nil {
 		return fmt.Errorf("register ContentFileUpserts counter: %w", err)
 	}
 	if inst.ContentFileUpsertUnclassifiedRows, err = meter.Int64Counter(
 		"eshu_dp_content_file_upsert_unclassified_rows_total",
-		metric.WithDescription("content_files rows of ContentWriter upsert batches that were written but not classified, by reason (sampled_out, classify_failed), snapshot (full, delta) and batch_class (small, large); eshu_dp_content_file_upserts_total plus this counter is every row written (#8950)"),
+		metric.WithDescription("content_files rows of ContentWriter upsert batches that were written but not classified, by reason (sampled_out, classify_failed), snapshot (full, delta) and batch_class (small, large); eshu_dp_content_file_upserts_total plus this counter is every row written"),
 		metric.WithUnit("{file}"),
 	); err != nil {
 		return fmt.Errorf("register ContentFileUpsertUnclassifiedRows counter: %w", err)
 	}
 	if inst.ContentFileUpsertUnclassifiedBodyBytes, err = meter.Int64Counter(
 		"eshu_dp_content_file_upsert_unclassified_body_bytes_total",
-		metric.WithDescription("Body bytes of the content_files rows counted by eshu_dp_content_file_upsert_unclassified_rows_total, by reason (sampled_out, classify_failed), snapshot (full, delta) and batch_class (small, large); with eshu_dp_content_file_upsert_body_bytes_total it accounts for every body byte written (#8950)"),
+		metric.WithDescription("Body bytes of the content_files rows counted by eshu_dp_content_file_upsert_unclassified_rows_total, by reason (sampled_out, classify_failed), snapshot (full, delta) and batch_class (small, large); with eshu_dp_content_file_upsert_body_bytes_total it accounts for every body byte written"),
 		metric.WithUnit("By"),
 	); err != nil {
 		return fmt.Errorf("register ContentFileUpsertUnclassifiedBodyBytes counter: %w", err)
 	}
 	if inst.ContentFileUpsertBodyBytes, err = meter.Int64Counter(
 		"eshu_dp_content_file_upsert_body_bytes_total",
-		metric.WithDescription("Body bytes of the classified content_files rows per ContentWriter upsert batch by outcome (inserted, unchanged_skipped, metadata_only, content_changed), snapshot (full, delta) and batch_class (small, large); the bytes the writer was handed, not the bytes written (#8950)"),
+		metric.WithDescription("Body bytes of the classified content_files rows per ContentWriter upsert batch by outcome (inserted, unchanged_skipped, metadata_only, content_changed), snapshot (full, delta) and batch_class (small, large); the bytes the writer was handed, not the bytes written"),
 		metric.WithUnit("By"),
 	); err != nil {
 		return fmt.Errorf("register ContentFileUpsertBodyBytes counter: %w", err)
 	}
 	if inst.ContentFileWriteConflictRetries, err = meter.Int64Counter(
 		"eshu_dp_content_file_write_conflict_retries_total",
-		metric.WithDescription("content_files batches the two-statement ContentWriter retried after a transient deadlock (40P01) or serialization failure (40001), by failure_class (deadlock, serialization_failure) (#8950)"),
+		metric.WithDescription("content_files batches the two-statement ContentWriter retried after a transient deadlock (40P01) or serialization failure (40001), by failure_class (deadlock, serialization_failure)"),
 	); err != nil {
 		return fmt.Errorf("register ContentFileWriteConflictRetries counter: %w", err)
 	}
@@ -174,7 +174,7 @@ func RegisterContentPolicyRawRowsObservableGauge(inst *Instruments, meter metric
 	var err error
 	inst.ContentPolicyRawRows, err = meter.Int64ObservableGauge(
 		"eshu_dp_content_policy_raw_rows",
-		metric.WithDescription("Unsuppressed hardcoded-secret lines on content-store governed paths that carry no REDACTED_<finding_kind> marker and are not value-free HCL block openers: zero means no detector-visible raw line remains on a governed path; the cleanup runbook census raw_files column is the re-storage proof (#8833)"),
+		metric.WithDescription("Unsuppressed hardcoded-secret lines on content-store governed paths that carry no REDACTED_<finding_kind> marker and are not value-free HCL block openers: zero means no detector-visible raw line remains on a governed path; the cleanup runbook census raw_files column is the re-storage proof"),
 		metric.WithInt64Callback(func(ctx context.Context, o metric.Int64Observer) error {
 			count, err := observer.ContentPolicyRawRows(ctx)
 			if err != nil {

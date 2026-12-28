@@ -27,7 +27,7 @@ func registerCodeCallDeltaScopeUnusable(meter metric.Meter, inst *Instruments) e
 	var err error
 	if inst.CodeCallDeltaScopeUnusable, err = meter.Int64Counter(
 		"eshu_dp_code_call_delta_scope_unusable_total",
-		metric.WithDescription("Delta-generation repositories whose code-call file scope could not be built (#10023), "+
+		metric.WithDescription("Delta-generation repositories whose code-call file scope could not be built, "+
 			"by bounded reason (missing_local_path, unnormalizable_path, no_changed_paths); "+
 			"each one fails its code_call_materialization work item closed to a dead letter "+
 			"(failure_class code_call_delta_scope_unusable) and its CALLS edges wait for the next full generation"),

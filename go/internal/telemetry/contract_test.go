@@ -4,7 +4,14 @@
 package telemetry
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -533,5 +540,73 @@ func TestMetricDimensionSourceToolValue(t *testing.T) {
 	t.Parallel()
 	if MetricDimensionSourceTool != "source_tool" {
 		t.Fatalf("MetricDimensionSourceTool = %q, want %q", MetricDimensionSourceTool, "source_tool")
+	}
+}
+
+func TestInstrumentDescriptionsHaveNoTrackerLeaksOrScrubScars(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob("instruments*.go")
+	if err != nil {
+		t.Fatalf("glob instruments*.go: %v", err)
+	}
+	leakRe := regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_&/-])(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]{3,6}(?:[^0-9]|$)|\b(?:issues?|PR|epic)\s+#[0-9]+|\barbiter\b|\bruling\s+a[0-9]|\bNo-Regression\s+Evidence:|\bNo-Observability-Change:`)
+	scarRe := regexp.MustCompile(`\.\s+[a-z]+(?:[ ,;]|$)|\bper[.;,]`)
+
+	fset := token.NewFileSet()
+	checked := 0
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 1 {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "WithDescription" {
+				return true
+			}
+			desc, ok := extractStringExpr(call.Args[0])
+			if !ok {
+				return true
+			}
+			checked++
+			pos := fset.Position(call.Pos())
+			if m := leakRe.FindString(desc); m != "" {
+				t.Errorf("%s:%d description leaks internal tracker/review token %q: %q", pos.Filename, pos.Line, m, desc)
+			}
+			if m := scarRe.FindString(desc); m != "" {
+				t.Errorf("%s:%d description has prose scrub scar %q: %q", pos.Filename, pos.Line, m, desc)
+			}
+			return true
+		})
+	}
+	if checked < 500 {
+		t.Fatalf("expected >= 500 instrument descriptions checked, got %d", checked)
+	}
+}
+
+func extractStringExpr(expr ast.Expr) (string, bool) {
+	switch e := expr.(type) {
+	case *ast.BasicLit:
+		if e.Kind != token.STRING {
+			return "", false
+		}
+		v, err := strconv.Unquote(e.Value)
+		return v, err == nil
+	case *ast.BinaryExpr:
+		if e.Op != token.ADD {
+			return "", false
+		}
+		l, lok := extractStringExpr(e.X)
+		r, rok := extractStringExpr(e.Y)
+		return l + r, lok && rok
+	default:
+		return "", false
 	}
 }

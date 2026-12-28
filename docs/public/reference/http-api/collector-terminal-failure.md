@@ -81,17 +81,17 @@ Known limit, reading `unknown` rather than leaking text:
 | Class | Kinds | Meaning |
 | --- | --- | --- |
 | `auth_denied` | every kind | The credential was refused or lacks the grant. |
-| `not_found` | every kind | The target is missing or the credential cannot see it. For `security_alert` it also covers a repository whose Dependabot alerts are disabled (a 403, #8947). |
+| `not_found` | every kind | The target is missing or the credential cannot see it. For `security_alert` it also covers a repository whose Dependabot alerts are disabled (a 403). |
 | `rate_limited` | every kind | The provider throttled the run. |
 | `terminal` | every kind | The provider returned another non-retryable error. |
 | `retryable` | every kind | A transient provider failure used up the attempt budget. |
-| `attempt_budget_exhausted` | every kind | The attempt budget ran out; the row records this class independent of the carried cause class (#10791). |
+| `attempt_budget_exhausted` | every kind | The attempt budget ran out; the row records this class independent of the carried cause class. |
 | `identity_mismatch` | every kind | The collected generation's identity did not match the claim. |
 | `collect_failure` | every kind | A non-retryable collect error carried no class. |
 | `commit_failure` | every kind | A non-retryable commit error carried no class. |
-| `expired_lease_budget_exhausted` | every kind | The expired-lease reaper dead-lettered the work item after the attempt budget ran out without a returned failure verdict (#10113). |
-| `operator_retired_unclaimed` | every kind | The sanctioned never-claimed retirement moved the pending work item to terminal for a deconfigured collector instance (#10532). |
-| `run_age_bound_exceeded` | every kind | The run-age bound expired a pending or claimed work item of a non-terminal run older than the bound (#10791). |
+| `expired_lease_budget_exhausted` | every kind | The expired-lease reaper dead-lettered the work item after the attempt budget ran out without a returned failure verdict. |
+| `operator_retired_unclaimed` | every kind | The sanctioned never-claimed retirement moved the pending work item to terminal for a deconfigured collector instance. |
+| `run_age_bound_exceeded` | every kind | The run-age bound expired a pending or claimed work item of a non-terminal run older than the bound. |
 | `permission_hidden` | `jira` | Jira refused the credential (401 or 403) or hid the data behind a permission. |
 | `deleted` | `jira` | The Jira resource was not found (404). |
 | `archived` | `jira` | The Jira resource is gone or archived (410). |
@@ -121,15 +121,15 @@ Known limit, reading `unknown` rather than leaking text:
 | `invalid_claim` | every kind, from the extension host | The host rejected corrupt or unsupported claim input. |
 | `invalid_result` | every kind, from the extension host | The host rejected the extension's output before commit. The rejection names the rule and a bounded description of the offending value (its byte length plus a short prefix from the allowed alphabet, e.g. `status.failure_class is not bounded (105 bytes, prefix "invalid_config.a")`), never the raw extension-supplied text; rejections that surface the SDK validator's wording keep the SDK error text. |
 | `launch_failure` | every kind, from the extension host | The host could not launch the extension. |
-| `source_state_record` | every kind, from the extension host | The host could not record a completed claim's source-state attempt row (#9420); the claim fails retryable. |
+| `source_state_record` | every kind, from the extension host | The host could not record a completed claim's source-state attempt row; the claim fails retryable. |
 | `status_record` | every kind, from the extension host | The host failed to record the extension's status. |
-| `ghsa_window_no_progress` | every kind, from the extension host | A GHSA window's stated `covered_through` did not pass its window start (#10037); the claim fails retryable and nothing commits. |
-| `ghsa_window_unarmed` | every kind, from the extension host | A GHSA window claim reached a host with no commit policy able to arm its cursor writer (#10037); the claim fails retryable and nothing commits. |
-| `ghsa_window_held` | every kind, from the extension host | A GHSA window snapshot stated no usable `covered_through`, so no cursor writer could be armed (#10037); the claim fails retryable and nothing commits. |
-| `ghsa_covered_through_out_of_range` | every kind, from the extension host | A GHSA window's stated `covered_through` is past the claimed window end (#10037); the claim fails retryable and nothing commits. |
-| `ghsa_cache_replay` | every kind, from the extension host | A GHSA window result was served from the satellite cache, and a replay never advances the cursor (#10037); the claim fails retryable and nothing commits. |
-| `nvd_baseline_seed_rollback` | every kind, from the extension host | The commit transaction refused an NVD baseline checkpoint write because the generation's seed was older than the stored seed (#10809); the claim fails retryable and the whole generation rolls back, so a rotated-back seed never commits. |
-| `nvd_baseline_window_writer_armed` | every kind, from the extension host | An NVD baseline generation carried a window advance verdict, which would have armed the window cursor writer; a baseline chunk never moves the incremental cursor (#10728), so the claim fails retryable and nothing commits. |
+| `ghsa_window_no_progress` | every kind, from the extension host | A GHSA window's stated `covered_through` did not pass its window start; the claim fails retryable and nothing commits. |
+| `ghsa_window_unarmed` | every kind, from the extension host | A GHSA window claim reached a host with no commit policy able to arm its cursor writer; the claim fails retryable and nothing commits. |
+| `ghsa_window_held` | every kind, from the extension host | A GHSA window snapshot stated no usable `covered_through`, so no cursor writer could be armed; the claim fails retryable and nothing commits. |
+| `ghsa_covered_through_out_of_range` | every kind, from the extension host | A GHSA window's stated `covered_through` is past the claimed window end; the claim fails retryable and nothing commits. |
+| `ghsa_cache_replay` | every kind, from the extension host | A GHSA window result was served from the satellite cache, and a replay never advances the cursor; the claim fails retryable and nothing commits. |
+| `nvd_baseline_seed_rollback` | every kind, from the extension host | The commit transaction refused an NVD baseline checkpoint write because the generation's seed was older than the stored seed; the claim fails retryable and the whole generation rolls back, so a rotated-back seed never commits. |
+| `nvd_baseline_window_writer_armed` | every kind, from the extension host | An NVD baseline generation carried a window advance verdict, which would have armed the window cursor writer; a baseline chunk never moves the incremental cursor, so the claim fails retryable and nothing commits. |
 | `extension_defined` | extension-hosted instances | The extension reported a class of its own. |
 
 `last_failure_operation` is a short lowercase token such as `list_org_alerts`,
@@ -319,7 +319,7 @@ Limits:
   the first check) consumes the key: a retry with the same key answers `409`
   until either a fresh `idempotency_key` is used or the 1h claim-time CAS
   expiry elapses and a same-target retry atomically reclaims the stale
-  `in_progress` claim (#11765), and the `detail` in the `422` body
+  `in_progress` claim, and the `detail` in the `422` body
   says which case applied. An unknown, disabled, or deactivated instance, or a
   kind that does not match, answers `404`. The same `404` from the re-resolve
   inside the acknowledgement transaction (the instance was disabled or
@@ -362,4 +362,4 @@ scrapes status exports the same value, so read it with
 [Metrics](../telemetry/metrics.md).
 
 The query plan and the behavior proof for the read are in
-(#8803).
+.

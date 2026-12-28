@@ -72,19 +72,19 @@ func registerSupplyChainImpactAssetDirtyTriggerInstruments(meter metric.Meter, i
 	var err error
 	if inst.SupplyChainImpactAssetDirtyTriggersEnqueued, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total",
-		metric.WithDescription("Supply-chain impact coalesced asset dirty triggers enqueued, by outcome (inserted, coalesced, error) (#11943)."),
+		metric.WithDescription("Supply-chain impact coalesced asset dirty triggers enqueued, by outcome (inserted, coalesced, error)."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactAssetDirtyTriggersEnqueued counter: %w", err)
 	}
 	if inst.SupplyChainImpactAssetDirtyTriggersCompleted, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total",
-		metric.WithDescription("Supply-chain impact asset dirty-trigger CAS completion attempts, by outcome (completed, requeued, lease_lost, error) (#11943)."),
+		metric.WithDescription("Supply-chain impact asset dirty-trigger CAS completion attempts, by outcome (completed, requeued, lease_lost, error)."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactAssetDirtyTriggersCompleted counter: %w", err)
 	}
 	if inst.SupplyChainImpactAssetDirtyTriggersBacklogDepth, err = meter.Int64Gauge(
 		"eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth",
-		metric.WithDescription("Current number of pending coalesced rows in supply_chain_impact_asset_dirty_triggers (#11943)."),
+		metric.WithDescription("Current number of pending coalesced rows in supply_chain_impact_asset_dirty_triggers."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactAssetDirtyTriggersBacklogDepth gauge: %w", err)
 	}
@@ -92,31 +92,31 @@ func registerSupplyChainImpactAssetDirtyTriggerInstruments(meter metric.Meter, i
 		"eshu_dp_supply_chain_impact_catalog_index_sync_duration_seconds",
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60),
-		metric.WithDescription("Wall-clock duration of normalized vulnerability catalog and asset key index sync transactions, by target (vuln_catalog, asset_keys) (#11943 Stage 2B-1)."),
+		metric.WithDescription("Wall-clock duration of normalized vulnerability catalog and asset key index sync transactions, by target (vuln_catalog, asset_keys)."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactCatalogIndexSyncDuration histogram: %w", err)
 	}
 	if inst.SupplyChainImpactCatalogIndexSyncRows, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_catalog_index_sync_rows_total",
-		metric.WithDescription("Rows written or deleted during normalized catalog and asset key index syncs, by target and outcome (#11943 Stage 2B-1)."),
+		metric.WithDescription("Rows written or deleted during normalized catalog and asset key index syncs, by target and outcome."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactCatalogIndexSyncRows counter: %w", err)
 	}
 	if inst.SupplyChainImpactAssetInvalidationTargets, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_asset_invalidation_targets_total",
-		metric.WithDescription("Impacted asset scopes identified by set-based catalog-to-asset invalidation, by source (package_index, cpe_index, winners_cve_owner, total) (#11943 Stage 2B-1)."),
+		metric.WithDescription("Impacted asset scopes identified by set-based catalog-to-asset invalidation, by source (package_index, cpe_index, winners_cve_owner, total)."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactAssetInvalidationTargets counter: %w", err)
 	}
 	if inst.SupplyChainImpactEvaluationMode, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_evaluation_mode_total",
-		metric.WithDescription("Supply-chain impact reducer passes executed, by closed evaluation mode (legacy, asset_owned, vuln_intel_cutover, vuln_intel_cutover_refused) (#11943 Stage 2B-1)."),
+		metric.WithDescription("Supply-chain impact reducer passes executed, by closed evaluation mode (legacy, asset_owned, vuln_intel_cutover, vuln_intel_cutover_refused)."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactEvaluationMode counter: %w", err)
 	}
 	if inst.SupplyChainImpactAssetIndexBackfillComplete, err = meter.Int64Gauge(
 		"eshu_dp_supply_chain_impact_asset_index_backfill_complete",
-		metric.WithDescription("Whether the Stage 2B-1 catalog and asset key index backfill markers have converged (1=complete, 0=incomplete) (#11943 Stage 2B-1)."),
+		metric.WithDescription("Whether the Stage 2B-1 catalog and asset key index backfill markers have converged (1=complete, 0=incomplete)."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactAssetIndexBackfillComplete gauge: %w", err)
 	}

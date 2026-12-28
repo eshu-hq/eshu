@@ -18,7 +18,7 @@ func registerTerraformDriftReadInstruments(meter metric.Meter, inst *Instruments
 	var err error
 	if inst.TerraformDriftReadDeltaUnion, err = meter.Int64Counter(
 		"eshu_dp_terraform_drift_read_delta_union_total",
-		metric.WithDescription("Delta-base union decisions of Terraform drift overlay reads, one per delta-active scope a read reached (union_resolve_failed: once per failed read), by read and outcome (#10006)"),
+		metric.WithDescription("Delta-base union decisions of Terraform drift overlay reads, one per delta-active scope a read reached (union_resolve_failed: once per failed read), by read and outcome"),
 	); err != nil {
 		return fmt.Errorf("register TerraformDriftReadDeltaUnion counter: %w", err)
 	}

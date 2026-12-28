@@ -372,9 +372,8 @@ fi
 #
 # This case renders a profile whose included-file count (23), excluded-file
 # count (17) and excluded-statement total (91) are numbers the report cannot
-# produce any other way -- coverage here is 50%, and the only other literal in
-# the template is the issue reference #4227, which no word-boundary match on
-# those three numbers can hit. So the check does not depend on how a
+# produce any other way -- coverage here is 50%, and no literal in the template
+# collides with a word-boundary match on those three numbers. So the check does not depend on how a
 # reintroduced count is worded: any phrasing that puts a per-run count back in
 # the report puts one of those numbers in the output with it.
 volatile_profile="${tmp_root}/volatile-counts.out"

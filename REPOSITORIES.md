@@ -1,10 +1,12 @@
 # Repository Map
 
-Eshu is split across 33 product repositories in the
-[`eshu-hq`](https://github.com/eshu-hq) organization. The organization also
-holds its profile repository (`.github`) and four supporting forks and test
-fixtures (`embedded-postgres`, `saml`, `tree-sitter-elixir`, and
-`eshu-go-reachability-fixture`), for 38 in total. Here's the full product list
+Eshu is split across 34 product repositories in the
+[`eshu-hq`](https://github.com/eshu-hq) organization. Including the
+organization profile repository (`.github`), that is
+35 active public repositories in total (supporting upstream forks and test
+fixtures such as `embedded-postgres`, `saml`, `tree-sitter-elixir`, and
+`eshu-go-reachability-fixture` are excluded from the product count, and the
+legacy `eshu-ingester` skeleton is archived). Here's the full product list
 with one friendly line on each. The [README](README.md) is the front door and
 gives you a first path. Come here when you're trying to work out which repo
 owns the piece you're looking at.
@@ -28,67 +30,14 @@ the linked truth. Before you enable a collector family, have a read of
 
 ## The map at a glance
 
-Collector boxes drop the `eshu-collector-` prefix to stay readable.
-
 ```mermaid
-flowchart TB
-  subgraph Core["Core"]
-    eshu["eshu: pure-Go core (facts, reducer, projector, githost/gitsatellite, eshu-core-api, Console source, docs)"]
-  end
-  subgraph Satellites["Required satellites"]
-    api["eshu-api"]
-    mcp["eshu-mcp"]
-    cli["eshu-cli"]
-    sdk["eshu-sdk"]
-    deploy["eshu-deploy"]
-  end
-  subgraph Platform["Platform services"]
-    ingester["eshu-ingester (skeleton)"]
-    webhook["eshu-webhook"]
-    workflow["eshu-workflow"]
-    scanner["eshu-scanner-worker"]
-    exthost["eshu-extension-host"]
-  end
-  subgraph Collectors["Optional collectors (19)"]
-    subgraph CloudInfra["Cloud and infrastructure"]
-      aws["aws-cloud"]
-      azure["azure-cloud"]
-      gcp["gcp-cloud"]
-      k8s["kubernetes-live"]
-      tfstate["terraform-state"]
-      vault["vault-live"]
-    end
-    subgraph CodeSec["Code, CI, and supply-chain security"]
-      cicd["cicd-run"]
-      oci["oci-registry"]
-      pkg["package-registry"]
-      sbom["sbom-attestation"]
-      vuln["vulnerability-intelligence"]
-      alerts["security-alerts"]
-    end
-    subgraph ObsOps["Observability, operations, and knowledge"]
-      grafana["grafana"]
-      prom["prometheus-mimir"]
-      loki["loki"]
-      tempo["tempo"]
-      pagerduty["pagerduty"]
-      jira["jira"]
-      confluence["confluence"]
-    end
-  end
-  subgraph Tooling["Tooling and experimental"]
-    agentkit["eshu-agent-kit"]
-    automations["eshu-automations"]
-    cloudflare["eshu-collector-cloudflare"]
-  end
-  Collectors -->|"facts"| eshu
-  Platform -->|"facts and work"| eshu
-  api -->|"reads Postgres and Neo4j"| eshu
-  mcp -->|"HTTP"| api
-  cli -->|"HTTP"| api
-  sdk -.->|"shared contracts"| Collectors
-  deploy -.->|"Helm and Compose"| eshu
-  automations -.->|"REST and MCP"| api
+flowchart LR
+  Collectors["Read-only collectors (20)\nGit, cloud, K8s, IaC, supply chain, obs"] -->|"versioned facts"| Core["Core data plane (eshu)\nPostgres facts, reducer, Neo4j graph, Console"]
+  Workers["Platform services (5)\nparser, webhook, workflow, scanner, exthost"] -->|"parsed facts & work"| Core
+  Core -->|"direct store reads"| API["Read API (eshu-api)\nHTTP API, auth, OpenAPI"]
+  API -->|"REST & MCP"| Clients["Clients & assistants\neshu-mcp, eshu-cli, automations"]
+  SDK["Shared contracts (eshu-sdk)"] -.->|"Go modules"| Collectors
+  Deploy["Deployment (eshu-deploy)\nDocker Compose & Helm"] -.->|"runs stack"| Core
 ```
 
 ## Core, clients, and libraries
@@ -101,7 +50,7 @@ flowchart TB
 
 ## Runtime services and workers
 
-- [eshu-ingester](https://github.com/eshu-hq/eshu-ingester) — the intake step that accepts and batches incoming items. It's an early skeleton today, not a running service yet; Git intake runs from the core image.
+- [eshu-parser](https://github.com/eshu-hq/eshu-parser) — out-of-tree source and IaC parser engine covering 20 programming languages and 9+ infrastructure formats.
 - [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) — the standalone workflow planning and scheduling service for collectors and derived work (the in-tree workflow coordinator has been removed from core).
 - [eshu-webhook](https://github.com/eshu-hq/eshu-webhook) — takes in verified webhooks when something changes.
 - [eshu-extension-host](https://github.com/eshu-hq/eshu-extension-host) — runs approved extension collectors safely.
@@ -110,6 +59,10 @@ flowchart TB
 ## Deployment
 
 - [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) — everything you need to run Eshu: the Helm chart, Compose files, and GitOps examples.
+
+## Collectors: source and repositories
+
+- [eshu-collector-git](https://github.com/eshu-hq/eshu-collector-git) — clones, snapshots, and parses Git repositories over the collector SDK protocol.
 
 ## Collectors: cloud and infrastructure
 

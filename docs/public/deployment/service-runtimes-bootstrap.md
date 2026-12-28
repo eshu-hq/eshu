@@ -22,7 +22,7 @@ Postgres records successful SQL files in the current schema's
 `eshu_schema_migrations` table by path, variant, and checksum. A later run skips
 recorded files; an invalid concurrent index triggers its migration's recovery
 path. A changed checksum fails before pending DDL starts, with one narrow
-exception (#7002): migration `093` was briefly edited in place and already
+exception: migration `093` was briefly edited in place and already
 applied to real deployments before being restored to its originally shipped
 bytes, so a ledger recorded against either edited-in-place checksum is
 accepted as an alias for `093` specifically, never for any other migration.
@@ -48,7 +48,7 @@ retry, though, the invalid index still costs write overhead on every insert
 while serving no reads, so a failed build is worth restarting promptly rather
 than leaving in place.
 
-Migration `138` (#7125) is the one migration that blocks content writes for the
+Migration `138` is the one migration that blocks content writes for the
 length of a backfill. It creates the `content_file_secret_lines` side table,
 its derivation function, and two statement-level triggers on `content_files`,
 then derives findings for every existing file in the same transaction. The
@@ -111,11 +111,11 @@ migration execution and the graph schema. The Job deadline is the outer bound
 for the bootstrap client; it can stop a run before the retry allowance is
 spent, and it does not cancel an in-flight concurrent index statement on the
 Postgres server. Keep the configured waits and expected migration work within
-the Job deadline (#6956).
+the Job deadline.
 
 A `CREATE INDEX CONCURRENTLY` / `DROP INDEX CONCURRENTLY` statement (see the
 `CREATE INDEX CONCURRENTLY` paragraph above) is exempt from `lock_timeout`
-entirely rather than retried (#7004): it takes `ShareUpdateExclusiveLock`,
+entirely rather than retried: it takes `ShareUpdateExclusiveLock`,
 which never conflicts with the `RowExclusiveLock` ordinary application
 writes take, so a build waiting -- either to acquire that lock behind
 another session's conflicting DDL/VACUUM, or internally for transactions
@@ -173,9 +173,9 @@ runtime graph writes fail.
 
 The graph schema bootstrap also drops constraints that later releases retire.
 `DROP CONSTRAINT ... IF EXISTS` runs before every other statement. On Neo4j the
-first retired set (#7095) covers `tf_module_unique`, `helm_chart_unique`,
+first retired set covers `tf_module_unique`, `helm_chart_unique`,
 `helm_values_unique`, `kustomize_unique`, and `tg_config_unique`; NornicDB
-retires three of them (#7097), described below. Their keys were narrower than
+retires three of them, described below. Their keys were narrower than
 the canonical `uid` identity, so the delta that moved a block failed with
 `ConstraintValidationFailed` on Neo4j.
 
@@ -196,7 +196,7 @@ TerraformModule and HelmChart nodes that share `(name, path)`, which this schema
 permits. Otherwise the composite constraints fail with
 `ConstraintCreationFailed`. Either failure stops the strict bootstrap.
 
-NornicDB retires the three single-property members of that set (#7097):
+NornicDB retires the three single-property members of that set:
 `kustomize_unique`, `helm_values_unique`, and `tg_config_unique`. NornicDB never
 created the composite `tf_module_unique` and `helm_chart_unique`, and it never
 had the three `path` indexes, so there is nothing to drop first on a rollback.
@@ -212,7 +212,7 @@ a `path` index or constraint. A separate probe found that NornicDB does seek a
 with the other predicates the retract uses. No other query anchors these three
 labels on `path`; they anchor on `uid`. The retract's label scan is a
 pre-existing performance gap, not a regression from this change. See
-(#7097).
+.
 
 This moves the NornicDB schema fingerprint, so the first
 `eshu-bootstrap-data-plane` run after the upgrade re-applies the schema on an
@@ -267,7 +267,7 @@ accepting that they keep writing until they are replaced:
   bootstrap-index run that overlaps schema bootstrap keeps writing across the
   new marker, the same way the long-lived runtimes do.
 
-The Module `import_key` change (#8168) is such an upgrade on Neo4j, and it
+The Module `import_key` change is such an upgrade on Neo4j, and it
 does not wait for you: its migration fails while an old writer still creates
 (name, lang) Module nodes. The marker stays unset and nothing is lost, but the
 schema Job fails on every retry until those writers stop. Its error and the
@@ -276,7 +276,7 @@ here. Stop the writers above, then rerun bootstrap. A direct
 `eshu-bootstrap-index` run on a populated graph with no marker refuses to mark
 it until `eshu-bootstrap-data-plane` has migrated the Modules.
 
-The infra read model (#6793) does not rely on this ordering. Migration 109
+The infra read model does not rely on this ordering. Migration 109
 fences writers at the database: a content write from a binary that does not
 maintain the read model marks its repository, the infra aggregate routes serve
 from the graph while any repository is marked, and the reducer repairs the
@@ -387,7 +387,7 @@ indexes: a bulk-load regime with a finalizer, gated by a state row.
   `ready`: findings are silently missing. `eshu-bootstrap-index` must therefore
   not run through a transaction-mode pooler. Eshu's deployment has no pooler;
   the same leak class is recorded for `eshu.infra_inventory_writer` in
-  (#6793).
+.
 - Right after the schema applies and before any content write, bootstrap-index
   moves `content_file_secret_lines_state` to `not_built` and increments its
   `epoch`. From then until the finalizer publishes `ready`, the hardcoded-secret
@@ -409,7 +409,7 @@ indexes: a bulk-load regime with a finalizer, gated by a state row.
   leaves readers on the legacy scan.
 - The finalizer is idempotent. A crash or a failed run leaves the state
   `failed` (readers stay correct on the legacy scan). The reducer repairs any
-  state that is not `ready` on its own (#8833): every
+  state that is not `ready` on its own: every
   `ESHU_SECRET_LINES_REPAIR_POLL_INTERVAL` (30 s) it reads the state row. For a
   state that is not `ready` it tries the run lock `(5318,1)` and the
   deferred-writer lock `(5318,2)`, both without waiting, on a dedicated

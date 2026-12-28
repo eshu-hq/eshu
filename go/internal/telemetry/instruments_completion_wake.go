@@ -36,7 +36,7 @@ func registerCompletionWakeInstruments(meter metric.Meter, inst *Instruments) er
 	var err error
 	if inst.ReducerCompletionWake, err = meter.Int64Counter(
 		"eshu_dp_reducer_completion_wake_total",
-		metric.WithDescription("Completion-driven deployable_unit_correlation wake transactions after resolved-relationship resolution by outcome (reopened, noop, contention, error) (#8294, #11875)"),
+		metric.WithDescription("Completion-driven deployable_unit_correlation wake transactions after resolved-relationship resolution by outcome (reopened, noop, contention, error)"),
 	); err != nil {
 		return fmt.Errorf("register ReducerCompletionWake counter: %w", err)
 	}
@@ -51,7 +51,7 @@ func registerCrossScopeCompletionInstruments(meter metric.Meter, inst *Instrumen
 	var err error
 	if inst.CrossScopeCompletionMarkersSkipped, err = meter.Int64Counter(
 		"eshu_dp_cross_scope_completion_markers_skipped_total",
-		metric.WithDescription("Census of manifest markers in an eligible state at an active generation, added once per committed cross-scope completion fan-out for a producer that feeds supply_chain_impact, by producer domain; an upper bound on the re-pends avoided, not a measured saving (#10972)"),
+		metric.WithDescription("Census of manifest markers in an eligible state at an active generation, added once per committed cross-scope completion fan-out for a producer that feeds supply_chain_impact, by producer domain; an upper bound on the re-pends avoided, not a measured saving"),
 	); err != nil {
 		return fmt.Errorf("register CrossScopeCompletionMarkersSkipped counter: %w", err)
 	}

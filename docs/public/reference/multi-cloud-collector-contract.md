@@ -2,7 +2,7 @@
 
 This page defines the shared contract for cloud runtime collectors beyond AWS.
 It is the provider-neutral design baseline; current promotion state remains
-authoritative in the [collector readiness matrix](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-readiness-proof-matrix.md).
+authoritative in the collector readiness matrix.
 
 The boundary stays facts-first: cloud collectors observe provider control-plane
 truth and emit typed facts. Reducers own canonical `CloudResource` identity,
@@ -21,8 +21,8 @@ Provider work should remain separate:
 | Provider | Collector kind | Source contract | Promotion boundary |
 | --- | --- | --- | --- |
 | AWS | `aws` | Implemented claim-driven AWS control-plane metadata collection. | Existing AWS collector work. |
-| GCP | `gcp` | [Cloud Asset Inventory collector](gcp-cloud-collector-contract.md) with fixture, claimed-live, reducer/readback, and default-off Helm paths. | The #1997/#2644 security smoke is complete; deployed-shape promotion proof remains gated. |
-| Azure | `azure` | [Azure Resource Graph and ARM collector](azure-cloud-collector-contract.md) with fixture, claimed-live, reducer/readback, and default-off Helm paths. | Sanitized real-tenant proof remains gated by [#3066](https://github.com/eshu-hq/eshu/issues/3066). |
+| GCP | `gcp` | [Cloud Asset Inventory collector](gcp-cloud-collector-contract.md) with fixture, claimed-live, reducer/readback, and default-off Helm paths. | The security smoke is complete; deployed-shape promotion proof remains gated. |
+| Azure | `azure` | [Azure Resource Graph and ARM collector](azure-cloud-collector-contract.md) with fixture, claimed-live, reducer/readback, and default-off Helm paths. | Sanitized real-tenant proof remains gated. |
 
 Do not hide provider differences behind one generic cloud collector. GCP and
 Azure have different hierarchy, identity, permission, pagination, freshness,

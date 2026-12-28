@@ -66,7 +66,7 @@ an empty result that looks like a repository with nothing to find.
 This is not hypothetical. Eight IaC buckets (Terraform modules, Terragrunt
 dependencies and configs, Helm charts and values, ArgoCD applications and
 applicationsets, Flux git repositories) asserted `.([]any)` and therefore
-produced nothing on the streaming path until #5445. Their evidence appeared
+produced nothing on the streaming path originally. Their evidence appeared
 only after a backfill pass. Every test for them used `[]any` fixtures — the
 backfill shape — so the suite stayed green throughout.
 
@@ -160,7 +160,7 @@ a pure function of the fact set and identical across runs.
 The durable Postgres identity of a resolved relationship is a pure function of
 (generation, source identity, target identity, relationship type): an empty
 entity id falls back to the repository id, matching the unique index, and the
-resolver's slice ordinals do not participate (#8299). A re-run that orders the
+resolver's slice ordinals do not participate. A re-run that orders the
 same identities differently stores the same ids, so re-resolution never reuses
 one identity's id for another.
 
@@ -199,8 +199,8 @@ repository root and match safe relative paths. Empty, unsafe, or otherwise
 unusable roots do not become repository-wide matches.
 
 The source identity is
-`FluxGitRepository:v1:<hex(sourceRepoID)>:<hex(namespace)>:<hex(name)>`
-(#7543). Hex keeps arbitrary UTF-8 safe for the TEXT column the batch writer
+`FluxGitRepository:v1:<hex(sourceRepoID)>:<hex(namespace)>:<hex(name)>`.
+Hex keeps arbitrary UTF-8 safe for the TEXT column the batch writer
 binds (NUL separators fail with `SQLSTATE 22021`), and the source repository
 keeps two repositories with the same Flux namespace and name distinct. Rows
 stored as legacy NULL rows keep resolving through the COALESCE fallback
@@ -211,7 +211,7 @@ new identity.
 
 An ApplicationSet whose git generator reads config from the control
 repository itself (generator repository is the control repository, G==C,
-#7778) emits no `DISCOVERS_CONFIG_IN`: control to control would be a
+) emits no `DISCOVERS_CONFIG_IN`: control to control would be a
 self-loop. Each template source that resolves to a catalog repository other
 than the control repository is still recorded as a `DEPLOYS_FROM` from the
 control repository (`ARGOCD_APPLICATIONSET_TEMPLATE_SOURCE`, 0.95), with
@@ -263,13 +263,13 @@ ownership is actually contested. During that window the edge (and anything
 that reads it, including scoped-token infra authorization) can flap: retracted
 while ambiguous, rewritten once both repositories' ingestion converges on a
 single owner. This is bounded, self-healing, and fails toward absence, never
-toward a wrong or extra edge — see `internal/storage/cypher/AGENTS-evidence-history.md`'s
-`#5623 P1 follow-up` entry for the full mechanism and why the window is
+toward a wrong or extra edge — see the `internal/storage/cypher` evidence history
+for the full mechanism and why the window is
 tighter than the reconciliation interval it replaced.
 
 ### Bare Local-Backend Default-Path Resolution And The "unresolved" Finding
 
-Before issue #5594, a bare `backend "local" {}` block with no explicit `path`
+Previously, a bare `backend "local" {}` block with no explicit `path`
 attribute — the ordinary way to write a local backend, since Terraform itself
 defaults `path` to `"terraform.tfstate"` relative to the backend block's own
 directory — produced no config-side candidate at all. Ownership resolution for
@@ -287,7 +287,7 @@ candidate rather than a guessed locator, same as every other unresolved
 backend attribute.
 
 The **No owner** outcome (`tfstatebackend.ErrNoConfigRepoOwnsBackend`) was
-log-only at the read edge until #5594: `POST
+previously log-only at the read edge; now `POST
 /api/v0/terraform/config-state-drift/findings` and
 `list_terraform_config_state_drift_findings` returned an identical empty page
 for "evaluated, no drift" and "ownership never resolved at all," with no way
@@ -398,7 +398,7 @@ aliases against a catalog derived from `repository` facts.
 `relationships.RepositoryCatalogEntry` (`relationships/catalog.go`) is the single
 source of truth for that derivation: it turns a decoded repository fact payload
 into a `CatalogEntry` (RepoID plus its aliases). The Postgres streaming commit
-path and Ifá's offline derived catalog (#4394) both call it, so a generation's
+path and Ifá's offline derived catalog both call it, so a generation's
 committed repository identity is computed identically to any catalog derived
 offline from the same facts. Do not re-implement repository-alias derivation in
 an extractor; use this helper so alias-drift detection compares consistently
@@ -406,7 +406,7 @@ shaped aliases.
 
 The deferred backfill catalog load asks Postgres for only the keys that helper
 reads. `relationships.RepositoryCatalogPayloadKeys()` lists them and the SQL
-statement is rendered from that list (#8082), so a key `RepositoryCatalogEntry`
+statement is rendered from that list, so a key `RepositoryCatalogEntry`
 reads must also be in the list or the loader will not select it.
 
 ### Boundary-aware repository reference keys
@@ -427,7 +427,7 @@ partition load matches `reference_key` on versioned rows and falls back to the
 legacy predicate for unkeyed rows, while anchor-scoped loads (per-commit,
 targeted closure) run keyed Query A (`um_*`) and Query B (`reference_tokens &&`,
 routing anchors >256 bytes to `LIKE ANY`) once `v3` is ready, falling back
-fail-closed to `v2` or legacy otherwise (#12533).
+fail-closed to `v2` or legacy otherwise.
 
 Any migration or repair path that backfills reference keys must preserve the
 same token-boundary behavior: split first, trim `.git` and supported config-file
@@ -451,7 +451,7 @@ Every relationship row carries a `provenance` block:
 | Field | Meaning |
 | --- | --- |
 | `source_family` | `code_edge` (resolved by the parser/reducer call resolver), `correlation_edge` (correlation evidence), or `unsupported` (no recorded basis). |
-| `method` | The resolution mechanism: a code `resolution_method` (ADR #2222: `scip`, `import_binding`, `type_inferred`, `repo_unique_name`, …), a correlation `confidence_basis`, or `unsupported`. |
+| `method` | The resolution mechanism: a code `resolution_method` (ADR: `scip`, `import_binding`, `type_inferred`, `repo_unique_name`, …), a correlation `confidence_basis`, or `unsupported`. |
 | `confidence` | Numeric confidence (omitted for a legacy edge with no recorded provenance). |
 | `confidence_tier` | Named band derived from `confidence`: `high` (>= 0.9), `medium` (>= 0.7), `low` (otherwise), or `unsupported` (no confidence). A presentation derivation only. |
 | `truth_state` | `derived` (canonical code edge with confidence), `heuristic` (correlation or semantic edge — evidence, not canonical), or `unsupported` (no confidence or no basis). |
@@ -496,5 +496,5 @@ The Terraform-state relationship writer consumes the ownership-outcome
 vocabulary (`TerraformStateOwnershipResolved`, `...NoOwner`,
 `...AmbiguousOwner`, `...TransientFailure`) that decides whether a
 `MATCHES_STATE` edge is written, deferred, or dropped. That vocabulary moved
-from the projector root to `go/internal/projector/canonical` in #6781; the
+from the projector root to `go/internal/projector/canonical`; the
 values and the decision they drive are unchanged, only the import path moved.

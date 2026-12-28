@@ -174,7 +174,7 @@ redacted, fingerprinted, summarized, or rejected with a
 ## Coverage Outcomes
 
 Reducers map source facts into the observability coverage read model. The
-existing #391 outcomes stay intact and gain explicit class-aware drift handling.
+existing outcomes stay intact and gain explicit class-aware drift handling.
 
 | Outcome | Meaning | Graph edge allowed |
 | --- | --- | --- |

@@ -71,7 +71,7 @@ Use these rules when adding or revising pages under `docs/public/`. Automated
 checks catch shape problems, not whether a page tells a coherent story — read
 every edited page as its intended reader. Set the hidden `<!-- docs-catalog ... -->`
 metadata block per the
-[docs-catalog metadata reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/docs-catalog.md).
+docs-catalog metadata reference.
 
 ### Choose the page type and home
 

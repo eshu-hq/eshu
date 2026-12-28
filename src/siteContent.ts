@@ -65,9 +65,9 @@ export const siteContent = {
   },
   hero: {
     eyebrow: "MIT-licensed · Self-hosted · Zero vendor telemetry",
-    heading: "Your living organizational knowledge base — backed by evidence.",
+    heading: "One evidence-backed map of your code, cloud, and runtime.",
     description:
-      "Eshu continuously connects your repositories, dependencies, container images, SBOMs, Terraform, cloud posture, incidents, and docs into one self-hosted evidence graph. Engineers, SecOps, SRE, support, leadership, and AI assistants all query the same source of truth — and when evidence is missing, Eshu says so.",
+      "Eshu links your repositories, dependencies, SBOMs, Terraform, cloud accounts, and incidents into a self-hosted graph. Engineers, security teams, and AI assistants query the same facts with source citations attached. When evidence is missing, Eshu says so.",
     copyCommand: "eshu demo up",
     primaryCta: { label: "Try it locally", href: "#try-it" },
     secondaryCta: { label: "Read the docs", href: docsHref },

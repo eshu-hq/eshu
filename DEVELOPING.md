@@ -49,17 +49,18 @@ sync -> discover -> parse -> emit facts -> enqueue work -> reducer -> graph/cont
 
 Keep changes inside the package that owns the behavior:
 
-- `go/internal/collector/` owns repository collection, discovery, snapshotting,
-  and parser inputs.
-- `go/internal/parser/` owns parser registry, adapters, language behavior, and
-  SCIP support.
+- `go/internal/collector/` owns Git satellite host/client integration
+  (`githost`/`gitsatellite`), collector registration, and parser inputs
+  (tree-sitter parsing runs out-of-tree in `eshu-parser` and
+  `eshu-collector-git`).
 - `go/internal/facts/` owns durable fact models and queue contracts.
 - `go/internal/storage/postgres/` owns facts, queues, status, content, recovery,
   and decision storage.
 - `go/internal/storage/cypher/` owns backend-neutral graph write contracts.
 - `go/internal/reducer/` owns cross-domain materialization and shared
   projection.
-- `go/internal/query/` owns HTTP handlers, OpenAPI, and bounded read surfaces.
+- `go/internal/apicontract/` owns shared HTTP/MCP tool-catalog and read-model
+  contracts (HTTP query and OpenAPI serving ship from `eshu-api`).
 - `go/internal/runtime/`, `go/internal/status/`, and `go/internal/telemetry/`
   own probes, status, retry policy, metrics, spans, and logs.
 
@@ -70,7 +71,8 @@ Use [Source Layout](docs/public/reference/source-layout.md) and package-local
 
 Infrastructure parsing is split deliberately:
 
-- `go/internal/parser/` handles raw file parsing and semantic extraction
+- `eshu-parser` (standalone repo) handles raw file parsing and semantic
+  extraction across 20 programming languages and IaC formats
 - `go/internal/relationships/` handles repo-to-repo and infra relationship
   discovery
 - `go/internal/relationships/tfconfig/` reads Terraform and OpenTofu resource
@@ -86,13 +88,12 @@ docs in the same change. For language support, use
 
 ### Adding A Parser Capability
 
-1. Write or extend a fixture under `tests/fixtures/`.
-2. Add a focused Go test under `go/internal/parser/`.
-3. Implement the parser change in `go/internal/parser/` (native Go engine — do
-   not add a compatibility bridge or resurrect deleted Python modules).
-4. Add tests under `go/internal/relationships/` or `go/internal/content/shape/`
+1. Add or extend parser tests and implementation in
+   [`eshu-parser`](https://github.com/eshu-hq/eshu-parser) (native Go engine).
+2. Add or update fixture replay tests under `go/internal/replay/parserfixture/`.
+3. Add tests under `go/internal/relationships/` or `go/internal/content/shape/`
    when relationship extraction or content shaping changes.
-5. Update the affected docs under `docs/public/`.
+4. Update the affected docs under `docs/public/`.
 
 ## Runtime Development
 
@@ -129,7 +130,7 @@ For the full verification matrix, use
 | Go package tests | Parser extraction, query handlers, runtime wiring, storage contracts, and domain materialization. | `go/internal/*`, `go/cmd/*` |
 | CLI and service wiring | Public CLI and service binaries build and keep focused contracts. | `go/cmd/README.md` |
 | Deployment assets | Compose, Helm, and minimal manifest shape. | `docs/public/reference/local-testing.md` |
-| Documentation | Public nav, links, and documentation truth claims. | `docs/mkdocs.yml`, `go run ./cmd/eshu docs verify` |
+| Documentation | Public nav, links, and documentation truth claims. | `docs/mkdocs.yml`, `eshu docs verify` (`eshu-cli`) |
 
 ### Common Commands
 
@@ -137,7 +138,7 @@ Go package or command slice:
 
 ```bash
 cd go
-go test ./cmd/eshu ./cmd/core-api ./internal/query -count=1
+go test ./cmd/eshu ./cmd/core-api ./internal/apicontract/... ./internal/doctruth -count=1
 ```
 
 Deploy-contract packages (`internal/deploy`, `internal/runtime`,
@@ -161,7 +162,7 @@ kubectl kustomize "$ESHU_DEPLOY_CHECKOUT/gitops/manifests/minimal"
 Docs:
 
 ```bash
-(cd go && go run ./cmd/eshu docs verify .. --limit 1400 --fail-on contradicted,missing_evidence)
+eshu docs verify . --limit 1400 --fail-on contradicted,missing_evidence  # via standalone eshu-cli
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml
 git diff --check

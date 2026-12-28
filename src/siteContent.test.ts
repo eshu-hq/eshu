@@ -24,7 +24,7 @@ function readPngDimensions(relativePath: string): { width: number; height: numbe
 
 describe("siteContent", () => {
   it("exposes accurate launch positioning, primary CTAs, and zero internal links", () => {
-    expect(siteContent.hero.heading).toContain("organizational knowledge base");
+    expect(siteContent.hero.heading).toContain("evidence-backed map");
     expect(siteContent.hero.copyCommand).toBe("eshu demo up");
     expect(siteContent.hero.primaryCta).toEqual({
       label: "Try it locally",
@@ -128,8 +128,8 @@ describe("siteContent", () => {
     expect(facts.programmingLanguages).toBe(20);
     expect(facts.optionalStandaloneCollectors).toBe(19);
     expect(facts.experimentalCollectors).toBe(1);
-    expect(facts.productRepos).toBe(33);
-    expect(facts.orgRepos).toBe(38);
+    expect(facts.productRepos).toBe(34);
+    expect(facts.orgRepos).toBe(35);
     expect(facts.verifiedCapabilities).toBe(208);
     expect(facts.verifiedCapabilities).toBe(catalog.entries.length);
     expect(facts.cliCommandFamilies).toBe(cliCommandCount);
@@ -161,7 +161,7 @@ describe("siteContent", () => {
     ).toBe(false);
 
     expect(repositoriesDoc).toContain(`${facts.productRepos} product repositories`);
-    expect(repositoriesDoc).toContain(`for ${facts.orgRepos} in total`);
+    expect(repositoriesDoc).toContain(`${facts.orgRepos} active public repositories`);
 
     expect(metricsByLabel["Read-only MCP tools"]).toBe(String(facts.mcpToolsRegistered));
     expect(metricsByLabel["HTTP API routes"]).toBe(String(facts.httpApiRoutes));
@@ -226,8 +226,8 @@ describe("siteContent", () => {
     const sitemap = readRepoFile("public/sitemap.xml");
     expect(sitemap).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
     expect(sitemap).toContain(`<loc>${facts.canonicalUrl}</loc>`);
-    // Sitemaps must stay single-host per sitemaps.org, and docs.geteshu.com is
-    // currently returning HTTP 522 pending external Cloudflare setup (#13286).
+    // Sitemaps must stay single-host per sitemaps.org, and docs.geteshu.com
+    // remains excluded until external Cloudflare Pages DNS setup completes.
     expect(sitemap).not.toContain(facts.docsSiteUrl);
 
     const favicon = readFileSync(resolve(__dirname, "..", "public/favicon.ico"));
@@ -274,19 +274,29 @@ describe("siteContent", () => {
       expect(tab.prerequisites.length).toBeGreaterThan(0);
     }
     const demoCommands = siteContent.quickstartTabs[0].commands.join("\n");
-    expect(demoCommands).toContain('export PATH="$(go env GOPATH)/bin:$PATH"');
+    expect(demoCommands).toContain("scripts/install.sh");
     expect(demoCommands).toContain("eshu-deploy");
     expect(demoCommands).toContain("eshu demo up");
 
-    const deployCommands = siteContent.quickstartTabs[1].commands.join("\n");
+    const deployTab = siteContent.quickstartTabs[1];
+    expect(deployTab.prerequisites).toContain("eshu-cli");
+    const deployCommands = deployTab.commands.join("\n");
     expect(deployCommands).toContain("eshu-deploy");
-    expect(deployCommands).toContain("docker compose up -d");
+    expect(deployCommands).toContain("ESHU_API_KEY");
+    expect(deployCommands).toContain("docker compose -f compose/docker-compose.yaml up -d");
 
-    const mcpCommands = siteContent.quickstartTabs[2].commands.join("\n");
-    expect(mcpCommands).toContain("git clone https://github.com/eshu-hq/eshu");
-    expect(mcpCommands).toContain('export PATH="$(go env GOPATH)/bin:$PATH"');
+    const mcpTab = siteContent.quickstartTabs[2];
+    expect(mcpTab.prerequisites).toContain("core eshu");
+    const mcpCommands = mcpTab.commands.join("\n");
+    expect(mcpCommands).toContain(
+      "eshu mcp setup --hosted --platform claude --auth shared-key --write",
+    );
+    expect(mcpCommands).toContain("eshu local hooks install");
+    expect(mcpCommands).toContain("eshu local hooks snippet");
+    expect(mcpCommands).not.toContain("eshu local mcp --worktree");
     expect(mcpCommands).toContain("ESHU_MCP_TOOL_SURFACE=router");
     expect(mcpCommands).not.toContain("export ESHU_MCP_TOOL_SURFACE=router");
+    expect(mcpCommands).not.toContain("install-local-binaries.sh");
   });
 
   it("points every repository blob link in siteContentLinks at an existing file", () => {

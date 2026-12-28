@@ -221,7 +221,7 @@ EOF
 	printf '## Source Of Truth\n\n'
 	printf '%s\n' '- Scope: Go package coverage from `go test ./... -covermode=count`.'
 	printf '%s\n' '- Reproducibility: the checked-in summary conservatively floors the repository percentage to a whole percent. Exact covered-statement counts remain available in the uploaded raw profile, and the workflow log retains the one-decimal percentage, because equivalent passing concurrency tests can execute different scheduler branches.'
-	printf '%s\n' '- Frontend/TypeScript coverage: not included yet; Vitest exists, but this baseline avoids adding new JS coverage infrastructure in #4227.'
+	printf '%s\n' '- Frontend/TypeScript coverage: not included yet; Vitest exists, and this baseline covers Go packages only.'
 	printf '%s\n' '- Policy: advisory baseline. The report exposes gaps without failing unrelated PRs solely because historical coverage is low.'
 	printf '%s\n\n' '- Follow-up: make package-level no-regression checks blocking after the baseline is trustworthy.'
 	printf '## Exclusions\n\n'

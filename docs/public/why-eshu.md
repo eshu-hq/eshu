@@ -142,9 +142,10 @@ cloud re-platforming plans, and trace dependencies across 13 ecosystems.
 - **Privacy & open source:** Self-hosted on your infrastructure, zero vendor
   telemetry, read-only collectors (Vault reads metadata only; Terraform state
   redacts secrets), MIT-licensed open source.
-- **Honest maturity limits:** Eshu is pre-release software (`0.0.x` Helm charts;
-  pin versions and start with an evaluation). Neo4j is the only supported
-  deployed graph backend (embedded local NornicDB is not currently validated).
+- **Honest maturity limits:** Eshu is pre-release `0.x` software (Helm chart
+  `0.5.1`; pin versions and start with an evaluation). Neo4j is the only
+  supported deployed graph backend (embedded local NornicDB is not currently
+  validated).
   Check [Collector and reducer readiness](reference/collector-reducer-readiness.md)
   for per-collector maturity; missing sources produce explicit `partial`,
   `fallback`, or `unsupported` labels.

@@ -16,7 +16,7 @@ func registerCollectorTerminalFailureAcknowledgements(meter metric.Meter, inst *
 	var err error
 	if inst.CollectorTerminalFailureAcknowledgements, err = meter.Int64Counter(
 		"eshu_dp_collector_terminal_failure_acknowledgements_total",
-		metric.WithDescription("Operator acknowledgement requests for a collector terminal failure, by closed outcome (#8830)"),
+		metric.WithDescription("Operator acknowledgement requests for a collector terminal failure, by closed outcome"),
 		metric.WithUnit("{acknowledgement}"),
 	); err != nil {
 		return fmt.Errorf("register CollectorTerminalFailureAcknowledgements counter: %w", err)

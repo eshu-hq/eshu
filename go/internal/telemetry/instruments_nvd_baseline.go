@@ -367,105 +367,105 @@ func registerNVDBaseline(meter metric.Meter, inst *Instruments) error {
 	var err error
 	inst.NVDBaselineAdvances, err = meter.Int64Counter(
 		"eshu_dp_nvd_baseline_advance_total",
-		metric.WithDescription("Total NVD baseline commit-policy outcomes (#10728): advanced (checkpoint armed to the committed chunk end in the generation commit transaction), held (no verdict or hold verdict; facts commit, checkpoint holds), not_covered (stamped identity covers nothing new; facts commit, checkpoint holds), refused (the generation would have armed the window cursor writer; claim failed retryable, nothing committed)"),
+		metric.WithDescription("Total NVD baseline commit-policy outcomes: advanced (checkpoint armed to the committed chunk end in the generation commit transaction), held (no verdict or hold verdict; facts commit, checkpoint holds), not_covered (stamped identity covers nothing new; facts commit, checkpoint holds), refused (the generation would have armed the window cursor writer; claim failed retryable, nothing committed)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineAdvances counter: %w", err)
 	}
 	inst.NVDBaselinePlans, err = meter.Int64Counter(
 		"eshu_dp_nvd_baseline_plans_total",
-		metric.WithDescription("Total NVD baseline derivation verdicts per plan call (#10728): planned (one chunk minted), held (a claimed or draining chunk, a pace or retry wait, an open, never loaded, or stale trip latch, an unprovable or failed drain, or invalid baseline config isolated to a hold per #10762; the hold reason rides the plan span), complete (every seed year reads complete)"),
+		metric.WithDescription("Total NVD baseline derivation verdicts per plan call: planned (one chunk minted), held (a claimed or draining chunk, a pace or retry wait, an open, never loaded, or stale trip latch, an unprovable or failed drain, or invalid baseline config isolated to a hold; the hold reason rides the plan span), complete (every seed year reads complete)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselinePlans counter: %w", err)
 	}
 	inst.NVDBaselinePlanRows, err = meter.Int64Counter(
 		"eshu_dp_nvd_baseline_plan_rows_total",
-		metric.WithDescription("Total per-year NVD baseline plan rows the guarded workflow admission handled (#10828): recorded (the chunk's work item was inserted and its plan row written in the same transaction), not_inserted (a plan was handed to the admission for a chunk whose work item the open-target guard, a terminal-run skip, or the insert dropped; no row is written)"),
+		metric.WithDescription("Total per-year NVD baseline plan rows the guarded workflow admission handled: recorded (the chunk's work item was inserted and its plan row written in the same transaction), not_inserted (a plan was handed to the admission for a chunk whose work item the open-target guard, a terminal-run skip, or the insert dropped; no row is written)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselinePlanRows counter: %w", err)
 	}
 	inst.NVDBaselineTripTransitions, err = meter.Int64Counter(
 		"eshu_dp_nvd_baseline_trip_transitions_total",
-		metric.WithDescription("Total NVD baseline trip-line transitions (#10728): opened (>15k NVD-proxy dirty rows/h in 2 consecutive hourly samples), paged (oldest dirty row past 96h; a page, never an auto-flip), eligible (oldest dirty under 48h for 6 hourly samples since the trip opened), closed (operator re-enabled), close_refused (operator tried to re-enable before six quiet hourly samples; the trip stays open)"),
+		metric.WithDescription("Total NVD baseline trip-line transitions: opened (>15k NVD-proxy dirty rows/h in 2 consecutive hourly samples), paged (oldest dirty row past 96h; a page, never an auto-flip), eligible (oldest dirty under 48h for 6 hourly samples since the trip opened), closed (operator re-enabled), close_refused (operator tried to re-enable before six quiet hourly samples; the trip stays open)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineTripTransitions counter: %w", err)
 	}
 	inst.NVDBaselineDirtyProxyRate, err = meter.Float64Gauge(
 		"eshu_dp_nvd_baseline_dirty_proxy_rows_per_hour",
-		metric.WithDescription("Latest sampled NVD-proxy dirty rate in rows/h (dirty-log rows whose advisory_id starts with CVE- captured in the trailing hour; #10728)"),
+		metric.WithDescription("Latest sampled NVD-proxy dirty rate in rows/h (dirty-log rows whose advisory_id starts with CVE- captured in the trailing hour)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineDirtyProxyRate gauge: %w", err)
 	}
 	inst.NVDBaselineGHSAProxyRate, err = meter.Float64Gauge(
 		"eshu_dp_nvd_baseline_ghsa_proxy_rows_per_hour",
-		metric.WithDescription("Latest sampled GHSA-proxy dirty rate in rows/h (dirty-log rows whose advisory_id starts with GHSA- captured in the trailing hour; #11078: the GHSA leg of the inflow split, reported beside the ruled rate, never folded into the trip)"),
+		metric.WithDescription("Latest sampled GHSA-proxy dirty rate in rows/h (dirty-log rows whose advisory_id starts with GHSA- captured in the trailing hour: the GHSA leg of the inflow split, reported beside the ruled rate, never folded into the trip)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineGHSAProxyRate gauge: %w", err)
 	}
 	inst.NVDBaselineOldestDirtyAge, err = meter.Float64Gauge(
 		"eshu_dp_nvd_baseline_oldest_dirty_age_seconds",
-		metric.WithDescription("Latest sampled oldest pending dirty age in seconds (the whole winners dirty-log backlog, not only NVD-proxy rows; #10728)"),
+		metric.WithDescription("Latest sampled oldest pending dirty age in seconds (the whole winners dirty-log backlog, not only NVD-proxy rows)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineOldestDirtyAge gauge: %w", err)
 	}
 	inst.NVDBaselineSeedRotations, err = meter.Int64Counter(
 		"eshu_dp_nvd_baseline_seed_rotations_total",
-		metric.WithDescription("Total NVD baseline seed rotations seen in the checkpoint commit transaction (#10810): forward (the chunk read a newer seed than the stored one; the lane resumes) and rollback (the chunk read an older seed; the commit refuses and the whole generation rolls back with class nvd_baseline_seed_rollback)"),
+		metric.WithDescription("Total NVD baseline seed rotations seen in the checkpoint commit transaction: forward (the chunk read a newer seed than the stored one; the lane resumes) and rollback (the chunk read an older seed; the commit refuses and the whole generation rolls back with class nvd_baseline_seed_rollback)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineSeedRotations counter: %w", err)
 	}
 	inst.NVDBaselineSettlementEvictions, err = meter.Int64Counter(
 		"eshu_dp_nvd_baseline_settlement_evictions_total",
-		metric.WithDescription("Total NVD baseline chunk settlements the extension host's bounded post-commit stash dropped at capacity (#10746): the chunk's commit is unaffected, but when it had committed, its forward-rotation count and committed-chunk log line are lost, so a rise means those signals may undercount; the WARN names the dropped work item"),
+		metric.WithDescription("Total NVD baseline chunk settlements the extension host's bounded post-commit stash dropped at capacity: the chunk's commit is unaffected, but when it had committed, its forward-rotation count and committed-chunk log line are lost, so a rise means those signals may undercount; the WARN names the dropped work item"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineSettlementEvictions counter: %w", err)
 	}
 	inst.NVDBaselineYearsComplete, err = meter.Int64Gauge(
 		"eshu_dp_nvd_baseline_years_complete",
-		metric.WithDescription("Latest planned count of baseline years replayed whole in the run (#10809)"),
+		metric.WithDescription("Latest planned count of baseline years replayed whole in the run"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineYearsComplete gauge: %w", err)
 	}
 	inst.NVDBaselineYearsTotal, err = meter.Int64Gauge(
 		"eshu_dp_nvd_baseline_years_total",
-		metric.WithDescription("Latest planned count of years the baseline run covers, first year 2002 through the configured last_year (#10809)"),
+		metric.WithDescription("Latest planned count of years the baseline run covers, first year 2002 through the configured last_year"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineYearsTotal gauge: %w", err)
 	}
 	inst.NVDBaselineRecordsDone, err = meter.Int64Gauge(
 		"eshu_dp_nvd_baseline_records_done",
-		metric.WithDescription("Latest planned sum of records committed across the baseline run's started years; 0 until the collector reports its record counts (#10809)"),
+		metric.WithDescription("Latest planned sum of records committed across the baseline run's started years; 0 until the collector reports its record counts"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineRecordsDone gauge: %w", err)
 	}
 	inst.NVDBaselineRecordsTotal, err = meter.Int64Gauge(
 		"eshu_dp_nvd_baseline_records_total",
-		metric.WithDescription("Latest planned sum of records the baseline run's started years hold; 0 until the collector reports its record counts (#10809)"),
+		metric.WithDescription("Latest planned sum of records the baseline run's started years hold; 0 until the collector reports its record counts"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineRecordsTotal gauge: %w", err)
 	}
 	inst.NVDBaselinePlanHolds, err = meter.Int64Counter(
 		"eshu_dp_nvd_baseline_plan_holds_total",
-		metric.WithDescription("Total plan calls that minted no NVD baseline chunk because the lane held (#10814, #10829), by closed reason: baseline_chunk_in_flight (a claimed chunk or the in-flight year bound), baseline_projection_in_flight and baseline_reducer_in_flight (the prior chunk has not finished projecting or reducing), baseline_pace_wait and baseline_retry_wait (the pace interval or the retry wait has not passed), baseline_paused (operator pause control active in vulnerability_nvd_baseline_controls; loader holds strictly at its checkpoint until resumed), baseline_trip_open, baseline_trip_unloaded, and baseline_trip_stale (the trip latch is open, never loaded, or its last sample is older than 90 minutes or dated more than 2 minutes ahead), baseline_drain_unloaded (the drain probe failed or never ran), baseline_downstream_failed (a terminally failed projector or reducer item; other years keep planning, so eshu_dp_nvd_baseline_held_years carries the count), baseline_config_error (invalid baseline config)"),
+		metric.WithDescription("Total plan calls that minted no NVD baseline chunk because the lane held, by closed reason: baseline_chunk_in_flight (a claimed chunk or the in-flight year bound), baseline_projection_in_flight and baseline_reducer_in_flight (the prior chunk has not finished projecting or reducing), baseline_pace_wait and baseline_retry_wait (the pace interval or the retry wait has not passed), baseline_paused (operator pause control active in vulnerability_nvd_baseline_controls; loader holds strictly at its checkpoint until resumed), baseline_trip_open, baseline_trip_unloaded, and baseline_trip_stale (the trip latch is open, never loaded, or its last sample is older than 90 minutes or dated more than 2 minutes ahead), baseline_drain_unloaded (the drain probe failed or never ran), baseline_downstream_failed (a terminally failed projector or reducer item; other years keep planning, so eshu_dp_nvd_baseline_held_years carries the count), baseline_config_error (invalid baseline config)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselinePlanHolds counter: %w", err)
 	}
 	inst.NVDBaselinePaceInterval, err = meter.Float64Gauge(
 		"eshu_dp_nvd_baseline_pace_interval_seconds",
-		metric.WithDescription("Latest NVD baseline pace interval the planner applied, in seconds: max(floor, 30 minutes / 2^quiet-hour streak), one chunk per interval per max_in_flight_years slot across the whole run; not updated while the lane holds before the pace is known (#10814)"),
+		metric.WithDescription("Latest NVD baseline pace interval the planner applied, in seconds: max(floor, 30 minutes / 2^quiet-hour streak), one chunk per interval per max_in_flight_years slot across the whole run; not updated while the lane holds before the pace is known"),
 		metric.WithUnit("s"),
 	)
 	if err != nil {
@@ -473,14 +473,14 @@ func registerNVDBaseline(meter metric.Meter, inst *Instruments) error {
 	}
 	inst.NVDBaselineHeldYears, err = meter.Int64Gauge(
 		"eshu_dp_nvd_baseline_held_years",
-		metric.WithDescription("Latest count of NVD baseline years the planner holds by stored state, by closed reason (#10814): downstream_failed (the year's last chunk dead-lettered in the projector or reducer, or its scope's newest generation failed; it releases its slot until a replay), drain_unloaded (the drain probe could not prove the year's last chunk; it keeps its slot), retry_wait (the year's last claim did not advance its checkpoint and under 30 minutes have passed; it releases its slot). Recorded every plan including zero, so a recovered year clears; skipped for a disabled derivation or a config-error plan, which compute no year counts"),
+		metric.WithDescription("Latest count of NVD baseline years the planner holds by stored state, by closed reason: downstream_failed (the year's last chunk dead-lettered in the projector or reducer, or its scope's newest generation failed; it releases its slot until a replay), drain_unloaded (the drain probe could not prove the year's last chunk; it keeps its slot), retry_wait (the year's last claim did not advance its checkpoint and under 30 minutes have passed; it releases its slot). Recorded every plan including zero, so a recovered year clears; skipped for a disabled derivation or a config-error plan, which compute no year counts"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineHeldYears gauge: %w", err)
 	}
 	inst.NVDBaselineChunkCycle, err = meter.Float64Histogram(
 		"eshu_dp_nvd_baseline_chunk_cycle_seconds",
-		metric.WithDescription("Seconds from planning an NVD baseline chunk to its drain: collector claim closed, generation active, and supply-chain impact reducer item done, recorded when the year's next chunk plans (#10814)"),
+		metric.WithDescription("Seconds from planning an NVD baseline chunk to its drain: collector claim closed, generation active, and supply-chain impact reducer item done, recorded when the year's next chunk plans"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(nvdBaselineChunkCycleBuckets...),
 	)

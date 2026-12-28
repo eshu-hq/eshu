@@ -137,7 +137,7 @@ func registerGHSACursorLag(meter metric.Meter, inst *Instruments) error {
 	var err error
 	inst.GHSACursorLagSeconds, err = meter.Float64ObservableGauge(
 		"eshu_dp_ghsa_cursor_lag_seconds",
-		metric.WithDescription("GHSA rolling-window lag in seconds per advisory type (scrape clock minus the latest committed covered-through cursor; #10037). A value growing past the anchor refresh interval plus one hour means the stream is stuck: check eshu_dp_ghsa_window_advance_total for held or no_progress outcomes. Process-local: a series exists only while a position is recorded in this process"),
+		metric.WithDescription("GHSA rolling-window lag in seconds per advisory type (scrape clock minus the latest committed covered-through cursor). A value growing past the anchor refresh interval plus one hour means the stream is stuck: check eshu_dp_ghsa_window_advance_total for held or no_progress outcomes. Process-local: a series exists only while a position is recorded in this process"),
 		metric.WithFloat64Callback(func(_ context.Context, o metric.Float64Observer) error {
 			for advisoryType, lag := range inst.GHSACursorLags.LagSecondsByAdvisoryType(time.Now().UTC()) {
 				o.Observe(lag, metric.WithAttributes(attribute.String(MetricDimensionAdvisoryType, advisoryType)))
@@ -150,7 +150,7 @@ func registerGHSACursorLag(meter metric.Meter, inst *Instruments) error {
 	}
 	inst.GHSAWindowAdvances, err = meter.Int64Counter(
 		"eshu_dp_ghsa_window_advance_total",
-		metric.WithDescription("Total GHSA window commit-policy outcomes per advisory type (#10037): advanced (cursor armed to the window end), prefix (armed to a covered prefix; the next window starts at the cut), held (host could not arm the writer or a cache replay arrived; claim failed retryable, nothing committed), no_progress (covered_through did not pass the window start; claim failed retryable, nothing committed)"),
+		metric.WithDescription("Total GHSA window commit-policy outcomes per advisory type: advanced (cursor armed to the window end), prefix (armed to a covered prefix; the next window starts at the cut), held (host could not arm the writer or a cache replay arrived; claim failed retryable, nothing committed), no_progress (covered_through did not pass the window start; claim failed retryable, nothing committed)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register GHSAWindowAdvances counter: %w", err)

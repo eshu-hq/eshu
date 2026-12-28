@@ -16,7 +16,7 @@ Do not tune from intuition. A queue backlog alone does not prove a worker count 
 | Configure Neo4j or inspect graph backend operations | [Graph Backend Operations](graph-backend-operations.md) |
 | Configure Postgres sizing, pools, and dead-client bounds | [Postgres Operations](postgres-operations.md) |
 | Configure Kubernetes values | [Helm Values](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-values.md) |
-| Exclude repository-local files from indexing | [.eshuignore](../use/index-repositories.md#exclude-local-noise) and [Discovery Advisory](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/discovery-advisory.md) |
+| Exclude repository-local files from indexing | [.eshuignore](../use/index-repositories.md#exclude-local-noise) and Discovery Advisory |
 | Verify local stacks, live smokes, and proof gates | [Local Testing](local-testing.md) |
 
 ## Local CLI Config (`eshu config`)
@@ -112,7 +112,7 @@ All hosted collectors run as extracted satellites driven by `ESHU_COLLECTOR_INST
 
 ### Compose, Remote E2E, and Live-Smoke Variables
 
-Local Compose port overrides, Postgres/Neo4j container sizing, MCP helper sync (`scripts/sync_local_compose_mcp.sh`), remote E2E verifier bounds, and maintainer-only live-smoke inputs are test and local-harness surfaces rather than production tuning knobs. See [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md), [Local Testing](local-testing.md), and [Collector Live Smokes](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/collector-live-smokes.md).
+Local Compose port overrides, Postgres/Neo4j container sizing, MCP helper sync (`scripts/sync_local_compose_mcp.sh`), remote E2E verifier bounds, and maintainer-only live-smoke inputs are test and local-harness surfaces rather than production tuning knobs. See [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md), [Local Testing](local-testing.md), and Collector Live Smokes.
 
 ## Secrets
 

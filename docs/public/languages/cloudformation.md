@@ -47,8 +47,8 @@ Not claimed today:
   Outputs entity's own real, distinct `line_number`, plus a real `end_line`
   spanning its value (an Export inherits its owning Output's position). Each
   adapter reads real positions from the raw document -- the YAML adapter walks
-  the `gopkg.in/yaml.v3` node tree (issue #5328), and the JSON adapter walks
-  the ordered JSON entries (issue #5348). Both anchor strictly at the document
+  the `gopkg.in/yaml.v3` node tree, and the JSON adapter walks
+  the ordered JSON entries. Both anchor strictly at the document
   root's own top-level section pairs, never by searching for a key name
   anywhere in the tree, so a nested same-named key (for example an
   `AWS::CloudFormation::Stack` resource whose own `Properties` happens to

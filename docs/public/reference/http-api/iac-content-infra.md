@@ -235,7 +235,7 @@ findings for a bounded canonical cloud scope across AWS, GCP, and Azure. It
 requires one scope selector: `scope_id`, `account_id`, `project_id`, or
 `subscription_id`.
 
-The route aggregates two fact kinds in one query (#5759 follow-up):
+The route aggregates two fact kinds in one query (follow-up):
 `reducer_multi_cloud_runtime_drift_finding` (GCP and Azure findings) and
 `reducer_aws_cloud_runtime_drift_finding` (AWS findings; the same fact kind
 `POST /api/v0/aws/runtime-drift/findings` reads). `DomainAWSCloudRuntimeDrift`
@@ -266,7 +266,7 @@ evidence, and warning flags (folded into `safety_gate`) are derived through
 `awsCloudRuntimeDriftDerivedStatus`, the SAME classification
 `POST /api/v0/aws/runtime-drift/findings` uses -- not a verbatim copy of the
 reducer's stored fields -- so the identical underlying row can never produce
-two different safety verdicts depending on which route reads it (#5759
+two different safety verdicts depending on which route reads it (
 follow-up: a naive copy previously under-reported `security_review_required`
 for security-sensitive AWS resource types such as `iam`/`kms`/`rds`). Unsafe
 or ambiguous findings are reported with rejected source state and refused
@@ -281,7 +281,7 @@ over MCP) reads the same aggregated store, so it also returns AWS findings for
 
 `POST /api/v0/terraform/config-state-drift/findings` reads active
 `reducer_terraform_config_state_drift_finding` rows for one bounded Terraform
-state-snapshot scope (issue #5442). It requires an exact `scope_id` in the
+state-snapshot scope. It requires an exact `scope_id` in the
 `state_snapshot:<backend_kind>:<locator_hash>` shape; there is no
 account-wide fallback for this domain, unlike the AWS route's `account_id`
 filter. Optional `address`, `outcome` (`exact`, `derived`, `ambiguous`, or
@@ -681,20 +681,20 @@ graph relationship type the surface conceptually covers (`CONTAINS`,
 and `complete` is `false` whenever any of them has no graph writer — so a
 table reachable only through an unmaterialized edge type is surfaced as a
 known gap instead of a silent zero. `MIGRATES` (migration file -> table/view/
-function/trigger/index it creates, alters, or DML-writes) is materialized as
-of issue #5346. `REFERENCES_TABLE` and `WRITES_TO` are materialized as of
-issue #5410; `MAPS_TO_TABLE` remains the disclosed unwritten gap (see
+function/trigger/index it creates, alters, or DML-writes) is materialized.
+`REFERENCES_TABLE` and `WRITES_TO` are materialized as well;
+`MAPS_TO_TABLE` remains the disclosed unwritten gap (see
 [SQL parser](../../languages/sql.md) and
-[Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md)). SQL-table
+Edge Source-Tool Provenance). SQL-table
 blast radius follows view `READS_FROM` edges through at most two hops.
 
 For `crossplane_xrd`, `coverage` lists `CONTAINS` (materialized) and
-`SATISFIED_BY` (Claim -> XRD; materialized as of issue #5347 —
+`SATISFIED_BY` (Claim -> XRD; materialized —
 `cypher.CrossplaneSatisfiedByEdgeWriter` MERGEs it). `complete` is therefore
 `true` for `crossplane_xrd`: both edge types the surface conceptually covers
 now have a real writer (see
 [Crossplane parser](../../languages/crossplane.md#known-limitations) and
-[Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md)).
+Edge Source-Tool Provenance).
 
 Other `target_type` values (`repository`, `terraform_module`) have no
 registered coverage gap in this contract and report `complete: true` with an
@@ -818,7 +818,7 @@ endpoint name (File nodes).
 - **Per-edge `source_tool`:** present when stamped by Tier-2 resolvers; absent
   or empty on Tier-3 code edges and Tier-1 self-labeling edges (treat absent as
   not yet stamped). Values come from the canonical closed enum in
-  [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md).
+  Edge Source-Tool Provenance.
 - **Per-verb `source_tools` breakdown:** present on catalog tiles that have
   stamped edges; whole-graph counts matching tile `count` (may exceed a
   source-label-anchored `edges` slice).

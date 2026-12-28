@@ -28,7 +28,7 @@ func registerSourceConsultInstruments(meter metric.Meter, inst *Instruments) err
 	var err error
 	if inst.ReducerAdmissionSourceConsultDuration, err = meter.Float64Histogram(
 		"eshu_dp_reducer_admission_source_consult_duration_seconds",
-		metric.WithDescription("Wall time of one per-source reducer backpressure consult by outcome (ok, error): the signal read or cache hit, the latch read, and any latch write. Labeled source_system for the per-source consult (ingester admission, projector pre-write, git selection) or collector_kind for the family consult at a claim grant (#10882)"),
+		metric.WithDescription("Wall time of one per-source reducer backpressure consult by outcome (ok, error): the signal read or cache hit, the latch read, and any latch write. Labeled source_system for the per-source consult (ingester admission, projector pre-write, git selection) or collector_kind for the family consult at a claim grant"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(sourceConsultBuckets...),
 	); err != nil {
