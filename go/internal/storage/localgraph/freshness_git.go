@@ -6,11 +6,14 @@ package localgraph
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -142,11 +145,172 @@ func parseGitStatusPorcelainZ(raw []byte) []gitStatusEntry {
 }
 
 func hasPrunedDirSegment(relPath string) bool {
-	parts := strings.Split(filepath.ToSlash(relPath), "/")
+	cleaned := strings.TrimPrefix(path.Clean(filepath.ToSlash(relPath)), "./")
+	parts := strings.Split(cleaned, "/")
 	for i := 0; i < len(parts)-1; i++ {
-		if isPrunedDirName(parts[i]) {
+		if isPrunedDirPath(strings.Join(parts[:i+1], "/")) {
 			return true
 		}
 	}
 	return false
+}
+
+// UnsupportedFilesMetaKey names the SQLite meta row holding the JSON-encoded
+// UnsupportedFileSummary for worktreeID.
+func UnsupportedFilesMetaKey(worktreeID string) string {
+	return "unsupported_files:" + worktreeID
+}
+
+// SkippedFileBlockersMetaKey names the SQLite meta row holding the
+// JSON-encoded []SkippedFileBlocker slice for worktreeID.
+func SkippedFileBlockersMetaKey(worktreeID string) string {
+	return "skipped_file_blockers:" + worktreeID
+}
+
+// LoadUnsupportedFiles reads the persisted unsupported-file summary for
+// worktreeID from SQLite meta. A missing row returns an empty summary with a
+// non-nil map; malformed JSON fails closed with an error.
+func (s *Store) LoadUnsupportedFiles(ctx context.Context, worktreeID string) (UnsupportedFileSummary, error) {
+	if err := ctx.Err(); err != nil {
+		return UnsupportedFileSummary{}, fmt.Errorf("load unsupported files: %w", err)
+	}
+	key := UnsupportedFilesMetaKey(worktreeID)
+	var raw string
+	err := s.reader.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return UnsupportedFileSummary{ByExtension: map[string]int{}}, nil
+	}
+	if err != nil {
+		return UnsupportedFileSummary{}, s.wrapDBErr("load unsupported files", err)
+	}
+	var summary UnsupportedFileSummary
+	if jsonErr := json.Unmarshal([]byte(raw), &summary); jsonErr != nil {
+		return UnsupportedFileSummary{}, fmt.Errorf("unmarshal unsupported files %q: %w", key, jsonErr)
+	}
+	if summary.ByExtension == nil {
+		summary.ByExtension = map[string]int{}
+	}
+	return summary, nil
+}
+
+// LoadSkippedFileBlockers reads the persisted skipped-source-file blockers for
+// worktreeID from SQLite meta. A missing row returns an empty non-nil slice;
+// malformed JSON fails closed with an error.
+func (s *Store) LoadSkippedFileBlockers(ctx context.Context, worktreeID string) ([]SkippedFileBlocker, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("load skipped file blockers: %w", err)
+	}
+	key := SkippedFileBlockersMetaKey(worktreeID)
+	var raw string
+	err := s.reader.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return []SkippedFileBlocker{}, nil
+	}
+	if err != nil {
+		return nil, s.wrapDBErr("load skipped file blockers", err)
+	}
+	var blockers []SkippedFileBlocker
+	if jsonErr := json.Unmarshal([]byte(raw), &blockers); jsonErr != nil {
+		return nil, fmt.Errorf("unmarshal skipped file blockers %q: %w", key, jsonErr)
+	}
+	if blockers == nil {
+		blockers = []SkippedFileBlocker{}
+	}
+	return blockers, nil
+}
+
+func normalizeUnsupportedFileSummary(summary UnsupportedFileSummary) UnsupportedFileSummary {
+	byExt := make(map[string]int, len(summary.ByExtension))
+	total := 0
+	for ext, count := range summary.ByExtension {
+		if count > 0 {
+			byExt[ext] = count
+			total += count
+		}
+	}
+	return UnsupportedFileSummary{
+		Total:       total,
+		ByExtension: byExt,
+	}
+}
+
+func upsertUnsupportedFilesTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	worktreeID string,
+	summary UnsupportedFileSummary,
+) error {
+	encoded, err := json.Marshal(normalizeUnsupportedFileSummary(summary))
+	if err != nil {
+		return fmt.Errorf("marshal unsupported files: %w", err)
+	}
+	if _, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO meta(key, value) VALUES (?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		UnsupportedFilesMetaKey(worktreeID), string(encoded),
+	); err != nil {
+		return fmt.Errorf("upsert unsupported files meta: %w", err)
+	}
+	return nil
+}
+
+func upsertSkippedFileBlockersTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	worktreeID string,
+	blockers []SkippedFileBlocker,
+) error {
+	normalized := mergeSkippedFileBlockers(blockers, nil)
+	encoded, err := json.Marshal(normalized)
+	if err != nil {
+		return fmt.Errorf("marshal skipped file blockers: %w", err)
+	}
+	if _, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO meta(key, value) VALUES (?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		SkippedFileBlockersMetaKey(worktreeID), string(encoded),
+	); err != nil {
+		return fmt.Errorf("upsert skipped file blockers meta: %w", err)
+	}
+	return nil
+}
+
+// mergeSkippedFileBlockers returns a non-nil, Path-deduplicated, sorted union
+// of two blocker slices so skipped_file_blockers and skipped_files stay 1:1.
+func mergeSkippedFileBlockers(a, b []SkippedFileBlocker) []SkippedFileBlocker {
+	byPath := make(map[string]SkippedFileBlocker, len(a)+len(b))
+	for _, blk := range a {
+		if _, exists := byPath[blk.Path]; !exists {
+			byPath[blk.Path] = blk
+		}
+	}
+	for _, blk := range b {
+		if _, exists := byPath[blk.Path]; !exists {
+			byPath[blk.Path] = blk
+		}
+	}
+	out := make([]SkippedFileBlocker, 0, len(byPath))
+	for _, blk := range byPath {
+		out = append(out, blk)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Path != out[j].Path {
+			return out[i].Path < out[j].Path
+		}
+		if out[i].BlockerKind != out[j].BlockerKind {
+			return out[i].BlockerKind < out[j].BlockerKind
+		}
+		return out[i].Detail < out[j].Detail
+	})
+	return out
+}
+
+func skippedBlockerPaths(blockers []SkippedFileBlocker) []string {
+	paths := make([]string, len(blockers))
+	for i, blk := range blockers {
+		paths[i] = blk.Path
+	}
+	return paths
 }
