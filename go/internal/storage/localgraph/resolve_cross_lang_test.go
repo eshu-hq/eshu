@@ -545,6 +545,17 @@ func TestResolveCompatibleInteropPairsStillResolve(t *testing.T) {
 		// C <-> C++
 		"interop/c_lib.c":        "int c_compute(int x) { return x + 1; }\n",
 		"interop/cpp_caller.cpp": "int cpp_call_c(int x) { return c_compute(x); }\n",
+		"interop/cpp_class.cpp": `class Buffer {
+public:
+    void reset() {}
+};
+int cpp_free_helper(int x) { return x * 2; }
+`,
+		"interop/c_caller.c": `int c_call_cpp(int x) {
+    reset();
+    return cpp_free_helper(x);
+}
+`,
 	})
 
 	testAssertHasCallEdge(t, ctx, store, "callTs", "javascript", "tsExported", "typescript")
@@ -552,4 +563,7 @@ func TestResolveCompatibleInteropPairsStillResolve(t *testing.T) {
 	testAssertHasCallEdge(t, ctx, store, "callJava", "kotlin", "javaMethod", "java")
 	testAssertHasCallEdge(t, ctx, store, "callKt", "java", "ktMethod", "kotlin")
 	testAssertHasCallEdge(t, ctx, store, "cpp_call_c", "cpp", "c_compute", "c")
+	// Unqualified C call resolves to C++ free function, never to a C++ class method via repo_unique_name.
+	testAssertHasCallEdge(t, ctx, store, "c_call_cpp", "c", "cpp_free_helper", "cpp")
+	testAssertNoCallEdge(t, ctx, store, "c_call_cpp", "c", "reset", "cpp")
 }
