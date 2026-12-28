@@ -335,10 +335,6 @@ step_live() {
 		'^(go/.*\.go|go\.mod|go\.sum)' \
 		'true' \
 		make -C "${repo_root}" security-preflight || rc=1
-	run_or_defer frontend \
-		'^(src/|apps/console/|package\.json|package-lock\.json)' \
-		'command -v npm' \
-		make -C "${repo_root}" frontend-preflight || rc=1
 	if [[ ${#live_deferred[@]} -eq 0 ]]; then
 		printf 'live lane: no path-triggered live gates were deferred.\n'
 	fi

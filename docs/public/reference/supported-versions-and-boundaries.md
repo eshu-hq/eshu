@@ -122,11 +122,9 @@ strict format boundaries:
   core-retained stubs (`admin`, `graph`, `watch`, and `w`) intentionally remain
   owned by the core `eshu` binary built from this repository. See
   [CLI Reference](cli-reference.md) for per-command ownership.
-- **Console route surface:** The production Console serves 47 routes defined in
-  `apps/console/src/appRoutePaths.ts`, backed by 44 distinct routed page
-  components tracked in
-  `go/internal/capabilitycatalog/data/surface-inventory.generated.json` (three
-  detail routes share their list/workbench page component).
+- **Console route surface:** The production Console lives in
+  [eshu-console](https://github.com/eshu-hq/eshu-console); its routes and page
+  components are tracked there, not in core's surface inventory.
 
 ## Related Reference Pages
 

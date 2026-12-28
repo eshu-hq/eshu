@@ -24,6 +24,7 @@ expect_pass() {
 assert_batch_fail() {
   local label="$1" link_ts="$2" slug dir out
   shift 2
+  : "${link_ts}"  # retained for call-site compatibility; TS AST tier removed
   slug="${label//[^a-zA-Z0-9_-]/_}"
   dir="${tmp_root}/batch-${slug}" out="${tmp_root}/batch-${slug}.out"
   init_fixture_repo "${dir}"
@@ -38,10 +39,6 @@ assert_batch_fail() {
   git_in "${dir}" add .
   git_in "${dir}" commit -q -m "base ${label}"
   git_in "${dir}" update-ref refs/remotes/origin/main HEAD
-  if [[ "${link_ts}" -eq 1 && -n "${EQ_TS_MOD_DIR}" ]]; then
-    mkdir -p "${dir}/node_modules"
-    ln -s "${EQ_TS_MOD_DIR}" "${dir}/node_modules/typescript"
-  fi
   for item in "$@"; do
     rel="${item%%:::*}"; item="${item#*:::}"
     new_b="${item#*:::}"
@@ -54,6 +51,7 @@ assert_batch_fail() {
 # Helper for single-file modified equivalence RED/GREEN assertions.
 assert_mod_equiv() {
   local expect="$1" label="$2" rel="$3" old_body="$4" new_body="$5" link_ts="${6:-0}"
+  : "${link_ts}"  # retained for call-site compatibility; TS AST tier removed
   local slug="${label//[^a-zA-Z0-9_-]/_}"
   local dir="${tmp_root}/eq-${slug}" out="${tmp_root}/eq-${slug}.out"
   init_fixture_repo "${dir}"
@@ -62,10 +60,6 @@ assert_mod_equiv() {
   git_in "${dir}" add "${rel}"
   git_in "${dir}" commit -q -m "base ${label}"
   git_in "${dir}" update-ref refs/remotes/origin/main HEAD
-  if [[ "${link_ts}" -eq 1 && -n "${EQ_TS_MOD_DIR}" ]]; then
-    mkdir -p "${dir}/node_modules"
-    ln -s "${EQ_TS_MOD_DIR}" "${dir}/node_modules/typescript"
-  fi
   printf '%s\n' "${new_body}" >"${dir}/${rel}"
   commit_all "${dir}" "mod ${label}"
   if [[ "${expect}" == "pass" ]]; then
@@ -331,60 +325,9 @@ run_js_equiv_suite() {
 }
 
 test_equiv_js_cases() {
-  export PREPUSH_PROOF_GATE_TIER2_RAN=0
   run_js_equiv_suite "tier1" 0
   assert_mod_equiv fail "tier1-jsx-attr-quote-raw" "apps/console/src/f2_jsx_q.tsx" \
     'export const C = () => <p title="a\nb" />;' "export const C = () => <p title='a\nb' />;" 0
-  EQ_TS_MOD_DIR="${ESHU_TEST_TS_DIR:-${repo_root}/node_modules/typescript}"
-  if [[ ! -d "${EQ_TS_MOD_DIR}" ]]; then
-    if [[ "${ESHU_REQUIRE_TS_TIER2:-0}" == "1" ]]; then
-      echo "test-prepush-proof-gate: Tier 2 required (ESHU_REQUIRE_TS_TIER2=1) but typescript module not found at ${EQ_TS_MOD_DIR}" >&2
-      exit 1
-    fi
-    return 0
-  fi
-  run_js_equiv_suite "tier2" 1
-  assert_mod_equiv pass "tier2-jsx-ternary-parens" "apps/console/src/C.tsx" \
-    $'export const C = (a: boolean) => (\n  a ? (<b>x</b>) : (<b>y</b>)\n);' \
-    'export const C = (a: boolean) => a ? <b>x</b> : <b>y</b>;' 1
-  assert_mod_equiv pass "tier2-jsx-ternary-optchain-prop" "apps/console/src/C.tsx" \
-    $'export const C = (a: boolean, x: any) => (\n  a ? (<B p={x?.y} />) : null\n);' \
-    'export const C = (a: boolean, x: any) => a ? <B p={x?.y} /> : null;' 1
-  assert_mod_equiv pass "tier2-jsx-text-ts-ignore" "apps/console/src/C.tsx" \
-    $'export const C = () => <p>// @ts-ignore\n  hello</p>;' \
-    'export const C = () => <p>// @ts-ignore hello</p>;' 1
-  assert_mod_equiv fail "tier2-jsx-expr-directive" "apps/console/src/C.tsx" \
-    'export const C = () => <div>{1}</div>;' \
-    'export const C = () => <div>{/* eslint-disable-next-line */}{1}</div>;' 1
-  assert_mod_equiv fail "tier2-for-slots" "apps/console/src/mod.ts" \
-    'export function f(x: any) { for (; x; ) {} }' \
-    'export function f(x: any) { for (; ; x) {} }' 1
-
-  # F7: missing node binary fails closed cleanly with zero Python traceback.
-  local dir="${tmp_root}/tier2-missing-node" out="${tmp_root}/tier2-missing-node.out" no_node="${tmp_root}/no-node-bin" cmd rc
-  init_fixture_repo "${dir}"
-  printf 'export const v = (a: boolean) => (a ? (1) : 2);\n' >"${dir}/apps/console/src/m.ts"
-  git_in "${dir}" add apps/console/src/m.ts
-  git_in "${dir}" commit -q -m "base no-node"
-  git_in "${dir}" update-ref refs/remotes/origin/main HEAD
-  mkdir -p "${dir}/node_modules" "${no_node}"
-  ln -s "${EQ_TS_MOD_DIR}" "${dir}/node_modules/typescript"
-  printf 'export const v = (a: boolean) => (a ? 1 : 2);\n' >"${dir}/apps/console/src/m.ts"
-  commit_all "${dir}" "parens without node binary"
-  for cmd in python3 git bash env dirname; do
-    ln -sf "$(command -v "${cmd}")" "${no_node}/${cmd}"
-  done
-  rc=0
-  (cd "${dir}" && PATH="${no_node}" env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
-    bash scripts/dev/prepush-proof-gate.sh) >"${out}" 2>&1 || rc=$?
-  if [[ "${rc}" -eq 0 ]] || rg -q "Traceback" "${out}"; then
-    echo "test-prepush-proof-gate: expected clean fail-closed without Traceback when node is absent (rc=${rc})" >&2
-    sed -n '1,80p' "${out}" >&2
-    exit 1
-  fi
-  assert_contains "[FAIL] focused-tests" "${out}"
-  assert_contains "apps/console/src/m.ts" "${out}"
-  export PREPUSH_PROOF_GATE_TIER2_RAN=1
 }
 
 test_equiv_batched_sql_and_timing() {

@@ -58,7 +58,7 @@ ESHU_AUTH_SETUP_REOPEN=true eshu admin reopen-setup --confirm
 - **Branded login on `/`:** Calls `GET /api/v0/auth/providers` for `ESHU_DEFAULT_TENANT_ID` (default `default`; explicit `tenant_id` supported), returning allowlisted fields (`provider_config_id`, `display_label` <= 64 chars without `<`/`>`/control chars, `provider_kind`, `icon_hint`: `oidc`/`saml`/`github`/`okta`; never secrets, URLs, or org names). With `require_sso`, local login hides on `/` (`local_login_offered: false`); break-glass stays at `/?local=1`.
 - **DB-only SAML & GitHub:** Set `ESHU_AUTH_SAML_ENABLED=true` + `ESHU_AUTH_SECRET_ENC_KEY` to run DB-backed SAML without static SAML JSON (`false` disables SAML even with static JSON). GitHub requires `ESHU_AUTH_GITHUB_ENABLED=true`.
 - **SSO super-user through DB-backed role mappings:** Mapping a GitHub team or OIDC group to built-in `owner` grants `AllScopes: true` (Admin nav + 200 admin APIs); non-owner roles like `developer` receive `403` on admin routes. Unmatched groups get no admin rights.
-- **Live browser verification:** Run `npm run console:e2e:auth` (`scripts/run-auth-e2e.sh`).
+- **Live browser verification:** Run the auth end-to-end suite in [eshu-e2e](https://github.com/eshu-hq/eshu-e2e) (the former in-tree `console:e2e:auth` harness moved there with the Console extraction).
 
 ### Declarative Provider Provisioning (GitOps)
 

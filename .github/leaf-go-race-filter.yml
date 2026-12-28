@@ -13,7 +13,6 @@ go_race:
   - 'schema/**'
   - 'examples/supply-chain-demo/**'
   - 'examples/collector-extensions/pagerduty/**'
-  - 'apps/console/src/api/contracts/homeContracts.json'
   - 'specs/parser-backing-ledger.v1.yaml'
   - 'specs/replay-coverage-manifest.v1.yaml'
   - 'specs/language-feature-parity-ledger.v1.yaml'

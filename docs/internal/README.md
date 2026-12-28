@@ -87,7 +87,7 @@ matrices live here rather than on the public docs site:
 - **Internal CI gates, Cypher contracts, and evidence (`docs/internal/gates/`)**
   - [CI Gates Reference](gates/registry.md) (generated from `specs/ci-gates.v1.yaml`)
   - [Cypher performance](gates/cypher-performance.md) and sibling `cypher-*.md` write/read contracts
-  - [golangci-lint configuration](gates/golangci-lint-config.md), [docs-catalog](gates/docs-catalog.md), [docs-contradiction](gates/docs-contradiction.md), [console bundle budget](gates/console-bundle-budget.md)
+  - [golangci-lint configuration](gates/golangci-lint-config.md), [docs-catalog](gates/docs-catalog.md), [docs-contradiction](gates/docs-contradiction.md)
   - `gates/searchbench-evidence/` and `gates/proofofvalue-evidence/` JSON fixtures
 - **Unsupported NornicDB backend notes (`docs/internal/nornicdb/`)**
   - [NornicDB tuning](nornicdb/tuning.md)

@@ -24,7 +24,7 @@ exact binary set on `PATH`.
 | `eshu-api` | External satellite (installed via `scripts/install-local-binaries.sh`) | Long-running HTTP API dispatch |
 | `eshu-mcp-server` | External satellite (installed via `scripts/install-local-binaries.sh`) | Long-running MCP tool server |
 | `eshu-core-api` | `core-api/` | Headless Postgres lifecycle daemon (admin bootstrap, OIDC refresh, probes, optional commit-claim intake) |
-| `eshu-console` | `console/` | Static HTTP server for the built Eshu Console SPA |
+| `eshu-console` | External satellite (`eshu-hq/eshu-console`) | Static HTTP server for the built Eshu Console SPA; the in-tree `console/` command left with the frontend extraction |
 | `eshu-ingester` | `ingester/` | Long-running git sync + parse + fact emission |
 | `eshu-projector` | `projector/` | Long-running source-local projection (local profiles) |
 | `eshu-reducer` | `reducer/` | Long-running cross-domain materialization |

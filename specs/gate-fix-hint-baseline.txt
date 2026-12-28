@@ -12,10 +12,7 @@
 # One basename per line, LC_ALL=C sorted. `#` comments and blanks ignored.
 verify-agent-canon.sh
 verify-agent-text-regrowth.sh
-verify-answer-demo-fixtures-sanitized.sh
 verify-apk-floors.sh
-verify-auth-mcp-e2e-manifest.sh
-verify-auth-mcp-e2e-sensitivity.sh
 verify-bench-regression.sh
 verify-capability-budget-proof.sh
 verify-cassette-author.sh
@@ -30,11 +27,9 @@ verify-docs-cli-env-refs.sh
 verify-docs-contradiction.sh
 verify-docs-only-ci-skip.sh
 verify-edge-source-tool-coverage.sh
-verify-eslint-config.sh
 verify-evidence-continuity.sh
 verify-factschema-diff.sh
 verify-filename-stutter.sh
-verify-frontend-format-changed.sh
 verify-gitignore-rg-parity.sh
 verify-golden-corpus-gate.sh
 verify-graph-rebuild-from-facts.sh

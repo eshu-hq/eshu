@@ -246,7 +246,6 @@ claims:
     implementation_paths: [go/internal/capabilitycatalog]
     api_surfaces: [GET /api/v0/capabilities]
     mcp_surfaces: [get_capability_catalog]
-    console_surfaces: [CapabilityMatrixPage]
     deterministic_evidence_source: "The generated capability catalog artifact carries owner, maturity, surfaces, proof signals, known gaps, linked issues, and docs."
     semantic_output: not_used
     proof:
@@ -261,18 +260,17 @@ claims:
     source:
       path: docs/public/reference/capability-catalog.md
       line: 82
-      quote: "The same embedded artifact is exposed through three surfaces, so they report the same catalog state: <!-- product-claim: id=docs.capability-catalog.surface-parity -->"
-    claim_text: "HTTP API, MCP, and console capability surfaces report the same embedded catalog state."
+      quote: "The same embedded artifact is exposed through the HTTP API and MCP surfaces, so they report the same catalog state: <!-- product-claim: id=docs.capability-catalog.surface-parity -->"
+    claim_text: "HTTP API and MCP capability surfaces report the same embedded catalog state."
     capabilities:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
     owner_packages: [internal/capabilitycatalog, internal/apicontract, internal/apicontract/toolcatalog]
-    implementation_paths: [go/internal/capabilitycatalog, go/internal/apicontract, go/internal/apicontract/toolcatalog, apps/console]
+    implementation_paths: [go/internal/capabilitycatalog, go/internal/apicontract, go/internal/apicontract/toolcatalog]
     api_surfaces: [GET /api/v0/capabilities]
     mcp_surfaces: [get_capability_catalog]
-    console_surfaces: [CapabilityMatrixPage]
-    deterministic_evidence_source: "API, MCP, and console tests compare against the same embedded capability catalog artifact."
+    deterministic_evidence_source: "API and MCP tests compare against the same embedded capability catalog artifact."
     semantic_output: not_used
     proof:
       command: "cd go && go test ./internal/apicontract/toolcatalog ./internal/capabilitycatalog ./cmd/capability-inventory -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1"

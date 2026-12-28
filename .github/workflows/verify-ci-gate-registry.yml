@@ -114,7 +114,6 @@ jobs:
           bash scripts/test-gate-fetch-base-guard.sh
           bash scripts/test-demo-corpus-orchestrator.sh
           bash scripts/test-read-api-latency-core.sh
-          bash scripts/test-run-auth-e2e.sh
           python3 scripts/test-status-diagnostic-artifacts.py
           python3 scripts/test-status-diagnostic-resources.py
           bash scripts/test-status-diagnostic-runner.sh

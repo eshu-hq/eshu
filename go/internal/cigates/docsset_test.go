@@ -371,7 +371,6 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"specs/satellite-pins/ocr.amd64.json",
 		"specs/remote-validation-baseline.txt",
 		"specs/remote-validation-frozen.txt",
-		"apps/console/src/api/contracts/homeContracts.json",
 		"examples/supply-chain-demo/sbom/app.cdx.json",
 		"specs/parser-backing-ledger.v1.yaml", ".github/workflows/test.yml",
 		"AGENTS.md", "go/cmd/eshu/cli_extraction_inventory.md",

@@ -50,7 +50,6 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 		"build.yml",
 		"golden-corpus-gate.yml",
 		"live-postgres-readiness.yml",
-		"frontend.yml",
 		"payload-usage-manifest.yml",
 	} {
 		if _, ok := planned11464[skipped]; ok {
@@ -72,7 +71,6 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 		"build.yml",
 		"golden-corpus-gate.yml",
 		"live-postgres-readiness.yml",
-		"frontend.yml",
 		"payload-usage-manifest.yml",
 	} {
 		if _, ok := planned11465[skipped]; ok {
@@ -88,7 +86,6 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 	}
 	for _, want := range []string{
 		"build.yml",
-		"frontend.yml",
 		"payload-usage-manifest.yml",
 	} {
 		if _, ok := plannedProd[want]; !ok {

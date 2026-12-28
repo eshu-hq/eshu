@@ -42,7 +42,7 @@ init_fixture_repo() {
     "${dir}/go/internal/query" "${dir}/go/cmd/core-api" "${dir}/apps/console/src"
   cp "${gate_sh}" "${dir}/scripts/dev/prepush-proof-gate.sh"
   cp "${gate_py}" "${dir}/scripts/dev/prepush-proof-gate.py"
-  for lib_f in prepush_proof_gate.py prepush_proof_gate_cte.py prepush_proof_gate_js.py prepush_proof_gate_ts.mjs; do
+  for lib_f in prepush_proof_gate.py prepush_proof_gate_cte.py prepush_proof_gate_js.py; do
     [[ -f "${repo_root}/scripts/lib/${lib_f}" ]] && cp "${repo_root}/scripts/lib/${lib_f}" "${dir}/scripts/lib/${lib_f}"
   done
   chmod +x "${dir}/scripts/dev/prepush-proof-gate.sh" "${dir}/scripts/dev/prepush-proof-gate.py"
@@ -489,8 +489,4 @@ test_red_short_single_word_cte_lowercase_comma_and_testify_block
 test_red_short_cte_multiline_and_edge_shapes
 test_green_short_cte_sql_comments_and_case_pin
 run_equiv_test_suite
-if [[ "${PREPUSH_PROOF_GATE_TIER2_RAN:-0}" -eq 1 ]]; then
-  echo "test-prepush-proof-gate: all Tier 1 + Tier 2 RED/GREEN tests passed"
-else
-  echo "test-prepush-proof-gate: Tier 1 RED/GREEN tests passed (Tier 2 SKIPPED: typescript module not installed; set ESHU_TEST_TS_DIR or run npm ci to exercise Tier 2)"
-fi
+echo "test-prepush-proof-gate: all RED/GREEN tests passed"

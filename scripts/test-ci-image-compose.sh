@@ -108,26 +108,6 @@ if FAKE_DOCKER_FAIL_RENDER=1 bash -c 'source scripts/lib/ci-image-compose.sh; es
     echo "failed Compose render must stop before a runtime command" >&2
     exit 1
 fi
-mkdir -p "${test_dir}/auth/scripts/lib" "${test_dir}/auth/go"
-cp scripts/run-auth-mcp-e2e.sh "${test_dir}/auth/scripts/run-auth-mcp-e2e.sh"
-cp scripts/lib/auth_e2e_cli.sh "${test_dir}/auth/scripts/lib/auth_e2e_cli.sh"
-cp scripts/lib/ci-image-compose.sh "${test_dir}/auth/scripts/lib/ci-image-compose.sh"
-cat >"${test_dir}/bin/go" <<'SH'
-#!/usr/bin/env bash
-printf 'called\n' >>"${MOCK_GO_CALLS:?}"
-exit 19
-SH
-printf '#!/usr/bin/env bash\nexit 0\n' >"${test_dir}/bin/node"
-chmod +x "${test_dir}/bin/go" "${test_dir}/bin/node"
-if MOCK_GO_CALLS="${test_dir}/go-calls" FAKE_DOCKER_CALLS="${test_dir}/auth-docker-calls" \
-    bash "${test_dir}/auth/scripts/run-auth-mcp-e2e.sh" --module catalog-sweep >/dev/null 2>&1; then
-    echo "failed catalog policy unexpectedly succeeded" >&2
-    exit 1
-fi
-[[ -s "${test_dir}/go-calls" && ! -e "${test_dir}/auth-docker-calls" ]] || {
-    echo "catalog policy failure must precede CI overlay preparation" >&2
-    exit 1
-}
 # The wrapper is the trusted unit of the Docker Hub gate: it either runs a stack
 # whose every image is covered by the ledger, or it exits 1 before a pulling call.
 : >"${test_dir}/calls"

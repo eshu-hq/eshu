@@ -47,11 +47,10 @@ demo fixtures, not a real workspace:
 - Docker with Compose v2.
 - A local checkout of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)
   (for the Compose files under `compose/`), plus a local checkout of
-  [eshu](https://github.com/eshu-hq/eshu) for `apps/console` (and optionally
-  the CLI or building backend images from source with
-  `compose/docker-compose.neo4j.yml`).
-- Node.js and npm (CI pins Node 22 for this workspace — see
-  `.github/workflows/frontend.yml`).
+  [eshu-console](https://github.com/eshu-hq/eshu-console) for the Console
+  (and optionally the CLI or building backend images from source with
+  `compose/docker-compose.neo4j.yml` from an `eshu` checkout).
+- Node.js and npm, at the version the `eshu-console` repository pins.
 - Optionally, a Go toolchain matching `go/go.mod` if you want to retrieve the
   bootstrap credential with the CLI instead of reading it from the startup
   logs (see [Step 3](#step-3-retrieve-the-bootstrap-admin-credential)).
@@ -85,17 +84,14 @@ this terminal running.
 
 ## Step 2: Start the Console
 
-In a second terminal, from your `eshu` repository root:
-
-```bash
-npm install
-npm run --prefix apps/console dev
-```
+In a second terminal, from your `eshu-console` repository root, install
+dependencies and start the Console dev server following that repository's
+README (`npm install`, then its documented dev command).
 
 The Console dev server proxies `/eshu-api/` to `http://127.0.0.1:8080` by
-default (`apps/console/vite.config.ts`), which matches the API port Compose
-just published — no extra configuration needed. Open the URL Vite prints in
-the terminal (its default is `http://localhost:5173`).
+default, which matches the API port Compose just published — no extra
+configuration needed. Open the URL the dev server prints in the terminal
+(its default is `http://localhost:5173`).
 
 With nothing saved in browser storage yet, the Console defaults to private
 mode pointed at `/eshu-api/` and immediately checks

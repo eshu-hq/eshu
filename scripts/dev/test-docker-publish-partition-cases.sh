@@ -78,7 +78,7 @@ run_partition_selftests() {
 
   # 3. Missing or true persist-credentials on actions/checkout in write-scoped jobs.
   local wjob
-  for wjob in build-and-push-image build-and-push-mock-images build-and-push-console-image promote-moving-tags; do
+  for wjob in build-and-push-image build-and-push-mock-images promote-moving-tags; do
     awk -v target="  ${wjob}:" '
       /^  [A-Za-z][A-Za-z0-9_-]*:$/ { in_target = ($0 == target) }
       in_target && /^          persist-credentials: false$/ { print "          persist-credentials: true"; next }
@@ -141,13 +141,13 @@ run_partition_selftests() {
     'PR workflow triggers must be workflow_call only' 'PR workflow push trigger'
 
   awk '
-    /^  build-console-image:$/ { in_c = 1 }
+    /^  build-image:$/ { in_c = 1 }
     in_c && /^          persist-credentials: false$/ { print "          persist-credentials: true"; in_c = 0; next }
     { print }
   ' "${pr_workflow}" > "${pscratch}/pr-persist.yml"
   expect_case_violation "${workflow}" "${pscratch}/pr-persist.yml" "${caller_workflow}" \
-    'PR build-console-image has an actions/checkout step without persist-credentials: false' \
-    'PR build-console-image persist-credentials: true'
+    'PR build-image has an actions/checkout step without persist-credentials: false' \
+    'PR build-image persist-credentials: true'
 
   # PR workflow mirror/builder env digest drift must fail.
   sed 's|^  CI_BUILDKIT_IMAGE: .*$|  CI_BUILDKIT_IMAGE: moby/buildkit:latest|' \
@@ -321,12 +321,12 @@ run_partition_selftests() {
     'call-static-contract-gates: allowlisted callee uses must be "./.github/workflows/static-contract-gates.yml"' \
     'test.yml retargeted call-static-contract-gates uses'
 
-  sed '/^  call-frontend:/s|}$|, secrets: {T: "${{ secrets.GITHUB_TOKEN }}"}}|' \
+  sed '/^  call-docker-publish-pr:/s|}$|, secrets: {T: "${{ secrets.GITHUB_TOKEN }}"}}|' \
     "${caller_workflow}" > "${pscratch}/caller-explicit-secrets.yml"
   cmp -s "${caller_workflow}" "${pscratch}/caller-explicit-secrets.yml" &&
     fail 'seeded explicit secrets map mutation changed nothing'
   expect_case_violation "${workflow}" "${pr_workflow}" "${pscratch}/caller-explicit-secrets.yml" \
-    'call-frontend: un-allowlisted secrets declaration' \
+    'caller workflow call-docker-publish-pr must not declare secrets' \
     'test.yml explicit secrets map on local reusable call'
 
   # 10. CSV/quoted driver-opts/build-args, append/build-contexts, and run --build-arg (#12576 r3).

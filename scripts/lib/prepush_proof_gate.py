@@ -3,10 +3,13 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # Narrow, fail-closed non-behavioral diff equivalence helpers for
-# scripts/dev/prepush-proof-gate.py (Go lexical, Python AST, JS/TS Tier 1+2)
-# plus batched git blob/diff helpers.
+# scripts/dev/prepush-proof-gate.py (Go lexical, Python AST, JS/TS lexical)
+# plus batched git blob/diff helpers. The former Node/TypeScript AST tier
+# (prepush_proof_gate_ts.mjs) was removed with the frontend extraction:
+# this repository no longer carries a Node toolchain, so JS/TS diffs that
+# are not lexically equivalent stay uncovered and fail closed.
 
-import ast, json, os, posixpath, re, subprocess, sys, tempfile
+import ast, json, os, posixpath, re, subprocess, sys
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _THIS_DIR not in sys.path:
@@ -282,32 +285,12 @@ def py_equivalent(old_text, new_text):
         return False
 
 
-def run_ts_ast_equiv(repo_dir, pairs):
-    ts_dir = os.path.join(repo_dir, "node_modules", "typescript")
-    helper_mjs = os.path.join(_THIS_DIR, "prepush_proof_gate_ts.mjs")
-    if not (pairs and os.path.isdir(ts_dir) and os.path.isfile(helper_mjs)):
-        return {p["path"]: False for p in pairs}
-    with tempfile.TemporaryDirectory() as tmpd:
-        payload_path = os.path.join(tmpd, "payload.json")
-        with open(payload_path, "w", encoding="utf-8") as fh:
-            json.dump({"repo_dir": repo_dir, "pairs": pairs}, fh)
-        try:
-            proc = subprocess.run(["node", helper_mjs, payload_path], capture_output=True, text=True, check=False)
-        except OSError:
-            return {p["path"]: False for p in pairs}
-    try:
-        results = json.loads(proc.stdout).get("results", {}) if proc.returncode == 0 else {}
-    except ValueError:
-        results = {}
-    return {p["path"]: results.get(p["path"]) is True for p in pairs}
-
-
 def filter_non_behavioral_uncovered(repo_dir, merge_base, uncovered, modified_same_path):
     candidates = [p for p in uncovered if p in modified_same_path and posixpath.splitext(p.lower())[1] in EQUIV_EXTS]
     if not candidates:
         return uncovered
     blobs = batch_cat_file(repo_dir, [f"{merge_base}:{p}" for p in candidates] + [f"HEAD:{p}" for p in candidates])
-    equiv_ok, ts_tier2 = set(), []
+    equiv_ok = set()
     for rel in candidates:
         old_txt, new_txt = blobs.get(f"{merge_base}:{rel}"), blobs.get(f"HEAD:{rel}")
         if old_txt is None or new_txt is None:
@@ -317,13 +300,8 @@ def filter_non_behavioral_uncovered(repo_dir, merge_base, uncovered, modified_sa
             equiv_ok.add(rel)
         elif ext == ".py" and py_equivalent(old_txt, new_txt):
             equiv_ok.add(rel)
-        elif ext in JS_EQUIV_EXTS:
-            if js_lexical_equivalent(rel, old_txt, new_txt):
-                equiv_ok.add(rel)
-            else:
-                ts_tier2.append({"path": rel, "old": old_txt, "new": new_txt})
-    if ts_tier2:
-        equiv_ok.update(rel for rel, ok in run_ts_ast_equiv(repo_dir, ts_tier2).items() if ok)
+        elif ext in JS_EQUIV_EXTS and js_lexical_equivalent(rel, old_txt, new_txt):
+            equiv_ok.add(rel)
     return [p for p in uncovered if p not in equiv_ok]
 
 

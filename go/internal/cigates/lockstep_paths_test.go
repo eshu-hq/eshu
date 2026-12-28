@@ -22,7 +22,6 @@ var probePaths = []string{
 	"CHANGELOG.md",
 	"CONTRIBUTING.md",
 	"README.md",
-	"apps/console/README.md",
 	"docs/dashboards/eshu-operator-overview.json",
 	"docs/internal/gates/registry.md",
 	"docs/internal/testing/environment-compose-tests.md",
@@ -68,12 +67,8 @@ var probePaths = []string{
 	"go/internal/storage/cypher/README.md",
 	"go/internal/storage/postgres/README.md",
 	"go/internal/telemetry/README.md",
-	"package-lock.json",
-	"package.json",
 	"scripts/README.md",
 	"scripts/lib/ifa_scheduled_inventory.json",
-	"tsconfig.json",
-	"tsconfig.node.json",
 }
 
 // allowedUnresolvedReads classifies test read sites the scanner cannot

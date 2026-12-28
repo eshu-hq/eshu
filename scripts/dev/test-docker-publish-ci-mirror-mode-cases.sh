@@ -65,7 +65,7 @@ run_mirror_mode_selftests() {
   done < <(awk '/^jobs:$/{ in_jobs = 1 } in_jobs && /^  [A-Za-z][A-Za-z0-9_-]*:$/{ print substr($0, 3, length($0) - 3) }' "${workflow}")
   [[ "${#file_order[@]}" -gt 0 ]] || fail 'seeded flips found no job headers in the workflow'
   guarded_jobs=(changes release-approval verify-satellite-gates build-and-push-image
-    build-and-push-mock-images build-and-push-console-image promote-moving-tags
+    build-and-push-mock-images promote-moving-tags
     verify-reproducibility attach-release-sbom)
   for guarded in "${guarded_jobs[@]}"; do
     next=""

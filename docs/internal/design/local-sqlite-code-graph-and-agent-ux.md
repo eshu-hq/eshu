@@ -1,5 +1,7 @@
 # Local Embedded SQLite Code-Graph Mode and Coding-Agent MCP UX
 
+> Extraction note: `apps/console/` paths cited below moved to `eshu-hq/eshu-console` with the frontend extraction; citations are kept as measured at the base commit.
+
 Status: **Approved (Arbiter-Eshu Binding Verdict, 2026-12-26)**
 Scope: Single-machine / coding-agent zero-Docker local code-graph mode (`CGO_ENABLED=0` pure Go) and compact coding-agent MCP query surface.
 Base commit: `origin/main @ 1c0a568212`

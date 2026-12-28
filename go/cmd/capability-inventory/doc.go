@@ -10,8 +10,8 @@
 // github.com/eshu-hq/eshu/go/internal/capabilitycatalog.
 //
 // It also generates and verifies the surface inventory: every platform surface
-// across six categories (command binaries, collector families, reducer domains,
-// API routes, MCP tools, console pages) enumerated from live code, specs, and
+// across five categories (command binaries, collector families, reducer domains,
+// API routes, MCP tools) enumerated from live code, specs, and
 // the source tree, reconciled against the editorial overlay
 // (specs/surface-inventory.v1.yaml). The committed surface artifact is
 // data/surface-inventory.generated.json; a drift test keeps it in lockstep with
@@ -19,7 +19,7 @@
 // Collector surface rows also carry source-to-read-surface contracts for emitted
 // fact kinds, projection/read consumers, proof gates, fixtures, and truth
 // profile. The verifier flags live collector fact kinds missing from the
-// contract so source provenance cannot drift from API, MCP, or console reads.
+// contract so source provenance cannot drift from API or MCP reads.
 //
 // Modes:
 //

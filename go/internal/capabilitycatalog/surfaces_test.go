@@ -16,7 +16,6 @@ func minimalLive() LiveSurfaces {
 		SurfaceReducerDomain: {"workload_identity"},
 		SurfaceAPIRoute:      {"GET /api/v0/capabilities"},
 		SurfaceMCPTool:       {"find_code"},
-		SurfaceConsolePage:   {"CapabilityMatrixPage"},
 	}, CollectorFactKinds: map[string][]string{
 		"git":             {"documentation_document", "documentation_section"},
 		"kubernetes_live": {"kubernetes_live.pod_template"},
@@ -64,7 +63,7 @@ func TestBuildSurfaceInventoryCleanHasNoFindings(t *testing.T) {
 		t.Fatalf("expected no findings, got %d: %+v", len(findings), findings)
 	}
 	// Every live surface becomes exactly one record.
-	wantCount := 2 + 2 + 1 + 1 + 1 + 1
+	wantCount := 2 + 2 + 1 + 1 + 1
 	if len(inv.Surfaces) != wantCount {
 		t.Fatalf("inventory record count = %d, want %d", len(inv.Surfaces), wantCount)
 	}

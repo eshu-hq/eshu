@@ -3,7 +3,7 @@
 Status: accepted Option C (#6179); reconciliation decided 2026-09-25 in
 the #5385 workload-identity compatibility spec
 and [5385-workload-identity-migration.md](5385-workload-identity-migration.md),
-which supersede this document's counts. Measurements: read-only probes only.
+which supersede this document's counts. Measurements: read-only probes only. Extraction note: `apps/console/` paths cited below moved to `eshu-hq/eshu-console`; citations are kept as measured at the base commit.
 
 Owners: reducer, correlation, and graph maintainers.
 

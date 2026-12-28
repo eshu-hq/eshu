@@ -281,10 +281,10 @@ def verify_sibling_tag_workflows() -> list[str]:
     if dp.get("release-approval", {}).get("environment") != "release-publish":
         errs.append("docker-publish.yml: release-approval does not request the release-publish environment")
     for gated in ("build-and-push-image", "build-and-push-mock-images",
-                  "build-and-push-console-image", "promote-moving-tags", "attach-release-sbom"):
+                  "promote-moving-tags", "attach-release-sbom"):
         if "release-approval" not in normalize_needs(dp[gated].get("needs")):
             errs.append(f"docker-publish.yml: {gated} does not need release-approval")
-    out = {"changes": {"image": "true", "mocks": "true", "console": "true", "satellites": "true"}}
+    out = {"changes": {"image": "true", "mocks": "true", "satellites": "true"}}
     approved = {"changes": "success", "release-approval": "success"}
     # Approved tag push: every publish lane runs (table: job, priors, message).
     ok_sbom = {**approved, "build-and-push-image": "success"}
@@ -293,8 +293,6 @@ def verify_sibling_tag_workflows() -> list[str]:
          "docker-publish.yml: build-and-push-image skipped on approved tag push"),
         ("build-and-push-mock-images", approved,
          "docker-publish.yml: build-and-push-mock-images skipped on approved tag push"),
-        ("build-and-push-console-image", approved,
-         "docker-publish.yml: build-and-push-console-image skipped on approved tag push"),
         ("attach-release-sbom", ok_sbom,
          "docker-publish.yml: attach-release-sbom skipped on approved tag push"),
     ):
@@ -304,7 +302,7 @@ def verify_sibling_tag_workflows() -> list[str]:
         denied = {"changes": "success", "release-approval": gate_res}
         denied_sbom = {**denied, "build-and-push-image": "success"}
         for job, priors in (("build-and-push-image", denied), ("build-and-push-mock-images", denied),
-                            ("build-and-push-console-image", denied), ("attach-release-sbom", denied_sbom)):
+                            ("attach-release-sbom", denied_sbom)):
             expect(errs, dp, job, tag, {}, priors, False,
                    f"docker-publish.yml: {job} ran on tag push with release-approval={gate_res}",
                    outputs=out)

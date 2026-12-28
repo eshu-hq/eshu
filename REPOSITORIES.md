@@ -1,9 +1,9 @@
 # Repository Map
 
-Eshu is split across 34 product repositories in the
+Eshu is split across 37 product repositories in the
 [`eshu-hq`](https://github.com/eshu-hq) organization. Including the
 organization profile repository (`.github`), that is
-35 active public repositories in total (supporting upstream forks and test
+38 active public repositories in total (supporting upstream forks and test
 fixtures such as `embedded-postgres`, `saml`, `tree-sitter-elixir`, and
 `eshu-go-reachability-fixture` are excluded from the product count, and the
 legacy `eshu-ingester` skeleton is archived). Here's the full product list
@@ -11,9 +11,10 @@ with one friendly line on each. The [README](README.md) is the front door and
 gives you a first path. Come here when you're trying to work out which repo
 owns the piece you're looking at.
 
-A few tips before you dive in. Start with `eshu` itself. It holds the core,
-the Console source, and the docs, and most questions end there. If you want to
-run the system, you'll also need `eshu-deploy`.
+A few tips before you dive in. Start with `eshu` itself. It holds the core
+and the docs, and most questions end there. The Console lives in
+`eshu-console` and the public website in `eshu-website`. If you want to run
+the system, you'll also need `eshu-deploy`.
 
 The satellites hold pieces that are being pulled out of the core so they can
 be built, released, and run on their own. That's the API, the CLI, the MCP
@@ -32,7 +33,7 @@ the linked truth. Before you enable a collector family, have a read of
 
 ```mermaid
 flowchart LR
-  Collectors["Read-only collectors (20)\nGit, cloud, K8s, IaC, supply chain, obs"] -->|"versioned facts"| Core["Core data plane (eshu)\nPostgres facts, reducer, Neo4j graph, Console"]
+  Collectors["Read-only collectors (20)\nGit, cloud, K8s, IaC, supply chain, obs"] -->|"versioned facts"| Core["Core data plane (eshu)\nPostgres facts, reducer, Neo4j graph"]
   Workers["Platform services (5)\nparser, webhook, workflow, scanner, exthost"] -->|"parsed facts & work"| Core
   Core -->|"direct store reads"| API["Read API (eshu-api)\nHTTP API, auth, OpenAPI"]
   API -->|"REST & MCP"| Clients["Clients & assistants\neshu-mcp, eshu-cli, automations"]
@@ -42,11 +43,14 @@ flowchart LR
 
 ## Core, clients, and libraries
 
-- [eshu](https://github.com/eshu-hq/eshu) — this repo: pure-Go core data plane (Git satellite host/client in `githost`/`gitsatellite`, fact storage, database migrations, the reducer, graph and read-model projection, the headless `eshu-core-api` lifecycle process, the Console source in `apps/console`, and the docs). Tree-sitter parsing and Git repository snapshotting run out-of-tree in `eshu-parser` and `eshu-collector-git` over `collector-sdk/v1alpha4`. Its core `eshu` binary owns admin, graph, index, `mcp start`, watch, and component commands (using embedded PostgreSQL 18.6.1 for local workspace runs), exposes the redacted `local-host/v1` protocol for local `eshu vuln-scan repo` sessions, and publishes `specs/docs-truth-surface.v1.json` for `eshu docs verify`.
+- [eshu](https://github.com/eshu-hq/eshu) — this repo: pure-Go core data plane (Git satellite host/client in `githost`/`gitsatellite`, fact storage, database migrations, the reducer, graph and read-model projection, the headless `eshu-core-api` lifecycle process, and the docs; the Console now lives in `eshu-console` and the public website in `eshu-website`). Tree-sitter parsing and Git repository snapshotting run out-of-tree in `eshu-parser` and `eshu-collector-git` over `collector-sdk/v1alpha4`. Its core `eshu` binary owns admin, graph, index, `mcp start`, watch, and component commands (using embedded PostgreSQL 18.6.1 for local workspace runs), exposes the redacted `local-host/v1` protocol for local `eshu vuln-scan repo` sessions, and publishes `specs/docs-truth-surface.v1.json` for `eshu docs verify`.
 - [eshu-api](https://github.com/eshu-hq/eshu-api) — the HTTP API: queries, authentication, Ask Eshu, and the canonical OpenAPI document. It reads Postgres and Neo4j directly.
 - [eshu-cli](https://github.com/eshu-hq/eshu-cli) — the standalone command-line client (`v0.2.3+`, installed by `scripts/install.sh`) with full user CLI parity: API queries, `eshu mcp setup`, `eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`, `eshu docs verify`, `eshu vuln-scan` (`provider-parity`, configured-service `repo`, and automatic local-runtime `repo` over `local-host/v1`), plus `scan`, `first-run`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, and benchmark commands. Only the 4 core-retained stubs (`admin`, `graph`, `watch`, `w`) point back to core `eshu`.
 - [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) — the MCP server your AI assistants talk to (221 read-only tools in the verified core catalog; `v0.3.0` ships the 228-tool registry — 224 under the opt-in production query profile — over Streamable HTTP `POST /mcp`, with `batch_call_tools` in the 3-tool router).
 - [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — the GA Go modules (`github.com/eshu-hq/eshu-sdk/collector`, `factschema`, `apicontract`, `runtimecontract`, and `wirecontract`) that collectors and the other repos build on.
+- [eshu-console](https://github.com/eshu-hq/eshu-console) — the Eshu Console web app: the browser interface operators use to explore the graph, findings, and capability matrix through the read API.
+- [eshu-website](https://github.com/eshu-hq/eshu-website) — the public `geteshu.com` marketing website.
+- [eshu-e2e](https://github.com/eshu-hq/eshu-e2e) — the end-to-end test suites that exercise authentication, MCP, and the Console against a full stack.
 
 ## Runtime services and workers
 

@@ -28,7 +28,7 @@
 #       It catches a head that compiles alone but not on the main it will land
 #       on (#7053), as well as cross-package breaks on freshly-rebased heads;
 #       it cannot catch a combination that still compiles but behaves differently;
-#   (d) the registry-selected blocking exactness/telemetry/hygiene/docs/security/frontend gates
+#   (d) the registry-selected blocking exactness/telemetry/hygiene/docs/security gates
 #       for changed paths, at tier pre-pr, WITHOUT the whole-module prelude
 #       (that prelude, and the whole-module go-build it adds, are `make pre-pr`'s
 #       job). Whole-module go-fmt/go-lint/go-vet/go-file-cap and
@@ -42,9 +42,9 @@
 #       caps, package docs, perf-evidence, the contract registries, plus the
 #       repo-wide sweep tests #7111 F5 added; and, since #8326, changed-package
 #       gosec, measurement citations and the docs build, which only the git
-#       pre-push hook ran before). The category list includes `security` and
-#       `frontend` so blocking rows there print DEFER-CI instead of silently
-#       never running. Every other triggered gate prints
+#       pre-push hook ran before). The category list includes `security` so
+#       blocking rows there print DEFER-CI instead of silently never running.
+#       Every other triggered gate prints
 #       `DEFER-CI <gate>: <reason>` and still runs in `make pre-pr` and CI.
 #   (e) the advisory docs-contradiction gate, unconditionally. It has no CI
 #       workflow at all (docs-contradiction is local-only by design), so
@@ -58,8 +58,8 @@
 #
 # What it deliberately does NOT run: whole-module go-build, the whole-module
 # race lane and the registry race gates, and
-# the live Docker/NornicDB/Postgres lane (golden-corpus, replay-tier, security,
-# frontend). Those stay `make pre-pr` / `make pre-pr-full`, which are not part
+# the live Docker/NornicDB/Postgres lane (golden-corpus, replay-tier, security).
+# Those stay `make pre-pr` / `make pre-pr-full`, which are not part
 # of promotion: run `make pre-pr-full` for a package move (build tags can hide
 # files from `./...`, so the whole-module race lane is what actually
 # exercises them), `make pre-pr` to reproduce a CI red, or when the owner asks.
@@ -323,7 +323,7 @@ selected_gates_log=""
 step_exactness() {
 	selected_gates_log="${pre_pr_state_dir}/selected-gates.log"
 	bash "${repo_root}/scripts/dev/run-selected-gates.sh" \
-		--base "${base}" --tier pre-pr --category exactness,telemetry,hygiene,docs,security,frontend \
+		--base "${base}" --tier pre-pr --category exactness,telemetry,hygiene,docs,security \
 		--self-tests changed --blocking-only --pre-push \
 		--report-file "${ESHU_TIMING_GATE_REPORT:-${pre_pr_state_dir}/timing-gates.json}" 2>&1 |
 		tee "${selected_gates_log}"
@@ -373,7 +373,7 @@ else
 	run_step "500-line file cap" step_filecap
 	run_step "gofumpt + lint + build + vet (changed packages)" step_fmt_lint_build_vet
 	run_step "go vet on HEAD merged with ${base} (merge tree)" step_merge_vet
-	run_step "selected local gates (exactness/telemetry/hygiene/docs/security/frontend)" step_exactness
+	run_step "selected local gates (exactness/telemetry/hygiene/docs/security)" step_exactness
 	run_step "ci-gate registry drift (skipped if run above)" step_registry_drift
 	run_step "docs-contradiction (advisory)" step_docs_contradiction
 fi

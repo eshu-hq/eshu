@@ -15,9 +15,7 @@ script="${repo_root}/scripts/verify-ci-gates-registry.sh"
 registry="${repo_root}/specs/ci-gates.v1.yaml"
 static_contract_workflow="${repo_root}/.github/workflows/static-contract-gates.yml"
 build_test_workflow="${repo_root}/.github/workflows/test.yml"
-frontend_workflow="${repo_root}/.github/workflows/frontend.yml"
 e2e_workflow="${repo_root}/.github/workflows/e2e-tests.yml"
-frontend_inventory="${repo_root}/specs/ci-pr-workflows.d/frontend.yml"
 e2e_inventory="${repo_root}/specs/ci-pr-workflows.d/e2e-tests.yml"
 registry_workflow="${repo_root}/.github/workflows/verify-ci-gate-registry.yml"
 # Existing row-shape assertions consume a validated, temporary flat view.
@@ -115,9 +113,6 @@ done < <(
 		sort -u
 )
 
-# Retained-console SQL fixtures are executable proof inputs. A fixture-only
-# change must select the same frontend gate in both GitHub and local parity.
-[[ -f "${frontend_workflow}" ]] || fail "missing ${frontend_workflow}"
 # shellcheck source=scripts/lib/test-verify-ci-gates-registry-path-assertions.sh
 . "${repo_root}/scripts/lib/test-verify-ci-gates-registry-path-assertions.sh"
 # shellcheck source=scripts/lib/test-verify-ci-gates-registry-parser-relationship-cases.sh
@@ -126,10 +121,6 @@ check_parser_relationship_trigger_parity
 # shellcheck source=scripts/lib/test-verify-ci-gates-registry-kit-pin-cases.sh
 . "${repo_root}/scripts/lib/test-verify-ci-gates-registry-kit-pin-cases.sh"
 check_kit_pin_installer_selects_kit_gates
-
-[[ -f "${frontend_inventory}" ]] || fail "missing ${frontend_inventory}"
-require "frontend PR inventory identity" "- file: frontend.yml" "${frontend_inventory}"
-frontend_pull_request_paths="$(sed -n '/^  paths:/,/^  jobs:/p' "${frontend_inventory}")"
 
 # A change to the live backend-conformance driver must schedule the E2E
 # workflow that executes it and select the same registered CI-heavy gate.
@@ -206,223 +197,6 @@ check_performance_evidence_trigger_parity
 # shellcheck source=scripts/lib/test-verify-ci-gates-registry-docs-cli-env-cases.sh
 . "${repo_root}/scripts/lib/test-verify-ci-gates-registry-docs-cli-env-cases.sh"
 check_docs_cli_env_refs_trigger_parity
-
-# The number of gates that trigger on every path ("**"). Derived by asking the
-# selector what a path no surface gate matches selects, rather than hardcoding
-# it: this file previously assumed exactly one such gate (the AI-attribution
-# check) in five separate places, so adding a second PR-wide gate broke all
-# five with a number, not a reason (#5612).
-pr_wide_gates="$(
-	printf 'zz-pr-wide-probe.unmatched\n' |
-		(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
-			--registry "${registry}" --tier pre-push --paths-from - --explain) |
-		rg --count '^SELECTED[[:space:]]+' || true
-)"
-[[ "${pr_wide_gates}" -ge 1 ]] ||
-	fail "no PR-wide gates found; the counts below would assert nothing"
-
-# A path under scripts/ also selects scripts-file-cap (#8221), so script-tree
-# fixtures select their surface gate plus every PR-wide gate plus that one.
-scripts_tree_gates="$(
-	printf 'scripts/zz-scripts-tree-probe.unmatched\n' |
-		(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
-			--registry "${registry}" --tier pre-push --paths-from - --explain) |
-		rg --count '^SELECTED[[:space:]]+' || true
-)"
-[[ "${scripts_tree_gates}" -gt "${pr_wide_gates}" ]] ||
-	fail "a scripts/ path must select more gates than a PR-wide path (scripts-file-cap)"
-
-# A Markdown path under docs/internal/ also selects the docs-tree gates
-# (markdown-file-cap, docs-build-changed, no-ephemeral-docs, and the like), so
-# the Cloudflare Pages runbook there selects its surface gate plus that set.
-docs_internal_md_gates="$(
-	printf 'docs/internal/zz-docs-tree-probe.md\n' |
-		(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
-			--registry "${registry}" --tier pre-push --paths-from - --explain) |
-		rg --count '^SELECTED[[:space:]]+' || true
-)"
-[[ "${docs_internal_md_gates}" -gt "${pr_wide_gates}" ]] ||
-	fail "a docs/internal Markdown path must select more gates than a PR-wide path (docs-tree gates)"
-
-for sql_fixture in \
-	'scripts/lib/console-retained-create-proof-schema.sql' \
-	'scripts/lib/console-retained-verify-public-identity.sql'; do
-	require_inventory_path_line "${frontend_pull_request_paths}" "${sql_fixture}" \
-		"frontend pull_request paths omit retained SQL fixture"
-
-	selection="$(
-		printf '%s\n' "${sql_fixture}" |
-			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
-				--registry "${registry}" --tier pre-push --paths-from - --explain)
-	)"
-	[[ "$(printf '%s\n' "${selection}" | rg --count '^SELECTED[[:space:]]+' || true)" == "$((1 + scripts_tree_gates))" ]] ||
-		fail "retained SQL fixture must select its surface gate plus the ${scripts_tree_gates} scripts-tree gate(s) (${sql_fixture})"
-	printf '%s\n' "${selection}" |
-		rg '^SELECTED[[:space:]]+frontend-console-checks[[:space:]]' >/dev/null ||
-		fail "retained SQL fixture did not select frontend-console-checks (${sql_fixture})"
-	printf '%s\n' "${selection}" |
-		rg '^SELECTED[[:space:]]+no-ai-attribution[[:space:]]' >/dev/null ||
-		fail "retained SQL fixture did not select the PR-wide attribution gate (${sql_fixture})"
-	printf '%s\n' "${selection}" |
-		rg --fixed-strings -- "matched trigger \"${sql_fixture}\" on path \"${sql_fixture}\"" >/dev/null ||
-		fail "frontend-console-checks selected for the wrong reason (${sql_fixture})"
-done
-
-# #5798: a PR touching only the Cloudflare Pages build-Node pin, its runbook,
-# or the console bundle-budget scripts/types previously ran no CI at all and
-# selected no local gate either. Assert each of the six inputs is present in
-# BOTH the workflow filter and every gate whose blast radius it falls in, AND
-# that it genuinely selects those gates (not string presence alone) - so
-# deleting or commenting out any one of the six from either source of truth
-# fails this test.
-frontend_site_gate="$(
-	sed -n '/^  - id: frontend-site$/,/^  - id:/p' "${registry}"
-)"
-frontend_console_checks_gate="$(
-	sed -n '/^  - id: frontend-console-checks$/,/^  - id:/p' "${registry}"
-)"
-frontend_eslint_gate="$(
-	sed -n '/^  - id: frontend-eslint$/,/^  - id:/p' "${registry}"
-)"
-
-select_explain() {
-	printf '%s\n' "$1" |
-		(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
-			--registry "${registry}" --tier pre-push --paths-from - --explain)
-}
-
-for cloudflare_input in '.nvmrc' 'docs/internal/cloudflare-pages.md'; do
-	require_inventory_path_line "${frontend_pull_request_paths}" "${cloudflare_input}" \
-		"frontend pull_request paths omit Cloudflare Pages input"
-	require_path_line "${frontend_site_gate}" "${cloudflare_input}" \
-		"frontend-site registry triggers omit Cloudflare Pages input"
-
-	selection="$(select_explain "${cloudflare_input}")"
-	baseline_gates="${pr_wide_gates}"
-	[[ "${cloudflare_input}" == docs/internal/*.md ]] && baseline_gates="${docs_internal_md_gates}"
-	[[ "$(printf '%s\n' "${selection}" | rg --count '^SELECTED[[:space:]]+' || true)" == "$((1 + baseline_gates))" ]] ||
-		fail "Cloudflare Pages input must select its surface gate plus the ${baseline_gates} baseline gate(s) for its tree (${cloudflare_input})"
-	printf '%s\n' "${selection}" |
-		rg '^SELECTED[[:space:]]+frontend-site[[:space:]]' >/dev/null ||
-		fail "Cloudflare Pages input did not select frontend-site (${cloudflare_input})"
-	printf '%s\n' "${selection}" |
-		rg --fixed-strings -- "matched trigger \"${cloudflare_input}\" on path \"${cloudflare_input}\"" >/dev/null ||
-		fail "frontend-site selected for the wrong reason (${cloudflare_input})"
-done
-
-for bundle_input in \
-	'scripts/console-bundle-budget.mjs' \
-	'scripts/console-bundle-budget.d.mts' \
-	'scripts/console-bundle-report.mjs' \
-	'scripts/console-bundle-report.d.mts'; do
-	require_inventory_path_line "${frontend_pull_request_paths}" "${bundle_input}" \
-		"frontend pull_request paths omit console bundle-budget input"
-	require_path_line "${frontend_console_checks_gate}" "${bundle_input}" \
-		"frontend-console-checks registry triggers omit console bundle-budget input"
-
-	# The .mjs pair is ALSO linted: verify-eslint-config.sh runs `eslint .`
-	# repo-wide and eslint.config.js carries an explicit
-	# files: ["scripts/**/*.{js,mjs,cjs,ts,mts,cts}"] block. The .d.mts pair is
-	# not - eslint.config.js ignores "**/*.d.mts". Asserting a flat "exactly one
-	# gate" here would have cemented that missing eslint trigger as correct.
-	expected_gates=1
-	if [[ "${bundle_input}" == *.mjs ]]; then
-		expected_gates=2
-		require_path_line "${frontend_eslint_gate}" 'scripts/**/*.mjs' \
-			"frontend-eslint registry triggers omit the linted-scripts glob"
-	fi
-
-	selection="$(select_explain "${bundle_input}")"
-	expected_with_pr_wide="$((expected_gates + scripts_tree_gates))"
-	[[ "$(printf '%s\n' "${selection}" | rg --count '^SELECTED[[:space:]]+' || true)" == "${expected_with_pr_wide}" ]] ||
-		fail "console bundle-budget input must select ${expected_gates} surface gate(s) plus the ${scripts_tree_gates} scripts-tree gate(s) (${bundle_input})"
-	printf '%s\n' "${selection}" |
-		rg '^SELECTED[[:space:]]+frontend-console-checks[[:space:]]' >/dev/null ||
-		fail "console bundle-budget input did not select frontend-console-checks (${bundle_input})"
-	printf '%s\n' "${selection}" |
-		rg --fixed-strings -- "matched trigger \"${bundle_input}\" on path \"${bundle_input}\"" >/dev/null ||
-		fail "frontend-console-checks selected for the wrong reason (${bundle_input})"
-	if [[ "${expected_gates}" -eq 2 ]]; then
-		printf '%s\n' "${selection}" |
-			rg '^SELECTED[[:space:]]+frontend-eslint[[:space:]]' >/dev/null ||
-			fail "linted bundle script did not select frontend-eslint (${bundle_input})"
-	fi
-done
-
-# Same #5798 class, found by sweeping the sibling scripts: root vite.config.ts
-# sets test.exclude with NO include override, so vitest's default pattern
-# collects scripts/marketing-review-runtime.test.mjs from the repo root - and
-# `npm test` is frontend-site's own command. All three files ran no CI and
-# selected no gate at all, four lines away from the pins this issue is about.
-for marketing_input in \
-	'scripts/marketing-review.mjs' \
-	'scripts/marketing-review-runtime.mjs' \
-	'scripts/marketing-review-runtime.test.mjs'; do
-	require_inventory_path_line "${frontend_pull_request_paths}" "${marketing_input}" \
-		"frontend pull_request paths omit marketing-review input"
-	require_path_line "${frontend_site_gate}" "${marketing_input}" \
-		"frontend-site registry triggers omit marketing-review input"
-
-	selection="$(select_explain "${marketing_input}")"
-	[[ "$(printf '%s\n' "${selection}" | rg --count '^SELECTED[[:space:]]+' || true)" == "$((2 + scripts_tree_gates))" ]] ||
-		fail "marketing-review input must select two surface gates plus the ${scripts_tree_gates} scripts-tree gate(s) (${marketing_input})"
-	printf '%s\n' "${selection}" |
-		rg '^SELECTED[[:space:]]+frontend-site[[:space:]]' >/dev/null ||
-		fail "marketing-review input did not select frontend-site (${marketing_input})"
-	printf '%s\n' "${selection}" |
-		rg --fixed-strings -- "matched trigger \"${marketing_input}\" on path \"${marketing_input}\"" >/dev/null ||
-		fail "frontend-site selected for the wrong reason (${marketing_input})"
-	printf '%s\n' "${selection}" |
-		rg '^SELECTED[[:space:]]+frontend-eslint[[:space:]]' >/dev/null ||
-		fail "marketing-review input did not select frontend-eslint (${marketing_input})"
-done
-
-# The registry matches linted scripts as a CLASS ("scripts/**/*.mjs") while the
-# workflow has to enumerate them, because GitHub's ** semantics are not the Go
-# matcher's. Nothing else reconciles the two lists, so a new scripts/foo.mjs
-# would get the local gate and ZERO CI - #5798 again, on the CI side. Drive the
-# check off the tracked files so it also covers scripts that do not exist yet.
-# Materialize the list first: `set -e` does NOT propagate a failure out of a
-# process substitution, so `done < <(git ls-files ...)` would iterate zero times
-# and report PASS if git or rg failed - a silent false green in the one check
-# that reconciles the class glob against the enumerated workflow.
-linted_scripts="$(
-	cd "${repo_root}" && git ls-files scripts | rg '\.(mjs|cjs|js|ts|mts|cts)$' | sort -u
-)" || fail "could not enumerate tracked linted scripts (git/rg failed)"
-[[ -n "${linted_scripts}" ]] ||
-	fail "no tracked linted scripts enumerated - the parity check would be vacuous"
-# NOTE: no herestring (<<<) here: it deadlocks on bash >= 5.3. The list is
-# already materialized and validated non-empty above, so the printf-fed
-# process substitution keeps the no-silent-false-green property.
-while IFS= read -r linted_script; do
-	[[ -n "${linted_script}" ]] || continue
-	require_inventory_path_line "${frontend_pull_request_paths}" "${linted_script}" \
-		"frontend pull_request paths omit linted script"
-done < <(printf '%s\n' "${linted_scripts}")
-
-# The published Cloudflare Pages assets. Vite has no publicDir/root override, so
-# public/ is copied verbatim into build.outDir and shipped - a direct input to
-# frontend-site's own `npm run build`, yet it selected no gate at all. Asserted
-# as a class glob, and proven through a real asset so the glob cannot be vacuous.
-require_inventory_path_line "${frontend_pull_request_paths}" 'public/**' \
-	"frontend pull_request paths omit the published public assets"
-require_path_line "${frontend_site_gate}" 'public/**' \
-	"frontend-site registry triggers omit the published public assets"
-public_assets="$(cd "${repo_root}" && git ls-files public)" ||
-	fail "could not enumerate tracked public/ assets (git failed)"
-public_asset="${public_assets%%$'\n'*}"
-[[ -n "${public_asset}" ]] ||
-	fail "no tracked public/ asset found - the public/** assertion would be vacuous"
-selection="$(select_explain "${public_asset}")"
-[[ "$(printf '%s\n' "${selection}" | rg --count '^SELECTED[[:space:]]+' || true)" == "$((1 + pr_wide_gates))" ]] ||
-	fail "a published public asset must select its surface gate plus the ${pr_wide_gates} PR-wide gate(s) (${public_asset})"
-printf '%s\n' "${selection}" |
-	rg '^SELECTED[[:space:]]+frontend-site[[:space:]]' >/dev/null ||
-	fail "public asset did not select frontend-site (${public_asset})"
-
-# D13: the fresh-stack auth gates (and their registry entries) left with
-# the deleted in-tree API surface; serving proof moves to the cutover
-# lane. The CLI helper parity block above left with them.
 
 # Every gate must declare a tier. Spot-check the enumerated tiers.
 require "pre-commit tier"  "tier: pre-commit" "${registry}"

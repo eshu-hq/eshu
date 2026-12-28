@@ -54,9 +54,7 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | `review-attest-pre-push` | **push** | an agent push needs a matching review receipt; a human push passes with a logged line ([details below](#review-receipt-on-agent-pushes)). The first push-stage hook, so a later hook cannot dirty the tree before the check. |
 | `go-gosec` | **push** | the gosec security gate on the changed packages. Also in `make pre-push` as `gosec-changed` (#8326), so it runs twice per push (0.3-8 s for changed packages; a change to a trigger file such as `go/go.mod` scans the whole module, 40-85 s). Fails closed (#8335): a non-zero gosec exit (143 is SIGTERM), a missing, empty or unparsable result, zero files scanned, a scanned file count that differs from `go list`, or a package with Go errors fails the run. |
 | `go-telemetry-coverage` | **push** | the telemetry-coverage gate (a new metric or pipeline stage must be reflected in `docs/internal/observability/telemetry-coverage.md`, and the doc must not drift from `instruments.go`). Diffs the branch against origin/main. |
-| `console-e2e` | **push** | the `Console (apps/console)` per-page e2e gate (`console:e2e:mock`): boots a Vite dev server + headless Chromium and renders all 84 console routes. Catches blank-rendering pages and stale e2e selectors that the unit suite (`console:test`) cannot. Runs only when a file under `apps/console/` changed; installs Chromium idempotently. Bypass with `ESHU_SKIP_CONSOLE_E2E=1` (logged, not silent). |
 | `docs-build-changed` | **push** | the docs build (`mkdocs build --strict` on changed docs/navigation/project-guidance files). Bounded by `ESHU_DOCS_BUILD_TIMEOUT_SECONDS` (default 600); fails closed past the bound (#7983). |
-| `frontend-format-changed` | **push** | the changed-file Prettier check (`frontend.yml` mirror, blocking; `#12038`). Diffs the branch against `origin/main` and fails on Prettier drift or a missing `node_modules/prettier`. |
 | `go-test-changed` | **push** | changed-package `go vet` + `go test -count=1` (`scripts/dev/prepush-go-test.sh`). Catches edits made after the last passing test run; skips duplicate Go test execution when the exact clean committed tree already passed `make verify` or `make pre-push` (dirty trees are not stamped; logged bypass documented in script header). |
 
 The lint/format/gosec hooks run only on the **changed packages**, so a normal
@@ -69,7 +67,7 @@ hooks use a plugin-stripped config copy.
 ## Notes
 
 - The commit-stage gates are fast — do **not** `git commit --no-verify`. The
-  slow gates (gosec, telemetry, console-e2e) run at **push**. A person may skip
+  slow gates (gosec, telemetry) run at **push**. A person may skip
   local push hooks with `git push --no-verify`; an agent never does, because
   `review-attest-pre-push` enforces its receipt there and only the owner can
   grant a skip after seeing the hook's output. Either way CI re-checks every

@@ -359,209 +359,24 @@ func TestCollectorFactKindsCoversFactEmittingCollectors(t *testing.T) {
 	}
 }
 
-func TestEnumerateConsolePagesIncludesOnlyRoutedPages(t *testing.T) {
+// TestLiveSurfacesCarriesNoConsolePagesAfterExtraction guards the console
+// extraction: live enumeration must not read apps/console (extracted to
+// eshu-hq/eshu-console) and must return exactly the five core categories,
+// with no console command binary.
+func TestLiveSurfacesCarriesNoConsolePagesAfterExtraction(t *testing.T) {
 	t.Parallel()
-
-	root := t.TempDir()
-	pagesDir := filepath.Join(root, "apps", "console", "src", "pages")
-	if err := os.MkdirAll(pagesDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeTestFile(t, filepath.Join(root, "apps", "console", "src", "App.tsx"), `
-		import { lazy, Suspense } from "react";
-		import { Route, Routes } from "react-router";
-		import { DashboardPage } from "./pages/DashboardPage";
-		import { SurfaceInventoryPage } from "./pages/SurfaceInventoryPage";
-
-		const WorkspacePage = lazy(() =>
-			import("./pages/WorkspacePage").then((module) => ({ default: module.WorkspacePage }))
-		);
-
-		export function App(): React.JSX.Element {
-			return (
-				<Routes>
-					<Route path="/dashboard" element={<DashboardPage />} />
-					<Route path="/surface-inventory" element={<SurfaceInventoryPage />} />
-					<Route
-						path="/workspace/:entityKind/:entityId"
-						element={
-							<Suspense fallback={<h1>Loading workspace</h1>}>
-								<WorkspacePage />
-							</Suspense>
-						}
-					/>
-				</Routes>
-			);
-		}
-	`)
-	writeTestFile(t, filepath.Join(pagesDir, "DashboardPage.tsx"), "export function DashboardPage(): React.JSX.Element { return <div />; }")
-	writeTestFile(t, filepath.Join(pagesDir, "HomePage.tsx"), "export function HomePage(): React.JSX.Element { return <div />; }")
-	writeTestFile(t, filepath.Join(pagesDir, "SurfaceInventoryPage.tsx"), "export function SurfaceInventoryPage(): React.JSX.Element { return <div />; }")
-	writeTestFile(t, filepath.Join(pagesDir, "WorkspacePage.tsx"), "export function WorkspacePage(): React.JSX.Element { return <div />; }")
-
-	pages, err := enumerateConsolePages(root)
+	root, server := repoRootDir(t), newFullSurfaceSatellite(t)
+	live, err := liveSurfaces(root, server.Client(), server.URL, fullSurfaceStubToken)
 	if err != nil {
-		t.Fatalf("enumerateConsolePages: %v", err)
+		t.Fatalf("liveSurfaces: %v", err)
 	}
-	if got, want := strings.Join(pages, ","), "DashboardPage,SurfaceInventoryPage,WorkspacePage"; got != want {
-		t.Fatalf("pages = %q, want %q", got, want)
+	if got, want := len(live.Surfaces), len(capabilitycatalog.AllSurfaceCategories()); got != want {
+		t.Fatalf("live surface categories = %d, want %d (%v)", got, want, capabilitycatalog.AllSurfaceCategories())
 	}
-}
-
-// TestEnumerateConsolePagesAcrossSplitRouter verifies that page imports and
-// <Route> elements moved out of App.tsx into the extracted appRoutes.tsx table
-// (done to honor the file-size limit) are still detected. Regression guard for
-// the surface-inventory drift caused by splitting the console router.
-func TestEnumerateConsolePagesAcrossSplitRouter(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	pagesDir := filepath.Join(root, "apps", "console", "src", "pages")
-	if err := os.MkdirAll(pagesDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// App.tsx keeps the login/shell page; the routes table lives in appRoutes.tsx.
-	writeTestFile(t, filepath.Join(root, "apps", "console", "src", "App.tsx"), `
-		import { LoginPage } from "./pages/LoginPage";
-		export function App(): React.JSX.Element {
-			return <Routes><Route path="/login" element={<LoginPage />} /></Routes>;
+	for _, name := range live.Surfaces[capabilitycatalog.SurfaceCommand] {
+		if name == "console" {
+			t.Fatal("live surfaces still carry the extracted console command binary")
 		}
-	`)
-	writeTestFile(t, filepath.Join(root, "apps", "console", "src", "appRoutes.tsx"), `
-		import { DashboardPage } from "./pages/DashboardPage";
-		import { SurfaceInventoryPage } from "./pages/SurfaceInventoryPage";
-		export function AppRoutes(): React.JSX.Element {
-			return (
-				<Routes>
-					<Route path="/dashboard" element={<DashboardPage />} />
-					<Route path="/surface-inventory" element={<SurfaceInventoryPage />} />
-				</Routes>
-			);
-		}
-	`)
-	writeTestFile(t, filepath.Join(pagesDir, "LoginPage.tsx"), "export function LoginPage(): React.JSX.Element { return <div />; }")
-	writeTestFile(t, filepath.Join(pagesDir, "DashboardPage.tsx"), "export function DashboardPage(): React.JSX.Element { return <div />; }")
-	writeTestFile(t, filepath.Join(pagesDir, "SurfaceInventoryPage.tsx"), "export function SurfaceInventoryPage(): React.JSX.Element { return <div />; }")
-
-	pages, err := enumerateConsolePages(root)
-	if err != nil {
-		t.Fatalf("enumerateConsolePages: %v", err)
-	}
-	if got, want := strings.Join(pages, ","), "DashboardPage,LoginPage,SurfaceInventoryPage"; got != want {
-		t.Fatalf("pages = %q, want %q", got, want)
-	}
-}
-
-// TestEnumerateConsolePagesFromLazyPageTable verifies that a page whose lazy()
-// declaration lives in the extracted appLazyPages.ts table, and whose <Route>
-// lives in appRoutes.tsx, is still detected. Regression guard for #12804, where
-// moving the lazy page table out of appRoutes.tsx (file-size limit) silently
-// dropped fourteen routed pages from the surface inventory.
-func TestEnumerateConsolePagesFromLazyPageTable(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	pagesDir := filepath.Join(root, "apps", "console", "src", "pages")
-	if err := os.MkdirAll(pagesDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeTestFile(t, filepath.Join(root, "apps", "console", "src", "appLazyPages.ts"), `
-		import { lazy } from "react";
-		export const ExplorerPage = lazy(() => import("./pages/ExplorerPage"));
-		export const RepositoriesPage = lazy(() =>
-			import("./pages/RepositoriesPage").then((m) => ({ default: m.RepositoriesPage })),
-		);
-		export const OrphanPage = lazy(() => import("./pages/OrphanPage"));
-	`)
-	writeTestFile(t, filepath.Join(root, "apps", "console", "src", "appRoutes.tsx"), `
-		import { DashboardPage } from "./pages/DashboardPage";
-		import { ExplorerPage, RepositoriesPage } from "./appLazyPages";
-		export function AppRoutes(): React.JSX.Element {
-			return (
-				<Routes>
-					<Route path="/dashboard" element={<DashboardPage />} />
-					<Route path="/explorer" element={<Suspense fallback={null}><ExplorerPage /></Suspense>} />
-					<Route path="/repositories" element={<Suspense fallback={null}><RepositoriesPage /></Suspense>} />
-				</Routes>
-			);
-		}
-	`)
-	for _, name := range []string{"DashboardPage", "ExplorerPage", "RepositoriesPage", "OrphanPage"} {
-		writeTestFile(t, filepath.Join(pagesDir, name+".tsx"), "export function "+name+"(): React.JSX.Element { return <div />; }")
-	}
-
-	pages, err := enumerateConsolePages(root)
-	if err != nil {
-		t.Fatalf("enumerateConsolePages: %v", err)
-	}
-	// OrphanPage is declared lazily but never routed, so it is not a surface.
-	if got, want := strings.Join(pages, ","), "DashboardPage,ExplorerPage,RepositoriesPage"; got != want {
-		t.Fatalf("pages = %q, want %q", got, want)
-	}
-}
-
-// TestEnumerateConsolePagesNestedSubdirsAndRejectsTraversal verifies that both
-// static and lazy imports under nested ./pages/<subdir>/<Name>Page paths are
-// enumerated while parent-directory traversal ("..") imports are rejected even
-// when a matching file exists outside pages/.
-func TestEnumerateConsolePagesNestedSubdirsAndRejectsTraversal(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	srcDir := filepath.Join(root, "apps", "console", "src")
-	pagesDir := filepath.Join(srcDir, "pages")
-	for _, dir := range []string{
-		filepath.Join(pagesDir, "home"),
-		filepath.Join(pagesDir, "security"),
-		filepath.Join(pagesDir, "ops", "deep"),
-	} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	writeTestFile(t, filepath.Join(srcDir, "appLazyPages.ts"), `
-		import { lazy } from "react";
-		export const SecurityCommandPage = lazy(() =>
-			import("./pages/security/SecurityCommandPage").then((m) => ({
-				default: m.SecurityCommandPage,
-			})),
-		);
-		export const LazyEscapePage = lazy(() => import("./pages/../LazyEscapePage"));
-	`)
-	writeTestFile(t, filepath.Join(srcDir, "appRoutes.tsx"), `
-		import { KnowledgeHomePage } from "./pages/home/KnowledgeHomePage";
-		import { DeepNestedPage } from "./pages/ops/deep/DeepNestedPage";
-		import { StaticEscapePage } from "./pages/../StaticEscapePage";
-		import { SubEscapePage } from "./pages/home/../../SubEscapePage";
-		import { SecurityCommandPage, LazyEscapePage } from "./appLazyPages";
-		export function AppRoutes(): React.JSX.Element {
-			return (
-				<Routes>
-					<Route path="/" element={<KnowledgeHomePage />} />
-					<Route path="/security" element={<Suspense fallback={null}><SecurityCommandPage /></Suspense>} />
-					<Route path="/deep" element={<DeepNestedPage />} />
-					<Route path="/escape-static" element={<StaticEscapePage />} />
-					<Route path="/escape-sub" element={<SubEscapePage />} />
-					<Route path="/escape-lazy" element={<LazyEscapePage />} />
-				</Routes>
-			);
-		}
-	`)
-	writeTestFile(t, filepath.Join(pagesDir, "home", "KnowledgeHomePage.tsx"), "export function KnowledgeHomePage(): React.JSX.Element { return <div />; }")
-	writeTestFile(t, filepath.Join(pagesDir, "security", "SecurityCommandPage.tsx"), "export function SecurityCommandPage(): React.JSX.Element { return <div />; }")
-	writeTestFile(t, filepath.Join(pagesDir, "ops", "deep", "DeepNestedPage.tsx"), "export function DeepNestedPage(): React.JSX.Element { return <div />; }")
-	// Create real files at the traversal destinations to prove rejection comes
-	// from path validation rather than a missing-file stat failure.
-	writeTestFile(t, filepath.Join(srcDir, "StaticEscapePage.tsx"), "export function StaticEscapePage(): React.JSX.Element { return <div />; }")
-	writeTestFile(t, filepath.Join(srcDir, "SubEscapePage.tsx"), "export function SubEscapePage(): React.JSX.Element { return <div />; }")
-	writeTestFile(t, filepath.Join(srcDir, "LazyEscapePage.tsx"), "export function LazyEscapePage(): React.JSX.Element { return <div />; }")
-
-	pages, err := enumerateConsolePages(root)
-	if err != nil {
-		t.Fatalf("enumerateConsolePages: %v", err)
-	}
-	if got, want := strings.Join(pages, ","), "DeepNestedPage,KnowledgeHomePage,SecurityCommandPage"; got != want {
-		t.Fatalf("pages = %q, want %q", got, want)
 	}
 }
 

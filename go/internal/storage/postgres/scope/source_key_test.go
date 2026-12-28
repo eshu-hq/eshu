@@ -16,8 +16,8 @@ import (
 // TestBuildScopeRepositorySourceKeyMatchesMetadataRepoID in
 // source_processing_test.go), and the parent postgres package's upsertIngestionScope
 // calls SourceKey to compute the ingestion_scopes.source_key column it
-// persists -- the same column the console operations-board link
-// (repositorySourceHref in apps/console/src/api/operationsBoard.ts) expects
+// persists -- the same column the Console operations-board link
+// (repositorySourceHref in eshu-console's operationsBoard module) expects
 // to equal repositoryCatalogIDExpr's
 // coalesce(payload->>'repo_id', payload->>'id', scope_id) (pinned by
 // TestRepositoryCatalogIDExprCoalesceOrder in
