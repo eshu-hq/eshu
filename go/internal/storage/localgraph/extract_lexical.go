@@ -348,16 +348,45 @@ func normalizeLexicalTypeKind(raw string) string {
 	}
 }
 
+func stripJSTSSourceExt(s string) (stem, ext string, ok bool) {
+	rawExt := path.Ext(s)
+	if rawExt == "" {
+		return s, "", false
+	}
+	lowerExt := strings.ToLower(rawExt)
+	switch lowerExt {
+	case ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts":
+		stem = strings.TrimSuffix(s, rawExt)
+		if stem == "" || strings.HasSuffix(stem, "/") || strings.HasSuffix(stem, ".") {
+			return s, "", false
+		}
+		return stem, lowerExt, true
+	default:
+		return s, "", false
+	}
+}
+
 func defaultLexicalImportAlias(importPath string) string {
 	cleaned := strings.TrimSpace(importPath)
 	cleaned = strings.TrimSuffix(cleaned, ";")
-	cleaned = strings.NewReplacer("::", "/", "\\", "/", ".", "/").Replace(cleaned)
-	cleaned = strings.Trim(cleaned, "/")
-	base := path.Base(cleaned)
-	if ext := path.Ext(base); ext != "" {
-		base = strings.TrimSuffix(base, ext)
+	cleaned = strings.NewReplacer("::", "/", "\\", "/").Replace(cleaned)
+	var strippedJSTS bool
+	if strings.Contains(cleaned, "/") {
+		cleaned, _, strippedJSTS = stripJSTSSourceExt(cleaned)
+	} else {
+		cleaned = strings.ReplaceAll(cleaned, ".", "/")
 	}
-	if base == "" || base == "." || base == "/" {
+	cleaned = strings.Trim(cleaned, "/")
+	if cleaned == "" {
+		return ""
+	}
+	base := path.Base(cleaned)
+	if !strippedJSTS {
+		if ext := path.Ext(base); ext != "" {
+			base = strings.TrimSuffix(base, ext)
+		}
+	}
+	if base == "" || base == "." || base == ".." || base == "/" {
 		return ""
 	}
 	return base
