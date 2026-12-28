@@ -731,9 +731,12 @@ import (
 // 556 adds collector_scope_cursors, the generic CAS-fenced per-scope cursor
 // table for non-Git satellite collectors (DDL-only, non-public-only, zero
 // secondary indexes, zero triggers; 595 = 594 + 1).
+// 557 adds crossplane_composition_targets, the per-scope CrossplaneComposition
+// target-key side table for cross-scope XRD redrive (pure DDL, zero triggers,
+// scope FK ON DELETE CASCADE; 596 = 595 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "66fbb1ac44931838e5c00e20d627172bc47f6d26b06434059c248b4e4595c35e"
-	goldenBootstrapDefinitionsCount  = 595
+	goldenBootstrapDefinitionsDigest = "86e434226cfb2ee064168bb28ec1c2ecfab4e5a9a0cf46ac67cb979e80358654"
+	goldenBootstrapDefinitionsCount  = 596
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

@@ -18,8 +18,11 @@ import (
 )
 
 const (
-	platformFamilyArgoCD     = "argocd"
-	platformFamilyCrossplane = "crossplane"
+	platformFamilyArgoCD = "argocd"
+	// PlatformFamilyCrossplane is the kubernetes_live.platform_resource family
+	// value for Crossplane control-plane and dynamic managed/composite resources.
+	PlatformFamilyCrossplane = "crossplane"
+	platformFamilyCrossplane = PlatformFamilyCrossplane
 	platformFamilyKarpenter  = "karpenter"
 	platformFamilyGrafana    = "grafana"
 
@@ -27,11 +30,12 @@ const (
 	maxKubernetesKindLength     = 63
 )
 
-// platformResource mirrors sdk/go/factschema/kuberneteslive/v1.PlatformResource
+// PlatformResource mirrors sdk/go/factschema/kuberneteslive/v1.PlatformResource
 // field-for-field until the published eshu-sdk/factschema release carries
 // kubernetes_live.platform_resource and lets this decode route through
-// schemadecode like the sibling kubernetes_live kinds (#12643).
-type platformResource struct {
+// schemadecode like the sibling kubernetes_live kinds (#12643). Exported so
+// kubernetes/objects and kubernetes/topology share one decoder and validator.
+type PlatformResource struct {
 	ObjectID             string                                    `json:"object_id"`
 	ClusterID            *string                                   `json:"cluster_id,omitempty"`
 	GroupVersionResource string                                    `json:"group_version_resource"`
@@ -43,7 +47,7 @@ type platformResource struct {
 	Labels               map[string]string                         `json:"labels,omitempty"`
 	Conditions           []kuberneteslivev1.ObjectConditionSummary `json:"conditions,omitempty"`
 	ArgoCD               *platformResourceArgoCDSummary            `json:"argocd,omitempty"`
-	Crossplane           *platformResourceCrossplaneSummary        `json:"crossplane,omitempty"`
+	Crossplane           *PlatformResourceCrossplaneSummary        `json:"crossplane,omitempty"`
 	Karpenter            *platformResourceKarpenterSummary         `json:"karpenter,omitempty"`
 	Grafana              *platformResourceGrafanaSummary           `json:"grafana,omitempty"`
 	CorrelationAnchors   []string                                  `json:"correlation_anchors,omitempty"`
@@ -57,7 +61,9 @@ type platformResourceArgoCDSummary struct {
 	ClusterResourceWhitelistCount *int32   `json:"cluster_resource_whitelist_count,omitempty"`
 }
 
-type platformResourceCrossplaneSummary struct {
+// PlatformResourceCrossplaneSummary carries Crossplane-specific metadata from
+// a kubernetes_live.platform_resource payload.
+type PlatformResourceCrossplaneSummary struct {
 	PackageRef           *string  `json:"package_ref,omitempty"`
 	DependsOnRefs        []string `json:"depends_on_refs,omitempty"`
 	ProviderRefName      *string  `json:"provider_ref_name,omitempty"`
@@ -107,9 +113,13 @@ func platformSchemaMajor(version string) string {
 	return major
 }
 
-func decodePlatformResource(env facts.Envelope) (platformResource, error) {
+// DecodePlatformResource decodes and validates the envelope header and base
+// fields of a kubernetes_live.platform_resource fact. Fatal schema major skew
+// wraps factschema.ErrUnsupportedSchemaMajor; malformed payloads classify as
+// input_invalid for quarantine.
+func DecodePlatformResource(env facts.Envelope) (PlatformResource, error) {
 	if major := platformSchemaMajor(env.SchemaVersion); major != platformResourceSchemaMajor {
-		return platformResource{}, factdecode.NewFactDecodeError(
+		return PlatformResource{}, factdecode.NewFactDecodeError(
 			cloud.KubernetesPlatformResourceFactKind,
 			&factschema.DecodeError{
 				FactKind:       cloud.KubernetesPlatformResourceFactKind,
@@ -120,39 +130,39 @@ func decodePlatformResource(env facts.Envelope) (platformResource, error) {
 		)
 	}
 	if env.Payload == nil {
-		return platformResource{}, platformInputInvalid("object_id", errPlatformResourceRequiredString)
+		return PlatformResource{}, platformInputInvalid("object_id", errPlatformResourceRequiredString)
 	}
 	for _, field := range []string{"object_id", "group_version_resource", "family", "kind"} {
 		raw := env.Payload[field]
 		if _, ok := raw.(string); !ok {
-			return platformResource{}, platformInputInvalid(field, fmt.Errorf("%w: %s", errPlatformResourceRequiredString, field))
+			return PlatformResource{}, platformInputInvalid(field, fmt.Errorf("%w: %s", errPlatformResourceRequiredString, field))
 		}
 	}
 	rawBytes, err := json.Marshal(env.Payload)
 	if err != nil {
-		return platformResource{}, platformInputInvalid("", fmt.Errorf("encode platform_resource payload: %w", err))
+		return PlatformResource{}, platformInputInvalid("", fmt.Errorf("encode platform_resource payload: %w", err))
 	}
-	var decoded platformResource
+	var decoded PlatformResource
 	if err := json.Unmarshal(rawBytes, &decoded); err != nil {
 		field := ""
 		var typeErr *json.UnmarshalTypeError
 		if errors.As(err, &typeErr) {
 			field = typeErr.Field
 		}
-		return platformResource{}, platformInputInvalid(field, fmt.Errorf("decode platform_resource payload: %w", err))
+		return PlatformResource{}, platformInputInvalid(field, fmt.Errorf("decode platform_resource payload: %w", err))
 	}
 	switch decoded.Family {
 	case platformFamilyArgoCD, platformFamilyCrossplane, platformFamilyKarpenter, platformFamilyGrafana:
 	default:
-		return platformResource{}, platformInputInvalid("family", fmt.Errorf("%w: got %q", errPlatformResourceUnknownFamily, decoded.Family))
+		return PlatformResource{}, platformInputInvalid("family", fmt.Errorf("%w: got %q", errPlatformResourceUnknownFamily, decoded.Family))
 	}
 	return decoded, nil
 }
 
-// parsePlatformGVR strictly validates a CRD "group/version/resource" label.
+// ParsePlatformGVR strictly validates a CRD "group/version/resource" label.
 // Platform custom resources always carry a non-empty API group, version, and
 // resource segment with no surrounding whitespace.
-func parsePlatformGVR(gvr string) (group, version, resource string, ok bool) {
+func ParsePlatformGVR(gvr string) (group, version, resource string, ok bool) {
 	if strings.TrimSpace(gvr) != gvr {
 		return "", "", "", false
 	}
@@ -215,7 +225,7 @@ func isDeniedDynamicPlatformGroup(group string) bool {
 	return false
 }
 
-// resolvePlatformResourceKind enforces the arbiter authority rule:
+// ResolvePlatformResourceKind enforces the arbiter authority rule:
 //   - For the seven static platform resources, the reducer validates BOTH the
 //     authoritative API group and family, then derives kind strictly from
 //     resourceKinds[resource].
@@ -223,8 +233,8 @@ func isDeniedDynamicPlatformGroup(group string) bool {
 //   - For family == "crossplane" only, an unmapped custom CRD GVR (must carry
 //     a non-built-in DNS API group and non-reserved resource) accepts a
 //     validated PascalCase payload kind.
-func resolvePlatformResourceKind(family, gvr, payloadKind string) (string, error) {
-	group, _, resource, ok := parsePlatformGVR(gvr)
+func ResolvePlatformResourceKind(family, gvr, payloadKind string) (string, error) {
+	group, _, resource, ok := ParsePlatformGVR(gvr)
 	if !ok {
 		return "", platformInputInvalid("group_version_resource", fmt.Errorf("%w: %q", errPlatformResourceInvalidGVR, gvr))
 	}
@@ -256,11 +266,11 @@ func resolvePlatformResourceKind(family, gvr, payloadKind string) (string, error
 }
 
 func buildPlatformResource(env facts.Envelope) (built, error) {
-	pr, err := decodePlatformResource(env)
+	pr, err := DecodePlatformResource(env)
 	if err != nil {
 		return built{}, err
 	}
-	kind, err := resolvePlatformResourceKind(pr.Family, pr.GroupVersionResource, pr.Kind)
+	kind, err := ResolvePlatformResourceKind(pr.Family, pr.GroupVersionResource, pr.Kind)
 	if err != nil {
 		return built{}, err
 	}
@@ -312,13 +322,13 @@ func buildPlatformResource(env facts.Envelope) (built, error) {
 		if pr.Crossplane != nil {
 			cs := summary{}
 			if pr.Crossplane.PackageRef != nil {
-				clean := stripPackageRefCredentials(*pr.Crossplane.PackageRef)
+				clean := StripPackageRefCredentials(*pr.Crossplane.PackageRef)
 				cs.str("package_ref", &clean)
 			}
 			if len(pr.Crossplane.DependsOnRefs) > 0 {
 				deps := make([]string, 0, len(pr.Crossplane.DependsOnRefs))
 				for _, ref := range pr.Crossplane.DependsOnRefs {
-					if clean := stripPackageRefCredentials(ref); clean != "" {
+					if clean := StripPackageRefCredentials(ref); clean != "" {
 						deps = append(deps, clean)
 					}
 				}
@@ -361,11 +371,11 @@ func buildPlatformResource(env facts.Envelope) (built, error) {
 	return b, nil
 }
 
-// stripPackageRefCredentials strips embedded URL credentials only when ref
+// StripPackageRefCredentials strips embedded URL credentials only when ref
 // carries a URL scheme (e.g. https://user:pass@host/path). Bare OCI digest
 // references (registry/repo@sha256:...) contain '@' for the digest separator
 // and are preserved verbatim.
-func stripPackageRefCredentials(ref string) string {
+func StripPackageRefCredentials(ref string) string {
 	trimmed := strings.TrimSpace(ref)
 	if strings.Contains(trimmed, "://") {
 		return StripURLCredentials(trimmed)

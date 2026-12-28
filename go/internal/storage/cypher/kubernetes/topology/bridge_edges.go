@@ -42,7 +42,7 @@ var bridgeTargetKeys = map[string]string{
 // these edges are retracted by desired set rather than solely by generation;
 // it must stay disjoint from edgeVocabulary.
 var bridgeVocabulary = map[string][]edgeShape{
-	string(edgetype.BackedBy): {{NodeLabel, CloudResourceLabel}, {PVCLabel, CloudResourceLabel}},
+	string(edgetype.BackedBy): {{NodeLabel, CloudResourceLabel}, {PVCLabel, CloudResourceLabel}, {CrossplaneResourceLabel, CloudResourceLabel}},
 	string(edgetype.ExposedVia): {
 		{IngressLabel, CloudResourceLabel},
 		{IngressLabel, DNSRecordLabel},
@@ -58,7 +58,7 @@ var bridgeVocabulary = map[string][]edgeShape{
 }
 
 var bridgeDescriptions = map[string]string{
-	string(edgetype.BackedBy):          "live node or PVC to EC2 instance, EBS volume, or EFS file system bridge (WriteKubernetesTopologyBridges in kubernetes/topology/bridge_edges.go)",
+	string(edgetype.BackedBy):          "live node, PVC, or Crossplane resource to AWS cloud resource bridge (WriteKubernetesTopologyBridges in kubernetes/topology/bridge_edges.go)",
 	string(edgetype.ExposedVia):        "live ingress, service, or route to load balancer or DNS record bridge (WriteKubernetesTopologyBridges in kubernetes/topology/bridge_edges.go)",
 	string(edgetype.ReadsRemoteSecret): "external secret to Secrets Manager secret or SSM parameter bridge (WriteKubernetesTopologyBridges in kubernetes/topology/bridge_edges.go)",
 	string(edgetype.DeploysFrom):       "GitOps application to source repository bridge (WriteKubernetesTopologyBridges in kubernetes/topology/bridge_edges.go)",

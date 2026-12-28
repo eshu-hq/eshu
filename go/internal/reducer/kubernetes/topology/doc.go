@@ -2,18 +2,19 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package topology materializes the kubernetes_topology_materialization
-// reducer domain (#12231, #13458). It projects one cluster generation's live
-// Kubernetes objects into canonical graph nodes (KubernetesService,
-// KubernetesIngress, KubernetesNode, KubernetesPVC, KubernetesSecret,
-// KubernetesExternalSecret, KubernetesGatewayRoute, and
-// KubernetesGitOpsApplication) and resolves the intra-cluster edges between
-// them and the existing KubernetesWorkload nodes: OWNS_WORKLOAD,
-// SELECTS_POD, ROUTES_TO_SERVICE, SCHEDULED_ON, MOUNTS_PVC, USES_SECRET_REF,
-// and MATERIALIZES_SECRET.
+// reducer domain (#12231, #13458, #13461). It projects one cluster
+// generation's live Kubernetes objects into canonical graph nodes
+// (KubernetesService, KubernetesIngress, KubernetesNode, KubernetesPVC,
+// KubernetesSecret, KubernetesExternalSecret, KubernetesGatewayRoute,
+// KubernetesGitOpsApplication, and KubernetesCrossplaneResource) and resolves
+// the intra-cluster edges between them and the existing KubernetesWorkload
+// nodes: OWNS_WORKLOAD, SELECTS_POD, ROUTES_TO_SERVICE, SCHEDULED_ON,
+// MOUNTS_PVC, USES_SECRET_REF, and MATERIALIZES_SECRET.
 //
 // [ResolveBridges] adds the cross-domain and cross-cluster bridges through
-// [CrossScopeLookup]: Node and PVC BACKED_BY an EC2, EBS, or EFS
-// CloudResource; Ingress, Service, and GatewayRoute EXPOSED_VIA a
+// [CrossScopeLookup]: Node, PVC, and dynamic CrossplaneResource BACKED_BY an
+// AWS CloudResource (EC2, EBS/EFS, or exact AWS ARN correlation anchor);
+// Ingress, Service, and GatewayRoute EXPOSED_VIA a
 // load-balancer CloudResource or DNSRecord; ExternalSecret
 // READS_REMOTE_SECRET a Secrets Manager or SSM CloudResource;
 // GitOpsApplication DEPLOYS_FROM one or more Repository nodes (supporting

@@ -137,6 +137,7 @@ func TestTopologyIntentNeverOutlivesWorkloadIntent(t *testing.T) {
 	}{
 		{"pod template", "partial", []facts.Envelope{{FactKind: cloud.KubernetesPodTemplateFactKind, FactID: "p"}}},
 		{"service only", "partial", []facts.Envelope{{FactKind: cloud.KubernetesServiceFactKind, FactID: "s"}}},
+		{"platform resource only", "partial", []facts.Envelope{{FactKind: cloud.KubernetesPlatformResourceFactKind, FactID: "pr"}}},
 		{"empty complete", "complete", nil},
 		{"empty partial", "partial", nil},
 		{"warning only", "partial", []facts.Envelope{{FactKind: cloud.KubernetesWarningFactKind, FactID: "w"}}},

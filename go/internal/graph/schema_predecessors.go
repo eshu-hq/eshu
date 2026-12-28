@@ -102,6 +102,9 @@ const (
 
 	// #13457: immediate pre-tf_module_repo_name-index tip (the #12770 tip).
 	graphSchemaNeo4jPreTerraformModuleRepoNameIndexFingerprint = "1f5a65d4c9276ab09861e523da6fe3c23d0954288ea957c467e8c774f89cb009"
+
+	// #13461: immediate pre-KubernetesCrossplaneResource tip (the #13457 tip).
+	graphSchemaNeo4jPreCrossplaneResourceFingerprint = "b32676fb4bc282b5ca5ffd4c6517ab781c3a98f2e3350e06c8118ae892549850"
 )
 
 // graphSchemaCompatibleFingerprints lists additive predecessor schema
@@ -112,8 +115,13 @@ const (
 // and write-identity cutovers must not list predecessors.
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
+		// #13461: additive KubernetesCrossplaneResource uid constraint and cluster_id index on top of #13457.
+		graphSchemaNeo4jFingerprint: {
+			graphSchemaNeo4jPreCrossplaneResourceFingerprint,
+			graphSchemaNeo4jPreTerraformModuleRepoNameIndexFingerprint,
+		},
 		// #13457: additive tf_module_repo_name composite index on top of #12770.
-		graphSchemaNeo4jFingerprint:                                {graphSchemaNeo4jPreTerraformModuleRepoNameIndexFingerprint},
+		graphSchemaNeo4jPreCrossplaneResourceFingerprint:           {graphSchemaNeo4jPreTerraformModuleRepoNameIndexFingerprint},
 		graphSchemaNeo4jPreTerraformModuleRepoNameIndexFingerprint: {graphSchemaNeo4jPreScopeRetirementIndexesFingerprint},
 		// #12770: additive standalone scope retirement scope_id indexes on top of #12857.
 		graphSchemaNeo4jPreScopeRetirementIndexesFingerprint: {graphSchemaNeo4jPreIncidentFindingIndexesFingerprint},

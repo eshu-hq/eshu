@@ -17,7 +17,8 @@
 // callers must pass metadata only.
 //
 // CrossScopeStore is the read-only lookup the kubernetes topology bridges use
-// (#12231, #13458): active aws_resource facts by target key, active ELB and
+// (#12231, #13458, #13461): active aws_resource facts by target key or exact
+// ARN (probing fact_records_aws_resource_target_keys_v1_idx), active ELB and
 // ELBv2 facts by load balancer hostname folded by NormalizeLoadBalancerHost
 // (the scanners keep the AWS DNSName's case), active DNS records by name or
 // alias target, and active kubernetes_live.gitops_application facts by

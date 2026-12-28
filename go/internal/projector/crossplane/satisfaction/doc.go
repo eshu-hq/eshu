@@ -3,13 +3,12 @@
 
 // Package satisfaction builds the
 // crossplane_satisfied_by_materialization reducer intent from one immutable
-// scope generation. The trigger fires on the earliest content_entity fact
-// whose entity_kind (falling back to entity_type) is K8sResource or
-// CrossplaneXRD — the two candidate types
-// crossplane.ExtractCrossplaneSatisfiedByEdgeRows classifies (issue #5347). A
-// Crossplane Claim candidate is never parser-labeled: it is an ordinary
-// K8sResource row, so the trigger reads the entity type directly rather than
-// firing on any content_entity presence. Only envelope-level fields and the
+// scope generation. The trigger fires on the earliest non-excluded
+// content_entity fact whose entity_kind (falling back to entity_type) is
+// K8sResource, CrossplaneXRD, or CrossplaneComposition — the three candidate
+// types crossplane.ExtractCrossplaneSatisfiedByEdgeRows classifies (issues
+// #5347, #13461). Paths matching crossplanepath.IsExcludedPath are skipped so
+// test fixtures and Kustomize patches do not trigger intents. Only envelope-level fields and the
 // two payload keys are read; the reducer's
 // DomainCrossplaneSatisfiedByMaterialization handler owns the cross-scope
 // join against active CrossplaneXRD facts and the SATISFIED_BY graph write.

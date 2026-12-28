@@ -15,16 +15,21 @@
 // catch-up recovery path; both share runClaimedFanOut. CrossplaneRedriveStateStore
 // durably tracks claim/completion per (xrd_scope_id, xrd_generation_id) with
 // FOR UPDATE SKIP LOCKED convergence and fencing-token completion.
-// Discovery runs two legs per sweep: the active leg pages
+// Discovery runs three legs per sweep: the active leg pages
 // ListCrossplaneRedriveTargetScopesQuery over each claim scope's active
-// generation, then the optional DeltaBase collaborator
+// generation, the optional DeltaBase collaborator
 // (CrossplaneRedriveDeltaBaseTargetLister, implemented by postgres.FactStore
 // with a base text derived from that query) pages claims that live only in
-// the base full generation of a delta-active scope (#10094).
+// the base full generation of a delta-active scope (#10094), and the
+// composition leg pages ListCrossplaneCompositionRedriveTargetScopesQuery over
+// crossplane_composition_targets for each activating XRD's
+// (group, composite_kind, xrd_uid) (#13482).
 // CrossplaneRedriveTargetLedgerStore durably records already-satisfied
-// (target scope, XRD identity) pairs; only
-// crossplane.CrossplaneSatisfiedByMaterializationHandler writes it, strictly
-// after committing a SATISFIED_BY edge, never the sweep.
+// (target scope, XRD identity) Claim pairs; CrossplaneCompositionTargetStore
+// maintains crossplane_composition_targets per scope with confirmation-gated
+// confirmed_xrd_uid. Only
+// crossplane.CrossplaneSatisfiedByMaterializationHandler writes either table,
+// strictly after graph confirmation, never the sweep.
 //
 // It is the `crossplane/` leaf of the storage/postgres split (#6693). This
 // package must not import the parent postgres package. Its tests import root

@@ -12,6 +12,7 @@
     "group": "crossplane",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane",
     "tests": [
+      "TestCrossplaneCompositionRedriveTargetDiscoveryQueryPlanLive",
       "TestCrossplaneRedriveTargetDiscoveryQueryPlanLive"
     ]
   },
@@ -19,6 +20,7 @@
     "group": "crossplane",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane",
     "tests": [
+      "TestCrossplaneCompositionRedriveBehaviorLive",
       "TestCrossplaneSatisfiedByRedriveClosesXRDLagWindowLive"
     ]
   },

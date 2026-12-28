@@ -11,25 +11,24 @@ import (
 // for grouped-backend statement metadata and diagnostics.
 const Phase = "crossplane_satisfied_by_edge"
 
-// EdgeLabel is the fixed relationship type this writer produces, doubling as
-// the bounded entity-label tag for statement metadata and the
-// edge-projection counter dimension.
-const EdgeLabel = "SATISFIED_BY"
+// EdgeLabel and ImplementsEdgeLabel are the closed relationship types this
+// writer produces, doubling as the bounded entity-label tags for statement
+// metadata and the edge-projection counter dimension.
+const (
+	EdgeLabel           = "SATISFIED_BY"
+	ImplementsEdgeLabel = "IMPLEMENTS"
+)
 
-// EvidenceSource tags SATISFIED_BY edges written by this reducer domain so
-// the prior-generation retract path scopes its delete to this writer's edges
-// and never touches an edge owned by another writer.
+// EvidenceSource tags Crossplane correlation edges written by this reducer
+// domain so the prior-generation retract path scopes its delete to this
+// writer's edges and never touches an edge owned by another writer.
 const EvidenceSource = "reducer/crossplane-satisfied-by"
 
 // SatisfiedByEdgeUpsertCypher batches SATISFIED_BY edge upserts between an
-// already-materialized K8sResource node (the Claim) and the CrossplaneXRD
-// node it resolved against. Both node labels are fixed, closed-vocabulary
-// constants (never data-driven), so unlike the RUNS_IMAGE writer this
-// template needs no runtime label validation. The relationship type is the
-// static SATISFIED_BY token, kept out of the MERGE property map so NornicDB
-// uses its relationship hot path. Two MATCHes precede the MERGE so a row
-// whose Claim or XRD node is absent produces no edge and no fabricated node
-// — the edge self-heals on a later generation once both endpoints commit.
+// already-materialized K8sResource node (the Claim or direct XR) and the
+// CrossplaneXRD node it resolved against. Two MATCHes precede the MERGE so a
+// row whose Claim or XRD node is absent produces no edge and no fabricated
+// node — the edge self-heals on a later generation once both endpoints commit.
 const SatisfiedByEdgeUpsertCypher = `UNWIND $rows AS row
 MATCH (claim:K8sResource {uid: row.claim_uid})
 MATCH (xrd:CrossplaneXRD {uid: row.xrd_uid})
@@ -41,26 +40,44 @@ SET rel.resolution_mode = row.resolution_mode,
     rel.generation_id = row.generation_id,
     rel.evidence_source = row.evidence_source`
 
-// RetractSatisfiedByEdgesCypher removes this reducer's SATISFIED_BY edges for
-// a set of scopes before a fresh generation reprojects them. The scope
-// predicate filters on the edge's own scope_id, not either endpoint node's:
-// K8sResource and CrossplaneXRD nodes are cross-generation canonical and
-// carry no reducer scope_id, so a node-scoped predicate would make the
-// retract a silent no-op that leaks stale edges across generations.
-const RetractSatisfiedByEdgesCypher = `MATCH (:K8sResource)-[rel:SATISFIED_BY]->(:CrossplaneXRD)
+// CompositionImplementsEdgeUpsertCypher batches IMPLEMENTS edge upserts
+// between an already-materialized CrossplaneComposition node and the
+// CrossplaneXRD node whose composite type it implements (#13461).
+const CompositionImplementsEdgeUpsertCypher = `UNWIND $rows AS row
+MATCH (comp:CrossplaneComposition {uid: row.claim_uid})
+MATCH (xrd:CrossplaneXRD {uid: row.xrd_uid})
+MERGE (comp)-[rel:IMPLEMENTS]->(xrd)
+SET rel.resolution_mode = row.resolution_mode,
+    rel.claim_group = row.claim_group,
+    rel.claim_kind = row.claim_kind,
+    rel.scope_id = row.scope_id,
+    rel.generation_id = row.generation_id,
+    rel.evidence_source = row.evidence_source`
+
+// RetractSatisfiedByEdgesCypher removes this reducer's K8sResource ->
+// CrossplaneXRD edges for a set of scopes before a fresh generation
+// reprojects them. The alternation names the full writer vocabulary so the
+// materialized-edge retract drift guard pins both relationship types.
+const RetractSatisfiedByEdgesCypher = `MATCH (:K8sResource)-[rel:IMPLEMENTS|SATISFIED_BY]->(:CrossplaneXRD)
+WHERE rel.scope_id IN $scope_ids
+  AND rel.evidence_source = $evidence_source
+DELETE rel`
+
+// RetractCompositionImplementsEdgesCypher removes this reducer's
+// CrossplaneComposition -> CrossplaneXRD edges for a set of scopes before a
+// fresh generation reprojects them (#13461).
+const RetractCompositionImplementsEdgesCypher = `MATCH (:CrossplaneComposition)-[rel:IMPLEMENTS|SATISFIED_BY]->(:CrossplaneXRD)
 WHERE rel.scope_id IN $scope_ids
   AND rel.evidence_source = $evidence_source
 DELETE rel`
 
 // writeReasons is the single source of truth for the relationship types
 // this writer accepts, mirroring sqlRelationshipWriteReasons
-// (edge/writer/sql.go). It backs MaterializedEdgeTypes, the
-// registry-derived accessor the blast-radius edge-materialization coverage
-// registry (go/internal/query/querycontract/edge_materialization_coverage.go)
-// merges in, so SATISFIED_BY flips from "no_writer" to materialized:true
-// automatically once this writer is wired — no second hand-maintained list.
+// (edge/writer/sql.go). Each reason cites its owning template constant in
+// canonical/crossplane/edges.go for the multi-type direct registry guard.
 var writeReasons = map[string]string{
-	"SATISFIED_BY": "Crossplane Claim or direct Composite Resource (K8sResource) resolved against exactly one CrossplaneXRD by (group, kind) == (spec.group, spec.claimNames.kind) or (spec.group, spec.names.kind)",
+	"SATISFIED_BY": "Crossplane Claim or direct Composite Resource (K8sResource) resolved against exactly one CrossplaneXRD by (group, kind) == (spec.group, spec.claimNames.kind) or (spec.group, spec.names.kind) (SatisfiedByEdgeUpsertCypher in canonical/crossplane/edges.go)",
+	"IMPLEMENTS":   "CrossplaneComposition resolved against exactly one CrossplaneXRD by (composite_api_version group, composite_kind) == (spec.group, spec.names.kind) (CompositionImplementsEdgeUpsertCypher in canonical/crossplane/edges.go)",
 }
 
 // MaterializedEdgeTypes returns a defensive copy of writeReasons: the graph
@@ -98,70 +115,102 @@ func CloneRowsWithScope(rows []map[string]any, scopeID, generationID, evidenceSo
 	return cloned
 }
 
-// BuildUpsertParts splits scope-tagged row clones into one batched
-// MATCH-MATCH-MERGE upsert part per batch, each carrying the phase,
-// entity-label, and bounded-summary statement metadata the root adapter
-// copies onto its Statements untouched. A batchSize of 0 or less puts all
-// rows in a single part. It returns nil for empty rows, so the writer emits
-// no statement. The write is idempotent: the same (claim_uid, SATISFIED_BY,
-// xrd_uid) converges on one edge across batches, retries, and generations,
-// and a missing endpoint is a no-op rather than a fabricated node.
-func BuildUpsertParts(rows []map[string]any, scopeID, generationID, evidenceSource string, batchSize int) []Part {
+// BuildUpsertParts partitions scope-tagged row clones strictly by rel_type
+// against the closed vocabulary {"SATISFIED_BY", "IMPLEMENTS"} and builds one
+// batched MATCH-MATCH-MERGE upsert part per batch per relationship type. Any
+// row with an unknown or missing rel_type fails closed with an error. A
+// batchSize of 0 or less puts all rows of each type in a single part.
+func BuildUpsertParts(rows []map[string]any, scopeID, generationID, evidenceSource string, batchSize int) ([]Part, error) {
 	cloned := CloneRowsWithScope(rows, scopeID, generationID, evidenceSource)
 	if len(cloned) == 0 {
-		return nil
+		return nil, nil
 	}
-	if batchSize <= 0 {
-		batchSize = len(cloned)
-	}
-	var parts []Part
-	for start := 0; start < len(cloned); start += batchSize {
-		end := start + batchSize
-		if end > len(cloned) {
-			end = len(cloned)
+	var satisfiedByRows, implementsRows []map[string]any
+	for i, row := range cloned {
+		relType, _ := row["rel_type"].(string)
+		switch relType {
+		case EdgeLabel:
+			satisfiedByRows = append(satisfiedByRows, row)
+		case ImplementsEdgeLabel:
+			implementsRows = append(implementsRows, row)
+		default:
+			return nil, fmt.Errorf("crossplane edge row %d has unsupported rel_type %q (want %q or %q)", i, relType, EdgeLabel, ImplementsEdgeLabel)
 		}
-		batch := cloned[start:end]
-		parts = append(parts, Part{
-			Cypher: SatisfiedByEdgeUpsertCypher,
-			Parameters: map[string]any{
-				"rows":         batch,
-				phaseKey:       Phase,
-				entityLabelKey: EdgeLabel,
-				summaryKey: fmt.Sprintf(
-					"edge=%s rows=%d",
-					EdgeLabel,
-					len(batch),
-				),
-			},
-		})
 	}
-	return parts
+
+	var parts []Part
+	appendBatches := func(cypher, label string, group []map[string]any) {
+		if len(group) == 0 {
+			return
+		}
+		step := batchSize
+		if step <= 0 {
+			step = len(group)
+		}
+		for start := 0; start < len(group); start += step {
+			end := start + step
+			if end > len(group) {
+				end = len(group)
+			}
+			batch := group[start:end]
+			parts = append(parts, Part{
+				Cypher: cypher,
+				Parameters: map[string]any{
+					"rows":         batch,
+					phaseKey:       Phase,
+					entityLabelKey: label,
+					summaryKey: fmt.Sprintf(
+						"edge=%s rows=%d",
+						label,
+						len(batch),
+					),
+				},
+			})
+		}
+	}
+	appendBatches(SatisfiedByEdgeUpsertCypher, EdgeLabel, satisfiedByRows)
+	appendBatches(CompositionImplementsEdgeUpsertCypher, ImplementsEdgeLabel, implementsRows)
+	return parts, nil
 }
 
-// BuildRetractPart returns the single statement-free part that removes this
-// writer's SATISFIED_BY edges for the given scopes before a fresh generation
-// reprojects them. The delete is scoped to this writer's evidence_source and
-// never touches endpoint nodes. The root adapter dispatches it through
-// sequential Execute calls, never ExecuteGroup: on the pinned NornicDB
-// v1.1.11 a DELETE dispatched through ExecuteGroup / a managed transaction
-// under-applies — even a single statement — while the identical statement
-// run as an auto-commit transaction (Execute) deletes correctly. See
-// docs/internal/nornicdb/pitfalls.md.
-func BuildRetractPart(scopeIDs []string, generationID, evidenceSource string) Part {
-	return Part{
-		Cypher:    RetractSatisfiedByEdgesCypher,
-		IsRetract: true,
-		Parameters: map[string]any{
-			"scope_ids":       scopeIDs,
-			"evidence_source": evidenceSource,
-			phaseKey:          Phase,
-			entityLabelKey:    EdgeLabel,
-			summaryKey: fmt.Sprintf(
-				"edge=%s retract scopes=%d generation=%s",
-				EdgeLabel,
-				len(scopeIDs),
-				generationID,
-			),
+// BuildRetractParts returns both statement-free retract parts that remove this
+// writer's K8sResource -> CrossplaneXRD and CrossplaneComposition ->
+// CrossplaneXRD edges for the given scopes before a fresh generation
+// reprojects them. The root adapter dispatches both sequentially through
+// Execute, never ExecuteGroup.
+func BuildRetractParts(scopeIDs []string, generationID, evidenceSource string) []Part {
+	return []Part{
+		{
+			Cypher:    RetractSatisfiedByEdgesCypher,
+			IsRetract: true,
+			Parameters: map[string]any{
+				"scope_ids":       scopeIDs,
+				"evidence_source": evidenceSource,
+				phaseKey:          Phase,
+				entityLabelKey:    EdgeLabel,
+				summaryKey: fmt.Sprintf(
+					"edge=%s retract scopes=%d generation=%s",
+					EdgeLabel,
+					len(scopeIDs),
+					generationID,
+				),
+			},
+		},
+		{
+			Cypher:    RetractCompositionImplementsEdgesCypher,
+			IsRetract: true,
+			Parameters: map[string]any{
+				"scope_ids":       scopeIDs,
+				"evidence_source": evidenceSource,
+				phaseKey:          Phase,
+				entityLabelKey:    ImplementsEdgeLabel,
+				summaryKey: fmt.Sprintf(
+					"edge=%s retract scopes=%d generation=%s",
+					ImplementsEdgeLabel,
+					len(scopeIDs),
+					generationID,
+				),
+			},
 		},
 	}
 }

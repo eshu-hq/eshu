@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
@@ -323,6 +324,8 @@ func MaterializedEdgeDomainEdgeTypes(domain string) (map[string]struct{}, error)
 		return edgeTypeSet(dns.DNSRelationshipTypes()), nil
 	case "cloudflare_origin_edges":
 		return edgeTypeSet(cloudflare.CloudflareRelationshipTypes()), nil
+	case "crossplane_satisfied_by":
+		return edgeTypeSet(crossplane.MaterializedEdgeTypes()), nil
 	case "kubernetes_topology":
 		return edgeTypeSet(topology.RelationshipTypes()), nil
 	case "kubernetes_topology_bridges":

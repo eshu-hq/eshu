@@ -50,7 +50,9 @@ projector-side intent trigger that enqueues this domain's intent
 |---|---|
 | `CrossplaneSatisfiedByMaterializationHandler` | the reducer intent handler |
 | `CrossplaneSatisfiedByEdgeWriter` | the graph write/retract port |
-| `CrossplaneRedriveTargetLedgerWriter` | the cross-scope redrive-ledger write port |
+| `CrossplaneRedriveTargetLedgerWriter` | the cross-scope Claim redrive-ledger write port |
+| `CompositionTargetKey` | composite `(composite_group, composite_kind)` identity for Composition redrive |
+| `CompositionTargetStore` | per-scope Composition target-key and confirmed-XRD persistence port |
 | `ExtractCrossplaneSatisfiedByEdgeRows` | pure in-memory hash-join row extraction, O(n) over candidates |
 | `CrossplaneSatisfiedByMaterializationDomainDefinition()` | `DomainDefinition` constructor for root's additive-domain registration |
 | `GraphQueryRunner` | locally-declared port (see Dependencies) |
@@ -83,13 +85,14 @@ with no logic duplicated.
 ## Telemetry
 
 `eshu_dp_crossplane_satisfied_by_edges_total` (dimensioned by
-`resolution_mode`: `group_claim_kind` or `group_composite_kind`), plus the standard `eshu_dp_reducer_executions_total` /
+`resolution_mode`: `group_claim_kind`, `group_composite_kind`, or
+`composition_composite_ref`), plus the standard `eshu_dp_reducer_executions_total` /
 `eshu_dp_reducer_run_duration_seconds` for handler execution and
 `eshu_dp_canonical_write_duration_seconds` for the graph write. The handler
 also emits one structured "crossplane satisfied-by materialization
 completed" log per intent. The store records each delta-overlay decision of
 the read on `eshu_dp_crossplane_satisfied_by_read_delta_union_total` by
-`read` (`claim` or `xrd`) and `outcome`, with a WARN line starting
+`read` (`claim`, `composition`, or `xrd`) and `outcome`, with a WARN line starting
 "crossplane satisfied-by read" for a refused base or a mismatch. A refused
 base or a mismatch on either leg then fails the intent before the retract
 with the non-retryable failure class `crossplane_satisfied_by_delta_base_refused`
@@ -122,6 +125,7 @@ read with a retryable error instead. See
   Do not remove the uid-dedup or a same-repo Claim/XRD pair will read as a
   false ambiguity (this exact regression is the B-7 golden-corpus rc-151
   assertion `satisfied_by_edge_rows_test.go` guards).
+- **Cross-scope Composition redrive uses `crossplane_composition_targets`, never the Claim redrive ledger.** `ReplaceScopeTargets` runs before graph writes under a per-scope advisory lock and active-generation fence; when it inserts a new key that had zero initial `IMPLEMENTS` matches, a single Dekker reload re-reads active XRD facts before retract/write. Post-write, `IMPLEMENTS` edges are confirmed with `(scope_id, evidence_source)` and `UpdateConfirmedXRD` stamps `confirmed_xrd_uid` only when every resolved `IMPLEMENTS` row for a key confirms against the same XRD UID; unresolved, ambiguous, or partially confirmed keys reset to `""` so future XRD activations re-drive the scope. Composition `IMPLEMENTS` rows remain excluded from `crossplane_satisfied_by_redrive_target_ledger`.
 
 ## Related docs
 

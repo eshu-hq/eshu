@@ -254,3 +254,57 @@ func TestNormalizeLoadBalancerHost(t *testing.T) {
 		}
 	}
 }
+
+func TestLookupAWSResourcesByARNBindsCleanARNsAndProbesTargetKeysIndex(t *testing.T) {
+	t.Parallel()
+	q := &recordingQueryer{}
+	store := NewCrossScopeStore(q)
+	arns := []string{
+		" arn:aws:rds:us-east-1:111111111111:db:b ",
+		"arn:aws:rds:us-east-1:111111111111:db:a",
+		"arn:aws:rds:us-east-1:111111111111:db:b",
+		"",
+	}
+	if _, err := store.LookupAWSResourcesByARN(t.Context(), arns); err != nil {
+		t.Fatalf("LookupAWSResourcesByARN() error = %v", err)
+	}
+	if len(q.queries) != 1 {
+		t.Fatalf("queries = %d, want 1", len(q.queries))
+	}
+	wantARNs := []string{
+		"arn:aws:rds:us-east-1:111111111111:db:a",
+		"arn:aws:rds:us-east-1:111111111111:db:b",
+	}
+	if got := []string(q.args[0][0].(array.StringArray)); !slices.Equal(got, wantARNs) {
+		t.Errorf("bound arns = %v, want %v", got, wantARNs)
+	}
+	for _, fragment := range []string{
+		"fact.domain_family = 'cloud_infra'",
+		"fact.fact_kind = 'aws_resource'",
+		"fact.is_tombstone = FALSE",
+		"eshu_aws_resource_target_keys_v1(fact.payload) && $1::text[]",
+		"COALESCE(fact.payload->>'arn', '') = ANY($1::text[])",
+		"s.status = 'active'",
+		"s.active_generation_id = fact.generation_id",
+		"g.status = 'active'",
+	} {
+		if !strings.Contains(q.queries[0], fragment) {
+			t.Errorf("aws ARN lookup SQL lacks %q:\n%s", fragment, q.queries[0])
+		}
+	}
+
+	// Empty ARN set skips the query.
+	qEmpty := &recordingQueryer{}
+	if got, err := NewCrossScopeStore(qEmpty).LookupAWSResourcesByARN(t.Context(), []string{"", "   "}); err != nil || got != nil || len(qEmpty.queries) != 0 {
+		t.Fatalf("empty ARN lookup = %v, %v, queries=%d; want nil, nil, 0", got, err, len(qEmpty.queries))
+	}
+
+	// Error wrapping and nil DB rejection.
+	cause := errors.New("connection reset")
+	if _, err := NewCrossScopeStore(&recordingQueryer{err: cause}).LookupAWSResourcesByARN(t.Context(), wantARNs); !errors.Is(err, cause) {
+		t.Errorf("error = %v, want wrapped cause", err)
+	}
+	if _, err := NewCrossScopeStore(nil).LookupAWSResourcesByARN(t.Context(), wantARNs); err == nil {
+		t.Error("nil database ARN lookup error = nil, want rejection")
+	}
+}

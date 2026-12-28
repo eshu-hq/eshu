@@ -394,7 +394,7 @@ internal/graph/schema.go:41:6: unreachable func: EnsureSchema
 internal/graph/schema_application.go:130:6: unreachable func: PreModuleIdentitySchemaApplication
 internal/graph/schema_id_constraint.go:35:6: unreachable func: HasIDUniquenessConstraint
 internal/graph/schema_statements.go:10:6: unreachable func: SchemaStatements
-internal/graph/schema_tables.go:425:6: unreachable func: HasUIDUniquenessConstraint
+internal/graph/schema_tables.go:426:6: unreachable func: HasUIDUniquenessConstraint
 internal/graph/writer.go:21:17: unreachable func: Record.Clone
 internal/graph/writer.go:39:26: unreachable func: Materialization.ScopeGenerationKey
 internal/graph/writer.go:44:26: unreachable func: Materialization.Clone
@@ -604,9 +604,9 @@ internal/ifa/materializededges/codeowners.go:145:6: unreachable func: missingCod
 internal/ifa/materializededges/codeowners.go:171:6: unreachable func: compareCodeownersOwnershipExpectedEdges
 internal/ifa/materializededges/codeowners.go:33:6: unreachable func: codeownersFamilyExpectedEdgesPath
 internal/ifa/materializededges/codeowners.go:68:6: unreachable func: resolveCodeownersOwnershipMaterializedEdges
-internal/ifa/materializededges/crossplane_satisfied_by.go:124:6: unreachable func: crossplaneSatisfiedByRowsToExpectedEdges
-internal/ifa/materializededges/crossplane_satisfied_by.go:47:6: unreachable func: crossplaneSatisfiedByExpectedEdgesPath
-internal/ifa/materializededges/crossplane_satisfied_by.go:73:6: unreachable func: resolveCrossplaneSatisfiedByMaterializedEdges
+internal/ifa/materializededges/crossplane_satisfied_by.go:123:6: unreachable func: crossplaneSatisfiedByRowsToExpectedEdges
+internal/ifa/materializededges/crossplane_satisfied_by.go:44:6: unreachable func: crossplaneSatisfiedByExpectedEdgesPath
+internal/ifa/materializededges/crossplane_satisfied_by.go:70:6: unreachable func: resolveCrossplaneSatisfiedByMaterializedEdges
 internal/ifa/materializededges/deployable_unit.go:168:6: unreachable func: deployableUnitAssertDropReasons
 internal/ifa/materializededges/deployable_unit.go:215:6: unreachable func: deployableUnitAssertAdmittedEdgeProperties
 internal/ifa/materializededges/deployable_unit.go:250:6: unreachable func: deployableUnitFamilyIntentFromOdu
@@ -829,7 +829,7 @@ internal/perfcontract/envelope.go:34:6: unreachable func: LocalAuthoritative
 internal/perfcontract/envelope.go:49:6: unreachable func: localEnvelopeThresholds
 internal/perfcontract/hybrid.go:13:6: unreachable func: hybridRetrievalThresholds
 internal/perfcontract/reducer_handler_budgets.go:23:6: unreachable func: reducerHandlerBudgetThresholds
-internal/projector/canonical/builder.go:207:6: unreachable func: ExtractEntityRows
+internal/projector/canonical/builder.go:208:6: unreachable func: ExtractEntityRows
 internal/projector/canonical/codegraph_extract.go:23:6: unreachable func: extractRepository
 internal/projector/canonical/materialization.go:439:6: unreachable func: EntityTypeLabelMap
 internal/projector/decisions.go:102:6: unreachable func: BuildProjectionEvidence
@@ -949,7 +949,7 @@ internal/reducer/contract/change_signal.go:238:38: unreachable func: SearchDocum
 internal/reducer/contract/change_signal.go:257:6: unreachable func: ComputeSearchRepoFingerprint
 internal/reducer/contract/registry.go:113:22: unreachable func: HandlerFunc.Handle
 internal/reducer/contract/retract_decision.go:42:6: unreachable func: RetractReasons
-internal/reducer/crossplane/satisfied_by_edge_rows.go:69:41: unreachable func: crossplaneSatisfiedByEdgeTally.totalMaterialized
+internal/reducer/crossplane/satisfied_by_edge_rows.go:65:41: unreachable func: crossplaneSatisfiedByEdgeTally.totalMaterialized
 internal/reducer/crossrepo/cross_repo_intent_row.go:161:6: unreachable func: ExtractRepoDependencyIntentRows
 internal/reducer/crossscope/dependencies.go:113:6: unreachable func: ConsumerDomains
 internal/reducer/crossscope/readiness_floor.go:348:6: unreachable func: LogProducerNotReadyDefer
@@ -1168,8 +1168,8 @@ internal/storage/cypher/canonical_retract.go:62:6: unreachable func: BuildRetrac
 internal/storage/cypher/cloud/aws/ec2/instance_node_writer.go:101:6: unreachable func: NewEC2InstanceNodeWriter
 internal/storage/cypher/cloud/resource/node_writer.go:184:6: unreachable func: NewCloudResourceNodeWriter
 internal/storage/cypher/crossplane_satisfied_by_edge_writer.go:28:6: unreachable func: CrossplaneRelationshipMaterializedEdgeTypes
-internal/storage/cypher/edge/materialized/direct_families.go:136:6: unreachable func: MultiTypeDirectMaterializedEdgeFamilyNames
-internal/storage/cypher/edge/materialized/direct_families.go:148:6: unreachable func: MultiTypeDirectMaterializedEdgeTypes
+internal/storage/cypher/edge/materialized/direct_families.go:148:6: unreachable func: MultiTypeDirectMaterializedEdgeFamilyNames
+internal/storage/cypher/edge/materialized/direct_families.go:160:6: unreachable func: MultiTypeDirectMaterializedEdgeTypes
 internal/storage/cypher/edge/materialized/family_identity.go:105:6: unreachable func: SingleTypeMaterializedEdgeFamilyNames
 internal/storage/cypher/edge/materialized/predicate_families.go:181:6: unreachable func: PredicateScopedMaterializedEdgeFamilyNames
 internal/storage/cypher/edge/writer/incident_routing_evidence.go:130:6: unreachable func: IncidentRoutingEvidenceSlotVocabulary

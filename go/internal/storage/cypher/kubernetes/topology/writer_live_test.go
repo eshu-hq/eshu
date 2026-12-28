@@ -156,14 +156,15 @@ func TestKubernetesTopologyWriterLiveDeltaTombstone(t *testing.T) {
 
 	w := NewClusterGraphWriter(runner, 2)
 	gen1Nodes := map[string][]map[string]any{
-		ServiceLabel:           {nodeRow("svc", cluster, nil), nodeRow("svc-gone", cluster, nil)},
-		IngressLabel:           {nodeRow("ing", cluster, nil)},
-		GatewayRouteLabel:      {nodeRow("route", cluster, nil)},
-		NodeLabel:              {nodeRow("node", cluster, nil)},
-		PVCLabel:               {nodeRow("pvc", cluster, nil)},
-		SecretLabel:            {nodeRow("sec", cluster, map[string]any{"observation_source": "inferred_ref"})},
-		ExternalSecretLabel:    {nodeRow("es", cluster, nil)},
-		GitOpsApplicationLabel: {nodeRow("app", cluster, nil)},
+		ServiceLabel:            {nodeRow("svc", cluster, nil), nodeRow("svc-gone", cluster, nil)},
+		IngressLabel:            {nodeRow("ing", cluster, nil)},
+		GatewayRouteLabel:       {nodeRow("route", cluster, nil)},
+		NodeLabel:               {nodeRow("node", cluster, nil)},
+		PVCLabel:                {nodeRow("pvc", cluster, nil)},
+		SecretLabel:             {nodeRow("sec", cluster, map[string]any{"observation_source": "inferred_ref"})},
+		ExternalSecretLabel:     {nodeRow("es", cluster, nil)},
+		GitOpsApplicationLabel:  {nodeRow("app", cluster, nil)},
+		CrossplaneResourceLabel: {nodeRow("cr", cluster, map[string]any{"kind": "Instance", "api_version": "rds.aws.upbound.io/v1beta1", "group_version_resource": "rds.aws.upbound.io/v1beta1/instances"})},
 	}
 	gen1Edges := []map[string]any{
 		edgeRow("OWNS_WORKLOAD", WorkloadLabel, "w-owner", WorkloadLabel, "w-pod"),

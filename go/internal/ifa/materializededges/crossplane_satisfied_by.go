@@ -17,25 +17,22 @@ import (
 // `eshu-ifa assert-edges -domain <family>` addresses.
 const crossplaneSatisfiedByFamily = "crossplane_satisfied_by"
 
-// crossplaneSatisfiedByRelationshipType is the single relationship type
-// SatisfiedByEdgeUpsertCypher MERGEs: the one member of the writer's closed
-// vocabulary, a static token kept out of the MERGE property map.
-//
-// Duplicated here as a plain literal rather than imported, and it fails
-// CLOSED: missingDirectFamilyExpectedTypes compares the FIXTURE against the
-// REGISTRY, so a stale literal here yields a fixture whose type the registry
-// does not contain and the guard reds instead of quietly asserting less.
-const crossplaneSatisfiedByRelationshipType = "SATISFIED_BY"
+// crossplaneSatisfiedByRelationshipTypes is the writer's closed relationship
+// vocabulary: SATISFIED_BY (K8sResource -> CrossplaneXRD) and IMPLEMENTS
+// (CrossplaneComposition -> CrossplaneXRD, issue #13461).
+var crossplaneSatisfiedByRelationshipTypes = map[string]struct{}{
+	"SATISFIED_BY": {},
+	"IMPLEMENTS":   {},
+}
 
 // crossplaneSatisfiedByResolutionModes is the writer's closed set of
-// resolution modes: group_claim_kind (a Claim matched by spec.claimNames.kind)
-// and group_composite_kind (a direct Composite Resource matched by
-// spec.names.kind, issue #12641). A row outside the set fails the guard; the
-// expected-edge fixture pins which mode each individual edge carries, so a
-// Claim silently resolving through the composite-kind join still reds.
+// resolution modes: group_claim_kind (Claim -> XRD), group_composite_kind
+// (direct XR -> XRD, issue #12641), and composition_composite_ref
+// (Composition -> XRD, issue #13461).
 var crossplaneSatisfiedByResolutionModes = map[string]struct{}{
-	"group_claim_kind":     {},
-	"group_composite_kind": {},
+	"group_claim_kind":          {},
+	"group_composite_kind":      {},
+	"composition_composite_ref": {},
 }
 
 // crossplaneSatisfiedByExpectedEdgesRelPath is the family's hand-derived
@@ -89,12 +86,14 @@ func resolveCrossplaneSatisfiedByMaterializedEdges(odu ifa.Odu, expectedEdgesPat
 		return false, fmt.Sprintf("odù %q: ExtractCrossplaneSatisfiedByEdgeRows produced zero SATISFIED_BY rows; this fixture cannot prove anything", odu.Name)
 	}
 	for index, row := range rows {
-		if got := anyToStringValue(row["rel_type"]); got != crossplaneSatisfiedByRelationshipType {
-			return false, fmt.Sprintf("odù %q: row %d carries rel_type %q, want %q (the writer's single static token)", odu.Name, index, got, crossplaneSatisfiedByRelationshipType)
+		if got := anyToStringValue(row["rel_type"]); got == "" {
+			return false, fmt.Sprintf("odù %q: row %d carries empty rel_type", odu.Name, index)
+		} else if _, known := crossplaneSatisfiedByRelationshipTypes[got]; !known {
+			return false, fmt.Sprintf("odù %q: row %d carries rel_type %q, want SATISFIED_BY or IMPLEMENTS (the writer's closed vocabulary)", odu.Name, index, got)
 		}
 		got := anyToStringValue(row["resolution_mode"])
 		if _, known := crossplaneSatisfiedByResolutionModes[got]; !known {
-			return false, fmt.Sprintf("odù %q: row %d carries resolution_mode %q, want group_claim_kind or group_composite_kind (the writer's closed mode set)", odu.Name, index, got)
+			return false, fmt.Sprintf("odù %q: row %d carries resolution_mode %q, want group_claim_kind, group_composite_kind, or composition_composite_ref (the writer's closed mode set)", odu.Name, index, got)
 		}
 	}
 

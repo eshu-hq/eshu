@@ -208,7 +208,7 @@ var guardedDirectMaterializedEdgeFamilies = []guardedDirectFamily{
 	{
 		Family:     crossplaneSatisfiedByFamily,
 		OduName:    ifa.CrossplaneSatisfiedByFamilyOduName,
-		EdgeTypes:  []string{"SATISFIED_BY"},
+		EdgeTypes:  []string{"IMPLEMENTS", "SATISFIED_BY"},
 		LiveProven: true,
 	},
 	{

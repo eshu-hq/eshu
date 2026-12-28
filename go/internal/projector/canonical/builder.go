@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/decode"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	"github.com/eshu-hq/eshu/go/internal/crossplanepath"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
@@ -250,6 +251,12 @@ func extractEntities(envelopes []facts.Envelope, repoID, repoPath string) []Enti
 
 		entityName, _ := decode.PayloadString(p, "entity_name")
 		relativePath, _ := decode.PayloadString(p, "relative_path")
+		if relativePath == "" {
+			relativePath, _ = decode.PayloadString(p, "path")
+		}
+		if _, excluded := crossplaneFixtureExcludedLabels[label]; excluded && crossplanepath.IsExcludedPath(relativePath) {
+			continue
+		}
 		startLine, _ := decode.PayloadInt(p, "start_line")
 		endLine, _ := decode.PayloadInt(p, "end_line")
 		language, _ := decode.PayloadString(p, "language")

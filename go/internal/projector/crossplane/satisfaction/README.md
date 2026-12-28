@@ -2,12 +2,14 @@
 
 ## Purpose
 
-This package recognizes Crossplane Claim-satisfaction evidence in one scope
-generation and builds the reducer intent that asks the reducer to run its
+This package recognizes Crossplane satisfaction and composition evidence in one
+scope generation and builds the reducer intent that asks the reducer to run its
 `crossplane_satisfied_by_materialization` join. The trigger fires on the
-earliest `content_entity` fact whose `entity_kind` (falling back to
-`entity_type`) is `K8sResource` or `CrossplaneXRD` — the only two entity
-types `crossplane.ExtractCrossplaneSatisfiedByEdgeRows` classifies. A Crossplane Claim candidate is never parser-labeled: it is an
+earliest non-excluded `content_entity` fact whose `entity_kind` (falling back to
+`entity_type`) is `K8sResource`, `CrossplaneXRD`, or `CrossplaneComposition` —
+the three entity types `crossplane.ExtractCrossplaneSatisfiedByEdgeRows`
+classifies. Facts under excluded fixture or patch paths
+(`crossplanepath.IsExcludedPath`) are skipped. A Crossplane Claim candidate is never parser-labeled: it is an
 ordinary `K8sResource` row, so the trigger reads the entity type directly
 rather than firing on any `content_entity` presence, which would enqueue a
 (cheap but unnecessary) intent for every repository with parsed code

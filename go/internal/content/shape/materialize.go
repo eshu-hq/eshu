@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	"github.com/eshu-hq/eshu/go/internal/crossplanepath"
 	"github.com/eshu-hq/eshu/go/internal/ghactionsref"
 )
 
@@ -182,6 +183,9 @@ func materializeEntities(repoID string, path string, file File) ([]content.Entit
 		items := file.EntityBuckets[bucket.bucket]
 		for _, item := range items {
 			label := entityLabelForBucket(bucket.label, item)
+			if (label == "CrossplaneXRD" || label == "CrossplaneComposition") && crossplanepath.IsExcludedPath(path) {
+				continue
+			}
 			indexedItems = append(indexedItems, indexedEntity{
 				label: label,
 				item:  item,

@@ -163,6 +163,22 @@ var crossplaneSatisfiedByFamilyFixtures = []crossplaneSatisfiedByFixture{
 		PlatformScope: true,
 	},
 	{
+		// EDGE (issue #13461): CrossplaneComposition whose compositeTypeRef
+		// (database.example.com, XPostgreSQL) matches the single postgresql
+		// XRD's composite identity emits IMPLEMENTS with resolution_mode
+		// composition_composite_ref.
+		EntityID:     "comp:postgresql",
+		EntityType:   "CrossplaneComposition",
+		RepoID:       "repo-platform",
+		RelativePath: "compositions/postgresql.yaml",
+		EntityName:   "postgresql-composition",
+		Metadata: map[string]any{
+			"composite_api_version": "database.example.com/v1",
+			"composite_kind":        "XPostgreSQL",
+		},
+		PlatformScope: true,
+	},
+	{
 		// EDGE: (database.example.com, PostgreSQL) matches exactly the one
 		// XRD above.
 		EntityID:     "k8s:claim-orders-db",
@@ -338,7 +354,7 @@ func CrossplaneSatisfiedByFamilyOdu() CatalogOdu {
 func crossplaneSatisfiedByAssembleOdu(factsForOdu []facts.Envelope) CatalogOdu {
 	return CatalogOdu{
 		Odu:    Odu{Name: CrossplaneSatisfiedByFamilyOduName, Facts: factsForOdu},
-		Detail: "twenty-four facts for the direct-materialization crossplane_satisfied_by family: two repository facts, eleven typed file facts (one per referenced path), and eleven content_entity facts -- one XRD with two edge-producing claims (proving the fan-out counts), one direct composite resource resolving to the cluster-scoped XRD by its composite kind, and four deliberate non-producers covering the ambiguous-match, zero-match, core-group and tombstone branches, so the SATISFIED_BY expected set proves both promotion and restraint",
+		Detail: "twenty-six facts for the direct-materialization crossplane_satisfied_by family: two repository facts, twelve typed file facts (one per referenced path), and twelve content_entity facts -- one XRD with two edge-producing claims (proving the fan-out counts), one direct composite resource resolving to the cluster-scoped XRD by its composite kind, one CrossplaneComposition resolving to the postgresql XRD via IMPLEMENTS, and four deliberate non-producers covering the ambiguous-match, zero-match, core-group and tombstone branches, so the SATISFIED_BY/IMPLEMENTS expected set proves both promotion and restraint",
 	}
 }
 
@@ -353,7 +369,7 @@ func crossplaneSatisfiedByContentEntityFact(scopeID, generationID string, fixtur
 		// facts carry it, not as a pretty xrd: name. K8sResource keeps
 		// the incoming id (it is not in the recompute set), so claims
 		// keep their fixture names.
-		entityID = content.CanonicalEntityID(fixture.RepoID, fixture.RelativePath, "CrossplaneXRD", fixture.EntityName, 0)
+		entityID = content.CanonicalEntityID(fixture.RepoID, fixture.RelativePath, fixture.EntityType, fixture.EntityName, 0)
 	}
 	return facts.Envelope{
 		ScopeID:          scopeID,

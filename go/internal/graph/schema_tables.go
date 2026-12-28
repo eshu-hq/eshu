@@ -285,6 +285,7 @@ var uidConstraintLabels = []string{
 	"KubernetesNamespace",
 	// The #12231 live topology labels back the kubernetes/topology writer's
 	// uid MERGE and its MATCH-MATCH-MERGE edge endpoints.
+	"KubernetesCrossplaneResource",
 	"KubernetesExternalSecret",
 	"KubernetesGatewayRoute",
 	"KubernetesGitOpsApplication",

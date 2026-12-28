@@ -72,7 +72,7 @@ func (s CrossplaneSatisfiedByRedriveSweeper) runClaimedFanOut(
 	xrdScopeID string,
 	xrdGenerationID string,
 	fencingToken int64,
-	keys []crossplaneRedriveXRDJoinKey,
+	keys crossplaneRedriveXRDKeys,
 ) (CrossplaneRedriveSweepResult, error) {
 	result := CrossplaneRedriveSweepResult{Attempted: true}
 	seenTargets := make(map[string]struct{})

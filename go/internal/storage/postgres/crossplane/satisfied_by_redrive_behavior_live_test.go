@@ -101,6 +101,16 @@ func TestCrossplaneSatisfiedByRedriveClosesXRDLagWindowLive(t *testing.T) {
 	t.Run("stale_coalesce", testCrossplaneStaleRowCoalesceLive)
 }
 
+// TestCrossplaneCompositionRedriveBehaviorLive proves end-to-end PostgreSQL
+// cross-scope CrossplaneComposition redrive convergence, confirmation-gated
+// confirmed_xrd_uid stamping, unchanged-XRD resync skip, XRD UID mutation
+// re-drive, ambiguity transition + stale edge retraction + reset to "",
+// negative claim_kind-only non-match, quiet-delta rediscovery, superseded
+// generation fencing, shared seenTargets dedupe, and SweepBatch recovery.
+func TestCrossplaneCompositionRedriveBehaviorLive(t *testing.T) {
+	testCrossplaneCompositionRedriveBehaviorLive(t)
+}
+
 func testCrossplaneSatisfiedByRedriveClosesXRDLagWindowLive(t *testing.T) {
 	db, _ := crossplaneRedriveProofDB(t)
 	ctx := context.Background()

@@ -117,14 +117,17 @@ LIMIT $4
 
 // Placeholders the derived base-candidate texts bind the candidate base
 // generation ids at: the XRD read uses $1 to $3 for its keyset cursor and
-// page size, the claim read $1 to $4 for its scope, cursor, and page size.
+// page size, the claim and composition reads $1 to $4 for their scope, cursor,
+// and page size.
 const (
-	crossplaneXRDDeltaOverlayScopeParam   = 4
-	crossplaneClaimDeltaOverlayScopeParam = 5
+	crossplaneXRDDeltaOverlayScopeParam         = 4
+	crossplaneClaimDeltaOverlayScopeParam       = 5
+	crossplaneCompositionDeltaOverlayScopeParam = 5
 )
 
 // crossplaneClaimQueryExecMode pins a custom plan on every page of the claim
-// texts (#10005), the #9586 mechanism (see manifestDependencyQueryExecMode).
+// and composition texts (#10005, #13461), the #9586 mechanism (see
+// manifestDependencyQueryExecMode).
 // Under the pool default each text is a named statement, and PostgreSQL
 // switched the claim base text to its generic plan from the sixth execution:
 // on the shim's 50,000-file scope it left fact_records_active_k8s_claim_redrive_idx
@@ -194,11 +197,16 @@ func (s FactStore) ListActiveCrossplaneSatisfiedByFacts(ctx context.Context, sco
 		if err != nil {
 			return err
 		}
+		compositions, err := snapshot.listCrossplaneCompositionOverlay(ctx, scopeID)
+		if err != nil {
+			return err
+		}
 		xrds, err := snapshot.listCrossplaneXRDOverlay(ctx)
 		if err != nil {
 			return err
 		}
-		loaded = append(claims, xrds...)
+		loaded = append(claims, compositions...)
+		loaded = append(loaded, xrds...)
 		return nil
 	})
 	if err != nil {
@@ -357,8 +365,9 @@ func (s FactStore) listCrossplaneFactsPage(
 // Read label values of eshu_dp_crossplane_satisfied_by_read_delta_union_total:
 // which Crossplane SATISFIED_BY leg made the overlay decision.
 const (
-	crossplaneSatisfiedByReadXRD   = "xrd"
-	crossplaneSatisfiedByReadClaim = "claim"
+	crossplaneSatisfiedByReadXRD         = "xrd"
+	crossplaneSatisfiedByReadClaim       = "claim"
+	crossplaneSatisfiedByReadComposition = "composition"
 )
 
 // crossplaneDeltaOverlayTelemetry names where a Crossplane SATISFIED_BY read

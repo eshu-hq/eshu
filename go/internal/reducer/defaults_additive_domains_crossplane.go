@@ -20,6 +20,7 @@ func appendCrossplaneAdditiveDomains(definitions []DomainDefinition, handlers De
 			Instruments:          handlers.Instruments,
 			RedriveTargetLedger:  handlers.CrossplaneRedriveTargetLedger,
 			EdgeExistenceReader:  handlers.CrossplaneSatisfiedByEdgeExistenceReader,
+			CompositionTargets:   handlers.CrossplaneCompositionTargets,
 		}
 		definitions = append(definitions, crossplaneSatisfiedBy)
 	}

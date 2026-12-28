@@ -156,28 +156,51 @@ func TestCrossplaneSatisfiedByEdgeWriterRetractScopesByEvidenceSource(t *testing
 	); err != nil {
 		t.Fatalf("RetractCrossplaneSatisfiedByEdges returned error: %v", err)
 	}
-	if len(executor.calls) != 1 {
-		t.Fatalf("len(calls) = %d, want 1 retract statement", len(executor.calls))
+	if len(executor.calls) != 2 {
+		t.Fatalf("len(calls) = %d, want 2 retract statements (K8sResource + CrossplaneComposition)", len(executor.calls))
 	}
-	cypher := executor.calls[0].Cypher
-	if !strings.Contains(cypher, "MATCH (:K8sResource)-[rel:SATISFIED_BY]->(:CrossplaneXRD)") {
-		t.Fatalf("retract must target reducer-owned SATISFIED_BY edges:\n%s", cypher)
+	wantPatterns := []string{
+		"MATCH (:K8sResource)-[rel:IMPLEMENTS|SATISFIED_BY]->(:CrossplaneXRD)",
+		"MATCH (:CrossplaneComposition)-[rel:IMPLEMENTS|SATISFIED_BY]->(:CrossplaneXRD)",
 	}
-	// The retract MUST filter on the edge's own scope_id. K8sResource and
-	// CrossplaneXRD nodes are cross-generation canonical and carry no
-	// reducer scope_id, so a node-scoped predicate would be a silent no-op
-	// that leaks stale edges.
-	if !strings.Contains(cypher, "rel.scope_id IN $scope_ids") {
-		t.Fatalf("retract must filter by the edge scope_id:\n%s", cypher)
+	for i, call := range executor.calls {
+		cypher := call.Cypher
+		if !strings.Contains(cypher, wantPatterns[i]) {
+			t.Fatalf("retract[%d] missing %q:\n%s", i, wantPatterns[i], cypher)
+		}
+		if !strings.Contains(cypher, "rel.scope_id IN $scope_ids") {
+			t.Fatalf("retract[%d] must filter by the edge scope_id:\n%s", i, cypher)
+		}
+		if !strings.Contains(cypher, "rel.evidence_source = $evidence_source") {
+			t.Fatalf("retract[%d] must be scoped to this writer's evidence_source:\n%s", i, cypher)
+		}
+		if !strings.Contains(cypher, "DELETE rel") {
+			t.Fatalf("retract[%d] must DELETE only the edge:\n%s", i, cypher)
+		}
+		if strings.Contains(cypher, "DETACH DELETE") {
+			t.Fatalf("retract[%d] must not delete endpoint nodes:\n%s", i, cypher)
+		}
 	}
-	if !strings.Contains(cypher, "rel.evidence_source = $evidence_source") {
-		t.Fatalf("retract must be scoped to this writer's evidence_source:\n%s", cypher)
+}
+
+func TestCrossplaneSatisfiedByEdgeWriterRetractRunsSequentialNotGrouped(t *testing.T) {
+	t.Parallel()
+
+	executor := &recordingGroupExecutor{}
+	writer := NewCrossplaneSatisfiedByEdgeWriter(executor, 0)
+	if err := writer.RetractCrossplaneSatisfiedByEdges(
+		context.Background(),
+		[]string{"scope-1"},
+		"gen-1",
+		crossplaneSatisfiedByEvidenceSource,
+	); err != nil {
+		t.Fatalf("RetractCrossplaneSatisfiedByEdges returned error: %v", err)
 	}
-	if !strings.Contains(cypher, "DELETE rel") {
-		t.Fatalf("retract must DELETE only the edge:\n%s", cypher)
+	if len(executor.groupCalls) != 0 {
+		t.Fatalf("retract used ExecuteGroup (%d calls), want sequential Execute only", len(executor.groupCalls))
 	}
-	if strings.Contains(cypher, "DETACH DELETE") {
-		t.Fatalf("retract must not delete endpoint nodes:\n%s", cypher)
+	if len(executor.executeCalls) != 2 {
+		t.Fatalf("len(executeCalls) = %d, want 2 sequential Execute calls", len(executor.executeCalls))
 	}
 }
 

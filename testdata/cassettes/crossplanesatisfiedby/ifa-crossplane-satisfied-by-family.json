@@ -98,6 +98,23 @@
           }
         },
         {
+          "fact_kind": "file",
+          "stable_fact_key": "file:repo-platform:compositions/postgresql.yaml",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "graph_id": "repo-platform:compositions/postgresql.yaml",
+            "graph_kind": "file",
+            "is_dependency": false,
+            "language": "yaml",
+            "parsed_file_data": {},
+            "relative_path": "compositions/postgresql.yaml",
+            "repo_id": "repo-platform"
+          }
+        },
+        {
           "fact_kind": "content_entity",
           "stable_fact_key": "content_entity:content-entity:e_e366e05cfa0f",
           "schema_version": "1.0.0",
@@ -181,6 +198,27 @@
             "graph_id": "content-entity:e_e86777d4276c",
             "graph_kind": "content_entity",
             "relative_path": "xrds/cluster-scoped.yaml",
+            "repo_id": "repo-platform"
+          }
+        },
+        {
+          "fact_kind": "content_entity",
+          "stable_fact_key": "content_entity:content-entity:e_93178032523a",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "fencing_token": 1,
+          "source_confidence": "observed",
+          "payload": {
+            "entity_id": "content-entity:e_93178032523a",
+            "entity_metadata": {
+              "composite_api_version": "database.example.com/v1",
+              "composite_kind": "XPostgreSQL"
+            },
+            "entity_name": "postgresql-composition",
+            "entity_type": "CrossplaneComposition",
+            "graph_id": "content-entity:e_93178032523a",
+            "graph_kind": "content_entity",
+            "relative_path": "compositions/postgresql.yaml",
             "repo_id": "repo-platform"
           }
         }

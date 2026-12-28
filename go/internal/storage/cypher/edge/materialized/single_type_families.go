@@ -8,7 +8,6 @@ import (
 	k8snodewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/exposure"
@@ -458,19 +457,6 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 		RetractCypher:      edgewriter.RetractProvenanceDerivedFromEdgesCypher,
 		IdentityCypher:     edgewriter.CanonicalProvenanceDerivedFromCypher,
 		IdentityProperties: []string{"evidence_source", "scope_id"},
-	},
-	// crossplane_satisfied_by follows the same static-token shape as
-	// kubernetes_correlation: the write template MERGEs the static
-	// SATISFIED_BY token on its two endpoint nodes alone (both are MATCHed,
-	// never merged), so IdentityProperties stays nil — the identity scan
-	// yields nothing. crossplaneSatisfiedByEdgeLabel IS "SATISFIED_BY" here
-	// (the leaf const doubles as the relationship type and the
-	// statement-metadata tag); the type is read off the template, never
-	// derived from the port or family name.
-	"crossplane_satisfied_by": {
-		EdgeTypes:      map[string]string{"SATISFIED_BY": "Crossplane Claim to XRD classification (SatisfiedByEdgeUpsertCypher)"},
-		RetractCypher:  crossplane.RetractSatisfiedByEdgesCypher,
-		IdentityCypher: crossplane.SatisfiedByEdgeUpsertCypher,
 	},
 	// code_interproc_evidence follows the same static-token shape as
 	// iam_can_perform: CodeInterprocEvidenceUpsertCypher bakes the static

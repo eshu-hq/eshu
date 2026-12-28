@@ -546,6 +546,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 556 adds collector_scope_cursors, the generic CAS-fenced
 	// per-scope cursor table for non-Git satellite collectors.
 	"collector_scope_cursors",
+	// Migration 557 adds crossplane_composition_targets, the per-scope
+	// CrossplaneComposition target-key side table for cross-scope XRD redrive.
+	"crossplane_composition_targets",
 }
 
 var orderedBootstrapDefinitionNames = append(

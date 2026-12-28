@@ -1141,3 +1141,38 @@ func TestKubernetesCorrelationEdgesMetricDescription(t *testing.T) {
 	}
 	t.Fatalf("metric %s not collected", wantName)
 }
+
+func TestCrossplaneRedriveMetricsDescriptionsIncludeComposition(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+
+	inst, err := NewInstruments(provider.Meter("test"))
+	require.NoError(t, err)
+	inst.CrossplaneRedriveTargetsEnqueued.Add(context.Background(), 1)
+	inst.CrossplaneRedrivePagesProcessed.Add(context.Background(), 1)
+
+	var rm metricdata.ResourceMetrics
+	require.NoError(t, reader.Collect(context.Background(), &rm))
+
+	want := map[string]string{
+		"eshu_dp_crossplane_redrive_targets_enqueued_total": "Total distinct target Claim or Composition scopes the cross-scope Crossplane re-drive sweep enqueued or reopened a SATISFIED_BY intent for, by read (active, delta_base, or composition discovery leg)",
+		"eshu_dp_crossplane_redrive_pages_processed_total":  "Total keyset-paginated pages the cross-scope Crossplane re-drive sweep's target-discovery legs processed, by read (active, delta_base, or composition)",
+	}
+	seen := make(map[string]bool, len(want))
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if wantDesc, ok := want[m.Name]; ok {
+				assert.Equal(t, wantDesc, m.Description)
+				seen[m.Name] = true
+			}
+		}
+	}
+	for name := range want {
+		if !seen[name] {
+			t.Fatalf("metric %s not collected", name)
+		}
+	}
+}

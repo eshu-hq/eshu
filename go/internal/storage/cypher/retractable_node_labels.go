@@ -60,7 +60,7 @@ var workItemDocumentRetractLabels = []string{"DocumentationDocument", "WorkItem"
 // cluster_id, evidence_source, and generation_id on a complete snapshot. The
 // kubernetes/topology leaf pins this list against its own NodeLabels.
 var kubernetesTopologyRetractLabels = []string{
-	"KubernetesExternalSecret", "KubernetesGatewayRoute", "KubernetesGitOpsApplication", "KubernetesIngress",
+	"KubernetesCrossplaneResource", "KubernetesExternalSecret", "KubernetesGatewayRoute", "KubernetesGitOpsApplication", "KubernetesIngress",
 	"KubernetesNode", "KubernetesPVC", "KubernetesSecret", "KubernetesService",
 }
 

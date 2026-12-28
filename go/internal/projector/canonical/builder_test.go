@@ -1255,6 +1255,7 @@ func TestEntityTypeLabelMapCoversAllSchemaLabels(t *testing.T) {
 		"KubernetesExternalSecret":       {},
 		"KubernetesGatewayRoute":         {},
 		"KubernetesGitOpsApplication":    {},
+		"KubernetesCrossplaneResource":   {},
 		"CidrBlock":                      {},
 		"PrefixList":                     {},
 		"SecurityGroupRule":              {},

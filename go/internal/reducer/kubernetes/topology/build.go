@@ -26,6 +26,7 @@ func FactKinds() []string {
 		cloud.KubernetesNodeFactKind,
 		cloud.KubernetesPersistentVolumeClaimFactKind,
 		cloud.KubernetesPersistentVolumeFactKind,
+		cloud.KubernetesPlatformResourceFactKind,
 		cloud.KubernetesPodTemplateFactKind,
 		cloud.KubernetesRelationshipFactKind,
 		cloud.KubernetesSecretMetadataFactKind,
@@ -76,16 +77,17 @@ type pvInfo struct{ driver, handle string }
 
 // builder accumulates one generation's decoded facts.
 type builder struct {
-	nodes         map[string]map[string]nodeRow
-	workloads     map[string]workloadRefs
-	argoApps      map[string]ArgoApplicationIdentity
-	namespaceEnvs map[nsName]string
-	ingresses     map[string]routeRefs
-	routes        map[string]routeRefs
-	targets       map[string]nsName
-	relationships []relationship
-	pvByName      map[string][]pvInfo
-	quarantined   []factdecode.QuarantinedFact
+	nodes               map[string]map[string]nodeRow
+	workloads           map[string]workloadRefs
+	argoApps            map[string]ArgoApplicationIdentity
+	crossplaneResources map[string]CrossplaneResourceIdentity
+	namespaceEnvs       map[nsName]string
+	ingresses           map[string]routeRefs
+	routes              map[string]routeRefs
+	targets             map[string]nsName
+	relationships       []relationship
+	pvByName            map[string][]pvInfo
+	quarantined         []factdecode.QuarantinedFact
 
 	// Latest-observation trackers for the facts that are not node rows;
 	// finish folds them into workloads, namespaceEnvs, and pvByName.
@@ -107,13 +109,14 @@ type relationship struct{ kind, from, to string }
 // major) fails the build.
 func Build(envelopes []facts.Envelope) (Snapshot, error) {
 	b := &builder{
-		nodes:     map[string]map[string]nodeRow{},
-		workloads: map[string]workloadRefs{},
-		argoApps:  map[string]ArgoApplicationIdentity{},
-		ingresses: map[string]routeRefs{},
-		routes:    map[string]routeRefs{},
-		targets:   map[string]nsName{},
-		pvByName:  map[string][]pvInfo{},
+		nodes:               map[string]map[string]nodeRow{},
+		workloads:           map[string]workloadRefs{},
+		argoApps:            map[string]ArgoApplicationIdentity{},
+		crossplaneResources: map[string]CrossplaneResourceIdentity{},
+		ingresses:           map[string]routeRefs{},
+		routes:              map[string]routeRefs{},
+		targets:             map[string]nsName{},
+		pvByName:            map[string][]pvInfo{},
 
 		workloadSeen:  map[string]keyedWorkload{},
 		namespaceSeen: map[nsName]keyedNamespaceEnv{},
@@ -162,6 +165,8 @@ func (b *builder) add(env facts.Envelope) error {
 		return b.addGatewayRoute(env)
 	case cloud.KubernetesGitOpsApplicationFactKind:
 		return b.addGitOpsApplication(env)
+	case cloud.KubernetesPlatformResourceFactKind:
+		return b.addPlatformResource(env)
 	case cloud.KubernetesRelationshipFactKind:
 		return b.addRelationship(env)
 	}

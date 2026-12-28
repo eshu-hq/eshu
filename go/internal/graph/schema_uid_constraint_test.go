@@ -88,12 +88,33 @@ func TestUIDUniquenessConstrainedLabelsIsTheSchemaDDLSet(t *testing.T) {
 	}
 }
 
+// pendingSDKUIDLabels lists core UID-constraint labels the pinned
+// eshu-sdk/runtimecontract release does not yet mirror. KubernetesCrossplaneResource
+// landed in core for #13461; delete its entry (and this pin) once the next
+// eshu-sdk/runtimecontract release ships it (#13478).
+var pendingSDKUIDLabels = []string{"KubernetesCrossplaneResource"}
+
 // TestUIDUniquenessConstrainedLabelsMatchesSDK pins the core DDL-derived label set to the SDK projection
-// (eshu-sdk#143 AC3) so core DDL cannot silently drift from the SDK.
+// (eshu-sdk#143 AC3) so core DDL cannot silently drift from the SDK. The
+// pendingSDKUIDLabels pin (#13461) is temporary: it fails loudly once the SDK
+// ships a pending label so the pin gets deleted instead of going stale.
 func TestUIDUniquenessConstrainedLabelsMatchesSDK(t *testing.T) {
 	t.Parallel()
 
-	if got, want := UIDUniquenessConstrainedLabels(), sdkgraph.UIDUniquenessConstrainedLabels(); !slices.Equal(got, want) {
-		t.Fatalf("UIDUniquenessConstrainedLabels() = %v, want SDK %v", got, want)
+	got := UIDUniquenessConstrainedLabels()
+	want := sdkgraph.UIDUniquenessConstrainedLabels()
+	for _, label := range pendingSDKUIDLabels {
+		if slices.Contains(want, label) {
+			t.Fatalf("SDK now ships %s; delete pendingSDKUIDLabels entry and this pin", label)
+		}
+		if !slices.Contains(got, label) {
+			t.Fatalf("UIDUniquenessConstrainedLabels() = %v, want pending label %q present", got, label)
+		}
+	}
+	expected := slices.Clone(want)
+	expected = append(expected, pendingSDKUIDLabels...)
+	slices.Sort(expected)
+	if !slices.Equal(got, expected) {
+		t.Fatalf("UIDUniquenessConstrainedLabels() = %v, want SDK+pending %v", got, expected)
 	}
 }

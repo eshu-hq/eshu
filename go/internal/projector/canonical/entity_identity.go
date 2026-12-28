@@ -9,6 +9,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/content"
 )
 
+// crossplaneFixtureExcludedLabels names the Crossplane entity labels whose
+// test-fixture and Kustomize patch rows the canonical builder must not
+// project (#13461); see crossplanepath.IsExcludedPath.
+var crossplaneFixtureExcludedLabels = map[string]struct{}{
+	"CrossplaneComposition": {},
+	"CrossplaneXRD":         {},
+}
+
 var canonicalNamePathLineEntityLabels = map[string]struct{}{
 	"Annotation":              {},
 	"ArgoCDApplication":       {},

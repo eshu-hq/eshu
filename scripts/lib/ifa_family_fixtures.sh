@@ -227,22 +227,15 @@ built_from_expected_edges="${repo_root}/go/internal/ifa/testdata/builtfrom/ifa-b
 # sibling above.
 cloud_resource_container_image_cassette="${repo_root}/testdata/cassettes/cloudresourcecontainerimage/ifa-cloud-resource-container-image-family.json"
 cloud_resource_container_image_expected_edges="${repo_root}/go/internal/ifa/testdata/cloudresourcecontainerimage/ifa-cloud-resource-container-image-family-expected-edges.json"
-# crossplane_satisfied_by (#6228 crossplane live leaf): a projection of the
-# compiled CrossplaneSatisfiedByFamilyOdu by construction
-# (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- two
-# repository facts, eleven typed file facts (one per referenced path) and
-# eleven content_entity facts (seven K8sResource candidates in the claims
-# scope, four XRDs in the platform scope). The repo/file facts are
-# load-bearing, not padding: the entities phase writes nodes with containment
-# (MATCH File first, and File hangs off Repository), so without them the
-# entity statements complete having written nothing. Two edge-producing
-# claims join (database.example.com, PostgreSQL) against the single postgresql
-# XRD, and one direct composite resource joins the cluster-scoped XRD by its
-# composite kind (#12641); four non-producer branches cover ambiguous-match,
-# zero-match, core-group and tombstone. Both git scopes own their per-scope
-# generation and carry repo_id in scope metadata (the projector keys content
-# materialization off it); the platform generation must be ACTIVE before the
-# handler's cross-scope XRD load sees its candidates.
+# crossplane_satisfied_by (#6228, #12641, #13461): projection of compiled
+# CrossplaneSatisfiedByFamilyOdu (TestDirectFamilyCassettesMatchTheirCompiledOdu)
+# -- 2 repo, 12 file, and 12 content_entity facts (7 K8sResource in claims
+# scope, 4 XRDs + 1 CrossplaneComposition in platform scope). Repo/file facts
+# are load-bearing (MATCH File hangs off Repository). Emits 2 claims->XRD
+# SATISFIED_BY, 1 direct composite->XRD SATISFIED_BY (#12641), and 1
+# Composition->XRD IMPLEMENTS (composition_composite_ref, #13461); 4
+# non-producers cover ambiguous, zero-match, core-group, and tombstone. Both
+# git scopes carry repo_id; platform gen must be ACTIVE before cross-scope read.
 crossplane_satisfied_by_cassette="${repo_root}/testdata/cassettes/crossplanesatisfiedby/ifa-crossplane-satisfied-by-family.json"
 crossplane_satisfied_by_expected_edges="${repo_root}/go/internal/ifa/testdata/crossplanesatisfiedby/ifa-crossplane-satisfied-by-family-expected-edges.json"
 # derived_from (#6228 derived_from live leaf): a projection of the compiled

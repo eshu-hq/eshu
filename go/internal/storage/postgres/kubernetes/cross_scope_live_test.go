@@ -359,3 +359,74 @@ FROM generate_series(1, 200) AS s CROSS JOIN generate_series(1, 50) AS i`, now)
 		}
 	}
 }
+
+// TestCrossScopeStoreLiveLookupByARN proves on live Postgres that
+// LookupAWSResourcesByARN (#13461) returns only active-generation,
+// non-tombstoned aws_resource facts whose exact payload ARN matches (an
+// anchor-only or resource_id-only hit does not count), across resource
+// types, and that the shipped statement probes
+// fact_records_aws_resource_target_keys_v1_idx with cloud_infra partition
+// pruning instead of scanning other fact_records partitions.
+func TestCrossScopeStoreLiveLookupByARN(t *testing.T) {
+	ctx, db := openKubernetesObjectsProofDB(t)
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	const (
+		targetARN = "arn:aws:rds:us-east-1:111111111111:db:main"
+		otherARN  = "arn:aws:s3:::other-bucket"
+	)
+	seedClusterScope(ctx, t, db, "arn:active", "arn-g2", "arn-g2", now)
+	mustExecK8sSQL(ctx, t, db, "superseded arn generation", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload)
+VALUES ('arn-g1', 'arn:active', 'sync', $1, $1, 'superseded', '{}'::jsonb)`, now)
+
+	seedAWSResourceFact(ctx, t, db, "f-arn-hit", "arn:active", "arn-g2",
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_rds_instance","resource_id":"db-main","arn":"`+targetARN+`"}`, false, now)
+	// A second active hit of a different resource type proves the read is
+	// type-agnostic.
+	seedAWSResourceFact(ctx, t, db, "f-arn-hit2", "arn:active", "arn-g2",
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_s3_bucket","resource_id":"bucket","arn":"`+otherARN+`"}`, false, now)
+	seedAWSResourceFact(ctx, t, db, "f-arn-tomb", "arn:active", "arn-g2",
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_rds_instance","resource_id":"db-main","arn":"`+targetARN+`"}`, true, now)
+	seedAWSResourceFact(ctx, t, db, "f-arn-stale-gen", "arn:active", "arn-g1",
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_rds_instance","resource_id":"db-main","arn":"`+targetARN+`"}`, false, now)
+	// The target ARN appears only as a correlation anchor here: the GIN
+	// probe reaches this row, but exact-ARN equality must reject it.
+	seedAWSResourceFact(ctx, t, db, "f-arn-anchor-only", "arn:active", "arn-g2",
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_rds_instance","resource_id":"db-other","arn":"arn:aws:rds:us-east-1:111111111111:db:other","correlation_anchors":["`+targetARN+`"]}`, false, now)
+	seedAWSResourceFact(ctx, t, db, "f-arn-miss", "arn:active", "arn-g2",
+		`{"account_id":"111111111111","region":"us-east-1","resource_type":"aws_ec2_instance","resource_id":"i-0xyz","arn":"arn:aws:ec2:us-east-1:111111111111:instance/i-0xyz"}`, false, now)
+
+	store := pgkubernetes.NewCrossScopeStore(postgres.SQLDB{DB: db})
+	got, err := store.LookupAWSResourcesByARN(ctx, []string{targetARN, otherARN, "arn:aws:rds:us-east-1:111111111111:db:absent"})
+	if err != nil {
+		t.Fatalf("LookupAWSResourcesByARN: %v", err)
+	}
+	var ids []string
+	for _, env := range got {
+		ids = append(ids, env.FactID)
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, []string{"f-arn-hit", "f-arn-hit2"}) {
+		t.Fatalf("arn lookup = %v, want [f-arn-hit f-arn-hit2]: tombstoned, stale-generation, anchor-only, and non-matching facts must not match", ids)
+	}
+
+	// Same realistic-population guard as the target-key proof: seed enough
+	// active aws_resource rows that the GIN probe, not a fact_kind btree,
+	// is the plan under test.
+	mustExecK8sSQL(ctx, t, db, "bulk arn aws_resource facts", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT 'f-arn-bulk-' || i, 'arn:active', 'arn-g2', 'aws_resource', fact_domain_family('aws_resource'), 'arn-bulk-' || i, 'aws', 'arn-bulk-' || i, $1, $1,
+       jsonb_build_object('resource_type', 'aws_ec2_instance', 'resource_id', 'i-arn-bulk-' || i,
+                          'arn', 'arn:aws:ec2:us-east-1:111111111111:instance/i-arn-bulk-' || i)
+FROM generate_series(1, 20000) AS i`, now)
+	mustExecK8sSQL(ctx, t, db, "analyze fact_records for arn plan", "ANALYZE fact_records")
+	plan := explainUses(ctx, t, db, pgkubernetes.ActiveAWSResourcesByARNSQLForTest,
+		"fact_records_aws_resource_target_keys_v1_idx", "{"+targetARN+"}")
+	if !strings.Contains(plan, "fact_records_cloud_infra") {
+		t.Errorf("arn plan does not scan the cloud_infra partition:\n%s", plan)
+	}
+	if strings.Contains(plan, "fact_records_code") || strings.Contains(plan, "fact_records_reducer_derived") {
+		t.Errorf("arn plan failed to prune non-cloud_infra partitions:\n%s", plan)
+	}
+	t.Logf("arn plan:\n%s", plan)
+}

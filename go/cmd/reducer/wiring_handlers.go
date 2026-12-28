@@ -323,6 +323,7 @@ func buildReducerCrossplaneHandlers(
 		CrossplaneSatisfiedByEdgeWriter:          graphWriters.crossplaneSatisfiedByEdge,
 		CrossplaneRedriveTargetLedger:            crossplanestore.NewCrossplaneRedriveTargetLedgerStore(database),
 		CrossplaneSatisfiedByEdgeExistenceReader: graphReader,
+		CrossplaneCompositionTargets:             crossplanestore.NewCrossplaneCompositionTargetStore(database),
 	}
 }
 

@@ -40,6 +40,9 @@ const (
 	GatewayRouteLabel = "KubernetesGatewayRoute"
 	// GitOpsApplicationLabel labels live GitOps controller application nodes.
 	GitOpsApplicationLabel = "KubernetesGitOpsApplication"
+	// CrossplaneResourceLabel labels live Crossplane platform/managed custom
+	// resource nodes (#13461).
+	CrossplaneResourceLabel = "KubernetesCrossplaneResource"
 )
 
 // nodeCommonProperties are carried by every topology node row.
@@ -76,6 +79,11 @@ var nodeLabels = map[string][]string{
 		"controller_kind", "repo_url", "source_repo_urls", "path", "target_revision",
 		"destination_server", "destination_cluster_id", "destination_namespace",
 		"tracking_id", "project", "sync_status", "health_status",
+	},
+	CrossplaneResourceLabel: {
+		"kind", "api_version", "group_version_resource", "package_ref",
+		"provider_ref_name", "credential_secret_name", "claim_ref_name",
+		"composite_ref_name", "ready_status", "synced_status",
 	},
 }
 
@@ -316,6 +324,27 @@ SET n.id = row.id,
     n.project = row.project,
     n.sync_status = row.sync_status,
     n.health_status = row.health_status`,
+	CrossplaneResourceLabel: `UNWIND $rows AS row
+MERGE (n:KubernetesCrossplaneResource {uid: row.uid})
+SET n.id = row.id,
+    n.cluster_id = row.cluster_id,
+    n.namespace = row.namespace,
+    n.name = row.name,
+    n.object_uid = row.object_uid,
+    n.source_fact_id = row.source_fact_id,
+    n.scope_id = row.scope_id,
+    n.generation_id = row.generation_id,
+    n.evidence_source = row.evidence_source,
+    n.kind = row.kind,
+    n.api_version = row.api_version,
+    n.group_version_resource = row.group_version_resource,
+    n.package_ref = row.package_ref,
+    n.provider_ref_name = row.provider_ref_name,
+    n.credential_secret_name = row.credential_secret_name,
+    n.claim_ref_name = row.claim_ref_name,
+    n.composite_ref_name = row.composite_ref_name,
+    n.ready_status = row.ready_status,
+    n.synced_status = row.synced_status`,
 }
 
 func nodeUpsertCypher(label string) string {

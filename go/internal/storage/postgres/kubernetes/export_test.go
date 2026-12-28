@@ -10,6 +10,7 @@ const (
 	PruneAbsentObjectsByWatermarkSQL = pruneAbsentObjectsByWatermarkSQL
 
 	ActiveAWSResourcesByTargetKeySQLForTest  = activeAWSResourcesByTargetKeySQL
+	ActiveAWSResourcesByARNSQLForTest        = activeAWSResourcesByARNSQL
 	ActiveDNSRecordsByNameOrAliasSQLForTest  = activeDNSRecordsByNameOrAliasSQL
 	ActiveAWSLoadBalancersByHostSQLForTest   = activeAWSLoadBalancersByHostSQL
 	ActiveGitOpsApplicationsByNameSQLForTest = activeGitOpsApplicationsByNameSQL

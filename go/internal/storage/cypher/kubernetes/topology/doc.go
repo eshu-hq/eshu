@@ -4,10 +4,11 @@
 // Package topology persists live Kubernetes topology nodes (KubernetesService,
 // KubernetesIngress, KubernetesNode, KubernetesPVC, metadata-only
 // KubernetesSecret, KubernetesExternalSecret, KubernetesGatewayRoute,
-// KubernetesGitOpsApplication) and the intra-cluster edges between them and
+// KubernetesGitOpsApplication, KubernetesCrossplaneResource) and the
+// intra-cluster edges between them and
 // KubernetesWorkload (OWNS_WORKLOAD, ROUTES_TO_SERVICE, SELECTS_POD,
 // SCHEDULED_ON, MOUNTS_PVC, USES_SECRET_REF, MATERIALIZES_SECRET) through the
-// storage/cypher Executor seam (#12231). It also writes the cross-domain and
+// storage/cypher Executor seam (#12231, #13461). It also writes the cross-domain and
 // cross-cluster bridges (BACKED_BY, EXPOSED_VIA, READS_REMOTE_SECRET,
 // DEPLOYS_FROM, SYNCS_RESOURCE, BINDS_LIVE_WORKLOAD) to CloudResource,
 // DNSRecord, Repository, KubernetesWorkload, and WorkloadInstance nodes that

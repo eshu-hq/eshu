@@ -11,14 +11,15 @@ import (
 // kubernetesTopologySchemaLabels are the #12231 live topology labels, keyed by
 // the read-index name prefix their cluster_id index uses.
 var kubernetesTopologySchemaLabels = map[string]string{
-	"KubernetesService":           "kubernetes_service",
-	"KubernetesIngress":           "kubernetes_ingress",
-	"KubernetesNode":              "kubernetes_node",
-	"KubernetesPVC":               "kubernetes_pvc",
-	"KubernetesSecret":            "kubernetes_secret",
-	"KubernetesExternalSecret":    "kubernetes_external_secret",
-	"KubernetesGatewayRoute":      "kubernetes_gateway_route",
-	"KubernetesGitOpsApplication": "kubernetes_gitops_application",
+	"KubernetesService":            "kubernetes_service",
+	"KubernetesIngress":            "kubernetes_ingress",
+	"KubernetesNode":               "kubernetes_node",
+	"KubernetesPVC":                "kubernetes_pvc",
+	"KubernetesSecret":             "kubernetes_secret",
+	"KubernetesExternalSecret":     "kubernetes_external_secret",
+	"KubernetesGatewayRoute":       "kubernetes_gateway_route",
+	"KubernetesGitOpsApplication":  "kubernetes_gitops_application",
+	"KubernetesCrossplaneResource": "kubernetes_crossplane_resource",
 }
 
 func TestSchemaStatementsContainsKubernetesTopologySchema(t *testing.T) {

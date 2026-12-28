@@ -998,6 +998,8 @@ var migrationShippedChecksums = map[string]string{
 	"555b_scanner_worker_producer_v2.sql":         "9dae0e2414d2b55a504884e698c9f0cee946da746c3b787c5c99039fb3802cbc",
 	// Generic CAS-fenced collector scope cursor table for non-Git satellite collectors.
 	"556_collector_scope_cursors.sql": "73ebad8cd0a69dfdf3f01fbea7d96c4c658e5e9514285206d5708e5b8f16a6d4",
+	// Side table indexing active CrossplaneComposition target keys per scope for cross-scope XRD redrive.
+	"557_crossplane_composition_targets.sql": "7f2ab5f33b935665aff6ff225ae71efad09a75a0a47dac409f3514f9660131e3",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

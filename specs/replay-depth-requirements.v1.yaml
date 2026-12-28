@@ -163,7 +163,8 @@ retractable_node_types:
   # jira work items and documentation documents (eshu-hq/eshu#12263)
   - DocumentationDocument
   - WorkItem
-  # live kubernetes topology nodes (eshu-hq/eshu#12231)
+  # live kubernetes topology nodes (eshu-hq/eshu#12231, #13461)
+  - KubernetesCrossplaneResource
   - KubernetesExternalSecret
   - KubernetesGatewayRoute
   - KubernetesGitOpsApplication
