@@ -8,6 +8,7 @@ package localgraph
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"unsafe"
@@ -187,15 +188,18 @@ func extractTreeSitterFile(base extractedFile, src []byte) extractedFile {
 		ext.walkSwift(root, "", "")
 	}
 
+	ext.finalizeRefs()
 	base.RawRefs = dedupRawRefs(base.RawRefs)
 	return base
 }
 
 type tsExtractor struct {
-	out    *extractedFile
-	src    []byte
-	uids   *uidAllocator
-	isTest bool
+	out               *extractedFile
+	src               []byte
+	uids              *uidAllocator
+	isTest            bool
+	pendingSuperCalls []pendingSuperCall
+	pendingCtorCalls  []pendingCtorCall
 }
 
 func (e *tsExtractor) text(n *tree_sitter.Node) string {
@@ -230,28 +234,50 @@ func tsEndLine(n *tree_sitter.Node) int {
 }
 
 func (e *tsExtractor) signature(n *tree_sitter.Node, decorators string) string {
+	dec := strings.Join(strings.Fields(decorators), " ")
+	if len(dec) > 120 {
+		dec = dec[:120]
+	}
 	raw := e.text(n)
 	if raw == "" {
-		return strings.TrimSpace(decorators)
+		return dec
 	}
 	// Trim body block so multi-line signatures stay compact and preserve parameters.
-	if e.out.Language == "python" {
+	switch e.out.Language {
+	case "python":
 		raw = trimPythonSignature(raw, n, e.src)
-	} else if idx := strings.IndexByte(raw, '{'); idx > 0 {
-		raw = raw[:idx]
+	case "ruby":
+		raw = trimRubySignature(raw, n, e.src)
+	default:
+		if idx := strings.IndexByte(raw, '{'); idx > 0 {
+			raw = raw[:idx]
+		}
 	}
 	compact := strings.Join(strings.Fields(raw), " ")
 	if len(compact) > 200 {
 		compact = compact[:200]
 	}
-	dec := strings.TrimSpace(decorators)
-	if dec != "" {
-		if len(dec) > 120 {
-			dec = dec[:120]
-		}
+	if dec != "" && !strings.HasPrefix(compact, dec) {
 		return dec + " " + compact
 	}
 	return compact
+}
+
+func trimRubySignature(raw string, n *tree_sitter.Node, src []byte) string {
+	if n != nil {
+		if params := n.ChildByFieldName("parameters"); params != nil &&
+			params.EndByte() > n.StartByte() && params.EndByte() <= uint(len(src)) {
+			return strings.TrimSpace(string(src[n.StartByte():params.EndByte()]))
+		}
+		if body := n.ChildByFieldName("body"); body != nil &&
+			body.StartByte() > n.StartByte() && body.StartByte() <= uint(len(src)) {
+			raw = string(src[n.StartByte():body.StartByte()])
+		}
+	}
+	if idx := strings.IndexAny(raw, "\r\n;"); idx > 0 {
+		raw = raw[:idx]
+	}
+	return strings.TrimSpace(raw)
 }
 
 func trimPythonSignature(raw string, n *tree_sitter.Node, src []byte) string {
@@ -275,21 +301,11 @@ func trimPythonSignature(raw string, n *tree_sitter.Node, src []byte) string {
 	return raw
 }
 
-func (e *tsExtractor) addNode(
-	n *tree_sitter.Node,
-	name, kind, receiver string,
-	exported, isTest bool,
-	decorators string,
-) string {
+func (e *tsExtractor) addNode(n *tree_sitter.Node, name, kind, receiver string, exported, isTest bool, decorators string) string {
 	return e.addNodeWithStart(n, n, name, kind, receiver, exported, isTest, decorators)
 }
 
-func (e *tsExtractor) addNodeWithStart(
-	n, startNode *tree_sitter.Node,
-	name, kind, receiver string,
-	exported, isTest bool,
-	decorators string,
-) string {
+func (e *tsExtractor) addNodeWithStart(n, startNode *tree_sitter.Node, name, kind, receiver string, exported, isTest bool, decorators string) string {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return ""
@@ -353,18 +369,19 @@ func (e *tsExtractor) addInherits(sourceUID, baseName string, line int) {
 }
 
 func (e *tsExtractor) addCall(sourceUID, receiver, qualifier, target string, line int) {
-	if sourceUID == "" {
-		return
-	}
 	target = strings.TrimSpace(target)
-	if target == "" {
-		return
-	}
-	if _, kw := lexicalKeywords[target]; kw {
+	if sourceUID == "" || target == "" {
 		return
 	}
 	qualifier = strings.TrimSpace(qualifier)
-	if qualifier == "this" || qualifier == "self" || qualifier == "Self" || qualifier == "super" {
+	if qualifier == "" && isCallKeyword(e.out.Language, target) {
+		return
+	}
+	if (qualifier == "super" && e.out.Language != "rust") || (e.out.Language == "csharp" && qualifier == "base") {
+		e.addSuperCall(sourceUID, receiver, qualifier, "", target, line)
+		return
+	}
+	if qualifier == "this" || qualifier == "self" || qualifier == "Self" {
 		qualifier = receiver
 	}
 	e.out.RawRefs = append(e.out.RawRefs, extractedRawRef{
@@ -377,12 +394,30 @@ func (e *tsExtractor) addCall(sourceUID, receiver, qualifier, target string, lin
 	})
 }
 
-func (e *tsExtractor) addReference(sourceUID, qualifier, target string, line int) {
-	if sourceUID == "" {
+func (e *tsExtractor) addSuperCall(sourceUID, receiver, origQual, baseHint, target string, line int) {
+	target = strings.TrimSpace(target)
+	if sourceUID == "" || target == "" {
 		return
 	}
+	e.pendingSuperCalls = append(e.pendingSuperCalls, pendingSuperCall{
+		sourceUID: sourceUID,
+		receiver:  strings.TrimSpace(receiver),
+		origQual:  strings.TrimSpace(origQual),
+		baseHint:  strings.TrimSpace(baseHint),
+		target:    target,
+		line:      line,
+	})
+}
+
+func (e *tsExtractor) finalizeRefs() {
+	finalizeExtractedRefs(e.out, e.pendingSuperCalls, e.pendingCtorCalls)
+	e.pendingSuperCalls = nil
+	e.pendingCtorCalls = nil
+}
+
+func (e *tsExtractor) addReference(sourceUID, qualifier, target string, line int) {
 	target = strings.TrimSpace(target)
-	if target == "" {
+	if sourceUID == "" || target == "" {
 		return
 	}
 	e.out.RawRefs = append(e.out.RawRefs, extractedRawRef{
@@ -400,15 +435,8 @@ func tsFindFirstChildByKinds(n *tree_sitter.Node, kinds ...string) *tree_sitter.
 		return nil
 	}
 	for i := uint(0); i < n.ChildCount(); i++ {
-		ch := n.Child(i)
-		if ch == nil {
-			continue
-		}
-		k := ch.Kind()
-		for _, want := range kinds {
-			if k == want {
-				return ch
-			}
+		if ch := n.Child(i); ch != nil && slices.Contains(kinds, ch.Kind()) {
+			return ch
 		}
 	}
 	return nil
@@ -419,18 +447,7 @@ func (e *tsExtractor) collectLeadingSiblingsText(n *tree_sitter.Node, kinds ...s
 		return ""
 	}
 	var parts []string
-	for prev := n.PrevNamedSibling(); prev != nil; prev = prev.PrevNamedSibling() {
-		matched := false
-		k := prev.Kind()
-		for _, want := range kinds {
-			if k == want {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			break
-		}
+	for prev := n.PrevNamedSibling(); prev != nil && slices.Contains(kinds, prev.Kind()); prev = prev.PrevNamedSibling() {
 		parts = append([]string{strings.TrimSpace(e.text(prev))}, parts...)
 	}
 	return strings.Join(parts, " ")
@@ -442,16 +459,8 @@ func (e *tsExtractor) collectChildKindsText(n *tree_sitter.Node, kinds ...string
 	}
 	var parts []string
 	for i := uint(0); i < n.ChildCount(); i++ {
-		ch := n.Child(i)
-		if ch == nil {
-			continue
-		}
-		k := ch.Kind()
-		for _, want := range kinds {
-			if k == want {
-				parts = append(parts, strings.TrimSpace(e.text(ch)))
-				break
-			}
+		if ch := n.Child(i); ch != nil && slices.Contains(kinds, ch.Kind()) {
+			parts = append(parts, strings.TrimSpace(e.text(ch)))
 		}
 	}
 	return strings.Join(parts, " ")
