@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // Reader is the graph read port Detect needs. querycontract.GraphQuery and
@@ -34,8 +35,7 @@ type Options struct {
 	PageSize int
 }
 
-// DefaultMaxExamined bounds candidates examined when Options.MaxExamined is
-// zero.
+// DefaultMaxExamined bounds candidates when Options.MaxExamined is zero.
 const DefaultMaxExamined = 1000
 
 // Report is the outcome of one detection pass.
@@ -165,21 +165,30 @@ func evaluatePage(ctx context.Context, reader Reader, candidates []Candidate) ([
 			twinIDs = append(twinIDs, twin)
 		}
 	}
-	facts := Facts{Candidates: candidates}
+	facts := Facts{
+		Candidates:            candidates,
+		Instances:             map[string][]InstanceRef{},
+		Twins:                 map[string][]string{},
+		InstanceTwins:         map[string][]InstanceTwin{},
+		Relationships:         map[string][]Relationship{},
+		InstanceRelationships: map[string][]Relationship{},
+	}
 
 	edgeRows, err := reader.Run(ctx, instanceEdgeCypher, map[string]any{"ids": ids})
 	if err != nil {
 		return nil, fmt.Errorf("read legacy workload instance edges: %w", err)
 	}
 	facts.EdgeInstances = idSet(edgeRows)
+	seenInstances := map[string]map[string]bool{}
+	appendInstanceRefs(facts.Instances, seenInstances, edgeRows)
 
 	propRows, err := reader.Run(ctx, instancePropertyCypher, map[string]any{"ids": ids})
 	if err != nil {
 		return nil, fmt.Errorf("read legacy workload instance references: %w", err)
 	}
 	facts.PropInstances = idSet(propRows)
+	appendInstanceRefs(facts.Instances, seenInstances, propRows)
 
-	facts.Twins = map[string][]string{}
 	if len(twinIDs) > 0 {
 		twinRows, err := reader.Run(ctx, twinCypher, map[string]any{"twin_ids": twinIDs})
 		if err != nil {
@@ -191,11 +200,45 @@ func evaluatePage(ctx context.Context, reader Reader, candidates []Candidate) ([
 		}
 	}
 
+	instanceIDs, twinInstanceIDs := collectEligibleInstanceLookups(candidates, facts)
+	if len(twinInstanceIDs) > 0 {
+		instTwinRows, err := reader.Run(ctx, twinInstanceCypher, map[string]any{"twin_instance_ids": twinInstanceIDs})
+		if err != nil {
+			return nil, fmt.Errorf("read legacy workload instance twins: %w", err)
+		}
+		for _, row := range instTwinRows {
+			id := stringVal(row, "id")
+			if id == "" {
+				continue
+			}
+			facts.InstanceTwins[id] = append(facts.InstanceTwins[id], InstanceTwin{
+				ID:         id,
+				WorkloadID: stringVal(row, "workload_id"),
+				RepoID:     stringVal(row, "repo_id"),
+			})
+		}
+	}
+	if len(instanceIDs) > 0 {
+		instRelRows, err := reader.Run(ctx, instanceRelationshipsCypher, map[string]any{"instance_ids": instanceIDs})
+		if err != nil {
+			return nil, fmt.Errorf("read legacy workload instance relationships: %w", err)
+		}
+		for _, row := range instRelRows {
+			id := stringVal(row, "id")
+			outgoing, _ := row["outgoing"].(bool)
+			facts.InstanceRelationships[id] = append(facts.InstanceRelationships[id], Relationship{
+				Type:        stringVal(row, "type"),
+				Outgoing:    outgoing,
+				OtherID:     stringVal(row, "other_id"),
+				OtherLabels: stringSlice(row["other_labels"]),
+			})
+		}
+	}
+
 	relRows, err := reader.Run(ctx, relationshipsCypher, map[string]any{"ids": ids})
 	if err != nil {
 		return nil, fmt.Errorf("read legacy workload relationships: %w", err)
 	}
-	facts.Relationships = map[string][]Relationship{}
 	for _, row := range relRows {
 		id := stringVal(row, "id")
 		outgoing, _ := row["outgoing"].(bool)
@@ -207,6 +250,82 @@ func evaluatePage(ctx context.Context, reader Reader, candidates []Candidate) ([
 		})
 	}
 	return Evaluate(facts), nil
+}
+
+// appendInstanceRefs merges instance rows into instances[workloadID],
+// deduplicated by instance_id. A row with an empty instance_id (for example a
+// stub graph or a malformed node) is preserved once per candidate so Evaluate
+// fails closed to BlockedHasInstances.
+func appendInstanceRefs(instances map[string][]InstanceRef, seen map[string]map[string]bool, rows []map[string]any) {
+	for _, row := range rows {
+		wID := stringVal(row, "id")
+		if wID == "" {
+			continue
+		}
+		instID := stringVal(row, "instance_id")
+		if seen[wID] == nil {
+			seen[wID] = map[string]bool{}
+		}
+		if seen[wID][instID] {
+			continue
+		}
+		seen[wID][instID] = true
+		hasGen, _ := row["instance_has_generation"].(bool)
+		instances[wID] = append(instances[wID], InstanceRef{
+			ID:            instID,
+			Name:          stringVal(row, "instance_name"),
+			RepoID:        stringVal(row, "instance_repo_id"),
+			Environment:   stringVal(row, "instance_environment"),
+			WorkloadID:    stringVal(row, "instance_workload_id"),
+			HasGeneration: hasGen,
+		})
+	}
+}
+
+// collectEligibleInstanceLookups gathers deduplicated instance ids and
+// expected canonical twin instance ids only for candidates that already have
+// a verified scoped Workload twin in facts.Twins and whose referencing
+// instances are ALL locally eligible (all-or-nothing per candidate: if any
+// referencing instance is locally ineligible or an unverified stub row,
+// Evaluate is already guaranteed to return BlockedHasInstances).
+func collectEligibleInstanceLookups(candidates []Candidate, facts Facts) (instanceIDs, twinInstanceIDs []string) {
+	seenInst := map[string]bool{}
+	seenTwin := map[string]bool{}
+	for _, c := range candidates {
+		twinID := TwinID(c.RepoID, c.Name)
+		if twinID == "" || !slices.Contains(facts.Twins[twinID], strings.TrimSpace(c.RepoID)) {
+			continue
+		}
+		refs := facts.Instances[c.ID]
+		if len(refs) == 0 {
+			continue
+		}
+		candidateCIIDs := make([]string, 0, len(refs))
+		allLocallyEligible := true
+		for _, inst := range refs {
+			ciID, ok := instanceLocallyEligible(c, inst)
+			if !ok {
+				allLocallyEligible = false
+				break
+			}
+			candidateCIIDs = append(candidateCIIDs, ciID)
+		}
+		if !allLocallyEligible {
+			continue
+		}
+		for idx, inst := range refs {
+			ciID := candidateCIIDs[idx]
+			if !seenInst[inst.ID] {
+				seenInst[inst.ID] = true
+				instanceIDs = append(instanceIDs, inst.ID)
+			}
+			if !seenTwin[ciID] {
+				seenTwin[ciID] = true
+				twinInstanceIDs = append(twinInstanceIDs, ciID)
+			}
+		}
+	}
+	return instanceIDs, twinInstanceIDs
 }
 
 func candidatesFromRows(rows []map[string]any) []Candidate {

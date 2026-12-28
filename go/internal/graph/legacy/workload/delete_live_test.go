@@ -126,7 +126,7 @@ func TestLiveDeleteNeo4jIsTheGate(t *testing.T) {
 func TestLiveDeleteNeo4jPlanSeeksTheIDConstraint(t *testing.T) {
 	db := openLiveDB(t)
 	ctx := context.Background()
-	applyProductionSchema(t, db, "workload_id", "repository_id", "workload_instance_workload_id")
+	applyProductionSchema(t, db, "workload_id", "repository_id", "workload_instance_id", "workload_instance_workload_id")
 	session := db.driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeWrite, DatabaseName: db.database})
 	defer func() { _ = session.Close(ctx) }()
 	// PROFILE the real statement (EXPLAIN through the driver drops the outer
@@ -354,12 +354,16 @@ func TestLiveDeleteNeo4jRemovesPaddedLeftovers(t *testing.T) {
 // removed: the same MATCH and retirement clauses, run as a read.
 func gateReadForm(t *testing.T) string {
 	t.Helper()
-	const lock = "SET w.__eshu_retire_lock = true\nREMOVE w.__eshu_retire_lock\n"
+	const wLock = "SET w.__eshu_retire_lock = true\nREMOVE w.__eshu_retire_lock\n"
+	const iLock = "FOREACH (x IN insts | SET x.__eshu_retire_lock = true REMOVE x.__eshu_retire_lock)\n"
+	const del = "FOREACH (x IN insts | DETACH DELETE x)\nDETACH DELETE w"
 	stmt := legacyworkload.DeleteNeo4jCypher
-	if !strings.Contains(stmt, lock) || !strings.HasSuffix(stmt, "DETACH DELETE w") {
-		t.Fatal("DeleteNeo4jCypher no longer has the lock markers or no longer ends with DETACH DELETE w; update gateReadForm")
+	if !strings.Contains(stmt, wLock) || !strings.Contains(stmt, iLock) || !strings.HasSuffix(stmt, del) {
+		t.Fatal("DeleteNeo4jCypher no longer has the expected lock markers or delete suffix; update gateReadForm")
 	}
-	return strings.TrimSuffix(strings.Replace(stmt, lock, "", 1), "DETACH DELETE w") + "RETURN w.id AS id"
+	stmt = strings.Replace(stmt, wLock, "", 1)
+	stmt = strings.Replace(stmt, iLock, "", 1)
+	return strings.TrimSuffix(stmt, del) + "RETURN w.id AS id"
 }
 
 // applyProductionSchema applies the named production Neo4j schema statements
