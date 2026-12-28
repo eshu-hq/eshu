@@ -245,7 +245,7 @@ func discoverStructuredTerraformEvidence(
 		if !helperDerived && !looksLikeRemoteModuleSource(source) {
 			continue
 		}
-		evidence = append(evidence, matchCatalog(
+		evidence = append(evidence, matchTerraformModuleSource(
 			sourceRepoID,
 			source,
 			filePath,
@@ -285,7 +285,7 @@ func discoverStructuredTerraformEvidence(
 		if !helperDerived && !looksLikeRemoteModuleSource(configPath) {
 			continue
 		}
-		evidence = append(evidence, matchCatalog(
+		evidence = append(evidence, matchTerraformModuleSource(
 			sourceRepoID,
 			configPath,
 			filePath,
@@ -339,7 +339,7 @@ func discoverTerraformModuleSourceEvidence(
 
 	for _, candidate := range extractRemoteTerraformModuleSources(filePath, content) {
 		extra := mergeCommitSHA(map[string]any{"source_ref": candidate}, commitSHA)
-		evidence = append(evidence, matchCatalog(
+		evidence = append(evidence, matchTerraformModuleSource(
 			sourceRepoID,
 			candidate,
 			filePath,
@@ -371,7 +371,7 @@ func discoverTerragruntDependencyConfigPathEvidence(
 		if !looksLikeRemoteModuleSource(configPath) {
 			continue
 		}
-		evidence = append(evidence, matchCatalog(
+		evidence = append(evidence, matchTerraformModuleSource(
 			sourceRepoID,
 			configPath,
 			filePath,
@@ -458,8 +458,17 @@ func looksLikeRemoteModuleSource(source string) bool {
 	if lower == "" {
 		return false
 	}
+	if hasUnresolvedTerraformPlaceholder(lower) {
+		return false
+	}
 	if strings.HasPrefix(lower, "tfr:///") {
 		return false
+	}
+	if isSameRepoTerraformPath(lower) {
+		return false
+	}
+	if isRemoteGitTerraformModuleSource(lower) {
+		return true
 	}
 	if isPrivateTerraformRegistryModuleSource(lower) {
 		return true
@@ -467,13 +476,5 @@ func looksLikeRemoteModuleSource(source string) bool {
 	if terraformRegistrySourcePattern.MatchString(lower) {
 		return false
 	}
-	if strings.HasPrefix(lower, "./") || strings.HasPrefix(lower, "../") || strings.HasPrefix(lower, "/") {
-		return true
-	}
-	return strings.Contains(lower, "github.com") ||
-		strings.Contains(lower, "git::") ||
-		strings.HasPrefix(lower, "git@") ||
-		strings.HasPrefix(lower, "ssh://") ||
-		strings.HasPrefix(lower, "https://") ||
-		strings.HasPrefix(lower, "http://")
+	return isParentRelativeTerraformPath(lower)
 }

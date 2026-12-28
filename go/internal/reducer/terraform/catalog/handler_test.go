@@ -445,3 +445,150 @@ func TestHandlerMalformedStateProviderBindingReturnsFactDecodeError(t *testing.T
 		})
 	}
 }
+
+func TestExtractModulesExcludesFixturePathsAndUnresolvedInterpolations(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			FactID:   "f-examples-root",
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-mod",
+				"relative_path": "examples/complete/main.tf",
+				"parsed_file_data": map[string]any{
+					"terraform_modules": []any{
+						map[string]any{
+							"name":        "doc_placeholder",
+							"source":      "git::https://github.com/your-org/tf-modules.git//vpc?ref=v1.0.0",
+							"line_number": 5,
+						},
+					},
+				},
+			},
+		},
+		{
+			FactID:   "f-examples-nested",
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-mod",
+				"relative_path": "modules/vpc/examples/basic/main.tf",
+				"parsed_file_data": map[string]any{
+					"terraform_modules": []any{
+						map[string]any{
+							"name":        "nested_example",
+							"source":      "../../",
+							"line_number": 3,
+						},
+					},
+				},
+			},
+		},
+		{
+			FactID:   "f-example-singular",
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-mod",
+				"relative_path": "example/main.tf",
+				"parsed_file_data": map[string]any{
+					"terraform_modules": []any{
+						map[string]any{
+							"name":        "singular_example",
+							"source":      "terraform-aws-modules/vpc/aws",
+							"line_number": 4,
+						},
+					},
+				},
+			},
+		},
+		{
+			FactID:   "f-testdata",
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-mod",
+				"relative_path": "testdata/vpc/main.tf",
+				"parsed_file_data": map[string]any{
+					"terraform_modules": []any{
+						map[string]any{
+							"name":        "testdata_mod",
+							"source":      "terraform-aws-modules/vpc/aws",
+							"line_number": 7,
+						},
+					},
+				},
+			},
+		},
+		{
+			FactID:   "f-fixtures",
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-mod",
+				"relative_path": "modules/iam/fixtures/main.tf",
+				"parsed_file_data": map[string]any{
+					"terraform_modules": []any{
+						map[string]any{
+							"name":        "fixture_mod",
+							"source":      "terraform-aws-modules/iam/aws",
+							"line_number": 9,
+						},
+					},
+				},
+			},
+		},
+		{
+			FactID:   "f-prod-with-interpolation-and-real",
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-mod",
+				"relative_path": "envs/test/main.tf",
+				"parsed_file_data": map[string]any{
+					"terraform_modules": []any{
+						map[string]any{
+							"name":        "iam_wrapper",
+							"source":      "${feature.terraform_aws_iam_module.value}//wrappers/iam-role",
+							"line_number": 10,
+						},
+						map[string]any{
+							"name":        "real_vpc",
+							"source":      "terraform-aws-modules/vpc/aws",
+							"version":     "5.5.0",
+							"line_number": 20,
+						},
+					},
+				},
+			},
+		},
+		{
+			FactID:   "f-examples-prefix-not-banned",
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-mod",
+				"relative_path": "examples-service/main.tf",
+				"parsed_file_data": map[string]any{
+					"terraform_modules": []any{
+						map[string]any{
+							"name":        "service_mod",
+							"source":      "git::https://github.com/acme/tf-modules.git//vpc?ref=v1.2.3",
+							"line_number": 12,
+						},
+					},
+				},
+			},
+		},
+	}
+
+	_, modules, err := ExtractFromEnvelopes("git:repo-mod", "gen-1", "", envelopes)
+	if err != nil {
+		t.Fatalf("ExtractFromEnvelopes() error = %v", err)
+	}
+	if len(modules) != 2 {
+		t.Fatalf("len(modules) = %d, want 2 (real_vpc + service_mod); got %+v", len(modules), modules)
+	}
+	gotNames := map[string]bool{}
+	for _, m := range modules {
+		gotNames[m.ModuleName] = true
+	}
+	if !gotNames["real_vpc"] || !gotNames["service_mod"] {
+		t.Fatalf("got module names %v, want real_vpc and service_mod", gotNames)
+	}
+}

@@ -299,29 +299,42 @@ func ProviderLocalName(rawName, normalizedSource string) string {
 // ClassifyModuleSource classifies a Terraform/Terragrunt module source into
 // registry, git, or local, returns its canonical normalized_source, and
 // extracts any ?ref=<value> pin on git URLs or ?version=<value> pin on
-// registry / Terragrunt tfr:/// sources.
+// registry / Terragrunt tfr:/// sources. Unresolved template or interpolation
+// expressions in the source path itself are rejected with empty results.
 func ClassifyModuleSource(raw string) (normalized string, sourceKind string, versionRef string) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return "", "", ""
 	}
-	if isLocalModuleSource(trimmed) {
+	if remainder, ok := localModuleSourceRemainder(trimmed); ok {
+		if placeholderPattern.MatchString(remainder) {
+			return "", "", ""
+		}
 		return normalizeLocalModuleSource(trimmed), terraformcatalog.ModuleSourceKindLocal, ""
 	}
 	if isGitModuleSource(trimmed) {
 		norm, ref := normalizeGitModuleSource(trimmed)
+		if norm == "" || placeholderPattern.MatchString(norm) {
+			return "", "", ""
+		}
 		return norm, terraformcatalog.ModuleSourceKindGit, ref
 	}
 	if isRegistryModuleSource(trimmed) {
 		norm, ver := normalizeRegistryModuleSource(trimmed)
+		if norm == "" || placeholderPattern.MatchString(norm) {
+			return "", "", ""
+		}
 		return norm, terraformcatalog.ModuleSourceKindRegistry, ver
+	}
+	if placeholderPattern.MatchString(trimmed) {
+		return "", "", ""
 	}
 	return trimmed, terraformcatalog.ModuleSourceKindLocal, ""
 }
 
-func isLocalModuleSource(s string) bool {
+func localModuleSourceRemainder(s string) (string, bool) {
 	if strings.HasPrefix(s, "./") || strings.HasPrefix(s, "../") || strings.HasPrefix(s, "/") {
-		return true
+		return s, true
 	}
 	for _, helper := range []string{
 		"${path.module}",
@@ -332,10 +345,10 @@ func isLocalModuleSource(s string) bool {
 		"${path_relative_to_include()}",
 	} {
 		if strings.HasPrefix(s, helper) {
-			return true
+			return s[len(helper):], true
 		}
 	}
-	return false
+	return "", false
 }
 
 func normalizeLocalModuleSource(s string) string {

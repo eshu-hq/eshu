@@ -114,6 +114,17 @@ func TestClassifyModuleSource(t *testing.T) {
 		{"./modules/network/", "./modules/network", terraformcatalog.ModuleSourceKindLocal, ""},
 		{"../shared/vpc", "../shared/vpc", terraformcatalog.ModuleSourceKindLocal, ""},
 		{"${get_repo_root()}/modules/vpc", "${get_repo_root()}/modules/vpc", terraformcatalog.ModuleSourceKindLocal, ""},
+		{"git::git@github.com:org/tf-modules.git//wrapper?ref=${feature.version.value}", "github.com/org/tf-modules//wrapper", terraformcatalog.ModuleSourceKindGit, "${feature.version.value}"},
+		// Unresolved interpolations in module source paths must be rejected (never classified as local).
+		{"${feature.terraform_aws_iam_module.value}//wrappers/iam-role", "", "", ""},
+		{"${var.module_source}", "", "", ""},
+		{"./modules/${var.env}", "", "", ""},
+		{"../shared/${local.module_name}", "", "", ""},
+		{"${get_repo_root()}/modules/${var.name}", "", "", ""},
+		{"git::https://github.com/${var.org}/tf-modules.git?ref=v1.0.0", "", "", ""},
+		{"tfr:///${var.module}/aws?version=1.0.0", "", "", ""},
+		{"{{ .ModuleSource }}", "", "", ""},
+		{"$MODULE_SOURCE", "", "", ""},
 	}
 
 	for _, tc := range cases {
