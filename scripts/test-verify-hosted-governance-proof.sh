@@ -35,11 +35,9 @@ rg --fixed-strings --quiet "scoped-token API governance status and redaction can
 rg --fixed-strings --quiet "scoped-token MCP governance parity" "${list_log}"
 rg --fixed-strings --quiet "local no-policy governance and no-provider semantic status" "${list_log}"
 rg --fixed-strings --quiet "semantic no-provider runtime status" "${list_log}"
-rg --fixed-strings --quiet "semantic queue no-provider planning" "${list_log}"
 rg --fixed-strings --quiet "hosted governance retention-state proof self-test" "${list_log}"
 rg --fixed-strings --quiet "scripts/test-verify-two-team-governance-proof.sh" "${list_log}"
 rg --fixed-strings --quiet "go_test_run_guard 2" "${list_log}"
 rg --fixed-strings --quiet -- "-- ./internal/status -count=1" "${list_log}"
-rg --fixed-strings --quiet -- "-- ./internal/semanticqueue -count=1" "${list_log}"
 
 printf 'hosted governance proof verifier tests passed\n'

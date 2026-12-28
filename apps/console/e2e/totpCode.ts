@@ -4,12 +4,11 @@
 // /api/v0/auth/local/mfa/totp/confirm and POST /api/v0/auth/local/login).
 // There is no TOTP generator anywhere else in this harness, and the task
 // forbids a new npm dependency, so this reimplements the RFC 4226/6238 math
-// with node:crypto's HMAC only — deliberately mirroring
-// go/internal/totp/totp.go's hotp() byte-for-byte (HMAC-SHA1, RFC 4226 §5.3
-// dynamic truncation) and go/internal/query/local/totp.go's
-// base32.StdEncoding.WithPadding(base32.NoPadding) secret encoding, so this
-// client-side code computes the exact same code the server's
-// go/internal/totp.Verify would accept for the same secret/time/step/digits.
+// with node:crypto's HMAC only — implementing RFC 4226 §5.2 HOTP
+// (HMAC-SHA1, RFC 4226 §5.3 dynamic truncation) over the RFC 6238 §4.2
+// time-step counter, with RFC 4648 §6 base32 secret encoding (padding
+// stripped), so this client-side code computes the exact same code a
+// conforming RFC 6238 verifier accepts for the same secret/time/step/digits.
 import { createHmac } from "node:crypto";
 
 const base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -42,8 +41,8 @@ export function decodeBase32(input: string): Buffer {
 // secret at unixTimeSeconds: RFC 4226 §5.2 HOTP over the RFC 6238 §4.2
 // time-step counter floor(unixTimeSeconds / periodSeconds), then RFC 4226
 // §5.3 dynamic truncation over the low 4 bits of the last HMAC byte.
-// digits/periodSeconds default to the server's own DefaultDigits (6) /
-// DefaultStep (30s) — see go/internal/totp/totp.go.
+// digits/periodSeconds default to 6 digits / a 30s time step, the
+// values RFC 6238 §5.1-§5.2 use throughout its test vectors.
 export function generateTotpCode(
   secretBase32: string,
   unixTimeSeconds: number,

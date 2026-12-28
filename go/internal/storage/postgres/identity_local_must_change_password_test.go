@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"testing"
 )
@@ -85,28 +84,5 @@ func TestBootstrapLocalIdentityGeneratedModeClearsMustChangePassword(t *testing.
 	}
 	if got := credentialExec.args[6]; got != false {
 		t.Fatalf("credential insert must_change_password arg = %v, want false", got)
-	}
-}
-
-// mustChangePasswordAuthCredentialRow returns the
-// selectLocalIdentityCredentialQuery row shape for an admin credential
-// flagged must_change_password=true, mirroring the env-seeded bootstrap
-// admin's shape (always has an MFA recovery-code factor).
-func mustChangePasswordAuthCredentialRow(t *testing.T, password string) []any {
-	t.Helper()
-	return []any{
-		"user_owner",
-		"tenant_local",
-		"workspace_local",
-		"sha256:owner-subject",
-		mustBcryptHash(t, password),
-		"active",
-		sql.NullTime{},
-		sql.NullTime{},
-		int64(0),
-		true, // has_admin_role
-		true, // has_active_mfa
-		"sha256:policy",
-		true, // must_change_password
 	}
 }

@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
 func TestAcceptLocalIdentityInvitationRequiresActiveInvite(t *testing.T) {
@@ -87,30 +85,6 @@ func completeBootstrapRecord() LocalIdentityBootstrapRecord {
 		PolicyRevisionHash:     "sha256:policy",
 		CreatedAt:              now,
 	}
-}
-
-func localIdentityAuthDB(t *testing.T, password string, row []any) *fakeExecQueryer {
-	t.Helper()
-	if row[4] == "" {
-		row[4] = mustBcryptHash(t, password)
-	}
-	// Non-admin logins resolve role IDs and then permission grants after the
-	// credential select. Admin logins short-circuit before those queries, so the
-	// trailing empty responses are simply unused for the admin case.
-	return &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{row}},
-		{rows: [][]any{}},
-		{rows: [][]any{}},
-	}}
-}
-
-func mustBcryptHash(t *testing.T, password string) string {
-	t.Helper()
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
-	if err != nil {
-		t.Fatalf("GenerateFromPassword() error = %v", err)
-	}
-	return string(hash)
 }
 
 func fakeQueriesContain(queries []fakeQueryCall, want string) bool {

@@ -146,51 +146,6 @@ func (s *IdentitySubjectStore) AcceptLocalIdentityInvitation(
 	return nil
 }
 
-// resolveLocalIdentityRoles returns the active membership role IDs for one local
-// user within a tenant/workspace as of the given time.
-func (s *IdentitySubjectStore) resolveLocalIdentityRoles(
-	ctx context.Context,
-	tenantID string,
-	workspaceID string,
-	userID string,
-	asOf time.Time,
-) ([]string, error) {
-	tenantID = strings.TrimSpace(tenantID)
-	workspaceID = strings.TrimSpace(workspaceID)
-	userID = strings.TrimSpace(userID)
-	if tenantID == "" || workspaceID == "" || userID == "" {
-		return nil, nil
-	}
-	if asOf.IsZero() {
-		asOf = time.Now()
-	}
-	rows, err := s.database.QueryContext(
-		ctx,
-		resolveLocalIdentityRolesQuery,
-		tenantID,
-		workspaceID,
-		userID,
-		asOf.UTC(),
-		maxOIDCGrantLimit,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("resolve local identity roles: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	roles := make([]string, 0)
-	for rows.Next() {
-		var roleID string
-		if err := rows.Scan(&roleID); err != nil {
-			return nil, fmt.Errorf("resolve local identity roles: %w", err)
-		}
-		roles = append(roles, roleID)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("resolve local identity roles: %w", err)
-	}
-	return cleanBrowserSessionStrings(roles), nil
-}
-
 // ResolveLocalIdentityBreakGlass returns an auth context only for a live,
 // operator-enabled, unconsumed break-glass window.
 func (s *IdentitySubjectStore) ResolveLocalIdentityBreakGlass(

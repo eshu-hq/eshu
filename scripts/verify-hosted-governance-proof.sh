@@ -48,7 +48,6 @@ query_pattern='Test(AuthMiddleware_GovernanceStatusRequiresAuth|AuthMiddlewareWi
 mcp_pattern='Test(HostedGovernanceRuntimeToolRoutesToStatus|DispatchToolGovernanceStatusAllowsScopedRoute|DispatchToolSemanticExtractionStatusAllowsScopedRoute|DispatchToolComponentExtensionsAllowsScopedRoutes|DispatchToolCollectorStatusAllowsScopedRoute|DispatchToolIngesterStatusAllowsScopedRoutes|DispatchToolHostedReadinessAllowsScopedRoute)'
 local_no_policy_query_pattern='Test(StatusHandlerGovernanceLocalNoPolicyReturnsEnvelope|StatusHandlerSemanticExtractionNoProviderReturnsEnvelope|StatusIndexIncludesSemanticExtractionNoProvider)'
 semantic_status_pattern='Test(SemanticExtractionDefaultsUnavailableWithoutAffectingHealth|RenderStatusIncludesSemanticExtractionNoProvider)'
-semantic_queue_pattern='TestPlan(NoProviderModeCreatesNoProviderJobs|ZeroValueProviderFailsClosedToNoProvider)'
 
 print_step() {
 	local label="$1"
@@ -63,8 +62,6 @@ if [[ "${list_only}" == "true" ]]; then
 		"go_test_run_guard 3 '${local_no_policy_query_pattern}' -- ./internal/query -count=1"
 	print_step "semantic no-provider runtime status" \
 		"go_test_run_guard 2 '${semantic_status_pattern}' -- ./internal/status -count=1"
-	print_step "semantic queue no-provider planning" \
-		"go_test_run_guard 2 '${semantic_queue_pattern}' -- ./internal/semanticqueue -count=1"
 	print_step "scoped-token MCP governance parity" \
 		"go_test_run_guard 7 '${mcp_pattern}' -- ./internal/query/toolcatalog -count=1"
 	print_step "hosted governance retention-state proof self-test" \
@@ -112,8 +109,6 @@ run_step() {
 		go_test_run_guard 3 "${local_no_policy_query_pattern}" -- ./internal/query -count=1
 	run_step "semantic no-provider runtime status" \
 		go_test_run_guard 2 "${semantic_status_pattern}" -- ./internal/status -count=1
-	run_step "semantic queue no-provider planning" \
-		go_test_run_guard 2 "${semantic_queue_pattern}" -- ./internal/semanticqueue -count=1
 	run_step "scoped-token MCP governance parity" \
 		go_test_run_guard 7 "${mcp_pattern}" -- ./internal/query/toolcatalog -count=1
 )

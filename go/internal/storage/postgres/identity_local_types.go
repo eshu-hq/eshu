@@ -9,9 +9,7 @@ import (
 )
 
 const (
-	defaultLocalIdentityLockoutThreshold = 5
-	defaultLocalIdentityLockoutWindow    = 15 * time.Minute
-	localIdentityOwnerRoleID             = "owner"
+	localIdentityOwnerRoleID = "owner"
 )
 
 // Local identity sentinel errors keep handler mapping stable without exposing
