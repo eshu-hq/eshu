@@ -3,8 +3,7 @@
 The catalog-sweep harness moved out of this repository with the frontend and
 Auth/MCP E2E extraction. It now lives in
 [eshu-e2e](https://github.com/eshu-hq/eshu-e2e), alongside the rest of the
-MCP-identity end-to-end suites, and runs against the
-`docker-compose.e2e.yaml` stack in
+MCP-identity end-to-end suites, and runs against the E2E Compose stack in
 [eshu-deploy](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md#mcp-identity-auth-e2e-stack).
 
 Issue #5167 asks that every MCP tool succeeds with a personal token whose role

@@ -90,7 +90,7 @@ that workflow. Automation workflows are explicitly outside the gate registry.
 | `docker-publish.yml` | Tag/dispatch image publication, moving-tag promotion, SBOM/attestation, and manual CI service image mirrors | Write-scoped publication workflow (`push` tags + `workflow_dispatch` only); PR builds moved to `docker-publish-pr.yml` (#12576). |
 | `e2e-tests.yml` | Blocking Docker end-to-end smoke (Neo4j only; NornicDB cell disabled 2026-11-05) | Distinct runtime integration proof; retain. |
 | `factschema-diff.yml` | Blocking fact schema compatibility | Distinct compatibility boundary; retain. |
-| `frontend.yml` | Removed with the frontend extraction to `eshu-website`/`eshu-console`; frontend gates now run in those repositories. | No core lane remains. |
+| frontend workflow (removed with the frontend extraction to `eshu-website`/`eshu-console`) | Frontend gates now run in `eshu-website` and `eshu-console`. | No core lane remains. |
 | `golden-corpus-gate.yml` | Blocking mirror/Neo4j/Neo4j-only differential (NornicDB corpus cell and capture legs disabled 2026-11-05) | Preserve semantic proof; parallel captures and selected queue payload in this change. |
 | `ifa-determinism-gate.yml` | Blocking determinism/dead-letter/fault matrices on Neo4j (owner order 2026-11-05; NornicDB variant removed); advisory mirror and Neo4j-wiring guard | Distinct recovery invariants; retain selected proof. |
 | `live-backend-tests.yml` | Blocking live Neo4j shards 2/4 to 4/4 and mirrors (NornicDB shard 1/4 disabled 2026-11-05) | Preserve live integration contracts. |
