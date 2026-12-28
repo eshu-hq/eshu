@@ -25,7 +25,7 @@ uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
 `.github/workflows/deploy-root-docs.yml` runs `mkdocs build --strict --clean` on
 pushes to `main` touching `docs/**` (and on manual `workflow_dispatch`). Its
 opt-in `deploy-cloudflare-pages` job publishes the built docs/site directory to the Cloudflare
-Pages project `eshu-docs` via `cloudflare/wrangler-action@v3` when enabled:
+Pages project `eshu-docs` via `cloudflare/wrangler-action@v4` when enabled:
 
 | GitHub setting | Kind | Purpose |
 | --- | --- | --- |

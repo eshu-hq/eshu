@@ -4,7 +4,6 @@
 # eshu-collector-git). Active docs, package docs, and CI specs were updated
 # directly; only immutable fixtures, generated ledgers, synthetic gate test
 # vectors, and historical provenance comments remain listed here.
-apps/console/src/api/operationsBoard.ts:go/internal/collector/repo/git/source_processing.go
 go/internal/capabilitycatalog/data/surface-inventory.generated.json:go/internal/collector/repo/git/documentation_facts_test.go
 go/internal/cigates/prplan_test.go:go/internal/parser/rust/README.md
 go/internal/cigates/stacked_base_plan_test.go:go/internal/collector/repo/git/fact_builder.go

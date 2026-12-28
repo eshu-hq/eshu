@@ -419,7 +419,7 @@ through it, so every surface returns the same answer.
 
 Read [How Eshu works](docs/public/concepts/how-it-works.md),
 [Architecture](docs/public/architecture.md) (including what runs where), and
-[REPOSITORIES.md](REPOSITORIES.md) for one line on each of the 34 product
+[REPOSITORIES.md](REPOSITORIES.md) for one line on each of the 37 product
 repositories.
 
 ## Documentation

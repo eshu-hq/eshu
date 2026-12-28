@@ -16,7 +16,7 @@ if ! rg -q 'image=.*ESHU_LIVE_POSTGRES_IMAGE' scripts/ci/live-postgres-standby-f
 fi
 # Check the actual workflow environment, including callers outside the five
 # direct Compose workflows. A correct helper is insufficient if CI omits pins.
-for workflow in e2e-tests frontend test golden-corpus-gate ifa-determinism-gate live-backend-tests; do
+for workflow in e2e-tests test golden-corpus-gate ifa-determinism-gate live-backend-tests; do
   for variable in POSTGRES_IMAGE NEO4J_IMAGE ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
     expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci-images.v1.json)"
     actual="$(yq -r ".env.${variable} // \"\"" ".github/workflows/${workflow}.yml")"
@@ -44,16 +44,16 @@ if [[ "$(yq -r '.env.CI_BUILDKIT_IMAGE // ""' .github/workflows/docker-publish.y
   echo 'FAIL: Docker publication has no canonical BuildKit mirror' >&2
   failures=$((failures + 1))
 fi
-# Six Buildx setups: main image, tag-promotion, reproducibility,
-# satellites-proof, mock images, and console image. Every one must pin the
+# Five Buildx setups: main image, tag-promotion, reproducibility,
+# satellites-proof, and mock images. Every one must pin the
 # canonical mirror image; the count pins against a silent extra setup.
 builders="$(yq -o=json '.jobs' .github/workflows/docker-publish.yml | jq '[.[] | .steps[]? | select((.uses // "") | startswith("docker/setup-buildx-action@"))]')"
-if ! jq -e 'length == 6 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${builders}" >/dev/null; then
+if ! jq -e 'length == 5 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${builders}" >/dev/null; then
   echo 'FAIL: a Buildx setup still uses an implicit image' >&2
   failures=$((failures + 1))
 fi
-# PR build workflow mirrors the same canonical image pins and pins all five
-# Buildx setups (satellites-proof, main image, mock images, console, repro).
+# PR build workflow mirrors the same canonical image pins and pins all four
+# Buildx setups (satellites-proof, main image, mock images, repro).
 for variable in CI_BUILDKIT_IMAGE ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
   expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci-images.v1.json)"
   actual="$(yq -r ".env.${variable} // \"\"" .github/workflows/docker-publish-pr.yml)"
@@ -63,7 +63,7 @@ for variable in CI_BUILDKIT_IMAGE ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE;
   fi
 done
 pr_builders="$(yq -o=json '.jobs' .github/workflows/docker-publish-pr.yml | jq '[.[] | .steps[]? | select((.uses // "") | startswith("docker/setup-buildx-action@"))]')"
-if ! jq -e 'length == 5 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${pr_builders}" >/dev/null; then
+if ! jq -e 'length == 4 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${pr_builders}" >/dev/null; then
   echo 'FAIL: a PR Buildx setup still uses an implicit image' >&2
   failures=$((failures + 1))
 fi

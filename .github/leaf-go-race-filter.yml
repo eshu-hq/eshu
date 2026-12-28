@@ -1,7 +1,7 @@
 # Paths that require test.yml's go-race lane (`go test -race ./...`) on PRs.
 # Positive allowlist (`predicate-quantifier: 'some'`, no `!` negations — same
 # pattern as .github/leaf-go-core-filter.yml) so non-Go JSON/YAML/Python/shell/
-# frontend/docs changes do not silently trigger all 12 race shards. Must cover
+# docs changes do not silently trigger all 12 race shards. Must cover
 # every registry gate with ci.job == "go-race-complete"; lockstep test inputs
 # (specs/ci-docs-lockstep-paths.txt) stay selected via changes.outputs.lockstep,
 # and pure-markdown edits under go/** stay excluded by changes.outputs.code.
