@@ -122,13 +122,22 @@ func newIaCReachabilityRefresher(
 }
 
 // run passes once at startup, then once per interval, until ctx is done.
+// When the shared maintenance gate pauses a poll (concurrency limit, index
+// build, replay lag, or probe error), acquireMaintenanceGate has already
+// slept for fastPoll or idlePoll, so run retries immediately instead of
+// waiting a full refresh interval.
 func (r *iacReachabilityRefresher) run(ctx context.Context) {
 	interval := r.interval
 	if interval <= 0 {
 		interval = defaultIaCReachabilityRefreshInterval
 	}
 	for {
-		r.pass(ctx)
+		if paused := r.pass(ctx); paused {
+			if ctx.Err() != nil {
+				return
+			}
+			continue
+		}
 		timer := time.NewTimer(interval)
 		select {
 		case <-ctx.Done():
@@ -141,28 +150,29 @@ func (r *iacReachabilityRefresher) run(ctx context.Context) {
 
 // pass runs one refresh: shared maintenance gate first (released when the
 // pass ends, never held across ticks), then the (5318, 13460) advisory
-// election, then the corpus-wide streaming materialization. A paused gate,
-// a contended lock, or a failed pass is logged and skipped; none of them
-// stops the reducer.
-func (r *iacReachabilityRefresher) pass(ctx context.Context) {
+// election, then the corpus-wide streaming materialization. It returns
+// paused=true when the shared maintenance gate declined this poll after its
+// backoff sleep so run can retry promptly. A contended lock or failed pass
+// is logged and waits for the next interval; none of them stops the reducer.
+func (r *iacReachabilityRefresher) pass(ctx context.Context) (paused bool) {
 	if r.materialize == nil || r.tryLeadership == nil {
 		if r.logger != nil {
 			r.logger.Error("iac reachability refresh skipped: refresher is not wired to a database")
 		}
-		return
+		return false
 	}
-	release, paused, gateErr := acquireMaintenanceGate(ctx, r.gate, iacReachabilityRefreshLoopName, r.gateFastPoll, r.gateIdlePoll)
+	release, gatePaused, gateErr := acquireMaintenanceGate(ctx, r.gate, iacReachabilityRefreshLoopName, r.gateFastPoll, r.gateIdlePoll)
 	if gateErr != nil {
 		if ctx.Err() == nil && r.logger != nil {
 			r.logger.Warn("iac reachability refresh gate acquisition failed", "error", gateErr)
 		}
-		return
+		return false
 	}
-	if paused {
+	if gatePaused {
 		if r.logger != nil {
-			r.logger.Info("iac reachability refresh skipped: maintenance gate paused")
+			r.logger.Debug("iac reachability refresh paused by maintenance gate")
 		}
-		return
+		return true
 	}
 	defer release()
 
@@ -178,10 +188,10 @@ func (r *iacReachabilityRefresher) pass(ctx context.Context) {
 		return r.materialize(leaderCtx)
 	})
 	if ctx.Err() != nil {
-		return
+		return false
 	}
 	if r.logger == nil {
-		return
+		return false
 	}
 	switch {
 	case err != nil:
@@ -191,6 +201,7 @@ func (r *iacReachabilityRefresher) pass(ctx context.Context) {
 	default:
 		r.logger.Info("iac reachability refresh pass complete", "duration_seconds", time.Since(started).Seconds())
 	}
+	return false
 }
 
 // startIaCReachabilityRefresher launches refresher under ctx and returns a

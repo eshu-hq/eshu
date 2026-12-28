@@ -94,13 +94,17 @@ func TestIaCReachabilityRefreshPassRunsMaterializeUnderGate(t *testing.T) {
 		calls.Add(1)
 		return nil
 	})
-	refresher.pass(context.Background())
+	if paused := refresher.pass(context.Background()); paused {
+		t.Fatal("pass returned paused=true under a healthy gate")
+	}
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("materialize calls = %d, want 1", got)
 	}
 	// The gate slot must be released when the pass ends: a second pass
 	// acquires it again instead of hitting the concurrency limit.
-	refresher.pass(context.Background())
+	if paused := refresher.pass(context.Background()); paused {
+		t.Fatal("second pass returned paused=true under a healthy gate")
+	}
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("materialize calls after second pass = %d, want 2 (gate slot leaked)", got)
 	}
@@ -120,7 +124,9 @@ func TestIaCReachabilityRefreshPassSkipsWhenGatePaused(t *testing.T) {
 		calls.Add(1)
 		return nil
 	})
-	refresher.pass(context.Background())
+	if paused := refresher.pass(context.Background()); !paused {
+		t.Fatal("pass returned paused=false while the gate is paused")
+	}
 	if got := calls.Load(); got != 0 {
 		t.Fatalf("materialize calls = %d, want 0 while the gate is paused", got)
 	}
@@ -141,7 +147,9 @@ func TestIaCReachabilityRefreshPassSkipsWhenGateContended(t *testing.T) {
 		calls.Add(1)
 		return nil
 	})
-	refresher.pass(context.Background())
+	if paused := refresher.pass(context.Background()); !paused {
+		t.Fatal("pass returned paused=false while every gate slot is held")
+	}
 	if got := calls.Load(); got != 0 {
 		t.Fatalf("materialize calls = %d, want 0 while every gate slot is held", got)
 	}
@@ -208,7 +216,9 @@ func TestIaCReachabilityRefreshPassFailureIsLoggedNotFatal(t *testing.T) {
 		return errors.New("materialize boom")
 	})
 	refresher.logger = logger
-	refresher.pass(context.Background())
+	if paused := refresher.pass(context.Background()); paused {
+		t.Fatal("failed pass returned paused=true")
+	}
 	if !strings.Contains(logs.String(), "iac reachability refresh pass failed") || !strings.Contains(logs.String(), "materialize boom") {
 		t.Fatalf("logs = %q, want the failed pass logged with its error", logs.String())
 	}
@@ -451,5 +461,40 @@ func TestIaCReachabilityRefreshPassTimeoutReleasesGate(t *testing.T) {
 	}
 	if defaultIaCReachabilityPassTimeout != 10*time.Minute {
 		t.Fatalf("defaultIaCReachabilityPassTimeout = %v, want 10m", defaultIaCReachabilityPassTimeout)
+	}
+}
+
+func TestIaCReachabilityRefreshRetriesPromptlyAfterGatePause(t *testing.T) {
+	t.Parallel()
+
+	gate := healthyIaCGate(1)
+	release, reason, err := gate.Acquire(context.Background(), "other_loop")
+	if err != nil || reason != "" || release == nil {
+		t.Fatalf("hold gate slot = (reason=%q, err=%v), want acquired", reason, err)
+	}
+	var logs syncBuffer
+	ran := make(chan struct{}, 1)
+	refresher := stubIaCRefresher(gate, func(context.Context) error {
+		select {
+		case ran <- struct{}{}:
+		default:
+		}
+		return nil
+	})
+	refresher.logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	ctx, cancel := context.WithCancel(context.Background())
+	wait := startIaCReachabilityRefresher(ctx, refresher)
+	defer func() { cancel(); wait() }()
+
+	for deadline := time.Now().Add(2 * time.Second); !strings.Contains(logs.String(), "paused by maintenance gate"); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("refresher did not observe the contended maintgate pause before release")
+		}
+	}
+	release()
+	select {
+	case <-ran:
+	case <-time.After(2 * time.Second):
+		t.Fatal("refresher slept for full interval instead of retrying after maintgate pause")
 	}
 }

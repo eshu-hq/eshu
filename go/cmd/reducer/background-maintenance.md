@@ -93,7 +93,9 @@ releases the slot when the pass ends (never deferred across loop iterations):
 `iac_reachability_rows` read model fresh on hosted reducer deployments. It
 passes once at startup, then every `ESHU_IAC_REACHABILITY_REFRESH_INTERVAL`
 (default `15m`; an unparsable or non-positive value fails reducer startup).
-Each pass acquires the shared `*maintgate.Gate` as `iac_reachability`, then
+Each pass acquires the shared `*maintgate.Gate` as `iac_reachability`
+(retrying after `maintgate`'s fast/idle pause backoff rather than sleeping
+the full refresh interval), then
 elects one replica with the session advisory lock `(5318, 13460)`
 (`withAdvisoryLeadership`), then calls
 `IngestionStore.MaterializeIaCReachability`, which streams active IaC
@@ -106,7 +108,8 @@ materializer queries, so a shared `MaxOpenConns=1` pool would self-deadlock;
 the loop refuses to start without that distinct pool. Each pass is also
 bounded by a 10-minute timeout (`defaultIaCReachabilityPassTimeout`) so a
 wedged database can never pin its maintgate slot indefinitely. A paused
-gate or a contended lock skips the tick; a failed pass logs
+gate retries after `maintgate`'s fast/idle pause backoff; a contended
+lock skips the tick; a failed pass logs
 `iac reachability refresh pass failed` and the loop continues on its
 interval. The materializer's own `iac reachability materialized` log,
 `eshu_dp_iac_reachability_materialization_duration_seconds`, and
