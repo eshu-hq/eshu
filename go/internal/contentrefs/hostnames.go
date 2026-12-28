@@ -259,7 +259,7 @@ var knownDNSTLDs = map[string]struct{}{
 	"ai": {}, "app": {}, "au": {}, "biz": {}, "ca": {}, "cloud": {},
 	"cluster": {}, "co": {}, "com": {}, "corp": {}, "de": {}, "dev": {},
 	"edu": {}, "eu": {}, "example": {}, "fr": {}, "gg": {}, "gov": {},
-	"home": {}, "id": {}, "in": {}, "info": {}, "internal": {},
+	"home": {}, "id": {}, "in": {}, "internal": {},
 	"intranet": {}, "io": {}, "jp": {}, "lan": {}, "local": {}, "me": {},
 	"name": {}, "net": {}, "nl": {}, "online": {}, "org": {}, "sh": {},
 	"site": {}, "store": {}, "svc": {}, "tech": {}, "test": {}, "tv": {},
