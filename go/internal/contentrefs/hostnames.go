@@ -17,10 +17,11 @@ var (
 )
 
 const (
-	hostnameClassificationExact             = "exact_hostname"
-	hostnameClassificationRejectedConfigKey = "rejected_config_key"
-	hostnameClassificationRejectedFieldPath = "rejected_field_path"
-	hostnameClassificationAmbiguous         = "ambiguous"
+	hostnameClassificationExact                   = "exact_hostname"
+	hostnameClassificationRejectedConfigKey       = "rejected_config_key"
+	hostnameClassificationRejectedFieldPath       = "rejected_field_path"
+	hostnameClassificationRejectedReferenceDomain = "rejected_reference_domain"
+	hostnameClassificationAmbiguous               = "ambiguous"
 )
 
 // HostnameCandidate classifies one dotted candidate found in hostname-like
@@ -136,8 +137,14 @@ func classifyHostnameEvidence(rawMatch, rawHostname, hostname string) (string, s
 			return hostnameClassificationRejectedFieldPath, "empty_hostname_label"
 		}
 	}
+	if isNonServiceReferenceDomain(parts) {
+		return hostnameClassificationRejectedReferenceDomain, "non_service_reference_domain"
+	}
 	if looksLikeFieldPathHostname(parts) {
 		return hostnameClassificationRejectedFieldPath, "dotted_field_path"
+	}
+	if looksLikeCodeMemberExpression(parts) {
+		return hostnameClassificationRejectedFieldPath, "code_member_expression"
 	}
 	if strings.Contains(strings.ToLower(rawMatch), "://") {
 		return hostnameClassificationExact, "url_hostname_reference"
@@ -203,6 +210,88 @@ var falsePositiveConfigKeyTerminals = map[string]struct{}{
 
 var exactTwoLabelPublicTLDs = map[string]struct{}{
 	"id": {}, "name": {},
+}
+
+var nonServiceReferenceDomains = map[string]struct{}{
+	"example.com":           {},
+	"example.net":           {},
+	"example.org":           {},
+	"github.com":            {},
+	"githubusercontent.com": {},
+	"ietf.org":              {},
+	"json-schema.org":       {},
+	"mozilla.org":           {},
+	"opensource.org":        {},
+	"regexr.com":            {},
+	"rfc-editor.org":        {},
+	"semver.org":            {},
+	"spdx.org":              {},
+	"stackexchange.com":     {},
+	"stackoverflow.com":     {},
+	"w3.org":                {},
+	"wikipedia.org":         {},
+}
+
+var falsePositiveCodeMethodTerminals = map[string]struct{}{
+	"add": {}, "apply": {}, "assert": {}, "bind": {},
+	"check": {}, "clear": {}, "clone": {}, "close": {}, "concat": {},
+	"connect": {}, "create": {}, "delete": {}, "destroy": {}, "disconnect": {},
+	"dispatch": {}, "dispose": {}, "done": {}, "emit": {}, "exec": {},
+	"expect": {}, "fetch": {}, "find": {}, "flush": {}, "foreach": {},
+	"format": {}, "get": {}, "has": {}, "init": {}, "join": {},
+	"listen": {}, "load": {}, "match": {}, "merge": {}, "next": {},
+	"open": {}, "parse": {}, "patch": {}, "pop": {},
+	"put": {}, "remove": {}, "render": {}, "reset": {}, "reverse": {},
+	"send": {}, "set": {}, "shift": {},
+	"slice": {}, "sort": {}, "splice": {}, "split": {}, "start": {},
+	"stop": {}, "stringify": {}, "subscribe": {}, "trim": {}, "unshift": {},
+	"update": {}, "use": {}, "validate": {}, "verify": {},
+}
+
+var falsePositiveCodeObjectSegments = map[string]struct{}{
+	"callbacks": {}, "controllers": {}, "decorators": {}, "factories": {},
+	"handlers": {}, "helpers": {}, "interceptors": {}, "listeners": {},
+	"middleware": {}, "middlewares": {}, "plugins": {}, "resolvers": {},
+	"serializers": {}, "validators": {},
+}
+
+var knownDNSTLDs = map[string]struct{}{
+	"ai": {}, "app": {}, "au": {}, "biz": {}, "ca": {}, "call": {}, "cloud": {},
+	"cluster": {}, "co": {}, "com": {}, "corp": {}, "de": {}, "dev": {},
+	"edu": {}, "eu": {}, "example": {}, "fr": {}, "gg": {}, "gov": {},
+	"home": {}, "id": {}, "in": {}, "internal": {},
+	"intranet": {}, "io": {}, "jp": {}, "lan": {}, "local": {}, "me": {},
+	"name": {}, "net": {}, "nl": {}, "online": {}, "org": {}, "post": {},
+	"run": {}, "save": {}, "sh": {}, "site": {}, "store": {}, "svc": {},
+	"tech": {}, "test": {}, "tv": {}, "uk": {}, "us": {}, "xyz": {},
+}
+
+func isNonServiceReferenceDomain(parts []string) bool {
+	if len(parts) < 2 {
+		return false
+	}
+	domain := parts[len(parts)-2] + "." + parts[len(parts)-1]
+	_, ok := nonServiceReferenceDomains[domain]
+	return ok
+}
+
+func looksLikeCodeMemberExpression(parts []string) bool {
+	if len(parts) == 0 {
+		return false
+	}
+	last := parts[len(parts)-1]
+	if _, isDNS := knownDNSTLDs[last]; isDNS {
+		return false
+	}
+	if _, ok := falsePositiveCodeMethodTerminals[last]; ok {
+		return true
+	}
+	for _, part := range parts {
+		if _, ok := falsePositiveCodeObjectSegments[part]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func looksLikeFieldPathHostname(parts []string) bool {
