@@ -476,3 +476,93 @@ func TestSecretsIAMTrustChainHandlerDirectAWSTelemetry(t *testing.T) {
 		t.Fatalf("span missing_iam_principal_gaps = %d, want 1 (attrs %v)", got, attrs)
 	}
 }
+
+func TestCountSecretsIAMDirectAWSMutationGuards(t *testing.T) {
+	t.Parallel()
+
+	models := SecretsIAMTrustChainReadModels{
+		IdentityTrustChains: []SecretsIAMIdentityTrustChain{
+			{
+				State:                        SecretsIAMTrustChainStatePartial,
+				ServiceAccountJoinKey:        "sa-partial",
+				IAMRoleFingerprint:           "sha256:role-partial",
+				VaultRoleJoinKey:             "",
+				GCPServiceAccountFingerprint: "",
+			},
+			{
+				State:                        SecretsIAMTrustChainStateExact,
+				ServiceAccountJoinKey:        "sa-no-iam",
+				IAMRoleFingerprint:           "",
+				VaultRoleJoinKey:             "",
+				GCPServiceAccountFingerprint: "",
+			},
+			{
+				State:                        SecretsIAMTrustChainStateExact,
+				ServiceAccountJoinKey:        "sa-vault",
+				IAMRoleFingerprint:           "sha256:role-vault",
+				VaultRoleJoinKey:             "sha256:vault-role",
+				GCPServiceAccountFingerprint: "",
+			},
+			{
+				State:                        SecretsIAMTrustChainStateExact,
+				ServiceAccountJoinKey:        "sa-gcp",
+				IAMRoleFingerprint:           "sha256:role-gcp",
+				VaultRoleJoinKey:             "",
+				GCPServiceAccountFingerprint: "sha256:gcp-sa",
+			},
+			{
+				State:                        SecretsIAMTrustChainStateExact,
+				ServiceAccountJoinKey:        "sa-direct",
+				IAMRoleFingerprint:           "sha256:role-direct",
+				VaultRoleJoinKey:             "",
+				GCPServiceAccountFingerprint: "",
+			},
+		},
+		PostureGaps: []SecretsIAMPostureGap{
+			{GapType: secretsIAMDirectOutcomeMissingPrincipal, ServiceAccountJoinKey: "sa-vault"},
+			{GapType: secretsIAMDirectOutcomeMissingExactTrust, ServiceAccountJoinKey: "sa-vault"},
+			{GapType: secretsIAMDirectOutcomeMissingPrincipal, ServiceAccountJoinKey: "sa-direct-gap"},
+			{GapType: secretsIAMDirectOutcomeMissingExactTrust, ServiceAccountJoinKey: "sa-direct-trust-gap"},
+		},
+	}
+
+	got := countSecretsIAMDirectAWS(models)
+	want := secretsIAMDirectAWSCounts{exact: 1, missingPrincipal: 1, missingExactTrust: 1}
+	if got != want {
+		t.Fatalf("countSecretsIAMDirectAWS() = %+v, want %+v", got, want)
+	}
+}
+
+func TestBuildSecretsIAMGCPBindingWithIRSAAndNoVaultDoesNotEmitDirectAWSChain(t *testing.T) {
+	t.Parallel()
+
+	const (
+		saKey   = "sha256:sa-gcp-plus-irsa"
+		roleARN = "arn:aws:iam::123456789012:role/irsa-alongside-gcp"
+		subject = "sha256:sub-gcp-plus-irsa"
+	)
+	envelopes := directAWSSAWorkload(saKey)
+	envelopes = append(envelopes,
+		secretsIAMReducerFact("gcp-bind-1", factsidentity.KubernetesGCPWorkloadIdentityBindingFactKind, "k8s-scope", "k8s-gen", map[string]any{
+			"provider":                                  "kubernetes",
+			"service_account_join_key":                  saKey,
+			"gcp_service_account_email_digest":          "sha256:gcp-email",
+			"gcp_workload_identity_subject_fingerprint": "sha256:gcp-sub",
+		}),
+		directAWSIRSA("irsa-1", saKey, roleARN, subject),
+		directAWSPrincipal("principal-1", roleARN),
+		directAWSExactTrust("trust-1", roleARN, subject),
+	)
+
+	models := buildDirectAWS(t, envelopes)
+	for _, chain := range models.IdentityTrustChains {
+		if isSecretsIAMDirectAWSChain(chain) {
+			t.Fatalf("unexpected direct AWS chain when GCP binding is present: %+v", chain)
+		}
+	}
+	for _, gap := range models.PostureGaps {
+		if gap.GapType == "missing_identity_provider_hop" {
+			t.Fatalf("unexpected missing_identity_provider_hop gap when GCP binding is present: %+v", gap)
+		}
+	}
+}
