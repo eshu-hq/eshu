@@ -254,10 +254,10 @@ fi
 floor_count="$(rg --count -- '^  github\.com/eshu-hq/eshu/go/[^:]+: [0-9]+$' "${floors}" || printf '0')"
 live_pkg_dirs="$(rg --files "${repo_root}/go" -g '*.go' | sed 's|/[^/]*$||' | sort -u | wc -l)"
 live_pkg_dirs=$((live_pkg_dirs))
-if [[ "${floor_count}" -ge 300 && "$((floor_count * 2))" -ge "${live_pkg_dirs}" ]]; then
-	record_pass "committed per-package floors cover the measured module (${floor_count} floors over ${live_pkg_dirs} live packages)"
+if [[ "${floor_count}" -ge 300 && "$((floor_count * 100))" -ge "$((live_pkg_dirs * 75))" ]]; then
+	record_pass "committed per-package floors cover >=75% of live packages (${floor_count}/${live_pkg_dirs})"
 else
-	record_fail "committed per-package floors must cover the measured module (${floor_count} floors over ${live_pkg_dirs} live packages)"
+	record_fail "committed per-package floors must cover >=300 and >=75% of live packages (${floor_count}/${live_pkg_dirs})"
 fi
 status="$(run_verifier "${verifier}" --profile "${low_profile}" --floors "${floors}" --changed example.com/go/newpkg)"
 if [[ "${status}" -eq 0 ]]; then
