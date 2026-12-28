@@ -627,6 +627,65 @@ func TestDiscoverTerraformGitModuleSiblingSubdirsResolveConsistently(t *testing.
 	})
 }
 
+// TestDiscoverTerraformDuplicateQualifiedAliasesFailClosed pins the
+// duplicate-alias guard: two distinct catalog entries sharing the identical
+// winning qualified git alias or private-registry alias must emit no
+// USES_MODULE edge, even when self-exclusion hides one duplicate.
+func TestDiscoverTerraformDuplicateQualifiedAliasesFailClosed(t *testing.T) {
+	t.Parallel()
+
+	dupGit := []CatalogEntry{
+		{RepoID: "repo-shared-a", Aliases: []string{"org/shared-mod", "shared-mod"}},
+		{RepoID: "repo-shared-b", Aliases: []string{"org/shared-mod", "shared-mod"}},
+	}
+	dupRegistry := []CatalogEntry{
+		{RepoID: "repo-modules-a", Aliases: []string{"terraform-modules-aws"}},
+		{RepoID: "repo-modules-b", Aliases: []string{"terraform-modules-aws"}},
+	}
+	cases := []struct {
+		name       string
+		sourceRepo string
+		source     string
+		catalog    []CatalogEntry
+		wantTarget string
+	}{
+		{name: "duplicate qualified git alias emits nothing", sourceRepo: "repo-caller", source: "git@github.com:org/shared-mod.git//vpc?ref=v1.0.0", catalog: dupGit},
+		{name: "duplicate qualified git alias self-exclusion emits nothing", sourceRepo: "repo-shared-a", source: "git@github.com:org/shared-mod.git//vpc?ref=v1.0.0", catalog: dupGit},
+		{name: "duplicate private registry alias emits nothing", sourceRepo: "repo-caller", source: "packages.example.test/terraform/lambda-function/aws", catalog: dupRegistry},
+		{name: "duplicate private registry alias self-exclusion emits nothing", sourceRepo: "repo-modules-a", source: "packages.example.test/terraform/lambda-function/aws", catalog: dupRegistry},
+		{name: "unique qualified git alias still resolves", sourceRepo: "repo-caller", source: "git@github.com:org/shared-mod.git//vpc?ref=v1.0.0", catalog: dupGit[:1], wantTarget: "repo-shared-a"},
+		{name: "unique private registry alias still resolves", sourceRepo: "repo-caller", source: "packages.example.test/terraform/lambda-function/aws", catalog: dupRegistry[:1], wantTarget: "repo-modules-a"},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var evidence []EvidenceFact
+			for _, fact := range DiscoverEvidence([]facts.Envelope{{
+				ScopeID: tc.sourceRepo,
+				Payload: map[string]any{
+					"artifact_type": "terraform_hcl",
+					"relative_path": "main.tf",
+					"content":       "module \"m\" {\n  source = \"" + tc.source + "\"\n}\n",
+				},
+			}}, tc.catalog) {
+				if fact.EvidenceKind == EvidenceKindTerraformModuleSource || fact.RelationshipType == RelUsesModule {
+					evidence = append(evidence, fact)
+				}
+			}
+			if tc.wantTarget == "" {
+				if len(evidence) != 0 {
+					t.Fatalf("source=%q emitted %+v, want 0", tc.source, evidence)
+				}
+				return
+			}
+			if len(evidence) != 1 || evidence[0].TargetRepoID != tc.wantTarget {
+				t.Fatalf("source=%q emitted %+v, want 1 fact targeting %q", tc.source, evidence, tc.wantTarget)
+			}
+		})
+	}
+}
+
 func TestNormalizeGitTerraformModuleMatchTarget(t *testing.T) {
 	t.Parallel()
 

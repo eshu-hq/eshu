@@ -281,10 +281,12 @@ type hclRemoteStateLocator struct {
 // target through the unique (backend_kind, key) owner rule
 // (tfstatebackend.MatchStateKeyOwners, issue #12701): one non-self owner
 // resolves with resolution_mode=unique_key_fallback, more than one marks the
-// read ambiguous, none leaves it unresolved. For reads with non-literal
-// buckets, it loads the reader's state_snapshot scope context from
-// ingestion_scopes so MatchStateKeyOwners can disambiguate shared state keys
-// across environments while failing closed on genuine ambiguity.
+// read ambiguous, none leaves it unresolved. For unresolved-bucket reads
+// (BucketExact == false), it loads the reader's live state_snapshot scope
+// context from ingestion_scopes so MatchStateKeyOwners can disambiguate shared
+// state keys across environments while failing closed on genuine ambiguity;
+// live context takes precedence over HCL-path heuristics, while exact literal
+// target buckets preserve their own target-bucket context.
 func (s CrossStackStore) applyRemoteStateKeyFallback(
 	ctx context.Context,
 	requests map[int]tfstatebackend.StateKeyRequest,
@@ -329,18 +331,22 @@ func (s CrossStackStore) applyRemoteStateKeyFallback(
 	enrichedReqByIdx := make(map[int]tfstatebackend.StateKeyRequest, len(pending))
 	for _, idx := range pending {
 		req := requests[idx]
-		if scCtx, ok := scopeContexts[reads[idx].StateScopeID]; ok {
-			// Prefer live state_snapshot scope context over HCL file-path
-			// heuristics so shared module paths (e.g. modules/shared/data.tf)
-			// never shadow the live snapshot's environment or account.
-			if scCtx.bucket != "" {
-				req.ReaderBucket = scCtx.bucket
-			}
-			if scCtx.account != "" {
-				req.ReaderAccount = scCtx.account
-			}
-			if scCtx.environment != "" {
-				req.ReaderEnvironment = scCtx.environment
+		if !req.BucketExact {
+			if scCtx, ok := scopeContexts[reads[idx].StateScopeID]; ok {
+				// Prefer live state_snapshot scope context over HCL file-path
+				// heuristics when the target bucket is unresolved, so shared
+				// module paths (e.g. modules/shared/data.tf) never shadow the
+				// live snapshot's environment or account while exact literal
+				// target buckets keep their own target context.
+				if scCtx.bucket != "" {
+					req.ReaderBucket = scCtx.bucket
+				}
+				if scCtx.account != "" {
+					req.ReaderAccount = scCtx.account
+				}
+				if scCtx.environment != "" {
+					req.ReaderEnvironment = scCtx.environment
+				}
 			}
 		}
 		enrichedReqByIdx[idx] = req

@@ -82,6 +82,8 @@ must contain `/` (registry or org scoped); bare placeholders emit nothing.
 Explicit `./` and `/` Kustomize refs are dropped, while `../` and remote
 refs stay.
 
+Terraform module sources (`terraform_source_match.go`) drop same-repo `./` paths, reject unresolved `${...}`/`{{...}}`/bare `$IDENT` placeholders (`hasUnresolvedTerraformPlaceholder`), and strip `//subdir` plus `?ref=`/`#fragment` before qualified git suffix matching. A `../` single-token alias needs the scoped length floor, a non-generic token (`bucket`, `module`, `modules`, `local-modules`, `terraform` excluded), and exactly one catalog owner; qualified git and private-registry winners likewise fail closed unless the winning alias is uniquely owned, counted before self-exclusion so duplicate aliases never emit an edge.
+
 Crossplane package evidence (`crossplane_package_evidence.go`)
 runs before the artifact-type switch, because a package manifest can share a
 file with any other YAML family and the switch stops at its first match. It

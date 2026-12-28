@@ -16,6 +16,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -495,4 +496,69 @@ FROM generate_series(1, 3000) AS g`, baseTime)
 		}
 		assertOverlayCanonicalPlan(t, ctx, sqlDB, "listTerraformBackendCanonicalRowsQuery", 2, rec.lastQuery)
 	})
+
+	t.Run("var_inputs_content_tfvars", runTerraformDriftOverlayVarInputsLiveContentTfvars)
+}
+
+// runTerraformDriftOverlayVarInputsLiveContentTfvars proves against real
+// Postgres that TerraformDriftOverlay resolves an interpolated S3 backend
+// bucket from a fact_kind='content' *.tfvars fact through
+// ActiveBackendVarInputFilesForOverlayQuery, via both
+// ListTerraformBackendsByLocators and ListTerraformBackendsByStateKeys.
+func runTerraformDriftOverlayVarInputsLiveContentTfvars(t *testing.T) {
+	dsn := os.Getenv("ESHU_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("ESHU_POSTGRES_DSN is not set; skipping live PG18 overlay var-inputs test")
+	}
+	ctx := context.Background()
+	sqlDB := openOverlayTF11901Schema(t, ctx, dsn)
+	baseTime := time.Date(2026, time.December, 8, 11, 0, 0, 0, time.UTC)
+	exec := func(what, stmt string, args ...any) {
+		t.Helper()
+		if _, err := sqlDB.ExecContext(ctx, stmt, args...); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	exec("varlive scope", `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+VALUES ('repository:ov-varlive', 'repository', 'git', 'ov-varlive', 'git', 'ov-varlive', $1, $1, 'active', 'gen-ov-varlive')`, baseTime)
+	exec("varlive gen", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, source_commit_sha, observed_at, ingested_at, activated_at, status)
+VALUES ('gen-ov-varlive', 'repository:ov-varlive', 'sync', 'commit-varlive', $1, $1, $1, 'active')`, baseTime)
+	exec("varlive repo", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('ov:varlive:repo', 'repository:ov-varlive', 'gen-ov-varlive', 'repository', 'repo:ov-varlive', 'git', 'repo:ov-varlive', $1, $1, '{"repo_id":"ov-varlive","local_path":"/repos/ov-varlive"}'::jsonb)`, baseTime)
+	exec("varlive backend", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('ov:varlive:backend', 'repository:ov-varlive', 'gen-ov-varlive', 'file', 'file:ov-varlive:backend.tf', 'git', 'file:ov-varlive:backend.tf', $1, $1, $2::jsonb)`,
+		baseTime, `{"repo_id":"ov-varlive","relative_path":"backend.tf","parsed_file_data":{"terraform_backends":[{"backend_kind":"s3","bucket":"${var.aws_profile}-terraform-state","bucket_is_literal":false,"key":"net/terraform.tfstate","key_is_literal":true,"region":"us-east-1","region_is_literal":true,"path":"backend.tf","line_number":2,"uid":"tb-ov-varlive"}],"terraform_variables":[],"terraform_locals":[]}}`)
+	exec("varlive content tfvars", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('ov:varlive:tfvars', 'repository:ov-varlive', 'gen-ov-varlive', 'content', 'content:ov-varlive:envs/qa.tfvars', 'git', 'content:ov-varlive:envs/qa.tfvars', $1, $1, $2::jsonb)`,
+		baseTime, fmt.Sprintf(`{"repo_id":"ov-varlive","content_path":"envs/qa.tfvars","content_body":%q}`, "REDACTED_secret_literal\naws_profile = \"acme-qa\"\naccount_id = \"111122223333\"\n"))
+	exec("analyze varlive", `ANALYZE ingestion_scopes, scope_generations, fact_records`)
+
+	overlay := TerraformDriftOverlay{Store: NewFactStore(SQLDB{DB: sqlDB})}
+	stateKey := tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "net/terraform.tfstate"}
+	ownersByKey, err := overlay.ListTerraformBackendsByStateKeys(ctx, []tfstatebackend.BackendStateKey{stateKey})
+	if err != nil {
+		t.Fatalf("overlay ListTerraformBackendsByStateKeys() live error = %v", err)
+	}
+	owners := ownersByKey[stateKey]
+	if len(owners) != 1 || owners[0].Bucket != "acme-qa-terraform-state" || !owners[0].BucketExact || owners[0].Row.RepoID != "ov-varlive" {
+		t.Fatalf("overlay live state-key owners = %+v, want single acme-qa exact ov-varlive owner", owners)
+	}
+	if strings.Contains(owners[0].Bucket, "REDACTED") || owners[0].Environment != "qa" || owners[0].Account != "111122223333" {
+		t.Fatalf("overlay live owner context = %+v, want qa/111122223333 without REDACTED leak", owners[0])
+	}
+
+	hash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://acme-qa-terraform-state/net/terraform.tfstate")
+	key := tfstatebackend.BackendLocatorKey{BackendKind: "s3", LocatorHash: hash}
+	byLocator, err := overlay.ListTerraformBackendsByLocators(ctx, []tfstatebackend.BackendLocatorKey{key})
+	if err != nil {
+		t.Fatalf("overlay ListTerraformBackendsByLocators() live error = %v", err)
+	}
+	if rows := byLocator[key]; len(rows) != 1 || rows[0].RepoID != "ov-varlive" || rows[0].CommitID != "gen-ov-varlive" {
+		t.Fatalf("overlay live locator rows = %+v, want single (ov-varlive, gen-ov-varlive) row", byLocator[key])
+	}
 }

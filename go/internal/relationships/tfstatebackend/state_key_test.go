@@ -6,6 +6,7 @@ package tfstatebackend
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -181,6 +182,68 @@ func TestResolveStateKeyOwnersWithoutPortFailsClosed(t *testing.T) {
 	}
 	if !errors.Is(got[req].Err, ErrNoConfigRepoOwnsBackend) {
 		t.Fatalf("err = %v, want ErrNoConfigRepoOwnsBackend when the port has no state-key read", got[req].Err)
+	}
+}
+
+// TestMatchStateKeyOwnersCompetingAfterEmptyFirstOwner pins the set-based
+// hasCompetingOwners scan: an owner slice whose first element leaves a
+// disambiguation field empty while later elements diverge from each other
+// on that field is still competing and must fail closed as ambiguous.
+func TestMatchStateKeyOwnersCompetingAfterEmptyFirstOwner(t *testing.T) {
+	t.Parallel()
+
+	base := func() StateKeyOwner {
+		o := stateKeyOwner("repo-net", "", false)
+		o.Row.BackendUID = "tb-net"
+		o.Row.LocatorHash = "hash-net"
+		return o
+	}
+	withField := func(values [3]func(*StateKeyOwner)) []StateKeyOwner {
+		owners := make([]StateKeyOwner, 3)
+		for i, apply := range values {
+			owners[i] = base()
+			apply(&owners[i])
+		}
+		return owners
+	}
+	noop := func(*StateKeyOwner) {}
+	cases := []struct {
+		name   string
+		owners []StateKeyOwner
+	}{
+		{name: "empty env then qa and prod", owners: withField([3]func(*StateKeyOwner){
+			noop,
+			func(o *StateKeyOwner) { o.Environment = "qa" },
+			func(o *StateKeyOwner) { o.Environment = "prod" },
+		})},
+		{name: "empty uid then uid-a and uid-b", owners: withField([3]func(*StateKeyOwner){
+			func(o *StateKeyOwner) { o.Row.BackendUID = "" },
+			func(o *StateKeyOwner) { o.Row.BackendUID = "uid-a" },
+			func(o *StateKeyOwner) { o.Row.BackendUID = "uid-b" },
+		})},
+		{name: "empty locator hash then hash-a and hash-b", owners: withField([3]func(*StateKeyOwner){
+			func(o *StateKeyOwner) { o.Row.LocatorHash = "" },
+			func(o *StateKeyOwner) { o.Row.LocatorHash = "hash-a" },
+			func(o *StateKeyOwner) { o.Row.LocatorHash = "hash-b" },
+		})},
+		{name: "empty account then acct-a and acct-b", owners: withField([3]func(*StateKeyOwner){
+			noop,
+			func(o *StateKeyOwner) { o.Account = "111122223333" },
+			func(o *StateKeyOwner) { o.Account = "999988887777" },
+		})},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if !hasCompetingOwners(tc.owners) {
+				t.Fatalf("hasCompetingOwners(%+v) = false, want true", tc.owners)
+			}
+			_, _, err := MatchStateKeyOwners(stateKeyRequest("", false), tc.owners)
+			if !errors.Is(err, ErrAmbiguousBackendOwner) {
+				t.Fatalf("MatchStateKeyOwners() err = %v, want ErrAmbiguousBackendOwner", err)
+			}
+		})
 	}
 }
 
@@ -475,5 +538,63 @@ func TestMatchStateKeyOwnersContextDisambiguation(t *testing.T) {
 					anchor.RepoID, anchor.BackendUID, mode, tc.wantRepo, tc.wantUID, tc.wantMode)
 			}
 		})
+	}
+}
+
+// BenchmarkResolveStateKeyOwnersMultiStack exercises shared state-key
+// disambiguation across 100 stacks, each with a QA and a prod owner sharing
+// one state key, resolved in one batched ResolveStateKeyOwners call per
+// iteration with QA reader context.
+func BenchmarkResolveStateKeyOwnersMultiStack(b *testing.B) {
+	const stacks = 100
+	owners := make(map[BackendStateKey][]StateKeyOwner, stacks)
+	reqs := make([]StateKeyRequest, 0, stacks)
+	for i := 0; i < stacks; i++ {
+		stateKey := fmt.Sprintf("stack-%03d/terraform.tfstate", i)
+		key := BackendStateKey{BackendKind: "s3", StateKey: stateKey}
+		qaRepo := fmt.Sprintf("repo-net-%03d-qa", i)
+		prodRepo := fmt.Sprintf("repo-net-%03d-prod", i)
+		qa := stateKeyOwner(qaRepo, "acme-qa-terraform-state", true)
+		qa.StateKey = stateKey
+		qa.Account = "111122223333"
+		qa.Environment = "qa"
+		qa.Row.BackendUID = fmt.Sprintf("tb-%03d-qa", i)
+		prod := stateKeyOwner(prodRepo, "acme-prod-terraform-state", true)
+		prod.StateKey = stateKey
+		prod.Account = "999988887777"
+		prod.Environment = "prod"
+		prod.Row.BackendUID = fmt.Sprintf("tb-%03d-prod", i)
+		owners[key] = []StateKeyOwner{qa, prod}
+		reqs = append(reqs, StateKeyRequest{
+			Key:               key,
+			ConsumerRepoID:    fmt.Sprintf("repo-app-%03d-qa", i),
+			ReaderBucket:      "acme-qa-terraform-state",
+			ReaderAccount:     "111122223333",
+			ReaderEnvironment: "qa",
+		})
+	}
+	resolver := NewResolver(&stubStateKeyQuery{owners: owners})
+	ctx := context.Background()
+	got, err := resolver.ResolveStateKeyOwners(ctx, reqs)
+	if err != nil || len(got) != stacks {
+		b.Fatalf("warmup ResolveStateKeyOwners() = (%d, %v), want (%d, nil)", len(got), err, stacks)
+	}
+	for i, req := range reqs {
+		res := got[req]
+		wantUID := fmt.Sprintf("tb-%03d-qa", i)
+		if res.Err != nil || res.Anchor.BackendUID != wantUID {
+			b.Fatalf("warmup stack %d = %+v, want BackendUID=%q err=nil", i, res, wantUID)
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		got, err := resolver.ResolveStateKeyOwners(ctx, reqs)
+		if err != nil {
+			b.Fatalf("ResolveStateKeyOwners() error = %v", err)
+		}
+		if len(got) != stacks {
+			b.Fatalf("ResolveStateKeyOwners() returned %d resolutions, want %d", len(got), stacks)
+		}
 	}
 }

@@ -161,29 +161,40 @@ func stateKeyOwnerRows(owners []StateKeyOwner) []TerraformBackendRow {
 	return rows
 }
 
+// hasCompetingOwners reports whether owners carry two distinct non-empty
+// values for any identity or disambiguation field. The scan tracks the first
+// non-empty value seen per field across all owners, so a leading owner with
+// an empty field cannot mask divergence between later owners.
 func hasCompetingOwners(owners []StateKeyOwner) bool {
 	if len(owners) <= 1 {
 		return false
 	}
-	firstRepo := strings.TrimSpace(owners[0].Row.RepoID)
-	firstUID := strings.TrimSpace(owners[0].Row.BackendUID)
-	firstHash := strings.TrimSpace(owners[0].Row.LocatorHash)
-	firstAcct, firstEnv := ownerDisambiguationContext(owners[0])
-	for _, owner := range owners[1:] {
-		if strings.TrimSpace(owner.Row.RepoID) != firstRepo {
-			return true
+	var seenRepo, seenUID, seenHash, seenAcct, seenEnv string
+	diverges := func(seen *string, value string) bool {
+		if value == "" {
+			return false
 		}
-		if uid := strings.TrimSpace(owner.Row.BackendUID); uid != "" && firstUID != "" && uid != firstUID {
-			return true
+		if *seen == "" {
+			*seen = value
+			return false
 		}
-		if h := strings.TrimSpace(owner.Row.LocatorHash); h != "" && firstHash != "" && h != firstHash {
-			return true
-		}
+		return value != *seen
+	}
+	for _, owner := range owners {
 		acct, env := ownerDisambiguationContext(owner)
-		if acct != "" && firstAcct != "" && acct != firstAcct {
+		if diverges(&seenRepo, strings.TrimSpace(owner.Row.RepoID)) {
 			return true
 		}
-		if env != "" && firstEnv != "" && env != firstEnv {
+		if diverges(&seenUID, strings.TrimSpace(owner.Row.BackendUID)) {
+			return true
+		}
+		if diverges(&seenHash, strings.TrimSpace(owner.Row.LocatorHash)) {
+			return true
+		}
+		if diverges(&seenAcct, acct) {
+			return true
+		}
+		if diverges(&seenEnv, env) {
 			return true
 		}
 	}
