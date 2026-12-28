@@ -4,6 +4,7 @@
 package topology
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -138,7 +139,7 @@ func TestHandlerRecordsCrossplaneAWSBridgeOutcomeMetric(t *testing.T) {
 
 	reader := sdkmetric.NewManualReader()
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	t.Cleanup(func() { _ = provider.Shutdown(t.Context()) })
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
 	inst, err := telemetry.NewInstruments(provider.Meter("test"))
 	if err != nil {
 		t.Fatalf("NewInstruments() error = %v", err)
