@@ -158,6 +158,85 @@ func candidateMatchesAnyImport(
 	return false
 }
 
+func isJSTSLanguage(lang string) bool {
+	return lang == "javascript" || lang == "typescript"
+}
+
+func esmExtensionCompatible(impExt, candExt string) bool {
+	impExt = strings.ToLower(impExt)
+	candExt = strings.ToLower(candExt)
+	switch impExt {
+	case ".js":
+		return candExt == ".js" || candExt == ".ts" || candExt == ".tsx" || candExt == ".jsx"
+	case ".jsx":
+		return candExt == ".jsx" || candExt == ".tsx"
+	case ".mjs":
+		return candExt == ".mjs" || candExt == ".mts" || candExt == ".ts"
+	case ".cjs":
+		return candExt == ".cjs" || candExt == ".cts" || candExt == ".ts"
+	case ".ts":
+		return candExt == ".ts"
+	case ".tsx":
+		return candExt == ".tsx"
+	case ".mts":
+		return candExt == ".mts" || candExt == ".ts"
+	case ".cts":
+		return candExt == ".cts" || candExt == ".ts"
+	default:
+		return false
+	}
+}
+
+func matchRelativeJSTSModule(meta fileResolveMeta, impPath string, rctx resolveContext) (string, bool) {
+	resolved := path.Clean(path.Join(meta.ModulePath, impPath))
+	if stem, impExt, hasExt := stripJSTSSourceExt(resolved); hasExt {
+		if entry, ok := rctx.indexedFiles[resolved]; ok && languagesCompatible(meta.Language, entry.Language) {
+			return entry.ModulePath, true
+		}
+		var matched []indexedFileEntry
+		for _, entry := range rctx.filesNoExt[stem] {
+			if !languagesCompatible(meta.Language, entry.Language) {
+				continue
+			}
+			if esmExtensionCompatible(impExt, path.Ext(entry.Path)) {
+				matched = append(matched, entry)
+			}
+		}
+		return uniqueCompatibleModuleFromEntries(matched, meta.Language)
+	}
+	if moduleHasCompatibleLanguage(rctx, resolved, meta.Language) {
+		return resolved, true
+	}
+	if mod, ok := uniqueCompatibleModuleFromEntries(rctx.filesNoExt[resolved], meta.Language); ok {
+		return mod, true
+	}
+	if mod, ok := uniqueCompatibleModuleFromEntries(rctx.filesNoExt[resolved+"/index"], meta.Language); ok {
+		return mod, true
+	}
+	return "", false
+}
+
+func candidateMatchesRelativeJSTSImport(
+	meta fileResolveMeta,
+	c candidateNode,
+	impPath string,
+	rctx resolveContext,
+) bool {
+	resolved := path.Clean(path.Join(meta.ModulePath, impPath))
+	if stem, impExt, hasExt := stripJSTSSourceExt(resolved); hasExt {
+		if entry, ok := rctx.indexedFiles[resolved]; ok && languagesCompatible(meta.Language, entry.Language) {
+			return c.Path == entry.Path
+		}
+		if c.Path == resolved {
+			return true
+		}
+		candStem, candExt, candHasExt := stripJSTSSourceExt(c.Path)
+		return candHasExt && candStem == stem && esmExtensionCompatible(impExt, candExt)
+	}
+	noExt := strings.TrimSuffix(c.Path, path.Ext(c.Path))
+	return noExt == resolved || noExt == resolved+"/index" || c.ModulePath == resolved
+}
+
 func candidateMatchesImport(
 	meta fileResolveMeta,
 	c candidateNode,
@@ -174,6 +253,9 @@ func candidateMatchesImport(
 		targetMod, ok := resolveRustRelativeImport(meta, impPath, rctx)
 		return ok && c.ModulePath == targetMod
 	}
+	if isJSTSLanguage(meta.Language) && strings.HasPrefix(impPath, ".") {
+		return candidateMatchesRelativeJSTSImport(meta, c, impPath, rctx)
+	}
 
 	if strings.HasPrefix(impPath, ".") {
 		resolved := path.Clean(path.Join(meta.ModulePath, impPath))
@@ -183,7 +265,7 @@ func candidateMatchesImport(
 		}
 	}
 
-	normImp := normalizeLexicalImportPath(impPath)
+	normImp := normalizeLexicalImportPath(meta.Language, impPath)
 	noExt := strings.TrimSuffix(c.Path, path.Ext(c.Path))
 	if noExt == normImp || strings.HasSuffix(noExt, "/"+normImp) {
 		return true
@@ -222,6 +304,9 @@ func matchImportToModule(meta fileResolveMeta, impPath string, rctx resolveConte
 	if meta.Language == "rust" && isRustRelativeImport(impPath) {
 		return resolveRustRelativeImport(meta, impPath, rctx)
 	}
+	if isJSTSLanguage(meta.Language) && strings.HasPrefix(impPath, ".") {
+		return matchRelativeJSTSModule(meta, impPath, rctx)
+	}
 
 	if strings.HasPrefix(impPath, ".") {
 		resolved := path.Clean(path.Join(meta.ModulePath, impPath))
@@ -237,7 +322,7 @@ func matchImportToModule(meta fileResolveMeta, impPath string, rctx resolveConte
 		return "", false
 	}
 
-	normImp := normalizeLexicalImportPath(impPath)
+	normImp := normalizeLexicalImportPath(meta.Language, impPath)
 	if normImp == "" {
 		return "", false
 	}
@@ -284,13 +369,16 @@ func goImportMatchesModule(impPath, modPath string) bool {
 	return impPath == modPath || strings.HasSuffix(impPath, "/"+modPath)
 }
 
-func normalizeLexicalImportPath(impPath string) string {
+func normalizeLexicalImportPath(lang, impPath string) string {
 	s := strings.TrimSpace(impPath)
 	s = strings.TrimSuffix(s, ";")
 	s = strings.TrimPrefix(s, "crate::")
 	s = strings.TrimPrefix(s, "self::")
 	s = strings.TrimPrefix(s, "super::")
 	s = strings.NewReplacer("::", "/", "\\", "/").Replace(s)
+	if isJSTSLanguage(lang) && strings.Contains(s, "/") {
+		s, _, _ = stripJSTSSourceExt(s)
+	}
 	if !strings.Contains(s, "/") {
 		s = strings.ReplaceAll(s, ".", "/")
 	}
