@@ -24,6 +24,29 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
+// listActiveIaCContentPathsSQL is Pass 1 of the streaming materializer: it
+// fetches no file bodies, so path-only artifact discovery retains zero file
+// content bytes in RAM.
+const listActiveIaCContentPathsSQL = `
+SELECT repo_id, relative_path
+FROM content_files
+WHERE iac_relevant IS TRUE
+   OR lower(relative_path) LIKE '%.tf'
+   OR lower(relative_path) LIKE '%.hcl'
+   OR lower(relative_path) LIKE '%.yaml'
+   OR lower(relative_path) LIKE '%.yml'
+   OR lower(relative_path) LIKE '%jenkinsfile%'
+ORDER BY repo_id, relative_path
+`
+
+// listActiveIaCContentFilesSQL is Pass 2: file bodies stream row by row with
+// Compose definitions first, so every Compose service is discovered before
+// any non-Compose file that references it is scanned. The ORDER BY key is the
+// exact basename predicate behind iacreachability.IsComposePath
+// (compose.yaml|yml / docker-compose.yaml|yml), never a substring match: a
+// merely compose-named referencing file (for example
+// .github/workflows/compose-ci.yaml) must stream after the definitions it
+// can reference, or its references are dropped as unknown.
 const listActiveIaCContentFilesSQL = `
 SELECT repo_id, relative_path, content
 FROM content_files
@@ -33,7 +56,19 @@ WHERE iac_relevant IS TRUE
    OR lower(relative_path) LIKE '%.yaml'
    OR lower(relative_path) LIKE '%.yml'
    OR lower(relative_path) LIKE '%jenkinsfile%'
-ORDER BY repo_id, relative_path
+ORDER BY (CASE WHEN lower(relative_path) ~ '(^|/)(docker-)?compose\.(yaml|yml)$' THEN 0 ELSE 1 END), repo_id, relative_path
+`
+
+// listDeferredIaCComposeFilesSQL re-reads exactly the Compose files deferred
+// during Pass 2, by (repo_id, relative_path) pair, so the pass retains only
+// those tiny path pairs across the row loop and zero file bodies.
+const listDeferredIaCComposeFilesSQL = `
+SELECT cf.repo_id, cf.relative_path, cf.content
+FROM content_files AS cf
+JOIN UNNEST($1::text[], $2::text[]) AS wanted(repo_id, relative_path)
+  ON wanted.repo_id = cf.repo_id
+ AND wanted.relative_path = cf.relative_path
+ORDER BY cf.repo_id, cf.relative_path
 `
 
 const listActiveRepositoryMetadataSQL = `
@@ -89,27 +124,45 @@ func (s IngestionStore) MaterializeIaCReachability(
 	if err != nil {
 		return fmt.Errorf("load active repository generations for IaC reachability: %w", err)
 	}
-	filesByRepo, err := loadActiveIaCContentFiles(ctx, s.database, activeGenerations)
+	// repos is handed to the StreamAnalyzer by reference: the analyzer reads
+	// Options.Repos only inside Finalize, so entries copied in after content
+	// streaming (once NeedsRepoMetadata is known) are seen there.
+	repos := map[string]iacreachability.RepoMetadata{}
+	stream := iacreachability.NewStreamAnalyzer(iacreachability.Options{
+		IncludeAmbiguous: true,
+		Repos:            repos,
+	})
+
+	repoCount, hasCompose, err := discoverActiveIaCContentPaths(ctx, s.database, activeGenerations, stream)
 	if err != nil {
-		return fmt.Errorf("load active IaC content files: %w", err)
+		return fmt.Errorf("discover active IaC content paths: %w", err)
 	}
 
-	opts := iacreachability.Options{IncludeAmbiguous: true}
-	if ctx.Err() == nil && iacreachability.NeedsRepoMetadata(filesByRepo) {
-		repos, err := loadActiveRepositoryMetadata(ctx, s.database, activeGenerations)
+	needsRepoMetadata := false
+	if repoCount > 0 {
+		needsRepoMetadata, err = streamActiveIaCContentFiles(ctx, s.database, activeGenerations, stream, hasCompose)
+		if err != nil {
+			return fmt.Errorf("load active IaC content files: %w", err)
+		}
+	}
+
+	if needsRepoMetadata && ctx.Err() == nil {
+		loaded, err := loadActiveRepositoryMetadata(ctx, s.database, activeGenerations)
 		if err != nil {
 			return fmt.Errorf("load active repository metadata for IaC reachability: %w", err)
 		}
-		opts.Repos = repos
+		for repoID, metadata := range loaded {
+			repos[repoID] = metadata
+		}
 	}
 
-	analyzedRows, err := iacreachability.AnalyzeContext(ctx, filesByRepo, opts)
+	analyzedRows, err := stream.Finalize(ctx)
 	if err != nil {
 		return fmt.Errorf("analyze IaC reachability: %w", err)
 	}
 	materializedRows := iacReachabilityRowsForActiveGenerations(analyzedRows, activeGenerations, s.now())
 	if err := iacstore.NewIaCReachabilityStore(s.database).Upsert(ctx, materializedRows); err != nil {
-		return err
+		return fmt.Errorf("upsert IaC reachability rows: %w", err)
 	}
 
 	duration := time.Since(start).Seconds()
@@ -117,30 +170,35 @@ func (s IngestionStore) MaterializeIaCReachability(
 		instruments.IaCReachabilityMaterializationDuration.Record(ctx, duration)
 		recordIaCReachabilityRows(ctx, instruments, materializedRows)
 	}
-	s.logIaCReachabilityMaterialized(ctx, duration, len(filesByRepo), len(materializedRows))
+	s.logIaCReachabilityMaterialized(ctx, duration, repoCount, len(materializedRows))
 	return nil
 }
 
-func loadActiveIaCContentFiles(
+// discoverActiveIaCContentPaths is Pass 1: it discovers path-only artifacts
+// from (repo_id, relative_path) rows without fetching or retaining any file
+// bodies, and reports how many distinct active repositories carry relevant
+// files plus whether any Compose definitions exist in the corpus.
+func discoverActiveIaCContentPaths(
 	ctx context.Context,
 	queryer db.Queryer,
 	activeGenerations map[string]backfill.RepositoryGenerationIdentity,
-) (map[string][]iacreachability.File, error) {
+	stream *iacreachability.StreamAnalyzer,
+) (repoCount int, hasCompose bool, err error) {
 	if queryer == nil || len(activeGenerations) == 0 {
-		return nil, nil
+		return 0, false, nil
 	}
 
-	rows, err := queryer.QueryContext(ctx, listActiveIaCContentFilesSQL)
+	rows, err := queryer.QueryContext(ctx, listActiveIaCContentPathsSQL)
 	if err != nil {
-		return nil, err
+		return 0, false, err
 	}
 	defer func() { _ = rows.Close() }()
 
-	filesByRepo := make(map[string][]iacreachability.File)
+	seenRepos := make(map[string]struct{})
 	for rows.Next() {
-		var repoID, relativePath, content string
-		if err := rows.Scan(&repoID, &relativePath, &content); err != nil {
-			return nil, err
+		var repoID, relativePath string
+		if err := rows.Scan(&repoID, &relativePath); err != nil {
+			return 0, false, err
 		}
 		if _, ok := activeGenerations[repoID]; !ok {
 			continue
@@ -148,16 +206,143 @@ func loadActiveIaCContentFiles(
 		if !iacreachability.RelevantFile(relativePath) {
 			continue
 		}
-		filesByRepo[repoID] = append(filesByRepo[repoID], iacreachability.File{
+		seenRepos[repoID] = struct{}{}
+		if iacreachability.IsComposePath(relativePath) {
+			hasCompose = true
+		}
+		stream.DiscoverPath(repoID, relativePath)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, false, err
+	}
+	return len(seenRepos), hasCompose, nil
+}
+
+// deferredComposeRef identifies one Compose file deferred during Pass 2 by
+// path pair only: the pass retains zero file bodies for deferred files and
+// re-reads their content after the row loop closes.
+type deferredComposeRef struct {
+	repoID       string
+	relativePath string
+}
+
+// streamActiveIaCContentFiles is Pass 2: file bodies stream one row at a
+// time into the analyzer and are released as soon as AddFile returns, so the
+// pass retains no file content across rows. Compose definitions (ordered
+// first by the SQL) are discovered before anything that can reference their
+// services; a Compose file that itself issues `docker compose` commands is
+// deferred (by path pair only) until every Compose definition has been
+// discovered, because its references may name services defined in a Compose
+// file that streams later, then re-read by exact path pair.
+// It reports whether any scanned file needs cross-repository metadata.
+func streamActiveIaCContentFiles(
+	ctx context.Context,
+	queryer db.Queryer,
+	activeGenerations map[string]backfill.RepositoryGenerationIdentity,
+	stream *iacreachability.StreamAnalyzer,
+	hasCompose bool,
+) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	rows, err := queryer.QueryContext(ctx, listActiveIaCContentFilesSQL)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	needsRepoMetadata := false
+	var deferredCompose []deferredComposeRef
+	for rows.Next() {
+		var repoID, relativePath, content string
+		if err := rows.Scan(&repoID, &relativePath, &content); err != nil {
+			return false, err
+		}
+		if _, ok := activeGenerations[repoID]; !ok {
+			continue
+		}
+		if !iacreachability.RelevantFile(relativePath) {
+			continue
+		}
+		file := iacreachability.File{
 			RepoID:       repoID,
 			RelativePath: relativePath,
 			Content:      content,
-		})
+		}
+		if !needsRepoMetadata && iacreachability.NeedsRepoMetadata(map[string][]iacreachability.File{repoID: {file}}) {
+			needsRepoMetadata = true
+		}
+		if iacreachability.IsComposePath(relativePath) {
+			stream.DiscoverComposeFile(file)
+			if hasCompose && (strings.Contains(content, "docker compose") || strings.Contains(content, "docker-compose")) {
+				deferredCompose = append(deferredCompose, deferredComposeRef{repoID: repoID, relativePath: relativePath})
+				continue
+			}
+		}
+		if err := stream.AddFile(ctx, file); err != nil {
+			return false, err
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return false, err
 	}
-	return filesByRepo, nil
+	if err := rows.Close(); err != nil {
+		return false, err
+	}
+
+	if len(deferredCompose) > 0 {
+		if err := addDeferredIaCComposeFiles(ctx, queryer, activeGenerations, stream, deferredCompose); err != nil {
+			return false, err
+		}
+	}
+	return needsRepoMetadata, nil
+}
+
+// addDeferredIaCComposeFiles re-reads the Compose files deferred during
+// Pass 2 by exact (repo_id, relative_path) pair and feeds each one to the
+// analyzer as its row streams in, retaining no file body across rows. It
+// runs only after the Pass 2 rows are closed, when every Compose definition
+// has been discovered.
+func addDeferredIaCComposeFiles(
+	ctx context.Context,
+	queryer db.Queryer,
+	activeGenerations map[string]backfill.RepositoryGenerationIdentity,
+	stream *iacreachability.StreamAnalyzer,
+	deferred []deferredComposeRef,
+) error {
+	repoIDs := make([]string, 0, len(deferred))
+	relativePaths := make([]string, 0, len(deferred))
+	for _, ref := range deferred {
+		repoIDs = append(repoIDs, ref.repoID)
+		relativePaths = append(relativePaths, ref.relativePath)
+	}
+	rows, err := queryer.QueryContext(ctx, listDeferredIaCComposeFilesSQL, pgarray.Of(repoIDs), pgarray.Of(relativePaths))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		var repoID, relativePath, content string
+		if err := rows.Scan(&repoID, &relativePath, &content); err != nil {
+			return err
+		}
+		if _, ok := activeGenerations[repoID]; !ok {
+			continue
+		}
+		if !iacreachability.RelevantFile(relativePath) {
+			continue
+		}
+		file := iacreachability.File{
+			RepoID:       repoID,
+			RelativePath: relativePath,
+			Content:      content,
+		}
+		if err := stream.AddFile(ctx, file); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 func loadActiveRepositoryMetadata(

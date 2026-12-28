@@ -194,6 +194,15 @@ func TestIngestionStoreMaterializeIaCReachabilityWritesActiveCorpusRows(t *testi
 			},
 			{
 				Data: [][]any{
+					{"terraform-modules", "modules/checkout-service/main.tf"},
+					{"terraform-modules", "modules/orphan-cache/main.tf"},
+					{"terraform-modules", "modules/dynamic-target/main.tf"},
+					{"terraform-stack", "env/main.tf"},
+					{"inactive-modules", "modules/ghost/main.tf"},
+				},
+			},
+			{
+				Data: [][]any{
 					{"terraform-modules", "modules/checkout-service/main.tf", `variable "x" {}`},
 					{"terraform-modules", "modules/orphan-cache/main.tf", `variable "x" {}`},
 					{"terraform-modules", "modules/dynamic-target/main.tf", `variable "x" {}`},
@@ -266,6 +275,13 @@ func TestIngestionStoreMaterializeIaCReachabilityHonorsContextCancellation(t *te
 			},
 			{
 				Data: [][]any{
+					{"terraform-modules", "modules/checkout-service/main.tf"},
+					{"terraform-modules", "modules/orphan-cache/main.tf"},
+					{"terraform-stack", "env/main.tf"},
+				},
+			},
+			{
+				Data: [][]any{
 					{"terraform-modules", "modules/checkout-service/main.tf", `variable "x" {}`},
 					{"terraform-modules", "modules/orphan-cache/main.tf", `variable "x" {}`},
 					{"terraform-stack", "env/main.tf", `
@@ -288,10 +304,10 @@ module "checkout" {
 		t.Fatalf("MaterializeIaCReachability() error = %v, want errors.Is(context.Canceled)", err)
 	}
 	if got, want := len(base.Queries), 2; got != want {
-		t.Fatalf("query count = %d, want %d (both load queries must finish before AnalyzeContext observes cancellation)", got, want)
+		t.Fatalf("query count = %d, want %d (active generations + path discovery must finish before streaming observes cancellation)", got, want)
 	}
 	if got := len(base.Execs); got != 0 {
-		t.Fatalf("exec count = %d, want 0 (Upsert must not run after AnalyzeContext cancellation)", got)
+		t.Fatalf("exec count = %d, want 0 (Upsert must not run after streaming cancellation)", got)
 	}
 }
 

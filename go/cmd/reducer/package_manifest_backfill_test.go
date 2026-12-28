@@ -395,6 +395,9 @@ func TestRunWiresArgoCDScopeIndexDedicatedLockPoolAndShutdownOrder(t *testing.T)
 	if call == "" || !strings.Contains(call, "argoCDScopeIndexLockPool") {
 		t.Fatalf("startGeneralMaintenanceLoops call does not pass argoCDScopeIndexLockPool: %q", call)
 	}
+	if !strings.Contains(call, "iacReachabilityLockPool") {
+		t.Fatalf("startGeneralMaintenanceLoops call does not pass iacReachabilityLockPool separately from db: %q", call)
+	}
 
 	maintBody, ok := extractFuncBody(string(runSrc), "func startGeneralMaintenanceLoops(")
 	if !ok {

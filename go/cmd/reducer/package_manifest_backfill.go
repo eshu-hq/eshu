@@ -419,6 +419,27 @@ func closeArgoCDScopeIndexLockPool(pool *sql.DB) {
 	}
 }
 
+// openIaCReachabilityLockPool opens the dedicated MaxOpenConns=1 lock pool
+// for startIaCReachabilityRefresh when general maintenance is enabled
+// (#13460), returning nil when disabled. The refresh pins its
+// advisory-lock session for a whole corpus-wide pass while the
+// materializer queries through the shared pool, so the lock must never
+// come from that pool.
+func openIaCReachabilityLockPool(ctx context.Context, enabled bool, getenv func(string) string) (*sql.DB, error) {
+	if !enabled {
+		return nil, nil
+	}
+	return openDedicatedAdvisoryLockPool(ctx, getenv)
+}
+
+// closeIaCReachabilityLockPool closes the pool opened by
+// openIaCReachabilityLockPool; a nil pool is a no-op.
+func closeIaCReachabilityLockPool(pool *sql.DB) {
+	if pool != nil {
+		_ = pool.Close()
+	}
+}
+
 // startArgoCDManifestScopeIndexMaintenance launches the bounded periodic
 // argocd_manifest_scope_index backfill and parity audit loop (#11942) under a
 // single-replica Postgres advisory lock acquired on lockPool (distinct from
