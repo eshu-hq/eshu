@@ -34,16 +34,21 @@
             },
             "function_calls": [
               {
+                "full_name": "_repository.Create",
+                "inferred_obj_type": "IOrderRepository",
                 "lang": "c_sharp",
                 "line_number": 16,
                 "name": "Create"
               },
               {
+                "full_name": "order.AddLine",
                 "lang": "c_sharp",
                 "line_number": 19,
                 "name": "AddLine"
               },
               {
+                "full_name": "_repository.Save",
+                "inferred_obj_type": "IOrderRepository",
                 "lang": "c_sharp",
                 "line_number": 21,
                 "name": "Save"

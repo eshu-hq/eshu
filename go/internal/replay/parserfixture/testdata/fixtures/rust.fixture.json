@@ -19,6 +19,7 @@
                 "dead_code_root_kinds": [
                   "rust.public_api_item"
                 ],
+                "declaration_kind": "struct",
                 "end_line": 5,
                 "lang": "rust",
                 "line_number": 3,

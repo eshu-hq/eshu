@@ -139,6 +139,7 @@
             "protocols": [],
             "repo_path": "{{REPO_ROOT}}/go/internal/replay/parserfixture/testdata/trees/swift",
             "structs": [],
+            "type_aliases": [],
             "variables": [
               {
                 "class_context": "OrderService",

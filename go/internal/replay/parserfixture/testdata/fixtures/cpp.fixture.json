@@ -93,15 +93,7 @@
             "path": "{{REPO_ROOT}}/go/internal/replay/parserfixture/testdata/trees/cpp/orders.cpp",
             "repo_path": "{{REPO_ROOT}}/go/internal/replay/parserfixture/testdata/trees/cpp",
             "structs": [],
-            "typedefs": [
-              {
-                "end_line": 11,
-                "lang": "cpp",
-                "line_number": 11,
-                "name": "lines",
-                "type": "int"
-              }
-            ],
+            "typedefs": [],
             "unions": [],
             "variables": []
           },
