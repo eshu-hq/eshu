@@ -167,6 +167,11 @@ tests:
     class: verified_scheduled
     reason: "#12593 postgres-scheduled readiness_c group (ESHU_POSTGRES_DSN on the group's fresh database): EXPLAIN (ANALYZE, BUFFERS) of the active-work summary query at QA shape (268,750 generations and work items, about 1.7 GB) asserts the single-pass gate plan in both gate states and rejects a seeded nested-loop plan; baseline 84.10 s locally without -race on PostgreSQL 18.7; verified daily and PR-triggered proof in the postgres-scheduled runner"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/reachability_materializer_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#13460 postgres-scheduled readiness_c group (ESHU_POSTGRES_DSN on the group's fresh database): proves streaming MaterializeIaCReachability (path-only Pass 1, exact-regex Compose-first Pass 2, deferred Compose UNNEST re-read) and listActiveRepositoryMetadataSQL (excluding tombstoned repository facts) resolve a cross-repo ArgoCD ApplicationSet overlay end to end on real PostgreSQL 18; baseline 7.44 s locally on PostgreSQL 18; verified daily and PR-triggered proof in the postgres-scheduled runner"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/facts_cross_batch_fencing_proof_test.go
     tag: ~
     class: dedicated_ci
