@@ -87,8 +87,14 @@ func TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps(t *testing.T) {
 		t.Fatalf("CGO_ENABLED=0 go list -deps failed (fails closed on CGO-only tree-sitter or broken pure-Go core imports): %v\n%s", err, string(output))
 	}
 
+	if violations := findForbiddenCoreDeps(string(output)); len(violations) > 0 {
+		t.Fatalf("pure-Go core targets pulled forbidden dependencies:\n%s", strings.Join(violations, "\n"))
+	}
+}
+
+func findForbiddenCoreDeps(depsOutput string) []string {
 	var violations []string
-	for line := range strings.SplitSeq(string(output), "\n") {
+	for line := range strings.SplitSeq(depsOutput, "\n") {
 		dep := strings.TrimSpace(line)
 		if dep == "" {
 			continue
@@ -104,9 +110,7 @@ func TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps(t *testing.T) {
 			}
 		}
 	}
-	if len(violations) > 0 {
-		t.Fatalf("pure-Go core targets pulled forbidden dependencies:\n%s", strings.Join(violations, "\n"))
-	}
+	return violations
 }
 
 // TestGoModHasOnlyAllowlistedLocalgraphTreeSitterAndNoParserRefs pins the
@@ -168,20 +172,8 @@ func TestOnlyLocalgraphImportsTreeSitter(t *testing.T) {
 			if unquoteErr != nil {
 				continue
 			}
-			lower := strings.ToLower(impPath)
-			if strings.Contains(lower, "eshu-parser") || strings.Contains(lower, "go-sitter-forest") {
-				violations = append(violations, relPath+": forbidden import "+impPath)
-				continue
-			}
-			if !hasTreeSitterSubstring(lower) {
-				continue
-			}
-			if !inLocalgraph {
-				violations = append(violations, relPath+": tree-sitter import outside internal/storage/localgraph: "+impPath)
-				continue
-			}
-			if !isAllowlistedTreeSitterImport(impPath) {
-				violations = append(violations, relPath+": non-allowlisted tree-sitter import in localgraph: "+impPath)
+			if violation := checkSourceFileTreeSitterImport(relPath, inLocalgraph, impPath); violation != "" {
+				violations = append(violations, violation)
 			}
 		}
 		return nil
@@ -192,6 +184,23 @@ func TestOnlyLocalgraphImportsTreeSitter(t *testing.T) {
 	if len(violations) > 0 {
 		t.Fatalf("tree-sitter import isolation violated:\n%s", strings.Join(violations, "\n"))
 	}
+}
+
+func checkSourceFileTreeSitterImport(relPath string, inLocalgraph bool, impPath string) string {
+	lower := strings.ToLower(impPath)
+	if strings.Contains(lower, "eshu-parser") || strings.Contains(lower, "go-sitter-forest") {
+		return relPath + ": forbidden import " + impPath
+	}
+	if !hasTreeSitterSubstring(lower) {
+		return ""
+	}
+	if !inLocalgraph {
+		return relPath + ": tree-sitter import outside internal/storage/localgraph: " + impPath
+	}
+	if !isAllowlistedTreeSitterImport(impPath) {
+		return relPath + ": non-allowlisted tree-sitter import in localgraph: " + impPath
+	}
+	return ""
 }
 
 func findForbiddenGoModRefs(goModContent string) []string {
@@ -247,6 +256,67 @@ func TestTreeSitterBoundaryCatchesHyphenlessImports(t *testing.T) {
 	}
 	if violations := findForbiddenGoModRefs("\tgithub.com/example/foo-treesitter v0.1.0\n"); len(violations) != 1 {
 		t.Fatalf("findForbiddenGoModRefs(hyphenless) = %v, want 1 violation", violations)
+	}
+
+	// Guard the CGO_ENABLED=0 core dep scan predicate directly.
+	coreDeps := strings.Join([]string{
+		"github.com/eshu-hq/eshu/go/internal/facts",
+		"github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift",
+		"github.com/example/foo-treesitter",
+	}, "\n")
+	if got := findForbiddenCoreDeps(coreDeps); len(got) != 2 {
+		t.Fatalf("findForbiddenCoreDeps(hyphenless) = %v, want 2 violations", got)
+	}
+
+	// Guard the per-file source import scan loop predicate directly.
+	importCases := []struct {
+		name          string
+		relPath       string
+		inLocalgraph  bool
+		impPath       string
+		wantViolation bool
+	}{
+		{
+			name:          "hyphenless swift outside localgraph rejected",
+			relPath:       "internal/reducer/bad.go",
+			inLocalgraph:  false,
+			impPath:       "github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift",
+			wantViolation: true,
+		},
+		{
+			name:          "non-allowlisted hyphenless outside localgraph rejected",
+			relPath:       "internal/reducer/bad.go",
+			inLocalgraph:  false,
+			impPath:       "github.com/example/foo-treesitter",
+			wantViolation: true,
+		},
+		{
+			name:          "allowlisted swift inside localgraph accepted",
+			relPath:       "internal/storage/localgraph/extract_treesitter_cgo.go",
+			inLocalgraph:  true,
+			impPath:       "github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift",
+			wantViolation: false,
+		},
+		{
+			name:          "non-swift Brf.it grammar inside localgraph rejected",
+			relPath:       "internal/storage/localgraph/extract_treesitter_cgo.go",
+			inLocalgraph:  true,
+			impPath:       "github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/perl",
+			wantViolation: true,
+		},
+		{
+			name:          "clean internal package accepted",
+			relPath:       "internal/reducer/ok.go",
+			inLocalgraph:  false,
+			impPath:       "github.com/eshu-hq/eshu/go/internal/facts",
+			wantViolation: false,
+		},
+	}
+	for _, tc := range importCases {
+		got := checkSourceFileTreeSitterImport(tc.relPath, tc.inLocalgraph, tc.impPath)
+		if (got != "") != tc.wantViolation {
+			t.Errorf("%s: checkSourceFileTreeSitterImport(%q, %v, %q) = %q, wantViolation=%v", tc.name, tc.relPath, tc.inLocalgraph, tc.impPath, got, tc.wantViolation)
+		}
 	}
 }
 
