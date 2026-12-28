@@ -36,41 +36,46 @@ func localCmd(cmd string) *cigates.Local {
 	return &cigates.Local{Command: cmd}
 }
 
-// TestSelect_FrontendLane proves the #4216 frontend-gate selection: an
-// apps/console change selects the console frontend gates under category=frontend
-// while a Go-only gate stays out, and a root-site change selects the site gate.
-func TestSelect_FrontendLane(t *testing.T) {
+// TestSelect_DocsLane proves docs-gate selection under a category filter: a
+// reference-doc change selects the reference docs gate under category=docs
+// while a same-lane gate with a disjoint trigger stays out and a Go-only
+// gate is filtered out, and a guide change selects the guide gate.
+// (Retired the #4216 frontend-lane test with the frontend category in
+// #13499: the console and product-site trees it selected for left this
+// repository in #13493, so the lane now proves the same semantics on
+// live doc trees.)
+func TestSelect_DocsLane(t *testing.T) {
 	t.Parallel()
 	reg := buildRegistry([]cigates.Gate{
-		gate("frontend-site", cigates.TierPrePush, cigates.CategoryFrontend,
-			[]string{"src/**", "index.html"}, localCmd("npm run typecheck && npm test && npm run build"), ""),
-		gate("console-a11y", cigates.TierPrePush, cigates.CategoryFrontend,
-			[]string{"apps/console/**"}, localCmd("npm run console:a11y"), ""),
+		gate("docs-guides", cigates.TierPrePush, cigates.CategoryDocs,
+			[]string{"docs/public/guides/**"}, localCmd("bash scripts/verify-docs-guides.sh"), ""),
+		gate("docs-reference", cigates.TierPrePush, cigates.CategoryDocs,
+			[]string{"docs/public/reference/**"}, localCmd("bash scripts/verify-docs-reference.sh"), ""),
 		gate("go-lint", cigates.TierPreCommit, cigates.CategoryHygiene,
 			[]string{"go/**"}, localCmd("bash x"), ""),
 	})
 
-	consoleSel := cigates.FilterByCategory(
-		reg.Select([]string{"apps/console/src/App.tsx"}, cigates.TierPrePush),
-		[]cigates.Category{cigates.CategoryFrontend},
+	refSel := cigates.FilterByCategory(
+		reg.Select([]string{"docs/public/reference/local-testing.md"}, cigates.TierPrePush),
+		[]cigates.Category{cigates.CategoryDocs},
 	)
-	sel := collectSelected(consoleSel)
-	if _, ok := sel["console-a11y"]; !ok {
-		t.Error("apps/console change should select console-a11y under category=frontend")
+	sel := collectSelected(refSel)
+	if _, ok := sel["docs-reference"]; !ok {
+		t.Error("reference change should select docs-reference under category=docs")
 	}
-	if _, ok := sel["frontend-site"]; ok {
-		t.Error("apps/console change should NOT select frontend-site (src trigger)")
+	if _, ok := sel["docs-guides"]; ok {
+		t.Error("reference change should NOT select docs-guides (guides trigger)")
 	}
 	if _, ok := sel["go-lint"]; ok {
-		t.Error("go-lint (hygiene) should be filtered out of the frontend lane")
+		t.Error("go-lint (hygiene) should be filtered out of the docs lane")
 	}
 
-	siteSel := cigates.FilterByCategory(
-		reg.Select([]string{"src/main.ts"}, cigates.TierPrePush),
-		[]cigates.Category{cigates.CategoryFrontend},
+	guideSel := cigates.FilterByCategory(
+		reg.Select([]string{"docs/public/guides/collector-authoring.md"}, cigates.TierPrePush),
+		[]cigates.Category{cigates.CategoryDocs},
 	)
-	if _, ok := collectSelected(siteSel)["frontend-site"]; !ok {
-		t.Error("root src change should select frontend-site")
+	if _, ok := collectSelected(guideSel)["docs-guides"]; !ok {
+		t.Error("guide change should select docs-guides")
 	}
 }
 

@@ -110,7 +110,7 @@ live in the repository today.
 The service boundary is explicit in `go/cmd/`:
 
 - `core-api/`: headless Postgres lifecycle daemon (admin bootstrap, OIDC refresh, probes, optional commit-claim intake)
-- `console/` was extracted to `eshu-hq/eshu-console` and removed from this tree; it no longer builds here
+- `go/cmd/console/` and `apps/console/` were extracted to `eshu-hq/eshu-console` and removed from this tree; they no longer build here
 - `eshu/`: top-level CLI
 - `bootstrap-data-plane/`: one-shot Postgres migration and graph schema DDL setup
 - `bootstrap-index/`: one-shot indexing seed

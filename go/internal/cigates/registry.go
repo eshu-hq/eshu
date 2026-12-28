@@ -55,8 +55,6 @@ const (
 	CategorySecurity Category = "security"
 	// CategoryDocs documentation build gates.
 	CategoryDocs Category = "docs"
-	// CategoryFrontend JavaScript/TypeScript gates.
-	CategoryFrontend Category = "frontend"
 	// CategoryBuild compilation and build gates.
 	CategoryBuild Category = "build"
 	// CategoryTelemetry observability coverage gates.
@@ -267,7 +265,6 @@ var validCategories = map[Category]struct{}{
 	CategoryRace:      {},
 	CategorySecurity:  {},
 	CategoryDocs:      {},
-	CategoryFrontend:  {},
 	CategoryBuild:     {},
 	CategoryTelemetry: {},
 	CategoryHygiene:   {},

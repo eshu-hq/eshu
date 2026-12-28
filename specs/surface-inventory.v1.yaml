@@ -29,7 +29,7 @@ surfaces:
     collector_contract:
       fact_kinds: [documentation_claim_candidate, documentation_document, documentation_entity_mention, documentation_evidence_packet, documentation_finding, documentation_link, documentation_section, documentation_source, service_catalog.api_link, service_catalog.dependency, service_catalog.entity, service_catalog.operational_link, service_catalog.ownership, service_catalog.repository_link, service_catalog.scorecard_definition, service_catalog.scorecard_result, service_catalog.warning]
       projection_surfaces: [content_projection, documentation_evidence, service_catalog_correlation]
-      read_surfaces: [GET /api/v0/catalog, GET /api/v0/documentation/facts, GET /api/v0/documentation/findings, GET /api/v0/service-catalog/correlations, list_service_catalog_correlations, SurfaceInventoryPage]
+      read_surfaces: [GET /api/v0/catalog, GET /api/v0/documentation/facts, GET /api/v0/documentation/findings, GET /api/v0/service-catalog/correlations, list_service_catalog_correlations]
       proof_gates: [cd go && go test ./internal/collector ./internal/query ./internal/query/toolcatalog -count=1, cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..]
       fixture_refs: [go/internal/collector/testdata, go/internal/query/service-catalog-read-model.md]
       truth_profile: deterministic
