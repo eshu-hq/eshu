@@ -943,9 +943,9 @@ internal/reducer/retirement/census.go:283:6: unreachable func: RetireTableDispos
 internal/reducer/retirement/plan.go:175:6: unreachable func: RetirementDomainPlanFor
 internal/reducer/retirement/plan.go:231:6: unreachable func: RetirementLeaseDomainFor
 internal/reducer/sbomattest/sbom_attestation_attachment.go:347:6: unreachable func: BuildSBOMAttestationAttachmentDecisions
-internal/reducer/sbomattest/sbom_attestation_attachment_evidence_bounds.go:192:28: unreachable func: ComponentEvidence.toInternal
-internal/reducer/sbomattest/sbom_attestation_attachment_evidence_bounds.go:211:6: unreachable func: ComponentEvidenceLess
-internal/reducer/sbomattest/sbom_attestation_attachment_evidence_bounds.go:218:6: unreachable func: ComponentEvidenceTupleEqual
+internal/reducer/sbomattest/sbom_attestation_attachment_evidence_bounds.go:191:28: unreachable func: ComponentEvidence.toInternal
+internal/reducer/sbomattest/sbom_attestation_attachment_evidence_bounds.go:210:6: unreachable func: ComponentEvidenceLess
+internal/reducer/sbomattest/sbom_attestation_attachment_evidence_bounds.go:217:6: unreachable func: ComponentEvidenceTupleEqual
 internal/reducer/schemadecode/factschema_decode_codedataflow.go:18:6: unreachable func: DecodeCodeDataflowScanned
 internal/reducer/schemadecode/factschema_decode_codedataflow.go:33:6: unreachable func: DecodeCodeDataflowFunction
 internal/reducer/schemadecode/factschema_decode_secretsiam.go:142:6: unreachable func: DecodeAWSIAMTrustPolicy
