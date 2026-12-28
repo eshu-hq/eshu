@@ -109,5 +109,3 @@ fields:
 - `read_error` (the log is a warning when this is set, and also for
   `unguarded_no_reader` and `skipped_no_scope_truth`)
 - `duration_s`
-
-Evidence:.

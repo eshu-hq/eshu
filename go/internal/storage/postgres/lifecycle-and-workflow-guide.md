@@ -107,7 +107,7 @@ connect SBOM/image evidence to runtime facts without scanning unrelated CI/CD
 payloads. Each advertised API/MCP anchor stays bounded. Container-image
 digest, ref, and outcome joins run against the `container_image_identity_supports`
 read-model indexes (migrations `532c`–`532f` retired the legacy `fact_records`
-container-image-identity indexes, ).
+container-image-identity indexes).
 Service-catalog correlation reads use
 `fact_records_service_catalog_correlations_entity_idx`,
 `fact_records_service_catalog_correlations_repository_idx`,
@@ -131,7 +131,7 @@ attachment admission does not scan unrelated SBOM or OCI evidence.
 Supply-chain impact reads use `supply_chain_impact_finding_supports` and
 `supply_chain_impact_canonical_winners` (migrations `293`, `392`–`399`, and
 `532a`–`532b` retired the legacy `fact_records` lookup, active-scan, and
-keyed-winners indexes, ). The reducer's active evidence
+keyed-winners indexes). The reducer's active evidence
 loader uses `fact_records_vulnerability_affected_package_lookup_idx` and
 `fact_records_sbom_component_purl_idx`, plus the package, SBOM attachment, and
 image-identity indexes above, so impact correlation stays bounded by the CVE,
@@ -267,7 +267,7 @@ indexes. The gate is disabled for Neo4j.
 `reducer_queue.go` keeps lifecycle/validation; `reducer_queue_helpers.go`
 keeps scan/default/retry/ID helpers shared by single-claim, batch, and replay paths. Parking deferrals commit the `fact_work_items` retry `UPDATE` then the `reducer_waiting_items` `INSERT`(s) in one `db.Beginner` transaction (UPDATE first, matching `lockAndWake`'s fact_work_items → wait-row order, while wakes reopen only `status = 'retrying'` rows so they skip a still-claimed row without waiting; zero-row claim loss returns before any INSERT; SQLSTATE `54000` rolls back and commits retry without a wait row; multi-row producer parks are all-or-none), with the satisfaction re-check running separately after commit.
 
-Benchmark Evidence: `BenchmarkReducerQueueClaimDeepQueue` measures the current
+Benchmark: `BenchmarkReducerQueueClaimDeepQueue` measures the current
 single-claim reducer path against live Postgres with the existing
 `fact_work_items_reducer_conflict_claim_idx` and
 `graph_projection_phase_state_updated_idx` DDL. On local Compose Postgres 18.4
@@ -478,7 +478,7 @@ evidence_family, service_evidence_key)`; sample reads are bounded by
 The scope-resolution and prior-generation lookups are single-row index probes on
 `service_materialization_generations`.
 
-Performance Evidence: `go test ./internal/storage/postgres -run
+Performance check: `go test ./internal/storage/postgres -run
 'ComputeServiceChangedSinceDelta'` exercises the bounded counts + sample read
 shape against the fake Queryer/Rows harness; `go test ./internal/reducer -run
 'TestServiceMaterialization|TestBuildServiceOwnership'` proves the commit,

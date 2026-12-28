@@ -132,7 +132,3 @@ this package's files.
   cross-package flow into `internal/query/semanticsearch`.
 - `docs/internal/observability/telemetry-coverage.md` — this package's
   telemetry rows.
-- (retired evidence record) and
-   (retired evidence record) —
-  performance evidence for the tail-scope document-limit budget and the
-  split-timing phase metric this package emits.

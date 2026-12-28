@@ -3,8 +3,6 @@
 This page holds the rule that withholds a secret which runs past the label
 window, its limits, and its measured cost. The label and value rules it
 builds on are in [README.md](README.md#label-and-value-redaction). The decision
-is in, and the
-measurements are in.
 The code is `secret_runs.go`.
 
 A secret that runs past the window. A PEM key body is 12 to 50 lines and

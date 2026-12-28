@@ -205,7 +205,7 @@ for the same reason.
   `evidence_path`, `evidence_fact_ids`, `service_ids`, `workload_ids`,
   `catalog_entity_refs`, `catalog_owner_refs`, and `missing_evidence` remain
   the operator-facing signals. added CI-declared-artifact digest
-  selection here;.
+  selection here.
 - **Go-vulnerability reachability is classified, not invented** —
   `ClassifyGoVulnerabilityReachability` joins `vulnerability.go_module_evidence`
   facts (parsed from repository `go.mod` and `go.sum`), Go ecosystem
@@ -226,7 +226,7 @@ for the same reason.
   (`symbol`/`import`/`not_called`/`module`/`unknown`) used to choose the
   level so API/MCP can explain the decision.
 - **Suppression evidence is first-class** —
-  Performance Evidence: VEX/operator suppression evaluation runs in-process
+  VEX/operator suppression evaluation runs in-process
   against the bounded fact set the impact handler already loads, so it adds
   no extra queue, lease, or graph write paths. Per finding the work is
   O(suppressions × scope keys) with case-insensitive string compares and
@@ -294,8 +294,7 @@ for the same reason.
   The live golden suppression is identity-anchored and narrowed to the
   singleton `prod` context, so its hidden-then-expired transition proves the
   real reducer path; a production-finalized prod+stage aggregate stays visible.
-  Performance Evidence:
-   records the
+  The benchmark suite records the
   current-base benchmark and exact stable-sort equivalence proof.
 - **Safe-upgrade remediation is advisory-only** —
   `SupplyChainImpactHandler` attaches a `Remediation` block to every finding
@@ -336,7 +335,7 @@ for the same reason.
   vulnerable range as the explain route. Eshu never auto-opens a pull
   request from this block; remediation is strictly advisory.
 
-  Performance Evidence: remediation runs in-process over the bounded
+  Remediation runs in-process over the bounded
   per-finding inputs the impact handler already owns (observed version,
   requested range, fixed versions, dependency chain). Per finding the work
   is O(branches) string compares plus one caret/tilde expansion of the

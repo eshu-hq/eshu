@@ -70,4 +70,4 @@ package, so the readiness shards price them with its other live proofs) run agai
 Postgres 18 (`ESHU_POSTGRES_DSN`): commit with state, replay, rollback,
 retention cascade, retention against concurrent commits of the same target,
 concurrent claims of one target, and two claims racing on one generation id,
-under the race detector..
+under the race detector.

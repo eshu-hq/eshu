@@ -43,7 +43,7 @@ operations are exercised by this package's `wiring_test.go`.
   pacing deferral, and grant denial
 - `DefaultMaxResponseBytes`, `CodeResponseTooLarge` — response bound
 - `CutoverConfig`, `Cutover`, `NewCutover`, `ErrCutoverDisabled` —
-  default-off cutover gate (Box 1, ): flag-on routes claim,
+  default-off cutover gate (Box 1): flag-on routes claim,
   commit, and live-grant re-read through the Client; flag-off keeps the
   in-tree path with no wire, grant-read, or observer side effects
 
@@ -72,7 +72,7 @@ tests); `service.go` calls `cutover.ReadLiveGrants` (which does not
 invoke `Observer`), so production grant decisions continue to surface
 through `extensionhost.Source`'s `GrantObserver`.
 
-When the Box 1 cutover gate (`wiring.go`, ) is off, every plane
+When the Box 1 cutover gate (`wiring.go`) is off, every plane
 operation reports `ErrCutoverDisabled` with no wire, grant-read, or
 observer side effects; when enabled, it delegates to the `Client` proven
 above.

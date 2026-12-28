@@ -62,8 +62,6 @@ for an instance with no acknowledgement. Both keep the
 `workflow_work_items_failed_terminal_instance_updated_idx` seek in index order
 with no Sort.
 
-Plan and cost:.
-
 ## Satellite reader without configuration
 
 This section is the contract. `collector_instances.configuration` is free JSONB and can hold secret material,

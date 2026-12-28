@@ -271,7 +271,7 @@ redaction counts, span names, and the absence of transcript or stderr text
 from envelopes, logs, spans, and metrics for completed, no_speech, skipped,
 and failed runs.
 
-Collector Performance Evidence: baseline is no speech engine in tree (the
+Performance baseline: no speech engine in tree (the
 DTMF decoder returns zero segments on speech), so there is no prior
 before-number for this path. After: `scripts/verify-media-transcript-sandbox.sh`
 on 2026-11-01, arm64, whisper.cpp v1.9.5 with `ggml-base.en.bin`, 4 threads,

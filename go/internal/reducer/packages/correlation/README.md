@@ -36,8 +36,7 @@ read the durable facts; they never import this package.
 
 - Manifest evidence: `ExtractPackageManifestDependencies`,
   `PackageManifestDependency.ConsumptionKeys` (the one place a dependency row
-  becomes registry keys; an sbt row joins only the Maven artifact it publishes,
-  ),
+  becomes registry keys; an sbt row joins only the Maven artifact it publishes),
   `PackageConsumptionKeys`, `PackageConsumptionNameCandidates` (the manifest
   read-filter name set: consumption forms plus, for Maven, the stored
   `group:artifact` coordinate),

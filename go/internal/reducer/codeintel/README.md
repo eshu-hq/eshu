@@ -3,7 +3,7 @@
 ## Purpose
 
 `codeintel` builds the materialized code-reachability read model and the
-/#5494/#5500 code-root verdicts that gate it, for one repository
+code-root verdicts that gate it, for one repository
 generation at a time. It owns two questions the dead-code query surface
 depends on: which entities are reachable from a root set (and how strongly),
 and whether a per-file, parser-rooted Ruby-on-Rails controller action is a

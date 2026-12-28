@@ -52,7 +52,7 @@ appear on the Postgres store metrics and spans.
   `scope_generations.freshness_hint = shard.RetirementFreshnessHint` ($4) or
   whose org read state has `repositories_total = 0`, so already-retired scopes
   are never re-enqueued. A generation without a read state (repository targets
-  or pre- rows) is still a candidate unless its freshness hint is the
+  or earlier rows) is still a candidate unless its freshness hint is the
   retirement marker.
 - An error is returned, never an empty list.
 - Never import the parent `postgres` package.

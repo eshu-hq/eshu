@@ -4,7 +4,7 @@ Projects AWS cloud facts into two canonical truth surfaces: the
 `CloudResource -> ContainerImage` graph edge and the `aws_cloud_runtime_drift`
 orphan/unmanaged finding.
 
-This package moved out of the flat `internal/reducer` root under.
+This package moved out of the flat `internal/reducer` root.
 It is a domain family: it owns two handlers and the pipeline behind them, and
 nothing else in the reducer depends on its internals.
 

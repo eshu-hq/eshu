@@ -141,8 +141,7 @@ bounded Cyrillic and Greek homoglyph table, and separators (space, `-`, `_`,
 `.`, `,`) to one space instead. The boundaries differ on purpose too. STT
 matches `pwd` as a substring and `pins` not at all; OCR matches `pwd` and `pins`
 as whole words. Both keep the same six-entry source-name list, which a change
-must edit in both packages together. The decision and its reasons are in.
-A probe
+must edit in both packages together. A probe
 of `containsMarkerWord` and `containsSensitiveKeyword` on both merged trees
 gave these results (true means the text is a label):
 

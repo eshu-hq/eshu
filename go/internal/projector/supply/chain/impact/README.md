@@ -78,7 +78,7 @@ candidate kinds read only envelope fields;
 the manifest marker predicate (`manifest_trigger.go`) reads a few payload keys
 from the already-decoded map, most selective first, and decodes no JSON. Its
 worst case (a generation of non-dependency Variables) is measured by
-`BenchmarkManifestDependencyTriggerNoDependency`;.
+`BenchmarkManifestDependencyTriggerNoDependency`.
 
 ## Telemetry
 

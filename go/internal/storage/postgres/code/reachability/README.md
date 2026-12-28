@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This package owns the/#5494 dead-code reachability domain: reducer-
+This package owns the dead-code reachability domain: reducer-
 materialized reachable-set rows and root-kind verdicts, keyed by active
 generation, with per-repository completion watermarks so dead-code reads use
 a standing lookup instead of a compatibility scan over completed shared
@@ -139,7 +139,7 @@ and joins the watermark once per run. Do not fold it back into one
 intent-row join with `GROUP BY`: the runner re-polls nearly back to back
 (`ESHU_SHARED_PROJECTION_POLL_INTERVAL`, default 500 ms, and no wait while
 inputs remain), and on the QA replica that shape took 4.7 to 8.4 s per call.
-The shipped statement took 702.7 ms warm and 5,266 ms cold (`LIMIT 10`)..
+The shipped statement took 702.7 ms warm and 5,266 ms cold (`LIMIT 10`).
 
 The per-run probe takes one `max(completed_at)` per traversed
 domain, each with `projection_domain` equality, and the outer `max()` of the

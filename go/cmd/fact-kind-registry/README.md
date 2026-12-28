@@ -21,7 +21,7 @@ read behavior.
 ## Exported surface
 This is a command package. Run it through `scripts/generate-fact-kind-registry.sh`
 or `scripts/verify-fact-kind-registry.sh`. The `-spec` flag names the generated
-registry YAML output path (a generated artifact since, not an input).
+registry YAML output path (a generated artifact, not an input).
 
 ## Dependencies
 It imports `internal/facts` to enumerate live fact families,

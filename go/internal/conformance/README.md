@@ -1,8 +1,7 @@
 # conformance — contributor conformance suite
 
 The out-of-tree onboarding surface for the Eshu deterministic replay framework
-(/ R-10, epic
- §8). It lets a contributor
+(R-10). It lets a contributor
 prove their collector extracts the right facts **with zero provider credentials
 and zero Docker**, using the *same* assertion logic as the in-repo B-7
 golden-corpus gate — just a smaller corpus and an offline cassette replay

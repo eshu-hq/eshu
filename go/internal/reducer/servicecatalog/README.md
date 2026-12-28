@@ -7,7 +7,7 @@ per-service evidence-generation lineage that tracks what changed about a
 service across ownership, deployment, runtime, dependencies, docs, incidents,
 and vulnerabilities.
 
-This package moved out of the flat `internal/reducer` root under.
+This package moved out of the flat `internal/reducer` root.
 It is a domain family: it owns the `service_catalog_correlation` reducer
 domain and the seven-family per-service materialization lineage built on top
 of it, and nothing else in the reducer depends on its internals except

@@ -155,7 +155,7 @@ sequenceDiagram
   `scope_id` prunes both to one hash leaf; never drop either predicate.
 - The terms walk measured Index Scan on the leaf primary key, Index
   Searches 1, and runtime pruning (Subplans Removed: 63) under a generic plan;
-  the first and a late batch cost the same..
+  the first and a late batch cost the same.
 - A generation is drained only when a from-start page returns no row. A short
   page is not enough: the re-sweep catches a row inserted behind the cursor.
 - Every batch is wait-free: before it holds any search row it takes
@@ -192,8 +192,7 @@ sequenceDiagram
   the whole hash leaf. The pre-delete and the sweep are the only removers of
   a pruned generation's terms, so never admit an undrained generation to the
   prune. The documents and stats keys stay. Orphan tests drop the documents
-  key only inside their isolated test schema. Deploy runbook and lock-order
-  proof:.
+  key only inside their isolated test schema.
 - The census interpolates a relation name; it comes only from
   `pg_inherits` as regclass text (PostgreSQL quotes it) or a fixed table
   name, never from input. `ReindexPartition` validates the leaf against

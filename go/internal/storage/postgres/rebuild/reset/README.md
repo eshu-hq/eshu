@@ -160,7 +160,7 @@ Restoring projector→reducer causality does not buy every reducer→reducer
 ordering guarantee. The canonical-code quiescence gates now preserve the
 measured `CALLS`, `CORRELATES_DEPLOYABLE_UNIT`, `HANDLES_ROUTE`, and `RUNS_IN`
 lanes in a single pass, but workload-instance deployment materialization still
-has identity drift under clean and interrupted rebuilds..
+has identity drift under clean and interrupted rebuilds.
 
 ## Verification
 

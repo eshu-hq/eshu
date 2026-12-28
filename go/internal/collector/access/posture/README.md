@@ -77,7 +77,7 @@ This package emits no metrics, spans, or logs. Runtime adapters and hosted
 collector sources own API-call metrics, throttling counters, scan duration,
 warnings, and status reporting.
 
-Collector Performance Evidence: `go test ./internal/collector/access/posture ./internal/facts -count=1`
+Performance check: `go test ./internal/collector/access/posture ./internal/facts -count=1`
 covers deterministic envelope construction, redaction, stable-key generation,
 and bounded list normalization without provider calls, graph writes, queue
 claims, or network I/O.

@@ -32,8 +32,7 @@ and `internal/parser/golang/module_import_path.go`.
   `GoModuleScopeIDs`. `PackageScopeIDs` sends a composer name
   (`vendor/name` in the composer grammar) to the composer.json read, which
   skips manifests under `vendor/` and under a test, tests, fixtures, testdata,
-  or examples directory (whole segments, any ASCII case; `shared.FixtureDirPattern`,
-  ), and every other name to the package.json read, which skips
+  or examples directory (whole segments, any ASCII case; `shared.FixtureDirPattern`), and every other name to the package.json read, which skips
   `node_modules*` and the same fixture-style directories; the two name spaces are disjoint, and a request with both unions the
   two reads. All three manifest reads (package.json, composer.json, go.mod)
   bind stored content to the writing
@@ -44,7 +43,7 @@ and `internal/parser/golang/module_import_path.go`.
   never activated and could still describe content the active generation
   does not. Since that leg skips a superseded or failed generation whose
   write start is at or before the write start of the scope's newest activated
-  full generation; a full without a write-start marker covers nothing..
+  full generation; a full without a write-start marker covers nothing.
   and
 - `WithInstruments` counts every row each read sees into
   `eshu_dp_producer_manifest_tag_outcomes_total` by `kind`

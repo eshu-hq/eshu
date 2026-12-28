@@ -52,7 +52,7 @@ an edge writer.
 | `UniqueRepositoryIDs` | distinct, sorted repository ids in a row set |
 | `IsRepoRefreshRow` / `SplitRepoRefreshRows` | per-repo refresh row detection/split |
 | `MarkRowsRetractViaRefresh` | stamps the retract-via-refresh marker at emission |
-| `DomainHasRepoWideRetract` / `RepoWideRetractDomains` | the repo-wide-retract domain set (/#2910) |
+| `DomainHasRepoWideRetract` / `RepoWideRetractDomains` | the repo-wide-retract domain set |
 
 The reducer root keeps aliases and forwarders under the original names
 (`SharedProjectionIntentRow`, `SharedProjectionEdgeWriter`,

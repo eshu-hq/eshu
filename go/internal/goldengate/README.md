@@ -14,7 +14,7 @@ so nothing else could import them. Two consumers need the *same* logic:
   Postgres, real Neo4j over Bolt, a running `eshu-api` / `eshu-mcp-server`),
   reads observed values from those systems, and feeds them to these functions.
 - **`go/internal/conformance`** — the out-of-tree contributor conformance suite
-  (/ R-10). Replays a
+  (R-10). Replays a
   committed cassette through the offline materialization seam with **zero
   provider credentials and zero Docker**, derives the same observed values in
   memory, and feeds them to these *same* functions.

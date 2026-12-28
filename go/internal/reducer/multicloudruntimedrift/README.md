@@ -6,7 +6,7 @@ Publishes admitted provider-neutral runtime drift findings for GCP and Azure --
 orphaned, unmanaged, ambiguous, unknown, image-version drift, and
 value-comparison-inconclusive -- as durable `reducer_multi_cloud_runtime_drift_finding`
 facts. This is issues. This package moved out of the flat
-`internal/reducer` root under.
+`internal/reducer` root.
 
 ## Ownership boundary
 

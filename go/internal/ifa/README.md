@@ -2,9 +2,7 @@
 
 ## Purpose
 
-`ifa` is the contract layer for the Ifá conformance platform
-(
-). P0 defined an Odù as a
+`ifa` is the contract layer for the Ifá conformance platform. P0 defined an Odù as a
 scenario-level set of `facts.Envelope` inputs rendered through the existing
 replay canonicalizer. P1 adds the derived expectation and coverage layer on
 top: `Derive` computes, for every fact-kind-registry entry, its query-truth

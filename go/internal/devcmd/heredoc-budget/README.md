@@ -12,7 +12,7 @@ body strictly between 512 bytes and the pipe buffer's ~64 KB ceiling
 deadlocks — the writer blocks on a full pipe with no reader yet spawned to
 drain it. The same script runs fine under macOS's stock `/bin/bash` (3.2.57),
 which predates the change, so the bug is invisible until something (like
-PR/#5050's ci-gates local runner) steers subprocesses to a newer bash.
+the ci-gates local runner) steers subprocesses to a newer bash.
 See `doc.go` for the full background and the safe alternatives
 (`$(<file)` + `printf`, plain `printf`, or `cmd < <(printf ...)`).
 
@@ -310,8 +310,7 @@ oversight.
   `run:` blocks, `bash -c` strings, and heredocs embedded in Go string
   literals execute as real shell but are invisible to this gate. Confirmed
   live instances in this repository included a heredoc inside a `run:` step
-  in the retired `.github/workflows/generate-bundle-on-demand.yml` (deleted
-  ), alongside Go string literal heredocs used as test fixtures in
+  in the retired `.github/workflows/generate-bundle-on-demand.yml` (deleted), alongside Go string literal heredocs used as test fixtures in
   this very package (`main_test.go`, `scanner_test.go`) — the fixtures are
   not `*.sh` files under `scripts/`, so they are never scanned.
 - A heredoc opener nested inside another heredoc's own UNQUOTED body

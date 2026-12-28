@@ -3,7 +3,7 @@
 ## Purpose
 
 Phase 3 toxic-combination detector co-hosted inside
-`DomainAWSRelationshipMaterialization` (, option D2-OPT-A). Joins
+`DomainAWSRelationshipMaterialization` (option D2-OPT-A). Joins
 post-commit graph signals per EC2 host across public/indirect exposure, L7 WAF
 posture/bypass, explicit IMDSv1 posture, broad instance-profile IAM grants,
 unrestricted internet egress, lateral reachability, SSM inventory, and

@@ -4,7 +4,7 @@ Resolves who can reach which secret, and how, by joining AWS IAM, Kubernetes,
 GCP workload-identity and Vault source facts into reducer-owned read models,
 then projecting the exact ones into the canonical graph.
 
-This package moved out of the flat `internal/reducer` root under.
+This package moved out of the flat `internal/reducer` root.
 It is a domain family: it owns two reducer domains and the pipeline behind
 them, and nothing else in the reducer depends on its internals.
 

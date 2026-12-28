@@ -33,7 +33,7 @@ and runtime own those and call in here to classify what came back.
 - `RetryInjector`, `RetryOnceInjector`, `NewRetryOnceInjector` — the fault
   injection the Ifá gates drive.
 - `SourcePacedRelease`, `RetryAfterHint`, `ResumeBoundHint` — the cause a
-  claimed item is released with when its source is slowed (/#11186): the
+  claimed item is released with when its source is slowed: the
   queue retries it without spending the projection or admission budget and never
   dead-letters it. `RetryAfterHint` is the earliest re-claim (the grant delay) and
   `ResumeBoundHint` the latest (the source's release age) the queue may schedule;

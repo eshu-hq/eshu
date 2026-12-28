@@ -95,9 +95,9 @@ ack/supersede transitions, `scope_generations.status`, the
 `active_generation_id` pointer, generation-transition status rows, and the
 existing reducer completion log (`skip_retract`, `retract_duration_seconds`).
 
-## Performance Evidence (retraction does not require a broad graph scan)
+## Retraction cost (does not require a broad graph scan)
 
-Performance Evidence: retirement reads and retracts are index/pointer bounded,
+Retirement reads and retracts are index/pointer bounded,
 not full scans.
 
 - **Source-local active reads** join on `ingestion_scopes.active_generation_id`

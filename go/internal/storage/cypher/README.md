@@ -67,8 +67,8 @@ literal `CrossplaneClaim` label, and only this retract entry's `DETACH DELETE`
 sweeps them once a full reconciliation generation re-projects the Claim as a
 `K8sResource` node plus a `SATISFIED_BY` edge. Dropping the entry would orphan
 those legacy nodes forever for a deployment that upgrades straight from a
-pre- binary to a post- one with no intervening release that still
-retracted the label. removed the label from every registry that
+older binary to a newer one with no intervening release that still
+retracted the label. The label was removed from every registry that
 only affects live query classification (infra category/family lookups,
 resource-investigation label fanout, repository infrastructure listings, the
 collector/content-shape/projector bucket-to-label projection tables, and the
@@ -212,7 +212,7 @@ Neo4j driver wiring.
   unique conflicts usually point at concurrent MERGE contention on shared nodes
   (Repository, Directory, Module), while driver `ConnectivityError` points at
   backend reachability, pool pressure, restart, or network churn. Check worker
-  concurrency before raising `RetryingExecutor.MaxRetries`. `reason=neo4j_parser_interval_race` is not contention: it is the false ``Variable `U` not defined`` SyntaxError from an ANTLR data race in the pinned Neo4j image on weakly ordered CPUs (antlr/antlr4#4901). It retries regardless of statement shape (parse-time, inside one transaction), and after the budget the original SyntaxError surfaces terminal, so a real undefined one-character variable costs at most `MaxRetries` retries; (retired evidence record).
+  concurrency before raising `RetryingExecutor.MaxRetries`. `reason=neo4j_parser_interval_race` is not contention: it is the false ``Variable `U` not defined`` SyntaxError from an ANTLR data race in the pinned Neo4j image on weakly ordered CPUs (upstream ANTLR4 parser interval race). It retries regardless of statement shape (parse-time, inside one transaction), and after the budget the original SyntaxError surfaces terminal, so a real undefined one-character variable costs at most `MaxRetries` retries.
 - `eshu_dp_canonical_atomic_fallbacks_total` > 0 means the executor does not
   implement `GroupExecutor`; write ordering relies on sequential phase execution
   which is slower and non-atomic.

@@ -10,7 +10,7 @@ role → `CAN_ESCALATE_TO`): the profile target nodes it resolves against are
 materialized by `DomainAWSResourceMaterialization`, and the source
 profile nodes are the same `aws_iam_instance_profile` resources the
 `ec2usesprofile` edge points at (PR-B). This package moved out of the
-flat `internal/reducer` root under.
+flat `internal/reducer` root.
 
 ## Ownership boundary
 
@@ -19,8 +19,7 @@ This package owns the HAS_ROLE edge-row extraction
 and the role ARN join index), the additive domain definition and its
 handler, the edge contract (one edge per profile/role pair, never a
 fabricated endpoint, never a dangling node), the evidence-source constant
-(plus its exported alias for the Ifá materialized-edge offline guard,
-), and the readiness-miss failure class.
+(plus its exported alias for the Ifá materialized-edge offline guard), and the readiness-miss failure class.
 
 It does **not** own the `aws_resource` decoder (`schemadecode`), the
 `role_arns` typed-attribute accessor (`sdk/go/factschema/aws/v1`),

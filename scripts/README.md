@@ -46,7 +46,7 @@ The `verify_*_compose.sh` scripts are developer and DevOps proof lanes. They
 start their own Compose project, choose ports, and tear the stack down unless
 `ESHU_KEEP_COMPOSE_STACK=true` is set.
 
-`verify-hosted-helm-rollout-proof.sh` moved to eshu-hq/eshu-deploy under;
+`verify-hosted-helm-rollout-proof.sh` moved to eshu-hq/eshu-deploy;
 run it from an `ESHU_DEPLOY_CHECKOUT` checkout. It creates the
 public-safe proof artifact for hosted Helm install, upgrade, and rollback
 work: render, lint, Helm dry-run, required workloads and schema bootstrap
@@ -59,7 +59,7 @@ are missing. The mocked harness is
 rebase without a conflict. The pattern is anchored to the repository root so it
 applies only to the repository changelog.
 
-`verify-compose-helm-runtime-parity.sh` moved to eshu-hq/eshu-deploy under;
+`verify-compose-helm-runtime-parity.sh` moved to eshu-hq/eshu-deploy;
 run it from an `ESHU_DEPLOY_CHECKOUT` checkout. It is the static
 hosted deployability gate for Compose-to-Kubernetes runtime parity: default
 Compose, remote E2E Compose, profile-expanded remote collectors,

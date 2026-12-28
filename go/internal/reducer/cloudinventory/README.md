@@ -18,7 +18,7 @@ CloudResource read-model facts. One domain, one family:
   admits resources on its own. Blank, malformed, ambiguous, and unsupported
   identities are counted, never fabricated.
 
-This package moved out of the flat `internal/reducer` root under.
+This package moved out of the flat `internal/reducer` root.
 
 ## Ownership boundary
 

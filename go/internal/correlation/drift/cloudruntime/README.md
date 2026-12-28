@@ -160,7 +160,7 @@ Both are satisfied by making the distinction per attribute rather than per set:
 
 The two unreadable signals the loader recognizes:
 
-- **Redacted (/#5904).** A redaction marker on an allowlisted comparable.
+- **Redacted.** A redaction marker on an allowlisted comparable.
   The value never reaches `Attributes` as a string: `coerceJSONString` has no
   redaction concept and would render the marker map into a garbage string that
   compares unequal to everything.
@@ -326,7 +326,7 @@ the state side populated -- every comparison would be silently skipped as
 `valueAttributeAllowlist` has no `aws_db_instance` entry despite
 `tfconfigstate.AllowlistFor` (`terraformstate/v1.DriftAllowlistFor`) carrying one for the config-vs-state
 slice. Closing this gap needs a collector-side change (emit observed
-`engine_version`) tracked as a follow-up under, not a
+`engine_version`) tracked as a follow-up, not a
 correlation-package change.
 
 ## Dependencies

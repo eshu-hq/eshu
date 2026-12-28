@@ -4,7 +4,7 @@
 
 Projects `rds_instance_posture` facts onto existing RDS `:CloudResource`
 nodes as reducer-owned properties. This is. This package moved
-out of the flat `internal/reducer` root under.
+out of the flat `internal/reducer` root.
 
 ## Ownership boundary
 

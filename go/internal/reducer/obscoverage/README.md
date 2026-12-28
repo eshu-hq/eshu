@@ -6,7 +6,7 @@ against the monitored CloudResource nodes they cover, and publishes those
 decisions as durable reducer facts plus, for the exact-match subset, canonical
 COVERS graph edges.
 
-This package moved out of the flat `internal/reducer` root under.
+This package moved out of the flat `internal/reducer` root.
 It is a domain family: it owns two handlers over one shared classifier
 pipeline, and nothing else in the reducer depends on its internals.
 

@@ -3,7 +3,7 @@
 Projects AWS IAM permission facts into the two canonical "what can this
 principal actually do" graph edges: `CAN_ASSUME` and `CAN_PERFORM`.
 
-This package moved out of the flat `internal/reducer` root under. It
+This package moved out of the flat `internal/reducer` root. It
 is a domain family: it owns two handlers and the pipeline behind them, and
 nothing else in the reducer depends on its internals.
 
@@ -87,7 +87,7 @@ is never empty on this handler.
 A newer pending generation beside an active one does not defer. A resource
 added in a later target generation waits for the next IAM generation; the
 account-scoped re-enqueue is being built in a separate PR (see the design note).
-Resource-policy grantee resolution stays same-scope..
+Resource-policy grantee resolution stays same-scope.
 
 ## Package boundary
 

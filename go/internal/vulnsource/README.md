@@ -85,8 +85,6 @@ nothing plans a `ghsa` claim unless an operator configures a `ghsa` target
 with the section enabled. GHSA rolling is activatable for production truth
 via `derive_ghsa_rolling_windows` with a host-minted token since the S6
 1-hour tokened QA run went green (owner-accepted shortened soak; see amended activation criteria in the window-scope decision)
-(
-S6 record).
 A production coordinator configuration must enable the section on any `ghsa`
 target.
 
@@ -109,10 +107,9 @@ target.
   `derive_ghsa_rolling_windows` and refuses it otherwise
   (`validateVulnerabilityGHSATarget`); a boundless anchor works
   end to end only where satellite >= 0.1.12 is pinned (the mirror
-  #83/#85 shipped in 0.1.12, live in the green S6 1-hour tokened QA run
-   (owner-accepted shortened soak; see amended activation criteria in the window-scope decision)). GHSA rolling is activatable for production truth via
-  `derive_ghsa_rolling_windows` with a host-minted token on the 1-hour S6 evidence
-  (S6 record).
+  shipped in 0.1.12, live in the green S6 1-hour tokened QA run
+  with owner-accepted shortened soak; see amended activation criteria in the window-scope decision). GHSA rolling is activatable for production truth via
+  `derive_ghsa_rolling_windows` with a host-minted token on the 1-hour S6 evidence.
 
 ## GHSA and OSV copies of one advisory
 

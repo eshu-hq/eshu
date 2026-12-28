@@ -40,7 +40,7 @@ heaviest repos start before the small-repo bulk and overlap with it instead of
 serializing at the end. The file count walked for ordering is reused for the
 existing small/large lane classification, so no second tree walk is added.
 
-- Performance Evidence (measured, full-corpus 895-repository run, PostgreSQL 18 +
+- Measured full-corpus 895-repository run (PostgreSQL 18 +
   NornicDB): the giant repos are enqueued first (verified by the order of the
   `large repository queued` log) and parsed concurrently with the small-repo bulk
   rather than serializing at the tail. The ordering guarantees enqueue order, not
@@ -128,7 +128,7 @@ dropped. The partitions cover the exact same file set (same indexes, no drop, no
 duplicate), so the parse result is byte-identical — only the worker distribution
 changes.
 
-- Performance Evidence (measured, full-corpus 895-repository run): baseline is the
+- Measured full-corpus 895-repository run: baseline is the
   count-based partitioning where one giant repository's parse ran ~1012 s with
   heavy files clustered in a few partitions; with byte-balanced partitioning the
   same repository's worst parse stage dropped to ~238 s and the total parse stage

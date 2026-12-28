@@ -131,7 +131,7 @@ Key metrics (all prefixed `eshu_dp_`):
   canonical OCI node (counted in the completion log's
   `skipped_unresolvable_source`) never produce an edge. See PR3.
 
-  Benchmark Evidence: `go test ./internal/reducer/... -run '^$' -bench
+  Benchmark: `go test ./internal/reducer/... -run '^$' -bench
   'BenchmarkExtractKubernetesWorkloadNodeRows|BenchmarkBuildSourceImageDigestJoinIndex'
   -benchmem -benchtime=200x` (`BenchmarkBuildSourceImageDigestJoinIndex`
   into `go/internal/reducer/kubernetescorrelation`, so the bare `./internal/reducer`

@@ -274,7 +274,7 @@ unscanned source buckets are counted and skipped rather than fabricated.
 bounded skips, raw-policy redaction, idempotent static-token writes, schema DDL,
 and the shared CloudResource readiness gate.
 
-Benchmark Evidence: `go test ./internal/storage/cypher -run '^$' -bench
+Benchmark: `go test ./internal/storage/cypher -run '^$' -bench
 'BenchmarkS3ExternalPrincipalGrantWriter|BenchmarkS3LogsToEdgeWriter|BenchmarkCloudResourceEdgeWriter|BenchmarkCloudResourceNodeWriter'
 -benchmem -benchtime=100x` writes 5,000 node+edge rows at batch size 500 in
 `3.28 ms/op` (`6.49 MB/op`, `35,072 allocs/op`) on darwin/arm64 Apple M4 Pro.
@@ -381,7 +381,7 @@ public IP and an attached security group with internet-reachable ingress.
 Missing public-IP, ENI, security-group, or rule evidence stays `unknown` rather
 than becoming a safe false; raw public IP addresses are never written.
 
-Benchmark Evidence: `go test ./internal/storage/cypher -run '^$' -bench
+Benchmark: `go test ./internal/storage/cypher -run '^$' -bench
 BenchmarkEC2InternetExposureNodeWriter -benchmem -count=3` writes 5,000
 MATCH-only node-property rows at batch size 500 on darwin/arm64 Apple M4 Pro in
 `1.35 ms/op`, `1.33 ms/op`, and `1.33 ms/op` with about `1.97 MB/op` and

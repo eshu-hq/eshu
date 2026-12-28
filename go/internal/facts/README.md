@@ -221,7 +221,7 @@ and processing lives in `internal/projector` and `internal/storage/postgres`.
 
 - `OverlayDeltaBase` drops a base row under a delta's touched path only for
   the file-attributable kinds (`deltaUnionFileKinds`): file, content,
-  content_entity, parsed_file_data, and, since, the thirteen
+  content_entity, parsed_file_data, and the thirteen
   observability kinds the git collector emits per file. Those key on the
   generation id, so stable-key overlay alone kept a changed file's base rows
   beside the delta's. A new per-file kind with a generation-scoped key must

@@ -5,7 +5,7 @@
 Projects `s3_bucket_posture` logging-target facts into canonical `LOGS_TO`
 edges between S3 `:CloudResource` nodes. This is PR2 (design doc
 ). This package moved out of the
-flat `internal/reducer` root under.
+flat `internal/reducer` root.
 
 ## Ownership boundary
 

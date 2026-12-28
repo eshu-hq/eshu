@@ -97,7 +97,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   counts for them.
 - **Service-Attempt Coverage**: Live
   `aws_service_attempt` facts act as additive positive coverage evidence without
-  disabling absent-service retraction (/#12531) or changing whole-scope
+  disabling absent-service retraction or changing whole-scope
   vs dedicated-slice Postgres prune parity. Only `outcome == "succeeded"`
   for a finding service (`guardduty`, `securityhub`, or `inspector2`; legacy
   `inspector` maps to `inspector2`; `config` and `health` are not in the

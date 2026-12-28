@@ -46,7 +46,7 @@ plus the satellite. The satellite address travels on flags, never on
     `conform`, `index verify`, `grant`, `revoke-grant`, `grants`, `inventory`,
     `diagnostics`, `extraction-readiness`, `schema-versions`. Trust policy
     reads the same `ESHU_COMPONENT_*` variables the services do, including
-    `ESHU_COMPONENT_CORE_VERSION` (or `--core-version`, ), and
+    `ESHU_COMPONENT_CORE_VERSION` (or `--core-version`), and
     `inspect`/`verify`/`conform` honor recorded producer grants in
     `--component-home`
   - `graph` (`graph.go`, wrapping `internal/cli/localsupervisor`):

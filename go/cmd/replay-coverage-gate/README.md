@@ -1,9 +1,6 @@
 # replay-coverage-gate
 
-The **C-1/C-8/C-9/C-10 replay coverage manifest + lockstep gate**
-(,
-epic
-). It is the keystone of the
+The **C-1/C-8/C-9/C-10 replay coverage manifest + lockstep gate**. It is the keystone of the
 replay-coverage-completeness epic: it proves that every non-exempt surface and
 required scenario-depth class Eshu claims to support maps to a committed replay
 scenario and an enforceable proof gate — and fails CI on any

@@ -5,7 +5,7 @@ joining Git, OCI registry, and runtime evidence, then projects the exact
 digest-addressed decisions into canonical BUILT_FROM and DERIVED_FROM graph
 edges.
 
-This package moved out of the flat `internal/reducer` root under.
+This package moved out of the flat `internal/reducer` root.
 It is a domain family: it owns the `container_image_identity` reducer domain
 and the pipeline behind it, and nothing else in the reducer depends on its
 internals except through the root's compatibility aliases.
@@ -124,7 +124,7 @@ filtered.
   redeclare a structurally identical interface locally, the way
   `GraphQueryRunner` and `activeRepositoryFactLoader` do here.
 - **A `_test.go` file's exports never cross a package boundary.** The root's
-  pre- pattern (`provenance_replay_export_test.go` exposing
+  earlier pattern (`provenance_replay_export_test.go` exposing
   package-private helpers to `reducer_test`) only works within one
   directory's own test binary. Cross-package test needs — the root's
   cross-family replay and provenance-edge-counter tests — are served by

@@ -2,9 +2,7 @@
 
 This is the detailed contract behind the "Convergence: the holder fan-out"
 bullet in `README.md`. Which in-flight passes are flagged is in [`HOLDER_FANOUT_INFLIGHT.md`](HOLDER_FANOUT_INFLIGHT.md); the cost
-and the signals an operator reads are in the README bullet "In-flight cost"; measurements
-and the defects found while proving it are in,
-and the 1.5a probes in
+and the signals an operator reads are in the README bullet "In-flight cost".
 
 The winners table keeps one copy per
 canonical key, ordered by `priority_score`, then whether the row carries a
@@ -43,7 +41,7 @@ rules, the outcomes, and the open residual are in
   the digest existed count as changed once.
 - Holders come from chunked indexed reads, 5 lookup ids per chunk (H3;
   the stamp cap stays one 200-id CVE chunk)
-  (`supply_chain_impact_finding_supports_cve_idx` since), the asking scope excluded,
+  (`supply_chain_impact_finding_supports_cve_idx`), the asking scope excluded,
   the operator scope included, plus the in-flight scopes whose claim was already
   held when this pass's evidence load ended (D4b, `HOLDER_FANOUT_INFLIGHT.md`),
   read first: such a pass may have loaded evidence before this pass's facts were
@@ -56,11 +54,11 @@ rules, the outcomes, and the open residual are in
   10 s guard. Splitting changes statement count only: the admitted id set and
   the per-statement timeout are unchanged (the per-chunk probe measured
   6067 ms cold / 218 ms warm uncapped at production mass — see the evidence
-  note — bounded by the same guard, fail-closed caps every
+  note — bounded by the same guard, fail-closed) caps every
   per-id arm at one row over the hot threshold (fill-to-cap K=100 on all
   three arms, Shape-B ruling), so at-or-under-K packs decide exactly as
   before while a hot id still reads hot; a mid-band routing-mass count
-  saturates to gate+1 and reads as key-range statements (H2 Lane-1b).
+  saturates to gate+1 and reads as key-range statements (H2 saturation).
 - A hot singleton id reads by routing mass (H2 A2, retuned by the
   fanout-holder-read-cost lane): one batched count resolves each probe-hot
   singleton (masses at or under the 3000-row gate read via `FindHolderScopes`
@@ -72,7 +70,6 @@ rules, the outcomes, and the open residual are in
   Measurement: 29,417-row id 2.36s shipped vs 0.56s key-range, identical holders.
   `fanout_holder_statements`, `fanout_max_id_mass_rows`, holder_reads duration; no new signals.
   See test suite for holder fan-out parity coverage.
-   (retired evidence record).
 - Member arm, the third arm of the shipped statement: the
   frozen `eshu_sci_foreign_member_tokens_v4` tokens each foreign member of at
   most 1,024 bytes as `bucket:member` in a partial GIN index (migrations 336,
@@ -80,7 +77,6 @@ rules, the outcomes, and the open residual are in
   1 also bucket 0). A longer lookup id has no token; it reads the same
   shipped statement, so the long-id fallback is preserved by resting on the
   shipped shape.
-  Proof: (retired evidence record).
 - One hop: only the attempt a fan-out created is one hop (attempt 1; the reopen
   and the replay both reset the count to 0). That pass re-derives its copy,
   fans out nothing of its own rewrite, and consumes the stamp — except the
@@ -93,7 +89,7 @@ rules, the outcomes, and the open residual are in
 - Stamp: the reopen stamps the changed CVE ids the committing pass
   derived, sorted, de-duplicated, and capped at 200 with the `*` sentinel above
   the cap, and a continuation drain keeps scoping the original change by
-  unioning it in. Since a holder the row read returned is stamped
+  unioning it in. Since then, a holder the row read returned is stamped
   narrower, with the sorted union of only the 5-id read chunks that returned
   it — a subset of the full stamp that still covers its held changed ids, and
   still sorted, de-duplicated, and capped at 200 (sentinel above the cap).
@@ -152,7 +148,7 @@ rules, the outcomes, and the open residual are in
 
 ## Suppression-only changes
 
-A `cve_id`-scoped operator suppression reaches no distro record, so the operator pass writes no finding row of its own and the changed-row set is empty. The writer diffs the pass's suppression facts against the newest admitted older generation whose fan-out debt is cleared (`suppression_diff.go`, `suppression_walk.go`, wired in `suppression_fanout_wire.go`), walking adjacent activated pairs up to the K=4 pair cap (`walk_truncated` counts the unwalked tail, which stays on each holder's own cadence, and KEV/EPSS facts cannot join by construction). The changed suppressions' CVE ids union into `ChangedCVEIDs` before the owed marker is recorded, so a suppression-only change still sets the marker and reopens the holders through the same edge, with `cause="suppression"`. A pass whose own facts hold no suppression issues no new statement; a duplicate or clean-retry delivery of an admitted generation names nothing and reopens nobody; a pending generation fails closed with the existing `generation_activation_not_ready` error. The successor's baseline is the newest admitted generation whose owed marker is cleared, so a newer generation that activates before the continuation drains covers the owed range again instead of trusting it. Signals: `…_suppression_diff_total` (`outcome`, `baseline`), `…_diff_duration_seconds`, `…_walk_truncated_total`, `…_no_identity_scope_total`, the `supply_chain_impact.suppression_diff` span, the result sub-signals `suppression_diff_rows`, `suppression_diff_cve_ids`, and `suppression_diff_no_identity_scope`, and the `supply chain impact suppression diff` log line. Design:.
+A `cve_id`-scoped operator suppression reaches no distro record, so the operator pass writes no finding row of its own and the changed-row set is empty. The writer diffs the pass's suppression facts against the newest admitted older generation whose fan-out debt is cleared (`suppression_diff.go`, `suppression_walk.go`, wired in `suppression_fanout_wire.go`), walking adjacent activated pairs up to the K=4 pair cap (`walk_truncated` counts the unwalked tail, which stays on each holder's own cadence, and KEV/EPSS facts cannot join by construction). The changed suppressions' CVE ids union into `ChangedCVEIDs` before the owed marker is recorded, so a suppression-only change still sets the marker and reopens the holders through the same edge, with `cause="suppression"`. A pass whose own facts hold no suppression issues no new statement; a duplicate or clean-retry delivery of an admitted generation names nothing and reopens nobody; a pending generation fails closed with the existing `generation_activation_not_ready` error. The successor's baseline is the newest admitted generation whose owed marker is cleared, so a newer generation that activates before the continuation drains covers the owed range again instead of trusting it. Signals: `…_suppression_diff_total` (`outcome`, `baseline`), `…_diff_duration_seconds`, `…_walk_truncated_total`, `…_no_identity_scope_total`, the `supply_chain_impact.suppression_diff` span, the result sub-signals `suppression_diff_rows`, `suppression_diff_cve_ids`, and `suppression_diff_no_identity_scope`, and the `supply chain impact suppression diff` log line.
 
 ## SBOM-product convergence
 
@@ -265,7 +261,7 @@ bit into a pending re-run at the marker's ack. The completion fan-out leaves
 markers out too (`scope/completion`). An in-flight non-marker holder pass
 still gets exactly what the CVE path gives it: one replay after it acknowledges.
 
-Security alert scopes are reopened since. They build findings from
+Security alert scopes are now reopened as well. They build findings from
 manifest consumptions too (`appendSecurityAlertImpactFindings`), keyed by
 repository, and hold no `vulnerability.affected_package` facts, so the
 holder read's alert arm selects active `security_alert.repository_alert`
@@ -275,7 +271,7 @@ facts by the changed keys' repository id
 keeps only the alerts naming a changed package. Alerts a provider already
 closed (`provider_state` `dismissed`, `auto_dismissed`, or `fixed` — only
 the provider-state subset of what `securityAlertCanSeedImpact` refuses to
-seed from) do not reopen their scope..
+seed from) do not reopen their scope.
 
 Gap passes: when a delta in the diffed chain has a base that cannot be read
 (missing, pruned, or a legacy delta), its view is the delta's own rows, so a
@@ -283,14 +279,13 @@ pin that only the base held looks never-present and its removal is invisible
 to the package-keyed diff. A degraded pass (chain over the cap, or a pruned
 baseline) and a pass that skipped a pruned intermediate miss removals the same
 way. Any of the three makes the pass reopen every scope holding an active
-finding for the generation's repository (`FindRepositoryFindingHolders`,
-), so the stale finding is re-derived without waiting for the package's
+finding for the generation's repository (`FindRepositoryFindingHolders`),
+so the stale finding is re-derived without waiting for the package's
 advisory scope to rerun. The pass logs `sub_signal_manifest_trigger_prior_base_missing=1`
 (or `baseline_degraded`, or `chain_pruned`) on the reducer success line, with
 the reopened count on `sub_signal_manifest_trigger_repository_holders`.
 `TestManifestTriggerPriorBaseMissingReopensRepositoryHolders` pins the
 behavior. A clean pass never touches the repository-keyed read.
-Evidence:,
 
 Re-key (L2): the genuine pass fans out
 `union(ChangedCVEIDs, TouchedGroupIDs)` plus the owed-retry union with
@@ -361,7 +356,7 @@ can still serve the pre-merge copy and the winners can still rank it first.
 
 L2 check: EXPLAIN ANALYZE on disposable PostgreSQL
 18.6 with 90k finding rows (`TestRekeyHolderLookupUsesAllThreeArmsLive`):
-single-id CVE and advisory probes ran a BitmapOr over the three pre-
+single-id CVE and advisory probes ran a BitmapOr over the three earlier
 `fact_records` arms (retired by migrations 392, 397, and 398; current live
 probes pin the supports-table indexes in
 `supply_chain_impact_fanout_rekey_explain_live_test.go:134-135`) in 2.8-2.9ms;
@@ -421,8 +416,7 @@ fields. Magnitudes ride result sub-signals — log fields on the existing
 reducer success line, following the `fanout_*` pattern — and the outcome
 rides the new counter's closed label, never a group, CVE, or advisory id.
 
- chunk 25 to 5; committed measurements in
- with raw EXPLAIN in
+Chunk size reduced from 25 to 5.
 Production hot scopes match
 about 138k finding rows per 25-id chunk (6.44 s cold, 72% I/O read over a
 193 GB heap with 4 GB shared buffers) and breached the 10 s guard three
@@ -453,8 +447,7 @@ read-only EXPLAIN attributes ~97% of plan cost to the group-members arm
 10001, every cold id reads exact (70/100/6/5/3/7/0/0 with dual-arm,
 cross-id, superseded, tombstone, and unknown edges), the probe completes in
 13.2 ms, and EXPLAIN ANALYZE shows the Limit node stopping at 10001 of
-26000 heap rows (capped-probe lane; design B stops at 101 — see
-). Decision-equivalence
+26000 heap rows (capped-probe lane; design B stops at 101). Decision-equivalence
 to the uncapped probe is proven by unit test against the real planner, so
 split plans match except the accepted mid-band deviation (member counts in
 (100,10000] saturate to the cap, split-safe, pinned live); the change is
@@ -465,7 +458,7 @@ required (NOT_CHECKED here).
 Capped probe observability: probe errors still count at
 the existing FanOutReadSiteHolders site with no new counter, label, span,
 or log field. max_id_mass_rows saturates at the probe cap unless routing mass
-replaced it (saturation at gate+1 H2 Lane-1b); exact max above threshold is sacrificed.
+replaced it (saturation at gate+1); exact max above threshold is sacrificed.
 
 Evidence-pointer hygiene: the 14
 hot-path-adjacent files this lane touches changed comment bytes only —

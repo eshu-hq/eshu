@@ -9,7 +9,7 @@ satisfy structural admission requirements.
 
 ## Subdirectories
 
-- `tfconfigstate/` — Terraform config-vs-state drift (chunk #43).
+- `tfconfigstate/` — Terraform config-vs-state drift.
   Classifies the five drift kinds (`added_in_state`, `added_in_config`,
   `attribute_drift`, `removed_from_state`, `removed_from_config`),
   builds cross-scope correlation candidates, and exposes the per-resource-type

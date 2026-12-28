@@ -137,7 +137,7 @@ generations, so every delta work item passes the fence. The operator guide is
   per-edge partition keys.** Every call to `BuildIntentRows` MUST pair each
   domain's per-edge rows with its repo-wide refresh row in the SAME pass —
   see `buildRepoWideRetractRefreshIntents`'s doc comment for why splitting
-  them across passes silently loses edges (/#2910).
+  them across passes silently loses edges.
 - **The runtime pass never sees delta-generation repositories.**
   The handler feeds `buildIntentRowsCounted` through
   `runtimeDomainEnvelopes`, which drops every delta repository's facts: the

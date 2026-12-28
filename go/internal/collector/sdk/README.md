@@ -80,7 +80,7 @@ packages, and leaves the affected production Go diff at 254 insertions and 356
 deletions, a net reduction of 102 lines while preserving provider-owned API
 status handling and Loki YAML decoding.
 
-Collector Performance Evidence: Prometheus/Mimir and Loki keep the same
+Telemetry cost: Prometheus/Mimir and Loki keep the same
 provider endpoint sequence, the same `maxHTTPRetries = 2`, the same per-target
 resource limits, and the same no-backoff retry behavior as before this
 migration. The production diff removes 102 net lines across the affected

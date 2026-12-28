@@ -66,7 +66,7 @@ class counts, elapsed time, source bytes, duration, codec/container outcomes,
 segment counts, redaction counts, logs, spans, and status evidence before
 enablement.
 
-Collector Performance Evidence: `go test ./internal/collector/document/media
+Performance check: `go test ./internal/collector/document/media
 ./internal/collector/preflight/media ./internal/doctruth -count=1` proves
 transcript fact construction is bounded by media preflight limits, synthetic
 transcript segments, section text bounds, and deterministic mention extraction

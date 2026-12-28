@@ -57,7 +57,7 @@ outcomes, elapsed time, skipped external references, metadata redaction, and
 resource outcomes through collector telemetry before enabling transcription
 ingestion.
 
-Collector Performance Evidence: `go test ./internal/collector/preflight/media
+Performance check: `go test ./internal/collector/preflight/media
 -count=1` proves media preflight is bounded by source bytes, duration limits,
 and metadata-only classification. `go test ./internal/collector/repo/git -run
 'Media|DocumentationDefaultOff' -count=1` proves media formats remain outside

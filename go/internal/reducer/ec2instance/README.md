@@ -19,7 +19,7 @@ augments them with identity properties. Two domains, one family:
   per `scope_id`+`evidence_source`) onto the already-created node, skipping only
   when all four are unobserved.
 
-This package moved out of the flat `internal/reducer` root under.
+This package moved out of the flat `internal/reducer` root.
 
 ## Ownership boundary
 

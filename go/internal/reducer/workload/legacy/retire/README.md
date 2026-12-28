@@ -1,6 +1,6 @@
 # retire
 
-Operator-driven retirement of pre- name-only `Workload` nodes.
+Operator-driven retirement of legacy name-only `Workload` nodes.
 
 ## Why it exists
 

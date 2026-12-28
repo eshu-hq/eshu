@@ -107,9 +107,7 @@ the reducer executions that run this handler stay covered by
 `eshu_dp_reducer_handler_duration_seconds`, and
 `eshu_dp_reducer_queue_wait_seconds`. Each pass also emits a structured INFO
 progress log (`security alert reconciliation pass completed`) carrying
-`partitioned`, `trigger_load` (`partition_indexed` or `generation_kinds`;
-), `manifest_load` (`repository_scoped`, `package_fleet`, or `none`;
-), `batches`, `alerts_loaded`, `alerts_admitted`,
+`partitioned`, `trigger_load` (`partition_indexed` or `generation_kinds`), `manifest_load` (`repository_scoped`, `package_fleet`, or `none`), `batches`, `alerts_loaded`, `alerts_admitted`,
 `decisions_written`, `waiting_impact`, `outcome`, and per-stage durations
 (`load_duration_seconds`, `match_duration_seconds`, `write_duration_seconds`,
 `duration_seconds`), and populates `Result.SubDurations` (`load`/`match`/`write`)
@@ -253,7 +251,7 @@ a counting attempt, and give up at attempt 3 before impact existed.
   writer stamps it as the `impact_wait_outcome` payload key only on decisions
   that waited on impact evidence and refuses any value outside
   `PersistedImpactWaitOutcomes`; with no give-up the payload bytes are the
-  pre- bytes (`TestSecurityAlertReconciliationWriterKeepsTheGenuineNoMatchPayload`).
+  previous bytes (`TestSecurityAlertReconciliationWriterKeepsTheGenuineNoMatchPayload`).
 
 An `impact_not_ready` re-wake (the intent's stored failure carries
 `ImpactNotReadyFailureClass`) whose early probe still shows the producer in

@@ -151,8 +151,7 @@ Config:
   `ESHU_CONFIG_ARTIFACT_WALKER_WORKERS` (default `4`) once at reducer start.
   An unparsable flag, an unparsable count, or a count below 1 is an error, so
   the binary fails at start. The count is checked even with the walker off.
-  The reducer calls the loader from `configArtifactWalkerRunnerFor` (PR3b-2,
-  ).
+  The reducer calls the loader from `configArtifactWalkerRunnerFor` (PR3b-2).
 - `ConfigArtifactReadConfig` / `LoadConfigArtifactReadMode` — reads
   `ESHU_CONFIG_ARTIFACT_READ_MODE` (default `live`) once at API start. An
   unknown value is an error, so the binary fails at start. The API's shadow

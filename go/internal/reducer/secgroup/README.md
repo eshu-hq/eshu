@@ -6,7 +6,7 @@ Projects `aws_security_group_rule` facts into the Option D network-reachability
 graph: CidrBlock/PrefixList endpoint nodes, port-precise `:SecurityGroupRule`
 nodes, the `SecurityGroup -[:ALLOWS_INGRESS|ALLOWS_EGRESS]-> rule` edges, and
 the `rule -[:TO]-> endpoint` edges. This is. This package moved out
-of the flat `internal/reducer` root under.
+of the flat `internal/reducer` root.
 
 ## Ownership boundary
 

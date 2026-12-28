@@ -1,6 +1,6 @@
 # eshu CLI Gotchas — Local Runtime And Graph Lifecycle
 
-Split out of [`README.md`](README.md) for issue #6059 so that file stays under
+Split out of [`README.md`](README.md) so that file stays under
 the repository's 500-line cap. This page carries owner startup and shutdown,
 local-authoritative reset, worker sizing, the foreground progress panel, and
 `mcp start` attach behavior — everything about the processes and graph store

@@ -55,18 +55,18 @@ flowchart TB
 5. `buildReducerService` — loads all config, wires `DefaultHandlers`
    (including the Terraform config-vs-state drift adapters
    `TerraformBackendResolver`, `DriftEvidenceLoader`, and `DriftLogger`
-   activated for chunk; the evidence loader carries the runtime
+   activated; the evidence loader carries the runtime
    `Tracer`, `Logger`, and `Instruments` so its four-query join opens
    `SpanReducerDriftEvidenceLoad`, surfaces decode-failure WARN logs,
    and increments
    `eshu_dp_drift_unresolved_module_calls_total` per unresolvable
    `module {}` source per the module-aware join (a bounded
    redrive/retry for the handler's "no config repo owns this backend"
-   rejection was built and removed across's review, see
+   rejection was built and removed during review; see
    `TerraformConfigStateDriftHandler`'s doc comment — the rejection is
    durably terminal per generation and self-heals on the next real `terraform apply`); the AWS runtime
    drift adapters `PostgresAWSCloudRuntimeDriftEvidenceLoader` and
-   `PostgresAWSCloudRuntimeDriftWriter` are wired for so
+   `PostgresAWSCloudRuntimeDriftWriter` are wired so
    `aws_resource` reducer intents can publish durable orphan/unmanaged
    findings after the bounded ARN join; the SBOM/attestation attachment
    writer publishes digest-subject attachment facts; the service-catalog
@@ -107,7 +107,7 @@ flowchart TB
    `postgres.NewReducerQueue`.
 6. `app.NewHostedWithStatusServer` — mounts the shared admin surface.
 7. `signal.NotifyContext` for `os.Interrupt` / `syscall.SIGTERM`.
-8. The search-document, config-state-drift, package-consumption, secret-lines repair, content search index finalizer, and (Neo4j only) id-anchor census loops start (see [Background maintenance](background-maintenance.md)). The completed supply-chain one-shot fills (stable-key, key-presence, standalone v1 owner-scope), the fact write-stop poll, and the Gen-1 supports backfill with its readiness gate were deleted; the online known-exploited fill (`startKnownExploitedFillIfEnabled`, gated on `startupCfg.winnersEnabled`: marker `supply_chain_impact_known_exploited_fill_v1`, advisory lock `(5319, 10886)`, paused via the shared `*maintgate.Gate` on active index builds, replay lag, and concurrency limits, WAL-paced with a 30s per-step timeout) steps on every poll and idles once its marker completes; the Stage 2B-1 asset-index backfill (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`, `BackfillRunner`; all three Stage 2B-1 flags default on since, with explicit `=false` as the rollback opt-out, and cutover still fails closed until the backfill markers converge) and the live asset dirty-trigger consumer still start with the Stage-2 loops. The fact write-stop gate reads on demand via `Armed` (30s TTL, no poller).
+8. The search-document, config-state-drift, package-consumption, secret-lines repair, content search index finalizer, and (Neo4j only) id-anchor census loops start (see [Background maintenance](background-maintenance.md)). The completed supply-chain one-shot fills (stable-key, key-presence, standalone v1 owner-scope), the fact write-stop poll, and the Gen-1 supports backfill with its readiness gate were deleted; the online known-exploited fill (`startKnownExploitedFillIfEnabled`, gated on `startupCfg.winnersEnabled`: marker `supply_chain_impact_known_exploited_fill_v1`, advisory lock `(5319, 10886)`, paused via the shared `*maintgate.Gate` on active index builds, replay lag, and concurrency limits, WAL-paced with a 30s per-step timeout) steps on every poll and idles once its marker completes; the Stage 2B-1 asset-index backfill (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`, `BackfillRunner`; all three Stage 2B-1 flags default on, with explicit `=false` as the rollback opt-out, and cutover still fails closed until the backfill markers converge) and the live asset dirty-trigger consumer still start with the Stage-2 loops. The fact write-stop gate reads on demand via `Armed` (30s TTL, no poller).
 9. `service.Run(ctx)` — blocks until the context is canceled; hosted
    runtime drains in-flight work before returning. A cancel during a claim, an
    ack or a Fail is a clean stop (exit 0); a failure with a live context is fatal.
@@ -137,7 +137,7 @@ All env vars parsed in `config.go` and `neo4j_wiring.go`.
 | `ESHU_REDUCER_RETRY_DELAY` | `30s` | Base delay before a failed intent becomes re-claimable; the actual delay grows exponentially with attempt count |
 | `ESHU_REDUCER_MAX_ATTEMPTS` | `3` | Terminal failure threshold |
 | `ESHU_REDUCER_HANDLER_TIMEOUT` | unset (no bound) | Default bound on one handler execution (Go duration, e.g. `10m`). Enforced: when the bound expires the worker is freed and the intent fails with the counting `reducer_handler_timeout` class (retried under `ESHU_REDUCER_MAX_ATTEMPTS`). A shutdown abandonment under a configured bound fails with the non-counting `reducer_handler_abandoned_at_shutdown_bounded` class instead of the counting original. Explicit `0s` disables the bound; empty means never configured. Unparsable or negative values fail startup |
-| `ESHU_REDUCER_HANDLER_TIMEOUT_OVERRIDES` | unset | Per-domain handler bounds as `domain=duration,domain=duration` (e.g. `workload_materialization=10m`). Unknown domains, negative durations, and unparsable values fail startup. An override replaces the default for that domain; an explicit `domain=0s` exempts the domain, via env or direct `Service` override. No shipped default is set: keep the bound unset until per-domain p99 evidence lands (see). Documented deploy-step floor: `code_import_repo_edge=2m`, applied only after the whole-handler p99 is read off `eshu_dp_reducer_handler_duration_seconds{domain="code_import_repo_edge"}` (the replay covers only the ownership load); this repo does not set that value — the deploy step applies it as an env override, and no manifest in this repo sets it |
+| `ESHU_REDUCER_HANDLER_TIMEOUT_OVERRIDES` | unset | Per-domain handler bounds as `domain=duration,domain=duration` (e.g. `workload_materialization=10m`). Unknown domains, negative durations, and unparsable values fail startup. An override replaces the default for that domain; an explicit `domain=0s` exempts the domain, via env or direct `Service` override. No shipped default is set: keep the bound unset until per-domain p99 evidence lands. Documented deploy-step floor: `code_import_repo_edge=2m`, applied only after the whole-handler p99 is read off `eshu_dp_reducer_handler_duration_seconds{domain="code_import_repo_edge"}` (the replay covers only the ownership load); this repo does not set that value — the deploy step applies it as an env override, and no manifest in this repo sets it |
 | `ESHU_REDUCER_MAX_RETRY_DELAY` | `1h` | Caps the exponential backoff term so a high attempt count cannot grow the delay unboundedly |
 | `ESHU_REDUCER_RETRY_JITTER_FRACTION` | `0.1` | Fraction of `ESHU_REDUCER_RETRY_DELAY` used as the random jitter window added on top of the backoff term, breaking same-instant retry storms; `0` disables jitter |
 | `ESHU_REDUCER_WORKERS` | `min(NumCPU,4)` | Concurrent intent workers. Explicit `0` enables maintenance-only mode, skipping the `fact_work_items` claim/execute/ack loop while running maintenance side runners; requires `ESHU_REDUCER_MAINTENANCE_ENABLED=true` and neither `ESHU_REDUCER_CLAIM_DOMAIN` nor `ESHU_REDUCER_CLAIM_DOMAINS` set. |
@@ -182,7 +182,7 @@ and update while continuing to recover safe classes and `NULL`/empty
 | `ESHU_POISON_LIVENESS_MAX_RECOVER_ATTEMPTS` | `1` | Per-item recovery budget; at the ceiling the row is left `dead_letter` for the operator while the gauge keeps alarming. Each recovery gives a projector row a new row's retry allowance (3 projection failures, 48 admission waits), so with budget M the worst case per row is 3 x (1 + M) counting projection claims and 48 x (1 + M) admission waits. A non-retryable failure still dead-letters on the first claim |
 | `ESHU_POISON_LIVENESS_BATCH_LIMIT` | `200` | Max poison work items re-driven per sweep |
 
-The activation obligation consumer producer activation consumer, and Stage 2B Option 2A sharded relationship drift backstop are **on by default**:
+The activation obligation consumer, producer activation consumer, and Stage 2B Option 2A sharded relationship drift backstop are **on by default**:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -292,8 +292,7 @@ combined canonical+semantic total in-flight stays bounded by the legacy
 — an existing deployment that only ever set the legacy knob keeps an
 identical total concurrency budget. Setting either per-class env disables the
 aggregate and gives each class a fully independent pool, so a slow write on
-one class can no longer starve the other (head-of-line blocking, issue
-). See `docs/public/reference/telemetry/index.md` "Graph-Write Permit
+one class can no longer starve the other (head-of-line blocking). See `docs/public/reference/telemetry/index.md` "Graph-Write Permit
 Pool Split By Class" for the full design note and evidence.
 
 ### Repair runner
@@ -325,7 +324,7 @@ Pool Split By Class" for the full design note and evidence.
 | `ESHU_GENERATION_RETENTION_POLICY_REVISION` | `global-default-v1` | Policy revision recorded with hashed scope/generation retention events |
 | `ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ENABLED` / `_ROW_CAP` | `true` / `100000` | Relationship retention sweep (`generation_retention_wiring.go`): removes the evidence, candidate, resolved and generation rows of relationship generations nothing keeps alive. Deletes are on by default; set the flag to `false` to opt out. The read-only orphan census and `eshu_dp_relationship_retention_orphan_generations` run whenever retention runs. `_ROW_CAP` bounds the rows one pass deletes (about 170 MB of WAL per pass at the default); a capped pass re-runs after a sixth of the poll interval. See `internal/storage/postgres/retention/relationships/README.md` and the 3 AM runbook |
 | `ESHU_RETENTION_CONTAINER_IMAGE_SUPPORT_DELETES_ENABLED` | `false` | Opt-in container-image support-set GC (`generation_retention_wiring.go`): removes unreferenced `container_image_identity_support_sets` and child `container_image_identity_supports` rows older than 1h and referenced by neither `active_set_id` nor `last_set_id` in bounded `<= 10,000`-row wait-free transactions. Off by default; the read-only census (`eshu_dp_retention_container_image_support_unreferenced_sets`) runs whenever retention runs. See `internal/storage/postgres/retention/containerimage/README.md` |
-| `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED` | `false` | Opts into automated bounded online per-leaf `REINDEX INDEX CONCURRENTLY` PK bloat reclamation after the per-partition size census ( Stage 2, max 1 leaf/cycle, `lock_timeout = '0'`); accepts `strconv.ParseBool` tokens and rejects invalid values at startup |
+| `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED` | `false` | Opts into automated bounded online per-leaf `REINDEX INDEX CONCURRENTLY` PK bloat reclamation after the per-partition size census (Stage 2, max 1 leaf/cycle, `lock_timeout = '0'`); accepts `strconv.ParseBool` tokens and rejects invalid values at startup |
 | `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_TIMEOUT` | `30m` | Bounds one `REINDEX INDEX CONCURRENTLY` statement and Go context timeout (positive Go duration; `<= 0` or unparsable fails startup) |
 | `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_COOLDOWN` | `24h` | Per-leaf cooldown between automated search-index PK reindex attempts (positive Go duration; `<= 0` or unparsable fails startup) |
 | `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES` | `4294967296` | Minimum PK `IndexBytes` (`4 GiB`) required to admit a terms leaf for reindex (positive integer; `<= 0` or unparsable fails startup) |
@@ -375,7 +374,7 @@ document id. It does not write graph truth or mark an external vector store
 ready. API, MCP, and reducer must share the same selected provider profile or
 local override before reads can claim vector participation.
 
-** versioned scope readiness:** at startup the reducer seeds the
+**Versioned scope readiness:** at startup the reducer seeds the
 `eshu_search_document_projection_state` and `eshu_search_vector_scope_state`
 tables via `postgres.SeedSearchVectorScopeState` — a one-time, idempotent
 migration that counts the persisted search-index projection and records

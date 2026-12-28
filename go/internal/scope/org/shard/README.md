@@ -17,8 +17,7 @@ they agree on the shard ids and on which shard holds which repository.
 
 This package owns the partition and the shard id format. It does not plan
 work (`internal/coordinator/security/alert`), read providers or commit
-generations (the extracted satellite `eshu-hq/eshu-collector-security-alerts`,
-), retire scopes (the planner plans retirement, the satellite answers
+generations (the extracted satellite `eshu-hq/eshu-collector-security-alerts`), retire scopes (the planner plans retirement, the satellite answers
 it), or classify read answers (`internal/query/supply/chain`).
 
 | Rule | Definition |

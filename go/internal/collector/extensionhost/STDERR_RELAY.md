@@ -117,7 +117,7 @@ failing-first seed pins (`TestCompleteClaimRelaysAllowlistedSeedFiguresFromSatel
 `TestNonCompleteClaimsDoNotRelaySeedFigures`,
 `TestParseSeedFiguresDropsHostileLines`).
 
-Performance Evidence: the seed parse runs once per complete call, next to a
+Cost: the seed parse runs once per complete call, next to a
 process or container launch that the same call already paid. Baseline: a
 complete call previously cost one result-state compare and no parse.
 After, measured on Apple M5 Max, darwin/arm64, no backend

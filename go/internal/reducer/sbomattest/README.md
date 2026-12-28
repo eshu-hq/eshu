@@ -3,7 +3,7 @@
 Decides which SBOM and attestation documents attach to a container image or
 an AMI/EC2 host, and publishes those decisions as durable reducer facts.
 
-This package moved out of the flat `internal/reducer` root under. It
+This package moved out of the flat `internal/reducer` root. It
 is a domain family: it owns one handler and the pipeline behind it, and nothing
 else in the reducer depends on its internals.
 

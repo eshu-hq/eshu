@@ -206,8 +206,7 @@ overridable place instead of scattered literals.
   so every existing caller stays untouched; only the Postgres ingestion commit
   path calls it, to emit `eshu_dp_flux_cross_repo_url_resolution_total`,
   `eshu_dp_argocd_applicationset_template_source_total`, and
-  `eshu_dp_crossplane_package_resolution_total` (`evidence.go`,
-  )
+  `eshu_dp_crossplane_package_resolution_total` (`evidence.go`)
 - `Resolve(evidenceFacts, assertions, confidenceThreshold)` — group evidence
   into `[]Candidate`, apply `Assertion` overrides, filter by confidence, and
   return both slices (`resolver.go:62`)

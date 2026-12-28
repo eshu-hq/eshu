@@ -85,8 +85,7 @@ The CLI in `go/cmd/eshu` calls this package for `eshu component inspect`,
 - `ActivationRuntimeFile` and `LoadActivationRuntimeFile` read an activation
   config file once for the coordinator, without exposing the file path in read
   errors: the `host` block, the optional top-level
-  `scan_interval` string (trimmed, uninterpreted; the coordinator validates it,
-  ), and the activation's `config` block, which `ConfigJSON` re-encodes as one JSON object the way the worker
+  `scan_interval` string (trimmed, uninterpreted; the coordinator validates it), and the activation's `config` block, which `ConfigJSON` re-encodes as one JSON object the way the worker
   decodes it (a YAML mapping into `map[string]any`). The block stays opaque
   here; a non-mapping block is an error only when `ConfigJSON` is called, so a
   caller that reads `host` alone behaves as before.

@@ -38,7 +38,7 @@ indirect AWS/edge ingress paths, projecting properties and edges onto
   emitted only for local-scope backends so cross-slice internal load balancers
   never clobber sibling exposure.
 
-This package moved out of the flat `internal/reducer` root under.
+This package moved out of the flat `internal/reducer` root.
 
 ## Ownership boundary
 

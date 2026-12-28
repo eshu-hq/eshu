@@ -84,8 +84,7 @@ A claim that returns `failure.ErrWorkClaimConflict` (the queue's bounded
 consecutive conflicting Claim calls (`maxConsecutiveClaimConflicts`; a success
 or a drained result resets the count) the run fails with an error wrapping the
 last conflict and naming the count, so a persistent conflict cannot hang the
-one-shot. Every other Claim error still ends the run immediately. See
- (retired evidence record).
+one-shot. Every other Claim error still ends the run immediately.
 
 The `drainingWorkSource` wrapper converts between two modes: while the
 collector goroutine is running, an empty queue triggers a 500ms poll-wait and
@@ -390,14 +389,10 @@ Fail path (`isolateBootstrapProjectorFailure`) instead of canceling the shared
 worker context. Previously one slow/timed-out canonical write aborted the whole
 run and orphaned claimed work.
 
-Evidence (performance, no-regression, observability, why safe) lives in
- (retired evidence record).
-
-Two residual gaps in the same issue — the intra-materialization entity-phase
+Two residual gaps — the intra-materialization entity-phase
 chunk fan-out sharing a cancelable context one level below this fix, and
 orphaned expired-lease projector claims never reclaimed when the one-shot
-process itself dies — are fixed in the same issue's follow-up;.
-for the full evidence (performance, no-regression, and observability notes).
+process itself dies — were fixed in a follow-up change.
 
 ## Related docs
 

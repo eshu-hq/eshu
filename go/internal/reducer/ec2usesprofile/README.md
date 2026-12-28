@@ -6,7 +6,7 @@ Projects `ec2_instance_posture` `instance_profile_arn` into canonical
 `USES_PROFILE` edges from EC2 `:CloudResource` nodes to the IAM
 instance-profile `:CloudResource` nodes they use. This is PR-B
 (design doc). This
-package moved out of the flat `internal/reducer` root under.
+package moved out of the flat `internal/reducer` root.
 
 ## Ownership boundary
 

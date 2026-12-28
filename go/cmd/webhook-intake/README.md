@@ -118,7 +118,7 @@ See `doc.go` for the full godoc contract.
   `trigger_decisions_total{status="failed"}` (the `EshuTriggerHandoffFailed`
   alert series) and `eshu_dp_{aws,gcp}_freshness_events_total{action="intake_failed"}`.
   The AWS and GCP routes emit `intake_stored`, `intake_coalesced`, and
-  `intake_failed` (; GCP with `auth_path="n/a"`).
+  `intake_failed` (GCP with `auth_path="n/a"`).
 - Traces: OTEL providers with the `webhook-intake` service name. The intake
   routes emit `webhook.handle` with a `webhook.store` child around the
   repository Postgres write or `workflow.v1` submission. Attributes

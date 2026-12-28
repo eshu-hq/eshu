@@ -48,7 +48,7 @@ Environment variables read by `configFromEnv` (`main.go`):
 ### JWT access tokens
 
 By default `/token` returns the fixed opaque string `"mock-access-token"` as
-`access_token` — unchanged since, so the browser-auth E2E suite (which
+`access_token` — unchanged so the browser-auth E2E suite (which
 never reads `access_token`, only `id_token`) stays byte-stable.
 
 When the `/authorize` or `/token` request carries an RFC 8707 `resource`

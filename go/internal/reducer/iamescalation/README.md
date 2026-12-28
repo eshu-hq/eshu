@@ -7,7 +7,7 @@ Projects merged `aws_iam_permission` facts into conservative IAM
 principal holds a curated escalation primitive against exactly one scanned
 target. This is the `CAN_ESCALATE_TO` slice; the design of record is.
 This package
-moved out of the flat `internal/reducer` root under.
+moved out of the flat `internal/reducer` root.
 
 ## Ownership boundary
 

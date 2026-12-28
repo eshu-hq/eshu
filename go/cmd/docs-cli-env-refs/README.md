@@ -25,7 +25,7 @@ The package is a command and has no exported Go API. Its godoc contract is in
 Environment-variable truth comes from `internal/envregistry`. Flag truth for
 retained core commands comes from command-specific Cobra help produced by a
 real built `eshu` binary rather than a copied allowlist. User-facing commands
-retired to `eshu-hq/eshu-cli` (, recorded in
+retired to `eshu-hq/eshu-cli` (recorded in
 `retiredSatelliteCLICommands` / `retiredSatelliteCLISubcommands`) are skipped
 when absent from the built core binary, while retained core commands and
 unknown commands remain strictly checked. Files under the configured
@@ -69,7 +69,7 @@ makes a stale flag on a later segment fail instead of resolving by accident
 against an earlier one.
 
 The grammar is a deliberate under-approximation, and everything outside it keeps
-the pre- behaviour of skipping the whole logical line rather than guessing:
+the existing behaviour of skipping the whole logical line rather than guessing:
 `||`, a background `&`, `|&`, `;;`, an unquoted `(`, `)`, or backtick anywhere
 on the line, and an empty segment from a leading, trailing, or doubled
 separator. An unquoted subshell or command substitution excludes the line

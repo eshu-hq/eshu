@@ -201,7 +201,7 @@ canonical duplicates only.
 On Neo4j only, after the Module import_key migration and before the marker
 (and in `neo4jAdoptionGate` on the adoption path),
 `backfillRepositoryNormalizedRemoteURLs` fills
-`Repository.normalized_remote_url` on nodes a pre- projector wrote. The
+`Repository.normalized_remote_url` on nodes an earlier projector wrote. The
 AlertRule to Repository `DOCUMENTED_IN` bridge and the `DOCUMENTS_REPO` URL
 bridge match on that property, and only the canonical Repository upsert writes
 it, so a Repository that never re-projects would never match, and the first
@@ -239,7 +239,7 @@ after the graph DDL and before the schema marker. Run it to completion before
 rolling reducers. A reducer that runs a complete observability generation
 before the backfill deletes AlertRule to Repository `DOCUMENTED_IN` edges; they
 return on the first observability generation after the backfill. A Repository
-written by a pre- projector during rollout has no `normalized_remote_url`
+written by an earlier projector during rollout has no `normalized_remote_url`
 until a projector projects it or bootstrap-data-plane runs again with
 `ESHU_GRAPH_SCHEMA_FORCE_REAPPLY=true`. A run that finds the current marker
 skips the graph phase, and the backfill with it.

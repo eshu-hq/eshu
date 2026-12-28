@@ -52,8 +52,7 @@ whether a batch runs inside a transaction and what happens when it fails.
 ## Dependencies
 
 `context`, `database/sql` (through `Execer`'s `sql.Result` return), `fmt`,
-`time`, `internal/facts` (the `DomainFamilyForFactKind` dual-write binding,
-), and `internal/storage/postgres/db` (the `Queryer` and `Rows` contracts the
+`time`, `internal/facts` (the `DomainFamilyForFactKind` dual-write binding), and `internal/storage/postgres/db` (the `Queryer` and `Rows` contracts the
 owner probe reads through). It imports nothing from the reducer root and nothing from a
 domain-family subpackage — that direction is what keeps a family from having to
 import the root back.

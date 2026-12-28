@@ -110,5 +110,3 @@ NOT routed: `interproc` is a standard-library-only SDK package, so importing
   sibling. Memory has no Go-runtime-native cgroup awareness, so it still
   needs its own handwritten cgroup-limit reader and an active configuration
   call; CPU does not.
-- (retired evidence record) — no-regression
-  evidence for the cgroup-CPU-sizing change and the full routing table.

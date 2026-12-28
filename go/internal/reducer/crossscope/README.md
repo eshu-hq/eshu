@@ -131,7 +131,7 @@ the ledger, then return the not-ready error or succeed.
 The queue cycle is part of the commit marker so a reopened or rebuilt row
 re-commits rather than trusting a commit whose edges may be gone. The
 supersession proof is `TestReadinessWaitSurvivesSupersessionLive` in
-`internal/storage/postgres`..
+`internal/storage/postgres`.
 
 ## The value-flow-inputs fence
 

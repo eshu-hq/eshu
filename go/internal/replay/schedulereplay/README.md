@@ -94,9 +94,6 @@ The supply-chain cassette keeps the suppression in its own
 and an authenticated-subject hash, matching the administrative producer rather
 than presenting it as provider intelligence.
 
-See (retired evidence record) for the no-regression and
-no-observability-change evidence for this addition.
-
 ## Verifying a change
 
 ```bash

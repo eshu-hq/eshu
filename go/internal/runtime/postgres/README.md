@@ -23,9 +23,8 @@ This package owns:
 - LSN-fenced standby read routing (`ReadAtOrAfterLSN`, `LSNFencedDecision`) for
   bounded heavy supply-chain reducer reads.
 - Shared-snapshot export build qualification tracking and startup logs
-  (`snapshot_export_qualification.go`, `snapshot_export_logs.go`, ).
-- Bounded standby gauge reader construction (`OpenStandbyGaugeReaderOrPrimary`,
-  ).
+  (`snapshot_export_qualification.go`, `snapshot_export_logs.go`).
+- Bounded standby gauge reader construction (`OpenStandbyGaugeReaderOrPrimary`).
 - Reader stage, pool, member, snapshot-export, and LSN-fenced telemetry
   (`Observer`, `ContextObserver`, `NewObserver`, `RegisterPoolMetrics`).
 
@@ -94,7 +93,7 @@ The application database roles need `EXECUTE` on
 
 ## Background gauge standby reader
 
-`OpenStandbyGaugeReaderOrPrimary` (`config.go`, ) gives `cmd/reducer`
+`OpenStandbyGaugeReaderOrPrimary` (`config.go`) gives `cmd/reducer`
 and `cmd/ingester` a bounded (`<= 4` open connections) read-only
 (`default_transaction_read_only=on`, `target_session_attrs=standby`) `*sql.DB`
 for background Family 16 `QueueObserverStore` gauge refreshers whenever

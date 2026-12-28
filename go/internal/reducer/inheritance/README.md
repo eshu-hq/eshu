@@ -3,7 +3,7 @@
 Turns parser-emitted type-hierarchy metadata into durable shared-projection
 intents for the `INHERITS`, `IMPLEMENTS`, `OVERRIDES` and `ALIASES` edges.
 
-This package moved out of the flat `internal/reducer` root under. It
+This package moved out of the flat `internal/reducer` root. It
 is a domain family: it owns one handler and the pipeline behind it, and nothing
 else in the reducer depends on its internals.
 
@@ -42,8 +42,7 @@ parent's label, so implementing something that is not an `Interface` or
 `BuildSharedIntentRows` then emits **two** kinds of intent. Each repository gets
 exactly one whole-scope refresh intent that owns the domain's single retract, and
 each edge gets a write-only per-edge intent under a file-scoped partition key,
-marked `retract_via_refresh` so the worker fences the write behind that refresh
-(/#2898). The per-edge key hashes the repo, the child path **and** the edge
+marked `retract_via_refresh` so the worker fences the write behind that refresh. The per-edge key hashes the repo, the child path **and** the edge
 identity, not the file alone: the partitioned runner deduplicates by
 `(acceptance key, partition key)`, so two edges sharing one key would collapse and
 one would be silently dropped.

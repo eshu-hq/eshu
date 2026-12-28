@@ -150,8 +150,7 @@ queries; `TestScannerImageHostSeamsWiredOnlyForScannerWorker` pins the wiring.
   activation config file supplies isolation knobs (`oci.network`, `oci.user`,
   `oci.env`, `oci.extra_args`, stdout/stderr limits) but never the image, so a
   config edit cannot repoint the worker at an unverified artifact. Publishing
-  the reference image and remote-Compose execution proof are tracked separately
-  (/#2126).
+  the reference image and remote-Compose execution proof are tracked separately.
 - Claim retries, terminal failure, stale fencing, heartbeats, and completion
   are owned by `collector.ClaimedService`; do not bypass that boundary.
 - `ESHU_COMPONENT_COLLECTOR_MAX_EXECUTION_DURATION` (default `30m`, or

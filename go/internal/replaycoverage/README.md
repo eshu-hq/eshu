@@ -1,10 +1,7 @@
 # replaycoverage
 
 `replaycoverage` is the assertion core of the **C-1/C-8/C-9/C-10/C-13 replay
-coverage manifest + lockstep gate**
-(,
-epic
-). It answers one question:
+coverage manifest + lockstep gate**. It answers one question:
 **does every non-exempt surface and required scenario-depth class Eshu claims
 to support map to a committed replay scenario and an enforceable proof gate —
 and will CI notice when a new one doesn't?** Exempt rows carry an audited reason

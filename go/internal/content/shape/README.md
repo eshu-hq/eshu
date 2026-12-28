@@ -149,8 +149,8 @@ dependencies within a manifest section a no-op for identity — the previous
 line-keyed scheme churned every dependency's id whenever an unrelated edit
 shifted lines in the same section.
 
- proved this for `package.json`/`composer.json`, where `(section,
-name)` alone is already unique (a JSON object key). `` extended the
+This scheme was first proven for `package.json`/`composer.json`, where `(section,
+name)` alone is already unique (a JSON object key). Follow-up work extended the
 scheme to cargo, gradle, maven, nuget, pypi, go (gomod), rubygems, pub, and
 hex, and added sbt — for cargo, gradle, maven, nuget, pypi, go, and
 sbt, `(section, name)` alone

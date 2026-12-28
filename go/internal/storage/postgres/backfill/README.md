@@ -79,7 +79,7 @@ reconciliation, plus the anchors scanner.
   prior's collector rows (the reducer-prefixed rows a reducer writes back
   into a generation are excluded), never every row of the generation.
 - `DecideSuccessor`, `SuccessorGuardInput`, `SuccessorGuardDecision`,
-  `DecideDeltaFileUnion`, `DecideNonCarriedLoaderFailure` — the/#12590
+  `DecideDeltaFileUnion`, `DecideNonCarriedLoaderFailure` — the
   decision for one commit. A full successor goes through
   `RefuseDestructiveSuccessor` against the prior's collector rows; when that
   refuses and `HasNonCarriedLoaderFailure` is set (a full AWS successor

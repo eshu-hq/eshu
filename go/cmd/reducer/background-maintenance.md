@@ -9,7 +9,7 @@ domain-restricted lane skips the general startup loops (`package_manifest_backfi
 one reducer lane in production must keep `ESHU_REDUCER_MAINTENANCE_ENABLED=true` so
 generation retention, liveness sweep, poison recovery, and status-summary maintenance
 keep running. Setting `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=false` skips the winners
-maintainer lane (#10792).
+maintainer lane.
 
 ## Lock-session transactions
 
@@ -18,7 +18,7 @@ lock on one dedicated connection and run their transactions on it,
 through `packageManifestBackfillConn.Begin`. Those transactions do not inherit the
 pass context's cancellation: `database/sql` would roll a cancelled transaction
 back from its own goroutine and, with pgx, close the connection while the
-deferred unlock uses it, which panics (#12525). Statements still take the pass
+deferred unlock uses it, which panics. Statements still take the pass
 context, and a cancelled pass cannot begin or commit. `Commit` rolls back by
 itself when the pass context is done; otherwise the loop ends the transaction
 with `Commit` or `Rollback`. An unlock that fails, or that finds the lock not
@@ -31,8 +31,7 @@ Neither a cancel nor a deadline interrupts an in-flight `BEGIN`, `COMMIT` or
 deadline of its own. The reducer sets no server timeout for `BEGIN` itself,
 but immediately after `BEGIN` `packageManifestBackfillConn.Begin` executes
 `SET LOCAL statement_timeout = '60000ms'` (`defaultLockSessionStatementTimeout`
-= 60s; rolling back cleanly on the caller's goroutine if `SET LOCAL` fails,
-#12922). Every lock-session loop therefore carries a server-side bound on both
+= 60s; rolling back cleanly on the caller's goroutine if `SET LOCAL` fails). Every lock-session loop therefore carries a server-side bound on both
 statement execution and `COMMIT` execution time; the ArgoCD loop still
 overrides `SET LOCAL statement_timeout` per operation after `Begin`,
 and package consumption still adds `lock_timeout` on top of the 60s
@@ -45,7 +44,7 @@ closed connection, and that releases the advisory lock.
 ### Shared maintenance gate
 
 `run` constructs one shared `*maintgate.Gate`
-(`go/internal/reducer/maintgate`, #12922) with the reducer instruments and
+(`go/internal/reducer/maintgate`) with the reducer instruments and
 passes that one instance to every heavy PostgreSQL scan or backfill loop.
 Before each pass, a gated loop calls `Gate.Acquire(ctx, loopName)` and
 releases the slot when the pass ends (never deferred across loop iterations):
@@ -95,19 +94,19 @@ idempotent by domain, scope, and generation, so replicas need no lease.
 
 ## Config-state-drift catch-up
 
-`startConfigStateDriftCatchUpSweeper` (issue #5593) scans active
+`startConfigStateDriftCatchUpSweeper` scans active
 `state_snapshot:*` scopes and re-enqueues `config_state_drift` reducer
 intents every five minutes by default. It closes the gap when the ingester's
 post-commit Ack trigger fails to enqueue. Enqueue is idempotent by domain,
 scope, and generation. The sweeper does not inspect per-item outcomes or
 re-run a handler that already has a `fact_work_items` row. It is separate
-from the ledger-backed redrive removed during #5593 review; see
+from the earlier ledger-backed redrive (since removed); see
 `ConfigStateDriftRuntimeTrigger` and `go/cmd/reducer/README.md` before
 changing either path.
 
 ## Package-consumption sidecar repair
 
-`startPackageManifestConsumptionKeyBackfill` runs the #7088 repair loop
+`startPackageManifestConsumptionKeyBackfill` runs the consumption-key repair loop
 immediately, then every second while the initial build remains incomplete.
 After the sidecars are ready, contended, or a pass fails, it retries every
 30 seconds. The reducer owns this derived read model
@@ -135,7 +134,7 @@ reason distinguishes missing initial backfill from a fresh old-writer mutation.
 
 ## Secret-lines side table repair
 
-`startSecretLinesRepair` (`run.go`, #8833) runs `lines.Repairer` from
+`startSecretLinesRepair` (`run.go`) runs `lines.Repairer` from
 `internal/storage/postgres/secret/lines`. Every
 `ESHU_SECRET_LINES_REPAIR_POLL_INTERVAL` (default 30 s) it reads
 `content_file_secret_lines_state`. A `ready` state is a no-op. Any other state
@@ -171,8 +170,7 @@ Signals: `eshu_dp_secret_lines_repair_runs_total{outcome}` and the
 
 ## Content search index finalizer
 
-`startContentSearchIndexFinalize` (`run.go`, `content_search_index_finalize_wiring.go`,
-#9964) runs `contentsearch.Finalizer` from
+`startContentSearchIndexFinalize` (`run.go`, `content_search_index_finalize_wiring.go`) runs `contentsearch.Finalizer` from
 `internal/storage/postgres/contentsearch`. A deferred bootstrap
 (`ESHU_DEFER_CONTENT_SEARCH_INDEXES=true`, as local Compose's `db-migrate` runs
 it) omits the four `pg_trgm` indexes on `content_files` and `content_entities`
@@ -214,7 +212,7 @@ Signals: `eshu_dp_content_search_index_finalize_runs_total{outcome}`
 
 ## Id-anchor census
 
-`startIDAnchorCensus` (issue #7212) runs only on Neo4j, because the labeled
+`startIDAnchorCensus` runs only on Neo4j, because the labeled
 entity-context anchor it measures is a Neo4j statement. It takes one pass at
 startup, so the startup log line carries the count, then one pass per
 `ESHU_ID_ANCHOR_CENSUS_POLL_INTERVAL` (default one hour). Each pass is one
@@ -241,25 +239,25 @@ cancels the loop and waits for it before the graph driver closes.
 ## Supply-chain impact known_exploited fill
 
 The online `known_exploited` fill (`startKnownExploitedFillIfEnabled` /
-`runSupplyChainImpactKnownExploitedFill`, #12366) is what remains of the
+`runSupplyChainImpactKnownExploitedFill`) is what remains of the
 supports-backfill loop: it steps the typed-column fill under its own marker
 (`supply_chain_impact_known_exploited_fill_v1`), gated on `winnersEnabled`
 at startup and on the shared `*maintgate.Gate` per step, and idles once its
 marker completes. The Gen-1 supports backfill, its readiness gate, and the
-old-writer dirty-fence drain were deleted in #12921 (migration 358
+old-writer dirty-fence drain were deleted (migration 358
 write-stops finding facts, so no new support can be owed a backfill); the
 marker table stays for the live fills. The stable-key fill, the key-presence
 fill, the standalone v1 owner-scope fill, the fact write-stop poll, and the
 supply-chain impact winners audit loop (`StagedAuditor` /
 `supply_chain_impact_winners_audit_sweep`) were deleted as completed or
-retired paths (#12921). Migration 545 (#12921 Wave 4) then dropped the
+retired paths. Migration 545 then dropped the
 retired tables `supply_chain_impact_winners_audit_sweep` and
 `supply_chain_impact_finding_supports_dirty`, the two `fact_records`
 dirty triggers, and `supply_chain_impact_finding_supports_mark_dirty()`. The Stage 2B-1 asset-index backfill
 (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`, `BackfillRunner`,
 which also steps `supply_chain_impact_owner_scope_fill_v2`) still runs from
 `startSupplyChainImpactStage2Loops`; all three Stage 2B-1 flags default on
-since #12921 (explicit `=false` opts out for rollback), and cutover still
+(explicit `=false` opts out for rollback), and cutover still
 fails closed until the backfill markers converge. The finding-fact write-stop gate
 (`SupplyChainImpactFactWriteStopWatch.Armed`, on-demand `pg_trigger` probe
 lazily on first call, cached 30s TTL, no background poller, exporting

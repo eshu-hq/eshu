@@ -4,7 +4,7 @@
 
 Resolves canonical cloud asset identity across sources and writes one durable
 `reducer_cloud_asset_resolution` fact per reconciliation intent. This package
-moved out of the flat `internal/reducer` root under.
+moved out of the flat `internal/reducer` root.
 
 ## Ownership boundary
 

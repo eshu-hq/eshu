@@ -261,7 +261,7 @@ returns promptly on context cancellation, all against a fake
   unused, and keep its DISTINCT `(scope_id, generation_id)` branch: the
   delta-base leg is derived from this text, and
   `TestCrossplaneRedriveDiscoveryReshapeDifferentialLive` (root package)
-  compares it with its per-claim and pre- forms.
+  compares it with its per-claim and earlier forms.
 - `RecordRedriven` MUST be called ONLY from
   `crossplane.CrossplaneSatisfiedByMaterializationHandler`, strictly after it
   commits a SATISFIED_BY edge — NEVER from the sweep's enqueue path.

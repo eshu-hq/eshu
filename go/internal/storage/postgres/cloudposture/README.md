@@ -3,7 +3,7 @@
 ## Purpose
 
 Persists and queries six indexed Postgres read models introduced by migration
-`482_cloud_vulnerability_posture_read_models.sql` (, Refs ):
+`482_cloud_vulnerability_posture_read_models.sql`:
 
 - `cloud_vulnerability_posture_current` — per-resource vulnerability scan
   coverage and severity/remediation counts

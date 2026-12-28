@@ -4,7 +4,7 @@ Owns the shared vocabulary for evaluating decoded `aws_iam_permission`
 statements: the statement and grant shapes, the conservative action matchers,
 and the target-resolution outcome.
 
-This package was carved out of the flat `internal/reducer` root under issue.
+This package was carved out of the flat `internal/reducer` root.
 It is a shared-core leaf, not a domain family: it registers no handler,
 owns no domain, performs no I/O, and holds only plain data and pure functions.
 

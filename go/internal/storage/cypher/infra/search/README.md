@@ -92,5 +92,3 @@ no meter provider, so there is no metric.
   `internal/storage/cypher/cloud/resource/search_key_live_test.go` (Neo4j only; the scale
   measurement in `search_key_scale_live_test.go` runs with
   `ESHU_INFRA_SEARCH_KEY_SCALE=1`).
-
-Evidence:.

@@ -2,9 +2,7 @@
 
 ## Purpose
 
-`ifa` is the command entry point for the Ifá conformance platform
-(
-). P0 shipped a thin shell
+`ifa` is the command entry point for the Ifá conformance platform. P0 shipped a thin shell
 proving the command/package boundary. P1 adds two subcommands over that
 shell: `ifa coverage`, which reconciles `go/internal/ifa`'s derived
 expectations against `specs/ifa-coverage-manifest.v1.yaml`, and

@@ -4,7 +4,7 @@
 
 `internal/coordinator` is a documentation-only namespace. The in-tree
 workflow-coordinator service (reconcile, scheduling, admission, and
-expired-claim reap loops) moved to the eshu-workflow satellite under,
+expired-claim reap loops) moved to the eshu-workflow satellite,
 and `go/cmd/workflow-coordinator` was removed. The child
 packages that remain are the ones live core packages still import.
 

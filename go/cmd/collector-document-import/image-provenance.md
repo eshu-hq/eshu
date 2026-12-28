@@ -43,7 +43,7 @@ a `manifest.yaml` stamped with the passed digest (exit 0); a tag-only
 
 ## Republish builds (2026-11-07, merged tree)
 
-Built from `origin/main` at the #10319 merge (`791f45842c`), which adds the
+Built from `origin/main` at merge `791f45842c`, which adds the
 seeded engine payload (bin, flat lib, tessdata) to the seed. Same
 pin-derived expect args and `Dockerfile.seed`; all four in-image gates
 PASS (22-library set per arch). Published tags
@@ -60,11 +60,11 @@ amd64,
 `sha256:825c7b3acef7617f14787c6fd007296902f5716f299012e9b1b33530c2c5b688`
 arm64, same build convention). Do NOT rebuild after this fill.
 
-## Republish builds (2026-11-07, merged tree at #10329)
+## Republish builds (2026-11-07, merged tree at `ba038ecaf2`)
 
-Built from `origin/main` at the #10329 merge (`ba038ecaf2`), which adds the
+Built from `origin/main` at merge `ba038ecaf2`, which adds the
 stale soname-link sweep on re-seed. Same pins, Dockerfiles, and gate
-convention as the #10319 republish; all in-image gates PASS per arch
+convention as the `791f45842c` republish; all in-image gates PASS per arch
 (whisper/media stages cache-hit on identical inputs; caller stage rebuilt
 with the sweep). Published tags `:seed-ba038ecaf2-amd64` / `-arm64`:
 
@@ -86,13 +86,12 @@ image exits 0 and the seeded `engine/lib` carries relative soname links
 `libleptonica.so.6 -> libleptonica.so.6.0.0`); tag digests verified with
 an independent registry read. Do NOT rebuild after the pin fill.
 
-## Republish builds (2026-11-07, merged tree at #10336)
+## Republish builds (2026-11-07, merged tree at `dce4ab7ef5`)
 
-Built from `origin/main` at the #10336 merge (`dce4ab7ef5`), which seeds the
+Built from `origin/main` at merge `dce4ab7ef5`, which seeds the
 whisper runtime libs (`libstdc++.so.6.0.33`, `libgcc_s.so.1`) into the media
-payload. Media images rebuilt per arch with all in-image gates PASS (arm64
-against re-recorded libz 1.4 pins per #10339; amd64 likewise after its own
-re-record in the same PR). Published tags `:seed-dce4ab7ef5-amd64` / `-arm64`:
+payload. Media images rebuilt per arch with all in-image gates PASS (against
+re-recorded libz 1.4 pins for both arm64 and amd64). Published tags `:seed-dce4ab7ef5-amd64` / `-arm64`:
 
 - `seed-media-import:amd64`:
   `sha256:bae515ec1b7543696a1641eccbfa7c5e6c73220702573c54690f771eee455ce4`
@@ -106,8 +105,8 @@ Tag digests verified with independent registry reads. Doc images unchanged
 
 Built from HEAD `6436506297` (the `Dockerfile.seed` stale-example fix on
 top of `b550f12c76`) so both seed images rebuild against the current
-`specs/satellite-pins/ocr.{amd64,arm64}.json` recorded by #10450
-(zlib `1.4-r0` / `libz.so.1.4`) and #11511 (zstd-libs `1.6.0-r1`).
+`specs/satellite-pins/ocr.{amd64,arm64}.json`
+(zlib `1.4-r0` / `libz.so.1.4` and zstd-libs `1.6.0-r1`).
 Build args per
 arch, taken from the pin files: amd64 `EXPECT_BINARY_SHA256=38b441bd…`,
 `EXPECT_LIBS_SHA256=b96a3fb3…`; arm64 `EXPECT_BINARY_SHA256=62a760cd…`,

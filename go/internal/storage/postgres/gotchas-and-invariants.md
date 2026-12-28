@@ -25,7 +25,7 @@ operational lessons that future storage changes still need to respect.
   guard demotes the row comparison to a filter under a generic plan (where
   prepared `database/sql` statements land), making constant-`observed_at`
   generations quadratic. Probe with `PREPARE` + `SET plan_cache_mode =
-  force_generic_plan`; `` carries the measurements, and
+  force_generic_plan`; the test suite carries the measurements, and
   `facts_filtered_keyset_test.go` fails on any disjunction in the cursor predicate.
 - A large `= ANY($n)` or `<> ALL($n)` array that filters many scanned rows
   through the pooled pgx statement cache needs a custom plan: pass
@@ -35,8 +35,7 @@ operational lessons that future storage changes still need to respect.
   compares a Param array linearly per row; only a custom plan's Const array
   of nine or more elements is hashed. Prove the trap with `PREPARE` under both
   forced plan modes first. `ListActivePackageManifestDependencyFacts` carries
-  the measurements (
-  ).
+  the measurements.
 - `ListFactsByKindAndPayloadValue` is only for top-level JSON payload fields
   that are part of a reducer domain's truth contract. Do not use it to paper
   over missing parser metadata or to guess at nested payload shape.
@@ -172,7 +171,7 @@ operational lessons that future storage changes still need to respect.
   and touched paths. Never copy the base rule or overlay into SQL. A refused,
   legacy, or mismatched base keeps the delta-only rows and counts
   `eshu_dp_package_manifest_dependency_read_delta_union_total`. All
-  statements share one read-only repeatable-read snapshot;.
+  statements share one read-only repeatable-read snapshot.
 - One reader-side delta overlay. A reader that joins
   `scope.active_generation_id = fact.generation_id` over git facts loses a
   delta-active scope's unchanged base rows. Fix it through `delta_overlay.go`:
@@ -185,7 +184,7 @@ operational lessons that future storage changes still need to respect.
   base rule lives only in `delta_union_base.go` (`deltaUnionBaseQuery` and
   `deltaUnionBasePrunedQuery`, batched; the projector and the successor guard
   bind one pair). Never copy the rule, the overlay, or the target lookup into
-  a reader, and keep a probe failure a refusal;.
+  a reader, and keep a probe failure a refusal.
 - `ListActiveJVMReachabilityFacts` serves JVM vulnerability reachability
   enrichment after Maven or Gradle dependency evidence has already proven a
   canonical repository and resolver-backed API package prefix. The query is
@@ -348,8 +347,8 @@ operational lessons that future storage changes still need to respect.
   (scope, generation) pair: inlined, the planner misestimates that join at one
   row and walks every active scope. Do not add an arm to one statement only;
   add it to `retiredArms` so the guard, the bounded statements, and the
-  exactness tests see it. The frozen pre- statement is the differential
-  oracle (`supply_chain_impact_evidence_live_test.go`);.
+  exactness tests see it. The frozen baseline statement is the differential
+  oracle (`supply_chain_impact_evidence_live_test.go`).
   The planner ignores a partial index's statistics, so a `payload->>'key' = ANY`
   probe is estimated at 1/200 per id, and the sum falls at 200 ids. A plan flip can
   therefore sit below a length that plans well: the CVE probe walked at 172 to 199
@@ -422,7 +421,7 @@ operational lessons that future storage changes still need to respect.
 
 ## Owned-package alias expansion evidence
 
-Performance Evidence: the owned-package reader query keeps the same plan with
+Query plan: the owned-package reader query keeps the same plan with
 alias expansion on: `fact_records_active_package_dependency_entity_idx` (later
 retired in migration 435 for migration 247's folded twin
 `fact_records_active_package_dependency_folded_entity_idx`) index scan on the raw

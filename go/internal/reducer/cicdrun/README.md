@@ -212,5 +212,3 @@ supply_chain_impact reads.
   a pending marker.
 - **Signal.** `eshu_dp_cross_scope_completion_suppressed_total{domain}` counts
   the unchanged passes.
-
-Evidence: (retired evidence record).

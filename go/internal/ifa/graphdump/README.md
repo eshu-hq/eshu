@@ -62,8 +62,7 @@ maps. The final document is assembled directly from the sorted record bytes
 trip. Measured on a synthetic Function/CALLS graph, this cut peak heap for a
 medium scale-lab slot (~190k nodes / 760k edges) from ~4.9 GiB to ~1.36 GiB with
 byte-identical output (the `ifamemaudit`-tagged `TestMemAuditCanonicalizeScale`
-and the `TestCanonicalizeGoldenDigests` byte-identity regression; see the
-Performance Evidence marker below). The remaining levers for large/pathological
+and the `TestCanonicalizeGoldenDigests` byte-identity regression). The remaining levers for large/pathological
 slots — streaming the output into the sha256 hash and an external merge-sort of
 the record set — are deferred until those slots run routinely.
 

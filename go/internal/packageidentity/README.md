@@ -117,7 +117,7 @@ truth; reducers admit user-facing truth.
   unique across nuget.org", and a recorded registry read (2026-11-07) shows
   the search API answering `packageid:newtonsoft.json` and
   `packageid:Newtonsoft.Json` with the same record while the flat container
-  serves only the lowercased blob:.
+  serves only the lowercased blob.
   Under that fold U+0130 stays apart from "i" (it lowercases to "i" plus
   U+0307; [UnicodeData](https://www.unicode.org/Public/UNIDATA/UnicodeData.txt):
   `0130` maps up to `0049 0307`, `212A` maps down to `006B`), so Eshu and the

@@ -97,7 +97,7 @@ response fields own their own telemetry.
 - `ActionRepo` keeps a preserved-on-purpose quirk from's
   consolidation: for a plain two-segment `owner/repo@ref` action reference it
   does NOT strip `@ref` from its return value (`go/internal/relationships`'s
-  pre- behavior, unchanged so the refactor stays behavior-preserving).
+  existing behavior, unchanged so the refactor stays behavior-preserving).
   The query-side caller (moved to `eshu-api`) re-splits the result through `Parse` to get a
   clean slug; `go/internal/relationships`'s caller relies on downstream
   catalog matching being tolerant of the suffix. Do not "fix" this without

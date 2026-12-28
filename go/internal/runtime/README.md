@@ -310,8 +310,7 @@ at `/metrics` exposes hand-rolled Prometheus-style gauges derived from the
   (inside 3 x `scan_interval`, 30 minute floor), by `collector_kind` and
   bounded `failure_class` (at most 43 values, per collector kind and
   instance through `collector.BoundedFailureClassForInstance`, which reads
-  the kind-only form for an instance that is not extension-hosted,
-  ); every runtime exports the same value, so
+  the kind-only form for an instance that is not extension-hosted); every runtime exports the same value, so
   read it with `max by (collector_kind, failure_class)`. It counts only
   unacknowledged failures; `eshu_runtime_coordinator_collector_terminal_failure_acknowledged_instances`
   counts instances with a failure an operator acknowledged, with the

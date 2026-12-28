@@ -25,7 +25,7 @@ retry-vs-dead-letter decision uses the real `reducer.IsRetryable` classification
 with the counting attempt budget, and the "no spurious dead letters" assertion
 reuses `ifa.DeadLetterSetsEqual`.
 
-- `PermitPool <= 0` disables the gate (the pre- control): the surplus over
+- `PermitPool <= 0` disables the gate (the ungated control): the surplus over
   capacity times out and floods.
 - `PermitPool <= BackendCapacity` bounds in-flight so nothing is oversubscribed:
   backpressure engages, everything retries or waits, and the queue drains clean.

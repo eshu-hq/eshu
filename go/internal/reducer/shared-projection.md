@@ -84,7 +84,7 @@ write-only per-edge intent per inheritance edge under a file-scoped,
 edge-unique partition key. The generic partitioned worker projects them and the
  refresh fence holds every per-edge write until the refresh's retract has
 committed, so a repo whose edges span partitions no longer loses edges to a
-per-partition repo-wide retract (/#2910). The retract the refresh owns is
+per-partition repo-wide retract. The retract the refresh owns is
 repo-wide on `child.repo_id` by default and file-scoped on `child.path` when the
 generation is a delta — the refresh carries `delta_projection` and the repo's
 changed `delta_file_paths`, matching the inheritance edge writer's delta

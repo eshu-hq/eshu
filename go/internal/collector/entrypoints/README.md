@@ -43,7 +43,7 @@ Generated file order is stable and byte-for-byte checked by
 `source_config.go` files stay handwritten so secret handling and target
 validation remain explicit.
 
-Collector Performance Evidence: `go test ./internal/collector/entrypoints -count=1`
+Performance check: `go test ./internal/collector/entrypoints -count=1`
 exercises manifest validation and rendering without adding provider calls,
 queue operations, graph writes, or database work.
 

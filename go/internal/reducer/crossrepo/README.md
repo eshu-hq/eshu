@@ -4,7 +4,7 @@ Resolves cross-repository relationships from persisted evidence facts and emits
 the durable repo-dependency projection intents the shared projection later turns
 into graph edges.
 
-This package moved out of the flat `internal/reducer` root under. It
+This package moved out of the flat `internal/reducer` root. It
 is a domain family: it owns one handler and the pipeline behind it, and nothing
 else in the reducer depends on its internals.
 
@@ -96,7 +96,7 @@ panel can mean "not wired" rather than "no work".
   a completed row, so a shrunk rerun through `UpsertIntents` would keep the
   removed edge in the graph. The handler calls
   `ReplaceRepoDependencyGenerationIntents`; the Postgres writer prunes by the
-  resolved table's conflict identity (never `resolved_id`, which pre- rows
+  resolved table's conflict identity (never `resolved_id`, which earlier rows
   do not share) and reopens only the retract row of a unit it pruned. Retract
   rows travel in the typed `RetractRows` field, apart from the write `Rows`,
   so the writer never reads a payload's `action` (the payload-usage manifest

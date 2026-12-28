@@ -332,8 +332,7 @@ because they arrive in the same stream.
   so no carried rows protect them: the finding reducer
   keeps prior TA rows on transient TA warnings and
   `NonCarriedFailureObserver` accounts for the failure in the successor guard.
-  On sole-loader claims (`attributes.claim_regions == [warning.region]`,
-  ), `awscarry` carries `cloud_trusted_advisor_check` and
+  On sole-loader claims (`attributes.claim_regions == [warning.region]`), `awscarry` carries `cloud_trusted_advisor_check` and
   `cloud_trusted_advisor_resource` rows across all regions (including `null`
   region) under the standard `MaxAge` bound and `Admit` grant check.
 - The SSM host kinds are not carried, even on sole-loader claims. Graph truth survives a

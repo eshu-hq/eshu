@@ -3,7 +3,7 @@
 Owns the in-memory identity join from an AWS endpoint identity to the uid of a
 materialized `CloudResource` node.
 
-This package was carved out of the flat `internal/reducer` root under issue.
+This package was carved out of the flat `internal/reducer` root.
 It is a shared-core leaf, not a domain family: it registers no handler
 and owns no domain, it just answers "which scanned node is this identity?".
 

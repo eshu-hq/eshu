@@ -393,7 +393,7 @@ values each counter carries.
   `*_producer_missing`. When the producer later activates the generation, the
   activation transaction reopens those dead letters (storage/postgres
   `RelationshipStore`); one still dead-lettered while the generation is active
-  is replayed by `failure_class` (3 AM runbook)..
+  is replayed by `failure_class` (3 AM runbook).
 - **Non-counting failures record `deferred`** — `Service.IsDeferredFailureClass`
   (wired to `postgres.IsNonCountingReducerRetryFailureClass`) turns a
   retryable failure in a non-counting class into

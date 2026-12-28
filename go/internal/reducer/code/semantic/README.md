@@ -6,7 +6,7 @@ Module, ImplBlock, Protocol, ProtocolImplementation, and the per-language
 Variable/Function subsets that qualify) and writes them through the graph
 backend.
 
-This package moved out of the flat `internal/reducer` root under,
+This package moved out of the flat `internal/reducer` root,
 and relocated from `internal/reducer/semanticentity` to
 `internal/reducer/code/semantic` (package `semantic`) under the same issue.
 It is a domain family: it owns one handler and the extraction pipeline behind

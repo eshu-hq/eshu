@@ -36,7 +36,7 @@ developer command does not alter runtime telemetry contracts.
 `-check` must never rewrite files. A stale-file failure tells reviewers to run
 `scripts/generate-collector-entrypoints.sh` and inspect the resulting diff.
 
-Collector Performance Evidence: `go test ./internal/collector/entrypoints/cmd/collector-entrypoints-gen -count=1`
+Performance check: `go test ./internal/collector/entrypoints/cmd/collector-entrypoints-gen -count=1`
 uses temporary files only and proves stale checks without provider, database,
 queue, or graph work.
 

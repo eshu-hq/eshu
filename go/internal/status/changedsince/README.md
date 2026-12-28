@@ -40,8 +40,7 @@ changed-since field to populate.
 - `UnavailableReason` — the fail-closed reason vocabulary:
   `UnavailableRetentionExpired` (the baseline was pruned) and
   `UnavailableBaselineNotComparable` (a delta `since` generation or a delta
-  current active generation whose base full generation could not be resolved,
-  )
+  current active generation whose base full generation could not be resolved)
 - `Summary` — the bounded repository-scope changed-since answer;
   `SinceIsDelta`/`CurrentIsDelta` and internal-only (`json:"-"`)
   `CurrentDeltaBaseGenerationID`/`CurrentDeltaBaseCommit`/

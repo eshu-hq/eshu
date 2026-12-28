@@ -8,7 +8,7 @@ configuration resolves to exact state candidates, how discovery merges
 seed, graph, and local-file candidates, and the durable hashes that give
 each candidate and state scope its identity.
 
-The package is host-owned core logic (Refs): the workflow
+The package is host-owned core logic: the workflow
 coordinator, the tfstate planner, drift-overlay storage
 (`internal/storage/postgres/tfstate`), and the git backend-warning path
 import it. It carries no collector runtime, state-file parser, or provider
