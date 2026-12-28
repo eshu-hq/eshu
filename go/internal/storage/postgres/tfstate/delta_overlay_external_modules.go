@@ -26,7 +26,8 @@ func (c OverlaidConfig) ConfigByAddressForSubdir(
 	subdir string,
 ) (map[string]*tfconfigstate.ResourceRow, error) {
 	cleanSubdir := strings.Trim(path.Clean(strings.TrimSpace(subdir)), "/")
-	if cleanSubdir == "" || cleanSubdir == "." {
+	switch cleanSubdir {
+	case "", ".":
 		return c.byAddress, nil
 	}
 	if !c.hasResources {
@@ -41,10 +42,7 @@ func (c OverlaidConfig) ConfigByAddressForSubdir(
 		entry.path = relPath
 		scopedModules = append(scopedModules, entry)
 	}
-	prefixMap, confidenceMap, err := buildModulePrefixMapFromEntries(ctx, scopedModules, nopUnresolvedRecorder{})
-	if err != nil {
-		return nil, err
-	}
+	prefixMap, confidenceMap := buildModulePrefixMapPure(ctx, scopedModules, nopUnresolvedRecorder{})
 	out := map[string]*tfconfigstate.ResourceRow{}
 	for _, entry := range c.resourceEntries {
 		relPath, ok := trimSubdirPrefix(CoerceJSONString(entry["path"]), cleanSubdir)
@@ -67,5 +65,5 @@ func (c OverlaidConfig) ExternalModuleCalls(ctx context.Context, owningRepoID st
 	if !c.hasModules || len(c.moduleEntries) == 0 {
 		return nil, nil
 	}
-	return extractExternalModuleCalls(ctx, owningRepoID, c.moduleEntries)
+	return extractExternalModuleCalls(ctx, owningRepoID, c.moduleEntries), nil
 }

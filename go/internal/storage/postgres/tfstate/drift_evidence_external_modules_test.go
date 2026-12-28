@@ -42,10 +42,7 @@ func TestExtractExternalModuleCallsPreservesNonLocalClassifications(t *testing.T
 		{name: "blank_source", source: "   ", path: "envs/prod/main.tf", uid: "mod-uid-blank", lineNumber: 40},
 	}
 
-	calls, err := extractExternalModuleCalls(context.Background(), repoID, entries)
-	if err != nil {
-		t.Fatalf("extractExternalModuleCalls() error = %v, want nil", err)
-	}
+	calls := extractExternalModuleCalls(context.Background(), repoID, entries)
 	if len(calls) != 4 {
 		t.Fatalf("len(calls) = %d, want 4; got %+v", len(calls), calls)
 	}
@@ -156,10 +153,7 @@ func TestExtractExternalModuleCallsMarksDuplicateAddressAmbiguous(t *testing.T) 
 		{name: "app", source: "terraform-aws-modules/autoscaling/aws", path: "a/main.tf", uid: "mod-a", lineNumber: 3},
 		{name: "app", source: "terraform-aws-modules/alb/aws", path: "b/main.tf", uid: "mod-b", lineNumber: 3},
 	}
-	calls, err := extractExternalModuleCalls(context.Background(), "repo-dup", entries)
-	if err != nil {
-		t.Fatalf("extractExternalModuleCalls() error = %v, want nil", err)
-	}
+	calls := extractExternalModuleCalls(context.Background(), "repo-dup", entries)
 	// Distinct conflicting root-level blocks with the same module_address "module.app"
 	// cannot uniquely resolve one ModuleUID, so Ambiguous must be set and neither wins.
 	if len(calls) != 1 || !calls[0].Ambiguous {
@@ -418,10 +412,7 @@ func TestExtractExternalModuleCallsMarksMixedLocalAndExternalAmbiguous(t *testin
 		{name: "vpc", source: "./modules/vpc", path: "envs/dev/main.tf", uid: "mod-local-vpc", lineNumber: 3},
 		{name: "vpc", source: "terraform-aws-modules/vpc/aws", path: "envs/prod/main.tf", uid: "mod-ext-vpc", lineNumber: 3},
 	}
-	calls, err := extractExternalModuleCalls(context.Background(), "repo-mono", entries)
-	if err != nil {
-		t.Fatalf("extractExternalModuleCalls() error = %v", err)
-	}
+	calls := extractExternalModuleCalls(context.Background(), "repo-mono", entries)
 	if len(calls) != 1 || !calls[0].Ambiguous || calls[0].ModuleAddress != "module.vpc" {
 		t.Fatalf("mixed local+external calls = %+v, want single Ambiguous=true module.vpc", calls)
 	}

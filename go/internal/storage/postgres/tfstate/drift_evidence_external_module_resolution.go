@@ -43,21 +43,12 @@ func (l PostgresDriftEvidenceLoader) LoadModulePrefixAndExternalCalls(
 	owningRepoID string,
 	recorder unresolvedRecorder,
 ) (modulePrefixMap, moduleResolutionConfidenceMap, []ExternalModuleCall, error) {
-	if recorder == nil {
-		recorder = nopUnresolvedRecorder{}
-	}
 	entries, err := l.loadModuleCallEntries(ctx, scopeID, generationID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	prefixMap, confidenceMap, err := buildModulePrefixMapFromEntries(ctx, entries, recorder)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	externalCalls, err := extractExternalModuleCalls(ctx, owningRepoID, entries)
-	if err != nil {
-		return nil, nil, nil, err
-	}
+	prefixMap, confidenceMap := buildModulePrefixMapPure(ctx, entries, recorder)
+	externalCalls := extractExternalModuleCalls(ctx, owningRepoID, entries)
 	return prefixMap, confidenceMap, externalCalls, nil
 }
 
@@ -100,7 +91,8 @@ func (l PostgresDriftEvidenceLoader) LoadConfigByAddressForSubdir(
 	subdir string,
 ) (map[string]*tfconfigstate.ResourceRow, error) {
 	cleanSubdir := strings.Trim(path.Clean(strings.TrimSpace(subdir)), "/")
-	if cleanSubdir == "" || cleanSubdir == "." {
+	switch cleanSubdir {
+	case "", ".":
 		prefixMap, confidenceMap, err := l.BuildModulePrefixMap(ctx, scopeID, generationID, nopUnresolvedRecorder{})
 		if err != nil {
 			return nil, err
@@ -121,10 +113,7 @@ func (l PostgresDriftEvidenceLoader) LoadConfigByAddressForSubdir(
 		entry.path = relPath
 		scopedModules = append(scopedModules, entry)
 	}
-	prefixMap, confidenceMap, err := buildModulePrefixMapFromEntries(ctx, scopedModules, nopUnresolvedRecorder{})
-	if err != nil {
-		return nil, err
-	}
+	prefixMap, confidenceMap := buildModulePrefixMapPure(ctx, scopedModules, nopUnresolvedRecorder{})
 
 	rows, err := l.DB.QueryContext(ctx, listConfigResourcesForCommitQuery, scopeID, generationID)
 	if err != nil {

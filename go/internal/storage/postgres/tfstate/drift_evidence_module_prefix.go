@@ -258,12 +258,21 @@ func buildModulePrefixMapFromEntries(
 	entries []moduleCallEntry,
 	recorder unresolvedRecorder,
 ) (modulePrefixMap, moduleResolutionConfidenceMap, error) {
+	prefixMap, confidence := buildModulePrefixMapPure(ctx, entries, recorder)
+	return prefixMap, confidence, nil
+}
+
+func buildModulePrefixMapPure(
+	ctx context.Context,
+	entries []moduleCallEntry,
+	recorder unresolvedRecorder,
+) (modulePrefixMap, moduleResolutionConfidenceMap) {
 	if recorder == nil {
 		recorder = nopUnresolvedRecorder{}
 	}
 	confidence := moduleResolutionConfidenceMap{}
 	if len(entries) == 0 {
-		return modulePrefixMap{}, confidence, nil
+		return modulePrefixMap{}, confidence
 	}
 
 	// Two passes. Pass 1: classify every call into (callerDir → call) edges
@@ -304,7 +313,7 @@ func buildModulePrefixMapFromEntries(
 		callees[callee] = struct{}{}
 	}
 	if len(callerToCalls) == 0 {
-		return modulePrefixMap{}, confidence, nil
+		return modulePrefixMap{}, confidence
 	}
 
 	// Identify the true root call-sites: directories that host module {}
@@ -351,7 +360,7 @@ func buildModulePrefixMapFromEntries(
 	for key := range out {
 		sort.Strings(out[key])
 	}
-	return out, confidence, nil
+	return out, confidence
 }
 
 // moduleCallEdge captures one resolved local-callee edge in the module call

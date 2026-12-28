@@ -79,28 +79,25 @@ func (l PostgresDriftEvidenceLoader) LoadExternalModuleCalls(
 			return nil, err
 		}
 		if overlaid.hasModules {
-			return extractExternalModuleCalls(ctx, anchor.RepoID, overlaid.moduleEntries)
+			return extractExternalModuleCalls(ctx, anchor.RepoID, overlaid.moduleEntries), nil
 		}
 	}
 	entries, err := l.loadModuleCallEntries(ctx, anchor.ScopeID, anchor.CommitID)
 	if err != nil {
 		return nil, err
 	}
-	return extractExternalModuleCalls(ctx, anchor.RepoID, entries)
+	return extractExternalModuleCalls(ctx, anchor.RepoID, entries), nil
 }
 
 func extractExternalModuleCalls(
 	ctx context.Context,
 	owningRepoID string,
 	entries []moduleCallEntry,
-) ([]ExternalModuleCall, error) {
+) []ExternalModuleCall {
 	if len(entries) == 0 {
-		return nil, nil
+		return nil
 	}
-	prefixes, _, err := buildModulePrefixMapFromEntries(ctx, entries, nopUnresolvedRecorder{})
-	if err != nil {
-		return nil, err
-	}
+	prefixes, _ := buildModulePrefixMapPure(ctx, entries, nopUnresolvedRecorder{})
 
 	type moduleDeclState struct {
 		hasLocal    bool
@@ -194,7 +191,7 @@ func extractExternalModuleCalls(
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].ModuleAddress < out[j].ModuleAddress
 	})
-	return out, nil
+	return out
 }
 
 func isPreservedExternalModuleClassification(reason string) bool {
