@@ -57,12 +57,15 @@ check_ci_gate_generator_input_coverage() {
 #
 # The subcheck fails `verify-ci-gates-registry.sh --drift` when a
 # generator_inputs class of the surface gate is matched by no trigger of that
-# gate. The RED half below removes the gate's console inlet trigger, so a PR
-# changing only the console router no longer selects the gate even though the
-# generator enumerates console pages from it. The GREEN half is the existing
-# live `validate --drift` step in the parent script — this file restores the
-# fragment before asserting, so that step proves the clean tree on the
-# restored bytes, and a checksum pins the restore.
+# gate. The RED half below removes the gate's facts inlet trigger, so a PR
+# changing only a fact-kind declaration no longer selects the gate even though
+# the generator enumerates collector fact kinds from it. (The original #9655
+# shape seeded the console inlet; console pages left core with the
+# eshu-console extraction, so the facts inlet carries the same shape now.)
+# The GREEN half is the existing live `validate --drift` step in the parent
+# script — this file restores the fragment before asserting, so that step
+# proves the clean tree on the restored bytes, and a checksum pins the
+# restore.
 check_ci_gate_generator_input_coverage_capability_surface() {
 	local fragment backup seeded_output status checksum_before checksum_after
 	fragment="${repo_root}/specs/ci-gates.d/gates-04.yaml"
@@ -74,10 +77,11 @@ check_ci_gate_generator_input_coverage_capability_surface() {
 	checksum_before=""
 	checksum_before="$(shasum -a 256 "${fragment}" | cut -d' ' -f1)"
 
-	# The console inlet trigger is unique to the surface gate in this
-	# fragment, so a fixed-string delete seeds exactly the #9655 shape: the
-	# declared console input classes with no trigger matching them.
-	rg --fixed-strings --invert-match '      - "apps/console/src/**"' \
+	# Delete only the FIRST occurrence of the shared line: the trigger sits
+	# above generator_inputs in this fragment, and the inputs entry carries
+	# identical text. A global delete would remove the declared input too
+	# and prove nothing about trigger coverage.
+	awk '!dropped && $0 == "      - \"go/internal/facts/**\"" {dropped=1; next} {print}' \
 		"${fragment}" >"${backup}.seeded" || fail "could not seed ${fragment}"
 	mv "${backup}.seeded" "${fragment}" || fail "could not install seeded ${fragment}"
 
@@ -94,8 +98,8 @@ check_ci_gate_generator_input_coverage_capability_surface() {
 
 	[[ "${status}" -ne 0 ]] ||
 		fail "seeded capability-surface gap passed ${script} --drift (exit 0); want the #9655 shape to fail"
-	rg --fixed-strings 'generator input "apps/console/src/App.tsx"' "${seeded_output}" >/dev/null ||
-		fail "seeded run names no uncovered apps/console/src/App.tsx class — see ${seeded_output}"
+	rg --fixed-strings 'generator input "go/internal/facts/**"' "${seeded_output}" >/dev/null ||
+		fail "seeded run names no uncovered go/internal/facts/** class — see ${seeded_output}"
 	[[ "${checksum_before}" == "${checksum_after}" ]] ||
 		fail "fragment restore mismatch on ${fragment}"
 	rm -f "${backup}" "${seeded_output}"

@@ -56,7 +56,7 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 //     stay a SILENT trapdoor, though: hiddenScriptsInCdPrefixedCommand below
 //     re-tokenizes a cd-prefixed command WITHOUT the skip and reports any
 //     "scripts/" word it finds as its own drift error, so a future
-//     "cd apps/console && bash scripts/x.sh" is a loud, actionable finding
+//     "cd docs && bash scripts/x.sh" is a loud, actionable finding
 //     instead of a silent exemption (#5934 review). TestDriftCheck_-
 //     CdPrefixedCommandWithScriptsTokenReported pins that reporting;
 //     extractScriptPaths itself is unchanged and still returns nil for the

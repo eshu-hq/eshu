@@ -12,7 +12,7 @@ else
 export CGO_CFLAGS := $(eshu_cgo_base)
 endif
 
-.PHONY: help verify git-base pre-push pre-pr pre-pr-full frontend-preflight security-preflight prove
+.PHONY: help verify git-base pre-push pre-pr pre-pr-full security-preflight prove
 
 help: ## List available targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -34,9 +34,6 @@ pre-pr: ## Run the local CI-mirror gate (lint/build/vet/test/exactness/race) for
 
 pre-pr-full: ## Like pre-pr but with whole-module race and advisory gates for package moves
 	@ESHU_PRE_PR_FULL_RACE=1 ESHU_PRE_PR_INCLUDE_ADVISORY=1 bash scripts/dev/pre-pr.sh
-
-frontend-preflight: ## Run the selected frontend gates (typecheck/test/build/a11y/eslint/audit) for changed paths
-	@bash scripts/dev/frontend-preflight.sh
 
 security-preflight: ## Run the selected security gates (gosec/govulncheck/trivy-fs) for changed paths
 	@bash scripts/dev/security-preflight.sh

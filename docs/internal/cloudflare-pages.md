@@ -1,97 +1,12 @@
-# Eshu Cloudflare Pages Sites
+# Eshu Cloudflare Pages Documentation Site
 
-This repository publishes two static Cloudflare Pages surfaces:
+This repository publishes one static Cloudflare Pages surface: the
+documentation site at `docs.geteshu.com`, the MkDocs Material site under
+`docs/public/`, built into the gitignored docs/site directory and deployed by
+`.github/workflows/deploy-root-docs.yml`.
 
-1. **Product site (`geteshu.com`)** — the Vite React site at the repository root,
-   built into `site-dist`.
-2. **Documentation site (`docs.geteshu.com`)** — the MkDocs Material site under
-   `docs/public/`, built into the gitignored docs/site directory and deployed by
-   `.github/workflows/deploy-root-docs.yml`.
-
-## Product Site (`geteshu.com`)
-
-### Local Commands
-
-```bash
-npm install
-npm run dev
-npm run typecheck
-npm test
-npm run build
-```
-
-### Browser Review Gate
-
-Before shipping a marketing-site change, run the browser review gate (also
-executed automatically in CI by `.github/workflows/frontend.yml`
-`marketing-site`, uploading `marketing-site-review` screenshots and JSON
-report). It is a repeatable Playwright check of the root marketing site (the
-site that builds to `site-dist`), kept separate from any console private-data
-proof.
-
-The gate does not require Node's native TypeScript loader; it transforms the
-unit-tested evaluator through Vite before running the browser checks.
-
-```bash
-npx playwright install chromium   # one-time, if Chromium is missing
-npm run site:review
-```
-
-`npm run site:review` runs `scripts/marketing-review.mjs`, which:
-
-- builds the root site (`npm run build` -> `site-dist`),
-- serves the static build with `vite preview` (the same static path Cloudflare
-  Pages serves — no Workers-only behavior is exercised),
-- loads the site in Chromium at a desktop (1440x900) AND a mobile (390x844)
-  viewport,
-- verifies primary routes (anchor sections), nav links, CTAs, external links,
-  and the Ask Eshu / first-run positioning do not regress,
-- runs basic accessibility (image alt text, single `<h1>`) and performance
-  (DOMContentLoaded budget) checks,
-- captures desktop + mobile screenshots, and
-- exits non-zero on any failed check.
-
-Flags:
-
-- `npm run site:review -- --no-build` reuses an existing `site-dist`.
-- `npm run site:review -- --keep-build` keeps `site-dist` after the run.
-
-Artifacts (screenshots plus a marketing-review.json summary) are written to
-`site-review-artifacts/`, which is gitignored. Do not commit those binaries.
-
-The pass/fail logic lives in `src/marketingReview.ts` and is unit-tested by
-`src/marketingReview.test.ts` (run under `npm test`), so the regression contract
-is verified without a browser; the script proves the rendered page honors it.
-
-### Cloudflare Pages Settings (`geteshu.com`)
-
-Use these settings when creating or checking the root site Pages project:
-
-| Setting | Value |
-| --- | --- |
-| Framework preset | Vite React |
-| Build command | `npm run build` |
-| Build output directory | `site-dist` |
-| Node version | `22.22.2` (pinned via `.nvmrc`) |
-| Custom domain | `geteshu.com` |
-
-#### Node version
-
-The toolchain requires Node `>=22.22.2` (or `>=24.15.0` / `>=26`) because
-`jsdom@31` declares `^22.22.2 || ^24.15.0 || >=26.0.0` (above Vite 8's
-`>=20.19` / `>=22.12` floor). The repo pins `22.22.2` in `.nvmrc`, which
-Cloudflare Pages reads to select the build Node version. Without this pin, a
-Pages project still on an older default build image (e.g. Node 18.17.1) would
-run `npm run build` under an unsupported Node and fail. If a project sets `NODE_VERSION`
-explicitly in the Pages dashboard, keep it `>= 22.22.2`.
-
-The Pages output directory is also declared in `wrangler.jsonc`:
-
-```jsonc
-{
-  "pages_build_output_dir": "./site-dist"
-}
-```
+The product site at `geteshu.com` moved to `eshu-hq/eshu-website` with the
+frontend extraction; its build, review gate, and Pages settings live there.
 
 ## Documentation Site (`docs.geteshu.com`)
 
@@ -110,7 +25,7 @@ uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
 `.github/workflows/deploy-root-docs.yml` runs `mkdocs build --strict --clean` on
 pushes to `main` touching `docs/**` (and on manual `workflow_dispatch`). Its
 opt-in `deploy-cloudflare-pages` job publishes the built docs/site directory to the Cloudflare
-Pages project `eshu-docs` via `cloudflare/wrangler-action@v3` when enabled:
+Pages project `eshu-docs` via `cloudflare/wrangler-action@v4` when enabled:
 
 | GitHub setting | Kind | Purpose |
 | --- | --- | --- |
@@ -119,8 +34,8 @@ Pages project `eshu-docs` via `cloudflare/wrangler-action@v3` when enabled:
 | `CLOUDFLARE_ACCOUNT_ID` | Repository secret | Cloudflare account ID owning the `eshu-docs` Pages project. |
 
 Bind the custom domain `docs.geteshu.com` to the `eshu-docs` Pages project in
-Cloudflare Pages, then update `docsHref` in `src/siteContentLinks.ts` to
-`https://docs.geteshu.com`.
+Cloudflare Pages. The `geteshu.com` product site links here from
+`eshu-hq/eshu-website`.
 
 ## Release Gate
 

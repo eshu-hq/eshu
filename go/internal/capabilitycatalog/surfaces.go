@@ -9,7 +9,7 @@ import (
 	"sort"
 )
 
-// SurfaceCategory classifies one of the six platform surface families the
+// SurfaceCategory classifies one of the five platform surface families the
 // generated surface inventory tracks. Every category is enumerable from live
 // code, specs, or the source tree so the inventory is generated, never
 // hand-maintained. The inventory is regenerated from those sources, so the
@@ -27,8 +27,6 @@ const (
 	SurfaceAPIRoute SurfaceCategory = "api_route"
 	// SurfaceMCPTool is an MCP tool from the read-only MCP registry.
 	SurfaceMCPTool SurfaceCategory = "mcp_tool"
-	// SurfaceConsolePage is a console page component under apps/console.
-	SurfaceConsolePage SurfaceCategory = "console_page"
 )
 
 // surfaceCategories is the closed, ordered set of surface categories.
@@ -38,7 +36,6 @@ var surfaceCategories = []SurfaceCategory{
 	SurfaceReducerDomain,
 	SurfaceAPIRoute,
 	SurfaceMCPTool,
-	SurfaceConsolePage,
 }
 
 // AllSurfaceCategories returns every surface category in a stable order.
@@ -52,7 +49,7 @@ type SurfaceRecord struct {
 	// Category is the surface family.
 	Category SurfaceCategory `json:"category"`
 	// Name is the surface identifier within its category (binary name, collector
-	// kind, reducer domain, route, tool name, or page component).
+	// kind, reducer domain, route, or tool name).
 	Name string `json:"name"`
 	// Readiness is the declared readiness lane (overlay override or category
 	// default).
@@ -134,8 +131,8 @@ type CollectorContract struct {
 	// ProjectionSurfaces names reducer domains, projectors, writers, or read
 	// models that consume the fact kinds.
 	ProjectionSurfaces []string `json:"projection_surfaces,omitempty"`
-	// ReadSurfaces names API routes, MCP tools, or console pages that expose the
-	// resulting truth or source evidence.
+	// ReadSurfaces names API routes or MCP tools that expose the resulting
+	// truth or source evidence.
 	ReadSurfaces []string `json:"read_surfaces,omitempty"`
 	// ProofGates lists tests, verifiers, or generated-artifact gates required
 	// for this collector contract.
@@ -177,8 +174,8 @@ const FindingCollectorFactKindUnmapped FindingKind = "collector_fact_kind_unmapp
 
 // defaultReadiness returns the readiness lane assigned to a surface in the given
 // category when no overlay row classifies it. Commands, API routes, MCP tools,
-// and console pages exist because they are built and served, so they default to
-// implemented. Collectors have no default: their lane must be declared
+// exist because they are built and served, so they default to implemented.
+// Collectors have no default: their lane must be declared
 // explicitly so an unclassified collector is flagged rather than over-claimed.
 func defaultReadiness(category SurfaceCategory) (ReadinessLane, bool) {
 	switch category {

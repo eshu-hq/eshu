@@ -91,7 +91,7 @@ func (c *productClaimChecker) checkClaimOwnership(claim ProductClaim) []ProductC
 func (c *productClaimChecker) checkClaimSurfaces(claim ProductClaim) []ProductClaimFinding {
 	surfaces := claimSurfaces(claim)
 	if len(surfaces) == 0 {
-		return []ProductClaimFinding{productClaimFinding(ProductClaimFindingMissingSurface, claim.ID, claim.Source.Path, claim.Source.Line, "at least one API, MCP, or console surface is required")}
+		return []ProductClaimFinding{productClaimFinding(ProductClaimFindingMissingSurface, claim.ID, claim.Source.Path, claim.Source.Line, "at least one API or MCP surface is required")}
 	}
 	var findings []ProductClaimFinding
 	catalogSurfaces := c.catalogSurfacesForClaim(claim)
@@ -102,15 +102,6 @@ func (c *productClaimChecker) checkClaimSurfaces(claim ProductClaim) []ProductCl
 		}
 		if len(catalogSurfaces) > 0 && !catalogSurfaces[surface] {
 			findings = append(findings, productClaimFinding(ProductClaimFindingMissingSurface, claim.ID, claim.Source.Path, claim.Source.Line, fmt.Sprintf("API surface %s is not on referenced capabilities", surface)))
-		}
-	}
-	for _, surface := range claim.ConsoleSurfaces {
-		if !c.surfaceExists(SurfaceConsolePage, surface) {
-			findings = append(findings, productClaimFinding(ProductClaimFindingMissingSurface, claim.ID, claim.Source.Path, claim.Source.Line, fmt.Sprintf("console surface %s is not in generated surface inventory", surface)))
-			continue
-		}
-		if len(catalogSurfaces) > 0 && !catalogSurfaces[surface] {
-			findings = append(findings, productClaimFinding(ProductClaimFindingMissingSurface, claim.ID, claim.Source.Path, claim.Source.Line, fmt.Sprintf("console surface %s is not on referenced capabilities", surface)))
 		}
 	}
 	for _, surface := range claim.MCPSurfaces {

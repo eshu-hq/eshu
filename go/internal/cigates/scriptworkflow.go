@@ -37,7 +37,10 @@ var verifyScriptRE = regexp.MustCompile(`scripts/verify-[\w.-]+\.sh`)
 // The contention workflow also invokes verify-live-tests-ledger.sh, which
 // already runs in the live-backend workflow, so that gate leaves this subset.
 // The npm-audit gate left this subset when its verify-script wrapper was
-// removed in favour of a plain npm audit command (#10854).
+// removed in favour of a plain npm audit command (#10854), and the gate
+// itself left with the frontend extraction to eshu-website/eshu-console,
+// together with the verify-eslint-config and verify-frontend-format-changed
+// script gates whose scripts and workflow (frontend.yml) are gone.
 // The dashboard-metrics gate entered this subset when verify-dashboard-metrics.sh
 // was wired into static-contract-gates.yml (#13349).
 // The parser-relationship-kit gate left this subset when it migrated from
@@ -46,7 +49,7 @@ var verifyScriptRE = regexp.MustCompile(`scripts/verify-[\w.-]+\.sh`)
 // go/internal/devcmd/ci-gates/telemetrycov (#13375).
 // The golden-corpus-differential gate left this subset when differential
 // capture was retired under the Neo4j-only backend policy.
-const scriptWorkflowSoundSubsetCount = 43
+const scriptWorkflowSoundSubsetCount = 40
 
 // runStep is the minimal shape needed to read a step's executable command.
 type runStep struct {

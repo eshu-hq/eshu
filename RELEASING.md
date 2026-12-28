@@ -23,7 +23,7 @@ and on a manual `workflow_dispatch` run that targets any tag (including a
 bare-semver tag like `1.2.3`) with `mode=release`, the `release-approval`
 job in `docker-publish.yml` requests the `release-publish` GitHub
 Environment, whose required reviewer must approve before any publish job
-(image, mock, and console pushes, moving-tag promotion, SBOM attach and
+(image and mock pushes, moving-tag promotion, SBOM attach and
 release publication) may run. A rejected approval fails the publish jobs
 closed and the draft release stays a draft.
 

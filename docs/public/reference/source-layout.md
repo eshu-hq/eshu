@@ -12,7 +12,7 @@ live in the repository today.
 
 | Path | Responsibility |
 | :--- | :--- |
-| `go/cmd/` | buildable binaries for CLI, headless `core-api`, console, ingester, reducer, bootstrap, developer/CI tools, and test mocks (`eshu-api` and `eshu-mcp-server` ship from their satellite repositories) |
+| `go/cmd/` | buildable binaries for CLI, headless `core-api`, ingester, reducer, bootstrap, developer/CI tools, and test mocks (`eshu-api`, `eshu-mcp-server`, and `eshu-console` ship from their satellite repositories) |
 | `go/internal/app/` | runtime composition, configuration, and shared service wiring |
 | `go/internal/backendconformance/` | graph-backend conformance matrix parsing plus reusable `GraphQuery` and Cypher write corpora |
 | `go/internal/collector/` | Git collection, discovery, snapshotting, and fact shaping |
@@ -110,7 +110,7 @@ live in the repository today.
 The service boundary is explicit in `go/cmd/`:
 
 - `core-api/`: headless Postgres lifecycle daemon (admin bootstrap, OIDC refresh, probes, optional commit-claim intake)
-- `console/`: static HTTP server for the built Eshu Console SPA
+- `console/` was extracted to `eshu-hq/eshu-console` and removed from this tree; it no longer builds here
 - `eshu/`: top-level CLI
 - `bootstrap-data-plane/`: one-shot Postgres migration and graph schema DDL setup
 - `bootstrap-index/`: one-shot indexing seed

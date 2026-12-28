@@ -181,7 +181,7 @@ func TestDriftCheck_TransitivelySourcedFileNotCoveredByOwnTriggers(t *testing.T)
 }
 
 // A gate whose local command chains more than one scripts/ invocation with
-// "&&" is the ci-gate-registry / frontend-console-checks shape in the real
+// "&&" is the ci-gate-registry shape in the real
 // registry. Before the fix, check 8 derived only the leading scripts/ token
 // from a command, so a second (or third, or fourth) chained script was
 // invisible to the coverage check (#5762 round 9, P2-2).
@@ -288,7 +288,7 @@ func TestDriftCheck_VariableSourcedFileNotResolved(t *testing.T) {
 // scripts/ token later in the pipeline used to be exempted from check 8
 // exactly like one that carries none (#5762 round 10, P2-2). #5934 review
 // flagged that silence as a trapdoor: nothing stopped a future
-// "cd apps/console && bash scripts/x.sh" from landing unnoticed just because
+// "cd docs && bash scripts/x.sh" from landing unnoticed just because
 // today's registry happens to have none. check 8 now reports that token as
 // its own loud finding via hiddenScriptsInCdPrefixedCommand instead of
 // silently reproducing extractScriptPaths' skip. This pins the new
@@ -302,7 +302,7 @@ func TestDriftCheck_CdPrefixedCommandWithScriptsTokenReported(t *testing.T) {
 
 	g := gateWith("my-gate", "my-gate", "verify.yml")
 	g.Triggers = []string{"go/**"} // scripts/uncovered.sh is deliberately absent
-	g.Local = &cigates.Local{Command: "cd apps/console && bash scripts/uncovered.sh"}
+	g.Local = &cigates.Local{Command: "cd docs && bash scripts/uncovered.sh"}
 
 	errs := hiddenCdScriptErrs(t, root, minimalReg([]cigates.Gate{g}, nil, nil))
 	if len(errs) != 1 {

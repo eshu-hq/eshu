@@ -68,7 +68,6 @@ type ProductClaim struct {
 	ImplementationPaths         []string                 `yaml:"implementation_paths"`
 	APISurfaces                 []string                 `yaml:"api_surfaces"`
 	MCPSurfaces                 []string                 `yaml:"mcp_surfaces"`
-	ConsoleSurfaces             []string                 `yaml:"console_surfaces"`
 	ReducerPaths                []string                 `yaml:"reducer_paths"`
 	CollectorPaths              []string                 `yaml:"collector_paths"`
 	DeterministicEvidenceSource string                   `yaml:"deterministic_evidence_source"`
@@ -288,7 +287,6 @@ func claimSurfaces(claim ProductClaim) []string {
 	var surfaces []string
 	surfaces = append(surfaces, claim.APISurfaces...)
 	surfaces = append(surfaces, claim.MCPSurfaces...)
-	surfaces = append(surfaces, claim.ConsoleSurfaces...)
 	return surfaces
 }
 

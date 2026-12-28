@@ -79,27 +79,29 @@ them and each requires a `maturity_reason`.
 
 ## Surfaces
 
-The same embedded artifact is exposed through three surfaces, so they report the same catalog state: <!-- product-claim: id=docs.capability-catalog.surface-parity -->
+The same embedded artifact is exposed through the HTTP API and MCP surfaces, so they report the same catalog state: <!-- product-claim: id=docs.capability-catalog.surface-parity -->
 
 | Surface | Where | Notes |
 | --- | --- | --- |
 | HTTP API | `GET /api/v0/capabilities` | Bounded read with optional `maturity` and `owner` filters, `limit`/`offset` paging (default `limit=12`, plus `truncated`/`next_offset` in the response), and `view=compact\|full` / `include_authorization` detail toggles; exact truth, fresh freshness. |
 | MCP tool | `get_capability_catalog` | Routes to `GET /api/v0/capabilities` with the same filters; prompt-ready. |
-| Console | Capabilities page (System nav) | Capability matrix table with maturity, surfaces, proof, owner, and linked issues; truthful empty/unavailable state. |
+
+The Eshu Console (in the separate `eshu-hq/eshu-console` repository) reads the
+same `GET /api/v0/capabilities` endpoint, so it reports the same catalog state
+without core carrying any console source.
 
 The API serves the embedded artifact from `capabilitycatalog.Load`; the MCP tool
-dispatches to the same route; the console fetches the same endpoint. Parity is
-covered by `go/internal/query/capabilities_test.go` (API total equals the
-embedded catalog), `go/internal/mcp/tools_runtime_test.go` (tool routes to the
-endpoint), and `apps/console/src/pages/CapabilityMatrixPage.test.tsx`.
+dispatches to the same route. Parity is covered by the API and MCP tests that
+compare against the same embedded capability catalog artifact.
 
 ## Surface Inventory
 
 The companion surface inventory is generated to
 `go/internal/capabilitycatalog/data/surface-inventory.generated.json` and exposed
-through `GET /api/v0/surface-inventory`, `get_surface_inventory`, and the console
-surface inventory page. It enumerates command binaries, collector families,
-reducer domains, API routes, MCP tools, and routed console pages from live code.
+through `GET /api/v0/surface-inventory` and `get_surface_inventory`. It enumerates
+command binaries, collector families, reducer domains, API routes, and MCP tools
+from live code. Console pages belong to `eshu-hq/eshu-console` and are not core
+surfaces.
 
 Collector rows include `collector_contract`, which maps emitted fact kinds to
 projection/read surfaces, proof gates, and fixture references. Its
@@ -109,8 +111,8 @@ truth remains available without provider keys.
 
 `go run ./cmd/capability-inventory -mode verify` fails with
 `collector_fact_kind_unmapped` when a live collector fact kind is missing from
-the manifest, so API, MCP, and console provenance cannot drift into a
-hand-maintained list.
+the manifest, so API and MCP provenance cannot drift into a hand-maintained
+list.
 
 ## Reconciliation findings
 

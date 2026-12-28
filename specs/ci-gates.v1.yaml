@@ -78,16 +78,10 @@ hygiene_hooks:
     reason: "commit-msg-stage variant of the no-ai-attribution gate (same check, different stage)"
   - id: no-private-identifiers-message
     reason: "commit-msg-stage variant of the no-private-identifiers gate (same check, different stage)"
-  - id: frontend-format-staged
-    reason: "staged-file variant of frontend-format-changed (same prettier check, pre-commit stage)"
-  - id: frontend-format-verifier-tests
-    reason: "self-test of the frontend-format verifier + hook wiring"
   - id: docs-build-staged
     reason: "staged-file variant of docs-build-changed (same mkdocs check, pre-commit stage)"
   - id: docs-build-verifier-tests
     reason: "self-test of the docs-build verifier + hook wiring"
-  - id: console-e2e-verifier-tests
-    reason: "self-test of the console-e2e pre-push helper routing"
   - id: proof-gate-verifier-tests
     reason: "self-test of the static pre-push proof gate and its hook wiring"
   - id: proof-gate
@@ -124,8 +118,6 @@ non_gate_workflows:
     reason: "monthly/manual endoflife.date vendored snapshot refresh PR automation, not a PR gate"
   - file: postgres-scheduled-live.yml
     reason: "daily/manual PostgreSQL live proof enrollment; scheduled verification, not a PR or merge gate pending repeated cost evidence"
-  - file: console-explore.yml
-    reason: "daily/manual seeded exploratory traversal of the Console feature map against the mock API (#12039); the PR path runs the fixed-seed harness via the console-verify-harness gate in frontend.yml"
   - file: ci-census.yml
     reason: "daily CI cost census telemetry (#8617); reports run counts, cancelled share, and duration percentiles to a job summary, posts no merge-relevant status"
   - file: live-postgres-readiness.yml

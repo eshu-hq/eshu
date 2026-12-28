@@ -143,7 +143,7 @@ regeneration from the specs and live registry.
 ## Surface inventory
 
 The package also reconciles the **surface inventory**: a generated record of
-every platform surface across six categories, so a contributor can see the full
+every platform surface across five categories, so a contributor can see the full
 fleet — and so a new surface cannot silently bypass the catalog.
 
 | Category | Live source | Enumerated by the generator from |
@@ -153,7 +153,6 @@ fleet — and so a new surface cannot silently bypass the catalog.
 | `reducer_domain` | reducer domains | `reducer.AllDomains` |
 | `api_route` | HTTP API routes | `query.OpenAPISpec` method+path operations |
 | `mcp_tool` | MCP tools | `mcp.ReadOnlyTools` |
-| `console_page` | console pages | `<Route>` elements in `apps/console/src/App.tsx` and `appRoutes.tsx` whose page is imported, or declared with `lazy()` in `appLazyPages.ts`, from `./pages/**` (top-level or nested subdirectories under `./pages/`) |
 
 `BuildSurfaceInventory(live, overlay)` merges the live surfaces (injected as
 `LiveSurfaces` so the package stays dependency-light) with the editorial overlay

@@ -70,14 +70,14 @@
 // never raises it.
 //
 // Load returns the committed, generated artifact embedded from
-// data/catalog.generated.json. It is the runtime entry point for the API, MCP,
-// and console surfaces, including the top-level authorization catalog and
+// data/catalog.generated.json. It is the runtime entry point for the API and MCP
+// surfaces, including the top-level authorization catalog and
 // per-entry authorization requirements. The artifact is produced by
 // cmd/capability-inventory and kept in lockstep with the specs by a drift test.
 //
 // The package also reconciles the surface inventory: a generated record of every
-// platform surface across six categories (command binaries, collector families,
-// reducer domains, API routes, MCP tools, and console pages). BuildSurfaceInventory
+// platform surface across five categories (command binaries, collector families,
+// reducer domains, API routes, and MCP tools). BuildSurfaceInventory
 // merges the live surfaces enumerated from code, specs, and the source tree
 // (LiveSurfaces, injected by the generator) with the editorial overlay
 // (specs/surface-inventory.v1.yaml) into a deterministic SurfaceInventory plus

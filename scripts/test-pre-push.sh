@@ -50,7 +50,7 @@ require "sources the shared Go-path helpers" 'scripts/lib/pre-pr-go-paths.sh'
 require "sources the fixture-consumer helpers" 'scripts/lib/pre-pr-fixture-consumers.sh'
 require "sources the focused test-selection helper" 'scripts/lib/pre-pr-test-selection.sh'
 require "runs the registry-selected gates at tier pre-pr" '--tier pre-pr'
-require "scopes to the documented categories" '--category exactness,telemetry,hygiene,docs,security,frontend'
+require "scopes to the documented categories" '--category exactness,telemetry,hygiene,docs,security'
 require "runs blocking-only (advisory gates stay out of the mandatory floor)" '--blocking-only'
 require "narrows self-tests to changed paths" '--self-tests changed'
 require "requests the data-backed pre-push gate deferral" '--pre-push'
@@ -340,7 +340,9 @@ floor_cats="$(rg -o -- '--category [a-z,]+' "${script}" | head -1 | sed 's/--cat
 [[ -n "${floor_cats}" ]] || fail "case K: could not read the floor category list from pre-push.sh"
 case_k_out="$(floor_rows_outside_categories "${floor_cats}")"
 [[ -z "${case_k_out}" ]] || fail "case K: blocking pre_push: floor rows outside the floor categories (${floor_cats}): ${case_k_out}"
-case_k_seeded="$(floor_rows_outside_categories "${floor_cats//security,/}")"
+case_k_without_security="${floor_cats//security,/}"
+case_k_without_security="${case_k_without_security//,security/}"
+case_k_seeded="$(floor_rows_outside_categories "${case_k_without_security}")"
 printf '%s\n' "${case_k_seeded}" | rg -q -- '^gosec-changed security$' ||
 	fail "case K: seeded run without security did not name gosec-changed (got: ${case_k_seeded})"
 

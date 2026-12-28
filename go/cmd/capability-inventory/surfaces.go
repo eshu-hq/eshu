@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -29,20 +28,18 @@ const defaultSurfaceArtifactOut = "internal/capabilitycatalog/data/surface-inven
 
 // liveSurfaces enumerates every platform surface from live code, specs, and the
 // source tree rooted at root (the repository root). The collector, reducer
-// domain, and MCP tool sets come from in-code registries; command binaries and
-// console pages are read from the source tree; API routes are fetched from the
+// domain, and MCP tool sets come from in-code registries; command binaries are
+// read from the source tree; API routes are fetched from the
 // OpenAPI document the eshu-api surface serves (see openapi_source.go). The
 // satellite route requires RequireAuth, so the fetch carries the
 // admin/all-scope bearer token alongside the satellite base URL. This is the
 // authoritative live set the surface inventory drift gate reconciles against,
 // so a surface added or removed in code without updating the committed
-// artifact is caught.
+// artifact is caught. Console pages are no longer enumerated here: the
+// console was extracted to the eshu-console repository (eshu-hq/eshu-console),
+// so core carries no console_page surfaces.
 func liveSurfaces(root string, client *http.Client, apiBaseURL, apiToken string) (capabilitycatalog.LiveSurfaces, error) {
 	commands, err := enumerateCommandBinaries(filepath.Join(root, "go", "cmd"))
-	if err != nil {
-		return capabilitycatalog.LiveSurfaces{}, err
-	}
-	pages, err := enumerateConsolePages(root)
 	if err != nil {
 		return capabilitycatalog.LiveSurfaces{}, err
 	}
@@ -57,7 +54,6 @@ func liveSurfaces(root string, client *http.Client, apiBaseURL, apiToken string)
 		capabilitycatalog.SurfaceReducerDomain: enumerateReducerDomains(),
 		capabilitycatalog.SurfaceAPIRoute:      routes,
 		capabilitycatalog.SurfaceMCPTool:       enumerateMCPTools(),
-		capabilitycatalog.SurfaceConsolePage:   pages,
 	}
 	return capabilitycatalog.LiveSurfaces{
 		Surfaces:           surfaces,
@@ -77,86 +73,6 @@ func enumerateCommandBinaries(dir string) ([]string, error) {
 	for _, entry := range entries {
 		if entry.IsDir() {
 			names = append(names, entry.Name())
-		}
-	}
-	sort.Strings(names)
-	return names, nil
-}
-
-var (
-	consolePageImportPattern     = regexp.MustCompile(`import\s+\{\s*([A-Za-z0-9_]+Page)\s*\}\s+from\s+"\.\/pages\/((?:[A-Za-z0-9_-]+\/)*([A-Za-z0-9_]+Page))"`)
-	consoleLazyPageImportPattern = regexp.MustCompile(`const\s+([A-Za-z0-9_]+Page)\s*=\s*(?:React\.)?lazy\s*\(\s*\(\)\s*=>\s*import\s*\(\s*"\.\/pages\/((?:[A-Za-z0-9_-]+\/)*([A-Za-z0-9_]+Page))"\s*\)`)
-	consoleRoutePagePattern      = regexp.MustCompile(`<([A-Za-z0-9_]+Page)(?:\s|/|>)`)
-)
-
-// consoleRouterFiles lists the console source files that together hold the
-// router's page imports and <Route> table. The shell (App.tsx), the extracted
-// routes table (appRoutes.tsx), and the lazy page table (appLazyPages.ts) are
-// read as one logical router so that splitting the router to honor the
-// file-size limit does not drop console page surfaces from the inventory.
-var consoleRouterFiles = []string{"App.tsx", "appRoutes.tsx", "appLazyPages.ts"}
-
-// enumerateConsolePages returns the routed console page component names from the
-// console router. The tracking unit is a routed page, not any Page.tsx file in
-// the pages directory; orphan, prototype, and test-only page components must not
-// be reported as production console surfaces. A page is routed when it appears
-// anywhere inside a <Route> opening tag (see consoleRouteOpeningTags). Imports
-// and <Route> elements are read across every consoleRouterFiles entry, so the
-// router may be split across the App shell and an extracted routes table
-// without losing surfaces.
-func enumerateConsolePages(root string) ([]string, error) {
-	var combined strings.Builder
-	var routes []string
-	for _, name := range consoleRouterFiles {
-		routerPath := filepath.Join(root, "apps", "console", "src", name)
-		fileBody, err := os.ReadFile(routerPath) // #nosec G304 -- routerPath is constructed by the program from a fixed internal template joined to the repo root, not from untrusted input
-		if err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			return nil, fmt.Errorf("read console router %s: %w", routerPath, err)
-		}
-		tags, err := consoleRouteOpeningTags(string(fileBody))
-		if err != nil {
-			return nil, fmt.Errorf("scan console router %s: %w", routerPath, err)
-		}
-		routes = append(routes, tags...)
-		combined.Write(fileBody)
-		combined.WriteByte('\n')
-	}
-	body := combined.String()
-	imports := map[string]string{}
-	for _, match := range consolePageImportPattern.FindAllStringSubmatch(body, -1) {
-		if match[1] == match[3] {
-			imports[match[1]] = match[2]
-		}
-	}
-	for _, match := range consoleLazyPageImportPattern.FindAllStringSubmatch(body, -1) {
-		if match[1] == match[3] {
-			imports[match[1]] = match[2]
-		}
-	}
-	seen := map[string]struct{}{}
-	var names []string
-	for _, route := range routes {
-		for _, match := range consoleRoutePagePattern.FindAllStringSubmatch(route, -1) {
-			name := match[1]
-			relPath, ok := imports[name]
-			if !ok {
-				continue
-			}
-			pagePath := filepath.Join(root, "apps", "console", "src", "pages", filepath.FromSlash(relPath)+".tsx")
-			if _, err := os.Stat(pagePath); err != nil {
-				if os.IsNotExist(err) {
-					continue
-				}
-				return nil, fmt.Errorf("stat console page %s: %w", pagePath, err)
-			}
-			if _, ok := seen[name]; ok {
-				continue
-			}
-			seen[name] = struct{}{}
-			names = append(names, name)
 		}
 	}
 	sort.Strings(names)

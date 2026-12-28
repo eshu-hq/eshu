@@ -48,10 +48,6 @@ images/
 # Visualizations
 visualizations/
 *.html
-!src/**/*.html
-
-# Website
-website/
 
 # Other
 .eshuignore

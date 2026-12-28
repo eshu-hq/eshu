@@ -32,8 +32,8 @@ The default checklist covers:
   artifacts;
 - CodeGraphContext-style portable artifact usability for investigation evidence
   packets;
-- GitNexus-style agent workflow discoverability for the capability catalog API,
-  MCP, and console surfaces.
+- GitNexus-style agent workflow discoverability for the capability catalog API
+  and MCP surfaces.
 
 It also exercises the shipped local artifact paths: first-run evidence rendering,
 operator digest artifact validation, investigation evidence packet rendering,
@@ -68,7 +68,6 @@ expected contracts:
 - CLI command path missing;
 - API route missing from the surface inventory;
 - MCP tool missing from the surface inventory;
-- console page missing from the surface inventory;
 - public contract doc missing or no longer naming required truth/missing
   evidence terms;
 - local artifact builder, renderer, scorer, or catalog decoder failure.
@@ -78,7 +77,8 @@ expected contracts:
 Residual work is linked to existing issues instead of creating duplicate tickets.
 The investigation evidence packet row now validates the packet API routes
 (`/api/v0/investigations/{supply-chain/impact,deployable-unit,drift}/packet`),
-the `export_*_packet` MCP tools, and the console pages that render the packet
-layers, so #3238 is recorded as delivered related work rather than an open
+the `export_*_packet` MCP tools, and the Console pages (now in
+`eshu-hq/eshu-console`) that render the packet layers, so #3238 is recorded as
+delivered related work rather than an open
 residual gap. The default checklist has no open residuals; a residual reappears
 only when a future surface ships behind the contract.

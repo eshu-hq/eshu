@@ -1,5 +1,7 @@
 # Evaluate IDE-Specific Native Extensions Beyond MCP Stdio and Git Hooks (#13405)
 
+> Extraction note: `apps/console/` paths cited below moved to `eshu-hq/eshu-console` with the frontend extraction; citations are kept as measured at the base commit.
+
 Status: **Evaluated — Hold at Phase 0 (MCP stdio + git hooks); gated Phase 1/2 rollout defined (2026-12-27)**
 Scope: DEFER-6 follow-up from [Local Embedded SQLite Code-Graph Mode and Coding-Agent MCP UX](local-sqlite-code-graph-and-agent-ux.md) (`#13400`, `#13405`). This document evaluates whether to build native VS Code and JetBrains extensions and sets architecture, ownership, security, and go/no-go gates. It does not approve creating satellite repositories or marketplace releases today.
 

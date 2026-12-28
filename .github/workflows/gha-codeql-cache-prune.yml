@@ -3,7 +3,7 @@ name: GHA CodeQL Cache Prune
 # GitHub Default Setup CodeQL writes new overlay (~140 MB JS, ~28 MB Python)
 # and TRAP (~24 MB) cache entries on frequent merges and PRs. Left unpruned,
 # those entries consume >6 GB of the repository's 10 GB Actions cache quota
-# and evict Go build/race and Playwright caches.
+# and evict Go build/race caches.
 #
 # This daily job deletes ONLY:
 # - `codeql-overlay-*` and `codeql-trap-*` caches older than 24h (always keeping
@@ -11,7 +11,7 @@ name: GHA CodeQL Cache Prune
 # - superseded Linux-X64 Go caches (`gobuild`, `gobuildrace`, `golangcilint`,
 #   `go-static`) older than 12h once a newer replacement entry is >=1h old
 #   (always keeping at least the newest entry per family).
-# Playwright, Trivy, Node, and macOS caches are never touched.
+# Trivy and macOS caches are never touched.
 on:
   schedule:
     # Daily 05:17 UTC, outside busy merge hours and offset from ghcr-buildcache-prune.

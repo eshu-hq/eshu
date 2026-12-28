@@ -16,8 +16,9 @@ import (
 // catalogSweepDisclosurePattern is the regular expression a tool description
 // must match when its route refuses scoped tokens. Kept Go/JavaScript-portable
 // (no inline (?i) flag); case insensitivity is carried in
-// catalogSweepDisclosureFlags and verified by
-// apps/console/e2e/authMcpE2ECatalogSweepClassify.test.ts.
+// catalogSweepDisclosureFlags and verified by the catalog-sweep
+// classification test in eshu-hq/eshu-e2e (extracted with the Auth/MCP E2E
+// suites).
 const catalogSweepDisclosurePattern = `\b403\b|shared[- ]key|shared ESHU_API_KEY|refused`
 
 // catalogSweepDisclosureFlags is the JavaScript RegExp flag set paired with

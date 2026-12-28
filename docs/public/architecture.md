@@ -198,10 +198,10 @@ downgrading the answer.
 
 ## See how the repositories fit together
 
-Eshu ships from 34 product repositories (35 active public repositories
+Eshu ships from 37 product repositories (38 active public repositories
 including `.github`). This core repository holds the pure-Go fact store,
-projector, reducer, headless `eshu-core-api`, the Console source
-(`apps/console`), and docs. Tree-sitter parsing and Git repository snapshotting
+projector, reducer, headless `eshu-core-api`, and docs. The Console source
+lives in `eshu-console` and the public website in `eshu-website`. Tree-sitter parsing and Git repository snapshotting
 run out-of-tree in `eshu-parser` and `eshu-collector-git`, and `eshu-api` owns
 the HTTP query, auth, Ask Eshu, and canonical OpenAPI surface.
 

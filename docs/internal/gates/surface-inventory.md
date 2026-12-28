@@ -11,8 +11,11 @@ lane is each in". Both are generated and drift-gated, never hand-maintained.
 
 ## Categories
 
-The inventory tracks six surface categories, each enumerated from an
-authoritative live source so the inventory stays in lockstep with code:
+The inventory tracks five surface categories, each enumerated from an
+authoritative live source so the inventory stays in lockstep with code.
+Console pages are not core surfaces: the Console was extracted to
+`eshu-hq/eshu-console`, so the former `console_page` category and the
+`console` command binary no longer appear:
 
 | Category | Live source |
 | --- | --- |
@@ -21,7 +24,6 @@ authoritative live source so the inventory stays in lockstep with code:
 | `reducer_domain` | reducer domains (`reducer.AllDomains`) |
 | `api_route` | HTTP API routes (one per method+path operation in the OpenAPI spec) |
 | `mcp_tool` | read-only MCP tools (`mcp.ReadOnlyTools`) |
-| `console_page` | console page components under `apps/console/src/pages` |
 
 ## Readiness lanes
 

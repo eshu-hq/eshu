@@ -18,8 +18,7 @@ make pre-push
 make pre-pr
 make pre-pr-full
 
-# Frontend and security preflights (when those surfaces change)
-make frontend-preflight
+# Security preflights (when those surfaces change)
 make security-preflight
 ```
 

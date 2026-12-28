@@ -3,11 +3,12 @@
 `capability-inventory` generates and verifies the reconciled Eshu capability
 catalog artifact. It is the only binary that joins the editorial overlay and the
 live MCP tool registry into the deterministic catalog consumed by docs, CI, the
-API, MCP, and the console.
+API, and MCP (and, through the API, the external Eshu Console in
+`eshu-hq/eshu-console`).
 
 It also generates and verifies the **surface inventory**: every platform surface
-across six categories (command binaries, collector families, reducer domains, API
-routes, MCP tools, console pages) enumerated from live code, specs, the
+across five categories (command binaries, collector families, reducer domains, API
+routes, MCP tools) enumerated from live code, specs, the
 source tree, and the satellite's served OpenAPI document (API routes, fetched
 with the admin/all-scope bearer token), reconciled against `specs/surface-inventory.v1.yaml`. The drift gate
 fails CI when a surface is added or removed in code without regenerating the
@@ -100,13 +101,9 @@ go run ./cmd/capability-inventory -mode graph-read-probe
   `mcp.ReadOnlyTools` and the live surfaces through `scope`, `reducer`, the
   satellite's served OpenAPI document (API routes), and the source tree,
   builds, and dispatches on `-mode`.
-- A console page is routed when a page component imported from `./pages/`
-  appears anywhere inside a `<Route>` opening tag in `App.tsx` or
-  `appRoutes.tsx`, including inside `element` and its `Suspense` wrapper
-  (`console_routes.go`). Page imports, `lazy()` declarations included, are
-  read from `App.tsx`, `appRoutes.tsx`, and the lazy page table
-  `appLazyPages.ts`. Commented-out routes do not count. A `<Route>` tag the
-  scanner cannot delimit fails the run instead of dropping the page.
+- Console pages are not core surfaces: the console was extracted to
+  `eshu-hq/eshu-console`, so the generator never reads `apps/console` and the
+  inventory carries no `console_page` records or `console` command binary.
 - `verify` is the CI gate. It fails when catalog or surface reconciliation
   findings exist or when either embedded artifact differs from a fresh
   regeneration. For collector surfaces, surface findings include missing

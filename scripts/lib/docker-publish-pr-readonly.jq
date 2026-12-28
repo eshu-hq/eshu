@@ -16,8 +16,8 @@
   | [ $jobs[] | .key as $job | (.value.steps // [])[] | . + {job: $job} ] as $steps
   | [ $steps[] | select(action == "docker/build-push-action") ] as $builds
   | [ $steps[] | select(action == "docker/setup-buildx-action") ] as $buildx
-  | (if ($builds | length) < 3 then "expected at least 3 docker/build-push-action steps in PR workflow" else empty end),
-    (if ($buildx | length) < 5 then "expected at least 5 docker/setup-buildx-action steps in PR workflow" else empty end),
+  | (if ($builds | length) < 2 then "expected at least 2 docker/build-push-action steps in PR workflow" else empty end),
+    (if ($buildx | length) < 4 then "expected at least 4 docker/setup-buildx-action steps in PR workflow" else empty end),
     ($jobs[]
       | .key as $job
       | (if (.value.container | type == "object" and has("credentials"))
@@ -83,7 +83,7 @@
            end)),
     ($steps[]
       | "\(.job) / \(.name // .uses // .run)" as $at
-      | (if .uses != null and (action | IN("actions/checkout", "actions/setup-node",
+      | (if .uses != null and (action | IN("actions/checkout",
             "docker/setup-buildx-action", "docker/metadata-action",
             "docker/build-push-action") | not)
          then "\($at): action \(action) is not allowlisted in PR workflow" else empty end),

@@ -103,13 +103,6 @@ gates:
       - "specs/capability-matrix.v1.yaml"
       - "specs/capability-matrix/**"
       - "specs/surface-inventory.v1.yaml"
-      # The console router and page files the surface inventory reads
-      # (go/cmd/capability-inventory/surfaces.go), so a router change runs
-      # this verify in the pre-push floor, not first in CI.
-      - "apps/console/src/App.tsx"
-      - "apps/console/src/appRoutes.tsx"
-      - "apps/console/src/appLazyPages.ts"
-      - "apps/console/src/pages/**"
       - "scripts/lib/capability-stub-satellite.sh"
       - "go/cmd/capability-inventory/stub_satellite.go"
       - "scripts/ci/go-mod-download-retry.sh"
@@ -357,7 +350,6 @@ gates:
       - "go/internal/capabilitycatalog/data/surface-inventory.generated.json"
       - "specs/surface-inventory.v1.yaml"
       - "specs/capability-catalog.v1.yaml"
-      - "apps/console/src/**"
       - "go/internal/scope/**"
       - "go/internal/collector/**"
       - "go/internal/reducer/**"
@@ -375,10 +367,8 @@ gates:
     # regenerated inventory, following the #9621 mechanism. The drift check
     # fails when no trigger matches one. Each class names where the generator
     # reads it (go/cmd/capability-inventory/surfaces.go): command binaries
-    # from go/cmd dir names; MCP tools from mcp.ReadOnlyTools; console pages
-    # from the App.tsx/appRoutes.tsx/appLazyPages.ts router (pages/ entries are stat-checked
-    # against the router, so deleting a routed page also alters output);
-    # collector kinds from scope.AllCollectorKinds (the kind registry lives in
+    # from go/cmd dir names; MCP tools from mcp.ReadOnlyTools; collector
+    # kinds from scope.AllCollectorKinds (the kind registry lives in
     # go/internal/scope/collector_kind.go — the generator never imports
     # go/internal/collector, which stays a trigger so collector PRs still
     # re-verify the surface contract they feed, but is not a declared input);
@@ -399,10 +389,6 @@ gates:
       - "go/cmd/**"
       - "go/internal/apicontract/toolcatalog/**"
       - "go/internal/apicontract/openapispec/**"
-      - "apps/console/src/App.tsx"
-      - "apps/console/src/appRoutes.tsx"
-      - "apps/console/src/appLazyPages.ts"
-      - "apps/console/src/pages/**"
       - "go/internal/scope/**"
       - "go/internal/reducer/**"
       - "go/internal/facts/**"

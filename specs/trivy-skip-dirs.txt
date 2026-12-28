@@ -45,9 +45,8 @@ go/internal/collector/repo/git/testdata/content_version
 tests/fixtures
 examples
 
-# Node dependency trees -- not our product code.
+# Node dependency trees in parser fixtures -- not our product code.
 node_modules
-apps/console/node_modules
 
 # Mock OIDC IdP (#4971): keys.go embeds a fixed, committed, synthetic RSA
 # signing key -- a documented non-secret test constant (already `#nosec

@@ -419,7 +419,7 @@ through it, so every surface returns the same answer.
 
 Read [How Eshu works](docs/public/concepts/how-it-works.md),
 [Architecture](docs/public/architecture.md) (including what runs where), and
-[REPOSITORIES.md](REPOSITORIES.md) for one line on each of the 34 product
+[REPOSITORIES.md](REPOSITORIES.md) for one line on each of the 37 product
 repositories.
 
 ## Documentation
@@ -436,9 +436,11 @@ repositories.
 Build and test from the Go module root: `cd go && go test ./cmd/eshu -count=1`.
 From the repository root, `make help` lists targets, `make pre-push` runs the
 fast checks, and `make prove` needs no credentials. Most code lives in
-[go/](go/), the Console in [apps/console/](apps/console/), runnable demos and
-reference extensions in [examples/](examples/), and these docs in
-[docs/public/](docs/public/). See [DEVELOPING.md](DEVELOPING.md).
+[go/](go/), runnable demos and reference extensions in
+[examples/](examples/), and these docs in [docs/public/](docs/public/).
+The Console lives in [eshu-console](https://github.com/eshu-hq/eshu-console)
+and the public website in [eshu-website](https://github.com/eshu-hq/eshu-website).
+See [DEVELOPING.md](DEVELOPING.md).
 
 Eshu is MIT-licensed ([LICENSE](LICENSE)), self-hosted, and sends no vendor
 telemetry. When you turn observability on, it exports only to the OTLP and

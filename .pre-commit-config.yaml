@@ -277,7 +277,7 @@ repos:
       # Review-attest push gate (#12130): an agent push (an agent harness in the
       # process ancestry) must carry a receipt that matches the reviewed diff;
       # a human push passes with a logged line. This stays the FIRST pre-push
-      # entry so a later hook (console-e2e, docs-build-changed) cannot leave
+      # entry so a later hook (docs-build-changed) cannot leave
       # untracked output that makes the receipt check fail on a dirty tree.
       # pre-commit hands a pre-push hook only the first qualifying ref of a
       # push; that limit is documented in scripts/dev/pre-push-review-attest.sh
@@ -315,32 +315,6 @@ repos:
         pass_filenames: false
         require_serial: true
         stages: [pre-push]
-
-      # Frontend changed-file Prettier gate (frontend.yml "Prettier format check"):
-      # at commit time, inspect the git index and check only staged frontend
-      # JS/TS files so contributors get the same focused format feedback before
-      # they create the commit. This intentionally avoids repo-wide
-      # `npm run format:check` because existing unrelated drift is noisy.
-      - id: frontend-format-staged
-        name: frontend prettier staged files
-        entry: scripts/verify-frontend-format-changed.sh --staged
-        language: script
-        files: '^(src|apps/console/src)/.*\.(ts|tsx|js|jsx|mjs|cjs)$'
-        pass_filenames: false
-        require_serial: true
-        stages: [pre-commit]
-
-      # Keep the verifier and hook wiring self-tested at commit time when either
-      # the CI mirror, hook config, or verifier scripts change.
-      - id: frontend-format-verifier-tests
-        name: frontend prettier verifier tests
-        entry: scripts/test-verify-frontend-format-changed.sh
-        language: script
-        files: '^(\.pre-commit-config\.yaml|\.github/workflows/frontend\.yml|scripts/(verify-frontend-format-changed|test-verify-frontend-format-changed)\.sh)$'
-        pass_filenames: false
-        require_serial: true
-        stages: [pre-commit]
-
       # Docs-build changed-file gate: at commit time, inspect the git index and
       # run mkdocs build --strict on staged docs/navigation/project-guidance files
       # only, so contributors catch mkdocs build errors before pushing. This avoids
@@ -364,26 +338,13 @@ repos:
         pass_filenames: false
         require_serial: true
         stages: [pre-commit]
-
-      # Keep the console pre-push helper self-tested when its branch-diff
-      # routing or hook wiring changes. The helper must skip cleanly before
-      # requiring node_modules when a branch has no apps/console changes.
-      - id: console-e2e-verifier-tests
-        name: console e2e pre-push verifier tests
-        entry: scripts/test-precommit-console.sh
-        language: script
-        files: '^(\.pre-commit-config\.yaml|scripts/(dev/precommit-console|test-precommit-console)\.sh)$'
-        pass_filenames: false
-        require_serial: true
-        stages: [pre-commit]
-
       # Keep the static pre-push proof gate self-tested at commit time when its
       # scripts or hook wiring change.
       - id: proof-gate-verifier-tests
         name: pre-push proof gate verifier tests
         entry: scripts/test-prepush-proof-gate.sh
         language: script
-        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-proof-gate\.(py|sh)|scripts/lib/prepush_proof_gate(_cte\.py|_js\.py|_ts\.mjs|\.py)|scripts/lib/test-prepush-proof-gate-equiv\.sh|scripts/lib/test-prepush-proof-gate-readiness\.sh|scripts/lib/test-prepush-proof-gate-cte\.sh|scripts/test-prepush-proof-gate\.sh)$'
+        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-proof-gate\.(py|sh)|scripts/lib/prepush_proof_gate(_cte\.py|_js\.py|\.py)|scripts/lib/test-prepush-proof-gate-equiv\.sh|scripts/lib/test-prepush-proof-gate-readiness\.sh|scripts/lib/test-prepush-proof-gate-cte\.sh|scripts/test-prepush-proof-gate\.sh)$'
         pass_filenames: false
         require_serial: true
         stages: [pre-commit]
@@ -398,21 +359,6 @@ repos:
         pass_filenames: false
         require_serial: true
         stages: [pre-commit]
-
-      # Frontend changed-file Prettier gate (frontend.yml "Prettier format check"):
-      # diffs the branch against origin/main and checks only changed JS/TS files,
-      # so local pushes fail on the same Prettier drift surfaced in CI without
-      # blocking on unrelated repo-wide formatting. Matches blocking: true in
-      # specs/ci-gates.d/gates-06.yaml and .github/workflows/frontend.yml (#12038).
-      - id: frontend-format-changed
-        name: frontend prettier changed files
-        entry: scripts/verify-frontend-format-changed.sh
-        language: script
-        always_run: true
-        pass_filenames: false
-        require_serial: true
-        stages: [pre-push]
-
       # Docs-build changed-file gate (mirrors CI docs build in test.yml): diffs
       # the branch against origin/main and checks only changed docs/navigation/
       # project-guidance files, so local pushes fail on the same mkdocs build
@@ -425,22 +371,6 @@ repos:
         pass_filenames: false
         require_serial: true
         stages: [pre-push]
-
-      # Console per-page e2e gate (frontend.yml "Console (apps/console)" job):
-      # exercises real route rendering in headless Chromium across all 84 pages.
-      # The unit suite (console:test) cannot catch a route that renders blank or
-      # a stale e2e selector that no longer matches the DOM — only this gate can.
-      # It boots a Vite dev server + Chromium, so it is slow; run it at push time
-      # when any console file changed, not on every commit.
-      - id: console-e2e
-        name: console per-page e2e (apps/console)
-        entry: scripts/dev/precommit-console.sh e2e
-        language: script
-        always_run: true
-        pass_filenames: false
-        require_serial: true
-        stages: [pre-push]
-
       # Sub-second static pre-push proof gate: mirrors reviewd proofreq and
       # checks live-postgres enrollment, removed SQL CTE references, and
       # focused-test presence using git diff + static inspection only.

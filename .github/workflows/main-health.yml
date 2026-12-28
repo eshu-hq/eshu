@@ -56,7 +56,6 @@ env:
     Build Test
     End-to-end Tests
     Fact Schema Diff
-    Frontend
     Ifa Determinism Gate
     Live Backend Tests
     Live PostgreSQL Migrations

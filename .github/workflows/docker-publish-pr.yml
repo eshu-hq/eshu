@@ -45,7 +45,6 @@ jobs:
       scannerpins: ${{ steps.filter.outputs.scannerpins }}
       satellites: ${{ steps.filter.outputs.satellites }}
       mocks: ${{ steps.filter.outputs.mocks }}
-      console: ${{ steps.filter.outputs.console }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -309,55 +308,6 @@ jobs:
             type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime
             type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:${{ matrix.component }}
           no-cache-filters: ${{ matrix.component }}
-          platforms: ${{ env.IMAGE_PLATFORMS }}
-  build-console-image:
-    needs: [changes]
-    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'build-console-image') && needs.changes.outputs.console == 'true' }}
-    env:
-      LANE_APPLIES: ${{ needs.changes.outputs.console }}
-    timeout-minutes: 30
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up Node.js
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Install console dependencies
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        run: npm ci
-      - name: Build console bundle
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        run: npm run console:build
-      - name: Set up Docker Buildx
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v4
-        with:
-          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
-      - name: Build console image (PR read-only)
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        id: build
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: ./docker/console/Dockerfile
-          target: console
-          push: false
-          build-args: |
-            ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}
-            ESHU_VERSION=${{ github.sha }}
-          provenance: false
-          tags: ${{ env.REGISTRY }}/eshu-hq/eshu-console:sha-${{ github.sha }}
-          cache-from: type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:console
           platforms: ${{ env.IMAGE_PLATFORMS }}
   verify-reproducibility:
     needs: [changes, build-image]

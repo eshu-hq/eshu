@@ -47,8 +47,6 @@ func productClaimSurfaceInventory() SurfaceInventory {
 	return SurfaceInventory{Surfaces: []SurfaceRecord{
 		{Category: SurfaceAPIRoute, Name: "GET /api/v0/capabilities"},
 		{Category: SurfaceAPIRoute, Name: "GET /api/v0/unrelated"},
-		{Category: SurfaceConsolePage, Name: "CapabilityMatrixPage"},
-		{Category: SurfaceConsolePage, Name: "UnrelatedPage"},
 		{Category: SurfaceMCPTool, Name: "get_capability_catalog"},
 		{Category: SurfaceMCPTool, Name: "list_cloud_resources"},
 	}}
@@ -190,17 +188,9 @@ func TestCheckProductClaims(t *testing.T) {
 	badAPISurface.ID = "bad.api-surface"
 	badAPISurface.APISurfaces = []string{"GET /not-real"}
 
-	badConsoleSurface := valid
-	badConsoleSurface.ID = "bad.console-surface"
-	badConsoleSurface.ConsoleSurfaces = []string{"Capabilities page"}
-
 	unlinkedAPISurface := valid
 	unlinkedAPISurface.ID = "bad.unlinked-api-surface"
 	unlinkedAPISurface.APISurfaces = []string{"GET /api/v0/unrelated"}
-
-	unlinkedConsoleSurface := valid
-	unlinkedConsoleSurface.ID = "bad.unlinked-console-surface"
-	unlinkedConsoleSurface.ConsoleSurfaces = []string{"UnrelatedPage"}
 
 	badRepoPath := valid
 	badRepoPath.ID = "bad.path-escape"
@@ -238,9 +228,7 @@ func TestCheckProductClaims(t *testing.T) {
 			missingIssue,
 			missingSurface,
 			badAPISurface,
-			badConsoleSurface,
 			unlinkedAPISurface,
-			unlinkedConsoleSurface,
 			badRepoPath,
 			badOwnerPath,
 			missingSignal,
