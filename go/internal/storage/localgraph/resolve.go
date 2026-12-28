@@ -3,6 +3,8 @@
 
 package localgraph
 
+import "strings"
+
 type candidateNode struct {
 	UID        string
 	Path       string
@@ -129,12 +131,22 @@ func resolveSingleRef(
 
 	switch {
 	case ref.Qualifier == "*":
-		target, method, ok = resolveMethodOnUnknownReceiver(meta, cands)
+		target, method, ok = resolveMethodOnUnknownReceiver(meta, ref.SourceUID, cands)
 	case ref.Qualifier != "":
+		if alias, recv, hasDot := splitImportReceiverQualifier(ref); hasDot {
+			if impPaths, isImp := fileImports[alias]; isImp {
+				target, method, ok = resolveByImportBinding(meta, cands, impPaths, true, rctx, recv)
+				break
+			}
+		}
 		if impPaths, isImp := fileImports[ref.Qualifier]; isImp {
-			target, method, ok = resolveByImportBinding(meta, cands, impPaths, true, rctx)
+			recvFilter := ""
+			if ref.TargetName == "constructor" {
+				recvFilter = ref.Qualifier
+			}
+			target, method, ok = resolveByImportBinding(meta, cands, impPaths, true, rctx, recvFilter)
 		} else {
-			target, method, ok = resolveQualifiedMember(meta, ref.Qualifier, cands)
+			target, method, ok = resolveQualifiedMember(meta, ref.SourceUID, ref.Qualifier, cands)
 		}
 	default:
 		target, method, ok = resolveUnqualified(meta, ref, cands, fileImports, rctx)
@@ -153,12 +165,33 @@ func resolveSingleRef(
 	}, true
 }
 
+func splitImportReceiverQualifier(ref extractedRawRef) (string, string, bool) {
+	if ref.TargetName != "constructor" {
+		return "", "", false
+	}
+	alias, recv, ok := strings.Cut(ref.Qualifier, ".")
+	if !ok || alias == "" || recv == "" {
+		return "", "", false
+	}
+	return alias, recv, true
+}
+
+func isSelfReceiverQualifier(qualifier string) bool {
+	switch qualifier {
+	case "this", "self", "Self", "cls":
+		return true
+	default:
+		return false
+	}
+}
+
 func resolveByImportBinding(
 	meta fileResolveMeta,
 	cands []candidateNode,
 	impPaths []string,
 	packageQualified bool,
 	rctx resolveContext,
+	receiverFilter string,
 ) (candidateNode, string, bool) {
 	var matched []candidateNode
 	for _, c := range cands {
@@ -166,6 +199,9 @@ func resolveByImportBinding(
 			if !c.Exported || c.Kind == "method" {
 				continue
 			}
+		}
+		if receiverFilter != "" && c.Receiver != receiverFilter {
+			continue
 		}
 		if candidateMatchesAnyImport(meta, c, impPaths, rctx) {
 			matched = append(matched, c)
@@ -179,6 +215,7 @@ func resolveByImportBinding(
 
 func resolveQualifiedMember(
 	meta fileResolveMeta,
+	sourceUID string,
 	qualifier string,
 	cands []candidateNode,
 ) (candidateNode, string, bool) {
@@ -194,11 +231,15 @@ func resolveQualifiedMember(
 	if isStdlibQualifier(meta.Language, qualifier) {
 		return candidateNode{}, "", false
 	}
-	return resolveMethodOnUnknownReceiver(meta, cands)
+	if isSelfReceiverQualifier(qualifier) {
+		return resolveMethodOnUnknownReceiver(meta, "", cands)
+	}
+	return resolveMethodOnUnknownReceiver(meta, sourceUID, cands)
 }
 
 func resolveMethodOnUnknownReceiver(
 	meta fileResolveMeta,
+	excludeSourceUID string,
 	cands []candidateNode,
 ) (candidateNode, string, bool) {
 	var methods []candidateNode
@@ -207,13 +248,21 @@ func resolveMethodOnUnknownReceiver(
 			methods = append(methods, c)
 		}
 	}
+	var target candidateNode
+	var method string
+	var ok bool
 	if len(methods) == 0 {
 		if meta.Extractor == ExtractorGoAST {
 			return candidateNode{}, "", false
 		}
-		return resolveTiered(meta, cands, false)
+		target, method, ok = resolveTiered(meta, cands, false)
+	} else {
+		target, method, ok = resolveTiered(meta, methods, false)
 	}
-	return resolveTiered(meta, methods, false)
+	if ok && excludeSourceUID != "" && target.UID == excludeSourceUID {
+		return candidateNode{}, "", false
+	}
+	return target, method, ok
 }
 
 func resolveUnqualified(
@@ -242,13 +291,13 @@ func resolveUnqualified(
 
 	// Tier 2: explicit named import (JS/TS/Python) or Go dot import.
 	if impPaths := fileImports[ref.TargetName]; len(impPaths) > 0 {
-		if target, method, ok := resolveByImportBinding(meta, filtered, impPaths, false, rctx); ok {
+		if target, method, ok := resolveByImportBinding(meta, filtered, impPaths, false, rctx, ""); ok {
 			return target, method, true
 		}
 		return candidateNode{}, "", false
 	}
 	if dotImports := fileImports["."]; len(dotImports) > 0 {
-		if target, method, ok := resolveByImportBinding(meta, filtered, dotImports, true, rctx); ok {
+		if target, method, ok := resolveByImportBinding(meta, filtered, dotImports, true, rctx, ""); ok {
 			return target, method, true
 		}
 	}

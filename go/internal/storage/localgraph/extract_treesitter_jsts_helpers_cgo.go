@@ -16,6 +16,29 @@ import (
 type jstsWalkState struct {
 	exportedNames map[string]bool
 	topLevelUIDs  map[string]bool
+	importAliases map[string]string
+}
+
+func (s *jstsWalkState) recordImportAlias(alias, orig string) {
+	alias, orig = strings.TrimSpace(alias), strings.TrimSpace(orig)
+	if s == nil || alias == "" || orig == "" || alias == orig {
+		return
+	}
+	if s.importAliases == nil {
+		s.importAliases = make(map[string]string)
+	}
+	if prev, ok := s.importAliases[alias]; ok && prev != orig {
+		s.importAliases[alias] = ""
+		return
+	}
+	s.importAliases[alias] = orig
+}
+
+func (s *jstsWalkState) resolveImportCtor(ctorName string) (string, string) {
+	if s != nil && s.importAliases[ctorName] != "" {
+		return ctorName, s.importAliases[ctorName]
+	}
+	return "", ctorName
 }
 
 func (s *jstsWalkState) recordTopLevelUID(uid string) {
@@ -66,18 +89,6 @@ func (e *tsExtractor) jstsEffectiveCaller(callerUID string) string {
 		return callerUID
 	}
 	return fileModuleUID(e.out.Path)
-}
-
-func (e *tsExtractor) addPendingCtorCall(sourceUID, ctorName string, line int) {
-	ctorName = strings.TrimSpace(ctorName)
-	if sourceUID == "" || ctorName == "" {
-		return
-	}
-	e.pendingCtorCalls = append(e.pendingCtorCalls, pendingCtorCall{
-		sourceUID: sourceUID,
-		ctorName:  ctorName,
-		line:      line,
-	})
 }
 
 func (e *tsExtractor) jstsMemberQualifier(obj *tree_sitter.Node, receiver string) string {

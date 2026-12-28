@@ -253,18 +253,17 @@ func collectPrecedingDecorators(rawLines []string, idx int) string {
 }
 
 func scanBodyCalls(out *extractedFile, cleanLines []string, node extractedNode) {
-	startIdx := max(0, node.StartLine-1)
-	endIdx := min(len(cleanLines), node.EndLine)
+	startIdx, endIdx := max(0, node.StartLine-1), min(len(cleanLines), node.EndLine)
 	for i := startIdx; i < endIdx; i++ {
 		line := cleanLines[i]
-		matches := reCallSite.FindAllStringSubmatch(line, -1)
-		for _, m := range matches {
-			qualifier := m[1]
-			target := m[2]
-			if target == "" {
-				continue
+		for _, idx := range reCallSite.FindAllStringSubmatchIndex(line, -1) {
+			qualifier, target := "", line[idx[4]:idx[5]]
+			if idx[2] >= 0 {
+				qualifier = line[idx[2]:idx[3]]
+			} else if pre := strings.TrimRight(line[:idx[4]], " \t"); (strings.HasSuffix(pre, ".") && !strings.HasSuffix(pre, "..")) || strings.HasSuffix(pre, "->") {
+				qualifier = "*"
 			}
-			if qualifier == "" && isCallKeyword(out.Language, target) {
+			if target == "" || (qualifier == "" && isCallKeyword(out.Language, target)) {
 				continue
 			}
 			// Skip the declaration signature itself on start line.
@@ -327,8 +326,8 @@ type pendingSuperCall struct {
 }
 
 type pendingCtorCall struct {
-	sourceUID, ctorName string
-	line                int
+	sourceUID, namespaceQual, ctorName string
+	line                               int
 }
 
 type fileRefIndex struct {
@@ -451,25 +450,10 @@ func (idx fileRefIndex) resolveSuperCallQualifier(pc pendingSuperCall) (string, 
 }
 
 func finalizeExtractedRefs(out *extractedFile, pendingSuper []pendingSuperCall, pendingCtor []pendingCtorCall) {
-	idx := buildFileRefIndex(out)
-
-	filtered := out.RawRefs[:0]
-	for _, ref := range out.RawRefs {
-		if ref.EdgeKind == EdgeKindCalls && ref.Qualifier != "" {
-			if srcNode, ok := idx.nodeByUID[ref.SourceUID]; ok &&
-				ref.TargetName == srcNode.Name &&
-				ref.Qualifier != srcNode.Receiver &&
-				ref.Qualifier != "this" && ref.Qualifier != "self" &&
-				ref.Qualifier != "Self" && ref.Qualifier != "cls" &&
-				!idx.fileImportQuals[ref.Qualifier] &&
-				!idx.methodsByReceiver[ref.Qualifier][ref.TargetName] {
-				continue
-			}
-		}
-		filtered = append(filtered, ref)
+	if len(pendingSuper) == 0 && len(pendingCtor) == 0 {
+		return
 	}
-	out.RawRefs = filtered
-
+	idx := buildFileRefIndex(out)
 	for _, pc := range pendingSuper {
 		if qual, emit := idx.resolveSuperCallQualifier(pc); emit {
 			out.RawRefs = append(out.RawRefs, extractedRawRef{
@@ -478,23 +462,36 @@ func finalizeExtractedRefs(out *extractedFile, pendingSuper []pendingSuperCall, 
 			})
 		}
 	}
-
 	for _, pc := range pendingCtor {
-		classes := idx.classNodesByName[pc.ctorName]
-		if len(classes) != 1 {
-			continue
+		if qual := idx.resolvePendingCtorQualifier(pc); qual != "" {
+			out.RawRefs = append(out.RawRefs, extractedRawRef{
+				SourceUID: pc.sourceUID, SourcePath: out.Path, EdgeKind: EdgeKindCalls,
+				TargetName: "constructor", Qualifier: qual, Line: pc.line,
+			})
 		}
-		owner := pc.ctorName
-		if !idx.methodsByReceiver[pc.ctorName]["constructor"] {
-			owners := idx.findAncestorMethodOwners(pc.ctorName, idx.inheritsBySource[classes[0].UID], "constructor", true)
-			if len(owners) != 1 {
-				continue
-			}
-			owner = owners[0]
-		}
-		out.RawRefs = append(out.RawRefs, extractedRawRef{
-			SourceUID: pc.sourceUID, SourcePath: out.Path, EdgeKind: EdgeKindCalls,
-			TargetName: "constructor", Qualifier: owner, Line: pc.line,
-		})
 	}
+}
+
+func (idx fileRefIndex) resolvePendingCtorQualifier(pc pendingCtorCall) string {
+	if pc.namespaceQual != "" {
+		if idx.fileImportQuals[pc.namespaceQual] {
+			return pc.namespaceQual + "." + pc.ctorName
+		}
+		return ""
+	}
+	classes := idx.classNodesByName[pc.ctorName]
+	if len(classes) == 1 {
+		if idx.methodsByReceiver[pc.ctorName]["constructor"] {
+			return pc.ctorName
+		}
+		owners := idx.findAncestorMethodOwners(pc.ctorName, idx.inheritsBySource[classes[0].UID], "constructor", true)
+		if len(owners) == 1 {
+			return owners[0]
+		}
+		return ""
+	}
+	if len(classes) == 0 && idx.fileImportQuals[pc.ctorName] {
+		return pc.ctorName
+	}
+	return ""
 }
