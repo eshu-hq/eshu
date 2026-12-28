@@ -197,58 +197,9 @@ func recordAnsibleReferences(index referenceIndex, file File, reachedPlaybooks m
 	}
 }
 
-func recordKustomizeReferences(index referenceIndex, file File, tokens *fileTokenCache) {
-	isKustomization := isKustomizationFile(file.RelativePath)
-	if !isKustomization && !strings.Contains(file.Content, "path:") {
-		return
-	}
-	for rest := file.Content; ; {
-		line, after, hasNewline := strings.Cut(rest, "\n")
-		line = strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "path:"):
-			recordKustomizePathReference(index, file, strings.TrimSpace(strings.TrimPrefix(line, "path:")), tokens)
-		case isKustomization && strings.HasPrefix(line, "- "):
-			recordKustomizePathReference(index, file, strings.TrimSpace(strings.TrimPrefix(line, "- ")), tokens)
-		}
-		if !hasNewline {
-			break
-		}
-		rest = after
-	}
-}
-
-func recordKustomizePathReference(index referenceIndex, file File, raw string, tokens *fileTokenCache) {
-	cleaned := strings.Trim(strings.TrimSpace(raw), `"'`)
-	if cleaned == "" {
-		return
-	}
-	if !looksKustomizeReference(cleaned) && !strings.Contains(cleaned, "{{") && !strings.Contains(cleaned, "${") {
-		return
-	}
-	evidence := file.RelativePath + ": kustomize path reference " + cleaned
-	if strings.Contains(cleaned, "{{") || strings.Contains(cleaned, "${") {
-		for _, token := range tokens.get() {
-			index.addReference(index.ambiguous, "kustomize", token, evidence)
-		}
-		return
-	}
-	index.addReference(index.used, "kustomize", cleaned, evidence)
-}
-
 func isKustomizationFile(relativePath string) bool {
 	base := path.Base(relativePath)
 	return strings.EqualFold(base, "kustomization.yaml") || strings.EqualFold(base, "kustomization.yml")
-}
-
-func looksKustomizeReference(value string) bool {
-	clean := path.Clean(value)
-	return strings.Contains(clean, "/base/") ||
-		strings.Contains(clean, "/bases/") ||
-		strings.Contains(clean, "/overlays/") ||
-		strings.HasPrefix(clean, "base/") ||
-		strings.HasPrefix(clean, "bases/") ||
-		strings.HasPrefix(clean, "overlays/")
 }
 
 func normalizeAnsiblePlaybookPath(raw string) string {

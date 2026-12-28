@@ -418,3 +418,69 @@ func TestCanonicalNodeWriterProjectsTypeScriptClassFamilyMetadata(t *testing.T) 
 		t.Fatalf("class properties[type_parameters] = %#v, want [T]", typeParameters)
 	}
 }
+
+func TestCanonicalNodeWriterBuildStructuralEdgesWiresArgoCDHelmKustomize(t *testing.T) {
+	t.Parallel()
+
+	w := NewCanonicalNodeWriter(&mockExecutor{}, 0, nil)
+	mat := canonical.CanonicalMaterialization{
+		GenerationID:    "gen-20",
+		RepoPath:        "/repos/platform",
+		FirstGeneration: true,
+		Repository: &canonical.RepositoryRow{
+			RepoID:    "repository:r_platform",
+			Path:      "/repos/platform",
+			RemoteURL: "https://github.com/acme/platform.git",
+		},
+		Entities: []canonical.EntityRow{
+			{
+				EntityID: "app-1",
+				Label:    "ArgoCDApplication",
+				FilePath: "/repos/platform/argo/app.yaml",
+				Metadata: map[string]any{
+					"source_repo": "https://github.com/acme/addons.git",
+					"source_path": "overlays/prod",
+				},
+			},
+			{
+				EntityID:   "chart-1",
+				Label:      "HelmChart",
+				EntityName: "web",
+				FilePath:   "/repos/platform/charts/web/Chart.yaml",
+			},
+			{
+				EntityID:   "vals-1",
+				Label:      "HelmValues",
+				EntityName: "values",
+				FilePath:   "/repos/platform/charts/web/values.yaml",
+			},
+			{
+				EntityID:     "ko-1",
+				Label:        "KustomizeOverlay",
+				EntityName:   "prod",
+				FilePath:     "/repos/platform/overlays/prod/kustomization.yaml",
+				RelativePath: "overlays/prod/kustomization.yaml",
+				Metadata:     map[string]any{"resources": []string{"deployment.yaml"}},
+			},
+		},
+	}
+
+	stmts := w.buildStructuralEdgeStatements(mat)
+	wantFragments := []string{
+		"MERGE (a)-[r:DEPLOYS_FROM]->(target)",
+		"MERGE (c)-[r:READS_CONFIG_FROM]->(v)",
+		"MERGE (o)-[r:MANAGES]->(k)",
+	}
+	for _, want := range wantFragments {
+		found := false
+		for _, stmt := range stmts {
+			if strings.Contains(stmt.Cypher, want) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("buildStructuralEdgeStatements() missing statement containing %q", want)
+		}
+	}
+}

@@ -45,10 +45,21 @@ type File struct {
 	Content      string
 }
 
-// Options controls analyzer scope and whether ambiguous rows are returned.
+// RepoMetadata carries optional repository identity metadata used to resolve
+// cross-repository references (such as ArgoCD repoURL values) to repository IDs
+// in the analyzed corpus.
+type RepoMetadata struct {
+	Name      string
+	RepoSlug  string
+	RemoteURL string
+}
+
+// Options controls analyzer scope, optional repository identity metadata, and
+// whether ambiguous rows are returned.
 type Options struct {
 	Families         map[string]bool
 	IncludeAmbiguous bool
+	Repos            map[string]RepoMetadata
 }
 
 // Row is one IaC artifact reachability classification.
@@ -112,7 +123,7 @@ func AnalyzeContext(ctx context.Context, filesByRepo map[string][]File, opts Opt
 		}
 		return []Row{}, nil
 	}
-	refs, err := buildReferenceIndex(ctx, filesByRepo, opts.Families, artifacts)
+	refs, err := buildReferenceIndex(ctx, filesByRepo, opts.Families, opts.Repos, artifacts)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +138,7 @@ func classifyArtifacts(ctx context.Context, artifacts []artifact, refs reference
 				return nil, fmt.Errorf("classify IaC artifacts: %w", err)
 			}
 		}
-		key := artifactKey(artifact.family, artifact.name)
+		key := artifactLookupKey(artifact)
 		if evidence := refs.used[key]; len(evidence) > 0 {
 			rows = append(rows, newRow(artifact, ReachabilityUsed, FindingInUse, 0.99, evidence))
 			continue
@@ -288,6 +299,7 @@ func buildReferenceIndex(
 	ctx context.Context,
 	filesByRepo map[string][]File,
 	families map[string]bool,
+	repos map[string]RepoMetadata,
 	artifacts []artifact,
 ) (referenceIndex, error) {
 	knownByFamily := make(map[string]map[string]struct{}, 5)
@@ -326,7 +338,12 @@ func buildReferenceIndex(
 		return index, nil
 	}
 
-	for _, files := range filesByRepo {
+	var kustomize *kustomizeCollector
+	if wantKustomize {
+		kustomize = newKustomizeCollector()
+	}
+
+	for repoID, files := range filesByRepo {
 		if err := ctx.Err(); err != nil {
 			return referenceIndex{}, fmt.Errorf("index IaC references: %w", err)
 		}
@@ -335,6 +352,9 @@ func buildReferenceIndex(
 				if err := ctx.Err(); err != nil {
 					return referenceIndex{}, fmt.Errorf("index IaC references: %w", err)
 				}
+			}
+			if wantKustomize {
+				recordDiscoveredDirs(kustomize, repoID, file.RelativePath)
 			}
 			if file.Content == "" {
 				continue
@@ -350,11 +370,16 @@ func buildReferenceIndex(
 				recordAnsibleReferences(index, file, reachedPlaybooks, &tokens)
 			}
 			if wantKustomize {
-				recordKustomizeReferences(index, file, &tokens)
+				collectKustomizeFile(kustomize, file, knownByFamily["kustomize"], &tokens)
 			}
 			if wantCompose {
 				recordComposeReferences(index, file, &tokens)
 			}
+		}
+	}
+	if wantKustomize {
+		if err := resolveKustomizeReachability(ctx, artifacts, kustomize, repos, index); err != nil {
+			return referenceIndex{}, err
 		}
 	}
 	return index, nil
@@ -381,6 +406,13 @@ func newRow(artifact artifact, reachability Reachability, finding Finding, confi
 
 func familyEnabled(filter map[string]bool, family string) bool {
 	return len(filter) == 0 || filter[family]
+}
+
+func artifactLookupKey(a artifact) string {
+	if a.family == "kustomize" {
+		return kustomizeArtifactKey(a.repoID, a.path)
+	}
+	return artifactKey(a.family, a.name)
 }
 
 func artifactKey(family, name string) string {

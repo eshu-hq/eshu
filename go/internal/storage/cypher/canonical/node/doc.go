@@ -3,8 +3,10 @@
 
 // Package node owns the canonical node-write support data for the storage
 // Cypher writer: the node-phase Cypher templates, the entity-label sets the
-// retract phase scans, the entity-metadata normalization helpers, and the
-// canonical code-target existence checker.
+// retract phase scans, the entity-metadata normalization helpers, the
+// canonical code-target existence checker, and the statement-free structural
+// and projection edge part builders (including ArgoCD, Atlantis, GitLab,
+// Helm chart/template-value, and Kustomize edge builders).
 //
 // The package holds no writer, executor, or statement type. The parent cypher
 // package owns CanonicalNodeWriter, the Statement wrap, and phase dispatch,

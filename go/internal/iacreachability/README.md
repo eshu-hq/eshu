@@ -95,8 +95,14 @@ rows and optionally `ReachabilityAmbiguous` rows, sorted by `ID`.
   `FindingAmbiguousDynamic` (`analyzer.go`)
 - `File` — bounded content input: `RepoID`, `RelativePath`, `Content`
   (`analyzer.go`)
-- `Options` — analyzer scope control: `Families` filter map and
-  `IncludeAmbiguous` flag (`analyzer.go`)
+- `Options` — analyzer scope control: `Families` filter map, `IncludeAmbiguous`
+  flag, and optional `Repos map[string]RepoMetadata` for cross-repo URL/slug
+  matching (`analyzer.go`)
+- `RepoMetadata` — optional repository identity metadata (`Name`, `RepoSlug`,
+  `RemoteURL`) for matching ArgoCD `repoURL` values (`analyzer.go`)
+- `NeedsRepoMetadata(filesByRepo)` — reports whether any YAML file contains an
+  ArgoCD `Application` or `ApplicationSet` carrying a non-empty `repoURL`
+  (`kustomize_argocd_extract.go`)
 - `Row` — one IaC artifact classification result: `ID`, `Family`, `RepoID`,
   `ArtifactPath`, `ArtifactName`, `Reachability`, `Finding`, `Confidence`,
   `Evidence`, `Limitations` (`analyzer.go`)
@@ -156,9 +162,13 @@ in `internal/storage/postgres` own call-site instrumentation.
   if a playbook that references it is itself reached by a `ansible-playbook`
   invocation found in the content. Roles in unreached playbooks are treated
   as unused.
-- Kustomize path references must look like overlay or base paths
-  (`/base/`, `/overlays/`, `base/`, `overlays/`) to be indexed as used. Generic
-  YAML paths are not indexed.
+- Kustomize reachability is path-keyed per `(repoID, cleanDir)` so distinct
+  overlays sharing a basename (such as `apps/a/overlays/prod` and
+  `apps/b/overlays/prod`) never cross-mark each other. Structured ArgoCD
+  `Application`, ArgoCD `ApplicationSet` (`git.directories`, `git.files`,
+  `list.elements`, `matrix`, `merge`), and Flux `Kustomization` references seed
+  cycle-safe BFS propagation across kustomization `bases`, `resources`, and
+  `components` edges; unused overlays do not keep their exclusive bases alive.
 - `Row.ID` is `family:repoID:path`. Two artifacts with the same family, repo,
   and path would collide; the `appendUniqueArtifact` deduplication prevents
   this within a single `AnalyzeContext` call but does not prevent cross-call

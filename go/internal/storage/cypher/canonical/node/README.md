@@ -8,8 +8,10 @@ entity-metadata normalization helpers (`metadata.go`), and the canonical
 code-target existence checker (`check.go`).
 
 Under it also owns the statement-free parts for the canonical
-edge-domain families: the structural families (`atlantis_edges.go`,
-`gitlab_edges.go`, `helm_template_value_edges.go`, `kustomize_edges.go`),
+edge-domain families: the structural families (`argocd_edges.go`,
+`atlantis_edges.go`, `gitlab_edges.go`, `helm_chart_edges.go`,
+`helm_template_value_edges.go`, `kustomize_edges.go`,
+`kustomize_resource_edges.go`),
 the code/projection families (`code_call_edges.go` with its registry,
 `code_call_retract.go`, `instantiates_edges.go`, `rationale_edges.go`,
 `documentation_edges.go`, `handles_route_edges.go`, `runs_in_edges.go`,

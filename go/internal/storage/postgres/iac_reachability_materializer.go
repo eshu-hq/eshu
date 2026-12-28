@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"sort"
+	"strings"
 	"time"
 
+	pgarray "github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/iac"
@@ -31,6 +34,36 @@ WHERE iac_relevant IS TRUE
    OR lower(relative_path) LIKE '%.yml'
    OR lower(relative_path) LIKE '%jenkinsfile%'
 ORDER BY repo_id, relative_path
+`
+
+const listActiveRepositoryMetadataSQL = `
+SELECT DISTINCT ON (repo_id)
+    repo_id,
+    name,
+    repo_slug,
+    remote_url
+FROM (
+    SELECT
+        COALESCE(
+            NULLIF(BTRIM(fact.payload->>'repo_id'), ''),
+            NULLIF(BTRIM(fact.payload->>'graph_id'), ''),
+            NULLIF(BTRIM(fact.payload->>'name'), ''),
+            ''
+        ) AS repo_id,
+        COALESCE(BTRIM(fact.payload->>'name'), '') AS name,
+        COALESCE(BTRIM(fact.payload->>'repo_slug'), '') AS repo_slug,
+        COALESCE(BTRIM(fact.payload->>'remote_url'), '') AS remote_url,
+        fact.observed_at,
+        fact.fact_id
+    FROM fact_records AS fact
+    JOIN UNNEST($1::text[], $2::text[]) AS active(scope_id, generation_id)
+      ON active.scope_id = fact.scope_id
+     AND active.generation_id = fact.generation_id
+    WHERE fact.fact_kind = 'repository'
+      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
+) AS fact
+WHERE repo_id <> ''
+ORDER BY repo_id, observed_at DESC, fact_id DESC
 `
 
 // MaterializeIaCReachability writes corpus-wide IaC usage rows for the active
@@ -60,7 +93,16 @@ func (s IngestionStore) MaterializeIaCReachability(
 		return fmt.Errorf("load active IaC content files: %w", err)
 	}
 
-	analyzedRows, err := iacreachability.AnalyzeContext(ctx, filesByRepo, iacreachability.Options{IncludeAmbiguous: true})
+	opts := iacreachability.Options{IncludeAmbiguous: true}
+	if ctx.Err() == nil && iacreachability.NeedsRepoMetadata(filesByRepo) {
+		repos, err := loadActiveRepositoryMetadata(ctx, s.database, activeGenerations)
+		if err != nil {
+			return fmt.Errorf("load active repository metadata for IaC reachability: %w", err)
+		}
+		opts.Repos = repos
+	}
+
+	analyzedRows, err := iacreachability.AnalyzeContext(ctx, filesByRepo, opts)
 	if err != nil {
 		return fmt.Errorf("analyze IaC reachability: %w", err)
 	}
@@ -115,6 +157,60 @@ func loadActiveIaCContentFiles(
 		return nil, err
 	}
 	return filesByRepo, nil
+}
+
+func loadActiveRepositoryMetadata(
+	ctx context.Context,
+	queryer db.Queryer,
+	activeGenerations map[string]backfill.RepositoryGenerationIdentity,
+) (map[string]iacreachability.RepoMetadata, error) {
+	if queryer == nil || len(activeGenerations) == 0 {
+		return nil, nil
+	}
+
+	repoIDs := make([]string, 0, len(activeGenerations))
+	for repoID := range activeGenerations {
+		repoIDs = append(repoIDs, repoID)
+	}
+	sort.Strings(repoIDs)
+
+	scopeIDs := make([]string, 0, len(repoIDs))
+	generationIDs := make([]string, 0, len(repoIDs))
+	for _, repoID := range repoIDs {
+		identity := activeGenerations[repoID]
+		scopeIDs = append(scopeIDs, identity.ScopeID)
+		generationIDs = append(generationIDs, identity.GenerationID)
+	}
+
+	rows, err := queryer.QueryContext(ctx, listActiveRepositoryMetadataSQL, pgarray.Of(scopeIDs), pgarray.Of(generationIDs))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	result := make(map[string]iacreachability.RepoMetadata, len(activeGenerations))
+	for rows.Next() {
+		var repoID, name, repoSlug, remoteURL string
+		if err := rows.Scan(&repoID, &name, &repoSlug, &remoteURL); err != nil {
+			return nil, err
+		}
+		repoID = strings.TrimSpace(repoID)
+		if repoID == "" {
+			continue
+		}
+		if _, ok := activeGenerations[repoID]; !ok {
+			continue
+		}
+		result[repoID] = iacreachability.RepoMetadata{
+			Name:      strings.TrimSpace(name),
+			RepoSlug:  strings.TrimSpace(repoSlug),
+			RemoteURL: strings.TrimSpace(remoteURL),
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 func iacReachabilityRowsForActiveGenerations(
