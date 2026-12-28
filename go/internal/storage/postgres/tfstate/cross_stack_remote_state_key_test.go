@@ -594,53 +594,192 @@ func TestRemoteStateKeyFallbackSkipsScopeContextForBlankScope(t *testing.T) {
 	}
 }
 
-// TestHCLRemoteStateExactBucketFallbackUsesLiveSnapshotContext pins that an
-// exact-bucket HCL read whose exact locator finds no owner still loads the
-// live state_snapshot scope context in the state-key fallback, so the live
-// QA context overrides the stale prod context derived from the HCL bucket
-// and file path.
-func TestHCLRemoteStateExactBucketFallbackUsesLiveSnapshotContext(t *testing.T) {
+// TestExactBucketFallbackPreservesTargetBucketOverConsumerContext pins that
+// when a remote-state read carries an exact literal target bucket (either from
+// unredacted live Terraform state or literal HCL), applyRemoteStateKeyFallback
+// never overwrites its target-bucket context with the consumer's own
+// state_snapshot scope context (preventing cross-environment false links from
+// a QA consumer reading a prod bucket).
+func TestExactBucketFallbackPreservesTargetBucketOverConsumerContext(t *testing.T) {
 	t.Parallel()
 
-	exactStaleProd := `[{"name":"terraform_remote_state.stack_a","data_type":"terraform_remote_state","data_name":"stack_a","backend":"s3",` +
-		`"remote_state_config":{"bucket":"stale-prod-terraform-state","key":"stack-a/terraform.tfstate"},` +
-		`"remote_state_locator":{"bucket":"stale-prod-terraform-state","bucket_is_literal":true,"key":"stack-a/terraform.tfstate","key_is_literal":true},` +
-		`"path":"envs/prod/main.tf","line_number":10}]`
-	owners := [][]any{
-		backendRow("repo-net-qa", "${var.aws_profile}-terraform-state", false),
-		backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false),
-	}
-	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		// 1. HCL terraform_data_sources for the consumer commit.
-		{rows: [][]any{{[]byte(exactStaleProd)}}},
-		// 2. Exact-locator canonical scan (no owner resolves the stale bucket).
-		{rows: owners},
-		{rows: nil},
-		// 3. Live state_snapshot scope context for the fallback (QA).
-		{rows: [][]any{{"state-scope-consumer", "s3://acme-qa-terraform-state/app/terraform.tfstate", "qa", []byte(`{}`)}}},
-		// 4. State-key fallback canonical scan + (empty) var inputs.
-		{rows: owners},
-		{rows: nil},
-	}}
-	store := CrossStackStore{
-		DB:              db,
-		DriftLoader:     PostgresDriftEvidenceLoader{DB: db},
-		BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
-	}
-	scopeKey := tfstatebackend.BackendLocatorKey{BackendKind: "s3", LocatorHash: "consumer-hash"}
-	resolutions := map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution{
-		scopeKey: {Anchor: tfstatebackend.CommitAnchor{RepoID: "repo-consumer", ScopeID: "repository:repo-consumer", CommitID: "gen-consumer"}},
-	}
-	evidence := tfstatecloud.CrossStackEvidence{RemoteStateReads: []tfstatecloud.RemoteStateReadEvidence{{
-		StateScopeID: "state-scope-consumer",
-		Address:      "data.terraform_remote_state.stack_a",
-	}}}
-	if err := store.enrichRemoteStateFromHCLAndStateKeys(context.Background(),
-		map[string]tfstatebackend.BackendLocatorKey{"state-scope-consumer": scopeKey}, resolutions, nil, &evidence); err != nil {
-		t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
-	}
-	got := evidence.RemoteStateReads[0]
-	if got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa" {
-		t.Fatalf("exact-bucket fallback read = %#v, want live QA snapshot owner tb-repo-net-qa", got)
-	}
+	t.Run("unredacted_qa_consumer_reading_prod_bucket", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name   string
+			owners [][]any
+		}{
+			{
+				name: "competing_qa_and_prod_owners",
+				owners: [][]any{
+					backendRow("repo-net-qa", "${var.aws_profile}-terraform-state", false),
+					backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false),
+				},
+			},
+			{
+				name: "sole_prod_owner",
+				owners: [][]any{
+					backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false),
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+					// State-key fallback canonical scan + (empty) var inputs.
+					// Notably no loadStateScopeContexts query is issued because
+					// BucketExact is true.
+					{rows: tc.owners},
+					{rows: nil},
+				}}
+				store := CrossStackStore{
+					DB:              db,
+					BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+				}
+				reads := []tfstatecloud.RemoteStateReadEvidence{{
+					StateScopeID: "state-scope-consumer-qa",
+					Address:      "data.terraform_remote_state.stack_a",
+				}}
+				reqs := map[int]tfstatebackend.StateKeyRequest{
+					0: {
+						Key:            tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+						Bucket:         "acme-prod-terraform-state",
+						BucketExact:    true,
+						ConsumerRepoID: "repo-consumer-qa",
+					},
+				}
+				// Even with a cached QA consumer snapshot context, the exact
+				// target bucket ("acme-prod-terraform-state") must win.
+				cached := map[string]stateSnapshotScopeContext{
+					"state-scope-consumer-qa": {
+						bucket:      "acme-qa-terraform-state",
+						environment: "qa",
+					},
+				}
+				if err := store.applyRemoteStateKeyFallback(context.Background(), reqs, cached, reads); err != nil {
+					t.Fatalf("applyRemoteStateKeyFallback() error = %v", err)
+				}
+				if got := reads[0]; got.Ambiguous || got.TargetBackendUID != "tb-repo-net-prod" {
+					t.Fatalf("exact-bucket unredacted read = %#v, want tb-repo-net-prod", got)
+				}
+				if len(db.queries) != 2 {
+					t.Fatalf("expected 2 DB queries (canonical + var inputs, no scope-context load), got %d", len(db.queries))
+				}
+			})
+		}
+	})
+
+	t.Run("literal_hcl_prod_bucket_not_overridden_by_qa_consumer_snapshot", func(t *testing.T) {
+		t.Parallel()
+		exactProdHCL := `[{"name":"terraform_remote_state.stack_a","data_type":"terraform_remote_state","data_name":"stack_a","backend":"s3",` +
+			`"remote_state_config":{"bucket":"acme-prod-terraform-state","key":"stack-a/terraform.tfstate"},` +
+			`"remote_state_locator":{"bucket":"acme-prod-terraform-state","bucket_is_literal":true,"key":"stack-a/terraform.tfstate","key_is_literal":true},` +
+			`"path":"envs/qa/main.tf","line_number":10}]`
+		owners := [][]any{
+			backendRow("repo-net-qa", "${var.aws_profile}-terraform-state", false),
+			backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false),
+		}
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			// 1. HCL terraform_data_sources for the consumer commit.
+			{rows: [][]any{{[]byte(exactProdHCL)}}},
+			// 2. Exact-locator canonical scan (owners have unresolved buckets).
+			{rows: owners},
+			{rows: nil},
+			// 3. State-key fallback canonical scan + (empty) var inputs (no
+			// scope-context query issued for BucketExact).
+			{rows: owners},
+			{rows: nil},
+		}}
+		store := CrossStackStore{
+			DB:              db,
+			DriftLoader:     PostgresDriftEvidenceLoader{DB: db},
+			BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+		}
+		scopeKey := tfstatebackend.BackendLocatorKey{BackendKind: "s3", LocatorHash: "consumer-hash"}
+		resolutions := map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution{
+			scopeKey: {Anchor: tfstatebackend.CommitAnchor{RepoID: "repo-consumer-qa", ScopeID: "repository:repo-consumer-qa", CommitID: "gen-consumer"}},
+		}
+		evidence := tfstatecloud.CrossStackEvidence{RemoteStateReads: []tfstatecloud.RemoteStateReadEvidence{{
+			StateScopeID: "state-scope-consumer-qa",
+			Address:      "data.terraform_remote_state.stack_a",
+		}}}
+		if err := store.enrichRemoteStateFromHCLAndStateKeys(context.Background(),
+			map[string]tfstatebackend.BackendLocatorKey{"state-scope-consumer-qa": scopeKey}, resolutions, nil, &evidence); err != nil {
+			t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
+		}
+		if got := evidence.RemoteStateReads[0]; got.Ambiguous || got.TargetBackendUID != "tb-repo-net-prod" {
+			t.Fatalf("literal-prod HCL read = %#v, want tb-repo-net-prod", got)
+		}
+	})
+
+	t.Run("partial_scope_context_does_not_overwrite_prepopulated_reader_bucket_or_account", func(t *testing.T) {
+		t.Parallel()
+		t.Run("preserves_reader_bucket_when_scope_bucket_empty", func(t *testing.T) {
+			t.Parallel()
+			owners := [][]any{
+				backendRow("repo-net-qa-blue", "acme-qa-blue-terraform-state", true),
+				backendRow("repo-net-qa-green", "acme-qa-green-terraform-state", true),
+			}
+			db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: owners}}}
+			store := CrossStackStore{
+				DB:              db,
+				BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+			}
+			reads := []tfstatecloud.RemoteStateReadEvidence{{
+				StateScopeID: "state-scope-qa-blue",
+				Address:      "data.terraform_remote_state.stack_a",
+			}}
+			reqs := map[int]tfstatebackend.StateKeyRequest{
+				0: {
+					Key:            tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+					BucketExact:    false,
+					ConsumerRepoID: "repo-consumer-qa",
+					ReaderBucket:   "acme-qa-blue-terraform-state",
+				},
+			}
+			cached := map[string]stateSnapshotScopeContext{
+				"state-scope-qa-blue": {bucket: "", account: "", environment: "qa"},
+			}
+			if err := store.applyRemoteStateKeyFallback(context.Background(), reqs, cached, reads); err != nil {
+				t.Fatalf("applyRemoteStateKeyFallback() error = %v", err)
+			}
+			if got := reads[0]; got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa-blue" {
+				t.Fatalf("read with pre-populated ReaderBucket = %#v, want tb-repo-net-qa-blue", got)
+			}
+		})
+		t.Run("preserves_reader_account_when_scope_account_empty", func(t *testing.T) {
+			t.Parallel()
+			owners := [][]any{
+				backendRow("repo-net-qa-a", "111122223333-qa-terraform-state", true),
+				backendRow("repo-net-qa-b", "222233334444-qa-terraform-state", true),
+			}
+			db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: owners}}}
+			store := CrossStackStore{
+				DB:              db,
+				BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+			}
+			reads := []tfstatecloud.RemoteStateReadEvidence{{
+				StateScopeID: "state-scope-qa-a",
+				Address:      "data.terraform_remote_state.stack_a",
+			}}
+			reqs := map[int]tfstatebackend.StateKeyRequest{
+				0: {
+					Key:               tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+					BucketExact:       false,
+					ConsumerRepoID:    "repo-consumer-qa",
+					ReaderAccount:     "111122223333",
+					ReaderEnvironment: "qa",
+				},
+			}
+			cached := map[string]stateSnapshotScopeContext{
+				"state-scope-qa-a": {bucket: "acme-qa-terraform-state", account: "", environment: "qa"},
+			}
+			if err := store.applyRemoteStateKeyFallback(context.Background(), reqs, cached, reads); err != nil {
+				t.Fatalf("applyRemoteStateKeyFallback() error = %v", err)
+			}
+			if got := reads[0]; got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa-a" {
+				t.Fatalf("read with pre-populated ReaderAccount = %#v, want tb-repo-net-qa-a", got)
+			}
+		})
+	})
 }

@@ -575,8 +575,16 @@ func BenchmarkResolveStateKeyOwnersMultiStack(b *testing.B) {
 	}
 	resolver := NewResolver(&stubStateKeyQuery{owners: owners})
 	ctx := context.Background()
-	if got, err := resolver.ResolveStateKeyOwners(ctx, reqs); err != nil || len(got) != stacks {
+	got, err := resolver.ResolveStateKeyOwners(ctx, reqs)
+	if err != nil || len(got) != stacks {
 		b.Fatalf("warmup ResolveStateKeyOwners() = (%d, %v), want (%d, nil)", len(got), err, stacks)
+	}
+	for i, req := range reqs {
+		res := got[req]
+		wantUID := fmt.Sprintf("tb-%03d-qa", i)
+		if res.Err != nil || res.Anchor.BackendUID != wantUID {
+			b.Fatalf("warmup stack %d = %+v, want BackendUID=%q err=nil", i, res, wantUID)
+		}
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
