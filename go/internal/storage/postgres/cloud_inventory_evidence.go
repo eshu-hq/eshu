@@ -12,9 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
+	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"

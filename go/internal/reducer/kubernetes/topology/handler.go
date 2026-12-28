@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
@@ -30,7 +31,7 @@ import (
 // before DomainKubernetesWorkloadMaterialization committed the generation's
 // KubernetesWorkload nodes. The reducer queue treats it as a non-counting
 // retry class, so a readiness miss never spends the retry budget.
-const NodesNotReadyFailureClass = "kubernetes_topology_nodes_not_ready"
+const NodesNotReadyFailureClass = readiness.KubernetesTopologyNodesNotReadyFailureClass
 
 // DomainDefinition returns the additive definition for live Kubernetes
 // topology projection. It is additive because the handler needs an explicitly

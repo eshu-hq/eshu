@@ -180,7 +180,7 @@ func loadFactwriteImporters(t *testing.T, overlay map[string][]byte) []*packages
 // FactKind field (Row, VersionedRow).
 func factwriteRowType(t types.Type) bool {
 	named, ok := types.Unalias(t).(*types.Named)
-	if !ok || named.Obj().Pkg() == nil || !strings.HasSuffix(named.Obj().Pkg().Path(), "/reducer/factwrite") {
+	if !ok || named.Obj().Pkg() == nil || !strings.HasSuffix(named.Obj().Pkg().Path(), "/reducer/factwrite") && !strings.HasSuffix(named.Obj().Pkg().Path(), "/contract/fact/write") {
 		return false
 	}
 	st, ok := named.Underlying().(*types.Struct)

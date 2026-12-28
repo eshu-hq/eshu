@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -254,7 +255,7 @@ func (s3ExternalPrincipalGrantNodesNotReadyError) Retryable() bool { return true
 // succeeded-only reopen path would never reopen. Declaring the constant is not
 // what enrolls it -- see that list's doc comment, and the go/ast completeness
 // test that now checks every readiness class is registered.
-const S3ExternalPrincipalGrantNodesNotReadyFailureClass = "s3_external_principal_grant_nodes_not_ready"
+const S3ExternalPrincipalGrantNodesNotReadyFailureClass = readiness.S3ExternalPrincipalGrantNodesNotReadyFailureClass
 
 func (s3ExternalPrincipalGrantNodesNotReadyError) FailureClass() string {
 	return S3ExternalPrincipalGrantNodesNotReadyFailureClass

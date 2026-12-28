@@ -4,39 +4,8 @@
 package cloudinventory
 
 import (
-	"context"
-
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 )
-
-// CloudTagEvidenceRecord is one tag-evidence source fact (e.g.
-// azure_tag_observation) projected into the fields the shared admission path
-// needs to attach its fingerprints to a canonical CloudResource identity.
-// RawIdentity is the provider raw identity (the tag subject) that resolves into
-// the same cloud_resource_uid as the resource it describes.
-type CloudTagEvidenceRecord struct {
-	// Provider is the source provider token (aws, gcp, azure, ...).
-	Provider string
-	// RawIdentity is the tag subject's provider raw identity, resolved to a uid.
-	RawIdentity string
-	// TagValueFingerprints maps tag key -> keyed value fingerprint marker. Tag
-	// value text is never present; the collector already fingerprinted it.
-	TagValueFingerprints map[string]string
-}
-
-// CloudTagEvidenceLoader loads tag-evidence source facts for one scope
-// generation. Implementations must bound the load to the supplied scope and
-// generation so stale generations cannot leak tag evidence into a newer
-// admission.
-type CloudTagEvidenceLoader interface {
-	// LoadCloudTagEvidence returns the tag-evidence records in scope for the
-	// generation.
-	LoadCloudTagEvidence(
-		ctx context.Context,
-		scopeID string,
-		generationID string,
-	) ([]CloudTagEvidenceRecord, error)
-}
 
 // attachCloudTagEvidence merges tag-evidence fingerprints onto the admitted
 // resource that shares each record's cloud_resource_uid. Tag evidence is never

@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
+	freshness "github.com/eshu-hq/eshu/go/internal/contract/freshness/aws"
 )
 
 // AWSFreshnessStore persists AWS event-driven refresh triggers for later

@@ -4,16 +4,23 @@
 package testfixtures
 
 import (
+	"os"
 	"testing"
-
-	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // DSNForDeferredPartitionMemoProof is the disposable proof DSN, or a skip.
 // It merges the identical dsnForDeferredPartitionMemoProof twins from
 // ingestion_backfill_partition_memo_proof_helpers_test.go and
-// activation/fixtures_test.go (#7648).
+// activation/fixtures_test.go (#7648). The environment lookup is inlined
+// here so this storage package carries no testutil production import.
 func DSNForDeferredPartitionMemoProof(t *testing.T) string {
 	t.Helper()
-	return postgresproof.DeferredPartitionProofDSN(t)
+	if dsn := os.Getenv("ESHU_DEFERRED_PARTITION_PROOF_DSN"); dsn != "" {
+		return dsn
+	}
+	if dsn := os.Getenv("ESHU_LATEST_GENERATION_PROOF_DSN"); dsn != "" {
+		return dsn
+	}
+	t.Skip("set ESHU_DEFERRED_PARTITION_PROOF_DSN (or ESHU_LATEST_GENERATION_PROOF_DSN) to run the deferred backfill partition-memo Postgres proof")
+	return ""
 }

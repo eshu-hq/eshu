@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -323,6 +324,15 @@ func returnedStringLiteral(fn *ast.FuncDecl) (string, string) {
 		if !isSpec || len(spec.Values) != 1 {
 			return "", result.Name
 		}
+		if sel, isSelector := spec.Values[0].(*ast.SelectorExpr); isSelector {
+			// The class constants moved to the Layer 0 contract/readiness
+			// package; the reducer declaration re-exports them, so resolve
+			// the selector against that package's literals.
+			if value, found := readinessStringConst(sel.Sel.Name); found {
+				return value, ""
+			}
+			return "", result.Name
+		}
 		lit, isLit := spec.Values[0].(*ast.BasicLit)
 		if !isLit || lit.Kind != token.STRING {
 			return "", result.Name
@@ -335,4 +345,58 @@ func returnedStringLiteral(fn *ast.FuncDecl) (string, string) {
 	default:
 		return "", ""
 	}
+}
+
+var readinessConstValuesOnce sync.Once
+var readinessConstValues map[string]string
+
+// readinessStringConst resolves a constant name in
+// go/internal/contract/readiness to its string literal, parsed once from
+// that package's non-test sources.
+func readinessStringConst(name string) (string, bool) {
+	readinessConstValuesOnce.Do(func() {
+		readinessConstValues = map[string]string{}
+		dir := filepath.Join("..", "..", "contract", "readiness")
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
+		fset := token.NewFileSet()
+		for _, entry := range entries {
+			fileName := entry.Name()
+			if entry.IsDir() || !strings.HasSuffix(fileName, ".go") || strings.HasSuffix(fileName, "_test.go") {
+				continue
+			}
+			parsed, parseErr := parser.ParseFile(fset, filepath.Join(dir, fileName), nil, 0)
+			if parseErr != nil {
+				continue
+			}
+			for _, decl := range parsed.Decls {
+				gen, isGen := decl.(*ast.GenDecl)
+				if !isGen || gen.Tok != token.CONST {
+					continue
+				}
+				for _, spec := range gen.Specs {
+					valueSpec, isValueSpec := spec.(*ast.ValueSpec)
+					if !isValueSpec {
+						continue
+					}
+					for i, valueName := range valueSpec.Names {
+						if i >= len(valueSpec.Values) {
+							continue
+						}
+						lit, isLit := valueSpec.Values[i].(*ast.BasicLit)
+						if !isLit || lit.Kind != token.STRING {
+							continue
+						}
+						if unquoted, err := strconv.Unquote(lit.Value); err == nil {
+							readinessConstValues[valueName.Name] = unquoted
+						}
+					}
+				}
+			}
+		}
+	})
+	value, found := readinessConstValues[name]
+	return value, found
 }

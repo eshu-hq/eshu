@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -38,7 +38,7 @@ type EvidenceStore interface {
 // own graph-projection phase store. *postgres.GraphProjectionPhaseStateStore
 // satisfies it.
 type PhaseStore interface {
-	PublishGraphProjectionPhases(ctx context.Context, rows []gpphase.PhaseState) error
+	PublishGraphProjectionPhases(ctx context.Context, rows []phasecontract.PhaseState) error
 }
 
 // PostCommitHook is an optional PhaseStore extension (#11624): a store that
@@ -88,7 +88,7 @@ type Store struct {
 	// reopens a waiter that parked inside the publisher's open window. It
 	// returns nothing: a failure is the root's to log and meter, because
 	// the publication already committed.
-	WakePhaseWaitsAfterCommit func(ctx context.Context, rows []gpphase.PhaseState)
+	WakePhaseWaitsAfterCommit func(ctx context.Context, rows []phasecontract.PhaseState)
 	// RecordReopenOwed, when set, durably records that partitions owe a
 	// maintenance reopen replay (#11728 F2). The whole pass calls it on the
 	// autocommit DB handle before the fan-in publishes any memo row, with

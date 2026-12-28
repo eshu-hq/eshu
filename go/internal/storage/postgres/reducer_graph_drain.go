@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -162,8 +162,8 @@ const excludedCanonicalCodeScopeKind = string(scope.KindRepositoryRef)
 // the workflow collector contracts rather than kept by hand.
 var canonicalCodeCollectorKinds = func() []string {
 	kinds := workflow.CollectorKindsRequiringPhase(
-		gpphase.KeyspaceCodeEntitiesUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		phasecontract.KeyspaceCodeEntitiesUID,
+		phasecontract.PhaseCanonicalNodesCommitted,
 	)
 	out := make([]string, 0, len(kinds))
 	for _, kind := range kinds {
@@ -175,8 +175,8 @@ var canonicalCodeCollectorKinds = func() []string {
 // canonicalCodeQuiescenceArgs returns the shared $1..$4 arguments.
 func canonicalCodeQuiescenceArgs() []any {
 	return []any{
-		string(gpphase.KeyspaceCodeEntitiesUID),
-		string(gpphase.PhaseCanonicalNodesCommitted),
+		string(phasecontract.KeyspaceCodeEntitiesUID),
+		string(phasecontract.PhaseCanonicalNodesCommitted),
 		canonicalCodeCollectorKinds,
 		excludedCanonicalCodeScopeKind,
 	}

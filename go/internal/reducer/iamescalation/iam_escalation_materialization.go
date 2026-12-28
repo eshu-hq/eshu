@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -334,7 +335,7 @@ func (iamEscalationNotReadyError) Retryable() bool { return true }
 // succeeded-only reopen path would never reopen. Declaring the constant is not
 // what enrolls it -- see that list's doc comment, and the go/ast completeness
 // test that now checks every readiness class is registered.
-const IAMEscalationNodesNotReadyFailureClass = "iam_escalation_nodes_not_ready"
+const IAMEscalationNodesNotReadyFailureClass = readiness.IAMEscalationNodesNotReadyFailureClass
 
 func (iamEscalationNotReadyError) FailureClass() string {
 	return IAMEscalationNodesNotReadyFailureClass

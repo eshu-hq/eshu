@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
-	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
+	"github.com/eshu-hq/eshu/go/internal/contract/code/value"
 )
 
 const listPendingValueFlowProgramInputsSQL = `

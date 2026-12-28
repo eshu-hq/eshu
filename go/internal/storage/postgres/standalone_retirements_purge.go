@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/retirement"
+	"github.com/eshu-hq/eshu/go/internal/contract/retirement"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 )

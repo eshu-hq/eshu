@@ -5,25 +5,6 @@ package group
 
 import contractadvisory "github.com/eshu-hq/eshu/go/internal/contract/model/advisory"
 
-// EntityKeyPrefix prefixes the entity keys that name advisory groups. The
-// projection handler derives group ids from these keys with
-// GroupIDFromEntityKey; the graph writer never sees the prefixed form.
-const EntityKeyPrefix = contractadvisory.EntityKeyPrefix
-
-// EntityKey returns the entity key naming groupID on a projection intent. It
-// delegates to contract/model/advisory, the single implementation.
-func EntityKey(groupID string) string {
-	return contractadvisory.EntityKey(groupID)
-}
-
-// GroupIDFromEntityKey strips EntityKeyPrefix from key and reports whether
-// the prefix was present. The empty remainder is rejected: a bare prefix
-// names no group. It delegates to contract/model/advisory, the single
-// implementation.
-func GroupIDFromEntityKey(key string) (string, bool) {
-	return contractadvisory.GroupIDFromEntityKey(key)
-}
-
 // Edge is one advisory-group membership: the repository and package the
 // advisory covers, with the package ecosystem and PURL the edge stamps.
 // RepositoryID is the canonical repository id (for example
@@ -44,9 +25,3 @@ type Group = contractadvisory.Group
 // no-change reconcile reports zeros; a statement the executor did not report
 // counters for contributes nothing.
 type WriteStats = contractadvisory.WriteStats
-
-// WinnerRow is one grouped advisory row the projection handler reconciles:
-// the winning (repository, package, advisory) triple plus every member of
-// the group it won. Members holds the full membership, including the
-// winner itself.
-type WinnerRow = contractadvisory.WinnerRow

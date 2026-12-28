@@ -14,6 +14,27 @@ leaf peers (`scope`, `invariant`, `graph/edgetype`).
 
 | Package | Role |
 | --- | --- |
+| `advisory` | Advisory-group winner DTOs, winners reader port, and watermark failure classes |
+| `cloud/inventory` | Cloud inventory and evidence records with loader ports |
+| `code/divergence` | Code-drift candidate DTOs and per-entity budgets |
+| `code/intel` | Code-reachability projection and code-root verdict DTOs |
+| `code/value` | Interprocedural program-assembly DTOs (`ProgramInput`, `CallEdge`) |
+| `code/value/affected` | Value-flow refresh signal key and emit gate |
+| `code/value/cleanup` | Current-generation vocabulary for stale value-flow cleanup |
+| `cross/plane` | Crossplane composition target key and store port |
+| `fact/decode` | Quarantined-fact DTOs and writer port |
+| `fact/write` | Fact-write execer port, batch bound, dedupe helper, and versioned rows |
+| `freshness/aws` | AWS freshness trigger types and service-kind vocabulary |
+| `freshness/gcp` | GCP freshness trigger types and parent-scope-kind enum |
+| `maint/accepted` | Relationship-generation lookup func types |
+| `maint/backstop` | Relationship-backstop DTOs, store ports, and bounds |
+| `maint/obligation` | Activation-obligation DTOs, ports, defaults, and hold errors |
+| `maint/producer` | Producer-activation DTOs, store port, and sentinels |
+| `maint/request` | Scan/reindex request DTOs and the status request store port |
+| `phase` | Graph-projection phase/keyspace vocabulary and publisher port |
+| `readiness` | Readiness-gate failure classes and producer-state DTOs |
+| `retirement` | Repository/standalone retirement table census |
+| `scanner` | Go-module reachability DTOs and stale-evidence fence types |
 | `actions/ref` | GitHub Actions workflow and action reference parsing and pinning checks |
 | `canonical` | Canonical graph materialization rows and index-key bounds for Wave 1B inversion |
 | `clock` | Injectable `Clock` seam (`System`, `NowFunc`, `Simulated`) for deterministic replay |

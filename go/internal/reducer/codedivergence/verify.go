@@ -3,30 +3,20 @@
 
 package codedivergence
 
+import divergencecontract "github.com/eshu-hq/eshu/go/internal/contract/code/divergence"
+
+// MaxCandidatesPerEntity aliases the Layer 0 budget.
+const MaxCandidatesPerEntity = divergencecontract.MaxCandidatesPerEntity
+
+// MaxBandBucketSize aliases the Layer 0 cap.
+const MaxBandBucketSize = divergencecontract.MaxBandBucketSize
+
 // DriftedSimilarityThreshold is the ship threshold for drifted findings
 // from the #6834 theory proof (§5): Jaccard ≥ 0.7 over renamed 5-shingles
 // measured ≥98% precision on 500 hand-labelled pairs. Pairs in 0.5–0.7 stay
 // available ranked, never finding-grade. Do not change without re-running
 // the precision study and updating the evidence doc.
 const DriftedSimilarityThreshold = 0.7
-
-// MaxCandidatesPerEntity is the per-entity verification budget from the
-// #6834 theory proof (§6): each entity verifies at most K partners, ordered
-// by shared-band count desc. K = 200 preserves 100% of measured ship-band
-// recall with work bounded per entity regardless of mega-row size (this
-// replaces the disproven row-cap-50). Entities that exhaust the budget are
-// counted in telemetry, never silently dropped.
-const MaxCandidatesPerEntity = 200
-
-// MaxBandBucketSize caps the band buckets the nomination joins: a
-// (band_no, band_hash) bucket with more members than the per-entity
-// budget nominates no pairs (#7228). A bucket that big hands every
-// member more same-bucket partners than the budget verifies, so it is
-// non-discriminating by the query's own semantics (an LSH stop band),
-// and joining it is quadratic in the bucket size. Buckets at or under
-// the cap nominate exactly as before. Skipped buckets are counted in
-// telemetry, never silently dropped.
-const MaxBandBucketSize = MaxCandidatesPerEntity
 
 // Jaccard returns the exact Jaccard similarity |A∩B|/|A∪B| over two shingle
 // identity sets. It is order-independent (map intersection, not merge-join)

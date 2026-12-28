@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	factdecode "github.com/eshu-hq/eshu/go/internal/contract/fact/decode"
 )
 
 const (

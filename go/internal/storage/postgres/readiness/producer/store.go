@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -133,7 +133,7 @@ func (s Store) RuntimeProducerStates(
 	ctx context.Context,
 	repoIDs []string,
 	producerDomains []reducercontract.Domain,
-) (map[string]servicecatalog.RuntimeProducerState, error) {
+) (map[string]readiness.RuntimeProducerState, error) {
 	if len(repoIDs) == 0 || len(producerDomains) == 0 {
 		return nil, nil
 	}
@@ -166,7 +166,7 @@ func (s Store) RuntimeProducerStates(
 		repoKeys = append(repoKeys, repoByScope[scopeID])
 	}
 	sharedDomains := make([]string, 0, 1)
-	for _, domain := range servicecatalog.RuntimeSharedIntentProducerDomains() {
+	for _, domain := range readiness.RuntimeSharedIntentProducerDomainNames() {
 		sharedDomains = append(sharedDomains, string(domain))
 	}
 	rows, err := s.DB.QueryContext(ctx, RuntimeProducerAndRunsOnStatesQuery, scopeIDs, domains, repoKeys, sharedDomains)
@@ -174,7 +174,7 @@ func (s Store) RuntimeProducerStates(
 		return nil, fmt.Errorf("query runtime producer states: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	states := make(map[string]servicecatalog.RuntimeProducerState, len(scopeIDs))
+	states := make(map[string]readiness.RuntimeProducerState, len(scopeIDs))
 	for rows.Next() {
 		var kind, key string
 		var pending, retrying, claimed, running, total int

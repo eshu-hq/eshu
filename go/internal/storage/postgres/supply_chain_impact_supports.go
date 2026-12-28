@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
+	factwrite "github.com/eshu-hq/eshu/go/internal/contract/fact/write"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"

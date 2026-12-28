@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -106,7 +107,7 @@ type CrossScopeTargetLoader interface {
 // governs when a late edge is added, never whether ready edges are written.
 // Enrolled in nonCountingReducerRetryFailureClasses, and bounded by the
 // readiness-wait ledger's first-defer anchor (crossscope.DecideWait).
-const IAMCanPerformTargetNotReadyFailureClass = "iam_can_perform_target_not_ready"
+const IAMCanPerformTargetNotReadyFailureClass = readiness.IAMCanPerformTargetNotReadyFailureClass
 
 // iamCanPerformTargetNotReadyError re-offers the intent, after its ready edges
 // committed, until its missing cross-scope targets are ready or settle.

@@ -6,6 +6,7 @@ package secgroup
 import (
 	"fmt"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 )
 
@@ -39,7 +40,7 @@ func (securityGroupReachabilityNotReadyError) Retryable() bool { return true }
 // succeeded-only reopen path would never reopen. Declaring the constant is not
 // what enrolls it -- see that list's doc comment, and the go/ast completeness
 // test that now checks every readiness class is registered.
-const SecurityGroupReachabilityNodesNotReadyFailureClass = "security_group_reachability_nodes_not_ready"
+const SecurityGroupReachabilityNodesNotReadyFailureClass = readiness.SecurityGroupReachabilityNodesNotReadyFailureClass
 
 func (securityGroupReachabilityNotReadyError) FailureClass() string {
 	return SecurityGroupReachabilityNodesNotReadyFailureClass

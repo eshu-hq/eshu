@@ -131,7 +131,7 @@ func NormalizePubSubPush(payload []byte) (Trigger, error) {
 	if err := trigger.Validate(); err != nil {
 		return Trigger{}, err
 	}
-	return trigger.normalized(), nil
+	return trigger.Normalized(), nil
 }
 
 // parentScopeFromAncestors derives the parent scope kind and id from a CAI

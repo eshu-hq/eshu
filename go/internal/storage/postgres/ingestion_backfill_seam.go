@@ -10,7 +10,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
+	"github.com/eshu-hq/eshu/go/internal/contract/maint/obligation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -23,8 +23,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/carry"
@@ -73,7 +73,7 @@ func (s IngestionStore) backfillStore() backfill.Store {
 			store.Instruments = s.Instruments
 			return store
 		},
-		WakePhaseWaitsAfterCommit: func(ctx context.Context, rows []gpphase.PhaseState) {
+		WakePhaseWaitsAfterCommit: func(ctx context.Context, rows []phasecontract.PhaseState) {
 			WakePhaseWaitsAfterCommit(ctx, s.database, s.Instruments, rows)
 		},
 	}

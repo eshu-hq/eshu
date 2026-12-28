@@ -13,7 +13,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -30,13 +30,13 @@ func backwardEvidencePhaseCommitted(
 	database db.ExecQueryer,
 	partition backfill.ScopeGenerationPartition,
 ) (bool, error) {
-	ready, found, err := NewGraphProjectionPhaseStateStore(database).Lookup(ctx, gpphase.PhaseKey{
+	ready, found, err := NewGraphProjectionPhaseStateStore(database).Lookup(ctx, phasecontract.PhaseKey{
 		ScopeID:          partition.ScopeID,
 		AcceptanceUnitID: partition.ScopeID,
 		SourceRunID:      partition.GenerationID,
 		GenerationID:     partition.GenerationID,
-		Keyspace:         gpphase.KeyspaceCrossRepoEvidence,
-	}, gpphase.PhaseBackwardEvidenceCommitted)
+		Keyspace:         phasecontract.KeyspaceCrossRepoEvidence,
+	}, phasecontract.PhaseBackwardEvidenceCommitted)
 	if err != nil {
 		return false, fmt.Errorf("read backward evidence phase for %q/%q: %w", partition.ScopeID, partition.GenerationID, err)
 	}

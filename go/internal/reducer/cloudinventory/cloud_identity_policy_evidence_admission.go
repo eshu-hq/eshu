@@ -4,7 +4,6 @@
 package cloudinventory
 
 import (
-	"context"
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
@@ -13,33 +12,6 @@ import (
 // maxCloudIdentityPolicyEvidencePerResource caps the bounded identity-policy
 // evidence carried on one canonical CloudResource read-model row.
 const maxCloudIdentityPolicyEvidencePerResource = 25
-
-// CloudIdentityPolicyEvidenceRecord is one provider identity-policy source fact
-// projected into the fields the shared admission path needs to attach it to a
-// canonical CloudResource identity. RawIdentity is the provider resource
-// identity; principal, client, object, and tenant values are keyed
-// fingerprints, never raw GUIDs.
-type CloudIdentityPolicyEvidenceRecord struct {
-	// Provider is the source provider token.
-	Provider string
-	// RawIdentity is the provider raw identity that owns the policy evidence.
-	RawIdentity string
-	// EvidenceKey is a stable source-fact key used for deterministic ordering
-	// and deduplication. It must not contain raw principal values.
-	EvidenceKey string
-	// IdentityType is the bounded identity or assignment type.
-	IdentityType string
-	// RoleClass is a bounded role/action class when present.
-	RoleClass string
-	// PrincipalFingerprint is the keyed principal marker.
-	PrincipalFingerprint string
-	// ClientFingerprint is the keyed client marker.
-	ClientFingerprint string
-	// ObjectFingerprint is the keyed object marker.
-	ObjectFingerprint string
-	// TenantFingerprint is the keyed tenant marker.
-	TenantFingerprint string
-}
 
 // CloudIdentityPolicyEvidence is the bounded identity-policy evidence persisted
 // on an admitted CloudResource read-model row.
@@ -58,20 +30,6 @@ type CloudIdentityPolicyEvidence struct {
 	ObjectFingerprint string
 	// TenantFingerprint is the keyed tenant marker.
 	TenantFingerprint string
-}
-
-// CloudIdentityPolicyEvidenceLoader loads identity-policy source facts for one
-// scope generation. Implementations must bound the load to the supplied scope
-// and generation so stale generations cannot leak policy evidence into a newer
-// admission.
-type CloudIdentityPolicyEvidenceLoader interface {
-	// LoadCloudIdentityPolicyEvidence returns identity-policy evidence records in
-	// scope for the generation.
-	LoadCloudIdentityPolicyEvidence(
-		ctx context.Context,
-		scopeID string,
-		generationID string,
-	) ([]CloudIdentityPolicyEvidenceRecord, error)
 }
 
 // attachCloudIdentityPolicyEvidence merges identity-policy evidence onto the

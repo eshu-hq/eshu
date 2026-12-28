@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/cleanup"
+	"github.com/eshu-hq/eshu/go/internal/contract/code/value/cleanup"
 )
 
 const listCurrentCodeValueFlowGenerationsQuery = `

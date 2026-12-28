@@ -10,68 +10,6 @@ import (
 	rubycontroller "github.com/eshu-hq/eshu/go/internal/reducer/codeintel/ruby"
 )
 
-const (
-	// ReasonRouteUnreachable marks a #5494 downgrade: the root's ancestry is a
-	// genuine, confirmed Rails controller (rubycontroller.Decide kept it), the
-	// repo's Rails route facts contain no matching handler for this action, and
-	// the repo has zero detected unmodeled/unresolved route registrations
-	// anywhere (RubyRailsRouteFacts.HasUnmodeledRoutes is false) -- every route
-	// registration the parser observed in every routes.draw block resolved
-	// into an exact entry. This is the ONLY route-based downgrade reason;
-	// every other route outcome keeps.
-	ReasonRouteUnreachable = "route_unreachable"
-
-	// RouteEvidenceNoData: the repo shows no observed Rails route evidence at
-	// all (no routes.rb was parsed, or it registered zero routes and zero
-	// dynamic-route calls). Inconclusive -- the reducer proved nothing about
-	// routing, so the action stays exactly as #5376 ancestry left it.
-	RouteEvidenceNoData = "no_route_data"
-	// RouteEvidenceAmbiguous: the repo's routes.rb contains at least one
-	// route registration the parser cannot resolve into an exact
-	// "controller#action" (a resources/resource DSL macro, or an explicit
-	// `to:` target such as a namespaced "admin/posts#show"). The exact
-	// route_entries surface for this repo cannot be proven complete, so
-	// EVERY controller action in the repo keeps -- the false-negative-safer
-	// bias #5494 requires.
-	RouteEvidenceAmbiguous = "unmodeled_routes_present"
-	// RouteEvidenceRouted: an exact route_entries handler matches this action.
-	RouteEvidenceRouted = "routed"
-	// RouteEvidenceUnrouted: the repo's route surface is exact-only (no
-	// unmodeled routes anywhere) and proves no route reaches this action --
-	// the #5494 positive dead-route signal.
-	RouteEvidenceUnrouted = "route_unreachable"
-)
-
-// RubyRailsRouteFacts is the repo-wide Rails route-fact snapshot #5494 loads
-// alongside RubyClasses so BuildCodeRootVerdicts can join an ancestry-confirmed
-// controller action against real route evidence instead of granting every
-// structurally-valid action unconditional root status.
-type RubyRailsRouteFacts struct {
-	// RoutedHandlers is the set of exact "ClassName.action" handler strings
-	// this repo's routes.rb registered via a literal, fully-resolved
-	// `to: "controller#action"` Rails route -- the same handler shape the
-	// Ruby parser's framework_routes.go and the HANDLES_ROUTE materialization
-	// pipeline both use (rubyControllerClassName(controller) + "." + action).
-	// A root matching one of these has positive route evidence.
-	RoutedHandlers map[string]struct{}
-	// HasUnmodeledRoutes is true when ANY route registration the parser
-	// cannot resolve exactly -- a resources/resource DSL macro, or an
-	// explicit `to:` target that did not parse into a clean unqualified
-	// controller#action -- was observed anywhere in the repo's routes
-	// configuration (parser signal: framework_semantics.rails.has_unmodeled_routes,
-	// see internal/parser/ruby/framework_routes.go). Its PRESENCE disables the
-	// #5494 downgrade repo-wide: RoutedHandlers cannot be proven complete
-	// when it is true.
-	HasUnmodeledRoutes bool
-	// HasAnyRouteEvidence is true when this repo's routes.rb was observed and
-	// parsed successfully: either RoutedHandlers is non-empty or
-	// HasUnmodeledRoutes is true. False means no route data was observed for
-	// this repo at all (routes.rb missing/unparsed, or a non-Rails repo) --
-	// an entirely different, keep-biased outcome from "route data exists and
-	// proves this action unrouted".
-	HasAnyRouteEvidence bool
-}
-
 // routeLivenessOutcome is the #5494 result of evaluating one ancestry-confirmed
 // Rails controller action root against RubyRailsRouteFacts.
 type routeLivenessOutcome struct {

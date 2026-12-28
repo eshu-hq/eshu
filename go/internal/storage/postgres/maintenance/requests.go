@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/runtime"
+	requestcontract "github.com/eshu-hq/eshu/go/internal/contract/maint/request"
 )
 
 const controlSchemaSQL = `
@@ -99,7 +99,7 @@ FROM runtime_ingester_control
 WHERE ingester = $1
 `
 
-// StatusRequestStore implements runtime.StatusRequestStore over Postgres.
+// StatusRequestStore implements requestcontract.StatusRequestStore over Postgres.
 type StatusRequestStore struct {
 	database db.ExecQueryer
 }
@@ -122,29 +122,29 @@ func (s StatusRequestStore) RequestScan(ctx context.Context, ingester string, no
 }
 
 // ClaimScanRequest transitions a pending scan to running.
-func (s StatusRequestStore) ClaimScanRequest(ctx context.Context, ingester string, now time.Time) (runtime.ScanRequest, error) {
+func (s StatusRequestStore) ClaimScanRequest(ctx context.Context, ingester string, now time.Time) (requestcontract.ScanRequest, error) {
 	if s.database == nil {
-		return runtime.ScanRequest{}, fmt.Errorf("status request store database is required")
+		return requestcontract.ScanRequest{}, fmt.Errorf("status request store database is required")
 	}
 	rows, err := s.database.QueryContext(ctx, claimScanQuery, ingester, now.UTC())
 	if err != nil {
-		return runtime.ScanRequest{}, fmt.Errorf("claim scan request: %w", err)
+		return requestcontract.ScanRequest{}, fmt.Errorf("claim scan request: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return runtime.ScanRequest{}, fmt.Errorf("claim scan request: %w", err)
+			return requestcontract.ScanRequest{}, fmt.Errorf("claim scan request: %w", err)
 		}
-		return runtime.ScanRequest{}, fmt.Errorf("no pending scan request for ingester %q", ingester)
+		return requestcontract.ScanRequest{}, fmt.Errorf("no pending scan request for ingester %q", ingester)
 	}
 
-	var req runtime.ScanRequest
+	var req requestcontract.ScanRequest
 	var state string
 	if err := rows.Scan(&req.Ingester, &state, &req.RequestedAt, &req.ClaimedAt); err != nil {
-		return runtime.ScanRequest{}, fmt.Errorf("claim scan request: %w", err)
+		return requestcontract.ScanRequest{}, fmt.Errorf("claim scan request: %w", err)
 	}
-	req.State = runtime.RequestState(state)
+	req.State = requestcontract.RequestState(state)
 	return req, nil
 }
 
@@ -188,58 +188,58 @@ func (s StatusRequestStore) RequestReindex(ctx context.Context, ingester string)
 }
 
 // GetScanState returns the current scan request state for one ingester.
-func (s StatusRequestStore) GetScanState(ctx context.Context, ingester string) (runtime.ScanRequest, error) {
+func (s StatusRequestStore) GetScanState(ctx context.Context, ingester string) (requestcontract.ScanRequest, error) {
 	if s.database == nil {
-		return runtime.ScanRequest{}, fmt.Errorf("status request store database is required")
+		return requestcontract.ScanRequest{}, fmt.Errorf("status request store database is required")
 	}
 	rows, err := s.database.QueryContext(ctx, getScanStateQuery, ingester)
 	if err != nil {
-		return runtime.ScanRequest{}, fmt.Errorf("get scan state: %w", err)
+		return requestcontract.ScanRequest{}, fmt.Errorf("get scan state: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return runtime.ScanRequest{}, fmt.Errorf("get scan state: %w", err)
+			return requestcontract.ScanRequest{}, fmt.Errorf("get scan state: %w", err)
 		}
-		return runtime.ScanRequest{Ingester: ingester, State: runtime.RequestStateIdle}, nil
+		return requestcontract.ScanRequest{Ingester: ingester, State: requestcontract.RequestStateIdle}, nil
 	}
 
-	var req runtime.ScanRequest
+	var req requestcontract.ScanRequest
 	var state string
 	if err := rows.Scan(&req.Ingester, &state, &req.RequestedAt, &req.ClaimedAt, &req.CompletedAt, &req.Error); err != nil {
-		return runtime.ScanRequest{}, fmt.Errorf("get scan state: %w", err)
+		return requestcontract.ScanRequest{}, fmt.Errorf("get scan state: %w", err)
 	}
-	req.State = runtime.RequestState(state)
+	req.State = requestcontract.RequestState(state)
 	return req, nil
 }
 
 // GetReindexState returns the current reindex request state for one ingester.
-func (s StatusRequestStore) GetReindexState(ctx context.Context, ingester string) (runtime.ReindexRequest, error) {
+func (s StatusRequestStore) GetReindexState(ctx context.Context, ingester string) (requestcontract.ReindexRequest, error) {
 	if s.database == nil {
-		return runtime.ReindexRequest{}, fmt.Errorf("status request store database is required")
+		return requestcontract.ReindexRequest{}, fmt.Errorf("status request store database is required")
 	}
 	rows, err := s.database.QueryContext(ctx, getReindexStateQuery, ingester)
 	if err != nil {
-		return runtime.ReindexRequest{}, fmt.Errorf("get reindex state: %w", err)
+		return requestcontract.ReindexRequest{}, fmt.Errorf("get reindex state: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return runtime.ReindexRequest{}, fmt.Errorf("get reindex state: %w", err)
+			return requestcontract.ReindexRequest{}, fmt.Errorf("get reindex state: %w", err)
 		}
-		return runtime.ReindexRequest{Ingester: ingester, State: runtime.RequestStateIdle}, nil
+		return requestcontract.ReindexRequest{Ingester: ingester, State: requestcontract.RequestStateIdle}, nil
 	}
 
-	var req runtime.ReindexRequest
+	var req requestcontract.ReindexRequest
 	var state string
 	if err := rows.Scan(&req.Ingester, &state, &req.RequestedAt, &req.ClaimedAt, &req.CompletedAt, &req.Error); err != nil {
-		return runtime.ReindexRequest{}, fmt.Errorf("get reindex state: %w", err)
+		return requestcontract.ReindexRequest{}, fmt.Errorf("get reindex state: %w", err)
 	}
-	req.State = runtime.RequestState(state)
+	req.State = requestcontract.RequestState(state)
 	return req, nil
 }
 
 // Ensure StatusRequestStore satisfies the interface at compile time.
-var _ runtime.StatusRequestStore = StatusRequestStore{}
+var _ requestcontract.StatusRequestStore = StatusRequestStore{}

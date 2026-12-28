@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	factwrite "github.com/eshu-hq/eshu/go/internal/contract/fact/write"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 

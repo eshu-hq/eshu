@@ -21,7 +21,6 @@ import (
 // passed the intent's enqueue time. It is enrolled in the reducer queue's
 // non-counting retry classes: the wait is for the winners maintainer, not
 // a defect in this intent, so it must not erode the retry budget.
-const WinnersWatermarkNotReadyFailureClass = "advisory_group_winners_watermark_not_ready"
 
 // WinnersWatermarkStaleFailureClass classifies the same wait after the
 // post-claim deferral has exceeded winnersWatermarkMaxWait. It is
@@ -29,7 +28,6 @@ const WinnersWatermarkNotReadyFailureClass = "advisory_group_winners_watermark_n
 // past the first deferral means the maintainer is down, and the intent
 // should burn its budget and dead-letter visibly rather than wait in
 // silence.
-const WinnersWatermarkStaleFailureClass = "advisory_group_winners_watermark_stale"
 
 // winnersWatermarkMaxWait bounds how long one repair cycle defers on the
 // winners watermark before the wait starts counting attempts. The clock
@@ -43,18 +41,6 @@ const winnersWatermarkMaxWait = 30 * time.Minute
 // handler classifies the hold as stalled_sweep (#12030).
 const winnersFullSweepStallThreshold = 10 * time.Minute
 
-// WinnersFullSweepState is the read-only snapshot of the bounded full
-// winners resweep singleton (supply_chain_impact_winners_full_sweep,
-// migration 371) consulted only when an advisory_group_projection intent
-// defers behind a stale watermark (#12030).
-type WinnersFullSweepState struct {
-	Running             bool
-	FullID              int64
-	BatchesDone         int64
-	UpdatedAt           time.Time
-	LastFullCompletedAt time.Time
-}
-
 // winnersWatermarkDeferralMarkerPrefix heads the machine-readable deferral
 // marker the wait error carries in its failure details. The queue persists
 // failure details on every Fail and the claim path reads them back onto the
@@ -63,21 +49,6 @@ type WinnersFullSweepState struct {
 // A row deferred under an older release carries no marker and starts its
 // clock at its first deferral under this code.
 const winnersWatermarkDeferralMarkerPrefix = "winners-watermark-deferral: first-deferred-at="
-
-// WinnersReader is the Postgres winners port the handler reads through.
-// cmd/reducer wires the storage/postgres canonical winners store.
-type WinnersReader interface {
-	// QualifyingAdvisoryGroupWinners returns the canonical winners that
-	// currently qualify for one advisory group.
-	QualifyingAdvisoryGroupWinners(ctx context.Context, groupID string) ([]WinnerRow, error)
-	// AdvisoryGroupWinnersWatermark returns when the canonical winners the
-	// reader serves were last rebuilt.
-	AdvisoryGroupWinnersWatermark(ctx context.Context) (time.Time, error)
-	// AdvisoryGroupWinnersFullSweepState returns the current bounded full
-	// winners resweep singleton state without mutating the table. Called only
-	// when the watermark is behind the intent bound (#12030).
-	AdvisoryGroupWinnersFullSweepState(ctx context.Context) (WinnersFullSweepState, error)
-}
 
 // Writer is the graph port the handler writes through. cmd/reducer wires
 // the storage/cypher AdvisoryGroupWriter; the reconcile is idempotent per
