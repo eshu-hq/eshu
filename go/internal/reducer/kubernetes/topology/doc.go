@@ -23,7 +23,10 @@
 // topologies via cross-scope active GitOps application lookup); and synced
 // KubernetesWorkload BINDS_LIVE_WORKLOAD a WorkloadInstance across the
 // syncing application's resolved repositories. Each bridge fails closed: zero
-// candidates skip as unresolved and more than one as ambiguous. Bare IP
+// candidates skip as unresolved and more than one as ambiguous. The Crossplane
+// AWS bridge also counts each exact ARN anchor as linked, unresolved, or
+// ambiguous in Bridges.CrossplaneAWSOutcomes, which the handler emits as
+// eshu_dp_kubernetes_topology_crossplane_aws_bridge_total. Bare IP
 // literals in a status load-balancer list are ignored, since no balancer DNS
 // name or alias target is an IP. A hostname that several DNS records share
 // (split-horizon private and public zones) binds each record only when they

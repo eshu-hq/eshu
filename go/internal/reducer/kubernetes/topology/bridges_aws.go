@@ -473,11 +473,14 @@ func resolveCrossplaneBridges(snapshot Snapshot, byARN map[string][]awsCandidate
 			switch matches := distinctUIDs(candidates); len(matches) {
 			case 0:
 				set.skip(skipUnresolved)
+				set.crossplaneOutcome(skipUnresolved)
 			case 1:
 				set.add(relBackedBy, crossplaneResourceLabel, cr.UID, cloudResourceLabel, matches[0].uid,
 					resolutionCrossplaneCorrelationAnchorARN, anchor, optionalString(cr.ClusterID))
+				set.crossplaneOutcome(crossplaneOutcomeLinked)
 			default:
 				set.skip(skipAmbiguous)
+				set.crossplaneOutcome(skipAmbiguous)
 			}
 		}
 	}

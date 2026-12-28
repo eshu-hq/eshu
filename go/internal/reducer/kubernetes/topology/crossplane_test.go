@@ -290,6 +290,12 @@ func TestResolveAWSBridgesCrossplaneCorrelationAnchorARN(t *testing.T) {
 	if got.Skipped[skipUnresolved] != 3 {
 		t.Errorf("Skipped[unresolved] = %d, want 3 (wrongRegion + wrongAcct + missing)", got.Skipped[skipUnresolved])
 	}
+	wantOutcomes := map[string]int{crossplaneOutcomeLinked: 4, skipUnresolved: 3, skipAmbiguous: 1}
+	for outcome, count := range wantOutcomes {
+		if got.CrossplaneAWSOutcomes[outcome] != count {
+			t.Errorf("CrossplaneAWSOutcomes[%s] = %d, want %d (all: %v)", outcome, got.CrossplaneAWSOutcomes[outcome], count, got.CrossplaneAWSOutcomes)
+		}
+	}
 	if !slices.Contains(got.Sources[crossplaneResourceLabel], "cr:rds") {
 		t.Errorf("Sources[%s] missing cr:rds: %v", crossplaneResourceLabel, got.Sources[crossplaneResourceLabel])
 	}

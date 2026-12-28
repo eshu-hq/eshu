@@ -332,6 +332,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `ReadModelZeroRefresh` | `eshu_dp_read_model_zero_refresh_total` (labels: `lane` = `observability_assets` \| `pagerduty`, `outcome` = `emitted` \| `skipped_no_prior_rows` \| `refreshed` \| `superseded`); record through `RecordReadModelZeroRefresh` |
 | `KubernetesTopologyWrites` | `eshu_dp_kubernetes_topology_writes_total` (labels: `write_kind` = `node` \| `edge`, `graph_label`) |
 | `KubernetesTopologyRefsSkipped` | `eshu_dp_kubernetes_topology_refs_skipped_total` (labels: `skip_reason`) |
+| `KubernetesTopologyCrossplaneAWSBridge` | `eshu_dp_kubernetes_topology_crossplane_aws_bridge_total` (labels: `outcome` = `linked` \| `unresolved` \| `ambiguous`) |
 | `CloudflareMatchedOrigins` | `eshu_dp_cloudflare_matched_origins_total` (labels: `provider`, `resolution_mode` = `hostname_exact` \| `ip_unique`) |
 | `CloudflareUnresolvedOriginTargets` | `eshu_dp_cloudflare_unresolved_origin_targets_total` (labels: `reason` = `no_matching_origin` \| `ambiguous_origin_match` \| `target_redacted` \| `origin_evidence_truncated`) |
 | `CloudflareOriginBypassFindings` | `eshu_dp_cloudflare_origin_bypass_findings_total` (labels: `outcome` = `protected` \| `bypass_risk` \| `unknown`, `reason`) |

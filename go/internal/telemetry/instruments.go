@@ -1121,6 +1121,14 @@ type Instruments struct {
 	// objects claim the name, so the edge fails closed; endpoint_missing: a
 	// relationship fact names an object this generation never observed).
 	KubernetesTopologyRefsSkipped metric.Int64Counter
+	// KubernetesTopologyCrossplaneAWSBridge counts the Crossplane managed
+	// resource AWS ARN anchors the topology bridge resolved, once per exact
+	// ARN anchor. Label: outcome (linked: exactly one CloudResource owns the
+	// ARN and a BACKED_BY bridge was written; unresolved: no in-scope
+	// CloudResource owns it; ambiguous: two or more do, so no edge is
+	// guessed). Lets an operator see at 3 AM whether Crossplane resources such
+	// as iam.aws.upbound.io Roles are bridging to their AWS resources.
+	KubernetesTopologyCrossplaneAWSBridge metric.Int64Counter
 	// CrossplaneSatisfiedByEdges counts canonical SATISFIED_BY edges the
 	// Crossplane Claim/XR -> XRD correlation edge projection committed
 	// (issues #5347, #12641). Label: resolution_mode (group_claim_kind for a
@@ -5797,6 +5805,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register KubernetesTopologyRefsSkipped counter: %w", err)
+	}
+
+	inst.KubernetesTopologyCrossplaneAWSBridge, err = meter.Int64Counter(
+		"eshu_dp_kubernetes_topology_crossplane_aws_bridge_total",
+		metric.WithDescription("Total Crossplane managed-resource AWS ARN anchors resolved by the live Kubernetes topology bridge, by outcome (linked, unresolved, ambiguous)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register KubernetesTopologyCrossplaneAWSBridge counter: %w", err)
 	}
 
 	inst.CrossplaneSatisfiedByEdges, err = meter.Int64Counter(

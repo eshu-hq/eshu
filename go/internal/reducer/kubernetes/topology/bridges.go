@@ -112,14 +112,20 @@ type Bridges struct {
 	Sources map[string][]string
 	// Skipped counts bridge references that produced no edge, by reason.
 	Skipped map[string]int
+	// CrossplaneAWSOutcomes counts the Crossplane managed-resource ARN anchors
+	// the AWS bridge resolved, by outcome: linked, unresolved, or ambiguous.
+	// One count per exact AWS ARN anchor, so a resource with two anchors counts
+	// twice. The unresolved and ambiguous counts are also in Skipped.
+	CrossplaneAWSOutcomes map[string]int
 }
 
 type bridgeKey struct{ relType, sourceUID, targetLabel, targetKey string }
 
 // bridgeSet accumulates bridge rows with one row per (type, source, target).
 type bridgeSet struct {
-	rows    map[bridgeKey]map[string]any
-	skipped map[string]int
+	rows       map[bridgeKey]map[string]any
+	skipped    map[string]int
+	crossplane map[string]int
 }
 
 func (s *bridgeSet) add(relType, sourceLabel, sourceUID, targetLabel, targetKey, method, matchKey string, cluster any) {
@@ -147,13 +153,16 @@ func (s *bridgeSet) add(relType, sourceLabel, sourceUID, targetLabel, targetKey,
 
 func (s *bridgeSet) skip(reason string) { s.skipped[reason]++ }
 
+// crossplaneOutcome counts one Crossplane AWS ARN anchor resolution.
+func (s *bridgeSet) crossplaneOutcome(outcome string) { s.crossplane[outcome]++ }
+
 // ResolveBridges resolves every cross-domain bridge for snapshot through
 // lookup. Each bridge needs exactly one target candidate: none is
 // unresolved and several are ambiguous, so no edge is guessed. Any lookup
 // error is returned before a row is produced, so a failed read never
 // retracts a bridge.
 func ResolveBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot) (Bridges, error) {
-	set := &bridgeSet{rows: map[bridgeKey]map[string]any{}, skipped: map[string]int{}}
+	set := &bridgeSet{rows: map[bridgeKey]map[string]any{}, skipped: map[string]int{}, crossplane: map[string]int{}}
 	scopes, err := resolveAWSBridges(ctx, lookup, snapshot, set)
 	if err != nil {
 		return Bridges{}, err
@@ -170,7 +179,7 @@ func ResolveBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snaps
 	if err := resolveGitOpsBridges(ctx, lookup, snapshot, set); err != nil {
 		return Bridges{}, err
 	}
-	out := Bridges{Sources: map[string][]string{}, Skipped: set.skipped}
+	out := Bridges{Sources: map[string][]string{}, Skipped: set.skipped, CrossplaneAWSOutcomes: set.crossplane}
 	keys := make([]bridgeKey, 0, len(set.rows))
 	for key := range set.rows {
 		keys = append(keys, key)

@@ -57,6 +57,13 @@ const (
 	skipEndpointMissing = "endpoint_missing"
 )
 
+// crossplaneOutcomeLinked is the outcome of a Crossplane AWS ARN anchor that
+// resolved to exactly one CloudResource. The unresolved and ambiguous outcomes
+// reuse skipUnresolved and skipAmbiguous, so the bounded outcome set on
+// eshu_dp_kubernetes_topology_crossplane_aws_bridge_total is linked,
+// unresolved, and ambiguous.
+const crossplaneOutcomeLinked = "linked"
+
 var (
 	relOwnsWorkload       = string(edgetype.OwnsWorkload)
 	relRoutesToService    = string(edgetype.RoutesToService)

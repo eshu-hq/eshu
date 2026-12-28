@@ -15,6 +15,14 @@
 // dynamic Crossplane exception), family/GVR mismatch, or invalid dynamic Kind
 // is returned as an input_invalid quarantine and never stored.
 //
+// The dynamic Crossplane path blocks built-in resource names such as "roles"
+// and "secrets" under any API group. The one exception is group-qualified:
+// "roles" is accepted when the lowercase API group is a non-empty service
+// prefix plus ".aws.upbound.io" or ".aws.m.upbound.io" (for example
+// iam.aws.upbound.io), because an Upbound AWS IAM Role is a Crossplane managed
+// resource, not a Kubernetes RBAC Role. rbac.authorization.k8s.io, bare
+// aws.upbound.io, and every other group and resource stay denied.
+//
 // A generation prunes absent rows only when the collector marked it
 // complete, no warning has a blocking reason (anything other than
 // invalid_owner_reference or selector_ambiguous, so an unknown reason is

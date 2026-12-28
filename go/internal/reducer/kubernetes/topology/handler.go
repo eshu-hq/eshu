@@ -184,6 +184,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	}
 	h.recordSkipped(ctx, snapshot.Skipped)
 	h.recordSkipped(ctx, plan.bridges.Skipped)
+	h.recordCrossplaneAWSBridgeOutcomes(ctx, plan.bridges.CrossplaneAWSOutcomes)
 
 	skipped := 0
 	for _, count := range snapshot.Skipped {
@@ -294,6 +295,22 @@ func (h Handler) recordSkipped(ctx context.Context, skipped map[string]int) {
 	for _, reason := range slices.Sorted(maps.Keys(skipped)) {
 		h.Instruments.KubernetesTopologyRefsSkipped.Add(ctx, int64(skipped[reason]), metric.WithAttributes(
 			attribute.String("skip_reason", reason),
+		))
+	}
+}
+
+// recordCrossplaneAWSBridgeOutcomes emits one
+// eshu_dp_kubernetes_topology_crossplane_aws_bridge_total point per outcome
+// (linked, unresolved, ambiguous), so an operator can tell a Crossplane
+// managed resource that bridged to AWS from one whose ARN anchor matched no
+// CloudResource or too many.
+func (h Handler) recordCrossplaneAWSBridgeOutcomes(ctx context.Context, outcomes map[string]int) {
+	if h.Instruments == nil || h.Instruments.KubernetesTopologyCrossplaneAWSBridge == nil {
+		return
+	}
+	for _, outcome := range slices.Sorted(maps.Keys(outcomes)) {
+		h.Instruments.KubernetesTopologyCrossplaneAWSBridge.Add(ctx, int64(outcomes[outcome]), metric.WithAttributes(
+			telemetry.AttrOutcome(outcome),
 		))
 	}
 }
