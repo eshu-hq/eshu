@@ -2043,7 +2043,6 @@
           "GET /api/v0/documentation/facts",
           "GET /api/v0/documentation/findings",
           "GET /api/v0/service-catalog/correlations",
-          "SurfaceInventoryPage",
           "list_service_catalog_correlations"
         ],
         "proof_gates": [

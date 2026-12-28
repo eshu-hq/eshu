@@ -8,6 +8,19 @@ documentation site at `docs.geteshu.com`, the MkDocs Material site under
 The product site at `geteshu.com` moved to `eshu-hq/eshu-website` with the
 frontend extraction; its build, review gate, and Pages settings live there.
 
+## Product Site Cutover (`geteshu.com`)
+
+#13493 extracted the marketing product site at `geteshu.com` — the former
+root Vite app with its src and public trees, index.html entry, and
+wrangler.jsonc — to `eshu-hq/eshu-website`, where its build, review gate,
+and Pages settings now live.
+
+Until the legacy Cloudflare Pages Git integration for the `eshu` project
+is disconnected from `eshu-hq/eshu` and pointed at `eshu-hq/eshu-website`,
+its external PR checks on this repository fail: no root web app remains
+here to build. Disconnecting the old integration is an operator action in
+the Cloudflare dashboard; nothing in this tree can turn that check green.
+
 ## Documentation Site (`docs.geteshu.com`)
 
 The documentation site is built with MkDocs Material from `docs/mkdocs.yml`
