@@ -29,7 +29,15 @@ func TestIngestionStoreMaterializeIaCReachabilityResolvesCrossRepoArgoCDApplicat
 					{"repository:r_target", "scope-target", "gen-target"},
 				},
 			},
-			// 2. loadActiveIaCContentFiles
+			// 2. Pass 1: path-only discovery (listActiveIaCContentPathsSQL)
+			{
+				Data: [][]any{
+					{"repository:r_control", "appsets/addons.yaml"},
+					{"repository:r_target", "addons/prod/ingress/kustomization.yaml"},
+					{"repository:r_target", "addons/staging/orphan/kustomization.yaml"},
+				},
+			},
+			// 3. Pass 2: streaming content (listActiveIaCContentFilesSQL)
 			{
 				Data: [][]any{
 					{
@@ -64,7 +72,7 @@ spec:
 					},
 				},
 			},
-			// 3. loadActiveRepositoryMetadata (fact_records fact_kind = 'repository')
+			// 4. loadActiveRepositoryMetadata (fact_records fact_kind = 'repository')
 			{
 				Data: [][]any{
 					{"repository:r_control", "gitops-control", "org/gitops-control", "https://github.com/org/gitops-control.git"},
@@ -81,11 +89,14 @@ spec:
 		t.Fatalf("MaterializeIaCReachability() error = %v", err)
 	}
 
-	if got, want := len(database.Queries), 3; got != want {
-		t.Fatalf("query count = %d, want %d (active generations + content files + repo metadata)", got, want)
+	if got, want := len(database.Queries), 4; got != want {
+		t.Fatalf("query count = %d, want %d (active generations + content paths + content files + repo metadata)", got, want)
 	}
-	if !strings.Contains(database.Queries[2].Query, "fact_kind = 'repository'") {
-		t.Fatalf("third query = %q, want fact_records repository metadata query", database.Queries[2].Query)
+	if strings.Contains(database.Queries[1].Query, "content") && strings.Contains(database.Queries[1].Query, "relative_path, content") {
+		t.Fatalf("second query = %q, want path-only discovery query without file bodies", database.Queries[1].Query)
+	}
+	if !strings.Contains(database.Queries[3].Query, "fact_kind = 'repository'") {
+		t.Fatalf("fourth query = %q, want fact_records repository metadata query", database.Queries[3].Query)
 	}
 
 	type storedRow struct {
@@ -147,6 +158,11 @@ func TestIngestionStoreMaterializeIaCReachabilitySkipsRepoMetadataForLocalCorpus
 			},
 			{
 				Data: [][]any{
+					{"repository:r_local", "modules/vpc/main.tf"},
+				},
+			},
+			{
+				Data: [][]any{
 					{"repository:r_local", "modules/vpc/main.tf", "resource \"null_resource\" \"vpc\" {}\n"},
 				},
 			},
@@ -159,8 +175,13 @@ func TestIngestionStoreMaterializeIaCReachabilitySkipsRepoMetadataForLocalCorpus
 	if err := store.MaterializeIaCReachability(context.Background(), nil, nil); err != nil {
 		t.Fatalf("MaterializeIaCReachability() error = %v", err)
 	}
-	if got, want := len(database.Queries), 2; got != want {
+	if got, want := len(database.Queries), 3; got != want {
 		t.Fatalf("query count = %d, want %d (repo metadata query must be skipped for non-cross-repo corpora)", got, want)
+	}
+	for _, q := range database.Queries {
+		if strings.Contains(q.Query, "fact_kind = 'repository'") && strings.Contains(q.Query, "repo_slug") {
+			t.Fatalf("repo metadata query ran for local corpus: %q", q.Query)
+		}
 	}
 }
 
@@ -174,6 +195,12 @@ func TestIngestionStoreMaterializeIaCReachabilityMaterializesAmbiguousRows(t *te
 				Data: [][]any{
 					{"repository:r_control", "scope-control", "gen-control"},
 					{"repository:r_target", "scope-target", "gen-target"},
+				},
+			},
+			{
+				Data: [][]any{
+					{"repository:r_control", "appsets/dynamic.yaml"},
+					{"repository:r_target", "addons/prod/kustomization.yaml"},
 				},
 			},
 			{
@@ -247,6 +274,11 @@ func TestIngestionStoreMaterializeIaCReachabilityWrapsRepoMetadataError(t *testi
 			{
 				Data: [][]any{
 					{"repository:r_control", "scope-control", "gen-control"},
+				},
+			},
+			{
+				Data: [][]any{
+					{"repository:r_control", "appsets/addons.yaml"},
 				},
 			},
 			{

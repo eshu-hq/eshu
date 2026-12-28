@@ -108,10 +108,10 @@ func TestBuildReducerServiceNilGateLeavesSideRunnersUngated(t *testing.T) {
 	}
 }
 
-// TestSharedMaintGate14LoopContentionZeroDeadlockOrStarvation proves all 14
+// TestSharedMaintGate15LoopContentionZeroDeadlockOrStarvation proves all 15
 // reducer maintenance loops contending on one shared MaxConcurrent=2 gate stay
 // bounded to at most 2 concurrent passes with zero deadlocks and zero starvation.
-func TestSharedMaintGate14LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
+func TestSharedMaintGate15LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
 	t.Parallel()
 
 	loops := []string{
@@ -129,6 +129,7 @@ func TestSharedMaintGate14LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
 		"code_value_flow_stale_cleanup",
 		"search_vector_build",
 		"collector_evidence_summary",
+		"iac_reachability",
 	}
 	gate := maintgate.New(maintgate.Config{
 		MaxConcurrent: 2,
@@ -188,6 +189,6 @@ func TestSharedMaintGate14LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
 		t.Fatalf("peak concurrency = %d, want <= 2", got)
 	}
 	if got := pauses.Load(); got == 0 {
-		t.Fatal("observed 0 concurrency_limit pauses across 14 contending loops; contention was not exercised")
+		t.Fatal("observed 0 concurrency_limit pauses across 15 contending loops; contention was not exercised")
 	}
 }

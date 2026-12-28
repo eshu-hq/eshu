@@ -34,6 +34,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/lines"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func run(parent context.Context) error {
@@ -170,7 +171,7 @@ func run(parent context.Context) error {
 	waitGraphRefresher := startGraphGaugeRefresher(ctx, graphRefresher)
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
 	warnIfRetiredKeyBackfillsUnconverged(ctx, postgres.SQLQueryer{DB: db}, logger)
-	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
+	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.backstopEnabled, startupCfg.backstop, startupCfg.iacReachabilityRefresh, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, tracer, instruments, logger, gate)
 	waitSupportsBackfill := startKnownExploitedFillIfEnabled(ctx, startupCfg.winnersEnabled, db, logger, gate)
 	// Stage 2 (#11943, #12921): the live asset dirty-trigger consumer, the
 	// Stage 2B-1 asset-index backfill, and the cutover-gated legacy retraction
@@ -208,12 +209,13 @@ func run(parent context.Context) error {
 }
 
 type maintenanceStartupConfigs struct {
-	repairConfig       secretLinesRepairConfig
-	finalizeConfig     contentSearchIndexFinalizeConfig
-	maintenanceEnabled bool
-	backstopEnabled    bool
-	backstop           backstop.Config
-	winnersEnabled     bool
+	repairConfig           secretLinesRepairConfig
+	finalizeConfig         contentSearchIndexFinalizeConfig
+	maintenanceEnabled     bool
+	backstopEnabled        bool
+	backstop               backstop.Config
+	winnersEnabled         bool
+	iacReachabilityRefresh iacReachabilityRefreshConfig
 }
 
 func loadMaintenanceStartupConfigs(getenv func(string) string) (maintenanceStartupConfigs, error) {
@@ -233,13 +235,18 @@ func loadMaintenanceStartupConfigs(getenv func(string) string) (maintenanceStart
 	if err != nil {
 		return maintenanceStartupConfigs{}, err
 	}
+	iacReachabilityRefresh, err := loadIaCReachabilityRefreshConfig(getenv)
+	if err != nil {
+		return maintenanceStartupConfigs{}, err
+	}
 	return maintenanceStartupConfigs{
-		repairConfig:       repairConfig,
-		finalizeConfig:     finalizeConfig,
-		maintenanceEnabled: maintenanceEnabled,
-		backstopEnabled:    backstopEnabled,
-		backstop:           backstopCfg,
-		winnersEnabled:     loadSupplyChainImpactWinnersEnabled(getenv),
+		repairConfig:           repairConfig,
+		finalizeConfig:         finalizeConfig,
+		maintenanceEnabled:     maintenanceEnabled,
+		backstopEnabled:        backstopEnabled,
+		backstop:               backstopCfg,
+		winnersEnabled:         loadSupplyChainImpactWinnersEnabled(getenv),
+		iacReachabilityRefresh: iacReachabilityRefresh,
 	}, nil
 }
 
@@ -248,11 +255,13 @@ func startGeneralMaintenanceLoops(
 	enabled bool,
 	backstopEnabled bool,
 	backstopCfg backstop.Config,
+	iacReachabilityRefreshCfg iacReachabilityRefreshConfig,
 	db *sql.DB,
 	argoCDScopeIndexLockPool *sql.DB,
 	graphBackend runtimecfg.GraphBackend,
 	neo4jReader node.CypherReader,
 	graphReader readport.GraphQuery,
+	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 	gate *maintgate.Gate,
@@ -265,6 +274,7 @@ func startGeneralMaintenanceLoops(
 	}, logger)
 	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool, instruments, logger, gate)
 	waitRelationshipBackstop := startRelationshipMaintenanceBackstop(ctx, backstopEnabled, backstopCfg, db, instruments, logger, gate)
+	waitIaCReachabilityRefresh := startIaCReachabilityRefresh(ctx, iacReachabilityRefreshCfg, db, tracer, instruments, logger, gate)
 	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
 	startSearchDocumentSweeper(ctx, db, logger, gate)
 	startConfigStateDriftCatchUpSweeper(ctx, db, instruments, logger, gate)
@@ -272,6 +282,7 @@ func startGeneralMaintenanceLoops(
 	startReducerWaitingAuditor(ctx, db, instruments, logger)
 	return func() {
 		waitIDAnchorCensus()
+		waitIaCReachabilityRefresh()
 		waitRelationshipBackstop()
 		waitArgoCDScopeIndexMaintenance()
 		waitPackageManifestBackfill()

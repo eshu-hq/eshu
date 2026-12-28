@@ -4,7 +4,7 @@ The resolution engine starts background maintenance loops beside its hosted queu
 `go/cmd/reducer/run.go`. They use the signal context and stop before the
 Postgres pool closes. Setting `ESHU_REDUCER_MAINTENANCE_ENABLED=false` on a
 domain-restricted lane skips the general startup loops (`package_manifest_backfill`,
-`argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
+`argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `iac_reachability`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
 `stale_generation_sweeper`, and `waiting_auditor`) and logs a startup `WARN`; at least
 one reducer lane in production must keep `ESHU_REDUCER_MAINTENANCE_ENABLED=true` so
 generation retention, liveness sweep, poison recovery, and status-summary maintenance
@@ -81,10 +81,31 @@ releases the slot when the pass ends (never deferred across loop iterations):
 | `code_value_flow_stale_cleanup` | yes | stale value-flow evidence scan under its partition lease (service-side runner); the gate is acquired before the lease claim |
 | `search_vector_build` | yes | pending-scope scan and vector builds (service-side runner) |
 | `collector_evidence_summary` | yes | collector evidence summary full resweep and incremental refresh under its partition lease (service-side runner); the gate is acquired before the lease claim |
+| `iac_reachability` | yes | corpus-wide streaming IaC reachability materialization under advisory lock `(5318, 13460)`; the gate is acquired before the election |
 | `id_anchor_census` | no | Neo4j `AllNodesScan`; does not compete for Postgres IOPS, and gating it on Postgres health would blind the census during a Postgres incident |
 | `stale_generation_sweeper` | no | queue liveness; must never stall behind a backfill |
 | `waiting_auditor` | no | queue liveness; reopens parked waits |
 | generation liveness, poison, retention, status-summary loops | no | queue-liveness and safety loops owned by the service side runners |
+
+## IaC reachability refresh
+
+`startIaCReachabilityRefresh` (`iac_reachability_refresh.go`) keeps the
+`iac_reachability_rows` read model fresh on hosted reducer deployments. It
+passes once at startup, then every `ESHU_IAC_REACHABILITY_REFRESH_INTERVAL`
+(default `15m`; an unparsable or non-positive value fails reducer startup).
+Each pass acquires the shared `*maintgate.Gate` as `iac_reachability`, then
+elects one replica with the session advisory lock `(5318, 13460)`
+(`withAdvisoryLeadership`), then calls
+`IngestionStore.MaterializeIaCReachability`, which streams active IaC
+content through `iacreachability.StreamAnalyzer` in two passes (path-only
+discovery, then Compose-first content rows) without retaining file bodies
+in RAM. A paused gate or a contended lock skips the tick; a failed pass
+logs `iac reachability refresh pass failed` and the loop continues on its
+interval. The materializer's own `iac reachability materialized` log,
+`eshu_dp_iac_reachability_materialization_duration_seconds`, and
+`eshu_dp_iac_reachability_rows_total{outcome}` report each completed pass.
+Shutdown cancels the loop and waits for it inside
+`waitGeneralMaintenance()`, before the database closes.
 
 ## Search-document catch-up
 
