@@ -560,6 +560,40 @@ func TestHCLRemoteStateLiveSnapshotScopeContextOverridesHCLPathHeuristic(t *test
 	}
 }
 
+// TestRemoteStateKeyFallbackSkipsScopeContextForBlankScope pins that a
+// fallback read with no state scope loads no scope context: the only staged
+// query response is the canonical backend scan, so any scope-context query
+// would consume it and fail.
+func TestRemoteStateKeyFallbackSkipsScopeContextForBlankScope(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+		{rows: [][]any{backendRow("repo-owner", "tfstate-a", true)}},
+	}}
+	store := CrossStackStore{
+		DB:              db,
+		BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+	}
+	reads := []tfstatecloud.RemoteStateReadEvidence{{
+		StateScopeID: "",
+		Address:      "data.terraform_remote_state.stack_a",
+	}}
+	requests := map[int]tfstatebackend.StateKeyRequest{
+		0: {
+			Key:            tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+			Bucket:         "tfstate-a",
+			BucketExact:    true,
+			ConsumerRepoID: "repo-consumer",
+		},
+	}
+	if err := store.applyRemoteStateKeyFallback(context.Background(), requests, map[string]stateSnapshotScopeContext{}, reads); err != nil {
+		t.Fatalf("applyRemoteStateKeyFallback() error = %v", err)
+	}
+	if reads[0].Ambiguous || reads[0].TargetBackendUID != "tb-repo-owner" {
+		t.Fatalf("blank-scope read = %#v, want TargetBackendUID=tb-repo-owner", reads[0])
+	}
+}
+
 // TestHCLRemoteStateExactBucketFallbackUsesLiveSnapshotContext pins that an
 // exact-bucket HCL read whose exact locator finds no owner still loads the
 // live state_snapshot scope context in the state-key fallback, so the live
