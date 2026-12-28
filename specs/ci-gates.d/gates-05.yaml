@@ -10,19 +10,19 @@ gates:
     triggers:
       - "go/internal/**"
       - "go/cmd/**"
-      - "go/internal/devcmd/ci-gates/**"
+      - "go/tools/internal/devcmd/ci-gates/**"
       - "docs/internal/observability/telemetry-coverage.md"
       - "docs/internal/observability/telemetry-coverage-*.md"
       - ".github/workflows/static-contract-gates.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
     self_test_triggers:
-      - "go/internal/devcmd/ci-gates/**"
+      - "go/tools/internal/devcmd/ci-gates/**"
     local:
-      command: "cd go && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root .."
+      command: "cd go/tools && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ../.."
       pre_push: deferred
       pre_push_reason: "Measured across 56 local pre-push runs (p50 117s, 6,689s total): still runs via the go-telemetry-coverage pre-push hook, make pre-pr, and blocks merge via static-contract-gates.yml."
-      test_command: "cd go && go test ./internal/devcmd/ci-gates/telemetrycov/... -count=1"
+      test_command: "cd go/tools && go test ./internal/devcmd/ci-gates/telemetrycov/... -count=1"
     ci:
       workflow: static-contract-gates.yml
       job: "Product Contract Gates"
@@ -155,7 +155,7 @@ gates:
       - "go/cmd/eshu-admin/**"
       - "go/internal/cli/**"
       - "go/internal/env/registry/**"
-      - "go/cmd/docs-cli-env-refs/**"
+      - "go/tools/cmd/docs-cli-env-refs/**"
       - "scripts/verify-docs-cli-env-refs.sh"
       - "scripts/test-verify-docs-cli-env-refs.sh"
       - "scripts/lib/test-verify-docs-cli-env-refs-segment-cases.sh"

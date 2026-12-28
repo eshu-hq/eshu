@@ -55,7 +55,7 @@
 # Burn-down baseline: scripts/docs-refs-baseline.txt lists known dead
 # references as "<doc-relpath> <missing-script-path>" pairs (mirroring the
 # <path> <count> shape of scripts/heredoc-budget-baseline.txt /
-# go/internal/devcmd/heredoc-budget). A dead reference NOT in the baseline fails the
+# go/tools/internal/devcmd/heredoc-budget). A dead reference NOT in the baseline fails the
 # gate; one already in the baseline passes; a baselined pair whose script
 # gets created is simply not dead anymore (shrinking is progress, never a
 # failure). Regenerate with `bash scripts/verify-docs-refs.sh -update`.

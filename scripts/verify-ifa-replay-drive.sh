@@ -3,7 +3,7 @@
 # Postgres + NornicDB Compose stack, applies schema, drives the demo-org GCP
 # cassette through `eshu-ifa drive` at -workers 1, runs the projector and
 # reducer as background host processes, and polls the EXACT fact_work_items /
-# shared_projection_intents drain SQL go/cmd/golden-corpus-gate/drains.go
+# shared_projection_intents drain SQL go/tools/cmd/golden-corpus-gate/drains.go
 # defines (via eshu-golden-corpus-gate -phase=drains) until both reach the
 # B-12 snapshot's bound or a timeout — proving #4395's acceptance clause:
 # "driver passes -race; same Odù drains (fact_work_items.residual_max:0) at

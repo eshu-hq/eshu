@@ -7,7 +7,7 @@ workflows:
   paths:
   - go/go.mod
   - go/go.sum
-  - go/cmd/factschema-diff/**
+  - go/tools/cmd/factschema-diff/**
   - scripts/*verify-factschema-diff*.sh
   - scripts/ci/install-apt-packages.sh
   - scripts/ci/go-mod-download-retry.sh

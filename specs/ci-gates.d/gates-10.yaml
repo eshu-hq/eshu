@@ -12,7 +12,7 @@ gates:
     triggers:
       - "go/internal/ifa/**"
       - "go/internal/reducer/**"
-      - "go/cmd/ifa/**"
+      - "go/tools/cmd/ifa/**"
       - "go/internal/synth/gcp/**"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
@@ -22,8 +22,8 @@ gates:
       - "testdata/golden/e2e-20repo-snapshot.json"
       - "testdata/cassettes/vulnerabilityintelligence/**"
     local:
-      command: "cd go && go test ./internal/ifa ./internal/ifa/materializededges ./cmd/ifa -count=1 && go test ./internal/reducer/... -count=1"
-      test_command: "cd go && go test ./internal/ifa ./internal/ifa/materializededges ./cmd/ifa -count=1 && go test ./internal/reducer/... -count=1"
+      command: "cd go && go test ./internal/ifa ./internal/ifa/materializededges -count=1 && go test ./internal/reducer/... -count=1 && cd tools && go test ./cmd/ifa -count=1"
+      test_command: "cd go && go test ./internal/ifa ./internal/ifa/materializededges -count=1 && go test ./internal/reducer/... -count=1 && cd tools && go test ./cmd/ifa -count=1"
     ci:
       workflow: test.yml
       job: "go-core"

@@ -46,7 +46,7 @@ var verifyScriptRE = regexp.MustCompile(`scripts/verify-[\w.-]+\.sh`)
 // The parser-relationship-kit gate left this subset when it migrated from
 // its shell verifier to Go under ci-gates (#13374).
 // The telemetry-coverage gate left this subset when it migrated from bash to
-// go/internal/devcmd/ci-gates/telemetrycov (#13375).
+// go/tools/internal/devcmd/ci-gates/telemetrycov (#13375).
 // The golden-corpus-differential gate left this subset when differential
 // capture was retired under the Neo4j-only backend policy.
 const scriptWorkflowSoundSubsetCount = 40

@@ -116,7 +116,7 @@ design: >
 # detector cross-checks these entries, and #12600's runtime check fails any
 # whose tests skip or report no pass where their runner runs them.
 non_dsn_proofs:
-  - file: go/internal/devcmd/ci-gates/transfer_proof_test.go
+  - file: go/tools/internal/devcmd/ci-gates/transfer_proof_test.go
     reason: round-trips the ci-gates transfer-proof description through formatTransferProof and parseTransferProof in memory and rejects malformed variants; no env read, no backend
   - file: go/internal/capabilitycatalog/budget_proof_test.go
     reason: checks CheckBudgetProof against in-memory budget matrices and proof artifacts; no env read, no backend

@@ -62,7 +62,7 @@ emit_phase_timings_and_flags() {
 	# The orchestrator brackets that proof; everything bracketed is excluded here.
 	#
 	# #5837 P2 review: this used to clamp a negative excluded span to 0 and emit
-	# whatever fell out, silently. go/cmd/golden-corpus-gate/timing.go only
+	# whatever fell out, silently. go/tools/cmd/golden-corpus-gate/timing.go only
 	# asserts observedSecs <= ceiling (an upper bound), so an emitted NEGATIVE
 	# phase duration passed a gated, non-advisory check with nobody looking.
 	# Reproduced: over-exclusion emitted graph_query=-7, and an _end stamp set

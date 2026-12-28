@@ -210,7 +210,7 @@ func validateExpectedEdgeProperties(properties, identity map[string]string) erro
 // match a graph whose codeowners extractor had itself regressed to emitting
 // blank patterns, exactly the silent-collapse class this precursor exists to
 // catch — see the sibling check in assertMaterializedEdges
-// (go/cmd/ifa/assert_edges.go) for the live-graph half of this guard.
+// (go/tools/cmd/ifa/assert_edges.go) for the live-graph half of this guard.
 func validateExpectedEdgeIdentity(identity map[string]string, declared []string) error {
 	declaredSet := make(map[string]struct{}, len(declared))
 	for _, k := range declared {

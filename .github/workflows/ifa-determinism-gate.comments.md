@@ -53,7 +53,7 @@ These are the original workflow comments in source order.
       # generated from the registry; editing one to "just make it match" has
       # to re-run the gate that would object.
       # The ifa package root, replacing 12 filenames and two <family>_* globs
-      # (#6200). go/cmd/ifa imports this package from its own production
+      # (#6200). go/tools/cmd/ifa imports this package from its own production
       # files, so every non-test file in it compiles into the binary both live
       # jobs run; 19 were dark, including the shared Odù machinery (odu.go,
       # expectations.go, coverage.go) and the compiled Odù for code_call and

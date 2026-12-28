@@ -315,7 +315,7 @@ else
 fi
 
 # --- --help documents baseline behavior ---
-help_out="$(cd "${repo_root}/go" && go run ./cmd/factschema-diff -help 2>&1)" || true
+help_out="$(cd "${repo_root}/go/tools" && go run ./cmd/factschema-diff -help 2>&1)" || true
 if printf '%s' "$help_out" | rg -qi 'base-ref' && printf '%s' "$help_out" | rg -qi 'merge-base' && printf '%s' "$help_out" | rg -Uqi 'NOT\s+a\s*\n?\s*break'; then
   check "--help documents base-ref, merge-base default, and new-schema-is-not-a-break" 0
 else

@@ -101,7 +101,7 @@ runs:
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
     - name: Run disposable golden corpus residual proof
-      working-directory: go
+      working-directory: go/tools
       env:
         ESHU_TEST_DRAIN_RESIDUAL_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
         ESHU_TEST_DRAIN_RESIDUAL_POSTGRES_DISPOSABLE: "1"
@@ -112,14 +112,14 @@ runs:
         test -z "${GOWORK:-}"
         effective_config="$(go env GOFLAGS GOWORK)"
         test -z "$effective_config"
-        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        proof_status="$(git -C ../.. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
-        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group disposable_gate)"
+        selector="$(python3 ../../scripts/lib/postgres_scheduled_runner.py --selector --group disposable_gate)"
         go test -json -race -count=1 -timeout=6m ./cmd/golden-corpus-gate -run "${selector}" | tee "${RUNNER_TEMP}/disposable_gate.jsonl"
-        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/disposable_gate.jsonl" --group disposable_gate
+        python3 ../../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/disposable_gate.jsonl" --group disposable_gate
         effective_config="$(go env GOFLAGS GOWORK)"
         test -z "$effective_config"
-        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        proof_status="$(git -C ../.. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
     - name: Create fresh completion database
       shell: bash

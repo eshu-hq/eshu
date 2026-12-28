@@ -29,7 +29,11 @@ const repoRoot = "../../.."
 // Lowered from 850 -> 650 in #13355 Wave 3A-2b after internal/parser,
 // internal/collector/repo, internal/collector/git, and internal/workflowimage
 // were deleted (701 enforced bans remain).
-const minBans = 632 // 633 (648 Wave 2 seam-6 excision - 15 net for #13509 Layer 0 extraction) - 1 for #13515: the mock-oidc-idp ban transitioned to gone when the mock IdP commands moved to eshu-hq/eshu-e2e (632 enforced bans remain)
+// Lowered from 650 -> 600 in the go/tools nested-module move (#13507) after
+// devcmd, review, accuracygate, admissionaudit, evidencecontinuity,
+// doctruth, deploy, conformance, and 14 gate/tool commands left the parent
+// module and their bans transitioned to gone (607 enforced bans remain).
+const minBans = 600
 
 // matches reports whether the import name imported falls under pattern.
 func matches(imported, pattern string) bool {

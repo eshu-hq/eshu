@@ -7,7 +7,7 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./cmd/ifa": {
-        "go/cmd/ifa/enqueue_advisory_groups_supports_live_test.go": (
+        "go/tools/cmd/ifa/enqueue_advisory_groups_supports_live_test.go": (
             "TestAdvisoryGroupCellAdmitsFindingsWithSupportsLive",
             "TestAdvisoryGroupCellFactsOnlyAdmissionMarksTheScopeDirtyLive",
         ),

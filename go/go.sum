@@ -51,6 +51,10 @@ github.com/eshu-hq/eshu-sdk/wirecontract v0.3.0 h1:hgkVGRw3F0xsgAhP5Gdz2nYapKU2c
 github.com/eshu-hq/eshu-sdk/wirecontract v0.3.0/go.mod h1:/sMu0A7JwWLvxsFqKTQz28N/pZ0rgAN638eyUfprvfM=
 github.com/eshu-hq/eshu-sdk/workflowv1 v0.1.0 h1:fc/SvLeKdHLPX3aXE5XrmDyEYh+08aGGvoFpQhy7s3g=
 github.com/eshu-hq/eshu-sdk/workflowv1 v0.1.0/go.mod h1:Bpd8zh3oRhKkRDojL52QuiQG/vUIt4izNvQYK0nfGxw=
+github.com/eshu-hq/eshu-workflow v0.3.0 h1:CEWhiB9waSPFqP90bF1F3nYno5xCbBnzbp2Y7nOKROc=
+github.com/eshu-hq/eshu-workflow v0.3.0/go.mod h1:UITDhTW+cK3lc052FpkDSlm32TzpfWQskbqzsYxl6vk=
+github.com/fergusstrange/embedded-postgres/v2 v2.0.1 h1:Pq6hEKbl6CAYqVP+XRFsT6BuIIpeefylh6UmmMCIP/Y=
+github.com/fergusstrange/embedded-postgres/v2 v2.0.1/go.mod h1:wAFLP5mMPYozJp/D6e0ioEelzCg4SE6wEWy5ZlZDXUE=
 github.com/go-logr/logr v1.2.2/go.mod h1:jdQByPbusPIv2/zmleS9BjJVeZ6kBagPoEUsqbVz/1A=
 github.com/go-logr/logr v1.4.4 h1:tG4xh9yMsRCAiodLVTxyrkzSZ9+o0L1Kg/+cPVcbP/8=
 github.com/go-logr/logr v1.4.4/go.mod h1:9T104GzyrTigFIr8wt5mBrctHMim0Nb2HLGrmQ40KvY=
@@ -199,5 +203,3 @@ gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
 gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
 pgregory.net/rapid v1.3.0 h1:vBvO0VSqti75J1jjYqpgPNBLKMd1+gxa9fYo7vk/Exc=
 pgregory.net/rapid v1.3.0/go.mod h1:dPlE4OBBxgXPqkP79flB6sJL1dx5azpI7HQ9MY9Z7uk=
-sigs.k8s.io/yaml v1.6.0 h1:G8fkbMSAFqgEFgh4b1wmtzDnioxFCUgTZhlbj5P9QYs=
-sigs.k8s.io/yaml v1.6.0/go.mod h1:796bPqUfzR/0jLAl6XjHl3Ck7MiyVv8dbTdyT3/pMf4=

@@ -374,7 +374,7 @@ case "${cmd}" in
 		# Directory-size and naming gate (issue #6054), pre-commit variant:
 		# judges the directories of the staged files against the merge base.
 		# The commit message does not exist yet, so a growth trailer is only a
-		# note here; pre-push and CI enforce it. See go/internal/devcmd/dirgate/README.md.
+		# note here; pre-push and CI enforce it. See go/tools/internal/devcmd/dirgate/README.md.
 		bash "${repo_root}/scripts/verify-dirgate.sh" --pre-commit "$@"
 		exit "$?"
 		;;
@@ -404,9 +404,9 @@ case "${cmd}" in
 		# gate — and passes a live ESHU_API_BASE_URL through untouched, so
 		# the fetch path is identical either way. Regeneration still needs
 		# the same inputs (see the failure hint).
-		( cd "${go_dir}" && bash "${script_root}/scripts/lib/capability-stub-satellite.sh" \
+		( cd "${go_dir}/tools" && bash "${script_root}/scripts/lib/capability-stub-satellite.sh" \
 			go run ./cmd/capability-inventory -mode verify >/dev/null ) \
-			|| die "capability surface inventory is stale — run: cd go && ../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode generate"
+			|| die "capability surface inventory is stale — run: cd go/tools && ../../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode generate"
 		;;
 	telemetry)
 		# The telemetry-coverage gate (static-contract-gates.yml): a new metric
@@ -415,7 +415,7 @@ case "${cmd}" in
 		git -C "${repo_root}" fetch --no-tags origin main >/dev/null 2>&1 || true
 		base="origin/main"
 		git -C "${repo_root}" rev-parse --verify "${base}" >/dev/null 2>&1 || base="HEAD~1"
-		( cd "${go_dir}" && ESHU_TELEMETRY_COVERAGE_BASE="${base}" go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root "${repo_root}" )
+		( cd "${go_dir}/tools" && ESHU_TELEMETRY_COVERAGE_BASE="${base}" go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root "${repo_root}" )
 		;;
 	lint-all)
 		# Whole-module golangci-lint (./...), not just changed packages (catches

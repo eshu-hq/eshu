@@ -30,7 +30,7 @@
 #      removes that gap rather than relying on the two staying in sync,
 #   2. invokes golden-corpus-gate -print-local-backend-scope-id to compute the
 #      same join-key formula production code uses (see
-#      go/cmd/golden-corpus-gate/local_backend_scope_id.go),
+#      go/tools/cmd/golden-corpus-gate/local_backend_scope_id.go),
 #   3. writes a RUNTIME COPY of the terraformstate cassette with both
 #      sentinels substituted, leaving the committed cassette untouched, and
 #   4. sets local_backend_scope_id and local_backend_cassette_path (globals,

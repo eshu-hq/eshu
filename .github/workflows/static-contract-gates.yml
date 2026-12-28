@@ -22,6 +22,7 @@ on:
     paths:
       - 'go/internal/**'
       - 'go/cmd/**'
+      - 'go/tools/**'
       - 'go/go.mod'
       - 'go/go.sum'
       - 'specs/**'
@@ -89,7 +90,7 @@ jobs:
       # #12612: a scripts-only PR plans this job but no Go test lane, so
       # the heredoc budget must run here as the CLI, not only as a go test.
       - name: Verify heredoc budget
-        run: cd go && go run ./internal/devcmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt
+        run: cd go/tools && go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/heredoc-budget-baseline.txt
 
       - name: Verify edge source-tool coverage
         run: scripts/verify-edge-source-tool-coverage.sh
@@ -115,10 +116,10 @@ jobs:
             specs/fact-kind-registry-contracts.d
 
       - name: Verify parser relationship kit
-        run: cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..
+        run: cd go/tools && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ../..
 
       - name: Verify telemetry coverage
-        run: cd go && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ..
+        run: cd go/tools && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ../..
 
       - name: Verify operator dashboard parity
         run: |

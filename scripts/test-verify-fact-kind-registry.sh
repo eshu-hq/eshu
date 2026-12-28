@@ -9,7 +9,7 @@
 # tree exactly as it found it when the generated artifacts started
 # current. Seeded declaration violations (duplicate ownership and
 # friends) are covered exhaustively by the Go guard tests in
-# go/cmd/fact-kind-registry/contract_guards_test.go; this mirror
+# go/tools/cmd/fact-kind-registry/contract_guards_test.go; this mirror
 # proves the shell-level generate/verify contract: positive content,
 # byte-identical regeneration, and stale/missing/extra detection for
 # every generated output class.

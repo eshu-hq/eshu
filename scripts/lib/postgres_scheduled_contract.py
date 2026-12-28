@@ -8,7 +8,7 @@ PACKAGES = {
     "secret_lines": "github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/lines",
     "crossplane": "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane",
     "infra_inventory": "github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory",
-    "disposable_gate": "github.com/eshu-hq/eshu/go/cmd/golden-corpus-gate",
+    "disposable_gate": "github.com/eshu-hq/eshu/go/tools/cmd/golden-corpus-gate",
     "disposable_storage": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "ack_family": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "claim": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -236,7 +236,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/freshness/links/testdata/7127-ledger-retention-timing.sh",
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql",
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py",
-    "go/cmd/golden-corpus-gate/testdata/**",
+    "go/tools/cmd/golden-corpus-gate/testdata/**",
     # #12525: the reducer advisory lock session its cancel proof runs.
     "go/internal/app/reducer/maintenance/package_manifest_backfill.go",
     "go/go.mod",

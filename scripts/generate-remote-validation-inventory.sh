@@ -30,7 +30,7 @@ trap 'rm -rf "${tmp_dir}" 2>/dev/null || true' EXIT
 export GOCACHE="${GOCACHE:-${repo_root}/.gocache}"
 
 (
-	cd "${repo_root}/go"
+	cd "${repo_root}/go/tools"
 	go run ./cmd/capability-inventory \
 		-mode remote-validation \
 		-specs "${specs}" \

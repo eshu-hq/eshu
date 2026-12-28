@@ -339,9 +339,9 @@ check_output "guard: single-parent HEAD names the moved path" "go/internal/reduc
 rm -rf "$repo"
 
 # 12. SEGMENT BOUNDARY. Moving go/cmd/<tool>/foo.go to
-#     go/internal/devcmd/<tool>/foo.go makes the unprefixed vacated needle
+#     go/tools/internal/devcmd/<tool>/foo.go makes the unprefixed vacated needle
 #     "cmd/<tool>/foo.go" a substring of the repointed path
-#     "go/internal/devcmd/<tool>/foo.go". The gate must require a left
+#     "go/tools/internal/devcmd/<tool>/foo.go". The gate must require a left
 #     path-segment boundary so repointed references pass while genuinely
 #     dangling "go/cmd/<tool>/foo.go" or "cmd/<tool>/foo.go" references fail.
 repo="$(new_repo)"
@@ -351,9 +351,9 @@ printf 'See go/cmd/demo/run.go and cmd/demo/run.go\n' >"$repo/docs/guide.md"
 git -C "$repo" add -A
 git -C "$repo" commit -qm "add cmd demo"
 base_sha="$(git -C "$repo" rev-parse HEAD)"
-mkdir -p "$repo/go/internal/devcmd/demo"
-git -C "$repo" mv go/cmd/demo/run.go go/internal/devcmd/demo/run.go
-printf 'See go/internal/devcmd/demo/run.go and internal/devcmd/demo/run.go\n' >"$repo/docs/guide.md"
+mkdir -p "$repo/go/tools/internal/devcmd/demo"
+git -C "$repo" mv go/cmd/demo/run.go go/tools/internal/devcmd/demo/run.go
+printf 'See go/tools/internal/devcmd/demo/run.go and internal/devcmd/demo/run.go\n' >"$repo/docs/guide.md"
 git -C "$repo" add -A
 git -C "$repo" commit -qm "move cmd demo to internal/devcmd"
 set +e

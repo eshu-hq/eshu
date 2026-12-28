@@ -136,7 +136,7 @@ def check_pr_plan_trusted_bootstrap(source: str) -> None:
     body = section.group(1)
     if (
         "ci_gates_pkg=./internal/devcmd/ci-gates; "
-        "[[ -d go/internal/devcmd/ci-gates ]] || ci_gates_pkg=./cmd/ci-gates"
+        "[[ -d go/tools/internal/devcmd/ci-gates ]] || ci_gates_pkg=./cmd/ci-gates"
     ) not in body or '(cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" "${ci_gates_pkg}")' not in body:
         raise ValueError(
             "pr-plan must resolve ci-gates against both ./internal/devcmd/ci-gates and ./cmd/ci-gates for trusted default-branch checkouts"
@@ -221,11 +221,11 @@ def main() -> None:
     check_pr_plan_full_mode_sentinel(central)
     check_pr_plan_transfer_mode_sentinels(central)
     for hard_only in (
-        '(cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./internal/devcmd/ci-gates)',
+        '(cd go/tools && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./internal/devcmd/ci-gates)',
         '(cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./cmd/ci-gates)',
     ):
         broken = central.replace(
-            'ci_gates_pkg=./internal/devcmd/ci-gates; [[ -d go/internal/devcmd/ci-gates ]] || ci_gates_pkg=./cmd/ci-gates\n'
+            'ci_gates_pkg=./internal/devcmd/ci-gates; [[ -d go/tools/internal/devcmd/ci-gates ]] || ci_gates_pkg=./cmd/ci-gates\n'
             '          (cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" "${ci_gates_pkg}")',
             hard_only,
             1,

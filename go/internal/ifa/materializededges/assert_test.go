@@ -126,7 +126,7 @@ func TestExpectedEdgeKeySeparatesIdentityFromAssertedProperties(t *testing.T) {
 // (`"pattern": ""`) would otherwise load clean and could match a genuinely
 // broken graph exactly if the codeowners extractor ever regressed to
 // emitting blank patterns — see the badProps loop inside assertMaterializedEdges
-// (go/cmd/ifa/assert_edges.go) for the live-side sibling of this guard.
+// (go/tools/cmd/ifa/assert_edges.go) for the live-side sibling of this guard.
 func TestValidateExpectedEdgeIdentity(t *testing.T) {
 	t.Parallel()
 
@@ -331,7 +331,7 @@ func TestSQLRelationshipExpectedEdgesFileRoundTripsNote(t *testing.T) {
 
 // BenchmarkExpectedEdgeKey is the prove-theory-first shim for the per-edge
 // Key() cost assertMaterializedEdges pays once per streamed graph edge
-// (go/cmd/ifa/assert_edges.go). The "nil identity" case takes the
+// (go/tools/cmd/ifa/assert_edges.go). The "nil identity" case takes the
 // byte-identical early-return path every already-proven family with no
 // declared identity (sql_relationships, code_calls, ...) always paid — this
 // is the "before" baseline, unchanged by the Identity field's addition. The

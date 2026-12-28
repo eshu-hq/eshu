@@ -43,7 +43,7 @@ export GOCACHE="${GOCACHE:-${repo_root}/.gocache}"
 if [[ -n "${artifact}" ]]; then
 	[[ -f "${artifact}" ]] || die "artifact file not found: ${artifact}"
 	(
-		cd "${repo_root}/go"
+		cd "${repo_root}/go/tools"
 		go run ./cmd/capability-inventory \
 			-mode budget-proof \
 			-specs "${specs}" \

@@ -8,11 +8,11 @@
 # When Go works, Go decides every push. This file exists so a human push is not
 # blocked by a missing toolchain while an agent push still is.
 #
-# The walk copies go/internal/review/attestation (process.go, classify.go) step
+# The walk copies go/tools/internal/review/attestation (process.go, classify.go) step
 # for step, and reads the SAME basename list Go embeds
-# (go/internal/review/attestation/agent-executables.txt). The two are held
+# (go/tools/internal/review/attestation/agent-executables.txt). The two are held
 # together by one table of fake ps outputs
-# (go/internal/review/attestation/testdata/ancestry-fixtures.tsv) that a Go test
+# (go/tools/internal/review/attestation/testdata/ancestry-fixtures.tsv) that a Go test
 # and scripts/test-review-attest-fallback.sh both run.
 #
 # No environment variable or flag selects the ps binary, the list file or the

@@ -303,7 +303,7 @@ func TestDocsOnlyAggregateIsPlannable(t *testing.T) {
 		{"go/internal/parser/rust/README.md"},
 		{"docs/public/reference/local-testing.md", "package.json"},
 		{"docs/mkdocs.yml"},
-		{"docs/public/reference/local-testing.md", "go/internal/devcmd/ci-gates/main.go"},
+		{"docs/public/reference/local-testing.md", "go/tools/internal/devcmd/ci-gates/main.go"},
 	}
 	// Every lockstep test input must keep its lanes plannable and
 	// runnable: the manifest is the carve-out's code-equivalence list,

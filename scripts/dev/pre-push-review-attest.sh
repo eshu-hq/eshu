@@ -6,7 +6,7 @@
 # review receipt (#12130). A thin adapter: it builds ci-gates from this
 # checkout, turns the hook's input into git's native pre-push stdin, and runs
 # `ci-gates review-attest pre-push`. The decision logic is Go
-# (go/internal/review/attestation); read its README for the rules.
+# (go/tools/internal/review/attestation); read its README for the rules.
 #
 # Two ways in, chosen by ARGUMENT COUNT and never by environment:
 #   - Two arguments (<remote-name> <remote-url>): git's native pre-push hook.
@@ -48,7 +48,7 @@
 #      decides.
 #   2. If stage 1 fails, a shell ancestry walk
 #      (scripts/lib/review-attest-fallback.sh, the same basename list Go embeds in
-#      go/internal/review/attestation/agent-executables.txt) classifies the push.
+#      go/tools/internal/review/attestation/agent-executables.txt) classifies the push.
 #      No agent ancestor: the push passes, with the stage 1 cause in the log and
 #      no network call. An agent ancestor: a normal networked build with no timer
 #      (the caller's own Go settings); if it builds, Go decides, and if not the
@@ -228,7 +228,7 @@ build_hook() {
 bin="" build_cause="" build_output=""
 if ! build_hook offline; then
 	cause="${build_cause}"
-	list="${script_root}/go/internal/review/attestation/agent-executables.txt"
+	list="${script_root}/go/tools/internal/review/attestation/agent-executables.txt"
 	walk="$(review_attest_classify "$(review_attest_ps_path)" "$$" "${list}")"
 	go_decides=""
 	if [ "$(review_attest_walk_kind "${walk}")" = "agent" ]; then

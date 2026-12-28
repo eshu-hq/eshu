@@ -9,7 +9,7 @@
 #   1. revive's exported rule (go/.golangci-exported.yml) through
 #      golangci-lint --new-from-rev: a missing doc comment, or one that does
 #      not start with the identifier's name.
-#   2. go/internal/devcmd/doc-comment-lint: a placeholder comment (empty, "// TODO",
+#   2. go/tools/internal/devcmd/doc-comment-lint: a placeholder comment (empty, "// TODO",
 #      "// Foo ...", only the identifier), which revive accepts.
 #
 # The base is, in order: ESHU_EXPORTED_DOCS_BASE; the first parent of a

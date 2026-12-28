@@ -50,7 +50,7 @@
       # gcp/v1 is IN above for the mirror-image reason: the gcpcloud cassette
       # both gates generate carries 234 gcp_* occurrences. Both measured +0
       # armed commits in 300.
-      # The ifa package root, not a list of its filenames (#6200). go/cmd/ifa
+      # The ifa package root, not a list of its filenames (#6200). go/tools/cmd/ifa
       # -- which both live gates run for every drive and every
       # `ifa assert-edges` -- imports this package from its own production
       # files (coverage.go, expectations.go), so all 36 non-test files in it

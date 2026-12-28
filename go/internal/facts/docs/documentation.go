@@ -349,6 +349,6 @@ var DocumentationFamilyDeclaration = contract.Declare(contract.Family{
 		{ID: "git-document-core", Repository: "eshu-hq/eshu-collector-git", Path: ".", AuthorityMode: "core_issued_grant", Kinds: []string{"documentation_document", "documentation_entity_mention", "documentation_link", "documentation_section", "documentation_source"}},
 		{ID: "collector-document-import", Repository: "eshu-hq/eshu-collector-document-import", Path: ".", AuthorityMode: "core_issued_grant", Kinds: []string{"documentation_document", "documentation_section"}},
 		{ID: "collector-media-import", Repository: "eshu-hq/eshu-collector-media-import", Path: ".", AuthorityMode: "core_issued_grant", Kinds: []string{"documentation_document", "documentation_section"}},
-		{ID: "doctruth-verifier", Repository: "eshu-hq/eshu", Path: "go/internal/doctruth", AuthorityMode: "core_owned", Kinds: []string{"documentation_claim_candidate", "documentation_evidence_packet", "documentation_finding"}},
+		{ID: "doctruth-verifier", Repository: "eshu-hq/eshu", Path: "go/tools/internal/doctruth", AuthorityMode: "core_owned", Kinds: []string{"documentation_claim_candidate", "documentation_evidence_packet", "documentation_finding"}},
 	},
 })

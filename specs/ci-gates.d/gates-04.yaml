@@ -15,7 +15,7 @@ gates:
       - "specs/product-claims.v1.yaml"
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/capability-stub-satellite.sh"
-      - "go/cmd/capability-inventory/stub_satellite.go"
+      - "go/tools/cmd/capability-inventory/stub_satellite.go"
       - "scripts/lib/go-toolchain.sh"
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
@@ -96,7 +96,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/cmd/capability-inventory/**"
+      - "go/tools/cmd/capability-inventory/**"
       - "go/internal/capabilitycatalog/**"
       - "go/internal/apicontract/toolcatalog/**"
       - "specs/capability-catalog.v1.yaml"
@@ -104,10 +104,10 @@ gates:
       - "specs/capability-matrix/**"
       - "specs/surface-inventory.v1.yaml"
       - "scripts/lib/capability-stub-satellite.sh"
-      - "go/cmd/capability-inventory/stub_satellite.go"
+      - "go/tools/cmd/capability-inventory/stub_satellite.go"
       - "scripts/ci/go-mod-download-retry.sh"
     local:
-      command: "cd go && bash ../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode verify"
+      command: "cd go/tools && bash ../../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode verify"
       pre_push: floor
       test_command: ""
     ci:
@@ -125,7 +125,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/cmd/capability-inventory/**"
+      - "go/tools/cmd/capability-inventory/**"
       - "go/internal/capabilitycatalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-matrix.v1.yaml"
@@ -134,7 +134,7 @@ gates:
       - "docs/**"
       - "README.md"
     local:
-      command: "cd go && go run ./cmd/capability-inventory -mode docs"
+      command: "cd go/tools && go run ./cmd/capability-inventory -mode docs"
       test_command: ""
     ci:
       workflow: mcp-schema-drift.yml
@@ -159,15 +159,15 @@ gates:
       - "go/internal/relationships/**"
       - "specs/language-feature-parity-ledger.v1.yaml"
       - "specs/parser-backing-ledger.v1.yaml"
-      - "go/internal/devcmd/ci-gates/**"
+      - "go/tools/internal/devcmd/ci-gates/**"
     self_test_triggers:
       - ".github/workflows/static-contract-gates.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/parser-backing-ledger.v1.yaml"
-      - "go/internal/devcmd/ci-gates/**"
+      - "go/tools/internal/devcmd/ci-gates/**"
     local:
-      command: "cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root .."
-      test_command: "cd go && go test ./internal/devcmd/ci-gates/parserkit/... -count=1"
+      command: "cd go/tools && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ../.."
+      test_command: "cd go/tools && go test ./internal/devcmd/ci-gates/parserkit/... -count=1"
       pre_push: deferred
       pre_push_reason: "Measured across 67 local pre-pr gate reports: median 45s, ~6% of total selected-gates time. Still runs in `make pre-pr`/`make pre-pr-full` and blocks merge via static-contract-gates.yml (required-gates-complete)."
     ci:
@@ -214,13 +214,13 @@ gates:
     triggers:
       - "scripts/**/*.sh"
       - "scripts/heredoc-budget-baseline.txt"
-      - "go/internal/devcmd/heredoc-budget/**"
+      - "go/tools/internal/devcmd/heredoc-budget/**"
       - ".github/workflows/static-contract-gates.yml"
     self_test_triggers:
-      - "go/internal/devcmd/heredoc-budget/**"
+      - "go/tools/internal/devcmd/heredoc-budget/**"
     local:
-      command: "cd go && go run ./internal/devcmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt"
-      test_command: "cd go && go test ./internal/devcmd/heredoc-budget -count=1"
+      command: "cd go/tools && go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/heredoc-budget-baseline.txt"
+      test_command: "cd go/tools && go test ./internal/devcmd/heredoc-budget -count=1"
     ci:
       workflow: static-contract-gates.yml
       job: "Product Contract Gates"
@@ -356,7 +356,7 @@ gates:
       - "go/internal/facts/**"
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/capability-stub-satellite.sh"
-      - "go/cmd/capability-inventory/stub_satellite.go"
+      - "go/tools/cmd/capability-inventory/stub_satellite.go"
       - "scripts/lib/go-toolchain.sh"
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
@@ -366,7 +366,7 @@ gates:
     # #9655: the machine-readable file classes whose changes can alter the
     # regenerated inventory, following the #9621 mechanism. The drift check
     # fails when no trigger matches one. Each class names where the generator
-    # reads it (go/cmd/capability-inventory/surfaces.go): command binaries
+    # reads it (go/tools/cmd/capability-inventory/surfaces.go): command binaries
     # from go/cmd dir names; MCP tools from mcp.ReadOnlyTools; collector
     # kinds from scope.AllCollectorKinds (the kind registry lives in
     # go/internal/scope/collector_kind.go — the generator never imports
@@ -378,7 +378,7 @@ gates:
     # explicitly beside it because the satellite serves liveness outside the
     # assembled document). Where no live satellite is configured the gates
     # serve the same OpenAPI snapshot from go/internal/apicontract/openapispec
-    # behind the RequireAuth-shaped stub in go/cmd/capability-inventory/stub_satellite.go,
+    # behind the RequireAuth-shaped stub in go/tools/cmd/capability-inventory/stub_satellite.go,
     # so go/internal/apicontract/openapispec/** stays a generator input through the double;
     # collector fact kinds from go/internal/facts (an unmapped kind fails
     # verify); the overlay/spec shaping from the two spec rows. Reconciler-
@@ -392,7 +392,7 @@ gates:
       - "go/internal/scope/**"
       - "go/internal/reducer/**"
       - "go/internal/facts/**"
-      - "go/cmd/capability-inventory/stub_satellite.go"
+      - "go/tools/cmd/capability-inventory/stub_satellite.go"
       - "specs/surface-inventory.v1.yaml"
       - "specs/capability-catalog.v1.yaml"
     local:

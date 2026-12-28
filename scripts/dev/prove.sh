@@ -94,7 +94,7 @@ run_common_step() {
 	fi
 }
 
-step_contract_layer() { (cd "${go_dir}" && go test ./internal/ifa/... ./cmd/ifa -count=1); }
+step_contract_layer() { (cd "${go_dir}" && go test ./internal/ifa/... -count=1) && (cd "${go_dir}/tools" && go test ./cmd/ifa -count=1); }
 step_determinism_mirror() { bash "${repo_root}/scripts/test-verify-ifa-determinism.sh"; }
 step_deadletter_mirror() { bash "${repo_root}/scripts/test-verify-ifa-dead-letter-matrix.sh"; }
 # step_coverage runs `ifa coverage` in its default advisory mode, without the
@@ -108,7 +108,7 @@ step_deadletter_mirror() { bash "${repo_root}/scripts/test-verify-ifa-dead-lette
 # ./internal/reducer leg the registry command also runs, so make prove is a fast
 # local sweep, not a stand-in for that gate.
 step_coverage() {
-	(cd "${go_dir}" && go run ./cmd/ifa coverage \
+	(cd "${go_dir}/tools" && go run ./cmd/ifa coverage \
 		-specs-dir "${repo_root}/specs" \
 		-snapshot "${repo_root}/testdata/golden/e2e-20repo-snapshot.json")
 }

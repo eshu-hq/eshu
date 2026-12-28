@@ -45,7 +45,7 @@ changed_all_files() {
 # fixture that changed. pre-pr's focused `go test` is scoped to changed *Go*
 # packages, so a fixture-only edit (e.g. the B-12 golden snapshot, which is a
 # JSON file, not a Go package) would never run its consumer's tests locally — the
-# exact gap that let a golden-snapshot change break go/cmd/golden-corpus-gate on
+# exact gap that let a golden-snapshot change break go/tools/cmd/golden-corpus-gate on
 # CI only. Each entry maps a changed-path pattern to the package(s) that consume
 # it; extend this table when a new fixture-backed test is added.
 fixture_consumer_dirs() {

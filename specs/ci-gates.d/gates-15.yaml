@@ -226,7 +226,7 @@ gates:
       # -mode product-claims`, so an edit there must select it (#5873). Its two
       # sibling gates on the same binary, capability-inventory and
       # capability-inventory-docs, already trigger on this path.
-      - "go/cmd/capability-inventory/**"
+      - "go/tools/cmd/capability-inventory/**"
       - "scripts/ci/go-mod-download-retry.sh"
     # The deterministic product-claims-mode verify is credential-free. The live
     # issue-state variant (ESHU_VERIFY_PRODUCT_CLAIM_ISSUES_LIVE=1 + GITHUB_TOKEN)
@@ -234,7 +234,7 @@ gates:
     # this gate does not repeat the capability-state/collector-state docs-tree
     # scan the capability-inventory-docs gate already runs on every PR.
     local:
-      command: "cd go && go run ./cmd/capability-inventory -mode product-claims"
+      command: "cd go/tools && go run ./cmd/capability-inventory -mode product-claims"
       test_command: ""
     ci:
       workflow: product-claim-ledger.yml
@@ -322,7 +322,7 @@ gates:
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
       - "go/internal/cigates/**"
-      - "go/internal/devcmd/ci-gates/**"
+      - "go/tools/internal/devcmd/ci-gates/**"
       # #10139: `ci-gates validate` derives the generated collector output set
       # from this manifest and generator and checks that collector-entrypoints-
       # generated covers it, so a PR changing either must run the check locally.
@@ -584,7 +584,7 @@ gates:
       - "scripts/lib/cgo-cflags.sh"
       - "specs/ci-gates.v1.yaml"
       - "go/internal/cigates/**"
-      - "go/internal/devcmd/ci-gates/**"
+      - "go/tools/internal/devcmd/ci-gates/**"
       - "scripts/dev/pre-pr.sh"
       - "scripts/dev/pre-push.sh"
       - "scripts/test-pre-push.sh"

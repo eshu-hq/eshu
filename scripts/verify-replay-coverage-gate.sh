@@ -70,7 +70,7 @@ fi
 
 # Unit proof for the gate logic before running it, so a logic regression fails
 # here rather than producing a wrong coverage report.
-(cd go && go test ./internal/replaycoverage/ ./cmd/replay-coverage-gate/ -count=1)
+(cd go && go test ./internal/replaycoverage/ -count=1) && (cd go/tools && go test ./cmd/replay-coverage-gate/ -count=1)
 
 # The committed C-7 artifacts: dashboard (docs-discoverable %-covered + gap
 # list) and JSON report (specs/replay-coverage-report.json). The unit proof above
@@ -80,8 +80,8 @@ fi
 # below can never mask drift. Blocking runs refresh both in place (a no-op
 # when current); local advisory runs write neither, so they cannot dirty the
 # committed artifacts back to advisory mode. Regenerate a stale one with:
-#   cd go && go test ./cmd/replay-coverage-gate/ -update-dashboard
-#   cd go && go test ./cmd/replay-coverage-gate/ -update-report
+#   cd go/tools && go test ./cmd/replay-coverage-gate/ -update-dashboard
+#   cd go/tools && go test ./cmd/replay-coverage-gate/ -update-report
 dashboard_abs="${repo_root}/docs/public/reference/generated/replay-coverage.md"
 gate_args=(
 	-specs-dir "${repo_root}/specs"
@@ -95,7 +95,7 @@ fi
 
 # Run the gate over the real registries with absolute paths (robust regardless of
 # the working directory go run resolves refs from).
-(cd go && go run ./cmd/replay-coverage-gate "${gate_args[@]}")
+(cd go/tools && go run ./cmd/replay-coverage-gate "${gate_args[@]}")
 
 printf '\nPASS: C-1/C-8/C-9/C-10/C-13 replay coverage gate (%s); report at %s\n' "${blocking:-advisory}" "${report_abs}"
 if [[ -n "${tmp_report}" ]]; then

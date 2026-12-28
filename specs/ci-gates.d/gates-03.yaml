@@ -8,7 +8,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/internal/devcmd/ci-gates/**"
+      - "go/tools/internal/devcmd/ci-gates/**"
       - ".github/workflows/verify-ci-gate-registry.yml"
       - "scripts/lib/ai-attribution-pattern.sh"
       - "scripts/lib/private-identifier-pattern.sh"
@@ -18,8 +18,8 @@ gates:
       # injectable fakes serve per-case GitHub data and real local bare git
       # repos verify merge-tree conflicts, drift, and commit closing refs
       # (docs/internal/testing/pre-merge-check.md).
-      command: "cd go && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1"
-      test_command: "cd go && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1"
+      command: "cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1"
+      test_command: "cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1"
     ci:
       workflow: verify-ci-gate-registry.yml
       job: "Verify ci-gate registry test mirror"
@@ -35,8 +35,8 @@ gates:
     tier: pre-push
     blocking: true
     triggers:
-      - "go/internal/review/**"
-      - "go/internal/devcmd/ci-gates/**"
+      - "go/tools/internal/review/**"
+      - "go/tools/internal/devcmd/ci-gates/**"
       - "scripts/dev/pre-push-review-attest.sh"
       - "scripts/test-pre-push-review-attest.sh"
       - "scripts/test-review-attest-fallback.sh"
@@ -44,7 +44,7 @@ gates:
       - "scripts/lib/review-attest-fallback.sh"
       - "specs/review-lanes.v1.yaml"
     self_test_triggers:
-      - "go/internal/review/**"
+      - "go/tools/internal/review/**"
       - "specs/review-lanes.v1.yaml"
       - "scripts/dev/pre-push-review-attest.sh"
       - "scripts/test-pre-push-review-attest.sh"
@@ -60,7 +60,7 @@ gates:
       # modes, and again with no go on PATH (the shell fallback, whose walk it
       # also checks with scripts/test-review-attest-fallback.sh against the same
       # fixture table the Go test reads).
-      command: "cd go && go test -race -count=1 ./internal/review/... && go test -count=1 -run 'ReviewAttest|RealCheckers|RealOwnerOrder' ./internal/devcmd/ci-gates/"
+      command: "cd go/tools && go test -race -count=1 ./internal/review/... && go test -count=1 -run 'ReviewAttest|RealCheckers|RealOwnerOrder' ./internal/devcmd/ci-gates/"
       pre_push: floor
       test_command: "bash scripts/test-pre-push-review-attest.sh"
     ci:
@@ -120,7 +120,7 @@ gates:
     # Before #6131 the go/ triggers were disjoint from the referenced set, so
     # renaming a referenced test never selected this gate and CI on unrelated
     # PRs was the first place the stale ref failed. The validator now asserts
-    # this coverage itself (gate_trigger_gap in go/internal/evidencecontinuity),
+    # this coverage itself (gate_trigger_gap in go/tools/internal/evidencecontinuity),
     # so a spec edit that references an uncovered package fails this gate
     # instead of creating a new blind spot.
     triggers:
@@ -135,7 +135,8 @@ gates:
       - "go/internal/cigates/**"
       - "go/internal/cli/**"
       - "go/internal/collector/**"
-      - "go/internal/evidencecontinuity/**"
+      - "go/tools/internal/evidencecontinuity/**"
+      - "go/tools/internal/reporoot/**"
       - "go/internal/facts/**"
       - "go/internal/apicontract/**"
       - "go/internal/relationships/**"
@@ -146,7 +147,8 @@ gates:
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
       - "go/internal/cigates/**"
-      - "go/internal/evidencecontinuity/**"
+      - "go/tools/internal/evidencecontinuity/**"
+      - "go/tools/internal/reporoot/**"
       - "scripts/test-verify-evidence-continuity.sh"
       - "scripts/verify-evidence-continuity.sh"
     local:
@@ -172,7 +174,7 @@ gates:
     triggers:
       - "go/internal/facts/**"
       - "go/internal/reducer/**"
-      - "go/cmd/fact-kind-registry/**"
+      - "go/tools/cmd/fact-kind-registry/**"
       - "specs/fact-kind-registry.v1.yaml"
       - "specs/fact-kind-registry-contracts.d/**"
       - "scripts/generate-fact-kind-registry.sh"
@@ -180,7 +182,7 @@ gates:
       - "scripts/verify-fact-kind-registry.sh"
       - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
-      - "go/cmd/fact-kind-registry/**"
+      - "go/tools/cmd/fact-kind-registry/**"
       - "scripts/generate-fact-kind-registry.sh"
       - "scripts/test-verify-fact-kind-registry.sh"
       - "scripts/verify-fact-kind-registry.sh"
@@ -237,11 +239,11 @@ gates:
     triggers:
       - "go/go.mod"
       - "go/go.sum"
-      - "go/cmd/factschema-diff/**"
+      - "go/tools/cmd/factschema-diff/**"
       - "scripts/*verify-factschema-diff*.sh"
       - "scripts/ci/go-mod-download-retry.sh"
     self_test_triggers:
-      - "go/cmd/factschema-diff/**"
+      - "go/tools/cmd/factschema-diff/**"
       - "scripts/*verify-factschema-diff*.sh"
     local:
       command: "bash scripts/verify-factschema-diff.sh"
@@ -272,14 +274,14 @@ gates:
       - "go/go.mod"
       - "go/go.sum"
       - "go/internal/payloadusage/**"
-      - "go/cmd/payload-usage-manifest/**"
+      - "go/tools/cmd/payload-usage-manifest/**"
       - "scripts/*verify-payload-usage-manifest*.sh"
       - "scripts/ci/go-mod-download-retry.sh"
     self_test_triggers:
       - "scripts/lib/ci-gates-resolved-fixtures.sh"
       - "go/internal/reducer/payload_usage_manifest_test.go"
       - "go/internal/payloadusage/**"
-      - "go/cmd/payload-usage-manifest/**"
+      - "go/tools/cmd/payload-usage-manifest/**"
       - "scripts/*verify-payload-usage-manifest*.sh"
     local:
       command: "bash scripts/verify-payload-usage-manifest.sh"

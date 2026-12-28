@@ -105,11 +105,11 @@ workflows:
   - scripts/lib/ci-gates-resolved-fixtures.sh
   - testdata/cassettes/gcpcloud/supply-chain-demo.json
   - testdata/golden/e2e-20repo-snapshot.json
-  - go/cmd/golden-corpus-gate/main.go
-  - go/cmd/golden-corpus-gate/runner.go
-  - go/cmd/golden-corpus-gate/drains.go
-  - go/cmd/golden-corpus-gate/drains_readiness_classes.go
-  - go/cmd/golden-corpus-gate/shared.go
+  - go/tools/cmd/golden-corpus-gate/main.go
+  - go/tools/cmd/golden-corpus-gate/runner.go
+  - go/tools/cmd/golden-corpus-gate/drains.go
+  - go/tools/cmd/golden-corpus-gate/drains_readiness_classes.go
+  - go/tools/cmd/golden-corpus-gate/shared.go
   - go/internal/goldengate/snapshot.go
   - go/internal/goldengate/evaluate_drains.go
   - go/internal/goldengate/report.go
@@ -212,7 +212,7 @@ workflows:
   - go/internal/storage/postgres/schema_bootstrap_lock.go
   - go/internal/storage/postgres/shared_intents*.go
   - go/internal/synth/gcp/**
-  - go/cmd/ifa/**
+  - go/tools/cmd/ifa/**
   - go/internal/storage/cypher/cloud/resource/node_writer.go
   - go/internal/storage/cypher/cloud/resource/node_writer_teeth.go
   - go/internal/storage/cypher/cloud/resource/node_writer_teeth_off.go
@@ -258,7 +258,7 @@ workflows:
   - testdata/cassettes/deployableunit/**
   - go/internal/ifa/testdata/deployableunit/**
   - go/cmd/bootstrap-index/**
-  - go/cmd/ifa/assert_edges.go
+  - go/tools/cmd/ifa/assert_edges.go
   - go/internal/replay/canonical.go
   - go/internal/storage/cypher/canonical/node/rationale_edges.go
   - go/internal/storage/cypher/edge/writer/rationale_labels.go
@@ -422,8 +422,8 @@ workflows:
   - go/internal/ifa/sql_relationship_odu*.go
   - go/internal/reducer/sql_relationship_*.go
   - go/internal/reducer/sqlrelationship/sql_relationship_*.go
-  - go/cmd/ifa/mutate_cassette.go
-  - go/cmd/ifa/dead_letters.go
+  - go/tools/cmd/ifa/mutate_cassette.go
+  - go/tools/cmd/ifa/dead_letters.go
   - scripts/lib/ifa_determinism_common*.sh
   - go/internal/ifa/familyodu/publishes_family_odu.go
   - go/internal/ifa/testdata/publishes/**

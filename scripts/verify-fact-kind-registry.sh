@@ -10,7 +10,7 @@ if [ -z "$repo_root" ]; then
     || (cd "$(dirname "$0")/.." && pwd))"
 fi
 
-go_dir="${ESHU_FACT_KIND_REGISTRY_GO_DIR:-${repo_root}/go}"
+go_dir="${ESHU_FACT_KIND_REGISTRY_GO_DIR:-${repo_root}/go/tools}"
 spec="${ESHU_FACT_KIND_REGISTRY_SPEC:-${repo_root}/specs/fact-kind-registry.v1.yaml}"
 
 cd "$go_dir"

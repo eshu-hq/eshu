@@ -101,7 +101,7 @@ ci_gate_registry_test_command="$(
 while IFS= read -r registry_test_input; do
 	selection="$(
 		printf '%s\n' "${registry_test_input}" |
-			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
+			(cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates select \
 				--registry "${registry}" --tier pre-pr --paths-from - --explain)
 	)"
 	printf '%s\n' "${selection}" |
@@ -170,7 +170,7 @@ while IFS='|' read -r sourced_gate sourced_lib sourced_tier sourced_trigger; do
 		"${sourced_gate} registry triggers omit the trigger covering a scripts/lib helper it uses"
 	sourced_selection="$(
 		printf '%s\n' "${sourced_lib}" |
-			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
+			(cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates select \
 				--registry "${registry}" --tier "${sourced_tier}" --paths-from - --explain)
 	)"
 	printf '%s\n' "${sourced_selection}" |
@@ -221,7 +221,7 @@ check_ci_gate_generator_input_coverage_capability_surface
 #       that .pre-commit-config.yaml / .github/workflows stay in lockstep ─────
 
 printf 'test-verify-ci-gates-registry: running live validate --drift on committed registry...\n'
-(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates validate \
+(cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates validate \
 	--registry "${registry}" \
 	--repo-root "${repo_root}" \
 	--drift) || fail "live validate --drift failed — see errors above"

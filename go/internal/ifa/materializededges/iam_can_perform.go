@@ -129,7 +129,7 @@ func resolveIAMCanPerformMaterializedEdges(odu ifa.Odu, expectedEdgesPath string
 // This check exists because the shared expected-edge fixture cannot carry
 // actions or grant_sources: the writer stores both as SET LIST properties
 // and the live assert-edges comparison round-trips strings only
-// (readExpectedProperties, go/cmd/ifa/assert_edges_scan.go), so those keys
+// (readExpectedProperties, go/tools/cmd/ifa/assert_edges_scan.go), so those keys
 // would red the live cell on every run. evaluation_scope is a plain string
 // and stays in the fixture; the lists are pinned here, over the extractor
 // rows directly, plus the writer unit test pinning the SET list shape.

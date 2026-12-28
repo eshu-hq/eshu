@@ -60,7 +60,7 @@ run_ci_gates_registry_ifa_filter_cases() {
 	# keeps local and CI reading the same thing; dropping the leg here again should
 	# fail loudly.
 	require "Ifa workflow matrix entry" \
-		'append_gate "${{ steps.filter.outputs.ifa }}" "ifa" "Verify Ifa contract-layer gate" "cd go && go test ./internal/ifa ./internal/ifa/materializededges ./cmd/ifa -count=1 && go test ./internal/reducer/... -count=1" "cd go && go test ./internal/ifa ./internal/ifa/materializededges ./cmd/ifa -count=1 && go test ./internal/reducer/... -count=1"' \
+		'append_gate "${{ steps.filter.outputs.ifa }}" "ifa" "Verify Ifa contract-layer gate" "cd go/tools && go test ./internal/ifa ./internal/ifa/materializededges ./cmd/ifa -count=1 && go test ./internal/reducer/... -count=1" "cd go/tools && go test ./internal/ifa ./internal/ifa/materializededges ./cmd/ifa -count=1 && go test ./internal/reducer/... -count=1"' \
 		"${static_contract_workflow}"
 
 
@@ -74,7 +74,7 @@ run_ci_gates_registry_ifa_filter_cases() {
 	# TOTAL over the gate's glob triggers, not a chosen subset. An earlier
 	# version scoped this to scripts/lib/ifa_family_registry* and justified it by
 	# claiming those were "the ones with no broader pattern above them". That was
-	# false -- go/internal/reducer/**, go/cmd/ifa/** and the cassette globs have
+	# false -- go/internal/reducer/**, go/tools/cmd/ifa/** and the cassette globs have
 	# no broader pattern in the ifa filter either -- and it left ten of the
 	# gate's eleven glob triggers unchecked while the header claimed to close
 	# "the half nothing checked".

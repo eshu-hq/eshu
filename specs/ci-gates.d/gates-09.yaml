@@ -183,7 +183,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/cmd/replay-coverage-gate/**"
+- "go/tools/cmd/replay-coverage-gate/**"
       - "go/cmd/eshu-admin/**"
       - "go/internal/cli/**"
       - "go/internal/replaycoverage/**"
@@ -225,7 +225,7 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/golden-corpus-gate.yml"
     self_test_triggers:
-      - "go/cmd/replay-coverage-gate/**"
+      - "go/tools/cmd/replay-coverage-gate/**"
       - "go/internal/replaycoverage/**"
       - "scripts/lib/ci-gates-resolved-fixtures.sh"
       - "scripts/test-verify-replay-coverage-gate.sh"
@@ -235,7 +235,7 @@ gates:
     local:
       command: "bash scripts/verify-replay-coverage-gate.sh --blocking"
       pre_push: floor
-      test_command: "cd go && go test ./cmd/replay-coverage-gate -run TestReplayCoverageMirrorContract -count=1"
+      test_command: "cd go/tools && go test ./cmd/replay-coverage-gate -run TestReplayCoverageMirrorContract -count=1"
     ci:
       workflow: replay-coverage-gate.yml
       job: "coverage-gate (blocking)"

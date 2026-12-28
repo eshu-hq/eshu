@@ -47,8 +47,8 @@ claims:
       - id: incident.context.read
         claimed_maturity: general_availability
     truth_level: derived
-    owner_packages: [internal/doctruth, internal/apicontract]
-    implementation_paths: [go/internal/doctruth, go/internal/apicontract]
+    owner_packages: [tools/internal/doctruth, internal/apicontract]
+    implementation_paths: [go/tools/internal/doctruth, go/internal/apicontract]
     mcp_surfaces: [list_documentation_findings, get_incident_context]
     deterministic_evidence_source: "Capability matrix proof signals and query/doctruth tests verify deterministic documentation findings and incident context reads."
     semantic_output: not_used

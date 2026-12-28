@@ -87,7 +87,7 @@ is_package_source() {
     *_test.go|*_bench_test.go|*/testdata/*|*/vendor/*|*/doc.go) return 1 ;;
   esac
   case "$path" in
-    go/internal/*|go/cmd/*) return 0 ;;
+    go/internal/*|go/cmd/*|go/tools/internal/*|go/tools/cmd/*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -120,7 +120,7 @@ fi
 # docs, resolve it through the STAGED rename map -- the index is the commit
 # under review. If every tracked changed file under the dir is staged as
 # renamed out of it into one destination inside the governed tree
-# (go/internal, go/cmd), print that destination and return 0. Partial renames,
+# (go/internal, go/cmd, go/tools/internal, go/tools/cmd), print that destination and return 0. Partial renames,
 # unstaged moves, deletions, and out-of-tree destinations keep the original
 # verdict: fall through with a nonzero return.
 staged_rename_dest() {
@@ -161,7 +161,7 @@ staged_rename_dest() {
     done <<<"$rename_rows"
     [[ -n "$d" ]] || return 1
     case "$d" in
-      go/internal/*|go/cmd/*) ;;
+      go/internal/*|go/cmd/*|go/tools/internal/*|go/tools/cmd/*) ;;
       *) return 1 ;;
     esac
     if [[ -z "$dest" ]]; then
@@ -229,7 +229,7 @@ done
 
 if [ "$missing" -ne 0 ]; then
   {
-    printf '\nEvery changed Go package under go/internal or go/cmd must carry:\n'
+    printf '\nEvery changed Go package under go/internal, go/cmd, go/tools/internal, or go/tools/cmd must carry:\n'
     printf '  - doc.go for go doc users\n'
     printf '  - README.md for human architecture and operations context\n'
     printf '\nThis keeps new collectors and runtime packages from bypassing the concrete\n'

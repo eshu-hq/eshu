@@ -3,7 +3,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # verify-go-deadcode.sh -- whole-program deadcode ratchet over go/cmd/... and
-# go/internal/devcmd/... plus a scoped internal/testutil reachability pass
+# go/tools/internal/devcmd/... plus a scoped internal/testutil reachability pass
 # (#12383, #12627). Runs golang.org/x/tools/cmd/deadcode against the committed
 # baseline specs/go-deadcode-baseline.v1.txt and fails only on NEWLY
 # unreachable functions, so audited debt cannot grow while old findings stay

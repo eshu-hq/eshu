@@ -74,7 +74,7 @@ mv "$broken_schema" "$schema_path"
 out_b_file="${tmp_root}/gate_output_b.txt"
 rc=0
 (
-  cd "${repo_root}/go"
+  cd "${repo_root}/go/tools"
   go run ./cmd/payload-usage-manifest -repo-root "$repo_root" -mode gate -schema-dir "$tmp_schema_dir" </dev/null
 ) >"$out_b_file" 2>&1 || rc=$?
 
@@ -102,12 +102,12 @@ fi
 gen_dir="${tmp_root}/gen"
 mkdir -p "$gen_dir"
 (
-  cd "${repo_root}/go"
+  cd "${repo_root}/go/tools"
   go run ./cmd/payload-usage-manifest -repo-root "$repo_root" -mode generate -out "${gen_dir}/manifest.json" </dev/null
 )
 cp "${gen_dir}/manifest.json" "${gen_dir}/manifest.json.bak"
 (
-  cd "${repo_root}/go"
+  cd "${repo_root}/go/tools"
   go run ./cmd/payload-usage-manifest -repo-root "$repo_root" -mode generate -out "${gen_dir}/manifest.json" </dev/null
 )
 if cmp -s "${gen_dir}/manifest.json" "${gen_dir}/manifest.json.bak"; then
@@ -133,7 +133,7 @@ for watched_path in \
   'go/go.mod' \
   'go/go.sum' \
   'go/internal/payloadusage/**' \
-  'go/cmd/payload-usage-manifest/**'; do
+  'go/tools/cmd/payload-usage-manifest/**'; do
   if ! rg -F -q -- "- ${watched_path}" "$fragment"; then
     printf 'missing workflow trigger: %s\n' "$watched_path" >&2
     triggers_ok=1

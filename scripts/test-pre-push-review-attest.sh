@@ -318,7 +318,7 @@ else
 	# shellcheck source=lib/review-attest-fallback.sh
 	. "${repo_root}/scripts/lib/review-attest-fallback.sh"
 	harness_class="$(ESHU_REVIEW_ATTEST_FORCE_AGENT='' review_attest_classify "$(review_attest_ps_path)" "$$" \
-		"${repo_root}/go/internal/review/attestation/agent-executables.txt")"
+		"${repo_root}/go/tools/internal/review/attestation/agent-executables.txt")"
 	git -C "${wt}" commit -q --allow-empty -m "nogo"
 	nogo_head="$(git -C "${wt}" rev-parse HEAD)"
 	nogo_push() { # nogo_push <remote branch>
@@ -387,7 +387,7 @@ cold_env() { # cold_env <name> prints the env assignments of a cold Go cache nam
 }
 now_ms() { perl -MTime::HiRes=time -e 'printf "%d", time*1000'; }
 cold_walk="$(ESHU_REVIEW_ATTEST_FORCE_AGENT='' review_attest_classify "$(review_attest_ps_path)" "$$" \
-	"${repo_root}/go/internal/review/attestation/agent-executables.txt" 2>/dev/null || true)"
+	"${repo_root}/go/tools/internal/review/attestation/agent-executables.txt" 2>/dev/null || true)"
 git -C "${wt}" commit -q --allow-empty -m "cold"
 cold_head="$(git -C "${wt}" rev-parse HEAD)"
 

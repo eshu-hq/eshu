@@ -15,21 +15,21 @@ const (
 	awsSDKConfigPkg   = "ext:github.com/aws/aws-sdk-go-v2/config"
 	awsSDKSTSCredsPkg = "ext:github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	cmdTree           = "go/cmd/..."
-	devcmdTree        = "go/internal/devcmd/..."
+	toolsCmdTree      = "go/tools/cmd/..."
+	devcmdTree        = "go/tools/internal/devcmd/..."
 )
 
-// minCmdPackages guards against go/cmd or go/internal/devcmd moving and the
-// command-closure check seeing nothing (#12597). It sits one below the
-// live package count: 31 since the 3 mock IdP commands (mock-oidc-idp,
-// mock-github, mock-saml-idp) moved to eshu-hq/eshu-e2e and the Wave 2
-// pure-Go core excision deleted go/cmd/projector and
-// go/cmd/collector-git, retired go/cmd/core-api into go/cmd/ingester
-// (CommitClaimFacts) and the eshu-api satellite (auth), then retired
-// go/cmd/webhook-intake into the same ingester intake surface (seam 6).
-const minCmdPackages = 30
+// minCmdPackages guards against go/cmd, go/tools/cmd, or
+// go/tools/internal/devcmd moving and the command-closure check seeing
+// nothing (#12597). It sits one below the live package count across the
+// parent and nested tools modules (#13507): 35 since the 3 mock IdP
+// commands (mock-oidc-idp, mock-github, mock-saml-idp) moved to
+// eshu-hq/eshu-e2e.
+const minCmdPackages = 34
 
 // commandAWSSDKClosureImports returns findings for every package under
-// go/cmd/... and go/internal/devcmd/... whose production or test import
+// go/cmd/..., go/tools/cmd/..., and go/tools/internal/devcmd/... whose
+// production or test import
 // closure reaches the heavy AWS SDK v2 packages (service/..., config,
 // credentials/stscreds), along with the count of checked packages across both
 // trees.
@@ -39,7 +39,7 @@ func (r *repository) commandAWSSDKClosureImports() ([]string, int) {
 			matches(imported, awsSDKConfigPkg) ||
 			matches(imported, awsSDKSTSCredsPkg)
 	}
-	cmds := slices.Concat(r.subjects(cmdTree), r.subjects(devcmdTree))
+	cmds := slices.Concat(r.subjects(cmdTree), r.subjects(toolsCmdTree), r.subjects(devcmdTree))
 	slices.Sort(cmds)
 	var found []string
 	for _, dir := range cmds {
@@ -83,7 +83,7 @@ func TestCmdPackagesDoNotImportAWSSDK(t *testing.T) {
 	}
 	findings, checked := repo.commandAWSSDKClosureImports()
 	if checked < minCmdPackages {
-		t.Fatalf("checked %d packages under %s and %s, want at least %d", checked, cmdTree, devcmdTree, minCmdPackages)
+		t.Fatalf("checked %d packages under %s, %s and %s, want at least %d", checked, cmdTree, toolsCmdTree, devcmdTree, minCmdPackages)
 	}
 	for _, finding := range findings {
 		t.Error(finding)
@@ -113,22 +113,23 @@ func TestCommandAWSSDKClosureImportsFixtures(t *testing.T) {
 		"go/cmd/workflow-coordinator/main.go":   "package main\n\nfunc main() {}\n",
 		"go/cmd/baz/qux/main.go":                "package main\n\nimport _ \"github.com/aws/aws-sdk-go-v2/service/s3\"\n\nfunc main() {}\n",
 		"go/cmd/cfg-user/main.go":               "package main\n\nimport (\n\t_ \"github.com/aws/aws-sdk-go-v2/config\"\n\t_ \"github.com/aws/aws-sdk-go-v2/credentials/stscreds\"\n)\n\nfunc main() {}\n",
-		"go/internal/devcmd/clean-tool/main.go": "package main\n\nfunc main() {}\n",
-		"go/internal/devcmd/aws-tool/main.go":   "package main\n\nimport _ \"github.com/aws/aws-sdk-go-v2/service/sts\"\n\nfunc main() {}\n",
+		"go/tools/internal/devcmd/clean-tool/main.go": "package main\n\nfunc main() {}\n",
+		"go/tools/internal/devcmd/aws-tool/main.go":   "package main\n\nimport _ \"github.com/aws/aws-sdk-go-v2/service/sts\"\n\nfunc main() {}\n",
+		"go/tools/cmd/clean-gate/main.go":             "package main\n\nfunc main() {}\n",
 	})
 	repo, err := loadRepository(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, checked := repo.commandAWSSDKClosureImports()
-	if checked != 6 {
-		t.Fatalf("checked = %d, want 6", checked)
+	if checked != 7 {
+		t.Fatalf("checked = %d, want 7", checked)
 	}
 	want := []string{
 		"go/cmd/baz/qux/main.go:3 imports ext:github.com/aws/aws-sdk-go-v2/service/s3",
 		"go/cmd/cfg-user/main.go:4 imports ext:github.com/aws/aws-sdk-go-v2/config",
 		"go/cmd/cfg-user/main.go:5 imports ext:github.com/aws/aws-sdk-go-v2/credentials/stscreds",
-		"go/internal/devcmd/aws-tool/main.go:3 imports ext:github.com/aws/aws-sdk-go-v2/service/sts",
+		"go/tools/internal/devcmd/aws-tool/main.go:3 imports ext:github.com/aws/aws-sdk-go-v2/service/sts",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("findings = %q, want %q", got, want)

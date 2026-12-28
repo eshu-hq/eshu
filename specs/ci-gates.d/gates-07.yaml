@@ -167,10 +167,10 @@ gates:
       - "scripts/lib/test-golden-corpus-*.sh"
       - "scripts/lib/live-gate-lock.sh"
       - "tests/fixtures/ecosystems/**"
-      - "go/cmd/golden-corpus-gate/**"
+      - "go/tools/cmd/golden-corpus-gate/**"
     local:
-      command: "cd go && go test ./cmd/golden-corpus-gate -run TestGoldenCorpusMirrorContract -count=1"
-      test_command: "cd go && go test ./cmd/golden-corpus-gate -run TestGoldenCorpusMirrorContract -count=1"
+      command: "cd go/tools && go test ./cmd/golden-corpus-gate -run TestGoldenCorpusMirrorContract -count=1"
+      test_command: "cd go/tools && go test ./cmd/golden-corpus-gate -run TestGoldenCorpusMirrorContract -count=1"
       pre_push: deferred
       pre_push_reason: "Measured across 67 local pre-pr gate reports: median 74s (static mirror; golden-corpus-gate.yml runs on nightly schedule and manual dispatch)."
     ci:

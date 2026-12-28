@@ -355,7 +355,7 @@ while IFS="${tab}" read -r kind old new; do
     #
     # Anchor the left edge to a path-segment boundary so a vacated prefix like
     # "cmd/ci-gates/await.go" does not match a repointed path whose directory
-    # name merely ends in that segment ("go/internal/devcmd/ci-gates/await.go").
+    # name merely ends in that segment ("go/tools/internal/devcmd/ci-gates/await.go").
     needle="${old#go/}"
     escaped_needle="$(printf '%s' "${needle}" | sed -e 's/[][\.^$*+?(){}|]/\\&/g')"
     set +e

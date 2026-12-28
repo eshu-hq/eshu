@@ -2,7 +2,7 @@
 #
 # This is the curated, reviewable mapping from each supported surface to the
 # replay scenario that exercises it. The replay-coverage-gate
-# (go/cmd/replay-coverage-gate) enumerates the supported surfaces from the seven
+# (go/tools/cmd/replay-coverage-gate) enumerates the supported surfaces from the seven
 # source-of-truth registries — surface-inventory implemented-lane collectors,
 # fact-kind-registry read surfaces, B-12 CLI query shapes, parser-backing-ledger
 # parsers, capability-matrix claims, product-claims public ledger rows, plus
