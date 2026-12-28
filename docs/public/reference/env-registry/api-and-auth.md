@@ -1,6 +1,6 @@
 # Environment Variables: API, auth, and MCP
 
-<!-- Generated from go/internal/envregistry. Do not edit by hand; regenerate with `bash scripts/generate-env-registry-doc.sh`. -->
+<!-- Generated from go/internal/env/registry. Do not edit by hand; regenerate with `bash scripts/generate-env-registry-doc.sh`. -->
 
 Listen addresses, authentication, browser sessions, OIDC and GitHub login, and the MCP server. This page is part of the [Environment Variable Reference](../env-registry.md), which lists every page. Run `eshu config validate` to check the current environment against the registry.
 

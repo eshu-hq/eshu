@@ -136,23 +136,23 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/graphowner/gated_writer_chunk_live_test.go
+  - file: go/internal/graph/owner/gated_writer_chunk_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/graphowner/gated_writer_live_test.go
+  - file: go/internal/graph/owner/gated_writer_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/graphowner/lock_only_gate_perf_live_test.go
+  - file: go/internal/graph/owner/lock_only_gate_perf_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/graphowner/lock_only_gate_prove_theory_live_test.go
+  - file: go/internal/graph/owner/lock_only_gate_prove_theory_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/graphowner/retract_live_test.go
+  - file: go/internal/graph/owner/retract_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence

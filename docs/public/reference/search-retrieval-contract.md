@@ -1,6 +1,6 @@
 # Search Retrieval Contract and Semantic Enrichment Posture
 
-This page defines Eshu's bounded search retrieval contract over curated `EshuSearchDocument` records (`go/internal/searchdocs`) and the optional, policy-gated **semantic enrichment posture**. Deterministic collection, parsing, reducer projection, graph reads, API responses, MCP tools, and documentation verification never require an LLM provider.
+This page defines Eshu's bounded search retrieval contract over curated `EshuSearchDocument` records (`go/internal/search/docs`) and the optional, policy-gated **semantic enrichment posture**. Deterministic collection, parsing, reducer projection, graph reads, API responses, MCP tools, and documentation verification never require an LLM provider.
 
 ## Search Retrieval Contract
 
@@ -12,7 +12,7 @@ Backends return only curated `EshuSearchDocument` records with stable `document.
 
 ### Backends and Hybrid Re-Rankers
 
-- **Retired benchmark prototypes:** The in-tree NornicDB hybrid prototype, Postgres keyword benchmark adapter, and in-process hybrid RRF prototype packages were retired from this tree after Postgres content search remained the canonical search lane; pure document curation, tokenization, hashing, and embedding interfaces live in `go/internal/searchdocs`, `go/internal/searchembed`, and `go/internal/searchembedruntime`.
+- **Retired benchmark prototypes:** The in-tree NornicDB hybrid prototype, Postgres keyword benchmark adapter, and in-process hybrid RRF prototype packages were retired from this tree after Postgres content search remained the canonical search lane; pure document curation, tokenization, hashing, and embedding interfaces live in `go/internal/search/docs`, `go/internal/search/embedder`, and `go/internal/search/engine`.
 - **`find_code` and content hybrid re-rank (`CodeHybridRanker`, `ContentHybridRanker`):** Reorder already-retrieved, authorized lexical pages (up to 200 rows via `RankAll`, emitting `query.hybrid_rerank` span) for `find_code`, `search_entity_content`, and `search_file_content` using **only** the process-local deterministic `searchembed.HashEmbedder` (never a governed external provider embedder, preventing source-text egress). Tags reordered rows with `search_backend=hybrid` and `page_position`; falls back unchanged to lexical order on exact lookups (`exact=true`), `< 2` rows, non-single-repo scope, or disabled semantic search.
 - **Cross-page relevance walk (`rank_cursor`):** Opt-in stateless cursor on `find_code` or `search_entity_content` walking the first 200 rows of one repo lane (`graph_name`, `hybrid` rounded to 8 sig digits + `entity_id`, or `lexical`). Re-runs auth per page; returns `409 basis_changed` or `409 order_changed` on drift (hybrid score bits are CPU-architecture-dependent), and `400` on positive offset, non-single-repo, file search, or missing ranker. See [Relevance Walk](http-api/code.md#relevance-walk).
 
@@ -44,7 +44,7 @@ No provider is a fully supported default state. When unconfigured, `semantic_ext
 ## Verification
 
 ```bash
-cd go && go test ./internal/searchdocs ./internal/searchembed ./internal/searchembedruntime ./internal/searchvector ./internal/perfcontract -count=1
+cd go && go test ./internal/search/docs ./internal/search/embedder ./internal/search/engine ./internal/search/vector ./internal/perfcontract -count=1
 ```
 
 ## Related Docs

@@ -1,6 +1,6 @@
 # Environment Variables: Runtime and storage
 
-<!-- Generated from go/internal/envregistry. Do not edit by hand; regenerate with `bash scripts/generate-env-registry-doc.sh`. -->
+<!-- Generated from go/internal/env/registry. Do not edit by hand; regenerate with `bash scripts/generate-env-registry-doc.sh`. -->
 
 Shared runtime settings, Postgres, the graph backend, and backend conformance test knobs. This page is part of the [Environment Variable Reference](../env-registry.md), which lists every page. Run `eshu config validate` to check the current environment against the registry.
 

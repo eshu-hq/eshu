@@ -28,7 +28,7 @@ func TestLocalGraphPackagesRemainPureGo(t *testing.T) {
 
 	packages := []string{
 		"./internal/storage/localgraph/...",
-		"./internal/localhooks/...",
+		"./internal/eshulocal/hooks/...",
 	}
 	args := append([]string{"list", "-deps", "-f", "{{.ImportPath}} {{len .CgoFiles}}"}, packages...)
 	cmd := exec.Command("go", args...)

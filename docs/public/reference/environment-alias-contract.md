@@ -3,7 +3,7 @@
 The canonical environment naming contract for the Eshu platform. Before this
 contract, environment tokens, aliases, and normalization rules were duplicated
 across three locations with inconsistent case handling. This contract
-centralizes them in `go/internal/environment`.
+centralizes them in `go/internal/env/model`.
 
 ## Single normalization rule
 

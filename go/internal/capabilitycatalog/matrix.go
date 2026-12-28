@@ -87,7 +87,7 @@ type matrixFileProfileRow struct {
 // allowedVerificationKinds is the closed set of verification kinds a matrix
 // row may declare. An unlisted key is a hard load error (#5407) rather than a
 // silently accepted proof signal: mirrors
-// go/internal/backendconformance/matrix.go's allowedVerificationKeys so the
+// go/internal/conformance/backend/matrix.go's allowedVerificationKeys so the
 // two matrices agree on the proof-kind vocabulary.
 var allowedVerificationKinds = map[string]struct{}{
 	"go_test":           {},

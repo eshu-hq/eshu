@@ -68,7 +68,7 @@ fi
 
 marker_missing=0
 for page in "${pages[@]}"; do
-  rg -q --fixed-strings "Generated from go/internal/envregistry. Do not edit by hand" "${page}" || marker_missing=1
+  rg -q --fixed-strings "Generated from go/internal/env/registry. Do not edit by hand" "${page}" || marker_missing=1
 done
 if [ "${marker_missing}" -eq 0 ]; then
   record_pass "every generated page carries the generated marker"

@@ -186,7 +186,7 @@ type SupplyChainImpactFinding struct {
 	SubjectKind    string `json:",omitempty"`
 	SubjectID      string `json:",omitempty"`
 	HostInstanceID string `json:",omitempty"`
-	// EOLRisk records lifecycle end-of-life status evaluated from go/internal/eol.
+	// EOLRisk records lifecycle end-of-life status evaluated from go/internal/env/eol.
 	EOLRisk *supplychainmodel.EOLRisk `json:",omitempty"`
 }
 

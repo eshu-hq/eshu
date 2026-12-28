@@ -6,7 +6,7 @@ package main
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reduceradmission"
+	reduceradmission "github.com/eshu-hq/eshu/go/internal/reducer/admission"
 )
 
 func TestIngesterProjectorServiceWiresAdmissionPrechecker(t *testing.T) {

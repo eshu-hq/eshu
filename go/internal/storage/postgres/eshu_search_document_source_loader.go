@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
-	"github.com/eshu-hq/eshu/go/internal/searchdocs"
+	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 )
 
 // Page-size bounds for the streaming search-document load (issue #3440). The old

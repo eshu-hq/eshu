@@ -23,7 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/searchdocs"
+	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"

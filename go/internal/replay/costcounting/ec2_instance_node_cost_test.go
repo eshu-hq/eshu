@@ -14,7 +14,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/graphowner"
+	graphowner "github.com/eshu-hq/eshu/go/internal/graph/owner"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
 )
@@ -147,7 +147,7 @@ func (t *ec2FakeOwnerTx) Rollback() error { t.rolledBack = true; return nil }
 // ec2FakeOwnerBeginner is a fake db.Beginner handing out ec2FakeOwnerTx
 // transactions configured with the same winners map. It satisfies the Gate's
 // db seam (graphowner.NewGate takes a db.Beginner), mirroring the
-// fakeChunkBeginner seam go/internal/graphowner/gated_writer_chunk_test.go
+// fakeChunkBeginner seam go/internal/graph/owner/gated_writer_chunk_test.go
 // established.
 type ec2FakeOwnerBeginner struct {
 	winners map[string]string
@@ -163,7 +163,7 @@ func (b *ec2FakeOwnerBeginner) Begin(context.Context) (db.Transaction, error) {
 // go/cmd/reducer/canonical_graph_writers.go:51/59 exactly — including
 // gate.Instruments (set by go/cmd/reducer/main.go:102 in production). The
 // #5007 owner-ledger Gate is NOT a pass-through wrapper: Gate.write
-// (go/internal/graphowner/gated_writer.go:110-152) chunks rows by
+// (go/internal/graph/owner/gated_writer.go:110-152) chunks rows by
 // lockChunkSize, opens one owner-ledger Postgres transaction per chunk, calls
 // the REAL ownerstore.GraphNodeOwnerStore.ResolveOwnedUIDs (real
 // lock/upsert/winners SQL, run against the fake transaction above), and

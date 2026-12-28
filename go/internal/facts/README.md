@@ -209,7 +209,7 @@ open; the cap is already satisfied without them.
   helpers shared with the nested families.
 
 Nothing else. `internal/facts` and everything under it depend only on the Go
-standard library, `internal/semanticpolicy`, and the `sdk/go/factschema`
+standard library, `internal/semantic/policy`, and the `sdk/go/factschema`
 contracts module.
 
 ## Telemetry

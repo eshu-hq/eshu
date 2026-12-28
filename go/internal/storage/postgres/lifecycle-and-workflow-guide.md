@@ -28,7 +28,7 @@ nor listed as compatible by the latest marker.
 'TestBootstrapDefinitions(AreOrderedAndComplete|IncludeGraphSchemaApplications|IncludeContentStoreTables)|TestBootstrapSQLFilesMirrorDefinitions'`
 proves the marker table is registered in ordered bootstrap definitions and the
 checked-in SQL file mirrors the Go definition. `go test
-./internal/graphschemacompat -count=1` proves stale writers reject the latest
+./internal/graph/compat -count=1` proves stale writers reject the latest
 incompatible marker, additive-compatible markers pass, and missing markers fail
 closed before graph writes.
 

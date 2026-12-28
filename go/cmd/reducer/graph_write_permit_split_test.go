@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
+	graphbackpressure "github.com/eshu-hq/eshu/go/internal/graph/pressure"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 

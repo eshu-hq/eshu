@@ -14567,7 +14567,7 @@
         "read_table:search_vector_build_materialization"
       ],
       "display_name": "Semantic Search Curated Retrieval",
-      "owner_package": "internal/searchdocs",
+      "owner_package": "internal/search/docs",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
       "surfaces": [

@@ -123,7 +123,7 @@ linters:
             - "**/internal/cli/localsupervisor/**"
           deny:
             - pkg: github.com/eshu-hq/eshu/go/internal/collector
-              desc: localsupervisor must not import internal/collector; use stdlib-only internal/fsrepodiscovery for workspace repository discovery
+              desc: localsupervisor must not import internal/collector; use stdlib-only internal/discovery/repo for workspace repository discovery
         localgraph-no-parser:
           files:
             - "!$test"
@@ -602,7 +602,7 @@ linters:
       # the boundary with the upstream identity provider.
       # Extension conformance, component registry, and ask wiring
       # are at the boundary with the extension SDK.
-      - path: 'internal/extensionconformance/'
+      - path: 'internal/conformance/extension/'
         linters:
           - wrapcheck
       - path: 'internal/component/'
@@ -633,12 +633,6 @@ linters:
         linters:
           - wrapcheck
       - path: 'internal/correlation/'
-        linters:
-          - wrapcheck
-      - path: 'internal/graphschemacompat/'
-        linters:
-          - wrapcheck
-      - path: 'internal/graphbackpressure/'
         linters:
           - wrapcheck
       # #12037 Part 2: deferInLoop is re-enabled repo-wide; these 3 legacy

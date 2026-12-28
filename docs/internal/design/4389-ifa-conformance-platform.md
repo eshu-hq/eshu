@@ -606,7 +606,7 @@ Design:
    appears (anti-rewrite rule 5).
 3. **Saturation Odù.** Deliberately drive past the graph-write permit pools
    (`ESHU_GRAPH_WRITE_CANONICAL_MAX_IN_FLIGHT` /
-   `..._SEMANTIC_MAX_IN_FLIGHT`, `go/internal/graphbackpressure`) and assert
+   `..._SEMANTIC_MAX_IN_FLIGHT`, `go/internal/graph/pressure`) and assert
    the **failure shape**, not just survival: backpressure engages (observer
    wait signal fires), work retries with backoff, nothing dead-letters
    spuriously, and the queue drains to the B-12 residual assertions after

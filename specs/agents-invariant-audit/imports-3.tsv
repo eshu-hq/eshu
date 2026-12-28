@@ -235,7 +235,7 @@ ef48500641	none	bans importing test doubles declared in reducer _test.go files, 
 8b715533a5	ban	from:internal/runtime self
 6afa3c973d	ban	internal/reducer
 aeafd73467	ban	internal/reducer
-d77d76f9aa	ban	internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/mcp/... internal/query/...
+d77d76f9aa	ban	from:internal/reducer/admission internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/mcp/... internal/query/...
 d65862e6d9	ban	internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/storage/... internal/reducer/...
 62e2e73ebd	ban	internal/projector
 6da1a4135b	not-a-ban	`doc.go` and `README.md` in this directory — why this package exists (a real import-cycle boundary, not a style choice) and its one exported function's contract.
@@ -258,15 +258,15 @@ b5350a68c5	not-a-ban	`url.ParseQuery` decodes the target's query string upstream
 55aba08940	not-a-ban	- **Do not add global singletons** — `runtime` is imported by many binaries; package-level `var` state (not constants) creates cross-binary coupling that breaks isolated tests and multi-binary runs in
 637a32ad2e	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/scope/org/shard
 c640811b44	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/scope/selection
-c3fb17eead	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver ext:github.com/jackc/pgx std:database/sql internal/telemetry/... ext:go.opentelemetry.io/otel
-19324d55c8	ban	std:net/http
+c3fb17eead	ban	from:internal/search/docs internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver ext:github.com/jackc/pgx std:database/sql internal/telemetry/... ext:go.opentelemetry.io/otel
+19324d55c8	ban	from:internal/search/embedder std:net/http
 a5a98f26e0	none	bans a hosted dependency as a category, naming no module to deny
 1fe2c0d77a	not-a-ban	- Keep the marker arm first and keep `REDACTED_value` out of it; the content-store redactors depend on both.
 d2be583cf8	ban	internal/... !self/...
 530b7fc980	not-a-ban	Do not add AAD-building helpers here that encode knowledge of a specific caller's schema — that traps a schema change into a shared package two unrelated callers depend on.
 8005a21180	not-a-ban	Existing sealed rows depend on the exact `ESK1.<key_id>.<nonce>. <ciphertext>` shape; bump the scheme tag (`ESK2`) rather than changing `ESK1`'s meaning, and keep `Open` able to read whichever tags ar
 78e37b695d	none	states a direction between workers and this package without naming the worker packages
-3bc447722c	ban	internal/storage/... internal/telemetry/... ext:go.opentelemetry.io/otel
+3bc447722c	ban	from:internal/semantic/policy internal/storage/... internal/telemetry/... ext:go.opentelemetry.io/otel
 d474292596	ban	from:internal/query from:internal/serviceintel self
 a62320242c	not-a-ban	Keep it that way — it makes health-logic unit tests possible without a storage dependency.
 f2da96ccad	not-a-ban	`/readyz` only checks the current migration receipt, core schema availability, and dependency connectivity; it does not claim corpus readiness.

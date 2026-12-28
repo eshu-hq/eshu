@@ -23,7 +23,7 @@
 //     compiler-exact Go analysis, `local dead-code` per-scope exact
 //     dead-code evaluation, `local mcp` delegating stdio serving to
 //     `eshu-mcp --transport stdio --local-sqlite`, and `local hooks
-//     install|snippet` over `internal/localhooks`)
+//     install|snippet` over `internal/eshulocal/hooks`)
 //   - core runtime and bootstrap launchers (`index` execing `eshu-bootstrap-index`,
 //     `mcp start` attaching stdio/HTTP MCP transports to the active local owner
 //     or execing `eshu-mcp-server`, `api start`, and `serve start` execing

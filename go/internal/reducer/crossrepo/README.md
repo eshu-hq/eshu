@@ -36,7 +36,7 @@ Imports point strictly downward. This package reaches `reducer/contract`,
 `reducer/crossscope` and `reducer/factload` (the own gate's elapsed bound and
 lookup-error classifier), `reducer/gpphase`, `reducer/payloadcore`,
 `reducer/sharedintent`,
-`internal/environment`, `internal/ghactionsref`, `internal/relationships`,
+`internal/env/model`, `internal/ghactionsref`, `internal/relationships`,
 `internal/telemetry` and `pkg/log`, and it never imports the parent
 `internal/reducer` package. The dependency runs the other way: the root keeps
 compatibility aliases in the cross-repo stanza of `compat_correlation.go` for every name its own files,

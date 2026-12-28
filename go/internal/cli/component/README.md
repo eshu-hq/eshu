@@ -15,8 +15,8 @@ readbacks.
 
 This package owns rendering and orchestration only. Manifest, policy, and
 registry semantics stay in `go/internal/component`; conformance execution in
-`go/internal/extensionconformance`; index validation in
-`go/internal/componentindex`; readiness policy in `go/internal/extraction`;
+`go/internal/conformance/extension`; index validation in
+`go/internal/discovery/component`; readiness policy in `go/internal/extraction`;
 fact schema tables in `go/internal/facts`. On the other side, everything
 process-bound stays in `go/cmd/eshu`: cobra flag resolution, the
 `ESHU_COMPONENT_HOME` / `ESHU_HOME` fallback chain, the HTTP client, the
@@ -48,7 +48,7 @@ godoc contract.
 ## Dependencies
 
 `go/internal/component` (imported as `componentcore` to avoid shadowing the
-package name), `go/internal/componentindex`, `go/internal/extensionconformance`,
+package name), `go/internal/discovery/component`, `go/internal/conformance/extension`,
 `go/internal/extraction`, `go/internal/facts`, `go/internal/scope`, and
 `gopkg.in/yaml.v3` for index decoding. No cobra anywhere in the dependency
 closure (`go list -deps | rg spf13` is empty) and no direct `net/http`

@@ -416,7 +416,7 @@ func TestInternalMCPRetired(t *testing.T) {
 				t.Errorf("%s imports retired %s; use internal/apicontract/toolcatalog or the satellite surface", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
 			}
 			if value == retiredLocalMCPImportPrefix || strings.HasPrefix(value, retiredLocalMCPImportPrefix+"/") {
-				t.Errorf("%s imports retired %s; use internal/localhooks or delegate to eshu-mcp", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
+				t.Errorf("%s imports retired %s; use internal/eshulocal/hooks or delegate to eshu-mcp", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
 			}
 		}
 	}

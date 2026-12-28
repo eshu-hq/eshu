@@ -75,7 +75,7 @@ workflows:
   - go/internal/storage/cypher/edge/materialized/repo_dependency.go
   - go/internal/storage/cypher/canonical_relationships.go
   - go/internal/storage/postgres/migrations/**
-  - go/internal/graphschemacompat/**
+  - go/internal/graph/compat/**
   - go/internal/projector/failure/retry.go
   - go/internal/projector/decode/schema_version_admission.go
   - go/internal/storage/postgres/queue/failure_metadata.go
@@ -140,7 +140,7 @@ workflows:
   - go/internal/storage/cypher/retrying_executor.go
   - go/internal/storage/cypher/retryable_error.go
   - go/internal/storage/cypher/timeout_executor.go
-  - go/internal/graphbackpressure/**
+  - go/internal/graph/pressure/**
   - go/cmd/reducer/observed_service_wiring.go
   - go/cmd/reducer/neo4j_wiring.go
   - go/cmd/reducer/executor_adapters.go
@@ -159,8 +159,8 @@ workflows:
   - go/cmd/bootstrap-data-plane/main.go
   - go/cmd/reducer/main.go
   - go/cmd/reducer/canonical_graph_writers.go
-  - go/internal/graphowner/family_writers.go
-  - go/internal/graphowner/gated_writer.go
+  - go/internal/graph/owner/family_writers.go
+  - go/internal/graph/owner/gated_writer.go
   - go/internal/storage/postgres/graph/owner/store.go
   - go/cmd/reducer/run.go
   - go/cmd/reducer/config.go

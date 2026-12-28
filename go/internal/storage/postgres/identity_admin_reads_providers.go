@@ -65,7 +65,7 @@ type LoginProviderItem struct {
 	ProviderKind     string
 	// DisplayLabel and BrandPreset are the operator-chosen login-button
 	// branding (#12774); "" means unset. They are returned raw: the pre-auth
-	// layer re-validates them through internal/authbrand before exposing them.
+	// layer re-validates them through internal/auth/brand before exposing them.
 	DisplayLabel string
 	BrandPreset  string
 }

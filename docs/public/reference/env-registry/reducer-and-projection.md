@@ -1,6 +1,6 @@
 # Environment Variables: Reducer and projection
 
-<!-- Generated from go/internal/envregistry. Do not edit by hand; regenerate with `bash scripts/generate-env-registry-doc.sh`. -->
+<!-- Generated from go/internal/env/registry. Do not edit by hand; regenerate with `bash scripts/generate-env-registry-doc.sh`. -->
 
 The reducer, projector, workflow coordinator, push hooks, merge checks, and semantic providers. This page is part of the [Environment Variable Reference](../env-registry.md), which lists every page. Run `eshu config validate` to check the current environment against the registry.
 

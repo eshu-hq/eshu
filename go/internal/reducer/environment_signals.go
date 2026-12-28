@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/environment"
+	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -112,7 +112,7 @@ func loadOverlayEnvironmentFileFacts(
 // overlays already declare but that deploymentEnvironments never read
 // (issue #5444). Every environment candidate here is admitted only when it
 // resolves through the canonical environment-alias contract
-// (go/internal/environment): environment.IsKnownToken gates which raw values
+// (go/internal/env/model): environment.IsKnownToken gates which raw values
 // count as a real environment, and environment.Canonical folds recognized
 // aliases (production/staging/development) to their canonical form. An
 // unrecognized filename suffix or namespace never becomes an environment --

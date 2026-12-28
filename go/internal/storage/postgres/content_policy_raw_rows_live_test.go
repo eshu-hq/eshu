@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
+	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
 )
 
 // TestContentPolicyRawRowsHealsAfterTheNextGeneration is the #8833 exposure

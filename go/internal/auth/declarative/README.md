@@ -17,7 +17,7 @@ and operations.
 | File parsing, validation, desired-state build | This package (`file.go`, `build.go`) |
 | Convergence, disable lifecycle, mapping sync, audit emission | This package (`reconcile.go`, `disable.go`) |
 | Sealing, row locks, revision storage | `go/internal/storage/postgres` (`IdentitySubjectStore`) |
-| Login-button branding rules | `go/internal/authbrand` |
+| Login-button branding rules | `go/internal/auth/brand` |
 | Startup ordering | `go/cmd/core-api` wiring |
 
 The package never opens a sealed secret and never imports the HTTP query

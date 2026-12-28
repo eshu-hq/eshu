@@ -17,7 +17,7 @@ import (
 )
 
 // FileEnv is the environment variable that points at the declarative
-// provider document. It is registered in go/internal/envregistry.
+// provider document. It is registered in go/internal/env/registry.
 const FileEnv = "ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE"
 
 // DefaultTenantID and DefaultWorkspaceID are the single-tenant slots a
@@ -102,7 +102,7 @@ type Provider struct {
 	TenantID    string `json:"tenant_id,omitempty" yaml:"tenant_id,omitempty"`
 	WorkspaceID string `json:"workspace_id,omitempty" yaml:"workspace_id,omitempty"`
 	// DisplayLabel and BrandPreset are the login-button branding validated
-	// by internal/authbrand; empty means the generic protocol default.
+	// by internal/auth/brand; empty means the generic protocol default.
 	DisplayLabel string `json:"display_label,omitempty" yaml:"display_label,omitempty"`
 	BrandPreset  string `json:"brand_preset,omitempty" yaml:"brand_preset,omitempty"`
 

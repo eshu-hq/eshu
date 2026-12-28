@@ -15,7 +15,7 @@
 // sorted, deadlock-free statement, batch-upserts the graph_node_owner ledger
 // keeping the max (observed_at, source_fact_id) order key, reads the winning
 // order key back, and returns the uid set the batch currently owns plus a
-// contended-lost count. The caller (go/internal/graphowner) writes only the
+// contended-lost count. The caller (go/internal/graph/owner) writes only the
 // owned rows to the graph and commits to release the locks. LockUIDs is the
 // #5062 lock-only companion for writers that are not order-resolved
 // contributors (RDS/EC2/S3 posture and internet-exposure property writers):

@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package lifecycle evaluates Java runtime and framework end-of-life risk
-// signals via go/internal/eol for supply-chain impact findings and owned
+// signals via go/internal/env/eol for supply-chain impact findings and owned
 // repository/host inventory.
 //
 // Every EOL risk carries explicit product, vendor, status, cycle, eol_date,

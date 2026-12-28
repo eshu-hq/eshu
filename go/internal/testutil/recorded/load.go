@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
+	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
 )
 
 const repoRootPlaceholder = "{{REPO_ROOT}}"

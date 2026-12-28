@@ -3,7 +3,7 @@
 
 package docs
 
-import "github.com/eshu-hq/eshu/go/internal/semanticpolicy"
+import semanticpolicy "github.com/eshu-hq/eshu/go/internal/semantic/policy"
 
 // Bounded source-ACL-state vocabulary for documentation content/evidence facts.
 //

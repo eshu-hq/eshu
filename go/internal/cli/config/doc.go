@@ -18,7 +18,7 @@
 //
 // Those two are the whole environment surface. No ESHU_* setting or credential
 // is resolved from the process environment: those come out of the .env file or
-// arrive as parameters. internal/envregistry, the only non-standard-library
+// arrive as parameters. internal/env/registry, the only non-standard-library
 // package imported, holds a static registry and reads no environment of its
 // own; the environment it validates is passed in as a map.
 //

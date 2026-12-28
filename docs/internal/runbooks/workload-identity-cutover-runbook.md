@@ -66,7 +66,7 @@ instance id).
 ## Step 4 — Retire durable rows keyed on the old ids
 
 Using the old ids: `service_evidence_key` rows and persisted search handles
-(`go/internal/searchdocs/project.go`). Postgres and the search index coexist
+(`go/internal/search/docs/project.go`). Postgres and the search index coexist
 with the graph until step 8: findings keep old handles until regeneration,
 search returns old handles until reindexed — both read through the ladder
 (resolve or fail closed, never silently miss).

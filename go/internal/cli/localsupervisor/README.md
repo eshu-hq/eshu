@@ -78,9 +78,9 @@ The parent-environment seam is not here: this package reads it through
 
 `internal/eshulocal` (workspace layout, owner lock and record, embedded
 Postgres), `internal/apicontract` (profile and graph-backend parsing),
-`internal/fsrepodiscovery` (pure-stdlib filesystem repository discovery for
+`internal/discovery/repo` (pure-stdlib filesystem repository discovery for
 deferred content-search index projector counts), `internal/graph` and
-`internal/graphschemacompat` (Neo4j graph schema bootstrap and its applied
+`internal/graph/compat` (Neo4j graph schema bootstrap and its applied
 marker), `internal/storage/postgres` (bootstrap definitions, content-search
 indexes, IaC reachability materialization), `internal/status` (the progress
 report), `internal/buildinfo`, and `internal/cpubudget`.

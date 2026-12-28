@@ -15,7 +15,7 @@ At the same time, coding agents pay per-token context costs on every MCP round-t
 This design specifies:
 1. A **zero-Docker, pure-Go (`CGO_ENABLED=0`) embedded SQLite code-graph store and O(changed files) incremental indexer** (`go/internal/storage/localgraph/`).
 2. **Token-frugal coding-agent query handlers** (originally implemented in core `localgraphquery`, now retired into `eshu-mcp` in `#13403`), centered on `detect_changes` (1-call git-diff blast radius) and `get_repo_map` (compact hub + module cluster summary under 6,000 bytes / ~1,500 estimated tokens), with strict truth-label honesty.
-3. A **zero-Docker stdio MCP adapter** (originally the temporary core `localmcp` adapter, now retired into `eshu-mcp` `--transport stdio --local-sqlite`) defaulting to `core_router` + `shape=structured` + `compact=true` with a hard 64 KiB response byte budget, plus git `post-commit`/`post-checkout` auto-refresh hooks (`go/internal/localhooks/`).
+3. A **zero-Docker stdio MCP adapter** (originally the temporary core `localmcp` adapter, now retired into `eshu-mcp` `--transport stdio --local-sqlite`) defaulting to `core_router` + `shape=structured` + `compact=true` with a hard 64 KiB response byte budget, plus git `post-commit`/`post-checkout` auto-refresh hooks (`go/internal/eshulocal/hooks/`).
 4. **Core CLI wiring** (`eshu local index`, `eshu local mcp`, `eshu local hooks install`) under `go/cmd/eshu/`.
 
 ## 2. Arbiter-Eshu Binding Verdict Summary
@@ -25,7 +25,7 @@ All architectural forks were escalated to `arbiter-eshu` against `origin/main @ 
 | Fork | Decision | Binding Constraints |
 | --- | --- | --- |
 | **Fork 1: Pure-Go SQLite Driver** | **MODIFY -> `github.com/ncruces/go-sqlite3` v0.35.6** | `wasm2go` pure-Go SQLite (no CGO, no wazero, zero existing `go.mod` lines altered; faster on 400k-edge insert and depth-6 recursive CTE than `modernc.org/sqlite`). `modernc.org/sqlite` remains the documented fallback only on a measured blocker. (C1.1–C1.6) |
-| **Fork 2: Package Layout & CGO Boundary** | **MODIFY** | `go/internal/storage/localgraph/` (storage/indexer), transport-free query library + JSON Schema goldens (originally core `localgraphquery`, retired into `eshu-mcp` in `#13403`), temporary `localmcp` adapter (stdio-only core exception to `#13258`, now retired into `eshu-mcp` with hooks/snippets extracted to `go/internal/localhooks/`), `eshu local` (`RETAIN` in `go/cmd/eshu/`). Reject a separate eshu-local binary; enforce `CGO_ENABLED=0` via `go list -deps` invariant test on `go/internal/storage/localgraph/` and `go/internal/localhooks/`. (C2.1–C2.7) |
+| **Fork 2: Package Layout & CGO Boundary** | **MODIFY** | `go/internal/storage/localgraph/` (storage/indexer), transport-free query library + JSON Schema goldens (originally core `localgraphquery`, retired into `eshu-mcp` in `#13403`), temporary `localmcp` adapter (stdio-only core exception to `#13258`, now retired into `eshu-mcp` with hooks/snippets extracted to `go/internal/eshulocal/hooks/`), `eshu local` (`RETAIN` in `go/cmd/eshu/`). Reject a separate eshu-local binary; enforce `CGO_ENABLED=0` via `go list -deps` invariant test on `go/internal/storage/localgraph/` and `go/internal/eshulocal/hooks/`. (C2.1–C2.7) |
 | **Fork 3: Truth Labels** | **MODIFY** | Omit `truth.backend` (report `"store": "sqlite"` in tool metadata outside `truth`); `truth.profile = "local_lightweight"`; `truth.capability = "localgraph.<tool>"`; `truth.basis` = `semantic_facts` (Go AST), `content_index` (non-Go lexical), or `hybrid` (mixed), never `authoritative_graph`; strict `exact`/`derived`/`partial`/`fallback` ladder; closed ADR #2222 `resolution_method` values only; parity proof required before emitting `exact`. (C3.1–C3.8) |
 | **Fork 4: MCP Tool Surface & Defaults** | **MODIFY** | Schema-compatible local subsets for hosted names (`find_symbol`, `find_dead_code`, `get_index_status`, `find_function_call_chain`); new local-only tools (`detect_changes`, `get_repo_map`, `get_callers`, `get_callees`, `find_tool`, `call_tool`); defaults `core_router` + `shape=structured` + `compact=true` + hard 64 KiB cap; `get_repo_map` <= 6,000 bytes (token count labeled as `bytes/4` estimate); stdout JSON-RPC only, stderr structured logs, OTel/slog metrics. (C4.1–C4.6) |
 | **Fork 5: Deferred Follow-Ups** | **DEFER** | (1) IDE-specific native extensions (VS Code/JetBrains) beyond MCP stdio + git/Claude/Codex/Antigravity hooks; (2) Cross-repo `eshu-mcp` / `eshu-api` / `sdk/go/apicontract` promotion PRs; (3) Optional `//go:build cgo` tree-sitter extractor bridge; (4) Decoupling `localsupervisor/content_search_indexes.go` from `internal/collector`. |
@@ -249,8 +249,8 @@ Originally implemented as the transport-free core `localgraphquery` library (zer
 
 ### 5.3 Stdio MCP Adapter (Lane 1C — retired from core into `eshu-mcp`)
 
-Originally implemented as the temporary core `localmcp` stdio-only adapter (C2.3–C2.4), now retired into `eshu-mcp` (`--transport stdio --local-sqlite`) with stdlib-only git hooks and snippets retained in `go/internal/localhooks/`:
-- **Allowed imports (enforced by invariant test)**: Previously constrained `localmcp` to the Go standard library, `go/internal/storage/localgraph`, the now-retired `localgraphquery`, `go/internal/apicontract`, `go/internal/apicontract/resultshape`, `go/internal/buildinfo`, `go/internal/eshulocal`, and `go/internal/telemetry` (zero HTTP server/listener imports); now `TestInternalMCPRetired` and `TestLocalGraphQueryRetired` forbid reintroducing `localmcp` or `localgraphquery` into core and `go/internal/localhooks/` stays stdlib-only.
+Originally implemented as the temporary core `localmcp` stdio-only adapter (C2.3–C2.4), now retired into `eshu-mcp` (`--transport stdio --local-sqlite`) with stdlib-only git hooks and snippets retained in `go/internal/eshulocal/hooks/`:
+- **Allowed imports (enforced by invariant test)**: Previously constrained `localmcp` to the Go standard library, `go/internal/storage/localgraph`, the now-retired `localgraphquery`, `go/internal/apicontract`, `go/internal/apicontract/resultshape`, `go/internal/buildinfo`, `go/internal/eshulocal`, and `go/internal/telemetry` (zero HTTP server/listener imports); now `TestInternalMCPRetired` and `TestLocalGraphQueryRetired` forbid reintroducing `localmcp` or `localgraphquery` into core and `go/internal/eshulocal/hooks/` stays stdlib-only.
 - **Protocol**: Newline-delimited JSON-RPC 2.0 over stdin/stdout (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`). Negotiates `2024-11-05` and `2025-06-18`. Stdout carries **only** JSON-RPC messages; structured logs go exclusively to stderr (C4.6).
 - **Defaults (C4.3)**:
   - `tool_surface = core_router` (advertises `detect_changes`, `get_repo_map`, `find_symbol`, `get_callers`, `get_callees`, `find_function_call_chain`, `find_dead_code`, `find_tool`, `call_tool`; `get_index_status` discoverable via `find_tool` and runnable via `call_tool` or direct `tools/call`).
@@ -295,7 +295,7 @@ Tool-level `"store": "sqlite"` is reported in `data.store` (never in `truth.back
 
 ## 8. Verification and Dogfood Plan
 
-1. **Pure-Go boundary test (C2.7)**: `CGO_ENABLED=0 go list -deps` verifies `go/internal/storage/localgraph` and `go/internal/localhooks` have zero `CgoFiles`, zero retired in-tree parser packages, and zero legacy git collector packages.
+1. **Pure-Go boundary test (C2.7)**: `CGO_ENABLED=0 go list -deps` verifies `go/internal/storage/localgraph` and `go/internal/eshulocal/hooks` have zero `CgoFiles`, zero retired in-tree parser packages, and zero legacy git collector packages.
 2. **Retirement / import boundary test (C2.3)**: `TestInternalMCPRetired` and `TestLocalGraphQueryRetired` verify the retired `localmcp` and `localgraphquery` packages no longer exist in core and are never imported.
 3. **Go AST parity test (C3.8)**: Compares `localgraph` Go AST declarations against the canonical `eshu-parser` Go declaration table on representative Go fixtures before enabling `exact` for Go declarations.
 4. **Incremental equivalence & concurrency tests**: Proves `cold index` == `incremental edit + rename + delete` (including cross-file caller preservation) and concurrent multi-process writer `SQLITE_BUSY` handling.
@@ -311,7 +311,7 @@ Tool-level `"store": "sqlite"` is reported in `data.store` (never in `truth.back
 1. **DEFER — IDE-specific native extensions**: VS Code, JetBrains, and editor-specific plugins beyond standard MCP stdio + git/Claude/Codex/Antigravity hooks — evaluated in [Evaluate IDE-Specific Native Extensions Beyond MCP Stdio and Git Hooks](ide-native-extensions-evaluation.md) (core tracking issues: `eshu#13403`, `eshu#13404`, `eshu#13405`).
 2. **DEFER — Cross-repo hosted API/MCP/SDK promotion**: Promoting request/response types into `sdk/go/apicontract` (`eshu-sdk#164`) and registering `detect_changes` / `get_repo_map` in `eshu-hq/eshu-mcp` (`eshu-mcp#159`) and `eshu-hq/eshu-api` (`eshu-api#914`).
 3. **IMPLEMENTED (Arbiter Fork B — Section 10) — Optional `//go:build cgo` tree-sitter extractor**: Direct `go-tree-sitter` AST extraction in `localgraph` without importing the retired in-tree parser.
-4. **IMPLEMENTED (Arbiter Fork D — Section 10) — `localsupervisor` decoupling**: Pure-stdlib `go/internal/fsrepodiscovery` extraction decoupling `localsupervisor` from `internal/collector`.
+4. **IMPLEMENTED (Arbiter Fork D — Section 10) — `localsupervisor` decoupling**: Pure-stdlib `go/internal/discovery/repo` extraction decoupling `localsupervisor` from `internal/collector`.
 
 ## 10. Fork 5 Implementation Follow-Ups (Arbiter Forks B & D)
 
@@ -323,7 +323,7 @@ Tool-level `"store": "sqlite"` is reported in `data.store` (never in `truth.back
 
 ### 10.2 Arbiter Fork D: `fsrepodiscovery` Decoupling for `localsupervisor`
 
-- Extracted the pure-stdlib filesystem repository root walker (`DiscoverRepositoryIDs`, `HasGitMarker`) into `go/internal/fsrepodiscovery/` with zero internal or third-party dependencies.
+- Extracted the pure-stdlib filesystem repository root walker (`DiscoverRepositoryIDs`, `HasGitMarker`) into `go/internal/discovery/repo/` with zero internal or third-party dependencies.
 - Both `go/internal/cli/localsupervisor` and `go/internal/collector/githost` (`DiscoverFilesystemRepositoryIDs`) now share `fsrepodiscovery`, removing `localsupervisor`'s dependency on `internal/collector`.
 - Pinned by `go/internal/cli/localsupervisor/pure_go_boundary_test.go` (`CGO_ENABLED=0 go list -deps` forbidding `internal/collector`, retired parser packages, `runtime/cgo`, and `tree-sitter`) and the `localsupervisor-no-collector` depguard rule in `go/.golangci.yml`.
 

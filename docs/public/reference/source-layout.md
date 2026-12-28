@@ -14,7 +14,7 @@ live in the repository today.
 | :--- | :--- |
 | `go/cmd/` | buildable binaries for CLI, headless `core-api`, ingester, reducer, bootstrap, developer/CI tools, and test mocks (`eshu-api`, `eshu-mcp-server`, and `eshu-console` ship from their satellite repositories) |
 | `go/internal/app/` | runtime composition, configuration, and shared service wiring |
-| `go/internal/backendconformance/` | graph-backend conformance matrix parsing plus reusable `GraphQuery` and Cypher write corpora |
+| `go/internal/conformance/backend/` | graph-backend conformance matrix parsing plus reusable `GraphQuery` and Cypher write corpora |
 | `go/internal/collector/` | Git collection, discovery, snapshotting, and fact shaping |
 | `go/internal/content/` | content shaping and content-store persistence |
 | `go/internal/coordinator/` | workflow coordinator service ordering, planner interfaces, durable admission, retry, and telemetry ownership |

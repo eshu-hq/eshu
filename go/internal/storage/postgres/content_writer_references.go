@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/contentrefs"
+	contentrefs "github.com/eshu-hq/eshu/go/internal/content/refs"
 )
 
 const (

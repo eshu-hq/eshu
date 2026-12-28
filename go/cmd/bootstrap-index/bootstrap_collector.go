@@ -372,7 +372,7 @@ func effectiveCommitLanes(requested, maxOpenConns, projectionWorkers int) int {
 }
 
 // postgresMaxOpenConns reads ESHU_POSTGRES_MAX_OPEN_CONNS with the platform
-// default (30, see internal/envregistry), for the commit-lane pool budget.
+// default (30, see internal/env/registry), for the commit-lane pool budget.
 func postgresMaxOpenConns(getenv func(string) string) int {
 	if raw := strings.TrimSpace(getenv("ESHU_POSTGRES_MAX_OPEN_CONNS")); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n > 0 {

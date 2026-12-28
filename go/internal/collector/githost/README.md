@@ -20,7 +20,7 @@ run out-of-process inside `eshu-collector-git-satellite`, invoked over
   `LoadSnapshotSCIPConfig`, `LoadGoTypesEnabledFromEnv`, `LoadEmitDataflowGate`,
   `LoadWebhookTriggerHandoffConfig`.
 - **Repository discovery & selection**: `DiscoverFilesystemRepositoryIDs`
-  (delegates to `internal/fsrepodiscovery`),
+  (delegates to `internal/discovery/repo`),
   `NativeRepositorySelector` (GitHub App/PAT org listing, GitLab group listing,
   explicit rules, filesystem sync via `githost/fscopy`, sharding, pinned refs,
   basename collision reporting, `repomembership.Observer`).
@@ -31,7 +31,7 @@ run out-of-process inside `eshu-collector-git-satellite`, invoked over
   `DeltaChainDepthResolver` (`maxDeltaChainDepth = 32`,
   `delta_chain_depth_exceeded` cap), incremental `activeCommit..newRef` delta
   resolution under the metadata-only `fullCommit..newRef` 50% cumulative growth
-  valve (`delta_exceeds_base_half`), per-repo `internal/fsmanifest` +
+  valve (`delta_exceeds_base_half`), per-repo `internal/discovery/manifest` +
   `githost/fscopy` incremental filesystem deltas with `OnCommitted` manifest
   persistence, `DeltaIncremental` + `ReposDir` forwarding to the satellite,
   reconcile rotation, reindex watermarks (`WebhookTriggerRepositorySelector`

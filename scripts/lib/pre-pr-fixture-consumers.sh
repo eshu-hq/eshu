@@ -64,9 +64,9 @@ fixture_consumer_dirs() {
 		printf './internal/runtime\n'
 	fi
 	# #9438 / #13348: TestCanonicalSchemaDirMatchesFixturePack in
-	# ./internal/extensionconformance compares the fixturepack-embedded schemas
+	# ./internal/conformance/extension compares the fixturepack-embedded schemas
 	# against the pinned eshu-sdk/factschema module resolved from go/go.mod.
 	if printf '%s\n' "${all}" | rg -q '^go/go\.(mod|sum)$'; then
-		printf './internal/extensionconformance\n'
+		printf './internal/conformance/extension\n'
 	fi
 }

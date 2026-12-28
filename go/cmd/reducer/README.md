@@ -274,7 +274,7 @@ CODEOWNERS ownership domain, so `codeowners.ownership` facts can materialize
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `ESHU_GRAPH_WRITE_MAX_IN_FLIGHT` | `0` (disabled) | Legacy shared ceiling. On the reducer, this is now the fallback that sizes BOTH the canonical and semantic gates only while neither per-class env below is set — see `AggregateMaxInFlight` in `internal/graphbackpressure/backpressure.go`. It remains the projector's only graph-write knob (the projector has a single write class). |
+| `ESHU_GRAPH_WRITE_MAX_IN_FLIGHT` | `0` (disabled) | Legacy shared ceiling. On the reducer, this is now the fallback that sizes BOTH the canonical and semantic gates only while neither per-class env below is set — see `AggregateMaxInFlight` in `internal/graph/pressure/backpressure.go`. It remains the projector's only graph-write knob (the projector has a single write class). |
 | `ESHU_GRAPH_WRITE_CANONICAL_MAX_IN_FLIGHT` | unset (falls back to the legacy var) | Bounds the canonical/handler-edge/shared-projection/secrets-IAM/orphan-sweep/materializer permit pool independently of the semantic pool. Setting this (or the semantic var below) disables the legacy-only aggregate ceiling for the whole reducer and makes both class gates fully independent. |
 | `ESHU_GRAPH_WRITE_SEMANTIC_MAX_IN_FLIGHT` | unset (falls back to the legacy var) | Bounds the semantic-entity-write permit pool independently of the canonical pool. |
 

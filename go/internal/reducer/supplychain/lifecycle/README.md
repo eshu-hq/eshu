@@ -2,7 +2,7 @@
 
 Pure Java runtime, servlet container, and framework end-of-life evaluation for
 the supply-chain impact reducer (`go/internal/reducer/supplychain/core`), backed
-by `go/internal/eol`.
+by `go/internal/env/eol`.
 
 ## Responsibilities
 

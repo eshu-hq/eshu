@@ -92,7 +92,7 @@ graph-write or queue-drain pressure.
 ### Reducer Admission (Global Ceiling Plus Opt-In Per-Source Leg)
 
 Before the projector runtime enqueues reducer intents, an admission writer
-(`go/internal/reduceradmission/`, shared by the ingester and the standalone
+(`go/internal/reducer/admission/`, shared by the ingester and the standalone
 projector) defers the enqueue while either global signal below is hot. Both
 signals are totals across **all sources**, so one source can consume the whole
 allowance while another starves. An opt-in per-source leg layers on top: when

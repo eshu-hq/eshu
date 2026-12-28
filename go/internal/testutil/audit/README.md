@@ -3,7 +3,7 @@
 ## Purpose
 
 Pure-Go precision/recall edge scorer shared by `internal/accuracygate` and
-`internal/resolutionparity` tests without depending on `internal/parser`. See
+`internal/correlation/parity` tests without depending on `internal/parser`. See
 `doc.go` for the godoc contract.
 
 ## Ownership boundary

@@ -87,7 +87,7 @@ log "Neo4j healthy"
 export ESHU_GRAPH_BACKEND="neo4j"
 # Every name of every endpoint and credential variable is pinned, deliberately.
 # The graph endpoint has a canonical ESHU_-prefixed name and a bare alias
-# (go/internal/envregistry/entries.go), consumers disagree about which they
+# (go/internal/env/registry/entries.go), consumers disagree about which they
 # read, and this container is the only endpoint any of them may reach. Pinning
 # one name and leaving the other free lets an ambient value from a developer
 # shell win: the test then runs against a stale endpoint, a database the tier

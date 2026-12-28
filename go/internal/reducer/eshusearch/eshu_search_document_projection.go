@@ -6,7 +6,7 @@ package eshusearch
 import (
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/searchdocs"
+	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 )
 
 // SearchDocumentProjectionInput is the bounded source set projected into curated

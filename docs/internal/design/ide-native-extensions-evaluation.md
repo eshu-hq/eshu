@@ -15,7 +15,7 @@ Eshu's local embedded SQLite code-graph stack already serves coding agents and e
   Compiles as pure Go (`CGO_ENABLED=0`, `go_ast` + `lexical`) with an optional `CGO_ENABLED=1` `tree_sitter` upgrade across 12 non-Go languages plus TSX. Emits `IndexStats` JSON via `eshu local index --json`.
 - **Stdio MCP bridge (`eshu local mcp`)**: Implemented in `go/cmd/eshu/local_runtime.go`, delegating to `eshu-mcp --local-sqlite --transport stdio` (`eshu-mcp/internal/localstdio` over `eshu-mcp/internal/localquery` and `eshu-mcp/internal/localsqlite`). Resolves `ESHU_MCP_BIN`, then `eshu-mcp` or `eshu-mcp-server` on `PATH`; forwards `--worktree`, `--surface`, `--shape`, `--compact`, and `--auto-index`; sets `ESHU_LOCAL_INDEXER_BIN` to the active `eshu` binary when unset.
   Defaults to `core_router`, `shape=structured`, `compact=true`, a hard 64 KiB response byte budget, and stderr-only structured logs.
-- **Git auto-refresh hooks and client snippets (`eshu local hooks`)**: Implemented in `go/internal/localhooks/hooks.go` and `go/internal/localhooks/snippets.go` (stdlib-only, pure Go). `eshu local hooks install` manages fenced `post-commit` and `post-checkout` blocks running `eshu local index --quiet` in the background while preserving user hooks and refusing `core.hooksPath` or symlink escapes (`ErrExternalHooksDir`).
+- **Git auto-refresh hooks and client snippets (`eshu local hooks`)**: Implemented in `go/internal/eshulocal/hooks/hooks.go` and `go/internal/eshulocal/hooks/snippets.go` (stdlib-only, pure Go). `eshu local hooks install` manages fenced `post-commit` and `post-checkout` blocks running `eshu local index --quiet` in the background while preserving user hooks and refusing `core.hooksPath` or symlink escapes (`ErrExternalHooksDir`).
   `eshu local hooks snippet` prints ready-to-paste stdio configs for `claude`, `codex`, and `antigravity`.
 
 Measured dogfood baselines from [local-sqlite-code-graph-and-agent-ux.md](local-sqlite-code-graph-and-agent-ux.md) (Apple M4 Pro) show Phase 0 already meets single-repo latency and context budgets: Tier 1 (`4,920` files) hits `360ms` 1-file incremental rebuilds (`153.8 MiB` max RSS) and `5,901`-byte `get_repo_map` payloads; `CGO_ENABLED=1` tree-sitter increases `apps/console` edge recall by `+54.4%` (`16,217` vs `10,506` edges) for `+2.2 MiB` RSS.
@@ -33,7 +33,7 @@ All eight local domain tools (`detect_changes`, `get_repo_map`, `find_symbol`, `
 | Windsurf | Manual stdio entry in Windsurf MCP JSON invoking `eshu local mcp` | Manual paste (reuses standard stdio JSON shape) | Git hooks + `--auto-index` on call |
 | VS Code Copilot MCP | Manual stdio server entry in workspace or user MCP config | Manual paste (VS Code `servers` stdio schema) | Git hooks + `--auto-index` on call |
 
-Note: Expanding `go/internal/localhooks/snippets.go` to emit native Cursor, Windsurf, and VS Code stdio snippets is a low-cost Phase 0 CLI improvement and does not require building an IDE extension.
+Note: Expanding `go/internal/eshulocal/hooks/snippets.go` to emit native Cursor, Windsurf, and VS Code stdio snippets is a low-cost Phase 0 CLI improvement and does not require building an IDE extension.
 
 ## 2. Concrete IDE-Only Workflows MCP Stdio and Git Hooks Cannot Serve
 
@@ -116,7 +116,7 @@ Extensions resolve `eshu` and `eshu-mcp` in deterministic order:
 | --- | --- |
 | Workspace trust | VS Code manifest declares untrusted workspaces disabled (`capabilities.untrustedWorkspaces.supported: false`); JetBrains plugin checks `TrustedProjects.isTrusted` before spawning any subprocess. Opening an untrusted repo executes zero binaries and installs zero hooks. |
 | Network and telemetry | Normal IDE operation makes zero outbound network calls (local SQLite stdio only) and emits zero telemetry exfiltration. Operator diagnostics remain local structured stderr logs and local `get_index_status` metrics. |
-| Git hook consent | Extensions never silently edit `.git/hooks` on workspace open. Installing `post-commit`/`post-checkout` hooks requires explicit user confirmation and delegates to `eshu local hooks install`, preserving `ErrExternalHooksDir` containment in `go/internal/localhooks/hooks.go`. |
+| Git hook consent | Extensions never silently edit `.git/hooks` on workspace open. Installing `post-commit`/`post-checkout` hooks requires explicit user confirmation and delegates to `eshu local hooks install`, preserving `ErrExternalHooksDir` containment in `go/internal/eshulocal/hooks/hooks.go`. |
 | Cache and filesystem safety | Index files remain outside the repository tree under `${ESHU_HOME}/local/codegraph/`; extensions surface `ErrUnsupportedFilesystem` and `ErrStoreBusy` clearly instead of retrying silently in tight loops. |
 
 ## 6. Go / No-Go Decision Criteria and Phased Rollout Plan
@@ -136,7 +136,7 @@ Do not create `eshu-hq/eshu-vscode` or `eshu-hq/eshu-jetbrains` until every gate
 
 | Phase | Entry Trigger | Deliverables | Explicit Exclusions |
 | --- | --- | --- | --- |
-| **Phase 0: Zero-Extension Baseline (Current)** | Active today | `eshu local index`, `eshu local mcp`, `eshu local hooks install` / `snippet`; optional CLI snippet additions in `go/internal/localhooks/snippets.go` for Cursor, Windsurf, and VS Code. | No IDE extension repos, no marketplace publishing, no LSP server. |
+| **Phase 0: Zero-Extension Baseline (Current)** | Active today | `eshu local index`, `eshu local mcp`, `eshu local hooks install` / `snippet`; optional CLI snippet additions in `go/internal/eshulocal/hooks/snippets.go` for Cursor, Windsurf, and VS Code. | No IDE extension repos, no marketplace publishing, no LSP server. |
 | **Phase 1: VS Code / Open VSX Thin Shell (`eshu-hq/eshu-vscode`)** | All four Go/No-Go gates pass | `vscode.lm.registerMcpServerDefinitionProvider` auto-registration, status-bar freshness and extractor badge, callers/impact `TreeDataProvider` with click-to-jump, Code Actions ("Show callers", "Check blast radius", "Find affected tests"), workspace-bound debounced save watcher. | No direct SQLite reads, no bundled binaries, no LSP diagnostics; unsaved-buffer diff overlays deferred to Phase 1b unless Phase 1 dogfood proves save-on-edit insufficient. |
 | **Phase 2: JetBrains Thin Shell (`eshu-hq/eshu-jetbrains`)** | Phase 1 sustains `>= 100` weekly active installs with `< 5%` monthly crash/regression issue rate over 60 days, AND `>= 20%` of active local-mode users use JetBrains IDEs | JetBrains MCP extension point auto-registration, `ToolWindowFactory` callers/impact panel, status-bar freshness widget, `IntentionAction` code actions, workspace-bound watcher. | Same strict CLI/stdio delegation boundary; no JVM SQLite reader and no bundled binaries. |
 

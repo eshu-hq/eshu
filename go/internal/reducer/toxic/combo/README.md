@@ -7,7 +7,7 @@ Phase 3 toxic-combination detector co-hosted inside
 post-commit graph signals per EC2 host across public/indirect exposure, L7 WAF
 posture/bypass, explicit IMDSv1 posture, broad instance-profile IAM grants,
 unrestricted internet egress, lateral reachability, SSM inventory, and
-code/IaC repository CVEs or end-of-life runtimes (`go/internal/eol`).
+code/IaC repository CVEs or end-of-life runtimes (`go/internal/env/eol`).
 
 ## Contracts
 

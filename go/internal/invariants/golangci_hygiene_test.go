@@ -55,12 +55,14 @@ const (
 	// retired internal/collector/preflight/ooxml,
 	// internal/collector/servicecatalog, and internal/semanticdocs wrapcheck
 	// exclusions were deleted alongside those packages, and to 64 when
-	// internal/backendconformance/differential_normalize_test.go was retired
+	// internal/conformance/backend/differential_normalize_test.go was retired
 	// with the differential capture stack, and to 62 when the 2
 	// internal/collector/document/ocr and internal/collector/document/media
 	// wrapcheck exclusions were deleted with the extracted document-import
-	// and media-import satellites.
-	maxGolangciExclusionRules = 62
+	// and media-import satellites, and to 60 in Wave 1C when
+	// internal/graph/compat and internal/graph/pressure moved under
+	// internal/graph/ (already covered by the internal/graph/ wrapcheck rule).
+	maxGolangciExclusionRules = 60
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,

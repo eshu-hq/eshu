@@ -95,5 +95,5 @@ respective packages.
 
 - `go/internal/testutil/audit/README.md` — pure-Go edge precision/recall scorer
 - `go/internal/admissionaudit/README.md` — correlation admission audit
-- `go/internal/resolutionparity/` — source-derived call-graph observation
+- `go/internal/correlation/parity/` — source-derived call-graph observation
 - `docs/public/reference/local-testing.md` — verification gates

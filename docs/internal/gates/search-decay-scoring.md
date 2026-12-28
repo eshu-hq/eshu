@@ -91,7 +91,7 @@ high-cardinality values as metric labels.
 Focused package gate:
 
 ```bash
-cd go && go test ./internal/searchdocs -count=1
+cd go && go test ./internal/search/docs -count=1
 ```
 
 Docs changes must also pass:

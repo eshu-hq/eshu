@@ -11,7 +11,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
+	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
 )
 
 var nonStoreContentPolicyPattern = regexp.MustCompile("(?i)" + contentpolicy.DefaultContentStorePathPattern)

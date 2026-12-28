@@ -1,7 +1,7 @@
 name: Refresh EOL Snapshot
 
 # Monthly automated refresh of the vendored endoflife.date snapshot under
-# go/internal/eol/snapshots/ (preserving curated java.json). Opens or updates
+# go/internal/env/eol/snapshots/ (preserving curated java.json). Opens or updates
 # a reviewable PR on automation/eol-snapshot-refresh when snapshot bytes change.
 
 on:
@@ -53,17 +53,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if git diff --quiet -- go/internal/eol/snapshots/; then
+          if git diff --quiet -- go/internal/env/eol/snapshots/; then
             echo "EOL snapshots unchanged — no PR needed"
             exit 0
           fi
 
           branch="automation/eol-snapshot-refresh"
-          snapshot_date="$(cat go/internal/eol/snapshots/snapshot_date)"
+          snapshot_date="$(cat go/internal/env/eol/snapshots/snapshot_date)"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -b "${branch}" 2>/dev/null || git checkout "${branch}"
-          git add go/internal/eol/snapshots/
+          git add go/internal/env/eol/snapshots/
           git commit -m "chore(eol): refresh vendored EOL snapshots (${snapshot_date})"
           git push -f origin "${branch}"
 
@@ -71,8 +71,8 @@ jobs:
             --base main \
             --head "${branch}" \
             --title "chore(eol): refresh vendored EOL snapshots (${snapshot_date})" \
-            --body "Automated monthly refresh of \`go/internal/eol/snapshots/\` from endoflife.date via \`scripts/refresh-eol-snapshot.sh\` (curated \`java.json\` preserved; validated by \`go test ./internal/eol/\`)." \
+            --body "Automated monthly refresh of \`go/internal/env/eol/snapshots/\` from endoflife.date via \`scripts/refresh-eol-snapshot.sh\` (curated \`java.json\` preserved; validated by \`go test ./internal/env/eol/\`)." \
             2>/dev/null \
             || gh pr edit "${branch}" \
                  --title "chore(eol): refresh vendored EOL snapshots (${snapshot_date})" \
-                 --body "Automated monthly refresh of \`go/internal/eol/snapshots/\` (updated ${snapshot_date})."
+                 --body "Automated monthly refresh of \`go/internal/env/eol/snapshots/\` (updated ${snapshot_date})."

@@ -31,4 +31,4 @@ export DEFAULT_DATABASE="$ESHU_NEO4J_DATABASE"
 echo "Running live backend conformance for $ESHU_GRAPH_BACKEND on $ESHU_NEO4J_URI database $ESHU_NEO4J_DATABASE"
 
 cd "$REPO_ROOT/go"
-go test ./internal/backendconformance -run '^TestLiveBackendConformance$' -count=1 -v
+go test ./internal/conformance/backend -run '^TestLiveBackendConformance$' -count=1 -v

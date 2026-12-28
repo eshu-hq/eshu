@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/environment"
+	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
@@ -81,7 +81,7 @@ func TestEvaluateSupplyChainSuppressionEnvironmentScopeDoesNotHideOtherEnvironme
 
 // TestEvaluateSupplyChainSuppressionEnvironmentScopeCanonicalizesAliases proves
 // the matcher consumes the shared environment-alias contract
-// (go/internal/environment.Canonical) rather than a local normalization: an
+// (go/internal/env/model.Canonical) rather than a local normalization: an
 // alias form in the suppression scope ("production") must match a finding
 // whose evidence already resolved to the canonical form ("prod").
 func TestEvaluateSupplyChainSuppressionEnvironmentScopeCanonicalizesAliases(t *testing.T) {
@@ -348,7 +348,7 @@ func TestEvaluateSupplyChainSuppressionNoNewScopeFieldsBehavesAsDigestEverywhere
 // TestBuildVulnerabilitySuppressionsDecodesEnvironmentWorkloadServiceScope
 // proves the decode seam reads the three new optional scope keys and
 // canonicalizes environment through the shared environment-alias contract
-// (go/internal/environment.Canonical) rather than a local normalization.
+// (go/internal/env/model.Canonical) rather than a local normalization.
 func TestBuildVulnerabilitySuppressionsDecodesEnvironmentWorkloadServiceScope(t *testing.T) {
 	t.Parallel()
 

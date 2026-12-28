@@ -61,7 +61,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/accuracygate: 83
   github.com/eshu-hq/eshu/go/internal/admissionaudit: 85
   github.com/eshu-hq/eshu/go/internal/app: 73
-  github.com/eshu-hq/eshu/go/internal/backendconformance: 85
+  github.com/eshu-hq/eshu/go/internal/conformance/backend: 85
   github.com/eshu-hq/eshu/go/internal/buildinfo: 95
   github.com/eshu-hq/eshu/go/internal/capabilitycatalog: 84
   github.com/eshu-hq/eshu/go/internal/cigates: 89
@@ -108,13 +108,13 @@ packages:
   github.com/eshu-hq/eshu/go/internal/collector/sdk: 82
   github.com/eshu-hq/eshu/go/internal/collector: 82
   github.com/eshu-hq/eshu/go/internal/component: 85
-  github.com/eshu-hq/eshu/go/internal/componentindex: 84
+  github.com/eshu-hq/eshu/go/internal/discovery/component: 84
   github.com/eshu-hq/eshu/go/internal/conformance: 83
   github.com/eshu-hq/eshu/go/internal/content/artifacts/prefilter: 96
   github.com/eshu-hq/eshu/go/internal/content/artifacts: 92
   github.com/eshu-hq/eshu/go/internal/content/shape: 90
   github.com/eshu-hq/eshu/go/internal/content: 81
-  github.com/eshu-hq/eshu/go/internal/contentrefs: 84
+  github.com/eshu-hq/eshu/go/internal/content/refs: 84
   github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness: 78
   github.com/eshu-hq/eshu/go/internal/coordinator/cicd/run: 79
   github.com/eshu-hq/eshu/go/internal/coordinator/component/activation: 77
@@ -141,13 +141,13 @@ packages:
   github.com/eshu-hq/eshu/go/internal/devcmd/naming-glue-gate: 88
   github.com/eshu-hq/eshu/go/internal/devcmd/pr-watch: 90
   github.com/eshu-hq/eshu/go/internal/doctruth: 88
-  github.com/eshu-hq/eshu/go/internal/environment: 100
-  github.com/eshu-hq/eshu/go/internal/envregistry: 95
-  github.com/eshu-hq/eshu/go/internal/eol: 91
+  github.com/eshu-hq/eshu/go/internal/env/model: 100
+  github.com/eshu-hq/eshu/go/internal/env/registry: 95
+  github.com/eshu-hq/eshu/go/internal/env/eol: 91
   github.com/eshu-hq/eshu/go/internal/eshulocal: 62
   github.com/eshu-hq/eshu/go/internal/evidencecontinuity: 84
   github.com/eshu-hq/eshu/go/internal/exposure: 89
-  github.com/eshu-hq/eshu/go/internal/extensionconformance: 88
+  github.com/eshu-hq/eshu/go/internal/conformance/extension: 88
   github.com/eshu-hq/eshu/go/internal/extraction: 89
   github.com/eshu-hq/eshu/go/internal/factenvelope: 76
   github.com/eshu-hq/eshu/go/internal/facts/cloud: 86
@@ -167,9 +167,9 @@ packages:
   github.com/eshu-hq/eshu/go/internal/graph/edgetype: 90
   github.com/eshu-hq/eshu/go/internal/graph/legacy/workload: 92
   github.com/eshu-hq/eshu/go/internal/graph: 91
-  github.com/eshu-hq/eshu/go/internal/graphbackpressure: 57
-  github.com/eshu-hq/eshu/go/internal/graphowner: 77
-  github.com/eshu-hq/eshu/go/internal/graphschemacompat: 74
+  github.com/eshu-hq/eshu/go/internal/graph/pressure: 57
+  github.com/eshu-hq/eshu/go/internal/graph/owner: 77
+  github.com/eshu-hq/eshu/go/internal/graph/compat: 74
   github.com/eshu-hq/eshu/go/internal/iacreachability: 87
   github.com/eshu-hq/eshu/go/internal/ifa/familyodu: 88
   github.com/eshu-hq/eshu/go/internal/ifa/graphdump: 89
@@ -410,15 +410,15 @@ packages:
   github.com/eshu-hq/eshu/go/internal/scope/org/shard: 89
   github.com/eshu-hq/eshu/go/internal/scope/selection: 94
   github.com/eshu-hq/eshu/go/internal/scope: 80
-  github.com/eshu-hq/eshu/go/internal/searchdocs: 92
-  github.com/eshu-hq/eshu/go/internal/searchembed: 89
-  github.com/eshu-hq/eshu/go/internal/searchembedprovider: 76
-  github.com/eshu-hq/eshu/go/internal/searchembedruntime: 84
-  github.com/eshu-hq/eshu/go/internal/searchvector: 83
+  github.com/eshu-hq/eshu/go/internal/search/docs: 92
+  github.com/eshu-hq/eshu/go/internal/search/embedder: 89
+  github.com/eshu-hq/eshu/go/internal/search/provider: 76
+  github.com/eshu-hq/eshu/go/internal/search/engine: 84
+  github.com/eshu-hq/eshu/go/internal/search/vector: 83
   github.com/eshu-hq/eshu/go/internal/secretcrypto/detect: 100
   github.com/eshu-hq/eshu/go/internal/secretcrypto: 93
-  github.com/eshu-hq/eshu/go/internal/semanticpolicy: 78
-  github.com/eshu-hq/eshu/go/internal/semanticprofile: 76
+  github.com/eshu-hq/eshu/go/internal/semantic/policy: 78
+  github.com/eshu-hq/eshu/go/internal/semantic/profile: 76
   github.com/eshu-hq/eshu/go/internal/contract/source/tool: 100
   github.com/eshu-hq/eshu/go/internal/status/changedsince: 0
   github.com/eshu-hq/eshu/go/internal/status/cloud: 0

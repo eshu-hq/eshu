@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/eshu-hq/eshu/go/internal/apicontract/resultshape"
-	"github.com/eshu-hq/eshu/go/internal/localhooks"
+	localhooks "github.com/eshu-hq/eshu/go/internal/eshulocal/hooks"
 )
 
 // Surface selects which tools eshu-mcp advertises in local SQLite stdio mode.

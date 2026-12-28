@@ -1325,7 +1325,7 @@ so a stored prefixed handle matches none of the three after a re-key and resolve
 empty. MCP's `normalizeQualifiedIdentifier` cuts at the first colon
 (`normalizeQualifiedIdentifier` (now go/internal/mcp/service/context/routes.go)), turning a three-part id into `<repo_id>:<name>`.
 Search documents persist `GraphHandles{Kind:"workload", ID}` in Postgres —
-written at `go/internal/searchdocs/project.go:283` and matched back by
+written at `go/internal/search/docs/project.go:283` and matched back by
 Postgres search-index handle predicates — and stay stale until
 reindexed. The catalog read model *synthesizes* graph-shaped ids from the
 separate `reducer_workload_identity` scheme (go/internal/query/repository/catalog.go), so the Console is

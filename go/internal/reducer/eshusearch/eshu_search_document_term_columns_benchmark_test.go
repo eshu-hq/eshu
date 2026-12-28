@@ -9,7 +9,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/searchdocs"
+	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 )
 
 func BenchmarkBuildSearchIndexTermColumns(b *testing.B) {

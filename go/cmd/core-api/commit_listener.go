@@ -30,7 +30,7 @@ import (
 )
 
 // Commit-listener operator variables. The registry declares them
-// (go/internal/envregistry); this file reads them. Unset ESHU_COMMIT_LISTEN
+// (go/internal/env/registry); this file reads them. Unset ESHU_COMMIT_LISTEN
 // keeps the listener dark.
 const (
 	commitEnvListen       = "ESHU_COMMIT_LISTEN"

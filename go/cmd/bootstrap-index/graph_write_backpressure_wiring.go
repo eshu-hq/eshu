@@ -6,7 +6,7 @@ package main
 import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
-	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
+	graphbackpressure "github.com/eshu-hq/eshu/go/internal/graph/pressure"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

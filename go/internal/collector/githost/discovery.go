@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/gitlab"
-	"github.com/eshu-hq/eshu/go/internal/fsrepodiscovery"
+	fsrepodiscovery "github.com/eshu-hq/eshu/go/internal/discovery/repo"
 )
 
 // GitHubRepositoryRecord is one GitHub discovery candidate for repository

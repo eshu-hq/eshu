@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
+	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 

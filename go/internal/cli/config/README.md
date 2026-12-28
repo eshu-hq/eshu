@@ -36,7 +36,7 @@ fallback.
 
 Those two are the whole surface. No `ESHU_*` setting or credential is resolved
 from the environment: every other value this package deals with comes out of the
-`.env` file or arrives as a parameter. `internal/envregistry`, the sole
+`.env` file or arrives as a parameter. `internal/env/registry`, the sole
 non-standard-library import, holds a static registry and reads no environment of
 its own.
 
@@ -84,7 +84,7 @@ See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-- `internal/envregistry` -- `Registry`, `Finding`, and `Registry.Validate`;
+- `internal/env/registry` -- `Registry`, `Finding`, and `Registry.Validate`;
   the wrapper builds the registry with `envregistry.Default()` and passes it in
 - Consumed by `go/cmd/eshu`: `config_cmd.go` (the command wrappers), plus `client.go`, `doctor.go`, `vuln_scan.go`, and
   `first_run_diagnostics.go`, which resolve persisted settings
@@ -135,7 +135,7 @@ returned errors the wrapper prints.
 ## Related docs
 
 - `go/cmd/eshu/client.go` -- core API client config resolution
-- `go/internal/envregistry/README.md` -- the `ESHU_*` registry
+- `go/internal/env/registry/README.md` -- the `ESHU_*` registry
   `ValidateEnv` checks against
 - `docs/public/reference/env-registry.md` -- the index of the committed
   reference, split into pages under `env-registry/`; `eshu config validate

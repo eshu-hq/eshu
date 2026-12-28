@@ -68,7 +68,7 @@ func TestTriggerSelectsDocsPath(t *testing.T) {
 		"*.json",
 		"mkdocs.yml",
 		"docs/public/reference/code-coverage-shield.json",
-		"go/internal/envregistry/README.md",
+		"go/internal/env/registry/README.md",
 		"scripts/lib/test-fixture-*",
 		"docs/dashboards/*.json",
 	}

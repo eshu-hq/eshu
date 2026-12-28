@@ -21,7 +21,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/collector/stream"
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
-	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
+	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

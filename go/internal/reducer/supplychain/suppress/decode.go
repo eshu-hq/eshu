@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	vulnerabilitysuppressionv1 "github.com/eshu-hq/eshu-sdk/factschema/vulnerabilitysuppression/v1"
-	"github.com/eshu-hq/eshu/go/internal/environment"
+	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
@@ -137,7 +137,7 @@ func decodeVulnerabilitySuppressionScope(
 		SubjectDigest: optionalSuppressionString(value.SubjectDigest),
 		EvidencePath:  cleanSuppressionStrings(value.EvidencePath),
 		// Environment is canonicalized through the shared environment-alias
-		// contract (environment.Canonical, go/internal/environment, #5473)
+		// contract (environment.Canonical, go/internal/env/model, #5473)
 		// at decode time -- not a local lowercase/trim -- so an operator
 		// writing "production" matches a finding whose deployment evidence
 		// already resolved to the canonical "prod" (#5466). WorkloadID and

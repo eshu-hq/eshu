@@ -3,7 +3,7 @@
 Status: Accepted and implemented. Stage 1 enforcement = the Postgres
 **owner-ledger with a per-uid advisory lock** (design (b) below), shipped as the
 `graph_node_owner` table (migration 056), the `ownerstore.GraphNodeOwnerStore`,
-and the `internal/graphowner` gate wrapping the five families' node writers in
+and the `internal/graph/owner` gate wrapping the five families' node writers in
 `cmd/reducer`. The original graph-side guard was disproven on NornicDB by the
 mandatory prove-theory shim
 (see [Prove-theory result](#prove-theory-result-stage-1-graph-side-guard-is-not-viable-on-nornicdb)),
@@ -653,7 +653,7 @@ perf differential on the real writer before merge, as already required above.
   `uid`. (Named `graph_node_owner`, not `cloud_resource_owner`: canonical uids
   are globally unique across labels, so one table serves the CloudResource
   AWS/GCP/Azure + EC2-instance family and the KubernetesWorkload family.) The
-  store is `ownerstore.GraphNodeOwnerStore`; the gate is `internal/graphowner`.
+  store is `ownerstore.GraphNodeOwnerStore`; the gate is `internal/graph/owner`.
 - The reducer node-write path, for each batch: sort the batch uids, acquire all
   per-uid advisory locks in one sorted statement, batch-upsert the ledger
   (atomic max), read back the winning order key per uid, and write to the graph
@@ -713,7 +713,7 @@ occurs far below 20000 (e.g. a 5000-uid scope × 2 concurrent workers already
 approaches 10000).
 
 **Fix:** `Gate.write` now loops over `rows` in chunks of at most
-`lockChunkSize` (`internal/graphowner`, set to `cypher.DefaultBatchSize` = 500)
+`lockChunkSize` (`internal/graph/owner`, set to `cypher.DefaultBatchSize` = 500)
 distinct uids. Each chunk gets its own Begin → `ResolveOwnedUIDs` (≤500 lock
 acquisitions) → graph write of that chunk's owned rows → Commit, exactly the
 same per-uid critical section as before, just bounded per transaction instead
@@ -750,7 +750,7 @@ workaround):**
   bound is a partition-by-batch-size on an already per-uid-partitioned critical
   section, not a worker-count reduction or a single-threaded drain.
 
-Proof (unit + live, before/after): `go/internal/graphowner/gated_writer_chunk_test.go`
+Proof (unit + live, before/after): `go/internal/graph/owner/gated_writer_chunk_test.go`
 (fake store + fake `Beginner`, 1201 rows, asserts ≤`lockChunkSize` entries per
 `ResolveOwnedUIDs` call and `ceil(1201/lockChunkSize)` transactions, RED on the
 pre-chunking code) and `gated_writer_chunk_live_test.go` (20000 rows against a
@@ -769,7 +769,7 @@ unfenced against a concurrent Gate-resolved base-property write to the same
 uid. They cannot be given an owner-ledger row (every scope observes the same
 posture fact for the same resource — there is no order-key "winner" to
 resolve), so the fix is a lock-only critical section
-(`go/internal/graphowner.LockOnlyGate`): acquire the SAME per-uid
+(`go/internal/graph/owner.LockOnlyGate`): acquire the SAME per-uid
 `pg_advisory_xact_lock` key `Gate`/`ResolveOwnedUIDs` uses
 (`ownerstore.GraphNodeOwnerStore.LockUIDs`, added by refactoring
 `acquireLocks` to delegate to it so the two key derivations cannot drift)

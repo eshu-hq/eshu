@@ -37,7 +37,7 @@ This package moved out of the flat `internal/reducer` root.
 domain owns that verb and still lives in the reducer root, because it depends on
 the root's `InfrastructurePlatform` extractor, row, result and materializer --
 graph-write logic with consumers across the root, `cmd/ifa`, `cmd/reducer`,
-`internal/ifa` and `internal/graphschemacompat`. Relocating that tier is its own
+`internal/ifa` and `internal/graph/compat`. Relocating that tier is its own
 change, not a helper hoist. `PlatformMaterializationHandler.Handle` deliberately
 does not write those edges either; it owns the `deployment_mapping` canonical
 fact write and cross-repo resolution only.

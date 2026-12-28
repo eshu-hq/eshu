@@ -1,0 +1,5 @@
+# Wave 1C domain grouping: comments in go/internal/storage/cypher/** (owned by
+# parallel Lane 1B; untouched in this lane to avoid cross-lane conflicts, to be
+# repointed to go/internal/graph/owner/{gated_writer,lock_only_gate}.go after merge).
+go/internal/storage/cypher/posture_node_existence_live_bench_test.go:go/internal/graphowner/gated_writer.go
+go/internal/storage/cypher/posture_node_existence_live_bench_test.go:go/internal/graphowner/lock_only_gate.go

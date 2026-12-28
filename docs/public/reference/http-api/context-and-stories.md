@@ -332,7 +332,7 @@ with `classification` and `reason`; they are supporting evidence, not public
 hostname entrypoints.
 
 ```bash
-cd go && go test ./internal/contentrefs -run 'TestHostnamesRejectsDottedConfigKeysAndFieldPaths|TestHostnameCandidatesClassifyRejectedAndAmbiguousEvidence' -count=1
+cd go && go test ./internal/content/refs -run 'TestHostnamesRejectsDottedConfigKeysAndFieldPaths|TestHostnameCandidatesClassifyRejectedAndAmbiguousEvidence' -count=1
 cd go && go test ./internal/query -run 'TestLoadServiceQueryEvidenceClassifiesNonEntrypointHostnameCandidates|TestBuildServiceStoryResponseExposesNonEntrypointCandidates|TestRepositoryStoryReadbackKeepsDocsRoutesWithoutHostnameEntrypoints' -count=1
 ```
 

@@ -138,7 +138,7 @@ vector coverage, and the resulting decision.
 ## Verification
 
 ```bash
-cd go && go test ./internal/perfcontract ./internal/searchdocs -count=1
+cd go && go test ./internal/perfcontract ./internal/search/docs -count=1
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml
 git diff --check

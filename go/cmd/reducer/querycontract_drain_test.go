@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
-	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
+	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
 )
 
 // fakeDrainReader is a scripted readport.GraphQuery proving the drained
