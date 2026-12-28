@@ -65,6 +65,7 @@ func BuildEntityIndex(envelopes []facts.Envelope) EntityIndex {
 		pythonClassBasesByRepo:  make(map[string]map[string][]string),
 		entityFileByID:          make(map[string]string),
 		entityTypeByID:          make(map[string]string),
+		entityHasClassContext:   make(map[string]bool),
 		entityByStableSymbolKey: make(map[string]codeCallSymbolResolution),
 		javaScriptAliasesByFile: make(map[string]map[string][]javaScriptStaticAliasSpan),
 	}
@@ -151,17 +152,23 @@ func addFunctionEntityCandidates(
 			index.entityFileByID[entityID] = preferredPath
 		}
 		index.entityTypeByID[entityID] = "Function"
+		hasClassContext := codeCallClassContext(item["class_context"]) != ""
+		if hasClassContext {
+			index.entityHasClassContext[entityID] = true
+		}
+		isPHPClassMethod := hasClassContext && CallLanguage(item, rawPath, relativePath) == "php"
+		candidateNames := codeCallFunctionIndexCandidateNames(item, isPHPClassMethod)
 		span := FunctionSpan{
 			StartLine: startLine,
 			EndLine:   endLine,
 			EntityID:  entityID,
-			names:     codeCallFunctionCandidateNames(item),
+			names:     candidateNames,
 		}
 		addFileSpan(index.spansByFile, repositoryID, fullKey, relativeKey, span)
 		addFileSpan(index.containersByFile, repositoryID, fullKey, relativeKey, span)
-		addRepoPathEntityCandidates(index, candidates, repositoryID, fullKey, relativeKey, startLine, item, entityID)
+		addRepoPathEntityCandidates(index, candidates, repositoryID, fullKey, relativeKey, startLine, item, entityID, candidateNames)
 		for _, pathKey := range PathKeys(rawPath, relativePath) {
-			for _, candidateName := range codeCallFunctionCandidateNames(item) {
+			for _, candidateName := range candidateNames {
 				addNameCandidate(candidates.nameCandidates, pathKey, candidateName, entityID)
 				if repositoryID != "" {
 					addNameCandidate(candidates.repoNameCandidates, repositoryID, candidateName, entityID)
@@ -270,8 +277,8 @@ func addRepoPathEntityCandidates(
 	startLine int,
 	item map[string]any,
 	entityID string,
+	candidateNames []string,
 ) {
-	candidateNames := codeCallFunctionCandidateNames(item)
 	for _, fileKey := range [2]string{fullKey, relativeKey} {
 		if fileKey == "" {
 			continue

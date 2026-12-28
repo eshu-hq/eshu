@@ -25,7 +25,7 @@ func loadFileResolveMeta(
 	out := make(map[string]fileResolveMeta, len(paths))
 	for _, chunk := range chunkStrings(paths, sqlInChunkSize) {
 		query, args := buildInQuery(
-			`SELECT path, extractor FROM files WHERE worktree_id = ? AND path IN (%s)`,
+			`SELECT path, language, extractor FROM files WHERE worktree_id = ? AND path IN (%s)`,
 			worktreeID, chunk,
 		)
 		if err := queryFileMetaChunk(ctx, tx, query, args, out); err != nil {
@@ -50,12 +50,13 @@ func queryFileMetaChunk(
 		_ = rows.Close()
 	}()
 	for rows.Next() {
-		var relPath, extractor string
-		if scanErr := rows.Scan(&relPath, &extractor); scanErr != nil {
+		var relPath, language, extractor string
+		if scanErr := rows.Scan(&relPath, &language, &extractor); scanErr != nil {
 			return fmt.Errorf("scan file meta: %w", scanErr)
 		}
 		out[relPath] = fileResolveMeta{
 			Path:       relPath,
+			Language:   language,
 			Extractor:  extractor,
 			ModulePath: relativeModulePath(relPath),
 		}
@@ -129,8 +130,8 @@ func loadBaseResolveContext(
 	worktreeID string,
 ) (resolveContext, error) {
 	rctx := resolveContext{
-		indexedModules: make(map[string]struct{}),
-		indexedFiles:   make(map[string]string),
+		indexedModules: make(map[string]map[string]struct{}),
+		indexedFiles:   make(map[string]indexedFileEntry),
 	}
 	if err := loadIndexedFilesAndModules(ctx, tx, worktreeID, rctx.indexedFiles, rctx.indexedModules); err != nil {
 		return resolveContext{}, err
@@ -148,7 +149,7 @@ func loadCandidatesForNames(
 	byName := make(map[string][]candidateNode, len(targetNames))
 	for _, chunk := range chunkStrings(targetNames, sqlInChunkSize) {
 		query, args := buildInQuery(
-			`SELECT uid, path, name, kind, exported, receiver, module_path
+			`SELECT uid, path, name, kind, language, exported, signature, receiver, module_path
 			 FROM nodes
 			 WHERE worktree_id = ? AND name IN (%s)
 			 ORDER BY uid ASC`,
@@ -165,10 +166,10 @@ func loadIndexedFilesAndModules(
 	ctx context.Context,
 	tx *sql.Tx,
 	worktreeID string,
-	indexedFiles map[string]string,
-	indexedModules map[string]struct{},
+	indexedFiles map[string]indexedFileEntry,
+	indexedModules map[string]map[string]struct{},
 ) error {
-	rows, err := tx.QueryContext(ctx, `SELECT path FROM files WHERE worktree_id = ?`, worktreeID)
+	rows, err := tx.QueryContext(ctx, `SELECT path, language FROM files WHERE worktree_id = ?`, worktreeID)
 	if err != nil {
 		return fmt.Errorf("query indexed files: %w", err)
 	}
@@ -176,13 +177,22 @@ func loadIndexedFilesAndModules(
 		_ = rows.Close()
 	}()
 	for rows.Next() {
-		var relPath string
-		if scanErr := rows.Scan(&relPath); scanErr != nil {
+		var relPath, language string
+		if scanErr := rows.Scan(&relPath, &language); scanErr != nil {
 			return fmt.Errorf("scan indexed file: %w", scanErr)
 		}
 		mod := relativeModulePath(relPath)
-		indexedFiles[relPath] = mod
-		indexedModules[mod] = struct{}{}
+		indexedFiles[relPath] = indexedFileEntry{
+			Path:       relPath,
+			ModulePath: mod,
+			Language:   language,
+		}
+		langs := indexedModules[mod]
+		if langs == nil {
+			langs = make(map[string]struct{})
+			indexedModules[mod] = langs
+		}
+		langs[language] = struct{}{}
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("iterate indexed files: %w", err)
@@ -208,7 +218,7 @@ func queryCandidateNodesChunk(
 		var c candidateNode
 		var exp int
 		if scanErr := rows.Scan(
-			&c.UID, &c.Path, &c.Name, &c.Kind, &exp, &c.Receiver, &c.ModulePath,
+			&c.UID, &c.Path, &c.Name, &c.Kind, &c.Language, &exp, &c.Signature, &c.Receiver, &c.ModulePath,
 		); scanErr != nil {
 			return fmt.Errorf("scan candidate node: %w", scanErr)
 		}

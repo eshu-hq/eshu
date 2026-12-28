@@ -3,20 +3,36 @@
 
 package localgraph
 
+import "strings"
+
 type candidateNode struct {
 	UID        string
 	Path       string
 	Name       string
 	Kind       string
+	Language   string
 	Exported   bool
+	Signature  string
 	Receiver   string
 	ModulePath string
 }
 
 type fileResolveMeta struct {
 	Path       string
+	Language   string
 	Extractor  string
 	ModulePath string
+}
+
+type indexedFileEntry struct {
+	Path       string
+	ModulePath string
+	Language   string
+}
+
+type lexImportCacheKey struct {
+	Language string
+	NormImp  string
 }
 
 type resolvedEdge struct {
@@ -30,13 +46,13 @@ type resolvedEdge struct {
 
 type resolveContext struct {
 	candidatesByName map[string][]candidateNode
-	indexedModules   map[string]struct{}
-	indexedFiles     map[string]string   // relPath -> modulePath
-	filesNoExt       map[string]string   // relPath without ext -> modulePath
-	modBySuffix      map[string][]string // suffix -> matching indexed modules (capped at 2)
-	fileModBySuffix  map[string][]string // file no-ext suffix -> matching module paths (capped at 2)
-	goImportCache    map[string]string   // impPath -> matched module ("" = miss)
-	lexImportCache   map[string]string   // normImp -> matched module ("" = miss)
+	indexedModules   map[string]map[string]struct{} // modulePath -> language set
+	indexedFiles     map[string]indexedFileEntry    // relPath -> {Path, ModulePath, Language}
+	filesNoExt       map[string][]indexedFileEntry  // relPath without ext -> file entries
+	modBySuffix      map[string][]string            // suffix -> unique matching indexed modules
+	fileModBySuffix  map[string][]indexedFileEntry  // file no-ext suffix -> matching file entries
+	goImportCache    map[string]string              // impPath -> matched module ("" = miss)
+	lexImportCache   map[lexImportCacheKey]string   // (srcLang, normImp) -> matched module ("" = miss)
 }
 
 func resolveFileRawRefs(
@@ -101,7 +117,10 @@ func resolveSingleRef(
 		}, true
 	}
 
-	cands := filterCandidatesForEdgeKind(rctx.candidatesByName[ref.TargetName], ref.EdgeKind)
+	cands := filterCandidatesForEdgeKind(
+		filterCandidatesByLanguage(rctx.candidatesByName[ref.TargetName], meta.Language),
+		ref.EdgeKind,
+	)
 	if len(cands) == 0 {
 		return resolvedEdge{}, false
 	}
@@ -174,6 +193,9 @@ func resolveQualifiedMember(
 	if len(recvMatches) > 0 {
 		return resolveTiered(meta, recvMatches, false)
 	}
+	if isStdlibQualifier(meta.Language, qualifier) {
+		return candidateNode{}, "", false
+	}
 	return resolveMethodOnUnknownReceiver(meta, cands)
 }
 
@@ -204,14 +226,8 @@ func resolveUnqualified(
 	rctx resolveContext,
 ) (candidateNode, string, bool) {
 	filtered := cands
-	if meta.Extractor == ExtractorGoAST && ref.EdgeKind == EdgeKindCalls {
-		nonMethods := make([]candidateNode, 0, len(cands))
-		for _, c := range cands {
-			if c.Kind != "method" {
-				nonMethods = append(nonMethods, c)
-			}
-		}
-		filtered = nonMethods
+	if ref.EdgeKind == EdgeKindCalls && (meta.Extractor == ExtractorGoAST || isExplicitReceiverLanguage(meta.Language)) {
+		filtered = filterOutMethods(filtered)
 	}
 	if len(filtered) == 0 {
 		return candidateNode{}, "", false
@@ -240,6 +256,12 @@ func resolveUnqualified(
 	}
 
 	// Tier 3 (Go AST only) and Tier 4 (repo_unique_name).
+	if ref.EdgeKind == EdgeKindCalls && isImplicitThisLanguage(meta.Language) {
+		filtered = filterOutMethods(filtered)
+		if len(filtered) == 0 {
+			return candidateNode{}, "", false
+		}
+	}
 	return resolveScopeAndRepo(meta, filtered)
 }
 
@@ -274,7 +296,11 @@ func resolveScopeAndRepo(
 
 	var repoCands []candidateNode
 	for _, c := range cands {
-		if meta.Extractor == ExtractorGoAST && c.ModulePath != meta.ModulePath && !c.Exported {
+		if meta.Extractor == ExtractorGoAST {
+			if c.ModulePath != meta.ModulePath && !c.Exported {
+				continue
+			}
+		} else if c.Path != meta.Path && !c.Exported {
 			continue
 		}
 		repoCands = append(repoCands, c)
@@ -285,6 +311,144 @@ func resolveScopeAndRepo(
 	return candidateNode{}, "", false
 }
 
+func languagesCompatible(srcLang, dstLang string) bool {
+	if srcLang == "" || dstLang == "" {
+		return false
+	}
+	if srcLang == dstLang {
+		return true
+	}
+	switch srcLang {
+	case "javascript":
+		return dstLang == "typescript"
+	case "typescript":
+		return dstLang == "javascript"
+	case "java":
+		return dstLang == "kotlin"
+	case "kotlin":
+		return dstLang == "java"
+	case "c":
+		return dstLang == "cpp"
+	case "cpp":
+		return dstLang == "c"
+	default:
+		return false
+	}
+}
+
+func filterCandidatesByLanguage(cands []candidateNode, srcLang string) []candidateNode {
+	if len(cands) == 0 {
+		return nil
+	}
+	out := make([]candidateNode, 0, len(cands))
+	for _, c := range cands {
+		if languagesCompatible(srcLang, c.Language) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func filterOutMethods(cands []candidateNode) []candidateNode {
+	out := make([]candidateNode, 0, len(cands))
+	for _, c := range cands {
+		if c.Kind != "method" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func isExplicitReceiverLanguage(lang string) bool {
+	switch lang {
+	case "go", "php", "python", "javascript", "typescript", "rust":
+		return true
+	default:
+		return false
+	}
+}
+
+func isImplicitThisLanguage(lang string) bool {
+	switch lang {
+	case "java", "kotlin", "csharp", "cpp", "swift", "ruby":
+		return true
+	default:
+		return false
+	}
+}
+
+func isStdlibQualifier(lang, qualifier string) bool {
+	switch lang {
+	case "cpp", "c":
+		return qualifier == "std"
+	case "java", "kotlin":
+		switch qualifier {
+		case "Assert", "Map", "List", "Set", "Math", "System",
+			"Collections", "Arrays", "Objects", "Optional", "Stream",
+			"String", "Integer", "Long", "Double", "Boolean",
+			"Files", "Paths", "Collectors":
+			return true
+		}
+	case "python":
+		switch qualifier {
+		case "dict", "list", "set", "str", "tuple",
+			"int", "float", "bool", "bytes", "object", "builtins":
+			return true
+		}
+	case "javascript", "typescript":
+		switch qualifier {
+		case "Object", "Array", "Math", "JSON", "Promise",
+			"Number", "String", "Date", "Reflect", "console",
+			"Map", "Set", "Symbol", "Error", "RegExp":
+			return true
+		}
+	case "csharp":
+		switch qualifier {
+		case "Console", "Math", "Enumerable", "String", "Task",
+			"File", "Path", "Directory", "Convert", "Guid", "DateTime", "Assert":
+			return true
+		}
+	case "php":
+		switch qualifier {
+		case "PDO", "DateTime", "DateTimeImmutable", "Closure",
+			"Exception", "RuntimeException", "InvalidArgumentException":
+			return true
+		}
+	case "rust":
+		switch qualifier {
+		case "std", "core", "alloc", "Vec", "Option", "Result",
+			"String", "HashMap", "HashSet", "BTreeMap", "BTreeSet",
+			"Box", "Arc", "Rc":
+			return true
+		}
+	}
+	return false
+}
+
+func isPythonPropertyGetter(c candidateNode) bool {
+	if c.Language != "python" || c.Signature == "" {
+		return false
+	}
+	idx := strings.Index(c.Signature, "def ")
+	if idx <= 0 {
+		return false
+	}
+	for _, tok := range strings.Fields(c.Signature[:idx]) {
+		if !strings.HasPrefix(tok, "@") {
+			continue
+		}
+		dec := strings.TrimPrefix(tok, "@")
+		if paren := strings.IndexByte(dec, '('); paren >= 0 {
+			dec = dec[:paren]
+		}
+		switch dec {
+		case "property", "builtins.property", "cached_property", "functools.cached_property":
+			return true
+		}
+	}
+	return false
+}
+
 func filterCandidatesForEdgeKind(cands []candidateNode, edgeKind string) []candidateNode {
 	if len(cands) == 0 {
 		return nil
@@ -293,9 +457,13 @@ func filterCandidatesForEdgeKind(cands []candidateNode, edgeKind string) []candi
 	case EdgeKindCalls:
 		out := make([]candidateNode, 0, len(cands))
 		for _, c := range cands {
-			if c.Kind == "function" || c.Kind == "method" || c.Kind == "class" {
-				out = append(out, c)
+			if c.Kind != "function" && c.Kind != "method" && c.Kind != "class" {
+				continue
 			}
+			if isPythonPropertyGetter(c) {
+				continue
+			}
+			out = append(out, c)
 		}
 		return out
 	case EdgeKindInherits:
