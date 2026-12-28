@@ -22,8 +22,8 @@ import "testing"
 func TestAuthenticatesVaultRoleFamilyOduStableKeysAreUnique(t *testing.T) {
 	t.Parallel()
 	odu := AuthenticatesVaultRoleFamilyOdu().Odu
-	if len(odu.Facts) != 40 {
-		t.Fatalf("authenticates_vault_role Odù carries %d facts, want 40 (two exact AWS lanes, the Vault Kubernetes lane F, four non-producing controls, and five endpoint observations)", len(odu.Facts))
+	if len(odu.Facts) != 44 {
+		t.Fatalf("authenticates_vault_role Odù carries %d facts, want 44 (two exact AWS lanes, the Vault Kubernetes lane F, two direct AWS lanes with no Vault hop, the remaining controls, and nine endpoint observations)", len(odu.Facts))
 	}
 	seen := make(map[string]string, len(odu.Facts))
 	for _, env := range odu.Facts {

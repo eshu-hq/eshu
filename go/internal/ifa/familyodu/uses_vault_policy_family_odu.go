@@ -22,9 +22,15 @@ func appendUsesEndpointObservations(factsForOdu *[]facts.Envelope, oduName, scop
 	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
 		"eshu-fixture-uses", usesVaultPolicyFamilyWorkloadID("b"), "b", "uses-app-b")
 	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
+		"eshu-fixture-uses", usesVaultPolicyFamilyWorkloadID("c"), "c", "uses-app-c")
+	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
+		"eshu-fixture-uses", usesVaultPolicyFamilyWorkloadID("e"), "e", "uses-app-e")
+	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
 		"eshu-fixture-uses", usesVaultPolicyFamilyWorkloadID("f"), "f", "uses-app-f")
 	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, usesFamilyRoleARNA, "uses-app-a")
 	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, usesFamilyRoleARNB, "uses-app-b")
+	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, usesFamilyRoleARNC, "uses-app-c")
+	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, usesFamilyRoleARNE, "uses-app-e")
 }
 
 // The uses_vault_policy family Odù (#6228 slice A, under the #6181
@@ -66,8 +72,10 @@ const (
 
 // The fixture join keys, fingerprints, and ARNs. Two roles carry token
 // policies through both identity mechanisms (IRSA web-identity and EKS Pod
-// Identity) and produce the three edges; every other lane is a deliberate
-// non-producer proving the chain resolves to nothing where it must.
+// Identity) and produce the three edges; lanes C and E produce no Vault
+// edge but resolve direct AWS chains, and the remaining lanes are
+// deliberate non-producers proving the chain resolves to nothing where it
+// must.
 const (
 	usesFamilyServiceAccountA = "sha256:sa-uses-app-a"
 	usesFamilyServiceAccountB = "sha256:sa-uses-app-b"
@@ -182,7 +190,7 @@ func UsesVaultPolicyFamilyOdu() CatalogOdu {
 	const oduName = UsesVaultPolicyFamilyOduName
 	const scopeID = usesVaultPolicyFamilyScopeID
 	const generationID = usesVaultPolicyFamilyGenerationID
-	factsForOdu := make([]facts.Envelope, 0, 40)
+	factsForOdu := make([]facts.Envelope, 0, 44)
 
 	addServiceAccount := func(joinKey string) {
 		factsForOdu = append(factsForOdu, newSecretsIAMFixtureEnvelope(
@@ -263,8 +271,11 @@ func UsesVaultPolicyFamilyOdu() CatalogOdu {
 		usesFamilyVaultRole2, []string{usesFamilyServiceAccountB}, false,
 		[]string{usesFamilyVaultPolicy3})
 
-	// Lane C, NO EDGE: full surroundings but no Vault role bound to the
-	// service account, so the chain cannot take the Vault hop.
+	// Lane C, NO USES_VAULT_POLICY EDGE: full surroundings but no Vault role
+	// bound to the service account, so the chain cannot take the Vault hop.
+	// The exact IRSA evidence still resolves a direct AWS chain, so the lane
+	// produces USES_SERVICE_ACCOUNT and ASSUMES_IAM_ROLE edges and carries
+	// endpoint observations.
 	addServiceAccount(usesFamilyServiceAccountC)
 	addWorkloadUse(usesFamilyServiceAccountC, "c")
 	addIRSA(usesFamilyServiceAccountC, usesFamilyRoleARNC, usesFamilySubjectC)
@@ -286,8 +297,11 @@ func UsesVaultPolicyFamilyOdu() CatalogOdu {
 	addPrincipal(usesFamilyRoleARND)
 	appendUsesWebIdentityTrust(&factsForOdu, oduName, scopeID, generationID, usesFamilyRoleARND, usesFamilySubjectD, "Allow", true)
 
-	// Lane E, NO EDGE: a wildcard Vault bound-service-account selector
-	// refuses the exact join, so the role contributes no chain.
+	// Lane E, NO USES_VAULT_POLICY EDGE: a wildcard Vault
+	// bound-service-account selector refuses the exact Vault join, so the role
+	// contributes no Vault chain. The exact Pod Identity evidence still
+	// resolves a direct AWS chain, so the lane produces USES_SERVICE_ACCOUNT
+	// and ASSUMES_IAM_ROLE edges and carries endpoint observations.
 	addServiceAccount(usesFamilyServiceAccountE)
 	addWorkloadUse(usesFamilyServiceAccountE, "e")
 	addPodIdentity(usesFamilyServiceAccountE, usesFamilyRoleARNE)
@@ -313,6 +327,6 @@ func UsesVaultPolicyFamilyOdu() CatalogOdu {
 
 	return CatalogOdu{
 		Odu:    Odu{Name: UsesVaultPolicyFamilyOduName, Facts: factsForOdu},
-		Detail: "forty facts for the direct-materialization uses_vault_policy family: two exact chains with Vault hops across both identity mechanisms (IRSA web-identity and EKS Pod Identity) whose roles carry three token policies producing three edges, five deliberate non-producers covering the missing-Vault-hop, ghost-bound-role, no-Vault-role, wildcard-Vault-selector, and policy-less Vault Kubernetes branches, and five endpoint observations (pod templates for the producing lanes' workloads and aws_resource facts for the exact AWS lanes' IAM roles) so the live projection's endpoint-readiness gate finds the cross-scope endpoints no other scope commits, so the expected set proves both Vault policy use and restraint",
+		Detail: "forty-four facts for the direct-materialization uses_vault_policy family: two exact chains with Vault hops across both identity mechanisms (IRSA web-identity and EKS Pod Identity) whose roles carry three token policies producing three edges, two direct AWS chains that take no Vault hop (missing-Vault-hop and wildcard-Vault-selector lanes), the ghost-bound-role, no-Vault-role, and policy-less Vault Kubernetes controls, and nine endpoint observations (pod templates for the producing lanes' workloads and aws_resource facts for the exact AWS lanes' IAM roles, including the direct AWS lanes) so the live projection's endpoint-readiness gate finds the cross-scope endpoints no other scope commits, so the expected set proves both Vault policy use and restraint",
 	}
 }

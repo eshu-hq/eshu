@@ -8,6 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/ifa/familyodu"
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 )
 
 // sharedCellEdge is the identity triple every vault expected-edges file
@@ -147,6 +151,93 @@ func TestVaultSharedCellLiveEdgeSets(t *testing.T) {
 	}
 	if got := edgeSet(usesLive); !equalEdgeSets(got, wantUsesLive) {
 		t.Fatalf("uses live set = %d edges, want scope-local 3 + grants 5 = 8", len(usesLive))
+	}
+}
+
+// TestDirectAWSSharedCellLiveEdgeSets pins the shared-cell live unions for
+// SECRETS_IAM_USES_SERVICE_ACCOUNT and SECRETS_IAM_ASSUMES_IAM_ROLE against
+// the production chain run over all five SecretsIAM cassettes, and proves
+// every edge endpoint those rows reference is committed by an endpoint
+// observation in the same cassette corpus.
+//
+// Lanes C and E of the authenticates, uses, and grants fixtures take no
+// Vault hop (no Vault role bound, or a wildcard Vault selector) but carry
+// exact AWS IRSA/Pod Identity evidence, so they resolve as direct AWS
+// chains and spill six more edges of each type into the shared-cell sets.
+// Without matching pod_template and aws_resource facts the projection's
+// endpoint-readiness gate defers those scopes forever, which is exactly
+// the residual this test guards against: deriving the endpoint side from
+// the cassette facts themselves (payloadcore.CloudResourceUID over each
+// aws_resource payload, never a hand-copied hash) fails here before it can
+// fail the live determinism drive.
+func TestDirectAWSSharedCellLiveEdgeSets(t *testing.T) {
+	cassetteDir := filepath.Join("..", "..", "..", "..", "testdata", "cassettes")
+	cassettes := []string{
+		filepath.Join(cassetteDir, "authenticatesvaultrole", "ifa-authenticates-vault-role-family.json"),
+		filepath.Join(cassetteDir, "usesvaultpolicy", "ifa-uses-vault-policy-family.json"),
+		filepath.Join(cassetteDir, "grantssecretread", "ifa-grants-secret-read-family.json"),
+		filepath.Join(cassetteDir, "assumesiamrole", "ifa-assumes-iam-role-family.json"),
+		filepath.Join(cassetteDir, "usesserviceaccount", "ifa-uses-service-account-family.json"),
+	}
+	workloadEndpoints := map[string]bool{}
+	cloudEndpoints := map[string]bool{}
+	wantUses := map[sharedCellEdge]bool{}
+	wantAssumes := map[sharedCellEdge]string{}
+	for _, path := range cassettes {
+		envs, err := familyodu.LoadCassetteEnvelopes(path)
+		if err != nil {
+			t.Fatalf("load cassette %s: %v", path, err)
+		}
+		for _, env := range envs {
+			switch env.FactKind {
+			case "kubernetes_live.pod_template":
+				workloadEndpoints[payloadcore.PayloadString(env.Payload, "object_id")] = true
+			case "aws_resource":
+				cloudEndpoints[payloadcore.CloudResourceUID(
+					payloadcore.PayloadString(env.Payload, "account_id"),
+					payloadcore.PayloadString(env.Payload, "region"),
+					payloadcore.PayloadString(env.Payload, "resource_type"),
+					payloadcore.PayloadString(env.Payload, "resource_id"),
+				)] = true
+			}
+		}
+		rows, quarantined, err := secretsiam.ProjectSecretsIAMGraphRows(envs, envs[0].ScopeID, envs[0].GenerationID)
+		if err != nil || len(quarantined) != 0 {
+			t.Fatalf("project cassette %s: err=%v quarantined=%d", path, err, len(quarantined))
+		}
+		for _, e := range rows.UsesServiceAccountEdges {
+			workloadUID := anyToStringValue(e["workload_uid"])
+			if !workloadEndpoints[workloadUID] {
+				t.Fatalf("cassette %s: USES_SERVICE_ACCOUNT workload endpoint %q has no pod_template observation in the corpus; the live readiness gate would defer this scope", path, workloadUID)
+			}
+			wantUses[sharedCellEdge{"SECRETS_IAM_USES_SERVICE_ACCOUNT", workloadUID, anyToStringValue(e["service_account_uid"])}] = true
+		}
+		for _, e := range rows.AssumesIAMRoleEdges {
+			cloudUID := anyToStringValue(e["cloud_resource_uid"])
+			if !cloudEndpoints[cloudUID] {
+				t.Fatalf("cassette %s: ASSUMES_IAM_ROLE cloud endpoint %q has no aws_resource observation in the corpus; the live readiness gate would defer this scope", path, cloudUID)
+			}
+			wantAssumes[sharedCellEdge{"SECRETS_IAM_ASSUMES_IAM_ROLE", anyToStringValue(e["service_account_uid"]), cloudUID}] = anyToStringValue(e["assume_mode"])
+		}
+	}
+	if len(wantUses) != 26 {
+		t.Fatalf("chain-derived USES_SERVICE_ACCOUNT union = %d edges, want 26", len(wantUses))
+	}
+	if len(wantAssumes) != 18 {
+		t.Fatalf("chain-derived ASSUMES_IAM_ROLE union = %d edges, want 18", len(wantAssumes))
+	}
+	root := filepath.Join("..", "testdata")
+	usesLive := loadSharedCellEdges(t, filepath.Join(root, "usesserviceaccount", "ifa-uses-service-account-family-expected-edges-live.json"))
+	if got := edgeSet(usesLive); !equalEdgeSets(got, wantUses) {
+		t.Fatalf("uses-service-account live set = %d edges, want the 26-edge chain-derived union", len(usesLive))
+	}
+	assumesLive := loadSharedCellEdges(t, filepath.Join(root, "assumesiamrole", "ifa-assumes-iam-role-family-expected-edges-live.json"))
+	wantAssumesSet := make(map[sharedCellEdge]bool, len(wantAssumes))
+	for e := range wantAssumes {
+		wantAssumesSet[e] = true
+	}
+	if got := edgeSet(assumesLive); !equalEdgeSets(got, wantAssumesSet) {
+		t.Fatalf("assumes-iam-role live set = %d edges, want the 18-edge chain-derived union", len(assumesLive))
 	}
 }
 

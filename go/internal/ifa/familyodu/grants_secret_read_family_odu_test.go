@@ -23,8 +23,8 @@ import "testing"
 func TestGrantsSecretReadFamilyOduStableKeysAreUnique(t *testing.T) {
 	t.Parallel()
 	odu := GrantsSecretReadFamilyOdu().Odu
-	if len(odu.Facts) != 65 {
-		t.Fatalf("grants_secret_read Odù carries %d facts, want 65 (two exact lanes plus six non-producing controls plus nine endpoint observations, lane f's Vault Kubernetes chain adding a pod template)", len(odu.Facts))
+	if len(odu.Facts) != 69 {
+		t.Fatalf("grants_secret_read Odù carries %d facts, want 69 (two exact lanes, two direct AWS lanes with no Vault hop, the remaining controls, and thirteen endpoint observations, lane f's Vault Kubernetes chain adding a pod template)", len(odu.Facts))
 	}
 	seen := make(map[string]string, len(odu.Facts))
 	for _, env := range odu.Facts {

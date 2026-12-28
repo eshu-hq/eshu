@@ -397,6 +397,12 @@ still produce edges: a Vault auth role that binds the service account exactly
 gives `SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE` and
 `SECRETS_IAM_USES_SERVICE_ACCOUNT` without an AWS hop. Those lanes carry a
 pod-template observation for their workload and need no `aws_resource`. The
-shared live edge sets are 21 `authenticates_vault_role` edges
-(`TestVaultSharedCellLiveEdgeSets`) and 20 `uses_service_account` edges (the
-`-live` expected-edges fixture).
+mirror image also holds: lanes whose Vault side fails (no Vault role bound,
+or a wildcard Vault selector) but whose AWS IRSA/Pod Identity evidence is
+exact resolve as direct AWS chains, giving `SECRETS_IAM_USES_SERVICE_ACCOUNT`
+and `SECRETS_IAM_ASSUMES_IAM_ROLE` without a Vault hop; those lanes carry
+both a pod-template observation and an `aws_resource` for their IAM role.
+The shared live edge sets are 21 `authenticates_vault_role` edges
+(`TestVaultSharedCellLiveEdgeSets`), 26 `uses_service_account` edges, and 18
+`assumes_iam_role` edges (the `-live` expected-edges fixtures, pinned against
+the chain by `TestDirectAWSSharedCellLiveEdgeSets`).

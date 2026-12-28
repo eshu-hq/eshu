@@ -621,6 +621,76 @@
             "cluster_id": "eshu-fixture-authenticates",
             "containers": [
               {
+                "image": "ghcr.io/eshu-hq/eshu-fixture-auth-app-c@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "init": false,
+                "name": "auth-app-c-c0"
+              }
+            ],
+            "correlation_anchors": [
+              "wl-auth-c"
+            ],
+            "group_version_resource": "apps/v1/deployments",
+            "image_refs": [
+              "ghcr.io/eshu-hq/eshu-fixture-auth-app-c@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            ],
+            "labels": {
+              "app": "auth-app-c"
+            },
+            "name": "auth-app-c",
+            "namespace": "default",
+            "object_id": "wl-auth-c",
+            "selector": {
+              "app": "auth-app-c"
+            },
+            "service_account": "auth-app-c"
+          },
+          "schema_version": "1.4.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "wl-auth-c"
+        },
+        {
+          "collector_kind": "kubernetes_live",
+          "fact_kind": "kubernetes_live.pod_template",
+          "fencing_token": 1,
+          "payload": {
+            "cluster_id": "eshu-fixture-authenticates",
+            "containers": [
+              {
+                "image": "ghcr.io/eshu-hq/eshu-fixture-auth-app-e@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "init": false,
+                "name": "auth-app-e-c0"
+              }
+            ],
+            "correlation_anchors": [
+              "wl-auth-e"
+            ],
+            "group_version_resource": "apps/v1/deployments",
+            "image_refs": [
+              "ghcr.io/eshu-hq/eshu-fixture-auth-app-e@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+            ],
+            "labels": {
+              "app": "auth-app-e"
+            },
+            "name": "auth-app-e",
+            "namespace": "default",
+            "object_id": "wl-auth-e",
+            "selector": {
+              "app": "auth-app-e"
+            },
+            "service_account": "auth-app-e"
+          },
+          "schema_version": "1.4.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "wl-auth-e"
+        },
+        {
+          "collector_kind": "kubernetes_live",
+          "fact_kind": "kubernetes_live.pod_template",
+          "fencing_token": 1,
+          "payload": {
+            "cluster_id": "eshu-fixture-authenticates",
+            "containers": [
+              {
                 "image": "ghcr.io/eshu-hq/eshu-fixture-auth-app-f@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
                 "init": false,
                 "name": "auth-app-f-c0"
@@ -687,6 +757,46 @@
           "schema_version": "1.0.0",
           "source_confidence": "observed",
           "stable_fact_key": "aws:123456789012:us-east-1:aws_iam_role:arn:aws:iam::123456789012:role/auth-app-b"
+        },
+        {
+          "collector_kind": "aws",
+          "fact_kind": "aws_resource",
+          "fencing_token": 1,
+          "payload": {
+            "account_id": "123456789012",
+            "arn": "arn:aws:iam::123456789012:role/auth-app-c",
+            "correlation_anchors": [
+              "arn:aws:iam::123456789012:role/auth-app-c"
+            ],
+            "name": "auth-app-c",
+            "region": "us-east-1",
+            "resource_id": "arn:aws:iam::123456789012:role/auth-app-c",
+            "resource_type": "aws_iam_role",
+            "service_kind": "iam"
+          },
+          "schema_version": "1.0.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "aws:123456789012:us-east-1:aws_iam_role:arn:aws:iam::123456789012:role/auth-app-c"
+        },
+        {
+          "collector_kind": "aws",
+          "fact_kind": "aws_resource",
+          "fencing_token": 1,
+          "payload": {
+            "account_id": "123456789012",
+            "arn": "arn:aws:iam::123456789012:role/auth-app-e",
+            "correlation_anchors": [
+              "arn:aws:iam::123456789012:role/auth-app-e"
+            ],
+            "name": "auth-app-e",
+            "region": "us-east-1",
+            "resource_id": "arn:aws:iam::123456789012:role/auth-app-e",
+            "resource_type": "aws_iam_role",
+            "service_kind": "iam"
+          },
+          "schema_version": "1.0.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "aws:123456789012:us-east-1:aws_iam_role:arn:aws:iam::123456789012:role/auth-app-e"
         }
       ],
       "generation_id": "gen-ifa-authenticates-vault-role-family-1",
