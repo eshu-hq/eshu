@@ -11,7 +11,7 @@
 // observable gauges (routed to a bounded read-only standby pool via
 // runtime/postgres.OpenStandbyGaugeReaderOrPrimary when ESHU_POSTGRES_READ_DSN
 // names a distinct standby and falling back to primary otherwise, while
-// admission backpressure remains on the primary writer handle, #11233), runs
+// admission backpressure remains on the primary writer handle), runs
 // collector and projector through compositeRunner, and
 // hosts the service through app.NewHostedWithStatusServer so it exposes the
 // shared `/healthz`, `/readyz`, `/metrics`, and `/admin/status` admin
@@ -27,12 +27,11 @@
 // selected repositories through the same Git sync and snapshot path. Only the
 // native selector records repository selection observations, through a
 // membership.Observer, on complete githubOrg and gitlabGroup listings and
-// explicit repository lists (#7625, #7765). The
-// selector receives the ingester runtime logger so clone/fetch start, progress,
-// completion, and failure records are visible during hosted startup before
-// snapshot workers begin. It is the only long-running runtime that mounts the
-// workspace PVC in Kubernetes, runs as a StatefulSet, and shuts down cleanly on
-// SIGINT or SIGTERM.
+// explicit repository lists. The selector receives the ingester runtime logger
+// so clone/fetch start, progress, completion, and failure records are visible
+// during hosted startup before snapshot workers begin. It is the only
+// long-running runtime that mounts the workspace PVC in Kubernetes, runs as a
+// StatefulSet, and shuts down cleanly on SIGINT or SIGTERM.
 //
 // When ESHU_PPROF_ADDR is set, the binary also exposes an opt-in
 // net/http/pprof endpoint via runtime.NewPprofServer, bound to 127.0.0.1

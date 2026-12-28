@@ -241,3 +241,23 @@ var stripLiterals = regexp.MustCompile("\"(?:[^\"\\\\\n]|\\\\.)*\"|`[^`]*`|//[^\
 func stripStringsAndComments(src string) string {
 	return stripLiterals.ReplaceAllString(src, " ")
 }
+
+// TestAdminResetInitialCredentialHelpHasNoIssueLeak guards the operator-facing
+// help text for `eshu admin reset-initial-credential` against leaking raw
+// issue ticket IDs.
+func TestAdminResetInitialCredentialHelpHasNoIssueLeak(t *testing.T) {
+	t.Parallel()
+	lockCommandTree(t)
+
+	cmd, _, err := rootCmd.Find([]string{"admin", "reset-initial-credential"})
+	if err != nil {
+		t.Fatalf("rootCmd.Find(admin reset-initial-credential) error = %v, want nil", err)
+	}
+	const want = "atomically rotates the bootstrap admin's password and re-enrolls its MFA recovery-code factor,"
+	if !strings.Contains(cmd.Long, want) {
+		t.Fatalf("cmd.Long = %q, missing %q", cmd.Long, want)
+	}
+	if regexp.MustCompile(`#[0-9]+`).MatchString(cmd.Long) {
+		t.Fatalf("cmd.Long = %q, must not expose raw issue ticket IDs", cmd.Long)
+	}
+}

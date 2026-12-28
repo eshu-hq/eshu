@@ -3,7 +3,7 @@
 
 // Package main runs the mock-oidc-idp binary, a minimal, self-contained
 // OpenID Connect Authorization Code identity provider used only by local and
-// CI browser-auth E2E suites (issue #4971, epic #4962) to prove Eshu's SSO
+// CI browser-auth E2E suites to prove Eshu's SSO
 // login flow against a real OIDC counterparty without depending on a live
 // third-party IdP.
 //

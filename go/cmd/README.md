@@ -10,7 +10,7 @@ The public CLI command is `eshu`. The service binaries use ESHU-prefixed names
 when installed for local runtime work, such as `eshu-api`, `eshu-mcp-server`,
 `eshu-ingester`, and `eshu-reducer`. Provider webhook intake is served by the
 extracted `eshu-webhook` satellite through the core `eshu-webhook-intake` host;
-the in-tree `eshu-webhook-listener` was removed after the `#8876` cutover. Use
+the in-tree `eshu-webhook-listener` was retired in favor of that satellite. Use
 `scripts/install-local-binaries.sh` from the repository root when you need that
 exact binary set on `PATH`.
 
@@ -47,11 +47,11 @@ exact binary set on `PATH`.
 | `fact-envelope-adapter` | `fact-envelope-adapter/` | Generate and verify the shared fact-envelope adapter |
 | `fact-kind-registry` | `fact-kind-registry/` | Generate and verify the core fact-kind registry from Go contract declarations |
 | `factschema-diff` | `factschema-diff/` | Diff generated fact JSON Schemas against a baseline ref for compatibility |
-| `golden-corpus-gate` | `golden-corpus-gate/` | Typed assertion runner for the B-7 golden end-to-end corpus gate |
+| `golden-corpus-gate` | `golden-corpus-gate/` | Typed assertion runner for the golden end-to-end corpus gate |
 | `ifa` | `ifa/` | Run Ifá conformance Odù contract checks |
 | `payload-usage-manifest` | `payload-usage-manifest/` | Generate and verify the Contract System v1 payload-usage manifest |
 | `read-api-latency-gate` | `read-api-latency-gate/` | Backend-backed p95 latency gate for no-arg GET read routes |
-| `replay-coverage-gate` | `replay-coverage-gate/` | C-1/C-8/C-9/C-10 replay coverage manifest and lockstep gate |
+| `replay-coverage-gate` | `replay-coverage-gate/` | Replay coverage manifest and lockstep gate |
 | `tagged-vet-cache` | `tagged-vet-cache/` | Stdlib-only `-vettool` cache wrapper for `scripts/verify-tagged-builds.sh` |
 | `token-diff` | `token-diff/` | Token-level Go equivalence checker for parser/relationship kit exemptions |
 

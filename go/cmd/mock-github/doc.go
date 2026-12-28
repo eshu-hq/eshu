@@ -3,7 +3,7 @@
 
 // Package main runs the mock-github binary, a minimal, self-contained stand-in
 // for github.com's OAuth2 web-application-flow and REST identity endpoints,
-// used only by the F-9 (issue #5170) auth-mcp E2E stack to prove Eshu's
+// used only by the auth-mcp E2E stack to prove Eshu's
 // go/internal/githublogin connector end-to-end without depending on a live
 // GitHub App or GitHub Enterprise Server instance.
 //

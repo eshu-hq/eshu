@@ -4,6 +4,7 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -11,7 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// TestRequireAtomicParkDatabase pins the #12617 startup assertion: the
+// TestRequireAtomicParkDatabase pins the startup assertion: the
 // reducer work queue's database must implement db.Beginner because a
 // parking Fail commits its retry UPDATE and wait-row INSERTs in one
 // transaction. A plain ExecQueryer fails construction instead of failing
@@ -19,6 +20,7 @@ import (
 func TestRequireAtomicParkDatabase(t *testing.T) {
 	t.Parallel()
 
+	issueTicketPattern := regexp.MustCompile(`#[0-9]+`)
 	tests := []struct {
 		name     string
 		database db.ExecQueryer
@@ -35,8 +37,11 @@ func TestRequireAtomicParkDatabase(t *testing.T) {
 			t.Parallel()
 			err := requireAtomicParkDatabase(tc.database)
 			if tc.wantErr {
-				if err == nil || !strings.Contains(err.Error(), "db.Beginner") {
-					t.Fatalf("requireAtomicParkDatabase(%T) = %v, want a db.Beginner startup error", tc.database, err)
+				if err == nil || !strings.Contains(err.Error(), "db.Beginner") || !strings.Contains(err.Error(), "park atomically in a single transaction") {
+					t.Fatalf("requireAtomicParkDatabase(%T) = %v, want a db.Beginner atomic-park startup error", tc.database, err)
+				}
+				if issueTicketPattern.MatchString(err.Error()) {
+					t.Fatalf("requireAtomicParkDatabase(%T) = %q, must not expose raw issue ticket IDs", tc.database, err.Error())
 				}
 				return
 			}

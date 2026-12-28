@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 #
-# verify-cgo-cflags-guard.sh - fail when a place that compiles Go (and so cgo)
-# does not carry the C dialect flag from #9066.
+# verify-cgo-cflags-guard.sh - fail when a place that compiles Go (and optional
+# CGO packages) does not carry the -std=gnu17 C dialect flag.
 #
-# go-sitter-forest/perl v1.9.9 does not compile as C23, and GCC 15 on glibc 2.43
-# defaults to C23, so a cold Go build cache fails with
-# "bsearch.h:72:7: error: expected identifier or '(' before '_Generic'".
-# scripts/lib/cgo-cflags.sh holds the full reason and the removal condition.
+# GCC 15 on glibc 2.43 defaults to C23, which can break bundled C grammar
+# sources on a cold Go build cache. scripts/lib/cgo-cflags.sh holds the full
+# rationale and removal condition.
 #
 # Checks:
 #   1. Every .github/workflows/*.yml that provisions Go (actions/setup-go, a

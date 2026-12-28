@@ -4,9 +4,10 @@ ARG ESHU_XX_IMAGE=tonistiigi/xx:1.5.0@sha256:0c6a569797744e45955f39d4f7538ac344b
 ARG ESHU_GO_IMAGE=golang:1.26.12-alpine@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674
 ARG ESHU_ALPINE_IMAGE=alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
 
-# xx provides cross-compilation helpers (clang + target sysroot selection).
-# Using --platform=$BUILDPLATFORM throughout avoids running Go 1.26 under
-# QEMU amd64 emulation, which causes runtime crashes on arm64 hosts.
+# xx provides cross-compilation helpers (xx-go sets GOOS and GOARCH for
+# TARGETPLATFORM). Using --platform=$BUILDPLATFORM throughout avoids running
+# Go 1.26 under QEMU amd64 emulation, which causes runtime crashes on arm64
+# hosts.
 FROM --platform=$BUILDPLATFORM ${ESHU_XX_IMAGE} AS xx
 
 FROM --platform=$BUILDPLATFORM ${ESHU_GO_IMAGE} AS builder
@@ -14,13 +15,10 @@ COPY --from=xx /usr/bin/xx-* /usr/bin/
 
 ARG TARGETPLATFORM
 ARG ESHU_VERSION=dev
-# SOURCE_DATE_EPOCH feeds the cgo toolchain (clang/lld) for reproducible
-# builds. It is a plain
-# ARG, never an unconditional ENV: BuildKit injects a *provided* ARG into this
-# stage's RUN environment automatically, while `ENV SOURCE_DATE_EPOCH=${...}`
-# materializes an EMPTY string when the arg is not passed (any local
-# `docker compose up --build`), and clang hard-errors on an empty
-# SOURCE_DATE_EPOCH. Unset must stay unset.
+# SOURCE_DATE_EPOCH is an optional BuildKit ARG for reproducible image
+# metadata and build timestamps. Keep it as a plain ARG rather than an
+# unconditional ENV so an unset build arg stays unset in RUN environments
+# instead of materializing an empty string.
 ARG SOURCE_DATE_EPOCH
 
 # git for module fetches; all 12 core binaries and mock targets compile pure-Go

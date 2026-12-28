@@ -1,19 +1,16 @@
 #!/usr/bin/env bash
 #
-# cgo-cflags.sh - the one place local scripts learn the C dialect Eshu's cgo
-# packages must be compiled with (#9066).
+# cgo-cflags.sh - shared helper that sets the C dialect for optional CGO builds
+# (such as localgraph tree-sitter tests).
 #
-# Why: github.com/alexaandru/go-sitter-forest/perl (v1.9.9, the newest
-# release) ships its own bsearch.h that defines `void *bsearch(...)`. On
-# glibc 2.43 with GCC 15, whose default dialect is C23, <stdlib.h> defines
-# `bsearch` as a _Generic macro, which rewrites that definition into invalid C
-# ("bsearch.h:72:7: error: expected identifier or '(' before '_Generic'").
-# Compiling the cgo packages as gnu17 avoids the macro. Only a cold Go build
-# cache hits this, because a warm cache skips the compile.
+# Why: GCC 15 on glibc 2.43 defaults to C23, where <stdlib.h> defines C23
+# _Generic wrappers and stricter prototypes that can break bundled C grammar
+# sources on a cold Go build cache. Compiling optional CGO packages as gnu17
+# keeps those builds portable across toolchains.
 #
 # To remove this flag, follow "Removing the flag" in
-# docs/internal/testing/cgo-cflags.md. scripts/verify-cgo-cflags-
-# guard.sh keeps the set of places in step until then.
+# docs/internal/testing/cgo-cflags.md. scripts/verify-cgo-cflags-guard.sh keeps
+# the set of entrypoints in step until then.
 #
 # Go's own default for CGO_CFLAGS is "-O2 -g". Setting CGO_CFLAGS replaces that
 # default instead of adding to it, so the value starts from the caller's

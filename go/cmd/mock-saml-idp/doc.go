@@ -3,7 +3,7 @@
 
 // Package main runs the mock-saml-idp binary, a minimal, self-contained
 // SAML 2.0 identity provider used only by local and CI browser-auth E2E
-// suites (issue #11889) to prove Eshu's SAML login flow against a real SAML
+// suites to prove Eshu's SAML login flow against a real SAML
 // counterparty without depending on a live third-party IdP.
 //
 // It serves two endpoints — GET /metadata and /sso (HTTP-Redirect and

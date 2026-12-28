@@ -394,7 +394,7 @@ func init() {
 		Use:   "reset-initial-credential",
 		Short: "Regenerate and reseal the bootstrap admin credential",
 		Long: "reset-initial-credential atomically rotates the bootstrap admin's " +
-			"password AND re-enrolls its MFA recovery-code factor (issue #5602), " +
+			"password and re-enrolls its MFA recovery-code factor, " +
 			"so the printed recovery code below actually authenticates. It never " +
 			"touches a TOTP factor the admin enrolled after bootstrap. Use this " +
 			"when the original one-time credential was lost, expired under the " +

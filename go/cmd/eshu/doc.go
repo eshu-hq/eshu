@@ -6,15 +6,14 @@
 // indexing, and runtime-launcher utility for Eshu.
 //
 // User-facing query, discovery, analysis, onboarding, security-scan, and
-// report CLI commands moved to the standalone eshu-hq/eshu-cli repository
-// (#8874, #9671).
+// report CLI commands moved to the standalone eshu-hq/eshu-cli repository.
 //
 // The core binary registers root flags (`--database`, `--visual`, `--version`,
 // `-v`) and the retained core command surface:
 //   - admin/operator workflows (`admin collector-failure|facts|initial-credential|nvd-baseline|reindex|reopen-setup|repository|reset-initial-credential|scope|tuning-report`)
 //   - local component extension-host and core admission/grant/conformance
 //     commands (`component init collector|inspect|verify|install|conform|index verify|list|enable|disable|uninstall|export-instances|grant|revoke-grant|grants|inventory|diagnostics|extraction-readiness|schema-versions`)
-//     including #8909 grant-gated manifest inspection, verification, and
+//     including grant-gated manifest inspection, verification, and
 //     fixture conformance with stable JSON output, classified errors, and
 //     dry-run planning
 //   - local graph sidecar and supervisor lifecycle (`graph logs|start|status|stop`,

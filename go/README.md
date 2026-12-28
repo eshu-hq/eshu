@@ -1,34 +1,51 @@
 # Go Runtime
 
-The Go module owns the core Eshu runtime binaries and packages: CLI, headless
-`core-api`, ingester, reducer, workflow coordinator, local owner mode, storage
-adapters, parser support, and pure API/MCP wire-contract metadata. Standalone
-`eshu-api` (HTTP query, auth, Ask Eshu, OpenAPI) and `eshu-mcp-server` ship
-from their satellite repositories.
+The Go module owns the core Eshu runtime binaries and packages: the core `eshu`
+administrative/local-supervisor CLI, headless `eshu-core-api`, ingester,
+reducer, projector, bootstrap runners, webhook intake, derived planner,
+component extension host, local SQLite code-graph utilities, storage adapters,
+and pure API/MCP wire-contract metadata.
+
+User-facing query, discovery, analysis, onboarding, security-scan, and report
+CLI commands ship from the standalone `eshu-hq/eshu-cli` repository. Standalone
+`eshu-api` (`eshu-hq/eshu-api`), `eshu-mcp-server` (`eshu-hq/eshu-mcp`),
+`eshu-parser` (`eshu-hq/eshu-parser`), and `eshu-collector-git`
+(`eshu-hq/eshu-collector-git`) also ship from their satellite repositories.
 
 Use [Local Testing](../docs/public/reference/local-testing.md) for the focused
 gate that matches the surface you touched. The root README and local runbooks
 show install paths for users; this directory is for maintainers working on the
 runtime.
 
-## SDK & External Contract Boundary
+## SDK & External Satellite Boundary
 
-[`github.com/eshu-hq/eshu-sdk/*`](https://github.com/eshu-hq/eshu-sdk) is the
-sole canonical Go SDK for external collectors, thin clients, and satellites
-(see [SDK Compatibility](../docs/public/extend/index.md#sdk-compatibility-eshu-hqeshu-sdk)). The
-in-repo `sdk/go/*` modules (`sdk/go/apicontract`, `sdk/go/collector`,
-`sdk/go/factschema`) are **legacy + in-tree gate input only** — not a live
-mirror of `eshu-sdk` — and new external consumers must not pin them.
+- [`github.com/eshu-hq/eshu-sdk/*`](https://github.com/eshu-hq/eshu-sdk) is the
+  sole canonical Go SDK for external collectors, thin clients, and satellites
+  (see [SDK Compatibility](../docs/public/extend/index.md#sdk-compatibility-eshu-hqeshu-sdk)).
+  This repository does not ship an in-tree `sdk/go/` module tree.
+- Source-code parsing and Git repository collection live out of tree in
+  `eshu-hq/eshu-parser` and `eshu-hq/eshu-collector-git`, invoked by core
+  `eshu-ingester`, `eshu-bootstrap-index`, and `eshu-collector-git` over the
+  satellite protocol. See
+  [Language Support Maturity](../docs/public/languages/support-maturity.md) for
+  the per-language support matrix.
+- Standalone `eshu-api` (`eshu-hq/eshu-api`) serves all HTTP query, auth,
+  Ask Eshu, and OpenAPI routes directly against Postgres and Neo4j.
+- Standalone `eshu-mcp-server` (`eshu-hq/eshu-mcp`) serves the read-only MCP
+  tool catalog (mirrored as 221 tools in `internal/apicontract/toolcatalog`,
+  `ReadOnlyTools`, pinned by `TestReadOnlyTools`, for CLI and audit/gate
+  checks) and routes HTTP tool calls to `eshu-api`.
 
 ## Where to read next
 
-This directory is the Go module root. Three children carry the actual code
-and documentation:
+This directory is the Go module root. Three children carry the code and
+documentation:
 
-- `go/cmd/` — every Eshu binary, with per-binary `README.md` and
-  `doc.go`.
-- `go/internal/` — every internal package (including `go/internal/conformance`),
-  with per-package `README.md` and `doc.go`.
+- `go/cmd/` — shipped Eshu runtime binaries, verifier gates, and E2E test
+  mocks, each with its own `README.md` and `doc.go`.
+- `go/internal/` — internal runtime packages (including `go/internal/devcmd/`
+  for repository developer and CI helper binaries that are never shipped as
+  runtime services), each with its own `README.md` and `doc.go`.
 - `go/pkg/` — shared importable data-plane helpers (`go/pkg/log` for canonical
   `slog` attribute constructors backed by `go/internal/telemetry`).
 
@@ -40,9 +57,9 @@ where-to-start-by-intent table.
 
 ```mermaid
 flowchart LR
-  source[git source] --> collector
-  collector --> parser
-  parser --> facts[(facts)]
+  source[git source] --> gitsat[eshu-collector-git + eshu-parser satellites]
+  gitsat --> ingester[eshu-ingester]
+  ingester --> facts[(facts)]
   facts --> projector
   projector --> reducer
   projector --> cypher
@@ -58,30 +75,21 @@ flowchart LR
 `eshu-core-api` (`cmd/core-api`) is the headless core daemon opening bounded
 Postgres only: it runs admin bootstrap seeding, background OIDC session
 refresh, probes (`/health`, `/readyz`, `/metrics`), and optional internal
-commit-claim intake (`:8089`), with no Neo4j driver and no HTTP query mux.
-Standalone `eshu-api` (from the `eshu-api` repository) serves all HTTP query
-and auth routes directly against Postgres and Neo4j. `eshu-mcp-server` (from the `eshu-mcp` repository) serves the read-only MCP
-tool catalog (mirrored as 221 tools in `internal/apicontract/toolcatalog`,
-`ReadOnlyTools`, pinned by `TestReadOnlyTools`, for CLI and audit/gate checks)
-and routes HTTP tool calls to `eshu-api` via `-core-base-url`. In local workspace mode,
-the supervisor starts standalone `eshu-api` (never retired
-`cmd/eshu-local-api`) and points `eshu-mcp-server` at it.
-
-The parser registry (`internal/parser`) covers 20 programming languages
-(TypeScript and TSX count once) plus infrastructure and configuration formats;
-`docs/public/languages/support-maturity.md` is the per-language matrix.
+commit-claim intake (`:8089`), with no Neo4j driver and no HTTP query mux. In
+local workspace mode, the core `eshu` supervisor starts standalone `eshu-api`
+and points `eshu-mcp-server` at it.
 
 ## Per-package documentation convention
 
-Every Go package directory under `go/` carries two docs with separate jobs:
+Every Go package directory under `go/cmd/` and `go/internal/` carries two docs
+with separate jobs:
 
-- `doc.go` for the godoc contract.
+- `doc.go` for the godoc contract (`go doc ./<pkg>`).
 - `README.md` for the architectural and operational lens humans read.
 
-The `eshu-folder-doc-keeper` skill at `.agents/skills/` defines the
-writing standards. The drift checker at
-`scripts/check-docs-stale.sh` warns when source moves under a stale
-README/doc.go pair.
+`scripts/verify-package-docs.sh` enforces that changed packages carry both
+files, and `scripts/check-docs-stale.sh` warns when source moves under a stale
+`README.md`/`doc.go` pair.
 
 ## Dependencies
 

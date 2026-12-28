@@ -7,12 +7,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
+
+var rawIssueTicketPattern = regexp.MustCompile(`#[0-9]+`)
 
 // orderedSchemaDB is a graphSchemaBootstrapDB that records the marker write in
 // the shared event order.
@@ -122,10 +125,13 @@ func TestEnsureBootstrapGraphSchemaRefusesTheMarkerOverUnmigratedModules(t *test
 			if err == nil {
 				t.Fatal("ensureBootstrapGraphSchemaWithOpener() error = nil, want the unmigrated-Module refusal")
 			}
-			for _, want := range append(tc.want, "eshu-bootstrap-data-plane", "deployment-contract") {
+			for _, want := range append(tc.want, "written by an older release", "eshu-bootstrap-data-plane", "deployment-contract") {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error = %q, missing %q", err.Error(), want)
 				}
+			}
+			if rawIssueTicketPattern.MatchString(err.Error()) {
+				t.Errorf("error = %q, must not expose raw issue ticket IDs", err.Error())
 			}
 			if database.marked {
 				t.Fatalf("marker written over unmigrated Modules; events = %v", events)
@@ -171,10 +177,13 @@ func TestEnsureBootstrapGraphSchemaRefusesTheMarkerOverUnbackfilledRepositories(
 		if err == nil {
 			t.Fatal("ensureBootstrapGraphSchemaWithOpener() error = nil, want unbackfilled Repository refusal")
 		}
-		for _, want := range []string{"normalized_remote_url", "eshu-bootstrap-data-plane", "deployment-contract"} {
+		for _, want := range []string{"normalized_remote_url", "written by an older release", "eshu-bootstrap-data-plane", "deployment-contract"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error = %q, missing %q", err.Error(), want)
 			}
+		}
+		if rawIssueTicketPattern.MatchString(err.Error()) {
+			t.Errorf("error = %q, must not expose raw issue ticket IDs", err.Error())
 		}
 		if database.marked {
 			t.Fatalf("marker written over unbackfilled Repositories; events = %v", events)
