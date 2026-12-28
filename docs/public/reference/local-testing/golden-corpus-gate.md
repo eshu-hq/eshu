@@ -240,7 +240,7 @@ a separate scheduling change with waiter cleanup and cancellation semantics.
 
 ### Retained-marker evidence
 
-
+No-Regression Evidence: The conflict domain is the shared git-common-dir lock
 and marker for live gates within one clone. The no-marker fast path checks the
 filesystem and makes no Docker query. A valid marker-present liveness decision
 makes one `docker compose -p <project> ps -q` query while it owns the main lock
@@ -253,7 +253,7 @@ starts two contenders against one stale marker and proves the second never
 queries Docker while the first owns the main lock; the first contender's
 replacement marker remains intact.
 
-
+Observability Evidence: Refusals write the retained Compose project, worktree,
 holder pid, elapsed age or an explicit unknown-age state, and the decision
 reason to stderr. Reasons distinguish a running project, Docker unavailable,
 query failure, malformed or incompatible marker data, clock/timestamp failure,

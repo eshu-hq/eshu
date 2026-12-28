@@ -24,7 +24,7 @@ function readPngDimensions(relativePath: string): { width: number; height: numbe
 
 describe("siteContent", () => {
   it("exposes accurate launch positioning, primary CTAs, and zero internal links", () => {
-    expect(siteContent.hero.heading).toContain("evidence-backed map");
+    expect(siteContent.hero.heading).toContain("organizational knowledge base");
     expect(siteContent.hero.copyCommand).toBe("eshu demo up");
     expect(siteContent.hero.primaryCta).toEqual({
       label: "Try it locally",

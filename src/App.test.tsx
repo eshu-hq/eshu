@@ -12,7 +12,7 @@ describe("App", () => {
     expect(
       screen.getByRole("heading", {
         level: 1,
-        name: /One evidence-backed map of your code, cloud, and runtime/i,
+        name: /Your organizational knowledge base, backed by evidence/i,
       }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Source to runtime graph")).toBeInTheDocument();
