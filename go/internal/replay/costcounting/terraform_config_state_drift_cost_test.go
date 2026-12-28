@@ -75,7 +75,7 @@ func terraformConfigStateDriftFixtureCandidates() []model.Candidate {
 // Postgres write dispatch for this domain:
 // tfconfigstate.PostgresTerraformConfigStateDriftWriter over the shared
 // newInstrumentedReducerDB seam (postgres_cost_helpers_test.go), the same
-// postgres.InstrumentedDB shape go/cmd/reducer/observed_service_wiring.go
+// postgres.InstrumentedDB shape go/internal/app/reducer/observed_service_wiring.go
 // wires for every reducer Postgres writer (StoreName "reducer").
 // WriteTerraformConfigStateDriftFindings calls the shared
 // factwrite.BatchInsertVersionedFacts bounded chunked bulk insert (batch size

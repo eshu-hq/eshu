@@ -22,7 +22,7 @@ import (
 // round-trips. It is shared by every Tier-2 Postgres cost scenario (C-14
 // issue #4367): each scenario wraps this fake in the SAME production
 // postgres.InstrumentedDB the reducer wires in production
-// (go/cmd/reducer/observed_service_wiring.go:35, StoreName "reducer"), so the
+// (go/internal/app/reducer/observed_service_wiring.go:35, StoreName "reducer"), so the
 // PRIMARY assertion reads a real eshu_dp_postgres_query_duration_seconds
 // histogram Count recorded by InstrumentedDB.ExecContext, not a hand-counted
 // call tally. The raw execCalls counter remains available as the SECONDARY
@@ -89,7 +89,7 @@ func collectAttributedHistogramCount(rm metricdata.ResourceMetrics, name, attrKe
 }
 
 // newInstrumentedReducerDB wraps fake in the PRODUCTION postgres.InstrumentedDB
-// shape the reducer wires (go/cmd/reducer/observed_service_wiring.go:35):
+// shape the reducer wires (go/internal/app/reducer/observed_service_wiring.go:35):
 // StoreName "reducer", a real telemetry.Instruments registry backed by a
 // ManualReader (so every scenario reads a genuine eshu_dp_* value instead of a
 // re-implemented counter), and a nil Tracer — InstrumentedDB.ExecContext

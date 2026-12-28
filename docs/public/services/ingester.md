@@ -194,7 +194,7 @@ paths cover states that do not change again after racing once:
 - Re-running `eshu-bootstrap-index` sweeps every currently active
   `state_snapshot:*` scope on demand.
 - The reducer's `config_state_drift` catch-up sweep
-  (`go/cmd/reducer/config_state_drift_catchup_sweeper.go`) re-scans active
+  (`go/internal/app/reducer/maintenance/config_state_drift_catchup_sweeper.go`) re-scans active
   `state_snapshot:*` scopes on a bounded interval (default `5m`) and
   re-enqueues through the same idempotent `(scope_id, generation_id, domain)`
   work item.

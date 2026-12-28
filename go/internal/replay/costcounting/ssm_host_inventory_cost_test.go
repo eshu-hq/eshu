@@ -72,7 +72,7 @@ func ssmCostHosts() []ssmCostHost {
 // ssm.HostNodeWriter.WriteHostObservationBatch over a groupCountingExecutor
 // wrapped by the production cypher.InstrumentedExecutor — the same wrapper
 // go/cmd/reducer applies to the graph executor — mirroring
-// go/cmd/reducer/canonical_graph_writers.go (ssm.NewHostNodeWriter) as driven
+// go/internal/app/reducer/graph/canonical_writers.go (ssm.NewHostNodeWriter) as driven
 // through the ssmHostGraphWriterAdapter.WriteHostNodes adapter in
 // go/cmd/reducer/main.go. A nil posture reader matches the write path: the
 // reader backs ReadCommittedHosts/retract planning, never the batch write.

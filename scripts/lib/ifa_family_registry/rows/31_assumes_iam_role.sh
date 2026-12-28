@@ -60,7 +60,7 @@
 #
 # The flag (ESHU_REDUCER_SECRETS_IAM_GRAPH_PROJECTION_ENABLED) is a live-cell
 # stack env only, never a deployment activation: the wiring file
-# (go/cmd/reducer/secrets_iam_graph_wiring.go) reserves enabling it for a
+# (go/internal/app/reducer/handlers/secrets_iam_graph_wiring.go) reserves enabling it for a
 # target-bound activation record, and a CI cell stack is not a deployment.
 # The assumes_iam_role waiver in
 # specs/ifa-materialized-edge-coverage-direct.v1.yaml prescribes exactly this

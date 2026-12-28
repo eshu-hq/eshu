@@ -716,7 +716,7 @@ coverage:
   # missing coverage proof only. The reducer PROJECTION stays gated OFF by
   # default (ESHU_REDUCER_SECRETS_IAM_GRAPH_PROJECTION_ENABLED, ADR #1314); the
   # proof drives cypher.NewSecretsIAMGraphWriter directly and never touches
-  # cmd/reducer's domain registry or that flag (go/cmd/reducer/secrets_iam_graph_wiring.go).
+  # cmd/reducer's domain registry or that flag (go/internal/app/reducer/handlers/secrets_iam_graph_wiring.go).
   - {surface: retractable_edge:SECRETS_IAM_USES_SERVICE_ACCOUNT, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go, proof_gate: replay-tier}
   # Reducer-materialized SQL relationships (#5116): every source-label query
   # shapes are proven through the live production EdgeWriter for both repository
@@ -955,7 +955,7 @@ coverage:
   # config_state_drift (#6416): closes the coverage gap the removed cost
   # exemption hid — TerraformConfigStateDriftHandler has a Writer field, the
   # default production wiring sets it
-  # (go/cmd/reducer/wiring_handlers.go), and
+  # (go/internal/app/reducer/handlers/wiring.go), and
   # PostgresTerraformConfigStateDriftWriter runs
   # factwrite.BatchInsertVersionedFacts (one durable Postgres fact per
   # admitted finding) plus the generation-authoritative retire, so the cost

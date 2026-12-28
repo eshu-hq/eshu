@@ -160,7 +160,7 @@ func (b *ec2FakeOwnerBeginner) Begin(context.Context) (db.Transaction, error) {
 // newGatedInstrumentedEC2Writer builds the PRODUCTION EC2 write dispatch:
 // graphowner.NewEC2InstanceGatedWriter over the raw
 // ec2.EC2InstanceNodeWriter's WriteEC2InstanceNodes method, mirroring
-// go/cmd/reducer/canonical_graph_writers.go:51/59 exactly — including
+// go/internal/app/reducer/graph/canonical_writers.go:51/59 exactly — including
 // gate.Instruments (set by go/cmd/reducer/main.go:102 in production). The
 // #5007 owner-ledger Gate is NOT a pass-through wrapper: Gate.write
 // (go/internal/graph/owner/gated_writer.go:110-152) chunks rows by
@@ -171,7 +171,7 @@ func (b *ec2FakeOwnerBeginner) Begin(context.Context) (db.Transaction, error) {
 // scenario drives that full gated dispatch rather than assuming it away. The
 // raw writer sits over a groupCountingExecutor wrapped by the production
 // cypher.InstrumentedExecutor — the same wrapper
-// go/cmd/reducer/observed_service_wiring.go buildObservedReducerService
+// go/internal/app/reducer/observed_service_wiring.go buildObservedReducerService
 // applies to neo4jExecutor before threading it into buildReducerService as
 // neo4jExec. InstrumentedExecutor records
 // eshu_dp_neo4j_batches_executed_total on every UNWIND-shaped statement — the

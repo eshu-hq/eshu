@@ -31,7 +31,7 @@ workflows:
   - specs/live-tests.d/live-tests-04.yaml
   - specs/live-tests.d/live-tests-05.yaml
   - specs/live-tests.d/live-tests-06.yaml
-  - go/cmd/reducer/ifa_group_retry_live_test.go
+  - go/internal/app/reducer/ifa/group_retry_live_test.go
   - go/internal/replay/offlinetier/postgres_test.go
   - go/internal/replay/offlinetier/delta_tier_live_test.go
   - go/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go

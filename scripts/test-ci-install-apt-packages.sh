@@ -383,7 +383,7 @@ $(cat "${out}")"
 
 # ---------------------------------------------------------------------------
 # Case 9 (source-level regression, precedent: extractFuncBody in
-# go/cmd/reducer/neo4j_wiring_test.go): --connect-timeout alone bounds
+# go/internal/app/reducer/graph/neo4j_wiring_test.go): --connect-timeout alone bounds
 # connection SETUP only. If the GitHub release CDN accepts the connection and
 # then stalls mid-body -- the same failure mode as the apt hang this script
 # exists to remove, just on a different host -- curl blocks indefinitely, the

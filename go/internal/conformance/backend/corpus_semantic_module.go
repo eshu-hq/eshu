@@ -19,7 +19,7 @@ import (
 //
 // The reducer wires a MATCH-first writer for Neo4j
 // (entity.NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder,
-// go/cmd/reducer/neo4j_wiring.go). A row whose File is absent creates no
+// go/internal/app/reducer/graph/neo4j_wiring.go). A row whose File is absent creates no
 // Module, a present File yields one contained uid-bearing Module, and a later
 // canonical import upsert (MERGE (m:Module {import_key}), #8168) creates a
 // uid-NULL Module without colliding with semantic nodes.
@@ -67,7 +67,7 @@ const (
 type SemanticEntityWriterFactory func(sourcecypher.Executor) *entity.SemanticEntityWriter
 
 // SemanticEntityWriterFor returns the writer construction the reducer wires for
-// backend (go/cmd/reducer/neo4j_wiring.go semanticEntityWriterForGraphBackend,
+// backend (go/internal/app/reducer/graph/neo4j_wiring.go semanticEntityWriterForGraphBackend,
 // without the per-label batch caps, which only split batches and cannot change
 // a one-row statement). A cmd/reducer test pins the two to identical
 // statements.

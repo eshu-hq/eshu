@@ -278,11 +278,11 @@ func (r postgresFakeResult) RowsAffected() (int64, error) {
 
 // newInstrumentedAWSCloudRuntimeDriftWriter builds the production
 // awscloud.PostgresAWSCloudRuntimeDriftWriter (constructed at
-// go/cmd/reducer/wiring_handlers.go:61
+// go/internal/app/reducer/handlers/wiring.go:61
 // "AWSCloudRuntimeDriftWriter: awscloud.PostgresAWSCloudRuntimeDriftWriter{DB:
 // database}"), wired over a postgresExecCountingQueryer wrapped by the
 // production postgres.InstrumentedDB — the same wrapper
-// go/cmd/reducer/observed_service_wiring.go buildObservedReducerService
+// go/internal/app/reducer/observed_service_wiring.go buildObservedReducerService
 // applies to the real *sql.DB ("instrumentedDB := &postgres.InstrumentedDB{
 // Inner: postgres.SQLDB{DB: db}, ..., StoreName: "reducer"}") before
 // threading it into buildReducerService as database, which

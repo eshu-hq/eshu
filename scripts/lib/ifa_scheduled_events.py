@@ -17,10 +17,10 @@ RUNNER = Path("scripts/run-ifa-scheduled-proofs.sh")
 WORKFLOW = Path(".github/workflows/ifa-scheduled-proofs.yml")
 FRAGMENT = Path("specs/ci-pr-workflows.d/ifa-scheduled-proofs.yml")
 WORKFLOW_SHA256 = "4d1639c983b2d520877c13e892fcf3581d0396dff2a66d5642c3b9f0d8b95e94"
-RUNNER_SHA256 = "07a68badbb0778dee131118644749d6f271253946a2954adb7e94eda48df86cc"
+RUNNER_SHA256 = "fddaf0f694c8506124aae790070c52d7ad78ed06c79e25a4378162948778b310"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
-    "go/cmd/reducer/ifa_group_retry_live_test.go",
+    "go/internal/app/reducer/ifa/group_retry_live_test.go",
     "go/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go",
     "go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_live_test.go",
     "go/internal/replay/offlinetier/repo_dependency_ifa_database_guard_live_test.go",
@@ -332,7 +332,7 @@ def verify_inventory(
         require(workflow, token, "workflow contract")
     for path, row in inventory.items():
         source = (root / path).read_text(encoding="utf-8")
-        tag = "ifafaultinjection" if path.startswith("go/cmd/") else "ifarepodependencyproof"
+        tag = "ifafaultinjection" if path.startswith(("go/cmd/", "go/internal/app/reducer/ifa/")) else "ifarepodependencyproof"
         package = "github.com/eshu-hq/eshu/" + path.rsplit("/", 1)[0]
         tests = row.get("tests")
         if (row.get("tag") != tag or row.get("package") != package or
@@ -348,7 +348,7 @@ def verify_inventory(
             "ifarepodependencyproof",
             "repo",
         ),
-        ("github.com/eshu-hq/eshu/go/cmd/reducer", "ifafaultinjection", "reducer"),
+        ("github.com/eshu-hq/eshu/go/internal/app/reducer/ifa", "ifafaultinjection", "reducer"),
     ):
         names = sorted(
             name for row in inventory.values() if row["package"] == package

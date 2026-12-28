@@ -75,14 +75,15 @@ func semanticEntityFixtureRows() []semantic.EntityRow {
 // newInstrumentedSemanticEntityWriter builds the production
 // entity.SemanticEntityWriter using the same constructor
 // (NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder) the Neo4j
-// deployment path selects (go/cmd/reducer/neo4j_wiring.go), wired over a
+// deployment path selects (go/internal/app/reducer/graph/neo4j_wiring.go), wired over a
 // groupCountingExecutor wrapped by the production cypher.InstrumentedExecutor.
 // InstrumentedExecutor is the same wrapper
-// go/cmd/reducer/observed_service_wiring.go applies to the real Neo4j
-// executor, and it records eshu_dp_neo4j_batches_executed_total on every
-// UNWIND-shaped statement (one per statement carrying a "rows" parameter) via
-// its production recordStatementBatchMetrics helper — the PRIMARY instrument
-// this scenario asserts, not a hand-counted statement slice.
+// go/internal/app/reducer/observed_service_wiring.go applies to the real Neo4j
+// executor, and it records
+// eshu_dp_neo4j_batches_executed_total on every UNWIND-shaped statement (one
+// per statement carrying a "rows" parameter) via its production
+// recordStatementBatchMetrics helper — the PRIMARY instrument this scenario
+// asserts, not a hand-counted statement slice.
 func newInstrumentedSemanticEntityWriter(t *testing.T) (
 	writer *entity.SemanticEntityWriter,
 	exec *groupCountingExecutor,

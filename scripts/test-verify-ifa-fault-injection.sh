@@ -430,8 +430,8 @@ require_lib "dead-letter-count function signature" 'ifa_fault_dead_letter_count(
 # integration test of must actually exist where the design says they do.
 fault_executor="${repo_root}/go/internal/storage/cypher/fault/executor/fault.go"
 fault_executor_off="${repo_root}/go/internal/storage/cypher/fault/executor/off.go"
-reducer_wiring="${repo_root}/go/cmd/reducer/ifa_fault_wiring.go"
-reducer_wiring_off="${repo_root}/go/cmd/reducer/ifa_fault_wiring_off.go"
+reducer_wiring="${repo_root}/go/internal/app/reducer/ifa/fault_wiring.go"
+reducer_wiring_off="${repo_root}/go/internal/app/reducer/ifa/fault_wiring_off.go"
 for f in "${fault_executor}" "${fault_executor_off}" "${reducer_wiring}" "${reducer_wiring_off}"; do
 	[[ -f "${f}" ]] || fail "missing ifafaultinjection build-tag file: ${f}"
 done

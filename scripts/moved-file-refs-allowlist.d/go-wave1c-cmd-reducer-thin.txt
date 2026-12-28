@@ -1,0 +1,47 @@
+# Wave 1C-2 cmd/reducer thin-entrypoint extraction: references in
+# go/internal/storage/** and go/internal/reducer/** (owned by parallel lanes;
+# untouched here to avoid cross-lane conflicts) plus dated historical design
+# and invariant-audit records.
+go/internal/reducer/admissiondecision/README.md:go/cmd/reducer/admission_decision_wiring.go
+go/internal/reducer/code/function/summary/README.md:go/cmd/reducer/wiring_handlers.go
+go/internal/reducer/code/function/summary/handler.go:go/cmd/reducer/value_flow_wiring.go
+go/internal/reducer/code/value/README.md:go/cmd/reducer/value_flow_wiring.go
+go/internal/reducer/eshusearch/README.md:go/cmd/reducer/wiring_handlers.go
+go/internal/reducer/fact_bindings.go:go/cmd/reducer/cross_scope_readiness_wiring.go
+go/internal/reducer/maintenance/README.md:go/cmd/reducer/main_helpers.go
+go/internal/reducer/maintenance/accepted/README.md:go/cmd/reducer/main_helpers.go
+go/internal/reducer/maintgate/README.md:go/cmd/reducer/package_manifest_backfill.go
+go/internal/reducer/repository_retry_concurrency_live_test.go:go/cmd/reducer/executor_adapters.go
+go/internal/reducer/shared_projection_batch_selection_order_test.go:go/cmd/reducer/neo4j_wiring_test.go
+go/internal/reducer/status/summary/README.md:go/cmd/reducer/status_summary_wiring.go
+go/internal/reducer/supplychain/core/HOLDER_FANOUT_INFLIGHT.md:go/cmd/reducer/observed_service_wiring.go
+go/internal/storage/cypher/edge/writer/domain_families_test.go:go/cmd/reducer/canonical_graph_writers.go
+go/internal/storage/cypher/fault/executor/README.md:go/cmd/reducer/ifa_fault_wiring.go
+go/internal/storage/cypher/instrumented_probe_test.go:go/cmd/reducer/observed_service_wiring.go
+go/internal/storage/cypher/kubernetes/families_test.go:go/cmd/reducer/canonical_graph_writers.go
+go/internal/storage/cypher/posture_node_existence_live_bench_test.go:go/cmd/reducer/canonical_graph_writers.go
+go/internal/storage/cypher/probe_follows_group_repo_scan_test.go:go/cmd/reducer/executor_adapters.go
+go/internal/storage/cypher/probe_follows_group_repo_scan_test.go:go/cmd/reducer/ifa_fault_wiring.go
+go/internal/storage/cypher/semantic/entity/retryable_group_test.go:go/cmd/reducer/neo4j_wiring.go
+go/internal/storage/cypher/sweep/orphan/README.md:go/cmd/reducer/graph_orphan_sweep_wiring.go
+go/internal/storage/postgres/admission/README.md:go/cmd/reducer/admission_decision_wiring.go
+go/internal/storage/postgres/contentsearch/README.md:go/cmd/reducer/content_search_index_finalize_wiring.go
+go/internal/storage/postgres/corpus_fence_observer.go:go/cmd/reducer/postgres_gauge_wiring_corpus_fence.go
+go/internal/storage/postgres/crossplane/README.md:go/cmd/reducer/poison_liveness_wiring.go
+go/internal/storage/postgres/crossplane/ledger_live_test.go:go/cmd/reducer/poison_liveness_wiring.go
+go/internal/storage/postgres/drift_runtime_trigger.go:go/cmd/reducer/config_state_drift_catchup_sweeper.go
+go/internal/storage/postgres/exported-surface-guide.md:go/cmd/reducer/relationship_backstop_wiring.go
+go/internal/storage/postgres/projector_queue_config_state_drift_trigger_hook.go:go/cmd/reducer/config_state_drift_catchup_sweeper.go
+go/internal/storage/postgres/reducer-batch-claim-funnel.md:go/cmd/reducer/batch_claim_funnel_config_test.go
+go/internal/storage/postgres/reducer-batch-claim-funnel.md:go/cmd/reducer/main_helpers.go
+# Dated design and agents-invariant-audit historical quotes.
+docs/internal/design/5385-workload-identity-migration.md:go/cmd/reducer/config.go
+docs/internal/design/5385-workload-identity-migration.md:go/cmd/reducer/config_projection.go
+docs/internal/design/5385-workload-identity-migration.md:go/cmd/reducer/workload_dependency_lookup.go
+docs/internal/design/5385-workload-identity-migration.md:go/cmd/reducer/workload_instance_retraction_lookup.go
+specs/agents-invariant-audit/imports-1.tsv:go/cmd/reducer/config.go
+specs/agents-invariant-audit/imports-3.tsv:go/cmd/reducer/admission_decision_wiring.go
+specs/agents-invariant-audit/imports-3.tsv:go/cmd/reducer/search_vector_build_wiring.go
+specs/agents-invariant-audit/ledger.tsv:go/cmd/reducer/admission_decision_wiring.go
+specs/agents-invariant-audit/ledger.tsv:go/cmd/reducer/config.go
+specs/agents-invariant-audit/ledger.tsv:go/cmd/reducer/search_vector_build_wiring.go

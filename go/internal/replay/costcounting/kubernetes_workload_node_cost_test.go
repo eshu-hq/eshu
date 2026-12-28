@@ -143,14 +143,14 @@ func (b *kubernetesFakeOwnerBeginner) Begin(context.Context) (db.Transaction, er
 // newGatedInstrumentedKubernetesWorkloadWriter builds the PRODUCTION
 // Kubernetes write dispatch: graphowner.NewKubernetesWorkloadGatedWriter over
 // the raw k8snodewriter.WorkloadNodeWriter's WriteKubernetesWorkloadNodes
-// method, mirroring go/cmd/reducer/canonical_graph_writers.go:52/64 exactly.
+// method, mirroring go/internal/app/reducer/graph/canonical_writers.go:52/64 exactly.
 // As with EC2/Azure/GCP, the #5007 owner-ledger Gate chunks rows, opens one
 // owner-ledger Postgres transaction per chunk against the REAL
 // ownerstore.GraphNodeOwnerStore.ResolveOwnedUIDs (run against the fake
 // transaction above), and FILTERS contended-lost rows before delegating to
 // the raw writer. The raw writer sits over a groupCountingExecutor wrapped by
 // the production cypher.InstrumentedExecutor, the same wrapper
-// go/cmd/reducer/observed_service_wiring.go buildObservedReducerService
+// go/internal/app/reducer/observed_service_wiring.go buildObservedReducerService
 // applies to neo4jExecutor. winners configures the fake owner ledger's
 // read-back (uid -> winning order key).
 func newGatedInstrumentedKubernetesWorkloadWriter(t *testing.T, winners map[string]string) (

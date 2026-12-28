@@ -61,8 +61,10 @@ const (
 	// wrapcheck exclusions were deleted with the extracted document-import
 	// and media-import satellites, and to 60 in Wave 1C when
 	// internal/graph/compat and internal/graph/pressure moved under
-	// internal/graph/ (already covered by the internal/graph/ wrapcheck rule).
-	maxGolangciExclusionRules = 60
+	// internal/graph/ (already covered by the internal/graph/ wrapcheck rule),
+	// and to 59 in Wave 1C-2 when cmd/reducer/main.go was trimmed and its
+	// funlen grandfather exclusion was retired.
+	maxGolangciExclusionRules = 59
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,

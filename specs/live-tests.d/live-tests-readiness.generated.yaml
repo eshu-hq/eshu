@@ -14,12 +14,12 @@ tests:
     class: postgres_ci
     reason: "#11201 advisory-group cell admission on real PostgreSQL: the committed advisory-group cassette's finding facts are admitted through the production impact writer's transaction shape, every live finding fact gets its support in the same transaction, a tombstoned fact gets none, and the previous admission path (facts only) is shown to leave no support"
     runner: live-postgres-readiness
-  - file: go/cmd/reducer/config_artifact_walker_live_test.go
+  - file: go/internal/app/reducer/maintenance/config_artifact_walker_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8155 disposable PostgreSQL 18 proof of the wired config-artifact walker cycle: two never-derived repositories repair through the real dirty join, deriver and walk claim, the backfill marker records on the clean wrap, and a second cycle finds nothing dirty and skips the walk claim, issuing zero derives; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/cmd/reducer/package_manifest_backfill_live_test.go
+  - file: go/internal/app/reducer/maintenance/package_manifest_backfill_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#7529 disposable PostgreSQL 18 proofs of the package-manifest backfill leadership lock (one candidate owns a pass, a crashed owner is taken over) and the single-connection pool (no starvation), enrolled in the live-postgres-readiness runner; the env-gated pair moved out of the hermetic package_manifest_backfill_test.go so this ledger can classify it. Upper-bound timing: in the local sixteen-proof runner the two proofs took 0.05s and 0.02s of test time (2.4s wall with a warm build cache) on postgres:18-alpine on tmpfs on 2026-10-03; an earlier run on a loaded laptop took under 1s; wall time is logged, not gated"

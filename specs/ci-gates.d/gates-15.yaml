@@ -185,6 +185,7 @@ gates:
     blocking: true
     triggers:
       - "go/cmd/reducer/**"
+      - "go/internal/app/reducer/**"
       - "go/internal/storage/**"
       - "go/internal/reducer/**"
       - "go/internal/collector/**"

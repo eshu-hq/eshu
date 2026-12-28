@@ -1,10 +1,10 @@
 # cmd/reducer
 
-`cmd/reducer` builds the `eshu-reducer` binary — the long-running
-`resolution-engine` runtime that drains the reducer fact-work queue,
-executes domain handlers, materializes cross-domain truth, and writes
-shared edges into the configured graph backend. The deployed service
-identity is `resolution-engine`.
+`cmd/reducer` is the thin `eshu-reducer` binary entrypoint. It handles
+`--version` / `-v` via `internal/buildinfo` and delegates all runtime wiring
+and lifecycle orchestration to `go/internal/app/reducer.Run` (which composes
+`graph/`, `handlers/`, `maintenance/`, `telemetry/`, and build-tagged `ifa/`).
+The deployed service identity is `resolution-engine`.
 
 ## Where this fits in the pipeline
 

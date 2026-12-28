@@ -122,7 +122,7 @@ class IfaLedgerPolicyTest(unittest.TestCase):
         end = source.find("  - file: ", start + len(marker))
         self.assertGreater(end, start)
         row = source[start:end]
-        foreign = "go/cmd/reducer/neo4j_write_timeout_live_test.go"
+        foreign = "go/internal/app/reducer/graph/neo4j_write_timeout_live_test.go"
         foreign_marker = f"  - file: {foreign}\n"
         self.assertTrue(
             foreign_marker in source, f"missing foreign fixture row: {foreign}"

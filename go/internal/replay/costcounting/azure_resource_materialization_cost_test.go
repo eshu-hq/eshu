@@ -146,14 +146,14 @@ func (b *azureFakeOwnerBeginner) Begin(context.Context) (db.Transaction, error) 
 // dispatch: graphowner.NewCloudResourceGatedWriter (the SAME gated writer
 // type AWS/Azure/GCP CloudResource nodes share, family_writers.go
 // familyCloudResource) over the raw resource.CloudResourceNodeWriter's
-// WriteCloudResourceNodes method, mirroring go/cmd/reducer/canonical_graph_writers.go:50/58
+// WriteCloudResourceNodes method, mirroring go/internal/app/reducer/graph/canonical_writers.go:50/58
 // exactly. As with EC2, the #5007 owner-ledger Gate chunks rows, opens one
 // owner-ledger Postgres transaction per chunk against the REAL
 // ownerstore.GraphNodeOwnerStore.ResolveOwnedUIDs (run against the fake
 // transaction above), and FILTERS contended-lost rows before delegating to
 // the raw writer. The raw writer sits over a groupCountingExecutor wrapped by
 // the production cypher.InstrumentedExecutor, the same wrapper
-// go/cmd/reducer/observed_service_wiring.go buildObservedReducerService
+// go/internal/app/reducer/observed_service_wiring.go buildObservedReducerService
 // applies to neo4jExecutor. winners configures the fake owner ledger's
 // read-back (uid -> winning order key).
 func newGatedInstrumentedAzureResourceWriter(t *testing.T, winners map[string]string) (

@@ -270,7 +270,7 @@ jobs:
       - name: Run tagged fault-classification unit tests
         if: steps.shard_scope.outputs.run_shard == 'true'
         working-directory: go
-        run: go test -tags ifafaultinjection ./internal/storage/cypher ./internal/storage/cypher/fault/executor ./internal/replay/faultreplay ./cmd/reducer -count=1
+        run: go test -tags ifafaultinjection ./internal/storage/cypher ./internal/storage/cypher/fault/executor ./internal/replay/faultreplay ./cmd/reducer ./internal/app/reducer/... -count=1
       - name: Run Ifa fault-injection matrix shard (fresh stack per cell)
         id: fault_matrix
         if: steps.shard_scope.outputs.run_shard == 'true'

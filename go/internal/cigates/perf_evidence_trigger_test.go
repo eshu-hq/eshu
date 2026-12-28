@@ -28,9 +28,9 @@ func TestPerfEvidenceSelectsSingleFileReducerCommandChange(t *testing.T) {
 	}
 
 	for _, path := range []string{
-		"go/cmd/reducer/run.go",
+		"go/internal/app/reducer/run.go",
 		"go/cmd/reducer/main.go",
-		"go/cmd/reducer/observed_service_wiring.go",
+		"go/internal/app/reducer/observed_service_wiring.go",
 	} {
 		sels := reg.Select([]string{path}, cigates.TierPrePR)
 		found := false

@@ -1,7 +1,7 @@
 {
-  "go/cmd/reducer/package_manifest_backfill_cancel_live_test.go": {
+  "go/internal/app/reducer/maintenance/package_manifest_backfill_cancel_live_test.go": {
     "group": "reducer_lock_session",
-    "package": "github.com/eshu-hq/eshu/go/cmd/reducer",
+    "package": "github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance",
     "tests": [
       "TestLeaderSessionCancelKeepsAdvisoryUnlockLive"
     ]

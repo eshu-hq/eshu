@@ -125,7 +125,7 @@ func ingesterStatementRetractionCounts(
 // ExecuteProbe implements sourcecypher.ProbeExecutor (#6852): it runs stmt as
 // a read-only existence check and reports whether it matched at least one
 // row. AccessModeWrite for a read-only statement is deliberate, mirroring
-// go/cmd/reducer/neo4j_wiring.go's QueryCypherExists: the probe guards a
+// go/internal/app/reducer/graph/neo4j_wiring.go's QueryCypherExists: the probe guards a
 // following DELETE decision, so it must observe the same leader-routed graph
 // state a write session would rather than risk a lagging-follower false
 // negative on a routed deployment.
