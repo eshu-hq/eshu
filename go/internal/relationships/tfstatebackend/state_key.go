@@ -207,10 +207,10 @@ func disambiguateFallbackOwners(req StateKeyRequest, owners []StateKeyOwner) []S
 		var matched, conflicting, unknown []StateKeyOwner
 		for _, owner := range candidates {
 			ownerAcct, _ := ownerDisambiguationContext(owner)
-			switch {
-			case ownerAcct == "":
+			switch ownerAcct {
+			case "":
 				unknown = append(unknown, owner)
-			case ownerAcct == readerAcct:
+			case readerAcct:
 				matched = append(matched, owner)
 			default:
 				conflicting = append(conflicting, owner)
@@ -238,10 +238,10 @@ func disambiguateFallbackOwners(req StateKeyRequest, owners []StateKeyOwner) []S
 		var matched, unknown []StateKeyOwner
 		for _, owner := range candidates {
 			_, ownerEnv := ownerDisambiguationContext(owner)
-			switch {
-			case ownerEnv == "":
+			switch ownerEnv {
+			case "":
 				unknown = append(unknown, owner)
-			case ownerEnv == readerEnv:
+			case readerEnv:
 				matched = append(matched, owner)
 			}
 		}
