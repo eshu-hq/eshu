@@ -58,18 +58,6 @@ See `doc.go` for the godoc contract.
 | `EventKind(string)` | `event_kind` |
 | `EventName(string)` | `event_name` |
 
-### Context-aware `With*` helpers
-
-| Function | Wire key |
-|----------|----------|
-| `WithTenant(ctx, string)` | `tenant_id` |
-| `WithCollectorKind(ctx, string)` | `collector_kind` |
-| `WithScopeID(ctx, string)` | `scope_id` |
-| `WithDomain(ctx, string)` | `domain` |
-| `WithGenerationID(ctx, string)` | `generation_id` |
-| `WithFailureClass(ctx, string)` | `failure_class` |
-| `WithPipelinePhase(ctx, string)` | `pipeline_phase` |
-
 ## Dependencies
 
 - `go/internal/telemetry` — frozen log key constants.
@@ -89,10 +77,6 @@ by callers that emit logs.
 - Keys that match metric dimension wire values (`KeyProvider`, `KeyOperation`,
   `KeyStatus`, `KeyEventKind`) do so by intent so operators can correlate log
   lines and metric labels on the same field.
-- The `With*` helpers accept `context.Context` as a forward-compatibility
-  slot.  Today they do not read from the context; the parameter exists so
-  future trace-log correlation can enrich attributes without changing every
-  call site.
 - When adding a new key, check the telemetry contract first.  If a matching
   constant exists in `go/internal/telemetry/contract.go`, reference it rather
   than duplicating the string literal.

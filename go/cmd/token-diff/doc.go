@@ -4,8 +4,7 @@
 // Command token-diff reports whether two versions of a Go source file are
 // behavior-identical after stripping plain `//` line comments -- the
 // mechanism behind parser-relationship-kit's language-query-source
-// comment-only exemption (issue #6647) and its internal import rename
-// exemption (issue #6818).
+// comment-only exemption and its internal import rename exemption.
 //
 // # Why not a line-based diff
 //
@@ -42,7 +41,7 @@
 //
 // With -allow-internal-import-rename, a file also exits 0 when its only
 // change is one repository-internal import substitution, the shape a package
-// move leaves in each importer (issue #6818), for example query/queryspan
+// move leaves in each importer, for example query/queryspan
 // becoming query/tracing:
 //
 //   - Exactly one import differs between base and head: one unaliased path

@@ -6,8 +6,8 @@
 // resulting envelopes. It is disabled by default and exits quietly until an
 // operator enables it with a pinned tesseract backend.
 //
-// The same binary serves the document-import satellite activation
-// (#8879 Event-B) through two pre-telemetry branches. The seed branch
+// The same binary serves the document-import satellite activation through two
+// pre-telemetry branches. The seed branch
 // (`collector seed --dest <dir> --image-ref <repo@sha256:…>`) copies the
 // caller, the installed manifest, and the pinned tesseract engine payload
 // into the activation destination, stamping the digest-pinned seed image

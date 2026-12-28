@@ -4,7 +4,6 @@
 package log
 
 import (
-	"context"
 	"log/slog"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -189,38 +188,3 @@ func EventKind(k string) slog.Attr { return slog.String(KeyEventKind, k) }
 
 // EventName returns an event_name log attribute.
 func EventName(n string) slog.Attr { return slog.String(KeyEventName, n) }
-
-// --- context-aware With* helpers matching the Epic U convention ---
-
-// WithTenant returns a tenant_id attribute for structured logging.
-func WithTenant(_ context.Context, id string) slog.Attr { return slog.String(KeyTenantID, id) }
-
-// WithCollectorKind returns a collector_kind attribute for structured logging.
-func WithCollectorKind(_ context.Context, k string) slog.Attr {
-	return slog.String(telemetry.LogKeyCollectorKind, k)
-}
-
-// WithScopeID returns a scope_id attribute for structured logging.
-func WithScopeID(_ context.Context, id string) slog.Attr {
-	return slog.String(telemetry.LogKeyScopeID, id)
-}
-
-// WithDomain returns a domain attribute for structured logging.
-func WithDomain(_ context.Context, d string) slog.Attr {
-	return slog.String(telemetry.LogKeyDomain, d)
-}
-
-// WithGenerationID returns a generation_id attribute for structured logging.
-func WithGenerationID(_ context.Context, id string) slog.Attr {
-	return slog.String(telemetry.LogKeyGenerationID, id)
-}
-
-// WithFailureClass returns a failure_class attribute for structured logging.
-func WithFailureClass(_ context.Context, c string) slog.Attr {
-	return slog.String(telemetry.LogKeyFailureClass, c)
-}
-
-// WithPipelinePhase returns a pipeline_phase attribute for structured logging.
-func WithPipelinePhase(_ context.Context, p string) slog.Attr {
-	return slog.String(telemetry.LogKeyPipelinePhase, p)
-}

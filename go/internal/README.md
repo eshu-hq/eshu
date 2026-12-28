@@ -1,19 +1,23 @@
 # Internal Packages
 
-Internal packages own Eshu runtime behavior behind the command binaries. Keep
-package boundaries narrow and document the contract at the package or exported
-identifier where another package depends on it.
+Internal packages own Eshu core runtime behavior behind the command binaries.
+Keep package boundaries narrow and document the contract at the package or
+exported identifier where another package depends on it.
 
-This directory is a navigation root, not a Go package. Each child has its own
-`README.md` (architectural lens) and `doc.go` (godoc contract). Start there.
+This directory is a navigation root, not a Go package. Each child package has
+its own `README.md` (architectural lens) and `doc.go` (godoc contract). Start
+there.
+
+Repository developer and CI helper binaries live under `go/internal/devcmd/`;
+shipped runtime services, verifier gates, and E2E mocks live under `go/cmd/`.
 
 ## High-level layout
 
 ```mermaid
 flowchart LR
   subgraph "Ingestion"
-    collector[collector]
-    parser[parser]
+    gitsat[eshu-collector-git / eshu-parser satellites]
+    collector[collector + collector/gitsatellite]
   end
   subgraph "Pipeline runtime"
     projector[projector]
@@ -34,6 +38,7 @@ flowchart LR
   subgraph "Storage"
     cypher[storage/cypher]
     postgres[storage/postgres]
+    localgraph[storage/localgraph]
   end
   subgraph "Cross-cutting"
     runtime[runtime]
@@ -42,8 +47,8 @@ flowchart LR
     status[status]
   end
 
-  collector --> parser
-  parser --> facts
+  gitsat --> collector
+  collector --> facts
   facts --> projector
   projector --> reducer
   projector --> cypher
@@ -58,10 +63,13 @@ flowchart LR
 
 | If you want to ... | Start in |
 | --- | --- |
-| Understand how a repo becomes graph nodes | `collector/`, `parser/`, `projector/` |
+| Understand how a repo becomes graph nodes | `collector/` (including `collector/gitsatellite/` invoking `eshu-hq/eshu-collector-git` and `eshu-hq/eshu-parser`), `facts/`, `projector/` |
 | Diagnose a stuck queue | `queue/`, `recovery/`, `status/` |
-| Add a new HTTP endpoint or query handler | `eshu-api` satellite repository |
-| Add a new MCP tool | `eshu-mcp` satellite repository (and `apicontract/toolcatalog/` metadata) |
+| Add a new HTTP endpoint or query handler | `eshu-hq/eshu-api` satellite repository |
+| Add a new MCP tool | `eshu-hq/eshu-mcp` satellite repository (and `apicontract/toolcatalog/` metadata) |
+| Add or update user-facing CLI commands | `eshu-hq/eshu-cli` (core admin, repair, component host, and local supervisor commands live in `go/cmd/eshu/` and `cli/`) |
+| Work on external collector SDK contracts | `github.com/eshu-hq/eshu-sdk/*` |
+| Work on internal repo/CI developer tools | `devcmd/` (shipped binaries live in `go/cmd/`) |
 | Add a new IaC extractor | `relationships/`, then `correlation/rules/` |
 | Add a new metric or span | `telemetry/` (then thread through callers) |
 | Reason about correlation truth | `correlation/`, `correlation/engine/`, `correlation/admission/` |

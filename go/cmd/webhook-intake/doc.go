@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package main runs the eshu-webhook-intake binary, core's dedicated
-// authenticated versioned webhook intake host (#8876, #13293).
+// authenticated versioned webhook intake host.
 //
 // The extracted webhook satellite verifies provider signatures, normalizes
 // payloads, and submits normalized triggers here over HTTP; this host

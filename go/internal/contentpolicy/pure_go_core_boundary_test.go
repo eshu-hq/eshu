@@ -36,25 +36,29 @@ var unconditionallyForbiddenGoModSubstrings = []string{
 	"eshu-parser",
 }
 
-// allowedLocalgraphTreeSitterModules is the exact closed 12-module allowlist
-// permitted in go/go.mod for #13408's build-tagged (`//go:build cgo`) optional
-// tree-sitter AST bridge in go/internal/storage/localgraph/ (Binding Arbiter
-// ruling AMENDED_GRANTED on #13355). All parser-only grammar modules (dart,
-// perl, sql, groovy, elixir, haskell, go, scala) and any new tree-sitter
+// allowedLocalgraphTreeSitterModules is the exact closed allowlist permitted
+// for the build-tagged (`//go:build cgo`) optional tree-sitter AST bridge in
+// go/internal/storage/localgraph/. It contains the 12 core tree-sitter modules
+// plus the exact Swift grammar subpackage
+// (`github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift`, which
+// backs Swift parity extraction in localgraph without allowlisting any other
+// grammar under Brf.it). All parser-only grammar modules (dart, perl, sql,
+// groovy, elixir, haskell, go, scala) and any new tree-sitter or treesitter
 // dependency outside this set are forbidden.
 var allowedLocalgraphTreeSitterModules = map[string]struct{}{
-	"github.com/tree-sitter/go-tree-sitter":              {},
-	"github.com/tree-sitter-grammars/tree-sitter-kotlin": {},
-	"github.com/tree-sitter/tree-sitter-c":               {},
-	"github.com/tree-sitter/tree-sitter-c-sharp":         {},
-	"github.com/tree-sitter/tree-sitter-cpp":             {},
-	"github.com/tree-sitter/tree-sitter-java":            {},
-	"github.com/tree-sitter/tree-sitter-javascript":      {},
-	"github.com/tree-sitter/tree-sitter-php":             {},
-	"github.com/tree-sitter/tree-sitter-python":          {},
-	"github.com/tree-sitter/tree-sitter-ruby":            {},
-	"github.com/tree-sitter/tree-sitter-rust":            {},
-	"github.com/tree-sitter/tree-sitter-typescript":      {},
+	"github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift": {},
+	"github.com/tree-sitter/go-tree-sitter":                             {},
+	"github.com/tree-sitter-grammars/tree-sitter-kotlin":                {},
+	"github.com/tree-sitter/tree-sitter-c":                              {},
+	"github.com/tree-sitter/tree-sitter-c-sharp":                        {},
+	"github.com/tree-sitter/tree-sitter-cpp":                            {},
+	"github.com/tree-sitter/tree-sitter-java":                           {},
+	"github.com/tree-sitter/tree-sitter-javascript":                     {},
+	"github.com/tree-sitter/tree-sitter-php":                            {},
+	"github.com/tree-sitter/tree-sitter-python":                         {},
+	"github.com/tree-sitter/tree-sitter-ruby":                           {},
+	"github.com/tree-sitter/tree-sitter-rust":                           {},
+	"github.com/tree-sitter/tree-sitter-typescript":                     {},
 }
 
 // TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps pins the #13355 Wave 3A
@@ -89,7 +93,7 @@ func TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps(t *testing.T) {
 		if dep == "" {
 			continue
 		}
-		if dep == "runtime/cgo" || strings.Contains(dep, "tree-sitter") || strings.Contains(dep, "go-sitter-forest") {
+		if dep == "runtime/cgo" || hasTreeSitterSubstring(dep) || strings.Contains(strings.ToLower(dep), "go-sitter-forest") {
 			violations = append(violations, dep)
 			continue
 		}
@@ -169,7 +173,7 @@ func TestOnlyLocalgraphImportsTreeSitter(t *testing.T) {
 				violations = append(violations, relPath+": forbidden import "+impPath)
 				continue
 			}
-			if !strings.Contains(lower, "tree-sitter") {
+			if !hasTreeSitterSubstring(lower) {
 				continue
 			}
 			if !inLocalgraph {
@@ -205,11 +209,11 @@ func findForbiddenGoModRefs(goModContent string) []string {
 				break
 			}
 		}
-		if !strings.Contains(lower, "tree-sitter") {
+		if !hasTreeSitterSubstring(lower) {
 			continue
 		}
 		for _, field := range strings.Fields(trimmed) {
-			if !strings.Contains(strings.ToLower(field), "tree-sitter") {
+			if !hasTreeSitterSubstring(field) {
 				continue
 			}
 			if _, ok := allowedLocalgraphTreeSitterModules[field]; !ok {
@@ -219,6 +223,31 @@ func findForbiddenGoModRefs(goModContent string) []string {
 		}
 	}
 	return violations
+}
+
+func hasTreeSitterSubstring(value string) bool {
+	lower := strings.ToLower(value)
+	return strings.Contains(lower, "tree-sitter") || strings.Contains(lower, "treesitter")
+}
+
+func TestTreeSitterBoundaryCatchesHyphenlessImports(t *testing.T) {
+	t.Parallel()
+
+	if !hasTreeSitterSubstring("github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift") {
+		t.Fatal("hasTreeSitterSubstring missed hyphenless treesitter import path")
+	}
+	if !hasTreeSitterSubstring("github.com/tree-sitter/go-tree-sitter") {
+		t.Fatal("hasTreeSitterSubstring missed hyphenated tree-sitter import path")
+	}
+	if !isAllowlistedTreeSitterImport("github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift") {
+		t.Fatal("expected localgraph Swift grammar import to be allowlisted")
+	}
+	if isAllowlistedTreeSitterImport("github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/perl") {
+		t.Fatal("non-Swift Brf.it treesitter grammar must not be allowlisted")
+	}
+	if violations := findForbiddenGoModRefs("\tgithub.com/example/foo-treesitter v0.1.0\n"); len(violations) != 1 {
+		t.Fatalf("findForbiddenGoModRefs(hyphenless) = %v, want 1 violation", violations)
+	}
 }
 
 func isAllowlistedTreeSitterImport(importPath string) bool {

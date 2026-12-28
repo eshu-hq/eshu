@@ -4,7 +4,6 @@
 package log_test
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"testing"
@@ -81,34 +80,6 @@ func TestPkgLogOwnedKeys(t *testing.T) {
 			}
 			if got := tt.attr.Value.String(); got != tt.val {
 				t.Errorf("value = %q, want %q", got, tt.val)
-			}
-		})
-	}
-}
-
-func TestWithHelpersMatchAttrConstructors(t *testing.T) {
-	ctx := context.Background()
-
-	tests := []struct {
-		withFn slog.Attr
-		attrFn slog.Attr
-	}{
-		{log.WithTenant(ctx, "t1"), log.TenantID("t1")},
-		{log.WithCollectorKind(ctx, "git"), log.CollectorKind("git")},
-		{log.WithScopeID(ctx, "s1"), log.ScopeID("s1")},
-		{log.WithDomain(ctx, "infra"), log.Domain("infra")},
-		{log.WithGenerationID(ctx, "g1"), log.GenerationID("g1")},
-		{log.WithFailureClass(ctx, "timeout"), log.FailureClass("timeout")},
-		{log.WithPipelinePhase(ctx, "parse"), log.PipelinePhase("parse")},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.withFn.Key, func(t *testing.T) {
-			if tt.withFn.Key != tt.attrFn.Key {
-				t.Errorf("With* key %q != Attr key %q", tt.withFn.Key, tt.attrFn.Key)
-			}
-			if tt.withFn.Value.String() != tt.attrFn.Value.String() {
-				t.Errorf("With* value %q != Attr value %q", tt.withFn.Value.String(), tt.attrFn.Value.String())
 			}
 		})
 	}

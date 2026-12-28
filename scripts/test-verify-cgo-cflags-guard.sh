@@ -414,6 +414,23 @@ if rg --fixed-strings --quiet 'verify-dockerhub-login.sh' "${script_dir}/verify-
 	fail "verify-cgo-cflags-guard.sh must not cite retired verify-dockerhub-login.sh"
 fi
 
+cgo_lib_hdr="$(head -n 12 "${repo_root}/scripts/lib/cgo-cflags.sh")"
+cgo_guard_hdr="$(head -n 12 "${script_dir}/verify-cgo-cflags-guard.sh")"
+if rg --fixed-strings --quiet 'go-sitter-forest/perl' <<<"${cgo_lib_hdr}" || rg --quiet '#[0-9]+' <<<"${cgo_lib_hdr}"; then
+	fail "cgo-cflags.sh header must not cite retired go-sitter-forest/perl or raw issue ticket IDs"
+elif ! rg --fixed-strings --quiet 'optional CGO builds' <<<"${cgo_lib_hdr}"; then
+	fail "cgo-cflags.sh header must describe optional CGO builds"
+else
+	pass "cgo-cflags.sh header describes optional CGO builds with no ticket/perl leak"
+fi
+if rg --fixed-strings --quiet 'go-sitter-forest/perl' <<<"${cgo_guard_hdr}" || rg --quiet '#[0-9]+' <<<"${cgo_guard_hdr}"; then
+	fail "verify-cgo-cflags-guard.sh header must not cite retired go-sitter-forest/perl or raw issue ticket IDs"
+elif ! rg --fixed-strings --quiet 'optional' <<<"${cgo_guard_hdr}"; then
+	fail "verify-cgo-cflags-guard.sh header must describe optional CGO packages"
+else
+	pass "verify-cgo-cflags-guard.sh header describes optional CGO packages with no ticket/perl leak"
+fi
+
 if [ "$failures" -ne 0 ]; then
 	printf '%s case(s) failed\n' "$failures" >&2
 	exit 1

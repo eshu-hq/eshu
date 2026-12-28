@@ -143,7 +143,7 @@ func refuseUnmigratedModules(ctx context.Context, reader graphRowReader) error {
 		return nil
 	}
 	return fmt.Errorf("bootstrap-index will not write the graph schema marker: the graph holds %d unkeyed canonical Module nodes "+
-		"and %d IMPORTS edges on semantic Modules written by a release before #8168; stop every writer from that release, "+
+		"and %d IMPORTS edges on semantic Modules written by an older release; stop every writer from that release, "+
 		"run eshu-bootstrap-data-plane (it migrates them), then rerun bootstrap-index (%s)",
 		unkeyed, adopted, moduleImportKeyRunbook)
 }
@@ -197,7 +197,7 @@ func refuseUnbackfilledRepositories(ctx context.Context, reader graphRowReader) 
 		}
 		if pending > 0 {
 			return fmt.Errorf("bootstrap-index will not write the graph schema marker: the graph holds at least %d Repository nodes "+
-				"missing normalized_remote_url written by a release before #12263; run eshu-bootstrap-data-plane (it backfills them), "+
+				"missing normalized_remote_url written by an older release; run eshu-bootstrap-data-plane (it backfills them), "+
 				"then rerun bootstrap-index (%s)", pending, moduleImportKeyRunbook)
 		}
 		if len(rows) < repositoryNormalizedRemoteURLPendingPageSize {
