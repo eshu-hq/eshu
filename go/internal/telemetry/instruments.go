@@ -1101,7 +1101,7 @@ type Instruments struct {
 	EC2InstanceNodesSkipped metric.Int64Counter
 	// KubernetesCorrelationEdges counts canonical RUNS_IMAGE edges the live-workload
 	// correlation edge projection committed (issue #388 PR3). Label: resolution_mode
-	// (digest — the only edge-eligible exact join). It counts only materialized
+	// (digest, owned_pod_cri_digest). It counts only materialized
 	// exact edges; provenance-only correlation (derived/ambiguous/unresolved/stale/
 	// rejected) and exact decisions whose source digest resolved no canonical OCI
 	// node (counted skipped in the completion log) never produce an edge. Lets an
@@ -5777,7 +5777,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.KubernetesCorrelationEdges, err = meter.Int64Counter(
 		"eshu_dp_kubernetes_correlation_edges_total",
-		metric.WithDescription("Total canonical RUNS_IMAGE live-workload edges committed by resolution_mode (digest)"),
+		metric.WithDescription("Total canonical RUNS_IMAGE live-workload edges committed by resolution_mode (digest, owned_pod_cri_digest)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register KubernetesCorrelationEdges counter: %w", err)

@@ -443,6 +443,9 @@ func TestOwnedPodCRIDigestPromotableCRIRefPrefersActiveOverTombstonedMirror(t *t
 		if decision.SourceDigest != testK8sDigest {
 			t.Fatalf("source_digest = %q, want %q", decision.SourceDigest, testK8sDigest)
 		}
+		if decision.Reason != "owned-pod CRI-resolved digest matches an active deployment-source digest" {
+			t.Fatalf("reason = %q, want owned-pod CRI-resolved digest reason", decision.Reason)
+		}
 
 		rows, _, _, err := ExtractKubernetesCorrelationEdgeRows(envelopes)
 		if err != nil {
@@ -575,4 +578,103 @@ func TestOwnedPodCRIDigestMaxPropagationDepthBound(t *testing.T) {
 	if !foundW8 {
 		t.Fatal("missing RUNS_IMAGE edge for w8 at maxOwnedPodPropagationDepth")
 	}
+}
+
+// TestOwnedPodCRIDigestMutationGuards pins edge-case contracts on resolution
+// mode screening, duplicate direct-digest tallying, multi-tombstoned mirror
+// precedence, and deterministic identity-edge sorting.
+func TestOwnedPodCRIDigestMutationGuards(t *testing.T) {
+	t.Parallel()
+
+	t.Run("rejects unknown resolution mode", func(t *testing.T) {
+		t.Parallel()
+		if mode, ok := kubernetesCorrelationEdgeResolutionMode(joinModeTag); ok || mode != "" {
+			t.Fatalf("kubernetesCorrelationEdgeResolutionMode(%q) = (%q, %v), want (\"\", false)", joinModeTag, mode, ok)
+		}
+		if mode, ok := kubernetesCorrelationEdgeResolutionMode("unexpected"); ok || mode != "" {
+			t.Fatalf("kubernetesCorrelationEdgeResolutionMode(\"unexpected\") = (%q, %v), want (\"\", false)", mode, ok)
+		}
+	})
+
+	t.Run("duplicate direct digest refs on one workload keep tally exact", func(t *testing.T) {
+		t.Parallel()
+		// A Pod declaring both a tag ref (resolved directly via CRI) and an explicit
+		// digest ref for the same OCI manifest yields two joinModeDigest decisions
+		// targeting the same (workload, source) edge. The duplicate must keep the
+		// existing digest row and tally unchanged (no spurious decrement of
+		// owned_pod_cri_digest or double-count of digest).
+		tagRef := testK8sRegistry + "/" + testK8sRepository + ":v1.2.3"
+		digestRef := testK8sRegistry + "/" + testK8sRepository + "@" + testK8sDigest
+		envelopes := []facts.Envelope{
+			testWorkloadPodTemplateFact("pod-dup", "core/v1/pods", "checkout-dup", "uid-dup",
+				[]string{tagRef, digestRef}, map[string]string{tagRef: digestRef}, false),
+			k8sSourceManifestWithNode("oci-1", testK8sRegistry, testK8sRepository, testK8sDigest, testCheckoutDescriptorID(), false),
+		}
+		rows, tally, _, err := ExtractKubernetesCorrelationEdgeRows(envelopes)
+		if err != nil {
+			t.Fatalf("ExtractKubernetesCorrelationEdgeRows error = %v", err)
+		}
+		if len(rows) != 1 {
+			t.Fatalf("rows = %d, want 1", len(rows))
+		}
+		if len(tally.materialized) != 1 || tally.materialized[joinModeDigest] != 1 {
+			t.Fatalf("tally.materialized = %+v, want only {%q: 1}", tally.materialized, joinModeDigest)
+		}
+	})
+
+	t.Run("first tombstoned mirror wins deterministically over unobserved and later tombstoned mirrors", func(t *testing.T) {
+		t.Parallel()
+		imageRef := testK8sRegistry + "/" + testK8sRepository + ":v1.2.3"
+		unobservedMirror := "0-unobserved.example.net/" + testK8sRepository + "@" + testK8sDigest
+		mirrorA := "a-mirror.example.net/" + testK8sRepository + "@" + testK8sDigest
+		mirrorB := "b-mirror.example.net/" + testK8sRepository + "@" + testK8sDigest
+		envelopes := []facts.Envelope{
+			testWorkloadPodTemplateFact("pod-0", "core/v1/pods", "checkout-pod-0", "uid-p0", []string{imageRef}, map[string]string{imageRef: unobservedMirror}, false),
+			testWorkloadPodTemplateFact("pod-1", "core/v1/pods", "checkout-pod-1", "uid-p1", []string{imageRef}, map[string]string{imageRef: mirrorA}, false),
+			testWorkloadPodTemplateFact("pod-2", "core/v1/pods", "checkout-pod-2", "uid-p2", []string{imageRef}, map[string]string{imageRef: mirrorB}, false),
+			testWorkloadPodTemplateFact("deploy-1", "apps/v1/deployments", "checkout", "uid-d", []string{imageRef}, nil, false),
+			testWorkloadRelFact("rel-p0", relKubernetesOwnerReference, "core/v1/pods", "checkout-pod-0", "apps/v1/deployments", "checkout", false),
+			testWorkloadRelFact("rel-p1", relKubernetesOwnerReference, "core/v1/pods", "checkout-pod-1", "apps/v1/deployments", "checkout", false),
+			testWorkloadRelFact("rel-p2", relKubernetesOwnerReference, "core/v1/pods", "checkout-pod-2", "apps/v1/deployments", "checkout", false),
+			k8sSourceManifestWithNode("oci-tomb-a", "a-mirror.example.net", testK8sRepository, testK8sDigest, "oci-descriptor://"+mirrorA, true),
+			k8sSourceManifestWithNode("oci-tomb-b", "b-mirror.example.net", testK8sRepository, testK8sDigest, "oci-descriptor://"+mirrorB, true),
+		}
+		decisions := BuildKubernetesCorrelationDecisions(envelopes)
+		deployID := testWorkloadObjectID("apps/v1/deployments", "checkout")
+		decision := kubernetesCorrelationByImageRef(decisions)[deployID+"|"+imageRef+"|"]
+		assertKubernetesOutcome(t, decision, KubernetesCorrelationStale, driftStaleSource)
+		hasA, hasB := false, false
+		for _, id := range decision.EvidenceFactIDs {
+			if id == "oci-tomb-a" {
+				hasA = true
+			}
+			if id == "oci-tomb-b" {
+				hasB = true
+			}
+		}
+		if !hasA || hasB {
+			t.Fatalf("EvidenceFactIDs = %v, want oci-tomb-a (first tombstoned mirror) without oci-tomb-b", decision.EvidenceFactIDs)
+		}
+	})
+
+	t.Run("identity edges sort by relationshipType then factID", func(t *testing.T) {
+		t.Parallel()
+		idx := kubernetesCorrelationIndex{
+			identityEdges: []kubernetesIdentityEdge{
+				{fromObjectID: "a", toObjectID: "b", relationshipType: relKubernetesSelectorMatch, factID: "f2"},
+				{fromObjectID: "a", toObjectID: "b", relationshipType: relKubernetesOwnerReference, factID: "f3"},
+				{fromObjectID: "a", toObjectID: "b", relationshipType: relKubernetesOwnerReference, factID: "f1"},
+			},
+		}
+		idx.sort()
+		if idx.identityEdges[0].relationshipType != relKubernetesOwnerReference || idx.identityEdges[0].factID != "f1" {
+			t.Fatalf("edge[0] = %+v, want owner_reference/f1", idx.identityEdges[0])
+		}
+		if idx.identityEdges[1].relationshipType != relKubernetesOwnerReference || idx.identityEdges[1].factID != "f3" {
+			t.Fatalf("edge[1] = %+v, want owner_reference/f3", idx.identityEdges[1])
+		}
+		if idx.identityEdges[2].relationshipType != relKubernetesSelectorMatch || idx.identityEdges[2].factID != "f2" {
+			t.Fatalf("edge[2] = %+v, want selector_match/f2", idx.identityEdges[2])
+		}
+	})
 }

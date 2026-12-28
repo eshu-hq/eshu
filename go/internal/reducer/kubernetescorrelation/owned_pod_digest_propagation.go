@@ -148,7 +148,7 @@ func buildOwnerReferenceAdjacency(edges []kubernetesIdentityEdge) map[string][]o
 		if edge.relationshipType != relKubernetesOwnerReference {
 			continue
 		}
-		if edge.fromObjectID == "" || edge.toObjectID == "" || edge.fromObjectID == edge.toObjectID {
+		if edge.fromObjectID == edge.toObjectID {
 			continue
 		}
 		if adj == nil {
