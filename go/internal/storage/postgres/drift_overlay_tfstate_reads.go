@@ -290,16 +290,18 @@ func (o TerraformDriftOverlay) LoadDriftConfig(ctx context.Context, scopeID, gen
 		return tfstate.OverlaidConfig{}, err
 	}
 	out := map[string]*tfconfigstate.ResourceRow{}
+	var resourceEntries []map[string]any
 	for _, row := range configRows {
 		entries, err := tfstate.DecodeConfigResourceEntries(row.payload)
 		if err != nil {
 			return tfstate.OverlaidConfig{}, err
 		}
+		resourceEntries = append(resourceEntries, entries...)
 		for _, entry := range entries {
 			tfstate.EmitConfigRowsForEntry(entry, prefixMap, confidenceMap, out)
 		}
 	}
-	return tfstate.NewOverlaidConfig(out, prefixMap, confidenceMap).WithModuleEntries(moduleEntries), nil
+	return tfstate.NewOverlaidConfig(out, prefixMap, confidenceMap).WithModuleEntries(moduleEntries).WithResourceEntries(resourceEntries), nil
 }
 
 type driftCanonicalGroup struct {

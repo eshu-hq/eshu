@@ -197,11 +197,13 @@ func ModulePrefixMapFromPayloads(
 // NewOverlaidConfig; fields stay unexported because only this package
 // reads them.
 type OverlaidConfig struct {
-	byAddress     map[string]*tfconfigstate.ResourceRow
-	prefixMap     modulePrefixMap
-	confidenceMap moduleResolutionConfidenceMap
-	moduleEntries []moduleCallEntry
-	hasModules    bool
+	byAddress       map[string]*tfconfigstate.ResourceRow
+	prefixMap       modulePrefixMap
+	confidenceMap   moduleResolutionConfidenceMap
+	moduleEntries   []moduleCallEntry
+	hasModules      bool
+	resourceEntries []map[string]any
+	hasResources    bool
 }
 
 // WithModuleEntries attaches delta-overlaid module call entries so

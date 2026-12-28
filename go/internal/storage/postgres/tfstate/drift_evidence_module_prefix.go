@@ -152,53 +152,25 @@ func classifyModuleSource(callSiteDir, source string) (callee string, reason str
 	if trimmed == "" {
 		return "", unresolvedReasonExternalArchive
 	}
-	// Git URL forms.
-	if strings.HasPrefix(trimmed, "git::") || strings.HasPrefix(trimmed, "git@") {
-		return "", unresolvedReasonExternalGit
-	}
-	// Bitbucket / GitHub / GitLab https URLs are git refs in Terraform's
-	// source resolution rules even without the explicit git:: scheme.
 	lower := strings.ToLower(trimmed)
-	if strings.HasPrefix(lower, "https://github.com/") ||
-		strings.HasPrefix(lower, "https://gitlab.com/") ||
-		strings.HasPrefix(lower, "https://bitbucket.org/") {
+	if isExternalGitModuleSource(trimmed, lower) {
 		return "", unresolvedReasonExternalGit
 	}
-	// Plain HTTP archives, plus any other non-git scheme prefix.
 	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
 		return "", unresolvedReasonExternalArchive
 	}
-	// Explicit cloud / VCS scheme prefixes per Terraform docs.
 	for _, prefix := range []string{"s3::", "gcs::", "mercurial::", "hg::"} {
 		if strings.HasPrefix(lower, prefix) {
 			return "", unresolvedReasonExternalArchive
 		}
 	}
-	// Local relative path forms — ./ or ../ — always resolve.
 	if strings.HasPrefix(trimmed, "./") || strings.HasPrefix(trimmed, "../") ||
 		trimmed == "." || trimmed == ".." {
 		return resolveLocalCallee(callSiteDir, trimmed)
 	}
-	// Registry shorthand: "namespace/name/provider" — three slash-separated
-	// non-empty segments, none starting with `.`, none containing schemes.
-	// Real local paths with three components ("modules/vpc/inner") will
-	// also match the segment count; disambiguate by checking that the
-	// FIRST segment does not look like a directory the calling repo
-	// would contain (it has no path separator characters in the segment
-	// itself — already true — AND it contains no other path metadata).
-	//
-	// The ADR is explicit that this discriminator is heuristic: a repo
-	// whose top-level dir is literally "terraform-aws-modules" will
-	// false-positive as registry. v1 accepts that as a measurable
-	// fallback; operators see the counter and the fixture matrix in the
-	// test corpus exercises both classifications.
-	if segments := strings.Split(trimmed, "/"); len(segments) == 3 &&
-		!strings.HasPrefix(segments[0], ".") &&
-		segments[0] != "" && segments[1] != "" && segments[2] != "" &&
-		!strings.ContainsAny(trimmed, "\\:") {
+	if isExternalRegistryModuleSource(trimmed, lower) {
 		return "", unresolvedReasonExternalRegistry
 	}
-	// Otherwise treat as a local relative source ("modules/vpc").
 	return resolveLocalCallee(callSiteDir, trimmed)
 }
 
@@ -286,12 +258,21 @@ func buildModulePrefixMapFromEntries(
 	entries []moduleCallEntry,
 	recorder unresolvedRecorder,
 ) (modulePrefixMap, moduleResolutionConfidenceMap, error) {
+	prefixMap, confidence := buildModulePrefixMapPure(ctx, entries, recorder)
+	return prefixMap, confidence, nil
+}
+
+func buildModulePrefixMapPure(
+	ctx context.Context,
+	entries []moduleCallEntry,
+	recorder unresolvedRecorder,
+) (modulePrefixMap, moduleResolutionConfidenceMap) {
 	if recorder == nil {
 		recorder = nopUnresolvedRecorder{}
 	}
 	confidence := moduleResolutionConfidenceMap{}
 	if len(entries) == 0 {
-		return modulePrefixMap{}, confidence, nil
+		return modulePrefixMap{}, confidence
 	}
 
 	// Two passes. Pass 1: classify every call into (callerDir → call) edges
@@ -332,7 +313,7 @@ func buildModulePrefixMapFromEntries(
 		callees[callee] = struct{}{}
 	}
 	if len(callerToCalls) == 0 {
-		return modulePrefixMap{}, confidence, nil
+		return modulePrefixMap{}, confidence
 	}
 
 	// Identify the true root call-sites: directories that host module {}
@@ -379,7 +360,7 @@ func buildModulePrefixMapFromEntries(
 	for key := range out {
 		sort.Strings(out[key])
 	}
-	return out, confidence, nil
+	return out, confidence
 }
 
 // moduleCallEdge captures one resolved local-callee edge in the module call

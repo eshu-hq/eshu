@@ -35,10 +35,12 @@
 //     attribute allowlist consulted by classifyAttributeDrift for the 14
 //     managed Terraform resource types. Data-source keys ("data.*") return nil
 //     and are excluded from AllowlistResourceTypes.
-//   - ResourceAddressKey, StripTrailingIndexSuffix — deterministic Terraform
-//     resource address normalizers shared between config-vs-state drift pairing
-//     and canonical MATCHES_STATE projection (preserving "data." prefixes and
-//     failing closed on malformed addresses).
+//   - ResourceAddressKey, StripTrailingIndexSuffix,
+//     ParseModuleChainAndResource — deterministic Terraform resource address
+//     normalizers and module-chain splitters shared between config-vs-state
+//     drift pairing, runtime external-module resolution, and canonical
+//     MATCHES_STATE projection (preserving "data." prefixes and failing closed
+//     on malformed addresses).
 //   - Evidence type and key constants — stable tokens read by the rule
 //     pack's structural admission gate and the explain trace.
 //

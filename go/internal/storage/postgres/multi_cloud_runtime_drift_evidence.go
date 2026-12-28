@@ -166,14 +166,21 @@ func applyMultiCloudStateAndConfig(
 			continue
 		}
 		if config.ownerIssue != "" {
+			status, missing, warning := awsRuntimeOwnerIssueMetadata(config.ownerIssue)
 			row.FindingKind = config.ownerIssue
-			row.ManagementStatus = awsRuntimeManagementStatusForOwnerIssue(config.ownerIssue)
-			row.MissingEvidence = append(row.MissingEvidence, awsRuntimeMissingEvidenceForOwnerIssue(config.ownerIssue))
-			row.WarningFlags = append(row.WarningFlags, awsRuntimeWarningFlagForOwnerIssue(config.ownerIssue))
+			row.ManagementStatus = status
+			row.MissingEvidence = append(row.MissingEvidence, missing)
+			row.WarningFlags = append(row.WarningFlags, warning)
 			continue
 		}
 		if configRow := config.byAddress[stateRow.resource.Address]; configRow != nil {
 			row.Config = configRow
+			if configRow.ModuleBacking != nil && configRow.ModuleBacking.Ambiguous {
+				row.FindingKind = cloudruntime.FindingKindAmbiguousCloudResource
+				row.ManagementStatus = cloudruntime.ManagementStatusAmbiguous
+				row.MissingEvidence = append(row.MissingEvidence, "single_terraform_module_declaration")
+				row.WarningFlags = append(row.WarningFlags, "ambiguous_terraform_module_call")
+			}
 		}
 	}
 }

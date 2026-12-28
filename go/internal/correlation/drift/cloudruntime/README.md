@@ -40,8 +40,8 @@ Postgres, write Cypher, publish graph phase rows, or decide deployment truth.
 
 - `FindingKind` and its five values (four existence kinds plus
   `FindingKindImageVersionDrift`) in `classify.go`.
-- `ResourceRow`, `Classify`, `ClassifyValueDrift`, `ClassifyContainerImageDrift`,
-  and `DriftedAttribute` in `classify.go`.
+- `ModuleBacking`, `ResourceRow`, `Classify`, `ClassifyValueDrift`,
+  `ClassifyContainerImageDrift`, and `DriftedAttribute` in `classify.go`.
 - `ValueAttributeAllowlistFor` and `ValueAttributeAllowlistResourceTypes` in
   `value_attribute_allowlist.go`.
 - `ExtractDeclaredContainerImages`, `ExtractObservedContainerImages`,

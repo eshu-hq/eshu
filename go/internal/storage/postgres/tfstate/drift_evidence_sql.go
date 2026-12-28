@@ -240,3 +240,23 @@ WHERE fact.scope_id = $1
       END > 0
 ORDER BY pg.ingested_at DESC, pg.generation_id ASC, fact.fact_id ASC
 `
+
+// listActiveGitRepositoryScopesQuery lists active git repository scopes so
+// cross-repo external git module calls can match an indexed module repository
+// by normalized remote URL (or repo_slug fallback) without scanning
+// fact_records. Backed by ingestion_scopes_source_idx on (source_system,
+// scope_kind, ...); one row per indexed git repository.
+const listActiveGitRepositoryScopesQuery = `
+SELECT
+    scope.scope_id,
+    scope.source_key AS repo_id,
+    scope.active_generation_id,
+    COALESCE(scope.payload->>'remote_url', '') AS remote_url,
+    COALESCE(scope.payload->>'repo_slug', '') AS repo_slug
+FROM ingestion_scopes AS scope
+WHERE scope.source_system = 'git'
+  AND scope.scope_kind = 'repository'
+  AND scope.status = 'active'
+  AND scope.active_generation_id IS NOT NULL
+ORDER BY scope.scope_id ASC
+`

@@ -248,51 +248,141 @@ func ResolveTerraformStateConfigMatchAmbiguity(
 		return out
 	}
 
+	extResolver, hasExtResolver := resolver.(TerraformStateExternalModuleMatchResolver)
+	var (
+		extQueries []TerraformStateExternalModuleMatchQuery
+		extIndices []int
+	)
 	for _, idx := range queriedIndices {
 		count := counts[out[idx].UID]
 		if count > 1 {
 			out[idx].ConfigMatchAmbiguous = true
 			continue
 		}
-		if count != 1 {
-			out[idx].ConfigMatchNoCandidate = true
+		if count == 1 {
+			continue
 		}
+		if hasExtResolver {
+			moduleNames, moduleAddr, hasMod := ExtractModuleCallNames(out[idx].Address)
+			targetAddress, _, addrOK := ResolveTerraformStateMatchTarget(out[idx].Address)
+			if hasMod && addrOK {
+				extQueries = append(extQueries, TerraformStateExternalModuleMatchQuery{
+					UID:           out[idx].UID,
+					OwningRepoID:  out[idx].OwningRepoID,
+					ModuleAddress: moduleAddr,
+					ModuleNames:   moduleNames,
+					ResourceName:  targetAddress,
+				})
+				extIndices = append(extIndices, idx)
+				continue
+			}
+		}
+		out[idx].ConfigMatchNoCandidate = true
+	}
+	if len(extQueries) == 0 {
+		return out
+	}
+
+	extResults, err := extResolver.ResolveExternalModuleConfigMatches(ctx, extQueries)
+	if err != nil {
+		slog.WarnContext(
+			ctx, "terraform state external-module config-match resolution failed; flagging candidates ambiguous (fail closed)",
+			"error", err.Error(),
+			"candidate_count", len(extQueries),
+		)
+		for _, idx := range extIndices {
+			out[idx].ConfigMatchAmbiguous = true
+		}
+		return out
+	}
+
+	for _, idx := range extIndices {
+		res, ok := extResults[out[idx].UID]
+		if !ok {
+			out[idx].ConfigMatchNoCandidate = true
+			continue
+		}
+		if res.Ambiguous {
+			out[idx].ConfigMatchAmbiguous = true
+			continue
+		}
+		if res.TargetUID == "" || (res.TargetKind != ConfigMatchTargetResource && res.TargetKind != ConfigMatchTargetModule) {
+			out[idx].ConfigMatchNoCandidate = true
+			continue
+		}
+		out[idx].ConfigMatchTargetKind = res.TargetKind
+		out[idx].ConfigMatchTargetUID = res.TargetUID
+		out[idx].ConfigMatchResolutionMethod = res.ResolutionMethod
 	}
 	return out
 }
 
 // TerraformStateMatchesConfigEdgeParts builds the batched MATCHES_STATE edge
-// write for every resolved row whose normalized address uniquely matched a
-// single config TerraformResource node. Fails closed on unresolved owners,
-// malformed addresses, ambiguous matches, and absent matches.
+// writes for every resolved row whose normalized address uniquely matched a
+// same-repo TerraformResource, an indexed cross-repo module TerraformResource,
+// or the owning stack's external TerraformModule declaration. Fails closed on
+// unresolved owners, malformed addresses, ambiguous matches, and absent matches.
 func TerraformStateMatchesConfigEdgeParts(mat canonical.CanonicalMaterialization, batchSize int) []Part {
-	rows := make([]map[string]any, 0, len(mat.TerraformStateResources))
+	sameRepoRows := make([]map[string]any, 0, len(mat.TerraformStateResources))
+	uidResourceRows := make([]map[string]any, 0)
+	moduleRows := make([]map[string]any, 0)
+
 	for _, row := range mat.TerraformStateResources {
 		if row.OwningRepoID == "" || row.Address == "" || row.ConfigMatchAmbiguous || row.ConfigMatchNoCandidate {
 			continue
 		}
-		targetAddress, method, ok := ResolveTerraformStateMatchTarget(row.Address)
-		if !ok {
-			continue
+		switch {
+		case row.ConfigMatchTargetKind == ConfigMatchTargetModule && row.ConfigMatchTargetUID != "":
+			method := row.ConfigMatchResolutionMethod
+			if method == "" {
+				method = ResolutionMethodExternalModuleDeclaration
+			}
+			moduleRows = append(moduleRows, map[string]any{
+				"uid":               row.UID,
+				"target_uid":        row.ConfigMatchTargetUID,
+				"resolution_method": method,
+				"generation_id":     mat.GenerationID,
+			})
+		case row.ConfigMatchTargetKind == ConfigMatchTargetResource && row.ConfigMatchTargetUID != "":
+			method := row.ConfigMatchResolutionMethod
+			if method == "" {
+				method = ResolutionMethodExternalModuleResource
+			}
+			uidResourceRows = append(uidResourceRows, map[string]any{
+				"uid":               row.UID,
+				"target_uid":        row.ConfigMatchTargetUID,
+				"resolution_method": method,
+				"generation_id":     mat.GenerationID,
+			})
+		default:
+			targetAddress, method, ok := ResolveTerraformStateMatchTarget(row.Address)
+			if !ok {
+				continue
+			}
+			if row.ConfigMatchResolutionMethod != "" {
+				method = row.ConfigMatchResolutionMethod
+			}
+			sameRepoRows = append(sameRepoRows, map[string]any{
+				"uid":               row.UID,
+				"address":           targetAddress,
+				"owning_repo_id":    row.OwningRepoID,
+				"resolution_method": method,
+				"generation_id":     mat.GenerationID,
+			})
 		}
-		rows = append(rows, map[string]any{
-			"uid":               row.UID,
-			"address":           targetAddress,
-			"owning_repo_id":    row.OwningRepoID,
-			"resolution_method": method,
-			"generation_id":     mat.GenerationID,
-		})
 	}
-	if len(rows) == 0 {
-		return nil
+
+	var parts []Part
+	if len(sameRepoRows) > 0 {
+		parts = append(parts, BatchedParts(TerraformStateMatchesConfigEdgeCypher, sameRepoRows, batchSize, "MATCHES_STATE", mat)...)
 	}
-	return BatchedParts(
-		TerraformStateMatchesConfigEdgeCypher,
-		rows,
-		batchSize,
-		"MATCHES_STATE",
-		mat,
-	)
+	if len(uidResourceRows) > 0 {
+		parts = append(parts, BatchedParts(TerraformStateMatchesResourceByUIDEdgeCypher, uidResourceRows, batchSize, "MATCHES_STATE", mat)...)
+	}
+	if len(moduleRows) > 0 {
+		parts = append(parts, BatchedParts(TerraformStateMatchesModuleEdgeCypher, moduleRows, batchSize, "MATCHES_STATE", mat)...)
+	}
+	return parts
 }
 
 // OwningRepoIDValue converts an empty OwningRepoID to a Cypher

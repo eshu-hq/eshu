@@ -10,6 +10,7 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 // terraformStateConfigMatchCandidateCountCypher counts, per batch row, how
@@ -110,4 +111,23 @@ func terraformStateConfigMatchCandidateCountAsInt(value any) (int, error) {
 	default:
 		return 0, fmt.Errorf("unexpected candidate_count type %T", value)
 	}
+}
+
+// ResolveExternalModuleConfigMatches implements
+// sourcecypher.TerraformStateExternalModuleMatchResolver using the shared
+// deduplicated two-step Bolt lookup: owning-repo :TerraformModule declarations
+// first, then cross-repo :TerraformResource candidates only for unique git or
+// cross-repo-local declarations.
+func (r projectorTerraformStateConfigMatchResolver) ResolveExternalModuleConfigMatches(
+	ctx context.Context,
+	queries []sourcecypher.TerraformStateExternalModuleMatchQuery,
+) (map[string]sourcecypher.TerraformStateExternalModuleMatchResult, error) {
+	return sourcecypher.ResolveTerraformStateExternalModuleMatchesBolt(
+		ctx, r.driver, r.databaseName, queries,
+		sourcecypher.ExternalModuleSourceMatcher{
+			IsExternalSource: pgtfstate.IsExternalModuleSource,
+			ParseGitSource:   pgtfstate.ParseGitModuleSource,
+			NormalizeGitURL:  pgtfstate.NormalizeGitRepoURL,
+		},
+	)
 }

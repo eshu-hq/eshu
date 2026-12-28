@@ -6,6 +6,7 @@ package tfstate
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
@@ -41,10 +42,7 @@ func TestExtractExternalModuleCallsPreservesNonLocalClassifications(t *testing.T
 		{name: "blank_source", source: "   ", path: "envs/prod/main.tf", uid: "mod-uid-blank", lineNumber: 40},
 	}
 
-	calls, err := extractExternalModuleCalls(context.Background(), repoID, entries)
-	if err != nil {
-		t.Fatalf("extractExternalModuleCalls() error = %v, want nil", err)
-	}
+	calls := extractExternalModuleCalls(context.Background(), repoID, entries)
 	if len(calls) != 4 {
 		t.Fatalf("len(calls) = %d, want 4; got %+v", len(calls), calls)
 	}
@@ -155,10 +153,7 @@ func TestExtractExternalModuleCallsMarksDuplicateAddressAmbiguous(t *testing.T) 
 		{name: "app", source: "terraform-aws-modules/autoscaling/aws", path: "a/main.tf", uid: "mod-a", lineNumber: 3},
 		{name: "app", source: "terraform-aws-modules/alb/aws", path: "b/main.tf", uid: "mod-b", lineNumber: 3},
 	}
-	calls, err := extractExternalModuleCalls(context.Background(), "repo-dup", entries)
-	if err != nil {
-		t.Fatalf("extractExternalModuleCalls() error = %v, want nil", err)
-	}
+	calls := extractExternalModuleCalls(context.Background(), "repo-dup", entries)
 	// Distinct conflicting root-level blocks with the same module_address "module.app"
 	// cannot uniquely resolve one ModuleUID, so Ambiguous must be set and neither wins.
 	if len(calls) != 1 || !calls[0].Ambiguous {
@@ -202,5 +197,294 @@ func TestLoadExternalModuleCallsUsesOverlaidConfigWhenSet(t *testing.T) {
 	}
 	if len(calls) != 1 || calls[0].ModuleAddress != "module.base_mod.module.app" || calls[0].ModuleUID != "mod-app-delta" {
 		t.Fatalf("calls = %+v, want [module.base_mod.module.app -> mod-app-delta]", calls)
+	}
+}
+
+func TestClassifyModuleSourceHandlesPrivateRegistrySubmodulesAndBareGit(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		callDir    string
+		source     string
+		wantCallee string
+		wantReason string
+	}{
+		{
+			name:       "private_registry_four_segments",
+			callDir:    ".",
+			source:     "registry.example/org/rds-cluster/aws",
+			wantReason: unresolvedReasonExternalRegistry,
+		},
+		{
+			name:       "private_registry_with_submodule",
+			callDir:    ".",
+			source:     "registry.example/org/rds-cluster/aws//modules/replica",
+			wantReason: unresolvedReasonExternalRegistry,
+		},
+		{
+			name:       "private_registry_with_port",
+			callDir:    ".",
+			source:     "registry.example:8443/org/rds-cluster/aws",
+			wantReason: unresolvedReasonExternalRegistry,
+		},
+		{
+			name:       "public_registry_with_submodule",
+			callDir:    ".",
+			source:     "terraform-aws-modules/rds/aws//modules/db_instance",
+			wantReason: unresolvedReasonExternalRegistry,
+		},
+		{
+			name:       "explicit_tfr_scheme",
+			callDir:    ".",
+			source:     "tfr:///terraform-aws-modules/rds/aws",
+			wantReason: unresolvedReasonExternalRegistry,
+		},
+		{
+			name:       "explicit_tfr_private_registry_two_slashes",
+			callDir:    ".",
+			source:     "tfr://app.terraform.io/org/rds/aws",
+			wantReason: unresolvedReasonExternalRegistry,
+		},
+		{
+			name:       "explicit_tfr_private_registry_with_port_and_submodule",
+			callDir:    ".",
+			source:     "tfr://registry.example:8443/org/rds/aws//modules/replica?version=1.0",
+			wantReason: unresolvedReasonExternalRegistry,
+		},
+		{
+			name:       "https_self_hosted_git_dot_git",
+			callDir:    ".",
+			source:     "https://git.corp.example/org/tf-rds.git",
+			wantReason: unresolvedReasonExternalGit,
+		},
+		{
+			name:       "https_self_hosted_git_dot_git_with_subdir_and_ref",
+			callDir:    ".",
+			source:     "https://git.corp.example/org/tf-rds.git//modules/cluster?ref=v1.0",
+			wantReason: unresolvedReasonExternalGit,
+		},
+		{
+			name:       "bare_github_shorthand_with_subdir",
+			callDir:    ".",
+			source:     "github.com/org/tf-rds//modules/cluster?ref=v1.0",
+			wantReason: unresolvedReasonExternalGit,
+		},
+		{
+			name:       "local_four_segment_directory_not_registry",
+			callDir:    ".",
+			source:     "modules/platform/vpc/inner",
+			wantCallee: "modules/platform/vpc/inner",
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			callee, reason := classifyModuleSource(tc.callDir, tc.source)
+			if callee != tc.wantCallee || reason != tc.wantReason {
+				t.Fatalf("classifyModuleSource(%q, %q) = (%q, %q), want (%q, %q)", tc.callDir, tc.source, callee, reason, tc.wantCallee, tc.wantReason)
+			}
+		})
+	}
+}
+
+func TestMatchExternalModuleCallAndUnindexedAddress(t *testing.T) {
+	t.Parallel()
+
+	extByAddr := ExternalModuleCallsByAddress([]ExternalModuleCall{
+		{ModuleAddress: "module.db_cluster", ModuleSource: "registry.example/org/rds-cluster/aws", Classification: unresolvedReasonExternalRegistry, ModuleUID: "mod-db"},
+		{ModuleAddress: "module.platform.module.cache", ModuleSource: "git::https://github.com/org/tf-cache.git", Classification: unresolvedReasonExternalGit, ModuleUID: "mod-cache"},
+		{ModuleAddress: "module.dup", Ambiguous: true},
+	})
+
+	call, rel, ok := MatchExternalModuleCall("module.db_cluster.aws_rds_cluster_instance.this[0]", extByAddr)
+	if !ok || call.ModuleUID != "mod-db" || rel != "aws_rds_cluster_instance.this" {
+		t.Fatalf("registry match = (%+v, %q, %v), want (mod-db, aws_rds_cluster_instance.this, true)", call, rel, ok)
+	}
+
+	call, rel, ok = MatchExternalModuleCall(`module.db_cluster["primary.us"].module.replica.aws_rds_cluster_instance.ro[index:0]`, extByAddr)
+	if !ok || call.ModuleUID != "mod-db" || rel != "module.replica.aws_rds_cluster_instance.ro" {
+		t.Fatalf("nested under registry match = (%+v, %q, %v), want (mod-db, module.replica.aws_rds_cluster_instance.ro, true)", call, rel, ok)
+	}
+
+	call, rel, ok = MatchExternalModuleCall("module.platform.module.cache[0].aws_elasticache_cluster.main", extByAddr)
+	if !ok || call.ModuleUID != "mod-cache" || rel != "aws_elasticache_cluster.main" {
+		t.Fatalf("local-wrapped external match = (%+v, %q, %v), want (mod-cache, aws_elasticache_cluster.main, true)", call, rel, ok)
+	}
+
+	call, _, ok = MatchExternalModuleCall("module.dup.aws_s3_bucket.x", extByAddr)
+	if !ok || !call.Ambiguous {
+		t.Fatalf("ambiguous match = (%+v, %v), want Ambiguous=true", call, ok)
+	}
+
+	if _, _, ok := MatchExternalModuleCall("module.deleted_mod.aws_s3_bucket.x", extByAddr); ok {
+		t.Fatal("deleted_mod unexpectedly matched")
+	}
+	if _, _, ok := MatchExternalModuleCall("module..aws_s3_bucket.bad", extByAddr); ok {
+		t.Fatal("malformed module address unexpectedly matched")
+	}
+	if unindexed, ok := UnindexedResourceAddress(`module.vpc["a.b"].aws_subnet.priv[index:1]`); !ok || unindexed != "module.vpc.aws_subnet.priv" {
+		t.Fatalf("UnindexedResourceAddress() = (%q, %v), want (module.vpc.aws_subnet.priv, true)", unindexed, ok)
+	}
+}
+
+func TestParseGitModuleSourceAndLoadConfigByAddressForSubdir(t *testing.T) {
+	t.Parallel()
+
+	repoKey, subdir, ok := ParseGitModuleSource("git::https://github.com/Org/tf-rds.git//modules/cluster?ref=v1.2.0")
+	if !ok || repoKey != "github.com/org/tf-rds" || subdir != "modules/cluster" {
+		t.Fatalf("ParseGitModuleSource() = (%q, %q, %v), want (github.com/org/tf-rds, modules/cluster, true)", repoKey, subdir, ok)
+	}
+	if _, _, ok := ParseGitModuleSource("registry.example/org/rds-cluster/aws"); ok {
+		t.Fatal("ParseGitModuleSource() accepted registry source, want false")
+	}
+
+	repos := []IndexedGitModuleRepo{
+		{ScopeID: "repository:tf-rds", RepoID: "tf-rds", GenerationID: "gen-rds-1", RemoteURL: "https://github.com/org/tf-rds.git"},
+	}
+	matched, found, ambiguous := MatchIndexedGitModuleRepo(repoKey, repos)
+	if !found || ambiguous || matched.RepoID != "tf-rds" {
+		t.Fatalf("MatchIndexedGitModuleRepo() = (%+v, found=%v, amb=%v), want tf-rds", matched, found, ambiguous)
+	}
+	dupRepos := append(repos, IndexedGitModuleRepo{ScopeID: "repository:tf-rds-fork", RepoID: "tf-rds-fork", GenerationID: "gen-2", RemoteURL: "git@github.com:org/tf-rds.git"})
+	if _, found, ambiguous := MatchIndexedGitModuleRepo(repoKey, dupRepos); found || !ambiguous {
+		t.Fatalf("duplicate git repo match = (found=%v, amb=%v), want (false, true)", found, ambiguous)
+	}
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{{fixtureModuleCallsArray(
+				fixtureModuleCallRow("replica", "./replica", "modules/cluster/main.tf"),
+			)}}},
+			{rows: [][]any{{[]byte(`[
+				` + fixtureConfigParserRowAtPath("aws_rds_cluster_instance", "this", "modules/cluster/main.tf") + `,
+				` + fixtureConfigParserRowAtPath("aws_rds_cluster_instance", "ro", "modules/cluster/replica/main.tf") + `,
+				` + fixtureConfigParserRowAtPath("aws_s3_bucket", "unrelated", "modules/other/main.tf") + `
+			]`)}}},
+		},
+	}
+	loader := PostgresDriftEvidenceLoader{DB: db}
+	cfg, err := loader.LoadConfigByAddressForSubdir(context.Background(), "repository:tf-rds", "gen-rds-1", "modules/cluster")
+	if err != nil {
+		t.Fatalf("LoadConfigByAddressForSubdir() error = %v", err)
+	}
+	if cfg["aws_rds_cluster_instance.this"] == nil {
+		t.Fatalf("missing subdir root resource aws_rds_cluster_instance.this in %+v", cfg)
+	}
+	if cfg["module.replica.aws_rds_cluster_instance.ro"] == nil {
+		t.Fatalf("missing nested subdir resource module.replica.aws_rds_cluster_instance.ro in %+v", cfg)
+	}
+	if cfg["aws_s3_bucket.unrelated"] != nil {
+		t.Fatalf("unrelated sibling subdir resource leaked into result: %+v", cfg)
+	}
+}
+
+func TestNormalizeGitRepoURLStripsExplicitSSHPorts(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{"ssh://git@github.com:22/org/repo.git", "github.com/org/repo"},
+		{"git::ssh://git@git.corp.example:2222/team/tf-rds.git", "git.corp.example/team/tf-rds"},
+		{"https://git.corp.example:443/org/tf-rds.git", "git.corp.example/org/tf-rds"},
+		{"git@github.com:org/repo.git", "github.com/org/repo"},
+		{"https://git.corp.example/org/tf-rds.git", "git.corp.example/org/tf-rds"},
+	}
+	for _, tc := range cases {
+		if got := NormalizeGitRepoURL(tc.raw); got != tc.want {
+			t.Errorf("NormalizeGitRepoURL(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+	repoKey, subdir, ok := ParseGitModuleSource("git::ssh://git@github.com:22/org/tf-rds.git//modules/cluster?ref=v1.0")
+	if !ok || repoKey != "github.com/org/tf-rds" || subdir != "modules/cluster" {
+		t.Fatalf("ParseGitModuleSource(ssh port) = (%q, %q, %v), want (github.com/org/tf-rds, modules/cluster, true)", repoKey, subdir, ok)
+	}
+}
+
+func TestExtractExternalModuleCallsMarksMixedLocalAndExternalAmbiguous(t *testing.T) {
+	t.Parallel()
+
+	entries := []moduleCallEntry{
+		{name: "vpc", source: "./modules/vpc", path: "envs/dev/main.tf", uid: "mod-local-vpc", lineNumber: 3},
+		{name: "vpc", source: "terraform-aws-modules/vpc/aws", path: "envs/prod/main.tf", uid: "mod-ext-vpc", lineNumber: 3},
+	}
+	calls := extractExternalModuleCalls(context.Background(), "repo-mono", entries)
+	if len(calls) != 1 || !calls[0].Ambiguous || calls[0].ModuleAddress != "module.vpc" {
+		t.Fatalf("mixed local+external calls = %+v, want single Ambiguous=true module.vpc", calls)
+	}
+}
+
+func TestListActiveGitRepositoryScopesQueryExcludesRetiredScopes(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(listActiveGitRepositoryScopesQuery, "scope.status = 'active'") {
+		t.Fatalf("listActiveGitRepositoryScopesQuery must filter scope.status = 'active' to exclude retired scopes:\n%s", listActiveGitRepositoryScopesQuery)
+	}
+}
+
+func TestExternalModuleStateResolverUsesOverlaidConfigForSubdir(t *testing.T) {
+	t.Parallel()
+
+	// DB only returns active git repo scopes — any fallback to direct DB reads
+	// for module/resource payloads would fail because queue has only 1 response.
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{
+				{"repository:tf-rds", "tf-rds", "gen-delta-2", "https://github.com/org/tf-rds.git", "org/tf-rds"},
+			}},
+		},
+	}
+	modEntries := []moduleCallEntry{
+		{name: "replica", source: "./replica", path: "modules/cluster/main.tf", lineNumber: 1},
+	}
+	resEntries, err := DecodeConfigResourceEntries([]byte(`[
+		` + fixtureConfigParserRowAtPath("aws_rds_cluster_instance", "this", "modules/cluster/main.tf") + `,
+		` + fixtureConfigParserRowAtPath("aws_rds_cluster_instance", "ro", "modules/cluster/replica/main.tf") + `,
+		` + fixtureConfigParserRowAtPath("aws_s3_bucket", "unrelated", "modules/other/main.tf") + `
+	]`))
+	if err != nil {
+		t.Fatalf("DecodeConfigResourceEntries() error = %v", err)
+	}
+
+	overlayCalled := 0
+	resolver := &ExternalModuleStateResolver{
+		Loader: PostgresDriftEvidenceLoader{DB: db},
+		OverlaidConfig: func(_ context.Context, scopeID, generationID string) (OverlaidConfig, error) {
+			overlayCalled++
+			if scopeID != "repository:tf-rds" || generationID != "gen-delta-2" {
+				t.Fatalf("OverlaidConfig(%q, %q), want (repository:tf-rds, gen-delta-2)", scopeID, generationID)
+			}
+			return NewOverlaidConfig(nil, nil, nil).WithModuleEntries(modEntries).WithResourceEntries(resEntries), nil
+		},
+	}
+
+	extByAddr := ExternalModuleCallsByAddress([]ExternalModuleCall{{
+		ModuleAddress:  "module.rds",
+		ModuleSource:   "git::https://github.com/org/tf-rds.git//modules/cluster?ref=v2.0",
+		Classification: ExternalModuleClassificationExternalGit,
+		ModuleUID:      "mod-uid-rds",
+	}})
+
+	res, err := resolver.Resolve(context.Background(), "module.rds.module.replica.aws_rds_cluster_instance.ro[0]", extByAddr)
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if overlayCalled != 1 {
+		t.Fatalf("OverlaidConfig called %d times, want 1", overlayCalled)
+	}
+	if res.ResolvedResourceRepoID != "tf-rds" || res.ResolvedResourceAddr != "module.replica.aws_rds_cluster_instance.ro" {
+		t.Fatalf("Resolve() = %+v, want tf-rds / module.replica.aws_rds_cluster_instance.ro", res)
+	}
+	// Sibling subdir resource must NOT resolve under modules/cluster.
+	sibling, err := resolver.Resolve(context.Background(), "module.rds.aws_s3_bucket.unrelated", extByAddr)
+	if err != nil {
+		t.Fatalf("Resolve(sibling) error = %v", err)
+	}
+	if sibling.ResolvedResourceAddr != "" {
+		t.Fatalf("sibling subdir resource leaked into overlaid subdir result: %+v", sibling)
 	}
 }

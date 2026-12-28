@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
+	"github.com/eshu-hq/eshu/go/internal/correlation/drift/multicloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
@@ -374,4 +375,46 @@ func mustResolveUID(t *testing.T, provider, raw string) string {
 		t.Fatalf("ResolveProviderIdentity(%q,%q) outcome = %q, want admitted", provider, raw, resolution.Outcome)
 	}
 	return resolution.CloudResourceUID
+}
+
+func TestApplyMultiCloudStateAndConfigMarksAmbiguousExternalModuleCall(t *testing.T) {
+	t.Parallel()
+
+	row := multicloud.Row{
+		Provider:         cloudinventory.ProviderAWS,
+		CloudResourceUID: "cloud-uid-1",
+	}
+	stateRows := []multiCloudStateRow{{
+		uid:          "cloud-uid-1",
+		scopeID:      "state_snapshot:s3:hash-amb",
+		generationID: "state-gen-1",
+		resource:     &cloudruntime.ResourceRow{Address: "module.dup_mod.aws_s3_bucket.x"},
+	}}
+	configByStateScope := map[string]awsRuntimeConfigRows{
+		"state_snapshot:s3:hash-amb": {
+			byAddress: map[string]*cloudruntime.ResourceRow{
+				"module.dup_mod.aws_s3_bucket.x": {
+					Address: "module.dup_mod",
+					ModuleBacking: &cloudruntime.ModuleBacking{
+						ModuleAddress: "module.dup_mod",
+						Ambiguous:     true,
+					},
+				},
+			},
+		},
+	}
+
+	applyMultiCloudStateAndConfig(&row, stateRows, configByStateScope)
+	if row.FindingKind != cloudruntime.FindingKindAmbiguousCloudResource {
+		t.Fatalf("FindingKind = %q, want %q", row.FindingKind, cloudruntime.FindingKindAmbiguousCloudResource)
+	}
+	if row.ManagementStatus != cloudruntime.ManagementStatusAmbiguous {
+		t.Fatalf("ManagementStatus = %q, want %q", row.ManagementStatus, cloudruntime.ManagementStatusAmbiguous)
+	}
+	if !stringSliceContains(row.MissingEvidence, "single_terraform_module_declaration") {
+		t.Fatalf("MissingEvidence = %#v, want single_terraform_module_declaration", row.MissingEvidence)
+	}
+	if !stringSliceContains(row.WarningFlags, "ambiguous_terraform_module_call") {
+		t.Fatalf("WarningFlags = %#v, want ambiguous_terraform_module_call", row.WarningFlags)
+	}
 }

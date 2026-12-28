@@ -61,7 +61,7 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// CloudSecurityFinding finding_type + cve_id indexes are additive: no
 			// existing write identity changes, so the pre-#12417 Neo4j tip (#12231)
 			// is the single compatible predecessor.
-			compatible: []string{graphSchemaNeo4jPreScopeRetirementIndexesFingerprint},
+			compatible: []string{graphSchemaNeo4jPreTerraformModuleRepoNameIndexFingerprint},
 		},
 	}
 

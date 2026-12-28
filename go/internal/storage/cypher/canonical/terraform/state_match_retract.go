@@ -44,10 +44,11 @@ import (
 // for why "this generation upserted the node" is not the same fact as "we
 // know its correct owner this cycle," and why conflating the two wiped a
 // still-valid edge on an ordinary transient resolver error.
-const TerraformStateMatchesConfigEdgeRetractCypher = `MATCH (s:TerraformStateResource)<-[e:MATCHES_STATE]-(:TerraformResource)
+const TerraformStateMatchesConfigEdgeRetractCypher = `MATCH (s:TerraformStateResource)<-[e:MATCHES_STATE]-(c)
 WHERE s.scope_id = $scope_id
   AND s.generation_id = $generation_id
   AND s.uid IN $uids
+  AND (c:TerraformResource OR c:TerraformModule)
   AND e.evidence_source = 'projector/tfstate'
   AND e.generation_id <> $generation_id
 DELETE e`

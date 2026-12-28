@@ -50,6 +50,38 @@ func ResourceAddressKey(address string) (string, bool) {
 	return stripped, true
 }
 
+// ParseModuleChainAndResource splits a Terraform resource address into its
+// unindexed module call chain (outermost to innermost) and its normalized
+// trailing resource address (e.g. "aws_rds_cluster_instance.this" or
+// "data.aws_ami.ubuntu"). Returns ok=false for malformed addresses.
+func ParseModuleChainAndResource(address string) (moduleNames []string, resourceAddr string, ok bool) {
+	remaining := strings.TrimSpace(address)
+	if remaining == "" {
+		return nil, "", false
+	}
+	for {
+		rest, hasPrefix := strings.CutPrefix(remaining, "module.")
+		if !hasPrefix {
+			break
+		}
+		seg, after, splitOK := splitModuleNameSegment(rest)
+		if !splitOK {
+			return nil, "", false
+		}
+		unindexed, stripOK := StripTrailingIndexSuffix(seg)
+		if !stripOK || unindexed == "" || strings.ContainsAny(unindexed, `[]".`) {
+			return nil, "", false
+		}
+		moduleNames = append(moduleNames, unindexed)
+		remaining = after
+	}
+	resourceAddr, ok = ResourceAddressKey(remaining)
+	if !ok || resourceAddr == "" {
+		return nil, "", false
+	}
+	return moduleNames, resourceAddr, true
+}
+
 // StripTrailingIndexSuffix removes a well-formed trailing "[INDEX]" bracket
 // group from address — e.g. "[index:<N>]", "[key:<hash>]", `["key"]`, or
 // "[0]" — while tracking bracket depth and double-quote state so a literal "["
@@ -95,6 +127,11 @@ func StripTrailingIndexSuffix(address string) (string, bool) {
 }
 
 func skipModuleNameSegment(rest string) (string, bool) {
+	_, after, ok := splitModuleNameSegment(rest)
+	return after, ok
+}
+
+func splitModuleNameSegment(rest string) (segment string, after string, ok bool) {
 	depth := 0
 	inQuotes := false
 	for i := 0; i < len(rest); i++ {
@@ -104,22 +141,22 @@ func skipModuleNameSegment(rest string) (string, bool) {
 		case inQuotes:
 		case c == '[':
 			if depth == 0 && i == 0 {
-				return "", false
+				return "", "", false
 			}
 			depth++
 		case c == ']':
 			depth--
 			if depth < 0 {
-				return "", false
+				return "", "", false
 			}
 		case c == '.' && depth == 0:
 			if i == 0 {
-				return "", false
+				return "", "", false
 			}
-			return rest[i+1:], true
+			return rest[:i], rest[i+1:], true
 		}
 	}
-	return "", false
+	return "", "", false
 }
 
 func hasResourceTypeNameShape(remaining string) bool {

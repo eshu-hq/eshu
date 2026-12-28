@@ -120,6 +120,18 @@ type TerraformStateResourceRow struct {
 	// ConfigMatchAmbiguous (count > 1 or resolver failure) so callers still fail
 	// closed and emit zero MATCHES_STATE edges whenever candidate count != 1.
 	ConfigMatchNoCandidate bool
+	// ConfigMatchTargetKind identifies the resolved MATCHES_STATE source node
+	// label when matched through an external module ("TerraformResource" for an
+	// indexed cross-repo module resource, or "TerraformModule" for the owning
+	// stack's module declaration). Empty for standard same-repo resource matches.
+	ConfigMatchTargetKind string
+	// ConfigMatchTargetUID is the unique node uid of the resolved external
+	// module TerraformResource or TerraformModule target.
+	ConfigMatchTargetUID string
+	// ConfigMatchResolutionMethod overrides the default exact_address /
+	// resolved_module_address value stamped on MATCHES_STATE when set by
+	// external module resolution.
+	ConfigMatchResolutionMethod string
 }
 
 // TerraformStateModuleRow carries one Terraform module observed in state.

@@ -312,6 +312,11 @@ var schemaPerformanceIndexes = []string{
 	// These indexes make that predicate a seek over a handful of nodes instead
 	// of a scan of the whole label.
 	"CREATE INDEX tf_module_evidence_source IF NOT EXISTS FOR (m:TerraformModule) ON (m.evidence_source)",
+	// Backs external-module MATCHES_STATE declaration lookups (#13457):
+	// `MATCH (m:TerraformModule {repo_id: row.owning_repo_id, name: row.module_name})`
+	// seeks directly on (repo_id, name) instead of scanning all TerraformModule
+	// nodes.
+	"CREATE INDEX tf_module_repo_name IF NOT EXISTS FOR (m:TerraformModule) ON (m.repo_id, m.name)",
 	"CREATE INDEX tf_output_evidence_source IF NOT EXISTS FOR (o:TerraformOutput) ON (o.evidence_source)",
 	// Backs the #5443 MATCHES_STATE edge write: the graph writer anchors on
 	// `{repo_id, name}` where name is the config-declared bare address (e.g.

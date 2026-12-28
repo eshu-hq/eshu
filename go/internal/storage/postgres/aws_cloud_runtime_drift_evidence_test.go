@@ -12,8 +12,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
+	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 type stubAWSRuntimeDriftConfigResolver struct {
@@ -439,4 +441,325 @@ func stringSliceContains(values []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestPostgresAWSCloudRuntimeDriftEvidenceLoaderResolvesExternalRegistryModuleAndPreservesMissingModule(t *testing.T) {
+	t.Parallel()
+
+	const (
+		awsScopeID    = "aws:123456789012:us-east-1:rds"
+		awsGeneration = "aws-gen-ext-1"
+		stateScopeID  = "state_snapshot:s3:hash-ext"
+		stateGen      = "state-gen-ext-1"
+		configScopeID = "repository:stack-infra"
+		configGen     = "config-gen-ext-1"
+	)
+	registryARN := "arn:aws:rds:us-east-1:123456789012:db:cluster-inst-0"
+	deletedModARN := "arn:aws:s3:::orphaned-module-bucket"
+	localDeletedARN := "arn:aws:s3:::local-deleted-bucket"
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{
+				{registryARN, []byte(`{"arn":"` + registryARN + `","resource_id":"cluster-inst-0","resource_type":"aws_rds_cluster_instance"}`)},
+				{deletedModARN, []byte(`{"arn":"` + deletedModARN + `","resource_id":"orphaned-module-bucket","resource_type":"aws_s3_bucket"}`)},
+				{localDeletedARN, []byte(`{"arn":"` + localDeletedARN + `","resource_id":"local-deleted-bucket","resource_type":"aws_s3_bucket"}`)},
+			}},
+			{rows: [][]any{
+				{stateScopeID, stateGen, "module.db_cluster.aws_rds_cluster_instance.this[0]", fixtureAWSRuntimeStatePayload(
+					"module.db_cluster.aws_rds_cluster_instance.this[0]", "aws_rds_cluster_instance", registryARN,
+				)},
+				{stateScopeID, stateGen, "module.deleted_mod.aws_s3_bucket.x", fixtureAWSRuntimeStatePayload(
+					"module.deleted_mod.aws_s3_bucket.x", "aws_s3_bucket", deletedModARN,
+				)},
+				{stateScopeID, stateGen, "module.local_mod.aws_s3_bucket.deleted", fixtureAWSRuntimeStatePayload(
+					"module.local_mod.aws_s3_bucket.deleted", "aws_s3_bucket", localDeletedARN,
+				)},
+			}},
+			// Module calls declared in owning stack repo.
+			{rows: [][]any{{[]byte(`[
+				{"name":"db_cluster","source":"registry.example/org/rds-cluster/aws","path":"main.tf","uid":"mod-uid-db-cluster","line_number":10},
+				{"name":"local_mod","source":"./modules/local","path":"main.tf","uid":"mod-uid-local","line_number":20}
+			]`)}}},
+			// Config-side terraform_resources rows: neither the opaque registry resource
+			// nor the deleted local-module resource is declared as a local terraform_resource.
+			{rows: [][]any{}},
+		},
+	}
+	resolver := &stubAWSRuntimeDriftConfigResolver{
+		anchors: map[string]tfstatebackend.CommitAnchor{
+			"s3:hash-ext": {
+				RepoID:      "stack-infra",
+				ScopeID:     configScopeID,
+				CommitID:    configGen,
+				BackendKind: "s3",
+				LocatorHash: "hash-ext",
+			},
+		},
+	}
+	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+		DB:             db,
+		ConfigResolver: resolver,
+	}
+
+	rows, err := loader.LoadAWSCloudRuntimeDriftEvidence(context.Background(), awsScopeID, awsGeneration)
+	if err != nil {
+		t.Fatalf("LoadAWSCloudRuntimeDriftEvidence() error = %v, want nil", err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("len(rows) = %d, want 3", len(rows))
+	}
+	byARN := map[string]cloudruntime.AddressedRow{}
+	for _, r := range rows {
+		byARN[r.ARN] = r
+	}
+
+	regRow := byARN[registryARN]
+	if regRow.Config == nil {
+		t.Fatalf("external registry module row Config = nil, want resolved module backing")
+	}
+	if kind := cloudruntime.Classify(regRow.Cloud, regRow.State, regRow.Config); kind != "" {
+		t.Fatalf("external registry module Classify() = %q, want empty (not unmanaged_cloud_resource)", kind)
+	}
+
+	deletedRow := byARN[deletedModARN]
+	if deletedRow.Config != nil {
+		t.Fatalf("removed module call row Config = %#v, want nil", deletedRow.Config)
+	}
+	if kind := cloudruntime.Classify(deletedRow.Cloud, deletedRow.State, deletedRow.Config); kind != cloudruntime.FindingKindUnmanagedCloudResource {
+		t.Fatalf("removed module call Classify() = %q, want %q", kind, cloudruntime.FindingKindUnmanagedCloudResource)
+	}
+
+	localDelRow := byARN[localDeletedARN]
+	if localDelRow.Config != nil {
+		t.Fatalf("deleted local-module resource row Config = %#v, want nil", localDelRow.Config)
+	}
+	if kind := cloudruntime.Classify(localDelRow.Cloud, localDelRow.State, localDelRow.Config); kind != cloudruntime.FindingKindUnmanagedCloudResource {
+		t.Fatalf("deleted local-module resource Classify() = %q, want %q", kind, cloudruntime.FindingKindUnmanagedCloudResource)
+	}
+}
+
+func TestPostgresAWSCloudRuntimeDriftEvidenceLoaderResolvesCrossRepoGitModuleAndAmbiguity(t *testing.T) {
+	t.Parallel()
+
+	const (
+		awsScopeID    = "aws:123456789012:us-east-1:rds"
+		awsGeneration = "aws-gen-git-1"
+		stateScopeID  = "state_snapshot:s3:hash-git"
+		stateGen      = "state-gen-git-1"
+		configScopeID = "repository:stack-infra"
+		configGen     = "config-gen-git-1"
+	)
+	indexedGitARN := "arn:aws:rds:us-east-1:123456789012:db:git-indexed-0"
+	unindexedGitARN := "arn:aws:s3:::git-unindexed-bucket"
+	ambiguousModARN := "arn:aws:s3:::ambiguous-module-bucket"
+	orphanARN := "arn:aws:s3:::truly-orphaned-bucket"
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			// 1. AWS runtime resources
+			{rows: [][]any{
+				{indexedGitARN, []byte(`{"arn":"` + indexedGitARN + `","resource_id":"git-indexed-0","resource_type":"aws_rds_cluster_instance"}`)},
+				{unindexedGitARN, []byte(`{"arn":"` + unindexedGitARN + `","resource_id":"git-unindexed-bucket","resource_type":"aws_s3_bucket"}`)},
+				{ambiguousModARN, []byte(`{"arn":"` + ambiguousModARN + `","resource_id":"ambiguous-module-bucket","resource_type":"aws_s3_bucket"}`)},
+				{orphanARN, []byte(`{"arn":"` + orphanARN + `","resource_id":"truly-orphaned-bucket","resource_type":"aws_s3_bucket"}`)},
+			}},
+			// 2. Active terraform state resources
+			{rows: [][]any{
+				{stateScopeID, stateGen, "module.rds.aws_rds_cluster_instance.this[0]", fixtureAWSRuntimeStatePayload(
+					"module.rds.aws_rds_cluster_instance.this[0]", "aws_rds_cluster_instance", indexedGitARN,
+				)},
+				{stateScopeID, stateGen, "module.unindexed_git.aws_s3_bucket.logs", fixtureAWSRuntimeStatePayload(
+					"module.unindexed_git.aws_s3_bucket.logs", "aws_s3_bucket", unindexedGitARN,
+				)},
+				{stateScopeID, stateGen, "module.dup_mod.aws_s3_bucket.x", fixtureAWSRuntimeStatePayload(
+					"module.dup_mod.aws_s3_bucket.x", "aws_s3_bucket", ambiguousModARN,
+				)},
+			}},
+			// 3. Owning repo terraform_modules
+			{rows: [][]any{{[]byte(`[
+				{"name":"rds","source":"git::https://github.com/org/tf-rds.git//modules/cluster?ref=v1.0","path":"main.tf","uid":"mod-uid-rds","line_number":10},
+				{"name":"unindexed_git","source":"git::https://github.com/org/not-indexed.git","path":"main.tf","uid":"mod-uid-unindexed","line_number":20},
+				{"name":"dup_mod","source":"registry.example/org/mod-a/aws","path":"a/main.tf","uid":"mod-uid-dup-a","line_number":5},
+				{"name":"dup_mod","source":"registry.example/org/mod-b/aws","path":"b/main.tf","uid":"mod-uid-dup-b","line_number":5}
+			]`)}}},
+			// 4. Owning repo terraform_resources (none for external modules)
+			{rows: [][]any{}},
+			// 5. Active git repository scopes (loaded lazily once for external_git calls)
+			{rows: [][]any{
+				{"repository:tf-rds", "tf-rds", "gen-rds-1", "https://github.com/org/tf-rds.git", "org/tf-rds"},
+			}},
+			// 6. Indexed module repo terraform_modules
+			{rows: [][]any{}},
+			// 7. Indexed module repo terraform_resources under modules/cluster
+			{rows: [][]any{{[]byte(`[
+				{"name":"aws_rds_cluster_instance.this","resource_type":"aws_rds_cluster_instance","resource_name":"this","path":"modules/cluster/main.tf","lang":"hcl","line_number":1}
+			]`)}}},
+		},
+	}
+	resolver := &stubAWSRuntimeDriftConfigResolver{
+		anchors: map[string]tfstatebackend.CommitAnchor{
+			"s3:hash-git": {
+				RepoID:      "stack-infra",
+				ScopeID:     configScopeID,
+				CommitID:    configGen,
+				BackendKind: "s3",
+				LocatorHash: "hash-git",
+			},
+		},
+	}
+	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: db, ConfigResolver: resolver}
+
+	rows, err := loader.LoadAWSCloudRuntimeDriftEvidence(context.Background(), awsScopeID, awsGeneration)
+	if err != nil {
+		t.Fatalf("LoadAWSCloudRuntimeDriftEvidence() error = %v", err)
+	}
+	byARN := map[string]cloudruntime.AddressedRow{}
+	for _, r := range rows {
+		byARN[r.ARN] = r
+	}
+
+	gitIndexed := byARN[indexedGitARN]
+	if gitIndexed.Config == nil || gitIndexed.Config.ModuleBacking == nil {
+		t.Fatalf("indexed git module row Config = %#v, want cross-repo ModuleBacking", gitIndexed.Config)
+	}
+	if gitIndexed.Config.ScopeID != "repository:tf-rds" || gitIndexed.Config.ModuleBacking.ResolvedResourceRepoID != "tf-rds" {
+		t.Fatalf("indexed git module Config = %#v, want ScopeID=repository:tf-rds ResolvedResourceRepoID=tf-rds", gitIndexed.Config)
+	}
+	if kind := cloudruntime.Classify(gitIndexed.Cloud, gitIndexed.State, gitIndexed.Config); kind != "" {
+		t.Fatalf("indexed git module Classify() = %q, want empty", kind)
+	}
+
+	gitFallback := byARN[unindexedGitARN]
+	if gitFallback.Config == nil || gitFallback.Config.ModuleBacking == nil {
+		t.Fatalf("unindexed git module fallback Config = %#v, want owning TerraformModule backing", gitFallback.Config)
+	}
+	if gitFallback.Config.ScopeID != configScopeID || gitFallback.Config.Address != "module.unindexed_git" || gitFallback.Config.ModuleBacking.ResolvedResourceRepoID != "" {
+		t.Fatalf("unindexed git fallback Config = %#v, want owning module declaration fallback", gitFallback.Config)
+	}
+	if kind := cloudruntime.Classify(gitFallback.Cloud, gitFallback.State, gitFallback.Config); kind != "" {
+		t.Fatalf("unindexed git module Classify() = %q, want empty", kind)
+	}
+
+	ambRow := byARN[ambiguousModARN]
+	if ambRow.FindingKind != cloudruntime.FindingKindAmbiguousCloudResource {
+		t.Fatalf("ambiguous module FindingKind = %q, want %q", ambRow.FindingKind, cloudruntime.FindingKindAmbiguousCloudResource)
+	}
+	if !stringSliceContains(ambRow.WarningFlags, "ambiguous_terraform_module_call") {
+		t.Fatalf("ambiguous module WarningFlags = %#v, want ambiguous_terraform_module_call", ambRow.WarningFlags)
+	}
+
+	orphanRow := byARN[orphanARN]
+	if kind := cloudruntime.Classify(orphanRow.Cloud, orphanRow.State, orphanRow.Config); kind != cloudruntime.FindingKindOrphanedCloudResource {
+		t.Fatalf("orphan row Classify() = %q, want %q", kind, cloudruntime.FindingKindOrphanedCloudResource)
+	}
+}
+
+func TestPostgresAWSCloudRuntimeDriftEvidenceLoaderHandlesSecondaryModuleGenerationMismatch(t *testing.T) {
+	t.Parallel()
+
+	const (
+		awsScopeID    = "aws:123456789012:us-east-1:rds"
+		awsGeneration = "aws-gen-sec-1"
+		stateScopeID  = "state_snapshot:s3:hash-sec"
+		stateGen      = "state-gen-sec-1"
+		configScopeID = "repository:stack-infra"
+		configGen     = "config-gen-sec-1"
+	)
+	arn1 := "arn:aws:rds:us-east-1:123456789012:db:reanchor-ok"
+	arn2 := "arn:aws:rds:us-east-1:123456789012:db:persistent-mismatch"
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			// 1. AWS runtime resources
+			{rows: [][]any{
+				{arn1, []byte(`{"arn":"` + arn1 + `","resource_id":"reanchor-ok","resource_type":"aws_rds_cluster_instance"}`)},
+				{arn2, []byte(`{"arn":"` + arn2 + `","resource_id":"persistent-mismatch","resource_type":"aws_rds_cluster_instance"}`)},
+			}},
+			// 2. Active terraform state resources
+			{rows: [][]any{
+				{stateScopeID, stateGen, "module.rds_ok.aws_rds_cluster_instance.this[0]", fixtureAWSRuntimeStatePayload(
+					"module.rds_ok.aws_rds_cluster_instance.this[0]", "aws_rds_cluster_instance", arn1,
+				)},
+				{stateScopeID, stateGen, "module.rds_racy.aws_rds_cluster_instance.this[0]", fixtureAWSRuntimeStatePayload(
+					"module.rds_racy.aws_rds_cluster_instance.this[0]", "aws_rds_cluster_instance", arn2,
+				)},
+			}},
+			// 3. Active git repository scopes
+			{rows: [][]any{
+				{"repository:tf-rds-ok", "tf-rds-ok", "gen-ok-stale", "https://github.com/org/tf-rds-ok.git", "org/tf-rds-ok"},
+				{"repository:tf-rds-racy", "tf-rds-racy", "gen-racy-1", "https://github.com/org/tf-rds-racy.git", "org/tf-rds-racy"},
+			}},
+		},
+	}
+
+	stackModules, err := tfstate.ModuleEntriesFromPayloads([][]byte{[]byte(`[
+		{"name":"rds_ok","source":"git::https://github.com/org/tf-rds-ok.git","path":"main.tf","uid":"mod-uid-ok","line_number":10},
+		{"name":"rds_racy","source":"git::https://github.com/org/tf-rds-racy.git","path":"main.tf","uid":"mod-uid-racy","line_number":20}
+	]`)})
+	if err != nil {
+		t.Fatalf("ModuleEntriesFromPayloads() error = %v", err)
+	}
+
+	overlaid := func(_ context.Context, scopeID, generationID string) (tfstate.OverlaidConfig, error) {
+		switch scopeID {
+		case configScopeID:
+			return tfstate.NewOverlaidConfig(map[string]*tfconfigstate.ResourceRow{}, nil, nil).WithModuleEntries(stackModules), nil
+		case "repository:tf-rds-ok":
+			if generationID == "gen-ok-stale" {
+				return tfstate.OverlaidConfig{}, &DriftConfigGenerationMismatchError{
+					ScopeID:          scopeID,
+					AnchorGeneration: generationID,
+					ActiveGeneration: "gen-ok-live",
+				}
+			}
+			return tfstate.NewOverlaidConfig(map[string]*tfconfigstate.ResourceRow{
+				"aws_rds_cluster_instance.this": {
+					Address:      "aws_rds_cluster_instance.this",
+					ResourceType: "aws_rds_cluster_instance",
+				},
+			}, nil, nil), nil
+		case "repository:tf-rds-racy":
+			return tfstate.OverlaidConfig{}, &DriftConfigGenerationMismatchError{
+				ScopeID:          scopeID,
+				AnchorGeneration: generationID,
+				ActiveGeneration: "gen-racy-moving",
+			}
+		default:
+			t.Fatalf("unexpected OverlaidConfig scope %q", scopeID)
+			return tfstate.OverlaidConfig{}, nil
+		}
+	}
+
+	resolver := &stubAWSRuntimeDriftConfigResolver{
+		anchors: map[string]tfstatebackend.CommitAnchor{
+			"s3:hash-sec": {
+				RepoID:      "stack-infra",
+				ScopeID:     configScopeID,
+				CommitID:    configGen,
+				BackendKind: "s3",
+				LocatorHash: "hash-sec",
+			},
+		},
+	}
+
+	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+		DB:             db,
+		ConfigResolver: resolver,
+		OverlaidConfig: overlaid,
+	}
+	rows, err := loader.LoadAWSCloudRuntimeDriftEvidence(context.Background(), awsScopeID, awsGeneration)
+	if err != nil {
+		t.Fatalf("LoadAWSCloudRuntimeDriftEvidence() error = %v, want nil (secondary module generation mismatch must not fail primary stack)", err)
+	}
+	byARN := map[string]cloudruntime.AddressedRow{}
+	for _, r := range rows {
+		byARN[r.ARN] = r
+	}
+	if got := byARN[arn1].Config; got == nil || got.ModuleBacking == nil || got.ModuleBacking.ResolvedResourceRepoID != "tf-rds-ok" {
+		t.Fatalf("arn1 Config = %#v, want re-anchored cross-repo resource from tf-rds-ok", got)
+	}
+	if got := byARN[arn2].Config; got == nil || got.ModuleBacking == nil || got.Address != "module.rds_racy" || got.ModuleBacking.ResolvedResourceRepoID != "" {
+		t.Fatalf("arn2 Config = %#v, want clean fallback to owning module declaration module.rds_racy", got)
+	}
 }
