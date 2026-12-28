@@ -77,8 +77,8 @@ github.com/eshu-hq/eshu-sdk/factschema v0.2.0 h1:m18aC8Gsw7bCR8mlnTcSH8yTBx4WtJZ
 github.com/eshu-hq/eshu-sdk/factschema v0.2.0/go.mod h1:4c9IutOBr9AEZWeBx8AJejafz80Cq2vTf2KfIJ7pr/Y=
 github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0 h1:QgvfGGxwN+GuuELwQbbZRr2GvQVGSwq02fVW9xq5H0w=
 github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0/go.mod h1:iTzK5HYLYj2ysVJoR2mJWhrfuhd+QiRHMyTu2R5ZdLM=
-github.com/eshu-hq/eshu-sdk/runtimecontract v0.3.0 h1:Hzoz4/DOA8XoLOxA58HbNK1AqZTUbTggtB3ouIzwkM4=
-github.com/eshu-hq/eshu-sdk/runtimecontract v0.3.0/go.mod h1:Yxfq6VhFpXQS4LV/65cBQUknud/3QZDcGKgMRkwSoVE=
+github.com/eshu-hq/eshu-sdk/runtimecontract v0.3.1 h1:BoTiqd21DAHijbabSVp1RgX6mzbPJpehIKX5unutuFQ=
+github.com/eshu-hq/eshu-sdk/runtimecontract v0.3.1/go.mod h1:Yxfq6VhFpXQS4LV/65cBQUknud/3QZDcGKgMRkwSoVE=
 github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0 h1:FJX9zhGsmum+UCWlJCmEbPRH0vQdlGJMFIL9NcCTb1s=
 github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0/go.mod h1:aPODda5VMuaUZt+FPQU0MphBpbIzATLcf0KHnYcHaq0=
 github.com/eshu-hq/eshu-sdk/wirecontract v0.3.0 h1:hgkVGRw3F0xsgAhP5Gdz2nYapKU2cKZs+1h6ar52wSg=
