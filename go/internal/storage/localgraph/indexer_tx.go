@@ -7,9 +7,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"path"
+	"path/filepath"
 	"sort"
+	"strings"
 )
 
 type incrementalTxResult struct {
@@ -182,31 +187,38 @@ func insertParsedFilesTx(
 		return nil
 	}
 
-	fileStmt, nodeStmt, refStmt, err := prepareInsertStmts(ctx, tx)
+	fileStmt, nodeStmt, refStmt, rootStmt, err := prepareInsertStmts(ctx, tx)
 	if err != nil {
 		return err
 	}
 	defer func() {
+		_ = rootStmt.Close()
 		_ = refStmt.Close()
 		_ = nodeStmt.Close()
 		_ = fileStmt.Close()
 	}()
 
+	var worktreeRoot string
+	err = tx.QueryRowContext(ctx, `SELECT worktree_root FROM worktrees WHERE worktree_id = ?`, worktreeID).Scan(&worktreeRoot)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("load worktree root: %w", err)
+	}
+
 	for _, f := range parsed {
-		if insErr := insertOneParsedFile(ctx, fileStmt, nodeStmt, refStmt, worktreeID, indexedAt, f); insErr != nil {
+		if insErr := insertOneParsedFile(ctx, fileStmt, nodeStmt, refStmt, rootStmt, worktreeID, worktreeRoot, indexedAt, f); insErr != nil {
 			return insErr
 		}
 	}
 	return nil
 }
 
-func prepareInsertStmts(ctx context.Context, tx *sql.Tx) (fileStmt, nodeStmt, refStmt *sql.Stmt, err error) {
+func prepareInsertStmts(ctx context.Context, tx *sql.Tx) (fileStmt, nodeStmt, refStmt, rootStmt *sql.Stmt, err error) {
 	fileStmt, err = tx.PrepareContext(ctx, `
 		INSERT INTO files(worktree_id, path, content_hash, language, extractor, line_count, size_bytes, mtime_ns, indexed_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("prepare insert file: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("prepare insert file: %w", err)
 	}
 	nodeStmt, err = tx.PrepareContext(ctx, `
 		INSERT INTO nodes(
@@ -216,7 +228,7 @@ func prepareInsertStmts(ctx context.Context, tx *sql.Tx) (fileStmt, nodeStmt, re
 	`)
 	if err != nil {
 		_ = fileStmt.Close()
-		return nil, nil, nil, fmt.Errorf("prepare insert node: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("prepare insert node: %w", err)
 	}
 	refStmt, err = tx.PrepareContext(ctx, `
 		INSERT OR IGNORE INTO raw_refs(
@@ -226,15 +238,40 @@ func prepareInsertStmts(ctx context.Context, tx *sql.Tx) (fileStmt, nodeStmt, re
 	if err != nil {
 		_ = nodeStmt.Close()
 		_ = fileStmt.Close()
-		return nil, nil, nil, fmt.Errorf("prepare insert raw_ref: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("prepare insert raw_ref: %w", err)
 	}
-	return fileStmt, nodeStmt, refStmt, nil
+	rootStmt, err = tx.PrepareContext(ctx, `
+		INSERT OR IGNORE INTO symbol_roots(
+			worktree_id, uid, path, root_category, root_kind, framework, detail
+		) VALUES (?, ?, ?, 'language_entrypoints', 'go.main_function', '', 'func main()')
+	`)
+	if err != nil {
+		_ = refStmt.Close()
+		_ = nodeStmt.Close()
+		_ = fileStmt.Close()
+		return nil, nil, nil, nil, fmt.Errorf("prepare insert go main root: %w", err)
+	}
+	return fileStmt, nodeStmt, refStmt, rootStmt, nil
+}
+
+func isZeroArgMainSignature(sig string) bool {
+	norm := strings.Join(strings.Fields(sig), " ")
+	norm = strings.ReplaceAll(norm, "( )", "()")
+	return norm == "func main()" || strings.HasSuffix(norm, " func main()")
+}
+
+func isGoPackageMainFile(worktreeRoot, relPath string) bool {
+	if worktreeRoot == "" || relPath == "" {
+		return false
+	}
+	parsed, err := parser.ParseFile(token.NewFileSet(), filepath.Join(worktreeRoot, filepath.FromSlash(relPath)), nil, parser.PackageClauseOnly)
+	return err == nil && parsed != nil && parsed.Name != nil && parsed.Name.Name == "main"
 }
 
 func insertOneParsedFile(
 	ctx context.Context,
-	fileStmt, nodeStmt, refStmt *sql.Stmt,
-	worktreeID, indexedAt string,
+	fileStmt, nodeStmt, refStmt, rootStmt *sql.Stmt,
+	worktreeID, worktreeRoot, indexedAt string,
 	f extractedFile,
 ) error {
 	if _, err := fileStmt.ExecContext(
@@ -244,6 +281,7 @@ func insertOneParsedFile(
 	); err != nil {
 		return fmt.Errorf("insert file %q: %w", f.Path, err)
 	}
+	isNonTestGoFile := f.Language == "go" && !strings.HasSuffix(f.Path, "_test.go")
 	for _, n := range f.Nodes {
 		if _, err := nodeStmt.ExecContext(
 			ctx,
@@ -252,6 +290,11 @@ func insertOneParsedFile(
 			n.Signature, n.Receiver, n.ModulePath, f.ContentHash,
 		); err != nil {
 			return fmt.Errorf("insert node %q: %w", n.UID, err)
+		}
+		if isNonTestGoFile && !n.IsTest && n.Kind == "function" && n.Name == "main" && n.Receiver == "" && isZeroArgMainSignature(n.Signature) && isGoPackageMainFile(worktreeRoot, f.Path) {
+			if _, err := rootStmt.ExecContext(ctx, worktreeID, n.UID, n.Path); err != nil {
+				return fmt.Errorf("insert go main root %q: %w", n.UID, err)
+			}
 		}
 	}
 	for _, r := range f.RawRefs {
