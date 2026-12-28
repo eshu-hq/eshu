@@ -19,7 +19,7 @@ func TestIsDocsSetPath(t *testing.T) {
 		"go/cmd/collector-git/README.md",
 		"README.md",
 		"CHANGELOG.md",
-		"apps/console/README.md",
+		"scripts/README.md",
 		".github/workflows/notes.md",
 		"docs/public/reference/code-coverage-shield.json",
 		"package.json",
