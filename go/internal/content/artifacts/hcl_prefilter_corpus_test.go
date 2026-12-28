@@ -23,7 +23,7 @@ func extractHCLConfigAssetRowsShipped(repoName string, files []File) []map[strin
 			rows = appendConfigArtifactRow(rows, seen, CleanRelativePath(file.RelativePath), repoName, file.RelativePath, "terraform_var_file")
 			continue
 		}
-		if lowerBase != "terragrunt.hcl" && !strings.HasSuffix(lowerBase, ".tf") && !strings.HasSuffix(lowerBase, ".hcl") {
+		if classifyHCLConfigFile(file.RelativePath) != hclConfigSourceFile {
 			continue
 		}
 		localConfigAssignments := extractLocalConfigAssignments(file.RelativePath, file.Content)

@@ -308,6 +308,9 @@ func TestHCLPrefilterAgreesWithTheNeededContentSelector(t *testing.T) {
 		{"data/settings.json", hclConfigNone},
 		{"docs/main.tf.md", hclConfigNone},
 		{"modules/app/main.tf", hclConfigSourceFile},
+		{"modules/app/main.tofu", hclConfigSourceFile},
+		{"modules/app/main.tf.json", hclConfigSourceFile},
+		{"modules/app/main.tofu.json", hclConfigSourceFile},
 		{"stacks/prod/terragrunt.hcl", hclConfigSourceFile},
 		{"stacks/.terraform.lock.hcl", hclConfigSourceFile},
 	}
