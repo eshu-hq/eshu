@@ -220,6 +220,15 @@ func (c OverlaidConfig) ConfigByAddress() map[string]*tfconfigstate.ResourceRow 
 	return c.byAddress
 }
 
+// ExternalModuleCalls extracts preserved non-local module call metadata from
+// the overlay-merged module entries when present.
+func (c OverlaidConfig) ExternalModuleCalls(ctx context.Context, owningRepoID string) ([]ExternalModuleCall, error) {
+	if !c.hasModules || len(c.moduleEntries) == 0 {
+		return nil, nil
+	}
+	return extractExternalModuleCalls(ctx, owningRepoID, c.moduleEntries)
+}
+
 // NewOverlaidConfig bundles overlay-merged config with its prefix maps.
 // Callers pass prefix values obtained opaquely from
 // ModulePrefixMapFromPayloads without naming their types.

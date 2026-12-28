@@ -3,8 +3,9 @@
 ## Purpose
 
 This package builds Terraform state graph rows and statement-free write parts,
-including broadened `MATCHES_STATE` resolution (`exact_address` and
-`resolved_module_address`, failing closed when candidate count != 1),
+including broadened `MATCHES_STATE` resolution (`exact_address`,
+`resolved_module_address`, `external_module_resource`, and
+`external_module_declaration`, failing closed when candidate count != 1),
 `TRACKS_STATE` (`(:TerraformBackend)-[:TRACKS_STATE]->(:TerraformStateResource)`)
 projection and scoped retraction, and Terraform resource attribute promotion.
 
@@ -19,9 +20,14 @@ wrapping, the writer API, and canonical phase dispatch.
 - `BuildTerraformStateStatements` — build the ordered parts for one materialization
 - `Part` — statement-free Cypher plus parameters and execution flags
 - `TerraformStateOwnershipResolver`, `TerraformStateBackendOwnershipResolver`,
-  and `TerraformStateConfigMatchResolver` — resolver ports (`ResolveTerraformStateOwnership`
+  `TerraformStateConfigMatchResolver`, and
+  `TerraformStateExternalModuleMatchResolver` — resolver ports (`ResolveTerraformStateOwnership`
   resolves `(BackendKind, ScopeLocatorHash)` with fallback to `LocatorHash` and populates
-  `OwningBackendUID` when the resolver implements `TerraformStateBackendOwnershipResolver`).
+  `OwningBackendUID` when the resolver implements `TerraformStateBackendOwnershipResolver`;
+  `ResolveTerraformStateConfigMatchAmbiguity` additionally resolves external-module state
+  resources to either a unique cross-repo `TerraformResource` or the owning stack's
+  external `TerraformModule` declaration when the resolver implements
+  `TerraformStateExternalModuleMatchResolver`).
 - `ResolveTerraformStateMatchTarget` — normalizes state resource addresses via
   `tfconfigstate.ResourceAddressKey` and classifies `resolution_method` as
   `exact_address` or `resolved_module_address`.

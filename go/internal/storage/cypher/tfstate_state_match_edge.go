@@ -27,6 +27,15 @@ type (
 	// TerraformStateConfigMatchResolver counts matching TerraformResource nodes
 	// for MATCHES_STATE candidate queries.
 	TerraformStateConfigMatchResolver = terraformstate.TerraformStateConfigMatchResolver
+	// TerraformStateExternalModuleMatchQuery identifies one external-module
+	// MATCHES_STATE fallback lookup.
+	TerraformStateExternalModuleMatchQuery = terraformstate.TerraformStateExternalModuleMatchQuery
+	// TerraformStateExternalModuleMatchResult describes one resolved external
+	// module MATCHES_STATE target.
+	TerraformStateExternalModuleMatchResult = terraformstate.TerraformStateExternalModuleMatchResult
+	// TerraformStateExternalModuleMatchResolver optionally resolves external
+	// module MATCHES_STATE targets when zero same-repo resources match.
+	TerraformStateExternalModuleMatchResolver = terraformstate.TerraformStateExternalModuleMatchResolver
 )
 
 func (w *CanonicalNodeWriter) resolveTerraformStateOwnership(ctx context.Context, rows []canonical.TerraformStateResourceRow) []canonical.TerraformStateResourceRow {

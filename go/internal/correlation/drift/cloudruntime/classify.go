@@ -77,6 +77,36 @@ const (
 	ManagementStatusUnknown = "unknown_management"
 )
 
+// ModuleBacking records the declared Terraform module call (and, when indexed,
+// cross-repo module repository) backing a state resource instantiated through
+// an external or remote module (registry, git, archive, or cross-repo local).
+type ModuleBacking struct {
+	// ModuleAddress is the canonical module call address in the owning stack
+	// repository (for example "module.db_cluster").
+	ModuleAddress string
+	// ModuleSource is the literal source attribute declared on the module block
+	// (for example "registry.example/org/rds-cluster/aws").
+	ModuleSource string
+	// Classification is the closed external module classification
+	// ("external_registry", "external_git", "external_archive", "cross_repo_local").
+	Classification string
+	// ModuleUID is the canonical TerraformModule entity UID in the owning
+	// repository, when available.
+	ModuleUID string
+	// ResolvedResourceRepoID is populated when an external git module repo is
+	// indexed and the leaf TerraformResource was resolved inside it.
+	ResolvedResourceRepoID string
+	// Ambiguous is true when multiple conflicting module declarations or
+	// indexed module repositories match, so ownership cannot be proven.
+	Ambiguous bool
+}
+
+// IsDeclared reports whether this backing proves a unique, non-ambiguous
+// module block declared in the owning stack repository.
+func (m *ModuleBacking) IsDeclared() bool {
+	return m != nil && !m.Ambiguous && strings.TrimSpace(m.ModuleAddress) != ""
+}
+
 // ResourceRow is the normalized view of one cloud, state, or config resource
 // keyed by ARN. Tags are raw source tags used as evidence for DSL-side
 // normalization; collectors must not pre-normalize them into environment truth.
@@ -87,6 +117,10 @@ type ResourceRow struct {
 	Address      string
 	ScopeID      string
 	Tags         map[string]string
+	// ModuleBacking captures the declared external Terraform module call (and
+	// optional indexed cross-repo module resource) backing this resource when
+	// instantiated through a remote or registry module.
+	ModuleBacking *ModuleBacking
 	// Attributes carries the bounded, comparable declared/observed scalar
 	// values value-drift classification needs (for example "ami" or
 	// "image_uri"), keyed by ValueAttributeAllowlistFor(state.ResourceType).
@@ -210,7 +244,10 @@ func Classify(cloud, state, config *ResourceRow) FindingKind {
 	if state == nil {
 		return FindingKindOrphanedCloudResource
 	}
-	if config == nil {
+	if hasAmbiguousModuleBacking(state, config) {
+		return FindingKindAmbiguousCloudResource
+	}
+	if config == nil && !state.ModuleBacking.IsDeclared() {
 		return FindingKindUnmanagedCloudResource
 	}
 	comparison := ClassifyValueComparison(cloud, state)
@@ -221,6 +258,16 @@ func Classify(cloud, state, config *ResourceRow) FindingKind {
 		return FindingKindValueComparisonInconclusive
 	}
 	return ""
+}
+
+func hasAmbiguousModuleBacking(state, config *ResourceRow) bool {
+	if state != nil && state.ModuleBacking != nil && state.ModuleBacking.Ambiguous {
+		return true
+	}
+	if config != nil && config.ModuleBacking != nil && config.ModuleBacking.Ambiguous {
+		return true
+	}
+	return false
 }
 
 // ValueComparison is the full outcome of comparing one ARN's allowlisted
