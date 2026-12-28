@@ -92,7 +92,7 @@ func recordedLiveCases() ([]liveFileCase, []liveTreeCase) {
 	trees := []liveTreeCase{
 		{
 			pkg:          "internal/correlation/parity",
-			fixturePath:  "../../resolutionparity/testdata/recorded/tiers_java.tree.fixture.json",
+			fixturePath:  "../../correlation/parity/testdata/recorded/tiers_java.tree.fixture.json",
 			sourceDir:    "../../../../tests/fixtures/sample_projects/sample_project_java",
 			requiredExts: []string{".java"},
 		},
