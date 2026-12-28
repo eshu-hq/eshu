@@ -496,14 +496,16 @@ FROM generate_series(1, 3000) AS g`, baseTime)
 		}
 		assertOverlayCanonicalPlan(t, ctx, sqlDB, "listTerraformBackendCanonicalRowsQuery", 2, rec.lastQuery)
 	})
+
+	t.Run("var_inputs_content_tfvars", runTerraformDriftOverlayVarInputsLiveContentTfvars)
 }
 
-// TestTerraformDriftOverlayVarInputsLiveContentTfvars proves against real
+// runTerraformDriftOverlayVarInputsLiveContentTfvars proves against real
 // Postgres that TerraformDriftOverlay resolves an interpolated S3 backend
 // bucket from a fact_kind='content' *.tfvars fact through
 // ActiveBackendVarInputFilesForOverlayQuery, via both
 // ListTerraformBackendsByLocators and ListTerraformBackendsByStateKeys.
-func TestTerraformDriftOverlayVarInputsLiveContentTfvars(t *testing.T) {
+func runTerraformDriftOverlayVarInputsLiveContentTfvars(t *testing.T) {
 	dsn := os.Getenv("ESHU_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("ESHU_POSTGRES_DSN is not set; skipping live PG18 overlay var-inputs test")

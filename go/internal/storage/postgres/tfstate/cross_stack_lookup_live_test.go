@@ -361,6 +361,8 @@ VALUES ($1, $2, $3, 'terraform_state_resource', $1, 'terraform-state', $1, $4, $
 			"fact_records_terraform_state_managed_type_idx",
 		)
 	}
+
+	t.Run("backend_var_inputs_and_remote_state_reads", runPostgresBackendVarInputsAndRemoteStateReadsLive)
 }
 
 type scaledExplainPlanNode struct {
@@ -1214,7 +1216,7 @@ func runSingleGen50kTagObsProof(
 	return nil
 }
 
-// TestPostgresBackendVarInputsAndRemoteStateReadsLive proves against real
+// runPostgresBackendVarInputsAndRemoteStateReadsLive proves against real
 // Postgres that listBackendVarInputFilesForGenerationsQuery resolves
 // interpolated S3 backend buckets from fact_kind='content' *.tfvars facts
 // (content_path/content_body, REDACTED_ skeleton lines scrubbed) and from
@@ -1224,7 +1226,7 @@ func runSingleGen50kTagObsProof(
 // state_snapshot scopes with no prior cloud ARN matches, disambiguating a
 // shared state_key to QA vs prod owners via listStateSnapshotScopeContextSQL
 // live scope context.
-func TestPostgresBackendVarInputsAndRemoteStateReadsLive(t *testing.T) {
+func runPostgresBackendVarInputsAndRemoteStateReadsLive(t *testing.T) {
 	ctx := context.Background()
 	db := openCrossStackLiveSchema(t, ctx)
 	now := time.Date(2026, time.December, 8, 10, 0, 0, 0, time.UTC)
