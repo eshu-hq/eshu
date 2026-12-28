@@ -315,6 +315,12 @@ func (w *CanonicalNodeWriter) buildStructuralEdgeStatements(mat canonical.Canoni
 	// earlier this phase. No-op for repos with no Helm charts.
 	stmts = append(stmts, helmTemplateValueEdgeStatements(mat)...)
 
+	// Static IaC structural edges: ArgoCD DEPLOYS_FROM / DISCOVERS_CONFIG_IN,
+	// Helm READS_CONFIG_FROM / DEPENDS_ON, and KustomizeOverlay MANAGES K8sResource.
+	stmts = append(stmts, wrapNodeEdgeParts(node.ArgoCDEdgeParts(mat))...)
+	stmts = append(stmts, wrapNodeEdgeParts(node.HelmChartEdgeParts(mat))...)
+	stmts = append(stmts, wrapNodeEdgeParts(node.KustomizeResourceEdgeParts(mat))...)
+
 	// IMPORTS edges, in the shared Module lock order; see
 	// canonicalImportEdgeRows.
 	if rows := canonicalImportEdgeRows(mat); len(rows) > 0 {

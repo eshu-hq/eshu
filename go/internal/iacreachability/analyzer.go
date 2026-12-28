@@ -11,8 +11,7 @@ import (
 	"strings"
 )
 
-// Reachability identifies whether modeled content references reach an IaC
-// artifact.
+// Reachability identifies whether modeled content references reach an IaC artifact.
 type Reachability string
 
 const (
@@ -20,8 +19,7 @@ const (
 	ReachabilityUsed Reachability = "used"
 	// ReachabilityUnused means no modeled reference reaches the artifact.
 	ReachabilityUnused Reachability = "unused"
-	// ReachabilityAmbiguous means dynamic content prevents a safe cleanup
-	// conclusion.
+	// ReachabilityAmbiguous means dynamic content prevents a safe cleanup conclusion.
 	ReachabilityAmbiguous Reachability = "ambiguous"
 )
 
@@ -33,8 +31,7 @@ const (
 	FindingInUse Finding = "in_use"
 	// FindingCandidateDead marks unreferenced artifacts as cleanup candidates.
 	FindingCandidateDead Finding = "candidate_dead_iac"
-	// FindingAmbiguousDynamic marks dynamic references that need renderer or
-	// runtime evidence.
+	// FindingAmbiguousDynamic marks dynamic references needing renderer/runtime evidence.
 	FindingAmbiguousDynamic Finding = "ambiguous_dynamic_reference"
 )
 
@@ -45,10 +42,11 @@ type File struct {
 	Content      string
 }
 
-// Options controls analyzer scope and whether ambiguous rows are returned.
+// Options controls analyzer scope, repo metadata, and ambiguous rows.
 type Options struct {
 	Families         map[string]bool
 	IncludeAmbiguous bool
+	Repos            map[string]RepoMetadata
 }
 
 // Row is one IaC artifact reachability classification.
@@ -77,6 +75,7 @@ type referenceIndex struct {
 	used          map[string][]string
 	ambiguous     map[string][]string
 	knownByFamily map[string]map[string]struct{}
+	kustomize     *kustomizeCollector
 }
 
 type fileTokenCache struct {
@@ -93,8 +92,7 @@ func (c *fileTokenCache) get() []string {
 	return c.tokens
 }
 
-// AnalyzeContext classifies IaC artifacts from the provided repository files,
-// stopping promptly with ctx.Err() if ctx is canceled or its deadline expires.
+// AnalyzeContext classifies IaC artifacts from filesByRepo, respecting ctx.
 func AnalyzeContext(ctx context.Context, filesByRepo map[string][]File, opts Options) ([]Row, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -116,10 +114,13 @@ func AnalyzeContext(ctx context.Context, filesByRepo map[string][]File, opts Opt
 	if err != nil {
 		return nil, err
 	}
-	return classifyArtifacts(ctx, artifacts, refs, opts.IncludeAmbiguous)
+	return classifyArtifacts(ctx, artifacts, refs, opts)
 }
 
-func classifyArtifacts(ctx context.Context, artifacts []artifact, refs referenceIndex, includeAmbiguous bool) ([]Row, error) {
+func classifyArtifacts(ctx context.Context, artifacts []artifact, refs referenceIndex, opts Options) ([]Row, error) {
+	if err := resolveKustomizeIfPending(ctx, artifacts, refs, opts.Repos); err != nil {
+		return nil, err
+	}
 	rows := make([]Row, 0, len(artifacts))
 	for i, artifact := range artifacts {
 		if i&63 == 0 {
@@ -127,13 +128,13 @@ func classifyArtifacts(ctx context.Context, artifacts []artifact, refs reference
 				return nil, fmt.Errorf("classify IaC artifacts: %w", err)
 			}
 		}
-		key := artifactKey(artifact.family, artifact.name)
+		key := artifactLookupKey(artifact)
 		if evidence := refs.used[key]; len(evidence) > 0 {
 			rows = append(rows, newRow(artifact, ReachabilityUsed, FindingInUse, 0.99, evidence))
 			continue
 		}
 		if evidence := refs.ambiguous[key]; len(evidence) > 0 {
-			if includeAmbiguous {
+			if opts.IncludeAmbiguous {
 				rows = append(rows, newRow(artifact, ReachabilityAmbiguous, FindingAmbiguousDynamic, 0.40, evidence))
 			}
 			continue
@@ -149,8 +150,7 @@ func classifyArtifacts(ctx context.Context, artifacts []artifact, refs reference
 	return rows, nil
 }
 
-// CleanupRows filters analyzer rows down to rows that operators may need to
-// inspect for cleanup.
+// CleanupRows filters analyzer rows down to cleanup candidates for operators.
 func CleanupRows(rows []Row, includeAmbiguous bool) []Row {
 	findings := make([]Row, 0, len(rows))
 	for _, row := range rows {
@@ -326,7 +326,11 @@ func buildReferenceIndex(
 		return index, nil
 	}
 
-	for _, files := range filesByRepo {
+	if wantKustomize {
+		index.ensureKustomize()
+	}
+
+	for repoID, files := range filesByRepo {
 		if err := ctx.Err(); err != nil {
 			return referenceIndex{}, fmt.Errorf("index IaC references: %w", err)
 		}
@@ -335,6 +339,9 @@ func buildReferenceIndex(
 				if err := ctx.Err(); err != nil {
 					return referenceIndex{}, fmt.Errorf("index IaC references: %w", err)
 				}
+			}
+			if wantKustomize {
+				recordDiscoveredDirs(index.ensureKustomize(), repoID, file.RelativePath)
 			}
 			if file.Content == "" {
 				continue
@@ -350,7 +357,7 @@ func buildReferenceIndex(
 				recordAnsibleReferences(index, file, reachedPlaybooks, &tokens)
 			}
 			if wantKustomize {
-				recordKustomizeReferences(index, file, &tokens)
+				collectKustomizeFile(index.ensureKustomize(), file, knownByFamily["kustomize"], &tokens)
 			}
 			if wantCompose {
 				recordComposeReferences(index, file, &tokens)
@@ -358,6 +365,25 @@ func buildReferenceIndex(
 		}
 	}
 	return index, nil
+}
+
+func (r *referenceIndex) ensureKustomize() *kustomizeCollector {
+	if r.kustomize == nil {
+		r.kustomize = newKustomizeCollector()
+	}
+	return r.kustomize
+}
+
+func resolveKustomizeIfPending(
+	ctx context.Context,
+	artifacts []artifact,
+	refs referenceIndex,
+	repos map[string]RepoMetadata,
+) error {
+	if refs.kustomize == nil || len(refs.knownByFamily["kustomize"]) == 0 {
+		return nil
+	}
+	return resolveKustomizeReachability(ctx, artifacts, refs.kustomize, repos, refs)
 }
 
 func newRow(artifact artifact, reachability Reachability, finding Finding, confidence float64, evidence []string) Row {
@@ -381,6 +407,13 @@ func newRow(artifact artifact, reachability Reachability, finding Finding, confi
 
 func familyEnabled(filter map[string]bool, family string) bool {
 	return len(filter) == 0 || filter[family]
+}
+
+func artifactLookupKey(a artifact) string {
+	if a.family == "kustomize" {
+		return kustomizeArtifactKey(a.repoID, a.path)
+	}
+	return artifactKey(a.family, a.name)
 }
 
 func artifactKey(family, name string) string {
