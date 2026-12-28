@@ -22,7 +22,11 @@ if [[ -f "${verifier}" && -x "${verifier}" ]]; then
 else
 	record_fail "verifier must exist and be executable"
 fi
-bash -n "${verifier}" 2>/dev/null && record_pass "verifier has valid shell syntax" || record_fail "verifier shell syntax is invalid"
+if bash -n "${verifier}" 2>/dev/null; then
+	record_pass "verifier has valid shell syntax"
+else
+	record_fail "verifier shell syntax is invalid"
+fi
 
 # Fixture floors: whole-module floor 74, one env_gated entry, three packages.
 fixture_floors="${tmp_root}/floors.yaml"
@@ -224,15 +228,35 @@ if rg --fixed-strings --quiet -- "whole_module_floor: 74" "${floors}"; then
 else
 	record_fail "committed whole-module floor must be 74"
 fi
-if [[ "$(rg --count -- '^  - ' "${floors}")" -eq 6 ]]; then
-	record_pass "committed env_gated list names the six failing packages"
+# Structural invariants (Refs eshu-hq/eshu#13494): the committed floors file
+# must stay non-trivial and grounded in the live module without hardcoding
+# entry counts (extractions legitimately move them).
+env_gated_count="$(rg --count -- '^  - ' "${floors}")"
+if [[ "${env_gated_count}" -ge 1 ]]; then
+	record_pass "committed env_gated list is non-empty"
 else
-	record_fail "committed env_gated list must hold six entries"
+	record_fail "committed env_gated list must hold at least one entry"
 fi
-if [[ "$(rg --count -- '^  github\.com/eshu-hq/eshu/go/[^:]+: [0-9]+$' "${floors}")" -ge 1000 ]]; then
-	record_pass "committed per-package floors cover the measured module"
+env_gated_bad=""
+while IFS= read -r line; do
+	pkg="${line#  - }"
+	rel="${pkg#github.com/eshu-hq/eshu/go/}"
+	if [[ "${rel}" == "${pkg}" || ! -d "${repo_root}/go/${rel}" ]]; then
+		env_gated_bad="${pkg}"
+		break
+	fi
+done < <(rg --no-filename -- '^  - \S+$' "${floors}" || true)
+if [[ -z "${env_gated_bad}" ]]; then
+	record_pass "committed env_gated entries all map to live go/ directories"
 else
-	record_fail "committed per-package floors must cover the measured module"
+	record_fail "committed env_gated entry has no go/ directory: ${env_gated_bad}"
+fi
+floor_count="$(rg --count -- '^  github\.com/eshu-hq/eshu/go/[^:]+: [0-9]+$' "${floors}")"
+live_pkg_dirs="$(rg --files "${repo_root}/go" -g '*.go' | sed 's|/[^/]*$||' | sort -u | wc -l)"
+if [[ "${floor_count}" -ge 300 && "$((floor_count * 2))" -ge "${live_pkg_dirs}" ]]; then
+	record_pass "committed per-package floors cover the measured module (${floor_count} floors over ${live_pkg_dirs} live packages)"
+else
+	record_fail "committed per-package floors must cover the measured module (${floor_count} floors over ${live_pkg_dirs} live packages)"
 fi
 status="$(run_verifier "${verifier}" --profile "${low_profile}" --floors "${floors}" --changed example.com/go/newpkg)"
 if [[ "${status}" -eq 0 ]]; then
