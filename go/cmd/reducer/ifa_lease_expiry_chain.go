@@ -7,7 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -19,7 +20,7 @@ import (
 type reducerGraphWriteChain struct {
 	raw       sourcecypher.Executor
 	canonical sourcecypher.Executor
-	cypher    reducer.CypherExecutor
+	cypher    contractwrite.Executor
 	gate      reducerGraphWriteGate
 	barrier   *ifaLeaseExpiryBarrier
 }
@@ -29,7 +30,7 @@ type reducerGraphWriteChain struct {
 // waits in the still-active GCP reducer handler.
 func buildReducerGraphWriteChain(
 	graph sourcecypher.Executor,
-	cypher reducer.CypherExecutor,
+	cypher contractwrite.Executor,
 	getenv func(string) string,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,

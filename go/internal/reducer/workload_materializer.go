@@ -9,15 +9,10 @@ import (
 	"log/slog"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
-
-// CypherExecutor executes one parameterised Cypher statement against the canonical graph backend.
-// This is the reducer-local interface — adapters bridge it to the storage
-// layer's cypher.Executor.
-type CypherExecutor interface {
-	ExecuteCypher(ctx context.Context, cypher string, params map[string]any) error
-}
 
 // DefaultMaterializerBatchSize is the default batch size for UNWIND operations.
 const DefaultMaterializerBatchSize = 500
@@ -42,7 +37,7 @@ type MaterializeResult struct {
 // WorkloadMaterializer converts projection results into canonical graph
 // writes. It is the Go equivalent of Python's materialize_workloads orchestrator.
 type WorkloadMaterializer struct {
-	executor  CypherExecutor
+	executor  contractwrite.Executor
 	BatchSize int
 	// DeploymentSourceProber optionally guards the deployment-source batch
 	// against absent write targets (#6184); nil keeps the legacy write.
@@ -58,12 +53,12 @@ type WorkloadMaterializer struct {
 
 // NewWorkloadMaterializer returns a WorkloadMaterializer backed by the given
 // CypherExecutor.
-func NewWorkloadMaterializer(executor CypherExecutor) *WorkloadMaterializer {
+func NewWorkloadMaterializer(executor contractwrite.Executor) *WorkloadMaterializer {
 	return &WorkloadMaterializer{executor: executor}
 }
 
 // CypherExecutor returns the underlying reducer Cypher executor.
-func (m *WorkloadMaterializer) CypherExecutor() CypherExecutor {
+func (m *WorkloadMaterializer) CypherExecutor() contractwrite.Executor {
 	if m == nil {
 		return nil
 	}
@@ -106,7 +101,7 @@ func (m *WorkloadMaterializer) executeBatchedWithParams(
 		for k, v := range extra {
 			params[k] = v
 		}
-		if err := m.executor.ExecuteCypher(ctx, cypher, params); err != nil {
+		if err := m.executor.Execute(ctx, contractwrite.Statement{Operation: contractwrite.OperationCanonicalUpsert, Cypher: cypher, Parameters: params}); err != nil {
 			return err
 		}
 	}
@@ -228,7 +223,7 @@ func (m *WorkloadMaterializer) Materialize(
 
 	// Batch runtime platforms
 	if len(projection.RuntimePlatformRows) > 0 {
-		if _, ok := m.executor.(CypherGroupExecutor); !ok {
+		if _, ok := m.executor.(contractwrite.GroupExecutor); !ok {
 			return result, fmt.Errorf("write runtime platform edges: atomic Cypher group executor is required")
 		}
 		stageStarted := time.Now()

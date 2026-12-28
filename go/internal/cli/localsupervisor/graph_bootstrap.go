@@ -4,12 +4,13 @@
 package localsupervisor
 
 import (
-	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 

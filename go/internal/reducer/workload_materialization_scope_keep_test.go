@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -155,7 +157,7 @@ func scopeKeepCurrentEdges() *scopeKeepEdgeReader {
 
 // scopeKeepHandler wires the real correlated input loader over envelopes. A
 // nil reader leaves the guard unwired (the unguarded keep-list path).
-func scopeKeepHandler(envelopes []facts.Envelope, executor CypherExecutor, reader *scopeKeepEdgeReader) WorkloadMaterializationHandler {
+func scopeKeepHandler(envelopes []facts.Envelope, executor contractwrite.Executor, reader *scopeKeepEdgeReader) WorkloadMaterializationHandler {
 	factLoader := &stubFactLoader{envelopes: envelopes}
 	handler := WorkloadMaterializationHandler{
 		FactLoader:   factLoader,
@@ -277,16 +279,16 @@ type failingDefinesUpsertExecutor struct {
 	recordingCypherExecutor
 }
 
-func (f *failingDefinesUpsertExecutor) ExecuteCypher(ctx context.Context, cypher string, params map[string]any) error {
-	if strings.Contains(cypher, scopeKeepDefinesPut) {
+func (f *failingDefinesUpsertExecutor) Execute(ctx context.Context, stmt contractwrite.Statement) error {
+	if strings.Contains(stmt.Cypher, scopeKeepDefinesPut) {
 		return errors.New("graph write failed")
 	}
-	return f.recordingCypherExecutor.ExecuteCypher(ctx, cypher, params)
+	return f.recordingCypherExecutor.Execute(ctx, stmt)
 }
 
-func (f *failingDefinesUpsertExecutor) ExecuteCypherGroup(ctx context.Context, statements []CypherGroupStatement) error {
+func (f *failingDefinesUpsertExecutor) ExecuteGroup(ctx context.Context, statements []contractwrite.Statement) error {
 	for _, statement := range statements {
-		if err := f.ExecuteCypher(ctx, statement.Cypher, statement.Parameters); err != nil {
+		if err := f.Execute(ctx, statement); err != nil {
 			return err
 		}
 	}

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 
@@ -49,7 +51,7 @@ func buildObservedReducerService(
 	ctx context.Context,
 	db *sql.DB,
 	neo4jExecutor sourcecypher.Executor,
-	cypherExecutor reducer.CypherExecutor,
+	cypherExecutor contractwrite.Executor,
 	neo4jReader node.CypherReader,
 	graphReader readport.GraphQuery,
 	getenv func(string) string,

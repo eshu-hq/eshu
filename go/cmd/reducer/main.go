@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/cleanup"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/config/artifacts"
@@ -63,7 +65,7 @@ func buildReducerService(
 	ctx context.Context,
 	database db.ExecQueryer,
 	neo4jExec sourcecypher.Executor,
-	cypherExec reducer.CypherExecutor,
+	cypherExec contractwrite.Executor,
 	intentStore *postgres.SharedIntentStore,
 	neo4jReader node.CypherReader,
 	graphReader readport.GraphQuery,
@@ -83,7 +85,7 @@ func buildReducerServiceWithLSNReader(
 	ctx context.Context,
 	database db.ExecQueryer,
 	neo4jExec sourcecypher.Executor,
-	cypherExec reducer.CypherExecutor,
+	cypherExec contractwrite.Executor,
 	intentStore *postgres.SharedIntentStore,
 	neo4jReader node.CypherReader,
 	graphReader readport.GraphQuery,

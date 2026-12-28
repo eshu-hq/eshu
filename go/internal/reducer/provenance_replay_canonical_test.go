@@ -4,11 +4,12 @@
 package reducer_test
 
 import (
-	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"context"
 	"fmt"
 	"sort"
 	"testing"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"

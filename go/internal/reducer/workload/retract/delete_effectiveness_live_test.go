@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
@@ -202,7 +204,7 @@ func (db *proofDB) count(ctx context.Context, cypher string, params map[string]a
 
 // ExecuteCypher implements the retract.Executor port: the DEFINES cell drives
 // the production RepositoryEdges path through this Bolt backend.
-func (db *proofDB) ExecuteCypher(ctx context.Context, cypher string, params map[string]any) error {
+func (db *proofDB) Execute(ctx context.Context, stmt contractwrite.Statement) error {
 	return db.write(ctx, cypher, params)
 }
 

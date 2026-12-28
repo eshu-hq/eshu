@@ -4,14 +4,15 @@
 package reducer
 
 import (
-	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
-	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
+
+	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	correlationmodel "github.com/eshu-hq/eshu/go/internal/correlation/model"

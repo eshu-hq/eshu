@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
@@ -609,17 +611,6 @@ func scopeKeepLists(repoIDs []string, keep repositoryEdgeKeepSource) []retract.K
 	return retract.KeepLists(repoIDs, workloadIDs, endpointIDs)
 }
 
-// CypherGroupStatement is one statement in an atomic materializer write group.
-type CypherGroupStatement struct {
-	Cypher     string
-	Parameters map[string]any
-}
-
-// CypherGroupExecutor executes all statements in one atomic graph transaction.
-type CypherGroupExecutor interface {
-	ExecuteCypherGroup(context.Context, []CypherGroupStatement) error
-}
-
 const batchRuntimePlatformRunsOnLegacyIdentityCleanupCypher = `UNWIND $rows AS row
 MATCH (i:WorkloadInstance {id: row.instance_id})
 MATCH (p:Platform {id: row.platform_id})
@@ -632,7 +623,7 @@ func (m *WorkloadMaterializer) executeBatchedGroup(
 	queries []string,
 	rows []map[string]any,
 ) error {
-	executor, ok := m.executor.(CypherGroupExecutor)
+	executor, ok := m.executor.(contractwrite.GroupExecutor)
 	if !ok {
 		return fmt.Errorf("atomic Cypher group executor is required")
 	}
@@ -643,14 +634,15 @@ func (m *WorkloadMaterializer) executeBatchedGroup(
 			end = len(rows)
 		}
 		params := map[string]any{"rows": rows[start:end]}
-		statements := make([]CypherGroupStatement, 0, len(queries))
+		statements := make([]contractwrite.Statement, 0, len(queries))
 		for _, query := range queries {
-			statements = append(statements, CypherGroupStatement{
+			statements = append(statements, contractwrite.Statement{
+				Operation:  contractwrite.OperationCanonicalUpsert,
 				Cypher:     query,
 				Parameters: params,
 			})
 		}
-		if err := executor.ExecuteCypherGroup(ctx, statements); err != nil {
+		if err := executor.ExecuteGroup(ctx, statements); err != nil {
 			return err
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/stretchr/testify/assert"
@@ -28,7 +29,7 @@ func noopNeo4j(_ context.Context, _ func(string) string) (neo4jDeps, error) {
 	}, nil
 }
 
-func noopApplyNeo4j(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+func noopApplyNeo4j(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 	return nil
 }
 
@@ -83,7 +84,7 @@ func TestRunAppliesPostgresAndDefaultGraphSchema(t *testing.T) {
 			return nil
 		},
 		noopNeo4j,
-		func(_ context.Context, exec graph.CypherExecutor, _ *slog.Logger, backend graph.SchemaBackend) error {
+		func(_ context.Context, exec sdkgraph.CypherExecutor, _ *slog.Logger, backend graph.SchemaBackend) error {
 			graphApplied = true
 			if exec == nil {
 				t.Fatal("neo4j executor is nil")
@@ -171,7 +172,7 @@ func TestRunPassesNeo4jBackendToSchemaApplicator(t *testing.T) {
 			return nil
 		},
 		noopNeo4j,
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, backend graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, backend graph.SchemaBackend) error {
 			gotBackend = backend
 			return nil
 		},
@@ -291,7 +292,7 @@ func TestRunReturnsNeo4jSchemaError(t *testing.T) {
 			return nil
 		},
 		noopNeo4j,
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			return schemaErr
 		},
 	)
@@ -328,8 +329,8 @@ func TestRunWrapsGraphSchemaStatementsWithConfiguredTimeout(t *testing.T) {
 				close:    func() error { return nil },
 			}, nil
 		},
-		func(ctx context.Context, exec graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
-			return exec.ExecuteCypher(ctx, graph.CypherStatement{Cypher: "CREATE INDEX test IF NOT EXISTS FOR (n:Node) ON (n.id)"})
+		func(ctx context.Context, exec sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+			return exec.ExecuteCypher(ctx, sdkgraph.CypherStatement{Cypher: "CREATE INDEX test IF NOT EXISTS FOR (n:Node) ON (n.id)"})
 		},
 	)
 	if err != nil {

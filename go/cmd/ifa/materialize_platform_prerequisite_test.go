@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
 
@@ -389,12 +391,11 @@ type recordingPlatformPrerequisiteBackend struct {
 	platformErr     error
 }
 
-func (b *recordingPlatformPrerequisiteBackend) ExecuteCypher(
+func (b *recordingPlatformPrerequisiteBackend) Execute(
 	_ context.Context,
-	_ string,
-	params map[string]any,
+	stmt contractwrite.Statement,
 ) error {
-	b.executeParams = append(b.executeParams, params)
+	b.executeParams = append(b.executeParams, stmt.Parameters)
 	return b.executeErr
 }
 

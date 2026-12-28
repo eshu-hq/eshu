@@ -6,6 +6,8 @@ package main
 import (
 	"log/slog"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
@@ -477,7 +479,7 @@ func buildReducerCodeEvidenceHandlers(
 func buildReducerCrossScopeHandlers(
 	database db.ExecQueryer,
 	graphReader readport.GraphQuery,
-	cypherExec reducer.CypherExecutor,
+	cypherExec contractwrite.Executor,
 	logger *slog.Logger,
 ) reducer.CrossScopeHandlers {
 	return reducer.CrossScopeHandlers{

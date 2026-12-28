@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -1064,17 +1066,17 @@ type recordedCypherCall struct {
 	params map[string]any
 }
 
-func (r *recordingCypherExecutor) ExecuteCypher(_ context.Context, cypher string, params map[string]any) error {
-	r.calls = append(r.calls, recordedCypherCall{cypher: cypher, params: params})
+func (r *recordingCypherExecutor) Execute(_ context.Context, stmt contractwrite.Statement) error {
+	r.calls = append(r.calls, recordedCypherCall{cypher: stmt.Cypher, params: stmt.Parameters})
 	return nil
 }
 
-func (r *recordingCypherExecutor) ExecuteCypherGroup(
+func (r *recordingCypherExecutor) ExecuteGroup(
 	ctx context.Context,
-	statements []CypherGroupStatement,
+	statements []contractwrite.Statement,
 ) error {
 	for _, statement := range statements {
-		if err := r.ExecuteCypher(ctx, statement.Cypher, statement.Parameters); err != nil {
+		if err := r.Execute(ctx, statement); err != nil {
 			return err
 		}
 	}

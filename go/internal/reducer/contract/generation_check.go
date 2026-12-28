@@ -4,10 +4,11 @@
 package contract
 
 import (
-	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	"context"
 	"errors"
 	"fmt"
+
+	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
 
 // GenerationFreshnessCheck reports whether the given generation is still

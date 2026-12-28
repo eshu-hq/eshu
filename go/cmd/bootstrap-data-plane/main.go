@@ -4,7 +4,6 @@
 package main
 
 import (
-	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 

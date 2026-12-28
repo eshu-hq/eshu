@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
@@ -236,7 +238,7 @@ func (c reducerNeo4jDriverCloser) Close() error {
 
 // openReducerNeo4jAdapters opens a Neo4j driver and returns the executor
 // adapters needed by the reducer: one for EdgeWriter (sourcecypher.Executor),
-// one for WorkloadMaterializer (reducer.CypherExecutor), and one for
+// one for WorkloadMaterializer (contractwrite.Executor), and one for
 // pre-flight canonical node checks (node.CypherReader). Both
 // executor adapters hold a persistent *sourcecypher.RetryingExecutor built
 // once here (#5048) rather than a fresh one per call (the removed
@@ -247,7 +249,7 @@ func openReducerNeo4jAdapters(
 	parent context.Context,
 	getenv func(string) string,
 	instruments *telemetry.Instruments,
-) (sourcecypher.Executor, reducer.CypherExecutor, node.CypherReader, readport.GraphQuery, io.Closer, error) {
+) (sourcecypher.Executor, contractwrite.Executor, node.CypherReader, readport.GraphQuery, io.Closer, error) {
 	graphBackend, err := runtimecfg.LoadGraphBackend(getenv)
 	if err != nil {
 		return nil, nil, nil, nil, nil, err

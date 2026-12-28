@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 )
@@ -96,7 +97,7 @@ func runWithGraphRunner(t *testing.T, backend string, runner *fakeGraphRunner, e
 		func(context.Context, func(string) string) (neo4jDeps, error) {
 			return neo4jDeps{executor: &fakeNeo4jExecutor{}, runner: runner, close: func() error { return nil }}, nil
 		},
-		func(context.Context, graph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
+		func(context.Context, sdkgraph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
 			*events = append(*events, "ddl")
 			return nil
 		},

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"testing"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 )
 
@@ -52,7 +53,7 @@ func TestRunDoesNotAdoptNeo4jSchemaThatStillHasRetiredConstraints(t *testing.T) 
 		func(context.Context, func(string) string) (neo4jDeps, error) {
 			return neo4jDeps{executor: &fakeNeo4jExecutor{}, inspector: inspector, runner: &fakeGraphRunner{events: new([]string)}, close: func() error { return nil }}, nil
 		},
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			graphApplied = true
 			return nil
 		},

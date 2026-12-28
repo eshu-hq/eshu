@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -29,8 +31,8 @@ type recordingExecutor struct {
 	err       error
 }
 
-func (r *recordingExecutor) ExecuteCypher(_ context.Context, cypher string, params map[string]any) error {
-	r.calls = append(r.calls, recordedCall{cypher: cypher, params: params})
+func (r *recordingExecutor) Execute(_ context.Context, stmt contractwrite.Statement) error {
+	r.calls = append(r.calls, recordedCall{cypher: stmt.Cypher, params: stmt.Parameters})
 	if r.errOnCall > 0 && len(r.calls) == r.errOnCall {
 		return r.err
 	}
@@ -47,7 +49,7 @@ type countingExecutor struct {
 func (c *countingExecutor) ExecuteCypherCountingRelationshipDeletes(
 	ctx context.Context, cypher string, params map[string]any,
 ) (int64, error) {
-	if err := c.ExecuteCypher(ctx, cypher, params); err != nil {
+	if err := c.Execute(ctx, contractwrite.Statement{Operation: contractwrite.OperationCanonicalRetract, Cypher: cypher, Parameters: params}); err != nil {
 		return 0, err
 	}
 	if c.uncounted {

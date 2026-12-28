@@ -7,6 +7,8 @@ import (
 	"context"
 	"testing"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
@@ -153,15 +155,15 @@ func TestCrossRepoRunsOnReplayGroupRejectsChangedContract(t *testing.T) {
 }
 
 type workloadRunsOnGroupCapture struct {
-	statements []reducer.CypherGroupStatement
+	statements []contractwrite.Statement
 }
 
-func (*workloadRunsOnGroupCapture) ExecuteCypher(context.Context, string, map[string]any) error {
+func (*workloadRunsOnGroupCapture) Execute(context.Context, contractwrite.Statement) error {
 	return nil
 }
 
-func (c *workloadRunsOnGroupCapture) ExecuteCypherGroup(_ context.Context, group []reducer.CypherGroupStatement) error {
-	c.statements = append([]reducer.CypherGroupStatement(nil), group...)
+func (c *workloadRunsOnGroupCapture) ExecuteGroup(_ context.Context, group []contractwrite.Statement) error {
+	c.statements = append([]contractwrite.Statement(nil), group...)
 	return nil
 }
 

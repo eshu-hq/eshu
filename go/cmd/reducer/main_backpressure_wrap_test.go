@@ -10,8 +10,9 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -148,7 +149,7 @@ func TestReducerGraphWriteGateSharesOnePoolAcrossExecutorAndMaterializer(t *test
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_ = boundedMat.ExecuteCypher(context.Background(), "RETURN 1", nil)
+			_ = boundedMat.Execute(context.Background(), contractwrite.Statement{Cypher: "RETURN 1"})
 		}()
 	}
 
@@ -183,19 +184,19 @@ func TestReducerGraphWriteGateDisabledIsPassthrough(t *testing.T) {
 	}
 
 	mat := cypherExecutorAdapter{probe}
-	if got := gate.boundCypherExecutor(mat); got != reducer.CypherExecutor(mat) {
+	if got := gate.boundCypherExecutor(mat); got != contractwrite.Executor(mat) {
 		t.Fatalf("disabled gate boundCypherExecutor = %T, want inner unchanged", got)
 	}
 }
 
-// cypherExecutorAdapter adapts a poolProbeExecutor to reducer.CypherExecutor so
+// cypherExecutorAdapter adapts a poolProbeExecutor to contractwrite.Executor so
 // one probe can record peak concurrency across both the Executor and the
 // materializer paths sharing a gate.
 type cypherExecutorAdapter struct {
 	probe *poolProbeExecutor
 }
 
-func (a cypherExecutorAdapter) ExecuteCypher(ctx context.Context, _ string, _ map[string]any) error {
+func (a cypherExecutorAdapter) Execute(ctx context.Context, _ contractwrite.Statement) error {
 	return a.probe.block(ctx)
 }
 

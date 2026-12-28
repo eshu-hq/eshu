@@ -4,10 +4,11 @@
 package topology
 
 import (
-	contractkube "github.com/eshu-hq/eshu/go/internal/contract/model/kube"
 	"context"
 	"fmt"
 	"sort"
+
+	contractkube "github.com/eshu-hq/eshu/go/internal/contract/model/kube"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
@@ -48,7 +49,7 @@ type CrossScopeLookup interface {
 type WorkloadInstanceVia = contractkube.WorkloadInstanceVia
 
 const (
-	WorkloadInstanceViaRepoID = contractkube.WorkloadInstanceViaRepoID
+	WorkloadInstanceViaRepoID           = contractkube.WorkloadInstanceViaRepoID
 	WorkloadInstanceViaDeploymentSource = contractkube.WorkloadInstanceViaDeploymentSource
 )
 

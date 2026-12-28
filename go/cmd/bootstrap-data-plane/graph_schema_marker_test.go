@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 )
 
@@ -42,7 +43,7 @@ func TestRunSkipsGraphSchemaWhenLatestFingerprintAlreadyApplied(t *testing.T) {
 			return nil
 		},
 		noopNeo4j,
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			graphApplied = true
 			return nil
 		},
@@ -100,7 +101,7 @@ func TestRunSkipsGraphSchemaWhenLatestMarkerListsFingerprintCompatible(t *testin
 			return nil
 		},
 		noopNeo4j,
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			graphApplied = true
 			return nil
 		},
@@ -149,7 +150,7 @@ func TestRunAppliesAndMarksGraphSchemaWhenFingerprintMissing(t *testing.T) {
 			return nil
 		},
 		noopNeo4j,
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			graphApplied = true
 			return nil
 		},
@@ -195,7 +196,7 @@ func TestRunDoesNotMarkGraphSchemaAfterApplyFailure(t *testing.T) {
 			return nil
 		},
 		noopNeo4j,
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			return schemaErr
 		},
 	)
@@ -249,7 +250,7 @@ func TestRunAdoptsExistingGraphSchemaWhenMarkerMissing(t *testing.T) {
 				close:     func() error { return nil },
 			}, nil
 		},
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			graphApplied = true
 			return nil
 		},
@@ -320,12 +321,12 @@ func TestRunAppliesGraphSchemaWhenAdoptionFindsMissingObjects(t *testing.T) {
 				close:     func() error { return nil },
 			}, nil
 		},
-		func(ctx context.Context, exec graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(ctx context.Context, exec sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			for _, cypher := range []string{
 				"CREATE CONSTRAINT repository_id IF NOT EXISTS FOR (n:Repository) REQUIRE n.id IS UNIQUE",
 				"CREATE INDEX function_name IF NOT EXISTS FOR (n:Function) ON (n.name)",
 			} {
-				if err := exec.ExecuteCypher(ctx, graph.CypherStatement{Cypher: cypher}); err != nil {
+				if err := exec.ExecuteCypher(ctx, sdkgraph.CypherStatement{Cypher: cypher}); err != nil {
 					return err
 				}
 			}
@@ -386,7 +387,7 @@ func TestRunBoundsGraphSchemaAdoptionInspection(t *testing.T) {
 				close:     func() error { return nil },
 			}, nil
 		},
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			t.Fatal("run() applied graph schema, want existing schema adoption")
 			return nil
 		},
@@ -436,7 +437,7 @@ func TestRunFailsWhenAdoptionInspectionFails(t *testing.T) {
 				close:     func() error { return nil },
 			}, nil
 		},
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			graphApplied = true
 			return nil
 		},

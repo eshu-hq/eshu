@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -27,8 +29,8 @@ type probeScriptMaterializerExecutor struct {
 	probeErr        error
 }
 
-func (e *probeScriptMaterializerExecutor) ExecuteCypher(_ context.Context, cypher string, _ map[string]any) error {
-	e.executedCyphers = append(e.executedCyphers, cypher)
+func (e *probeScriptMaterializerExecutor) Execute(ctx context.Context, stmt contractwrite.Statement) error {
+	e.executedCyphers = append(e.executedCyphers, stmt.Cypher)
 	return nil
 }
 

@@ -7,15 +7,13 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 )
 
 type executeOnlyRunsOnTestExecutor struct{}
 
-func (executeOnlyRunsOnTestExecutor) ExecuteCypher(
-	context.Context,
-	string,
-	map[string]any,
-) error {
+func (executeOnlyRunsOnTestExecutor) Execute(_ context.Context, _ contractwrite.Statement) error {
 	return nil
 }
 

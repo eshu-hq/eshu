@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 
 	"github.com/eshu-hq/eshu/go/internal/app"
@@ -22,7 +24,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/graphschemacompat"
 	"github.com/eshu-hq/eshu/go/internal/invariant"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/census"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
@@ -371,7 +372,7 @@ func idAnchorCensusReader(raw node.CypherReader, decorated readport.GraphQuery) 
 // retirement statement were tested on; on any other backend the route answers
 // 501 to both.
 func legacyWorkloadRetirementHandler(
-	cypherExec reducer.CypherExecutor,
+	cypherExec contractwrite.Executor,
 	rawReader node.CypherReader,
 	decorated readport.GraphQuery,
 	backend runtimecfg.GraphBackend,

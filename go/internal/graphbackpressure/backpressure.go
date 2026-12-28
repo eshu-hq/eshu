@@ -252,7 +252,7 @@ func Wrap(inner cypher.Executor, maxInFlight int, instruments *telemetry.Instrum
 // telemetry observer under gateName. Share one gate across every wrapper that
 // must draw from the SAME pool — for example the reducer's canonical
 // single-statement Executor path, the grouped path, and the
-// reducer.CypherExecutor materializer path all share one canonical gate — but
+// contractwrite.Executor materializer path all share one canonical gate — but
 // build an INDEPENDENT gate per write class so one class's permits cannot be
 // exhausted by another class's slow writes (issue #4448; originally every
 // class shared one gate per #3652, which caused head-of-line blocking between

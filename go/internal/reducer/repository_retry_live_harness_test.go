@@ -28,6 +28,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
@@ -251,7 +253,7 @@ func (r reducerExecutor) ExecuteCypher(ctx context.Context, cypherText string, p
 	return err
 }
 
-func (r reducerExecutor) ExecuteCypherGroup(ctx context.Context, statements []reducer.CypherGroupStatement) error {
+func (r reducerExecutor) ExecuteCypherGroup(ctx context.Context, statements []contractwrite.Statement) error {
 	group := make([]cypher.Statement, 0, len(statements))
 	for _, statement := range statements {
 		group = append(group, cypher.Statement{Cypher: statement.Cypher, Parameters: statement.Parameters})

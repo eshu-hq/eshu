@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 )
 
 // TestReducerCypherExecutorSkipsOversizedIndexKeys covers the one reducer
@@ -29,7 +29,7 @@ func TestReducerCypherExecutorSkipsOversizedIndexKeys(t *testing.T) {
 	if err := exec.ExecuteCypher(context.Background(), cypher, map[string]any{"rows": rows}); err != nil {
 		t.Fatalf("ExecuteCypher() error = %v", err)
 	}
-	if err := exec.ExecuteCypherGroup(context.Background(), []reducer.CypherGroupStatement{
+	if err := exec.ExecuteCypherGroup(context.Background(), []contractwrite.Statement{
 		{Cypher: cypher, Parameters: map[string]any{"rows": rows}},
 		{Cypher: "MERGE (w:Workload {id: $id})", Parameters: map[string]any{"id": big}},
 	}); err != nil {

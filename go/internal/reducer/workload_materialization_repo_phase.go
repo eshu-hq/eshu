@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -463,7 +465,7 @@ func repositoryGraphIDsFromEnvelopes(envelopes []facts.Envelope) []string {
 // commit rolls back all three statements; replaying the same rows then removes
 // the same legacy identities and preserves a concurrent cross-repo tuple.
 // Any changed template or row chunk must be reviewed before it can be retried.
-func IsWorkloadRunsOnReplayGroup(group []CypherGroupStatement) bool {
+func IsWorkloadRunsOnReplayGroup(group []contractwrite.Statement) bool {
 	if len(group) != 3 ||
 		group[0].Cypher != batchRuntimePlatformRunsOnLegacyIdentityCleanupCypher ||
 		group[1].Cypher != batchRuntimePlatformRunsOnEdgeUpsertCypher ||

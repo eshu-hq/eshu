@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -262,7 +263,7 @@ type recordingGraphSchemaExecutor struct {
 	err   error
 }
 
-func (r *recordingGraphSchemaExecutor) ExecuteCypher(context.Context, graph.CypherStatement) error {
+func (r *recordingGraphSchemaExecutor) ExecuteCypher(context.Context, sdkgraph.CypherStatement) error {
 	r.count++
 	return r.err
 }

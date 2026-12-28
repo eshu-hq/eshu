@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -49,7 +51,7 @@ func (e runsOnBoltExecutor) ExecuteCypher(
 
 func (e runsOnBoltExecutor) ExecuteCypherGroup(
 	ctx context.Context,
-	statements []reducer.CypherGroupStatement,
+	statements []contractwrite.Statement,
 ) error {
 	group := make([]sourcecypher.Statement, 0, len(statements))
 	for index, statement := range statements {

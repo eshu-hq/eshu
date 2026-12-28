@@ -9,12 +9,12 @@ import (
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu/go/internal/graph"
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
 // liveExecutor adapts a Neo4j Bolt driver to the storage/cypher.Executor and
-// storage/cypher.GroupExecutor seams plus graph.CypherExecutor (schema DDL) and
+// storage/cypher.GroupExecutor seams plus sdkgraph.CypherExecutor (schema DDL) and
 // read helpers for graph-truth read-back. Nothing here is a fake — every call
 // runs real Cypher over a real Neo4j session.
 type liveExecutor struct {
@@ -182,9 +182,9 @@ func (e liveExecutor) ExecuteProbe(ctx context.Context, stmt cypher.Statement) (
 	return hasNext, nil
 }
 
-// ExecuteCypher satisfies graph.CypherExecutor so EnsureSchemaWithBackendStrict
+// ExecuteCypher satisfies sdkgraph.CypherExecutor so EnsureSchemaWithBackendStrict
 // can apply the real Neo4j schema DDL through the same driver.
-func (e liveExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (e liveExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return e.Execute(ctx, cypher.Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
 }
 

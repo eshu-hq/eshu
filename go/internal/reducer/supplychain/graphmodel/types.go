@@ -6,7 +6,6 @@ package graphmodel
 import contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 import (
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 

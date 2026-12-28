@@ -6,6 +6,8 @@ package reducer
 import (
 	"context"
 	"fmt"
+
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 )
 
 // InfrastructurePlatformRow holds one inferred PROVISIONS_PLATFORM edge payload.
@@ -29,13 +31,13 @@ type InfrastructurePlatformResult struct {
 // It is the Go equivalent of Python's materialize_infrastructure_platforms
 // orchestrator for the graph-write portion.
 type InfrastructurePlatformMaterializer struct {
-	executor  CypherExecutor
+	executor  contractwrite.Executor
 	BatchSize int
 }
 
 // NewInfrastructurePlatformMaterializer returns an InfrastructurePlatformMaterializer
 // backed by the given CypherExecutor.
-func NewInfrastructurePlatformMaterializer(executor CypherExecutor) *InfrastructurePlatformMaterializer {
+func NewInfrastructurePlatformMaterializer(executor contractwrite.Executor) *InfrastructurePlatformMaterializer {
 	return &InfrastructurePlatformMaterializer{executor: executor}
 }
 
@@ -69,7 +71,7 @@ func (m *InfrastructurePlatformMaterializer) executeBatchedWithParams(
 		for k, v := range extra {
 			params[k] = v
 		}
-		if err := m.executor.ExecuteCypher(ctx, cypher, params); err != nil {
+		if err := m.executor.Execute(ctx, contractwrite.Statement{Operation: contractwrite.OperationCanonicalUpsert, Cypher: cypher, Parameters: params}); err != nil {
 			return err
 		}
 	}
@@ -127,10 +129,10 @@ func (m *InfrastructurePlatformMaterializer) RetractStale(
 		return fmt.Errorf("infrastructure platform materializer executor is required")
 	}
 
-	return m.executor.ExecuteCypher(ctx, infraPlatformRetractCypher, map[string]any{
+	return m.executor.Execute(ctx, contractwrite.Statement{Operation: contractwrite.OperationCanonicalRetract, Cypher: infraPlatformRetractCypher, Parameters: map[string]any{
 		"repo_ids":        repoIDs,
 		"evidence_source": EvidenceSourceWorkloads,
-	})
+	}})
 }
 
 const batchInfraPlatformUpsertCypher = `UNWIND $rows AS row

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 )
 
@@ -47,7 +48,7 @@ func runNeo4jAdoption(t *testing.T, runner *fakeGraphRunner, events *[]string) (
 				close:     func() error { return nil },
 			}, nil
 		},
-		func(context.Context, graph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
+		func(context.Context, sdkgraph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
 			ddl = true
 			return nil
 		},

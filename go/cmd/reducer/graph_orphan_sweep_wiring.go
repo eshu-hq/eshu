@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/orphan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
@@ -266,7 +268,7 @@ func repositoryRetirementGraphDepsFor(
 	executor sourcecypher.Executor,
 	reader readport.GraphQuery,
 	graphWriters canonicalGraphWriters,
-	cypherExec reducer.CypherExecutor,
+	cypherExec contractwrite.Executor,
 	semanticExecutor sourcecypher.Executor,
 	graphBackend runtimecfg.GraphBackend,
 	sharedEvidence string,

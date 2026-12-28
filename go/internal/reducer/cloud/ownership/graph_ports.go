@@ -4,8 +4,9 @@
 package ownership
 
 import (
-	contractownership "github.com/eshu-hq/eshu/go/internal/contract/model/ownership"
 	"context"
+
+	contractownership "github.com/eshu-hq/eshu/go/internal/contract/model/ownership"
 
 	pgownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
 )

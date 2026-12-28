@@ -4,12 +4,13 @@
 package main
 
 import (
-	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"time"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 
 	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/graph"

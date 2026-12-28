@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/legacy/retire"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -139,7 +141,7 @@ func (e reducerNeo4jExecutor) ExecuteCountedWriteGroup(ctx context.Context, stmt
 	return e.retry.ExecuteCountedWriteGroup(ctx, stmts)
 }
 
-// reducerCypherExecutor adapts a cypherRunner to the reducer.CypherExecutor
+// reducerCypherExecutor adapts a cypherRunner to the contractwrite.Executor
 // interface used by WorkloadMaterializer. retry is a PERSISTENT
 // *sourcecypher.RetryingExecutor constructed once at startup; see
 // reducerNeo4jExecutor's doc for why persistence matters (#5048).
@@ -163,7 +165,7 @@ func newReducerCypherExecutor(session cypherRunner, instruments *telemetry.Instr
 // materializer writes through. The backpressure gate forwards the probe when
 // the wrapped chain supports it; a probe failure fails the pass closed with a
 // retryable, budget-counting error (#6759), never an unverified write.
-func newProbedWorkloadMaterializer(exec reducer.CypherExecutor, logger *slog.Logger, instruments *telemetry.Instruments, siblingLookup reducer.WorkloadSiblingLookup) *reducer.WorkloadMaterializer {
+func newProbedWorkloadMaterializer(exec contractwrite.Executor, logger *slog.Logger, instruments *telemetry.Instruments, siblingLookup reducer.WorkloadSiblingLookup) *reducer.WorkloadMaterializer {
 	m := reducer.NewWorkloadMaterializer(exec)
 	m.SiblingLookup = siblingLookup
 	if prober, ok := exec.(reducer.GraphExistenceProber); ok {
@@ -187,6 +189,31 @@ func (e reducerCypherExecutor) ExecuteCypher(ctx context.Context, cypher string,
 		return nil
 	}
 	return e.retry.Execute(ctx, stmt)
+}
+
+// Execute runs one contract statement for the Layer 0 materializer path.
+func (e reducerCypherExecutor) Execute(ctx context.Context, stmt contractwrite.Statement) error {
+	guarded, skip := sourcecypher.GuardStatementIndexKeys(ctx, sourcecypher.Statement(stmt), e.retry.Instruments)
+	if skip {
+		return nil
+	}
+	return e.retry.Execute(ctx, guarded)
+}
+
+// ExecuteGroup runs contract statements in one graph transaction.
+func (e reducerCypherExecutor) ExecuteGroup(ctx context.Context, stmts []contractwrite.Statement) error {
+	group := make([]sourcecypher.Statement, 0, len(stmts))
+	for _, s := range stmts {
+		group = append(group, sourcecypher.Statement(s))
+	}
+	return e.retry.ExecuteGroup(ctx, group)
+}
+
+// ExecuteProbe forwards the contract probe to the same persistent
+// RetryingExecutor as Execute and ExecuteGroup, so the materializer chain
+// satisfies contractwrite.ProbeExecutor wherever the inner supports it.
+func (e reducerCypherExecutor) ExecuteProbe(ctx context.Context, stmt contractwrite.Statement) (bool, error) {
+	return e.retry.ExecuteProbe(ctx, sourcecypher.Statement(stmt))
 }
 
 // ExecuteCypherCountingRelationshipDeletes runs one statement exactly as
@@ -252,7 +279,7 @@ func (e reducerCypherExecutor) ProbeGraphExists(ctx context.Context, cypher stri
 // ExecuteCypherGroup runs materializer statements in one graph transaction.
 func (e reducerCypherExecutor) ExecuteCypherGroup(
 	ctx context.Context,
-	statements []reducer.CypherGroupStatement,
+	statements []contractwrite.Statement,
 ) error {
 	group := make([]sourcecypher.Statement, 0, len(statements))
 	for _, statement := range statements {

@@ -4,12 +4,13 @@
 package contract
 
 import (
-	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
+
+	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
 )
 
 // ErrExecutionClaimRejected means a side effect was fenced because the exact

@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -926,10 +928,10 @@ type recordingCypherExecutor struct {
 	queries []string
 }
 
-func (e *recordingCypherExecutor) ExecuteCypher(_ context.Context, cypher string, _ map[string]any) error {
+func (e *recordingCypherExecutor) Execute(_ context.Context, stmt contractwrite.Statement) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.queries = append(e.queries, cypher)
+	e.queries = append(e.queries, stmt.Cypher)
 	return nil
 }
 

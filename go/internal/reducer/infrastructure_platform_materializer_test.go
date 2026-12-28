@@ -8,6 +8,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 )
 
 func TestInfrastructurePlatformMaterializerWritesProvisionsPlatformEdges(t *testing.T) {
@@ -265,6 +267,6 @@ type errorCypherExecutor struct {
 	err error
 }
 
-func (e *errorCypherExecutor) ExecuteCypher(_ context.Context, _ string, _ map[string]any) error {
+func (e *errorCypherExecutor) Execute(ctx context.Context, stmt contractwrite.Statement) error {
 	return e.err
 }

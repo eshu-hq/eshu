@@ -9,11 +9,12 @@
 package semantic
 
 import (
-	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+
+	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
