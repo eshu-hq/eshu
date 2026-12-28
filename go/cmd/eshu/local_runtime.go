@@ -354,6 +354,12 @@ func buildLocalMCPEnv() []string {
 	})
 }
 
+// localMCPRejectedLocalSQLite reports whether stderr from an eshu-mcp child
+// invoked with --local-sqlite --transport stdio indicates an older binary that
+// does not support local SQLite mode. A binary supporting --local-sqlite enters
+// local stdio mode before any Postgres pool initialization or HTTP-only
+// --core-base-url check, so those startup errors only occur when an older
+// monolith/hosted-only binary ignores --local-sqlite and falls through.
 func localMCPRejectedLocalSQLite(stderrText string) bool {
 	lower := strings.ToLower(stderrText)
 	if strings.Contains(lower, "local-sqlite") &&
@@ -362,10 +368,11 @@ func localMCPRejectedLocalSQLite(stderrText string) bool {
 			strings.Contains(lower, "unknown shorthand flag")) {
 		return true
 	}
-	return strings.Contains(lower, "eshu_fact_store_dsn") ||
-		strings.Contains(lower, "load postgres pool config") ||
-		strings.Contains(lower, "eshu_postgres_dsn") ||
-		strings.Contains(lower, "core-base-url is required")
+	return strings.Contains(lower, "load postgres pool config") ||
+		strings.Contains(lower, "set eshu_fact_store_dsn") ||
+		strings.Contains(lower, "set eshu_postgres_dsn") ||
+		strings.Contains(lower, "eshu_postgres_dsn must be set") ||
+		strings.Contains(lower, "--core-base-url is required")
 }
 
 func classifyLocalMCPExitError(binPath string, exitErr *exec.ExitError, stderrHead string, logger *slog.Logger) *localMCPExitError {

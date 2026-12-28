@@ -349,7 +349,12 @@ func TestLocalMCPRejectedLocalSQLite(t *testing.T) {
 		},
 		{
 			name:   "pre-local-sqlite fallthrough postgres pool config",
-			stderr: "load postgres pool config: set ESHU_FACT_STORE_DSN\n",
+			stderr: "load postgres pool config: failed to open pool\n",
+			want:   true,
+		},
+		{
+			name:   "pre-local-sqlite fallthrough set ESHU_FACT_STORE_DSN",
+			stderr: "startup failed: set ESHU_FACT_STORE_DSN\n",
 			want:   true,
 		},
 		{
@@ -370,6 +375,16 @@ func TestLocalMCPRejectedLocalSQLite(t *testing.T) {
 		{
 			name:   "sqlite busy error",
 			stderr: "open local sqlite graph: SQLITE_BUSY: database is locked\n",
+			want:   false,
+		},
+		{
+			name:   "supporting binary config warning mentioning bare env var",
+			stderr: "local-sqlite config error: unexpected ESHU_FACT_STORE_DSN override in env\n",
+			want:   false,
+		},
+		{
+			name:   "supporting binary error mentioning bare core-base-url without startup requirement",
+			stderr: "invalid flag value for core-base-url: malformed URL\n",
 			want:   false,
 		},
 		{

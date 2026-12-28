@@ -110,9 +110,10 @@ func TestLive(t *testing.T) {
 }
 
 // TestInsertParsedFilesGoMainRootFiltering verifies that only non-test top-level
-// zero-arg Go func main() declarations are seeded into symbol_roots during
-// plain parsing, while non-zero-arg main(x int), methods named main, and
-// _test.go main functions are excluded.
+// zero-arg Go func main() declarations in package main are seeded into
+// symbol_roots during plain parsing, while zero-arg func main() in non-main
+// library packages, non-zero-arg main(x int), methods named main, and _test.go
+// main functions are excluded.
 func TestInsertParsedFilesGoMainRootFiltering(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
@@ -125,6 +126,12 @@ type runner struct{}
 func (runner) main() {}
 
 func main(x int) {}
+`,
+		"pkg/libmain/helper.go": `package libmain
+
+func main() {}
+
+func ExportedHelper() {}
 `,
 		"pkg/lib/lib_test.go": `package lib
 
@@ -142,7 +149,7 @@ func main() {}
 
 	rows, err := store.reader.QueryContext(
 		ctx,
-		`SELECT path, root_category, root_kind, detail FROM symbol_roots WHERE worktree_id = ? ORDER BY path ASC`,
+		`SELECT path, root_category, root_kind, framework, detail FROM symbol_roots WHERE worktree_id = ? ORDER BY path ASC`,
 		testWorktreeID(store),
 	)
 	if err != nil {
@@ -151,12 +158,12 @@ func main() {}
 	defer func() { _ = rows.Close() }()
 
 	type rootRow struct {
-		path, category, kind, detail string
+		path, category, kind, framework, detail string
 	}
 	var got []rootRow
 	for rows.Next() {
 		var r rootRow
-		if err := rows.Scan(&r.path, &r.category, &r.kind, &r.detail); err != nil {
+		if err := rows.Scan(&r.path, &r.category, &r.kind, &r.framework, &r.detail); err != nil {
 			t.Fatalf("scan symbol_roots: %v", err)
 		}
 		got = append(got, r)
@@ -167,10 +174,11 @@ func main() {}
 
 	want := []rootRow{
 		{
-			path:     "cmd/tool/entry.go",
-			category: "language_entrypoints",
-			kind:     "go.main_function",
-			detail:   "func main()",
+			path:      "cmd/tool/entry.go",
+			category:  "language_entrypoints",
+			kind:      "go.main_function",
+			framework: "",
+			detail:    "func main()",
 		},
 	}
 	if len(got) != len(want) || got[0] != want[0] {
