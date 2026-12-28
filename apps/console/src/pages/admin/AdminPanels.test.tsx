@@ -644,7 +644,7 @@ describe("AdminTokensPanel", () => {
 // ---------------------------------------------------------------------------
 
 describe("AdminAuditPanel", () => {
-  it("renders the operator-scope note (#3717) when audit returns 403", async () => {
+  it("renders the operator-scope note when audit returns 403", async () => {
     const client = {
       getJson: async () => {
         throw new EshuApiHttpError(403);
@@ -652,8 +652,9 @@ describe("AdminAuditPanel", () => {
     } as unknown as EshuApiClient;
     render(<AdminAuditPanel client={client} />);
     expect(
-      await screen.findByText(/Global operator audit — not available for tenant admins \(#3717\)/),
+      await screen.findByText("Global operator audit — not available for tenant admins."),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/#3717/)).not.toBeInTheDocument();
     // It must NOT show a generic error.
     expect(screen.queryByText("Audit unavailable from this source.")).not.toBeInTheDocument();
   });
