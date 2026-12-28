@@ -464,6 +464,9 @@ func looksLikeRemoteModuleSource(source string) bool {
 	if strings.HasPrefix(lower, "tfr:///") {
 		return false
 	}
+	if isSameRepoTerraformPath(lower) {
+		return false
+	}
 	if isRemoteGitTerraformModuleSource(lower) {
 		return true
 	}
@@ -471,9 +474,6 @@ func looksLikeRemoteModuleSource(source string) bool {
 		return true
 	}
 	if terraformRegistrySourcePattern.MatchString(lower) {
-		return false
-	}
-	if isSameRepoTerraformPath(lower) {
 		return false
 	}
 	return isParentRelativeTerraformPath(lower)

@@ -12,6 +12,7 @@ import (
 // identify an external repository in a relative Terraform/Terragrunt path
 // (extending genericScopedAliasTokens from helm_kustomize_precision.go).
 var genericTerraformLocalDirTokens = map[string]struct{}{
+	"bucket":        {},
 	"module":        {},
 	"modules":       {},
 	"local-modules": {},
@@ -95,8 +96,7 @@ func isRemoteGitTerraformModuleSource(normalized string) bool {
 		strings.HasPrefix(normalized, "http://") ||
 		strings.HasPrefix(normalized, "github.com/") ||
 		strings.HasPrefix(normalized, "gitlab.com/") ||
-		strings.HasPrefix(normalized, "bitbucket.org/") ||
-		strings.Contains(normalized, "github.com")
+		strings.HasPrefix(normalized, "bitbucket.org/")
 }
 
 func isSameRepoTerraformPath(normalized string) bool {
@@ -129,15 +129,27 @@ func normalizeGitTerraformModuleMatchTarget(normalized string) string {
 	case strings.HasPrefix(s, "hg::"):
 		s = s[len("hg::"):]
 	}
+	hasScheme := false
 	switch {
 	case strings.HasPrefix(s, "https://"):
 		s = s[len("https://"):]
+		hasScheme = true
 	case strings.HasPrefix(s, "http://"):
 		s = s[len("http://"):]
+		hasScheme = true
 	case strings.HasPrefix(s, "ssh://"):
 		s = s[len("ssh://"):]
+		hasScheme = true
 	}
-	if atIdx := strings.Index(s, "@"); atIdx >= 0 {
+	if hasScheme {
+		authority := s
+		if slashIdx := strings.Index(s, "/"); slashIdx >= 0 {
+			authority = s[:slashIdx]
+		}
+		if atIdx := strings.LastIndex(authority, "@"); atIdx >= 0 {
+			s = s[atIdx+1:]
+		}
+	} else if atIdx := strings.Index(s, "@"); atIdx >= 0 {
 		slashIdx := strings.Index(s, "/")
 		colonIdx := strings.Index(s, ":")
 		if (slashIdx < 0 || atIdx < slashIdx) && (colonIdx < 0 || atIdx < colonIdx) {
@@ -149,13 +161,8 @@ func normalizeGitTerraformModuleMatchTarget(normalized string) string {
 		if slashIdx < 0 || colonIdx < slashIdx {
 			host := s[:colonIdx]
 			rest := s[colonIdx+1:]
-			if slashIdx >= 0 {
-				portPart := s[colonIdx+1 : slashIdx]
-				if isAllDigits(portPart) {
-					s = host + s[slashIdx:]
-				} else {
-					s = host + "/" + strings.TrimLeft(rest, "/")
-				}
+			if hasScheme && slashIdx >= 0 && isAllDigits(s[colonIdx+1:slashIdx]) {
+				s = host + s[slashIdx:]
 			} else {
 				s = host + "/" + strings.TrimLeft(rest, "/")
 			}
@@ -192,7 +199,10 @@ func matchTerraformModuleSource(
 		return nil
 	}
 	normalized := normalizeTerraformModuleSource(rawSource)
-	if normalized == "" {
+	if normalized == "" ||
+		strings.Contains(normalized, "${") ||
+		strings.Contains(normalized, "{{") ||
+		isSameRepoTerraformPath(normalized) {
 		return nil
 	}
 
@@ -200,7 +210,7 @@ func matchTerraformModuleSource(
 	switch {
 	case isRemoteGitTerraformModuleSource(normalized):
 		repoURL := normalizeGitTerraformModuleMatchTarget(normalized)
-		matches = filterTerraformGitModuleMatches(repoURL, matcher.match(repoURL, sourceRepoID))
+		matches = filterTerraformGitModuleMatches(repoURL, matcher.match(repoURL, sourceRepoID), matcher)
 	case isPrivateTerraformRegistryModuleSource(normalized):
 		matches = matcher.match(normalized, sourceRepoID)
 	default:
@@ -243,7 +253,7 @@ func matchTerraformModuleSource(
 	return evidence
 }
 
-func filterTerraformGitModuleMatches(repoURL string, matches []catalogMatch) []catalogMatch {
+func filterTerraformGitModuleMatches(repoURL string, matches []catalogMatch, matcher *catalogMatcher) []catalogMatch {
 	if len(matches) == 0 {
 		return nil
 	}
@@ -253,8 +263,9 @@ func filterTerraformGitModuleMatches(repoURL string, matches []catalogMatch) []c
 	}
 
 	type scoredMatch struct {
-		match    catalogMatch
-		tokenLen int
+		match       catalogMatch
+		aliasTokens []string
+		tokenLen    int
 	}
 	bestLen := 0
 	scored := make([]scoredMatch, 0, len(matches))
@@ -266,22 +277,49 @@ func filterTerraformGitModuleMatches(repoURL string, matches []catalogMatch) []c
 		if len(aliasTokens) > bestLen {
 			bestLen = len(aliasTokens)
 		}
-		scored = append(scored, scoredMatch{match: match, tokenLen: len(aliasTokens)})
+		scored = append(scored, scoredMatch{match: match, aliasTokens: aliasTokens, tokenLen: len(aliasTokens)})
 	}
 	if len(scored) == 0 {
 		return nil
 	}
 
-	filtered := make([]catalogMatch, 0, len(scored))
+	filtered := make([]scoredMatch, 0, len(scored))
 	for _, item := range scored {
 		if item.tokenLen == bestLen {
-			filtered = append(filtered, item.match)
+			filtered = append(filtered, item)
 		}
 	}
-	if bestLen == 1 && len(filtered) > 1 {
-		return nil
+	if bestLen == 1 {
+		if len(filtered) != 1 {
+			return nil
+		}
+		winner := filtered[0]
+		if aliasOwnerCount(matcher, winner.aliasTokens) != 1 {
+			return nil
+		}
+		if len(urlTokens) >= 2 && entryHasConflictingQualifiedAlias(winner.match.entry, winner.aliasTokens[0], urlTokens) {
+			return nil
+		}
 	}
-	return filtered
+
+	result := make([]catalogMatch, 0, len(filtered))
+	for _, item := range filtered {
+		result = append(result, item.match)
+	}
+	return result
+}
+
+func entryHasConflictingQualifiedAlias(entry CatalogEntry, repoToken string, urlTokens []string) bool {
+	for _, alias := range entry.Aliases {
+		tokens := catalogMatchTokens(alias)
+		if len(tokens) < 2 || tokens[len(tokens)-1] != repoToken {
+			continue
+		}
+		if !hasTokenSuffix(urlTokens, tokens) {
+			return true
+		}
+	}
+	return false
 }
 
 func filterTerraformLocalPathMatches(normalized string, matches []catalogMatch, matcher *catalogMatcher) []catalogMatch {

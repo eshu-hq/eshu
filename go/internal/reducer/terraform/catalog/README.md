@@ -34,6 +34,9 @@ Implements `DomainTerraformCatalogProjection` (`terraform_catalog_projection`,
   wrapped `*factdecode.FactDecodeError` (`input_invalid`, non-retryable) before
   any store write so the reducer queue dead-letters the intent rather than
   silently dropping applied providers.
+- `extractModules` skips fixture directories (`examples/`, `example/`,
+  `testdata/`, `fixtures/`, `__fixtures__/`) and `ClassifyModuleSource` rejects
+  unresolved template/interpolation paths.
 
 ## Verification
 
