@@ -21,8 +21,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func openCrossStackLiveSchema(tb testing.TB, ctx context.Context) *sql.DB {
@@ -1210,4 +1212,173 @@ func runSingleGen50kTagObsProof(
 		ev.Truncated,
 	)
 	return nil
+}
+
+// TestPostgresBackendVarInputsAndRemoteStateReadsLive proves against real
+// Postgres that listBackendVarInputFilesForGenerationsQuery resolves
+// interpolated S3 backend buckets from fact_kind='content' *.tfvars facts
+// (content_path/content_body, REDACTED_ skeleton lines scrubbed) and from
+// fact_kind='file' terragrunt_inputs through both
+// ListTerraformBackendsByLocators and ListTerraformBackendsByStateKeys, and
+// that LoadCrossStackEvidence loads RemoteStateReads across active
+// state_snapshot scopes with no prior cloud ARN matches, disambiguating a
+// shared state_key to QA vs prod owners via listStateSnapshotScopeContextSQL
+// live scope context.
+func TestPostgresBackendVarInputsAndRemoteStateReadsLive(t *testing.T) {
+	ctx := context.Background()
+	db := openCrossStackLiveSchema(t, ctx)
+	now := time.Date(2026, time.December, 8, 10, 0, 0, 0, time.UTC)
+	mustExec := func(label, stmt string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, stmt, args...); err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+	}
+	seedRepo := func(repoID string, parsed map[string]any) (string, string) {
+		t.Helper()
+		sc := "repository:" + repoID
+		gen := "gen-" + repoID
+		mustExec("scope "+repoID, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+VALUES ($1, 'repository', 'git', $2, 'git', $2, $3, $3, 'active', $4)`, sc, repoID, now, gen)
+		mustExec("gen "+repoID, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+VALUES ($1, $2, 'sync', $3, $3, 'active', $3)`, gen, sc, now)
+		repoPayload, _ := json.Marshal(map[string]any{"repo_id": repoID, "local_path": "/repos/" + repoID})
+		mustExec("repo fact "+repoID, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'repository', $2, 'git', $2, $4, $4, $5::jsonb)`, "f-repo-"+repoID, sc, gen, now, string(repoPayload))
+		filePayload, _ := json.Marshal(map[string]any{"repo_id": repoID, "relative_path": "main.tf", "parsed_file_data": parsed})
+		mustExec("file fact "+repoID, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'file', $4, 'git', $4, $5, $5, $6::jsonb)`, "f-file-"+repoID, sc, gen, "file:"+repoID+":main.tf", now, string(filePayload))
+		return sc, gen
+	}
+	backend := func(bucket string, literal bool, key, uid string) map[string]any {
+		return map[string]any{"backend_kind": "s3", "bucket": bucket, "bucket_is_literal": literal, "key": key, "key_is_literal": true, "region": "us-east-1", "region_is_literal": true, "path": "backend.tf", "line_number": 2, "uid": uid}
+	}
+
+	wantTargetByScope := map[string]string{}
+	for _, env := range []string{"qa", "prod"} {
+		account := "111122223333"
+		if env == "prod" {
+			account = "999988887777"
+		}
+		// Net owner: interpolated bucket resolved only via var inputs.
+		netRepo := "repo-net-" + env + "-varlive"
+		netScope, netGen := seedRepo(netRepo, map[string]any{
+			"terraform_backends": []map[string]any{backend("${var.aws_profile}-terraform-state", false, "net/terraform.tfstate", "tb-net-"+env+"-varlive")},
+		})
+		switch env {
+		case "qa":
+			contentPayload, _ := json.Marshal(map[string]any{
+				"repo_id": netRepo, "content_path": "envs/qa.tfvars",
+				"content_body": "REDACTED_secret_literal\naws_profile = \"acme-qa\"\naccount_id = \"111122223333\"\ndb_pass = REDACTED_password_literal\n",
+			})
+			mustExec("content tfvars qa", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('f-content-net-qa-varlive', $1, $2, 'content', 'content:net-qa:qa.tfvars', 'git', 'content:net-qa:qa.tfvars', $3, $3, $4::jsonb)`, netScope, netGen, now, string(contentPayload))
+		case "prod":
+			tgPayload, _ := json.Marshal(map[string]any{
+				"repo_id": netRepo, "relative_path": "envs/prod/terragrunt.hcl",
+				"parsed_file_data": map[string]any{"terragrunt_inputs": []map[string]any{
+					{"name": "aws_profile", "value": "acme-prod", "path": "envs/prod/terragrunt.hcl"},
+					{"name": "aws_account_id", "value": account, "path": "envs/prod/terragrunt.hcl"},
+				}},
+			})
+			mustExec("terragrunt prod", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('f-tg-net-prod-varlive', $1, $2, 'file', 'file:net-prod:terragrunt.hcl', 'git', 'file:net-prod:terragrunt.hcl', $3, $3, $4::jsonb)`, netScope, netGen, now, string(tgPayload))
+		}
+		// App consumer: literal own backend + interpolated-bucket remote-state HCL read of the shared net key.
+		appRepo := "repo-app-" + env + "-varlive"
+		appRepoScope, _ := seedRepo(appRepo, map[string]any{
+			"terraform_backends": []map[string]any{backend("acme-"+env+"-terraform-state", true, "app/terraform.tfstate", "tb-app-"+env+"-varlive")},
+			"terraform_data_sources": []map[string]any{{
+				"name": "terraform_remote_state.network", "data_type": "terraform_remote_state", "data_name": "network", "backend": "s3",
+				"remote_state_config":  map[string]any{"key": "net/terraform.tfstate"},
+				"remote_state_locator": map[string]any{"bucket": "${var.aws_profile}-terraform-state", "bucket_is_literal": false, "key": "net/terraform.tfstate", "key_is_literal": true},
+				"path":                 "main.tf", "line_number": 12,
+			}},
+		})
+		// Active state snapshot scope for the app stack (no ARN matches seeded).
+		locator := "s3://acme-" + env + "-terraform-state/app/terraform.tfstate"
+		stateScope, err := scope.NewTerraformStateSnapshotScope(appRepoScope, "s3", locator, nil)
+		if err != nil {
+			t.Fatalf("NewTerraformStateSnapshotScope(%s): %v", env, err)
+		}
+		lineage := "lin-app-" + env + "-varlive"
+		stateGen, err := scope.NewTerraformStateSnapshotGeneration(stateScope.ScopeID, 3, lineage, now)
+		if err != nil {
+			t.Fatalf("NewTerraformStateSnapshotGeneration(%s): %v", env, err)
+		}
+		mustExec("state scope "+env, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+VALUES ($1, 'state_snapshot', 'terraform-state', $2, 'terraform-state', $3, $4, $4, 'active', $5)`, stateScope.ScopeID, locator, env, now, stateGen.GenerationID)
+		mustExec("state gen "+env, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+VALUES ($1, $2, 'sync', $3, $3, 'active', $3)`, stateGen.GenerationID, stateScope.ScopeID, now)
+		mustExec("snapshot "+env, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'terraform_state_snapshot', $4, 'terraform-state', $4, $5, $5, $6::jsonb)`,
+			"f-snap-"+env+"-varlive", stateScope.ScopeID, stateGen.GenerationID, "snap-"+env+"-varlive", now, fmt.Sprintf(`{"lineage":%q,"serial":3}`, lineage))
+		mustExec("remote read "+env, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'terraform_state_resource', $4, 'terraform-state', $4, $5, $5, $6::jsonb)`,
+			"f-rs-"+env+"-varlive", stateScope.ScopeID, stateGen.GenerationID, "rs-"+env+"-varlive", now,
+			`{"mode":"data","type":"terraform_remote_state","address":"data.terraform_remote_state.network","attributes":{"backend":"s3","config":{},"outputs":{}}}`)
+		wantTargetByScope[stateScope.ScopeID] = "tb-net-" + env + "-varlive"
+	}
+
+	query := PostgresTerraformBackendQuery{DB: tfstateSQLDB{db: db}}
+	stateKey := tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "net/terraform.tfstate"}
+	ownersByKey, err := query.ListTerraformBackendsByStateKeys(ctx, []tfstatebackend.BackendStateKey{stateKey})
+	if err != nil {
+		t.Fatalf("ListTerraformBackendsByStateKeys() live error = %v", err)
+	}
+	owners := ownersByKey[stateKey]
+	if len(owners) != 2 {
+		t.Fatalf("live state-key owners = %+v, want QA and prod owners", owners)
+	}
+	byEnv := map[string]tfstatebackend.StateKeyOwner{}
+	for _, owner := range owners {
+		if strings.Contains(owner.Bucket, "REDACTED") {
+			t.Fatalf("owner bucket leaked REDACTED marker: %+v", owner)
+		}
+		byEnv[owner.Environment] = owner
+	}
+	if qa := byEnv["qa"]; qa.Bucket != "acme-qa-terraform-state" || !qa.BucketExact || qa.Account != "111122223333" || qa.Row.BackendUID != "tb-net-qa-varlive" {
+		t.Fatalf("live QA owner from content tfvars = %+v, want acme-qa exact tb-net-qa-varlive", qa)
+	}
+	if prod := byEnv["prod"]; prod.Bucket != "acme-prod-terraform-state" || !prod.BucketExact || prod.Account != "999988887777" || prod.Row.BackendUID != "tb-net-prod-varlive" {
+		t.Fatalf("live prod owner from terragrunt inputs = %+v, want acme-prod exact tb-net-prod-varlive", prod)
+	}
+
+	qaHash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://acme-qa-terraform-state/net/terraform.tfstate")
+	locatorKey := tfstatebackend.BackendLocatorKey{BackendKind: "s3", LocatorHash: qaHash}
+	byLocator, err := query.ListTerraformBackendsByLocators(ctx, []tfstatebackend.BackendLocatorKey{locatorKey})
+	if err != nil {
+		t.Fatalf("ListTerraformBackendsByLocators() live error = %v", err)
+	}
+	if rows := byLocator[locatorKey]; len(rows) != 1 || rows[0].RepoID != "repo-net-qa-varlive" {
+		t.Fatalf("live locator rows = %+v, want single repo-net-qa-varlive row", byLocator[locatorKey])
+	}
+
+	store := NewCrossStackStore(tfstateSQLDB{db: db})
+	ev, err := store.LoadCrossStackEvidence(ctx, tfstatecloud.CrossStackQuery{})
+	if err != nil {
+		t.Fatalf("LoadCrossStackEvidence() live without ARN matches error = %v", err)
+	}
+	if len(ev.RemoteStateReads) != 2 {
+		t.Fatalf("live RemoteStateReads = %+v, want QA and prod reads across active scopes", ev.RemoteStateReads)
+	}
+	for _, read := range ev.RemoteStateReads {
+		want := wantTargetByScope[read.StateScopeID]
+		if read.Ambiguous || read.TargetBackendUID != want {
+			t.Fatalf("live read for scope %q = %#v, want TargetBackendUID=%q", read.StateScopeID, read, want)
+		}
+		if read.ResolutionMode != string(tfstatebackend.StateKeyModeUniqueKeyFallback) {
+			t.Fatalf("live read ResolutionMode = %q, want unique_key_fallback (%#v)", read.ResolutionMode, read)
+		}
+	}
 }

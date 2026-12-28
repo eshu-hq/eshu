@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 )
 
-// remoteStateKeyFixture drives enrichRedactedRemoteStateFromHCL for one
+// remoteStateKeyFixture drives enrichRemoteStateFromHCLAndStateKeys for one
 // redacted data.terraform_remote_state.stack_a read in repo-consumer. The fake
 // queryer answers, in order: the consumer commit's HCL terraform_data_sources,
 // optional state-snapshot scope contexts (when the read's bucket is not exact),
@@ -158,10 +158,12 @@ func TestHCLRemoteStateLiteralBucketMismatchNeverMatches(t *testing.T) {
 		`"remote_state_locator":{"bucket":"tfstate-a","bucket_is_literal":true,"key":"stack-a/terraform.tfstate","key_is_literal":true},` +
 		`"path":"main.tf","line_number":10}]`
 	// The exact locator read (s3://tfstate-a/...) finds no owner; the key
-	// fallback then sees only a literal bucket that disagrees.
+	// fallback loads (empty) live scope context, then sees only a literal
+	// bucket that disagrees.
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: [][]any{{[]byte(literal)}}},
 		{rows: [][]any{backendRow("repo-owner", "tfstate-b", true)}},
+		{rows: nil},
 		{rows: [][]any{backendRow("repo-owner", "tfstate-b", true)}},
 	}}
 	store := CrossStackStore{
@@ -555,5 +557,56 @@ func TestHCLRemoteStateLiveSnapshotScopeContextOverridesHCLPathHeuristic(t *test
 	)
 	if got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa" {
 		t.Fatalf("modules/shared/data.tf in QA snapshot = %#v, want TargetBackendUID=tb-repo-net-qa", got)
+	}
+}
+
+// TestHCLRemoteStateExactBucketFallbackUsesLiveSnapshotContext pins that an
+// exact-bucket HCL read whose exact locator finds no owner still loads the
+// live state_snapshot scope context in the state-key fallback, so the live
+// QA context overrides the stale prod context derived from the HCL bucket
+// and file path.
+func TestHCLRemoteStateExactBucketFallbackUsesLiveSnapshotContext(t *testing.T) {
+	t.Parallel()
+
+	exactStaleProd := `[{"name":"terraform_remote_state.stack_a","data_type":"terraform_remote_state","data_name":"stack_a","backend":"s3",` +
+		`"remote_state_config":{"bucket":"stale-prod-terraform-state","key":"stack-a/terraform.tfstate"},` +
+		`"remote_state_locator":{"bucket":"stale-prod-terraform-state","bucket_is_literal":true,"key":"stack-a/terraform.tfstate","key_is_literal":true},` +
+		`"path":"envs/prod/main.tf","line_number":10}]`
+	owners := [][]any{
+		backendRow("repo-net-qa", "${var.aws_profile}-terraform-state", false),
+		backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false),
+	}
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+		// 1. HCL terraform_data_sources for the consumer commit.
+		{rows: [][]any{{[]byte(exactStaleProd)}}},
+		// 2. Exact-locator canonical scan (no owner resolves the stale bucket).
+		{rows: owners},
+		{rows: nil},
+		// 3. Live state_snapshot scope context for the fallback (QA).
+		{rows: [][]any{{"state-scope-consumer", "s3://acme-qa-terraform-state/app/terraform.tfstate", "qa", []byte(`{}`)}}},
+		// 4. State-key fallback canonical scan + (empty) var inputs.
+		{rows: owners},
+		{rows: nil},
+	}}
+	store := CrossStackStore{
+		DB:              db,
+		DriftLoader:     PostgresDriftEvidenceLoader{DB: db},
+		BackendResolver: tfstatebackend.NewResolver(PostgresTerraformBackendQuery{DB: db}),
+	}
+	scopeKey := tfstatebackend.BackendLocatorKey{BackendKind: "s3", LocatorHash: "consumer-hash"}
+	resolutions := map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution{
+		scopeKey: {Anchor: tfstatebackend.CommitAnchor{RepoID: "repo-consumer", ScopeID: "repository:repo-consumer", CommitID: "gen-consumer"}},
+	}
+	evidence := tfstatecloud.CrossStackEvidence{RemoteStateReads: []tfstatecloud.RemoteStateReadEvidence{{
+		StateScopeID: "state-scope-consumer",
+		Address:      "data.terraform_remote_state.stack_a",
+	}}}
+	if err := store.enrichRemoteStateFromHCLAndStateKeys(context.Background(),
+		map[string]tfstatebackend.BackendLocatorKey{"state-scope-consumer": scopeKey}, resolutions, nil, &evidence); err != nil {
+		t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
+	}
+	got := evidence.RemoteStateReads[0]
+	if got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa" {
+		t.Fatalf("exact-bucket fallback read = %#v, want live QA snapshot owner tb-repo-net-qa", got)
 	}
 }

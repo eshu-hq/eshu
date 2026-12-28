@@ -229,7 +229,7 @@ func matchTerraformModuleSource(
 		repoURL := normalizeGitTerraformModuleMatchTarget(normalized)
 		matches = filterTerraformGitModuleMatches(repoURL, matcher.match(repoURL, sourceRepoID), matcher)
 	case isPrivateTerraformRegistryModuleSource(normalized):
-		matches = matcher.match(normalized, sourceRepoID)
+		matches = filterTerraformPrivateRegistryMatches(matcher.match(normalized, sourceRepoID), matcher)
 	default:
 		matches = filterTerraformLocalPathMatches(normalized, matcher.match(normalized, sourceRepoID), matcher)
 	}
@@ -306,17 +306,15 @@ func filterTerraformGitModuleMatches(repoURL string, matches []catalogMatch, mat
 			filtered = append(filtered, item)
 		}
 	}
-	if bestLen == 1 {
-		if len(filtered) != 1 {
-			return nil
-		}
-		winner := filtered[0]
-		if aliasOwnerCount(matcher, winner.aliasTokens) != 1 {
-			return nil
-		}
-		if len(urlTokens) >= 2 && entryHasConflictingQualifiedAlias(winner.match.entry, winner.aliasTokens[0], urlTokens) {
-			return nil
-		}
+	if len(filtered) != 1 {
+		return nil
+	}
+	winner := filtered[0]
+	if aliasOwnerCount(matcher, winner.aliasTokens) != 1 {
+		return nil
+	}
+	if bestLen == 1 && len(urlTokens) >= 2 && entryHasConflictingQualifiedAlias(winner.match.entry, winner.aliasTokens[0], urlTokens) {
+		return nil
 	}
 
 	result := make([]catalogMatch, 0, len(filtered))
@@ -324,6 +322,21 @@ func filterTerraformGitModuleMatches(repoURL string, matches []catalogMatch, mat
 		result = append(result, item.match)
 	}
 	return result
+}
+
+// filterTerraformPrivateRegistryMatches keeps only an unambiguous
+// private-registry winner: exactly one matched entry whose winning alias is
+// owned by exactly one catalog repository (counted before self-exclusion, so
+// a duplicate alias shared with the source repo still fails closed).
+func filterTerraformPrivateRegistryMatches(matches []catalogMatch, matcher *catalogMatcher) []catalogMatch {
+	if len(matches) != 1 {
+		return nil
+	}
+	aliasTokens := catalogMatchTokens(matches[0].alias)
+	if aliasOwnerCount(matcher, aliasTokens) != 1 {
+		return nil
+	}
+	return matches
 }
 
 func entryHasConflictingQualifiedAlias(entry CatalogEntry, repoToken string, urlTokens []string) bool {
