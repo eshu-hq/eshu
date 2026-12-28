@@ -76,32 +76,40 @@ type driftOverlayRow struct {
 	factID        string
 	scopeID       string
 	generationID  string
+	factKind      string
 	stableKey     string
 	relativePath  string
 	observedAt    time.Time
 	repoID        string
 	repoLocalPath string
-	// payload carries the decoded-array column (terraform_resources or
-	// terraform_modules); contextPayload carries the backend-context
-	// object column (canonical and backend-facts texts).
+	content       string
+	// payload carries the decoded-array column (terraform_resources,
+	// terraform_modules, or terragrunt_inputs); contextPayload carries the
+	// backend-context object column (canonical and backend-facts texts).
 	payload        []byte
 	contextPayload []byte
 }
 
 // overlayEnvelope projects a row to the partial envelope the shared
-// merge keys on: file-kind attribution by payload relative_path plus
-// stable-key replacement. Tombstones never reach here (every overlay
-// text filters them); the delta's own tombstones arrive through the
-// overlay inputs read and remove base rows by key there.
+// merge keys on: file-kind attribution by payload relative_path (or
+// content_path for content facts) plus stable-key replacement.
 func overlayEnvelope(row driftOverlayRow) facts.Envelope {
+	kind := strings.TrimSpace(row.factKind)
+	if kind == "" {
+		kind = "file"
+	}
+	pathKey := "relative_path"
+	if kind == "content" {
+		pathKey = "content_path"
+	}
 	return facts.Envelope{
 		FactID:        row.factID,
 		ScopeID:       row.scopeID,
 		GenerationID:  row.generationID,
-		FactKind:      "file",
+		FactKind:      kind,
 		StableFactKey: row.stableKey,
 		ObservedAt:    row.observedAt,
-		Payload:       map[string]any{"relative_path": row.relativePath},
+		Payload:       map[string]any{pathKey: row.relativePath},
 	}
 }
 
@@ -291,27 +299,36 @@ func (o TerraformDriftOverlay) listTerraformBackendsByLocatorSetOnSnapshot(
 	snapshot *deltaOverlaySnapshot,
 	keySet map[tfstatebackend.BackendLocatorKey]struct{},
 ) (map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, error) {
-	baseQuery, err := deriveDeltaOverlayBaseQuery(tfstate.ActiveTerraformBackendCanonicalQuery, 1)
-	if err != nil {
-		return nil, err
-	}
 	start := time.Now()
 	ctx = db.WithQuerySummary(ctx, tfstate.TerraformBackendReadCanonical)
-	sink := o.sink(terraformDriftReadCanonical)
-	rows, _, targets, err := o.overlaidRowsOnSnapshot(
-		ctx, snapshot, sink, tfstate.ActiveTerraformBackendCanonicalQuery, baseQuery, nil, scanDriftCanonicalRow,
-	)
+	groups, err := o.loadDriftCanonicalGroupsOnSnapshot(ctx, snapshot, true)
 	if err != nil {
 		tfstate.RecordBackendRead(ctx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, o.Caller, start, true)
 		return nil, err
 	}
-	out, err := matchDriftCanonicalRowsByKeys(rows, targets, keySet)
-	if err != nil {
-		tfstate.RecordBackendRead(ctx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, o.Caller, start, true)
-		return nil, err
+	out := make(map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, len(keySet))
+	for _, group := range groups {
+		candidates := tfstate.TerraformBackendCandidatesFromContext(group.repoID, group.repoLocalPath, group.context)
+		tfstate.AppendMatchingBackendRowsByKeysFromCandidates(
+			out, group.repoID, group.scopeID, group.commitID, group.observedAt, candidates, keySet,
+		)
 	}
 	tfstate.RecordBackendRead(ctx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, o.Caller, start, false)
 	return out, nil
+}
+
+// scanDriftVarInputRow scans ActiveBackendVarInputFilesForOverlayQuery's 11 columns.
+func scanDriftVarInputRow(rows db.Rows) (driftOverlayRow, error) {
+	var row driftOverlayRow
+	var tombstone bool
+	if err := rows.Scan(
+		&row.factID, &row.scopeID, &row.generationID, &row.factKind,
+		&row.stableKey, &tombstone, &row.relativePath, &row.repoID,
+		&row.content, &row.payload, &row.observedAt,
+	); err != nil {
+		return driftOverlayRow{}, err
+	}
+	return row, nil
 }
 
 // scanDriftCanonicalRow scans ActiveTerraformBackendCanonicalQuery's ten columns.
@@ -471,28 +488,6 @@ func deriveDiscoveryOverlayBaseQueries() (discoveryOverlayBaseQueries, error) {
 		if *pair.dest, err = deriveDeltaOverlayBaseQuery(pair.active, 2); err != nil {
 			return discoveryOverlayBaseQueries{}, err
 		}
-	}
-	return out, nil
-}
-
-// matchDriftCanonicalRowsByKeys converts the live (repo, scope) groups
-// (groupDriftCanonicalRows) into canonical backend rows matching any
-// requested composite key.
-func matchDriftCanonicalRowsByKeys(
-	rows []driftOverlayRow,
-	targets []deltaOverlayTarget,
-	keySet map[tfstatebackend.BackendLocatorKey]struct{},
-) (map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, error) {
-	groups, err := groupDriftCanonicalRows(rows, targets)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, len(keySet))
-	for _, group := range groups {
-		candidates := tfstate.TerraformBackendCandidatesFromContext(group.repoID, group.repoLocalPath, group.context)
-		tfstate.AppendMatchingBackendRowsByKeysFromCandidates(
-			out, group.repoID, group.scopeID, group.commitID, group.observedAt, candidates, keySet,
-		)
 	}
 	return out, nil
 }

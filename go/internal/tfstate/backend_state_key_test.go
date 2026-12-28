@@ -170,4 +170,66 @@ func TestEvaluateBackendStateKeysTfvarsAndTerragruntInputs(t *testing.T) {
 			t.Fatalf("candidate = %#v, want unresolved bucket when only redacted or sibling-stack tfvars exist", got[0])
 		}
 	})
+
+	t.Run("skeleton-redacted content tfvars preserves clean vars and rejects REDACTED_ markers", func(t *testing.T) {
+		t.Parallel()
+
+		got := EvaluateBackendStateKeys("repo-skel", BackendConfigContext{
+			Backends: []map[string]any{{
+				"backend_kind": "s3",
+				"bucket":       "${var.aws_profile}-terraform-state", "bucket_is_literal": false,
+				"key": "stack-a/terraform.tfstate", "key_is_literal": true,
+				"path": "backend.tf", "line_number": 2,
+			}},
+			Tfvars: []map[string]any{
+				{
+					"content_path": "envs/qa.tfvars",
+					"content_body": "REDACTED_secret_literal\naws_profile = \"acme-qa\"\ndb_password = REDACTED_password_literal\naccount_id = \"111122223333\"\n",
+				},
+				{
+					"content_path": "envs/bad.tfvars",
+					"content_body": "aws_profile = \"REDACTED_secret_literal\"\n",
+				},
+				{
+					"content_path": "envs/bad2.tfvars",
+					"content_body": "aws_profile = \"acme-REDACTED_api_token\"\n",
+				},
+			},
+		})
+		if len(got) != 1 {
+			t.Fatalf("EvaluateBackendStateKeys() = %#v, want exactly 1 clean QA candidate", got)
+		}
+		cand := got[0]
+		if !cand.BucketExact || cand.Bucket != "acme-qa-terraform-state" || cand.Account != "111122223333" || cand.Environment != "qa" {
+			t.Fatalf("candidate = %#v, want exact bucket acme-qa-terraform-state account=111122223333 env=qa", cand)
+		}
+	})
+}
+
+func TestExtractEnvironmentFromStringCompoundNonProdPreProd(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{raw: "acme-non-prod-terraform-state", want: "nonprod"},
+		{raw: "acme-pre-prod-terraform-state", want: "preprod"},
+		{raw: "envs/pre-prod/data.tf", want: "preprod"},
+		{raw: "envs/non_prod/backend.tf", want: "nonprod"},
+		{raw: "acme-non-production-state", want: "nonprod"},
+		{raw: "acme-pre-prd-state", want: "preprod"},
+		{raw: "acme-prod-terraform-state", want: "prod"},
+		{raw: "envs/production/main.tf", want: "prod"},
+		{raw: "envs/non-prod/prod.tfvars", want: ""},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.raw, func(t *testing.T) {
+			t.Parallel()
+			if got := extractEnvironmentFromString(tc.raw); got != tc.want {
+				t.Fatalf("extractEnvironmentFromString(%q) = %q, want %q", tc.raw, got, tc.want)
+			}
+		})
+	}
 }

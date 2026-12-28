@@ -476,3 +476,80 @@ func TestHCLRemoteStateRecoversReaderCommitViaTfvarsWhenLocatorLookupMissed(t *t
 		t.Fatalf("read = %#v, want TargetBackendUID=tb-repo-net-qa", got)
 	}
 }
+
+func TestBackendVarInputsQuerySupportsContentFactsAndSkeletonTfvars(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"fact.fact_kind IN ('file', 'content')",
+		"fact.payload->>'content_path'",
+		"fact.payload->>'content_body'",
+		"fact.fact_kind = 'file'",
+	} {
+		if !strings.Contains(listBackendVarInputFilesForGenerationsQuery, want) {
+			t.Errorf("listBackendVarInputFilesForGenerationsQuery missing %q", want)
+		}
+	}
+
+	owners := [][]any{
+		backendRow("repo-net-qa", "${var.aws_profile}-terraform-state", false),
+		backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false),
+	}
+	varInputs := [][]any{
+		{
+			"repository:repo-net-qa",
+			"gen-repo-net-qa",
+			"repo-net-qa",
+			"envs/qa.tfvars",
+			"REDACTED_secret_literal\naws_profile = \"acme-qa\"\ndb_pass = REDACTED_password_literal\n",
+			[]byte(`[]`),
+		},
+		{
+			"repository:repo-net-prod",
+			"gen-repo-net-prod",
+			"repo-net-prod",
+			"envs/prod.tfvars",
+			"aws_profile = \"acme-prod\"\n",
+			[]byte(`[]`),
+		},
+	}
+	got := runRemoteStateKeyFixtureWithContext(
+		t,
+		interpolatedBucketDataSource,
+		[][]any{{"state-scope-consumer", "s3://acme-qa-terraform-state/app/terraform.tfstate", "qa", []byte(`{}`)}},
+		owners,
+		varInputs,
+	)
+	if got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa" {
+		t.Fatalf("skeleton tfvars read = %#v, want TargetBackendUID=tb-repo-net-qa", got)
+	}
+}
+
+func TestHCLRemoteStateLiveSnapshotScopeContextOverridesHCLPathHeuristic(t *testing.T) {
+	t.Parallel()
+
+	sharedModuleDataSource := `[{"name":"terraform_remote_state.stack_a","data_type":"terraform_remote_state","data_name":"stack_a","backend":"s3",` +
+		`"remote_state_config":{"key":"stack-a/terraform.tfstate"},` +
+		`"remote_state_locator":{"bucket":"${var.aws_profile}-terraform-state","bucket_is_literal":false,"key":"stack-a/terraform.tfstate","key_is_literal":true},` +
+		`"path":"modules/shared/data.tf","line_number":10}]`
+
+	owners := [][]any{
+		backendRow("repo-net-qa", "${var.aws_profile}-terraform-state", false),
+		backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false),
+	}
+	varInputs := [][]any{
+		{"repository:repo-net-qa", "gen-repo-net-qa", "repo-net-qa", "envs/qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
+		{"repository:repo-net-prod", "gen-repo-net-prod", "repo-net-prod", "envs/prod.tfvars", "aws_profile = \"acme-prod\"\n", []byte(`[]`)},
+	}
+
+	got := runRemoteStateKeyFixtureWithContext(
+		t,
+		sharedModuleDataSource,
+		[][]any{{"state-scope-consumer", "s3://app-qa-terraform-state/app/terraform.tfstate", "qa", []byte(`{}`)}},
+		owners,
+		varInputs,
+	)
+	if got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa" {
+		t.Fatalf("modules/shared/data.tf in QA snapshot = %#v, want TargetBackendUID=tb-repo-net-qa", got)
+	}
+}

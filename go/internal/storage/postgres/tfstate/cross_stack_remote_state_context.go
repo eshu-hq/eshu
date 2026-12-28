@@ -25,14 +25,54 @@ type stateSnapshotScopeContext struct {
 	environment string
 }
 
+type unredactedRemoteStateCoords struct {
+	bucket   string
+	stateKey string
+}
+
+func appendUnredactedKeyFallbackRequests(
+	dst map[int]tfstatebackend.StateKeyRequest,
+	scopeKeys map[string]tfstatebackend.BackendLocatorKey,
+	resolutions map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution,
+	unredactedCoords map[int]unredactedRemoteStateCoords,
+	reads []tfstatecloud.RemoteStateReadEvidence,
+) {
+	if len(unredactedCoords) == 0 {
+		return
+	}
+	for idx, coords := range unredactedCoords {
+		if idx < 0 || idx >= len(reads) {
+			continue
+		}
+		rr := reads[idx]
+		if rr.Ambiguous || strings.TrimSpace(rr.TargetBackendUID) != "" {
+			continue
+		}
+		var consumerRepoID string
+		if bKey, ok := scopeKeys[rr.StateScopeID]; ok {
+			if res, ok := resolutions[bKey]; ok && res.Err == nil {
+				consumerRepoID = strings.TrimSpace(res.Anchor.RepoID)
+			}
+		}
+		dst[idx] = tfstatebackend.StateKeyRequest{
+			Key:            tfstatebackend.BackendStateKey{BackendKind: string(coretfstate.BackendS3), StateKey: coords.stateKey},
+			Bucket:         coords.bucket,
+			BucketExact:    true,
+			ConsumerRepoID: consumerRepoID,
+		}
+	}
+}
+
 // recoverUnresolvedReaderScopesViaStateKeys resolves the owning config repo
-// commit for redacted remote-state readers whose own backend bucket used an
-// interpolated expression resolved via *.tfvars or Terragrunt inputs.
+// commit for redacted (or unresolved unredacted) remote-state readers whose
+// own backend bucket used an interpolated expression resolved via *.tfvars or
+// Terragrunt inputs.
 func (s CrossStackStore) recoverUnresolvedReaderScopesViaStateKeys(
 	ctx context.Context,
 	scopeKeys map[string]tfstatebackend.BackendLocatorKey,
 	resolutions map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution,
 	scopeContexts map[string]stateSnapshotScopeContext,
+	unredactedCoords map[int]unredactedRemoteStateCoords,
 	reads []tfstatecloud.RemoteStateReadEvidence,
 ) error {
 	if s.BackendResolver == nil {
@@ -40,8 +80,11 @@ func (s CrossStackStore) recoverUnresolvedReaderScopesViaStateKeys(
 	}
 	var unresolvedReaderScopes []string
 	unresolvedScopeSet := make(map[string]struct{})
-	for _, rr := range reads {
-		if rr.BackendKind != "" && rr.LocatorHash != "" {
+	for i, rr := range reads {
+		isRedacted := rr.BackendKind == "" || rr.LocatorHash == ""
+		_, isUnresolvedUnredacted := unredactedCoords[i]
+		isUnresolvedUnredacted = isUnresolvedUnredacted && !rr.Ambiguous && strings.TrimSpace(rr.TargetBackendUID) == ""
+		if !isRedacted && !isUnresolvedUnredacted {
 			continue
 		}
 		bKey, ok := scopeKeys[rr.StateScopeID]
@@ -297,4 +340,27 @@ func remoteStateTFELocator(cfg map[string]any) string {
 		return ""
 	}
 	return "tfe://" + hostname + "/" + organization + "/" + workspace
+}
+
+// remoteStateKeyLocator reads the S3 state key, and the bucket when literal,
+// from a terraform_data_sources row's remote_state_locator map (issue
+// #12701). It returns an empty key unless the key is a literal: the unique-key
+// fallback never resolves an interpolated key. Only S3 is supported, matching
+// coretfstate.EvaluateBackendStateKeys on the owner side.
+func remoteStateKeyLocator(backendKind string, entry map[string]any) (stateKey, bucket string, bucketExact bool) {
+	if backendKind != string(coretfstate.BackendS3) {
+		return "", "", false
+	}
+	locator, _ := entry["remote_state_locator"].(map[string]any)
+	if literal, _ := locator["key_is_literal"].(bool); !literal {
+		return "", "", false
+	}
+	stateKey = strings.TrimSpace(CoerceJSONString(locator["key"]))
+	if stateKey == "" || strings.HasSuffix(stateKey, "/") {
+		return "", "", false
+	}
+	if literal, _ := locator["bucket_is_literal"].(bool); literal {
+		bucket = strings.TrimSpace(CoerceJSONString(locator["bucket"]))
+	}
+	return stateKey, bucket, bucket != ""
 }

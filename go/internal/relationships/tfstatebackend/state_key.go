@@ -131,6 +131,23 @@ func MatchStateKeyOwners(req StateKeyRequest, owners []StateKeyOwner) (CommitAnc
 	chosen := fallbackOwners
 	if hasCompetingOwners(fallbackOwners) {
 		chosen = disambiguateFallbackOwners(req, fallbackOwners)
+		if hasCompetingOwners(chosen) {
+			return CommitAnchor{}, StateKeyModeUniqueKeyFallback, &AmbiguousBackendOwnerError{
+				Candidates: stateKeyOwnerRows(chosen),
+			}
+		}
+	}
+	if len(chosen) > 0 {
+		_, readerAcct, readerEnv := readerDisambiguationContext(req)
+		if readerAcct != "" || readerEnv != "" {
+			compatible := make([]StateKeyOwner, 0, len(chosen))
+			for _, owner := range chosen {
+				if !ownerConflictsWithReader(owner, readerAcct, readerEnv) {
+					compatible = append(compatible, owner)
+				}
+			}
+			chosen = compatible
+		}
 	}
 	anchor, err := resolveCommitFromRows(stateKeyOwnerRows(chosen))
 	return anchor, StateKeyModeUniqueKeyFallback, err
@@ -151,6 +168,7 @@ func hasCompetingOwners(owners []StateKeyOwner) bool {
 	firstRepo := strings.TrimSpace(owners[0].Row.RepoID)
 	firstUID := strings.TrimSpace(owners[0].Row.BackendUID)
 	firstHash := strings.TrimSpace(owners[0].Row.LocatorHash)
+	firstAcct, firstEnv := ownerDisambiguationContext(owners[0])
 	for _, owner := range owners[1:] {
 		if strings.TrimSpace(owner.Row.RepoID) != firstRepo {
 			return true
@@ -161,21 +179,37 @@ func hasCompetingOwners(owners []StateKeyOwner) bool {
 		if h := strings.TrimSpace(owner.Row.LocatorHash); h != "" && firstHash != "" && h != firstHash {
 			return true
 		}
+		acct, env := ownerDisambiguationContext(owner)
+		if acct != "" && firstAcct != "" && acct != firstAcct {
+			return true
+		}
+		if env != "" && firstEnv != "" && env != firstEnv {
+			return true
+		}
 	}
 	return false
 }
 
-func disambiguateFallbackOwners(req StateKeyRequest, owners []StateKeyOwner) []StateKeyOwner {
-	readerBucket := strings.TrimSpace(req.ReaderBucket)
-	derivedAcct, derivedEnv := coretfstate.ExtractScopeContext(readerBucket, "", "", nil)
-	readerAcct := strings.ToLower(strings.TrimSpace(req.ReaderAccount))
+func readerDisambiguationContext(req StateKeyRequest) (readerBucket, readerAcct, readerEnv string) {
+	readerBucket = strings.TrimSpace(req.ReaderBucket)
+	contextBucket := readerBucket
+	if contextBucket == "" && req.BucketExact {
+		contextBucket = strings.TrimSpace(req.Bucket)
+	}
+	derivedAcct, derivedEnv := coretfstate.ExtractScopeContext(contextBucket, "", "", nil)
+	readerAcct = strings.ToLower(strings.TrimSpace(req.ReaderAccount))
 	if readerAcct == "" {
 		readerAcct = derivedAcct
 	}
-	readerEnv := normalizeStateKeyEnv(req.ReaderEnvironment)
+	readerEnv = normalizeStateKeyEnv(req.ReaderEnvironment)
 	if readerEnv == "" {
 		readerEnv = derivedEnv
 	}
+	return readerBucket, readerAcct, readerEnv
+}
+
+func disambiguateFallbackOwners(req StateKeyRequest, owners []StateKeyOwner) []StateKeyOwner {
+	readerBucket, readerAcct, readerEnv := readerDisambiguationContext(req)
 	if readerBucket == "" && readerAcct == "" && readerEnv == "" {
 		return owners
 	}
@@ -194,7 +228,7 @@ func disambiguateFallbackOwners(req StateKeyRequest, owners []StateKeyOwner) []S
 		}
 		if len(matched) > 0 {
 			for _, ex := range excluded {
-				if !ownerDistinguishedFromReader(ex, readerBucket, readerAcct, readerEnv) {
+				if !ownerDistinguishedInTier1(ex, readerBucket, readerAcct, readerEnv) {
 					return owners
 				}
 			}
@@ -202,7 +236,9 @@ func disambiguateFallbackOwners(req StateKeyRequest, owners []StateKeyOwner) []S
 		}
 	}
 
-	// Tier 2: Reader cloud account match.
+	// Tier 2: Reader cloud account match. Because Tier 1 did not match on
+	// bucket, an unknown-account competitor is only distinguished by a
+	// conflicting non-empty environment, never by a differing bucket name.
 	if readerAcct != "" {
 		var matched, conflicting, unknown []StateKeyOwner
 		for _, owner := range candidates {
@@ -218,7 +254,8 @@ func disambiguateFallbackOwners(req StateKeyRequest, owners []StateKeyOwner) []S
 		}
 		if len(matched) > 0 {
 			for _, unk := range unknown {
-				if !ownerDistinguishedFromReader(unk, readerBucket, readerAcct, readerEnv) {
+				_, unkEnv := ownerDisambiguationContext(unk)
+				if unkEnv == "" || readerEnv == "" || unkEnv == readerEnv {
 					return owners
 				}
 			}
@@ -270,13 +307,7 @@ func ownerDisambiguationContext(owner StateKeyOwner) (account, env string) {
 	return account, env
 }
 
-func ownerDistinguishedFromReader(owner StateKeyOwner, readerBucket, readerAcct, readerEnv string) bool {
-	if owner.BucketExact {
-		b := strings.TrimSpace(owner.Bucket)
-		if b != "" && readerBucket != "" && !strings.EqualFold(b, readerBucket) {
-			return true
-		}
-	}
+func ownerConflictsWithReader(owner StateKeyOwner, readerAcct, readerEnv string) bool {
 	ownerAcct, ownerEnv := ownerDisambiguationContext(owner)
 	if ownerAcct != "" && readerAcct != "" && ownerAcct != readerAcct {
 		return true
@@ -285,6 +316,16 @@ func ownerDistinguishedFromReader(owner StateKeyOwner, readerBucket, readerAcct,
 		return true
 	}
 	return false
+}
+
+func ownerDistinguishedInTier1(owner StateKeyOwner, readerBucket, readerAcct, readerEnv string) bool {
+	if owner.BucketExact {
+		b := strings.TrimSpace(owner.Bucket)
+		if b != "" && readerBucket != "" && !strings.EqualFold(b, readerBucket) {
+			return true
+		}
+	}
+	return ownerConflictsWithReader(owner, readerAcct, readerEnv)
 }
 
 func normalizeStateKeyEnv(raw string) string {

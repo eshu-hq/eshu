@@ -253,6 +253,7 @@ func (s CrossStackStore) loadTagStateCandidates(
 func (s CrossStackStore) resolveBackendsAndModules(
 	ctx context.Context,
 	scopeList []string,
+	unredactedCoords map[int]unredactedRemoteStateCoords,
 	evidence *tfstatecloud.CrossStackEvidence,
 ) error {
 	if s.BackendResolver == nil || (len(scopeList) == 0 && len(evidence.RemoteStateReads) == 0) {
@@ -294,7 +295,7 @@ func (s CrossStackStore) resolveBackendsAndModules(
 
 	applyRemoteStateBackendResolutions(resolutions, evidence.RemoteStateReads)
 
-	if err := s.enrichRedactedRemoteStateFromHCL(ctx, scopeKeys, resolutions, evidence); err != nil {
+	if err := s.enrichRemoteStateFromHCLAndStateKeys(ctx, scopeKeys, resolutions, unredactedCoords, evidence); err != nil {
 		return err
 	}
 

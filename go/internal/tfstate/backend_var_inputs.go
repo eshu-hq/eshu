@@ -5,7 +5,6 @@ package tfstate
 
 import (
 	"fmt"
-	pathpkg "path"
 	"sort"
 	"strings"
 
@@ -13,11 +12,15 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	hcljson "github.com/hashicorp/hcl/v2/json"
 	"github.com/zclconf/go-cty/cty"
+
+	"github.com/eshu-hq/eshu/go/internal/secret/detect"
 )
 
 // parseTfvarsContent parses a .tfvars or .tfvars.json file body and returns
 // only exact, non-redacted scalar variable assignments. Dynamic expressions,
-// redacted markers, and malformed files fail closed without error.
+// redacted markers, and malformed files fail closed without error. Bare
+// REDACTED_<kind> skeleton lines in HCL .tfvars files are stripped so clean
+// sibling assignments in the same file still parse.
 func parseTfvarsContent(filePath, content string) map[string]string {
 	content = strings.TrimSpace(content)
 	if content == "" {
@@ -30,7 +33,8 @@ func parseTfvarsContent(filePath, content string) map[string]string {
 	if strings.HasSuffix(strings.ToLower(strings.TrimSpace(filePath)), ".json") {
 		parsed, diags = hcljson.Parse([]byte(content), filePath)
 	} else {
-		parsed, diags = hclsyntax.ParseConfig([]byte(content), filePath, hcl.InitialPos)
+		cleaned := stripSkeletonRedactedLines(content)
+		parsed, diags = hclsyntax.ParseConfig([]byte(cleaned), filePath, hcl.InitialPos)
 	}
 	if diags.HasErrors() || parsed == nil || parsed.Body == nil {
 		return nil
@@ -77,12 +81,56 @@ func ctyScalarToExactString(val cty.Value) (string, bool) {
 	}
 }
 
+func stripSkeletonRedactedLines(content string) string {
+	if !strings.Contains(content, detect.MarkerPrefix) {
+		return content
+	}
+	lines := strings.Split(content, "\n")
+	kept := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if isBareRedactedMarkerLine(line) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.Join(kept, "\n")
+}
+
+func isBareRedactedMarkerLine(line string) bool {
+	trimmed := strings.TrimSpace(line)
+	trimmed = strings.TrimSuffix(trimmed, ",")
+	trimmed = strings.TrimSpace(trimmed)
+	rest, ok := strings.CutPrefix(trimmed, detect.MarkerPrefix)
+	if !ok || rest == "" {
+		return false
+	}
+	for i := 0; i < len(rest); i++ {
+		c := rest[i]
+		isIdent := c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		if !isIdent {
+			return false
+		}
+	}
+	return true
+}
+
+func isRedactedVarScalar(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
+	}
+	lower := strings.ToLower(trimmed)
+	return strings.HasPrefix(lower, "redacted:") ||
+		strings.HasPrefix(lower, strings.ToLower(detect.MarkerPrefix)) ||
+		strings.Contains(trimmed, detect.MarkerPrefix)
+}
+
 func sanitizeExactVarScalar(raw string) (string, bool) {
 	trimmed := strings.TrimSpace(raw)
 	if len(trimmed) >= 2 && trimmed[0] == '"' && trimmed[len(trimmed)-1] == '"' {
 		trimmed = strings.TrimSpace(trimmed[1 : len(trimmed)-1])
 	}
-	if trimmed == "" || strings.HasPrefix(strings.ToLower(trimmed), "redacted:") {
+	if trimmed == "" || isRedactedVarScalar(trimmed) {
 		return "", false
 	}
 	if !isExactBackendConfigValue(trimmed) {
@@ -134,7 +182,7 @@ func collectBackendVarOverlays(contextValue BackendConfigContext, backendPath st
 
 	tfvarsByPath := make(map[string]map[string]string)
 	for _, row := range contextValue.Tfvars {
-		varPath := normalizeBackendConfigPath(contextValue.RepoLocalPath, backendStringValue(row, "path", "relative_path"))
+		varPath := normalizeBackendConfigPath(contextValue.RepoLocalPath, backendStringValue(row, "path", "relative_path", "content_path"))
 		varDir := backendModuleDir(varPath)
 		if varDir != moduleDir && !isScopedEnvVarSubdir(moduleDir, varDir) {
 			continue
@@ -144,7 +192,7 @@ func collectBackendVarOverlays(contextValue BackendConfigContext, backendPath st
 			dst = make(map[string]string)
 			tfvarsByPath[varPath] = dst
 		}
-		if content := backendStringValue(row, "content"); content != "" {
+		if content := backendStringValue(row, "content", "content_body"); content != "" {
 			for k, v := range parseTfvarsContent(varPath, content) {
 				dst[k] = v
 			}
@@ -319,182 +367,4 @@ func dirDepth(dir string) int {
 		return 0
 	}
 	return strings.Count(dir, "/") + 1
-}
-
-// ParseS3BucketFromLocator extracts the bucket name from an "s3://bucket/key"
-// locator string. Returns "" for non-S3 or malformed locators.
-func ParseS3BucketFromLocator(locator string) string {
-	trimmed := strings.TrimSpace(locator)
-	rest, ok := strings.CutPrefix(trimmed, "s3://")
-	if !ok {
-		return ""
-	}
-	bucket, _, _ := strings.Cut(rest, "/")
-	return strings.TrimSpace(bucket)
-}
-
-// ExtractScopeContext derives optional, normalized (account, environment)
-// disambiguation hints from explicit variables, S3 bucket/source-key locators,
-// and file paths. Conflicting environment tokens inside one signal fail closed
-// to "".
-func ExtractScopeContext(bucket, sourceKey, filePath string, vars map[string]string) (account, environment string) {
-	if bucket == "" && sourceKey != "" {
-		bucket = ParseS3BucketFromLocator(sourceKey)
-	}
-
-	for _, key := range []string{"aws_account_id", "account_id", "aws_account", "account"} {
-		if val := strings.TrimSpace(vars[key]); val != "" && !strings.HasPrefix(strings.ToLower(val), "redacted:") {
-			if acct := extractAccountToken(val); acct != "" {
-				account = acct
-				break
-			}
-			account = strings.ToLower(val)
-			break
-		}
-	}
-	if account == "" {
-		if roleARN := strings.TrimSpace(vars["role_arn"]); roleARN != "" {
-			account = extractAccountFromARN(roleARN)
-		}
-	}
-	for _, raw := range []string{bucket, sourceKey, filePath} {
-		if account != "" {
-			break
-		}
-		account = extractAccountToken(raw)
-	}
-
-	for _, key := range []string{"environment", "env", "stage", "workspace", "aws_profile", "profile"} {
-		if val := strings.TrimSpace(vars[key]); val != "" && !strings.HasPrefix(strings.ToLower(val), "redacted:") {
-			if env := extractEnvironmentFromString(val); env != "" {
-				environment = env
-				break
-			}
-		}
-	}
-	for _, raw := range []string{bucket, sourceKey, filePath} {
-		if environment != "" {
-			break
-		}
-		environment = extractEnvironmentFromString(raw)
-	}
-
-	return account, environment
-}
-
-// CanonicalEnvironment normalizes a known environment alias (e.g. "production"
-// -> "prod", "stg" -> "staging") or returns "" when unrecognized.
-func CanonicalEnvironment(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "prod", "production", "prd":
-		return "prod"
-	case "qa":
-		return "qa"
-	case "staging", "stage", "stg":
-		return "staging"
-	case "dev", "development":
-		return "dev"
-	case "uat":
-		return "uat"
-	case "preprod", "pre-prod":
-		return "preprod"
-	case "nonprod", "non-prod":
-		return "nonprod"
-	case "sandbox", "sbx":
-		return "sandbox"
-	case "test", "testing":
-		return "test"
-	case "perf":
-		return "perf"
-	case "dr":
-		return "dr"
-	case "shared":
-		return "shared"
-	default:
-		return ""
-	}
-}
-
-func extractEnvironmentFromString(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-	if env := CanonicalEnvironment(trimmed); env != "" {
-		return env
-	}
-	cleaned := cleanBackendConfigRelativePath(trimmed)
-	base := pathpkg.Base(cleaned)
-	lowerBase := strings.ToLower(base)
-	for _, suffix := range []string{".tfvars.json", ".tfvars", ".tf.json", ".tf", ".hcl", ".tfstate"} {
-		if strings.HasSuffix(lowerBase, suffix) {
-			cleaned = cleaned[:len(cleaned)-len(suffix)]
-			break
-		}
-	}
-	tokens := splitContextTokens(cleaned)
-	found := ""
-	for _, tok := range tokens {
-		env := CanonicalEnvironment(tok)
-		if env == "" {
-			continue
-		}
-		if found == "" {
-			found = env
-			continue
-		}
-		if found != env {
-			return ""
-		}
-	}
-	return found
-}
-
-func extractAccountFromARN(arn string) string {
-	parts := strings.Split(strings.TrimSpace(arn), ":")
-	if len(parts) < 5 || parts[0] != "arn" {
-		return ""
-	}
-	if isTwelveDigits(parts[4]) {
-		return parts[4]
-	}
-	return ""
-}
-
-func extractAccountToken(raw string) string {
-	if acct := extractAccountFromARN(raw); acct != "" {
-		return acct
-	}
-	found := ""
-	for _, tok := range splitContextTokens(raw) {
-		if !isTwelveDigits(tok) {
-			continue
-		}
-		if found == "" {
-			found = tok
-			continue
-		}
-		if found != tok {
-			return ""
-		}
-	}
-	return found
-}
-
-func isTwelveDigits(s string) bool {
-	if len(s) != 12 {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return false
-		}
-	}
-	return true
-}
-
-func splitContextTokens(raw string) []string {
-	return strings.FieldsFunc(raw, func(r rune) bool {
-		return r == '/' || r == '-' || r == '_' || r == '.' || r == ':' || r == ' ' || r == '\t'
-	})
 }

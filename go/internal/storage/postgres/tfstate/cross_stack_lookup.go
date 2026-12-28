@@ -190,9 +190,10 @@ func (s CrossStackStore) LoadCrossStackEvidence(
 	if remoteTruncated {
 		evidence.Truncated = true
 	}
-	evidence.RemoteStateReads = parseRemoteStateReads(remoteRows)
+	var unredactedCoords map[int]unredactedRemoteStateCoords
+	evidence.RemoteStateReads, unredactedCoords = parseRemoteStateReadsWithCoords(remoteRows)
 
-	if err := s.resolveBackendsAndModules(ctx, scopeList, &evidence); err != nil {
+	if err := s.resolveBackendsAndModules(ctx, scopeList, unredactedCoords, &evidence); err != nil {
 		return tfstatecloud.CrossStackEvidence{}, err
 	}
 	return evidence, nil

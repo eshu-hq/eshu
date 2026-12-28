@@ -78,6 +78,7 @@ func TestTFStateQueriesPruneDomainFamily13038(t *testing.T) {
 		{"repo local path", SelectRepoLocalPathQuery, []string{code("repository")}},
 		{"config overlay", ActiveConfigResourcesForOverlayQuery, []string{code("fact")}},
 		{"module calls overlay", ActiveModuleCallsForOverlayQuery, []string{code("fact")}},
+		{"backend var inputs overlay", ActiveBackendVarInputFilesForOverlayQuery, []string{code("fact"), "fact.fact_kind IN ('file', 'content')"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -144,6 +145,7 @@ func TestTFStateCrossStackDriftPruneDomainFamily13119(t *testing.T) {
 		{"tag observations", crossStackTagObservationsSQL, []string{cloud("fact")}},
 		{"remote state", crossStackRemoteStateSQL, []string{cloud("fact"), cloud("s")}},
 		{"remote state data sources", listRemoteStateDataSourcesForCommitQuery, []string{code("fact")}},
+		{"backend var inputs", listBackendVarInputFilesForGenerationsQuery, []string{code("fact"), "fact.fact_kind IN ('file', 'content')"}},
 		{"module calls", listModuleCallsForCommitQuery, []string{code("fact")}},
 		{"config resources", listConfigResourcesForCommitQuery, []string{code("fact")}},
 		{"prior config addresses", listPriorConfigAddressesQuery, []string{code("fact")}},

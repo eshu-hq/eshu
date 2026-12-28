@@ -313,6 +313,147 @@ func TestMatchStateKeyOwnersContextDisambiguation(t *testing.T) {
 			owners:  []StateKeyOwner{qaOwner, prodOwner},
 			wantErr: ErrAmbiguousBackendOwner,
 		},
+		{
+			name: "negative: non-prod reader never matches prod owner",
+			req: StateKeyRequest{
+				Key:            BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+				ConsumerRepoID: "repo-app-nonprod",
+				ReaderBucket:   "acme-non-prod-terraform-state",
+			},
+			owners:  []StateKeyOwner{qaOwner, prodOwner},
+			wantErr: ErrAmbiguousBackendOwner,
+		},
+		{
+			name: "negative: pre-prod reader never matches sole prod owner",
+			req: StateKeyRequest{
+				Key:            BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+				ConsumerRepoID: "repo-app-preprod",
+				ReaderBucket:   "acme-pre-prod-terraform-state",
+			},
+			owners:  []StateKeyOwner{prodOwner},
+			wantErr: ErrNoConfigRepoOwnsBackend,
+		},
+		{
+			name: "negative: single-repo multi-env tfvars staging reader fails closed as ambiguous",
+			req: StateKeyRequest{
+				Key:               BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+				ConsumerRepoID:    "repo-app-staging",
+				ReaderBucket:      "acme-staging-terraform-state",
+				ReaderEnvironment: "staging",
+			},
+			owners: []StateKeyOwner{
+				func() StateKeyOwner {
+					o := ownerWithCtx("repo-net", "acme-qa-terraform-state", true, "111122223333", "qa", "tb-net")
+					o.Row.LocatorHash = "hash-qa"
+					return o
+				}(),
+				func() StateKeyOwner {
+					o := ownerWithCtx("repo-net", "acme-prod-terraform-state", true, "999988887777", "prod", "tb-net")
+					o.Row.LocatorHash = "hash-prod"
+					return o
+				}(),
+			},
+			wantErr: ErrAmbiguousBackendOwner,
+		},
+		{
+			name: "negative: single-repo multi-env tfvars context-less reader fails closed as ambiguous",
+			req: StateKeyRequest{
+				Key:            BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+				ConsumerRepoID: "repo-app",
+			},
+			owners: []StateKeyOwner{
+				func() StateKeyOwner {
+					o := ownerWithCtx("repo-net", "acme-qa-terraform-state", true, "111122223333", "qa", "tb-net")
+					o.Row.LocatorHash = "hash-qa"
+					return o
+				}(),
+				func() StateKeyOwner {
+					o := ownerWithCtx("repo-net", "acme-prod-terraform-state", true, "999988887777", "prod", "tb-net")
+					o.Row.LocatorHash = "hash-prod"
+					return o
+				}(),
+			},
+			wantErr: ErrAmbiguousBackendOwner,
+		},
+		{
+			name: "negative: monorepo multi-env staging reader fails closed as ambiguous",
+			req: StateKeyRequest{
+				Key:               BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+				ConsumerRepoID:    "repo-app-staging",
+				ReaderBucket:      "acme-staging-terraform-state",
+				ReaderEnvironment: "staging",
+			},
+			owners: []StateKeyOwner{
+				ownerWithCtx("repo-monorepo", "acme-qa-terraform-state", true, "111122223333", "qa", "tb-mono-qa"),
+				ownerWithCtx("repo-monorepo", "acme-prod-terraform-state", true, "999988887777", "prod", "tb-mono-prod"),
+			},
+			wantErr: ErrAmbiguousBackendOwner,
+		},
+		{
+			name: "negative: monorepo multi-env context-less reader fails closed as ambiguous",
+			req: StateKeyRequest{
+				Key:            BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+				ConsumerRepoID: "repo-app",
+			},
+			owners: []StateKeyOwner{
+				ownerWithCtx("repo-monorepo", "acme-qa-terraform-state", true, "111122223333", "qa", "tb-mono-qa"),
+				ownerWithCtx("repo-monorepo", "acme-prod-terraform-state", true, "999988887777", "prod", "tb-mono-prod"),
+			},
+			wantErr: ErrAmbiguousBackendOwner,
+		},
+		{
+			name: "negative: tier 2 does not exclude unknown-account competitor by bucket mismatch when tier 1 missed",
+			req: StateKeyRequest{
+				Key:               BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+				ConsumerRepoID:    "repo-app-qa",
+				ReaderBucket:      "app-qa-terraform-state",
+				ReaderAccount:     "111122223333",
+				ReaderEnvironment: "qa",
+			},
+			owners: []StateKeyOwner{
+				ownerWithCtx("repo-net-qa", "net-qa-terraform-state", true, "111122223333", "qa", "tb-net-qa"),
+				ownerWithCtx("repo-net-unknown", "other-terraform-state", true, "", "", "tb-net-unknown"),
+			},
+			wantErr: ErrAmbiguousBackendOwner,
+		},
+		{
+			name: "positive: tier 2 excludes unknown-account competitor with conflicting environment",
+			req: StateKeyRequest{
+				Key:               BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+				ConsumerRepoID:    "repo-app-qa",
+				ReaderBucket:      "app-qa-terraform-state",
+				ReaderAccount:     "111122223333",
+				ReaderEnvironment: "qa",
+			},
+			owners: []StateKeyOwner{
+				ownerWithCtx("repo-net-qa", "net-qa-terraform-state", true, "111122223333", "qa", "tb-net-qa"),
+				ownerWithCtx("repo-net-prod", "net-prod-terraform-state", true, "", "prod", "tb-net-prod"),
+			},
+			wantRepo: "repo-net-qa",
+			wantUID:  "tb-net-qa",
+			wantMode: StateKeyModeUniqueKeyFallback,
+		},
+		{
+			name: "negative: single-owner fallback rejects prod reader against qa-only sole owner",
+			req: StateKeyRequest{
+				Key:               BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+				ConsumerRepoID:    "repo-app-prod",
+				ReaderBucket:      "acme-prod-terraform-state",
+				ReaderEnvironment: "prod",
+			},
+			owners:  []StateKeyOwner{qaOwner},
+			wantErr: ErrNoConfigRepoOwnsBackend,
+		},
+		{
+			name: "negative: single-owner fallback rejects conflicting account against sole owner",
+			req: StateKeyRequest{
+				Key:            BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+				ConsumerRepoID: "repo-app-other",
+				ReaderAccount:  "999988887777",
+			},
+			owners:  []StateKeyOwner{qaOwner},
+			wantErr: ErrNoConfigRepoOwnsBackend,
+		},
 	}
 
 	for _, tc := range cases {

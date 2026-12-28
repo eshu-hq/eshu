@@ -391,32 +391,40 @@ ORDER BY scope.scope_id ASC
 	// listBackendVarInputFilesForGenerationsQuery loads *.tfvars, *.tfvars.json,
 	// and Terragrunt input rows for only the exact active (scope_id, generation_id)
 	// pairs whose S3 backend bucket or key contains an unresolved variable
-	// expression. It seeks fact_records_scope_generation_idx inside the code
-	// partition and adds no new index.
+	// expression. Raw *.tfvars/*.tfvars.json file bodies live in fact_kind =
+	// 'content' (content_path/content_body), while parsed Terragrunt inputs live
+	// in fact_kind = 'file' (relative_path/parsed_file_data.terragrunt_inputs).
+	// It seeks fact_records_scope_generation_idx inside the code partition and
+	// adds no new index.
 	listBackendVarInputFilesForGenerationsQuery = `
 SELECT
     fact.scope_id,
     fact.generation_id,
     COALESCE(fact.payload->>'repo_id', '') AS repo_id,
-    COALESCE(fact.payload->>'relative_path', '') AS relative_path,
-    COALESCE(fact.payload->>'content', '') AS content,
-    COALESCE(fact.payload->'parsed_file_data'->'terragrunt_inputs', '[]'::jsonb) AS terragrunt_inputs
+    COALESCE(NULLIF(fact.payload->>'relative_path', ''), fact.payload->>'content_path', '') AS relative_path,
+    COALESCE(NULLIF(fact.payload->>'content', ''), fact.payload->>'content_body', '') AS content,
+    CASE
+      WHEN fact.fact_kind = 'file'
+      THEN COALESCE(fact.payload->'parsed_file_data'->'terragrunt_inputs', '[]'::jsonb)
+      ELSE '[]'::jsonb
+    END AS terragrunt_inputs
 FROM unnest($1::text[], $2::text[]) AS target(scope_id, generation_id)
 JOIN fact_records AS fact
   ON fact.scope_id = target.scope_id
  AND fact.generation_id = target.generation_id
- AND fact.fact_kind = 'file'
+ AND fact.fact_kind IN ('file', 'content')
  AND fact.source_system = 'git'
  AND fact.is_tombstone = FALSE
  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
-WHERE lower(COALESCE(fact.payload->>'relative_path', '')) LIKE '%.tfvars'
-   OR lower(COALESCE(fact.payload->>'relative_path', '')) LIKE '%.tfvars.json'
+WHERE lower(COALESCE(NULLIF(fact.payload->>'relative_path', ''), fact.payload->>'content_path', '')) LIKE '%.tfvars'
+   OR lower(COALESCE(NULLIF(fact.payload->>'relative_path', ''), fact.payload->>'content_path', '')) LIKE '%.tfvars.json'
    OR (
-       CASE
-         WHEN jsonb_typeof(fact.payload->'parsed_file_data'->'terragrunt_inputs') = 'array'
-         THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terragrunt_inputs')
-         ELSE 0
-       END > 0
+       fact.fact_kind = 'file'
+       AND CASE
+             WHEN jsonb_typeof(fact.payload->'parsed_file_data'->'terragrunt_inputs') = 'array'
+             THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terragrunt_inputs')
+             ELSE 0
+           END > 0
    )
 ORDER BY fact.scope_id ASC, fact.generation_id ASC, fact.fact_id ASC
 `

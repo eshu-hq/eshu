@@ -328,7 +328,7 @@ func (q PostgresTerraformBackendQuery) ListTerraformBackendsByLocators(
 
 	// Blank inputs return above without a sample: they never reach SQL.
 	start := time.Now()
-	groups, err := q.loadCanonicalContexts(ctx)
+	groups, err := q.loadCanonicalContextsWithVarInputs(ctx, true)
 	if err != nil {
 		recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, q.Caller, start, true)
 		return nil, err
