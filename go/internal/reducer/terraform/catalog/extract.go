@@ -206,11 +206,36 @@ func extractProviderBlocks(
 	}
 }
 
+var moduleFixtureDirSegments = map[string]struct{}{
+	"examples":     {},
+	"example":      {},
+	"testdata":     {},
+	"fixtures":     {},
+	"__fixtures__": {},
+}
+
+func isExcludedModuleFixturePath(relativePath string) bool {
+	cleaned := strings.ReplaceAll(strings.TrimSpace(relativePath), "\\", "/")
+	segments := strings.Split(cleaned, "/")
+	if len(segments) <= 1 {
+		return false
+	}
+	for _, segment := range segments[:len(segments)-1] {
+		if _, ok := moduleFixtureDirSegments[strings.ToLower(segment)]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 func extractModules(
 	scopeID, generationID, repoID, relativePath string,
 	parsed map[string]any,
 	out map[string]terraformcatalog.ModuleDeclarationRow,
 ) {
+	if isExcludedModuleFixturePath(relativePath) {
+		return
+	}
 	for _, item := range mapSliceField(parsed, "terraform_modules") {
 		rawSource := strings.TrimSpace(stringField(item, "source"))
 		if rawSource == "" {
