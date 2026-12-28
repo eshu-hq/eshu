@@ -107,16 +107,22 @@ func extractExternalModuleCalls(
 	byAddr := make(map[string]moduleDeclState)
 	repoID := strings.TrimSpace(owningRepoID)
 	for _, entry := range entries {
-		source := strings.TrimSpace(entry.source)
-		if source == "" || strings.TrimSpace(entry.name) == "" {
+		if strings.TrimSpace(entry.name) == "" {
 			continue
 		}
 		callSiteDir := path.Dir(entry.path)
 		if callSiteDir == "" {
 			callSiteDir = "."
 		}
-		_, reason := classifyModuleSource(callSiteDir, source)
-		isExternal := isPreservedExternalModuleClassification(reason)
+		source := strings.TrimSpace(entry.source)
+		var (
+			reason     string
+			isExternal bool
+		)
+		if source != "" {
+			_, reason = classifyModuleSource(callSiteDir, source)
+			isExternal = isPreservedExternalModuleClassification(reason)
+		}
 
 		callerPrefixes := prefixes[callSiteDir]
 		if len(callerPrefixes) == 0 {
@@ -235,6 +241,9 @@ func coerceJSONInt(raw any) int {
 // declared in filePath resolves outside the declaring repository (registry,
 // git, archive, or cross-repo local escape).
 func IsExternalModuleSource(filePath, source string) bool {
+	if strings.TrimSpace(source) == "" {
+		return false
+	}
 	callSiteDir := path.Dir(strings.TrimSpace(filePath))
 	if callSiteDir == "" {
 		callSiteDir = "."
@@ -272,7 +281,7 @@ func isExternalRegistryModuleSource(trimmed, lower string) bool {
 			return strings.TrimLeft(rest, "/") != ""
 		}
 		host, pathRest, hasSlash := strings.Cut(rest, "/")
-		return hasSlash && isRegistryHostname(host) && strings.TrimSpace(pathRest) != ""
+		return hasSlash && isRegistryHostname(host, false) && strings.TrimSpace(pathRest) != ""
 	}
 	base, _, _ := strings.Cut(trimmed, "?")
 	base, _, _ = strings.Cut(base, "//")
@@ -283,7 +292,7 @@ func isExternalRegistryModuleSource(trimmed, lower string) bool {
 			!strings.HasPrefix(segments[0], ".") &&
 			!strings.ContainsAny(base, "\\:")
 	case 4:
-		if !isRegistryHostname(segments[0]) {
+		if !isRegistryHostname(segments[0], true) {
 			return false
 		}
 		for _, seg := range segments[1:] {
@@ -297,26 +306,24 @@ func isExternalRegistryModuleSource(trimmed, lower string) bool {
 	}
 }
 
-func isRegistryHostname(segment string) bool {
-	if segment == "" || strings.HasPrefix(segment, ".") || strings.HasSuffix(segment, ".") || strings.HasPrefix(segment, "-") {
-		return false
-	}
+func isRegistryHostname(segment string, requireDot bool) bool {
 	if strings.ContainsAny(segment, "\\ \t") {
 		return false
 	}
 	host := segment
-	if h, port, hasPort := strings.Cut(segment, ":"); hasPort {
-		if h == "" || port == "" {
+	if idx := strings.LastIndex(segment, ":"); idx >= 0 {
+		host = segment[:idx]
+		if !isAllDigits(segment[idx+1:]) {
 			return false
 		}
-		for i := 0; i < len(port); i++ {
-			if port[i] < '0' || port[i] > '9' {
-				return false
-			}
-		}
-		host = h
 	}
-	return strings.Contains(host, ".") && !strings.HasPrefix(host, ".") && !strings.HasSuffix(host, ".")
+	if host == "" || strings.Contains(host, ":") || strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") || strings.HasPrefix(host, "-") {
+		return false
+	}
+	if requireDot {
+		return strings.Contains(host, ".")
+	}
+	return true
 }
 
 // ParseGitModuleSource extracts the normalized repository key (e.g.

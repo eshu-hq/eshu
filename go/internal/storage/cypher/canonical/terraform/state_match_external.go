@@ -122,7 +122,8 @@ type TerraformStateExternalModuleMatchResolver interface {
 
 // ExternalModuleSourceMatcher supplies pure Terraform module source
 // classification and git URL normalization hooks without importing
-// storage/postgres into canonical/terraform.
+// storage/postgres into canonical/terraform. A nil IsExternalSource fails
+// closed (classifies no declaration as external).
 type ExternalModuleSourceMatcher struct {
 	IsExternalSource func(filePath, source string) bool
 	ParseGitSource   func(source string) (repoKey, subdir string, ok bool)
@@ -261,7 +262,7 @@ func PlanExternalModuleMatchResolution(
 			var only ExternalModuleDeclarationCandidate
 			for _, c := range allCands {
 				only = c
-				if matcher.IsExternalSource == nil || matcher.IsExternalSource(c.ModulePath, c.ModuleSource) {
+				if matcher.IsExternalSource != nil && matcher.IsExternalSource(c.ModulePath, c.ModuleSource) {
 					extCount++
 				}
 			}
