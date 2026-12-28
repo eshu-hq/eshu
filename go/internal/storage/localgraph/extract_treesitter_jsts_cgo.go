@@ -479,7 +479,7 @@ func (e *tsExtractor) extractJSTSNew(n *tree_sitter.Node, receiver, callerUID st
 	case "identifier":
 		ctorName := e.text(ctor)
 		e.addCall(effectiveCaller, receiver, "", ctorName, line)
-		e.addPendingCtorCall(effectiveCaller, ctorName, line)
+		e.addPendingCtorCall(effectiveCaller, "", ctorName, line)
 	case "member_expression":
 		prop := ctor.ChildByFieldName("property")
 		obj := ctor.ChildByFieldName("object")
@@ -488,7 +488,9 @@ func (e *tsExtractor) extractJSTSNew(n *tree_sitter.Node, receiver, callerUID st
 			if obj != nil && obj.Kind() == "identifier" {
 				qual = e.text(obj)
 			}
-			e.addCall(effectiveCaller, receiver, qual, e.text(prop), line)
+			propName := e.text(prop)
+			e.addCall(effectiveCaller, receiver, qual, propName, line)
+			e.addPendingCtorCall(effectiveCaller, qual, propName, line)
 		}
 	}
 	if args := n.ChildByFieldName("arguments"); args != nil {

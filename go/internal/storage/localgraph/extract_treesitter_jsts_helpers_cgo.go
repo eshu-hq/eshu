@@ -68,15 +68,17 @@ func (e *tsExtractor) jstsEffectiveCaller(callerUID string) string {
 	return fileModuleUID(e.out.Path)
 }
 
-func (e *tsExtractor) addPendingCtorCall(sourceUID, ctorName string, line int) {
+func (e *tsExtractor) addPendingCtorCall(sourceUID, namespaceQual, ctorName string, line int) {
 	ctorName = strings.TrimSpace(ctorName)
+	namespaceQual = strings.TrimSpace(namespaceQual)
 	if sourceUID == "" || ctorName == "" {
 		return
 	}
 	e.pendingCtorCalls = append(e.pendingCtorCalls, pendingCtorCall{
-		sourceUID: sourceUID,
-		ctorName:  ctorName,
-		line:      line,
+		sourceUID:     sourceUID,
+		namespaceQual: namespaceQual,
+		ctorName:      ctorName,
+		line:          line,
 	})
 }
 

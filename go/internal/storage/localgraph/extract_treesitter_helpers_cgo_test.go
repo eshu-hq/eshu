@@ -220,13 +220,13 @@ class Form {
 	ef := extractFileContent("Form.cs", "h-cs", "csharp", ExtractorTreeSitter, csSrc)
 	formDisposeUID := findNodeUID(t, ef.Nodes, "method", "Form", "Dispose")
 
-	if hasCallRef(ef.RawRefs, formDisposeUID, "components", "Dispose") {
-		t.Fatalf("distinct receiver components.Dispose() should be dropped to avoid self-recursion: %+v", ef.RawRefs)
-	}
+	// Raw extraction preserves distinct-receiver qualifiers so resolve.go can
+	// resolve cross-file types while guarding against self-recursion edges.
 	for _, want := range []struct {
 		qual   string
 		target string
 	}{
+		{"components", "Dispose"},
 		{"Form", "Dispose"},
 		{"", "Dispose"},
 		{"Helper", "Dispose"},
@@ -251,11 +251,8 @@ export function format(x: string): string {
 	if !hasCallRef(efTS.RawRefs, fmtUID, "utils", "format") {
 		t.Errorf("imported namespace call utils.format() must be preserved: %+v", efTS.RawRefs)
 	}
-	if hasCallRef(efTS.RawRefs, fmtUID, "other", "format") {
-		t.Errorf("unknown distinct-receiver call other.format() must be dropped: %+v", efTS.RawRefs)
-	}
 
-	// Python cls.run() and self.run() must be preserved, while other.run() is dropped.
+	// Python cls.run() and self.step() must be preserved.
 	pySrc := []byte(`
 class Worker:
     @classmethod
@@ -273,17 +270,12 @@ class Worker:
 	if !hasCallRef(efPy.RawRefs, pyRunUID, "cls", "run") {
 		t.Errorf("Python cls.run() must be preserved: %+v", efPy.RawRefs)
 	}
-	if hasCallRef(efPy.RawRefs, pyRunUID, "other", "run") {
-		t.Errorf("Python other.run() must be dropped: %+v", efPy.RawRefs)
-	}
 	if !hasCallRef(efPy.RawRefs, pyStepUID, "Worker", "step") {
 		t.Errorf("Python self.step() must be preserved: %+v", efPy.RawRefs)
 	}
-	if hasCallRef(efPy.RawRefs, pyStepUID, "other", "step") {
-		t.Errorf("Python other.step() must be dropped: %+v", efPy.RawRefs)
-	}
 
-	// End-to-end indexing check: C# components.Dispose() produces no self-edge.
+	// End-to-end indexing check: distinct-receiver calls produce no self-edges
+	// in C#, TypeScript, and Python, while self/cls calls still resolve.
 	ctx := context.Background()
 	repoDir := t.TempDir()
 	writeTestFile(t, repoDir, "Form.cs", `
@@ -293,6 +285,18 @@ class Form {
     }
 }
 `)
+	writeTestFile(t, repoDir, "fmt.ts", `
+export function format(x: string): string {
+  other.format(x);
+  return x;
+}
+`)
+	writeTestFile(t, repoDir, "worker.py", `
+class Worker:
+    @classmethod
+    def run(cls, other):
+        other.run(other)
+`)
 	store, err := Open(ctx, filepath.Join(t.TempDir(), "self.sqlite"))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -301,16 +305,24 @@ class Form {
 	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir}); err != nil {
 		t.Fatalf("IndexWorktree: %v", err)
 	}
-	syms, err := testFindSymbols(ctx, store, "Dispose", "csharp")
-	if err != nil || len(syms) != 1 {
-		t.Fatalf("testFindSymbols(Dispose): len=%d err=%v", len(syms), err)
-	}
-	callers, err := testGetCallers(ctx, store, syms[0].UID, 1)
-	if err != nil {
-		t.Fatalf("testGetCallers: %v", err)
-	}
-	if len(callers) != 0 {
-		t.Fatalf("expected 0 callers (no self-edge) for Form.Dispose, got %+v", callers)
+	for _, tc := range []struct {
+		name, lang string
+	}{
+		{"Dispose", "csharp"},
+		{"format", "typescript"},
+		{"run", "python"},
+	} {
+		syms, err := testFindSymbols(ctx, store, tc.name, tc.lang)
+		if err != nil || len(syms) != 1 {
+			t.Fatalf("testFindSymbols(%s, %s): len=%d err=%v", tc.name, tc.lang, len(syms), err)
+		}
+		callers, err := testGetCallers(ctx, store, syms[0].UID, 1)
+		if err != nil {
+			t.Fatalf("testGetCallers(%s): %v", tc.name, err)
+		}
+		if len(callers) != 0 {
+			t.Fatalf("expected 0 callers (no self-edge) for %s (%s), got %+v", tc.name, tc.lang, callers)
+		}
 	}
 }
 
@@ -412,8 +424,9 @@ class Sub : Base, IDisposable {
 		t.Errorf("C# Sub : Base, IDisposable base.Dispose() must not target IDisposable or Sub: %+v", efCSIface.RawRefs)
 	}
 
-	// Rust super:: is a parent module path, not OOP inheritance; super::helper() keeps
-	// qualifier "super" and super::run() is dropped by the distinct-receiver self filter.
+	// Rust super:: is a parent module path, not OOP inheritance; super::helper() and
+	// super::run() keep qualifier "super" (never rewritten to BaseTrait/SubTrait), and
+	// resolve.go prevents super::run() from fabricating a self-edge on SubTrait.run.
 	rsSrc := []byte(`
 trait BaseTrait {
     fn helper(&self) {}
@@ -433,10 +446,9 @@ trait SubTrait: BaseTrait {
 	if hasCallRef(efRS.RawRefs, rsRunUID, "BaseTrait", "helper") {
 		t.Errorf("Rust super::helper() must not rewrite qualifier to BaseTrait: %+v", efRS.RawRefs)
 	}
-	if hasCallRef(efRS.RawRefs, rsRunUID, "super", "run") ||
-		hasCallRef(efRS.RawRefs, rsRunUID, "BaseTrait", "run") ||
+	if hasCallRef(efRS.RawRefs, rsRunUID, "BaseTrait", "run") ||
 		hasCallRef(efRS.RawRefs, rsRunUID, "SubTrait", "run") {
-		t.Errorf("Rust super::run() must be dropped: %+v", efRS.RawRefs)
+		t.Errorf("Rust super::run() must not rewrite to BaseTrait or SubTrait: %+v", efRS.RawRefs)
 	}
 
 	// Ambiguous multiple inheritance without baseHint drops; with baseHint resolves.

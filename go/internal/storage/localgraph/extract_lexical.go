@@ -52,8 +52,38 @@ func extractLexicalFile(base extractedFile, src []byte) extractedFile {
 		}
 	}
 
+	finalizeLexicalRefs(&base)
 	base.RawRefs = dedupRawRefs(base.RawRefs)
 	return base
+}
+
+func finalizeLexicalRefs(out *extractedFile) {
+	if len(out.RawRefs) == 0 {
+		return
+	}
+	nodeReceiver := make(map[string]string, len(out.Nodes))
+	for _, n := range out.Nodes {
+		nodeReceiver[n.UID] = n.Receiver
+	}
+	var pendingSuper []pendingSuperCall
+	kept := out.RawRefs[:0]
+	for _, ref := range out.RawRefs {
+		if ref.EdgeKind == EdgeKindCalls &&
+			((ref.Qualifier == "super" && out.Language != "rust") ||
+				(ref.Qualifier == "base" && out.Language == "csharp")) {
+			pendingSuper = append(pendingSuper, pendingSuperCall{
+				sourceUID: ref.SourceUID,
+				receiver:  nodeReceiver[ref.SourceUID],
+				origQual:  ref.Qualifier,
+				target:    ref.TargetName,
+				line:      ref.Line,
+			})
+			continue
+		}
+		kept = append(kept, ref)
+	}
+	out.RawRefs = kept
+	finalizeExtractedRefs(out, pendingSuper, nil)
 }
 
 type lexicalContainer struct {
