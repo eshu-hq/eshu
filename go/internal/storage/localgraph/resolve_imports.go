@@ -376,7 +376,7 @@ func normalizeLexicalImportPath(lang, impPath string) string {
 	s = strings.TrimPrefix(s, "self::")
 	s = strings.TrimPrefix(s, "super::")
 	s = strings.NewReplacer("::", "/", "\\", "/").Replace(s)
-	if isJSTSLanguage(lang) {
+	if isJSTSLanguage(lang) && strings.Contains(s, "/") {
 		s, _, _ = stripJSTSSourceExt(s)
 	}
 	if !strings.Contains(s, "/") {

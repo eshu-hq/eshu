@@ -366,6 +366,10 @@ func stripJSTSSourceExt(s string) (stem, ext string, ok bool) {
 	}
 }
 
+// defaultLexicalImportAlias derives the default qualifier for an import path.
+// JS/TS source extensions are stripped only on slash-containing paths so both
+// this helper and normalizeLexicalImportPath preserve slash-free package names
+// (e.g. "highlight.js") and dot-delimited non-JS modules ("analytics.ts").
 func defaultLexicalImportAlias(importPath string) string {
 	cleaned := strings.TrimSpace(importPath)
 	cleaned = strings.TrimSuffix(cleaned, ";")

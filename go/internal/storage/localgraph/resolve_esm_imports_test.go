@@ -88,6 +88,8 @@ func TestDefaultLexicalImportAlias(t *testing.T) {
 		{input: "./Other.JS", want: "Other"},
 		{input: "./foo.bar.ts", want: "foo.bar"},
 		{input: "./index.js", want: "index"},
+		{input: "other.js", want: "js"},
+		{input: "highlight.js", want: "js"},
 		{input: "pkg.sub.mod", want: "mod"},
 		{input: "analytics.ts", want: "ts"},
 		{input: ".ts", want: "ts"},
@@ -118,7 +120,8 @@ func TestNormalizeLexicalImportPathESM(t *testing.T) {
 		want  string
 	}{
 		{lang: "typescript", input: "pkg/utils/other.js", want: "pkg/utils/other"},
-		{lang: "typescript", input: "other.js", want: "other"},
+		{lang: "typescript", input: "other.js", want: "other/js"},
+		{lang: "typescript", input: "highlight.js", want: "highlight/js"},
 		{lang: "typescript", input: "@app/ui/Icon.tsx", want: "@app/ui/Icon"},
 		{lang: "javascript", input: "lib/calc.mjs", want: "lib/calc"},
 		{lang: "javascript", input: "lib/mod.cjs", want: "lib/mod"},
@@ -341,6 +344,17 @@ export function useStrict() {
   return strictFn();
 }
 `,
+		// Negative: bare npm package specifier ending in .js must not bind to a local file.
+		"vendor/highlight.ts": `export function highlightCode() {
+  return "local";
+}
+`,
+		"app/highlighter.ts": `import { highlightCode } from 'highlight.js';
+
+export function runHighlight() {
+  return highlightCode();
+}
+`,
 	})
 
 	// Disambiguation: ./other.js -> dual/other.js, ./other.ts -> dual/other.ts.
@@ -370,5 +384,10 @@ export function useStrict() {
 	}
 	if strictCalls := testQueryEdgesFromPath(t, ctx, store, "strict/caller.ts", EdgeKindCalls); len(strictCalls) != 0 {
 		t.Errorf("strict/caller.ts emitted bogus CALLS edges for ./only.ts -> only.js: %+v", strictCalls)
+	}
+
+	// Negative: bare package 'highlight.js' must not resolve to local vendor/highlight.ts.
+	if bareImports := testQueryEdgesFromPath(t, ctx, store, "app/highlighter.ts", EdgeKindImports); len(bareImports) != 0 {
+		t.Errorf("app/highlighter.ts emitted bogus IMPORTS edges for bare package highlight.js: %+v", bareImports)
 	}
 }
