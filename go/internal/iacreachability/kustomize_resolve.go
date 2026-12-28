@@ -12,6 +12,15 @@ import (
 	"strings"
 )
 
+// RepoMetadata carries optional repository identity metadata used to resolve
+// cross-repository references (such as ArgoCD repoURL values) to repository IDs
+// in the analyzed corpus.
+type RepoMetadata struct {
+	Name      string
+	RepoSlug  string
+	RemoteURL string
+}
+
 var argoPlaceholderPattern = regexp.MustCompile(`\{\{[^}]+\}\}|\$\{[^}]+\}`)
 
 func kustomizeArtifactKey(repoID, cleanDir string) string {

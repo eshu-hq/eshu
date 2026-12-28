@@ -37,22 +37,16 @@ type StreamAnalyzer struct {
 	ansibleRoleNames map[string]string
 	reachedPlaybooks map[string][]string
 	ansiblePlaybooks []pendingAnsiblePlaybook
-	kustomize        *kustomizeCollector
 }
 
 // NewStreamAnalyzer creates a streaming IaC reachability analyzer scoped to opts.
 func NewStreamAnalyzer(opts Options) *StreamAnalyzer {
-	wantKustomize := familyEnabled(opts.Families, "kustomize")
-	var kustomize *kustomizeCollector
-	if wantKustomize {
-		kustomize = newKustomizeCollector()
-	}
 	return &StreamAnalyzer{
 		opts:          opts,
 		wantTerraform: familyEnabled(opts.Families, "terraform"),
 		wantHelm:      familyEnabled(opts.Families, "helm"),
 		wantAnsible:   familyEnabled(opts.Families, "ansible"),
-		wantKustomize: wantKustomize,
+		wantKustomize: familyEnabled(opts.Families, "kustomize"),
 		wantCompose:   familyEnabled(opts.Families, "compose"),
 		seenArtifacts: map[string]struct{}{},
 		index: referenceIndex{
@@ -61,7 +55,6 @@ func NewStreamAnalyzer(opts Options) *StreamAnalyzer {
 			knownByFamily: make(map[string]map[string]struct{}, 5),
 		},
 		reachedPlaybooks: map[string][]string{},
-		kustomize:        kustomize,
 	}
 }
 
@@ -69,13 +62,10 @@ func NewStreamAnalyzer(opts Options) *StreamAnalyzer {
 // Kustomize) from relativePath before file bodies are fetched.
 func (s *StreamAnalyzer) DiscoverPath(repoID, relativePath string) {
 	if s.wantKustomize {
-		recordDiscoveredDirs(s.kustomize, repoID, relativePath)
+		recordDiscoveredDirs(s.index.ensureKustomize(), repoID, relativePath)
 	}
 	before := len(s.artifacts)
-	s.artifacts = discoverPathArtifacts(
-		s.artifacts, s.seenArtifacts, repoID, relativePath,
-		s.wantTerraform, s.wantHelm, s.wantAnsible, s.wantKustomize,
-	)
+	s.artifacts = discoverPathArtifacts(s.artifacts, s.seenArtifacts, repoID, relativePath, s.wantTerraform, s.wantHelm, s.wantAnsible, s.wantKustomize)
 	for i := before; i < len(s.artifacts); i++ {
 		s.recordKnownArtifact(s.artifacts[i])
 	}
@@ -149,7 +139,7 @@ func (s *StreamAnalyzer) AddFile(ctx context.Context, file File) error {
 		s.recordAnsibleStream(file, &tokens)
 	}
 	if wantKustomize {
-		collectKustomizeFile(s.kustomize, file, s.index.knownByFamily["kustomize"], &tokens)
+		collectKustomizeFile(s.index.ensureKustomize(), file, s.index.knownByFamily["kustomize"], &tokens)
 	}
 	if wantCompose {
 		recordComposeReferences(s.index, file, &tokens)
@@ -270,12 +260,7 @@ func (s *StreamAnalyzer) Finalize(ctx context.Context) ([]Row, error) {
 	if err := s.joinReachedAnsiblePlaybooks(ctx); err != nil {
 		return nil, err
 	}
-	if s.wantKustomize && len(s.index.knownByFamily["kustomize"]) > 0 {
-		if err := resolveKustomizeReachability(ctx, s.artifacts, s.kustomize, s.opts.Repos, s.index); err != nil {
-			return nil, err
-		}
-	}
-	return classifyArtifacts(ctx, s.artifacts, s.index, s.opts.IncludeAmbiguous)
+	return classifyArtifacts(ctx, s.artifacts, s.index, s.opts)
 }
 
 func (s *StreamAnalyzer) joinReachedAnsiblePlaybooks(ctx context.Context) error {

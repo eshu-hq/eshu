@@ -6,6 +6,7 @@ package postgres_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -130,5 +131,154 @@ spec:
 	}
 	if orphan.reachability != string(iacstore.IaCReachabilityUnused) || orphan.finding != string(iacstore.IaCFindingCandidateDead) {
 		t.Fatalf("orphan overlay = %+v, want unused/candidate_dead_iac", orphan)
+	}
+}
+
+func TestIngestionStoreMaterializeIaCReachabilitySkipsRepoMetadataForLocalCorpus(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.May, 2, 10, 0, 0, 0, time.UTC)
+	database := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{
+				Data: [][]any{
+					{"repository:r_local", "scope-local", "gen-local"},
+				},
+			},
+			{
+				Data: [][]any{
+					{"repository:r_local", "modules/vpc/main.tf", "resource \"null_resource\" \"vpc\" {}\n"},
+				},
+			},
+		},
+	}
+
+	store := postgres.NewIngestionStore(database)
+	store.Now = func() time.Time { return now }
+
+	if err := store.MaterializeIaCReachability(context.Background(), nil, nil); err != nil {
+		t.Fatalf("MaterializeIaCReachability() error = %v", err)
+	}
+	if got, want := len(database.Queries), 2; got != want {
+		t.Fatalf("query count = %d, want %d (repo metadata query must be skipped for non-cross-repo corpora)", got, want)
+	}
+}
+
+func TestIngestionStoreMaterializeIaCReachabilityMaterializesAmbiguousRows(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.May, 2, 10, 0, 0, 0, time.UTC)
+	database := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{
+				Data: [][]any{
+					{"repository:r_control", "scope-control", "gen-control"},
+					{"repository:r_target", "scope-target", "gen-target"},
+				},
+			},
+			{
+				Data: [][]any{
+					{
+						"repository:r_control",
+						"appsets/dynamic.yaml",
+						`apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: dynamic-addons
+spec:
+  generators:
+    - clusters: {}
+  template:
+    spec:
+      source:
+        repoURL: https://github.com/org/cluster-addons.git
+        path: 'addons/{{metadata.labels.env}}'
+`,
+					},
+					{
+						"repository:r_target",
+						"addons/prod/kustomization.yaml",
+						"resources:\n  - deployment.yaml\n",
+					},
+				},
+			},
+			{
+				Data: [][]any{
+					{"repository:r_control", "gitops-control", "org/gitops-control", "https://github.com/org/gitops-control.git"},
+					{"repository:r_target", "cluster-addons", "org/cluster-addons", "https://github.com/org/cluster-addons.git"},
+				},
+			},
+		},
+	}
+
+	store := postgres.NewIngestionStore(database)
+	store.Now = func() time.Time { return now }
+
+	if err := store.MaterializeIaCReachability(context.Background(), nil, nil); err != nil {
+		t.Fatalf("MaterializeIaCReachability() error = %v", err)
+	}
+
+	foundAmbiguous := false
+	for _, execCall := range database.Execs {
+		if !strings.Contains(execCall.Query, "INSERT INTO iac_reachability_rows") {
+			continue
+		}
+		const columnsPerRow = 13
+		for i := 0; i < len(execCall.Args); i += columnsPerRow {
+			if execCall.Args[i+2].(string) == "repository:r_target" &&
+				execCall.Args[i+4].(string) == "addons/prod" &&
+				execCall.Args[i+6].(string) == string(iacstore.IaCReachabilityAmbiguous) &&
+				execCall.Args[i+7].(string) == string(iacstore.IaCFindingAmbiguousDynamic) {
+				foundAmbiguous = true
+			}
+		}
+	}
+	if !foundAmbiguous {
+		t.Fatalf("expected ambiguous_dynamic_reference row for repository:r_target:addons/prod")
+	}
+}
+
+func TestIngestionStoreMaterializeIaCReachabilityWrapsRepoMetadataError(t *testing.T) {
+	t.Parallel()
+
+	sentinelErr := errors.New("repo metadata query failed")
+	database := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{
+			{
+				Data: [][]any{
+					{"repository:r_control", "scope-control", "gen-control"},
+				},
+			},
+			{
+				Data: [][]any{
+					{
+						"repository:r_control",
+						"appsets/addons.yaml",
+						`apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: addons
+spec:
+  generators:
+    - clusters: {}
+  template:
+    spec:
+      source:
+        repoURL: https://github.com/org/cluster-addons.git
+        path: 'addons/prod'
+`,
+					},
+				},
+			},
+			{
+				FailWith: sentinelErr,
+			},
+		},
+	}
+
+	store := postgres.NewIngestionStore(database)
+	err := store.MaterializeIaCReachability(context.Background(), nil, nil)
+	if !errors.Is(err, sentinelErr) {
+		t.Fatalf("MaterializeIaCReachability() error = %v, want wrapped %v", err, sentinelErr)
 	}
 }

@@ -165,7 +165,7 @@ func loadActiveRepositoryMetadata(
 	queryer db.Queryer,
 	activeGenerations map[string]backfill.RepositoryGenerationIdentity,
 ) (map[string]iacreachability.RepoMetadata, error) {
-	if queryer == nil || len(activeGenerations) == 0 {
+	if len(activeGenerations) == 0 {
 		return nil, nil
 	}
 
