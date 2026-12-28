@@ -325,3 +325,111 @@ func TestResolveLocalMCPBinaryFallbackToEshuMCPServer(t *testing.T) {
 		}
 	})
 }
+
+func TestLocalMCPRejectedLocalSQLite(t *testing.T) {
+	tests := []struct {
+		name   string
+		stderr string
+		want   bool
+	}{
+		{
+			name:   "stdlib flag provided but not defined",
+			stderr: "flag provided but not defined: -local-sqlite\n",
+			want:   true,
+		},
+		{
+			name:   "pflag unknown flag",
+			stderr: "Error: unknown flag: --local-sqlite\n",
+			want:   true,
+		},
+		{
+			name:   "unknown shorthand flag mentioning local-sqlite",
+			stderr: "unknown shorthand flag: 'l' in --local-sqlite\n",
+			want:   true,
+		},
+		{
+			name:   "pre-local-sqlite fallthrough postgres pool config",
+			stderr: "load postgres pool config: set ESHU_FACT_STORE_DSN\n",
+			want:   true,
+		},
+		{
+			name:   "pre-local-sqlite fallthrough ESHU_POSTGRES_DSN",
+			stderr: "startup failed: ESHU_POSTGRES_DSN must be set\n",
+			want:   true,
+		},
+		{
+			name:   "hosted-only core-base-url required",
+			stderr: "invalid config: --core-base-url is required\n",
+			want:   true,
+		},
+		{
+			name:   "empty stderr",
+			stderr: "",
+			want:   false,
+		},
+		{
+			name:   "sqlite busy error",
+			stderr: "open local sqlite graph: SQLITE_BUSY: database is locked\n",
+			want:   false,
+		},
+		{
+			name:   "generic exit error",
+			stderr: "fatal: unexpected EOF on stdio transport\n",
+			want:   false,
+		},
+		{
+			name:   "unrelated unknown flag",
+			stderr: "unknown flag: --bogus\n",
+			want:   false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := localMCPRejectedLocalSQLite(tc.stderr); got != tc.want {
+				t.Errorf("localMCPRejectedLocalSQLite(%q) = %t, want %t", tc.stderr, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDefaultRunLocalMCPPreLocalSQLitePostgresFallthroughReturnsUpgradeGuidance(t *testing.T) {
+	fakeBin := writeFakeMCPBinary(t, `#!/usr/bin/env sh
+echo "load postgres pool config: set ESHU_FACT_STORE_DSN" >&2
+exit 1
+`)
+	t.Setenv("ESHU_MCP_BIN", fakeBin)
+
+	cmd := &cobra.Command{}
+	var out, errBuf bytes.Buffer
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetOut(&out)
+	cmd.SetErr(&errBuf)
+
+	err := defaultRunLocalMCP(cmd, localMCPOptions{
+		Worktree:  t.TempDir(),
+		Surface:   SurfaceCoreRouter,
+		Shape:     resultshape.Structured,
+		Compact:   true,
+		AutoIndex: true,
+	})
+	if err == nil {
+		t.Fatal("defaultRunLocalMCP() succeeded on pre-local-sqlite postgres startup error, want error")
+	}
+	var coded interface{ ExitCode() int }
+	if !errors.As(err, &coded) {
+		t.Fatalf("error %T (%v) does not implement ExitCode()", err, err)
+	}
+	if coded.ExitCode() != 1 {
+		t.Errorf("ExitCode() = %d, want 1", coded.ExitCode())
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q, want empty stdout on error", out.String())
+	}
+	msg := err.Error()
+	for _, want := range []string{fakeBin, "exit 1", "--local-sqlite --transport stdio", "ESHU_MCP_BIN"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error = %q, want substring %q", msg, want)
+		}
+	}
+}

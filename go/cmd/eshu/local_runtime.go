@@ -356,12 +356,16 @@ func buildLocalMCPEnv() []string {
 
 func localMCPRejectedLocalSQLite(stderrText string) bool {
 	lower := strings.ToLower(stderrText)
-	if !strings.Contains(lower, "local-sqlite") {
-		return false
+	if strings.Contains(lower, "local-sqlite") &&
+		(strings.Contains(lower, "flag provided but not defined") ||
+			strings.Contains(lower, "unknown flag") ||
+			strings.Contains(lower, "unknown shorthand flag")) {
+		return true
 	}
-	return strings.Contains(lower, "flag provided but not defined") ||
-		strings.Contains(lower, "unknown flag") ||
-		strings.Contains(lower, "unknown shorthand flag")
+	return strings.Contains(lower, "eshu_fact_store_dsn") ||
+		strings.Contains(lower, "load postgres pool config") ||
+		strings.Contains(lower, "eshu_postgres_dsn") ||
+		strings.Contains(lower, "core-base-url is required")
 }
 
 func classifyLocalMCPExitError(binPath string, exitErr *exec.ExitError, stderrHead string, logger *slog.Logger) *localMCPExitError {
@@ -388,11 +392,11 @@ func classifyLocalMCPExitError(binPath string, exitErr *exec.ExitError, stderrHe
 		code = 1
 	}
 	if localMCPRejectedLocalSQLite(stderrHead) {
-		logger.Warn("eshu-mcp rejected --local-sqlite flag", "binary", binPath, "exit_code", code)
+		logger.Warn("eshu-mcp does not support --local-sqlite", "binary", binPath, "exit_code", code)
 		return &localMCPExitError{
 			code: code,
 			message: fmt.Sprintf(
-				"eshu-mcp (%s) rejected --local-sqlite (exit %d); upgrade eshu-mcp to a release supporting --local-sqlite --transport stdio or point %s at a compatible binary",
+				"eshu-mcp (%s) does not support --local-sqlite (exit %d); upgrade eshu-mcp to a release supporting --local-sqlite --transport stdio or point %s at a compatible binary",
 				binPath,
 				code,
 				localMCPBinEnv,
