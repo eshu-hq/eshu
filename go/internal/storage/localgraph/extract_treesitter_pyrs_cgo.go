@@ -48,12 +48,19 @@ func (e *tsExtractor) walkPython(n *tree_sitter.Node, className, callerUID, deco
 		}
 		kind := "function"
 		recv := ""
-		if className != "" && callerUID == "" {
-			kind = "method"
-			recv = className
+		exported := !strings.HasPrefix(name, "_")
+		if className != "" {
+			if callerUID == "" {
+				kind = "method"
+				recv = className
+			} else {
+				// Method-nested defs are private to the enclosing method; top-level
+				// function-nested defs preserve !HasPrefix("_") for locked python.golden.json.
+				exported = false
+			}
 		}
 		isTestFn := strings.HasPrefix(name, "test_")
-		uid := e.addNode(n, name, kind, recv, !strings.HasPrefix(name, "_"), isTestFn, decorators)
+		uid := e.addNode(n, name, kind, recv, exported, isTestFn, decorators)
 		if body := n.ChildByFieldName("body"); body != nil {
 			e.walkPython(body, className, uid, "")
 		}
@@ -144,42 +151,62 @@ func (e *tsExtractor) extractPyCall(n *tree_sitter.Node, className, callerUID st
 }
 
 func (e *tsExtractor) walkRust(n *tree_sitter.Node, implType, callerUID string) {
+	state := &rustWalkState{
+		inlineMods:  make(map[string]bool),
+		importQuals: make(map[string]bool),
+	}
+	e.walkRustNode(n, implType, callerUID, state)
+	e.finalizeRustWalk(state)
+}
+
+func (e *tsExtractor) walkRustNode(n *tree_sitter.Node, implType, callerUID string, state *rustWalkState) {
 	if n == nil {
 		return
 	}
 	switch n.Kind() {
 	case "use_declaration":
-		e.extractRustUse(n)
+		e.extractRustUse(n, state)
+		return
+	case "mod_item":
+		name := e.text(n.ChildByFieldName("name"))
+		if body := n.ChildByFieldName("body"); body != nil {
+			if name != "" {
+				state.inlineMods[name] = true
+			}
+			e.walkRustNode(body, implType, callerUID, state)
+		} else if name != "" {
+			e.rustAddImport(state, name, name, tsStartLine(n))
+		}
 		return
 	case "struct_item", "enum_item", "trait_item", "type_item":
-		e.extractRustTypeItem(n)
+		e.extractRustTypeItem(n, state)
 		return
 	case "impl_item":
-		e.extractRustImpl(n)
+		e.extractRustImpl(n, state)
 		return
 	case "function_item", "function_signature_item":
-		e.extractRustFunc(n, implType, callerUID)
+		e.extractRustFunc(n, implType, callerUID, state)
 		return
 	case "call_expression":
-		e.extractRustCall(n, implType, callerUID)
+		e.extractRustCall(n, implType, callerUID, state)
 	}
 
 	for i := uint(0); i < n.ChildCount(); i++ {
-		e.walkRust(n.Child(i), implType, callerUID)
+		e.walkRustNode(n.Child(i), implType, callerUID, state)
 	}
 }
 
-func (e *tsExtractor) extractRustUse(n *tree_sitter.Node) {
+func (e *tsExtractor) extractRustUse(n *tree_sitter.Node, state *rustWalkState) {
 	arg := n.ChildByFieldName("argument")
 	if arg == nil {
 		return
 	}
 	line := tsStartLine(n)
 	isPub := tsFindFirstChildByKinds(n, "visibility_modifier") != nil
-	e.walkRustUseTree(arg, "", line, isPub)
+	e.walkRustUseTree(arg, "", line, isPub, state)
 }
 
-func (e *tsExtractor) walkRustUseTree(n *tree_sitter.Node, prefix string, line int, isPub bool) {
+func (e *tsExtractor) walkRustUseTree(n *tree_sitter.Node, prefix string, line int, isPub bool, state *rustWalkState) {
 	if n == nil {
 		return
 	}
@@ -199,31 +226,75 @@ func (e *tsExtractor) walkRustUseTree(n *tree_sitter.Node, prefix string, line i
 			for i := uint(0); i < list.ChildCount(); i++ {
 				ch := list.Child(i)
 				if ch != nil && ch.IsNamed() {
-					e.walkRustUseTree(ch, pathPrefix, line, isPub)
+					e.walkRustUseTree(ch, pathPrefix, line, isPub, state)
 				}
 			}
 		}
+	case "use_list":
+		for i := uint(0); i < n.ChildCount(); i++ {
+			ch := n.Child(i)
+			if ch != nil && ch.IsNamed() {
+				e.walkRustUseTree(ch, prefix, line, isPub, state)
+			}
+		}
 	case "use_as_clause":
-		full := joinPath(prefix, e.text(n.ChildByFieldName("path")))
-		alias := e.text(n.ChildByFieldName("alias"))
-		e.addImport(full, alias, line)
+		pathText := strings.TrimSpace(e.text(n.ChildByFieldName("path")))
+		alias := strings.TrimSpace(e.text(n.ChildByFieldName("alias")))
+		if pathText == "self" {
+			if !isRustRootModKeyword(prefix) && alias != "" {
+				e.rustAddImport(state, prefix, alias, line)
+			}
+			return
+		}
+		full := joinPath(prefix, pathText)
+		e.rustAddImport(state, full, alias, line)
+		if modPath := rustParentModulePath(full); modPath != "" {
+			state.pendingParentImports = append(state.pendingParentImports, rustPendingParentImport{
+				modPath: modPath,
+				alias:   alias,
+				line:    line,
+			})
+		}
 		if isPub {
 			e.addReference(fileModuleUID(e.out.Path), "", defaultLexicalImportAlias(full), line)
 		}
-	case "scoped_identifier", "identifier", "self":
+	case "self":
+		if !isRustRootModKeyword(prefix) {
+			e.rustAddImport(state, prefix, defaultLexicalImportAlias(prefix), line)
+		}
+	case "scoped_identifier", "identifier":
 		full := joinPath(prefix, e.text(n))
+		if trimmed, ok := strings.CutSuffix(full, "::self"); ok {
+			if !isRustRootModKeyword(trimmed) {
+				e.rustAddImport(state, trimmed, defaultLexicalImportAlias(trimmed), line)
+			}
+			return
+		}
 		alias := defaultLexicalImportAlias(full)
-		e.addImport(full, alias, line)
+		e.rustAddImport(state, full, alias, line)
+		if modPath := rustParentModulePath(full); modPath != "" {
+			state.pendingParentImports = append(state.pendingParentImports, rustPendingParentImport{
+				modPath: modPath,
+				alias:   alias,
+				line:    line,
+			})
+		}
 		if isPub && alias != "" {
 			e.addReference(fileModuleUID(e.out.Path), "", alias, line)
 		}
 	case "use_wildcard":
-		full := joinPath(prefix, strings.TrimSuffix(e.text(n), "::*"))
-		e.addImport(full, defaultLexicalImportAlias(full), line)
+		raw := strings.TrimSpace(e.text(n))
+		full := prefix
+		if raw != "*" {
+			full = joinPath(prefix, strings.TrimSuffix(raw, "::*"))
+		}
+		if !isRustRootModKeyword(full) {
+			e.rustAddImport(state, full, defaultLexicalImportAlias(full), line)
+		}
 	}
 }
 
-func (e *tsExtractor) extractRustTypeItem(n *tree_sitter.Node) {
+func (e *tsExtractor) extractRustTypeItem(n *tree_sitter.Node, state *rustWalkState) {
 	name := e.text(n.ChildByFieldName("name"))
 	if name == "" {
 		return
@@ -243,25 +314,29 @@ func (e *tsExtractor) extractRustTypeItem(n *tree_sitter.Node) {
 			e.addInherits(uid, strings.TrimPrefix(e.text(bounds), ":"), tsStartLine(bounds))
 		}
 		if body := n.ChildByFieldName("body"); body != nil {
-			e.walkRust(body, name, "")
+			e.walkRustNode(body, name, "", state)
 		}
 	}
 }
 
-func (e *tsExtractor) extractRustImpl(n *tree_sitter.Node) {
+func (e *tsExtractor) extractRustImpl(n *tree_sitter.Node, state *rustWalkState) {
 	targetType := rustBaseTypeName(e.text(n.ChildByFieldName("type")))
 	if traitNode := n.ChildByFieldName("trait"); traitNode != nil {
 		traitName := rustBaseTypeName(e.text(traitNode))
 		if traitName != "" {
-			e.addInherits(fileModuleUID(e.out.Path), traitName, tsStartLine(traitNode))
+			state.pendingImpls = append(state.pendingImpls, rustPendingImpl{
+				targetType: targetType,
+				traitName:  traitName,
+				line:       tsStartLine(traitNode),
+			})
 		}
 	}
 	if body := n.ChildByFieldName("body"); body != nil {
-		e.walkRust(body, targetType, "")
+		e.walkRustNode(body, targetType, "", state)
 	}
 }
 
-func (e *tsExtractor) extractRustFunc(n *tree_sitter.Node, implType, callerUID string) {
+func (e *tsExtractor) extractRustFunc(n *tree_sitter.Node, implType, callerUID string, state *rustWalkState) {
 	name := e.text(n.ChildByFieldName("name"))
 	if name == "" {
 		return
@@ -277,11 +352,11 @@ func (e *tsExtractor) extractRustFunc(n *tree_sitter.Node, implType, callerUID s
 	isTestFn := strings.Contains(attrs, "#[test]") || strings.Contains(attrs, "::test]")
 	uid := e.addNode(n, name, kind, recv, exported, isTestFn, attrs)
 	if body := n.ChildByFieldName("body"); body != nil {
-		e.walkRust(body, implType, uid)
+		e.walkRustNode(body, implType, uid, state)
 	}
 }
 
-func (e *tsExtractor) extractRustCall(n *tree_sitter.Node, implType, callerUID string) {
+func (e *tsExtractor) extractRustCall(n *tree_sitter.Node, implType, callerUID string, state *rustWalkState) {
 	if callerUID == "" {
 		return
 	}
@@ -312,9 +387,25 @@ func (e *tsExtractor) extractRustCall(n *tree_sitter.Node, implType, callerUID s
 	case "scoped_identifier":
 		nameNode := fn.ChildByFieldName("name")
 		pathNode := fn.ChildByFieldName("path")
-		if nameNode != nil {
-			qual := rustBaseTypeName(e.text(pathNode))
-			e.addCall(callerUID, implType, qual, e.text(nameNode), line)
+		if nameNode == nil {
+			return
+		}
+		target := e.text(nameNode)
+		rawPath := strings.TrimPrefix(strings.TrimSpace(e.text(pathNode)), "::")
+		switch {
+		case isRustModulePath(rawPath):
+			state.pendingModCalls = append(state.pendingModCalls, rustPendingModCall{
+				rawPath: rawPath,
+				line:    line,
+			})
+			e.addCall(callerUID, implType, rawPath, target, line)
+		case rawPath == "self":
+			e.addCall(callerUID, implType, "", target, line)
+		case rawPath == "super" || rawPath == "crate":
+			e.addCall(callerUID, implType, rawPath, target, line)
+		default:
+			qual := rustBaseTypeName(rawPath)
+			e.addCall(callerUID, implType, qual, target, line)
 		}
 	}
 }
@@ -331,52 +422,13 @@ func rustBaseTypeName(raw string) string {
 }
 
 func (e *tsExtractor) walkRuby(n *tree_sitter.Node, className, callerUID string) {
-	if n == nil {
-		return
-	}
-	switch n.Kind() {
-	case "class", "module":
-		name := e.text(n.ChildByFieldName("name"))
-		if name == "" {
-			return
-		}
-		uid := e.addNode(n, name, n.Kind(), "", true, false, "")
-		if super := n.ChildByFieldName("superclass"); super != nil {
-			e.addInherits(uid, strings.TrimPrefix(e.text(super), "<"), tsStartLine(super))
-		}
-		if body := n.ChildByFieldName("body"); body != nil {
-			e.walkRuby(body, name, "")
-		}
-		return
-	case "method", "singleton_method":
-		name := e.text(n.ChildByFieldName("name"))
-		if name == "" {
-			return
-		}
-		kind := "function"
-		recv := ""
-		if className != "" && callerUID == "" {
-			kind = "method"
-			recv = className
-		}
-		uid := e.addNode(n, name, kind, recv, !strings.HasPrefix(name, "_"), false, "")
-		if body := n.ChildByFieldName("body"); body != nil {
-			e.walkRuby(body, className, uid)
-		}
-		return
-	case "call":
-		e.extractRubyCall(n, className, callerUID)
-	}
-
-	for i := uint(0); i < n.ChildCount(); i++ {
-		e.walkRuby(n.Child(i), className, callerUID)
-	}
+	e.walkRubyNode(n, className, callerUID, nil)
 }
 
-func (e *tsExtractor) extractRubyCall(n *tree_sitter.Node, className, callerUID string) {
+func (e *tsExtractor) extractRubyCall(n *tree_sitter.Node, className, callerUID string) bool {
 	methodNode := n.ChildByFieldName("method")
 	if methodNode == nil {
-		return
+		return false
 	}
 	methodName := e.text(methodNode)
 	line := tsStartLine(n)
@@ -386,10 +438,10 @@ func (e *tsExtractor) extractRubyCall(n *tree_sitter.Node, className, callerUID 
 				e.addImport(e.text(str), "", line)
 			}
 		}
-		return
+		return true
 	}
 	if callerUID == "" {
-		return
+		return false
 	}
 	qual := ""
 	if recv := n.ChildByFieldName("receiver"); recv != nil {
@@ -398,4 +450,5 @@ func (e *tsExtractor) extractRubyCall(n *tree_sitter.Node, className, callerUID 
 		}
 	}
 	e.addCall(callerUID, className, qual, methodName, line)
+	return false
 }
