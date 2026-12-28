@@ -3315,9 +3315,10 @@
           "max_scope_size": "indexed_workspace"
         },
         "local_lightweight": {
-          "status": "unsupported",
-          "max_truth_level": "unsupported",
+          "status": "supported",
+          "max_truth_level": "exact",
           "required_runtime": "local_host",
+          "p95_latency_ms": 10000,
           "max_scope_size": "active_repo"
         },
         "production": {
@@ -3334,12 +3335,12 @@
           "ref": "dead-code-reachability"
         },
         {
-          "kind": "integration_test",
-          "ref": "local-authoritative-dead-code"
+          "kind": "go_test",
+          "ref": "./internal/storage/localgraph"
         },
         {
           "kind": "integration_test",
-          "ref": "local-lightweight-unsupported-dead-code"
+          "ref": "local-authoritative-dead-code"
         },
         {
           "kind": "remote_validation",
