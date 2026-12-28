@@ -313,13 +313,14 @@ func PlanExternalModuleMatchResolution(
 			allCands := byRepoMod[repoModKey{repoID: q.OwningRepoID, backendUID: q.BackendUID, modName: modName}]
 			if q.BackendUID != "" && backendPath != "" && i == len(q.ModuleNames)-1 && len(allCands) > 0 {
 				// Outermost call: scope strictly to the owning backend's
-				// stack directory for .tf backends so sibling environment
-				// stacks never collide or lend declarations. Non-.tf
-				// backends fall back repo-wide only when the stack
-				// directory declares nothing.
+				// stack directory for non-Terragrunt backends (.tf and
+				// .tf.json) so sibling stacks never collide or lend
+				// declarations. Only Terragrunt (.hcl) backends fall back
+				// repo-wide when the stack directory declares nothing.
 				filtered := filterCandidatesToStackDir(allCands, cleanModuleDir(backendPath))
+				isTerragrunt := strings.HasSuffix(strings.ToLower(strings.TrimSpace(backendPath)), ".hcl")
 				switch {
-				case strings.HasSuffix(strings.ToLower(strings.TrimSpace(backendPath)), ".tf"):
+				case !isTerragrunt:
 					allCands = filtered
 				case len(filtered) > 0:
 					allCands = filtered

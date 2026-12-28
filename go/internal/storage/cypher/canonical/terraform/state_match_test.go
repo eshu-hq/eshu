@@ -586,19 +586,35 @@ func TestPlanExternalModuleMatchResolutionFailsClosedWithNilIsExternalSource(t *
 func TestPlanExternalModuleMatchResolutionScopesToBackendStackDir(t *testing.T) {
 	t.Parallel()
 	matcher := testExternalModuleSourceMatcher()
-	const backendQA = "backend-uid-qa"
+	const (
+		backendQA   = "backend-uid-qa"
+		backendProd = "backend-uid-prod"
+		backendJSON = "backend-uid-json"
+		backendHCL  = "backend-uid-hcl"
+	)
 	queries := []TerraformStateExternalModuleMatchQuery{
 		{UID: "u-qa-unique", OwningRepoID: "repo-mono", BackendUID: backendQA, ModuleAddress: "module.api_gateway_package_manager", ModuleNames: []string{"api_gateway_package_manager"}, ResourceName: "aws_lambda_function.this"},
+		{UID: "u-prod-unique", OwningRepoID: "repo-mono", BackendUID: backendProd, ModuleAddress: "module.api_gateway_package_manager", ModuleNames: []string{"api_gateway_package_manager"}, ResourceName: "aws_lambda_function.this"},
 		{UID: "u-qa-deleted", OwningRepoID: "repo-mono", BackendUID: backendQA, ModuleAddress: "module.deleted_mod", ModuleNames: []string{"deleted_mod"}, ResourceName: "aws_s3_bucket.x"},
+		{UID: "u-json-deleted", OwningRepoID: "repo-mono", BackendUID: backendJSON, ModuleAddress: "module.deleted_mod", ModuleNames: []string{"deleted_mod"}, ResourceName: "aws_s3_bucket.x"},
+		{UID: "u-hcl-fallback", OwningRepoID: "repo-mono", BackendUID: backendHCL, ModuleAddress: "module.deleted_mod", ModuleNames: []string{"deleted_mod"}, ResourceName: "aws_s3_bucket.x"},
 		{UID: "u-qa-dup", OwningRepoID: "repo-mono", BackendUID: backendQA, ModuleAddress: "module.dup", ModuleNames: []string{"dup"}, ResourceName: "aws_s3_bucket.y"},
 		{UID: "u-nested", OwningRepoID: "repo-mono", BackendUID: backendQA, ModuleAddress: "module.vpc.module.subnets", ModuleNames: []string{"subnets", "vpc"}, ResourceName: "aws_subnet.priv"},
 	}
 	qaPath := "environments/qa/backend.tf"
+	prodPath := "environments/prod/backend.tf"
+	jsonPath := "environments/qa/backend.tf.json"
+	hclPath := "environments/qa/terragrunt.hcl"
 	modCands := []ExternalModuleDeclarationCandidate{
 		{OwningRepoID: "repo-mono", BackendUID: backendQA, BackendPath: qaPath, ModuleName: "api_gateway_package_manager", TargetUID: "mod-dev-apigw", ModuleSource: "terraform-aws-modules/apigateway-v2/aws", ModulePath: "environments/dev/resources.tf"},
 		{OwningRepoID: "repo-mono", BackendUID: backendQA, BackendPath: qaPath, ModuleName: "api_gateway_package_manager", TargetUID: "mod-qa-apigw", ModuleSource: "terraform-aws-modules/apigateway-v2/aws", ModulePath: "environments/qa/resources.tf"},
 		{OwningRepoID: "repo-mono", BackendUID: backendQA, BackendPath: qaPath, ModuleName: "api_gateway_package_manager", TargetUID: "mod-prod-apigw", ModuleSource: "terraform-aws-modules/apigateway-v2/aws", ModulePath: "environments/prod/resources.tf"},
+		{OwningRepoID: "repo-mono", BackendUID: backendProd, BackendPath: prodPath, ModuleName: "api_gateway_package_manager", TargetUID: "mod-dev-apigw", ModuleSource: "terraform-aws-modules/apigateway-v2/aws", ModulePath: "environments/dev/resources.tf"},
+		{OwningRepoID: "repo-mono", BackendUID: backendProd, BackendPath: prodPath, ModuleName: "api_gateway_package_manager", TargetUID: "mod-qa-apigw", ModuleSource: "terraform-aws-modules/apigateway-v2/aws", ModulePath: "environments/qa/resources.tf"},
+		{OwningRepoID: "repo-mono", BackendUID: backendProd, BackendPath: prodPath, ModuleName: "api_gateway_package_manager", TargetUID: "mod-prod-apigw", ModuleSource: "terraform-aws-modules/apigateway-v2/aws", ModulePath: "environments/prod/resources.tf"},
 		{OwningRepoID: "repo-mono", BackendUID: backendQA, BackendPath: qaPath, ModuleName: "deleted_mod", TargetUID: "mod-prod-del", ModuleSource: "terraform-aws-modules/s3-bucket/aws", ModulePath: "environments/prod/resources.tf"},
+		{OwningRepoID: "repo-mono", BackendUID: backendJSON, BackendPath: jsonPath, ModuleName: "deleted_mod", TargetUID: "mod-prod-del", ModuleSource: "terraform-aws-modules/s3-bucket/aws", ModulePath: "environments/prod/resources.tf"},
+		{OwningRepoID: "repo-mono", BackendUID: backendHCL, BackendPath: hclPath, ModuleName: "deleted_mod", TargetUID: "mod-prod-del", ModuleSource: "terraform-aws-modules/s3-bucket/aws", ModulePath: "environments/prod/resources.tf"},
 		{OwningRepoID: "repo-mono", BackendUID: backendQA, BackendPath: qaPath, ModuleName: "dup", TargetUID: "mod-qa-dup-a", ModuleSource: "registry.example/org/a/aws", ModulePath: "environments/qa/a.tf"},
 		{OwningRepoID: "repo-mono", BackendUID: backendQA, BackendPath: qaPath, ModuleName: "dup", TargetUID: "mod-qa-dup-b", ModuleSource: "registry.example/org/b/aws", ModulePath: "environments/qa/b.tf"},
 		{OwningRepoID: "repo-mono", BackendUID: backendQA, BackendPath: qaPath, ModuleName: "subnets", TargetUID: "mod-subnets", ModuleSource: "terraform-aws-modules/vpc/aws", ModulePath: "modules/vpc/main.tf"},
@@ -607,8 +623,17 @@ func TestPlanExternalModuleMatchResolutionScopesToBackendStackDir(t *testing.T) 
 	if got["u-qa-unique"].TargetUID != "mod-qa-apigw" || got["u-qa-unique"].Ambiguous {
 		t.Fatalf("u-qa-unique = %+v, want unique mod-qa-apigw", got["u-qa-unique"])
 	}
+	if got["u-prod-unique"].TargetUID != "mod-prod-apigw" || got["u-prod-unique"].Ambiguous {
+		t.Fatalf("u-prod-unique = %+v, want unique mod-prod-apigw without cross-backend bleed", got["u-prod-unique"])
+	}
 	if _, exists := got["u-qa-deleted"]; exists {
 		t.Fatalf("u-qa-deleted borrowed prod declaration: %+v", got["u-qa-deleted"])
+	}
+	if _, exists := got["u-json-deleted"]; exists {
+		t.Fatalf("u-json-deleted (.tf.json) borrowed prod declaration: %+v", got["u-json-deleted"])
+	}
+	if got["u-hcl-fallback"].TargetUID != "mod-prod-del" || got["u-hcl-fallback"].Ambiguous {
+		t.Fatalf("u-hcl-fallback = %+v, want repo-wide fallback mod-prod-del for empty Terragrunt stack", got["u-hcl-fallback"])
 	}
 	if !got["u-qa-dup"].Ambiguous {
 		t.Fatalf("u-qa-dup = %+v, want Ambiguous=true inside qa", got["u-qa-dup"])
@@ -616,16 +641,16 @@ func TestPlanExternalModuleMatchResolutionScopesToBackendStackDir(t *testing.T) 
 	if got["u-nested"].TargetUID != "mod-subnets" || got["u-nested"].Ambiguous {
 		t.Fatalf("u-nested inner module = %+v, want unique mod-subnets (repo-wide inner)", got["u-nested"])
 	}
-	// Lookup rows dedup by backend and carry backend_uid.
+	// Lookup rows dedup by backend and carry backend_uid for every sibling stack.
 	rows := BuildExternalModuleDeclarationLookupRows(queries)
-	seenBackend := false
+	seenBackends := map[string]bool{}
 	for _, row := range rows {
-		if row["backend_uid"] == backendQA {
-			seenBackend = true
+		if bid, ok := row["backend_uid"].(string); ok {
+			seenBackends[bid] = true
 		}
 	}
-	if !seenBackend {
-		t.Fatalf("lookup rows missing backend_uid: %+v", rows)
+	if !seenBackends[backendQA] || !seenBackends[backendProd] {
+		t.Fatalf("lookup rows missing sibling backend_uids: %+v", rows)
 	}
 	if !strings.Contains(TerraformStateExternalModuleDeclarationCandidatesCypher, "OPTIONAL MATCH (b:TerraformBackend {uid: row.backend_uid})") ||
 		!strings.Contains(TerraformStateExternalModuleDeclarationCandidatesCypher, "COALESCE(b.relative_path, b.path, '') AS backend_path") ||

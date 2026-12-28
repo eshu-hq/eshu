@@ -132,20 +132,15 @@ func (l PostgresDriftEvidenceLoader) LoadModuleCallEntriesForCommit(
 }
 
 // backendStackDir returns the cleaned stack directory that owns a backend
-// config file, or "" for a blank or repo-root backend path.
+// config file ("." for a repo-root file like backend.tf), or "" when the
+// backend path is blank.
 func backendStackDir(backendRelativePath string) string {
 	cleaned := cleanSlashPath(backendRelativePath)
 	switch cleaned {
 	case "", ".":
 		return ""
 	}
-	dir := path.Dir(cleaned)
-	switch dir {
-	case "", ".":
-		return ""
-	default:
-		return dir
-	}
+	return path.Dir(cleaned)
 }
 
 // cleanSlashPath normalizes a repo-relative path to cleaned forward-slash
@@ -171,10 +166,10 @@ func moduleCallSiteDir(entry moduleCallEntry) string {
 }
 
 // extractExternalModuleCallsForStack scopes external module extraction to
-// the stack directory owning backendRelativePath. A blank or repo-root
-// backend path keeps repo-wide behavior. A Terragrunt (.hcl) backend whose
-// stack directory declares no module calls falls back repo-wide; a .tf
-// backend never borrows sibling stacks.
+// the stack directory owning backendRelativePath (including "." for repo-root
+// backends like backend.tf). A blank backend path keeps repo-wide behavior.
+// A Terragrunt (.hcl) backend whose stack directory declares no module calls
+// falls back repo-wide; a .tf or .tf.json backend never borrows sibling stacks.
 func extractExternalModuleCallsForStack(
 	ctx context.Context,
 	owningRepoID string,

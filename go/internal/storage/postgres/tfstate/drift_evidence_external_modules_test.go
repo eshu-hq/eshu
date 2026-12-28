@@ -682,8 +682,18 @@ func TestExtractExternalModuleCallsForStackScopesMultiEnvMonorepo(t *testing.T) 
 	if got := backendStackDir(""); got != "" {
 		t.Fatalf("backendStackDir blank = %q, want empty", got)
 	}
-	if got := backendStackDir("backend.tf"); got != "" {
-		t.Fatalf("backendStackDir root file = %q, want empty (repo root)", got)
+	if got := backendStackDir("backend.tf"); got != "." {
+		t.Fatalf("backendStackDir root file = %q, want . (repo root stack)", got)
+	}
+	rootAndSubdir := []moduleCallEntry{
+		{name: "vpc", source: "terraform-aws-modules/vpc/aws", path: "main.tf", uid: "mod-root-vpc", lineNumber: 1},
+		{name: "vpc", source: "terraform-aws-modules/vpc/aws", path: "examples/complete/main.tf", uid: "mod-ex-vpc", lineNumber: 1},
+		{name: "subdir_only", source: "terraform-aws-modules/s3-bucket/aws", path: "environments/prod/main.tf", uid: "mod-prod-s3", lineNumber: 2},
+	}
+	rootCalls := extractExternalModuleCallsForStack(ctx, "repo-root", rootAndSubdir, "backend.tf")
+	rootByAddr := ExternalModuleCallsByAddress(rootCalls)
+	if len(rootByAddr) != 1 || rootByAddr["module.vpc"].Ambiguous || rootByAddr["module.vpc"].ModuleUID != "mod-root-vpc" {
+		t.Fatalf("repo-root backend.tf calls = %+v, want only unique mod-root-vpc (never colliding with examples or borrowing subdir)", rootByAddr)
 	}
 }
 
