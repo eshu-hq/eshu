@@ -31,6 +31,14 @@ VALUES ($1, 'aws', $2, $3, '111111111111', $4, lower($4), $5, $6, $7::text[])`,
 		uid, scopeID, genID, name, recordType, alias, "{"+strings.Join(targets, ",")+"}")
 }
 
+func seedGitOpsApplicationFact(ctx context.Context, t *testing.T, db *sql.DB, factID, scopeID, genID, name string, tombstone bool, at time.Time) {
+	t.Helper()
+	mustExecK8sSQL(ctx, t, db, "insert gitops_application "+factID, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, $2, $3, 'kubernetes_live.gitops_application', fact_domain_family('kubernetes_live.gitops_application'), $1, 'kubernetes', $1, $4, $4, $5, jsonb_build_object('name', $6::text, 'namespace', 'argocd', 'kind', 'Application'))`,
+		factID, scopeID, genID, at, tombstone, name)
+}
+
 func explainUses(ctx context.Context, t *testing.T, db *sql.DB, query, index string, args ...any) string {
 	t.Helper()
 	tx, err := db.BeginTx(ctx, nil)
@@ -212,4 +220,46 @@ FROM generate_series(1, 20000) AS i`, now)
 		t.Errorf("dns plan does not use dns_records_current_keyset_idx for the name arm:\n%s", plan)
 	}
 	t.Logf("dns plan:\n%s", plan)
+
+	// #13458: LookupGitOpsApplications returns only the active-generation,
+	// non-tombstoned hub Application fact named in the query. Superseded and
+	// pending generations, tombstones, and other names must not match.
+	seedClusterScope(ctx, t, db, "k8s:hub", "hub-g2", "hub-g2", now)
+	seedClusterScope(ctx, t, db, "k8s:old", "k8s-old-g1", "k8s-old-g1", now)
+	mustExecK8sSQL(ctx, t, db, "gitops inactive generations", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload)
+VALUES ('hub-g1', 'k8s:hub', 'sync', $1, $1, 'superseded', '{}'::jsonb),
+       ('k8s-old-g2', 'k8s:old', 'sync', $1, $1, 'pending', '{}'::jsonb)`, now)
+	seedGitOpsApplicationFact(ctx, t, db, "f-gitops-active", "k8s:hub", "hub-g2", "shop-app", false, now)
+	seedGitOpsApplicationFact(ctx, t, db, "f-gitops-stale-gen", "k8s:hub", "hub-g1", "shop-app", false, now)
+	seedGitOpsApplicationFact(ctx, t, db, "f-gitops-tomb", "k8s:hub", "hub-g2", "shop-app", true, now)
+	seedGitOpsApplicationFact(ctx, t, db, "f-gitops-pending", "k8s:old", "k8s-old-g2", "shop-app", false, now)
+	seedGitOpsApplicationFact(ctx, t, db, "f-gitops-other", "k8s:hub", "hub-g2", "other-app", false, now)
+
+	got, err = store.LookupGitOpsApplications(ctx, []string{"shop-app"})
+	if err != nil {
+		t.Fatalf("LookupGitOpsApplications: %v", err)
+	}
+	ids = ids[:0]
+	for _, env := range got {
+		ids = append(ids, env.FactID)
+	}
+	if !slices.Equal(ids, []string{"f-gitops-active"}) {
+		t.Fatalf("gitops lookup = %v, want [f-gitops-active]: superseded, pending, tombstoned, and other-name facts must not match", ids)
+	}
+	got, err = store.LookupGitOpsApplications(ctx, nil)
+	if err != nil || got != nil {
+		t.Fatalf("empty gitops lookup = %v err=%v, want nil without a query", got, err)
+	}
+	// Post-524 leaf index names truncate the leaf name itself to fit 63
+	// bytes, so assert the shared truncated prefix: any scope/generation
+	// index on the kubernetes_runtime leaf carries it.
+	plan = explainUses(ctx, t, db, pgkubernetes.ActiveGitOpsApplicationsByNameSQLForTest,
+		"Index Scan using fact_records_kubernetes_runti", "{shop-app}")
+	for _, other := range []string{"fact_records_cloud_infra", "fact_records_code", "fact_records_reducer_derived"} {
+		if strings.Contains(plan, other) {
+			t.Errorf("gitops plan failed to prune %s:\n%s", other, plan)
+		}
+	}
+	t.Logf("gitops plan:\n%s", plan)
 }

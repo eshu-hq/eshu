@@ -233,6 +233,12 @@ func (s IngestionStore) RecordKubernetesCorrelationReopenEpoch(
 // token stable across same-generation reopens once a generation has committed
 // its first topology run.
 //
+// One bounded exception: a generation's first topology run has no recorded
+// epoch row while in flight, so it records an epoch missing itself (E0);
+// succeeding adds its token (E1 != E0) and re-opens it exactly once. That
+// run holds an epoch row, so its token stays (E2 == E1, E3 == E2) and it
+// quiesces. TestKubernetesTopologyReopenEpochSemanticsAndPlanLive proves it.
+//
 // workload_materialization also carries its run marker: the claim stamp
 // last_attempt_at, rendered as integer microseconds since the epoch so the
 // fingerprint does not depend on the session TimeZone, and empty while the
