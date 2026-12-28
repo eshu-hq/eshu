@@ -114,6 +114,9 @@ func resolveGenericCallee(
 	if !shared.HasQualifiedScope(call, language) {
 		for _, name := range shared.BroadCandidateNames(call, language) {
 			if entityID := index.UniqueNameByRepo(repositoryID, name); entityID != "" {
+				if language == "php" && index.EntityHasClassContext(entityID) {
+					continue
+				}
 				return entityID, index.EntityFileByID(entityID), codeprovenance.MethodRepoUniqueName
 			}
 		}

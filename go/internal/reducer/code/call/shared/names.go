@@ -282,7 +282,7 @@ func PreferredPath(rawPath string, relativePath string) string {
 	return NormalizePath(rawPath)
 }
 
-func codeCallFunctionCandidateNames(item map[string]any) []string {
+func codeCallFunctionIndexCandidateNames(item map[string]any, excludeBareName bool) []string {
 	names := make([]string, 0, 5)
 	appendName := func(value string) {
 		trimmed := strings.TrimSpace(value)
@@ -298,9 +298,13 @@ func codeCallFunctionCandidateNames(item map[string]any) []string {
 	}
 
 	name := payloadcore.AnyToString(item["name"])
-	appendName(name)
+	if !excludeBareName {
+		appendName(name)
+	}
 	fullName := payloadcore.AnyToString(item["full_name"])
-	appendName(fullName)
+	if !excludeBareName || strings.ContainsAny(strings.TrimSpace(fullName), ".:/\\") {
+		appendName(fullName)
+	}
 	if implContext := codeCallImplContext(item); implContext != "" && name != "" {
 		appendName(implContext + "::" + name)
 	}

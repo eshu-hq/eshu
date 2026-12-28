@@ -8,15 +8,29 @@ type candidateNode struct {
 	Path       string
 	Name       string
 	Kind       string
+	Language   string
 	Exported   bool
+	Signature  string
 	Receiver   string
 	ModulePath string
 }
 
 type fileResolveMeta struct {
 	Path       string
+	Language   string
 	Extractor  string
 	ModulePath string
+}
+
+type indexedFileEntry struct {
+	Path       string
+	ModulePath string
+	Language   string
+}
+
+type lexImportCacheKey struct {
+	Language string
+	NormImp  string
 }
 
 type resolvedEdge struct {
@@ -30,13 +44,13 @@ type resolvedEdge struct {
 
 type resolveContext struct {
 	candidatesByName map[string][]candidateNode
-	indexedModules   map[string]struct{}
-	indexedFiles     map[string]string   // relPath -> modulePath
-	filesNoExt       map[string]string   // relPath without ext -> modulePath
-	modBySuffix      map[string][]string // suffix -> matching indexed modules (capped at 2)
-	fileModBySuffix  map[string][]string // file no-ext suffix -> matching module paths (capped at 2)
-	goImportCache    map[string]string   // impPath -> matched module ("" = miss)
-	lexImportCache   map[string]string   // normImp -> matched module ("" = miss)
+	indexedModules   map[string]map[string]struct{} // modulePath -> language set
+	indexedFiles     map[string]indexedFileEntry    // relPath -> {Path, ModulePath, Language}
+	filesNoExt       map[string][]indexedFileEntry  // relPath without ext -> file entries
+	modBySuffix      map[string][]string            // suffix -> unique matching indexed modules
+	fileModBySuffix  map[string][]indexedFileEntry  // file no-ext suffix -> matching file entries
+	goImportCache    map[string]string              // impPath -> matched module ("" = miss)
+	lexImportCache   map[lexImportCacheKey]string   // (srcLang, normImp) -> matched module ("" = miss)
 }
 
 func resolveFileRawRefs(
@@ -101,7 +115,10 @@ func resolveSingleRef(
 		}, true
 	}
 
-	cands := filterCandidatesForEdgeKind(rctx.candidatesByName[ref.TargetName], ref.EdgeKind)
+	cands := filterCandidatesForEdgeKind(
+		filterCandidatesByLanguage(rctx.candidatesByName[ref.TargetName], meta.Language),
+		ref.EdgeKind,
+	)
 	if len(cands) == 0 {
 		return resolvedEdge{}, false
 	}
@@ -174,6 +191,9 @@ func resolveQualifiedMember(
 	if len(recvMatches) > 0 {
 		return resolveTiered(meta, recvMatches, false)
 	}
+	if isStdlibQualifier(meta.Language, qualifier) {
+		return candidateNode{}, "", false
+	}
 	return resolveMethodOnUnknownReceiver(meta, cands)
 }
 
@@ -204,14 +224,8 @@ func resolveUnqualified(
 	rctx resolveContext,
 ) (candidateNode, string, bool) {
 	filtered := cands
-	if meta.Extractor == ExtractorGoAST && ref.EdgeKind == EdgeKindCalls {
-		nonMethods := make([]candidateNode, 0, len(cands))
-		for _, c := range cands {
-			if c.Kind != "method" {
-				nonMethods = append(nonMethods, c)
-			}
-		}
-		filtered = nonMethods
+	if ref.EdgeKind == EdgeKindCalls && (meta.Extractor == ExtractorGoAST || isExplicitReceiverLanguage(meta.Language)) {
+		filtered = filterOutMethods(filtered)
 	}
 	if len(filtered) == 0 {
 		return candidateNode{}, "", false
@@ -240,6 +254,12 @@ func resolveUnqualified(
 	}
 
 	// Tier 3 (Go AST only) and Tier 4 (repo_unique_name).
+	if ref.EdgeKind == EdgeKindCalls && isImplicitThisLanguage(meta.Language) {
+		filtered = filterOutMethods(filtered)
+		if len(filtered) == 0 {
+			return candidateNode{}, "", false
+		}
+	}
 	return resolveScopeAndRepo(meta, filtered)
 }
 
@@ -274,7 +294,11 @@ func resolveScopeAndRepo(
 
 	var repoCands []candidateNode
 	for _, c := range cands {
-		if meta.Extractor == ExtractorGoAST && c.ModulePath != meta.ModulePath && !c.Exported {
+		if meta.Extractor == ExtractorGoAST {
+			if c.ModulePath != meta.ModulePath && !c.Exported {
+				continue
+			}
+		} else if c.Path != meta.Path && !c.Exported {
 			continue
 		}
 		repoCands = append(repoCands, c)
@@ -283,32 +307,6 @@ func resolveScopeAndRepo(
 		return repoCands[0], ResolutionRepoUniqueName, true
 	}
 	return candidateNode{}, "", false
-}
-
-func filterCandidatesForEdgeKind(cands []candidateNode, edgeKind string) []candidateNode {
-	if len(cands) == 0 {
-		return nil
-	}
-	switch edgeKind {
-	case EdgeKindCalls:
-		out := make([]candidateNode, 0, len(cands))
-		for _, c := range cands {
-			if c.Kind == "function" || c.Kind == "method" || c.Kind == "class" {
-				out = append(out, c)
-			}
-		}
-		return out
-	case EdgeKindInherits:
-		out := make([]candidateNode, 0, len(cands))
-		for _, c := range cands {
-			if c.Kind == "struct" || c.Kind == "interface" || c.Kind == "class" || c.Kind == "type" {
-				out = append(out, c)
-			}
-		}
-		return out
-	default:
-		return cands
-	}
 }
 
 func filterByPath(cands []candidateNode, relPath string) []candidateNode {

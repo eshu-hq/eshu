@@ -246,7 +246,7 @@ func TestCodeCallFunctionCandidateNames(t *testing.T) {
 		"parameter_count": 1,
 		"parameter_types": []string{"string"},
 	}
-	got := codeCallFunctionCandidateNames(item)
+	got := codeCallFunctionIndexCandidateNames(item, false)
 	for _, name := range []string{
 		"Handler", "server.Handler", "nodejs::Handler", "Server.Handler",
 		"App.Handler", "Handler#1", "Handler(string)",
@@ -262,7 +262,7 @@ func TestCodeCallFunctionCandidateNames(t *testing.T) {
 			t.Fatalf("function candidates %#v miss %q", got, name)
 		}
 	}
-	if got := codeCallFunctionCandidateNames(map[string]any{}); len(got) != 0 {
+	if got := codeCallFunctionIndexCandidateNames(map[string]any{}, false); len(got) != 0 {
 		t.Fatalf("empty item function candidates = %#v, want empty", got)
 	}
 }

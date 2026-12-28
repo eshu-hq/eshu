@@ -60,10 +60,10 @@ type EntityIndex struct {
 	pythonClassBasesByRepo  map[string]map[string][]string
 	entityFileByID          map[string]string
 	entityTypeByID          map[string]string
+	entityHasClassContext   map[string]bool
 	entityByStableSymbolKey map[string]codeCallSymbolResolution
-	// javaScriptAliasesByFile has the same repository and file keying as
-	// spansByFile and holds the cached static-alias set of each JavaScript
-	// function body.
+	// javaScriptAliasesByFile holds the cached static-alias set per JS
+	// function body, keyed identically to spansByFile.
 	javaScriptAliasesByFile          map[string]map[string][]javaScriptStaticAliasSpan
 	typeScriptInterfaceMethodsByRepo map[string]map[string]map[string]string
 	// receiverMethodsByRepo maps repositoryID -> receiver type -> method name ->
@@ -234,4 +234,10 @@ func (idx EntityIndex) UniqueNameByRepo(repositoryID, name string) string {
 func (idx EntityIndex) RepoPublishesNodePackage(repositoryID, nodePackageName string) bool {
 	_, ok := idx.nodePackageNamesByRepo[repositoryID][nodePackageName]
 	return ok
+}
+
+// EntityHasClassContext reports whether entityID was declared as a method
+// inside a class context rather than as a standalone top-level function.
+func (idx EntityIndex) EntityHasClassContext(entityID string) bool {
+	return idx.entityHasClassContext[entityID]
 }

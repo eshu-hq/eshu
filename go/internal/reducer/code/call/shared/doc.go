@@ -11,11 +11,11 @@
 // EntityIndex is read-only after [BuildEntityIndex] returns it. Its
 // language-specific lookup fields stay unexported; callers outside this
 // package read them through the accessor methods on EntityIndex
-// (EntityFileByID, UniqueNameByRepoDir, GoMethodReturnTypes,
-// GoExportByImportPath, JavaScriptAliasesByFile, PythonClassBasesByRepo,
-// RustTraitMethodsByRepo, SpansByFile, TypeScriptInterfaceMethodsByRepo,
-// UniqueNameByRepoPath) so the read-only invariant survives the package
-// boundary.
+// (EntityFileByID, EntityHasClassContext, UniqueNameByRepoDir,
+// GoMethodReturnTypes, GoExportByImportPath, JavaScriptAliasesByFile,
+// PythonClassBasesByRepo, RustTraitMethodsByRepo, SpansByFile,
+// TypeScriptInterfaceMethodsByRepo, UniqueNameByRepoPath) so the read-only
+// invariant survives the package boundary.
 //
 // Span lookups are repository- and file-scoped (#7640): function and type
 // spans and the JavaScript alias cache are stored per repository under only
