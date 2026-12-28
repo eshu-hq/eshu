@@ -41,28 +41,6 @@ func MergeTerraformBackendFactContext(dst, src TerraformBackendFactContext) Terr
 	return mergeTerraformBackendFactContext(dst, src)
 }
 
-// ContextNeedsBackendVarInputs reports whether contextValue still holds a
-// dynamic S3 backend attribute unresolved by base variables/locals alone.
-func ContextNeedsBackendVarInputs(
-	repoID string,
-	repoLocalPath string,
-	contextValue TerraformBackendFactContext,
-	requireFullCandidate bool,
-) bool {
-	return contextNeedsBackendVarInputs(repoID, repoLocalPath, contextValue, requireFullCandidate)
-}
-
-// AppendBackendVarInputToContext decodes and appends a *.tfvars/*.tfvars.json
-// body or terragrunt_inputs array into dst.
-func AppendBackendVarInputToContext(
-	dst *TerraformBackendFactContext,
-	relPath string,
-	content string,
-	rawTG []byte,
-) {
-	appendBackendVarInputToContext(dst, relPath, content, rawTG)
-}
-
 // TerraformBackendCandidatesFromContext derives discovery candidates for
 // one repo generation. See terraformBackendCandidatesFromContext.
 func TerraformBackendCandidatesFromContext(
@@ -420,4 +398,26 @@ func AppendTerraformStateCandidatesWithFilterEnrichment(
 	filters []coretfstate.DiscoveryBackendFilter,
 ) []coretfstate.DiscoveryCandidate {
 	return appendTerraformStateCandidatesWithFilterEnrichment(out, seen, candidates, filters)
+}
+
+// ContextNeedsBackendVarInputs reports whether contextValue still holds a
+// dynamic S3 backend attribute unresolved by base variables/locals alone.
+func ContextNeedsBackendVarInputs(
+	repoID string,
+	repoLocalPath string,
+	contextValue TerraformBackendFactContext,
+	requireFullCandidate bool,
+) bool {
+	return contextNeedsBackendVarInputs(repoID, repoLocalPath, contextValue, requireFullCandidate)
+}
+
+// AppendBackendVarInputToContext decodes and appends a *.tfvars/*.tfvars.json
+// body or terragrunt_inputs array into dst.
+func AppendBackendVarInputToContext(
+	dst *TerraformBackendFactContext,
+	relPath string,
+	content string,
+	rawTG []byte,
+) {
+	appendBackendVarInputToContext(dst, relPath, content, rawTG)
 }

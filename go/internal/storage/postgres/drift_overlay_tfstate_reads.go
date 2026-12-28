@@ -471,24 +471,3 @@ func (o TerraformDriftOverlay) ListTerraformBackendsByStateKeys(
 	}
 	return out, nil
 }
-
-// stateKeyOwnersFromDriftRows groups overlay rows into live (repo, scope)
-// contexts and appends StateKeyOwner rows for every requested key.
-func stateKeyOwnersFromDriftRows(
-	rows []driftOverlayRow,
-	targets []deltaOverlayTarget,
-	keySet map[tfstatebackend.BackendStateKey]struct{},
-	out map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner,
-) error {
-	groups, err := groupDriftCanonicalRows(rows, targets)
-	if err != nil {
-		return err
-	}
-	for _, group := range groups {
-		tfstate.AppendStateKeyOwnersFromContext(
-			out, group.repoID, group.scopeID, group.commitID, group.observedAt,
-			group.repoLocalPath, group.context, keySet,
-		)
-	}
-	return nil
-}

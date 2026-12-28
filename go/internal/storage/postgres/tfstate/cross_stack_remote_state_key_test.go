@@ -68,14 +68,15 @@ func runRemoteStateKeyFixtureWithContext(
 		StateScopeID: "state-scope-consumer",
 		Address:      "data.terraform_remote_state.stack_a",
 	}}}
-	err := store.enrichRedactedRemoteStateFromHCL(
+	err := store.enrichRemoteStateFromHCLAndStateKeys(
 		context.Background(),
 		map[string]tfstatebackend.BackendLocatorKey{"state-scope-consumer": scopeKey},
 		resolutions,
+		nil,
 		&evidence,
 	)
 	if err != nil {
-		t.Fatalf("enrichRedactedRemoteStateFromHCL() error = %v", err)
+		t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
 	}
 	return evidence.RemoteStateReads[0]
 }
@@ -176,9 +177,9 @@ func TestHCLRemoteStateLiteralBucketMismatchNeverMatches(t *testing.T) {
 		StateScopeID: "state-scope-consumer",
 		Address:      "data.terraform_remote_state.stack_a",
 	}}}
-	if err := store.enrichRedactedRemoteStateFromHCL(context.Background(),
-		map[string]tfstatebackend.BackendLocatorKey{"state-scope-consumer": scopeKey}, resolutions, &evidence); err != nil {
-		t.Fatalf("enrichRedactedRemoteStateFromHCL() error = %v", err)
+	if err := store.enrichRemoteStateFromHCLAndStateKeys(context.Background(),
+		map[string]tfstatebackend.BackendLocatorKey{"state-scope-consumer": scopeKey}, resolutions, nil, &evidence); err != nil {
+		t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
 	}
 	got := evidence.RemoteStateReads[0]
 	if got.Ambiguous || got.TargetBackendUID != "" {
@@ -244,13 +245,14 @@ func TestHCLRemoteStateIndexedAddressesEnrichedFromHCL(t *testing.T) {
 				StateScopeID: "state-scope-consumer",
 				Address:      tc.address,
 			}}}
-			if err := store.enrichRedactedRemoteStateFromHCL(
+			if err := store.enrichRemoteStateFromHCLAndStateKeys(
 				context.Background(),
 				map[string]tfstatebackend.BackendLocatorKey{"state-scope-consumer": scopeKey},
 				resolutions,
+				nil,
 				&evidence,
 			); err != nil {
-				t.Fatalf("enrichRedactedRemoteStateFromHCL(%q) error = %v", tc.address, err)
+				t.Fatalf("enrichRemoteStateFromHCLAndStateKeys(%q) error = %v", tc.address, err)
 			}
 			got := evidence.RemoteStateReads[0]
 			if tc.wantResolved {
@@ -298,13 +300,14 @@ func TestHCLRemoteStateIndexedModuleAndResourceEnrichedFromHCL(t *testing.T) {
 		Address:       `module.app[0].data.terraform_remote_state.stack_a["prod"]`,
 		ModuleAddress: "module.app[0]",
 	}}}
-	if err := store.enrichRedactedRemoteStateFromHCL(
+	if err := store.enrichRemoteStateFromHCLAndStateKeys(
 		context.Background(),
 		map[string]tfstatebackend.BackendLocatorKey{"state-scope-consumer": scopeKey},
 		resolutions,
+		nil,
 		&evidence,
 	); err != nil {
-		t.Fatalf("enrichRedactedRemoteStateFromHCL() error = %v", err)
+		t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
 	}
 	got := evidence.RemoteStateReads[0]
 	if got.Ambiguous || got.TargetBackendUID != "tb-repo-owner" {
@@ -463,13 +466,14 @@ func TestHCLRemoteStateRecoversReaderCommitViaTfvarsWhenLocatorLookupMissed(t *t
 		Address:      `data.terraform_remote_state.stack_a["qa"]`,
 	}}}
 
-	if err := store.enrichRedactedRemoteStateFromHCL(
+	if err := store.enrichRemoteStateFromHCLAndStateKeys(
 		context.Background(),
 		map[string]tfstatebackend.BackendLocatorKey{consumerScopeID: scopeKey},
 		resolutions,
+		nil,
 		&evidence,
 	); err != nil {
-		t.Fatalf("enrichRedactedRemoteStateFromHCL() error = %v", err)
+		t.Fatalf("enrichRemoteStateFromHCLAndStateKeys() error = %v", err)
 	}
 	got := evidence.RemoteStateReads[0]
 	if got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa" {

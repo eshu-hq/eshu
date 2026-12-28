@@ -132,15 +132,6 @@ func applyRemoteStateBackendResolutions(
 	}
 }
 
-func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
-	ctx context.Context,
-	scopeKeys map[string]tfstatebackend.BackendLocatorKey,
-	resolutions map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution,
-	evidence *tfstatecloud.CrossStackEvidence,
-) error {
-	return s.enrichRemoteStateFromHCLAndStateKeys(ctx, scopeKeys, resolutions, nil, evidence)
-}
-
 func (s CrossStackStore) enrichRemoteStateFromHCLAndStateKeys(
 	ctx context.Context,
 	scopeKeys map[string]tfstatebackend.BackendLocatorKey,

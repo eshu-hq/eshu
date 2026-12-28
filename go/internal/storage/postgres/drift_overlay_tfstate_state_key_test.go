@@ -44,8 +44,15 @@ func TestStateKeyOwnersFromDriftRowsAnchorsLiveGeneration(t *testing.T) {
 	key := tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"}
 	out := map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{}
 
-	if err := stateKeyOwnersFromDriftRows(rows, targets, map[tfstatebackend.BackendStateKey]struct{}{key: {}}, out); err != nil {
-		t.Fatalf("stateKeyOwnersFromDriftRows() error = %v", err)
+	groups, err := groupDriftCanonicalRows(rows, targets)
+	if err != nil {
+		t.Fatalf("groupDriftCanonicalRows() error = %v", err)
+	}
+	for _, group := range groups {
+		tfstate.AppendStateKeyOwnersFromContext(
+			out, group.repoID, group.scopeID, group.commitID, group.observedAt,
+			group.repoLocalPath, group.context, map[tfstatebackend.BackendStateKey]struct{}{key: {}},
+		)
 	}
 	owners := out[key]
 	if len(owners) != 1 || len(out) != 1 {
