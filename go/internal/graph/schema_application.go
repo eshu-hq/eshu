@@ -66,7 +66,7 @@ const graphWriteIdentityDigestSection = "graph-write-identity-contract"
 const (
 	// graphSchemaNeo4jFingerprint is the current Neo4j schema digest. It covers
 	// the graphWriteIdentityContract section as well as the DDL.
-	graphSchemaNeo4jFingerprint = "1f5a65d4c9276ab09861e523da6fe3c23d0954288ea957c467e8c774f89cb009"
+	graphSchemaNeo4jFingerprint = "b32676fb4bc282b5ca5ffd4c6517ab781c3a98f2e3350e06c8118ae892549850"
 )
 
 // graphSchemaPreModuleIdentityFingerprints maps a backend to the digest an

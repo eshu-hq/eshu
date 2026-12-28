@@ -206,3 +206,116 @@ func TestCanonicalNodeWriterMatchesAndTracksStateAcceptance(t *testing.T) {
 		}
 	}
 }
+
+func TestRunTerraformStateExternalModuleMatchQueriesDeduplicatesAndGuardsCrossRepoLookup(t *testing.T) {
+	t.Parallel()
+
+	matcher := ExternalModuleSourceMatcher{
+		IsExternalSource: tfstate.IsExternalModuleSource,
+		ParseGitSource:   tfstate.ParseGitModuleSource,
+		NormalizeGitURL:  tfstate.NormalizeGitRepoURL,
+	}
+
+	queries := []TerraformStateExternalModuleMatchQuery{
+		{UID: "u-rds-0", OwningRepoID: "repo-owner", ModuleAddress: "module.rds", ModuleNames: []string{"rds"}, ResourceName: "aws_rds_cluster_instance.this"},
+		{UID: "u-rds-1", OwningRepoID: "repo-owner", ModuleAddress: "module.rds", ModuleNames: []string{"rds"}, ResourceName: "aws_rds_cluster_instance.this"},
+		{UID: "u-reg-0", OwningRepoID: "repo-owner", ModuleAddress: "module.db_cluster", ModuleNames: []string{"db_cluster"}, ResourceName: "aws_security_group.this"},
+		{UID: "u-reg-1", OwningRepoID: "repo-owner", ModuleAddress: "module.db_cluster", ModuleNames: []string{"db_cluster"}, ResourceName: "aws_security_group.this"},
+		{UID: "u-deleted", OwningRepoID: "repo-owner", ModuleAddress: "module.deleted_mod", ModuleNames: []string{"deleted_mod"}, ResourceName: "aws_s3_bucket.this"},
+		{UID: "u-local", OwningRepoID: "repo-owner", ModuleAddress: "module.local_mod", ModuleNames: []string{"local_mod"}, ResourceName: "aws_s3_bucket.this"},
+	}
+
+	var calls []struct {
+		query string
+		rows  []map[string]any
+	}
+	runRead := func(_ context.Context, query string, params map[string]any) ([]map[string]any, error) {
+		rows := params["rows"].([]map[string]any)
+		calls = append(calls, struct {
+			query string
+			rows  []map[string]any
+		}{query: query, rows: rows})
+
+		if strings.Contains(query, "MATCH (m:TerraformModule") {
+			return []map[string]any{
+				{
+					"owning_repo_id": "repo-owner",
+					"module_name":    "rds",
+					"target_uid":     "mod-rds",
+					"module_source":  "https://git.corp.example/org/tf-rds.git//modules/cluster?ref=v1.0",
+					"module_path":    "main.tf",
+				},
+				{
+					"owning_repo_id": "repo-owner",
+					"module_name":    "db_cluster",
+					"target_uid":     "mod-db-cluster",
+					"module_source":  "tfr://app.terraform.io/org/rds/aws",
+					"module_path":    "main.tf",
+				},
+				{
+					"owning_repo_id": "repo-owner",
+					"module_name":    "local_mod",
+					"target_uid":     "mod-local",
+					"module_source":  "./modules/local",
+					"module_path":    "main.tf",
+				},
+			}, nil
+		}
+		return []map[string]any{
+			{
+				"owning_repo_id":                    "repo-owner",
+				"address":                           "aws_rds_cluster_instance.this",
+				"target_uid":                        "res-rds-cluster-this",
+				"target_repo_id":                    "repo-tf-rds",
+				"target_relative_path":              "modules/cluster/main.tf",
+				"target_repo_normalized_remote_url": "https://git.corp.example/org/tf-rds",
+				"target_repo_remote_url":            "ssh://git@git.corp.example:22/org/tf-rds.git",
+				"target_repo_slug":                  "org/tf-rds",
+				"target_repo_name":                  "tf-rds",
+			},
+			{
+				"owning_repo_id":                    "repo-owner",
+				"address":                           "aws_rds_cluster_instance.this",
+				"target_uid":                        "res-unrelated-repo",
+				"target_repo_id":                    "repo-other",
+				"target_relative_path":              "modules/cluster/main.tf",
+				"target_repo_normalized_remote_url": "https://git.corp.example/org/other",
+			},
+		}, nil
+	}
+
+	got, err := RunTerraformStateExternalModuleMatchQueries(context.Background(), runRead, queries, matcher)
+	if err != nil {
+		t.Fatalf("RunTerraformStateExternalModuleMatchQueries() error = %v", err)
+	}
+	if len(calls) != 2 {
+		t.Fatalf("Bolt read calls = %d, want 2 (declaration lookup first, then cross-repo resource lookup)", len(calls))
+	}
+	if !strings.Contains(calls[0].query, "MATCH (m:TerraformModule") {
+		t.Fatalf("first Bolt query must be TerraformModule declaration lookup:\n%s", calls[0].query)
+	}
+	// 6 queries across 4 distinct (repo, module_name) pairs -> 4 deduplicated rows.
+	if len(calls[0].rows) != 4 {
+		t.Fatalf("declaration lookup rows = %d, want 4 deduplicated pairs: %+v", len(calls[0].rows), calls[0].rows)
+	}
+	// Only module.rds is an external git module; 2 instances share 1 (repo, address) pair -> 1 deduplicated row.
+	if len(calls[1].rows) != 1 || calls[1].rows[0]["address"] != "aws_rds_cluster_instance.this" {
+		t.Fatalf("resource lookup rows = %+v, want 1 deduplicated row for aws_rds_cluster_instance.this", calls[1].rows)
+	}
+	for _, uid := range []string{"u-rds-0", "u-rds-1"} {
+		if got[uid].TargetKind != "TerraformResource" || got[uid].TargetUID != "res-rds-cluster-this" {
+			t.Fatalf("%s = %+v, want TerraformResource res-rds-cluster-this", uid, got[uid])
+		}
+	}
+	for _, uid := range []string{"u-reg-0", "u-reg-1"} {
+		if got[uid].TargetKind != "TerraformModule" || got[uid].TargetUID != "mod-db-cluster" {
+			t.Fatalf("%s = %+v, want TerraformModule mod-db-cluster", uid, got[uid])
+		}
+	}
+	if _, exists := got["u-deleted"]; exists {
+		t.Fatalf("u-deleted matched %+v, want absent", got["u-deleted"])
+	}
+	if _, exists := got["u-local"]; exists {
+		t.Fatalf("u-local matched %+v, want absent", got["u-local"])
+	}
+}

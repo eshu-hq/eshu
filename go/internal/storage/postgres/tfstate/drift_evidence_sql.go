@@ -256,6 +256,7 @@ SELECT
 FROM ingestion_scopes AS scope
 WHERE scope.source_system = 'git'
   AND scope.scope_kind = 'repository'
+  AND scope.status = 'active'
   AND scope.active_generation_id IS NOT NULL
 ORDER BY scope.scope_id ASC
 `

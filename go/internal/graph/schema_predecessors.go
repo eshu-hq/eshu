@@ -99,6 +99,9 @@ const (
 
 	// #12770: immediate pre-standalone-scope-retirement-indexes tip (the #12857 tip).
 	graphSchemaNeo4jPreScopeRetirementIndexesFingerprint = "51c910f12aaa0efcd38e58bcbac9e3908d28032ce4ca380593dcd909d0e3b40f"
+
+	// #13457: immediate pre-tf_module_repo_name-index tip (the #12770 tip).
+	graphSchemaNeo4jPreTerraformModuleRepoNameIndexFingerprint = "1f5a65d4c9276ab09861e523da6fe3c23d0954288ea957c467e8c774f89cb009"
 )
 
 // graphSchemaCompatibleFingerprints lists additive predecessor schema
@@ -109,8 +112,10 @@ const (
 // and write-identity cutovers must not list predecessors.
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
+		// #13457: additive tf_module_repo_name composite index on top of #12770.
+		graphSchemaNeo4jFingerprint:                                {graphSchemaNeo4jPreTerraformModuleRepoNameIndexFingerprint},
+		graphSchemaNeo4jPreTerraformModuleRepoNameIndexFingerprint: {graphSchemaNeo4jPreScopeRetirementIndexesFingerprint},
 		// #12770: additive standalone scope retirement scope_id indexes on top of #12857.
-		graphSchemaNeo4jFingerprint:                          {graphSchemaNeo4jPreScopeRetirementIndexesFingerprint},
 		graphSchemaNeo4jPreScopeRetirementIndexesFingerprint: {graphSchemaNeo4jPreIncidentFindingIndexesFingerprint},
 		// #12857: additive CloudSecurityFinding finding_arn and finding_id indexes on top of #12855.
 		graphSchemaNeo4jPreIncidentFindingIndexesFingerprint: {graphSchemaNeo4jPreCloudSecurityFindingActorSampleIndexesFingerprint},

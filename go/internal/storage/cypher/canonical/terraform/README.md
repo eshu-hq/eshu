@@ -25,9 +25,13 @@ wrapping, the writer API, and canonical phase dispatch.
   resolves `(BackendKind, ScopeLocatorHash)` with fallback to `LocatorHash` and populates
   `OwningBackendUID` when the resolver implements `TerraformStateBackendOwnershipResolver`;
   `ResolveTerraformStateConfigMatchAmbiguity` additionally resolves external-module state
-  resources to either a unique cross-repo `TerraformResource` or the owning stack's
-  external `TerraformModule` declaration when the resolver implements
-  `TerraformStateExternalModuleMatchResolver`).
+  resources by resolving the owning repo's `:TerraformModule` declarations first (indexed
+  by `tf_module_repo_name` and failing closed on absent, local, or ambiguous/mixed
+  declarations), deduplicating `(owning_repo_id, module_name)` and `(owning_repo_id, address)`
+  Bolt lookups, and matching `USES_MODULE` cross-repo `:TerraformResource` candidates only
+  when target repository identity and any `//subdir` match the resolved git or cross-repo-local
+  declaration; otherwise linking opaque external modules to the owning `:TerraformModule`
+  declaration when the resolver implements `TerraformStateExternalModuleMatchResolver`).
 - `ResolveTerraformStateMatchTarget` — normalizes state resource addresses via
   `tfconfigstate.ResourceAddressKey` and classifies `resolution_method` as
   `exact_address` or `resolved_module_address`.

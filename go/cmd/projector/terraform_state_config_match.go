@@ -10,7 +10,6 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	terraformstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/terraform"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
@@ -115,95 +114,20 @@ func terraformStateConfigMatchCandidateCountAsInt(value any) (int, error) {
 }
 
 // ResolveExternalModuleConfigMatches implements
-// sourcecypher.TerraformStateExternalModuleMatchResolver using two single-clause
-// read queries: first indexed cross-repo TerraformResource candidates via
-// USES_MODULE, then owning-repo external TerraformModule declarations.
+// sourcecypher.TerraformStateExternalModuleMatchResolver using the shared
+// deduplicated two-step Bolt lookup: owning-repo :TerraformModule declarations
+// first, then cross-repo :TerraformResource candidates only for unique git or
+// cross-repo-local declarations.
 func (r projectorTerraformStateConfigMatchResolver) ResolveExternalModuleConfigMatches(
 	ctx context.Context,
 	queries []sourcecypher.TerraformStateExternalModuleMatchQuery,
 ) (map[string]sourcecypher.TerraformStateExternalModuleMatchResult, error) {
-	if len(queries) == 0 {
-		return nil, nil
-	}
-	resRows := make([]map[string]any, 0, len(queries))
-	modRows := make([]map[string]any, 0, len(queries))
-	for _, q := range queries {
-		resRows = append(resRows, map[string]any{
-			"uid":            q.UID,
-			"owning_repo_id": q.OwningRepoID,
-			"address":        q.ResourceName,
-		})
-		for depth, name := range q.ModuleNames {
-			modRows = append(modRows, map[string]any{
-				"uid":            q.UID,
-				"owning_repo_id": q.OwningRepoID,
-				"module_name":    name,
-				"depth":          depth,
-			})
-		}
-	}
-
-	session := r.driver.NewSession(ctx, neo4jdriver.SessionConfig{
-		AccessMode:   neo4jdriver.AccessModeRead,
-		DatabaseName: r.databaseName,
-	})
-	defer func() { _ = session.Close(ctx) }()
-
-	resResult, err := session.Run(ctx, terraformstate.TerraformStateExternalModuleResourceCandidatesCypher, map[string]any{"rows": resRows})
-	if err != nil {
-		return nil, fmt.Errorf("run external module resource candidate lookup: %w", err)
-	}
-	resRecords, err := resResult.Collect(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("collect external module resource candidates: %w", err)
-	}
-	resourceCandidates := make([]terraformstate.ExternalModuleResourceCandidate, 0, len(resRecords))
-	for _, rec := range resRecords {
-		uid, _ := rec.Get("uid")
-		targetUID, _ := rec.Get("target_uid")
-		targetRepoID, _ := rec.Get("target_repo_id")
-		u, _ := uid.(string)
-		tu, _ := targetUID.(string)
-		tr, _ := targetRepoID.(string)
-		if u != "" && tu != "" {
-			resourceCandidates = append(resourceCandidates, terraformstate.ExternalModuleResourceCandidate{UID: u, TargetUID: tu, TargetRepoID: tr})
-		}
-	}
-
-	var moduleCandidates []terraformstate.ExternalModuleDeclarationCandidate
-	if len(modRows) > 0 {
-		modResult, err := session.Run(ctx, terraformstate.TerraformStateExternalModuleDeclarationCandidatesCypher, map[string]any{"rows": modRows})
-		if err != nil {
-			return nil, fmt.Errorf("run external module declaration candidate lookup: %w", err)
-		}
-		modRecords, err := modResult.Collect(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("collect external module declaration candidates: %w", err)
-		}
-		moduleCandidates = make([]terraformstate.ExternalModuleDeclarationCandidate, 0, len(modRecords))
-		for _, rec := range modRecords {
-			uid, _ := rec.Get("uid")
-			depthVal, _ := rec.Get("depth")
-			modName, _ := rec.Get("module_name")
-			targetUID, _ := rec.Get("target_uid")
-			modSource, _ := rec.Get("module_source")
-			modPath, _ := rec.Get("module_path")
-			u, _ := uid.(string)
-			tu, _ := targetUID.(string)
-			mn, _ := modName.(string)
-			ms, _ := modSource.(string)
-			mp, _ := modPath.(string)
-			depth, err := terraformStateConfigMatchCandidateCountAsInt(depthVal)
-			if err != nil {
-				return nil, fmt.Errorf("external module candidate depth for uid=%q: %w", u, err)
-			}
-			if u != "" && tu != "" {
-				moduleCandidates = append(moduleCandidates, terraformstate.ExternalModuleDeclarationCandidate{
-					UID: u, Depth: depth, ModuleName: mn, TargetUID: tu, ModuleSource: ms, ModulePath: mp,
-				})
-			}
-		}
-	}
-
-	return terraformstate.ReduceExternalModuleMatchCandidates(queries, resourceCandidates, moduleCandidates, pgtfstate.IsExternalModuleSource), nil
+	return sourcecypher.ResolveTerraformStateExternalModuleMatchesBolt(
+		ctx, r.driver, r.databaseName, queries,
+		sourcecypher.ExternalModuleSourceMatcher{
+			IsExternalSource: pgtfstate.IsExternalModuleSource,
+			ParseGitSource:   pgtfstate.ParseGitModuleSource,
+			NormalizeGitURL:  pgtfstate.NormalizeGitRepoURL,
+		},
+	)
 }

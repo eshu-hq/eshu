@@ -308,7 +308,7 @@ func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigByStateScope(ctx c
 func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) attachModuleBackedConfigRows(ctx context.Context, stateByARN map[string][]awsRuntimeStateResourceRow, configByStateScope map[string]awsRuntimeConfigRows) error {
 	extResolver := &tfstate.ExternalModuleStateResolver{
 		Loader:         tfstate.PostgresDriftEvidenceLoader{DB: l.DB, Logger: l.Logger, Instruments: l.Instruments},
-		OverlaidConfig: l.OverlaidConfig,
+		OverlaidConfig: l.secondaryModuleOverlaidConfig(),
 	}
 	for _, stateRows := range stateByARN {
 		for _, stateRow := range stateRows {
@@ -333,19 +333,33 @@ func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) attachModuleBackedConfigRows
 	return nil
 }
 
-func configRowFromExternalModuleResolution(anchor tfstatebackend.CommitAnchor, stateResourceType string, res tfstate.ExternalModuleStateResolution) *cloudruntime.ResourceRow {
-	backing := &cloudruntime.ModuleBacking{
-		ModuleAddress: res.ModuleAddress, ModuleSource: res.ModuleSource, Classification: res.Classification,
-		ModuleUID: res.ModuleUID, ResolvedResourceRepoID: res.ResolvedResourceRepoID, Ambiguous: res.Ambiguous,
+func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) secondaryModuleOverlaidConfig() func(ctx context.Context, scopeID, generationID string) (tfstate.OverlaidConfig, error) {
+	if l.OverlaidConfig == nil {
+		return nil
 	}
-	if res.ResolvedResourceAddr != "" {
-		attrs := map[string]string(nil)
-		if repoID := strings.TrimSpace(res.ResolvedResourceRepoID); repoID != "" {
-			attrs = map[string]string{"git_repo_id": repoID}
+	return func(ctx context.Context, scopeID, generationID string) (tfstate.OverlaidConfig, error) {
+		overlaid, err := l.OverlaidConfig(ctx, scopeID, generationID)
+		if err == nil {
+			return overlaid, nil
 		}
-		return &cloudruntime.ResourceRow{Address: res.ResolvedResourceAddr, ResourceType: res.ResolvedResourceType, ScopeID: res.ResolvedResourceScope, Attributes: attrs, ModuleBacking: backing}
+		var mismatch *DriftConfigGenerationMismatchError
+		if !errors.As(err, &mismatch) {
+			return tfstate.OverlaidConfig{}, err
+		}
+		if activeGen := strings.TrimSpace(mismatch.ActiveGeneration); activeGen != "" && activeGen != generationID {
+			retried, retryErr := l.OverlaidConfig(ctx, scopeID, activeGen)
+			if retryErr == nil {
+				return retried, nil
+			}
+			if !errors.As(retryErr, &mismatch) {
+				return tfstate.OverlaidConfig{}, retryErr
+			}
+		}
+		if l.Logger != nil {
+			l.Logger.LogAttrs(ctx, slog.LevelWarn, "secondary external git module config generation mismatch; falling back to owning module declaration", slog.String(telemetry.LogKeyScopeID, mismatch.ScopeID), slog.String("anchor_generation_id", mismatch.AnchorGeneration), slog.String("active_generation_id", mismatch.ActiveGeneration), slog.String(telemetry.LogKeyFailureClass, TerraformDriftOverlayGenerationMismatchFailureClass))
+		}
+		return tfstate.OverlaidConfig{}, tfstate.ErrSecondaryModuleGenerationMismatch
 	}
-	return &cloudruntime.ResourceRow{Address: res.ModuleAddress, ResourceType: stateResourceType, ScopeID: anchor.ScopeID, Attributes: configRowAttributesFromAnchor(anchor), ModuleBacking: backing}
 }
 
 func awsRuntimeHasConflictingStateRows(rows []awsRuntimeStateResourceRow) bool {
@@ -363,21 +377,6 @@ func awsRuntimeHasConflictingStateRows(rows []awsRuntimeStateResourceRow) bool {
 
 func awsRuntimeStateConflictKey(row awsRuntimeStateResourceRow) string {
 	return strings.TrimSpace(row.scopeID) + "\x00" + strings.TrimSpace(row.generationID) + "\x00" + strings.TrimSpace(row.resource.Address)
-}
-
-func awsRuntimeManagementStatusForOwnerIssue(kind cloudruntime.FindingKind) string {
-	status, _, _ := awsRuntimeOwnerIssueMetadata(kind)
-	return status
-}
-
-func awsRuntimeMissingEvidenceForOwnerIssue(kind cloudruntime.FindingKind) string {
-	_, missing, _ := awsRuntimeOwnerIssueMetadata(kind)
-	return missing
-}
-
-func awsRuntimeWarningFlagForOwnerIssue(kind cloudruntime.FindingKind) string {
-	_, _, warning := awsRuntimeOwnerIssueMetadata(kind)
-	return warning
 }
 
 func awsRuntimeOwnerIssueMetadata(kind cloudruntime.FindingKind) (status, missing, warning string) {
@@ -432,25 +431,6 @@ func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigBundleForAnchor(ct
 		out[address] = &cloudruntime.ResourceRow{Address: row.Address, ResourceType: row.ResourceType, ScopeID: anchor.ScopeID, Attributes: configRowAttributesFromAnchor(anchor)}
 	}
 	return awsRuntimeConfigRows{byAddress: out, externalModules: tfstate.ExternalModuleCallsByAddress(externalCalls), anchor: anchor}, nil
-}
-
-func configRowAttributesFromAnchor(anchor tfstatebackend.CommitAnchor) map[string]string {
-	repoID := strings.TrimSpace(anchor.RepoID)
-	if repoID == "" {
-		return nil
-	}
-	return map[string]string{"git_repo_id": repoID}
-}
-
-func parseStateSnapshotScope(scopeID string) (backendKind, locatorHash string, ok bool) {
-	rest, ok := strings.CutPrefix(strings.TrimSpace(scopeID), "state_snapshot:")
-	if !ok {
-		return "", "", false
-	}
-	backendKind, locatorHash, ok = strings.Cut(rest, ":")
-	backendKind = strings.TrimSpace(backendKind)
-	locatorHash = strings.TrimSpace(locatorHash)
-	return backendKind, locatorHash, ok && backendKind != "" && locatorHash != ""
 }
 
 func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) logDecodeFailure(ctx context.Context, scopeID, generationID, identity, failureClass string) {

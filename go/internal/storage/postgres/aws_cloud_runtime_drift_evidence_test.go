@@ -12,8 +12,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
+	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 type stubAWSRuntimeDriftConfigResolver struct {
@@ -650,5 +652,114 @@ func TestPostgresAWSCloudRuntimeDriftEvidenceLoaderResolvesCrossRepoGitModuleAnd
 	orphanRow := byARN[orphanARN]
 	if kind := cloudruntime.Classify(orphanRow.Cloud, orphanRow.State, orphanRow.Config); kind != cloudruntime.FindingKindOrphanedCloudResource {
 		t.Fatalf("orphan row Classify() = %q, want %q", kind, cloudruntime.FindingKindOrphanedCloudResource)
+	}
+}
+
+func TestPostgresAWSCloudRuntimeDriftEvidenceLoaderHandlesSecondaryModuleGenerationMismatch(t *testing.T) {
+	t.Parallel()
+
+	const (
+		awsScopeID    = "aws:123456789012:us-east-1:rds"
+		awsGeneration = "aws-gen-sec-1"
+		stateScopeID  = "state_snapshot:s3:hash-sec"
+		stateGen      = "state-gen-sec-1"
+		configScopeID = "repository:stack-infra"
+		configGen     = "config-gen-sec-1"
+	)
+	arn1 := "arn:aws:rds:us-east-1:123456789012:db:reanchor-ok"
+	arn2 := "arn:aws:rds:us-east-1:123456789012:db:persistent-mismatch"
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			// 1. AWS runtime resources
+			{rows: [][]any{
+				{arn1, []byte(`{"arn":"` + arn1 + `","resource_id":"reanchor-ok","resource_type":"aws_rds_cluster_instance"}`)},
+				{arn2, []byte(`{"arn":"` + arn2 + `","resource_id":"persistent-mismatch","resource_type":"aws_rds_cluster_instance"}`)},
+			}},
+			// 2. Active terraform state resources
+			{rows: [][]any{
+				{stateScopeID, stateGen, "module.rds_ok.aws_rds_cluster_instance.this[0]", fixtureAWSRuntimeStatePayload(
+					"module.rds_ok.aws_rds_cluster_instance.this[0]", "aws_rds_cluster_instance", arn1,
+				)},
+				{stateScopeID, stateGen, "module.rds_racy.aws_rds_cluster_instance.this[0]", fixtureAWSRuntimeStatePayload(
+					"module.rds_racy.aws_rds_cluster_instance.this[0]", "aws_rds_cluster_instance", arn2,
+				)},
+			}},
+			// 3. Active git repository scopes
+			{rows: [][]any{
+				{"repository:tf-rds-ok", "tf-rds-ok", "gen-ok-stale", "https://github.com/org/tf-rds-ok.git", "org/tf-rds-ok"},
+				{"repository:tf-rds-racy", "tf-rds-racy", "gen-racy-1", "https://github.com/org/tf-rds-racy.git", "org/tf-rds-racy"},
+			}},
+		},
+	}
+
+	stackModules, err := tfstate.ModuleEntriesFromPayloads([][]byte{[]byte(`[
+		{"name":"rds_ok","source":"git::https://github.com/org/tf-rds-ok.git","path":"main.tf","uid":"mod-uid-ok","line_number":10},
+		{"name":"rds_racy","source":"git::https://github.com/org/tf-rds-racy.git","path":"main.tf","uid":"mod-uid-racy","line_number":20}
+	]`)})
+	if err != nil {
+		t.Fatalf("ModuleEntriesFromPayloads() error = %v", err)
+	}
+
+	overlaid := func(_ context.Context, scopeID, generationID string) (tfstate.OverlaidConfig, error) {
+		switch scopeID {
+		case configScopeID:
+			return tfstate.NewOverlaidConfig(map[string]*tfconfigstate.ResourceRow{}, nil, nil).WithModuleEntries(stackModules), nil
+		case "repository:tf-rds-ok":
+			if generationID == "gen-ok-stale" {
+				return tfstate.OverlaidConfig{}, &DriftConfigGenerationMismatchError{
+					ScopeID:          scopeID,
+					AnchorGeneration: generationID,
+					ActiveGeneration: "gen-ok-live",
+				}
+			}
+			return tfstate.NewOverlaidConfig(map[string]*tfconfigstate.ResourceRow{
+				"aws_rds_cluster_instance.this": {
+					Address:      "aws_rds_cluster_instance.this",
+					ResourceType: "aws_rds_cluster_instance",
+				},
+			}, nil, nil), nil
+		case "repository:tf-rds-racy":
+			return tfstate.OverlaidConfig{}, &DriftConfigGenerationMismatchError{
+				ScopeID:          scopeID,
+				AnchorGeneration: generationID,
+				ActiveGeneration: "gen-racy-moving",
+			}
+		default:
+			t.Fatalf("unexpected OverlaidConfig scope %q", scopeID)
+			return tfstate.OverlaidConfig{}, nil
+		}
+	}
+
+	resolver := &stubAWSRuntimeDriftConfigResolver{
+		anchors: map[string]tfstatebackend.CommitAnchor{
+			"s3:hash-sec": {
+				RepoID:      "stack-infra",
+				ScopeID:     configScopeID,
+				CommitID:    configGen,
+				BackendKind: "s3",
+				LocatorHash: "hash-sec",
+			},
+		},
+	}
+
+	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+		DB:             db,
+		ConfigResolver: resolver,
+		OverlaidConfig: overlaid,
+	}
+	rows, err := loader.LoadAWSCloudRuntimeDriftEvidence(context.Background(), awsScopeID, awsGeneration)
+	if err != nil {
+		t.Fatalf("LoadAWSCloudRuntimeDriftEvidence() error = %v, want nil (secondary module generation mismatch must not fail primary stack)", err)
+	}
+	byARN := map[string]cloudruntime.AddressedRow{}
+	for _, r := range rows {
+		byARN[r.ARN] = r
+	}
+	if got := byARN[arn1].Config; got == nil || got.ModuleBacking == nil || got.ModuleBacking.ResolvedResourceRepoID != "tf-rds-ok" {
+		t.Fatalf("arn1 Config = %#v, want re-anchored cross-repo resource from tf-rds-ok", got)
+	}
+	if got := byARN[arn2].Config; got == nil || got.ModuleBacking == nil || got.Address != "module.rds_racy" || got.ModuleBacking.ResolvedResourceRepoID != "" {
+		t.Fatalf("arn2 Config = %#v, want clean fallback to owning module declaration module.rds_racy", got)
 	}
 }

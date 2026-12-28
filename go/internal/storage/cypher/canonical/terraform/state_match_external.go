@@ -5,9 +5,7 @@ package terraform
 
 import (
 	"context"
-	"strings"
-
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
+	"sort"
 )
 
 const (
@@ -49,23 +47,42 @@ SET e.evidence_source = 'projector/tfstate',
     e.resolution_method = row.resolution_method,
     e.generation_id = row.generation_id`
 
-// TerraformStateExternalModuleResourceCandidatesCypher locates candidate
-// TerraformResource nodes inside repositories linked from the owning stack via
-// (:Repository)-[:USES_MODULE]->(:Repository). Anchors on Repository.id (unique)
-// and TerraformResource.name (tf_resource_name index) with no intervening WITH.
-const TerraformStateExternalModuleResourceCandidatesCypher = `UNWIND $rows AS row
-MATCH (owner:Repository {id: row.owning_repo_id})-[:USES_MODULE]->(mod_repo:Repository)
-MATCH (c:TerraformResource {name: row.address, repo_id: mod_repo.id})
-RETURN row.uid AS uid, c.uid AS target_uid, c.repo_id AS target_repo_id`
-
 // TerraformStateExternalModuleDeclarationCandidatesCypher locates candidate
-// config-declared TerraformModule nodes in OwningRepoID matching a state
-// resource's module call name. Restricted to projector/canonical nodes so
-// state-projected TerraformModule nodes are never matched.
+// config-declared TerraformModule nodes in OwningRepoID matching a deduplicated
+// (owning_repo_id, module_name) lookup pair. Anchors on the tf_module_repo_name
+// composite index on (repo_id, name), restricts to projector/canonical nodes so
+// state-projected TerraformModule nodes are never matched, and prefers
+// m.relative_path over repo-qualified m.path so cross_repo_local detection
+// sees repo-relative paths.
 const TerraformStateExternalModuleDeclarationCandidatesCypher = `UNWIND $rows AS row
 MATCH (m:TerraformModule {repo_id: row.owning_repo_id, name: row.module_name})
 WHERE m.evidence_source = 'projector/canonical'
-RETURN row.uid AS uid, row.depth AS depth, row.module_name AS module_name, m.uid AS target_uid, m.source AS module_source, m.path AS module_path`
+RETURN row.owning_repo_id AS owning_repo_id,
+       row.module_name AS module_name,
+       m.uid AS target_uid,
+       m.source AS module_source,
+       COALESCE(m.relative_path, m.path) AS module_path`
+
+// TerraformStateExternalModuleResourceCandidatesCypher locates candidate
+// TerraformResource nodes inside repositories linked from the owning stack via
+// (:Repository)-[:USES_MODULE]->(:Repository) for deduplicated
+// (owning_repo_id, address) lookup pairs. Anchors on Repository.id (unique) and
+// TerraformResource.name (tf_resource_name index) with no intervening WITH, and
+// returns target repository identity and resource relative_path so callers only
+// match candidates whose repository and //subdir match the resolved owning
+// TerraformModule declaration.
+const TerraformStateExternalModuleResourceCandidatesCypher = `UNWIND $rows AS row
+MATCH (owner:Repository {id: row.owning_repo_id})-[:USES_MODULE]->(mod_repo:Repository)
+MATCH (c:TerraformResource {name: row.address, repo_id: mod_repo.id})
+RETURN row.owning_repo_id AS owning_repo_id,
+       row.address AS address,
+       c.uid AS target_uid,
+       c.repo_id AS target_repo_id,
+       COALESCE(c.relative_path, c.path) AS target_relative_path,
+       COALESCE(mod_repo.normalized_remote_url, '') AS target_repo_normalized_remote_url,
+       COALESCE(mod_repo.remote_url, '') AS target_repo_remote_url,
+       COALESCE(mod_repo.repo_slug, '') AS target_repo_slug,
+       COALESCE(mod_repo.name, '') AS target_repo_name`
 
 // TerraformStateExternalModuleMatchQuery identifies one external-module
 // MATCHES_STATE fallback lookup when zero same-repo TerraformResource nodes
@@ -103,194 +120,283 @@ type TerraformStateExternalModuleMatchResolver interface {
 	) (map[string]TerraformStateExternalModuleMatchResult, error)
 }
 
-// ExternalModuleResourceCandidate is one raw row returned by
-// TerraformStateExternalModuleResourceCandidatesCypher.
-type ExternalModuleResourceCandidate struct {
-	UID          string
-	TargetUID    string
-	TargetRepoID string
+// ExternalModuleSourceMatcher supplies pure Terraform module source
+// classification and git URL normalization hooks without importing
+// storage/postgres into canonical/terraform.
+type ExternalModuleSourceMatcher struct {
+	IsExternalSource func(filePath, source string) bool
+	ParseGitSource   func(source string) (repoKey, subdir string, ok bool)
+	NormalizeGitURL  func(raw string) string
 }
 
 // ExternalModuleDeclarationCandidate is one raw row returned by
 // TerraformStateExternalModuleDeclarationCandidatesCypher.
 type ExternalModuleDeclarationCandidate struct {
-	UID          string
-	Depth        int
+	OwningRepoID string
 	ModuleName   string
 	TargetUID    string
 	ModuleSource string
 	ModulePath   string
 }
 
-// ReduceExternalModuleMatchCandidates deterministically reduces raw cross-repo
-// resource candidates and owning-repo module declaration candidates into one
-// TerraformStateExternalModuleMatchResult per query UID.
-//
-// Resolution order (strictly fail-closed on any ambiguity):
-//  1. Cross-repo indexed TerraformResource candidates (via USES_MODULE):
-//     - 1 distinct target_uid -> ConfigMatchTargetResource / external_module_resource
-//     - >1 distinct target_uid -> Ambiguous (never falls back to TerraformModule)
-//  2. Owning stack external TerraformModule declarations (filtered through
-//     isExternalSource so local-module deleted resources are never mislinked):
-//     - Picks the innermost (lowest Depth) module_name with >=1 external match.
-//     - 1 distinct target_uid -> ConfigMatchTargetModule / external_module_declaration
-//     - >1 distinct target_uid -> Ambiguous
-//  3. Otherwise absent (not placed in the returned map).
-func ReduceExternalModuleMatchCandidates(
+// ExternalModuleResourceCandidate is one raw row returned by
+// TerraformStateExternalModuleResourceCandidatesCypher.
+type ExternalModuleResourceCandidate struct {
+	OwningRepoID               string
+	Address                    string
+	TargetUID                  string
+	TargetRepoID               string
+	TargetRelativePath         string
+	TargetRepoNormalizedRemote string
+	TargetRepoRemoteURL        string
+	TargetRepoSlug             string
+	TargetRepoName             string
+}
+
+type resolvedExternalModuleDecl struct {
+	decl   ExternalModuleDeclarationCandidate
+	target crossRepoTarget
+}
+
+// ExternalModuleDeclarationPlan holds the owning-repo :TerraformModule
+// resolution outcome for a batch of queries plus the deduplicated cross-repo
+// resource lookup rows needed only for uniquely resolved external git or
+// cross-repo-local declarations.
+type ExternalModuleDeclarationPlan struct {
+	resolvedByUID  map[string]resolvedExternalModuleDecl
+	ambiguousByUID map[string]bool
+	resourceRows   []map[string]any
+}
+
+// ResourceLookupRows returns deduplicated (owning_repo_id, address) Bolt rows
+// for queries whose uniquely resolved owning TerraformModule declaration points
+// at an external git or cross-repo-local repository.
+func (p ExternalModuleDeclarationPlan) ResourceLookupRows() []map[string]any {
+	return p.resourceRows
+}
+
+// BuildExternalModuleDeclarationLookupRows deduplicates (owning_repo_id,
+// module_name) pairs across queries in deterministic sorted order before
+// issuing TerraformStateExternalModuleDeclarationCandidatesCypher.
+func BuildExternalModuleDeclarationLookupRows(
 	queries []TerraformStateExternalModuleMatchQuery,
-	resourceCandidates []ExternalModuleResourceCandidate,
-	moduleCandidates []ExternalModuleDeclarationCandidate,
-	isExternalSource func(filePath, source string) bool,
-) map[string]TerraformStateExternalModuleMatchResult {
-	queryByUID := make(map[string]TerraformStateExternalModuleMatchQuery, len(queries))
+) []map[string]any {
+	type key struct{ repoID, modName string }
+	seen := make(map[key]struct{}, len(queries))
+	keys := make([]key, 0, len(queries))
 	for _, q := range queries {
-		queryByUID[q.UID] = q
-	}
-
-	resByUID := map[string]map[string]ExternalModuleResourceCandidate{}
-	for _, c := range resourceCandidates {
-		if c.UID == "" || c.TargetUID == "" {
+		if q.OwningRepoID == "" {
 			continue
 		}
-		if resByUID[c.UID] == nil {
-			resByUID[c.UID] = map[string]ExternalModuleResourceCandidate{}
+		for _, name := range q.ModuleNames {
+			if name == "" {
+				continue
+			}
+			k := key{repoID: q.OwningRepoID, modName: name}
+			if _, ok := seen[k]; ok {
+				continue
+			}
+			seen[k] = struct{}{}
+			keys = append(keys, k)
 		}
-		resByUID[c.UID][c.TargetUID] = c
 	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].repoID != keys[j].repoID {
+			return keys[i].repoID < keys[j].repoID
+		}
+		return keys[i].modName < keys[j].modName
+	})
+	rows := make([]map[string]any, len(keys))
+	for i, k := range keys {
+		rows[i] = map[string]any{
+			"owning_repo_id": k.repoID,
+			"module_name":    k.modName,
+		}
+	}
+	return rows
+}
 
-	type depthBucket map[string]ExternalModuleDeclarationCandidate
-	modByUID := map[string]map[int]depthBucket{}
+// PlanExternalModuleMatchResolution resolves each query's owning-repo
+// :TerraformModule declaration first (tracking ALL declarations — local and
+// external — so mixed local+external declarations fail closed as ambiguous) and
+// builds deduplicated cross-repo resource lookup rows only for queries whose
+// single resolved declaration is an external git or cross-repo-local source.
+func PlanExternalModuleMatchResolution(
+	queries []TerraformStateExternalModuleMatchQuery,
+	moduleCandidates []ExternalModuleDeclarationCandidate,
+	matcher ExternalModuleSourceMatcher,
+) ExternalModuleDeclarationPlan {
+	type repoModKey struct{ repoID, modName string }
+	byRepoMod := make(map[repoModKey]map[string]ExternalModuleDeclarationCandidate, len(moduleCandidates))
 	for _, c := range moduleCandidates {
-		if c.UID == "" || c.TargetUID == "" {
+		if c.OwningRepoID == "" || c.ModuleName == "" || c.TargetUID == "" {
 			continue
 		}
-		if isExternalSource != nil && !isExternalSource(c.ModulePath, c.ModuleSource) {
+		k := repoModKey{repoID: c.OwningRepoID, modName: c.ModuleName}
+		if byRepoMod[k] == nil {
+			byRepoMod[k] = map[string]ExternalModuleDeclarationCandidate{}
+		}
+		byRepoMod[k][c.TargetUID] = c
+	}
+
+	type repoAddrKey struct{ repoID, addr string }
+	needResSeen := map[repoAddrKey]struct{}{}
+	needResKeys := make([]repoAddrKey, 0)
+
+	plan := ExternalModuleDeclarationPlan{
+		resolvedByUID:  make(map[string]resolvedExternalModuleDecl, len(queries)),
+		ambiguousByUID: map[string]bool{},
+	}
+
+	for _, q := range queries {
+		if q.UID == "" || q.OwningRepoID == "" {
 			continue
 		}
-		if modByUID[c.UID] == nil {
-			modByUID[c.UID] = map[int]depthBucket{}
+		for _, modName := range q.ModuleNames {
+			allCands := byRepoMod[repoModKey{repoID: q.OwningRepoID, modName: modName}]
+			if len(allCands) == 0 {
+				continue
+			}
+			extCount := 0
+			var only ExternalModuleDeclarationCandidate
+			for _, c := range allCands {
+				only = c
+				if matcher.IsExternalSource == nil || matcher.IsExternalSource(c.ModulePath, c.ModuleSource) {
+					extCount++
+				}
+			}
+			if extCount == 0 {
+				// All matching declarations at the innermost call name are
+				// repo-local: never fall back to USES_MODULE.
+				break
+			}
+			if len(allCands) > 1 {
+				// Multiple declarations (2+ external or mixed local + external):
+				// fail closed as ambiguous; never fall back to USES_MODULE.
+				plan.ambiguousByUID[q.UID] = true
+				break
+			}
+			target := parseCrossRepoTarget(only.ModulePath, only.ModuleSource, matcher)
+			plan.resolvedByUID[q.UID] = resolvedExternalModuleDecl{decl: only, target: target}
+			if target.kind != crossRepoTargetNone && q.ResourceName != "" {
+				rk := repoAddrKey{repoID: q.OwningRepoID, addr: q.ResourceName}
+				if _, exists := needResSeen[rk]; !exists {
+					needResSeen[rk] = struct{}{}
+					needResKeys = append(needResKeys, rk)
+				}
+			}
+			break
 		}
-		if modByUID[c.UID][c.Depth] == nil {
-			modByUID[c.UID][c.Depth] = depthBucket{}
+	}
+
+	sort.Slice(needResKeys, func(i, j int) bool {
+		if needResKeys[i].repoID != needResKeys[j].repoID {
+			return needResKeys[i].repoID < needResKeys[j].repoID
 		}
-		modByUID[c.UID][c.Depth][c.TargetUID] = c
+		return needResKeys[i].addr < needResKeys[j].addr
+	})
+	if len(needResKeys) > 0 {
+		plan.resourceRows = make([]map[string]any, len(needResKeys))
+		for i, k := range needResKeys {
+			plan.resourceRows[i] = map[string]any{
+				"owning_repo_id": k.repoID,
+				"address":        k.addr,
+			}
+		}
+	}
+	return plan
+}
+
+// CompleteExternalModuleMatchResolution fans owning-repo declaration plans and
+// filtered cross-repo resource candidates back to each query UID.
+func CompleteExternalModuleMatchResolution(
+	queries []TerraformStateExternalModuleMatchQuery,
+	plan ExternalModuleDeclarationPlan,
+	resourceCandidates []ExternalModuleResourceCandidate,
+	matcher ExternalModuleSourceMatcher,
+) map[string]TerraformStateExternalModuleMatchResult {
+	type repoAddrKey struct{ repoID, addr string }
+	resByKey := make(map[repoAddrKey]map[string]ExternalModuleResourceCandidate, len(resourceCandidates))
+	for _, c := range resourceCandidates {
+		if c.OwningRepoID == "" || c.Address == "" || c.TargetUID == "" {
+			continue
+		}
+		k := repoAddrKey{repoID: c.OwningRepoID, addr: c.Address}
+		if resByKey[k] == nil {
+			resByKey[k] = map[string]ExternalModuleResourceCandidate{}
+		}
+		resByKey[k][c.TargetUID] = c
 	}
 
 	out := make(map[string]TerraformStateExternalModuleMatchResult, len(queries))
 	for _, q := range queries {
-		if cands := resByUID[q.UID]; len(cands) > 0 {
-			if len(cands) > 1 {
-				out[q.UID] = TerraformStateExternalModuleMatchResult{Ambiguous: true}
-				continue
-			}
-			for _, only := range cands {
-				out[q.UID] = TerraformStateExternalModuleMatchResult{
-					TargetKind:       ConfigMatchTargetResource,
-					TargetUID:        only.TargetUID,
-					TargetRepoID:     only.TargetRepoID,
-					TargetAddress:    q.ResourceName,
-					ResolutionMethod: ResolutionMethodExternalModuleResource,
-				}
-			}
-			continue
-		}
-
-		byDepth := modByUID[q.UID]
-		if len(byDepth) == 0 {
-			continue
-		}
-		minDepth := -1
-		for d := range byDepth {
-			if minDepth == -1 || d < minDepth {
-				minDepth = d
-			}
-		}
-		cands := byDepth[minDepth]
-		if len(cands) > 1 {
+		if plan.ambiguousByUID[q.UID] {
 			out[q.UID] = TerraformStateExternalModuleMatchResult{Ambiguous: true}
 			continue
 		}
-		for _, only := range cands {
-			out[q.UID] = TerraformStateExternalModuleMatchResult{
-				TargetKind:       ConfigMatchTargetModule,
-				TargetUID:        only.TargetUID,
-				TargetRepoID:     q.OwningRepoID,
-				TargetAddress:    only.ModuleName,
-				ResolutionMethod: ResolutionMethodExternalModuleDeclaration,
+		resolved, ok := plan.resolvedByUID[q.UID]
+		if !ok {
+			continue
+		}
+		if resolved.target.kind != crossRepoTargetNone && q.ResourceName != "" {
+			cands := resByKey[repoAddrKey{repoID: q.OwningRepoID, addr: q.ResourceName}]
+			matched := make(map[string]ExternalModuleResourceCandidate)
+			for _, c := range cands {
+				if candidateMatchesCrossRepoTarget(c, resolved.target, matcher) {
+					matched[c.TargetUID] = c
+				}
 			}
+			if len(matched) > 1 {
+				out[q.UID] = TerraformStateExternalModuleMatchResult{Ambiguous: true}
+				continue
+			}
+			if len(matched) == 1 {
+				for _, only := range matched {
+					out[q.UID] = TerraformStateExternalModuleMatchResult{
+						TargetKind:       ConfigMatchTargetResource,
+						TargetUID:        only.TargetUID,
+						TargetRepoID:     only.TargetRepoID,
+						TargetAddress:    q.ResourceName,
+						ResolutionMethod: ResolutionMethodExternalModuleResource,
+					}
+				}
+				continue
+			}
+		}
+		out[q.UID] = TerraformStateExternalModuleMatchResult{
+			TargetKind:       ConfigMatchTargetModule,
+			TargetUID:        resolved.decl.TargetUID,
+			TargetRepoID:     q.OwningRepoID,
+			TargetAddress:    resolved.decl.ModuleName,
+			ResolutionMethod: ResolutionMethodExternalModuleDeclaration,
 		}
 	}
 	return out
 }
 
-// ExtractModuleCallNames extracts unindexed HCL module call names from a
-// Terraform state resource address, ordered innermost to outermost, together
-// with the full unindexed module address (e.g. "module.platform.module.db").
-// Returns ok=false for root resources (no module prefix) or malformed addresses.
-func ExtractModuleCallNames(address string) (moduleNames []string, moduleAddress string, ok bool) {
-	remaining := strings.TrimSpace(address)
-	if remaining == "" {
-		return nil, "", false
-	}
-	var forward []string
-	for {
-		rest, hasPrefix := strings.CutPrefix(remaining, "module.")
-		if !hasPrefix {
-			break
-		}
-		seg, after, splitOK := splitStateModuleSegment(rest)
-		if !splitOK {
-			return nil, "", false
-		}
-		unindexed, stripOK := tfconfigstate.StripTrailingIndexSuffix(seg)
-		if !stripOK || unindexed == "" || strings.ContainsAny(unindexed, `[]".`) {
-			return nil, "", false
-		}
-		forward = append(forward, unindexed)
-		remaining = after
-	}
-	if len(forward) == 0 {
-		return nil, "", false
-	}
-	if _, validResource := tfconfigstate.ResourceAddressKey(remaining); !validResource {
-		return nil, "", false
-	}
-	reversed := make([]string, len(forward))
-	for i := range forward {
-		reversed[i] = forward[len(forward)-1-i]
-	}
-	return reversed, "module." + strings.Join(forward, ".module."), true
-}
-
-func splitStateModuleSegment(rest string) (segment string, after string, ok bool) {
-	depth := 0
-	inQuotes := false
-	for i := 0; i < len(rest); i++ {
-		switch rest[i] {
-		case '"':
-			inQuotes = !inQuotes
-		case '[':
-			if !inQuotes {
-				if depth == 0 && i == 0 {
-					return "", "", false
-				}
-				depth++
-			}
-		case ']':
-			if !inQuotes {
-				depth--
-				if depth < 0 {
-					return "", "", false
-				}
-			}
-		case '.':
-			if !inQuotes && depth == 0 {
-				if i == 0 {
-					return "", "", false
-				}
-				return rest[:i], rest[i+1:], true
-			}
-		}
-	}
-	return "", "", false
+// ReduceExternalModuleMatchCandidates deterministically reduces owning-repo
+// module declaration candidates and cross-repo resource candidates into one
+// TerraformStateExternalModuleMatchResult per query UID.
+//
+// Resolution order (strictly fail-closed on any ambiguity):
+//  1. Resolve the owning repo's :TerraformModule declaration first (tracking
+//     both local and external declarations at the innermost matching module
+//     name):
+//     - Absent or repo-local -> no match (never falls back to USES_MODULE).
+//     - Multiple declarations (2+ external or local+external) -> Ambiguous.
+//  2. Only when the single resolved declaration is an external git or
+//     cross-repo-local source, filter USES_MODULE cross-repo
+//     :TerraformResource candidates by target repo identity and //subdir:
+//     - 1 distinct matching target_uid -> ConfigMatchTargetResource / external_module_resource
+//     - >1 distinct matching target_uid -> Ambiguous (never falls back to TerraformModule)
+//  3. Otherwise (opaque registry/archive, or unindexed git/cross-repo-local) ->
+//     ConfigMatchTargetModule / external_module_declaration.
+func ReduceExternalModuleMatchCandidates(
+	queries []TerraformStateExternalModuleMatchQuery,
+	resourceCandidates []ExternalModuleResourceCandidate,
+	moduleCandidates []ExternalModuleDeclarationCandidate,
+	matcher ExternalModuleSourceMatcher,
+) map[string]TerraformStateExternalModuleMatchResult {
+	plan := PlanExternalModuleMatchResolution(queries, moduleCandidates, matcher)
+	return CompleteExternalModuleMatchResolution(queries, plan, resourceCandidates, matcher)
 }

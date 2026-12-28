@@ -257,6 +257,10 @@ drivers, connection pooling, or telemetry instrumentation. Those live in
 - `KubernetesNamespace` receives a `uid` constraint, plus
   `kubernetes_namespace_cluster_id` and `kubernetes_namespace_namespace`
   secondary indexes in `schema_tables_indexes.go`.
+- `TerraformModule` receives the `tf_module_repo_name` composite index on
+  `(repo_id, name)` in `schema_tables_indexes.go` to back external-module
+  `MATCHES_STATE` declaration lookups without scanning all `TerraformModule`
+  nodes.
 
 See `doc.go` for the godoc contract.
 

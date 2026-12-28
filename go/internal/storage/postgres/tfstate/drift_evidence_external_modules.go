@@ -102,7 +102,12 @@ func extractExternalModuleCalls(
 		return nil, err
 	}
 
-	byAddr := make(map[string]ExternalModuleCall)
+	type moduleDeclState struct {
+		hasLocal    bool
+		hasExternal bool
+		call        ExternalModuleCall
+	}
+	byAddr := make(map[string]moduleDeclState)
 	repoID := strings.TrimSpace(owningRepoID)
 	for _, entry := range entries {
 		source := strings.TrimSpace(entry.source)
@@ -114,21 +119,36 @@ func extractExternalModuleCalls(
 			callSiteDir = "."
 		}
 		_, reason := classifyModuleSource(callSiteDir, source)
-		if !isPreservedExternalModuleClassification(reason) {
-			continue
-		}
+		isExternal := isPreservedExternalModuleClassification(reason)
 
 		callerPrefixes := prefixes[callSiteDir]
 		if len(callerPrefixes) == 0 {
 			callerPrefixes = []string{""}
 		}
-		moduleUID := resolveExternalModuleUID(repoID, entry)
+		moduleUID := ""
+		if isExternal {
+			moduleUID = resolveExternalModuleUID(repoID, entry)
+		}
 
 		for _, prefix := range callerPrefixes {
 			moduleAddr := "module." + strings.TrimSpace(entry.name)
 			if prefix != "" {
 				moduleAddr = prefix + "." + moduleAddr
 			}
+			prev := byAddr[moduleAddr]
+			if !isExternal {
+				prev.hasLocal = true
+				if prev.hasExternal {
+					prev.call = ExternalModuleCall{
+						ModuleAddress: moduleAddr,
+						OwningRepoID:  repoID,
+						Ambiguous:     true,
+					}
+				}
+				byAddr[moduleAddr] = prev
+				continue
+			}
+
 			next := ExternalModuleCall{
 				ModuleAddress:  moduleAddr,
 				ModuleSource:   source,
@@ -137,24 +157,39 @@ func extractExternalModuleCalls(
 				ModuleUID:      moduleUID,
 				SourceFilePath: strings.TrimSpace(entry.path),
 			}
-			prev, exists := byAddr[moduleAddr]
-			if !exists {
-				byAddr[moduleAddr] = next
+			if prev.hasLocal {
+				prev.hasExternal = true
+				prev.call = ExternalModuleCall{
+					ModuleAddress: moduleAddr,
+					OwningRepoID:  repoID,
+					Ambiguous:     true,
+				}
+				byAddr[moduleAddr] = prev
 				continue
 			}
-			if prev.Ambiguous || prev.ModuleUID != next.ModuleUID || prev.ModuleSource != next.ModuleSource {
-				byAddr[moduleAddr] = ExternalModuleCall{
+			if !prev.hasExternal {
+				prev.hasExternal = true
+				prev.call = next
+				byAddr[moduleAddr] = prev
+				continue
+			}
+			if prev.call.Ambiguous || prev.call.ModuleUID != next.ModuleUID || prev.call.ModuleSource != next.ModuleSource {
+				prev.call = ExternalModuleCall{
 					ModuleAddress: moduleAddr,
 					OwningRepoID:  repoID,
 					Ambiguous:     true,
 				}
 			}
+			byAddr[moduleAddr] = prev
 		}
 	}
 
 	out := make([]ExternalModuleCall, 0, len(byAddr))
-	for _, call := range byAddr {
-		out = append(out, call)
+	for _, state := range byAddr {
+		if !state.hasExternal {
+			continue
+		}
+		out = append(out, state.call)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].ModuleAddress < out[j].ModuleAddress
@@ -224,13 +259,23 @@ func isExternalGitModuleSource(trimmed, lower string) bool {
 		return true
 	}
 	base, _, _ := strings.Cut(lower, "?")
-	base, _, _ = strings.Cut(base, "//")
+	start := 0
+	if idx := strings.Index(base, "://"); idx >= 0 {
+		start = idx + 3
+	}
+	if subIdx := strings.Index(base[start:], "//"); subIdx >= 0 {
+		base = base[:start+subIdx]
+	}
 	return strings.HasSuffix(base, ".git")
 }
 
 func isExternalRegistryModuleSource(trimmed, lower string) bool {
-	if strings.HasPrefix(lower, "tfr:///") {
-		return true
+	if rest, hasTFR := strings.CutPrefix(lower, "tfr://"); hasTFR {
+		if strings.HasPrefix(rest, "/") {
+			return strings.TrimLeft(rest, "/") != ""
+		}
+		host, pathRest, hasSlash := strings.Cut(rest, "/")
+		return hasSlash && isRegistryHostname(host) && strings.TrimSpace(pathRest) != ""
 	}
 	base, _, _ := strings.Cut(trimmed, "?")
 	base, _, _ = strings.Cut(base, "//")
@@ -316,8 +361,8 @@ func ParseGitModuleSource(source string) (repoKey string, subdir string, ok bool
 }
 
 // NormalizeGitRepoURL normalizes a git remote URL into lowercase
-// "host/org/repo" form (stripping scheme, userinfo, trailing slashes, and
-// ".git").
+// "host/org/repo" form (stripping scheme, userinfo, explicit numeric port on
+// scheme URLs, trailing slashes, and ".git").
 func NormalizeGitRepoURL(raw string) string {
 	s := strings.TrimSpace(raw)
 	if s == "" {
@@ -325,20 +370,42 @@ func NormalizeGitRepoURL(raw string) string {
 	}
 	s, _, _ = strings.Cut(s, "?")
 	lower := strings.ToLower(s)
-	for _, prefix := range []string{"git::", "https://", "http://", "ssh://"} {
+	if strings.HasPrefix(lower, "git::") {
+		s = s[len("git::"):]
+		lower = strings.ToLower(s)
+	}
+	hadScheme := false
+	for _, prefix := range []string{"https://", "http://", "ssh://"} {
 		if strings.HasPrefix(lower, prefix) {
 			s = s[len(prefix):]
-			lower = strings.ToLower(s)
+			hadScheme = true
+			break
 		}
 	}
-	if strings.HasPrefix(lower, "git@") {
-		s = s[len("git@"):]
-		if host, repoPath, ok := strings.Cut(s, ":"); ok {
-			s = host + "/" + strings.TrimLeft(repoPath, "/")
+	if hadScheme {
+		if atIdx := strings.Index(s, "@"); atIdx >= 0 {
+			if slashIdx := strings.Index(s, "/"); slashIdx < 0 || atIdx < slashIdx {
+				s = s[atIdx+1:]
+			}
 		}
-	} else if atIdx := strings.Index(s, "@"); atIdx >= 0 {
-		if slashIdx := strings.Index(s, "/"); slashIdx < 0 || atIdx < slashIdx {
-			s = s[atIdx+1:]
+		host, repoPath, hasSlash := strings.Cut(s, "/")
+		if !hasSlash || host == "" {
+			return ""
+		}
+		if h, port, hasColon := strings.Cut(host, ":"); hasColon && h != "" && isAllDigits(port) {
+			host = h
+		}
+		s = host + "/" + strings.TrimLeft(repoPath, "/")
+	} else {
+		if atIdx := strings.Index(s, "@"); atIdx >= 0 {
+			slashIdx := strings.Index(s, "/")
+			colonIdx := strings.Index(s, ":")
+			if (slashIdx < 0 || atIdx < slashIdx) && (colonIdx < 0 || atIdx < colonIdx) {
+				s = s[atIdx+1:]
+			}
+		}
+		if host, repoPath, hasColon := strings.Cut(s, ":"); hasColon && !strings.Contains(host, "/") {
+			s = host + "/" + strings.TrimLeft(repoPath, "/")
 		}
 	}
 	s = strings.TrimRight(strings.TrimSpace(s), "/")
@@ -350,6 +417,18 @@ func NormalizeGitRepoURL(raw string) string {
 		return ""
 	}
 	return s
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // MatchIndexedGitModuleRepo finds the unique active git repository scope

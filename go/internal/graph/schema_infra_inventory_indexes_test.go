@@ -18,6 +18,7 @@ func TestSchemaIndexesMixedWriterEvidenceSource(t *testing.T) {
 
 	for _, want := range []string{
 		"CREATE INDEX tf_module_evidence_source IF NOT EXISTS FOR (m:TerraformModule) ON (m.evidence_source)",
+		"CREATE INDEX tf_module_repo_name IF NOT EXISTS FOR (m:TerraformModule) ON (m.repo_id, m.name)",
 		"CREATE INDEX tf_output_evidence_source IF NOT EXISTS FOR (o:TerraformOutput) ON (o.evidence_source)",
 	} {
 		if !slices.Contains(schemaPerformanceIndexes, want) {

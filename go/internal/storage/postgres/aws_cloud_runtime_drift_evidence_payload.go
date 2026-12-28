@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/redact"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
@@ -219,4 +220,38 @@ func coerceStringTags(tags map[string]any) map[string]string {
 		return nil
 	}
 	return out
+}
+
+func configRowFromExternalModuleResolution(anchor tfstatebackend.CommitAnchor, stateResourceType string, res tfstate.ExternalModuleStateResolution) *cloudruntime.ResourceRow {
+	backing := &cloudruntime.ModuleBacking{
+		ModuleAddress: res.ModuleAddress, ModuleSource: res.ModuleSource, Classification: res.Classification,
+		ModuleUID: res.ModuleUID, ResolvedResourceRepoID: res.ResolvedResourceRepoID, Ambiguous: res.Ambiguous,
+	}
+	if res.ResolvedResourceAddr != "" {
+		attrs := map[string]string(nil)
+		if repoID := strings.TrimSpace(res.ResolvedResourceRepoID); repoID != "" {
+			attrs = map[string]string{"git_repo_id": repoID}
+		}
+		return &cloudruntime.ResourceRow{Address: res.ResolvedResourceAddr, ResourceType: res.ResolvedResourceType, ScopeID: res.ResolvedResourceScope, Attributes: attrs, ModuleBacking: backing}
+	}
+	return &cloudruntime.ResourceRow{Address: res.ModuleAddress, ResourceType: stateResourceType, ScopeID: anchor.ScopeID, Attributes: configRowAttributesFromAnchor(anchor), ModuleBacking: backing}
+}
+
+func configRowAttributesFromAnchor(anchor tfstatebackend.CommitAnchor) map[string]string {
+	repoID := strings.TrimSpace(anchor.RepoID)
+	if repoID == "" {
+		return nil
+	}
+	return map[string]string{"git_repo_id": repoID}
+}
+
+func parseStateSnapshotScope(scopeID string) (backendKind, locatorHash string, ok bool) {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(scopeID), "state_snapshot:")
+	if !ok {
+		return "", "", false
+	}
+	backendKind, locatorHash, ok = strings.Cut(rest, ":")
+	backendKind = strings.TrimSpace(backendKind)
+	locatorHash = strings.TrimSpace(locatorHash)
+	return backendKind, locatorHash, ok && backendKind != "" && locatorHash != ""
 }

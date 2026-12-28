@@ -320,9 +320,7 @@ func TestReduceExternalModuleMatchCandidatesAndExtractModuleCallNames(t *testing
 		t.Fatal("ExtractModuleCallNames() returned ok=true for malformed address")
 	}
 
-	isExternal := func(_ string, src string) bool {
-		return !strings.HasPrefix(src, "./")
-	}
+	matcher := testExternalModuleSourceMatcher()
 	queries := []TerraformStateExternalModuleMatchQuery{
 		{UID: "u-reg", OwningRepoID: "repo-stack", ModuleAddress: "module.db_cluster", ModuleNames: []string{"db_cluster"}, ResourceName: "aws_rds_cluster_instance.this"},
 		{UID: "u-git-res", OwningRepoID: "repo-stack", ModuleAddress: "module.rds", ModuleNames: []string{"rds"}, ResourceName: "aws_rds_cluster_instance.this"},
@@ -331,24 +329,61 @@ func TestReduceExternalModuleMatchCandidatesAndExtractModuleCallNames(t *testing
 		{UID: "u-mod-amb", OwningRepoID: "repo-stack", ModuleAddress: "module.dup", ModuleNames: []string{"dup"}, ResourceName: "aws_s3_bucket.x"},
 	}
 	resCands := []ExternalModuleResourceCandidate{
-		{UID: "u-git-res", TargetUID: "res-1", TargetRepoID: "repo-tf-rds"},
-		{UID: "u-git-amb", TargetUID: "res-a", TargetRepoID: "repo-mod-a"},
-		{UID: "u-git-amb", TargetUID: "res-b", TargetRepoID: "repo-mod-b"},
+		{
+			OwningRepoID:               "repo-stack",
+			Address:                    "aws_rds_cluster_instance.this",
+			TargetUID:                  "res-1",
+			TargetRepoID:               "repo-tf-rds",
+			TargetRelativePath:         "modules/cluster/main.tf",
+			TargetRepoNormalizedRemote: "https://github.com/org/tf-rds",
+		},
+		{
+			OwningRepoID:               "repo-stack",
+			Address:                    "aws_rds_cluster_instance.this",
+			TargetUID:                  "res-other-subdir",
+			TargetRepoID:               "repo-tf-rds",
+			TargetRelativePath:         "modules/other/main.tf",
+			TargetRepoNormalizedRemote: "https://github.com/org/tf-rds",
+		},
+		{
+			OwningRepoID:               "repo-stack",
+			Address:                    "aws_rds_cluster_instance.this",
+			TargetUID:                  "res-unrelated-repo",
+			TargetRepoID:               "repo-tf-vpc",
+			TargetRelativePath:         "modules/cluster/main.tf",
+			TargetRepoNormalizedRemote: "https://github.com/org/tf-vpc",
+		},
+		{
+			OwningRepoID:               "repo-stack",
+			Address:                    "aws_s3_bucket.shared",
+			TargetUID:                  "res-a",
+			TargetRepoID:               "repo-tf-rds",
+			TargetRelativePath:         "modules/cluster/a.tf",
+			TargetRepoNormalizedRemote: "https://github.com/org/tf-rds",
+		},
+		{
+			OwningRepoID:               "repo-stack",
+			Address:                    "aws_s3_bucket.shared",
+			TargetUID:                  "res-b",
+			TargetRepoID:               "repo-tf-rds",
+			TargetRelativePath:         "modules/cluster/b.tf",
+			TargetRepoNormalizedRemote: "https://github.com/org/tf-rds",
+		},
 	}
 	modCands := []ExternalModuleDeclarationCandidate{
-		{UID: "u-reg", Depth: 0, ModuleName: "db_cluster", TargetUID: "mod-db", ModuleSource: "registry.example/org/rds-cluster/aws", ModulePath: "main.tf"},
-		{UID: "u-git-amb", Depth: 0, ModuleName: "rds", TargetUID: "mod-rds", ModuleSource: "git::https://github.com/org/tf-rds.git", ModulePath: "main.tf"},
-		{UID: "u-local-del", Depth: 0, ModuleName: "local_mod", TargetUID: "mod-local", ModuleSource: "./modules/local", ModulePath: "main.tf"},
-		{UID: "u-mod-amb", Depth: 0, ModuleName: "dup", TargetUID: "mod-dup-1", ModuleSource: "registry.example/org/a/aws", ModulePath: "a/main.tf"},
-		{UID: "u-mod-amb", Depth: 0, ModuleName: "dup", TargetUID: "mod-dup-2", ModuleSource: "registry.example/org/b/aws", ModulePath: "b/main.tf"},
+		{OwningRepoID: "repo-stack", ModuleName: "db_cluster", TargetUID: "mod-db", ModuleSource: "registry.example/org/rds-cluster/aws", ModulePath: "main.tf"},
+		{OwningRepoID: "repo-stack", ModuleName: "rds", TargetUID: "mod-rds", ModuleSource: "git::https://github.com/org/tf-rds.git//modules/cluster?ref=v1.0", ModulePath: "main.tf"},
+		{OwningRepoID: "repo-stack", ModuleName: "local_mod", TargetUID: "mod-local", ModuleSource: "./modules/local", ModulePath: "main.tf"},
+		{OwningRepoID: "repo-stack", ModuleName: "dup", TargetUID: "mod-dup-1", ModuleSource: "registry.example/org/a/aws", ModulePath: "a/main.tf"},
+		{OwningRepoID: "repo-stack", ModuleName: "dup", TargetUID: "mod-dup-2", ModuleSource: "registry.example/org/b/aws", ModulePath: "b/main.tf"},
 	}
 
-	got := ReduceExternalModuleMatchCandidates(queries, resCands, modCands, isExternal)
+	got := ReduceExternalModuleMatchCandidates(queries, resCands, modCands, matcher)
 	if got["u-reg"].TargetKind != ConfigMatchTargetModule || got["u-reg"].TargetUID != "mod-db" {
 		t.Fatalf("u-reg = %+v, want module mod-db", got["u-reg"])
 	}
 	if got["u-git-res"].TargetKind != ConfigMatchTargetResource || got["u-git-res"].TargetUID != "res-1" {
-		t.Fatalf("u-git-res = %+v, want resource res-1", got["u-git-res"])
+		t.Fatalf("u-git-res = %+v, want resource res-1 (matching repo URL + //modules/cluster subdir only)", got["u-git-res"])
 	}
 	if !got["u-git-amb"].Ambiguous {
 		t.Fatalf("u-git-amb = %+v, want Ambiguous=true (must not fall back to module when cross-repo resource is ambiguous)", got["u-git-amb"])
@@ -358,5 +393,161 @@ func TestReduceExternalModuleMatchCandidatesAndExtractModuleCallNames(t *testing
 	}
 	if !got["u-mod-amb"].Ambiguous {
 		t.Fatalf("u-mod-amb = %+v, want Ambiguous=true", got["u-mod-amb"])
+	}
+}
+
+func testExternalModuleSourceMatcher() ExternalModuleSourceMatcher {
+	normalize := func(raw string) string {
+		s := strings.TrimSpace(raw)
+		s, _, _ = strings.Cut(s, "?")
+		for _, p := range []string{"git::", "https://", "http://", "ssh://"} {
+			s = strings.TrimPrefix(s, p)
+		}
+		s = strings.TrimSuffix(strings.ToLower(strings.TrimRight(s, "/")), ".git")
+		return s
+	}
+	parseGit := func(src string) (string, string, bool) {
+		if !strings.HasPrefix(src, "git::") && !strings.HasPrefix(src, "https://github.com/") {
+			return "", "", false
+		}
+		s := strings.TrimPrefix(strings.TrimSpace(src), "git::")
+		s, _, _ = strings.Cut(s, "?")
+		start := 0
+		if idx := strings.Index(s, "://"); idx >= 0 {
+			start = idx + 3
+		}
+		subdir := ""
+		if subIdx := strings.Index(s[start:], "//"); subIdx >= 0 {
+			subdir = strings.Trim(s[start+subIdx+2:], "/")
+			s = s[:start+subIdx]
+		}
+		return normalize(s), subdir, true
+	}
+	return ExternalModuleSourceMatcher{
+		IsExternalSource: func(filePath, src string) bool {
+			if strings.HasPrefix(src, "./") {
+				return false
+			}
+			if strings.HasPrefix(src, "../") {
+				_, _, isCrossRepo := parseCrossRepoLocalTarget(filePath, src)
+				return isCrossRepo
+			}
+			return true
+		},
+		ParseGitSource:  parseGit,
+		NormalizeGitURL: normalize,
+	}
+}
+
+func TestTerraformStateExternalModuleDeclarationCypherPrefersRelativePath(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(TerraformStateExternalModuleDeclarationCandidatesCypher, "COALESCE(m.relative_path, m.path) AS module_path") {
+		t.Fatalf("TerraformStateExternalModuleDeclarationCandidatesCypher must prefer m.relative_path over repo-qualified m.path:\n%s", TerraformStateExternalModuleDeclarationCandidatesCypher)
+	}
+	// Realistic canonical node properties: m.relative_path = "main.tf" (whereas
+	// m.path = "/repos/stack-infra/main.tf" would mask "../shared-infra/modules/rds").
+	matcher := testExternalModuleSourceMatcher()
+	queries := []TerraformStateExternalModuleMatchQuery{
+		{UID: "u-cross-rel", OwningRepoID: "repo-stack", ModuleAddress: "module.shared_rds", ModuleNames: []string{"shared_rds"}, ResourceName: "aws_rds_cluster.main"},
+	}
+	modCands := []ExternalModuleDeclarationCandidate{
+		{OwningRepoID: "repo-stack", ModuleName: "shared_rds", TargetUID: "mod-shared-rds", ModuleSource: "../shared-infra/modules/rds", ModulePath: "main.tf"},
+	}
+	resCands := []ExternalModuleResourceCandidate{
+		{
+			OwningRepoID:       "repo-stack",
+			Address:            "aws_rds_cluster.main",
+			TargetUID:          "res-shared-rds",
+			TargetRepoID:       "repo-shared-infra",
+			TargetRelativePath: "modules/rds/main.tf",
+			TargetRepoName:     "shared-infra",
+		},
+	}
+	got := ReduceExternalModuleMatchCandidates(queries, resCands, modCands, matcher)
+	if got["u-cross-rel"].TargetKind != ConfigMatchTargetResource || got["u-cross-rel"].TargetUID != "res-shared-rds" {
+		t.Fatalf("cross_repo_local with relative_path = %+v, want TerraformResource res-shared-rds", got["u-cross-rel"])
+	}
+}
+
+func TestReduceExternalModuleMatchCandidatesFailsClosedOnRemovedLocalAndUnrelatedUsesModule(t *testing.T) {
+	t.Parallel()
+
+	matcher := testExternalModuleSourceMatcher()
+	queries := []TerraformStateExternalModuleMatchQuery{
+		// F1a: removed module call while owner has unrelated USES_MODULE -> repo-shared-logging
+		{UID: "u-f1a-removed", OwningRepoID: "repo-owner", ModuleAddress: "module.deleted_mod", ModuleNames: []string{"deleted_mod"}, ResourceName: "aws_s3_bucket.this"},
+		// F1b: deleted resource in local module while owner has unrelated USES_MODULE
+		{UID: "u-f1b-local-del", OwningRepoID: "repo-owner", ModuleAddress: "module.local_mod", ModuleNames: []string{"local_mod"}, ResourceName: "aws_s3_bucket.this"},
+		// F1c: opaque external registry module while owner has unrelated USES_MODULE -> tf-vpc
+		{UID: "u-f1c-registry", OwningRepoID: "repo-owner", ModuleAddress: "module.db_cluster", ModuleNames: []string{"db_cluster"}, ResourceName: "aws_security_group.this"},
+		// F6b: mixed local + external module "vpc" in monorepo
+		{UID: "u-f6b-mixed", OwningRepoID: "repo-owner", ModuleAddress: "module.vpc", ModuleNames: []string{"vpc"}, ResourceName: "aws_subnet.priv"},
+	}
+	resCands := []ExternalModuleResourceCandidate{
+		{OwningRepoID: "repo-owner", Address: "aws_s3_bucket.this", TargetUID: "res-shared-logging-bucket", TargetRepoID: "repo-shared-logging", TargetRepoNormalizedRemote: "https://github.com/org/shared-logging"},
+		{OwningRepoID: "repo-owner", Address: "aws_security_group.this", TargetUID: "res-tf-vpc-sg", TargetRepoID: "repo-tf-vpc", TargetRepoNormalizedRemote: "https://github.com/org/tf-vpc"},
+		{OwningRepoID: "repo-owner", Address: "aws_subnet.priv", TargetUID: "res-tf-vpc-subnet", TargetRepoID: "repo-tf-vpc", TargetRepoNormalizedRemote: "https://github.com/org/tf-vpc"},
+	}
+	modCands := []ExternalModuleDeclarationCandidate{
+		{OwningRepoID: "repo-owner", ModuleName: "local_mod", TargetUID: "mod-local", ModuleSource: "./modules/local", ModulePath: "main.tf"},
+		{OwningRepoID: "repo-owner", ModuleName: "db_cluster", TargetUID: "mod-db-cluster", ModuleSource: "registry.example/org/rds/aws", ModulePath: "main.tf"},
+		{OwningRepoID: "repo-owner", ModuleName: "vpc", TargetUID: "mod-vpc-local", ModuleSource: "./modules/vpc", ModulePath: "envs/dev/main.tf"},
+		{OwningRepoID: "repo-owner", ModuleName: "vpc", TargetUID: "mod-vpc-ext", ModuleSource: "terraform-aws-modules/vpc/aws", ModulePath: "envs/prod/main.tf"},
+	}
+
+	plan := PlanExternalModuleMatchResolution(queries, modCands, matcher)
+	if len(plan.ResourceLookupRows()) != 0 {
+		t.Fatalf("ResourceLookupRows() = %+v, want 0 (removed, local, registry, and ambiguous modules must NEVER query USES_MODULE)", plan.ResourceLookupRows())
+	}
+
+	got := CompleteExternalModuleMatchResolution(queries, plan, resCands, matcher)
+	if res, exists := got["u-f1a-removed"]; exists {
+		t.Fatalf("F1a removed module falsely matched %+v, want absent", res)
+	}
+	if res, exists := got["u-f1b-local-del"]; exists {
+		t.Fatalf("F1b deleted local-module resource falsely matched %+v, want absent", res)
+	}
+	if res := got["u-f1c-registry"]; res.TargetKind != ConfigMatchTargetModule || res.TargetUID != "mod-db-cluster" {
+		t.Fatalf("F1c registry module = %+v, want TerraformModule mod-db-cluster (never tf-vpc TerraformResource)", res)
+	}
+	if res := got["u-f6b-mixed"]; !res.Ambiguous {
+		t.Fatalf("F6b mixed local+external = %+v, want Ambiguous=true", res)
+	}
+}
+
+func TestExternalModuleLookupRowsDeduplicateBeforeBoltQueries(t *testing.T) {
+	t.Parallel()
+
+	matcher := testExternalModuleSourceMatcher()
+	queries := []TerraformStateExternalModuleMatchQuery{
+		{UID: "uid-rds-0", OwningRepoID: "repo-stack", ModuleAddress: "module.rds", ModuleNames: []string{"rds"}, ResourceName: "aws_rds_cluster_instance.this"},
+		{UID: "uid-rds-1", OwningRepoID: "repo-stack", ModuleAddress: "module.rds", ModuleNames: []string{"rds"}, ResourceName: "aws_rds_cluster_instance.this"},
+		{UID: "uid-rds-2", OwningRepoID: "repo-stack", ModuleAddress: "module.rds", ModuleNames: []string{"rds"}, ResourceName: "aws_rds_cluster_instance.this"},
+	}
+	declRows := BuildExternalModuleDeclarationLookupRows(queries)
+	if len(declRows) != 1 {
+		t.Fatalf("BuildExternalModuleDeclarationLookupRows() len = %d, want 1 deduplicated row: %+v", len(declRows), declRows)
+	}
+	modCands := []ExternalModuleDeclarationCandidate{
+		{OwningRepoID: "repo-stack", ModuleName: "rds", TargetUID: "mod-rds", ModuleSource: "git::https://github.com/org/tf-rds.git//modules/cluster?ref=v1.0", ModulePath: "main.tf"},
+	}
+	plan := PlanExternalModuleMatchResolution(queries, modCands, matcher)
+	if len(plan.ResourceLookupRows()) != 1 {
+		t.Fatalf("ResourceLookupRows() len = %d, want 1 deduplicated row: %+v", len(plan.ResourceLookupRows()), plan.ResourceLookupRows())
+	}
+	resCands := []ExternalModuleResourceCandidate{{
+		OwningRepoID:               "repo-stack",
+		Address:                    "aws_rds_cluster_instance.this",
+		TargetUID:                  "res-rds-this",
+		TargetRepoID:               "repo-tf-rds",
+		TargetRelativePath:         "modules/cluster/main.tf",
+		TargetRepoNormalizedRemote: "https://github.com/org/tf-rds",
+	}}
+	got := CompleteExternalModuleMatchResolution(queries, plan, resCands, matcher)
+	for _, uid := range []string{"uid-rds-0", "uid-rds-1", "uid-rds-2"} {
+		if got[uid].TargetKind != ConfigMatchTargetResource || got[uid].TargetUID != "res-rds-this" {
+			t.Fatalf("fanned result for %s = %+v, want TerraformResource res-rds-this", uid, got[uid])
+		}
 	}
 }

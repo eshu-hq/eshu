@@ -66,6 +66,7 @@ func TestSchemaIndexKeysParsesCompositeAndSingleShapes(t *testing.T) {
 		{label: "Function", want: []string{"name", "path", "line_number"}},
 		{label: "K8sResource", want: []string{"name", "kind", "path", "line_number"}},
 		{label: "TerraformModule", want: []string{"name", "path"}},
+		{label: "TerraformModule", want: []string{"repo_id", "name"}},
 		{label: "TerraformStateResource", want: []string{"address"}},
 		{label: "Struct", want: []string{"name", "path", "line_number"}},
 		{label: "Module", want: []string{"name"}},

@@ -5,6 +5,7 @@ package tfstate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -14,6 +15,13 @@ import (
 
 // ExternalModuleClassificationExternalGit marks git-sourced external modules.
 const ExternalModuleClassificationExternalGit = unresolvedReasonExternalGit
+
+// ErrSecondaryModuleGenerationMismatch signals that a secondary cross-repo git
+// module repository's generation raced activation during OverlaidConfig loading.
+// ExternalModuleStateResolver treats this as a non-fatal degradation to the
+// owning stack's TerraformModule declaration instead of failing the primary
+// stack's drift load.
+var ErrSecondaryModuleGenerationMismatch = errors.New("secondary external git module config generation mismatch")
 
 // IndexedGitModuleRepo identifies one active indexed git repository scope that
 // may supply TerraformResource declarations for a cross-repo git module call.
@@ -184,7 +192,7 @@ func ExternalModuleCallsByAddress(calls []ExternalModuleCall) map[string]Externa
 // module segments and the trailing resource segment, producing the canonical
 // static HCL address shape (e.g. "module.vpc.aws_subnet.priv").
 func UnindexedResourceAddress(address string) (string, bool) {
-	moduleNames, resourceAddr, ok := parseModuleChainAndResource(address)
+	moduleNames, resourceAddr, ok := tfconfigstate.ParseModuleChainAndResource(address)
 	if !ok {
 		return "", false
 	}
@@ -205,7 +213,7 @@ func MatchExternalModuleCall(
 	if len(externalByAddr) == 0 {
 		return ExternalModuleCall{}, "", false
 	}
-	moduleNames, resourceAddr, ok := parseModuleChainAndResource(address)
+	moduleNames, resourceAddr, ok := tfconfigstate.ParseModuleChainAndResource(address)
 	if !ok || len(moduleNames) == 0 {
 		return ExternalModuleCall{}, "", false
 	}
@@ -222,68 +230,6 @@ func MatchExternalModuleCall(
 		return call, relative, true
 	}
 	return ExternalModuleCall{}, "", false
-}
-
-func parseModuleChainAndResource(address string) ([]string, string, bool) {
-	remaining := strings.TrimSpace(address)
-	if remaining == "" {
-		return nil, "", false
-	}
-	var moduleNames []string
-	for {
-		rest, ok := strings.CutPrefix(remaining, "module.")
-		if !ok {
-			break
-		}
-		seg, after, ok := splitModuleSegment(rest)
-		if !ok {
-			return nil, "", false
-		}
-		unindexedSeg, ok := tfconfigstate.StripTrailingIndexSuffix(seg)
-		if !ok || unindexedSeg == "" || strings.ContainsAny(unindexedSeg, `[]".`) {
-			return nil, "", false
-		}
-		moduleNames = append(moduleNames, unindexedSeg)
-		remaining = after
-	}
-	resourceAddr, ok := tfconfigstate.ResourceAddressKey(remaining)
-	if !ok || resourceAddr == "" {
-		return nil, "", false
-	}
-	return moduleNames, resourceAddr, true
-}
-
-func splitModuleSegment(rest string) (segment string, after string, ok bool) {
-	depth := 0
-	inQuotes := false
-	for i := 0; i < len(rest); i++ {
-		switch rest[i] {
-		case '"':
-			inQuotes = !inQuotes
-		case '[':
-			if !inQuotes {
-				if depth == 0 && i == 0 {
-					return "", "", false
-				}
-				depth++
-			}
-		case ']':
-			if !inQuotes {
-				depth--
-				if depth < 0 {
-					return "", "", false
-				}
-			}
-		case '.':
-			if !inQuotes && depth == 0 {
-				if i == 0 {
-					return "", "", false
-				}
-				return rest[:i], rest[i+1:], true
-			}
-		}
-	}
-	return "", "", false
 }
 
 // ExternalModuleStateResolution captures how a module-prefixed Terraform state
@@ -357,6 +303,9 @@ func (r *ExternalModuleStateResolver) Resolve(
 	}
 	modConfigs, err := r.loadModuleRepoConfig(ctx, repo, subdir)
 	if err != nil {
+		if errors.Is(err, ErrSecondaryModuleGenerationMismatch) {
+			return res, nil
+		}
 		return ExternalModuleStateResolution{}, err
 	}
 	if cfgRow := modConfigs[relativeAddr]; cfgRow != nil {
@@ -381,12 +330,21 @@ func (r *ExternalModuleStateResolver) loadModuleRepoConfig(
 		rows map[string]*tfconfigstate.ResourceRow
 		err  error
 	)
-	if r.OverlaidConfig != nil && subdir == "" {
+	if r.OverlaidConfig != nil {
 		overlaid, overlayErr := r.OverlaidConfig(ctx, repo.ScopeID, repo.GenerationID)
 		if overlayErr != nil {
+			if errors.Is(overlayErr, ErrSecondaryModuleGenerationMismatch) {
+				if r.subdirCache == nil {
+					r.subdirCache = map[string]map[string]*tfconfigstate.ResourceRow{}
+				}
+				r.subdirCache[cacheKey] = map[string]*tfconfigstate.ResourceRow{}
+			}
 			return nil, overlayErr
 		}
-		rows = overlaid.ConfigByAddress()
+		rows, err = overlaid.ConfigByAddressForSubdir(ctx, subdir)
+		if err != nil {
+			return nil, err
+		}
 	} else {
 		rows, err = r.Loader.LoadConfigByAddressForSubdir(ctx, repo.ScopeID, repo.GenerationID, subdir)
 		if err != nil {
