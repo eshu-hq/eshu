@@ -21,17 +21,19 @@ var publishedSatellitePins = map[string]struct {
 	SatelliteDocumentImportID: {
 		repo: "ghcr.io/eshu-hq/eshu-collector-document-import",
 		want: map[string]string{
-			"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:fe089d1ea4764afc827e617abc2a200e7a8c834ee5df55f90bd1dc9647436623",
-			"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:0be0d5908b08007300ba9bb29990434fccbd1029792b2c226aa1ca3b5e6393d6",
+			"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:89fe3ffe17cf1bba8797a9eaef7a0133495c035b2980b9f1d97da5f14b44bd22",
+			"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:a416bb8c6aa1d079a90d97952e3f544d8553c051ef56790fb9ebb7a14d03a46f",
 		},
 		retired: map[string][]string{
 			"linux/amd64": {
 				"ghcr.io/eshu-hq/eshu-collector-document-import@sha256:1f5c4b85319aad295045b5fefe7a22f996716a07bbf387d1160b22d24e00e1d6",
 				"ghcr.io/eshu-hq/eshu-collector-document-import@sha256:2e813571b2e23367cbf09e4fb8c1bff6028a81567c8d55001511a8e8f8a40ca5",
+				"ghcr.io/eshu-hq/eshu-collector-document-import@sha256:fe089d1ea4764afc827e617abc2a200e7a8c834ee5df55f90bd1dc9647436623",
 			},
 			"linux/arm64": {
 				"ghcr.io/eshu-hq/eshu-collector-document-import@sha256:027266a23356c9d446ec54a304660326062ee240034e4725113af18a44e21617",
 				"ghcr.io/eshu-hq/eshu-collector-document-import@sha256:e15c3b8f1597537ca2661e6fbf5a26c2515a3c818be77e2f9e0e8770ae0e9d5d",
+				"ghcr.io/eshu-hq/eshu-collector-document-import@sha256:0be0d5908b08007300ba9bb29990434fccbd1029792b2c226aa1ca3b5e6393d6",
 			},
 		},
 	},

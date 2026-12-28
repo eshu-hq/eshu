@@ -31,7 +31,7 @@ const satelliteActivationValues = `
   componentVersion: 0.1.0
   mode: scheduled
   seed:
-    image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:fe089d1ea4764afc827e617abc2a200e7a8c834ee5df55f90bd1dc9647436623
+    image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:89fe3ffe17cf1bba8797a9eaef7a0133495c035b2980b9f1d97da5f14b44bd22
     command: ["/usr/local/bin/collector", "seed"]
     pullPolicy: IfNotPresent
   grants:
@@ -110,9 +110,9 @@ spec:
     adapter: process
   artifacts:
     - platform: linux/amd64
-      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:fe089d1ea4764afc827e617abc2a200e7a8c834ee5df55f90bd1dc9647436623
+      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:89fe3ffe17cf1bba8797a9eaef7a0133495c035b2980b9f1d97da5f14b44bd22
     - platform: linux/arm64
-      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:0be0d5908b08007300ba9bb29990434fccbd1029792b2c226aa1ca3b5e6393d6
+      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:a416bb8c6aa1d079a90d97952e3f544d8553c051ef56790fb9ebb7a14d03a46f
   emittedFacts:
     - kind: documentation_document
       payloadSchemaRef: documentation_document

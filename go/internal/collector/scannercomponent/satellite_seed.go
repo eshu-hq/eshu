@@ -38,8 +38,8 @@ const (
 // fails closed on drift, before any claim or execution.
 var satelliteSeedPins = map[string]map[string]string{
 	SatelliteDocumentImportID: {
-		"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:fe089d1ea4764afc827e617abc2a200e7a8c834ee5df55f90bd1dc9647436623",
-		"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:0be0d5908b08007300ba9bb29990434fccbd1029792b2c226aa1ca3b5e6393d6",
+		"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:89fe3ffe17cf1bba8797a9eaef7a0133495c035b2980b9f1d97da5f14b44bd22",
+		"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:a416bb8c6aa1d079a90d97952e3f544d8553c051ef56790fb9ebb7a14d03a46f",
 	},
 	SatelliteMediaImportID: {
 		"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-media-import@sha256:142e7b35e86a9d2e9148fa628f242fcdd1dd6093635e28c9634b56a4c2148f0d",
