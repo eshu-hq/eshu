@@ -76,5 +76,5 @@ metric label sets, and status response payloads.
 ## SDK alias ownership
 
 Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo` for core callers
-(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+(AC3); behavior is owned by the SDK package with zero
 behavior change.

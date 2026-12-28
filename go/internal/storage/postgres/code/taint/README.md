@@ -3,7 +3,7 @@
 ## Purpose
 
 This package owns the two durable ledgers the code-taint / interprocedural
-value-flow retraction path (#4893) reads and writes: the source Function uid
+value-flow retraction path reads and writes: the source Function uid
 of every projected `TAINT_FLOWS_TO` edge, and the node uid of every projected
 `CodeTaintEvidence` node. Each ledger lets the reducer retract stale graph
 state by an indexed uid lookup instead of scanning the whole graph on
@@ -69,7 +69,7 @@ cleanup runner that call them own observability for the domain (see
   ever prunes ledger rows for uids it actually retracted from the graph in
   the same bounded batch, never the whole stale set at once.
 - Do not import the parent `postgres` package from non-test code: leaves
-  under `storage/postgres` must not depend on root (#6693).
+  under `storage/postgres` must not depend on root.
   `cmd/reducer` constructs both stores and wires them into
   `internal/reducer/code/taint`'s backfillers, evidence materializers, and
   `internal/reducer.CodeValueFlowStaleCleanupRunner`.

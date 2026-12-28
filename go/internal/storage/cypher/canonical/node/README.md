@@ -7,7 +7,7 @@ entity-label sets the retract phase scans by source domain
 entity-metadata normalization helpers (`metadata.go`), and the canonical
 code-target existence checker (`check.go`).
 
-Under #6694 it also owns the statement-free parts for the canonical
+Under it also owns the statement-free parts for the canonical
 edge-domain families: the structural families (`atlantis_edges.go`,
 `gitlab_edges.go`, `helm_template_value_edges.go`, `kustomize_edges.go`),
 the code/projection families (`code_call_edges.go` with its registry,
@@ -20,7 +20,7 @@ resolves to leaf-local `Part` values (`parts.go`); the parent `cypher`
 package wraps them into executable statements in the family's thin root
 seam, preserving operation, parameters, family order, and Drain flags.
 
-`documentation_edges.go` is a multi-type family since #12263: it owns the
+`documentation_edges.go` is a multi-type family since: it owns the
 `DOCUMENTS` and `DOCUMENTS_REPO` edge types, returned by
 `DocumentationMaterializedEdgeTypes()`. Its templates cover code entity,
 workload, and `CloudResource` targets (`DOCUMENTS`), and `Repository` targets

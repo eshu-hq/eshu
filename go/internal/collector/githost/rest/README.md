@@ -3,7 +3,7 @@
 ## Purpose
 
 `rest` runs the GitHub REST calls that repository discovery makes under
-one bounded retry (#8084). The org repository listing page and the GitHub App
+one bounded retry. The org repository listing page and the GitHub App
 installation token mint share `Do`, so both get the same attempt budget, the
 same fault classes, and the same typed error. The package also owns the
 consecutive-failure policy (`Failures`) that decides when a retryable

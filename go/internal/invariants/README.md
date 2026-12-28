@@ -1,7 +1,7 @@
 # invariants
 
 Repository-wide tests for rules that used to live only in the scoped
-`AGENTS.md` files removed for issue #12036. The package has no production
+`AGENTS.md` files removed for. The package has no production
 code.
 
 ## What it checks
@@ -57,8 +57,8 @@ hide a banned import.
 lets through, each with the commit that added it. `TestImportBans` ignores
 only those pairs and fails on one that matches no import. The audit's check
 mode requires each evidence commit to be an ancestor of the corpus revision,
-so the list cannot grow with later imports. A new line needs a new arbiter
-ruling, cited in its pull request.
+so the list cannot grow with later imports. A new line requires maintainer
+review and a rationale cited in its pull request.
 
 ## When a test fails
 

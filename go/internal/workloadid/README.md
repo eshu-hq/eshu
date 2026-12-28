@@ -7,7 +7,7 @@ nodes.
 
 Two reasons, and the second is the durable one.
 
-**The identifier changed under #5385.** It was built from the workload name
+**The identifier changed.** It was built from the workload name
 alone, so two repositories with a same-named workload produced the same id and
 collapsed onto one node — with the measured blast radius and the approved
 migration in `docs/internal/design/5385-workload-identity-key.md`. Making the
@@ -28,7 +28,7 @@ carries colons (`repository:r_<hex>`) and is exempt.
 `internal/repositoryidentity`, which owns `repository:r_<hex>` for the same
 reason. A leaf package means any layer can build an id without taking on the
 reducer's 74-package closure, and it survives the reducer split tracked under
-#6053 — the type would otherwise have to move twice.
+ — the type would otherwise have to move twice.
 
 ## Invariants
 
@@ -51,7 +51,7 @@ reducer's 74-package closure, and it survives the reducer split tracked under
 ## Sites that still build the string by hand
 
 Three read-side callers (now housed in the standalone `eshu-api` repository
-after `#13261` retired `go/internal/query` from this module) concatenate the
+after retired `go/internal/query` from this module) concatenate the
 public-handle prefix rather than taking a `WorkloadID`. They build **handles**
 (`workload:<name>`), not node ids, and the handle format did not move with the
 re-key — they are listed here because the constructor invariant above applies
@@ -73,7 +73,7 @@ leaves them as they are (compatibility doc Q7).
 
 It is unrelated to the reducer's `reducer_workload_identity` fact and its
 `DomainWorkloadIdentity` intent. That is a **different** key, `workload:<repo_id>`,
-built by `followupEntityKey` in `eshu-collector-git` (admitted via `go/internal/collector/gitsatellite/contract.go`)
-(#7316), and reconciling the two is settled by compatibility-doc Q7 (entity keys
+built by `followupEntityKey` in `eshu-collector-git` (admitted via `go/internal/collector/gitsatellite/contract.go`),
+and reconciling the two is settled by compatibility-doc Q7 (entity keys
 stay as they are; the graph handle is derived at repo-aware seams) rather than
 by this package.

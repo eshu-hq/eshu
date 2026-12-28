@@ -6,7 +6,6 @@ This package persists AWS Config/EventBridge event-driven refresh triggers
 (`aws_freshness_triggers`) so the workflow coordinator can claim, hand off,
 or fail them without losing a trigger to a crash between claim and
 completion. It is the `freshness/aws/` leaf of the storage/postgres split
-(#6693).
 
 ## Ownership boundary
 
@@ -21,7 +20,7 @@ persists and reads back.
 This is one of the three `freshness/{aws,gcp,incident}/` trigger stores that
 share a `StoreTrigger`/`ClaimQueuedTriggers`/`ReapExpiredTriggerClaims`/
 `MarkTriggersHandedOff`/`MarkTriggersFailed` lifecycle the coordinator and
-webhook listener build (#6693 decision N4). `vulnerability/`'s source-state
+webhook listener build (decision N4). `vulnerability/`'s source-state
 store has none of that lifecycle and did not follow them into this split.
 
 ## Exported surface
@@ -54,13 +53,13 @@ package's.
 - `ClaimQueuedTriggers` sets a `claim_expires_at` lease
   (`claimedAt+leaseDuration`) so a mid-batch handoff abort or coordinator
   crash cannot strand a row at `claimed` forever; `ReapExpiredTriggerClaims`
-  requeues it once the lease expires (#4576).
+  requeues it once the lease expires.
 - Every claim bumps `claim_fencing_token`, and `MarkTriggersHandedOff`/
   `MarkTriggersFailed` only complete a row whose current token still matches
   the token the caller received from `ClaimQueuedTriggers`: a stale claimant
   whose lease was reaped and re-claimed by a different owner cannot complete
-  a claim it no longer holds (#4576, raised in PR #4682 review).
-- `MarkTriggersDeferred` (#12470) returns a fenced claim to `queued` with a
+  a claim it no longer holds (raised in review).
+- `MarkTriggersDeferred` returns a fenced claim to `queued` with a
   `not_before` time, clears the claim fields, and keeps the fencing token.
   `ClaimQueuedTriggers` skips a queued row whose `not_before` is later than
   the claim time. The coordinator uses this when a component-routed trigger
@@ -68,7 +67,7 @@ package's.
   target is open in another run). The claim scan still walks
   `aws_freshness_triggers_status_received_idx`; `not_before` is a row filter.
   Migration `488_aws_freshness_triggers_not_before.sql` adds the column.
-  Rollback window: a binary from before #12470 claims `queued` rows without
+  Rollback window: a binary from an earlier release claims `queued` rows without
   looking at `not_before`, and fails a trigger no in-tree instance
   authorizes as `unauthorized_target`. Rolling the coordinator back while
   rows are deferred therefore fails those rows instead of letting them

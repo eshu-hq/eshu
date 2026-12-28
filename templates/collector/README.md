@@ -75,7 +75,7 @@ before it ever reaches a reducer. Keep the compatibility row in step with
 
 ## Producer grants, revocation, and rollback
 
-Core-owned fact kinds require a live #6709 producer grant naming this
+Core-owned fact kinds require a live producer grant naming this
 producer, version, kind, schema, and scope; namespaced kinds need none.
 The template emits only kinds in its own namespace (`ComponentID` + `.`), so
 it ships no grant requirement. A first-party collector that emits core kinds

@@ -1,7 +1,7 @@
 # internal/reducer/vault/inventory
 
 Projects Vault structural facts into `vault_inventory_current`
-(migration 501, #12262). Runs as a hook inside the `secrets_iam_trust_chain`
+(migration 501). Runs as a hook inside the `secrets_iam_trust_chain`
 handler.
 
 ## Flow

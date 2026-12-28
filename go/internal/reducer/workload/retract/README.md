@@ -1,6 +1,6 @@
 # retract
 
-Stale repository-edge retract for `workload_materialization`, added for #7285.
+Stale repository-edge retract for `workload_materialization`, added.
 
 ## Why it exists
 
@@ -23,7 +23,7 @@ removes its own stale edges.
 | `Executor`, `CountingExecutor`, `ErrUncounted` | `retract.go` | graph port and the optional delete-count capability |
 | `Run`, `Observe` | `observe.go` | the intent a retract ran for; metric and completion log |
 
-## Guard (NornicDB#296)
+## Guard (historical NornicDB zero-row DELETE guard)
 
 A zero-row relationship `DELETE` on NornicDB costs proportional to store size
 (`docs/internal/nornicdb/pitfalls.md`). In steady state nothing is
@@ -47,8 +47,7 @@ stale, so an unconditional retract would pay that cost on every run.
   then `Expand(All)` over `DEFINES` (17 db hits on a 12,403-file repository).
   The guarded delete seeks the target's unique index (`workload_id` /
   `endpoint_id`) and expands from that side (7 db hits).
-- Remove the guard with the other NornicDB#296 guards once the pin moves past
-  that fix.
+- Remove the guard once NornicDB compatibility is fully retired.
 
 ## Contract
 
@@ -70,7 +69,7 @@ stale, so an unconditional retract would pay that cost on every run.
   taken before the intent's entity-key filter. A keep-list is never built
   from an entity-filtered projection: an intent keyed to another repository
   would then delete what a sibling intent wrote, and the graph would depend on
-  intent order (#7304 fault-injection failure). A caller that cannot supply
+  intent order (fault-injection failure). A caller that cannot supply
   the scope set skips the retract with `ModeSkippedNoScopeTruth`.
 - It is idempotent. A retry deletes nothing new. The reducer queue's
   platform-graph conflict key serializes `workload_materialization` per scope,
@@ -110,5 +109,3 @@ fields:
 - `read_error` (the log is a warning when this is set, and also for
   `unguarded_no_reader` and `skipped_no_scope_truth`)
 - `duration_s`
-
-Evidence: (#7285).

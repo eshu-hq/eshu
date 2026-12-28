@@ -4,7 +4,7 @@
 
 This package recognizes Jira work-item facts for one scope generation and
 builds the reducer intent that asks `DomainWorkItemReadModel` to project them
-into the `work_items_current` Postgres read model (eshu-hq/eshu#12262). Before
+into the `work_items_current` Postgres read model. Before
 this builder no reducer domain ran for `work_item.*` facts, so a current-state
 work-item table could never fill automatically.
 

@@ -19,7 +19,7 @@ scripts/verify-contracttest.sh
 This command owns the YAML-to-Go contract code generation. It does not own the
 contract types (`CollectorContract`, `FactKindShape`) — those are defined in the parent
 `contract` package. It does not own the YAML spec — that is owned by Epic A
-(#3736) and governed by the collector contract spec process.
+ and governed by the collector contract spec process.
 
 ## Invariants
 - Generated output is committed to the repo.

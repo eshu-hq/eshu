@@ -8,7 +8,7 @@ and what happens when that read fails.
 It sits below both the reducer root and the domain-family packages for the same
 import-direction reason as `payloadcore` and `factdecode`: the root imports
 families to construct their handlers, so a family cannot import the root back,
-and every family loads facts (issue #6061, epic #6053).
+and every family loads facts.
 
 ## Ownership boundary
 

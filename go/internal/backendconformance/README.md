@@ -28,9 +28,8 @@ flowchart LR
 The default test path validates contracts without a live database. The live
 script opts into the same corpora against Neo4j. Read cases assert a minimum
 row count or, with `WantRows`, the exact rows; the exact-row cases pin the
-reducer's value-flow cloud sink statements (#6690), answer-truth aggregation
-and optional-match shapes (#6689), and semantic `:Module` write outcomes
-(#6965).
+reducer's value-flow cloud sink statements, answer-truth aggregation
+and optional-match shapes, and semantic `:Module` write outcomes
 
 The package keeps two contracts together:
 
@@ -47,7 +46,7 @@ projection parity: repository, directory, file, function, and
 `File-[:CONTAINS]->Function`. The live test runs the write corpus twice before
 readback to prove the relationship stays idempotent.
 
-## Semantic Module write path (issue #6965, phase 4)
+## Semantic Module write path (issue, phase 4)
 
 `WriteCorpusFor(BackendNeo4j)` appends the semantic `:Module` cases to
 `DefaultWriteCorpus`. `corpus_semantic_module.go` builds them by running the
@@ -56,6 +55,6 @@ so the live corpus runs the exact production statements. The reads in
 `DefaultReadCorpus` pin the expected outcomes: a Module row whose File is
 absent creates no Module; a present File yields one contained, uid-bearing
 Module; and a later canonical import upsert
-(`MERGE (m:Module {import_key})`, #8168) creates a uid-NULL node read back on
+(`MERGE (m:Module {import_key})`) creates a uid-NULL node read back on
 its `import_key`. `go/cmd/reducer` pins the mirrored writer choice to the
 reducer's own wiring.

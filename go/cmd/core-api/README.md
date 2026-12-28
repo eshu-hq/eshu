@@ -35,7 +35,7 @@ listen address):
   `ESHU_POSTGRES_DSN` via `runtime.OpenBoundedPostgres` (wraps the pgx
   connector with `boundederr.NewConnector` so driver errors recorded onto OTel
   spans and HTTP responses carry only fixed per-class strings while preserving
-  `errors.Is`/`errors.As`, #12064)
+  `errors.Is`/`errors.As`)
 - `ESHU_AUTH_SECRET_ENC_KEY(_FILE)` (DEK; required in `generated` bootstrap
   mode when no local identity exists and `ESHU_ADMIN_USERNAME`/`PASSWORD` are
   unset, and when `ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE` enables a provider
@@ -54,7 +54,6 @@ listen address):
   `ESHU_COMMIT_INSTANCE_ID` (all required when the listener is set), and
   optional `ESHU_COMMIT_GRANTS_PATH`. Serves
   `POST /workflow.v1/CommitClaimFacts` through the claim-plane fence
-  (issue #11064).
 
 ## Probes
 
@@ -64,7 +63,7 @@ listen address):
 - `/metrics` — Prometheus scrape endpoint when telemetry exposes one; all
   other paths on `--addr` return `404 Not Found`.
 
-## Rollback plan: commit listener (issue #11064)
+## Rollback plan: commit listener
 
 - To take the listener out of service, revert the IaC core pin to the
   last-known-good running pin through the normal pin PR and ArgoCD sync;

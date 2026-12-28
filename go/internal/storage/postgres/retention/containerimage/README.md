@@ -3,7 +3,7 @@
 Package `containerimageretention` garbage-collects unreferenced
 `container_image_identity_support_sets` rows and their child
 `container_image_identity_supports` rows in bounded, wait-free committed
-batches (#12152). The reducer generation retention runner calls it after the
+batches. The reducer generation retention runner calls it after the
 relationship retention sweep, outside the prune transaction, through the
 `ContainerImageSupportSweeper` port in `reducer/maintenance/retention`.
 
@@ -18,7 +18,7 @@ both at census time and again at write time inside every delete CTE:
 
 Both `active_set_id` and `last_set_id` are protected because activation resets
 `active_set_id` to `NULL` while preserving `last_set_id` for semantic-diff
-comparisons (#8284, #11920) and warning-held prior support loads. Migration 425
+comparisons and warning-held prior support loads. Migration 425
 adds `container_image_identity_scope_state_last_set_idx` alongside the existing
 `active_set_id` partial index so both anti-joins stay index-backed.
 

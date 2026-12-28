@@ -2,10 +2,10 @@
 
 ## Purpose
 
-Keeps the infra read model (#6793) equal to `content_entities` when
+Keeps the infra read model equal to `content_entities` when
 some content writer did not derive it: an older binary during a rolling
 upgrade, a manual SQL change, or a restore. Moved here from the flat
-`maintenance` package under #7648.
+`maintenance` package.
 
 ## Ownership boundary
 
@@ -23,7 +23,7 @@ root.
 - `Repo` — one repository's check outcome
 - `Reconciler` — storage port (`ReconcileInfraInventory`)
 - `MaintenanceGate`, `LoopInfraInventoryReconcile` — optional shared
-  maintgate admission (#12922); `Runner.Gate` nil means ungated, a paused
+  maintgate admission; `Runner.Gate` nil means ungated, a paused
   cycle skips without calling the reconciler, and pauses count on
   `eshu_dp_reducer_maintenance_gate_pauses_total{loop="infra_inventory_reconcile"}`
 
@@ -57,7 +57,7 @@ Never `internal/reducer`.
 - The fence gauges record every cycle, ready or not, so the reason
   unscoped reads stay on the graph is visible.
 - The unexported `contextDone` helper duplicates
-  `retention.contextDone`; the two shared one copy before the #7648
+  `retention.contextDone`; the two shared one copy before the
   split.
 
 ## Related docs

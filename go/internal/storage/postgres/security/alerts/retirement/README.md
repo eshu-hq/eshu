@@ -3,7 +3,7 @@
 ## Purpose
 
 `internal/storage/postgres/security/alerts/retirement` reads the
-security-alert scopes the coordinator's planner must retire (#9019, #9071).
+security-alert scopes the coordinator's planner must retire.
 When a target is removed, renamed, or split/merged across org shards, any
 unplanned scope keeps its last active generation, and every alert list, count,
 and inventory read joins `ingestion_scopes.active_generation_id`, so the
@@ -52,7 +52,7 @@ appear on the Postgres store metrics and spans.
   `scope_generations.freshness_hint = shard.RetirementFreshnessHint` ($4) or
   whose org read state has `repositories_total = 0`, so already-retired scopes
   are never re-enqueued. A generation without a read state (repository targets
-  or pre-#8943 rows) is still a candidate unless its freshness hint is the
+  or earlier rows) is still a candidate unless its freshness hint is the
   retirement marker.
 - An error is returned, never an empty list.
 - Never import the parent `postgres` package.

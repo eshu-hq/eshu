@@ -33,12 +33,12 @@ This package owns:
 - `CanonicalEntityID`, `CanonicalEntityIDWithMetadata`, `CanonicalDependencyEntityID` — stable entity hashes
 - `WriterConfig`, `LoadWriterConfig` — batch-width tunable
 - `ConfigArtifactDeriveConfig`, `LoadConfigArtifactDeriveConfig` — the
-  config-artifact derive timeout and kill switch (#8155)
+  config-artifact derive timeout and kill switch
 - `ConfigArtifactWalkerConfig`, `LoadConfigArtifactWalkerConfig` — the
-  config-artifact reducer walker's own switch and worker count (#8155
+  config-artifact reducer walker's own switch and worker count (
   PR3b-2; defaults enabled, 4 workers; below 1 worker fails startup)
 - `ConfigArtifactReadConfig`, `LoadConfigArtifactReadMode` — the
-  config-artifact read mode of the API (#8155 PR3c; default live; an unknown
+  config-artifact read mode of the API (PR3c; default live; an unknown
   value fails startup)
 - `MemoryWriter` — in-process test double
 
@@ -49,7 +49,7 @@ Those live in `internal/storage/postgres`. The one exception is the read-side
 ## Subpackages
 
 - `shape` — builds the `Materialization` the projector hands to `Writer`.
-- `artifacts` — the neutral config-artifact derivation (#7126). It holds the
+- `artifacts` — the neutral config-artifact derivation. It holds the
   per-repository function that lists, reads and parses one repository's stored
   files into config-path rows, the extractors (kustomize, Docker Compose, HCL,
   Ansible), the `prefilter` subpackage, and the one definition of each
@@ -102,9 +102,9 @@ Identity:
   "dependency"`, `package_manager` in `dependencyIdentityPackageManagers`,
   `lockfile` not true, `section` a non-empty string); otherwise returns
   `CanonicalEntityID` unchanged. The gate excludes lockfile-sourced rows on
-  purpose — see `CanonicalDependencyEntityID` below. As of #5507 the in-scope
-  package managers are `npm`, `composer` (#5357), `cargo`, `gradle`, `maven`,
-  `nuget`, `pypi`, `go` (gomod), `rubygems`, `pub`, `hex`, `sbt` (#8962), and
+  purpose — see `CanonicalDependencyEntityID` below. As the in-scope
+  package managers are `npm`, `composer`, `cargo`, `gradle`, `maven`,
+  `nuget`, `pypi`, `go` (gomod), `rubygems`, `pub`, `hex`, `sbt`, and
   the Ansible/Packer OS/archive managers `rpm`, `deb`, `apk`, `os`, `generic`;
   `swift` is
   deliberately excluded (see `dependency_identity.go`'s doc comment — its only
@@ -129,7 +129,7 @@ Identity:
   managers (`rpm`, `deb`, `apk`, `os`, `generic` keyed by `package_manager` and
   raw `value`).
   `CanonicalDependencyEntityID` itself is unaware of the
-  discriminator concept; its hash shape never changes, so the #5357
+  discriminator concept; its hash shape never changes, so the
   npm/composer ids already minted in production stay byte-identical.
 
 Config:
@@ -144,19 +144,18 @@ Config:
   error, so the binary fails at start. The timeout is checked even with the
   derive off. The ingester, the projector, and bootstrap-index call the loader
   from `NewConfigArtifactWriteDeriver` beside `LoadWriterConfig` (PR3b-2c-2,
-  #8155). The loader lives here, not in the storage `config/artifacts`
+  ). The loader lives here, not in the storage `config/artifacts`
   package, whose contract forbids environment lookups.
 - `ConfigArtifactWalkerConfig` / `LoadConfigArtifactWalkerConfig` — reads
   `ESHU_CONFIG_ARTIFACT_WALKER_ENABLED` (default `true`) and
   `ESHU_CONFIG_ARTIFACT_WALKER_WORKERS` (default `4`) once at reducer start.
   An unparsable flag, an unparsable count, or a count below 1 is an error, so
   the binary fails at start. The count is checked even with the walker off.
-  The reducer calls the loader from `configArtifactWalkerRunnerFor` (PR3b-2,
-  #8155).
+  The reducer calls the loader from `configArtifactWalkerRunnerFor` (PR3b-2).
 - `ConfigArtifactReadConfig` / `LoadConfigArtifactReadMode` — reads
   `ESHU_CONFIG_ARTIFACT_READ_MODE` (default `live`) once at API start. An
   unknown value is an error, so the binary fails at start. The API's shadow
-  wiring slice calls the loader (PR3c, #8155).
+  wiring slice calls the loader.
 
 ## Dependencies
 

@@ -31,7 +31,6 @@ Postgres query signal.
 through `db.Queryer`; the original constructor remains for write-capable
 callers. Its list and count methods do not need an execution port.
 
-
 `NewEshuSearchDocumentReader` supplies query-only access to active curated documents. The original store retains its write-capable vector-document methods for reducer callers.
 
 AWS runtime drift and replatforming-scope reads expose `NewAWSCloudRuntimeDriftFindingReader(db.Queryer)`; the legacy store constructor remains available.

@@ -18,27 +18,27 @@ packages against those keys rather than parsing scope ids.
 ## Scope ids and sources
 
 `SourceForScopeID` is the one parser from a vulnerability scope id to the
-`source` token stored in `vulnerability_source_states` (#9420). The grammar is
+`source` token stored in `vulnerability_source_states`. The grammar is
 core-owned: the workflow coordinator mints `vuln-intel://osv/<ecosystem>/...`,
 `vuln-intel://nvd/_window/<start>-<end>`,
-`vuln-intel://first_epss/_slot/<bucket>/<page>` (#13248, #13251),
+`vuln-intel://first_epss/_slot/<bucket>/<page>`,
 and configured targets use
 `vuln-intel://nvd/...`, `vuln-intel://cisa/kev`, `vuln-intel://first/epss`,
 `vuln-intel://ghsa/<reviewed|malware>`
 (GHSA admits reviewed and malware advisories only; `unreviewed` returns
 `ok=false`), the coordinator-minted per-window form
 `vuln-intel://ghsa/<reviewed|malware>/_window/<start_unix_us>-<end_unix_us>`
-(#10037; `ParseGHSAWindowScope` refuses everything outside that grammar,
+(`ParseGHSAWindowScope` refuses everything outside that grammar,
 and `GHSAStreamScopeID` maps a window back to its anchor for stream-keyed
 source state), and `vuln-intel://cve_list/cve` for
-explicit owned CVE IDs (CVE List v5, #9880; whole-corpus reads have no
+explicit owned CVE IDs (CVE List v5; whole-corpus reads have no
 scope). It returns `ok=false` for anything else,
 so a writer never invents a token. Tests in `coordinator/vulnerability` and
 `query/supply/chain/impact` pin it against the coordinator's format strings
 and the readiness reader's scope table. The coordinator test lists one row per
 derived scope shape and fails when a non-test file in `coordinator/vulnerability`
 has a `vuln-intel:` string literal whose authority has no row or cannot be read
-as a literal, so a new authority cannot ship unmapped (#10009). It does not
+as a literal, so a new authority cannot ship unmapped. It does not
 catch a new path shape under an authority that already has a row, or a scope
 minted outside that package: add the row by hand when you mint one.
 `DefaultFreshnessWindow` (14 days) is the shared fresh-versus-stale window for
@@ -49,11 +49,11 @@ the in-tree collector and the extension host recorder.
 The extension host and the coordinator read these shapes without a collector:
 
 - `ParseDerivedOSVSlotScope` and `IsDerivedOSVSlotScope` validate a pinned slot
-  scope, `vuln-intel://osv/<ecosystem>/_slot/<vslot>/<chunk>` (#9432). The
+  scope, `vuln-intel://osv/<ecosystem>/_slot/<vslot>/<chunk>`. The
   queries behind it ride the run's `requested_scope_set`, never the scope id.
 - `ParseEPSSFindingsSlotScope` and `IsEPSSFindingsSlotScope` validate a
   hash-bucketed findings-derived EPSS slot scope,
-  `vuln-intel://first_epss/_slot/<bucket>/<page>` (#13248, #13251), enforcing
+  `vuln-intel://first_epss/_slot/<bucket>/<page>`, enforcing
   canonical non-negative decimal ordinals with `0 <= bucket < 64` and
   `page >= 0` and no query or fragment. The CVE ids behind a slot scope ride
   `requested_scope_set`, never the scope id.
@@ -63,7 +63,7 @@ The extension host and the coordinator read these shapes without a collector:
   resolved names. An ecosystem `packageidentity` cannot normalize yields no keys,
   so the scope reads as unmatched rather than guessed.
 - `NVDWindowScopeID` and `ParseNVDWindowScope` mint and read
-  `vuln-intel://nvd/_window/<startMicros>-<endMicros>` (#9971). Same bounds mint
+  `vuln-intel://nvd/_window/<startMicros>-<endMicros>`. Same bounds mint
   the same id, and degenerate bounds mint `""`. `NormalizeNVDWindowTime` is UTC
   truncated to the millisecond, the form the coverage descriptor persists.
 
@@ -79,14 +79,12 @@ own.
 ## GHSA rolling activation
 
 Core admits a `ghsa` target only as a rolling anchor under
-`derive_ghsa_rolling_windows` and refuses it otherwise (#10516), so a static
+`derive_ghsa_rolling_windows` and refuses it otherwise, so a static
 GHSA claim is unreachable by configuration. The section is off by default:
 nothing plans a `ghsa` claim unless an operator configures a `ghsa` target
 with the section enabled. GHSA rolling is activatable for production truth
 via `derive_ghsa_rolling_windows` with a host-minted token since the S6
 1-hour tokened QA run went green (owner-accepted shortened soak; see amended activation criteria in the window-scope decision)
-([eshu-hq/eshu#10465](https://github.com/eshu-hq/eshu/issues/10465),
-[S6 record](https://github.com/eshu-hq/eshu/issues/10465#issuecomment-6788316515)).
 A production coordinator configuration must enable the section on any `ghsa`
 target.
 
@@ -107,12 +105,11 @@ target.
   path at v0.1.10; rolling window scopes resolve against the configured
   anchor). Core admits a `ghsa` target only as a rolling anchor under
   `derive_ghsa_rolling_windows` and refuses it otherwise
-  (`validateVulnerabilityGHSATarget`, #10516); a boundless anchor works
+  (`validateVulnerabilityGHSATarget`); a boundless anchor works
   end to end only where satellite >= 0.1.12 is pinned (the mirror
-  #83/#85 shipped in 0.1.12, live in the green S6 1-hour tokened QA run
-  under #10465 (owner-accepted shortened soak; see amended activation criteria in the window-scope decision)). GHSA rolling is activatable for production truth via
-  `derive_ghsa_rolling_windows` with a host-minted token on the 1-hour S6 evidence
-  ([S6 record](https://github.com/eshu-hq/eshu/issues/10465#issuecomment-6788316515)).
+  shipped in 0.1.12, live in the green S6 1-hour tokened QA run
+  with owner-accepted shortened soak; see amended activation criteria in the window-scope decision). GHSA rolling is activatable for production truth via
+  `derive_ghsa_rolling_windows` with a host-minted token on the 1-hour S6 evidence.
 
 ## GHSA and OSV copies of one advisory
 
@@ -139,7 +136,7 @@ CVE, and asserts one `AdvisorySources` row, both evidence fact ids, and a
 deterministic selection. A second case covers an OSV record whose `cve_id` differs
 from the GHSA record's, which forms two groups.
 
-## Evidence (#9959 ghsa key spelling)
+## Evidence (ghsa key spelling)
 
 | Document | Before ns/op | After ns/op | Before allocs | After allocs |
 | --- | --- | --- | --- | --- |

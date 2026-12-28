@@ -3,9 +3,9 @@
 `payloadusage` implements Contract System v1 §6 enforcement gate 2 — the
 payload-usage manifest
 ([design doc](../../../docs/internal/design/contract-system-v1.md#6-enforcement-gates),
-[issue #4573](https://github.com/eshu-hq/eshu/issues/4573)).
+issue).
 
-The schema-diff gate ([#4569](https://github.com/eshu-hq/eshu/issues/4569),
+The schema-diff gate (
 `go/cmd/factschema-diff`) catches a collector breaking the payload shape it
 emits. This package catches the **reverse** break: a graph/query/loader handler
 starting to require a payload field that no declared schema promises, so the
@@ -21,14 +21,14 @@ failure surfaces in core CI instead of an external collector's production run.
 | `wrapper.go` | `wrapperSeamFields`, `wrapperBoundIdentifiers` — detect local wrapper structs whose field is typed as a seam struct and bind their values, so a `wrapper.<seamField>.<StructField>` read is attributed to the right seam |
 | `rawpayload.go` | `CheckRawPayloadConvention` — ratchets direct raw payload reads on W2c/W2d loader, relationship, and replay surfaces behind an explicit shrinking exemption list |
 | `manifest.go` | `BuildManifest`, `CheckManifest`, `Violation` — joins the three derivations and compares used fields against a declared set |
-| `schema.go` | `LoadDeclaredFieldsFromSchemas` — reads `github.com/eshu-hq/eshu-sdk/factschema/schema/*.json` as the declared-field source of truth; `MergeRegistryPayloadSchemaFields` — additive hook for issue #4570's registry `payload_schema` refs |
+| `schema.go` | `LoadDeclaredFieldsFromSchemas` — reads `github.com/eshu-hq/eshu-sdk/factschema/schema/*.json` as the declared-field source of truth; `MergeRegistryPayloadSchemaFields` — additive hook for's registry `payload_schema` refs |
 | `load.go` | `Paths`, `ResolvePaths`, `Load`, `Gate`, `MarshalIndent` — the package's top-level entry points |
-| `globfiles.go` | `globFilesRecursive`, `decodeSeamFileNamePattern` — walks a directory tree for decode-seam files at any depth, skipping `testdata`, so a family that moves into a subpackage stays visible to the gate (#6055) |
+| `globfiles.go` | `globFilesRecursive`, `decodeSeamFileNamePattern` — walks a directory tree for decode-seam files at any depth, skipping `testdata`, so a family that moves into a subpackage stays visible to the gate |
 
 ## Derivation, not string literals
 
 The manifest is derived from the typed `factschema.Decode*` calls that landed
-in [#4640](https://github.com/eshu-hq/eshu/pull/4640) — never from a
+ — never from a
 hand-maintained list of field names. Concretely:
 
 1. `ParseDecodeSeams` parses every `factschema_decode*.go` file under the
@@ -86,7 +86,7 @@ The usage scan attributes three shapes:
    `func derive(posture awsv1.S3BucketPosture)` then `posture.Field`, however
    many call frames from the decode.
 3. **Wrapper field** — a decoded value stored in a wrapper struct whose field is
-   typed as the seam struct, read one hop deeper (`#4668`).
+   typed as the seam struct, read one hop deeper.
 
 The IAM handlers are the concrete wrapper case. `iamcan/iam_can_perform.go` stores a
 decoded `iamv1.Permission` in a wrapper and collects the wrappers into a slice:
@@ -136,9 +136,9 @@ loader, relationships, and replay surfaces. `Paths` fields default relative to
 `RepoRoot` through `ResolvePaths`, so most callers only need to supply the
 repository root.
 
-## Registry v2 (issue #4570) is additive, not required
+## Registry v2 is additive, not required
 
-Issue #4570 (registry v2) may add `payload_schema` refs to
+Issue (registry v2) may add `payload_schema` refs to
 `specs/fact-kind-registry.v1.yaml`, but it had not landed those refs as of
 this gate's initial implementation. This package's declared-field source of
 truth is the checked-in JSON Schemas

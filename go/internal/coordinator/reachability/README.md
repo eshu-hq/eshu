@@ -20,7 +20,7 @@ and telemetry. `go/internal/storage/postgres/gomodules` owns the read.
   decode the config block and its cadence.
 - `PlanRequest`, `Plan`, `RunID` plan one page and name its run.
 - `TriggerKind` on `PlanRequest`, `RequestTriggerKind`, `RunIDWithTrigger` carry
-  the out-of-rotation override (eshu-hq/eshu#10002): zero derives today's
+  the out-of-rotation override: zero derives today's
   bootstrap/schedule, explicit accepts only `operator_recovery`, and the
   scheduled call site passes its derived kind explicitly. See `doc.go`.
 - `SkipInvalidRepositoryID`, `SkipDuplicateRepository`, `SkipUnsupportedRemote`,
@@ -62,16 +62,16 @@ results, and none holds a repository id or URL:
   the same scope. The open-target guard holds it back only while the earlier item's
   run is not yet `complete` or `failed`. This is not handled: one terminal item sets
   the whole run `failed` while its siblings stay claimable, and the guard stops counting
-  them as open, so a later plan can add a second item for such a scope
-  (eshu-hq/eshu#10091). The commit-skew fence (eshu-hq/eshu#10055), eshu-hq/eshu#10054,
-  eshu-hq/eshu#10077 and #10091 are closed.
+  them as open, so a later plan can add a second item for such a scope.
+  The commit-skew fence,
+   and are closed.
 - The repository id and scope id are the only repository values in any identity.
   The clone URL lives only in `requested_scope_set`.
 - One unplannable repository skips with a reason. It never fails the page, or one
   bad row would stall that page's whole slot of the rotation.
 
 - The cadence belongs to the derive section. An activation's top-level
-  `scan_interval` (#12470) sizes only its host-scope bucket, which a derived-only
+  `scan_interval` sizes only its host-scope bucket, which a derived-only
   activation never plans; without the section's own interval the pages would
   bucket on the reconcile tick and rescan repositories almost continuously.
 
@@ -79,14 +79,14 @@ results, and none holds a repository id or URL:
   state. A stored remote keeps one form for a scope's life, so a non-zero value means
   identity normalization or the remote stamp changed. `ValidCloneURL` checks syntax
   only: a dead or revoked remote is planned and claimed, its claim fails, and the
-  evidence of its last commit stays active until the fence in eshu-hq/eshu#10055.
+  evidence of its last commit stays active until the fence in.
 - `StaleEvidence` retracts Go evidence when the repository left the commit it measured more
   than two rotation periods ago. One repository is visited once per `slot_count` x
   `scan_interval`, so a bound in intervals would retract healthy repositories on a large
   fleet. The age is measured from the repository's own history, so a quiet repository is
   never retracted by age.
 - A retraction changes which facts are active, not any finding. Passes read Go evidence across
-  scopes (eshu-hq/eshu#10095), so a holder keeps the retracted generation's verdict until it
+  scopes, so a holder keeps the retracted generation's verdict until it
   re-derives. The store reopens each holder in the same transaction, in one statement that also
   reads the supports readiness. See
   `docs/public/reference/standalone-vulnerability-scanner-boundary.md`.

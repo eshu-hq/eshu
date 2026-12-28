@@ -2,9 +2,7 @@
 
 ## Purpose
 
-`ifa` is the contract layer for the Ifá conformance platform
-([#4393](https://github.com/eshu-hq/eshu/issues/4393),
-[#4394](https://github.com/eshu-hq/eshu/issues/4394)). P0 defined an Odù as a
+`ifa` is the contract layer for the Ifá conformance platform. P0 defined an Odù as a
 scenario-level set of `facts.Envelope` inputs rendered through the existing
 replay canonicalizer. P1 adds the derived expectation and coverage layer on
 top: `Derive` computes, for every fact-kind-registry entry, its query-truth
@@ -12,7 +10,7 @@ binding, its payload-schema derivation, and its graph-evidence reach, purely
 from the registry, the B-12 snapshot, and the replay-coverage manifest —
 nothing hand-listed. `RunCoverage` then reconciles those derived surfaces
 against Ifá's own coverage manifest. `RoundTripTypedPayloads` adds P1's
-terminal proof (issue #4804): that the contract system's typed
+terminal proof: that the contract system's typed
 `sdk/go/factschema` structs, not only their JSON Schemas, are faithful for a
 full fact family, exercised end to end by `odu:demo-org-roundtrip`.
 
@@ -45,7 +43,7 @@ authoring; it does not build a second coverage framework.
   evidence-kind filter against the result.
 - `ValidateOduPayloads` - the payload axis: validate an Odù's facts against the
   fixturepack schema the registry names for their kind.
-- `RoundTripTypedPayloads` - the P1 terminal round-trip axis (issue #4804):
+- `RoundTripTypedPayloads` - the P1 terminal round-trip axis:
   decode every fact in an Odù through its kind's `factschema` `Decode*`
   function and re-encode it, asserting canonical-byte equality with the
   original payload, proving the typed struct neither drops nor reshapes a
@@ -83,7 +81,7 @@ authoring; it does not build a second coverage framework.
   A cassette-backed Odù proves the payload and stable-key contract, not
   production fact ids: a replay stamps `CassetteReplay` fact ids through
   `cassette.DeriveFactID`, while the real extension host stamps
-  `CollectorExtensionFact` ids. The claimed-drive slot #10729 needs (design
+  `CollectorExtensionFact` ids. The claimed-drive slot needs (design
   step 12) is where that gap closes.
 - `RepoDependencyBackfillProofOdu` - a lazy, uncataloged retained-shape Odù for
   relationship-backfill SQL and eight-worker storage proofs; it preserves the
@@ -94,7 +92,7 @@ authoring; it does not build a second coverage framework.
   shape.
 - `MutateCassette`, `MutationKind`, `MutateOptions`, `MutatedFact` (`mutate.go`)
   - the P3 failure-path-determinism fixture generator (ADR step 3a, issue
-    #4396): deterministically corrupts K facts of a cassette (selected by
+    ): deterministically corrupts K facts of a cassette (selected by
     ascending `StableFactKey`) to produce input that fails typed decode, never
     mutating the source cassette.
 - `DeadLetterRecord`, `SortDeadLetterRecords`, `DeadLetterSetsEqual`
@@ -104,8 +102,8 @@ authoring; it does not build a second coverage framework.
 - **Materialized-edge coverage** (`RegistryMaterializedEdges`,
   `MaterializedEdgeSurfacePrefix`, `MaterializedEdgeOduResolver`,
   `RunMaterializedEdgeCoverage`, `ExpectedEdge`, `LoadExpectedEdges`, and every
-  per-family vacuity guard, #5351) moved to the sibling package
-  `go/internal/ifa/materializededges` (#6053), to keep this package under the
+  per-family vacuity guard) moved to the sibling package
+  `go/internal/ifa/materializededges`, to keep this package under the
   repository's directory file-count gate. See that package's `README.md` and
   `doc.go` for the exhaustiveness-gate design, the waiver semantics, every
   family's vacuity guard (including the `handles_route`/`runs_in`/
@@ -116,7 +114,7 @@ authoring; it does not build a second coverage framework.
   gates, and every family's Odù catalog entry (still seeded from this
   package's own `catalog_seed.go` and `*_family_catalog.go` files, with the
   per-family `*_family_odu.go` fixtures in the `familyodu` subpackage since
-  the #6594 P1 split) are unaffected by the move.
+  the P1 split) are unaffected by the move.
 
 ## Dependencies
 
@@ -159,12 +157,12 @@ helper with no worker, queue, or deployed-service path.
 - Ifá's own coverage manifest carries bindings (which Odù proves which
   surface), never expected values; see `coverage_falsegreen_test.go` for the
   proof that a wrong-Odù or wrong-correlation binding cannot pass.
-- The `ifa-contract-layer` CI gate is CI-blocking as of P4 (#4397). `ifa
+- The `ifa-contract-layer` CI gate is CI-blocking as of P4. `ifa
   coverage` still defaults to a local advisory report and only hard-fails in
   `-blocking` mode (what `make prove` and CI run); coverage and proof-gate
   findings surface through its `goldengate.Report`.
 - `EvidenceSatisfies` checks a correlation's `evidence_kinds` half only, by
-  design (#4959 resolved). It does not check `required_edge_properties` /
+  design (resolved). It does not check `required_edge_properties` /
   `allowed_edge_property_values` (e.g. rc-29's `source_tool`): `source_tool` is
   stamped at materialization time from an edge's primary evidence kind, and
   which facts a resolver aggregates into one edge is undecidable from a fact
@@ -178,7 +176,7 @@ helper with no worker, queue, or deployed-service path.
   machine-readable fact-kind-to-dispatch surface (e.g. to warn "this Odù carries
   kind X but X never reaches the extractor") is deliberately deferred to a P2+
   consumer that
-  needs it (#4959); building it now would mean exporting the dispatch from
+  needs it; building it now would mean exporting the dispatch from
   `relationships` and paying its docs-lockstep gates for no in-repo reader.
 - `RoundTripTypedPayloads` only proves fact kinds registered in
   `gcpRoundTripByKind` (`roundtrip.go`); a fact kind absent from that table
@@ -195,7 +193,7 @@ helper with no worker, queue, or deployed-service path.
   the family's PURE extraction seam (e.g.
   `sqlrelationship.ExtractSQLRelationshipRows`) can still be a silent no-op
   against a real graph backend if a required
-  endpoint node's containment write never fires. Proven live (#5351,
+  endpoint node's containment write never fires. Proven live (
   `sql_relationship_odu.go`'s `sqlFamilySchemaFileFact`/
   `sqlFamilyGetUserFunctionEntity` doc comments) against a real
   Postgres+NornicDB stack: (1) every `content_entity` entity's graph-node
@@ -234,7 +232,7 @@ helper with no worker, queue, or deployed-service path.
 
 ## Layer 3 — load and saturation (P5)
 
-P5 ([#4579](https://github.com/eshu-hq/eshu/issues/4579)) adds the load
+P5 adds the load
 vocabulary without inventing a taxonomy. `ScaleSlot` (`slots.go`) adopts
 `specs/scale-lab-corpus.v1.yaml`'s corpus slots and binds each to an
 amplification fan-out and a `perfcontract` enforcement class — smoke and small
@@ -254,7 +252,7 @@ The runtime scenario runners live in sibling subpackages so this core package
 stays pure: `go/internal/ifa/throughput` drives an amplified slot through the P2
 concurrent driver and proves worker-count-invariant drain hermetically;
 `go/internal/ifa/saturation` drives more writes than a permit pool admits and is
-the permanent regression for the #3560 dead-letter-flood class (backpressure
+the permanent regression for the dead-letter-flood class (backpressure
 engages, work retries, nothing dead-letters, the queue drains to the B-12
 residual). Both are registered as the `ifa-load-saturation` CI gate.
 
@@ -271,7 +269,7 @@ proves in `specs/ifa-coverage-manifest.v1.yaml` only once green (C-1), and run
 Relocated from `scripts/verify-ifa-determinism.sh`, which was at its
 500-line cap and needs the room for the families still landing.
 
-Slice scope (#4396 slice 6, "the teeth"): the determinism gate also owns --teeth, the
+Slice scope (slice 6, "the teeth"): the determinism gate also owns --teeth, the
 acceptance clause's negative-path proof that the matrix actually catches "a
 deliberately non-idempotent write" instead of passing vacuously. --teeth
 builds every host binary with `-tags ifadeterminismteeth`, which links in

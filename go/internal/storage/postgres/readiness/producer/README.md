@@ -1,7 +1,7 @@
 # readiness/producer
 
 Postgres implementation of `servicecatalog.RuntimeProducerReadiness` for the
-#7816 service catalog runtime fence.
+ service catalog runtime fence.
 
 ## Why it exists
 
@@ -61,7 +61,7 @@ match, because the join pins `work.generation_id = scope.active_generation_id`.
 A repository id maps to the `git-repository-scope:<repo_id>` scope the git
 collector registers. A scope with no row is absent from the result.
 
-## The RUNS_ON intent half (#8169)
+## The RUNS_ON intent half
 
 `RunsOnIntentStatesQuery` counts each requested repository's pending
 `repo_dependency` intents in `shared_projection_intents` with
@@ -94,7 +94,7 @@ A3 statements on a shared host (load average 6 to 13): one scope mean latency
 to 1.599 ms against 1.556 to 1.587 ms. The added columns are heap columns of
 rows already fetched.
 
-## The impact producer probe (#8827)
+## The impact producer probe
 
 `ImpactStore` answers `securityalert.ImpactProducerReadiness` for the security
 alert reconciliation fence. `ImpactProducerStateQuery` is one aggregate with no
@@ -104,13 +104,13 @@ status counts and the newest in-flight last-workable time (the same four-term
 `GREATEST` as above, never `updated_at`). It reaches `fact_work_items` through
 `fact_work_items_scope_generation_idx` only; `TestReducerContentionGateSecurityAlertImpactProducerStatePlanUsesScopeGenerationIndex`
 is the guard on a 350,000-row backlog (execution 0.04 ms, planning 0.14 ms,
-one run on a shared host; see (#8827)).
+one run on a shared host; see).
 Unlike the repository fence it does not join `ingestion_scopes`: the
 reconciliation waits for the producer of its own generation, whether or not
 that generation is the scope's active one.
 
-The statement also counts `succeeded` rows and `dead_letter` or `failed` rows
-(#8956). `ImpactProducerState.Settled` (at least one row, none in flight, all
+The statement also counts `succeeded` rows and `dead_letter` or `failed` rows.
+`ImpactProducerState.Settled` (at least one row, none in flight, all
 succeeded) tells the handler that an unmatched decision at its cap is a genuine
 no-match; a superseded or other terminal row is in neither count and keeps the
 generation unsettled. The two `FILTER` terms add no plan change: on 351,201
@@ -118,7 +118,7 @@ rows the plan stays an `Aggregate` over an `Index Scan` on
 `fact_work_items_scope_generation_idx` with the same buffer count (4 for a
 one-row generation, 87 for a 1,201-row generation) before and after.
 
-## The attachment sibling probe (#11105)
+## The attachment sibling probe
 
 `ImpactStore.SBOMAttestationAttachmentState` answers
 `supplychaincore.SBOMAttachmentReadiness`: the supply_chain_impact handler asks
@@ -126,7 +126,7 @@ it, before its fencing token and every evidence load, whether its own scope
 generation's `sbom_attestation_attachment` work is still in flight. It runs
 `ImpactProducerStateQuery` with `$3` bound to `sbom_attestation_attachment`;
 the SQL is not copied, so the plan, the anchor, and the succeeded/failed counts
-are the #8827 ones. On a 350,000-row backlog with the attachment as one of 35
+are the ones. On a 350,000-row backlog with the attachment as one of 35
 domains the plan is an `Aggregate` over an `Index Scan` on
 `fact_work_items_scope_generation_idx` (execution 0.034-0.037 ms, 5 shared
 buffers, one run on a shared host);

@@ -25,7 +25,7 @@ calls and never the reverse.
   `ExtractTerraformStateRows` — the per-family extractors, callable on their
   own by the projection tests that assert one family's rows.
 - `DropOversizedIndexKeys` and `MaxIndexedKeyBytes` — the write-side bound
-  on indexed graph keys (#7058). `CanonicalNodeWriter.Write` calls it before
+  on indexed graph keys. `CanonicalNodeWriter.Write` calls it before
   building statements; it removes Module, entity, and Parameter rows whose
   indexed key is over 8000 UTF-8 bytes, plus the edge rows that reference them,
   and returns one `OversizedIndexKey` record per skipped node for the caller's
@@ -38,14 +38,14 @@ calls and never the reverse.
   non-structural payload key.
 - `extractImportsFromFiles` — folds every parser import entry for one
   (file, module) pair into one `IMPORTS` edge row. `imported_name` and `alias`
-  survive only when every entry agrees. The parser flags (#7344) fold by
+  survive only when every entry agrees. The parser flags fold by
   unanimity so the edge never claims more than every entry supports:
   `TypeOnly` when every entry is type-only; `Deferred` when every entry is
   deferred or type-only and the edge is not type-only (so an
   `if TYPE_CHECKING:` import beside a function-local import of the same module
   is deferred, not a load-time edge); `Inferred` when every entry is inferred.
   The writer stores all three as explicit booleans. An edge written before this
-  change has no flag property and readers must treat that as unknown (#7345).
+  change has no flag property and readers must treat that as unknown.
 - The row types (`FileRow`, `EntityRow`, `DirectoryRow`, `ImportRow`,
   `ModuleRow`, `TerraformStateResourceRow` with version-agnostic
   `ScopeLocatorHash`, `OwningBackendUID`, `ConfigMatchAmbiguous`, and

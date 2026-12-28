@@ -64,7 +64,7 @@ ripgrep 15.2.0 musl tar SHA-256
 `33e15bcf1624b25cdd2a55813a47a2f95dbe126268203e76aa6a585d1e7b149c`;
 yq 4.54.1 Linux amd64 SHA-256
 `8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f`.
-Minimum supported yq is 4.44.3 (#8397): the oldest release the gate scripts'
+Minimum supported yq is 4.44.3: the oldest release the gate scripts'
 `strenv(TAB)` rows are proven on (4.44.3/4.49.2/4.54.1). CI runs the pin above.
 The Docker CLI 29.1.3 static tar and Compose 2.40.3 plugin are also
 checksum-pinned for each architecture in the Dockerfile. Only the CLI binary
@@ -76,7 +76,7 @@ built from source with `GOTOOLCHAIN=local`, so one pin covers both
 architectures; the module zip hash is verified against
 the checksum database at install time and recorded in `downloads.tsv`.
 The image still bakes gosec v2.27.1 until it is repinned: security-scan.yml
-now installs v2.31.0, which loads packages by directory (#11241, #11243),
+now installs v2.31.0, which loads packages by directory,
 and the security-scan job does not use this image.
 
 | Download | Versioned source and license |

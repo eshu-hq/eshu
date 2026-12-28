@@ -5,7 +5,7 @@ joining Git, OCI registry, and runtime evidence, then projects the exact
 digest-addressed decisions into canonical BUILT_FROM and DERIVED_FROM graph
 edges.
 
-This package moved out of the flat `internal/reducer` root under issue #6061.
+This package moved out of the flat `internal/reducer` root.
 It is a domain family: it owns the `container_image_identity` reducer domain
 and the pipeline behind it, and nothing else in the reducer depends on its
 internals except through the root's compatibility aliases.
@@ -37,7 +37,7 @@ internals except through the root's compatibility aliases.
 | `ParseContainerImageRef` / `ParsedContainerImageRef` / `NormalizeContainerRepositoryKey` / `DigestFromImageRef` | reference parsing, also used by root-staying Kubernetes correlation and AWS running-image resolution |
 | `PostgresContainerImageIdentityWriter` / `PostgresContainerImageIdentitySupportWriter` | the two Postgres writer generations |
 | `ContainerImageIdentityTransaction` / `ContainerImageIdentityBeginner` / `ContainerImageIdentityClaimedExecer` / `ContainerImageIdentityCutoverLookup` / `ContainerImageIdentityLegacyCleanupLookup` / `ContainerImageIdentityActivationEpochLookup` / `ContainerImageIdentityHeldSupportLoader` | the writer's narrow storage ports |
-| `ContainerImageIdentitySupportPublishExecer` / `ContainerImageIdentitySupportPublishResult` | the two-statement transactional digest-v3 support publish port, which locks/upserts the support-set row before installing supports and reports the previous-`last_set_id` comparison (#8284, #12152) |
+| `ContainerImageIdentitySupportPublishExecer` / `ContainerImageIdentitySupportPublishResult` | the two-statement transactional digest-v3 support publish port, which locks/upserts the support-set row before installing supports and reports the previous-`last_set_id` comparison |
 | `ContainerImageIdentityPriorSupport` | one prior authoritative support row eligible for carry-forward |
 | `ContainerImageExistenceLookup` / `GraphContainerImageExistenceLookup` | the graph existence check the AWS materializer uses before counting an edge |
 | `ContainerImageProvenanceEdgeWriter` / `ContainerImageDerivedFromEdgeWriter` | the BUILT_FROM / DERIVED_FROM graph write ports |
@@ -91,7 +91,7 @@ instead of a family-specific one, and the reducer executions that run this
 handler stay covered by `eshu_dp_reducer_executions_total` and
 `eshu_dp_reducer_run_duration_seconds`.
 
-## Unchanged-replay completion suppression (#8284)
+## Unchanged-replay completion suppression
 
 Every succeeded identity ACK used to emit a coalesced
 `cross_scope_completion_events` row even when its support set was
@@ -124,7 +124,7 @@ filtered.
   redeclare a structurally identical interface locally, the way
   `GraphQueryRunner` and `activeRepositoryFactLoader` do here.
 - **A `_test.go` file's exports never cross a package boundary.** The root's
-  pre-#6061 pattern (`provenance_replay_export_test.go` exposing
+  earlier pattern (`provenance_replay_export_test.go` exposing
   package-private helpers to `reducer_test`) only works within one
   directory's own test binary. Cross-package test needs — the root's
   cross-family replay and provenance-edge-counter tests — are served by
@@ -142,7 +142,7 @@ filtered.
 - **`ParsedContainerImageRef.RepositoryKey` must match the OCI registry
   collector's own normalization**, or a digest observation never joins its
   Git/CI-sourced reference.
-- **An activation-epoch miss is classified, never failed blindly (#6502).**
+- **An activation-epoch miss is classified, never failed blindly.**
   The epoch join returns no row for a pending, superseded, or missing
   generation alike, and the store reports that miss as
   `contract.ErrContainerImageIdentityGenerationNotActive`. Handle routes it
@@ -175,7 +175,7 @@ test runs. Missing opt-in, identity mismatch, connection failure and a nonempty
 database fail before execution. Ordinary test runs perform no automatic schema
 bootstrap; their existing no-DSN skip behavior remains intact.
 
-## Dockerfile base-ref placeholder guard (#8810)
+## Dockerfile base-ref placeholder guard
 
 `dockerfileStageBaseRef` now also reports false when a stage's `base_tag`
 still holds a `$` placeholder, matching its existing check on `base_image`. The
@@ -203,7 +203,7 @@ placeholder tag is no longer joined into a literal image reference.
   `SourceRepositoryIDs`, `BuildProvenanceRepositoryIDs`, or
   `BaseImageForRepositoryIDs`, or (3) the triggering `oci-registry://` scope
   equals or slash-prefixes the decision's canonical OCI repository ID.
-- **Indexed scope-local `content_entity` loading (`container_image_identity_ci_loader.go`, #12993):**
+- **Indexed scope-local `content_entity` loading (`container_image_identity_ci_loader.go`):**
   For repository scopes (`ownerRepositoryID != ""`), when `FactLoader`
   implements `ListScopeContainerImageContentEntityFacts(ctx, scopeID, generationID)`,
   `ContainerImageIdentityHandler.Handle` loads scope-local `content_entity`

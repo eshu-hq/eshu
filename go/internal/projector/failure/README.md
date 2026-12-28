@@ -16,7 +16,7 @@ and runtime own those and call in here to classify what came back.
 
 - `FailureClass`, `RetryDisposition`, `FailureClassification`,
   `ClassifyFailure` — the classification vocabulary and the classifier.
-  `FailureClassAdmissionTimeout` (`admission_timeout`, #10502) names a
+  `FailureClassAdmissionTimeout` (`admission_timeout`) names a
   backpressure admission wait timeout that retried to the budget and gave
   up; `AdmissionTimeoutError` is the narrow contract producers implement so
   `ClassifyFailure` recognizes one without importing the producer.
@@ -28,12 +28,12 @@ and runtime own those and call in here to classify what came back.
 - `TriageFailure`, `TriageClass`, `ManualReviewTriageClasses`,
   `TriageDispositionConflicts` — terminal-failure triage.
 - `ReplayGenerationSupersededClass` — the one `failure_class` spelling the
-  recovery store and the admin replay handler share for the #7130 replay fence
+  recovery store and the admin replay handler share for the replay fence
   (metric label and 422 refusal body).
 - `RetryInjector`, `RetryOnceInjector`, `NewRetryOnceInjector` — the fault
   injection the Ifá gates drive.
 - `SourcePacedRelease`, `RetryAfterHint`, `ResumeBoundHint` — the cause a
-  claimed item is released with when its source is slowed (#10882/#11186): the
+  claimed item is released with when its source is slowed: the
   queue retries it without spending the projection or admission budget and never
   dead-letters it. `RetryAfterHint` is the earliest re-claim (the grant delay) and
   `ResumeBoundHint` the latest (the source's release age) the queue may schedule;
@@ -70,19 +70,19 @@ defect becomes an invisible retry loop.
 
 See `doc.go` for the full godoc contract.
 
-## Detail: dead-letter triage (relocated from the projector root, #6781)
+## Detail: dead-letter triage (relocated from the projector root)
 
 `failure/dead_letter_triage.go` turns a failed work item into an operator-facing triage
 class on the durable dead-letter row. `TriageFailure` reconciles two signals that
 previously disagreed: the canonical `IsRetryable()` / `Retryable()` retry
 authority (the live projector- and reducer-queue path) and the rich
-`ClassifyFailure` categorization that issue #3514 flagged as dead code with no
+`ClassifyFailure` categorization that flagged as dead code with no
 production caller. Retryable() stays the sole authority for whether an item is
 retried; `TriageClass` only records why it landed where it did, so the durable
 `failure_class` reads `retry_exhausted` / `input_invalid` /
 `dependency_unavailable` / `resource_exhausted` / `timeout` / `projection_bug`
 instead of the coarse `projection_failed` / `reducer_failed` fallback. A
-backpressure admission wait timeout (#10502) dead-letters under its own
+backpressure admission wait timeout dead-letters under its own
 `admission_timeout` durable class instead: the error self-classifies (the
 precedence the queue documents), while the triage detail keeps
 `triage=retry_exhausted` for the exhausted budget and now carries
@@ -90,11 +90,11 @@ precedence the queue documents), while the triage detail keeps
 without force like any other exhausted transient; only the `manual_review`
 classes (`projection_bug`, `resource_exhausted`) need `--force`.
 
-#3514 is resolved by wiring, not deletion: the live dead-letter path in
+ is resolved by wiring, not deletion: the live dead-letter path in
 `storage/postgres` (`projector_queue.go` `Fail`, `reducer_queue_helpers.go`
 `failIntent`) now calls `queuestore.DeadLetterTriageMetadata`, which runs `ClassifyFailure`
 through `TriageFailure`. `Retryable()` remains the single source of truth for the
-retry-vs-dead-letter decision; the requeue/backpressure fix from #3513 is
+retry-vs-dead-letter decision; the requeue/backpressure fix is
 unchanged because the retry branch is taken before triage classification runs.
 
 The triage class feeds the existing operator requeue path with no new surface:

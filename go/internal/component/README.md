@@ -85,11 +85,10 @@ The CLI in `go/cmd/eshu` calls this package for `eshu component inspect`,
 - `ActivationRuntimeFile` and `LoadActivationRuntimeFile` read an activation
   config file once for the coordinator, without exposing the file path in read
   errors: the `host` block, the optional top-level
-  `scan_interval` string (trimmed, uninterpreted; the coordinator validates it,
-  #12470), and the activation's `config` block, which `ConfigJSON` re-encodes as one JSON object the way the worker
+  `scan_interval` string (trimmed, uninterpreted; the coordinator validates it), and the activation's `config` block, which `ConfigJSON` re-encodes as one JSON object the way the worker
   decodes it (a YAML mapping into `map[string]any`). The block stays opaque
   here; a non-mapping block is an error only when `ConfigJSON` is called, so a
-  caller that reads `host` alone behaves as before (#9311).
+  caller that reads `host` alone behaves as before.
 - `Error`, `ErrorCode`, and `ErrorSummary` carry stable operator-facing error
   classes, including installed fact-kind ownership conflicts, without embedding
   private filesystem paths in their messages.
@@ -141,7 +140,7 @@ The CLI in `go/cmd/eshu` calls this package for `eshu component inspect`,
   versions must be disabled before their manifest content can change.
 - Readback derives manifest paths from the component home, ID, and version. It
   does not trust `manifest_path` values stored in `registry.json`.
-- Producer-grant decisions (#6726) are reported through the optional
+- Producer-grant decisions are reported through the optional
   `GrantObserver` (`Registry.WithGrantObserver`) at install, readback, and
   enable, and by `LoadInstalledManifestForActivation` (the loader a caller
   that is about to run the component uses; `LoadInstalledManifest` stays

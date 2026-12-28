@@ -18,7 +18,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   `actor_summary` session identity (`principal_id`, `role_session_name`,
   `user_name`) and `is_sample` onto `secfinding.Contribution` without
   fabricating `false` when unset. Invalid payloads (including undecodable
-  `aws_resource` facts, #12524) quarantine with `input_invalid` through
+  `aws_resource` facts) quarantine with `input_invalid` through
   `factdecode.PartitionDecodeFailures` and `factdecode.RecordQuarantinedFacts`
   without poisoning valid records; an unsupported schema major fails the work
   item. An `aws_warning` or `aws_service_attempt` whose `service_kind` names no
@@ -35,7 +35,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   for is absent and retracts with no active findings.
   The reducer reads no activation config. A custom slice such as
   `aws:<account>:<region>:security` covers what its own scope ID wrote plus what
-  the generation names (#12530). The graph source listing, the graph retraction,
+  the generation names. The graph source listing, the graph retraction,
   and the store prunes are all limited to that scope ID, so a sibling slice's
   records are never retracted, and a service removed from the slice's
   `allowed_services` retracts as this scope's stale data on its next pass that
@@ -48,7 +48,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   account resource, retracts no findings. A scope dedicated to a finding
   service retracts that service whenever the pass runs unless the generation
   has quarantined facts and no decoded security or control-plane evidence. The
-  finding store prune follows the graph retraction (#12543): a multi-service
+  finding store prune follows the graph retraction: a multi-service
   scope prunes the whole scope, and a dedicated scope sets
   `FindingGenerationWrite.PruneSourceServices` to the observed services plus
   the slice's own finding service (both `inspector2` and `inspector` on that
@@ -62,7 +62,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   `resource_type` is quarantined as `input_invalid`, and when valid sibling
   findings are present it cannot be attributed to Inspector2 specifically. When
   a generation has quarantined facts and no decoded security or control-plane
-  evidence (#12524) — decoded finding, posture, or Trusted Advisor facts,
+  evidence — decoded finding, posture, or Trusted Advisor facts,
   account metadata, a control-plane resource, or a covering warning — even if
   unrelated non-security facts or an inspector2 `posture-truncated` warning sit
   beside them, it does not count as empty, so finding retraction is skipped in
@@ -79,7 +79,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   undecodable or tombstoned warning covers nothing, and a finding-service
   warning for another account is quarantined with `input_invalid` and covers
   nothing. A live `trustedadvisor` warning covers Trusted Advisor checks the
-  same way (#12523), unless its error class is transient (`throttled` or
+  same way, unless its error class is transient (`throttled` or
   `network_timeout`, including a `ClaimBudgetExhausted` loader skip): a
   covering warning-only Trusted Advisor generation retracts prior checks and
   resources in the graph and both stores, checks present in the generation
@@ -89,16 +89,16 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   until a later pass answers; a truly empty `trustedadvisor` slice still
   retracts. A transient-only TA warning leaves `emptyGen` unchanged
   (matching `main`), and the projector schedules no intent for it. On
-  single-region sole-loader claims (`#12482`), `awscarry` carries prior TA
+  single-region sole-loader claims, `awscarry` carries prior TA
   facts under the carry age bound so those facts cover TA while carried;
   multi-region and unattributed claims still do not carry TA, so this
   transient-TA exclusion remains in place. A finding-service warning never covers
   checks, and on a dedicated scope only the `trustedadvisor` slice's warning
   counts for them.
-- **Service-Attempt Coverage (eshu-hq/eshu#12522)**: Live
+- **Service-Attempt Coverage**: Live
   `aws_service_attempt` facts act as additive positive coverage evidence without
-  disabling absent-service retraction (#12526/#12531) or changing whole-scope
-  vs dedicated-slice Postgres prune parity (#12543). Only `outcome == "succeeded"`
+  disabling absent-service retraction or changing whole-scope
+  vs dedicated-slice Postgres prune parity. Only `outcome == "succeeded"`
   for a finding service (`guardduty`, `securityhub`, or `inspector2`; legacy
   `inspector` maps to `inspector2`; `config` and `health` are not in the
   positive attempt set) matching the scope's account and slice adds that service
@@ -110,7 +110,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   Conflicting attempts (`succeeded` + `failed`/`degraded` for the same service)
   still schedule a pass through the `succeeded` envelope (the projector
   evaluates one envelope at a time), while the reducer cancels the conflict
-  fail-closed so it adds no coverage and causes no retraction. Existing #12520
+  fail-closed so it adds no coverage and causes no retraction. Existing
   covering warnings (`access_denied`, `not_subscribed`, etc.), control-plane
   resources, and finding/posture facts still apply their normal coverage rules
   when present in the same generation. Non-finding attempts
@@ -138,7 +138,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   not count; one with no readable `account_id` does. A dedicated scope for
   another service, and a multi-service pass that retracts no findings, never
   touch postures.
-- **Cut Posture Reads (eshu-hq/eshu#12540)**: An inspector2 `aws_warning`
+- **Cut Posture Reads**: An inspector2 `aws_warning`
   (`inspector` counts as inspector2) whose `attributes.effect` is
   `posture-truncated` covers no finding service, because
   the posture read emits no finding, so it changes no finding retraction: the
@@ -163,7 +163,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   `canonical_finding_uid` when matching a Security Hub finding without
   duplicating rows.
 - **Correlation Truth (No Placeholders) & Delegated-Admin Tenant Invariant
-  (eshu-hq/eshu#13074)**: On AWS-shaped scopes, `cloud_security_finding` facts
+  **: On AWS-shaped scopes, `cloud_security_finding` facts
   whose `account_id` differs from the scope's own account are admitted only
   when all three hold: the scope's account ID is listed in
   `Handler.DelegatedAdminAccounts` (default-deny when nil or empty, wired at
@@ -207,7 +207,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   member-scope grantees do not (accepted v1 semantics; a member without
   activation has no scope to grant), and an admin prune cannot reach
   member-scope rows.
-- **Exposure Projection (#12549)**: Posture rows are written with
+- **Exposure Projection**: Posture rows are written with
   `exposure_tier = ""`; the posture upsert never rewrites `exposure_tier` or
   `open_internet_ports` on conflict. When `Handler.PostureExposureProjector`
   is wired (the locally declared `PostureExposureProjector` interface, which
@@ -218,7 +218,7 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   each projection logs `cloud posture exposure projected` with
   `trigger=vulnerability_posture`, `account_id`, `region`, `candidates`,
   `classified`, and `updated`.
-- **Incident Correlation (#12857)**: when `Handler.IncidentCorrelation` is
+- **Incident Correlation**: when `Handler.IncidentCorrelation` is
   wired, the handler re-resolves `TRIGGERED_BY_FINDING` for the GuardDuty
   and Security Hub rows it just wrote, through the bridge projector in
   `reducer/incidentfinding`. A correlation error fails the work item.

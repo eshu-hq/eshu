@@ -11,7 +11,7 @@ uses to read readiness (`ReadinessLookup`, `ReadinessPrefetch`).
 It exists so a domain family can gate a write on graph-projection readiness
 **without importing the reducer root**. The root imports the families, so a
 family importing the root closes an import cycle. That cycle blocked the
-crossrepo family (issue #6061): `GraphProjectionPhaseKey`,
+crossrepo family: `GraphProjectionPhaseKey`,
 `GraphProjectionReadinessLookup`, and `GraphProjectionReadinessPrefetch` were
 defined only at the root, with no leaf home. A trial move of all five
 crossrepo-prefixed files (`cross_repo_resolution.go`,
@@ -36,12 +36,11 @@ those qualified, the five-file trial package built clean
 **Owns:** the `Keyspace` and `Phase` enums and their constants, the `PhaseKey`
 identity struct and its validation, the `ReadinessLookup` /
 `ReadinessPrefetch` function types a family uses to ask "has this slice
-reached that phase yet," and — since issue #6061's second pass — the publish
+reached that phase yet," and — since's second pass — the publish
 side: `PhaseState`/`PhasePublisher`/`IntentAnchor`/`StateForIntent`/
 `StateForIntentValue`/`PublishIntentGraphPhase` for readiness publication, and
 `EndpointPresenceRow`/`EndpointPresenceWriter`/`PublishEndpointPresence`/
 `EndpointPresenceLookup` for the uid-exact cross-scope presence primitive
-(issue #1380).
 
 `PublishIntentGraphPhase` and `PublishEndpointPresence` are this package's one
 exception to "plain data, constants, and pure builders": they perform the
@@ -53,7 +52,7 @@ a family with no shared consumer) because they were the last root-owned
 pieces blocking the ec2, s3, iam, and security_group families from splitting
 out of the reducer root without importing it.
 
-Since issue #6061's third pass, it also owns the repair SHAPE — `PhaseRepair`/
+Since's third pass, it also owns the repair SHAPE — `PhaseRepair`/
 `PhaseRepairQueue`/`PhaseRepairsFromStates`, plus `PublishIntentGraphPhaseWithRepair`/
 `PublishPhaseStatesWithRepair` (retry a failed publish by enqueueing onto a
 `PhaseRepairQueue`) — and the property-keyed presence-key derivations the
@@ -120,10 +119,10 @@ plus one alias per constant — and thin forwarder functions for
 — so every existing caller reaches these through the root unchanged.
 (The `GraphProjectionPhaseRepair`, `GraphProjectionPhaseRepairQueue`, and
 `GraphProjectionPhaseRepairsFromStates` spellings were retired with their
-last callers in #6626; callers name `gpphase`/`repair` directly.)
+last callers; callers name `gpphase`/`repair` directly.)
 `HandlesRouteEndpointPresenceKey` and `RunsInRepoWorkloadPresenceKey` have no
 root forwarder: their only root caller (the symbol→runtime presence gate)
-moved to `internal/reducer/intents/shared/worker` in issue #6061's H5, and
+moved to `internal/reducer/intents/shared/worker` in's H5, and
 worker calls both directly.
 
 ## Dependencies
@@ -170,7 +169,7 @@ that orphans every already-published readiness row under the old string.
 renaming one that a domain family or the phase-publish machinery still
 references is not — grep the full tree for the exact constant name before
 touching it; every call site spells the single `gpphase` name since
-#6626 bucket 9 retired the root aliases.
+ bucket 9 retired the root aliases.
 
 ## Related docs
 

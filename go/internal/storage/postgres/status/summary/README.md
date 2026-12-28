@@ -3,7 +3,7 @@
 ## Purpose
 
 This package stores and reads the reducer-owned status summary read model in
-`status_summary_snapshots` (#7009). The status routes' active-work statement
+`status_summary_snapshots`. The status routes' active-work statement
 reads tens of thousands of buffers on a deep backlog. The model replaces that
 read with one primary-key row lookup: a periodic writer runs the statement and
 stores the whole result as one row, and the status reader serves that row
@@ -100,7 +100,7 @@ storage parameters with a new `ALTER TABLE ... SET` migration.
   (`status.active_work.*` or `status.terraform_state.*`, from
   `Observation.SpanPrefix`), and the rate-limited fallback Warn (once per model
   and reason).
-- `ModelCoordinatorSnapshot`: the key of the workflow coordinator model (#8828),
+- `ModelCoordinatorSnapshot`: the key of the workflow coordinator model,
   encoded and decoded by `storage/postgres/workflow/snapshot`. It has its own
   `ModelReader` and `Flight`, so a status route can serve it while another model
   falls back. Its clock-relative durations are advanced by the caller after the
@@ -144,8 +144,8 @@ once a minute per reason.
 
 ## Rollout order
 
-Migration 160 belongs to PR #7645 (`160_activation_obligations.sql`). Merging
-this PR after #7645 is a coordination choice, not a runtime requirement: the
+Migration 160 belongs to (`160_activation_obligations.sql`). Merging
+this PR after is a coordination choice, not a runtime requirement: the
 migration tracker applies any unapplied file in path order and gaps are allowed.
 The real coupling is a textual conflict in `embed_invariant_test.go`,
 `migration_checksum_manifest_test.go`, and `schema_order_test.go`, so whichever

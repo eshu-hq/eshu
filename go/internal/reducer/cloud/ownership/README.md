@@ -3,7 +3,7 @@
 ## Purpose
 
 `reducer/cloud/ownership` implements `DomainCloudResourceOwnershipCorrelation`
-(`cloud_resource_ownership_correlation`, issue #12462). It bridges observed AWS
+(`cloud_resource_ownership_correlation`). It bridges observed AWS
 ECR repositories (`aws_ecr_repository`) and AWS Lambda functions
 (`aws_lambda_function`) to their owning Git `Repository` nodes using
 deterministic, tiered derived provenance edges (`:DERIVED_OWNED_BY`), mirroring
@@ -27,7 +27,7 @@ modified or weakened.
 | Lambda | 3 | `iac_resource_declaration_exact` | `0.75` |
 | Lambda | 4 | `gitops_workload_image_bridge` | `0.70` |
 
-Lambda Tier 2b (#12978) admits zip-packaged Lambdas from static GitHub Actions
+Lambda Tier 2b admits zip-packaged Lambdas from static GitHub Actions
 `aws lambda update-function-code` deploy targets
 (`ci.workflow_image_evidence` rows with `evidence_class =
 workflow_deploy_target`, loaded through `WorkflowDeployTargetLookup`). A row

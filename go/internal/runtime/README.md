@@ -62,7 +62,7 @@ flowchart TB
 When `WithRecoveryHandler` is passed, `RecoveryHandler.Mount` adds
 `/admin/replay`, `/admin/refinalize`, and
 `/admin/replay-collector-generations` to the same mux. `WithLegacyWorkloadRetirement`
-adds `POST /admin/retire-legacy-workloads` (#8795); only the reducer passes it. The
+adds `POST /admin/retire-legacy-workloads`; only the reducer passes it. The
 handler maps `legacyworkload.ErrInvalidRequest` to 422,
 `legacyworkload.ErrBackendUnvalidated` (any backend other than Neo4j, for dry
 runs and execute alike) to 501, `legacyworkload.ErrWriterUnavailable` (Neo4j,
@@ -116,7 +116,7 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
   `ConfigurePostgresPool`, and pings a Postgres pool whose connector is wrapped
   with `boundederr.NewConnector` (preserving the derive-aware writer connect
   hooks while bounding driver error text for OTel spans and HTTP responses,
-  #12064). Used by serving binaries such as `cmd/core-api` that never assert
+  ). Used by serving binaries such as `cmd/core-api` that never assert
   `*stdlib.Conn` for bulk `CopyFrom`; rejects a configured role contract before
   connecting
 - `OpenPostgresForWorkload` / `OpenPostgresForWorkloadWithSessionHooks` — bind a
@@ -149,7 +149,7 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
   Start/Stop lifecycle; `Addr()` returns the bound address after Start
 - `NewStatusAdminMux` and `NewStatusMetricsHandler` fail when the reader reports
   a startup error through `StartupError()` (`status.ReaderStartupError`), so a
-  runtime with an invalid reader setting fails at startup (#7009).
+  runtime with an invalid reader setting fails at startup.
 - `NewStatusAdminServer(cfg, reader, opts...)` — admin `HTTPServer` backed by
   the status reader; used by all long-running binaries
 - `NewStatusMetricsServer(cfg, reader, opts...)` — optional dedicated metrics
@@ -180,19 +180,19 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
   (POST), `/admin/refinalize` (POST), and
   `/admin/replay-collector-generations` (POST) on the admin mux; delegates to
   `recovery.Handler`; replaces the Python write-plane admin surface.
-  Request bodies use a closed field set (#11766): an unknown field answers
+  Request bodies use a closed field set: an unknown field answers
   400 naming the field and trailing data after the request object answers
   400, matching `querycontract.ReadJSON` through the local
   `decodeStrictJSONBody` (the runtime must not import the query plane).
   Failure answers: a bad request body is 400, and a body over the 64 KiB
-  decode cap (`maxRecoveryRequestBodyBytes`, #10203) is 413; a filter rejection keeps its
+  decode cap (`maxRecoveryRequestBodyBytes`) is 413; a filter rejection keeps its
   caller-actionable text with 422; a store failure answers the fixed message
   `replay failed` / `collector generation replay failed` / `refinalize failed`
   with 500 and never the store error text (SQL, hosts, and constraint names
   stay server-side on the request span and in the log); a caller that cancels
   its own request answers the same fixed message with 499, not a server fault;
   refinalize claim-fence contention answers `blocked/claim_fence_busy` with
-  409, matching `/api/v0/admin/refinalize` (#8394). Like the other admin
+  409, matching `/api/v0/admin/refinalize`. Like the other admin
   routes these endpoints have no authentication and must stay on the admin
   port, never on the public API port.
 
@@ -244,7 +244,7 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
   orphan reaper, which stays the backstop for the success-path race. Cancel
   re-sends SIGKILL to the group until it is empty (at most 20 x 5ms, on the
   context watcher goroutine) because a single killpg can miss a child being
-  forked at that instant (#7066). `WaitDelay` is intentionally unset: Go also
+  forked at that instant. `WaitDelay` is intentionally unset: Go also
   applies it after a zero exit and would turn a successful command into
   `exec.ErrWaitDelay`, which git callers treat as a failed clone
 
@@ -265,7 +265,7 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
 - `RequestState` — `idle`, `pending`, `running`, `completed`, `failed`
 - `ScanRequest` / `ReindexRequest` — lifecycle state structs
 - `ReindexIngesterRepository` — the only ingester name the reindex route
-  accepts. `RequestReindex` returns the stored fleet reindex watermark (#7620):
+  accepts. `RequestReindex` returns the stored fleet reindex watermark:
   git ingester shards force a full re-parse of every scope whose newest
   activated full predates it. Nothing claims or completes a reindex request; it
   is satisfied scope by scope.
@@ -287,11 +287,11 @@ at `/metrics` exposes hand-rolled Prometheus-style gauges derived from the
 
 - `eshu_runtime_info` — binary identity labels (service name, namespace, version)
 - `eshu_runtime_status_snapshot_available` — unlabelled availability for each composite `/metrics` scrape (1 on success, 0 on failure or timeout); failed status values are omitted while OTEL metrics remain available
-- `eshu_runtime_status_summary_stale` and `eshu_runtime_status_summary_age_seconds` — labeled `service_name` and `model_key`; rendered only while `ESHU_STATUS_SUMMARY_READ_ENABLED=true`. The scrape reads the stored active-work summary row and the stored `coordinator_snapshot` row (#8828; each gets its own `model_key` series, the coordinator one covering the `eshu_runtime_coordinator_*` gauges) and never the live statements (`metricsSnapshotSelection`): a stale, missing, or unservable row serves the newest row the process can decode (a stale row included, aged to the read), or the empty summary (age `NaN`), and sets stale to `1`
+- `eshu_runtime_status_summary_stale` and `eshu_runtime_status_summary_age_seconds` — labeled `service_name` and `model_key`; rendered only while `ESHU_STATUS_SUMMARY_READ_ENABLED=true`. The scrape reads the stored active-work summary row and the stored `coordinator_snapshot` row (each gets its own `model_key` series, the coordinator one covering the `eshu_runtime_coordinator_*` gauges) and never the live statements (`metricsSnapshotSelection`): a stale, missing, or unservable row serves the newest row the process can decode (a stale row included, aged to the read), or the empty summary (age `NaN`), and sets stale to `1`
 - `eshu_runtime_scope_active`, `eshu_runtime_scope_changed`, `eshu_runtime_scope_unchanged`
 - `eshu_runtime_refresh_skipped_total`
 - `eshu_runtime_refresh_skipped_by_reason_total{reason}` (closed
-  `telemetry.RefreshSkipReasons` set, #7978)
+  `telemetry.RefreshSkipReasons` set)
 - `eshu_runtime_retry_policy_max_attempts`, `eshu_runtime_retry_policy_retry_delay_seconds`
 - `eshu_runtime_health_state` — labeled `state` (healthy/progressing/degraded/stalled)
 - `eshu_runtime_queue_total`, `eshu_runtime_queue_outstanding`, and queue depth gauges
@@ -308,13 +308,12 @@ at `/metrics` exposes hand-rolled Prometheus-style gauges derived from the
   `eshu_runtime_coordinator_collector_terminal_failure_instances` is a gauge of
   registered instances with an unresolved, recent terminal fetch failure
   (inside 3 x `scan_interval`, 30 minute floor), by `collector_kind` and
-  bounded `failure_class` (#8803; at most 43 values, per collector kind and
+  bounded `failure_class` (at most 43 values, per collector kind and
   instance through `collector.BoundedFailureClassForInstance`, which reads
-  the kind-only form for an instance that is not extension-hosted, #8896,
-  #8951); every runtime exports the same value, so
+  the kind-only form for an instance that is not extension-hosted); every runtime exports the same value, so
   read it with `max by (collector_kind, failure_class)`. It counts only
   unacknowledged failures; `eshu_runtime_coordinator_collector_terminal_failure_acknowledged_instances`
-  counts instances with a failure an operator acknowledged (#8830), with the
+  counts instances with a failure an operator acknowledged, with the
   same labels and bounds; an instance with both kinds of failure counts in both
 
 When `WithPrometheusHandler` is set, `NewCompositeMetricsHandler` appends OTEL
@@ -349,7 +348,7 @@ Prometheus output after the hand-rolled gauges at the same `/metrics` endpoint.
 - `eshu_runtime_queue_oldest_outstanding_age_seconds` (age of the oldest
   outstanding item from `COALESCE(reopened_at, created_at)`; every
   terminal-to-outstanding transition, including dead-letter replays, the
-  poison sweep, and projector re-drives, restarts the age at the reopen, #9320)
+  poison sweep, and projector re-drives, restarts the age at the reopen)
   aging means workers
   cannot keep up with ingest rate; investigate worker count and graph backend
   latency before changing pool sizes.
@@ -390,14 +389,14 @@ Prometheus output after the hand-rolled gauges at the same `/metrics` endpoint.
   the store error text; a canceled request answers the same fixed message with
   499. The error is recorded on the request span and logged server-side
   through `writeRecoveryFailure`, which mirrors `status.WriteReadFailure` but
-  keeps the routes' JSON error envelope (#8394). A filter rejection keeps its
+  keeps the routes' JSON error envelope. A filter rejection keeps its
   caller-actionable text with 422, and refinalize claim-fence contention keeps
   its 409 `blocked/claim_fence_busy` verdict, matching `/api/v0/admin/refinalize`.
 
 - `/metrics` answers a failed status read with the fixed body
   `load runtime metrics failed` (500) and never the reader's error text; a
   canceled scrape answers 499. The error is recorded on the request span and
-  logged server-side through `status.WriteReadFailure` (#8287). The composite
+  logged server-side through `status.WriteReadFailure`. The composite
   handler already folds any non-200 status answer into
   `eshu_runtime_status_snapshot_available 0`, so Prometheus sees a 200 scrape.
 

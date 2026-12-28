@@ -33,7 +33,7 @@ identity) all need that same parsing. This package is one of
 - `PlanRequest` carries the collector instance, observation time, plan key,
   and an optional `TriggerKind`. Empty plans a schedule run (bootstrap for a
   bootstrap instance); `workflow.TriggerKindWebhook` plans the triggered run
-  the root AWS freshness component route admits (#12470); anything else is
+  the root AWS freshness component route admits; anything else is
   rejected. The run ID's third segment is the trigger kind.
 - `WorkPlanner` implements the root coordinator's `ComponentExtensionPlanner`
   interface.
@@ -72,7 +72,7 @@ claim status expose durable progress.
   normalized host claim, and runtime binding. The opaque
   `Config.ComponentConfig` block never enters it, and it is not part of the
   run or work-item identity, so adding keys to an activation's `config` block
-  does not change this planner's rows (#9311).
+  does not change this planner's rows.
 - This planner plans the host scope only. For `vulnerability_intelligence`,
   root's kind-scoped hook (`../../../component_extension_service.go`) plans the
   derived OSV scopes as a second run under its own `derived` run-id segment.

@@ -4,7 +4,7 @@
 
 Resolves canonical cloud asset identity across sources and writes one durable
 `reducer_cloud_asset_resolution` fact per reconciliation intent. This package
-moved out of the flat `internal/reducer` root under issue #6061.
+moved out of the flat `internal/reducer` root.
 
 ## Ownership boundary
 
@@ -74,4 +74,4 @@ already stands and recovery is a caller-driven intent retry, not a repair entry.
 - `go/internal/reducer/gpphase/README.md`
 - `go/internal/reducer/factwrite/README.md`
 - `docs/internal/design/4784-reducer-derived-fact-governance.md`
-- #4786
+-

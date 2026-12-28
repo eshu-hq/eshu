@@ -5,7 +5,7 @@
 This command checks concrete `ESHU_*` names and command-specific long flags in
 public documentation against Eshu's environment registry and the help tree from
 a built Eshu CLI. It is the offline implementation behind the blocking
-documentation reference gate added for #6023.
+documentation reference gate added.
 
 ## Ownership boundary
 
@@ -25,7 +25,7 @@ The package is a command and has no exported Go API. Its godoc contract is in
 Environment-variable truth comes from `internal/envregistry`. Flag truth for
 retained core commands comes from command-specific Cobra help produced by a
 real built `eshu` binary rather than a copied allowlist. User-facing commands
-retired to `eshu-hq/eshu-cli` (`#9671`, recorded in
+retired to `eshu-hq/eshu-cli` (recorded in
 `retiredSatelliteCLICommands` / `retiredSatelliteCLISubcommands`) are skipped
 when absent from the built core binary, while retained core commands and
 unknown commands remain strictly checked. Files under the configured
@@ -46,7 +46,7 @@ flags, dynamic flag names, and wildcard environment-variable prefixes.
 
 A segment is an Eshu command when its first word is `eshu` after a console
 prompt (`$` or `>`), any number of `NAME=value` environment assignments, and a
-bare `sudo` are stripped (#6230). The prefix is removed to *find* the command,
+bare `sudo` are stripped. The prefix is removed to *find* the command,
 not to rename it, so `ESHU_PPROF_ADDR=… eshu docs verify --stale` reports
 `--stale` against `eshu docs verify`. Two limits are deliberate:
 `sudo docker compose logs eshu` is a `docker` command and stays out of scope,
@@ -54,7 +54,7 @@ and only a bare `sudo` is stripped, so `sudo -u builder eshu …` keeps its
 option word and stays out of scope rather than being guessed at.
 
 A logical line may be a **simple list**, and each of its segments is checked
-against its own command (#6108):
+against its own command:
 
 ```text
 list    := segment ( SEP segment )*
@@ -69,7 +69,7 @@ makes a stale flag on a later segment fail instead of resolving by accident
 against an earlier one.
 
 The grammar is a deliberate under-approximation, and everything outside it keeps
-the pre-#6108 behaviour of skipping the whole logical line rather than guessing:
+the existing behaviour of skipping the whole logical line rather than guessing:
 `||`, a background `&`, `|&`, `;;`, an unquoted `(`, `)`, or backtick anywhere
 on the line, and an empty segment from a leading, trailing, or doubled
 separator. An unquoted subshell or command substitution excludes the line
@@ -108,7 +108,7 @@ Both are asserted, because a number in a summary nobody checks is decoration:
   reason. A shrink also fails, demanding a re-pin, so the population cannot
   creep back up under a stale number. The pinned line today is a backgrounded
   `ESHU_PPROF_ADDR=… eshu graph start ... 2>&1 &` in the profiling runbook.
-  Before #6230 an env-prefixed line like that one reached the skipped count
+  Before an env-prefixed line like that one reached the skipped count
   only when it also carried a shell-list operator; a prefixed line with no
   operator sat in neither population, unchecked and uncounted at once. That gap
   is closed: the prefix no longer decides whether a line is seen.
@@ -142,7 +142,7 @@ logical line. Documentation should use `eshu <command> --flag` when it needs
 complete command-local coverage.
 
 Known legacy misses live in `scripts/docs-cli-env-refs-baseline.txt`. The frozen
-`scripts/docs-cli-env-refs-ceiling.txt` records the initial #6023 debt set, so
+`scripts/docs-cli-env-refs-ceiling.txt` records the initial debt set, so
 adding the same unresolved reference to both a page and the mutable baseline
 still fails. An exact code-owned count and canonical membership digest pin the
 immutable ceiling at the original 772 references. Adding, removing, or replacing

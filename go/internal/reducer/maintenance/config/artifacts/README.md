@@ -3,7 +3,7 @@
 ## Purpose
 
 Runs the reducer walker that repairs and backfills the config-artifact read
-model (#7126, #8155). Each cycle derives the dirty join's repositories with
+model. Each cycle derives the dirty join's repositories with
 trigger `repair`, then derives one claimed walk page with trigger `backfill`,
 over K workers that partition by `repo_id`. When a claimed page reaches the
 end of the walk and nothing is dirty anymore, the cycle records the backfill
@@ -43,7 +43,7 @@ itself: those live in `internal/storage/postgres/config/artifacts`, and
 - `Assign` — splits a page over K workers by a stable FNV-1a hash of
   `repo_id`; a repeated id is assigned once
 - `MaintenanceGate`, `LoopConfigArtifactWalker` — optional shared maintgate
-  admission (#12922); `Runner.Gate` nil means ungated, a paused cycle
+  admission; `Runner.Gate` nil means ungated, a paused cycle
   lists nothing, and pauses count on
   `eshu_dp_reducer_maintenance_gate_pauses_total{loop="config_artifact_walker"}`
 
@@ -77,5 +77,5 @@ at INFO; routine cycles log at DEBUG.
 ## Related docs
 
 - `docs/internal/design/7126-ingest-time-config-artifacts.md`
-- #7126
+-
 - `docs/internal/observability/telemetry-coverage.md`

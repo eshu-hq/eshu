@@ -3,7 +3,7 @@
 ## Purpose
 
 `exposure` is the declarative half of Eshu's **code-to-cloud reachability taint**
-capability (epic [#2704](https://github.com/eshu-hq/eshu/issues/2704), Level 1).
+capability (epic, Level 1).
 It answers the differentiating question: *is untrusted input reaching a
 cloud-exposed or privileged sink?*
 
@@ -23,7 +23,7 @@ a **correlated cloud fact**: an IAM action a principal can perform, a secret a
 node can read, an endpoint reachable from `0.0.0.0/0`. Modeling the sink as a
 cloud fact is the capability competitors structurally cannot build.
 
-## Cloud sink catalog (#2724)
+## Cloud sink catalog
 
 The **cloud sink catalog** (`sink_catalog.go`): a closed set of `SinkKind` values,
 each recognized by a declared graph relationship + target node label (plus
@@ -37,8 +37,8 @@ optional target-property predicates), modeled on
 | `internet_exposed_endpoint` | `TO` → CidrBlock `{is_internet: true}`                       | high     | yes          |
 | `sql_table`                 | `QUERIES_TABLE` → SqlTable                                    | medium   | yes          |
 | `shell_exec`                | `EXECUTES_SHELL` → ShellCommand                              | critical | yes          |
-| `config_security_key`       | catalog-only #3191 fixture until a Function-anchored materializer exists | high | no |
-| `iac_misconfiguration`      | catalog-only #3191 fixture until Terraform/Helm misconfig evidence has a Function-anchored materializer | high | no |
+| `config_security_key` | catalog-only fixture until a Function-anchored materializer exists | high | no |
+| `iac_misconfiguration` | catalog-only fixture until Terraform/Helm misconfig evidence has a Function-anchored materializer | high | no |
 
 Every graph-backed spec cites the reducer/graph file that authors its edge, so
 the catalog stays auditable against the real materializers.
@@ -52,7 +52,7 @@ the materializer stores structural call-site metadata and omits command text,
 arguments, and environment values. The bounded tracer still reports
 `unresolved` when no declared sink edge is reachable rather than inventing a
 match. This is the package's core invariant: never fabricate a path.
-Config and IaC misconfiguration sinks are in the closed vocabulary as #3191
+Config and IaC misconfiguration sinks are in the closed vocabulary as
 fixtures, but they are deliberately non-graph-backed today. The value-flow
 fixpoint loader only reaches Function-anchored cloud-action permission sinks, so
 these entries must remain unmatched until a real materializer and loader path
@@ -60,9 +60,9 @@ can prove a finding rather than silently returning zero findings.
 
 `TestSinkCatalogProvenancePathsExist` fails when a cited `.go` file in any
 spec's `Provenance` does not exist, so reducer package moves surface here
-rather than leaving audit paths stale silently (#6547).
+rather than leaving audit paths stale silently.
 
-## Taint source catalog (#2725)
+## Taint source catalog
 
 The **taint-source catalog** (`source_catalog.go`) promotes the parser's existing
 dead-code root/handler detection (`dead_code_root_kinds` tokens) into a
@@ -95,9 +95,9 @@ over-claiming:
 - `internal` — not network-exposable (CLI, queue consumer).
 
 The package never walks the graph itself; the reachability boolean is supplied by
-the tracer (#2726). This keeps `exposure` a pure, graph-free leaf package.
+the tracer. This keeps `exposure` a pure, graph-free leaf package.
 
-## Exposure-path assembler (#2726)
+## Exposure-path assembler
 
 The **path tracer** (`path_trace.go`) is the pure assembly logic behind the
 `trace_exposure_path` tool (MCP + `/api/v0/impact/trace-exposure-path`). The query

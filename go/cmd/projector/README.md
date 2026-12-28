@@ -43,7 +43,7 @@ via `runtimecfg.OpenPostgres` and the canonical graph writer is opened via
 `openProjectorCanonicalWriter` — this creates a Neo4j session executor wrapped
 in `sourcecypher.RetryingExecutor` and `sourcecypher.InstrumentedExecutor`,
 bounded by `sourcecypher.TimeoutExecutor` using `ESHU_CANONICAL_WRITE_TIMEOUT`
-(default `300s` since #7471) so the standalone projector matches the retryable
+(default `300s` since) so the standalone projector matches the retryable
 graph-write contract used by bootstrap and ingester. The same timeout is sent
 as a server-side Bolt transaction limit as well as a client deadline. The
 function returns a `sourcecypher.CanonicalNodeWriter`. `buildProjectorService`
@@ -119,7 +119,7 @@ package's telemetry section.
   can hit Neo4j transaction size limits.
 - `ESHU_CANONICAL_WRITE_TIMEOUT` bounds canonical graph writes in the
   standalone projector on both the client and server transaction. Empty or
-  invalid values use the built-in default (`300s` since #7471); only an
+  invalid values use the built-in default (`300s` since); only an
   explicit non-positive duration leaves Neo4j transactions unbounded.
   Retryable MERGE unique conflicts are handled before a queue failure is
   recorded; persistent failures still surface through projector queue metadata.
@@ -154,7 +154,7 @@ package's telemetry section.
   `cmd/ingester` does. `ProjectorQueue.Fail` schedules retries with exponential
   backoff plus jitter, not a fixed delay, so many work items failing at the
   same instant do not reconverge on one `visible_at` and self-reinforce into a
-  retry storm (#4450); `eshu_dp_projector_retry_surge_total` tracks the
+  retry storm; `eshu_dp_projector_retry_surge_total` tracks the
   scheduled-retry rate by `failure_class`.
 
 ## Gotchas / invariants

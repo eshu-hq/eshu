@@ -1,12 +1,12 @@
 # replay/costcounting
 
-Deterministic **cost-counting** assertions for the replay framework (epic
-#4102, issue #4125, R-16). It asserts the *operation counts* a replayed
+Deterministic **cost-counting** assertions for the replay framework (epic,
+R-16). It asserts the *operation counts* a replayed
 scenario produces — not wall-clock — against a committed per-scenario budget,
 so an algorithmic regression (N+1 writes, quadratic fan-out) fails the gate on
 every PR, credential-free.
 
-## Scenarios (C-14, issue #4367)
+## Scenarios (C-14)
 
 One scenario per distinct `reducer_domain`
 (`specs/fact-kind-registry.v1.yaml`), each driving that domain's production
@@ -23,7 +23,7 @@ graph writer:
 | `rds_posture_materialization` | `rds_posture_cost_test.go` | `storage/cypher.RDSPostureNodeWriter` | `eshu_dp_neo4j_batches_executed_total` |
 | `s3_external_principal_grant_materialization` | `s3_external_principal_grant_cost_test.go` | `storage/cypher.S3ExternalPrincipalGrantWriter` | `eshu_dp_neo4j_batches_executed_total` |
 | `s3_internet_exposure_materialization` | `s3_internet_exposure_cost_test.go` | `storage/cypher.S3InternetExposureNodeWriter` | `eshu_dp_neo4j_batches_executed_total` |
-| `secrets_iam_trust_chain` | `secrets_iam_graph_cost_test.go` | `storage/cypher.SecretsIAMGraphWriter` (writer-level only, ADR #1314 governance-gated) | `eshu_dp_neo4j_batches_executed_total` |
+| `secrets_iam_trust_chain` | `secrets_iam_graph_cost_test.go` | `storage/cypher.SecretsIAMGraphWriter` (writer-level only, ADR governance-gated) | `eshu_dp_neo4j_batches_executed_total` |
 | `azure_resource_materialization` | `azure_resource_materialization_cost_test.go` | `graphowner.CloudResourceGatedWriter` (shared `cypher.CloudResourceNodeWriter`) | `eshu_dp_neo4j_batches_executed_total` |
 | `gcp_resource_materialization` | `gcp_resource_materialization_cost_test.go` | `graphowner.CloudResourceGatedWriter` (shared `cypher.CloudResourceNodeWriter`) | `eshu_dp_neo4j_batches_executed_total` |
 | `kubernetes_correlation` | `kubernetes_workload_node_cost_test.go` | `graphowner.KubernetesWorkloadGatedWriter` | `eshu_dp_neo4j_batches_executed_total` |
@@ -48,7 +48,7 @@ known per-row write amplification; the follow-on migration to the batched
 `reducerBatchInsertFacts` insert path (which will let their budgets ratchet to 1
 with a standard N+1 control) is tracked as a separate issue.
 `projection:config_state_drift` was exempted in
-`specs/replay-depth-requirements.v1.yaml` until issue #6416; the exemption is
+`specs/replay-depth-requirements.v1.yaml` until; the exemption is
 removed now that this scenario bounds the domain's Postgres write path
 (one durable fact per admitted finding plus the generation-authoritative
 retire). `CanonicalWrite` stays false because that field means a canonical

@@ -1,6 +1,6 @@
 # internal/storage/postgres/gcp/iam/readmodel
 
-Writer for `gcp_iam_bindings_current` (migration 502, #12262): the current
+Writer for `gcp_iam_bindings_current` (migration 502): the current
 GCP IAM policy bindings of one GCP collector scope.
 
 ## Rows and keys
@@ -25,7 +25,7 @@ member count either, because the collector truncates large member lists.
   advisory lock on `(gcp_iam_bindings_current, scope)`, superseded-generation
   skip, batched fenced upserts, fenced tombstone deletes, then the snapshot
   prune when `Write.Snapshot` is set.
-- Fence: the #12769 generation-aware rule (see
+- Fence: the generation-aware rule (see
   [`fenced`](../../../fenced/README.md)); each binding binds its own fact's
   generation.
 - Prune: only for a complete snapshot. The reducer leaves `Snapshot` nil when

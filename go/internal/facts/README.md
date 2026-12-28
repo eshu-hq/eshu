@@ -71,11 +71,11 @@ consume these types as their input or storage shape.
 - `RepositoryCatalogOmittedPayloadKeys()` and `ProjectRepositoryCatalogPayload`
   — the repository payload keys (`imports_map`, `git_refs`, and the two delta
   path arrays) the cross-scope repository catalog read leaves out, and the
-  in-memory twin of that SQL projection for fakes and differentials (#9567).
+  in-memory twin of that SQL projection for fakes and differentials.
 - `StableID(factType, identity)` — deterministic SHA-256 hex ID derived from
   `factType` and the normalized `identity` map; used to assign a stable fact
   key that survives re-ingestion of the same source record. The
-  implementation moved to `internal/facts/encode` (issue #6776) so a nested
+  implementation moved to `internal/facts/encode` so a nested
   family can derive its own ids without importing this package; `StableID`
   forwards to it and the ids are byte-identical, pinned by
   `encode.TestStableIDPinsDerivationBytes`.
@@ -90,7 +90,7 @@ consume these types as their input or storage shape.
   `supply_chain`, `operations`, `reducer_derived`),
   `ErrUnknownFactDomainFamily`, `DomainFamilyForFactKind(kind)`, and
   `AllFactKindDomainFamilies()` — the fail-closed, immutable partition-family
-  contract for `fact_records` (#11944). Maps 100% of `FactKindRegistry()`,
+  contract for `fact_records`. Maps 100% of `FactKindRegistry()`,
   extracted `collector-aws-cloud.*` satellite kinds, and documented legacy
   kinds with zero default fallback; blank and unknown kinds return
   `ErrUnknownFactDomainFamily`. The Go trim is ASCII-only (`strings.Trim`
@@ -119,7 +119,7 @@ consume these types as their input or storage shape.
   mentions, non-authoritative claim candidates, owner references, ACL
   summaries, and evidence references. These now live in
   [`internal/facts/docs`](docs/README.md) as `docs.SourcePayload` and
-  friends; the transitional `compat_docs.go` surface was retired in #6950
+  friends; the transitional `compat_docs.go` surface was retired
   batch 3 once the last caller moved.
 - Semantic evidence payloads — provenance-rich documentation observations and
   code hints emitted by optional semantic extraction. These facts carry source,
@@ -149,7 +149,7 @@ consume these types as their input or storage shape.
 
 The fact-kind contract source of truth is the typed
 `contract.Declare(contract.Family{...})` declaration beside each family's
-fact definitions (issue #6629), plus `contract.Bind` declarations beside
+fact definitions, plus `contract.Bind` declarations beside
 reducer implementations. `go/cmd/fact-kind-registry` discovers them
 statically and emits `specs/fact-kind-registry.v1.yaml`, the
 `specs/fact-kind-registry-contracts.d/` shards and catalog pages,
@@ -161,7 +161,7 @@ godoc contract.
 
 ## Nested fact families
 
-Issue #6776 nested four family groups into their own packages so this
+Issue nested four family groups into their own packages so this
 directory drops back under the 40-non-test-`.go`-file cap the `dirgate`
 linter enforces (45 before, 27 after). Each nested package owns its family's
 contract, including its private-data boundary; read its `doc.go` and
@@ -174,7 +174,7 @@ contract, including its private-data boundary; read its `doc.go` and
 | [`docs/`](docs/README.md) | The documentation fact family: sources, documents, sections, links, entity mentions, claim candidates, findings, evidence packets, and the bounded source-ACL vocabulary |
 | [`supply/chain/`](supply/chain/README.md) | OCI registry, language package registry, SBOM and attestation, vulnerability intelligence, and vulnerability suppression evidence |
 | [`encode/`](encode/README.md) | Shared payload substrate: `StableID` and the pointer/JSON-shape helpers a family's encoders use |
-| [`contract/`](contract/README.md) | Dependency-neutral fact-family contract model: the `Family`/`Kind`/`Producer`/`Binding` declarations the registry generator discovers statically (issue #6629) |
+| [`contract/`](contract/README.md) | Dependency-neutral fact-family contract model: the `Family`/`Kind`/`Producer`/`Binding` declarations the registry generator discovers statically |
 | [`identity/`](identity/README.md) | The secrets/IAM posture fact family: IAM principals, trust and permission policy statements, Vault and Kubernetes identity evidence, and coverage warnings |
 | [`incident/`](incident/README.md) | The incident family: incident-context and incident-routing (PagerDuty/alert-route) source evidence |
 | [`semantic/`](semantic/README.md) | Semantic evidence: LLM-assisted documentation observations and code hints |
@@ -188,10 +188,10 @@ Those moves kept a transitional compatibility surface in this package
 (`compat_cloud.go`, `compat_supply_chain.go`, `compat_code.go`,
 `compat_cloud_posture.go`, `compat_docs.go`): every entry was an alias or
 a thin forwarder, so a caller that spelled a moved name `facts.X` got the
-same type and the same value it did before. Issue #6950 moved every
+same type and the same value it did before. moved every
 caller onto the nested packages and deleted each emptied entry, so no
 compat surface remains — every caller spells moved names `cloud.X`,
-`docs.X`, and so on directly. Issue #6951 nested the `incident_*.go`
+`docs.X`, and so on directly. nested the `incident_*.go`
 group into `incident/`, the semantic group into `semantic/`, and the
 `secrets_iam.go` group into a flat `identity/` package. Nesting
 `security_alert.go` and the remaining single-file families is still
@@ -200,9 +200,9 @@ open; the cap is already satisfied without them.
 ## Dependencies
 
 - `internal/facts/cloud`, `internal/facts/code`, `internal/facts/docs`,
-  `internal/facts/supply/chain` — the nested fact families (issue #6776).
+  `internal/facts/supply/chain` — the nested fact families.
 - `internal/facts/identity`, `internal/facts/incident`,
-  `internal/facts/semantic` — the nested fact families (issue #6951).
+  `internal/facts/semantic` — the nested fact families.
   This package imports them to build `schemaVersionFamilies`, so the
   dependency runs root → family and never the other way.
 - `internal/facts/encode` — `StableID` and the payload pointer/JSON-shape
@@ -221,7 +221,7 @@ and processing lives in `internal/projector` and `internal/storage/postgres`.
 
 - `OverlayDeltaBase` drops a base row under a delta's touched path only for
   the file-attributable kinds (`deltaUnionFileKinds`): file, content,
-  content_entity, parsed_file_data, and, since #8780, the thirteen
+  content_entity, parsed_file_data, and the thirteen
   observability kinds the git collector emits per file. Those key on the
   generation id, so stable-key overlay alone kept a changed file's base rows
   beside the delta's. A new per-file kind with a generation-scoped key must

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Answers the value-flow refresh emit gate (issue #6785): which repos own at
+Answers the value-flow refresh emit gate: which repos own at
 least one Function calling a cloud action, constrained by producer-written
 keys (repo ids, workload ids, or principal uids). A producer run whose rows
 touch no cloud-calling repo can never grow a cloud sink, so its ACK emits no

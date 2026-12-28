@@ -3,8 +3,7 @@
 ## Purpose
 
 Drains the exact graph-projection-phase repair queue and republishes missing
-readiness rows when their bounded generation is still authoritative (issue
-#6061). Phase publications and the graph writes they follow are not atomic;
+readiness rows when their bounded generation is still authoritative. Phase publications and the graph writes they follow are not atomic;
 when a write commits but its readiness publication fails, the row lands here
 for retry instead of leaving the graph write's readiness signal permanently
 missing.
@@ -31,7 +30,7 @@ instead, alongside the rest of that package's readiness vocabulary.
 
 `cmd/reducer`'s construction (`main_helpers.go`, `config_projection.go`) and
 `internal/reducer/service.go`'s field name the `repair` leaf directly
-(`Repairer`, `Config`): #6626 retired the `GraphProjectionPhaseRepairer` /
+(`Repairer`, `Config`): retired the `GraphProjectionPhaseRepairer` /
 `GraphProjectionPhaseRepairerConfig` root aliases once those last callers
 moved.
 

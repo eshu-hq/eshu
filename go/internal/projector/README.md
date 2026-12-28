@@ -53,9 +53,9 @@ flowchart TB
 `Service.Run` starts one or more worker goroutines (sequential when `Workers`
 ≤ 1, concurrent otherwise). Each worker calls `ProjectorWorkSource.Claim` to
 pull one `ScopeGenerationWork` from the Postgres projector queue. Empty polls
-back off from `PollInterval` (1 s) to a 5 s cap and reset on work (#10869), unless a worker claimed within 5 s: then all poll at the base interval (#11186).
-When `WorkWake` push-wake is set, idle fallback-poll probing is deduplicated
-(#11941): at most one idle worker holds the 2s–5s safety-net timer and records
+back off from `PollInterval` (1 s) to a 5 s cap and reset on work, unless a worker claimed within 5 s: then all poll at the base interval.
+When `WorkWake` push-wake is set, idle fallback-poll probing is deduplicated:
+at most one idle worker holds the 2s–5s safety-net timer and records
 `eshu_dp_work_wake_fallback_polls_total`, while the rest park until a prober
 handoff, a push-wake, or shutdown. A fallback-prober claim wakes every idle
 sibling at once so a burst after a dropped NOTIFY runs concurrently.
@@ -79,7 +79,7 @@ high-cardinality repositories running at once.
 
 - `Service` — poll-and-dispatch loop; wire `ProjectorWorkSource`, `FactStore`,
   `ProjectionRunner`, `ProjectorWorkSink`, and optionally `ProjectorWorkHeartbeater`,
-  `SourcePacer`, `AdmissionPrechecker` (#11435 pre-load fail-fast admission gate),
+  `SourcePacer`, `AdmissionPrechecker` (pre-load fail-fast admission gate),
   and `FactCounter` before calling `Service.Run`
 - `Runtime` — implements `ProjectionRunner`; takes a `CanonicalWriter`,
   `content.Writer`, `ReducerIntentWriter`, `PhasePublisher`, and `RepairQueue`
@@ -95,7 +95,7 @@ high-cardinality repositories running at once.
   `DeltaProjection`, `DeltaFilePaths`, and `DeltaDeletedFilePaths`
 - `ScopeGenerationWork` (`work.go`) — one claimed queue item; carries
   `scope.IngestionScope`, `scope.ScopeGeneration`, and the claim fence:
-  `WorkItemID` and `AttemptCount` (#11185). Every projector worker in a
+  `WorkItemID` and `AttemptCount`. Every projector worker in a
   process shares one lease owner, so Heartbeat, Ack, Fail and the write marker
   match the claimed row by id and attempt. A writer never lowers
   `AttemptCount`; a replay or re-open grants a new retry budget through
@@ -158,7 +158,7 @@ lineage, serial, provider, tag hash, and correlation-anchor evidence kept as
 properties. `TerraformResource` also carries a bounded, redaction-safe,
 allowlisted subset of the resource's classified attributes as prefixed
 scalar properties (`tf_attr_instance_type`, `tf_attr_ami`, ...) — see
-`internal/storage/cypher/canonical/terraform/attribute_promotion.go` (#5441). OCI
+`internal/storage/cypher/canonical/terraform/attribute_promotion.go`. OCI
 registry facts are projected as digest-addressed image
 manifest/index/descriptor rows; tag facts remain weak mutable observations and
 do not define image identity. The projector never calls a Neo4j driver
@@ -198,8 +198,8 @@ Workload endpoints are still exact `MATCH` anchors in the graph writer; missing
 or unmaterialized workload instances leave the row unwritten rather than
 fabricating a relationship. The projector never writes those service/cloud
 relationships itself; see [workload-cloud-relationship architecture](workload/cloud/README.md).
-Provider-neutral multi-cloud runtime drift follows a related but distinct rule
-(issue #5759). When a generation contains one or more `gcp_cloud_resource` or
+Provider-neutral multi-cloud runtime drift follows a related but distinct rule.
+When a generation contains one or more `gcp_cloud_resource` or
 `azure_cloud_resource` facts, `multidrift.BuildReducerIntent` ([architecture](cloud/runtime/drift/multi/README.md)) emits
 one `multi_cloud_runtime_drift` reducer intent for the scope/generation so the
 reducer can run the bounded `cloud_resource_uid` join shared with the AWS drift
@@ -215,7 +215,7 @@ one or more `gcp_cloud_resource` facts,
 `gcp_resource_materialization` reducer intent for the scope/generation, keyed to
 `gcp_resource_materialization:<scope>` so the reducer materializes GCP
 `CloudResource` graph nodes and publishes the canonical-nodes phase the GCP
-relationship edge projection (#2348) gates on. The same `gcp_cloud_relationship`
+relationship edge projection gates on. The same `gcp_cloud_relationship`
 generation also emits one `gcp_relationship_materialization` intent via
 `gcp.BuildRelationshipMaterializationReducerIntent`, keyed to the same
 `gcp_resource_materialization:<scope>` entity key so the reducer waits for the
@@ -230,7 +230,7 @@ builders share one acceptance key so `RUNS_IMAGE` projection waits for
 canonical workload-node readiness. A namespace fact or a valid Kubernetes live
 cluster generation marked `FreshnessHint=complete` or
 `complete:<64-lowercase-hex-sha256>` (matching the satellite contract in
-`eshu-hq/eshu-collector-kubernetes-live#38`) makes
+) makes
 `kubernetes.BuildNamespaceMaterializationReducerIntent` emit one scope-keyed
 intent. Complete snapshots carry cluster identity so the reducer can retract
 absent namespaces, including the last one. Partial empty snapshots emit no
@@ -240,7 +240,7 @@ enqueue, retry, and telemetry ownership.
 `appendScopeGenerationReducerIntents` builds one shared, read-only
 `reducerIntentFactIndex` (`runtime/reducer_intent_fact_index.go`) over `inputFacts` and
 passes it to all 58 reducer-intent builder probes instead of the raw
-`inputFacts` slice (issue #4875). Each probe used to independently re-scan the
+`inputFacts` slice. Each probe used to independently re-scan the
 full generation for its own trigger fact kind(s); the shared index groups fact
 positions by `FactKind` once, so a probe that only cares about one or a
 handful of kinds looks them up directly instead of walking every fact in the
@@ -316,7 +316,7 @@ extracted builder packages (`internal/projector/...`) cover:
   `eshu_dp_canonical_writes_total` and `eshu_dp_canonical_write_duration_seconds` —
   canonical graph write counters; `eshu_dp_reducer_intents_enqueued_total` — intent
   queue output; `eshu_dp_large_repo_semaphore_wait_seconds` — semaphore wait for
-  high-fact-count generations; `eshu_dp_projector_ack_deferrals_total` and `eshu_dp_projector_ack_wait_seconds` — Ack waits behind a busy scope (#6803); `eshu_dp_projector_write_marker_deferrals_total` and `eshu_dp_projector_write_marker_wait_seconds` — write-marker waits behind a busy generation row (#7470)
+  high-fact-count generations; `eshu_dp_projector_ack_deferrals_total` and `eshu_dp_projector_ack_wait_seconds` — Ack waits behind a busy scope; `eshu_dp_projector_write_marker_deferrals_total` and `eshu_dp_projector_write_marker_wait_seconds` — write-marker waits behind a busy generation row
 - Spans: `telemetry.SpanProjectorRun` (`projector.run`) wraps each claim cycle;
   `telemetry.SpanCanonicalProjection` (`canonical.projection`) wraps the
   canonical write; `telemetry.SpanReducerIntentEnqueue` (`reducer_intent.enqueue`)
@@ -326,7 +326,7 @@ extracted builder packages (`internal/projector/...`) cover:
   project_generation stages), `projector runtime stage completed` (build,
   canonical write, content write, intent enqueue), `projection succeeded`,
   `projection failed`, `projector work canceled during shutdown`, `projector
-  work superseded by newer generation`, `projector delta refused before projection: baseline is not the active commit` (WARN, #7319, from `PreflightDeltaBaseline`, which every loop runs before `LoadFacts`; see `docs/public/reference/reconciliation-sweep.md#delta-baseline-fence`; since #7389 `MarkProjectionWriteStarted` runs after `LoadFacts` and before `Runner.Project`, a writer runs to Ack, a marker refusal logs the supersede line with `fact_count` 0, and `projector lease heartbeat failed` no longer fires for a routine supersede), `projector work claim lost to another
+  work superseded by newer generation`, `projector delta refused before projection: baseline is not the active commit` (WARN, from `PreflightDeltaBaseline`, which every loop runs before `LoadFacts`; see `docs/public/reference/reconciliation-sweep.md#delta-baseline-fence`; `MarkProjectionWriteStarted` runs after `LoadFacts` and before `Runner.Project`, a writer runs to Ack, a marker refusal logs the supersede line with `fact_count` 0, and `projector lease heartbeat failed` no longer fires for a routine supersede), `projector work claim lost to another
   attempt` and `projector ack waiting for busy scope` (WARN). Most carry `scope_id`, `generation_id`,
   `source_system`, `worker_id`, `stage`, `duration_seconds`; errors add `failure_class`.
 
@@ -398,7 +398,7 @@ backend-specific adapters.
   `Variable` subset for Elixir module attributes and TSX component-type
   assertions. That exclusion stands, and it is why a repo whose variables are
   all plain source variables produces zero `Variable` nodes even though three
-  registries name the label (#6206). It is not a claim that the label is
+  registries name the label. It is not a claim that the label is
   unreachable: those two semantic shapes come out of ordinary filesystem
   parsing of `.ex` and `.tsx` files, so a repo in either language does get
   `Variable` nodes. `canonicalEntityPhaseSkipOwners` in
@@ -406,8 +406,8 @@ backend-specific adapters.
   refuses is listed there with the phase that covers it instead, and `Variable`
   is the one entry with no *source-local* writer. A new entry means a registered
   label was stranded; deleting `Variable`'s means re-enabling its projection,
-  which is a projected-truth change needing golden-corpus evidence and, per
-  #6183, makes a B-12 snapshot pin possible for the first time.
+  which is a projected-truth change needing golden-corpus evidence and, per,
+  makes a B-12 snapshot pin possible for the first time.
 - Terraform entity labels from the content store include backends, imports,
   moved blocks, removed blocks, checks, and lockfile providers. `EntityTypeLabel`
   must know each label before canonical graph writes can project it.

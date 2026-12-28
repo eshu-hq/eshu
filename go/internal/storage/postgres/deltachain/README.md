@@ -5,7 +5,7 @@
 `deltachain` is the leaf package under `go/internal/storage/postgres/` that owns
 the shared SQL statements, types, retention probes, read-surface SQL templates,
 overlay candidate folding, and successor-guard anchor-file helpers for
-incremental delta chains `[F, D1, ..., Dk]` and legacy cumulative `#7797`/`#8780`
+incremental delta chains `[F, D1, ..., Dk]` and legacy cumulative /
 delta bases.
 
 ## Dependencies

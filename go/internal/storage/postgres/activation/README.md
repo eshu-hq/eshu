@@ -1,12 +1,12 @@
 # activation
 
-Durable exact-generation activation obligations for issue #7584
+Durable exact-generation activation obligations for
 (`activation_obligations`, migration 160).
 
 ## Why it exists
 
 Historically the ingester ran deferred relationship maintenance after a shard
-drained; since #11942 Stage 2B that work lives in the reducer's obligation,
+drained; since Stage 2B that work lives in the reducer's obligation,
 producer-activation, and sharded backstop loops (with whole-corpus passes
 restricted to `eshu-bootstrap-index`). A quiet repository can have its new
 generation activated by the projector's `ProjectorQueue.Ack` without an
@@ -30,7 +30,7 @@ resolution engine:     Claim (SKIP LOCKED, lease + token)
                        CatchUp (bounded scope pages) and Prune (bounded, completed/obsolete rows)
 ```
 
-Since #11104 the deferred-backfill phase publish also wakes these rows. A
+Since the deferred-backfill phase publish also wakes these rows. A
 row parked through the reducer waiting set-aside carries an exact-phase
 wait, and the publish reopens it by that key: inside the publishing
 transaction, and again after the commit. Finalize's wake still matches only
@@ -44,7 +44,7 @@ stall. The publish's wakes are counted on
 Finalize's wake remains the path for a parked row with no exact-phase wait
 row, and also self-heals `deployment_mapping` rows that exceeded
 `BackwardEvidenceMaxWait` and entered `cross_repo_backward_evidence_stale`
-retrying or `dead_letter` during a slow Phase 1 (#12876). That covers three
+retrying or `dead_letter` during a slow Phase 1. That covers three
 cases:
 
 - A row parked by an older binary during a rolling deploy. It carries the
@@ -54,7 +54,7 @@ cases:
   `dead_letter`) or `dead_letter` under `cross_repo_backward_evidence_not_ready`
   before the phase committed: `wakeQuery` reopens it to `pending` with
   `attempt_count = 0`, cleared failure fields, the replay flag consumed (that
-  run is the owed rerun, #11159), and `reopened_at` stamped.
+  run is the owed rerun), and `reopened_at` stamped.
 
 The live proofs here detach the wait row to exercise that path. `publish_wake_overlap_live_test.go` pins the
 overlap itself: the publish wakes the row, Finalize completes with nothing
@@ -81,7 +81,7 @@ re-runs an expensive maintenance pass. `work_pending` needs no pass on
 retry, because its wake already committed and one cheap Finalize remains, so
 Finalize shortens the lease to `WorkPendingRetryDelay` (half the
 consumer's default poll interval) in the wake's transaction and the next
-poll tick reclaims it (#12581). The result carries `RetryAfter` so the
+poll tick reclaims it. The result carries `RetryAfter` so the
 consumer can report the requeue. A reclaim while the handler is still in
 flight fences the earlier owner by `claim_token` and repeats `work_pending`
 without waking or completing anything. `work_pending_requeue_live_test.go`
@@ -99,7 +99,7 @@ partition-scoped pass for the obligation's own partition and maps
 `obligation.ErrInapplicable`, the typed `closure_too_deep` refusal (plus legacy
 `catalog_changed` / `no_memo_baseline` sentinels if returned by a test port) to
 holds, `published` to nil (Finalize wakes and completes), and `retry` or any
-other error to a maintenance failure. Under Option 2A (#11942 Stage 2B),
+other error to a maintenance failure. Under Option 2A,
 `RunDeferredRelationshipMaintenanceForPartitions` runs under catalog churn
 without refusing on `catalog_changed` or `no_memo_baseline`, stamping memos only
 for contributing affected partitions while leaving stale untouched partitions
@@ -108,7 +108,7 @@ for the sharded backstop (`go/internal/reducer/maintenance/backstop`).
 The producer family beside it (`InsertProducerActivation`,
 `ClaimProducerActivation`, `BeginProducerSettle`, `PruneProducer`,
 `StatsProducer`) owes, leases, settles, prunes and counts the
-`producer_activation_obligations` rows (#7635): one obligation per activated
+`producer_activation_obligations` rows: one obligation per activated
 generation, settled by retiring non-producers as inapplicable, reopening
 the dependent consumers of the rest, and completing under the same
 token-fenced claim shape, with no catch-up (a catch-up would re-owe every
@@ -186,7 +186,7 @@ One foreign key, `generation_id -> scope_generations ON DELETE CASCADE`, like
 every other generation-owned table. The generation-retention prune deletes
 superseded generations and their obligations go with them
 (`TestActivationObligationRetentionCascadeLive`). The primary key leads with
-`generation_id` so that cascade seeks (#7419). There is no foreign key to
+`generation_id` so that cascade seeks. There is no foreign key to
 `fact_work_items`.
 
 ## Proof
@@ -207,8 +207,7 @@ database (`ESHU_DEFERRED_PARTITION_PROOF_DSN`,
   catalog-changed hold, NULL pointer. The repo_id collision-loser proof now
   lives in `backfill/targeted/terminal_live_test.go` with the
   partition-scoped engine proofs.
-- `targeted_live_test.go` — the production maintainer under Option 2A (#11942
-  Stage 2B): catalog churn and absent memo baseline complete immediately with zero
+- `targeted_live_test.go` — the production maintainer under Option 2A: catalog churn and absent memo baseline complete immediately with zero
   `catalog_changed`/`no_memo_baseline` holds (stamping memos only for
   contributing partitions while the sharded backstop converges stale siblings),
   and a real collision loser retires `inapplicable` while the canonical active
@@ -231,5 +230,5 @@ database (`ESHU_DEFERRED_PARTITION_PROOF_DSN`,
 They reach the parent package through its exported surface and
 `testutil/postgresproof` (the isolated-schema opener and the proof DSN);
 `fixtures_test.go` and `corpus_helpers_test.go` hold the small fixtures they
-copy from the parent's test files. #7648 replaces the copies with one shared
+copy from the parent's test files. replaces the copies with one shared
 live-fixture package.

@@ -1,6 +1,6 @@
 # replay
 
-The shared core of Eshu's deterministic replay framework (epic #4102, R-1):
+The shared core of Eshu's deterministic replay framework (epic, R-1):
 the **canonical serialization** every recorder and validator depends on, and the
 `Source` interface every replay flavor implements.
 

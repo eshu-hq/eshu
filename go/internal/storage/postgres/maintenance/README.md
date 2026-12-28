@@ -6,7 +6,7 @@ This package owns the operator-triggered ingester requests persisted in the
 `runtime_ingester_control` table: the scan request lifecycle (request, claim,
 and complete transitions), the fleet reindex watermark (request only), and
 point reads of both. It also owns the per-repository reindex watermarks in
-`repository_reindex_requests` (#7620): one row per git scope, request and bulk
+`repository_reindex_requests`: one row per git scope, request and bulk
 read only.
 
 ## Ownership boundary
@@ -64,7 +64,7 @@ logs the watermark read through `cmd/ingester`'s reader.
   otherwise.
 - `GetScanState`/`GetReindexState` return an idle, zero-value request rather
   than an error when no row exists yet for the ingester.
-- `RequestReindex` is the fleet reindex watermark (#7620). It stamps
+- `RequestReindex` is the fleet reindex watermark. It stamps
   `reindex_request_requested_at` from the database clock (`now()`), never moves
   it backward (`GREATEST` over the stored value, so a transaction that started
   earlier but commits later cannot lower it), and returns the stored value with
@@ -73,21 +73,21 @@ logs the watermark read through `cmd/ingester`'s reader.
   `reindex_request_status`, `_claimed_at`, `_completed_at`, and `_error`
   columns for rows that older binaries claimed.
 
-- `RequestRepositoryReindex` (#7620) upserts one row per distinct scope ID in
+- `RequestRepositoryReindex` upserts one row per distinct scope ID in
   one statement. Go sorts and deduplicates the IDs, and the SQL feeds them
   through `SELECT DISTINCT unnest($1::text[]) ... ORDER BY 1`, so concurrent
   overlapping requests take row locks in one order and cannot deadlock, and a
   duplicate never reaches `ON CONFLICT` twice (which Postgres rejects with
   21000). `GREATEST` keeps each row monotonic, and `RETURNING` reports the
   stored value. Rows are never claimed or deleted. A refinalize writes the same
-  rows for delta-active git scopes (#7797) with `reset.RequestReindexQuery`,
+  rows for delta-active git scopes with `reset.RequestReindexQuery`,
   which `TestRequestRepositoryReindexQueryMatchesRefinalize` pins
   byte-identical to this statement.
 - `RepositoryReindexWatermarks` returns the rows later than the given fleet
   watermark. The table has no secondary index: it holds one row per
   repository ever requested, and the read is a sequential scan.
 - `RepositoryReindexRequestedAt` returns the stored watermark of exactly the
-  named scopes for the progress endpoint (#7620). It is a point read on the
+  named scopes for the progress endpoint. It is a point read on the
   primary key (`repository_reindex_requests_pkey`), bounded by the request's
   at most 100 scope IDs, so unlike the bulk read above it never scans the
   table. It only reads.

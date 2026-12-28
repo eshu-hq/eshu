@@ -46,7 +46,7 @@ flowchart LR
   claims the join key; drift candidate must be rejected as
   `structural_mismatch`.
 - `MatchStateKeyOwners(req, owners)` (`state_key.go`) — the
-  `terraform_remote_state` ownership rule (issue #12701): drop the
+  `terraform_remote_state` ownership rule: drop the
   consumer's own repo, take owners whose literal bucket and key equal the
   request's first (`StateKeyModeExactLocator`), else owners of the same
   `(backend_kind, key)` where either bucket is not a literal
@@ -87,7 +87,7 @@ relationship-mapping contract.
 - `tfstatebackend/canonicalwriter` (`go/internal/relationships/tfstatebackend/canonicalwriter`)
   adapts `Resolver.ResolveConfigCommitForBackend` for the canonical writer's
   `MATCHES_STATE` edge scoping (`internal/storage/cypher`'s
-  `TerraformStateOwnershipResolver` port, #5623), classifying a result into
+  `TerraformStateOwnershipResolver` port), classifying a result into
   `projector.TerraformStateOwnershipOutcome` (Resolved / TransientFailure /
   NoOwner / AmbiguousOwner) rather than the bare `(string, bool)` this package
   itself returns. It lives in a separate package specifically because
@@ -110,12 +110,12 @@ The production adapter is the PostgresTerraformBackendQuery type in
 `go/internal/storage/postgres/tfstate/backend_canonical.go`. It reads
 sealed `terraform_backends` parser facts and recomputes each row's safe
 locator hash with `terraformstate.ScopeLocatorHash` (the version-agnostic
-hash — using `terraformstate.LocatorHash` here was issue #203's bug) so the
+hash — using `terraformstate.LocatorHash` here was's bug) so the
 join key matches the state-side collector emission. It derives an `s3`
 candidate from bucket/key/region, and a `local` candidate from the backend
 block's `path` attribute — applying Terraform's own default,
 `terraform.tfstate` relative to the root module directory, when the
-attribute is absent (issue #5594) — via
+attribute is absent — via
 `terraformstate.EvaluateBackendConfig`. `cmd/reducer/main.go` wires the
 adapter into the reducer's default handlers (TerraformBackendResolver
 field on the DefaultHandlers struct).

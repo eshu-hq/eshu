@@ -39,7 +39,7 @@ See `doc.go` for the full godoc contract.
 
 The collector emits no rows for a host whose capture is denied, stale,
 incomplete, deferred, or unchanged, so these reads do not stop at the active
-generation (eshu-hq/eshu#12589). A stream is scope, fact kind, host tuple, and
+generation. A stream is scope, fact kind, host tuple, and
 source type. It is served from the active generation when that holds a complete
 capture, else from the most recently activated superseded or completed
 generation that does. Activation order, not ingestion order, keeps a silent

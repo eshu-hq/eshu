@@ -1,6 +1,6 @@
 # jvm
 
-The shared JVM imported-receiver resolver (issue #6061), used by
+The shared JVM imported-receiver resolver, used by
 `code/call/java` and `code/call/kotlin`. `code/call/groovy` does NOT use it
 (Groovy has no import-bound receiver typing). Not imported outside
 `code/call/java` and `code/call/kotlin`.

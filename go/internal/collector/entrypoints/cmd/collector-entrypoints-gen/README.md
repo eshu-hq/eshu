@@ -27,7 +27,7 @@ and rendering. It uses only local filesystem reads, writes, and byte comparison.
 The command emits no metrics or spans. Its stdout/stderr messages are local
 developer feedback only.
 
-Collector Observability Evidence: generated collectors continue to attach the
+Generated collectors continue to attach the
 provider source tracer and instruments through generated service wiring; this
 developer command does not alter runtime telemetry contracts.
 
@@ -36,7 +36,7 @@ developer command does not alter runtime telemetry contracts.
 `-check` must never rewrite files. A stale-file failure tells reviewers to run
 `scripts/generate-collector-entrypoints.sh` and inspect the resulting diff.
 
-Collector Performance Evidence: `go test ./internal/collector/entrypoints/cmd/collector-entrypoints-gen -count=1`
+Performance check: `go test ./internal/collector/entrypoints/cmd/collector-entrypoints-gen -count=1`
 uses temporary files only and proves stale checks without provider, database,
 queue, or graph work.
 

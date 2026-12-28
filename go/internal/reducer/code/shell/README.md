@@ -3,7 +3,7 @@
 ## Purpose
 
 Reduces parser command-call evidence into durable shared-projection intents
-for `Function-[:EXECUTES_SHELL]->ShellCommand` (issue #6061). It records
+for `Function-[:EXECUTES_SHELL]->ShellCommand`. It records
 command-construction presence only — never raw command text or arguments.
 
 `Handler.Handle` loads `repository`/`file` facts, extracts

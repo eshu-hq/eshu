@@ -8,7 +8,7 @@ stable-id derivations that give each payload durable graph identity, the
 bounded source-ACL vocabulary, and the encoders that map each payload onto
 `sdk/go/factschema/documentation/v1`.
 
-It moved here from `go/internal/facts` in issue #6776, which nested the
+It moved here from `go/internal/facts` in, which nested the
 flat facts root back under the 40-non-test-file dirgate cap.
 
 ## Ownership boundary
@@ -62,7 +62,7 @@ the reverse edge is an import cycle.
 
 - `internal/facts` — `semantic.go` / `semantic_encode.go` reuse
   `ACLSummary`, `EvidenceRef`, `EncodeACLSummary`, and `EncodeEvidenceRefs`
-  (the transitional `compat_docs.go` re-export was retired in #6950
+  (the transitional `compat_docs.go` re-export was retired
   batch 3 once the last caller moved)
 - `internal/doctruth` and the documentation collector path reach these
   names through `docs.*` directly

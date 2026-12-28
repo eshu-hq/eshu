@@ -18,7 +18,7 @@ projection. The deployed long-running runtime that mounts the workspace PVC
 in Kubernetes is `ingester`, not `collector-git`.
 
 The native selector carries a `membership.Observer` backed by
-`membershipstore.ObservationStore`, as the ingester's does (#7625). On shard 0,
+`membershipstore.ObservationStore`, as the ingester's does. On shard 0,
 each complete `githubOrg` listing records repository selection observations in
 Postgres, and `explicit` mode records `selected` rows for configured
 repositories that already have scopes. A store failure is logged and counted,
@@ -86,4 +86,4 @@ without storing fact payloads or local checkout paths.
 
 - [Service runtimes — Local Verification Runtimes](../../../docs/public/deployment/service-runtimes.md#local-verification-runtimes)
 - [CLI reference](../../../docs/public/reference/cli-reference.md)
-- [Docker Compose deployment](../../../docs/public/run-locally/docker-compose.md)
+- [Docker Compose deployment](../../../docs/public/run-locally/index.md)

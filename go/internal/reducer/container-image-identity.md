@@ -1,10 +1,9 @@
 # Reducer Gotchas — Container Image Identity
 
 Split from `gotchas-supply-chain-and-vulnerabilities.md` to keep reducer
-documentation bounded. The format-cutover evidence is recorded in
-(#5854); the
+documentation bounded. The format-cutover evidence is recorded in;
+the
 digest-v3 canonicalization proof is in
-(#5740).
 
 ## Digest-first admission
 

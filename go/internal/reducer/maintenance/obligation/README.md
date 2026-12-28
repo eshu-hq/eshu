@@ -3,10 +3,10 @@
 ## Purpose
 
 Settles the exact-generation activation obligations `ProjectorQueue.Ack`
-writes (#7584): each worker claims one obligation, finalizes it, runs the
+writes: each worker claims one obligation, finalizes it, runs the
 partition-scoped maintenance pass only when the generation's own phase is
 missing, and finalizes again. Moved here from the flat `maintenance`
-package under #7648.
+package.
 
 ## Ownership boundary
 
@@ -57,7 +57,7 @@ Never `internal/reducer`.
   reasons, `retry_after_seconds` on a work_pending requeue); a hold is a
   designed outcome, not a trace error
 - Logs: `activation obligation finalized` (INFO; a work_pending requeue
-  adds `retry_after_seconds`, #12581),
+  adds `retry_after_seconds`),
   `activation obligation held: maintenance refused` (INFO),
   `activation obligation step failed` (`failure_class`
   `activation_obligation_<reason>`), catch-up notice
@@ -77,5 +77,5 @@ Never `internal/reducer`.
 ## Related docs
 
 - `go/internal/storage/postgres/activation/README.md`
-- (#7584)
+-
 - `docs/internal/observability/telemetry-coverage.md`

@@ -4,10 +4,10 @@
 
 `ghactionsref` is the single implementation of GitHub Actions `uses:`
 reference splitting, edge-target slug detection, and full-commit-SHA pin
-classification. Issue #5372 exposes the GitHub Actions action/workflow `@ref`
+classification. exposes the GitHub Actions action/workflow `@ref`
 as a normalized pin signal (`ref_value` + `ref_pinned`) on the
 deployment-evidence artifact surface instead of leaving it unstructured
-inside `matched_value`. Issue #5526 consolidates the shape-specific
+inside `matched_value`. consolidates the shape-specific
 owner/repo (or in-repo path) slug detectors that had independently
 reimplemented `@`-index logic once per package. Two independent call sites
 need to agree on exactly how a ref splits, exactly which owner/repo a `uses:`
@@ -56,7 +56,7 @@ response shapes -- those stay owned by the packages that call in.
   with a non-empty `<name>`. `false` for a nested subdirectory, a path that
   merely contains the `workflows` segment as a substring, a non-YAML suffix,
   or a bare extension with no basename (`.github/workflows/.yml`). Issue
-  #5568's single exact-path gate, shared by `go/internal/content/shape`'s
+  's single exact-path gate, shared by `go/internal/content/shape`'s
   content-entity identity gate and the query-side content-relationship
   classifier (moved to `eshu-api`) so the two packages' workflow-path contracts cannot drift.
 
@@ -85,7 +85,7 @@ response fields own their own telemetry.
   one a name refers to requires calling GitHub), and a tag is mutable
   regardless of which one it is. Full-commit-SHA immutability is the only
   claim this package makes. Do not add a `ref_kind` classification without
-  re-reading issue #5372's rationale first.
+  re-reading's rationale first.
 - An abbreviated/short SHA (fewer than 40 hex characters) is conservatively
   `Pinned() == false`, not `true`. A short SHA is not guaranteed unique and
   can be reassigned across a mirror or fork; treating it as pinned would
@@ -94,10 +94,10 @@ response fields own their own telemetry.
   fabricated one. Local `./` reusable workflows and Docker actions have no
   ref at all -- callers must omit `ref_value`/`ref_pinned` entirely for those,
   never default them.
-- `ActionRepo` keeps a preserved-on-purpose quirk from issue #5526's
+- `ActionRepo` keeps a preserved-on-purpose quirk from's
   consolidation: for a plain two-segment `owner/repo@ref` action reference it
   does NOT strip `@ref` from its return value (`go/internal/relationships`'s
-  pre-#5526 behavior, unchanged so the refactor stays behavior-preserving).
+  existing behavior, unchanged so the refactor stays behavior-preserving).
   The query-side caller (moved to `eshu-api`) re-splits the result through `Parse` to get a
   clean slug; `go/internal/relationships`'s caller relies on downstream
   catalog matching being tolerant of the suffix. Do not "fix" this without

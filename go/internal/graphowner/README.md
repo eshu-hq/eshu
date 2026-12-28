@@ -1,13 +1,13 @@
 # graphowner
 
-Owner-ledger gate for canonical graph node writes (#5007 Stage 1).
+Owner-ledger gate for canonical graph node writes.
 
 ## Why this package exists
 
 When two ingestion scopes carry the same resource identity, both scopes'
 reducer intents project the same canonical node uid and race to write its
 scope-derived properties. NornicDB does not reliably detect concurrent
-property-write conflicts on a shared *existing* node (tracked as #5062), so the
+property-write conflicts on a shared *existing* node (tracked as), so the
 graph write alone cannot pick a deterministic winner — the Ifá determinism
 matrix would see the node's `source_fact_id`/state flip with commit order.
 
@@ -44,7 +44,7 @@ across all chunks into one contention log line (and the
 signal is unchanged by chunking.
 
 **Why chunk:** one transaction resolving an entire unbounded intent acquired
-one advisory lock per uid with no bound, and #5007 P2-1 proved that exhausts
+one advisory lock per uid with no bound, and P2-1 proved that exhausts
 Postgres's shared advisory-lock table (~6400 slots on stock defaults) at
 ~20000 uids in one transaction (`out of shared memory`). Chunking bounds every
 transaction's lock count to `lockChunkSize`, well under that budget even with
@@ -93,7 +93,7 @@ CloudResource (AWS/GCP/Azure), EC2-instance, and KubernetesWorkload canonical
 node writers. The row builders in `internal/reducer` stamp `source_order_key` on
 every node row, which the gate reads.
 
-## LockOnlyGate (#5062 P1): posture/exposure writers on the same shared nodes
+## LockOnlyGate (P1): posture/exposure writers on the same shared nodes
 
 The RDS/EC2/S3 posture and internet-exposure property writers
 (`RDSPostureNodeWriter`, `EC2InternetExposureNodeWriter`,
@@ -125,7 +125,7 @@ write, not an unrelated lock:
 `EC2InstanceIdentityLockedWriter`, and `IndirectExposureLockedWriter`
 adapt `LockOnlyGate` to the writer consumer interfaces in
 `internal/reducer`. `CloudSecurityFindingLockedWriter.WriteCloudSecurityFindings`
-uses the same gate for cross-pod safety (#12853): `GraphWriter`'s mutex only
+uses the same gate for cross-pod safety: `GraphWriter`'s mutex only
 serializes one process, so finding rows are grouped by the canonical finding
 `UID` — the exact `GraphWriter.coalesceWithExisting` conflict unit, which
 already canonicalizes region case via `ComputeUID` — sorted, and written
@@ -138,7 +138,7 @@ row-level uid set to lock ahead of the write the way there is for `Write*`.
 
 Node deletes are the opposite case and never go through that unwrapped path.
 `CloudResourceRetracter` and `EC2InstanceRetracter` (`retract_writers.go`)
-serve the #6887 generation-diff retract: explicit candidate uids, so they run
+serve the generation-diff retract: explicit candidate uids, so they run
 through `Gate.RetractDeadUIDs` (`retract.go`) — per-uid advisory lock, global
 PG live-check inside the lock, owner-ledger release, then the uid-anchored
 graph delete, chunked at `lockChunkSize` exactly like `Gate.write`.
@@ -164,9 +164,9 @@ provably invisible (500/500 identical rows) at ~1.46x/6.5µs-per-row overhead
 (cheaper than `Gate`'s 2.28x/15µs-per-row, since there is no ledger upsert or
 winner read-back).
 
-### LockOnlyGate observability (#5101)
+### LockOnlyGate observability
 
-Before #5101, `writeChunk`'s only operator signal was the structured `slog`
+Before, `writeChunk`'s only operator signal was the structured `slog`
 "graph node owner lock-only advisory locks acquired slowly" log, emitted only
 when a chunk's lock wait reached `lockOnlySlowWaitThreshold` (100ms). Two
 `eshu_dp_*` metrics now cover the same seam, alongside that log (not

@@ -2,8 +2,8 @@
 
 ## Purpose
 
-`materializededges` owns Ifá's materialized-edge coverage contract
-(#5351): one pure vacuity guard per reducer-materialized graph edge family,
+`materializededges` owns Ifá's materialized-edge coverage contract:
+one pure vacuity guard per reducer-materialized graph edge family,
 and the `replaycoverage.Resolver` that dispatches a coverage-manifest row to
 the right guard by family name. It backs the `materialized_edges:<family>`
 surface the `ifa-determinism` and `ifa-fault-injection` CI proof gates
@@ -15,7 +15,7 @@ sits where it does.
 
 ## Ownership Boundary
 
-This package split out of `go/internal/ifa` (#6053) preemptively, to buy
+This package split out of `go/internal/ifa` preemptively, to buy
 headroom under the repository's directory file-count gate (`go-dir-gate`)
 before the families still queued consumed it. ifa was under the cap when the
 split was taken, not over it. It owns:
@@ -146,7 +146,7 @@ surface through the CI proof gates' own reporting (`ifa-determinism`,
   `init()`.** A new family's guard function existing and being fully unit
   tested proves nothing about coverage until
   `MaterializedEdgeOduResolver.Resolve` (materialized_edges.go) grows a
-  `case` for it — the #5993 defect class this repository treats as a
+  `case` for it — the defect class this repository treats as a
   cautionary tale.
 - **Duplicated small pure constants are marked, not accidental.** Several
   family guard files carry a one-off duplicate of an `ifa`-package unexported
@@ -207,12 +207,12 @@ exact wording and fails if they drift.
   `MaterializedEdgeOduResolver`, `MaterializedEdgeWaiver`,
   `LoadMaterializedEdgeWaivers`, `MaterializedEdgeCoverageInputs`,
   `RunMaterializedEdgeCoverage` (`materialized_edges.go`,
-  `manifest.go`, #5351) - the `materialized_edges:<domain>`
+  `manifest.go`) - the `materialized_edges:<domain>`
   exhaustiveness gate: binds an Odù expectation to each
   `reducer.MaterializedEdgeFamilies()` and
   `reducer.DirectMaterializedEdgeFamilies()` entry — the ledger is split across
   two files, one per half, loaded together by `LoadMaterializedEdgeLedger`
-  (#6181) — mirroring `RunCoverage`'s shape
+   — mirroring `RunCoverage`'s shape
   with one addition — a `waivers:` section (parsed separately from the
   standard `replaycoverage.Manifest` `coverage:`/`scenario_requirements:`
   rows) that softens an otherwise-required uncovered row into an advisory
@@ -224,7 +224,7 @@ exact wording and fails if they drift.
   must name the proof gate that runs it. SQL relationships has proven baseline
   and `delta_tombstone` rows under `ifa-determinism`; the matrix drives gen 2
   after gen 1 and checks the accumulated exact edge set. Its `fault` row is
-  also proven (#5555 closed): `scripts/lib/ifa_fault_injection_sql_cells.sh`'s
+  also proven (closed): `scripts/lib/ifa_fault_injection_sql_cells.sh`'s
   `cell_killworker_sql` and `cell_failgraphwrite_sql` provably target the
   `sql_relationship_materialization` / `sql_relationships` work item (a
   domain-scoped claimed-row precondition and a SQL edge MERGE anchor, not
@@ -240,7 +240,7 @@ exact wording and fails if they drift.
   routine-to-table `WRITES_TO`, in both its baseline and accumulated delta set.
   Because the expected type inventory is registry-derived, adding a tenth type
   without extending the Odù fails closed instead of preserving a stale count.
-- `codeCallFamilyOdu` (`code_call_family_catalog.go`, #5991, unexported) - is the
+- `codeCallFamilyOdu` (`code_call_family_catalog.go`, unexported) - is the
   compiled, binary-portable Odù for the code-call family. Its facts and five
   hand-derived expected edges are pinned to the committed
   `testdata/cassettes/codecalls/` fixtures by a strict equality test, so changing
@@ -250,7 +250,7 @@ exact wording and fails if they drift.
   graph-write fault. Together those gates prove all four code-call writer types
   and satisfy the family's baseline and fault manifest rows without waivers.
 - `ExpectedEdge`, `LoadExpectedEdges`, `MaterializedEdgeDomainEdgeTypes`
-  (`assert.go`, #5351) - the exported surface `cmd/ifa`'s
+  (`assert.go`) - the exported surface `cmd/ifa`'s
   `assert-edges` verb uses for the LIVE, set-exact non-vacuity assertion: it
   loads the SAME hand-derived expected-edge-set fixture the pure vacuity guard
   consumes (so the live gate and the pure `go test` guard cannot drift on the
@@ -258,10 +258,10 @@ exact wording and fails if they drift.
   (registry-derived: each family's set comes from its own writer registry in
   `internal/storage/cypher`, never hand-listed here) so a live graph read knows
   which edges belong to the family. All fourteen umbrella families resolve as of
-  #5543 - the multi-type ones (`sql_relationships`, `code_calls`,
+   - the multi-type ones (`sql_relationships`, `code_calls`,
   `inheritance_edges`, `repo_dependency`) through explicit arms, the three
   multi-type DIRECT families (`incident_routing_evidence`,
-  `observability_coverage`, `security_group_sg_rule`, #6228) through explicit
+  `observability_coverage`, `security_group_sg_rule`) through explicit
   arms reading cypher's multi-type direct table, the rest from cypher's shared
   single-type table. An unregistered family returns an error
   rather than an empty set, so a caller fails closed instead of asserting
@@ -298,7 +298,7 @@ exact wording and fails if they drift.
   path stay unchanged.
 
 - `RationaleExpectedNodeRecord`, `RationaleExpectedEdgeRecord`, and
-  `LoadRationaleExpectedEdgeRecords` (`rationale.go`, #5998)
+  `LoadRationaleExpectedEdgeRecords` (`rationale.go`)
   extend the single rationale expected fixture with the complete source node,
   EXPLAINS relationship, and target node record used by the live CLI assertion.
   The loader rejects an empty or mixed repository scope and any disagreement
@@ -308,8 +308,8 @@ exact wording and fails if they drift.
   generation 2 and checks the exact one-record survivor.
 
 - `LoadDocumentationExpectedEdges` (`documentation.go`,
-  #5994) loads the exact five-edge set used by the live CLI assertion: three
-  DOCUMENTS edges and two DOCUMENTS_REPO edges (#12263). The offline guard
+  ) loads the exact five-edge set used by the live CLI assertion: three
+  DOCUMENTS edges and two DOCUMENTS_REPO edges. The offline guard
   derives the DOCUMENTS_REPO edges from repository mentions (`match_basis`
   `repository_id`) and from `documentation_link` rows resolved against each
   Repository's normalized remote URL (`match_basis` `remote_url`). When both
@@ -324,7 +324,7 @@ exact wording and fails if they drift.
 
 ## Symbol-runtime trio — proven live on both gates
 
-`handles_route` (#5995), `runs_in` (#6000), and `invokes_cloud_action` (#5997)
+`handles_route`, `runs_in`, and `invokes_cloud_action`
 share one cassette/Odù (`ifa.SymbolRuntimeFamilyOdu`) and one backend-free
 extraction seam (`reducer.ExtractSymbolRuntimeIntentRows`), plumbed through
 `symbol_runtime_shared.go`. Each family's own guard file
@@ -353,8 +353,8 @@ additionally recovers through a domain-scoped graph-write-failure cell anchored 
 family's own MERGE template (`cell_failgraphwrite_<family>`, `blocker_kind=none`,
 `wait_stage=runner`), marker-asserted and drained with zero dead letters
 before the exact-set edges are re-asserted against the shared trio baseline
-digest. Mid-pipeline kill/reclaim is a NAMED, tracked gap for all three
-(#6208), not claimed by this coverage — any handler-stage kill-worker cell for
+digest. Mid-pipeline kill/reclaim is a NAMED, tracked gap for all three,
+not claimed by this coverage — any handler-stage kill-worker cell for
 these three would reuse `code_calls`' own wait_key
 (`TestIfaFamilyRegistryHandlerWaitKeysAreExclusive`) and prove nothing new.
 These three share the shared-projection runner path
@@ -366,18 +366,18 @@ architecturally unique.
 
 ## Vault quintet — shared projection handler, one kill claim
 
-`authenticates_vault_role` and `uses_vault_policy` (#6228 slice A), plus
-`grants_secret_read` (#6228 remainder), `assumes_iam_role` and
-`uses_service_account` (#6228 leaves), share one graph writer
+`authenticates_vault_role` and `uses_vault_policy` (slice A), plus
+`grants_secret_read` (remainder), `assumes_iam_role` and
+`uses_service_account` (leaves), share one graph writer
 (`SecretsIAMGraphProjectionHandler`) behind the live-cell flag, each with
-one cassette/Odù and expected-edge-set fixture (3, 3, 3, 2, and 3 edges; #12263
+one cassette/Odù and expected-edge-set fixture (3, 3, 3, 2, and 3 edges
 moved `authenticates_vault_role` and `uses_service_account` from 2 to 3).
 Both live gates drive each family's own cassette and exact-assert its edge
 set; the fault gate additionally recovers each family through its own
 MERGE-anchored graph-write-failure cell, marker-asserted and drained with
 zero dead letters before the exact-set edges are re-asserted.
 Mid-handler kill/reclaim for every non-`authenticates` vault family is
-claimed through the per-statement hold seam (#8539): a handler-stage
+claimed through the per-statement hold seam: a handler-stage
 kill-worker cell for any of them would reuse `authenticates_vault_role`'s own
 wait_key (owned first-landed; `TestIfaFamilyRegistryHandlerWaitKeysAreExclusive`)
 and prove nothing new, so each hold parks the worker inside the family's own
@@ -392,7 +392,7 @@ lanes prove restraint by absence, and its second bound Vault role proves
 duplicate delivery converges on one edge. The uses fixture's orders/billing
 exact lanes prove both attachment mechanisms; its fingerprint-only,
 workload-less, and tombstoned lanes prove restraint by absence.
-The Vault Kubernetes chain (#12263) is why some lanes that fail the AWS trust
+The Vault Kubernetes chain is why some lanes that fail the AWS trust
 still produce edges: a Vault auth role that binds the service account exactly
 gives `SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE` and
 `SECRETS_IAM_USES_SERVICE_ACCOUNT` without an AWS hop. Those lanes carry a

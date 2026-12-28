@@ -2,8 +2,8 @@
 
 A small CLI that decides whether two versions of a Go source file are
 behavior-identical, originally built for `parser-relationship-kit`'s
-comment-only-edit exemption (issue #6647) and its internal import rename
-exemption (issue #6818). See `doc.go` for the full godoc contract; this file
+comment-only-edit exemption and its internal import rename
+exemption. See `doc.go` for the full godoc contract; this file
 covers ownership and operational context.
 
 ## Why this exists
@@ -20,7 +20,7 @@ specific unsafe patterns (`//go:build`, a raw-string line starting with
 ## Ownership
 
 `go/internal/devcmd/ci-gates/parserkit` now implements the same token-stream
-exemption in-process for `ci-gates parser-relationship-kit` (#13374), while
+exemption in-process for `ci-gates parser-relationship-kit`, while
 this standalone CLI remains available for manual or script-driven inspection.
 Callers own everything git-shaped (resolving `$base`, reading the base blob
 with `git show`, and treating an added/deleted/renamed path as a real change

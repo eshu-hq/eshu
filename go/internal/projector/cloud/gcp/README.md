@@ -21,7 +21,7 @@ identity or relationship endpoint resolution.
   facts.
 - `BuildIAMBindingReadModelReducerIntent` recognizes
   `gcp_iam_policy_observation` facts and enqueues
-  `gcp_iam_binding_read_model` work (#12262).
+  `gcp_iam_binding_read_model` work.
 
 See `doc.go` for the caller contract shared by the builders.
 

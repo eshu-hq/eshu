@@ -2,7 +2,7 @@
 
 Package `relationshipretention` removes relationship evidence, candidate,
 resolved relationship and generation rows of generations that nothing keeps
-alive (#10823). The reducer generation retention runner calls it after its
+alive. The reducer generation retention runner calls it after its
 prune, outside the prune transaction, through the `RelationshipSweeper` port in
 `reducer/maintenance/retention`.
 
@@ -33,7 +33,7 @@ opens and no `DELETE` is sent.
 
 One transaction per batch of up to `BatchGenerations` (50) generations. The
 batch never waits for a row lock, so it cannot be one side of a lock cycle with
-the #10820 repository purge:
+the repository purge:
 
 1. `set_config('lock_timeout', '500ms', true)`, first, never zero. It bounds the
    one wait the batch cannot skip, a relation-level lock such as DDL.

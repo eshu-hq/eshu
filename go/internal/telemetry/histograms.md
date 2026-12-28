@@ -15,7 +15,7 @@ that file under the 500-line cap; the counters and gauges stay there.
 | `PackageRegistryObserveDuration` | `eshu_dp_package_registry_observe_duration_seconds` | 0.01–60 s |
 | `PackageRegistryGenerationLag` | `eshu_dp_package_registry_generation_lag_seconds` | 0.01–60 s |
 | `VulnerabilityIntelligenceFetchDuration` | `eshu_dp_vulnerability_intelligence_fetch_duration_seconds` (`page_count` 0-100) | 0.01-60 s |
-| `NVDWindowClaimDuration` | `eshu_dp_vulnerability_nvd_window_claim_duration_seconds` (`transport`, `outcome`; #10716) | 1-900 s |
+| `NVDWindowClaimDuration` | `eshu_dp_vulnerability_nvd_window_claim_duration_seconds` (`transport`, `outcome`) | 1-900 s |
 | `SecurityAlertFetchDuration` | `eshu_dp_security_alert_fetch_duration_seconds` | 0.01–60 s |
 | `CICDRunFetchDuration`, `CICDRunWebhookLag` | `eshu_dp_ci_cd_run_fetch_duration_seconds`, `eshu_dp_ci_cd_run_webhook_lag_seconds` | 0.01–60 s fetch; 0–21600 s webhook lag |
 | `PagerDutyFetchDuration` | `eshu_dp_pagerduty_fetch_duration_seconds` | 0.01-60 s |
@@ -40,8 +40,8 @@ that file under the 500-line cap; the counters and gauges stay there.
 | `ProjectorAckWaitDuration` | `eshu_dp_projector_ack_wait_seconds` | 1–600 s |
 | `ProjectorWriteMarkerWaitDuration` | `eshu_dp_projector_write_marker_wait_seconds` | 1–600 s |
 | `ReducerRunDuration` | `eshu_dp_reducer_run_duration_seconds` | 0.05–900 s |
-| `ReducerAdmissionDepthAge` | `eshu_dp_reducer_admission_depth_age_seconds` (#11233) | 0.01–30 s |
-| `ReducerAdmissionSourceConsultDuration` | `eshu_dp_reducer_admission_source_consult_duration_seconds` (`outcome`, `source_system` or `collector_kind`; #10882) | 0.001–5 s, edge at 0.1 s |
+| `ReducerAdmissionDepthAge` | `eshu_dp_reducer_admission_depth_age_seconds` | 0.01–30 s |
+| `ReducerAdmissionSourceConsultDuration` | `eshu_dp_reducer_admission_source_consult_duration_seconds` (`outcome`, `source_system` or `collector_kind`) | 0.001–5 s, edge at 0.1 s |
 | `SearchIndexWriteDuration` | `eshu_dp_search_index_write_duration_seconds` | 0.001–21600 s |
 | `ReducerQueueWaitDuration` | `eshu_dp_reducer_queue_wait_seconds` | 0.001–21600 s |
 | `GCPMaterializationDuration` | `eshu_dp_gcp_materialization_duration_seconds` | 0.001–21600 s |
@@ -51,10 +51,10 @@ that file under the 500-line cap; the counters and gauges stay there.
 | `CanonicalWriteDuration` | `eshu_dp_canonical_write_duration_seconds` | 0.01–60 s |
 | `CanonicalProjectionDuration` | `eshu_dp_canonical_projection_duration_seconds` | 0.01–60 s |
 | `QueueClaimDuration` | `eshu_dp_queue_claim_duration_seconds` | 0.001–30 s |
-| `PostgresQueryDuration` | `eshu_dp_postgres_query_duration_seconds` | 0.001–300 s (top buckets 5, 10, 30, 60, 120, 300 s for planner full scans, #9422) |
+| `PostgresQueryDuration` | `eshu_dp_postgres_query_duration_seconds` | 0.001–300 s (top buckets 5, 10, 30, 60, 120, 300 s for planner full scans) |
 | `Neo4jQueryDuration` | `eshu_dp_neo4j_query_duration_seconds` | 0.001–10 s |
 | `StatusSnapshotReadDuration` | `eshu_dp_status_snapshot_read_duration_seconds` | 0.001–10 s; `read` (closed reader set), `outcome` |
-| `TerraformBackendCanonicalReadDuration` | `eshu_dp_terraform_backend_canonical_read_duration_seconds` | 0.001–300 s; `read` (canonical \| filtered \| remote_state_readers), `caller` (api \| workflow-coordinator \| reducer \| ingester \| bootstrap-index \| projector \| unknown; #10102), `outcome` |
+| `TerraformBackendCanonicalReadDuration` | `eshu_dp_terraform_backend_canonical_read_duration_seconds` | 0.001–300 s; `read` (canonical \| filtered \| remote_state_readers), `caller` (api \| workflow-coordinator \| reducer \| ingester \| bootstrap-index \| projector \| unknown), `outcome` |
 | `RelationshipBreakdownPermitWaitDuration` | `eshu_dp_relationship_breakdown_permit_wait_seconds` | 0–30 s; no labels |
 | `RelationshipBreakdownQueued` | `eshu_dp_relationship_breakdown_queued` (Int64 UpDownCounter) | current waiters; no labels |
 | `RelationshipBreakdownInFlight` | `eshu_dp_relationship_breakdown_in_flight` (Int64 UpDownCounter) | current permit holders; no labels |
@@ -84,7 +84,7 @@ that file under the 500-line cap; the counters and gauges stay there.
 | `PipelineOverlapDuration` | `eshu_dp_pipeline_overlap_seconds` | 1–1800 s |
 | `WorkflowClaimRunDuration` | `eshu_dp_workflow_claim_run_duration_seconds` (labels: `collector_kind`, `source_system`, `outcome`) | 0.1–1800 s |
 | `OCRRecognitionDuration` | `eshu_dp_ocr_recognition_duration_seconds` (labels: `outcome`) | 0.05–60 s |
-| `OCRPeakRSS` | `eshu_dp_ocr_engine_peak_rss_bytes` (Int64; sampled child VmHWM, #9728) | 16 MiB–2 GiB |
+| `OCRPeakRSS` | `eshu_dp_ocr_engine_peak_rss_bytes` (Int64; sampled child VmHWM) | 16 MiB–2 GiB |
 
 `Neo4jQueryDuration` records each logical graph read with `operation="read"`
 and one bounded outcome: `success`, `slow`, `recovered`, `deadline`,
@@ -98,7 +98,7 @@ recorded via `defer` on every return path. `outcome` is a bounded enum
 (`success`, `refused`, `unchanged`, `released`, `fail_retryable`, `fail_terminal`). It is
 the per-collector long-pole signal: `sum by (collector_kind)` of `_sum` over
 `_count` gives mean run duration per family. It shares the `collector_kind`
-label with the #3678 per-stage `eshu_dp_bootstrap_pipeline_phase_seconds` so the
+label with the per-stage `eshu_dp_bootstrap_pipeline_phase_seconds` so the
 per-collector and per-phase layers join cleanly. The matching trace span is
 `collector.claimed_run`, with the same `collector_kind`, `source_system`, and `outcome` attributes.
 
@@ -107,11 +107,11 @@ per-collector and per-phase layers join cleanly. The matching trace span is
 run from `CollectedGeneration.FactCount`, recorded on the success path only — no
 extra scan or IO. `sum by (collector_kind)` of its rate gives facts/second per
 collector; paired with `WorkflowClaimRunDuration` an operator sees whether a slow
-collector is IO-bound or emission-heavy, and it joins the #3678
+collector is IO-bound or emission-heavy, and it joins the
 `eshu_dp_content_entity_emitted_total` (`source_file_kind`) counter for a
 per-collector and per-file-kind volume breakdown.
-| `IngestionCommitPinSlack` | `eshu_dp_ingestion_commit_pin_slack_seconds` (no labels; #9376 claim-plane commit fence) | 0–120 s |
-| `SearchIndexPartitionReindexDuration` | `eshu_dp_search_index_partition_reindex_duration_seconds` (`partition` `p00`–`p63`, `outcome`; #11944 Stage 2) | 0.1–3600 s |
-| `RelationshipIncrementalTriggerDuration` | `eshu_dp_relationship_incremental_trigger_duration_seconds` (`trigger_kind` = `obligation` \| `producer_activation` \| `completion_wake` \| `backstop`, `outcome` = `success` \| `skipped` \| `error`; #11942 Stage 2B) | 0.001–300 s |
-| `RelationshipBackstopShardDuration` | `eshu_dp_relationship_backstop_shard_duration_seconds` (`outcome` = `success` \| `contended` \| `lease_lost` \| `error`; #11942 Stage 2B) | 0.001–300 s |
-| `ContentSearchIndexFinalizeDuration` | `eshu_dp_content_search_index_finalize_duration_seconds` (`outcome` = `success` \| `skipped` \| `error` \| `canceled`; #9964) | 0.01–3600 s |
+| `IngestionCommitPinSlack` | `eshu_dp_ingestion_commit_pin_slack_seconds` (no labels claim-plane commit fence) | 0–120 s |
+| `SearchIndexPartitionReindexDuration` | `eshu_dp_search_index_partition_reindex_duration_seconds` (`partition` `p00`–`p63`, `outcome` Stage 2) | 0.1–3600 s |
+| `RelationshipIncrementalTriggerDuration` | `eshu_dp_relationship_incremental_trigger_duration_seconds` (`trigger_kind` = `obligation` \| `producer_activation` \| `completion_wake` \| `backstop`, `outcome` = `success` \| `skipped` \| `error` Stage 2B) | 0.001–300 s |
+| `RelationshipBackstopShardDuration` | `eshu_dp_relationship_backstop_shard_duration_seconds` (`outcome` = `success` \| `contended` \| `lease_lost` \| `error` Stage 2B) | 0.001–300 s |
+| `ContentSearchIndexFinalizeDuration` | `eshu_dp_content_search_index_finalize_duration_seconds` (`outcome` = `success` \| `skipped` \| `error` \| `canceled`) | 0.01–3600 s |

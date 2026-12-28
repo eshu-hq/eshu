@@ -22,7 +22,7 @@ See `doc.go` for the godoc contract. The exported surface is `Manifest`,
 
 The package uses the Go formatter, `text/template`, and `gopkg.in/yaml.v3`.
 Generated files depend on `internal/app`, `internal/runtime`,
-`internal/collector/claim/store` (claim store selection, #8875),
+`internal/collector/claim/store` (claim store selection),
 `internal/storage/postgres`, `internal/telemetry`, `internal/workflow`, and the
 provider package named by each manifest entry.
 
@@ -32,7 +32,7 @@ The generator emits no runtime metrics, spans, or logs. Generated collectors
 continue to use the existing hosted runtime health, readiness, metrics,
 `/admin/status`, claim, source, and ingestion telemetry.
 
-Collector Observability Evidence: generated service files attach the existing
+Generated service files attach the existing
 provider `Tracer` and `Instruments` fields through a generated runtime-signal
 stub; no telemetry instruments, labels, or status payloads change.
 
@@ -43,7 +43,7 @@ Generated file order is stable and byte-for-byte checked by
 `source_config.go` files stay handwritten so secret handling and target
 validation remain explicit.
 
-Collector Performance Evidence: `go test ./internal/collector/entrypoints -count=1`
+Performance check: `go test ./internal/collector/entrypoints -count=1`
 exercises manifest validation and rendering without adding provider calls,
 queue operations, graph writes, or database work.
 

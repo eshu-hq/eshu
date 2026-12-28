@@ -5,7 +5,7 @@
 `graphdump` canonicalizes an arbitrary property graph (any label set, any
 edge type) into a stable, content-addressed byte form so two reads of a graph
 can be compared for exact equality. It is the graph-truth half of Ifá's P3
-determinism matrix (issue [#4396](https://github.com/eshu-hq/eshu/issues/4396),
+determinism matrix (issue,
 design doc `docs/internal/design/4389-ifa-conformance-platform.md`, Layer 2):
 after replaying the same Odù at worker counts N ∈ {1, 2, 4, ...}, a follow-on
 slice's determinism matrix canonicalizes the resulting graph at each N and
@@ -21,13 +21,13 @@ under-normalize tradeoff behind `normalize.go`'s denylist).
 
 This package owns canonicalization logic only: `Node`, `Edge`, `Reader`,
 `Canonicalize`, `Digest`, and `Equal`. It is deliberately driver-free — it has
-no NornicDB/Neo4j/Bolt dependency and no test requires Docker or a live graph
+no Neo4j/Bolt dependency and no test requires Docker or a live graph
 — so its logic is provable against the in-memory `fakeReader` every test in
 `graphdump_test.go` uses.
 
 A live, Bolt-backed `Reader` implementation is out of this package's scope by
 design: `go/cmd/ifa`'s `ifa graph-dump` verb (`graphdump_reader.go`,
-`graph_dump.go`) implements `Reader` over a real NornicDB/Neo4j session and is
+`graph_dump.go`) implements `Reader` over a real Neo4j session and is
 the only production caller. Keeping the Bolt dependency in `cmd/ifa` rather
 than here means a change to the driver, the connection lifecycle, or the
 `runtime.OpenNeo4jDriver` env contract can never silently change this
@@ -51,7 +51,7 @@ package's hermetic test guarantee.
 - `Equal(ctx, a, b Reader) (bool, error)` - convenience wrapper comparing two
   Readers' digests.
 
-## Memory (issue #5009)
+## Memory
 
 `Canonicalize` streams: each node/edge is canonicalized to bytes inside the
 reader's `yield` callback and the struct is then discarded, so peak memory holds
@@ -62,8 +62,7 @@ maps. The final document is assembled directly from the sorted record bytes
 trip. Measured on a synthetic Function/CALLS graph, this cut peak heap for a
 medium scale-lab slot (~190k nodes / 760k edges) from ~4.9 GiB to ~1.36 GiB with
 byte-identical output (the `ifamemaudit`-tagged `TestMemAuditCanonicalizeScale`
-and the `TestCanonicalizeGoldenDigests` byte-identity regression; see the
-Performance Evidence marker below). The remaining levers for large/pathological
+and the `TestCanonicalizeGoldenDigests` byte-identity regression). The remaining levers for large/pathological
 slots — streaming the output into the sha256 hash and an external merge-sort of
 the record set — are deferred until those slots run routinely.
 

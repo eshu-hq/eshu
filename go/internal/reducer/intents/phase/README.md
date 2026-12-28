@@ -4,7 +4,7 @@
 
 Namespace-only parent directory. It holds no Go declarations of its own —
 only `doc.go`'s package comment — and exists to group graph-projection phase
-repair (`intents/phase/repair`) under the name issue #6061's owner-approved
+repair (`intents/phase/repair`) under the name's owner-approved
 target tree gives it.
 
 ## Ownership boundary

@@ -4,14 +4,14 @@ Shared Rails-controller superclass-chain decision. One copy, two callers.
 
 ## Why this package exists
 
-Issue #5337 taught the Ruby parser to root Rails controller actions as
+Issue taught the Ruby parser to root Rails controller actions as
 dead-code roots by walking a class's declared superclass chain to an accepted
 Rails base. That walk is **same-file only**: it uses a per-file registry built
 top-down as classes are parsed. A controller whose real base lives in another
 file (or a reopened class) falls through to a name-suffix guess and is
 over-kept.
 
-Issue #5376 closes that residual at the reducer, where full repo-wide class
+Issue closes that residual at the reducer, where full repo-wide class
 ancestry exists. The reducer's downgrade rule MUST re-run the **identical**
 decision the parser used — same accepted-base set, same suffix fallbacks, same
 keep-biased asymmetries — only with a repo-wide multimap registry instead of the
@@ -20,7 +20,7 @@ controller the parser rooted (a hard false positive that recommends deleting
 reachable code). Extracting the decision here makes drift structurally
 impossible: both callers import the same `Decide`.
 
-## Contract (identity-carrying resolution, #5376 P0 rev-2)
+## Contract (identity-carrying resolution P0 rev-2)
 
 The walk operates on **resolved class identities** (class keys), never on ref
 strings after the first resolution, so an impostor's ancestry can never
@@ -45,7 +45,7 @@ masquerade as a ref's.
 - The conventional simple names `Base`/`API` with zero corpus candidates keep.
 - Cycle guard keys on resolved class keys; depth-capped at `MaxWalkDepth`.
 
-## Lexical-scope-aware candidate restriction (#5500, optional precision upgrade)
+## Lexical-scope-aware candidate restriction (optional precision upgrade)
 
 Alongside the broad, unscoped `ExactMatches(ref)` lookup, `onwardHop` also
 tries the lexical-prefix names real Ruby constant lookup would try for a base
@@ -77,12 +77,12 @@ unscoped `SuffixMatches` candidate can now resolve EXACTLY when its true,
 lexically-scoped referent is in-corpus, letting it confirm or downgrade instead
 of staying `suffix_only_ambiguous` forever. It can never drop a match the prior
 lookup found: the bare `ref` is always one of the unioned candidates, identical to
-the pre-#5500 `ExactMatches(ref)` call. See
+the pre- `ExactMatches(ref)` call. See
 `evidence-5500-lexical-scope-restriction.md` in `go/internal/reducer` for the
 correctness proof, the measured performance cost, and the schema-epoch
 assessment.
 
-### Absolute references are exempt from the namespace search (#5733)
+### Absolute references are exempt from the namespace search
 
 A base declared with an explicit leading `::` (`class Foo < ::Base`) is real
 Ruby's absolute-constant-path marker: it resolves starting at Object with NO

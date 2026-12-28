@@ -1,6 +1,6 @@
 # storage/postgres/facts/impact
 
-The supply-chain impact active-evidence branch catalog (#8880).
+The supply-chain impact active-evidence branch catalog.
 
 `FactStore.ListActiveSupplyChainImpactFacts` used to run one statement that
 OR-ed about thirty identity arms over 21 fact kinds and paged it 500 rows at a
@@ -14,9 +14,9 @@ This package generates the replacement from one table:
 | --- | --- |
 | `Kinds()` | The 21 scanned kinds, each with a class and the census row that justified it. |
 | `Branches()` | One id-resolution statement per (kind group, key) or per bounded kind, with its anchor index, bind order, and the inputs that gate it. |
-| `NewIndexes()` | The 14 anchors migrations 217 to 229 and 405 (#12011) create, one `CREATE INDEX CONCURRENTLY` per file. |
+| `NewIndexes()` | The 14 anchors migrations 217 to 229 and 405 create, one `CREATE INDEX CONCURRENTLY` per file. |
 | `GuardPredicate()` | The foreign-key guard: growth and file rows that carry a key their branch does not probe. |
-| `ScopeResolutionSQL`, `PayloadPageSQL`, `PayloadPageOrderedSQL` | The repository-to-scope resolution, the single-family composite primary-key payload page (`domain_family = $2 AND fact_id = ANY($1::text[])`), and the same page in byte order, which the loader streams into the file-evidence fold one row at a time (#9781, #13035). |
+| `ScopeResolutionSQL`, `PayloadPageSQL`, `PayloadPageOrderedSQL` | The repository-to-scope resolution, the single-family composite primary-key payload page (`domain_family = $2 AND fact_id = ANY($1::text[])`), and the same page in byte order, which the loader streams into the file-evidence fold one row at a time. |
 
 ## How one load runs
 
@@ -24,11 +24,11 @@ This package generates the replacement from one table:
    active_generation_id)` pairs (`ScopeResolutionSQL`).
 2. Run every branch whose gating lists are non-empty. Every anchored statement
    derives its `fact.domain_family` LIST-partition pruning predicate from
-   `facts.DomainFamilyForFactKind` (#13035), reads `fact_records` through its
-   anchor only (a MATERIALIZED `candidate` CTE), applies the pre-#8880
+   `facts.DomainFamilyForFactKind`, reads `fact_records` through its
+   anchor only (a MATERIALIZED `candidate` CTE), applies the pre-
    active-generation join once per distinct pair (a MATERIALIZED `active` CTE),
    and returns `(fact_id, fact_kind)`.
-   `file_repo_id` (#11990) is the sole exception: it walks distinct scopes via
+   `file_repo_id` is the sole exception: it walks distinct scopes via
    a recursive loose index scan (`repo_scopes`) over
    `fact_records_jsts_reachability_repo_file_idx` (with `fact.domain_family = 'code'`
    on all three `fact_records` subqueries), resolves each scope's active
@@ -56,15 +56,14 @@ This package generates the replacement from one table:
   contract never carries is a guard cell.
   Every key probe on `cve_lookup_v2`, today `vulnerability_cve_id` and
   `vulnerability_upstream_cve_id`, binds at most `MaxCVEIDsPerStatement` (120)
-  ids per statement (#9994). The upstream probe (#9914) is a second probe on
+  ids per statement. The upstream probe is a second probe on
   the cve key for the CVEs distro records name, limited to KEV and EPSS. On
   QA a custom plan on that key walks the whole advisory index at 172 to 199
   ids and from 389, and a list's last statement can be any length up to the
   bound, so the bound sits below 172. Every length to 120 was measured on
   the key probe with QA's statistics of 2026-11-04; the evidence notes say
   what moves that and how to re-check. See
-  (#9994) and
-  (#9914).
+   and
 - Bounded (suppression, platform materialization, workload identity,
   service catalog): one statement per kind evaluates every applicable arm
   over a kind-partial anchor. The suppression statement also reads the upstream
@@ -73,7 +72,7 @@ This package generates the replacement from one table:
   file cell is a guard cell (`codegraph/v1.File` carries none of them).
 
 A kind changes class only with a new census. The census and the per-index
-justification live in (#8880).
+justification live in.
 
 ## Exactness
 

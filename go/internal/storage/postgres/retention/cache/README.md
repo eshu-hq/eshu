@@ -3,7 +3,7 @@
 ## Purpose
 
 Eliminates repeated 48-arm multi-table scans in `GenerationRetentionStore.countRows`
-(#11937) by caching per-generation counts of closed-mutator generation-owned
+ by caching per-generation counts of closed-mutator generation-owned
 tables in `generation_retention_row_count_cache` (migration 402), while querying
 volatile externally-mutated tables live in a compact `VolatileQuery` so every
 call preserves exact `EXCEPT ALL = 0/0` parity with the full oracle

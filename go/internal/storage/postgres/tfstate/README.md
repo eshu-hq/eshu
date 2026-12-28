@@ -6,7 +6,7 @@ This package owns the Terraform-state backend-fact, drift-evidence, and
 Phase 2 cross-stack correlation reads that back graph discovery
 (`internal/tfstate`), the reducer drift and `cloud/tfstate`
 wirings, the repository Terraform config fingerprint gate and target
-helpers (`repo_config_fingerprint.go`, `repo_config_targets.go`, #12217), and the root AWS runtime-drift consumer:
+helpers (`repo_config_fingerprint.go`, `repo_config_targets.go`), and the root AWS runtime-drift consumer:
 backend candidates (S3, local, Terragrunt), the canonical-backend locator
 query, prior-snapshot metadata, git readiness, external module call preservation
 (`LoadExternalModuleCalls`), `CrossStackStore`, and the config/state/prior join
@@ -45,14 +45,14 @@ are optional; nil disables emission. `LoadTerraformRemoteStateIndex`
 records its reader scan on
 `eshu_dp_terraform_backend_canonical_read_duration_seconds{read="remote_state_readers"}`
 and its owner lookup under `read="canonical"`; it skips the owner scan when
-no reader exists. Every sample also carries the closed `caller` dimension
-(#10102): each query, fact-reader, and drift-overlay struct has a `Caller`
+no reader exists. Every sample also carries the closed `caller` dimension:
+each query, fact-reader, and drift-overlay struct has a `Caller`
 field the wiring site sets to one of the `TerraformBackendCaller*`
 constants (`api`, `workflow-coordinator`, `reducer`, `ingester`,
 `bootstrap-index`, `projector`); anything else normalizes to `unknown`, so
 raw strings never reach the histogram. Each read carries the
 `(scope_id, generation_id)` it was observed in, so a consumer can refuse a
-read whose reader generation advanced. The deferred backfill also keys its same-generation retraction (#12724) on that observed pair: it deletes a reader's stale remote-state evidence only under the generation the index saw it in, and never for a read with no observed generation. Every owner of a key is listed, so a key with two owners stays visible as ambiguous. `CrossStackStore` optionally accepts
+read whose reader generation advanced. The deferred backfill also keys its same-generation retraction on that observed pair: it deletes a reader's stale remote-state evidence only under the generation the index saw it in, and never for a read with no observed generation. Every owner of a key is listed, so a key with two owners stays visible as ambiguous. `CrossStackStore` optionally accepts
 `Instruments` and `Logger`, logging WARN (`tfstate cross-stack lookup reached max_rows safety ceiling`), setting span attribute `tfstate_cross_stack_truncated=true`, and incrementing `eshu_dp_tfstate_tag_correlations_total{outcome="truncated"}` when tag-candidate or tag-observation pagination reaches `MaxRows`.
 
 ## Gotchas / invariants
@@ -62,8 +62,8 @@ read whose reader generation advanced. The deferred backfill also keys its same-
 - Terraform-state fact reads prune `fact_records` by `domain_family`, admitting
   NULL rows from before the backfill: `code` for git `file`/`repository` rows
   and `cloud_infra` for `terraform_state_candidate`/`terraform_state_snapshot`
-  rows (#13038). Cross-stack correlation and drift-evidence `fact_records`
-  reads also prune by `domain_family` (#13119): `cloud_infra` for
+  rows. Cross-stack correlation and drift-evidence `fact_records`
+  reads also prune by `domain_family`: `cloud_infra` for
   `terraform_state_*` scans and `code` for git `file` scans.
   Canonical `backend_generations` also require
   `scope.collector_kind = 'git'` in both
@@ -81,22 +81,22 @@ read whose reader generation advanced. The deferred backfill also keys its same-
   `ActiveTerragruntRemoteStateFactsByFilterQuery`,
   `ActiveTerraformStateLocalCandidateFactsQuery`, and
   `ActiveTerraformBackendFactsByFilterQuery`) live in `delta_overlay_discovery.go`
-  and share `deriveDeltaOverlayBaseQuery`'s shape contract (#10101).
+  and share `deriveDeltaOverlayBaseQuery`'s shape contract.
 - `flattenStateAttributes` must agree with the parser's
   `ctyValueToDriftString` at the leaf level (cross-package encoding test).
-- Filter cleanup is `filters.CleanFactKinds` (issue #8552): do not
+- Filter cleanup is `filters.CleanFactKinds`: do not
   reintroduce a local copy; the root imports this package, so a shared
   helper must live in the leaf.
 - Parser-shape config fixtures are `fixtures.ConfigParserRow` /
-  `fixtures.ConfigResourcesArray` (issue #8552); the remaining
+  `fixtures.ConfigResourcesArray`; the remaining
   fixtures in this package's tests are tfstate-only shapes.
 - `resourceAddressKey` and `StripTrailingIndexSuffix` in `drift_evidence_pairing.go`
   delegate to `tfconfigstate.ResourceAddressKey` and
   `tfconfigstate.StripTrailingIndexSuffix` so Postgres drift pairing and canonical
   `MATCHES_STATE` projection share one normalizer.
 - `CrossStackStore` recovers snapshot `lineage` from active `terraform_state_snapshot` facts via bounded `page_matches AS MATERIALIZED (... LIMIT $pageLimit)` lateral joins across state queries, pushes keyset cursors `(scope_id, fact_id)` inside the indexed probes (avoiding full-set per-page re-materialization), filters `crossStackTagObservationsSQL` to loaded candidate `(scope_id, generation_id, resource_address)` triples with keyset pagination, `remaining+1` boundary lookahead (firing `CrossStackEvidence.Truncated`, `tfstate_cross_stack_truncated` span attribute, WARN log, and `eshu_dp_tfstate_tag_correlations_total{outcome="truncated"}` only when `MaxRows+1` exists), handles redacted `tag_key`/`tag_value` and `data.terraform_remote_state` attributes fail-safely (with literal-only HCL `terraform_data_sources` locator fallback), and excludes `is_tombstone = TRUE` rows.
-- The HCL remote-state fallback (`cross_stack_remote_state.go`, issue #12701) also reads the parser's `remote_state_locator`. When the read has a literal S3 key and the exact locator finds no owner (or the bucket is interpolated), `applyRemoteStateKeyFallback` calls `tfstatebackend.Resolver.ResolveStateKeyOwners` with the consumer repo excluded: one other owner sets `ResolutionMode = "unique_key_fallback"`, 2+ owners mark the read `Ambiguous`, none leaves it unresolved. When the owner's bucket is also unresolved, the read carries `StateKeyLocatorHash(kind, key)`, which hashes `key:<state key>` and cannot equal an exact locator hash.
-- `remoteStateLocatorHash` hashes one exact locator per `terraform_remote_state` backend: `s3://<bucket>/<key>`, the local `path`, `gs://<bucket>/<prefix>`, `azurerm://<account>/<container>/<key>`, and (issue #13418) `tfe://<hostname>/<organization>/<workspace>` for `remote`. The hostname defaults to `app.terraform.io`, and `cloud` is folded into `remote`, matching the state collector's owner-side scope locators. A `workspaces.prefix` config names several states, so it yields no locator.
+- The HCL remote-state fallback (`cross_stack_remote_state.go`) also reads the parser's `remote_state_locator`. When the read has a literal S3 key and the exact locator finds no owner (or the bucket is interpolated), `applyRemoteStateKeyFallback` calls `tfstatebackend.Resolver.ResolveStateKeyOwners` with the consumer repo excluded: one other owner sets `ResolutionMode = "unique_key_fallback"`, 2+ owners mark the read `Ambiguous`, none leaves it unresolved. When the owner's bucket is also unresolved, the read carries `StateKeyLocatorHash(kind, key)`, which hashes `key:<state key>` and cannot equal an exact locator hash.
+- `remoteStateLocatorHash` hashes one exact locator per `terraform_remote_state` backend: `s3://<bucket>/<key>`, the local `path`, `gs://<bucket>/<prefix>`, `azurerm://<account>/<container>/<key>`, and `tfe://<hostname>/<organization>/<workspace>` for `remote`. The hostname defaults to `app.terraform.io`, and `cloud` is folded into `remote`, matching the state collector's owner-side scope locators. A `workspaces.prefix` config names several states, so it yields no locator.
 - `PostgresTerraformBackendQuery.ListTerraformBackendsByStateKeys` (`backend_state_key.go`) answers that fallback from the same `listTerraformBackendCanonicalRowsQuery` scan `ListTerraformBackendsByLocators` runs (`loadCanonicalContexts`), so it adds no SQL statement; the delta-overlay equivalent lives in the parent `postgres` package (`drift_overlay_tfstate_reads.go`).
 - `LoadExternalModuleCalls` honors `OverlaidConfig` when wired (delta-active repository generations).
 - Do not import the parent `postgres` package: that is an import cycle.
@@ -104,7 +104,7 @@ read whose reader generation advanced. The deferred backfill also keys its same-
 ## Related docs
 
 - [Postgres storage](../../README.md)
-- [Shared database contracts](../../db/README.md)
+- [Shared database contracts](../db/README.md)
 
 ## Verification
 

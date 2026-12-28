@@ -54,7 +54,7 @@ activation, and every per-emission recheck record
 `producer_grant.*` log keys. Producer id stays off metric labels. See
 [Component Producer Grants](../../../docs/public/reference/plugin-trust-model.md#component-producer-grants).
 
-The worker sets `extensionhost.StatusTelemetry` as the status recorder (#8908),
+The worker sets `extensionhost.StatusTelemetry` as the status recorder,
 so each SDK status row and claim result records the
 `eshu_dp_component_extension_*` instruments (labels `collector_kind`, `state`,
 `status_class`, `failure_class`) and one `component extension result` log line
@@ -68,12 +68,12 @@ log line record the request, not the applied delay.
 wiring end to end through the real process runner.
 
 For the `vulnerability_intelligence` kind only, the worker also sets a
-`extensionhost/vulnerability.Recorder` as the host's `ClaimOutcomeRecorder` (#9420),
+`extensionhost/vulnerability.Recorder` as the host's `ClaimOutcomeRecorder`,
 built on `vulnerabilitystore.NewVulnerabilitySourceStateStore(database)` like the
 retired in-tree command. It writes `vulnerability_source_states` under this
 worker's instance id: the attempt or failure row from each claim outcome, then
 the success row after the durable commit or a `partial` row when the commit was
-refused (#10037), at most two single-row statements per claim. `next_retry_at`
+refused, at most two single-row statements per claim. `next_retry_at`
 and terminality come from `collector.ClaimRetryDelayForAttempt` and
 `collector.ClaimAttemptBudgetExhausted` with this worker's poll interval and the
 default attempt budget, the same helpers `ClaimedService` applies to the claim. Writes record the
@@ -85,11 +85,11 @@ writes and store failures count on
 `eshu_dp_vulnerability_source_state_refused_commits_total` (label `source`). A
 success row never records a last-success time later than the host's processing
 time: a future extension-reported `ObservedAt` is clamped and counted on
-`eshu_dp_vulnerability_source_state_last_success_clamped_total` (label `source`)
-(#10008). Every other kind gets no recorder.
+`eshu_dp_vulnerability_source_state_last_success_clamped_total` (label `source`).
+Every other kind gets no recorder.
 
-For the `aws` kind only, `awsCarryForward` wires AWS transient carry-forward
-(#12471): an `awscarry.Carrier` over `carry.NewStore(database)`, the same
+For the `aws` kind only, `awsCarryForward` wires AWS transient carry-forward:
+an `awscarry.Carrier` over `carry.NewStore(database)`, the same
 database the ingestion committer uses, with this worker's instruments, logger,
 and tracer, passed as `extensionhost.Config.AWSCarryForward`. A blank manifest
 id refuses startup. The carrier's age bound comes from
@@ -103,8 +103,8 @@ wiring; the behavior is documented in
 `go/internal/collector/extensionhost/awscarry/README.md`.
 
 For the `scanner_worker` kind only, `scannerImageHostSeams` wires ADR-0001
-split claim-plane derived image target lookup and scan-result receipt recording
-(#13319): `extensionhost/scannerimage.DerivedImageTargetResolver` (composed
+split claim-plane derived image target lookup and scan-result receipt recording:
+`extensionhost/scannerimage.DerivedImageTargetResolver` (composed
 with `GoReachabilityTargetResolver` via `CombineDerivedTargetResolvers`) calls
 `storage/postgres/scannerimage.Store.LookupAuthorizedTarget`
 (`eshu_security.authorize_scanner_attempt_v2`) before launching an
@@ -131,7 +131,7 @@ queries; `TestScannerImageHostSeamsWiredOnlyForScannerWorker` pins the wiring.
   when `ESHU_GITHUB_APP_ID`, `ESHU_GITHUB_APP_PRIVATE_KEY`, and
   `ESHU_GITHUB_APP_INSTALLATIONS` (a JSON object mapping scope IDs to
   installation IDs) are all set AND the claimed target opts in: a static target
-  via `auth_mode: host_minted` on its `targets` entry (#10483), while a claim
+  via `auth_mode: host_minted` on its `targets` entry, while a claim
   carrying a host-resolved derived target always consults the provider;
   otherwise the static config path applies with the provider never consulted.
   A derived Go reachability scope cannot be listed ahead of time, so it selects
@@ -150,19 +150,18 @@ queries; `TestScannerImageHostSeamsWiredOnlyForScannerWorker` pins the wiring.
   activation config file supplies isolation knobs (`oci.network`, `oci.user`,
   `oci.env`, `oci.extra_args`, stdout/stderr limits) but never the image, so a
   config edit cannot repoint the worker at an unverified artifact. Publishing
-  the reference image and remote-Compose execution proof are tracked separately
-  (#1923/#2126).
+  the reference image and remote-Compose execution proof are tracked separately.
 - Claim retries, terminal failure, stale fencing, heartbeats, and completion
   are owned by `collector.ClaimedService`; do not bypass that boundary.
 - `ESHU_COMPONENT_COLLECTOR_MAX_EXECUTION_DURATION` (default `30m`, or
   `ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL` when larger) bounds satellite
   execution independently of `ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL`
   (default `600s`), so heartbeating scans outlive a single lease TTL while
-  heartbeat lease loss cancels the running satellite immediately (#12854).
+  heartbeat lease loss cancels the running satellite immediately.
 - Detached component grandchildren (e.g. `setsid` telemetry sidecars that
   outlive their parent) reparent to this worker when it runs as container
   PID 1. `run()` wires `runtimecfg.StartOrphanReaper` before claiming work so
-  adopted zombies are reaped instead of accumulating (#12408).
+  adopted zombies are reaped instead of accumulating.
 
 ## Related docs
 
@@ -177,9 +176,9 @@ By default this collector stays on the core Postgres workflow claim store.
 It passes a `CoreOnlyReason` to `store.New` because its slot-scope resolver
 reads `workflow_runs.requested_scope_set`, which only core Postgres holds.
 Setting `ESHU_WORKFLOW_CLAIM_PLANE_URL` without the enabled flow below stops
-startup with an error that names the variable and that reason (#8875).
+startup with an error that names the variable and that reason.
 
-### Enabled flow (eshu-hq/eshu#8877 leaf 1, default off)
+### Enabled flow (leaf 1, default off)
 
 Setting `ESHU_EXTENSIONHOST_CUTOVER_ENABLED` to a true Go boolean spelling
 lifts the refusal for one designed path only, and only when every route is

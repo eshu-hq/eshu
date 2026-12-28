@@ -1,6 +1,6 @@
 # internal/storage/cypher/edge/writer/document
 
-Neo4j writer for the documentation document graph (#12263). The builder
+Neo4j writer for the documentation document graph. The builder
 lives in `internal/reducer/documentation/graphmodel`. This package turns
 its `Write` into batched `UNWIND` statements.
 
@@ -30,13 +30,13 @@ inside a grouped transaction retry.
 A document without a canonical URI stores `source_url` as null, never `""`.
 The twin lookups run only for a document with a URL, so a URL-less document
 clears only its own bridge edges and never collects every other URL-less
-document (#12263 M5). A node written before this change with `""` is
+document (M5). A node written before this change with `""` is
 rewritten to null on its next projection, because the content hash differs.
 
 ## AlertRule Side Of The Bridge
 
 The bridge must also converge when the AlertRule changes and the document
-does not (#12263 ruling F2a). `AlertRuleBridgeStatements` builds two
+does not. `AlertRuleBridgeStatements` builds two
 statements per AlertRule uid. The observability topology writer
 (`WriteObservabilityTopology`) runs them right after its AlertRule node
 upserts, for delta and complete generations alike:
@@ -122,7 +122,7 @@ the document and the WorkItem lands last, sharing `workItemBridgeOnCreate`.
 
 ## Fencing
 
-Fences compare with the generation-aware predicate of #12769. The work item
+Fences compare with the generation-aware predicate. The work item
 and supply-chain writers use the same predicate. The bridge statements
 require the stored node to carry the row's exact fence (`fenceIsWinner`),
 so an outranked write leaves the bridge alone.

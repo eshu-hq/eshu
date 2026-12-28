@@ -1,6 +1,6 @@
 # Reducer Gotchas — Supply-Chain And Vulnerability Domains
 
-Split from `README.md` (issue #5786). Domain-shape, drift, container
+Split from `README.md`. Domain-shape, drift, container
 image identity, SBOM, supply-chain impact, suppression, and
 ecosystem-parity invariants live here; keep the top invariants and a
 pointer in `README.md`.
@@ -21,7 +21,7 @@ for the same reason.
   facts through `PostgresAWSCloudRuntimeDriftWriter`; graph nodes and MCP/API
   read models need their own frozen shape before Cypher lands.
 
-  **The writer is transaction-backed and admission-gated (#5837, #5848).**
+  **The writer is transaction-backed and admission-gated.**
   `PostgresAWSCloudRuntimeDriftWriter.WriteAWSCloudRuntimeDriftFindings` runs a
   begin-before-mutate insert-admission check, the versioned upsert, and a
   generation-authoritative retire inside one transaction
@@ -31,7 +31,7 @@ for the same reason.
   (`aws_cloud_runtime_drift_write_admission`): a pass whose fencing token is
   older than one already admitted for the same scope/generation is rejected
   with `awsCloudRuntimeDriftWriteSupersededError` BEFORE it inserts or
-  retires anything. This closes the residual `#5847`'s pattern would
+  retires anything. This closes the residual 's pattern would
   otherwise leave open here: the fact identity embeds `finding_kind`, so a
   reclassified ARN mints a DIFFERENT `fact_id` and never collides on the
   insert's own `ON CONFLICT` guard — only the admission check catches a
@@ -45,16 +45,16 @@ for the same reason.
   The fencing token is a **database-issued Postgres sequence value**
   (`aws_cloud_runtime_drift_fencing_token_seq`,
   `AWSCloudRuntimeDriftFencingTokenIssuer`), not the reducer host's wall
-  clock — a round-5 review (#5875) found that a wall-clock token lets
+  clock — a round-5 review found that a wall-clock token lets
   cross-replica clock skew invert the admission ordering (an older worker on
   a fast-clock host can outrank a genuinely fresher one). `Handle` issues the
   token at evidence-read time, before the evidence load, the same point the
   fencing watermark was always captured at; issuing it at write-commit time
   instead would order by commit order rather than evidence recency and
-  reintroduce the original #5848 bug while fixing the clock-skew one.
+  reintroduce the original bug while fixing the clock-skew one.
 
   `AWSCloudRuntimeDriftHandler.ReadinessChecker`
-  (`aws_cloud_runtime_drift_readiness.go`) addresses #5837's actual root cause —
+  (`aws_cloud_runtime_drift_readiness.go`) addresses's actual root cause —
   a Terraform `state_snapshot:*` scope draining its generation AFTER the AWS
   scope's drift intent, which made `cloudruntime.Classify` read absent state as
   a verdict (`orphaned_cloud_resource`) rather than as "not ready" — with a
@@ -76,7 +76,7 @@ for the same reason.
   enqueue.
 
   The readiness check runs BEFORE the evidence load, not after (round-5
-  review, #5875): checking after the load let a state_snapshot activation
+  review): checking after the load let a state_snapshot activation
   landing between the evidence snapshot and the check make a stale
   `orphaned_cloud_resource` verdict look "ready" to write. `Handle` captures
   the pending signal first and combines it with the freshly loaded evidence's
@@ -86,7 +86,6 @@ for the same reason.
   Full design, concurrency analysis, and live-Postgres proof (failing before,
   passing after, for the interleaving, the retire, the readiness check, the
   reopen anchor, and the fencing token) are in
-  (#5837).
 - **Multi-cloud runtime drift shares one path keyed on `cloud_resource_uid`, but
   AWS publication stays exclusive to `DomainAWSCloudRuntimeDrift`** —
   `MultiCloudRuntimeDriftHandler` reuses the AWS structural join
@@ -94,16 +93,16 @@ for the same reason.
   and Azure share AWS's orphaned/unmanaged/ambiguous/unknown vocabulary, but
   `excludeAWSOwnedRows` drops every AWS-provider row the shared loader returns
   before candidate construction so this domain never republishes a finding
-  `DomainAWSCloudRuntimeDrift` already owns (#5759). It writes
+  `DomainAWSCloudRuntimeDrift` already owns. It writes
   `reducer_multi_cloud_runtime_drift_finding` facts through
   `PostgresMultiCloudRuntimeDriftWriter`, read back by
-  `postgres.MultiCloudRuntimeDriftFindingStore` (issues #1997, #1998). The domain
+  `postgres.MultiCloudRuntimeDriftFindingStore`. The domain
   is additive: it registers only when both a `MultiCloudRuntimeDriftEvidenceLoader`
   and writer are wired, so an unwired loader leaves the domain unregistered rather
   than dropping intents.
   `multidrift.BuildReducerIntent` enqueues it
   whenever a scope generation carries `gcp_cloud_resource` or
-  `azure_cloud_resource` facts (#5759 closed the prior registered-but-never-
+  `azure_cloud_resource` facts (closed the prior registered-but-never-
   enqueued gap); graph nodes stay deferred exactly like the AWS drift domain.
   The provider-neutral READ surface separately aggregates AWS findings back in
   at query time (`MultiCloudRuntimeDriftFindingStore.ListActiveFindingsAcrossProviders`,
@@ -116,7 +115,7 @@ for the same reason.
   `active_set_id` after checking the exact claim and activation epoch; a stale
   worker cannot replace current truth. Reclassification selects a replacement
   set, demotion selects an explicit empty set, and completeness warnings carry
-  only the affected prior supports. This closes #5847's superseded-decision
+  only the affected prior supports. This closes's superseded-decision
   failure without treating incomplete evidence as destructive absence. See
   [`container-image-identity.md`](container-image-identity.md) for the full
   authority, fencing, bounded-hold, and test-evidence detail.
@@ -132,7 +131,7 @@ for the same reason.
   emitted only when explicit SBOM document/component or attestation evidence
   proves the subject.
 - **Supply-chain impact findings are a replace-set per (scope, generation)
-  (#6831)** — finding `fact_id`s embed `repository_id`, so an anchored
+  ** — finding `fact_id`s embed `repository_id`, so an anchored
   re-derivation mints a new row. `PostgresSupplyChainImpactWriter` therefore
   tombstones every active finding of the pass's `(scope, generation)` it did
   not just write, in the same transaction as the upsert and behind a
@@ -141,7 +140,7 @@ for the same reason.
   (`PartialEvidence`) retract nothing. Never switch the keep-set predicate to
   `fact_id <> ALL($n)`: under pgx's cached generic plan it is a per-row array
   scan (1.6 s vs 144 ms at 10k rows);
-  see (#6831).
+  see.
 - **Supply-chain impact is evidence-first** —
   `SupplyChainImpactHandler` writes `reducer_supply_chain_impact_finding`
   facts only from explicit vulnerability, affected package, owned
@@ -192,7 +191,7 @@ for the same reason.
   distinguish present but incomplete catalog evidence from absent
   service-catalog correlation evidence.
 
-  No-Regression Evidence: `go test ./internal/reducer -run
+  `go test ./internal/reducer -run
   'TestBuildSupplyChainImpactFindings(ConsumesRepositoryOnlyServiceCatalogEvidence|ReportsScopedUnresolvedServiceCatalogEvidence|AttachesWorkloadIdentityWithoutServiceCatalog|AttachesDeploymentLaneEvidence|AttachesRepositoryScopedOperationalAnchors)'
   -count=1` failed before repository-only exact service-catalog evidence
   produced a precise missing-hop reason and before catalog owner/entity anchors
@@ -200,13 +199,13 @@ for the same reason.
   catalog fact while leaving service/workload anchors empty unless explicit IDs
   exist.
 
-  No-Observability-Change: the change only adjusts in-memory finding
+  The change only adjusts in-memory finding
   finalization over facts already loaded through
   `ListActiveSupplyChainImpactFacts`; existing reducer counters, persisted
   `evidence_path`, `evidence_fact_ids`, `service_ids`, `workload_ids`,
   `catalog_entity_refs`, `catalog_owner_refs`, and `missing_evidence` remain
-  the operator-facing signals. #5469 added CI-declared-artifact digest
-  selection here; see (#5469).
+  the operator-facing signals. added CI-declared-artifact digest
+  selection here.
 - **Go-vulnerability reachability is classified, not invented** —
   `ClassifyGoVulnerabilityReachability` joins `vulnerability.go_module_evidence`
   facts (parsed from repository `go.mod` and `go.sum`), Go ecosystem
@@ -227,7 +226,7 @@ for the same reason.
   (`symbol`/`import`/`not_called`/`module`/`unknown`) used to choose the
   level so API/MCP can explain the decision.
 - **Suppression evidence is first-class** —
-  Performance Evidence: VEX/operator suppression evaluation runs in-process
+  VEX/operator suppression evaluation runs in-process
   against the bounded fact set the impact handler already loads, so it adds
   no extra queue, lease, or graph write paths. Per finding the work is
   O(suppressions × scope keys) with case-insensitive string compares and
@@ -238,15 +237,15 @@ for the same reason.
   and evaluate steps stay under one millisecond per finding on the same
   scope, so the existing `go test ./internal/reducer -count=1` gate is the
   baseline.
-  No-Regression Evidence: the additions to the bounded Postgres active
-  evidence query reused the OR-branch shape; #8880 replaced that statement
+  The additions to the bounded Postgres active
+  evidence query reused the OR-branch shape replaced that statement
   with the `storage/postgres/facts/impact` branch catalog, where the
   suppression statement evaluates the same arms over its kind-partial anchor
   (`TestListActiveSupplyChainImpactFactsQueryIncludesVulnerabilitySuppression`
   pins it), so no new full table scan is introduced. Operators can re-run the same `cd go && go test
   ./internal/storage/postgres -count=1` gate to confirm the predicate set
   before/after a change.
-  Observability Evidence: `SupplyChainSuppressionDecisions`
+  `SupplyChainSuppressionDecisions`
   (`eshu_dp_supply_chain_suppression_decisions_total`) is registered in
   `internal/telemetry/instruments.go` and emitted from
   `SupplyChainImpactHandler.emitCounters` with the closed-enum `outcome`
@@ -280,7 +279,7 @@ for the same reason.
   request-bound UTC clock. When that clock reaches `expires_at`, direct,
   materialized, aggregate, and explain reads expose the same immutable operator
   row as `expired` without waiting for unrelated evidence or a reducer replay.
-- **Suppression scope supports deployment-context narrowing (#5466)** —
+- **Suppression scope supports deployment-context narrowing** —
   `environment`, `workload_id`, and `service_id` are optional conjuncts on an
   identity-anchored `vulnerability.suppression` scope. At least one of
   `cve_id`, `advisory_id`, `package_id`, `purl`, `repository_id`, or
@@ -295,12 +294,11 @@ for the same reason.
   The live golden suppression is identity-anchored and narrowed to the
   singleton `prod` context, so its hidden-then-expired transition proves the
   real reducer path; a production-finalized prod+stage aggregate stays visible.
-  Performance Evidence:
-  (#5466) records the
+  The benchmark suite records the
   current-base benchmark and exact stable-sort equivalence proof.
 - **Safe-upgrade remediation is advisory-only** —
   `SupplyChainImpactHandler` attaches a `Remediation` block to every finding
-  via `BuildSupplyChainImpactRemediation` (issue #595). The block records the
+  via `BuildSupplyChainImpactRemediation`. The block records the
   installed version, source-reported vulnerable range, selected fixed-version
   source, match reason, first patched version, every published fixed-version
   branch, the manifest range preserved from package consumption evidence, a
@@ -337,7 +335,7 @@ for the same reason.
   vulnerable range as the explain route. Eshu never auto-opens a pull
   request from this block; remediation is strictly advisory.
 
-  Performance Evidence: remediation runs in-process over the bounded
+  Remediation runs in-process over the bounded
   per-finding inputs the impact handler already owns (observed version,
   requested range, fixed versions, dependency chain). Per finding the work
   is O(branches) string compares plus one caret/tilde expansion of the
@@ -346,12 +344,12 @@ for the same reason.
   handler test suite (`go test ./internal/reducer -count=1`) is the
   baseline; the new `remediation_test.go` cases each
   finish in microseconds on the developer fixture set.
-  No-Regression Evidence: `BuildSupplyChainImpactRemediation` is the only
+  `BuildSupplyChainImpactRemediation` is the only
   per-finding addition to `appendSupplyChainImpactFinding`; no Postgres,
   Cypher, queue, or lease path changed. The bounded `findings` slice is
   not re-sorted or re-traversed, so the existing handler throughput and
   the `cd go && go test ./internal/reducer -count=1` gate stay green.
-  Observability Evidence: `SupplyChainRemediationDecisions`
+  `SupplyChainRemediationDecisions`
   (`eshu_dp_supply_chain_remediation_decisions_total`) is registered in
   `internal/telemetry/instruments.go` and emitted from
   `SupplyChainImpactHandler.emitCounters` with the closed-enum
@@ -384,7 +382,7 @@ for the same reason.
   tier is persisted alongside the truth
   labels (status, confidence, runtime_reachability) and missing-evidence
   reasons; readers (API, MCP, parity gate) decide which tier they want.
-  #5735 added exact-DPKG/APK precise-profile admission here; #13146 promoted
+   added exact-DPKG/APK precise-profile admission here promoted
   release-line-verified `apk_affected_range` / `dpkg_affected_range` and Go
   semver `go_semver_affected_range` / `go_semver_known_fixed` to `precise`,
   while keeping `apk_known_fixed` / `dpkg_known_fixed` as `comprehensive`
@@ -403,13 +401,13 @@ for the same reason.
   ambiguous vendor-origin OS package rows are source warnings only; the
   reducer does not use them as image OS-package impact evidence.
 
-  No-Regression Evidence: `go test ./internal/reducer -run
+  `go test ./internal/reducer -run
   'TestBuildSupplyChainImpactFindingsUsesVendor(DPKG|APK|RPM)OSPackageEvidence|TestBuildSupplyChainImpactFindingsRejectsLanguageAdvisoryForDPKGOSPackage|TestBuildSupplyChainImpactFindingsSkipsAmbiguousRPMOSPackageEvidence'
   -count=1` failed for dpkg/apk on `origin/main`, then passed after Red Hat RPM
   EVR, Debian dpkg, and Alpine apk facts joined only matching vendor advisory
   evidence; GHSA language advisory evidence against a Debian package and
   ambiguous-origin rows produced no impact finding.
-  No-Observability-Change: this is an in-memory admission change over facts
+  This is an in-memory admission change over facts
   already loaded by the supply-chain impact handler. Existing reducer run
   spans, reducer duration metrics, reducer execution counters, durable
   finding payloads/evidence paths, warning facts, and API/MCP readiness
@@ -423,7 +421,7 @@ for the same reason.
   dependency overrides remain partial or non-evidence and do not publish
   precise Pub impact.
 
-  No-Regression Evidence: `go test ./internal/reducer -run
+  `go test ./internal/reducer -run
   'BuildSupplyChainImpactFindingsMatchesPub' -count=1` proves exact hosted
   Pub lockfile rows admit precise findings while manifest range-only rows keep
   missing installed-version evidence.
@@ -435,14 +433,14 @@ for the same reason.
   prevents public RubyGems registry admission, and rows without a proven
   lockfile chain keep `direct_dependency=null` instead of guessing directness.
 
-  No-Regression Evidence: `go test ./internal/reducer -run
+  `go test ./internal/reducer -run
   'TestBuildSupplyChainImpactFindings.*RubyGems|TestBuildPackageConsumptionDecisions.*RubyGems'
   -count=1` proves Bundler lockfile exact-version impact, known-fixed
   behavior, four-segment RubyGems versions, dependency-chain propagation, and
   git/path ambiguity rejection. The tests are in-memory reducer fixtures; they
   add no Postgres, graph, queue, worker, or hosted-runtime work.
 
-  No-Observability-Change: RubyGems parity only adds reducer-side version
+  RubyGems parity only adds reducer-side version
   comparison for already-admitted package-consumption facts. Operators continue
   to diagnose the path through existing parser-stage timing,
   `reducer_package_consumption_correlation`,

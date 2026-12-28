@@ -5,7 +5,7 @@
 This package serializes concurrent Postgres writers with transaction-level
 advisory locks (`pg_advisory_xact_lock` / `pg_advisory_xact_lock_shared`
 over `hashtext` partition keys) so overlapping commits cannot interleave.
-It is the `lock/` leaf of the storage/postgres split (#6693).
+It is the `lock/` leaf of the storage/postgres split.
 
 ## Ownership boundary
 

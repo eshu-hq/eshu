@@ -6,7 +6,7 @@ This package recognizes provider cloud-inventory source facts for one scope
 generation and builds the reducer intent that asks the reducer to admit that
 provider evidence — AWS, GCP, Azure, and Cloudflare resource observations — into the
 shared canonical CloudResource identity keyspace backing
-`GET /api/v0/cloud/inventory` (#2209).
+`GET /api/v0/cloud/inventory`.
 
 ## Ownership boundary
 

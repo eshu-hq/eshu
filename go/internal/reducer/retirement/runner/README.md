@@ -1,7 +1,7 @@
 # reducer/retirement/runner
 
 Package `runner` is the reducer side-runner that drives operator repository
-retirements from fenced `repository_retirements` tombstones (#10822).
+retirements from fenced `repository_retirements` tombstones.
 
 ## S5 posture
 

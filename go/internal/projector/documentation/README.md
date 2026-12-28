@@ -5,7 +5,7 @@
 This package recognizes documentation content facts for one scope generation
 and builds the reducer intent that asks `DomainDocumentationMaterialization`
 to project canonical `DOCUMENTS` edges from exact entity mentions and retract
-stale ones. Before eshu-hq/eshu#12262 the domain had a registered reducer
+stale ones. Before the domain had a registered reducer
 handler but no projector builder, so committed documentation generations never
 reached it.
 

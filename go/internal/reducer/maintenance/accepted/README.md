@@ -5,7 +5,7 @@
 Gates repo-dependency graph-projection authority on the relationship
 generation being active (published) in Postgres, so the graph runner cannot
 project edges for a generation the Postgres relationship read models do not
-yet expose. Moved here from the flat `maintenance` package under #7648.
+yet expose. Moved here from the flat `maintenance` package.
 
 ## Ownership boundary
 

@@ -3,7 +3,7 @@
 ## Purpose
 
 Removes reducer-owned value-flow evidence from older generations beside the
-normal reducer intent loop (issue #6061).
+normal reducer intent loop.
 
 `Runner.RunOnce` claims a partition lease (when a `LeaseManager` is wired),
 lists a bounded page of active repository-scope generations through
@@ -34,12 +34,12 @@ cursor-paging cycle (`Run`), and the port interfaces it depends on
 | `CurrentGeneration` / `CurrentGenerationReader` | one active scope/generation, and the port that lists a bounded page of them |
 | `TaintStaleEvidenceRetractor` / `InterprocStaleEvidenceRetractor` | the plain (non-ledger) stale-evidence retract ports |
 | `ErrCurrentGenerationsRequired` | the validation error when `CurrentGenerations` is unwired |
-| `MaintenanceGate` / `LoopCodeValueFlowStaleCleanup` | optional shared maintgate admission (#12922); `Runner.Gate` nil means ungated, the gate is acquired before the partition lease, and pauses count on `eshu_dp_reducer_maintenance_gate_pauses_total{loop="code_value_flow_stale_cleanup"}` |
+| `MaintenanceGate` / `LoopCodeValueFlowStaleCleanup` | optional shared maintgate admission; `Runner.Gate` nil means ungated, the gate is acquired before the partition lease, and pauses count on `eshu_dp_reducer_maintenance_gate_pauses_total{loop="code_value_flow_stale_cleanup"}` |
 
 The reducer root wires `Runner` on `Service.CodeValueFlowStaleCleanupRunner`,
 naming `cleanup.Runner`/`cleanup.RunnerConfig`/`cleanup.CurrentGeneration`/
 `cleanup.TaintStaleEvidenceRetractor`/
-`cleanup.InterprocStaleEvidenceRetractor` directly (#6626 value-flow lane
+`cleanup.InterprocStaleEvidenceRetractor` directly (value-flow lane
 retired the value-flow stanza of `compat_projection.go`).
 
 ## Dependencies
@@ -66,7 +66,7 @@ failed release left it held),
 and "code value-flow stale cleanup partition lease held by another owner"
 when a cycle's claim is refused (with `partition_id`, `partition_count`,
 `lease_owner`, `lease_ttl_seconds`), so a contended lease is visible per
-poll instead of spinning silently (#7502).
+poll instead of spinning silently.
 All carry `telemetry.PhaseReduction`. `lease_ttl_seconds` is registered in
 `telemetry.LogKeys()`; see `docs/public/reference/telemetry/logs.md`.
 
@@ -83,7 +83,7 @@ All carry `telemetry.PhaseReduction`. `lease_ttl_seconds` is registered in
   runner.
 - **Lease claim and release are each bounded at 10s on a shutdown-surviving
   context**, so a stalled database can delay shutdown by up to 20s (10s
-  claim + 10s release; #12560). `ReleasePartitionLease` begins its
+  claim + 10s release). `ReleasePartitionLease` begins its
   transaction on the release context, so its `COMMIT` is bounded too. Every
   claim error is followed by an owner-scoped release, because a claim can
   commit before it errors; the release WARN carries `domain`,

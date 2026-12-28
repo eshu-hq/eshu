@@ -44,7 +44,7 @@ flowchart TB
 and `telemetry.NewProviders`, opens Postgres through `runtimecfg.OpenPostgresForWorkload`
 (plus an optional bounded read-only standby pool via `runtime/postgres.OpenStandbyGaugeReaderOrPrimary`
 for background Family 16 `QueueObserverStore` gauge refreshes when `ESHU_POSTGRES_READ_DSN`
-configures a distinct standby, while `ingesterAdmissionIntentWriter`, status, and recovery stay on primary; #11233),
+configures a distinct standby, while `ingesterAdmissionIntentWriter`, status, and recovery stay on primary),
 and builds the canonical graph writer (`sourcecypher.NewCanonicalNodeWriter`
 backed by the adapter selected via `ESHU_GRAPH_BACKEND`). It then calls
 `buildIngesterService`, which assembles a `compositeRunner` through
@@ -53,16 +53,15 @@ concurrently. Transient per-unit faults are owned by each service's own Run loop
 (durable dead-letter replay) and do not tear down the peer. Only a *fatal* error
 from either service cancels the other; the composite runner then waits a bounded
 drain grace for the sibling to finish its in-flight unit and joins every
-terminal error (see
-#3501).
+terminal error.
 
 `signal.NotifyContext` on `SIGINT` and `SIGTERM` propagates cancellation through
 `compositeRunner.Run`. `app.NewHostedWithStatusServer` mounts `/healthz`,
 `/readyz`, `/metrics`, `/admin/status`, and `/admin/recovery` alongside the
 composite runner.
 
-`projectorQueue.Ack` (step `K` above) carries one runtime drift trigger
-(issues #5593 and #12217): `buildIngesterProjectorService` wires
+`projectorQueue.Ack` (step `K` above) carries one runtime drift trigger:
+`buildIngesterProjectorService` wires
 `postgres.ConfigStateDriftTrigger` to `postgres.ConfigStateDriftRuntimeTrigger`,
 reusing the admission-aware `reducerWriter` and Postgres handle `database`. When
 the activating scope is `state_snapshot:*`, the hook enqueues one
@@ -104,7 +103,7 @@ the invalid `ref:` branch. When a managed shallow checkout reports an old
 `.git/shallow.lock` created by an interrupted fetch, the ingester removes only
 that stale lock under the managed repo and retries the fetch once.
 
-The ingester runtime leaves `AfterBatchDrained = nil` and `AfterEmptyBatchDrained = false` (#11942 Stage 2B): incremental cross-repo relationship fan-in and correlation reopen now run on the reducer via `obligation.Runner`, `producer.Runner`, post-activation `CrossRepoRelationshipHandler` completion wakes, and `backstop.Runner`. The `bootstrap-index` CLI retains the explicit whole-corpus `RunDeferredRelationshipMaintenance` pass, while normal drain barrier tracking stays decoupled from ingester batch completion.
+The ingester runtime leaves `AfterBatchDrained = nil` and `AfterEmptyBatchDrained = false`: incremental cross-repo relationship fan-in and correlation reopen now run on the reducer via `obligation.Runner`, `producer.Runner`, post-activation `CrossRepoRelationshipHandler` completion wakes, and `backstop.Runner`. The `bootstrap-index` CLI retains the explicit whole-corpus `RunDeferredRelationshipMaintenance` pass, while normal drain barrier tracking stays decoupled from ingester batch completion.
 
 In this decoupled model, the ingester does not run `ingesterDeferredRelationshipMaintenance` (`wiring_deferred_relationship.go`), `waitDeferredMaintenanceBarrierCompletion`, or the `AfterEmptyBatchDrained` idle escape on collector drain. Instead:
 
@@ -130,7 +129,7 @@ in `buildIngesterProjectorService`, including `MaxRetryDelay`
 (`ESHU_PROJECTOR_RETRY_JITTER_FRACTION`, default `0.1`). `ProjectorQueue.Fail`
 schedules retries with exponential backoff plus jitter, not a fixed delay, so
 many work items failing at the same instant do not reconverge on one
-`visible_at` and self-reinforce into a retry storm (#4450);
+`visible_at` and self-reinforce into a retry storm;
 `eshu_dp_projector_retry_surge_total` tracks the scheduled-retry rate by
 `failure_class`.
 
@@ -159,11 +158,11 @@ telemetry, Postgres, or graph setup begins.
 | ESHU_REDUCER_ADMISSION_HIGH_WATER_MARK | 10000; set 0 to disable | Reducer queue depth threshold where ingester source-local projection defers new reducer intent enqueues |
 | ESHU_REDUCER_ADMISSION_RETRYING_HIGH_WATER_MARK | 500; set 0 to disable | Graph-write backpressure: defers reducer intent enqueues once the count of reducer rows retrying with `failure_class=graph_write_timeout` reaches this value. Scoped to the graph-write-timeout class so readiness-not-ready retry backlogs (`secrets_iam_endpoint_not_ready` and other `*_n` classes) never false-throttle admission |
 | ESHU_REDUCER_ADMISSION_RETRYING_LOW_WATER_MARK | 100 | Hysteresis floor; admission resumes only after the graph-write-timeout retrying depth falls below this value. Must be less than the retrying high-water mark |
-| ESHU_REDUCER_ADMISSION_POLL_INTERVAL | 1s | Max age of the shared queue-depth read while admission admits, and the first read interval while it defers; the interval doubles per deferred read up to 10s (or half the max wait) and resets on the first decision whose global gates pass (an admit, or a source_behind deferral) (#11233) |
-| ESHU_REDUCER_ADMISSION_MAX_WAIT | 5m; set 0 to disable | Claim-scoped bound on one reducer admission wait. On expiry the enqueue fails (attempt++) so another worker can pick the item up instead of parking under renewing heartbeats (#10485) |
+| ESHU_REDUCER_ADMISSION_POLL_INTERVAL | 1s | Max age of the shared queue-depth read while admission admits, and the first read interval while it defers; the interval doubles per deferred read up to 10s (or half the max wait) and resets on the first decision whose global gates pass (an admit, or a source_behind deferral) |
+| ESHU_REDUCER_ADMISSION_MAX_WAIT | 5m; set 0 to disable | Claim-scoped bound on one reducer admission wait. On expiry the enqueue fails (attempt++) so another worker can pick the item up instead of parking under renewing heartbeats |
 | ESHU_LARGE_GEN_THRESHOLD | 10000 | Fact-count threshold for large-generation semaphore |
 | ESHU_LARGE_GEN_MAX_CONCURRENT | 2 | Max concurrent large-generation projections |
-| ESHU_CANONICAL_WRITE_TIMEOUT | 300s | Neo4j graph write timeout. Falls back to the 300s default when unset or invalid (#7471); only an explicit non-positive duration leaves writes unbounded. |
+| ESHU_CANONICAL_WRITE_TIMEOUT | 300s | Neo4j graph write timeout. Falls back to the 300s default when unset or invalid; only an explicit non-positive duration leaves writes unbounded. |
 | ESHU_NEO4J_PROFILE_GROUP_STATEMENTS | false | Opt-in Neo4j grouped-write statement attempt logs for performance diagnostics |
 | ESHU_QUERY_PROFILE | — | local_lightweight or local_authoritative |
 | ESHU_DISABLE_NEO4J | — | Force local-lightweight writer when true |
@@ -178,7 +177,7 @@ telemetry, Postgres, or graph setup begins.
 | ESHU_REPO_SHARD_COUNT | 1 | Deterministic repository shard count. Helm sets this from `ingester.replicas` when replicas are greater than one. |
 | ESHU_REPO_SHARD_INDEX | 0 | Deterministic zero-based repository shard index. Helm sets this from the StatefulSet pod ordinal when replicas are greater than one. |
 | ESHU_PPROF_ADDR | unset (disabled) | Opt-in `net/http/pprof` endpoint via `runtime.NewPprofServer`; port-only inputs bind to `127.0.0.1` |
-| ESHU_CHANGED_SINCE_LINK_ENABLED | false | Dark (#7127 PR-3b): the projector Ack journals each activation it commits into `changed_since_activations` (`source = 'ack'`), gated on the shared side of the reducer journal pass's try-only key so it never waits; off, Ack sends no ledger SQL. Same switch and parse as the reducer's link runner (`linksfreshnessstore.Enabled`). Nothing reads the ledger yet; do not enable it on the ingester in any environment, the QA environment in dark mode included, until the #7401 built-binary run passes. |
+| ESHU_CHANGED_SINCE_LINK_ENABLED | false | Dark (PR-3b): the projector Ack journals each activation it commits into `changed_since_activations` (`source = 'ack'`), gated on the shared side of the reducer journal pass's try-only key so it never waits; off, Ack sends no ledger SQL. Same switch and parse as the reducer's link runner (`linksfreshnessstore.Enabled`). Nothing reads the ledger yet; do not enable it on the ingester in any environment, the QA environment in dark mode included, until the built-binary run passes. |
 
 ## Dependencies
 
@@ -243,7 +242,7 @@ The ingester inherits collector and projector telemetry. Key signals:
   outside SQL transactions before rechecking. Bootstrap projection, recovery
   replay, admin reopen, and reducer follow-up lanes bypass this gate so
   freshness-critical repair paths continue.
-- Graph-write backpressure (#3560) adds a second admission gate keyed on the
+- Graph-write backpressure adds a second admission gate keyed on the
   count of reducer rows retrying with `failure_class=graph_write_timeout`, the
   backend-neutral signal that canonical graph writes are timing out (a bounded
   write that exceeds `ESHU_CANONICAL_WRITE_TIMEOUT` requeues into `retrying` with
@@ -275,8 +274,7 @@ The ingester inherits collector and projector telemetry. Key signals:
 
 - `compositeRunner` isolates transient faults and only cancels the peer on a
   *fatal* error, then drains the sibling within a bounded grace and joins every
-  terminal error with `errors.Join` (see
-  #3501). A
+  terminal error with `errors.Join`. A
   projector shutdown logged alongside a collector shutdown does not mean both
   failed independently; inspect the joined error and the
   `composite_runner_fatal` / `composite_runner_drain_timeout` log fields to see

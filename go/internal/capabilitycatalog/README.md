@@ -55,7 +55,7 @@ handle, and retry/dead-letter invariants.
 `convertVerification` (in `matrix.go`) only accepts `go_test`,
 `integration_test`, `compose_e2e`, and `remote_validation` as verification
 kinds; an unrecognized key is a hard `LoadMatrix` error, not a silently
-accepted proof signal (#5407, PR 2 of #5336).
+accepted proof signal (PR 2).
 
 `CheckRemoteValidationArtifacts` (in `remote_validation.go`) closes the
 second half of that finding: every production-supported `remote_validation`

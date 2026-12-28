@@ -3,7 +3,7 @@
 Owns the reducer's platform vocabulary and the `deployment_mapping` reduction
 that turns a platform-binding intent into a canonical fact.
 
-This package moved out of the flat `internal/reducer` root under issue #6061.
+This package moved out of the flat `internal/reducer` root.
 
 ## What it owns
 

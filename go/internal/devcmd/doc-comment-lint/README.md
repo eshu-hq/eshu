@@ -4,7 +4,7 @@
 declaration whose doc comment is a placeholder: empty, only the identifier,
 `// TODO`, or `// Foo ...`. It pairs with revive's `exported` rule, which fails
 a missing comment but accepts those. Issue
-[#12129](https://github.com/eshu-hq/eshu/issues/12129) tracks both.
+ tracks both.
 
 ```bash
 go -C go run ./internal/devcmd/doc-comment-lint -root "$PWD" -base origin/main

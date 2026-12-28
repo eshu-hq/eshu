@@ -3,7 +3,7 @@
 Upserts and retracts `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`,
 and `:TrustedAdvisorCheck` nodes, verified `:AFFECTS` edges to `:CloudResource`
 and `:ContainerImage` nodes, and GuardDuty detector archived count properties
-in Neo4j / NornicDB (`graph_writer.go`, `posture_writer.go`,
+in Neo4j (`graph_writer.go`, `posture_writer.go`,
 `trusted_advisor_writer.go`, `detector_archived_writer.go`, `merge.go`) for
 `DomainCloudSecurityFindingMaterialization`.
 
@@ -32,7 +32,7 @@ in Neo4j / NornicDB (`graph_writer.go`, `posture_writer.go`,
   only when `resource.account_id == finding.account_id` and the resource sits
   in that account's AWS scope partition; member accounts without activation
   materialize edge-less without fabricating placeholders.
-- **Per-Source & Contributing-Scope Lifecycle Retraction (eshu-hq/eshu#13074)**:
+- **Per-Source & Contributing-Scope Lifecycle Retraction**:
   `RetractSourceRecords` and `ListScopeSourceServices` discover candidate nodes
   across three deduped probes — `f.scope_id IN $scope_ids`,
   `f.account_id IN $account_ids`, and contributing-scope membership

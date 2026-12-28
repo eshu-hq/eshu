@@ -20,7 +20,7 @@ family order, projection lifecycle, writes, retries, and telemetry.
 - `NewFactLookup` constructs that index once for an immutable fact generation.
 - `SourceSystem` applies the shared source-ref-first, collector-fallback label
   rule without requiring a family to import root projector assembly.
-- `ZeroRefreshEligible` is the shared #12436 eligibility predicate for
+- `ZeroRefreshEligible` is the shared eligibility predicate for
   zero-refresh builders: prior generation exists, collector in the lane's
   closed set, generation not delta, and no repository fact carrying a delta
   scope.

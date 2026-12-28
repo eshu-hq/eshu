@@ -1,15 +1,14 @@
 # Reducer Search And Live-Runtime Projections
 
-Split from `README.md` (issue #5786). Live-workload `RUNS_IMAGE` edge
+Split from `README.md`. Live-workload `RUNS_IMAGE` edge
 projection and the curated `EshuSearchDocument` search read model
 live here; keep the package overview in `README.md`.
 
-## Live-workload RUNS_IMAGE edge projection (issue #388 PR3)
+## Live-workload RUNS_IMAGE edge projection
 
 `DomainKubernetesCorrelationMaterialization`
 (`kubernetes_correlation_materialization.go`) is the gated graph-write slice that
-closes the #388 chain. It mirrors `DomainAWSRelationshipMaterialization` (#805
-PR2) and `DomainObservabilityCoverageMaterialization` (#391 PR3):
+closes the chain. It mirrors `DomainAWSRelationshipMaterialization` and `DomainObservabilityCoverageMaterialization`:
 
 - It gates on `GraphProjectionKeyspaceKubernetesWorkloadUID` /
   `canonical_nodes_committed` (published by
@@ -29,7 +28,7 @@ PR2) and `DomainObservabilityCoverageMaterialization` (#391 PR3):
   `SourceDigest` and is naturally excluded from this image-edge slice. An exact
   decision whose digest resolves no canonical node (tag-only evidence) is counted
   skipped, never written as a dangling edge.
-- **CRI-resolved digest promotion (#5432)**: When a pod_template container
+- **CRI-resolved digest promotion**: When a pod_template container
   declares a tag-form image ref (e.g. `nginx:1.25`) AND carries a CRI-resolved
   `resolved_image_digest` (from `pod.Status.ContainerStatuses[].ImageID`
   normalized to `repo@sha256:<digest>` form), the classifier routes through
@@ -50,7 +49,7 @@ PR2) and `DomainObservabilityCoverageMaterialization` (#391 PR3):
   one running image, so no single runtime identity can be promoted from it.
   `resolvedImageDigestsFromTemplate` keeps every distinct digest and the outcome
   is `ambiguous` / `driftUnknown` / provenance-only, with every candidate
-  recorded in `CandidateSourceDigests` and an explicit `NonPromotion` (#5517).
+  recorded in `CandidateSourceDigests` and an explicit `NonPromotion`.
   The earlier first-wins policy promoted whichever container was read first to
   `exact`, which asserted a specific running image that was wrong whenever the
   digests disagreed. Candidates are compared by content digest, not by the raw
@@ -61,13 +60,13 @@ PR2) and `DomainObservabilityCoverageMaterialization` (#391 PR3):
   batch. The conflict key is per-edge, so no serialization workaround is
   introduced (nothing is serialized to mask a race).
 
-Performance Evidence: `go test ./internal/reducer -run '^$' -bench
+Benchmark command: `go test ./internal/reducer -run '^$' -bench
 'BenchmarkExtractKubernetesCorrelationEdgeRows' -benchmem -benchtime=100x`
 resolved 5,000 workloads → 5,000 edges in `8.89 ms/op` (`22.4 MB/op`,
 `135,221 allocs/op`) on darwin/arm64 (Apple M3 Pro): the pure classifier plus the
 O(M) digest→uid index build and O(1) per-edge source resolution, no per-edge
 graph round trip and no N+1.
-No-Regression Evidence (#5517 conflict detection): the classifier now keeps every
+Conflict detection: the classifier now keeps every
 distinct CRI-resolved digest per declared reference instead of the first, adding
 one slice-membership check per container and, only when a reference reported more
 than one digest, a sort of that reference's candidates (bounded by container
@@ -81,11 +80,11 @@ roughly +0.5% median against a run-to-run spread of about 0.6%, so the cost sits
 at the edge of this benchmark's noise rather than clearly above it. The fixture
 contains no conflicting pair, so this measures the ordinary agreeing path — the
 path every workload takes.
-No-Observability-Change: the conflict outcome reuses the existing correlation
+The conflict outcome reuses the existing correlation
 decision payload (`candidate_source_digests`, `non_promotion`, `drift_kind`)
 already published by `kubernetes_correlation_writer.go` and already read by
 `internal/query`; no new metric, span, or log is introduced.
-No-Regression Evidence: the edge write reuses the established UNWIND-batched
+The edge write reuses the established UNWIND-batched
 MATCH-MATCH-MERGE shape; `BenchmarkKubernetesCorrelationEdgeWriter` (in
 `go/internal/storage/cypher`) shaped 5,000 edges at batch 500 in `1.14 ms/op`
 (`2.16 MB/op`, `25,098 allocs/op`), faster and leaner than the proven
@@ -96,7 +95,7 @@ static relationship type. `go test ./internal/reducer
 ./internal/storage/cypher ./internal/storage/postgres ./cmd/reducer -count=1`
 proves the exact-only, idempotent-reprojection, readiness-gating,
 digest-unresolvable-no-dangle, empty, stale, and owner-reference-excluded cases.
-Observability Evidence: the new `eshu_dp_kubernetes_correlation_edges_total`
+The new `eshu_dp_kubernetes_correlation_edges_total`
 counter (dimension `resolution_mode`), the `kubernetes correlation
 materialization completed` structured log with per-stage durations, edge count,
 and `skipped_unresolvable_source`, the
@@ -106,7 +105,7 @@ InstrumentedExecutor's `eshu_dp_neo4j_query_duration_seconds` /
 `label=RUNS_IMAGE` statement let an operator see live-workload edge throughput
 and spot a generation that materialized zero edges, at 3 AM.
 
-## EshuSearchDocument curated search read model (issue #2236)
+## EshuSearchDocument curated search read model
 
 `DomainEshuSearchDocument` (`eshu_search_document_domain.go`) is the design-430
 curated search projection, kept separate from canonical graph writes:
@@ -127,7 +126,6 @@ curated search projection, kept separate from canonical graph writes:
   is the generation-scoped clear that runs before refreshed page terms are
   inserted.
   Streaming bounds peak memory to one page regardless of repository size
-  (issue #3440).
 - `SearchDocumentSourceLoader.StreamSearchDocumentSources`
   (`postgres.EshuSearchDocumentSourceLoader`) keyset-paginates the scope's
   repository content (entities by `entity_id`, files by `relative_path`) so each
@@ -145,15 +143,15 @@ curated search projection, kept separate from canonical graph writes:
   superseded generations retire automatically.
 
 Search documents are derived retrieval evidence; this domain performs no graph
-write. No-Regression Evidence: the persisted index path adds no SQL statement,
+write. the persisted index path adds no SQL statement,
 queue, graph write, worker knob, or high-cardinality metric label; it records
 OpenTelemetry signals from existing `ExecContext` results and the same SQL
-shape. Observability Evidence: `go test ./internal/reducer/eshusearch -run
+shape. `go test ./internal/reducer/eshusearch -run
 'TestWriteEshuSearchDocumentsRecordsSearchIndexTelemetry|TestWriteEshuSearchDocumentsRecordsSearchIndexErrors'
 -count=1` and `go test ./internal/telemetry -run
 'TestSearchIndexInstrumentsRecordBoundedLabels|TestSpanNames' -count=1`.
 
-Observability Evidence: #4529 split the search-document writer's operator
+ split the search-document writer's operator
 signals by bounded write operation after a remote reducer proof showed
 `eshu_search_document` handler time dominated the tail but did not expose which
 Postgres mutation was slow. `EshuSearchDocumentWriteResult.Timings` feeds the
@@ -168,13 +166,12 @@ the current generation-clear lifecycle normally records term removal under
 `operation` label so dashboards can separate `document_upsert`, `term_refresh`,
 `term_upsert`, `document_retire`, `stats_upsert`, `page_total`, and
 `finalize_total` without scope, generation, document, path, or term labels.
-No-Regression Evidence:
 `go test ./internal/reducer/eshusearch -run TestWriteEshuSearchDocumentsReportsSubphaseTimings -count=1`
 fails without the timing fields and passes once every active write subphase
 reports a positive duration in a delayed fake-DB proof.
 
-Performance Evidence: the same #4529 branch proof reran the remote full corpus
-against NornicDB PR #230 image `eshu-nornicdb-pr230:6bfaad33` and stopped after
+Remote corpus measurement: reran the full corpus
+against NornicDB image `eshu-nornicdb-pr230:6bfaad33` and stopped after
 37 completed `eshu_search_document` cycles because the bottleneck was already
 unambiguous. The cycles spent 2,119.637s total, with 1,995.050s in
 `index_term_upsert_seconds` alone; the slowest cycle spent 141.569s of 147.073s
@@ -182,12 +179,12 @@ in the term write. During those writes Postgres reported active `WALInsert`,
 `WALWrite`, `BufferContent`, relation `extend`, and `DataFileExtend` waits.
 The term writer now relies on the page-level refresh delete plus reducer queue
 same-scope conflict fencing and inserts refreshed term rows without PostgreSQL's
-`ON CONFLICT DO UPDATE` path. No-Regression Evidence:
+`ON CONFLICT DO UPDATE` path.
 `go test ./internal/reducer/eshusearch -run TestWriteEshuSearchDocumentsTermInsertAvoidsConflictUpdate -count=1`
 fails if the term insert reintroduces conflict-update churn after the refresh
 delete.
 
-Performance Evidence: #4621 current-main proof after #4614
+Corpus measurement after
 (`current-main-post4614-cap30-20260703T182320Z`, commit
 `177e2beb6e33090fa2ac3882a12218e03277554e`, NornicDB main image
 `eshu-nornicdb-main:5646d7ee`, 895-repository corpus, 30-minute cap) completed
@@ -195,7 +192,7 @@ source-local projection for all 895 repositories but stopped with reducer
 backlog still open. In that window `eshu_search_document` completed 137 cycles
 with 419 still pending, the persisted search index held 995,121 documents and
 27,780,113 term rows, and `index_term_upsert_seconds` summed to 1,940.446s
-(14.164s average, 251.732s max). The #4621 local preparation benchmark isolates
+(14.164s average, 251.732s max). The local preparation benchmark isolates
 one in-process part of that timed subphase: on darwin/arm64 Apple M5 Max,
 `go test ./internal/reducer -run '^$' -bench '^BenchmarkBuildSearchIndexTermColumns$' -benchmem -count=5`
 over a 2,000-document / 150-term synthetic page (300,000 term rows) measured the
@@ -203,7 +200,7 @@ old global row sort at 119.220-131.184ms/op and about 169MB/op, while the
 bucketed primary-key-order builder measured 34.029-34.492ms/op and about
 92MB/op. Classification: handler win for term-column preparation only; wall
 clock still requires a bounded remote proof on the branch.
-No-Regression Evidence: `go test ./internal/reducer -count=1` covers the
+`go test ./internal/reducer -count=1` covers the
 streaming writer, term lifecycle, and COPY/fallback paths. The focused
 regressions `TestWriteSearchIndexTermsCopyPathPreservesPreparedOrder`,
 `TestBuildSearchIndexTermColumnsMatchesGlobalSortOrdering`, and
@@ -211,7 +208,7 @@ regressions `TestWriteSearchIndexTermsCopyPathPreservesPreparedOrder`,
 no longer performs a hidden full-row sort, while the page builder still emits
 the same `(term_key, document_id)` primary-key suffix order as the old global
 sort even when callers provide documents out of order.
-No-Observability-Change: the change adds no metric, span, log field, queue,
+The change adds no metric, span, log field, queue,
 worker, SQL statement, graph write, runtime knob, or high-cardinality label.
 Operators still diagnose this path through the existing
 `index_term_upsert_seconds` cycle log field and the bounded
@@ -246,24 +243,24 @@ consumption, per-scope build calls, failure continuation with joined errors,
 and dependency validation. `go test ./internal/reducer -run
 TestServiceStartsSearchVectorBuildRunner -count=1` proves side-runner startup
 through `Service.Run`; that wiring proof stayed at root when the runner moved
-to `searchvector` in #6061 because it exercises `Service.startSideRunners`,
+to `searchvector` because it exercises `Service.startSideRunners`,
 which the leaf package cannot reach without importing the reducer root. Cycle
 logs include scanned scope count, attempted scope count, document count,
 built vector count, policy-disabled document count, failed document count,
 duration, and `failure_class=search_vector_build_error` when a pending scan or
 build fails.
-No-Regression Evidence: `go test ./internal/searchembedruntime
+`go test ./internal/searchembedruntime
 ./internal/searchvector ./internal/storage/postgres ./internal/reducer
 ./internal/reducer/searchvector ./cmd/reducer -count=1` covers per-document
 provider policy admission and disabled metadata convergence without reducing
 runner concurrency. `./internal/reducer/searchvector` is listed explicitly
 because `./internal/reducer` does not descend into child packages.
 
-### Package relocation (#6061)
+### Package relocation
 
 `SearchVectorBuildRunner` and its ports/request/result/config/identity types
 moved from the reducer root into `internal/reducer/searchvector`.
-No-Regression Evidence: pure relocation. In seven of the eight moved files the
+Pure relocation. In seven of the eight moved files the
 package clause is the only line that changed — no import moved and no
 identifier was re-cased. The eighth,
 `searchvector/search_vector_build_runner_test.go`, also had
@@ -275,7 +272,7 @@ to the pre-move root files. The root kept
 compatibility type aliases (`search_vector_build_compat.go`) for the
 `Service.SearchVectorBuildRunner` field and the
 `TestServiceStartsSearchVectorBuildRunner` wiring proof until both were
-repointed directly to `searchvector` and the file was deleted (issue #6061
+repointed directly to `searchvector` and the file was deleted (issue
 dead-forwarder cleanup).
 `go/cmd/reducer` was updated to import `searchvector` directly (aliased as
 `reducersearchvector` in `search_vector_build_wiring.go` to avoid colliding
@@ -285,13 +282,13 @@ imports). `go test ./internal/reducer/... ./cmd/reducer -count=1`,
 `TestSearchVectorBuildRunner*` and `TestServiceStartsSearchVectorBuildRunner`
 selections list the same test counts before and after the move (26 tests in
 `searchvector`, 1 at root — see the Evidence paragraph above for the exact
-selection commands). No-Observability-Change: the sweep's structured logs and
+selection commands). the sweep's structured logs and
 `eshu_dp_search_vector_build_phase_seconds` histogram emission are unchanged
 code, only relocated; `docs/internal/observability/telemetry-coverage.md`'s
 rows for this family were repointed to the new file paths in the same
 change.
 
-### search_vector_ready completion signal (#4673)
+### search_vector_ready completion signal
 
 `RunOnce` optionally publishes a `search_vector_ready` completion signal
 through the `ReadyPublisher` port (`SearchVectorBuildReadyPublisher`) after a
@@ -349,7 +346,7 @@ building or failed, or while a non-empty ready projection's vector state is
 missing, building, failed, or ready for an older revision. This closes the
 interval in which a previously caught-up watermark survives a later projection.
 
-Observability Evidence: before this change an outstanding search-vector build
+Before this change an outstanding search-vector build
 had no attributable freshness cause on the search read path and no completion
 signal an operator could watch. `TestSearchVectorBuildRunnerPublishesReadyWhenNoPendingScopesRemain`,
 `TestSearchVectorBuildRunnerDoesNotPublishReadyWithPendingScopes`,
@@ -370,7 +367,7 @@ watermark→envelope mapping including the probe-error-is-unavailable case;
 `TestSemanticSearchHandlerKeywordModeIgnoresPendingSearchVector` and
 `TestSemanticSearchHandlerHybridModeAppliesPendingSearchVector`
 (`go/internal/query/semanticsearch/semantic_search_vector_freshness_mode_test.go`) prove the
-mode gate. No-Regression Evidence: the post-build re-check and publish are a
+mode gate. the post-build re-check and publish are a
 single bounded (`Limit: 1`) re-query plus one idempotent identity-keyed
 upsert, gated strictly after the existing `logResult`/`recordPhaseMetrics`
 calls with no change to build behavior, concurrency, or throughput; verified
@@ -378,8 +375,8 @@ by `go test ./internal/reducer ./internal/reducer/searchvector
 ./internal/storage/postgres ./internal/query ./internal/query/semanticsearch
 ./cmd/reducer ./internal/mcp -race -count=1`.
 The `semanticsearch` path is listed explicitly because the two mode-gate tests
-cited just above moved there in #6060, and `./internal/query` does not descend
+cited just above moved there, and `./internal/query` does not descend
 into child packages; `./internal/reducer/searchvector` is listed explicitly
 for the same reason after the `SearchVectorBuildRunner*` ready-publish tests
-cited above moved there in #6061 -- without either, this No-Regression run
+cited above moved there -- without either, this No-Regression run
 stops covering the tests this section names.

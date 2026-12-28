@@ -84,7 +84,7 @@ Resolved through `runtime.OpenPostgres`, `runtime.OpenNeo4jDriver`, and
   on Neo4j. Truthy values require inspection support. False values disable
   adoption. Adoption inspects `SHOW CONSTRAINTS` and `SHOW INDEXES`; if every
   current schema object already exists and no retired object dropped by the
-  schema (#7095) is still present, it marks the backend/fingerprint as applied
+  schema is still present, it marks the backend/fingerprint as applied
   and skips the DDL pass. A still-present retired object makes adoption
   incomplete so the DDL pass runs the drop. The inspection uses the
   ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT budget; only the inspection does. The
@@ -113,7 +113,7 @@ schema`. Invalid or non-positive ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT values fail
 before any DDL runs. When existing-schema adoption runs, schema inspection
 errors fail closed instead of falling back to live DDL.
 
-## Infra search key (#7245)
+## Infra search key
 
 On Neo4j only, after the schema marker check and before the graph DDL,
 `checkInfraSearchKeyReadiness` counts infra search keys longer than
@@ -140,7 +140,7 @@ variable to raise; a wait that times out fails it only when the state read
 does not show `ONLINE`. Recovery:
 the runbook in `go/internal/graph/README.md`.
 
-## Module import_key migration (#8168)
+## Module import_key migration
 
 On Neo4j only, after the infra search key backfill and before the marker,
 `migrateModuleImportKeys` keys the canonical import-graph Module nodes an
@@ -201,7 +201,7 @@ canonical duplicates only.
 On Neo4j only, after the Module import_key migration and before the marker
 (and in `neo4jAdoptionGate` on the adoption path),
 `backfillRepositoryNormalizedRemoteURLs` fills
-`Repository.normalized_remote_url` on nodes a pre-#12263 projector wrote. The
+`Repository.normalized_remote_url` on nodes an earlier projector wrote. The
 AlertRule to Repository `DOCUMENTED_IN` bridge and the `DOCUMENTS_REPO` URL
 bridge match on that property, and only the canonical Repository upsert writes
 it, so a Repository that never re-projects would never match, and the first
@@ -239,8 +239,8 @@ after the graph DDL and before the schema marker. Run it to completion before
 rolling reducers. A reducer that runs a complete observability generation
 before the backfill deletes AlertRule to Repository `DOCUMENTED_IN` edges; they
 return on the first observability generation after the backfill. A Repository
-written by a pre-#12263 projector during rollout has no `normalized_remote_url`
-until a #12263 projector projects it or bootstrap-data-plane runs again with
+written by an earlier projector during rollout has no `normalized_remote_url`
+until a projector projects it or bootstrap-data-plane runs again with
 `ESHU_GRAPH_SCHEMA_FORCE_REAPPLY=true`. A run that finds the current marker
 skips the graph phase, and the backfill with it.
 
@@ -372,6 +372,6 @@ failure class, and a bounded schema statement summary.
 ## Related docs
 
 - [Service runtimes — Schema Bootstrap](../../../docs/public/deployment/service-runtimes.md#schema-bootstrap)
-- [Docker Compose deployment](../../../docs/public/run-locally/docker-compose.md)
-- [Helm deployment](../../../docs/public/deploy/kubernetes/index.md)
+- [Docker Compose deployment](../../../docs/public/run-locally/index.md)
+- [Deployment overview](../../../docs/public/deployment/index.md)
 - [CLI reference](../../../docs/public/reference/cli-reference.md)

@@ -2,7 +2,7 @@
 
 ## Purpose
 Generates the core fact-kind registry from typed fact-family contract
-declarations in Go source (issue #6629): `contract.Declare` family
+declarations in Go source: `contract.Declare` family
 declarations beside fact definitions and `contract.Bind` reducer
 bindings beside their implementations. The command discovers them with
 a `go/parser`-only scan (scanned packages are never compiled or
@@ -21,7 +21,7 @@ read behavior.
 ## Exported surface
 This is a command package. Run it through `scripts/generate-fact-kind-registry.sh`
 or `scripts/verify-fact-kind-registry.sh`. The `-spec` flag names the generated
-registry YAML output path (a generated artifact since #6629, not an input).
+registry YAML output path (a generated artifact, not an input).
 
 ## Dependencies
 It imports `internal/facts` to enumerate live fact families,
@@ -40,7 +40,7 @@ A non-exempt family's declared kinds must match its live family helper exactly.
 Deterministic entries must be provider-key independent, and optional semantic
 entries must name a policy gate.
 
-An `admission_exempt: true` family (issue #4752) is the exception: it has no
+An `admission_exempt: true` family is the exception: it has no
 live `(XFactKinds, XSchemaVersion)` helper, must leave `schema_version` blank,
 and its kinds classify as `unknown_kind` at runtime — it records
 `payload_schema` and reserves the kind name without entering schema-version
@@ -52,7 +52,7 @@ bindings (file colocated in the reducer directory, real top-level symbol,
 per-kind consumption evidence), or a `Disposition` with a non-blank
 `NoReducerReason` and `NoReducerEvidence`. A disposition that contradicts
 live reducer evidence fails as a stale disclosure. Generated shard paths
-follow the arbiter filename policies (one exact `<family>_` or `<directory>_`
+follow the repository filename policies (one exact `<family>_` or `<directory>_`
 prefix strip), and the generator rejects duplicate or case-colliding
 destinations, unsafe components, file/directory conflicts, directory-word
 filename stutter, and any output at or over 500 lines.

@@ -3,8 +3,7 @@
 ## Purpose
 
 Decides what an operator may put on the login button of a DB-backed identity
-provider, and what the pre-auth page is allowed to show for it (#12774, epic
-#12773). A provider carries two optional values: a short `display_label` and a
+provider, and what the pre-auth page is allowed to show for it. A provider carries two optional values: a short `display_label` and a
 `brand_preset` icon selector (`github`, `okta`, `oidc`, or `saml`).
 
 ## Ownership boundary

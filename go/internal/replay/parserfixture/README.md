@@ -1,7 +1,7 @@
 # replay/parserfixture
 
 Deterministic record/replay of parser-emitted `facts.Envelope` values, with
-provenance, for the offline replay tier (R-7, epic #4102 Phase 2).
+provenance, for the offline replay tier (R-7 Phase 2).
 
 ## Purpose
 
@@ -93,7 +93,7 @@ so the repository root is tokenized to `{{REPO_ROOT}}`, and replay it with
 checkout and the envelopes match the live satellite byte-for-byte. A temp-dir
 recording (no `RepoRoot`) keeps absolute paths and replays through `NewSource`.
 
-## Committed fixtures (C-3, #4175; C-12, #4365)
+## Committed fixtures (C-3; C-12)
 
 Every parser in `specs/parser-backing-ledger.v1.yaml` (cloudformation,
 dockerfile, hcl, yaml) has a portable committed fixture under

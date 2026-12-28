@@ -1,7 +1,7 @@
 # internal/storage/postgres/fenced
 
 Shared write machinery for Postgres current-state read models that use the
-#12769 generation-aware fence: table specs, batched UNNEST upsert and
+ generation-aware fence: table specs, batched UNNEST upsert and
 tombstone SQL, the scope advisory-lock transaction, and cell formatters.
 
 ## Contract
@@ -23,7 +23,7 @@ Every input travels as text: `Bigint`, `Integer`, `NullBool`, `Timestamp`,
 - [`workitem/readmodel`](../workitem/readmodel/README.md) -- `work_items_current`
 - [`vault/readmodel`](../vault/readmodel/README.md) -- `vault_inventory_current`
 
-`supply/readmodel` (#12257) predates this package and keeps its own copy of
+`supply/readmodel` predates this package and keeps its own copy of
 the same rule; folding it onto `fenced` is a follow-up refactor.
 
 ## Tests

@@ -1,13 +1,7 @@
 # replaycoverage
 
 `replaycoverage` is the assertion core of the **C-1/C-8/C-9/C-10/C-13 replay
-coverage manifest + lockstep gate**
-([#4173](https://github.com/eshu-hq/eshu/issues/4173),
-[#4187](https://github.com/eshu-hq/eshu/issues/4187),
-[#4188](https://github.com/eshu-hq/eshu/issues/4188),
-[#4189](https://github.com/eshu-hq/eshu/issues/4189),
-[#4366](https://github.com/eshu-hq/eshu/issues/4366), epic
-[#4172](https://github.com/eshu-hq/eshu/issues/4172)). It answers one question:
+coverage manifest + lockstep gate**. It answers one question:
 **does every non-exempt surface and required scenario-depth class Eshu claims
 to support map to a committed replay scenario and an enforceable proof gate —
 and will CI notice when a new one doesn't?** Exempt rows carry an audited reason
@@ -39,7 +33,7 @@ correlation, capability_claim, product_claim, authz_scoped_route, go_test,
 proof_artifact, or odu) and a depth class (`scenario_type`: baseline,
 delta_tombstone, fault, ordering, crash, or cost). `odu` is reserved for Ifá's
 own coverage manifest (`specs/ifa-coverage-manifest.v1.yaml`, `go/internal/ifa`,
-#4394): it never appears in `specs/replay-coverage-manifest.v1.yaml`, but
+): it never appears in `specs/replay-coverage-manifest.v1.yaml`, but
 `LoadManifest` and `Reconcile` are reused unchanged so Ifá gets the same
 honest-red/stale/proof-gate machinery this package already proves out.
 `Reconcile` classifies every required
@@ -50,7 +44,7 @@ entry, missing artifact), or `exempt`, and reports stale manifest drift.
 
 Breadth surfaces require `baseline`. The depth classes are required **per
 applicable surface**, derived (not opted into one at a time) so a
-delete/crash/fault hole cannot recur unseen for any other piece — the #4186
+delete/crash/fault hole cannot recur unseen for any other piece — the
 class. `DeriveRequirements` reads the source registries:
 
 | Depth class | Applicable surface | Lockstep source |
@@ -72,7 +66,7 @@ manifest's explicit `scenario_requirements`. Lockstep tests keep
 `retractable_edge_types` byte-equal to the static cypher edge-retract registry,
 so adding a retractable label or edge type makes the gate **demand** a delta
 scenario instead of the gap going unseen. The missing surface/scenario_type pairs
-the gate lists are the C-14 ([#4367](https://github.com/eshu-hq/eshu/issues/4367))
+the gate lists are the C-14
 backfill worklist.
 
 ## Why a manifest (and not just the registries)
@@ -116,7 +110,7 @@ covered when the registered proof is stale or unenforceable.
 ## Language-parser scoreboard (C-11)
 
 The seven reconciled registries above gate the build. The **language-parser
-coverage scoreboard** ([#4364](https://github.com/eshu-hq/eshu/issues/4364)) is a
+coverage scoreboard** is a
 separate, **visibility-only** artifact that does *not* gate. Its denominator is
 every language in `specs/language-feature-parity-ledger.v1.yaml` (loaded by
 `LoadLanguageLedger`, 32 languages today), so no language Eshu claims to parse is
@@ -132,7 +126,7 @@ each language against the manifest's `language_exemptions` list and exact
   `parser:<language>` surface to a committed parser-fixture scenario proven by
   `parserfixture-tests`;
 - **uncovered** — no parser-fixture replay scenario yet: the C-12
-  ([#4365](https://github.com/eshu-hq/eshu/issues/4365)) fixture-backfill
+   fixture-backfill
   worklist.
 
 It is kept out of `EnumerateSupported` and `Findings` on purpose: the tree-sitter

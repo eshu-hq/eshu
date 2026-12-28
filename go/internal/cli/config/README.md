@@ -24,7 +24,7 @@ the runtime reads, and turning registry findings into a report. It does not
 own process wiring: reading cobra flags, resolving cobra output streams,
 calling `os.Environ`, reading the reset confirmation from stdin, or mapping a
 result to an exit code. The `eshu config` user subcommand moved to
-`eshu-hq/eshu-cli` (`#9671`); `go/cmd/eshu/client.go` retains `ResolveValue`
+`eshu-hq/eshu-cli`; `go/cmd/eshu/client.go` retains `ResolveValue`
 for core admin and component API clients.
 
 `Home` is the only function here that reads the process environment, and it
@@ -123,10 +123,10 @@ returned errors the wrapper prints.
   `go/internal/cli/*`, which is why the marker appears here.
 - **The `.env` file is written `0600`** because it holds API keys, and rewritten
   whole on every `SetValue`. Lines are sorted so the file's bytes are stable
-  and diffable across runs. The whole-file write is crash-atomic (#10203):
+  and diffable across runs. The whole-file write is crash-atomic:
   content is synced in a same-directory temp file and renamed over `.env`,
   which also restores `0600` when a looser-permission file pre-existed.
-- **`SetValue` refuses to rewrite a file it could not fully read** (#10203).
+- **`SetValue` refuses to rewrite a file it could not fully read**.
   `Load` stays best-effort for its many read-only callers, but `SetValue`
   loads through the checked form and returns the scanner error (a line past
   the 64 KiB token cap is the reachable case) instead of persisting the

@@ -44,31 +44,31 @@ an `Executor`.
 
 `RetractableNodeEntityLabels()` exposes the canonical retract phase's node label
 set (the union of the per-domain retract sets) as a stable, sorted slice. It is
-the lockstep source the replay depth-coverage gate (C-13, #4366) mirrors so every
+the lockstep source the replay depth-coverage gate (C-13) mirrors so every
 retractable node type is required to have a delta/tombstone replay scenario;
 adding a label to a retract set makes that gate demand a new scenario for it.
-The set includes `WorkItem` and `DocumentationDocument` (#12263). The canonical
+The set includes `WorkItem` and `DocumentationDocument`. The canonical
 retract phase does not delete them: the work item and document edge writers
 (`edge/writer/workitem`, `edge/writer/document`) DETACH DELETE each node with
 their own fenced statements. `DOCUMENTS_REPO` joins `DOCUMENTS` in the
 retractable edge types, because the three documentation retracts delete both.
 
-The repository phase also sets `Repository.normalized_remote_url` (#12263), the
+The repository phase also sets `Repository.normalized_remote_url`, the
 canonical HTTPS form of the remote from `repositoryidentity.NormalizeRemoteURL`.
 It passes `nil` when the remote is empty, so a re-projection removes a stale
 value. URL bridges match on it; `repository_normalized_remote_url` indexes it.
 
 `node.RetractInfraEntityLabels` retains `CrossplaneClaim` even though
-no writer has emitted that label since #5347 (a Crossplane Claim is edge-only:
+no writer has emitted that label since (a Crossplane Claim is edge-only:
 it stays a `K8sResource` node, and the `SATISFIED_BY` edge to its
 `CrossplaneXRD` is the classification). The entry is a legacy-node reaper, not
-dead code: a graph provisioned before #5347 can still hold nodes carrying the
+dead code: a graph provisioned before this change can still hold nodes carrying the
 literal `CrossplaneClaim` label, and only this retract entry's `DETACH DELETE`
 sweeps them once a full reconciliation generation re-projects the Claim as a
 `K8sResource` node plus a `SATISFIED_BY` edge. Dropping the entry would orphan
 those legacy nodes forever for a deployment that upgrades straight from a
-pre-#5347 binary to a post-#5478 one with no intervening release that still
-retracted the label. Issue #5478 removed the label from every registry that
+older binary to a newer one with no intervening release that still
+retracted the label. The label was removed from every registry that
 only affects live query classification (infra category/family lookups,
 resource-investigation label fanout, repository infrastructure listings, the
 collector/content-shape/projector bucket-to-label projection tables, and the
@@ -168,7 +168,7 @@ Neo4j driver wiring.
 ## Telemetry
 
 - `eshu_dp_neo4j_query_duration_seconds` — histogram per statement;
-  `operation=write`, `operation=write_group`, or `operation=probe` (the #5998
+  `operation=write`, `operation=write_group`, or `operation=probe` (the
   guard's bounded existence read, recorded in `InstrumentedExecutor.ExecuteProbe`)
 - `eshu_dp_neo4j_batch_size` — batch row count per `UNWIND` statement; grouped
   Neo4j/Bolt execution records one point per statement with bounded
@@ -178,7 +178,7 @@ Neo4j driver wiring.
 - `eshu_dp_neo4j_deadlock_retries_total` — legacy counter in
   `RetryingExecutor` labeled by `write_phase` and bounded `reason`; counts
   transient graph-write retries, including deadlocks, lock timeouts, retryable
-  driver connectivity errors, and the Neo4j parser interval race (`reason=neo4j_parser_interval_race`, #8190)
+  driver connectivity errors, and the Neo4j parser interval race (`reason=neo4j_parser_interval_race`)
 - `eshu_dp_canonical_atomic_writes_total` / `eshu_dp_canonical_atomic_fallbacks_total`
   — whether `CanonicalNodeWriter` used the group or sequential path
 - `eshu_dp_canonical_terraform_tracks_state_skipped_total` — `TerraformStateResource`
@@ -186,7 +186,7 @@ Neo4j driver wiring.
   `reason` (`resolver_not_wired`, `blank_backend_uid`, `no_owner`,
   `ambiguous_owner`, `blank_backend_identity`, `transient_failure`,
   `unresolved_ownership`), paired with one bounded batch summary log when
-  nonzero (#12220)
+  nonzero
 - `eshu_dp_canonical_phase_duration_seconds` — labeled by phase name
 - `eshu_dp_canonical_projection_duration_seconds` / `eshu_dp_canonical_retract_duration_seconds`
   — canonical write and retract totals
@@ -212,7 +212,7 @@ Neo4j driver wiring.
   unique conflicts usually point at concurrent MERGE contention on shared nodes
   (Repository, Directory, Module), while driver `ConnectivityError` points at
   backend reachability, pool pressure, restart, or network churn. Check worker
-  concurrency before raising `RetryingExecutor.MaxRetries`. `reason=neo4j_parser_interval_race` is not contention: it is the false ``Variable `U` not defined`` SyntaxError from an ANTLR data race in the pinned Neo4j image on weakly ordered CPUs (antlr/antlr4#4901). It retries regardless of statement shape (parse-time, inside one transaction), and after the budget the original SyntaxError surfaces terminal, so a real undefined one-character variable costs at most `MaxRetries` retries; see #8190 (retired evidence record).
+  concurrency before raising `RetryingExecutor.MaxRetries`. `reason=neo4j_parser_interval_race` is not contention: it is the false ``Variable `U` not defined`` SyntaxError from an ANTLR data race in the pinned Neo4j image on weakly ordered CPUs (upstream ANTLR4 parser interval race). It retries regardless of statement shape (parse-time, inside one transaction), and after the budget the original SyntaxError surfaces terminal, so a real undefined one-character variable costs at most `MaxRetries` retries.
 - `eshu_dp_canonical_atomic_fallbacks_total` > 0 means the executor does not
   implement `GroupExecutor`; write ordering relies on sequential phase execution
   which is slower and non-atomic.
@@ -230,18 +230,18 @@ Neo4j driver wiring.
   projector/reducer queue rows; the `TimeoutHint` field names the env var to
   tune.
 
-### AWS relationship edge writer (issue #805 PR 2)
+### AWS relationship edge writer
 
 `CloudResourceEdgeWriter` projects resolved `aws_relationship` facts into
 relationship-type-specific
 `(:CloudResource)-[:AWS_<raw relationship_type>]->(:CloudResource)` edges while
 keeping the original `relationship_type` property for readback. Both endpoints
 anchor on the `CloudResource.uid` uniqueness constraint (the separate lookup index
-PR 1 added retired in #11535; the constraint's 1.5.x backing index serves it), so
+PR 1 added retired; the constraint's 1.5.x backing index serves it), so
 the two `MATCH`es are schema-backed lookups, not label scans; the logical identity remains
 `(source, relationship_type, target)`, including case.
 
-### Kubernetes live-workload node writer (issue #388)
+### Kubernetes live-workload node writer
 
 `WorkloadNodeWriter` (`go/internal/storage/cypher/kubernetes`) materializes `kubernetes_live.pod_template` facts
 into canonical `KubernetesWorkload` nodes for the live-workload materialization
@@ -252,12 +252,11 @@ and reducer retries converge on one node rather than fabricating or duplicating
 graph state. The node `uid` is the live object identity (`object_id`); the raw
 Kubernetes `metadata.uid` is carried as the `workload_uid` property only, never
 the node identity. The MERGE anchors on the `kubernetes_workload_uid_unique`
-constraint (the separate lookup index retired in #11535; the constraint's 1.5.x
+constraint (the separate lookup index retired; the constraint's 1.5.x
 backing index serves the lookup), so the upsert is a schema-backed uid lookup,
-not a label scan. The #388 edge slice (PR3) resolves its workload endpoint
+not a label scan. The edge slice (PR3) resolves its workload endpoint
 against these nodes exactly as the AWS relationship edge resolves against
 `CloudResource` nodes. Design and decision record:
-#388.
 
 ## Extension points
 
@@ -338,10 +337,10 @@ against these nodes exactly as the AWS relationship edge resolves against
   `SqlTable` with `TRIGGERS`, `SqlTrigger` to `SqlFunction` with `EXECUTES`,
   `SqlIndex` to `SqlTable` with `INDEXES`,
   `SqlMigration` to `SqlTable`/`SqlView`/`SqlFunction`/`SqlTrigger`/`SqlIndex`
-  with `MIGRATES` (#5346),
+  with `MIGRATES`,
   `SqlFunction`/`SqlView` to `SqlTable`/`SqlView` with `READS_FROM`,
   `SqlFunction` to `SqlTable` with `WRITES_TO`, and `SqlTable` to `SqlTable`
-  with `REFERENCES_TABLE` (#5410). Keep
+  with `REFERENCES_TABLE`. Keep
   `EXECUTES` in both write and retract paths, or trigger-bound stored routines
   can look unreachable to dead-code queries.
 - Canonical stale entity retractions run after current entity upserts and are

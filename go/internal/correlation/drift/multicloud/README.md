@@ -1,7 +1,7 @@
 # multicloud
 
 Provider-neutral cloud-runtime drift classifier and candidate builder shared by
-AWS, GCP, and Azure (issues #1997, #1998).
+AWS, GCP, and Azure.
 
 ## Why this package exists
 
@@ -19,7 +19,7 @@ package unchanged; this package adds the provider-neutral path beside it.
 ## What it does
 
 - `Classify(cloud, state, config)` delegates to the shared structural join,
-  which also carries the shared value-drift comparison (#5453): once cloud,
+  which also carries the shared value-drift comparison: once cloud,
   state, and config converge, `cloudruntime.Classify` compares the same
   allowlisted attributes (`cloudruntime.ValueAttributeAllowlistFor`) this
   package's `Row.Cloud`/`Row.State` carry, so an AWS resource routed through
@@ -27,7 +27,7 @@ package unchanged; this package adds the provider-neutral path beside it.
   the AWS-specific path. GCP/Azure resources carry no allowlist entries
   today (their resource type strings never match the AWS-only allowlist
   keys), so this is currently AWS-only in practice, not by a provider check.
-  The same delegation carries the #5837 `value_comparison_inconclusive` kind:
+  The same delegation carries the `value_comparison_inconclusive` kind:
   when the resource type IS covered and not one comparable value could be
   compared, the shared classifier answers uncertainty rather than convergence,
   and `Summary.ValueComparisonInconclusiveResources` counts it. A resource type

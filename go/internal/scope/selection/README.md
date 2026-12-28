@@ -3,7 +3,7 @@
 ## Purpose
 
 `internal/scope/selection` defines what a stored repository selection
-observation means (#7625). The git collector writes one row per repository
+observation means. The git collector writes one row per repository
 scope and selector to `repository_selection_observations` (migration 166).
 The repository freshness reader reads the rows back and reports a
 `not_selected` verdict when the collector's org listing no longer selects the
@@ -39,7 +39,7 @@ G is the newest `observed_at` over every generation of the scope.
 `latestGeneration` supplies it and is called at most once, only after the
 first three conditions hold, so a selected or pending scope never pays for the
 read. `unknown` and `excluded_still_ingested` leave the freshness verdict
-exactly as it was before #7625; only `not_selected` changes it.
+exactly as it was before this change; only `not_selected` changes it.
 
 Timestamps come from the deciding rows: the live `selected` rows when the
 aggregate is `selected`, otherwise every live row. `LastListedAt` and
@@ -50,7 +50,7 @@ live selector stopped selecting, the value G is compared against.
 ## Exported surface
 
 - `State` and its four constants: the stored per-selector states.
-- `UpstreamClassification` and its four constants (#8454): the probe verdict
+- `UpstreamClassification` and its four constants: the probe verdict
   for a `Confirmed` `not_listed` row (`transferred`, `renamed`,
   `still_present`, `not_found_or_inaccessible`). Empty means unclassified.
 - `Observation`: one stored row.
@@ -91,5 +91,5 @@ reader records `eshu_dp_repository_freshness_query_duration_seconds` and
 ## SDK alias ownership
 
 Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/scope/selection` for core callers
-(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+(AC3); behavior is owned by the SDK package with zero
 behavior change.

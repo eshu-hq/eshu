@@ -1,6 +1,6 @@
 # Reducer Queue, Intent, And Runner Internals
 
-Split from `README.md` (issue #5786). Intent lifecycle, the queue
+Split from `README.md`. Intent lifecycle, the queue
 claim/execute/ack loop, concurrency and phase-coordination detail,
 and bootstrap ordering live here; keep the package overview in
 `README.md`.
@@ -10,7 +10,7 @@ and bootstrap ordering live here; keep the package overview in
 One picture of how work enters the queue, how the reducer drains it,
 and how the periodic maintenance pass reopens finished work for replay.
 Every box names the code that runs it, so agents and humans can jump
-from the picture to the source. (Refs #10880; storm breaker #11595.)
+from the picture to the source. (Refs; storm breaker.)
 The Mermaid chart below renders on GitHub; the plain-text version after
 it carries the same flow for terminal readers. This chart is the single
 copy — do not mirror it elsewhere (see `docs/public/concepts/flows/index.md`).
@@ -130,7 +130,7 @@ REDUCER SIDE (drain loop, ESHU_REDUCER_WORKERS goroutines)
                      --> budget spent? -------> 'dead_letter'
 ```
 
-### The storm loop this picture used to hide (fixed by #11595)
+### The storm loop this picture used to hide (fixed)
 
 ```text
   fingerprint flip + withheld memo publication
@@ -202,7 +202,7 @@ States: `pending` → `claimed` → `running` → `succeeded` / `failed`.
 `RepoDependencyProjectionRunner`, and `GraphProjectionPhaseRepairer` as
 concurrent goroutines. Any runner error cancels the shared context.
 
-### Handler release: bound expiry and abandonment at shutdown (#10866)
+### Handler release: bound expiry and abandonment at shutdown
 
 The worker runs `Executor.Execute` in a goroutine (`executeHandler` in
 `service_heartbeat.go`) and waits for its return, for shutdown, or — when the
@@ -223,7 +223,7 @@ beats shutdown, and shutdown beats the bound. The three classes stay
 separate: `reducer_handler_abandoned_at_shutdown` for a shutdown release on
 an unbounded domain, `reducer_handler_abandoned_at_shutdown_bounded` for a
 shutdown release on a bound domain (non-counting until the queue-side cap
-of 20 consecutive releases flips it to the counting original, #11109), and
+of 20 consecutive releases flips it to the counting original), and
 `reducer_handler_timeout` for an expired bound (counter
 `eshu_dp_reducer_handler_timed_out_total`, bound gauge
 `eshu_dp_reducer_handler_timeout_seconds`, alert
@@ -234,12 +234,12 @@ handler returning at the bound — additionally records its duration on
 
 Residual risk: a released handler that later returns may still commit graph
 writes after `Fail` released the item. Queue mutations are rejected by the
-lease fence (#7142), but graph writes are only safe when the handler writes
-idempotently or under a fencing token. The per-domain audit lives in
-#10866; domains without an audited write path get no shipped bound.
+lease fence, but graph writes are only safe when the handler writes
+idempotently or under a fencing token. The per-domain audit lives in;
+domains without an audited write path get no shipped bound.
 
-`code_import_repo_edge` audit (#10866 prerequisite for its 2m per-domain
-bound, #11082): the handler does one end-of-handler transactional
+`code_import_repo_edge` audit (prerequisite for its 2m per-domain
+bound): the handler does one end-of-handler transactional
 `UpsertIntents` of deterministic rows after both loads
 (`code_import_repo_edge_handler.go` `Handle`, `BuildCodeImportRepoDependencyIntents`
 intent IDs are deterministic across builds per
@@ -254,14 +254,14 @@ with an advance-only generation guard that skips stale writes
 `upsertSharedProjectionAcceptanceBatchSuffix`); repo-dependency rows take
 `SortedUniqueRepoKeys` locks in a single transaction
 (`shared_intent_acceptance_writer.go` `UpsertIntents`); queue mutations after
-release are rejected by the lease fence (#7142). A repeat execution therefore
+release are rejected by the lease fence. A repeat execution therefore
 refreshes the same rows in place and never duplicates or reopens them, so an
 abandoned attempt that later commits is idempotent and the bound ships. A
 canceled attempt cannot leave a burning backend either: context cancel closes
 the pgx connection and the backend exits (observed on disposable Postgres 18,
-#11082 decision-5 probe).
+ decision-5 probe).
 
-The #7816 runtime fence is untouched: it still treats a heartbeating producer
+The runtime fence is untouched: it still treats a heartbeating producer
 row as live, and this step adds no deadline that would change its bound.
 
 ## Cross-scope producer completion
@@ -305,9 +305,9 @@ concurrently.
 
 The command runtime exposes this lane through
 `ESHU_REPO_DEPENDENCY_PROJECTION_WORKERS`. Only `1`, `2`, and `4` are supported;
-the backend-aware default is the remotely proven `4` on NornicDB and the
-unscaled `1` on Neo4j. Invalid values fall back to that backend default. Values
-`1` and `2` remain explicit NornicDB resource-constrained fallbacks. Each
+the backend-aware default is `1` on Neo4j (legacy NornicDB compatibility tests
+used `4`, with `1` and `2` as resource-constrained fallbacks). Invalid values
+fall back to that backend default. Each
 process derives a distinct lease owner by appending its hostname, PID, and
 a boot-unique nonce to the configured owner prefix. The default `45s` whole-cycle deadline covers the
 Postgres repository lock, active-lease validation, graph replacement, intent
@@ -321,7 +321,7 @@ partition fault: nothing has been mutated, so the cycle releases its lease
 through a context that survives the cancellation and exits without a
 quarantine. Because every owner is process-unique, a lease a stopping process
 kept would never be reclaimed by "the same owner"; it would only hold the
-partition shut for the next process until the `5m` TTL ran out (#6747). A
+partition shut for the next process until the `5m` TTL ran out. A
 shutdown that lands after the gate opened keeps the quarantine: the graph
 write or Postgres commit may still be settling, and the TTL is the quiescence
 window the safety proof reserves for exactly that. A claim refused because
@@ -329,12 +329,12 @@ another owner still holds the partition is logged once per contention
 episode.
 
 The lease claim and the lease release each run on a context that ignores the
-runner's cancellation, bounded at `10s` apiece (#12508), so shutdown never
+runner's cancellation, bounded at `10s` apiece, so shutdown never
 abandons a claim mid-statement. The cost is that a stalled database can delay
 shutdown by up to the claim bound plus the release bound: `10s + 10s = 20s`
 for the cycle in flight. Each claim and each release is one batch (`BEGIN`,
 the domain lock, the lease statement, `COMMIT`) sent in one flush on that
-bounded context (#12568), so the release `COMMIT` is inside the release bound
+bounded context, so the release `COMMIT` is inside the release bound
 and the caller returns at its deadline. There pgx closes the connection and
 sends a cancel request. A `COMMIT` cancelled while PostgreSQL still runs
 pre-commit work (deferred triggers and constraint checks; this release has
@@ -344,8 +344,8 @@ the cancel: a `COMMIT` waiting on WAL flush or synchronous replication commits
 despite it, as does one whose cancel never reaches the server. The caller's
 error does not say whether the release committed. Every sibling lease runner
 (shared worker, code-call, backstop, orphan, cleanup, retention, advisory
-rollup, evidence, winners) follows the same claim and release bound since
-#12560, including a release after every claim error. A claim error always
+rollup, evidence, winners) follows the same claim and release bound since,
+including a release after every claim error. A claim error always
 triggers a release, because the claim may have committed before the error. If
 that release also fails, its WARN `repo dependency partition lease release
 failed; the lease may stay held until its TTL` carries
@@ -367,7 +367,7 @@ Replaying an older active claim sets the existing cross-scope dirty bit without
 stealing its lease, so its ACK returns the token-bearing work to pending. The
 workload handler publishes the token phase only after graph writes commit.
 Unrelated repository shards continue concurrently. When an active-generation
-workload item is in `status = 'dead_letter'` (#11874), the runner defers only
+workload item is in `status = 'dead_letter'`, the runner defers only
 the affected acceptance unit with a per-unit cooldown, leaves its intents
 pending, and releases the partition lease cleanly so healthy repositories keep
 projecting. Any other replay that cannot be scheduled (including a generic
@@ -401,9 +401,9 @@ publisher directly.
 
 Canonical-node materializers publish `GraphProjectionPhaseCanonicalNodesCommitted`
 on a per-node-type keyspace so an edge slice can gate on the exact node family it
-joins: `GraphProjectionKeyspaceCloudResourceUID` (AWS resource nodes, issue #805)
+joins: `GraphProjectionKeyspaceCloudResourceUID` (AWS resource nodes)
 and `GraphProjectionKeyspaceKubernetesWorkloadUID` (live `KubernetesWorkload`
-nodes, issue #388). The durable claim/blockage gate in
+nodes). The durable claim/blockage gate in
 `go/internal/storage/postgres` fences each *edge* domain on its node keyspace's
 phase; that gate clause is added when the edge domain ships, so this prerequisite
 slice publishes the `kubernetes_workload_uid` phase but adds no edge-gate clause.
@@ -426,9 +426,9 @@ Keep the detailed resolver ordering, language metadata rules, JavaScript
 static-alias cache contract, SCIP bypass, and handler timing log in
 [`code-call-materialization.md`](code-call-materialization.md).
 
-No-Regression Evidence: `go test ./internal/reducer/code/call ./internal/reducer/code/call/materialization ./internal/reducer/code/call/shared -run 'TestCodeCallMaterializationHandlerLoadsActiveCrossRepoSymbolDefinitions|TestExtractCodeCallRowsResolvesCrossRepo|TestCodeCallDefinitionSymbolKeysIgnoreGenerationFields' -count=1` failed before the production handler loaded active cross-scope definition facts, then passed after definition rows supplied stable symbol keys and calls matched those keys before repo-unique fallback. `go test ./internal/storage/postgres -run TestFactStoreLoadActiveCodeCallSymbolDefinitionFacts -count=1` proves the Postgres loader is active-generation, non-tombstone, file-kind, symbol-allowlist, and keyset-page bounded. Ambiguous symbol keys with more than one target are deliberately not indexed, preserving the existing unique-or-unresolved rule.
+`go test ./internal/reducer/code/call ./internal/reducer/code/call/materialization ./internal/reducer/code/call/shared -run 'TestCodeCallMaterializationHandlerLoadsActiveCrossRepoSymbolDefinitions|TestExtractCodeCallRowsResolvesCrossRepo|TestCodeCallDefinitionSymbolKeysIgnoreGenerationFields' -count=1` failed before the production handler loaded active cross-scope definition facts, then passed after definition rows supplied stable symbol keys and calls matched those keys before repo-unique fallback. `go test ./internal/storage/postgres -run TestFactStoreLoadActiveCodeCallSymbolDefinitionFacts -count=1` proves the Postgres loader is active-generation, non-tombstone, file-kind, symbol-allowlist, and keyset-page bounded. Ambiguous symbol keys with more than one target are deliberately not indexed, preserving the existing unique-or-unresolved rule.
 
-Observability Evidence: the existing `code call materialization completed` log now includes stable symbol key count, active definition fact count, and active symbol-definition load duration beside the existing fact count, repository count, row counts, and load/extract/intent/upsert timings. The change adds no metric instrument, metric label, span, route, runtime knob, queue table, or graph backend branch.
+The existing `code call materialization completed` log now includes stable symbol key count, active definition fact count, and active symbol-definition load duration beside the existing fact count, repository count, row counts, and load/extract/intent/upsert timings. The change adds no metric instrument, metric label, span, route, runtime knob, queue table, or graph backend branch.
 
 ## Shared projection runner
 
@@ -457,7 +457,7 @@ lags behind the intent's enqueue or cycle-start time, items park in
 `advisory_group_winners_watermark_not_ready` class; once more than 30 minutes
 elapse from the stale anchor (first deferral in steady state,
 `max(first_deferral, sweep.UpdatedAt)` while a bounded full winners resweep is
-running, or `sweep.LastFullCompletedAt` during post-sweep drain, #12030), they
+running, or `sweep.LastFullCompletedAt` during post-sweep drain), they
 transition to the counting `advisory_group_winners_watermark_stale` class and
 dead-letter if the retry budget is exhausted.
 

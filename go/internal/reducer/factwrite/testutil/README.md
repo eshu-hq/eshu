@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Test support for `internal/reducer/factwrite`'s batched-insert contract
-(issue #6061): a fake `factwrite.Execer` that records every `ExecContext`
+Test support for `internal/reducer/factwrite`'s batched-insert contract:
+a fake `factwrite.Execer` that records every `ExecContext`
 call instead of executing it, and a decoder that turns those recorded calls
 back into per-row records, so a reducer family's writer test can assert on
 what a batched insert wrote without a live database.
@@ -86,7 +86,7 @@ No-Observability-Change below.
   untouched copy, not a forwarder to this package. Do not consolidate the two
   without first confirming every one of the root copy's ~30 callers compiles
   against the change — that migration was deliberately left out of scope for
-  issue #6061's `cicdrun` split.
+  issue's `cicdrun` split.
 
 ## Usage
 

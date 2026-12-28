@@ -10,7 +10,7 @@ wanted a home. As families move out of the reducer root, the root imports them
 to construct their handlers, so a family cannot import the root back without
 creating a cycle — and an unexported helper in the root is unreachable from a
 subpackage in either direction. Hoisting the generic helpers below both sides
-resolves it. This package is the bottom of that stack (issue #6061, epic #6053).
+resolves it. This package is the bottom of that stack.
 
 ## Ownership boundary
 
@@ -37,13 +37,13 @@ do not belong here even when more than one family reads them.
   `GradleVersionSelector`,
   `PackageNameFromPURL`, `PackageNameFromPackageID` (for the `maven` scheme it
   returns the final path segment, the `group:artifact` coordinate, so a registry
-  path such as `maven2` never becomes part of the name, #9286).
+  path such as `maven2` never becomes part of the name).
 - Identity derivation: `RepositoryIDFromReducerScope`,
   `SupplyChainWorkloadIDsFromPayload`, `OCIRepositoryID`.
 - Source ordering: `SourceOrderKey`, `PreferMaxSourceOrderKey`,
   `SourceOrderKeyField`, `SourceOrderKeySeparator`,
   `SourceOrderKeyTimestampLayout`.
-- Owner liveness stamps (#12438): `StampOwnerLiveness`,
+- Owner liveness stamps: `StampOwnerLiveness`,
   `PayloadNamesAppSyncAPIKey`, `OwnerScopeIDField`,
   `OwnerGenerationIDField`, `OwnerSourceIsTombstoneField`,
   `OwnerSourcePayloadAppSyncKeyField`, `AppSyncAPIKeyResourceType` — every

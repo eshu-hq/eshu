@@ -9,7 +9,7 @@ becomes a durable dead letter instead of failing a whole intent.
 It sits below both the reducer root and the domain-family packages for the same
 import-direction reason as `payloadcore`: root imports families to construct
 their handlers, so a family cannot import root back, and the quarantine
-mechanism is needed on both sides (issue #6061, epic #6053).
+mechanism is needed on both sides.
 
 ## Ownership boundary
 
@@ -72,7 +72,7 @@ Rows are in `docs/internal/observability/telemetry-coverage.md`. An operator see
 ## Related docs
 
 - `docs/internal/observability/telemetry-coverage.md` — the rows for the four metrics above
-- (#4630) — why the quarantine read surface exists
+- — why the quarantine read surface exists
 
 ## Compatibility
 

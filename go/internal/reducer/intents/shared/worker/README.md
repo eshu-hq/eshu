@@ -8,7 +8,7 @@ repo-refresh-fence machinery every generic shared-projection domain
 (code_calls, repo_dependency, handles_route, runs_in, rationale,
 inheritance, sql_relationships, shell_exec, documentation, codeowners,
 submodule pins, workload_dependency, deployable_unit_edges) is drained
-through (issue #6061).
+through.
 
 It exists so this machinery can live outside the reducer root without
 importing it. The root imports the families that need this substrate, so
@@ -40,7 +40,7 @@ See [doc.go](doc.go) for the full list. The headline entry points are
 `ProcessPartitionOnce`, `SelectPartitionBatch`, `Runner`, and
 `LoadConfig`. This package's own exported names drop the Shared/SharedProjection
 prefix that stuttered against its own `intents/shared/worker` path (issue
-#6061's naming pass): `Runner`, `RunnerConfig`, `LoadConfig`, `IntentReader`,
+'s naming pass): `Runner`, `RunnerConfig`, `LoadConfig`, `IntentReader`,
 `PartitionCandidateReader`, `UnhashedCandidateReader`,
 `SupersededGenerationReader`, `RefreshFenceLookup`,
 `ReadinessPhase`, `Domains`, `AcceptanceTelemetry`, `AcceptanceLookupEvent`,
@@ -49,10 +49,10 @@ prefix that stuttered against its own `intents/shared/worker` path (issue
 `GraphProjectionPhaseKeyForRow`. `LatestIntentsByRepoAndPartition` and
 `FilterAuthoritativeIntents` do not stutter and keep their names. The
 reducer root keeps a type alias or thin forwarder under its ORIGINAL
-(pre-#6061) spelling only for the names that still have a caller outside
+(pre-) spelling only for the names that still have a caller outside
 this package's own tests — e.g. `SharedProjectionRunner` aliases `Runner`,
 `LoadSharedProjectionConfig` forwards to `LoadConfig`. The H5 root-remnant
-fold (issue #6061 decision D12) deleted the root forwarders for
+fold (issue decision D12) deleted the root forwarders for
 `SelectPartitionBatch`, `FilterRowsByReadiness`, `ReadinessPhase`,
 `ReadinessKeyspace`, `RowUsesRefreshFence`, `PlanRepoWideRetractWork`, and
 `GraphProjectionPhaseKeyForRow`: their only callers were the reducer
@@ -79,14 +79,14 @@ Registers no instruments of its own; it records through the
 `SharedProjectionIntentsCompleted`, `SharedProjectionStepDuration`,
 `SharedProjectionPartitionHeartbeatMissed`, `SharedAcceptanceLookupDuration`,
 `SharedAcceptanceLookupErrors`, `SharedProjectionStaleIntents`, plus the
-#7724 visit/backoff/prefetch family: `SharedProjectionPartitionVisits`,
+ visit/backoff/prefetch family: `SharedProjectionPartitionVisits`,
 `SharedProjectionPartitionBackoff`, `SharedProjectionCycleBackoff`,
 `SharedProjectionPartitionsAtMaxBackoff`, `SharedProjectionPrefetchKeys`,
 `SharedProjectionPrefetchQueries`, `SharedProjectionPrefetchRows`,
 `SharedProjectionPrefetchCacheHits`, `SharedProjectionPrefetchDuration`,
 `SharedProjectionSelectionRounds`).
 `SharedProjectionStaleIntents` carries a closed `reason` attribute:
-`acceptance_mismatch` or `generation_superseded` (#7121).
+`acceptance_mismatch` or `generation_superseded`.
 
 ## Gotchas / invariants
 
@@ -99,7 +99,7 @@ path is the check.
 `stopHeartbeat()` must run before `ReleasePartitionLease`. The claim,
 heartbeat renewals, and release each run on a context that survives shutdown
 cancellation, bounded at 10s, so a stalled database can delay shutdown by up
-to 20s (10s claim + 10s release; #12560). `ReleasePartitionLease` begins its
+to 20s (10s claim + 10s release). `ReleasePartitionLease` begins its
 transaction on the release context, so its `COMMIT` is bounded too. Every
 claim error is followed by an owner-scoped release, because a claim can
 commit before it errors — a release failure WARN carries `domain`,
@@ -107,7 +107,7 @@ commit before it errors — a release failure WARN carries `domain`,
 (`claim_error` with `claim_error`, or `cycle_exit`). A renewal still in
 flight when the heartbeat stops runs to completion. A renewal error that
 lands after stop is logged once at INFO
-(`dropped late partition lease renewal error after heartbeat stop`, #12606)
+(`dropped late partition lease renewal error after heartbeat stop`)
 and otherwise dropped: no error class proves the lease was lost and the
 cycle's release follows, so it does not increment
 `SharedProjectionPartitionHeartbeatMissed`, log an ERROR, or join the cycle's
@@ -116,7 +116,7 @@ holds the lease, so it increments the counter, logs an ERROR, and joins the
 cycle's error. See the inline comment on `ProcessPartitionOnce`
 before reordering this.
 
-**Readiness-blocked intents of a superseded generation drain (#7121).** When
+**Readiness-blocked intents of a superseded generation drain.** When
 the `IntentReader` also implements `SupersededGenerationReader`,
 `SelectPartitionBatch` runs the acceptance filter, dedupe, and readiness gate
 first, then makes one bounded lookup over the distinct generation ids of the
@@ -161,26 +161,26 @@ prerequisite-phase stall; a row deferred for an in-flight producer stays in thos
 metrics. Accepted residuals that can still lose a drained edge: a reducer claim
 whose snapshot predates the successor's activation committing after the lookup
 (one claim statement, delta successor only); admin projector replay of a
-superseded generation, which has no generation fence (#7130); and Ack
+superseded generation, which has no generation fence; and Ack
 re-activating a superseded generation, because the SQL does not enforce that
-`superseded` is terminal on every writer (#7130).
+`superseded` is terminal on every writer.
 
 **The repo-wide-retract fence only engages for the fenced domain set**
 (`sharedintent.DomainHasRepoWideRetract`). A domain added to that set without
 a matching change in `internal/storage/cypher`'s `wholeScopeRetractDomains`
-table gets the #6166 over-delete.
+table gets the over-delete.
 
-**Prefetches batch; readiness caches across rounds; acceptance never does
-(#7724).** The storage prefetches resolve one UNNEST/JOIN query per 1000
+**Prefetches batch; readiness caches across rounds; acceptance never does.
+** The storage prefetches resolve one UNNEST/JOIN query per 1000
 distinct keys. Within one `SelectPartitionBatch` call the readiness
 answers cache across widen rounds (delta-only re-queries). Acceptance is
-re-queried fresh every round, and the #7121 drain re-read bypasses the
+re-queried fresh every round, and the drain re-read bypasses the
 cache — a stale cached answer on either path can complete a live row as
 stale and lose its edge permanently. Widening still runs to the cap with
 no early stop.
 
 **Per-partition backoff paces idle cells; the global loop does not pin on
-blocked rows (#7724).** Each `(domain, partition)` cell gets K=2
+blocked rows.** Each `(domain, partition)` cell gets K=2
 full-cadence unproductive visits, then `min(poll*2^(n-K), T_max)` with
 `T_max` defaulting to 30s (`ESHU_SHARED_PROJECTION_PARTITION_BACKOFF_MAX`,
 hard cap 5m). Any completion resets the cell; lease-miss and error visits

@@ -1,7 +1,7 @@
 # iamcantargets
 
 Postgres implementation of `iamcan.CrossScopeTargetLoader` for the IAM
-CAN_PERFORM projection (#6785, #12027).
+CAN_PERFORM projection.
 
 ## Why it exists
 
@@ -64,4 +64,4 @@ The store registers no metric. The CAN_PERFORM handler reports every lookup outc
 ## Related
 
 - `go/internal/reducer/iamcan` (the consumer)
-- #6785, #12027
+-

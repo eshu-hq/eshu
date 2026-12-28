@@ -2,7 +2,7 @@
 
 Package `graphadapter` adapts Eshu's production graph writers, Cypher
 retirement builders (`storage/cypher`), and `querycontract.GraphQuery`
-reader to the `runner.GraphPort` seam (#10822 S3).
+reader to the `runner.GraphPort` seam (S3).
 
 ## Ownership boundary
 

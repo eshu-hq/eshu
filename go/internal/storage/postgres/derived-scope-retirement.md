@@ -1,6 +1,6 @@
 # Derived Scope Retirement
 
-Issue #10054. A repository's operator retirement also removes the scopes derived
+Issue. A repository's operator retirement also removes the scopes derived
 from it. Today that is one family: `go-reachability://<repository id>`. The Go
 planner reads only active repository scopes, so without this rule the derived
 scope outlived its repository with its evidence active and nothing to end it.
@@ -101,7 +101,7 @@ The fence's NULL pointer and the scope delete fire the
 `supply_chain_impact_winners_dirty_log` capture triggers (migration 272), so the
 keyed winners tick recomputes what the derived scope fed. Before the retirement
 fence transaction opens, `RetirementFencer` runs the Go-modules fence
-(`GoEvidenceFencer`, #11357) for every active canonical `go-reachability://`
+(`GoEvidenceFencer`) for every active canonical `go-reachability://`
 scope of the retiring repositories so its active pointer is already `NULL` and
 every cross-scope holder holding findings for that repository is reopened; if a
 successor activates before `fenceAcquire` locks the scope row, the attempt rolls
@@ -110,7 +110,7 @@ the Go planner's `has_go_module` branch.
 
 ## Evidence
 
-No-Regression Evidence: the only hot-path change is in
+The only hot-path change is in
 `IngestionStore.commitScopeGeneration`. A non-derived scope adds one
 `strings.CutPrefix` per commit and sends the statements it always sent, pinned by
 `TestRepositoryCommitKeepsOneBarrierAndNoExtraRead` with fixture scope ids across
@@ -125,7 +125,7 @@ before and after `EXPLAIN (ANALYZE, BUFFERS)` of those statements, 100,000 scope
 on the real schema, is `TestRetirementDerivedStatementPlansLive`, enabled by
 `ESHU_RETIREMENT_EXPLAIN=1`.
 
-Observability Evidence: `eshu_dp_repository_retirement_derived_scopes_purged_total`
+`eshu_dp_repository_retirement_derived_scopes_purged_total`
 counts derived scopes a committed purge removed.
 `eshu_dp_repository_retirement_derived_commits_refused_total{outcome}` counts
 refused scans with the closed outcomes `retiring` and `retired`; a steady `retired`

@@ -1,4 +1,4 @@
-# Satellite stderr relay (#9823)
+# Satellite stderr relay
 
 A satellite may fail a claim as `input_limit_exceeded` and print the byte
 figures behind it on its stderr record. The wire `Status` cannot carry them
@@ -25,7 +25,7 @@ host logs them on the existing `component extension result` line.
 - Rate bound: no new log line. The figures ride on the one result line each
   claim already writes, so a failed claim adds three numeric fields, not log
   volume. A paged claim keeps the figures of its last call that carried them,
-  except that a retryable or terminal continuation verdict page (#10780)
+  except that a retryable or terminal continuation verdict page
   reports only its own figures, or none, never an earlier page's.
 - Not covered: a satellite that exits non-zero still logs only the existing
   `stderr_bytes` and `stderr_truncated` counts, and the legacy single-call
@@ -34,7 +34,7 @@ host logs them on the existing `component extension result` line.
 
 ## Evidence
 
-No-Regression Evidence: before this change the host parsed no stderr. Command
+Before this change the host parsed no stderr. Command
 (from `go/`):
 
 ```
@@ -66,7 +66,7 @@ non-complete call, next to a process or container launch that the same call
 already paid (launch time was not measured here). A complete or unchanged call
 costs a state compare. No queue, lease, claim, or graph path is touched.
 
-No-Observability-Change: no new metric or span. The existing
+No new metric or span. The existing
 `eshu_dp_component_extension_results_total{failure_class}` still counts failed
 claims, and the result log line gains three keys (`telemetry.LogKeys()`),
 proven by `TestFailedClaimRelaysAllowlistedFiguresFromSatelliteStderr`.
@@ -77,7 +77,7 @@ The `component extension result` log line's `extension_status.inflated_bytes`,
 `extension_status.budget_bytes`, and `extension_status.compressed_bytes` keys,
 next to `failure_class`.
 
-## Seed timing relay (#11387)
+## Seed timing relay
 
 A satellite that serves an NVD window prints its seed read on the same
 stderr channel as one JSON line carrying exactly three integer keys,
@@ -102,12 +102,12 @@ metric (new instrument and label review) and a status row (recorder and store
 change) would both reopen. Integers on the existing line preserve the privacy
 bound (the host never holds or logs a satellite string) and add no log volume.
 The `nvd_seed_read_ms` / `nvd_seed_bytes` pair is the Bar1 recorded pair
-tracked by eshu-hq/eshu#11386: those key names and this surface are its
+tracked by: those key names and this surface are its
 contract and must stay stable and visible.
 
 ## Evidence
 
-No-Regression Evidence: before this change the host parsed no seed record
+Before this change the host parsed no seed record
 on the complete path. The full package suite stays green after it
 (`cd go && go test ./internal/collector/extensionhost/ -count=1`), including
 the pins that the input-limit relay still fires only on non-complete FINAL
@@ -117,7 +117,7 @@ failing-first seed pins (`TestCompleteClaimRelaysAllowlistedSeedFiguresFromSatel
 `TestNonCompleteClaimsDoNotRelaySeedFigures`,
 `TestParseSeedFiguresDropsHostileLines`).
 
-Performance Evidence: the seed parse runs once per complete call, next to a
+Cost: the seed parse runs once per complete call, next to a
 process or container launch that the same call already paid. Baseline: a
 complete call previously cost one result-state compare and no parse.
 After, measured on Apple M5 Max, darwin/arm64, no backend
@@ -130,13 +130,13 @@ After, measured on Apple M5 Max, darwin/arm64, no backend
 | `complete_full_buffer_no_match` (64 KiB of lines the `nvd_seed_read_ms` prefilter skips) | 101916-112160 | 0 | 0 |
 | `complete_full_buffer_bad_json_short_lines` (64 KiB of `{"nvd_seed_read_ms":"x"}` lines, one failed decode each) | 751941-1046241 | about 840000 | 20969 |
 
-The shape matches the #9823 input-limit evidence: a non-matching buffer is
+The shape matches the input-limit evidence: a non-matching buffer is
 the cheapest full scan (zero allocs), and the worst case is bounded by the
 same 64 KiB scan limit and 4 KiB line cap. Non-complete calls keep paying
 only the state compare (`attachSeedFigures` returns before any parse), so
 the failure path is byte-identical in cost to before.
 
-Observability Evidence: the three keys land on the existing
+The three keys land on the existing
 `component extension result` line, proven by
 `TestCompleteClaimRelaysAllowlistedSeedFiguresFromSatelliteStderr` (exact
 integer values on the line, no sentinel content) and pinned in the
@@ -145,7 +145,7 @@ domain, or log line: the existing
 `eshu_dp_component_extension_results_total` still counts the served claim,
 and the seed pair is read off the result log line.
 
-## Bar1 seed-read pin (#11386)
+## Bar1 seed-read pin
 
 `seed_bar1.go` holds the corrected Bar1 reading as pure predicates over the
 relayed `SeedFigures` (`SeedReadMeetsBar1` for decision 1, `SeedReadFitsFloor`
@@ -153,7 +153,7 @@ for decision 3), pinned by `TestSeedReadMeetsBar1PinsCorrectedReading` and
 `TestSeedReadFitsFloorPinsDeadlineProof` with the QA canary pair (67,303 B)
 as the regression case.
 
-No-Regression Evidence (#11386): baseline is the package suite green before
+Baseline is the package suite green before
 the pin with no Bar1 evaluator in tree; after is `go vet` clean plus the full
 `extensionhost` package suite green with the 11 new pin subtests, and a
 mutation check proving sensitivity (a rate-only redefinition of the bar fails
@@ -162,7 +162,7 @@ caller — only the tests call them — so no served-claim, parse, or commit pat
 changes cost or behavior; wiring them into a QA check later is a separate,
 reviewed step.
 
-No-Observability-Change (#11386): the predicates return booleans and touch no
+The predicates return booleans and touch no
 metric, span, log line, or status record; the recorded pair still surfaces
 only through the existing seed relay above.
 
@@ -172,7 +172,7 @@ An `aws` satellite (`eshu-collector-aws-cloud`) emits structured `slog` JSON
 lines on stderr for each per-service read (`msg: "service read"`) and, last in
 the run, each region's Inspector v2 posture read (`msg: "posture read"`).
 Because raw stderr stays inside the runner, the host parses a strict third
-allowlist (eshu-hq/eshu#12630) via a bounded streaming scanner and relays the
+allowlist via a bounded streaming scanner and relays the
 aggregated figures onto the same `component extension result` log line without
 ever holding or logging a raw satellite string:
 

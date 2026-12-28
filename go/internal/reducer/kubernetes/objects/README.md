@@ -1,8 +1,8 @@
 # internal/reducer/kubernetes/objects
 
 Projects `kubernetes_live` object facts into the
-`kubernetes_live_objects_current` Postgres read model (#12230). The store is
-`internal/storage/postgres/kubernetes`; the #12232 fleet object surfaces read
+`kubernetes_live_objects_current` Postgres read model. The store is
+`internal/storage/postgres/kubernetes`; the fleet object surfaces read
 the table.
 
 ## Where it runs

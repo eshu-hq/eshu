@@ -5,7 +5,7 @@
 The incident package owns incident-management source fact kinds: operational
 incidents, lifecycle events, and change records, plus incident-routing
 evidence from Terraform state and PagerDuty. It exists so the facts root
-stays a registry, not a family container (issue #6951).
+stays a registry, not a family container.
 
 ## Ownership boundary
 

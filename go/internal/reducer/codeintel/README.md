@@ -3,14 +3,14 @@
 ## Purpose
 
 `codeintel` builds the materialized code-reachability read model and the
-#5376/#5494/#5500 code-root verdicts that gate it, for one repository
+code-root verdicts that gate it, for one repository
 generation at a time. It owns two questions the dead-code query surface
 depends on: which entities are reachable from a root set (and how strongly),
 and whether a per-file, parser-rooted Ruby-on-Rails controller action is a
 genuine dead-code root or a false positive that the repo's full class registry
 and route surface can rule out.
 
-It exists as its own package (issue #6061, epic #6053) because the two source
+It exists as its own package because the two source
 files it grew from — `code_reachability_projection.go` and
 `code_root_verdicts.go` — depend on each other in both directions. A trial move
 of either file alone produced a cycle (five symbols needed the other direction,
@@ -53,11 +53,11 @@ alongside the other projection lanes.
 - Code-root verdicts: `BuildCodeRootVerdicts`, `CodeRootVerdictRow`,
   `CodeRootVerdictBasis`, `CodeRootVerdictStats`, `CodeRootKindRubyRailsControllerAction`,
   `CodeRootVerdictConfirmed`, `CodeRootVerdictDowngraded`, `RubyClassEntity`.
-- Route liveness (#5494): `RubyRailsRouteFacts`, `ReasonRouteUnreachable`,
+- Route liveness: `RubyRailsRouteFacts`, `ReasonRouteUnreachable`,
   `RouteEvidenceNoData`, `RouteEvidenceAmbiguous`, `RouteEvidenceRouted`,
   `RouteEvidenceUnrouted`.
 
-### Truncation watermark (#7547)
+### Truncation watermark
 
 `CodeReachabilityProjectionStats.Truncated` is stamped onto the snapshot
 watermark and means "this snapshot cannot prove an absent entity unreachable".
@@ -93,7 +93,7 @@ imports it to implement `CodeReachabilityInputLoader` and
 wires the concrete runner. Import is one-way: this package never imports
 back.
 
-## Scheduling contract (#10870)
+## Scheduling contract
 
 The runner is idle-gated. Each cycle first runs the cursor probe
 (`LatestCompletedIntentTime`: one per-domain newest-`completed_at`, two
@@ -123,7 +123,7 @@ full-query-every-poll. The knobs are
 
 ## Telemetry
 
-The runner records the #10870 idle-probe signals:
+The runner records the idle-probe signals:
 `eshu_dp_code_reachability_projection_cycles_total` by closed kind
 (`probe_skip`, `probe_triggered_full`, `audit_full`, `drain_full`,
 `productive`),
@@ -150,13 +150,13 @@ and "projection (code reachability idle probe)".
   lag-safety keystone: an incomplete or stale snapshot must never manufacture a
   false positive.
 - **Ancestry and route-liveness downgrades are independent but co-committed.**
-  `BuildCodeRootVerdicts` runs the #5376 ancestry walk and the #5494 route join
+  `BuildCodeRootVerdicts` runs the ancestry walk and the route join
   and writes both outcomes into the same `CodeRootVerdictRow` slice, replaced
   in the same transaction as the reachability rows. They must never be split
   across separate writes — a downgraded controller root and the reachability
   rows built from the downgraded-filtered root set would otherwise be able to
   disagree.
-- **Lexical scoping matters for base-class resolution (#5500).** A bare base
+- **Lexical scoping matters for base-class resolution.** A bare base
   reference resolves through the lexical-prefix chain of the referencing
   class's own namespace before falling back to a broad suffix search, so a
   same-last-segment class in an unrelated namespace can never be mistaken for

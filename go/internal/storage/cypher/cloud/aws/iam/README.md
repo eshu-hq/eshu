@@ -5,7 +5,7 @@ AWS IAM edge writers (`can_assume_edge_writer.go`,
 `instance_profile_role_edge_writer.go`) and the secrets/IAM graph
 writer (`secrets_graph_writer.go`) for vault-backed identity posture.
 
-`SecretsIAMGraphWriter.WriteCloudAuthenticatesVaultRoleEdges` (#12263) upserts
+`SecretsIAMGraphWriter.WriteCloudAuthenticatesVaultRoleEdges` upserts
 `CloudResource -[SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]-> VaultAuthRole`
 edges for exact Vault cloud bridges (AWS IAM role or user, or GCP service
 account). It carries `principal_kind`, `auth_method`, and `match_basis` on the

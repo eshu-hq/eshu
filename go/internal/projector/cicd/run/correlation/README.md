@@ -4,7 +4,7 @@
 
 This package recognizes CI/CD run and artifact evidence in one scope
 generation and builds the reducer intent that asks the reducer to correlate
-that evidence into the `ci_cd_run_correlation` decision (#5710:
+that evidence into the `ci_cd_run_correlation` decision (
 `CICDRunCorrelationHandler` had been registered and wired in
 `cmd/reducer/main.go` since the domain was added, but no builder ever emitted
 `Domain=ci_cd_run_correlation`, so the handler was unreachable in production
@@ -12,12 +12,12 @@ and `list_ci_cd_run_correlations` always returned zero outside unit tests).
 The trigger fires on a `ci.run` fact, else a `ci.artifact` fact, else a
 `ci.deployment_event` fact, else a `ci.environment_observation` fact. A run
 anchors a normal authoritative snapshot, and an artifact without a
-co-located run starts the reducer's bounded historical-run patch (#5770): it
+co-located run starts the reducer's bounded historical-run patch: it
 rebuilds the newest older run-window snapshot from source evidence, unions
 exact current artifact routing keys, applies current-generation live and
 tombstone control rows, and publishes the complete target generation without
 depending on a prior derived result. A deployment-only or environment-only
-generation starts the same patch rebuild (#12257): the prior runs stay
+generation starts the same patch rebuild: the prior runs stay
 correlated under the delta generation, and the handler's read model projector
 writes `cicd_deployments_current` and the `cicd_runs_current` environment
 from it.
@@ -76,8 +76,8 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   `ci.workflow_image_evidence`, `ci.trigger_edge`, and `ci.step` stay
   load-only: they feed no read model, and workflow-image evidence is
   repository-scoped while trigger and step evidence do not provide the
-  artifact arrival signal #5770 addresses. Deployment and environment
-  evidence trigger so the #12257 read models see deployment-only
+  artifact arrival signal addresses. Deployment and environment
+  evidence trigger so the read models see deployment-only
   generations, and a run-less generation carrying them starts the same
   delta patch an artifact-only generation does.
 - The `Reason` string (`ci/cd run-scoped evidence observed`) and the
@@ -92,7 +92,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 - The payload is never decoded here and no schema version is checked here;
   the reducer handler owns that, plus the cross-scope
   `container_image_identity` read, which races the identity generation's
-  activation the way #5423 documents for `container_image_identity`'s own
+  activation the way documents for `container_image_identity`'s own
   OCI-manifest join — the reopen path in
   `go/cmd/bootstrap-index/bootstrap_pipeline.go` does not guarantee ordering
   between the two domains' reopened intents.

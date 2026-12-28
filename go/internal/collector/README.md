@@ -58,7 +58,7 @@ and the generation bookkeeping each run depends on — lives in `LIFECYCLE.md`.
 - `Source` — interface: `Next(context.Context) (CollectedGeneration, bool, error)`
 - `CycleSkipper` / `CycleSkip` — optional interface on a `RetryableError` a
   source returns from `Next` when a discovery cycle failed in a way the
-  provider is expected to clear (#8084). `Service.Run` then skips the cycle:
+  provider is expected to clear. `Service.Run` then skips the cycle:
   it ends the observation with the error, logs the WARN line
   `collector discovery retryable; skipping cycle`, counts
   `eshu_dp_collector_discovery_skipped_cycles_total` (`collector_kind`,
@@ -85,7 +85,7 @@ and the generation bookkeeping each run depends on — lives in `LIFECYCLE.md`.
 - `CollectedGeneration` — `Scope`, `Generation`, `Facts` channel, `FactCount`,
   optional `DiscoveryAdvisory`, and optional `StateWriter`
 - `GenerationStateWriter`, `CommitExecutor`, and `StateClaimedCommitter` —
-  collector-owned state that must commit with its generation (#8943). A source
+  collector-owned state that must commit with its generation. A source
   sets `CollectedGeneration.StateWriter`; `ClaimedService` hands it to a
   committer implementing `StateClaimedCommitter`
   (`CommitClaimedScopeGenerationWithState`), which runs it on the commit
@@ -171,7 +171,7 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
   emits one per-generation `code_dataflow_scanned` marker fact when it is set, only
   on full (non-delta) generations. The marker carries no findings; it is the
   reconciliation signal that lets the reducer retract stale value-flow evidence
-  when a full generation's finding set goes empty (#2919). It is intentionally not
+  when a full generation's finding set goes empty. It is intentionally not
   emitted on deltas: a delta carries only changed-file findings while the evidence
   reducers retract the whole scope before writing, so a marker-triggered delta
   would wipe evidence for unchanged files. False — and no marker — when the gate is
@@ -208,10 +208,10 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
   retryable, canceled, and terminal registry failures
 - `ClaimedService` — wraps `Service` with a `ClaimControlStore` for workflow
   collection; `MaxAttempts` bounds per-work-item retries and escalates recurring
-  retryable failures to `attempt_budget_exhausted` (issue #612; `0` is legacy).
+  retryable failures to `attempt_budget_exhausted` (issue; `0` is legacy).
   Hosted work items copy tenant identity into commit mutations. Start-up
   refuses a claim-plane control store whose committer does not report
-  `ClaimPlaneFenced()`, and the reverse (#9376; `CommitterFencesClaimPlane`
+  `ClaimPlaneFenced()`, and the reverse (`CommitterFencesClaimPlane`
   lets wrapping committers forward it). Retryable
   source errors exposing `RetryAfterDelay()` set retry `visible_at` to the
   larger of poll interval and provider guidance without changing fact output.
@@ -224,23 +224,23 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
   with `ErrClaimLeaseLost` on fencing or local lease expiry — counting
   `eshu_dp_workflow_claim_lease_lost_total`, adding a `claim.lease_lost` span
   event, and logging a bounded WARN so long-running sources stop promptly
-  instead of running past lease expiry (#12854).
-- `ClaimedGenerationCommitObserver` — optional post-commit hook (#5429): fires
+  instead of running past lease expiry.
+- `ClaimedGenerationCommitObserver` — optional post-commit hook: fires
   once a claim's commit succeeds, so a source's own progress marker advances only once landed.
   It also fires once for an unchanged generation after its completion mutation
-  resolves, before the claim completes (#9420), so a source records an
+  resolves, before the claim completes, so a source records an
   unchanged result like a committed one. A hook error never fails the claim; it
   adds a `claimed_generation_commit_observer_failed` span event and counts on
   `eshu_dp_workflow_claim_commit_observer_failures_total`.
 - `WithCommitDisposition`, `CommitDisposition`, and `CommitRefusal` — the
-  per-commit result box (#10037). A commit that returned nil may have stored the
+  per-commit result box. A commit that returned nil may have stored the
   generation (`committed`), rolled it back on purpose (`refused`, with a closed
   reason and rule), or found nothing new to store (`unchanged_skip`). A committer
   marks the box through `MarkCommitRefused` or `MarkCommitUnchangedSkip`; one that
   marks nothing reads as committed. The return stays nil, so no collector starts
   failing claims over a refusal.
 - `ClaimedGenerationRefusalObserver` — optional hook that replaces the commit
-  observer on a refused commit (#10037). `ClaimedService` calls one or the other,
+  observer on a refused commit. `ClaimedService` calls one or the other,
   never both, skips the fact-volume counter on a refusal, reports
   `outcome=refused` on `eshu_dp_workflow_claim_run_duration_seconds`, and still
   completes the claim. A source with only the commit observer hears nothing, so
@@ -248,9 +248,9 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
   unclaimed `Service` too: a rolled-back generation replayed nothing, so its
   dead letters stay open until a later commit lands. On `Service`, a refusal also
   adds nothing to `eshu_dp_facts_committed_total` and sets no drain latch, so it
-  opens no deferred-maintenance epoch (#10068). Every drained shard arrives
+  opens no deferred-maintenance epoch. Every drained shard arrives
   join-only (`false`) per drain and per idle poll, including a shard that
-  committed and is then only refused (#10084). A hook error adds a
+  committed and is then only refused. A hook error adds a
   `claimed_generation_refusal_observer_failed` span event and counts on
   `eshu_dp_workflow_claim_commit_observer_failures_total`.
 - `ClaimRetryDelayForAttempt` and
@@ -258,7 +258,7 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
   backoff (`pollInterval * 2^(attempt-1)`, saturating at 1h and yielding to a
   larger provider `Retry-After` up to 1h), and attempt-budget rules
   `ClaimedService` applies, exported so components that report retry state (the
-  extension host's vulnerability source-state recorder, #9420) cannot drift from
+  extension host's vulnerability source-state recorder) cannot drift from
   the queue. When `attempt_budget_exhausted` escalates a claim to terminal,
   `ClaimedService` preserves the wrapped error's `FailureOperation()` token and
   records bounded `underlying_failure_class` and `underlying_failure_reason`
@@ -278,7 +278,7 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
 - `FactsFromSlice` — test helper: builds a `CollectedGeneration` from a
   pre-built `[]facts.Envelope` slice
 - `CommitClaimFacts` and `ErrCommitClaimFactsTooLarge` — internal-only
-  fact-commit entry for the claim-plane commit lane (#8877): bounded strict
+  fact-commit entry for the claim-plane commit lane: bounded strict
   SDK-result decode into canonical envelopes, framing and epoch-identity
   checks, then the fence probe immediately before one `ClaimedCommitter`
   write. The caller completes the claim with `CompleteClaim`. See below.
@@ -322,14 +322,14 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
 - `scannercomponent` subpackage — frozen scanner vocabulary (analyzer, target,
   and failure kinds) plus component-admission truth: per-analyzer manifests,
   required grants, and seeded-artifact verification. Analyzer execution sources
-  were removed from eshu in #9741; the images are built and attested by
-  `eshu-hq/eshu-scanner-worker` (#8878 box 10 stays open until the re-pin is
+  were removed from eshu; the images are built and attested by
+  `eshu-hq/eshu-scanner-worker` (box 10 stays open until the re-pin is
   deployed).
 
 ### Remote fact commits (commit lane)
 
 A remote satellite holds its claim on the claim plane but collects facts out
-of process, so the plane `Complete` ack cannot carry them (#8877).
+of process, so the plane `Complete` ack cannot carry them.
 `CommitClaimFacts` is the internal-only commit half of commit-then-complete:
 strict decode, framing and identity checks, one committer write with the
 fence probe immediately before it; then `CompleteClaim` closes the epoch
@@ -368,11 +368,11 @@ unchanged. The wire mirror is `workflow.ClaimPlaneClient.CommitClaimFacts` (`POS
   `eshu_dp_scip_process_wait_seconds`,
   `eshu_dp_collector_repository_selection_evaluations_total` (labeled
   `outcome`), `eshu_dp_collector_repository_selection_scopes` (labeled `state`),
-  `eshu_dp_collector_repository_selection_observations_deleted_total` (#7774)
+  `eshu_dp_collector_repository_selection_observations_deleted_total`
 - Log events: `git repository sync started`,
   `git repository sync progress`, `git repository sync completed`,
   `git repository sync failed`, `git repository default branch changed`
-  (WARN, #7678), `collector stream started`,
+  (WARN), `collector stream started`,
   `collector snapshot stage completed`
   (stages: `discovery`, `pre_scan`, `go_package_semantic_prescan`, `parse`,
   `materialize`; the Go semantic pre-scan stage includes
@@ -384,7 +384,7 @@ unchanged. The wire mirror is `workflow.ClaimPlaneClient.CommitClaimFacts` (`POS
   `git_repository_selection_evaluated` (INFO), and the WARN events
   `git_repository_selection_guard_tripped`,
   `git_repository_selection_listing_truncated`,
-  `git_repository_selection_store_failed` (#7625, githubOrg shard 0 only)
+  `git_repository_selection_store_failed` (githubOrg shard 0 only)
 
 ## Operational notes
 
@@ -410,12 +410,12 @@ unchanged. The wire mirror is `workflow.ClaimPlaneClient.CommitClaimFacts` (`POS
 
 The full runtime-knob reference, discovery/streaming notes, and the
 accumulated performance/observability evidence trail (including the
-per-collector run telemetry added for issue #3680) live in `OPERATIONS.md`.
+per-collector run telemetry added for) live in `OPERATIONS.md`.
 The giant-repo collection scheduler, the dedicated large-lane scheduler, and
-byte-balanced parse-partitioning (issues #3711 and #3839) live in
+byte-balanced parse-partitioning live in
 `SCHEDULING.md`.
 
-The repository basename-collision diagnostic (issue #3677) lives in
+The repository basename-collision diagnostic lives in
 `DIAGNOSTICS.md`.
 
 ## Extension points
@@ -456,7 +456,7 @@ The repository basename-collision diagnostic (issue #3677) lives in
   freshness. Provider-scoped repository IDs select the right clone host; GitHub
   token and GitHub App auth remain GitHub-specific, while SSH is the
   provider-neutral private-repo path.
-- Dedicated large-lane scheduler details, the #3839 small-repo starvation fix,
+- Dedicated large-lane scheduler details, the small-repo starvation fix,
   and their evidence live in `SCHEDULING.md`.
 
 ## Related docs
@@ -468,12 +468,11 @@ This README is the entry point only. Detailed operational, scheduling, and
 diagnostic content lives in package-local docs:
 
 - `OPERATIONS.md` — runtime knobs, discovery/streaming notes, per-collector
-  run telemetry (issue #3680), and the accumulated performance/observability
+  run telemetry, and the accumulated performance/observability
   evidence trail.
 - `LIFECYCLE.md` — the `Service.Run` poll-and-dispatch workflow: drain-hook
   semantics, fence-aware commit, dead-letter replay, and generation
-  bookkeeping (issue #5959).
+  bookkeeping.
 - `SCHEDULING.md` — giant-repo collection scheduling, the dedicated
-  large-lane scheduler, and byte-balanced parse-partitioning (issues #3711,
-  #3839).
-- `DIAGNOSTICS.md` — the repository basename-collision signal (issue #3677).
+  large-lane scheduler, and byte-balanced parse-partitioning.
+- `DIAGNOSTICS.md` — the repository basename-collision signal.

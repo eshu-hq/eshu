@@ -6,7 +6,7 @@ Solves the cross-repo value-flow fixpoint that produces the
 `reducer/code-interproc-fixpoint` `TAINT_FLOWS_TO` evidence source: a
 distinct, generation-independent evidence stream kept separate from the
 direct `code_interproc_evidence` rows `taint` materializes per
-generation (issue #6061).
+generation.
 
 `FixpointEvidenceLoader` composes durable function summaries, param
 sources, the `FunctionID`->graph-uid map, and graph-backed cloud sink
@@ -34,9 +34,9 @@ package `cleanup/` (`code/value/cleanup/runner.go`). It only reaches
 `taint`'s writer/ledger surface and does not import this package.
 
 **Owns but does not use:** `BackfillStateMarker` (`backfill_state_marker.go`),
-moved here from the reducer root under #6609. Its only caller is the root's
+moved here from the reducer root. Its only caller is the root's
 `projected_source_edge_backfill` family, which names `value.BackfillStateMarker`
-directly (#6626 value-flow lane retired the `compat_projection.go` stanza).
+directly (value-flow lane retired the `compat_projection.go` stanza).
 Also does not own `InterprocEvidenceHandler` or the
 direct (non-fixpoint) `code_interproc_evidence`/`code_taint_evidence`
 handlers, ports, or ledgers — those are `taint`.
@@ -53,7 +53,7 @@ handlers, ports, or ledgers — those are `taint`.
 | `SolveProgramIncremental` / `SolveProgramIncrementalDurable` / `SolveSnapshotIncrementalDurable` | the three solve entry points (in-memory only, in-memory+durable store, and durable-snapshot-partitioned) |
 | `BuildProgram` / `ProgramInput` / `CallEdge` / `ProgramAssemblyStats` | pure Program assembly from active CALLS + persisted summaries |
 | `ProgramInputLoader` / `ProgramAssemblyRunner` / `ProgramAssemblyRunnerConfig` / `ProgramAssemblyResult` | a bounded batch-loader runner over `BuildProgram`, not yet wired into `cmd/reducer`'s production path |
-| `GraphCloudSinkTargetLoader` / `CloudSinkWorkloadRowsCypher` / `CloudSinkTargetsByPairCypher` / `CloudSinkTarget` | the graph-backed cloud sink target loader and its two pinned statements: raw (function, action, workload) rows, a Go-side single-workload check, then an `UNWIND $pairs` single-hop chain to the reachable cloud resources that also returns each function's current workloads, so a pair whose `RUNS_IN` changed between the two reads is dropped (#6690). The backend-conformance corpus asserts on both statements by equality. The loader logs `value-flow cloud sink targets loaded` with the multi-workload, unresolved and revalidation pair drop counts |
+| `GraphCloudSinkTargetLoader` / `CloudSinkWorkloadRowsCypher` / `CloudSinkTargetsByPairCypher` / `CloudSinkTarget` | the graph-backed cloud sink target loader and its two pinned statements: raw (function, action, workload) rows, a Go-side single-workload check, then an `UNWIND $pairs` single-hop chain to the reachable cloud resources that also returns each function's current workloads, so a pair whose `RUNS_IN` changed between the two reads is dropped. The backend-conformance corpus asserts on both statements by equality. The loader logs `value-flow cloud sink targets loaded` with the multi-workload, unresolved and revalidation pair drop counts |
 | `GraphQueryRunner` | locally-declared port (see Dependencies) |
 
 The reducer root wires `FixpointEvidenceProjector` (through the root spelling
@@ -139,7 +139,7 @@ graph writes. Verified against `go/internal/telemetry/instruments.go` (no
   `ValueFlowFixpointProjector` interface requires it verbatim, so renaming it
   here would break that structural-typing contract.
 - **The ledger record must happen before the graph write**, when a `Ledger`
-  is wired, mirroring `taint`'s own invariant (issue #4893).
+  is wired, mirroring `taint`'s own invariant.
 - **`ProgramAssemblyRunner` is not production-wired.** It exists as
   a bounded batch-loader driver over `BuildProgram` but nothing in
   `cmd/reducer` constructs one yet; do not assume it runs in production
@@ -156,7 +156,7 @@ graph writes. Verified against `go/internal/telemetry/instruments.go` (no
 - `go/internal/reducer/code/taint/README.md` — the direct (non-fixpoint) sibling this package writes through
 - `docs/internal/observability/telemetry-coverage.md` — the coverage rows for `code_interproc_evidence`
 
-**Package-clause rename addendum (same issue #6061):** the package clause
+**Package-clause rename addendum (same):** the package clause
 changed from `valueflow` to `value`, and every exported `ValueFlow*`
 identifier dropped that prefix (for example `ValueFlowFixpointCache` ->
 `FixpointCache`, `BuildValueFlowProgram` -> `BuildProgram`), except the two

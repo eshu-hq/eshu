@@ -3,7 +3,7 @@
 ## Purpose
 
 `digest` is the Postgres truth read of the supply-chain impact family of the Ifá fault and
-determinism gates (#10880 PR-C2). The impact domain writes no graph, so the graph-dump digest cannot see
+determinism gates (PR-C2). The impact domain writes no graph, so the graph-dump digest cannot see
 it; its output is the supports table and the canonical winners table. `DigestSQL` hashes both without the
 run-naming columns, and `Read` returns the digest with the row counts it covers and refuses an empty family.
 

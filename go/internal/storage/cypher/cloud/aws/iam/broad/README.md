@@ -10,7 +10,7 @@ under `reducer/iam-broad-grant`.
   and `CAN_PERFORM_BROAD` edges with generation-scoped and scope-wide retraction.
 - `WildcardScopeUpsertCypher`, `RetractIAMBroadGrantEdgesCypher`, `RetractIAMBroadGrantsCypher`,
   `RetractScopeIAMBroadGrantEdgesCypher`, `RetractScopeIAMBroadGrantsCypher` — production Cypher
-  templates referenced by the `#6228` retract registry.
+  templates referenced by the retract registry.
 
 ## Consumers
 

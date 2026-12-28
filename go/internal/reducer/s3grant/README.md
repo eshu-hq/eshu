@@ -4,9 +4,9 @@
 
 Projects metadata-only `s3_external_principal_grant` facts into canonical
 `GRANTS_ACCESS_TO` edges from S3 `:CloudResource` nodes to bounded
-`:ExternalPrincipal` identities. This is issue #1231 (design doc
-#1231). This
-package moved out of the flat `internal/reducer` root under issue #6061.
+`:ExternalPrincipal` identities. This is (design doc
+). This
+package moved out of the flat `internal/reducer` root.
 
 ## Ownership boundary
 

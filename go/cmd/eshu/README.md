@@ -6,7 +6,7 @@
 local-host/graph supervisor, bootstrap-indexing, and runtime-launcher utility.
 
 User-facing query, discovery, onboarding, analysis, vulnerability-scan, and
-report commands live in `eshu-hq/eshu-cli` (retired from this tree in `#9671`).
+report commands live in `eshu-hq/eshu-cli` (retired from this tree in ).
 
 ## Ownership boundary
 
@@ -46,9 +46,9 @@ plus the satellite. The satellite address travels on flags, never on
     `conform`, `index verify`, `grant`, `revoke-grant`, `grants`, `inventory`,
     `diagnostics`, `extraction-readiness`, `schema-versions`. Trust policy
     reads the same `ESHU_COMPONENT_*` variables the services do, including
-    `ESHU_COMPONENT_CORE_VERSION` (or `--core-version`, `#9090`), and
+    `ESHU_COMPONENT_CORE_VERSION` (or `--core-version`), and
     `inspect`/`verify`/`conform` honor recorded producer grants in
-    `--component-home` (`#8909`)
+    `--component-home`
   - `graph` (`graph.go`, wrapping `internal/cli/localsupervisor`):
     `graph logs|start|status|stop`
   - `watch` and `w` (`watch.go`): re-exec `local-host watch` for a workspace
@@ -107,4 +107,3 @@ Two invariants belong to the root command rather than to any subcommand:
 - [CLI extraction inventory](cli_extraction_inventory.md)
 - [eshu-cli extraction contract](testdata/8874-eshu-cli-contract.md) —
   version pairs, credential handling, demo asset split, and local-host boundary
-  (`#8874`, `#9671`)

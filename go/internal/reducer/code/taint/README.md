@@ -5,7 +5,7 @@
 Materializes the `code_taint_evidence` and `code_interproc_evidence` reducer
 domains: value-flow taint findings attached to their Function as
 `CodeTaintEvidence` graph nodes, and cross-function value-flow findings
-projected as `TAINT_FLOWS_TO` edges between Function nodes (issue #6061).
+projected as `TAINT_FLOWS_TO` edges between Function nodes.
 
 It bundles both families into one package instead of two siblings
 (`taint`/`interproc`) because the two subjects are interleaved at the
@@ -65,7 +65,7 @@ writer/ledger interfaces and `EvidenceSource()`/
 | `ExtractEvidenceRows` / `ExtractInterprocEvidenceRows` / `ExtractInterprocFixpointEvidenceRows` | pure row/edge projection (fixpoint uses a separate uid namespace so it cannot clobber direct fact rows) |
 | `ExtractEvidenceRowsWithQuarantine` / `ExtractInterprocEvidenceRowsWithQuarantine` | the production decode+quarantine path the handlers call |
 | `DecodeEvidenceInput` / `DecodeInterprocEvidenceInput` | the single-envelope typed decode, exported for the root's shared codedataflow benchmark |
-| `ProjectedNodeLedger` / `InterprocProjectedEdgeLedger` | anchored-delete-by-uid ledgers (issue #4893) |
+| `ProjectedNodeLedger` / `InterprocProjectedEdgeLedger` | anchored-delete-by-uid ledgers |
 | `ProjectedNodeBackfiller` / `InterprocProjectedEdgeBackfiller` | one-time startup ledger backfills |
 | `EvidenceSource()` / `InterprocEvidenceSource()` / `InterprocFixpointEvidenceSource()` | evidence-source tag accessors, used by root's stale-cleanup runner and `cmd/reducer` wiring |
 | `EvidenceDomainDefinition()` / `InterprocEvidenceDomainDefinition()` | `DomainDefinition` constructors for root's additive-domain registration |
@@ -121,7 +121,7 @@ names, same emission sites, only the package that owns the code moved.
   `RecordProjectedNodes`/`RecordProjectedEdges` calls are ordered before the
   corresponding `Write*` call in both handlers, so the ledger stays a
   superset of graph state; the anchored-delete retract on the next
-  generation depends on that invariant (issue #4893).
+  generation depends on that invariant.
 - **`GraphQueryRunner` and `BackfillStateMarker` are
   intentionally re-declared here, not imported.** Do not "fix" either with
   an import — see Dependencies above (a root import for the first, an import
@@ -143,7 +143,7 @@ names, same emission sites, only the package that owns the code moved.
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
 - `docs/internal/observability/telemetry-coverage.md` — the coverage rows for these two domains
 
-**Exported-stutter drop addendum (issue #6061, PR #6645):** the package clause
+**Exported-stutter drop addendum:** the package clause
 changed from `codetaint` to `taint` in the move PR, but every exported
 identifier still repeated the `Code`/`CodeTaint`/`CodeInterproc` package-name
 stutter (for example `taint.CodeTaintEvidenceWriter` -> `taint.EvidenceWriter`,

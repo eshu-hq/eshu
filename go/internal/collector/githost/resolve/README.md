@@ -1,13 +1,13 @@
 # resolve
 
-Per-host address cache passed to git as `http.curloptResolve` (#8092).
+Per-host address cache passed to git as `http.curloptResolve`.
 
 ## Why
 
 Each repository sync runs `git fetch` as a new process. libcurl's DNS cache
 ends with the process, so every fetch asks the cluster resolver again, and one
 unanswered lookup stalls the serial sync loop until the per-command deadline
-(#8052) kills it. This package resolves each provider host once with Go's
+ kills it. This package resolves each provider host once with Go's
 resolver, keeps the answer, and pins it into clone, fetch, and `ls-remote` so
 curl skips its own lookup. Certificate and host name checks do not change.
 

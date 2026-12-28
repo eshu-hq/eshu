@@ -6,12 +6,12 @@ This package recognizes AWS runtime observation for one scope generation and
 builds the reducer intent that asks the reducer to project the generation's
 `lambda_function_uses_image` `aws_relationship` facts into canonical
 `(:CloudResource)-[:AWS_lambda_function_uses_image]->(:ContainerImage)` graph
-edges (issue #5450). The trigger is `aws_resource` fact presence — the same
+edges. The trigger is `aws_resource` fact presence — the same
 persistent signal the AWS resource node builder uses — NOT
 `lambda_function_uses_image` relationship presence: a generation where a
 Lambda function switched from an Image package to Zip drops the relationship
 fact yet must still enqueue so the handler's retract-first logic can retract
-the prior edge (retraction-safety fix, issue #5450 follow-up review).
+the prior edge (retraction-safety fix follow-up review).
 
 ## Ownership boundary
 
@@ -63,7 +63,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 - The trigger is `aws_resource` presence, anchored to the earliest such fact
   in original input order so the reducer claim is stable across
   reprojections. Do NOT "tighten" it to `lambda_function_uses_image`
-  relationship presence: that reopens the #5450 stale-edge leak, because a
+  relationship presence: that reopens the stale-edge leak, because a
   relationship-less generation would enqueue nothing and the handler's
   retract-first pass would never run.
 - There is no readiness phase for the target `:ContainerImage` node. OCI

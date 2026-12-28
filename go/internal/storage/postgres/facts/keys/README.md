@@ -16,8 +16,8 @@ Each table used to reference `fact_records(fact_id) ON DELETE CASCADE`
 (migrations 188 to 190 dropped those keys). A retention
 prune of a 1.5M-fact generation fired 1.5M trigger calls per table: 7.1 s,
 5.7 s and 5.1 s of a 28.1 s transaction. With the cascade replaced by these
-explicit deletes (set-based per generation) the same transaction took 2.4 s
-(#7420). This package holds
+explicit deletes (set-based per generation) the same transaction took 2.4 s.
+This package holds
 the deletes. Migrations 188 to 190 dropped the foreign keys, so these deletes
 are now the only thing that removes key rows with their facts.
 
@@ -54,7 +54,6 @@ Callers run the deletes in their own transaction, before the fact delete.
 
 Plans stay on each table's `(scope_id, generation_id, fact_id)` partition
 index (migrations 058, 182, 183) at 5% and 20% shares, under stale
-statistics, and under forced generic plans. See
-(#7420),
-(#7420) and the live
+statistics, and under forced generic plans.
+ and the live
 proofs in the parent package (`generation_retention_fact_keys_*_test.go`).

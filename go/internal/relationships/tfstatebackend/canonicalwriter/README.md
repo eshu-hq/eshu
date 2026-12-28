@@ -2,7 +2,7 @@
 
 Adapts `tfstatebackend.Resolver.ResolveConfigCommitForBackend` to the
 `(repoID string, outcome projector.TerraformStateOwnershipOutcome)` contract
-`sourcecypher.TerraformStateOwnershipResolver` needs (#5623 P1 review, second
+`sourcecypher.TerraformStateOwnershipResolver` needs (P1 review, second
 finding).
 
 ## Why this package exists
@@ -23,7 +23,7 @@ resolved" signal:
 - `tfstatebackend.ErrAmbiguousBackendOwner` — an AUTHORITATIVE "not uniquely
   owned" answer that should also RETRACT any existing edge.
 
-Losing that distinction reintroduced the exact tenant-visibility leak #5623
+Losing that distinction reintroduced the exact tenant-visibility leak
 closed, through a narrower door: a backend that later became unowned or
 ambiguous kept its prior owner's `MATCHES_STATE` edge indefinitely, and the
 scoped-token infra predicate kept authorizing that repo.
@@ -40,7 +40,7 @@ correlation/drift/tfconfigstate -> relationships/tfstatebackend`), so
 `tfstatebackend` cannot import `projector` back without creating a cycle —
 confirmed by an actual `go build` failure while developing this fix, not a
 theoretical concern (independently reproduced by adding a throwaway import,
-per the #5623 P1 follow-up review). This package sits above both dependencies
+per the P1 follow-up review). This package sits above both dependencies
 as a thin leaf, so it can import each directly without either needing to know
 about the other.
 
@@ -60,7 +60,7 @@ output. That edge predates this branch entirely and has nothing to do with
 `TerraformStateOwnershipResolver`. A reader who runs `go list -deps` and finds
 `tfstatebackend` in `cypher`'s transitive closure should not read that as a
 regression introduced by this package — it was already there, for an
-unrelated reason, before #5623 existed.
+unrelated reason, before this change existed.
 
 ## Contract
 
@@ -89,10 +89,8 @@ caller (`terraformStateMatchesConfigEdgeRetractStatements`,
 backend and retracts any existing edge, so scoped-token visibility can flap
 during the migration window. This is judged acceptable (fails safe,
 self-heals, and the window is bounded by ordinary delta-ingestion cadence
-rather than the multi-hour full-reconciliation interval the #5623 P0 leak was
-bounded by) — see the full reasoning and evidence in
-`internal/storage/cypher/AGENTS-evidence-history.md`'s `#5623 P1 follow-up`
-entry.
+rather than the multi-hour full-reconciliation interval the P0 leak was
+bounded by).
 
 ## Verification
 

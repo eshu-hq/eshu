@@ -21,7 +21,7 @@ family.
 The parent `postgres` package keeps `MaterializeIaCReachability`, the
 reducer-side computation that turns content-file evidence into
 `IaCReachabilityRow` values and calls `Upsert` here: it is a method on
-`IngestionStore`, which has not moved out of root yet (`#6693`).
+`IngestionStore`, which has not moved out of root yet.
 
 ## Exported surface
 

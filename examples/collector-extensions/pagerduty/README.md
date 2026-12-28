@@ -36,7 +36,7 @@ The package imports no Eshu `go/internal` packages.
 
 ## Telemetry
 
-None. No-Observability-Change: this reference package has no runtime service,
+None. this reference package has no runtime service,
 provider client, queue consumer, graph writer, metric registration, span, or
 log path. The manifest reserves `eshu_dp_example_pagerduty_` for future
 component-owned metrics only.

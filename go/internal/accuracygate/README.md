@@ -2,17 +2,16 @@
 
 ## Purpose
 
-`internal/accuracygate` is the continuous accuracy gate for epic #3480's
-fourth quality bar (issue #3499). It rolls three already-real measurement
+`internal/accuracygate` is the continuous accuracy gate for's
+fourth quality bar. It rolls three already-real measurement
 surfaces into one CI gate that fails on accuracy regressions and publishes
 per-language / per-evidence-kind metrics that are tracked over time in git:
 
-1. **Complexity** — per-language cyclomatic complexity correctness (issues
-   #3488 / #3524). Measured: straight-line functions score `1` and branchy
+1. **Complexity** — per-language cyclomatic complexity correctness. Measured: straight-line functions score `1` and branchy
    functions score the hand-counted McCabe value, for every language that ships
    real complexity. A scored language regressing to a constant fails the gate.
 2. **Resolvers** — cross-repo call-edge precision/recall plus resolver language
-   coverage (issue #3487). Measured: satellite-recorded fixtures loaded via
+   coverage. Measured: satellite-recorded fixtures loaded via
    `internal/testutil/recorded` driven through `codecall.ExtractRows` and
    scored with `internal/testutil/audit.ScoreAccuracy`,
    and a MEASURED covered-language count — each documented resolver language is
@@ -20,7 +19,7 @@ per-language / per-evidence-kind metrics that are tracked over time in git:
    actually produces the expected CALLS edge, so removing a resolver drops the
    count below the floor.
 3. **Correlation** — admission-decision precision/recall against the golden
-   correlation suite (`admissionaudit`, relates to #3490). Measured: the
+   correlation suite (`admissionaudit`, relates to). Measured: the
    observed admission state for each golden case is DERIVED by running the real
    `correlation/admission.Evaluate` classifier plus a generation-freshness
    comparison over a per-case input, then audited against the golden expectation

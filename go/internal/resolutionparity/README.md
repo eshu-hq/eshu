@@ -1,14 +1,14 @@
 # resolutionparity
 
 Per-language call-resolution accuracy goldens and the CI parity gate for
-code-edge resolution provenance (issue #2226, part of epic #2218), plus the
-source-derived caller-to-callee correctness gate for issue #2708.
+code-edge resolution provenance, plus the
+source-derived caller-to-callee correctness gate.
 
 ## What it does
 
 Code-call edges carry a `resolution_method` from the closed
-[ADR #2222](../../../docs/internal/design/2222-resolution-provenance-code-edges.md)
-vocabulary (emitted by the reducer in #2223). This package measures, per
+[ADR](../../../docs/internal/design/2222-resolution-provenance-code-edges.md)
+vocabulary (emitted by the reducer). This package measures, per
 language, how the resolver distributes calls across those tiers and pins the
 distribution as a golden so a parser or resolver regression that shifts the
 tiers fails CI.
@@ -85,10 +85,10 @@ tier:
 - `TestGoldenCallGraphCorrectnessHarness` uses source-authored truth and guards
   target correctness. Do not generate its expected caller→callee edges from
   Eshu's own output.
-- Any emitted method outside the ADR #2222 vocabulary fails the test
+- Any emitted method outside the ADR vocabulary fails the test
   immediately, guarding the closed-set invariant per language.
 - `golden_call_graph_dart_self_loop_test.go` is the real-pipeline regression
-  for eshu-hq/eshu#5332 (the Dart byte-scanner that misread every
+  for (the Dart byte-scanner that misread every
   declaration as a self-call): `TestDeclarationOnlyDartSourceHasNoCallGraphEdges`
   drives a declaration-only Dart file through the same
   `parser.DefaultEngine()` -> `codecall.ExtractRows` pipeline and

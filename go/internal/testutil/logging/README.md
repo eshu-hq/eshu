@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Race-free capture of the process-global loggers in tests. Created for #11754,
+Race-free capture of the process-global loggers in tests. Created,
 where a parallel test pointed the standard logger at a plain `bytes.Buffer`
 while a sibling parallel test logged through it, and `go test -race` failed the
 whole `storage/postgres` package. See `doc.go` for the godoc contract.
@@ -40,7 +40,7 @@ package.
 ## Repo guard
 
 `sink_swap_guard_test.go` walks every `_test.go` file under `go/` and fails on
-any of these spellings outside this package (#11774); `sink_swap_detector_test.go`
+any of these spellings outside this package; `sink_swap_detector_test.go`
 holds the AST detector and `TestFindGlobalSinkSwapsSpellings` pins each one:
 
 - a call to `log.SetOutput`, `log.SetFlags`, `log.SetPrefix`, or

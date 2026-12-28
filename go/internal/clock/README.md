@@ -6,9 +6,9 @@ Injectable time source for the reducer queue / lease / reap path.
 
 Lease expiry, claim visibility, and retry backoff are wall-clock decisions. Read
 straight from `time.Now()` they are nondeterministic and cannot be replayed. The
-deterministic replay framework (epic #4102) needs to advance time on demand to
+deterministic replay framework needs to advance time on demand to
 drive lease expiry without sleeping. This package is the Layer 3 enabler (R-12,
-issue #4121): one named `Clock` seam that production fills with the real clock
+issue): one named `Clock` seam that production fills with the real clock
 and replay/tests fill with a controllable one.
 
 ## Exported surface

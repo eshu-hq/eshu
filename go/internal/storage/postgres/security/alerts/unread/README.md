@@ -8,7 +8,7 @@ of one organization target: whether the organization stream stopped at
 them the per-repository fan-out did not read in full, each with the collector's
 closed reason. The query layer joins it on the target's active generation so an
 empty answer for an unread repository reports `target_incomplete` with that
-reason instead of `complete` (#8943).
+reason instead of `complete`.
 
 ## Ownership boundary
 
@@ -22,14 +22,14 @@ reason instead of `complete` (#8943).
   repository name.
 - Migration `232_security_alert_fanout_cursor.sql` adds the nullable
   `fanout_start_repository`, `fanout_next_repository`, and
-  `fanout_lap_repository` columns to the parent row (#8946). `Writer` stores
+  `fanout_lap_repository` columns to the parent row. `Writer` stores
   them (NULL for the top of the allowlist and for no lap).
   `CursorReader.FanoutCursor(scopeID)` returns `fanout_next_repository` and
   `fanout_lap_repository` of the newest pending-or-active generation of the scope, ordered as
   `activeGenerationFreshnessQuery` orders (not `ingestion_scopes.active_generation_id`),
   and "" for no generation or no cursor; a query error is returned, never
   answered with "". `FanoutCursorQuery` is exported for the live plan proof.
-- The satellite (`eshu-hq/eshu-collector-security-alerts`, #10620) builds the
+- The satellite (`eshu-hq/eshu-collector-security-alerts`) builds the
   state; the ingestion store
   (`storage/postgres.IngestionStore.CommitClaimedScopeGenerationWithState`)
   runs `Writer` in the generation's commit transaction. The reader is
@@ -70,5 +70,4 @@ package, so the readiness shards price them with its other live proofs) run agai
 Postgres 18 (`ESHU_POSTGRES_DSN`): commit with state, replay, rollback,
 retention cascade, retention against concurrent commits of the same target,
 concurrent claims of one target, and two claims racing on one generation id,
-under the race detector. See
-(#8943).
+under the race detector.

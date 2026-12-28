@@ -4,7 +4,7 @@ Resolves who can reach which secret, and how, by joining AWS IAM, Kubernetes,
 GCP workload-identity and Vault source facts into reducer-owned read models,
 then projecting the exact ones into the canonical graph.
 
-This package moved out of the flat `internal/reducer` root under issue #6061.
+This package moved out of the flat `internal/reducer` root.
 It is a domain family: it owns two reducer domains and the pipeline behind
 them, and nothing else in the reducer depends on its internals.
 
@@ -106,7 +106,7 @@ as the skip reason `metadata_access_segment`.
 
 **Registration.** The reducer root registers the projection domain only when
 both a fact loader and a non-nil `SecretsIAMGraphWriter` are wired, so live
-graph writes stay off until a deployment opts in (ADR #1314 §14). The root's
+graph writes stay off until a deployment opts in (ADR §14). The root's
 `secrets_iam_graph_projection_wiring_test.go` proves both directions of that
 gate; it lives at the root because it exercises root registration, not this
 package.
@@ -117,7 +117,7 @@ package.
 `CloudResource`) is already committed. If any is missing
 it returns a retryable error classified `SecretsIAMEndpointNotReadyFailureClass`
 so the queue re-runs the intent once those endpoints commit, instead of
-committing a projection whose edges were silently dropped (issue #1380). A nil
+committing a projection whose edges were silently dropped. A nil
 lookup disables the gate.
 
 ## Package boundary
@@ -167,8 +167,8 @@ seed/loaded fact counts plus expansion pass count as attributes; its
 completion log carries the same phase seconds, and its failure log
 (`secrets/IAM trust-chain failed`, WARN) carries `failed_phase` plus the
 phase seconds measured so far, so a slow or failed generation names the
-slow phase even without traces (#12614). The `vault_inventory` phase
-(#12262) runs the optional `VaultInventoryProjector`
+slow phase even without traces. The `vault_inventory` phase
+ runs the optional `VaultInventoryProjector`
 (`go/internal/reducer/vault/inventory`), which writes
 `vault_inventory_current` after the trust-chain write commits and before
 the graph follow-up; its error fails the intent with

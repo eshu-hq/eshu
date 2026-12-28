@@ -72,19 +72,19 @@ Types in this package flow through four phases of the workflow control plane:
    collector failures produce blocked completeness rows before downstream
    phases can be marked ready. So does a terminal reducer dead-letter on a
    required, bridged phase (`PhaseRequirement.DeadLetterDomain`,
-   `CollectorRunProgress.TerminalDeadLetterCounts`) — see issue #4459: a
+   `CollectorRunProgress.TerminalDeadLetterCounts`) — see: a
    permanently dead-lettered reducer intent never published its phase, so
    the run wedged in `reducer_converging`. Only a confirmed `dead_letter`
    row on the phase's exact owning domain may trip this; still-retrying
    rows, or dead-letters on non-bridged phases, leave the phase `pending`.
    Completed items whose generations committed nothing (no `fact_records`
    or `fact_work_items` rows; factless claims skip ingestion) count as
-   vacuously published (`FactlessCompletedItems`, #9257). The transition
+   vacuously published (`FactlessCompletedItems`). The transition
    table:
 
    | Condition | `RunStatus` |
    |---|---|
-   | any `failed_terminal` work item or terminal reducer dead-letter on a required phase, and no item `pending` or `claimed` (with one still open: `collection_active`, #10091) | `failed` |
+ | any `failed_terminal` work item or terminal reducer dead-letter on a required phase, and no item `pending` or `claimed` (with one still open: `collection_active`) | `failed` |
    | all collection complete + all required phases ready | `complete` |
    | all collection complete, some phases pending | `reducer_converging` |
    | any claimed or mix of pending/completed | `collection_active` |
@@ -120,7 +120,7 @@ Types in this package flow through four phases of the workflow control plane:
   `storage/postgres`
 - `ClaimSelector`, `ClaimMutation`, `ClaimedWorkItem` — claim operation
   arguments and return shapes; hosted `ClaimMutation` values carry the optional
-  tenant boundary as an all-or-none group for commit-time grant checks; `ScopeID`, `SourceRunID`, and `GenerationID` carry the item's planned identity that the claim-plane commit pin matches on (#9376), and `ClaimPlaneErrorCode` exposes a claim-plane error's protocol code
+  tenant boundary as an all-or-none group for commit-time grant checks; `ScopeID`, `SourceRunID`, and `GenerationID` carry the item's planned identity that the claim-plane commit pin matches on, and `ClaimPlaneErrorCode` exposes a claim-plane error's protocol code
 - `ClaimMutation.Resolved*` — optional completion-time phase identity fields
   used when planned work cannot know the final reducer checkpoint tuple until
   source open. Terraform-state claims use these fields to replace candidate
@@ -142,7 +142,7 @@ Types in this package flow through four phases of the workflow control plane:
   means no reducer domain is bridged yet, so a dead-letter can never be
   attributed to that phase (fails closed, never a false block). Currently
   bridged: `DomainDeploymentMapping` and `DomainWorkloadMaterialization` on
-  `CollectorGit` (#4459).
+  `CollectorGit`.
 
 **Run progress**:
 - `CollectorRunProgress`, `RunProgressSnapshot` — inputs to `ReconcileRunProgress`.
@@ -173,8 +173,8 @@ for a configuration string: duplicate object keys collapse to the last value at
 every depth, keys are ordered by byte length then bytewise, scalars keep their
 exact bytes, and the output is compact. The coordinator calls it in
 `LoadConfig` before validation so startup derives from the same text the
-scheduler and status reader read back from `collector_instances.configuration`
-(#11722). The second return value counts collapsed duplicate keys.
+scheduler and status reader read back from `collector_instances.configuration`.
+The second return value counts collapsed duplicate keys.
 
 `DesiredCollectorInstance.Validate` applies a stricter configuration check for
 `terraform_state` instances. A Terraform state collector must declare a
@@ -233,7 +233,7 @@ module-version string such as `v0.17.0`. Pub rows are planned from hosted
 `pubspec.lock` evidence and keep canonical ecosystem `pub`. Swift rows are
 planned from remote source-control `Package.resolved` pins and keep canonical
 ecosystem `swift`; the coordinator sends OSV the `host/path` form of the
-`source_location` (`packageidentity.SwiftOSVSourceLocation`, #9804) as `SwiftURL`.
+`source_location` (`packageidentity.SwiftOSVSourceLocation`) as `SwiftURL`.
 Manifest ranges, aliases, workspace references, file/git references,
 Pub dependency overrides, branch-only Swift pins, revision-only Swift pins,
 local/path Swift pins, malformed versions, and `latest` remain partial evidence
@@ -322,7 +322,7 @@ cloud-resource graph writer and anchor publisher are implemented.
   stamping `FailureClassAttemptBudgetExhausted` (`attempt_budget_exhausted`).
   Before this guard existed, the runtime could drive
   `workflow_claims.failed_retryable` into the millions on a single permanent
-  retryable failure — see issues #612 and #10472.)
+  retryable failure — see issues.)
 
 ## Dependencies
 

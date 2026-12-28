@@ -14,7 +14,7 @@ the `ContainerImageIdentityOutcome` type with its five outcome constants and
 enumeration (`ProjectionDomains`), the rationale edge family's evidence-source
 constant (`RationaleEvidenceSource`), the read-only graph query port
 (`GraphQueryRunner`), and the deployable-unit reopen fingerprint contract
-(`ResolvedReadFingerprint`, `DeployableUnitReopenFingerprintRecorder`, #8283).
+(`ResolvedReadFingerprint`, `DeployableUnitReopenFingerprintRecorder`).
 The parent reducer package owns registry composition,
 runtime and queue execution, adapters, retries, telemetry, and graph writes.
 
@@ -30,11 +30,10 @@ constants, `ContainerImageIdentityFactKind`, `ProjectionDomains`,
 `DeployableUnitReopenFingerprintRecorder`, the generation-check func
 types, the shared first-generation retract predicate
 (`DecideFirstGenerationRetract`, `RetractDecision`, `RetractReasons` and the
-`RetractReason*` constants, #8167), the shared cloud-resource retraction port and admission readiness classifier (`CloudResourceNodeRetracter`, `ErrCloudAdmissionUndrained`, `CloudAdmissionNotReadyFailureClass`, `ClassifyCloudRetractError`), and the not-yet-active generation deferral (`ErrGenerationNotYetActive`,
+`RetractReason*` constants), the shared cloud-resource retraction port and admission readiness classifier (`CloudResourceNodeRetracter`, `ErrCloudAdmissionUndrained`, `CloudAdmissionNotReadyFailureClass`, `ClassifyCloudRetractError`), and the not-yet-active generation deferral (`ErrGenerationNotYetActive`,
 `GenerationNotYetActiveError`, `GenerationActivationNotReadyFailureClass`), and
-the zero-refresh intent marker (`PayloadKeyZeroRefresh`, `IsZeroRefresh`,
-#12436), and the scope-retirement intent marker (`PayloadKeyScopeRetirement`,
-`IsScopeRetirement`, #9071). See
+the zero-refresh intent marker (`PayloadKeyZeroRefresh`, `IsZeroRefresh`), and the scope-retirement intent marker (`PayloadKeyScopeRetirement`,
+`IsScopeRetirement`). See
 [doc.go](doc.go) for the package contract.
 
 ## Dependencies
@@ -51,13 +50,13 @@ spans, counters, and structured logs around contract handlers.
 
 ## Gotchas / invariants
 
-- `ResolvedReadFingerprint.Value` is opaque (#8283). The store computes it in
+- `ResolvedReadFingerprint.Value` is opaque. The store computes it in
   the same SQL statement as the rows it describes; callers never hash or
   compare it in Go. A `DeployableUnitReopenFingerprintRecorder` write is fenced
   on the exact claim and returns an error wrapping
   `ErrExecutionClaimRejected` when that claim no longer holds the item.
 - `IsRetryable` lets an explicit `Retryable()` decide, true or false. Without
-  one, only the closed transient set in `TransientSQLState` retries (#12694):
+  one, only the closed transient set in `TransientSQLState` retries:
   `57014`, `55P03`, `40P01`, `40001`, `57P01`, `57P02`, `57P03`, `53300`, and
   class `08`. `projector/failure.IsRetryable` follows the same rule.
 - `KnownDomains` contains 69 validation identifiers. Three are reserved and
@@ -69,7 +68,7 @@ spans, counters, and structured logs around contract handlers.
   canonical write or bounded counter emission.
 - The parent package aliases these types; changing a field or method changes the
   existing `reducer` API too.
-- `GenerationFreshnessCheck` has three outcomes, not two (#6686): `(true, nil)`
+- `GenerationFreshnessCheck` has three outcomes, not two: `(true, nil)`
   runs the handler, `(false, nil)` is terminal supersession, and
   `(false, GenerationNotYetActiveError)` means the intent's generation is
   pending before first activation or newer than the active generation. Callers
@@ -78,8 +77,8 @@ spans, counters, and structured logs around contract handlers.
   supersession acks work for a generation that is about to activate, and nothing
   re-drives it. Its failure class ends in `_not_ready` so the storage enrollment
   guard requires it to stay non-counting.
-- `DecideFirstGenerationRetract` is the one first-generation retract predicate
-  (#8167). It skips only a first attempt (`AttemptCount` at most 1) whose
+- `DecideFirstGenerationRetract` is the one first-generation retract predicate.
+  It skips only a first attempt (`AttemptCount` at most 1) whose
   wired `PriorGenerationCheck` finds no strictly older generation; a retry,
   an unwired check, or a prior generation retracts. The check must ignore
   generations committed after the intent's, or the decision depends on queue

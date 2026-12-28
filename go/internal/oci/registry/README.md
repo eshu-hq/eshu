@@ -8,7 +8,7 @@ vocabulary, raw and normalized repository identity, provider-neutral
 normalization, and the pure per-provider repository-name and endpoint
 parsing used to build an identity. It moved out of the in-tree
 OCI-registry collector (`internal/collector/registry/oci`, deleted with
-#10620) when the provider satellites took over production; the planner is
+) when the provider satellites took over production; the planner is
 its only consumer.
 
 ## Ownership Boundary

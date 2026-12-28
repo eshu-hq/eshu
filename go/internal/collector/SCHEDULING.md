@@ -2,30 +2,30 @@
 
 This file carries the collector's giant-repo scheduling design, the
 dedicated large-lane scheduler, and byte-balanced parse-partitioning —
-the full-corpus evidence trail for issues #3711 and #3839. It is split out
+the full-corpus evidence trail for issues. It is split out
 of the package README because the design narrative and its measured
 evidence are too detailed for the README's exported-surface overview.
 
 ## Byte-balanced parse partitioning
 
-- No-Regression Evidence: native parse subtree partitioning preserves snapshot
+- Native parse subtree partitioning preserves snapshot
   composition. `go test ./internal/collector -run
   'Test(BuildParseSubtreePartitionsSplitsStableSubtrees|PartitionedConcurrentParseMatchesSequentialComposition|NativeRepositorySnapshotterLogsSnapshotStageTimings)'
   -count=1` proves stable partition planning, deterministic sequential versus
   concurrent output, and parse-stage partition logging.
-- Performance Evidence: focused local parse benchmark command:
+- Focused local parse benchmark command:
   `go test ./internal/collector -run '^$' -bench BenchmarkPartitionedParseLargeMonorepo -benchtime=1x -benchmem -count=1`.
   On 2026-06-18 on Apple M4 Pro, the same 96-file synthetic large monorepo
   fixture measured `workers_1` at 12.884 ms/op, 2.32 MB/op, 37,181 allocs/op
   and `workers_4` at 7.232 ms/op, 2.39 MB/op, 37,463 allocs/op.
-- Observability Evidence: the existing `collector snapshot stage completed`
+- The existing `collector snapshot stage completed`
   parse log now includes `parse_partition_count` alongside `parse_workers`,
   file counts, skipped counts, and `language_parse_summary`. Existing
   `eshu_dp_file_parse_duration_seconds` and `eshu_dp_files_parsed_total` metrics
   continue to report per-file parse timing and success/skipped counts without
   adding high-cardinality path or partition labels.
 
-### Giant-repo collection scheduling (issue #3711)
+### Giant-repo collection scheduling
 
 Full-corpus measurement (896 repos, remote Compose run) showed collection
 wall-time dominated by a giant-repo tail: per-stage totals were parse ~1586 s,
@@ -40,7 +40,7 @@ heaviest repos start before the small-repo bulk and overlap with it instead of
 serializing at the end. The file count walked for ordering is reused for the
 existing small/large lane classification, so no second tree walk is added.
 
-- Performance Evidence (measured, full-corpus 895-repository run, PostgreSQL 18 +
+- Measured full-corpus 895-repository run (PostgreSQL 18 +
   NornicDB): the giant repos are enqueued first (verified by the order of the
   `large repository queued` log) and parsed concurrently with the small-repo bulk
   rather than serializing at the tail. The ordering guarantees enqueue order, not
@@ -48,7 +48,7 @@ existing small/large lane classification, so no second tree walk is added.
   *start* overlap is best-effort and scheduler/backpressure-dependent (in this run
   the large-repo semaphore waits were ~90-100 s, not the full small-bulk, so the
   overlap held). Making early giant start guaranteed regardless of classifier
-  timing is tracked as a follow-up (issue #3839); the byte-balanced parse win
+  timing is tracked as a follow-up; the byte-balanced parse win
   below is independent of scheduling and already guaranteed. The clean, attributable
   metric is the parse stage (the collection work this change targets, unconfounded
   by the downstream projection consumer): the worst single-repository parse
@@ -65,7 +65,7 @@ existing small/large lane classification, so no second tree walk is added.
   ./internal/collector -run
   'Test(ResolveRepositoriesSortsLargestFirst|ResolveRepositoriesStableForEqualCounts|IsLargeRepositoryReturnsExactCount)'
   -count=1`.
-- Observability Evidence: the per-repo `eshu_dp_repo_snapshot_duration_seconds`
+- The per-repo `eshu_dp_repo_snapshot_duration_seconds`
   histogram now carries the bounded `repo_size_tier` (`small`/`large`)
   dimension so an operator can slice giant-repo cost by size without the
   unbounded cardinality of a raw file-count label. The exact per-repo
@@ -73,12 +73,12 @@ existing small/large lane classification, so no second tree walk is added.
   log. No new instrument or pipeline stage is introduced; `repo_size_tier` is an
   already-registered telemetry dimension.
 
-### Dedicated large-lane scheduler — design (issue #3839)
+### Dedicated large-lane scheduler — design
 
-The #3711 largest-first ordering guaranteed enqueue order but not start order:
+The largest-first ordering guaranteed enqueue order but not start order:
 if the classifier fully drained smallCh before any worker ran, a small-preferring
 worker could grab all small repos first and delay giant start by the full
-small-repo bulk. Issue #3839 hardens this to a scheduling guarantee.
+small-repo bulk. hardens this to a scheduling guarantee.
 
 The first `min(LargeRepoMaxConcurrent, workers)` workers (minus one reserved
 small-lane worker when the cap meets the worker count) run `runLargePreferring`:
@@ -87,13 +87,13 @@ starts the instant it is enqueued regardless of how many smalls are buffered in
 smallCh. The remaining workers run `runSmallPreferring` (the original loop),
 ensuring small repos drain even when largeCh is empty or slow.
 
-- Performance Evidence: the #3839 dedicated-large-lane scheduler makes the
+- The dedicated-large-lane scheduler makes the
   largest-first early-giant-start **guaranteed** rather than
   scheduler-timing-dependent. The first `min(LargeRepoMaxConcurrent, workers)`
   workers (minus one reserved small-lane worker when the cap meets the worker
   count) run a large-preferring loop that reserves a semaphore slot then
   block-prefers the large lane, so a giant starts the instant it is enqueued.
-  No new wall-time claim beyond #3711's measured full-corpus giant-repo parse
+  No new wall-time claim beyond's measured full-corpus giant-repo parse
   result (1012 s → 238 s); this change hardens the overlap. Proven
   deterministically by `TestSchedulerRolePrefersGiantOverFrontLoadedSmallLane`
   (giant-first vs small-first, scheduler-level, free of the startup race) and
@@ -102,7 +102,7 @@ ensuring small repos drain even when largeCh is empty or slow.
   ./internal/collector -run
   'Test(SchedulerRolePrefersGiantOverFrontLoadedSmallLane|SchedulerSemaphoreCapNotExceeded|SchedulerNoSemaphoreLeakOnCtxCancel|SchedulerSemaphoreReleasedOnSnapshotError|SchedulerSmallWorkerReservedWhenCapEqualsWorkers)'
   -count=1 -race`.
-- No-Observability-Change: no new metric or span is added. The existing
+- No new metric or span is added. The existing
   `eshu_dp_large_repo_semaphore_wait_seconds` histogram and
   `eshu_dp_large_repo_classifications_total` counter (emitted via
   `gitrepo/git_source_stream.go` and `gitrepo/git_source_scheduler.go`) let an operator see
@@ -111,7 +111,7 @@ ensuring small repos drain even when largeCh is empty or slow.
   duration. These existing signals cover the change surface without new
   instruments.
 
-### Size-aware parse-partition balancing (issue #3711)
+### Size-aware parse-partition balancing
 
 Within a single repository, parse work was partitioned by file *count*: a
 subtree was split into chunks of `ceil(fileCount/workers)` files. That balances
@@ -128,7 +128,7 @@ dropped. The partitions cover the exact same file set (same indexes, no drop, no
 duplicate), so the parse result is byte-identical — only the worker distribution
 changes.
 
-- Performance Evidence (measured, full-corpus 895-repository run): baseline is the
+- Measured full-corpus 895-repository run: baseline is the
   count-based partitioning where one giant repository's parse ran ~1012 s with
   heavy files clustered in a few partitions; with byte-balanced partitioning the
   same repository's worst parse stage dropped to ~238 s and the total parse stage
@@ -136,7 +136,7 @@ changes.
   `ESHU_PARSE_WORKERS` budget. The ~238 s residual is the giant repository's
   irreducible parse — a partition cannot split below a single file, so one
   multi-megabyte authored file still parses on one worker (files already skipped
-  as minified/generated/vendored under #3679 are excluded; these are kept,
+  as minified/generated/vendored are excluded; these are kept,
   authored files). `materialize` (~458 s total, serial, untouched here) is now
   co-equal with the parse residual and is the next collection target. Correctness
   and balance proof:
@@ -146,14 +146,14 @@ changes.
   heavy files spread instead of clustering, the empty/single/all-same-size edge
   cases hold, and the concurrent parse output still matches the sequential
   composition byte-for-byte.
-- No-Observability-Change: parse-partition balancing changes only how files are
+- parse-partition balancing changes only how files are
   grouped across the existing parse workers. The existing
   `eshu_dp_file_parse_duration_seconds`, `eshu_dp_files_parsed_total`, and the
   `collector snapshot stage completed` parse log (`parse_workers`,
   `parse_partition_count`) continue to report parse timing and partition shape;
   no metric, span, log field, or label is added or removed.
 
-### Dedicated large-lane scheduler — small-repo starvation fix (issue #3839)
+### Dedicated large-lane scheduler — small-repo starvation fix
 
 The design above guarantees a giant starts the instant it is enqueued regardless
 of small-repo queue depth. However, a starvation edge case exists when
@@ -164,11 +164,11 @@ clamps `largePreferring` to `workers - 1` so at least one small-preferring worke
 remains. When `workers == 1` the lone worker takes the small-preferring path and
 still opportunistically drains large repos via its select fallback.
 
-- Performance Evidence: The #3839 dedicated-large-lane scheduler makes early giant
+- The dedicated-large-lane scheduler makes early giant
   start deterministic: a large-preferring worker holds a semaphore slot and blocks
   on `largeCh` before the discovery goroutine runs, so a giant repo starts the
   instant it is classified regardless of small-repo queue depth or classifier
-  timing. The existing full-corpus measurement (895 repos, #3711 section above)
+  timing. The existing full-corpus measurement (895 repos section above)
   showed the giant-repo semaphore wait was ~90-100 s under best-effort scheduling;
   with dedicated workers the wait is bounded to the time for the first giant to
   finish parsing (semaphore capacity = `LargeRepoMaxConcurrent`, default 2), not
@@ -184,7 +184,7 @@ still opportunistically drains large repos via its select fallback.
   'TestGiantRepoStartsBeforeSmallRepos|TestSchedulerSmallWorkerReservedWhenCapEqualsWorkers|TestSchedulerWorkerExitsOnCancelNoLeak|TestSchedulerFirstErrorWins'
   -count=5 -race -timeout 120s`.
 
-- Observability Evidence: The existing `eshu_dp_large_repo_semaphore_wait_seconds`
+- The existing `eshu_dp_large_repo_semaphore_wait_seconds`
   histogram (recorded in `gitrepo/git_source_scheduler.go` `processLargeRepo`) and
   `eshu_dp_large_repo_classifications_total` counter (recorded in the discovery
   goroutine in `gitrepo/git_source_stream.go`) let an operator observe giant start order

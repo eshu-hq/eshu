@@ -1,6 +1,6 @@
 # Document-Import Satellite Images
 
-Product images for the two #8879 document-import satellites, promoted from
+Product images for the two document-import satellites, promoted from
 the sandbox proof Dockerfiles. Each image pairs one pinned engine with its
 disabled-by-default caller, so the binary the caller execs by absolute path
 is the binary the image build verified.
@@ -145,7 +145,7 @@ When the gate or the floor script fails after a repository move:
 5. Re-run both `verify-apk-floors.sh --dockerfile` invocations above.
 
 Transcription amd64 now records its binary reference in
-`transcription.amd64.json` (#10072): the `whisper` stage was built for that
+`transcription.amd64.json`: the `whisper` stage was built for that
 arch, `/out/whisper-cli` hashed, and the full build gated PASS. A future
 re-pin repeats the ritual above; until the new digests land, the gate fails
 closed for that arch by design. A model re-pull whose bytes moved without a

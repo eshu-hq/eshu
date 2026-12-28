@@ -7,7 +7,7 @@ domains publish completion events when their reducer work commits; the
 reducer claims events under a lease and fans them out to eligible consumers
 (`cross_scope_completion_events`); a consumer defers while any producer
 domain it reads through is not ready. It is the `scope/completion/` leaf of
-the storage/postgres split (#6693), nested under the `scope/` leaf.
+the storage/postgres split, nested under the `scope/` leaf.
 
 ## Ownership boundary
 
@@ -51,7 +51,7 @@ responsibility, not this package's. `Fanout` reports the number of manifest
 markers in an eligible state (claimed, running or succeeded) at an active
 generation in `ManifestMarkersSkipped`; the reducer's completion runner logs it
 per fan-out call and adds it to
-`eshu_dp_cross_scope_completion_markers_skipped_total` (#10972). It is a census
+`eshu_dp_cross_scope_completion_markers_skipped_total`. It is a census
 taken after a fan-out for a producer that feeds `supply_chain_impact`
 committed: before the exclusion the same fan-out would have locked and
 re-pended or flagged each of those markers, so it is an upper bound on the
@@ -107,7 +107,7 @@ lab run).
   the one spelling, shared by the exclusion and the post-commit skipped count,
   which also share the active-generation and consumer-state SQL constants.
 - Bounded key targeting applies equally to settled and in-flight
-  (`claimed`/`running`) `supply_chain_impact` consumers (#12876): an in-flight
+  (`claimed`/`running`) `supply_chain_impact` consumers: an in-flight
   consumer with bounded `interested_*` keys and `cross_scope_interest_unbounded
   = FALSE` is flagged for replay only when a bounded event overlaps its keys or
   when an unbounded event arrives for a `cross_scope_producer_relevant = TRUE`

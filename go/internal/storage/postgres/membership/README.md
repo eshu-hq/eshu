@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This package owns `repository_selection_observations` (#7625): per git
+This package owns `repository_selection_observations`: per git
 repository scope and per selector, whether the newest complete GitHub org or
 GitLab group listing, or an explicit configured repository list, still selects
 the repository. The git collector's `membership.Observer` reads and writes it
@@ -10,10 +10,10 @@ once per githubOrg or gitlabGroup cycle (once per owner for an explicit list),
 on shard 0 only. The rows are evidence; nothing deletes, hides, or retires a
 scope because of them. The only rows this package deletes are observation
 rows that stayed expired for a grace (`membership.ExpiredObservationGrace`,
-7 days) past their own liveness window (#7774). A `not_listed` row, which
+7 days) past their own liveness window. A `not_listed` row, which
 the mass-miss guard reads, is deleted only when its selector is abandoned:
 every cycle advances the selector's `repository_selectors.last_cycle_at`
-marker (migration 200, #7840), and the sweep reclaims the row only when
+marker (migration 200), and the sweep reclaims the row only when
 that marker is missing or older than the row's window plus grace.
 
 ## Ownership boundary
@@ -32,8 +32,8 @@ native selector, which observes in githubOrg, gitlabGroup, and explicit mode.
 
 - `ObservationStore` with `NewObservationStore(database db.ExecQueryer)`.
 - `KnownScopes`, `Observations`, `UpsertObservations`,
-  `UpsertClassifications` (#8454), `DeleteExpiredObservations`,
-  `UpsertSelectorCycle` (#7840).
+  `UpsertClassifications`, `DeleteExpiredObservations`,
+  `UpsertSelectorCycle`.
 
 See `doc.go` for the godoc contract.
 
@@ -53,7 +53,7 @@ A sweep error logs `failure_class=expired_sweep` without changing the outcome,
 the rows deleted count on
 `eshu_dp_collector_repository_selection_observations_deleted_total`, and the
 reclaimed `not_listed` subset counts on
-`eshu_dp_collector_repository_selection_not_listed_reclaimed_total` (#7840).
+`eshu_dp_collector_repository_selection_not_listed_reclaimed_total`.
 A failed marker write logs `failure_class=selector_cycle_upsert`, also
 without changing the outcome. The collector cycle continues.
 
@@ -78,7 +78,7 @@ without changing the outcome. The collector cycle continues.
   `liveness_window_seconds`, so a row at the boundary or with a longer window
   stays. A `not_listed` row (`$4`, bound to `membership.StateNotListed`) is
   deleted only when its selector's `repository_selectors` marker is missing
-  or older than the row's window plus grace (#7840): deleting the row of a
+  or older than the row's window plus grace: deleting the row of a
   selector that still cycles could make the mass-miss guard count an
   already-confirmed missing scope as newly unlisted and trip forever. Each
   batch is one statement selected `FOR UPDATE OF o SKIP LOCKED`, so a row an
@@ -214,7 +214,7 @@ No new index. The read serves one repository per request and only for a scope
 that already has confirmed exclusion evidence, so a selected or pending scope
 never pays for it.
 
-### Probe verdicts (#8454)
+### Probe verdicts
 
 Migration 199 adds three nullable columns to
 `repository_selection_observations`: `upstream_classification` (CHECK

@@ -1,7 +1,7 @@
 # internal/storage/postgres/supply/readmodel
 
 Postgres write store for the supply-chain current-state read models created
-by migration `497_supply_chain_read_models.sql` (#12257):
+by migration `497_supply_chain_read_models.sql`:
 
 - `sbom_components_current` — one row per SBOM component per document.
 - `security_scanning_alerts_current` — Code Scanning alerts and
@@ -22,7 +22,7 @@ does not import reducer, projector, or query packages.
   verdicts to `security_scanning_alert_coverage_current` (migration 534),
   and sweeps absent canonical rows only under a proven-complete
   `ScanningAlertCoverage` verdict (below).
-- `Store.PurgeRetiredScopeScanningAlerts` — fenced retirement purge (#9071)
+- `Store.PurgeRetiredScopeScanningAlerts` — fenced retirement purge
   that verifies `active_generation_id == generationID`, `status = 'active'`,
   and `freshness_hint = retirementHint` under `scopeTx` before deleting all
   rows for `scope_id` from `security_scanning_alerts_current` and
@@ -55,7 +55,7 @@ Each write method runs one transaction:
 3. Batched `UNNEST` upsert (500 rows per statement), deduplicated by key
    (fencing winner kept) and sorted by key. `ON CONFLICT ... WHERE` keeps a
    stored row unless the new row's fence outranks or equals it under the
-   generation-aware rule (#12769): when the stored `generation_id` equals the
+   generation-aware rule: when the stored `generation_id` equals the
    write's, a higher `fencing_token` wins, then a later `observed_at`; when
    it differs, a later `observed_at` wins, then a higher `fencing_token`,
    then the bytewise greater `generation_id` (`COLLATE "C"`), so two
@@ -85,7 +85,7 @@ Each write method runs one transaction:
   SBOM projector lists a document only when none of its component facts were
   quarantined.
 - CI/CD rows are never pruned by absence (generations can be partial
-  deltas). Scanning alerts are pruned by absence only under the #12785
+  deltas). Scanning alerts are pruned by absence only under the
   sweep: a `ScanningAlertCoverage` with `State` complete, no truncation or
   incomplete reasons, `WholeGeneration`, `QuarantineCount` zero, and a
   provider. The delete runs inside the scope lock after the
@@ -98,7 +98,7 @@ Each write method runs one transaction:
   partitions, so a non-whole-generation verdict sweeps nothing.
 - A `ScanningAlert` or `ScanningAlertDeletion` may carry
   `SupersededRepositoryID`, the raw provider `repository_id` the reducer
-  canonicalized away (#12784). In the same transaction, before the
+  canonicalized away. In the same transaction, before the
   upserts, the write deletes the alert's row under that alias primary key
   `(scope_id, alert_kind, provider, <alias>, alert_key)` when the alert's
   fence outranks or equals the stored one under the same generation-aware
@@ -116,7 +116,7 @@ Each write method runs one transaction:
   deletion removes the rows at phase 3; prior to row deletion,
   `PurgeRetiredScopeScanningAlerts` clears both scanning read-model tables
   immediately when a scope's active generation activates with
-  `shard.RetirementFreshnessHint` (#9071), failing closed (`Superseded: true`)
+  `shard.RetirementFreshnessHint`, failing closed (`Superseded: true`)
   if a newer non-retirement generation has since activated.
 
 ## Verification

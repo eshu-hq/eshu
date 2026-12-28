@@ -54,4 +54,4 @@ error. Use the long-running runtime `/metrics` endpoints for live telemetry.
 
 - [Service runtimes](../../../docs/public/deployment/service-runtimes.md)
 - [CLI reference](../../../docs/public/reference/cli-reference.md)
-- [Docker Compose deployment](../../../docs/public/run-locally/docker-compose.md)
+- [Docker Compose deployment](../../../docs/public/run-locally/index.md)

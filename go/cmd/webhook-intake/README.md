@@ -3,7 +3,7 @@
 ## Purpose
 
 `eshu-webhook-intake` is core's dedicated authenticated versioned webhook
-intake host (`#8876`, `#13293`). The extracted webhook satellite verifies
+intake host. The extracted webhook satellite verifies
 provider signatures, normalizes payloads, and submits normalized triggers here
 over HTTP; this host authenticates the satellite (Bearer), validates the v1
 wire form, bounds the body, persists repository triggers in Postgres, and
@@ -24,7 +24,7 @@ This binary owns serving core's intake API and:
 It never runs `EnsureSchema` for or writes new rows to the four retired
 Postgres trigger tables (`aws_freshness_triggers`, `gcp_freshness_triggers`,
 `incident_freshness_triggers`, `cicd_actions_deliveries`), which lost their
-in-tree coordinator consumer in `#13287`. When `ESHU_WORKFLOW_CLAIM_PLANE_URL`
+in-tree coordinator consumer in. When `ESHU_WORKFLOW_CLAIM_PLANE_URL`
 is configured, startup runs a bounded drain pass (`drainRetiredTriggerTables`)
 before serving HTTP: expired claims are reaped, remaining queued rows are
 forwarded to `eshu-workflow` over `workflow.v1` and marked handed off (or
@@ -94,7 +94,7 @@ See `doc.go` for the full godoc contract.
   HTTP 503 so the satellite retains deliveries for redelivery.
 - `ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_MIN_INTERVAL` (default `1h`, range
   `1m..24h`) — per-instance burst bound for AWS freshness webhooks routed to a
-  component activation (`#12470`, `#13293`). Invalid values fail startup.
+  component activation. Invalid values fail startup.
 - Standard runtime config via `runtime.LoadConfig("webhook-intake")`
   (listen address, metrics address) and `runtime.OpenPostgres` (Postgres
   DSN).
@@ -110,18 +110,18 @@ See `doc.go` for the full godoc contract.
   `eshu_dp_webhook_request_duration_seconds`,
   `eshu_dp_webhook_trigger_decisions_total`,
   `eshu_dp_webhook_store_operations_total`, and
-  `eshu_dp_webhook_store_duration_seconds` series (`#9811`), plus
+  `eshu_dp_webhook_store_duration_seconds` series, plus
   `eshu_dp_workflow_claim_plane_requests_total` and
   `eshu_dp_workflow_claim_plane_request_duration_seconds` on every
-  `workflow.v1` call (`#8875`, `#13293`). A claim-plane error or open-run
+  `workflow.v1` call. A claim-plane error or open-run
   pagination-cap exhaustion returns HTTP 503 and increments
   `trigger_decisions_total{status="failed"}` (the `EshuTriggerHandoffFailed`
   alert series) and `eshu_dp_{aws,gcp}_freshness_events_total{action="intake_failed"}`.
   The AWS and GCP routes emit `intake_stored`, `intake_coalesced`, and
-  `intake_failed` (`#9814`; GCP with `auth_path="n/a"`).
+  `intake_failed` (GCP with `auth_path="n/a"`).
 - Traces: OTEL providers with the `webhook-intake` service name. The intake
   routes emit `webhook.handle` with a `webhook.store` child around the
-  repository Postgres write or `workflow.v1` submission (`#9815`). Attributes
+  repository Postgres write or `workflow.v1` submission. Attributes
   are the closed set `provider`, `event_kind`, `decision`, `outcome`,
   `reason`, `status`.
 - Logs: structured intake outcomes through the intake server logger
@@ -178,6 +178,6 @@ See `doc.go` for the full godoc contract.
 
 - Intake package contract: `go/internal/webhook/intake/README.md`
 - Provider edge and recovery: `docs/internal/runbooks/webhook-satellite-roll-forward.md`
-  (the in-tree listener was removed in #8876; the edge is served by
+  (the in-tree listener was removed; the edge is served by
   `eshu-hq/eshu-webhook`)
 - Runtime map: `docs/public/deployment/service-runtimes.md`

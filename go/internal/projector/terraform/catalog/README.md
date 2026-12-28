@@ -6,7 +6,7 @@ This package recognizes Terraform provider and module declarations in parsed
 `file` facts (`terraform_lock_providers`, `terraform_providers`,
 `terraform_blocks`, `terraform_modules`) as well as
 `terraform_state_provider_binding` facts for one scope generation, and emits a
-`DomainTerraformCatalogProjection` reducer intent (`#12225`).
+`DomainTerraformCatalogProjection` reducer intent.
 
 ## Ownership boundary
 

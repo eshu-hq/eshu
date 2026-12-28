@@ -1,6 +1,6 @@
 # internal/storage/cypher/edge/writer/supplychain
 
-Neo4j writer for the supply-chain graph (#12258). The reducer builds the
+Neo4j writer for the supply-chain graph. The reducer builds the
 desired state in `internal/reducer/supplychain/graphmodel`; this package
 turns it into batched `UNWIND` Cypher.
 
@@ -34,7 +34,7 @@ returns the fence-rejected row count).
 ## Fence
 
 Every fenced row binds `generation_id`, `fencing_token`, and
-`observed_at_ns`. The rule is generation-aware (#12769): the fencing token is
+`observed_at_ns`. The rule is generation-aware: the fencing token is
 the work item's lease token and restarts at 1 every generation, so the same
 generation compares the token, then `observed_at_ns`; different generations
 compare `observed_at_ns`, then the token, then the greater `generation_id`, so

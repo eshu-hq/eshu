@@ -1,6 +1,6 @@
 # Reducer Cloud Domain Projections
 
-Split from `README.md` (issue #5786). GCP, multi-cloud, secrets/IAM,
+Split from `README.md`. GCP, multi-cloud, secrets/IAM,
 S3, RDS, EC2, and PagerDuty projection detail lives here; keep the
 package overview in `README.md`.
 
@@ -14,14 +14,14 @@ writes them through the provider-neutral `CloudResourceNodeWriter` (no new
 Cypher). Incomplete identities (missing `full_resource_name` or `asset_type`)
 are dropped, never fabricated; duplicate facts converge on one node by uid. The
 globally-unique Cloud Asset Inventory `full_resource_name` is stored as
-`resource_id` so the GCP relationship edge projection (#2348) can resolve
+`resource_id` so the GCP relationship edge projection can resolve
 endpoints exactly by name. After the node write succeeds (or is a legitimate
 no-op for an empty generation) the handler publishes the
 `cloud_resource_uid` `canonical_nodes_committed` readiness phase under the
 distinct `gcp_resource_materialization:<scope>` acceptance unit, so the GCP edge
 stage gates on GCP node readiness without colliding with the AWS node phase.
 
-No-Regression Evidence: `go test ./internal/reducer -run
+`go test ./internal/reducer -run
 'GCPResourceMaterialization|ExtractGCPCloudResourceNodeRows' -count=1` (handler,
 node extraction, dedupe, identity-drop, and phase-publish behavior) plus
 `go test ./internal/reducer -run '^$' -bench
@@ -32,7 +32,7 @@ bounded O(R) extraction carries the same shape as the AWS substrate, and the
 graph write reuses the unchanged `canonicalCloudResourceUpsertCypher` writer, so
 no new hot-path Cypher is introduced.
 
-Observability Evidence: the handler emits a `gcp resource materialization
+The handler emits a `gcp resource materialization
 completed` structured completion log carrying `scope_id`, `generation_id`,
 `domain`, `fact_count`, `node_count`, and per-stage
 `load_facts_duration_seconds` / `extract_duration_seconds` /
@@ -61,7 +61,7 @@ skipped and counted, never failing the batch. Edges are written through the
 `reducer/gcp-relationships`, distinct from the AWS edge family, and the
 prior-generation retract is scoped to that evidence source.
 
-No-Regression Evidence: `go test ./internal/reducer -run
+`go test ./internal/reducer -run
 'GCPRelationship|ExtractGCPRelationship' -count=1` and
 `go test ./internal/storage/cypher -run 'GCPCloudResourceEdgeWriter' -count=1`
 (handler gate/retract/write/error paths, support-state filtering, dedupe,
@@ -72,7 +72,7 @@ at 25.9 ms/op on the same host — the same bounded O(R+E) join shape; the GCP e
 writer mirrors the proven AWS `MATCH (source)…MATCH (target)…MERGE` template, so
 the only new hot-path Cypher is the `GCP_`-prefixed sibling.
 
-Observability Evidence: the handler emits the `eshu_dp_gcp_relationship_edges_total`
+The handler emits the `eshu_dp_gcp_relationship_edges_total`
 counter dimensioned by bounded `relationship_type` and `join_mode`
 (`full_resource_name` / `unresolved` / `partial` / `unsupported` /
 `invalid_type` / `empty_type` / `unknown_state`) so an operator can alert on the
@@ -111,7 +111,7 @@ sets of sibling domains today, so they are described separately:
   miss whose class is NOT yet exempt — a narrower form of the same gap, since
   their claim-time CTE row already blocks the common case (readiness is
   monotonic, so a claimed intent's handler normally sees the same committed
-  phase); closing that defense-in-depth gap for them is tracked in #5046. For
+  phase); closing that defense-in-depth gap for them is tracked. For
   GCP the gap was wide open: with no CTE row the claim gate never blocked, so
   the handler's readiness miss fired on every attempt, and without the
   exemption each `gcp_relationship_nodes_not_ready` retry consumed one of
@@ -134,7 +134,7 @@ serialization: every reducer domain still claims concurrently; a dependent
 intent only waits on the specific upstream phase its own edges require to
 resolve correctly (accuracy: edges must not resolve against absent nodes).
 
-No-Regression Evidence: the added CTE row is a query-plan no-op for every
+The added CTE row is a query-plan no-op for every
 other domain. `reducerClaimReadinessGateSQL`'s `NOT EXISTS` subquery
 correlates on `readiness_req.domain = work.domain`
 (`go/internal/storage/postgres/reducer_queue_readiness_sql.go`), so a new row
@@ -160,7 +160,7 @@ performance contract. Behavior proof (failing-then-green):
 reverting each), and passes green with both. `go test
 ./internal/storage/postgres ./internal/reducer -race -count=1` stays green.
 
-Observability Evidence: a readiness miss surfaces as the retryable error's
+A readiness miss surfaces as the retryable error's
 `FailureClass() = "gcp_relationship_nodes_not_ready"`, the same classified-
 execution log path as `aws_relationship_nodes_not_ready` and
 `kubernetes_correlation_nodes_not_ready`, so an operator can see GCP
@@ -197,7 +197,7 @@ writer persists reducer facts only:
 `reducer_secrets_iam_secret_access_path`, and
 `reducer_secrets_iam_posture_gap`.
 
-No-Regression Evidence: `go test ./internal/reducer/... -run 'SecretsIAM|TrustChain'
+`go test ./internal/reducer/... -run 'SecretsIAM|TrustChain'
 -count=1` proves exact IRSA, exact EKS Pod Identity, negative name
 coincidence, wildcard/broad trust, wildcard Vault selector rejection, stale
 generation, unsupported coverage, and handler write behavior. `go test ./internal/storage/postgres -run
@@ -205,13 +205,13 @@ generation, unsupported coverage, and handler write behavior. `go test ./interna
 loader stays active-generation scoped, expands through bounded join anchors, and
 reports expansion-limit truncation.
 
-Observability Evidence: `eshu_dp_secrets_iam_reducer_trust_chains_total` is
+`eshu_dp_secrets_iam_reducer_trust_chains_total` is
 labeled by `result` and `confidence`; `eshu_dp_secrets_iam_posture_observations_total`
 is labeled by bounded `risk_type` and `severity`. The handler summary records
 seed fact count, loaded fact count, model counts, written fact count, and
 whether the loader truncated.
 
-### GCP IAM grant correlation (#2347)
+### GCP IAM grant correlation
 
 `DomainSecretsIAMTrustChain` consumes the GCP IAM source-fact mirror —
 `gcp_iam_principal` (a service-account grantee, join key = the redaction-safe
@@ -227,10 +227,10 @@ active generations on the `principal_fingerprint` anchor so a principal fact and
 its grants join even when they land in different generations.
 
 The full GCP workload→service-account→secret chain (graph-projected identity
-hops) depends on the GCP impersonation / Workload-Identity trust layer tracked in
-#2369; this slice delivers the principal and permission layers as posture truth.
+hops) depends on the GCP impersonation / Workload-Identity trust layer tracked in;
+this slice delivers the principal and permission layers as posture truth.
 
-No-Regression Evidence: `go test ./internal/reducer/... -run 'GCP.*Grant|GCPSecret|GCPBroad|GCPNarrow'
+`go test ./internal/reducer/... -run 'GCP.*Grant|GCPSecret|GCPBroad|GCPNarrow'
 -count=1`, `go test ./internal/collector/secretsiam -run GCP -count=1`,
 the satellite GCP collector secrets/IAM extraction gates, and
 `go test ./internal/facts -run SecretsIAM -count=1`. Bench
@@ -238,23 +238,23 @@ the satellite GCP collector secrets/IAM extraction gates, and
 2,000 principals — bounded O(P+G), no new Cypher (the GCP grants surface as
 reducer-owned posture facts, not graph writes).
 
-Observability Evidence: GCP grant observations flow through the existing
+GCP grant observations flow through the existing
 `eshu_dp_secrets_iam_posture_observations_total` counter, labeled by the bounded
 `risk_type` (`gcp_service_account_secret_access` / `gcp_service_account_broad_role`)
 and `severity`, so an operator sees GCP standing-access posture alongside the AWS
 wildcard-trust posture without a new metric.
 
-## Multi-Cloud Runtime Drift (issues #1997, #1998, #5759)
+## Multi-Cloud Runtime Drift
 
 Split into [`multi-cloud-runtime-drift.md`](multi-cloud-runtime-drift.md)
-(issue #5759 follow-up) to keep this file under the repository's 500-line
+(issue follow-up) to keep this file under the repository's 500-line
 cap. That file covers `DomainMultiCloudRuntimeDrift` /
 `MultiCloudRuntimeDriftHandler`, the GCP/Azure-vs-AWS provider partitioning
 (`excludeAWSOwnedRows`), the read-side AWS aggregation
 (`ListActiveFindingsAcrossProviders`), and the full No-Regression /
 Observability test evidence.
 
-## S3 External Principal Grant Projection (issue #1231)
+## S3 External Principal Grant Projection
 
 `DomainS3ExternalPrincipalGrantMaterialization` loads the same scope
 generation's `aws_resource` and `s3_external_principal_grant` facts, resolves
@@ -265,7 +265,7 @@ optional account, partition, and service metadata enrich that node only when a
 row carries a non-empty value. Unsupported principals, missing identities, and
 unscanned source buckets are counted and skipped rather than fabricated.
 
-No-Regression Evidence: `go test ./internal/projector -run
+`go test ./internal/projector -run
 'S3ExternalPrincipalGrant' -count=1`, `go test ./internal/reducer -run
 'S3ExternalPrincipalGrant' -count=1`, `go test ./internal/storage/cypher -run
 'S3ExternalPrincipalGrant' -count=1`, `go test ./internal/graph -run
@@ -274,7 +274,7 @@ No-Regression Evidence: `go test ./internal/projector -run
 bounded skips, raw-policy redaction, idempotent static-token writes, schema DDL,
 and the shared CloudResource readiness gate.
 
-Benchmark Evidence: `go test ./internal/storage/cypher -run '^$' -bench
+Benchmark: `go test ./internal/storage/cypher -run '^$' -bench
 'BenchmarkS3ExternalPrincipalGrantWriter|BenchmarkS3LogsToEdgeWriter|BenchmarkCloudResourceEdgeWriter|BenchmarkCloudResourceNodeWriter'
 -benchmem -benchtime=100x` writes 5,000 node+edge rows at batch size 500 in
 `3.28 ms/op` (`6.49 MB/op`, `35,072 allocs/op`) on darwin/arm64 Apple M4 Pro.
@@ -283,7 +283,7 @@ because it MERGEs both an `ExternalPrincipal` node and a `GRANTS_ACCESS_TO`
 edge, but it remains bounded by one batched statement per 500 rows with no
 per-edge graph round trip.
 
-Observability Evidence: `reducer.s3_external_principal_grant_materialization`
+`reducer.s3_external_principal_grant_materialization`
 wraps fact load, readiness, extraction, retract, and graph write. The
 completion log carries resource/grant fact counts, edge count, resolved-outcome
 and skipped-reason tallies, first-generation retract decision, and stage
@@ -291,7 +291,7 @@ durations; the Cypher writer adds `phase=s3_external_principal_grant` and
 `label=ExternalPrincipal` metadata for the existing graph query duration and
 batch-size metrics.
 
-## RDS Posture Projection (issue #1233)
+## RDS Posture Projection
 
 `DomainRDSPostureMaterialization` is the RDS posture graph slice. It loads the
 same scope generation's `aws_resource` and `rds_instance_posture` facts, resolves
@@ -304,18 +304,18 @@ security parameters onto the existing node. A `publicly_accessible=true` fact is
 only `candidate_public_endpoint`; internet reachability still requires a later
 security-group/path derivation.
 
-No-Regression Evidence: `go test ./internal/reducer -run 'RDSPosture' -count=1`
+`go test ./internal/reducer -run 'RDSPosture' -count=1`
 proves source-resource gating, deterministic dedupe, first-generation retract
 skip, retryable readiness misses, additive registry wiring, and handler write
 counts.
 
-Observability Evidence: `reducer.rds_posture_materialization` wraps fact load,
+`reducer.rds_posture_materialization` wraps fact load,
 readiness, extraction, retract, and graph write. The completion log carries
 resource/posture counts, node-update count, skip tally, and stage durations; the
 Cypher writer adds `phase=rds_posture` and `label=CloudResource:RDSPosture`
 metadata for the existing graph query duration and batch-size metrics.
 
-## EC2 Instance Identity Projection (issue #5448)
+## EC2 Instance Identity Projection
 
 `DomainEC2InstanceIdentityMaterialization` is the EC2 instance identity
 augmentation slice. It gates on the EC2 instance-node phase
@@ -338,10 +338,10 @@ to share zero property names
 commutative and neither domain's retract can delete the other's contribution.
 The identity writer is also wrapped in the `graphowner.LockOnlyGate` (like
 the RDS/EC2/S3 posture and exposure writers) so its per-uid critical section
-serializes against the `#5007` owner-ledger gate's writes to the same uid,
+serializes against the owner-ledger gate's writes to the same uid,
 avoiding NornicDB OCC abort-retry churn on concurrent same-uid writes.
 
-The instance->AMI relationship now resolves (issue #5717): the EC2 collector
+The instance->AMI relationship now resolves: the EC2 collector
 emits one `aws_resource` fact for the AMI itself (`resource_type=aws_ec2_ami`,
 deduplicated per scan across every instance sharing that AMI id in
 `eshu-collector-aws-cloud`). This is
@@ -357,19 +357,19 @@ creation-date): that AMI metadata requires a `DescribeImages` call the
 collector deliberately does not make, a separate, costed enrichment
 follow-up.
 
-No-Regression Evidence: `go test ./internal/reducer -run 'EC2InstanceIdentity' -count=1`
+`go test ./internal/reducer -run 'EC2InstanceIdentity' -count=1`
 proves the augment-only never-create contract, single-key readiness gate,
 first-generation retract skip, additive registry wiring, and the cross-domain
 disjoint-write proof against a shared instance uid.
 
-Observability Evidence: `reducer.ec2_instance_identity_materialization` wraps
+`reducer.ec2_instance_identity_materialization` wraps
 fact load, readiness, extraction, retract, and graph write. The completion
 log carries resource fact count, node-update count, first-generation retract
 decision, and stage durations; the Cypher writer adds
 `phase=ec2_instance_identity` and `label=CloudResource:EC2InstanceIdentity`
 metadata for the existing graph query duration and batch-size metrics.
 
-## EC2 Internet Exposure Projection (issue #1301)
+## EC2 Internet Exposure Projection
 
 `DomainEC2InternetExposureMaterialization` is the conservative EC2 exposure
 graph slice. It loads the same scope generation's `ec2_instance_posture`,
@@ -381,7 +381,7 @@ public IP and an attached security group with internet-reachable ingress.
 Missing public-IP, ENI, security-group, or rule evidence stays `unknown` rather
 than becoming a safe false; raw public IP addresses are never written.
 
-Benchmark Evidence: `go test ./internal/storage/cypher -run '^$' -bench
+Benchmark: `go test ./internal/storage/cypher -run '^$' -bench
 BenchmarkEC2InternetExposureNodeWriter -benchmem -count=3` writes 5,000
 MATCH-only node-property rows at batch size 500 on darwin/arm64 Apple M4 Pro in
 `1.35 ms/op`, `1.33 ms/op`, and `1.33 ms/op` with about `1.97 MB/op` and
@@ -389,7 +389,7 @@ MATCH-only node-property rows at batch size 500 on darwin/arm64 Apple M4 Pro in
 (resource:CloudResource {uid})` + `SET`, so it adds no MERGE, CREATE, per-row
 graph round trip, or node fabrication path.
 
-No-Regression Evidence: `go test ./internal/reducer -run 'EC2InternetExposure'
+`go test ./internal/reducer -run 'EC2InternetExposure'
 -count=1` proves positive, negative, unknown, missing-identity, readiness, stale
 retract, and default registry wiring behavior. `go test ./internal/projector
 -run EC2InternetExposure -count=1` proves projector enqueue routing and the
@@ -397,7 +397,7 @@ retract, and default registry wiring behavior. `go test ./internal/projector
 ./internal/storage/postgres -run EC2InternetExposure -count=1` proves durable
 queue gating and `/admin/status` readiness blockage reporting.
 
-Observability Evidence: `reducer.ec2_internet_exposure_materialization` wraps
+`reducer.ec2_internet_exposure_materialization` wraps
 fact load, readiness, extraction, retract, and graph write. The new
 `eshu_dp_ec2_internet_exposure_decisions_total{outcome,reason}` and
 `eshu_dp_ec2_internet_exposure_skipped_total{skip_reason}` counters, completion
@@ -406,7 +406,7 @@ log tallies, stage-duration fields, Cypher statement metadata
 durable readiness blockage key let an operator distinguish truly exposed
 instances from missing topology or rule evidence.
 
-## EC2 Block-Device KMS Posture Projection (issue #1304)
+## EC2 Block-Device KMS Posture Projection
 
 `DomainEC2BlockDeviceKMSPostureMaterialization` loads the same generation's
 `ec2_instance_posture`, `aws_resource`, and `aws_relationship` facts, then joins
@@ -427,7 +427,7 @@ policy bodies, or live AWS calls are part of this reducer. Durable benchmark and
 operator-evidence details live in
 `docs/public/reference/local-performance-envelope.md`.
 
-## PagerDuty IncidentRoutingEvidence graph projection (issue #1168)
+## PagerDuty IncidentRoutingEvidence graph projection
 
 `DomainIncidentRoutingMaterialization` is the conservative graph slice for
 PagerDuty incident routing. It loads incident-scoped `incident.record` anchors,
@@ -447,12 +447,12 @@ relationships between evidence nodes. This domain does not create service,
 runtime, image, commit, pull-request, Jira, blast-radius, service-health, or
 root-cause edges.
 
-No-Regression Evidence: `go test ./internal/reducer/... -run
+`go test ./internal/reducer/... -run
 'IncidentRouting|DefaultDomainDefinitions.*IncidentRouting' -count=1` proves
 exact convergence, live-only no-IaC evidence, unsafe outcome suppression, and
 default-domain registration.
 
-Observability Evidence: `eshu_dp_incident_routing_evidence_total` is labeled by
+`eshu_dp_incident_routing_evidence_total` is labeled by
 `domain`, bounded `outcome`, `source` (`declared`, `applied`, `observed`, or
 `provenance`), and slot `kind`. The handler completion log carries load,
 extract, retract, write, and total durations plus materialized/skipped tallies.

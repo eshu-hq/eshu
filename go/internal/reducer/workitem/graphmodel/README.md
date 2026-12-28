@@ -1,6 +1,6 @@
 # internal/reducer/workitem/graphmodel
 
-Reducer-side builder for the work item graph (#12263). It turns the stored
+Reducer-side builder for the work item graph. It turns the stored
 `work_items_current` rows of one scope into `WorkItem` nodes and their edges,
 and joins work items to PagerDuty incidents. The Cypher lives in
 `internal/storage/cypher/edge/writer/workitem`.
@@ -59,7 +59,7 @@ read-model write projects nothing.
 ## TRACKED_BY Ordering
 
 Both callers write an item's full `TRACKED_BY` set, so they race on the
-same `WorkItem` (#12263 F1). Each attempt draws a fresh claim token from
+same `WorkItem` (F1). Each attempt draws a fresh claim token from
 `crypto/rand` and runs:
 
 | Caller | Order |

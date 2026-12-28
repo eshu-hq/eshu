@@ -1,4 +1,4 @@
-# collector_instances projection migrations (#11715)
+# collector_instances projection migrations
 
 The typed `collector_instances` projection the satellite collector-failure
 reader uses in place of `configuration`. Contract and reader grant:
@@ -39,7 +39,7 @@ invalid`), leaves it out of the policy fingerprint, and stores it with one
 compare-and-set (not current, and the stored configuration hashes to
 `source_sha256`) on both the same-revision fast path and the slow path. SQL
 holds no derivation and no version literal. The body is 254's byte for byte
-outside the `BEGIN/END #11715 projection` markers and the fingerprint line;
+outside the projection markers and the fingerprint line;
 `public_advisory_projection_test.go` enforces that.
 
 Lock level: no relation lock, only the `pg_proc` row; sessions pick up the new

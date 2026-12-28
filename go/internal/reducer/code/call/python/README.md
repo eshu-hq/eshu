@@ -1,6 +1,6 @@
 # python
 
-The Python call resolver and metaclass edge extractor (issue #6061). The
+The Python call resolver and metaclass edge extractor. The
 resolver is wired into `code/call/languages.go` under the `"python"` key;
 `ExtractMetaclassRows`/`ExtractMetaclassRowsWithIndex` are called directly
 by `code/call/extract.go`. Not imported outside `code/call`.

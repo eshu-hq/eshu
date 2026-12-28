@@ -40,8 +40,7 @@ changed-since field to populate.
 - `UnavailableReason` — the fail-closed reason vocabulary:
   `UnavailableRetentionExpired` (the baseline was pruned) and
   `UnavailableBaselineNotComparable` (a delta `since` generation or a delta
-  current active generation whose base full generation could not be resolved,
-  #7282, #8801)
+  current active generation whose base full generation could not be resolved)
 - `Summary` — the bounded repository-scope changed-since answer;
   `SinceIsDelta`/`CurrentIsDelta` and internal-only (`json:"-"`)
   `CurrentDeltaBaseGenerationID`/`CurrentDeltaBaseCommit`/
@@ -51,7 +50,7 @@ changed-since field to populate.
   variant, reusing the same classification/counts/sample/unavailable shapes
 - `MaxServiceScopeCandidates` — the bound on the admitted scope ids a
   service-scope answer lists when more than one ingestion scope holds a
-  lineage for the service id and no `ScopeID` selected one (#6475)
+  lineage for the service id and no `ScopeID` selected one
 - `Timestamp` — RFC3339 UTC formatting shared with the generation lifecycle
   drilldown contract
 - `MaxSampleLimit`, `DefaultSampleLimit` — the per-classification,
@@ -93,22 +92,22 @@ None. This package performs no I/O; it defines the diff contract that
   service-scope diff always needs a prior service generation id, since
   service generations come from re-materialization, not an external clock a
   caller can name.
-- `ServiceFilter` carries the caller's grant and an optional `ScopeID`
-  (#6475). The reader binds them in SQL on the lineage row's `scope_id`; the
+- `ServiceFilter` carries the caller's grant and an optional `ScopeID`.
+  The reader binds them in SQL on the lineage row's `scope_id`; the
   handler never filters rows itself. `ServiceSummary.OutsideGrant` is
   telemetry-only (`json:"-"`) and must never reach a response body.
 - `ServiceCategories` reports all seven evidence families (vulnerabilities
-  landed in #1990); a new family's category constant belongs here, in
+  landed); a new family's category constant belongs here, in
   lockstep with the SQL grouping by `evidence_family` in
   `internal/query/freshness`.
 
 ## Related docs
 
 - `docs/internal/naming.md` — the nesting rules this leaf was created under
-- Issue #6775 — the `internal/status` nest that introduced this package
+- — the `internal/status` nest that introduced this package
 
 ## SDK alias ownership
 
 Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/status/changedsince` for core callers
-(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+(AC3); behavior is owned by the SDK package with zero
 behavior change.

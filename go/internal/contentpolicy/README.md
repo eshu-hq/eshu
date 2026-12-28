@@ -5,7 +5,7 @@
 `go/internal/contentpolicy` holds the pure-Go generated constant
 `DefaultContentStorePathPattern` (and its SHA-256 digest
 `DefaultContentStorePathPatternDigest`) consumed by `go/cmd/reducer` to run
-the `eshu_dp_content_policy_raw_rows` gauge (#8833) without importing
+the `eshu_dp_content_policy_raw_rows` gauge without importing
 `go/internal/parser` or linking tree-sitter/CGO grammars.
 
 ## Ownership and Drift Contract

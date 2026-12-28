@@ -4,8 +4,8 @@ Owns the shared vocabulary for evaluating decoded `aws_iam_permission`
 statements: the statement and grant shapes, the conservative action matchers,
 and the target-resolution outcome.
 
-This package was carved out of the flat `internal/reducer` root under issue
-#6061. It is a shared-core leaf, not a domain family: it registers no handler,
+This package was carved out of the flat `internal/reducer` root.
+It is a shared-core leaf, not a domain family: it registers no handler,
 owns no domain, performs no I/O, and holds only plain data and pure functions.
 
 ## What it owns
@@ -33,7 +33,7 @@ graph edge asserting access that may not exist.
 `Classify` exists for two reasons. It removes an extraction both grant folds
 duplicated verbatim, and it keeps the reads of the wrapped `iamv1.Permission` in
 the same package as the wrapper struct — which is what the payloadusage
-wrapper-attribution gate (#4668) needs in order to see `actions` and
+wrapper-attribution gate needs in order to see `actions` and
 `not_actions` as used fields at all. The decisions those fields drive stay at
 each caller, because the two folds count into different tallies and check
 against different catalogs.
@@ -57,7 +57,7 @@ aliases and the forwarders it once held lost their last root caller with the
 escalation family and were deleted, and the four resource-type aliases
 themselves lost their last root caller (`iam_instance_profile_role_edge_rows.go`,
 repointed directly to `iampolicy.ResourceTypeRole`) and were deleted too, so
-the whole file is gone (#6061).
+the whole file is gone.
 
 Because `PrincipalGrant` now lives here, the root cannot attach methods to it.
 The escalation-specific `armStatus` became the free function `grantArmStatus` in

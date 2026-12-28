@@ -1,7 +1,7 @@
 # ci-gates
 
-The `ci-gates` command is the CLI front end for the CI gate registry
-([#4213](https://github.com/eshu-hq/eshu/issues/4213)). It gives any local
+The `ci-gates` command is the CLI front end for the CI gate registry.
+It gives any local
 workflow a single command to find out which local verifiers apply and which
 blocking GitHub checks a pull request must pass.
 
@@ -55,7 +55,7 @@ ci-gates run \
 
 `--category` filters the run to the listed categories. `make pre-pr` uses
 `--category exactness,telemetry,hygiene,docs` for credential-free contract,
-policy, and documentation gates (#4214), leaving the race lane to #4215 and
+policy, and documentation gates, leaving the race lane to and
 the heavy pre-push gates (gosec, console e2e, frontend) out of this step.
 
 Runs each selected gate's `local.command` and then its non-empty
@@ -89,7 +89,7 @@ documentation-only fast lane omits this mode and retains its explicit skip repor
 For `bash scripts/verify-*.sh` commands, `run` resolves a bash >= 4.4 binary
 (PATH, `/opt/homebrew/bin/bash`, `/usr/local/bin/bash`) and prepends its
 directory to the subprocess `PATH` so macOS system bash 3.2 does not
-false-fail scripts using `declare -A` ([#5050](https://github.com/eshu-hq/eshu/issues/5050));
+false-fail scripts using `declare -A`;
 each such script also keeps its own bash >= 4.4 guard.
 
 `run` also strips `GOROOT` from every gate subprocess's environment. When
@@ -97,7 +97,6 @@ each such script also keeps its own bash >= 4.4 guard.
 `GOROOT` makes child `go` commands in other modules pair the host driver with
 switched tools (`compile: version ... does not match`). Clearing `GOROOT` lets
 each subprocess derive its own root, matching `scripts/dev/precommit-go.sh`
-([#6113](https://github.com/eshu-hq/eshu/pull/6113)).
 
 ### audit-scripts
 
@@ -202,8 +201,8 @@ resolves exact workflow/check identities from the trusted checkout, and polls
 until they pass. Failed, neutral, missing, and timed-out selected checks fail
 closed, and so does a gate GitHub skipped for its own reasons -- see the skip
 rule below. A selected check that never produced a verdict fails closed too,
-but is not called a gate failure
-([#6189](https://github.com/eshu-hq/eshu/issues/6189)): that is infrastructure
+but is not called a gate failure:
+that is infrastructure
 state, not a gate result, and calling it "A required gate failed" is what
 teaches people to read a red required status as noise. Once every selected gate
 is terminal and at least one never produced a verdict, await exits 13 and the
@@ -230,7 +229,7 @@ commit, and `--base-ref` must match the branch's base segment. Changed paths
 come from a three-dot compare of that base SHA against the group commit, never
 against the moving `--base-ref` branch: once the queue merges the group,
 `main` is the group head and a compare against it is empty, which made a late
-run publish `error` on main's tip (#7281). A branch that carries no base SHA
+run publish `error` on main's tip. A branch that carries no base SHA
 fails closed with its own error, and an empty diff against the real base still
 fails; neither selects zero gates and passes. A compare at the API's
 300-file cap selects every blocking gate, which is safe only because
@@ -242,8 +241,8 @@ a green pull-request row tested the PR head, not the merge. There is no head
 re-verification; a queue commit never moves. `--event` defaults to
 `pull_request`, which requires `--pr`; `merge_group` rejects `--pr`.
 
-A failed rollup row is not yet a failed gate
-([#8053](https://github.com/eshu-hq/eshu/issues/8053)). The pull-request poll
+A failed rollup row is not yet a failed gate.
+The pull-request poll
 reads `gh pr checks`, which reports check runs by name on the commit with no
 event affinity: when two `pull_request` events run on one head, the rollup can
 surface a FAILURE row from the superseded, cancelled event while the newest
@@ -298,8 +297,8 @@ The exit code is the contract with the `case "${AGGREGATE_CODE}"` arms in
 | `11` | selected gates still running (timeout or superseded run) | nothing; the status stays pending for the next run |
 | `12` | aggregation could not reach a verdict (API error, bad token, unreadable registry) | `error` |
 | `13` | every selected gate is terminal and at least one never produced a verdict (cancelled, stale, skipped by its run's cancellation, or missing because that run was cancelled before the job existed) | `error` |
-| `14` | verdict transferred from a tree-identical, full-backed previous head (#8617 reuse) | `success`, with a versioned full-backed description |
-| `15` | fast subset passed on a clean rebase, heavy verdicts transferred (#8617 smoke) | `success`, with a description that names the smoke shape |
+| `14` | verdict transferred from a tree-identical, full-backed previous head (reuse) | `success`, with a versioned full-backed description |
+| `15` | fast subset passed on a clean rebase, heavy verdicts transferred (smoke) | `success`, with a description that names the smoke shape |
 
 Codes start at `10` so a `go build` failure (`1`) or a usage error (`2`) cannot
 be mistaken for a gate result. `internal/cigates` re-declares `11`, `13`,
@@ -344,7 +343,7 @@ ci-gates contexts --registry specs/ci-gates.v1.yaml [--json] [--ruleset-only]
 ```
 
 Prints the required-status manifest. JSON adds each context's pinned GitHub App integration ID and `ruleset_required`; `--ruleset-only` drops entries with `ruleset_required: false`, as the live-rules verifier and `ci-gates pre-enqueue-check` do.
-`await`, `reuse` and `pr-plan` keep the full list on purpose (#9094): they judge a previous head, and the aggregate's status description is the proof they transfer (`transferProofContexts`).
+`await`, `reuse` and `pr-plan` keep the full list on purpose: they judge a previous head, and the aggregate's status description is the proof they transfer (`transferProofContexts`).
 
 ### validate
 
@@ -359,16 +358,16 @@ Checks that every script (`command` and `test_command`) and workflow file
 referenced by the registry exists on disk. Exits non-zero and prints each broken
 reference. Used by `scripts/verify-ci-gates-registry.sh`.
 
-It also runs `DescriptionCheck` ([#7337](https://github.com/eshu-hq/eshu/issues/7337)):
+It also runs `DescriptionCheck`:
 every gate must declare a `layer` and a one-line `purpose` of at most 160
 characters, and a blocking gate cannot be in the `secondary` layer.
 
-With `--drift` ([#4220](https://github.com/eshu-hq/eshu/issues/4220)) it also
+With `--drift` it also
 runs the hook/preflight/workflow lockstep check: every local pre-commit hook
 must map to a gate `hook_id` or a `hygiene_hooks` entry, every gate `hook_id`
 must exist at a tier-consistent stage, and every workflow must be a gate
 `ci.workflow` or a `non_gate_workflows` entry. Used by the `gate-registry-drift`
-pre-commit hook and the `verify-ci-gate-registry.yml` workflow. The same drift check proves the shared generated leaf filters match their specs inputs (`leaffilters.go`); regenerate with `ci-gates generate-leaf-filters --repo-root` ([#10980](https://github.com/eshu-hq/eshu/issues/10980)).
+pre-commit hook and the `verify-ci-gate-registry.yml` workflow. The same drift check proves the shared generated leaf filters match their specs inputs (`leaffilters.go`); regenerate with `ci-gates generate-leaf-filters --repo-root`.
 
 ### uncovered
 
@@ -383,7 +382,7 @@ ci-gates uncovered \
 
 Prints the changed paths that no locally-runnable gate in the requested
 categories (at tier ≤ ceiling) covers via a trigger. `make pre-pr`'s scoped race
-lane ([#4215](https://github.com/eshu-hq/eshu/issues/4215)) uses `--category race`
+lane uses `--category race`
 to race exactly the changed packages no race gate already runs — so it never
 double-races a registry-owned package (graph-write or replay), and the exclusion
 is derived from the registry rather than a hard-coded list. A CI-only gate (no
@@ -395,8 +394,8 @@ local command) does not count as covering.
 ci-gates layers --registry specs/ci-gates.v1.yaml
 ```
 
-Prints the "Gates by layer" section of `docs/internal/gates/registry.md`
-([#7337](https://github.com/eshu-hq/eshu/issues/7337)). There is one heading per
+Prints the "Gates by layer" section of `docs/internal/gates/registry.md`.
+There is one heading per
 non-empty layer, carrying the question that layer answers, and one bullet per
 gate with its id, blocking status and `purpose`. Gates without a layer are
 listed last under "Unlabeled", so a missing label shows up instead of being

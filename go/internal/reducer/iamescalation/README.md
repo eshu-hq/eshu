@@ -5,9 +5,9 @@
 Projects merged `aws_iam_permission` facts into conservative IAM
 `CAN_ESCALATE_TO` privilege-escalation edges: an edge asserts that a scanned
 principal holds a curated escalation primitive against exactly one scanned
-target. This is the `CAN_ESCALATE_TO` slice of #1134; the design of record is
-#1134. This package
-moved out of the flat `internal/reducer` root under issue #6061.
+target. This is the `CAN_ESCALATE_TO` slice; the design of record is.
+This package
+moved out of the flat `internal/reducer` root.
 
 ## Ownership boundary
 
@@ -82,7 +82,7 @@ six tests in the three files whose `payloadStringSlice` call was repointed
 - An unscanned principal costs one `skipped_unresolved` for the whole
   principal, not one per primitive.
 - `sts:AssumeRole` is counted once per principal regardless of statement
-  count, and deferred to the separate `CAN_ASSUME` edge (#1134 PR2) -- never
+  count, and deferred to the separate `CAN_ASSUME` edge -- never
   emitted here.
 - Catalog actions are lowercase because `aws_iam_permission` normalizes them
   (loss-free -- IAM actions are case-insensitive); a non-lowercase entry
@@ -97,7 +97,7 @@ six tests in the three files whose `payloadStringSlice` call was repointed
 
 ## Related docs
 
-- #1134
+-
 - `go/internal/reducer/README.md`
 - `go/internal/reducer/iampolicy/README.md`
 - `go/internal/reducer/iamcan/README.md`

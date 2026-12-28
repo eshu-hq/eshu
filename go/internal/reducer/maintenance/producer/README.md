@@ -2,10 +2,10 @@
 
 ## Purpose
 
-Settles the producer-activation obligations `ProjectorQueue.Ack` writes
-(#7635): each worker claims one obligation, reopens the dependent
+Settles the producer-activation obligations `ProjectorQueue.Ack` writes:
+each worker claims one obligation, reopens the dependent
 consumer items, and completes it under the claim fence. Moved here from
-the flat `maintenance` package under #7648.
+the flat `maintenance` package.
 
 ## Ownership boundary
 

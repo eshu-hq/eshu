@@ -3,9 +3,9 @@
 ## Purpose
 
 Materializes drifted parallel-implementation findings: function bodies that
-were once the same and now differ (epic #6833, child #6837). This is the
+were once the same and now differ (epic, child). This is the
 reducer intent handler and durable-write side of the code-divergence report;
-the #6836 read surface (`go/internal/query/codedivergence`) serves exact and
+the read surface (`go/internal/query/codedivergence`) serves exact and
 renamed equality findings by grouping fingerprint columns on read, while
 drifted (Jaccard) pairs are too expensive to compute on read and are
 materialized here per repo generation.
@@ -16,7 +16,7 @@ count desc, at most `MaxCandidatesPerEntity` partners per entity),
 verifies each by exact Jaccard over the persisted shingle sets
 (`code_function_fingerprint.shingles`), runs the intentional-parallel
 suppression catalogue (reusing the per-rule functions and counters from
-#6836) with drift-specific reasons, and the writer publishes admitted pairs
+) with drift-specific reasons, and the writer publishes admitted pairs
 as `reducer_code_drifted_finding` facts. Findings from superseded
 generations retire with the generation; the read path serves the active
 generation only.
@@ -36,7 +36,7 @@ registry entry and payload schema (`specs/fact-kind-registry.v1.yaml`,
 `sdk/go/factschema/`), or the trigger that enqueues one intent per repo
 generation.
 
-## Scaling bounds (from #6834 §5–§6, measured)
+## Scaling bounds (§5–§6, measured)
 
 - Ship threshold Jaccard ≥ 0.7 (≥98% precision on 500 hand-labelled pairs).
 - Per-entity candidate budget K = 200 ordered by shared-band count desc
@@ -52,7 +52,7 @@ generation.
 | `Admitted` | threshold gate: pair becomes a drifted finding |
 | `DriftedSimilarityThreshold` | ship threshold 0.7 |
 | `MaxCandidatesPerEntity` | per-entity verification budget 200 |
-| `MaxBandBucketSize` | band-bucket skip cap 200: overfull buckets nominate no pairs (#7228) |
+| `MaxBandBucketSize` | band-bucket skip cap 200: overfull buckets nominate no pairs |
 
 ## Telemetry
 

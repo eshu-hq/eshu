@@ -1,6 +1,6 @@
 # kotlin
 
-The Kotlin call resolver (issue #6061). Wired into `code/call/languages.go`
+The Kotlin call resolver. Wired into `code/call/languages.go`
 under the `"kotlin"` key. Not imported outside `code/call`.
 
 ## Ownership

@@ -1,7 +1,7 @@
 # SSM host inventory materialization
 
 Projects admitted `aws_ssm_host_application` / `aws_ssm_host_platform` facts
-(issues #9302, #9558) into canonical observation graph nodes and
+ into canonical observation graph nodes and
 `REPORTED_WITH` pairing edges.
 
 ## Flow
@@ -27,7 +27,7 @@ are untouched; the verdict stays visible on the result's evidence summary.
 - Status is derived at read time, never stored on graph nodes.
 - No vulnerability, supply-chain, PURL, or image-digest derivation. Ever.
 - The payload field spelling and stable-key encoding stay byte-identical to
-  the #9556 contracts until the eshu-sdk release carrying these kinds moves
+  the contracts until the eshu-sdk release carrying these kinds moves
   this seam onto `schemadecode`. The oracle tests pin the encoding.
 
 ## Telemetry

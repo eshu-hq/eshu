@@ -2,7 +2,7 @@
 
 Single shared copy of the drift-evidence test helpers used by both
 `go/internal/storage/postgres` (root) and
-`go/internal/storage/postgres/tfstate` (issue #8552).
+`go/internal/storage/postgres/tfstate`.
 
 ## Why this package exists
 

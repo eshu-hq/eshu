@@ -50,7 +50,7 @@ graph/
                    SETs only non-key properties is read and safe
 ```
 
-## Oversized index-key guard (#7058)
+## Oversized index-key guard
 
 Neo4j range indexes reject a key over 8164 bytes (one string) or 8151 bytes
 (`(name, path, line_number)`), and the rejection fails the whole atomic
@@ -81,7 +81,7 @@ dropped, since their values cannot be measured; `InstrumentedExecutor` counts
 them on `eshu_dp_graph_index_key_guard_unanalyzed_total` and logs one WARN per
 distinct statement. A plain `MATCH` that names a full schema key and then
 `SET`s only properties no schema key covers (the advisory group update,
-#11161) can create no index key, so the plan carries an explicit
+) can create no index key, so the plan carries an explicit
 `boundNonKeyOnly` verdict instead of a `vars` entry and the sweep accepts it;
 a mixed, map-assigning, label-adding, opaque, or unkeyed variant stays a
 finding. `TestProductionCypherLiteralsAreGuarded` parses the
@@ -93,14 +93,14 @@ migrations, and `%s` label templates itself, and it skips `cmd/*-gate` and
 `cmd/*-gates` tools, which seed throwaway stores and are not deployed write
 paths.
 
-## Infra search key index (#7245)
+## Infra search key index
 
 The Neo4j schema creates one keyword FULLTEXT index, `infra_search_key_ft`,
 over `infra_search_key` and `infra_search_ovf` on the 27
 `InfraSearchKeyLabels` (equal to `querycontract.AllInfraLabels`), with
 `fulltext.eventually_consistent: false`. The writer
 clause in `internal/storage/cypher/infra/search` fills both properties. No
-reader uses the index yet; the read cutover is #7245 PR-2.
+reader uses the index yet; the read cutover is PR-2.
 
 The keyword analyzer makes each key one Lucene term. A term longer than
 32,766 bytes is not a rejected row: the commit fails after the node is
@@ -204,17 +204,17 @@ drivers, connection pooling, or telemetry instrumentation. Those live in
   `uidConstraintLabels` gives a label its `<label>_uid_unique` constraint, which
   every backend applies. Readers use it to pick the by-id reads that can anchor
   on the uid index. `GetEntityContext` anchors those labels on
-  `e.uid = $entity_id AND e.id = $entity_id` (#7089).
+  `e.uid = $entity_id AND e.id = $entity_id`.
 - `HasIDUniquenessConstraint(label string) bool` — reports whether
   `schemaConstraints` gives a label a `REQUIRE x.id IS UNIQUE` constraint
   (Repository, Workload, WorkloadInstance, ...). The set is parsed from the DDL,
   not hand-listed. With `HasUIDUniquenessConstraint` it lets the Neo4j
-  entity-context anchor (`entity.neo4jEntityContextAnchor`, #7380) seek every
+  entity-context anchor (`entity.neo4jEntityContextAnchor`) seek every
   anchor label in one `CALL () { ... UNION ... }` statement.
 - `UIDUniquenessConstrainedLabels() []string` and
   `IDUniquenessConstrainedLabels() []string` — return the two sets above,
   sorted, as fresh slices. The Neo4j entity-context anchor seeks every label in
-  them (#7212), so adding or removing a uid or id constraint changes that
+  them, so adding or removing a uid or id constraint changes that
   anchor's statement text.
 - `EnsureSchema(ctx, executor, logger)` — creates constraints and indexes for
   the Neo4j backend. Individual failures are logged as warnings and do not
@@ -254,7 +254,7 @@ drivers, connection pooling, or telemetry instrumentation. Those live in
   external-principal grant writes key the node by bounded principal kind/value
   and connect existing S3 `CloudResource` nodes to those identities through
   `GRANTS_ACCESS_TO` edges.
-- `KubernetesNamespace` receives a `uid` constraint (issue #5651), plus
+- `KubernetesNamespace` receives a `uid` constraint, plus
   `kubernetes_namespace_cluster_id` and `kubernetes_namespace_namespace`
   secondary indexes in `schema_tables_indexes.go`.
 
@@ -338,7 +338,7 @@ relies on for every other label in `uidConstraintLabels`.
   superset of the uid identity `(name, path, line_number)`. The canonical
   writer upserts a moved block's new uid before `entity_retract` deletes the
   old node, so a narrower key fails the delta with
-  `ConstraintValidationFailed` (#7095). Neo4j therefore drops
+  `ConstraintValidationFailed`. Neo4j therefore drops
   `tf_module_unique`, `helm_chart_unique`, `helm_values_unique`,
   `kustomize_unique`, and `tg_config_unique` at bootstrap
   (`schema_retired_constraints.go`) and adds non-unique `path` indexes for the
@@ -352,7 +352,7 @@ relies on for every other label in `uidConstraintLabels`.
   first (`IndexAlreadyExists`), and TerraformModule/HelmChart nodes sharing
   `(name, path)` must be resolved first (`ConstraintCreationFailed`), or the
   strict bootstrap stops.
-- The #12263 work item and documentation graph adds `WorkItem`,
+- The work item and documentation graph adds `WorkItem`,
   `DocumentationDocument`, and `DocumentationSection` uid uniqueness
   constraints (`uidConstraintLabels`). It adds `work_item_key`,
   `work_item_parent_key`, `work_item_scope_id`,
@@ -370,8 +370,8 @@ relies on for every other label in `uidConstraintLabels`.
   marker. Run it to completion before rolling reducers. A reducer that runs a
   complete observability generation before the backfill deletes AlertRule to
   Repository `DOCUMENTED_IN` edges; they return on the first observability
-  generation after the backfill. A Repository written by a pre-#12263
-  projector during rollout has no `normalized_remote_url` until a #12263
+  generation after the backfill. A Repository written by a pre-
+  projector during rollout has no `normalized_remote_url` until a
   projector projects it or bootstrap-data-plane runs again with
   `ESHU_GRAPH_SCHEMA_FORCE_REAPPLY=true`; a run that finds the current marker
   skips the graph phase, the backfill included. See
@@ -401,7 +401,7 @@ relies on for every other label in `uidConstraintLabels`.
 
 Leaf symbols (cypher, entity) in this package alias
 `github.com/eshu-hq/eshu-sdk/runtimecontract/graph` for core callers
-(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero behavior
+(AC3); behavior is owned by the SDK package with zero behavior
 change. `schema_infra_search_key.go` stays byte-identical to the frozen graph
 schema, with lockstep parity against the SDK package enforced by
 `TestInfraSearchKeyMatchesSDK`.

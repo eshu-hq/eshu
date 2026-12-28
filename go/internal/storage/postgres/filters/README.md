@@ -2,7 +2,7 @@
 
 Single shared copy of the fact-kind filter cleanup used by
 `go/internal/storage/postgres` (root) and
-`go/internal/storage/postgres/tfstate` (issue #8552).
+`go/internal/storage/postgres/tfstate`.
 
 ## Why this package exists
 

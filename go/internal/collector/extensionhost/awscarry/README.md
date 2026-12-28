@@ -1,7 +1,7 @@
 # Extension host: AWS transient carry-forward
 
 `awscarry` keeps an AWS service's facts alive when its loader fails for a
-transient reason (eshu-hq/eshu#12471). The AWS collector commits one
+transient reason. The AWS collector commits one
 generation per account scope for all services. Without this package, a
 throttled GuardDuty loader would produce a generation with no GuardDuty facts,
 and the reducer would retract every GuardDuty finding and resource as if they
@@ -32,7 +32,7 @@ hold:
 | `service_kind` is set and `error_class` is `throttled` or `network_timeout` | `transientErrorClasses` |
 | The claim has no fact of its own for that service in that region or in `aws-global` — or in any region when `SoleLoader` is true | `ownedServiceFacts` |
 
-### Sole-loader carry (`attributes.claim_regions`, #12482)
+### Sole-loader carry (`attributes.claim_regions`)
 
 When the collector stamps `attributes.claim_regions` on a transient
 `loader_failed` warning, `isSoleLoaderWarning` parses it as a non-empty JSON
@@ -56,11 +56,11 @@ For a `SoleLoader` slice:
   `cloud_trusted_advisor_resource`, whose payloads carry no loader service key
   and have optional/nullable `region`) carry for `trustedadvisor` (including
   the `trusted_advisor` alias) regardless of payload `region`, while staying
-  excluded — and covered by `NonCarriedFailureObserver` for the `#12590`
+  excluded — and covered by `NonCarriedFailureObserver` for the
   successor guard — when `SoleLoader` is false.
 - A sole-loader `trustedadvisor` warning is skipped by
   `NonCarriedFailureObserver` so an expired sole-loader TA slice cannot bypass
-  the `#7926` successor guard; `ssm_host_inventory` remains permanently
+  the successor guard; `ssm_host_inventory` remains permanently
   excluded and non-carried even when `SoleLoader` is true.
 - Carried markers record `"sole_loader": true` and `aws carry-forward slice decided`
   logs `sole_loader=true`.
@@ -100,9 +100,9 @@ plus one trailing newline.
 
 | File | Copied from (`eshu-collector-aws-cloud`) |
 | --- | --- |
-| `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` at `main` `7dead2baabc86c3d567dade474d04fd56173b881` (PR `#116`, adds `claim_regions: ["us-east-1"]`; originally `#100`) |
+| `aws_warning_loader_failed_throttled.json` | `testdata/aws_warning_loader_failed_throttled.json` at `main` `7dead2baabc86c3d567dade474d04fd56173b881` (PR, adds `claim_regions: ["us-east-1"]`; originally ) |
 | `aws_warning_loader_failed_budget_exhausted.json` | `testdata/aws_warning_loader_failed_budget_exhausted.json` at the same commit |
-| `aws_warning_loader_failed_posture_truncated.json` | `testdata/aws_warning_loader_failed_posture_truncated.json` at the same commit (originally `#109`) |
+| `aws_warning_loader_failed_posture_truncated.json` | `testdata/aws_warning_loader_failed_posture_truncated.json` at the same commit (originally ) |
 | `aws_relationship_s3_bucket_logs_to_bucket.json` | `frozenWave1S3LoggingPayload` in `s3_wave1_parity_test.go` at `main` `d391ca3ddad5c121237ad1dc47f0e93aab99274d` |
 | `aws_relationship_iam_role_trusts_principal.json` | `frozenWave1IAMTrust0Payload` in `iam_wave1_parity_test.go` at the same commit |
 
@@ -112,8 +112,8 @@ two relationship payloads, so they are what the collector emits.
 ## Posture reads cut short
 
 The collector can cut its Inspector2 posture read at the claim deadline, at the
-record budget, or on an error, and still emit the rows it had read
-(eshu-hq/eshu#12540). It reports the cut as an `aws_warning` with
+record budget, or on an error, and still emit the rows it had read.
+It reports the cut as an `aws_warning` with
 `warning_kind` `loader_failed` and `attributes.effect` `posture-truncated`.
 The rest of the service answered, so only posture is partial. The finding
 reducer writes each generation's posture set as complete, so without a carry it
@@ -151,7 +151,7 @@ carries posture rows too. For each cut:
 Without the warning nothing is read, and a complete read still prunes.
 
 `testdata/aws_warning_loader_failed_posture_truncated.json` is the collector's
-golden for a cut read (eshu-collector-aws-cloud#105); see Golden origins.
+golden for a cut read; see Golden origins.
 
 ### Why the host carries, not the reducer
 
@@ -200,7 +200,7 @@ Excluded kinds, with the reason recorded in `kinds.go`:
   carried.
 - `aws_ssm_host_application`, `aws_ssm_host_platform`: the live claim path
   emits them under the opt-in `ssm_host_inventory` service, and they are
-  excluded by design (#12586, under accepted record #9302).
+  excluded by design (under accepted record).
   `reducer/ssmhost` supersedes per host and type: only a fresh complete
   capture newer than the committed one replaces it. Committed graph truth
   therefore stands through a generation with no host rows, and the host read
@@ -217,7 +217,7 @@ Excluded kinds, with the reason recorded in `kinds.go`:
   payload region is the flagged resource's region or null, never the region
   the `trustedadvisor` loader ran in, and the payload carries no loader
   service key. They stay excluded on non-sole-loader claims and carry only
-  when `Slice.SoleLoader` is true for `trustedadvisor` (#12482).
+  when `Slice.SoleLoader` is true for `trustedadvisor`.
 
 When the `ssm_host_inventory` discovery call (`DescribeInstanceInformation`)
 is throttled or times out, the operator sees the `aws_warning`, one
@@ -226,8 +226,8 @@ is throttled or times out, the operator sees the `aws_warning`, one
 matching `eshu_dp_aws_carry_forward_slices_total` point, and host status
 `unknown`. That outcome is by design for this service, not a carry failure.
 The SBOM host attachment and supply-chain host reads need no carry: they
-serve each host's last complete capture from `storage/postgres/facts/ssmhost`
-(#12589). `ssm_host_test.go` pins the reason, the schema shape, the slice, and the empty carry;
+serve each host's last complete capture from `storage/postgres/facts/ssmhost`.
+`ssm_host_test.go` pins the reason, the schema shape, the slice, and the empty carry;
 `TestAWSCarryForwardDropsSSMHostRowsOnDiscoveryThrottleLive` in
 `storage/postgres` proves it through the real SQL reader, including a row
 with a stray top-level `service_kind`.
@@ -299,7 +299,7 @@ both collector goldens, and the telemetry.
 expires at +90 hours.
 
 Known limit: expiry retracts the slice's rows through supersession, and the
-#7926 successor guard counts the successor's rows against the prior
+ successor guard counts the successor's rows against the prior
 generation's collector rows. If expired slices held more than half of the
 prior generation's collector rows, the successor holds fewer than half and
 the guard refuses it: the prior stays active, the claim reports a refused
@@ -328,19 +328,18 @@ because they arrive in the same stream.
 ## Known limits
 
 - On non-sole-loader claims (`attributes.claim_regions` absent, malformed,
-  mismatched, or multi-region), the Trusted Advisor kinds stay excluded
-  (#12469 ruling K2), so no carried rows protect them: the finding reducer
-  keeps prior TA rows on transient TA warnings (#12523) and
-  `NonCarriedFailureObserver` accounts for the failure in the successor guard
-  (#12590). On sole-loader claims (`attributes.claim_regions == [warning.region]`,
-  #12482), `awscarry` carries `cloud_trusted_advisor_check` and
+  mismatched, or multi-region), the Trusted Advisor kinds stay excluded,
+  so no carried rows protect them: the finding reducer
+  keeps prior TA rows on transient TA warnings and
+  `NonCarriedFailureObserver` accounts for the failure in the successor guard.
+  On sole-loader claims (`attributes.claim_regions == [warning.region]`), `awscarry` carries `cloud_trusted_advisor_check` and
   `cloud_trusted_advisor_resource` rows across all regions (including `null`
   region) under the standard `MaxAge` bound and `Admit` grant check.
-- The SSM host kinds are not carried (#12586), even on sole-loader claims. Graph truth survives a
+- The SSM host kinds are not carried, even on sole-loader claims. Graph truth survives a
   failed discovery call, but active-generation fact readers see no host rows
   for that generation. Measurement on an SSM-heavy fixture (8 SSM + 2 S3 prior
   vs 1 warning + 2 S3 successor) confirmed the raw half-prior `collector_ratio`
-  check tripped (`3 * 2 < 10`) and refused the generation (#12590).
+  check tripped (`3 * 2 < 10`) and refused the generation.
   `NonCarriedServices` and `NonCarriedFailureObserver` now expose the
   non-carried service classification (`ssm_host_inventory` regional,
   `trustedadvisor` account-global when not sole-loader) using the same
@@ -354,7 +353,7 @@ because they arrive in the same stream.
   Security Hub cross-region aggregated findings whose payload `region` differs
   from `warning.region` still do not carry because another region's loader may
   have answered for them. On single-region sole-loader claims
-  (`claim_regions == [warning.region]`, #12482), Security Hub carries every
+  (`claim_regions == [warning.region]`), Security Hub carries every
   predecessor finding regardless of payload `region`.
 - Only the claimed `Source` path carries. The `CommitClaimFacts` lane accepts
   only complete results with no warnings, so it never sees a transient

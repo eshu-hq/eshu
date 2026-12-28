@@ -2,14 +2,13 @@
 
 ## Purpose
 
-Re-runs the global value-flow fixpoint after late producers land (issues
-#6785, #6923). `Handler.Handle` executes one `code_value_flow_refresh` intent
+Re-runs the global value-flow fixpoint after late producers land. `Handler.Handle` executes one `code_value_flow_refresh` intent
 by calling only the fixpoint projector: summaries, sources, and graph ids are
 unchanged by the producers whose completion enqueues the refresh, and the
 fixpoint reloads them globally before solving.
 
 Before that solve, `Handler` runs one input-liveness fence (`InputsLiveness`,
-issue #6923): while any active-generation writer of the cloud-sink chain the
+issue): while any active-generation writer of the cloud-sink chain the
 fixpoint reads is nonterminal, `Handle` refuses instead of reading partial
 graph state — `Retryable()`, non-counting `value_flow_inputs_not_ready`
 (`crossscope.ValueFlowInputsNotReadyFailureClass`) — until either the fence
@@ -18,8 +17,8 @@ clears or elapsed time since the singleton's own cycle anchor reaches
 (outcome `abandoned`). `code_function_summary` is now the fifth producer that
 reopens this singleton: it stopped solving the fixpoint inline, so every
 trigger of the global solve coalesces onto this one fenced item instead of
-racing several inline solves — the row-set wobble issue #6923 reports, and
-the concurrent-writer race issue #6880 filed separately.
+racing several inline solves — the row-set wobble reports, and
+the concurrent-writer race filed separately.
 
 ## Ownership boundary
 

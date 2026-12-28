@@ -1,7 +1,7 @@
 # call
 
-The code-call dispatcher (issue #6061, moved under #6609; nested by language
-under #6609's follow-up decision). Imported by the reducer root as `codecall`.
+The code-call dispatcher (issue, moved; nested by language
+'s follow-up decision). Imported by the reducer root as `codecall`.
 
 ## Ownership
 
@@ -32,7 +32,7 @@ its own leaf under `code/call` (`golang`, `java`, `jvm`, `kotlin`, `groovy`,
 | `relationship.go` | Relationship-type classification, row dedup keys |
 | `instantiates.go` | `INSTANTIATES` edge emission |
 | `intents.go` | `BuildSharedIntentRows`, `BuildRefreshIntentsWithDeltaFileScopes`, partition keys, `RepoRefreshEvidenceSource` |
-| `delta_scope.go` | Delta-generation file scopes, the unusable-scope reasons, and the closed `DeltaScopeUnusableReason` set (#10023) |
+| `delta_scope.go` | Delta-generation file scopes, the unusable-scope reasons, and the closed `DeltaScopeUnusableReason` set |
 | `delta_partitions.go` | File-scoped delta partition derivation |
 | `file_scope.go` | `BuildFileScopesByRepoID` (`FileScopeBuildResult`: scopes, full-refresh counts, `UnusableDeltaScopes`), `AcceptanceScanLimit` |
 | `doc.go` | Package contract |
@@ -58,13 +58,13 @@ its own leaf under `code/call` (`golang`, `java`, `jvm`, `kotlin`, `groovy`,
   `RepoRefreshEvidenceSource`. `python.ExtractMetaclassRows` has no caller
   outside the code/call family; it was already exported before the move.
 
-## Delta repositories with an unusable scope (#10023)
+## Delta repositories with an unusable scope
 
 A repository whose repository fact carries `delta_generation` is on a delta
 generation whether or not its scope is usable. A delta repository whose
 changed paths cannot be qualified (no local path, an unnormalizable path,
 or no changed path at all) is listed in `UnusableDeltaScopes` with a bounded
-`DeltaScopeUnusableReason` and is absent from `ScopesByRepoID`. Before #10023
+`DeltaScopeUnusableReason` and is absent from `ScopesByRepoID`. Before
 it was silently dropped, so `BuildRefreshIntentsWithDeltaFileScopes` gave it
 the whole-repository refresh, whose retract rewrites the repository from the
 delta's rows only. That builder still treats an unscoped repository as
@@ -72,7 +72,7 @@ whole-scope, so a caller MUST check `UnusableDeltaScopes` first:
 `materialization.Handler` fails the work item closed there.
 
 Reachability: the git collector emits the `code_call_materialization`
-marker on delta generations (#10049), so every delta work item passes this
+marker on delta generations, so every delta work item passes this
 fence; its counter counts only the delta repositories the fence turns away.
 
 Self-heal: the graph keeps its existing CALLS edges, and the delta's call
@@ -88,7 +88,7 @@ because nothing was retracted. The code-call reducer owns this path.
 A usable delta that changes only a callee's file (`bar.py` moves, so `bar`
 gets a new content-entity id) does not rewrite CALLS edges from callers in
 unchanged files (`foo.py`) in the same pass. The delta generation carries
-the changed files' facts only, and the #10003 row 1 reader overlay loads
+the changed files' facts only, and the row 1 reader overlay loads
 definition facts for symbol keys referenced *by* those changed files; it
 has no reverse read for caller files that reference a changed definition,
 so `foo.py` never enters the pass. Edges sourced in changed or co-changed

@@ -5,7 +5,7 @@
 `manifestdep` builds an in-tree package owner index across indexed repositories
 and resolves first-party manifest dependencies (`package.json`, `pom.xml`,
 `composer.json`, `pyproject.toml`) into repository-to-repository `DEPENDS_ON`
-projection intents for the shared `repo_dependency` lane (issue #12707).
+projection intents for the shared `repo_dependency` lane.
 
 ## Ownership & Normalization
 

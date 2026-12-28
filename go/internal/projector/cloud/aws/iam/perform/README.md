@@ -6,7 +6,7 @@ This package recognizes AWS `aws_iam_permission` trustable identity
 statements and `aws_resource_policy_permission` resource-policy statements for
 one scope generation and builds the reducer intent that asks the reducer to
 project them into conservative `CAN_PERFORM` effective-permission edges
-between committed IAM `CloudResource` nodes (issue #1134, PR4a/PR4b of the
+between committed IAM `CloudResource` nodes (issue, PR4a/PR4b of the
 CAN_PERFORM design).
 
 ## Ownership boundary
@@ -58,7 +58,7 @@ fact-kind-labeled wrapping are behavior-identical for that check. This mirrors
 `ec2`'s `decodeEC2InstancePosture` and `trust`'s own independent
 `decodeAWSIAMPermission` copy: the repo keeps decode wrappers per package
 rather than shared. The file keeps the `factschema_decode_*.go` name so
-`scripts/verify-payload-usage-manifest.sh` (issue #4573), which globs
+`scripts/verify-payload-usage-manifest.sh`, which globs
 `factschema_decode*.go` under `go/internal/projector` and AST-scans each
 function for a `factschema.FactKindXxx` reference, still discovers it as a
 decode seam.
@@ -113,4 +113,4 @@ and `go vet` clean.
 - [Projector architecture](../../../../README.md)
 - [Intent contract](../../../../intent/README.md)
 - [IAM CAN_ASSUME projector intents](../trust/README.md)
-- IAM CAN_PERFORM design (#1134)
+- IAM CAN_PERFORM design

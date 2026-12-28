@@ -1,7 +1,7 @@
 # reducer/terraform/catalog
 
 Implements `DomainTerraformCatalogProjection` (`terraform_catalog_projection`,
-`WorkerLaneCorrelation`, `#12225`).
+`WorkerLaneCorrelation`).
 
 ## Ownership
 

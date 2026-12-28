@@ -3,11 +3,11 @@
 Postgres write store for the live Kubernetes object read model
 (`kubernetes_live_objects_current`, migration
 `466_kubernetes_live_objects_current.sql`). The
-`kubernetes_namespace_materialization` reducer domain writes it; the #12232
+`kubernetes_namespace_materialization` reducer domain writes it; the
 fleet object search, summary, and topology surfaces read it.
 
 It also holds `CrossScopeStore`, the read-only cross-scope lookup the
-`kubernetes_topology_materialization` bridges use (#12231).
+`kubernetes_topology_materialization` bridges use.
 
 ## Exported Surface
 

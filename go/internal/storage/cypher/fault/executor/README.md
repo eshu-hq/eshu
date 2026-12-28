@@ -12,7 +12,7 @@ Test-only fault-injection decorator for the Cypher `Executor` seam.
   (see `hold.go`). Unscripted capabilities delegate to
   the inner executor; an inner that lacks a grouped, phase-grouped, or
   probe surface fails closed instead of silently skipping.
-- `hold.go` (same tag) — the hold-statement-before-delegation seam (#8539):
+- `hold.go` (same tag) — the hold-statement-before-delegation seam:
   one-shot engage on an operation substring, synchronous marker write naming
   the matched statement, then block on sentinel-removal/`ctx.Done()` without
   ever delegating while held. Split from `fault.go` to hold the repo's
@@ -50,7 +50,7 @@ live proof; unit proof is the tagged tests in this directory.
   the gate derives each from the fault-script path the same way; the
   Go/shell write-failure prefix mirror is pinned by
   `scripts/test-verify-ifa-fault-injection.sh`.
-- `HoldFired()` turns true only after the hold marker write returns (#9063).
+- `HoldFired()` turns true only after the hold marker write returns.
   A separate `holdEngaged` flag carries the one-winner CompareAndSwap, so an
   in-process observer that sees the hold as fired can read the marker, unless
   the write failed. A failed write still marks the hold fired and prints the

@@ -3,14 +3,14 @@
 ## Purpose
 
 `secretcrypto` is the shared at-rest encryption substrate for Eshu's
-reversible identity secrets (epic #4962): the one-time admin bootstrap
-credential (#4963) and provider-config write-only secrets such as OIDC
-client secrets and SAML signing keys (#4966). It is the only place in the
+reversible identity secrets: the one-time admin bootstrap
+credential and provider-config write-only secrets such as OIDC
+client secrets and SAML signing keys. It is the only place in the
 codebase that seals or opens AES-256-GCM envelopes for these secrets; every
 consumer imports this package rather than reimplementing the primitive.
 
 One consumer is not a secret at rest: the tag-history continuation cursor
-(#6564) is sealed in flight so a scoped caller cannot choose where its next
+ is sealed in flight so a scoped caller cannot choose where its next
 page starts. It reaches the `query` package through an interface rather than
 an import, and it makes `the MCP satellite` a DEK consumer alongside `cmd/api`.
 
@@ -84,11 +84,11 @@ bytes deterministically from the row it is sealing, so a ciphertext copied
 into a different row fails to decrypt (a cut-and-paste / confused-deputy
 defense):
 
-- One-time admin bootstrap credential (#4963):
+- One-time admin bootstrap credential:
   `eshu:onetime-admin:v1|<tenant>|<workspace>`
-- Provider config secret (#4966):
+- Provider config secret:
   `eshu:provider-secret:v1|<provider_config_id>|<revision_id>`
-- Tag-history continuation cursor (#6564):
+- Tag-history continuation cursor:
   `eshu/query/tag-history/cursor/v3\0<image_ref>`
 
 Passing the wrong AAD to `Open` is indistinguishable from any other
@@ -111,7 +111,7 @@ decryption failure: it also returns `ErrDecrypt`.
   DEK: an ephemeral key would make every envelope sealed before the process
   restart permanently undecryptable, since nothing persisted the key that
   sealed them. Whether an absent DEK is fatal at startup is a policy
-  decision left to the caller (#4963's bootstrap-credential path only
+  decision left to the caller ('s bootstrap-credential path only
   requires one when `ESHU_AUTH_BOOTSTRAP_MODE=generated` or an existing
   provider revision has a sealed secret).
 - `NewKeyring` rejects a misconfigured keyring outright: a missing primary,
@@ -144,8 +144,8 @@ that is needed.
 
 ## What this package does not do
 
-- No database, HTTP, or CLI wiring. Startup wiring belongs to the caller
-  (#4963, #4966), not here.
+- No database, HTTP, or CLI wiring. Startup wiring belongs to the caller,
+  not here.
 - No telemetry. Counting seal/open operations, successes, and failures is a
   caller concern once this package is wired into a runtime path.
 - No KMS integration. The `KeyID -> []byte` indirection in `Keyring` is the

@@ -4,8 +4,7 @@
 
 The identity package owns secrets and identity-posture source fact kinds:
 AWS IAM, GCP IAM, Kubernetes service accounts and RBAC, and Vault. It
-exists so the facts root stays a registry, not a family container (issue
-#6951).
+exists so the facts root stays a registry, not a family container.
 
 ## Ownership boundary
 

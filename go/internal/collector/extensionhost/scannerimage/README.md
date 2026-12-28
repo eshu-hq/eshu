@@ -1,7 +1,7 @@
 # Extension host: scanner image
 
 Host-side behavior for ADR-0001 split claim-plane `image://derived/` scopes on
-`scanner_worker` component extensions (`eshu-hq/eshu#13319`).
+`scanner_worker` component extensions.
 
 ## Ownership & Trust Boundary
 

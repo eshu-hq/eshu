@@ -11,9 +11,9 @@ canonical `COVERS` graph edges.
 `aws_resource_materialization:<scope>` with reason
 `"aws observability resource facts observed"`, so AWS and hybrid scopes wait on
 canonical CloudResource nodes), and otherwise fires on any `observability.*`
-source fact (#12236 topology, emitting `observability_topology:<scope>` with
+source fact (topology, emitting `observability_topology:<scope>` with
 reason `"observability source facts observed"`, bypassing the CloudResource
-readiness gate per #12876) — without an observability object there can be no
+readiness gate) — without an observability object there can be no
 coverage edge or topology node, so there is nothing to enqueue. Unlike the
 sibling correlation trigger, a lone `observability.source_instance` also
 fires here, because it materializes an `ObservabilitySource` node.
@@ -34,7 +34,7 @@ family in this series exports exactly one builder.
   `observabilityResourceSignals`. Adding a resource type to one copy without the
   other two silently changes which generations enqueue an intent. Do not
   "deduplicate" the mirror into a shared package — it is a recorded design
-  decision from #6053.
+  decision.
 - **This package keeps its own AWS decode.** `factschema_decode_aws.go` exists
   rather than importing root's `decodeAWSResource` wrapper, the same way
   `internal/projector/cloud/aws/ec2` and the sibling do: root already imports this package

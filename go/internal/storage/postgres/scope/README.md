@@ -3,7 +3,7 @@
 ## Purpose
 
 This package derives stored values from an ingestion scope. It is the
-`scope/` leaf of the storage/postgres split (#6693) and, for now, holds only
+`scope/` leaf of the storage/postgres split and, for now, holds only
 the helpers the split hoisted out of the parent package.
 
 ## Ownership boundary

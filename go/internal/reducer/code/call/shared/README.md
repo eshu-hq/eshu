@@ -1,6 +1,6 @@
 # shared
 
-The code-call entity-index substrate (issue #6061, split from `code/call`
+The code-call entity-index substrate (issue, split from `code/call`
 per the language-nesting proposal). Not imported outside `code/call` and its
 language leaves.
 
@@ -28,7 +28,7 @@ wiring stay in `code/call`.
 | `names.go` | `ExactCandidateNames`, `BroadCandidateNames`, candidate-name derivation |
 | `paths.go` | `PathKeys` (bare-name keys included, for name lookups), `PayloadInt`, `NormalizePath`, `CallLanguage`, `HasQualifiedScope` |
 | `arity.go` | `AppendArityNames`, `AppendTypedSignatureNames`, `MetadataInt`, `MetadataStringSlice` |
-| `containment.go` | `ResolveContainingEntityID`, `FileKeys`, `NarrowestContainingSpan` (repository- and file-scoped span lookup, #7640) |
+| `containment.go` | `ResolveContainingEntityID`, `FileKeys`, `NarrowestContainingSpan` (repository- and file-scoped span lookup) |
 | `endpoint_types.go` | `EndpointEntityType` |
 | `imports.go`, `import_targets.go`, `import_guards.go` | Repository-import caching, import-target derivation, Python import-binding barriers |
 | `reexports.go` | `ReexportIndex`, `BuildReexportIndex` |
@@ -53,7 +53,7 @@ at every call site), so the accessor indirection costs nothing on the
 resolution hot path — verified by a before/after benchmark on
 `BenchmarkExtractCodeCallRowsLargeJavaScriptDynamicCalls`.
 
-## Containment is file-scoped (#7640)
+## Containment is file-scoped
 
 A call's containing function comes only from the call file's own identity:
 (repository, normalized full path) and (repository, normalized relative path).
@@ -72,8 +72,8 @@ Consequences: a top-level call now has a caller only when a fallback supplies
 one (a JavaScript/TypeScript package-root file, a JavaScript reference or
 same-file top-level call, or a Java metadata root, as before). Any other
 top-level call, in any language, has no caller and emits no `CALLS` row. PHP in-function calls resolve to their containing
-function since #7641 gave the PHP parser real `end_line` spans (they dropped between #7640 and #7641).
-#7642 later scoped the callee side the same way: `ResolveEntityID` takes a
+function since gave the PHP parser real `end_line` spans (they dropped between).
+ later scoped the callee side the same way: `ResolveEntityID` takes a
 repository ID and resolves only within the file's own identity, same-file
 name lookups go through `UniqueNameByRepoPath` (repository plus own-file
 keys, never a bare name), and the bare-aggregated `uniqueNameByPath` backs

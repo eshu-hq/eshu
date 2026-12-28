@@ -1,7 +1,7 @@
 # Webhook Intake Package
 
-Core's authenticated, versioned webhook intake API (`#9377`) and direct
-`workflow.v1` freshness submitter (`#13293`). The extracted webhook listener
+Core's authenticated, versioned webhook intake API and direct
+`workflow.v1` freshness submitter. The extracted webhook listener
 verifies provider signatures, normalizes payloads, and submits normalized
 triggers here over HTTP. Repository triggers persist to core Postgres for
 `collector-git`; AWS, GCP, incident (PagerDuty/Jira), and GitHub Actions

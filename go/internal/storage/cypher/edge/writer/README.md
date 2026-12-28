@@ -9,12 +9,12 @@ the package contract.
 - Owner: graph write path (`cmd/reducer` wires `NewEdgeWriter` and the
   standalone domain writers: code taint, code interproc, incident routing,
   Kubernetes correlation, observability coverage, and runtime declarations).
-- `RuntimeDeclarationWriter` (#8816) MERGEs one `RuntimeDeclaration` node per
+- `RuntimeDeclarationWriter` MERGEs one `RuntimeDeclaration` node per
   declared runtime version on its five-part key and retracts them per
   repository (full generation) or per repository and file (delta). The
   path-scoped retract binds each path list to its own repository, because pin
   file paths repeat across repositories.
-- Documentation rows route by target kind (`documentation_labels.go`, #12263):
+- Documentation rows route by target kind (`documentation_labels.go`):
   code entities and workloads to `DOCUMENTS` templates, `cloud_resource`
   (matched by uid) to `DOCUMENTS`, an exact `repository` mention (matched by
   id) to `DOCUMENTS_REPO` with `match_basis=repository_id`, and a
@@ -22,17 +22,17 @@ the package contract.
   `match_basis=remote_url`. A `service` target writes nothing. The URL template
   matches `Repository.normalized_remote_url` and requires exactly one match.
 - The observability topology writer matches a runbook bridge's Repository by
-  `normalized_remote_url`, not the raw `remote_url` (#12263). Its desired-set
+  `normalized_remote_url`, not the raw `remote_url`. Its desired-set
   retract and stale-edge sweep now name the vocabulary's target labels, so
   they never delete another writer's edge of the same type, such as an
   AlertRule `DOCUMENTED_IN` edge to a `DocumentationDocument`.
-- Two sub-packages own the Neo4j writes for the #12263 graph bridges, each with
+- Two sub-packages own the Neo4j writes for the graph bridges, each with
   its own README: `workitem/` (`WorkItem` nodes, `LINKED_TO_REPO`, `CHILD_OF`,
   `BLOCKS`, `RELATES_TO`, and the Incident `TRACKED_BY` bridge) and
   `document/` (`DocumentationDocument` nodes and the AlertRule `DOCUMENTED_IN`
-  bridge). `supplychain/` holds the #12258 writer.
+  bridge). `supplychain/` holds the writer.
 - Inputs: reducer projection rows, `sourcecypher.Executor` (group-capable).
-- Outputs: Cypher `MERGE`/`MATCH+DELETE` batches against NornicDB/Neo4j.
+- Outputs: Cypher `MERGE`/`MATCH+DELETE` batches against Neo4j.
 
 ## Dependencies
 
@@ -51,19 +51,19 @@ the package contract.
   guard misses. The miss error carries the non-counting reducer failure
   class `shared_edge_target_not_ready`, so a `deployable_unit_correlation`
   intent defers without spending its retry budget; the reducer handler ends
-  the wait after 30 minutes with a counting error (#7268). A probe fault
+  the wait after 30 minutes with a counting error. A probe fault
   carries no class and counts. The `shared edge batch target absent` WARN,
   the error text and `SampleTarget()` name the repository whose node the
   presence probe found absent (`sample_repo_id`), not the first row's; the
-  sample intent id is still the batch head's (#11242).
-- `eshu_dp_deployable_unit_edge_verify_total{outcome}` counts the #8283
+  sample intent id is still the batch head's.
+- `eshu_dp_deployable_unit_edge_verify_total{outcome}` counts the
   post-write verdicts of admitted `CORRELATES_DEPLOYABLE_UNIT` edges
   (`deployable_unit_verify.go`): `present`, `missing_target` (non-counting
   `shared_edge_target_not_ready`), `missing_edge` (counting
   `deployable_unit_edge_write_unverified`), `probe_error` (counting, no class).
   A miss logs a WARN with the verdict and sample ids.
 - Code-call writes verify matched-vs-submitted counts atomically with the
-  write (#10938): every code-call template reports
+  write: every code-call template reports
   `RETURN count(rel) AS matched` and `reconcileCodeCallMatchedCounts`
   (`code_call_matched.go`) reconciles before the caller completes anything.
   `eshu_dp_code_call_edge_submitted_rows_total` /
@@ -75,16 +75,16 @@ the package contract.
   retryable `codeCallCountingError`, never silently.
 - `eshu_dp_canonical_repository_stubs_created_total{writer}` counts the
   path-less `Repository` stubs the `repo_dependency` and `submodule_pin`
-  upserts MERGE-create by id (#7446), from the backend's `NodesCreated`,
+  upserts MERGE-create by id, from the backend's `NodesCreated`,
   once per committed execution unit (`repository_stubs.go`). The upserts keep
-  MERGE-by-id; do not switch them to MATCH (see the #7324 design note).
+  MERGE-by-id; do not switch them to MATCH (see the design note).
 
 ## Change guidance
 
 - Keep every Cypher template byte-identical when moving code; statement or
   predicate changes need their own issue with `EXPLAIN` and contention
   proof per `cypher-query-rigor`. The one sanctioned template-shape change is
-  the #10938 `RETURN count(rel) AS matched` tail on code-call templates: it
+  the `RETURN count(rel) AS matched` tail on code-call templates: it
   rides the same `UNWIND` statement (statement count unchanged) so the write
   verifies itself atomically.
 - Whole-scope narrowing must keep its single sanctioned call site

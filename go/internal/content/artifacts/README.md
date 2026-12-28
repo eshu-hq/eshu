@@ -5,8 +5,8 @@
 `content/artifacts` derives the config-path rows of one repository from its
 stored files (`content_files`) and holds the SQL that reads them. It exists so
 the live query path and a derive that runs when content is written share one
-per-repository function and one definition of each `content_files` statement
-(#7126). A copy of either would drift in `ORDER BY`, the `artifact_type`
+per-repository function and one definition of each `content_files` statement.
+A copy of either would drift in `ORDER BY`, the `artifact_type`
 mapping, the blank predicate or the extractors, and a stored answer would then
 differ from the live answer for the same content.
 
@@ -39,7 +39,7 @@ and adapts `querycontract.FileContent` to `File`.
 - `StoredRow`, `NamedRow`, `ApplyStoredNameStep`, `CompareNamedRows`,
   `EqualNamedRows`, `ShadowOutcome*`, `ShadowOutcomes` — the shadow compare
   input, the read-time name step over it, and the multiset equality with its
-  closed outcome alphabet (#8155 PR3c)
+  closed outcome alphabet
 - `ListStatement`, `ListPathsStatement`, `GetFileStatement`,
   `GetFilesStatement`, `GetFileBodiesStatement`, `NonBlankPathsStatement`,
   `FileScanTargets`, `RelativePathScanTargets`, `FileBodyScanTargets`,
@@ -94,7 +94,7 @@ stage log line and the content store's `postgres.query` spans are unchanged.
 - A statement is a constant here, and a plan test in the query package
   explains the exact text the reader sends. Edit the text only with a plan.
 
-## Content is fetched only for the consumed set (#7126)
+## Content is fetched only for the consumed set
 
 The per-repository function `LoadConfigPaths` fetches file content only for
 files an extractor reads. The selection is the first `allowance` candidates in
@@ -123,7 +123,7 @@ is what is read for them:
 Both content reads (steps 1 and 3) go through `Reader.ReadFiles`,
 one statement per chunk of 10 paths (`chunkedRead`,
 `hydration_chunked.go`), with at most 8 chunk reads of one
-repository in flight (#7126 PR 2). A repository issues ceil(selected reads /
+repository in flight. A repository issues ceil(selected reads /
 10) chunks per read. Repositories are still visited one after another. The statement is `relative_path = ANY($2)`, equality on the repository
 and path key, so it uses the `content_files_repo_path_pattern_idx` index. A
 chunk, not a whole repository, because one statement detoasts its rows on one
@@ -145,7 +145,7 @@ per-file reader returned whichever failure arrived first.
 `HydrateRepositoryCandidateFiles` in the query package (used by the controller,
 runtime, workflow and compose/GitHub Actions loaders for the anchor repository)
 reads the whole window through the same chunked shape as the needed-content
-pass above, at ten paths per statement (the #7951 follow-up). The related
+pass above, at ten paths per statement (the follow-up). The related
 repositories, which dominate the statement count, go through the
 needed-content pass above.
 
@@ -159,9 +159,9 @@ query package's `LoadDeploymentArtifactOverviewWithStats` sums them into the
 stage statistics the repository story and context handlers log on the
 `deployment_artifacts` stage line.
 
-## The allowance and the list window (#7951)
+## The allowance and the list window
 
-Until #7951 the load read only the first 50 candidates of a repository and
+Until the load read only the first 50 candidates of a repository and
 said nothing about the rest. Now `LoadConfigPaths` takes an `allowance`:
 
 - A positive allowance selects that many candidates in list order. The live
@@ -190,7 +190,7 @@ scan at about 1,171 paths or more, at a size that depends on the table
 statistics. No size gave a sequential scan. The live plan tests in the query
 package (`content_reader_wide_window_live_test.go`) pin 500 and 4,950 paths.
 
-## HCL scan prefilter (#7126)
+## HCL scan prefilter
 
 `extractHCLConfigAssetRows` runs six regular-expression scans per `.tf` /
 `.hcl` file (dependency `config_path`, `read_terragrunt_config`, include
@@ -226,7 +226,7 @@ one on six content shapes at 2, 12 and 86 KB. A change to one of the six
 patterns changes its derived gate; update the pinned derivation and re-run the
 sweep in the same change.
 
-## Extractor version and its guard (#8155)
+## Extractor version and its guard
 
 `ExtractorVersion` (`version.go`) versions the output of the extractors: the
 stored rows `(raw_path, relative_path, evidence_kind, name_scoped)` that a
@@ -380,5 +380,5 @@ that changes no extractor:
 ## Related docs
 
 - `docs/internal/design/7126-ingest-time-config-artifacts.md`
-- #7126
+-
 - `go/internal/query/repositoryartifacts/README.md`

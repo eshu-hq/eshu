@@ -1,6 +1,6 @@
 # internal/reducer/gcp/iam
 
-Reducer domain `gcp_iam_binding_read_model` (#12262). It projects one scope
+Reducer domain `gcp_iam_binding_read_model`. It projects one scope
 generation's `gcp_iam_policy_observation` facts into the
 `gcp_iam_bindings_current` Postgres read model
 ([`storage/postgres/gcp/iam/readmodel`](../../../storage/postgres/gcp/iam/readmodel/README.md)).
@@ -58,4 +58,4 @@ load and write error propagation, and replay determinism.
 
 ## Not here
 
-There is no read API yet. The read surface belongs with #12264.
+There is no read API yet. The read surface belongs.

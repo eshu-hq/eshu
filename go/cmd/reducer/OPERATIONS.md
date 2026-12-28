@@ -20,17 +20,17 @@ operator-facing signals, scaling guidance, and runtime invariants for the
   scope or generation identifiers.
 - Graph-backed gauges (`eshu_dp_graph_orphan_nodes`,
   `eshu_dp_edges_by_source_tool`, `eshu_dp_files_by_language`) are served from a
-  background snapshot, never read from the graph during a `/metrics` scrape
-  (#7062). `ESHU_GRAPH_GAUGE_REFRESH_INTERVAL` (default `5m`) and
+  background snapshot, never read from the graph during a `/metrics` scrape.
+  `ESHU_GRAPH_GAUGE_REFRESH_INTERVAL` (default `5m`) and
   `ESHU_GRAPH_GAUGE_REFRESH_TIMEOUT` (default `30s`) tune it;
   `eshu_dp_gauge_snapshot_refreshes_total{gauge,outcome}` and
   `eshu_dp_gauge_snapshot_age_seconds{gauge}` show whether the values are fresh.
 - Postgres-backed gauges (queue depth/age, shared acceptance rows, workflow
-  family queue depth, active generations, poison liveness, and the #7115
+  family queue depth, active generations, poison liveness, and the
   projector claim invariants `eshu_dp_projector_scopes_multiple_live_leases` and
   `eshu_dp_projector_scopes_missing_claim_fence`) are likewise served
   from a background snapshot, never querying Postgres during a `/metrics`
-  scrape (#7064). `ESHU_POSTGRES_GAUGE_REFRESH_INTERVAL` (default `5m`) and
+  scrape. `ESHU_POSTGRES_GAUGE_REFRESH_INTERVAL` (default `5m`) and
   `ESHU_POSTGRES_GAUGE_REFRESH_TIMEOUT` (default `30s`) tune it; the same
   refresh/age signals apply under `reducer_*` gauge names. Scalar gauges
   report nothing (not zero) until the first successful refresh.
@@ -62,23 +62,23 @@ operator-facing signals, scaling guidance, and runtime invariants for the
   `ESHU_REDUCER_WORKERS × replica_count` concurrent connections.
 - Worker leases renew at `LeaseDuration / 2`; a retry delay shorter than
   the lease TTL causes claims to churn.
-- No-Regression Evidence (#11306): the stale-reader startup retry is
+- The stale-reader startup retry is
   startup-only and adds no steady-state cost. The resweep tick SQL, cadence,
-  and maintainer path are byte-identical before and after; only the process
+  and maintainer path are identical before and after; only the process
   entry opens differently (wait up to 5 minutes at a 250 ms pace, about 1200
   dial attempts worst case, each closing its pools on failure). Past the
   bound the process exits with the same loud prefixed error as the old
   fail-fast, so the failure mode is unchanged, only delayed.
-  Observability Evidence: each wait logs `winners stale access waiting for
+  Each wait logs `winners stale access waiting for
   reader` with attempt, delay, and redacted reason, and `/readyz` reports
   not-ready on the `winners_stale_access` probe; no new metric or stage.
   Focused reducer tests pass, including under `-race`.
 - Local semantic/hybrid search needs the reducer build flag and API/MCP read
   flag enabled independently. Enabling the reducer flag alone builds ready
   sidecar rows but does not change public route behavior.
-- `CodeCallProjectionRunner` carries a `CanonicalQuiescence` checker (#6184) so
+- `CodeCallProjectionRunner` carries a `CanonicalQuiescence` checker so
   cross-repository edges wait for every code scope's canonical-nodes phase.
-  Only code-bearing scopes hold that gate (#7133): collectors whose contract
+  Only code-bearing scopes hold that gate: collectors whose contract
   requires the `code_entities_uid` canonical-nodes phase (git), excluding
   `repository_ref` overlays. When the lane is blocked, look for
   `eshu_dp_shared_projection_lane_blocked_total{domain,reason}` and the WARN
@@ -95,7 +95,7 @@ operator-facing signals, scaling guidance, and runtime invariants for the
 
 ## Retiring leftover name-only Workload nodes
 
-The admin listener serves `POST /admin/retire-legacy-workloads` (#8795), wired in
+The admin listener serves `POST /admin/retire-legacy-workloads`, wired in
 `run.go` (`legacyWorkloadRetirementHandler`) from the retrying Cypher executor
 (`ExecuteCypherCountingNodeDeletes`), the raw session reader, and the governance
 audit store. It is validated on Neo4j only: on any other graph backend it

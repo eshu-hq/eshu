@@ -3,7 +3,7 @@
 ## Purpose
 
 Shares the fixture helpers the `postgres` and `activation_test` test
-packages need in common. Created under #7648 by merging proven twin
+packages need in common. Created by merging proven twin
 helpers that each side had duplicated.
 
 The targeted maintenance differential uses this package for one schema and

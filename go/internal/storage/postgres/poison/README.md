@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The poison package owns the dead-letter/poison class in `fact_work_items`
-(#4740): rows with `status = 'dead_letter'` whose scope has no strictly-newer
+The poison package owns the dead-letter/poison class in `fact_work_items`:
+rows with `status = 'dead_letter'` whose scope has no strictly-newer
 `scope_generations` row. The generation-liveness sweep never reaches this
 class — `dead_letter` is terminal and unclaimable, and the wedge-detection
 `NOT EXISTS` guard treats same-generation `dead_letter` reducer work as still
@@ -28,18 +28,18 @@ the generation-liveness sweep for wedged `active` generations.
   its container-image capability latch)
 - `ExcludedRecoveryFailureClasses` — sorted, deduplicated failure classes
   (`recovery.UnsafeReplayFailureClasses` plus `operator_skipped`) that
-  `RecoverDeadLetters` passes as `$4::text[]` and refuses to re-drive (#11218)
+  `RecoverDeadLetters` passes as `$4::text[]` and refuses to re-drive
 
 See `doc.go` for the full contract.
 
 ## Dependencies
 
 - `internal/recovery` — `UnsafeReplayFailureClasses`, the single source of
-  truth for non-auto-replayable failure classes (#11218)
+  truth for non-auto-replayable failure classes
 - `storage/postgres/db` — `ExecQueryer` surface the store runs against
 - `storage/postgres/queue` (`queuestore`) — `ReplayRetryAllowanceAssignments`,
-  the replay retry-allowance SET fragment the recovery statement appends
-  (#11217). That package imports only `projector/failure` and pure helpers, so
+  the replay retry-allowance SET fragment the recovery statement appends.
+  That package imports only `projector/failure` and pure helpers, so
   the import adds no cycle.
 
 Non-test files must never import the parent `postgres` package: the parent's
@@ -54,11 +54,11 @@ sweep outcome.
 
 ## Gotchas / invariants
 
-- Failure-class fence (#11218): `RecoverDeadLettersQuery` excludes every class
+- Failure-class fence: `RecoverDeadLettersQuery` excludes every class
   in `ExcludedRecoveryFailureClasses()` (`recovery.UnsafeReplayFailureClasses`
   plus `operator_skipped`) via `NOT (COALESCE(<alias>.failure_class, '') = ANY($4::text[]))`
   in all three sites (`poison`, `poison_locked`, and `UPDATE ... WHERE`). That
-  preserves `#8261` lock order, `#4464` EvalPlanQual recheck when a row is
+  preserves lock order, EvalPlanQual recheck when a row is
   concurrently flipped to `operator_skipped` or an unsafe class before locking,
   stage-agnostic recovery, and recovery of `NULL`/empty `failure_class` rows.
   `CountDeadLettersQuery` excludes only `operator_skipped`
@@ -72,7 +72,7 @@ sweep outcome.
   locked relation.
 - Recovery locks its selected rows first, in `work_item_id COLLATE "C"`
   order (`poison_locked`, blocking `FOR NO KEY UPDATE`), the order the
-  recovery and admin replays lock in (#8261). The selection's own
+  recovery and admin replays lock in. The selection's own
   `ORDER BY dead.work_item_id` uses the database's default collation; on an
   `en_US.utf8` database, ordering locks by it deadlocked (40P01) against a
   replay over work ids whose two orders disagree. The lock step also
@@ -81,13 +81,13 @@ sweep outcome.
 - The attempt budget lives in the row's JSONB payload and is capped with
   `LEAST`; there is no schema column. A row at or past the ceiling is
   excluded by the candidate CTE, never retried.
-- A recovered row gets a new row's retry allowance (#11217, #11184): the
+- A recovered row gets a new row's retry allowance: the
   recovery SET list appends `queuestore.ReplayRetryAllowanceAssignments` (the
   shared fragment of the replay carriers, never a copy) and raises both
   projector and reducer rows' `attempt_count` to at least 1.
   `replay_attempt_baseline` takes the row's `attempt_count`,
   `admission_wait_attempts` goes to 0, and `cross_scope_replay_required` is
-  consumed (the recovered run is the owed rerun, #11159), so a projector row
+  consumed (the recovered run is the owed rerun), so a projector row
   gets 3 projection claims and 48 admission waits again and a reducer row gets
   a full `MaxAttempts` retry budget again; `attempt_count` is never lowered
   (it is the claim fence). The per-row bound is still `poison_recovery_attempts`:

@@ -4,7 +4,7 @@
 
 This package recognizes cross-function value-flow evidence for one immutable
 scope generation and builds the reducer intent that materializes or reconciles
-`TAINT_FLOWS_TO` graph truth. The marker fallback from #2919 lets an empty scan
+`TAINT_FLOWS_TO` graph truth. The marker fallback lets an empty scan
 retract stale edges from an earlier generation.
 
 ## Ownership

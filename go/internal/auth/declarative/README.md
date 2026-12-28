@@ -65,8 +65,8 @@ and removing a provider from the file does not delete it; set
 
 ## Disabling a provider (`enabled: false`)
 
-An entry with an explicit `enabled: false` is the incident kill switch
-(#12793). It runs first, before any enabled entry is validated, so a broken
+An entry with an explicit `enabled: false` is the incident kill switch.
+It runs first, before any enabled entry is validated, so a broken
 sibling entry or a missing data-encryption key cannot hold it back. The
 reconciler reads the row by `(tenant_id, provider_config_id)`:
 

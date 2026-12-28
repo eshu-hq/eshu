@@ -66,7 +66,7 @@ Four files, and no others (`rg -l '"github.com/eshu-hq/eshu/go/internal/facts/en
   `encode.IntPtrFromMap` and `encode.JSONShapeMap` to build its payloads.
 - `go/internal/facts/semantic/encode.go` — calls `encode.StringPtr`,
   `encode.IntPtr` and `encode.JSONShapeMap` in place of the unexported
-  `stringPtr`/`intPtr` helpers it used before the move (issue #6951).
+  `stringPtr`/`intPtr` helpers it used before the move.
 
 ## Telemetry
 

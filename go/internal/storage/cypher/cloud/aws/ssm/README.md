@@ -1,13 +1,13 @@
 # SSM host inventory graph writers
 
 Persists reducer-projected `SSMHostApplication` / `SSMHostPlatform`
-observation nodes and `REPORTED_WITH` pairing edges (issue #9558).
+observation nodes and `REPORTED_WITH` pairing edges.
 
 ## Statements
 
 - Application and platform nodes MERGE by stable uid, then SET observation
   properties plus scope, generation, evidence source, and unix evidence
-  times. MERGE-anchoring follows the #5652 fix. Uids are host-scoped with no
+  times. MERGE-anchoring follows the fix. Uids are host-scoped with no
   scope component, so two scopes projecting one host flap the scope-owned
   properties last-write-wins; single-scope-per-host is supported.
 - Pairing edges MATCH both endpoint observation nodes, then MERGE the
@@ -23,7 +23,7 @@ observation nodes and `REPORTED_WITH` pairing edges (issue #9558).
   and is not read back.
 - Retracts are host- and evidence-scoped `DETACH DELETE`s: application nodes
   strictly older than the superseding capture, and listed conflicted platform
-  uids. Retracts run sequential `Execute`, never `ExecuteGroup` (#4367).
+  uids. Retracts run sequential `Execute`, never `ExecuteGroup`.
 
 ## Telemetry
 

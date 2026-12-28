@@ -3,8 +3,8 @@
 ## Purpose
 
 `lines` owns the bulk-load lifecycle of `content_file_secret_lines`, the
-Postgres side table that holds one row per hardcoded-secret finding line
-(#7125). Migration 138 derives those rows inside Postgres with statement-level
+Postgres side table that holds one row per hardcoded-secret finding line.
+Migration 138 derives those rows inside Postgres with statement-level
 triggers on `content_files`. This package lets a bulk load (bootstrap-index)
 skip that derivation and rebuild the table once at the end.
 
@@ -43,8 +43,8 @@ flowchart LR
   `BulkLoadLockClass`, `BulkLoadLockID` - the run-scoped exclusivity of one
   deferred bulk load (session advisory lock `(5318,1)`)
 - `Repairer`, `NewRepairer`, `RepairOptions`, `RepairOutcome` and its values -
-  the steady-state rebuild the reducer runs whenever the state is not ready
-  (#8833); `TryAcquireBulkLoadLock` - its non-waiting form of the run lock
+  the steady-state rebuild the reducer runs whenever the state is not ready;
+  `TryAcquireBulkLoadLock` - its non-waiting form of the run lock
 - `Ready`, `RowQueryer` - the existing SQL readers' gate
 - `ReadyWithRowQueryer` - the same readiness check through a guarded read port
 - `StateNotBuilt`, `StateBuilding`, `StateReady`, `StateFailed` - the bounded
@@ -77,7 +77,7 @@ flowchart LR
   `eshu_dp_secret_lines_backfill_batches_total{outcome}` and
   `eshu_dp_secret_lines_backfill_files_total`; the phase histogram
   `eshu_dp_bootstrap_pipeline_phase_seconds{bootstrap_phase="secret_lines_finalization"}`.
-- A state that is not `ready` is repaired by the reducer's `Repairer` (#8833):
+- A state that is not `ready` is repaired by the reducer's `Repairer`:
   each poll reads the state and, for a state that is not `ready`, calls
   `TryAcquireBulkLoadLock` on a dedicated one-connection pool: a non-waiting
   try of `(5318,1)` and then of `(5318,2)` exclusive. It runs `Finalize` for the
@@ -148,7 +148,7 @@ flowchart LR
 - `go/internal/storage/postgres/migrations/138_content_file_secret_lines.sql`
 - `go/internal/query/content_reader_security_secrets.go` (the gated read)
 - `go/cmd/bootstrap-index/bootstrap_finalize.go` (the caller)
-- (#7125)
+-
 
 ## Shared pool composition
 

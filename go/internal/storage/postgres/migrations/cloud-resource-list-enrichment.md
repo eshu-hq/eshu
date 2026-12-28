@@ -1,4 +1,4 @@
-# Cloud resource list enrichment migrations (#12489)
+# Cloud resource list enrichment migrations
 
 These migrations serve the Postgres enrichment stage of
 `GET /api/v0/cloud/resources` (`buildCloudResourceEnrichmentFactsQuery` in
@@ -36,7 +36,7 @@ for a partial index, so without these the planner assumed a default selectivity
 for the per-key lookups. That pushed the estimated plan cost above
 `jit_above_cost`, and JIT compilation took about 88 ms of a 94 ms execution on a
 60,000-resource corpus. With the statistics the plan cost is about 20,600 and
-JIT does not start. Migration `119` (#6946) set the precedent for this pattern.
+JIT does not start. Migration `119` set the precedent for this pattern.
 
 `CREATE STATISTICS` takes a `SHARE UPDATE EXCLUSIVE` lock on `fact_records`
 (checked with `pg_locks` on PostgreSQL 18), which does not block reads or

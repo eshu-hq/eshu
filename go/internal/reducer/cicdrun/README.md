@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Materializes the `ci_cd_run_correlation` reducer domain (issue #6061): joins
+Materializes the `ci_cd_run_correlation` reducer domain: joins
 provider CI/CD run facts with reducer-owned container-image identity
 evidence and publishes one durable `CICDRunCorrelationDecision` per provider
 run — `exact` when an artifact digest or workflow-image ref resolves to
@@ -28,7 +28,7 @@ facts across scopes, behind the `crossscope` readiness floor. The
 `ContainerImageProvenanceEdgeWriter` port itself is shared, not
 root-owned: its canonical definition now lives in
 `internal/reducer/contract/provenance_edges.go` — the reducer-root type-alias
-forwarder (`container_image_provenance_edges.go`) was retired with the #6626
+forwarder (`container_image_provenance_edges.go`) was retired with the
 cloud bucket; callers name `containerimage`/`reducercontract` directly — see
 Dependencies below. Also does not own the
 `supply_chain_impact` domain that reads this package's canonical
@@ -60,7 +60,7 @@ concrete `PostgresCICDRunCorrelationWriter` (`main.go`).
 `internal/reducer/contract` (the `Intent`/`Result`/`Domain` shapes plus the
 `ContainerImageIdentityFactKind` and
 `CICDRunCorrelationEnvironmentEvidenceDeployEvent`/`Declared` vocabulary,
-aliased `reducercontract`), `internal/reducer/crossscope` (the #5709
+aliased `reducercontract`), `internal/reducer/crossscope` (the
 cross-scope producer-readiness floor), `internal/reducer/factdecode`
 (quarantine partitioning and telemetry recording),
 `internal/reducer/factload` (the scoped fact loader),
@@ -77,12 +77,11 @@ and none of the root's other family subpackages.
 One root-owned interface this package's handler needs
 (`ContainerImageProvenanceEdgeWriter`, the `BUILT_FROM` edge writer port
 shared with `container_image_identity`) moved to
-`internal/reducer/contract/provenance_edges.go` in the same change (issue
-#6061): it is a genuine two-family shared contract, not owned by either
+`internal/reducer/contract/provenance_edges.go` in the same change: it is a genuine two-family shared contract, not owned by either
 family alone, so it was hoisted to `contract` — the same reasoning
 `crossscope`'s own README documents for the readiness floor — rather than
 re-declared locally. The reducer-root `ContainerImageProvenanceEdgeWriter`
-type alias (`container_image_provenance_edges.go`) was retired with the #6626
+type alias (`container_image_provenance_edges.go`) was retired with the
 cloud bucket; callers name `reducercontract.ContainerImageProvenanceEdgeWriter`
 directly. The
 `CICDRunCorrelationEnvironmentEvidenceDeployEvent`/`Declared` vocabulary
@@ -126,7 +125,7 @@ keeps its own hand-kept-in-sync copies:
   `testCICDDigest`, `stubCICDRunCorrelationFactLoader`,
   `recordingCICDRunCorrelationWriter`, `cicdDecisionsByRun` — mirror this
   package's equivalents (also in `ci_cd_run_correlation_test.go`), sized to
-  what that file's #5709 floor-wiring proof needs.
+  what that file's floor-wiring proof needs.
 - `go/internal/reducer/containerimage/container_image_provenance_edges_test.go`'s
   `recordingContainerImageProvenanceEdgeWriter` has a mirror,
   `ci_cd_run_correlation_workflow_image_edges_test.go`'s copy of the same
@@ -142,12 +141,12 @@ identical.
 ## Gotchas / invariants
 
 - **The graph hook follows the read-model hook.** The optional
-  `GraphProjector` (`CICDGraphProjector`, #12258) gets the same facts and
+  `GraphProjector` (`CICDGraphProjector`) gets the same facts and
   patch snapshot plus the exact `container_image` decisions as
   `PRODUCES_IMAGE` run images; a derived or rejected decision never becomes
   an edge. Its error fails the intent.
 - **The read-model hook sees only the generation's own facts.** The optional
-  `ReadModelProjector` (`CICDReadModelProjector`, #12257) runs after the
+  `ReadModelProjector` (`CICDReadModelProjector`) runs after the
   correlation write with the envelopes captured before the cross-scope patch
   load, and projects `ci.run`, `ci.deployment_event`, and
   `ci.environment_observation` into `cicd_runs_current` and
@@ -182,17 +181,17 @@ identical.
 - **The batch-wide cross-scope resolved count disarms the floor for every
   run in the same `Handle` pass**, not per-run — a documented residual gap
   (`TestCICDRunCorrelationDoesNotDeferABatchWhereAnotherRunResolved`,
-  (#5709)). Do not
+  ). Do not
   "fix" this locally without reading that evidence doc first; closing it
-  needs a different, per-digest contract than #5709 specifies.
+  needs a different, per-digest contract than specifies.
 
 ## Related docs
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
 - `go/internal/reducer/crossscope/README.md` — the shared cross-scope readiness floor this package's `Handle` calls
-- (#5709) — the residual-window disclosure for the batch-wide resolved-count gap above
+- — the residual-window disclosure for the batch-wide resolved-count gap above
 
-## Completion change gate (#10972 PR-4)
+## Completion change gate (PR-4)
 
 A ci_cd success emits the cross-scope completion event, which re-pends every
 settled supply_chain_impact item, only when the pass changed something that
@@ -213,5 +212,3 @@ supply_chain_impact reads.
   a pending marker.
 - **Signal.** `eshu_dp_cross_scope_completion_suppressed_total{domain}` counts
   the unchanged passes.
-
-Evidence: #10972 (retired evidence record).

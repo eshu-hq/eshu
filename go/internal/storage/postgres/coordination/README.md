@@ -1,6 +1,6 @@
 # storage/postgres/coordination
 
-Bounded wait and retry loops for the Postgres schema migrator (#6956).
+Bounded wait and retry loops for the Postgres schema migrator.
 
 ## What lives here
 
@@ -26,7 +26,7 @@ Bounded wait and retry loops for the Postgres schema migrator (#6956).
   `IsSoleConcurrentIndexStatement`) classifies a bare `CREATE`/`DROP INDEX
   CONCURRENTLY` statement once and exempts it from
   `lock_timeout` entirely (0, disabled) instead of retrying it through
-  `RetryOnLockTimeout` (#7004): a build canceled by `lock_timeout` restarts
+  `RetryOnLockTimeout`: a build canceled by `lock_timeout` restarts
   its table scan from zero on the next attempt, so on a database with
   steadily overlapping transactions it never converges before the retry
   budget runs out. `LockTimeoutSetting` renders the `set_config('lock_timeout',
@@ -42,7 +42,7 @@ The advisory lock (`SQLDB.withSchemaBootstrapLock`, the session `Locker`),
 the migration ledger, and `applyTrackedDefinitions` remain in
 `go/internal/storage/postgres`: the root asserts a package-private locker
 contract on `SQLDB`, and moving the lock implementation out would silently
-degrade bootstrap to unlocked DDL (see #6692).
+degrade bootstrap to unlocked DDL.
 This package imports only the standard library, pgx's `pgconn` error type,
 and `internal/telemetry`, so the dependency runs root -> coordination only.
 
@@ -51,7 +51,7 @@ and `internal/telemetry`, so the dependency runs root -> coordination only.
 `go test ./internal/storage/postgres/coordination` covers retry until the
 lock clears, no retry on other errors, budget exhaustion (error keeps its
 55P03 classification), context cancellation during backoff, ownership
-polling until release, ownership give-up after the wait, and the #7004
+polling until release, ownership give-up after the wait, and the
 statement classifier (`TestIsSoleConcurrentIndexStatement`,
 `TestConcurrentIndexBuildPlan`, `TestLockTimeoutSetting`). The live
 regressions `TestBootstrapWaitsForOwnershipHeldLongerThanLockTimeoutLive`
@@ -59,10 +59,10 @@ and `TestBootstrapConcurrentIndexBuildWaitsOutLockHolderLive` in the root
 package (`-tags integration`, `ESHU_POSTGRES_RECOVERY_TEST_DSN`) drive the
 real migrator against a held advisory lock and a held table lock. The
 second no longer exercises this package's retry loop for that statement
-shape: `ConcurrentIndexBuildPlan` (#7004) exempts a bare CREATE/DROP
+shape: `ConcurrentIndexBuildPlan` exempts a bare CREATE/DROP
 INDEX CONCURRENTLY statement from lock_timeout entirely, so it waits out a
 conflicting lock instead of hitting 55P03 and retrying.
-`TestBootstrapTwoHolderProductionShapeRecoveryLive` (#11352) is the first
+`TestBootstrapTwoHolderProductionShapeRecoveryLive` is the first
 live regression to drive the retry loop itself with real contention: one
 holder owns the advisory lock across an actively running migration-shape
 statement while a second holder blocks a DDL target past lock_timeout and

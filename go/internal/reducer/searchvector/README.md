@@ -4,8 +4,8 @@
 
 Runs the reducer's search-vector build sweep: a side-runner goroutine that
 builds derived embedding-vector rows for active curated search documents,
-feeding the `mode=semantic`/`mode=hybrid` search read path (issue #6061;
-originally issues #4233, #4430, #4673, #4885). It moved out of the reducer
+feeding the `mode=semantic`/`mode=hybrid` search read path (issue;
+originally issues). It moved out of the reducer
 root as a self-contained family — three files, no shared coupling with any
 other still-in-root domain beyond the `Service` struct field that starts it.
 
@@ -16,7 +16,7 @@ pending scopes when the wired builder supports it), and continues through
 independent scope failures, returning a joined error. The runner writes no
 graph truth, but it is not limited to one side effect: besides whatever its
 `SearchVectorBuilder` port implementation persists, a wired `ScopeState`
-persists build fences, document cursors, and readiness (the #4233 lifecycle),
+persists build fences, document cursors, and readiness (the lifecycle),
 and a wired `ReadyPublisher` persists the `search_vector_ready` watermark.
 Both are wired in production — see Ownership boundary and Telemetry below.
 
@@ -49,11 +49,11 @@ implement or consume.
 | `SearchVectorBuildPendingScope` / `SearchVectorBuildPendingRequest` / `SearchVectorBuildPendingLister` | pending-scope discovery port |
 | `SearchVectorBuildRequest` / `SearchVectorBuildResult` / `SearchVectorBuilder` / `SearchVectorBatchBuilder` | per-scope and batched build ports |
 | `SearchVectorBuildReadyPublisher` | publishes the `search_vector_ready` completion signal |
-| `SearchVectorScopeStateManager` / `SearchVectorBuildScopeProgress` | the #4233 per-scope vector-scope-state lifecycle port |
+| `SearchVectorScopeStateManager` / `SearchVectorBuildScopeProgress` | the per-scope vector-scope-state lifecycle port |
 | `SearchVectorBuildRunnerResult` | one bounded sweep's summary (built/finalized counts, phase durations) |
 | `DomainSearchVectorBuild` | the split-timing histogram's domain label; re-exported from `reducer/contract`, since this sweep has no intent-dispatch `Domain` of its own |
 | `SearchVectorBuildPhaseSchedulingWait`/`QueryLoad`/`EmbedBuild`/`WriteUpsert` | the closed set of four phases recorded on the phase-duration histogram |
-| `MaintenanceGate` / `LoopSearchVectorBuild` | optional shared maintgate admission (#12922); `SearchVectorBuildRunner.Gate` nil means ungated, a paused sweep lists nothing, and pauses count on `eshu_dp_reducer_maintenance_gate_pauses_total{loop="search_vector_build"}` |
+| `MaintenanceGate` / `LoopSearchVectorBuild` | optional shared maintgate admission; `SearchVectorBuildRunner.Gate` nil means ungated, a paused sweep lists nothing, and pauses count on `eshu_dp_reducer_maintenance_gate_pauses_total{loop="search_vector_build"}` |
 
 See `doc.go` for the full godoc-rendered contract, including the backoff and
 ready-publish gating rules.
@@ -113,12 +113,12 @@ this package's files.
   field and the wiring test were repointed), never the reverse.
 - **Backoff is load-bearing, not cosmetic.** `searchVectorBuildSweepMadeProgress`
   gates the immediate-continue vs. poll-interval-backoff branch in `Run`. A
-  regression here reopens the #4885 hot loop: a never-draining pending set
+  regression here reopens the hot loop: a never-draining pending set
   (e.g. every scope has documents but the builder can't advance them) pins
   Postgres 24/7 instead of resting on the poll interval.
 - **The ready-publish re-check runs AFTER the build, not before.** Gating
   `PublishSearchVectorReady` on the pre-build `PendingScopes` count misses
-  the sweep that drains the LAST pending scopes (issue #4673 review fix).
+  the sweep that drains the LAST pending scopes (issue review fix).
 - **`BeginBuilding`'s fence is a CAS token, not a lock.** Every subsequent
   scope-state call (`AdvanceDocumentCursor`, `ResetDocumentCursor`,
   `FinalizeReady`) carries the fence from `BeginBuilding` so a delayed worker
@@ -132,7 +132,3 @@ this package's files.
   cross-package flow into `internal/query/semanticsearch`.
 - `docs/internal/observability/telemetry-coverage.md` — this package's
   telemetry rows.
-- #5063 (retired evidence record) and
-  #4430 (retired evidence record) —
-  performance evidence for the tail-scope document-limit budget and the
-  split-timing phase metric this package emits.

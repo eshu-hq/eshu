@@ -4,7 +4,7 @@
 
 `internal/coordinator/planner` groups the coordinator planner packages
 that remain in tree after the workflow-coordinator service moved to
-the eshu-workflow satellite (#8875): `contract` (the shared scheduler
+the eshu-workflow satellite: `contract` (the shared scheduler
 plan-key grammar) and `component/extension` (component-extension
 source-evidence planning).
 

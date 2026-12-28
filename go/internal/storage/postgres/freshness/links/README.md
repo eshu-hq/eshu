@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This package persists the changed-since link ledger of #7127. The reducer's
+This package persists the changed-since link ledger. The reducer's
 `changed_since_link` runner (`go/internal/reducer/freshness/links`) calls it to
 turn each generation activation into a link: the keys that changed between
 the scope's previous linked generation and the activating one. A later read
@@ -29,7 +29,7 @@ switch, `ESHU_CHANGED_SINCE_LEDGER_READ_ENABLED` (PR-3c, `ReadEnabled`).
 
 None of the tables has a foreign key. A foreign key would make every inserted
 row take `KEY SHARE` on the `ingestion_scopes` row for the whole link, which
-is the multixact shape that deadlocked the projector claim in #7115.
+is the multixact shape that deadlocked the projector claim.
 
 ## Link transaction
 
@@ -52,7 +52,7 @@ is the multixact shape that deadlocked the projector claim in #7115.
    `prior_mismatch`, or `overlay_unproven`), advance the cursor, and keep the
    state.
 5. For a full generation with a state at another generation X (the link's
-   prior), fence X (arbiter ruling arb-7127-3d, C1): a plain existence read
+   prior), fence X: a plain existence read
    of X, then, if X exists, `FOR KEY SHARE SKIP LOCKED` on it under the same
    timeout. No row back means retention holds X: `generation_locked`; 55P03
    is `generation_lock_timeout`. If X no longer exists, retention pruned it
@@ -77,7 +77,7 @@ bucket row, because the only prior it could name is gone. The result is
 `Kind` root with `Break` `prior_pruned` and `RebasedFrom` X. A read from X
 answers `retention_expired` anyway: X is resolved from `scope_generations`.
 
-Outcomes (#7127 ruling 8.10):
+Outcomes:
 
 - **Non-counting, no write:** `cursor_locked`, `generation_locked` (the
   activating generation or the prior), `generation_lock_timeout` (a
@@ -96,7 +96,7 @@ Outcomes (#7127 ruling 8.10):
   `poisoned_activation_seq` and `poisoned_at` mark the scope until its next
   full link clears them.
 - `LinkResult.Phases` (`LinkPhases`, `phases.go`) splits `Duration` into
-  `EnsureCursor`, `Begin`, `Locks`, `Statement`, `Advance` and `Commit` (#9275).
+  `EnsureCursor`, `Begin`, `Locks`, `Statement`, `Advance` and `Commit`.
   `Locks` is every read and lock before the link statement or an early
   advance; `Statement` is zero when none ran. The phases are laid end to end on
   one monotonic clock, so `Sum()` never exceeds `Duration`; the rest is Go code
@@ -142,7 +142,7 @@ backfills retained chains for scopes with no journal rows, following
 `prior.superseded_at = next.activated_at` from the newest activated full
 generation to the active one. Each backfilled row is inserted through its
 generation row, `INSERT ... SELECT ... FROM scope_generations ... FOR KEY
-SHARE OF generation SKIP LOCKED` (arbiter ruling arb-7127-3d, C3), so it
+SHARE OF generation SKIP LOCKED`, so it
 exists only while the generation does and the pass holds the generation
 until it commits. A row that inserts nothing (the generation is held by
 retention or already pruned) ends that scope's chain for the pass; the rows
@@ -151,7 +151,7 @@ lock timeout: a 55P03 rolls the whole pass back as `generation_lock_timeout`,
 and the next cycle retries. The timeout is reset after the backfill. Then it journals every active
 generation that has no row, with a `NULL` prior, under the same bound: the
 sweeper insert locks each generation it names `FOR KEY SHARE OF generation
-SKIP LOCKED` until the pass commits (#8932), so retention skips it and its
+SKIP LOCKED` until the pass commits, so retention skips it and its
 ledger delete cannot miss the sweeper's row. A generation that retention
 holds or has pruned is skipped; the next pass journals whatever is active
 then. A scope whose active generation has no generation row is journaled
@@ -229,8 +229,7 @@ it, not from the log.
 ## Retention
 
 Generation retention (`go/internal/storage/postgres/generation_retention.go`)
-prunes the ledger in its own prune transaction (#7127 ruling 2.8 and arbiter
-ruling arb-7127-3d), through `PrunedGenerationRowCounts` and
+prunes the ledger in its own prune transaction, through `PrunedGenerationRowCounts` and
 `DeletePrunedGenerationRows`. Both take the candidates' scope ids and
 generation ids as parallel arrays.
 
@@ -260,22 +259,21 @@ difference between the two is logged as a WARN.
 charged to the newer. Link deltas are counted from
 `changed_since_links.delta_rows`, which the link statement writes in the same
 statement as the delta rows. The limit caps a batch of two or more
-generations (arbiter ruling arb-7127-3d-b). A candidate over it only because
+generations. A candidate over it only because
 of its ledger rows is pruned in a batch of its own, exceeding the limit by at
 most its own ledger rows; while another batch is being filled it is deferred
 with reason `row_limit_ledger` and leads a later batch. So a link larger than
 the limit no longer holds the generations it names
 (`TestRetentionRowLimitDoesNotStarveLedgerHeavyGenerations`). A candidate
 whose own rows outside the ledger exceed the limit drains one bounded chunk
-per cycle (`row_limit_chunked`, #7981) instead of skipping forever: the
+per cycle (`row_limit_chunked`) instead of skipping forever: the
 pre-screen diverts it past the full count, and the generation row goes in a
 later cycle once the remainder fits, with the ledger-before-generations
 order intact. `row_limit_own_rows` remains only for the recount race. The
 deferred rest keep `row_limit`. Every pass selects inside a
 savepoint, rolls back to it (which releases the selection's row locks),
 plans unlocked, and re-locks only the selected set in `(scope,
-generation)` order with `SKIP LOCKED` before it recounts and deletes
-(arbiter ruling arb-7127-3d-c). After a skip the
+generation)` order with `SKIP LOCKED` before it recounts and deletes. After a skip the
 batch is recounted and the limit is checked again: a link shared with a
 skipped generation is still deleted with the selected one, so its charge
 moves there and a recount can grow.
@@ -287,7 +285,7 @@ probes of the full (scope, generation, prior) key prefix, then delete by
 ctid. `TestRetentionStatementPlanShape` pins this at 2M delta rows in four
 statistics states and three plan-cache modes.
 
-**The writer rule** (arbiter ruling arb-7127-3d, C4). The ruling-2.8 delete
+**The writer rule**. The delete
 is complete only if every ledger writer holds `FOR KEY SHARE` on every
 generation it names until it commits. Then a row naming a generation commits
 before retention can lock that generation, and retention's delete statement
@@ -313,7 +311,7 @@ for a race-window scope whose cursor was locked during delete or inserted under
 a pre-commit snapshot, until the runner's 15-minute orphan safety sweep reaps
 it.
 
-**Generation locks are bounded** (arbiter ruling arb-7127-3e-wait). `FOR KEY
+**Generation locks are bounded**. `FOR KEY
 SHARE SKIP LOCKED` can still wait. If a non-key update of the row commits
 between the lock statement's snapshot and its row lock, and another
 transaction holds the new version `FOR UPDATE` or is deleting it, PostgreSQL
@@ -321,7 +319,7 @@ follows the update chain (`heap_lock_updated_tuple`) and waits there without
 honouring `SKIP LOCKED`; `NOWAIT` waits in the same place. Every generation
 lock therefore runs under a transaction-local `lock_timeout` of 250 ms, below
 the server's `deadlock_timeout`, and 55P03 becomes the non-counting
-`generation_lock_timeout`. The #7115 multixact shape (a running `KEY SHARE`
+`generation_lock_timeout`. The multixact shape (a running `KEY SHARE`
 member plus a committed updater) does not wait at all: the member's lock
 carries to the new version, so retention skips it
 (`TestPriorLockWithACommittedUpdaterDoesNotWait`).

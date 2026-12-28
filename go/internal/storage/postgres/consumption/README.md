@@ -8,7 +8,7 @@ once for each scope it walks or repairs.
 
 ## Why it exists
 
-Before #7663 one transaction rebuilt a whole scope. It held `FOR UPDATE` on
+Before one transaction rebuilt a whole scope. It held `FOR UPDATE` on
 the scope's `ingestion_scopes` row from the first page to the last. On a
 63,000-fact scope that transaction ran for more than an hour, and every insert
 whose foreign key references the scope waited behind it or failed with
@@ -57,10 +57,10 @@ SQLSTATE 55P03. That included reducer writes to `fact_records` and
 ## Known cost
 
 The two scope-wide sidecar deletes run once per rebuild, in the start
-transaction, which blocks only the ingester for that scope. Before #7420 they
+transaction, which blocks only the ingester for that scope. Before they
 were sequential scans: neither table had a scope-leading index, and their cost
-tracked the table, not the scope. On the #7663 fixture each one took 61-85 ms
-at 1M rows and 252-449 ms at 5M rows. Migrations 182 and 183 (#7420) add
+tracked the table, not the scope. On the fixture each one took 61-85 ms
+at 1M rows and 252-449 ms at 5M rows. Migrations 182 and 183 add
 `(scope_id, generation_id, fact_id)` indexes that lead with `scope_id`; those
 timings predate them.
 
@@ -81,15 +81,15 @@ it is a code change and a deploy, not an operator setting.
 
 ## Retired sbt key repair
 
-The one-shot `sbt_repair_v1` additive repair (#8961, shipped 2026-10-25) was
-retired in #12922. Fresh databases and any v2 rebuild run since #8961 index
+The one-shot `sbt_repair_v1` additive repair (shipped 2026-10-25) was
+retired. Fresh databases and any v2 rebuild run since index
 `sbt` dependency facts natively without writing the legacy `sbt_repair_v1`
 marker, so readiness checks only `package_manifest_consumption_keys_v2` plus an
 empty dirty fence.
 
 Upgrade-hop floor and manual recovery: databases that completed
-`package_manifest_consumption_keys_v2` before #8961 must pass through a release
-that completed `sbt_repair_v1` before upgrading past #12922. To recover a
+`package_manifest_consumption_keys_v2` before this change must pass through a release
+that completed `sbt_repair_v1` before upgrading past. To recover a
 database that skipped that hop without rolling back, insert the affected
 `scope_id` values into `package_manifest_consumption_key_dirty_scopes` (rebuilt
 automatically by the surviving dirty-scope repair pass), or delete

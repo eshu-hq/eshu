@@ -1,6 +1,6 @@
 # javascript
 
-The JavaScript/JSX call resolver (issue #6061). Wired into
+The JavaScript/JSX call resolver. Wired into
 `code/call/languages.go` under both the `"javascript"` and `"jsx"` keys.
 Not imported outside `code/call`.
 
@@ -14,7 +14,7 @@ helpers `code/call` uses for module-body and route-configuration calls
 (shared across JavaScript, JSX, TypeScript, and TSX), and the
 `BlocksRepoFallback` barrier that keeps an unresolved package key to an
 external package off same-named in-repository declarations while a key to a
-same-repository workspace package keeps its fallback (#7610).
+same-repository workspace package keeps its fallback.
 
 ## Files
 

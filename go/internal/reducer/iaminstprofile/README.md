@@ -4,13 +4,13 @@
 
 Projects IAM instance-profile `aws_resource` `role_arns` into canonical
 `HAS_ROLE` edges from instance-profile `:CloudResource` nodes to the IAM
-role `:CloudResource` nodes they attach. This is issue #1299. The family is
+role `:CloudResource` nodes they attach. This is. The family is
 the middle edge in Eshu's EC2 blast-radius chain (EC2 → instance-profile →
 role → `CAN_ESCALATE_TO`): the profile target nodes it resolves against are
-materialized by `DomainAWSResourceMaterialization` (#805), and the source
+materialized by `DomainAWSResourceMaterialization`, and the source
 profile nodes are the same `aws_iam_instance_profile` resources the
-`ec2usesprofile` edge points at (#1146 PR-B). This package moved out of the
-flat `internal/reducer` root under issue #6061.
+`ec2usesprofile` edge points at (PR-B). This package moved out of the
+flat `internal/reducer` root.
 
 ## Ownership boundary
 
@@ -19,11 +19,10 @@ This package owns the HAS_ROLE edge-row extraction
 and the role ARN join index), the additive domain definition and its
 handler, the edge contract (one edge per profile/role pair, never a
 fabricated endpoint, never a dangling node), the evidence-source constant
-(plus its exported alias for the Ifá materialized-edge offline guard,
-#6309), and the readiness-miss failure class.
+(plus its exported alias for the Ifá materialized-edge offline guard), and the readiness-miss failure class.
 
 It does **not** own the `aws_resource` decoder (`schemadecode`), the
-`role_arns` typed-attribute accessor (`sdk/go/factschema/aws/v1`, #4631),
+`role_arns` typed-attribute accessor (`sdk/go/factschema/aws/v1`),
 the CloudResource uid derivation (`cloudjoin`), quarantine (`factdecode`),
 the scoped fact read (`factload`), readiness phases (`gpphase`), or the IAM
 role resource-type token (`reducer/iampolicy`, a shared IAM-vocabulary leaf
@@ -48,7 +47,7 @@ the root (`defaults.go`), and the Cypher edge writer lives under
   (`ec2usesprofile.ExtractEC2UsesProfileEdgeRows`,
   `rdsposture.ExtractRDSPostureRows`)
 - `IAMInstanceProfileRoleEvidenceSource` — the Ifá materialized-edge
-  offline guard (#6309); an alias of the unexported constant so the two
+  offline guard; an alias of the unexported constant so the two
   cannot drift
 - `IAMInstanceProfileRoleNodesNotReadyFailureClass` —
   `internal/storage/postgres`'s readiness claim gate — a storage contract

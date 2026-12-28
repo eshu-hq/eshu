@@ -28,7 +28,7 @@ This package owns:
 - `ExactURLMatch` / `NormalizeExactURL` — the narrower scheme/host-lowercased,
   order-preserving comparison that distinguishes an exact repository-remote
   match from one that only matches after `CanonicalURLKey`'s further
-  canonicalization (issue #6061).
+  canonicalization.
 
 It does not own hint extraction, correlation-outcome classification, or the
 decision types the package correlation family's handler produces. Those live
@@ -60,9 +60,9 @@ sites, not inferred):
 | `python_reachability.go` | `RepositoryIDFromScope` |
 
 Moving the whole `packagesource` family would drag the handler's ~650 lines
-along to deliver these ~65 (issue #6379, epic #6061). The two
+along to deliver these ~65. The two
 `internal/reducer/servicecatalog` files moved out of the flat root under
-issue #6061 and import this package directly rather than through a root
+issue and import this package directly rather than through a root
 forwarder; `exactPackageSourceURLMatch`/`normalizePackageSourceExactURL`
 (real `net/url` normalization logic, not a forwarder) moved from
 `package_source_correlation.go` (now `packages/correlation/source.go`) into this package as

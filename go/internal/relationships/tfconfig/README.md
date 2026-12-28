@@ -3,7 +3,7 @@
 Reads the identity-relevant view of Terraform and OpenTofu configuration
 (resource blocks, literal identity attributes, and same-file provider pins) so
 `go/internal/relationships` can resolve each resource against the right
-provider schema major (issue #13418).
+provider schema major.
 
 ## Pipeline position
 

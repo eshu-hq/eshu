@@ -1,6 +1,6 @@
 # deadline
 
-Per-operation deadlines for the git collector's repository sync (#8052).
+Per-operation deadlines for the git collector's repository sync.
 
 ## Why
 
@@ -57,6 +57,6 @@ Before a retry whose attempt died at its deadline or with one of the closed
 curl wording rows, `RunRetrying` asks the `RefreshRequester` hook
 (`WithRefreshRequester`) for a fresh address lookup and waits at most
 `DefaultRefreshWait` for it; the git package wires the per-host address cache
-of #8092 (`resolve`) there, and each attempt rebuilds its argv so the
+ (`resolve`) there, and each attempt rebuilds its argv so the
 retry pins the fresh set. A shutdown that lands as the refresh or the backoff
 timer fires still stops the retry (the waits re-check the context, note N6).

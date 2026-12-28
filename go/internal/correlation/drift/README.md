@@ -9,12 +9,12 @@ satisfy structural admission requirements.
 
 ## Subdirectories
 
-- `tfconfigstate/` — Terraform config-vs-state drift (chunk #43).
+- `tfconfigstate/` — Terraform config-vs-state drift.
   Classifies the five drift kinds (`added_in_state`, `added_in_config`,
   `attribute_drift`, `removed_from_state`, `removed_from_config`),
   builds cross-scope correlation candidates, and exposes the per-resource-type
   attribute allowlist consulted during attribute_drift.
-- `cloudruntime/` — AWS cloud-runtime drift (issue #39). Classifies
+- `cloudruntime/` — AWS cloud-runtime drift. Classifies
   ARN-keyed AWS observations against Terraform state and Terraform config,
   then builds candidates for orphaned and unmanaged resource findings.
 

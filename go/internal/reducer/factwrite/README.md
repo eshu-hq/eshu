@@ -9,7 +9,7 @@ inside one batch are resolved.
 It sits below both the reducer root and the domain families for the same
 import-direction reason as its sibling leaf packages — the root imports families
 to construct their handlers, so a family cannot import the root back, and
-families write facts (issue #6061, epic #6053).
+families write facts.
 
 ## Ownership boundary
 
@@ -24,7 +24,7 @@ This package owns:
   connection, or a transaction. A handle that is neither a `db.Queryer` nor an
   `OwnerProbeQueryer` turns the owner probe off: a short write through it is not
   resolved to a foreign-held row.
-- The scope owner leg (#11213): `CheckOwned`, `CanProbeOwners`,
+- The scope owner leg: `CheckOwned`, `CanProbeOwners`,
   `OwnerConflictError` and its sample, and the closed writer labels.
 - `Now` and `CollectorKind` — the UTC write timestamp and the normalized
   collector-kind column value every fact writer stamps on its rows.
@@ -52,9 +52,8 @@ whether a batch runs inside a transaction and what happens when it fails.
 ## Dependencies
 
 `context`, `database/sql` (through `Execer`'s `sql.Result` return), `fmt`,
-`time`, `internal/facts` (the `DomainFamilyForFactKind` dual-write binding,
-#11944), and `internal/storage/postgres/db` (the `Queryer` and `Rows` contracts the
-owner probe reads through, #11213). It imports nothing from the reducer root and nothing from a
+`time`, `internal/facts` (the `DomainFamilyForFactKind` dual-write binding), and `internal/storage/postgres/db` (the `Queryer` and `Rows` contracts the
+owner probe reads through). It imports nothing from the reducer root and nothing from a
 domain-family subpackage — that direction is what keeps a family from having to
 import the root back.
 
@@ -84,14 +83,14 @@ covered by `eshu_dp_reducer_executions_total` and
   `schema_version` at position 6 and shifting every later parameter by one, so
   `domain_family` lands at `$18`. A shared argument builder would hide that
   mapping and risk column misplacement; see the doc comment on `ExecChunk` in
-  `batch_insert.go`. `domain_family` (#11944) is resolved per row through
+  `batch_insert.go`. `domain_family` is resolved per row through
   `facts.DomainFamilyForFactKind` and fails closed before any statement runs,
   and it stays out of every `DO UPDATE SET` list as a pure function of
   `fact_kind`; `ChunkArgs` therefore returns `([]any, error)`.
 - **`fencing_token` defaults to 0 and that is deliberate.** Only a writer whose
   intent can be replayed by two workers holding different views of the
   evidence needs to set it; see `Row.FencingToken` and the `BatchInsertQuery`
-  doc comment ("Why fencing_token is written here", #5847) for the full
+  doc comment ("Why fencing_token is written here") for the full
   argument, including why the conflict clause is guarded rather than merged.
 - **Deduping happens inside `BatchInsertFacts`/`BatchInsertVersionedFacts`, not
   in `ExecChunk`.** A caller invoking `ExecChunk` directly with duplicate fact

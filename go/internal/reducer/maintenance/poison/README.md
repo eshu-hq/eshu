@@ -3,8 +3,8 @@
 ## Purpose
 
 Closes the gap generation liveness cannot reach: scopes whose newest
-generation is terminally dead-letter get a bounded auto-retry sweep
-(#4740). Moved here from the flat `maintenance` package under #7648.
+generation is terminally dead-letter get a bounded auto-retry sweep.
+Moved here from the flat `maintenance` package.
 
 ## Ownership boundary
 

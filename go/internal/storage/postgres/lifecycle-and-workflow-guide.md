@@ -24,7 +24,7 @@ is unchanged. Graph-writing runtimes read the latest backend marker from
 Postgres at startup and refuse when their compiled fingerprint is neither exact
 nor listed as compatible by the latest marker.
 
-No-Regression Evidence: `go test ./internal/storage/postgres -run
+`go test ./internal/storage/postgres -run
 'TestBootstrapDefinitions(AreOrderedAndComplete|IncludeGraphSchemaApplications|IncludeContentStoreTables)|TestBootstrapSQLFilesMirrorDefinitions'`
 proves the marker table is registered in ordered bootstrap definitions and the
 checked-in SQL file mirrors the Go definition. `go test
@@ -32,7 +32,7 @@ checked-in SQL file mirrors the Go definition. `go test
 incompatible marker, additive-compatible markers pass, and missing markers fail
 closed before graph writes.
 
-Observability Evidence: graph schema marker reads and writes are routed through
+Graph schema marker reads and writes are routed through
 the bootstrap data-plane Postgres connection; the operator-facing signal is the
 `bootstrap.graph.skipped`, `bootstrap.graph.applied`, or
 `runtime.startup.failed` structured log from the bootstrap or graph-writing
@@ -51,7 +51,7 @@ generation contains self-overwrites.
 `FactStore.ListFactsByKind` loads the first 500-row page directly
 (`listFactsByKindQuery`) and, when a generation exceeds one page, scans all
 remaining ordered keys once (`listFactsByKindTailKeysQuery`) and hydrates
-500-row primary-key chunks (`hydrateFactsByIDsQuery`, #12963) so reducer
+500-row primary-key chunks (`hydrateFactsByIDsQuery`) so reducer
 domains keep 1 round trip on small scopes while avoiding per-page quadratic
 rescans on large ones. `ListFactsByKindAndPayloadValue` adds a
 top-level JSON payload allowlist (`listFactsByKindAndPayloadValueQuery`) for
@@ -68,14 +68,14 @@ tombstoned within a still-active generation is never returned as live, matching
 every sibling active source-local reader.
 `ListActivePackageManifestDependencyFacts` uses
 `fact_records_active_package_dependency_folded_entity_idx` (migration 247,
-#9568; migration 435 retired the legacy exact-name
-`fact_records_active_package_dependency_entity_idx`, #11937) to load
+migration 435 retired the legacy exact-name
+`fact_records_active_package_dependency_entity_idx`) to load
 only active, non-tombstoned Git manifest dependency entities for the
 ecosystem/name set in the current package-registry reducer intent. It filters `is_tombstone = FALSE`
 as a residual predicate on the rows the index scan already visits, so a manifest
 dependency fact tombstoned within a still-active generation is never returned as
 live. Each requested (package manager, folded name) pair probes the folded index
-on its own (#9611); the guard matches every sibling active source-local reader.
+on its own; the guard matches every sibling active source-local reader.
 `ListOwnedPackageDependencyTargets` uses the
 same active-generation dependency predicate with a small ecosystem allowlist
 and hard result cap so the workflow coordinator can derive package-registry and
@@ -94,7 +94,7 @@ partial indexes.
 Container-image identity active reads use
 `fact_records_active_scan_idx` and the `container_image_identity_supports` /
 `container_image_identity_support_sets` tables (migration 391 retired the
-zero-scan `fact_records_active_container_image_refs_idx`, #11937), so an OCI
+zero-scan `fact_records_active_container_image_refs_idx`), so an OCI
 registry generation can re-evaluate existing source/runtime image references
 without scanning every fact in the corpus.
 CI/CD run correlation reads use
@@ -107,7 +107,7 @@ connect SBOM/image evidence to runtime facts without scanning unrelated CI/CD
 payloads. Each advertised API/MCP anchor stays bounded. Container-image
 digest, ref, and outcome joins run against the `container_image_identity_supports`
 read-model indexes (migrations `532c`–`532f` retired the legacy `fact_records`
-container-image-identity indexes, `#12920`).
+container-image-identity indexes).
 Service-catalog correlation reads use
 `fact_records_service_catalog_correlations_entity_idx`,
 `fact_records_service_catalog_correlations_repository_idx`,
@@ -116,8 +116,8 @@ Service-catalog correlation reads use
 scope, provider, entity, repository, ambiguous candidate repository, service,
 workload, owner, outcome, and drift status stay bounded to
 `reducer_service_catalog_correlation` facts.
-`content_files_language_repo_idx` supports language-filtered repository reads. Since #7728 (migrations 171-173) it carries `indexed_at` as an `INCLUDE` column so the per-language `COUNT(*)`/`MAX(indexed_at)` rollup runs as an index-only scan; a trailing `VACUUM (ANALYZE)` keeps the visibility map current enough for the planner to choose it, with default autovacuum maintaining it afterwards.
-Unfiltered inventory may scan `content_files` sequentially (#7247 QA did); both avoid per-repository coverage fan-out.
+`content_files_language_repo_idx` supports language-filtered repository reads. Since (migrations 171-173) it carries `indexed_at` as an `INCLUDE` column so the per-language `COUNT(*)`/`MAX(indexed_at)` rollup runs as an index-only scan; a trailing `VACUUM (ANALYZE)` keeps the visibility map current enough for the planner to choose it, with default autovacuum maintaining it afterwards.
+Unfiltered inventory may scan `content_files` sequentially (QA did); both avoid per-repository coverage fan-out.
 SBOM/attestation attachment reads use
 `fact_records_oci_image_referrer_subject_idx`,
 `fact_records_sbom_attestation_attachments_subject_idx`,
@@ -131,7 +131,7 @@ attachment admission does not scan unrelated SBOM or OCI evidence.
 Supply-chain impact reads use `supply_chain_impact_finding_supports` and
 `supply_chain_impact_canonical_winners` (migrations `293`, `392`–`399`, and
 `532a`–`532b` retired the legacy `fact_records` lookup, active-scan, and
-keyed-winners indexes, `#10544`, `#11937`, `#12920`). The reducer's active evidence
+keyed-winners indexes). The reducer's active evidence
 loader uses `fact_records_vulnerability_affected_package_lookup_idx` and
 `fact_records_sbom_component_purl_idx`, plus the package, SBOM attachment, and
 image-identity indexes above, so impact correlation stays bounded by the CVE,
@@ -184,7 +184,7 @@ persist the consumed fact stream; replay marking is a source-level handoff for
 the collector or operator after the commit failure is fixed. A later successful
 commit for the same scope marks unresolved rows `replayed`.
 
-No-Regression Evidence: collector generation dead-letter storage is covered by
+Collector generation dead-letter storage is covered by
 `go test ./internal/storage/postgres -run 'TestCollectorGenerationDeadLetter|TestStatusStoreReadRawSnapshot|TestBootstrapDefinitionsAreOrderedAndComplete' -count=1`.
 The table is idempotent, keyed by generation id, indexed by status/scope/kind,
 and replay marking updates matching `dead_letter` rows to `replay_requested`
@@ -197,7 +197,7 @@ running item keeps its exact lease and sets `cross_scope_replay_required`, so
 its ACK returns it to pending instead of losing stronger relationship evidence
 behind the work-item uniqueness constraint.
 
-Observability Evidence: `StatusStore.ReadStatusSnapshot` reads
+`StatusStore.ReadStatusSnapshot` reads
 `collector_generation_dead_letters` into the runtime status report. Operators
 see `collector_generation_dead_letters.dead_letter`,
 `collector_generation_dead_letters.replay_requested`,
@@ -244,13 +244,13 @@ health. If `projector.IsRetryable(cause)` returns true and
 `attempt_count < MaxAttempts`, `Fail` transitions to `retrying` instead of
 `dead_letter`.
 
-No-Regression Evidence: `go test ./internal/storage/postgres -run
+`go test ./internal/storage/postgres -run
 'TestProjectorQueueAck(SupersedesObsoleteTerminalGenerations|PromotesGenerationAndSupersedesPriorActive)'
 -count=1` proves the ack transaction still promotes the current generation and
 now coalesces older terminal same-scope projector failures before status can
 report them as active health.
 
-Observability Evidence: no new telemetry name was needed. The existing
+No new telemetry name was needed. The existing
 instrumented Postgres query spans and
 `eshu_dp_postgres_query_duration_seconds{store="queue"}` metric cover each ack
 SQL statement, while `/admin/status` fact-work and generation counts expose
@@ -265,9 +265,9 @@ NornicDB-specific semantic gates. When the NornicDB gate is active (`$5 = true`)
 projection is in-flight, preventing cross-scope contention on NornicDB label
 indexes. The gate is disabled for Neo4j.
 `reducer_queue.go` keeps lifecycle/validation; `reducer_queue_helpers.go`
-keeps scan/default/retry/ID helpers shared by single-claim, batch, and replay paths. Parking deferrals commit the `fact_work_items` retry `UPDATE` then the `reducer_waiting_items` `INSERT`(s) in one `db.Beginner` transaction (UPDATE first, matching `lockAndWake`'s fact_work_items → wait-row order, while wakes reopen only `status = 'retrying'` rows so they skip a still-claimed row without waiting; zero-row claim loss returns before any INSERT; SQLSTATE `54000` rolls back and commits retry without a wait row; multi-row producer parks are all-or-none), with the satisfaction re-check running separately after commit (#12617).
+keeps scan/default/retry/ID helpers shared by single-claim, batch, and replay paths. Parking deferrals commit the `fact_work_items` retry `UPDATE` then the `reducer_waiting_items` `INSERT`(s) in one `db.Beginner` transaction (UPDATE first, matching `lockAndWake`'s fact_work_items → wait-row order, while wakes reopen only `status = 'retrying'` rows so they skip a still-claimed row without waiting; zero-row claim loss returns before any INSERT; SQLSTATE `54000` rolls back and commits retry without a wait row; multi-row producer parks are all-or-none), with the satisfaction re-check running separately after commit.
 
-Benchmark Evidence: `BenchmarkReducerQueueClaimDeepQueue` measures the current
+Benchmark: `BenchmarkReducerQueueClaimDeepQueue` measures the current
 single-claim reducer path against live Postgres with the existing
 `fact_work_items_reducer_conflict_claim_idx` and
 `graph_projection_phase_state_updated_idx` DDL. On local Compose Postgres 18.4
@@ -285,7 +285,7 @@ outside the timed region, and is DSN-gated by
 `ESHU_REDUCER_CLAIM_BENCH_DSN` or `ESHU_POSTGRES_DSN` so normal unit gates do
 not require Postgres.
 
-No-Regression Evidence: the #2253 slice adds the benchmark harness,
+The slice adds the benchmark harness,
 depth-parser coverage for its default 100k/1M depths, and fixture-shape
 coverage that checks the benchmark workload-identity conflict keys against
 `ReducerQueue.Enqueue`'s production derivation. It does not change reducer
@@ -294,7 +294,7 @@ size, or domain conflict semantics. Existing schema tests still verify the
 reducer conflict claim index and graph readiness lookup index are present in
 the bootstrap DDL and checked-in SQL mirror.
 
-No-Observability-Change: reducer claim latency and failures remain visible
+Reducer claim latency and failures remain visible
 through the existing instrumented Postgres query spans, the
 `eshu_dp_postgres_query_duration_seconds{store="queue"}` metric, reducer queue
 status rows, and `/admin/status` backlog fields. The benchmark introduces no
@@ -343,7 +343,7 @@ supersession. Long-running runtimes use the default unfiltered claim path.
 One-shot bootstrap callers may set `WithClaimSourceSystem` so the claim query
 only touches work from the source system that the bootstrap run owns.
 
-No-Regression Evidence: `go test ./internal/storage/postgres -run
+`go test ./internal/storage/postgres -run
 'TestProjectorQueueClaim(ScopesBySourceSystem|IncludesExpiredLeaseReclaimPredicates)'`
 proves source-system scoped claims still preserve stale-lease reclaim,
 same-scope ordering, and the unfiltered queue contract. `go test
@@ -351,7 +351,7 @@ same-scope ordering, and the unfiltered queue contract. `go test
 'TestBuildBootstrapProjector(ClaimsOnlyGitScopes|WiresPhasePublisherAndRepairQueue)'`
 proves bootstrap-index wires the scoped claim path for git repository scopes.
 
-Observability Evidence: no new telemetry was needed because queue claim latency
+No new telemetry was needed because queue claim latency
 continues through `eshu_dp_queue_claim_duration_seconds{queue="projector"}`,
 claim SQL continues through `InstrumentedDB` Postgres query spans and duration
 metrics, and bootstrap projection logs still include `scope_id`,
@@ -365,10 +365,10 @@ returning `ErrWorkflowClaimRejected` on lost leases or replaying
 `FailClaimRetryable` after store-side escalation. `FailClaimRetryable` stamps
 fallback telemetry (`retryable`) on blank/whitespace input, applies a `1s..1h`
 exponential backoff floor when `VisibleAt <= ObservedAt`, and dead-letters with
-`attempt_budget_exhausted` at `ClaimMaxAttempts` (default 10, #10472).
+`attempt_budget_exhausted` at `ClaimMaxAttempts` (default 10).
 `CompleteClaim` atomically replaces planned phase identity while fenced.
 
-No-Regression Evidence: `go test ./internal/storage/postgres -run 'TestWorkflowControlStoreGuardedRun(SkipsOpenScheduledTarget|CreatesEligibleScheduledTarget|ComputesEligibleTargetsInOneQuery|LocksCollectorInstanceOnceForTargetBatch|SkipsSameRunTargetReplay|SkipsTerminalSameRunReplay)' -count=1`
+`go test ./internal/storage/postgres -run 'TestWorkflowControlStoreGuardedRun(SkipsOpenScheduledTarget|CreatesEligibleScheduledTarget|ComputesEligibleTargetsInOneQuery|LocksCollectorInstanceOnceForTargetBatch|SkipsSameRunTargetReplay|SkipsTerminalSameRunReplay)' -count=1`
 proves scheduled target admission skips non-terminal duplicate targets, allows
 eligible targets, and treats the same deterministic run id plus
 `(collector_kind, collector_instance_id, scope_id, acceptance_unit_id)` as an
@@ -377,21 +377,21 @@ admission computes target eligibility with one `VALUES`-backed query per run
 and acquires one sorted transaction-scoped Postgres advisory planning lock per
 `(collector_kind, collector_instance_id)` batch instead of one lock per target.
 It also proves newly discovered targets are not appended to an already-terminal
-deterministic run id. The same transaction also raises `owned_target_slot_progress` rows by compare-and-set for the OSV owned-package derivation (#9776).
+deterministic run id. The same transaction also raises `owned_target_slot_progress` rows by compare-and-set for the OSV owned-package derivation.
 
-Observability Evidence: no new storage metric was needed because workflow
+No new storage metric was needed because workflow
 target suppression remains visible through workflow work-item rows,
 workflow-run state, workflow completeness rows, and coordinator structured logs
 with `reason=target_already_planned`, `planned_work_items`,
 `enqueued_work_items`, `skipped_work_items`, and `trigger_kind`.
 
-No-Regression Evidence: `go test ./internal/storage/postgres -run TestListOwnedPackageDependencyTargetsQueryIsActiveAndBounded -count=1` proves owned dependency target planning uses active Git dependency facts, the existing package dependency predicate, an ecosystem allowlist, preserved dependency source locations, and a bounded `LIMIT`. The broader touched-package proof ran `go test ./internal/coordinator/... ./internal/workflow ./internal/storage/postgres ./internal/collector/registry/package/runtime ./internal/collector/vulnerabilityintelligence/vulnruntime ./cmd/workflow-coordinator ./cmd/collector-package-registry ./cmd/collector-vulnerability-intelligence -count=1`.
+`go test ./internal/storage/postgres -run TestListOwnedPackageDependencyTargetsQueryIsActiveAndBounded -count=1` proves owned dependency target planning uses active Git dependency facts, the existing package dependency predicate, an ecosystem allowlist, preserved dependency source locations, and a bounded `LIMIT`. The broader touched-package proof ran `go test ./internal/coordinator/... ./internal/workflow ./internal/storage/postgres ./internal/collector/registry/package/runtime ./internal/collector/vulnerabilityintelligence/vulnruntime ./cmd/workflow-coordinator ./cmd/collector-package-registry ./cmd/collector-vulnerability-intelligence -count=1`.
 
-No-Regression Evidence: `go test ./internal/storage/postgres -run 'TestWorkflowControlStoreGuardedRunRetriesDeadlockTransaction|TestWorkflowControlStoreGuardedRunCreatesEligibleScheduledTarget' -count=1` proves guarded workflow run admission retries Postgres `40P01` deadlock failures without duplicating target work, while preserving the normal eligible-target insert path.
+`go test ./internal/storage/postgres -run 'TestWorkflowControlStoreGuardedRunRetriesDeadlockTransaction|TestWorkflowControlStoreGuardedRunCreatesEligibleScheduledTarget' -count=1` proves guarded workflow run admission retries Postgres `40P01` deadlock failures without duplicating target work, while preserving the normal eligible-target insert path.
 
-Observability Evidence: no new telemetry names were needed. Existing workflow coordinator `reconcile_total` / `reconcile_duration_seconds` outcomes, workflow run/work-item status rows, guarded-run error wrapping, and container restart counters expose whether planning is retrying, failing, or progressing after a database serialization/deadlock race.
+No new telemetry names were needed. Existing workflow coordinator `reconcile_total` / `reconcile_duration_seconds` outcomes, workflow run/work-item status rows, guarded-run error wrapping, and container restart counters expose whether planning is retrying, failing, or progressing after a database serialization/deadlock race.
 
-Observability Evidence: no new storage metric was needed. The owned-target read
+No new storage metric was needed. The owned-target read
 uses the existing instrumented Postgres query duration metric through the
 workflow-coordinator wiring, while derived target outcomes remain visible in
 workflow run scope payloads, workflow work-item statuses, collector claim
@@ -423,10 +423,10 @@ state owners for the same ARN produces `ambiguous_cloud_resource` /
 
 The AWS runtime drift findings reader uses the same bounded active fact read
 shape and only closes result sets with the package-standard checked defer
-pattern. No-Regression Evidence: `golangci-lint run ./...` catches unchecked
+pattern. `golangci-lint run ./...` catches unchecked
 result-set closes, and `go test ./internal/storage/postgres` keeps the
 Postgres store package compiling and exercising its existing storage contracts.
-No-Observability-Change: the SQL text, filters, row counts, status surfaces, and
+The SQL text, filters, row counts, status surfaces, and
 query instrumentation are unchanged; existing `InstrumentedDB` query spans and
 duration metrics remain the operator signal for this read path.
 
@@ -443,7 +443,7 @@ even if the derived `trigger_id` algorithm changes. Claimers use
 `failed` with `failed_at`, `failure_class`, and `failure_message` when the
 compatibility handoff cannot complete.
 
-### Service materialization lineage and service-scope changed-since (#1943)
+### Service materialization lineage and service-scope changed-since
 
 `service_materialization_generations` is the per-service generation lineage and
 `service_evidence_snapshots` the generation-stable evidence snapshot the
@@ -455,8 +455,8 @@ via `ServiceMaterializationBeginner`); the read path is
 unchanged.
 
 Conflict domain and concurrency: the conflict key is `(scope_id, service_id)`,
-`scope_id` being the writing intent's ingestion scope (#6475;
-(#6475)). One active generation per
+`scope_id` being the writing intent's ingestion scope (
+). One active generation per
 key is enforced by `service_materialization_generations_active_service_idx`;
 supersede and activate filter on `scope_id`, so no scope retires another's rows
 and unattributed (`NULL`) legacy rows are never superseded. One transaction runs
@@ -478,16 +478,16 @@ evidence_family, service_evidence_key)`; sample reads are bounded by
 The scope-resolution and prior-generation lookups are single-row index probes on
 `service_materialization_generations`.
 
-Performance Evidence: `go test ./internal/storage/postgres -run
+Performance check: `go test ./internal/storage/postgres -run
 'ComputeServiceChangedSinceDelta'` exercises the bounded counts + sample read
 shape against the fake Queryer/Rows harness; `go test ./internal/reducer -run
 'TestServiceMaterialization|TestBuildServiceOwnership'` proves the commit,
 supersede, idempotent no-op, and tombstone write paths.
-No-Regression Evidence: the reducer write path is additive and the existing
+The reducer write path is additive and the existing
 `reducer_service_catalog_correlation` contract is unchanged
 (`go test ./internal/reducer -run 'TestServiceCatalogCorrelationHandlerLoads'`
 and `TestPostgresServiceCatalogCorrelationWriterPersistsReducerFacts` stay green).
-Observability Evidence: the lineage commit runs inside the already-instrumented
+The lineage commit runs inside the already-instrumented
 `service_catalog_correlation` reducer intent (`reducer.run` span, the
 `ServiceCatalogCorrelations` counter, and `postgres.exec` spans over the
 instrumented DB for every INSERT/UPDATE in the commit transaction). The read

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`crossscope` owns the #5709 cross-scope producer-readiness floor and the
+`crossscope` owns the cross-scope producer-readiness floor and the
 dependency catalog it reads: the correctness gate that stops a consumer
 reducer domain from committing a durable "no correlation" answer when the
 producer domain it depends on, in a different ingestion scope, has not yet
@@ -13,7 +13,7 @@ It exists because of the same import-direction constraint that moved
 move out of the root into their own subpackages, the root imports them to
 construct their handlers, so a family cannot import the root back without
 creating a cycle. This particular tier could not simply move alongside one
-family, because it is not owned by one family (issue #6061, epic #6053).
+family, because it is not owned by one family.
 
 ## Ownership boundary
 
@@ -26,7 +26,7 @@ This package owns:
   `SingleProducerResolvedCounts`, `ReadinessCycleAnchor`,
   `LogProducerNotReadyDefer`, and `ProducerReadinessMaxWait`. The WithLedger
   pair anchors the elapsed bound on the readiness-wait ledger so it survives
-  supersession (#6814); the row-anchored single function stays for unwired
+  supersession; the row-anchored single function stays for unwired
   callers and its pin tests.
 - The readiness error: `ProducerNotReadyError`, `NewProducerNotReadyError`, and
   `ProducerNotReadyFailureClass`.
@@ -34,14 +34,14 @@ This package owns:
   `ConsumerDomains`, `CompletionEdge`, `CompletionEdges`, and
   `DependenciesForRegistration`.
 
-- The commit-first readiness wait (#6785): `ReadinessWait`,
+- The commit-first readiness wait: `ReadinessWait`,
   `ReadinessWaitLedger` (the port; `storage/postgres/readiness/wait` implements
   it), `DecideWait`, `WaitInput`, `WaitDecision`, `PollEligible`,
   `SameMissingSet`, `ApplyWaitDecision`, `ReadWait`, `MissingSample`, the
   `ReadinessWait*` outcome labels, and `ReadinessWaitMaxKeys`.
-- The #6923 value-flow-inputs readiness class:
+- The value-flow-inputs readiness class:
   `ValueFlowInputsNotReadyFailureClass`, `ClassifyValueFlowInputsError`, and
-  `WrapValueFlowInputsUndrained`. See "The #6923 value-flow-inputs fence" below
+  `WrapValueFlowInputsUndrained`. See "The value-flow-inputs fence" below
   — this is declared here for the enrollment guard, not because this package
   runs the fence.
 
@@ -98,10 +98,10 @@ attempt-count comparison: `ProducerNotReadyFailureClass` is enrolled in
 `fact_work_items.attempt_count` for exactly this class, so a count-based bound
 would read the same value forever and never fire. See the doc comments on
 `ProducerReadinessMaxWait` and `ReadinessCycleAnchor` for the two prior
-incidents (the #5875 P1 ordering bug and the sibling AWS gate's attempt-count
+incidents (the P1 ordering bug and the sibling AWS gate's attempt-count
 bound) this repeats the guard against.
 
-## Commit-first readiness wait (#6785)
+## Commit-first readiness wait
 
 `DecideWait` is shared by `iam_can_perform_materialization` and
 `workload_cloud_relationship_materialization`. It is pure: the handler reads
@@ -131,12 +131,11 @@ the ledger, then return the not-ready error or succeed.
 The queue cycle is part of the commit marker so a reopened or rebuilt row
 re-commits rather than trusting a commit whose edges may be gone. The
 supersession proof is `TestReadinessWaitSurvivesSupersessionLive` in
-`internal/storage/postgres`. See
-#6785.
+`internal/storage/postgres`.
 
-## The #6923 value-flow-inputs fence
+## The value-flow-inputs fence
 
-`code_value_flow_refresh` (the #6785 singleton, `code/value/refresh.Handler`)
+`code_value_flow_refresh` (the singleton, `code/value/refresh.Handler`)
 is NOT a registered consumer in `dependencyCatalog` and does not call
 `CheckProducerReadinessBeforeLoad` — its gate is a different mechanism: one
 Postgres fence statement (`storage/postgres.ValueFlowInputsLivenessStore`,
@@ -157,7 +156,7 @@ documented under "Ordering assumption" above, for the same reason
 (`ValueFlowInputsNotReadyFailureClass` is also enrolled in
 `nonCountingReducerRetryFailureClasses`, so `attempt_count` freezes on every
 defer and only elapsed time can end the wait). See
-(#6923) for the fence's
+ for the fence's
 EXPLAIN proof and `code/value/refresh/README.md` for the handler side.
 
 ## Telemetry

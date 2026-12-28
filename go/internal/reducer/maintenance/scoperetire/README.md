@@ -1,7 +1,7 @@
 # Standalone Scope Retirement Runner
 
 Owns the lease-claimed reducer maintenance runner for operator-initiated
-standalone non-repository collector scope retirement (#12770).
+standalone non-repository collector scope retirement.
 
 ## Ownership
 

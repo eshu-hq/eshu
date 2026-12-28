@@ -5,7 +5,7 @@ package moves or an API is renamed, agents reach for regex; this tool
 parses with `go/ast` + `go/parser` and writes back with `go/format` so
 rewrites are structural and gofmt-stable.
 
-Owner: Eshu platform (issue eshu-hq/eshu#12383). Standalone module
+Owner: Eshu platform. Standalone module
 `github.com/eshu-hq/eshu/tools/codemod` (stdlib only, no dependencies).
 
 ## Contract

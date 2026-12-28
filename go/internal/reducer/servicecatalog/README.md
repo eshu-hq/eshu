@@ -7,7 +7,7 @@ per-service evidence-generation lineage that tracks what changed about a
 service across ownership, deployment, runtime, dependencies, docs, incidents,
 and vulnerabilities.
 
-This package moved out of the flat `internal/reducer` root under issue #6061.
+This package moved out of the flat `internal/reducer` root.
 It is a domain family: it owns the `service_catalog_correlation` reducer
 domain and the seven-family per-service materialization lineage built on top
 of it, and nothing else in the reducer depends on its internals except
@@ -25,15 +25,15 @@ through the root's compatibility aliases.
 | ownership evidence | `service_materialization.go` | `ServiceOwnershipEvidenceKey`, the shared payload-hash/normalization helpers, and `ServiceMaterializationGenerationID`'s deterministic fingerprint |
 | deployment evidence | `service_materialization_deployment.go` | `ServiceDeploymentEvidenceKey` over the resolved deployment relationship's identity |
 | dependencies evidence | `service_materialization_dependencies.go` | `ServiceDependencyEvidenceKey`, sharing deployment's resolved relationships |
-| corpus-fenced relationship read | `service_catalog_correlation_corpus_fence.go` | `attachServiceRelationshipEvidence` and the `ServiceCatalogCorrelationResolutionNotReadyFailureClass` deferral (#7258) |
+| corpus-fenced relationship read | `service_catalog_correlation_corpus_fence.go` | `attachServiceRelationshipEvidence` and the `ServiceCatalogCorrelationResolutionNotReadyFailureClass` deferral |
 | runtime evidence | `service_materialization_runtime.go` | `ServiceRuntimeEvidenceKey` over the durable platform/environment/workload identity |
-| runtime readiness fence | `service_catalog_correlation_runtime_fence.go` | `checkServiceRuntimeReadiness`, the `RuntimeProducerReadiness` port, and the `RuntimeNotReadyFailureClass` deferral (#7816) |
+| runtime readiness fence | `service_catalog_correlation_runtime_fence.go` | `checkServiceRuntimeReadiness`, the `RuntimeProducerReadiness` port, and the `RuntimeNotReadyFailureClass` deferral |
 | docs evidence | `service_materialization_docs.go` | `ServiceDocumentationEvidenceKey` over exact documentation-entity mentions |
 | incidents evidence | `service_materialization_incidents.go` | `ServiceIncidentEvidenceKey` over exact PagerDuty routing evidence |
 | vulnerabilities evidence | `service_materialization_vulnerabilities.go` | `ServiceVulnerabilityEvidenceKey` over supply-chain advisory findings |
 | `PostgresServiceMaterializationWriter` | `service_materialization_writer.go` | commits the generation + snapshot rows for all seven families atomically |
 
-The lineage conflict key is `(ScopeID, ServiceID)` (#6475):
+The lineage conflict key is `(ScopeID, ServiceID)`:
 `ServiceMaterializationWrite.ScopeID` is required and carries the claimed
 intent's ingestion scope (`Intent.ScopeID`), `ServiceMaterializationGenerationID`
 folds it into the generation identity, and the writer's insert, supersede, and
@@ -71,10 +71,10 @@ prefix is a historical artifact of the flat root, not a package boundary.
 | `ServiceScopedIncidentEvidenceLoader` / `ServiceIncidentRecord` | the incidents evidence loader contract |
 | `ServiceVulnerabilityAdvisoryLoader` / `ServiceVulnerabilityRecord` | the vulnerabilities evidence loader contract |
 | `CorpusFencedResolvedRelationshipLoader` | the deployment/dependencies shared, corpus-fenced relationship loader contract (locally redeclared, see below) |
-| `ServiceCatalogCorrelationResolutionNotReadyFailureClass` | the non-counting readiness class of the corpus-fence deferral (#7258) |
-| `RuntimeProducerReadiness` / `RuntimeProducerState` / `RuntimeProducerDomains` | the runtime fence's producer readiness port, its per-repository state, and the enumerated producer domain set (#7816) |
-| `RuntimeSharedIntentProducerDomains` | the shared-intent projection domains whose pending RUNS_ON intents also hold the fence: `repo_dependency` (#8169) |
-| `RuntimeNotReadyFailureClass` | the non-counting readiness class of the runtime fence deferral (#7816) |
+| `ServiceCatalogCorrelationResolutionNotReadyFailureClass` | the non-counting readiness class of the corpus-fence deferral |
+| `RuntimeProducerReadiness` / `RuntimeProducerState` / `RuntimeProducerDomains` | the runtime fence's producer readiness port, its per-repository state, and the enumerated producer domain set |
+| `RuntimeSharedIntentProducerDomains` | the shared-intent projection domains whose pending RUNS_ON intents also hold the fence: `repo_dependency` |
+| `RuntimeNotReadyFailureClass` | the non-counting readiness class of the runtime fence deferral |
 | `RuntimeReadinessReady` / `NoProducer` / `Deferred` / `BoundExceeded` | the closed outcome set of `eshu_dp_service_catalog_runtime_readiness_total` |
 
 ## Package boundary
@@ -82,7 +82,7 @@ prefix is a historical artifact of the flat root, not a package boundary.
 Imports point strictly downward. This package reaches `reducer/contract`,
 `reducer/factload`, `reducer/factdecode`, `reducer/factwrite`,
 `reducer/payloadcore`, `reducer/schemadecode`, `reducer/packages/source`,
-`reducer/crossscope` (the #7816 runtime fence's elapsed bound, and the
+`reducer/crossscope` (the runtime fence's elapsed bound, and the
 cycle anchor its log line reports), `internal/facts`, `internal/relationships`, `internal/telemetry`,
 `internal/truth`, and the factschema SDK, and it never imports the parent
 `internal/reducer` package. The dependency runs the other way: the root keeps
@@ -115,7 +115,7 @@ importing the other.
 |---|---|---|
 | correlation decisions | `eshu_dp_service_catalog_correlations_total` | `domain`, `outcome` |
 | guardrail events | `eshu_dp_service_catalog_correlation_guardrails_total` | `domain`, `guardrail` |
-| runtime readiness fence (#7816) | `eshu_dp_service_catalog_runtime_readiness_total` | `domain`, `outcome` (`ready`, `no_producer`, `deferred`, `bound_exceeded`) |
+| runtime readiness fence | `eshu_dp_service_catalog_runtime_readiness_total` | `domain`, `outcome` (`ready`, `no_producer`, `deferred`, `bound_exceeded`) |
 
 The fence also logs, through the reducer's structured readiness logger
 (`Logger`, wired from `DefaultHandlers.CrossScopeReadinessLogger`), each
@@ -132,7 +132,7 @@ while some producer row holds a lease), and the catalog intent's
 `elapsed_since_cycle_start` (context only; it does not decide). It never logs
 `attempt_count`, which the non-counting class freezes.
 
-Since #8169 the fence also waits on pending `repo_dependency` RUNS_ON intents
+Since the fence also waits on pending `repo_dependency` RUNS_ON intents
 (`RuntimeProducerState.RunsOnIntentsPending`), the second writer of the
 runtime surface. Its bound counts from the newest pending intent's
 `created_at`; a repository with both kinds in flight counts from the later
@@ -141,7 +141,7 @@ anchor. The defer and bound lines add `runs_on_intents_pending` and
 is repaired by the `workload_materialization` ACK, which reopens the
 succeeded catalog rows whose decisions name its repository and flags any
 claimed or running row at the active generation; see
-the design note (#8169).
+the design note.
 
 The bound is per in-flight repository. Each repository's elapsed time runs
 from its newest in-flight producer row's last-workable time:
@@ -156,7 +156,7 @@ wait). A producer row that is polling a non-counting readiness class, such as
 its own corpus fence (`workload_materialization_resolution_not_ready`), or
 whose worker heartbeats, refreshes its anchor and never counts as exceeded.
 
-`bound_exceeded` fires only when every in-flight producer row of every correlated repo has had no claim, no heartbeat, no scheduled visibility, and no cycle start for 30 min (starved pending/retrying row, or a dead worker's lease expired 30 min ago). A heartbeating producer never ages out; a handler that heartbeats forever without finishing holds the catalog, which is the reducer lease policy's gap, tracked in #8211.
+`bound_exceeded` fires only when every in-flight producer row of every correlated repo has had no claim, no heartbeat, no scheduled visibility, and no cycle start for 30 min (starved pending/retrying row, or a dead worker's lease expired 30 min ago). A heartbeating producer never ages out; a handler that heartbeats forever without finishing holds the catalog, which is the reducer lease policy's gap, tracked.
 The handler then commits what it reads, possibly an empty family. A reopened
 producer row starts a fresh 30 minutes, and a second owner that reclaims an
 expired lease defers the catalog again.
@@ -171,7 +171,7 @@ vulnerabilities) register no instrument of their own.
 
 ## Gotchas / invariants
 
-- **Runtime evidence is read only behind the runtime fence (#7816).**
+- **Runtime evidence is read only behind the runtime fence.**
   `prepareServiceMaterializations` runs the corpus fence, then
   `checkServiceRuntimeReadiness`, then `attachServiceRuntimeEvidence`, all
   before any write. Never move the runtime read back after a write or ahead
@@ -187,7 +187,7 @@ vulnerabilities) register no instrument of their own.
   evidence source `resolver/cross-repo`, queued on
   `shared_projection_intents`) is classified but not fenced: a catalog read
   while that intent is still pending can miss a platform row. Repairing a
-  generation committed on partial input is #8169.
+  generation committed on partial input is.
 
 - **Do not import the reducer root from here.** If this package needs a
   symbol the root defines, hoist it to a shared-core tier
@@ -199,7 +199,7 @@ vulnerabilities) register no instrument of their own.
   `Handle` runs the fused `GetResolvedRelationshipsForReposWithCorpusFence`
   read before any write; an incomplete verdict returns the
   `service_catalog_correlation_resolution_not_ready` deferral with nothing
-  written (#7258). The unfenced by-repos read omits a retired-or-pending
+  written. The unfenced by-repos read omits a retired-or-pending
   scope's rows, and a service generation built from it supersedes the prior
   one with spurious removed evidence that no producer reopens. Never wire an
   unfenced loader or move the read after a write.

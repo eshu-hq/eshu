@@ -3,7 +3,7 @@
 Turns parser-emitted type-hierarchy metadata into durable shared-projection
 intents for the `INHERITS`, `IMPLEMENTS`, `OVERRIDES` and `ALIASES` edges.
 
-This package moved out of the flat `internal/reducer` root under issue #6061. It
+This package moved out of the flat `internal/reducer` root. It
 is a domain family: it owns one handler and the pipeline behind it, and nothing
 else in the reducer depends on its internals.
 
@@ -42,8 +42,7 @@ parent's label, so implementing something that is not an `Interface` or
 `BuildSharedIntentRows` then emits **two** kinds of intent. Each repository gets
 exactly one whole-scope refresh intent that owns the domain's single retract, and
 each edge gets a write-only per-edge intent under a file-scoped partition key,
-marked `retract_via_refresh` so the worker fences the write behind that refresh
-(#2867/#2898). The per-edge key hashes the repo, the child path **and** the edge
+marked `retract_via_refresh` so the worker fences the write behind that refresh. The per-edge key hashes the repo, the child path **and** the edge
 identity, not the file alone: the partitioned runner deduplicates by
 `(acceptance key, partition key)`, so two edges sharing one key would collapse and
 one would be silently dropped.
@@ -90,7 +89,7 @@ What the family adds is diagnostic detail on the result and in the logs.
 `content_entity_facts` and `entities_with_declared_parent`. Those counts are
 what separates an upstream ordering stall from genuinely empty work when the
 rc-12 (`INHERITS`) gate goes intermittently red on loaded CI and does not
-reproduce locally (#3873): a low `content_entity_facts` points at a partial
+reproduce locally: a low `content_entity_facts` points at a partial
 upstream fact set, while `entities_with_declared_parent > 0` paired with
 `edge_count = 0` points at declared parents that resolved to no in-corpus
 entity.
@@ -106,17 +105,17 @@ entity.
   reads file-scoped and is anchored on the child path, but the edge identity is
   in the hash on purpose. Dropping it silently loses every edge but one per
   file.
-- **`WholeScopePartitionKey` must equal what the #2898 fence reconstructs.** It
+- **`WholeScopePartitionKey` must equal what the fence reconstructs.** It
   delegates to `sharedintent.RepoWideRetractRefreshPartitionKey` instead of
   minting an inheritance-only key: a key the fence cannot rebuild makes it miss
   the refresh and defer every cross-partition edge forever.
 - **`inheritanceEntityPathKey` is `relative_path`, and there is no `path`
   fallback.** A `content_entity` fact carries no top-level `path` key in any
   shape this repo emits, so reading `path` blanked the partition-key anchor and
-  the `child_path` provenance field on every edge in production (#5996). A
+  the `child_path` provenance field on every edge in production. A
   fallback here would be dead code masking a real ordering bug.
 - **Go's structural `implements` is deliberately out of scope.** Only explicit
-  keyword relationships produce an `IMPLEMENTS` edge (gap analysis #2228).
+  keyword relationships produce an `IMPLEMENTS` edge (gap analysis).
 
 ## Related docs
 

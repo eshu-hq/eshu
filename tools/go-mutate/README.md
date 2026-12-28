@@ -6,7 +6,7 @@ sites on diff-changed lines, writes each mutant to a temp file, and runs
 the owning package's tests with `go test -overlay` so the mutant is
 what compiles while the tree itself is never written.
 
-Owner: Eshu platform (issue eshu-hq/eshu#12386). Standalone module
+Owner: Eshu platform. Standalone module
 `github.com/eshu-hq/eshu/tools/go-mutate` (stdlib only, no dependencies).
 
 ## Contract

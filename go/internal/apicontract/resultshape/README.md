@@ -15,7 +15,7 @@ This package owns the value, `Parse`, and `OrDual`. The eshu-mcp satellite
 renders results in the chosen shape; core consumers (`internal/cli/mcpsetup`,
 `cmd/golden-corpus-gate`) only name the shape when configuring or probing
 that satellite. This package moved from `internal/mcp/result/shape` when the
-in-tree MCP transport retired to the satellite (#13258).
+in-tree MCP transport retired to the satellite.
 
 ## Exported surface
 

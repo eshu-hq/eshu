@@ -1,7 +1,7 @@
 # storage/postgres/facts/carry
 
-Postgres reader and in-transaction check for AWS transient carry-forward
-(eshu-hq/eshu#12471). The decision itself lives in
+Postgres reader and in-transaction check for AWS transient carry-forward.
+The decision itself lives in
 `collector/extensionhost/awscarry`; this package only reads and verifies.
 
 ## Reader
@@ -10,7 +10,7 @@ Postgres reader and in-transaction check for AWS transient carry-forward
 `readCarrySourceFixedServiceQuery` when an active sole-loader fixed-service
 slice such as Trusted Advisor is present) once per AWS claim that has
 a transiently failed service, and once for a claim with a cut Inspector2 posture
-read (eshu-hq/eshu#12540), with the posture kind as its only selector. A claim
+read, with the posture kind as its only selector. A claim
 with both runs it twice:
 
 1. `source` picks the scope's newest `pending` or `active` generation other
@@ -19,7 +19,7 @@ with both runs it twice:
    service field (`service_kind`, `source_service`), while `fixed_selectors`
    (present only in `readCarrySourceFixedServiceQuery`) pairs each active
    sole-loader fixed-service kind (`cloud_trusted_advisor_check`,
-   `cloud_trusted_advisor_resource`, #12482) with its fixed service name
+   `cloud_trusted_advisor_resource`) with its fixed service name
    (`trustedadvisor`). Fixed-service selectors with no matching sole-loader
    slice are omitted before querying so ordinary carries use
    `readCarrySourceQuery` and never index-scan them.
@@ -93,7 +93,7 @@ The error is retryable. The committer rolls back the generation row and all
 of its facts, and `ClaimedService` retries the claim, which re-plans against
 the new predecessor.
 
-Lock order (see the #7389 comment in `projector_queue_ack.go`): the commit
+Lock order (see the comment in `projector_queue_ack.go`): the commit
 already holds the `ingestion_scopes` row when it takes the share lock on one
 `scope_generations` row. The table lists every other path that locks
 generation rows.
@@ -125,6 +125,6 @@ own rows are absent. The query filters `fact_records` on
 `(scope_id, generation_id, fact_kind = ANY($3::text[]))` via
 `fact_records_scope_generation_idx` to count the failed non-carried rows and
 `aws_warning` rows in the prior generation (and in the other sized side when a
-pending candidate and an active generation are both sized, preserving the #8750
+pending candidate and an active generation are both sized, preserving the
 F1 invariant), then delegates the verdict to
 `backfill.DecideNonCarriedLoaderFailure`. Any query error fails closed.

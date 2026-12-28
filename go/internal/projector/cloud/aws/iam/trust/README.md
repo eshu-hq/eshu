@@ -5,7 +5,7 @@
 This package recognizes AWS `aws_iam_permission` trust statements for one
 scope generation and builds the reducer intent that asks the reducer to
 project those statements into canonical `CAN_ASSUME` edges between committed
-IAM `CloudResource` nodes (issue #1134, PR 2 of the trust-graph design).
+IAM `CloudResource` nodes (issue, PR 2 of the trust-graph design).
 
 ## Ownership boundary
 
@@ -44,7 +44,7 @@ fact-kind-labeled wrapping is behavior-identical for that check. This mirrors
 `ec2`'s `decodeEC2InstancePosture` and `go/internal/reducer`'s own
 independent `decodeAWSIAMPermission` copy: the repo keeps decode wrappers per
 package rather than shared. The file keeps the `factschema_decode_*.go` name
-so `scripts/verify-payload-usage-manifest.sh` (issue #4573), which globs
+so `scripts/verify-payload-usage-manifest.sh`, which globs
 `factschema_decode*.go` under `go/internal/projector` and AST-scans each
 function for a `factschema.FactKindXxx` reference, still discovers it as a
 decode seam at its new path.
@@ -88,4 +88,4 @@ selected by the changed paths.
 
 - [Projector architecture](../../../../README.md)
 - [Intent contract](../../../../intent/README.md)
-- IAM CAN_ASSUME trust graph design (#1134)
+- IAM CAN_ASSUME trust graph design

@@ -1,6 +1,6 @@
 # internal/storage/postgres/workitem/readmodel
 
-Writer for `work_items_current` (migration 501, #12262): one row per Jira
+Writer for `work_items_current` (migration 501): one row per Jira
 issue, with labels, components, fix versions, sprint, epic, issue links, and
 the issue's external links aggregated from the same generation.
 
@@ -11,7 +11,7 @@ the issue's external links aggregated from the same generation.
 - `Store.Upsert(ctx, Write)` runs one transaction through `fenced.ScopeTx`:
   advisory lock on `(work_items_current, scope)`, superseded-generation skip,
   batched fenced upserts, then fenced tombstone deletes.
-- Fence: the #12769 generation-aware rule (see
+- Fence: the generation-aware rule (see
   [`fenced`](../../fenced/README.md)). Each item binds its own fact's
   generation; an empty generation means the write's.
 - Never prunes: the Jira collector is incremental, so an absent issue is
@@ -63,7 +63,7 @@ one-way `URLFingerprint` of the sanitized URL.
   delete use the primary key over 20000 rows in 40 scopes, and that each of the
   ten secondary indexes can serve its filter shape. Those cases disable
   sequential scans, so they prove usability, not planner preference; reader
-  plan proofs land with the readers (#12264).
+  plan proofs land with the readers.
 
 The store emits no telemetry. The reducer
 `work_item_read_model` projector records
