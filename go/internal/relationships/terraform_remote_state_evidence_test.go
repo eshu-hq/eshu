@@ -231,3 +231,47 @@ func TestDiscoverEvidenceEmitsNoStaticRemoteState(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveTerraformRemoteStateEvidenceDisambiguatesByEnvironmentAndFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	qaOwner := stateKeyOwner("repo-net-qa", "acme-qa-terraform-state", true)
+	qaOwner.Environment = "qa"
+	prodOwner := stateKeyOwner("repo-net-prod", "acme-prod-terraform-state", true)
+	prodOwner.Environment = "prod"
+
+	qaReads := ExtractTerraformRemoteStateReads("repo-app-qa", "git:qa", "gen-qa", "envs/qa/data.tf",
+		remoteStateDataSources("terraform_remote_state", interpolatedLocator(stackAKey)))
+	if len(qaReads) != 1 || qaReads[0].Request.ReaderEnvironment != "qa" {
+		t.Fatalf("qaReads = %#v, want ReaderEnvironment=qa", qaReads)
+	}
+	qaRes := ResolveTerraformRemoteStateEvidence(TerraformRemoteStateIndex{
+		Reads:  qaReads,
+		Owners: map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{stackAStateKey: {qaOwner, prodOwner}},
+	}, nil)
+	if len(qaRes.Evidence) != 1 || qaRes.Evidence[0].TargetRepoID != "repo-net-qa" {
+		t.Fatalf("qa resolution = %+v, want link to repo-net-qa", qaRes)
+	}
+
+	// Negative: staging reader against qa + prod owners must fail closed as ambiguous.
+	stagingReads := ExtractTerraformRemoteStateReads("repo-app-staging", "git:stg", "gen-stg", "envs/staging/data.tf",
+		remoteStateDataSources("terraform_remote_state", interpolatedLocator(stackAKey)))
+	stagingRes := ResolveTerraformRemoteStateEvidence(TerraformRemoteStateIndex{
+		Reads:  stagingReads,
+		Owners: map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{stackAStateKey: {qaOwner, prodOwner}},
+	}, nil)
+	if len(stagingRes.Evidence) != 0 || stagingRes.Forward.Ambiguous != 1 {
+		t.Fatalf("staging resolution = %+v, want 0 evidence and Ambiguous=1", stagingRes)
+	}
+
+	// Negative: two qa owners remain genuinely ambiguous and fail closed.
+	qaOwnerDup := stateKeyOwner("repo-net-qa-2", "acme-qa-terraform-state", true)
+	qaOwnerDup.Environment = "qa"
+	ambigRes := ResolveTerraformRemoteStateEvidence(TerraformRemoteStateIndex{
+		Reads:  qaReads,
+		Owners: map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{stackAStateKey: {qaOwner, qaOwnerDup}},
+	}, nil)
+	if len(ambigRes.Evidence) != 0 || ambigRes.Forward.Ambiguous != 1 {
+		t.Fatalf("duplicate qa resolution = %+v, want 0 evidence and Ambiguous=1", ambigRes)
+	}
+}

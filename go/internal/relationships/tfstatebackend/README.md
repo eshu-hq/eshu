@@ -50,8 +50,12 @@ flowchart LR
   consumer's own repo, take owners whose literal bucket and key equal the
   request's first (`StateKeyModeExactLocator`), else owners of the same
   `(backend_kind, key)` where either bucket is not a literal
-  (`StateKeyModeUniqueKeyFallback`). Two literal buckets that disagree never
-  match; 2+ repos return `*AmbiguousBackendOwnerError`.
+  (`StateKeyModeUniqueKeyFallback`), using optional reader bucket, account,
+  and environment context (`ReaderBucket`, `ReaderAccount`,
+  `ReaderEnvironment`) to disambiguate shared keys across environments when
+  all excluded competitors are provably distinct. Two literal buckets that
+  disagree never match; 2+ indistinguishable repos return
+  `*AmbiguousBackendOwnerError`.
 - `Resolver.ResolveStateKeyOwners(ctx, reqs)` (`state_key.go`) — batches
   the requests into one `StateKeyBackendQuery.ListTerraformBackendsByStateKeys`
   read and applies `MatchStateKeyOwners`. A query port without that optional

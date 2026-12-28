@@ -27,3 +27,52 @@ func TestBuildReadsRemoteStateRowsCarriesResolutionMode(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildReadsRemoteStateRowsNormalizesExactModePreservesIndexedAndFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	rows, ambiguous, unresolved := buildReadsRemoteStateRows([]RemoteStateReadEvidence{
+		{
+			StateScopeID:     "state_snapshot:s3:qa-app",
+			Lineage:          "lin-qa",
+			Address:          `data.terraform_remote_state.stack_a["qa"]`,
+			TargetBackendUID: "tb-qa-net",
+			BackendKind:      "s3",
+			LocatorHash:      "h-qa",
+			ResolutionMode:   "exact_locator",
+		},
+		{
+			StateScopeID:     "state_snapshot:s3:qa-app",
+			Lineage:          "lin-qa",
+			Address:          "data.terraform_remote_state.stack_a[0]",
+			TargetBackendUID: "tb-qa-net",
+			BackendKind:      "s3",
+			LocatorHash:      "h-qa",
+			ResolutionMode:   "unique_key_fallback",
+		},
+		{
+			StateScopeID: "state_snapshot:s3:staging-app",
+			Lineage:      "lin-staging",
+			Address:      "data.terraform_remote_state.stack_a",
+			Ambiguous:    true,
+		},
+		{
+			StateScopeID: "state_snapshot:s3:dev-app",
+			Lineage:      "lin-dev",
+			Address:      "data.terraform_remote_state.stack_a",
+			BackendKind:  "s3",
+		},
+	})
+	if len(rows) != 2 || ambiguous != 1 || unresolved != 1 {
+		t.Fatalf("rows=%d ambiguous=%d unresolved=%d, want 2/1/1", len(rows), ambiguous, unresolved)
+	}
+	if rows[0]["source_uid"] == rows[1]["source_uid"] {
+		t.Fatalf("indexed remote state reads collided on source_uid %q", rows[0]["source_uid"])
+	}
+	if got := rows[0]["resolution_mode"]; got != "backend_config_exact" {
+		t.Fatalf("rows[0].resolution_mode = %#v, want backend_config_exact", got)
+	}
+	if got := rows[1]["resolution_mode"]; got != "unique_key_fallback" {
+		t.Fatalf("rows[1].resolution_mode = %#v, want unique_key_fallback", got)
+	}
+}

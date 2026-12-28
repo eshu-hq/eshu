@@ -31,6 +31,33 @@ func newBackendResolutionContext(contextValue BackendConfigContext, backendPath 
 	}
 }
 
+func (r backendResolutionContext) withVariableOverlay(overrides map[string]string) backendResolutionContext {
+	if len(overrides) == 0 {
+		return r
+	}
+	vars := make(map[string]string, len(r.variables)+len(overrides))
+	for k, v := range r.variables {
+		vars[k] = v
+	}
+	ambigVars := make(map[string]struct{}, len(r.ambiguousVariables))
+	for k := range r.ambiguousVariables {
+		ambigVars[k] = struct{}{}
+	}
+	for k, v := range overrides {
+		if !isExactBackendConfigValue(v) {
+			continue
+		}
+		vars[k] = v
+		delete(ambigVars, k)
+	}
+	return backendResolutionContext{
+		variables:          vars,
+		ambiguousVariables: ambigVars,
+		locals:             r.locals,
+		ambiguousLocals:    r.ambiguousLocals,
+	}
+}
+
 func collectBackendNamedValues(
 	rows []map[string]any,
 	valueKey string,

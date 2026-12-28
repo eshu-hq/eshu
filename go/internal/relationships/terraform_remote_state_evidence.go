@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // TerraformRemoteStateResolutionStats tallies the outcome of every
@@ -87,6 +88,16 @@ func ExtractTerraformRemoteStateReads(
 			continue
 		}
 		bucket, bucketOK := literalLocatorValue(locator, "bucket")
+		var cfgVars map[string]string
+		if cfg, ok := row["remote_state_config"].(map[string]any); ok && len(cfg) > 0 {
+			cfgVars = make(map[string]string, len(cfg))
+			for _, keyName := range []string{"aws_account_id", "account_id", "role_arn", "environment", "env", "workspace", "profile", "aws_profile"} {
+				if val := strings.TrimSpace(remoteStateField(cfg, keyName)); val != "" {
+					cfgVars[keyName] = val
+				}
+			}
+		}
+		readerAcct, readerEnv := coretfstate.ExtractScopeContext(bucket, "", filePath, cfgVars)
 		reads = append(reads, TerraformRemoteStateRead{
 			ReaderRepoID:       readerRepoID,
 			ReaderScopeID:      strings.TrimSpace(readerScopeID),
@@ -94,10 +105,12 @@ func ExtractTerraformRemoteStateReads(
 			FilePath:           filePath,
 			DataName:           remoteStateField(row, "data_name"),
 			Request: tfstatebackend.StateKeyRequest{
-				Key:            tfstatebackend.BackendStateKey{BackendKind: kind, StateKey: key},
-				Bucket:         bucket,
-				BucketExact:    bucketOK,
-				ConsumerRepoID: readerRepoID,
+				Key:               tfstatebackend.BackendStateKey{BackendKind: kind, StateKey: key},
+				Bucket:            bucket,
+				BucketExact:       bucketOK,
+				ConsumerRepoID:    readerRepoID,
+				ReaderAccount:     readerAcct,
+				ReaderEnvironment: readerEnv,
 			},
 		})
 	}

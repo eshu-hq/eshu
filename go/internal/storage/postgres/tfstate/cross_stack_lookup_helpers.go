@@ -259,7 +259,7 @@ func (s CrossStackStore) resolveBackendsAndModules(
 		return nil
 	}
 	keysSet := make(map[tfstatebackend.BackendLocatorKey]struct{})
-	scopeKeys := make(map[string]tfstatebackend.BackendLocatorKey, len(scopeList))
+	scopeKeys := make(map[string]tfstatebackend.BackendLocatorKey, len(scopeList)+len(evidence.RemoteStateReads))
 	for _, sc := range scopeList {
 		if k, ok := parseStateSnapshotScopeLocator(sc); ok {
 			keysSet[k] = struct{}{}
@@ -267,6 +267,14 @@ func (s CrossStackStore) resolveBackendsAndModules(
 		}
 	}
 	for _, rr := range evidence.RemoteStateReads {
+		if sc := strings.TrimSpace(rr.StateScopeID); sc != "" {
+			if _, exists := scopeKeys[sc]; !exists {
+				if k, ok := parseStateSnapshotScopeLocator(sc); ok {
+					keysSet[k] = struct{}{}
+					scopeKeys[sc] = k
+				}
+			}
+		}
 		if rr.BackendKind != "" && rr.LocatorHash != "" {
 			keysSet[tfstatebackend.BackendLocatorKey{
 				BackendKind: rr.BackendKind,
@@ -290,7 +298,11 @@ func (s CrossStackStore) resolveBackendsAndModules(
 		return err
 	}
 
-	for sc, key := range scopeKeys {
+	for _, sc := range scopeList {
+		key, ok := scopeKeys[sc]
+		if !ok {
+			continue
+		}
 		res, ok := resolutions[key]
 		if !ok || res.Err != nil {
 			continue

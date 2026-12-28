@@ -7,11 +7,13 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
+	pgarray "github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
 func fixtureCrossStackStatePayloadMap(fields map[string]any) []byte {
@@ -299,5 +301,116 @@ func TestPostgresCrossStackLookupAmbiguousBackendAndRedactedTags(t *testing.T) {
 	}
 	if len(evidence.RemoteStateReads) != 1 || !evidence.RemoteStateReads[0].Ambiguous || evidence.RemoteStateReads[0].TargetBackendUID != "" || evidence.RemoteStateReads[0].LocatorHash != netHash {
 		t.Fatalf("RemoteStateReads = %+v, want Ambiguous=true, empty TargetBackendUID, locatorHash=%s", evidence.RemoteStateReads, netHash)
+	}
+}
+
+func TestPostgresCrossStackLookupLoadsRemoteStateWithoutPriorTouchedScopes(t *testing.T) {
+	t.Parallel()
+
+	appHash := expectedLocatorHash("tfstate-org", "app/terraform.tfstate")
+	netHash := expectedLocatorHash("tfstate-org", "network/terraform.tfstate")
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			// 1. Active state_snapshot remote state rows (loaded even with empty touchedScopes!)
+			{rows: [][]any{{
+				"f-remote-1",
+				"state_snapshot:s3:" + appHash,
+				"gen-state-app",
+				"lin-app",
+				fixtureCrossStackStatePayloadMap(map[string]any{
+					"mode":    "data",
+					"type":    "terraform_remote_state",
+					"name":    "network",
+					"address": "data.terraform_remote_state.network",
+					"attributes": map[string]any{
+						"backend": "s3",
+						"config": map[string]any{
+							"bucket": "tfstate-org",
+							"key":    "network/terraform.tfstate",
+						},
+					},
+				}),
+			}}},
+			// 2. Batch backend resolution for app state scope + network remote_state target
+			{rows: [][]any{
+				{
+					"repo-app",
+					"repository:repo-app",
+					"gen-repo-app",
+					time.Date(2026, time.December, 1, 10, 0, 0, 0, time.UTC),
+					"/repos/repo-app",
+					[]byte(`[{"backend_kind":"s3","bucket":"tfstate-org","bucket_is_literal":true,"key":"app/terraform.tfstate","key_is_literal":true,"region":"us-east-1","region_is_literal":true,"path":"/repos/repo-app/main.tf","line_number":2,"uid":"tb-app-uid"}]`),
+				},
+				{
+					"repo-net",
+					"repository:repo-net",
+					"gen-repo-net",
+					time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC),
+					"/repos/repo-net",
+					[]byte(`[{"backend_kind":"s3","bucket":"tfstate-org","bucket_is_literal":true,"key":"network/terraform.tfstate","key_is_literal":true,"region":"us-east-1","region_is_literal":true,"path":"/repos/repo-net/backend.tf","line_number":5,"uid":"tb-net-uid"}]`),
+				},
+			}},
+		},
+	}
+
+	store := NewCrossStackStore(db)
+	evidence, err := store.LoadCrossStackEvidence(context.Background(), tfstatecloud.CrossStackQuery{})
+	if err != nil {
+		t.Fatalf("LoadCrossStackEvidence(empty query) error = %v", err)
+	}
+	if len(evidence.RemoteStateReads) != 1 {
+		t.Fatalf("RemoteStateReads = %+v, want 1 loaded without prior touchedScopes", evidence.RemoteStateReads)
+	}
+	if got := evidence.RemoteStateReads[0]; got.TargetBackendUID != "tb-net-uid" || got.LocatorHash != netHash {
+		t.Fatalf("RemoteStateReads[0] = %+v, want TargetBackendUID=tb-net-uid LocatorHash=%s", got, netHash)
+	}
+	if len(db.queries) == 0 {
+		t.Fatal("expected remote state query to execute")
+	}
+	if gotScopes, ok := db.queries[0].args[0].(pgarray.StringArray); !ok || len(gotScopes) != 0 {
+		t.Fatalf("remote state query $1 = %#v, want empty StringArray to scan all active state_snapshot scopes", db.queries[0].args[0])
+	}
+}
+
+func TestCrossStackRemoteStateAndVarInputSQLShapes(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"COALESCE(array_length($1::text[], 1), 0) = 0 OR scope.scope_id = ANY($1::text[])",
+		"scope.scope_kind = 'state_snapshot'",
+		"scope.active_generation_id IS NOT NULL",
+		"(fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)",
+		"page_matches AS MATERIALIZED",
+		"LIMIT $2",
+	} {
+		if !strings.Contains(crossStackRemoteStateSQL, want) {
+			t.Fatalf("crossStackRemoteStateSQL missing %q:\n%s", want, crossStackRemoteStateSQL)
+		}
+	}
+
+	for _, want := range []string{
+		"FROM unnest($1::text[], $2::text[]) AS target(scope_id, generation_id)",
+		"fact.scope_id = target.scope_id",
+		"fact.generation_id = target.generation_id",
+		"fact.fact_kind = 'file'",
+		"fact.source_system = 'git'",
+		"fact.is_tombstone = FALSE",
+		"(fact.domain_family = 'code' OR fact.domain_family IS NULL)",
+		"%.tfvars",
+		"%.tfvars.json",
+		"terragrunt_inputs",
+	} {
+		if !strings.Contains(listBackendVarInputFilesForGenerationsQuery, want) {
+			t.Fatalf("listBackendVarInputFilesForGenerationsQuery missing %q:\n%s", want, listBackendVarInputFilesForGenerationsQuery)
+		}
+	}
+
+	for _, want := range []string{
+		"WHERE scope.scope_id = ANY($1::text[])",
+		"AND scope.scope_kind = 'state_snapshot'",
+	} {
+		if !strings.Contains(listStateSnapshotScopeContextSQL, want) {
+			t.Fatalf("listStateSnapshotScopeContextSQL missing %q:\n%s", want, listStateSnapshotScopeContextSQL)
+		}
 	}
 }

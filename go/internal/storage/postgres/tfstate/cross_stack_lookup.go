@@ -174,25 +174,23 @@ func (s CrossStackStore) LoadCrossStackEvidence(
 	}
 
 	scopeList := sortedMapKeys(touchedScopes)
-	if len(scopeList) > 0 {
-		remoteRows, remoteTruncated, err := s.queryPaginatedStateRowsWithTruncated(
-			ctx,
-			"tfstate_cross_stack_remote_state",
-			crossStackRemoteStateSQL,
-			limit,
-			maxRows,
-			func(pageLimit int, cursorScope, cursorFact string) []any {
-				return []any{array.StringArray(scopeList), pageLimit, cursorScope, cursorFact}
-			},
-		)
-		if err != nil {
-			return tfstatecloud.CrossStackEvidence{}, fmt.Errorf("load cross-stack terraform_remote_state rows: %w", err)
-		}
-		if remoteTruncated {
-			evidence.Truncated = true
-		}
-		evidence.RemoteStateReads = parseRemoteStateReads(remoteRows)
+	remoteRows, remoteTruncated, err := s.queryPaginatedStateRowsWithTruncated(
+		ctx,
+		"tfstate_cross_stack_remote_state",
+		crossStackRemoteStateSQL,
+		limit,
+		maxRows,
+		func(pageLimit int, cursorScope, cursorFact string) []any {
+			return []any{array.StringArray(nil), pageLimit, cursorScope, cursorFact}
+		},
+	)
+	if err != nil {
+		return tfstatecloud.CrossStackEvidence{}, fmt.Errorf("load cross-stack terraform_remote_state rows: %w", err)
 	}
+	if remoteTruncated {
+		evidence.Truncated = true
+	}
+	evidence.RemoteStateReads = parseRemoteStateReads(remoteRows)
 
 	if err := s.resolveBackendsAndModules(ctx, scopeList, &evidence); err != nil {
 		return tfstatecloud.CrossStackEvidence{}, err

@@ -36,8 +36,11 @@ flowchart LR
   the version-agnostic scope hash. They are different formulas on purpose;
   see the alignment contract below.
 - `EvaluateBackendConfig` and `EvaluateBackendStateKeys` - resolve parsed
-  backend blocks to exact candidates, reporting
-  `BackendExpressionWarning` values for expressions that cannot resolve.
+  backend blocks to exact candidates (evaluating variable defaults, locals,
+  scoped `*.tfvars`/`*.tfvars.json` files, and Terragrunt inputs), reporting
+  `BackendExpressionWarning` values for expressions that cannot resolve, plus
+  `ExtractScopeContext`, `CanonicalEnvironment`, and `ParseS3BucketFromLocator`
+  for normalized account, environment, and bucket context extraction.
 - `DiscoveryConfig`, `DiscoverySeed`, `DiscoveryBackendFilter`,
   `LocalStateCandidateRef`, and `ParseDiscoveryConfig` - the typed
   discovery configuration parsed from collector-instance JSON.
