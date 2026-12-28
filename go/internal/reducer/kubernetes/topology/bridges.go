@@ -30,6 +30,9 @@ type CrossScopeLookup interface {
 	// normalized name is in names or whose normalized alias target is in
 	// aliasTargets.
 	LookupDNSRecords(ctx context.Context, names, aliasTargets, recordTypes []string) ([]k8sstore.DNSRecordCandidate, error)
+	// LookupGitOpsApplications returns active kubernetes_live.gitops_application
+	// facts across active Kubernetes scopes whose name equals one of names.
+	LookupGitOpsApplications(ctx context.Context, names []string) ([]facts.Envelope, error)
 	// ListActiveRepositoryFacts returns every active repository fact.
 	ListActiveRepositoryFacts(ctx context.Context) ([]facts.Envelope, error)
 	// LookupWorkloadInstances returns the WorkloadInstances reachable from
@@ -230,12 +233,13 @@ func rowStrings(row map[string]any, key string) []string {
 	return nil
 }
 
-// CloudLookup reads active AWS resources and DNS records;
+// CloudLookup reads active AWS resources, DNS records, and GitOps applications;
 // *storage/postgres/kubernetes.CrossScopeStore implements it.
 type CloudLookup interface {
 	LookupAWSResources(ctx context.Context, keys, resourceTypes []string) ([]facts.Envelope, error)
 	LookupAWSLoadBalancers(ctx context.Context, hosts []string) ([]facts.Envelope, error)
 	LookupDNSRecords(ctx context.Context, names, aliasTargets, recordTypes []string) ([]k8sstore.DNSRecordCandidate, error)
+	LookupGitOpsApplications(ctx context.Context, names []string) ([]facts.Envelope, error)
 }
 
 // RepositoryLister lists active repository facts; the reducer Postgres

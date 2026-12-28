@@ -212,15 +212,26 @@ func (s IngestionStore) RecordKubernetesCorrelationReopenEpoch(
 }
 
 // probeKubernetesTopologyReopenEpochQuery is the bridge-target epoch the
-// kubernetes_topology_materialization reopen gate compares (#12231). Its
-// tokens are the producers whose committed output the live-topology bridges
+// kubernetes_topology_materialization reopen gate compares (#12231, #13458).
+// Its tokens are the producers whose committed output the live-topology bridges
 // join against: succeeded reducer work items for the AWS resource, EC2
 // instance node, DNS record, and workload materialization domains on the
-// scope's ACTIVE generation (token domain:scope_id:generation_id), plus every
-// active git scope generation (token repository:scope_id:generation_id),
-// because the projector commits Repository nodes before that generation
-// activates. A bridge target landing or changing generation adds or swaps a
-// token.
+// scope's ACTIVE generation (token domain:scope_id:generation_id), committed
+// kubernetes_topology_materialization work items on active generations (so a
+// hub cluster committing a new generation of KubernetesGitOpsApplication nodes
+// reopens spoke scopes), plus every active git scope generation (token
+// repository:scope_id:generation_id), because the projector commits Repository
+// nodes before that generation activates. A bridge target landing or changing
+// generation adds or swaps a token.
+//
+// The kubernetes_topology_materialization arm admits a row when either
+// w.status = 'succeeded' OR a row already exists in
+// container_identity_reopen_epochs for w.work_item_id. Filtering solely on
+// w.status = 'succeeded' would drop a reopened spoke's own token while its
+// same-generation reopen is pending/running, causing it to record an epoch
+// missing itself and loop forever; keying on the recorded epoch row keeps the
+// token stable across same-generation reopens once a generation has committed
+// its first topology run.
 //
 // workload_materialization also carries its run marker: the claim stamp
 // last_attempt_at, rendered as integer microseconds since the epoch so the
@@ -261,6 +272,27 @@ FROM (
       AND w.stage = 'reducer'
       AND w.status = 'succeeded'
       AND w.domain IN ('aws_resource_materialization', 'ec2_instance_node_materialization', 'dns_record_materialization', 'workload_materialization')
+    UNION ALL
+    SELECT DISTINCT 'kubernetes_topology_materialization:' || w.scope_id || ':' || w.generation_id AS token
+    FROM ingestion_scopes AS s
+    JOIN scope_generations AS g
+      ON g.scope_id = s.scope_id
+     AND g.generation_id = s.active_generation_id
+     AND g.status = 'active'
+    JOIN fact_work_items AS w
+      ON w.scope_id = s.scope_id
+     AND w.generation_id = s.active_generation_id
+    WHERE s.status = 'active'
+      AND w.stage = 'reducer'
+      AND w.domain = 'kubernetes_topology_materialization'
+      AND (
+          w.status = 'succeeded'
+          OR EXISTS (
+              SELECT 1
+              FROM container_identity_reopen_epochs AS e
+              WHERE e.work_item_id = w.work_item_id
+          )
+      )
     UNION ALL
     SELECT 'repository:' || s.scope_id || ':' || s.active_generation_id AS token
     FROM ingestion_scopes AS s

@@ -94,7 +94,17 @@ func TestBuildDuplicateFactsResolveByObservationNotLoadOrder(t *testing.T) {
 			}))
 			return []facts.Envelope{tracked, older, newer}
 		},
-		check: func(t *testing.T, s Snapshot) { requireNoEdge(t, s, "SYNCS_RESOURCE app->deploy") },
+		check: func(t *testing.T, s Snapshot) {
+			if len(s.Bridge.ArgoApps) != 0 {
+				t.Fatalf("Bridge.ArgoApps = %+v, want empty when newer observation is Flux", s.Bridge.ArgoApps)
+			}
+			got := resolve(t, &fakeLookup{}, s)
+			for _, row := range got.Rows {
+				if rowString(row, "relationship_type") == relSyncsResource {
+					t.Fatalf("unexpected SYNCS_RESOURCE bridge %v after app became Flux", row)
+				}
+			}
+		},
 	}, {
 		name: "pod template moved off a node",
 		envs: func() []facts.Envelope {

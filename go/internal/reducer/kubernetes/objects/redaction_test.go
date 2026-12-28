@@ -165,3 +165,79 @@ func TestRedactionCanaryNoUnlistedFieldIsStored(t *testing.T) {
 		})
 	}
 }
+
+func TestRedactionCanaryGitOpsMultiSourceDropsUnlistedKeysAndCredentials(t *testing.T) {
+	t.Parallel()
+	payload := map[string]any{
+		"object_id":              "app-multi",
+		"cluster_id":             "hub",
+		"namespace":              "argocd",
+		"name":                   "payments",
+		"group_version_resource": "argoproj.io/v1alpha1/applications",
+		"controller_kind":        "argocd",
+		"repo_url":               "https://user:SECRET_MAIN_PASS@github.com/acme/main.git?token=SECRET_MAIN_QUERY#SECRET_MAIN_FRAG",
+		"destination_server":     "https://user:SECRET_DEST_PASS@eks.spoke.example.com?token=SECRET_DEST_QUERY",
+		"destination_cluster_id": "spoke-1",
+		"source_repo_urls": []any{
+			"https://user:SECRET_LIST_PASS@github.com/acme/extra.git?token=SECRET_LIST_QUERY",
+			"github.com/acme/opaque?token=SECRET_OPAQUE_LIST",
+		},
+		"sources": []any{
+			map[string]any{
+				"repo_url":        "https://user:SECRET_SRC_PASS@github.com/acme/charts.git?token=SECRET_SRC_QUERY",
+				"path":            "charts/payments",
+				"chart":           "payments",
+				"target_revision": "2.0.0",
+				"ref":             "values",
+				"helm":            map[string]any{"values": "SECRET_HELM_VALUES"},
+				"plugin":          "SECRET_PLUGIN_ENV",
+				"credentials":     "SECRET_UNLISTED_CRED",
+			},
+			map[string]any{
+				"repo_url": "github.com/acme/bad-src?token=SECRET_BAD_SRC",
+				"extra":    "SECRET_EXTRA_KEY",
+			},
+		},
+	}
+	result, w := project(t, Request{ClusterID: "hub", Envelopes: []facts.Envelope{
+		envelope(t, cloud.KubernetesGitOpsApplicationFactKind, "f-app-multi", payload),
+	}})
+	if len(result.Quarantined) != 0 || len(w.writes) != 1 || len(w.writes[0].Objects) != 1 {
+		t.Fatalf("multi-source GitOps payload did not project one row: %+v", result)
+	}
+	stored, err := json.Marshal(w.writes[0].Objects[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(stored)
+	for _, forbidden := range []string{
+		"SECRET_MAIN_PASS", "SECRET_MAIN_QUERY", "SECRET_MAIN_FRAG",
+		"SECRET_DEST_PASS", "SECRET_DEST_QUERY",
+		"SECRET_LIST_PASS", "SECRET_LIST_QUERY", "SECRET_OPAQUE_LIST",
+		"SECRET_SRC_PASS", "SECRET_SRC_QUERY", "SECRET_BAD_SRC",
+		"SECRET_HELM_VALUES", "SECRET_PLUGIN_ENV", "SECRET_UNLISTED_CRED", "SECRET_EXTRA_KEY",
+		`"helm"`, `"plugin"`, `"credentials"`, `"extra"`,
+	} {
+		if strings.Contains(text, forbidden) {
+			t.Errorf("forbidden canary %q leaked into stored GitOps row: %s", forbidden, text)
+		}
+	}
+	// Positive control: allowlisted multi-source & destination fields are stored.
+	summary := w.writes[0].Objects[0].MetadataSummary
+	if summary["destination_cluster_id"] != "spoke-1" {
+		t.Fatalf("destination_cluster_id = %v, want spoke-1", summary["destination_cluster_id"])
+	}
+	if summary["destination_server"] != "https://eks.spoke.example.com" {
+		t.Fatalf("destination_server = %v, want credential-stripped URL", summary["destination_server"])
+	}
+	for _, want := range []string{
+		"https://github.com/acme/charts.git",
+		"https://github.com/acme/extra.git",
+		"https://github.com/acme/main.git",
+		"charts/payments",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("positive control: expected %q in stored MetadataSummary: %s", want, text)
+		}
+	}
+}

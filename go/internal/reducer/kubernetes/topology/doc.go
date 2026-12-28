@@ -2,21 +2,26 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package topology materializes the kubernetes_topology_materialization
-// reducer domain (#12231). It projects one cluster generation's live
+// reducer domain (#12231, #13458). It projects one cluster generation's live
 // Kubernetes objects into canonical graph nodes (KubernetesService,
 // KubernetesIngress, KubernetesNode, KubernetesPVC, KubernetesSecret,
 // KubernetesExternalSecret, KubernetesGatewayRoute, and
 // KubernetesGitOpsApplication) and resolves the intra-cluster edges between
 // them and the existing KubernetesWorkload nodes: OWNS_WORKLOAD,
 // SELECTS_POD, ROUTES_TO_SERVICE, SCHEDULED_ON, MOUNTS_PVC, USES_SECRET_REF,
-// MATERIALIZES_SECRET, and SYNCS_RESOURCE (GitOpsApplication to workload).
+// and MATERIALIZES_SECRET.
 //
-// [ResolveBridges] adds the cross-domain bridges through [CrossScopeLookup]:
-// Node and PVC BACKED_BY an EC2, EBS, or EFS CloudResource; Ingress, Service,
-// and GatewayRoute EXPOSED_VIA a load-balancer CloudResource or DNSRecord;
-// ExternalSecret READS_REMOTE_SECRET a Secrets Manager or SSM CloudResource;
-// GitOpsApplication DEPLOYS_FROM a Repository; and KubernetesWorkload
-// BINDS_LIVE_WORKLOAD a WorkloadInstance. Each bridge fails closed: zero
+// [ResolveBridges] adds the cross-domain and cross-cluster bridges through
+// [CrossScopeLookup]: Node and PVC BACKED_BY an EC2, EBS, or EFS
+// CloudResource; Ingress, Service, and GatewayRoute EXPOSED_VIA a
+// load-balancer CloudResource or DNSRecord; ExternalSecret
+// READS_REMOTE_SECRET a Secrets Manager or SSM CloudResource;
+// GitOpsApplication DEPLOYS_FROM one or more Repository nodes (supporting
+// multi-source applications); Argo CD Application SYNCS_RESOURCE a
+// KubernetesWorkload (unified across single-cluster and hub-and-spoke
+// topologies via cross-scope active GitOps application lookup); and synced
+// KubernetesWorkload BINDS_LIVE_WORKLOAD a WorkloadInstance across the
+// syncing application's resolved repositories. Each bridge fails closed: zero
 // candidates skip as unresolved and more than one as ambiguous. Bare IP
 // literals in a status load-balancer list are ignored, since no balancer DNS
 // name or alias target is an IP. A hostname that several DNS records share

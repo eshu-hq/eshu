@@ -358,13 +358,27 @@ func TestKubernetesTopologyMaterializedEdgeDomainTypes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MaterializedEdgeDomainEdgeTypes(kubernetes_topology) error = %v", err)
 	}
-	want := []string{"MATERIALIZES_SECRET", "MOUNTS_PVC", "OWNS_WORKLOAD", "ROUTES_TO_SERVICE", "SCHEDULED_ON", "SELECTS_POD", "SYNCS_RESOURCE", "USES_SECRET_REF"}
+	want := []string{"MATERIALIZES_SECRET", "MOUNTS_PVC", "OWNS_WORKLOAD", "ROUTES_TO_SERVICE", "SCHEDULED_ON", "SELECTS_POD", "USES_SECRET_REF"}
 	if len(got) != len(want) {
 		t.Fatalf("kubernetes_topology edge types len = %d, want %d: %v", len(got), len(want), got)
 	}
 	for _, edgeType := range want {
 		if _, ok := got[edgeType]; !ok {
 			t.Fatalf("kubernetes_topology edge types missing %q: %v", edgeType, got)
+		}
+	}
+
+	gotBridges, err := MaterializedEdgeDomainEdgeTypes("kubernetes_topology_bridges")
+	if err != nil {
+		t.Fatalf("MaterializedEdgeDomainEdgeTypes(kubernetes_topology_bridges) error = %v", err)
+	}
+	wantBridges := []string{"BACKED_BY", "BINDS_LIVE_WORKLOAD", "DEPLOYS_FROM", "EXPOSED_VIA", "READS_REMOTE_SECRET", "SYNCS_RESOURCE"}
+	if len(gotBridges) != len(wantBridges) {
+		t.Fatalf("kubernetes_topology_bridges edge types len = %d, want %d: %v", len(gotBridges), len(wantBridges), gotBridges)
+	}
+	for _, edgeType := range wantBridges {
+		if _, ok := gotBridges[edgeType]; !ok {
+			t.Fatalf("kubernetes_topology_bridges edge types missing %q: %v", edgeType, gotBridges)
 		}
 	}
 }

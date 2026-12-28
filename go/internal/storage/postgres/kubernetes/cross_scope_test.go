@@ -69,6 +69,9 @@ func TestLookupsSkipTheQueryWithoutKeys(t *testing.T) {
 	if got, err := store.LookupDNSRecords(t.Context(), []string{" "}, nil, []string{"A"}); err != nil || got != nil {
 		t.Fatalf("empty dns lookup = %v, %v", got, err)
 	}
+	if got, err := store.LookupGitOpsApplications(t.Context(), []string{"", "   "}); err != nil || got != nil {
+		t.Fatalf("empty gitops lookup = %v, %v", got, err)
+	}
 	if len(q.queries) != 0 {
 		t.Fatalf("queries = %d, want none", len(q.queries))
 	}
@@ -84,8 +87,46 @@ func TestLookupsWrapQueryErrors(t *testing.T) {
 	if _, err := store.LookupDNSRecords(t.Context(), []string{"a.example.com"}, nil, []string{"A"}); !errors.Is(err, cause) {
 		t.Errorf("dns lookup error = %v, want wrapped cause", err)
 	}
+	if _, err := store.LookupGitOpsApplications(t.Context(), []string{"payments"}); !errors.Is(err, cause) {
+		t.Errorf("gitops lookup error = %v, want wrapped cause", err)
+	}
 	if _, err := NewCrossScopeStore(nil).LookupAWSResources(t.Context(), []string{"i-1"}, []string{"t"}); err == nil {
 		t.Error("nil database error = nil, want rejection")
+	}
+	if _, err := NewCrossScopeStore(nil).LookupGitOpsApplications(t.Context(), []string{"payments"}); err == nil {
+		t.Error("nil database gitops error = nil, want rejection")
+	}
+}
+
+func TestLookupGitOpsApplicationsBindsCleanNamesAndActiveGenerationJoin(t *testing.T) {
+	t.Parallel()
+	q := &lbQueryer{rows: &lbRows{payloads: []string{
+		`{"object_id":"app-1","cluster_id":"hub","namespace":"argocd","name":"payments","group_version_resource":"argoproj.io/v1alpha1/applications"}`,
+	}}}
+	got, err := NewCrossScopeStore(q).LookupGitOpsApplications(t.Context(), []string{" web ", "payments", "payments", ""})
+	if err != nil {
+		t.Fatalf("LookupGitOpsApplications() error = %v", err)
+	}
+	if bound := []string(q.args[0].(array.StringArray)); !slices.Equal(bound, []string{"payments", "web"}) {
+		t.Errorf("bound names = %v, want [payments web]", bound)
+	}
+	if len(got) != 1 || got[0].FactID != "f-0" {
+		t.Fatalf("gitops apps = %v, want one scanned envelope f-0", got)
+	}
+	for _, fragment := range []string{
+		"FROM ingestion_scopes AS s",
+		"fact.domain_family = 'kubernetes_runtime'",
+		"fact.fact_kind = 'kubernetes_live.gitops_application'",
+		"fact.is_tombstone = FALSE",
+		"s.status = 'active'",
+		"g.status = 'active'",
+		"fact.generation_id = s.active_generation_id",
+		"COALESCE(fact.payload->>'name', '') = ANY($1::text[])",
+		"ORDER BY fact.scope_id ASC, fact.observed_at ASC, fact.fact_id ASC",
+	} {
+		if !strings.Contains(q.query, fragment) {
+			t.Errorf("gitops lookup SQL lacks %q:\n%s", fragment, q.query)
+		}
 	}
 }
 

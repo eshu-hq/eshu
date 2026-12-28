@@ -77,6 +77,15 @@ func TestWriteNodesFillsEveryDeclaredKeyAndStampsOwnership(t *testing.T) {
 
 func TestWriteNodesSetsEveryDeclaredPropertyForEveryLabel(t *testing.T) {
 	t.Parallel()
+	gitOpsDeclared := map[string]bool{}
+	for _, key := range mustDeclared(t, GitOpsApplicationLabel) {
+		gitOpsDeclared[key] = true
+	}
+	for _, want := range []string{"destination_server", "destination_cluster_id", "source_repo_urls"} {
+		if !gitOpsDeclared[want] {
+			t.Errorf("%s declared properties missing %q", GitOpsApplicationLabel, want)
+		}
+	}
 	for _, label := range NodeLabels() {
 		cypher := nodeUpsertCypher(label)
 		for _, key := range mustDeclared(t, label) {

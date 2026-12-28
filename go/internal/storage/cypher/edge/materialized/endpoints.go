@@ -227,6 +227,11 @@ var materializedEdgeEndpointsByFamily = map[string]map[string]MaterializedEdgeEn
 			ToLabel:        topology.RepositoryLabel,
 			EvidenceSource: topology.EvidenceSource,
 		},
+		"SYNCS_RESOURCE": {
+			FromLabel:      topology.GitOpsApplicationLabel,
+			ToLabel:        topology.WorkloadLabel,
+			EvidenceSource: topology.EvidenceSource,
+		},
 		"BINDS_LIVE_WORKLOAD": {
 			FromLabel:      topology.WorkloadLabel,
 			ToLabel:        topology.WorkloadInstanceLabel,

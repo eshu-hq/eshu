@@ -15,7 +15,7 @@ them and the existing `KubernetesWorkload` nodes.
 | `KubernetesSecret` | `kubernetes_live.secret_metadata` (metadata only) |
 | `KubernetesExternalSecret` | `kubernetes_live.external_secret` |
 | `KubernetesGatewayRoute` | `kubernetes_live.gateway_route` |
-| `KubernetesGitOpsApplication` | `kubernetes_live.gitops_application` (credential-stripped `repo_url`) |
+| `KubernetesGitOpsApplication` | `kubernetes_live.gitops_application` (credential-stripped `repo_url`, `source_repo_urls`, `destination_server`, `destination_cluster_id`) |
 
 | Edge | Evidence |
 |---|---|
@@ -27,9 +27,7 @@ them and the existing `KubernetesWorkload` nodes.
 | `USES_SECRET_REF` | pod `secret_refs`, Ingress and route `tls_secret_names` |
 | `MATERIALIZES_SECRET` | ExternalSecret `target_secret_name` |
 
-| `SYNCS_RESOURCE` | GitOpsApplication to workload, from the Argo tracking annotation or `app.kubernetes.io/instance`, exactly one Argo Application |
-
-### Cross-domain bridges
+### Cross-domain and cross-cluster bridges
 
 Each bridge reads truth another scope committed and writes only when exactly
 one candidate matches; zero is `unresolved`, more than one is `ambiguous`.
@@ -42,8 +40,9 @@ one candidate matches; zero is `unresolved`, more than one is `ambiguous`.
 | `Ingress / Service / GatewayRoute EXPOSED_VIA` | `DNSRecord` | A/AAAA/CNAME name with no disagreeing target, or an alias target equal to exactly one object's LB hostname. Several records under one (name, type), such as split-horizon private and public zones, each bind only when every one has exactly one comparable target and all agree |
 | `GatewayRoute EXPOSED_VIA` (`dns_alias_load_balancer_hostname`) | load balancer `CloudResource` | for a route with no LB hostname of its own (an IP-only Envoy Gateway): the one alias target every bound DNS record carries, matching exactly one ELB in the cluster's AWS scope |
 | `ExternalSecret READS_REMOTE_SECRET` | Secrets Manager or SSM `CloudResource` | remote key by ARN or name (ARN only when the provider is not declared aws) |
-| `GitOpsApplication DEPLOYS_FROM` | `Repository` | canonical repo URL; templated URLs skip |
-| `KubernetesWorkload BINDS_LIVE_WORKLOAD` | `WorkloadInstance` | synced app's repository plus workload name, namespace environment when bound |
+| `GitOpsApplication SYNCS_RESOURCE` | `KubernetesWorkload` | Argo CD tracking annotation or `app.kubernetes.io/instance` matched across in-snapshot and active cross-scope Argo CD Applications; explicit destination cluster/name or same-cluster legacy matches bind on either tracking method, while an external server without explicit cluster identity binds cross-cluster only on the tracking annotation (`argocd_tracking_annotation_cross_cluster`) |
+| `GitOpsApplication DEPLOYS_FROM` | `Repository` | canonical repo URLs from `source_repo_urls` union `repo_url` (multi-source supported); templated URLs skip per URL silently; hub scope owns `DEPLOYS_FROM` |
+| `KubernetesWorkload BINDS_LIVE_WORKLOAD` | `WorkloadInstance` | strictly gated on resolved `SYNCS_RESOURCE`; combined pool across all resolved repos of the syncing app plus workload name and bound namespace environment, deduped on `InstanceID` with `repo_id` precedence |
 
 The cluster's AWS scope is the one (account, region) its matched EC2 nodes
 agree on. When it is known, PVC and load-balancer bridges consider only
@@ -77,16 +76,18 @@ writes nodes, edges, and bridges, then retracts:
 | anything else | stale edges from observed sources only; nodes kept |
 
 Bridges retract by desired set: each observed source keeps exactly the
-bridges resolved now, so a same-generation reopen stays correct. A complete
-snapshot also sweeps prior-generation bridges cluster-wide. Every bridge
-retract is fenced on `scope_id` and `evidence_source`, so EXPOSED_VIA and
-DEPLOYS_FROM edges another producer wrote survive.
+outbound bridges resolved now, and each observed `KubernetesWorkload` keeps
+exactly its inbound bridges (covering hub-to-spoke `SYNCS_RESOURCE`), so a
+same-generation reopen stays correct. A complete snapshot also sweeps
+prior-generation outbound and inbound workload bridges cluster-wide. Every
+bridge retract is fenced on `scope_id` and `evidence_source`, so EXPOSED_VIA
+and DEPLOYS_FROM edges another producer wrote survive.
 
 A retract runs after the writes, so a failure leaves stale state behind but
 never removes current truth. After the retracts the handler records the
 bridge-target reopen epoch it probed, so the deferred-maintenance pass reopens
-the item only when an upstream AWS, DNS, workload, or repository generation
-moved.
+the item only when an upstream AWS, DNS, workload, Kubernetes topology, or
+repository generation moved.
 
 ## Exported surface
 

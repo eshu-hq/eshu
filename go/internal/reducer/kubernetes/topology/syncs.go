@@ -59,41 +59,6 @@ func isArgoApplicationGVR(gvr string) bool {
 	return strings.HasPrefix(gvr, "argoproj.io/") && strings.HasSuffix(gvr, "/applications")
 }
 
-// applyArgoSyncs links each Argo CD Application to the live workloads that
-// name it. Exactly one Application in the workload's cluster must match the
-// name (and namespace, when the reference carries one); none is unresolved
-// and several are ambiguous, so no edge is guessed.
-func (r *edgeResolver) applyArgoSyncs() {
-	type appKey struct{ cluster, namespace, name string }
-	byName := map[appKey][]string{}
-	for _, uid := range slices.Sorted(maps.Keys(r.b.argoApps)) {
-		row := r.b.nodes[gitOpsApplicationLabel][uid].row
-		cluster, _ := row["cluster_id"].(string)
-		namespace, _ := row["namespace"].(string)
-		name, _ := row["name"].(string)
-		if name == "" {
-			continue
-		}
-		byName[appKey{cluster, "", name}] = append(byName[appKey{cluster, "", name}], uid)
-		byName[appKey{cluster, namespace, name}] = append(byName[appKey{cluster, namespace, name}], uid)
-	}
-	for _, workloadUID := range slices.Sorted(maps.Keys(r.b.workloads)) {
-		refs := r.b.workloads[workloadUID]
-		if refs.argo.name == "" {
-			continue
-		}
-		matches := byName[appKey{refs.cluster, refs.argo.namespace, refs.argo.name}]
-		switch len(matches) {
-		case 0:
-			r.skipped[skipUnresolved]++
-		case 1:
-			r.add(relSyncsResource, gitOpsApplicationLabel, matches[0], workloadLabel, workloadUID, refs.argo.method)
-		default:
-			r.skipped[skipAmbiguous]++
-		}
-	}
-}
-
 // addNamespace records the alias-recognized environment a namespace label
 // binds. An unbound namespace records nothing, so no environment is invented.
 func (b *builder) addNamespace(env facts.Envelope) error {
@@ -121,6 +86,9 @@ func (b *builder) addNamespace(env facts.Envelope) error {
 type BridgeInputs struct {
 	// Workloads are the live workloads observed this generation, by uid.
 	Workloads []WorkloadIdentity
+	// ArgoApps are the in-snapshot Argo CD Applications observed this
+	// generation, by uid.
+	ArgoApps []ArgoApplicationIdentity
 	// NamespaceEnvironments maps (cluster, namespace) to the canonical
 	// environment its labels bind. Unbound namespaces are absent.
 	NamespaceEnvironments map[ClusterNamespace]string
@@ -129,9 +97,24 @@ type BridgeInputs struct {
 // ClusterNamespace is one namespace within one cluster.
 type ClusterNamespace struct{ ClusterID, Namespace string }
 
-// WorkloadIdentity is the identity of one live workload.
+// WorkloadIdentity is the identity and Argo CD tracking reference of one live
+// workload.
 type WorkloadIdentity struct {
-	UID, ClusterID, Namespace, Name string
+	UID, ClusterID, Namespace, Name     string
+	ArgoNamespace, ArgoName, ArgoMethod string
+}
+
+// ArgoApplicationIdentity is the matching identity and stripped multi-source
+// repository URLs of one Argo CD Application.
+type ArgoApplicationIdentity struct {
+	UID                  string
+	ClusterID            string
+	Namespace            string
+	Name                 string
+	DestinationServer    string
+	DestinationName      string
+	DestinationClusterID string
+	SourceRepoURLs       []string
 }
 
 func (b *builder) bridgeInputs() BridgeInputs {
@@ -142,8 +125,17 @@ func (b *builder) bridgeInputs() BridgeInputs {
 	for _, uid := range slices.Sorted(maps.Keys(b.workloads)) {
 		refs := b.workloads[uid]
 		out.Workloads = append(out.Workloads, WorkloadIdentity{
-			UID: uid, ClusterID: refs.cluster, Namespace: refs.namespace, Name: refs.name,
+			UID:           uid,
+			ClusterID:     refs.cluster,
+			Namespace:     refs.namespace,
+			Name:          refs.name,
+			ArgoNamespace: refs.argo.namespace,
+			ArgoName:      refs.argo.name,
+			ArgoMethod:    refs.argo.method,
 		})
+	}
+	for _, uid := range slices.Sorted(maps.Keys(b.argoApps)) {
+		out.ArgoApps = append(out.ArgoApps, b.argoApps[uid])
 	}
 	return out
 }

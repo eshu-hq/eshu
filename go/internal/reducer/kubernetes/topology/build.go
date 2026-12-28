@@ -78,7 +78,7 @@ type pvInfo struct{ driver, handle string }
 type builder struct {
 	nodes         map[string]map[string]nodeRow
 	workloads     map[string]workloadRefs
-	argoApps      map[string]struct{}
+	argoApps      map[string]ArgoApplicationIdentity
 	namespaceEnvs map[nsName]string
 	ingresses     map[string]routeRefs
 	routes        map[string]routeRefs
@@ -109,7 +109,7 @@ func Build(envelopes []facts.Envelope) (Snapshot, error) {
 	b := &builder{
 		nodes:     map[string]map[string]nodeRow{},
 		workloads: map[string]workloadRefs{},
-		argoApps:  map[string]struct{}{},
+		argoApps:  map[string]ArgoApplicationIdentity{},
 		ingresses: map[string]routeRefs{},
 		routes:    map[string]routeRefs{},
 		targets:   map[string]nsName{},
@@ -351,23 +351,36 @@ func (b *builder) addGitOpsApplication(env facts.Envelope) error {
 	if err != nil {
 		return err
 	}
+	extras := objects.ExtractGitOpsExtras(env, app)
 	uid, kept := b.putNode(env, gitOpsApplicationLabel, common{app.ObjectID, app.ClusterID, app.Namespace, app.Name, app.UID}, map[string]any{
 		"controller_kind": optional(app.ControllerKind),
 		// Fail closed: a URL that may still carry a credential is dropped.
-		"repo_url":              optionalString(objects.StripURLCredentials(deref(app.RepoURL))),
-		"path":                  optional(app.Path),
-		"target_revision":       optional(app.TargetRevision),
-		"destination_namespace": optional(app.DestinationNamespace),
-		"tracking_id":           optional(app.TrackingID),
-		"project":               optional(app.Project),
-		"sync_status":           optional(app.SyncStatus),
-		"health_status":         optional(app.HealthStatus),
+		"repo_url":               optionalString(objects.StripURLCredentials(deref(app.RepoURL))),
+		"source_repo_urls":       sortedUnique(extras.SourceRepoURLs),
+		"path":                   optional(app.Path),
+		"target_revision":        optional(app.TargetRevision),
+		"destination_server":     optionalString(extras.DestinationServer),
+		"destination_cluster_id": optionalString(extras.DestinationClusterID),
+		"destination_namespace":  optional(app.DestinationNamespace),
+		"tracking_id":            optional(app.TrackingID),
+		"project":                optional(app.Project),
+		"sync_status":            optional(app.SyncStatus),
+		"health_status":          optional(app.HealthStatus),
 	})
 	if !kept {
 		return nil
 	}
 	if isArgoApplicationGVR(deref(app.GroupVersionResource)) {
-		b.argoApps[uid] = struct{}{}
+		b.argoApps[uid] = ArgoApplicationIdentity{
+			UID:                  uid,
+			ClusterID:            deref(app.ClusterID),
+			Namespace:            deref(app.Namespace),
+			Name:                 deref(app.Name),
+			DestinationServer:    extras.DestinationServer,
+			DestinationName:      extras.DestinationName,
+			DestinationClusterID: extras.DestinationClusterID,
+			SourceRepoURLs:       sortedUnique(extras.SourceRepoURLs),
+		}
 	} else {
 		delete(b.argoApps, uid)
 	}
@@ -413,12 +426,11 @@ func (b *builder) snapshot() Snapshot {
 	out.Edges = resolver.resolve()
 	out.Bridge = b.bridgeInputs()
 	for label, uids := range map[string][]string{
-		workloadLabel:          slices.Sorted(maps.Keys(b.workloads)),
-		serviceLabel:           slices.Sorted(maps.Keys(b.nodes[serviceLabel])),
-		ingressLabel:           slices.Sorted(maps.Keys(b.nodes[ingressLabel])),
-		gatewayRouteLabel:      slices.Sorted(maps.Keys(b.nodes[gatewayRouteLabel])),
-		externalSecretLabel:    slices.Sorted(maps.Keys(b.nodes[externalSecretLabel])),
-		gitOpsApplicationLabel: slices.Sorted(maps.Keys(b.nodes[gitOpsApplicationLabel])),
+		workloadLabel:       slices.Sorted(maps.Keys(b.workloads)),
+		serviceLabel:        slices.Sorted(maps.Keys(b.nodes[serviceLabel])),
+		ingressLabel:        slices.Sorted(maps.Keys(b.nodes[ingressLabel])),
+		gatewayRouteLabel:   slices.Sorted(maps.Keys(b.nodes[gatewayRouteLabel])),
+		externalSecretLabel: slices.Sorted(maps.Keys(b.nodes[externalSecretLabel])),
 	} {
 		if len(uids) > 0 {
 			out.Sources[label] = uids

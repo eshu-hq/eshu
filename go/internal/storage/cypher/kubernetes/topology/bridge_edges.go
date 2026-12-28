@@ -34,11 +34,13 @@ var bridgeTargetKeys = map[string]string{
 	DNSRecordLabel:        "uid",
 	RepositoryLabel:       "id",
 	WorkloadInstanceLabel: "id",
+	WorkloadLabel:         "uid",
 }
 
 // bridgeVocabulary is the closed cross-domain edge vocabulary. Its targets are
-// owned by other writers, so these edges are retracted per source by desired
-// set rather than by generation; it must stay disjoint from edgeVocabulary.
+// owned by other writers (or cross-cluster scopes for SYNCS_RESOURCE), so
+// these edges are retracted by desired set rather than solely by generation;
+// it must stay disjoint from edgeVocabulary.
 var bridgeVocabulary = map[string][]edgeShape{
 	string(edgetype.BackedBy): {{NodeLabel, CloudResourceLabel}, {PVCLabel, CloudResourceLabel}},
 	string(edgetype.ExposedVia): {
@@ -51,6 +53,7 @@ var bridgeVocabulary = map[string][]edgeShape{
 	},
 	string(edgetype.ReadsRemoteSecret): {{ExternalSecretLabel, CloudResourceLabel}},
 	string(edgetype.DeploysFrom):       {{GitOpsApplicationLabel, RepositoryLabel}},
+	string(edgetype.SyncsResource):     {{GitOpsApplicationLabel, WorkloadLabel}},
 	string(edgetype.BindsLiveWorkload): {{WorkloadLabel, WorkloadInstanceLabel}},
 }
 
@@ -59,6 +62,7 @@ var bridgeDescriptions = map[string]string{
 	string(edgetype.ExposedVia):        "live ingress, service, or route to load balancer or DNS record bridge (WriteKubernetesTopologyBridges in kubernetes/topology/bridge_edges.go)",
 	string(edgetype.ReadsRemoteSecret): "external secret to Secrets Manager secret or SSM parameter bridge (WriteKubernetesTopologyBridges in kubernetes/topology/bridge_edges.go)",
 	string(edgetype.DeploysFrom):       "GitOps application to source repository bridge (WriteKubernetesTopologyBridges in kubernetes/topology/bridge_edges.go)",
+	string(edgetype.SyncsResource):     "Argo CD application to synced live workload bridge (WriteKubernetesTopologyBridges in kubernetes/topology/bridge_edges.go)",
 	string(edgetype.BindsLiveWorkload): "live workload to declared workload instance bridge (WriteKubernetesTopologyBridges in kubernetes/topology/bridge_edges.go)",
 }
 
@@ -182,13 +186,46 @@ CALL {
 }`, label, bridgeAlternation())
 }
 
+// bridgeInboundDesiredSetRetractCypher deletes this producer's inbound bridges
+// targeting each named KubernetesWorkload whose "TYPE|source.uid" pair is not
+// in that target's keep list. Spoke clusters write cross-cluster SYNCS_RESOURCE
+// edges whose source KubernetesGitOpsApplication lives in another cluster's
+// scope, so retracting by spoke workload target is the only way a spoke scope
+// can clean up stale hub->spoke edges without visiting hub nodes.
+func bridgeInboundDesiredSetRetractCypher() string {
+	return fmt.Sprintf(`UNWIND $rows AS row
+MATCH (source)-[rel:%s]->(target:%s {uid: row.target_uid})
+WHERE rel.scope_id = $scope_id
+  AND rel.evidence_source = $evidence_source
+  AND NOT (type(rel) + '|' + coalesce(source.uid, '')) IN row.keep_keys
+DELETE rel`, bridgeAlternation(), WorkloadLabel)
+}
+
+// bridgeInboundClusterSweepCypher deletes prior-generation inbound bridges
+// targeting every KubernetesWorkload in one cluster; a complete snapshot runs
+// it alongside the outbound cluster sweeps.
+func bridgeInboundClusterSweepCypher() string {
+	return fmt.Sprintf(`MATCH (t:%s {cluster_id: $cluster_id})
+CALL {
+  WITH t
+  WITH t
+  MATCH ()-[rel:%s]->(t)
+  WHERE rel.scope_id = $scope_id
+    AND rel.evidence_source = $evidence_source
+    AND coalesce(rel.generation_id, '') <> $generation_id
+  DELETE rel
+}`, WorkloadLabel, bridgeAlternation())
+}
+
 // BridgeRetractVariants returns every held bridge retract: the desired-set
-// retract and the cluster sweep for each source label.
+// retract and the cluster sweep for each source label, plus the inbound
+// KubernetesWorkload desired-set retract and cluster sweep.
 func BridgeRetractVariants() []string {
 	var out []string
 	for _, label := range bridgeSourceLabels() {
 		out = append(out, bridgeDesiredSetRetractCypher(label), bridgeClusterSweepCypher(label))
 	}
+	out = append(out, bridgeInboundDesiredSetRetractCypher(), bridgeInboundClusterSweepCypher())
 	return out
 }
 
@@ -292,6 +329,7 @@ func (w *GraphWriter) RetractStaleKubernetesTopologyBridges(
 		}
 	}
 	keep := map[string]map[string][]string{}
+	keepInboundWorkload := map[string][]string{}
 	for _, bridge := range desired {
 		shape, err := screenBridge(bridge)
 		if err != nil {
@@ -301,8 +339,13 @@ func (w *GraphWriter) RetractStaleKubernetesTopologyBridges(
 			keep[shape.source] = map[string][]string{}
 		}
 		sourceUID := bridge["source_uid"].(string)
+		targetKey := bridge["target_key"].(string)
 		keep[shape.source][sourceUID] = append(keep[shape.source][sourceUID],
-			bridgeKeepKey(shape.relType, bridge["target_key"].(string)))
+			bridgeKeepKey(shape.relType, targetKey))
+		if shape.target == WorkloadLabel {
+			keepInboundWorkload[targetKey] = append(keepInboundWorkload[targetKey],
+				bridgeKeepKey(shape.relType, sourceUID))
+		}
 	}
 	for _, label := range bridgeSourceLabels() {
 		uids := uniqueSorted(sources[label])
@@ -327,11 +370,31 @@ func (w *GraphWriter) RetractStaleKubernetesTopologyBridges(
 			}
 		}
 	}
+	if workloadUIDs := uniqueSorted(sources[WorkloadLabel]); len(workloadUIDs) > 0 {
+		rows := make([]map[string]any, 0, len(workloadUIDs))
+		for _, uid := range workloadUIDs {
+			kept := uniqueSorted(keepInboundWorkload[uid])
+			if kept == nil {
+				kept = []string{}
+			}
+			rows = append(rows, map[string]any{"target_uid": uid, "keep_keys": kept})
+		}
+		for start := 0; start < len(rows); start += w.batchSize {
+			batch := rows[start:min(start+w.batchSize, len(rows))]
+			if err := w.executeRetract(ctx, bridgeInboundDesiredSetRetractCypher(), WorkloadLabel, map[string]any{
+				"rows": batch, "scope_id": scopeID, "evidence_source": evidenceSource,
+			}, fmt.Sprintf("bridge=%s retract_desired_set_inbound target=%s targets=%d",
+				bridgeAlternation(), WorkloadLabel, len(batch))); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
 // RetractStaleKubernetesTopologyBridgesInCluster deletes this producer's
-// prior-generation bridges from every bridge source label in clusterID. Use it
+// prior-generation bridges from every bridge source label in clusterID, plus
+// inbound bridges targeting KubernetesWorkload nodes in clusterID. Use it
 // only for a complete snapshot, after the current upserts.
 func (w *GraphWriter) RetractStaleKubernetesTopologyBridgesInCluster(
 	ctx context.Context,
@@ -347,6 +410,12 @@ func (w *GraphWriter) RetractStaleKubernetesTopologyBridgesInCluster(
 		}, fmt.Sprintf("bridge=%s retract_stale source=%s", bridgeAlternation(), label)); err != nil {
 			return err
 		}
+	}
+	if err := w.executeRetract(ctx, bridgeInboundClusterSweepCypher(), WorkloadLabel, map[string]any{
+		"scope_id": scopeID, "cluster_id": clusterID,
+		"generation_id": generationID, "evidence_source": evidenceSource,
+	}, fmt.Sprintf("bridge=%s retract_stale_inbound target=%s", bridgeAlternation(), WorkloadLabel)); err != nil {
+		return err
 	}
 	return nil
 }

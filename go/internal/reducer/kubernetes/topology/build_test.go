@@ -103,9 +103,12 @@ func TestBuildResolvesEveryIntraClusterEdgeType(t *testing.T) {
 	requireEdge(t, snapshot, "USES_SECRET_REF ing->s-web", resolutionTLSSecret)
 	requireEdge(t, snapshot, "USES_SECRET_REF route->s-gw", resolutionTLSSecret)
 	requireEdge(t, snapshot, "MATERIALIZES_SECRET es->s-target", resolutionTargetSecret)
-	requireEdge(t, snapshot, "SYNCS_RESOURCE app->deploy", resolutionArgoTracking)
-	if len(snapshot.Edges) != 11 {
-		t.Fatalf("edge count = %d, want 11: %v", len(snapshot.Edges), edgeSet(snapshot))
+	requireNoEdge(t, snapshot, "SYNCS_RESOURCE app->deploy")
+	if len(snapshot.Edges) != 10 {
+		t.Fatalf("edge count = %d, want 10 (SYNCS_RESOURCE belongs to bridges): %v", len(snapshot.Edges), edgeSet(snapshot))
+	}
+	if _, ok := snapshot.Sources[gitOpsApplicationLabel]; ok {
+		t.Fatalf("snapshot.Sources must not include %s after moving SYNCS_RESOURCE to bridges: %v", gitOpsApplicationLabel, snapshot.Sources)
 	}
 	if got := snapshot.Edges[0]["cluster_id"]; got != "c1" {
 		t.Fatalf("edge cluster_id = %v, want c1", got)
@@ -228,10 +231,16 @@ func TestBuildNodeRowsAreMetadataOnlyAndCredentialFree(t *testing.T) {
 			"observation_source": "live_metadata", "secret_type": "Opaque", "data_keys": []any{"password"},
 		})),
 		kindFact(t, cloud.KubernetesGitOpsApplicationFactKind, "app", "payments", map[string]any{
-			"repo_url": "https://user:token@git.example.com/org/repo.git?private_token=abc",
+			"group_version_resource": argoApplicationsGVR,
+			"repo_url":               "https://user:token@git.example.com/org/repo.git?private_token=abc",
+			"destination_server":     "https://user:pass@kubernetes.default.svc?token=xyz",
+			"sources": []any{
+				map[string]any{"repo_url": "https://user:pw@git.example.com/org/charts.git#frag", "path": "charts"},
+			},
 		}),
 		kindFact(t, cloud.KubernetesGitOpsApplicationFactKind, "app-bad", "broken", map[string]any{
-			"repo_url": "git.example.com/org/repo?token=abc",
+			"repo_url":           "git.example.com/org/repo?token=abc",
+			"destination_server": "eks.example.com?token=leak",
 		}),
 		envelope(t, cloud.KubernetesNodeFactKind, "f-node", map[string]any{
 			"object_id": "node", "cluster_id": "c1", "name": "node-a", "provider_id": "aws:///us-east-1a/i-0abc123",
@@ -248,8 +257,23 @@ func TestBuildNodeRowsAreMetadataOnlyAndCredentialFree(t *testing.T) {
 	if got := apps[0]["repo_url"]; got != "https://git.example.com/org/repo.git" {
 		t.Fatalf("repo_url = %v, want credentials stripped", got)
 	}
+	if got := apps[0]["destination_server"]; got != "https://kubernetes.default.svc" {
+		t.Fatalf("destination_server = %v, want https://kubernetes.default.svc", got)
+	}
+	if got := apps[0]["destination_cluster_id"]; got != "c1" {
+		t.Fatalf("destination_cluster_id = %v, want c1 (in-cluster server)", got)
+	}
+	if got := rowStrings(apps[0], "source_repo_urls"); len(got) != 2 || got[0] != "https://git.example.com/org/charts.git" || got[1] != "https://git.example.com/org/repo.git" {
+		t.Fatalf("source_repo_urls = %v, want stripped sorted union", got)
+	}
 	if got := apps[1]["repo_url"]; got != nil {
 		t.Fatalf("unparseable repo_url = %v, want dropped (fail closed)", got)
+	}
+	if got := apps[1]["destination_server"]; got != nil {
+		t.Fatalf("unparseable destination_server = %v, want dropped (fail closed)", got)
+	}
+	if got := apps[1]["destination_cluster_id"]; got != nil {
+		t.Fatalf("unparseable destination_cluster_id = %v, want nil", got)
 	}
 	if got := snapshot.Nodes[nodeLabel][0]["instance_id"]; got != "i-0abc123" {
 		t.Fatalf("instance_id = %v, want i-0abc123", got)

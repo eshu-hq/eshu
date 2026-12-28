@@ -443,6 +443,7 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	// last_attempt_at, so its run marker renders empty.
 	wantTokens := []string{
 		"dns_record_materialization:aws:topo-b:topo-b-g1",
+		"kubernetes_topology_materialization:aws:topo-b:topo-b-g1",
 		"repository:git:topo-a:topo-a-g1",
 		"workload_materialization:git:topo-a:topo-a-g1:",
 	}
@@ -452,8 +453,8 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProbeKubernetesTopologyReopenEpoch() error = %v", err)
 	}
-	if epoch.EpochCount != 3 || epoch.EpochFingerprint != hex.EncodeToString(sum[:]) || epoch.EpochMaxObservedAt != nil {
-		t.Fatalf("epoch = %+v, want count 3, fingerprint over %v, nil max", epoch, wantTokens)
+	if epoch.EpochCount != 4 || epoch.EpochFingerprint != hex.EncodeToString(sum[:]) || epoch.EpochMaxObservedAt != nil {
+		t.Fatalf("epoch = %+v, want count 4, fingerprint over %v, nil max", epoch, wantTokens)
 	}
 
 	exec(`INSERT INTO container_identity_reopen_epochs (work_item_id, epoch_count, epoch_max_observed_at, epoch_fingerprint,
@@ -520,6 +521,41 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	if changed() {
 		t.Fatal("a same-generation dns_record_materialization replay moved the topology epoch")
 	}
+	// A same-generation reopen of w-topology itself must NOT drop its token
+	// while pending or running (because its recorded epoch row persists), so
+	// reopening w-topology converges without looping (#13458).
+	beforeReopen, err := store.ProbeKubernetesTopologyReopenEpoch(ctx)
+	if err != nil {
+		t.Fatalf("ProbeKubernetesTopologyReopenEpoch() before reopen error = %v", err)
+	}
+	exec(`UPDATE fact_work_items SET status = 'running', updated_at = now() WHERE work_item_id = 'w-topology'`)
+	whileRunning, err := store.ProbeKubernetesTopologyReopenEpoch(ctx)
+	if err != nil {
+		t.Fatalf("ProbeKubernetesTopologyReopenEpoch() while running error = %v", err)
+	}
+	if whileRunning.EpochCount != beforeReopen.EpochCount || whileRunning.EpochFingerprint != beforeReopen.EpochFingerprint {
+		t.Fatalf("same-generation reopen of w-topology mutated epoch mid-run: before=%+v running=%+v", beforeReopen, whileRunning)
+	}
+	exec(`UPDATE fact_work_items SET status = 'succeeded', updated_at = now() WHERE work_item_id = 'w-topology'`)
+	if changed() {
+		t.Fatal("same-generation reopen of w-topology left input_changed true")
+	}
+
+	// A hub cluster committing a new kubernetes_topology_materialization
+	// generation moves the epoch so spoke scopes reopen; while still pending
+	// with no recorded epoch row, it must NOT move the epoch prematurely.
+	scope("k8s:hub-c", "kubernetes", "hub-c-g1")
+	generation("hub-c-g1", "k8s:hub-c", "active")
+	item("w-hub-topo", "k8s:hub-c", "hub-c-g1", "kubernetes_topology_materialization", "pending")
+	if changed() {
+		t.Fatal("uncommitted pending hub kubernetes_topology_materialization moved epoch prematurely")
+	}
+	exec(`UPDATE fact_work_items SET status = 'succeeded', updated_at = now() WHERE work_item_id = 'w-hub-topo'`)
+	if !changed() {
+		t.Fatal("committed hub kubernetes_topology_materialization did not move the topology epoch")
+	}
+	rerecord()
+
 	item("w-ec2", "aws:topo-b", "topo-b-g1", "ec2_instance_node_materialization", "succeeded")
 	if !changed() {
 		t.Fatal("a new succeeded bridge producer did not move the topology epoch")

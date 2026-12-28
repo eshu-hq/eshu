@@ -174,7 +174,6 @@ func TestKubernetesTopologyWriterLiveDeltaTombstone(t *testing.T) {
 		edgeRow("MOUNTS_PVC", WorkloadLabel, "w-pod", PVCLabel, "pvc"),
 		edgeRow("USES_SECRET_REF", WorkloadLabel, "w-pod", SecretLabel, "sec"),
 		edgeRow("MATERIALIZES_SECRET", ExternalSecretLabel, "es", SecretLabel, "sec"),
-		edgeRow("SYNCS_RESOURCE", GitOpsApplicationLabel, "app", WorkloadLabel, "w-pod"),
 		// The target node does not exist: MATCH-MATCH-MERGE must write nothing.
 		edgeRow("MOUNTS_PVC", WorkloadLabel, "w-pod", PVCLabel, "pvc-missing"),
 	}
@@ -194,8 +193,8 @@ func TestKubernetesTopologyWriterLiveDeltaTombstone(t *testing.T) {
 
 	topologyEdges := "MATCH ()-[r]->() WHERE r.scope_id = $scope AND r.evidence_source = $source RETURN count(r) AS cnt"
 	edgeParams := map[string]any{"scope": scope, "source": EvidenceSource}
-	if got := runner.count(t, topologyEdges, edgeParams); got != 9 {
-		t.Fatalf("gen-1 edges = %d, want 9 (retry idempotent, missing endpoint not written)", got)
+	if got := runner.count(t, topologyEdges, edgeParams); got != 8 {
+		t.Fatalf("gen-1 edges = %d, want 8 (retry idempotent, missing endpoint not written)", got)
 	}
 	if got := runner.count(t, "MATCH (p:KubernetesPVC {uid: 'pvc-missing'}) RETURN count(p) AS cnt", nil); got != 0 {
 		t.Fatalf("fabricated missing PVC endpoint count = %d", got)
@@ -246,8 +245,8 @@ func TestKubernetesTopologyWriterLiveDeltaTombstone(t *testing.T) {
 	if got := runner.count(t, "MATCH ()-[r:SCHEDULED_ON]->() WHERE r.scope_id = $scope RETURN count(r) AS cnt", map[string]any{"scope": scope}); got != 0 {
 		t.Fatalf("stale SCHEDULED_ON survived the complete-snapshot retract")
 	}
-	if got := runner.count(t, topologyEdges, edgeParams); got != 7 {
-		t.Fatalf("gen-2 edges = %d, want 7", got)
+	if got := runner.count(t, topologyEdges, edgeParams); got != 6 {
+		t.Fatalf("gen-2 edges = %d, want 6", got)
 	}
 	if got := runner.count(t, "MATCH (s:KubernetesService {uid: 'svc-other'}) RETURN count(s) AS cnt", nil); got != 1 {
 		t.Fatalf("another cluster's node was retracted")
@@ -261,8 +260,8 @@ func TestKubernetesTopologyWriterLiveDeltaTombstone(t *testing.T) {
 	if err := w.RetractStaleKubernetesTopologyEdgesBySources(ctx, scope, map[string][]string{WorkloadLabel: {"w-owner", "w-pod"}}, "gen-3", EvidenceSource); err != nil {
 		t.Fatalf("by-source retract: %v", err)
 	}
-	if got := runner.count(t, topologyEdges, edgeParams); got != 4 {
-		t.Fatalf("after by-source retract edges = %d, want 4 (SELECTS_POD, ROUTES_TO_SERVICE, MATERIALIZES_SECRET, SYNCS_RESOURCE)", got)
+	if got := runner.count(t, topologyEdges, edgeParams); got != 3 {
+		t.Fatalf("after by-source retract edges = %d, want 3 (SELECTS_POD, ROUTES_TO_SERVICE, MATERIALIZES_SECRET)", got)
 	}
 }
 
@@ -295,6 +294,7 @@ MERGE (s:KubernetesService {uid: 'b-svc'}) SET s.cluster_id = $cluster
 MERGE (i:KubernetesIngress {uid: 'b-ing'}) SET i.cluster_id = $cluster
 MERGE (e:KubernetesExternalSecret {uid: 'b-es'}) SET e.cluster_id = $cluster
 MERGE (a:KubernetesGitOpsApplication {uid: 'b-app'}) SET a.cluster_id = $cluster
+MERGE (hub:KubernetesGitOpsApplication {uid: 'b-hub-app'}) SET hub.cluster_id = 'hub-cluster'
 MERGE (w:KubernetesWorkload {uid: 'b-w'}) SET w.cluster_id = $cluster
 MERGE (ec2:CloudResource {uid: 'b-cr-ec2'})
 MERGE (ebs:CloudResource {uid: 'b-cr-ebs'})
@@ -328,6 +328,7 @@ MERGE (s)-[f2:EXPOSED_VIA]->(lb2) SET f2.evidence_source = $foreign, f2.scope_id
 		bridgeLiveRow("EXPOSED_VIA", IngressLabel, "b-ing", DNSRecordLabel, "b-dns"),
 		bridgeLiveRow("READS_REMOTE_SECRET", ExternalSecretLabel, "b-es", CloudResourceLabel, "b-cr-sm"),
 		bridgeLiveRow("DEPLOYS_FROM", GitOpsApplicationLabel, "b-app", RepositoryLabel, "b-repo"),
+		bridgeLiveRow("SYNCS_RESOURCE", GitOpsApplicationLabel, "b-hub-app", WorkloadLabel, "b-w"),
 		bridgeLiveRow("BINDS_LIVE_WORKLOAD", WorkloadLabel, "b-w", WorkloadInstanceLabel, "b-wi"),
 		// The target is not in the graph: MATCH-MATCH-MERGE must write nothing.
 		bridgeLiveRow("BACKED_BY", PVCLabel, "b-pvc", CloudResourceLabel, "b-cr-missing"),
@@ -340,8 +341,8 @@ MERGE (s)-[f2:EXPOSED_VIA]->(lb2) SET f2.evidence_source = $foreign, f2.scope_id
 	bridgeCount := "MATCH ()-[r]->() WHERE r.scope_id = $scope AND r.evidence_source = $source RETURN count(r) AS cnt"
 	ours := map[string]any{"scope": scope, "source": EvidenceSource}
 	theirs := map[string]any{"scope": scope, "source": foreign}
-	if got := runner.count(t, bridgeCount, ours); got != 7 {
-		t.Fatalf("gen-1 bridges = %d, want 7 (retry idempotent, missing target not written)", got)
+	if got := runner.count(t, bridgeCount, ours); got != 8 {
+		t.Fatalf("gen-1 bridges = %d, want 8 (retry idempotent, missing target not written)", got)
 	}
 	if got := runner.count(t, "MATCH (c:CloudResource {uid: 'b-cr-missing'}) RETURN count(c) AS cnt", nil); got != 0 {
 		t.Fatalf("fabricated missing CloudResource target count = %d", got)
@@ -352,10 +353,17 @@ MERGE (s)-[f2:EXPOSED_VIA]->(lb2) SET f2.evidence_source = $foreign, f2.scope_id
 		"scope_id":        scope,
 		"evidence_source": EvidenceSource,
 	}
+	inboundKeepRows := map[string]any{
+		"rows":            []map[string]any{{"target_uid": "b-w", "keep_keys": []string{}}},
+		"scope_id":        scope,
+		"evidence_source": EvidenceSource,
+	}
 	sweepParams := map[string]any{"scope_id": scope, "cluster_id": cluster, "generation_id": "gen-2", "evidence_source": EvidenceSource}
 	for cypher, params := range map[string]map[string]any{
 		bridgeDesiredSetRetractCypher(ServiceLabel): keepRows,
 		bridgeClusterSweepCypher(ServiceLabel):      sweepParams,
+		bridgeInboundDesiredSetRetractCypher():      inboundKeepRows,
+		bridgeInboundClusterSweepCypher():           sweepParams,
 	} {
 		ops := runner.profileOps(t, cypher, params)
 		t.Logf("PROFILE ops: %s", ops)
@@ -372,23 +380,31 @@ MERGE (s)-[f2:EXPOSED_VIA]->(lb2) SET f2.evidence_source = $foreign, f2.scope_id
 	}
 
 	// Same-generation reopen: the Service is observed with no bridge now, the
-	// Node is observed and keeps its bridge, every other source is not
-	// observed. Only the Service bridge goes.
-	desired := []map[string]any{gen1[0]}
-	sources := map[string][]string{NodeLabel: {"b-node"}, ServiceLabel: {"b-svc"}}
+	// Node is observed and keeps its bridge, the Workload is observed with
+	// BINDS_LIVE_WORKLOAD kept and hub SYNCS_RESOURCE dropped, every other
+	// source is not observed. Service EXPOSED_VIA and hub SYNCS_RESOURCE go.
+	desired := []map[string]any{gen1[0], gen1[7]}
+	sources := map[string][]string{NodeLabel: {"b-node"}, ServiceLabel: {"b-svc"}, WorkloadLabel: {"b-w"}}
 	if err := w.RetractStaleKubernetesTopologyBridges(ctx, desired, sources, scope, EvidenceSource); err != nil {
 		t.Fatalf("desired-set retract: %v", err)
 	}
 	if got := runner.count(t, "MATCH (:KubernetesService {uid: 'b-svc'})-[r:EXPOSED_VIA]->() WHERE r.evidence_source = $source RETURN count(r) AS cnt", ours); got != 0 {
 		t.Fatalf("stale Service EXPOSED_VIA survived the desired-set retract")
 	}
+	if got := runner.count(t, "MATCH (:KubernetesGitOpsApplication {uid: 'b-hub-app'})-[r:SYNCS_RESOURCE]->(:KubernetesWorkload {uid: 'b-w'}) WHERE r.evidence_source = $source RETURN count(r) AS cnt", ours); got != 0 {
+		t.Fatalf("stale cross-cluster SYNCS_RESOURCE survived the inbound desired-set retract")
+	}
 	if got := runner.count(t, bridgeCount, ours); got != 6 {
 		t.Fatalf("after desired-set retract bridges = %d, want 6", got)
 	}
 
-	// Generation 2 (complete snapshot): only BACKED_BY on the Node and
-	// BINDS_LIVE_WORKLOAD remain desired; the sweep reaps the rest.
-	gen2 := []map[string]any{gen1[0], gen1[6]}
+	// Generation 2 (complete snapshot): restore hub SYNCS_RESOURCE on gen-1,
+	// write only BACKED_BY on the Node and BINDS_LIVE_WORKLOAD on gen-2; the
+	// cluster sweep (including inbound workload sweep) reaps the rest.
+	if err := w.WriteKubernetesTopologyBridges(ctx, []map[string]any{gen1[6]}, scope, "gen-1", EvidenceSource); err != nil {
+		t.Fatalf("seed stale gen-1 cross-cluster SYNCS_RESOURCE: %v", err)
+	}
+	gen2 := []map[string]any{gen1[0], gen1[7]}
 	if err := w.WriteKubernetesTopologyBridges(ctx, gen2, scope, "gen-2", EvidenceSource); err != nil {
 		t.Fatalf("write gen-2 bridges: %v", err)
 	}

@@ -34,18 +34,19 @@ var nodeLabels = []string{
 // Resolution methods stamped on each edge so a reader can tell which
 // evidence produced it.
 const (
-	resolutionOwnerReference  = "owner_reference"
-	resolutionSelectorMatch   = "selector_match"
-	resolutionIngressToSvc    = "ingress_to_service"
-	resolutionIngressBackend  = "ingress_backend_service"
-	resolutionRouteBackendRef = "gateway_route_backend_ref"
-	resolutionNodeName        = "pod_node_name"
-	resolutionPVCRef          = "pod_pvc_ref"
-	resolutionSecretRef       = "pod_secret_ref" // #nosec G101 -- edge resolution method constant, not a credential
-	resolutionTLSSecret       = "tls_secret_name"
-	resolutionTargetSecret    = "external_secret_target"
-	resolutionArgoTracking    = "argocd_tracking_annotation"
-	resolutionArgoInstance    = "argocd_instance_label"
+	resolutionOwnerReference           = "owner_reference"
+	resolutionSelectorMatch            = "selector_match"
+	resolutionIngressToSvc             = "ingress_to_service"
+	resolutionIngressBackend           = "ingress_backend_service"
+	resolutionRouteBackendRef          = "gateway_route_backend_ref"
+	resolutionNodeName                 = "pod_node_name"
+	resolutionPVCRef                   = "pod_pvc_ref"
+	resolutionSecretRef                = "pod_secret_ref" // #nosec G101 -- edge resolution method constant, not a credential
+	resolutionTLSSecret                = "tls_secret_name"
+	resolutionTargetSecret             = "external_secret_target"
+	resolutionArgoTracking             = "argocd_tracking_annotation"
+	resolutionArgoTrackingCrossCluster = "argocd_tracking_annotation_cross_cluster"
+	resolutionArgoInstance             = "argocd_instance_label"
 )
 
 // Skip reasons recorded on eshu_dp_kubernetes_topology_refs_skipped_total.

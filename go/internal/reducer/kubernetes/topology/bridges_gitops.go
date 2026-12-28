@@ -9,42 +9,239 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
+	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
 
-// resolveGitOpsBridges links each GitOps application to the one repository
-// whose canonical remote URL equals its source URL (DEPLOYS_FROM), then links
-// each workload an Argo CD application syncs to the declared WorkloadInstance
-// of that repository with the same name (BINDS_LIVE_WORKLOAD).
+// resolveGitOpsBridges links each tracked live workload to the Argo CD
+// Application that syncs it (SYNCS_RESOURCE, unified across single-cluster and
+// hub-and-spoke topologies), links each in-snapshot GitOps application to its
+// canonical source repositories (DEPLOYS_FROM), and links each synced workload
+// to the declared WorkloadInstance reachable from its syncing application's
+// repositories (BINDS_LIVE_WORKLOAD).
 func resolveGitOpsBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot, set *bridgeSet) error {
-	appRepo, err := resolveDeploysFrom(ctx, lookup, snapshot, set)
+	workloadApp, crossScopeApps, err := resolveArgoSyncs(ctx, lookup, snapshot, set)
 	if err != nil {
 		return err
 	}
-	return resolveBindsLiveWorkload(ctx, lookup, snapshot, appRepo, set)
+	appRepos, err := resolveDeploysFrom(ctx, lookup, snapshot, crossScopeApps, set)
+	if err != nil {
+		return err
+	}
+	return resolveBindsLiveWorkload(ctx, lookup, snapshot, workloadApp, appRepos, set)
 }
 
-func resolveDeploysFrom(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot, set *bridgeSet) (map[string]string, error) {
-	type app struct {
-		row map[string]any
-		key string
+func resolveArgoSyncs(
+	ctx context.Context,
+	lookup CrossScopeLookup,
+	snapshot Snapshot,
+	set *bridgeSet,
+) (map[string]string, map[string]ArgoApplicationIdentity, error) {
+	var wantedNames []string
+	for _, w := range snapshot.Bridge.Workloads {
+		if w.ArgoName != "" {
+			wantedNames = append(wantedNames, w.ArgoName)
+		}
 	}
-	var apps []app
+	wantedNames = sortedUnique(wantedNames)
+	if len(wantedNames) == 0 {
+		return nil, nil, nil
+	}
+
+	inSnapshotUIDs := map[string]struct{}{}
 	for _, row := range snapshot.Nodes[gitOpsApplicationLabel] {
-		url := rowString(row, "repo_url")
-		// An ApplicationSet template URL with a generator placeholder names
-		// no single repository. Credential stripping re-encodes the braces.
-		if url == "" || strings.Contains(url, "{{") || strings.Contains(strings.ToLower(url), "%7b%7b") {
+		if uid := rowString(row, "uid"); uid != "" {
+			inSnapshotUIDs[uid] = struct{}{}
+		}
+	}
+	candidates := map[string]ArgoApplicationIdentity{}
+	for _, app := range snapshot.Bridge.ArgoApps {
+		candidates[app.UID] = app
+		inSnapshotUIDs[app.UID] = struct{}{}
+	}
+
+	envelopes, err := lookup.LookupGitOpsApplications(ctx, wantedNames)
+	if err != nil {
+		return nil, nil, lookupError("gitops applications", err)
+	}
+	type keyedCrossApp struct {
+		orderKey string
+		isArgo   bool
+		app      ArgoApplicationIdentity
+	}
+	crossSeen := map[string]keyedCrossApp{}
+	for _, env := range envelopes {
+		if env.IsTombstone {
 			continue
 		}
-		if key := source.CanonicalURLKey(url); key != "" {
-			apps = append(apps, app{row, key})
+		decoded, decErr := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
+		if decErr != nil {
+			continue
+		}
+		uid := strings.TrimSpace(decoded.ObjectID)
+		if uid == "" {
+			continue
+		}
+		if _, local := inSnapshotUIDs[uid]; local {
+			continue
+		}
+		key := orderKey(env)
+		if prior, ok := crossSeen[uid]; ok && prior.orderKey >= key {
+			continue
+		}
+		extras := objects.ExtractGitOpsExtras(env, decoded)
+		crossSeen[uid] = keyedCrossApp{
+			orderKey: key,
+			isArgo:   isArgoApplicationGVR(deref(decoded.GroupVersionResource)),
+			app: ArgoApplicationIdentity{
+				UID:                  uid,
+				ClusterID:            deref(decoded.ClusterID),
+				Namespace:            deref(decoded.Namespace),
+				Name:                 deref(decoded.Name),
+				DestinationServer:    extras.DestinationServer,
+				DestinationName:      extras.DestinationName,
+				DestinationClusterID: extras.DestinationClusterID,
+				SourceRepoURLs:       sortedUnique(extras.SourceRepoURLs),
+			},
 		}
 	}
-	appRepo := map[string]string{}
-	if len(apps) == 0 {
-		return appRepo, nil
+	for _, uid := range slices.Sorted(maps.Keys(crossSeen)) {
+		if crossSeen[uid].isArgo {
+			candidates[uid] = crossSeen[uid].app
+		}
 	}
+
+	sortedUIDs := slices.Sorted(maps.Keys(candidates))
+	workloadApp := map[string]string{}
+	crossScopeApps := map[string]ArgoApplicationIdentity{}
+	for _, w := range snapshot.Bridge.Workloads {
+		if w.ArgoName == "" {
+			continue
+		}
+		var explicit, external []ArgoApplicationIdentity
+		for _, uid := range sortedUIDs {
+			app := candidates[uid]
+			if app.Name != w.ArgoName {
+				continue
+			}
+			if w.ArgoNamespace != "" && app.Namespace != w.ArgoNamespace {
+				continue
+			}
+			if app.DestinationClusterID != "" && app.DestinationClusterID != w.ClusterID {
+				continue
+			}
+			isExplicit := (app.DestinationClusterID != "" && app.DestinationClusterID == w.ClusterID) ||
+				(app.DestinationName != "" && app.DestinationName == w.ClusterID) ||
+				(app.DestinationServer == "" && app.DestinationClusterID == "" && app.DestinationName == "" && app.ClusterID == w.ClusterID)
+			if isExplicit {
+				explicit = append(explicit, app)
+				continue
+			}
+			if app.DestinationClusterID == "" && app.DestinationServer != "" && !objects.IsInClusterDestinationServer(app.DestinationServer) {
+				external = append(external, app)
+			}
+		}
+
+		var matched ArgoApplicationIdentity
+		var method string
+		switch {
+		case len(explicit) == 1 && len(external) == 0:
+			matched, method = explicit[0], w.ArgoMethod
+		case len(explicit) > 1 || (len(explicit) == 1 && len(external) > 0):
+			set.skip(skipAmbiguous)
+			continue
+		case len(explicit) == 0 && len(external) == 1:
+			if w.ArgoMethod != resolutionArgoTracking {
+				set.skip(skipUnresolved)
+				continue
+			}
+			matched, method = external[0], resolutionArgoTrackingCrossCluster
+		case len(explicit) == 0 && len(external) > 1:
+			set.skip(skipAmbiguous)
+			continue
+		default:
+			set.skip(skipUnresolved)
+			continue
+		}
+
+		set.add(relSyncsResource, gitOpsApplicationLabel, matched.UID, workloadLabel, w.UID,
+			method, matched.UID+"/"+w.UID, optionalString(w.ClusterID))
+		workloadApp[w.UID] = matched.UID
+		if _, local := inSnapshotUIDs[matched.UID]; !local {
+			crossScopeApps[matched.UID] = matched
+		}
+	}
+	return workloadApp, crossScopeApps, nil
+}
+
+func isTemplateRepoURL(raw string) bool {
+	return raw == "" || strings.Contains(raw, "{{") || strings.Contains(strings.ToLower(raw), "%7b%7b")
+}
+
+func canonicalRepoKeys(urls []string) []string {
+	var keys []string
+	for _, raw := range urls {
+		// An ApplicationSet or multi-source template URL with a generator
+		// placeholder names no single repository. Credential stripping
+		// re-encodes the braces.
+		if isTemplateRepoURL(raw) {
+			continue
+		}
+		if key := source.CanonicalURLKey(raw); key != "" {
+			keys = append(keys, key)
+		}
+	}
+	return sortedUnique(keys)
+}
+
+func resolveDeploysFrom(
+	ctx context.Context,
+	lookup CrossScopeLookup,
+	snapshot Snapshot,
+	crossScopeApps map[string]ArgoApplicationIdentity,
+	set *bridgeSet,
+) (map[string][]string, error) {
+	type localApp struct {
+		uid       string
+		clusterID string
+		keys      []string
+	}
+	var locals []localApp
+	for _, row := range snapshot.Nodes[gitOpsApplicationLabel] {
+		urls := append([]string(nil), rowStrings(row, "source_repo_urls")...)
+		if single := rowString(row, "repo_url"); single != "" {
+			urls = append(urls, single)
+		}
+		keys := canonicalRepoKeys(urls)
+		if len(keys) == 0 {
+			continue
+		}
+		locals = append(locals, localApp{
+			uid:       rowString(row, "uid"),
+			clusterID: rowString(row, "cluster_id"),
+			keys:      keys,
+		})
+	}
+
+	type crossApp struct {
+		uid  string
+		keys []string
+	}
+	var crosses []crossApp
+	for _, uid := range slices.Sorted(maps.Keys(crossScopeApps)) {
+		keys := canonicalRepoKeys(crossScopeApps[uid].SourceRepoURLs)
+		if len(keys) == 0 {
+			continue
+		}
+		crosses = append(crosses, crossApp{uid: uid, keys: keys})
+	}
+
+	appRepos := map[string][]string{}
+	if len(locals) == 0 && len(crosses) == 0 {
+		return appRepos, nil
+	}
+
 	envelopes, err := lookup.ListActiveRepositoryFacts(ctx)
 	if err != nil {
 		return nil, lookupError("repositories", err)
@@ -63,88 +260,128 @@ func resolveDeploysFrom(ctx context.Context, lookup CrossScopeLookup, snapshot S
 		}
 		byKey[key][strings.TrimSpace(repo.RepositoryID)] = struct{}{}
 	}
-	for _, a := range apps {
-		ids := slices.Sorted(maps.Keys(byKey[a.key]))
-		switch len(ids) {
-		case 0:
-			set.skip(skipUnresolved)
-		case 1:
-			uid := rowString(a.row, "uid")
-			set.add(relDeploysFrom, gitOpsApplicationLabel, uid, repositoryLabel, ids[0], resolutionGitOpsRepoURL, a.key,
-				optionalString(rowString(a.row, "cluster_id")))
-			appRepo[uid] = ids[0]
-		default:
-			set.skip(skipAmbiguous)
+
+	for _, a := range locals {
+		var resolved []string
+		for _, key := range a.keys {
+			ids := slices.Sorted(maps.Keys(byKey[key]))
+			switch len(ids) {
+			case 0:
+				set.skip(skipUnresolved)
+			case 1:
+				set.add(relDeploysFrom, gitOpsApplicationLabel, a.uid, repositoryLabel, ids[0],
+					resolutionGitOpsRepoURL, key, optionalString(a.clusterID))
+				resolved = append(resolved, ids[0])
+			default:
+				set.skip(skipAmbiguous)
+			}
+		}
+		if repos := sortedUnique(resolved); len(repos) > 0 {
+			appRepos[a.uid] = repos
 		}
 	}
-	return appRepo, nil
+
+	// Cross-scope matched hub apps resolve their source repositories in memory
+	// only to feed spoke BINDS_LIVE_WORKLOAD; the hub scope owns DEPLOYS_FROM.
+	for _, a := range crosses {
+		var resolved []string
+		for _, key := range a.keys {
+			ids := slices.Sorted(maps.Keys(byKey[key]))
+			if len(ids) == 1 {
+				resolved = append(resolved, ids[0])
+			}
+		}
+		if repos := sortedUnique(resolved); len(repos) > 0 {
+			appRepos[a.uid] = repos
+		}
+	}
+	return appRepos, nil
 }
 
-// resolveBindsLiveWorkload follows the #12231 arbiter ruling (Q2): candidates
-// are the WorkloadInstances whose repo_id is the application's repository or
-// whose DEPLOYMENT_SOURCE is that repository, deduped on instance id with the
-// repo_id path taking precedence. Names match exactly. A bound namespace
-// environment must match the instance environment, with no name-only
-// fallback; an unbound namespace binds a unique name match under a method
-// carrying the _env_unbound suffix.
-func resolveBindsLiveWorkload(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot, appRepo map[string]string, set *bridgeSet) error {
-	workloadRepo := map[string]string{}
-	for _, edge := range snapshot.Edges {
-		if rowString(edge, "relationship_type") != relSyncsResource {
-			continue
-		}
-		if repo, ok := appRepo[rowString(edge, "source_uid")]; ok {
-			workloadRepo[rowString(edge, "target_uid")] = repo
-		}
+func preferWorkloadCandidate(next, prior WorkloadInstanceCandidate) bool {
+	if next.Via != prior.Via {
+		return next.Via == WorkloadInstanceViaRepoID
 	}
-	if len(workloadRepo) == 0 {
-		return nil
-	}
-	repoIDs := make([]string, 0, len(workloadRepo))
-	for _, repo := range workloadRepo {
-		repoIDs = append(repoIDs, repo)
-	}
-	candidates, err := lookup.LookupWorkloadInstances(ctx, sortedUnique(repoIDs))
-	if err != nil {
-		return lookupError("workload instances", err)
-	}
-	byRepoName := map[[2]string]map[string]WorkloadInstanceCandidate{}
-	for _, c := range candidates {
-		key := [2]string{c.RepoID, c.Name}
-		if byRepoName[key] == nil {
-			byRepoName[key] = map[string]WorkloadInstanceCandidate{}
-		}
-		if prior, ok := byRepoName[key][c.InstanceID]; ok && prior.Via == WorkloadInstanceViaRepoID {
-			continue
-		}
-		byRepoName[key][c.InstanceID] = c
-	}
+	return next.RepoID < prior.RepoID
+}
+
+// resolveBindsLiveWorkload follows the #12231 and #13458 arbiter rulings:
+// strictly gated on a resolved SYNCS_RESOURCE edge, candidates are the
+// WorkloadInstances reachable from any of the syncing application's resolved
+// repositories by repo_id or DEPLOYMENT_SOURCE, combined and deduped on
+// InstanceID with repo_id taking precedence (and smallest RepoID tie-breaking
+// equal paths). Names match exactly. A bound namespace environment must match
+// the instance environment, with no name-only fallback; an unbound namespace
+// binds a unique name match under a method carrying the _env_unbound suffix.
+// More than one distinct InstanceID fails closed as ambiguous.
+func resolveBindsLiveWorkload(
+	ctx context.Context,
+	lookup CrossScopeLookup,
+	snapshot Snapshot,
+	workloadApp map[string]string,
+	appRepos map[string][]string,
+	set *bridgeSet,
+) error {
+	workloadRepos := map[string][]string{}
+	var allRepoIDs []string
 	for _, w := range snapshot.Bridge.Workloads {
-		repo, ok := workloadRepo[w.UID]
+		appUID, ok := workloadApp[w.UID]
 		if !ok || w.Name == "" {
 			continue
 		}
-		pool := byRepoName[[2]string{repo, w.Name}]
+		repos := appRepos[appUID]
+		if len(repos) == 0 {
+			continue
+		}
+		workloadRepos[w.UID] = repos
+		allRepoIDs = append(allRepoIDs, repos...)
+	}
+	if len(workloadRepos) == 0 {
+		return nil
+	}
+	candidates, err := lookup.LookupWorkloadInstances(ctx, sortedUnique(allRepoIDs))
+	if err != nil {
+		return lookupError("workload instances", err)
+	}
+	byRepoName := map[[2]string][]WorkloadInstanceCandidate{}
+	for _, c := range candidates {
+		key := [2]string{c.RepoID, c.Name}
+		byRepoName[key] = append(byRepoName[key], c)
+	}
+	for _, w := range snapshot.Bridge.Workloads {
+		repos, ok := workloadRepos[w.UID]
+		if !ok {
+			continue
+		}
 		env, bound := snapshot.Bridge.NamespaceEnvironments[ClusterNamespace{w.ClusterID, w.Namespace}]
-		var matches []WorkloadInstanceCandidate
-		for _, id := range slices.Sorted(maps.Keys(pool)) {
-			if !bound || pool[id].Environment == env {
-				matches = append(matches, pool[id])
+		pool := map[string]WorkloadInstanceCandidate{}
+		for _, repoID := range repos {
+			for _, c := range byRepoName[[2]string{repoID, w.Name}] {
+				if bound && c.Environment != env {
+					continue
+				}
+				if prior, exists := pool[c.InstanceID]; !exists || preferWorkloadCandidate(c, prior) {
+					pool[c.InstanceID] = c
+				}
 			}
 		}
-		switch len(matches) {
+		switch len(pool) {
 		case 0:
 			set.skip(skipUnresolved)
 		case 1:
+			var winner WorkloadInstanceCandidate
+			for _, c := range pool {
+				winner = c
+			}
 			method := resolutionRepoWorkloadName
-			if matches[0].Via == WorkloadInstanceViaDeploymentSource {
+			if winner.Via == WorkloadInstanceViaDeploymentSource {
 				method = resolutionDeployRepoWorkload
 			}
 			if !bound {
 				method += resolutionEnvUnboundSuffix
 			}
-			set.add(relBindsLiveWorkload, workloadLabel, w.UID, workloadInstanceLabel, matches[0].InstanceID, method,
-				repo+"/"+w.Name, optionalString(w.ClusterID))
+			set.add(relBindsLiveWorkload, workloadLabel, w.UID, workloadInstanceLabel, winner.InstanceID,
+				method, winner.RepoID+"/"+w.Name, optionalString(w.ClusterID))
 		default:
 			set.skip(skipAmbiguous)
 		}
