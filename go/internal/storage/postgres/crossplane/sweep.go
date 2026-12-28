@@ -5,6 +5,7 @@ package crossplanestore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -384,7 +385,7 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 		if jsonErr != nil {
 			continue
 		}
-		if crossplanepath.IsExcludedPath(crossplaneRedriveXRDRelativePath(payload)) {
+		if crossplanepath.IsExcludedPath(crossplaneRedriveXRDRelativePath(raw)) {
 			continue
 		}
 		group, kind, claimKind := crossplaneRedriveXRDFields(payload)
@@ -428,12 +429,18 @@ func crossplaneRedriveXRDFields(payload map[string]any) (group, kind, claimKind 
 	return group, kind, claimKind
 }
 
-func crossplaneRedriveXRDRelativePath(payload map[string]any) string {
-	if relPath, ok := payload["relative_path"].(string); ok && relPath != "" {
-		return relPath
+func crossplaneRedriveXRDRelativePath(raw []byte) string {
+	var meta struct {
+		RelativePath string `json:"relative_path"`
+		Path         string `json:"path"`
 	}
-	relPath, _ := payload["path"].(string)
-	return relPath
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		return ""
+	}
+	if meta.RelativePath != "" {
+		return meta.RelativePath
+	}
+	return meta.Path
 }
 
 func (s CrossplaneSatisfiedByRedriveSweeper) recordSweep(ctx context.Context, outcome string) {
