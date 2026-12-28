@@ -325,8 +325,9 @@ reporting any source-side clipping before visualization derivation.
 Service story and service context classify hostname-shaped content evidence
 before returning entrypoints. Exact hostnames are returned in `hostnames` and
 may become public hostname `entrypoints`. Documented docs/spec routes remain
-internal `docs_route` entrypoints. Dotted config keys, fixture field paths, and
-two-label ambiguous candidates are returned only in `entrypoint_candidates`
+internal `docs_route` entrypoints. Dotted config keys, fixture field paths, documentation/reference domains
+(`rejected_reference_domain`), code member expressions (`code_member_expression`),
+and two-label ambiguous candidates are returned only in `entrypoint_candidates`
 with `classification` and `reason`; they are supporting evidence, not public
 hostname entrypoints.
 

@@ -338,6 +338,30 @@ func TestHostnameClassificationFiltering(t *testing.T) {
 			wantReason:         "code_member_expression",
 			wantCandidateValue: "client.http.transport.send",
 		},
+		{
+			name:               "negative scheme-prefixed code member expression",
+			content:            `url: "https://server.plugins.config.get/v1"`,
+			wantHostnames:      []string{},
+			wantClassification: "rejected_field_path",
+			wantReason:         "code_member_expression",
+			wantCandidateValue: "server.plugins.config.get",
+		},
+		{
+			name:               "positive bare host on delegated .run TLD",
+			content:            `host: "service.my-app.run"`,
+			wantHostnames:      []string{"service.my-app.run"},
+			wantClassification: "exact_hostname",
+			wantReason:         "hostname_key_reference",
+			wantCandidateValue: "service.my-app.run",
+		},
+		{
+			name:               "positive bare host on delegated .post TLD",
+			content:            `host: "mail.service.post"`,
+			wantHostnames:      []string{"mail.service.post"},
+			wantClassification: "exact_hostname",
+			wantReason:         "hostname_key_reference",
+			wantCandidateValue: "mail.service.post",
+		},
 	}
 
 	for _, tc := range tests {

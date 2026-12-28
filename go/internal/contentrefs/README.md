@@ -60,10 +60,10 @@ None. The calling projector stage emits metrics for the reference write path.
   are skipped entirely, keeping extraction noise low.
 - `Hostnames` false-positive filtering removes: file extension TLDs (`.jpg`,
   `.json`, `.ts`, `.yaml`, etc.), code-shaped TLDs (`.endpoint`, `.host`,
-  `.hostname`, etc.), documentation/example/reference domains (`example.com`,
-  `example.org`, `example.net`, `github.com`, `stackoverflow.com`, `semver.org`,
-  `regexr.com`, and their subdomains), non-URL code member expressions (such as
-  `server.plugins.config.get`), dotted config keys, fixture field paths,
+  `.hostname`, etc.), documentation/example/reference domains (including
+  `example.com`, `example.org`, `example.net`, `github.com`, `stackoverflow.com`,
+  `semver.org`, `regexr.com`, and their subdomains), code member expressions
+  (such as `server.plugins.config.get`), dotted config keys, fixture field paths,
   segments with CamelCase characters, and JS/TS prototype keyword segments such
   as `exports`, `prototype`, `constructor`. `HostnameCandidates` returns those
   rejected or ambiguous tokens with reason codes so read surfaces can explain
