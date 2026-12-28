@@ -185,6 +185,24 @@ func isAllDigits(s string) bool {
 	return true
 }
 
+// hasUnresolvedTerraformPlaceholder matches the same unresolved template forms
+// as catalog.placeholderPattern (${...}, {{...}}, and bare $IDENT) so evidence
+// discovery and module catalog projection reject the same placeholder sources.
+func hasUnresolvedTerraformPlaceholder(s string) bool {
+	if strings.Contains(s, "${") || strings.Contains(s, "{{") {
+		return true
+	}
+	for i := 0; i+1 < len(s); i++ {
+		if s[i] == '$' {
+			next := s[i+1]
+			if (next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z') || next == '_' {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func matchTerraformModuleSource(
 	sourceRepoID, rawSource, filePath string,
 	evidenceKind EvidenceKind,
@@ -200,8 +218,7 @@ func matchTerraformModuleSource(
 	}
 	normalized := normalizeTerraformModuleSource(rawSource)
 	if normalized == "" ||
-		strings.Contains(normalized, "${") ||
-		strings.Contains(normalized, "{{") ||
+		hasUnresolvedTerraformPlaceholder(normalized) ||
 		isSameRepoTerraformPath(normalized) {
 		return nil
 	}

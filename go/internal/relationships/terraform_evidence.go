@@ -458,7 +458,7 @@ func looksLikeRemoteModuleSource(source string) bool {
 	if lower == "" {
 		return false
 	}
-	if strings.Contains(lower, "${") || strings.Contains(lower, "{{") {
+	if hasUnresolvedTerraformPlaceholder(lower) {
 		return false
 	}
 	if strings.HasPrefix(lower, "tfr:///") {

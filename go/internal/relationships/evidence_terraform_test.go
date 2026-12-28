@@ -290,6 +290,16 @@ func TestDiscoverTerraformLocalRelativePathPrecision(t *testing.T) {
 			wantNoEvidence: true,
 		},
 		{
+			name:           "negative: bare dollar private-registry placeholder matches nothing",
+			source:         "$registry.io/org/s3/aws",
+			wantNoEvidence: true,
+		},
+		{
+			name:           "negative: bare dollar relative path placeholder matches nothing",
+			source:         "../$env_module/payment-api",
+			wantNoEvidence: true,
+		},
+		{
 			name:           "ambiguous: parent relative path matching two repos with same bare alias emits nothing",
 			source:         "../../shared-net/vpc",
 			wantNoEvidence: true,
