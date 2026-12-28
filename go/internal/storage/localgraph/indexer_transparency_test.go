@@ -29,6 +29,38 @@ func openTransparencyStore(t *testing.T, name string, opts ...Option) *Store {
 	return store
 }
 
+func testLoadUnsupportedFiles(ctx context.Context, store *Store, worktreeID string) (UnsupportedFileSummary, error) {
+	key := UnsupportedFilesMetaKey(worktreeID)
+	var raw string
+	if err := store.reader.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw); err != nil {
+		return UnsupportedFileSummary{}, err
+	}
+	var summary UnsupportedFileSummary
+	if err := json.Unmarshal([]byte(raw), &summary); err != nil {
+		return UnsupportedFileSummary{}, err
+	}
+	if summary.ByExtension == nil {
+		summary.ByExtension = map[string]int{}
+	}
+	return summary, nil
+}
+
+func testLoadSkippedFileBlockers(ctx context.Context, store *Store, worktreeID string) ([]SkippedFileBlocker, error) {
+	key := SkippedFileBlockersMetaKey(worktreeID)
+	var raw string
+	if err := store.reader.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw); err != nil {
+		return nil, err
+	}
+	var blockers []SkippedFileBlocker
+	if err := json.Unmarshal([]byte(raw), &blockers); err != nil {
+		return nil, err
+	}
+	if blockers == nil {
+		blockers = []SkippedFileBlocker{}
+	}
+	return blockers, nil
+}
+
 func mustIndex(t *testing.T, store *Store, opts IndexOptions) IndexStats {
 	t.Helper()
 	stats, err := store.IndexWorktree(context.Background(), opts)
@@ -60,7 +92,7 @@ func TestUnsupportedFilesTrackingAndReset(t *testing.T) {
 	t.Run("synthetic 10-unsupported-file repo and reset on 0-change pass", func(t *testing.T) {
 		repoDir := t.TempDir()
 		writeTestFiles(t, repoDir, map[string]string{
-			".gitignore": "ignored.astro\nignored_dir/\n", "README.md": "# Docs\n",
+			".gitignore": "ignored.astro\nignored_dir/\n", "NOTES.md": "# Docs\n",
 			"package.json": "{}\n", "src/real.ts": "export function realFn() { return 1; }\n",
 			"ignored.astro": "---\n---\n<div>ignored</div>\n", "ignored_dir/skip.sql": "SELECT 1;\n",
 			"node_modules/pkg/schema.yaml": "name: dep\n", "build/pruned.groovy": "println 'pruned'\n",
@@ -89,7 +121,7 @@ func TestUnsupportedFilesTrackingAndReset(t *testing.T) {
 			t.Fatalf("UnsupportedByExtension = %v, want %v", stats.UnsupportedByExtension, wantByExt)
 		}
 
-		loaded, err := store.LoadUnsupportedFiles(ctx, stats.WorktreeID)
+		loaded, err := testLoadUnsupportedFiles(ctx, store, stats.WorktreeID)
 		if err != nil || loaded.Total != 10 || !reflect.DeepEqual(loaded.ByExtension, wantByExt) {
 			t.Fatalf("LoadUnsupportedFiles = %+v err=%v, want total=10 %v", loaded, err, wantByExt)
 		}
@@ -119,7 +151,7 @@ func TestUnsupportedFilesTrackingAndReset(t *testing.T) {
 		if rawAfter := requireMetaRaw(t, ctx, store, UnsupportedFilesMetaKey(statsAfter.WorktreeID)); rawAfter != `{"total":0,"by_extension":{}}` {
 			t.Fatalf("raw unsupported_files after delete = %s, want empty JSON object", rawAfter)
 		}
-		loadedAfter, err := store.LoadUnsupportedFiles(ctx, statsAfter.WorktreeID)
+		loadedAfter, err := testLoadUnsupportedFiles(ctx, store, statsAfter.WorktreeID)
 		if err != nil || loadedAfter.Total != 0 || loadedAfter.ByExtension == nil || len(loadedAfter.ByExtension) != 0 {
 			t.Fatalf("loadedAfter = %+v err=%v, want non-nil empty map", loadedAfter, err)
 		}
@@ -153,7 +185,7 @@ func TestUnsupportedFilesTrackingAndReset(t *testing.T) {
 		repoDir := t.TempDir()
 		writeTestFiles(t, repoDir, map[string]string{
 			"go.mod": "module example.com/purego\n\ngo 1.24\n", "go.sum": "",
-			"README.md": "# Pure Go\n", "config.json": "{}\n", "notes.txt": "hi\n",
+			"NOTES.md": "# Pure Go\n", "config.json": "{}\n", "notes.txt": "hi\n",
 			"deps.lock": "lock\n", "logo.png": "png\n", ".gitignore": "*.tmp\n",
 			"main.go": "package main\nfunc main() {}\n",
 		})
@@ -188,11 +220,11 @@ func TestUnsupportedFilesTrackingAndReset(t *testing.T) {
 				t.Fatalf("inject corrupt %s: %v", key, err)
 			}
 		}
-		if _, err := store.LoadUnsupportedFiles(ctx, stats.WorktreeID); err == nil {
-			t.Fatal("LoadUnsupportedFiles succeeded on corrupt JSON")
+		if _, err := testLoadUnsupportedFiles(ctx, store, stats.WorktreeID); err == nil {
+			t.Fatal("testLoadUnsupportedFiles succeeded on corrupt JSON")
 		}
-		if _, err := store.LoadSkippedFileBlockers(ctx, stats.WorktreeID); err == nil {
-			t.Fatal("LoadSkippedFileBlockers succeeded on corrupt JSON")
+		if _, err := testLoadSkippedFileBlockers(ctx, store, stats.WorktreeID); err == nil {
+			t.Fatal("testLoadSkippedFileBlockers succeeded on corrupt JSON")
 		}
 	})
 }
@@ -338,7 +370,7 @@ func TestFilesSkippedReconciliationAndSkippedFileBlockers(t *testing.T) {
 		if len(wantBlockers) == 0 && rawBlockers != "[]" {
 			t.Fatalf("empty skipped_file_blockers = %q, want []", rawBlockers)
 		}
-		gotBlockers, err := store.LoadSkippedFileBlockers(ctx, wid)
+		gotBlockers, err := testLoadSkippedFileBlockers(ctx, store, wid)
 		if err != nil || !reflect.DeepEqual(gotBlockers, wantBlockers) {
 			t.Fatalf("LoadSkippedFileBlockers = %+v err=%v, want %+v", gotBlockers, err, wantBlockers)
 		}
@@ -424,11 +456,11 @@ func TestMultiBatchIndexPersistsTransparencyMeta(t *testing.T) {
 		t.Fatalf("multi-batch stats: indexed=%d skipped=%d unsupported=%d, want 5/1/2",
 			stats.FilesIndexed, stats.FilesSkipped, stats.UnsupportedFiles)
 	}
-	loadedUnsupported, err := store.LoadUnsupportedFiles(ctx, stats.WorktreeID)
+	loadedUnsupported, err := testLoadUnsupportedFiles(ctx, store, stats.WorktreeID)
 	if err != nil || loadedUnsupported.Total != 2 || !reflect.DeepEqual(loadedUnsupported.ByExtension, map[string]int{".sql": 1, ".tf": 1}) {
 		t.Fatalf("multi-batch unsupported = %+v err=%v", loadedUnsupported, err)
 	}
-	loadedBlockers, err := store.LoadSkippedFileBlockers(ctx, stats.WorktreeID)
+	loadedBlockers, err := testLoadSkippedFileBlockers(ctx, store, stats.WorktreeID)
 	wantBlockers := []SkippedFileBlocker{{
 		Path: "big.go", BlockerKind: exactdeadcode.BlockerSkippedSourceFile, Detail: "exceeds max_file_bytes (256)",
 	}}

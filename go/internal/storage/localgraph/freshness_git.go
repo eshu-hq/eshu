@@ -167,58 +167,6 @@ func SkippedFileBlockersMetaKey(worktreeID string) string {
 	return "skipped_file_blockers:" + worktreeID
 }
 
-// LoadUnsupportedFiles reads the persisted unsupported-file summary for
-// worktreeID from SQLite meta. A missing row returns an empty summary with a
-// non-nil map; malformed JSON fails closed with an error.
-func (s *Store) LoadUnsupportedFiles(ctx context.Context, worktreeID string) (UnsupportedFileSummary, error) {
-	if err := ctx.Err(); err != nil {
-		return UnsupportedFileSummary{}, fmt.Errorf("load unsupported files: %w", err)
-	}
-	key := UnsupportedFilesMetaKey(worktreeID)
-	var raw string
-	err := s.reader.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return UnsupportedFileSummary{ByExtension: map[string]int{}}, nil
-	}
-	if err != nil {
-		return UnsupportedFileSummary{}, s.wrapDBErr("load unsupported files", err)
-	}
-	var summary UnsupportedFileSummary
-	if jsonErr := json.Unmarshal([]byte(raw), &summary); jsonErr != nil {
-		return UnsupportedFileSummary{}, fmt.Errorf("unmarshal unsupported files %q: %w", key, jsonErr)
-	}
-	if summary.ByExtension == nil {
-		summary.ByExtension = map[string]int{}
-	}
-	return summary, nil
-}
-
-// LoadSkippedFileBlockers reads the persisted skipped-source-file blockers for
-// worktreeID from SQLite meta. A missing row returns an empty non-nil slice;
-// malformed JSON fails closed with an error.
-func (s *Store) LoadSkippedFileBlockers(ctx context.Context, worktreeID string) ([]SkippedFileBlocker, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("load skipped file blockers: %w", err)
-	}
-	key := SkippedFileBlockersMetaKey(worktreeID)
-	var raw string
-	err := s.reader.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return []SkippedFileBlocker{}, nil
-	}
-	if err != nil {
-		return nil, s.wrapDBErr("load skipped file blockers", err)
-	}
-	var blockers []SkippedFileBlocker
-	if jsonErr := json.Unmarshal([]byte(raw), &blockers); jsonErr != nil {
-		return nil, fmt.Errorf("unmarshal skipped file blockers %q: %w", key, jsonErr)
-	}
-	if blockers == nil {
-		blockers = []SkippedFileBlocker{}
-	}
-	return blockers, nil
-}
-
 func normalizeUnsupportedFileSummary(summary UnsupportedFileSummary) UnsupportedFileSummary {
 	byExt := make(map[string]int, len(summary.ByExtension))
 	total := 0
