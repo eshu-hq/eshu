@@ -346,4 +346,20 @@ func ExportedHelper() {}
 	if !ok || mainSupp.Path != "app.go" || mainSupp.RootKind != "go.main_function" {
 		t.Errorf("app.go main must stay suppressed as go.main_function, got %+v ok=%t", mainSupp, ok)
 	}
+
+	// Staleness guard: modifying pkg/libmain/helper.go on disk without
+	// re-indexing must fail the ContentHash check and leave PackageName empty
+	// rather than reading post-snapshot disk state into the snapshot.
+	if err := os.WriteFile(filepath.Join(root, "pkg", "libmain", "helper.go"), []byte("package main\nfunc main() {}\n"), 0o600); err != nil {
+		t.Fatalf("overwrite pkg/libmain/helper.go: %v", err)
+	}
+	staleSnap, err := store.loadDeadCodeSnapshot(ctx, wid)
+	if err != nil {
+		t.Fatalf("loadDeadCodeSnapshot(stale): %v", err)
+	}
+	for _, f := range staleSnap.Files {
+		if f.Path == "pkg/libmain/helper.go" && f.PackageName != "" {
+			t.Fatalf("stale pkg/libmain/helper.go PackageName = %q, want empty on ContentHash mismatch", f.PackageName)
+		}
+	}
 }
