@@ -1,14 +1,14 @@
 # parserkit
 
-Implementation of the `ci-gates parser-relationship-kit` static contract gate
-([#13374](https://github.com/eshu-hq/eshu/issues/13374)). See `doc.go` for the
+Implementation of the `ci-gates parser-relationship-kit` static contract gate.
+See `doc.go` for the
 full package contract; this file covers ownership, dependencies, and
 operational context.
 
 ## Ownership
 
 This package owns the parser, language-query, dead-code maturity, and
-relationship contribution-kit verification logic (migrated to Go in #13374).
+relationship contribution-kit verification logic (migrated to Go).
 The parent `go/internal/devcmd/ci-gates` command dispatches the
 `parser-relationship-kit` subcommand directly to `parserkit.Run`.
 

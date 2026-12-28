@@ -3,7 +3,7 @@
 Projects AWS IAM permission facts into the two canonical "what can this
 principal actually do" graph edges: `CAN_ASSUME` and `CAN_PERFORM`.
 
-This package moved out of the flat `internal/reducer` root under issue #6061. It
+This package moved out of the flat `internal/reducer` root under. It
 is a domain family: it owns two handlers and the pipeline behind them, and
 nothing else in the reducer depends on its internals.
 
@@ -19,8 +19,8 @@ nothing else in the reducer depends on its internals.
 | `Action` / `CatalogByAction` | `iam_can_perform_catalog.go` | the closed, reviewed catalog of sensitive actions |
 | grant builder | `iam_can_perform_grant.go` | the CAN_PERFORM-specific fold, tallying into the CAN_PERFORM catalog |
 | target resolution | `iam_can_perform_target_resolution.go` | exact ARN -> single glob -> ambiguous -> unresolved |
-| cross-scope targets | `perform_cross_scope.go` | `CrossScopeTargetLoader` port, per-ARN readiness classification (#6785) |
-| cross-scope wait | `perform_readiness_wait.go` | commit-first wait over `crossscope.DecideWait`, cheap poll path, wait telemetry (#6785) |
+| cross-scope targets | `perform_cross_scope.go` | `CrossScopeTargetLoader` port, per-ARN readiness classification |
+| cross-scope wait | `perform_readiness_wait.go` | commit-first wait over `crossscope.DecideWait`, cheap poll path, wait telemetry |
 | resource policies | `iam_can_perform_resource_policy.go` | the cross-principal grants a resource policy adds |
 | permission boundaries | `iam_can_perform_boundary.go` | the intersection that removes boundary-blocked grants |
 | skip tally | `iam_can_perform_tally.go` | the bounded skip-reason accounting behind the counters |
@@ -75,7 +75,7 @@ retracted at the first claim of every generation, even while a target is
 missing.
 
 The first-generation retract skip uses the shared
-`reducercontract.DecideFirstGenerationRetract` predicate (#8167), the same one
+`reducercontract.DecideFirstGenerationRetract` predicate, the same one
 the RUNS_IMAGE handler uses: only a first attempt with no strictly older
 generation skips, and a newer generation never counts. A same-generation
 re-commit always retracts (reason `recommit`). An evaluation whose wait
@@ -87,8 +87,7 @@ is never empty on this handler.
 A newer pending generation beside an active one does not defer. A resource
 added in a later target generation waits for the next IAM generation; the
 account-scoped re-enqueue is being built in a separate PR (see the design note).
-Resource-policy grantee resolution stays same-scope. See
-#6785.
+Resource-policy grantee resolution stays same-scope..
 
 ## Package boundary
 

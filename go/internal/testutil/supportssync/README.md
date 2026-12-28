@@ -13,7 +13,7 @@ are visible. Both read the live finding facts, upsert their supports through
 the production writer transaction surface
 (`storagepostgres.SupplyChainImpactBeginner`), and delete the supports of
 tombstoned facts. No readiness marker is involved: supports are
-unconditionally ready since #12921 retired the Gen-1 backfill and its gate.
+unconditionally ready since retired the Gen-1 backfill and its gate.
 
 The package is separate from `postgresproof` because it imports the
 `storage/postgres` root, which `postgresproof` cannot do (the postgres

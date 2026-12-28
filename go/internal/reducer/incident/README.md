@@ -4,11 +4,11 @@
 
 Owns the PagerDuty incident-routing reducer family: exact graph-evidence
 materialization for the declared/applied/observed PagerDuty routing of one
-scope generation (issue #2161), and the durable incident-to-repository
+scope generation, and the durable incident-to-repository
 correlation that resolves an applied PagerDuty service to its owning config
 repository through the Terraform backend-locator join.
 
-It exists as its own package (issue #6061, epic #6053) so the reducer root's
+It exists as its own package so the reducer root's
 file count keeps shrinking toward the repo's dirgate cap. Every symbol the
 family needed from outside was already a leaf-package forwarder before this
 move: `derefString`/`anyToString`/`uniqueSortedStrings` resolve to
@@ -49,11 +49,11 @@ ports this package calls through, not logic it duplicates.
 
 | symbol | what it is |
 |---|---|
-| `IncidentRoutingMaterializationHandler` | the reducer intent handler for `incident_routing_materialization` (also drives optional `ReadModelProjector` in `readmodel/` for `pagerduty_entities_current` and `incidents_current`, #12235) |
-| zero-refresh gate | `routing_zero_refresh.go`: #12436 gate for projector zero-refresh intents (`zero_refresh: true` payload); probes `pagerduty_entities_current`, `incidents_current`, and the scope's active generation before any fact load; a superseded generation acks `superseded` with no graph or read-model call on any attempt, no prior rows on the first attempt (`AttemptCount <= 1`) acks with zero canonical writes; otherwise the fenced read-model prune runs first and the routing retract plus topology second, a `Superseded` prune makes no graph call, and a retry (`AttemptCount > 1`) after a graph failure skips the no-rows fast exit and reruns the idempotent prune and graph phase |
-| `ExtractPagerDutyTopologyRows`, `PagerDutyTopologyWriter` | the #12236 PagerDuty graph topology: PagerDutyService/EscalationPolicy/OnCallSchedule/Incident nodes and exact bridges (ESCALATES_VIA, ROUTES_TO_SCHEDULE, DEPENDS_ON_SERVICE, AFFECTS_SERVICE, TRIGGERED_BY_RULE, PAGES_SERVICE, OWNED_BY_REPO, SUPPORTS_WORKLOAD); the handler drives it when its Writer implements the port, as the production cypher writer does |
-| `WorkItemTracking` | port the handler calls after the graph phase of every non-superseded generation to re-resolve `(Incident)-[:TRACKED_BY]->(WorkItem)` (#12263); an error fails the intent; `*graphmodel.Projector` in `reducer/workitem/graphmodel` implements it |
-| `FindingCorrelation` | port the handler calls after the graph phase with incident evidence joined from records and alerts to re-resolve `(Incident)-[:TRIGGERED_BY_FINDING]->(CloudSecurityFinding)` (#12857); an error fails the intent; `*incidentfinding.Projector` in `reducer/incidentfinding` implements it |
+| `IncidentRoutingMaterializationHandler` | the reducer intent handler for `incident_routing_materialization` (also drives optional `ReadModelProjector` in `readmodel/` for `pagerduty_entities_current` and `incidents_current`) |
+| zero-refresh gate | `routing_zero_refresh.go`: gate for projector zero-refresh intents (`zero_refresh: true` payload); probes `pagerduty_entities_current`, `incidents_current`, and the scope's active generation before any fact load; a superseded generation acks `superseded` with no graph or read-model call on any attempt, no prior rows on the first attempt (`AttemptCount <= 1`) acks with zero canonical writes; otherwise the fenced read-model prune runs first and the routing retract plus topology second, a `Superseded` prune makes no graph call, and a retry (`AttemptCount > 1`) after a graph failure skips the no-rows fast exit and reruns the idempotent prune and graph phase |
+| `ExtractPagerDutyTopologyRows`, `PagerDutyTopologyWriter` | the PagerDuty graph topology: PagerDutyService/EscalationPolicy/OnCallSchedule/Incident nodes and exact bridges (ESCALATES_VIA, ROUTES_TO_SCHEDULE, DEPENDS_ON_SERVICE, AFFECTS_SERVICE, TRIGGERED_BY_RULE, PAGES_SERVICE, OWNED_BY_REPO, SUPPORTS_WORKLOAD); the handler drives it when its Writer implements the port, as the production cypher writer does |
+| `WorkItemTracking` | port the handler calls after the graph phase of every non-superseded generation to re-resolve `(Incident)-[:TRACKED_BY]->(WorkItem)`; an error fails the intent; `*graphmodel.Projector` in `reducer/workitem/graphmodel` implements it |
+| `FindingCorrelation` | port the handler calls after the graph phase with incident evidence joined from records and alerts to re-resolve `(Incident)-[:TRIGGERED_BY_FINDING]->(CloudSecurityFinding)`; an error fails the intent; `*incidentfinding.Projector` in `reducer/incidentfinding` implements it |
 | `IncidentRoutingEvidenceLoader` / `IncidentRoutingEvidenceWriter` | ports: raw evidence load, graph write/retract |
 | `IncidentRoutingRawEvidence` / `IncidentRoutingEvidenceInput` | the raw and decoded evidence shapes |
 | `ExtractIncidentRoutingEvidenceRows` | pure projector: decoded evidence -> graph rows |
@@ -135,7 +135,7 @@ that owns the handler code moved.
   `fakeWorkloadIdentityExecer` (`workload_identity_writer_test.go`). Those
   root helpers are still shared by other families that have not moved out of
   the root yet; duplicating rather than sharing avoided touching a file
-  several other in-flight #6061 moves also depend on. Keep the two shapes
+  several other in-flight moves also depend on. Keep the two shapes
   structurally identical if the wire shape (`factwrite.BatchInsertQuery`'s
   argument order/count) changes.
 - **No import of the reducer root, ever.** This package is a leaf below

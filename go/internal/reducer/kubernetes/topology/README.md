@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Materializes the `kubernetes_topology_materialization` reducer domain
-(#12231): live Kubernetes topology nodes and the intra-cluster edges between
+Materializes the `kubernetes_topology_materialization` reducer domain:
+live Kubernetes topology nodes and the intra-cluster edges between
 them and the existing `KubernetesWorkload` nodes.
 
 | Node label | Source fact kind |

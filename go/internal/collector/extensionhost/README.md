@@ -38,18 +38,18 @@ It does not receive or pass Postgres, graph, reducer, API, or MCP handles to an
 extension. Claim mutation, stale-fence handling, retry budgets, and final commit
 remain owned by `collector.ClaimedService` and its claim-aware committer.
 
-Host-minted GitHub App tokens (#9182 lane A, wire shape per arbiter):
+Host-minted GitHub App tokens:
 `Config.TokenProvider`, when set, mints one installation token per opted-in claim
 host-side into the per-claim request config under `host_github_app_token` as
 `{token, scope_id}`; a static `targets` entry with `auth_mode: host_minted` for the claimed
-scope mints (a GHSA window claim inherits its anchor's opt-in, #10533), as does any claim carrying a host-resolved derived target; the App private key
+scope mints (a GHSA window claim inherits its anchor's opt-in), as does any claim carrying a host-resolved derived target; the App private key
 never crosses the stdio boundary. Other claims keep the static path with the provider never
 consulted. A mint denial
 fails the claim terminal (`auth_denied`) before the satellite launches; a transient
 mint fault stays retryable, and with no provider
 the config passes through byte-identically (the `token_env` escape hatch).
 
-Derived targets (#10027): `Config.DerivedTargetResolver`, when set, adds a
+Derived targets: `Config.DerivedTargetResolver`, when set, adds a
 derived scope's target to the per-claim config under `host_derived_target`. A Go
 reachability scope id holds only the repository id, so this object carries what
 to fetch: `scope_id`, `repository_id`, `source_commit_sha`, and `clone_url`, from
@@ -57,10 +57,10 @@ the run's `requested_scope_set`. A missing run or an unusable entry fails the
 claim terminal before launch; a store fault stays retryable. Other scopes read
 nothing and stay byte-identical. Static config defining the key fails `NewSource`,
 so config cannot forge a commit or a remote. The generation the claim commits carries
-the target's commit in `SourceCommitSHA` (#10055), so the coordinator's commit-skew
+the target's commit in `SourceCommitSHA`, so the coordinator's commit-skew
 fence can compare it without reading fact payloads. Other scopes stay unstamped.
 
-Installation selection (#10027, #10533): an exact scope match in
+Installation selection: an exact scope match in
 `AppTokenProviderConfig.Installations` wins and reads nothing; a GHSA window then tries its anchor. Otherwise
 `InstallationKey` resolves the claim to `github-owner:<host>/<owner>` from the same
 validated entry. Only Go reachability scopes resolve a key, so an owner key cannot
@@ -69,7 +69,7 @@ remote the owner came from: an owner-only key would mint a mapped owner's token
 for a look-alike remote on another host. Owner keys match case-insensitively. A
 store fault while reading the key is retryable with its text dropped.
 
-Claim scope query transport (#9432): `Config.ScopeQueryResolver`, when set,
+Claim scope query transport: `Config.ScopeQueryResolver`, when set,
 delivers the run's `requested_scope_set` entry for the claimed scope onto the
 satellite claim as `Claim.ScopeQueries` (at most `MaxScopeQueries` entries).
 The resolver returns nil for every legacy scope id, and `omitempty` keeps
@@ -89,7 +89,7 @@ contexts. `ProcessRunner` preserves those values through JSON transport. That
 key check does not grant producer authority: optional payload-schema validation
 and the live producer-grant check still run before fact mapping.
 
-Collector Performance Evidence: `go test ./internal/collector/extensionhost
+Benchmark command: `go test ./internal/collector/extensionhost
 -count=1` exercises the local host path without live network, database, graph,
 or reducer handles. The process and OCI runners both enforce bounded stdout and
 stderr and decode exactly one SDK result, the
@@ -98,7 +98,7 @@ schema validation pass when `payloadSchemaRef` is declared, and exact duplicate
 facts are collapsed before commit handoff so retry delivery does not amplify
 same-generation fact streams.
 
-Collector Observability Evidence: the same focused test proves SDK status
+The same focused test proves SDK status
 records are copied into bounded `StatusRecord` values and every final state
 continues through `collector.ClaimedService` failure classes, claim rows, and
 fact commit counters. Operators diagnose adapter outcomes from the existing
@@ -114,7 +114,7 @@ component's verified manifest artifact. It is a core library path for explicit
 host runners; publishing the reference image and remote Compose proof remain
 gated by the follow-up out-of-tree collector proof issues.
 
-Producer-grant decision telemetry (#6726): the host is the owning decision
+Producer-grant decision telemetry: the host is the owning decision
 site for the activation and emission stages of producer-grant admission.
 `Config.GrantObserver` (a `component.GrantObserver`) receives one decision per
 core-owned fact kind at `NewSource` and one per distinct core kind per result
@@ -128,7 +128,7 @@ records `eshu_dp_component_producer_grant_decisions_total` (labels `decision`,
 per-emission allow log). `Config.LiveGrants` returns an error so an unreadable
 registry is a distinct `grants_unreadable` deny rather than a silent nil.
 
-Grant Decision Benchmark Evidence: `go test ./internal/collector/extensionhost
+Grant decision benchmark: `go test ./internal/collector/extensionhost
 -run '^$' -bench 'GrantCoverageRecheck' -benchmem -count=5` on the granted
 core-kind result with a 50-grant set: the recheck is 6 allocs/op and
 3504 B/op before the change and with no observer configured, and 7 allocs/op
@@ -137,7 +137,7 @@ one extra allocation is the OTEL SDK counter add; the recorder itself adds
 none). `ns/op` on the shared development host was dominated by load and is not
 quoted; see the change's report for the measurement conditions.
 
-## Status rows and provider retry delay (#8908)
+## Status rows and provider retry delay
 
 Extracted collectors emit no telemetry of their own; their SDK status rows are
 the operator contract. `StatusTelemetry` is the production `StatusRecorder`,
@@ -157,7 +157,7 @@ the `component extension result` log line as `extension_status.failure_reason`,
 `extension_status.exit_code`, `extension_status.stderr_bytes`, and
 `extension_status.elapsed_seconds` without ever logging raw stderr strings or
 claim identifiers. `Config.MaxExecutionDuration` decouples the satellite's hard
-execution deadline from `item.LeaseExpiresAt` (#12854): when positive, the host
+execution deadline from `item.LeaseExpiresAt`: when positive, the host
 ships `now + MaxExecutionDuration` (clamped to any tighter parent context
 deadline) on `Request.Claim.Deadline` and the runner context, while background
 heartbeats cancel the parent context immediately with
@@ -208,7 +208,7 @@ and the same holds for the continuation-state rejection in `checkPageEnvelope`.
 that surface the SDK validator's wording keep the SDK error text; bounding
 those echoes is separate follow-up work, not part of this change.
 
-Bounded Rejection No-Regression Evidence (#9310): the bounded description
+The bounded description
 replaces the raw echo only on the rejection path; the accept path is the same
 comparisons as before. `go test ./internal/collector/extensionhost -run '^$'
 -bench '9310' -benchmem -count=5` (go1.26.10, linux/arm64, shared host) built
@@ -220,7 +220,7 @@ accepted-class check measures 486-495 ns/op with zero allocs. Safe because the
 rejection runs at most once per invalid result on the terminal-failure path,
 never in the per-page streaming loop.
 
-Bounded Rejection Observability Evidence (#9310): for the host's
+For the host's
 bounded-class and continuation-state rejections, the `invalid_result` cause
 changes from the raw value to the rule plus the bounded description, e.g.
 `status.failure_class is not bounded (105 bytes, prefix "invalid_config.a")`
@@ -261,7 +261,7 @@ request. A fenced write that loses its lease applies nothing either.
 `results_total{state}` is the extension's result state, not the durable claim
 outcome. `TestResultRecordRetryAfterIsTheRequestNotTheAppliedDelay` pins this.
 
-Host Token Provider No-Regression Evidence (#9182 lane A, gate per #10483):
+Host token provider regression verification:
 `go test ./internal/collector/extensionhost -count=1` and the same package
 with `-race` both pass at this HEAD, covering opted-in mint injection, the
 terminal `auth_denied` denial mapping (including an unbounded-error canary),
@@ -273,7 +273,7 @@ one short targets scan (first scope match decides) and mints only for opted-in
 claims. A real claim launches a process or container (milliseconds), so the scan
 plus one bounded mint call are not a measurable share.
 
-Number Fidelity No-Regression Evidence: `go test
+`go test
 ./internal/collector/extensionhost -run
 '^TestProcessResultNumbersSurviveClaimedSource$' -count=1` failed on baseline
 `ffca930a8b25` because JSON integer `9007199254740993` became
@@ -294,7 +294,7 @@ runner tests cover output limits, cancellation, and executor failures. The OCI
 test does not run a container. Database reload, graph, and deployed consumer
 compatibility remain unverified.
 
-Number Fidelity Benchmark Evidence: on linux/amd64, Intel i7-8700K, Go
+Number fidelity benchmark: on linux/amd64, Intel i7-8700K, Go
 1.26.10, the same `ProcessRunner.RunCollector` subprocess benchmark ran five
 100-operation samples per shape before (`ffca930a8b25`) and after the decoder
 change (`d1ab1d8187`). Numeric-array JSON results of about 1 KiB measured
@@ -308,13 +308,13 @@ remains capped at 4 MiB; total decoder allocations were measured only at the
 stated shapes. No queue or row counts apply to this
 standalone subprocess decode.
 
-Number Fidelity No-Observability-Change: decoding changes only the in-memory
+Decoding changes only the in-memory
 numeric representation. The existing process and OCI adapter errors, bounded
 SDK statuses, claim failure classes, and collector fact evidence remain the
 operator signals; the focused tests prove accepted results reach the claimed
 source without a new status or failure path.
 
-Satellite Env Scrub No-Regression Evidence: the per-claim child-env filter
+The per-claim child-env filter
 walks the inherited host environment once (tens of entries) plus the
 configured ScrubEnv names (three App credential variables), keeping every
 entry whose name is not an exact scrubbed match; explicit Env entries append
@@ -328,25 +328,25 @@ Behavior is byte-identical except for the three withheld credential names,
 which no satellite legitimately reads: the host injects the minted token
 over stdio.
 
-Satellite Env Scrub No-Observability-Change: the filter emits no metric,
+The filter emits no metric,
 span, log, or status of its own. Operator signals are unchanged: claim
 failure classes, bounded SDK statuses, and existing collector fact evidence.
 A satellite missing an expected variable fails through its own existing
 result and error path, not a new one.
 
-## Satellite stderr relay (#9823)
+## Satellite stderr relay
 
 The extension host keeps raw stderr inside the runner and relays only three
 bounded allowlists onto the one `component extension result` log line, never a
 raw satellite string, raw line, or unknown key:
 
-- Input-limit byte figures (#9823): `inflated_bytes`, `budget_bytes`, and
+- Input-limit byte figures: `inflated_bytes`, `budget_bytes`, and
   `compressed_bytes`, as integers, only when the claim's final assembled result
   is neither `complete` nor `unchanged`.
-- NVD seed figures (#11387): `nvd_seed_read_ms`, `nvd_seed_buckets`, and
+- NVD seed figures: `nvd_seed_read_ms`, `nvd_seed_buckets`, and
   `nvd_seed_bytes`, as integers, only when the claim's final assembled result is
   `complete`.
-- AWS service and posture read timings (#12630): per-service `duration_ms` from
+- AWS service and posture read timings: per-service `duration_ms` from
   `service read` lines (keyed only by host-canonical AWS service names validated
   against the static host-canonical superset of
   `coordinator/aws/freshness.SupportedServiceKinds()` plus `ssm_host_inventory`
@@ -364,7 +364,7 @@ raw satellite string, raw line, or unknown key:
 The allowlists, bounds, hostile-record drop rules, and operator read paths live
 in [STDERR_RELAY.md](STDERR_RELAY.md).
 
-## Claim outcomes and host-owned source state (#9420)
+## Claim outcomes and host-owned source state
 
 `Config.ClaimOutcomeRecorder` is an optional seam for durable state the host
 owns on behalf of an extension; the extension never sees it, so no storage
@@ -384,7 +384,7 @@ only for the `vulnerability_intelligence` kind
   `RecordClaimCommitted` after `ClaimedService` commits the generation, or
   resolves an unchanged one. The stash is cleared on every `NextClaimed` exit
   for the item and capped at 256 entries (oldest attempt evicted).
-- A refused commit (#10037) takes the stash the same way, through
+- A refused commit takes the stash the same way, through
   `Source.ObserveClaimedGenerationRefused`
   (`collector.ClaimedGenerationRefusalObserver`), and reaches
   `RecordClaimRefused` instead of `RecordClaimCommitted`. Its error is non-fatal
@@ -396,7 +396,7 @@ only for the `vulnerability_intelligence` kind
 
 ## AWS transient carry-forward
 
-`Config.AWSCarryForward` (eshu-hq/eshu#12471) is set by
+`Config.AWSCarryForward` is set by
 `cmd/collector-component-extension` only for the `aws` collector kind. When
 an AWS claim's own facts include an `aws_warning` for a service whose loader
 was `throttled` or hit a `network_timeout`, and the claim has no facts of its
@@ -434,7 +434,7 @@ The decision, the kind map, and the signals are documented in
 [awscarry](awscarry/README.md); the Postgres reader and the in-transaction
 check live in `storage/postgres/facts/carry`.
 
-## Core commit handler (#8877)
+## Core commit handler
 
 `CommitHandler` serves the core side of `POST /workflow.v1/CommitClaimFacts`: admission first, then `collector.CommitClaimFacts` with a per-kind scope builder mirroring `mapping.go`; `{"ok":true}` only after COMMIT.
 

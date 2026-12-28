@@ -1,7 +1,7 @@
 # replay/schedulereplay
 
 The Layer 3 (ordering) **schedule replay** for the deterministic replay
-framework (epic #4102, issue #4122, R-13). It drives recorded projection work
+framework (epic, R-13). It drives recorded projection work
 through the **real reducer service loop** using a deterministic in-memory work
 source that delivers intents in a *scripted order*, and asserts the converged
 graph truth is **independent of delivery order**.
@@ -22,7 +22,7 @@ The acceptance scenarios (`scenario_test.go`):
   (`BatchWorkSource.ClaimBatch`, 4 workers competing on the shared conflict
   domain) converges on the same snapshot as the deterministic sequential run.
 - **Teeth** — a deliberately order-sensitive applier (it drops a `CONTAINS`
-  edge when the parent node has not been applied yet — the #4019
+  edge when the parent node has not been applied yet — the
   child-before-parent class) produces *different* snapshots for in-order vs
   reverse delivery, proving the gate detects ordering bugs.
 
@@ -34,7 +34,7 @@ These two gates are complementary and test **different properties**:
 |---|---|---|
 | Property | projection is **correct** on the real engine | converged truth is **order-independent** |
 | Backend | **real** NornicDB (env-gated; skips without one) | in-memory canonical model, every PR |
-| Guards | backend-specific bugs (#4019 on NornicDB, MERGE races) | delivery-ordering / replay-ordering races |
+| Guards | backend-specific bugs (on NornicDB, MERGE races) | delivery-ordering / replay-ordering races |
 
 `schedulereplay` deliberately uses an in-memory canonical graph because the
 property under test — *does the accumulation depend on delivery order?* — is
@@ -54,7 +54,7 @@ into per-entity work items (one repository item, one per directory) whose edges
 reference the parent item's node, so reordering exercises a genuine
 conflict-key ordering scenario.
 
-## Shared-conflict-key projection ordering (C-14, #4367)
+## Shared-conflict-key projection ordering (C-14)
 
 The nested-directory-tree scenario above proves ordering within one projection
 hook. Two reducer projections are shared-conflict-key: their `reducer_domain`
@@ -94,7 +94,7 @@ The supply-chain cassette keeps the suppression in its own
 and an authenticated-subject hash, matching the administrative producer rather
 than presenting it as provider intelligence.
 
-See #4367 (retired evidence record) for the no-regression and
+See (retired evidence record) for the no-regression and
 no-observability-change evidence for this addition.
 
 ## Verifying a change

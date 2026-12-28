@@ -3,7 +3,7 @@
 ## Purpose
 
 Shares the metric-reading helpers the maintenance leaf test packages
-need in common. Created under #7648 when the flat `maintenance`
+need in common. Created when the flat `maintenance`
 package split into leaves: Go test files cannot share unexported
 symbols across a package boundary, so one exported leaf replaces nine
 copies.

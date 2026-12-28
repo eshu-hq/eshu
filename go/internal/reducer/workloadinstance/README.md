@@ -1,7 +1,7 @@
 # workloadinstance
 
 WorkloadInstance readiness gate for `workload_cloud_relationship_materialization`
-(the workload-cloud `USES` edge), added for #6785.
+(the workload-cloud `USES` edge), added.
 
 ## Why it exists
 
@@ -46,4 +46,4 @@ This package registers no metric. The root handler records `eshu_dp_reducer_read
 
 ## Related
 
-- #6785
+-

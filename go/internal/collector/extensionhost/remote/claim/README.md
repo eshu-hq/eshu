@@ -3,7 +3,7 @@
 ## Purpose
 
 This package is the remote claimed-service client seam for the
-extension-host extraction (`eshu-hq/eshu#8877`, `#9381`). It speaks the
+extension-host extraction. It speaks the
 `workflow.v1` protocol table from `eshu-hq/eshu-workflow`: claim via
 `ClaimNext`, commit via `ValidateAndPinClaimForCommit` plus the
 claim-lifecycle operations, and live producer-grant re-read via a
@@ -43,7 +43,7 @@ operations are exercised by this package's `wiring_test.go`.
   pacing deferral, and grant denial
 - `DefaultMaxResponseBytes`, `CodeResponseTooLarge` — response bound
 - `CutoverConfig`, `Cutover`, `NewCutover`, `ErrCutoverDisabled` —
-  default-off cutover gate (Box 1, `#9381`): flag-on routes claim,
+  default-off cutover gate (Box 1, ): flag-on routes claim,
   commit, and live-grant re-read through the Client; flag-off keeps the
   in-tree path with no wire, grant-read, or observer side effects
 
@@ -72,7 +72,7 @@ tests); `service.go` calls `cutover.ReadLiveGrants` (which does not
 invoke `Observer`), so production grant decisions continue to surface
 through `extensionhost.Source`'s `GrantObserver`.
 
-When the Box 1 cutover gate (`wiring.go`, `#9381`) is off, every plane
+When the Box 1 cutover gate (`wiring.go`, ) is off, every plane
 operation reports `ErrCutoverDisabled` with no wire, grant-read, or
 observer side effects; when enabled, it delegates to the `Client` proven
 above.
@@ -110,6 +110,6 @@ above.
 
 ## Related docs
 
-- `replay_test.go` (replayed #8877 hostile-input mapping table)
+- `replay_test.go` (replayed hostile-input mapping table)
 - `go/internal/collector/extensionhost/README.md` (host contract)
 - `docs/public/reference/local-testing.md` (gate source of truth)

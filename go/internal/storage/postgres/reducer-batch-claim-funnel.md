@@ -1,4 +1,4 @@
-# Reducer batch-claim funnel telemetry (#10565 box 6, #12919)
+# Reducer batch-claim funnel telemetry (box 6)
 
 This companion note keeps the package README focused while preserving the
 funnel design, evidence, and operator contract for the batch-claim admission

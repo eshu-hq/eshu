@@ -1,15 +1,15 @@
 # conformance — contributor conformance suite
 
 The out-of-tree onboarding surface for the Eshu deterministic replay framework
-([#4112](https://github.com/eshu-hq/eshu/issues/4112) / R-10, epic
-[#4102](https://github.com/eshu-hq/eshu/issues/4102) §8). It lets a contributor
+(/ R-10, epic
+ §8). It lets a contributor
 prove their collector extracts the right facts **with zero provider credentials
 and zero Docker**, using the *same* assertion logic as the in-repo B-7
 golden-corpus gate — just a smaller corpus and an offline cassette replay
 instead of a live pipeline.
 
 A green `go test ./internal/conformance` run is the credential-free deterministic proof
-that [#4047](https://github.com/eshu-hq/eshu/issues/4047) uses for a collector's
+that uses for a collector's
 repository-cutover readiness criterion.
 
 ## What it does

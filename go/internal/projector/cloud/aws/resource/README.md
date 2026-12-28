@@ -5,7 +5,7 @@
 This package recognizes AWS runtime observation for one scope generation and
 builds the reducer intent that asks the reducer to materialize the
 generation's `aws_resource` facts into canonical `CloudResource` graph nodes
-(issue #805, extracted under #6053/#6057). The trigger is `aws_resource` fact
+(issue, extracted /#6057). The trigger is `aws_resource` fact
 presence alone; the projector stays source-local and never decodes the
 payload, resolves identity, or writes a node.
 
@@ -69,7 +69,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   trimmed `SourceRef.SourceSystem`, falling back to a trimmed `CollectorKind`.
   The pre-extraction root file already called that shared seam directly (the
   local `awsCloudRuntimeDriftSourceSystem` helper it used before was repointed
-  in #6490), so this move introduced no source-system substitution at all.
+  ), so this move introduced no source-system substitution at all.
 - Do not decode the payload, derive `CloudResourceUID`, or write nodes here.
   The reducer handler owns all three; this package only decides whether to ask
   for the work.

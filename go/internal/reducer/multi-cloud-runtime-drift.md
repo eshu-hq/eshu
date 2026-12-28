@@ -1,7 +1,7 @@
 # Reducer Cloud Domain Projections — Multi-Cloud Runtime Drift
 
-Split from `cloud-projections.md` (issue #5759 follow-up) to keep that file
-under the repository's 500-line cap, mirroring the `#5786` README split that
+Split from `cloud-projections.md` (issue follow-up) to keep that file
+under the repository's 500-line cap, mirroring the README split that
 created `cloud-projections.md` in the first place. GCP/Azure provider
 partitioning, the read-side AWS aggregation, and the full
 No-Regression/Observability test evidence for `DomainMultiCloudRuntimeDrift` /
@@ -9,7 +9,7 @@ No-Regression/Observability test evidence for `DomainMultiCloudRuntimeDrift` /
 and PagerDuty projections stay in
 [`cloud-projections.md`](cloud-projections.md).
 
-## Multi-Cloud Runtime Drift (issues #1997, #1998, #5759)
+## Multi-Cloud Runtime Drift
 
 `DomainMultiCloudRuntimeDrift` reuses the AWS structural drift join
 (`cloudruntime.Classify`) but keys every candidate on canonical
@@ -30,7 +30,7 @@ and writer are wired.
 `go/internal/projector/cloud/runtime/drift/multi`'s
 `BuildReducerIntent` enqueues this domain when a scope
 generation carries `gcp_cloud_resource` or
-`azure_cloud_resource` facts (#5759; before that fix it was registered but
+`azure_cloud_resource` facts (before that fix it was registered but
 never enqueued, so it fired for no scope). **Provider partitioning:** AWS
 stays exclusively `DomainAWSCloudRuntimeDrift`'s; the shared evidence loader
 still joins AWS rows into the same `cloud_resource_uid` keyspace for
@@ -48,13 +48,13 @@ an AWS-origin row's status/missing-evidence/warning-flags are derived through
 the SAME classification `list_aws_runtime_drift_findings` uses, so one row
 never yields two safety verdicts.
 
-No-Regression Evidence (#5759): `go test ./internal/correlation/drift/multicloud
+`go test ./internal/correlation/drift/multicloud
 ./internal/correlation/rules -count=1` proves the GCP/Azure classifications, uid keying,
 unresolved/converged skips, and declared-config non-overwrite. `go test
 ./internal/reducer/multicloudruntimedrift -run 'MultiCloud' -race -count=1` proves publication, no-emit-before-durable-write,
 redaction, idempotent replay (stable fact id, `stable_fact_key`), concurrent-worker key
 stability, and (`TestMultiCloudRuntimeDriftHandlerExcludesAWSOwnedRowsFromPublication`,
-#5759) that an AWS row mixed with GCP/Azure rows is dropped, not duplicated. `go test
+) that an AWS row mixed with GCP/Azure rows is dropped, not duplicated. `go test
 ./internal/projector -run 'MultiCloudRuntimeDrift|FanOutParity' -count=1` proves the enqueue
 trigger fires for GCP/Azure scopes and stays silent for AWS-only. `go test
 ./internal/storage/postgres -run 'MultiCloud' -count=1` proves the scope-bounded,
@@ -63,7 +63,7 @@ active-generation-joined write-side read; `go test ./internal/query -run 'CloudR
 test ./internal/correlation/drift/cloudruntime ./internal/reducer -run
 'AWSCloudRuntimeDrift' -count=1` proves the AWS path did not regress.
 
-Observability Evidence (#5759): the handler reuses the existing
+The handler reuses the existing
 `eshu_dp_correlation_orphan_detected_total`,
 `eshu_dp_correlation_unmanaged_detected_total`, and
 `eshu_dp_correlation_rule_matches_total` counters, labeled by the bounded

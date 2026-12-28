@@ -5,7 +5,7 @@
 Self-healing path for the generation lifecycle: detects active
 generations wedged past their activation deadline and re-drives them
 through projector re-enqueue, superseding orphaned older actives. Moved
-here from the flat `maintenance` package under #7648.
+here from the flat `maintenance` package.
 
 ## Ownership boundary
 
@@ -45,7 +45,7 @@ Never `internal/reducer`.
 ## Gotchas / invariants
 
 - The runner MUST log each re-driven generation and MUST NOT log
-  skipped draining generations individually (#7265).
+  skipped draining generations individually.
 - A cycle that recovers or supersedes work loops immediately so a
   backlog drains; an empty cycle waits a poll interval.
 

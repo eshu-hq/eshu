@@ -27,7 +27,7 @@ and rendering. It uses only local filesystem reads, writes, and byte comparison.
 The command emits no metrics or spans. Its stdout/stderr messages are local
 developer feedback only.
 
-Collector Observability Evidence: generated collectors continue to attach the
+Generated collectors continue to attach the
 provider source tracer and instruments through generated service wiring; this
 developer command does not alter runtime telemetry contracts.
 

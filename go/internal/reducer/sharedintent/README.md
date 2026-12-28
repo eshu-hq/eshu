@@ -8,7 +8,7 @@ identity, and the freshness key read off it. Plain data and pure functions.
 It exists so a domain family can construct and read an intent **without
 importing the reducer root**. The root imports the families, so a family
 importing the root closes an import cycle — and that cycle is the most common
-single reason a family in issue #6061 cannot become a subpackage. Those symbols
+single reason a family in cannot become a subpackage. Those symbols
 are referenced by 47 non-test root files spanning roughly 23 domains.
 
 ## Ownership boundary
@@ -23,7 +23,7 @@ and splitting, and the repo-wide-retract domain set.
 
 **Does not own:** anything that runs. The worker, runner, readiness,
 lease-heartbeat, unroutable-quarantine and batch-selection machinery lives in
-`internal/reducer/intents/shared/worker` (issue #6061 H5). A symbol belongs
+`internal/reducer/intents/shared/worker` (issue H5). A symbol belongs
 here when it is data, a port interface, or a pure function over `Row`; it
 belongs with the machinery when it calls out to a lease manager, a reader, or
 an edge writer.
@@ -43,7 +43,7 @@ an edge writer.
 | `UnroutableReasonMissingRequiredField` / `UnroutableReasonNoStatementForType` | bounded unroutable reasons |
 | `PartitionLeaseManager` | claims/releases a worker partition lease |
 | `AcceptedGenerationLookup` / `AcceptedGenerationPrefetch` | accepted-generation resolution for a batch |
-| `PrefetchKind` / `PrefetchStats` / `ContextWithPrefetchStats` / `RecordPrefetch` | per-kind keys/queries/rows/cache-hits/durations accumulator carried through the frozen prefetch signatures (#7724) |
+| `PrefetchKind` / `PrefetchStats` / `ContextWithPrefetchStats` / `RecordPrefetch` | per-kind keys/queries/rows/cache-hits/durations accumulator carried through the frozen prefetch signatures |
 | `PartitionHashForKey` / `PartitionForKey` | stable partition assignment for a key |
 | `RowsForPartition` | filters rows to one worker partition |
 | `RowRepoID` | the repo id a row's readiness/presence gates key on |
@@ -52,7 +52,7 @@ an edge writer.
 | `UniqueRepositoryIDs` | distinct, sorted repository ids in a row set |
 | `IsRepoRefreshRow` / `SplitRepoRefreshRows` | per-repo refresh row detection/split |
 | `MarkRowsRetractViaRefresh` | stamps the retract-via-refresh marker at emission |
-| `DomainHasRepoWideRetract` / `RepoWideRetractDomains` | the repo-wide-retract domain set (#2898/#2910) |
+| `DomainHasRepoWideRetract` / `RepoWideRetractDomains` | the repo-wide-retract domain set (/#2910) |
 
 The reducer root keeps aliases and forwarders under the original names
 (`SharedProjectionIntentRow`, `SharedProjectionEdgeWriter`,

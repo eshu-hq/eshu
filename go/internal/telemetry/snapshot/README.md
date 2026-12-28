@@ -5,7 +5,7 @@
 `snapshot` lets an observable gauge report a value that comes from a slow
 backend (the graph) without reading that backend during a `/metrics` scrape.
 The reducer's `eshu_dp_edges_by_source_tool`, `eshu_dp_files_by_language`, and
-`eshu_dp_graph_orphan_nodes` gauges use it (#7062): one stuck Bolt read used to
+`eshu_dp_graph_orphan_nodes` gauges use it: one stuck Bolt read used to
 hold the metrics collection lock and wedge every scrape.
 
 ## Ownership boundary

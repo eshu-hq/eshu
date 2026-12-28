@@ -5,7 +5,7 @@
 `storage/cypher/cloud/ownership` persists and retracts derived
 `:DERIVED_OWNED_BY` edges produced by
 `DomainCloudResourceOwnershipCorrelation` (`go/internal/reducer/cloud/ownership`,
-issue #12462).
+issue).
 
 ## Graph Contract
 
@@ -20,7 +20,7 @@ issue #12462).
   `confidence`, `evidence_kinds`, `resource_type`, `scope_id`, `generation_id`,
   `evidence_source`, and `evidence_refs` (optional sorted source locations,
   for example `<workflow_path>:<line>` for `workflow_lambda_deploy_target`;
-  null for graph-path tiers, #12978).
+  null for graph-path tiers).
 
 ## Write & Retract Guarantees
 

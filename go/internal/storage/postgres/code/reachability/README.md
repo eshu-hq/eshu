@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This package owns the #5376/#5494 dead-code reachability domain: reducer-
+This package owns the/#5494 dead-code reachability domain: reducer-
 materialized reachable-set rows and root-kind verdicts, keyed by active
 generation, with per-repository completion watermarks so dead-code reads use
 a standing lookup instead of a compatibility scan over completed shared
@@ -22,14 +22,14 @@ applied DDL is in the `storage/postgres/migrations` package, and
 `postgres` package from non-test code.
 
 One live test, `code_reachability_upgrade_backfill_live_test.go`, stays in
-the parent `postgres` package (#6693): it defines `testSuffix`,
+the parent `postgres` package: it defines `testSuffix`,
 `openUpgradeBackfillLiveDB`, and `registerUpgradeBackfillCleanup`, and
 `testSuffix` is also used by unrelated root live tests
 (`recovery_refinalize_*`, `reducer_queue_workload_replay_live_test.go`,
 `repo_dependency_acceptance_gate_expiry_test.go`,
 `recovery_claim_token_fence_live_test.go`). This package's own external live
 test (`store_route_liveness_live_test.go`, package `reachabilitystore_test`,
-with the #5494 route-liveness and #7547 loader-gate proofs) keeps its own
+with the route-liveness and loader-gate proofs) keeps its own
 copies, in the helper-only `live_helpers_test.go`, of the same DSN-open/suffix/cleanup helpers rather than
 depend on that root file's test-only symbols, which Go does not expose
 across package boundaries.
@@ -56,7 +56,7 @@ across package boundaries.
   `NOT generation.is_delta`, plus an exclusion for permanently unresolvable
   legacy unfenced non-incremental deltas) so active delta generations are
   scheduled and folded in `loader_delta.go`.
-- `LatestCompletedIntentTime` is the #10870 idle cursor: the newest
+- `LatestCompletedIntentTime` is the idle cursor: the newest
   `completed_at` across the traversed domains, served by two backward
   LIMIT-1 index-only scans on the existing
   `shared_projection_intents_pending_idx`. `LatestCompletedIntentTimeSQL`
@@ -139,16 +139,15 @@ and joins the watermark once per run. Do not fold it back into one
 intent-row join with `GROUP BY`: the runner re-polls nearly back to back
 (`ESHU_SHARED_PROJECTION_POLL_INTERVAL`, default 500 ms, and no wait while
 inputs remain), and on the QA replica that shape took 4.7 to 8.4 s per call.
-The shipped statement took 702.7 ms warm and 5,266 ms cold (`LIMIT 10`). See
-(#7547).
+The shipped statement took 702.7 ms warm and 5,266 ms cold (`LIMIT 10`)..
 
-The per-run probe (#12926) takes one `max(completed_at)` per traversed
+The per-run probe takes one `max(completed_at)` per traversed
 domain, each with `projection_domain` equality, and the outer `max()` of the
 two inside the aggregate `LATERAL`. With every key of
 `shared_projection_intents_acceptance_completed_idx` (migration 179) bound,
 the planner turns each arm into a backward `LIMIT 1` index-only tip, so a
 ready run costs two index descents however many intents it holds. The
-pre-#12926 `projection_domain IN (...)` form walked every completed
+pre- `projection_domain IN (...)` form walked every completed
 code-edge intent of the run and, at the QA environment's ~94% all-visible, flipped to the
 `acceptance_lookup_idx` heap walk (867 GB of `DataFileRead`). The tip choice
 depends on migration 522's dependency statistics: without them the run-key
@@ -157,11 +156,11 @@ exact tie, and the planner may take either. Keep the arms inside the
 aggregate `LATERAL`: a `GREATEST` of scalar subqueries is flattened into the
 candidate and re-evaluated in its `WHERE`, filter, and `ORDER BY`.
 `TestPendingReachabilityLoaderProbesEachDomainTip` pins the text shape;
-`loader_domain_tip_live_test.go` (row parity with the derived pre-#12926
+`loader_domain_tip_live_test.go` (row parity with the derived pre-
 statement) and `loader_domain_tip_plan_live_test.go` (two backward tips per
 ready run at 480 runs) pin the behaviour on live PostgreSQL 18.
 
-The #10870 idle probe (`codeReachabilityIntentCursorSQL`) is the cheap gate
+The idle probe (`codeReachabilityIntentCursorSQL`) is the cheap gate
 in front of that candidate statement: two per-domain newest-`completed_at`
 scans, each an Index Only Scan Backward with LIMIT 1 on the existing
 `shared_projection_intents_pending_idx`, so an idle cycle costs O(1) probe

@@ -9,8 +9,7 @@ their search index terms into the Postgres search-lane read model. It performs
 no canonical graph write — this is a Postgres read-model projection, not a
 graph write path.
 
-Extracted from the `internal/reducer` root as part of issue #6061 (epic
-#6053): the root registers, wires, and constructs every domain, so a family
+Extracted from the `internal/reducer` root as part of: the root registers, wires, and constructs every domain, so a family
 that lived in the root could never be imported by the root without a cycle.
 This family had exactly six symbols undefined outside the root, all with
 existing leaf owners (`internal/reducer/contract`, `internal/reducer/factwrite`,
@@ -97,12 +96,12 @@ change that moved them.
 
 **Finalize runs once over the union keep-set, not per page.** The handler
 streams and inserts source pages independently to keep peak memory bounded to
-one page (issue #3440), but the authoritative retire only happens once, in
+one page, but the authoritative retire only happens once, in
 `Finalize`, over every document seen across all pages. A mid-stream error
 triggers `Cancel` to remove the partial pages already inserted so the scope is
-never left queryable in a half-written state (issue #3450).
+never left queryable in a half-written state.
 
-**A superseded generation is abandoned, not cancelled (issue #7458).** The
+**A superseded generation is abandoned, not cancelled.** The
 reducer checks generation freshness once, before `Handle`, so a newer generation
 can activate while this one streams. `Handle` therefore runs
 `GenerationCheck` before every page and once before `Finalize`. On a supersede

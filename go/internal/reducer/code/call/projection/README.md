@@ -6,7 +6,7 @@ Runs the controlled code-call projection lane: drains code-call
 shared-projection intents one repo/run at a time, claiming a partition
 lease, selecting one authoritative acceptance unit's pending rows,
 retracting stale edges when needed, and writing the active rows through the
-shared edge writer (issue #6061).
+shared edge writer.
 
 `Runner.Run` drives partitions concurrently or sequentially depending on
 `RunnerConfig.Workers`/`PartitionCount`, backing off on empty or
@@ -40,7 +40,7 @@ vocabulary (`codecall`), or the graph-projection phase/readiness vocabulary
 | `IntentReader` / `PartitionIntentReader` / `PartitionCandidateReader` / `UnhashedCandidateReader` | the intent-listing ports, from broad domain scans down to partition-hashed candidate reads |
 | `HistoryLookup` / `CurrentRunHistoryLookup` / `CurrentRunPartitionHistoryLookup` / `CurrentRunRefreshHistoryLookup` | optional completion-history ports that let a durable store skip a proven no-op retract |
 | `RefreshFenceLookup` | the optional bounded refresh-fence check a durable store can implement instead of loading the whole acceptance unit |
-| `ShortfallStamper` | the optional durable first-shortfall anchor a store implements so the shortfall park can expire (#10947) |
+| `ShortfallStamper` | the optional durable first-shortfall anchor a store implements so the shortfall park can expire |
 | `DefaultLeaseOwnerPrefix` / `DefaultAcceptanceScanLimit` / `FilePartitionKeyPrefix` | the runner's defaults and the file-scoped partition-key prefix external stores match on |
 
 The reducer root wires `Runner` on `Service.CodeCallProjectionRunner`,
@@ -48,14 +48,14 @@ naming `projection.Runner`/`projection.RunnerConfig`/
 `projection.DefaultLeaseOwnerPrefix`/`projection.DefaultAcceptanceScanLimit`/
 `projection.FilePartitionKeyPrefix`/`projection.PartitionCandidateReader`/
 `projection.UnhashedCandidateReader`/`projection.RefreshFenceLookup`
-directly (#6626 value-flow lane retired the code-call stanza of
+directly (value-flow lane retired the code-call stanza of
 `compat_projection.go`).
 
 ## Blocked-lane visibility
 
 When a lane-wide gate holds the lane shut, every blocked cycle adds once
 to `eshu_dp_shared_projection_lane_blocked_total{domain="code_calls",reason}`
-(#10871: the gate is evaluated once per cycle and shared across partitions,
+(the gate is evaluated once per cycle and shared across partitions,
 so the counter is per-cycle, not per-partition).
 blocked.go rate-limits the rest per episode: a WARN `code call projection lane
 blocked` line with `blocked_reason`, `blocked_seconds`, `blocking_scope_count`
@@ -68,7 +68,7 @@ and logs the same `lane released` line with the old `blocked_reason`, its
 `blocked_seconds`, and `replaced_by` naming the new reason, then starts the new
 episode at zero. The blocker sample is taken from the dependency the gate
 consults (`ReducerGraphDrain` when wired, otherwise `CanonicalQuiescence`),
-never from the other one. Before #7133 a blocked cycle emitted
+never from the other one. Before a blocked cycle emitted
 nothing, and the lane sat shut in the QA environment for eight days without a signal.
 
 ## Dependencies
@@ -98,8 +98,8 @@ logs with the full phase-duration breakdown
 ## Shortfall park bound
 
 An enforced CALLS write that matches fewer rows than submitted parks the
-batch retryably under the shortfall failure class instead of completing it
-(#10938). The park carries a 30-minute elapsed bound
+batch retryably under the shortfall failure class instead of completing it.
+The park carries a 30-minute elapsed bound
 (`crossscope.ProducerReadinessMaxWait`, the same named constant every other
 elapsed wait uses) anchored on a durable per-intent stamp:
 `shared_projection_intents.first_code_call_shortfall_at` (migration 314),
@@ -128,7 +128,7 @@ elapsed wait.
 
 - **Lease claim, heartbeat renewals, and release each run on a context that
   survives shutdown cancellation, bounded at 10s**, so a stalled database
-  can delay shutdown by up to 20s (10s claim + 10s release; #12560).
+  can delay shutdown by up to 20s (10s claim + 10s release).
   `ReleasePartitionLease` begins its transaction on the release context, so
   its `COMMIT` is bounded too. The heartbeat always stops before the release
   runs, and every claim error is followed by an owner-scoped release,
@@ -137,7 +137,7 @@ elapsed wait.
   `release_trigger` (`claim_error` with `claim_error`, or `cycle_exit`).
   A renewal still in flight when the heartbeat stops runs to completion.
   A renewal error that lands after stop is logged once at INFO
-  (`dropped late partition lease renewal error after heartbeat stop`, #12606)
+  (`dropped late partition lease renewal error after heartbeat stop`)
   and otherwise dropped: no error class proves
   the lease was lost and the cycle's release follows, so it is not logged
   as a heartbeat failure or joined into the cycle's error. A refusal is

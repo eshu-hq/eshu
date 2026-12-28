@@ -1,7 +1,7 @@
 # legacy/workload
 
 Detection and retirement-safety rules for the name-only `Workload` nodes left
-over from the repository-scoped identity change (#5385, tracked in #8795).
+over from the repository-scoped identity change.
 
 ## Why it exists
 
@@ -42,8 +42,7 @@ the reducer's handle ladder skips edges as `workload_handle_ambiguous`.
 - The negative clauses are decided in Go on purpose, so one code path serves
   readiness, the dry run, and the pre-delete verification, and the reads avoid
   the shapes `docs/internal/nornicdb/pitfalls.md` records as unreliable
-  on NornicDB. Only Neo4j was tested, by owner direction. See
-  (#8795).
+  on NornicDB. Only Neo4j was tested, by owner direction..
 - `DeleteNeo4jCypher` takes each named node's write lock first and then
   re-evaluates every clause inside the statement, so the dry run is advisory
   and the delete is the gate. A writer that changes the node or its

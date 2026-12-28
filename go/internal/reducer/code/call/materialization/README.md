@@ -4,7 +4,7 @@
 
 Reduces one parser relationship follow-up into durable shared-intent
 emission for code-call, Python metaclass, and symbol→runtime
-(`HANDLES_ROUTE`/`RUNS_IN`/`INVOKES_CLOUD_ACTION`) rows (issue #6061).
+(`HANDLES_ROUTE`/`RUNS_IN`/`INVOKES_CLOUD_ACTION`) rows.
 
 `Handler.Handle` loads `repository`/`file` facts, extracts code-call and
 metaclass rows through the sibling `codecall` package, and builds the
@@ -43,7 +43,7 @@ cross-checks against.
 The reducer root wires `Handler` in `defaults_domain_catalog.go`, naming
 `materialization.Handler`/`materialization.IntentWriter`/
 `materialization.ExtractIntentRows`/
-`materialization.BuildRouteIntentRowsForQueryProof` directly (#6626
+`materialization.BuildRouteIntentRowsForQueryProof` directly (
 value-flow lane retired the code-call stanza of `compat_projection.go`).
 
 ## Dependencies
@@ -76,13 +76,13 @@ breakdown. `Result.SubDurations` carries the same phase timings as
 `unresolved_caller_calls` (`SubSignalUnresolvedCallerCalls`). The completion log
 carries the same number as `code_call_unresolved_caller_count`: calls whose
 callee resolved but whose caller has no containing entity in the call file's
-own repository and path (#7640), so they emitted no `CALLS` row. A drop in
+own repository and path, so they emitted no `CALLS` row. A drop in
 `code_call_row_count` with a matching rise here is that containment rule
 working, not lost input. `unresolved_callee_calls`
 (`SubSignalUnresolvedCalleeCalls`, log field
 `code_call_unresolved_callee_count`) counts the mirror image: calls dropped
 because no callee resolved through any same-file, repository,
-language-specific, or import-binding branch (#7642). A drop in
+language-specific, or import-binding branch. A drop in
 `code_call_row_count` with a matching rise here is the same-file scoping
 rule working — those calls previously bound a foreign file's declaration —
 not lost input. `unresolved_cloud_action_callers`
@@ -90,7 +90,7 @@ not lost input. `unresolved_cloud_action_callers`
 `code_call_unresolved_cloud_action_caller_count`) is the same count for SDK
 calls that would have emitted an `INVOKES_CLOUD_ACTION` intent.
 
-Unusable delta scopes (#10023): when a delta-generation repository that has a
+Unusable delta scopes: when a delta-generation repository that has a
 projection context has no usable file scope (`codecall.FileScopeBuildResult`
 `UnusableDeltaScopes`), `Handle` returns a non-retryable error with failure
 class `DeltaScopeUnusableFailureClass` (`code_call_delta_scope_unusable`)
@@ -101,7 +101,7 @@ closed`, with `unusable_delta_scopes` (`repo=reason`, at most 16 named) and
 `unusable_delta_scope_repo_count`. The reducer queue dead-letters the work item
 on its first attempt; the dead-letter details carry `triage=input_invalid`
 because the error wraps a `projector/failure` `InputValidationError`. The
-counter counts the delta repositories the fence turns away; since #10049 the
+counter counts the delta repositories the fence turns away; since the
 git collector emits the `code_call_materialization` marker on delta
 generations, so every delta work item passes the fence. The operator guide is
 [Shared-Write Operations](../../../../../../docs/public/reference/telemetry/metrics-reducer-storage.md#shared-write-operations).
@@ -121,7 +121,7 @@ generations, so every delta work item passes the fence. The operator guide is
   needed. The fence runs before the cross-repository symbol load, so a fenced
   work item costs no symbol query.
 - **A callee-only delta does not rewrite unchanged callers' CALLS edges
-  (#10023 gap 2).** The handler loads the delta's changed files plus, via
+  (gap 2).** The handler loads the delta's changed files plus, via
   the symbol overlay, definitions those files reference; it has no reverse
   read for unchanged caller files that reference a changed callee, so an
   inbound edge to a moved callee waits for the repository's next full
@@ -137,8 +137,8 @@ generations, so every delta work item passes the fence. The operator guide is
   per-edge partition keys.** Every call to `BuildIntentRows` MUST pair each
   domain's per-edge rows with its repo-wide refresh row in the SAME pass —
   see `buildRepoWideRetractRefreshIntents`'s doc comment for why splitting
-  them across passes silently loses edges (#2898/#2910).
-- **The runtime pass never sees delta-generation repositories (#10049).**
+  them across passes silently loses edges (/#2910).
+- **The runtime pass never sees delta-generation repositories.**
   The handler feeds `buildIntentRowsCounted` through
   `runtimeDomainEnvelopes`, which drops every delta repository's facts: the
   three domains have no file-scoped retract, so a repo-wide refresh paired

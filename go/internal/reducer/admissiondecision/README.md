@@ -6,7 +6,7 @@ Holds the shared reducer admission-decision vocabulary, constructors, and
 persistence seam consuming handlers use to explain -- in one common shape --
 why a correlation or materialization candidate ended up admitted, rejected,
 ambiguous, stale, missing evidence, permission-hidden, unsupported, or unsafe.
-This package moved out of the flat `internal/reducer` root under issue #6061
+This package moved out of the flat `internal/reducer` root under
 (a seam hoist, not a family move: it unblocks the `cloudinventory` and
 `packages/source` family hoists queued behind it).
 
@@ -53,7 +53,7 @@ would still be meaningful with every calling family deleted.
 
 See `doc.go` for the godoc-rendered contract.
 
-### API-surface addition, not a rename (issue #6061)
+### API-surface addition, not a rename
 
 Six symbols were unexported in the reducer root and are exported here because
 three root families (`cloud_inventory_admission_decisions.go`,

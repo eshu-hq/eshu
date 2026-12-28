@@ -1,7 +1,7 @@
 # cvss
 
 Pure CVSS scoring and severity-bucket helpers for the supply-chain impact
-reducer family (`go/internal/reducer/supplychain/core`). Added for #9693, where
+reducer family (`go/internal/reducer/supplychain/core`). Added, where
 a finding whose source published only a CVSS vector or only a severity label
 was bucketed `none` because the bucket came from `cvss_score` alone.
 
@@ -62,7 +62,7 @@ MacroVector lookup table (`v4_lookup.go`), and the maxima tables
 calculator (`github.com/FIRSTdotorg/cvss-v4-calculator`, BSD-2-Clause,
 copyright FIRST, Red Hat, and contributors).
 
-Proof the scores are right, recorded in #9693:
+Proof the scores are right, recorded:
 
 - The unit tests pin 63 vectors from the FIRST examples page
   (`https://www.first.org/cvss/examples`) to the scores that page publishes.

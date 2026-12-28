@@ -27,16 +27,16 @@ contract.
   emits it; the registry never invents coverage the writer lacks.
 - Set `OneEdgePerEndpointPair` on an endpoint constraint only when every
   writer of that type MERGEs one shared canonical edge per endpoint pair
-  (RUNS_ON, #6671). `assert-edges` then counts that pair's multiplicity across
+  (RUNS_ON). `assert-edges` then counts that pair's multiplicity across
   all `evidence_source` stamps. If distinct stamps are distinct edges by
   design, leave it false.
-- `documentation_edges` is no longer a single-type family here (#12263). It
+- `documentation_edges` is no longer a single-type family here. It
   owns `DOCUMENTS` and `DOCUMENTS_REPO`, so its type set lives beside its
   templates (`node.DocumentationMaterializedEdgeTypes`) and this package keeps
   only its empty identity entry in `family_identity.go`.
 - Keep the repo-dependency alternation derived, not relisted
   (`TestRepoDependencyRegistryDerivesTheAlternationRatherThanRelistingIt`).
-- The predicate-scoped family (`predicate_families.go`, #8358) holds writer
+- The predicate-scoped family (`predicate_families.go`) holds writer
   prefix consts, handler evidence-source values, and production templates —
   never copies. Its exactness rests on the sole-creator census in
   `internal/ifa/materializededges`; a new prefixed-type creator or stamp

@@ -1,7 +1,7 @@
 # storage/postgres/deadclient
 
 Bounds how long a PostgreSQL session keeps its locks after its client stops
-answering (#12610).
+answering.
 
 ## Contract
 

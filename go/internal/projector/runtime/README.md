@@ -40,7 +40,7 @@ the original source bytes, including blank source and trailing newlines.
 58 distinct reducer-intent builder probes over one shared fact index;
 `documentedReducerIntentProbeCount` pins that count and
 `TestReducerIntentProbeCountMatchesDocumentedCount` fails when the source and
-this prose drift. eshu-hq/eshu#12262 added the documentation materialization,
+this prose drift. added the documentation materialization,
 work-item read-model, and GCP IAM binding read-model builders (55 to 58).
 
 ## Four behaviors worth knowing before changing anything here
@@ -50,7 +50,7 @@ projector does not support, or whose `generation_id` does not match the
 generation under projection, fails the whole projection. It is never written
 partially: a half-written generation is wrong graph truth, which the
 repository's accuracy rule ranks above throughput. The one widening is a delta
-projected over its #7797 union base (#8779): when the generation names
+projected over its union base: when the generation names
 `DeltaUnionBaseGenerationID`, that root base's rows and every verified prior
 chain link in `DeltaProjectionContext.BaseGenerationIDs` (`[F, D1, ..., D(k-1)]`)
 are admitted too. They feed canonical and content materialization, but reducer

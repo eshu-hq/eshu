@@ -105,7 +105,7 @@ required-field check answer 400, or silently widens a list filter.
 that: it checks every marshaled key against the route's OpenAPI request
 schema, then posts the body through the mounted production handler and asserts
 what the store port received. When a handler gains or renames a field, update
-the input struct and this test together (#11763).
+the input struct and this test together.
 
 Credential side:
 
@@ -182,7 +182,7 @@ an audit failure never fails the credential operation.
   posts `{"force":true,"ingester":"","scope":""}`. `repositories` is sent
   only when `ReindexInput.Repositories` is not empty, so a workspace reindex
   body is unchanged; `eshu admin reindex --repository <selector>` (repeatable)
-  fills it and defaults `--scope` to `repository` (#7620).
+  fills it and defaults `--scope` to `repository`.
 - **A reset always installs a NEW MFA factor row** rather than reusing the
   old one, so a login racing the reset can never read a factor whose hash
   has not been committed.
@@ -208,4 +208,4 @@ an audit failure never fails the credential operation.
 - `go/cmd/eshu/README.md` — the CLI binary and its subcommand groups
 - `docs/public/reference/http-api/status-admin.md` — the admin endpoints this
   package calls. All nine live there; `docs/public/reference/http-api.md`
-  became a 175-line index with none of them when #6065 split the hub.
+  became a 175-line index with none of them when split the hub.

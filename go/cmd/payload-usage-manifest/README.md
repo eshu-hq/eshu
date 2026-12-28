@@ -3,7 +3,7 @@
 The `payload-usage-manifest` command is the CLI front end for Contract System
 v1 §6 enforcement gate 2 — the payload-usage manifest
 ([design doc](../../../docs/internal/design/contract-system-v1.md#6-enforcement-gates),
-[issue #4573](https://github.com/eshu-hq/eshu/issues/4573)).
+issue).
 
 All derivation and comparison logic lives in
 [`internal/payloadusage`](../../internal/payloadusage); this command is a
@@ -16,7 +16,7 @@ This command owns only the CLI surface: flag parsing, invoking
 own payload struct definitions (`github.com/eshu-hq/eshu-sdk/factschema/{aws,iam}/v1/...`), handler
 business logic, or the forward-direction schema-diff gate (a
 separate, already-landed gate,
-[`go/cmd/factschema-diff`](../factschema-diff), issue #4569).
+[`go/cmd/factschema-diff`](../factschema-diff)).
 
 ## Modes
 

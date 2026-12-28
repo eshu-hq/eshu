@@ -4,7 +4,7 @@
 
 `mock-oidc-idp` is a minimal, self-contained OpenID Connect Authorization
 Code identity provider. It exists only to give the local and CI browser-auth
-E2E suites (issue #4971, epic #4962) a deterministic, credential-free OIDC
+E2E suites a deterministic, credential-free OIDC
 counterparty for the SSO login flow, so those suites can prove Eshu's
 `oidclogin` package end-to-end without a live third-party IdP.
 
@@ -45,10 +45,10 @@ Environment variables read by `configFromEnv` (`main.go`):
 | `MOCK_OIDC_ACCESS_TOKEN_AUDIENCE` | no | none | Fallback `aud` claim for a JWT access token when neither `/authorize` nor `/token` carried a `resource` value. |
 | `MOCK_OIDC_ACCESS_TOKEN_TTL_SECONDS` | no | `600` | Lifetime of a minted JWT access token. A short value (e.g. `1`) drives a deterministic expired-token E2E probe. |
 
-### JWT access tokens (issue #5170)
+### JWT access tokens
 
 By default `/token` returns the fixed opaque string `"mock-access-token"` as
-`access_token` — unchanged since #4971, so the browser-auth E2E suite (which
+`access_token` — unchanged since, so the browser-auth E2E suite (which
 never reads `access_token`, only `id_token`) stays byte-stable.
 
 When the `/authorize` or `/token` request carries an RFC 8707 `resource`
@@ -87,14 +87,14 @@ the runtime OTEL bootstrap.
 
 ## Performance & observability evidence
 
-This binary is a **test-only** mock OIDC IdP: it is built solely for the #4971
+This binary is a **test-only** mock OIDC IdP: it is built solely for the
 auth E2E stack (`docker-compose.e2e.yaml`) and is deliberately kept out of the
 released production image. It carries no product-runtime performance or
 observability contract.
 
 ## Related docs
 
-- [Docker Compose deployment](../../../docs/public/run-locally/docker-compose.md)
+- [Docker Compose deployment](../../../docs/public/run-locally/index.md)
 - `go/internal/oidclogin/README.md` — the production OIDC login service this
   binary's output is verified against
 - `go/internal/oidclogin/db_provider_config.go` — the DB-backed

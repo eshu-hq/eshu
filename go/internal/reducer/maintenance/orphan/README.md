@@ -4,7 +4,7 @@
 
 Marks and deletes aged zero-relationship graph nodes in bounded cycles,
 so retracted entities leave no orphaned residue. Moved here from the
-flat `maintenance` package under #7648.
+flat `maintenance` package.
 
 ## Ownership boundary
 
@@ -18,14 +18,14 @@ root.
 
 - `Runner`, `Config` — the sweep loop and its bounds
 - `Policy` — orphan TTL, batch/count limits, labels
-- `Result` — per-label counts, marked, deleted, skipped, plus the #8316
+- `Result` — per-label counts, marked, deleted, skipped, plus the
   fingerprint repair counts (`InvalidatedFingerprints`,
   `DeployableUnitGapRepos`)
 - `Sweeper` — storage port (`SweepOrphanNodes`)
 - `PartitionLeaseManager` — local mirror of the root lease contract
 - `ErrSweeperRequired` — missing-wiring marker
 - `MaintenanceGate`, `LoopGraphOrphanSweep` — optional shared maintgate
-  admission (#12922); `Runner.Gate` nil means ungated, the gate is
+  admission; `Runner.Gate` nil means ungated, the gate is
   acquired before the partition lease, and pauses count on
   `eshu_dp_reducer_maintenance_gate_pauses_total{loop="graph_orphan_sweep"}`
 
@@ -51,13 +51,13 @@ which the lease expires server-side if the failed release left it held.
 
 - The runner MUST claim its single-owner partition lease before
   sweeping when a `LeaseManager` is wired.
-- The 10m lease TTL outlasts the graph write budget with margin
-  (#7047); if a cycle ever outgrows a fixed TTL, the renewal
-  precedent is a TTL/2 same-owner re-claim (#4449), not a longer TTL.
+- The 10m lease TTL outlasts the graph write budget with margin;
+  if a cycle ever outgrows a fixed TTL, the renewal
+  precedent is a TTL/2 same-owner re-claim, not a longer TTL.
 - The claim and release each run through a cancellation-proof context
   with a 10s bound, so a stalled database can delay shutdown by up to 20s
-  (10s claim + 10s release) and shutdown cannot strand the lease (#6747
-  shape A, #12560). `ReleasePartitionLease` begins its transaction on the
+  (10s claim + 10s release) and shutdown cannot strand the lease (
+  shape A). `ReleasePartitionLease` begins its transaction on the
   release context, so its `COMMIT` is bounded too. Every claim error is
   followed by an owner-scoped release, because a claim can commit before it
   errors; the release WARN carries `release_trigger` (`claim_error` with

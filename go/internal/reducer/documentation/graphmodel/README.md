@@ -1,6 +1,6 @@
 # internal/reducer/documentation/graphmodel
 
-Builds the documentation graph projection for #12263. The Neo4j writer
+Builds the documentation graph projection. The Neo4j writer
 lives in `internal/storage/cypher/edge/writer/document`.
 
 ## What It Builds

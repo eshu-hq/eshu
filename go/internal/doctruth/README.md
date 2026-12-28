@@ -46,7 +46,7 @@ explicit statuses: `valid`, `contradicted`, `missing_evidence`, and
 `unsupported_claim_type`.
 
 `VerificationFinding.Canonical(excerptHash)` projects one finding into the
-unified `truth.Evidence` record (issue #3489): it maps the finding truth level
+unified `truth.Evidence` record: it maps the finding truth level
 to a bounded confidence, cites the document via its identity plus the bounded
 excerpt content hash, and records derived provenance. Each evidence packet
 payload carries this as `unified_evidence` so documentation evidence describes

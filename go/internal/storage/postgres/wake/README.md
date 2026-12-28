@@ -1,6 +1,6 @@
 # Postgres Work-Wake (`internal/storage/postgres/wake`)
 
-Reusable PostgreSQL `LISTEN`/`NOTIFY` push-wake package for Eshu projector and reducer work queues (#11941).
+Reusable PostgreSQL `LISTEN`/`NOTIFY` push-wake package for Eshu projector and reducer work queues.
 
 ## Contract
 

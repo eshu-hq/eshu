@@ -12,7 +12,7 @@ Projects indirect public exposure paths (`EXPOSED_VIA` edges, disjoint
 - `IndirectExposureEdgeUpsertCypher`, `RetractIndirectExposureEdgesCypher`,
   `RetractScopeIndirectExposureEdgesCypher`, `IndirectExposureNodeUpsertCypher`,
   `RetractIndirectExposureNodesCypher`, `RetractScopeIndirectExposureNodesCypher` —
-  production Cypher templates referenced by the `#6228` retract registry.
+  production Cypher templates referenced by the retract registry.
 
 ## Consumers
 

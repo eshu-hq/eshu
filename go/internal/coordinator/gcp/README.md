@@ -8,7 +8,7 @@ claim can shard by, stable scope-id derivation, and the bounded asset-family
 and location normalizers that keep telemetry labels and scope identity free
 of raw provider values.
 
-The package is host-owned scheduling state (coordinator area, Refs #13256):
+The package is host-owned scheduling state (coordinator area, Refs):
 the GCP freshness trigger contract (`gcp/freshness`), the GCP planner,
 freshness storage, and webhook intake import it, and it resolves to no
 collector or satellite code, so the coordinator keeps scheduling GCP work

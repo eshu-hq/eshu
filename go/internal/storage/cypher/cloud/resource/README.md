@@ -18,8 +18,8 @@ also live here, because the root package cannot import this leaf.
 ## Node scope
 
 `WriteCloudResourceNodes` stamps each row's `scope_id`, the source collector
-scope of the row's fact, on the node (#12427). The row builders (AWS, GCP,
-Azure, Cloudflare) set it before the #5007 owner gate, which writes only the
+scope of the row's fact, on the node. The row builders (AWS, GCP,
+Azure, Cloudflare) set it before the owner gate, which writes only the
 winning contributor's row, so the node carries the winner's scope. A row
 with an empty or missing `scope_id` keeps the node's existing value. The
 scoped topology grant (`query/kubernetes/graph_grant.go`) admits a

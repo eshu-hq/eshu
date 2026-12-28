@@ -3,7 +3,7 @@
 `anchor` states which id-bearing graph nodes the labeled Neo4j entity-context
 anchor can reach, a census that counts the ones it cannot, and a heuristic
 pre-filter over Cypher text that looks for the writers that would produce them.
-Issue #7212.
+Issue.
 
 ## Where this fits
 

@@ -68,7 +68,7 @@ flowchart TB
   config rows against state rows) plus 1 data-source entry
   (`data.aws_lb_target_group`) consumed exclusively by
   `eshu-collector-terraform-state` (`mode == "data"`) for cross-stack state
-  correlation (#12307); `tfconfigstate.Classify` does not load
+  correlation; `tfconfigstate.Classify` does not load
   `terraform_data_sources` and therefore fires config-vs-state attribute drift
   only on the 14 managed resource types.
 - `EvidenceTypeDriftAddress`, `EvidenceTypeDriftKind`,
@@ -159,14 +159,14 @@ paths) out of label space — those live in `slog` log keys instead.
   `attribute_allowlist.go`) are covered for `attribute_drift`. Data-source
   entries such as `data.aws_lb_target_group` are consumed exclusively by
   `eshu-collector-terraform-state` (`mode == "data"`) for cross-stack state
-  correlation (#12307) because `tfconfigstate.Classify` does not load
+  correlation because `tfconfigstate.Classify` does not load
   `terraform_data_sources`. Other types fall through silently.
 - No graph projection of drift nodes until a current relationship-mapping
   contract and query surface exist.
-- No state-to-cloud ARN joins (blocked by issue #48).
+- No state-to-cloud ARN joins (blocked by).
 - `ResourceAddressKey` and `StripTrailingIndexSuffix` (`address.go`) are the shared module/index address normalizers consumed by both Postgres drift pairing (`storage/postgres/tfstate`) and canonical `MATCHES_STATE` projection (`storage/cypher/canonical/terraform`).
 
-## Durability and outcome model (issue #5442)
+## Durability and outcome model
 
 Every admitted candidate this package builds and every ambiguous-owner
 rejection the handler observes is now written as a durable
@@ -178,14 +178,14 @@ logs stay a parallel signal, not a replacement.
 
 Every durable finding carries an `outcome`. Four of the design doc's six
 outcomes are reachable: `exact` for a per-address classification whose
-config-side address resolved unambiguously; `derived` (issue #5572) for a
+config-side address resolved unambiguously; `derived` for a
 per-address classification whose config-side address depended on an
 unresolved module-prefix fallback (a Terraform-Registry-shorthand
 misclassification or a module chain deeper than the resolver's depth
 bound) — the finding's evidence array names the specific reason;
 `ambiguous` for a whole-scope backend-owner rejection with more than one
 candidate config repo and no per-address classification; or `unresolved`
-(issue #5594) for a whole-scope rejection where zero candidate config repos
+ for a whole-scope rejection where zero candidate config repos
 claim the backend. See `doc.go`'s "Outcome model" section for the full
 reasoning on why `stale` and `rejected` are either unreachable with today's
 evidence or intentionally not persisted.

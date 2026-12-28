@@ -1,14 +1,14 @@
 # internal/ifa/saturation
 
 The Ifá Layer 3 saturation Odù. It drives more recoverable graph writes than a
-permit pool admits and asserts the #3560 failure shape: the real
+permit pool admits and asserts the failure shape: the real
 `cypher.BackpressureGate` engages, work retries instead of executing, nothing
 dead-letters spuriously, and the queue drains to the B-12 residual (zero
 non-terminal work) after pressure releases.
 
 ## Why it exists
 
-Issue #3560 was a slow graph backend dead-lettering recoverable work: when every
+Issue was a slow graph backend dead-lettering recoverable work: when every
 reducer/projector worker drives a write at once, an oversubscribed backend times
 out those writes, and the ones that keep timing out exhaust their retry budget
 and dead-letter. `graph_write_timeout` is a *counting* retry class, so the fix is
@@ -25,7 +25,7 @@ retry-vs-dead-letter decision uses the real `reducer.IsRetryable` classification
 with the counting attempt budget, and the "no spurious dead letters" assertion
 reuses `ifa.DeadLetterSetsEqual`.
 
-- `PermitPool <= 0` disables the gate (the pre-#3560 control): the surplus over
+- `PermitPool <= 0` disables the gate (the pre- control): the surplus over
   capacity times out and floods.
 - `PermitPool <= BackendCapacity` bounds in-flight so nothing is oversubscribed:
   backpressure engages, everything retries or waits, and the queue drains clean.

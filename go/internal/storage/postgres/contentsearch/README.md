@@ -1,7 +1,6 @@
 # contentsearch
 
 Reducer-side finalizer for the deferred content substring (pg_trgm) indexes
-(#9964).
 
 ## Purpose
 

@@ -6,7 +6,7 @@ Derives conservative internet-exposure state for EC2 instances, S3 buckets, and
 indirect AWS/edge ingress paths, projecting properties and edges onto
 `:CloudResource` graph nodes. Three execution paths live in one family:
 
-- `DomainEC2InternetExposureMaterialization` (#1301): projects
+- `DomainEC2InternetExposureMaterialization`: projects
   `ec2_instance_posture` facts joined against ENI `aws_relationship` facts
   (`ec2_network_interface_attached_to_resource`,
   `ec2_network_interface_uses_security_group`) and `aws_security_group_rule`
@@ -15,14 +15,14 @@ indirect AWS/edge ingress paths, projecting properties and edges onto
   means exposed — exposure requires an observed internet-ingress rule on an
   attached security group. Missing ENI/SG/rule evidence stays
   `state=unknown`; raw public IP addresses are never persisted.
-- `DomainS3InternetExposureMaterialization` (#1232): projects
+- `DomainS3InternetExposureMaterialization`: projects
   `s3_bucket_posture` facts resolved through the same scoped `aws_resource`
   S3 bucket join index `LOGS_TO` uses. Gates on the `cloud_resource_uid` /
   `canonical_nodes_committed` phase. Posture whose source bucket did not scan
   as an S3 node produces no row (`source_unresolved`); unknown or partial
   posture stays `state=unknown` with a nil boolean.
-- Phase 2 indirect public exposure inside `DomainAWSRelationshipMaterialization`
-  (#12305): projects `:CloudResource-[:EXPOSED_VIA]->:CloudResource` edges and
+- Phase 2 indirect public exposure inside `DomainAWSRelationshipMaterialization`:
+  projects `:CloudResource-[:EXPOSED_VIA]->:CloudResource` edges and
   disjoint `indirect_exposure_*` properties on `:CloudResource` nodes via
   `IndirectExposureWriter` (`LockOnlyGate` family `"indirect_exposure"`).
   Resolves ALB/NLB (`alb_target`, `nlb_target`), `aws-global` CloudFront origins
@@ -38,7 +38,7 @@ indirect AWS/edge ingress paths, projecting properties and edges onto
   emitted only for local-scope backends so cross-slice internal load balancers
   never clobber sibling exposure.
 
-This package moved out of the flat `internal/reducer` root under issue #6061.
+This package moved out of the flat `internal/reducer` root under.
 
 ## Ownership boundary
 
@@ -71,7 +71,7 @@ Cypher node writers live under `internal/storage/cypher`.
   `LambdaExposureInput`, `DeriveLambdaExposure` — standardized 6-tier
   `exposure_tier` and sorted `open_internet_ports` derivation for EC2
   instances and Lambda functions (API Gateway REST/HTTP, Function URL,
-  CloudFront, ALB; issue #12456). Direct EC2 and Phase 2 indirect writers own
+  CloudFront, ALB). Direct EC2 and Phase 2 indirect writers own
   strictly disjoint `ec2_direct_exposure_tier` /
   `ec2_direct_open_internet_ports` and `indirect_exposure_tier` /
   `indirect_open_internet_ports` component properties and synthesize canonical
@@ -105,8 +105,8 @@ Cypher node writers live under `internal/storage/cypher`.
 - `PostureExposureProjector`, `GraphPostureExposureProjector`,
   `PostureExposureStore`, `GraphQueryRunner`, `WithPostureExposureProjection`
   — projection of canonical `:CloudResource` `exposure_tier` /
-  `open_internet_ports` into Postgres `cloud_vulnerability_posture_current`
-  (#12549). `cmd/reducer` builds the projector over the graph reader and
+  `open_internet_ports` into Postgres `cloud_vulnerability_posture_current`.
+  `cmd/reducer` builds the projector over the graph reader and
   `cloudposture.PostureStore`; `DefaultHandlers.CloudPostureExposureProjector`
   threads it to the EC2 direct handler, the Phase 2 indirect writer (decorated
   by `WithPostureExposureProjection`), and the security finding reducer. The
@@ -128,7 +128,7 @@ See `doc.go` for the godoc-rendered contract.
 `reducer/factload`, `reducer/gpphase`, `reducer/payloadcore`,
 `reducer/schemadecode`, `internal/facts`, `internal/telemetry`,
 `internal/truth`, `internal/storage/postgres/cloudposture` (types for the
-#12549 posture exposure projection), `pkg/log`, `sdk/go/factschema`,
+ posture exposure projection), `pkg/log`, `sdk/go/factschema`,
 `sdk/go/factschema/aws/v1`.
 Never `internal/reducer`, never a sibling family package.
 
@@ -162,7 +162,7 @@ resources exist, and span attributes `indirect_exposure.global_targets_truncated
 and `indirect_exposure.cloudflare_waf_truncated`. Malformed facts are
 quarantined via `eshu_dp_reducer_input_invalid_facts_total`.
 
-The #12549 posture exposure projection adds no instruments. Each EC2 direct
+The posture exposure projection adds no instruments. Each EC2 direct
 or Phase 2 commit that runs it logs `cloud posture exposure projected` with
 `trigger` (`ec2_direct_exposure` or `indirect_exposure`), `account_id`,
 `region`, `candidates`, `classified`, and `updated` (the enclosing handler's

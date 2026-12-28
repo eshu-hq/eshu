@@ -3,8 +3,8 @@
 ## Purpose
 
 Materializes the `kubernetes_correlation` and
-`kubernetes_correlation_materialization` reducer domains (issue #388, moved
-out of the reducer root in issue #6061): correlating live Kubernetes
+`kubernetes_correlation_materialization` reducer domains (issue, moved
+out of the reducer root in): correlating live Kubernetes
 workload evidence (`kubernetes_live.*` facts) against deployment-source
 image evidence into a six-outcome, provenance-aware read model, and
 projecting the exact subset of that read model into canonical `RUNS_IMAGE`
@@ -42,7 +42,7 @@ its source endpoint on.
 
 **Does not own:** the `kubernetes_workload_materialization` and
 `kubernetes_namespace_materialization` node slices (reducer root) — a
-different family (#388's pod-template/namespace node projection) that this
+different family ('s pod-template/namespace node projection) that this
 package's edge handler depends on for readiness (it gates on the
 canonical-nodes-committed phase that family publishes) but never imports.
 Also does not own `containerimage` (the image-reference parser this package
@@ -124,7 +124,7 @@ names, same emission sites, only the package that owns the code moved.
   "fix" this by importing root — see Dependencies above.
 - **Image-reference parsing goes through `containerimage`, not a second
   local parser.** The `container_image_identity` family (also moved,
-  issue #6061) already owns `ParseContainerImageRef` /
+  issue) already owns `ParseContainerImageRef` /
   `ParsedContainerImageRef` / `NormalizeContainerRepositoryKey`; this
   package imports that leaf package directly (a sibling-leaf import is
   allowed — only importing the reducer root is forbidden) rather than
@@ -152,5 +152,5 @@ names, same emission sites, only the package that owns the code moved.
 ## Related docs
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
-- #388 — Kubernetes correlation design (six-outcome contract, PR1/PR3 split)
+- — Kubernetes correlation design (six-outcome contract, PR1/PR3 split)
 - `docs/internal/observability/telemetry-coverage.md` — the coverage rows for these two domains

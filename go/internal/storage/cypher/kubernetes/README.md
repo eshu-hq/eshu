@@ -42,7 +42,7 @@ statement metadata keys are unchanged.
 
 - An unbound namespace row (empty `environment`) must never reach the
   with-environment template: no `Environment` node, no
-  `TARGETS_ENVIRONMENT` edge (#5434).
+  `TARGETS_ENVIRONMENT` edge.
 - The stale-edge retract dispatches through sequential `Execute`, never
   `ExecuteGroup` (NornicDB managed-transaction DELETE under-applies).
 - `MERGE` is on the stable `uid` identity only; mutable properties are

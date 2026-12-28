@@ -1,4 +1,4 @@
-# Collector terminal failure acknowledgement (#8830)
+# Collector terminal failure acknowledgement
 
 `TerminalFailureAckStore` (`collector_terminal_failure_ack.go`) records an
 operator acknowledgement of a collector terminal failure in
@@ -36,7 +36,7 @@ reads only `updated_at` values written by one clock family, never `now()`. Never
 copy it into another query.
 
 The acknowledgement stores the failure it saw, not a reference to the work item,
-so workflow work-item retention (#8829) can delete the failed row without
+so workflow work-item retention can delete the failed row without
 touching it. There is no expiry and no sweeper.
 
 ## List
@@ -62,11 +62,11 @@ for an instance with no acknowledgement. Both keep the
 `workflow_work_items_failed_terminal_instance_updated_idx` seek in index order
 with no Sort.
 
-Plan and cost: (#8830).
+Plan and cost:.
 
 ## Satellite reader without configuration
 
-This section is the #11715 contract. `collector_instances.configuration` is free JSONB and can hold secret material,
+This section is the contract. `collector_instances.configuration` is free JSONB and can hold secret material,
 so a reader outside core, such as the eshu-api admin collector-failure list, must
 not be granted it. That reader needs two values derived from it: whether the
 instance is extension-hosted, and its scan interval. Migration 367 stores both
@@ -123,8 +123,8 @@ remain that no contracted coordinator can project, because it never owns
   the not-current Warn stay raised. Declaring the policy again also projects it
   on the next tick.
 
-Both are remediated by re-running `bootstrap-data-plane` as the owner role
-(#11755). It runs `BackfillCollectorInstanceProjections`
+Both are remediated by re-running `bootstrap-data-plane` as the owner role.
+It runs `BackfillCollectorInstanceProjections`
 (`collector_instance_projection_repair.go`) right after the Postgres schema
 applies: the same `RepairCollectorInstanceProjections` sweep over the bootstrap
 connection, whose role owns the fenced table so the 254 fence admits each
@@ -224,7 +224,7 @@ WHERE instance_id = ANY($1::text[])
    No row, or a row of another kind, bounds plain, as core's map miss does. A
    current row bounds by its flag whatever its `enabled` or `deactivated_at`.
    Any other row fails the whole read with the typed refusal. This is the
-   satellite #321 rule, so a disabled row that the fence keeps not current
+   satellite rule, so a disabled row that the fence keeps not current
    fails this read once a hosted-sensitive acknowledgement names it.
 
 The store's statements never name configuration

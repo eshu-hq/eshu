@@ -70,7 +70,7 @@ cover.
 
 Descriptions may cite tracker numbers for maintainers. The renderer passes
 each description through `publicText` (`public_text.go`), which drops raw
-issue references such as `(#7047)` or `eshu-hq/eshu#8877` together with the
+issue references together with the
 planning labels that travel with them (`Stage 2B`, `PR3b-2`, `item 3`,
 review-ruling labels). `TestRenderedReferenceCarriesNoTrackerReferences`
 fails if a rendered page still carries one, so write descriptions that read

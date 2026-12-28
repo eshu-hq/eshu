@@ -11,7 +11,7 @@ and assert on the recorded SQL and arguments. Before this package existed,
 that fake lived only as unexported test-file code
 (`fakeExecQueryer`, `go/internal/storage/postgres/work_queue_lifecycle_test.go`),
 duplicated per file because Go cannot import one package's test files from
-another. `#6693` splits the postgres root into domain subpackages
+another. splits the postgres root into domain subpackages
 (`queue/`, `service/`, `facts/`, ...), and 71 existing helper test files
 already serve tests destined for two or more of those destinations. `fake` is
 ordinary, non-test code so any of them can import it.

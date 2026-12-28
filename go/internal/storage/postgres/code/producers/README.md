@@ -5,7 +5,7 @@
 This package finds the repository scopes that can define a code-call symbol key,
 from the key text and the manifests stored in `content_files`. The definition
 loader in the parent `postgres` package scans only those scopes' active file
-facts instead of every file fact in the corpus (#7601, #7623).
+facts instead of every file fact in the corpus.
 
 ## Ownership boundary
 
@@ -27,27 +27,25 @@ and `internal/parser/golang/module_import_path.go`.
 - `PackageName` and `PackageManifestName` do the same for `package:` keys and
   package.json manifests. `ComposerManifestName` reads a composer.json name
   through the PHP adapter's own rule (`internal/parser/php/composer`), so the
-  anchor and the parser's `package_id` stamp share one grammar (#7601).
+  anchor and the parser's `package_id` stamp share one grammar.
 - `New(db.Queryer)` returns a `Store` with `PackageScopeIDs` and
   `GoModuleScopeIDs`. `PackageScopeIDs` sends a composer name
   (`vendor/name` in the composer grammar) to the composer.json read, which
   skips manifests under `vendor/` and under a test, tests, fixtures, testdata,
   or examples directory (whole segments, any ASCII case; `shared.FixtureDirPattern`,
-  #8223), and every other name to the package.json read, which skips
-  `node_modules*` and the same fixture-style directories (#8244); the two name spaces are disjoint, and a request with both unions the
+  ), and every other name to the package.json read, which skips
+  `node_modules*` and the same fixture-style directories; the two name spaces are disjoint, and a request with both unions the
   two reads. All three manifest reads (package.json, composer.json, go.mod)
   bind stored content to the writing
-  generation through the `content_files` generation tag (#7760): a row whose
+  generation through the `content_files` generation tag: a row whose
   tag names no activated generation returns as a NULL row, so the producer
   set never drops a candidate; scopes with no stored manifest resolve dirty
   through the shared manifest-less leg (`ManifestLessLeg`) when a generation
   never activated and could still describe content the active generation
-  does not. Since #8243 that leg skips a superseded or failed generation whose
+  does not. Since that leg skips a superseded or failed generation whose
   write start is at or before the write start of the scope's newest activated
-  full generation; a full without a write-start marker covers nothing. See
-  (#8243),
-  (#7760), and
-  (#7609).
+  full generation; a full without a write-start marker covers nothing..
+  and
 - `WithInstruments` counts every row each read sees into
   `eshu_dp_producer_manifest_tag_outcomes_total` by `kind`
   (`package|composer|gomod`) and `outcome`.
@@ -55,7 +53,7 @@ and `internal/parser/golang/module_import_path.go`.
   load active, generation-tagged in-tree `package.json`, `pom.xml`,
   `composer.json`, and `pyproject.toml` manifests (excluding `node_modules*`,
   `vendor/`, and `shared.FixtureDirPattern`) to feed the in-tree manifest owner
-  index (issue #12707).
+  index.
 
 ## Why the Go rule is exact
 
@@ -66,6 +64,5 @@ path or one of its prefixes. The candidate list is a superset on purpose: an
 extra scope only adds files the exact key match then rejects. The ways the
 anchor can still miss a definition (go.mod dropped from the content store, a
 store out of step with the active generation) are in
-(#7623).
 
 See `doc.go` for the godoc contract.

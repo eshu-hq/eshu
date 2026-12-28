@@ -6,7 +6,7 @@ This package persists PagerDuty and Jira webhook wake-up triggers
 (`incident_freshness_triggers`) so the workflow coordinator can claim, hand
 off, or fail them without losing a trigger to a crash between claim and
 completion. It is the `freshness/incident/` leaf of the storage/postgres
-split (#6693).
+split.
 
 ## Ownership boundary
 
@@ -21,7 +21,7 @@ domain types this package persists and reads back.
 This is one of the three `freshness/{aws,gcp,incident}/` trigger stores that
 share a `StoreTrigger`/`ClaimQueuedTriggers`/`MarkTriggersHandedOff`/
 `MarkTriggersFailed` lifecycle the coordinator and webhook listener build
-(#6693 decision N4). `vulnerability/`'s source-state store has none of that
+(decision N4). `vulnerability/`'s source-state store has none of that
 lifecycle and did not follow them into this split.
 
 ## Exported surface

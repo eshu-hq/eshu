@@ -1,8 +1,8 @@
 # Readiness refit evidence
 
 These scripts and archived inputs re-derive the evidence tables of the pooled
-readiness weights refit (#9519, #9473, PR #9564). The tables are recorded in (#9519). They exist so a
-reader can check those figures after GitHub's run-log retention ends (#9570).
+readiness weights refit. The tables are recorded in. They exist so a
+reader can check those figures after GitHub's run-log retention ends.
 
 ## Reproduce
 
@@ -35,14 +35,14 @@ It exits 0 only when all 19 checks match:
   leave-one-run-out tables priced at p75 and at the mean match `expected/`
   byte for byte;
 - the Prediction table's remaining rows match `expected/` byte for byte:
-  main's previous weights (#9495) scored on the pool and on the 14 older
+  main's previous weights scored on the pool and on the 14 older
   runs outside its fit, and the pooled-mean full-pool fit scored on the 16
   older runs;
 - the later cap-cancellation walls match `expected/cancelled-later.txt`
   byte for byte.
 
 `EVAL_REF` selects the commit whose `scripts/lib` and weights are evaluated.
-The default, `3c92eed021`, is the #9564 refit commit. Its parent is main at
+The default, `3c92eed021`, is the refit commit. Its parent is main at
 `9ffd76a581`, where the plan figures (749 tests) come from. The checkout
 must hold `EVAL_REF` and the head SHA of every source run, so a shallow clone
 fails; `reproduce.sh` prints the git error and exits 1. It needs a git
@@ -143,7 +143,7 @@ gh api "repos/eshu-hq/eshu/actions/runs/40933609276/jobs?per_page=100" > RAW_DIR
 ## Not covered
 
 `reproduce.sh` checks the pooled p75 prices, the rows priced with main's
-previous weights (#9495), the out-of-sample "Pooled mean" row, and the two
+previous weights, the out-of-sample "Pooled mean" row, and the two
 re-fetchable later-cancellation walls. These figures in the note are still
 prose only:
 

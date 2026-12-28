@@ -42,7 +42,7 @@ and `internal/projector`. This package imports only `internal/invariant`
   key for git remote URLs. Handles the same input classes as
   `NormalizeRemoteURL` plus the `git+` prefix (npm-style) and SCP syntax
   with any `user@` prefix. Returns `""` for empty, unparseable, bare-host,
-  and garbage-host inputs. (#5421)
+  and garbage-host inputs.
 - `RepoSlugFromRemoteURL(remoteURL string) string` — returns the `org/repo`
   path from the normalized HTTPS form. Returns empty string when the URL is
   empty or cannot be parsed.

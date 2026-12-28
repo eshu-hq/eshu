@@ -39,7 +39,7 @@ See `doc.go` for the package contract.
 - `internal/storage/cypher` (as `sourcecypher`) — executor and statement seam
 - `internal/reducer/code/semantic` — `EntityWrite` / `EntityRow` input contract
 
-## Generation fence (#8628)
+## Generation fence
 
 `WithGenerationCheck` arms a per-group generation fence on the writer: before
 every dispatched group — including the first group and retract-only writes,

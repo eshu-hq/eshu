@@ -88,7 +88,7 @@ around the `Materialize` call.
   do become `Variable` nodes. Plain variables stay searchable through the
   content index. The set with no *source-local* writer is pinned by
   `canonicalEntityPhaseSkipOwners` in
-  `go/internal/projector/canonical/unwritten_entity_labels_test.go` (#6206), so
+  `go/internal/projector/canonical/unwritten_entity_labels_test.go`, so
   stranding another label, or re-enabling plain `Variable` projection, has to
   move that pin.
 - The reverse also holds, and is checked here rather than in the projector:
@@ -118,7 +118,7 @@ around the `Materialize` call.
   cut. Truncation is UTF-8-safe (`truncateUTF8ByBytes`).
 - `sourceCacheWithheld` makes `entitySourceCache` return an empty snippet when
   the parser set `source_cache_withheld: true` in `Entity.Metadata` (the pip
-  constraints rows, #8821). The snippet is the raw line range of the file, which
+  constraints rows). The snippet is the raw line range of the file, which
   can hold text the parser scrubbed from the row's fields. Only the boolean
   `true` counts, the flag stays in the entity metadata, and the file body is
   unaffected.
@@ -138,7 +138,7 @@ around the `Materialize` call.
   `content.CanonicalEntityID` — see `internal/content/README.md`'s Gotchas
   section for the full gate and why it must not be widened casually.
 
-## Dependency identity (#5357, extended by #5507)
+## Dependency identity (extended)
 
 `Materialize` and `internal/projector`'s `buildContentEntityRecord`
 `entity_id` fallback share one identity rule via
@@ -149,10 +149,10 @@ dependencies within a manifest section a no-op for identity — the previous
 line-keyed scheme churned every dependency's id whenever an unrelated edit
 shifted lines in the same section.
 
-`#5357` proved this for `package.json`/`composer.json`, where `(section,
-name)` alone is already unique (a JSON object key). `#5507` extended the
+ proved this for `package.json`/`composer.json`, where `(section,
+name)` alone is already unique (a JSON object key). `` extended the
 scheme to cargo, gradle, maven, nuget, pypi, go (gomod), rubygems, pub, and
-hex, and `#8962` added sbt — for cargo, gradle, maven, nuget, pypi, go, and
+hex, and added sbt — for cargo, gradle, maven, nuget, pypi, go, and
 sbt, `(section, name)` alone
 is NOT always unique (see `content.dependencyIdentityDiscriminator`'s doc
 comment for the concrete manifest feature each one's added discriminator
@@ -184,7 +184,7 @@ in `internal/content/dependency_identity.go` for the exact five conditions.
 - `docs/public/architecture.md` — pipeline and Postgres content store role
 - `docs/public/reference/local-testing.md`
 
-## GitHub Actions workflow content entity (#5568)
+## GitHub Actions workflow content entity
 
 `Materialize` creates one content-only `File` entity for a workflow only when
 the repository-relative path is exactly

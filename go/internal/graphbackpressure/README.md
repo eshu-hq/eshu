@@ -5,7 +5,7 @@
 `graphbackpressure` wires the graph write-path backpressure control into the
 reducer, projector, and bootstrap-index binaries. It is the root-cause fix for
 recurring graph write/retract timeouts that fed the dead-letter backlog in
-issue #3560.
+issue.
 
 When the graph backend is slow, every reducer/projector/bootstrap-index worker
 can drive a concurrent write that exceeds its deadline. Those timeouts
@@ -35,7 +35,7 @@ atomic-group path) or neither (`ExecuteOnlyExecutor`). It does not have a
 bare `PhaseGroupExecutor` outermost (see the bootstrap-index section below for
 why).
 
-### bootstrap-index wiring (issue #4515, Lane B)
+### bootstrap-index wiring
 
 bootstrap-index wires the gate around its canonical Neo4j `GroupExecutor`
 (`openBootstrapCanonicalWriter` in `cmd/bootstrap-index/wiring.go`) so every
@@ -87,7 +87,7 @@ applied at the outermost `GroupExecutor`-capable executor position for each
 binary, so one permit covers a whole write attempt including retries and the
 deadline.
 
-bootstrap-index ships this gate disabled by default because the #4515 895-repo
+bootstrap-index ships this gate disabled by default because the 895-repo
 full-corpus proof showed 0 graph-write-timeout pressure on bootstrap's
 canonical write path; it exists as insurance when operators need to cap
 concurrent graph writes.

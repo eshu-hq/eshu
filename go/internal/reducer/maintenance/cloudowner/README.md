@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Runs the #12444 origin-inputs materializer (and its wired #12976
+Runs the origin-inputs materializer (and its wired
 allowlisted-attributes backfill companion) on the reducer maintenance lane so
 `count_cloud_resources` and origin-filtered list reads can leave the legacy
 fact-backed origin path once `cloud_resource_origin_inputs:v1` is recorded.

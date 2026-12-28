@@ -4,14 +4,14 @@
 
 Backend-backed p95 latency benchmark for every no-arg GET read route. It is
 run by hand: no CI job runs it (the workflow was deleted in `c77c2630aa`). It
-catches a regression like #6793 (infra resource aggregate full-graph scan) or
-#6794 (status/readiness routes paying an expensive per-scope
+catches a regression like (infra resource aggregate full-graph scan) or
+ (status/readiness routes paying an expensive per-scope
 `activeFactWorkItemsCTE` query) by going red.
 
 Two budget tables gate it, with different jobs. The latency ceilings
 (`testdata/benchmarks/read-api-route-budgets.txt`) are the SLO contract and
 catch catastrophic regressions; at this seed scale they do NOT fail a
-plan-shape regression (the #6794 fix moves latency only 1.3x-7.6x, mostly
+plan-shape regression (the fix moves latency only 1.3x-7.6x, mostly
 under the ceiling). The regression-sensitive check is the per-request Postgres
 work budget (`testdata/benchmarks/read-api-route-work-budgets.txt`): buffers per
 request differ 10.7x-12.7x between the pre- and post-fix status routes, and do
@@ -44,7 +44,7 @@ uninstrumented acceptance or matched mode-off/on overhead proof.
 - `BuildWinnersFindingFacts`, `SeedWinnersFactRecords`,
   `RebuildWinnersReadModel`, `VerifyWinnersSeeded` — seed synthetic
   `reducer_supply_chain_impact_finding` facts across every scope's active
-  generation (issue #11170), reconcile them into
+  generation, reconcile them into
   `supply_chain_impact_canonical_winners` through the maintainer's own full
   resweep (never hand-written), and prove the table is populated and
   watermarked, so the winners leg measures the real read model
@@ -112,7 +112,7 @@ uninstrumented acceptance or matched mode-off/on overhead proof.
   escape the global epoch check. Numeric query IDs only correlate within a
   compatible database, catalog, platform, and PostgreSQL version. Capture
   failures abort the gate rather than falling back to aggregate work.
-  A bounded PostgreSQL 18.6 check for #8682 measured 0.134562–0.212742 ms
+  A bounded PostgreSQL 18.6 check measured 0.134562–0.212742 ms
   of added capture time across three valid ABBA rounds over direct
   `ContentReader` calls. This synthetic search proof does not include full
   gate or MCP transport time. The
@@ -127,7 +127,7 @@ uninstrumented acceptance or matched mode-off/on overhead proof.
   `aws_ssm_host_application` and `aws_ssm_host_platform` facts (4,000 hosts, 20,000
   active rows by default, over every 8th scope; `-ssm-host-count`) so
   `GET /api/v0/cloud/ssm-host-inventory` reads ranked rows and its page limit
-  truncates (issue #11808). Payloads and stable keys come from the reducer's own
+  truncates. Payloads and stable keys come from the reducer's own
   `ssmhost` contract; a few prior-generation rows prove the active-generation
   join. The seed refuses a fleet no larger than the page prefix
 - `VerifyGraphNodeCounts`, `VerifyGraphDimensions`, `VerifyContentEntityCounts`,
@@ -139,7 +139,7 @@ uninstrumented acceptance or matched mode-off/on overhead proof.
   their 300 token-bearing entity rows sort into the first 1,000-row ordered
   probe before the bulk `seed-infra-repo-` rows. `SeedSearchRepoID` supplies
   both file and entity rows; `ExpectedContentFileCounts` uses the same prefix
-  for the file count check. Historical work-counter variance in #8682 remains
+  for the file count check. Historical work-counter variance remains
   unexplained. Keep measurements from before and after the prefix change in
   separate fixture cohorts; they do not form an identical-workload comparison.
 - `ParseRouteBudgets`, `EvaluateBudgets` — the budget table and breach check
@@ -206,7 +206,7 @@ and its process exit code, not through the runtime telemetry surface.
   which ratchets each row against its committed table (`--accept-regression`,
   `--accept-drop`) and keeps a route's committed blocks with
   `--hold-blks 'ROUTE=#ISSUE'` when the 3x formula would loosen a steady reading.
-  The winners impact rows are held at 2,403 blocks (1,605 measured since #10880
+  The winners impact rows are held at 2,403 blocks (1,605 measured since
   route V). See the
   [work budget tables reference](../../../docs/internal/testing/read-api-latency-gate-budgets.md).
 
@@ -270,7 +270,7 @@ with fresh API processes and identical request/work settings. That comparison
 provides local observations for the touched status path; it does not establish
 a quantitative overhead bound, hosted performance, or overhead on other routes.
 
-## Impact route coverage (#10880 PR-C2 n)
+## Impact route coverage (PR-C2 n)
 
 The impact reads are answered from several read models and count the one they took on
 `eshu_dp_supply_chain_impact_read_route_total{route}`. The generic sweep runs one unscoped call per
@@ -292,7 +292,7 @@ and work row (`route:<label>`); regenerate the work table from a GREEN run to na
 Every findings-list request names a scope filter (`cve_id` of seed group 0): the handler answers 400
 to an unscoped page before any read, and a grant is not a scope filter. The hermetic
 `TestRouteCoverageRequestsReachTheImpactStore` runs each request through the real supply-chain handler
-and fails on a 400 or a request that reaches no store (#11801). The granted caller is the gate's own:
+and fails on a 400 or a request that reaches no store. The granted caller is the gate's own:
 the seed writes a scoped-token registry (`-scoped-tokens-file`, loaded by both API processes through
 `ESHU_SCOPED_TOKENS_FILE`) that grants `-granted-api-key` the repository of seed group 0
 (`WriteGrantedTokenRegistry` in `route_coverage_run.go`). The seed writes the file, so `-scoped-tokens-file` with `-skip-seed` is refused at startup. The verify script defaults `GATE_GRANTED_API_KEY` and always passes it.

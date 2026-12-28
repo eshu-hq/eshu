@@ -38,7 +38,7 @@ coordinator registration, vulnerability-source evidence, and fact evidence.
   `registered` to `observed` with a distinct blocker
   (`"clean scan completed with zero facts"`) rather than
   `"no fact evidence observed yet"`, without creating phantom unregistered rows
-  when multiple coordinator instances exist (#12477)
+  when multiple coordinator instances exist
 - `GenerationDeadLetterSnapshot` — collector generation commit failures
   quarantined before normal queue rows existed
 - `CatalogEntry`, `DefaultCatalog`, `KnownKinds` — the readiness catalog:
@@ -50,10 +50,10 @@ coordinator registration, vulnerability-source evidence, and fact evidence.
   `FamilyProof`, `RollupFamilyProofs` — the deterministic per-family/instance
   promotion verdict (implemented, partial, failed, stale, gated, disabled,
   permission_hidden, unsupported), family rollup, non-blocking retired disabled
-  sibling metadata (#12218), AWS warning rollups (`DeniedServices`,
+  sibling metadata, AWS warning rollups (`DeniedServices`,
   `SkippedServices`, `WarningCount`, `WarningsTruncated`, raising health to
   `partial` instead of `observed`), and blockers
-- `TerminalFailure` (with the operator acknowledgement flag, #8830),
+- `TerminalFailure` (with the operator acknowledgement flag),
   `AcknowledgedFailure` (the distinct sub-record an acknowledged failure leaves
   on `RuntimeStatus` and `PromotionProof`), `BoundedFailureClassForKind`,
   `BoundedFailureClassForInstance`, `BoundedFailureClasses`,
@@ -63,13 +63,13 @@ coordinator registration, vulnerability-source evidence, and fact evidence.
   per-kind allowlist that bounds its class (the common classes, the extension
   host classes every kind admits, each first-party kind's own, and one token
   for extension-defined classes on kinds that are not first-party or
-  on an extension-hosted instance, `InstanceSummary.ExtensionHosted`, #8951) and
+  on an extension-hosted instance, `InstanceSummary.ExtensionHosted`) and
   operation tokens; `RuntimeStatus` and
-  `PromotionProof` carry the result as `LastFailure*` fields (#8803)
+  `PromotionProof` carry the result as `LastFailure*` fields
 - `VulnerabilitySourceState` — one durable vulnerability-intelligence source
   checkpoint. Its runtime health follows the terminal status, except that a
-  succeeded row with `FreshnessState` `stale` reads `stale`, not `observed`
-  (#9477). Health ranks `degraded` > `stale` > `partial` > `observed`, matching
+  succeeded row with `FreshnessState` `stale` reads `stale`, not `observed`.
+  Health ranks `degraded` > `stale` > `partial` > `observed`, matching
   the promotion severity order, and stale health maps to promotion `stale`.
 - `InstanceSummary` — the operator-visible shape of one configured collector
   instance (used by root's `CoordinatorSnapshot`)
@@ -134,7 +134,7 @@ views from data the root's status reader already gathered.
   `RollupFamilyProofs`: `PromotionDisabled` is reported only when zero enabled
   instances exist for the family, and retired disabled sibling instances are
   surfaced separately as non-blocking historical metadata in
-  `RetiredDisabledInstances` (#12218).
+  `RetiredDisabledInstances`.
 - `BackpressureSnapshot`, `GenerationDeadLetterSnapshot`, and the age fields
   on `RuntimeStatus`-adjacent rows are clamped through
   `shared.NonNegativeDuration`; a negative age from a status-read clock skew
@@ -153,10 +153,10 @@ operator status text, with no new metric, span, or log field.
 ## Related docs
 
 - `docs/internal/naming.md` — the nesting rules this leaf was created under
-- Issue #6775 — the `internal/status` nest that introduced this package
+- — the `internal/status` nest that introduced this package
 
 ## SDK alias ownership
 
 Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/status/collector` for core callers
-(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+(AC3); behavior is owned by the SDK package with zero
 behavior change.

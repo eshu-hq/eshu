@@ -1,4 +1,4 @@
-# Queued-holder prefilter and stamp widening (#10972)
+# Queued-holder prefilter and stamp widening
 
 How the supply-chain impact holder fan-out drops holders whose queued pass
 already covers a change before it slices the list, and how the reopen widens
@@ -10,7 +10,7 @@ the stamp of a queued holder that is not covered. This is a section of
 
 A fan-out claim collects every holder of the changed CVEs, takes the first 256,
 and runs one locking `UPDATE` per holder (`ReopenHolderDetailed`). On QA a
-holder is almost always already `pending` or `retrying`, so before #10972 the
+holder is almost always already `pending` or `retrying`, so before this change the
 statement classified it `pending_noop` and wrote nothing, yet it still cost a
 statement and a share of the 256 cap. The overflow is stored as
 `fanout_remaining`, and each drain claim re-runs the whole findings pass only to
@@ -35,7 +35,7 @@ covered when any of these holds:
 - the change is bounded and the stored `cves` array contains every id of it.
 
 The change is the fan-out's `stampOut`, the capped full union it stamps on
-reopened holders. Since #11974 the reopen stamps a holder the row read
+reopened holders. Since the reopen stamps a holder the row read
 returned with only the 5-id read chunks that returned it, a subset of
 `stampOut` that still covers the holder's held changed ids; the prefilter
 keeps reading the full `stampOut`, so a holder it drops covers the narrower
@@ -63,7 +63,7 @@ goes through `ReopenHolderDetailed`, in sorted order, and takes a cap slot:
 - `claimed` or `running`: the reopen sets the replay bit, or widens the stamp
   of a row whose bit is already on.
 - `succeeded`: the reopen returns it to `pending`.
-- `dead_letter`: reopened or skipped by failure class (#11147).
+- `dead_letter`: reopened or skipped by failure class.
 - no item at the active generation: enqueued, or reported as having no active
   generation.
 
@@ -95,7 +95,7 @@ reopen statement (`reopenSupplyChainImpactHolderQuery`) writes, per state:
   stamp is merged instead of overwritten. A row with no stamp object has
   nothing to merge and takes the incoming stamp, as before, so a genuine pass
   in flight still reruns scoped on the change. An absent stamp is not an owed
-  set (arbiter Amendment 1); the rule lives in one SQL fragment,
+  set; the rule lives in one SQL fragment,
   `fanOutStampAbsentSQL`.
 - `succeeded` and dead-letter rows: unchanged.
 
@@ -122,8 +122,8 @@ stamp-equality flag clear (`ClearReplayFlagIfStampSeen`) and reruns, which is
 the existing design. The clear and the stamp consume compare the stamp
 exactly, `fencing_token` included: the token is the arrival witness, so a
 same-origin arrival during the pass blocks the clear. Only a pass that proved
-itself disjoint from the stamped set ignores the token, in both statements
-(#11757). The statement still takes one holder's row locks in
+itself disjoint from the stamped set ignores the token, in both statements.
+The statement still takes one holder's row locks in
 `work_item_id` order and nothing else. No worker count, batch size, or claim
 query changes.
 
@@ -175,7 +175,7 @@ stamp merge rather than recorded.
   `fanout_holders` still counts every holder before the prefilter. The
   `stamp_narrowed` log and span fields and the `fanout_stamp_narrowed`
   sub-signal count the holders the reopen stamped with their chunk union
-  instead of the full union (#11974).
+  instead of the full union.
 
 At 3 AM: `prefiltered_pending` rising with `deferred` falling is the fix
 working. `stamp_widened` should fall as stamps converge; a flat or rising

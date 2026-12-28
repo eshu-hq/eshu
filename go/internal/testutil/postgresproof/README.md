@@ -21,7 +21,7 @@ owns those steps after it receives the isolated connection.
   configured, sets `SO_RCVBUF` on each TCP connection, and logs `requested`,
   `reported`, and `rmem_max` once per handle. Other connection types are left
   alone. A latency proof uses it so a small initial receive window cannot stall
-  a large read until the server's next window probe (#12583).
+  a large read until the server's next window probe.
 - `OpenDisposableBootstrapDatabase` opens that disposable database and runs
   the caller's apply (usually the full production bootstrap) on it before
   returning, so public-qualified `SECURITY DEFINER` bodies install into
@@ -31,7 +31,7 @@ owns those steps after it receives the isolated connection.
   timeout) a timestamped schema in the database its DSN names and runs the
   caller's schema setup on it; it supports subset DDL and non-authority
   full-bootstrap callers (`postgres.ApplyBootstrap*` under the test-only
-  `PublicOnly` skip, which logs every skipped `#9299` authority migration
+  `PublicOnly` skip, which logs every skipped authority migration
   loudly), while authority proofs that need public-qualified `SECURITY DEFINER`
   bodies must use `OpenDisposableBootstrapDatabase` or
   `OpenBootstrapTemplateClone`, so this package still owns no Eshu schema
@@ -49,7 +49,7 @@ owns those steps after it receives the isolated connection.
 - `WaitAllVisible` runs `VACUUM ANALYZE` on an ordinary table or materialized
   view until `pg_class` shows every page all-visible, bounded by
   `VisibilityWaitTimeout` (15s), then fails the test with the
-  `VisibilityDiagnostics` report (visibility.go, #12618). Any other relation
+  `VisibilityDiagnostics` report (visibility.go). Any other relation
   kind (a partitioned parent, a view) fails before the first VACUUM. It never sets planner
   settings or runs `VACUUM (FREEZE)`; a proof that needs `Heap Fetches: 0`
   should also seed with `SET LOCAL synchronous_commit = on`.
@@ -80,8 +80,8 @@ a copied connection configuration whose database name is the generated proof
 database and whose search path is `public`. Creating from `template0` excludes
 extensions and relations installed in `template1`. Cleanup is registered
 immediately after successful creation, closes the target pool, terminates the
-database's other backends, and force-drops with a bounded SQLSTATE 55006 retry
-(#9985), and reports cleanup errors. Every connection it opens to that database runs the infra read
+database's other backends, and force-drops with a bounded SQLSTATE 55006 retry,
+and reports cleanup errors. Every connection it opens to that database runs the infra read
 model's derive-aware writer `SET`
 
 ## Telemetry
@@ -117,7 +117,7 @@ does this in `.github/actions/postgres-scheduled-bulk/action.yml`.
 ## Related docs
 
 The repository's live-test and database verification rules are in
-[`docs/public/reference/local-testing.md`](../../../../../docs/public/reference/local-testing.md).
+[`docs/public/reference/local-testing.md`](../../../../docs/public/reference/local-testing.md).
 
 Focused verification:
 
@@ -136,7 +136,7 @@ never for CI.
 ## Finding write stop
 
 Proof databases carry the finding-kind reject trigger
-(`fact_records_reject_supply_chain_impact_finding`, #10880 PR-C2 k, migration 358) **armed**, as
+(`fact_records_reject_supply_chain_impact_finding` PR-C2 k, migration 358) **armed**, as
 production does: a forgotten disarm fails loudly with SQLSTATE 55000, where a forgotten arm
 would pass silently. A proof that must plant a frozen finding fact disables it around the
 plant with `SeedFindingFacts` (the code under test runs armed); a proof that models a schema

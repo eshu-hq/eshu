@@ -7,7 +7,7 @@ trigger contract for EventBridge and AWS Config wake-up signals. It maps an
 event to an existing AWS collector claim target: account, region, and
 service-kind.
 
-The package is host-owned scheduling state (coordinator area, Refs #9296):
+The package is host-owned scheduling state (coordinator area, Refs):
 the trigger store, the freshness and scheduled planners, and webhook intake
 import it, and it resolves to no collector or satellite code, so the
 coordinator keeps scheduling AWS work after the in-tree collector tree is

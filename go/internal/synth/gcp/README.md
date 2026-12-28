@@ -2,7 +2,7 @@
 
 Deterministic, seeded synthetic GCP corpus generator. Emits a v1 cassette
 (`go/internal/replay/cassette`) whose payloads are schema-valid against the
-`#4567` GCP JSON Schemas (`sdk/go/factschema/gcp/v1`, shipped for conformance
+ GCP JSON Schemas (`sdk/go/factschema/gcp/v1`, shipped for conformance
 via `sdk/go/factschema/fixturepack`).
 
 ## Why
@@ -72,7 +72,7 @@ source.go`) — the same `collector.Source` implementation `collector.Service`
 drives against a real cassette file — returning every fact envelope the
 generated cassette's scope carries. It exists so a consumer that needs the
 demo-org corpus as `facts.Envelope` values (for example `go/internal/ifa`'s
-`odu:demo-org-roundtrip`, issue #4804) drives the same replay path a real
+`odu:demo-org-roundtrip`) drives the same replay path a real
 poll loop would, rather than hand-mirroring the generator's payload shapes
 and silently drifting from them.
 
@@ -94,7 +94,7 @@ can be replayed into one store as independent corpora rather than the later run
 fencing or overwriting the earlier one
 (`TestSameProjectDifferentSeedsHaveDisjointReplayIdentities`).
 
-## Multi-scope generation (issue #4396 slice 6b)
+## Multi-scope generation (issue slice 6b)
 
 `GenerateMultiScope(MultiScopeOptions{Seed, Scopes, ResourceCount})`
 (`multiscope.go`) builds a cassette containing `Scopes` (K) independent GCP
@@ -145,7 +145,7 @@ cassette per matrix run; no synth-cassette output is ever checked into
 
 `TestGeneratedCassettePassesConformance` and
 `TestGeneratedPayloadsValidateAgainstCheckedInSchemas` prove every generated
-payload validates against the checked-in `#4567` JSON Schema for its kind
+payload validates against the checked-in JSON Schema for its kind
 through the real `sdk/go/collector/conformance` harness — the same harness an
 out-of-tree collector's own CI runs — and
 `TestSchemaValidationRejectsPayloadMissingRequiredField` proves the negative

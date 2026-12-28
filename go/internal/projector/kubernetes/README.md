@@ -26,7 +26,7 @@ readiness publication.
 - `BuildTopologyMaterializationReducerIntent` builds the
   `kubernetes_topology_materialization` intent (Services, Ingresses, Nodes,
   PVCs, Secrets, ExternalSecrets, Gateway routes, GitOps applications, and
-  their edges, #12231).
+  their edges).
 - `BuildNamespaceMaterializationReducerIntent` builds the namespace-node,
   recognized-environment-binding, and live-objects read-model intent.
 
@@ -58,14 +58,14 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   pins the pairing. The topology and namespace builders share
   `reconcileSnapshotPayload`, so a cluster-wide retract needs the same
   complete-snapshot rule in both.
-- Namespace facts, or any other `kubernetes_live` object fact (#12230; not
+- Namespace facts, or any other `kubernetes_live` object fact (not
   relationship or warning facts alone), trigger one scope-keyed intent: the
   reducer also projects every object into `kubernetes_live_objects_current`,
   so a generation whose namespaces were forbidden still projects. A valid
   complete empty
   cluster snapshot (`FreshnessHint` equal to legacy `"complete"` or the
   satellite content-digest format `"complete:<64-lowercase-hex-sha256>"`
-  emitted by `eshu-hq/eshu-collector-kubernetes-live#38`) also triggers so the
+  emitted by ) also triggers so the
   reducer can retract absent namespaces; partial (`"partial"` /
   `"partial:<sha256>"`), empty-suffix (`"complete:"`), non-SHA-256 suffix, and
   unrelated empty snapshots must not trigger.
@@ -97,4 +97,4 @@ the changed paths.
 
 - [Projector architecture](../README.md)
 - [Intent contract](../intent/README.md)
-- Workload instance runtime admission (#5435)
+- Workload instance runtime admission

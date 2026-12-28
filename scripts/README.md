@@ -46,8 +46,8 @@ The `verify_*_compose.sh` scripts are developer and DevOps proof lanes. They
 start their own Compose project, choose ports, and tear the stack down unless
 `ESHU_KEEP_COMPOSE_STACK=true` is set.
 
-`verify-hosted-helm-rollout-proof.sh` moved to eshu-hq/eshu-deploy under
-#8871; run it from an `ESHU_DEPLOY_CHECKOUT` checkout. It creates the
+`verify-hosted-helm-rollout-proof.sh` moved to eshu-hq/eshu-deploy under;
+run it from an `ESHU_DEPLOY_CHECKOUT` checkout. It creates the
 public-safe proof artifact for hosted Helm install, upgrade, and rollback
 work: render, lint, Helm dry-run, required workloads and schema bootstrap
 summary, optional API/MCP readback, and upgrade/rollback-mode failure when
@@ -59,8 +59,8 @@ are missing. The mocked harness is
 rebase without a conflict. The pattern is anchored to the repository root so it
 applies only to the repository changelog.
 
-`verify-compose-helm-runtime-parity.sh` moved to eshu-hq/eshu-deploy under
-#8871; run it from an `ESHU_DEPLOY_CHECKOUT` checkout. It is the static
+`verify-compose-helm-runtime-parity.sh` moved to eshu-hq/eshu-deploy under;
+run it from an `ESHU_DEPLOY_CHECKOUT` checkout. It is the static
 hosted deployability gate for Compose-to-Kubernetes runtime parity: default
 Compose, remote E2E Compose, profile-expanded remote collectors,
 observability remote collectors, and Helm with ServiceMonitors enabled,
@@ -70,7 +70,7 @@ mocked harness is `test-verify-compose-helm-runtime-parity.sh` (same
 directory in that checkout).
 
 `verify-hosted-security-posture.sh` and `verify-hosted-network-policy-egress.sh`
-moved to eshu-hq/eshu-deploy under #8871; run them from an
+moved to eshu-hq/eshu-deploy; run them from an
 `ESHU_DEPLOY_CHECKOUT` checkout
 (`"${ESHU_DEPLOY_CHECKOUT}/scripts/verify-hosted-security-posture.sh"`,
 `"${ESHU_DEPLOY_CHECKOUT}/scripts/verify-hosted-network-policy-egress.sh"`).
@@ -100,8 +100,8 @@ identity counts when those probes are required. Use
 `ESHU_REMOTE_E2E_COMPOSE_FILES` as a colon-separated Compose file list and
 `ESHU_REMOTE_E2E_ENV_FILE` when the stack uses a private env file.
 
-`verify-gitops-rendered-diff-preflight.sh` moved to eshu-hq/eshu-deploy
-under #8871; run it from an `ESHU_DEPLOY_CHECKOUT` checkout. It renders the
+`verify-gitops-rendered-diff-preflight.sh` moved to eshu-hq/eshu-deploy;
+run it from an `ESHU_DEPLOY_CHECKOUT` checkout. It renders the
 Helm chart with Argo CD overlay value files before a GitOps controller syncs
 them, failing on placeholder rendered values, unpinned image tags,
 chart-invalid exposure or schema-bootstrap combinations, and claim-driven
@@ -118,7 +118,7 @@ readback, and private-data-shaped fields. It writes sanitized JSON and Markdown
 summaries only. Use `test-verify-hosted-backup-restore-proof.sh` for the
 mocked harness.
 
-`verify-hosted-ops-alert-pack.sh` moved to eshu-hq/eshu-deploy under #8871;
+`verify-hosted-ops-alert-pack.sh` moved to eshu-hq/eshu-deploy;
 run it from an `ESHU_DEPLOY_CHECKOUT` checkout
 (`"${ESHU_DEPLOY_CHECKOUT}/scripts/verify-hosted-ops-alert-pack.sh"`). It
 validates the hosted operations dashboard and alert pack: Grafana dashboard
@@ -163,7 +163,7 @@ environment debt is grouped by page in `docs-cli-env-refs-baseline.txt`, and the
 gate also reports and asserts how many command segments it attributed and how
 many `eshu` lines it declined to parse, so a scanner that stopped reading shell
 fences fails instead of reporting a clean run. The immutable membership authority
-is `docs-cli-env-refs-ceiling.txt`; it must remain the exact frozen #6023 set.
+is `docs-cli-env-refs-ceiling.txt`; it must remain the exact frozen set.
 An exact code-owned count and canonical membership digest reject additions,
 removals, and replacements. Only the mutable baseline may shrink.
 
@@ -219,7 +219,7 @@ absent-tag decision. `test-promote-moving-tags.sh` covers the protocol and
 ancestry cases without network access or tag writes.
 
 `audit-agents-invariants.py` audits the rules of the scoped `AGENTS.md` files
-removed for #12036 and writes `specs/agents-invariant-audit/ledger.tsv`. Check
+removed and writes `specs/agents-invariant-audit/ledger.tsv`. Check
 mode (the default) exits 1 when a rule has no accepted disposition or the
 committed ledger differs, byte for byte, from a regeneration at this head. It needs full git
 history and a Go toolchain. `test-audit-agents-invariants.py` is its offline

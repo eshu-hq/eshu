@@ -25,10 +25,10 @@ and relationship endpoint resolution.
   alerts / `SecurityAlertReconciliationMaxRepositoriesPerPartition` repositories
   per partition, hashed `EntityKey` with no raw repository names), keeps the
   single unpartitioned intent for single-repo, small multi-repo, and
-  package-registry scopes (#12475), and emits a single unpartitioned intent
+  package-registry scopes, and emits a single unpartitioned intent
   carrying `scope_retirement: true` (`FactID == ""`) for an empty
   `security_alert` generation whose `FreshnessHint` is
-  `shard.RetirementFreshnessHint` (#9071).
+  `shard.RetirementFreshnessHint`.
 - `BuildCloudSecurityFindingMaterializationReducerIntent` schedules normalized
   `cloud_security_finding`, `cloud_resource_vulnerability_posture`,
   `cloud_trusted_advisor_check`, `cloud_trusted_advisor_resource`, and
@@ -49,14 +49,14 @@ and relationship endpoint resolution.
   multi-service shard, which takes every covered service's warning like an
   unsliced scope. A warning for another account never triggers
   (`WarningAccountMatches`). An Inspector2 warning with effect
-  `posture-truncated` (eshu-hq/eshu#12540) triggers the pass too, so the pass
+  `posture-truncated` triggers the pass too, so the pass
   replaces the posture set; the reducer counts it for no finding service, so
   the rest of the generation decides finding retraction. The same effect on
   another service's warning is an ordinary loader failure of that service. A
   live, decodable `aws_service_attempt` with `outcome == "succeeded"` for the
   scope's account naming a finding service (`guardduty`, `securityhub`, or
   `inspector2`, per `FindingAttemptCoverageService`) covered by the scope's
-  slice (`WarningCoversSlice`) also triggers it (eshu-hq/eshu#12522) so clean
+  slice (`WarningCoversSlice`) also triggers it so clean
   zero-finding, zero-detector generations retract stale findings; `failed`,
   `degraded`, non-finding (`ec2`, `s3`, `trustedadvisor`), slice-mismatched,
   foreign-account, tombstoned, and undecodable attempts never trigger.
@@ -83,7 +83,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 ## Gotchas / invariants
 
 - Alert reconciliation accepts exactly provider-alert, provider code and
-  secret scanning alert (#12257), and package-registry package kinds, while
+  secret scanning alert, and package-registry package kinds, while
   security-group builders accept exactly AWS security-group-rule facts.
   Scanning alert kinds never enter repository partition buckets; partition 0
   carries them.
@@ -97,7 +97,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   except empty `security_alert` retirement generations carrying
   `shard.RetirementFreshnessHint`, which emit one unpartitioned
   `scope_retirement: true` intent (`FactID == ""`) to drive the fenced scanning
-  readmodel purge (#9071).
+  readmodel purge.
 - Root rejects stale or cross-scope facts before calling these builders.
 - Matching fact kinds intentionally trigger even when payloads are malformed;
   reducer handlers retain validation, retry, and dead-letter ownership. The

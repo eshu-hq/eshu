@@ -19,7 +19,7 @@ the parent `internal/reducer/obscoverage` package.
 ## Exported surface
 
 - `Projector`, `NewProjector`, `Projector.Project`, `Projector.ProbeScope`, `ScopeProbe`
-  (zero-refresh probe passthrough, #12436)
+  (zero-refresh probe passthrough)
 - `Writer`, `Request`, `Result`
 - `ObservabilityAssetsProjectBinding` — `contract.Bind` registry binding
 
@@ -60,7 +60,7 @@ caller recording via `factdecode.RecordQuarantinedFacts`.
 - No raw log bodies, trace spans, datasource credentials, or webhook secrets are
   projected.
 
-- Empty generations prune (#12436). The projector emits a zero-refresh
+- Empty generations prune. The projector emits a zero-refresh
   intent for a complete, non-first generation of an eligible collector that
   carries zero `observability.*` facts. The handler probes
   `Projector.ProbeScope` first. A superseded generation acks without any
@@ -69,7 +69,7 @@ caller recording via `factdecode.RecordQuarantinedFacts`.
   `ReconcileComplete=true`, which prunes every row under the
   active-generation fence, and retracts the graph topology only after that
   write is not `Superseded`. A generation holding
-  only `observability.source_instance` emits no intent (#12235 ruling).
+  only `observability.source_instance` emits no intent (ruling).
 
 ## Related docs
 

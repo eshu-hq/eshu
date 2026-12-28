@@ -6,7 +6,7 @@ This package recognizes scanned IAM instance profiles in one scope generation
 and builds the reducer intent that asks the reducer to project each profile's
 `role_arns` into canonical
 `(:CloudResource)-[:HAS_ROLE]->(:CloudResource)` graph edges between the
-instance-profile node and its IAM role nodes (issue #1299). The trigger is an
+instance-profile node and its IAM role nodes. The trigger is an
 `aws_resource` fact whose decoded `resource_type` is
 `aws_iam_instance_profile` — including one with an empty `role_arns` list,
 because a no-role generation still has to enqueue so the reducer handler can
@@ -62,7 +62,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   `aws_resource` fact-kind presence: a generation carrying only non-profile
   AWS resources must not enqueue. Do NOT "tighten" it further to non-empty
   `role_arns`: a no-role profile must still enqueue so the handler's
-  retract pass runs (stale-edge retraction, issue #1299).
+  retract pass runs (stale-edge retraction).
 - A profile fact that fails the typed decode is simply not a trigger — the
   predicate returns false rather than erroring, so a malformed fact never
   enqueues an intent the reducer would dead-letter.
@@ -81,4 +81,4 @@ coverage, and the golden-corpus gates selected by the changed paths.
 
 - [Projector architecture](../../../../../README.md)
 - [Intent contract](../../../../../intent/README.md)
-- IAM instance-profile role edge design (#1299)
+- IAM instance-profile role edge design

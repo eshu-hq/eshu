@@ -4,7 +4,7 @@
 
 Namespace-only parent directory. It holds no Go declarations of its own —
 only `doc.go`'s package comment — and exists to group the reducer's
-intent-processing subpackage tree under the names issue #6061's owner-approved
+intent-processing subpackage tree under the names's owner-approved
 target tree gives them.
 
 ## Ownership boundary

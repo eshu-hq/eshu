@@ -4,7 +4,7 @@
 
 The semantic package owns semantic-evidence source fact kinds: documentation
 observations and code hints emitted from LLM-assisted extraction. It exists
-so the facts root stays a registry, not a family container (issue #6951).
+so the facts root stays a registry, not a family container.
 
 ## Ownership boundary
 

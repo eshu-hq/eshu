@@ -1,4 +1,4 @@
-# Repository selection page annotation (#8454 PR-2)
+# Repository selection page annotation (PR-2)
 
 Companion to `README.md` for the `go/internal/storage/postgres` package:
 the batched selection-annotation read path.
@@ -32,7 +32,7 @@ the scope count — the smallest table on the path, the same shape the
 known-scope read already accepts, with a repo_slug expression index held
 back for evidence that scope counts outgrow it. No new index in this change.
 
-Observability Evidence: the annotation reads ride the existing repository
+The annotation reads ride the existing repository
 list stages (`repository_query.stage_started` / `stage_completed`) and the
 freshness duration/error instruments, which cover the added sub-queries;
 the status counts read is labeled `repository_selection` on

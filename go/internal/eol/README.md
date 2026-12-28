@@ -5,8 +5,8 @@
 `go/internal/eol` vendors an endoflife.date snapshot
 and joins it against declared runtime versions, so a read path can report
 whether a repository's runtime is still supported without any network access
-(issue #9163, research in
-(#8820)).
+(issue, research in
+).
 
 One fact is one answer: a declared runtime plus major/minor version resolves
 to `supported`, `eol`, `support-ending`, or `unknown`, and every answer

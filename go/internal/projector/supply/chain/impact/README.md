@@ -11,7 +11,7 @@ exploited flag, a suppression decision, a newly observed package/image/host
 identity, or a declared runtime version. Sixteen fact kinds trigger it because
 any one of them can be the side of the join that arrives last: a CVE can land before the package that
 carries it is known, a parseable `sbom.document`-only generation removes
-prior SBOM components (#11689), a package identity or OCI manifest can
+prior SBOM components, a package identity or OCI manifest can
 land after the vulnerability intelligence that already names it, and runtime
 declarations or AWS SSM host application/platform facts trigger full EOL and
 CPE evaluation. Unparseable
@@ -25,16 +25,16 @@ foreign holders, while warning-bearing or malformed scans do not. Non-derived
 `scanner_worker` scopes (`image:`, `scanner-worker:`, `scanner_worker:`,
 strictly excluding `image://derived/`) also trigger `supply_chain_impact` on
 `vulnerability.os_package` or clean `scanner_worker.analysis` facts while
-refusing to retract on `scanner_worker.warning` (#11943 Stage 2B-1).
+refusing to retract on `scanner_worker.warning`.
 
 A git generation that changes a manifest or lockfile holds none of those
-sixteen kinds, so before #9874 a new or removed pin changed nothing until an
+sixteen kinds, so before this change a new or removed pin changed nothing until an
 advisory scope reran. Now every git generation (one holding a git repository
 fact, delta or full) that has none of the sixteen kinds enqueues one marker
 intent with payload `trigger: manifest_dependency`, anchored on its earliest
 dependency row (a `content_entity` Variable with `config_kind` dependency,
 source `git`, not a central version declaration, tombstones included) or, when
-it holds none, on its repository fact (#9874 ruling F2: a deleted lockfile or a
+it holds none, on its repository fact (ruling F2: a deleted lockfile or a
 zero-row re-index changes findings with no dependency row to show for it). The
 entity key stays `supply_chain_impact:<scope>`, so a push that changes 500 pins
 is one intent; a generation that changed no dependency costs one marker pass
@@ -78,12 +78,11 @@ candidate kinds read only envelope fields;
 the manifest marker predicate (`manifest_trigger.go`) reads a few payload keys
 from the already-decoded map, most selective first, and decodes no JSON. Its
 worst case (a generation of non-dependency Variables) is measured by
-`BenchmarkManifestDependencyTriggerNoDependency`; see
-(#9874).
+`BenchmarkManifestDependencyTriggerNoDependency`;.
 
 ## Telemetry
 
-This package emits no signal directly. Root intent enqueue remains covered by `eshu_dp_reducer_intents_enqueued_total`; the reducer handler retains `eshu_dp_reducer_executions_total`, `eshu_dp_reducer_run_duration_seconds`, and `eshu_dp_supply_chain_impact_findings_total` for its cross-source join. The #9874 marker intent is counted by the same enqueue metric; its reducer outcome is counted under `cause=manifest_dependency` on `eshu_dp_supply_chain_impact_fanout_total`.
+This package emits no signal directly. Root intent enqueue remains covered by `eshu_dp_reducer_intents_enqueued_total`; the reducer handler retains `eshu_dp_reducer_executions_total`, `eshu_dp_reducer_run_duration_seconds`, and `eshu_dp_supply_chain_impact_findings_total` for its cross-source join. The marker intent is counted by the same enqueue metric; its reducer outcome is counted under `cause=manifest_dependency` on `eshu_dp_supply_chain_impact_fanout_total`.
 
 ## Gotchas / invariants
 

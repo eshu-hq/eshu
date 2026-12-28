@@ -1,6 +1,6 @@
 # `storage/postgres/supply/chain/index`
 
-Postgres storage and resumable backfill for `#11943` Stage 2B-1 normalized
+Postgres storage and resumable backfill for Stage 2B-1 normalized
 vulnerability catalog and active asset key indexes.
 
 ## Contract
@@ -20,7 +20,7 @@ vulnerability catalog and active asset key indexes.
     deleting keys no longer present) while explicitly refusing
     `image://derived/` scopes.
   - `LoadEffectiveAssetManifestEnvelopes`: loads a git asset scope's active
-    repository fact and delta-overlaid (`#7797`) manifest dependency rows,
+    repository fact and delta-overlaid manifest dependency rows,
     reporting `refused=true` when the generation is fenced (non-active) or an
     active delta generation's base cannot be resolved; internal backfill loading
     distinguishes transient generation fencing from deterministic

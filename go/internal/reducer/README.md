@@ -28,7 +28,7 @@ ordered partition so the per-repository DELETE+INSERT replacement never races.
 Traversal is bounded by `MaxDepth` and `MaxVisited`; a truncated snapshot is
 logged and its omitted entities fall back to the legacy incoming-edge lookup
 rather than being asserted dead. See
-[dead-code-reachability.md](../query/dead-code-reachability.md) for the
+[dead-code-reachability-spec.md](../../../docs/public/reference/dead-code-reachability-spec.md) for the
 concurrency, bounds, backend-parity, and benchmark/observability evidence.
 
 ## Where this fits in the pipeline
@@ -39,7 +39,7 @@ flowchart LR
   ProjPhase --> ReducerQ["Reducer queue\n(Postgres fact-work)"]
   ReducerQ --> Reducer["internal/reducer\nclaim → execute → ack"]
   Reducer --> CypherWrite["internal/storage/cypher\n(EdgeWriter, CanonicalNodeWriter)"]
-  CypherWrite --> GraphBackend["Graph backend\n(Neo4j / NornicDB)"]
+  CypherWrite --> GraphBackend["Graph backend\n(Neo4j)"]
   Reducer --> PhasePublish["graph_projection_phase_state\nphase publications"]
   PhasePublish --> SharedRunners["SharedProjectionRunner\nCodeCallProjectionRunner\nRepoDependencyProjectionRunner"]
   SharedRunners --> CypherWrite
@@ -72,7 +72,7 @@ flowchart TB
 This README carries the package overview, the exported surface, dependencies,
 and the load-bearing invariants. The reducer accretes one domain per issue, so
 the domain-by-domain detail lives in focused sibling docs to keep this file
-under the repository's 500-line cap (issue #5786):
+under the repository's 500-line cap:
 
 - [`domain-catalog.md`](domain-catalog.md) — the full `Domain` constant table
   and the workload signal confidence registry.
@@ -123,7 +123,7 @@ also runs zero-positive generations so stale rationale edges can retract. See
 [`testdata/5998-rationale-relative-path.md`](testdata/5998-rationale-relative-path.md)
 for the fixture, benchmark boundary, and completed live proof on the supported backend.
 
-## Cross-repo call resolver coverage (issue #3487)
+## Cross-repo call resolver coverage
 
 `DomainCodeCallMaterialization` resolves a parser-emitted call to a callee entity
 through the ordered dispatch in `code/call/resolution.go`. Beyond
@@ -172,10 +172,9 @@ map insertion per indexed function during index construction and one O(1) map
 lookup per receiver-typed call before the repo-fallback stage; the dispatch order
 is otherwise unchanged.
 
-The dedicated-resolver benchmark, the #3624 import-path-cache measurement, and
-their observability notes moved to
-(#3487)
-(issue #5786). The coverage table above stays in this file:
+The dedicated-resolver benchmark, the import-path-cache measurement, and
+their observability notes moved to `docs/internal/evidence/`.
+The coverage table above stays in this file:
 `go/internal/accuracygate/golden_gate_test.go`
 (`TestAccuracyResolverMatrixMatchesPublishedDoc`) reads this file directly and
 parses it, so it must resolve at this path.
@@ -197,7 +196,7 @@ Exported constants:
 - `DefaultSharedProjectionLeaseOwnerPrefix` — root spelling of
   `worker.DefaultLeaseOwnerPrefix`, and `projection.DefaultLeaseOwnerPrefix`
   (`code/call/projection`), the code-call lane's equivalent named directly
-  (#6626 value-flow lane retired the `DefaultCodeCallProjectionLeaseOwnerPrefix`
+  (value-flow lane retired the `DefaultCodeCallProjectionLeaseOwnerPrefix`
   root spelling) — the semantic fallback labels shared by zero-value runner
   configs and the production process-unique owner loader. Each label is defined
   once, in its runner's package, so the two paths cannot drift.
@@ -215,7 +214,7 @@ Exported constants:
   reason as the constant above: `storage/cypher` keeps its own table splitting
   these domains into the narrowed and un-narrowed halves of the whole-scope
   retract, and a domain fenced here but missing there gets a whole-repository
-  DELETE bound to the batch-wide repository list (#6166) with no test iterating
+  DELETE bound to the batch-wide repository list with no test iterating
   over it. `TestWholeScopeRetractDomainsCoversFencedSet` compares the two sets.
 
 Key construction functions:
@@ -249,7 +248,7 @@ Domain and intent helpers:
   `group_vars/<env>`).
 - `helmValuesFilenameEnvironment`, `namespaceEnvironment`,
   `collectNamespaceEnvironmentsFromFileData` — `environment_signals.go` —
-  broaden `deploymentEnvironments` detection (issue #5444) beyond
+  broaden `deploymentEnvironments` detection beyond
   `ExtractOverlayEnvironments`'s directory patterns: the Helm
   `values-<env>.yaml`/`values.<env>.yaml` filename convention, and the
   destination namespace ArgoCD Applications/ApplicationSets
@@ -272,7 +271,7 @@ Domain and intent helpers:
   `INSTANCE_OF` and `DEPLOYMENT_SOURCE` graph writes. This direction correction
   adds no query or loop, and existing workload materialization logs and stats
   remain the operator-facing diagnostic surface.
-- `InferWorkloadKind`, `InferWorkloadClassification` (`projection.go`); a repo with 2+ non-library Helm charts and no runtime signal is `utility` (#12571).
+- `InferWorkloadKind`, `InferWorkloadClassification` (`projection.go`); a repo with 2+ non-library Helm charts and no runtime signal is `utility`.
 
 ## Dependencies
 
@@ -332,9 +331,9 @@ values each counter carries.
   — enforced by `OwnershipShape.Validate`; domains either write canonical graph
   truth, publish durable reducer facts, or emit bounded counters.
 - **Projection must be idempotent** — queue retries, duplicate claims, and
-  re-projection across generations must converge on the same graph truth; transient claim conflicts (`failure.ErrWorkClaimConflict`, #12143) log `reducer_claim_conflict`, wait one poll interval, and keep all claim loops alive.
+  re-projection across generations must converge on the same graph truth; transient claim conflicts (`failure.ErrWorkClaimConflict`) log `reducer_claim_conflict`, wait one poll interval, and keep all claim loops alive.
 - **`workload_materialization` owns its stale `DEFINES` retract** — the
-  projector no longer deletes the Repository node on re-projection (#7285), so
+  projector no longer deletes the Repository node on re-projection, so
   `Handle` removes (through `workload/retract`) this domain's `DEFINES` and
   repository-side `EXPOSES_ENDPOINT` edges whose target is no longer current, after
   `Materialize` commits and on the zero-candidate path, for repositories whose
@@ -349,14 +348,14 @@ values each counter carries.
   `ScopeWorkloadProjectionInputLoader` skips the retract and warns.
 - **Generation supersession** — `Runtime.execute` calls `GenerationCheck`
   before dispatching to `Handler.Handle`; a superseded intent returns without
-  projecting stale truth. One exception (#10106): a Crossplane SATISFIED_BY
+  projecting stale truth. One exception: a Crossplane SATISFIED_BY
   intent is keyed per scope and its handler materializes the scope's active
   snapshot, so when `ActiveGeneration` is wired the runtime rebinds it to
   the active generation and re-checks instead of dropping it; churn past
   the rebind budget returns the retryable `GenerationRebindExhaustedError`.
 - **CI/CD generation, git-workflow-evidence and `deployment_mapping` invariants
   live in [`gotchas-cicd-and-deployment.md`](gotchas-cicd-and-deployment.md)**
-  — split out for the 500-line Markdown cap (#5786; the #6061 restructure
+  — split out for the 500-line Markdown cap (the restructure
   grew it past the cap again).
 - **The corpus fence and the foreign resolved read share one snapshot** —
   workload projection inputs and deployable-unit correlation read foreign
@@ -364,9 +363,9 @@ values each counter carries.
   the store implements `CorpusFencedResolvedRelationshipLoader` (the Postgres
   `RelationshipStore` does), the fence verdict comes from the read's own
   statement, so a foreign scope that retires and re-activates mid-pass cannot
-  pair a passing verdict with a partial set (#6740). Other stores keep the
-  pre-read fence plus post-read recheck (#6730), which has that window (#6740).
-- **A deployable-unit success records what it read** (#8283) — with a
+  pair a passing verdict with a partial set. Other stores keep the
+  pre-read fence plus post-read recheck, which has that window.
+- **A deployable-unit success records what it read** — with a
   `FingerprintedCorpusFencedResolvedRelationshipLoader`, the fused read also
   returns the input fingerprint its statement computed, and the handler hands
   that value (never a recompute) to `ReopenFingerprintRecorder` after every
@@ -394,20 +393,19 @@ values each counter carries.
   `*_producer_missing`. When the producer later activates the generation, the
   activation transaction reopens those dead letters (storage/postgres
   `RelationshipStore`); one still dead-lettered while the generation is active
-  is replayed by `failure_class` (3 AM runbook). See
-  (#7597).
+  is replayed by `failure_class` (3 AM runbook)..
 - **Non-counting failures record `deferred`** — `Service.IsDeferredFailureClass`
   (wired to `postgres.IsNonCountingReducerRetryFailureClass`) turns a
   retryable failure in a non-counting class into
   `eshu_dp_reducer_executions_total{status="deferred"}` and a WARN
   `reducer execution deferred` log; every other failure stays `failed`/ERROR.
-  A shutdown abandonment on a bound domain reports non-counting `reducer_handler_abandoned_at_shutdown_bounded` (#11109):
+  A shutdown abandonment on a bound domain reports non-counting `reducer_handler_abandoned_at_shutdown_bounded`:
   the service logs `deferred`/WARN, while the queue-side cap of 20 flips stored rows, `ReducerRetrySurge`, and dead letters to counting.
   A retryable error that implements `ExpectedWait() bool` (`reducercontract.IsExpectedWait`,
   e.g. `security_alert_reconciliation_waiting_for_impact`) also records `deferred`/WARN,
   but only while `intent.AttemptCount < Service.RetryMaxAttempts` (wired from
   `ESHU_REDUCER_MAX_ATTEMPTS`). The queue still counts that attempt, and an attempt at the
-  budget, which dead-letters, stays `failed`/ERROR (#8826). The security alert handler stops
+  budget, which dead-letters, stays `failed`/ERROR. The security alert handler stops
   waiting at attempt 3 on its own and writes, so that attempt succeeds. At the default budget
   of 3 the wait never fails; it fails only when the budget is 1 or 2.
 - **Phase publications and graph writes are not atomic** — if a graph write
@@ -441,7 +439,7 @@ would still be meaningful with the family whose file it sits in deleted. Adding
 one here is how this root regrew: `firstNonBlank`, `boolPayload` and
 `ociRepositoryID` spent their lives inside `container_image_identity_registry.go`
 while a dozen unrelated families called them, and a filename-based survey could
-not see it (#6061).
+not see it.
 
 A handler, writer, lookup or decision is the owning family's product and stays
 with the family even when several families read it.
@@ -452,7 +450,7 @@ both need has to live below both: `iampolicy` holds the IAM permission-statement
 and grant vocabulary the `iamescalation` and `iamcan` families share, and
 `cloudjoin` holds the CloudResource join index and node uid the AWS
 relationship, security-group, `iamescalation` and `iamcan` families all resolve
-against (#6061). Neither is a dumping ground: a helper only one side uses
+against. Neither is a dumping ground: a helper only one side uses
 belongs on that side.
 
 Decode-failure classification and per-fact quarantine belong in `factdecode`.
@@ -495,4 +493,4 @@ logic stays with the family even when it calls into `factwrite` to publish.
 - `go/internal/reducer/secretsiam/README.md`
 - `go/internal/reducer/tags/README.md`
 - `docs/internal/evidence/` — per-issue performance, benchmark, and
-  observability evidence records relocated from this README (issue #5786).
+  observability evidence records relocated from this README.

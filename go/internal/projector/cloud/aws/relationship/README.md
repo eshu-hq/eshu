@@ -5,7 +5,7 @@
 This package recognizes AWS `aws_relationship` facts for one scope generation
 and builds the reducer intent that asks the reducer to join those facts
 against committed `CloudResource` nodes and write canonical AWS relationship
-graph edges (issue #805, PR 2 of the node-then-edge design).
+graph edges (issue, PR 2 of the node-then-edge design).
 
 ## Ownership boundary
 

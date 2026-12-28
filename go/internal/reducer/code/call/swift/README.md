@@ -1,6 +1,6 @@
 # swift
 
-The Swift call resolver (issue #6061). Wired into `code/call/languages.go`
+The Swift call resolver. Wired into `code/call/languages.go`
 under the `"swift"` key. Not imported outside `code/call`.
 
 ## Ownership

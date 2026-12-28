@@ -7,7 +7,7 @@ metric-dimension declarations for Eshu's hosted third-party-source
 collectors: Jira work-item evidence, PagerDuty incident evidence, and the
 live Vault collector's redaction dimension. These used to live directly in
 root package `telemetry` as `contract_jira.go`, `contract_pagerduty.go`, and
-`contract_vaultlive.go` (issue #6777).
+`contract_vaultlive.go`.
 
 ## Ownership boundary
 
@@ -54,5 +54,5 @@ This package is telemetry declarations — see Purpose.
 ## SDK alias ownership
 
 Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract/thirdparty` for core callers
-(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+(AC3); behavior is owned by the SDK package with zero
 behavior change.

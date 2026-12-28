@@ -5,14 +5,14 @@
 Publishes admitted provider-neutral runtime drift findings for GCP and Azure --
 orphaned, unmanaged, ambiguous, unknown, image-version drift, and
 value-comparison-inconclusive -- as durable `reducer_multi_cloud_runtime_drift_finding`
-facts. This is issues #1997, #1998, #5759. This package moved out of the flat
-`internal/reducer` root under issue #6061.
+facts. This is issues. This package moved out of the flat
+`internal/reducer` root under.
 
 ## Ownership boundary
 
 This package owns the multi-cloud runtime drift evaluation
 (`MultiCloudRuntimeDriftHandler.Handle`), the AWS-row exclusion filter
-(`excludeAWSOwnedRows`, #5759), and the durable fact writer
+(`excludeAWSOwnedRows`), and the durable fact writer
 (`PostgresMultiCloudRuntimeDriftWriter`).
 
 It does not own the evidence SQL join (`internal/storage/postgres`'s

@@ -61,7 +61,7 @@ metrics, and low-cardinality labels in their owning collector packages.
 
 - `docs/public/guides/collector-authoring.md`
 - `docs/public/deployment/service-runtimes.md`
-- #1821
+-
 
 ## Evidence
 
@@ -73,7 +73,7 @@ partial collection wrapper, and the shared SDK production code is 400 lines.
 The existing adopter surface is 65 lines smaller while future collectors reuse
 the shared request and failure kernel instead of copying it.
 
-Line-count marker (#2361): Prometheus/Mimir and Loki now reuse the SDK request
+Line-count marker: Prometheus/Mimir and Loki now reuse the SDK request
 and failure kernel. This slice deletes 210 lines of duplicated local
 `failure.go` wrappers, removes the last local retry-status helper in these two
 packages, and leaves the affected production Go diff at 254 insertions and 356
@@ -88,7 +88,7 @@ collector and SDK packages while adding no provider calls, goroutines,
 channels, queues, graph writes, database writes, runtime knobs, or deployment
 processes.
 
-Collector Observability Evidence: Prometheus/Mimir and Loki still report
+Prometheus/Mimir and Loki still report
 provider fetch duration, provider request counts, rate-limit counts, retry
 counts, emitted fact counts, stale counts, and redaction or high-cardinality
 counts through their existing package telemetry. Hard provider failures now
@@ -101,55 +101,55 @@ ServiceMonitors, command flags, environment variables, health routes, status
 routes, scrape labels, or runtime profiles for `collector-prometheus-mimir` or
 `collector-loki`.
 
-Line-count marker (#2366): first-party GitHub REST collectors reused SDK
+Line-count marker: first-party GitHub REST collectors reused SDK
 failure constants, bounded default HTTP clients, base URL validation,
 `HTTPError` wrappers, and `Retry-After` parsing prior to satellite extraction. GitHub `rel=next` cursor validation, `X-RateLimit-Reset` handling, and
 GitHub Actions `UseNumber` decoding remain provider-owned. This intentionally
 keeps the local GitHub traversal files and leaves the production Go diff at 20
 net added lines while deleting the local GitHub Actions `Retry-After` parser.
 
-Line-count marker (#2371): Confluence now reuses SDK base URL validation,
+Line-count marker: Confluence now reuses SDK base URL validation,
 bounded default HTTP client construction, bounded `HTTPError` values, and
 `Retry-After` parsing. Confluence-owned read-only GET traversal, `_links.next`
 pagination, 403/404 permission-gap handling, retry backoff and jitter, and
 source-stage telemetry stay local. The production Go diff is four net added
 lines while deleting the local Confluence `Retry-After` parser.
 
-Line-count marker (#2374, historical — package-registry runtime extracted to the satellite under #10620): package-registry metadata fetches now reuse the SDK
+Line-count marker (historical — package-registry runtime extracted to the satellite): package-registry metadata fetches now reuse the SDK
 bounded HTTP error and default-client primitives while keeping provider-specific
 request shape and registry workflow failure classification in
 `registry/package/runtime`. The production diff changes one provider file and adds the
 SDK dependency without adding retries, sleeps, goroutines, queues, graph writes,
 database writes, collector binaries, Helm values, or runtime knobs.
 
-Line-count marker (#2377, superseded by #8869 extraction): Vault live's
+Line-count marker (superseded extraction): Vault live's
 `vaultapi` adapter reused SDK base URL validation, bounded default HTTP client
 construction, and bounded `HTTPError` values. The adapter left with the
 extraction to `eshu-hq/eshu-collector-vault-live`; the package still has no
 HashiCorp Vault SDK dependency.
 
-Line-count marker (#2381, historical — OCI distribution runtime extracted to the satellite under #10620): OCI Distribution now reuses SDK base URL validation,
+Line-count marker (historical — OCI distribution runtime extracted to the satellite): OCI Distribution now reuses SDK base URL validation,
 bounded default HTTP client construction, and bounded `HTTPError` values for
 registry and token service status or transport failures. OCI-owned endpoint
 resolution, `/v2/` auth-challenge handling, token query shaping, repository path
 escaping, referrers capability errors, blob body caps, and registry workflow
 failure classes stay local.
 
-Line-count marker (#2384, historical — sbom runtime extracted to the satellite under #10450): SBOM configured-document fetches then reused the SDK
+Line-count marker (historical — sbom runtime extracted to the satellite): SBOM configured-document fetches then reused the SDK
 default HTTP client constructor, bounded `HTTPError` values, and `Retry-After`
 parsing. SBOM-owned arbitrary document body reads, auth header construction,
 OCI referrer delegation, document identity, and source URI redaction stayed local
 to `internal/collector/sbom/runtime` until extraction.
 
-Line-count marker (#2387): the vulnerability-intelligence source clients now
+Line-count marker: the vulnerability-intelligence source clients now
 reuse SDK default HTTP client construction, bounded `HTTPError` values,
 `Retry-After` parsing, and transport-error wrapping for OSV, CISA KEV, FIRST
 EPSS, and NVD. Source-owned request shaping, OSV ecosystem mapping, CISA KEV
 catalog decoding, FIRST EPSS query limits, NVD window validation, and NVD
 header-only API key handling stay local.
 
-Fleet closeout marker (#2392): after the collector migration slices through
-#2387, `rg --files go/internal/collector go/cmd | rg
+Fleet closeout marker: after the collector migration slices through,
+`rg --files go/internal/collector go/cmd | rg
 '(^|/)(failure|http_client|retry)\.go$'` returns only the SDK files plus six
 intentional owner-boundary files:
 
@@ -166,18 +166,18 @@ intentional owner-boundary files:
   claim fencing rather than provider HTTP calls; execution lives in the
   satellite.
 - The Dependabot/GitHub runtime wrapper for rate-limit metadata moved to the
-  extracted satellite (eshu-hq/eshu-collector-security-alerts) with #10620.
+  extracted satellite (eshu-hq/eshu-collector-security-alerts).
   Generic HTTP status class decisions still delegate to
   `sdk.ClassifyProviderFailure` through the satellite's copy.
 - Confluence source-level backoff state for retryable provider statuses now lives
-  in the extracted satellite (`eshu-hq/eshu-collector-confluence`, #8855).
+  in the extracted satellite (`eshu-hq/eshu-collector-confluence`).
   SDK helpers still own base URL validation, bounded HTTP errors, default
   clients, and `Retry-After` parsing.
 - Loki endpoint traversal now lives in the extracted satellite
   (eshu-hq/eshu-collector-loki). Request execution and bounded status failures
   there still use `sdk.DefaultHTTPClient` and `sdk.DoJSON`.
 - Prometheus/Mimir endpoint traversal now lives in the extracted satellite
-  (eshu-hq/eshu-collector-prometheus-mimir, #10619). Request execution and
+  (eshu-hq/eshu-collector-prometheus-mimir). Request execution and
   bounded status failures there still use `sdk.DefaultHTTPClient` and
   `sdk.DoJSON`.
 
@@ -190,9 +190,9 @@ collector client or workflow failure kernel.
 Generated and vendor-owned cloud/platform clients are also intentional
 exceptions to the first-party HTTP SDK adoption target. AWS, GCP, and
 Kubernetes live left the scan target with their satellite extractions
-(AWS in-tree tree removed by #13266; GCP and Kubernetes live in #8856
-and #8859, in-tree trees removed by #13256). Azure left
-the scan target with the #8853 POC-retirement removal: its fixture-only runtime
+(AWS in-tree tree removed; GCP and Kubernetes live
+and, in-tree trees removed). Azure left
+the scan target with the POC-retirement removal: its fixture-only runtime
 and gated `LiveProviderFactory` now live in the `eshu-collector-azure-cloud`
 satellite. These packages keep official SDK/client-go, fixture, or gated live-client boundaries
 while Eshu package runtimes normalize source evidence and bounded telemetry
@@ -201,5 +201,5 @@ helpers classify official SDK errors for telemetry/status and do not implement
 first-party HTTP retry loops inside the adapters.
 
 Command and API clients under `go/cmd` were reviewed by the same audit and stay
-outside #2353 because they are CLI, API, NornicDB, or runner clients rather than
+outside this package because they are CLI, API, NornicDB, or runner clients rather than
 claimed collector provider clients.

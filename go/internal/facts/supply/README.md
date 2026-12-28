@@ -1,6 +1,6 @@
 # supply
 
-Path namespace for the facts package's `chain` family (issue #6776,
+Path namespace for the facts package's `chain` family (issue,
 `docs/internal/naming.md` rule 3: a glued compound name splits into nested
 directories rather than staying glued). This directory owns no runtime
 behavior beyond naming the boundary.

@@ -8,7 +8,7 @@ delivered over a Pub/Sub push subscription. It maps a CAI TemporalAsset
 notification to a bounded GCP collector claim target: parent scope kind,
 parent scope id, asset type, and location.
 
-The package is host-owned scheduling state (coordinator area, Refs #13256):
+The package is host-owned scheduling state (coordinator area, Refs):
 the trigger store, the freshness planner, and webhook intake import it, and
 it resolves to no collector or satellite code, so the coordinator keeps
 scheduling GCP work after the in-tree collector tree is deleted.

@@ -21,11 +21,11 @@ This package owns:
   in-place standby requalification (`reader_members.go`, `reader_allocator.go`,
   `reader_fleet.go`, `reader_requalify.go`).
 - LSN-fenced standby read routing (`ReadAtOrAfterLSN`, `LSNFencedDecision`) for
-  bounded heavy supply-chain reducer reads (`#11938`).
+  bounded heavy supply-chain reducer reads.
 - Shared-snapshot export build qualification tracking and startup logs
-  (`snapshot_export_qualification.go`, `snapshot_export_logs.go`, `#7957`).
+  (`snapshot_export_qualification.go`, `snapshot_export_logs.go`, ).
 - Bounded standby gauge reader construction (`OpenStandbyGaugeReaderOrPrimary`,
-  `#11233`).
+  ).
 - Reader stage, pool, member, snapshot-export, and LSN-fenced telemetry
   (`Observer`, `ContextObserver`, `NewObserver`, `RegisterPoolMetrics`).
 
@@ -56,7 +56,6 @@ This package owns:
   inheriting credentials, database, and TLS from `ESHU_POSTGRES_READ_DSN`.
 - `ESHU_POSTGRES_READ_SNAPSHOT_EXPORT_BUILDS` optionally declares PostgreSQL
   reader builds qualified for shared-snapshot export below PostgreSQL 18.7
-  (`#7957`).
 - `ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT` bounds server session lifetime after a
   client stops answering (see `storage/postgres/deadclient`).
 
@@ -86,16 +85,16 @@ only after proving the lined-up system identifier, database, and standby role.
 
 `ErrWrongTopology`, `ErrReaderStale`, and `ErrReaderUnavailable` re-export the
 shared `storage/postgres/db` sentinels. Driver errors from the writer pool are
-wrapped with `boundederr.NewConnector` (`#7253`); reader errors use fixed
+wrapped with `boundederr.NewConnector`; reader errors use fixed
 `privateError` texts while preserving `errors.Is`/`errors.As` unwrapping and
-redaction-safe `OpenFailureSummary` diagnostics (`#8486`).
+redaction-safe `OpenFailureSummary` diagnostics.
 
 The application database roles need `EXECUTE` on
 `pg_catalog.pg_control_system()` on both writer and reader connections.
 
 ## Background gauge standby reader
 
-`OpenStandbyGaugeReaderOrPrimary` (`config.go`, `#11233`) gives `cmd/reducer`
+`OpenStandbyGaugeReaderOrPrimary` (`config.go`, ) gives `cmd/reducer`
 and `cmd/ingester` a bounded (`<= 4` open connections) read-only
 (`default_transaction_read_only=on`, `target_session_attrs=standby`) `*sql.DB`
 for background Family 16 `QueueObserverStore` gauge refreshers whenever

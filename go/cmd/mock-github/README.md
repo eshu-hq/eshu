@@ -4,7 +4,7 @@
 
 `mock-github` is a minimal, self-contained stand-in for github.com's OAuth2
 web-application flow and REST identity endpoints. It exists only to give the
-F-9 (issue #5170) auth-mcp E2E stack a deterministic, credential-free GitHub
+F-9 auth-mcp E2E stack a deterministic, credential-free GitHub
 counterparty, so that suite can prove Eshu's `githublogin` package end-to-end
 without depending on a live GitHub App or GitHub Enterprise Server instance.
 
@@ -81,7 +81,7 @@ deliberately kept out of the released production image, mirroring
 
 ## Related docs
 
-- [Docker Compose deployment](../../../docs/public/run-locally/docker-compose.md)
+- [Docker Compose deployment](../../../docs/public/run-locally/index.md)
 - `go/internal/githublogin/README.md` — the production GitHub login service
   this binary's output is verified against
 - `go/internal/githublogin/connector.go` — the exact endpoint set and response

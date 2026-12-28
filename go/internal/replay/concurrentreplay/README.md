@@ -1,7 +1,7 @@
 # replay/concurrentreplay
 
 Thread-safe wrapper for the Ifá P2 concurrent replay driver (design doc 4102,
-issue #4395, parent epic #4389).
+issue, parent).
 
 ## Purpose
 
@@ -20,7 +20,7 @@ workers — on the first error from either step.
 This package is net-new infrastructure. It wraps a delegate and drives it
 concurrently; it does not implement its own replay format, does not build the
 `fact_work_items` fan-out, and does not construct the reducer drain harness —
-those are later slices of #4395.
+those are later slices.
 
 ## Why the delegate call is held under the lock
 
@@ -142,4 +142,4 @@ measure or prove reducer drain throughput: the writes it produces mostly
 collide with rows that already exist. A drain-throughput proof must replay
 into a **fresh target database** so the commit path actually performs new
 inserts and new enqueues. This is a constraint the later drain-harness slice
-of #4395 (slice 6) must honor, not something this slice implements.
+ (slice 6) must honor, not something this slice implements.

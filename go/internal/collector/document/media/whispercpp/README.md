@@ -3,7 +3,7 @@
 ## Purpose
 
 `whispercpp` is the local speech-to-text backend behind the
-`document/media` `Engine` contract (#9729, gate 2 of #8879). It runs a
+`document/media` `Engine` contract (gate 2). It runs a
 whisper.cpp `whisper-cli` binary, built from a pinned source tag and
 digest-verified at construction, out of process with a sha256-pinned ggml
 model, and returns timed transcript segments. `media.Extract` then redacts and emits
@@ -34,7 +34,7 @@ See `doc.go` for the godoc contract.
 
 ## Backend decision record
 
-Requirement (arbiter ruling 2026-11-01): a local, pinned-model
+Requirement: a local, pinned-model
 speech-to-text engine, executed out of process under the gate-2 sandbox
 profile, with greedy deterministic decoding, a pinned model sha256 recorded
 with the engine name and version, and redaction left to `media.Extract`
@@ -116,7 +116,7 @@ behavior to pin and two open questions below.
 | 5 | `parseOutput` engine JSON | Raw control bytes blanked, invalid UTF-8 replaced (never an error, never quoted), negative or inverted offsets rejected, segment and rune caps enforced, unsorted and extreme (`MaxInt64`) offsets stored as-is in int64. Error details are fixed strings. | `TestParseOutput*`, `TestTranscribeClassifiesFailuresWithoutLeakingText` |
 | 6 | Upstream miniaudio 0.11.24 WAV decode in the child | Miniaudio always parses the stdin bytes, which are always this package's canonical WAV (`RIFF`/`fmt `/`data` only), so chunk parsers beyond `fmt`/`data` never run on caller-influenced input. A corrupt canonical header fails `MA_SUCCESS`, exits nonzero, and classifies `engine_failed`. | Upstream read (this section); the fake-engine nonzero-exit leg in `engine_test.go`; the hostile-bytes case in `TestSandboxBoundsFailClosed` pins that hostile bytes never reach the child (rejected at `parseWAV` before exec) |
 | 7 | Upstream ggml model load | Magic is checked first; a bad load fails before graph allocation. The model is not a hostile-input surface while the pin holds (`New` digest plus read-only mount). | `TestNewVerifiesPinnedDigestsAndConfig`; digest recorded in facts |
-| 8 | CVE-2026-32837 (miniaudio `bext` metadata OOB read, 0.11.25 and earlier) and CVE-2026-29022 (dr_wav `smpl` overflow) | Vendored 0.11.24 is in the affected range and carries both chunk readers, but neither can fire: the trigger chunks (`bext`, `smpl`) cannot survive `normalizeWAV`, which emits only `fmt` plus `data`. The residual worst case is a contained child crash (no network, capped memory and PIDs, empty env) classified `engine_failed`, with no transcript and no facts. Moving past the fixed miniaudio needs a whisper.cpp re-pin with its own sandbox proof; flagged as follow-up work under #9729, not done here. | This section; normalization pins in rows 1–3 |
+| 8 | CVE-2026-32837 (miniaudio `bext` metadata OOB read, 0.11.25 and earlier) and CVE-2026-29022 (dr_wav `smpl` overflow) | Vendored 0.11.24 is in the affected range and carries both chunk readers, but neither can fire: the trigger chunks (`bext`, `smpl`) cannot survive `normalizeWAV`, which emits only `fmt` plus `data`. The residual worst case is a contained child crash (no network, capped memory and PIDs, empty env) classified `engine_failed`, with no transcript and no facts. Moving past the fixed miniaudio needs a whisper.cpp re-pin with its own sandbox proof; flagged as follow-up work, not done here. | This section; normalization pins in rows 1–3 |
 
 Int-size arithmetic in `parseWAV` and `normalizeWAV` assumes a 64-bit
 `int` (the repo has no 32-bit build target; the proof builds `arm64`).
@@ -191,7 +191,7 @@ children, inside a container or namespace with this profile:
 - memory and PID caps (the proof uses `--memory 2g --memory-swap 2g
   --pids-limit 64 --cpus 4`).
 
-This is the gate-2 profile the arbiter ruling of 2026-11-01 requires and
+This is the gate-2 profile required and
 that `scripts/verify-media-transcript-sandbox.sh` proves. `runProcess` only
 adds an empty environment, `Dir=/`, its own process group, and the optional
 `RLIMIT_AS`. Wiring the engine into a networked or writable process meets
@@ -217,7 +217,7 @@ Segments that are only an annotation (`[BLANK_AUDIO]`, `(silence)`,
 `*music*`, `♪`) are dropped and counted, unless the annotation holds a
 sensitive keyword (`media.ContainsSensitiveKeyword`). A model can put speech in
 brackets, so "(The password is)" is kept and reaches `media.Extract`, which
-withholds it and opens the value window (#9788). `base.en` was not seen to do
+withholds it and opens the value window. `base.en` was not seen to do
 this on synthetic speech; the guard closes a fail-open path. The engine never
 redacts. A run with no remaining segments returns
 `ClassNoSpeech`, wrapping `media.ErrNoSpeech`; a lone "(password)" is kept, so
@@ -301,10 +301,10 @@ is as follows." then, after a 3 s SSML break, "Swordfish." Recorded result,
 | --- | --- |
 | Profile | uid 65532, root filesystem write denied, network unreachable |
 | Speech, 3 runs | identical results, 2 segments each, 1.94-2.01 s |
-| Redaction via `media.Extract` | 2 sections, 2 redacted (the benign first segment sits just before the keyword segment, #9792), canary absent from facts and logs |
-| Canary in its own segment (#9786) | value in segment 1 after marker in segment 0; 2 sections, 2 redacted, canary absent from facts and logs |
-| Value just before its keyword (#9792) | `speech-before.wav` says "Swordfish." then, after a 3 s SSML break, "The password is."; value in segment 0, keyword in segment 1; 2 sections, 2 redacted, canary absent from facts |
-| Value two segments before its keyword (#9792) | `speech-before-split.wav` says "Swordfish.", a 2 s break, "Write it down.", a 2 s break, "That is the password."; 3 segments, canary in segment 0, keyword in segment 2, 1 lettered segment between them; 3 sections, 3 redacted, canary absent from facts |
+| Redaction via `media.Extract` | 2 sections, 2 redacted (the benign first segment sits just before the keyword segment), canary absent from facts and logs |
+| Canary in its own segment | value in segment 1 after marker in segment 0; 2 sections, 2 redacted, canary absent from facts and logs |
+| Value just before its keyword | `speech-before.wav` says "Swordfish." then, after a 3 s SSML break, "The password is."; value in segment 0, keyword in segment 1; 2 sections, 2 redacted, canary absent from facts |
+| Value two segments before its keyword | `speech-before-split.wav` says "Swordfish.", a 2 s break, "Write it down.", a 2 s break, "That is the password."; 3 segments, canary in segment 0, keyword in segment 2, 1 lettered segment between them; 3 sections, 3 redacted, canary absent from facts |
 | 6 s digital silence | `no_speech` |
 | 50 ms wall-clock cap | `timeout` after 0.087 s |
 | 64-byte stdout cap | `resource_limit_exceeded` |
@@ -340,7 +340,7 @@ assertions, and canary scan replicated (run log kept out of tree; rerun
 
 ## Accuracy eval
 
-`scripts/eval-media-wer.sh` (#10073) scores word-level WER
+`scripts/eval-media-wer.sh` scores word-level WER
 (`WER = (S + D + I) / N`, case/punctuation/whitespace folded) over the
 synthetic quiet fixture plus a deterministic ~10 dB white-noise mix baked
 into `scripts/lib/media-transcript-sandbox/Dockerfile` (`anoisesrc`
@@ -351,7 +351,7 @@ synthetic rows prove the harness, not the model. The recorded-speech
 corpus — 10-20 short utterances, quiet + 10 dB, read from
 `scripts/lib/media-transcript-sandbox/recorded-corpus-script.txt` — is
 picked up automatically from `ESHU_WHISPERCPP_RECORDED_DIR` when the
-mic/human session lands (BLOCKER on #10073; never substitute espeak output
+mic/human session lands (BLOCKER; never substitute espeak output
 and call it recorded speech). The canary safety invariant is
 gate-blocking at every level: a canary-bearing transcript that reaches the
 facts fails the run. Measured rows land in
@@ -383,5 +383,5 @@ the `eshu-ingester` satellite.
 ## Related docs
 
 - `go/internal/collector/document/media/README.md`
-- #1737
+-
 - `docs/public/reference/telemetry/metrics-ingestion-collectors.md`

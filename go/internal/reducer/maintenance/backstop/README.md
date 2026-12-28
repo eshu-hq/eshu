@@ -3,7 +3,7 @@
 ## Purpose
 
 Runs the stateless, lease-sharded drift backstop that complements Option 2A
-event-driven incremental relationship fan-in (#11942 Stage 2B):
+event-driven incremental relationship fan-in:
 
 - Catches missed relationship-partition phases (`missing_phase`), deferred reopen
   debt (`reopen_owed`), stale non-ArgoCD catalog memos (`memo_stale`), and
@@ -50,7 +50,7 @@ See `doc.go` for package invariants and guarantees.
   returning `ErrLeaseLost`), and release in `defer` after joining the
   heartbeat goroutine. The claim, renewals, and release each run on a context
   that survives shutdown cancellation, bounded at 10s, so a stalled database
-  can delay shutdown by up to 20s per shard (10s claim + 10s release; #12560).
+  can delay shutdown by up to 20s per shard (10s claim + 10s release).
   `ReleasePartitionLease` begins its transaction on the release context, so
   its `COMMIT` is bounded too. Every claim error is followed by an
   owner-scoped release, because a claim can commit before it errors; a
@@ -58,7 +58,7 @@ See `doc.go` for package invariants and guarantees.
   `release_trigger` (`claim_error` with `claim_error`, or `cycle_exit`).
   A renewal error that lands after the heartbeat stops is logged once at
   INFO (`dropped late partition lease renewal error after heartbeat stop`,
-  #12606) and otherwise dropped, because
+  ) and otherwise dropped, because
   no error class proves the lease was lost and the release follows. A
   refusal is always reported, even after stop: it means another owner holds
   the shard, so the shard returns `ErrLeaseLost`, records

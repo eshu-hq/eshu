@@ -4,7 +4,7 @@
 
 This package owns `infra_resource_entities`, the Postgres read model behind
 `/api/v0/infra/resources/count` and `/api/v0/infra/resources/inventory` and
-their MCP tools (#6793). Every aggregate over the infra labels in the graph is
+their MCP tools. Every aggregate over the infra labels in the graph is
 a full label scan on NornicDB, so on a large corpus the routes ran into the
 graph-read budget and returned 504. The table turns the aggregate into a scan of a narrow,
 cache-resident heap.

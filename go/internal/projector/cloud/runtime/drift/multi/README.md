@@ -5,8 +5,8 @@
 This package recognizes provider-neutral cloud-inventory evidence in one
 scope generation and builds the reducer intent that asks the reducer to run
 its `multi_cloud_runtime_drift` join. The trigger fires on the earliest
-`gcp_cloud_resource` or `azure_cloud_resource` fact (issue #5759, closing the
-"registered but never enqueued" gap left since #1997/#1998). `aws_resource`
+`gcp_cloud_resource` or `azure_cloud_resource` fact (issue, closing the
+"registered but never enqueued" gap left since/#1998). `aws_resource`
 facts alone never trigger this intent: `DomainAWSCloudRuntimeDrift` already
 publishes AWS runtime-drift findings end-to-end
 (`reducer_aws_cloud_runtime_drift_finding`), so an AWS-only scope generation
@@ -91,7 +91,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 - [Intent contract](../../../../intent/README.md)
 - [Reducer multi-cloud-runtime-drift architecture](../../../../../reducer/multi-cloud-runtime-drift.md)
 
-During the earlier #6057 extraction, the family's private
+During the earlier extraction, the family's private
 `multiCloudRuntimeDriftSourceSystem` helper was compared
 body-for-body against `projectorintent.SourceSystem` and found identical --
 two tiers, both trimmed, no third literal fallback -- so it was dropped in

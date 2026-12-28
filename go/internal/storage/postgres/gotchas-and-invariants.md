@@ -11,21 +11,21 @@ operational lessons that future storage changes still need to respect.
 - `upsertFacts` deduplicates by `fact_id` before batching (`facts.go:206`).
   Skipping deduplication causes `SQLSTATE 21000` on `ON CONFLICT DO UPDATE`
   when the same `fact_id` appears twice in one batch.
-- `ListFactsByKind` (#12963) loads the first 500-row page directly via
+- `ListFactsByKind` loads the first 500-row page directly via
   `listFactsByKindQuery` (1 round trip for small scopes) and, when a first page
   is full, scans all remaining `fact_id`s once via `listFactsByKindTailKeysQuery`
   without TOAST `payload` columns, then hydrates 500-row chunks via
   `hydrateFactsByIDsQuery` (`fact_id = ANY($1::text[])` on `fact_records_pkey`,
   omitting `fact_kind` and writing `(scope_id || '') = $2` /
   `(generation_id || '') = $3` so generic plans never pick
-  `fact_records_scope_generation_idx` on skewed scopes, #13013).
+  `fact_records_scope_generation_idx` on skewed scopes).
 - Never fold first-page and cursor statements back into one for keyset loaders
   (`ListFactsByKindAndPayloadValue`, `listFactsCursorPageQuery`,
   `listActivePackageOwnershipFactsCursorQuery`): a `$4::timestamptz IS NULL OR`
   guard demotes the row comparison to a filter under a generic plan (where
   prepared `database/sql` statements land), making constant-`observed_at`
   generations quadratic. Probe with `PREPARE` + `SET plan_cache_mode =
-  force_generic_plan`; `#6154` carries the measurements, and
+  force_generic_plan`; `` carries the measurements, and
   `facts_filtered_keyset_test.go` fails on any disjunction in the cursor predicate.
 - A large `= ANY($n)` or `<> ALL($n)` array that filters many scanned rows
   through the pooled pgx statement cache needs a custom plan: pass
@@ -35,8 +35,8 @@ operational lessons that future storage changes still need to respect.
   compares a Param array linearly per row; only a custom plan's Const array
   of nine or more elements is hashed. Prove the trap with `PREPARE` under both
   forced plan modes first. `ListActivePackageManifestDependencyFacts` carries
-  the measurements (#9586,
-  (#9586)).
+  the measurements (
+  ).
 - `ListFactsByKindAndPayloadValue` is only for top-level JSON payload fields
   that are part of a reducer domain's truth contract. Do not use it to paper
   over missing parser metadata or to guess at nested payload shape.
@@ -49,7 +49,7 @@ operational lessons that future storage changes still need to respect.
   `source_run_id` so new accepted runs can detect prior graph state;
   `HasCompletedAcceptanceUnitSourceRunDomainIntents` includes `source_run_id`
   so chunked code-call projection can skip only same-run retractions.
-- The #10972 unstamped re-drive fix narrows two single-row reducer-queue
+- The unstamped re-drive fix narrows two single-row reducer-queue
   UPDATEs without touching their access paths: the retouch advances
   `updated_at` only on terminal rows, and the fenced workload replay reopens
   a succeeded row only on a repo-dependency input-set fence change. Both keep the same `WHERE`
@@ -58,13 +58,13 @@ operational lessons that future storage changes still need to respect.
   post-write replay issues the same number of UPDATEs (the fence grouping
   adds the repo ID, constant within a unit), with one row lock per statement,
   no new lock order, and lease mirrors untouched.
-  No-Regression Evidence: `go test ./internal/storage/postgres -run
+  `go test ./internal/storage/postgres -run
   'Test10972|Retouch|WorkloadReplay|AdvisoryCoalescing' -count=1` and `go
   test ./internal/reducer -run 'RepoDependency' -count=1` are green at the
   fix commit, and `Test10972UnstampedRedriveLive` proves the retouch keeps an
   outstanding row's queue position, a same-fence replay keeps a succeeded row
   while reporting scheduled, and a changed-fence replay reopens it.
-  No-Observability-Change: no instrument, metric, span, or log changed; the
+  No instrument, metric, span, or log changed; the
   pass still reports `ReplayRequests`/`ReplayDurationSeconds` and the same
   skip/anomaly reasons.
 
@@ -102,7 +102,7 @@ operational lessons that future storage changes still need to respect.
   one package cannot starve later packages. Vulnerability-intelligence callers
   use package-version identities and retain dependency `source_location` so
   Swift OSV planning can send the source Git URL required by OSV `SwiftURL`.
-  The read is a hash-slot window (#9422): each distinct target hashes to slot
+  The read is a hash-slot window: each distinct target hashes to slot
   `sha256(key)` mod P, with P the smallest power of two where
   `P * TargetLimit >= 2 * T`, computed from `COUNT(*) OVER ()` in the same
   statement. A read returns slot `RotationBucket mod P` in the global order and
@@ -116,9 +116,9 @@ operational lessons that future storage changes still need to respect.
   `workflow.OwnedPackageTargetSlotCount`. The stats come from a one-row
   `window_stats` CTE LEFT JOINed to the slot rows, so an empty slot or T = 0
   still reports them; an inner join would return no row and no stats.
-  The read runs inside `withDeltaOverlaySnapshot` (#10007): full-only corpora run the unchanged fast-path query after `deltaOverlayTargetsQuery`, while delta-active scopes union surviving base `fact_id`s (`deriveDeltaOverlayBaseQuery` + `overlayDeltaBase` + `facts.OverlayDeltaBase`) into `active_dependencies` via `fact_records_code` composite PK (`domain_family = 'code' AND fact_id = ANY(...)`), preserving `DISTINCT ON`, `key_hash_low24`, `V=1024`, `slot_count`, and `owned_target_slot_progress` exactness.
+  The read runs inside `withDeltaOverlaySnapshot`: full-only corpora run the unchanged fast-path query after `deltaOverlayTargetsQuery`, while delta-active scopes union surviving base `fact_id`s (`deriveDeltaOverlayBaseQuery` + `overlayDeltaBase` + `facts.OverlayDeltaBase`) into `active_dependencies` via `fact_records_code` composite PK (`domain_family = 'code' AND fact_id = ANY(...)`), preserving `DISTINCT ON`, `key_hash_low24`, `V=1024`, `slot_count`, and `owned_target_slot_progress` exactness.
   Vulnerability-intelligence callers also set `ExpandPackageManagerAliases`
-  (#9285) and `IncludeSBTOwnedTargets` (#9313): the filter selects every raw
+   and `IncludeSBTOwnedTargets`: the filter selects every raw
   `package_manager` alias of each configured ecosystem (`gradle` for `maven`,
   `gomod`, `go-module`, and `go_module` for `go`) and the `ecosystem` column
   folds them onto the canonical name inside SQL, so a pair declared under two
@@ -130,7 +130,7 @@ operational lessons that future storage changes still need to respect.
   the cross-version rule instead. The alias table lives in `workflow` and also
   drives the derivation's Go mapping, so the two cannot disagree. The filter stays a raw
   `= ANY($1)` on the indexed expression. Package-registry callers set the alias
-  flag but leave the sbt flag off, so they keep the #9285 selection
+  flag but leave the sbt flag off, so they keep the selection
   byte-identical and select no sbt rows.
 - `ListOSPackageAdvisoryTargets` and `ListSBOMComponentAdvisoryTargets` serve
   vulnerability-intelligence installed-evidence derivation. OS package reads
@@ -148,8 +148,8 @@ operational lessons that future storage changes still need to respect.
   dependency entities by `(package_manager, entity_name)`, plus the
   case-folded variant `fact_records_active_package_dependency_folded_entity_idx`
   that serves the `LOWER(TRIM(entity_name) COLLATE "C")` prefilter for
-  registry-cased manifest rows (#9568). Each requested (manager, name) pair is
-  its own LATERAL probe of that index with an inner `LIMIT $5` (#9611): the
+  registry-cased manifest rows. Each requested (manager, name) pair is
+  its own LATERAL probe of that index with an inner `LIMIT $5`: the
   planner ignores expression statistics of partial indexes, so a flat
   `= ANY($1)`/`= ANY($2)` read scanned the whole manager prefix per page. Keep
   the probe, the inner limit, and both `DISTINCT` inputs
@@ -157,37 +157,35 @@ operational lessons that future storage changes still need to respect.
   impact can load repository lockfile evidence for one advisory package without
   waiting for package-registry enrichment to finish. A Maven ecosystem filter
   expands to `gradle`, `maven`, and `sbt` rows and adds a second branch for sbt
-  `%%` rows, whose artifact name rides in `sbt_binary_artifact` (#8961); see
+  `%%` rows, whose artifact name rides in `sbt_binary_artifact`; see
   `facts_active_package_manifest_dependency.go`. The branch reads the `sbt`
   prefix of the same index, so its cost follows the number of sbt dependency
   rows. Both branches over-select; `packageidentity.ManifestConsumptionKeys` is
   the accuracy gate.
-  A delta-active scope reads its delta overlaid on the #7797 base (#9991,
-  through the shared `delta_overlay.go` helper, #10003): a global delta-target
+  A delta-active scope reads its delta overlaid on the base (
+  through the shared `delta_overlay.go` helper): a global delta-target
   lookup runs first, and only when some scope is delta-active does a second
   paged query derived from the active text (`deriveDeltaOverlayBaseQuery` at
   `$6`, limited to the candidate base generation ids the target lookup returns,
-  #9611) return the activated fulls at the union-base commit, `resolveDeltaBases` picks every reached scope's base in one base
+  ) return the activated fulls at the union-base commit, `resolveDeltaBases` picks every reached scope's base in one base
   lookup and at most one retention probe, and `facts.OverlayDeltaBase` applies the delta's keys, tombstones,
   and touched paths. Never copy the base rule or overlay into SQL. A refused,
   legacy, or mismatched base keeps the delta-only rows and counts
   `eshu_dp_package_manifest_dependency_read_delta_union_total`. All
-  statements share one read-only repeatable-read snapshot; see
-  (#9991).
-- One reader-side delta overlay (#9991, #10003). A reader that joins
+  statements share one read-only repeatable-read snapshot;.
+- One reader-side delta overlay. A reader that joins
   `scope.active_generation_id = fact.generation_id` over git facts loses a
   delta-active scope's unchanged base rows. Fix it through `delta_overlay.go`:
   `withDeltaOverlaySnapshot` (one read-only repeatable-read snapshot, with the
   delta-target lookup read once and shared by every leg), base pages from
   `deriveDeltaOverlayBaseQuery` (the reader names the placeholder it binds
-  `deltaOverlayBaseGenerations` at, a `generation_id` array since #9611; the
+  `deltaOverlayBaseGenerations` at, a `generation_id` array since; the
   derivation fails closed on a shape it cannot swap), and
   `overlayDeltaBase` (`resolveDeltaBases`, then `facts.OverlayDeltaBase`). The
   base rule lives only in `delta_union_base.go` (`deltaUnionBaseQuery` and
   `deltaUnionBasePrunedQuery`, batched; the projector and the successor guard
   bind one pair). Never copy the rule, the overlay, or the target lookup into
-  a reader, and keep a probe failure a refusal (#8181); see
-  (#10003).
+  a reader, and keep a probe failure a refusal;.
 - `ListActiveJVMReachabilityFacts` serves JVM vulnerability reachability
   enrichment after Maven or Gradle dependency evidence has already proven a
   canonical repository and resolver-backed API package prefix. The query is
@@ -195,14 +193,14 @@ operational lessons that future storage changes still need to respect.
   package list across parser imports, parser calls, and SCIP calls; reducers
   still perform the API-prefix match and keep missing source-set, resolver,
   reflection, dependency-injection, and generated-code evidence visible.
-  No-Regression Evidence: `go test ./internal/storage/postgres -run
+  `go test ./internal/storage/postgres -run
   'TestListActiveJVMReachabilityFacts' -count=1` failed before the SQL passed
   the API package list into the active-file query, then passed with the
   repository/API/language bound and a matching Java parser-import row. `go test
   ./internal/reducer -run
   'TestSupplyChainImpactHandlerLoadsActiveJVMReachabilityFacts|TestBuildSupplyChainImpactFindingsMarksJVMReachableFrom(ParserImport|SCIPEvidence)|TestBuildSupplyChainImpactFindingsKeepsJVMGapsUnknownWithoutAPIIdentity|TestBuildSupplyChainImpactFindingsNeverMarksJVMNotCalledWithoutAnalyzer'
   -count=1` proves the reducer still sends the repository/API filter and keeps
-  parser and SCIP evidence accurate. No-Observability-Change: the read path
+  parser and SCIP evidence accurate. the read path
   still uses the existing instrumented Postgres query span and
   `eshu_dp_postgres_query_duration_seconds` metric from the reducer's
   Postgres adapter, plus reducer execution spans/counters and the persisted
@@ -219,13 +217,13 @@ operational lessons that future storage changes still need to respect.
   repository IDs separate from canonical `repository_id` values, so Postgres
   fact payloads should preserve both when the source uses a provider-owned
   repository namespace.
-- `GetSupplyChainAdvisoriesForRepos` (issue #2127) is the repo-scoped read that
-  sources the service vulnerabilities evidence family (#1990). It drains active,
+- `GetSupplyChainAdvisoriesForRepos` is the repo-scoped read that
+  sources the service vulnerabilities evidence family. It drains active,
   non-tombstone rows from `supply_chain_impact_finding_supports` keyed by
   `repository_id` (`fact_id ASC` keyset), mapping each finding to a
   `servicecatalog.ServiceVulnerabilityRecord` grouped by repository id. It is
   served by migration 346's partial `(repository_id, fact_id)` btree on the
-  supports table (superseding the pre-#11937 `fact_records` partial index
+  supports table (superseding the pre- `fact_records` partial index
   retired in migration 395). A service is attributed an advisory only through a
   real impact finding on its repository; there is no fuzzy advisory-to-service
   name match.
@@ -238,30 +236,30 @@ operational lessons that future storage changes still need to respect.
   follow-up. Repository IDs still load bounded context facts such as workload,
   service, image, CI/CD, and suppression evidence, but active `file` facts only
   load through the JS/TS parser-file repository filter and the SQL language
-  predicate for JavaScript, JSX, TypeScript, and TSX. Since #8880 that is the
+  predicate for JavaScript, JSX, TypeScript, and TSX. Since that is the
   `file_repo_id` and `file_scope` branches on
   `fact_records_jsts_reachability_repo_file_idx`, issued only when
-  FileRepositoryIDs is non-empty (the #5237 gate as "no file statement"). Non-JS/npm findings must
+  FileRepositoryIDs is non-empty (the gate as "no file statement"). Non-JS/npm findings must
   not use broad repository IDs to pull every active file fact for a repository.
-  No-Regression Evidence: `go test ./internal/reducer -run
+  `go test ./internal/reducer -run
   'TestSupplyChainImpactHandlerRequestsParserFilesOnlyForNPMReachability|TestBuildSupplyChainImpactFindingsUsesJSTSPackageAPIReachability|TestBuildSupplyChainImpactFindingsKeepsJSTSMissingAndAmbiguousEvidenceExplicit'
   -count=1` and `go test ./internal/storage/postgres -run
   'TestListActiveSupplyChainImpactFactsQuerySeparatesParserFileFollowUp|TestListActiveSupplyChainImpactFactsQueryBoundsRepositoryFollowUp'
   -count=1` prove non-JS/npm repository follow-up excludes parser files while
   npm JS/TS reachability still requests JS/TS file evidence.
-  No-Observability-Change: the change only narrows the existing
+  The change only narrows the existing
   `FactStore.ListActiveSupplyChainImpactFacts` SQL predicate and reducer filter
   keys; operators continue to diagnose the path through
   `eshu_dp_postgres_query_duration_seconds`, reducer run spans/counters, and
   durable supply-chain impact finding payloads.
 - Advisory evidence reads stay bounded by first-class advisory identity fields,
   package IDs, or PURLs before active-generation validation. Performance
-  Evidence: issue #868 changed the read path from a broad active vulnerability
+  Evidence: changed the read path from a broad active vulnerability
   CTE to selector-first identity branches backed by
   `fact_records_vulnerability_active_*_lookup_v2_idx`; representative
   preserved-volume proof returned `CVE-2021-44228` in 0.691s cold and
   0.435s/0.439s warm, while `EXPLAIN ANALYZE` completed the present-CVE SQL in
-  472.419ms using those indexes. No-Observability-Change: the API route still
+  472.419ms using those indexes. the API route still
   emits `query.advisory_evidence`, Postgres query duration metrics, truth
   envelope metadata, status/error bodies, `count`, `limit`, `truncated`, and
   `next_cursor`; no graph query, queue, reducer lane, worker, runtime knob, or
@@ -272,14 +270,13 @@ operational lessons that future storage changes still need to respect.
 - `GetResolvedRelationshipsForReposWithCorpusFence` must stay ONE statement.
   Its fence CTE reuses `incompleteScopeRelationshipGenerationsPredicate`, and
   the verdict is only trustworthy because it shares the rows' statement
-  snapshot (#6740). Splitting it back into a fence query and a read reopens
+  snapshot. Splitting it back into a fence query and a read reopens
   the window where a foreign scope retires after the fence, the read misses
   its rows, and it re-activates before any recheck.
   `TestCorpusFenceSnapshotRetireAndReactivateBetweenStatements` fails on that
   split. The LEFT JOIN always yields at least the fence row; rows with a NULL
   `relationship_type` are filler, and no row at all is an error, never a
   verdict. No-Regression Evidence and plans:
-  (#6740).
 - The NornicDB semantic gate in `ReducerQueue.Claim` is gated on a boolean
   parameter and must not be removed without an ADR; it prevents
   `semantic_entity_materialization` storms on NornicDB label indexes.
@@ -288,10 +285,10 @@ operational lessons that future storage changes still need to respect.
   across ingester, standalone projector, and bootstrap-index processes. It
   de-duplicates and sorts package IDs before acquiring locks, commits after the
   protected canonical write succeeds, and rolls back on callback failure so
-  Postgres releases the lock automatically. No-Regression Evidence: `go test
+  Postgres releases the lock automatically. `go test
   ./internal/storage/postgres -run 'TestPackageRegistryIdentityLocker' -count=1`
   proves sorted/de-duplicated lock acquisition and rollback-on-error behavior.
-  Observability Evidence: waits over 100ms emit a structured
+  Waits over 100ms emit a structured
   `package registry identity advisory locks acquired` log with
   `package_uid_count`, `lock_key_sample`, and `wait_s`; existing Postgres
   transaction failures still surface as wrapped callback or commit errors.
@@ -343,7 +340,7 @@ operational lessons that future storage changes still need to respect.
   Tables with foreign key constraints on other tables must appear after their
   dependencies.
 
-- `ListActiveSupplyChainImpactFacts` resolves fact IDs once per call (#8880).
+- `ListActiveSupplyChainImpactFacts` resolves fact IDs once per call.
   `storage/postgres/facts/impact` generates every branch statement, its
   anchor, the foreign-key guard, and migrations 217-229 from one table. Each
   statement reads `fact_records` only in a MATERIALIZED candidate CTE through
@@ -351,18 +348,17 @@ operational lessons that future storage changes still need to respect.
   (scope, generation) pair: inlined, the planner misestimates that join at one
   row and walks every active scope. Do not add an arm to one statement only;
   add it to `retiredArms` so the guard, the bounded statements, and the
-  exactness tests see it. The frozen pre-#8880 statement is the differential
-  oracle (`supply_chain_impact_evidence_live_test.go`); see
-  (#8880).
+  exactness tests see it. The frozen pre- statement is the differential
+  oracle (`supply_chain_impact_evidence_live_test.go`);.
   The planner ignores a partial index's statistics, so a `payload->>'key' = ANY`
   probe is estimated at 1/200 per id, and the sum falls at 200 ids. A plan flip can
   therefore sit below a length that plans well: the CVE probe walked at 172 to 199
-  ids and not at 240 before migration 283 (#9994, #10050). Plan every length a chunk can have.
-  `UpstreamCVEIDs` (#9914) is the one list outside `retiredArms`: the frozen
+  ids and not at 240 before migration 283. Plan every length a chunk can have.
+  `UpstreamCVEIDs` is the one list outside `retiredArms`: the frozen
   predicate never had it, so its suppression arm renders beside them and its KEV
   and EPSS probe is cut into statements of at most `MaxCVEIDsPerStatement`
   (120) ids.
-- Vulnerability-suppression deployment context is narrowing-only (#5466).
+- Vulnerability-suppression deployment context is narrowing-only.
   `ListActiveSupplyChainImpactFacts` discovers suppressions through
   `cve_id`, `advisory_id`, `package_id`, `purl`, `repository_id`, or
   `subject_digest`; it MUST NOT scan by `environment`, `workload_id`, or
@@ -379,7 +375,7 @@ operational lessons that future storage changes still need to respect.
   depth: the suppression statement (the only one that returns the kind) stops
   at 2,001 rows in byte order, the loader keeps 2,000, and it reports
   truncation only when another row actually exists.
-- The #7926 destructive-successor guard sizes like for like (#8750). A full
+- The destructive-successor guard sizes like for like. A full
   successor is compared with the prior generation's collector rows:
   `successorGuardCountQuery` counts collector rows, all rows, and file rows in
   one index-only pass, and reducer-prefixed rows (written back into the
@@ -405,7 +401,7 @@ operational lessons that future storage changes still need to respect.
   the commit closed.
 - The guard sizes its prior on the base connection before the commit
   transaction opens, so a same-scope commit or Ack can land in between and
-  leave the prior stale and smaller than the truth (#8750 window). Once
+  leave the prior stale and smaller than the truth (window). Once
   `upsertIngestionScope` holds the scope row (its ON CONFLICT DO UPDATE arm
   row-locks it until commit), no same-scope generation can be stored or
   activated and the active pointer cannot move. `recheckSuccessorPrior`
@@ -422,9 +418,9 @@ operational lessons that future storage changes still need to respect.
   batched base read drains and closes its cursor before the retention probe). Do not move
   the recheck, do not compare a subset of the tuple, and do not widen it to
   un-hinted generations here (that is a separate issue).
-  See (#8750).
+  See.
 
-## Owned-package alias expansion evidence (#9285)
+## Owned-package alias expansion evidence
 
 Performance Evidence: the owned-package reader query keeps the same plan with
 alias expansion on: `fact_records_active_package_dependency_entity_idx` (later
@@ -446,12 +442,12 @@ order of every pre-existing target is unchanged. Absolute ranks shift once when
 Gradle-only pairs join the ranked list, so the first rotation window after
 deploy covers a different slice.
 
-Observability Evidence: no new signal. The derivation reports skipped targets
+No new signal. The derivation reports skipped targets
 by reason and ecosystem through the existing derived-target skip evidence; a
 skipped Gradle dependency now appears under `maven`. Existing Postgres
 query-duration telemetry covers the read.
 
-## Owned-target slot progress moves only under the admission lock (#9776)
+## Owned-target slot progress moves only under the admission lock
 
 `owned_target_slot_progress` (migration 271) is written by
 `advanceOwnedTargetSlots` inside `createRunWithWorkItemsIfNoOpenTargets`, after
@@ -468,7 +464,7 @@ The flag-off reader statement is hash-pinned in
 `owned_package_targets_slot_progress_test.go`. Edit the progress tail, not the
 shared head, unless you mean to re-derive that pin.
 
-Observability Evidence: `eshu_dp_owned_target_slot_selection_total` and
+`eshu_dp_owned_target_slot_selection_total` and
 `eshu_dp_owned_target_oldest_slot_age_seconds` (see
 `docs/public/reference/telemetry/metrics-ingestion-collectors.md`).
-- Collector evidence summary: `rebuildCollectorEvidenceSummarySQL` uses `IS DISTINCT FROM` write-on-change plus 1-row `collector_evidence_summary_materialization` (519, `fillfactor=50`, O(1) short-circuited `COALESCE` watermark), `collector_evidence_summary` `fillfactor=70` (520), dropped redundant `collector_evidence_summary_scope_gen_idx` (521), and `collectorFactEvidenceQuery` fences `active_scope_keys` via `COALESCE(... IN ..., FALSE)` hashed SubPlan. `refreshChangedCollectorEvidenceSummarySQL` (#12925) reuses `collectorEvidenceRecomputeCTEs` for `dirty_scopes` only; its delete-not-in-`computed` must stay limited to dirty scopes (a fleet-wide one deletes every quiet scope's rows), and only the full resweep writes `collector_evidence_summary_full_materialization` (523).
+- Collector evidence summary: `rebuildCollectorEvidenceSummarySQL` uses `IS DISTINCT FROM` write-on-change plus 1-row `collector_evidence_summary_materialization` (519, `fillfactor=50`, O(1) short-circuited `COALESCE` watermark), `collector_evidence_summary` `fillfactor=70` (520), dropped redundant `collector_evidence_summary_scope_gen_idx` (521), and `collectorFactEvidenceQuery` fences `active_scope_keys` via `COALESCE(... IN ..., FALSE)` hashed SubPlan. `refreshChangedCollectorEvidenceSummarySQL` reuses `collectorEvidenceRecomputeCTEs` for `dirty_scopes` only; its delete-not-in-`computed` must stay limited to dirty scopes (a fleet-wide one deletes every quiet scope's rows), and only the full resweep writes `collector_evidence_summary_full_materialization` (523).

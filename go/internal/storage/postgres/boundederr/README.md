@@ -1,7 +1,7 @@
 # boundederr
 
 Wraps a pgx `driver.Connector` so the `*sql.DB` built from it returns driver
-errors that carry only a fixed, bounded message (#7253).
+errors that carry only a fixed, bounded message.
 
 ## Why it exists
 
@@ -101,8 +101,8 @@ string, can.
 
 - Only pools built from `NewConnector` are bounded. The API and MCP server
   writer pool (`runtime/postgres`) and `cmd/core-api`
-  (`runtime.OpenBoundedPostgres`, #12064) are bounded; the guarded reader pool
-  already returns fixed texts (#7482). `runtime.OpenPostgres` /
+  (`runtime.OpenBoundedPostgres`) are bounded; the guarded reader pool
+  already returns fixed texts. `runtime.OpenPostgres` /
   `runtime.OpenPostgresForWorkload` (ingester, reducer, projector, collectors,
   `admin-status`) stay unwrapped.
 - The wrapped connection is not a `*stdlib.Conn`. Code that calls

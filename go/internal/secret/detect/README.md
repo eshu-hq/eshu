@@ -1,19 +1,19 @@
 # secret/detect
 
 Go source of truth for the hardcoded-secret detector behind
-`content_file_secret_lines` (migration 138, #7125). Two consumers bind to it:
+`content_file_secret_lines` (migration 138). Two consumers bind to it:
 
 - `go/internal/query` aliases `SQLPattern` as `hardcodedSecretSQLPattern`, and
   its binding test compares `SQLPattern` and `ArmSources` with the migration
   text, so a Go-only edit fails the build.
-- The collector's marker redactor (`go/internal/collector/git/content`, #8812)
+- The collector's marker redactor (`go/internal/collector/git/content`)
   uses `Classify` for the `REDACTED_<finding_kind>` marker and `Spans` to find
   the values it replaces, so redaction and the stored findings use one pattern.
 
 ## Contract
 
 - `SQLPattern` is the case-insensitive Postgres ARE pattern of migrations 235
-  and 472 (#8833, #12420). It concatenates the key-prefix, value, shape,
+  and 472. It concatenates the key-prefix, value, shape,
   URL-userinfo, and HCL block-opener parts, so the RE2 forms here cannot drift
   from it.
 - `AWSARNReferencePattern` is the case-insensitive Postgres ARE / Go RE2
@@ -22,7 +22,7 @@ Go source of truth for the hardcoded-secret detector behind
   matched ARN references before pattern matching and classification prevents
   resource-identifier ARNs (including `:secret:<name>` inside an ARN and
   `SecretArn`/`KmsKeySecret` assignments) from being flagged as hardcoded
-  secret literals while preserving real secrets on the same line (#12420).
+  secret literals while preserving real secrets on the same line.
 - `MarkerPrefix` (`REDACTED_`) is the substring migration 235 OR's with
   `SQLPattern` at file and line level: the marker arm's place in the gate.
 - `ArmSources` lists the CASE arms in migration order: one marker arm per
@@ -31,7 +31,7 @@ Go source of truth for the hardcoded-secret detector behind
   arms. Each `ArmSource` says whether the migration applies it with the
   case-sensitive `~`: only the marker arms, so a user line that spells a
   marker in another case (`redacted_slack_token = ...`) keeps the kind its own
-  key gives it (ruling-2 on #8833). `Kinds` returns the six kinds in order of
+  key gives it (ruling-2). `Kinds` returns the six kinds in order of
   first appearance.
 - `Classify` returns the CASE kind of one line or `""`.
 - `Finding` is the stored finding: the gate (marker prefix or a `Spans` match)

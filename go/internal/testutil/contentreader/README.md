@@ -3,7 +3,7 @@
 ## Purpose
 
 The shared fake `database/sql` driver for content-read tests, peeled out of
-`querytestutil/content` for #6818 move 5. See `doc.go` for the godoc contract.
+`querytestutil/content` move 5. See `doc.go` for the godoc contract.
 
 ## Ownership boundary
 

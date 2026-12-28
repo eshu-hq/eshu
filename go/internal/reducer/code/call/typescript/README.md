@@ -1,6 +1,6 @@
 # typescript
 
-The TypeScript/TSX call resolver (issue #6061). Wired into
+The TypeScript/TSX call resolver. Wired into
 `code/call/languages.go` under both the `"typescript"` and `"tsx"` keys.
 Not imported outside `code/call`. `internal/parser` keeps TypeScript nested
 inside its `javascript` package; this family keeps them separate leaves

@@ -3,7 +3,7 @@
 ## Purpose
 
 The logic behind the `eshu component` command family, extracted from
-`go/cmd/eshu` (issue #6059, epic #6053) so it lives where tests can import
+`go/cmd/eshu` so it lives where tests can import
 it. It covers the local package-manager operations (inspect, verify, install,
 list, enable, disable, uninstall, export-instances), the extension conformance runner wrapper,
 index verification for publication gates, the collector scaffolder behind
@@ -73,7 +73,7 @@ output itself.
   trace helpers, coexisting with the sets in `internal/cli/change` and
   `internal/cli/freshness` and with a differently named one in
   `internal/cli/entitymap`. Not every set has every reader: `boolValue`'s
-  `go/cmd/eshu` original left with its last caller in #6059, and `stringsValue`
+  `go/cmd/eshu` original left with its last caller, and `stringsValue`
   is here but not in change or freshness, neither of which renders a string
   list. So an edit belongs in every set that has the reader you touched.
   `TestEnvelopeReaderParity` in `go/cmd/eshu` compares each reader across only

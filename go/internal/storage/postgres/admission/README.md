@@ -2,7 +2,7 @@
 
 `admissionstore.AdmissionDecisionStore` persists shared reducer admission
 decisions against the `admission_decisions` and `admission_decision_evidence`
-tables. It is one #6693 leaf split out of `go/internal/storage/postgres`
+tables. It is one leaf split out of `go/internal/storage/postgres`
 (the "root" package).
 
 ## Purpose

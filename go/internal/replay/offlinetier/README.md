@@ -1,6 +1,6 @@
 # replay/offlinetier
 
-The R-5 offline replay gate tier (epic #4102, issue #4107): an env-gated
+The R-5 offline replay gate tier: an env-gated
 `go test` that replays committed cassettes through the **real** canonical
 projection writer into a **real** single-container Neo4j — with no Docker
 Compose — then reads the graph back over Bolt and asserts node and edge truth.
@@ -12,7 +12,7 @@ Bolt driver executor.
 Backend-specific projection and retraction bugs only surface against a real
 graph engine:
 
-- **#4019** — nested directory `CONTAINS` edge drops when parent/child ordering
+- **** — nested directory `CONTAINS` edge drops when parent/child ordering
   or transaction grouping regresses.
 - commit-time MERGE uniqueness races.
 - delta retraction and tombstone semantics once schema `uid` lookup indexes
@@ -25,7 +25,7 @@ does not silently pass); when a backend is present it **fails on any mismatch**.
 ## What it proves
 
 The committed cassette `testdata/cassettes/replayoffline/nested-directory-tree.json`
-models the #4019 case: a repository with directories at depth 0, 1, and 2. The
+models the case: a repository with directories at depth 0, 1, and 2. The
 tier maps those facts to a `projector.CanonicalMaterialization` and drives the
 production `storage/cypher.CanonicalNodeWriter` directly against Neo4j over
 Bolt. It then asserts:
@@ -73,7 +73,7 @@ This tier is the fast, credential-free, single-container backend check. The full
 Compose B-7 golden-corpus gate (`scripts/verify-golden-corpus-gate.sh`) is
 unchanged and remains the belt-and-suspenders full-corpus assertion.
 
-## Delta / multi-generation / tombstone (R-17, #4126)
+## Delta / multi-generation / tombstone (R-17)
 
 `delta.go` extends the tier to multi-generation scenarios. A two-generation
 cassette (`testdata/cassettes/replaydelta/multi-generation-tombstone.json`)
@@ -92,11 +92,11 @@ entities absent from gen2 — it never resurrects a tombstoned node by writing i
   then gen2 against real Neo4j and asserts gamma is **gone** (count=0),
   survivors present, the repo name superseded, and idempotency (gen2 twice).
   Its negative control forces `FirstGeneration=true` and asserts gamma **stays**
-  — the #3859 held-pending-retract bug class — then proves the correct gen2
+  — the held-pending-retract bug class — then proves the correct gen2
   removes it. This is the retraction proof; the offline half cannot delete a
   node without a backend.
 
-### Entity-label retract coverage (C-14 #4367)
+### Entity-label retract coverage (C-14)
 
 The cassette's gen1 also carries a `content_entity` fact per retractable graph
 entity label (Function, Class, HelmChart, ArgoCDApplication, Terraform*, ...),
@@ -117,7 +117,7 @@ covered through the content_entity batch. File (structural file-retract path the
 offline delta tier does not yet drive) and Variable (reducer-owned semantic
 graph subset, skipped by the canonical entity phase) remain follow-ups.
 
-### File-retract coverage (C-14 #4367)
+### File-retract coverage (C-14)
 
 `DeltaMaterializationFromGenerations` now collects gen2 tombstoned `git.file`
 facts into `DeltaDeletedFilePaths` (mirroring the directory-tombstone path), so
@@ -126,7 +126,7 @@ removes them. `delta_tier_file_retract_live_test.go` proves a File present in
 gen1 and tombstoned in gen2 is retracted (count=0) while a surviving File
 remains.
 
-### Edge-retract coverage (C-14 #4367)
+### Edge-retract coverage (C-14)
 
 `delta_tier_edge_retract_live_test.go` proves DIRECT DEFINES_JOB (GitlabPipeline
 -> GitlabJob) edge retraction between endpoints that both survive — the same
@@ -148,13 +148,13 @@ fact kinds (`git.repository`, `git.directory`, `git.file`,
 `git.gitlab_pipeline`, `git.gitlab_job`, and `content_entity`) as raw
 `map[string]any` payloads
 rather than through the `sdk/go/factschema` typed-decode seam other
-consumers migrated to under epic #4783 (Contract System — Full Integration).
+consumers migrated to under (Contract System — Full Integration).
 This is deliberate, not deferred debt: those fact kinds have no real
 collector producer and no factschema family, so there is nothing to decode
 against. See
-ADR: replay/offlinetier Cassette Fact-Kind Exemption (#4866)
+ADR: replay/offlinetier Cassette Fact-Kind Exemption
 for the full rationale, the exempt fact-kind list, and the requirement that
-the future W3a raw-payload ratchet gate (#4800) allowlist this package by
+the future W3a raw-payload ratchet gate allowlist this package by
 name instead of flagging it.
 
 ## Files

@@ -113,6 +113,6 @@ uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
 git diff --check
 ```
 
-No-Observability-Change: this package does not add a hosted runtime, metric
+This package does not add a hosted runtime, metric
 registration, queue consumer, or graph write path. It only declares the
 component-owned metrics prefix that a future hosted adapter can use.

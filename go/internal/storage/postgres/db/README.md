@@ -9,7 +9,7 @@ depend on these interfaces instead of importing the postgres root package.
 `db` holds the seven original interfaces every store uses -- `Rows`, `Queryer`,
 `Executor`, `ExecQueryer`, `Transaction`, `Beginner`, and
 `ReadOnlyRepeatableReadBeginner`. They moved here from the postgres root
-(`db.go`, `status.go`, `schema.go`) under #6693 so later domain moves cannot
+(`db.go`, `status.go`, `schema.go`) so later domain moves cannot
 create an import cycle between root and its new children.
 
 ## Ownership boundary
@@ -21,7 +21,7 @@ guard. `SQLDB.withSchemaBootstrapLock` satisfies the package-private
 `schemaBootstrapLocker` contract asserted by `applyBootstrapDefinitions`, so
 moving `SQLDB` without the lock implementation would silently degrade
 bootstrap to unlocked DDL; the lock implementation in turn shares unexported
-helpers and ledger types with root tests. That colocation (#6692) is why this package
+helpers and ledger types with root tests. That colocation is why this package
 holds interfaces, not the adapters.
 
 Callers in `go/cmd/*` still construct `postgres.SQLDB` and pass it to store
@@ -56,7 +56,7 @@ transaction, or a raw connection.
   may choose a separately fenced single-statement path; setup or query errors
   do not carry this marker.
 - `ErrSnapshotExportUnqualified` -- marks a snapshot set refused because the
-  PostgreSQL reader build is not qualified for shared-snapshot export (#7957).
+  PostgreSQL reader build is not qualified for shared-snapshot export.
   It is raised before any transaction begins or any snapshot is exported, so
   no business SQL runs: the pre-borrow check borrows nothing, and the
   per-connection recheck releases the connections it fenced.
@@ -67,7 +67,7 @@ transaction, or a raw connection.
 - `LockedWriteBatcher` / `LockedWriteBatch` / `LockedWriteResult` --
   sends one explicit READ COMMITTED transaction (`BEGIN ISOLATION LEVEL READ
   COMMITTED`, a lock statement, a write, `COMMIT`) in one client flush, so no
-  client round trip falls between the lock grant and `COMMIT` (#12568). The
+  client round trip falls between the lock grant and `COMMIT`. The
   lock statement returns its server-measured wait in seconds. It returns nil
   only after `COMMIT`; on any error the connection is rolled back or
   discarded before the pool reuses it, and an error does not prove the
@@ -92,13 +92,13 @@ transaction, or a raw connection.
   `errors.As` callers.
 - `ErrWrongTopology` -- the shared sentinel for a PostgreSQL role, database,
   system identity, or primary history that differs from the one the access was
-  bootstrapped against (#7586). It is permanent until the process restarts.
+  bootstrapped against. It is permanent until the process restarts.
   `internal/runtime/postgres` re-exports the same value, and the identity
   resolver matches it to report `failure_class=topology` without importing the
   pool.
 - `ErrReaderStale` / `ErrReaderUnavailable` / `ReaderRetryAfterSeconds` --
   shared guarded-reader failure sentinels and the retry hint the query layer
-  sends with the resulting 503 (#7523); `runtime/postgres` re-exports the
+  sends with the resulting 503; `runtime/postgres` re-exports the
   sentinels. Only `ErrReaderStale` and `ErrReaderUnavailable` joined with
   `context.DeadlineExceeded` (a pool-wait, dial, or identity-check timeout inside
   the replay window) map to the 503; any other `ErrReaderUnavailable`
@@ -108,7 +108,7 @@ transaction, or a raw connection.
   plumbing for the `postgres.query` span's `db.query.summary` attribute.
 - `ReaderStage` (`ReaderStageBorrow`, `ReaderStageIdentity`,
   `ReaderStageReplay`, `ReaderStageBusinessQuery`), `StageTimings`,
-  `WithStageTimings`, and `StageTimingsFrom` (`stage_timings.go`, #7545) -- a
+  `WithStageTimings`, and `StageTimingsFrom` (`stage_timings.go`) -- a
   goroutine-safe per-request accumulator of guarded-reader stage time. The
   query layer wraps one read's context with `WithStageTimings`;
   `runtime/postgres` calls `Add` from `Access.observe` for each reader stage it
@@ -131,11 +131,11 @@ wrappers here.
 
 The package also holds three shared statement-argument builders --
 `CleanIDs`, `IDPlaceholders`, and `IDArgs` -- hoisted byte-identically from
-the webhook trigger store under #6693 so the webhook and incident families
+the webhook trigger store so the webhook and incident families
 share one implementation without one family importing the other. They are
 pure stdlib string/args shaping with no SQL text and no I/O.
 
-Two more pieces of `InstrumentedDB` plumbing hoisted here under #6693's
+Two more pieces of `InstrumentedDB` plumbing hoisted here 's
 prerequisite-hoists table: `SearchIndexTermCopyUnsupportedError` (with its
 `Driver` field), the generic driver-capability error `SQLDB` and
 `InstrumentedDB` both return when a driver cannot satisfy the PostgreSQL COPY

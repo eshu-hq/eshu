@@ -5,9 +5,9 @@
 Reconciles Terraform config facts (parsed HCL) against Terraform state facts
 to detect and durably publish drift for one state-snapshot scope at a time.
 This is the reducer intent handler and Postgres writer for the
-`config_state_drift` domain (issues #5442, #5572, #5594).
+`config_state_drift` domain.
 
-It exists as its own package (issue #6061, epic #6053) because the family's
+It exists as its own package because the family's
 only real blocker was `nonNilMapSlice`, a root-owned helper that had not yet
 been hoisted to `payloadcore` the way its sibling `nonNilStrings` already had.
 Everything else the family referenced — the batch-insert primitives, the
@@ -100,7 +100,7 @@ metric names, same emission sites, only the package that owns the code moved.
   out of the root yet (verify with `rg -l "fakeWorkloadIdentityExecer"
   go/internal/reducer/ --glob '*.go' | rg -v tfconfigstate | wc -l`);
   duplicating rather than sharing avoided
-  touching a file several other in-flight #6061 moves also depend on. See
+  touching a file several other in-flight moves also depend on. See
   `terraform_config_state_drift_batch_test_helpers_test.go`. If a future move
   consolidates that root-shared test scaffolding into an exported package
   (e.g. under `factwrite`), this copy should be replaced with an import of it.

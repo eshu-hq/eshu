@@ -58,11 +58,11 @@ Postgres, write Cypher, publish graph phase rows, or decide deployment truth.
   `ExtractLaunchTemplateAMIRegressionInputFromAddressedRow`, and
   `BuildLaunchTemplateAMIRegressionCandidate` in
   `launch_template_ami_regression.go` and
-  `launch_template_ami_regression_row.go` (#12456).
+  `launch_template_ami_regression_row.go`.
 
 See `doc.go` for the godoc contract.
 
-## Value-drift classification (#5453)
+## Value-drift classification
 
 Once `Classify` confirms cloud, state, and config all agree a resource is
 Terraform-managed, `ClassifyValueDrift` compares a small, allowlisted set of
@@ -84,7 +84,7 @@ signal", never a false-positive drift (mirrors
 precedence: value drift can only fire once cloud+state+config are already
 known to converge.
 
-### "No signal" is a finding, not silence (#5837)
+### "No signal" is a finding, not silence
 
 `ClassifyValueComparison` is the authority behind all of this, and it reports
 three things rather than one: which comparisons DRIFTED, which were actually
@@ -102,22 +102,22 @@ a durable finding whose `management_status` is `unknown_management`, whose
 `comparable_attribute:<key>`, and whose recommended action is
 `expand_collector_coverage_or_permissions`. It fires on one more shape too: a
 pass whose comparisons all AGREED while a covered comparable was unreadable
-(#5861, below). A comparison that ran and disagreed outranks both -- that is
+(below). A comparison that ran and disagreed outranks both -- that is
 `image_version_drift`, which carries its `declared_`/`observed_` pair plus a
 `comparable_attribute:<key>` gap for anything it could not read.
 
 That path is reachable, though the widest route into it is now closed. The
 terraform-state collector fail-closed-redacts scalar attributes whenever
-`schemaTrust` answers `SchemaUnknown`. #6017 removed the worst case: an empty
+`schemaTrust` answers `SchemaUnknown`. removed the worst case: an empty
 bundle no longer yields a nil resolver, because `LoadPackagedSchemaResolver`
 rejects an empty attribute set with an error and the collector fails to start
 rather than degrading every attribute of every resource
 (`terraformstate/schema_resolver.go` rejects the empty set; the former
 in-tree command config propagated that error out of startup before its
-#8868 removal). What remains open is the PER-PROVIDER
+ removal). What remains open is the PER-PROVIDER
 case — a resolver that loads but does not cover one provider still answers
 `SchemaUnknown` for that provider's attributes, and `parseSchemaInto` still
-skips a corrupt bundle — which is the half of #5870 that is still an open
+skips a corrupt bundle — which is the half that is still an open
 redaction-policy question.
 The condition is sticky per deployment, so a replay repeats the deletion rather
 than healing it. Reporting explicit uncertainty replaces the stale drift claim
@@ -128,7 +128,7 @@ A resource type with no allowlist entry, and which is not the ECS task
 definition, is NOT covered and never becomes inconclusive: it has nothing to
 compare by design, so it still converges.
 
-### Unreadable versus absent, and the partially comparable pair (#5861)
+### Unreadable versus absent, and the partially comparable pair
 
 A covered two-attribute type is the hard case. If one comparable is unusable
 while the other compares equal, the pass has one successful comparison — which,
@@ -160,11 +160,11 @@ Both are satisfied by making the distinction per attribute rather than per set:
 
 The two unreadable signals the loader recognizes:
 
-- **Redacted (#5859/#5904).** A redaction marker on an allowlisted comparable.
+- **Redacted (/#5904).** A redaction marker on an allowlisted comparable.
   The value never reaches `Attributes` as a string: `coerceJSONString` has no
   redaction concept and would render the marker map into a garbage string that
   compares unequal to everything.
-- **Unobservable (#5861).** Absence alone must NOT count — `image_uri` is
+- **Unobservable.** Absence alone must NOT count — `image_uri` is
   legitimately absent for every zip-packaged Lambda, and degrading on absence
   would put a finding on most functions in a corpus. `package_type`
   distinguishes the two: it is a real `aws_lambda_function` attribute that the
@@ -200,7 +200,7 @@ about `version`. Both sources do carry it in practice — `GetFunction` and the
 computed attribute — so the shape is narrow, but "usually present" is not a
 signal a decoder can act on.
 
-### A redacted attribute is "no signal", not a comparable value (#5859)
+### A redacted attribute is "no signal", not a comparable value
 
 `ResourceRow.Attributes` never carries a collector's redaction marker as a
 string. When the terraform-state or AWS-cloud collector fail-closed-redacts
@@ -213,14 +213,14 @@ recognize that shape via `redact.IsRedactedValue` and omit the key from
 `ResourceRow.Attributes` entirely, before `ClassifyValueDrift` ever runs --
 so this package stays ignorant of the marker encoding. It is not silently
 dropped, though: the key is named in `ResourceRow.DegradedAttributes`, which is
-what separates it from a genuinely absent attribute (#5861, above).
+what separates it from a genuinely absent attribute (above).
 Before this, a redacted attribute survived the decode as a
 non-empty garbage string (the marker map rendered through `fmt.Sprint`),
 which compared unequal to a real value on the other side and produced a
 false `image_version_drift` whose "declared" or "observed" evidence was an
 internal collector encoding, not real Terraform or AWS data.
 
-This is the input half of the #5837 outcome above, and the two compose: the
+This is the input half of the outcome above, and the two compose: the
 loader turns the marker into an unreadable attribute, and
 `ClassifyValueComparison` then counts that key as `Uncomparable` AND `Degraded`
 rather than compared. For `aws_instance`, whose sole allowlisted attribute is
@@ -229,14 +229,14 @@ rather than compared. For `aws_instance`, whose sole allowlisted attribute is
 false drift or a silent convergence the retire would read as permission to
 delete. Distinguishing "genuinely missing" from "unreadable, so unknown" per
 attribute, rather than folding both into the same uncomparable bucket, is what
-#5861 added; the remaining uncovered shape (an absent comparable that should
+ added; the remaining uncovered shape (an absent comparable that should
 have been present, with no signal saying so) is recorded above.
 Whether the collector should
 fail-closed-redact at all when `schemaTrust` answers `SchemaUnknown` for a
 provider its bundle does not cover -- and whether identity anchors such as
 `arn` should be exempt from that fail-closure -- is the upstream policy
-question, tracked on #5870. (The nil-resolver trigger this sentence used to
-name is gone; see the #6017 note above.)
+question, tracked. (The nil-resolver trigger this sentence used to
+name is gone; see the note above.)
 
 ### Lambda `version` accuracy note (gated on both sides present)
 
@@ -256,7 +256,7 @@ mismatch (declared and observed `image_uri`/`ami` agreeing) as lower-priority
 triage signal than an `image_uri`/`ami` mismatch, which always reflects an
 actual deployed-artifact difference.
 
-### ECS container-image extraction is security-bounded (#5453)
+### ECS container-image extraction is security-bounded
 
 Terraform's `container_definitions` attribute is a JSON-encoded STRING that
 can carry `environment` variables and `secrets` ARN/valueFrom references
@@ -275,7 +275,7 @@ A value that cannot be READ is separate from one that is absent. A non-string
 `container_definitions` (the redaction marker is an OBJECT), a non-slice
 observed `containers`, or a `container_definitions` string that fails to parse
 all set `ContainerImageExtractionResult.Degraded`, which the loaders surface as
-the `container_images_unreadable` warning flag (#5837). Both cases still yield
+the `container_images_unreadable` warning flag. Both cases still yield
 an empty image set, so the comparison is uncomparable either way -- but only the
 degraded one tells an operator there is something to fix. See
 `container_image_extract_test.go`'s `TestExtract*NeverLeaksNonImageFields`
@@ -293,9 +293,9 @@ which declared container an ambiguous multi-container observed set
 corresponds to by position or name; a genuinely drifted non-essential
 container in a multi-container task definition is under-reported rather than
 risking a false positive. Promoting this to a name-keyed per-container
-comparison is a follow-up, not part of #5453's scope.
+comparison is a follow-up, not 's scope.
 
-Since #5837 the two ambiguous shapes take DIFFERENT outcomes, and the line
+Since the two ambiguous shapes take DIFFERENT outcomes, and the line
 between them is whether the gap can change from one pass to the next:
 
 - **Either side empty** -- the images were unreadable (`Degraded`) or the
@@ -311,7 +311,7 @@ between them is whether the gap can change from one pass to the next:
   simply does not cover the shape, and a healthy multi-container task
   definition produces no finding at all. Emitting inconclusive for it would
   put an un-actionable row on every sidecar task definition in a corpus,
-  forever -- the same noise argument that keeps the #5861 lambda residual
+  forever -- the same noise argument that keeps the lambda residual
   from being "fixed" the same wrong way.
 
 ### RDS/generic `engine_version` drift is a documented bounded gap
@@ -326,7 +326,7 @@ the state side populated -- every comparison would be silently skipped as
 `valueAttributeAllowlist` has no `aws_db_instance` entry despite
 `tfconfigstate.AllowlistFor` (`terraformstate/v1.DriftAllowlistFor`) carrying one for the config-vs-state
 slice. Closing this gap needs a collector-side change (emit observed
-`engine_version`) tracked as a follow-up under epic #5447, not a
+`engine_version`) tracked as a follow-up under, not a
 correlation-package change.
 
 ## Dependencies
@@ -356,7 +356,7 @@ only in evidence atoms for later explanation or structured logs.
   collector/config coverage becomes `unknown_cloud_resource`; conflicting
   deterministic owner evidence becomes `ambiguous_cloud_resource`.
 - Cloud plus state plus config produces no candidate UNLESS an allowlisted
-  comparable value differs (#5453 `image_version_drift`); when every
+  comparable value differs (`image_version_drift`); when every
   allowlisted attribute matches (or is missing on one side), the three
   source layers still converge and no candidate is built.
 - Raw AWS tags become `aws_raw_tag` evidence with keys like `tag:Environment`.

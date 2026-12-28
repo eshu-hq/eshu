@@ -2,7 +2,7 @@
 
 The Layer 4 (deterministic fault injection) **fault script and hermetic
 runner** for the Ifá conformance platform (design doc
-`docs/internal/design/4389-ifa-conformance-platform.md`, #4580).
+`docs/internal/design/4389-ifa-conformance-platform.md`).
 
 This package has two halves:
 
@@ -58,7 +58,7 @@ run is scripted and replayable exactly like an ordering run.
 | `fail-graph-write-once-then-succeed` | `statement_ordinal` **xor** `operation_match` | `lane` (required) | retry-with-backoff + idempotent replay (`MERGE` / `ON CONFLICT`) |
 | `restart-backend-between-phase-groups` | `after_phase_groups` (>= 1) | — | recovery across a backend outage |
 | `fail-terminal` | `intent_id` | — | names the intent expected to become a durable dead-letter |
-| `hold-statement-before-delegation` | `operation_match` (required, non-blank) | — (a `lane` is rejected) | per-statement hold at the graph-executor seam: engage one write, block on sentinel-removal/`ctx.Done()`, never delegate while held (#8539) |
+| `hold-statement-before-delegation` | `operation_match` (required, non-blank) | — (a `lane` is rejected) | per-statement hold at the graph-executor seam: engage one write, block on sentinel-removal/`ctx.Done()`, never delegate while held |
 
 `fail-graph-write-once-then-succeed`'s `target.lane` is load-bearing, not
 decorative: it must be `executor-retry` (a transient error retried in place by

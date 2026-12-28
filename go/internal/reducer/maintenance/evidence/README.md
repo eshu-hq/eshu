@@ -3,11 +3,11 @@
 ## Purpose
 
 Keeps the collector-readiness evidence summary read model reconciled with
-the current active fact set via a lease-guarded periodic reconcile (#3466):
+the current active fact set via a lease-guarded periodic reconcile:
 an incremental dirty-scope refresh every cadence and the atomic full resweep
 on cold startup (when no full watermark exists yet) and every 30 minutes as the
-backstop (#12925). Moved here from the
-flat `maintenance` package under #7648.
+backstop. Moved here from the
+flat `maintenance` package.
 
 ## Ownership boundary
 
@@ -29,7 +29,7 @@ summary, or the `Service` side-runner startup loop in the reducer root.
 - `LeaseManager` — single-owner lease seam
 - `FreshnessLookup` — last-materialized watermark guard
 - `MaintenanceGate` — optional shared maintenance admission gate
-  (`maintgate.Gate`); nil means ungated (#12922)
+  (`maintgate.Gate`); nil means ungated
 - `LoopCollectorEvidenceSummary` — the maintenance-gate loop label
 - `Domain` — the lease partition name
 
@@ -65,7 +65,7 @@ volume.
   blocks takeover beyond the lease TTL. Lease claims and releases each run
   on a context that survives shutdown cancellation, bounded at 10s, so a
   stalled database can delay shutdown by up to 20s (10s claim + 10s
-  release; #12560). `ReleasePartitionLease` begins its transaction on the
+  release). `ReleasePartitionLease` begins its transaction on the
   release context, so its `COMMIT` is bounded too. Every claim error is
   followed by an owner-scoped release, because a claim can commit before it
   errors; the release WARN carries `release_trigger` (`claim_error` with

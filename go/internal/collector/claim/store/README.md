@@ -3,8 +3,8 @@
 ## Purpose
 
 `claim/store` picks the workflow claim store a claim-aware hosted collector
-runs against. It is the one place that reads `ESHU_WORKFLOW_CLAIM_PLANE_URL`
-(#8875), so the collector commands do not each repeat the selection.
+runs against. It is the one place that reads `ESHU_WORKFLOW_CLAIM_PLANE_URL`,
+so the collector commands do not each repeat the selection.
 
 ```mermaid
 flowchart LR
@@ -39,7 +39,7 @@ See `doc.go`. The surface is `New`, `Options`, `Selection` (with `Pinner`), `Bac
   There is no client retry and no fallback to Postgres. `Selection.Pinner`
   is the same client (nil for Postgres): the caller sets it as the Pinner of
   the committer's `postgres.ClaimPlaneFence`, because a claim the plane holds
-  has no core claim row to heartbeat on the fact transaction (#9376).
+  has no core claim row to heartbeat on the fact transaction.
   `collector.ClaimedService` refuses to start a plane store without that
   fence, and a fenced committer with the Postgres store.
 - Invalid URL: user info, query, fragment, path, another scheme, a host that

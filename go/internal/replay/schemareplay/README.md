@@ -1,7 +1,7 @@
 # replay/schemareplay
 
 Schema-version compatibility replay for the deterministic replay framework
-(epic #4102, issue #4127, R-18). It proves that **old-schema cassettes replayed
+(epic, R-18). It proves that **old-schema cassettes replayed
 against current code are never silently wrong** — each historical-version fact
 is either admitted or cleanly refused.
 
@@ -26,7 +26,7 @@ refusal pins.
 ## The version-bump guard
 
 `TestSchemaVersionRegistryPinForcesCompatibilityCase` pins each corpus kind's
-supported `schema_version` against the central registry (#3152). If a
+supported `schema_version` against the central registry. If a
 contributor bumps a fact's version, the guard fails with instructions to either:
 
 - add a frozen replay case proving the **older** version still admits (a proven

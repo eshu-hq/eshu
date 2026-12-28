@@ -71,7 +71,7 @@ overridden by `ESHU_PROJECTION_WORKERS`) each call `drainProjectorWorkItem` in
 a loop. The queue claim is scoped to git source systems because this one-shot
 runtime owns the finite repository corpus; continuous collectors publish their
 own source-local work for steady-state services to drain. Each work item:
-claim → `factStore.LoadProjectionFacts` (union base named on the generation, #8779) → `runner.Project`
+claim → `factStore.LoadProjectionFacts` (union base named on the generation) → `runner.Project`
 (canonical graph write + content write + reducer intent enqueue) → `workSink.Ack`.
 If the shared `ProjectorWorkHeartbeater` reports `projector.ErrWorkSuperseded`,
 the worker records `status=superseded` and returns to the claim loop without
@@ -85,7 +85,7 @@ consecutive conflicting Claim calls (`maxConsecutiveClaimConflicts`; a success
 or a drained result resets the count) the run fails with an error wrapping the
 last conflict and naming the count, so a persistent conflict cannot hang the
 one-shot. Every other Claim error still ends the run immediately. See
-#7122 (retired evidence record).
+ (retired evidence record).
 
 The `drainingWorkSource` wrapper converts between two modes: while the
 collector goroutine is running, an empty queue triggers a 500ms poll-wait and
@@ -222,10 +222,10 @@ endpoint.
 | Metric | `eshu_dp_facts_emitted_total` | `instruments.FactsEmitted`, `collector_kind=bootstrap-index` |
 | Metric | `eshu_dp_facts_committed_total` | `instruments.FactsCommitted` |
 | Metric | `eshu_dp_collector_observe_duration_seconds` | `instruments.CollectorObserveDuration`, `collector_kind=bootstrap-index` |
-| Metric | `eshu_dp_content_entity_emitted_total` | `instruments.ContentEntityEmitted`, `source_file_kind` × `collector_kind=bootstrap-index` — per-file-kind content-entity volume (#3678) |
-| Metric | `eshu_dp_bootstrap_pipeline_phase_seconds` | `instruments.BootstrapPipelinePhaseDuration`, `bootstrap_phase` × `collector_kind=bootstrap-index` — per-phase wall time (#3678) |
-| Metric | `eshu_dp_queue_claim_duration_seconds` | `instruments.QueueClaimDuration`, `queue=projector`; recorded per Claim call, so the conflict wait is not included (#7122) |
-| Metric | `eshu_dp_queue_claim_conflict_retries_total` | `postgres.ProjectorQueue.Instruments` (wired in `wiring.go`), `queue=projector` × `failure_class` — claim statements retried after `40P01`/`40001`; a claim that exhausts them logs `failure_class=projector_claim_conflict` (#7122); wiring `Instruments` also lets the queue emit `eshu_dp_projector_retry_surge_total` from bootstrap-index |
+| Metric | `eshu_dp_content_entity_emitted_total` | `instruments.ContentEntityEmitted`, `source_file_kind` × `collector_kind=bootstrap-index` — per-file-kind content-entity volume |
+| Metric | `eshu_dp_bootstrap_pipeline_phase_seconds` | `instruments.BootstrapPipelinePhaseDuration`, `bootstrap_phase` × `collector_kind=bootstrap-index` — per-phase wall time |
+| Metric | `eshu_dp_queue_claim_duration_seconds` | `instruments.QueueClaimDuration`, `queue=projector`; recorded per Claim call, so the conflict wait is not included |
+| Metric | `eshu_dp_queue_claim_conflict_retries_total` | `postgres.ProjectorQueue.Instruments` (wired in `wiring.go`), `queue=projector` × `failure_class` — claim statements retried after `40P01`/`40001`; a claim that exhausts them logs `failure_class=projector_claim_conflict`; wiring `Instruments` also lets the queue emit `eshu_dp_projector_retry_surge_total` from bootstrap-index |
 | Metric | `eshu_dp_projector_run_duration_seconds` | `instruments.ProjectorRunDuration` |
 | Metric | `eshu_dp_projections_completed_total` | `instruments.ProjectionsCompleted` |
 | Metric | `eshu_dp_gomemlimit_bytes` | `telemetry.NewProviders` (via `RecordGOMEMLIMIT`) |
@@ -270,7 +270,7 @@ complete` log line with `bootstrap_phase` and `phase_duration_seconds`. The
 `relationship_backfill` phase additionally emits a `bootstrap phase start` log
 line (same `bootstrap_phase` label, no attributes beyond that and the shared
 `pipeline_phase`) immediately before `BackfillAllRelationshipEvidence` is
-called (#4271), so an operator watching logs during a full-corpus run sees an
+called, so an operator watching logs during a full-corpus run sees an
 explicit signal that the deferred backfill has begun instead of a silent gap
 between `bootstrap projection succeeded` and the (potentially very long)
 completion log for that phase.
@@ -285,7 +285,7 @@ with the bounded `index_state` (`building`, `ready`, or `failed`) and terminal
 `content_substring_index_state` row distinguishes `not_built`, `building`,
 `ready`, and `failed` across process crashes. The existing bootstrap phase
 histogram records the total build, validation, and `ANALYZE` duration under
-`bootstrap_phase=content_index_finalization`. The hardcoded-secret side table follows the same bulk-load shape (#7125): every connection runs `secretlines.DeferredSessionSQL`, `secretLinesLifecycle.begin` turns readiness off before any write, and `finalizeBootstrapContent` runs `secretlines.Finalize` beside the index build (`bootstrap_phase=secret_lines_finalization`, `failure_class=secret_lines_backfill_failure`, run fails on error, reads stay correct on the legacy scan); `run` holds `secretLinesLifecycle.lock` (the session advisory lock `(5318,1)` from `secretlines.AcquireBulkLoadLock`, one pinned pool connection counted in `commitLaneReserve`) from right after the database opens, before the schema apply and `BeginDeferral`, until after the finalizers, on every path, so a second bootstrap-index waits (`ESHU_SCHEMA_BOOTSTRAP_OWNERSHIP_WAIT`) and then fails naming the holder (normally another bootstrap-index run: a reducer rebuild is waited out earlier, at the `(5318,2)` probe below). The pool is opened with `secretlines.RunFence.Hook` behind a probe session that holds `(5318,2)` shared (`openBootstrapDB` through `secretlines.OpenDeferredWriterPool` with `secretlines.BootstrapDeferredPoolOptions`, the composition the live tests share and `bootstrap_db_composition_test.go` pins, which waits up to the same ownership wait for a rebuild instead of the 10 s startup ping, so the worst case before work starts is three sequential ownership waits, 9 m by default): every connection also takes the deferred-writer lock `(5318,2)` shared at birth, which keeps the reducer's repair out while any connection lives, and is refused at birth (`secret_lines.deferred_session_refused`) once the run lock connection is gone. The pinned connection sends `SELECT 1` every 30 s against `idle_session_timeout`. A finalizer that claims nothing re-reads the state: a newer epoch is `secret_lines.finalize_superseded` (Warn, exit 0), the same epoch is `secret_lines.finalize_lost_epoch` (ERROR, non-zero). Finalizer batches are bounded by 4 MiB of content as well as 500 files. See `go/internal/storage/postgres/secret/lines/README.md`.
+`bootstrap_phase=content_index_finalization`. The hardcoded-secret side table follows the same bulk-load shape: every connection runs `secretlines.DeferredSessionSQL`, `secretLinesLifecycle.begin` turns readiness off before any write, and `finalizeBootstrapContent` runs `secretlines.Finalize` beside the index build (`bootstrap_phase=secret_lines_finalization`, `failure_class=secret_lines_backfill_failure`, run fails on error, reads stay correct on the legacy scan); `run` holds `secretLinesLifecycle.lock` (the session advisory lock `(5318,1)` from `secretlines.AcquireBulkLoadLock`, one pinned pool connection counted in `commitLaneReserve`) from right after the database opens, before the schema apply and `BeginDeferral`, until after the finalizers, on every path, so a second bootstrap-index waits (`ESHU_SCHEMA_BOOTSTRAP_OWNERSHIP_WAIT`) and then fails naming the holder (normally another bootstrap-index run: a reducer rebuild is waited out earlier, at the `(5318,2)` probe below). The pool is opened with `secretlines.RunFence.Hook` behind a probe session that holds `(5318,2)` shared (`openBootstrapDB` through `secretlines.OpenDeferredWriterPool` with `secretlines.BootstrapDeferredPoolOptions`, the composition the live tests share and `bootstrap_db_composition_test.go` pins, which waits up to the same ownership wait for a rebuild instead of the 10 s startup ping, so the worst case before work starts is three sequential ownership waits, 9 m by default): every connection also takes the deferred-writer lock `(5318,2)` shared at birth, which keeps the reducer's repair out while any connection lives, and is refused at birth (`secret_lines.deferred_session_refused`) once the run lock connection is gone. The pinned connection sends `SELECT 1` every 30 s against `idle_session_timeout`. A finalizer that claims nothing re-reads the state: a newer epoch is `secret_lines.finalize_superseded` (Warn, exit 0), the same epoch is `secret_lines.finalize_lost_epoch` (ERROR, non-zero). Finalizer batches are bounded by 4 MiB of content as well as 500 files. See `go/internal/storage/postgres/secret/lines/README.md`.
 
 Failure-class log keys emitted via `telemetry.FailureClassAttr`:
 
@@ -299,7 +299,7 @@ Failure-class log keys emitted via `telemetry.FailureClassAttr`:
 | `lease_heartbeat_failure` | Phase 1 — heartbeat goroutine |
 | `status=superseded` | Phase 1 — stale projector generation replaced by newer same-scope work |
 
-### Evidence (#3678 per-stage timing + per-file-kind content volume)
+### Evidence (per-stage timing + per-file-kind content volume)
 
   Full gate: `go test ./internal/telemetry ./internal/collector ./internal/parser
   ./cmd/bootstrap-index -count=1`.
@@ -321,10 +321,10 @@ Failure-class log keys emitted via `telemetry.FailureClassAttr`:
 | `ESHU_PROJECTION_WORKERS` | `min(NumCPU, 8)` | Concurrent projection goroutines |
 | `ESHU_DEFERRED_BACKFILL_CONCURRENCY` | `min(NumCPU, 8)`, hard cap `8` | Concurrent per-repository batch transactions in the deferred relationship-evidence backfill; one pooled connection per batch. Bootstrap-index requires `ESHU_POSTGRES_MAX_OPEN_CONNS>=2` because its run-scoped bulk-load lock pins one connection. |
 | `ESHU_DISCOVERY_REPORT` | `""` | File path to write discovery advisory JSON; empty disables |
-| `ESHU_CANONICAL_WRITE_TIMEOUT` | `300s` | Neo4j graph write transaction timeout. Falls back to the `300s` default when unset or invalid (#7471); only an explicit non-positive duration leaves writes unbounded. |
+| `ESHU_CANONICAL_WRITE_TIMEOUT` | `300s` | Neo4j graph write transaction timeout. Falls back to the `300s` default when unset or invalid; only an explicit non-positive duration leaves writes unbounded. |
 | `ESHU_NEO4J_PROFILE_GROUP_STATEMENTS` | `false` | Opt-in Neo4j grouped-write statement attempt logs for performance diagnostics |
 | `ESHU_PPROF_ADDR` | unset (disabled) | Opt-in `net/http/pprof` endpoint via `runtime.NewPprofServer`; port-only inputs bind to `127.0.0.1` |
-| `ESHU_CHANGED_SINCE_LINK_ENABLED` | `false` | Dark (#7127 PR-3b): the projector Ack journals each activation it commits into `changed_since_activations` (`source = 'ack'`), as the ingester's does, gated so it never waits on the reducer's journal pass; off, Ack sends no ledger SQL. Same parse as the reducer (`linksfreshnessstore.Enabled`). |
+| `ESHU_CHANGED_SINCE_LINK_ENABLED` | `false` | Dark (PR-3b): the projector Ack journals each activation it commits into `changed_since_activations` (`source = 'ack'`), as the ingester's does, gated so it never waits on the reducer's journal pass; off, Ack sends no ledger SQL. Same parse as the reducer (`linksfreshnessstore.Enabled`). |
 
 ## Operational notes
 
@@ -344,7 +344,7 @@ Failure-class log keys emitted via `telemetry.FailureClassAttr`:
   lease at `leaseDuration/3`, capped at 1 minute. `ErrWorkSuperseded` (a newer
   generation) is expected, not a failure, and never logs at ERROR; the
   required `writeMarker` runs after LoadProjectionFacts, before any write, and once
-  it is set the heartbeat no longer supersedes that generation (#7389). A load that fails with `projector.DeltaBaseMissingError` (a delta whose #7797 union base is gone) is retired through the shared `projector.RefuseDeltaUnionBaseMissing`, like the projector service: the fence supersedes it as `refused_base_missing` (`projector_delta_base_missing`) and records the reindex watermark, and it never reaches the queue's Fail path (#8779).
+  it is set the heartbeat no longer supersedes that generation. A load that fails with `projector.DeltaBaseMissingError` (a delta whose union base is gone) is retired through the shared `projector.RefuseDeltaUnionBaseMissing`, like the projector service: the fence supersedes it as `refused_base_missing` (`projector_delta_base_missing`) and records the reindex watermark, and it never reaches the queue's Fail path.
 - **Discovery advisory reports.** Set `ESHU_DISCOVERY_REPORT=<path>` to write a
   per-repo advisory JSON. Useful for diagnosing oversized repositories before
   committing to a full bootstrap run.
@@ -383,7 +383,7 @@ re-trigger mechanism after Phase 4. See `docs/internal/correlation-atlas/README.
   The count resets to zero each time a work item is claimed successfully, so a
   burst of real work after a quiet period does not trigger spurious exit.
 
-## Per-item projection failure isolation (#4464)
+## Per-item projection failure isolation
 
 `drainProjectorWorkItem` isolates a per-item projection failure to the queue
 Fail path (`isolateBootstrapProjectorFailure`) instead of canceling the shared
@@ -391,19 +391,18 @@ worker context. Previously one slow/timed-out canonical write aborted the whole
 run and orphaned claimed work.
 
 Evidence (performance, no-regression, observability, why safe) lives in
-#4464 (retired evidence record).
+ (retired evidence record).
 
 Two residual gaps in the same issue — the intra-materialization entity-phase
 chunk fan-out sharing a cancelable context one level below this fix, and
 orphaned expired-lease projector claims never reclaimed when the one-shot
-process itself dies — are fixed in the same issue's follow-up; see
-#4464
+process itself dies — are fixed in the same issue's follow-up;.
 for the full evidence (performance, no-regression, and observability notes).
 
 ## Related docs
 
 - [Service Runtimes — Bootstrap Index](../../../docs/public/deployment/service-runtimes.md#bootstrap-index)
-- [Docker Compose deployment](../../../docs/public/run-locally/docker-compose.md)
+- [Docker Compose deployment](../../../docs/public/run-locally/index.md)
 - [Architecture — Bootstrap Index](../../../docs/public/architecture.md)
 - [Local Testing](../../../docs/public/reference/local-testing.md)
 - [ADR: Bootstrap Relationship Backfill Quadratic Cost](../../../docs/public/services/ingester.md#bootstrap-index-one-shot-seeding)

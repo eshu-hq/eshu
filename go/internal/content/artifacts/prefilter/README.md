@@ -7,7 +7,7 @@ a sound necessary condition on text: the literal fragments any match must
 contain. A caller asks `Set.Evaluate(text)` before running the expression and
 skips it when the answer is false. Go's regexp engine scans the whole text even
 when no match exists, so a cheap literal check removes the cost for the
-majority of inputs that cannot match (#7126).
+majority of inputs that cannot match.
 
 ## Contract
 

@@ -90,7 +90,7 @@ is a few milliseconds per transcript, and about 30 ms at the capped size, in
 memory. There is no backend, queue, or row count: no production
 caller exists, and the work holds no lock and starts no worker.
 
-Collector Observability Evidence: this package emits no facts outside the
+This package emits no facts outside the
 returned envelopes and has no runtime side effects. Future runtime wiring must
 add collector signals for attempted media preflight and transcription,
 warning classes, elapsed time, bytes inspected, media duration, codec/container
@@ -105,15 +105,15 @@ only through an injected engine in tests or future reviewed code.
 ## Value segments
 
 A speech engine can put a secret's value in a later segment than the word that
-introduces it, so `Extract` does not judge segments only one at a time (#9786).
+introduces it, so `Extract` does not judge segments only one at a time.
 
 - A segment with a sensitive keyword (see "Keyword forms" below) opens a window
   of `valueWindowSegments` (2) segments.
   Those segments persist as `[redacted]`, with the same `redacted`,
   `redaction_class`, and warning metadata as a marker segment, and emit no
   mention facts.
-- The window also reaches back (#9792, ruled in
-  (#9792)). A speech
+- The window also reaches back (ruled in
+  ). A speech
   engine can put a value ahead of its label as well as behind it ("swordfish.",
   then "is the password"), and the pinned `base.en` produced a value two
   lettered segments before its keyword ("swordfish" | "right it out" | "that is
@@ -195,7 +195,7 @@ introduces it, so `Extract` does not judge segments only one at a time (#9786).
 
 ### Keyword forms
 
-The keyword check (#9788) folds the segment text before it matches, so the
+The keyword check folds the segment text before it matches, so the
 forms a speech engine or an evasion produces fold to the same word:
 
 - Case, Unicode compatibility forms (fullwidth letters, ligatures, no-break and
@@ -209,7 +209,7 @@ forms a speech engine or an evasion produces fold to the same word:
   a different letter: Greek capital nu (N), upsilon (Y), eta (H), and mu (M).
   Cyrillic capital en folds through its small form, which also looks like H. It
   is not the full Unicode confusables table. A sweep of every code point
-  against the first #9788 revision found that each rune that folded to a keyword
+  against the first revision found that each rune that folded to a keyword
   letter there still does, except Greek capital nu, which now folds to n, not
   v.
 - A run of white space, dash, `_`, `.`, or `,` becomes one space, so "pass
@@ -230,7 +230,7 @@ rule is deliberate:
 bread" withhold the next two segments and the two before, which shows in section
 metadata, while a client secret that stays in clear text cannot be taken back.
 
-The OCR twin in `document/ocr` has its own rule (#9793). Its README
+The OCR twin in `document/ocr` has its own rule. Its README
 holds the table of differences between the two.
 
 Source names, document IDs, and mention hints keep the original substring list,
@@ -254,9 +254,9 @@ earlier review with a different sentence splitter found 244,300 sentences, 0.17%
 before and 1.76% after. Treat every figure here as approximate. This corpus is
 the project's own security-heavy documentation, so it is a rough guide, not a
 bound for any other speech. Each hit also withholds the next two segments with
-a letter or digit, and since #9792 the two before it.
+a letter or digit, and since the two before it.
 
-Cost of the look-back (#9792), measured on `docs/public` and `docs/internal` at
+Cost of the look-back, measured on `docs/public` and `docs/internal` at
 `origin/main` `0e4aafe77e` with a throwaway test that treated each file as one
 transcript of consecutive sentences (four or more words, split on `[.!?]\s+`
 after dropping code fences, table rows, headings, and HTML lines; 201,226
@@ -264,7 +264,7 @@ sentences, so the count differs from the figure above and every number here is
 approximate). The keyword rule hit 4,051 sentences (2.01%). With the forward
 window only, 10,950 sentences (5.44%) lost their text. With a look-back of one
 segment, 13,686 (6.80%); with two, 16,225 (8.06%), which is 5,275 more than
-forward-only, or 2.6 points of all sentences; the arbiter's independent run of
+forward-only, or 2.6 points of all sentences; an independent run of
 the same method reproduced those three figures and measured 18,616 (9.25%) for
 three. Real transcripts differ: this
 corpus is security-heavy prose in which keyword sentences cluster, and a
@@ -347,12 +347,12 @@ Known limits:
   deployment truth, incident truth, or service truth.
 - A caller must provide a transcript engine; there is no default engine or
   hosted provider fallback. The in-tree backend is the out-of-process
-  whisper.cpp speech-to-text engine in `whispercpp/` (#9729), for explicit
+  whisper.cpp speech-to-text engine in `whispercpp/`, for explicit
   QA-tier injection only.
 
 ## Related docs
 
-- #1737
+-
 - `docs/public/reference/pagerduty-evidence.md`
 - `go/internal/collector/preflight/media/README.md`
 - `docs/public/reference/local-testing.md`

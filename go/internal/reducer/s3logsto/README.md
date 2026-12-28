@@ -3,9 +3,9 @@
 ## Purpose
 
 Projects `s3_bucket_posture` logging-target facts into canonical `LOGS_TO`
-edges between S3 `:CloudResource` nodes. This is issue #1144 PR2 (design doc
-#1144). This package moved out of the
-flat `internal/reducer` root under issue #6061.
+edges between S3 `:CloudResource` nodes. This is PR2 (design doc
+). This package moved out of the
+flat `internal/reducer` root under.
 
 ## Ownership boundary
 
@@ -43,7 +43,7 @@ Cypher edge writer lives under `internal/storage/cypher`.
   CloudTrail under `"reducer/unified-logs-to"`
   (`S3LogsToMaterializationHandler.UnifiedWriter`), emitting canonical
   `aws_s3_bucket` and `aws_cloudwatch_logs_log_group` target service types
-  (Cloudflare Logpush is deferred to `#12303`).
+  (Cloudflare Logpush is deferred to ).
 
 See `doc.go` for the godoc-rendered contract.
 

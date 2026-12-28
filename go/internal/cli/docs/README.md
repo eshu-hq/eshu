@@ -22,7 +22,7 @@ It does not own process wiring. Flag parsing, resolving the `auto` image-truth
 mode (that reads both flags and the environment), building the API client,
 walking the live cobra tree, opening Postgres from the environment, and mapping
 a result to an exit code live with the `eshu docs` CLI wrapper in
-`eshu-hq/eshu-cli` (`#9671`); core retains this package for
+`eshu-hq/eshu-cli`; core retains this package for
 `go/cmd/golden-corpus-gate` documentation-producer verification.
 
 ## Exported surface

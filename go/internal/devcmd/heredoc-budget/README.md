@@ -1,6 +1,6 @@
 # internal/devcmd/heredoc-budget
 
-`heredoc-budget` is a static lint gate ([#5074](https://github.com/eshu-hq/eshu/issues/5074))
+`heredoc-budget` is a static lint gate
 that flags shell heredoc bodies large enough to deadlock under Homebrew bash
 >= 5.1 on macOS.
 
@@ -12,7 +12,7 @@ body strictly between 512 bytes and the pipe buffer's ~64 KB ceiling
 deadlocks — the writer blocks on a full pipe with no reader yet spawned to
 drain it. The same script runs fine under macOS's stock `/bin/bash` (3.2.57),
 which predates the change, so the bug is invisible until something (like
-PR #5071/#5050's ci-gates local runner) steers subprocesses to a newer bash.
+PR/#5050's ci-gates local runner) steers subprocesses to a newer bash.
 See `doc.go` for the full background and the safe alternatives
 (`$(<file)` + `printf`, plain `printf`, or `cmd < <(printf ...)`).
 
@@ -29,7 +29,7 @@ See `doc.go` for the full background and the safe alternatives
    bytes) for a quoted delimiter, or a stricter 75%-of-budget margin (384
    bytes by default) for an unquoted delimiter, since bash expands
    `${var}`/`$(cmd)` substitutions in an unquoted body at runtime — see
-   "Unquoted heredocs and the runtime-expansion margin" below (#5085).
+   "Unquoted heredocs and the runtime-expansion margin" below.
 4. Compares the current per-file violation counts against a checked-in
    baseline (`scripts/heredoc-budget-baseline.txt`) and fails only on
    regression:
@@ -37,7 +37,7 @@ See `doc.go` for the full background and the safe alternatives
    - a baselined file whose over-budget count **increased**.
 
    A file's count staying the same or **decreasing** always passes — that is
-   burn-down progress, and later slices of #5074 convert the existing
+   burn-down progress, and later slices convert the existing
    offenders one by one.
 
 ## Unquoted heredocs and the runtime-expansion margin
@@ -47,10 +47,10 @@ A heredoc with a bare (unquoted) delimiter — `<<EOF`, not `<<'EOF'` or
 `${arr[*]}`, `$(cmd)`, and arithmetic all get substituted before the body is
 written to the reader. That means a heredoc whose literal **source** is
 under the 512-byte budget can still cross the real pipe-buffer deadlock
-threshold once expanded — the concrete case (#5074 batch 1,
+threshold once expanded — the concrete case (batch 1,
 `verify-oci-scorecard-adapter.sh`) was a 496-byte source heredoc whose
 `${fact_families[*]}` expansion pushed it over 512 bytes at runtime, invisible
-to a scanner that only measures literal source bytes ([#5085](https://github.com/eshu-hq/eshu/issues/5085)).
+to a scanner that only measures literal source bytes.
 
 Since an array's or command's expanded size can't be known statically, the
 gate applies a conservative margin instead: an **unquoted** heredoc is
@@ -114,7 +114,7 @@ Registered in `specs/ci-gates.v1.yaml` as the `heredoc-budget` gate
 ## Ownership boundary
 
 This command owns heredoc scanning and baseline comparison only. It does not
-rewrite any offending script — that is left to the follow-on slices of #5074
+rewrite any offending script — that is left to the follow-on slices
 that convert individual files.
 
 ## Known limitations
@@ -129,7 +129,7 @@ delimiter (`cat << EOF`); a `<<IDENT` in a full-line `#` comment; a delimiter
 word inside another heredoc's body (does not mis-close it); a `<<IDENT`
 inside a single- or double-quoted string, or inside an ANSI-C `$'...'` string
 even across an escaped `\'`; more than one heredoc opener on a line
-(`cmd <<A <<B`, both measured, #5079); a heredoc opener nested inside
+(`cmd <<A <<B`, both measured); a heredoc opener nested inside
 `$(...)` command substitution, including when that substitution sits inside
 an outer double-quoted string that has not closed yet; a double-quoted
 string spanning multiple physical lines (quote/substitution context now
@@ -226,9 +226,9 @@ adversarial hunt (arithmetic nested both ways with command substitution,
 mixed tabs/spaces) — all matched already-correct behavior except the two F2
 findings folded in above.
 
-### 2026-07 hardening review round 2: two more P1 fail-opens in F2 itself (P1-1, P1-2)
+### 2026-07 hardening: two more P1 fail-opens in F2 itself (P1-1, P1-2)
 
-A codex review of PR #5890 — the PR that shipped the F2 rewrite above — found
+A review of the F2 rewrite above found
 two more constructs where F2's broadened word scan still reported ZERO
 heredocs (or a mismeasured one) on a script with a genuine over-budget body.
 Both live in `parseDelim` (`scanner_delim.go`), both verified against real
@@ -257,7 +257,7 @@ Both live in `parseDelim` (`scanner_delim.go`), both verified against real
   silently folding every intervening line, including any real heredoc's own
   opener/body/closer text, into ONE phantom "quoted" heredoc measured
   against the FULL budget instead of the stricter 384-byte
-  unquoted-expansion margin (#5085). The severe consequence: a later genuine
+  unquoted-expansion margin. The severe consequence: a later genuine
   unquoted heredoc sized in the 385-512 byte margin window could be folded
   into that phantom body and never independently measured against the
   margin that actually applies to it, bypassing it entirely. Fixed by
@@ -288,11 +288,11 @@ oversight.
 
 **Still open (real, adversarially-found gaps):**
 
-- The unquoted-heredoc runtime-expansion margin (#5085, above) narrows the
+- The unquoted-heredoc runtime-expansion margin (above) narrows the
   window for a source body already close to budget; it does not catch a
   small literal body that references an unbounded runtime expansion (a large
   array, a large command substitution) — see above for the measurement
-  behind not implementing a construct-based rule instead. **#5085's
+  behind not implementing a construct-based rule instead. **'s
   runtime-expansion blind spot is NOT closed by this package; it is only
   narrowed.** This is not hypothetical: 40 unquoted heredocs in `scripts/`
   today sit at or under the 384-byte margin threshold and pass silently
@@ -311,7 +311,7 @@ oversight.
   literals execute as real shell but are invisible to this gate. Confirmed
   live instances in this repository included a heredoc inside a `run:` step
   in the retired `.github/workflows/generate-bundle-on-demand.yml` (deleted
-  per #9315), alongside Go string literal heredocs used as test fixtures in
+  ), alongside Go string literal heredocs used as test fixtures in
   this very package (`main_test.go`, `scanner_test.go`) — the fixtures are
   not `*.sh` files under `scripts/`, so they are never scanned.
 - A heredoc opener nested inside another heredoc's own UNQUOTED body
@@ -359,10 +359,10 @@ oversight.
   bash would call it unterminated — intentional, safety-favoring leniency,
   not an oversight.
 
-**#5079 is likewise NOT fully closed** by this or any prior slice: it names a
+** is likewise NOT fully closed** by this or any prior slice: it names a
 class of line-based-scanner false negatives (quote/substitution-context
 desyncs), and the backtick-substitution gap above is a further instance of
-that same class, not yet a closed list. **Neither #5085 nor #5079 is closed
+that same class, not yet a closed list. **Neither nor is closed
 by the 2026-07 hardening review either.**
 
 ## Tests

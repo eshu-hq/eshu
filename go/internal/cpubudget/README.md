@@ -34,7 +34,7 @@ previously called `runtime.NumCPU()` directly now calls
 `cpubudget.UsableCPUs()` instead, so there is exactly one place that decides
 what "usable CPU" means for those call sites. `internal/parser`'s
 `go_package_interface_prescan.go` worker-sizing site was on `runtime.NumCPU()`
-(a deferred exception) and is routed as of #4759 — see "Formerly deferred:
+(a deferred exception) and is routed as — see "Formerly deferred:
 internal/parser" below. `interproc/solve.go` intentionally stays on
 `runtime.GOMAXPROCS(0)`: `interproc` is a standard-library-only package (see
 `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc`), and `GOMAXPROCS(0)` is already cgroup-aware under Go
@@ -67,7 +67,7 @@ dependencies, so `internal/parser` could always import it safely). It was on
 a parser `*_test.go` change AND a language-support doc update in lockstep; that
 gate is designed for language/query capability changes, and there was no honest
 language-support doc to write for "this pool now reads GOMAXPROCS instead of
-NumCPU." #4759 routes this site and satisfies the gate with a mechanical
+NumCPU." routes this site and satisfies the gate with a mechanical
 worker-count regression test plus this doc note in lieu of a language-support
 change, since no language/query capability changed.
 
@@ -87,7 +87,7 @@ NOT routed: `interproc` is a standard-library-only SDK package, so importing
   `internal/recovery` → `internal/projector` → `internal/reducer`.
   `cpubudget` has zero internal dependencies, so every package that needs
   the usable-CPU count can import it safely — `internal/parser` included
-  (routed as of #4759).
+  (routed as).
 - **This relies on the Go toolchain, not on this package, to read cgroups.**
   `TestGoDirectiveSupportsAutomaticGOMAXPROCS` in `cpubudget_test.go` asserts
   this module's `go.mod` `go` directive is `>= 1.25`. If that directive is
@@ -110,5 +110,5 @@ NOT routed: `interproc` is a standard-library-only SDK package, so importing
   sibling. Memory has no Go-runtime-native cgroup awareness, so it still
   needs its own handwritten cgroup-limit reader and an active configuration
   call; CPU does not.
-- #4456 (retired evidence record) — no-regression
+- (retired evidence record) — no-regression
   evidence for the cgroup-CPU-sizing change and the full routing table.

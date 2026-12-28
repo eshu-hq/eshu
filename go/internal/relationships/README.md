@@ -71,7 +71,7 @@ provider alias rule is preserved. A per-call `seen` map deduplicates facts
 within a single pass.
 
 Helm and Kustomize `DEPLOYS_FROM` legs use the stricter scoped matcher in
-`helm_kustomize_precision.go` (issue #12708) on both raw and structured
+`helm_kustomize_precision.go` on both raw and structured
 paths. Discovery is skipped under a `tests`, `test`, `testdata`, `fixtures`,
 `__fixtures__`, `examples`, `example`, or `templates` directory segment
 (`charts/` stays allowed). `Chart.yaml` never contributes its own `name`,
@@ -82,7 +82,7 @@ must contain `/` (registry or org scoped); bare placeholders emit nothing.
 Explicit `./` and `/` Kustomize refs are dropped, while `../` and remote
 refs stay.
 
-Crossplane package evidence (`crossplane_package_evidence.go`, issue #12641)
+Crossplane package evidence (`crossplane_package_evidence.go`)
 runs before the artifact-type switch, because a package manifest can share a
 file with any other YAML family and the switch stops at its first match. It
 decodes raw YAML documents only for `.yaml`/`.yml` files that mention
@@ -101,7 +101,7 @@ any ECR path, matches only an exact repository name. It never uses
 built once per matcher on first use.
 
 Terraform remote-state evidence (`terraform_remote_state_evidence.go`, issue
-#12701) is not emitted by `DiscoverEvidence`: a discovery pass sees only the
+) is not emitted by `DiscoverEvidence`: a discovery pass sees only the
 envelopes it was handed and evaluates no variables, so it could call a key
 uniquely owned when an unloaded repository also owns it. Instead
 `ExtractTerraformRemoteStateReads` turns a file's `terraform_remote_state`
@@ -159,7 +159,7 @@ The Bayesian corroboration math above is principled, but it is only as good as
 its inputs: the per-fact confidence each extractor emits. Those priors used to
 be float literals scattered across every `*_evidence.go` file with no central
 provenance, no documented rationale, and no test guarding their relative
-ordering (issue #3490). They now live in one documented registry,
+ordering. They now live in one documented registry,
 `DefaultConfidenceRegistry` in `confidence.go`, keyed by `EvidenceKind`. Each
 entry records the value, a `ConfidenceTier`, and a rationale describing what the
 value scores and why it earns that strength.
@@ -206,8 +206,8 @@ overridable place instead of scattered literals.
   so every existing caller stays untouched; only the Postgres ingestion commit
   path calls it, to emit `eshu_dp_flux_cross_repo_url_resolution_total`,
   `eshu_dp_argocd_applicationset_template_source_total`, and
-  `eshu_dp_crossplane_package_resolution_total` (`evidence.go`, #5483, #7767,
-  #12641)
+  `eshu_dp_crossplane_package_resolution_total` (`evidence.go`,
+  )
 - `Resolve(evidenceFacts, assertions, confidenceThreshold)` — group evidence
   into `[]Candidate`, apply `Assertion` overrides, filter by confidence, and
   return both slices (`resolver.go:62`)
@@ -216,12 +216,12 @@ overridable place instead of scattered literals.
 - `ResolveGCPRelationshipRepoLinks(envelopes, catalog)` — resolve each supported
   `gcp_cloud_relationship` fact to its source/target `RepoID` pair using the same
   source-match-then-target-match ordering as evidence discovery; lets the
-  scope-bounded per-commit backfill (issue #3500) learn which already-onboarded
+  scope-bounded per-commit backfill learn which already-onboarded
   source repos a new-target GCP edge needs in its catalog (`gcp_evidence.go`)
 - `CatalogPayloadAnchors(catalog)` — derive the lowercase payload-substring anchors (one token per
   alias other than the fleet-wide `repository`: the last of a slash alias, else the longest; the last
   `RemoteURL` token; the `<provider>` of `terraform-modules?-*` aliases) that a content-scoped SQL fact load must test to stay a
-  superset of what discovery can match (issue #3570). `CatalogNonRepoIDPayloadAnchors` is the deferred
+  superset of what discovery can match. `CatalogNonRepoIDPayloadAnchors` is the deferred
   form without repo_id aliases. `UnconditionalPayloadMarkers` returns the ArgoCD and Flux terms, which
   follow what a bucket holds, never its key name. `CatalogReferenceTokensFromJSON(payloadJSON)`
   streams decoded JSON tokens (`json.Decoder`) and extracts the sorted, deduplicated lowercase
@@ -229,15 +229,15 @@ overridable place instead of scattered literals.
   bytes so PostgreSQL GIN rejects no oversized blob) that
   `relationship_reference_candidate_keys.reference_tokens` indexes for keyed anchor-scoped fact
   loads (`reference_tokens && $1::text[]`) without `fact_records` trigram scans (`catalog_anchor.go`,
-  issue #12533)
+  issue)
 - `ResolveArgoCDGeneratorConfigRepos(envelopes, catalog)` — resolve the config
-  repositories, the control repository included (#7778), that the ArgoCD
+  repositories, the control repository included, that the ArgoCD
   ApplicationSets in `envelopes` target with a git file generator, using the same
   generator-repoURL matching rules as `discoverArgoCDDocumentEvidence`; lets the
-  two-phase fact load (issue #3570) pull in those config files so the edges
+  two-phase fact load pull in those config files so the edges
   synthesized from their template params are kept (`argocd_generator_config.go`)
 - `ResolvedRelationshipID(generationID, r)` — durable Postgres identity as a
-  pure function of the unique-index identity, no ordinal input (#8299)
+  pure function of the unique-index identity, no ordinal input
 - `TerraformSchemaStats` — per-pass schema resolution, load-failure, and raw
   parse-error tallies on `DiscoveryStats.TerraformSchema` (`terraform_schema.go`)
 - `PackerParseErrorStats` — tallies malformed Packer templates on
@@ -255,7 +255,7 @@ overridable place instead of scattered literals.
 - `EvidenceFact` — one raw observed signal: `EvidenceKind`, `RelationshipType`,
   `SourceRepoID`, `TargetRepoID`, `Confidence`, `Rationale`, `Details`
   (`models.go:109`). `EvidenceFact.Canonical()` projects it into the unified
-  `truth.Evidence` record (issue #3489), lifting the file path / line / hash /
+  `truth.Evidence` record, lifting the file path / line / hash /
   commit out of `Details` into a typed byte-level `truth.Citation` while
   preserving confidence and rationale (`evidence_canonical.go`).
 - `EvidenceKind` — string enum of evidence origins: `EvidenceKindTerraformAppRepo`,
@@ -269,14 +269,14 @@ overridable place instead of scattered literals.
 - `Candidate` — aggregated machine-generated relationship with combined
   `Confidence`, `EvidenceCount`, and merged `Details` (`models.go:162`).
   Also carries `SourceRevision` and `FirstPartyRefVersion` — typed
-  accessors for two specific per-evidence-fact `Details` values (#5441),
+  accessors for two specific per-evidence-fact `Details` values,
   aggregated across the candidate's facts by `aggregateCandidate` using a
   deterministic highest-confidence-wins winner rule (`evidence_edge_fields.go`),
   not read from the generic `Details` map. A third candidate field,
   `DestinationNamespace`, was scoped and then deliberately removed before
   merge: its only producer attaches the value to a `RelRunsOn` fact, never
   to a fact of a repo-relationship type, so it would never populate — see
-  the `Candidate` doc comment and (#5441).
+  the `Candidate` doc comment and.
 - `ResolvedRelationship` — canonical relationship emitted after resolution;
   carries `ResolutionSource` (`inferred` or `assertion`) (`models.go:199`).
   Mirrors `Candidate`'s `SourceRevision`/`FirstPartyRefVersion` fields,
@@ -287,7 +287,7 @@ overridable place instead of scattered literals.
 - `CatalogEntry` — maps one `RepoID` to its `Aliases` slice used by
   `matchCatalog`, plus a normalized `RemoteURL` used ONLY by
   `discoverStructuredFluxEvidence`'s strict cross-repo url equality
-  resolution, never the fuzzy alias matcher (`evidence.go:11`, issue #5483 C2)
+  resolution, never the fuzzy alias matcher (`evidence.go:11` C2)
 - `Generation` — lifecycle record for one resolution run (`models.go:171`)
 
 ## Dependencies
@@ -312,7 +312,7 @@ No custom metrics or spans. A schema registry that fails to load logs one
 Both tally in `DiscoveryStats` (`TerraformSchema`, `PackerParseErrors`); ingestion
 does not export those two tallies as metrics yet.
 
-### Typed gcp_cloud_relationship decode (issue #4797, W2d)
+### Typed gcp_cloud_relationship decode (issue, W2d)
 
 `gcp_evidence.go` reads the `gcp_cloud_relationship` payload through the Contract
 System v1 typed seam (`factschema.DecodeGCPCloudRelationship`) instead of raw
@@ -353,7 +353,7 @@ map, so the +69% worst-case does not reflect production shape. The raw-read path
 flat across both variants because it never materializes `Attributes`; the typed
 decode grows with `Attributes` width because `decodeMapInto` rebuilds the
 `Attributes` remainder map for every fact even though this named-field-only caller
-never reads it (tracked for a decode variant in issue #4865).
+never reads it (tracked for a decode variant in).
 
 This per-op cost is accepted for this PR as aggregate-negligible: `gcp_cloud_relationship`
 is a low-cardinality kind, emitted per observed cloud-resource edge and bounded by
@@ -365,7 +365,7 @@ carries — so the added wall-clock is on the order of milliseconds against the
 the corpus carries only `1.0.0` gcp relationship facts, and the only behavior change
 (rejecting an unsupported major) touches no corpus fact.
 
-### Deferred backfill self-repo_id scope (issue #3659)
+### Deferred backfill self-repo_id scope
 
 `CatalogRepoIDValues` returns each catalog entry's full lowercase repo_id value
 to drive the `$2` arm of the deferred-backfill self-exclusion query in
@@ -442,7 +442,7 @@ matching.
 - `go/internal/relationships/tfconfig/README.md` — Terraform/OpenTofu HCL reads
 - `go/internal/iacreachability/README.md` — complement: reachability analysis
 
-## Byte-level evidence citation (#3636)
+## Byte-level evidence citation
 
 Relationship `EvidenceFact` extraction now captures the real byte window
 (`start_line`/`end_line`/`byte_offset`/`content_hash`) at discovery time instead
@@ -453,7 +453,7 @@ information degrade safely — no citation window is fabricated (the canonical
 `truth.Citation` byte fields are populated only when a real, non-zero window is
 present).
 
-## GitHub Actions @ref pin signal (#5372)
+## GitHub Actions @ref pin signal
 
 `parseGitHubRefParts` (`first_party_refs.go`) delegates to the leaf package
 `go/internal/ghactionsref`'s `Parse` -- the single ref-splitting implementation
@@ -474,19 +474,19 @@ is `true` only for a full-length (40- or 64-hex) commit SHA, per
 `docs/public/reference/relationship-mapping-evidence.md` for the full
 contract and why branch vs. tag is deliberately not classified.
 
-## Shared repository-catalog derivation (#4394)
+## Shared repository-catalog derivation
 
 `RepositoryCatalogEntry` (`catalog.go`) is the single source of truth for
 deriving a repository `CatalogEntry` (RepoID, matching aliases, and a
 normalized `RemoteURL`) from a decoded repository fact payload. The logic
 moved here verbatim from the Postgres ingestion path
 (`go/internal/storage/postgres/backfill/catalog.go`), which now
-delegates to it, so Ifá's offline derived catalog (#4394) computes a
+delegates to it, so Ifá's offline derived catalog computes a
 generation's committed repository identity identically to the streaming commit
 path. The raw-payload-usage exemption for these pre-typed reads moved with the
-code (`go/internal/payloadusage/rawpayload.go`); no read changed. A key read here must also be listed in `RepositoryCatalogPayloadKeys` (#8082), or the Postgres loader will not select it.
+code (`go/internal/payloadusage/rawpayload.go`); no read changed. A key read here must also be listed in `RepositoryCatalogPayloadKeys`, or the Postgres loader will not select it.
 
-`RemoteURL` (issue #5483 C2) is `repositoryidentity.NormalizeRemoteURL(payload["remote_url"])`,
+`RemoteURL` is `repositoryidentity.NormalizeRemoteURL(payload["remote_url"])`,
 captured alongside `Aliases` but never folded into it — it feeds only
 `discoverStructuredFluxEvidence`'s strict cross-repo url equality resolution.
 The shared catalog cache's reload-trigger comparison

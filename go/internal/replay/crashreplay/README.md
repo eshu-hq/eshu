@@ -1,4 +1,4 @@
-# replay/crashreplay — Layer 3 crash-point replay (R-14, #4123)
+# replay/crashreplay — Layer 3 crash-point replay (R-14)
 
 Crash-point replay is the recovery half of the deterministic replay framework
 (design doc `4102` §10, Layer 3). It proves that an Eshu reducer run interrupted

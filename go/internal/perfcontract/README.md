@@ -3,8 +3,8 @@
 ## Purpose
 
 `perfcontract` is the single in-code home for Eshu's published performance
-thresholds and the lockstep gate that keeps them honest. It exists for B-5
-(#3798): the three performance docs each state numbers, but only the hybrid gate
+thresholds and the lockstep gate that keeps them honest. It exists for B-5:
+the three performance docs each state numbers, but only the hybrid gate
 had an executable binding — the local envelope and reducer claim-latency numbers
 were prose that an edit could change with nothing in code noticing.
 

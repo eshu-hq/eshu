@@ -1,6 +1,6 @@
 # internal/reducer/workload/cloud/gcp
 
-GCP label anchors for workload `USES` edges (#12263).
+GCP label anchors for workload `USES` edges.
 
 `ExtractRows` reads `gcp_cloud_resource` facts and returns rows for
 `(WorkloadInstance)-[:USES]->(CloudResource)`. The reducer's

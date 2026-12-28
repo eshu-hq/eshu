@@ -5,7 +5,7 @@
 This binary drains one batch of operator-supplied, reviewed audio artifacts
 through `document/media` transcript extraction and commits the resulting
 envelopes with the normal ingestion store. It is the first disabled-by-default
-in-tree caller of a dormant document-import capability for [#8879](https://github.com/eshu-hq/eshu/issues/8879):
+in-tree caller of a dormant document-import capability:
 it creates the non-test call edge the gate-2 checklist needs for `document/media`
 without enabling any hosted path.
 
@@ -99,7 +99,7 @@ See `doc.go` for the full godoc contract.
 | Variable | Required when enabled | Role |
 | --- | --- | --- |
 | `ESHU_MEDIA_IMPORT_ENABLED` | — | Case-insensitive `true` opts in; anything else exits 0 with zero commits. |
-| `ESHU_MEDIA_IMPORT_TIER` | yes | Must be exactly `qa`: QA-tier-only engine injection (QA tier, #8879). |
+| `ESHU_MEDIA_IMPORT_TIER` | yes | Must be exactly `qa`: QA-tier-only engine injection (QA tier). |
 | `ESHU_MEDIA_IMPORT_ARTIFACT_DIR` | yes | Absolute directory of reviewed audio files. |
 | `ESHU_MEDIA_IMPORT_WHISPER_BINARY_PATH` | yes | Absolute whisper-cli path; never resolved via PATH. |
 | `ESHU_MEDIA_IMPORT_WHISPER_BINARY_SHA256` | yes | Pinned hex digest of the whisper-cli executable. |
@@ -157,9 +157,7 @@ observation.
 
 ## Related docs
 
-- Gate record: [#9382](https://github.com/eshu-hq/eshu/issues/9382).
 - Design rationale: `docs/internal/design/9728-ocr-engine-backend.md` (OCR
   lane) and the whisper.cpp backend README for the transcript lane.
-- Arbiter ruling for this wiring: (#8879).
 - Runbook for future cutover work: the satellite collector runbook merged for
   the extracted collectors.

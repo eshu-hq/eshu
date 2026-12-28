@@ -2,9 +2,9 @@
 
 This file carries collector-emitted operator diagnostics that are too
 detailed for the package README. It currently covers the repository
-basename-collision signal (issue #3677).
+basename-collision signal.
 
-## Repository basename-collision diagnostic (issue #3677)
+## Repository basename-collision diagnostic
 
 `NativeRepositorySelector` emits an observability signal after filesystem-mode
 discovery when the same repository basename appears at more than one discovered
@@ -17,12 +17,12 @@ does not change which repos are indexed.
 The report fires only on a changed batch: it runs after
 `syncFilesystemRepositories`, which returns an empty path set for an unchanged
 corpus (fixture-manifest match,
-[`gitrepo/git_selection_filesystem.go`](gitrepo/git_selection_filesystem.go) lines 29-32). The
+[`githost/source.go`](githost/source.go)). The
 report is gated on a non-empty sync, so it fires on the first run and whenever
 the on-disk corpus changes, and stays silent on steady-state re-polls under
 `Service.Run` — no per-interval log or metric spam for an unchanged corpus.
 
-Observability Evidence: `eshu_dp_repository_basename_collision_total` is a
+`eshu_dp_repository_basename_collision_total` is a
 plain counter (no path or basename labels; those are unbounded) that advances
 by the number of surplus (non-first) colliding paths detected in one cycle. A
 non-zero value is a LIKELY signal of accidental corpus nesting and warrants
@@ -35,7 +35,7 @@ reconciles the log with the metric delta. Together, the metric fires an alert
 and the log provides the investigation anchor an operator needs to triage the
 corpus without DB forensics.
 
-No-Regression Evidence: `reportRepositoryBasenameCollisions` runs O(n) over the
+`reportRepositoryBasenameCollisions` runs O(n) over the
 already-discovered `repositoryIDs` slice (a single-pass `map[string][]string`
 group, no filesystem I/O, no git exec, no extra directory walk beyond what
 `discoverRepoRoots` already performed). It runs only on a changed batch in
@@ -44,7 +44,7 @@ not alter selection or indexing behaviour. The changed-batch gate is stateless
 (it reads only the sync result), so it is safe under the single `Service.Run`
 polling goroutine without added synchronisation.
 
-The report has three correctness properties relevant to issue #3700:
+The report has three correctness properties relevant to:
 
 - **Completeness (pre-shard set).** It inspects the full pre-shard
   `selection.RepositoryIDs`, not the post-shard subset passed to the sync
@@ -70,8 +70,8 @@ The report has three correctness properties relevant to issue #3700:
   manifest) — NOT on `len(repoPaths)`. `repoPaths` is the index-0 shard's *own*
   materialized subset, which is empty whenever every colliding repo hashes to a
   non-zero shard. Gating the emitter on its own subset would silence the
-  diagnostic exactly in the inflated-corpus case it targets (issue #3700 P2, Codex
-  review on PR #3706). The fingerprint covers the whole root, so `corpusChanged`
+  diagnostic exactly in the inflated-corpus case it targets (issue P2, Codex
+  review on). The fingerprint covers the whole root, so `corpusChanged`
   is identical on every shard: the designated emitter fires regardless of which
   repos it owns, and stays silent on an unchanged re-poll (`corpusChanged` is
   false). At the unsharded default this is equivalent to the old
@@ -85,11 +85,11 @@ empty-silent, counter-matches-surplus-count); the end-to-end
 `TestNativeRepositorySelectorFilesystem_BasenameCollisionOnlyOnChange` (fires on
 first run, silent on unchanged re-poll, re-fires on change);
 `TestNativeRepositorySelectorFilesystemDirect_NestedCorpusCollisionFires` (direct
-mode at the unsharded production default — the #3700 regression);
+mode at the unsharded production default — the regression);
 `TestNativeRepositorySelectorFilesystemDirect_ShardedCollisionSingleEmit` (sharded
 direct mode: the global collision fires from shard 0 only, aggregate metric
 equals the true surplus rather than `N×`); and
 `TestNativeRepositorySelectorFilesystemDirect_CollisionFiresWhenShardZeroEmpty`
 (the colliding pair hashes entirely to a non-zero shard so shard 0 owns nothing;
 the diagnostic still fires once from shard 0 via `corpusChanged`, and the re-poll
-stays silent — the #3700 P2 regression).
+stays silent — the P2 regression).

@@ -5,7 +5,7 @@
 This package recognizes AWS runtime observation for one scope generation and
 builds the reducer intent that asks the reducer to run its bounded AWS ARN
 join against active Terraform-state and Terraform-config facts and
-re-classify runtime drift for the scope (issue #6053 epic). The trigger is
+re-classify runtime drift for the scope. The trigger is
 `aws_resource` fact presence: the projector stays source-local and never
 joins AWS resources to Terraform evidence itself, so any AWS resource
 observation is reason enough to ask the reducer to re-run its own join.

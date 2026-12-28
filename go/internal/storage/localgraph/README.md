@@ -26,7 +26,7 @@ the `gotypecheck` subpackage), per-scope exact dead-code certification
 single read-only SQLite WAL transaction), the
 normalized `file_exactness`, `exactness_blockers`, and `symbol_roots` tables,
 and cross-file incremental upsert/retract logic.
-Read-only query handlers live in `eshu-mcp` (retired from core in `#13403`).
+Read-only query handlers live in `eshu-mcp` (retired from core in ).
 External `eshu-mcp` readers must tolerate schema version 2.
 
 ## Dependencies
@@ -78,7 +78,7 @@ counters, and dead-code evaluation/exact/dead counters).
   `commitSCIPEdgesTx` supersedes heuristic and `compiler_go`
   `CALLS`/`REFERENCES`/`IMPLEMENTS` edges on replaced sources and upserts
   `file_exactness(coverage_method = 'scip')`. The legacy
-  `scip_covered_files:<wt>` meta row is retained for PR #13413 readers;
+  `scip_covered_files:<wt>` meta row is retained for readers;
   `exactdeadcode` reads `file_exactness` exclusively.
 - `IndexWorktree` records size-cap and hash/read skips (never `.gitignore`d
   files) in `meta` (`skipped_files:<wt>`) and `AnalyzeGo` records Go generated
@@ -94,7 +94,7 @@ counters, and dead-code evaluation/exact/dead counters).
 - `ParityProvenTreeSitterLanguages()` lists ONLY the languages proven at 100%
   exact differential parity against the canonical `eshu-parser` declaration
   oracle recorded in `testdata/parity/*.golden.json` (all 12 non-Go tree-sitter
-  languages following `eshu-hq/eshu-parser#4`: `c`, `cpp`, `csharp`, `java`,
+  languages following: `c`, `cpp`, `csharp`, `java`,
   `javascript`, `kotlin`, `php`, `python`, `ruby`, `rust`, `swift`, and
   `typescript` including `.tsx`). Raw `eshu-parser` payloads
   (`testdata/parity/oracle_raw/*.parser.json`) and SHA-256 digests
@@ -124,7 +124,7 @@ counters, and dead-code evaluation/exact/dead counters).
 - Uses bounded per-language buffered-channel free-lists for `*tree_sitter.Parser`
   (explicit `Close()` on overflow; never `sync.Pool`, never shared across
   goroutines, always `defer tree.Close()`).
-- Emits only closed ADR #2222 `resolution_method` values (`same_file`,
+- Emits only closed ADR `resolution_method` values (`same_file`,
   `import_binding`, `scope_unique_name`, `repo_unique_name` from heuristic
   `resolve.go`; `scip` exclusively from `Store.IngestSCIP`; `compiler_go`
   exclusively from `Store.AnalyzeGo` as a localgraph-only extension);

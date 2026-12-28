@@ -3,7 +3,7 @@
 ## Purpose
 
 `collector/document/ocr/tesseract` is the general-purpose OCR backend for
-image documentation (#9728, toward gate 2 of #8879, which it does not meet
+image documentation (toward gate 2, which it does not meet
 on its own; see the design record). It reads mixed-case,
 proportional-font text from PNG, JPEG, first-frame GIF, and WebP by running a
 pinned tesseract binary out of process, one bounded subprocess per image.
@@ -69,8 +69,7 @@ worker count against the sandbox memory limit.
 
 Each image gets a fresh process, so no adaptive state carries over. The LSTM
 decoder is tesseract's fixed-width beam search with fixed weights and no
-sampling. `OMP_THREAD_LIMIT=1` keeps it single threaded. Arbiter-eshu ruled
-on 2026-11-01 (F3-a) that this meets the determinism intent of "greedy";
+sampling. `OMP_THREAD_LIMIT=1` keeps it single threaded, which meets the determinism intent of "greedy";
 see the design record. The sandbox proof ran
 each fixture 5 times per architecture with identical output. Output bytes are
 not identical across architectures: arm64 and amd64 (qemu) differ in output
@@ -109,7 +108,7 @@ tesseract (`TestMain`). The sandbox script runs the real pinned binary under
 
 ## Accuracy eval
 
-`scripts/eval-ocr-wer.sh` (#10073) scores word-level WER
+`scripts/eval-ocr-wer.sh` scores word-level WER
 (`WER = (S + D + I) / N`, case/punctuation/whitespace folded; CER as the
 secondary metric) of the real binary over a deterministic degradation
 ladder baked into `scripts/ocr-sandbox/Dockerfile`: the clean control plus
@@ -142,7 +141,7 @@ only — thresholds are separate reviewed edits.
   `form-columns.png` sandbox fixtures prove it through this engine.
 - Image preflight in `preflight/picture` still reports WebP as an
   unsupported codec, so `Engine.Extract` skips WebP even though
-  `Engine.Recognize` reads it. Enabling WebP extraction is #9780.
+  `Engine.Recognize` reads it. Enabling WebP extraction is.
 - `MaxAddressSpaceBytes` is best effort: the limit lands just after exec and
   binfmt emulation applies it to qemu. The sandbox cgroup is the real
   memory ceiling.
@@ -154,8 +153,7 @@ only — thresholds are separate reviewed edits.
   `scripts/prove-ocr-sandbox.sh` (binary, library set, eng.traineddata) are
   the pin the proof enforces after every build and the engine re-checks at
   construction and per call. Gate-2 criterion 'model digest pinned in the
-  image' is met for eng.traineddata (`sha256:daa0c97d…`); arbiter-eshu
-  ruling 2026-11-01 (pinning).
+  image' is met for eng.traineddata (`sha256:daa0c97d…`).
 - Because those digests are per architecture, `ocr_engine_version` differs
   between arm64 and amd64 workers for the same release. A caller on mixed
   nodes must not treat that difference as a reason to re-extract.
@@ -172,5 +170,5 @@ only — thresholds are separate reviewed edits.
 ## Related docs
 
 - `docs/internal/design/9728-ocr-engine-backend.md`
-- #1737
+-
 - `go/internal/collector/document/ocr/README.md`

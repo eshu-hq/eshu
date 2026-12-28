@@ -126,7 +126,6 @@ stop, and CI remains the non-bypassable gate.
   hook sees every tag ref. A v* tag that reaches GitHub still cannot publish
   without a person: the Publish Image workflow gates every v* tag publish job
   on the `release-publish` GitHub Environment approval
-  ([#12181](https://github.com/eshu-hq/eshu/issues/12181)).
 - pre-commit hands a pre-push hook only the first ref that is not a delete and
   has commits the remote lacks. The Go decision checks every line it receives;
   under pre-commit that is one ref.

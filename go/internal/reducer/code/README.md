@@ -1,7 +1,7 @@
 # code
 
-Documentation namespace for the reducer's source-code analysis families
-(issue #6061). This
+Documentation namespace for the reducer's source-code analysis families.
+This
 directory owns no runtime behavior. Each child is its own Go package:
 
 | Child | Package | Owns |
@@ -27,5 +27,5 @@ still lives at `go/internal/reducer/codeintel` until its relocation lands.
 The code-call materialization handler, the code-call projection runner, and
 the value-flow stale cleanup runner used to stay in the root too. They moved
 to `call/materialization/`, `call/projection/`, and `value/cleanup/` under
-issue #6061, and the root keeps their external `reducer.X` spellings through
+issue, and the root keeps their external `reducer.X` spellings through
 the compat buckets.

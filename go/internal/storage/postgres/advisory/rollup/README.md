@@ -1,7 +1,7 @@
 # advisory/rollup
 
 Postgres storage layer for the precomputed advisory catalog read model
-(`advisory_catalog_rollup`, migration 375, #11492).
+(`advisory_catalog_rollup`, migration 375).
 
 ## Ownership
 
@@ -41,7 +41,7 @@ This package owns:
 - Dirty-scope capture runs only on `ingestion_scopes` (`active_generation_id`
   updates and deletes) and `scope_generations` (`status` transitions), with zero
   triggers on `fact_records` to avoid hot-path write amplification. Migration
-  426 (#12104) widens both capture functions so any scope kind carrying
+  426 widens both capture functions so any scope kind carrying
   `vulnerability.cve`, `vulnerability.affected_package`, or
   `vulnerability.known_exploited` facts (or holding existing keys in
   `advisory_catalog_rollup_scope_keys`) is marked dirty on activation,

@@ -7,7 +7,7 @@ evidence families: OCI registry observations, language package registries,
 SBOM documents and attestations, vulnerability intelligence, and
 vulnerability suppressions.
 
-It moved here from `go/internal/facts` in issue #6776, which nested the flat
+It moved here from `go/internal/facts` in, which nested the flat
 facts root back under the 40-non-test-file dirgate cap. The path is
 `supply/chain` rather than `supplychain` because a glued compound directory
 name violates `docs/internal/naming.md` rule 3; it mirrors the existing

@@ -3,7 +3,7 @@
 ## Purpose
 
 `demospec` loads `specs/demo-first-answers.v1.yaml`, the acceptance oracle for
-issue #4741 (epic #4592, "first-run experience — zero-credential demo mode").
+issue (epic, "first-run experience — zero-credential demo mode").
 That spec pins exactly five demo questions to bounded, already-shipped read
 surfaces and to the golden-corpus-gate artifacts each answer depends on, so
 every sibling issue under the epic (the `eshu demo` command, the guided
@@ -16,9 +16,9 @@ This package owns loading and validating the manifest's shape (exactly five
 questions, non-blank fields, a recognized surface kind, at least one expected
 field/path, at least one demonstrated correlation). It does NOT own:
 
-- generating or regenerating the demo corpus (that is `#4581`'s generator
+- generating or regenerating the demo corpus (that is 's generator
   work and the fixture repos under `tests/fixtures/ecosystems/`),
-- running the demo command or the guided query path (`#4743`, `#4745`),
+- running the demo command or the guided query path,
 - proving the golden-corpus gate itself is green (`scripts/verify-golden-corpus-gate.sh`,
   `go/cmd/golden-corpus-gate`).
 
@@ -33,7 +33,7 @@ field/path, at least one demonstrated correlation). It does NOT own:
   `specs/`.
 
 Two fields make each question gate-executable by the demo-answers phase of the
-golden-corpus gate (issue #4776): `Surface.Execute` (an `ExecuteTarget` naming
+golden-corpus gate: `Surface.Execute` (an `ExecuteTarget` naming
 the underlying mcp tool or http route for a surface the gate cannot call
 directly — a playbook or a cli verb) and `ExpectedAnswer.MinimumResults` (the
 floor the answer's result array must meet, so a demo answer that regresses to
@@ -42,7 +42,7 @@ for object-shaped answers with no result array. A positive `MinimumResults`
 also requires `ExpectedAnswer.ResultsField`, naming the exact
 `RequiredResponseFields` entry the floor counts — `LoadManifest` hard-fails a
 positive `MinimumResults` with a missing, blank, or misnamed `ResultsField`
-(eshu-hq/eshu#5566) rather than inferring the target from field order.
+ rather than inferring the target from field order.
 
 ## Dependencies
 
@@ -79,7 +79,7 @@ read path; it emits no metrics, spans, or logs.
   (e.g. `?provider=tempo&limit=50`) that a manifest entry need not repeat
   verbatim.
 - The manifest must declare **exactly five** questions. This is an acceptance
-  criterion from issue #4741, not an arbitrary cap; `LoadManifest` rejects any
+  criterion from, not an arbitrary cap; `LoadManifest` rejects any
   other count.
 
 ## Related docs

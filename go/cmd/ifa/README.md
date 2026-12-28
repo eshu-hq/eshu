@@ -3,17 +3,17 @@
 ## Purpose
 
 `ifa` is the command entry point for the Ifá conformance platform
-([#4393](https://github.com/eshu-hq/eshu/issues/4393),
-[#4394](https://github.com/eshu-hq/eshu/issues/4394)). P0 shipped a thin shell
+(
+). P0 shipped a thin shell
 proving the command/package boundary. P1 adds two subcommands over that
 shell: `ifa coverage`, which reconciles `go/internal/ifa`'s derived
 expectations against `specs/ifa-coverage-manifest.v1.yaml`, and
 `ifa expectations`, which prints the derivation itself. P2
-(`drive.go`, issue #4395) adds `ifa drive`, the concurrent replay driver verb:
+(`drive.go`) adds `ifa drive`, the concurrent replay driver verb:
 it drives `go/internal/replay/concurrentreplay.Driver` over a recorded
 cassette against a real Postgres `IngestionStore`, proving the acceptance
 clause "driver passes -race; same Odù drains (`fact_work_items.residual_max:0`)
-at N=1" end to end. P3 (`graph_dump.go`, `graphdump_reader.go`, issue #4396)
+at N=1" end to end. P3 (`graph_dump.go`, `graphdump_reader.go`)
 adds `ifa graph-dump`, the graph-truth half of the P3 determinism matrix: it
 reads the live graph backend through `go/internal/ifa/graphdump.Reader` and
 prints the graph's stable canonical byte form (or, with `-digest`, its sha256
@@ -32,7 +32,7 @@ here. `graph_dump.go` follows the same shape: canonicalization logic lives in
 `go/internal/ifa/graphdump`, which is deliberately driver-free (see that
 package's README "Ownership Boundary"); `graphdump_reader.go` is this
 command's own Bolt-backed `graphdump.Reader` implementation, the one place in
-the repo allowed to bridge that hermetic package to a live NornicDB/Neo4j
+the repo allowed to bridge that hermetic package to a live Neo4j
 session.
 
 ## Exported Surface
@@ -58,7 +58,7 @@ session.
   `cmd/projector`/`cmd/reducer` running separately against the same database,
   exactly as `scripts/verify-ifa-replay-drive.sh` orchestrates.
 - `ifa drive -from-facts -facts-source-dsn <src> -postgres-dsn <target>
-  [-workers N]` (issue #5008) - the same driver, but the source is the
+  [-workers N]` - the same driver, but the source is the
   `fact_records` already persisted in `<src>` rather than a cassette. It
   enumerates the active generation of every fact-bearing scope via
   `FactStore.ListScopeGenerationWork` and
@@ -69,7 +69,7 @@ session.
   determinism composition (re-drain the golden corpus at N in {1,4} into fresh
   graph DBs, assert a byte-identical canonical graph across N).
 
-#### `-from-facts` re-drain performance & observability (#5008)
+#### `-from-facts` re-drain performance & observability
 
 - `ifa graph-dump [-out FILE] [-digest]` - opens a live Bolt connection to the
   configured graph backend (`ESHU_GRAPH_BACKEND`/`NEO4J_URI`/
@@ -99,7 +99,7 @@ session.
   ambiguous anchors get no nodes. This is explicit gate setup, not a reducer or
   deployment command.
 - `ifa impact-digest [-resweep] [-expect DIGEST | -expect-file FILE]`
-  (#10880 PR-C2) - the Compose cell's truth read for the supply-chain impact
+  (PR-C2) - the Compose cell's truth read for the supply-chain impact
   family, which writes no graph. It optionally runs one production winners
   resweep (the only write), prints the sha256 over the supports and winners
   tables through `internal/ifa/impact/digest` (the statement the in-process
@@ -107,14 +107,14 @@ session.
   differs. The pin file is `testdata/golden/ifa-impact-family-digest.txt`.
 - `ifa enqueue-advisory-groups -cassette FILE -group ID [-group ID...]
   -scope SCOPE -generation GENERATION -source-system SYSTEM` - performs
-  the mid-drive step of the advisory_group live cells (#10466). The
+  the mid-drive step of the advisory_group live cells. The
   drive holds the cassette's finding facts back from ingestion:
   re-projecting a generation that holds them would retract them as
   superseded, so this verb admits them itself through the production
-  impact writer's transaction shape (#11201): the supports, with the fact
+  impact writer's transaction shape: the supports, with the fact
   ids cassette replay would have minted, in one transaction under the
   supports writer setting, so the per-support table is current and the
-  old-writer fence stays empty. Since #10880 PR-C2 no finding fact is
+  old-writer fence stays empty. Since PR-C2 no finding fact is
   written (the reject trigger is armed on the proof database). It then
   runs the production winners rebuild, enqueues one
   advisory_group_projection intent per group through the production
@@ -123,9 +123,9 @@ session.
   the enqueuer's own contract. This is explicit gate setup, not a
   reducer or deployment command.
 
-#### Platform prerequisite performance and observability (#5999)
+#### Platform prerequisite performance and observability
 
-- `ifa assert-edges -domain DOMAIN -expected FILE` (#5351) - the Ifá
+- `ifa assert-edges -domain DOMAIN -expected FILE` - the Ifá
   materialized-edge exhaustiveness gate's LIVE, set-exact non-vacuity
   assertion. It opens the same read-only Bolt connection `ifa graph-dump` uses,
   reads every edge of the named materialized-edge family's registry types
@@ -159,7 +159,7 @@ session.
   also scoped by the resolver's `evidence_source`. Both RUNS_ON writers share
   one canonical edge per (WorkloadInstance, Platform) pair
   (`OneEdgePerEndpointPair`), so the verb first counts every RUNS_ON edge on
-  each pair regardless of stamp. Any pair holding more than one fails (#6671),
+  each pair regardless of stamp. Any pair holding more than one fails,
   so an unstamped or workload-stamped duplicate cannot hide behind the
   provenance filter. This is the
   assertion `ifa graph-dump -digest`'s determinism
@@ -224,7 +224,7 @@ session.
   `cmd/golden-corpus-gate`'s drain SQL, which counts `dead_letter` rows AS
   residual by design; this verb's whole purpose is to read those rows.
 - `ifa synth-cassette -seed N [-projects K] [-resources R] -out FILE` (issue
-  #4396 slice 6b) - wraps `go/internal/synth/gcp.GenerateMultiScope`,
+   slice 6b) - wraps `go/internal/synth/gcp.GenerateMultiScope`,
   generating a deterministic cassette with `K` independent GCP project scopes
   (`-projects`, default 4) of `R` resources each (`-resources`, default 16),
   and writing its canonical bytes to `-out`. Exists to fix the finding that a
@@ -281,7 +281,7 @@ the already-imported `go/internal/replay/cassette`; `dead_letters.go` reuses
 `driveOpenPostgres` (unexported, defined in `drive.go`, same package) and
 `go/internal/ifa` (`DeadLetterRecord`, `SortDeadLetterRecords`).
 
-`ifa synth-cassette` (issue #4396 slice 6b) adds `go/internal/synth/gcp` as a
+`ifa synth-cassette` (issue slice 6b) adds `go/internal/synth/gcp` as a
 dependency: `synth_cassette.go` is a thin flag/IO wrapper over
 `gcp.GenerateMultiScope`, performing no database or graph-backend I/O of its
 own.
@@ -322,7 +322,7 @@ mutate-cassette report, and dead-letters JSON are the operator-facing artifacts.
 - `go/internal/ifa/graphdump/README.md`
 - `docs/internal/design/4389-ifa-conformance-platform.md`
 - `scripts/verify-ifa-determinism.sh` - the P3 determinism-matrix gate (slice
-  5, #4396): drives `ifa graph-dump` at N ∈ {1, 2, 4} against independent
+  5): drives `ifa graph-dump` at N ∈ {1, 2, 4} against independent
   fresh Postgres + NornicDB stacks and asserts the resulting canonical graphs
   are byte-identical. See `go/internal/ifa/graphdump/README.md`'s "Benchmark
   Evidence" section for a recorded run.

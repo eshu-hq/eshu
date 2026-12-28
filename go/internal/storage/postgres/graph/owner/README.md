@@ -2,8 +2,8 @@
 
 ## Purpose
 
-This package owns the #5007 cross-scope same-uid node ownership ledger and
-its #5062 lock-only companion path: the Postgres-atomic mechanism that
+This package owns the cross-scope same-uid node ownership ledger and
+its lock-only companion path: the Postgres-atomic mechanism that
 decides which ingestion scope's contribution wins when two scopes project
 the same canonical graph node uid, and the shared per-uid advisory-lock
 keyspace non-owner-ledger writers serialize against.
@@ -44,7 +44,7 @@ CloudResource identity page read by `PostgresCloudResourceListStore` in
   backfilled entry's `SourceOrderKey` must carry.
 - `CloudResourceOriginMaterializer` (`Run`), `RunOriginBackfillBackground`,
   `CloudResourceOriginInputsComplete`, `CloudResourceOriginInputsKey` —
-  the #12444 origin-inputs materializer: expands active-generation
+  the origin-inputs materializer: expands active-generation
   `reducer_cloud_resource_identity` (up to 2 legs) and
   `terraform_state_resource` (up to 3 legs) facts into
   `cloud_resource_origin_inputs` (migrations `485`-`487`) in fact-id
@@ -59,7 +59,7 @@ CloudResource identity page read by `PostgresCloudResourceListStore` in
   `cloud_resource_origin.materialize.failed`. No metrics.
 - `CloudResourceAttributesBackfiller` (`Run`), `RunAttributesBackfillBackground`,
   `CloudResourceAttributesBackfillComplete`, `CloudResourceAttributesBackfillKey` —
-  the #12976 allowlisted-attributes backfill: extracts strictly non-secret
+  the allowlisted-attributes backfill: extracts strictly non-secret
   allowlisted attributes via `cloudinventory.ExtractAllowlistedCloudResourceAttributes`
   from active `fact_records` onto existing `graph_node_owner.winning_row->'attributes'`
   in uid keyset pages with `source_fact_id` CAS guards, then records the marker.
@@ -69,7 +69,7 @@ CloudResource identity page read by `PostgresCloudResourceListStore` in
 - `GraphNodeOwnerSchemaSQL`, `GraphNodeOwnerUpsertSuffix`,
   `GraphNodeOwnerAcquireLocksSQL`, `GraphNodeOwnerAdvisoryKey`,
   `DedupeOwnerEntries` — internal implementation exported ONLY for the root
-  `#6693` SPLIT test (`postgres` package's
+   SPLIT test (`postgres` package's
   `graph_node_owner_store_test.go`), which still compares
   `GraphNodeOwnerAdvisoryKey` against root-private
   `packageRegistryIdentityAdvisoryLockKey` and cannot move here until that
@@ -109,7 +109,7 @@ worker, queue, or lease of its own.
 
 - `ResolveOwnedUIDs` and `LockUIDs` MUST use the identical advisory-lock
   acquisition statement (`GraphNodeOwnerAcquireLocksSQL`) and key derivation
-  (`GraphNodeOwnerAdvisoryKey`) — `LockUIDs` exists so #5062 lock-only
+  (`GraphNodeOwnerAdvisoryKey`) — `LockUIDs` exists so lock-only
   callers serialize against a concurrent `ResolveOwnedUIDs` critical section
   on the same uid; a different lock key would provide zero coordination.
 - The lock-acquisition statement materializes the sorted, deduplicated key

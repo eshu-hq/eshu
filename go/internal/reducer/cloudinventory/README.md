@@ -6,7 +6,7 @@ Admits provider cloud-inventory source facts into the shared canonical
 `cloud_resource_uid` keyspace and persists them as reducer-owned canonical
 CloudResource read-model facts. One domain, one family:
 
-- `DomainCloudInventoryAdmission` (#1997, #1998): consumes `aws_resource`,
+- `DomainCloudInventoryAdmission`: consumes `aws_resource`,
   `gcp_cloud_resource`, and `azure_cloud_resource` source facts for one scope
   generation, resolves each record's provider raw identity (AWS ARN, GCP Cloud
   Asset Inventory full resource name, Azure ARM resource id) into one stable
@@ -18,7 +18,7 @@ CloudResource read-model facts. One domain, one family:
   admits resources on its own. Blank, malformed, ambiguous, and unsupported
   identities are counted, never fabricated.
 
-This package moved out of the flat `internal/reducer` root under issue #6061.
+This package moved out of the flat `internal/reducer` root under.
 
 ## Ownership boundary
 

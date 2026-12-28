@@ -1,7 +1,7 @@
 # storage/postgres/retirement
 
 Package `retirement` is the lease-claim store over `repository_retirements`
-for the repository retirement runner (#10822). The reducer's retirement
+for the repository retirement runner. The reducer's retirement
 runner claims fenced tombstones through it; the parent `postgres` package
 still owns opening, fencing, purging, and reading tombstones.
 

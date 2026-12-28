@@ -3,8 +3,8 @@
 ## Purpose
 
 Projects `Repository-[:DECLARES_CODEOWNER]->CodeownerTeam` edges from
-directly-emitted `codeowners.ownership` facts (issue #5419 Phase 3, moved out
-of the reducer root under issue #6061).
+directly-emitted `codeowners.ownership` facts (issue Phase 3, moved out
+of the reducer root under).
 
 `Handler.Handle` loads `repository`/`codeowners.ownership` facts,
 extracts canonical rows through `ExtractEdgeRowsWithQuarantine`, and
@@ -13,7 +13,7 @@ is repo-scoped like a source file, so a changed or deleted CODEOWNERS
 `source_path` retracts the prior generation's edges scoped to that path — with
 one exception: because CODEOWNERS winner-resolution is whole-repo (one winner
 among three known locations), a delta that touches any of those three
-locations forces a whole-repository retract instead (issue #5419 P1).
+locations forces a whole-repository retract instead (issue P1).
 
 ## Ownership boundary
 

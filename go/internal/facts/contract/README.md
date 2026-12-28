@@ -3,7 +3,7 @@
 ## Purpose
 
 `contract` is the dependency-neutral metadata model for typed,
-colocated fact-family declarations (issue #6629). A `Family` value,
+colocated fact-family declarations. A `Family` value,
 written beside a family's fact definitions and wrapped in
 `contract.Declare`, is the build-time source of truth for that
 family's identity, fact-definition directory, canonical core owner

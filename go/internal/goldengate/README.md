@@ -1,7 +1,7 @@
 # goldengate
 
 The pure, importable **assertion core** of Eshu's B-7 golden end-to-end corpus
-gate ([#3800](https://github.com/eshu-hq/eshu/issues/3800)). It owns the typed
+gate. It owns the typed
 contract of the B-12 golden snapshot and every `Evaluate*` function that turns an
 observed value plus that contract into a `Finding` — with **no I/O**.
 
@@ -11,10 +11,10 @@ The assertions used to live in `package main` inside `cmd/golden-corpus-gate`,
 so nothing else could import them. Two consumers need the *same* logic:
 
 - **`cmd/golden-corpus-gate`** — the in-repo gate. Wires a live pipeline (real
-  Postgres, real NornicDB over Bolt, a running `eshu-api` / `eshu-mcp-server`),
+  Postgres, real Neo4j over Bolt, a running `eshu-api` / `eshu-mcp-server`),
   reads observed values from those systems, and feeds them to these functions.
 - **`go/internal/conformance`** — the out-of-tree contributor conformance suite
-  ([#4112](https://github.com/eshu-hq/eshu/issues/4112) / R-10). Replays a
+  (/ R-10). Replays a
   committed cassette through the offline materialization seam with **zero
   provider credentials and zero Docker**, derives the same observed values in
   memory, and feeds them to these *same* functions.
@@ -32,11 +32,11 @@ tests are unchanged.
 | `snapshot.go` | `Snapshot` and its nested contract types (`GraphSnapshot`, `CountRange`, `RequiredCorrelation`, `RequiredNode`, `RequiredSelfLoop`, `DrainAssertions`, `DrainBound`, `QueryShapes`, `QueryShape`, `AbsentWhenPresent`) plus `LoadSnapshot`. |
 | `report.go` | `Finding` and `Report` — the pass/fail accumulator with the required/advisory split. |
 | `evaluate.go` | `DrainCounts` and every `Evaluate*` function (drains, required correlations, edge/node properties, required/present nodes, required self-loops, node/edge counts, query shape, API/MCP/CLI parity, timing). |
-| `row_tokens.go` | `GraphElementProperties` and `EvaluateUnresolvedRowTokens`, the always-required check that no node or edge property holds an unresolved `row.<key>` token (#6782). |
+| `row_tokens.go` | `GraphElementProperties` and `EvaluateUnresolvedRowTokens`, the always-required check that no node or edge property holds an unresolved `row.<key>` token. |
 | `row_keys.go` | `writePathRowKeys`, the plain (non-snake_case) `row.<key>` reads in the Go write path. `row_keys_test.go` derives it from source and fails on drift. |
 | `query_shape_paths.go` | Bounded deep JSON path/value assertions for query shapes, including array traversal with `[]`. |
-| `delta_union.go` | The delta-union file-set assembly and comparison (#7797). |
-| `delta_readers.go` | `DeltaReaderAssertions` (the snapshot's `graph.delta_reader_assertions`) and `EvaluateDeltaReaderAssertions` (#10022): reducer-output edges of one delta-active repository, asserted at a full and a delta stage. |
+| `delta_union.go` | The delta-union file-set assembly and comparison. |
+| `delta_readers.go` | `DeltaReaderAssertions` (the snapshot's `graph.delta_reader_assertions`) and `EvaluateDeltaReaderAssertions`: reducer-output edges of one delta-active repository, asserted at a full and a delta stage. |
 
 ## Assertion semantics worth knowing
 
@@ -55,7 +55,7 @@ tests are unchanged.
   count of `(n:Label {NodeProperty: NodePropertyValue})-[:Relationship]->(n)`
   edges to `[MinimumCount, MaximumCount]`. A floor alone cannot separate
   "genuine recursion survives" from "every declaration became a spurious
-  self-loop" (the [#5332](https://github.com/eshu-hq/eshu/issues/5332) class of
+  self-loop" (the class of
   bug) since both push the same observed count up — the ceiling is what catches
   the regression. `NodeProperty`/`NodePropertyValue` scope the match to one
   language/family sharing a node label so it is not conflated with another's
@@ -85,8 +85,8 @@ tests are unchanged.
   `RequiredAbsentWhenPresent` (`AbsentWhenPresent`) fails only when a sibling
   JSON path is present AND a domain marker path (e.g.
   `evidence_boundaries[].domain`) resolves the matching domain value in the
-  SAME response — the class of bug that shipped twice on
-  [#5472](https://github.com/eshu-hq/eshu/issues/5472): a tool claims a domain
+  SAME response — the class of bug that shipped twice on:
+  a tool claims a domain
   is absent while a sibling field in its own response actually serves it. Both
   sides passing vacuously when the sibling is absent keeps existing, honest
   boundary disclosures green; the companion existence assertions

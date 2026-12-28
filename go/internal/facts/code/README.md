@@ -50,7 +50,7 @@ Every current caller — `go/internal/storage/postgres`,
 `go/internal/query/codemodel`, `go/internal/reducer/code/*`, and the
 `go/internal/reducer` root — references the destuttered `code.<Name>`
 names directly. The pre-move `facts.Code*` spellings were retired with
-the transitional `compat_code.go` in #6950 once the last caller moved.
+the transitional `compat_code.go` once the last caller moved.
 
 ## Telemetry
 
@@ -75,7 +75,7 @@ own their own telemetry (see their READMEs).
 - Every exported name here was destuttered from its pre-move `Code*` form
   (`docs/internal/naming.md` rule 4). The pre-move `facts.Code*` spellings
   no longer resolve; the transitional `compat_code.go` was deleted in
-  #6950 after the last caller requalified to `code.<Name>`.
+   after the last caller requalified to `code.<Name>`.
 
 ## Related docs
 

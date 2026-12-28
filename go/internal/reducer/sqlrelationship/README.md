@@ -2,11 +2,10 @@
 
 ## Purpose
 
-Materializes the `sql_relationship_materialization` reducer domain (issue
-#6061): derives canonical SQL relationship edges from `content_entity` facts
+Materializes the `sql_relationship_materialization` reducer domain: derives canonical SQL relationship edges from `content_entity` facts
 describing SQL tables, columns, views, functions, triggers, indexes, and
 migrations, plus embedded-SQL evidence carried on parsed file facts, and
-publishes them as durable, file-scoped shared-projection intents (#2868).
+publishes them as durable, file-scoped shared-projection intents.
 
 Edge types produced: `REFERENCES_TABLE` (table -> table, from
 `referenced_tables`), `READS_FROM` (view/function -> table or view, from
@@ -14,7 +13,7 @@ Edge types produced: `REFERENCES_TABLE` (table -> table, from
 `TRIGGERS` (trigger -> table) and `EXECUTES` (trigger -> function, both from
 a `SqlTrigger`'s `table_name`/`function_name`), `HAS_COLUMN` (table ->
 column), `MIGRATES` (migration -> table/view/etc., from `migration_targets`,
-#5346), `INDEXES` (index -> table, #5330), and `QUERIES_TABLE` (function ->
+), `INDEXES` (index -> table), and `QUERIES_TABLE` (function ->
 table, from embedded SQL query evidence on parsed file facts).
 
 ## Ownership boundary
@@ -41,9 +40,9 @@ here — see "Cross-family reuse" under Gotchas / invariants below.
 | `SQLRelationshipMaterializationHandler` | the reducer intent handler; `Handle` is the entry point |
 | `SQLRelationshipIntentWriter` | the writer port `Handle` emits durable intents through |
 | `ExtractSQLRelationshipRows()` | the pure fact-envelopes -> edge-rows extraction seam; also driven directly by the Ifá `sql_relationships` golden-corpus gate |
-| `SQLRelationshipRowStats` | per-relationship-type unresolved/ambiguous target-resolution counts `ExtractSQLRelationshipRows` reports instead of silently dropping (#5345, #5346) |
+| `SQLRelationshipRowStats` | per-relationship-type unresolved/ambiguous target-resolution counts `ExtractSQLRelationshipRows` reports instead of silently dropping |
 | `DeltaScope` / `BuildDeltaScope()` / `MergeRepositoryIDs()` | the delta-generation scope this family derives from `repository` facts; exported for cross-family reuse by `shell_exec` |
-| `BuildSharedIntentRows()` / `BuildRefreshIntents()` | promote extracted edge rows to durable shared-projection intents (file-scoped per-edge plus one whole-scope per-repo refresh, #2868/#2898) |
+| `BuildSharedIntentRows()` / `BuildRefreshIntents()` | promote extracted edge rows to durable shared-projection intents (file-scoped per-edge plus one whole-scope per-repo refresh/#2898) |
 | `BuildRetractRows()` | build the retract rows for a delta scope. Exported for `go/internal/reducer/sql_relationship_partition_convergence_test.go`, which asserts the retract and refresh partition keys converge; in-package it is called only by its own test |
 | `EvidenceSource` / `FilePartitionKey()` / `WholeScopePartitionKey()` / `PartitionKeyVersion` | this family's evidence-source tag and partition-key builders. `shell_exec` consumes none of them; they are exported for the reducer root's generic refresh-fence and partition-convergence proofs |
 | `EmbeddedSQLFunctionIDsByNameLine()` / `EmbeddedSQLFunctionKey()` | index a parsed file's functions by (name, line) so an embedded-code scanner can resolve the enclosing function's entity ID; exported for cross-family reuse by `shell_exec` |
@@ -133,5 +132,5 @@ identical reasoning for the `inheritance` family.
 ## Related docs
 
 - [Reducer package](../README.md)
-- #5346 SQL MIGRATES edge performance evidence
-- #5410 SQL FK/write relationships evidence
+- SQL MIGRATES edge performance evidence
+- SQL FK/write relationships evidence

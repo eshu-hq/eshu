@@ -2,8 +2,7 @@
 
 `cloudinventory` resolves a provider's raw cloud-inventory identity into the
 shared canonical `cloud_resource_uid` keyspace. It is the deterministic identity
-core behind the reducer's multi-cloud inventory admission path (issues #1997,
-#1998), and the AWS counterpart of the same shared keyspace.
+core behind the reducer's multi-cloud inventory admission path, and the AWS counterpart of the same shared keyspace.
 
 ## What it does
 

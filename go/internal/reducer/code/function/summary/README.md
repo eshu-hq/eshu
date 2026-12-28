@@ -2,8 +2,7 @@
 
 ## Purpose
 
-Persists one generation's durable value-flow function summaries (issue
-#6061). `Handler.Handle` loads the raw `code_function_summary`
+Persists one generation's durable value-flow function summaries. `Handler.Handle` loads the raw `code_function_summary`
 Effects, recomputes their content versions through a `flow.Store`, and
 upserts the resulting snapshot. The upsert is idempotent on `FunctionID`, so
 re-running a generation converges rather than duplicating.
@@ -13,14 +12,14 @@ persists that generation's param-level taint sources (`code_function_source`)
 and the `FunctionID`->graph-uid map, which the cross-repo value-flow fixpoint
 needs alongside the summaries.
 
-It does NOT run the global value-flow fixpoint itself (issue #6923): `Handle`
+It does NOT run the global value-flow fixpoint itself: `Handle`
 always reports the `refresh_affected_repos` sub-signal (summaries are
 fixpoint inputs by definition, so no graph gate read is needed to decide
 this), and `CanonicalWrites` counts a full-snapshot replace's removed rows
 alongside written ones — the zero-functions edge case must still trigger a
 solve. That lets this handler's ACK become the fifth producer of
 `code/value/refresh`'s singleton, which fences the solve until every writer
-of the cloud-sink chain has drained. Before #6923 this handler ran the solve
+of the cloud-sink chain has drained. Before this handler ran the solve
 inline via the now-removed `ValueFlowFixpointWriter` field; up to one
 per-repo-generation solve raced the same global computation the refresh
 singleton runs, and at least one run could read the graph chain before it
@@ -49,7 +48,7 @@ solves (`storage/postgres`, `reducer/crossscope`).
 | `Loader` / `Writer` | the required summary fact-loader/durable-snapshot-writer ports |
 | `SourceLoader` / `SourceWriter` | the optional param-level taint-source ports |
 | `GraphIDLoader` / `GraphIDWriter` | the optional `FunctionID`->graph-uid ports |
-| `ValueFlowFixpointProjector` | the fixpoint-projector interface type, retained only because the reducer root's compat alias and `cmd/reducer` wiring for `code/value/refresh.Handler.Fixpoint` still depend on it; `Handler` no longer holds a field of this type (issue #6923) |
+| `ValueFlowFixpointProjector` | the fixpoint-projector interface type, retained only because the reducer root's compat alias and `cmd/reducer` wiring for `code/value/refresh.Handler.Fixpoint` still depend on it; `Handler` no longer holds a field of this type |
 | `ExtractEffects` / `ExtractGraphIDs` / `ExtractSources` | the typed-decode extraction seams, each returning its per-fact `factdecode.QuarantinedFact` batch |
 
 The reducer root wires `Definition()` and `Handler` in
@@ -123,8 +122,8 @@ the graph gate; this handler never emits it.
 - `go/internal/reducer/code/function/README.md` — the `function/` namespace parent
 - `go/internal/reducer/code/value/README.md` — the value-flow fixpoint sibling this package's projector calls into
 
-Issue #6923 changed this package's runtime behavior again after the move
+Issue changed this package's runtime behavior again after the move
 above: the inline fixpoint solve was removed and the handler's ACK became a
 value-flow-refresh producer instead. See
-(#6923) for that change's
+ for that change's
 Performance Evidence and Observability Evidence.

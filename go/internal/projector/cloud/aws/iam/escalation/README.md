@@ -5,7 +5,7 @@
 This package recognizes AWS `aws_iam_permission` identity statements for one
 scope generation and builds the reducer intent that asks the reducer to
 project them into conservative `CAN_ESCALATE_TO` privilege-escalation edges
-between committed IAM `CloudResource` nodes (#6228).
+between committed IAM `CloudResource` nodes.
 
 ## Ownership boundary
 

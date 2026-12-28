@@ -5,8 +5,8 @@
 `recovery` provides the operator-facing replay and refinalize operations for
 the facts-first write plane. `Handler.ReplayFailed` resets dead-lettered or
 failed projector or reducer work items back to pending so they re-enter the
-queue. `Handler.DrainBacklog` is the safe dead-letter backlog drain for issue
-#3560: it defaults to the transient `retry_exhausted` bucket, refuses
+queue. `Handler.DrainBacklog` is the safe dead-letter backlog drain for issue:
+it defaults to the transient `retry_exhausted` bucket, refuses
 manual-review (poison) classes sourced from `internal/projector` triage, and
 reports backlog depth before replaying so an operator can watch a drain make
 progress. `Handler.Refinalize` re-enqueues projector work for an explicit list of
@@ -74,7 +74,7 @@ backend, or any network connection directly.
   not be replayed blindly (`input_invalid`, `unsafe_payload`, and the
   manual-review triage classes). It is the one source of that set: the admin
   replay endpoint refuses these classes without force, and the supply-chain
-  impact holder fan-out does not reopen a dead letter in one of them (#11147).
+  impact holder fan-out does not reopen a dead letter in one of them.
 - `UnsafeReplayFailureClassGuidance` — a copy of the same set mapped to the
   operator guidance the admin refusal returns.
 - `RefinalizeFilter` — filter for scope re-projection: `ScopeIDs` (a non-empty
@@ -90,7 +90,7 @@ backend, or any network connection directly.
   come back with only its source-local layer; see
   `docs/public/operate/graph-rebuild-from-facts.md`. `Skipped` reports the
   scopes left out, and `DeltaActive` the re-enqueued scopes whose generation is
-  a delta (#7797).
+  a delta.
 - `DeltaActiveScopes` / `DeltaActiveScopesReport` — the delta-active report
   and its wire form, by the closed outcomes `reindex_requested` (a git
   default-branch scope; the refinalize recorded a per-repository reindex
@@ -122,7 +122,7 @@ backend, or any network connection directly.
   `FailureClass`, `Limit`.
 - `CollectorGenerationReplayResult` — outcome of a collector generation replay
   request: `Replayed` count and `GenerationIDs`.
-- Filter bounds (#10203) — every filter's `Validate` also caps `ScopeIDs` at
+- Filter bounds — every filter's `Validate` also caps `ScopeIDs` at
   1000 entries and a positive `Limit` at 10000, and rejects a negative
   `Limit`, before any store call. `Limit` 0 keeps its existing meaning
   (unlimited for replay and drain, store-chosen default for collector

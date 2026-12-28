@@ -4,7 +4,7 @@
 
 This package recognizes value-flow taint evidence for one immutable scope
 generation and builds the reducer intent that materializes or reconciles
-`CodeTaintEvidence` graph truth. The marker fallback from #2919 lets an empty
+`CodeTaintEvidence` graph truth. The marker fallback lets an empty
 scan retract stale evidence from an earlier generation.
 
 ## Ownership

@@ -4,7 +4,7 @@ Projects AWS cloud facts into two canonical truth surfaces: the
 `CloudResource -> ContainerImage` graph edge and the `aws_cloud_runtime_drift`
 orphan/unmanaged finding.
 
-This package moved out of the flat `internal/reducer` root under issue #6061.
+This package moved out of the flat `internal/reducer` root under.
 It is a domain family: it owns two handlers and the pipeline behind them, and
 nothing else in the reducer depends on its internals.
 
@@ -15,9 +15,9 @@ nothing else in the reducer depends on its internals.
 | `AWSCloudImageMaterializationHandler` | `aws_cloud_image_materialization.go` | the cloud-image edge handler and its single-keyspace readiness gate |
 | cloud-image edge extraction | `aws_cloud_image_join.go` | resolves `lambda_function_uses_image` relationships and digest-resolved `aws_ecs_task` containers to `AWS_lambda_function_uses_image` / `RUNS_IMAGE` `(CloudResource, ContainerImage)` edge rows |
 | `AWSCloudRuntimeDriftHandler` | `aws_cloud_runtime_drift.go` | evaluates the drift rule pack (including Launch Template AMI regressions) and drives the fencing-token-ordered write |
-| Launch Template AMI regressions | `launch_template_ami_regression.go` | evaluates `aws_ec2_launch_template` / `aws_launch_template` version history and verified IaC ownership inside `DomainAWSCloudRuntimeDrift` (#12456) |
-| drift write admission | `aws_cloud_runtime_drift_admission.go` | the begin-before-mutate admission CAS (#5848) and the fencing-token issuer contract |
-| drift readiness defer | `aws_cloud_runtime_drift_readiness.go` | the bounded state_snapshot-pending defer (#5837 root cause) |
+| Launch Template AMI regressions | `launch_template_ami_regression.go` | evaluates `aws_ec2_launch_template` / `aws_launch_template` version history and verified IaC ownership inside `DomainAWSCloudRuntimeDrift` |
+| drift write admission | `aws_cloud_runtime_drift_admission.go` | the begin-before-mutate admission CAS and the fencing-token issuer contract |
+| drift readiness defer | `aws_cloud_runtime_drift_readiness.go` | the bounded state_snapshot-pending defer (root cause) |
 | `PostgresAWSCloudRuntimeDriftWriter` | `aws_cloud_runtime_drift_writer.go` | the transactional insert + generation-authoritative retire |
 | drift writer SQL | `aws_cloud_runtime_drift_writer_queries.go` | the retire statement, split out to stay under the 500-line cap |
 
@@ -48,12 +48,12 @@ carved out of the reducer root by earlier moves, because their symbols have
 consumers on both sides of the boundary:
 
 - `reducer/cloudjoin` — the CloudResource join index, plus `ResolveSource` and
-  `SplitAWSFactEnvelopes` (hoisted here in the same #6061 pass this family
+  `SplitAWSFactEnvelopes` (hoisted here in the same pass this family
   moved in, since the reducer root's AWS relationship materialization slice
   — which has NOT moved — calls the identical logic and a family package may
   never import the reducer root);
 - `reducer/containerimage` — `ContainerImageExistenceLookup`, moved out of the
-  reducer root in an earlier #6061 pass (#6507). This family imports it
+  reducer root in an earlier pass. This family imports it
   directly rather than duck-typing a local copy, since both packages are now
   leaves with no import edge between them.
 
@@ -94,13 +94,13 @@ instead, and both handlers' runs stay covered by
   `aws_cloud_runtime_drift_admission.go`'s doc comment on
   `awsCloudRuntimeDriftAdmissionQuery`: `AWSCloudRuntimeDriftFencingTokenIssuer`
   exists specifically because a host-clock-derived token silently reintroduces
-  a clock-skew ordering bug (#5875 P1). `AWSCloudRuntimeDriftWrite.FencingToken`
+  a clock-skew ordering bug (P1). `AWSCloudRuntimeDriftWrite.FencingToken`
   is populated only from that issuer, at evidence-read time, never at
   write-commit time.
 - **The readiness-gate check runs BEFORE the evidence load, not after.** See
   `checkAWSCloudRuntimeDriftReadinessBeforeLoad`'s doc comment
   (`aws_cloud_runtime_drift_readiness.go`) for the TOCTOU a post-load check
-  would reopen (#5875 P1).
+  would reopen (P1).
 - **`splitAWSFactEnvelopes`/`resolveCloudResourceSource` live in `cloudjoin`
   now, not here.** They were hoisted (not duplicated) because the reducer
   root's still-in-root AWS relationship slice calls the same logic; do not

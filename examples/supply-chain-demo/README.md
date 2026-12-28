@@ -181,7 +181,7 @@ this directory, so the runbook and the test cannot drift.
 ## Full-chain proof fixture
 
 `fixtures/full-chain-proof-output.json` is the committed, redacted proof artifact
-for the #3129 acceptance shape. It records the evidence-node chain, the
+for the acceptance shape. It records the evidence-node chain, the
 missing-evidence refusal variant, the required p95 timing matrix fields, and the
 proof boundary between the live Compose stack script, the seeded image-identity
 reducer proof, and the localhost TLS OCI collector proof.
@@ -195,11 +195,11 @@ examples/supply-chain-demo/scripts/full-chain-proof.sh --verify-fixture-only
 
 The fixture is intentionally public and deterministic. It is not a replacement
 for rerunning `scripts/full-chain-proof.sh` against a live Compose stack when
-closing #3129; live p95 values must come from that run.
+closing; live p95 values must come from that run.
 
 ## Unified full-chain proof entrypoint
 
-`scripts/full-chain-proof.sh` is the real-stack proof entrypoint for #3129. By
+`scripts/full-chain-proof.sh` is the real-stack proof entrypoint. By
 default it runs the live Compose repo-to-workload proof, the seeded image
 identity reducer proof, and the localhost TLS OCI collector proof, then writes a
 single JSON artifact with one timing row per proof step. Use
@@ -215,7 +215,7 @@ ESHU_SRC=/path/to/eshu examples/supply-chain-demo/scripts/full-chain-proof.sh
 advisory → published impact finding → workload** chain against a local Docker
 Compose stack and asserts a reducer-published finding that is anchored to a
 workload (with the SBOM attestation attached). It transcribes the recipe proven
-live in the #3014 + #3061 runs, using a real registry package with a real
+live in the + runs, using a real registry package with a real
 advisory (`lodash` 4.17.11) for the owned evidence (a synthetic package has no
 real advisory to join) plus a K8s Deployment manifest in the same repo for the
 workload anchor.

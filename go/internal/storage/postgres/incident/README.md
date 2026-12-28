@@ -3,7 +3,7 @@
 ## Purpose
 
 This package supplies the two Postgres-facing ports the incident-repository
-correlation reducer domain (#2161) needs: the applied PagerDuty
+correlation reducer domain needs: the applied PagerDuty
 service-routing loader and the backend-to-repository resolver adapter. The
 reducer's pure builder turns their output into a durable
 `reducer_incident_repository_correlation` edge, or a provenance-only rejected
@@ -24,7 +24,7 @@ backend-to-repository resolution itself.
 ## Exported surface
 
 - `ListAppliedPagerDutyServiceRoutingQuery`, the permanent raw-SQL query
-  (Decision #4683).
+  (Decision).
 - `PostgresAppliedPagerDutyServiceRoutingLoader` with
   `LoadAppliedPagerDutyServiceRouting`, implementing
   `incident.AppliedPagerDutyServiceRoutingLoader`.
@@ -64,7 +64,7 @@ observability for the domain.
 - `BackendRepositoryResolverAdapter` maps `ErrNoConfigRepoOwnsBackend` to a
   blank (unresolved) resolution and `ErrAmbiguousBackendOwner` to
   `Ambiguous: true`; any other resolver error propagates.
-- `PostgresActiveIncidentURLLoader` (#12263) returns the id and URL
+- `PostgresActiveIncidentURLLoader` returns the id and URL
   (`sanitized_html_url`, else `source_url`) of every active, non-tombstoned
   `incident.record` fact, for the work item `TRACKED_BY` bridge. Rows without
   an id or URL are dropped; they cannot anchor an edge.

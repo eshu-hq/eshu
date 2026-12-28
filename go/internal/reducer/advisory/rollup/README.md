@@ -1,7 +1,7 @@
 # reducer/advisory/rollup
 
 Reducer side runner (`Maintainer`) that maintains the precomputed
-`advisory_catalog_rollup` read model (#11492).
+`advisory_catalog_rollup` read model.
 
 ## Ownership
 
@@ -10,12 +10,12 @@ Reducer side runner (`Maintainer`) that maintains the precomputed
   `hostname:pid` `LeaseOwner`, releasing the lease via `defer` at the end of
   every claimed tick. Lease claims and releases each run on a context that
   survives shutdown cancellation, bounded at 10s, so a stalled database can
-  delay shutdown by up to 20s (10s claim + 10s release; #12560); renewals
+  delay shutdown by up to 20s (10s claim + 10s release); renewals
   keep their shorter per-call bound (min(TTL, 5s)), no renewal starts once
   the heartbeat is told to stop, and the heartbeat stops before the
   release. A renewal error that lands after stop is logged once at INFO
   (`dropped late partition lease renewal error after heartbeat stop`,
-  #12606) and otherwise dropped, because no
+  ) and otherwise dropped, because no
   error class proves the lease was lost and the release follows; a refusal
   is always reported, even after stop, with the lost-lease WARN.
   `ReleasePartitionLease` begins its transaction on the release context,

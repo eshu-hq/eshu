@@ -3,7 +3,7 @@
 ## Purpose
 
 `internal/reduceradmission` owns the reducer admission gate the ingester
-and the standalone projector share ([#10882](https://github.com/eshu-hq/eshu/issues/10882)
+and the standalone projector share (
 decision 3): one writer wrapper that paces reducer intent enqueue behind
 a global database-protection backstop and a per-source slowed leg.
 
@@ -21,7 +21,7 @@ with the calling binary.
 
 Both global signals (the reducer total of `QueueDepths` and
 `ReducerGraphWriteTimeoutDepth`) come from one process-wide
-`admissionDepthHolder` ([#11233](https://github.com/eshu-hq/eshu/issues/11233)):
+`admissionDepthHolder`:
 a held value no older than the window, or the one read in flight that
 concurrent callers share. The window is the poll interval while the gate
 admits; while it defers, it doubles per deferred read up to 10 s (or half
@@ -40,12 +40,12 @@ See `doc.go` for the godoc contract.
 - `AdmissionPrecheckerFromWriter`, `ProjectorAdmissionPrechecker` — exposes the
   writer's shared global depth reader (`admissionDepthHolder`) and
   graph-write-pressure hysteresis state as a single non-parking pre-load check
-  for `projector.Service` (#11435). Returns untyped `nil` when global marks are
+  for `projector.Service`. Returns untyped `nil` when global marks are
   unset (including the standalone projector running only the per-source leg),
   fails open on depth-read errors, and fails fast with the retryable
   `ErrReducerAdmissionTimeout` cause on deferral without parking workers.
 - `SourcePacer`, `NewSourcePacer`, `ProjectorSourcePacer` — the consult the
-  projector makes after a claim and before any projection write (#11186): a
+  projector makes after a claim and before any projection write: a
   slowed source's item is released unwritten. `SourcePacer.ResumeBound` reports
   the source's release age, which bounds how long the queue parks the released
   item.
@@ -75,7 +75,7 @@ with a debug record; they are never silent and never throttle.
   max(PollInterval, the earliest verdict RetryAfter), capped by what
   remains of MaxWait (`pollDelay`). A round with any global reason sleeps
   until the held depth leaves the shared holder's window, capped by what
-  remains of MaxWait (#11233); without a holder it keeps PollInterval.
+  remains of MaxWait; without a holder it keeps PollInterval.
 - A `source_behind` wait past MaxWait returns `ErrReducerSourcePaced`,
   not the admission timeout. The projector queue retries it without
   spending either attempt budget and never dead-letters it, so a source

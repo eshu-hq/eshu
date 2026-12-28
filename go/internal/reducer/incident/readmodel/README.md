@@ -19,7 +19,7 @@ to `internal/reducer/incident`.
 ## Exported surface
 
 - `Projector`, `NewProjector`, `Projector.Project`, `Projector.ProbeScope`, `ScopeProbe`
-  (zero-refresh probe passthrough, #12436)
+  (zero-refresh probe passthrough)
 - `Writer`, `Request`, `Result`
 - `IncidentRoutingReadModelBinding`, `IncidentContextReadModelBinding` —
   `contract.Bind` registry bindings
@@ -42,7 +42,7 @@ Emits `eshu_dp_pagerduty_entities_rows_total{outcome}` and
 ## Gotchas / invariants
 
 - Activates `incident_routing.observed_pagerduty_integration` and consumes all
-  four Wave 0A PagerDuty/incident kinds through `schemadecode.Decode*`.
+  four PagerDuty/incident kinds through `schemadecode.Decode*`.
 - A partial `incident_routing.coverage_warning` or any quarantined fact blocks
   complete-generation pruning so existing rows are never dropped on partial
   input.
@@ -60,7 +60,7 @@ Emits `eshu_dp_pagerduty_entities_rows_total{outcome}` and
 - Never stores `integration_key`, `routing_key`, webhook secrets, or personal
   contact methods.
 
-- Empty generations prune (#12436). The projector emits a zero-refresh
+- Empty generations prune. The projector emits a zero-refresh
   intent for a complete, non-first `pagerduty` or `terraform_state`
   generation with no incident, incident-context, or incident-routing facts. The handler probes
   `Projector.ProbeScope` first. A superseded generation acks without any

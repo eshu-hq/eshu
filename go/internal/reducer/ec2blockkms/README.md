@@ -5,8 +5,8 @@
 Derives conservative EC2 block-device KMS encryption posture -- `encrypted` /
 `not_encrypted` / `mixed` / `unknown`, with a specific reason -- and writes it
 as reducer-owned properties on existing EC2 `:CloudResource` nodes. This is
-issue #1304. This package moved out of the flat `internal/reducer` root under
-issue #6061.
+issue. This package moved out of the flat `internal/reducer` root under
+issue.
 
 ## Ownership boundary
 

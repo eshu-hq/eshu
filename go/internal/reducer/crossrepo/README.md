@@ -4,7 +4,7 @@ Resolves cross-repository relationships from persisted evidence facts and emits
 the durable repo-dependency projection intents the shared projection later turns
 into graph edges.
 
-This package moved out of the flat `internal/reducer` root under issue #6061. It
+This package moved out of the flat `internal/reducer` root under. It
 is a domain family: it owns one handler and the pipeline behind it, and nothing
 else in the reducer depends on its internals.
 
@@ -12,16 +12,16 @@ else in the reducer depends on its internals.
 
 | piece | file | what it does |
 |---|---|---|
-| `CrossRepoRelationshipHandler` | `cross_repo_resolution.go` | the reducer handler the `deployment_mapping` domain registers; gates on `backward_evidence_committed` (bounded by `BackwardEvidenceMaxWait`, defaulting to `DefaultBackwardEvidenceMaxWait` = 2h and configurable via `ESHU_REDUCER_CROSS_REPO_BACKWARD_EVIDENCE_MAX_WAIT`, before escalating to the counting `BackwardEvidenceStaleError` / `CrossRepoBackwardEvidenceStaleFailureClass` so stuck items dead-letter cleanly and self-heal on later backward-evidence commit per #12876) unless `BackwardEvidenceInapplicable` certifies the obligation terminally retired as inapplicable, loads evidence and assertions, runs `relationships.Resolve`, persists the audit trail, emits intents, then activates the generation |
+| `CrossRepoRelationshipHandler` | `cross_repo_resolution.go` | the reducer handler the `deployment_mapping` domain registers; gates on `backward_evidence_committed` (bounded by `BackwardEvidenceMaxWait`, defaulting to `DefaultBackwardEvidenceMaxWait` = 2h and configurable via `ESHU_REDUCER_CROSS_REPO_BACKWARD_EVIDENCE_MAX_WAIT`, before escalating to the counting `BackwardEvidenceStaleError` / `CrossRepoBackwardEvidenceStaleFailureClass` so stuck items dead-letter cleanly and self-heal on later backward-evidence commit) unless `BackwardEvidenceInapplicable` certifies the obligation terminally retired as inapplicable, loads evidence and assertions, runs `relationships.Resolve`, persists the audit trail, emits intents, then activates the generation |
 | `CrossRepoEvidenceSource` | `cross_repo_resolution.go` | the `evidence_source` this resolver stamps on every edge it writes |
 | `EvidenceFactLoader`, `AssertionLoader`, `RepoDependencyIntentWriter` | `cross_repo_resolution.go` | three of the ports the handler is wired through |
 | `ResolutionPersister`, `ClaimFencedResolutionPersister` | `cross_repo_resolution_claim.go` | the generation-activation and claim-fenced activation ports (candidates and resolved rows persist inside the replace) |
-| completion wake (#8294, #11942 Stage 2B) | `cross_repo_resolution_completion_wake.go` | `ResolvedUpsertResult`, `CompletionWakeResult`, `PriorResolvedReposReader`, and the `DeployableUnitCorrelationWaker` port: after generation activation commits (including empty-evidence retractions), wakes `deployable_unit_correlation` items over the union of newly resolved target repos and prior active/superseded resolved target repos read via `ListPriorActiveResolvedReposForScope`; the queue write lives in `storage/postgres` |
+| completion wake | `cross_repo_resolution_completion_wake.go` | `ResolvedUpsertResult`, `CompletionWakeResult`, `PriorResolvedReposReader`, and the `DeployableUnitCorrelationWaker` port: after generation activation commits (including empty-evidence retractions), wakes `deployable_unit_correlation` items over the union of newly resolved target repos and prior active/superseded resolved target repos read via `ListPriorActiveResolvedReposForScope`; the queue write lives in `storage/postgres` |
 | `ExtractRepoDependencyIntentRows` | `cross_repo_intent_row.go` | the resolved-relationship to intent-row conversion, exported for Ifá's materialized-edge vacuity guards |
 | retraction rows | `cross_repo_resolution_retract.go` | the rows emitted for a source repo that resolved to no edges, so a stale edge is withdrawn rather than left standing |
 | evidence artifacts | `cross_repo_evidence_artifacts.go` | the bounded `EvidenceArtifact` summaries an edge carries, including citation fields and the `GITHUB_ACTIONS_*` ref/pinned classification |
 | evidence type and source tool | `cross_repo_evidence_type.go` | the pure evidence-kind to `evidence_type` / `source_tool` classifier |
-| own gate (#7597) | `own_gate.go` | `EvaluateOwnGate`, the own-generation gate of `deployable_unit_correlation` and `workload_materialization`, bounded by this handler's own `deployment_mapping` work item: `ProducerLookup`/`ProducerState`, the counting `ProducerDeadLetteredError` and `ProducerMissingError`, and the `*_producer_dead_lettered` and `*_producer_missing` classes, all derived from one per-domain map |
+| own gate | `own_gate.go` | `EvaluateOwnGate`, the own-generation gate of `deployable_unit_correlation` and `workload_materialization`, bounded by this handler's own `deployment_mapping` work item: `ProducerLookup`/`ProducerState`, the counting `ProducerDeadLetteredError` and `ProducerMissingError`, and the `*_producer_dead_lettered` and `*_producer_missing` classes, all derived from one per-domain map |
 
 `CrossRepoEvidenceSource` is exported on purpose. Workload materialization
 writes the identical `(WorkloadInstance)-[:RUNS_ON]->(Platform)` shape under a
@@ -66,7 +66,7 @@ copied. `SharedProjectionIntentRow`,
 | `eshu_dp_cross_repo_edges_resolved_total` | once per owned resolved edge routed for materialization, labeled by `relationship_type`; this preserves the established counter contract |
 | `eshu_dp_cross_repo_edges_dropped_total` | once per edge withheld by the ownership partition, labeled by `relationship_type` and bounded `reason` (`foreign_owned`) |
 | `eshu_dp_cross_repo_activation_fenced_total` | when durable acceptance intents (or the generation replace) fail to commit and generation activation is fenced |
-| `eshu_dp_relationship_generation_retractions_total` | when a same-generation replace (#12724) prunes rows, labeled by bounded `kind`: `intents_pruned`, `resolved_pruned`, `candidates_pruned`, `retract_reopened`; with one `cross-repo resolution pruned same-generation rows` log line carrying the counts and `pruned_repo_ids` |
+| `eshu_dp_relationship_generation_retractions_total` | when a same-generation replace prunes rows, labeled by bounded `kind`: `intents_pruned`, `resolved_pruned`, `candidates_pruned`, `retract_reopened`; with one `cross-repo resolution pruned same-generation rows` log line carrying the counts and `pruned_repo_ids` |
 
 `eshu_dp_cross_repo_activation_fenced_total` is the one to look at first when
 resolved edges stop appearing in the graph while resolution itself looks
@@ -91,18 +91,18 @@ panel can mean "not wired" rather than "no work".
 - **A retraction is a row, not a silence.** A source repo that resolves to no
   edges emits retraction intent rows; dropping that path would leave a stale
   edge standing rather than withdrawing it.
-- **A same-generation rerun replaces, it does not append (#12724).** Resolved
+- **A same-generation rerun replaces, it does not append.** Resolved
   and candidate rows are insert-only and the shared intent upsert never reopens
   a completed row, so a shrunk rerun through `UpsertIntents` would keep the
   removed edge in the graph. The handler calls
   `ReplaceRepoDependencyGenerationIntents`; the Postgres writer prunes by the
-  resolved table's conflict identity (never `resolved_id`, which pre-#8299 rows
+  resolved table's conflict identity (never `resolved_id`, which pre- rows
   do not share) and reopens only the retract row of a unit it pruned. Retract
   rows travel in the typed `RetractRows` field, apart from the write `Rows`,
   so the writer never reads a payload's `action` (the payload-usage manifest
   forbids that read in storage). Test doubles that forward to `UpsertIntents`
   do not model the prune.
-- **The replace is fenced on the reducer claim (#12724).** Candidates,
+- **The replace is fenced on the reducer claim.** Candidates,
   resolved rows, and intents persist in one replace transaction, and a claimed
   run passes its `RepoDependencyReplaceClaim` (work item id and `claimed_at`).
   After its advisory locks and before any write, the Postgres writer locks the

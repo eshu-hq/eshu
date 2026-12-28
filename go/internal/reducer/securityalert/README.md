@@ -6,7 +6,7 @@ Reconciles provider-reported repository security alerts (GitHub Dependabot
 and equivalent collectors) against Eshu-owned dependency consumption and
 supply-chain-impact evidence, and publishes a durable per-alert comparison
 verdict without itself promoting an alert into impact truth. This package
-moved out of the flat `internal/reducer` root under issue #6061 and owns the
+moved out of the flat `internal/reducer` root under and owns the
 `security_alert_reconciliation` reducer domain.
 
 ## Ownership boundary
@@ -23,7 +23,7 @@ moved out of the flat `internal/reducer` root under issue #6061 and owns the
 | observed-version resolution | `reconciliation_observed_version.go` | resolves and validates the observed installed version against manifest evidence |
 | typed decode | `reconciliation_decode.go` | decodes `security_alert.repository_alert` through the `schemadecode` seam, strict (quarantining) and lenient variants |
 | `SecurityAlertReconciliationHandler` | `reconciliation_handler.go` | the reducer handler: fact loading, dedup, pending-impact deferral, quarantine recording |
-| impact fence | `reconciliation_impact_fence.go` | `resolveImpactWait`: the non-counting wait while the same scope generation's `supply_chain_impact` work is in flight, the counting wait below the handler cap, and the visible give-up at it (#8827) |
+| impact fence | `reconciliation_impact_fence.go` | `resolveImpactWait`: the non-counting wait while the same scope generation's `supply_chain_impact` work is in flight, the counting wait below the handler cap, and the visible give-up at it |
 | `SecurityAlertReconciliationDomainDefinition` | `reconciliation_domain.go` | the additive domain registration |
 | `PostgresSecurityAlertReconciliationWriter` | `reconciliation_writer.go` | the batched Postgres fact writer |
 | `SecurityAlertReconciliationStatus` and its constants | `reconciliation_status.go` | the comparison outcome enum |
@@ -48,7 +48,7 @@ manifest-consumption seam" under Gotchas / invariants below.
 | `ImpactProducerReadiness` / `ImpactProducerState` | the injected port reporting the same scope generation's `supply_chain_impact` work by status; the Postgres store is `storage/postgres/readiness/producer.ImpactStore` |
 | `ImpactNotReadyFailureClass` | the non-counting failure class of the in-flight wait, enrolled in `nonCountingReducerRetryFailureClasses` |
 | `ImpactWaitDeferredInFlight` / `ImpactWaitGaveUpUnmatched` / `ImpactWaitGaveUpBoundExceeded` / `ImpactWaitProducerSettled` | the closed outcome set of `eshu_dp_security_alert_reconciliation_impact_wait_total` |
-| `PersistedImpactWaitOutcomes` | the closed set a reconciliation row may carry as `impact_wait_outcome` (#8956): the two give-up outcomes; the query OpenAPI enum is pinned to it |
+| `PersistedImpactWaitOutcomes` | the closed set a reconciliation row may carry as `impact_wait_outcome`: the two give-up outcomes; the query OpenAPI enum is pinned to it |
 | `SecurityAlertReconciliationWriter` / `SecurityAlertReconciliationWrite` / `WriteResult` | the writer interface and its publication I/O |
 | `PostgresSecurityAlertReconciliationWriter` | the Postgres writer implementation |
 | `SecurityAlertReconciliationStatus` and its constants | the comparison outcome enum |
@@ -59,8 +59,8 @@ manifest-consumption seam" under Gotchas / invariants below.
 | `ExtractSecurityAlertConsumptions` | the non-manifest consumption extractor, exported for `supply_chain_impact`'s finding seeding |
 | `SecurityAlertRepositoryScopeMatches` / `SecurityAlertPackageNameCandidates` / `SecurityAlertIDMatches` | matching primitives exported for the reducer root's manifest-consumption bridge and `supply_chain_impact` |
 | `SecurityAlertSupportsKeyMatches` | the scoped supports drain's Go key predicate, called by `internal/storage/postgres`: keeps the support rows the admission predicate can accept (package IDs canonicalized via `packageidentity`, combined CVE/GHSA IDs case-folded against `cve_id`, `advisory_id`, and `provenance.advisory_sources` like `SecurityAlertIDMatches`) |
-| `securityAlertReconciliationIndex.matchImpact` (unexported) | picks the impact a `matched` decision reports in O(1) indexed time (#12475): among admitted impacts matching repository, package, and CVE/GHSA, those whose version the alert's manifest holds rank first (all of them when none does), by the most severe status, then the lower fact id; `selectSecurityAlertConsumptionForImpactCandidates` then points the decision's dependency evidence at that version's row when the alert's manifest holds it; in the fallback it keeps the manifest's own row (#11121) |
-| `ExactSecurityAlertConsumptions` / `SelectSecurityAlertConsumption` | the exact candidate set and the pick rule (newest `ObservedAt`, then lower fact id) behind reconciliation consumption matching, with its ambiguity bit; `supply_chain_impact` splits the set by observed version and picks once per version (#11121). Reconciliation still makes one pick per alert. |
+| `securityAlertReconciliationIndex.matchImpact` (unexported) | picks the impact a `matched` decision reports in O(1) indexed time: among admitted impacts matching repository, package, and CVE/GHSA, those whose version the alert's manifest holds rank first (all of them when none does), by the most severe status, then the lower fact id; `selectSecurityAlertConsumptionForImpactCandidates` then points the decision's dependency evidence at that version's row when the alert's manifest holds it; in the fallback it keeps the manifest's own row |
+| `ExactSecurityAlertConsumptions` / `SelectSecurityAlertConsumption` | the exact candidate set and the pick rule (newest `ObservedAt`, then lower fact id) behind reconciliation consumption matching, with its ambiguity bit; `supply_chain_impact` splits the set by observed version and picks once per version. Reconciliation still makes one pick per alert. |
 
 See `doc.go` for the full godoc contract.
 
@@ -108,17 +108,17 @@ the reducer executions that run this handler stay covered by
 `eshu_dp_reducer_queue_wait_seconds`. Each pass also emits a structured INFO
 progress log (`security alert reconciliation pass completed`) carrying
 `partitioned`, `trigger_load` (`partition_indexed` or `generation_kinds`;
-#12962), `manifest_load` (`repository_scoped`, `package_fleet`, or `none`;
-#12989), `batches`, `alerts_loaded`, `alerts_admitted`,
+), `manifest_load` (`repository_scoped`, `package_fleet`, or `none`;
+), `batches`, `alerts_loaded`, `alerts_admitted`,
 `decisions_written`, `waiting_impact`, `outcome`, and per-stage durations
 (`load_duration_seconds`, `match_duration_seconds`, `write_duration_seconds`,
 `duration_seconds`), and populates `Result.SubDurations` (`load`/`match`/`write`)
 and `Result.SubSignals` (`alerts_loaded`/`alerts_admitted`/`decisions_written`/
-`batches`, plus `partition_index`/`partition_count` when partitioned; #12475).
+`batches`, plus `partition_index`/`partition_count` when partitioned).
 The package emits one counter registered in `internal/telemetry`,
 `eshu_dp_security_alert_reconciliation_impact_wait_total{domain,outcome}`, from
-`reconciliation_impact_fence.go` (#8827): `deferred_in_flight`,
-`gave_up_unmatched`, `gave_up_bound_exceeded`, `producer_settled` (#8956). The
+`reconciliation_impact_fence.go`: `deferred_in_flight`,
+`gave_up_unmatched`, `gave_up_bound_exceeded`, `producer_settled`. The
 defer and the settled write log at INFO and the give-up at WARN with
 `scope_id`, `generation_id`, and `impact_wait_outcome`; a give-up also sets
 `sub_signal_impact_wait_gave_up` on the success line. See
@@ -126,7 +126,7 @@ defer and the settled write log at INFO and the give-up at WARN with
 
 ## Gotchas / invariants
 
-### Scanning alert read model (#12257)
+### Scanning alert read model
 
 An optional `ScanningAlertProjector` hook projects
 `security_alert.code_scanning_alert` and
@@ -141,7 +141,7 @@ payload with an undeclared key, such as a raw secret, is quarantined.
 
 The read-model queries, `get_service_story` posture, and scoped repository
 grants filter `security_scanning_alerts_current.repository_id` on the
-canonical `repository:r_<hex>` id (#12784). When any scanning alert or
+canonical `repository:r_<hex>` id. When any scanning alert or
 tombstone carries a non-canonical `repository_id`, the hook passes the
 projector the same fail-closed resolver the alert graph uses (below), so
 resolved rows are stored under the canonical id with the raw provider id on
@@ -149,12 +149,12 @@ resolved rows are stored under the canonical id with the raw provider id on
 projection stored under the raw id. Unresolved or ambiguous alerts keep the
 raw id and are counted in the projector's completion log. The read model and
 the graph share one catalog read per pass (`alertRepositoryCatalog`). On an
-unpartitioned `scope_retirement` intent (#9071), `projectScanningAlerts` calls
+unpartitioned `scope_retirement` intent, `projectScanningAlerts` calls
 `PurgeRetiredScopeScanningAlerts` instead of loading scanning alert facts so
 both `security_scanning_alerts_current` and
 `security_scanning_alert_coverage_current` clear under the retirement fence.
 
-### Alert graph (#12258)
+### Alert graph
 
 An optional `GraphProjector` hook (`graph_projection.go`) runs right after the
 scanning read model, under the same unpartitioned-or-partition-0 gate. It
@@ -167,7 +167,7 @@ Alert facts carry a provider-scoped `repository_id`
 (`security-alert:github:<org>/<repo>`), while `Repository.id` in the graph is
 canonical (`repository:r_<hex>`). The hook therefore hands the builder a
 resolver over the active repository catalog (`ListActiveRepositoryFacts`,
-the same index the reconciliation's #12420 repository mapping reads). An
+the same index the reconciliation's repository mapping reads). An
 already canonical id (`repository:` plus a non-empty suffix) is kept.
 Otherwise the resolver tries the exact catalog id, then the alert's
 org-qualified slug (the provider `org/repo` slug or an `org/repo`
@@ -190,7 +190,7 @@ resolution` reports `repositories_resolved`, `repositories_unresolved`,
 `repository_catalog_size`; the graph metric counts the same alerts as
 `unresolved_skipped` and `ambiguous_skipped`.
 
-### Org-wide partitioning, bounded batching, and incremental ready writes (#12475)
+### Org-wide partitioning, bounded batching, and incremental ready writes
 
 Large multi-repository `security_alert` generations emit deterministic `:part:`
 intents carrying `partition_repository_ids`, `partition_index`, `partition_count`,
@@ -210,7 +210,7 @@ an in-flight `supply_chain_impact` work item, the handler persists the ready
 decisions before returning the non-counting deferral error so `reducer_readback`
 flips `available` without committing waiting alerts prematurely.
 
-Indexed partition load (#12962): every partition used to read the whole
+Indexed partition load: every partition used to read the whole
 generation's trigger kinds and keep only its own repositories in memory, so a
 generation split into N partitions read its alerts N times. A partition with
 `include_unscoped_alerts=false` admits only `security_alert.repository_alert`
@@ -229,7 +229,7 @@ scope-derived id the projector partitions on; both the projector and
 so non-zero partitions match the expression index verbatim without dropping or
 double-counting rows.
 
-### The impact fence (#8827)
+### The impact fence
 
 `supply_chain_impact` and `security_alert_reconciliation` are enqueued from the
 same scope generation and share the default `(scope, scope id)` conflict key.
@@ -244,7 +244,7 @@ a counting attempt, and give up at attempt 3 before impact existed.
 - with a settled producer (`ImpactProducerState.Settled`: at least
   one impact row and every one succeeded): write `unmatched` with no give-up,
   record `producer_settled`, log INFO, on the first run. That is a genuine
-  no-match, and the counting defers are skipped (#9053, was #8956 at the cap);
+  no-match, and the counting defers are skipped (was at the cap);
 - otherwise, below the handler cap of 3 attempts: the counting
   `security_alert_reconciliation_waiting_for_impact` wait;
 - at the cap otherwise: write `unmatched`, record `gave_up_unmatched` or
@@ -253,12 +253,12 @@ a counting attempt, and give up at attempt 3 before impact existed.
   writer stamps it as the `impact_wait_outcome` payload key only on decisions
   that waited on impact evidence and refuses any value outside
   `PersistedImpactWaitOutcomes`; with no give-up the payload bytes are the
-  pre-#8956 bytes (`TestSecurityAlertReconciliationWriterKeepsTheGenuineNoMatchPayload`).
+  pre- bytes (`TestSecurityAlertReconciliationWriterKeepsTheGenuineNoMatchPayload`).
 
 An `impact_not_ready` re-wake (the intent's stored failure carries
 `ImpactNotReadyFailureClass`) whose early probe still shows the producer in
 flight inside the shared `ProducerReadinessMaxWait` bound defers immediately,
-before loading triggers or any active evidence (#13034); both deferral sites
+before loading triggers or any active evidence; both deferral sites
 consult the one `impactProducerWaitBoundExceeded` helper. Settled probes,
 first attempts, and bound-exceeded probes run the full pass.
 
@@ -280,7 +280,7 @@ and the `cmd/reducer` wiring test guard the wire. The producer probe is keyed on
 the intent's own scope and generation, so impact evidence produced by another
 scope's impact run is not waited on.
 
-### A refused delta base commits provider_only (#10193)
+### A refused delta base commits provider_only
 
 This handler stays on the default manifest read, whose refused-base
 fallback returns the delta's rows only. When an alert's pin exists only in
@@ -305,7 +305,7 @@ simulated refused base (stubbed delta-only rows), and
 `TestSecurityAlertReconciliationHandlerRefusedBaseStoreRead` drives a real
 `FactStore` refusal (counted `union_base_missing`, WARN, delta-only rows)
 into the same handler. If refused
-bases stop being rare, reopen #10193 and take the expected-wait option.
+bases stop being rare, reopen and take the expected-wait option.
 
 ### The manifest-consumption seam
 
@@ -314,7 +314,7 @@ evidence depends on `ExtractPackageManifestDependencies` and
 `PackageConsumptionKeys` -- package-identity decode and normalization logic
 owned by the package correlation family
 (`packages/correlation/security_alert_manifest_dependency_match.go`, moved out
-of the reducer root with the family in #6061 and exported). A family
+of the reducer root with the family and exported). A family
 subpackage may never import the reducer root, and this package never imports
 a sibling family directly, so the bridge stays behind the injected
 `ManifestConsumptionExtractor` seam: the reducer root wires
@@ -345,7 +345,7 @@ working extractor without importing root.
 
 A handful of small, pure functions this package's own logic touches are
 declared here rather than imported, because importing the reducer root from a
-family subpackage is forbidden (issue #6061) and each is either not yet
+family subpackage is forbidden and each is either not yet
 extracted into its own shared subpackage or genuinely root-scoped shared
 state. Nine functions are copied in this way. Four are byte-identical to their
 root originals; five are not: three were renamed (`securityAlertDependencyScope`,
@@ -369,7 +369,7 @@ for the same value. Each bullet below says which:
   dependency. `packageNameFromPackageID` forwards to
   `payloadcore.PackageNameFromPackageID`, so the alert side and the
   supply-chain impact side agree on a Maven package ID's `group:artifact`
-  name (#9286).
+  name.
 - `securityAlertDependencyScope` / `securityAlertPayloadBoolPointer`
   (`reconciliation.go`) are `match.go`'s
   former `supplyChainDependencyScope` / `payloadBoolPointer`: short payload

@@ -4,7 +4,7 @@
 
 `go/internal/repomembership` records whether each known
 repository scope of a GitHub org is still a member of the org listing the
-collector selects from (#7625). The rows are repository selection
+collector selects from. The rows are repository selection
 observations. A scope that drops out of the listing (transferred, renamed, or
 deleted upstream) keeps its last projected graph today; these observations are
 the evidence a later freshness verdict reads. The package records only. It
@@ -59,7 +59,7 @@ sample the scope gauge. Filesystem mode and bootstrap-index never observe.
   `ClassifiedAt`).
 - `ProbeTarget`, `ProbeResult`, `ProbeFunc`, `ClassificationRow`,
   `UpstreamClassification`, `SelectProbeTargets`, `Classify`: the upstream
-  classification probe (#8454). `Request.Probe` carries the probe function;
+  classification probe. `Request.Probe` carries the probe function;
   the git collector sets it for `github_org` selectors only, bound to the
   listing credential.
 
@@ -75,8 +75,8 @@ sample the scope gauge. Filesystem mode and bootstrap-index never observe.
 | Liveness | Every row stores `liveness_window_seconds` from `ESHU_REPO_SELECTION_LIVENESS_WINDOW` (default 48h, minimum 1h). A row counts while `evaluated_at + window >= now`. The window does not depend on the gap between cycles. |
 | Replay | An upsert with an `evaluated_at` that is not newer than the stored row changes nothing. |
 | Store errors | Never fail the cycle; logged and counted as `store_error`. |
-| Probe targets (#8454) | After an `evaluated` cycle of a `github_org` selector with a probe function, the observer probes the `Confirmed` `not_listed` rows: oldest `state_since` first, at most 25 per cycle, skipping rows classified within their liveness window (re-probe at most once per window). `gitlab_group` and `explicit` rows are never probed, and unconfirmed, listed, or slug-less rows are not targets. |
-| Probe verdicts (#8454) | By stored id (`GET /repositories/{id}`, `/repos/{slug}` fallback when the id is 0) with the listing credential: `transferred` (200, different owner), `renamed` (200, same owner, new name; the successor slug is stored, resolution at read time only), `still_present` (200, same name: the listing missed a present repository), `not_found_or_inaccessible` (404, never "deleted"). A 5xx, rate-limit, network, decode, or probe error keeps the prior verdict and writes nothing, counted as `kept_prior`. A failed verdict write logs WARN `git_repository_selection_store_failed` with `failure_class=classification_upsert` and leaves the outcome `evaluated`. |
+| Probe targets | After an `evaluated` cycle of a `github_org` selector with a probe function, the observer probes the `Confirmed` `not_listed` rows: oldest `state_since` first, at most 25 per cycle, skipping rows classified within their liveness window (re-probe at most once per window). `gitlab_group` and `explicit` rows are never probed, and unconfirmed, listed, or slug-less rows are not targets. |
+| Probe verdicts | By stored id (`GET /repositories/{id}`, `/repos/{slug}` fallback when the id is 0) with the listing credential: `transferred` (200, different owner), `renamed` (200, same owner, new name; the successor slug is stored, resolution at read time only), `still_present` (200, same name: the listing missed a present repository), `not_found_or_inaccessible` (404, never "deleted"). A 5xx, rate-limit, network, decode, or probe error keeps the prior verdict and writes nothing, counted as `kept_prior`. A failed verdict write logs WARN `git_repository_selection_store_failed` with `failure_class=classification_upsert` and leaves the outcome `evaluated`. |
 
 The selector id is `<config hash>@<principal>`. The principal names the
 credential that listed the repositories: `app:<app_id>:<installation_id>` for
@@ -113,7 +113,7 @@ under `outcome="guard_tripped"`. The scope gauge keeps its last `evaluated`
 sample. Because the selector's rows are no longer refreshed, they expire after
 the liveness window. Unless another selector still has live rows for them, the
 org's scopes then read selection `unknown`, which leaves their freshness
-verdict where it was before #7625. The expired-row sweep never deletes the
+verdict where it was before this change. The expired-row sweep never deletes the
 selector's `not_listed` rows, so the scopes it had already confirmed missing
 still do not count as newly unlisted once access returns, however long the
 guard tripped.
@@ -148,10 +148,10 @@ To confirm the cause, check the `not_listed_sample` slugs on GitHub:
   `evaluated` cycles of a `github_org` or `gitlab_group` selector; explicit
   selectors would overwrite the sample with a partial count.
 - Counter `eshu_dp_collector_repository_selection_probe_total`
-  `{collector_kind="git",outcome}` (#8454), outcomes `transferred`,
+  `{collector_kind="git",outcome}`, outcomes `transferred`,
   `renamed`, `still_present`, `not_found_or_inaccessible`, `kept_prior`.
 - Gauge `eshu_dp_collector_repository_selection_classifications`
-  `{collector_kind="git",classification}` (#8454), the probing selector's
+  `{collector_kind="git",classification}`, the probing selector's
   `Confirmed` `not_listed` scopes by verdict, `unclassified` when no probe
   has reported yet. Sampled only when the probe ran and its write succeeded.
 - Logs: INFO `git_repository_selection_evaluated` every cycle, carrying the
@@ -165,7 +165,7 @@ To confirm the cause, check the `not_listed_sample` slugs on GitHub:
   evaluation exceeds the window: its rows had expired and read `unknown`
   until this evaluation.
 - Counter `eshu_dp_collector_repository_selection_observations_deleted_total`
-  `{collector_kind="git"}` (#7774): expired rows the sweep deleted. The INFO
+  `{collector_kind="git"}`: expired rows the sweep deleted. The INFO
   line of the request that swept carries `expired_deleted_count`, zero on
   every other request; a failed sweep logs
   `git_repository_selection_store_failed` with `failure_class=expired_sweep`
@@ -181,8 +181,8 @@ failed discovery, or no observer wired) sweeps nothing. After that
 request's `evaluated`, `guard_tripped`, or `listing_truncated` outcome, `Observer` calls
 `Store.DeleteExpiredObservations(now, ExpiredObservationGrace)` once. That
 deletes rows of every selector whose `evaluated_at` plus their own liveness
-window plus `ExpiredObservationGrace` has passed (#7774). A `not_listed` row
-is deleted only for an abandoned selector (#7840): every cycle, whatever its
+window plus `ExpiredObservationGrace` has passed. A `not_listed` row
+is deleted only for an abandoned selector: every cycle, whatever its
 outcome, first advances its own selector's `repository_selectors` marker via
 `Store.UpsertSelectorCycle`, and the sweep reclaims a `not_listed` row only
 when its selector's marker is missing or older than the row's window plus
@@ -210,7 +210,7 @@ unlisted. What a selector does lose past its window plus the grace:
 
 The grace still matters for those: a selector that resumes inside it keeps
 its full history and logs `liveness_lapsed`. Explicit selectors write no
-`not_listed` rows, so the reclaim never applies to them. Since #7840 an
+`not_listed` rows, so the reclaim never applies to them. Since an
 abandoned selector's `not_listed` rows are reclaimed once its marker is
 older than window plus grace: the marker is what separates "still cycling
 but guard-tripped" (writes no rows, advances the marker) from "gone". A

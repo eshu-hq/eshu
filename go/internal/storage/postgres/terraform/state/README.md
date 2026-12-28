@@ -17,7 +17,7 @@ the row-scan/assembly logic that turns them into
 rows. It owns no schema, DDL, or write path: the underlying
 `ingestion_scopes`, `scope_generations`, and `fact_records` tables belong to
 the root package and the collectors that populate them. The parent
-`postgres` package (`status.go`, still in root until its own `#6693` status
+`postgres` package (`status.go`, still in root until its own status
 leaf) owns rendering this evidence into `statuspkg.RawSnapshot`.
 
 ## Exported surface

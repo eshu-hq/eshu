@@ -18,7 +18,7 @@ deployment/runtime context, reachability, and risk signals); if each cluster
 became its own subpackage while these DTOs stayed at the root, every cluster
 would need to import the root for the shapes it reads, and the root already
 imports (or will import) the clusters — an import cycle. This package
-resolves that in advance for the cluster split that follows issue #6061's PR1.
+resolves that in advance for the cluster split that follows's PR1.
 
 ## Ownership boundary
 
@@ -82,7 +82,7 @@ imports no reducer package, so the chain is leaf-to-leaf with no cycle.
 
 **This package must never import `internal/reducer`**, directly or
 transitively. Adding that import defeats the reason the package exists and
-re-blocks the cluster split issue #6061 exists to unblock.
+re-blocks the cluster split exists to unblock.
 
 ## Telemetry
 
@@ -102,7 +102,7 @@ exported field name now. Do not reintroduce an unexported root-side alias to
 make a diff look smaller — the whole point of the move is that this package's
 exported surface is reachable from `reducer` without a root import, and an
 unexported local alias provides no such reachability for anything outside
-`package reducer` (see the merge-bar discussion in issue #6061 for why a
+`package reducer` (see the merge-bar discussion in for why a
 compat file that only aliases unexported names was rejected).
 
 **`supplyChainImpactIndex` deliberately does not move here.** Do not "finish

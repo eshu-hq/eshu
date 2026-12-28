@@ -82,7 +82,7 @@ covers deterministic envelope construction, redaction, stable-key generation,
 and bounded list normalization without provider calls, graph writes, queue
 claims, or network I/O.
 
-Collector Observability Evidence: source-envelope helpers emit durable
+source-envelope helpers emit durable
 `secrets_iam_coverage_warning` facts when callers report hidden, partial,
 unsupported, rate-limited, or stale source coverage. Runtime adapters remain
 responsible for request spans, API-call counters, retry counters, scan duration,

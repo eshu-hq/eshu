@@ -35,7 +35,7 @@ See `doc.go` for the godoc-rendered package contract.
   size, context, and options.
 - Format constants cover PNG, JPEG, GIF, and WebP. WebP dimensions come from a
   bounded RIFF header parser (VP8, VP8L, VP8X), the same shape the tesseract
-  engine input uses, so no decoder dependency is needed (#9780).
+  engine input uses, so no decoder dependency is needed.
 - Warning constants cover unsupported format, unsupported codec, malformed
   media, resource limits, timeout, external references, sensitive value
   redaction, metadata redaction, and partial extraction.
@@ -62,7 +62,7 @@ metadata-only classification. `go test ./internal/collector -run
 'Image|DocumentationDefaultOff' -count=1` proves image formats remain outside
 documentation extraction by default.
 
-Collector Observability Evidence: this package emits no facts, metrics, spans,
+This package emits no facts, metrics, spans,
 logs, status rows, or graph writes. Future OCR wiring must add runtime
 collector signals for attempted image preflights, warning classes, elapsed
 time, bytes inspected, dimensions, frame counts, and resource-limit outcomes
@@ -90,5 +90,5 @@ enables them.
 
 ## Related docs
 
-- #1737
+-
 - `docs/public/reference/local-testing.md`

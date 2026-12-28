@@ -1,6 +1,6 @@
 # rust
 
-The Rust call resolver (issue #6061). Wired into `code/call/languages.go`
+The Rust call resolver. Wired into `code/call/languages.go`
 under the `"rust"` key. Not imported outside `code/call`.
 
 ## Ownership

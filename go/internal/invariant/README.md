@@ -43,7 +43,7 @@ None. Standard library only (`log/slog`, `sync/atomic`, `testing`, `fmt`).
 - Metrics: `eshu_dp_runtime_invariant_violations_total` (label `invariant`) —
   incremented by `telemetry.RecordInvariantViolation`, wired through
   `telemetry.InvariantReporter` via `SetViolationReporter` in each runtime
-  main. Issue #12388 names the series
+  main. names the series
   `eshu_runtime_invariant_violations_total`; it is registered under the frozen
   `eshu_dp_` prefix the telemetry contract and coverage gate require.
 - Spans: none.

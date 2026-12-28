@@ -6,7 +6,7 @@ Shared null/blank value shaping for the Postgres store families: `Blank`,
 
 ## Why this package exists
 
-The tenant grant store move under #6693 hoisted these four helpers into the
+The tenant grant store move hoisted these four helpers into the
 `db` contract leaf so the new `tenantstore` leaf and the families still in
 the root could share them without one family importing another. That broke
 `db`'s interfaces-only invariant, so they moved here: a cycle-free leaf with
@@ -23,7 +23,7 @@ the same stdlib-only, no-SQL-text, no-I/O shape as `array`.
   pointer, normalizing present values to UTC.
 - `DurationFromSeconds(value)` -- converts a non-negative seconds reading
   into a `time.Duration`, clamping a non-positive value to zero. Hoisted
-  byte-identically from root's `status.go` under #6693.
+  byte-identically from root's `status.go`.
 - `NullableTimeUTC(value)` -- maps `sql.NullTime` to a zero `time.Time` when
   invalid, UTC when present. Hoisted from root's `status_aws_cloud.go`.
 - `NullableTime(value)` -- binds a zero `time.Time` as SQL NULL and

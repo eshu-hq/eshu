@@ -1,13 +1,13 @@
 # OCR Secret Runs
 
 This page holds the rule that withholds a secret which runs past the label
-window (#9799), its limits, and its measured cost. The label and value rules it
+window, its limits, and its measured cost. The label and value rules it
 builds on are in [README.md](README.md#label-and-value-redaction). The decision
-is in (#9799), and the
-measurements are in (#9799).
+is in, and the
+measurements are in.
 The code is `secret_runs.go`.
 
-A secret that runs past the window (#9799). A PEM key body is 12 to 50 lines and
+A secret that runs past the window. A PEM key body is 12 to 50 lines and
 a token can wrap across lines. Tesseract returns one region per line, so the
 window of 2 left the rest in clear. `extendSecretRuns` in `secret_runs.go` runs
 after the window and row passes, in one pass over engine order, and only turns a
@@ -92,7 +92,7 @@ was drawn, so a misread cannot hide a leak.
 
 ## Proof and cost
 
-Performance Evidence (#9799): `BenchmarkBuildSectionsNoLabels`,
+Benchmark: `BenchmarkBuildSectionsNoLabels`,
 `BenchmarkBuildSectionsLabelHeavy`, `BenchmarkBuildSectionsKeyBody`, and
 `BenchmarkBuildSectionsTokenLinesNoLabel` on 500 regions, before (origin/main)
 and after test binaries run in turn at `-benchtime=2000x`, seven runs each,
@@ -104,12 +104,11 @@ short placeholder and not the line. The run scan reads each region a fixed
 number of times. `TestExtendSecretRunsIsLinear` pins 200,000 token lines,
 200,000 seed lines, and one 1 MiB token. The per-measure method, the docs-corpus
 false-positive table, and the real-tesseract numbers are in
-(#9799).
 
-No-Regression Evidence (#9799): `go test -race ./internal/collector/document/ocr/...
+`go test -race ./internal/collector/document/ocr/...
 -count=1` passes, and `bash scripts/prove-ocr-sandbox.sh --platform linux/arm64`
 passes with the new `key-body.png` fixture.
 
-No-Observability-Change (#9799): the run scan adds no metric, span, or log. A
+The run scan adds no metric, span, or log. A
 region it withholds is a redacted section, so `eshu_dp_ocr_redacted_regions_total`
 and the `ocr.redacted_region_count` span attribute count it with no change.

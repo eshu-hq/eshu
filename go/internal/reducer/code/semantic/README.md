@@ -6,7 +6,7 @@ Module, ImplBlock, Protocol, ProtocolImplementation, and the per-language
 Variable/Function subsets that qualify) and writes them through the graph
 backend.
 
-This package moved out of the flat `internal/reducer` root under issue #6061,
+This package moved out of the flat `internal/reducer` root under,
 and relocated from `internal/reducer/semanticentity` to
 `internal/reducer/code/semantic` (package `semantic`) under the same issue.
 It is a domain family: it owns one handler and the extraction pipeline behind
@@ -69,7 +69,7 @@ root repair queue is present (`defaults_domain_catalog.go:97-114`).
 `GraphProjectionPhaseRepairQueue` and `GraphProjectionPhaseRepair` are
 declared locally in `graph_ports.go` rather than reusing `gpphase`'s
 `PhaseRepairQueue`/`PhaseRepair` directly (the retired root aliases lived in
-the `compat_correlation.go` bucket until #6626 retired them): the concrete
+the `compat_correlation.go` bucket until retired them): the concrete
 repair queue this package's `RepairQueue` field is wired to at runtime is
 drained by `intents/phase/repair/runner.go` and held by the reducer root
 handlers (`workload_materialization_handler.go`,
@@ -119,7 +119,7 @@ materialization completed" structured log per execution, carrying
 `fact_count`, `repo_count`, `row_count`, `skip_retract`,
 `delta_projection`, `delta_file_count`,
 `rows_attempted_by_label` / `rows_matched_by_label` /
-`unmatched_uid_count` (#8359), and the
+`unmatched_uid_count`, and the
 `load_facts_duration_seconds` / `extract_duration_seconds` /
 `retract_decision_duration_seconds` / `graph_write_duration_seconds` /
 `phase_publish_duration_seconds` / `total_duration_seconds` per-stage
@@ -133,7 +133,7 @@ total, so a miss can be a race rather than a defect. The status summary
 says "admitted N semantic entity rows (M matched)", never "materialized":
 admitted rows are not materialized until their statements land.
 
-When `GenerationCheck` is wired (#8611), `Handle` fences superseded
+When `GenerationCheck` is wired, `Handle` fences superseded
 generations twice: after the retract decision but before any graph write,
 and again before the identity-divergence failure. Each fence exit emits
 one "semantic entity materialization skipped: generation superseded" Info
@@ -144,7 +144,7 @@ fail-closed — a pending generation (`GenerationNotYetActiveError`,
 retryable) is about to activate, not superseded, so it must retry rather
 than skip.
 
-When the writer's `WithGenerationCheck` fence is armed (#8628, production
+When the writer's `WithGenerationCheck` fence is armed (production
 wiring via `postgres.NewGenerationFreshnessCheck`), the writer probes the
 stamped write before every dispatched group — including the first and
 retract-only writes, on both dispatch paths — and aborts a superseded run
@@ -152,7 +152,7 @@ with a partial `EntityWriteResult` plus `ErrGenerationSuperseded`, which
 `Handle` maps to the `mid_write` superseded exit with the partial
 `CanonicalWrites` and no phase publish, poison, or retry. A single
 post-write probe after the completion log then feeds both branches:
-fresh+unmatched keeps the #8587 poison-pill failure, fresh+matched
+fresh+unmatched keeps the poison-pill failure, fresh+matched
 succeeds, stale exits `post_write` superseded, and a probe error fails
 closed. The closed `phase` label set is `pre_write`/`mid_write`/`post_write`.
 

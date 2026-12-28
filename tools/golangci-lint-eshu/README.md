@@ -1,8 +1,8 @@
 # golangci-lint-eshu
 
 A [Go plugin](https://golangci-lint.run/docs/plugins/go-plugins) for
-golangci-lint v2.13.0 carrying Eshu's project-specific analyzers
-(issue #12384). It is a companion to
+golangci-lint v2.13.0 carrying Eshu's project-specific analyzers.
+It is a companion to
 [tools/golangci-lint-filelength](../golangci-lint-filelength), kept
 separate so the 500-line-cap plugin's parity contract with
 `scripts/dev/precommit-go.sh filecap` stays untouched. One `.so`

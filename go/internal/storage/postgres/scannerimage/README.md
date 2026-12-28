@@ -1,6 +1,6 @@
 # `storage/postgres/scannerimage`
 
-Core Postgres store for ADR-0001 split claim-plane `scanner_image` running-image discovery and authority proof (`eshu-hq/eshu#13294`).
+Core Postgres store for ADR-0001 split claim-plane `scanner_image` running-image discovery and authority proof.
 
 ## Ownership & Trust Boundary (ADR-0001)
 
@@ -8,7 +8,7 @@ Core Postgres store for ADR-0001 split claim-plane `scanner_image` running-image
 - **`eshu-workflow` (`workflow.v1`) owns**: `collector_instances`, `workflow_runs`, `workflow_work_items`, and `workflow_claims`.
 - This package never queries or mutates `collector_instances`, `workflow_runs`, `workflow_work_items`, or `workflow_claims`.
 - **Trust & TOCTOU boundary**: `eshu-derived-planner` refreshes `ListCollectorInstances` on every reconcile tick, mirrors active state into core `scanner_authority_epochs` via `SyncInstanceAuthorityEpochs` (`sync_scanner_instance_authority_epoch_v1`, bumping epochs on enable/disable), and passes the tick's enabled producer set and scanner `registry_domains` JSONB into `validate_scanner_source_admission_v2`. Absent or inactive `scanner_authority_epochs` fail closed (returning zero rows, matching v1).
-- **Split-plane producer & worker authority (`#13319`, migration `555`)**: Producers stage running-image observations with `RunningImageSourceStore{SplitClaimPlane: true}` (`start_running_image_collection_v2`, `stage_running_image_page_v1`, `publish_running_image_generation_v2`), checking `scanner_authority_epochs` with zero `collector_instances` reads. Scanner workers resolve targets via `Store.LookupAuthorizedTarget` (`eshu_security.authorize_scanner_attempt_v2`) and record scan receipts via `Store.RecordScanResult` (`eshu_security.record_scanner_scan_result_v1`) with zero `collector_instances` or `workflow_*` SQL.
+- **Split-plane producer & worker authority (, migration `555`)**: Producers stage running-image observations with `RunningImageSourceStore{SplitClaimPlane: true}` (`start_running_image_collection_v2`, `stage_running_image_page_v1`, `publish_running_image_generation_v2`), checking `scanner_authority_epochs` with zero `collector_instances` reads. Scanner workers resolve targets via `Store.LookupAuthorizedTarget` (`eshu_security.authorize_scanner_attempt_v2`) and record scan receipts via `Store.RecordScanResult` (`eshu_security.record_scanner_scan_result_v1`) with zero `collector_instances` or `workflow_*` SQL.
 
 ## Two-Phase Crash-Safe Admission & Attempt Reconciliation
 

@@ -3,8 +3,8 @@
 ## Purpose
 
 Projects `runtime_declaration.version` facts (contract and emission from
-#8815) into the canonical graph as
-`Repository-[:DECLARES_RUNTIME]->RuntimeDeclaration` (#8816), so a question such
+) into the canonical graph as
+`Repository-[:DECLARES_RUNTIME]->RuntimeDeclaration`, so a question such
 as "which repositories declare Node below 20" reads typed graph data.
 
 ## Flow
@@ -37,7 +37,7 @@ the domain registration (`Definition`).
 
 **Does not own:** fact emission (`internal/collector/repo/runtime/declaration`),
 the Cypher (`internal/storage/cypher/edge/writer/runtime_declaration.go`), the
-schema (`internal/graph`), or the read surface (#8817).
+schema (`internal/graph`), or the read surface.
 
 ## Exported surface
 

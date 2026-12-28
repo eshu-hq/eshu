@@ -24,7 +24,7 @@ single-key `slog.Attr` constructors for the most frequently repeated log fields.
 
 `LogDroppedLeaseRenewalError` — the one INFO line every reducer partition-lease
 heartbeat logs for a renewal error it drops because it stopped while the
-renewal was in flight (#12606), so the message and fields stay identical.
+renewal was in flight, so the message and fields stay identical.
 
 ### Logging
 
@@ -41,7 +41,7 @@ incremental-refresh skip tracking. Not a metric; used only for status-surface
 reporting.
 
 `Instruments.RecordGenerationOutcome` counts minted versus skipped refreshes on
-`eshu_dp_ingestion_generation_outcomes_total` (#10020). It folds `collector_kind`
+`eshu_dp_ingestion_generation_outcomes_total`. It folds `collector_kind`
 (`scope.AllCollectorKinds` or `other`), `outcome` (`minted`, `skipped`), and
 `reason` (`none` or the closed `RefreshSkipReasons` set) onto closed sets and
 never takes a scope id.

@@ -3,7 +3,7 @@
 ## Purpose
 
 `totp` implements RFC 6238 Time-Based One-Time Passwords for Eshu's
-authenticator-app MFA factor (issue #4986). It is a small, dependency-free
+authenticator-app MFA factor. It is a small, dependency-free
 package: standard library only (`crypto/hmac`, `crypto/sha1`,
 `crypto/subtle`, `crypto/rand`), no database, HTTP, or storage concerns.
 
@@ -11,7 +11,7 @@ Before this package, Eshu's only MFA factor was recovery codes
 (`identity_mfa_recovery_codes`); there was no runtime TOTP verification.
 This package is the cryptographic primitive `go/internal/storage/postgres`
 (sealed-secret storage) and `eshu-api` (enrollment/login endpoints, moved out
-of this repo in #13261) build on.
+of this repo) build on.
 
 ## Exported surface
 
@@ -31,7 +31,7 @@ of this repo in #13261) build on.
   This package never renders a QR image; the console renders the QR
   client-side from this URI text.
 - `DefaultDigits` (6), `DefaultStep` (30s), `DefaultSkewSteps` (1) — the
-  approved production defaults (issue #4986 design).
+  approved production defaults (issue design).
 
 ## RFC conformance
 

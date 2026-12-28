@@ -1,7 +1,6 @@
 # internal/storage/postgres/rebuild/reset
 
 Clears the Postgres dedup state a graph rebuild-from-facts has to get past
-(#4594).
 
 ## Why this package exists
 
@@ -20,7 +19,7 @@ one independently tells the pipeline the work is already finished:
 | `shared_projection_intents` with `completed_at` set | Partition workers drain only `completed_at IS NULL`, and the upsert's `COALESCE` refuses to reopen a completed row. |
 | `graph_projection_phase_state` rows | They assert canonical nodes are committed. After a wipe that is false, and the edge Cypher is `MATCH`-only — so admitted work matches nothing, writes nothing, and still acks `succeeded`. |
 | Active `relationship_generations` | The phase wipe does not touch them, so the re-projection's resolved read keeps serving the prior wave's rows as current truth. |
-| `shared_projection_acceptance` rows (#7673) | They grant the repo_dependency lane projection authority for the refinalized generation, so it keeps writing edges for history instead of rebuilding. The re-projection's intent commits re-advance them. |
+| `shared_projection_acceptance` rows | They grant the repo_dependency lane projection authority for the refinalized generation, so it keeps writing edges for history instead of rebuilding. The re-projection's intent commits re-advance them. |
 
 The third is the dangerous one: it fails silently and reports success. The
 fourth gets a fence of its own (see `refinalize.go`): retirement commits only
@@ -39,11 +38,11 @@ refinalize is rebuilding, so ordinary indexing pays nothing for it.
 - `AffectedGenerationsQuery(filter) (string, []any)` — the read that materializes
   the `(scope_id, generation_id)` set one refinalize covers: an active scope
   through its active generation, and a failed scope with no active generation
-  through its newest failed generation (#7116). It also classifies every scope it
+  through its newest failed generation. It also classifies every scope it
   could not cover with a `skip_reason`. The caller runs it once, first, inside
   its transaction.
 - `Generations` — that set, held as index-aligned arrays, including whether
-  each generation is a delta (`IsDelta`, #7797). Build it with `Append` or
+  each generation is a delta (`IsDelta`). Build it with `Append` or
   `AppendSelected`; `Args` hands the pair arrays to a statement.
 - `RequestDeltaActiveReindex`, `Generations.DeltaActive`, and `RequestReindex` — classify the covered
   generations that are deltas (`reindex_requested` for a git default-branch
@@ -92,8 +91,8 @@ refinalize is rebuilding, so ordinary indexing pays nothing for it.
   order (rows before advisory lock to match `Ack -> Enqueue`), then runs a
   second row-lock pass to capture any row inserted in the gap, for the
   immediate live-lease recheck, projector re-enqueue, four dedup resets,
-  relationship retirement, pre-commit live-lease assertion, and commit
-  (#12919). Ordering by `work_item_id COLLATE "C"` prevents lock-order
+  relationship retirement, pre-commit live-lease assertion, and commit.
+  Ordering by `work_item_id COLLATE "C"` prevents lock-order
   inversions between concurrent recoveries. Because queue claims use `FOR
   UPDATE SKIP LOCKED`, workers skip the locked target rows and keep claiming
   unrelated scopes without blocking, while claim-fenced publication's `SELECT
@@ -106,7 +105,7 @@ refinalize is rebuilding, so ordinary indexing pays nothing for it.
   holds a live lease (`claimed`/`running` with `claim_until > now()`) on the
   refinalized pairs. A resolver that claimed before the refinalize would otherwise get its
   generation retired mid-flight, then re-activate it with stale rows while its
-  success ack dedupes the re-emitted intent (#6184 P1 review). The caller waits
+  success ack dedupes the re-emitted intent (P1 review). The caller waits
   out the drain first and aborts past its bound; the immediate recheck after
   lock acquisition rejects a claim that won after the last poll. Expired leases
   are reclaimable, not in-flight. A resolver still running after expiry cannot
@@ -123,7 +122,7 @@ refinalize is rebuilding, so ordinary indexing pays nothing for it.
   its edges entirely.
 - **The projector re-enqueue never lowers `attempt_count`.** Every projector
   worker shares one lease owner, so `work_item_id` and `attempt_count` are the
-  claim fence (#11185). The upsert keeps the count, sets
+  claim fence. The upsert keeps the count, sets
   `replay_attempt_baseline` to it, and resets both refund counters, which gives
   the row a new row's retry budget. It still displaces a worker that holds the
   row live; that worker's next Heartbeat, Fail or Ack is refused.
@@ -133,7 +132,7 @@ refinalize is rebuilding, so ordinary indexing pays nothing for it.
 - **All-scopes drops the clause.** It never passes an empty array:
   `scope_id = ANY('{}')` matches no rows, so a rebuild would report success and
   leave the graph empty.
-- **A delta re-projection requests its own repair (#7797).** A delta
+- **A delta re-projection requests its own repair.** A delta
   generation restores only its changed files onto a wiped graph. The refinalize
   upserts `repository_reindex_requests` for each delta-active git default-branch
   scope after the claim fence and the projector re-enqueue, in the same
@@ -161,8 +160,7 @@ Restoring projector→reducer causality does not buy every reducer→reducer
 ordering guarantee. The canonical-code quiescence gates now preserve the
 measured `CALLS`, `CORRELATES_DEPLOYABLE_UNIT`, `HANDLES_ROUTE`, and `RUNS_IN`
 lanes in a single pass, but workload-instance deployment materialization still
-has identity drift under clean and interrupted rebuilds. See
-(#6184).
+has identity drift under clean and interrupted rebuilds..
 
 ## Verification
 

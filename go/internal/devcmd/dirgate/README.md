@@ -3,8 +3,8 @@
 ## Purpose
 
 Keeps a Go package directory from growing past 40 non-test `.go` files, and
-keeps a file out of a directory whose sibling subpackage it belongs in
-([#6054](https://github.com/eshu-hq/eshu/issues/6054)). The cap is a ratchet
+keeps a file out of a directory whose sibling subpackage it belongs in.
+The cap is a ratchet
 derived from git on every run. There is no committed ledger, digest, or
 generated mirror to merge.
 

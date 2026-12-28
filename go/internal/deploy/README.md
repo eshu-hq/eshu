@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This package owns the `eshu-deploy` extraction census for issue #8871: the
+This package owns the `eshu-deploy` extraction census for: the
 inventory of deployment assets (Helm chart, Compose overlays, GitOps
 examples, deployment defaults, compatibility matrix) that moved to
 `eshu-hq/eshu-deploy`, and the contract tests that pin the frozen census
@@ -62,4 +62,4 @@ output.
 
 - `docs/internal/design/eshu-ecosystem-repository-migration.md`
 - `docs/public/deploy/kubernetes/runtime-parity-matrix.md`
-- [eshu-deploy `helm/eshu/README.md`](https://github.com/eshu-hq/eshu-deploy/blob/main/helm/eshu/README.md) (moved out of this repo under #8871)
+- [eshu-deploy `helm/eshu/README.md`](https://github.com/eshu-hq/eshu-deploy/blob/main/helm/eshu/README.md) (moved out of this repo)

@@ -1,6 +1,6 @@
 # Retirement and Tombstone Proof Matrix
 
-Issue #1800 (parent #1797). This is the single explicit retirement proof lane
+Issue (parent). This is the single explicit retirement proof lane
 that covers source-local truth (facts and per-generation reads) and
 reducer-owned truth (graph edges and read models) together. It documents how
 deleted, removed, tombstoned, and superseded evidence is kept out of
@@ -79,7 +79,7 @@ existing per-reader query-shape tests
 
 ## No-Regression Evidence
 
-No-Regression Evidence: this change is additive test + documentation coverage.
+This change is additive test + documentation coverage.
 It adds no Cypher, graph write, queue, worker, lease, batching, runtime stage,
 or schema DDL. The proofs exercise existing read and retract paths through the
 in-memory queue/fact harness and the existing reducer handlers. Verified with
@@ -89,7 +89,7 @@ and `cd go && go test ./internal/reducer -run TestProofRetirementReducer
 mutating the emulated active-generation filter, the tombstone filter, and the
 reducer retract guard and observing the matching test fail.
 
-No-Observability-Change: no new route, span, metric, or label. Retirement
+No new route, span, metric, or label. Retirement
 remains observable through the existing generation lifecycle signals — projector
 ack/supersede transitions, `scope_generations.status`, the
 `active_generation_id` pointer, generation-transition status rows, and the

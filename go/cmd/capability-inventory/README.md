@@ -123,7 +123,7 @@ go run ./cmd/capability-inventory -mode graph-read-probe
   check `docs` mode runs as its last step), skipping the capability-state and
   collector-state marker scans. It exists so a CI workflow or local run that
   only needs the ledger/live-issue guard does not have to repeat the full
-  docs-tree walk `docs` mode performs; see #4073. Both modes share the same
+  docs-tree walk `docs` mode performs. Both modes share the same
   `checkProductClaims` helper, so they can never diverge on what counts as a
   ledger finding.
 - `generate` writes deterministic JSON for both the catalog and the surface
@@ -131,7 +131,7 @@ go run ./cmd/capability-inventory -mode graph-read-probe
   artifact only changes when the matrix, overlay, registry, or a live surface
   changed.
 - `remote-validation` mode (`remote_validation_mode.go`) is the deployed-
-  evidence gate for `remote_validation` proof-IDs (#5407): it never builds
+  evidence gate for `remote_validation` proof-IDs: it never builds
   the full catalog, only `capabilitycatalog.LoadMatrix` plus
   `CheckRemoteValidationArtifacts`, the generated slug-to-row inventory, and
   the baseline's ratcheting FROZEN_MAX

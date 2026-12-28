@@ -3,7 +3,7 @@
 ## Purpose
 
 `preparse` decides, before the parse, whether a forced reconcile of a git
-repository would emit the same facts as the scope's active generation (#7978
+repository would emit the same facts as the scope's active generation (
 follow-up, ruling a9-143), and runs that decision for the git collector. When
 it would, the collector skips the snapshot and the store re-projects the active
 generation, which is what the ingestion store did after a full parse before
@@ -27,7 +27,7 @@ an empty stored identity).
   part (pure).
 - `Decide`, `Input`, `ActiveGeneration`, `Outcome`: the skip
   decision and its closed set of 15 outcomes (pure), including the opt-in
-  #8095 first-sweep stamp (`stamped_without_parse`).
+   first-sweep stamp (`stamped_without_parse`).
 - `ReasonIntervalElapsed`, `ReasonGraphDirty`: the two eligible reasons.
 - `FoldedEnvKeys`, `NonOutputEnvKeys`: the env key classification (`keys.go`).
 - `Run`, `Attempt`, `Recorder`, `Reprojector`: one forced reconcile end to
@@ -69,13 +69,13 @@ refresh-skip reasons), `pkg/log`, and OpenTelemetry metric and trace.
   selector that can force a reconcile has no `Preparse` source.
 - The SCIP terms fold each indexer binary's SHA-256 content digest, never its
   path, size, or modification time: a rebuilt image that changes no indexer
-  output keeps every stored identity (#8132). A changed digest (a new indexer
+  output keeps every stored identity. A changed digest (a new indexer
   version) or a missing binary changes the identity and forces a re-parse.
 - Any doubt parses: every outcome but `skipped`, `stamped_without_parse`,
   and `reprojection_pending` parses as before.
 - The valve: `MaxSkips` 0 never skips; N parses at least every N intervals. A
   stamp counts as a parse (the re-projection stamps `preparse_skips` 0).
-- The #8095 stamp is opt-in and fail-closed: it fires only with
+- The stamp is opt-in and fail-closed: it fires only with
   `ESHU_REPO_RECONCILE_STAMP_IDENTITY_WITHOUT_PARSE` on and a proven
   generation; until the store records the content-version and configuration
   proof on every parse, no generation is proven and the setting parses as
@@ -84,4 +84,4 @@ refresh-skip reasons), `pkg/log`, and OpenTelemetry metric and trace.
 ## Related docs
 
 - `docs/public/reference/reconciliation-sweep.md`
-- (#7978)
+-

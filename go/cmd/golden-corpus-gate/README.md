@@ -1,7 +1,7 @@
 # golden-corpus-gate
 
-The typed assertion step of the **B-7 golden end-to-end corpus gate**
-([#3800](https://github.com/eshu-hq/eshu/issues/3800)). It diffs a live pipeline
+The typed assertion step of the **B-7 golden end-to-end corpus gate**.
+It diffs a live pipeline
 run against the **B-12 golden snapshot**
 (`testdata/golden/e2e-20repo-snapshot.json`) and proves the four B-7 acceptance
 buckets.
@@ -10,22 +10,22 @@ buckets.
 
 | Phase  | Bucket    | Required findings | Advisory findings |
 |--------|-----------|-------------------|-------------------|
-| drains | B-7(a)    | one atomic Postgres snapshot proves `fact_work_items` residual ≤ bound, `shared_projection_intents` nonterminal ≤ bound (B-13 / #3859 gate, incl. `repo_dependency` subset detail), and zero `cross_scope_completion_events` | — |
+| drains | B-7(a) | one atomic Postgres snapshot proves `fact_work_items` residual ≤ bound, `shared_projection_intents` nonterminal ≤ bound (B-13 / gate, incl. `repo_dependency` subset detail), and zero `cross_scope_completion_events` | — |
 | graph  | B-7(b)    | required correlations exist (rc-1 deployable-unit, rc-3 DEPENDS_ON, ...); required edge/node **properties** present (e.g. `source_tool` on Tier-2 edges, `language` on `File` nodes) | per-label node / per-relationship edge counts vs snapshot tolerances |
 | query  | B-7(c)    | each HTTP/MCP response carries its required fields, minimum results, and declared deep values; Ask executes a credential-free deployed provider/tool loop | — |
-| demo-answers | #4776 | each of the five `specs/demo-first-answers.v1.yaml` questions, executed live with its **specific** pinned arguments (a playbook via its `surface.execute` target), returns a populated answer (required fields present, `minimum_results` met) | — |
-| timing | B-7(d)    | total pipeline wall time ≤ `budget-multiplier` × baseline; with `-phase-timings-file` (B-11 / #3804) each **gated** phase ≤ baseline band/slack in `e2e-baseline.json` | per-phase findings are advisory under `-phase-regression-advisory` (shared CI) |
-| delta-union | #7797 | for every scope with an active generation, the graph's file set matches the ACTIVE set (base-full overlaid with the active delta, read through independent SQL); scopes with no active generation skip with a reason | — |
-| delta-readers | #10022 | opt-in (not in `all`): the delta fixture scope's active generation matches `-delta-reader-stage` (full or delta), and each `graph.delta_reader_assertions` edge is present; at stage delta an `expected_failure` edge must stay absent and a surviving one fails as XPASS | the snapshot's `unexpressed_readers` are reported as passing advisory lines |
+| demo-answers | | each of the five `specs/demo-first-answers.v1.yaml` questions, executed live with its **specific** pinned arguments (a playbook via its `surface.execute` target), returns a populated answer (required fields present, `minimum_results` met) | — |
+| timing | B-7(d) | total pipeline wall time ≤ `budget-multiplier` × baseline; with `-phase-timings-file` (B-11 /) each **gated** phase ≤ baseline band/slack in `e2e-baseline.json` | per-phase findings are advisory under `-phase-regression-advisory` (shared CI) |
+| delta-union | | for every scope with an active generation, the graph's file set matches the ACTIVE set (base-full overlaid with the active delta, read through independent SQL); scopes with no active generation skip with a reason | — |
+| delta-readers | | opt-in (not in `all`): the delta fixture scope's active generation matches `-delta-reader-stage` (full or delta), and each `graph.delta_reader_assertions` edge is present; at stage delta an `expected_failure` edge must stay absent and a surviving one fails as XPASS | the snapshot's `unexpressed_readers` are reported as passing advisory lines |
 
-**Node/edge count tolerances are required (#3866):** the gate runs the full
+**Node/edge count tolerances are required:** the gate runs the full
 20-repo corpus with `-graph-required-only=false`, so every snapshot
 `node_counts`/`edge_counts` range is a blocking assertion. The ranges are
 calibrated to the **real deterministic corpus output** (not aspirational
-projections) — floors catch a major projection drop (e.g. the #4019 nested-file
+projections) — floors catch a major projection drop (e.g. the nested-file
 loss) and ceilings stay wide for parser growth. Families the corpus must not
 produce assert `max: 0`: the SecretsIAM graph projection is governance-gated OFF
-by `ESHU_REDUCER_SECRETS_IAM_GRAPH_PROJECTION_ENABLED` (ADR #1314), so any nonzero
+by `ESHU_REDUCER_SECRETS_IAM_GRAPH_PROJECTION_ENABLED` (ADR), so any nonzero
 SecretsIAM count would mean the gate enabled a governed feature — which it must
 not. The existence-style required correlations (corpus-size-independent) remain
 the backbone; the count tolerances lock cardinality on top of them.
@@ -56,7 +56,7 @@ golden-corpus-gate -phase=timing -budget-seconds=900 -elapsed-seconds=1100 -budg
 
 The required `graph/anchor_census` check runs in the graph phase on Neo4j:
 after the replay, no node with an id may be unreachable by the anchor. The required
-`graph/module_identity` check (#8168) runs beside it on Neo4j: the
+`graph/module_identity` check runs beside it on Neo4j: the
 issue's duplicate query (`MATCH (m:Module) WHERE m.import_key IS NOT NULL
 WITH m.name AS name, m.lang AS lang, count(m) AS n WHERE n > 1 RETURN name,
 lang, n`) must return zero rows, and no canonical Module (`uid IS NULL`) may
@@ -79,7 +79,7 @@ expectation.
 
 ## Property assertions (source-tool / language provenance)
 
-Edge types and node labels alone do not prove **provenance** (#3997): a
+Edge types and node labels alone do not prove **provenance**: a
 shared-verb edge like `DEPENDS_ON` is emitted by several tools, and a `File`
 carries a `language`. The snapshot can therefore assert *properties*, not just
 counts:
@@ -104,12 +104,12 @@ provenance regression can no longer pass silently.
 
 ## Self-loop assertions (per-language recursion truth)
 
-`required_self_loops` (issue #5349) pins the count of
+`required_self_loops` pins the count of
 `(n:Label {node_property: node_property_value})-[:Relationship]->(n)`
 self-loop edges — same source and target node — to a closed
 `[minimum_count, maximum_count]` range, not a floor. A floor-only assertion
 cannot tell "genuine recursion survives" apart from "a declaration was
-misclassified as a call to itself" (the [#5332](https://github.com/eshu-hq/eshu/issues/5332)
+misclassified as a call to itself" (the
 class of bug): both push the observed count up. `node_property`/
 `node_property_value` (e.g. `language`/`dart`) scope the match to one
 language sharing a node label such as `Function`, so one language's
@@ -118,7 +118,7 @@ self-loop count is never conflated with another's. See
 against `tests/fixtures/ecosystems/dart_comprehensive/calls.dart`'s
 arrow-form and block-form recursive self-calls.
 
-## Unresolved row-token check (#6782)
+## Unresolved row-token check
 
 `graph_row_tokens.go` reads every node and relationship with its property map
 and fails the gate, in both modes, when any property or list element holds an
@@ -188,8 +188,8 @@ scans an entire response.
 - `snapshot.go` — typed view + loader for the B-12 snapshot.
 - `evaluate.go` — pure assertion logic for every phase (unit-tested).
 - `drains.go` — Postgres drain queries + the drain poll loop.
-- `drains_readiness_classes.go` — the residual classifier and its two sets
-  (#7308): `readinessDeferred`, the label derived from the reducer queue's
+- `drains_readiness_classes.go` — the residual classifier and its two sets:
+  `readinessDeferred`, the label derived from the reducer queue's
   non-counting retry set, and `preMaintenanceToleratedFailureClasses`, the
   reasoned allow-list pre-maintenance quiescence tolerates. A non-counting class
   outside the allow-list is labeled readiness-deferred but reported as
@@ -203,24 +203,24 @@ scans an entire response.
 - `mcp.go` — live MCP tool query-shape checks over `POST /mcp/message`.
 - `demoanswers.go` — the demo-answers phase: load `specs/demo-first-answers.v1.yaml`
   via `go/internal/demospec`, execute each question live (its `surface` or, for a
-  playbook, its `surface.execute` target), and assert a populated answer (#4776).
+  playbook, its `surface.execute` target), and assert a populated answer.
 - `delta_union.go` — the delta-union phase: the ACTIVE side through the
   independent SQL (`FactStore.ReadDeltaUnionActive`), the GRAPH side through
   Bolt, compared by the pure `goldengate` core; a mismatch is a required
-  failure (#7797).
+  failure.
 - `delta_readers.go` — the opt-in delta-readers phase: the fixture scope's
   active generation from Postgres and its repository's entity edges through
-  Bolt, asserted by the pure `goldengate.EvaluateDeltaReaderAssertions`
-  (#10022). The orchestrator drives it from
+  Bolt, asserted by the pure `goldengate.EvaluateDeltaReaderAssertions`.
+  The orchestrator drives it from
   `scripts/lib/golden-corpus-delta-reader.sh`.
 - `report.go` — finding aggregation, severity, and rendering.
 - `anchor_census.go` — the `graph/anchor_census` check and the Bolt census
-  read behind it (#7212).
+  read behind it.
 - `module_identity.go` — the `graph/module_identity` check and the Bolt
-  reads behind it (#8168).
+  reads behind it.
 - `runner.go` / `main.go` — flag parsing and phase orchestration.
 
-## SQL relationship and CODEOWNERS query coverage (#5410)
+## SQL relationship and CODEOWNERS query coverage
 
 The orchestrator stages `sql_comprehensive` explicitly because the snapshot's
 `REFERENCES_TABLE` and `WRITES_TO` requirements are non-vacuous pipeline
@@ -236,11 +236,11 @@ ID with the production repository-identity helper and rejects drift. On the
 both HTTP and MCP and finished with 201 pass, 0 required failures, and 0
 advisory warnings.
 
-## Self-loop counting — performance & observability evidence (#5349)
+## Self-loop counting — performance & observability evidence
 
 `graph_bolt.go`'s `CountSelfLoopEdges` backs the `required_self_loops` B-12
 assertion. It counts genuine self-referential edges (e.g. the Dart
 `recursionFib`/`recursionFact` functions calling themselves) for a
 `(label {property: value})` scope, so a regression that inflates every
-declaration into a spurious self-loop (the #5332 class) or drops genuine
+declaration into a spurious self-loop (the class) or drops genuine
 recursion is caught by a closed `[min, max]` bound rather than a floor.

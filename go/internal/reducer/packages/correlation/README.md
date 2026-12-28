@@ -1,7 +1,7 @@
 # correlation
 
 The package correlation family: package-source (ownership), package-consumption,
-and package-publication correlation (issue #6061).
+and package-publication correlation.
 
 ## Ownership
 
@@ -21,7 +21,7 @@ read the durable facts; they never import this package.
 | `source.go` | Source-hint classification, repository-ID narrowing, outcome derivation |
 | `source_handler.go` | `PackageSourceHandler`, fact loading, refresh/retract edges, narrow loader interfaces |
 | `source_admission_decisions.go` | Ownership/consumption/publication admission writers |
-| `consumption.go` | Manifest-dependency extraction (central version pins such as a NuGet `PackageVersion` with `central_version_declaration` are excluded, #8824; the flag is ASCII-trimmed like the Postgres sidecar and readiness SQL, so all three readers agree), consumption keys, consumption builder |
+| `consumption.go` | Manifest-dependency extraction (central version pins such as a NuGet `PackageVersion` with `central_version_declaration` are excluded; the flag is ASCII-trimmed like the Postgres sidecar and readiness SQL, so all three readers agree), consumption keys, consumption builder |
 | `consumption_manifest_metadata.go` | Manifest metadata join and payload shaping |
 | `consumption_repo_edge.go` | Owner resolution, consumer-edge intents, repo-edge writer |
 | `consumption_rubygems.go` | RubyGems composite-version join |
@@ -37,10 +37,10 @@ read the durable facts; they never import this package.
 - Manifest evidence: `ExtractPackageManifestDependencies`,
   `PackageManifestDependency.ConsumptionKeys` (the one place a dependency row
   becomes registry keys; an sbt row joins only the Maven artifact it publishes,
-  #8961),
+  ),
   `PackageConsumptionKeys`, `PackageConsumptionNameCandidates` (the manifest
   read-filter name set: consumption forms plus, for Maven, the stored
-  `group:artifact` coordinate, #9286),
+  `group:artifact` coordinate),
   `ExtractPackageRegistryIdentities`, `PackageManifestDependency`,
   `PackageRegistryIdentity`, `PackageManifestDependencyFactFilter`.
 - Owner resolution: `ResolvePackageOwners`, `PackageOwnerResolution`,
@@ -58,7 +58,7 @@ read the durable facts; they never import this package.
 - Narrow loaders: `ActiveRepositoryFactLoader`,
   `ActivePackageManifestDependencyFactLoader` (delta-only; never retract on
   it), `ManifestDependencyRefusingLoader` (refusal-aware; the retracting
-  package-source and supply-chain impact paths, #10109),
+  package-source and supply-chain impact paths),
   `HasPackageSourceRepositoryFact`.
 
 ## Dependency rule

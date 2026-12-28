@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Cypher writer for live Kubernetes topology (#12231). `GraphWriter` MERGEs the
+Cypher writer for live Kubernetes topology. `GraphWriter` MERGEs the
 eight topology node labels, the eight intra-cluster edge types, and the
 five cross-domain bridge types that the
 `kubernetes_topology_materialization` reducer domain

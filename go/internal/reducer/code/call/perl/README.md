@@ -1,6 +1,6 @@
 # perl
 
-The Perl call resolver (issue #6061). Wired into `code/call/languages.go`
+The Perl call resolver. Wired into `code/call/languages.go`
 under the `"perl"` key. Not imported outside `code/call`.
 
 ## Ownership

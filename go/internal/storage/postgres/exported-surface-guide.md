@@ -52,7 +52,7 @@ the concrete adapters stay here.
 **Fact store**
 
 - `FactStore` / `NewFactStore` — `UpsertFacts`, `LoadFacts`, `ListFacts`,
-  `ListFactsByKind`, `ListFactsByKindAndPayloadValue`, `ListFactsByKindForScopeGenerations` (`factload.ScopeGenerationFactKindLoader`, #13036),
+  `ListFactsByKind`, `ListFactsByKindAndPayloadValue`, `ListFactsByKindForScopeGenerations` (`factload.ScopeGenerationFactKindLoader`),
   `LoadActiveCodeCallSymbolDefinitionFacts`, `LoadIncidentRoutingRawEvidence`,
   `ListActiveRepositoryFacts`, `ListActivePackageOwnershipFacts`,
   `ListActiveCICDWorkflowImageFacts`,
@@ -61,7 +61,7 @@ the concrete adapters stay here.
   `ListSBOMComponentAdvisoryTargets`
 - `FactStore.LoadSecretsIAMTrustChainEvidence` — expansion drives from
   migration 495's partial index over its consumed kinds, never a
-  per-generation keyset sweep (#12614). `Truncated` is true only if the last
+  per-generation keyset sweep. `Truncated` is true only if the last
   pass finds anchors never queried; else it expanded fully (`false`).
 - `ListActiveCICDWorkflowImageFacts` — owner-bounded active Git workflow-image
   evidence for CI run correlation. It joins canonical repository IDs through
@@ -82,7 +82,7 @@ the concrete adapters stay here.
   and direct list reads cap at 500 rows. `ValidAWSCloudRuntimeDriftAccountID`
   and `ValidAWSCloudRuntimeDriftRegion` export those two rules so the IaC
   handler rejects bad input with 400 before the store would fail it.
-  The decoded row preserves optional #124 read-model payload fields such as
+  The decoded row preserves optional read-model payload fields such as
   `management_status`, matched Terraform state/config handles, candidate
   service/environment labels, dependency paths, warning flags, missing
   evidence, and recommended action. Older facts without those fields still
@@ -118,8 +118,8 @@ the concrete adapters stay here.
 
 **Queue stores**
 
-- `ProjectorQueue` / `NewProjectorQueue` — `Claim`, `Ack`, `Heartbeat`, `Fail` (with `GoEvidenceFencer` pre-fencing active non-spared `go-reachability://` generations before nulling `active_generation_id`, #11357),
-- `RetirementFencer` / `NewRetirementFencer` / `WithGoEvidenceFencer` / `GoEvidenceFencer` — phase-1 repository retirement fence with pre-tx Go-evidence fencing and under-lock recheck (#7766, #10054, #11357)
+- `ProjectorQueue` / `NewProjectorQueue` — `Claim`, `Ack`, `Heartbeat`, `Fail` (with `GoEvidenceFencer` pre-fencing active non-spared `go-reachability://` generations before nulling `active_generation_id`),
+- `RetirementFencer` / `NewRetirementFencer` / `WithGoEvidenceFencer` / `GoEvidenceFencer` — phase-1 repository retirement fence with pre-tx Go-evidence fencing and under-lock recheck
   `Enqueue`; `ErrProjectorClaimRejected`
 - `ReducerQueue` / `NewReducerQueue` — `Claim`, `Ack`, `Fail`, `Enqueue`
   (batch); `ErrReducerClaimRejected`
@@ -134,7 +134,7 @@ the concrete adapters stay here.
   inventory source fact kinds (`aws_resource`, `gcp_cloud_resource`,
   `azure_cloud_resource`) for one scope generation, mapped into the shared
   `reducer.CloudInventoryRecord` shape for the `cloud_inventory_admission`
-  reducer domain (issues #1997, #1998)
+  reducer domain
 - `PostgresCloudIdentityPolicyEvidenceLoader` — bounded read of Azure identity
   observation facts for one scope generation, mapped into safe
   `reducer.CloudIdentityPolicyEvidenceRecord` rows. The loader keeps only
@@ -145,8 +145,7 @@ the concrete adapters stay here.
   `multi_cloud_runtime_drift` reducer domain, keyed on canonical
   `cloud_resource_uid` so AWS, GCP, and Azure share one drift path; resolves
   every layer through `cloudinventory` without inventing a second keyspace and
-  reuses the shared `tfstatebackend` config-owner resolution (issues #1997,
-  #1998)
+  reuses the shared `tfstatebackend` config-owner resolution
 
 **Content stores**
 
@@ -187,7 +186,7 @@ the concrete adapters stay here.
 
 **Phase state**
 
-- `GraphProjectionPhaseStateStore` / `NewGraphProjectionPhaseStateStore` / `NewTxGraphProjectionPhaseStateStore` — batched phase-state upsert; tx constructor always defers `waiting_wake` requeues until `AfterCommit`, and `NewGraphProjectionPhaseStateStore` auto-defers on `db.Transaction` (#12299)
+- `GraphProjectionPhaseStateStore` / `NewGraphProjectionPhaseStateStore` / `NewTxGraphProjectionPhaseStateStore` — batched phase-state upsert; tx constructor always defers `waiting_wake` requeues until `AfterCommit`, and `NewGraphProjectionPhaseStateStore` auto-defers on `db.Transaction`
 - `GraphProjectionPhaseRepairQueueStore` / `NewGraphProjectionPhaseRepairQueueStore`
   — repair queue for phase re-publish
 - `NewGraphProjectionReadinessLookup` / `NewGraphProjectionReadinessPrefetch`
@@ -216,9 +215,9 @@ the concrete adapters stay here.
   lease statement (the claim's `INSERT ... ON CONFLICT`, the release's
   `UPDATE`), and `COMMIT`, in one flush. The lease statement's snapshot starts
   after the lock is granted, so the claim's `partition_count` check sees a
-  lease the previous holder committed under another count and refuses (#12568),
-  and a claim holding the lock when a release asks for it commits first
-  (#12508). A claim already waiting on the lock went first in the release live
+  lease the previous holder committed under another count and refuses,
+  and a claim holding the lock when a release asks for it commits first.
+  A claim already waiting on the lock went first in the release live
   proof; PostgreSQL does not document the waiter grant order, so that is
   tested, not guaranteed. No client round trip falls inside the lock: a warm
   claim or release is one client write, holding the domain lock only while the
@@ -330,7 +329,7 @@ the concrete adapters stay here.
   running build's registry and logs `governance audit list kept a value this
   build does not know; this pod is likely on an older build than the writer`
   at WARN, once per field per call, with `field`, `rows`, and `values`
-  (distinct shape-checked tokens, sorted, comma-joined) (#6574). A nil
+  (distinct shape-checked tokens, sorted, comma-joined). A nil
   `Logger` means `slog.Default`; `WithLogger` sets one.
 - `auditstore.GovernanceAuditEventsSchemaSQL` — idempotent DDL for the private
   `governance_audit_events` sink
@@ -401,14 +400,14 @@ the concrete adapters stay here.
   `NewGenerationFreshnessCheck` reads the active pointer and the intent
   generation's lifecycle row in one statement; a pending generation, either
   before first activation or newer than the active one, returns the retryable
-  `GenerationNotYetActiveError` (#6686, #7916) instead
+  `GenerationNotYetActiveError` instead
   of reporting supersession. `NewPriorGenerationCheck` reports a generation
   strictly older than the intent's in activation order
   (`ingested_at`, `generation_id`); a newer generation never counts, so the
-  first-generation retract skip does not depend on queue timing (#8167). A
+  first-generation retract skip does not depend on queue timing. A
   missing intent row falls back to "any other generation exists".
 
-**Terraform drift adapters** (implement reducer drift ports for chunk #163)
+**Terraform drift adapters** (implement reducer drift ports for chunk)
 
 - `PostgresTerraformBackendQuery` (`tfstate_backend_canonical.go:68`) — answers
   `tfstatebackend.TerraformBackendQuery` from durable parser facts; recomputes
@@ -416,7 +415,6 @@ the concrete adapters stay here.
   version-agnostic join key) so the join stays aligned with the state-snapshot
   scope ID built by `scope.NewTerraformStateSnapshotScope`. Using
   `terraformstate.LocatorHash` here would silently reject every drift candidate
-  (issue #203).
 - `PostgresDriftEvidenceLoader` (`tfstate_drift_evidence.go:56`) — builds the
   per-address `tfconfigstate.AddressedRow` slice from four logical inputs:
   config facts, active state facts, prior-generation state facts (skipped when
@@ -425,7 +423,7 @@ the concrete adapters stay here.
   buckets are not decoded. `PriorConfigDepth` (default 10, set from
   `ESHU_DRIFT_PRIOR_CONFIG_DEPTH`) controls how many prior repo-snapshot
   generations the prior-config walk covers.
-  As of issue #169 the loader also walks `terraform_modules` parser facts
+  As of the loader also walks `terraform_modules` parser facts
   (`buildModulePrefixMap` in
   `tfstate_drift_evidence_module_prefix.go`) to learn which `.tf` files
   live under a `module {}` callee directory. Resources whose path matches a
@@ -465,7 +463,7 @@ the concrete adapters stay here.
     for the config scope and returns the union of all declared resource
     addresses. `mergeDriftRows` sets `PreviouslyDeclaredInConfig=true` on
     state-only addresses present in this set, activating `removed_from_config`
-    classification as of issue #168. Addresses outside the depth window keep
+    classification as of. Addresses outside the depth window keep
     `PreviouslyDeclaredInConfig=false` and surface as `added_in_state`. The
     walk is bounded by `listPriorConfigAddressesQuery`'s `LIMIT` so cost
     stays proportional to depth. It builds one prior-generation module-prefix

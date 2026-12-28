@@ -3,14 +3,14 @@
 ## Purpose
 
 `search` maintains the derived `infra_search_key` node property for the infra
-resource search (#7245). The search reads twelve free-text properties on 27
+resource search. The search reads twelve free-text properties on 27
 infra labels. Without an index, every request label-scans all of them. The key
 joins those twelve properties into one string that one Neo4j keyword FULLTEXT
 index (`infra_search_key_ft`, owned by `internal/graph`) serves through a
 wildcard query.
 
 This package is the write side only. The query handler does not read the key
-in this release (PR-1 is dark). The read cutover is #7245 PR-2.
+in this release (PR-1 is dark). The read cutover is PR-2.
 
 ## Contract
 
@@ -57,7 +57,7 @@ on Neo4j after graph DDL and before the schema marker.
 `CountUnkeyedSearchable` counts only those that also hold at least one of the
 twelve searched fields, and `IndexState` returns the state of
 `infra_search_key_ft` (`""` when it does not exist). The read cutover
-(`go/internal/query/infra/fulltext`, #7245 PR-2) probes `IndexState` and
+(`go/internal/query/infra/fulltext` PR-2) probes `IndexState` and
 `CountUnkeyedSearchable` at API and MCP start and every 5 minutes, and uses
 the index only while it is `ONLINE` and every count is zero. The narrower count
 exists because the posture and identity writers
@@ -93,4 +93,4 @@ no meter provider, so there is no metric.
   measurement in `search_key_scale_live_test.go` runs with
   `ESHU_INFRA_SEARCH_KEY_SCALE=1`).
 
-Evidence: (#7245).
+Evidence:.

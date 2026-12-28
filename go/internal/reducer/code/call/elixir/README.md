@@ -1,6 +1,6 @@
 # elixir
 
-The Elixir call resolver (issue #6061). Wired into `code/call/languages.go`
+The Elixir call resolver. Wired into `code/call/languages.go`
 under the `"elixir"` key. Not imported outside `code/call`.
 
 ## Ownership

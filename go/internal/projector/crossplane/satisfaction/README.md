@@ -7,8 +7,7 @@ generation and builds the reducer intent that asks the reducer to run its
 `crossplane_satisfied_by_materialization` join. The trigger fires on the
 earliest `content_entity` fact whose `entity_kind` (falling back to
 `entity_type`) is `K8sResource` or `CrossplaneXRD` — the only two entity
-types `crossplane.ExtractCrossplaneSatisfiedByEdgeRows` classifies (issue
-#5347). A Crossplane Claim candidate is never parser-labeled: it is an
+types `crossplane.ExtractCrossplaneSatisfiedByEdgeRows` classifies. A Crossplane Claim candidate is never parser-labeled: it is an
 ordinary `K8sResource` row, so the trigger reads the entity type directly
 rather than firing on any `content_entity` presence, which would enqueue a
 (cheap but unnecessary) intent for every repository with parsed code

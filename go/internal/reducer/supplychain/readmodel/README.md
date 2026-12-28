@@ -1,7 +1,7 @@
 # internal/reducer/supplychain/readmodel
 
-Reducer-side projector for the supply-chain current-state read models
-(#12257). It turns one scope generation's facts into rows for:
+Reducer-side projector for the supply-chain current-state read models.
+It turns one scope generation's facts into rows for:
 
 - `sbom_components_current`
 - `security_scanning_alerts_current`
@@ -61,7 +61,7 @@ quarantined facts once, deduplicated with its own list.
   closed: a payload with an undeclared key, such as a raw secret, fails
   decode and is quarantined, so it never reaches a row.
 - Scanning alert rows are keyed by the canonical `repository:r_<hex>` id the
-  read-model queries and scoped repository grants filter on (#12784). With
+  read-model queries and scoped repository grants filter on. With
   a resolver, a resolved alert or tombstone takes the canonical id, keeps
   the raw provider id on `provider_repository_id` (filled from the raw
   `repository_id` when the fact carries none), and passes the raw id as
@@ -81,13 +81,13 @@ quarantined facts once, deduplicated with its own list.
   complete verdict). A scanning-alert call carrying explicit
   `security_alert.scanning_coverage` verdicts still writes even with zero
   alerts, allowing literal zero-alert and mixed empty-surface generations to
-  persist coverage and sweep superseded rows when proven complete (#13065).
+  persist coverage and sweep superseded rows when proven complete.
   An SBOM call that lists a fully replaced document still writes, so the
   store can prune it.
 - Scanning alert projections fold each decoded alert's typed `collection_*`
   coverage stamp (`factschema/v0.1.0-rc.28`, `collector/v0.2.0-rc.5`) and any
   non-tombstoned explicit `security_alert.scanning_coverage` verdict
-  (`factschema/v0.1.0-rc.29`, #13065) into one verdict per `(alert_kind,
+  (`factschema/v0.1.0-rc.29`) into one verdict per `(alert_kind,
   provider)`. Any incomplete alert or explicit verdict, truncation, or
   incomplete reason yields `incomplete`; when alerts are present, complete
   requires an explicit `complete` stamp on every alert (unstamped-only groups
@@ -113,7 +113,7 @@ with outcomes `projected`, `stale_skipped`, `deleted`, `pruned`,
 `fence_rejection_reason`, and `duration_seconds`. `fence_rejection_reason`
 is `superseded_generation` (another generation was active; INFO),
 `stale_fence` (stored rows outranked some rows under the generation-aware
-fence, #12769; WARN), or `none` (INFO). The caller's active span gets
+fence; WARN), or `none` (INFO). The caller's active span gets
 `supply_chain.stale_skipped` and `supply_chain.fence_rejection_reason`.
 
 A scanning alert call run with a resolver also logs `repositories_resolved`,
@@ -126,7 +126,7 @@ either unresolved or ambiguous count is non-zero: those alerts stay under the
 raw provider id, which canonical repository filters do not match. A sweep
 additionally logs `scanning alert coverage sweep applied` with `swept_count`
 and `legacy_retained_count` (never-canonicalized rows the sweep kept).
-`PurgeRetiredScopeScanningAlerts` (#9071) logs `retired scope scanning alerts
+`PurgeRetiredScopeScanningAlerts` logs `retired scope scanning alerts
 purged` (or `retired scope scanning alerts skipped` when superseded by a newer
 non-retirement generation) with `scope_id`, `generation_id`, `deleted_alerts`,
 `deleted_coverage`, `superseded`, and `duration_seconds`.

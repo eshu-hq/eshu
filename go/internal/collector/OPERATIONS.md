@@ -108,7 +108,7 @@ and query stages own correlation, drift, and truth decisions.
   `index.scip` fall back to native parser output and log language, reason, and
   failure class.
 - Terraform-state ingestion currently uses explicit sources and Git-observed
-  backend facts. The #140 target design adds repo-local `.tfstate` candidates
+  backend facts. The target design adds repo-local `.tfstate` candidates
   as advisory metadata, but those candidates must not route raw state through
   Git content persistence or parse state as normal repository content.
 - Terraform-state claim processing records `eshu_dp_tfstate_claim_wait_seconds`
@@ -133,7 +133,7 @@ recorded there:
   `terraform_state`, `discovery`), `source_system` (e.g. `git`), `outcome`
   (bounded: `success`, `refused`, `unchanged`, `released`, `fail_retryable`,
   `fail_terminal`). `refused` means the claim completed but the committer stored
-  nothing (#10037).
+  nothing.
 - Recorded via `defer` at the top of `processClaimed` so every return path
   (success, refused, unchanged, released, retryable fail, terminal fail) emits a
   data point.
@@ -143,7 +143,7 @@ recorded there:
   rate(eshu_dp_workflow_claim_run_duration_seconds_count[5m]))` gives mean run
   duration per collector family. For a corpus run, `max_over_time` on the
   histogram p95 shows the worst single run.
-- **Joins #3678's per-stage metrics:** both use `collector_kind` as the shared
+- **Joins's per-stage metrics:** both use `collector_kind` as the shared
   label so `eshu_dp_workflow_claim_run_duration_seconds` (per-collector wall
   time) and `eshu_dp_bootstrap_pipeline_phase_seconds` (per-phase wall time)
   compose cleanly.
@@ -156,7 +156,7 @@ recorded there:
   rate(eshu_dp_workflow_claim_facts_emitted_total[5m])` gives facts/second
   per collector. A collector with high run duration and low fact count is
   spending time on IO, not emission.
-- Joins `eshu_dp_content_entity_emitted_total` (from #3678, labeled
+- Joins `eshu_dp_content_entity_emitted_total` (labeled
   `source_file_kind`) for a per-collector AND per-file-kind volume breakdown.
 
 Both metrics are surfaced on the existing metrics port (no new endpoint).

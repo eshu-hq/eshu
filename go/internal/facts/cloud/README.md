@@ -22,14 +22,14 @@ the kind and schema-version constants declared here.
   image-reference, security-group-rule, derived IAM permission, derived
   resource-policy permission, warning, service-attempt, and bounded
   finding-anchored CloudTrail activity summary (`aws_cloudtrail_activity_summary`,
-  `#12858`) evidence
+  ) evidence
 - `AzureFactKinds`/`AzureSchemaVersion` — resource, relationship, tag,
   identity, resource-change, DNS, image-reference, and collection-warning
   evidence
 - `CloudflareFactKinds`/`CloudflareSchemaVersion` — zone, DNS record, WAF
   ruleset, edge rule, Zero Trust tunnel, Access application, Logpush job, and
   collection-warning evidence (`cloudflare_resource_materialization`,
-  `dns_record_materialization`, and `cloud_inventory_admission` in `#12303`)
+  `dns_record_materialization`, and `cloud_inventory_admission` in )
 - `GCPFactKinds`/`GCPSchemaVersion` — Cloud Asset Inventory resource,
   collection-warning, relationship, tag, IAM policy observation, DNS
   record, and image-reference evidence
@@ -45,13 +45,13 @@ the kind and schema-version constants declared here.
   — single-kind derived posture families
 - `SSMHostFactKinds`/`SSMHostSchemaVersion` — the two SSM host inventory
   observation kinds (`aws_ssm_host_application`,
-  `aws_ssm_host_platform`, issues #9302 and #9556); contract-only until the
-  satellite emitter and reducer/read surfaces land in sibling #9295 leaves
+  `aws_ssm_host_platform`, issues); contract-only until the
+  satellite emitter and reducer/read surfaces land in sibling leaves
 - `SecurityFindingFactKinds`/`SecurityFindingSchemaVersion` — the
   provider-neutral `cloud_security_finding`, `cloud_resource_vulnerability_posture`,
   `cloud_trusted_advisor_check`, and `cloud_trusted_advisor_resource` contracts
   for normalized GuardDuty, Security Hub, Inspector, Config, Health, and Trusted
-  Advisor observations (`#12404`, `#12405`, `#12454`)
+  Advisor observations
 
 See `doc.go` for the full godoc contract and each file's fact-kind
 constants.
@@ -68,7 +68,7 @@ Today: every caller uses the `cloud.<Name>` spelling directly —
 `go/cmd/fact-kind-registry/main.go`, and all collector, reducer,
 projector, storage, query, and mcp callers. The transitional
 `facts.<Name>` compat surface (`compat_cloud.go`,
-`compat_cloud_posture.go`) was retired in #6950 once the last caller
+`compat_cloud_posture.go`) was retired once the last caller
 moved: the posture forwarders, the gcp stanza, the small-AWS entries
 (`AWSFactKinds` plus the DNSRecord, ImageReference,
 ResourcePolicyPermission, SecurityGroupRule, and TagObservation kinds),
@@ -94,7 +94,7 @@ and pure lookups only.
   row in the facts root once it is wired to reference this package.
 - **Satellite rollout order for new core-owned kinds**: Deploy
   **core -> producer grants -> collector** (for example when introducing
-  `aws_service_attempt` under `#12522`). `Manifest.validateFactFamilies`
+  `aws_service_attempt` under ). `Manifest.validateFactFamilies`
   rejects ungranted core-owned fact kinds fail-closed, so core must declare
   the kind and producer grants must admit it before the satellite collector
   publishes a manifest or emits the kind.

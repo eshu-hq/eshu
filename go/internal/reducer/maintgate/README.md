@@ -4,8 +4,8 @@
 
 Coordinates PostgreSQL safety admission across the reducer's heavy
 background backfill and scan loops so they cannot stampede the primary
-concurrently or write through an active index build or replica lag spike
-(#12922, epic #11935 Stage 5). The gated loops are listed in
+concurrently or write through an active index build or replica lag spike.
+The gated loops are listed in
 `go/cmd/reducer/background-maintenance.md`; queue-liveness loops stay
 ungated on purpose.
 

@@ -10,14 +10,14 @@ corpus-wide backward-evidence discovery, bounded per-repository batch
 writes, the per-partition fan-in that publishes readiness and the
 partition memo, the per-commit new-repository backfill, and the
 generation freshness guard the commit path consults. It was extracted
-from the postgres package root (issue #7794) so the engine logic ships
+from the postgres package root so the engine logic ships
 separately from commit-path orchestration.
 
 ## Ownership boundary
 
 The engine owns pure backfill logic, its SQL, and the `Store` seam. The
 root `IngestionStore` owns commit-path orchestration: building a `Store`
-with all seams supplied (`backfillStore`, including the #11104
+with all seams supplied (`backfillStore`, including the
 `WakePhaseWaitsAfterCommit` re-wake the fan-in calls after each readiness
 commit), the post-commit transaction,
 the skip orchestration, the reproject transaction, and the catalog cache.
@@ -27,7 +27,7 @@ The fan-in also honors an optional `PostCommitHook` on the phase store the
 seam builds. A store that holds side effects until its transaction commits
 (the root phase store holds its waiting-wake requeue counts) implements
 `AfterCommit(ctx)`. The fan-in calls it exactly once, after `Commit` succeeds
-and before the #11104 re-wake, and never for a skipped partition or a failed
+and before the re-wake, and never for a skipped partition or a failed
 commit, so a rolled-back publish counts nothing. A store without the hook is
 unaffected.
 
@@ -35,18 +35,18 @@ The `targeted` child owns partition-scoped maintenance and its reopen
 transaction. Three shipped whole-pass reopen listings and shared replay-floor
 fragments live in `reopen_sql.go`; root keeps constant aliases for existing
 consumers. The child derives bounded listings once from those strings. The
-#8294 completion wake in the parent package is the one other composer: it
+ completion wake in the parent package is the one other composer: it
 imports the exported `ScopeReplayFloorCTE` / `ScopeReplayFloorJoins`
 aliases so its candidate set carries this same single floor text.
 
 `reopen_fingerprint_sql.go` holds the `deployable_unit_correlation`
-changed-evidence gate (#8283): the input-row predicate and digest both the
+changed-evidence gate: the input-row predicate and digest both the
 fused read and the reopen listing render, the gated listing
 `ListDeployableUnitReopenCandidatesQuery` (the same floor fragments plus an
 `input_changed` column, the stage marker exactly once), its scanner, and the
 claim-fenced success write. resolved rows are immutable, so the sha256 of the
 sorted `resolved_id` set identifies their content. The listing takes no lock.
-The same file holds the #8316 graph-loss repair SQL: the fingerprint
+The same file holds the graph-loss repair SQL: the fingerprint
 invalidation for removed repositories (single `$1 = ANY(repo_ids)` and batch
 overlap forms) and the bounded admitted-anchors listing feeding the gap
 reconciliation, plus the anchors scanner.
@@ -71,15 +71,15 @@ reconciliation, plus the anchors scanner.
   `GenerationNeedsDuplicateCheck`, `RecordSkippedRefresh` — the duplicate
   decision and its skip accounting (`RecordSkippedRefresh` also increments
   `eshu_dp_ingestion_generation_outcomes_total{outcome="skipped"}` by
-  collector kind, #10020)
-- `RefuseDestructiveSuccessor` — the #7926 successor-emptiness backstop
+  collector kind)
+- `RefuseDestructiveSuccessor` — the successor-emptiness backstop
   predicate: refuses an empty or sharply shrunken successor over a
   content-bearing prior unless the generation carries trusted deletion.
-  The shrink arm compares like for like (#8750): the root passes the
+  The shrink arm compares like for like: the root passes the
   prior's collector rows (the reducer-prefixed rows a reducer writes back
   into a generation are excluded), never every row of the generation.
 - `DecideSuccessor`, `SuccessorGuardInput`, `SuccessorGuardDecision`,
-  `DecideDeltaFileUnion`, `DecideNonCarriedLoaderFailure` — the #8750/#12590
+  `DecideDeltaFileUnion`, `DecideNonCarriedLoaderFailure` — the/#12590
   decision for one commit. A full successor goes through
   `RefuseDestructiveSuccessor` against the prior's collector rows; when that
   refuses and `HasNonCarriedLoaderFailure` is set (a full AWS successor
@@ -101,11 +101,11 @@ reconciliation, plus the anchors scanner.
   base-missing refusal arms the reindex watermark. The `Rule` it returns is
   one of the closed `telemetry.SuccessorGuardRule*` values. Its
   `PriorCollector` and `PriorOrphan` come from the larger of the
-  duplicate-check candidate and the scope's active generation (#8750 F1),
+  duplicate-check candidate and the scope's active generation (F1),
   which the root picks before calling it, and re-picks on the commit
-  transaction when the scope changed after that sizing (#8750 window).
+  transaction when the scope changed after that sizing (window).
   Covered collectors (each with an explicit operator attestation surface,
-  #8267, #8329): `jira` (`allow_empty_successor` target key),
+  ): `jira` (`allow_empty_successor` target key),
   `pagerduty` (`allow_empty_successor` target key), `confluence`
   (`ESHU_CONFLUENCE_ALLOW_EMPTY_SUCCESSOR`), `aws` (`allow_empty_successor`
   scope key or `ESHU_AWS_ALLOW_EMPTY_SUCCESSOR`), `oci`
@@ -128,7 +128,7 @@ reconciliation, plus the anchors scanner.
 - `LatestGenerationCTE`, `List*Query`, `Active*Query` constants and the
   `DeferredRelationshipFamily*SQL` fragments — the shipped SQL the root
   differential proofs derive from, never hand-copy
-- Open-tombstone source filter (#10822): `ActiveScopeGenerationPartitionsQuery`,
+- Open-tombstone source filter: `ActiveScopeGenerationPartitionsQuery`,
   `ActiveRepositoryGenerationsQuery`, `ListDeferredScopedRelationshipFactRecordsQuery`,
   and `ListArgoCDGeneratorConfigFactRecords*` anti-join `repository_retirements`
   on `readmitted_at IS NULL`, so a retiring repository sources no new
@@ -140,16 +140,16 @@ reconciliation, plus the anchors scanner.
   `Store.LoadTerraformRemoteStateIndex`,
   `ErrTerraformRemoteStateLoaderRequired`,
   `RecordTerraformRemoteStateResolution` — the required remote-state port
-  (#12701) both passes call once per pass, and its shared signal
+   both passes call once per pass, and its shared signal
 - `TerraformRemoteStateRetraction`, `TerraformRemoteStateRetractionFor`,
   `Store.WithTerraformRemoteStateRetraction`,
   `EvidenceStore.RetractTerraformRemoteStateEvidence` — the same-generation
-  remote-state retraction (#12724): readers the index observed, keyed to the
+  remote-state retraction: readers the index observed, keyed to the
   generation it observed them in; the batch deletes the reader's stale rows
   and counts them as changed
 - `ScanFactEnvelope` — shared fact-envelope row scanner;
   `ScanFactEnvelopeWithPayloadSize` also returns the raw payload byte length
-  for loaders that report scanned bytes (#9567)
+  for loaders that report scanned bytes
 
 See `doc.go` for the full contract.
 
@@ -176,7 +176,7 @@ See `doc.go` for the full contract.
   (`relationship.backfill.catalog_load`, `params_build`, `partition_list`,
   `memo_gate`, `fact_load`, `discover`, `write_batches`, `fanin`), and one
   `relationship.backfill.reopen` span per reopen domain call from the root
-  package (#8082). Each ends with one log line:
+  package. Each ends with one log line:
   `deferred_backfill_block_completed`, or `deferred_backfill_block_failed`
   when it fails the pass, or `deferred_backfill_block_degraded` when it
   errored but the pass fell back (the memo gate). `ReopenBlockAttrs` supplies
@@ -185,14 +185,14 @@ See `doc.go` for the full contract.
   `block_telemetry.go`; the `Block*` constants are the closed set, and
   `docs/public/reference/telemetry/metrics-reducer-storage.md` lists the
   attributes.
-- Remote state (#12701): one `deferred_backfill_terraform_remote_state` log
+- Remote state: one `deferred_backfill_terraform_remote_state` log
   line per pass (`pass`, `reads`, `evidence`, and forward/reverse
   linked/ambiguous/unresolved counts), span attributes
   `terraform_remote_state_reads` and `terraform_remote_state_evidence`, and
   `eshu_dp_terraform_remote_state_resolution_total{direction,outcome}` from
   both passes. A rising `ambiguous` count means two repositories declare the
   same state key.
-- Remote-state retraction (#12724): one
+- Remote-state retraction: one
   `deferred_backfill_terraform_remote_state_retracted` log line per reader
   batch that deleted rows (`reader_repo_id`, `generation_id`, `deleted`,
   `kept`), one `deferred_backfill_terraform_remote_state_retract_skipped` line
@@ -205,10 +205,10 @@ See `doc.go` for the full contract.
   readers advance between the index load and their batch.
 - Metrics: served through the `Instruments` the root supplies on `Store`.
   `eshu_dp_deferred_backfill_block_duration_seconds{block}` records one
-  sample per block per whole pass (#8082); the partition-scoped pass passes
+  sample per block per whole pass; the partition-scoped pass passes
   nil instruments and records none
 
-## Catalog read projection (#8082)
+## Catalog read projection
 
 `LoadRepositoryCatalog` asks Postgres for one object per repository fact that
 holds only the keys `relationships.RepositoryCatalogPayloadKeys()` declares
@@ -219,7 +219,7 @@ statement text is rendered from the key list, so it cannot name a key
 (`observed_at DESC, fact_id DESC`) and the `observedAt` freshness map are
 unchanged.
 
-## Bounded backfill reads (#11460)
+## Bounded backfill reads
 
 The anchor-scoped and ArgoCD config loads page by the
 `(observed_at, fact_id)` keyset with a bounded LIMIT (5,000 rows). Each page
@@ -320,19 +320,19 @@ authoritative-empty so the wave applies to degraded passes too. The same
 holds when the memo gate never runs (a memo lookup error, zero active
 partitions, no catalog anchor): the engine returns nil there, and
 `RunDeferredRelationshipMaintenance` turns that nil into an empty non-nil
-set before the reopen (#11593), so no periodic pass can reopen the floor
+set before the reopen, so no periodic pass can reopen the floor
 unbounded. Only bootstrap-index's standalone `Reopen*` phases (nil skip-set,
 no periodic loop) keep the unconditional contract and never touch the owed
 set.
 
-Why the owed set exists (#11728): the #11593 breaker parked a whole pass and
+Why the owed set exists: the breaker parked a whole pass and
 left the rows `succeeded` for the next pass. The pass's fan-in had already
 published its memo rows, so the next pass found every parked partition a memo
 hit with no new evidence and skipped it: the replay was dropped. An owed row
 outlives the memo skip, and the pass that replays it deletes it in the same
 transaction as the reopen.
 
-Owed before the memo (#11728 F2): the fan-in commits memo rows before the
+Owed before the memo (F2): the fan-in commits memo rows before the
 reopen transaction starts, so a failure in between (the reopen transaction,
 a later fan-in partition, or a process death) used to leave a memo hit and no
 owed row, and the next pass skipped the replay. The whole pass now writes the
@@ -345,7 +345,7 @@ root targeted store set):
   proven unchanged). An error fails the pass before any memo row is written.
 - Site B: the last statement of each evidence batch transaction owes the
   partitions that batch inserted rows under. A memo-hit partition can gain
-  evidence from another partition's facts (#7636); if a later batch fails,
+  evidence from another partition's facts; if a later batch fails,
   site A never runs and the next pass sees zero inserted rows, so the owed
   row has to commit with the evidence.
 
@@ -365,7 +365,7 @@ line carries them for site B (partitions, time summed across batch workers).
 The partition-scoped (targeted) pass has the same window: it publishes memo
 rows in `targeted/write.go` (`PublishDeferredBackfillPartitions`) and only
 then reopens (`ReopenTargetedMaintenanceWorkItems`). It uses the same seam
-(#11728 family 1b). Site B runs in its evidence batches, and
+(family 1b). Site B runs in its evidence batches, and
 `writeTargetedMaintenanceEvidence` calls site A
 (`RecordReopenOwedBeforeFanIn`) for the contributing partitions outside the
 revised memo-hit set before the publish; a site A error stops the pass before
@@ -379,7 +379,7 @@ failed bootstrap reopen still replays on the bootstrap retry, because its
 standalone `Reopen*` phases pass a nil skip-set and reopen every candidate
 (`TestBootstrapRetryReplaysAfterFailedReopen`). The window between a failed
 bootstrap and the next periodic pass is accepted as bounded by that rerun: a
-failed bootstrap-index run is rerun until it exits 0 (#11728).
+failed bootstrap-index run is rerun until it exits 0.
 
 Operator signals and alerts:
 
@@ -398,7 +398,7 @@ Operator signals and alerts:
   `eshu_dp_maintenance_reopen_owed_oldest_age_seconds{domain}`, and
   `eshu_dp_maintenance_reopen_owed_replayed_total{domain}` (prior-pass debt),
   recorded after every committed pass; oldest age should drain back to zero.
-- Chronic deferral (#11594): one deferring pass is bounded, but repeated
+- Chronic deferral: one deferring pass is bounded, but repeated
   `parked > 0` signals a reopen drought from catalog churn or phase-two budget
   timeouts (`deferred_backfill_completed_degraded`). See
   [Hosted Ops Alert Pack](../../../../../docs/public/operate/hosted-operations-runbook.md#hosted-ops-alert-pack)
@@ -406,7 +406,7 @@ Operator signals and alerts:
 - `deferred_backfill_completed_degraded ... parked_config_repos=...
   affected_partitions=...` with stale memo `max(committed_at)`: fan-in withheld
   (phase-two budget or generation churn).
-- `deferred_backfill_completed_parked ... parked_partitions=N` (#11536): N
+- `deferred_backfill_completed_parked ... parked_partitions=N`: N
   partitions breached the fact-load budget (byte cap or 120s statement timeout,
   SQLSTATE 57014) and parked alone while siblings published normally. Parked
   partitions skip readiness and memo so the next pass reloads them; scope IDs
@@ -431,7 +431,7 @@ Operator signals and alerts:
   assertions belong to the root live seam tests.
 - The memo-hit skip set is revised from actually-inserted row counts, so a
   partition that receives new rows reopens even when the loader skipped it.
-- The whole-pass fan-in uses the same revised set (#8082). An unchanged
+- The whole-pass fan-in uses the same revised set. An unchanged
   partition whose readiness row exists is not republished: no lock, no
   transaction, no ArgoCD probe, and the counter
   `eshu_dp_deferred_backfill_fanin_skipped_total{reason="unchanged_since_memo"}`.
@@ -441,7 +441,7 @@ Operator signals and alerts:
   `generation_advanced_since_batch` as before; a failed read publishes all of
   them. Memo `committed_at` then records the publication that last changed a
   partition, still in activation order (see `targetedCatalogBaselineQuery`).
-- `ArgoCDManifestScopeIndexMaintainer` (#11942 Stage 2B): keeps
+- `ArgoCDManifestScopeIndexMaintainer`: keeps
   `BackfillArgoCDManifestScopeIndex` (`batch=32`, 60 s `SET LOCAL statement_timeout`)
   on the advisory-lock connection `database`, while running
   `verifyArgoCDManifestScopeIndexParityBounded` (`sample=4`, 15 s server
@@ -453,15 +453,15 @@ Operator signals and alerts:
   `LoadAnchorScopedRelationshipFactsBudgetPaged`,
   `StreamAnchorScopedRelationshipFactsByPartition`,
   `StreamAnchorScopedRelationshipFactsByPartitionPaged`) run the v3 keyed path
-  unconditionally without probing completion markers (#12533, #12922): both
+  unconditionally without probing completion markers: both
   Query A (unconditional markers via `um_*` partial index) and Query B (catalog
   anchors via `reference_tokens && $1::text[]` GIN index) run against
   `relationship_reference_candidate_keys` and resolve payloads by
-  `fact_records_pkey`. The partition-streaming path (#12941) k-way merges
+  `fact_records_pkey`. The partition-streaming path k-way merges
   partition-ordered sources to deliver each partition once with deduplicated
   facts, and enforces `budget.MaxBytes` per partition, never fleet-wide.
   Both it and the per-commit budget loader are single-pass
-  (#12951, #13037, `scoped_partition_keys.go`): the budget loader
+  (`scoped_partition_keys.go`): the budget loader
   (`loadKeyedFactsWholeLoadBudget`) charges `MaxBytes` across the whole load:
   `ListKeyedUnconditionalMarkerCandidateKeysQuery` and
   `ListKeyedCatalogAnchorCandidateKeysQuery` each run once per call, in their
@@ -477,24 +477,23 @@ Operator signals and alerts:
   count every scanned row, including buffered unmerged rows). Oversized anchors
   (> `MaxCatalogReferenceTokenBytes`) add a keyset-paged legacy LIKE ANY arm to
   the same load or merge. Key memory is O(total candidate keys); payload memory is
-  O(one chunk) plus the partition being merged. `WithExcludedPartitions` (#12960)
+  O(one chunk) plus the partition being merged. `WithExcludedPartitions`
   drops excluded partitions before v3 hydration and legacy budget checks.
   Each call logs `anchor_scoped_partition_keys.loaded` (stream) or `anchor_scoped_budget_keys.loaded` (budget loader) with key/chunk counts.
 - `PublishDeferredBackfillPartitions`, which the partition-scoped pass calls,
   still publishes every partition. The invariant is on
   `splitUnchangedDeferredPartitions` in `fanin_unchanged.go`. Evidence is in
-  (#8082).
 - Differentials derive from the shipped constants. A hand-frozen copy
   drifts and goes false-green.
 - `DecideSuccessor` does no I/O and never refuses on its lower bound alone:
   the bound subtracts every touched or live path as if it were an anchor
   file, so it can only under-estimate the union. A failed bound means
   "probe", and only `DecideDeltaFileUnion` over the exact count can refuse a
-  delta (#8750). The root owns the counts, the probe, the
+  delta. The root owns the counts, the probe, the
   `successor_guard` log stage, and
   `eshu_dp_ingestion_successor_guard_decisions_total`; this package owns
   only the verdict and the closed rule names.
 
 ## Related docs
 
-- `docs/public/architecture.md`, (#8750), `docs/internal/gates/cypher-performance.md`
+- `docs/public/architecture.md`, `docs/internal/gates/cypher-performance.md`

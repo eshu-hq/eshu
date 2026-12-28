@@ -6,8 +6,8 @@ is a navigation root, not a Go package — each child has its own rich
 
 Postgres stores facts, queue state, content, status, and recovery data.
 The Cypher subpackage defines backend-neutral graph write contracts behind
-the `Executor` seam. Neo4j and NornicDB compatibility must stay behind that
-seam and documented dialect adapters.
+the `Executor` seam. Neo4j is the canonical graph backend; dialect
+compatibility stays behind that seam and documented adapters.
 
 ## Layout
 
@@ -15,7 +15,6 @@ seam and documented dialect adapters.
 flowchart TB
   callers[projector / reducer / query] --> cypher[storage/cypher\n Statement, Plan, Executor seam]
   cypher --> neo4j_driver[neo4j-go-driver]
-  cypher --> nornicdb_driver[NornicDB driver]
   callers --> postgres[storage/postgres\n facts, queue, status, content, recovery, decisions]
   postgres --> pgx[pgx]
 ```

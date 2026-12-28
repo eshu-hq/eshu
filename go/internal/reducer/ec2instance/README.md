@@ -5,7 +5,7 @@
 Materializes EC2 instances as canonical `:CloudResource` graph nodes and
 augments them with identity properties. Two domains, one family:
 
-- `DomainEC2InstanceNodeMaterialization` (#1146 PR-A): projects
+- `DomainEC2InstanceNodeMaterialization` (PR-A): projects
   `ec2_instance_posture` facts into deterministic node rows keyed by the
   canonical `cloud_resource_uid`. The EC2 scanner deliberately emits no
   `aws_resource` inventory fact for instances, so this is the only path that
@@ -13,13 +13,13 @@ augments them with identity properties. Two domains, one family:
   legitimate no-op for an empty generation) it publishes the
   `cloud_resource_uid` / `canonical_nodes_committed` phase under the distinct
   `ec2_instance_node_materialization:<scope>` entity key.
-- `DomainEC2InstanceIdentityMaterialization` (#5448, #12878): gates on that exact
+- `DomainEC2InstanceIdentityMaterialization`: gates on that exact
   node phase, then SETs only the disjoint `ami_id`, `display_name`,
   `launch_template_id`, and `autoscaling_group_name` properties (retract-first
   per `scope_id`+`evidence_source`) onto the already-created node, skipping only
   when all four are unobserved.
 
-This package moved out of the flat `internal/reducer` root under issue #6061.
+This package moved out of the flat `internal/reducer` root under.
 
 ## Ownership boundary
 

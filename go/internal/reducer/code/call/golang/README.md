@@ -1,6 +1,6 @@
 # golang
 
-The Go call resolver (issue #6061). Package name `golang`, not `go` (a
+The Go call resolver. Package name `golang`, not `go` (a
 keyword) — the same precedent as `internal/parser/golang`. Wired into
 `code/call/languages.go` under the `"go"` key. Not imported outside
 `code/call`.

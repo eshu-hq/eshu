@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This package runs the dark `changed_since_link` domain of #7127 PR-3a. It keeps
+This package runs the dark `changed_since_link` domain PR-3a. It keeps
 the changed-since ledger (migration 136) current: every generation activation
 becomes a link, meaning the set of keys that changed since the scope's
 previously linked generation. The read path that serves `get_changed_since`
@@ -14,7 +14,7 @@ from the ledger lands in PR-3c. Until then nothing reads these tables.
 `ESHU_CHANGED_SINCE_LINK_ENABLED=true` (default `false`) and starts it as a
 side runner next to generation retention. With the switch off, the runner is
 nil and the domain issues no SQL. When `Runner.Gate` is wired (the shared
-maintgate in `cmd/reducer`, #12922), each cycle first acquires the gate
+maintgate in `cmd/reducer`), each cycle first acquires the gate
 under `loop="changed_since_link"`; a paused cycle journals and links
 nothing and waits the poll interval. A nil gate means ungated.
 
@@ -26,7 +26,7 @@ Each cycle does the following:
    `sweeper` row with an unknown prior for every active generation that has
    none. The pass is exclusive across replicas through a try-only advisory
    lock. A projector Ack holds the same key shared while it journals its own
-   activation (#7127 PR-3b), so a pass also skips while an Ack runs. A
+   activation (PR-3b), so a pass also skips while an Ack runs. A
    skipped pass journals nothing; the cycle still links what is journaled
    and the next cycle tries again. The chance that one try misses is the Ack
    duty cycle, and the pass starves only while Ack windows cover all time;
@@ -51,15 +51,15 @@ interval is `ESHU_CHANGED_SINCE_LINK_POLL_INTERVAL` (default 5s).
 
 | Outcome | Meaning | Cursor |
 | --- | --- | --- |
-| `linked` | A root or incremental link committed, or a rebase: the state's generation was pruned, so the state moved to the activating generation by the same diff and a `root` link was recorded, with one `prior_pruned` chain break counted (arbiter ruling arb-7127-3d, C2). | Advanced to the linked generation; attempt fields and the poison marker clear. |
+| `linked` | A root or incremental link committed, or a rebase: the state's generation was pruned, so the state moved to the activating generation by the same diff and a `root` link was recorded, with one `prior_pruned` chain break counted. | Advanced to the linked generation; attempt fields and the poison marker clear. |
 | `break` | A delta generation, a pruned generation, or a delta whose prior is unknown. The overlay link is not shipped, so every delta activation is a break (`delta_without_root`, `prior_mismatch`, `overlay_unproven`, `pruned_before_link`). | Advanced; the state is kept. |
-| non-counting miss | `cursor_locked`, `generation_locked` (retention holds the activating generation or the link's prior), `generation_lock_timeout` (a generation lock waited 250 ms and gave up, SQLSTATE 55P03; arbiter ruling arb-7127-3e-wait), `slot_busy`. The runner moves on to the next candidate. A journal pass that times out the same way rolls back, counts on the same retries counter with a WARN log carrying the SQLSTATE, and the cycle stops until the next poll. | Unchanged; nothing written. |
+| non-counting miss | `cursor_locked`, `generation_locked` (retention holds the activating generation or the link's prior), `generation_lock_timeout` (a generation lock waited 250 ms and gave up, SQLSTATE 55P03), `slot_busy`. The runner moves on to the next candidate. A journal pass that times out the same way rolls back, counts on the same retries counter with a WARN log carrying the SQLSTATE, and the cycle stops until the next poll. | Unchanged; nothing written. |
 | `failed` | A counting failure: `statement_timeout`, `connection_lost`, `sql_error`, `internal`. Recorded with backoff min(30 min, 30 s × 2^(n-1)). | Unchanged; `attempt_count` +1, `next_attempt_at` set. |
 | `canceled` | The reducer shut down while the link ran or while its failure was being recorded (the runner's own context ended). Logged at INFO, with the failure class when one was observed; no ERROR. A failure or poisoning already recorded on the cursor keeps its ERROR. The link's own transaction deadline or statement timeout is not this: it is `failed`. | Unchanged; nothing recorded; the next cycle retries. |
 | `poisoned` | The `ESHU_CHANGED_SINCE_LINK_MAX_ATTEMPTS`-th counting failure (default 5): a `link_poisoned` break. | Advanced past the activation; state kept; marker set until the next full link. |
 
 A poisoned link does not appear in `list_dead_letter_work_items` or the
-status surface; the cursor row is the durable record (#7127 ruling 8.10,
+status surface; the cursor row is the durable record (ruling 8.10,
 known gap).
 
 ## Telemetry
@@ -100,7 +100,7 @@ known gap).
   carries `break_reason=prior_pruned` and `rebased_from_generation_id`. Next to
   `duration_seconds` it carries `phase_ensure_cursor_seconds`,
   `phase_begin_seconds`, `phase_locks_seconds`, `phase_statement_seconds`,
-  `phase_advance_seconds` and `phase_commit_seconds` (#9275), which sum to at
+  `phase_advance_seconds` and `phase_commit_seconds`, which sum to at
   most `duration_seconds`: a slow link names its phase (a long commit is WAL
   flush latency, a long statement is the SQL or its buffers, a long begin or
   locks is the connection or a lock wait). They are log fields only; there is
@@ -147,5 +147,4 @@ At 3 AM, read the signals this way:
   `DefaultOrphanSafetyInterval` (`15m`) when a deleted scope's cursor was
   skipped by migration `400` while held by an in-flight writer or inserted
   under a pre-commit snapshot; only a value surviving beyond
-  `DefaultOrphanSafetyInterval` indicates a writer or reaper defect (arbiter
-  ruling arb-7127-3d, C4), not load.
+  `DefaultOrphanSafetyInterval` indicates a writer or reaper defect, not load.

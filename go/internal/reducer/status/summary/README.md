@@ -3,7 +3,7 @@
 ## Purpose
 
 This package is the reducer-owned periodic writer of the status summary read
-model (#7009). The status routes' active-work statement reads 45k-153k buffers
+model. The status routes' active-work statement reads 45k-153k buffers
 on a deep backlog. `Runner` runs it on a fixed cadence and stores the whole
 result as one row in `status_summary_snapshots`, so a reader can replace the
 statement with a single primary-key lookup. The table, row codec, upsert, read,
@@ -18,14 +18,14 @@ recent warnings per locator, from `storage/postgres/terraform/state`
 own `as_of`, its own guarded upsert and its own digest. It adds no flag: the
 writer, reader and stale flags cover every model.
 
-A third companion, `coordinator_snapshot` (#8828), is written last: the
+A third companion, `coordinator_snapshot`, is written last: the
 workflow coordinator section of the status snapshot (collector instances,
 run, work-item and completeness counts, claims, collector backpressure, recent
 failures, collector terminal failures). Its statement is the live
 `readCoordinatorSnapshot`, run by `storage/postgres.ReadCoordinatorSummaryEntries`
 with the database clock as the snapshot clock; the codec is
 `storage/postgres/workflow/snapshot`. Its pass duration grows with
-`workflow_work_items` (measured in (#8828)), which is the cost the status
+`workflow_work_items` (measured in), which is the cost the status
 reads and scrapes no longer pay. It runs last so that cost never delays the
 other two rows.
 

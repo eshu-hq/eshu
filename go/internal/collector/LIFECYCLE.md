@@ -5,7 +5,7 @@ This file carries the collector service's poll-and-dispatch lifecycle: the
 replay, and the generation/scope bookkeeping each run depends on. It is split
 out of the package README because the workflow narrative is too detailed for
 the README's exported-surface overview, the same reason `SCHEDULING.md` and
-`OPERATIONS.md` are separate (issue #5959).
+`OPERATIONS.md` are separate.
 
 `Service.Run` is the poll-and-dispatch loop. Sources that implement
 `ObservedSource` can start `SpanCollectorObserve` once they know the poll is a
@@ -15,13 +15,13 @@ commit. When no generation is ready, the service calls `AfterBatchDrained` if
 at least one generation was committed since the last drain, then waits
 `PollInterval` (1 second in `cmd/ingester`). Runtimes that must include empty
 source batches in a fleet barrier — or single-shard runtimes that may never
-commit and need the escape's one startup pass (#7665) — may set
+commit and need the escape's one startup pass — may set
 `AfterEmptyBatchDrained`; the default keeps idle polls from running drain
 hooks. The opt-in path fires on every idle
 poll until this process's FIRST generation commit, then never again -- a shard
 that owns no repositories never commits, so it keeps arriving at the fleet
 barrier for its whole lifetime rather than arriving once and starving every later
-epoch (#5852). `AfterBatchDrained` takes a `hasCommitted bool` -- true when this
+epoch. `AfterBatchDrained` takes a `hasCommitted bool` -- true when this
 drain follows a real commit since the last drain, OR when it is the
 never-committed empty-batch escape's own first-ever call in this process's
 lifetime (the `startupMaintenanceEscapeUsed` once-latch in
@@ -171,7 +171,7 @@ atomically; a cold cache does not write an incomplete entry to disk.
 `facts.Envelope` values through a buffered channel (`factStreamBuffer = 500`).
 Remote Git deltas are chained incrementally (`delta_incremental: true`): each
 hop diffs `activeCommit..newRef` so only files changed or deleted since the
-active generation are parsed or tombstoned, while stamping both the `#7319`
+active generation are parsed or tombstoned, while stamping both the
 fence commit (`delta_baseline_commit_sha`) and the newest activated full
 generation's commit (`delta_union_base_commit_sha`). Two bounds re-root the
 chain with a full snapshot: a metadata-only `git diff --name-only -z
@@ -224,11 +224,11 @@ generation and then observes the source batch drain. Idle polls do not trigger
 it unless `AfterEmptyBatchDrained` is set: either for a caller that needs
 configured empty source batches to participate in a cross-process barrier, or
 for a single-shard caller that may never commit and needs the escape's one
-startup pass (#7665). The empty path
+startup pass. The empty path
 is gated on never-having-committed, not edge-triggered per drain window: it
 repeats on every idle poll until this process commits its first generation, and
 is permanently disabled by that commit. A shard that never commits therefore
-never stops re-arriving at the barrier (#5852) -- but "arriving" is join-only
+never stops re-arriving at the barrier -- but "arriving" is join-only
 after the first call: `AfterBatchDrained`'s `hasCommitted` argument is true
 for exactly the FIRST empty-batch-escape call in this process's lifetime (the
 `startupMaintenanceEscapeUsed` once-latch), letting that one call open a

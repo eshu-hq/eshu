@@ -31,7 +31,7 @@ migration.
 - `Store.GetGoModuleRepository`, `GoModuleRepositoryRead`,
   `ErrGoModuleRepositoryNotFound`, `ErrGoModuleRepositoryNoActiveGeneration` —
   the single-repository read for the out-of-rotation operator path
-  (eshu-hq/eshu#10002) and the core post-Ack stale-evidence hook: the same row
+   and the core post-Ack stale-evidence hook: the same row
   the page read would return, with the page's total-candidates count for the
   fencer's slot count.
 
@@ -66,8 +66,8 @@ count the fence returns.
   `vulnerability.go_module_evidence` or `vulnerability.go_call_reachability` fact. The
   component scans once more and lands a trusted `no_go_modules` generation holding
   only a warning, so the repository drops out on its next visit. That retracts facts,
-  not stored findings, which keep their verdict until a reducer pass re-derives them
-  (eshu-hq/eshu#10077). The cost is one extra shallow clone per lost `go.mod`.
+  not stored findings, which keep their verdict until a reducer pass re-derives them.
+  The cost is one extra shallow clone per lost `go.mod`.
 - The evidence probe is the `ingestion_scopes` primary key plus a prefix of
   `fact_records_scope_generation_idx (scope_id, generation_id, fact_kind)`, and it
   adds about 2 ms to a page. Same run, warm, one 256-candidate page: 95.4 and 96.2 ms
@@ -79,10 +79,9 @@ count the fence returns.
 - Those rules are held by the live suite in `store_live_test.go` (6 live tests) and
   by mutations of `has_go_evidence`: each branch of the `OR`, each evidence kind,
   warnings counted as evidence, any-generation reads, and tombstones. Evidence:
-  (#10027).
 - `HasGoEvidence` is set on every returned row with evidence, so the planner can raise
   its invariant alarm for a non-canonical remote that holds evidence. A dead remote is
-  not this case: it is planned, and its claim fails (eshu-hq/eshu#10055).
+  not this case: it is planned, and its claim fails.
 - The page also returns the go-reachability scope's active generation and commit, and, only
   for a skewed row, `evidence_left_at`: the newest `superseded_at` among the repository's own
   generations at that commit. `reachability.StaleEvidence` applies the rule, and
@@ -90,21 +89,21 @@ count the fence returns.
 - A fence takes the scope row, checks that the supports table is ready (check 1, before the
   pointer detach), detaches the pointer, supersedes the generation, finds the holders on
   `supply_chain_impact_finding_supports_repository_idx` with one statement that also carries the
-  readiness predicate (#11197, one snapshot), and reopens each holder, in one
+  readiness predicate (one snapshot), and reopens each holder, in one
   transaction with a 2s `lock_timeout`. A table that is not ready at check 1 or in the holder
   statement's snapshot rolls the fence back, with nothing retracted, and the coordinator retries
   the page. A successor's ack in either order ends on the
   successor. A fence that loses the race changes nothing and counts nothing. Evidence:
-  (#10055). It reopens the holders in the `work_item_id COLLATE "C"` order of their
+  It reopens the holders in the `work_item_id COLLATE "C"` order of their
   `supply_chain_impact` items, the order the admin replay, the recovery drain, and
   poison recovery lock dead letters in, because a reopen also locks a holder's dead
-  letter (#11147). Scope-id order differs, since the item id maps `:` and `/` to `_`.
-  Since #10972 the fence's set-less reopen also widens a pending or retrying holder with a
+  letter. Scope-id order differs, since the item id maps `:` and `/` to `_`.
+  Since the fence's set-less reopen also widens a pending or retrying holder with a
   bounded stamp to a set-less one, so its next pass runs full: extra full passes, and the
-  holder re-derives its Go verdict (passes read Go evidence since eshu-hq/eshu#10095).
+  holder re-derives its Go verdict (passes read Go evidence since).
 - A repository scope that retires leaves its go-reachability scope active, because
   candidates are active repository scopes only. Core lifecycle owns that, not this
-  query (eshu-hq/eshu#10054).
+  query.
 - Detection reads `content_files`, not the `module_declaration` fact. For one
   256-candidate page over 1.84M facts, the fact probe took 1,511 ms and read 197k
   buffers; this probe took 68 ms and read 7.5k. Do not swap in the fact probe
@@ -117,7 +116,7 @@ count the fence returns.
      scan; a `go.mod` whose content has not landed waits one rotation.
 - Measured on Postgres 16 for one 256-candidate page, with 3,000 repositories,
   100,000 other scopes, 1.84M facts, and 820,000 content files: 66 ms cold, 55 ms warm.
-- Single-repository read cost (`singleRepositoryQuery`, eshu-hq/eshu#10032):
+- Single-repository read cost (`singleRepositoryQuery`):
 
 ## Related docs
 

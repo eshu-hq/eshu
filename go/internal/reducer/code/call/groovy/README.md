@@ -1,6 +1,6 @@
 # groovy
 
-The Groovy call resolver (issue #6061). Wired into `code/call/languages.go`
+The Groovy call resolver. Wired into `code/call/languages.go`
 under the `"groovy"` key. Not imported outside `code/call`.
 
 ## Ownership

@@ -29,7 +29,7 @@ cycle.
 - `DerivationEcosystems`, `StringSet`, `StringSetContains`,
   `SortedStringSetValues`, `DerivationLimit`.
 - `InstancePhaseOffset` for deterministic per-instance phase staggering inside
-  `[0, interval)` quantized to `reconcileInterval` (#12028).
+  `[0, interval)` quantized to `reconcileInterval`.
 - `DerivedTargetRotationOffset`, `DerivedTargetRotationOffsetWithPhase`,
   `DerivedTargetRotationOffsetForMode`,
   `DerivedTargetRotationOffsetForModeWithPhase`,
@@ -39,14 +39,14 @@ cycle.
   `DerivedTargetWindowStartUnix`, `DerivedTargetWindowStartUnixWithPhase`,
   `DerivedTargetSlotLimitForMode`, `DerivedTargetPlanKey`,
   `DerivedTargetPlanKeyWithPhase`, `DerivedTargetReadLimit`. The owned-package
-  reader selects hash slot `bucket mod P` (#9422); the installed-advisory
-  readers still page by `bucket * limit` until #9427.
+  reader selects hash slot `bucket mod P`; the installed-advisory
+  readers still page by `bucket * limit` until.
 - `ExactOwnedDependencyVersion`, `ExactOwnedDependencyVersionForEcosystem`,
   `NonVersionOwnedDependencyPrefix`, `FirstNonBlank`.
 - `ScanIntervalConfigKey`, `ParseScanInterval` (one configuration document),
   and `ParseScanIntervalValue` (the JSON value under that key). The
   coordinator validates and plans with them; the status reader in
-  `storage/postgres` sizes the collector terminal-failure window (#8803) from
+  `storage/postgres` sizes the collector terminal-failure window from
   `configuration->'scan_interval'` through `ParseScanIntervalValue`, so both
   read one configured value with the same rules.
 - `DerivedTargetSkipEvidence` and its skip-reason constants, plus
@@ -69,7 +69,7 @@ package.
 
 None. This package computes values consumed by the callers' reconcile passes;
 it emits no metrics, spans, or logs of its own. `OwnedTargetRotationFreshness`
-(#9775) derives the owned-package rotation period (slot count times interval)
+ derives the owned-package rotation period (slot count times interval)
 and compares it with the freshness bound; the coordinator publishes the result.
 
 ## Gotchas / invariants

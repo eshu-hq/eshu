@@ -1,7 +1,6 @@
 # pr-watch
 
-One committed watcher for the pull requests a session owns (#9095, part of
-#9092). It replaces the hand-rolled poll loops that missed review threads,
+One committed watcher for the pull requests a session owns. It replaces the hand-rolled poll loops that missed review threads,
 trusted a single zero-pending read, ran under the wrong account, or exited
 silently.
 
@@ -30,10 +29,9 @@ Events, flags, and account rules are in `doc.go`. In short:
 
 ## Conflict recipes
 
-The labels follow [conflict-recipes.md](../../../../.agents/skills/eshu-code-review/references/conflict-recipes.md)
-and [Row 4a](../../../../.agents/skills/eshu-code-review/SKILL.md#row-4a-mechanical-conflict)
-in `eshu-code-review`. The watcher only names files; it never counts choice
-lines.
+The labels follow the repository's conflict-resolution recipes (`4a` mechanical
+conflict vs. `count-choice-lines` vs. `rebase`). The watcher only names files;
+it never counts choice lines.
 
 - **`4a`.** Every conflicted file is a recipe file: `CHANGELOG.md`,
   `go/internal/collector/repo/git/testdata/content_version_pin.json` (and

@@ -10,7 +10,7 @@ configuration shape is a genuine cross-cutting contract, not scheduler
 state: root constructs and checks it, the `planner/component/extension` child
 consumes it, and two unrelated providers read it, so it needs a home none of them
 owns. This package landed as its own commit before the scheduler extraction
-(#6057) because it is that extraction's prerequisite, not an optional
+ because it is that extraction's prerequisite, not an optional
 follow-up: root already imports the child for its request type, so the
 child cannot import root back, and this type cannot move into the
 scheduler-owned child without forcing the two unrelated providers below to
@@ -46,12 +46,12 @@ through `ParseConfig`. None of these consumers owns the shared contract.
 - `Config.ComponentConfig` is the activation's config block as one opaque
   JSON object (`component_config`). Root's readback fills it only for a
   component whose coordinator plans host-derived scopes or routes freshness
-  triggers: every `vulnerability_intelligence` activation (#9311), every
-  `terraform_state` activation (#12217), every `aws` activation (its
-  `target_scopes`, #12470), and the Go reachability scanner (#10027). The
+  triggers: every `vulnerability_intelligence` activation, every
+  `terraform_state` activation, every `aws` activation (its
+  `target_scopes`), and the Go reachability scanner. The
   coordinator's kind-scoped hook decodes it; every other consumer ignores it.
 - `Config.ScanInterval` is the raw JSON value under the top-level
-  `scan_interval` key (#12470). Root's readback stamps it from the activation
+  `scan_interval` key. Root's readback stamps it from the activation
   file's top-level `scan_interval`, never from inside the config block. It is
   `json.RawMessage` so `ParseConfig` never fails on it: a wrong-typed value on
   an in-tree document must not flip `IsConfiguration` (and the

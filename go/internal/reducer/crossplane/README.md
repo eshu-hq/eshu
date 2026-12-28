@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Materializes the `crossplane_satisfied_by_materialization` reducer domain
-(issue #5347): Crossplane Claim -> XRD classification decisions projected
+Materializes the `crossplane_satisfied_by_materialization` reducer domain:
+Crossplane Claim -> XRD classification decisions projected
 into canonical `SATISFIED_BY` graph edges between a `K8sResource` node (the
 Claim) and the `CrossplaneXRD` node it resolved against. A Claim is never
 parser-labeled — it is a generic `K8sResource` content-entity row that this
@@ -13,8 +13,7 @@ spec.claimNames.kind)`.
 
 The join is cross-scope: a platform repo's XRDs are joined against Claims in
 app repos through `ListActiveCrossplaneXRDFacts`, mirroring
-`kubernetesCorrelationSourceFactLoader`'s cross-scope OCI source join (issue
-#388 PR3). Issue #5476 adds the cross-scope redrive path: when an app repo's
+`kubernetesCorrelationSourceFactLoader`'s cross-scope OCI source join. adds the cross-scope redrive path: when an app repo's
 Claim projects before its XRD repo, the handler resolves zero edges on that
 pass, and a later redrive sweep (`internal/storage/postgres`) re-enqueues the
 same intent once the XRD activates.
@@ -22,8 +21,7 @@ same intent once the XRD activates.
 The handler reads through `ListActiveCrossplaneSatisfiedByFacts` when the
 loader offers it (`postgres.FactStore` does): the intent scope's active
 claims and every scope's active XRDs on one read-only snapshot, each
-delta-active scope overlaid on its #7797 base full generation (#10003,
-#10005). The handler retracts every edge of the scope before it writes, so a
+delta-active scope overlaid on its base full generation. The handler retracts every edge of the scope before it writes, so a
 delta-only load deleted the edge of an unchanged claim beside a changed one,
 and of a claim whose XRD sits in a file the delta never touched. A loader
 without that read keeps the generation-keyed path (the intent generation's
@@ -52,7 +50,7 @@ projector-side intent trigger that enqueues this domain's intent
 |---|---|
 | `CrossplaneSatisfiedByMaterializationHandler` | the reducer intent handler |
 | `CrossplaneSatisfiedByEdgeWriter` | the graph write/retract port |
-| `CrossplaneRedriveTargetLedgerWriter` | the cross-scope redrive-ledger write port (issue #5476) |
+| `CrossplaneRedriveTargetLedgerWriter` | the cross-scope redrive-ledger write port |
 | `ExtractCrossplaneSatisfiedByEdgeRows` | pure in-memory hash-join row extraction, O(n) over candidates |
 | `CrossplaneSatisfiedByMaterializationDomainDefinition()` | `DomainDefinition` constructor for root's additive-domain registration |
 | `GraphQueryRunner` | locally-declared port (see Dependencies) |
@@ -77,7 +75,7 @@ reducer root, and none of the root's other family subpackages.
 reducer root: root's own `GraphQueryRunner`
 (`infrastructure_platform_lookup.go`) is shared by several families that have
 not moved out of root yet, so importing it would violate the "a family never
-imports the reducer root" rule (issue #6061). Go interfaces are satisfied
+imports the reducer root" rule. Go interfaces are satisfied
 structurally, so the same concrete graph-query implementation `cmd/reducer`
 wires into other families' readers also satisfies this local declaration
 with no logic duplicated.
@@ -107,7 +105,7 @@ read with a retryable error instead. See
   future move hoists it to a shared leaf package, replace the declaration
   with an import of that leaf, not with a root import.
 - **The redrive ledger is written only after the edge write is confirmed
-  present in the graph** (issue #5476 P1-b), never merely after
+  present in the graph** (issue P1-b), never merely after
   `WriteCrossplaneSatisfiedByEdges` returns nil: the writer's
   `MATCH-MATCH-MERGE` deliberately no-ops (nil error, no edge) when an
   endpoint node is absent, so a nil write error alone does not prove a row's
@@ -129,6 +127,6 @@ read with a retryable error instead. See
 
 - `go/internal/projector/crossplane/satisfaction/README.md` — the projector-side intent trigger this package's handler consumes
 - `go/internal/storage/cypher/crossplane_satisfied_by_edge_writer.go` — the concrete graph write this package's `CrossplaneSatisfiedByEdgeWriter` port wraps
-- `go/internal/storage/postgres/README.md` — the cross-scope redrive ledger and sweep (issue #5476)
+- `go/internal/storage/postgres/README.md` — the cross-scope redrive ledger and sweep
 - `docs/internal/observability/telemetry-coverage.md` — the coverage rows for this domain
 - `docs/public/languages/crossplane.md` — the language-support entry for Crossplane Claims

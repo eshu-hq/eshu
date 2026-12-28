@@ -1,6 +1,6 @@
 # internal/reducer/supplychain/graphmodel
 
-Reducer-side builder for the supply-chain graph (#12258). It turns one scope
+Reducer-side builder for the supply-chain graph. It turns one scope
 generation's facts and decisions into nodes and edges for Neo4j. The Cypher
 lives in `internal/storage/cypher/edge/writer/supplychain`.
 
@@ -17,7 +17,7 @@ lives in `internal/storage/cypher/edge/writer/supplychain`.
 Anchors are matched, never created. An edge whose anchor is absent is not
 written. `ContainerImage` in this table is the image digest anchor: the
 writer matches it on a single-platform `:ContainerImage` and on a multi-arch
-`:ContainerImageIndex` (#12260).
+`:ContainerImageIndex`.
 
 ## Where It Runs
 
@@ -43,7 +43,7 @@ makes no graph call.
   `ambiguous_skipped`. Fences compare with `Fence.Equal` (generation, token,
   and `ObservedAt` instant), never `==`: one instant in two time zones is one
   fence.
-- `Fence` is generation-aware (#12769). The fencing token is the work
+- `Fence` is generation-aware. The fencing token is the work
   item's lease token and restarts at 1 every generation, so it orders writes
   of one generation only: same `GenerationID` compares the token, then
   `ObservedAt`; different generations compare `ObservedAt`, then the token,
@@ -72,8 +72,8 @@ makes no graph call.
   names no package, writes no component edge, and counts as
   `unresolved_skipped`; the document stays retractable.
 - A SecurityAlert's `FLAGS_REPOSITORY` anchor and `repository_id` are the
-  canonical repository id `SecurityAlertInput.ResolveRepository` returns
-  (#12260). Its node id and `provider_repository_id` stay on the provider
+  canonical repository id `SecurityAlertInput.ResolveRepository` returns.
+  Its node id and `provider_repository_id` stay on the provider
   repository id, so a tombstone always deletes the node its live fact
   wrote. An unresolved repository writes no `FLAGS_REPOSITORY` edge and
   counts as `unresolved_skipped`; an ambiguous one counts as
@@ -94,7 +94,7 @@ makes no graph call.
   `unresolved_skipped`,
   `nodes_created`, `nodes_deleted`, `edges_created`, `edges_deleted`,
   `fence_rejected`, `failed`. `fence_rejected` is `WriteStats.FenceRejected`:
-  node updates and deletions a stored node's fence outranked (#12769).
+  node updates and deletions a stored node's fence outranked.
 - Span attributes `supply_chain.fence_rejected` and
   `supply_chain.fence_rejection_reason` (`stale_fence` or `none`) on the
   caller's active span.

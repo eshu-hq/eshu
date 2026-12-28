@@ -9,7 +9,7 @@ prompt-safety, and retention evidence into one reason-coded decision.
 
 ## Ownership boundary
 
-This package owns pure guard evaluation for #1849. It does not parse provider
+This package owns pure guard evaluation. It does not parse provider
 profiles, decide source allowlists, load credentials, construct prompts, enqueue
 jobs, persist audit rows, emit telemetry, or call hosted or local providers.
 
@@ -53,11 +53,11 @@ credential handles, and source identifiers must not become metric labels.
   evidence handles, not raw content.
 - Provider responses are checked separately with `EvaluateResponse`; a passed
   preflight does not make model output trustworthy.
-- This package is a contract package for #1756 and later provider work. It must
+- This package is a contract package and later provider work. It must
   stay free of storage, telemetry emitters, provider SDKs, and prompt builders.
 
 ## Related docs
 
-- #1755
-- #1758
+-
+-
 - `docs/public/reference/telemetry/index.md`

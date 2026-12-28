@@ -3,7 +3,7 @@
 This package fences fact commits made under a claim that the extracted
 claim plane (`eshu-workflow`) holds, instead of a claim row in core
 Postgres. It is the core consumption side of
-`ValidateAndPinClaimForCommit` (issue #9376, step 9 of the #8875 flip
+`ValidateAndPinClaimForCommit` (issue, step 9 of the flip
 ruling).
 
 ## Why it exists
@@ -45,5 +45,5 @@ are terminal. `deadline` and `pin_unavailable` are retryable.
 
 The ingestion store in the parent package owns the transaction, the lock
 order, and the telemetry. This package owns the protocol steps and the
-fence SQL. The design and the arbiter ruling are in
+fence SQL. The design record is in
 `docs/internal/design/9376-claim-plane-commit-fence.md`.

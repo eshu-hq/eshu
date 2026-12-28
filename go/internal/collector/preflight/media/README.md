@@ -63,7 +63,7 @@ and metadata-only classification. `go test ./internal/collector/repo/git -run
 'Media|DocumentationDefaultOff' -count=1` proves media formats remain outside
 documentation extraction by default.
 
-Collector Observability Evidence: this package emits no facts, metrics, spans,
+This package emits no facts, metrics, spans,
 logs, status rows, or graph writes. Future transcription wiring must add
 runtime collector signals for attempted media preflights, warning classes,
 elapsed time, bytes inspected, media duration, codec/container outcomes, and
@@ -91,5 +91,5 @@ slice enables them.
 
 ## Related docs
 
-- #1737
+-
 - `docs/public/reference/local-testing.md`

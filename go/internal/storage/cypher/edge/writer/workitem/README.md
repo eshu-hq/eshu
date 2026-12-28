@@ -1,6 +1,6 @@
 # internal/storage/cypher/edge/writer/workitem
 
-Neo4j writer for the work item graph (#12263). The builder lives in
+Neo4j writer for the work item graph. The builder lives in
 `internal/reducer/workitem/graphmodel`; this package turns its `Write` and
 `TrackingRow` values into batched `UNWIND` statements.
 
@@ -25,7 +25,7 @@ Neo4j writer for the work item graph (#12263). The builder lives in
    `WorkItemSourceMergeCypher`).
 7. `NodeDeleteCypher`: fenced `DETACH DELETE` of tombstones. Counted.
 
-`TRACKED_BY` is written under an optimistic per-node claim (#12263 F1):
+`TRACKED_BY` is written under an optimistic per-node claim (F1):
 
 1. `ClaimIncidentTracking` runs `TrackingClaimCypher`. It stamps the
    caller's claim token as `tracking_claim` on each `WorkItem` that carries
@@ -59,7 +59,7 @@ reused on retry, so a released or superseded token never matches again.
 
 ## Fencing
 
-Fences compare with the generation-aware predicate of #12769, the same text
+Fences compare with the generation-aware predicate, the same text
 the supply-chain writer uses. Edge statements require the stored node to
 carry the row's exact fence (`fenceIsWinner`), so an outranked write leaves
 edges alone.

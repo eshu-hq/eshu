@@ -79,7 +79,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   `.github/workflows/*.yml|yaml` file may trigger — never an arbitrary
   source file. A tombstoned Dockerfile with no `parsed_file_data` still
   triggers through the name/language fallback so the reducer's
-  retract-first pass can clear a stale `DERIVED_FROM` edge (#5460).
+  retract-first pass can clear a stale `DERIVED_FROM` edge.
 - `SourceSystem` is the shared two-tier `projectorintent.SourceSystem`
   (trimmed `SourceRef.SourceSystem`, else trimmed `CollectorKind`). The
   pre-extraction root helper (`containerImageIdentitySourceSystem`) had the

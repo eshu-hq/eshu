@@ -32,7 +32,7 @@ The reducer root reaches ninety-eight of them through unexported forwarders of
 their original lowercase names, in the decode_seam stanzas of `compat_decode.go`. Two more are reached
 only from reducer tests. Read the compat files for the authoritative list rather
 than relying on a count here — this package is being drained family by family and
-any number written down goes stale. `DecodeDocumentationLink` (#12263) is the
+any number written down goes stale. `DecodeDocumentationLink` is the
 exception that has no root forwarder: `reducer/documentation/graphmodel` calls
 it directly.
 
@@ -53,13 +53,13 @@ calls a decoder stays covered by `eshu_dp_reducer_executions_total` and
 `eshu_dp_reducer_run_duration_seconds`.
 
 Every row for these files in `docs/internal/observability/telemetry-coverage.md`
-carries the `No-Observability-Change:` marker naming those signals.
+explicitly names those covering signals.
 
 ## Gotchas / invariants
 
 **Filenames are a contract.** The payload-usage manifest gate resolves decode
 seams by the `factschema_decode*.go` basename and searches the reducer subtree
-recursively at any depth (`globFilesRecursive`, #6055 — which replaced a
+recursively at any depth (`globFilesRecursive` — which replaced a
 `filepath.Glob` call that never crossed a `/`). A file keeps its basename when it moves
 here. Rename one and its fact kinds silently drop out of the manifest — the gate
 reports "no decode seams found" only when it finds a matching file with no seams

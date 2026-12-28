@@ -1,4 +1,4 @@
-# In-flight flag narrowing (#10972 D4b)
+# In-flight flag narrowing (D4b)
 
 How a findings pass decides which in-flight passes of other scopes to flag.
 This is a section of [`HOLDER_FANOUT.md`](HOLDER_FANOUT.md), split out to keep
@@ -14,7 +14,7 @@ each flagged pass reruns once at its acknowledgement.
 
 Before D4b the arm flagged every such pass, whatever it had loaded. On the QA
 environment that was most of the reruns: a long holder pass was flagged within
-seconds of its claim on every run, and its rerun was flagged again (#10972,
+seconds of its claim on every run, and its rerun was flagged again (
 the re-run contract ruling, re-rank decision 3).
 
 ## The two reads
@@ -94,7 +94,7 @@ read: it fans out only its suppression ids, and set B then keeps every claim.
 
 The saving is bounded: it removes only the flags that land on a holder claimed
 after the source's load ended. The QA shim put that at about 60% of attributed
-flags (12 of 20, a small sample, from the 2026-11-24 QA shim on #10972). It
+flags (12 of 20, a small sample, from the 2026-11-24 QA shim). It
 shortens rerun chains; it does not end them for long reruns.
 
 ## Signals
@@ -137,8 +137,7 @@ off.
 ## Requeue budget (gate `supply-chain-requeue-budget`)
 
 The tests above pin events. The requeue budget pins the fixpoint
-(`storage/postgres/supply_chain_impact_quiescence_live_test.go`, arbiter
-re-run contract tests A, B and E):
+(`storage/postgres/supply_chain_impact_quiescence_live_test.go`):
 
 - `TestSupplyChainImpactQuiescesAfterOneChangeLive` (A-now): 30 holders of one
   CVE, 10 unrelated multi-CVE scopes, 6 of them with a genuine pass in flight
@@ -158,7 +157,7 @@ re-run contract tests A, B and E):
   ticks. The holder runs at most twice. The in-flight reopen merges each
   arrival's `fencing_token` into the stamp, so the bound needs the holder's
   disjoint rerun to compare the stamp without the token; with the token in the
-  compare the holder ran 4 full times (#11757). A scoped pass keeps the exact
+  compare the holder ran 4 full times. A scoped pass keeps the exact
   compare, so a same-origin change during it still reruns it
   (`TestScopedHolderRerunsAfterASameIdentitySourceChangeLive`).
 - `TestSupplyChainImpactRequeueBudgetCatchesTheStatusOnlyInFlightFlagLive` (E,
@@ -169,7 +168,7 @@ re-run contract tests A, B and E):
 
 ## Write amplification (today's contract)
 
-A pass upserts every finding row it derives, but since #10880 B3a the upsert
+A pass upserts every finding row it derives, but since B3a the upsert
 skips a row that did not change. After PR-C2 the supports table
 (`supply_chain_impact_finding_supports`) is the only store of a finding, and its
 `ON CONFLICT DO UPDATE` carries a write-on-change guard

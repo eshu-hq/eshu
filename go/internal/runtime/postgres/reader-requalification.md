@@ -15,7 +15,7 @@ lined-up system identifier, database, and standby role. An unverifiable
 member stays excluded exactly as before, and a foreign cluster can never be
 published. No borrow, checkpoint, identity, or replay statement changed.
 
-No-Regression Evidence: hermetic `go test ./internal/runtime/postgres/
+Hermetic `go test ./internal/runtime/postgres/
 -count=1` (plus `-race`) green on the final commit, including
 `TestFleetRequalifiesRestartedMember` (stale member with a verifiable
 re-read: the borrow succeeds, the pinning refreshes stale to fresh, exactly
@@ -33,7 +33,7 @@ Scope: requalification covers fenced borrows through runFleet. The
 stale-reader path (runStaleFleet) still excludes memberLocalTopology
 members permanently; that behavior is unchanged, not a regression.
 
-Observability Evidence: a successful refresh logs
+A successful refresh logs
 `event_name=postgres.reader.member_requalified` with `member_ordinal`,
 `member_id`, and the new incarnation. Requalification failures stay silent
 and keep the existing `member_attempts_total{outcome="error"}` and

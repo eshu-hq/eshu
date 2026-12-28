@@ -18,7 +18,7 @@ This package owns:
   expansion, any sibling repository targets in that same instance, and shard
   retirements).
 - Cross-instance planned-scope union (`AllPlannedScopeIDs`) across all
-  enabled sibling `security_alert` instances (`#9071`), setting
+  enabled sibling `security_alert` instances, setting
   `SkipRetirements: true` if any sibling configuration fails to parse so a
   broken sibling never causes false retirements.
 - Core-only retirement candidate lookup via `alert.ShardScopeReader`
@@ -43,7 +43,7 @@ or claim/lease/reap loops.
   registration in `eshu-derived-planner` defaults to off because
   `securityAlertCollector.enabled` defaults to `false` in `eshu-deploy` and
   operators must run an `eshu-workflow` release carrying the paired org-scope
-  skip guard (`eshu-workflow#64`) before enabling it.
+  skip guard before enabling it.
 - **Self-hosted posture**: "hosted provider" in `alert.PlanRequest` refers to
   hosted SCM providers (GitHub/GitLab). Multi-tenant Eshu hosted deployments
   remain blocked fail-closed by `cmd/derived-planner`'s startup env guard.

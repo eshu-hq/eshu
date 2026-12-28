@@ -3,13 +3,13 @@
 ## Purpose
 
 `scannercomponent` is the neutral leaf that owns the scanner vocabulary and
-the component-admission contract after the #8878 in-tree scanner removal.
+the component-admission contract after the in-tree scanner removal.
 The coordinator planner and the component admission callers both import this
 package; they never import each other. Execution (claim input, analyzers,
 runners, paging, seeding) is not in this tree. Execution sources were removed
-from eshu in #9741; the pinned images are built and attested by
+from eshu; the pinned images are built and attested by
 `eshu-hq/eshu-scanner-worker` (release run 41401606694, main `b18339cc43`).
-#8878 box 10 stays open until that re-pin is deployed and accepted. This
+ box 10 stays open until that re-pin is deployed and accepted. This
 package never executes an analyzer.
 
 ## Ownership boundary

@@ -1,6 +1,6 @@
 # internal/storage/postgres/vault/readmodel
 
-Writer for `vault_inventory_current` (migration 501, #12262): the structural
+Writer for `vault_inventory_current` (migration 501): the structural
 inventory of one Vault cluster scope.
 
 ## Entity kinds and keys
@@ -22,7 +22,7 @@ inventory of one Vault cluster scope.
   advisory lock on `(vault_inventory_current, scope)`, superseded-generation
   skip, batched fenced upserts, fenced tombstone deletes, then the snapshot
   prune when `Write.Snapshot` is set.
-- Fence: the #12769 generation-aware rule (see
+- Fence: the generation-aware rule (see
   [`fenced`](../../fenced/README.md)); each entry binds its own fact's
   generation.
 - Prune: only for a complete snapshot (no `secrets_iam_coverage_warning` in
@@ -58,7 +58,7 @@ fails on any forbidden fragment; `fencing_token` is the only allowlisted name.
   tombstone delete, and the snapshot prune use the primary key over 20000 rows
   in 40 scopes, and that each of the six secondary indexes can serve its filter
   shape. Those cases disable sequential scans, so they prove usability, not
-  planner preference; reader plan proofs land with the readers (#12264).
+  planner preference; reader plan proofs land with the readers.
 
 The store emits no telemetry. The reducer vault
 inventory projector records

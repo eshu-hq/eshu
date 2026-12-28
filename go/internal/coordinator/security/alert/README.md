@@ -7,11 +7,11 @@ targets. It validates target configuration and builds deterministic run,
 generation, and work-item identities without opening a provider connection.
 
 A repository target is one work item. An org target is one work item per shard
-of its partition (`internal/scope/org/shard`, #9019): the operator's
+of its partition (`internal/scope/org/shard`): the operator's
 `scope_id` when the target holds at most 100 distinct same-org repositories,
 otherwise `<scope_id>#shard-<bits>` scopes of at most 100 each.
 
-The planner also retires what it no longer plans (#9019, #9071). Whenever
+The planner also retires what it no longer plans. Whenever
 `ShardScopeReader` (`internal/storage/postgres/security/alerts/retirement` in
 production) is wired, it reads active `security_alert` scopes belonging to the
 collector instance (`payload->>'instance_id'`) or to a configured org target
@@ -41,7 +41,7 @@ methods use the shared `Service` type.
 ## Exported surface
 
 - `PlanRequest` carries the collector instance, observation time, plan key,
-  optional `AllPlannedScopeIDs` union across all enabled instances (#9071), and
+  optional `AllPlannedScopeIDs` union across all enabled instances, and
   `SkipRetirements` to keep healthy collections running while failing
   retirements closed when a sibling instance config fails to parse.
 - `PlannedScopeIDs` parses one raw security-alert config and returns its
@@ -69,7 +69,7 @@ The package does not import the parent coordinator package.
 
 Planning runs inline during the parent coordinator's reconcile pass and
 inherits its reconcile metrics, workflow rows, claim status, duplicate-skip
-logs, and `/api/v0/index-status` surface. Two logs are its own (#9019), with
+logs, and `/api/v0/index-status` surface. Two logs are its own, with
 counts only, never a scope id or repository name:
 
 - Info `security alert planner retiring unplanned org target scopes` with
@@ -103,11 +103,11 @@ error; the next pass retries.
 - Duplicate target scope IDs are rejected before any workflow row is returned.
 - A collection item keeps `acceptance_unit_id == scope_id` and its prior
   generation identity, so a target that does not shard plans exactly what it
-  planned before #9019.
+  planned before this change.
 - The shard set is a pure function of the configuration: replaying a
   reconciliation yields the same shard ids, retirement ids, and generation ids.
 - Retirement covers deleted targets, renamed targets, org-to-shard splits, and
-  merged-away shards (#9019, #9071). Passing `AllPlannedScopeIDs` across all
+  merged-away shards. Passing `AllPlannedScopeIDs` across all
   enabled instances protects a repository or org target that moved to another
   enabled instance from false retirement.
 - The plan key is validated but not normalized.

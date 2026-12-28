@@ -4,7 +4,7 @@
 
 Parent index of the reducer's periodic side-runner leaves. Each family
 that used to live flat in this package now lives in its own leaf with
-destuttered names (#7648); this directory holds the index only, no
+destuttered names; this directory holds the index only, no
 runner logic.
 
 ## Ownership boundary
@@ -21,17 +21,17 @@ every family's side-runner, not just this tree's).
 | leaf | family | runner entrypoint |
 |---|---|---|
 | `accepted/` | repo-dependency activation-gate decorators | `GateOnActive`, `GatePrefetchOnActive` |
-| `obligation/` | activation obligation consumer (#7584) | `Runner` |
-| `evidence/` | collector-readiness evidence summary resweep (#3466) | `Maintainer` |
+| `obligation/` | activation obligation consumer | `Runner` |
+| `evidence/` | collector-readiness evidence summary resweep | `Maintainer` |
 | `liveness/` | generation liveness recovery | `Runner` |
 | `retention/` | generation retention pruning | `Runner` |
 | `orphan/` | graph orphan sweep | `Runner` |
-| `infra/` | infra read model reconcile (#6793) | `Runner` |
-| `cloudowner/` | CloudResource origin-inputs materializer (#12444) | `OriginBackfillRunner` |
-| `poison/` | poison dead-letter liveness (#4740) | `Runner` |
-| `producer/` | producer activation consumer (#7635) | `Runner` |
-| `census/` | Neo4j id-anchor census gauges (#7212) | `Runner` |
-| `config/artifacts/` | config-artifact read model walker skeleton (#7126); not wired until PR3b-2 | `Assign` |
+| `infra/` | infra read model reconcile | `Runner` |
+| `cloudowner/` | CloudResource origin-inputs materializer | `OriginBackfillRunner` |
+| `poison/` | poison dead-letter liveness | `Runner` |
+| `producer/` | producer activation consumer | `Runner` |
+| `census/` | Neo4j id-anchor census gauges | `Runner` |
+| `config/artifacts/` | config-artifact read model walker skeleton; not wired until PR3b-2 | `Assign` |
 | `testutil/` | shared metric-reading test helpers | `CounterValue`, `GaugeValue`, `HasAttrs` |
 
 See each leaf's `doc.go` for its godoc-rendered contract.

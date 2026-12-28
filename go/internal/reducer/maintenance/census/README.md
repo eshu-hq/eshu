@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Samples the Neo4j id-anchor census (#7212) on an interval: the number of
+Samples the Neo4j id-anchor census on an interval: the number of
 graph nodes with an `id` that the labeled entity-context anchor cannot
 reach. Zero is the invariant. The census is one read-only `AllNodesScan`
 through the reducer's graph read port.
@@ -51,11 +51,11 @@ Never `internal/reducer`.
   and `$ESHU_DEPLOY_CHECKOUT/observability/id-anchor-census-prometheus-rule.yaml`.
   `alert_rule_test.go` fails when the two files disagree, when an alert reads a
   metric this runner does not register, or when a runbook is missing. Since
-  #7212 PR-B a nonzero unreachable count means ids that entity context answers
+   PR-B a nonzero unreachable count means ids that entity context answers
   404 on Neo4j.
 
 ## Related docs
 
 - `docs/public/reference/telemetry/graph-read-safety.md`
 - `go/cmd/reducer/background-maintenance.md`
-- (#7212)
+-

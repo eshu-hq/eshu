@@ -3,7 +3,7 @@
 ## Purpose
 
 `mock-saml-idp` is a minimal, self-contained SAML 2.0 identity provider. It
-exists only to give the local and CI browser-auth E2E suites (issue #11889) a
+exists only to give the local and CI browser-auth E2E suites a
 deterministic, credential-free SAML counterparty for the SP-initiated SSO
 login flow, so those suites can prove Eshu's `samlauth`/`query` SAML path
 end-to-end without a live third-party IdP.
@@ -83,7 +83,7 @@ call `Printf` unconditionally.)
 ## Performance & observability evidence
 
 This binary is a **test-only** mock SAML IdP: it is built solely for the
-#11889 auth E2E stack and is deliberately kept out of the released
+ auth E2E stack and is deliberately kept out of the released
 production image. It carries no product-runtime performance or
 observability contract.
 

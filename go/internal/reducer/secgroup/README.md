@@ -5,8 +5,8 @@
 Projects `aws_security_group_rule` facts into the Option D network-reachability
 graph: CidrBlock/PrefixList endpoint nodes, port-precise `:SecurityGroupRule`
 nodes, the `SecurityGroup -[:ALLOWS_INGRESS|ALLOWS_EGRESS]-> rule` edges, and
-the `rule -[:TO]-> endpoint` edges. This is issue #1135. This package moved out
-of the flat `internal/reducer` root under issue #6061.
+the `rule -[:TO]-> endpoint` edges. This is. This package moved out
+of the flat `internal/reducer` root under.
 
 ## Ownership boundary
 
@@ -90,7 +90,7 @@ completion log carries per-stage `load` / `extract` / `retract` /
   for same-VPC Gateway VPC endpoints permitted by wildcard CIDR (`0.0.0.0/0` /
   `::/0`) or managed prefix-list (`prefix_list`) egress rules, since VPC
   route-table associations are not evaluated.
-- The projected-source ledger (issue #4858, #4881) records the UNION of the
+- The projected-source ledger records the UNION of the
   SG->rule edge source uids (keyed `sg_uid`) and the rule->endpoint edge
   source uids (keyed `rule_uid`) BEFORE the edge writes, so a crash mid-write
   never orphans a graph edge the ledger cannot anchor a later retract on.

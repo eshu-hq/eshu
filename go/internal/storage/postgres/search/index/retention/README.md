@@ -4,19 +4,19 @@
 
 Deletes a superseded generation's `eshu_search_index_terms` and
 `eshu_search_index_documents` rows in small committed batches before
-generation retention prunes the generation (#7427 PR1). The retention prune
+generation retention prunes the generation. The retention prune
 then deletes the `scope_generations` row with the search index already empty,
 so the foreign-key cascade it runs under the scope row lock has nothing to
 remove for those tables.
 
-It also takes the orphan census and runs the orphan sweep (#7427 PR2): it
+It also takes the orphan census and runs the orphan sweep: it
 finds search index `(scope_id, generation_id)` pairs whose
 `scope_generations` row is gone and deletes their rows with the same batch
-loop. Migration 191 (#7427 PR3) dropped the terms generation foreign key,
+loop. Migration 191 dropped the terms generation foreign key,
 so the census and sweep are what remove terms rows a late writer leaves for
 a pruned generation; the documents key stays, so its census reads 0.
 
-It also runs the flagged superseded sweep (#8231): it lists still-existing
+It also runs the flagged superseded sweep: it lists still-existing
 superseded generations the fact-history hold keeps and deletes their terms,
 documents, and stats rows with fail-closed batches, oldest first, without
 changing the hold. The sweep runs only when the retention runner's
@@ -63,7 +63,7 @@ sequenceDiagram
 - `Generation`, `Report`, `Outcome` and its closed constants
 - `TryLockGenerations(ctx, db.Queryer, ids)` for the prune transaction
 - `DeleteTermsBatchQuery` and `DeleteDocumentsBatchQuery` (shipped pre-delete
-  batch SQL text for live EXPLAIN proofs, #12049)
+  batch SQL text for live EXPLAIN proofs)
 - `BatchRows` (20,000) and `LockClass` (7427)
 - Orphans: `TakeCensus(ctx, db.Queryer) (Census, error)`,
   `SweepOrphan(ctx, db.Beginner, Generation, *Budget)`,
@@ -74,7 +74,7 @@ sequenceDiagram
   runner passes the policy's `SearchIndexPredeleteRowCap`, so one cap bounds
   the pre-delete and the sweep). `OrphanSweep.Unswept` adds
   `Census.Unlisted`, the orphans counted past the list limit.
-- Size census & online PK reindex (#10874, #11944 Stage 2):
+- Size census & online PK reindex:
   `TakePartitionSizeCensus`, `PartitionSize` (`IndexBytesPerRow`),
   `ReindexPartition(ctx, ConnOpener, ReindexRequest) (ReindexReport, error)`,
   `ConnOpener`, `ReindexReport` (carries `CleanupErr` if post-failure cleanup
@@ -117,7 +117,6 @@ sequenceDiagram
   read the whole 10M-row leaf (104,476 buffers, 26 s); the shipped walk read
   2,443 buffers on that leaf once vacuumed, and 365,199-486,545 buffers over
   all 64 leaves and the documents table at 31,021 pairs
-  (#7427).
 - Dead index entries a pre-delete left (before VACUUM) are walked once per
   census: 2,800,330 heap fetches on the first walk, then 33,141 buffers for
   the shipped census statement on that leaf once their kill bits are set.
@@ -135,7 +134,7 @@ sequenceDiagram
 - Logs: `generation retention search index orphan generation swept` per
   orphan generation, same fields.
 - Logs: `generation retention search index superseded batch committed` per
-  committed batch (#8231: scope_id, generation_id, table, batch_rows_deleted),
+  committed batch (scope_id, generation_id, table, batch_rows_deleted),
   `generation retention search index superseded generation swept` per
   generation, same fields as the pre-delete line plus the stats rows.
 - Metrics are emitted by the retention runner from the store's result:
@@ -156,11 +155,10 @@ sequenceDiagram
   `scope_id` prunes both to one hash leaf; never drop either predicate.
 - The terms walk measured Index Scan on the leaf primary key, Index
   Searches 1, and runtime pruning (Subplans Removed: 63) under a generic plan;
-  the first and a late batch cost the same. See
-  (#7427).
+  the first and a late batch cost the same..
 - A generation is drained only when a from-start page returns no row. A short
   page is not enough: the re-sweep catches a row inserted behind the cursor.
-- Every batch is wait-free (#10855): before it holds any search row it takes
+- Every batch is wait-free: before it holds any search row it takes
   `FOR KEY SHARE SKIP LOCKED` on the generation row — the lock its cache
   invalidation needs, taken up front so the batch's lock order matches the
   repository purge's scope cascade (generation row, then search rows) — and
@@ -178,9 +176,9 @@ sequenceDiagram
   `TestPurgeAndDrainInBothArrivalOrdersLive` in `purge_arrival_live_test.go`.
 - Never run a batch inside the retention prune transaction or under its scope
   locks.
-- Accepted residual (#8276 review): the batch eligibility re-check covers
+- Accepted residual (review): the batch eligibility re-check covers
   status, `superseded_at`, the active pointer and live work, not the
-  delta-base (#7802) or uncovered-writer (#7903) flags. The store filters
+  delta-base or uncovered-writer flags. The store filters
   both once, at the candidate read. A generation that flips to protected or
   uncovered mid-drain can lose its search index rows to batches that already
   committed, and the prune then skips it. No answer changes: every search
@@ -190,19 +188,19 @@ sequenceDiagram
   the evidence note). Same class as the re-lock's accepted residual: a flip
   that commits after its snapshot still reaches the prune.
 - No terms statement runs under the retention scope lock: migration 191
-  (#7427 PR3) dropped the terms generation foreign key, whose cascade walked
+   dropped the terms generation foreign key, whose cascade walked
   the whole hash leaf. The pre-delete and the sweep are the only removers of
   a pruned generation's terms, so never admit an undrained generation to the
   prune. The documents and stats keys stay. Orphan tests drop the documents
   key only inside their isolated test schema. Deploy runbook and lock-order
-  proof: (#7427).
+  proof:.
 - The census interpolates a relation name; it comes only from
   `pg_inherits` as regclass text (PostgreSQL quotes it) or a fixed table
   name, never from input. `ReindexPartition` validates the leaf against
   `eshu_search_index_terms` in `pg_inherits` and resolves the valid PK and any
   invalid `_ccnew`/`_ccold` indexes from catalogs, quoting `"schema"."relname"`.
 - `ReindexPartition` always executes `REINDEX INDEX CONCURRENTLY` and cleanup
-  `DROP INDEX CONCURRENTLY IF EXISTS` with `lock_timeout = '0'` (#7004) on a
+  `DROP INDEX CONCURRENTLY IF EXISTS` with `lock_timeout = '0'` on a
   dedicated `*sql.Conn`, resets `lock_timeout`/`statement_timeout` to `'0'`
   before returning the connection, and taints ambiguous sessions with
   `driver.ErrBadConn`.

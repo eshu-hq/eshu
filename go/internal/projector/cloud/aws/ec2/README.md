@@ -49,7 +49,7 @@ behavior-identical for that check. This mirrors `go/internal/reducer`'s own
 independent `decodeEC2InstancePosture` copy — the repo already keeps AWS
 decode wrappers per package rather than shared. The file is named
 `factschema_decode_aws.go` to match that repo-wide convention so
-`scripts/verify-payload-usage-manifest.sh` (issue #4573), which globs
+`scripts/verify-payload-usage-manifest.sh`, which globs
 `factschema_decode*.go` files and AST-scans each function for a
 `factschema.FactKindXxx` reference, discovers it as a decode seam.
 

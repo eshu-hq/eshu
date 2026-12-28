@@ -4,8 +4,8 @@
 
 `sourcetool` is the single source of truth for the canonical `source_tool`
 vocabulary — the closed, lowercase-snake token set that identifies which tool
-produced a graph edge (terraform, helm, kustomize, ansible, …) in epic
-[#3997](https://github.com/eshu-hq/eshu/issues/3997). It exists so every
+produced a graph edge (terraform, helm, kustomize, ansible, …) in epic.
+It exists so every
 read-side consumer validates filter input against one enum instead of
 hand-duplicating the list.
 

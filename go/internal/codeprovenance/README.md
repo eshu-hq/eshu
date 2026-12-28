@@ -16,11 +16,11 @@ the same confidence derivation instead of relationship-local literals.
 It is a leaf package imported by:
 
 - `go/internal/reducer` — emits a `Method` on each code-call/reference/metaclass
-  and inheritance/IMPLEMENTS materialization row (issues #2223 and #2350).
+  and inheritance/IMPLEMENTS materialization row.
 - `go/internal/storage/cypher` — derives `confidence` and `reason` from the
-  method when writing the edge (issue #2224).
-- `eshu-api` (moved out of `go/internal/query` in #13261) — surfaces
-  `confidence` and `resolution_method` on relationship/story answers (issue #2225).
+  method when writing the edge.
+- `eshu-api` (moved out of `go/internal/query`) — surfaces
+  `confidence` and `resolution_method` on relationship/story answers.
 
 ## The vocabulary
 
@@ -50,11 +50,11 @@ values for unknown methods so un-reprojected edges keep their prior behavior.
 - Per-edge provenance is orthogonal to the answer-level `TruthEnvelope`; it never
   raises or lowers the answer's truth level.
 - Adding a resolver branch means extending `Method`, `confidenceByMethod`,
-  `reasonByMethod`, and the per-language accuracy goldens (#2226) in the same
+  `reasonByMethod`, and the per-language accuracy goldens in the same
   change. An unmapped branch defaults to `unspecified` and fails the parity gate.
 
 ## SDK alias ownership
 
 Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance` for core callers
-(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+(AC3); behavior is owned by the SDK package with zero
 behavior change.

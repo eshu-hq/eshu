@@ -7,13 +7,13 @@ retry-idempotent record of authorization decisions (allow/deny/unavailable)
 the API, MCP server, workflow coordinator, and admin CLI make, plus the
 bounded reads and aggregate summaries built on top of it. It is not a login
 flow or session store; those stay in the parent `postgres` package until the
-identity steps of #6693.
+identity steps.
 
 ## Ownership boundary
 
 This package owns the `governance_audit_events` table, its DDL and indexes,
 `Append`'s validation and content-hash event-id derivation, the
-operator-authorized `List` and its unknown-enum tolerance (#6574), and
+operator-authorized `List` and its unknown-enum tolerance, and
 `Summary`/`SummaryForTenant`/`DeleteExpired`. The `governanceaudit` package
 (`internal/governanceaudit`) owns the `Event`/`Summary` domain types and the
 `NormalizeEvent`/`NormalizeStoredEvent`/`UnknownEnums` validators this
@@ -49,7 +49,7 @@ See `doc.go` for the godoc contract.
 
 None in this package. `List`'s unknown-enum WARN
 (`governance audit list kept a value this build does not know; this pod is
-likely on an older build than the writer`, #6574) is a structured log through
+likely on an older build than the writer`) is a structured log through
 the injected `*slog.Logger` (default `slog.Default`), not a metric or span:
 one line per affected field per call, with `field`, `rows`, and `values`
 (sorted, comma-joined, shape-checked tokens already validated safe to log).
@@ -67,7 +67,7 @@ one line per affected field per call, with `field`, `rows`, and `values`
   call returns `ErrGovernanceAuditQueryUnauthorized` without ever issuing a
   query. `TenantID` scopes the result to one tenant and excludes
   global/NULL-tenant events; leave it empty for the shared-operator view that
-  sees everything (#3717).
+  sees everything.
 - `List` tolerates (rather than fails on) an `event_type`, `actor_class`,
   `scope_class`, or `decision` value this build's registry does not know —
   `governanceaudit.NormalizeStoredEvent` returns it verbatim — but still

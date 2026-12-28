@@ -61,7 +61,7 @@ glyphs split words and are skipped, and close line bands may merge.
 Recognized text reaches facts only through `Extract`, which redacts
 sensitive regions before persistence.
 
-Fixture evidence for this backend (it does not discharge gate 2 of #8879;
+Fixture evidence for this backend (it does not discharge gate 2;
 the general-purpose backend is the `tesseract` subpackage):
 
 ```sh
@@ -77,7 +77,7 @@ before facts.
 
 A region is judged on its own text, so a bare value such as `Hunter2` matches no
 marker when OCR places it away from its `Password:` label. `Extract` closes that
-gap before any content is persisted (#9782). It withholds those values with the
+gap before any content is persisted. It withholds those values with the
 same `[redacted]` content, metadata, and warning as a marker hit. The rule lives
 in `labelValueRegions` in `sanitize.go`.
 
@@ -85,15 +85,15 @@ Any region with a label from `labelFamilies` in `label_markers.go` opens a value
 window, not only one shaped like a label. The words around a marker are the
 least reliable part of OCR text, and each shape rule tried here left a hole:
 `(Password)`, `Password required`, `Password: I`. The STT twin in
-`document/media` uses the same rule (#9786) with its own list. An
+`document/media` uses the same rule with its own list. An
 email, URL, path, or ticket redacts its own region. If its text has no marker
 word, it opens no window: it is a value, not a word that introduces one. A
 pattern region that also holds a marker word, such as
 `password alice@example.com`, opens a window like any other marker region. A
 region with a label also holds its own value when they share a line, so
-`API Key: value` is one redacted region (#9793).
+`API Key: value` is one redacted region.
 
-What counts as a label (#9793). The text is split into words at any character
+What counts as a label. The text is split into words at any character
 that is not a letter or digit, and again at a lower to upper case change, so
 `API Key`, `API-Key`, `API_KEY`, and `apiKey` are one label. Matching ignores
 case. A digit or symbol that OCR reads for a letter folds to that letter before
@@ -133,7 +133,7 @@ a suffix on every marker. Source names themselves (document IDs, source URIs,
 record IDs) keep the narrow `identityMarkers` list only, so a file called
 `token-rotation.png` keeps its name.
 
-The STT twin in `document/media` (#9786, #9788) has its own rule, kept as a
+The STT twin in `document/media` has its own rule, kept as a
 second tested copy and not a shared package. The folds differ by input: OCR
 reads digits and symbols in place of letters and camel case, and speech engines
 write neither, so STT folds NFKD, combining marks, format characters, a
@@ -141,8 +141,8 @@ bounded Cyrillic and Greek homoglyph table, and separators (space, `-`, `_`,
 `.`, `,`) to one space instead. The boundaries differ on purpose too. STT
 matches `pwd` as a substring and `pins` not at all; OCR matches `pwd` and `pins`
 as whole words. Both keep the same six-entry source-name list, which a change
-must edit in both packages together. The decision and its reasons are in
-(#9793). A probe
+must edit in both packages together. The decision and its reasons are in.
+A probe
 of `containsMarkerWord` and `containsSensitiveKeyword` on both merged trees
 gave these results (true means the text is a label):
 
@@ -199,13 +199,13 @@ layout order is more accurate than a position sort on a multi-column page.
   cell never seeds or extends a run and the SECRET_RUNS.md counts are
   unchanged.
 
-A secret that runs past the window (#9799). A PEM key body is 12 to 50 lines and
+A secret that runs past the window. A PEM key body is 12 to 50 lines and
 a token can wrap across lines, and tesseract returns one region per line, so the
 window of 2 left the rest in clear. `extendSecretRuns` in `secret_runs.go` runs
 after the window and row passes and only turns a region from kept to withheld,
 through four clauses: chain, tail, symbol, and seed. The rule, its thresholds,
 its limits, and its measured cost are in [SECRET_RUNS.md](SECRET_RUNS.md). The
-decision is (#9799).
+decision is.
 
 The tradeoff is deliberate. Up to 2 ordinary lines after any marker region are
 hidden, including after a line that already holds its value, such as
@@ -242,7 +242,7 @@ Limits:
   email is redacted anyway, and the window costs the two regions after it.
 - A fused lowercase compound such as `clientsecret` matches only through its
   ending. `pin` and `token` in plain prose are markers like `password` in
-  prose, so "Pin the base image" hides the two lines after it (#9793).
+  prose, so "Pin the base image" hides the two lines after it.
 - Limits of the run rule (a wrapped line under 16 characters, a cropped body
   with a stray space in every line, a cropped letters-only or lowercase-only
   token, the seed cost class, a fence inside a run) are in
@@ -282,7 +282,7 @@ Proof: `TestContainsMarkerWordMatchesEveryLabelForm`,
 `form-stacked.png`, `form-columns.png`, and `key-body.png` fixtures in
 `TestSandboxRealTesseract`.
 
-Marker-list Performance Evidence (#9793): the same two benchmarks on 500 regions,
+Marker-list benchmark: the same two benchmarks on 500 regions,
 before (origin/main) and after test binaries run in turn at `-benchtime=2000x`,
 seven runs each, medians, on a shared 16-core host at load average 9.6.
 Ordinary text went from 3.16 ms/op to 4.26 ms/op (13,906 to 12,906 allocs/op),
@@ -298,7 +298,7 @@ again from every position; review measured 1.67 s for one 64 KiB region
 through `Extract` against 5.4 ms on the old rule, and 17.6 s for 256 KiB. The
 run is now measured once.
 
-Marker-list False-positive Evidence (#9793): the rule is a superset of the old
+Marker-list False-positive Evidence: the rule is a superset of the old
 one on every corpus below, and costs more only where the text holds a new word.
 The unit corpus `ordinaryLines` (53 lines, each holding a marker word as a
 substring or one edit away) flags none. The sandbox fixtures hold 15 distinct
@@ -315,7 +315,7 @@ missed. By family, on lines the old rule did not flag:
 `pwd` 43, `private key` 36, `access key` 32, `apikey` 7. Each costs a bounded
 window of 2 regions, as `password` always did.
 
-Marker-list Mutation Evidence (#9793): 66 planted mutants each turn at least one
+Marker-list Mutation Evidence: 66 planted mutants each turn at least one
 test red, run on a `git archive` copy. They are each family word removed (15),
 the `secret` and `token` boundary and the `pin` and `pwd` boundary loosened to a
 substring, plural removed from both whole-word rules, folding removed whole and
@@ -345,7 +345,7 @@ the cells below it in its band; a two-column prose page whose right column
 holds a marker line pays the rest of that column. The pass is monotonic, so
 the SECRET_RUNS.md corpus count (180 added lines) is unchanged.
 
-Column-rule Performance Evidence: the same two benchmarks on 500 regions,
+Column-rule benchmark: the same two benchmarks on 500 regions,
 before and after, run in turn at `-benchtime=2000x`, six runs each, medians,
 on a shared host at load average 3.5 to 8.8. Ordinary marker-free text went
 from 4.20 ms/op to 4.21 ms/op (12,906 allocs/op both, so no new allocation on
@@ -370,12 +370,12 @@ future runtime integration must add bounded extraction attempt metrics, warning
 class counts, elapsed time, source bytes, image dimensions, OCR region counts,
 redaction counts, logs, spans, and status evidence before enablement.
 
-Collector Performance Evidence: `go test ./internal/collector/document/ocr
+Benchmark command: `go test ./internal/collector/document/ocr
 ./internal/collector/preflight/picture -count=1` proves OCR fact construction is
 bounded by image preflight limits, synthetic OCR regions, and section text
 bounds without adding discovery, queue, graph, or runtime work.
 
-Collector Observability Evidence: this package emits no facts outside the
+This package emits no facts outside the
 returned envelopes and has no runtime side effects. Future runtime wiring must
 add collector signals for attempted OCR extraction, warning classes, elapsed
 time, bytes inspected, image dimensions, frame counts, OCR region counts,
@@ -389,7 +389,7 @@ an injected engine in tests or future reviewed code.
 ## Gotchas / invariants
 
 - WebP passes preflight through the bounded RIFF header parser in
-  `preflight/picture` (no decoder dependency, #9780), so `ocr.Extract` reaches
+  `preflight/picture` (no decoder dependency), so `ocr.Extract` reaches
   the engine for WebP like any other admitted format.
 - Multi-frame GIF input is OCRed as frame zero only and keeps the
   `partial_extraction` warning.
@@ -412,8 +412,8 @@ an injected engine in tests or future reviewed code.
 
 ## Related docs
 
-- `SECRET_RUNS.md` (the secret run rule, its limits, and its cost, #9799)
-- (#9799)
-- #1737
+- `SECRET_RUNS.md` (the secret run rule, its limits, and its cost)
+-
+-
 - `go/internal/collector/preflight/picture/README.md`
 - `docs/public/reference/local-testing.md`

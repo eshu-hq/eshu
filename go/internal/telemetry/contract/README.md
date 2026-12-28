@@ -12,10 +12,10 @@ extraction, service catalog, source-tool provenance, supply-chain and
 vulnerability findings, vulnerability-intelligence, incident context,
 observability coverage, secrets/IAM, work-item evidence, generation
 lifecycle, changed-since reads, operator recovery (the refinalize
-delta-active span attribute, #7797), the config-artifact derive span and
-`trigger` dimension (#8155), and the reducer content-search index finalizer
-span (`content_search_index_finalize.go`, #9964). It replaces the 27 flat `contract_*.go`
-files that used to live directly in `go/internal/telemetry` (issue #6777).
+delta-active span attribute), the config-artifact derive span and
+`trigger` dimension, and the reducer content-search index finalizer
+span (`content_search_index_finalize.go`). It replaces the 27 flat `contract_*.go`
+files that used to live directly in `go/internal/telemetry`.
 
 ## Ownership boundary
 
@@ -72,5 +72,5 @@ spans, or logs.
 ## SDK alias ownership
 
 Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract` for core callers
-(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+(AC3); behavior is owned by the SDK package with zero
 behavior change.

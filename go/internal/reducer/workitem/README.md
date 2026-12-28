@@ -1,6 +1,6 @@
 # internal/reducer/workitem
 
-Reducer domain `work_item_read_model` (#12262). Projects committed Jira
+Reducer domain `work_item_read_model`. Projects committed Jira
 `work_item.record` and `work_item.external_link` facts into
 `work_items_current` (migration 501).
 

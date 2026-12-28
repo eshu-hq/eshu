@@ -4,7 +4,7 @@
 
 Namespace-only parent directory. It holds no Go declarations of its own —
 only `doc.go`'s package comment — and exists to group the shared-projection
-intent substrate (`intents/shared/worker`) under the name issue #6061's
+intent substrate (`intents/shared/worker`) under the name's
 owner-approved target tree gives it.
 
 ## Ownership boundary
