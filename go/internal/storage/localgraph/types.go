@@ -89,20 +89,39 @@ type IndexOptions struct {
 	GoTypeCheckTimeout time.Duration
 }
 
+// UnsupportedFileSummary summarizes discovered source/config files whose
+// language is not yet indexed by localgraph.
+type UnsupportedFileSummary struct {
+	Total       int            `json:"total"`
+	ByExtension map[string]int `json:"by_extension"`
+}
+
+// SkippedFileBlocker describes one supported source file skipped during
+// indexing due to size cap or stat/hash error.
+type SkippedFileBlocker struct {
+	Path        string `json:"path"`
+	BlockerKind string `json:"blocker_kind"`
+	Detail      string `json:"detail"`
+}
+
 // IndexStats summarizes the work performed by one IndexWorktree pass.
 type IndexStats struct {
-	WorktreeID    string        `json:"worktree_id"`
-	HeadSHA       string        `json:"head_sha,omitempty"`
-	FilesScanned  int           `json:"files_scanned"`
-	FilesIndexed  int           `json:"files_indexed"`
-	FilesSkipped  int           `json:"files_skipped"`
-	FilesDeleted  int           `json:"files_deleted"`
-	NodesTotal    int           `json:"nodes_total"`
-	EdgesTotal    int           `json:"edges_total"`
-	AffectedFiles int           `json:"affected_files"`
-	Duration      time.Duration `json:"duration_ns"`
-	DurationMS    int64         `json:"duration_ms"`
-	FullRebuild   bool          `json:"full_rebuild"`
+	WorktreeID             string         `json:"worktree_id"`
+	HeadSHA                string         `json:"head_sha,omitempty"`
+	FilesScanned           int            `json:"files_scanned"`
+	FilesIndexed           int            `json:"files_indexed"`
+	FilesSkipped           int            `json:"files_skipped"`
+	FilesUnchanged         int            `json:"files_unchanged,omitempty"`
+	FilesIgnored           int            `json:"files_ignored,omitempty"`
+	UnsupportedFiles       int            `json:"unsupported_files,omitempty"`
+	UnsupportedByExtension map[string]int `json:"unsupported_by_extension,omitempty"`
+	FilesDeleted           int            `json:"files_deleted"`
+	NodesTotal             int            `json:"nodes_total"`
+	EdgesTotal             int            `json:"edges_total"`
+	AffectedFiles          int            `json:"affected_files"`
+	Duration               time.Duration  `json:"duration_ns"`
+	DurationMS             int64          `json:"duration_ms"`
+	FullRebuild            bool           `json:"full_rebuild"`
 	// GoTypeCheck holds AnalyzeGo stats when IndexOptions.GoTypeCheck
 	// was true and the analysis commit succeeded; otherwise nil.
 	GoTypeCheck *GoAnalyzeStats `json:"go_typecheck,omitempty"`

@@ -45,7 +45,8 @@ and the `localgraph-no-parser` depguard rule in `go/.golangci.yml`).
 ## Telemetry
 
 Emits structured `slog` records after each `IndexWorktree` pass
-(`localgraph index complete`: files indexed/skipped/deleted, per-extractor file
+(`localgraph index complete`: files indexed/skipped/unchanged/ignored/deleted,
+`unsupported_files`, per-extractor file
 counts, `parity_proven_candidate_files`, affected files, node/edge totals,
 duration in milliseconds), each `IngestSCIP` pass (`localgraph.scip.ingest`:
 documents, covered files, edges written, unmatched symbols, tool name, index
@@ -80,13 +81,29 @@ counters, and dead-code evaluation/exact/dead counters).
   `file_exactness(coverage_method = 'scip')`. The legacy
   `scip_covered_files:<wt>` meta row is retained for readers;
   `exactdeadcode` reads `file_exactness` exclusively.
-- `IndexWorktree` records size-cap and hash/read skips (never `.gitignore`d
-  files) in `meta` (`skipped_files:<wt>`) and `AnalyzeGo` records Go generated
-  files (`generated_files:<wt>` plus `go.generated_file` roots); both feed
-  `EvaluateDeadCode` so partial indexes and generated code fail closed.
+- `IndexWorktree` records size-cap and stat/hash skips (never `.gitignore`d or
+  unchanged files) in `meta` under both `skipped_files:<wt>` (sorted path list)
+  and `skipped_file_blockers:<wt>` (`[]SkippedFileBlocker`, empty state `[]`),
+  and tracks discovered unsupported source/config files (counted after
+  `.gitignore` and default pruned-directory checks and before `MaxFileBytes`)
+  under `unsupported_files:<wt>` (`{"total":N,"by_extension":{...}}`, empty
+  state `{"total":0,"by_extension":{}}`). All three `meta` rows are
+  overwritten atomically inside the same SQLite write transaction on every
+  `IndexWorktree` pass (0-change, single-tx, and multi-batch), keeping
+  `stats.FilesSkipped == len(meta.skipped_files) == len(meta.skipped_file_blockers)`.
+  `AnalyzeGo` records Go generated files (`generated_files:<wt>` plus
+  `go.generated_file` roots); `skipped_files:<wt>` and `generated_files:<wt>`
+  feed `EvaluateDeadCode` so partial indexes and generated code fail closed
+  without duplicating `skipped_source_file` blockers.
   `IndexOptions.GoTypeCheck` defaults to `false`; when enabled, `AnalyzeGo`
   runs after the index commit and never fails indexing on Go module or
   type-check errors.
+- Default directory pruning skips build-output directories such as top-level or
+  app-level `build/`, `dist/`, `target/`, `node_modules/`, and `vendor/`, while
+  preserving nested `build/` source modules under any `src/` ancestor (for
+  example `src/build/` or `crates/core/src/build/`) in both workspace discovery
+  and git working-tree cleanliness checks unless explicitly ignored by
+  `.gitignore`.
 - `IndexWorktree` detects extractor changes (`lexical` <-> `tree_sitter`) and
   re-parses unchanged files so `files.extractor` and `nodes.extractor` stay
   accurate.

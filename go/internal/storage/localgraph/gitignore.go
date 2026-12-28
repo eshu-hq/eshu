@@ -5,10 +5,16 @@ package localgraph
 
 import (
 	"bufio"
+	"context"
+	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode"
 )
 
 var defaultPrunedDirs = map[string]struct{}{
@@ -51,9 +57,80 @@ var extLanguageMap = map[string]string{
 	".swift": "swift",
 }
 
+var unsupportedSourceExtensions = map[string]struct{}{
+	".astro":   {},
+	".vue":     {},
+	".svelte":  {},
+	".tf":      {},
+	".tfvars":  {},
+	".hcl":     {},
+	".yaml":    {},
+	".yml":     {},
+	".sql":     {},
+	".scala":   {},
+	".sc":      {},
+	".groovy":  {},
+	".gradle":  {},
+	".pl":      {},
+	".pm":      {},
+	".graphql": {},
+	".gql":     {},
+	".proto":   {},
+	".nix":     {},
+	".bicep":   {},
+	".cue":     {},
+	".dart":    {},
+	".ex":      {},
+	".exs":     {},
+	".erl":     {},
+	".hs":      {},
+	".ml":      {},
+	".fs":      {},
+	".lua":     {},
+	".r":       {},
+	".jl":      {},
+	".zig":     {},
+	".nim":     {},
+	".sol":     {},
+	".clj":     {},
+	".cljs":    {},
+	".sh":      {},
+	".bash":    {},
+	".zsh":     {},
+	".ps1":     {},
+	".m":       {},
+	".mm":      {},
+	".mdx":     {},
+	".elm":     {},
+}
+
 func isPrunedDirName(name string) bool {
 	_, ok := defaultPrunedDirs[name]
 	return ok
+}
+
+// isPrunedDirPath reports whether a slash-normalized relative directory path
+// should be pruned by default. Nested "build" directories under any "src"
+// ancestor (for example src/build or crates/core/src/build) are treated as
+// source modules rather than build output and are not pruned by default.
+func isPrunedDirPath(relPath string) bool {
+	cleaned := strings.TrimPrefix(path.Clean(filepath.ToSlash(relPath)), "./")
+	if cleaned == "" || cleaned == "." {
+		return false
+	}
+	parts := strings.Split(cleaned, "/")
+	dirName := parts[len(parts)-1]
+	if !isPrunedDirName(dirName) {
+		return false
+	}
+	if dirName == "build" {
+		for _, ancestor := range parts[:len(parts)-1] {
+			if ancestor == "src" {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func classifySourceFile(relPath string) (language string, extractor string, supported bool) {
@@ -66,6 +143,127 @@ func classifySourceFile(relPath string) (language string, extractor string, supp
 		return lang, ExtractorGoAST, true
 	}
 	return lang, nonGoExtractorForLanguage(lang), true
+}
+
+func classifyUnsupportedSourceFile(relPath string) (ext string, unsupported bool) {
+	ext = strings.ToLower(path.Ext(relPath))
+	if ext == "" {
+		return "", false
+	}
+	if _, supported := extLanguageMap[ext]; supported {
+		return "", false
+	}
+	_, ok := unsupportedSourceExtensions[ext]
+	if !ok {
+		return "", false
+	}
+	return ext, true
+}
+
+type workspaceDiscovery struct {
+	files           []discoveredFile
+	filesIgnored    int
+	skippedBlockers []SkippedFileBlocker
+	unsupported     UnsupportedFileSummary
+}
+
+// discoverWorkspaceFiles walks the worktree, separating indexed source files,
+// .gitignored entries, unsupported source/config files, and size-cap/stat
+// skipped source file blockers.
+func discoverWorkspaceFiles(
+	ctx context.Context,
+	worktreeRoot string,
+	maxFileBytes int64,
+) (workspaceDiscovery, error) {
+	matcher := &gitignoreMatcher{}
+	matcher.addRules(loadGitignoreFile(worktreeRoot, ""))
+
+	var files []discoveredFile
+	var capSkipped []SkippedFileBlocker
+	unsupportedByExt := make(map[string]int)
+	filesIgnored := 0
+
+	walkErr := filepath.WalkDir(worktreeRoot, func(absPath string, d fs.DirEntry, err error) error {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return fmt.Errorf("walk cancelled: %w", ctxErr)
+		}
+		if err != nil || absPath == worktreeRoot {
+			return nil
+		}
+
+		relOS, relErr := filepath.Rel(worktreeRoot, absPath)
+		if relErr != nil {
+			return nil
+		}
+		relPath := filepath.ToSlash(relOS)
+
+		if d.IsDir() {
+			if isPrunedDirPath(relPath) {
+				return filepath.SkipDir
+			}
+			if matcher.isIgnored(relPath, true) {
+				filesIgnored++
+				return filepath.SkipDir
+			}
+			matcher.addRules(loadGitignoreFile(worktreeRoot, relPath))
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		if matcher.isIgnored(relPath, false) {
+			filesIgnored++
+			return nil
+		}
+
+		lang, extractor, ok := classifySourceFile(relPath)
+		if !ok {
+			if ext, unsupported := classifyUnsupportedSourceFile(relPath); unsupported {
+				unsupportedByExt[ext]++
+			}
+			return nil
+		}
+		info, infoErr := d.Info()
+		if infoErr != nil {
+			capSkipped = append(capSkipped, SkippedFileBlocker{
+				Path:        relPath,
+				BlockerKind: exactdeadcode.BlockerSkippedSourceFile,
+				Detail:      "stat error",
+			})
+			return nil
+		}
+		if info.Size() > maxFileBytes {
+			capSkipped = append(capSkipped, SkippedFileBlocker{
+				Path:        relPath,
+				BlockerKind: exactdeadcode.BlockerSkippedSourceFile,
+				Detail:      fmt.Sprintf("exceeds max_file_bytes (%d)", maxFileBytes),
+			})
+			return nil
+		}
+
+		files = append(files, discoveredFile{
+			RelPath:   relPath,
+			AbsPath:   absPath,
+			Language:  lang,
+			Extractor: extractor,
+			SizeBytes: info.Size(),
+			MtimeNS:   info.ModTime().UnixNano(),
+		})
+		return nil
+	})
+	if walkErr != nil {
+		return workspaceDiscovery{}, fmt.Errorf("walk worktree %q: %w", worktreeRoot, walkErr)
+	}
+
+	sort.Slice(files, func(i, j int) bool {
+		return files[i].RelPath < files[j].RelPath
+	})
+	return workspaceDiscovery{
+		files:           files,
+		filesIgnored:    filesIgnored,
+		skippedBlockers: mergeSkippedFileBlockers(capSkipped, nil),
+		unsupported:     normalizeUnsupportedFileSummary(UnsupportedFileSummary{ByExtension: unsupportedByExt}),
+	}, nil
 }
 
 type gitignoreRule struct {

@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"sort"
 	"time"
 )
 
@@ -93,6 +92,8 @@ func (s *Store) applyIndexChanges(
 	workers int,
 	isColdOrFull bool,
 	skippedPaths []string,
+	skippedBlockers []SkippedFileBlocker,
+	unsupported UnsupportedFileSummary,
 ) (incrementalTxResult, error) {
 	if len(changed) <= parseBatchSize {
 		parsed, counts, err := parseChangedFilesParallel(ctx, changed, workers)
@@ -107,14 +108,24 @@ func (s *Store) applyIndexChanges(
 				deletedPaths, changed, parsed, changedModules,
 				counts, isColdOrFull, skippedPaths,
 			)
-			return txErr
+			if txErr != nil {
+				return txErr
+			}
+			if err := upsertSkippedFileBlockersTx(ctx, tx, id.WorktreeID, skippedBlockers); err != nil {
+				return s.wrapDBErr("upsert skipped file blockers", err)
+			}
+			if err := upsertUnsupportedFilesTx(ctx, tx, id.WorktreeID, unsupported); err != nil {
+				return s.wrapDBErr("upsert unsupported files", err)
+			}
+			return nil
 		})
 		return res, err
 	}
 
 	return s.applyMultiBatchIndex(
 		ctx, id, headSHA, indexedAt, cleanTree,
-		deletedPaths, changed, changedModules, workers, isColdOrFull, skippedPaths,
+		deletedPaths, changed, changedModules, workers, isColdOrFull,
+		skippedPaths, skippedBlockers, unsupported,
 	)
 }
 
@@ -129,6 +140,8 @@ func (s *Store) applyMultiBatchIndex(
 	workers int,
 	isColdOrFull bool,
 	skippedPaths []string,
+	skippedBlockers []SkippedFileBlocker,
+	unsupported UnsupportedFileSummary,
 ) (incrementalTxResult, error) {
 	changedPaths := make([]string, len(changed))
 	for i, f := range changed {
@@ -199,7 +212,8 @@ func (s *Store) applyMultiBatchIndex(
 	return s.finalizeMultiBatchTx(
 		ctx, id, headSHA, indexedAt, cleanTree,
 		deletedPaths, changedPaths, changedModules,
-		affectedNamesSet, priorEdgeCallers, totalCounts, isColdOrFull, skippedPaths,
+		affectedNamesSet, priorEdgeCallers, totalCounts, isColdOrFull,
+		skippedPaths, skippedBlockers, unsupported,
 	)
 }
 
@@ -266,6 +280,8 @@ func (s *Store) finalizeMultiBatchTx(
 	totalCounts extractorCounts,
 	isColdOrFull bool,
 	skippedPaths []string,
+	skippedBlockers []SkippedFileBlocker,
+	unsupported UnsupportedFileSummary,
 ) (incrementalTxResult, error) {
 	var res incrementalTxResult
 	res.counts = totalCounts
@@ -314,30 +330,16 @@ func (s *Store) finalizeMultiBatchTx(
 		if err := upsertSkippedFilesTx(ctx, tx, id.WorktreeID, skippedPaths); err != nil {
 			return s.wrapDBErr("upsert skipped files", err)
 		}
+		if err := upsertSkippedFileBlockersTx(ctx, tx, id.WorktreeID, skippedBlockers); err != nil {
+			return s.wrapDBErr("upsert skipped file blockers", err)
+		}
+		if err := upsertUnsupportedFilesTx(ctx, tx, id.WorktreeID, unsupported); err != nil {
+			return s.wrapDBErr("upsert unsupported files", err)
+		}
 		return nil
 	})
 	if err != nil {
 		return incrementalTxResult{}, err
 	}
 	return res, nil
-}
-
-// mergeSortedPaths returns the sorted deduplicated union of two path lists.
-func mergeSortedPaths(a, b []string) []string {
-	if len(a) == 0 && len(b) == 0 {
-		return nil
-	}
-	set := make(map[string]struct{}, len(a)+len(b))
-	for _, p := range a {
-		set[p] = struct{}{}
-	}
-	for _, p := range b {
-		set[p] = struct{}{}
-	}
-	out := make([]string, 0, len(set))
-	for p := range set {
-		out = append(out, p)
-	}
-	sort.Strings(out)
-	return out
 }
