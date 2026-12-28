@@ -103,8 +103,8 @@ func TestFactIDProducersDeriveFromScopeAndGeneration(t *testing.T) {
 func TestFactIDProducerGuardSeededViolations(t *testing.T) {
 	root := goSourceRoot(t)
 	emitters := []string{
-		"internal/collector/document/ocr/extract.go",
-		"internal/collector/document/media/extract.go",
+		"internal/doctruth/extractor.go",
+		"internal/doctruth/verifier_payload.go",
 	}
 	all := readProductionGoFiles(t, root)
 
@@ -131,7 +131,7 @@ func TestFactIDProducerGuardSeededViolations(t *testing.T) {
 
 	// The seed needs the sibling helper files the scan resolves through.
 	for name, body := range all {
-		if strings.HasPrefix(name, "internal/collector/document/ocr/") || strings.HasPrefix(name, "internal/collector/document/media/") {
+		if strings.HasPrefix(name, "internal/doctruth/") {
 			if _, isEmitter := clean[name]; !isEmitter {
 				clean[name] = body
 				seeded[name] = body

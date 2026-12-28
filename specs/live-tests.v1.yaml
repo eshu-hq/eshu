@@ -60,8 +60,9 @@ purpose: >
   in the test.yml go-core job with ESHU_* variables removed
   (scripts/verify-non-dsn-proofs.sh). An env-gated entry is
   listed in that module's ENV_GATED_RUNNERS under a runner registered in
-  RUNNERS, and checked by that runner instead: today only the OCR sandbox proof,
-  in ocr-sandbox-proof.yml, which is not a pull request check.
+  RUNNERS, and checked by that runner instead; no entry is env-gated today
+  (the OCR sandbox proof moved with its collector to
+  eshu-hq/eshu-collector-document-import).
   The validator also pins each row's tag against the file's actual
   //go:build line. Operator-gated untagged replay benchmarks outside those
   three file categories — specifically
@@ -119,8 +120,6 @@ non_dsn_proofs:
     reason: round-trips the ci-gates transfer-proof description through formatTransferProof and parseTransferProof in memory and rejects malformed variants; no env read, no backend
   - file: go/internal/capabilitycatalog/budget_proof_test.go
     reason: checks CheckBudgetProof against in-memory budget matrices and proof artifacts; no env read, no backend
-  - file: go/internal/collector/document/ocr/tesseract/sandbox_proof_test.go
-    reason: TestSandboxRealTesseract skips unless ESHU_OCR_SANDBOX_PROOF=1, which scripts/prove-ocr-sandbox.sh sets inside the OCR sandbox image; .github/workflows/ocr-sandbox-proof.yml runs it on proof-surface pushes, weekly, and on demand, so it is gated on a sandbox image, not a database DSN
   - file: go/internal/content/dependency_identity_sbt_proof_test.go
     reason: runs the real sbt parser over the checked-in build.sbt fixture and multi-project manifests it writes to a temp dir, and mints identities in process; no env read, no backend
   - file: go/internal/reducer/containerimage/unmapped_config_proof_test.go

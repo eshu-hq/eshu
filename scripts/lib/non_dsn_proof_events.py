@@ -52,17 +52,14 @@ class Runner(NamedTuple):
 
 
 # The closed set of non-unit runners. A file leaves the unit lane only for one
-# of these, and the self-test proves each one still calls `check`.
-RUNNERS = {
-    "ocr-sandbox": Runner("scripts/prove-ocr-sandbox.sh",
-                          ".github/workflows/ocr-sandbox-proof.yml"),
-}
+# of these, and the self-test proves each one still calls `check`. Empty
+# today: the last env-gated proof, the OCR sandbox, moved with its collector
+# to eshu-hq/eshu-collector-document-import.
+RUNNERS: dict[str, Runner] = {}
 # Entries whose tests only run where a job builds their environment. Adding a
 # file here moves it out of the unit lane, so its runner must run its tests and
 # call `check`. Keep the runner's workflow paths covering the file.
-ENV_GATED_RUNNERS = {
-    "go/internal/collector/document/ocr/tesseract/sandbox_proof_test.go": "ocr-sandbox",
-}
+ENV_GATED_RUNNERS: dict[str, str] = {}
 # Go treats every top-level TestX or FuzzX (X not lowercase) as a test.
 TEST_DECL = re.compile(r"^func[ \t]+((?:Test|Fuzz)(?![a-z])\w*)[ \t]*\(", re.M)
 MODULE_DECL = re.compile(r"^module[ \t]+(\S+)", re.M)

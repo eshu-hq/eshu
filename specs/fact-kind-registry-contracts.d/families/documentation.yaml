@@ -21,6 +21,20 @@ kinds:
     - documentation_section
     - documentation_source
 producers:
+    - id: collector-document-import
+      repository: eshu-hq/eshu-collector-document-import
+      path: .
+      authority_mode: core_issued_grant
+      kinds:
+        - documentation_document
+        - documentation_section
+    - id: collector-media-import
+      repository: eshu-hq/eshu-collector-media-import
+      path: .
+      authority_mode: core_issued_grant
+      kinds:
+        - documentation_document
+        - documentation_section
     - id: doctruth-verifier
       repository: eshu-hq/eshu
       path: go/internal/doctruth
@@ -30,9 +44,9 @@ producers:
         - documentation_evidence_packet
         - documentation_finding
     - id: git-document-core
-      repository: eshu-hq/eshu
-      path: go/internal/collector/document
-      authority_mode: core_owned
+      repository: eshu-hq/eshu-collector-git
+      path: .
+      authority_mode: core_issued_grant
       kinds:
         - documentation_document
         - documentation_entity_mention

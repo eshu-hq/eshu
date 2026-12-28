@@ -368,7 +368,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"Dockerfile",
 		"testdata/golden/sample.json",
 		"tests/fixtures/dogfood/java_real_repo/App.java",
-		"specs/satellite-pins/ocr.amd64.json",
+		"specs/go-race-shard-weights.tsv",
 		"specs/remote-validation-baseline.txt",
 		"specs/remote-validation-frozen.txt",
 		"examples/supply-chain-demo/sbom/app.cdx.json",

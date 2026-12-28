@@ -120,7 +120,7 @@ run_selection() {
     PR_HEAD_SHA="${head}" BEFORE_SHA="${base}" bash scripts/ci/select-docker-publish-lanes.sh)
 }
 # The Helm chart lane moved to eshu-hq/eshu-deploy under #8871: only the
-# eshu-side image, apkfloors, scannerpins, and satellites lanes remain
+# eshu-side image, apkfloors, scannerpins, and mocks lanes remain
 # selectable here.
 for mode in tag workflow_dispatch; do
   if [[ "${mode}" == tag ]]; then
@@ -128,7 +128,7 @@ for mode in tag workflow_dispatch; do
   else
     run_selection workflow_dispatch "${base}"
   fi
-  for lane in image apkfloors scannerpins satellites mocks; do
+  for lane in image apkfloors scannerpins mocks; do
     rg -q "^${lane}=true$" "${scratch}/output"
   done
 done
@@ -136,7 +136,6 @@ run_selection merge_group "${image_head}"
 rg -q '^image=true$' "${scratch}/output"
 rg -q '^apkfloors=true$' "${scratch}/output"
 rg -q '^scannerpins=true$' "${scratch}/output"
-rg -q '^satellites=false$' "${scratch}/output" # root Dockerfile is not a satellite path.
 rg -q '^mocks=true$' "${scratch}/output" # the mock stages live in the root Dockerfile.
 mkdir -p "${repo}/go"
 printf 'package sample\n' > "${repo}/go/sample.go"
@@ -155,7 +154,6 @@ run_selection merge_group "${go_head}"
 rg -q '^image=false$' "${scratch}/output"
 rg -q '^apkfloors=false$' "${scratch}/output"
 rg -q '^scannerpins=false$' "${scratch}/output"
-rg -q '^satellites=false$' "${scratch}/output"
 git -C "${repo}" add scripts/ci/select-docker-publish-lanes.sh
 git -C "${repo}" commit -qm selector-helper
 selector_head="$(git -C "${repo}" rev-parse HEAD)"
@@ -163,10 +161,9 @@ run_selection merge_group "${selector_head}"
 rg -q '^image=true$' "${scratch}/output"
 rg -q '^apkfloors=true$' "${scratch}/output"
 rg -q '^scannerpins=true$' "${scratch}/output"
-rg -q '^satellites=true$' "${scratch}/output"
 rg -q '^mocks=true$' "${scratch}/output"
 git -C "${repo}" update-ref refs/remotes/origin/main "${selector_head}"
-# #8879: a lone touch to the lane self-test selects the satellites lane
+# A lone touch to the lane self-test selects the mocks lane
 # (whose coverage it carries) and nothing else.
 selftest_base="$(git -C "${repo}" rev-parse HEAD)"
 printf '# selftest\n' >> "${repo}/scripts/ci/test-docker-publish-extracted-steps.sh"
@@ -176,7 +173,6 @@ run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${selftest_base
 rg -q '^image=false$' "${scratch}/output"
 rg -q '^apkfloors=false$' "${scratch}/output"
 rg -q '^scannerpins=false$' "${scratch}/output"
-rg -q '^satellites=true$' "${scratch}/output"
 rg -q '^mocks=true$' "${scratch}/output"
 git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
 # Shared buildinfo package imported by the root binaries selects the image
@@ -192,7 +188,7 @@ rg -q '^mocks=false$' "${scratch}/output"
 git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
 # #11889: a change confined to one mock's own package selects only the mocks
 # lane — the mock binaries never ship in the runtime image, so the image,
-# apkfloors, scannerpins, and satellites lanes stay off.
+# apkfloors and scannerpins lanes stay off.
 for mock_path in go/cmd/mock-oidc-idp/main.go go/cmd/mock-github/server.go go/cmd/mock-saml-idp/server.go; do
   mock_base="$(git -C "${repo}" rev-parse HEAD)"
   mkdir -p "${repo}/$(dirname "${mock_path}")"
@@ -203,7 +199,6 @@ for mock_path in go/cmd/mock-oidc-idp/main.go go/cmd/mock-github/server.go go/cm
   rg -q '^image=false$' "${scratch}/output"
   rg -q '^apkfloors=false$' "${scratch}/output"
   rg -q '^scannerpins=false$' "${scratch}/output"
-  rg -q '^satellites=false$' "${scratch}/output"
   rg -q '^mocks=true$' "${scratch}/output"
   git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
 done
@@ -235,7 +230,6 @@ for tool_script in scripts/verify-runtime-image-tools.sh scripts/test-verify-run
   run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${tool_base}"
   rg -q '^image=true$' "${scratch}/output"
   rg -q '^apkfloors=false$' "${scratch}/output"
-  rg -q '^satellites=false$' "${scratch}/output"
 done
 # The reproducibility build asserts the canonical mirror digests from
 # specs/ci-images.v1.json and feeds them to the runtime image build, so a
@@ -252,7 +246,6 @@ for repro_file in specs/ci-images.v1.json scripts/ci/build-reproducibility-image
   run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${repro_base}"
   rg -q '^image=true$' "${scratch}/output"
   rg -q '^apkfloors=false$' "${scratch}/output"
-  rg -q '^satellites=false$' "${scratch}/output"
 done
 # #9491: the scanner digest pin verifier, its suite, and the relocated pin
 # leaf (#8878) select the scannerpins lane, while unrelated paths leave it
@@ -273,7 +266,6 @@ git -C "${repo}" add go/internal/other/other.go
 git -C "${repo}" commit -qm unrelated-go
 run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${pins_base}"
 rg -q '^scannerpins=false$' "${scratch}/output"
-rg -q '^satellites=false$' "${scratch}/output"
 # #9491: the shared installer the scannerpins live job uses is a registry
 # trigger for this gate, so a lone touch must select the scannerpins lane;
 # otherwise the registry selects the gate while every publish job skips and
@@ -306,41 +298,6 @@ git -C "${repo}" commit -qm builder-again
 run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${builder_base}"
 rg -q '^image=true$' "${scratch}/output"
 rg -q '^scannerpins=false$' "${scratch}/output"
-rg -q '^satellites=false$' "${scratch}/output"
-# #8879: the satellite Dockerfiles and per-arch pin files feed the satellite
-# digest-gate builds (satellites lane) and the --dockerfile apk audit
-# (apkfloors lane). Any other lane combination leaves a registry-selected
-# gate with every publish job skipped and the aggregator fails closed.
-for sat_path in docker/satellites/ocr/Dockerfile docker/satellites/transcription/Dockerfile specs/satellite-pins/ocr.amd64.json specs/satellite-pins/transcription.arm64.json specs/satellite-pins/README.md; do
-  sat_base="$(git -C "${repo}" rev-parse HEAD)"
-  mkdir -p "${repo}/$(dirname "${sat_path}")"
-  printf '# satellite pins\n' > "${repo}/${sat_path}"
-  git -C "${repo}" add "${sat_path}"
-  git -C "${repo}" commit -qm "${sat_path##*/}"
-  run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${sat_base}"
-  rg -q '^image=false$' "${scratch}/output"
-  rg -q '^apkfloors=true$' "${scratch}/output"
-  rg -q '^scannerpins=false$' "${scratch}/output"
-  rg -q '^satellites=true$' "${scratch}/output"
-done
-# #12080: the two collector seed Dockerfiles carry apk floors the
-# --dockerfile audit covers (apkfloors lane), so a seed-only change must
-# select that lane like a satellite Dockerfile does. Without a dedicated
-# seed arm above go/*, a seed path selects only the image lane, the
-# verify-apk-floors job skips, and no workflow ever audits the seed floors.
-for seed_path in go/cmd/collector-document-import/Dockerfile.seed go/cmd/collector-media-import/Dockerfile.seed; do
-  seed_base="$(git -C "${repo}" rev-parse HEAD)"
-  mkdir -p "${repo}/$(dirname "${seed_path}")"
-  printf '# seed floors\n' > "${repo}/${seed_path}"
-  git -C "${repo}" add "${seed_path}"
-  git -C "${repo}" commit -qm "${seed_path##*/}"
-  run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${seed_base}"
-  rg -q '^image=false$' "${scratch}/output"
-  rg -q '^apkfloors=true$' "${scratch}/output"
-  rg -q '^scannerpins=false$' "${scratch}/output"
-  rg -q '^satellites=false$' "${scratch}/output"
-  rg -q '^mocks=false$' "${scratch}/output"
-done
 # #10248: a pull_request run diffs the PR head against the branch point, not
 # against the payload base.sha. base.sha is the base branch tip when the event
 # fired, so a PR branched before later main commits diffed against it picked up

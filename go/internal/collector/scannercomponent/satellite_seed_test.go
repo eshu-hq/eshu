@@ -321,9 +321,12 @@ func BenchmarkVerifySatelliteSeededArtifact(b *testing.B) {
 }
 
 // TestSatelliteSeedRegistryCoversSeedCapableCallers is the reverse binding
-// for TestSatelliteSeedPinsMatchCallerManifests: a future seed-capable
-// caller manifest with no registry entry fails here instead of passing
-// through admission silently (#10285).
+// for TestSatelliteSeedPinsMatchPublishedManifestFixtures: a future
+// in-tree seed-capable caller manifest with no registry entry fails here
+// instead of passing through admission silently (#10285). The two
+// satellites themselves live in their extracted repositories, so the
+// in-tree glob is empty today and the fixture binding below covers their
+// registry entries.
 func TestSatelliteSeedRegistryCoversSeedCapableCallers(t *testing.T) {
 	t.Parallel()
 
@@ -364,34 +367,122 @@ func TestSatelliteSeedRegistryCoversSeedCapableCallers(t *testing.T) {
 	})
 }
 
-// TestSatelliteSeedPinsMatchCallerManifests binds the host-side registry to
-// the checked-in caller manifests: a re-pin PR that updates a caller
-// manifest.yaml without bumping the registry in the same commit fails here,
+// publishedSatelliteManifestFixtures mirrors the caller manifests the
+// extracted satellite repositories publish
+// (eshu-hq/eshu-collector-document-import and
+// eshu-hq/eshu-collector-media-import), pinned to the published pure-Go
+// seed digests. They are the contract fixture the registry binds to now
+// that no caller manifest.yaml lives in this tree.
+var publishedSatelliteManifestFixtures = map[string]string{
+	SatelliteDocumentImportID: `
+apiVersion: eshu.dev/v1alpha1
+kind: ComponentPackage
+metadata:
+  id: dev.eshu.collector.document_import
+  name: Document import collector (OCR satellite caller)
+  publisher: eshu-hq
+  version: 0.1.0
+spec:
+  compatibleCore: ">=0.0.5 <0.2.0"
+  componentType: collector
+  collectorKinds:
+    - documentation
+  runtime:
+    sdkProtocol: collector-sdk/v1alpha1
+    adapter: process
+  artifacts:
+    - platform: linux/amd64
+      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:b743cabe8864e4e683fad55521563a65fb19a805fb40706604d95d86d7b6582e
+    - platform: linux/arm64
+      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:eef02a3c4feed23239be0177e9e5d700091ec1f4c307b6012dbd4640e520586d
+  emittedFacts:
+    - kind: documentation_document
+      payloadSchemaRef: documentation_document
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - observed
+    - kind: documentation_section
+      payloadSchemaRef: documentation_section
+      schemaVersions:
+        - 1.1.0
+      sourceConfidence:
+        - observed
+  consumerContracts:
+    reducer:
+      phases:
+        - documentation_materialization
+  telemetry:
+    metricsPrefix: eshu_dp_collector_document_import_
+`,
+	SatelliteMediaImportID: `
+apiVersion: eshu.dev/v1alpha1
+kind: ComponentPackage
+metadata:
+  id: dev.eshu.collector.media_import
+  name: Media-import transcription satellite (8879 seed)
+  publisher: eshu-hq
+  version: 0.1.0
+spec:
+  compatibleCore: ">=0.0.5 <0.2.0"
+  componentType: collector
+  collectorKinds:
+    - documentation
+  runtime:
+    sdkProtocol: collector-sdk/v1alpha1
+    adapter: process
+  artifacts:
+    - platform: linux/amd64
+      image: ghcr.io/eshu-hq/eshu-collector-media-import@sha256:0bcca1022f465b8985c346ff5072993127da22753065712466bbffab1f8e616f
+    - platform: linux/arm64
+      image: ghcr.io/eshu-hq/eshu-collector-media-import@sha256:9e9dd9256dde6fadaba56f4aeac20b3e8475aeb02a3e591a3453aa90cfc0df92
+  emittedFacts:
+    - kind: documentation_document
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - observed
+    - kind: documentation_section
+      schemaVersions:
+        - 1.1.0
+      sourceConfidence:
+        - observed
+  consumerContracts:
+    reducer:
+      phases:
+        - documentation_materialization
+  telemetry:
+    metricsPrefix: eshu_dp_media_transcript_
+`,
+}
+
+// TestSatelliteSeedPinsMatchPublishedManifestFixtures binds the host-side
+// registry to the published caller manifests, mirrored above as pinned
+// contract fixtures: a re-pin that updates a published manifest without
+// bumping the registry (and this fixture) in the same commit fails here,
 // so the two can never drift apart silently (#10285).
-func TestSatelliteSeedPinsMatchCallerManifests(t *testing.T) {
+func TestSatelliteSeedPinsMatchPublishedManifestFixtures(t *testing.T) {
 	t.Parallel()
 
-	cases := map[string]string{
-		SatelliteDocumentImportID: "../../../cmd/collector-document-import/manifest.yaml",
-		SatelliteMediaImportID:    "../../../cmd/collector-media-import/manifest.yaml",
+	if len(publishedSatelliteManifestFixtures) != len(SatelliteSeedPins()) {
+		t.Fatalf("published manifest fixtures = %d, registry entries = %d, want one fixture per registered satellite",
+			len(publishedSatelliteManifestFixtures), len(SatelliteSeedPins()))
 	}
-	for id, path := range cases {
+	for id, fixture := range publishedSatelliteManifestFixtures {
 		t.Run(id, func(t *testing.T) {
 			t.Parallel()
 
-			// #nosec G304 -- path is a fixed test-fixture reference, not operator input.
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatalf("read %s: %v", path, err)
-			}
 			var manifest eshucomponent.Manifest
-			if err := yaml.Unmarshal(raw, &manifest); err != nil {
-				t.Fatalf("decode %s: %v", path, err)
+			if err := yaml.Unmarshal([]byte(fixture), &manifest); err != nil {
+				t.Fatalf("decode published manifest fixture for %q: %v", id, err)
 			}
 			if manifest.Metadata.ID != id {
 				t.Fatalf("manifest id = %q, want %q", manifest.Metadata.ID, id)
 			}
-			pins := SatelliteSeedPins()[id]
+			pins, ok := SatelliteSeedPins()[id]
+			if !ok {
+				t.Fatalf("published satellite %q has no satellite registry entry", id)
+			}
 			if len(manifest.Spec.Artifacts) != len(pins) {
 				t.Fatalf("manifest artifacts = %d, registry pins = %d, want equality", len(manifest.Spec.Artifacts), len(pins))
 			}
@@ -402,6 +493,9 @@ func TestSatelliteSeedPinsMatchCallerManifests(t *testing.T) {
 				}
 				if artifact.Image != want {
 					t.Fatalf("artifact image for %q/%s differs from the registry pin", id, artifact.Platform)
+				}
+				if err := VerifySatelliteSeededArtifact(manifest, artifact.Platform); err != nil {
+					t.Fatalf("VerifySatelliteSeededArtifact(published %q/%s) error = %v, want nil", id, artifact.Platform, err)
 				}
 			}
 		})

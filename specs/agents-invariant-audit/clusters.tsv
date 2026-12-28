@@ -59,7 +59,7 @@ d572a9af29	not-checkable	One branch of a decision procedure for where to move a 
 d998afcf64	not-checkable	One branch of a decision procedure for where to move a symbol, not a property of the tree.
 341f9ee1a6	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
 37f6b2e5d8	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
-37f65498a5	documented:go/internal/collector/preflight/media/README.md:53	This package has no runtime side effects
+37f65498a5	not-checkable	Target package retired with go/internal/collector/preflight to the eshu-collector-document-import and eshu-collector-media-import satellites; the rule now lives in the satellite trees, outside this audit corpus.
 d9a52eb813	not-checkable	Cancellation behaviour is proven by each preflight package's own tests, with no single structural form.
 9101b1506c	not-checkable	Whether an emission change updates cassettes and snapshots is a property of a change, not of the tree.
 30437913d4	not-checkable	Agreement between a pre-count and its emitter is behaviour over inputs, with no structural form.

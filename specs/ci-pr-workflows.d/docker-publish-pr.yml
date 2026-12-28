@@ -11,10 +11,6 @@ workflows:
   paths:
   - scripts/ci/build-reproducibility-image.sh
   - specs/ci-images.v1.json
-  - docker/satellites/**
-  - go/cmd/collector-document-import/Dockerfile.seed
-  - go/cmd/collector-media-import/Dockerfile.seed
-  - specs/satellite-pins/**
   - Dockerfile
   - .dockerignore
   - .github/workflows/docker-publish.yml
@@ -48,6 +44,5 @@ workflows:
   - changes
   - verify-apk-floors
   - verify-reproducibility
-  - verify-satellite-gates
   - verify-scanner-digest-pins
   job_names:

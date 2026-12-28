@@ -37,12 +37,12 @@ env:
 jobs:
   # #10074 deferral: no enabled drain in this workflow references the
   # document/media engine satellites (OCR tesseract, whisper.cpp
-  # transcript). They are proof-gated, not Compose services: their gate
-  # is scripts/prove-ocr-sandbox.sh and
-  # scripts/verify-media-transcript-sandbox.sh (manual, evidence under
-  # docs/internal/evidence). If they ever become enabled Compose services
-  # with reducer drain, add their drain assertions here; until then this
-  # gap stays explicitly deferred, not overlooked.
+  # transcript). They are proof-gated in their extracted repositories
+  # (eshu-hq/eshu-collector-document-import and
+  # eshu-hq/eshu-collector-media-import), not Compose services. If they
+  # ever become enabled Compose services with reducer drain, add their
+  # drain assertions here; until then this gap stays explicitly deferred,
+  # not overlooked.
   test:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'test') }}
     name: test (${{ matrix.graph_backend }})

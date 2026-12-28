@@ -50,7 +50,6 @@ verify-k8s-two-team-governance-proof.sh
 verify-live-postgres-readiness-drift.sh
 verify-live-required-status-checks.sh
 verify-live-tests-ledger.sh
-verify-media-transcript-sandbox.sh
 verify-migration-immutability.sh
 verify-naming-glue-gate.sh
 verify-no-diff-fragments.sh

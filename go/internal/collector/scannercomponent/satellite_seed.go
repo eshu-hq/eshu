@@ -22,12 +22,14 @@ const (
 // satelliteSeedPins is the host-side pin registry for satellite seed images
 // (#10285): the published seed-image digest per satellite component ID and
 // platform, mirroring the scanner artifactDigests pin source. Each entry
-// equals the artifacts[] entry in the matching caller manifest.yaml
-// (go/cmd/collector-document-import/manifest.yaml and
-// go/cmd/collector-media-import/manifest.yaml); the
-// TestSatelliteSeedPinsMatchCallerManifests binding fails when the two
-// drift apart, so a re-pin lands in one commit on both sides, the same
-// convention the scanner re-pin PRs follow.
+// equals the artifacts[] entry in the matching caller manifest.yaml, which
+// now lives in the extracted satellite repositories
+// eshu-hq/eshu-collector-document-import and
+// eshu-hq/eshu-collector-media-import; the
+// TestSatelliteSeedPinsMatchPublishedManifestFixtures binding fails when the
+// registry drifts from the pinned published-manifest fixtures, so a re-pin
+// lands in one commit on both sides, the same convention the scanner re-pin
+// PRs follow.
 //
 // Pin semantics match the scanner pins: these are platform-side admission
 // truth, not seed-time comparisons. Seed stamps the deploy-time --image-ref
@@ -36,12 +38,12 @@ const (
 // fails closed on drift, before any claim or execution.
 var satelliteSeedPins = map[string]map[string]string{
 	SatelliteDocumentImportID: {
-		"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:1f5c4b85319aad295045b5fefe7a22f996716a07bbf387d1160b22d24e00e1d6",
-		"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:027266a23356c9d446ec54a304660326062ee240034e4725113af18a44e21617",
+		"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:b743cabe8864e4e683fad55521563a65fb19a805fb40706604d95d86d7b6582e",
+		"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:eef02a3c4feed23239be0177e9e5d700091ec1f4c307b6012dbd4640e520586d",
 	},
 	SatelliteMediaImportID: {
-		"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-media-import@sha256:bae515ec1b7543696a1641eccbfa7c5e6c73220702573c54690f771eee455ce4",
-		"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-media-import@sha256:348d7ae76d875e52eb95ebfc25ede0599dc959e7d4fd74a0a2c3efdba98bfb22",
+		"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-media-import@sha256:0bcca1022f465b8985c346ff5072993127da22753065712466bbffab1f8e616f",
+		"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-media-import@sha256:9e9dd9256dde6fadaba56f4aeac20b3e8475aeb02a3e591a3453aa90cfc0df92",
 	},
 }
 

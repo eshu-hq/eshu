@@ -50,7 +50,7 @@ SEEDED_FUZZ = (
     '\tf.Add("seed")\n\tf.Fuzz(func(t *testing.T, s string) {})\n}\n'
 )
 SEEDLESS_FUZZ = SEEDED_FUZZ.replace('\tf.Add("seed")\n', "")
-OCR_FILE = "go/internal/collector/document/ocr/tesseract/sandbox_proof_test.go"
+ENV_FILE = "go/p/env_proof_test.go"
 
 
 class Planted:
@@ -265,10 +265,10 @@ class UnknownRunnerTest(unittest.TestCase):
     """A runner name nothing registers must not exempt a file from the unit lane."""
 
     def check_typo(self, *argv: str) -> str:
-        repo = Planted(self, {OCR_FILE: SKIPPING, "go/p/a_proof_test.go": PASSING})
-        repo.ledger(OCR_FILE, "go/p/a_proof_test.go")
+        repo = Planted(self, {ENV_FILE: SKIPPING, "go/p/a_proof_test.go": PASSING})
+        repo.ledger(ENV_FILE, "go/p/a_proof_test.go")
         stderr = io.StringIO()
-        with mock.patch.dict(proofs.ENV_GATED_RUNNERS, {OCR_FILE: "ocr-sandbx"}), \
+        with mock.patch.dict(proofs.ENV_GATED_RUNNERS, {ENV_FILE: "planted-env-typo"}), \
                 mock.patch.dict(os.environ, GO_ENV), \
                 contextlib.redirect_stderr(stderr), \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -280,10 +280,10 @@ class UnknownRunnerTest(unittest.TestCase):
         return stderr.getvalue()
 
     def test_typo_fails_the_unit_runner_closed(self) -> None:
-        self.assertIn("unknown runner 'ocr-sandbx'", self.check_typo("run"))
+        self.assertIn("unknown runner 'planted-env-typo'", self.check_typo("run"))
 
     def test_typo_is_not_an_accepted_runner_choice(self) -> None:
-        stderr = self.check_typo("check", "--runner", "ocr-sandbx", "--test-output", "x")
+        stderr = self.check_typo("check", "--runner", "planted-env-typo", "--test-output", "x")
         self.assertIn("invalid choice", stderr)
 
 
@@ -309,53 +309,67 @@ class GateScriptTest(unittest.TestCase):
         self.assertNotIn("FIX:", proc.stderr)
 
 
-class OcrRunnerTest(unittest.TestCase):
-    """The env-gated runner is checked from its test binary's own output."""
+class EnvGatedRunnerTest(unittest.TestCase):
+    """An env-gated runner is checked from its test binary's own output.
 
-    BODY = (
-        'package tesseract\n\nimport (\n\t"os"\n\t"testing"\n)\n\n'
-        "func TestSandboxRealTesseract(t *testing.T) {\n"
-        '\tif os.Getenv("ESHU_OCR_SANDBOX_PROOF") != "1" {\n\t\tt.Skip("sandbox only")\n\t}\n}\n'
-    )
+    No runner is registered in the real tree today, so the case registers a
+    planted one in-process: the same registry the CLI reads, with a proof
+    that only passes where its environment is set up.
+    """
 
-    def check_binary(self, env_value: str) -> subprocess.CompletedProcess:
-        repo = Planted(self, {OCR_FILE: self.BODY})
-        repo.ledger(OCR_FILE)
-        binary = repo.root / "ocr.test"
-        subprocess.run(["go", "test", "-c", "-o", str(binary),
-                        "./internal/collector/document/ocr/tesseract"],
+    RUNNER = "planted-env"
+
+    def run_main(self, root: pathlib.Path, *argv: str) -> tuple[int, str, str]:
+        stdout, stderr = io.StringIO(), io.StringIO()
+        runners = {self.RUNNER: proofs.Runner("scripts/planted.sh", ".github/workflows/planted.yml")}
+        with mock.patch.dict(proofs.RUNNERS, runners), \
+                mock.patch.dict(proofs.ENV_GATED_RUNNERS, {ENV_FILE: self.RUNNER}), \
+                mock.patch.dict(os.environ, GO_ENV), \
+                contextlib.redirect_stderr(stderr), \
+                contextlib.redirect_stdout(stdout):
+            try:
+                status = proofs.main([*argv, "--repo-root", str(root)])
+            except SystemExit as error:
+                status = error.code if isinstance(error.code, int) else 1
+        return status, stdout.getvalue(), stderr.getvalue()
+
+    def check_binary(self, env_value: str) -> tuple[int, str, str]:
+        repo = Planted(self, {ENV_FILE: SKIPPING})
+        repo.ledger(ENV_FILE)
+        binary = repo.root / "env.test"
+        subprocess.run(["go", "test", "-c", "-o", str(binary), "./p"],
                        cwd=repo.root / "go", env=GO_ENV, check=True)
         out = subprocess.run(
             [str(binary), "-test.v=test2json", "-test.count=1"],
-            env=dict(GO_ENV, ESHU_OCR_SANDBOX_PROOF=env_value),
+            env=dict(GO_ENV, ESHU_PLANTED_PROOF=env_value),
             capture_output=True, check=True).stdout
         (repo.root / "out.txt").write_bytes(out)
-        return run_checker("check", "--runner", "ocr-sandbox", "--repo-root", str(repo.root),
-                           "--test-output", str(repo.root / "out.txt"))
+        return self.run_main(repo.root, "check", "--runner", self.RUNNER,
+                             "--test-output", str(repo.root / "out.txt"))
 
-    def test_sandbox_pass_is_green(self) -> None:
-        proc = self.check_binary("1")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+    def test_env_pass_is_green(self) -> None:
+        status, stdout, stderr = self.check_binary("1")
+        self.assertEqual(status, 0, stdout + stderr)
 
-    def test_sandbox_skip_is_red(self) -> None:
-        proc = self.check_binary("0")
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertIn("TestSandboxRealTesseract skipped", proc.stderr)
+    def test_env_skip_is_red(self) -> None:
+        status, _, stderr = self.check_binary("")
+        self.assertNotEqual(status, 0)
+        self.assertIn("TestPlantedSkip skipped", stderr)
 
-    def test_unit_runner_leaves_the_sandbox_file_to_its_runner(self) -> None:
-        repo = Planted(self, {OCR_FILE: self.BODY, "go/p/a_proof_test.go": PASSING})
-        repo.ledger(OCR_FILE, "go/p/a_proof_test.go")
-        proc = run_checker("run", "--repo-root", str(repo.root))
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("files=1 tests=1", proc.stdout)
+    def test_unit_runner_leaves_the_env_file_to_its_runner(self) -> None:
+        repo = Planted(self, {ENV_FILE: SKIPPING, "go/p/a_proof_test.go": PASSING})
+        repo.ledger(ENV_FILE, "go/p/a_proof_test.go")
+        status, stdout, stderr = self.run_main(repo.root, "run")
+        self.assertEqual(status, 0, stdout + stderr)
+        self.assertIn("files=1 tests=1", stdout)
 
     def test_runner_with_no_declared_file_is_red(self) -> None:
         repo = Planted(self, {"go/p/a_proof_test.go": PASSING})
         repo.ledger("go/p/a_proof_test.go")
         (repo.root / "out.txt").write_text("", encoding="utf-8")
-        proc = run_checker("check", "--runner", "ocr-sandbox", "--repo-root", str(repo.root),
-                           "--test-output", str(repo.root / "out.txt"))
-        self.assertNotEqual(proc.returncode, 0)
+        status, _, _ = self.run_main(repo.root, "check", "--runner", self.RUNNER,
+                                     "--test-output", str(repo.root / "out.txt"))
+        self.assertNotEqual(status, 0)
 
 
 class RealTreeWiringTest(unittest.TestCase):
@@ -388,23 +402,22 @@ class RealTreeWiringTest(unittest.TestCase):
                 self.assertRegex(script, rf"check --runner {re.escape(name)}(?![\w-])")
                 self.assertIn(f"bash {runner.script}", self.code(runner.workflow))
 
-    def test_ocr_runner_reads_test2json_events(self) -> None:
-        self.assertIn("-test.v=test2json", self.code("scripts/prove-ocr-sandbox.sh"))
+    def test_every_runner_reads_test2json_events(self) -> None:
+        for name, runner in sorted(proofs.RUNNERS.items()):
+            with self.subTest(runner=name):
+                self.assertIn("-test.v=test2json", self.code(runner.script))
 
-    def test_ocr_runner_triggers_cover_what_its_check_reads(self) -> None:
+    def test_every_runner_workflow_triggers_cover_what_its_check_reads(self) -> None:
         checker = "scripts/lib/non_dsn_proof_events.py"
         helpers = re.findall(r"^from (live_tests_\w+) import", self.read(checker), re.M)
         self.assertTrue(helpers)
         needed = ["specs/live-tests.v1.yaml", checker,
                   *(f"scripts/lib/{module}.py" for module in helpers)]
-        gate = self.read("specs/ci-gates.d/gates-15.yaml")
-        gate = gate.split("- id: ocr-sandbox-proof\n", 1)[1].split("\n  - id: ", 1)[0]
-        workflow = self.code(".github/workflows/ocr-sandbox-proof.yml")
-        for rel in needed:
-            with self.subTest(path=rel):
-                self.assertIn(f'- "{rel}"', workflow)
-                self.assertIn(f'- "{rel}"', gate)
-
+        for name, runner in sorted(proofs.RUNNERS.items()):
+            workflow = self.code(runner.workflow)
+            for rel in needed:
+                with self.subTest(runner=name, path=rel):
+                    self.assertIn(f'- "{rel}"', workflow)
 
 if __name__ == "__main__":
     unittest.main()

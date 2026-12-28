@@ -11,18 +11,20 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
+| `collector-document-import` | `eshu-hq/eshu-collector-document-import` | `.` | `` | `core_issued_grant` | `documentation_document, documentation_section` |
+| `collector-media-import` | `eshu-hq/eshu-collector-media-import` | `.` | `` | `core_issued_grant` | `documentation_document, documentation_section` |
 | `doctruth-verifier` | `eshu-hq/eshu` | `go/internal/doctruth` | `` | `core_owned` | `documentation_claim_candidate, documentation_evidence_packet, documentation_finding` |
-| `git-document-core` | `eshu-hq/eshu` | `go/internal/collector/document` | `` | `core_owned` | `documentation_document, documentation_entity_mention, documentation_link, documentation_section, documentation_source` |
+| `git-document-core` | `eshu-hq/eshu-collector-git` | `.` | `` | `core_issued_grant` | `documentation_document, documentation_entity_mention, documentation_link, documentation_section, documentation_source` |
 
 ## Kinds
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
 | `documentation_claim_candidate` | `doctruth-verifier` | `none (read_only)` | `GET /api/v0/documentation/facts` | `github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_claim_candidate.v1.schema.json` |
-| `documentation_document` | `git-document-core` | `reducer/reducer_handle_documentation` | `GET /api/v0/documentation/facts` | `github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_document.v1.schema.json` |
+| `documentation_document` | `collector-document-import, collector-media-import, git-document-core` | `reducer/reducer_handle_documentation` | `GET /api/v0/documentation/facts` | `github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_document.v1.schema.json` |
 | `documentation_entity_mention` | `git-document-core` | `reducer/reducer_handle_documentation` | `GET /api/v0/documentation/facts` | `github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_entity_mention.v1.schema.json` |
 | `documentation_evidence_packet` | `doctruth-verifier` | `none (read_only)` | `GET /api/v0/documentation/facts` | `github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_evidence_packet.v1.schema.json` |
 | `documentation_finding` | `doctruth-verifier` | `none (read_only)` | `GET /api/v0/documentation/facts` | `github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_finding.v1.schema.json` |
 | `documentation_link` | `git-document-core` | `graphmodel/graphmodel_link_edge_rows` | `GET /api/v0/documentation/facts` | `github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_link.v1.schema.json` |
-| `documentation_section` | `git-document-core` | `none (read_only)` | `GET /api/v0/documentation/facts` | `github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_section.v1.schema.json` |
+| `documentation_section` | `collector-document-import, collector-media-import, git-document-core` | `none (read_only)` | `GET /api/v0/documentation/facts` | `github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_section.v1.schema.json` |
 | `documentation_source` | `git-document-core` | `none (read_only)` | `GET /api/v0/documentation/facts` | `github.com/eshu-hq/eshu-sdk/factschema/schema/documentation_source.v1.schema.json` |

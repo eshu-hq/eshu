@@ -109,7 +109,6 @@ nav:
       - Runtime and storage: reference/env-registry/runtime-and-storage.md
       - Reducer and projection: reference/env-registry/reducer-and-projection.md
       - Ingester and collector framework: reference/env-registry/collectors-platform.md
-      - Observability, delivery, and security collectors: reference/env-registry/collectors-signals.md
     - Contracts & Security:
       - Contracts: reference/contracts.md
       - Capability Catalog: reference/capability-catalog.md

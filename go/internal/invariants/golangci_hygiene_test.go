@@ -56,8 +56,11 @@ const (
 	// internal/collector/servicecatalog, and internal/semanticdocs wrapcheck
 	// exclusions were deleted alongside those packages, and to 64 when
 	// internal/backendconformance/differential_normalize_test.go was retired
-	// with the differential capture stack.
-	maxGolangciExclusionRules = 64
+	// with the differential capture stack, and to 62 when the 2
+	// internal/collector/document/ocr and internal/collector/document/media
+	// wrapcheck exclusions were deleted with the extracted document-import
+	// and media-import satellites.
+	maxGolangciExclusionRules = 62
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,

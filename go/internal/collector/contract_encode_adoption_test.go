@@ -46,20 +46,11 @@ func TestContractEncodeAdoptionRatchet(t *testing.T) {
 		// encoder adoption; no pagerduty adoption target remains in-tree.
 		// document/export was an unimported dormant package and was retired.
 		// semanticdocs was an unimported dormant package and was retired.
-		{
-			path: "document/media/extract.go",
-			calls: []string{
-				"EncodeDocument",
-				"EncodeSection",
-			},
-		},
-		{
-			path: "document/ocr/extract.go",
-			calls: []string{
-				"EncodeDocument",
-				"EncodeSection",
-			},
-		},
+		// The document OCR and media transcript emitters moved to the
+		// extracted satellites (eshu-hq/eshu-collector-document-import and
+		// eshu-hq/eshu-collector-media-import), which own their encoder
+		// adoption; no document/ocr or document/media adoption target
+		// remains in-tree.
 		{
 			path: "../doctruth/extractor.go",
 			calls: []string{

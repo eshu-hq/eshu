@@ -57,7 +57,6 @@ jobs:
       image: ${{ steps.filter.outputs.image }}
       apkfloors: ${{ steps.filter.outputs.apkfloors }}
       scannerpins: ${{ steps.filter.outputs.scannerpins }}
-      satellites: ${{ steps.filter.outputs.satellites }}
       mocks: ${{ steps.filter.outputs.mocks }}
     steps:
       - name: Checkout repository
@@ -91,105 +90,6 @@ jobs:
     steps:
       - name: Record release-publish approval
         run: echo "release-publish approved for ${{ github.ref_name }}"
-  # #8879: build-only proof of the satellite digest gates. These images are
-  # never published from this workflow — publication stays manual until the
-  # Event-B publish lane lands. Each matrix combo proves one satellite x arch:
-  # the RUN gate inside the Dockerfile fails the build when its pin file
-  # drifts (binary, model, library set, plus the engine version — exact match
-  # for tesseract, "whisper.cpp version: <v>" prefix match for whisper-cli).
-  # PR-only audits (verify-apk-floors, verify-scanner-digest-pins) and read-only
-  # PR image builds live in docker-publish-pr.yml (#12576).
-  verify-satellite-gates:
-    needs: [changes]
-    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.satellites == 'true' }}
-    env:
-      LANE_APPLIES: ${{ needs.changes.outputs.satellites }}
-    # Cold builds (see NOTE below): the emulated whisper compile is the long
-    # pole. Fail-closed on timeout rather than silently skipping a combo.
-    # 75 is the longest the required-gates publisher await covers (80m
-    # budget minus the 5m publication margin, per TestPublisherBudgetCoversPayload).
-    timeout-minutes: 75
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - sat: ocr
-            arch: amd64
-          - sat: ocr
-            arch: arm64
-          - sat: transcription
-            arch: amd64
-          - sat: transcription
-            arch: arm64
-    steps:
-      - name: Checkout repository
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v7
-      - name: Set up Docker Buildx
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v4
-        with:
-          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
-      - name: Read pin digests
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        id: pins
-        run: |
-          python3 - <<'EOF' >>"${GITHUB_OUTPUT}"
-          import json, re
-          sat = '${{ matrix.sat }}'
-          p = json.load(open(f'specs/satellite-pins/{sat}.${{ matrix.arch }}.json'))
-          print('binary=' + p['binary']['sha256'])
-          print('libs=' + p['libraries_set_sha256'])
-          print('model=' + p['model']['sha256'])
-          print('engine_version=' + p['engine'].get('version', ''))
-          # The transcription model fetch uses WHISPER_MODEL_* Dockerfile
-          # defaults; the pin's model revision+sha are the single source of
-          # truth, so the step fails closed when they disagree. A rotation
-          # that updates one but not the other would otherwise fetch stale
-          # bytes and fail only at the runtime gate.
-          extra = []
-          if 'revision' in p.get('model', {}):
-              dockerfile = open(f'docker/satellites/{sat}/Dockerfile').read()
-              for key in ('WHISPER_MODEL_SHA256', 'WHISPER_MODEL_REVISION'):
-                  m = re.search(rf'^ARG {key}=(\S+)\s*$', dockerfile, re.M)
-                  assert m, f'Dockerfile default {key} missing for {sat}'
-                  pin_value = p['model']['sha256'] if key.endswith('SHA256') else p['model']['revision']
-                  assert m.group(1) == pin_value, f'{key} default {m.group(1)} != pin {pin_value}'
-                  extra.append(f'--build-arg {key}={pin_value}')
-              print('extra_args=' + ' '.join(extra))
-          else:
-              print('extra_args=')
-          EOF
-      # NOTE: `docker buildx build`, not build-push-action, deliberately. The
-      # #9632 guard requires every build-push-action step to read and write a
-      # per-target GHCR cache tag, and its owner model (target-less implies
-      # the shared :runtime tag) has no room for a second target-less build:
-      # sharing :runtime would overwrite the main image's cache on push. This
-      # proof writes no cache at all, so there is nothing to share, evict, or
-      # leak — cold builds are the accepted cost (75-minute job timeout).
-      # buildx (not plain `docker build`) because the gate matrix covers
-      # linux/arm64 and the amd64 runners cannot run an arm64 image build
-      # without the buildx builder: plain `docker build --platform` fails
-      # with `exec format error` (main run 42243732374). This reuses the
-      # same setup-buildx builder as the image lane, which already proves
-      # multi-arch through it (the published image ships amd64+arm64).
-      - name: Build satellite gate image
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        run: |
-          docker buildx build --platform "linux/${{ matrix.arch }}" \
-            -f "docker/satellites/${{ matrix.sat }}/Dockerfile" \
-            --build-arg "ESHU_ALPINE_IMAGE=${{ env.ESHU_ALPINE_IMAGE }}" \
-            --build-arg "ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}" \
-            --build-arg "ESHU_VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}" \
-            --build-arg "EXPECT_BINARY_SHA256=${{ steps.pins.outputs.binary }}" \
-            --build-arg "EXPECT_LIBS_SHA256=${{ steps.pins.outputs.libs }}" \
-            --build-arg "EXPECT_MODEL_SHA256=${{ steps.pins.outputs.model }}" \
-            --build-arg "EXPECT_ENGINE_VERSION=${{ steps.pins.outputs.engine_version }}" \
-            ${{ steps.pins.outputs.extra_args }} \
-            .
   build-and-push-image:
     # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, release-approval]
@@ -248,16 +148,11 @@ jobs:
           sed -i "s|org\.opencontainers\.image\.created=.*|org.opencontainers.image.created=${CREATED}|" /tmp/labels.txt
           { echo 'labels<<EOF'; cat /tmp/labels.txt; echo 'EOF'; } >> "${GITHUB_OUTPUT}"
       # #10074 scope decision: this job builds only the root runtime
-      # Dockerfile. The two satellite proof Dockerfiles
-      # (scripts/ocr-sandbox/Dockerfile,
-      # scripts/lib/media-transcript-sandbox/Dockerfile) are proof-only
-      # images: never published, built and run by
-      # scripts/prove-ocr-sandbox.sh and
-      # scripts/verify-media-transcript-sandbox.sh as manual gates with
-      # evidence under docs/internal/evidence. A build-only rehearsal here
-      # would prove little (their exact `=` apk pins already fail the
-      # build when superseded) while adding external-network builds to
-      # every PR, so they stay out of the publish lanes by decision.
+      # Dockerfile. The document-import and media-import satellite proof
+      # images moved with their collectors to
+      # eshu-hq/eshu-collector-document-import and
+      # eshu-hq/eshu-collector-media-import, so they stay out of the
+      # publish lanes here.
       - name: Build and push Docker image
         if: ${{ env.LANE_APPLIES == 'true' }}
         id: build
