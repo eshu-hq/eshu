@@ -29,8 +29,11 @@ const (
 	iacReachabilityRefreshIntervalEnv = "ESHU_IAC_REACHABILITY_REFRESH_INTERVAL"
 
 	defaultIaCReachabilityRefreshInterval = 15 * time.Minute
-	iacReachabilityGateFastPoll           = time.Second
-	iacReachabilityGateIdlePoll           = 30 * time.Second
+	// defaultIaCReachabilityPassTimeout bounds one materialization pass so
+	// a wedged database can never pin its shared maintgate slot forever.
+	defaultIaCReachabilityPassTimeout = 10 * time.Minute
+	iacReachabilityGateFastPoll       = time.Second
+	iacReachabilityGateIdlePoll       = 30 * time.Second
 )
 
 // iacReachabilityRefreshConfig configures the recurring IaC reachability
@@ -51,7 +54,10 @@ func loadIaCReachabilityRefreshConfig(getenv func(string) string) (iacReachabili
 	}
 	if raw := strings.TrimSpace(getenv(iacReachabilityRefreshIntervalEnv)); raw != "" {
 		interval, err := time.ParseDuration(raw)
-		if err != nil || interval <= 0 {
+		if err != nil {
+			return iacReachabilityRefreshConfig{}, fmt.Errorf("%s=%q: want a positive duration such as 15m: %w", iacReachabilityRefreshIntervalEnv, raw, err)
+		}
+		if interval <= 0 {
 			return iacReachabilityRefreshConfig{}, fmt.Errorf("%s=%q: want a positive duration such as 15m", iacReachabilityRefreshIntervalEnv, raw)
 		}
 		config.Interval = interval
@@ -64,7 +70,11 @@ func loadIaCReachabilityRefreshConfig(getenv func(string) string) (iacReachabili
 // gate and election behavior without a live database; production wiring
 // binds them in newIaCReachabilityRefresher.
 type iacReachabilityRefresher struct {
-	interval      time.Duration
+	interval time.Duration
+	// passTimeout bounds one pass; zero uses
+	// defaultIaCReachabilityPassTimeout. It is a field so tests can prove
+	// a wedged pass gives its maintgate slot back promptly.
+	passTimeout   time.Duration
 	gate          *maintgate.Gate
 	gateFastPoll  time.Duration
 	gateIdlePoll  time.Duration
@@ -73,9 +83,16 @@ type iacReachabilityRefresher struct {
 	tryLeadership func(context.Context, func(context.Context) error) (bool, error)
 }
 
+// newIaCReachabilityRefresher binds materialize to the shared db and
+// tryLeadership to the dedicated lockPool. The lock session must never
+// come from db: withAdvisoryLeadership pins one connection for the whole
+// pass, so a shared MaxOpenConns=1 pool would starve the materializer's
+// first query forever (the pool-of-one deadlock the ArgoCD scope-index
+// and secret-lines lock pools exist to avoid).
 func newIaCReachabilityRefresher(
 	cfg iacReachabilityRefreshConfig,
 	db *sql.DB,
+	lockPool *sql.DB,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
@@ -83,6 +100,7 @@ func newIaCReachabilityRefresher(
 ) *iacReachabilityRefresher {
 	refresher := &iacReachabilityRefresher{
 		interval:     cfg.Interval,
+		passTimeout:  defaultIaCReachabilityPassTimeout,
 		gate:         gate,
 		gateFastPoll: iacReachabilityGateFastPoll,
 		gateIdlePoll: iacReachabilityGateIdlePoll,
@@ -94,8 +112,10 @@ func newIaCReachabilityRefresher(
 			store.Logger = logger
 			return store.MaterializeIaCReachability(passCtx, tracer, instruments)
 		}
+	}
+	if lockPool != nil {
 		refresher.tryLeadership = func(ctx context.Context, fn func(context.Context) error) (bool, error) {
-			return withAdvisoryLeadership(ctx, db, iacReachabilityAdvisoryLockClass, iacReachabilityAdvisoryLockID, fn)
+			return withAdvisoryLeadership(ctx, lockPool, iacReachabilityAdvisoryLockClass, iacReachabilityAdvisoryLockID, fn)
 		}
 	}
 	return refresher
@@ -146,9 +166,16 @@ func (r *iacReachabilityRefresher) pass(ctx context.Context) {
 	}
 	defer release()
 
+	passTimeout := r.passTimeout
+	if passTimeout <= 0 {
+		passTimeout = defaultIaCReachabilityPassTimeout
+	}
+	passCtx, cancel := context.WithTimeout(ctx, passTimeout)
+	defer cancel()
+
 	started := time.Now()
-	ran, err := r.tryLeadership(ctx, func(passCtx context.Context) error {
-		return r.materialize(passCtx)
+	ran, err := r.tryLeadership(passCtx, func(leaderCtx context.Context) error {
+		return r.materialize(leaderCtx)
 	})
 	if ctx.Err() != nil {
 		return
@@ -178,20 +205,25 @@ func startIaCReachabilityRefresher(ctx context.Context, refresher *iacReachabili
 }
 
 // startIaCReachabilityRefresh builds and starts the production refresher.
+// It refuses to start without a dedicated lock pool distinct from the
+// shared db, mirroring startArgoCDManifestScopeIndexMaintenance: the
+// advisory-lock session is pinned for the whole pass, so taking it from a
+// shared MaxOpenConns=1 pool self-deadlocks the materializer.
 func startIaCReachabilityRefresh(
 	ctx context.Context,
 	cfg iacReachabilityRefreshConfig,
 	db *sql.DB,
+	lockPool *sql.DB,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 	gate *maintgate.Gate,
 ) func() {
-	if db == nil {
+	if db == nil || lockPool == nil || lockPool == db {
 		if logger != nil {
-			logger.Error("iac reachability refresh not started: database is required")
+			logger.Error("iac reachability refresh not started: requires a dedicated lock pool distinct from shared database")
 		}
 		return func() {}
 	}
-	return startIaCReachabilityRefresher(ctx, newIaCReachabilityRefresher(cfg, db, tracer, instruments, logger, gate))
+	return startIaCReachabilityRefresher(ctx, newIaCReachabilityRefresher(cfg, db, lockPool, tracer, instruments, logger, gate))
 }

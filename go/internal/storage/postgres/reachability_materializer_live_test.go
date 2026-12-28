@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #13460 disposable PostgreSQL proof that the streaming MaterializeIaCReachability (path-only Pass 1, Compose-first content Pass 2) and listActiveRepositoryMetadataSQL resolve a cross-repo ArgoCD ApplicationSet overlay end to end on real Postgres, with tombstoned repository facts (is_tombstone IS FALSE) excluded from the metadata winner; skipped unless ESHU_TEST_PG_DSN names a disposable test database server
+//eshu:readiness:reason #13460 disposable PostgreSQL proof that the streaming MaterializeIaCReachability (path-only Pass 1, exact-regex Compose-first content Pass 2, deferred Compose UNNEST re-read) and listActiveRepositoryMetadataSQL resolve a cross-repo ArgoCD ApplicationSet overlay end to end on real Postgres, with tombstoned repository facts (is_tombstone IS FALSE) excluded from the metadata winner; skipped unless ESHU_TEST_PG_DSN names a disposable test database server
 //eshu:readiness:env ESHU_TEST_PG_DSN
 
 import (
@@ -76,6 +76,20 @@ spec:
 	seedIaCLiveContent(t, ctx, database, "live-target", "addons/prod/ingress/kustomization.yaml", "resources:\n  - deployment.yaml\n", now)
 	seedIaCLiveContent(t, ctx, database, "live-target", "addons/staging/orphan/kustomization.yaml", "resources:\n  - deployment.yaml\n", now)
 
+	// Exact Compose-first ordering proof: the compose-named CI workflow
+	// references ci_service, defined by the later-sorting compose.yaml.
+	// Substring ordering streamed the workflow first and dropped the
+	// reference; the exact basename regex streams definitions first.
+	// Deferred Compose proof: a/compose.yaml itself issues
+	// `docker compose` for late_svc, defined in z/compose.yaml, so it is
+	// deferred by path pair and re-read through the UNNEST query.
+	seedIaCLiveRepo(t, ctx, database, "scope-live-compose", "live-compose", "gen-live-compose",
+		"compose-app", "example-org/compose-app", "https://github.com/example-org/compose-app.git", now)
+	seedIaCLiveContent(t, ctx, database, "live-compose", ".github/workflows/compose-ci.yaml", "run: docker compose up -d ci_service\n", now)
+	seedIaCLiveContent(t, ctx, database, "live-compose", "compose.yaml", "services:\n  ci_service:\n    image: ci\n  dead_svc:\n    image: dead\n", now)
+	seedIaCLiveContent(t, ctx, database, "live-compose", "a/compose.yaml", "services:\n  api_svc:\n    image: api\n# docker compose up -d late_svc\n", now)
+	seedIaCLiveContent(t, ctx, database, "live-compose", "z/compose.yaml", "services:\n  late_svc:\n    image: late\n", now)
+
 	activeGenerations, err := backfill.LoadActiveRepositoryGenerations(ctx, SQLDB{DB: database})
 	if err != nil {
 		t.Fatalf("LoadActiveRepositoryGenerations() error = %v", err)
@@ -112,6 +126,27 @@ SELECT artifact_path, reachability FROM iac_reachability_rows WHERE repo_id = 'l
 	}
 	if got["addons/prod/ingress"] != "used" || got["addons/staging/orphan"] != "unused" {
 		t.Fatalf("materialized rows = %#v, want prod ingress used and staging orphan unused", got)
+	}
+
+	composeRows, err := database.QueryContext(ctx, `
+SELECT artifact_path, reachability FROM iac_reachability_rows WHERE repo_id = 'live-compose' ORDER BY artifact_path`)
+	if err != nil {
+		t.Fatalf("query live-compose iac_reachability_rows: %v", err)
+	}
+	defer func() { _ = composeRows.Close() }()
+	gotCompose := map[string]string{}
+	for composeRows.Next() {
+		var path, reachability string
+		if err := composeRows.Scan(&path, &reachability); err != nil {
+			t.Fatalf("scan live-compose iac_reachability_rows: %v", err)
+		}
+		gotCompose[path] = reachability
+	}
+	if err := composeRows.Err(); err != nil {
+		t.Fatalf("live-compose iac_reachability_rows rows: %v", err)
+	}
+	if gotCompose["services/ci_service"] != "used" || gotCompose["services/late_svc"] != "used" || gotCompose["services/dead_svc"] != "unused" {
+		t.Fatalf("live-compose rows = %#v, want ci_service (exact ordering) and late_svc (deferred re-read) used, dead_svc unused", gotCompose)
 	}
 }
 

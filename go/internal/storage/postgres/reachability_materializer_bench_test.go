@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"sort"
 	"strings"
 	"testing"
 
@@ -43,7 +42,9 @@ func buildScaledIaCCorpus(repoCount int) []iacreachability.File {
 
 // scaledIaCResponses stages the three response row sets once; each
 // benchmark iteration wraps them in a fresh ExecQueryer (the fake hands
-// out a copy of each Rows, so the shared Data is never advanced).
+// out a copy of each Rows, so the shared Data is never advanced). Content
+// rows follow the production SQL ordering via iaCContentOrder; no scaled
+// Compose file issues `docker compose`, so no deferred re-read is staged.
 func scaledIaCResponses(files []iacreachability.File) []fake.Rows {
 	var generations [][]any
 	seenGen := map[string]struct{}{}
@@ -56,13 +57,7 @@ func scaledIaCResponses(files []iacreachability.File) []fake.Rows {
 		paths = append(paths, []any{f.RepoID, f.RelativePath})
 	}
 	ordered := append([]iacreachability.File(nil), files...)
-	sort.SliceStable(ordered, func(i, j int) bool {
-		iCompose, jCompose := iacreachability.IsComposePath(ordered[i].RelativePath), iacreachability.IsComposePath(ordered[j].RelativePath)
-		if iCompose != jCompose {
-			return iCompose
-		}
-		return false
-	})
+	iaCContentOrder(ordered)
 	var contents [][]any
 	for _, f := range ordered {
 		contents = append(contents, []any{f.RepoID, f.RelativePath, f.Content})

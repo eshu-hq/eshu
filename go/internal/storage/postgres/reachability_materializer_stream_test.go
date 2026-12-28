@@ -48,6 +48,12 @@ func buildIaCParityCorpus() map[string][]iacreachability.File {
 			{RepoID: "repository:r_compose", RelativePath: "a/compose.yaml", Content: "services:\n  api:\n    image: api\n# docker compose up -d cross_svc\n"},
 			{RepoID: "repository:r_compose", RelativePath: "ci/Jenkinsfile", Content: "sh 'docker compose up -d api'\n"},
 			{RepoID: "repository:r_compose", RelativePath: "z/docker-compose.yml", Content: "services:\n  cross_svc:\n    image: cross\n  dead_svc:\n    image: dead\n"},
+			// A merely compose-named referencing file must stream after the
+			// true Compose definitions: with substring ordering this
+			// workflow sorted ahead of zz/compose.yaml and its reference
+			// to ci_service was dropped as unknown.
+			{RepoID: "repository:r_compose", RelativePath: ".github/workflows/compose-ci.yaml", Content: "run: docker compose up -d ci_service\n"},
+			{RepoID: "repository:r_compose", RelativePath: "zz/compose.yaml", Content: "services:\n  ci_service:\n    image: ci\n"},
 		},
 		"repository:r_control": {
 			{RepoID: "repository:r_control", RelativePath: "appsets/addons.yaml", Content: `apiVersion: argoproj.io/v1alpha1
@@ -92,9 +98,26 @@ func iaCParityRepoMetadata() map[string]iacreachability.RepoMetadata {
 	}
 }
 
-// iaCParityFakeDB stages the four-query streaming sequence for corpus:
-// active generations, path-only Pass 1, Compose-first content Pass 2, and
-// (when metadata is non-nil) the repository-metadata load.
+// iaCContentOrder mirrors listActiveIaCContentFilesSQL ordering exactly:
+// true Compose definitions (the IsComposePath basename predicate behind the
+// SQL regex) first, then repo_id, then relative_path.
+func iaCContentOrder(files []iacreachability.File) {
+	sort.SliceStable(files, func(i, j int) bool {
+		iCompose, jCompose := iacreachability.IsComposePath(files[i].RelativePath), iacreachability.IsComposePath(files[j].RelativePath)
+		if iCompose != jCompose {
+			return iCompose
+		}
+		if files[i].RepoID != files[j].RepoID {
+			return files[i].RepoID < files[j].RepoID
+		}
+		return files[i].RelativePath < files[j].RelativePath
+	})
+}
+
+// iaCParityFakeDB stages the streaming query sequence for corpus: active
+// generations, path-only Pass 1, Compose-first content Pass 2, the deferred
+// Compose re-read (when any Compose file itself issues `docker compose`),
+// and (when metadata is non-nil) the repository-metadata load.
 func iaCParityFakeDB(corpus map[string][]iacreachability.File) *fake.ExecQueryer {
 	repoIDs := make([]string, 0, len(corpus))
 	for repoID := range corpus {
@@ -112,22 +135,23 @@ func iaCParityFakeDB(corpus map[string][]iacreachability.File) *fake.ExecQueryer
 			contents = append(contents, f)
 		}
 	}
-	sort.SliceStable(contents, func(i, j int) bool {
-		iCompose, jCompose := iacreachability.IsComposePath(contents[i].RelativePath), iacreachability.IsComposePath(contents[j].RelativePath)
-		if iCompose != jCompose {
-			return iCompose
-		}
-		return false
-	})
+	iaCContentOrder(contents)
 	var contentRows [][]any
+	var deferredRows [][]any
 	for _, f := range contents {
 		contentRows = append(contentRows, []any{f.RepoID, f.RelativePath, f.Content})
+		if iacreachability.IsComposePath(f.RelativePath) && (strings.Contains(f.Content, "docker compose") || strings.Contains(f.Content, "docker-compose")) {
+			deferredRows = append(deferredRows, []any{f.RepoID, f.RelativePath, f.Content})
+		}
 	}
 
 	responses := []fake.Rows{
 		{Data: iaCParityGenerations()},
 		{Data: paths},
 		{Data: contentRows},
+	}
+	if len(deferredRows) > 0 {
+		responses = append(responses, fake.Rows{Data: deferredRows})
 	}
 	metadata := iaCParityRepoMetadata()
 	var metadataRows [][]any
@@ -203,8 +227,14 @@ func TestMaterializeIaCReachabilityStreamingMatchesAnalyzeContext(t *testing.T) 
 	if err := store.MaterializeIaCReachability(context.Background(), nil, nil); err != nil {
 		t.Fatalf("MaterializeIaCReachability() error = %v", err)
 	}
-	if got, want := len(database.Queries), 4; got != want {
-		t.Fatalf("query count = %d, want %d (generations + paths + contents + repo metadata)", got, want)
+	if got, want := len(database.Queries), 5; got != want {
+		t.Fatalf("query count = %d, want %d (generations + paths + contents + deferred compose + repo metadata)", got, want)
+	}
+	if got := database.Queries[2].Query; !strings.Contains(got, `(^|/)(docker-)?compose\.(yaml|yml)$`) {
+		t.Fatalf("content query ordering = %q, want the exact Compose basename regex", got)
+	}
+	if got := database.Queries[3].Query; !strings.Contains(got, "UNNEST($1::text[], $2::text[])") {
+		t.Fatalf("deferred compose query = %q, want the exact path-pair UNNEST re-read", got)
 	}
 
 	var want []materializedIaCRow
@@ -233,20 +263,27 @@ func TestMaterializeIaCReachabilityStreamingMatchesAnalyzeContext(t *testing.T) 
 	if row := byKey["compose:services/cross_svc"]; row.Reachability != "used" {
 		t.Fatalf("cross_svc reachability = %q, want used (deferred Compose self-reference): %#v", row.Reachability, row)
 	}
+	if row := byKey["compose:services/ci_service"]; row.Reachability != "used" {
+		t.Fatalf("ci_service reachability = %q, want used (compose-named workflow streams after definitions): %#v", row.Reachability, row)
+	}
 	if row := byKey["kustomize:addons/prod/ingress"]; row.Reachability != "used" {
 		t.Fatalf("cross-repo overlay reachability = %q, want used: %#v", row.Reachability, row)
 	}
 }
 
-// generatingIaCDB serves the materializer's three reads with file bodies
-// generated fresh inside Scan, so nothing but the materializer itself can
-// retain a body after its row is scanned. It records live heap at the last
-// content row, while the pass is still running.
+// generatingIaCDB serves the materializer's reads with file bodies generated
+// fresh inside Scan, so nothing but the materializer itself can retain a
+// body after its row is scanned. It records live heap at the last Pass 2
+// content row, while the pass is still running. When composeCount > 0 it
+// also generates self-referencing Compose files (each one issues
+// `docker compose` for its own service), which Pass 2 defers and then
+// re-reads through the UNNEST query this fake answers with fresh bodies.
 type generatingIaCDB struct {
-	fileCount  int
-	padding    string
-	heapAtLast int64
-	execRows   int
+	fileCount    int
+	composeCount int
+	padding      string
+	heapAtLast   int64
+	execRows     int
 }
 
 func (g *generatingIaCDB) ExecContext(_ context.Context, _ string, args ...any) (sql.Result, error) {
@@ -254,30 +291,46 @@ func (g *generatingIaCDB) ExecContext(_ context.Context, _ string, args ...any) 
 	return fake.Result{}, nil
 }
 
+func generatingComposePath(i int) string { return fmt.Sprintf("compose/file_%03d/compose.yaml", i) }
+
 func (g *generatingIaCDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
 	switch {
 	case !strings.Contains(query, "FROM content_files"):
 		return &fake.Rows{Data: [][]any{{"repo-mem", "scope-mem", "gen-mem"}}}, nil
+	case strings.Contains(query, "UNNEST"):
+		return &generatingContentRows{db: g, total: g.composeCount, index: -1, deferred: true}, nil
 	case !strings.Contains(query, ", content"):
 		data := [][]any{{"repo-mem", "modules/known/main.tf"}}
+		for i := 0; i < g.composeCount; i++ {
+			data = append(data, []any{"repo-mem", generatingComposePath(i)})
+		}
 		for i := 0; i < g.fileCount; i++ {
 			data = append(data, []any{"repo-mem", fmt.Sprintf("stacks/file_%03d.tf", i)})
 		}
 		return &fake.Rows{Data: data}, nil
 	default:
-		return &generatingContentRows{db: g, total: g.fileCount + 1, index: -1}, nil
+		return &generatingContentRows{db: g, total: g.composeCount + g.fileCount + 1, index: -1}, nil
 	}
 }
 
 type generatingContentRows struct {
-	db    *generatingIaCDB
-	total int
-	index int
+	db       *generatingIaCDB
+	total    int
+	index    int
+	deferred bool
 }
 
 func (r *generatingContentRows) Next() bool {
 	r.index++
 	return r.index < r.total
+}
+
+func (r *generatingContentRows) composeBody(i int) string {
+	var b strings.Builder
+	b.Grow(len(r.db.padding) + 128)
+	fmt.Fprintf(&b, "services:\n  svc_%03d:\n    image: svc%03d\n# docker compose up -d svc_%03d\n", i, i, i)
+	b.WriteString(r.db.padding)
+	return b.String()
 }
 
 func (r *generatingContentRows) Scan(dest ...any) error {
@@ -286,7 +339,17 @@ func (r *generatingContentRows) Scan(dest ...any) error {
 	}
 	repo, path, content := dest[0].(*string), dest[1].(*string), dest[2].(*string)
 	*repo = "repo-mem"
-	if r.index == 0 {
+	switch {
+	case r.deferred:
+		*path = generatingComposePath(r.index)
+		*content = r.composeBody(r.index)
+		return nil
+	case r.index < r.db.composeCount:
+		// Compose definitions stream first, mirroring the SQL ordering.
+		*path = generatingComposePath(r.index)
+		*content = r.composeBody(r.index)
+		return nil
+	case r.index == r.db.composeCount:
 		*path = "modules/known/main.tf"
 		*content = `resource "null_resource" "known" {}` + "\n"
 		return nil
@@ -297,7 +360,7 @@ func (r *generatingContentRows) Scan(dest ...any) error {
 		runtime.ReadMemStats(&mem)
 		r.db.heapAtLast = int64(mem.HeapAlloc)
 	}
-	*path = fmt.Sprintf("stacks/file_%03d.tf", r.index-1)
+	*path = fmt.Sprintf("stacks/file_%03d.tf", r.index-r.db.composeCount-1)
 	var b strings.Builder
 	b.Grow(len(r.db.padding) + 64)
 	b.WriteString("module \"known\" {\n  source = \"../modules/known\"\n}\n")
@@ -314,13 +377,26 @@ func (r *generatingContentRows) Close() error { return nil }
 // asserts live heap near the end of the pass stays far below the streamed
 // total. Not parallel: it measures process heap.
 func TestMaterializeIaCReachabilityStreamingRetainsNoFileContent(t *testing.T) {
-	const (
-		fileCount = 100
-		fileSize  = 256 << 10
-	)
+	runIaCRetentionProof(t, 100, 0)
+}
+
+// TestMaterializeIaCReachabilityStreamingRetainsNoDeferredComposeContent is
+// the deferred-path twin: half the streamed bodies are self-referencing
+// Compose files, which Pass 2 defers by path pair only and re-reads after
+// the row loop. Heap sampled at the last Pass 2 row (after every Compose
+// body has streamed) must still stay far below the streamed total, proving
+// the deferred path retains zero file bodies.
+func TestMaterializeIaCReachabilityStreamingRetainsNoDeferredComposeContent(t *testing.T) {
+	runIaCRetentionProof(t, 50, 50)
+}
+
+func runIaCRetentionProof(t *testing.T, fileCount, composeCount int) {
+	t.Helper()
+	const fileSize = 256 << 10
 	generating := &generatingIaCDB{
-		fileCount: fileCount,
-		padding:   strings.Repeat("# steady padding token line for retention proof\n", fileSize/47),
+		fileCount:    fileCount,
+		composeCount: composeCount,
+		padding:      strings.Repeat("# steady padding token line for retention proof\n", fileSize/47),
 	}
 	store := postgres.NewIngestionStore(generating)
 
@@ -332,13 +408,13 @@ func TestMaterializeIaCReachabilityStreamingRetainsNoFileContent(t *testing.T) {
 	if err := store.MaterializeIaCReachability(context.Background(), nil, nil); err != nil {
 		t.Fatalf("MaterializeIaCReachability() error = %v", err)
 	}
-	if generating.execRows != 1 {
-		t.Fatalf("materialized rows = %d, want 1 (modules/known)", generating.execRows)
+	if want := 1 + composeCount; generating.execRows != want {
+		t.Fatalf("materialized rows = %d, want %d (modules/known + one per Compose service)", generating.execRows, want)
 	}
 	if generating.heapAtLast == 0 {
 		t.Fatal("heap at last content row was never sampled")
 	}
-	streamed := int64(fileCount * len(generating.padding))
+	streamed := int64((fileCount + composeCount) * len(generating.padding))
 	retained := generating.heapAtLast - int64(before.HeapAlloc)
 	if maxRetained := streamed / 4; retained > maxRetained {
 		t.Fatalf("live heap grew %d bytes while streaming %d content bytes, want <= %d (file bodies retained)", retained, streamed, maxRetained)

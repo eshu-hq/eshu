@@ -29,6 +29,7 @@ var coreScanFiles = []string{
 	"cmd/reducer/supply_chain_impact_asset_dirty_trigger_consumer.go",
 	"cmd/reducer/producer_activation_wiring.go",
 	"cmd/reducer/relationship_backstop_wiring.go",
+	"cmd/reducer/iac_reachability_refresh.go",
 	"cmd/reducer/delegated_admin_wiring.go",
 	"internal/collector/claim/store/select.go",
 	"cmd/collector-component-extension/config.go",

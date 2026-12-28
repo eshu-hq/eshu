@@ -161,6 +161,12 @@ func run(parent context.Context) error {
 		closeArgoCDScopeIndexLockPool(argoCDScopeIndexLockPool)
 		return err
 	}
+	iacReachabilityLockPool, err := openIaCReachabilityLockPool(parent, startupCfg.maintenanceEnabled, os.Getenv)
+	if err != nil {
+		closeSecretLinesLockPool(secretLinesLockPool)
+		closeArgoCDScopeIndexLockPool(argoCDScopeIndexLockPool)
+		return err
+	}
 
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	// Start the gauge refreshers under the shutdown context and stop them
@@ -171,7 +177,7 @@ func run(parent context.Context) error {
 	waitGraphRefresher := startGraphGaugeRefresher(ctx, graphRefresher)
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
 	warnIfRetiredKeyBackfillsUnconverged(ctx, postgres.SQLQueryer{DB: db}, logger)
-	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.backstopEnabled, startupCfg.backstop, startupCfg.iacReachabilityRefresh, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, tracer, instruments, logger, gate)
+	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.backstopEnabled, startupCfg.backstop, startupCfg.iacReachabilityRefresh, db, argoCDScopeIndexLockPool, iacReachabilityLockPool, graphBackend, neo4jReader, graphReader, tracer, instruments, logger, gate)
 	waitSupportsBackfill := startKnownExploitedFillIfEnabled(ctx, startupCfg.winnersEnabled, db, logger, gate)
 	// Stage 2 (#11943, #12921): the live asset dirty-trigger consumer, the
 	// Stage 2B-1 asset-index backfill, and the cutover-gated legacy retraction
@@ -198,6 +204,7 @@ func run(parent context.Context) error {
 		waitSecretLinesRepair()
 		closeSecretLinesLockPool(secretLinesLockPool)
 		waitGeneralMaintenance()
+		closeIaCReachabilityLockPool(iacReachabilityLockPool)
 		closeArgoCDScopeIndexLockPool(argoCDScopeIndexLockPool)
 		waitSupplyChainStage2()
 		waitSupportsBackfill()
@@ -258,6 +265,7 @@ func startGeneralMaintenanceLoops(
 	iacReachabilityRefreshCfg iacReachabilityRefreshConfig,
 	db *sql.DB,
 	argoCDScopeIndexLockPool *sql.DB,
+	iacReachabilityLockPool *sql.DB,
 	graphBackend runtimecfg.GraphBackend,
 	neo4jReader node.CypherReader,
 	graphReader readport.GraphQuery,
@@ -274,7 +282,7 @@ func startGeneralMaintenanceLoops(
 	}, logger)
 	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool, instruments, logger, gate)
 	waitRelationshipBackstop := startRelationshipMaintenanceBackstop(ctx, backstopEnabled, backstopCfg, db, instruments, logger, gate)
-	waitIaCReachabilityRefresh := startIaCReachabilityRefresh(ctx, iacReachabilityRefreshCfg, db, tracer, instruments, logger, gate)
+	waitIaCReachabilityRefresh := startIaCReachabilityRefresh(ctx, iacReachabilityRefreshCfg, db, iacReachabilityLockPool, tracer, instruments, logger, gate)
 	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
 	startSearchDocumentSweeper(ctx, db, logger, gate)
 	startConfigStateDriftCatchUpSweeper(ctx, db, instruments, logger, gate)

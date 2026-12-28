@@ -99,8 +99,15 @@ elects one replica with the session advisory lock `(5318, 13460)`
 `IngestionStore.MaterializeIaCReachability`, which streams active IaC
 content through `iacreachability.StreamAnalyzer` in two passes (path-only
 discovery, then Compose-first content rows) without retaining file bodies
-in RAM. A paused gate or a contended lock skips the tick; a failed pass
-logs `iac reachability refresh pass failed` and the loop continues on its
+in RAM. The lock session comes from a dedicated one-connection pool
+(`openIaCReachabilityLockPool`, `MaxOpenConns=1`, `MaxIdleConns=0`), never
+the shared pool — the lock is pinned for the whole pass while the
+materializer queries, so a shared `MaxOpenConns=1` pool would self-deadlock;
+the loop refuses to start without that distinct pool. Each pass is also
+bounded by a 10-minute timeout (`defaultIaCReachabilityPassTimeout`) so a
+wedged database can never pin its maintgate slot indefinitely. A paused
+gate or a contended lock skips the tick; a failed pass logs
+`iac reachability refresh pass failed` and the loop continues on its
 interval. The materializer's own `iac reachability materialized` log,
 `eshu_dp_iac_reachability_materialization_duration_seconds`, and
 `eshu_dp_iac_reachability_rows_total{outcome}` report each completed pass.
