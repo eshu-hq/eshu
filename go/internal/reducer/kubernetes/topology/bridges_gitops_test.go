@@ -262,6 +262,70 @@ func TestArgoSyncsHubAndSpokeCrossClusterAdmissionMatrix(t *testing.T) {
 	})
 }
 
+// TestArgoSyncsNodeRowOnlyUIDSuppressesCrossScopeCandidate pins the
+// inSnapshotUIDs seed from snapshot node rows: a GitOps application node row
+// observed in this snapshot (but carrying no Argo identity in Bridge.ArgoApps)
+// must suppress a cross-scope envelope with the same uid, so the cross-scope
+// copy can never become a SYNCS_RESOURCE candidate behind the local node's
+// back.
+func TestArgoSyncsNodeRowOnlyUIDSuppressesCrossScopeCandidate(t *testing.T) {
+	t.Parallel()
+	snap := build(t,
+		trackedPodInCluster(t, "spoke-a", "w-api", "api",
+			map[string]any{"argocd.argoproj.io/tracking-id": "payments:apps/Deployment:payments/api"}, nil),
+	)
+	if snap.Nodes == nil {
+		snap.Nodes = map[string][]map[string]any{}
+	}
+	snap.Nodes[gitOpsApplicationLabel] = append(snap.Nodes[gitOpsApplicationLabel], map[string]any{"uid": "hub-app"})
+	lookup := &fakeLookup{gitopsApps: []facts.Envelope{
+		argoAppInCluster(t, "hub", "hub-app", "argocd", "payments", argoApplicationsGVR, "", map[string]any{
+			"destination_cluster_id": "spoke-a",
+		}),
+	}}
+	got := resolve(t, lookup, snap)
+	if len(got.Rows) != 0 || got.Skipped[skipUnresolved] != 1 {
+		t.Fatalf("rows = %v skipped = %v, want 0 rows and 1 unresolved: the in-snapshot node row must suppress the cross-scope candidate", got.Rows, got.Skipped)
+	}
+}
+
+// TestArgoSyncsExplicitDestinationArmsNeedNonEmptyEquality pins both
+// explicit-destination arms: an empty destination_cluster_id must not count
+// as explicit just because it string-equals an empty workload cluster, and a
+// destination_name naming a different cluster must not count as explicit
+// just because it is non-empty. Either slip would upgrade an external
+// candidate to an explicit bind (wrong resolution method, and a bare
+// instance label binding cross-cluster).
+func TestArgoSyncsExplicitDestinationArmsNeedNonEmptyEquality(t *testing.T) {
+	t.Parallel()
+
+	t.Run("empty destination_cluster_id stays external for an empty workload cluster", func(t *testing.T) {
+		snap := snapshotWith(map[string][]map[string]any{})
+		snap.Bridge.Workloads = []WorkloadIdentity{
+			{UID: "w-api", ClusterID: "", Namespace: "payments", Name: "api", ArgoName: "payments", ArgoMethod: resolutionArgoTracking},
+		}
+		snap.Bridge.ArgoApps = []ArgoApplicationIdentity{
+			{UID: "hub-app", ClusterID: "hub", Namespace: "argocd", Name: "payments", DestinationServer: "https://eks.example.com", DestinationName: "elsewhere"},
+		}
+		got := resolve(t, &fakeLookup{}, snap)
+		assertBridges(t, got, wantBridge{relSyncsResource, "hub-app", "w-api", resolutionArgoTrackingCrossCluster})
+	})
+
+	t.Run("destination_name of another cluster stays external and never binds a bare instance label", func(t *testing.T) {
+		snap := snapshotWith(map[string][]map[string]any{})
+		snap.Bridge.Workloads = []WorkloadIdentity{
+			{UID: "w-api", ClusterID: "spoke-a", Namespace: "payments", Name: "api", ArgoName: "payments", ArgoMethod: resolutionArgoInstance},
+		}
+		snap.Bridge.ArgoApps = []ArgoApplicationIdentity{
+			{UID: "hub-app", ClusterID: "hub", Namespace: "argocd", Name: "payments", DestinationServer: "https://eks.example.com", DestinationName: "other-spoke"},
+		}
+		got := resolve(t, &fakeLookup{}, snap)
+		if len(got.Rows) != 0 || got.Skipped[skipUnresolved] != 1 {
+			t.Fatalf("rows = %v skipped = %v, want 0 rows and 1 unresolved: a foreign destination_name is external, never explicit", got.Rows, got.Skipped)
+		}
+	})
+}
+
 func repoFact(id, remoteURL string) facts.Envelope {
 	return facts.Envelope{FactID: "f-" + id, FactKind: "repository", Payload: map[string]any{"repo_id": id, "remote_url": remoteURL}}
 }

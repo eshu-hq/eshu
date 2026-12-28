@@ -16,3 +16,11 @@ func TestDomainKubernetesTopologyMaterializationIsKnown(t *testing.T) {
 		t.Fatalf("ParseDomain() = %q, want %q", domain, DomainKubernetesTopologyMaterialization)
 	}
 }
+
+func TestKubernetesTopologyMaterializationLogicVersionBumpedForCrossClusterSyncs(t *testing.T) {
+	t.Parallel()
+
+	if KubernetesTopologyMaterializationLogicVersion != 2 {
+		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 2", KubernetesTopologyMaterializationLogicVersion)
+	}
+}

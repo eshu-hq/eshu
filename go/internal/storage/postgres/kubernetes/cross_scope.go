@@ -168,9 +168,14 @@ ORDER BY r.record_uid ASC, r.scope_id ASC
 
 // activeGitOpsApplicationsByNameSQL loads active, non-tombstoned
 // kubernetes_live.gitops_application facts whose payload name is in $1. It
-// walks active Kubernetes runtime scope generations through
-// fact_records_scope_generation_idx with domain_family = 'kubernetes_runtime'
-// partition pruning, adding zero new indexes on fact_records.
+// walks active Kubernetes runtime scope generations through the
+// kubernetes_runtime leaf index
+// fact_records_kubernetes_runti_scope_id_generation_id_fact_k_idx
+// (scope_id, generation_id, fact_kind, observed_at DESC — all three join
+// predicates are Index Conds, verified unforced on PG 18.7 by
+// TestLookupGitOpsApplicationsLivePopulatedUnforcedPlan) with
+// domain_family = 'kubernetes_runtime' partition pruning, adding zero new
+// indexes on fact_records.
 const activeGitOpsApplicationsByNameSQL = `
 SELECT
     fact.fact_id,

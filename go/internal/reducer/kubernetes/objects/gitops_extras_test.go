@@ -111,6 +111,21 @@ func TestExtractGitOpsExtrasDestinationPriorityAndURLStripping(t *testing.T) {
 		}
 	})
 
+	t.Run("single repo_url alone populates SourceRepoURLs", func(t *testing.T) {
+		got := decodeExtras(t, map[string]any{
+			"object_id":  "app-single",
+			"cluster_id": "hub",
+			"repo_url":   "https://github.com/acme/only.git",
+		})
+		want := []string{"https://github.com/acme/only.git"}
+		if !reflect.DeepEqual(got.SourceRepoURLs, want) {
+			t.Fatalf("SourceRepoURLs = %v, want %v: the top-level repo_url must not need sources or source_repo_urls to count", got.SourceRepoURLs, want)
+		}
+		if len(got.Sources) != 0 {
+			t.Fatalf("Sources = %v, want empty", got.Sources)
+		}
+	})
+
 	t.Run("multi-source repo URLs are stripped, deduplicated, sorted, and allowlisted", func(t *testing.T) {
 		got := decodeExtras(t, map[string]any{
 			"object_id":  "app-5",

@@ -158,21 +158,28 @@ func IsInClusterDestinationServer(raw string) bool {
 	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Opaque != "" {
 		return false
 	}
-	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return false
-	}
+	// StripURLCredentials already cleared userinfo, query, and fragment
+	// (and dropped any URL where "@", "?", "#", or ";" survives), so no
+	// second check for them is reachable here.
 	if strings.HasSuffix(parsed.Host, ":") {
 		return false
 	}
-	host := strings.ToLower(parsed.Hostname())
-	if host != "kubernetes.default.svc" && host != "kubernetes.default.svc.cluster.local" {
+	switch strings.ToLower(parsed.Hostname()) {
+	case "kubernetes.default.svc", "kubernetes.default.svc.cluster.local":
+	default:
 		return false
 	}
-	port := parsed.Port()
-	if port != "" && port != "443" {
+	switch parsed.Port() {
+	case "", "443":
+	default:
 		return false
 	}
-	return parsed.Path == "" || parsed.Path == "/"
+	switch parsed.Path {
+	case "", "/":
+		return true
+	default:
+		return false
+	}
 }
 
 // ExtractGitOpsExtras extracts credential-stripped multi-source repository

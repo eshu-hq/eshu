@@ -34,7 +34,11 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
   (`dns_records_current` by normalized name or alias target, A/AAAA/CNAME),
   and `LookupGitOpsApplications` (active `kubernetes_live.gitops_application`
   facts by application name across active `kubernetes_runtime` scope
-  generations via `fact_records_scope_generation_idx`).
+  generations via the leaf index
+  `fact_records_kubernetes_runti_scope_id_generation_id_fact_k_idx`
+  (`scope_id, generation_id, fact_kind, observed_at DESC`); the unforced
+  populated-fixture plan is pinned by
+  `TestLookupGitOpsApplicationsLivePopulatedUnforcedPlan`).
 - `DNSRecordCandidate` — one DNS record row; `NormalizeHostname` matches
   `clouddns.NormalizeDNSName`; `NormalizeLoadBalancerHost` is
   `NormalizeHostname` without the `dualstack.` prefix, and the load balancer

@@ -210,3 +210,28 @@ func TestOneEdgePerEndpointPairStaysOffWhereStampsPartition(t *testing.T) {
 		}
 	}
 }
+
+// TestSyncsResourceEndpointLivesInKubernetesTopologyBridges pins the #13458
+// contract move: SYNCS_RESOURCE is declared in kubernetes_topology_bridges
+// (KubernetesGitOpsApplication -> KubernetesWorkload) and absent from
+// kubernetes_topology_intra.
+func TestSyncsResourceEndpointLivesInKubernetesTopologyBridges(t *testing.T) {
+	t.Parallel()
+
+	bridgeConstraints, ok := MaterializedEdgeEndpointLabels("kubernetes_topology_bridges")
+	if !ok {
+		t.Fatal("kubernetes_topology_bridges has no endpoint constraints")
+	}
+	ep, ok := bridgeConstraints["SYNCS_RESOURCE"]
+	if !ok {
+		t.Fatal("kubernetes_topology_bridges missing SYNCS_RESOURCE endpoint constraint")
+	}
+	if ep.FromLabel != "KubernetesGitOpsApplication" || ep.ToLabel != "KubernetesWorkload" {
+		t.Fatalf("SYNCS_RESOURCE endpoints = (%q -> %q), want (KubernetesGitOpsApplication -> KubernetesWorkload)", ep.FromLabel, ep.ToLabel)
+	}
+	if intraConstraints, ok := MaterializedEdgeEndpointLabels("kubernetes_topology_intra"); ok {
+		if _, found := intraConstraints["SYNCS_RESOURCE"]; found {
+			t.Fatal("kubernetes_topology_intra must not declare SYNCS_RESOURCE after bridge move")
+		}
+	}
+}

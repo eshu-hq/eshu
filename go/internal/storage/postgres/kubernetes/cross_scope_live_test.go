@@ -251,15 +251,111 @@ VALUES ('hub-g1', 'k8s:hub', 'sync', $1, $1, 'superseded', '{}'::jsonb),
 	if err != nil || got != nil {
 		t.Fatalf("empty gitops lookup = %v err=%v, want nil without a query", got, err)
 	}
-	// Post-524 leaf index names truncate the leaf name itself to fit 63
-	// bytes, so assert the shared truncated prefix: any scope/generation
-	// index on the kubernetes_runtime leaf carries it.
-	plan = explainUses(ctx, t, db, pgkubernetes.ActiveGitOpsApplicationsByNameSQLForTest,
-		"Index Scan using fact_records_kubernetes_runti", "{shop-app}")
+	// The plan proof for this lookup lives in
+	// TestLookupGitOpsApplicationsLivePopulatedUnforcedPlan: a forced
+	// enable_seqscan=off plan on five rows proves nothing about the
+	// production planner choice.
+}
+
+// explainAnalyzeUnforced runs EXPLAIN (ANALYZE, BUFFERS) with planner
+// defaults untouched: no enable_seqscan override, no transaction-local GUCs.
+func explainAnalyzeUnforced(ctx context.Context, t *testing.T, db *sql.DB, query string, args ...any) string {
+	t.Helper()
+	rows, err := db.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+query, args...)
+	if err != nil {
+		t.Fatalf("explain analyze: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var plan []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatalf("scan plan: %v", err)
+		}
+		plan = append(plan, line)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate plan: %v", err)
+	}
+	return strings.Join(plan, "\n")
+}
+
+// TestLookupGitOpsApplicationsLivePopulatedUnforcedPlan proves on live
+// Postgres, over a populated fixture (200 active scopes, 30,000 pod_template
+// facts in the kubernetes_runtime leaf, a handful of gitops_application
+// facts), that the unforced planner serves LookupGitOpsApplications from the
+// kubernetes_runtime scope/generation leaf index with no sequential scan of
+// the leaf and no probe of any other partition.
+func TestLookupGitOpsApplicationsLivePopulatedUnforcedPlan(t *testing.T) {
+	ctx, db := openKubernetesObjectsProofDB(t)
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	seedClusterScope(ctx, t, db, "k8s:hub", "hub-g2", "hub-g2", now)
+	mustExecK8sSQL(ctx, t, db, "bulk active scopes", `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+SELECT 'bulk-scope-' || i, 'cluster', 'kubernetes', 'bulk-scope-' || i, 'kubernetes_live', 'bulk-scope-' || i, $1, $1, 'active', 'bulk-gen-' || i, '{}'::jsonb
+FROM generate_series(1, 200) AS i`, now)
+	mustExecK8sSQL(ctx, t, db, "bulk active generations", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+SELECT 'bulk-gen-' || i, 'bulk-scope-' || i, 'sync', $1, $1, $1, 'active', '{}'::jsonb
+FROM generate_series(1, 200) AS i`, now)
+	mustExecK8sSQL(ctx, t, db, "bulk pod facts on hub scope", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT 'f-hub-pod-' || i, 'k8s:hub', 'hub-g2', 'kubernetes_live.pod_template', fact_domain_family('kubernetes_live.pod_template'), 'hub-pod-' || i, 'kubernetes', 'hub-pod-' || i, $1, $1,
+       jsonb_build_object('name', 'pod-' || i, 'namespace', 'payments')
+FROM generate_series(1, 20000) AS i`, now)
+	mustExecK8sSQL(ctx, t, db, "bulk pod facts across bulk scopes", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT 'f-bulk-pod-' || s || '-' || i, 'bulk-scope-' || s, 'bulk-gen-' || s, 'kubernetes_live.pod_template', fact_domain_family('kubernetes_live.pod_template'), 'bulk-pod-' || s || '-' || i, 'kubernetes', 'bulk-pod-' || s || '-' || i, $1, $1,
+       jsonb_build_object('name', 'pod-' || i, 'namespace', 'payments')
+FROM generate_series(1, 200) AS s CROSS JOIN generate_series(1, 50) AS i`, now)
+	seedGitOpsApplicationFact(ctx, t, db, "f-gitops-active", "k8s:hub", "hub-g2", "shop-app", false, now)
+	seedGitOpsApplicationFact(ctx, t, db, "f-gitops-other", "k8s:hub", "hub-g2", "other-app", false, now)
+	seedGitOpsApplicationFact(ctx, t, db, "f-gitops-tomb", "k8s:hub", "hub-g2", "shop-app", true, now)
+	mustExecK8sSQL(ctx, t, db, "analyze fact_records", "ANALYZE fact_records")
+	mustExecK8sSQL(ctx, t, db, "analyze scopes", "ANALYZE ingestion_scopes")
+	mustExecK8sSQL(ctx, t, db, "analyze generations", "ANALYZE scope_generations")
+
+	indexRows, err := db.QueryContext(ctx, `SELECT indexname || ' := ' || indexdef FROM pg_indexes WHERE tablename = 'fact_records_kubernetes_runtime' AND indexname LIKE 'fact_records_kubernetes_runti_scope_id_generation_id%' ORDER BY indexname`)
+	if err != nil {
+		t.Fatalf("list leaf indexes: %v", err)
+	}
+	var indexDefs []string
+	for indexRows.Next() {
+		var def string
+		if err := indexRows.Scan(&def); err != nil {
+			t.Fatalf("scan leaf index: %v", err)
+		}
+		indexDefs = append(indexDefs, def)
+	}
+	_ = indexRows.Close()
+	t.Logf("fact_records_kubernetes_runtime indexes:\n%s", strings.Join(indexDefs, "\n"))
+
+	store := pgkubernetes.NewCrossScopeStore(postgres.SQLDB{DB: db})
+	started := time.Now()
+	got, err := store.LookupGitOpsApplications(ctx, []string{"shop-app"})
+	if err != nil {
+		t.Fatalf("LookupGitOpsApplications: %v", err)
+	}
+	t.Logf("gitops lookup over populated fixture: %s", time.Since(started))
+	if len(got) != 1 || got[0].FactID != "f-gitops-active" {
+		t.Fatalf("gitops lookup = %v, want [f-gitops-active]", got)
+	}
+
+	plan := explainAnalyzeUnforced(ctx, t, db, pgkubernetes.ActiveGitOpsApplicationsByNameSQLForTest, "{shop-app}")
+	t.Logf("gitops unforced EXPLAIN (ANALYZE, BUFFERS):\n%s", plan)
+	// Verified on PG 18.7 over this fixture: btree (scope_id,
+	// generation_id, fact_kind, observed_at DESC), so all three join
+	// predicates land in the Index Cond.
+	const leafIndex = "fact_records_kubernetes_runti_scope_id_generation_id_fact_k_idx"
+	if !strings.Contains(plan, leafIndex) {
+		t.Errorf("unforced plan does not use %s:\n%s", leafIndex, plan)
+	}
+	if strings.Contains(plan, "Seq Scan on fact_records_kubernetes_runtime") {
+		t.Errorf("unforced plan sequentially scans the kubernetes_runtime leaf:\n%s", plan)
+	}
 	for _, other := range []string{"fact_records_cloud_infra", "fact_records_code", "fact_records_reducer_derived"} {
 		if strings.Contains(plan, other) {
 			t.Errorf("gitops plan failed to prune %s:\n%s", other, plan)
 		}
 	}
-	t.Logf("gitops plan:\n%s", plan)
 }
