@@ -164,10 +164,13 @@ span when a Tracer is set (production wires one), with one
 duration event per phase (load, build, write, vault_inventory,
 follow-up) and the
 seed/loaded fact counts plus expansion pass count as attributes; its
-completion log carries the same phase seconds, and its failure log
-(`secrets/IAM trust-chain failed`, WARN) carries `failed_phase` plus the
-phase seconds measured so far, so a slow or failed generation names the
-slow phase even without traces. The `vault_inventory` phase
+completion log (`secrets/IAM trust-chain completed`, INFO) carries the
+same phase seconds plus `graph_projection_followup_enqueued` (`true`
+when `GraphProjectionFollowUp` enqueued a `secrets_iam_graph_projection`
+follow-up, `false` when graph projection follow-up is nil/disabled), and
+its failure log (`secrets/IAM trust-chain failed`, WARN) carries
+`failed_phase` plus the phase seconds measured so far, so a slow or
+failed generation names the slow phase even without traces. The `vault_inventory` phase
  runs the optional `VaultInventoryProjector`
 (`go/internal/reducer/vault/inventory`), which writes
 `vault_inventory_current` after the trust-chain write commits and before
