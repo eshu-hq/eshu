@@ -60,6 +60,7 @@ FROM (
       ON active.scope_id = fact.scope_id
      AND active.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'repository'
+      AND fact.is_tombstone IS FALSE
       AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ) AS fact
 WHERE repo_id <> ''

@@ -65,7 +65,7 @@ type argoGeneratorSpec struct {
 	kind       string
 	repoURL    string
 	dirs       []argoGitDirEntry
-	files      []string
+	files      []argoGitDirEntry
 	elements   []map[string]string
 	mergeKeys  []string
 	generators []argoGeneratorSpec
@@ -233,6 +233,7 @@ func buildKustomizeEdge(repoID, sourceDir, sourceFile, rawRef string) (kustomize
 }
 
 func parseCrossRepoKustomizeRef(raw string) (repoURL string, targetDir string, ok bool) {
+	hadGitPrefix := strings.HasPrefix(strings.TrimSpace(raw), "git::")
 	cleaned := strings.TrimPrefix(strings.TrimSpace(raw), "git::")
 	if idx := strings.IndexByte(cleaned, '?'); idx >= 0 {
 		cleaned = cleaned[:idx]
@@ -251,16 +252,39 @@ func parseCrossRepoKustomizeRef(raw string) (repoURL string, targetDir string, o
 	if repoPart == "" || subPath == "" {
 		return "", "", false
 	}
+	if strings.HasPrefix(repoPart, ".") || strings.HasPrefix(repoPart, "/") {
+		return "", "", false
+	}
+	isRepoRef := hadGitPrefix || strings.Contains(repoPart, "://") || strings.HasPrefix(repoPart, "git@")
+	if !isRepoRef {
+		host, _, _ := strings.Cut(repoPart, "/")
+		isRepoRef = strings.Contains(host, ".")
+	}
+	if !isRepoRef {
+		return "", "", false
+	}
 	return repoPart, subPath, true
 }
 
+// looksKustomizeReference reports whether a legacy `path:` value plausibly
+// names a Kustomize base or overlay directory.
+func looksKustomizeReference(raw string) bool {
+	norm := strings.ToLower(strings.Trim(strings.TrimSpace(raw), `"'`))
+	norm = strings.TrimPrefix(norm, "./")
+	return strings.HasPrefix(norm, "base/") ||
+		strings.HasPrefix(norm, "bases/") ||
+		strings.HasPrefix(norm, "overlays/") ||
+		strings.Contains(norm, "/base/") ||
+		strings.Contains(norm, "/bases/") ||
+		strings.Contains(norm, "/overlays/")
+}
+
 func collectLegacyKustomizeRefs(c *kustomizeCollector, file File, knownNames map[string]struct{}, tokens *fileTokenCache) {
-	for rest := file.Content; ; {
-		line, after, hasNewline := strings.Cut(rest, "\n")
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "path:") {
-			raw := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "path:")), `"'`)
-			if raw != "" {
+	var pending []string
+	docHasAPIVersion, docHasKind, docIsGitOps := false, false, false
+	flushDoc := func() {
+		if !docHasAPIVersion || !docHasKind || docIsGitOps {
+			for _, raw := range pending {
 				dynamic := hasTemplateExpr(raw)
 				var matched []string
 				if dynamic {
@@ -275,11 +299,34 @@ func collectLegacyKustomizeRefs(c *kustomizeCollector, file File, knownNames map
 				})
 			}
 		}
+		pending = nil
+		docHasAPIVersion, docHasKind, docIsGitOps = false, false, false
+	}
+	for rest := file.Content; ; {
+		line, after, hasNewline := strings.Cut(rest, "\n")
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case trimmed == "---":
+			flushDoc()
+		case strings.HasPrefix(trimmed, "apiVersion:"):
+			docHasAPIVersion = true
+			if strings.Contains(trimmed, "argoproj.io") || strings.Contains(trimmed, "kustomize.toolkit.fluxcd.io") {
+				docIsGitOps = true
+			}
+		case strings.HasPrefix(trimmed, "kind:"):
+			docHasKind = true
+		case strings.HasPrefix(trimmed, "path:"):
+			raw := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "path:")), `"'`)
+			if raw != "" && looksKustomizeReference(raw) {
+				pending = append(pending, raw)
+			}
+		}
 		if !hasNewline {
 			break
 		}
 		rest = after
 	}
+	flushDoc()
 }
 
 func collectYAMLConfigParams(c *kustomizeCollector, file File) {

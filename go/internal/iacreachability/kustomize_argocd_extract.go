@@ -13,13 +13,16 @@ import (
 
 // NeedsRepoMetadata reports whether filesByRepo contains at least one YAML file
 // with an ArgoCD Application or ApplicationSet carrying a non-empty repoURL,
-// signaling that callers should populate Options.Repos for accurate cross-repo
-// resolution.
+// or a kustomization file with a valid cross-repo reference, signaling that
+// callers should populate Options.Repos for accurate cross-repo resolution.
 func NeedsRepoMetadata(filesByRepo map[string][]File) bool {
 	for _, files := range filesByRepo {
 		for _, file := range files {
 			if !isYAMLRelativePath(file.RelativePath) || file.Content == "" {
 				continue
+			}
+			if isKustomizationFile(file.RelativePath) && fileHasCrossRepoKustomizeRef(file.Content) {
+				return true
 			}
 			if !strings.Contains(file.Content, "repoURL") || !strings.Contains(file.Content, "Application") {
 				continue
@@ -27,6 +30,42 @@ func NeedsRepoMetadata(filesByRepo map[string][]File) bool {
 			if fileHasArgoCDRepoURL(file.Content) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+func fileHasCrossRepoKustomizeRef(content string) bool {
+	if !strings.Contains(content, "//") {
+		return false
+	}
+	var doc struct {
+		Bases      []string `yaml:"bases"`
+		Resources  []string `yaml:"resources"`
+		Components []string `yaml:"components"`
+	}
+	var refs []string
+	if err := yaml.Unmarshal([]byte(content), &doc); err == nil {
+		refs = append(refs, doc.Bases...)
+		refs = append(refs, doc.Resources...)
+		refs = append(refs, doc.Components...)
+	}
+	if len(refs) == 0 {
+		for rest := content; ; {
+			line, after, hasNewline := strings.Cut(rest, "\n")
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "- ") {
+				refs = append(refs, strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed, "- ")), `"'`))
+			}
+			if !hasNewline {
+				break
+			}
+			rest = after
+		}
+	}
+	for _, ref := range refs {
+		if _, _, ok := parseCrossRepoKustomizeRef(ref); ok {
+			return true
 		}
 	}
 	return false
@@ -283,7 +322,7 @@ func parseArgoGitGenerator(gitMap map[string]any) []argoGeneratorSpec {
 		}
 	}
 	if rawFiles, ok := gitMap["files"].([]any); ok && len(rawFiles) > 0 {
-		files := make([]string, 0, len(rawFiles))
+		files := make([]argoGitDirEntry, 0, len(rawFiles))
 		for _, item := range rawFiles {
 			fm, ok := item.(map[string]any)
 			if !ok {
@@ -292,7 +331,8 @@ func parseArgoGitGenerator(gitMap map[string]any) []argoGeneratorSpec {
 			p, _ := fm["path"].(string)
 			p = strings.TrimSpace(p)
 			if p != "" {
-				files = append(files, strings.Clone(p))
+				excl, _ := fm["exclude"].(bool)
+				files = append(files, argoGitDirEntry{path: strings.Clone(p), exclude: excl})
 			}
 		}
 		if len(files) > 0 {

@@ -32,7 +32,7 @@ across batches.
 ```mermaid
 flowchart TB
   A["AnalyzeContext\nfilesByRepo + Options"] --> B["discoverArtifacts\nterraform modules\nhelm charts\nansible roles\nkustomize overlays\ncompose services"]
-  A --> C["buildReferenceIndex\nrecordTerraformReferences\nrecordHelmReferences\nrecordAnsibleReferences\nrecordKustomizeReferences\nrecordComposeReferences"]
+  A --> C["buildReferenceIndex\nrecordTerraformReferences\nrecordHelmReferences\nrecordAnsibleReferences\ncollectKustomizeFile + resolveKustomizeReachability\nrecordComposeReferences"]
   B --> D["artifact slice"]
   C --> E["referenceIndex\nused + ambiguous maps"]
   D & E --> F{"artifact in used?"}
@@ -101,7 +101,8 @@ rows and optionally `ReachabilityAmbiguous` rows, sorted by `ID`.
 - `RepoMetadata` — optional repository identity metadata (`Name`, `RepoSlug`,
   `RemoteURL`) for matching ArgoCD `repoURL` values (`analyzer.go`)
 - `NeedsRepoMetadata(filesByRepo)` — reports whether any YAML file contains an
-  ArgoCD `Application` or `ApplicationSet` carrying a non-empty `repoURL`
+  ArgoCD `Application`/`ApplicationSet` carrying a non-empty `repoURL` or a
+  `kustomization.yaml`/`.yml` carrying a cross-repo reference
   (`kustomize_argocd_extract.go`)
 - `Row` — one IaC artifact classification result: `ID`, `Family`, `RepoID`,
   `ArtifactPath`, `ArtifactName`, `Reachability`, `Finding`, `Confidence`,
@@ -109,8 +110,9 @@ rows and optionally `ReachabilityAmbiguous` rows, sorted by `ID`.
 
 ## Dependencies
 
-- `gopkg.in/yaml.v3` — Compose document parsing in `compose.go`. This is the
-  only external dependency.
+- `gopkg.in/yaml.v3` — Compose document parsing in `compose.go` and
+  Kustomize / ArgoCD document parsing in `kustomize_extract.go` and
+  `kustomize_argocd_extract.go`. This is the only external dependency.
 
 No ESHU-internal packages are imported.
 
@@ -155,9 +157,12 @@ in `internal/storage/postgres` own call-site instrumentation.
 
 ## Gotchas / invariants
 
-- Template expressions (`{{` or `${`) anywhere in a reference value cause the
-  containing reference to be recorded as ambiguous, not used. There is no
-  partial resolution.
+- Template expressions (`{{` or `${`) in a reference value are resolved when
+  a static expander can render them (ApplicationSet `git`, `list`, `matrix`,
+  and `merge` generators expand before matching); anything that still carries
+  a template expression after expansion — dynamic generators, legacy `path:`
+  values, and other families — is recorded as ambiguous, not used. There is
+  no partial resolution beyond that expansion.
 - Ansible role reachability is two-step: a role is only classified as `in_use`
   if a playbook that references it is itself reached by a `ansible-playbook`
   invocation found in the content. Roles in unreached playbooks are treated

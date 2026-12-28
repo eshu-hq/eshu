@@ -57,7 +57,7 @@ MATCH (a:ArgoCDApplication {uid: row.source_uid})
 MATCH (candidate:Repository {normalized_remote_url: row.target_normalized_url})
 WITH a, row, collect(candidate) AS candidates
 WHERE size(candidates) = 1
-WITH a, row, candidates[0] AS repo, candidates[0].path + '/' + row.target_rel_path AS target_path
+WITH a, row, candidates[0].path + '/' + row.target_rel_path AS target_path
 MATCH (f:File {path: target_path})
 MATCH (f)-[:CONTAINS]->(t:KustomizeOverlay)
 MERGE (a)-[r:DEPLOYS_FROM]->(t)
@@ -68,7 +68,7 @@ MATCH (a:ArgoCDApplication {uid: row.source_uid})
 MATCH (candidate:Repository {normalized_remote_url: row.target_normalized_url})
 WITH a, row, collect(candidate) AS candidates
 WHERE size(candidates) = 1
-WITH a, row, candidates[0] AS repo, candidates[0].path + '/' + row.target_rel_path AS target_path
+WITH a, row, candidates[0].path + '/' + row.target_rel_path AS target_path
 MATCH (f:File {path: target_path})
 MATCH (f)-[:CONTAINS]->(t:HelmChart)
 MERGE (a)-[r:DEPLOYS_FROM]->(t)
@@ -93,7 +93,7 @@ MATCH (a:ArgoCDApplicationSet {uid: row.source_uid})
 MATCH (candidate:Repository {normalized_remote_url: row.target_normalized_url})
 WITH a, row, collect(candidate) AS candidates
 WHERE size(candidates) = 1
-WITH a, row, candidates[0] AS repo, candidates[0].path + '/' + row.target_rel_path AS target_path
+WITH a, row, candidates[0].path + '/' + row.target_rel_path AS target_path
 MATCH (f:File {path: target_path})
 MATCH (f)-[:CONTAINS]->(t:KustomizeOverlay)
 MERGE (a)-[r:DEPLOYS_FROM]->(t)
@@ -104,7 +104,7 @@ MATCH (a:ArgoCDApplicationSet {uid: row.source_uid})
 MATCH (candidate:Repository {normalized_remote_url: row.target_normalized_url})
 WITH a, row, collect(candidate) AS candidates
 WHERE size(candidates) = 1
-WITH a, row, candidates[0] AS repo, candidates[0].path + '/' + row.target_rel_path AS target_path
+WITH a, row, candidates[0].path + '/' + row.target_rel_path AS target_path
 MATCH (f:File {path: target_path})
 MATCH (f)-[:CONTAINS]->(t:HelmChart)
 MERGE (a)-[r:DEPLOYS_FROM]->(t)

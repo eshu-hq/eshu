@@ -148,7 +148,7 @@ func TestArgoCDEdgePartsApplicationAndApplicationSet(t *testing.T) {
 	}
 
 	// Cross-repo HelmChart rows: app-1 -> charts/ingress/Chart.{yaml,yml} (escaped ../escape and templated skipped).
-	crossHelmRows := mergeRows(t, parts, "(a:ArgoCDApplication {uid: row.source_uid})\nMATCH (candidate:Repository {normalized_remote_url: row.target_normalized_url})\nWITH a, row, collect(candidate) AS candidates\nWHERE size(candidates) = 1\nWITH a, row, candidates[0] AS repo, candidates[0].path + '/' + row.target_rel_path AS target_path\nMATCH (f:File {path: target_path})\nMATCH (f)-[:CONTAINS]->(t:HelmChart)")
+	crossHelmRows := mergeRows(t, parts, "(a:ArgoCDApplication {uid: row.source_uid})\nMATCH (candidate:Repository {normalized_remote_url: row.target_normalized_url})\nWITH a, row, collect(candidate) AS candidates\nWHERE size(candidates) = 1\nWITH a, row, candidates[0].path + '/' + row.target_rel_path AS target_path\nMATCH (f:File {path: target_path})\nMATCH (f)-[:CONTAINS]->(t:HelmChart)")
 	var gotCrossHelm []string
 	for _, r := range crossHelmRows {
 		gotCrossHelm = append(gotCrossHelm, r["source_uid"].(string)+":"+r["target_normalized_url"].(string)+":"+r["target_rel_path"].(string))

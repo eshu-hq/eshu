@@ -38,6 +38,20 @@ SET r.evidence_source = 'projector/canonical',
     r.generation_id = row.generation_id,
     r.source_tool = 'helm'`
 
+// Repo-root files attach to Repository through REPO_CONTAINS (see
+// templates.go RootFile*Cypher), and every File in the repo carries that
+// edge, so the relative_path guard keeps the match to repo-root files.
+const canonicalNodeHelmChartReadsValuesRootRepoCypher = `UNWIND $rows AS row
+MATCH (c:HelmChart {uid: row.source_uid})
+MATCH (r:Repository {id: row.repo_id})
+MATCH (r)-[:REPO_CONTAINS]->(f:File)
+WHERE f.relative_path IS NOT NULL AND NOT f.relative_path CONTAINS '/'
+MATCH (f)-[:CONTAINS]->(v:HelmValues)
+MERGE (c)-[rel:READS_CONFIG_FROM]->(v)
+SET rel.evidence_source = 'projector/canonical',
+    rel.generation_id = row.generation_id,
+    rel.source_tool = 'helm'`
+
 const canonicalNodeHelmValuesReadByChartDirCypher = `UNWIND $rows AS row
 MATCH (v:HelmValues {uid: row.target_uid})
 MATCH (d:Directory {path: row.chart_dir})
@@ -143,6 +157,7 @@ func HelmChartEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 		directReads       []map[string]any
 		chartDirReads     []map[string]any
 		chartRootReads    []map[string]any
+		chartRootRepoRows []map[string]any
 		valuesDirReads    []map[string]any
 		valuesRootReads   []map[string]any
 		directDependsRows []map[string]any
@@ -158,7 +173,7 @@ func HelmChartEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 				"generation_id": mat.GenerationID,
 			})
 		}
-		if c.dir != "" && c.dir != "." && c.dir != repoRoot {
+		if c.dir != "" && c.dir != "." && c.dir != repoRoot && (mat.DeltaProjection || len(inBatchValues) == 0) {
 			chartDirReads = append(chartDirReads, map[string]any{
 				"source_uid":    c.uid,
 				"chart_dir":     c.dir,
@@ -170,6 +185,13 @@ func HelmChartEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 					"source_uid":       c.uid,
 					"values_file_path": repoRoot + "/" + name,
 					"generation_id":    mat.GenerationID,
+				})
+			}
+			if mat.DeltaProjection && mat.RepoID != "" {
+				chartRootRepoRows = append(chartRootRepoRows, map[string]any{
+					"source_uid":    c.uid,
+					"repo_id":       mat.RepoID,
+					"generation_id": mat.GenerationID,
 				})
 			}
 		}
@@ -233,6 +255,7 @@ func HelmChartEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 	appendPart(canonicalNodeHelmChartReadsValuesDirectCypher, directReads, "source_uid", "target_uid")
 	appendPart(canonicalNodeHelmChartReadsValuesByDirCypher, chartDirReads, "source_uid", "chart_dir")
 	appendPart(canonicalNodeHelmChartReadsValuesRootFileCypher, chartRootReads, "source_uid", "values_file_path")
+	appendPart(canonicalNodeHelmChartReadsValuesRootRepoCypher, chartRootRepoRows, "source_uid", "repo_id")
 	appendPart(canonicalNodeHelmValuesReadByChartDirCypher, valuesDirReads, "target_uid", "chart_dir")
 	appendPart(canonicalNodeHelmValuesReadByRootChartFileCypher, valuesRootReads, "target_uid", "chart_file_path")
 	appendPart(canonicalNodeHelmChartDependsOnDirectCypher, directDependsRows, "source_uid", "target_uid", "dependency_name")
@@ -322,23 +345,20 @@ func collectHelmDependencyRows(
 			}
 		}
 
-		// T3: unique repo-wide chart name ONLY when depRepo is empty or file://
-		// (NEVER when https://, http://, or oci://).
-		allowUniqueName := depRepo == "" || strings.HasPrefix(lowerRepo, "file://")
+		// T3: unique repo-wide chart name ONLY on full projections when
+		// depRepo is empty or file:// (NEVER on deltas, where a second
+		// same-named chart may be absent from the batch, and NEVER when
+		// https://, http://, or oci://).
+		allowUniqueName := !deltaProjection && (depRepo == "" || strings.HasPrefix(lowerRepo, "file://"))
 		if allowUniqueName {
 			if target, ok := uniqueHelmChartByName(chartsByLowerName, depName, chart.uid); ok {
 				*directRows = append(*directRows, helmDepDirectRow(chart.uid, target.uid, generationID, depName, depRepo, "unique_name"))
-				if deltaProjection && hasVendoredDir {
-					for _, chartFile := range []string{"Chart.yaml", "Chart.yml"} {
-						*fileRows = append(*fileRows, helmDepFileRow(chart.uid, path.Join(vendoredDir, chartFile), generationID, depName, depRepo, "vendored_subchart"))
-					}
-				}
 				continue
 			}
 		}
 
 		// Delta fallback for T2 vendored subchart not present in mat.Entities.
-		if hasVendoredDir && (deltaProjection || !allowUniqueName || len(chartsByLowerName[strings.ToLower(depName)]) == 0) {
+		if deltaProjection && hasVendoredDir {
 			for _, chartFile := range []string{"Chart.yaml", "Chart.yml"} {
 				*fileRows = append(*fileRows, helmDepFileRow(chart.uid, path.Join(vendoredDir, chartFile), generationID, depName, depRepo, "vendored_subchart"))
 			}

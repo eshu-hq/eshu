@@ -210,3 +210,98 @@ func TestHelmChartEdgePartsEmptyAndFirstGeneration(t *testing.T) {
 		t.Fatalf("retract parts on FirstGeneration = %d, want 0", got)
 	}
 }
+
+// mergeRowsOrNil returns the rows of the first non-retract part whose
+// cypher contains fragment, or nil when no such part exists.
+func mergeRowsOrNil(parts []Part, fragment string) []map[string]any {
+	for _, part := range parts {
+		if part.IsRetract || !strings.Contains(part.Cypher, fragment) {
+			continue
+		}
+		rows, _ := part.Parameters["rows"].([]map[string]any)
+		return rows
+	}
+	return nil
+}
+
+// TestHelmChartEdgePartsDeltaSkipsUniqueNameAndFullSkipsRemoteFileRows pins
+// P1-3: T3 unique-name resolution must not fire on delta projections, and
+// full projections emit no vendored file rows for remote dependencies.
+func TestHelmChartEdgePartsDeltaSkipsUniqueNameAndFullSkipsRemoteFileRows(t *testing.T) {
+	t.Parallel()
+
+	deltaMat := canonical.CanonicalMaterialization{
+		GenerationID:    "gen-delta",
+		RepoPath:        "/repos/platform",
+		DeltaProjection: true,
+		Entities: []canonical.EntityRow{
+			{
+				EntityID: "chart-app", Label: "HelmChart", EntityName: "app",
+				FilePath: "/repos/platform/charts/app/Chart.yaml",
+				Metadata: map[string]any{"dependencies": "unique-lib", "dependency_repositories": ""},
+			},
+			{
+				EntityID: "chart-unique", Label: "HelmChart", EntityName: "unique-lib",
+				FilePath: "/repos/platform/libs/unique-lib/Chart.yaml",
+			},
+		},
+	}
+	if deps := mergeRowsOrNil(HelmChartEdgeParts(deltaMat), "MATCH (t:HelmChart {uid: row.target_uid})"); len(deps) != 0 {
+		t.Fatalf("delta T3 DEPENDS_ON rows = %#v, want none", deps)
+	}
+
+	fullMat := canonical.CanonicalMaterialization{
+		GenerationID: "gen-full",
+		RepoPath:     "/repos/platform",
+		Entities: []canonical.EntityRow{
+			{
+				EntityID: "chart-app", Label: "HelmChart", EntityName: "app",
+				FilePath: "/repos/platform/charts/app/Chart.yaml",
+				Metadata: map[string]any{"dependencies": "remote-lib", "dependency_repositories": "https://charts.example.com"},
+			},
+		},
+	}
+	if rows := mergeRowsOrNil(HelmChartEdgeParts(fullMat), "MATCH (f)-[:CONTAINS]->(t:HelmChart)"); len(rows) != 0 {
+		t.Fatalf("full remote fileDependsRows = %#v, want none", rows)
+	}
+}
+
+// TestHelmChartEdgePartsFullSkipsChartDirReadsAndDeltaRootChart pins P2-5:
+// full projections do not duplicate READS_CONFIG_FROM via the chart-dir
+// scan when values are already in batch, and a repo-root delta chart
+// anchors root values through Repository REPO_CONTAINS (templates.go).
+func TestHelmChartEdgePartsFullSkipsChartDirReadsAndDeltaRootChart(t *testing.T) {
+	t.Parallel()
+
+	fullMat := canonical.CanonicalMaterialization{
+		GenerationID: "gen-full-reads",
+		RepoPath:     "/repos/platform",
+		Entities: []canonical.EntityRow{
+			{EntityID: "chart-app", Label: "HelmChart", EntityName: "app", FilePath: "/repos/platform/charts/app/Chart.yaml"},
+			{EntityID: "values-app", Label: "HelmValues", EntityName: "values", FilePath: "/repos/platform/charts/app/values.yaml"},
+		},
+	}
+	byDirFrag := "MATCH (d:Directory {path: row.chart_dir})\nMATCH (d)-[:CONTAINS]->(f:File)\nMATCH (f)-[:CONTAINS]->(v:HelmValues)"
+	if rows := mergeRowsOrNil(HelmChartEdgeParts(fullMat), byDirFrag); len(rows) != 0 {
+		t.Fatalf("full chartDirReads = %#v, want none when values already in batch", rows)
+	}
+
+	deltaRootMat := canonical.CanonicalMaterialization{
+		GenerationID:    "gen-delta-root",
+		RepoID:          "repository:r-root",
+		RepoPath:        "/repos/rootchart",
+		DeltaProjection: true,
+		Entities: []canonical.EntityRow{
+			{EntityID: "chart-root", Label: "HelmChart", EntityName: "rootchart", FilePath: "/repos/rootchart/Chart.yaml"},
+		},
+	}
+	rootRows := mergeRows(t, HelmChartEdgeParts(deltaRootMat), "REPO_CONTAINS")
+	if len(rootRows) != 1 || rootRows[0]["repo_id"] != "repository:r-root" || rootRows[0]["source_uid"] != "chart-root" {
+		t.Fatalf("delta root READS_CONFIG_FROM rows = %#v, want one repo-anchored row", rootRows)
+	}
+	for _, p := range HelmChartEdgeParts(deltaRootMat) {
+		if strings.Contains(p.Cypher, "REPO_CONTAINS") && !strings.Contains(p.Cypher, "MATCH (r:Repository {id: row.repo_id})") {
+			t.Fatalf("root cypher missing single-hop Repository MATCH: %s", p.Cypher)
+		}
+	}
+}

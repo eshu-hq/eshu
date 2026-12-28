@@ -107,15 +107,22 @@ func resolveKustomizeReachability(
 				continue
 			}
 			if len(expanded) == 0 {
-				if !hasTemplateExpr(src.path) && !hasDynamicGen {
-					targetRepos := resolveArgoTargetRepos(src.repoURL, appSet.sourceRepoID, kustomizeRepoIDs, repos)
-					cleanDir := cleanKustomizeDir(src.path)
-					for _, repoID := range targetRepos {
-						addUsed(repoID, cleanDir, appSet.sourceFile+": kustomize path reference "+cleanDir)
+				// A dynamic generator (for example clusters) renders
+				// applications at runtime: a literal template path is
+				// definitely deployed, a templated one stays ambiguous. A
+				// static generator that expanded to zero elements (for
+				// example every git directory excluded) deploys nothing.
+				if hasDynamicGen {
+					if !hasTemplateExpr(src.path) && !hasTemplateExpr(src.repoURL) {
+						targetRepos := resolveArgoTargetRepos(src.repoURL, appSet.sourceRepoID, kustomizeRepoIDs, repos)
+						cleanDir := cleanKustomizeDir(src.path)
+						for _, repoID := range targetRepos {
+							addUsed(repoID, cleanDir, appSet.sourceFile+": kustomize path reference "+cleanDir)
+						}
+					} else {
+						targetRepos := resolveArgoTargetReposForDynamic(src.repoURL, appSet.sourceRepoID, kustomizeRepoIDs, repos)
+						markDynamicPathMatches(targetRepos, byRepo, src.path, nil, false, appSet.sourceFile+": kustomize path reference "+src.path, addAmbiguous)
 					}
-				} else if hasTemplateExpr(src.path) {
-					targetRepos := resolveArgoTargetReposForDynamic(src.repoURL, appSet.sourceRepoID, kustomizeRepoIDs, repos)
-					markDynamicPathMatches(targetRepos, byRepo, src.path, nil, false, appSet.sourceFile+": kustomize path reference "+src.path, addAmbiguous)
 				}
 				continue
 			}

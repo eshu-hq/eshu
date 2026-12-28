@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"sort"
 	"strings"
 )
 
@@ -62,15 +63,10 @@ func evalArgoGenerator(
 		targetRepos := resolveArgoTargetRepos(g.repoURL, sourceRepoID, allRepoIDs, repos)
 		var out []map[string]string
 		for _, repoID := range targetRepos {
-			for _, f := range collector.yamlFileParams[repoID] {
-				matched := false
-				for _, pat := range g.files {
-					if matchPathGlob(pat, f.relativePath) {
-						matched = true
-						break
-					}
-				}
-				if !matched {
+			files := append([]yamlConfigFileParams(nil), collector.yamlFileParams[repoID]...)
+			sort.Slice(files, func(i, j int) bool { return files[i].relativePath < files[j].relativePath })
+			for _, f := range files {
+				if !matchesGitDirEntries(f.relativePath, g.files) {
 					continue
 				}
 				params := buildPathParamMap(path.Dir(f.relativePath), path.Base(f.relativePath))
@@ -100,7 +96,7 @@ func evalArgoGenerator(
 				}
 			}
 			if len(elems) == 0 {
-				return nil, hasDynamic
+				return nil, false
 			}
 			next := make([]map[string]string, 0, min(len(acc)*len(elems), maxExpandedAppSetElements))
 			for _, left := range acc {
@@ -126,6 +122,9 @@ func evalArgoGenerator(
 			return nil, false
 		}
 		base, hasDynamic := evalArgoGenerator(g.generators[0], sourceRepoID, allRepoIDs, collector, repos)
+		if len(base) == 0 && !hasDynamic {
+			return nil, false
+		}
 		out := make([]map[string]string, len(base))
 		for i, m := range base {
 			out[i] = mergeParamMaps(m, nil)
@@ -336,8 +335,7 @@ func parseGitRepoURLParts(raw string) (normURL, slug, tail string) {
 			urlPath = parsed.Path
 		}
 	default:
-		clean := strings.TrimSuffix(strings.Trim(candidate, "/"), ".git")
-		lower := strings.ToLower(clean)
+		lower := strings.TrimSuffix(strings.ToLower(strings.Trim(candidate, "/")), ".git")
 		if strings.Contains(lower, "/") {
 			if first, rest, ok := strings.Cut(lower, "/"); ok && strings.Contains(first, ".") && rest != "" {
 				host, urlPath = first, rest
@@ -348,7 +346,7 @@ func parseGitRepoURLParts(raw string) (normURL, slug, tail string) {
 			return "", "", lower
 		}
 	}
-	cleanPath := strings.ToLower(strings.TrimSuffix(strings.Trim(urlPath, "/"), ".git"))
+	cleanPath := strings.TrimSuffix(strings.ToLower(strings.Trim(urlPath, "/")), ".git")
 	if host == "" || cleanPath == "" {
 		return "", "", ""
 	}
