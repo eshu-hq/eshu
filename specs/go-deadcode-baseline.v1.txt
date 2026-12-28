@@ -231,7 +231,7 @@ internal/coordinator/vulnerability/nvd_baseline_trip_latch.go:317:6: unreachable
 internal/core/bootstrapauth/refresher.go:130:6: unreachable func: WithRefreshNow
 internal/correlation/cloudinventory/attributes.go:70:6: unreachable func: IsAllowlistedCloudResourceAttributeKey
 internal/correlation/cloudinventory/attributes.go:77:6: unreachable func: IsAllowlistedCloudResourceBoolAttributeKey
-internal/correlation/drift/cloudruntime/classify.go:378:6: unreachable func: ClassifyValueDrift
+internal/correlation/drift/cloudruntime/classify.go:425:6: unreachable func: ClassifyValueDrift
 internal/correlation/drift/cloudruntime/value_attribute_allowlist.go:69:6: unreachable func: ValueAttributeAllowlistResourceTypes
 internal/correlation/drift/tfconfigstate/attribute_allowlist.go:41:6: unreachable func: AllowlistResourceTypes
 internal/correlation/drift/tfconfigstate/drift_kind.go:38:6: unreachable func: AllDriftKinds
@@ -1733,8 +1733,8 @@ internal/storage/postgres/tfstate/backend_filter.go:18:42: unreachable func: Ter
 internal/storage/postgres/tfstate/backend_filter.go:93:6: unreachable func: scanTerraformBackendCandidateRows
 internal/storage/postgres/tfstate/delta_overlay_exports.go:136:6: unreachable func: DecodeModuleCallEntries
 internal/storage/postgres/tfstate/delta_overlay_exports.go:182:6: unreachable func: ModulePrefixMapFromPayloads
-internal/storage/postgres/tfstate/delta_overlay_exports.go:292:6: unreachable func: MergeDriftRows
-internal/storage/postgres/tfstate/delta_overlay_exports.go:301:6: unreachable func: HasStateOnlyAddress
+internal/storage/postgres/tfstate/delta_overlay_exports.go:294:6: unreachable func: MergeDriftRows
+internal/storage/postgres/tfstate/delta_overlay_exports.go:303:6: unreachable func: HasStateOnlyAddress
 internal/storage/postgres/tfstate/delta_overlay_exports.go:57:6: unreachable func: MatchingBackendRowsFromCandidates
 internal/storage/postgres/value_flow_fixpoint_component_store.go:58:6: unreachable func: ValueFlowFixpointComponentSchemaSQL
 internal/storage/postgres/value_flow_program_loader.go:105:6: unreachable func: NewValueFlowProgramInputStore

@@ -390,14 +390,6 @@ func awsRuntimeOwnerIssueMetadata(kind cloudruntime.FindingKind) (status, missin
 	}
 }
 
-func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigRowsForAnchor(ctx context.Context, anchor tfstatebackend.CommitAnchor) (map[string]*cloudruntime.ResourceRow, error) {
-	bundle, err := l.loadConfigBundleForAnchor(ctx, anchor)
-	if err != nil {
-		return nil, err
-	}
-	return bundle.byAddress, nil
-}
-
 func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigBundleForAnchor(ctx context.Context, anchor tfstatebackend.CommitAnchor) (awsRuntimeConfigRows, error) {
 	var (
 		configByAddress map[string]*tfconfigstate.ResourceRow

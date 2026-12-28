@@ -378,7 +378,7 @@ func TestReduceExternalModuleMatchCandidatesAndExtractModuleCallNames(t *testing
 		{OwningRepoID: "repo-stack", ModuleName: "dup", TargetUID: "mod-dup-2", ModuleSource: "registry.example/org/b/aws", ModulePath: "b/main.tf"},
 	}
 
-	got := ReduceExternalModuleMatchCandidates(queries, resCands, modCands, matcher)
+	got := reduceExternalModuleMatchCandidates(queries, resCands, modCands, matcher)
 	if got["u-reg"].TargetKind != ConfigMatchTargetModule || got["u-reg"].TargetUID != "mod-db" {
 		t.Fatalf("u-reg = %+v, want module mod-db", got["u-reg"])
 	}
@@ -464,7 +464,7 @@ func TestTerraformStateExternalModuleDeclarationCypherPrefersRelativePath(t *tes
 			TargetRepoName:     "shared-infra",
 		},
 	}
-	got := ReduceExternalModuleMatchCandidates(queries, resCands, modCands, matcher)
+	got := reduceExternalModuleMatchCandidates(queries, resCands, modCands, matcher)
 	if got["u-cross-rel"].TargetKind != ConfigMatchTargetResource || got["u-cross-rel"].TargetUID != "res-shared-rds" {
 		t.Fatalf("cross_repo_local with relative_path = %+v, want TerraformResource res-shared-rds", got["u-cross-rel"])
 	}
@@ -550,4 +550,31 @@ func TestExternalModuleLookupRowsDeduplicateBeforeBoltQueries(t *testing.T) {
 			t.Fatalf("fanned result for %s = %+v, want TerraformResource res-rds-this", uid, got[uid])
 		}
 	}
+}
+
+// reduceExternalModuleMatchCandidates deterministically reduces owning-repo
+// module declaration candidates and cross-repo resource candidates into one
+// TerraformStateExternalModuleMatchResult per query UID.
+//
+// Resolution order (strictly fail-closed on any ambiguity):
+//  1. Resolve the owning repo's :TerraformModule declaration first (tracking
+//     both local and external declarations at the innermost matching module
+//     name):
+//     - Absent or repo-local -> no match (never falls back to USES_MODULE).
+//     - Multiple declarations (2+ external or local+external) -> Ambiguous.
+//  2. Only when the single resolved declaration is an external git or
+//     cross-repo-local source, filter USES_MODULE cross-repo
+//     :TerraformResource candidates by target repo identity and //subdir:
+//     - 1 distinct matching target_uid -> ConfigMatchTargetResource / external_module_resource
+//     - >1 distinct matching target_uid -> Ambiguous (never falls back to TerraformModule)
+//  3. Otherwise (opaque registry/archive, or unindexed git/cross-repo-local) ->
+//     ConfigMatchTargetModule / external_module_declaration.
+func reduceExternalModuleMatchCandidates(
+	queries []TerraformStateExternalModuleMatchQuery,
+	resourceCandidates []ExternalModuleResourceCandidate,
+	moduleCandidates []ExternalModuleDeclarationCandidate,
+	matcher ExternalModuleSourceMatcher,
+) map[string]TerraformStateExternalModuleMatchResult {
+	plan := PlanExternalModuleMatchResolution(queries, moduleCandidates, matcher)
+	return CompleteExternalModuleMatchResolution(queries, plan, resourceCandidates, matcher)
 }

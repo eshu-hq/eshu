@@ -532,10 +532,11 @@ func TestAWSRuntimeDriftEvidenceOverlaidAnchorSeesBaseConfigLive(t *testing.T) {
 		ConfigResolver: resolver,
 		OverlaidConfig: f.overlay.LoadDriftConfig,
 	}
-	rows, err := loader.loadConfigRowsForAnchor(ctx, anchor)
+	bundle, err := loader.loadConfigBundleForAnchor(ctx, anchor)
 	if err != nil {
-		t.Fatalf("loadConfigRowsForAnchor() error = %v", err)
+		t.Fatalf("loadConfigBundleForAnchor() error = %v", err)
 	}
+	rows := bundle.byAddress
 	for _, address := range []string{"aws_instance.a", "aws_instance.b"} {
 		if rows[address] == nil {
 			t.Errorf("overlaid anchor config missing base address %q (got %d rows)", address, len(rows))

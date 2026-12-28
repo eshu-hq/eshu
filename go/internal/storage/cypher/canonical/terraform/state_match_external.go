@@ -373,30 +373,3 @@ func CompleteExternalModuleMatchResolution(
 	}
 	return out
 }
-
-// ReduceExternalModuleMatchCandidates deterministically reduces owning-repo
-// module declaration candidates and cross-repo resource candidates into one
-// TerraformStateExternalModuleMatchResult per query UID.
-//
-// Resolution order (strictly fail-closed on any ambiguity):
-//  1. Resolve the owning repo's :TerraformModule declaration first (tracking
-//     both local and external declarations at the innermost matching module
-//     name):
-//     - Absent or repo-local -> no match (never falls back to USES_MODULE).
-//     - Multiple declarations (2+ external or local+external) -> Ambiguous.
-//  2. Only when the single resolved declaration is an external git or
-//     cross-repo-local source, filter USES_MODULE cross-repo
-//     :TerraformResource candidates by target repo identity and //subdir:
-//     - 1 distinct matching target_uid -> ConfigMatchTargetResource / external_module_resource
-//     - >1 distinct matching target_uid -> Ambiguous (never falls back to TerraformModule)
-//  3. Otherwise (opaque registry/archive, or unindexed git/cross-repo-local) ->
-//     ConfigMatchTargetModule / external_module_declaration.
-func ReduceExternalModuleMatchCandidates(
-	queries []TerraformStateExternalModuleMatchQuery,
-	resourceCandidates []ExternalModuleResourceCandidate,
-	moduleCandidates []ExternalModuleDeclarationCandidate,
-	matcher ExternalModuleSourceMatcher,
-) map[string]TerraformStateExternalModuleMatchResult {
-	plan := PlanExternalModuleMatchResolution(queries, moduleCandidates, matcher)
-	return CompleteExternalModuleMatchResolution(queries, plan, resourceCandidates, matcher)
-}

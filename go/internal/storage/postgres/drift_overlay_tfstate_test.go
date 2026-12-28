@@ -399,18 +399,18 @@ func TestCheckDriftConfigAnchorOnReturnsRetryableMismatchError(t *testing.T) {
 			}
 
 			awsLoader := PostgresAWSCloudRuntimeDriftEvidenceLoader{OverlaidConfig: overlay.LoadDriftConfig}
-			_, awsErr := awsLoader.loadConfigRowsForAnchor(context.Background(), tfstatebackend.CommitAnchor{
+			_, awsErr := awsLoader.loadConfigBundleForAnchor(context.Background(), tfstatebackend.CommitAnchor{
 				ScopeID:  scopeID,
 				CommitID: tc.anchor,
 			})
 			if awsErr == nil {
-				t.Fatal("loadConfigRowsForAnchor() error = nil, want mismatch error")
+				t.Fatal("loadConfigBundleForAnchor() error = nil, want mismatch error")
 			}
 
 			errs := map[string]error{
-				"checkDriftConfigAnchorOn": directErr,
-				"LoadDriftConfig":          loadErr,
-				"loadConfigRowsForAnchor":  awsErr,
+				"checkDriftConfigAnchorOn":  directErr,
+				"LoadDriftConfig":           loadErr,
+				"loadConfigBundleForAnchor": awsErr,
 			}
 			if tc.anchor != "" {
 				tfLoader := tfstate.PostgresDriftEvidenceLoader{DB: stub, OverlaidConfig: overlay.LoadDriftConfig}
