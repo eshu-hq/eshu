@@ -6,6 +6,13 @@
       "TestStatusActiveWorkSummaryQAShapePlan"
     ]
   },
+  "go/internal/storage/postgres/reachability_materializer_live_test.go": {
+    "group": "readiness_c",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestMaterializeIaCReachabilityLivePostgres"
+    ]
+  },
   "go/internal/storage/postgres/relationship_family_binary_proof_test.go": {
     "group": "readiness_c",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
