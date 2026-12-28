@@ -19,10 +19,12 @@ import { validateShape } from "./contractShape.testSupport";
 // so the pin below documents it instead of fetching it from Home.
 const NON_HOME_SNAPSHOT_ROUTES = ["/api/v0/query-playbooks"];
 
-// homeContracts.json is pinned to the served spec by the Go test
-// TestConsoleHomeContractsSnapshotIsCurrent. These tests close the loop on the
-// console side: generated wire types match the snapshot, and every demo Home
-// fixture is a valid instance of its route's 200-response contract.
+// homeContracts.json holds the $ref-resolved 200-response schemas from
+// go/internal/apicontract/openapispec/openapi.generated.json.gz (refreshed from
+// eshu-api; there is no automated Go snapshot updater after extraction). These
+// tests close the loop on the console side: generated wire types match the
+// snapshot, and every demo Home fixture is a valid instance of its route's
+// 200-response contract.
 const snapshot = JSON.parse(readFileSync(contractsJsonPath, "utf8")) as Record<string, unknown>;
 
 describe("Home OpenAPI contracts", () => {

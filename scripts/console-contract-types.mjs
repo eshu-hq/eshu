@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Generates TypeScript wire types for the console Home reads from the
 // committed OpenAPI snapshot (apps/console/src/api/contracts/homeContracts.json,
-// itself pinned to the served spec by the Go test
-// TestConsoleHomeContractsSnapshotIsCurrent). One file per route under
-// apps/console/src/api/contracts/wire/; homeContracts.test.ts fails when a
-// committed file drifts from this renderer's output.
+// holding the $ref-resolved 200-response schemas from
+// go/internal/apicontract/openapispec/openapi.generated.json.gz, refreshed from
+// eshu-api; there is no automated Go snapshot updater after extraction). One
+// file per route under apps/console/src/api/contracts/wire/;
+// homeContracts.test.ts fails when a committed file drifts from this renderer's
+// output.
 //
 //   node scripts/console-contract-types.mjs          # rewrite wire/*.ts
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

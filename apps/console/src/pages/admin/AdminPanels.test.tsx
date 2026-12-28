@@ -654,6 +654,7 @@ describe("AdminAuditPanel", () => {
     expect(
       await screen.findByText("Global operator audit — not available for tenant admins."),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/#3717/)).not.toBeInTheDocument();
     // It must NOT show a generic error.
     expect(screen.queryByText("Audit unavailable from this source.")).not.toBeInTheDocument();
   });

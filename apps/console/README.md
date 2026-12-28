@@ -41,11 +41,16 @@ browser-persisted dark-theme toggle in the top bar.
 Every Home read is typed from the served OpenAPI contract, and each panel
 degrades independently (forbidden, slow, not ready) without blanking the page:
 
-1. `src/api/contracts/homeContracts.json` pins the Home routes' 200 schemas to
-   the OpenAPI spec served by `eshu-api`. Update it from the API repo after a
-   contract change.
+1. `src/api/contracts/homeContracts.json` pins the Home routes' 200-response
+   JSON schemas (with `$ref`s resolved) to the OpenAPI 3.0 spec committed at
+   `go/internal/apicontract/openapispec/openapi.generated.json.gz` (refreshed
+   from `eshu-api`; see `go/internal/apicontract/openapispec/README.md`). There
+   is no automated Go snapshot updater after `eshu-api` extraction; after a
+   contract change, refresh `openapi.generated.json.gz` from `eshu-api` with
+   `gzip -9 -n`, then update the matching resolved schemas in
+   `src/api/contracts/homeContracts.json`.
 2. `node scripts/console-contract-types.mjs` regenerates the wire types in
-   `src/api/contracts/wire/` from that snapshot.
+   `src/api/contracts/wire/` from `src/api/contracts/homeContracts.json`.
 3. `src/api/contracts/homeContracts.test.ts` fails if the wire types are stale
    or if any demo Home fixture (`src/api/demoHomeFixtures.ts`) diverges from its
    contract.
