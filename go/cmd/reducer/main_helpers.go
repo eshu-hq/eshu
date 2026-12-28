@@ -19,7 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
-	"github.com/eshu-hq/eshu/go/internal/clock"
+	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"

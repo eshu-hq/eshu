@@ -4,8 +4,8 @@
 package workitem
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/truth"
 )
 
 // DomainDefinition returns the work_item_read_model domain definition

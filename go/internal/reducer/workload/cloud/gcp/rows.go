@@ -9,13 +9,13 @@ import (
 	"sort"
 	"strings"
 
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
 )
 
 // Label keys the anchor reads. GCP label keys cannot hold ':' or '.', so the

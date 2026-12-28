@@ -120,7 +120,7 @@ func residualMessageAggregateSQL() string {
 // names, entity keys, file paths, and Postgres/Cypher error strings. This
 // does NOT scan it for secrets; a
 // claim to detect secrets is not one anyone can falsify (the reasoning is in
-// go/internal/urlredact/doc.go). What it does instead is bound the exposure to
+// go/internal/redact/uri/doc.go). What it does instead is bound the exposure to
 // a short prefix of a handful of groups, which is also what makes the output
 // readable. Two sibling gates already print this column unelided
 // (scripts/verify-ifa-fault-injection.sh, scripts/lib/golden-corpus-local-backend.sh).

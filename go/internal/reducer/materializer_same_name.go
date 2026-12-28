@@ -11,9 +11,9 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
 )
 
 // WorkloadSibling is one Workload node sharing a bare name with a workload

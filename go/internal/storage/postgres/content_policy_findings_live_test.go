@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/secret/detect"
+	"github.com/eshu-hq/eshu/go/internal/secretcrypto/detect"
 )
 
 const policyFindingsYarnrc = `nodeLinker: node-modules

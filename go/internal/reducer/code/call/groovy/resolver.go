@@ -9,7 +9,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 
-	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
 
 // Resolvers returns the Groovy language resolver list.

@@ -12,8 +12,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
 )
 
 // SkipReasonHandleAmbiguous is the distinct skip reason for a

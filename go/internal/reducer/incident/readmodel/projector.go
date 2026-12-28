@@ -13,7 +13,7 @@ import (
 
 	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
 
-	"github.com/eshu-hq/eshu/go/internal/clock"
+	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"

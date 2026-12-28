@@ -25,7 +25,7 @@ See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-- `go/internal/governanceaudit` — governance audit event types
+- `github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit` — governance audit event types
 - `go/internal/storage/postgres` — Postgres browser-session and OIDC login stores
 - `go/internal/storage/postgres/db` — `ExecQueryer` interface
 - `go/internal/storage/postgres/governance/audit` — Postgres governance audit store

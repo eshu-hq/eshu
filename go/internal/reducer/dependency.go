@@ -3,7 +3,7 @@
 
 package reducer
 
-import "github.com/eshu-hq/eshu/go/internal/workloadid"
+import workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 
 // RepoDependencyRow is one canonical repository DEPENDS_ON edge payload.
 type RepoDependencyRow struct {

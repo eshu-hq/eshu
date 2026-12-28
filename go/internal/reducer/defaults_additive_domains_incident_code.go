@@ -4,12 +4,12 @@
 package reducer
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/function/summary"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/refresh"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workitem"
-	"github.com/eshu-hq/eshu/go/internal/truth"
 )
 
 // appendIncidentAndCodeEvidenceAdditiveDomains registers the incident-routing,

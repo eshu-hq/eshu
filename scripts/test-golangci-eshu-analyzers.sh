@@ -136,8 +136,8 @@ import \"time\"
 func Bad() time.Time { return time.Now() }"
 lint_seed "${dir}" ./internal/reducer/seed/... "${tmp_root}/clock-red.out" &&
   { cat "${tmp_root}/clock-red.out" >&2; fail "RED: time.Now() in internal/reducer was not reported"; }
-rg --quiet 'internal/clock.Clock' "${tmp_root}/clock-red.out" ||
-  { cat "${tmp_root}/clock-red.out" >&2; fail "RED: eshuclock diagnostic does not name internal/clock.Clock"; }
+rg --quiet 'internal/contract/clock.Clock' "${tmp_root}/clock-red.out" ||
+  { cat "${tmp_root}/clock-red.out" >&2; fail "RED: eshuclock diagnostic does not name internal/contract/clock.Clock"; }
 
 # RED: dot-import of "time" in reducer scope (hides Now from the
 # selector scan; the import itself and the bare Now() call report).
@@ -148,8 +148,8 @@ import . \"time\"
 func BadDot() Time { return Now() }"
 lint_seed "${dir}" ./internal/reducer/seed/... "${tmp_root}/clock-dot.out" &&
   { cat "${tmp_root}/clock-dot.out" >&2; fail "RED: dot-import of time in internal/reducer was not reported"; }
-rg --quiet 'dot-import .*internal/clock.Clock' "${tmp_root}/clock-dot.out" ||
-  { cat "${tmp_root}/clock-dot.out" >&2; fail "RED: eshuclock dot-import diagnostic does not name internal/clock.Clock"; }
+rg --quiet 'dot-import .*internal/contract/clock.Clock' "${tmp_root}/clock-dot.out" ||
+  { cat "${tmp_root}/clock-dot.out" >&2; fail "RED: eshuclock dot-import diagnostic does not name internal/contract/clock.Clock"; }
 
 # GREEN: injected clock seam shape (a Now func field, no time.Now call).
 write_seed "${dir}/internal/reducer/seed/seed.go" "${hdr}package seed
@@ -216,7 +216,7 @@ lint_seed "${dir}" ./internal/reducer/seed/... "${tmp_root}/exh-green.out" ||
 
 # Plugin cache proof: two precommit lint runs; the second must be a
 # cache hit and the cached eshu.so mtime must not change.
-cache_file="go/internal/queue/models.go"
+cache_file="go/internal/contract/queue/models.go"
 bash "${repo_root}/scripts/dev/precommit-go.sh" lint "${cache_file}" >"${tmp_root}/cache1.out" 2>&1 ||
   { cat "${tmp_root}/cache1.out" >&2; fail "CACHE: first precommit lint failed"; }
 tool_cache_dir="$(bash "${repo_root}/scripts/dev/precommit-go.sh" cache-paths | rg '^tool_cache_dir=' | cut -d= -f2-)"

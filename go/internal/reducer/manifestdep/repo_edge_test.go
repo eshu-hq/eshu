@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
+	sourcetool "github.com/eshu-hq/eshu/go/internal/contract/source/tool"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
-	"github.com/eshu-hq/eshu/go/internal/sourcetool"
 	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 

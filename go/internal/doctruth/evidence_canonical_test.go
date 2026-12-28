@@ -6,7 +6,7 @@ package doctruth
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/truth"
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 )
 
 func TestVerificationFindingCanonicalCarriesConfidenceAndCitation(t *testing.T) {

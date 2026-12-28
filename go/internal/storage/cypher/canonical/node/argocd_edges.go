@@ -7,8 +7,8 @@ import (
 	"path"
 	"strings"
 
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
 const canonicalNodeArgoCDAppDeploysFromRepoCypher = `UNWIND $rows AS row

@@ -10,9 +10,9 @@ import (
 	"sort"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/truth"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 

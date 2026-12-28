@@ -14,8 +14,8 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

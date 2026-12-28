@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
-	"github.com/eshu-hq/eshu/go/internal/cpubudget"
+	cpubudget "github.com/eshu-hq/eshu/go/internal/contract/cpu"
 )
 
 // FixpointCache stores solved weak components of the value-flow

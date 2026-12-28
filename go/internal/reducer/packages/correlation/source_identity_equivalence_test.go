@@ -6,7 +6,7 @@ package correlation
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 )
 
 // TestPackageSourceURLKeyPinnedValues locks the unified behavior from issue

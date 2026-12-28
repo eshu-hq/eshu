@@ -6,7 +6,7 @@ package relationships
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 )
 
 // RepositoryCatalogEntry derives a repository CatalogEntry (RepoID, matching

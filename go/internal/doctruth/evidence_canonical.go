@@ -4,7 +4,7 @@
 package doctruth
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/truth"
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 )
 
 // Canonical projects one documentation VerificationFinding into the unified

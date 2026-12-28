@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/graph"
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
 // TestRepositoryNormalizedRemoteURLRowsUseTheWriterNormalizer proves each

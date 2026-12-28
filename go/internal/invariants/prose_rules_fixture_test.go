@@ -15,29 +15,29 @@ func TestRawTimeSleepSeeded(t *testing.T) {
 		{
 			name: "clean timer and test sleep allowed",
 			files: map[string]string{
-				"go/internal/queue/worker.go":      "package queue\n\nimport \"time\"\n\nfunc f() { _ = time.NewTimer(time.Second) }\n",
-				"go/internal/queue/worker_test.go": "package queue\n\nimport \"time\"\n\nfunc g() { time.Sleep(time.Millisecond) }\n",
+				"go/internal/contract/queue/worker.go":      "package queue\n\nimport \"time\"\n\nfunc f() { _ = time.NewTimer(time.Second) }\n",
+				"go/internal/contract/queue/worker_test.go": "package queue\n\nimport \"time\"\n\nfunc g() { time.Sleep(time.Millisecond) }\n",
 			},
 		},
 		{
 			name: "raw time.Sleep in prod fails",
 			files: map[string]string{
-				"go/internal/queue/worker.go": "package queue\n\nimport \"time\"\n\nfunc f() { time.Sleep(time.Second) }\n",
+				"go/internal/contract/queue/worker.go": "package queue\n\nimport \"time\"\n\nfunc f() { time.Sleep(time.Second) }\n",
 			},
-			want: "go/internal/queue/worker.go:5 calls time.Sleep in pipeline production code",
+			want: "go/internal/contract/queue/worker.go:5 calls time.Sleep in pipeline production code",
 		},
 		{
 			name: "aliased time.Sleep in subpackage fails",
 			files: map[string]string{
-				"go/internal/queue/sub/worker.go": "package sub\n\nimport clk \"time\"\n\nfunc f() { clk.Sleep(clk.Second) }\n",
+				"go/internal/contract/queue/sub/worker.go": "package sub\n\nimport clk \"time\"\n\nfunc f() { clk.Sleep(clk.Second) }\n",
 			},
-			want: "go/internal/queue/sub/worker.go:5 calls time.Sleep in pipeline production code",
+			want: "go/internal/contract/queue/sub/worker.go:5 calls time.Sleep in pipeline production code",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := rawTimeSleepProblems(writeTree(t, tt.files), []string{"go/internal/queue"})
+			got, err := rawTimeSleepProblems(writeTree(t, tt.files), []string{"go/internal/contract/queue"})
 			expect(t, got, err, tt.want)
 		})
 	}

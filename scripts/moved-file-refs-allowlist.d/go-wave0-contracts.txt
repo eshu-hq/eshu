@@ -1,0 +1,5 @@
+# Wave 0A Layer 0 contract extraction: historical AGENTS.md corpus snippets
+# recorded verbatim in specs/agents-invariant-audit/ledger.tsv.
+specs/agents-invariant-audit/ledger.tsv:go/internal/clock/clock.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/cpubudget/cpubudget_test.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/governanceaudit/doc.go

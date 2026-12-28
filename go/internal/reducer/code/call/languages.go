@@ -19,7 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/swift"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/typescript"
 
-	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
 
 // codeCallLanguageResolvers is the explicit per-language resolver registry.

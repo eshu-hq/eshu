@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	ghactionsref "github.com/eshu-hq/eshu/go/internal/contract/actions/ref"
 	"github.com/eshu-hq/eshu/go/internal/crossplanepath"
-	"github.com/eshu-hq/eshu/go/internal/ghactionsref"
 )
 
 const (

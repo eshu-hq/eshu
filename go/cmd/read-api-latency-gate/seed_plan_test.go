@@ -6,7 +6,7 @@ package main
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/queue"
+	"github.com/eshu-hq/eshu/go/internal/contract/queue"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -87,12 +87,12 @@ func TestBuildSeedPlanGeneratesGenerationChurnAndWorkItemStatusMix(t *testing.T)
 // TestBuildSeedPlanStatusesAreValidWorkItemStatuses guards against seeding a
 // fabricated status the storage layer never produces. A prior version of this
 // seeder wrote "done" — a string that appears nowhere in
-// go/internal/queue.WorkItemStatus and nowhere in storage code — which masked
+// go/internal/contract/queue.WorkItemStatus and nowhere in storage code — which masked
 // a real query-plan regression in /collectors (the plan-flip only reproduces
 // against the real terminal status, "succeeded", because that is the value
 // activeFactWorkItemsCTE's live data actually carries). Check against the
 // exported constant set, not a copy of the strings, so this test cannot drift
-// out of sync with go/internal/queue the way the seeder itself did.
+// out of sync with go/internal/contract/queue the way the seeder itself did.
 // queue.StatusFailed is intentionally excluded: it is Deprecated
 // (legacy-replay only), so a status mix meant to model what production
 // writes going forward must never manufacture it.

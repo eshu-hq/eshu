@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	sourcetool "github.com/eshu-hq/eshu/go/internal/contract/source/tool"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/sourcetool"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"

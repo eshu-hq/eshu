@@ -3,6 +3,6 @@
 
 package seed
 
-import . "time" // want `dot-import .*internal/clock\.Clock`
+import . "time" // want `dot-import .*internal/contract/clock\.Clock`
 
-func BadDot() Time { return Now() } // want `direct time\.Now\(\) .*internal/clock\.Clock`
+func BadDot() Time { return Now() } // want `direct time\.Now\(\) .*internal/contract/clock\.Clock`

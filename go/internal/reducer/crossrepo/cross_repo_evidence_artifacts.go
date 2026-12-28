@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
+	ghactionsref "github.com/eshu-hq/eshu/go/internal/contract/actions/ref"
 	"github.com/eshu-hq/eshu/go/internal/environment"
-	"github.com/eshu-hq/eshu/go/internal/ghactionsref"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 

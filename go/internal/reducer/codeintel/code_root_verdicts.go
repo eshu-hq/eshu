@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/rubycontroller"
+	rubycontroller "github.com/eshu-hq/eshu/go/internal/reducer/codeintel/ruby"
 )
 
 const (

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
 
 func TestBuildCodeReachabilityRowsWithStatsTruncatesAtMaxVisited(t *testing.T) {

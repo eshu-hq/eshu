@@ -10,11 +10,11 @@ import (
 	"strings"
 
 	documentationv1 "github.com/eshu-hq/eshu-sdk/factschema/documentation/v1"
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
 // TargetKindRepositoryRemoteURL is the target kind of a documentation

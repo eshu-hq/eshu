@@ -12,8 +12,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/decode"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
 // extractRepository builds a RepositoryRow from the first RepositoryObserved

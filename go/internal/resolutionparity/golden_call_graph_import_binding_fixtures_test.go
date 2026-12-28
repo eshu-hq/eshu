@@ -3,7 +3,7 @@
 
 package resolutionparity
 
-import "github.com/eshu-hq/eshu/go/internal/codeprovenance"
+import "github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 
 func dartImportBindingCallGraphFixture() goldenCallGraphFixture {
 	return goldenCallGraphFixture{

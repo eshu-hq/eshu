@@ -34,7 +34,7 @@ cmd/mock-oidc-idp/server_test.go TestMockOIDCIDPTokenRejectsUnknownCode:noctx:72
 cmd/mock-oidc-idp/server_test.go authorizeAndExtractCode:noctx:968c40c992a6
 cmd/payload-usage-manifest/main_test.go breakSchemaField:gosec:84f8ae84aaaf
 cmd/payload-usage-manifest/main_test.go copySchemaDir:gosec:0cc78b26bdfd
-internal/boundedset/dedupe_sort_cap_test.go TestDedupeSortCapIsOrderInvariantAcrossShuffles:gosec:f2b22302c1cf
+internal/reducer/sbomattest/dedupe_sort_cap_test.go TestDedupeSortCapIsOrderInvariantAcrossShuffles:gosec:f2b22302c1cf
 internal/cli/admin/collector_failure.go AcknowledgeCollectorFailure:wrapcheck:79d49f15b98d
 internal/cli/admin/collector_failure.go ListCollectorFailures:wrapcheck:07027ebcc2fe
 internal/cli/admin/retirement.go Retire:wrapcheck:79d49f15b98d

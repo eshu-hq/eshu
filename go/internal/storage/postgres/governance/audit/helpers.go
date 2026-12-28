@@ -16,7 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 )
 
 func (s GovernanceAuditStore) appendBatch(

@@ -42,7 +42,7 @@ e33fa32729	none	bans importing future consumer packages that cannot be enumerate
 bbe116c9e5	not-a-ban	Only canonical import-graph nodes carry `import_key`; semantic Module entities share the label, carry `name` and `lang`, and may repeat them.
 e975f07f5e	ban	transitive internal/storage/cypher
 f6c9419392	not-a-ban	A timing-dependent read whose digest disagrees across legs belongs in `transient_reads`, not in `entries`: it takes no tier, skips stale checking, and must carry a transient-state marker (`uid IS NULL
-ce98454f87	ban	nonstd !internal/workloadid
+ce98454f87	ban	nonstd !internal/contract/workload/id
 6453000f08	ban	from:internal/storage/cypher from:internal/telemetry from:internal/runtime self
 dbd30c8f74	not-a-ban	It keys on the constructor's first argument, not on the package the constructor is imported from — a package-keyed search misses the two materializers in `go/internal/reducer`, which is how they went
 d397262468	ban	nonstd !ext:gopkg.in/yaml.v3

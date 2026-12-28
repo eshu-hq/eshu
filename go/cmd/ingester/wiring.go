@@ -18,7 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/rest"
 	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/cpubudget"
+	cpubudget "github.com/eshu-hq/eshu/go/internal/contract/cpu"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"

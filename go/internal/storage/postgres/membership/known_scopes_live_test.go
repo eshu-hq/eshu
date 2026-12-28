@@ -11,8 +11,8 @@ import (
 	"slices"
 	"testing"
 
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/repomembership"
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
 // TestKnownScopesHostFilterLive proves the github_org host filter against

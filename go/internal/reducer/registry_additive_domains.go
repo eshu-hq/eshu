@@ -4,9 +4,9 @@
 package reducer
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
-	"github.com/eshu-hq/eshu/go/internal/truth"
 )
 
 // configStateDriftDomainDefinition returns the additive DomainDefinition for

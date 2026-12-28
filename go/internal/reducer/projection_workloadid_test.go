@@ -6,8 +6,8 @@ package reducer
 import (
 	"testing"
 
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
 )
 
 // A colon-bearing workload name must never mint an identifier: the

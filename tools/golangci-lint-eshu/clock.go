@@ -18,7 +18,7 @@ import (
 // go/internal/reducer and go/internal/projector files (#12384).
 // Those trees make lease, visibility, and backoff decisions that
 // deterministic replay must be able to drive, so wall time comes
-// from the injected internal/clock.Clock seam instead. A dot-import
+// from the injected internal/contract/clock.Clock seam instead. A dot-import
 // of "time" in scope is itself a violation: it makes Now reachable
 // without the time. selector the call-site scan keys on.
 // Pre-existing call sites are identity-ratcheted in
@@ -26,12 +26,12 @@ import (
 var ClockAnalyzer = &analysis.Analyzer{
 	Name: "eshuclock",
 	Doc: "reports direct time.Now() in internal/reducer and " +
-		"internal/projector; use the injected internal/clock.Clock",
+		"internal/projector; use the injected internal/contract/clock.Clock",
 	Run: runClock,
 }
 
 const clockDiag = "direct time.Now() in reducer/projector code; " +
-	"use the injected internal/clock.Clock (clock.System() at the composition root) so replay can drive time"
+	"use the injected internal/contract/clock.Clock (clock.System() at the composition root) so replay can drive time"
 
 func runClock(pass *analysis.Pass) (any, error) {
 	for _, f := range pass.Files {
@@ -41,7 +41,7 @@ func runClock(pass *analysis.Pass) (any, error) {
 		}
 		if dot := dotTimeImport(f); dot.IsValid() {
 			pass.Report(analysis.Diagnostic{Pos: dot, Message: "dot-import of \"time\" in reducer/projector code hides " +
-				"time.Now() from call-site checks; import time normally and use the injected internal/clock.Clock for wall time"})
+				"time.Now() from call-site checks; import time normally and use the injected internal/contract/clock.Clock for wall time"})
 		}
 		src, _ := os.ReadFile(path)
 		allowed := baselineClockIDs[baselineKey(path)]

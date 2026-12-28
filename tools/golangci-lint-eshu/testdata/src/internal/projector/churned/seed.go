@@ -11,4 +11,4 @@ import "time"
 // ratchet must report it.
 func Release() time.Time { return time.Time{} }
 
-func Sneaky() time.Time { return time.Now() } // want `direct time\.Now\(\) .*internal/clock\.Clock`
+func Sneaky() time.Time { return time.Now() } // want `direct time\.Now\(\) .*internal/contract/clock\.Clock`

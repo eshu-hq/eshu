@@ -228,7 +228,7 @@ current pin.
    Not by old id — an edge that escaped an id-anchored delete would stay
    forever. Verify with a settled count read (the ledger rows record the
    stale-read trap on this backend).
-6. **Flip the constructors** in `go/internal/workloadid` and roll the binary,
+6. **Flip the constructors** in `go/internal/contract/workload/id` and roll the binary,
    with the retirement-scoped repository-cleanup cascade (§2) in the same roll
    so it never executes under the old key; update the pinned-format tests
    deliberately. This is the only irreversible edit in the sequence, and it is

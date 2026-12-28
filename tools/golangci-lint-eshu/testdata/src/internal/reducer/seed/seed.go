@@ -5,6 +5,6 @@ package seed
 
 import "time"
 
-func Bad() time.Time { return time.Now() } // want `direct time\.Now\(\) .*internal/clock\.Clock`
+func Bad() time.Time { return time.Now() } // want `direct time\.Now\(\) .*internal/contract/clock\.Clock`
 
-func BadUTC() time.Time { return time.Now().UTC() } // want `direct time\.Now\(\) .*internal/clock\.Clock`
+func BadUTC() time.Time { return time.Now().UTC() } // want `direct time\.Now\(\) .*internal/contract/clock\.Clock`

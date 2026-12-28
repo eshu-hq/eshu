@@ -142,7 +142,7 @@ method cannot be determined) read as `unspecified` and keep the historical
 `0.95`; readers must treat a missing `resolution_method` as `unspecified`. The
 vocabulary is fixed by
 design 2222;
-the authoritative table lives in `go/internal/codeprovenance`.
+the authoritative table lives in `github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance`.
 
 ## Repository identity
 

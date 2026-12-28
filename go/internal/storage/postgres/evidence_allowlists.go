@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/urlredact"
+	urlredact "github.com/eshu-hq/eshu/go/internal/redact/uri"
 )
 
 // awsCloudInventoryAttributeAllowlist is the closed image/version allowlist

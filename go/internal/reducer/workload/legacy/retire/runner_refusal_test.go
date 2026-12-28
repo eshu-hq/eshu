@@ -15,7 +15,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 	legacyworkload "github.com/eshu-hq/eshu/go/internal/graph/legacy/workload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )

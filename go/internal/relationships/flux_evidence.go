@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	codegraphv1 "github.com/eshu-hq/eshu-sdk/factschema/codegraph/v1"
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 )

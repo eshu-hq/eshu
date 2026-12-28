@@ -98,7 +98,7 @@ live in the repository today.
 | `go/internal/status/` | pipeline lifecycle and request reporting |
 | `go/internal/storage/` | Postgres adapters plus backend-neutral Cypher graph writers and backend-specific graph adapters |
 | `go/internal/telemetry/` | OTEL tracing, metrics, and structured logging |
-| `go/internal/truth/` | canonical truth contracts |
+| `go/internal/contract/truth/` | canonical truth contracts |
 | `go/pkg/` | shared importable data-plane helpers (`go/pkg/log` canonical `slog` attribute constructors) |
 | `deploy/` | deployment assets: Helm chart, minimal Kubernetes manifests, Argo CD examples, and local observability add-ons |
 | `docs/` | operator docs, architecture, workflows, runtime references, and language references |

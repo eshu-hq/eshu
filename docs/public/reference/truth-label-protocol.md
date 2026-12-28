@@ -1,6 +1,6 @@
 # Truth Label Protocol and Deployment Truth Tiers
 
-Truth labels are the wire-level authority contract for HTTP API, MCP, and CLI responses (`go/internal/apicontract/envelope.go`, `go/internal/truth`). Deployment truth tiers classify the strongest class of deployment evidence available for a traced workload or finding (`go/internal/truth/deployment_tiers.go`).
+Truth labels are the wire-level authority contract for HTTP API, MCP, and CLI responses (`go/internal/apicontract/envelope.go`, `go/internal/contract/truth`). Deployment truth tiers classify the strongest class of deployment evidence available for a traced workload or finding (`go/internal/contract/truth/deployment_tiers.go`).
 
 ## Truth Levels and Canonical Envelope
 
@@ -55,11 +55,11 @@ Keep three axes strictly separate:
 - **MCP:** Embeds canonical envelope as resource `eshu://tool-result/envelope` (`application/eshu.envelope+json`); text blocks are summaries only.
 - **CLI:** `--json` emits the canonical envelope; human output appends `truth=... basis=... capability=...` when non-exact; unsupported capabilities exit non-zero naming current and required profiles.
 - **Local dead code (`localgraph.find_dead_code`, `eshu local dead-code`):** emits `truth.profile = "local_lightweight"`, `truth.capability = "localgraph.find_dead_code"`, and omits `truth.backend` (outer metadata carries `"store": "sqlite"`). When the six-clause per-scope predicate holds: `truth.level = "exact"`, `truth.basis = "semantic_facts"`, `analysis.exactness_certified = true`, `analysis.observed_blockers = []`. When it fails: `truth.level = "derived"`, `truth.basis` is `"semantic_facts"`, `"hybrid"`, or `"content_index"`, `truth.reason = "scope has N exactness blocker(s): <sorted distinct kinds>"`, `analysis.exactness_certified = false`, and `analysis.observed_blockers` lists the closed 15-kind blockers sorted by `path`, `line`, `blocker_kind`, `detail`. Hosted core profiles (`local_authoritative`, `local_full_stack`, `production`) never emit `exact` for `code_quality.dead_code`.
-- **Reducer layers (`go/internal/truth`):** `source_declaration`, `applied_declaration`, `observed_resource`, `canonical_asset` (`canonical_asset` is reducer output, not an accepted `SourceLayers` input).
+- **Reducer layers (`go/internal/contract/truth`):** `source_declaration`, `applied_declaration`, `observed_resource`, `canonical_asset` (`canonical_asset` is reducer output, not an accepted `SourceLayers` input).
 
 ## Deployment Truth Tiers
 
-Closed, strictly ordered vocabulary (`go/internal/truth/deployment_tiers.go`, `ClassifyDeploymentTruthTier`). Never invent tier strings without updating the constant, classifier, and this contract.
+Closed, strictly ordered vocabulary (`go/internal/contract/truth/deployment_tiers.go`, `ClassifyDeploymentTruthTier`). Never invent tier strings without updating the constant, classifier, and this contract.
 
 | Tier | Wire string | `Rank()` | Qualifies | Does not qualify |
 | --- | --- | ---: | --- | --- |

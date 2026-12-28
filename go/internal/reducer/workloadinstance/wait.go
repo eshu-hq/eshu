@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 

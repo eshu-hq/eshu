@@ -9,12 +9,12 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	textutil "github.com/eshu-hq/eshu/go/internal/contract/str"
 	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
-	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const fileFactKind = "file"

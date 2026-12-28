@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
 )
 
 // The #7285 retract keep-list is a fact of the scope generation, not of the

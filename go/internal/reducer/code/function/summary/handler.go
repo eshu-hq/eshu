@@ -13,13 +13,13 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
 	parsed "github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/truth"
 )
 
 // Definition returns the additive domain definition for durable value-flow

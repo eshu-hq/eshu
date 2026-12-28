@@ -17,7 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
-	"github.com/eshu-hq/eshu/go/internal/secret/detect"
+	"github.com/eshu-hq/eshu/go/internal/secretcrypto/detect"
 )
 
 const cleanupSeed = "CleanupSeed0123456789"

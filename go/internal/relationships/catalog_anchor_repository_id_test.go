@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
 // TestCatalogPayloadAnchorsCanonicalRepoIDIsDiscriminating is the QA OOM

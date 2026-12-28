@@ -6,8 +6,8 @@ package crossrepo
 import (
 	"testing"
 
+	sourcetool "github.com/eshu-hq/eshu/go/internal/contract/source/tool"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
-	"github.com/eshu-hq/eshu/go/internal/sourcetool"
 )
 
 // TestSourceToolValuesAreCanonical enforces the single source of truth across the

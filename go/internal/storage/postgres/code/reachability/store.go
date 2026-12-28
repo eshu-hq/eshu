@@ -33,7 +33,7 @@ const (
 	//
 	// Epoch 1: #5376 repo-wide Ruby class-ancestry downgrade.
 	// Epoch 2: #5500 bumped this from 1 to 2: the lexical-scope-aware candidate
-	// restriction (go/internal/rubycontroller, onwardHop) changes which base refs
+	// restriction (go/internal/reducer/codeintel/ruby, onwardHop) changes which base refs
 	// resolve EXACTLY versus which stay suffix_only_ambiguous for an
 	// already-namespace-qualified corpus, so a previously-CONFIRMED
 	// suffix_only_ambiguous verdict can newly resolve to DOWNGRADED (or vice

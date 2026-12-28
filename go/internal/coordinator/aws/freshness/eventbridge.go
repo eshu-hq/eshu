@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/textutil"
+	textutil "github.com/eshu-hq/eshu/go/internal/contract/str"
 )
 
 const (

@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/environment"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 )
 
 func addAPIEndpointRows(

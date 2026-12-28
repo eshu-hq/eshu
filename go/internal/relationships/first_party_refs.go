@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/ghactionsref"
+	ghactionsref "github.com/eshu-hq/eshu/go/internal/contract/actions/ref"
 )
 
 func withFirstPartyRefDetails(

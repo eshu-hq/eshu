@@ -7,10 +7,10 @@ import (
 	"net/url"
 	"strings"
 
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
 // addDatasourceEdge appends one QUERIES_DATASOURCE edge keyed on the exact

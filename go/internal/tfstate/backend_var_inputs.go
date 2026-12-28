@@ -13,7 +13,7 @@ import (
 	hcljson "github.com/hashicorp/hcl/v2/json"
 	"github.com/zclconf/go-cty/cty"
 
-	"github.com/eshu-hq/eshu/go/internal/secret/detect"
+	"github.com/eshu-hq/eshu/go/internal/secretcrypto/detect"
 )
 
 // parseTfvarsContent parses a .tfvars or .tfvars.json file body and returns

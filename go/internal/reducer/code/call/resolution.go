@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/javascript"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 
-	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
 
 // resolveGenericCallee resolves a parser-emitted call/reference to a callee

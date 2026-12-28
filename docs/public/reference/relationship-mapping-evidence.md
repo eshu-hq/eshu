@@ -46,7 +46,7 @@ Code `CALLS`/`REFERENCES` edges use `resolution_method` instead; never compare n
 | Flux (cross-repo) | `FluxGitRepository` `spec.url` via strict `repositoryidentity.NormalizeRemoteURL` equality (never fuzzy matcher) | `DEPLOYS_FROM` |
 | Crossplane packages | `pkg.crossplane.io` `spec.package` (`CROSSPLANE_PACKAGE_INSTALL`) and `meta.pkg.crossplane.io` `spec.dependsOn` (`CROSSPLANE_PACKAGE_DEPENDENCY`) by exact `repo_slug`/remote URL or single-segment/ECR repo name | `DEPLOYS_FROM`, `DEPENDS_ON` |
 | In-tree package manifests | `package.json` (`NPM_MANIFEST_DEPENDENCY`), `pom.xml` (`MAVEN_MANIFEST_DEPENDENCY`), `composer.json` (`COMPOSER_MANIFEST_DEPENDENCY`), `pyproject.toml` (`PYPI_MANIFEST_DEPENDENCY`) | `DEPENDS_ON` |
-| GitHub Actions | Reusable workflows, checkout repos, repo-bearing inputs, action repos, local reusable workflows (delegated to `go/internal/ghactionsref`) | `DEPLOYS_FROM`, `DEPENDS_ON` |
+| GitHub Actions | Reusable workflows, checkout repos, repo-bearing inputs, action repos, local reusable workflows (delegated to `go/internal/contract/actions/ref`) | `DEPLOYS_FROM`, `DEPENDS_ON` |
 | Jenkins / Groovy, Ansible | Shared-library refs, GitHub URLs, playbook/role refs, inventories, automation entrypoints | `DEPENDS_ON` and read-side controller context |
 | Packer | `.pkr.hcl`/`.pkr.json`: Ansible provisioner `playbook_file`/`role_paths` (`PACKER_ANSIBLE_PLAYBOOK`), `source_ami`/`source_ami_filter` (`PACKER_BASE_AMI`) | `DEPENDS_ON` |
 | Dockerfile / Docker Compose | Source labels, build contexts, image refs, explicit `depends_on` services | `DEPLOYS_FROM`, `DEPENDS_ON` |

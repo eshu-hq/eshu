@@ -457,7 +457,7 @@ present).
 ## GitHub Actions @ref pin signal
 
 `parseGitHubRefParts` (`first_party_refs.go`) delegates to the leaf package
-`go/internal/ghactionsref`'s `Parse` -- the single ref-splitting implementation
+`go/internal/contract/actions/ref`'s `Parse` -- the single ref-splitting implementation
 shared by this package and the query-side read model (moved to `eshu-api`), so
 reducer/graph-projection and query/read-model paths cannot silently diverge on
 GitHub Actions `uses:` ref splits. It is behavior-preserving: every existing
