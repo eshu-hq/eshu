@@ -7,6 +7,9 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	kuberneteslivev1 "github.com/eshu-hq/eshu-sdk/factschema/kuberneteslive/v1"
+
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
@@ -49,7 +52,7 @@ func TestExtractGitOpsExtrasDestinationPriorityAndURLStripping(t *testing.T) {
 		if err != nil {
 			t.Fatalf("DecodeKubernetesLiveGitOpsApplication: %v", err)
 		}
-		return ExtractGitOpsExtras(env, app)
+		return ExtractGitOpsExtras(app)
 	}
 
 	t.Run("explicit destination_cluster_id wins over in-cluster and external servers", func(t *testing.T) {
@@ -182,4 +185,82 @@ func TestExtractGitOpsExtrasDestinationPriorityAndURLStripping(t *testing.T) {
 			t.Fatalf("Sources = %#v, want %#v", got.Sources, wantSources)
 		}
 	})
+}
+
+// TestExtractGitOpsExtrasFromFactschemaRoundTrip proves the typed
+// multi-source and destination fields survive a real
+// factschema Encode -> schemadecode Decode round-trip and drive
+// ExtractGitOpsExtras without any raw payload reads.
+func TestExtractGitOpsExtrasFromFactschemaRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	clusterID := "hub"
+	repoURL := "https://tok:pass@github.com/acme/values.git?private_token=x"
+	destServer := "https://12345.gr7.us-east-1.eks.amazonaws.com"
+	destName := " spoke-prod "
+	destClusterID := " spoke-a "
+	want := kuberneteslivev1.GitOpsApplication{
+		ObjectID:             "app-roundtrip",
+		ClusterID:            &clusterID,
+		RepoURL:              &repoURL,
+		DestinationServer:    &destServer,
+		DestinationName:      &destName,
+		DestinationClusterID: &destClusterID,
+		Sources: []kuberneteslivev1.GitOpsSource{
+			{
+				RepoURL:        "https://user:pw@github.com/acme/charts.git#frag",
+				Path:           " charts/api ",
+				Chart:          "api",
+				TargetRevision: "1.2.3",
+				Ref:            "values",
+			},
+			{RepoURL: "git@github.com:acme/values.git", Path: "env/prod"},
+		},
+		SourceRepoURLs: []string{
+			"https://github.com/acme/values.git",
+			"https://github.com/acme/extra.git?token=drop",
+		},
+	}
+	payload, err := factschema.EncodeKubernetesLiveGitOpsApplication(want)
+	if err != nil {
+		t.Fatalf("EncodeKubernetesLiveGitOpsApplication: %v", err)
+	}
+	env := envelope(t, cloud.KubernetesGitOpsApplicationFactKind, "f-roundtrip", payload)
+	decoded, err := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
+	if err != nil {
+		t.Fatalf("DecodeKubernetesLiveGitOpsApplication: %v", err)
+	}
+	if !reflect.DeepEqual(decoded, want) {
+		t.Fatalf("decoded = %#v, want round-trip %#v", decoded, want)
+	}
+
+	got := ExtractGitOpsExtras(decoded)
+	if got.DestinationName != "spoke-prod" || got.DestinationClusterID != "spoke-a" {
+		t.Fatalf("destination = %q/%q, want trimmed spoke-prod/spoke-a", got.DestinationName, got.DestinationClusterID)
+	}
+	wantURLs := []string{
+		"git@github.com:acme/values.git",
+		"https://github.com/acme/charts.git",
+		"https://github.com/acme/extra.git",
+		"https://github.com/acme/values.git",
+	}
+	if !reflect.DeepEqual(got.SourceRepoURLs, wantURLs) {
+		t.Fatalf("SourceRepoURLs = %v, want %v", got.SourceRepoURLs, wantURLs)
+	}
+	wantSources := []map[string]any{
+		{
+			"repo_url":        "https://github.com/acme/charts.git",
+			"path":            "charts/api",
+			"chart":           "api",
+			"target_revision": "1.2.3",
+			"ref":             "values",
+		},
+		{
+			"repo_url": "git@github.com:acme/values.git",
+			"path":     "env/prod",
+		},
+	}
+	if !reflect.DeepEqual(got.Sources, wantSources) {
+		t.Fatalf("Sources = %#v, want %#v", got.Sources, wantSources)
+	}
 }

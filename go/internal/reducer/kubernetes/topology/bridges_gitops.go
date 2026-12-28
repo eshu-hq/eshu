@@ -90,7 +90,7 @@ func resolveArgoSyncs(
 		if prior, ok := crossSeen[uid]; ok && prior.orderKey >= key {
 			continue
 		}
-		extras := objects.ExtractGitOpsExtras(env, decoded)
+		extras := objects.ExtractGitOpsExtras(decoded)
 		crossSeen[uid] = keyedCrossApp{
 			orderKey: key,
 			isArgo:   isArgoApplicationGVR(deref(decoded.GroupVersionResource)),

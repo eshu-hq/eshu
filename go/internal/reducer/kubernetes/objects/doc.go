@@ -24,7 +24,7 @@
 // annotation read is argocd.argoproj.io/tracking-id, reduced to its app
 // name. metadata_summary is built from an explicit per-kind field list, and
 // userinfo, query strings, and fragments are stripped from GitOps URLs
-// (including transitional multi-source fields extracted by
-// ExtractGitOpsExtras); a URL that still carries "@", "?", "#", or ";"
+// (including multi-source fields extracted by ExtractGitOpsExtras);
+// a URL that still carries "@", "?", "#", or ";"
 // afterwards is dropped.
 package objects
