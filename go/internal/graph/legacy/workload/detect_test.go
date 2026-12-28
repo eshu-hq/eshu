@@ -15,18 +15,22 @@ import (
 // fakeGraph answers the detection reads from in-memory rows and records every
 // statement so tests can assert on the bound parameters.
 type fakeGraph struct {
-	candidates []map[string]any // id, name, repo_id
-	edgeInst   []string
-	propInst   []string
-	twins      []map[string]any // id, repo_id
-	rels       []map[string]any
-	calls      []string
-	failOn     string
+	candidates    []map[string]any // id, name, repo_id
+	edgeInst      []string
+	propInst      []string
+	edgeInstRows  []map[string]any // full rows overriding edgeInst when set
+	propInstRows  []map[string]any // full rows overriding propInst when set
+	twins         []map[string]any // id, repo_id
+	instanceTwins []map[string]any // id, workload_id, repo_id
+	rels          []map[string]any
+	instRels      []map[string]any
+	calls         []string
+	failOn        string
 }
 
 func (g *fakeGraph) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	g.calls = append(g.calls, cypher)
-	for _, key := range []string{"ids", "twin_ids"} {
+	for _, key := range []string{"ids", "twin_ids", "twin_instance_ids", "instance_ids"} {
 		if v, ok := params[key]; ok {
 			if list, isList := v.([]string); !isList || list == nil {
 				return nil, fmt.Errorf("param %s must be a non-nil []string, got %T", key, v)
@@ -57,27 +61,35 @@ func (g *fakeGraph) Run(_ context.Context, cypher string, params map[string]any)
 		}
 		return out, nil
 	case instanceEdgeCypher:
+		if len(g.edgeInstRows) > 0 {
+			return filterByID(g.edgeInstRows, params["ids"].([]string)), nil
+		}
 		return idRows(g.edgeInst, params["ids"].([]string)), nil
 	case instancePropertyCypher:
+		if len(g.propInstRows) > 0 {
+			return filterByID(g.propInstRows, params["ids"].([]string)), nil
+		}
 		return idRows(g.propInst, params["ids"].([]string)), nil
 	case twinCypher:
-		var out []map[string]any
-		for _, row := range g.twins {
-			if slices.Contains(params["twin_ids"].([]string), row["id"].(string)) {
-				out = append(out, row)
-			}
-		}
-		return out, nil
+		return filterByID(g.twins, params["twin_ids"].([]string)), nil
+	case twinInstanceCypher:
+		return filterByID(g.instanceTwins, params["twin_instance_ids"].([]string)), nil
+	case instanceRelationshipsCypher:
+		return filterByID(g.instRels, params["instance_ids"].([]string)), nil
 	case relationshipsCypher:
-		var out []map[string]any
-		for _, row := range g.rels {
-			if slices.Contains(params["ids"].([]string), row["id"].(string)) {
-				out = append(out, row)
-			}
-		}
-		return out, nil
+		return filterByID(g.rels, params["ids"].([]string)), nil
 	}
 	return nil, fmt.Errorf("unexpected statement %q", cypher)
+}
+
+func filterByID(rows []map[string]any, asked []string) []map[string]any {
+	var out []map[string]any
+	for _, row := range rows {
+		if slices.Contains(asked, row["id"].(string)) {
+			out = append(out, row)
+		}
+	}
+	return out
 }
 
 func idRows(have, asked []string) []map[string]any {
@@ -223,5 +235,121 @@ func TestDetectEmptyGraphIsCleanAndErrorsPropagate(t *testing.T) {
 	}
 	if _, err := Detect(context.Background(), nil, Options{}); err == nil {
 		t.Fatal("want an error for a nil reader")
+	}
+}
+
+func instRow(wID, name, repo, env, workloadID string, hasGen bool) map[string]any {
+	return map[string]any{
+		"id":                      wID,
+		"instance_id":             "workload-instance:" + name + ":" + env,
+		"instance_name":           name,
+		"instance_repo_id":        repo,
+		"instance_environment":    env,
+		"instance_workload_id":    workloadID,
+		"instance_has_generation": hasGen,
+	}
+}
+
+func TestDetectSkipsInstanceTwinAndRelQueriesWhenUnneeded(t *testing.T) {
+	t.Run("stub rows with empty instance_id fail closed and skip new queries", func(t *testing.T) {
+		g := &fakeGraph{
+			candidates: []map[string]any{candRow(1)},
+			edgeInst:   []string{"workload:svc001"},
+			twins:      []map[string]any{twinRow(1)},
+			rels:       []map[string]any{definesRow(1)},
+		}
+		report, err := Detect(context.Background(), g, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(report.Verdicts) != 1 || report.Verdicts[0].BlockedReason != BlockedHasInstances {
+			t.Fatalf("verdicts = %+v, want blocked has_instances", report.Verdicts)
+		}
+		for _, call := range g.calls {
+			if call == twinInstanceCypher || call == instanceRelationshipsCypher {
+				t.Fatalf("must skip instance twin/relationship queries for stub rows, saw %q", call)
+			}
+		}
+	})
+
+	t.Run("concrete instance on candidate without twin skips new queries", func(t *testing.T) {
+		g := &fakeGraph{
+			candidates:   []map[string]any{candRow(1)},
+			edgeInstRows: []map[string]any{instRow("workload:svc001", "svc001", "repository:r001", "prod", "workload:svc001", false)},
+		}
+		report, err := Detect(context.Background(), g, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(report.Verdicts) != 1 || report.Verdicts[0].BlockedReason != BlockedHasInstances {
+			t.Fatalf("verdicts = %+v, want blocked has_instances", report.Verdicts)
+		}
+		for _, call := range g.calls {
+			if call == twinInstanceCypher || call == instanceRelationshipsCypher {
+				t.Fatalf("must skip instance twin/relationship queries without scoped workload twin, saw %q", call)
+			}
+		}
+	})
+}
+
+func TestDetectEvaluatesSupersededAndBlockedLegacyInstances(t *testing.T) {
+	// svc001: eligible via superseded multi-instance (edge + prop dedup + prop-only).
+	// svc002: blocked by missing canonical instance twin.
+	// svc003: blocked by unsafe instance relationship (USES -> CloudResource).
+	g := &fakeGraph{
+		candidates: []map[string]any{candRow(1), candRow(2), candRow(3)},
+		twins:      []map[string]any{twinRow(1), twinRow(2), twinRow(3)},
+		edgeInstRows: []map[string]any{
+			instRow("workload:svc001", "svc001", "repository:r001", "prod", "workload:svc001", false),
+			instRow("workload:svc002", "svc002", "repository:r002", "prod", "workload:svc002", false),
+			instRow("workload:svc003", "svc003", "repository:r003", "prod", "workload:svc003", false),
+		},
+		propInstRows: []map[string]any{
+			instRow("workload:svc001", "svc001", "repository:r001", "prod", "workload:svc001", false),
+			instRow("workload:svc001", "svc001", "repository:r001", "staging", "workload:svc001", false),
+		},
+		instanceTwins: []map[string]any{
+			{"id": TwinInstanceID("repository:r001", "svc001", "prod"), "workload_id": TwinID("repository:r001", "svc001"), "repo_id": "repository:r001"},
+			{"id": TwinInstanceID("repository:r001", "svc001", "staging"), "workload_id": TwinID("repository:r001", "svc001"), "repo_id": "repository:r001"},
+			{"id": TwinInstanceID("repository:r003", "svc003", "prod"), "workload_id": TwinID("repository:r003", "svc003"), "repo_id": "repository:r003"},
+		},
+		rels: []map[string]any{
+			definesRow(1),
+			{"id": "workload:svc001", "type": "INSTANCE_OF", "outgoing": false, "other_id": "workload-instance:svc001:prod", "other_labels": []any{"WorkloadInstance"}},
+			definesRow(2),
+			{"id": "workload:svc002", "type": "INSTANCE_OF", "outgoing": false, "other_id": "workload-instance:svc002:prod", "other_labels": []any{"WorkloadInstance"}},
+			definesRow(3),
+			{"id": "workload:svc003", "type": "INSTANCE_OF", "outgoing": false, "other_id": "workload-instance:svc003:prod", "other_labels": []any{"WorkloadInstance"}},
+		},
+		instRels: []map[string]any{
+			{"id": "workload-instance:svc001:prod", "type": "INSTANCE_OF", "outgoing": true, "other_id": "workload:svc001", "other_labels": []any{"Workload"}},
+			{"id": "workload-instance:svc001:prod", "type": "DEPLOYMENT_SOURCE", "outgoing": true, "other_id": "repository:r001", "other_labels": []any{"Repository"}},
+			{"id": "workload-instance:svc001:prod", "type": "RUNS_ON", "outgoing": true, "other_id": "platform:eks", "other_labels": []any{"Platform"}},
+			{"id": "workload-instance:svc003:prod", "type": "INSTANCE_OF", "outgoing": true, "other_id": "workload:svc003", "other_labels": []any{"Workload"}},
+			{"id": "workload-instance:svc003:prod", "type": "USES", "outgoing": true, "other_id": "cloud:db", "other_labels": []any{"CloudResource"}},
+		},
+	}
+
+	report, err := Detect(context.Background(), g, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Verdicts) != 3 {
+		t.Fatalf("verdicts = %d, want 3", len(report.Verdicts))
+	}
+	if !report.Verdicts[0].Eligible || report.Verdicts[0].BlockedReason != BlockedNone {
+		t.Fatalf("svc001 = %+v, want eligible", report.Verdicts[0])
+	}
+	if report.Verdicts[1].Eligible || report.Verdicts[1].BlockedReason != BlockedHasInstances {
+		t.Fatalf("svc002 = %+v, want blocked has_instances", report.Verdicts[1])
+	}
+	if report.Verdicts[2].Eligible || report.Verdicts[2].BlockedReason != BlockedHasInstances {
+		t.Fatalf("svc003 = %+v, want blocked has_instances", report.Verdicts[2])
+	}
+	if got := report.WithScopedTwin(); got != 1 {
+		t.Fatalf("WithScopedTwin() = %d, want 1", got)
+	}
+	if !slices.Contains(g.calls, twinInstanceCypher) || !slices.Contains(g.calls, instanceRelationshipsCypher) {
+		t.Fatalf("expected both twinInstanceCypher and instanceRelationshipsCypher to run, calls=%d", len(g.calls))
 	}
 }

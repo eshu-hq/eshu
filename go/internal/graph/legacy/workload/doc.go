@@ -6,20 +6,26 @@
 // one is safe to retire (#8795).
 //
 // A leftover has the exact legacy handle id (workload:<name>) and no
-// generation_id. It is safe to retire only when no WorkloadInstance
-// references it (by INSTANCE_OF edge or by workload_id property), a
-// generation-stamped repository-scoped twin with the same name and repo_id
-// exists and the same repository defines it, and every relationship on the
-// leftover is a DEFINES from its own repository or a SAME_NAME to another
-// Workload.
+// generation_id. It is safe to retire when a generation-stamped
+// repository-scoped twin with the same trimmed name and repo_id exists and
+// the same repository defines it, every WorkloadInstance referencing it (by
+// INSTANCE_OF edge or by workload_id property) is absent or is a verified
+// superseded legacy WorkloadInstance eligible for atomic co-retirement, and
+// every relationship on the leftover is a DEFINES from its own repository, a
+// SAME_NAME to another Workload, or an incoming INSTANCE_OF from one of those
+// verified superseded legacy WorkloadInstance nodes.
 //
 // [Detect] reads the candidates and the facts about them with single-clause,
 // identity-anchored statements and [Evaluate] decides in Go, so the readiness
 // check, the admin dry run, and the pre-delete verification share one code
 // path and one answer. [DeleteNeo4jCypher] is the Neo4j delete statement; it
-// takes each node's write lock and then re-evaluates every clause itself. Its
-// comment states exactly which concurrent writers that does and does not
-// cover.
+// takes each Workload's write lock, collects referencing WorkloadInstance
+// nodes, takes each instance's write lock, re-evaluates every clause itself,
+// and atomically deletes the verified superseded instances together with the
+// Workload. Because Neo4j's NodesDeleted() counts every node removed by the
+// statement, co-retiring k legacy instances with one Workload reports 1 + k
+// deleted nodes. Its comment states the exact lock boundary and which
+// concurrent writers it does and does not cover.
 //
 // [RetireRequest], [RetireResponse], [RetireCandidate], and the retirement
 // errors are the contract of POST /admin/retire-legacy-workloads, shared by the

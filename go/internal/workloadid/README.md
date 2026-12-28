@@ -48,6 +48,19 @@ reducer's 74-package closure, and it survives the reducer split tracked under
   no parser, so a colon-bearing segment would read ambiguously. The repository
   segment is exempt: canonical repo ids carry their own `repository:` prefix.
 
+## Classification and canonical precedence
+
+- `IsCanonicalWorkloadID(id)` and `IsLegacyWorkloadID(id)` classify exact
+  byte-for-byte node ids and are mutually exclusive: canonical requires
+  `NewWorkloadID(repoID, name).String() == id` on the last-colon split; legacy
+  requires `workload:<name>` with a non-blank, untrimmed-free, colon-free name.
+- `PreferCanonicalWorkloads(candidates, ref)` filters a candidate slice in
+  place-order, dropping a legacy candidate only when its exact legacy id
+  (`workload:<name>`), non-empty `NewWorkloadID(repoID, name)`, and a matching
+  same-repository canonical twin all exist in `candidates`. Orphan legacy
+  nodes, cross-repository collisions, blank-repo rows, and pairs of distinct
+  canonical workloads are preserved.
+
 ## Sites that still build the string by hand
 
 Three read-side callers (now housed in the standalone `eshu-api` repository
