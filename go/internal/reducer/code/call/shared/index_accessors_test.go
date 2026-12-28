@@ -32,6 +32,7 @@ func accessorIndex() EntityIndex {
 		repositoryImportPathsByRepo: map[string][]string{"repo": {"/repo/a.js"}},
 		entityFileByID:              map[string]string{"entity-serve": "/repo/a.js"},
 		entityTypeByID:              map[string]string{"entity-serve": "Function"},
+		entityHasClassContext:       map[string]bool{"entity-method": true},
 		nodePackageNamesByRepo:      map[string]map[string]struct{}{"repo": {"pkg": {}}},
 		entityByStableSymbolKey: map[string]codeCallSymbolResolution{
 			"scip-test": {entityID: "entity-serve", method: codeprovenance.MethodImportBinding},
@@ -50,6 +51,12 @@ func TestEntityIndexAccessors(t *testing.T) {
 	}
 	if got := index.EntityFileByID("missing"); got != "" {
 		t.Fatalf("EntityFileByID miss = %q, want empty", got)
+	}
+	if !index.EntityHasClassContext("entity-method") {
+		t.Fatal("EntityHasClassContext hit = false, want true")
+	}
+	if index.EntityHasClassContext("entity-serve") {
+		t.Fatal("EntityHasClassContext miss = true, want false")
 	}
 	if got := index.UniqueNameByRepoDir("repo", "src", "serve"); got != "entity-serve" {
 		t.Fatalf("UniqueNameByRepoDir hit = %q, want entity-serve", got)

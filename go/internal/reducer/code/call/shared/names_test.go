@@ -109,3 +109,35 @@ func TestCodeCallDartQualifiedClassReceiver(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeCallFunctionIndexCandidateNamesPHPClassMethodOmitsBareName(t *testing.T) {
+	t.Parallel()
+
+	phpMethod := map[string]any{
+		"name":          "is_numeric",
+		"class_context": "CI_Form_validation",
+	}
+	gotMethod := codeCallFunctionIndexCandidateNames(phpMethod, true)
+	for _, cand := range gotMethod {
+		if cand == "is_numeric" {
+			t.Fatalf("PHP class method candidate names %v must omit bare name is_numeric", gotMethod)
+		}
+	}
+	foundQualified := false
+	for _, cand := range gotMethod {
+		if cand == "CI_Form_validation.is_numeric" {
+			foundQualified = true
+		}
+	}
+	if !foundQualified {
+		t.Fatalf("PHP class method candidate names %v missing CI_Form_validation.is_numeric", gotMethod)
+	}
+
+	phpFunc := map[string]any{
+		"name": "custom_php_helper",
+	}
+	gotFunc := codeCallFunctionIndexCandidateNames(phpFunc, false)
+	if len(gotFunc) != 1 || gotFunc[0] != "custom_php_helper" {
+		t.Fatalf("standalone PHP function candidate names = %v, want [custom_php_helper]", gotFunc)
+	}
+}
