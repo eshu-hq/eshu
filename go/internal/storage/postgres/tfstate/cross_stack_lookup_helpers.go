@@ -374,7 +374,9 @@ func extractCorrelationAnchorHashes(items []stateCorrelationAnchorJSON) []string
 	seen := make(map[string]struct{}, len(items))
 	for _, m := range items {
 		kind := strings.TrimSpace(m.AnchorKind)
-		if kind != "arn" && kind != "id" && kind != "name" {
+		switch kind {
+		case "arn", "id", "name":
+		default:
 			continue
 		}
 		if h := strings.TrimSpace(m.ValueHash); h != "" {

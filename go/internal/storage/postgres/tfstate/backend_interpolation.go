@@ -138,7 +138,9 @@ func appendBackendVarInputToContext(
 	if (strings.HasSuffix(lowerPath, ".tfvars") || strings.HasSuffix(lowerPath, ".tfvars.json")) && strings.TrimSpace(content) != "" {
 		dst.Tfvars = append(dst.Tfvars, map[string]any{"path": relPath, "content": content})
 	}
-	if trimmedTG := strings.TrimSpace(string(rawTG)); trimmedTG != "" && trimmedTG != "[]" && trimmedTG != "null" {
+	switch strings.TrimSpace(string(rawTG)) {
+	case "", "[]", "null":
+	default:
 		var decoded []map[string]any
 		if decErr := json.Unmarshal(rawTG, &decoded); decErr == nil {
 			for _, item := range decoded {

@@ -184,7 +184,9 @@ func (s CrossStackStore) loadStateScopeContexts(
 
 func parseStateSnapshotScopeContext(sourceKey, partitionKey string, rawPayload []byte) stateSnapshotScopeContext {
 	var payload map[string]any
-	if trimmed := strings.TrimSpace(string(rawPayload)); trimmed != "" && trimmed != "{}" && trimmed != "null" {
+	switch strings.TrimSpace(string(rawPayload)) {
+	case "", "{}", "null":
+	default:
 		_ = json.Unmarshal(rawPayload, &payload)
 	}
 
