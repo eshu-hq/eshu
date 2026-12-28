@@ -15,6 +15,12 @@ import (
 // IMPLEMENTS join (#13461). Kept strictly separate from
 // listActiveCrossplaneClaimCandidateFactsQuery so the K8sResource claim query
 // continues to match partial index fact_records_active_k8s_claim_redrive_idx.
+// No selective payload-partial index serves this text: #12922 bars new
+// payload indexes on fact_records, so the read rides the existing
+// scope-generation indexes on their (scope_id, generation_id) prefix and
+// (observed_at, fact_id) keyset order under a custom plan
+// (crossplaneClaimQueryExecMode), heap-filtering the scope's generation for
+// composition rows (TestCrossplaneCompositionReadsRideTheKeysetIndexLive).
 const listActiveCrossplaneCompositionCandidateFactsQuery = `
 SELECT
     fact.fact_id,
@@ -41,6 +47,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.scope_id = $1
+  AND fact.domain_family = 'code'
   AND fact.fact_kind = 'content_entity'
   AND fact.source_system = 'git'
   AND (
@@ -67,8 +74,9 @@ func (snapshot *deltaOverlaySnapshot) listCrossplaneCompositionOverlay(ctx conte
 	if err != nil {
 		return nil, err
 	}
+	execMode := []any{crossplaneClaimQueryExecMode}
 	scopeArgs := []any{scopeID}
-	active, err := reader.listCrossplaneFactPages(ctx, "list active crossplane composition facts", listActiveCrossplaneCompositionCandidateFactsQuery, nil, scopeArgs)
+	active, err := reader.listCrossplaneFactPages(ctx, "list active crossplane composition facts", listActiveCrossplaneCompositionCandidateFactsQuery, execMode, scopeArgs)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +90,7 @@ func (snapshot *deltaOverlaySnapshot) listCrossplaneCompositionOverlay(ctx conte
 	})
 	var base []facts.Envelope
 	if baseGenerations, scan := deltaOverlayBaseGenerations(targets); scan {
-		base, err = reader.listCrossplaneFactPages(ctx, "list delta base crossplane composition facts", baseQuery, nil, scopeArgs, baseGenerations)
+		base, err = reader.listCrossplaneFactPages(ctx, "list delta base crossplane composition facts", baseQuery, execMode, scopeArgs, baseGenerations)
 		if err != nil {
 			reader.recordDeltaOverlayFailure(ctx, sink)
 			return nil, err

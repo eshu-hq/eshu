@@ -145,16 +145,19 @@ func TestListActiveCrossplaneSatisfiedByFactsStatements(t *testing.T) {
 			if db.beginReadOnlyRepeatableReadCalls != 1 {
 				t.Fatalf("BEGIN = %d, want one snapshot for both legs", db.beginReadOnlyRepeatableReadCalls)
 			}
-			// The claim texts run custom plans (#10005): under the pool's
-			// cached statements PostgreSQL switched the claim base text to a
-			// generic plan from its sixth execution, 275 ms against 16 ms on
-			// the shim's 50k-file scope. The XRD texts keep their generic
+			// The claim and composition texts run custom plans (#10005,
+			// #13461): under the pool's cached statements PostgreSQL switched
+			// the claim base text to a generic plan from its sixth execution,
+			// 275 ms against 16 ms on the shim's 50k-file scope, and the
+			// composition texts share that scope-anchored shape and its
+			// generic-plan drift risk. The XRD texts keep their generic
 			// plan, which stays on the migration 280 index.
 			for i, call := range db.queries {
-				isClaim := call.query == listActiveCrossplaneClaimCandidateFactsQuery || call.query == claimBase
+				isCustom := call.query == listActiveCrossplaneClaimCandidateFactsQuery || call.query == claimBase ||
+					call.query == listActiveCrossplaneCompositionCandidateFactsQuery || call.query == compBase
 				custom := call.hasExecMode && call.execMode == pgx.QueryExecModeCacheDescribe
-				if isClaim != custom {
-					t.Fatalf("statement %d exec mode = %v (set %v); want QueryExecModeCacheDescribe on the claim texts only", i+1, call.execMode, call.hasExecMode)
+				if isCustom != custom {
+					t.Fatalf("statement %d exec mode = %v (set %v); want QueryExecModeCacheDescribe on the claim and composition texts only", i+1, call.execMode, call.hasExecMode)
 				}
 			}
 			if tc.name == "the intent scope is delta-active" {

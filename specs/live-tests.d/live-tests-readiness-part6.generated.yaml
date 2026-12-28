@@ -112,7 +112,7 @@ tests:
   - file: go/internal/storage/postgres/satisfied_by_read_index_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#10005 disposable PostgreSQL plan-shape guard for migration 280: on a bootstrapped database with many non-XRD content entities, the active Crossplane XRD text and its derived delta-base text are both served by fact_records_crossplane_xrd_entity_idx with no sequential scan of fact_records; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    reason: "#10005 and #13461 disposable PostgreSQL plan-shape guards: on a bootstrapped database with many non-XRD content entities, the active Crossplane XRD text and its derived delta-base text are both served by fact_records_crossplane_xrd_entity_idx (migration 280) with no sequential scan of fact_records, and on a scope with 50,000 noise content entities both CrossplaneComposition texts prune to fact_records_code and are served by the existing scope-generation indexes with no fact_records sequential scan under EXPLAIN (ANALYZE, BUFFERS) with default planner settings; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/satisfied_by_redrive_base_leg_live_test.go
     tag: ~

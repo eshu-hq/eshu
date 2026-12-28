@@ -91,7 +91,7 @@ func TestUIDUniquenessConstrainedLabelsIsTheSchemaDDLSet(t *testing.T) {
 // pendingSDKUIDLabels lists core UID-constraint labels the pinned
 // eshu-sdk/runtimecontract release does not yet mirror. KubernetesCrossplaneResource
 // landed in core for #13461; delete its entry (and this pin) once the next
-// eshu-sdk/runtimecontract release ships it.
+// eshu-sdk/runtimecontract release ships it (#13478).
 var pendingSDKUIDLabels = []string{"KubernetesCrossplaneResource"}
 
 // TestUIDUniquenessConstrainedLabelsMatchesSDK pins the core DDL-derived label set to the SDK projection

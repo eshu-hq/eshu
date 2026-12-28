@@ -126,7 +126,8 @@ const (
 )
 
 // crossplaneClaimQueryExecMode pins a custom plan on every page of the claim
-// texts (#10005), the #9586 mechanism (see manifestDependencyQueryExecMode).
+// and composition texts (#10005, #13461), the #9586 mechanism (see
+// manifestDependencyQueryExecMode).
 // Under the pool default each text is a named statement, and PostgreSQL
 // switched the claim base text to its generic plan from the sixth execution:
 // on the shim's 50,000-file scope it left fact_records_active_k8s_claim_redrive_idx

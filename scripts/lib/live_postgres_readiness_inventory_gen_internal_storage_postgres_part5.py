@@ -127,6 +127,7 @@ TABLE = {
         ),
         "go/internal/storage/postgres/satisfied_by_read_index_live_test.go": (
             "TestCrossplaneXRDReadsUseThePartialIndexLive",
+            "TestCrossplaneCompositionReadsRideTheKeysetIndexLive",
         ),
         "go/internal/storage/postgres/satisfied_by_redrive_base_leg_live_test.go": (
             "TestCrossplaneRedriveDiscoveryReshapeDifferentialLive",

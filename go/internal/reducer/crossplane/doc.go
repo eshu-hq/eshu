@@ -25,4 +25,11 @@
 // actually committed (issue #5476 P1-b; Composition IMPLEMENTS rows are
 // excluded from the redrive ledger) and records only the confirmed subset into
 // [CrossplaneRedriveTargetLedgerWriter].
+//
+// Scope boundary (#13482): the cross-scope redrive sweep re-enqueues Claim
+// scopes only. Composition candidates load from the intent's own scope, so a
+// Composition whose XRD lands or changes later in another scope is not
+// re-driven when that XRD activates; its IMPLEMENTS edge appears on the
+// Composition scope's next own materialization, not before. Closing that gap
+// is tracked in #13482 and is deliberately out of scope here.
 package crossplane

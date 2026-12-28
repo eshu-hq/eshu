@@ -123,6 +123,14 @@ read with a retryable error instead. See
   Do not remove the uid-dedup or a same-repo Claim/XRD pair will read as a
   false ambiguity (this exact regression is the B-7 golden-corpus rc-151
   assertion `satisfied_by_edge_rows_test.go` guards).
+- **Cross-scope redrive covers Claims only, not Compositions.** The redrive
+  sweep and ledger track `SATISFIED_BY` Claim rows; Composition `IMPLEMENTS`
+  rows are excluded from the ledger, and Composition candidates load from the
+  intent's own scope. A Composition whose XRD lands or changes later in
+  another scope therefore keeps a missing `IMPLEMENTS` edge until the
+  Composition's own scope materializes again. This boundary is tracked by a
+  follow-up issue for cross-scope Composition redrive; do not assume the
+  Claim redrive path covers it.
 
 ## Related docs
 
