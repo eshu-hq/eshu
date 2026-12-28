@@ -6,13 +6,14 @@ package semanticstore
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/semanticqueue"
 	"github.com/eshu-hq/eshu/go/internal/status/semantic"
 )
 
 // TestInlinedSemanticQueueStatusConstantsMatchSource keeps the inlined status
-// strings in ReadSemanticExtractionObservability pinned to internal/semanticqueue
-// (test-only import; production binaries never import semanticqueue).
+// strings in ReadSemanticExtractionObservability pinned to the stored
+// semantic-extraction job status vocabulary. The literals are the durable
+// values persisted in semantic_extraction_jobs; the dormant semanticqueue
+// package that once declared them in Go was removed.
 func TestInlinedSemanticQueueStatusConstantsMatchSource(t *testing.T) {
 	t.Parallel()
 
@@ -21,19 +22,19 @@ func TestInlinedSemanticQueueStatusConstantsMatchSource(t *testing.T) {
 		got  string
 		want string
 	}{
-		{"pending", semanticExtractionStatusPending, string(semanticqueue.StatusPending)},
-		{"claimed", semanticExtractionStatusClaimed, string(semanticqueue.StatusClaimed)},
-		{"retrying", semanticExtractionStatusRetrying, string(semanticqueue.StatusRetrying)},
-		{"succeeded", semanticExtractionStatusSucceeded, string(semanticqueue.StatusSucceeded)},
-		{"dead_letter", semanticExtractionStatusDeadLetter, string(semanticqueue.StatusDeadLetter)},
-		{"skipped_unchanged", semanticExtractionStatusSkippedUnchanged, string(semanticqueue.StatusSkippedUnchanged)},
-		{"skipped_no_provider", semanticExtractionStatusSkippedNoProvider, string(semanticqueue.StatusSkippedNoProvider)},
-		{"skipped_policy", semanticExtractionStatusSkippedPolicy, string(semanticqueue.StatusSkippedPolicy)},
-		{"skipped_budget", semanticExtractionStatusSkippedBudget, string(semanticqueue.StatusSkippedBudget)},
-		{"unsafe_payload", semanticExtractionStatusUnsafePayload, string(semanticqueue.StatusUnsafePayload)},
-		{"provider_unavailable", semanticExtractionStatusProviderUnavailable, string(semanticqueue.StatusProviderUnavailable)},
-		{"stale", semanticExtractionStatusStale, string(semanticqueue.StatusStale)},
-		{"budget_exhausted", semanticExtractionBudgetStateExhausted, semanticqueue.BudgetStateExhausted},
+		{"pending", semanticExtractionStatusPending, "pending"},
+		{"claimed", semanticExtractionStatusClaimed, "claimed"},
+		{"retrying", semanticExtractionStatusRetrying, "retrying"},
+		{"succeeded", semanticExtractionStatusSucceeded, "succeeded"},
+		{"dead_letter", semanticExtractionStatusDeadLetter, "dead_letter"},
+		{"skipped_unchanged", semanticExtractionStatusSkippedUnchanged, "skipped_unchanged"},
+		{"skipped_no_provider", semanticExtractionStatusSkippedNoProvider, "skipped_no_provider"},
+		{"skipped_policy", semanticExtractionStatusSkippedPolicy, "skipped_policy"},
+		{"skipped_budget", semanticExtractionStatusSkippedBudget, "skipped_budget"},
+		{"unsafe_payload", semanticExtractionStatusUnsafePayload, "unsafe_payload"},
+		{"provider_unavailable", semanticExtractionStatusProviderUnavailable, "provider_unavailable"},
+		{"stale", semanticExtractionStatusStale, "stale"},
+		{"budget_exhausted", semanticExtractionBudgetStateExhausted, "exhausted"},
 	}
 	for _, tc := range cases {
 		if tc.got != tc.want {

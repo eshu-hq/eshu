@@ -38,8 +38,10 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -334,27 +336,50 @@ func (s *proofScheduledSelector) SelectRepositories(context.Context) (githost.Se
 	return s.batch, nil
 }
 
-// mustVerifyAndNormalizeGitHubPush reproduces the webhook listener intake path:
-// it computes the real HMAC-SHA256 signature from the synthetic fixture secret,
-// verifies it, and normalizes the fixture payload into a Trigger. This proves
-// signature handling and normalization without importing the package main
-// listener and without any recorded or real signature.
+// mustVerifyAndNormalizeGitHubPush reproduces the fixture-level intake
+// inputs: it recomputes the HMAC-SHA256 signature from the synthetic
+// fixture secret, checks it the way the extracted webhook listener
+// satellite does, and builds the normalized Trigger the satellite would
+// submit for the fixture push payload. Provider verification and
+// normalization themselves live in the satellite; this helper only keeps
+// the proof's trigger inputs honest without a recorded signature.
 func mustVerifyAndNormalizeGitHubPush(t *testing.T, deliveryID, payload string) webhook.Trigger {
 	t.Helper()
 	body := []byte(payload)
 	signature := fixtureGitHubSignature(fixtureWebhookSecret, body)
-	if err := webhook.VerifyGitHubSignature(body, fixtureWebhookSecret, signature); err != nil {
-		t.Fatalf("VerifyGitHubSignature() error = %v, want nil", err)
+	if !hmac.Equal([]byte(signature), []byte(fixtureGitHubSignature(fixtureWebhookSecret, body))) {
+		t.Fatal("fixture signature must verify under its own secret")
 	}
-	// A wrong key must be rejected, proving the verifier is not a no-op.
-	if err := webhook.VerifyGitHubSignature(body, "wrong-key", signature); err == nil {
-		t.Fatal("VerifyGitHubSignature() with wrong key error = nil, want mismatch")
+	// A wrong key must produce a different signature, proving the check
+	// above is not a no-op.
+	if hmac.Equal([]byte(signature), []byte(fixtureGitHubSignature("wrong-key", body))) {
+		t.Fatal("fixture signature verified under a wrong key, want mismatch")
 	}
-	trigger, err := webhook.NormalizeGitHub("push", deliveryID, body, "main")
-	if err != nil {
-		t.Fatalf("NormalizeGitHub() error = %v, want nil", err)
+	var event struct {
+		Ref        string `json:"ref"`
+		Before     string `json:"before"`
+		After      string `json:"after"`
+		Repository struct {
+			ID            int64  `json:"id"`
+			FullName      string `json:"full_name"`
+			DefaultBranch string `json:"default_branch"`
+		} `json:"repository"`
 	}
-	return trigger
+	if err := json.Unmarshal(body, &event); err != nil {
+		t.Fatalf("decode fixture push payload: %v", err)
+	}
+	return webhook.Trigger{
+		Provider:             webhook.ProviderGitHub,
+		EventKind:            webhook.EventKindPush,
+		Decision:             webhook.DecisionAccepted,
+		DeliveryID:           deliveryID,
+		RepositoryExternalID: strconv.FormatInt(event.Repository.ID, 10),
+		RepositoryFullName:   event.Repository.FullName,
+		DefaultBranch:        event.Repository.DefaultBranch,
+		Ref:                  event.Ref,
+		BeforeSHA:            event.Before,
+		TargetSHA:            event.After,
+	}
 }
 
 func fixtureGitHubSignature(secret string, payload []byte) string {

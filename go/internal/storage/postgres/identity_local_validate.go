@@ -110,23 +110,6 @@ func validateInvitationAcceptance(acceptance LocalIdentityInvitationAcceptance) 
 	return nil
 }
 
-func normalizeAuthenticationAttempt(
-	attempt LocalIdentityAuthenticationAttempt,
-) LocalIdentityAuthenticationAttempt {
-	attempt.SubjectIDHash = strings.TrimSpace(attempt.SubjectIDHash)
-	attempt.MFARecoveryCodeHash = strings.TrimSpace(attempt.MFARecoveryCodeHash)
-	attempt.MFATOTPCode = strings.TrimSpace(attempt.MFATOTPCode)
-	if attempt.Now.IsZero() {
-		attempt.Now = time.Now().UTC()
-	} else {
-		attempt.Now = attempt.Now.UTC()
-	}
-	if !attempt.ConsumeRecoveryCodeAt.IsZero() {
-		attempt.ConsumeRecoveryCodeAt = attempt.ConsumeRecoveryCodeAt.UTC()
-	}
-	return attempt
-}
-
 func normalizePasswordReset(reset LocalIdentityPasswordReset) LocalIdentityPasswordReset {
 	reset.UserID = strings.TrimSpace(reset.UserID)
 	reset.CredentialID = strings.TrimSpace(reset.CredentialID)
@@ -145,41 +128,6 @@ func validatePasswordReset(reset LocalIdentityPasswordReset) error {
 	if reset.UserID == "" || reset.CredentialID == "" || reset.PasswordHash == "" ||
 		reset.PasswordAlgorithm == "" || reset.PasswordParametersHash == "" {
 		return errors.New("local identity password reset is incomplete")
-	}
-	return nil
-}
-
-func normalizePasswordRotation(rotation LocalIdentityPasswordRotation) LocalIdentityPasswordRotation {
-	rotation.SubjectIDHash = strings.TrimSpace(rotation.SubjectIDHash)
-	rotation.NewPasswordHash = strings.TrimSpace(rotation.NewPasswordHash)
-	rotation.NewPasswordAlgorithm = strings.TrimSpace(rotation.NewPasswordAlgorithm)
-	rotation.NewPasswordParametersHash = strings.TrimSpace(rotation.NewPasswordParametersHash)
-	rotation.CredentialID = strings.TrimSpace(rotation.CredentialID)
-	rotation.MFARecoveryCodeHash = strings.TrimSpace(rotation.MFARecoveryCodeHash)
-	rotation.MFATOTPCode = strings.TrimSpace(rotation.MFATOTPCode)
-	if rotation.Now.IsZero() {
-		rotation.Now = time.Now().UTC()
-	} else {
-		rotation.Now = rotation.Now.UTC()
-	}
-	if !rotation.ConsumeRecoveryCodeAt.IsZero() {
-		rotation.ConsumeRecoveryCodeAt = rotation.ConsumeRecoveryCodeAt.UTC()
-	}
-	return rotation
-}
-
-// validatePasswordRotation checks only the handler-controlled fields
-// (credential id, new-password hash/algorithm/parameters hash): these come
-// from server-side ID generation and bcrypt hashing, so an empty value means
-// a caller wiring bug, not a bad end-user request, and is a hard error.
-// SubjectIDHash and CurrentPassword are attacker-controlled request input;
-// RotateLocalIdentityPassword checks those itself and returns
-// LocalIdentityAuthInvalid (no error) for an empty value, mirroring
-// AuthenticateLocalIdentity's convention for malformed login proof.
-func validatePasswordRotation(rotation LocalIdentityPasswordRotation) error {
-	if rotation.NewPasswordHash == "" || rotation.NewPasswordAlgorithm == "" ||
-		rotation.NewPasswordParametersHash == "" || rotation.CredentialID == "" {
-		return errors.New("local identity password rotation is incomplete")
 	}
 	return nil
 }

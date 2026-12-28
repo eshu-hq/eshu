@@ -26,7 +26,7 @@ import (
 //
 // queue.FailureRecord.FailureClass is an untyped string today, so
 // there is no closed member set to check; the typed queue-adjacent
-// enums (queue.WorkItemStatus, semanticqueue.Status/ProviderState)
+// enums (queue.WorkItemStatus)
 // carry the check instead.
 var ExhaustiveAnalyzer = &analysis.Analyzer{
 	Name: "eshuexhaustive",
@@ -38,8 +38,6 @@ var ExhaustiveAnalyzer = &analysis.Analyzer{
 var closedEnums = map[string]bool{
 	"github.com/eshu-hq/eshu/go/internal/facts.FactKindTruthProfile":  true,
 	"github.com/eshu-hq/eshu/go/internal/queue.WorkItemStatus":        true,
-	"github.com/eshu-hq/eshu/go/internal/semanticqueue.Status":        true,
-	"github.com/eshu-hq/eshu/go/internal/semanticqueue.ProviderState": true,
 }
 
 func runExhaustive(pass *analysis.Pass) (any, error) {

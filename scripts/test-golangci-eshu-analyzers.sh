@@ -248,7 +248,7 @@ if [ "${skip_tree}" -eq 0 ]; then
     --config "${tree_config}" \
     --enable-only eshuclock,eshunolint,eshuexhaustive --timeout 10m \
     ./internal/reducer/... ./internal/projector/... \
-    ./internal/queue/... ./internal/semanticqueue/... ./internal/facts/...) \
+    ./internal/queue/... ./internal/facts/...) \
     >"${tmp_root}/tree.out" 2>&1 ||
     { cat "${tmp_root}/tree.out" >&2; fail "GREEN: the real scoped trees violate an eshu analyzer"; }
 fi

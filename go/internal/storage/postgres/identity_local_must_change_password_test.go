@@ -5,10 +5,8 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestBootstrapLocalIdentityEnvSeededSetsMustChangePassword proves the
@@ -86,128 +84,5 @@ func TestBootstrapLocalIdentityGeneratedModeClearsMustChangePassword(t *testing.
 	}
 	if got := credentialExec.args[6]; got != false {
 		t.Fatalf("credential insert must_change_password arg = %v, want false", got)
-	}
-}
-
-// mustChangePasswordAuthCredentialRow returns the
-// selectLocalIdentityCredentialQuery row shape for an admin credential
-// flagged must_change_password=true, mirroring the env-seeded bootstrap
-// admin's shape (always has an MFA recovery-code factor).
-func mustChangePasswordAuthCredentialRow(t *testing.T, password string) []any {
-	t.Helper()
-	return []any{
-		"user_owner",
-		"tenant_local",
-		"workspace_local",
-		"sha256:owner-subject",
-		mustBcryptHash(t, password),
-		"active",
-		sql.NullTime{},
-		sql.NullTime{},
-		int64(0),
-		true, // has_admin_role
-		true, // has_active_mfa
-		"sha256:policy",
-		true, // must_change_password
-	}
-}
-
-// TestAuthenticateLocalIdentityMustChangePasswordBlocksSessionAfterValidProof
-// proves the forced-rotation gate (issue #4976): a credential proven with the
-// correct password does not receive a session when must_change_password=true,
-// and — since the gate fires before the MFA block (codex PR #5054 P1 review) —
-// the account's one-time MFA recovery code is NOT consumed, so it survives for
-// the subsequent RotateLocalIdentityPassword call. This is the acceptance
-// behavior #4963 requires for the ESHU_ADMIN_USERNAME/PASSWORD-seeded admin.
-func TestAuthenticateLocalIdentityMustChangePasswordBlocksSessionAfterValidProof(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 7, 10, 11, 0, 0, 0, time.UTC)
-	password := "correct-password"
-	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{mustChangePasswordAuthCredentialRow(t, password)}},
-	}}
-	store := NewIdentitySubjectStore(db)
-
-	result, err := store.AuthenticateLocalIdentity(context.Background(), LocalIdentityAuthenticationAttempt{
-		SubjectIDHash:       "sha256:owner-subject",
-		Password:            password,
-		MFARecoveryCodeHash: "sha256:recovery-a",
-		Now:                 now,
-	})
-	if err != nil {
-		t.Fatalf("AuthenticateLocalIdentity() error = %v", err)
-	}
-	if result.Status != LocalIdentityAuthMustChangePassword || result.Authenticated {
-		t.Fatalf("auth result = %#v, want must_change_password without a session", result)
-	}
-	if result.Auth.SubjectIDHash != "sha256:owner-subject" || !result.Auth.AllScopes {
-		t.Fatalf("must_change_password Auth = %#v, want subject/all-scopes populated for the handler", result.Auth)
-	}
-	// The gate now fires BEFORE the MFA block (codex PR #5054 P1 review), so the
-	// single one-time bootstrap recovery code is NOT consumed here — it is
-	// preserved for RotateLocalIdentityPassword, which the caller must reach
-	// next. Zero execs proves neither the recovery-code UPDATE nor any of
-	// finishLocalIdentityAuthentication's tail writes (lockout clear,
-	// bootstrap-credential consume) ran.
-	if got := len(db.execs); got != 0 {
-		t.Fatalf("must_change_password path exec count = %d, want 0 (recovery code preserved for rotation, tail never ran): %#v", got, db.execs)
-	}
-	if got := len(db.queries); got != 1 {
-		t.Fatalf("must_change_password path issued %d queries, want exactly 1 (credential select only): %#v", got, db.queries)
-	}
-}
-
-// TestAuthenticateLocalIdentityMustChangePasswordFalseRegressesToAuthenticated
-// is the regression guard: a must_change_password=false credential (every
-// credential before this issue, and the generated-mode bootstrap admin)
-// authenticates exactly as before.
-func TestAuthenticateLocalIdentityMustChangePasswordFalseRegressesToAuthenticated(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 7, 10, 11, 5, 0, 0, time.UTC)
-	password := "correct-password"
-	db := localIdentityAuthDB(t, password, []any{
-		"user_owner",
-		"tenant_local",
-		"workspace_local",
-		"sha256:owner-subject",
-		"",
-		"active",
-		sql.NullTime{},
-		sql.NullTime{},
-		int64(0),
-		true,
-		true,
-		"sha256:policy",
-		false, // must_change_password
-	})
-	store := NewIdentitySubjectStore(db)
-
-	result, err := store.AuthenticateLocalIdentity(context.Background(), LocalIdentityAuthenticationAttempt{
-		SubjectIDHash:       "sha256:owner-subject",
-		Password:            password,
-		MFARecoveryCodeHash: "sha256:recovery-a",
-		Now:                 now,
-	})
-	if err != nil {
-		t.Fatalf("AuthenticateLocalIdentity() error = %v", err)
-	}
-	if result.Status != LocalIdentityAuthAuthenticated || !result.Authenticated {
-		t.Fatalf("auth result = %#v, want authenticated", result)
-	}
-}
-
-// TestSelectLocalIdentityCredentialForUpdateQueryLocksCredentialRowOnly
-// proves the rotation row-lock query targets only the identity_local_credentials
-// alias, not the full join (issue #4976 concurrency requirement).
-func TestSelectLocalIdentityCredentialForUpdateQueryLocksCredentialRowOnly(t *testing.T) {
-	t.Parallel()
-
-	if !strings.Contains(selectLocalIdentityCredentialForUpdateQuery, "FOR UPDATE OF c") {
-		t.Fatalf("selectLocalIdentityCredentialForUpdateQuery missing row lock:\n%s", selectLocalIdentityCredentialForUpdateQuery)
-	}
-	if !strings.Contains(selectLocalIdentityCredentialForUpdateQuery, "c.must_change_password") {
-		t.Fatalf("selectLocalIdentityCredentialForUpdateQuery missing must_change_password column:\n%s", selectLocalIdentityCredentialForUpdateQuery)
 	}
 }

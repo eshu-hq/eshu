@@ -10,6 +10,5 @@
 // package's semantic.ExtractionStatus snapshot without exposing raw source
 // identifiers or payload content.
 //
-// This package must not import the parent postgres package or
-// internal/semanticqueue.
+// This package must not import the parent postgres package.
 package semanticstore

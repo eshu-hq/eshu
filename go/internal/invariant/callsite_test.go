@@ -348,7 +348,7 @@ func invariantFixtureAllowed(names ...string) map[string]bool {
 func TestInvariantNameCallsiteFixtures(t *testing.T) {
 	t.Parallel()
 	const prodImport = "import \"github.com/eshu-hq/eshu/go/internal/invariant\"\n"
-	const realName = "NameSemanticQueueAttemptCountMonotonic"
+	const realName = "NameRepositoryIdentityCanonicalRemoteKeyValid"
 	tests := []struct {
 		name      string
 		files     map[string]string
@@ -359,7 +359,7 @@ func TestInvariantNameCallsiteFixtures(t *testing.T) {
 		{
 			name: "constant call site is clean",
 			files: map[string]string{
-				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, invariant.NameSemanticQueueAttemptCountMonotonic)\n}\n",
+				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, invariant.NameRepositoryIdentityCanonicalRemoteKeyValid)\n}\n",
 			},
 			allowed:   invariantFixtureAllowed(realName),
 			wantCalls: 1,
@@ -367,7 +367,7 @@ func TestInvariantNameCallsiteFixtures(t *testing.T) {
 		{
 			name: "parenthesized callee with constant is clean",
 			files: map[string]string{
-				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\t(invariant.Always)(ok, (invariant.NameSemanticQueueAttemptCountMonotonic))\n}\n",
+				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\t(invariant.Always)(ok, (invariant.NameRepositoryIdentityCanonicalRemoteKeyValid))\n}\n",
 			},
 			allowed:   invariantFixtureAllowed(realName),
 			wantCalls: 1,
@@ -375,7 +375,7 @@ func TestInvariantNameCallsiteFixtures(t *testing.T) {
 		{
 			name: "dot import constant is clean",
 			files: map[string]string{
-				"go/p/p.go": "package p\n\nimport . \"github.com/eshu-hq/eshu/go/internal/invariant\"\n\nfunc Check(ok bool) {\n\tAlways(ok, NameSemanticQueueAttemptCountMonotonic)\n}\n",
+				"go/p/p.go": "package p\n\nimport . \"github.com/eshu-hq/eshu/go/internal/invariant\"\n\nfunc Check(ok bool) {\n\tAlways(ok, NameRepositoryIdentityCanonicalRemoteKeyValid)\n}\n",
 			},
 			allowed:   invariantFixtureAllowed(realName),
 			wantCalls: 1,
@@ -394,11 +394,11 @@ func TestInvariantNameCallsiteFixtures(t *testing.T) {
 		{
 			name: "raw literal to Always fires",
 			files: map[string]string{
-				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, \"semanticqueue.attempt_count_monotonic\")\n}\n",
+				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, \"repositoryidentity.canonical_remote_key_valid\")\n}\n",
 			},
 			allowed: invariantFixtureAllowed(realName),
 			wants: []string{
-				`go/p/p.go:6 passes raw string literal "semanticqueue.attempt_count_monotonic" to invariant.Always`,
+				`go/p/p.go:6 passes raw string literal "repositoryidentity.canonical_remote_key_valid" to invariant.Always`,
 			},
 		},
 		{
@@ -545,7 +545,7 @@ func TestInvariantNameCallsiteFixtures(t *testing.T) {
 		{
 			name: "invariant.Name type positions are clean",
 			files: map[string]string{
-				"go/p/p.go": "package p\n\n" + prodImport + "var _ invariant.Name\n\ntype holder struct {\n\tname invariant.Name\n}\n\nfunc Check(ok bool, _ invariant.Name) {\n\tinvariant.Always(ok, invariant.NameSemanticQueueAttemptCountMonotonic)\n}\n",
+				"go/p/p.go": "package p\n\n" + prodImport + "var _ invariant.Name\n\ntype holder struct {\n\tname invariant.Name\n}\n\nfunc Check(ok bool, _ invariant.Name) {\n\tinvariant.Always(ok, invariant.NameRepositoryIdentityCanonicalRemoteKeyValid)\n}\n",
 			},
 			allowed:   invariantFixtureAllowed(realName),
 			wantCalls: 1,

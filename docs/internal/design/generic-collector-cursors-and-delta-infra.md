@@ -209,7 +209,7 @@ Registered in `go/internal/telemetry/instruments_collector_cursor.go` and wired 
   - Raw `resource.data` and IAM policy blobs remain strictly excluded.
 - Bounded delta coalescing (`ResourceDeltaBatch`, `MaxCoalescedResourceDeltas = 64`) with identical overflow / missing-identity fallback to `RequiresFullSliceScan = true`.
 
-#### Kubernetes Watch Checkpoints (`go/internal/coordinator/kubernetes/freshness/`)
+#### Kubernetes Watch Checkpoints (retired in-tree package; design record only)
 - New package defining:
   - `WatchCheckpoint`: `ClusterScopeID`, `Namespace`, `GroupVersionResource`, `ResourceVersion` (bounded <= 128 bytes), `BookmarkAt`, `LastFullReconcileAt`, `MaxDeltaAge` (default `1h`).
   - `WatchDeltaEvent`: `Action` (`added`, `modified`, `deleted`, `bookmark`), `GVR`, `Namespace`, `Name`, `UID`, `ResourceVersion`, `ObservedAt`.

@@ -29,14 +29,6 @@ tests:
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
-  - file: go/internal/storage/postgres/identity_local_failed_attempt_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "untagged Postgres-only failed-attempt upsert proof for #7498 gated by ESHU_POSTGRES_DSN Skip; ~4.5s locally including full bootstrap migration; promote to blocking with timing evidence"
-  - file: go/internal/storage/postgres/identity_local_rotate_single_connection_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "untagged Postgres-only single-connection rotation proof for #7499 gated by ESHU_POSTGRES_DSN Skip; ~4.3s locally including full bootstrap migration; promote to blocking with timing evidence"
   - file: go/internal/storage/postgres/identity_bootstrap_credential_concurrency_live_test.go
     tag: ~
     class: verified_scheduled
@@ -51,11 +43,6 @@ tests:
     tag: ~
     class: verified_scheduled
     reason: "#13238 postgres-scheduled disposable_storage contention, concurrency, and tombstoned-role reactivation proof for AcceptLocalIdentityInvitation under the per-(tenant, role) role-upsert advisory lock"
-    runner: postgres-scheduled
-  - file: go/internal/storage/postgres/identity_local_rotate_concurrency_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12776 postgres-scheduled disposable_storage concurrency proof for RotateLocalIdentityPassword under advisory lock with setup_completed_at migrations 500/500b"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/identity_saml_single_connection_live_test.go
     tag: ~

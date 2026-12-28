@@ -60,16 +60,6 @@ internal/cli/component/schemaversions.go runComponentSchemaVersionList:wrapcheck
 internal/cli/component/write.go writeJSON:wrapcheck:334bafc03f6b
 internal/cli/component/write.go writef:wrapcheck:41ee13051f70
 internal/cli/config/env.go SetValue:wrapcheck:41ee13051f70
-internal/cli/docs/inventory.go readBoundedDocument:wrapcheck:d1afbc3de1e3
-internal/cli/docs/inventory.go readBoundedDocument:wrapcheck:d1afbc3de1e3#2
-internal/cli/docs/inventory.go readBoundedDocument:wrapcheck:d1afbc3de1e3#3
-internal/cli/docs/persistence.go PostgresPersistence.CommitScopeGeneration:wrapcheck:d58aef36349c
-internal/cli/docs/persistence.go PostgresPersistence.CurrentGeneration:wrapcheck:4c013e44ac78
-internal/cli/docs/persistence.go PostgresPersistence.ListFactEnvelopes:wrapcheck:2e013a1eef70
-internal/cli/docs/verify.go RenderText:wrapcheck:41ee13051f70
-internal/cli/docs/verify.go RenderText:wrapcheck:41ee13051f70#2
-internal/cli/docs/verify.go Verify:wrapcheck:d2e0ec2e47c5
-internal/cli/docs/verify.go WriteJSON:wrapcheck:1a51da030bbc
 internal/cli/localsupervisor/progress_tui.go localHostProgressTUIModel.Update:gocritic:43176d978338
 internal/collector/claimed_service_run_metrics_test.go <file>:filelength:f28c607072a2
 internal/collector/conformance/contract/gen/main.go parseOptions:wrapcheck:10c357592925

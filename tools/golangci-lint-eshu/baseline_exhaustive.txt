@@ -2,4 +2,3 @@
 # over closed domain enums, per go/-relative file. Counts may only shrink;
 # new switches over a listed enum must case every member.
 internal/queue/models.go 1
-internal/semanticqueue/lifecycle.go 3

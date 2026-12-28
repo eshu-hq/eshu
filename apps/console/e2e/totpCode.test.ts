@@ -1,17 +1,15 @@
 // Unit tests for totpCode.ts's pure RFC 6238 TOTP math (issue #5073). These
 // pin the implementation against the RFC 6238 Appendix B SHA1 known-answer
-// vectors (the same vectors go/internal/totp/totp_test.go verifies the
-// server side against) so a transcription bug in the dynamic-truncation or
-// base32-decode math fails loudly here instead of surfacing as a mysterious
+// vectors so a transcription bug in the RFC 4226 §5.3 dynamic-truncation
+// or base32-decode math fails loudly here instead of surfacing as a mysterious
 // "invalid" TOTP login rejection deep in the live E2E run.
 import { describe, expect, it } from "vitest";
 
 import { decodeBase32, generateTotpCode } from "./totpCode.ts";
 
 // rfc6238Sha1Secret is the RFC 6238 Appendix B SHA1 test seed: the ASCII
-// string "12345678901234567890", base32-encoded with no padding — exactly
-// the shape go/internal/query/local/totp.go's handleBeginTOTPEnrollment
-// returns as the "secret" field.
+// string "12345678901234567890", base32-encoded with no padding (RFC 4648
+// §6) — the shape the TOTP enrollment endpoint returns as the "secret" field.
 const rfc6238Sha1Secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 
 describe("decodeBase32", () => {

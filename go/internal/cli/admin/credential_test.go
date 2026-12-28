@@ -299,28 +299,10 @@ VALUES ($1, $2, 'totp', 'active', 'sha256:totp-handle', NULL, $3, $3, NULL, NULL
 	}
 
 	// The core proof for issue #5602: the recovery code this command PRINTS
-	// after a reset must actually authenticate, and the code it replaced must
-	// not. Neither check below drives AuthenticateLocalIdentity into a FAILED
-	// attempt (the no-MFA-proof call short-circuits to mfa_required before
-	// any lockout bookkeeping runs), so this never touches account lockout.
-	noMFA, err := store.AuthenticateLocalIdentity(ctx, pgstorage.LocalIdentityAuthenticationAttempt{
-		SubjectIDHash: subjectIDHash,
-		Password:      newPassword,
-		Now:           time.Now().UTC(),
-	})
-	if err != nil {
-		t.Fatalf("AuthenticateLocalIdentity() (no MFA proof) error = %v", err)
-	}
-	if noMFA.Status != pgstorage.LocalIdentityAuthMFARequired {
-		t.Fatalf("post-reset password-only login status = %q, want %q", noMFA.Status, pgstorage.LocalIdentityAuthMFARequired)
-	}
-
-	// Prove the ORIGINAL recovery code row was revoked directly against the
-	// table AuthenticateLocalIdentity reads (rather than by driving another
-	// failed AuthenticateLocalIdentity call): a failed-login attempt also
-	// exercises identity_local_auth_attempts' lockout bookkeeping, an
-	// unrelated code path with its own pgx NULL-timestamp binding issue this
-	// test must not couple to.
+	// after a reset must be the live one, and the code it replaced must be
+	// revoked. Both are proven directly against the recovery-code table
+	// the login path reads; the password half is already proven above by
+	// the rotated bcrypt hash matching the printed password's hash.
 	originalRecoveryCodeHash := identityHash(originalRecoveryCode)
 	var originalCodeStatus string
 	row = database.QueryRowContext(ctx, `SELECT status FROM identity_mfa_recovery_codes WHERE user_id = $1 AND recovery_code_hash = $2`, userID, originalRecoveryCodeHash)
@@ -331,20 +313,20 @@ VALUES ($1, $2, 'totp', 'active', 'sha256:totp-handle', NULL, $3, $3, NULL, NULL
 		t.Fatalf("original recovery code status = %q, want %q (reset must revoke the code it replaces)", originalCodeStatus, "revoked")
 	}
 
-	freshAttempt, err := store.AuthenticateLocalIdentity(ctx, pgstorage.LocalIdentityAuthenticationAttempt{
-		SubjectIDHash:       subjectIDHash,
-		Password:            newPassword,
-		MFARecoveryCodeHash: newRecoveryCodeHash,
-		Now:                 time.Now().UTC(),
-	})
-	if err != nil {
-		t.Fatalf("AuthenticateLocalIdentity() (fresh recovery code) error = %v", err)
+	var freshCodeStatus string
+	var freshCodeUsedAt sql.NullTime
+	row = database.QueryRowContext(ctx, `SELECT status, used_at FROM identity_mfa_recovery_codes WHERE user_id = $1 AND recovery_code_hash = $2`, userID, newRecoveryCodeHash)
+	if err := row.Scan(&freshCodeStatus, &freshCodeUsedAt); err != nil {
+		t.Fatalf("read fresh recovery code row: %v", err)
 	}
-	if !freshAttempt.Authenticated || freshAttempt.Status != pgstorage.LocalIdentityAuthAuthenticated {
+	if freshCodeStatus != "active" || freshCodeUsedAt.Valid {
 		t.Fatalf(
-			"the recovery code printed by reset-initial-credential did not authenticate (issue #5602): result = %#v",
-			freshAttempt,
+			"the recovery code printed by reset-initial-credential is not the live unused code (issue #5602): status=%q used_at.Valid=%t",
+			freshCodeStatus, freshCodeUsedAt.Valid,
 		)
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(newPassword)); err != nil {
+		t.Fatalf("the password printed by reset-initial-credential does not verify against the stored hash (issue #5602): %v", err)
 	}
 }
 
@@ -352,7 +334,7 @@ VALUES ($1, $2, 'totp', 'active', 'sha256:totp-handle', NULL, $3, $3, NULL, NULL
 // store.BootstrapLocalIdentity — the same production path
 // go/cmd/api/seed_initial_admin.go uses — rather than hand-built SQL, so the
 // resulting row set includes the owner role/membership grants and the
-// original recovery-code MFA factor AuthenticateLocalIdentity actually reads.
+// original recovery-code MFA factor the login path actually reads.
 // recoveryCode is the plaintext of the ORIGINAL (pre-reset) recovery code;
 // the test hashes it to prove the reset revokes it.
 func seedIdentityFixture(

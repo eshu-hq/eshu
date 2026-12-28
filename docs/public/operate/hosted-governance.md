@@ -651,7 +651,7 @@ Use these gates for hosted governance-related changes:
 | Hosted extension egress claim gate | `go test ./internal/coordinator/... -run 'Test(ParseExtensionEgressPolicyJSON|ExtensionEgressPolicy|LoadConfigParsesExtensionEgressPolicy|ServiceRun.*ComponentExtension|ServiceComponentExtension)' -count=1`, package-doc gates, performance-evidence gate, and strict MkDocs build. |
 | Hosted onboarding or setup CLI | `go test ./cmd/eshu -count=1`. |
 | API/MCP status surfaces | `go test ./internal/query ./cmd/core-api -count=1`. |
-| Semantic extraction status or queue readbacks | `go test ./internal/semanticqueue ./internal/storage/postgres ./internal/status ./internal/query ./internal/telemetry -count=1`. |
+| Semantic extraction status or queue readbacks | `go test ./internal/storage/postgres ./internal/status ./internal/query ./internal/telemetry -count=1`. |
 | Compose hosted profile shape | `scripts/test-remote-e2e-hosted-compose-render.sh`. |
 | Hosted extension policy implementation | Security review, remote Compose proof, and Kubernetes render/lint proof before any hosted rollout claim. |
 

@@ -57,13 +57,13 @@ func TestRecordInvariantViolation_CountsByAssertionName(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	RecordInvariantViolation(ctx, inst, "semanticqueue.attempt_count_monotonic")
-	RecordInvariantViolation(ctx, inst, "semanticqueue.attempt_count_monotonic")
+	RecordInvariantViolation(ctx, inst, "repositoryidentity.canonical_remote_key_valid")
+	RecordInvariantViolation(ctx, inst, "repositoryidentity.canonical_remote_key_valid")
 	RecordInvariantViolation(ctx, inst, "activation.lease_token_positive")
 
 	sums := collectInvariantSums(t, reader)
-	if sums["semanticqueue.attempt_count_monotonic"] != 2 {
-		t.Fatalf("attempt_count_monotonic sum = %v, want 2", sums["semanticqueue.attempt_count_monotonic"])
+	if sums["repositoryidentity.canonical_remote_key_valid"] != 2 {
+		t.Fatalf("canonical_remote_key_valid sum = %v, want 2", sums["repositoryidentity.canonical_remote_key_valid"])
 	}
 	if sums["activation.lease_token_positive"] != 1 {
 		t.Fatalf("lease_token_positive sum = %v, want 1", sums["activation.lease_token_positive"])
