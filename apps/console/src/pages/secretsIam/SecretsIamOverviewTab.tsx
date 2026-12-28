@@ -1,7 +1,7 @@
 // pages/secretsIam/SecretsIamOverviewTab.tsx
 // Tab 1 (Overview) of the Secrets & IAM Posture Workbench:
 //   - Clickable summary bucket cards that pivot directly into pre-filtered tabs
-//   - S3 External-Principal Grant Posture panel (#5643)
+//   - S3 External-Principal Grant Posture panel
 
 import { SecretsIamTruthBar } from "./SecretsIamShared";
 import { formatSecretsLabel, stateBadgeTone, type SecretsIamTab } from "./secretsIamTabState";
@@ -108,7 +108,7 @@ export default function SecretsIamOverviewTab({
 
       <div className="mt">
         <Panel
-          sub="Materialized (:CloudResource)-[:GRANTS_ACCESS_TO]->(:ExternalPrincipal) counts (#5643)"
+          sub="Materialized (:CloudResource)-[:GRANTS_ACCESS_TO]->(:ExternalPrincipal) counts"
           title="S3 external-principal grant posture"
         >
           {grants ? (

@@ -160,11 +160,11 @@ export function OperationsPage({
         )}
       </Panel>
       {model.source === "live" ? (
-        <Panel className="mt" title="Metric contract pending" sub="Tracked in issue #2216">
+        <Panel className="mt" title="Metric contract pending" sub="No source-backed contract yet">
           <p className="empty" style={{ padding: "12px 0", textAlign: "left" }}>
             write-throughput, cache-hit, and vulnerability-feed intake decorations do not have named
             live metric series yet. Connected-live mode keeps those demo-only sparklines out of
-            Operations until issue #2216 defines source-backed contracts.
+            Operations until source-backed contracts are defined.
           </p>
         </Panel>
       ) : null}

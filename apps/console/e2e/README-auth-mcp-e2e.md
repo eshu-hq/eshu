@@ -1,8 +1,8 @@
-# MCP-identity auth E2E suite (F-9, #5170)
+# MCP-identity auth E2E suite
 
-A sibling of the #4971 browser-auth suite (`runAuthE2E.ts`), scoped to the
-**MCP HTTP transport** identity story of epic #5161: it proves auth follows the
-configured identity story on `GET /sse`, `POST /mcp/message`, and
+A sibling of the browser-auth suite (`runAuthE2E.ts`), scoped to the **MCP HTTP
+transport** identity flow: it proves auth follows the configured identity
+story on `GET /sse`, `POST /mcp/message`, and
 `/.well-known/oauth-protected-resource` across three org shapes, plus a
 negative-leakage module.
 
@@ -59,12 +59,12 @@ negative module). Both run in the `auth-mcp-e2e` CI job
   `Bearer`). Edge denials never reach core, so — unlike the retired in-tree
   transport — they record no `governance_audit_events` row at all; the
   matrix asserts logs and challenge shape because those are what this
-  browser-driven e2e can observe without querying Postgres. Denial-side audit
-  parity is tracked in eshu-hq/eshu#5567. The
+  browser-driven e2e can observe without querying Postgres. Edge denials do not
+  yet have full audit-row parity with core denials. The
   revoked-token matrix row is intentionally omitted (it is the identity-token
   resolver's path, not oidcbearer, and is owner-self-scoped — only the
   post-`require_sso`-flip-dead wizard session could revoke it).
-- **Discovery is static operator config, not DB state (eshu-hq/eshu#9731).**
+- **Discovery is static operator config, not DB state.**
   The satellite serves the RFC 9728 document from boot whenever the stack
   configures issuers (`ESHU_AUTH_AUTHORIZATION_SERVERS`), so shapes A and C
   assert a static 200 (not a 404), credential-less 401s steer to discovery

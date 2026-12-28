@@ -22,19 +22,21 @@ same state lives in component state, and links fall back to plain anchors
 
 ## Paging and truncation
 
-- Entity Matches follows `go/internal/query/entity/resolve_page.go`. Go clamps
-  `limit` to 1..100 and refuses an `offset` outside 0..199. Next appears only
-  when Go sends `next_offset`. The total is labeled exact or lower bound from
-  `pagination.total_count_accuracy`. When `truncated` is true and `next_offset`
-  is null, the page says more matches sit past the 200-row resolve window.
-- Context & Relations follows `context_limits.go`. The route takes no paging
-  parameters and cuts relationships at 50 rows, so the tab pages 10, 25, or 50
-  rows over what Go returned. When `result_limits.relationship_count` is larger
-  than the rows returned, the tab shows it as the pre-cut total (server cap).
-  It calls that total exact only when `relationships_complete` is not `false`.
-  When `relationships_complete` is `false`, an upstream read hit its own limit,
-  so the tab labels the count a lower bound ("at least N"), in the server-cap
-  line too. A 404 shows as a not-found state, not an error.
+- Entity Matches follows the server-side `POST /entities/resolve` paging
+  contract. The API clamps `limit` to 1..100 and refuses an `offset` outside
+  0..199. Next appears only when the API sends `next_offset`. The total is
+  labeled exact or lower bound from `pagination.total_count_accuracy`. When
+  `truncated` is true and `next_offset` is null, the page says more matches sit
+  past the 200-row resolve window.
+- Context & Relations follows the server-side `GET /entities/{entity_id}/context`
+  limits contract. The route takes no paging parameters and cuts relationships
+  at 50 rows, so the tab pages 10, 25, or 50 rows over what the API returned.
+  When `result_limits.relationship_count` is larger than the rows returned, the
+  tab shows it as the pre-cut total (server cap). It calls that total exact only
+  when `relationships_complete` is not `false`. When `relationships_complete` is
+  `false`, an upstream read hit its own limit, so the tab labels the count a
+  lower bound ("at least N"), in the server-cap line too. A 404 shows as a
+  not-found state, not an error.
 - A past-the-end Entity Matches offset (no rows, offset above 0) keeps the
   pager, so Previous steps back to rows that exist.
 - Graph Explorer and Entity Matches tag typed input and user graph requests

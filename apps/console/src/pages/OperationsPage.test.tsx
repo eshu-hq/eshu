@@ -64,10 +64,13 @@ describe("OperationsPage", () => {
     render(<OperationsPage model={{ ...demoModel, source: "live" }} />);
 
     expect(screen.getByText("Metric contract pending")).toBeInTheDocument();
-    expect(screen.getByText("Tracked in issue #2216")).toBeInTheDocument();
+    expect(screen.getByText("No source-backed contract yet")).toBeInTheDocument();
     expect(
-      screen.getByText(/write-throughput, cache-hit, and vulnerability-feed intake/),
+      screen.getByText(
+        /write-throughput, cache-hit, and vulnerability-feed intake.*until source-backed contracts are defined\./,
+      ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/#2216/)).not.toBeInTheDocument();
   });
 
   it("shows 'no history yet' placeholder when metrics source is configured but has no samples", () => {

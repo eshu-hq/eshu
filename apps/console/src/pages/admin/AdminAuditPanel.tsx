@@ -2,7 +2,7 @@
 // Audit panel: renders governance audit events and KPI summary tiles. The
 // backend audit routes are GLOBAL shared-operator only, so a tenant admin
 // receives HTTP 403 (provenance "forbidden", rendered as an operator-scope
-// note referencing #3717 rather than an error).
+// note rather than an error).
 import { useMemo, useState } from "react";
 
 import { fmt, dash } from "./adminFormat";
@@ -17,7 +17,7 @@ import { Badge, Panel, StatTile } from "../../components/atoms";
 import { fmt as fmtCount } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
-const OPERATOR_SCOPE_NOTE = "Global operator audit — not available for tenant admins (#3717).";
+const OPERATOR_SCOPE_NOTE = "Global operator audit — not available for tenant admins.";
 const DEFAULT_AUDIT_LIMIT = 25;
 
 type DecisionFilter = "all" | "allowed" | "denied";

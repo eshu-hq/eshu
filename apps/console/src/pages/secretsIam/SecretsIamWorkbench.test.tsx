@@ -80,6 +80,12 @@ describe("SecretsIamPage workbench flows", () => {
     );
 
     const overview = await screen.findByTestId("secrets-iam-overview-tab");
+    expect(
+      within(overview).getByText(
+        "Materialized (:CloudResource)-[:GRANTS_ACCESS_TO]->(:ExternalPrincipal) counts",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/#5643/)).not.toBeInTheDocument();
     const trustChainsCard = within(overview).getByText("Trust chains by state").closest("div")!;
     fireEvent.click(within(trustChainsCard).getByRole("button", { name: /partial/i }));
 
