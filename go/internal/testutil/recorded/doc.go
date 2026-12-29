@@ -9,8 +9,9 @@
 // Tree fixture equivalence covers both each fact Payload and the full fact
 // envelope emitted by eshu-collector-git v0.3.3 (`collector_kind`,
 // `fact_kind`, `stable_fact_key`, `source_uri`, `source_confidence`); it does
-// `source_confidence` is optional at load time (`omitempty`) until #13540
-// re-records the remaining 32 legacy tree fixtures (including the 3 under
-// `go/tools`, blocked on #13507), and is tamper-bound via `payload_sha256`
-// whenever present.
+// not claim raw byte equality with live satellite output. `source_confidence`
+// is optional at load time (`omitempty`) until #13540 re-records the
+// remaining 32 legacy tree fixtures (including the 3 under `go/tools`,
+// blocked on #13507), and is tamper-bound via `payload_sha256` whenever
+// present.
 package recorded
