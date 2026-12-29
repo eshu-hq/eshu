@@ -12,8 +12,11 @@ workflows:
   - go/internal/replay/**
   - go/go.mod
   - go/go.sum
+  - go/tools/go.mod
+  - go/tools/go.sum
   - go/internal/payloadusage/**
   - go/tools/cmd/payload-usage-manifest/**
+  - go/tools/internal/**
   - scripts/*verify-payload-usage-manifest*.sh
   - scripts/lib/ci-gates-resolved-fixtures.sh
   - scripts/ci/install-apt-packages.sh
@@ -24,6 +27,7 @@ workflows:
   - '!go/**/*_test.go'
   - go/internal/payloadusage/**
   - go/tools/cmd/payload-usage-manifest/**
+  - go/tools/internal/**
   - go/internal/reducer/payload_usage_manifest_test.go
   jobs:
   - gate

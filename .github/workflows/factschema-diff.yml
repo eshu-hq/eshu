@@ -68,7 +68,10 @@ on:
     paths:
       - go/go.mod
       - go/go.sum
+      - go/tools/go.mod
+      - go/tools/go.sum
       - go/tools/cmd/factschema-diff/**
+      - go/tools/internal/**
       - scripts/*verify-factschema-diff*.sh
       - scripts/ci/install-apt-packages.sh
       - scripts/ci/go-mod-download-retry.sh

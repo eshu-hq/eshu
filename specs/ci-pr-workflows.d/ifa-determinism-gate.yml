@@ -213,6 +213,9 @@ workflows:
   - go/internal/storage/postgres/shared_intents*.go
   - go/internal/synth/gcp/**
   - go/tools/cmd/ifa/**
+  - go/tools/go.mod
+  - go/tools/go.sum
+  - go/tools/internal/**
   - go/internal/storage/cypher/cloud/resource/node_writer.go
   - go/internal/storage/cypher/cloud/resource/node_writer_teeth.go
   - go/internal/storage/cypher/cloud/resource/node_writer_teeth_off.go
