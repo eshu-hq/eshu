@@ -144,4 +144,19 @@
 // "security_alert.scope_retired", and records a completed ResultOriginHost
 // outcome; replaying an already-retired scope skips as unchanged in
 // ClaimedService.
+//
+// OpenTelemetry propagation and satellite telemetry replay: runClaim wraps
+// satellite execution in an extensionhost.run_claim span carrying only bounded
+// collector_kind and protocol_version attributes. W3C Trace Context headers are
+// always forwarded to child processes and OCI containers via TRACEPARENT and
+// TRACESTATE environment variables across every SDK protocol, while
+// Request.TraceContext is populated only on collector-sdk/v1alpha3 and
+// collector-sdk/v1alpha4 so legacy v1alpha1/v1alpha2 strict decoders never
+// fail. Both ProcessRunner and OCIRunner forward only allowlisted non-secret
+// OTEL_EXPORTER_OTLP_* variables (excluding *_HEADERS unless explicitly set in
+// Env, with ScrubEnv taking precedence over inherited env in ProcessRunner).
+// Paged v1alpha3 reassembly merges Result.Telemetry across every page without
+// dropping non-final pages, and TelemetryReplayer replays validated eshu_dp_*
+// counter and histogram deltas into core's cumulative MeterProvider under
+// closed cardinality caps without ever failing a claim.
 package extensionhost

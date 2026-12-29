@@ -12,6 +12,7 @@ import (
 	"os"
 	"time"
 
+	sdkotel "github.com/eshu-hq/eshu-sdk/otel"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"go.opentelemetry.io/otel"
@@ -110,6 +111,7 @@ func NewProviders(ctx context.Context, b Bootstrap, opts ...ProviderOption) (*Pr
 		return nil, fmt.Errorf("register memory-limit gauge: %w", err)
 	}
 
+	otel.SetTextMapPropagator(sdkotel.NewPropagator())
 	otel.SetTracerProvider(traceProvider)
 	otel.SetMeterProvider(meterProvider)
 

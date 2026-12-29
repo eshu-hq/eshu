@@ -53,7 +53,7 @@ func (r ProcessRunner) RunCollector(ctx context.Context, request Request) (sdkco
 
 	cmd := exec.CommandContext(ctx, r.Command, r.Args...) // #nosec G204 -- runs operator-configured extension command with operator-supplied args from ProcessRunner config
 	cmd.Stdin = bytes.NewReader(payload)
-	cmd.Env = append(scrubbedEnviron(os.Environ(), r.ScrubEnv), r.Env...)
+	cmd.Env = buildProcessEnv(ctx, os.Environ(), r.ScrubEnv, r.Env)
 	cmd.Dir = r.Dir
 
 	stdout := newLimitedBuffer(effectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
@@ -89,7 +89,7 @@ func (r ProcessRunner) RunPagedCollector(ctx context.Context, request Request) (
 
 	cmd := exec.CommandContext(ctx, r.Command, r.Args...) // #nosec G204 -- runs operator-configured extension command with operator-supplied args from ProcessRunner config
 	cmd.Stdin = bytes.NewReader(payload)
-	cmd.Env = append(scrubbedEnviron(os.Environ(), r.ScrubEnv), r.Env...)
+	cmd.Env = buildProcessEnv(ctx, os.Environ(), r.ScrubEnv, r.Env)
 	cmd.Dir = r.Dir
 
 	stdout := newLimitedBuffer(effectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))

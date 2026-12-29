@@ -54,12 +54,6 @@ func scanHistogramRegistrations(fset *token.FileSet, file *ast.File, consts map[
 		pos := fset.Position(call.Pos())
 		reg := histogramRegistration{File: pos.Filename, Line: pos.Line}
 		reg.Name = evalStringExpr(call.Args[0], file, consts)
-		if reg.Name == "" {
-			reg.Unresolved = "instrument name is not a string literal or a package-level string constant of the same package (a parameter, local, or imported constant does not fold); register with a literal name"
-		}
-		if call.Ellipsis.IsValid() {
-			reg.Unresolved = "options passed as a spread slice; boundaries not provable"
-		}
 		for _, opt := range call.Args[1:] {
 			c, ok := opt.(*ast.CallExpr)
 			if !ok {
@@ -68,6 +62,12 @@ func scanHistogramRegistrations(fset *token.FileSet, file *ast.File, consts map[
 			if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "WithExplicitBucketBoundaries" && len(c.Args) > 0 {
 				reg.HasBoundaries = true
 			}
+		}
+		if reg.Name == "" && !reg.HasBoundaries {
+			reg.Unresolved = "instrument name is not a string literal or a package-level string constant of the same package (a parameter, local, or imported constant does not fold); register with a literal name"
+		}
+		if call.Ellipsis.IsValid() {
+			reg.Unresolved = "options passed as a spread slice; boundaries not provable"
 		}
 		out = append(out, reg)
 		return true
@@ -352,6 +352,14 @@ func register(meter metric.Meter) {
 	meter.Float64Histogram("eshu_dp_empty_boundaries_seconds", metric.WithExplicitBucketBoundaries())
 }
 `,
+		"pkg/replay/replay.go": `package replay
+
+import "go.opentelemetry.io/otel/metric"
+
+func registerDynamic(meter metric.Meter, name string, bounds []float64) {
+	meter.Float64Histogram(name, metric.WithExplicitBucketBoundaries(bounds...))
+}
+`,
 	}
 	fset := token.NewFileSet()
 	var files []*ast.File
@@ -379,5 +387,8 @@ func register(meter metric.Meter) {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing violation %q; violations:\n%s", want, joined)
 		}
+	}
+	if strings.Contains(joined, "pkg/replay/replay.go") {
+		t.Errorf("dynamic histogram with explicit WithExplicitBucketBoundaries should pass; violations:\n%s", joined)
 	}
 }

@@ -154,6 +154,7 @@ func (s *Source) collectPagesWithCursor(ctx context.Context, runner PagedRunner,
 	maxPages := s.maxResultPages()
 	var facts []sdkcollector.Fact
 	var statuses []sdkcollector.Status
+	var telemetry *sdkcollector.Telemetry
 	var assembled sdkcollector.Result
 	var pinnedGeneration sdkcollector.Generation
 	var finalCursor *ScopeCursorUpdate
@@ -256,6 +257,7 @@ func (s *Source) collectPagesWithCursor(ctx context.Context, runner PagedRunner,
 		}
 		facts = append(facts, call.Result.Facts...)
 		statuses = append(statuses, call.Result.Statuses...)
+		telemetry = mergeTelemetryDeltas(telemetry, call.Result.Telemetry)
 		assembled = call.Result
 		if call.Page == nil || !call.Page.More {
 			finalCursor = call.Cursor
@@ -265,6 +267,7 @@ func (s *Source) collectPagesWithCursor(ctx context.Context, runner PagedRunner,
 	}
 	assembled.Facts = facts
 	assembled.Statuses = statuses
+	assembled.Telemetry = telemetry
 	if declaredTotal > 0 && len(facts) != declaredTotal {
 		return sdkcollector.Result{}, nil, extensionFailure{
 			class:    FailureClassInvalidResult,
