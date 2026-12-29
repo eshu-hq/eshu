@@ -36,6 +36,7 @@ on:
       - 'go/internal/runtime/**'
       - 'go/internal/storage/**'
       - 'go/internal/synth/**'
+      - 'go/tools/cmd/**'
       - 'scripts/ci/**'
       - 'scripts/lib/**'
       - 'scripts/test-ifa-*.sh'

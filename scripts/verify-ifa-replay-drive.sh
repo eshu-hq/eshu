@@ -156,7 +156,11 @@ unset ESHU_PPROF_ADDR || true
 
 build_bin() {
 	local cmd="$1"
-	CGO_ENABLED=1 go -C go build -o "${bin_dir}/eshu-${cmd}" "./cmd/${cmd}" \
+	local mod_dir=go
+	if [[ -d "go/tools/cmd/${cmd}" ]]; then
+		mod_dir=go/tools
+	fi
+	CGO_ENABLED=1 go -C "${mod_dir}" build -o "${bin_dir}/eshu-${cmd}" "./cmd/${cmd}" \
 		|| die "build ${cmd} failed"
 }
 
