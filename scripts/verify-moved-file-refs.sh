@@ -385,6 +385,7 @@ while IFS="${tab}" read -r kind old new; do
     # remains outside the target.
     if [ "${kind:-go}" != "md" ] && [ -n "${new}" ]; then
       stripped="${hit//${new}/}"
+      stripped="${stripped//${new#go/}/}"
       if ! printf '%s' "${stripped}" | grep -q -E -- "(^|[^A-Za-z0-9_-])${escaped_needle}"; then
         continue
       fi
