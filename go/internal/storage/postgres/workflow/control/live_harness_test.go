@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -21,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -76,27 +76,7 @@ func openIsolatedLiveDB(t *testing.T, prefix, skipMessage string) (*sql.DB, cont
 }
 
 func applyLiveProofSchema(ctx context.Context, database *sql.DB) error {
-	entries, err := os.ReadDir("../../migrations")
-	if err != nil {
-		return fmt.Errorf("read migrations: %w", err)
-	}
-	var names []string
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			names = append(names, entry.Name())
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		body, err := os.ReadFile("../../migrations/" + name)
-		if err != nil {
-			return fmt.Errorf("read migration %s: %w", name, err)
-		}
-		if _, err := database.ExecContext(ctx, string(body)); err != nil {
-			return fmt.Errorf("apply migration %s: %w", name, err)
-		}
-	}
-	return nil
+	return execBaselineForTest(ctx, database)
 }
 
 // rowsAffectedResult is the staged Exec result the replay-ack proofs use.
@@ -439,52 +419,44 @@ func openDisposablePublicBootstrapCloneDB(
 	return ctx, db
 }
 
-// migrationSQLForTest reads one named migration file for the benchmark
-// schema proofs.
-func migrationSQLForTest(name string) string {
-	matches, err := filepath.Glob("../../migrations/*" + name + "*.sql")
-	if err != nil || len(matches) == 0 {
-		panic("migration not found: " + name)
+func execBaselineForTest(ctx context.Context, exec db.Executor) error {
+	if q, ok := exec.(interface {
+		QueryRowContext(context.Context, string, ...any) *sql.Row
+	}); ok {
+		var currentSchema string
+		if err := q.QueryRowContext(ctx, "SELECT current_schema()").Scan(&currentSchema); err == nil && currentSchema != "" {
+			_, _ = exec.ExecContext(ctx, "SET search_path TO "+currentSchema+", public")
+		}
 	}
-	body, err := os.ReadFile(matches[0])
-	if err != nil {
-		panic(err)
+	if _, err := exec.ExecContext(ctx, "SELECT pg_advisory_xact_lock(7260006809); CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;"); err != nil {
+		return fmt.Errorf("install pg_trgm: %w", err)
 	}
-	return string(body)
+	for _, def := range migrations.BootstrapDefinitions() {
+		if def.PublicOnly {
+			continue
+		}
+		if _, err := exec.ExecContext(ctx, def.SQL); err != nil {
+			return fmt.Errorf("apply %s: %w", def.Path, err)
+		}
+	}
+	return nil
+}
+
+func containsSQLForTest(s, substr string) bool {
+	normalize := func(x string) string {
+		return strings.Join(strings.Fields(strings.ToLower(x)), " ")
+	}
+	return strings.Contains(normalize(s), normalize(substr))
 }
 
 func createReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor, schemaName string) error {
 	if _, err := database.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
 		return fmt.Errorf("create schema: %w", err)
 	}
-	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
+	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		return fmt.Errorf("set search_path: %w", err)
 	}
-	return applyLiveProofSchemaOn(ctx, database)
-}
-
-func applyLiveProofSchemaOn(ctx context.Context, database db.Executor) error {
-	entries, err := os.ReadDir("../../migrations")
-	if err != nil {
-		return fmt.Errorf("read migrations: %w", err)
-	}
-	var names []string
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			names = append(names, entry.Name())
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		body, err := os.ReadFile("../../migrations/" + name)
-		if err != nil {
-			return fmt.Errorf("read migration %s: %w", name, err)
-		}
-		if _, err := database.ExecContext(ctx, string(body)); err != nil {
-			return fmt.Errorf("apply migration %s: %w", name, err)
-		}
-	}
-	return nil
+	return execBaselineForTest(ctx, database)
 }
 
 func seedReducerQueue10862Replay(t *testing.T, ctx context.Context, database db.Executor, schema string, now time.Time) int {
