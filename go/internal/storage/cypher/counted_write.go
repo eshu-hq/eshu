@@ -4,8 +4,6 @@
 package cypher
 
 import (
-	"errors"
-
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 )
 
@@ -14,8 +12,9 @@ import (
 // It is atomic with the write because it rides the same statement, so a
 // MATCH-only row that binds nothing (first-generation absence, non-atomic
 // re-projection clear) is counted instead of completing silently. The code-call
-// edge templates report it; the runner reads it through this seam.
-const MatchedCountColumn = "matched"
+// edge templates report it; the runner reads it through this seam. It aliases
+// contractwrite.MatchedCountColumn, the single source of truth.
+const MatchedCountColumn = contractwrite.MatchedCountColumn
 
 // CountedWriteExecutor is an optional capability an Executor implementation
 // can add to report how many rows a mutating write statement matched. It
@@ -39,16 +38,9 @@ type CountedWriteGroupExecutor = contractwrite.CountedWriteGroupExecutor
 var ErrCountedWriteUnsupported = contractwrite.ErrCountedWriteUnsupported
 
 // CountedWriteCounts validates the counts a counted-write group execution
-// returned: same length as stmts, no negatives. It fails closed so callers
+// returned: same length as stmts, no negatives. It delegates to
+// contractwrite.CountedWriteCounts, the single source of truth, so callers
 // never act on a short or negative count as if it were a verified write.
 func CountedWriteCounts(stmts []Statement, counts []int64) error {
-	if len(counts) != len(stmts) {
-		return errors.New("counted write group returned a short count slice")
-	}
-	for _, count := range counts {
-		if count < 0 {
-			return errors.New("counted write group returned a negative count")
-		}
-	}
-	return nil
+	return contractwrite.CountedWriteCounts(stmts, counts)
 }

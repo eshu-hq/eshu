@@ -143,7 +143,7 @@ func TestContentEntityLabelsHaveProjectorLabels(t *testing.T) {
 	canonical := parseBucketLabelSlice(t,
 		filepath.Join(root, "go/internal/content/shape/materialize_tables.go"), "contentEntityBuckets")
 	projector := parseStringMapValues(t,
-		filepath.Join(root, "go/internal/projector/canonical/materialization.go"), "entityTypeLabelMap")
+		filepath.Join(root, "go/internal/contract/canonical/material.go"), "entityTypeLabelMap")
 
 	if len(projector) == 0 {
 		t.Fatal("extracted 0 projector labels; the declaration moved or the parse failed")
@@ -206,7 +206,7 @@ func TestBucketSyncDriftLedgerIsHonest(t *testing.T) {
 	twin := loadSatelliteEntityBucketsContract(t,
 		filepath.Join(root, "go/internal/content/shape/testdata/satellite_entity_buckets.v1.json"))
 	projector := parseStringMapValues(t,
-		filepath.Join(root, "go/internal/projector/canonical/materialization.go"), "entityTypeLabelMap")
+		filepath.Join(root, "go/internal/contract/canonical/material.go"), "entityTypeLabelMap")
 
 	for _, bucket := range sortedKeysOf(knownBucketSyncDrift) {
 		_, inCanonical := canonical[bucket]

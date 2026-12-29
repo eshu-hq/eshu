@@ -47,7 +47,7 @@ var movedBlockLegacyConstraints = []string{
 	"CREATE CONSTRAINT tg_config_unique IF NOT EXISTS FOR (tg:TerragruntConfig) REQUIRE tg.path IS UNIQUE",
 }
 
-// boltSchemaExecutor adapts the bolt test runner to graph.CypherExecutor so
+// boltSchemaExecutor adapts the bolt test runner to sdkgraph.CypherExecutor so
 // the test applies the production schema through graph.EnsureSchema*.
 type boltSchemaExecutor struct {
 	runner *boltRetractTestRunner

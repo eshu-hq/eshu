@@ -24,21 +24,9 @@ type CountProbeExecutor = contractwrite.CountProbeExecutor
 var ErrCountProbeUnsupported = contractwrite.ErrCountProbeUnsupported
 
 // CountProbeIntValue converts the Bolt integer types a COUNT query can
-// return. Neo4j integers arrive as int64; the float64 and int cases keep
-// the seam honest against drivers that widen or narrow the value. It lives
-// here (not in the cmd wirings) so the projector and ingester executors
-// share one implementation instead of drifting copies.
+// return. It delegates to contractwrite.CountProbeIntValue, the single
+// source of truth, so the projector and ingester executors share one
+// implementation instead of drifting copies.
 func CountProbeIntValue(v any) (int64, bool) {
-	switch n := v.(type) {
-	case int64:
-		return n, true
-	case int:
-		return int64(n), true
-	case int32:
-		return int64(n), true
-	case float64:
-		return int64(n), true
-	default:
-		return 0, false
-	}
+	return contractwrite.CountProbeIntValue(v)
 }

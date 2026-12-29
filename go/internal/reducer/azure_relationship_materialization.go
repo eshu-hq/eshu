@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/evidence"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -39,9 +40,10 @@ func azureRelationshipMaterializationDomainDefinition() DomainDefinition {
 	}
 }
 
-const (
-	azureRelationshipEvidenceSource = "reducer/azure-relationships"
-)
+// azureRelationshipEvidenceSource tags Azure relationship edges written by this
+// reducer. It aliases the Layer 0 contract so the sole-creator census holds
+// exactly one literal definition (in contract/evidence).
+var azureRelationshipEvidenceSource = evidence.AzureRelationshipEvidenceSource()
 
 // AzureRelationshipEvidenceSource returns the evidence-source string for
 // reducer-owned Azure relationship edges, exported so cmd/reducer can wire the

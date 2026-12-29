@@ -16,6 +16,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/evidence"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -1902,4 +1903,32 @@ func TestAWSRelationshipMaterializationHandlerPhase3ToxicCombination(t *testing.
 			t.Fatalf("collectAWSRelationshipEC2HostUIDs(%q) leaked foreign scope hosts: %v", elbv2Scope, gotOwned)
 		}
 	})
+}
+
+// TestRelationshipEvidenceSourcesAliasContract pins the Layer 0 inversion:
+// each cloud handler's evidence-source var aliases the contract accessor, so
+// the sole-creator census holds exactly one literal definition per stamp. A
+// handler-local literal with the same value would pass this while the census
+// still fails it red.
+func TestRelationshipEvidenceSourcesAliasContract(t *testing.T) {
+	t.Parallel()
+
+	if awsRelationshipEvidenceSource != evidence.AWSRelationshipEvidenceSource() {
+		t.Fatalf("aws var = %q, want contract %q", awsRelationshipEvidenceSource, evidence.AWSRelationshipEvidenceSource())
+	}
+	if AWSRelationshipEvidenceSource() != evidence.AWSRelationshipEvidenceSource() {
+		t.Fatalf("AWS accessor = %q, want contract %q", AWSRelationshipEvidenceSource(), evidence.AWSRelationshipEvidenceSource())
+	}
+	if gcpRelationshipEvidenceSource != evidence.GCPRelationshipEvidenceSource() {
+		t.Fatalf("gcp var = %q, want contract %q", gcpRelationshipEvidenceSource, evidence.GCPRelationshipEvidenceSource())
+	}
+	if GCPRelationshipEvidenceSource() != evidence.GCPRelationshipEvidenceSource() {
+		t.Fatalf("GCP accessor = %q, want contract %q", GCPRelationshipEvidenceSource(), evidence.GCPRelationshipEvidenceSource())
+	}
+	if azureRelationshipEvidenceSource != evidence.AzureRelationshipEvidenceSource() {
+		t.Fatalf("azure var = %q, want contract %q", azureRelationshipEvidenceSource, evidence.AzureRelationshipEvidenceSource())
+	}
+	if AzureRelationshipEvidenceSource() != evidence.AzureRelationshipEvidenceSource() {
+		t.Fatalf("Azure accessor = %q, want contract %q", AzureRelationshipEvidenceSource(), evidence.AzureRelationshipEvidenceSource())
+	}
 }
