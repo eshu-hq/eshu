@@ -7,10 +7,10 @@ a finding whose source published only a CVSS vector or only a severity label
 was bucketed `none` because the bucket came from `cvss_score` alone.
 
 The reducer calls `DeriveSeverity` on the advisory, product, and
-provider-alert paths. The Postgres winners recompute and supports SQL builders
-under `go/internal/storage/postgres` (which also serve the read-time severity
-bucket queries) embed `BucketSQL`, so the Go and SQL buckets cannot drift and
-neither layer imports the other.
+provider-alert paths. The Postgres winner-recompute and supports SQL builders
+under `go/internal/storage/postgres` (along with the read-time severity-bucket
+queries) embed `BucketSQL`, so the Go and SQL buckets cannot drift and neither
+layer imports the other.
 
 ## Ownership
 

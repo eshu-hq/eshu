@@ -255,7 +255,7 @@ func TestBoundedFailureClassesMatchTheCollectorWriters(t *testing.T) {
 	// (registry classes plus registry_metadata_too_large).
 	check(scope.CollectorPackageRegistry, append(slices.Clone(registry),
 		"registry_metadata_too_large"))
-	check(scope.CollectorVulnerabilityIntelligence, declared(t, "vulnsource", namePrefix("ErrorClass"), nil))
+	check(scope.CollectorVulnerabilityIntelligence, declared(t, "contract/vulnsource", namePrefix("ErrorClass"), nil))
 	check(scope.CollectorScannerWorker, declared(t, "collector/scannercomponent", typedAs("FailureClass"), nil))
 
 	if got := methodCount(t, "tfstate", "FailureClass"); got != 1 {
