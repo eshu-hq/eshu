@@ -3,7 +3,7 @@
 ## Purpose
 
 Flags a newly introduced Go package directory whose name glues two or more
-full words together where [naming.md](../../../../docs/internal/naming.md) rule
+full words together where [naming.md](../../../../../docs/internal/naming.md) rule
 3 requires nesting instead (`workloadinstance` should be
 `workload/instance`). This is the mechanical file/directory-repeat gates'
 blind spot: `scripts/verify-filename-stutter.sh` and

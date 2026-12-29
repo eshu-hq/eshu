@@ -108,10 +108,27 @@ def check(root: str, grants: list[Grant], used: set[tuple[str, str, str, str]],
             errors.append(f"{where}: evidence commit {sha} is not an ancestor of the corpus revision {revision}")
         needle = f'"{graph.import_path(grant.imported)}"'
         shown = subprocess.run(["git", "show", f"{sha}:{path}"], cwd=root, capture_output=True, check=False)
-        if os.path.dirname(path) != grant.importer or shown.returncode != 0 \
+        if not _same_package_dir(os.path.dirname(path), grant.importer) or shown.returncode != 0 \
                 or needle not in shown.stdout.decode("utf-8", "replace"):
             errors.append(f"{where}: {grant.evidence} does not hold the import {needle} in the importer")
     return errors
+
+
+def _same_package_dir(evidence_dir: str, importer: str) -> bool:
+    """Reports whether an evidence file's directory is the importer.
+
+    The nested go/tools module move (#13507) relocated whole packages
+    from go/<dir> to go/tools/<dir> after the corpus froze, so frozen
+    evidence names the pre-move directory. Accept exactly that one
+    sanctioned relocation, in either direction; the ancestry and
+    import-needle checks above still prove the import predates the
+    freeze in that file.
+    """
+    if evidence_dir == importer:
+        return True
+    if evidence_dir.startswith("go/") and importer == "go/tools/" + evidence_dir[3:]:
+        return True
+    return importer.startswith("go/") and evidence_dir == "go/tools/" + importer[3:]
 
 
 def _is_ancestor(root: str, sha: str, revision: str) -> bool:

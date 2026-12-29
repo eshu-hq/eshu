@@ -43,7 +43,7 @@ package's hermetic test guarantee.
 - `Reader` - the narrow streaming read seam `Canonicalize` needs:
   `StreamNodes(ctx, yield)` / `StreamEdges(ctx, yield)`. Production callers
   implement it over a live Cypher session yielding straight off the Bolt cursor
-  (see `go/cmd/ifa/graphdump_reader.go`); tests implement it over a plain slice.
+  (see `go/tools/cmd/ifa/graphdump_reader.go`); tests implement it over a plain slice.
 - `Canonicalize(ctx, Reader) ([]byte, error)` - returns the graph's stable
   canonical byte form: content-addressed, order-independent, and idempotent.
 - `Digest(ctx, Reader) (string, error)` - the sha256 hex digest of
@@ -92,7 +92,7 @@ cd go && go test -race ./internal/ifa/graphdump/... ./cmd/ifa/... -count=1
 ## Related Docs
 
 - `doc.go` - full design rationale.
-- `go/cmd/ifa/README.md` - the `ifa graph-dump` verb this package's `Reader`
+- `go/tools/cmd/ifa/README.md` - the `ifa graph-dump` verb this package's `Reader`
   is implemented for.
 - `docs/internal/design/4389-ifa-conformance-platform.md` - the ADR (Layer 2,
   P3 determinism matrix).

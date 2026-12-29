@@ -15,6 +15,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
 )
 
 // RouteCoverageOptions configures the live half of the route coverage sweep.
@@ -115,14 +117,14 @@ func SweepRouteCoverage(opts RouteCoverageOptions) ([]RouteLatency, []string, er
 // problems (an unreached label, an undeclared rise, a missing granted key, a legacy rise) come back
 // for the gate to fail on. With no metrics URL it is the generic sweep alone.
 func sweepWithCoverage(ctx context.Context, opts runOptions, meter WorkMeter, routes []string, operations map[string]Operation) ([]RouteLatency, []string, error) {
-	var beforeRoute func(context.Context) error
+	var BeforeRoute func(context.Context) error
 	if opts.winnersRead {
-		keeper, closeKeeper, err := winnersKeeperOpener(ctx, opts.postgresDSN, os.Stderr)
+		keeper, closeKeeper, err := latencygate.WinnersKeeperOpener(ctx, opts.postgresDSN, os.Stderr)
 		if err != nil {
 			return nil, nil, err
 		}
 		defer closeKeeper()
-		beforeRoute = keeper.beforeRoute
+		BeforeRoute = keeper.BeforeRoute
 	}
 	metricsClient := newSweepHTTPClient(opts.requestTimeout)
 	defer metricsClient.CloseIdleConnections()
@@ -146,7 +148,7 @@ func sweepWithCoverage(ctx context.Context, opts runOptions, meter WorkMeter, ro
 		Meter:       meter,
 		Context:     ctx,
 		Diagnostics: opts.diagnostics,
-		BeforeRoute: beforeRoute,
+		BeforeRoute: BeforeRoute,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("sweep routes: %w", err)
@@ -157,7 +159,7 @@ func sweepWithCoverage(ctx context.Context, opts runOptions, meter WorkMeter, ro
 	covered, problems, err := SweepRouteCoverage(RouteCoverageOptions{
 		BaseURL: opts.apiBaseURL, MetricsURL: opts.coverage.metricsURL, APIKey: opts.apiKey, GrantedAPIKey: opts.coverage.grantedAPIKey,
 		Iterations: opts.iterations, Runs: opts.runs, Timeout: opts.requestTimeout, Meter: meter, Context: ctx,
-		BeforeRoute: beforeRoute,
+		BeforeRoute: BeforeRoute,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("route coverage sweep: %w", err)

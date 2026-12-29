@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
 )
 
 // validatePilotResponse checks the selected read's seeded result contract.
@@ -182,8 +184,8 @@ func validateIndexStatus(payload map[string]any) error {
 	// plus its related set). Any other count means the measured database was
 	// not the isolated seeded corpus.
 	status, ok := payload["status"].(string)
-	if payload["repository_count"] != float64(SeedStoryRepositoryCount) || !object(payload["queue"]) || !ok || status == "" {
-		return fmt.Errorf("index status does not match seeded %d-repository corpus", SeedStoryRepositoryCount)
+	if payload["repository_count"] != float64(latencygate.SeedStoryRepositoryCount) || !object(payload["queue"]) || !ok || status == "" {
+		return fmt.Errorf("index status does not match seeded %d-repository corpus", latencygate.SeedStoryRepositoryCount)
 	}
 	return nil
 }
@@ -194,11 +196,11 @@ func validateIndexStatus(payload map[string]any) error {
 // a real story was served for the seeded anchor.
 func validateRepositoryStory(payload map[string]any) error {
 	repository, ok := payload["repository"].(map[string]any)
-	if !ok || repository["id"] != SeedStoryAnchorID {
+	if !ok || repository["id"] != latencygate.SeedStoryAnchorID {
 		return fmt.Errorf("story repository is not the seeded anchor")
 	}
 	subject, ok := payload["subject"].(map[string]any)
-	if !ok || subject["type"] != "repository" || subject["id"] != SeedStoryAnchorID {
+	if !ok || subject["type"] != "repository" || subject["id"] != latencygate.SeedStoryAnchorID {
 		return fmt.Errorf("story subject is not the seeded anchor")
 	}
 	if !object(payload["deployment_overview"]) {
@@ -266,7 +268,7 @@ func validateRelationshipCatalog(payload map[string]any) error {
 		"RUNS_ON": "runtime", "AWS_lambda_function_uses_image": "runtime", "DEPENDS_ON": "runtime",
 		"INVOKES_CLOUD_ACTION": "security", "READS_CONFIG_FROM": "ops", "TAINT_FLOWS_TO": "ops",
 	}
-	expectedCounts := map[string]float64{"DEPENDS_ON": float64(SeedStoryRelatedCount)}
+	expectedCounts := map[string]float64{"DEPENDS_ON": float64(latencygate.SeedStoryRelatedCount)}
 	verbs, ok := payload["verbs"].([]any)
 	if !ok || len(verbs) != len(expected) || payload["verb_count"] != float64(len(expected)) {
 		return fmt.Errorf("catalog verbs/count mismatch")
@@ -290,7 +292,7 @@ func validateRelationshipCatalog(payload map[string]any) error {
 		}
 		layers[layer] = true
 	}
-	if payload["total_edges"] != float64(SeedStoryRelatedCount) || payload["layer_count"] != float64(len(layers)) {
+	if payload["total_edges"] != float64(latencygate.SeedStoryRelatedCount) || payload["layer_count"] != float64(len(layers)) {
 		return fmt.Errorf("catalog total or layer count mismatch")
 	}
 	return nil

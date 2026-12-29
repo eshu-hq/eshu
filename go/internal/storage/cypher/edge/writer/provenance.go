@@ -74,7 +74,7 @@ const (
 // provenanceEdgeKindForSource maps a writer evidence_source to the single
 // evidence_kinds token stamped on its edges. The golden-corpus gate's
 // shared-verb isolation (RequiredCorrelation.EvidenceKinds,
-// CountCorrelationWithEvidence in cmd/golden-corpus-gate/graph_bolt.go) narrows a
+// CountCorrelationWithEvidence in go/tools/cmd/golden-corpus-gate/graph_bolt.go) narrows a
 // relationship count to edges whose evidence_kinds list contains a given
 // token (evaluated in Go; see CountCorrelationWithEvidence's comment).
 // BUILT_FROM has two independent owners: container_image_identity

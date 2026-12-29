@@ -103,8 +103,8 @@ func TestFactIDProducersDeriveFromScopeAndGeneration(t *testing.T) {
 func TestFactIDProducerGuardSeededViolations(t *testing.T) {
 	root := goSourceRoot(t)
 	emitters := []string{
-		"internal/doctruth/extractor.go",
-		"internal/doctruth/verifier_payload.go",
+		"go/tools/internal/doctruth/extractor.go",
+		"go/tools/internal/doctruth/verifier_payload.go",
 	}
 	all := readProductionGoFiles(t, root)
 

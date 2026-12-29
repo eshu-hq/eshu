@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
+
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 )
 
@@ -59,7 +61,7 @@ func TestPilotOperationsAreImplementedInventoryRoutes(t *testing.T) {
 	if got := operations["GET /api/v0/ingesters/{ingester}"]; got.Path != "/api/v0/ingesters/repository" || got.Expect != "ingester_status" {
 		t.Fatalf("ingester detail pilot = %+v, want the repository path with the ingester_status contract", got)
 	}
-	if got := operations["GET /api/v0/repositories/{repo_id}/story"].Path; got != "/api/v0/repositories/"+SeedStoryAnchorID+"/story" {
+	if got := operations["GET /api/v0/repositories/{repo_id}/story"].Path; got != "/api/v0/repositories/"+latencygate.SeedStoryAnchorID+"/story" {
 		t.Fatalf("story path = %q, want the seeded anchor", got)
 	}
 	toolNames := map[string]bool{}
@@ -186,7 +188,7 @@ func mcpTransportDouble(t *testing.T, queryMux http.Handler) http.Handler {
 func TestSweepOperationsUsesMCPTransportDouble(t *testing.T) {
 	queryMux := http.NewServeMux()
 	queryMux.HandleFunc("GET /api/v0/index-status", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"version":"test","status":"ready","repository_count":%d,"queue":{}}`, SeedStoryRepositoryCount)
+		_, _ = fmt.Fprintf(w, `{"version":"test","status":"ready","repository_count":%d,"queue":{}}`, latencygate.SeedStoryRepositoryCount)
 	})
 	server := httptest.NewServer(mcpTransportDouble(t, queryMux))
 	defer server.Close()

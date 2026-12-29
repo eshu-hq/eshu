@@ -244,7 +244,7 @@ start_bg projector projector_pid "${bin_dir}/eshu-ingester" --role=project
 start_bg reducer reducer_pid "${bin_dir}/eshu-reducer"
 
 # This script's OWN terminal condition, distinct from
-# cmd/golden-corpus-gate/drains.go's factWorkItemsResidualSQL: that query
+# go/tools/cmd/golden-corpus-gate/drains.go's factWorkItemsResidualSQL: that query
 # counts 'dead_letter' AS residual by design (a drained pipeline has none), so
 # it would spin until GATE_DRAIN_TIMEOUT_SECONDS on a deliberately-malformed
 # cassette. This is the failure path's OWN terminal state: every work item has

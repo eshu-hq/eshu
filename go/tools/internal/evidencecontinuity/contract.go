@@ -78,6 +78,7 @@ type SurfaceIndex struct {
 // FindingKind is the stable verifier finding code.
 type FindingKind string
 
+// Finding kinds emitted by the evidence-continuity verifier.
 const (
 	FindingMissingRequiredDomain FindingKind = "missing_required_domain"
 	FindingMissingRequiredCap    FindingKind = "missing_required_capability"

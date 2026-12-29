@@ -64,7 +64,13 @@ status=0
 # unset GOROOT: a stale GOROOT breaks the toolchain the module pins.
 (cd "${repo_root}/go" && env -u GOROOT "${lint_bin}" run --config "${config}" \
   --new-from-rev="${base}" ./...) || status=1
-env -u GOROOT go -C "${script_root}/go" run ./internal/devcmd/doc-comment-lint \
+# go/tools is a nested module: revive must run there too or its exported
+# identifiers escape the doc-comment rule.
+if [ -f "${repo_root}/go/tools/go.mod" ]; then
+  (cd "${repo_root}/go/tools" && env -u GOROOT "${lint_bin}" run --config "${config}" \
+    --new-from-rev="${base}" ./...) || status=1
+fi
+env -u GOROOT go -C "${script_root}/go/tools" run ./internal/devcmd/doc-comment-lint \
   -root "${repo_root}" -base "${base}" || status=1
 
 if [ "${status}" -eq 0 ]; then

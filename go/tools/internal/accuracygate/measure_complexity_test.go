@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/tools/internal/accuracygate"
 	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
+	"github.com/eshu-hq/eshu/go/tools/internal/accuracygate"
 )
 
 // complexityCase is one hand-counted cyclomatic-complexity expectation. A

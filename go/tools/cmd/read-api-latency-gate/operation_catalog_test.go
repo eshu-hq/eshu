@@ -6,11 +6,13 @@ package main
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
 )
 
 // A declared response fixture, independent of the validator's expected map.
 // DEPENDS_ON/total_edges carry the seeded story fan-out (32 =
-// SeedStoryRelatedCount, written literally because const strings cannot
+// latencygate.SeedStoryRelatedCount, written literally because const strings cannot
 // reference it); every other verb is zero.
 const seededCatalogResponse = `{"verbs":[
 {"verb":"CALLS","layer":"code","count":0},
@@ -37,7 +39,7 @@ const seededCatalogResponse = `{"verbs":[
 ],"verb_count":21,"layer_count":6,"total_edges":32}`
 
 // TestPilotCatalogAcceptsSeededStoryEdges is the regression test for the
-// #8556 wave failure: the story seed creates SeedStoryRelatedCount
+// #8556 wave failure: the story seed creates latencygate.SeedStoryRelatedCount
 // Repository->Repository DEPENDS_ON edges (pinned by
 // VerifyRepositoryGraphCounts), so the validator must expect them instead
 // of demanding a zero-edge seed.
@@ -52,10 +54,10 @@ func TestPilotCatalogAcceptsSeededStoryEdges(t *testing.T) {
 	for _, value := range verbs {
 		verb := value.(map[string]any)
 		if verb["verb"] == "DEPENDS_ON" {
-			verb["count"] = float64(SeedStoryRelatedCount)
+			verb["count"] = float64(latencygate.SeedStoryRelatedCount)
 		}
 	}
-	payload["total_edges"] = float64(SeedStoryRelatedCount)
+	payload["total_edges"] = float64(latencygate.SeedStoryRelatedCount)
 	body, err := json.Marshal(payload)
 	if err != nil {
 		t.Fatal(err)
@@ -91,10 +93,10 @@ func TestPilotCatalogRequiresSeededIdentitiesAndCounts(t *testing.T) {
 			for _, value := range verbs {
 				verb := value.(map[string]any)
 				if verb["verb"] == "DEPENDS_ON" {
-					verb["count"] = float64(SeedStoryRelatedCount + 1)
+					verb["count"] = float64(latencygate.SeedStoryRelatedCount + 1)
 				}
 			}
-			payload["total_edges"] = float64(SeedStoryRelatedCount + 1)
+			payload["total_edges"] = float64(latencygate.SeedStoryRelatedCount + 1)
 		},
 	}
 	for name, mutate := range mutants {

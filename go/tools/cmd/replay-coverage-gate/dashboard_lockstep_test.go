@@ -18,7 +18,7 @@ import (
 // registries + manifest. Run after a change that moves coverage (a new scenario,
 // a registry edit), then review the diff:
 //
-//	cd go && go test ./cmd/replay-coverage-gate/ -update-dashboard
+//	cd go/tools && go test ./cmd/replay-coverage-gate/ -update-dashboard
 //
 // Without it, TestCommittedDashboardIsCurrent fails on any drift — so the
 // committed dashboard can never go stale relative to the real coverage.
@@ -28,8 +28,8 @@ var updateDashboard = flag.Bool("update-dashboard", false, "regenerate the commi
 // dashboard, relative to the repository root.
 const committedDashboardRelPath = "docs/public/reference/generated/replay-coverage.md"
 
-// repoRootFromTest resolves the repository root three levels above this package
-// (replay-coverage-gate -> cmd -> go -> repo root).
+// repoRootFromTest resolves the repository root via reporoot (the
+// ESHU_REPO_ROOT override, else the walk-up checkout marker).
 func repoRootFromTest(t *testing.T) string {
 	t.Helper()
 	root, err := reporoot.Root()

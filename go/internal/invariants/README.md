@@ -11,7 +11,7 @@ code.
   names a package which no longer exists.
 - Structural tests cover repeated rules discovered dynamically across the
   repository (with minimum package-count floors): every package under
-  `go/cmd/...` and `go/internal/devcmd/...` staying free of
+  `go/cmd/...`, `go/tools/cmd/...`, and `go/tools/internal/devcmd/...` staying free of
   `aws-sdk-go-v2/service/`, `aws-sdk-go-v2/config`,
   and `aws-sdk-go-v2/credentials/stscreds` imports in both production and test
   closures, `//nolint:dirgate` across all `go/internal/reducer` subpackages,

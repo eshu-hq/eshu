@@ -35,20 +35,44 @@ if [[ "${event_name}" == "pull_request" && "${scope}" == "changed-tests" ]]; the
 		printf 'go-race: scope=changed-tests parsed zero packages\n' >&2
 		exit 1
 	fi
+	main_pkgs=()
+	tools_pkgs=()
 	for pkg in "${pkgs[@]}"; do
-		if [[ "${pkg}" != "." && ! "${pkg}" =~ ^\./[A-Za-z0-9._/-]+$ ]]; then
+		# `tools:`-prefixed selectors belong to the nested go/tools module and
+		# must run from go/tools; they never resolve from go/.
+		target="main"
+		selector="${pkg}"
+		if [[ "${pkg}" == tools:* ]]; then
+			target="tools"
+			selector="${pkg#tools:}"
+		fi
+		if [[ "${selector}" != "." && ! "${selector}" =~ ^\./[A-Za-z0-9._/-]+$ ]]; then
 			printf 'go-race: refusing unsafe package selector %q\n' "${pkg}" >&2
 			exit 1
 		fi
-		case "${pkg}/" in
+		case "${selector}/" in
 		*/../*)
 			printf 'go-race: refusing parent traversal selector %q\n' "${pkg}" >&2
 			exit 1
 			;;
 		esac
+		if [[ "${target}" == "tools" ]]; then
+			tools_pkgs+=("${selector}")
+		else
+			main_pkgs+=("${selector}")
+		fi
 	done
 	printf 'go-race (changed-tests): %d package(s): %s\n' "${#pkgs[@]}" "${pkgs[*]}"
-	go test -count=1 -race -timeout 900s -p 2 "${pkgs[@]}"
+	if [[ "${#main_pkgs[@]}" -gt 0 ]]; then
+		go test -count=1 -race -timeout 900s -p 2 "${main_pkgs[@]}"
+	fi
+	if [[ "${#tools_pkgs[@]}" -gt 0 ]]; then
+		if [[ ! -f tools/go.mod ]]; then
+			printf 'go-race: tools packages selected but go/tools module not found from %s\n' "$(pwd)" >&2
+			exit 1
+		fi
+		(cd tools && go test -count=1 -race -timeout 900s -p 2 "${tools_pkgs[@]}")
+	fi
 	exit 0
 fi
 
@@ -56,14 +80,25 @@ shard_index="${SHARD_INDEX:?SHARD_INDEX is required in full mode}"
 shard_total="${SHARD_TOTAL:?SHARD_TOTAL is required in full mode}"
 weights_file="${GO_RACE_WEIGHTS_FILE:-${repo_root}/specs/go-race-shard-weights.tsv}"
 
-shard_pkgs="$(go list ./... | python3 "${script_dir}/select-go-race-shard.py" \
-	--weights "${weights_file}" \
-	--shard-index "${shard_index}" \
-	--shard-total "${shard_total}")"
-if [[ -z "${shard_pkgs}" ]]; then
-	printf 'shard %s/%s: no packages selected — nothing to test\n' "${shard_index}" "${shard_total}"
-	exit 0
+run_shard() {
+	local label="$1"
+	local shard_pkgs count
+	shard_pkgs="$(go list ./... | python3 "${script_dir}/select-go-race-shard.py" \
+		--weights "${weights_file}" \
+		--shard-index "${shard_index}" \
+		--shard-total "${shard_total}")"
+	if [[ -z "${shard_pkgs}" ]]; then
+		printf 'shard %s/%s (%s): no packages selected — nothing to test\n' "${shard_index}" "${shard_total}" "${label}"
+		return 0
+	fi
+	count="$(printf '%s\n' "${shard_pkgs}" | wc -l | tr -d ' ')"
+	printf 'shard %s/%s (%s): %s package(s)\n' "${shard_index}" "${shard_total}" "${label}" "${count}"
+	printf '%s\n' "${shard_pkgs}" | xargs go test -count=1 -race -timeout 900s -p 2
+}
+
+run_shard "go"
+# The nested go/tools module is invisible to `go list ./...` from go/, so
+# full mode must shard and race-test it explicitly from its own directory.
+if [[ -f tools/go.mod ]]; then
+	(cd tools && run_shard "go/tools")
 fi
-count="$(printf '%s\n' "${shard_pkgs}" | wc -l | tr -d ' ')"
-printf 'shard %s/%s: %s package(s)\n' "${shard_index}" "${shard_total}" "${count}"
-printf '%s\n' "${shard_pkgs}" | xargs go test -count=1 -race -timeout 900s -p 2

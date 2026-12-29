@@ -6,7 +6,7 @@ Diffs the generated JSON Schemas from
 `github.com/eshu-hq/eshu-sdk/factschema/schema` against a baseline and fails
 the build when a schema broke compatibility without a corresponding major
 version bump. This is the "`buf breaking` equivalent for this stack" named in
-[Contract System v1 §6, enforcement gate 1](../../../docs/internal/design/contract-system-v1.md#6-enforcement-gates).
+[Contract System v1 §6, enforcement gate 1](../../../../docs/internal/design/contract-system-v1.md#6-enforcement-gates).
 
 ## Ownership boundary
 
@@ -125,4 +125,4 @@ contexts, never in a deployed Eshu process.
 
 ## Related docs
 
-- [Contract System v1](../../../docs/internal/design/contract-system-v1.md)
+- [Contract System v1](../../../../docs/internal/design/contract-system-v1.md)

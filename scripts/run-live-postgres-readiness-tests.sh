@@ -155,8 +155,18 @@ i=0
 while IFS=$'\t' read -r package pattern tests; do
   i=$((i + 1))
   events="${scratch}/events-${i}.jsonl"
-  if (cd "${repo_root}/go" && go test -json -count=1 -timeout=15m \
-    "${package}" -run "${pattern}") \
+  # go/tools/... packages live in the nested go/tools module: run them
+  # from go/tools with the tools/ prefix stripped, never from go/.
+  pkg_dir="${repo_root}/go"
+  pkg_arg="${package}"
+  case "${package}" in
+    ./tools/*)
+      pkg_dir="${repo_root}/go/tools"
+      pkg_arg="./${package#./tools/}"
+      ;;
+  esac
+  if (cd "${pkg_dir}" && go test -json -count=1 -timeout=15m \
+    "${pkg_arg}" -run "${pattern}") \
     >"${events}" 2>"${scratch}/stderr-${i}" </dev/null; then
     go_status=0
   else

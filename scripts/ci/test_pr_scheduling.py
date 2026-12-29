@@ -135,11 +135,11 @@ def check_pr_plan_trusted_bootstrap(source: str) -> None:
         raise ValueError("pr-plan job missing")
     body = section.group(1)
     if (
-        "ci_gates_pkg=./internal/devcmd/ci-gates; "
-        "[[ -d go/tools/internal/devcmd/ci-gates ]] || ci_gates_pkg=./cmd/ci-gates"
-    ) not in body or '(cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" "${ci_gates_pkg}")' not in body:
+        "ci_gates_dir=go/tools; "
+        "[[ -d go/tools/internal/devcmd/ci-gates ]] || ci_gates_dir=go"
+    ) not in body or '(cd "${ci_gates_dir}" && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./internal/devcmd/ci-gates)' not in body:
         raise ValueError(
-            "pr-plan must resolve ci-gates against both ./internal/devcmd/ci-gates and ./cmd/ci-gates for trusted default-branch checkouts"
+            "pr-plan must resolve ci-gates against both go/tools and go layouts for trusted default-branch checkouts"
         )
 
 
@@ -222,11 +222,11 @@ def main() -> None:
     check_pr_plan_transfer_mode_sentinels(central)
     for hard_only in (
         '(cd go/tools && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./internal/devcmd/ci-gates)',
-        '(cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./cmd/ci-gates)',
+        '(cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./internal/devcmd/ci-gates)',
     ):
         broken = central.replace(
-            'ci_gates_pkg=./internal/devcmd/ci-gates; [[ -d go/tools/internal/devcmd/ci-gates ]] || ci_gates_pkg=./cmd/ci-gates\n'
-            '          (cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" "${ci_gates_pkg}")',
+            'ci_gates_dir=go/tools; [[ -d go/tools/internal/devcmd/ci-gates ]] || ci_gates_dir=go\n'
+            '          (cd "${ci_gates_dir}" && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./internal/devcmd/ci-gates)',
             hard_only,
             1,
         )

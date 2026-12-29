@@ -7,12 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/tools/internal/accuracygate"
-	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
-	"github.com/eshu-hq/eshu/go/tools/internal/admissionaudit"
 	"github.com/eshu-hq/eshu/go/internal/correlation/admission"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
+	"github.com/eshu-hq/eshu/go/tools/internal/accuracygate"
+	"github.com/eshu-hq/eshu/go/tools/internal/admissionaudit"
+	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
 )
 
 // correlationGoldenPath is the checked-in correlation admission golden suite the

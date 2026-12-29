@@ -47,12 +47,14 @@ record_peak() {
 }
 
 # testutil_pass_enabled <pkgs> <module_dir>: true when the verifier is running
-# its default ./cmd/... ./internal/devcmd/... scope on a Go module that contains
-# internal/testutil. Explicit ESHU_DEADCODE_PKGS overrides (such as ./... in the
-# test harness or a single-command local check) run Pass 1 alone.
+# a default scope (./cmd/... on the go/ module since internal/devcmd moved
+# to go/tools, or the historical ./cmd/... ./internal/devcmd/... on a
+# single-module override) on a Go module that contains internal/testutil.
+# Explicit ESHU_DEADCODE_PKGS overrides (such as ./... in the test harness
+# or a single-command local check) run Pass 1 alone.
 testutil_pass_enabled() {
   local scope_pkgs="$1" mod_dir="$2"
-  [ "${scope_pkgs}" = "./cmd/... ./internal/devcmd/..." ] && [ -f "${mod_dir}/go.mod" ] && [ -d "${mod_dir}/internal/testutil" ]
+  { [ "${scope_pkgs}" = "./cmd/..." ] || [ "${scope_pkgs}" = "./cmd/... ./internal/devcmd/..." ]; } && [ -f "${mod_dir}/go.mod" ] && [ -d "${mod_dir}/internal/testutil" ]
 }
 
 # strip_testutil_findings <in_file> <out_file> removes findings whose module-
@@ -222,4 +224,45 @@ run_testutil_pass() {
     exit 2
   fi
   tu_ran=1
+}
+
+# run_tools_module_pass runs the go/tools deadcode pass (default scope
+# only) into ${tmp_root}/tools-raw.txt and sets tools_ran=1. Findings
+# print module-relative, the shape the baseline stores, so the caller
+# merges them into the one current set. Caller supplies the same state
+# as run_testutil_pass plus repo_root, tools_pkgs, and run_deadcode.
+run_tools_module_pass() {
+  module_dir="${repo_root}/go/tools"
+  dc_rc=0
+  # tools_pkgs is an intentional word-split list.
+  # shellcheck disable=SC2086
+  run_deadcode "${gomemlimit}" ${tools_pkgs} >"${tmp_root}/tools-raw.txt" 2>"${tmp_root}/tools-stderr.txt" &
+  dc_pid=$!
+  wait "${dc_pid}" || dc_rc=$?
+  dc_pid=""
+  record_peak "$(gnu_time_rss_kib)" "${gomemlimit}"
+  if [ "${dc_rc}" -ne 0 ]; then
+    trap - TERM HUP INT
+    stop_pdeath_watch
+    stop_memory_watch
+    report_memory
+    printf 'verify-go-deadcode: deadcode failed over %s %s\n' "${module_dir}" "${tools_pkgs}" >&2
+    sed 's/^/    | /' "${tmp_root}/tools-stderr.txt" >&2
+    exit 2
+  fi
+  tools_ran=1
+}
+
+# assemble_current_findings merges Pass 1 (testutil-stripped when Pass 2
+# ran), Pass 2, and the go/tools pass outputs into ${current}, sorted.
+assemble_current_findings() {
+  local parts=("${raw_file}")
+  if [ "${tu_ran}" -eq 1 ]; then
+    strip_testutil_findings "${raw_file}" "${tmp_root}/pass1-filtered.txt"
+    parts=("${tmp_root}/pass1-filtered.txt" "${tmp_root}/testutil-raw.txt")
+  fi
+  if [ "${tools_ran:-0}" -eq 1 ]; then
+    parts+=("${tmp_root}/tools-raw.txt")
+  fi
+  cat "${parts[@]}" | LC_ALL=C sort -u >"${current}"
 }

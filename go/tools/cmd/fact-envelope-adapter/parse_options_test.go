@@ -43,7 +43,9 @@ func TestParseOptionsDefaultsOutUnderRepoRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseOptions(nil) error = %v", err)
 	}
-	want := filepath.Join("..", "go", "internal", "factenvelope", "adapter_generated.go")
+	// The default -repo-root is ../.. (repository root from go/tools), so
+	// the default output descends from there.
+	want := filepath.Join("..", "..", "go", "internal", "factenvelope", "adapter_generated.go")
 	if opts.out != want {
 		t.Fatalf("parseOptions(nil).out = %q, want %q", opts.out, want)
 	}

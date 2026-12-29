@@ -155,7 +155,7 @@ command scope.
 
 ## Related docs
 
-- [Local testing](../../../docs/public/reference/local-testing.md)
-- [CLI reference](../../../docs/public/reference/cli-reference.md)
-- [Environment variables](../../../docs/public/reference/environment-variables.md)
-- [Scripts package notes](../../../scripts/README.md)
+- [Local testing](../../../../docs/public/reference/local-testing.md)
+- [CLI reference](../../../../docs/public/reference/cli-reference.md)
+- [Environment variables](../../../../docs/public/reference/environment-variables.md)
+- [Scripts package notes](../../../../scripts/README.md)

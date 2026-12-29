@@ -13,6 +13,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
+
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
 // hookEvents records the BeforeRoute hook and the API requests on one ordered log.
@@ -106,16 +110,14 @@ func TestSweepRouteCoverageRunsTheHookBeforeEachRoute(t *testing.T) {
 // winners keeper into the coverage sweep as well as the generic one. The generic sweep has no
 // routes here, so the only caller of the keeper is the coverage sweep: dropping the
 // BeforeRoute pass-through leaves the keeper unticked. Not parallel: it swaps
-// winnersKeeperOpener.
+// latencygate.WinnersKeeperOpener.
 func TestSweepWithCoverageRunsTheKeeperInTheCoverageSweep(t *testing.T) {
 	start := time.Date(2026, 11, 29, 6, 39, 0, 0, time.UTC)
-	standIn := &winnersStandIn{clock: start, watermark: start}
-	saved := winnersKeeperOpener
-	defer func() { winnersKeeperOpener = saved }()
-	winnersKeeperOpener = func(context.Context, string, io.Writer) (*winnersWatermarkKeeper, func(), error) {
-		keeper := newWinnersWatermarkKeeper(standIn, nil)
-		keeper.now = standIn.now
-		return keeper, func() {}, nil
+	standIn := &keeperStandIn{clock: start, watermark: start}
+	saved := latencygate.WinnersKeeperOpener
+	defer func() { latencygate.WinnersKeeperOpener = saved }()
+	latencygate.WinnersKeeperOpener = func(context.Context, string, io.Writer) (*latencygate.WinnersWatermarkKeeper, func(), error) {
+		return latencygate.NewWinnersWatermarkKeeperWithClock(standIn, standIn.now, nil), func() {}, nil
 	}
 	core := &fakeCore{counts: map[string]float64{}, labelFor: labelsForRow(routeCoverageRows())}
 	server := httptest.NewServer(core.handler())
@@ -194,5 +196,88 @@ func TestSweepRoutesRunsTheHookBeforeTheSnapshotBegin(t *testing.T) {
 	want := "hook," + strings.Repeat("req,", warmupRequests) + "begin," + strings.Repeat("req,", 2) + "end"
 	if got := strings.Join(events, ","); got != want {
 		t.Fatalf("event order = %s, want %s", got, want)
+	}
+}
+
+// keeperStandIn is the command-side stand-in for the winners freshness
+// contract: its keyed tick stamps the watermark at the stand-in clock, and
+// each served request advances that clock by perRequest, refusing with 503
+// once the watermark is older than the freshness window. The keeper's own
+// cadence contract is proven in the latencygate package tests; here it only
+// needs to tick and age.
+type keeperStandIn struct {
+	mu         sync.Mutex
+	clock      time.Time
+	watermark  time.Time
+	perRequest time.Duration
+	ticks      int
+}
+
+func (s *keeperStandIn) now() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.clock
+}
+
+// ResweepWinnersKeyed stamps the watermark at the stand-in clock.
+func (s *keeperStandIn) ResweepWinnersKeyed(context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ticks++
+	s.watermark = s.clock
+	return supplychaincore.SupplyChainImpactWinnersResweep{Watermark: s.clock}, nil
+}
+
+// ServeHTTP advances the clock per request and refuses once stale.
+func (s *keeperStandIn) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.clock = s.clock.Add(s.perRequest)
+	if s.clock.Sub(s.watermark) > latencygate.WinnersFreshnessWindow {
+		http.Error(w, "supply-chain impact aggregates are unavailable: the winners read model is not fresh", http.StatusServiceUnavailable)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// TestSweepWithCoverageWiresTheKeeperOnTheWinnersLeg proves the run wires the keeper: the
+// winners leg (winnersRead) ticks before its first route and stays fresh over a sweep that
+// outlasts the window, and the legacy leg opens no keeper. Removing the wiring in
+// sweepWithCoverage fails the winners case. Not parallel: it swaps latencygate.WinnersKeeperOpener.
+func TestSweepWithCoverageWiresTheKeeperOnTheWinnersLeg(t *testing.T) {
+	start := time.Date(2026, 11, 29, 6, 39, 0, 0, time.UTC)
+	for _, winners := range []bool{true, false} {
+		standIn := &keeperStandIn{clock: start, watermark: start, perRequest: time.Second}
+		opened := 0
+		saved := latencygate.WinnersKeeperOpener
+		latencygate.WinnersKeeperOpener = func(context.Context, string, io.Writer) (*latencygate.WinnersWatermarkKeeper, func(), error) {
+			opened++
+			return latencygate.NewWinnersWatermarkKeeperWithClock(standIn, standIn.now, nil), func() {}, nil
+		}
+		server := httptest.NewServer(standIn)
+		routes := make([]string, 0, 8)
+		for i := 0; i < 8; i++ {
+			routes = append(routes, "GET /api/v0/supply-chain/impact/route-"+string(rune('a'+i)))
+		}
+		results, problems, err := sweepWithCoverage(context.Background(), runOptions{
+			apiBaseURL: server.URL, apiKey: "k", iterations: 20, requestTimeout: 5 * time.Second, winnersRead: winners,
+		}, nil, routes, nil)
+		server.Close()
+		latencygate.WinnersKeeperOpener = saved
+		if err != nil || len(problems) != 0 {
+			t.Fatalf("winners=%t: sweepWithCoverage = problems %v err %v", winners, problems, err)
+		}
+		hardFailed := 0
+		for _, r := range results {
+			if r.HardFailed {
+				hardFailed++
+			}
+		}
+		switch {
+		case winners && (opened != 1 || standIn.ticks == 0 || hardFailed != 0):
+			t.Fatalf("winners leg: opened %d keepers, %d ticks, %d hard-failed routes; want 1, >0, 0", opened, standIn.ticks, hardFailed)
+		case !winners && opened != 0:
+			t.Fatalf("legacy leg opened %d winners keepers, want none", opened)
+		}
 	}
 }

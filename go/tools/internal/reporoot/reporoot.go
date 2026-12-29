@@ -15,8 +15,8 @@ const EnvVar = "ESHU_REPO_ROOT"
 
 // Root returns the absolute repository root. It checks ESHU_REPO_ROOT first,
 // then walks up from the current working directory, then from this source
-// file's directory, looking for the checkout marker (a go/go.mod file next
-// to a specs directory, or a .git entry).
+// file's directory, looking for the checkout marker (go/go.mod and
+// go/tools/go.mod next to a specs directory or a .git entry).
 func Root() (string, error) {
 	if v := os.Getenv(EnvVar); v != "" {
 		abs, err := filepath.Abs(v)
@@ -75,15 +75,20 @@ func walkUp(start string) (string, bool) {
 }
 
 func isRoot(dir string) bool {
-	if st, err := os.Stat(filepath.Join(dir, "go", "go.mod")); err == nil && !st.IsDir() {
-		if st, err := os.Stat(filepath.Join(dir, "specs")); err == nil && st.IsDir() {
-			return true
+	// A checkout root carries both module files and the specs tree. The
+	// go/tools/go.mod requirement keeps a stray parent directory that
+	// merely contains a go.mod (for example the directory above a
+	// worktree) from being mistaken for the checkout root.
+	for _, rel := range []string{filepath.Join("go", "go.mod"), filepath.Join("go", "tools", "go.mod")} {
+		st, err := os.Stat(filepath.Join(dir, rel))
+		if err != nil || st.IsDir() {
+			return false
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-		if st, err := os.Stat(filepath.Join(dir, "go", "tools", "go.mod")); err == nil && !st.IsDir() {
-			return true
-		}
+	st, err := os.Stat(filepath.Join(dir, "specs"))
+	if err == nil && st.IsDir() {
+		return true
 	}
-	return false
+	_, err = os.Stat(filepath.Join(dir, ".git"))
+	return err == nil
 }

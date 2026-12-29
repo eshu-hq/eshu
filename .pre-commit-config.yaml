@@ -117,7 +117,7 @@ repos:
       # blind spot filename-stutter's parent-repeat check and dirgate's
       # file-placement check both miss: a brand-new directory whose OWN name
       # glues two full words together (workloadinstance, iamcantargets,
-      # taghistory all landed uncaught). See go/internal/devcmd/naming-glue-gate/doc.go
+      # taghistory all landed uncaught). See go/tools/internal/devcmd/naming-glue-gate/doc.go
       # for why this needs a model rather than a maintained word list, and
       # README.md there for why it fails open on a missing key or API error
       # (an infrastructure problem, not a naming violation) and stays
@@ -226,14 +226,14 @@ repos:
         name: Go package docs (doc.go/README.md)
         entry: scripts/verify-package-docs.sh
         language: script
-        files: '^go/(internal|cmd)/'
+        files: '^go/(internal|cmd|tools/(internal|cmd))/'
         pass_filenames: false
 
       - id: capability-surface-inventory
         name: capability surface-inventory drift
         entry: scripts/dev/precommit-go.sh surface
         language: script
-        files: '^(go/internal/capabilitycatalog/|go/cmd/|specs/surface-inventory)'
+        files: '^(go/internal/capabilitycatalog/|go/cmd/|go/tools/cmd/|specs/surface-inventory)'
         pass_filenames: false
         require_serial: true
 

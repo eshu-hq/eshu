@@ -96,6 +96,9 @@ repo_root="$(cd "${ESHU_DEADCODE_REPO_ROOT:-${script_root}}" && pwd -P)"
 module_dir="${ESHU_DEADCODE_MODULE_DIR:-${repo_root}/go}"
 baseline="${ESHU_DEADCODE_BASELINE:-${repo_root}/specs/go-deadcode-baseline.v1.txt}"
 pkgs="${ESHU_DEADCODE_PKGS:-./cmd/... ./internal/devcmd/...}"
+# Default runs split by module (devcmd moved to go/tools); overrides stay single-module.
+default_scope=0; tools_pkgs="./cmd/... ./internal/devcmd/..."
+if [ -z "${ESHU_DEADCODE_MODULE_DIR:-}" ] && [ -z "${ESHU_DEADCODE_PKGS:-}" ]; then default_scope=1; pkgs="./cmd/..."; fi
 version="${ESHU_DEADCODE_VERSION:-v0.54.0}"
 
 tmp_root="$(mktemp -d)"
@@ -467,16 +470,13 @@ tu_ran=0
 if testutil_pass_enabled "${pkgs}" "${module_dir}"; then
   run_testutil_pass "${p1_rss_kib}" "$((SECONDS - dc_start))"
 fi
+tools_ran=0
+if [ "${default_scope}" -eq 1 ] && [ -f "${repo_root}/go/tools/go.mod" ]; then run_tools_module_pass; fi
 trap - TERM HUP INT
 stop_pdeath_watch
 stop_memory_watch
 report_memory
-if [ "${tu_ran}" -eq 1 ]; then
-  strip_testutil_findings "${raw_file}" "${tmp_root}/pass1-filtered.txt"
-  cat "${tmp_root}/pass1-filtered.txt" "${tmp_root}/testutil-raw.txt" | LC_ALL=C sort -u >"${current}"
-else
-  LC_ALL=C sort -u "${raw_file}" >"${current}"
-fi
+assemble_current_findings
 
 if [ "${1:-}" = "--print-current" ]; then
   cat "${current}"

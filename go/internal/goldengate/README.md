@@ -21,7 +21,7 @@ so nothing else could import them. Two consumers need the *same* logic:
 
 Because both call the identical `Evaluate*` logic, the contributor's
 credential-free proof and the in-repo gate cannot drift — there is no forked
-assertion copy to keep in sync. `cmd/golden-corpus-gate/shared.go` re-exports
+assertion copy to keep in sync. `go/tools/cmd/golden-corpus-gate/shared.go` re-exports
 these symbols under package-local names so the gate's existing call sites and
 tests are unchanged.
 

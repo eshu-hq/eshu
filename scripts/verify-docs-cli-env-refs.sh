@@ -73,7 +73,7 @@ fi
 
 if [[ -z "${checker_binary}" ]]; then
   checker_binary="${tmp_dir}/docs-cli-env-refs"
-  GOCACHE="${gocache}-checker" go -C "${repo_root}/go" build \
+  GOCACHE="${gocache}-checker" go -C "${repo_root}/go/tools" build \
     -o "${checker_binary}" ./cmd/docs-cli-env-refs
 fi
 

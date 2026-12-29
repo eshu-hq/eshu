@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
+
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 	"github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -32,8 +34,8 @@ func main() {
 	nodesPerLabel := flag.Int("nodes-per-label", 150000, "synthetic graph nodes to seed per infra label")
 	iacFactCount := flag.Int("iac-fact-count", 150000, "IaC content_entity fact_records rows to seed (issue #6793: currentInventoryCTE jsonb detoast cost)")
 	winnersFactCount := flag.Int("winners-fact-count", 20000, "reducer_supply_chain_impact_finding rows to seed into the supports table for the winners-read leg (issue #11170: rebuilt into supply_chain_impact_canonical_winners so findings serve byte-identical from the read model)")
-	ssmHostCount := flag.Int("ssm-host-count", ssmHostDefaultCount, "SSM hosts to seed as aws_ssm_host_application/platform facts for /cloud/ssm-host-inventory (issue #11808: an empty fleet made its work budget guard nothing); must exceed the page prefix")
-	sharedIntentCount := flag.Int("shared-intent-count", defaultSharedIntentCount, "shared_projection_intents rows to seed, newest 1% pending (issue #6820: the status routes' domain backlog aggregate must read pending intents by index, not scan the table)")
+	ssmHostCount := flag.Int("ssm-host-count", latencygate.SSMHostDefaultCount, "SSM hosts to seed as aws_ssm_host_application/platform facts for /cloud/ssm-host-inventory (issue #11808: an empty fleet made its work budget guard nothing); must exceed the page prefix")
+	sharedIntentCount := flag.Int("shared-intent-count", latencygate.DefaultSharedIntentCount, "shared_projection_intents rows to seed, newest 1% pending (issue #6820: the status routes' domain backlog aggregate must read pending intents by index, not scan the table)")
 	iterations := flag.Int("iterations", 20, "requests per route for the p95 sweep")
 	runs := flag.Int("runs", 1, "counted sweeps per route after discarded warmups; later passes have no additional warmup (default 1: P95 uses the first counted pass)")
 	budgetsPath := flag.String("budgets", "testdata/benchmarks/read-api-route-budgets.txt", "route latency budget table path")
@@ -291,29 +293,29 @@ func run(opts runOptions) (runErr error) {
 // seed connects to Postgres and the graph backend and seeds both from a
 // freshly built SeedPlan.
 func seed(ctx context.Context, opts runOptions) error {
-	plan := BuildSeedPlan(SeedPlanOptions{TotalScopes: opts.totalScopes})
+	plan := latencygate.BuildSeedPlan(latencygate.SeedPlanOptions{TotalScopes: opts.totalScopes})
 	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding %d scopes, %d generations, %d work items\n",
-		len(plan.Scopes), countGenerations(plan), countWorkItems(plan))
+		len(plan.Scopes), latencygate.CountGenerations(plan), latencygate.CountWorkItems(plan))
 
 	pool, err := pgxpool.New(ctx, opts.postgresDSN)
 	if err != nil {
 		return fmt.Errorf("connect postgres: %w", err)
 	}
 	defer pool.Close()
-	if err := SeedPostgres(ctx, pool, plan); err != nil {
+	if err := latencygate.SeedPostgres(ctx, pool, plan); err != nil {
 		return fmt.Errorf("seed postgres: %w", err)
 	}
 
-	intents, err := BuildSharedIntentPlan(plan, SharedIntentPlanOptions{
+	intents, err := latencygate.BuildSharedIntentPlan(plan, latencygate.SharedIntentPlanOptions{
 		Total:   opts.sharedIntents,
-		Pending: sharedIntentPending(opts.sharedIntents, defaultSharedIntentPendingPercent),
+		Pending: latencygate.SharedIntentPending(opts.sharedIntents, latencygate.DefaultSharedIntentPendingPercent),
 	})
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding %d shared projection intents across %d domains (newest %d pending; the corpus the status routes' domain backlog aggregate reads)\n",
-		intents.Len(), len(contract.ProjectionDomains()), sharedIntentPending(opts.sharedIntents, defaultSharedIntentPendingPercent))
-	if err := SeedSharedIntents(ctx, pool, intents); err != nil {
+		intents.Len(), len(contract.ProjectionDomains()), latencygate.SharedIntentPending(opts.sharedIntents, latencygate.DefaultSharedIntentPendingPercent))
+	if err := latencygate.SeedSharedIntents(ctx, pool, intents); err != nil {
 		return err
 	}
 
@@ -322,18 +324,18 @@ func seed(ctx context.Context, opts runOptions) error {
 		return fmt.Errorf("seed plan has no %s-kind scope to anchor IaC facts on", scope.CollectorTerraformState)
 	}
 	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding %d IaC content_entity facts on scope %s\n", opts.iacFactCount, iacScope.ScopeID)
-	iacFacts := BuildIaCFacts(iacScope.ScopeID, iacScope.ActiveGenerationID, opts.iacFactCount)
-	if err := SeedIaCFacts(ctx, pool, iacFacts, time.Now().UTC()); err != nil {
+	iacFacts := latencygate.BuildIaCFacts(iacScope.ScopeID, iacScope.ActiveGenerationID, opts.iacFactCount)
+	if err := latencygate.SeedIaCFacts(ctx, pool, iacFacts, time.Now().UTC()); err != nil {
 		return fmt.Errorf("seed IaC facts: %w", err)
 	}
 
 	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding %d cloud/state facts per label on scope %s (the fact corpus /cloud/inventory reads)\n", opts.nodesPerLabel, iacScope.ScopeID)
-	cloudStateFacts := BuildCloudStateFacts(iacScope.ScopeID, iacScope.ActiveGenerationID, opts.nodesPerLabel)
-	if err := SeedCloudStateFacts(ctx, pool, cloudStateFacts, time.Now().UTC()); err != nil {
+	cloudStateFacts := latencygate.BuildCloudStateFacts(iacScope.ScopeID, iacScope.ActiveGenerationID, opts.nodesPerLabel)
+	if err := latencygate.SeedCloudStateFacts(ctx, pool, cloudStateFacts, time.Now().UTC()); err != nil {
 		return fmt.Errorf("seed cloud/state facts: %w", err)
 	}
 
-	ssmHostFacts, err := seedSSMHostCorpus(ctx, pool, plan, opts.ssmHostCount, time.Now().UTC())
+	ssmHostFacts, err := latencygate.SeedSSMHostCorpus(ctx, pool, plan, opts.ssmHostCount, time.Now().UTC())
 	if err != nil {
 		return fmt.Errorf("seed ssm host facts: %w", err)
 	}
@@ -349,84 +351,84 @@ func seed(ctx context.Context, opts runOptions) error {
 	// winners empty, so the rebuild counts and the non-empty-table proof
 	// below are the real validity gate for the leg.
 	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding %d supply-chain impact finding supports for the winners-read leg\n", opts.winnersFactCount)
-	winnersFacts := BuildWinnersFindingFacts(winnersAnchorsFromPlan(plan), opts.winnersFactCount, winnersSourcesPerGroup)
-	if err := seedWinnersSupportsFromDSN(ctx, opts.postgresDSN, winnersFacts); err != nil {
+	winnersFacts := latencygate.BuildWinnersFindingFacts(latencygate.WinnersAnchorsFromPlan(plan), opts.winnersFactCount, latencygate.WinnersSourcesPerGroup)
+	if err := latencygate.SeedWinnersSupportsFromDSN(ctx, opts.postgresDSN, winnersFacts); err != nil {
 		return fmt.Errorf("seed winners finding supports: %w", err)
 	}
 
-	expectedCounts := expectedRelationalCounts(plan, iacFacts)
+	expectedCounts := latencygate.ExpectedRelationalCounts(plan, iacFacts)
 	expectedCounts["fact_records"] += len(cloudStateFacts) + ssmHostFacts
 	expectedCounts["supply_chain_impact_finding_supports"] = len(winnersFacts)
-	addSharedIntentCounts(expectedCounts, intents)
-	if err := VerifyRelationalCounts(ctx, pool, expectedCounts); err != nil {
+	latencygate.AddSharedIntentCounts(expectedCounts, intents)
+	if err := latencygate.VerifyRelationalCounts(ctx, pool, expectedCounts); err != nil {
 		return fmt.Errorf("verify seeded Postgres tables: %w", err)
 	}
 
 	// Supports need no seed-phase readiness stand-in since #12921 retired the
 	// supports backfill and its readiness gate: the seeded supports rows above
 	// are served unconditionally, exactly as a live install serves them.
-	if inserted, updated, deleted, unchanged, err := rebuildSeededWinners(ctx, opts.postgresDSN, expectedWinnerGroups(opts.winnersFactCount, winnersSourcesPerGroup)); err != nil {
+	if inserted, updated, deleted, unchanged, err := latencygate.RebuildSeededWinners(ctx, opts.postgresDSN, latencygate.ExpectedWinnerGroups(opts.winnersFactCount, latencygate.WinnersSourcesPerGroup)); err != nil {
 		return fmt.Errorf("rebuild seeded winners: %w", err)
 	} else {
 		fmt.Fprintf(os.Stderr, "read-api-latency-gate: winners rebuild inserted=%d updated=%d deleted=%d unchanged=%d\n",
 			inserted, updated, deleted, unchanged)
 	}
 
-	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding %d nodes per infra label (%d labels)\n", opts.nodesPerLabel, len(infraLabels))
-	graphOpts := SeedGraphOptions{
+	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding %d nodes per infra label (%d labels)\n", opts.nodesPerLabel, len(latencygate.InfraLabels))
+	graphOpts := latencygate.SeedGraphOptions{
 		URI:           opts.graphURI,
 		Username:      opts.graphUsername,
 		Password:      opts.graphPassword,
 		DatabaseName:  opts.graphDatabase,
 		NodesPerLabel: opts.nodesPerLabel,
 	}
-	if err := SeedGraph(ctx, graphOpts); err != nil {
+	if err := latencygate.SeedGraph(ctx, graphOpts); err != nil {
 		return fmt.Errorf("seed graph: %w", err)
 	}
 
 	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding %d correlated IaC graph nodes (uid = Postgres entity_id)\n", len(iacFacts))
-	if err := SeedIaCGraphNodes(ctx, graphOpts, iacFacts); err != nil {
+	if err := latencygate.SeedIaCGraphNodes(ctx, graphOpts, iacFacts); err != nil {
 		return fmt.Errorf("seed IaC graph nodes: %w", err)
 	}
 
-	if err := VerifyGraphNodeCounts(ctx, graphOpts, expectedGraphNodeCounts(opts.nodesPerLabel, iacFacts)); err != nil {
+	if err := latencygate.VerifyGraphNodeCounts(ctx, graphOpts, latencygate.ExpectedGraphNodeCounts(opts.nodesPerLabel, iacFacts)); err != nil {
 		return fmt.Errorf("verify seeded graph: %w", err)
 	}
-	if err := VerifyGraphDimensions(ctx, graphOpts); err != nil {
+	if err := latencygate.VerifyGraphDimensions(ctx, graphOpts); err != nil {
 		return fmt.Errorf("verify seeded graph: %w", err)
 	}
 
-	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding content_entities rows mirroring the %d content-derived infra labels and the IaC nodes\n", len(contentDerivedInfraLabels()))
-	if err := SeedInfraContentEntities(ctx, pool, opts.nodesPerLabel, iacFacts, time.Now().UTC()); err != nil {
+	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding content_entities rows mirroring the %d content-derived infra labels and the IaC nodes\n", len(latencygate.ContentDerivedInfraLabels()))
+	if err := latencygate.SeedInfraContentEntities(ctx, pool, opts.nodesPerLabel, iacFacts, time.Now().UTC()); err != nil {
 		return fmt.Errorf("seed infra content_entities: %w", err)
 	}
-	if err := MarkOwnerLedgerBackfillComplete(ctx, pool, time.Now().UTC()); err != nil {
+	if err := latencygate.MarkOwnerLedgerBackfillComplete(ctx, pool, time.Now().UTC()); err != nil {
 		return err
 	}
-	if err := VerifyContentEntityCounts(ctx, pool, expectedContentEntityCounts(opts.nodesPerLabel, iacFacts)); err != nil {
+	if err := latencygate.VerifyContentEntityCounts(ctx, pool, latencygate.ExpectedContentEntityCounts(opts.nodesPerLabel, iacFacts)); err != nil {
 		return fmt.Errorf("verify seeded content_entities: %w", err)
 	}
 
 	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding story plus search content_files and gate content_entities (#7009 pilots)\n")
-	if err := SeedContentFiles(ctx, pool, time.Now().UTC()); err != nil {
+	if err := latencygate.SeedContentFiles(ctx, pool, time.Now().UTC()); err != nil {
 		return fmt.Errorf("seed story and search content: %w", err)
 	}
-	if err := VerifyContentFileCounts(ctx, pool, ExpectedContentFileCounts()); err != nil {
+	if err := latencygate.VerifyContentFileCounts(ctx, pool, latencygate.ExpectedContentFileCounts()); err != nil {
 		return fmt.Errorf("verify seeded content: %w", err)
 	}
 	fmt.Fprintf(os.Stderr, "read-api-latency-gate: finalizing deferred content search indexes after the bulk content drain\n")
-	if err := finalizeContentSearchIndexes(ctx, opts.postgresDSN); err != nil {
+	if err := latencygate.FinalizeContentSearchIndexes(ctx, opts.postgresDSN); err != nil {
 		return fmt.Errorf("seed content search index finalization: %w", err)
 	}
-	if err := VerifyContentSearchReadiness(ctx, pool); err != nil {
+	if err := latencygate.VerifyContentSearchReadiness(ctx, pool); err != nil {
 		return fmt.Errorf("verify content search readiness: %w", err)
 	}
 
-	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding %d story repository nodes and edges\n", SeedStoryRepositoryCount)
-	if err := SeedRepositoryGraph(ctx, graphOpts); err != nil {
+	fmt.Fprintf(os.Stderr, "read-api-latency-gate: seeding %d story repository nodes and edges\n", latencygate.SeedStoryRepositoryCount)
+	if err := latencygate.SeedRepositoryGraph(ctx, graphOpts); err != nil {
 		return fmt.Errorf("seed story repository graph: %w", err)
 	}
-	if err := VerifyRepositoryGraphCounts(ctx, graphOpts); err != nil {
+	if err := latencygate.VerifyRepositoryGraphCounts(ctx, graphOpts); err != nil {
 		return fmt.Errorf("verify story repository graph: %w", err)
 	}
 
@@ -438,7 +440,7 @@ func seed(ctx context.Context, opts runOptions) error {
 
 	fmt.Fprintln(os.Stderr, "read-api-latency-gate: VACUUM (ANALYZE) seeded Postgres tables (sets the visibility map before the sweep, #11224)")
 	vacuumStart := time.Now()
-	if err := vacuumAnalyzeSeededTables(ctx, pool); err != nil {
+	if err := latencygate.VacuumAnalyzeSeededTables(ctx, pool); err != nil {
 		return fmt.Errorf("vacuum analyze seeded tables: %w", err)
 	}
 	fmt.Fprintf(os.Stderr, "read-api-latency-gate: VACUUM (ANALYZE) finished in %s\n", time.Since(vacuumStart).Round(time.Millisecond))
@@ -448,29 +450,13 @@ func seed(ctx context.Context, opts runOptions) error {
 
 // firstScopeOfKind returns the first scope in plan.Scopes with the given
 // collector kind, in plan.Scopes' (deterministic) order.
-func firstScopeOfKind(plan SeedPlan, kind scope.CollectorKind) (SeedScope, bool) {
+func firstScopeOfKind(plan latencygate.SeedPlan, kind scope.CollectorKind) (latencygate.SeedScope, bool) {
 	for _, s := range plan.Scopes {
 		if s.CollectorKind == kind {
 			return s, true
 		}
 	}
-	return SeedScope{}, false
-}
-
-func countGenerations(plan SeedPlan) int {
-	n := 0
-	for _, gens := range plan.GenerationsByScope {
-		n += len(gens)
-	}
-	return n
-}
-
-func countWorkItems(plan SeedPlan) int {
-	n := 0
-	for _, items := range plan.WorkItemsByGeneration {
-		n += len(items)
-	}
-	return n
+	return latencygate.SeedScope{}, false
 }
 
 func envOr(key, fallback string) string {

@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
 )
 
 // OracleCounts is the independently computed truth a winners-leg findings
@@ -42,7 +44,7 @@ func CheckSupportsOracle(counts OracleCounts, total, sourcesPerGroup int) error 
 	if counts.SupportsRows != int64(total) {
 		return fmt.Errorf("supply_chain_impact_finding_supports holds %d rows, want %d seeded supports (a partial seed leaves the winners leg measuring a smaller read model)", counts.SupportsRows, total)
 	}
-	wantGroups := expectedWinnerGroups(total, sourcesPerGroup)
+	wantGroups := latencygate.ExpectedWinnerGroups(total, sourcesPerGroup)
 	if counts.CanonicalGroups != wantGroups {
 		return fmt.Errorf("supply_chain_impact_finding_supports holds %d canonical groups, want %d (one per seeded group)", counts.CanonicalGroups, wantGroups)
 	}
@@ -112,7 +114,7 @@ func verifyWinnersOracle(ctx context.Context, opts runOptions) error {
 	if err != nil {
 		return err
 	}
-	if err := CheckSupportsOracle(counts, opts.winnersFactCount, winnersSourcesPerGroup); err != nil {
+	if err := CheckSupportsOracle(counts, opts.winnersFactCount, latencygate.WinnersSourcesPerGroup); err != nil {
 		return err
 	}
 	page, err := os.ReadFile(opts.oraclePagePath)

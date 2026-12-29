@@ -9,9 +9,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
-	"time"
 )
 
 // mirrorRepoRoot resolves the enclosing eshu checkout root from this test

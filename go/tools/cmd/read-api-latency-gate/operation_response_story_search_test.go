@@ -7,14 +7,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
 )
 
 // seededStoryResponse is a declared story answer for the seeded anchor,
 // independent of the validator's field list.
 func seededStoryResponse() map[string]any {
 	return map[string]any{
-		"repository": map[string]any{"id": SeedStoryAnchorID, "name": SeedStoryAnchorName},
-		"subject":    map[string]any{"type": "repository", "id": SeedStoryAnchorID},
+		"repository": map[string]any{"id": latencygate.SeedStoryAnchorID, "name": latencygate.SeedStoryAnchorName},
+		"subject":    map[string]any{"type": "repository", "id": latencygate.SeedStoryAnchorID},
 		"deployment_overview": map[string]any{
 			"deployment_artifacts": map[string]any{"delivery_paths": []any{}},
 		},

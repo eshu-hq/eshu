@@ -377,6 +377,18 @@ while IFS="${tab}" read -r kind old new; do
   while IFS= read -r hit; do
     [ -n "${hit}" ] || continue
     hit_file="${hit%%:*}"
+    # A correctly repointed reference to the rename target can still
+    # contain the vacated needle as a suffix: moving go/cmd/x to
+    # go/tools/cmd/x leaves "cmd/x" inside the new path, and the
+    # left-edge anchor (a slash) matches it. Strip every occurrence of
+    # the rename target from the line and skip the hit when no needle
+    # remains outside the target.
+    if [ "${kind:-go}" != "md" ] && [ -n "${new}" ]; then
+      stripped="${hit//${new}/}"
+      if ! printf '%s' "${stripped}" | grep -q -E -- "(^|[^A-Za-z0-9_-])${escaped_needle}"; then
+        continue
+      fi
+    fi
     if allowed "${hit_file}:${old}"; then
       continue
     fi

@@ -3,4 +3,4 @@
 
 package factenvelope
 
-//go:generate sh -c "cd ../../tools && go run ./cmd/fact-envelope-adapter -repo-root ../../.."
+//go:generate sh -c "cd ../../tools && go run ./cmd/fact-envelope-adapter -repo-root ../.."

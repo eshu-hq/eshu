@@ -10,7 +10,7 @@ credential-free and Docker-free; backend-required scenarios run in their named
 proof gates.
 
 This command is the thin orchestrator; the typed, unit-tested reconciliation
-logic lives in [`internal/replaycoverage`](../../internal/replaycoverage).
+logic lives in [`internal/replaycoverage`](../../../internal/replaycoverage).
 
 ## What it does
 

@@ -146,7 +146,7 @@ Deploy-contract packages (`internal/deploy`, `internal/runtime`,
 checkout and fail closed without it:
 
 ```bash
-export ESHU_DEPLOY_CHECKOUT=/path/to/eshu-deploy  # at the pinned commit in go/internal/deploy/checkout_test.go
+export ESHU_DEPLOY_CHECKOUT=/path/to/eshu-deploy  # at the pinned commit in go/tools/internal/deploy/checkout_test.go
 cd go
 go test ./internal/deploy/ ./internal/runtime/ ./internal/cli/demo/ -count=1
 ```

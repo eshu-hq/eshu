@@ -40,7 +40,7 @@ go test ./internal/conformance -count=1
 $EDITOR internal/conformance/testdata/starter-spec.yaml
 go run ./cmd/collector-<record-capable-collector> -mode=record \
   -cassette-file=internal/conformance/testdata/starter-cassette.json
-$EDITOR internal/conformance/observe.go
+$EDITOR go/tools/internal/conformance/observe.go
 go test ./internal/conformance -count=1
 ```
 
@@ -54,7 +54,7 @@ removal and `collector-aws-cloud` (pseudonymized, see
 in-tree record pilot remains; out-of-tree collectors should substitute their
 own record-capable binary after adding the same recorder seam.
 
-After recording real collector facts, update `internal/conformance/observe.go` so
+After recording real collector facts, update `go/tools/internal/conformance/observe.go` so
 `Observe` maps those fact kinds into the node, edge, correlation, property, and
 evidence observations expected by `internal/conformance/testdata/starter-spec.yaml`.
 The starter `Observe` seam intentionally rejects unknown fact kinds; leaving it

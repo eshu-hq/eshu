@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/tools/internal/accuracygate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	"github.com/eshu-hq/eshu/go/internal/testutil/audit"
 	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
+	"github.com/eshu-hq/eshu/go/tools/internal/accuracygate"
 )
 
 // resolverCoveredLanguages is the published cross-repo call-resolver coverage

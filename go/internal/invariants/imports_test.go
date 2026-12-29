@@ -29,11 +29,12 @@ const repoRoot = "../../.."
 // Lowered from 850 -> 650 in #13355 Wave 3A-2b after internal/parser,
 // internal/collector/repo, internal/collector/git, and internal/workflowimage
 // were deleted (701 enforced bans remain).
-// Lowered from 650 -> 600 in the go/tools nested-module move (#13507) after
-// devcmd, review, accuracygate, admissionaudit, evidencecontinuity,
-// doctruth, deploy, conformance, and 14 gate/tool commands left the parent
-// module and their bans transitioned to gone (607 enforced bans remain).
-const minBans = 600
+// Restored to 650 after the go/tools nested-module move (#13507) repointed
+// the nine moved subjects (fact-envelope-adapter, fact-kind-registry,
+// factschema-diff, ifa, mock-prometheus-mimir, payload-usage-manifest,
+// tagged-vet-cache, accuracygate, admissionaudit) at go/tools/... via
+// from: annotations, so their bans are enforced again instead of gone.
+const minBans = 650
 
 // matches reports whether the import name imported falls under pattern.
 func matches(imported, pattern string) bool {

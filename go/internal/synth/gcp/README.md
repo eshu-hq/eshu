@@ -136,7 +136,7 @@ same order and produces byte-identical merged output
 (`TestGenerateMultiScopeIsByteIdenticalForSameInputs`).
 
 `go/cmd/ifa`'s `ifa synth-cassette -seed -projects -resources -out` verb
-(`go/cmd/ifa/synth_cassette.go`) is the CLI wrapper
+(`go/tools/cmd/ifa/synth_cassette.go`) is the CLI wrapper
 `scripts/verify-ifa-determinism.sh` calls to generate a scratch multi-scope
 cassette per matrix run; no synth-cassette output is ever checked into
 `testdata/`.

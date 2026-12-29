@@ -5,15 +5,16 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
 	"gopkg.in/yaml.v3"
 )
 
 const (
-	workflowPath = "../../../../../.github/workflows/test.yml"
-	dirgateJob   = "dirgate"
+	dirgateJob = "dirgate"
 	// Pull requests may skip dirgate only when the trusted plan omits it.
 	dirgatePlanIf = "${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], 'dirgate')) }}"
 )
@@ -111,7 +112,7 @@ func checkDirgateJob(content []byte) []string {
 
 func liveWorkflow(t *testing.T) string {
 	t.Helper()
-	data, err := os.ReadFile(workflowPath)
+	data, err := os.ReadFile(filepath.Join(reporoot.MustRoot(), ".github", "workflows", "test.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

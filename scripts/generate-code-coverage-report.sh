@@ -134,6 +134,14 @@ if [[ "${run_tests}" != "0" ]]; then
 	# test-stage failures get the stalled-package report.
 	: >"${test_started}"
 	(cd "${repo_root}/go" && go test ./... -covermode=count -coverprofile="${profile}" 2>&1 | tee "${test_log}")
+	# go/tools is a nested module invisible to `go test ./...` from go/;
+	# run it separately and append its blocks (skipping its mode line) so
+	# the report covers both modules.
+	if [[ -f "${repo_root}/go/tools/go.mod" ]]; then
+		tools_profile="${tmp_root}/go-tools-coverage.out"
+		(cd "${repo_root}/go/tools" && go test ./... -covermode=count -coverprofile="${tools_profile}" 2>&1 | tee -a "${test_log}")
+		tail -n +2 "${tools_profile}" >>"${profile}"
+	fi
 	: >"${test_ok}"
 elif [[ -z "${profile_in}" ]]; then
 	printf 'generate-code-coverage-report: ESHU_CODE_COVERAGE_PROFILE_IN is required when ESHU_CODE_COVERAGE_RUN_TESTS=0\n' >&2

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
+
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 )
 
@@ -52,15 +54,15 @@ func PilotOperations(inv capabilitycatalog.SurfaceInventory) (map[string]Operati
 		// repo_ids so they run the bounded unscoped walk, not the scoped
 		// control.
 		"GET /api/v0/repositories/{repo_id}/story": {
-			Method: http.MethodGet, Path: "/api/v0/repositories/" + SeedStoryAnchorID + "/story", Expect: "repository_story",
+			Method: http.MethodGet, Path: "/api/v0/repositories/" + latencygate.SeedStoryAnchorID + "/story", Expect: "repository_story",
 		},
 		"MCP search_file_content": {
 			Method: http.MethodPost, Path: "/mcp/message", MCP: true, Expect: "mcp_file_search",
-			Body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_file_content","arguments":{"pattern":"` + SeedSearchFileToken + `","limit":10}}}`,
+			Body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_file_content","arguments":{"pattern":"` + latencygate.SeedSearchFileToken + `","limit":10}}}`,
 		},
 		"MCP search_entity_content": {
 			Method: http.MethodPost, Path: "/mcp/message", MCP: true, Expect: "mcp_entity_search",
-			Body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_entity_content","arguments":{"pattern":"` + SeedEntityToken + `","limit":10}}}`,
+			Body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_entity_content","arguments":{"pattern":"` + latencygate.SeedEntityToken + `","limit":10}}}`,
 		},
 	}
 	available := map[string]bool{}

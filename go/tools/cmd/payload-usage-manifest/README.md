@@ -2,11 +2,11 @@
 
 The `payload-usage-manifest` command is the CLI front end for Contract System
 v1 §6 enforcement gate 2 — the payload-usage manifest
-([design doc](../../../docs/internal/design/contract-system-v1.md#6-enforcement-gates),
+([design doc](../../../../docs/internal/design/contract-system-v1.md#6-enforcement-gates),
 issue).
 
 All derivation and comparison logic lives in
-[`internal/payloadusage`](../../internal/payloadusage); this command is a
+[`internal/payloadusage`](../../../internal/payloadusage); this command is a
 thin CLI wrapper.
 
 ## Ownership boundary

@@ -66,7 +66,7 @@ func parseCoverageFlags(args []string, stderr io.Writer) (coverageOptions, error
 }
 
 // runCoverageCommand implements `ifa coverage`. Unlike
-// cmd/replay-coverage-gate/main.go, it does not hard-fail on every finding: the
+// go/tools/cmd/replay-coverage-gate/main.go, it does not hard-fail on every finding: the
 // default is a local advisory report and only `-blocking` mode (what `make prove`
 // and CI use) returns a non-zero error. Coverage and proof-gate findings are
 // surfaced through ifa.RunCoverage's goldengate.Report so they are visible in the

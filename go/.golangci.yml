@@ -118,6 +118,8 @@ linters:
           deny:
             - pkg: github.com/eshu-hq/eshu/go/cmd
               desc: internal packages must not import cmd entrypoints; cmd wires internal, not the reverse
+            - pkg: github.com/eshu-hq/eshu/go/tools/cmd
+              desc: internal packages must not import go/tools cmd entrypoints; cmd wires internal, not the reverse
         # #13355 Wave 3A: all 12 pure-Go core binaries, Git satellite host
         # packages, and core runtime packages must not depend on
         # internal/parser, tree-sitter, or legacy git/repo collectors; shared
@@ -311,6 +313,7 @@ linters:
         # either return an error directly to the operator or call
         # os.Exit after logging. Wrapping there adds no context.
         - "github.com/eshu-hq/eshu/go/cmd/*"
+        - "github.com/eshu-hq/eshu/go/tools/cmd/*"
         # The testdata directories are fixture inputs, not production
         # source; ignore them.
         - "github.com/eshu-hq/eshu/go/**/testdata/*"

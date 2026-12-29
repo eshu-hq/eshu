@@ -271,7 +271,9 @@ jobs:
           # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
           cache: false
       - name: Pre-warm Go modules
-        run: scripts/ci/go-mod-download-retry.sh
+        run: |
+          scripts/ci/go-mod-download-retry.sh
+          scripts/ci/go-mod-download-retry.sh go/tools
       - name: Install govulncheck (@latest)
         run: scripts/ci/go-install-retry.sh golang.org/x/vuln/cmd/govulncheck@latest
       - name: Run govulncheck on every Go package
@@ -288,8 +290,17 @@ jobs:
       # govulncheck is installed at @latest above, so the script fails closed
       # when the query output lacks the expected config envelope instead of
       # reading a changed schema as "no advisory".
+      - name: Run govulncheck on go/tools packages
+        working-directory: go/tools
+        run: |
+          set -euo pipefail
+          ../../scripts/ci/run-scan-with-tee.sh govulncheck govulncheck-tools.out \
+            'govulncheck: vulnerabilities found, see govulncheck-tools.out above\n' \
+            -- govulncheck -scan package ./...
       - name: Re-check replaced modules against upstream advisories
-        run: scripts/ci/govulncheck-replace-recheck.sh go
+        run: |
+          scripts/ci/govulncheck-replace-recheck.sh go
+          scripts/ci/govulncheck-replace-recheck.sh go/tools
       - name: Upload govulncheck output as workflow artifact
         if: ${{ always() }}
         uses: actions/upload-artifact@v7

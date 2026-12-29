@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/tools/internal/doctruth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
+	"github.com/eshu-hq/eshu/go/tools/internal/doctruth"
 )
 
 func TestExtractorResolvesExactEntityMentionFromServiceName(t *testing.T) {

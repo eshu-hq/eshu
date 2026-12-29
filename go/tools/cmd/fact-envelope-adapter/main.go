@@ -54,7 +54,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags := flag.NewFlagSet("fact-envelope-adapter", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	opts := options{}
-	flags.StringVar(&opts.repoRoot, "repo-root", "..", "repository root")
+	flags.StringVar(&opts.repoRoot, "repo-root", "../..", "repository root")
 	flags.StringVar(&opts.out, "out", "", "generated Go output path")
 	flags.BoolVar(&opts.check, "check", false, "verify generated output without writing")
 	if err := flags.Parse(args); err != nil {

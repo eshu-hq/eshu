@@ -287,7 +287,7 @@ exact wording and fails if they drift.
   undeclared key, or any `Identity` on a declared-empty family is a fixture
   error), non-blank identity-triple fields, and rejects an unknown JSON field
   in the fixture (`DisallowUnknownFields`). `assertMaterializedEdges`
-  (`cmd/ifa/assert_edges.go`) mirrors the same validation against the LIVE
+  (`go/tools/cmd/ifa/assert_edges.go`) mirrors the same validation against the LIVE
   graph: a declared identity property missing, non-string, or blank on a live
   edge is a loud identity defect, never silently keyed as `""`. `ExpectedEdge`
   also carries an optional `Properties map[string]string` for SET-only values

@@ -199,9 +199,16 @@ step_exactness() {
 #     list, so adding a new race gate cannot reintroduce a double-race or a gap.
 step_race() {
 	if [[ "${ESHU_PRE_PR_FULL_RACE:-0}" == "1" ]]; then
+		local full_rc=0
 		printf 'full race: go test ./... -race (whole module)\n'
 		( cd "${go_dir}" && go test ./... -race -count=1 -timeout 1200s ) 2>&1 | tee -a "${ESHU_TIMING_RACE_LOG:-/dev/null}"
-		return "${PIPESTATUS[0]}"
+		[[ "${PIPESTATUS[0]}" -eq 0 ]] || full_rc=1
+		if [[ -f "${go_dir}/tools/go.mod" ]]; then
+			printf 'full race: go test ./... -race (go/tools module)\n'
+			( cd "${go_dir}/tools" && go test ./... -race -count=1 -timeout 1200s ) 2>&1 | tee -a "${ESHU_TIMING_RACE_LOG:-/dev/null}"
+			[[ "${PIPESTATUS[0]}" -eq 0 ]] || full_rc=1
+		fi
+		return "${full_rc}"
 	fi
 	local rc=0
 	printf '== lane 1: race-category registry gates (targeted graph-write + replay; reducer-contention CI-only) ==\n'

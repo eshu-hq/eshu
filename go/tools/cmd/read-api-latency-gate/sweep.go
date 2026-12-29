@@ -86,7 +86,7 @@ type SweepOptions struct {
 	DiagnosticBoundary func(phase string)
 	// BeforeRoute, when set, runs before each route's warmup requests, and so before the work
 	// meter's Reset: Postgres work it does is never charged to a route. The winners leg uses it
-	// to run the maintainer's keyed tick (winnersWatermarkKeeper). An error aborts the sweep.
+	// to run the maintainer's keyed tick (latencygate.WinnersWatermarkKeeper). An error aborts the sweep.
 	BeforeRoute func(ctx context.Context) error
 }
 

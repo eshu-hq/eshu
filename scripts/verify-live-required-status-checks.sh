@@ -41,7 +41,7 @@ if [[ -n "${expected_source}" ]]; then
 	cp "${expected_source}" "${tmp_dir}/expected-source.json"
 else
 	(
-		cd "${repo_root}/go"
+		cd "${repo_root}/go/tools"
 		go run ./internal/devcmd/ci-gates contexts --registry "${registry_path}" --ruleset-only --json
 	) >"${tmp_dir}/expected-source.json"
 fi

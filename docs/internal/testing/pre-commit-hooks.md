@@ -159,7 +159,7 @@ network. If it builds, Go decides the push. If it fails, a shell ancestry walk
 An agent push on a dead network can wait on Go's own dial timeout (about 30 s)
 in stage 2 before it is refused. No variable or flag picks the stage or bypasses
 the agent class; the hook test's force-agent override can only force the agent
-class, never the human class (see `go/internal/review/attestation/README.md`).
+class, never the human class (see `go/tools/internal/review/attestation/README.md`).
 
 Every decision appends one JSON line to
 `<git-common-dir>/eshu-review/push-log.jsonl` (time, class, signal, branch, sha,

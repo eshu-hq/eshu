@@ -6,30 +6,14 @@ package main
 import (
 	"fmt"
 	"net/http"
-	"time"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
 )
 
 const (
 	impactProfileComprehensive = "comprehensive"
 	impactProfilePrecise       = "precise"
-	winnersFreshnessWindow     = 2 * time.Minute
 )
-
-const selectWinnersWatermarkQuery = `
-WITH target AS (
-    SELECT MAX(shard_count) AS k
-    FROM supply_chain_impact_winners_materialization
-    WHERE singleton = 1
-)
-SELECT MIN(m.materialized_at)
-FROM supply_chain_impact_winners_materialization AS m
-CROSS JOIN target AS t
-WHERE m.singleton = 1
-  AND t.k IS NOT NULL
-  AND m.shard_id >= 0
-  AND m.shard_id < t.k
-GROUP BY t.k
-HAVING COUNT(*) = t.k`
 
 type impactReadRoute string
 
@@ -138,7 +122,7 @@ const (
 	coverageFindingID = "finding:winners-seed-00000"
 	coverageCVE       = "CVE-2026-00000"
 	coveragePackage   = "pkg:npm/seed-0000@1.0.0"
-	coverageImageRef  = winnersCoverageImageRef
+	coverageImageRef  = latencygate.WinnersCoverageImageRef
 )
 
 const (

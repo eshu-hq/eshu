@@ -92,19 +92,29 @@ while IFS= read -r path || [[ -n "${path}" ]]; do
 		emit_full
 		;;
 	esac
+	# go/tools is a nested module: its packages resolve only from go/tools,
+	# never from go/. Emit them with a `tools:` prefix so the runner can
+	# execute each module group in its own directory.
+	module_root="${repo_root}/go"
+	pkg_prefix=""
 	rel="${path#go/}"
+	if [[ "${path}" == go/tools/* ]]; then
+		module_root="${repo_root}/go/tools"
+		pkg_prefix="tools:"
+		rel="${path#go/tools/}"
+	fi
 	if [[ "${rel}" == */* ]]; then
 		dir="${rel%/*}"
-		pkg="./${dir}"
+		pkg="${pkg_prefix}./${dir}"
 	else
 		dir="."
-		pkg="."
+		pkg="${pkg_prefix}."
 	fi
 	# Fail closed if the package directory no longer exists or has no .go files
 	# (e.g., a PR deleting a test-only package).
-	target_dir="${repo_root}/go/${dir}"
+	target_dir="${module_root}/${dir}"
 	if [[ "${dir}" == "." ]]; then
-		target_dir="${repo_root}/go"
+		target_dir="${module_root}"
 	fi
 	if [[ ! -d "${target_dir}" ]]; then
 		emit_full

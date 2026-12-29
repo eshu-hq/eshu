@@ -6,7 +6,7 @@ workflow a single command to find out which local verifiers apply and which
 blocking GitHub checks a pull request must pass.
 
 The backing registry is `specs/ci-gates.v1.yaml`. The typed loader, selector,
-validator, and glob matcher live in [`internal/cigates`](../../cigates).
+validator, and glob matcher live in [`internal/cigates`](../../../../internal/cigates).
 
 ## Subcommands
 

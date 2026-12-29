@@ -53,7 +53,7 @@ fixture_consumer_dirs() {
 	all="$(changed_all_files)"
 	# The B-12 golden snapshot is loaded by the golden-corpus-gate unit tests.
 	if printf '%s\n' "${all}" | rg -q '^testdata/golden/'; then
-		printf './cmd/golden-corpus-gate\n'
+		printf './tools/cmd/golden-corpus-gate\n'
 	fi
 	# AGENTS.md is read by TestRepositoryDocumentationStandardsAreEnforced, which
 	# asserts specific rules are still present and that no root CLAUDE.md (which

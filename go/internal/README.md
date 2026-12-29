@@ -8,7 +8,7 @@ This directory is a navigation root, not a Go package. Each child package has
 its own `README.md` (architectural lens) and `doc.go` (godoc contract). Start
 there.
 
-Repository developer and CI helper binaries live under `go/internal/devcmd/`;
+Repository developer and CI helper binaries live under `go/tools/internal/devcmd/`;
 shipped runtime services, verifier gates, and E2E mocks live under `go/cmd/`.
 
 ## High-level layout

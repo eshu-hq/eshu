@@ -13,11 +13,12 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
 	"gopkg.in/yaml.v3"
 )
 
 func TestTrustedPRWorkflowDefinitionsKeepNonGateEventSemantics(t *testing.T) {
-	defs, err := trustedPRWorkflowDefinitions("../../../../..")
+	defs, err := trustedPRWorkflowDefinitions(reporoot.MustRoot())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +43,7 @@ func TestTrustedPRWorkflowDefinitionsKeepNonGateEventSemantics(t *testing.T) {
 	// Real-tree guard: decode every workflow in .github/workflows/ and verify
 	// that any workflow whose on.pull_request.types omits synchronize (such as
 	// labeled-only or opened-only workflows) never joins the synchronize plan.
-	realEntries, err := os.ReadDir(filepath.Join("../../../../..", ".github", "workflows"))
+	realEntries, err := os.ReadDir(filepath.Join(reporoot.MustRoot(), ".github", "workflows"))
 	if err != nil {
 		t.Fatalf("read real workflows dir: %v", err)
 	}
@@ -50,7 +51,7 @@ func TestTrustedPRWorkflowDefinitionsKeepNonGateEventSemantics(t *testing.T) {
 		if entry.IsDir() || (!strings.HasSuffix(entry.Name(), ".yml") && !strings.HasSuffix(entry.Name(), ".yaml")) {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join("../../../../..", ".github", "workflows", entry.Name()))
+		raw, err := os.ReadFile(filepath.Join(reporoot.MustRoot(), ".github", "workflows", entry.Name()))
 		if err != nil {
 			t.Fatalf("read real workflow %s: %v", entry.Name(), err)
 		}
@@ -144,7 +145,7 @@ func pullRequestEventTypes(onNode *yaml.Node) []string {
 }
 
 func TestTrustedPRWorkflowDefinitionsExcludeScheduledHeavyWorkflows(t *testing.T) {
-	defs, err := trustedPRWorkflowDefinitions("../../../../..")
+	defs, err := trustedPRWorkflowDefinitions(reporoot.MustRoot())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,14 +163,14 @@ func TestTrustedPRWorkflowDefinitionsExcludeScheduledHeavyWorkflows(t *testing.T
 }
 
 func TestCallableFragmentOnlyChangeSelectsOwnFullJobs(t *testing.T) {
-	defs, err := trustedPRWorkflowDefinitions("../../../../..")
+	defs, err := trustedPRWorkflowDefinitions(reporoot.MustRoot())
 	if err != nil {
 		t.Fatal(err)
 	}
 	fragmentCount := 0
 	for _, def := range defs {
 		path := filepath.ToSlash(filepath.Join("specs", "ci-pr-workflows.d", def.File))
-		if _, err := os.Stat(filepath.Join("../../../../..", path)); os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(reporoot.MustRoot(), path)); os.IsNotExist(err) {
 			continue
 		} else if err != nil {
 			t.Fatal(err)
