@@ -88,7 +88,9 @@ func terraformModuleSources(envelopes []facts.Envelope) (map[tfModuleSourceKey]s
 			if !ok {
 				line, _ = decode.PayloadInt(mod, "start_line")
 			}
-			exact[tfModuleSourceKey{rel: rel, name: name, line: line}] = src
+			if line > 0 {
+				exact[tfModuleSourceKey{rel: rel, name: name, line: line}] = src
+			}
 			key := tfModuleNameKey{rel: rel, name: name}
 			counts[key]++
 			unique[key] = src

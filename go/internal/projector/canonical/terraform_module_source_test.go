@@ -124,4 +124,21 @@ func TestExtractEntityRowsTerraformModuleSourceEnrichment(t *testing.T) {
 	if got, _ := rows3[0].Metadata["source"].(string); got != "" {
 		t.Fatalf("tombstoned file supplied source %q, want empty", got)
 	}
+	// Entries without a positive line number must not populate the exact map
+	// so ambiguous line-less duplicates cannot last-write-win at line 0.
+	exactNoLine, uniqueNoLine := terraformModuleSources([]facts.Envelope{{
+		FactID: "file-3", FactKind: "file",
+		Payload: map[string]any{
+			"relative_path": "main.tf",
+			"parsed_file_data": map[string]any{
+				"terraform_modules": []any{
+					map[string]any{"name": "dup", "source": "registry.example.com/org/a/aws"},
+					map[string]any{"name": "dup", "source": "registry.example.com/org/b/aws"},
+				},
+			},
+		},
+	}})
+	if len(exactNoLine) != 0 || len(uniqueNoLine) != 0 {
+		t.Fatalf("line-less duplicates entered maps: exact=%v unique=%v", exactNoLine, uniqueNoLine)
+	}
 }

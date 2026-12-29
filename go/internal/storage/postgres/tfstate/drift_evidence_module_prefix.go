@@ -311,6 +311,11 @@ func buildModulePrefixMapPure(
 		if callSiteDir == "" {
 			callSiteDir = "."
 		}
+		if _, relReason := classifyModuleSource(moduleCallSiteDir(entry), entry.source); relReason != "" {
+			recorder.record(ctx, relReason)
+			recordRegistryHeuristicCandidate(confidence, relReason, callSiteDir, entry.source)
+			continue
+		}
 		callee, reason := classifyModuleSource(callSiteDir, entry.source)
 		if reason != "" {
 			recorder.record(ctx, reason)

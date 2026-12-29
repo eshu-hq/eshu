@@ -155,7 +155,7 @@ func TestModuleEntriesFromFilePayloadsPreservesRelativePathAndErrors(t *testing.
 	payload := fixtureModuleCallsArray(fixtureModuleCallRow("sqs", "registry.example.com/org/sqs-queue/aws", "/workspace/org/infra-stack/environments/qa/main.tf"))
 	entries, err := ModuleEntriesFromFilePayloads([]ModuleFilePayload{
 		{RelativePath: "environments/qa/main.tf", Payload: payload},
-		{RelativePath: "", Payload: payload},
+		{RelativePath: "   ", Payload: payload},
 	})
 	if err != nil {
 		t.Fatalf("ModuleEntriesFromFilePayloads: %v", err)
@@ -170,10 +170,41 @@ func TestModuleEntriesFromFilePayloadsPreservesRelativePathAndErrors(t *testing.
 		t.Fatalf("entries[0].path = %q, want parser path preserved", entries[0].path)
 	}
 	if got := entries[1].effectiveRelativePath(); got != "/workspace/org/infra-stack/environments/qa/main.tf" {
-		t.Fatalf("entries[1] effectiveRelativePath = %q, want parser path fallback", got)
+		t.Fatalf("entries[1] effectiveRelativePath = %q, want parser path fallback on blank relative_path", got)
 	}
 	if _, err := ModuleEntriesFromFilePayloads([]ModuleFilePayload{{RelativePath: "main.tf", Payload: []byte(`{not-an-array}`)}}); err == nil {
 		t.Fatal("ModuleEntriesFromFilePayloads(malformed) error = nil, want decode error")
+	}
+}
+
+func TestUnrestrictedPrefixMapAndExternalClassificationAgreeOnRepoRootEscape(t *testing.T) {
+	t.Parallel()
+	entries := []moduleCallEntry{
+		{
+			name:         "parent",
+			source:       "./child",
+			path:         "/workspace/org/infra-stack/environments/qa/main.tf",
+			relativePath: "environments/qa/main.tf",
+			lineNumber:   1,
+		},
+		{
+			name:         "escaped",
+			source:       "../../../../sibling-repo/shared-mod",
+			path:         "/workspace/org/infra-stack/environments/qa/child/main.tf",
+			relativePath: "environments/qa/child/main.tf",
+			lineNumber:   5,
+		},
+	}
+	prefixes, _ := buildModulePrefixMapPure(context.Background(), entries, nopUnresolvedRecorder{})
+	if len(prefixes) != 1 {
+		t.Fatalf("escaped source leaked into local prefix map: %+v", prefixes)
+	}
+	if got := prefixes["/workspace/org/infra-stack/environments/qa/child"]; len(got) != 1 || got[0] != "module.parent" {
+		t.Fatalf("local child prefix = %+v, want [module.parent]", got)
+	}
+	calls := extractExternalModuleCalls(context.Background(), "repository:r_mono", entries)
+	if len(calls) != 1 || calls[0].ModuleAddress != "module.parent.module.escaped" || calls[0].Classification != unresolvedReasonCrossRepoLocal {
+		t.Fatalf("unrestricted external calls = %+v, want [module.parent.module.escaped (cross_repo_local)]", calls)
 	}
 }
 

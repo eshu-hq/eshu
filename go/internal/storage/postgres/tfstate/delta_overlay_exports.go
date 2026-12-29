@@ -441,8 +441,8 @@ func ModuleEntriesFromFilePayloads(files []ModuleFilePayload) ([]moduleCallEntry
 		if err != nil {
 			return nil, err
 		}
-		for i := range decodedEntries {
-			if rel := file.RelativePath; rel != "" {
+		if rel := cleanSlashPath(file.RelativePath); rel != "" {
+			for i := range decodedEntries {
 				decodedEntries[i].relativePath = rel
 			}
 		}
