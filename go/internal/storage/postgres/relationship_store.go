@@ -8,11 +8,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	crossrepo "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
 	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
@@ -292,34 +292,7 @@ func (s *RelationshipStore) UpsertCandidates(
 	generationID string,
 	candidates []relationships.Candidate,
 ) error {
-	if len(candidates) == 0 {
-		return nil
-	}
-
-	for i, c := range candidates {
-		candidateID := relationshipCandidateID(generationID, i, c)
-		detailsJSON, err := json.Marshal(c.Details)
-		if err != nil {
-			return fmt.Errorf("marshal candidate details: %w", err)
-		}
-		if _, err := s.database.ExecContext(
-			ctx, insertCandidateSQL,
-			candidateID,
-			generationID,
-			payloadstore.EmptyToNil(c.SourceRepoID),
-			payloadstore.EmptyToNil(c.TargetRepoID),
-			payloadstore.EmptyToNil(c.SourceEntityID),
-			payloadstore.EmptyToNil(c.TargetEntityID),
-			string(c.RelationshipType),
-			c.Confidence,
-			c.EvidenceCount,
-			c.Rationale,
-			detailsJSON,
-		); err != nil {
-			return fmt.Errorf("insert candidate: %w", err)
-		}
-	}
-	return nil
+	return pgshared.UpsertRelationshipCandidates(ctx, s.database, generationID, candidates)
 }
 
 // UpsertResolved persists resolved relationships for a generation.
@@ -337,54 +310,7 @@ func (s *RelationshipStore) UpsertResolved(
 	generationID string,
 	resolved []relationships.ResolvedRelationship,
 ) (crossrepo.ResolvedUpsertResult, error) {
-	if len(resolved) == 0 {
-		return crossrepo.ResolvedUpsertResult{}, nil
-	}
-
-	var result crossrepo.ResolvedUpsertResult
-	seen := make(map[string]struct{}, 2*len(resolved))
-	for _, r := range resolved {
-		resolvedID := relationships.ResolvedRelationshipID(generationID, r)
-		detailsJSON, err := json.Marshal(r.Details)
-		if err != nil {
-			return crossrepo.ResolvedUpsertResult{}, fmt.Errorf("marshal resolved details: %w", err)
-		}
-		execResult, err := s.database.ExecContext(
-			ctx, insertResolvedSQL,
-			resolvedID,
-			generationID,
-			payloadstore.EmptyToNil(r.SourceRepoID),
-			payloadstore.EmptyToNil(r.TargetRepoID),
-			payloadstore.EmptyToNil(r.SourceEntityID),
-			payloadstore.EmptyToNil(r.TargetEntityID),
-			string(r.RelationshipType),
-			r.Confidence,
-			r.EvidenceCount,
-			r.Rationale,
-			string(r.ResolutionSource),
-			detailsJSON,
-		)
-		if err != nil {
-			return crossrepo.ResolvedUpsertResult{}, fmt.Errorf("insert resolved: %w", err)
-		}
-		affected, err := execResult.RowsAffected()
-		if err != nil {
-			return crossrepo.ResolvedUpsertResult{}, fmt.Errorf("insert resolved: rows affected: %w", err)
-		}
-		result.Inserted += affected
-		for _, repoID := range []string{r.SourceRepoID, r.TargetRepoID} {
-			repoID = strings.TrimSpace(repoID)
-			if repoID == "" {
-				continue
-			}
-			if _, ok := seen[repoID]; ok {
-				continue
-			}
-			seen[repoID] = struct{}{}
-			result.RepoIDs = append(result.RepoIDs, repoID)
-		}
-	}
-	return result, nil
+	return pgshared.UpsertResolvedRelationships(ctx, s.database, generationID, resolved)
 }
 
 // GetResolvedRelationships returns resolved relationships for the active

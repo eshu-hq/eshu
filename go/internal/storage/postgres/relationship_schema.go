@@ -4,10 +4,7 @@
 package postgres
 
 import (
-	"crypto/sha1" // #nosec G505 -- non-cryptographic content-addressing digest for stable schema ID generation
-	"encoding/hex"
-	"fmt"
-	"strings"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 const relationshipSchemaSQL = `
@@ -311,15 +308,6 @@ const insertEvidenceFactBatchSuffix = `
 ON CONFLICT (evidence_id) DO NOTHING
 `
 
-const insertCandidateSQL = `
-INSERT INTO relationship_candidates (
-    candidate_id, generation_id, source_repo_id, target_repo_id,
-    source_entity_id, target_entity_id, relationship_type,
-    confidence, evidence_count, rationale, details
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-ON CONFLICT (candidate_id) DO NOTHING
-`
-
 // insertResolvedSQL never updates a stored row (ON CONFLICT DO NOTHING) and
 // no other statement UPDATEs resolved_relationships. The deployable-unit
 // reopen fingerprint (#8283, backfill.ResolvedInputFingerprintSQL) relies on
@@ -340,19 +328,7 @@ ON CONFLICT (candidate_id) DO NOTHING
 // retention/relationships/sql.go, which never deletes any row in the active
 // resolved_id set (see the guard in resolved_relationships_writers_test.go and
 // resolved_relationships_deleter_allowlist_test.go).
-const insertResolvedSQL = `
-INSERT INTO resolved_relationships (
-    resolved_id, generation_id, source_repo_id, target_repo_id,
-    source_entity_id, target_entity_id, relationship_type,
-    confidence, evidence_count, rationale, resolution_source, details
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-ON CONFLICT (
-    generation_id,
-    COALESCE(source_entity_id, source_repo_id),
-    COALESCE(target_entity_id, target_repo_id),
-    relationship_type
-) DO NOTHING
-`
+const insertResolvedSQL = pgshared.InsertResolvedSQL
 
 const listEvidenceFactsByGenerationSQL = `
 SELECT evidence_kind, relationship_type,
@@ -468,20 +444,7 @@ ORDER BY r.source_key, r.target_key, r.relationship_type
 `
 
 // relationshipDigest builds a stable short identifier from one or more parts.
-func relationshipDigest(prefix string, parts ...string) string {
-	normalized := make([]string, len(parts))
-	for i, part := range parts {
-		if part == "" {
-			normalized[i] = "<none>"
-		} else {
-			normalized[i] = part
-		}
-	}
-	h := sha1.New() // #nosec G401 -- non-cryptographic stable schema ID digest, not a security primitive
-	h.Write([]byte(strings.Join(normalized, "\n")))
-	digest := hex.EncodeToString(h.Sum(nil))[:16]
-	return fmt.Sprintf("%s_%s", prefix, digest)
-}
+var relationshipDigest = pgshared.RelationshipDigest
 
 // coalesceNullable returns the first non-empty value, or nil for SQL NULL.
 func coalesceNullable(a, b string) any {

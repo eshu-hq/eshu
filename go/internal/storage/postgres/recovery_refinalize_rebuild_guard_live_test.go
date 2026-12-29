@@ -56,7 +56,7 @@ func TestOrdinaryReducerEnqueueStillRefusesToResetSucceededWork(t *testing.T) {
 
 // TestOrdinarySharedIntentUpsertStillRefusesToClearCompletedAt is the mutation
 // proof for the second guard. Clearing completed_at is the recovery path's job.
-// If someone drops the COALESCE in shared_intents_upsert.go, every ordinary
+// If someone drops the COALESCE in intents/upsert.go, every ordinary
 // re-emission of an already-projected intent would re-drain it and this test
 // goes red.
 func TestOrdinarySharedIntentUpsertStillRefusesToClearCompletedAt(t *testing.T) {

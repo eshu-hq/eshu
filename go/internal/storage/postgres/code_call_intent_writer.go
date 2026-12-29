@@ -4,11 +4,7 @@
 package postgres
 
 import (
-	"context"
-	"time"
-
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -27,18 +23,4 @@ func NewCodeCallIntentWriter(database db.ExecQueryer) *CodeCallIntentWriter {
 // the provided database handle and optional metrics instruments.
 func NewCodeCallIntentWriterWithInstruments(database db.ExecQueryer, instruments *telemetry.Instruments) *CodeCallIntentWriter {
 	return NewSharedIntentAcceptanceWriterWithInstruments(database, instruments)
-}
-
-func recordSharedAcceptanceUpsertMetrics(
-	ctx context.Context,
-	instruments *telemetry.Instruments,
-	rowCount int,
-	duration time.Duration,
-) {
-	if instruments == nil || rowCount <= 0 {
-		return
-	}
-
-	instruments.SharedAcceptanceUpserts.Add(ctx, int64(rowCount))
-	instruments.SharedAcceptanceUpsertDuration.Record(ctx, duration.Seconds())
 }

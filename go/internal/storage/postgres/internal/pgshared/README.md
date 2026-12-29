@@ -49,11 +49,17 @@ queue lane instead.
   `DefaultWinnersWakeLockTimeout`, `WinnersWakeLockTimeoutSQL` — the
   winners-wake lock-contention classification the supply lane and the
   queue lane both need.
+- `RelationshipDigest`, `RelationshipCandidateID`, `InsertCandidateSQL`,
+  `InsertResolvedSQL`, `UpsertRelationshipCandidates`,
+  `UpsertResolvedRelationships` — the relationship candidate and resolved
+  write helpers shared by `RelationshipStore` and `intents` generation replace.
 
 ## Dependencies
 
 The standard library, `internal/storage/postgres/db` (the handle contracts),
-and `github.com/jackc/pgx/v5/pgconn` (the driver error type
+`internal/storage/postgres/facts/payload` (leaf SQL binding helpers),
+`internal/contract/relationship` and `internal/contract/cross/repo` (Layer 0
+contracts), and `github.com/jackc/pgx/v5/pgconn` (the driver error type
 `ClassifyWinnersWakeError` matches SQLSTATEs on). Never the postgres root
 package, `internal/reducer`, or `internal/projector`: this package must
 stay below every cluster that imports it.

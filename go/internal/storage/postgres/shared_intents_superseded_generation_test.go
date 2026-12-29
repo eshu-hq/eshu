@@ -14,7 +14,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
+
+const supersededGenerationIDsSQL = intents.SupersededGenerationIDsSQL
 
 // The shared intent store opts into the superseded-generation drain (#7121).
 var _ worker.SupersededGenerationReader = (*SharedIntentStore)(nil)

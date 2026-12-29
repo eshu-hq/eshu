@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
@@ -325,4 +326,123 @@ func (database *batchAcceptanceTestDB) queryBatch(args ...any) (db.Rows, error) 
 	}
 	database.batches = append(database.batches, carried)
 	return &acceptanceRows{data: matches, idx: -1}, nil
+}
+
+type sharedProjectionAcceptanceRow struct {
+	scopeID          string
+	acceptanceUnitID string
+	sourceRunID      string
+	generationID     string
+	updatedAt        time.Time
+}
+
+func queryAcceptanceRows(rows []sharedProjectionAcceptanceRow, query string, args ...any) (db.Rows, error) {
+	switch {
+	case strings.Contains(query, "UNNEST("):
+		if len(args) != 3 {
+			return nil, fmt.Errorf("expected 3 array args, got %d", len(args))
+		}
+		scopes, ok := args[0].([]string)
+		if !ok {
+			return nil, fmt.Errorf("batch arg 0 is %T, want []string", args[0])
+		}
+		units, ok := args[1].([]string)
+		if !ok {
+			return nil, fmt.Errorf("batch arg 1 is %T, want []string", args[1])
+		}
+		runs, ok := args[2].([]string)
+		if !ok {
+			return nil, fmt.Errorf("batch arg 2 is %T, want []string", args[2])
+		}
+		byKey := make(map[string]sharedProjectionAcceptanceRow, len(rows))
+		for _, row := range rows {
+			byKey[acceptanceKey(row.scopeID, row.acceptanceUnitID, row.sourceRunID)] = row
+		}
+		var matches [][]any
+		for i := range scopes {
+			if row, ok := byKey[acceptanceKey(scopes[i], units[i], runs[i])]; ok {
+				matches = append(matches, []any{row.scopeID, row.acceptanceUnitID, row.sourceRunID, row.generationID})
+			}
+		}
+		return &acceptanceRows{data: matches, idx: -1}, nil
+
+	case strings.Contains(query, "WHERE scope_id = $1"):
+		if len(args) != 3 {
+			return nil, fmt.Errorf("expected 3 args, got %d", len(args))
+		}
+		scopeID := args[0].(string)
+		acceptanceUnitID := args[1].(string)
+		sourceRunID := args[2].(string)
+
+		var matches [][]any
+		for _, row := range rows {
+			if row.scopeID == scopeID &&
+				row.acceptanceUnitID == acceptanceUnitID &&
+				row.sourceRunID == sourceRunID {
+				matches = append(matches, []any{row.generationID})
+			}
+		}
+		return &acceptanceRows{data: matches, idx: -1}, nil
+
+	case strings.Contains(query, "WHERE acceptance_unit_id = $1"):
+		if len(args) != 2 {
+			return nil, fmt.Errorf("expected 2 args, got %d", len(args))
+		}
+		acceptanceUnitID := args[0].(string)
+		sourceRunID := args[1].(string)
+
+		var newest *sharedProjectionAcceptanceRow
+		for _, row := range rows {
+			if row.acceptanceUnitID != acceptanceUnitID || row.sourceRunID != sourceRunID {
+				continue
+			}
+			if newest == nil || row.updatedAt.After(newest.updatedAt) {
+				candidate := row
+				newest = &candidate
+			}
+		}
+		if newest == nil {
+			return &acceptanceRows{idx: -1}, nil
+		}
+		return &acceptanceRows{data: [][]any{{newest.generationID}}, idx: -1}, nil
+
+	default:
+		return nil, fmt.Errorf("unexpected query: %s", query)
+	}
+}
+
+type acceptanceRows struct {
+	data [][]any
+	idx  int
+}
+
+func (r *acceptanceRows) Next() bool {
+	r.idx++
+	return r.idx < len(r.data)
+}
+
+func (r *acceptanceRows) Scan(dest ...any) error {
+	if r.idx < 0 || r.idx >= len(r.data) {
+		return fmt.Errorf("scan out of range")
+	}
+	row := r.data[r.idx]
+	if len(dest) != len(row) {
+		return fmt.Errorf("scan: got %d dest, have %d cols", len(dest), len(row))
+	}
+	for i, val := range row {
+		switch d := dest[i].(type) {
+		case *string:
+			*d = val.(string)
+		default:
+			return fmt.Errorf("unsupported scan dest type %T", dest[i])
+		}
+	}
+	return nil
+}
+
+func (r *acceptanceRows) Err() error   { return nil }
+func (r *acceptanceRows) Close() error { return nil }
+
+func acceptanceKey(scopeID, acceptanceUnitID, sourceRunID string) string {
+	return scopeID + "|" + acceptanceUnitID + "|" + sourceRunID
 }

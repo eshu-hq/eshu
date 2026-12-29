@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -71,6 +72,8 @@ func TestCodeCallIntentWriterRecordsAcceptanceUpsertMetrics(t *testing.T) {
 	}
 }
 
+type sharedIntentResult = fake.Result
+
 type codeCallIntentWriterTestDB struct {
 	intentWrites      int
 	acceptanceWrites  int
@@ -83,7 +86,7 @@ func (database *codeCallIntentWriterTestDB) ExecContext(_ context.Context, query
 	switch {
 	case strings.Contains(query, "INSERT INTO shared_projection_intents"):
 		database.intentWrites++
-		for i := 0; i < len(args); i += columnsPerSharedIntent {
+		for i := 0; i < len(args); i += intents.ColumnsPerSharedIntent {
 			database.storedIntentIDs = append(database.storedIntentIDs, args[i].(string))
 		}
 		return sharedIntentResult{}, nil
@@ -102,7 +105,7 @@ func (database *codeCallIntentWriterTestDB) QueryContext(_ context.Context, quer
 	}
 	database.acceptanceWrites++
 	returned := &fake.Rows{}
-	for i := 0; i < len(args); i += acceptanceColumnsPerRow {
+	for i := 0; i < len(args); i += intents.AcceptanceColumnsPerRow {
 		key := fmt.Sprintf("%s|%s|%s", args[i].(string), args[i+1].(string), args[i+2].(string))
 		if _, stale := database.staleKeys[key]; stale {
 			continue

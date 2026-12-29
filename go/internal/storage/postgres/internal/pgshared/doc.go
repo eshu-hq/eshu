@@ -8,9 +8,12 @@
 // SetBoundedReadTimeout, QueryScopeIDsRaw), filter normalization
 // (CleanStringFilterValues), the fact-listing page size
 // (ListFactsByKindPageSize), exec result accounting (RowsAffected),
-// context-bounded waiting (SleepContext), and the winners-wake contention
+// context-bounded waiting (SleepContext), the winners-wake contention
 // classification (WinnersWakeContentionError, ClassifyWinnersWakeError,
-// DefaultWinnersWakeLockTimeout, WinnersWakeLockTimeoutSQL).
+// DefaultWinnersWakeLockTimeout, WinnersWakeLockTimeoutSQL), and the
+// relationship candidate/resolved write helpers (RelationshipDigest,
+// RelationshipCandidateID, InsertCandidateSQL, InsertResolvedSQL,
+// UpsertRelationshipCandidates, UpsertResolvedRelationships).
 //
 // The package is a leaf on purpose, hoisted out of the postgres root package
 // in Wave 1A-0 (#13538) before any domain cluster moves into its own

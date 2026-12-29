@@ -13,11 +13,34 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
+
+type txCapturingSQLDB struct {
+	SQLDB
+	mu     sync.Mutex
+	lastTx db.Transaction
+}
+
+func (c *txCapturingSQLDB) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := c.SQLDB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	c.lastTx = tx
+	c.mu.Unlock()
+	return tx, nil
+}
+
+func (c *txCapturingSQLDB) latestTx() db.Transaction {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lastTx
+}
 
 func TestSharedIntentStoreClaimPartitionLeaseBlocksActivePartitionCountRescale(t *testing.T) {
 	t.Parallel()
@@ -197,7 +220,8 @@ func TestRepoDependencyAcceptanceUnitGateOrdersLeaseTakeoverAgainstPostgres(t *t
 	database, cleanup := openSharedIntentRescaleProofDB(t, ctx, dsn)
 	defer cleanup()
 	store := NewSharedIntentStore(SQLDB{DB: database})
-	gate := NewRepoDependencyAcceptanceUnitGate(SQLDB{DB: database})
+	txDB := &txCapturingSQLDB{SQLDB: SQLDB{DB: database}}
+	gate := NewRepoDependencyAcceptanceUnitGate(txDB)
 	const (
 		domain = "repo_dependency_gate_proof"
 		repoID = "repository:gate-proof"
@@ -297,7 +321,8 @@ func TestRepoDependencyAcceptanceUnitGateConnectionLossCannotTransferActiveShard
 	database, cleanup := openSharedIntentRescaleProofDB(t, ctx, dsn)
 	defer cleanup()
 	store := NewSharedIntentStore(SQLDB{DB: database})
-	gate := NewRepoDependencyAcceptanceUnitGate(SQLDB{DB: database})
+	txDB := &txCapturingSQLDB{SQLDB: SQLDB{DB: database}}
+	gate := NewRepoDependencyAcceptanceUnitGate(txDB)
 	const (
 		domain = "repo_dependency_gate_disconnect_proof"
 		repoID = "repository:gate-disconnect-proof"
@@ -321,11 +346,10 @@ func TestRepoDependencyAcceptanceUnitGateConnectionLossCannotTransferActiveShard
 			callbackCtx context.Context,
 			reader reducer.RepoDependencyProjectionIntentReader,
 		) error {
-			txStore, ok := reader.(*SharedIntentStore)
-			if !ok {
+			if _, ok := reader.(*SharedIntentStore); !ok {
 				return fmt.Errorf("transaction reader type = %T, want *SharedIntentStore", reader)
 			}
-			pid, pidErr := postgresBackendPID(callbackCtx, txStore.database)
+			pid, pidErr := postgresBackendPID(callbackCtx, txDB.latestTx())
 			if pidErr != nil {
 				return pidErr
 			}
@@ -437,20 +461,36 @@ func assertOneActivePartitionCount(t *testing.T, database *sql.DB, ctx context.C
 type partitionRescaleGuardDB struct{}
 
 func (database partitionRescaleGuardDB) ExecLockedWriteBatch(ctx context.Context, batch db.LockedWriteBatch) (db.LockedWriteResult, error) {
-	return execLockedWriteBatchOver(ctx, database, batch)
+	if _, err := database.ExecContext(ctx, batch.LockSQL, batch.LockArgs...); err != nil {
+		return db.LockedWriteResult{}, err
+	}
+	result, err := database.ExecContext(ctx, batch.WriteSQL, batch.WriteArgs...)
+	if err != nil {
+		return db.LockedWriteResult{LockGranted: true}, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return db.LockedWriteResult{LockGranted: true}, err
+	}
+	return db.LockedWriteResult{LockGranted: true, RowsAffected: affected}, nil
 }
 
+type rescaleLeaseClaimResult int64
+
+func (rescaleLeaseClaimResult) LastInsertId() (int64, error)   { return 0, nil }
+func (r rescaleLeaseClaimResult) RowsAffected() (int64, error) { return int64(r), nil }
+
 func (partitionRescaleGuardDB) ExecContext(_ context.Context, query string, _ ...any) (sql.Result, error) {
-	if isLeaseDomainLock(query) {
+	if query == intents.LockPartitionLeaseDomainSQL {
 		return sharedIntentResult{}, nil
 	}
 	if !strings.Contains(query, "shared_projection_partition_leases") ||
 		!strings.Contains(query, "partition_count <> $3") ||
 		!strings.Contains(query, "lease_owner IS NOT NULL") ||
 		!strings.Contains(query, "lease_expires_at > clock_timestamp()") {
-		return leaseClaimResult(1), nil
+		return rescaleLeaseClaimResult(1), nil
 	}
-	return leaseClaimResult(0), nil
+	return rescaleLeaseClaimResult(0), nil
 }
 
 func (partitionRescaleGuardDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {

@@ -8,15 +8,16 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // ExecLockedWriteBatch counts the partition lease batch by its summary and
 // sends it.
 func (s *querySpyDB) ExecLockedWriteBatch(ctx context.Context, batch db.LockedWriteBatch) (db.LockedWriteResult, error) {
 	switch batch.Summary {
-	case partitionLeaseClaimSummary:
+	case intents.PartitionLeaseClaimSummary:
 		s.claimBatches.Add(1)
-	case partitionLeaseReleaseSummary:
+	case intents.PartitionLeaseReleaseSummary:
 		s.releaseBatches.Add(1)
 	}
 	return s.SQLDB.ExecLockedWriteBatch(ctx, batch)

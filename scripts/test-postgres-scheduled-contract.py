@@ -280,7 +280,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         # #12508: the release-ordering proof reads the claim group's DSN, so
         # the storage leg runs it instead of skipping it, and a pull request
         # that changes the lease SQL or the proof wakes the group.
-        group, source = "claim", "go/internal/storage/postgres/shared_intents_lease.go"
+        group, source = "claim", "go/internal/storage/postgres/intents/lease.go"
         proof = "go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go"
         fragment = ROOT / f"scripts/lib/postgres_scheduled_inventory.d/{group}.json"
         row = json.loads(fragment.read_text(encoding="utf-8"))[proof]
@@ -306,7 +306,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         # and a PR changing the lease SQL, batch adapter or a proof wakes it.
         group = "claim"
         sources = (
-            "go/internal/storage/postgres/shared_intents_lease.go",
+            "go/internal/storage/postgres/intents/lease.go",
             "go/internal/storage/postgres/adapters_locked_write_batch.go",
             "go/internal/storage/postgres/instrumented_locked_write_batch.go",
         )

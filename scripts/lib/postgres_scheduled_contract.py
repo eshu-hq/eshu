@@ -335,7 +335,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/retirement/*.go",
     "go/internal/storage/postgres/retention/statements/*.go",
     # #12508: the partition lease claim and release SQL its ordering proof runs.
-    "go/internal/storage/postgres/shared_intents_lease.go",
+    "go/internal/storage/postgres/intents/lease.go",
     # #12568: the one-flush batch the partition lease claim and release send.
     "go/internal/storage/postgres/adapters_locked_write_batch.go",
     "go/internal/storage/postgres/identity_bootstrap_credential_sql.go",

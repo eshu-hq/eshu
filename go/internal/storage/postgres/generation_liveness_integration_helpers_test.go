@@ -15,7 +15,7 @@ import (
 
 // generationLivenessProofSchemaSQL creates the minimal table set needed by the
 // liveness SQL queries. The full production schema lives in schema.go and
-// shared_intents.go; this minimal version covers exactly the columns referenced
+// intents/store.go; this minimal version covers exactly the columns referenced
 // by the two liveness queries and the CountActiveGenerationsByAge query.
 const generationLivenessProofSchemaSQL = `
 CREATE TABLE ingestion_scopes (

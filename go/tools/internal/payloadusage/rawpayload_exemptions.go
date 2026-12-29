@@ -100,11 +100,11 @@ func defaultRawPayloadExemptions() []RawPayloadExemption {
 		{Path: "go/internal/storage/postgres/service_vulnerability_advisory_loader.go", Accessor: "payloadString", Key: "selected_severity_label"},
 		{Path: "go/internal/storage/postgres/service_vulnerability_advisory_loader.go", Accessor: "payloadBool", Key: "known_exploited"},
 		{Path: "go/internal/storage/postgres/service_vulnerability_advisory_loader.go", Accessor: rawPayloadIndexAccessor, Key: "provenance"},
-		{Path: "go/internal/storage/postgres/shared_intents.go", Accessor: "sharedIntentPayloadString", Key: "acceptance_unit_id"},
-		{Path: "go/internal/storage/postgres/shared_intents.go", Accessor: "sharedIntentPayloadString", Key: "scope_id"},
-		{Path: "go/internal/storage/postgres/shared_intents_history.go", Accessor: "sharedIntentPayloadString", Key: "intent_type"},
-		{Path: "go/internal/storage/postgres/shared_intents_history.go", Accessor: "sharedIntentPayloadString", Key: "repo_id"},
-		{Path: "go/internal/storage/postgres/shared_intents_history.go", Accessor: "sharedIntentPayloadStringSlice", Key: "delta_file_paths"},
+		{Path: "go/internal/storage/postgres/intents/store.go", Accessor: "sharedIntentPayloadString", Key: "acceptance_unit_id"},
+		{Path: "go/internal/storage/postgres/intents/store.go", Accessor: "sharedIntentPayloadString", Key: "scope_id"},
+		{Path: "go/internal/storage/postgres/intents/history.go", Accessor: "sharedIntentPayloadString", Key: "intent_type"},
+		{Path: "go/internal/storage/postgres/intents/history.go", Accessor: "sharedIntentPayloadString", Key: "repo_id"},
+		{Path: "go/internal/storage/postgres/intents/history.go", Accessor: "sharedIntentPayloadStringSlice", Key: "delta_file_paths"},
 		// #10204: union-leg narrowing reads file relative_path +
 		// parsed_file_data definitions; no SDK seam covers definition
 		// package_id. Filter-only reads; unparseable payloads keep rows.

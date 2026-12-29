@@ -166,17 +166,6 @@ func evidenceFactID(generationID string, f relationships.EvidenceFact) (string, 
 	), detailsJSON, nil
 }
 
-// relationshipCandidateID returns the candidate_id UpsertCandidates writes for
-// the i-th candidate of a generation. The same-generation replace (#12724)
-// computes its kept set with it, so the two never disagree.
-func relationshipCandidateID(generationID string, i int, c relationships.Candidate) string {
-	return relationshipDigest(
-		"candidate", generationID,
-		c.SourceEntityID, c.TargetEntityID,
-		string(c.RelationshipType), fmt.Sprintf("%d", i),
-	)
-}
-
 // retractTerraformRemoteStateEvidenceSQL deletes one reader generation's
 // terraform_remote_state evidence rows outside the keep set (#12724). The
 // (generation_id, relationship_type) equality prefix rides

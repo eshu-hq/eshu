@@ -274,6 +274,9 @@ run_ifa_fault_injection_path_select_cases() {
 	jq -e '.summary.verdict == "KEEP_1_STACK_DEFAULT"' "${rdir}/out4.json" >/dev/null \
 		|| test_ifa_fault_path_select_fail "expected KEEP_1_STACK_DEFAULT when measured cell sets differ across legs"
 
+	grep -Fq 'go/internal/storage/postgres/intents/*.go' "${ROOT}/scripts/lib/ifa_live_gate_selector_cases.sh" \
+		|| test_ifa_fault_path_select_fail "expected intents subpackage glob in ifa_live_gate_selector_cases.sh"
+
 	printf 'test-ifa-fault-injection-path-select-cases: pass (43 families, %d core+family cells covered, seeded RED/GREEN + 2-stack dry-run proven)\n' \
 		"$((full_count - 1))"
 }

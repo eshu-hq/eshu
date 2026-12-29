@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // The #12724 same-generation replace proofs. A reader repository's deferred
@@ -108,11 +109,41 @@ func mustResolveReplaceLive(t *testing.T, ctx context.Context, db *sql.DB, w rep
 
 func replaceLiveStrings(t *testing.T, ctx context.Context, db *sql.DB, query string, args ...any) []string {
 	t.Helper()
-	got, err := queryReplaceStrings(ctx, SQLDB{DB: db}, query, args...)
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		t.Fatalf("query %q: %v", query, err)
 	}
+	defer func() { _ = rows.Close() }()
+	var got []string
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			t.Fatalf("scan %q: %v", query, err)
+		}
+		got = append(got, value)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate %q: %v", query, err)
+	}
 	return got
+}
+
+// persistReplaceResolutionLive is the candidate and resolved write of a
+// replace for a test double that forwards to a real store: production
+// persists both inside the claim-fenced replace transaction (#12724). A nil
+// store persists nothing.
+func persistReplaceResolutionLive(
+	ctx context.Context,
+	store *RelationshipStore,
+	req crossrepo.RepoDependencyGenerationReplace,
+) (crossrepo.ResolvedUpsertResult, error) {
+	if store == nil {
+		return crossrepo.ResolvedUpsertResult{}, nil
+	}
+	if err := store.UpsertCandidates(ctx, req.GenerationID, req.Candidates); err != nil {
+		return crossrepo.ResolvedUpsertResult{}, err
+	}
+	return store.UpsertResolved(ctx, req.GenerationID, req.Resolved)
 }
 
 func replaceLiveResolvedTargets(t *testing.T, ctx context.Context, db *sql.DB, genID string) []string {
@@ -214,7 +245,7 @@ func TestSharedIntentGenerationReplaceRemoteStateLive(t *testing.T) {
 			"retract:repo:" + replaceLiveReader + " pending",
 		})
 		assertReplaceLiveStrings(t, "durable pruned repositories", replaceLiveStrings(t, ctx, db,
-			listRepoDependencyPrunedReposSQL, w.reader.scopeID, "repo_dependency:"+w.reader.scopeID, "repo_dependency", w.reader.genID),
+			intents.ListRepoDependencyPrunedReposSQL, w.reader.scopeID, "repo_dependency:"+w.reader.scopeID, "repo_dependency", w.reader.genID),
 			[]string{replaceLiveOwnerB, replaceLiveReader})
 		if got := workItemStatus(t, ctx, db, "duc-12724-b"); got != "pending" {
 			t.Fatalf("dropped owner duc-12724-b = %q, want pending", got)

@@ -21,6 +21,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // TestPrefetchBatchQueriesUsePrimaryKeyLive is the #7724 1A plan proof:
@@ -132,7 +133,7 @@ ANALYZE graph_projection_phase_state;
 			runs = append(runs, key.SourceRunID)
 		}
 
-		plan := explainQuery(t, ctx, sqldb, lookupSharedProjectionAcceptanceBatchSQL, scopes, units, runs)
+		plan := explainQuery(t, ctx, sqldb, intents.LookupAcceptanceBatchSQL, scopes, units, runs)
 		assertIndexPlan(t, "acceptance batch", plan, "shared_projection_acceptance")
 
 		store := NewSharedProjectionAcceptanceStore(database)
