@@ -142,7 +142,10 @@ func openUnpublishedCICDRunPredecessorSchema(
 	t.Cleanup(func() {
 		_, _ = db.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
 	})
-	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
+	if _, err := db.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public"); err != nil {
+		t.Fatalf("install pg_trgm: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		t.Fatalf("set unpublished-predecessor search_path: %v", err)
 	}
 	for _, statement := range append(baselineStatementsForTest(),
@@ -195,11 +198,11 @@ func insertUnpublishedCICDRunFact(
 	t.Helper()
 	_, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_confidence, source_system,
     source_fact_key, observed_at, ingested_at, is_tombstone, payload
 ) VALUES (
-    $1, 'scope-ci-unpublished', $2, $3, $4,
+    $1, 'scope-ci-unpublished', $2, $3, fact_domain_family($3), $4,
     '1.0.0', 'ci_cd_run', 'reported', 'ci_cd_run',
     $4, '2026-08-04T14:05:00Z', '2026-08-04T14:05:00Z', FALSE, $5::jsonb
 )`, factID, generationID, factKind, stableFactKey, payload)

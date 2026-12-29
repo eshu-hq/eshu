@@ -70,13 +70,20 @@ func applyAnchorTrgmLiveSchema(ctx context.Context, db *sql.DB) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit pageinspect install: %w", err)
 	}
-	for _, name := range []string{
-		"ingestion_scopes", "scope_generations", "fact_records", "fact_records_keyset_index",
-		"fact_records_anchor_payload_trgm_idx", "fact_records_anchor_payload_trgm_fastupdate_off",
-	} {
-		if err := execBaselineForTest(ctx, db); err != nil {
-			return fmt.Errorf("apply %s: %w", name, err)
-		}
+	if err := execBaselineForTest(ctx, db); err != nil {
+		return fmt.Errorf("apply baseline: %w", err)
+	}
+	// Migration 532i/532k retired fact_records_anchor_payload_trgm_idx before
+	// the Wave 2A baseline squash; recreate the historical leaf-local GIN on
+	// fact_records_code (with migration 406's fastupdate = off) so this live
+	// proof keeps verifying GIN pending-list storm behavior against Postgres 18.
+	if _, err := db.ExecContext(ctx, `
+CREATE INDEX IF NOT EXISTS fact_records_anchor_payload_trgm_idx
+    ON fact_records_code USING gin (lower((payload::text)) gin_trgm_ops)
+    WHERE fact_kind IN ('content', 'file', 'gcp_cloud_relationship');
+ALTER INDEX fact_records_anchor_payload_trgm_idx SET (fastupdate = off);
+`); err != nil {
+		return fmt.Errorf("apply historical anchor trgm index: %w", err)
 	}
 	return nil
 }
@@ -135,14 +142,14 @@ func insertToastedAnchorBatch(t *testing.T, ctx context.Context, db *sql.DB, pre
 	t.Helper()
 	const cols = 10
 	var sb strings.Builder
-	sb.WriteString(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES `)
+	sb.WriteString(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES `)
 	args := make([]any, 0, anchorWriteBatchSize*cols)
 	for i := 0; i < anchorWriteBatchSize; i++ {
 		if i > 0 {
 			sb.WriteByte(',')
 		}
 		b := i*cols + 1
-		fmt.Fprintf(&sb, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d::jsonb)", b, b+1, b+2, b+3, b+4, b+5, b+6, b+7, b+8, b+9)
+		fmt.Fprintf(&sb, "($%d,$%d,$%d,$%d,'code',$%d,$%d,$%d,$%d,$%d,$%d::jsonb)", b, b+1, b+2, b+3, b+4, b+5, b+6, b+7, b+8, b+9)
 		seq := batchIdx*anchorWriteBatchSize + i
 		scopeNum := (seq % 100) + 1
 		kind := "content"
@@ -286,13 +293,13 @@ SELECT 'gen-anchor-' || LPAD(s::text, 3, '0'), 'git:scope-anchor-' || LPAD(s::te
 SELECT 'vulnerability_intelligence:cve-' || s, 'vulnerability_intelligence', 'vulnerability_intelligence', 'cve-' || s, 'vulnerability_intelligence', 'p0', $1, $1, 'active', 'gen-vuln-' || s FROM generate_series(1, 2000) s`, baseAt)
 	exec("vuln gens", `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 SELECT 'gen-vuln-' || s, 'vulnerability_intelligence:cve-' || s, 'snapshot', $1, $1, 'active' FROM generate_series(1, 2000) s`, baseAt)
-	exec("entity facts", `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	exec("entity facts", `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'base-entity-' || LPAD(i::text, 6, '0'), 'git:scope-anchor-' || LPAD(((i % 100) + 1)::text, 3, '0'), 'gen-anchor-' || LPAD(((i % 100) + 1)::text, 3, '0'),
-       'content_entity', 'sk-ent-' || i, 'git', 'sfk-ent-' || i, $1, $1, jsonb_build_object('entity_id', 'ent-' || i, 'body', repeat(md5(i::text), 18))
+       'content_entity', 'code', 'sk-ent-' || i, 'git', 'sfk-ent-' || i, $1, $1, jsonb_build_object('entity_id', 'ent-' || i, 'body', repeat(md5(i::text), 18))
 FROM generate_series(1, 40000) i`, baseAt)
-	exec("base noise", `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	exec("base noise", `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'base-noise-' || LPAD(i::text, 5, '0'), 'git:scope-anchor-' || LPAD(((i % 100) + 1)::text, 3, '0'), 'gen-anchor-' || LPAD(((i % 100) + 1)::text, 3, '0'),
-       CASE WHEN i % 2 = 0 THEN 'content' ELSE 'file' END, 'sk-base-' || i, 'git', 'sfk-base-' || i, $1, $1,
+       CASE WHEN i % 2 = 0 THEN 'content' ELSE 'file' END, 'code', 'sk-base-' || i, 'git', 'sfk-base-' || i, $1, $1,
        jsonb_build_object('content', 'baseline noise row ' || i || ' ' || md5(i::text))
 FROM generate_series(1, 2000) i`, baseAt)
 	matching := []struct {
@@ -308,8 +315,8 @@ FROM generate_series(1, 2000) i`, baseAt)
 	for i, m := range matching {
 		at := baseAt.Add(m.offset)
 		exec("matching "+m.id, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, $4, 'code', $1, 'git', $1, $5, $5, $6::jsonb)`,
 			m.id, fmt.Sprintf("git:scope-anchor-%03d", i+1), fmt.Sprintf("gen-anchor-%03d", i+1), m.kind, at, m.payload)
 	}
 	exec("analyze", `ANALYZE fact_records, ingestion_scopes, scope_generations`)
@@ -337,8 +344,8 @@ func TestAnchorTrgmFastupdatePendingListStormLiveProof(t *testing.T) {
 		t.Fatal("seeded violation accepted: anchorTrgmFastupdateViolation failed to reject missing/on fastupdate")
 	}
 
-	if _, err := database.ExecContext(ctx, `ALTER TABLE fact_records SET (autovacuum_enabled = false)`); err != nil {
-		t.Fatalf("disable autovacuum on fact_records: %v", err)
+	if _, err := database.ExecContext(ctx, `ALTER TABLE fact_records_code SET (autovacuum_enabled = false)`); err != nil {
+		t.Fatalf("disable autovacuum on fact_records_code: %v", err)
 	}
 
 	baseAt := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
@@ -418,7 +425,7 @@ func TestAnchorTrgmFastupdatePendingListStormLiveProof(t *testing.T) {
 	// 3. GREEN (fastupdate = off, migration 406): set fastupdate=off, drain the
 	// pending list, insert matching 3x500 TOASTed batches, assert n_pending_pages=0,
 	// re-run all 4 probes, and prove 0/0 EXCEPT ALL equivalence.
-	if err := execBaselineForTest(ctx, database); err != nil {
+	if _, err := database.ExecContext(ctx, `ALTER INDEX fact_records_anchor_payload_trgm_idx SET (fastupdate = off)`); err != nil {
 		t.Fatalf("apply migration 406: %v", err)
 	}
 	cleanStart := time.Now()

@@ -210,7 +210,7 @@ SELECT 'decoy-' || lpad(i::text, 8, '0'),
 FROM generate_series(1, 100000) AS i;
 
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
     collector_kind, source_confidence, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload
 )
@@ -218,6 +218,7 @@ SELECT 'nomatch-secrets-' || lpad(i::text, 8, '0'),
        'decoy-scope-' || (1 + (i % 200)),
        'decoy-gen-' || (1 + (i % 200)),
        (ARRAY['k8s_service_account','eks_irsa_annotation','aws_iam_principal','vault_auth_role'])[1 + (i % 4)],
+       'identity_secrets',
        'secrets:nomatch:' || i, '1.0.0',
        'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'nomatch-secrets-' || i,
        TIMESTAMPTZ '2026-06-02 12:00:00+00' + (i % 86400) * INTERVAL '1 second',
@@ -228,12 +229,12 @@ SELECT 'nomatch-secrets-' || lpad(i::text, 8, '0'),
 FROM generate_series(1, 20000) AS i;
 
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
     collector_kind, source_confidence, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload
 )
 SELECT 'superseded-match-' || lpad(i::text, 8, '0'),
-       'stale-scope', 'stale-gen-old', 'eks_irsa_annotation',
+       'stale-scope', 'stale-gen-old', 'eks_irsa_annotation', 'identity_secrets',
        'eks_irsa_annotation:superseded-match-' || i, '1.0.0',
        'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'superseded-match-' || i,
        TIMESTAMPTZ '2026-06-02 12:00:00+00' + (i % 86400) * INTERVAL '1 second',
@@ -242,12 +243,12 @@ SELECT 'superseded-match-' || lpad(i::text, 8, '0'),
 FROM generate_series(1, 5000) AS i;
 
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
     collector_kind, source_confidence, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload
 )
 SELECT 'tombstone-match-' || lpad(i::text, 8, '0'),
-       'aws-scope', 'aws-gen', 'eks_irsa_annotation',
+       'aws-scope', 'aws-gen', 'eks_irsa_annotation', 'identity_secrets',
        'eks_irsa_annotation:tombstone-match-' || i, '1.0.0',
        'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'tombstone-match-' || i,
        TIMESTAMPTZ '2026-06-02 12:00:00+00' + (i % 86400) * INTERVAL '1 second',
@@ -256,31 +257,31 @@ SELECT 'tombstone-match-' || lpad(i::text, 8, '0'),
 FROM generate_series(1, 5000) AS i;
 
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
     collector_kind, source_confidence, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload
 ) VALUES
-    ('match-irsa', 'aws-scope', 'aws-gen', 'eks_irsa_annotation', 'eks_irsa_annotation:match', '1.0.0',
+    ('match-irsa', 'aws-scope', 'aws-gen', 'eks_irsa_annotation', 'identity_secrets', 'eks_irsa_annotation:match', '1.0.0',
      'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'match-irsa',
      TIMESTAMPTZ '2026-06-02 12:00:00+00', TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
      '{"service_account_join_key":"`+saKey+`","role_arn":"arn:aws:iam::123456789012:role/payments-api"}'::jsonb),
-    ('seed-gen-irsa', '`+seedScope+`', '`+seedGen+`', 'eks_irsa_annotation', 'eks_irsa_annotation:seed', '1.0.0',
+    ('seed-gen-irsa', '`+seedScope+`', '`+seedGen+`', 'eks_irsa_annotation', 'identity_secrets', 'eks_irsa_annotation:seed', '1.0.0',
      'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'seed-gen-irsa',
      TIMESTAMPTZ '2026-06-02 12:00:00+00', TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
      '{"service_account_join_key":"`+saKey+`"}'::jsonb),
-    ('stale-gen-irsa', 'stale-scope', 'stale-gen-old', 'eks_irsa_annotation', 'eks_irsa_annotation:stale', '1.0.0',
+    ('stale-gen-irsa', 'stale-scope', 'stale-gen-old', 'eks_irsa_annotation', 'identity_secrets', 'eks_irsa_annotation:stale', '1.0.0',
      'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'stale-gen-irsa',
      TIMESTAMPTZ '2026-06-02 12:00:00+00', TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
      '{"service_account_join_key":"`+saKey+`"}'::jsonb),
-    ('pending-gen-irsa', 'pending-scope', 'pending-gen', 'eks_irsa_annotation', 'eks_irsa_annotation:pending', '1.0.0',
+    ('pending-gen-irsa', 'pending-scope', 'pending-gen', 'eks_irsa_annotation', 'identity_secrets', 'eks_irsa_annotation:pending', '1.0.0',
      'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'pending-gen-irsa',
      TIMESTAMPTZ '2026-06-02 12:00:00+00', TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
      '{"service_account_join_key":"`+saKey+`"}'::jsonb),
-    ('tombstone-irsa', 'aws-scope', 'aws-gen', 'eks_irsa_annotation', 'eks_irsa_annotation:tomb', '1.0.0',
+    ('tombstone-irsa', 'aws-scope', 'aws-gen', 'eks_irsa_annotation', 'identity_secrets', 'eks_irsa_annotation:tomb', '1.0.0',
      'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'tombstone-irsa',
      TIMESTAMPTZ '2026-06-02 12:00:00+00', TIMESTAMPTZ '2026-06-02 12:00:00+00', TRUE,
      '{"service_account_join_key":"`+saKey+`"}'::jsonb),
-    ('nomatch-sa', 'aws-scope', 'aws-gen', 'k8s_service_account', 'k8s_service_account:nomatch', '1.0.0',
+    ('nomatch-sa', 'aws-scope', 'aws-gen', 'k8s_service_account', 'identity_secrets', 'k8s_service_account:nomatch', '1.0.0',
      'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'nomatch-sa',
      TIMESTAMPTZ '2026-06-02 12:00:00+00', TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
      '{"service_account_join_key":"sha256:someone-else"}'::jsonb);
@@ -298,12 +299,12 @@ ANALYZE scope_generations;
 	bulkMatches := listFactsByKindPageSize + 1
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
     collector_kind, source_confidence, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload
 )
 SELECT 'page-match-' || lpad(i::text, 4, '0'),
-       'aws-scope', 'aws-gen', 'eks_irsa_annotation',
+       'aws-scope', 'aws-gen', 'eks_irsa_annotation', 'identity_secrets',
        'eks_irsa_annotation:page-match-' || i, '1.0.0',
        'secrets_iam_posture', 'reported', 'secrets_iam_posture',
        'page-match-' || lpad(i::text, 4, '0'),

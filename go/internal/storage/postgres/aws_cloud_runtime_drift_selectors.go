@@ -108,6 +108,7 @@ SELECT
         FROM fact_records AS fact
         WHERE fact.scope_id = scope.scope_id
           AND fact.generation_id = scope.active_generation_id
+          AND fact.domain_family = 'reducer_derived'
           AND fact.fact_kind = $1
           AND fact.is_tombstone = false
     ) AS finding_count
@@ -133,6 +134,7 @@ SELECT
         FROM fact_records AS fact
         WHERE fact.scope_id = scope.scope_id
           AND fact.generation_id = scope.active_generation_id
+          AND fact.domain_family = 'reducer_derived'
           AND fact.fact_kind = $1
           AND fact.is_tombstone = false
     ) AS finding_count
