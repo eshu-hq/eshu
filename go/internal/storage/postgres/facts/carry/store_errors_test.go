@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 var errSentinel = errors.New("sentinel cause")
@@ -195,6 +196,16 @@ func TestVerifySourceWriterWrapsExecError(t *testing.T) {
 	if errors.Is(err, awscarry.ErrSourceChanged) {
 		t.Fatalf("error = %v, an exec failure is not a source change", err)
 	}
+}
+
+// TestRecordSourceChangedSkipsWhenCounterUnset proves a store carrying
+// instruments without the carry-forward counter stays silent instead of
+// recording: the second conjunct must stay a nil-guard, not an equality.
+func TestRecordSourceChangedSkipsWhenCounterUnset(t *testing.T) {
+	t.Parallel()
+	store, _ := NewStore(&noQueryer{})
+	store.Instruments = &telemetry.Instruments{}
+	store.recordSourceChanged(context.Background(), verification())
 }
 
 func TestVerifySourceWriterWrapsRowsAffectedError(t *testing.T) {

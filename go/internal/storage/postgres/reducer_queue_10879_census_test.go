@@ -6,12 +6,15 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -250,6 +253,163 @@ func currentSchemaName(ctx context.Context, conn reducerClaimBenchmarkConn) stri
 		}
 	}
 	return name
+}
+
+// errECSBindingCensusCause is the injected driver cause every ECS binding
+// census error-chain test below must observe through errors.Is/As: a %v
+// downgrade anywhere in ListECSBindingDeclarations breaks the chain and
+// fails the test.
+var errECSBindingCensusCause = errors.New("ecs binding census boom")
+
+// ecsBindingCensusFailRows is a db.Rows script for the ECS binding census
+// error paths: it serves one data row when the test stages a scan failure,
+// then fails Scan, Err, or Close with the staged cause so each error
+// return in ListECSBindingDeclarations is pinned to wrap (not merely
+// mention) its cause.
+type ecsBindingCensusFailRows struct {
+	serveData bool
+	served    bool
+	scanErr   error
+	iterErr   error
+	closeErr  error
+}
+
+func (r *ecsBindingCensusFailRows) Next() bool {
+	if !r.serveData || r.served {
+		return false
+	}
+	r.served = true
+	return true
+}
+
+func (r *ecsBindingCensusFailRows) Scan(...any) error { return r.scanErr }
+
+func (r *ecsBindingCensusFailRows) Err() error { return r.iterErr }
+
+func (r *ecsBindingCensusFailRows) Close() error { return r.closeErr }
+
+// ecsBindingCensusFailQueryer answers the census SQL with scripted rows or a
+// scripted query failure.
+type ecsBindingCensusFailQueryer struct {
+	rows db.Rows
+	err  error
+}
+
+func (q ecsBindingCensusFailQueryer) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	if q.err != nil {
+		return nil, q.err
+	}
+	return q.rows, nil
+}
+
+// TestECSBindingCensusEmptyResultIsComplete proves a clean read reports a
+// complete census with no declarations: the Complete flag must start true,
+// not flip to false.
+func TestECSBindingCensusEmptyResultIsComplete(t *testing.T) {
+	t.Parallel()
+
+	store := NewECSBindingDeclarationCensusStore(
+		&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{}}}},
+		100,
+	)
+	result, err := store.ListECSBindingDeclarations(context.Background())
+	if err != nil {
+		t.Fatalf("ListECSBindingDeclarations() error = %v, want nil", err)
+	}
+	if !result.Complete {
+		t.Fatal("ListECSBindingDeclarations() Complete = false, want true on a clean read")
+	}
+	if len(result.Declarations) != 0 {
+		t.Fatalf("len(Declarations) = %d, want 0", len(result.Declarations))
+	}
+}
+
+// TestECSBindingCensusQueryErrorPreservesErrorChain proves a census read
+// failure wraps its driver cause.
+func TestECSBindingCensusQueryErrorPreservesErrorChain(t *testing.T) {
+	t.Parallel()
+
+	store := NewECSBindingDeclarationCensusStore(
+		ecsBindingCensusFailQueryer{err: errECSBindingCensusCause},
+		100,
+	)
+	_, err := store.ListECSBindingDeclarations(context.Background())
+	if !errors.Is(err, errECSBindingCensusCause) {
+		t.Fatalf("ListECSBindingDeclarations() error = %v, want it to wrap the query cause", err)
+	}
+}
+
+// TestECSBindingCensusScanErrorPreservesErrorChain proves a census row scan
+// failure wraps its driver cause.
+func TestECSBindingCensusScanErrorPreservesErrorChain(t *testing.T) {
+	t.Parallel()
+
+	store := NewECSBindingDeclarationCensusStore(
+		ecsBindingCensusFailQueryer{rows: &ecsBindingCensusFailRows{serveData: true, scanErr: errECSBindingCensusCause}},
+		100,
+	)
+	_, err := store.ListECSBindingDeclarations(context.Background())
+	if !errors.Is(err, errECSBindingCensusCause) {
+		t.Fatalf("ListECSBindingDeclarations() error = %v, want it to wrap the scan cause", err)
+	}
+}
+
+// TestECSBindingCensusDecodeErrorWrapsJSONCause proves an undecodable
+// declaration metadata payload fails the read with the JSON syntax cause
+// attached, so operators see which row was malformed.
+func TestECSBindingCensusDecodeErrorWrapsJSONCause(t *testing.T) {
+	t.Parallel()
+
+	store := NewECSBindingDeclarationCensusStore(
+		&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{
+			{
+				sql.NullString{String: "repo-app", Valid: true},
+				sql.NullString{String: "main.tf", Valid: true},
+				sql.NullString{String: "TerraformResource", Valid: true},
+				sql.NullString{String: "aws_ecs_service.api", Valid: true},
+				[]byte("{bad json"),
+			},
+		}}}},
+		100,
+	)
+	_, err := store.ListECSBindingDeclarations(context.Background())
+	var syntax *json.SyntaxError
+	if !errors.As(err, &syntax) {
+		t.Fatalf("ListECSBindingDeclarations() error = %v, want it to wrap the JSON syntax cause", err)
+	}
+	if !strings.Contains(err.Error(), "decode ECS binding declaration metadata") {
+		t.Fatalf("ListECSBindingDeclarations() error = %v, want the decode context", err)
+	}
+}
+
+// TestECSBindingCensusIterateErrorPreservesErrorChain proves a mid-stream
+// iteration failure wraps its driver cause.
+func TestECSBindingCensusIterateErrorPreservesErrorChain(t *testing.T) {
+	t.Parallel()
+
+	store := NewECSBindingDeclarationCensusStore(
+		ecsBindingCensusFailQueryer{rows: &ecsBindingCensusFailRows{iterErr: errECSBindingCensusCause}},
+		100,
+	)
+	_, err := store.ListECSBindingDeclarations(context.Background())
+	if !errors.Is(err, errECSBindingCensusCause) {
+		t.Fatalf("ListECSBindingDeclarations() error = %v, want it to wrap the iteration cause", err)
+	}
+}
+
+// TestECSBindingCensusCloseErrorPreservesErrorChain proves a cursor close
+// failure wraps its driver cause.
+func TestECSBindingCensusCloseErrorPreservesErrorChain(t *testing.T) {
+	t.Parallel()
+
+	store := NewECSBindingDeclarationCensusStore(
+		ecsBindingCensusFailQueryer{rows: &ecsBindingCensusFailRows{closeErr: errECSBindingCensusCause}},
+		100,
+	)
+	_, err := store.ListECSBindingDeclarations(context.Background())
+	if !errors.Is(err, errECSBindingCensusCause) {
+		t.Fatalf("ListECSBindingDeclarations() error = %v, want it to wrap the close cause", err)
+	}
 }
 
 // listFactWorkItemsIndexedColumns returns the distinct indexed column names

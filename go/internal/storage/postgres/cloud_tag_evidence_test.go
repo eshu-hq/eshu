@@ -172,6 +172,42 @@ func TestCloudTagEvidenceQueryIncludesGCPTagFacts(t *testing.T) {
 	}
 }
 
+// TestCloudTagEvidenceRecordFromRowRejectsUnusableRows pins every fail-closed
+// guard in cloudTagEvidenceRecordFromRow: a wrong-kind row, a blank identity,
+// and an undecodable payload must all report ok=false so the loader never
+// admits tag evidence it cannot attach.
+func TestCloudTagEvidenceRecordFromRowRejectsUnusableRows(t *testing.T) {
+	t.Parallel()
+
+	const armID = "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
+	validPayload := []byte(`{
+		"arm_resource_id":"` + armID + `",
+		"normalized_resource_id":"` + armID + `",
+		"resource_type":"Microsoft.Compute/virtualMachines",
+		"tag_value_fingerprints":{"env":"az-env-marker","owner":"az-owner-marker"}
+	}`)
+
+	for _, tc := range []struct {
+		name     string
+		factKind string
+		identity string
+		payload  []byte
+		wantOK   bool
+	}{
+		{"wrong kind", cloud.AzureIdentityObservationFactKind, armID, validPayload, false},
+		{"blank identity", cloud.AzureTagObservationFactKind, "   ", validPayload, false},
+		{"undecodable payload", cloud.AzureTagObservationFactKind, armID, []byte("{bad json"), false},
+		{"valid", cloud.AzureTagObservationFactKind, armID, validPayload, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, ok := cloudTagEvidenceRecordFromRow(tc.factKind, tc.identity, tc.payload); ok != tc.wantOK {
+				t.Fatalf("cloudTagEvidenceRecordFromRow() ok = %v, want %v", ok, tc.wantOK)
+			}
+		})
+	}
+}
+
 // TestPostgresCloudTagEvidenceLoaderRequiresScopeAndGeneration proves the loader
 // rejects blank scope or generation rather than scanning the whole table.
 func TestPostgresCloudTagEvidenceLoaderRequiresScopeAndGeneration(t *testing.T) {
