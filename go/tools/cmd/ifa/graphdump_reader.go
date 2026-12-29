@@ -9,13 +9,13 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa/graphdump"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
 )
 
 // boltNodesCypher and boltEdgesCypher are the two read-only queries a
 // prove-the-theory shim already confirmed run against NornicDB via the Bolt
-// driver (see go/internal/ifa/graphdump/reader.go's Reader doc): a bare
+// driver (see go/tools/internal/ifa/graphdump/reader.go's Reader doc): a bare
 // `MATCH (n) RETURN labels(n), properties(n)` for nodes, and the equivalent
 // one-hop pattern for edges. Every node/edge in the graph is returned in one
 // unbounded scan; graphdump.Canonicalize's own doc explains why this is safe

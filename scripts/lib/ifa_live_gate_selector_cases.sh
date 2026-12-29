@@ -14,7 +14,7 @@
 # (#6200), so unlike every earlier split in this directory the new half is
 # not dark.
 #
-# Sourced by variable path, which internal/cigates/scripttrigger.go's
+# Sourced by variable path, which go/tools/internal/cigates/scripttrigger.go's
 # sourced-to-triggered drift walk cannot resolve -- the rg pin below is what
 # stops the source line from being quietly deleted, matching the pin
 # test-ifa-determinism-registry-lockstep-cases.sh puts on this file.
@@ -113,12 +113,12 @@ ifa_live_gate_common_seams=(
 	# is what proves the real matcher SELECTS on it rather than proving
 	# only that the string appears in the registry.
 	'specs/ifa-materialized-edge-coverage-direct.v1.yaml|specs/ifa-materialized-edge-coverage-direct.v1.yaml'
-	'go/internal/ifa/graphdump/**|go/internal/ifa/graphdump/canonical.go'
-	'go/internal/ifa/graphdump/**|go/internal/ifa/graphdump/reader.go'
+	'go/tools/internal/ifa/graphdump/**|go/tools/internal/ifa/graphdump/canonical.go'
+	'go/tools/internal/ifa/graphdump/**|go/tools/internal/ifa/graphdump/reader.go'
 	'go/tools/cmd/ifa/**|go/tools/cmd/ifa/main.go'
 	'go/tools/cmd/ifa/**|go/tools/cmd/ifa/assert_edges.go'
-	'go/internal/synth/gcp/**|go/internal/synth/gcp/generator.go'
-	'go/internal/synth/gcp/**|go/internal/synth/gcp/multiscope.go'
+	'go/tools/internal/synth/gcp/**|go/tools/internal/synth/gcp/generator.go'
+	'go/tools/internal/synth/gcp/**|go/tools/internal/synth/gcp/multiscope.go'
 	# go/internal/reducer/** replaced ~40 hand-picked filenames on both live
 	# gates (#6200). One pattern, so one seam entry would satisfy the string
 	# checks -- and that is exactly the shape this file exists to distrust.
@@ -167,13 +167,13 @@ ifa_live_gate_common_seams=(
 	'go/tools/cmd/golden-corpus-gate/drains.go|go/tools/cmd/golden-corpus-gate/drains.go'
 	'go/tools/cmd/golden-corpus-gate/drains_readiness_classes.go|go/tools/cmd/golden-corpus-gate/drains_readiness_classes.go'
 	'go/tools/cmd/golden-corpus-gate/shared.go|go/tools/cmd/golden-corpus-gate/shared.go'
-	'go/internal/goldengate/snapshot.go|go/internal/goldengate/snapshot.go'
-	'go/internal/goldengate/evaluate_drains.go|go/internal/goldengate/evaluate_drains.go'
-	'go/internal/goldengate/report.go|go/internal/goldengate/report.go'
+	'go/tools/internal/goldengate/snapshot.go|go/tools/internal/goldengate/snapshot.go'
+	'go/tools/internal/goldengate/evaluate_drains.go|go/tools/internal/goldengate/evaluate_drains.go'
+	'go/tools/internal/goldengate/report.go|go/tools/internal/goldengate/report.go'
 	'go/internal/replay/cassette/**|go/internal/replay/cassette/source.go'
 	'go/internal/replay/cassette/**|go/internal/replay/cassette/format.go'
-	'go/internal/replay/concurrentreplay/**|go/internal/replay/concurrentreplay/driver.go'
-	'go/internal/replay/concurrentreplay/**|go/internal/replay/concurrentreplay/source.go'
+	'go/tools/internal/replay/concurrent/**|go/tools/internal/replay/concurrent/driver.go'
+	'go/tools/internal/replay/concurrent/**|go/tools/internal/replay/concurrent/source.go'
 	'go/internal/storage/postgres/ingestion.go|go/internal/storage/postgres/ingestion.go'
 	'go/internal/storage/postgres/ingestion_queries.go|go/internal/storage/postgres/ingestion_queries.go'
 	'go/internal/storage/postgres/ingestion_catalog*.go|go/internal/storage/postgres/ingestion_catalog_cache.go'
@@ -215,50 +215,50 @@ ifa_live_gate_common_seams=(
 	'go/internal/storage/postgres/reducer_queue_readiness_sql.go|go/internal/storage/postgres/reducer_queue_readiness_sql.go'
 	'go/internal/storage/postgres/reducer_queue_validation.go|go/internal/storage/postgres/reducer_queue_validation.go'
 	'go/internal/storage/postgres/reducer_queue_ack.go|go/internal/storage/postgres/reducer_queue_ack.go'
-	# go/internal/ifa/*.go replaced 12 filenames and two <family>_* globs on
+	# go/tools/internal/ifa/*.go replaced 12 filenames and two <family>_* globs on
 	# both live gates (#6200). Formerly-dark paths first -- the shared Odù
 	# machinery every family's derivation runs through, and the two compiled
 	# Odù the issue's own follow-up comment named -- then paths the old list
 	# did cover, so a narrowed pattern fails here instead of arming nothing.
-	'go/internal/ifa/*.go|go/internal/ifa/code_call_family_odu.go'
-	'go/internal/ifa/*.go|go/internal/ifa/rationale_family_odu.go'
-	'go/internal/ifa/*.go|go/internal/ifa/odu.go'
-	'go/internal/ifa/*.go|go/internal/ifa/catalog.go'
-	'go/internal/ifa/*.go|go/internal/ifa/expectations.go'
-	'go/internal/ifa/*.go|go/internal/ifa/coverage.go'
-	'go/internal/ifa/*.go|go/internal/ifa/roundtrip.go'
-	'go/internal/ifa/*.go|go/internal/ifa/schema.go'
-	'go/internal/ifa/*.go|go/internal/ifa/sql_relationship_odu.go'
-	'go/internal/ifa/*.go|go/internal/ifa/repo_dependency_odu.go'
-	'go/internal/ifa/*.go|go/internal/ifa/symbol_runtime_family_cassette.go'
-	'go/internal/ifa/*.go|go/internal/ifa/catalog_seed.go'
-	'go/internal/ifa/*.go|go/internal/ifa/codeowners_family_odu.go'
-	'go/internal/ifa/*.go|go/internal/ifa/documentation_family_odu.go'
-	'go/internal/ifa/*.go|go/internal/ifa/submodule_pin_family_odu.go'
-	'go/internal/ifa/*.go|go/internal/ifa/symbol_runtime_family_odu.go'
-	'go/internal/ifa/*.go|go/internal/ifa/repo_dependency_family_catalog.go'
-	'go/internal/ifa/*.go|go/internal/ifa/workload_dependency_family_odu.go'
-	'go/internal/ifa/materializededges/**|go/internal/ifa/materializededges/code_calls.go'
-	'go/internal/ifa/materializededges/**|go/internal/ifa/materializededges/documentation.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/code_call_family_odu.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/rationale_family_odu.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/odu.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/catalog.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/expectations.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/coverage.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/roundtrip.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/schema.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/sql_relationship_odu.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/repo_dependency_odu.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/symbol_runtime_family_cassette.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/catalog_seed.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/codeowners_family_odu.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/documentation_family_odu.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/submodule_pin_family_odu.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/symbol_runtime_family_odu.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/repo_dependency_family_catalog.go'
+	'go/tools/internal/ifa/*.go|go/tools/internal/ifa/workload_dependency_family_odu.go'
+	'go/tools/internal/ifa/materializededges/**|go/tools/internal/ifa/materializededges/code_calls.go'
+	'go/tools/internal/ifa/materializededges/**|go/tools/internal/ifa/materializededges/documentation.go'
 	'testdata/cassettes/documentation/**|testdata/cassettes/documentation/ifa-documentation-family.json'
-	'go/internal/ifa/testdata/documentation/**|go/internal/ifa/testdata/documentation/ifa-documentation-family-live-expected-edges.json'
+	'go/tools/internal/ifa/testdata/documentation/**|go/tools/internal/ifa/testdata/documentation/ifa-documentation-family-live-expected-edges.json'
 	'go/internal/storage/cypher/edge/writer/*documentation*.go|go/internal/storage/cypher/edge/writer/documentation_labels.go'
 	'scripts/lib/ifa_*_live*.sh|scripts/lib/ifa_documentation_live.sh'
-	'go/internal/ifa/materializededges/**|go/internal/ifa/materializededges/codeowners.go'
+	'go/tools/internal/ifa/materializededges/**|go/tools/internal/ifa/materializededges/codeowners.go'
 	'go/internal/storage/cypher/*codeowners*.go|go/internal/storage/cypher/canonical_codeowners_edges.go'
 	'go/internal/storage/cypher/canonical/node/codeowners_edges.go|go/internal/storage/cypher/canonical/node/codeowners_edges.go'
 	'testdata/cassettes/codeowners/**|testdata/cassettes/codeowners/ifa-codeowners-family.json'
-	'go/internal/ifa/testdata/codeowners/**|go/internal/ifa/testdata/codeowners/ifa-codeowners-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/codeowners/**|go/tools/internal/ifa/testdata/codeowners/ifa-codeowners-family-expected-edges.json'
 	'scripts/lib/ifa_*_live*.sh|scripts/lib/ifa_codeowners_live.sh'
 	# submodule_pin_edges (#6002): offline Odù/catalog/cassette landed with no
 	# gate trigger at all (`rg -c submodule specs/ci-gates.v1.yaml` returned 0
 	# before this row), so this family had never retriggered either live gate
 	# on any of these paths -- the gate was dark for its entire surface, not
 	# merely for the new live lib. Its Odù and catalog rows moved into the
-	# go/internal/ifa/*.go group near the top of this array when #6200
+	# go/tools/internal/ifa/*.go group near the top of this array when #6200
 	# replaced the family's filenames with the package glob; what remains
 	# here is the family's own non-ifa surface.
-	'go/internal/ifa/materializededges/**|go/internal/ifa/materializededges/submodule_pin.go'
+	'go/tools/internal/ifa/materializededges/**|go/tools/internal/ifa/materializededges/submodule_pin.go'
 	# The SDK-side decode seam (DecodeSubmodulePin, FactKindSubmodulePin)
 	# above misses it. #6198 covered it with a '*submodule*.go' row here;
 	# #6200 replaced that with the package glob, whose rows are grouped near
@@ -267,7 +267,7 @@ ifa_live_gate_common_seams=(
 	'go/internal/storage/cypher/*submodule*.go|go/internal/storage/cypher/canonical_submodule_edges.go'
 	'go/internal/storage/cypher/canonical/node/submodule_edges.go|go/internal/storage/cypher/canonical/node/submodule_edges.go'
 	'testdata/cassettes/submodulepin/**|testdata/cassettes/submodulepin/ifa-submodule-pin-family.json'
-	'go/internal/ifa/testdata/submodulepin/**|go/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/submodulepin/**|go/tools/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json'
 	'scripts/lib/ifa_*_live*.sh|scripts/lib/ifa_submodule_pin_live.sh'
 	'scripts/lib/ifa_*_live*.sh|scripts/lib/ifa_inheritance_live.sh'
 	'scripts/lib/ifa_fault_injection_inheritance_cells.sh|scripts/lib/ifa_fault_injection_inheritance_cells.sh'
@@ -297,9 +297,9 @@ ifa_live_gate_common_seams=(
 	# cassette file has its own row in the ifa package group near the top of
 	# this array.
 	'testdata/cassettes/symbolruntime/**|testdata/cassettes/symbolruntime/ifa-symbol-runtime-family.json'
-	'go/internal/ifa/testdata/handlesroute/**|go/internal/ifa/testdata/handlesroute/ifa-handles-route-family-expected-edges.json'
-	'go/internal/ifa/testdata/runsin/**|go/internal/ifa/testdata/runsin/ifa-runs-in-family-expected-edges.json'
-	'go/internal/ifa/testdata/invokescloudaction/**|go/internal/ifa/testdata/invokescloudaction/ifa-invokes-cloud-action-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/handlesroute/**|go/tools/internal/ifa/testdata/handlesroute/ifa-handles-route-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/runsin/**|go/tools/internal/ifa/testdata/runsin/ifa-runs-in-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/invokescloudaction/**|go/tools/internal/ifa/testdata/invokescloudaction/ifa-invokes-cloud-action-family-expected-edges.json'
 	'scripts/lib/ifa_*_live*.sh|scripts/lib/ifa_deployable_unit_live.sh'
 	'scripts/lib/ifa_*_live*.sh|scripts/lib/ifa_deployable_unit_live_diagnostics.sh'
 	'scripts/lib/ifa_*_live*.sh|scripts/lib/ifa_deployable_unit_live_converge.sh'
@@ -361,8 +361,8 @@ ifa_live_gate_common_seams=(
 	'go/internal/storage/cypher/backpressure_executor.go|go/internal/storage/cypher/backpressure_executor.go'
 	'testdata/cassettes/rationale/**|testdata/cassettes/rationale/ifa-rationale-family.json'
 	'testdata/cassettes/rationale/**|testdata/cassettes/rationale/ifa-rationale-family-delta.json'
-	'go/internal/ifa/testdata/rationale/**|go/internal/ifa/testdata/rationale/ifa-rationale-family-expected-edges.json'
-	'go/internal/ifa/testdata/rationale/**|go/internal/ifa/testdata/rationale/ifa-rationale-family-delta-live-expected-records.json'
+	'go/tools/internal/ifa/testdata/rationale/**|go/tools/internal/ifa/testdata/rationale/ifa-rationale-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/rationale/**|go/tools/internal/ifa/testdata/rationale/ifa-rationale-family-delta-live-expected-records.json'
 	'scripts/lib/ifa_*_live*.sh|scripts/lib/ifa_rationale_live.sh'
 	'go/internal/storage/cypher/canonical/inheritance/implements.go|go/internal/storage/cypher/canonical/inheritance/implements.go'
 	'go/internal/storage/cypher/canonical_inheritance_retract.go|go/internal/storage/cypher/canonical_inheritance_retract.go'
@@ -370,14 +370,14 @@ ifa_live_gate_common_seams=(
 	'go/internal/storage/cypher/edge/writer/shell_exec.go|go/internal/storage/cypher/edge/writer/shell_exec.go'
 	'testdata/cassettes/inheritance/**|testdata/cassettes/inheritance/ifa-inheritance-family.json'
 	'testdata/cassettes/shellexec/**|testdata/cassettes/shellexec/ifa-shell-exec-family.json'
-	'go/internal/ifa/testdata/inheritance/**|go/internal/ifa/testdata/inheritance/ifa-inheritance-family-expected-edges.json'
-	'go/internal/ifa/testdata/shellexec/**|go/internal/ifa/testdata/shellexec/ifa-shell-exec-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/inheritance/**|go/tools/internal/ifa/testdata/inheritance/ifa-inheritance-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/shellexec/**|go/tools/internal/ifa/testdata/shellexec/ifa-shell-exec-family-expected-edges.json'
 	'scripts/lib/ifa_family_*.sh|scripts/lib/ifa_family_fixtures.sh'
 	'scripts/lib/ifa_*_live*.sh|scripts/lib/ifa_repo_dependency_live.sh'
 	'scripts/lib/ifa_fault_injection_repo_dependency_cells.sh|scripts/lib/ifa_fault_injection_repo_dependency_cells.sh'
 	'scripts/lib/test-ifa-fault-injection-repo-dependency-cases.sh|scripts/lib/test-ifa-fault-injection-repo-dependency-cases.sh'
 	'testdata/cassettes/repodependency/**|testdata/cassettes/repodependency/ifa-repo-dependency-family.json'
-	'go/internal/ifa/testdata/repodependency/**|go/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/repodependency/**|go/tools/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json'
 	# kubernetes_namespace_environment + iam_instance_profile_role (#6228, #6309):
 	# moved here from the determinism-only table when the fault cells landed.
 	# iam_can_assume, iam_can_perform, ec2_uses_profile, and s3_logs_to join
@@ -392,11 +392,11 @@ ifa_live_gate_common_seams=(
 	'testdata/cassettes/iamcanassume/**|testdata/cassettes/iamcanassume/ifa-iam-can-assume-family.json'
 	'testdata/cassettes/ec2usesprofile/**|testdata/cassettes/ec2usesprofile/ifa-ec2-uses-profile-family.json'
 	'testdata/cassettes/s3logsto/**|testdata/cassettes/s3logsto/ifa-s3-logs-to-family.json'
-	'go/internal/ifa/testdata/kubernetesnamespaceenvironment/**|go/internal/ifa/testdata/kubernetesnamespaceenvironment/ifa-kubernetes-namespace-environment-family-expected-edges.json'
-	'go/internal/ifa/testdata/iaminstanceprofilerole/**|go/internal/ifa/testdata/iaminstanceprofilerole/ifa-iam-instance-profile-role-family-expected-edges.json'
-	'go/internal/ifa/testdata/iamcanassume/**|go/internal/ifa/testdata/iamcanassume/ifa-iam-can-assume-family-expected-edges.json'
-	'go/internal/ifa/testdata/ec2usesprofile/**|go/internal/ifa/testdata/ec2usesprofile/ifa-ec2-uses-profile-family-expected-edges.json'
-	'go/internal/ifa/testdata/s3logsto/**|go/internal/ifa/testdata/s3logsto/ifa-s3-logs-to-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/kubernetesnamespaceenvironment/**|go/tools/internal/ifa/testdata/kubernetesnamespaceenvironment/ifa-kubernetes-namespace-environment-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/iaminstanceprofilerole/**|go/tools/internal/ifa/testdata/iaminstanceprofilerole/ifa-iam-instance-profile-role-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/iamcanassume/**|go/tools/internal/ifa/testdata/iamcanassume/ifa-iam-can-assume-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/ec2usesprofile/**|go/tools/internal/ifa/testdata/ec2usesprofile/ifa-ec2-uses-profile-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/s3logsto/**|go/tools/internal/ifa/testdata/s3logsto/ifa-s3-logs-to-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_kubernetes_namespace_environment_cells.sh|scripts/lib/ifa_fault_injection_kubernetes_namespace_environment_cells.sh'
 	'scripts/lib/ifa_fault_injection_iam_instance_profile_role_cells.sh|scripts/lib/ifa_fault_injection_iam_instance_profile_role_cells.sh'
 	'scripts/lib/ifa_fault_injection_iam_can_assume_cells.sh|scripts/lib/ifa_fault_injection_iam_can_assume_cells.sh'
@@ -405,7 +405,7 @@ ifa_live_gate_common_seams=(
 	# landed; writer and cells are new common seams beside the siblings.
 	'go/internal/storage/cypher/cloud/aws/iam/can_perform_edge_writer.go|go/internal/storage/cypher/cloud/aws/iam/can_perform_edge_writer.go'
 	'testdata/cassettes/iamcanperform/**|testdata/cassettes/iamcanperform/ifa-iam-can-perform-family.json'
-	'go/internal/ifa/testdata/iamcanperform/**|go/internal/ifa/testdata/iamcanperform/ifa-iam-can-perform-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/iamcanperform/**|go/tools/internal/ifa/testdata/iamcanperform/ifa-iam-can-perform-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_iam_can_perform_cells.sh|scripts/lib/ifa_fault_injection_iam_can_perform_cells.sh'
 	# ec2_uses_profile (#6228 fault half): writer, cassette, and expected-edge
 	# set already selected both gates since the determinism half; the fault
@@ -420,7 +420,7 @@ ifa_live_gate_common_seams=(
 	# landed; writer and cells are new common seams beside the siblings.
 	'go/internal/storage/cypher/cloud/aws/iam/escalation_edge_writer.go|go/internal/storage/cypher/cloud/aws/iam/escalation_edge_writer.go'
 	'testdata/cassettes/iamescalation/**|testdata/cassettes/iamescalation/ifa-iam-escalation-family.json'
-	'go/internal/ifa/testdata/iamescalation/**|go/internal/ifa/testdata/iamescalation/ifa-iam-escalation-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/iamescalation/**|go/tools/internal/ifa/testdata/iamescalation/ifa-iam-escalation-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_iam_escalation_cells.sh|scripts/lib/ifa_fault_injection_iam_escalation_cells.sh'
 	# authenticates_vault_role (#6228 slice A full build): writer, cassette,
 	# expected-edge set, and cells are new common seams beside the siblings;
@@ -428,14 +428,14 @@ ifa_live_gate_common_seams=(
 	# committed cassette JSON, never the Odù source).
 	'go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go|go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go'
 	'testdata/cassettes/authenticatesvaultrole/**|testdata/cassettes/authenticatesvaultrole/ifa-authenticates-vault-role-family.json'
-	'go/internal/ifa/testdata/authenticatesvaultrole/**|go/internal/ifa/testdata/authenticatesvaultrole/ifa-authenticates-vault-role-family-expected-edges.json'
+	'go/tools/internal/ifa/testdata/authenticatesvaultrole/**|go/tools/internal/ifa/testdata/authenticatesvaultrole/ifa-authenticates-vault-role-family-expected-edges.json'
 	'scripts/lib/ifa_fault_injection_authenticates_vault_role_cells.sh|scripts/lib/ifa_fault_injection_authenticates_vault_role_cells.sh'
 	# uses_vault_policy (#6228 slice A full build): cassette, expected-edge
 	# set, and cells are new common seams beside the siblings; the Odù stays
 	# in the determinism-only table and the writer seam above already covers
 	# this family's templates (same file).
 	'testdata/cassettes/usesvaultpolicy/**|testdata/cassettes/usesvaultpolicy/ifa-uses-vault-policy-family.json' 'testdata/cassettes/grantssecretread/**|testdata/cassettes/grantssecretread/ifa-grants-secret-read-family.json' 'testdata/cassettes/assumesiamrole/**|testdata/cassettes/assumesiamrole/ifa-assumes-iam-role-family.json' 'testdata/cassettes/usesserviceaccount/**|testdata/cassettes/usesserviceaccount/ifa-uses-service-account-family.json'  # vault siblings, packed for the 500-line cap
-	'go/internal/ifa/testdata/usesvaultpolicy/**|go/internal/ifa/testdata/usesvaultpolicy/ifa-uses-vault-policy-family-expected-edges.json' 'go/internal/ifa/testdata/grantssecretread/**|go/internal/ifa/testdata/grantssecretread/ifa-grants-secret-read-family-expected-edges.json' 'go/internal/ifa/testdata/assumesiamrole/**|go/internal/ifa/testdata/assumesiamrole/ifa-assumes-iam-role-family-expected-edges.json' 'go/internal/ifa/testdata/usesserviceaccount/**|go/internal/ifa/testdata/usesserviceaccount/ifa-uses-service-account-family-expected-edges.json'  # vault siblings, packed for the 500-line cap
+	'go/tools/internal/ifa/testdata/usesvaultpolicy/**|go/tools/internal/ifa/testdata/usesvaultpolicy/ifa-uses-vault-policy-family-expected-edges.json' 'go/tools/internal/ifa/testdata/grantssecretread/**|go/tools/internal/ifa/testdata/grantssecretread/ifa-grants-secret-read-family-expected-edges.json' 'go/tools/internal/ifa/testdata/assumesiamrole/**|go/tools/internal/ifa/testdata/assumesiamrole/ifa-assumes-iam-role-family-expected-edges.json' 'go/tools/internal/ifa/testdata/usesserviceaccount/**|go/tools/internal/ifa/testdata/usesserviceaccount/ifa-uses-service-account-family-expected-edges.json'  # vault siblings, packed for the 500-line cap
 	'scripts/lib/ifa_fault_injection_uses_vault_policy_cells.sh|scripts/lib/ifa_fault_injection_uses_vault_policy_cells.sh' 'scripts/lib/ifa_fault_injection_grants_secret_read_cells.sh|scripts/lib/ifa_fault_injection_grants_secret_read_cells.sh' 'scripts/lib/ifa_fault_injection_assumes_iam_role_cells.sh|scripts/lib/ifa_fault_injection_assumes_iam_role_cells.sh' 'scripts/lib/ifa_fault_injection_uses_service_account_cells.sh|scripts/lib/ifa_fault_injection_uses_service_account_cells.sh'  # vault siblings, packed for the 500-line cap
 	'go/internal/projector/canonical/import_extract.go|go/internal/projector/canonical/import_extract.go'
 	'go/internal/projector/runtime/workload_dependency_cassette_admission_test.go|go/internal/projector/runtime/workload_dependency_cassette_admission_test.go'

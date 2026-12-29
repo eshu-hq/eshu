@@ -3,6 +3,12 @@ module github.com/eshu-hq/eshu/go/tools
 go 1.26.12
 
 require (
+	github.com/aws/aws-sdk-go-v2 v1.51.3
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.4
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.4
+	github.com/eshu-hq/eshu-sdk/collector v0.4.1
+	github.com/eshu-hq/eshu-sdk/factschema v0.3.0
+	github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0
 	github.com/eshu-hq/eshu-sdk/runtimecontract v0.4.0
 	github.com/eshu-hq/eshu-sdk/wirecontract v0.3.0
 	github.com/eshu-hq/eshu/go v0.0.0
@@ -12,6 +18,7 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	golang.org/x/mod v0.44.0
+	golang.org/x/tools v0.54.0
 	gopkg.in/yaml.v3 v3.0.1
 	sigs.k8s.io/yaml v1.6.0
 )
@@ -20,12 +27,15 @@ require (
 	github.com/agext/levenshtein v1.2.1 // indirect
 	github.com/apparentlymart/go-textseg/v15 v15.0.0 // indirect
 	github.com/apparentlymart/go-textseg/v17 v17.0.1 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.21 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.21 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.21 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.33 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.21 // indirect
+	github.com/aws/smithy-go v1.33.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/eshu-hq/eshu-sdk/collector v0.4.1 // indirect
-	github.com/eshu-hq/eshu-sdk/factschema v0.3.0 // indirect
-	github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0 // indirect
 	github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
@@ -61,7 +71,6 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
-	golang.org/x/tools v0.54.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/grpc v1.86.0 // indirect

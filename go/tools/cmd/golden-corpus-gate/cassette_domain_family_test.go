@@ -16,7 +16,7 @@ import (
 // cassetteDomainFamilyExemptions names the only cassette fact kinds that may
 // leave facts.DomainFamilyForFactKind unresolved, keyed by repo-relative
 // cassette path. These cassettes are replay-tier fixtures consumed in memory
-// by go/internal/replay/offlinetier and go/internal/replay/schemareplay;
+// by go/tools/internal/replay/offlinetier and go/tools/internal/replay/schemacompat;
 // they are never committed through collector.Service into fact_records, so
 // no domain-family partition routing applies to them. The git.* kinds are
 // the offline tier's legacy structural kinds and

@@ -44,9 +44,9 @@ run_ifa_determinism_family_cases() {
 # family silently empty in ALL cells has an identical digest in every cell and
 # passes the digest comparison vacuously; the absolute expected set catches it.
 require_fixture "SQL cassette path" "testdata/cassettes/sqlrelationships/ifa-sql-family.json"
-require_fixture "SQL expected-edge set path" "go/internal/ifa/testdata/sqlrelationships/ifa-sql-family-expected-edges.json"
+require_fixture "SQL expected-edge set path" "go/tools/internal/ifa/testdata/sqlrelationships/ifa-sql-family-expected-edges.json"
 require_fixture "SQL delta cassette path" "testdata/cassettes/sqlrelationships/ifa-sql-family-delta.json"
-require_fixture "SQL delta-live expected-edge set path" "go/internal/ifa/testdata/sqlrelationships/ifa-sql-family-delta-live-expected-edges.json"
+require_fixture "SQL delta-live expected-edge set path" "go/tools/internal/ifa/testdata/sqlrelationships/ifa-sql-family-delta-live-expected-edges.json"
 require_fixture "SQL cassette existence guard" 'SQL cassette not found'
 require_fixture "SQL expected-edge set existence guard" 'SQL expected-edge set not found'
 require_fixture "SQL delta cassette existence guard" 'SQL delta cassette not found'
@@ -69,7 +69,7 @@ require_delta_lib "delta assert-edges exactness framing" "SQL delta-live materia
 # code_calls (#5991): every N cell must drive the committed cassette and assert
 # its hand-derived five-edge set. Digest equality cannot detect empty == empty.
 require_fixture "code-call cassette path" "testdata/cassettes/codecalls/ifa-code-call-family.json"
-require_fixture "code-call expected-edge set path" "go/internal/ifa/testdata/codecalls/ifa-code-call-family-expected-edges.json"
+require_fixture "code-call expected-edge set path" "go/tools/internal/ifa/testdata/codecalls/ifa-code-call-family-expected-edges.json"
 require_fixture "code-call cassette existence guard" "code-call cassette not found"
 require_fixture "code-call expected-edge set existence guard" "code-call expected-edge set not found"
 require_code_call_lib "code-call cassette drive" 'eshu-ifa" drive -cassette "${cassette}" -workers "${workers}"'
@@ -83,7 +83,7 @@ require_code_call_lib "code-call non-vacuity framing" "five-edge exact set"
 # maintenance pass to materialize anything, so its live proof is not a
 # worker-count invariance test.
 require_fixture "deployable-unit cassette path" "testdata/cassettes/deployableunit/ifa-deployable-unit-family.json"
-require_fixture "deployable-unit expected-edge set path" "go/internal/ifa/testdata/deployableunit/ifa-deployable-unit-family-expected-edges.json"
+require_fixture "deployable-unit expected-edge set path" "go/tools/internal/ifa/testdata/deployableunit/ifa-deployable-unit-family-expected-edges.json"
 require_fixture "deployable-unit cassette existence guard" "deployable-unit cassette not found"
 require_fixture "deployable-unit expected-edge set existence guard" "deployable-unit expected-edge set not found"
 require_code "sixth binary: bootstrap-index build" "ifa_det_build_bin \"\${bin_dir}\" bootstrap-index"
@@ -114,9 +114,9 @@ run_ifa_determinism_maintenance_family_cases
 # accepted generation. The shared SQL and rationale delta replay must then
 # converge to exact-one EXPLAINS plus the exact Charge node before graph dump.
 require_fixture "rationale cassette path" "testdata/cassettes/rationale/ifa-rationale-family.json"
-require_fixture "rationale expected-edge set path" "go/internal/ifa/testdata/rationale/ifa-rationale-family-expected-edges.json"
+require_fixture "rationale expected-edge set path" "go/tools/internal/ifa/testdata/rationale/ifa-rationale-family-expected-edges.json"
 require_fixture "rationale delta cassette path" "testdata/cassettes/rationale/ifa-rationale-family-delta.json"
-require_fixture "rationale delta expected-record set path" "go/internal/ifa/testdata/rationale/ifa-rationale-family-delta-live-expected-records.json"
+require_fixture "rationale delta expected-record set path" "go/tools/internal/ifa/testdata/rationale/ifa-rationale-family-delta-live-expected-records.json"
 require_fixture "rationale cassette existence guard" "rationale cassette not found"
 require_fixture "rationale expected-edge set existence guard" "rationale expected-edge set not found"
 require_fixture "rationale delta cassette existence guard" "rationale delta cassette not found"
@@ -336,7 +336,7 @@ require_direct_family_lib "workload-cloud-relationship seed keys the Odùs own p
 # carries the bare anchor the ladder resolves, and the live expected-edge set
 # carries the scoped instance id the writer MATCHes.
 workload_cassette_path="$(cd "$(dirname "${script}")/.." && pwd)/testdata/cassettes/workloadcloudrelationship/ifa-workload-cloud-relationship-family.json"
-workload_live_expected_path="$(cd "$(dirname "${script}")/.." && pwd)/go/internal/ifa/testdata/workloadcloudrelationship/ifa-workload-cloud-relationship-family-expected-edges.json"
+workload_live_expected_path="$(cd "$(dirname "${script}")/.." && pwd)/go/tools/internal/ifa/testdata/workloadcloudrelationship/ifa-workload-cloud-relationship-family-expected-edges.json"
 rg --fixed-strings --quiet -- '"workload_id": "workload:orders-api"' "${workload_cassette_path}" \
 	|| fail "workload-cloud-relationship seed keys the resolved repo-orders anchor but the committed cassette carries no bare orders-api anchor for the ladder to resolve -- seed and Odù have drifted"
 rg --fixed-strings --quiet -- '"environment": "prod"' "${workload_cassette_path}" \

@@ -10,15 +10,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa/graphdump"
-	"github.com/eshu-hq/eshu/go/internal/ifa/materializededges"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges"
 )
 
 const semanticScopeTestRepoID = "repo-ifa-semantic-entity-containment"
 
 func semanticScopeTestExpected(t *testing.T) []materializededges.ExpectedEdge {
 	t.Helper()
-	path := filepath.Join(repoRootDir(t), "go/internal/ifa/testdata/semanticentitycontainment/ifa-semantic-entity-containment-family-expected-edges.json")
+	path := filepath.Join(repoRootDir(t), "go/tools/internal/ifa/testdata/semanticentitycontainment/ifa-semantic-entity-containment-family-expected-edges.json")
 	repoID, expected, err := materializededges.LoadSemanticEntityContainmentExpectedEdges(path)
 	if err != nil {
 		t.Fatalf("LoadSemanticEntityContainmentExpectedEdges: %v", err)
@@ -76,7 +76,7 @@ func semanticScopeTestGraph() []graphdump.Edge {
 // variant (the file both live backends assert) through the same loader the command uses.
 func semanticScopeTestVariantExpected(t *testing.T) []materializededges.ExpectedEdge {
 	t.Helper()
-	path := filepath.Join(repoRootDir(t), "go/internal/ifa/testdata/semanticentitycontainment/ifa-semantic-entity-containment-family-expected-edges.nornicdb.json")
+	path := filepath.Join(repoRootDir(t), "go/tools/internal/ifa/testdata/semanticentitycontainment/ifa-semantic-entity-containment-family-expected-edges.nornicdb.json")
 	repoID, expected, err := materializededges.LoadSemanticEntityContainmentExpectedEdges(path)
 	if err != nil {
 		t.Fatalf("LoadSemanticEntityContainmentExpectedEdges(variant): %v", err)
@@ -284,7 +284,7 @@ func TestRunAssertEdgesCommandDispatchesSemanticRepoScope(t *testing.T) {
 			t.Fatalf("fixture unexpectedly contains the foreign ghost target")
 		}
 	}
-	path := filepath.Join(repoRootDir(t), "go/internal/ifa/testdata/semanticentitycontainment/ifa-semantic-entity-containment-family-expected-edges.json")
+	path := filepath.Join(repoRootDir(t), "go/tools/internal/ifa/testdata/semanticentitycontainment/ifa-semantic-entity-containment-family-expected-edges.json")
 	graph := append(semanticScopeTestGraph(), semanticScopeTestEdge(
 		"repo-foreign:app/other.py", "", []string{"File"}, "content-entity:foreign", "repo-foreign", []string{"Function"},
 	))

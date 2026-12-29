@@ -4,7 +4,7 @@ Blocking, credential-free, Docker-free CI gate that targets a
 dominant defect class: a ledger row or a query claiming a capability with no
 real consumer behind it — a typo'd label, a renamed tool, or a UNION branch
 naming a relationship type nobody ever writes. After the read-surface
-extraction, core runs the ledger checks under `go/internal/replaycoverage`
+extraction, core runs the ledger checks under `go/tools/internal/replaycoverage`
 while the HTTP/MCP route and consumer-existence checks live in the standalone
 `eshu-api` and `eshu-mcp` repositories.
 
@@ -19,7 +19,7 @@ non-emptiness, not that the claim resolves to something real.
 labels (`execute_language_query`, `entity_context`, `content_relationships`,
 `find_dead_code`, `get_code_relationship_story`, `list_relationship_edges`,
 `trace_deployment_chain`, `trace_resource_to_code`, `trace_route_callers`).
-`go/internal/replaycoverage/languageledger.go`'s `LoadLanguageLedger` parses
+`go/tools/internal/replaycoverage/languageledger.go`'s `LoadLanguageLedger` parses
 the field into `LanguageLedgerEntry.ReadSurfaces`.
 
 The MCP read-surface consumer-existence backing map in `eshu-mcp`
@@ -279,7 +279,7 @@ evidence. A kind passes if it has at least one of these:
    derivation, reused via `payloadusage.ParseDecodeSeamsGlob` across the
    reducer, projector, query, storage/postgres, relationships, and replay
    directories) or a direct call to factschema's exported
-   `Decode<Kind>(...)` from one of those directories. `go/internal/ifa` is
+   `Decode<Kind>(...)` from one of those directories. `go/tools/internal/ifa` is
    deliberately excluded even though `roundtrip.go` (#4804) calls real
    `factschema.Decode<Kind>(...)` functions for several GCP kinds
    (`gcp_collection_warning`, `gcp_dns_record`,
@@ -309,7 +309,7 @@ evidence. A kind passes if it has at least one of these:
    `go/internal/projector/runtime/phase.go`'s readiness-phase-tracking
    dispatch on `terraform_state_warning` must not count as consumption).
 5. **Named per-kind store constant** — a `go/internal/storage/postgres` or
-   `go/internal/replay/schedulereplay` file that declares its own top-level
+   `go/tools/internal/replay/schedule` file that declares its own top-level
    exported string constant equal to the kind and also references
    `fact_kind`/`FactKind` elsewhere in that file (the parameterized-query
    sibling of signal 3, for kinds like `reducer_multi_cloud_runtime_drift_finding`

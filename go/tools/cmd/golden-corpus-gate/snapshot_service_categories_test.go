@@ -9,7 +9,7 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
+	"github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 func TestGoldenServiceCategoriesRejectDuplicateReplacement(t *testing.T) {

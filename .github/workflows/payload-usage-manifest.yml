@@ -31,7 +31,7 @@ on:
       - go/go.sum
       - go/tools/go.mod
       - go/tools/go.sum
-      - go/internal/payloadusage/**
+      - go/tools/internal/payloadusage/**
       - go/tools/cmd/payload-usage-manifest/**
       - go/tools/internal/**
       - scripts/*verify-payload-usage-manifest*.sh
@@ -41,10 +41,10 @@ on:
       - .github/workflows/payload-usage-manifest.yml
       - specs/ci-pr-workflows.d/payload-usage-manifest.yml
       - '!go/**/*_test.go'
-      - go/internal/payloadusage/**
+      - go/tools/internal/payloadusage/**
       - go/tools/cmd/payload-usage-manifest/**
       - go/tools/internal/**
-      - go/internal/reducer/payload_usage_manifest_test.go
+      - go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go
 
 concurrency:
   group: ci-leaf-payload-usage-manifest-${{ github.ref }}
@@ -92,7 +92,7 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
 
       - name: Run Go unit tests
-        working-directory: go
+        working-directory: go/tools
         run: go test ./internal/payloadusage/... -count=1
       - name: Test payload-usage-manifest command (tools module)
         working-directory: go/tools

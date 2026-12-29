@@ -73,7 +73,7 @@
       # registry itself.
       #
       # What this does NOT fix: an Odù that drifts from its fixture is already
-      # caught -- go/internal/ifa/testdata/<family>/** triggers both gates for
+      # caught -- go/tools/internal/ifa/testdata/<family>/** triggers both gates for
       # the families that have it, and ifa-contract-layer runs the
       # cassette/expected-edge cross-check. The dark case was a drift in BOTH
       # together, where the Odù and the expected edges move to agree on
@@ -160,7 +160,7 @@
       # family's own exact-set assertion). symbol_runtime_family_cassette.go
       # used to be excluded here on the grounds that
       # LoadSymbolRuntimeFamilyOdu is called only from a Go unit test; the
-      # go/internal/ifa/*.go package glob above now covers it, and the
+      # go/tools/internal/ifa/*.go package glob above now covers it, and the
       # sibling registry-shape Go tests that same reasoning excluded
       # (materialized_edge_family_blocker_shape_test.go,
       # ifa_family_registry_anchor_test.go) sit in go/internal/reducer/ and

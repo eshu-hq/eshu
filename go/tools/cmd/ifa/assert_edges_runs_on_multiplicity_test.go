@@ -10,10 +10,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa/graphdump"
-	"github.com/eshu-hq/eshu/go/internal/ifa/materializededges"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges"
 )
 
 // runsOnEdge builds a live-shaped RUNS_ON edge: id-keyed endpoints, the

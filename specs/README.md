@@ -41,7 +41,7 @@ documentation.
   gate uses it — plus the fact-kind registry projections and the implemented
   collectors — to require a depth scenario_type per applicable surface
   (delta/fault/ordering/crash/cost) and list the missing pairs. Consumed by
-  `go/internal/replaycoverage` and
+  `go/tools/internal/replaycoverage` and
   `scripts/verify-replay-coverage-gate.sh`.
 - `authorization-catalog.v1.yaml` defines the v1 built-in roles, explicit
   action grants, data classes, permission families, bootstrap-owner posture, and
@@ -77,14 +77,14 @@ documentation.
   surfaces (a query playbook, an MCP tool, a CLI verb, or an HTTP route) and
   to the golden-corpus-gate cassette families and fixture repos each answer
   depends on. It is the acceptance oracle every sibling demo-mode issue tests
-  against. Loaded and referentially validated by `go/internal/demospec`.
+  against. Loaded and referentially validated by `go/tools/internal/demospec`.
 - `ifa-coverage-manifest.v1.yaml` maps every derived Ifá surface (each
   fact-kind-registry entry, plus each B-12 evidence-narrowed required
   correlation) to the cataloged Odù that proves it (epic #4389, issue #4394).
   It reuses the replay-coverage manifest's YAML grammar and
-  `go/internal/replaycoverage` machinery unchanged; only the `odu` scenario
-  kind and `go/internal/ifa`'s own resolver are new. Reconciled by
-  `go/internal/ifa.RunCoverage` and `go/tools/cmd/ifa`.
+  `go/tools/internal/replaycoverage` machinery unchanged; only the `odu` scenario
+  kind and `go/tools/internal/ifa`'s own resolver are new. Reconciled by
+  `go/tools/internal/ifa.RunCoverage` and `go/tools/cmd/ifa`.
 - `trivy-skip-dirs.txt` is the single authoritative list of directories the
   Trivy filesystem scan skips (one per line, `#` comments carry the
   per-directory rationale). `scripts/lib/trivy-skip-dirs.sh` is the single
@@ -94,7 +94,7 @@ documentation.
   helper and call it rather than reading the specs file or re-deriving the
   list themselves, so the two scans cannot drift apart the way two
   separately-maintained derivation pipelines could (#5925). Enforced by
-  `go/internal/cigates` (`checkTrivySkipDirsParity`).
+  `go/tools/internal/cigates` (`checkTrivySkipDirsParity`).
 - `review-lanes.v1.yaml` is the one data source for the receipt-less review
   lanes of the pre-push hook (#12130): tier S size caps and file classes, the
   gate, hook and agent-rule path exclusions (including `.github/` and the

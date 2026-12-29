@@ -29,7 +29,7 @@ claims:
     deterministic_evidence_source: "Capability matrix proof signals, parser support docs, Git satellite contract fixtures, and content-shape/query tests guard the deterministic code-intelligence surface."
     semantic_output: not_used
     proof:
-      command: "cd go && CGO_ENABLED=0 go test ./internal/collector/gitsatellite ./internal/content/shape ./internal/replay/parserfixture -count=1"
+      command: "(cd go && CGO_ENABLED=0 go test ./internal/collector/gitsatellite ./internal/content/shape -count=1) && (cd go/tools && CGO_ENABLED=0 go test ./internal/replay/parserfixture -count=1)"
       signals:
         - capability: code_search.symbol_lookup
           kind: go_test

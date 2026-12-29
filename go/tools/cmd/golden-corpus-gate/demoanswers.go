@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/demospec"
+	"github.com/eshu-hq/eshu/go/tools/internal/demospec"
 )
 
 // checkDemoAnswers executes every specs/demo-first-answers.v1.yaml question

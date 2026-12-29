@@ -19,7 +19,7 @@ f349231434	not-a-ban	Why: the `graph` subcommand tree is fully wired in `graph.g
 1be1ffb122	none	file-scoped rule (diff.go only); targets are judged per package and this package main does file IO elsewhere
 4d0ede5bcb	not-a-ban	- **The pure assertion core lives in `go/internal/goldengate`, not here.** The snapshot contract (`snapshot.go`), the `Finding`/`Report` accumulator (`report.go`), and every `Evaluate*` function (`eva
 f569b85994	ban	from:go/tools/cmd/ifa internal/collector/... internal/parser/...
-4d1062a893	ban	from:internal/ifa/graphdump ext:github.com/neo4j/neo4j-go-driver
+4d1062a893	ban	from:go/tools/internal/ifa/graphdump ext:github.com/neo4j/neo4j-go-driver
 9911e2ee65	not-a-ban	Do not make JWT minting unconditional: the #4971 browser-auth suite depends on `access_token` staying byte-stable (`"mock-access-token"`) since it never reads that field.
 cdcd385e4d	ban	internal/storage/...
 f69070f47b	ban	from:go/tools/cmd/mock-prometheus-mimir internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/collector/... internal/telemetry/... ext:go.opentelemetry.io/otel

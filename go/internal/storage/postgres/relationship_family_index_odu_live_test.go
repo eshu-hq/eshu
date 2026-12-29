@@ -13,9 +13,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/ifa"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope"
+	"github.com/eshu-hq/eshu/go/internal/testutil/repodepfixture"
 )
 
 func TestRelationshipFamilyIndexOduQueryProof(t *testing.T) {
@@ -218,7 +218,7 @@ func collectRelationshipFamilyProofRows(rows *sql.Rows) ([]facts.Envelope, error
 
 func assertRelationshipFamilyExactness(
 	t *testing.T,
-	odu ifa.Odu,
+	proofFacts []facts.Envelope,
 	catalog []relationships.CatalogEntry,
 	oldFacts, newFacts []facts.Envelope,
 ) {
@@ -238,7 +238,7 @@ func assertRelationshipFamilyExactness(
 
 	oldEvidence := relationships.DedupeEvidenceFacts(relationships.DiscoverEvidence(oldFacts, catalog))
 	newEvidence := relationships.DedupeEvidenceFacts(relationships.DiscoverEvidence(newFacts, catalog))
-	expectedEvidence := relationships.DedupeEvidenceFacts(ifa.DiscoveredEvidence(odu))
+	expectedEvidence := relationships.DedupeEvidenceFacts(repodepfixture.DiscoveredEvidence(proofFacts))
 	if !evidenceSetsEqual(oldEvidence, newEvidence) || !evidenceSetsEqual(newEvidence, expectedEvidence) {
 		t.Fatalf("relationship evidence diverged: old=%v candidate=%v expected=%v", oldEvidence, newEvidence, expectedEvidence)
 	}
@@ -254,7 +254,7 @@ func assertRelationshipFamilyExactness(
 		}
 	}
 	dualArmID := ""
-	for _, fact := range odu.Facts {
+	for _, fact := range proofFacts {
 		if _, ok := fact.Payload["linked_repo_id"]; ok {
 			dualArmID = fact.FactID
 			break

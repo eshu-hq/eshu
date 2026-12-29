@@ -51,7 +51,7 @@ output.
   Keep the count lines as historical record; do not re-add tree
   counting without restoring a checkout to count against.
 - The census file is a lockstep docs input: it is registered in
-  `specs/ci-docs-lockstep-paths.txt`, `go/internal/cigates/docsset.go`,
+  `specs/ci-docs-lockstep-paths.txt`, `go/tools/internal/cigates/docsset.go`,
   and the three workflow `lockstep` filters.
 - The core image uses an explicit moving tag plus release-automation
   promotion (`promote-moving-tags`); only the bundled collector defaults

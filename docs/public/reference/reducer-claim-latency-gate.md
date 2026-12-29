@@ -152,7 +152,7 @@ absorb cross-class CPU difference and per-run noise without flaking.
 
 The ns/op values are written without comma grouping so they are a single source
 of truth shared verbatim by the budget artifact and the lockstep contract
-(`go/internal/perfcontract`, `TestPerformanceContractMatchesDocs`). Each ceiling
+(`go/tools/internal/perfcontract`, `TestPerformanceContractMatchesDocs`). Each ceiling
 is lockstep-bound to its `Threshold` value:
 
 - the `BenchmarkExtractCloudResourceNodeRows` AWS node materialization handler stays under 16100000 ns/op;

@@ -9,9 +9,9 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	gg "github.com/eshu-hq/eshu/go/internal/goldengate"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	gg "github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 // deltaUnionRepoFilesCypher reads one repository's GRAPH side: its file set

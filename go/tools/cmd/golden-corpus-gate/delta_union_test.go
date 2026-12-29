@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	gg "github.com/eshu-hq/eshu/go/internal/goldengate"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	gg "github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 type stubDeltaUnionGraphFiles struct {

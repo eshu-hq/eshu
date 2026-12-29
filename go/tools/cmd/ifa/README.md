@@ -4,16 +4,16 @@
 
 `ifa` is the command entry point for the Ifá conformance platform. P0 shipped a thin shell
 proving the command/package boundary. P1 adds two subcommands over that
-shell: `ifa coverage`, which reconciles `go/internal/ifa`'s derived
+shell: `ifa coverage`, which reconciles `go/tools/internal/ifa`'s derived
 expectations against `specs/ifa-coverage-manifest.v1.yaml`, and
 `ifa expectations`, which prints the derivation itself. P2
 (`drive.go`) adds `ifa drive`, the concurrent replay driver verb:
-it drives `go/internal/replay/concurrentreplay.Driver` over a recorded
+it drives `go/tools/internal/replay/concurrent.Driver` over a recorded
 cassette against a real Postgres `IngestionStore`, proving the acceptance
 clause "driver passes -race; same Odù drains (`fact_work_items.residual_max:0`)
 at N=1" end to end. P3 (`graph_dump.go`, `graphdump_reader.go`)
 adds `ifa graph-dump`, the graph-truth half of the P3 determinism matrix: it
-reads the live graph backend through `go/internal/ifa/graphdump.Reader` and
+reads the live graph backend through `go/tools/internal/ifa/graphdump.Reader` and
 prints the graph's stable canonical byte form (or, with `-digest`, its sha256
 hex digest), so a follow-on determinism-matrix slice can compare the graph
 produced at different worker counts for exact equality.
@@ -21,13 +21,13 @@ produced at different worker counts for exact equality.
 ## Ownership Boundary
 
 This command owns CLI entry wiring, flag parsing, and report I/O only. All
-conformance, derivation, and coverage logic lives in `go/internal/ifa`;
+conformance, derivation, and coverage logic lives in `go/tools/internal/ifa`;
 `coverage.go` and `expectations.go` here are thin subcommand wrappers that load
 inputs from disk and call into that library. `drive.go` is a thin wrapper the
 same way: cassette parsing and concurrent-safe draining live in
-`go/internal/replay/cassette` and `go/internal/replay/concurrentreplay`, not
+`go/internal/replay/cassette` and `go/tools/internal/replay/concurrent`, not
 here. `graph_dump.go` follows the same shape: canonicalization logic lives in
-`go/internal/ifa/graphdump`, which is deliberately driver-free (see that
+`go/tools/internal/ifa/graphdump`, which is deliberately driver-free (see that
 package's README "Ownership Boundary"); `graphdump_reader.go` is this
 command's own Bolt-backed `graphdump.Reader` implementation, the one place in
 the repo allowed to bridge that hermetic package to a live Neo4j
@@ -74,7 +74,7 @@ session.
   `NEO4J_USERNAME`/`NEO4J_PASSWORD`/`NEO4J_DATABASE`, the same env contract
   every Bolt-backed Eshu binary honours via `runtime.OpenNeo4jDriver`), reads
   every node and relationship, and writes
-  `go/internal/ifa/graphdump.Canonicalize`'s stable canonical byte form to
+  `go/tools/internal/ifa/graphdump.Canonicalize`'s stable canonical byte form to
   `-out` or stdout; with `-digest`, it writes the sha256 hex digest instead.
   It is a read-only diagnostic verb: it applies no schema DDL and performs no
   write.
@@ -100,7 +100,7 @@ session.
   (PR-C2) - the Compose cell's truth read for the supply-chain impact
   family, which writes no graph. It optionally runs one production winners
   resweep (the only write), prints the sha256 over the supports and winners
-  tables through `internal/ifa/impact/digest` (the statement the in-process
+  tables through `internal/testutil/impactdigest` (the statement the in-process
   family shares), refuses an empty family, and fails when a pinned digest
   differs. The pin file is `testdata/golden/ifa-impact-family-digest.txt`.
 - `ifa enqueue-advisory-groups -cassette FILE -group ID [-group ID...]
@@ -211,18 +211,18 @@ session.
   missing-field|schema-major [-field F] [-schema-major V] [-count N]` -
   Ifá P3 failure-path-determinism fixture generator (ADR step 3a): loads
   `-cassette` through the production `cassette.LoadFile` seam, corrupts `-count`
-  facts of `-fact-kind` via `go/internal/ifa.MutateCassette`, and writes the
+  facts of `-fact-kind` via `go/tools/internal/ifa.MutateCassette`, and writes the
   result to `-out` — a new file, never the source. It performs no I/O beyond
   reading `-cassette` and writing `-out`.
 - `ifa dead-letters [-out FILE] [-postgres-dsn]` - reads the durable
   `fact_work_items` dead-letter set (`status='dead_letter'`) from Postgres
   (same DSN precedence as `ifa drive`) and prints it as deterministic sorted
-  JSON via `go/internal/ifa.DeadLetterRecord`/`SortDeadLetterRecords`. Read-only:
+  JSON via `go/tools/internal/ifa.DeadLetterRecord`/`SortDeadLetterRecords`. Read-only:
   one `SELECT`, no schema DDL or write. Deliberately does not reuse
   `cmd/golden-corpus-gate`'s drain SQL, which counts `dead_letter` rows AS
   residual by design; this verb's whole purpose is to read those rows.
 - `ifa synth-cassette -seed N [-projects K] [-resources R] -out FILE` (issue
-   slice 6b) - wraps `go/internal/synth/gcp.GenerateMultiScope`,
+   slice 6b) - wraps `go/tools/internal/synth/gcp.GenerateMultiScope`,
   generating a deterministic cassette with `K` independent GCP project scopes
   (`-projects`, default 4) of `R` resources each (`-resources`, default 16),
   and writing its canonical bytes to `-out`. Exists to fix the finding that a
@@ -236,9 +236,9 @@ session.
 
 ## Dependencies
 
-The command depends on `go/internal/ifa`, `go/internal/facts`,
-`go/internal/goldengate`, `go/internal/replaycoverage`, and
-`go/internal/cigates` for loading and reconciling its `coverage`/`expectations`
+The command depends on `go/tools/internal/ifa`, `go/internal/facts`,
+`go/tools/internal/goldengate`, `go/tools/internal/replaycoverage`, and
+`go/tools/internal/cigates` for loading and reconciling its `coverage`/`expectations`
 inputs. It intentionally does not depend on collector or parser internals —
 that boundary is unchanged.
 
@@ -252,7 +252,7 @@ draws the line at collector and parser *internals* specifically ("It must not
 import collector internals (1846-file blast radius) or parser internals; it
 observes their output through `facts.Envelope`"), not at Postgres or the
 reducer as a library. `drive.go` therefore imports
-`go/internal/replay/cassette`, `go/internal/replay/concurrentreplay`,
+`go/internal/replay/cassette`, `go/tools/internal/replay/concurrent`,
 `go/internal/runtime`, and `go/internal/storage/postgres` — the same
 collector/database dependencies every cassette-mode collector binary already
 takes — without violating that boundary. Do not read the pre-P2 "does not
@@ -260,7 +260,7 @@ depend on collector or parser internals" line as forbidding Postgres; the ADR
 is explicit that Postgres and reducer-as-library are in scope for the replay
 slice.
 
-`ifa graph-dump` (P3) adds `go/internal/ifa/graphdump` (canonicalization,
+`ifa graph-dump` (P3) adds `go/tools/internal/ifa/graphdump` (canonicalization,
 driver-free) and, in this command only, `github.com/neo4j/neo4j-go-driver/v5`
 via `graphdump_reader.go`'s `boltGraphReader` — the same shared
 `runtime.OpenNeo4jDriver` seam `cmd/golden-corpus-gate` already uses, not a
@@ -274,12 +274,12 @@ configuration but has its own narrow write backend. It passes one row to
 the read-only graph-dump or assert-edges readers.
 
 `ifa mutate-cassette` and `ifa dead-letters` (P3, ADR step 3a) add no new
-dependency: `mutate_cassette.go` uses `go/internal/ifa` (`MutateCassette`) and
+dependency: `mutate_cassette.go` uses `go/tools/internal/ifa` (`MutateCassette`) and
 the already-imported `go/internal/replay/cassette`; `dead_letters.go` reuses
 `driveOpenPostgres` (unexported, defined in `drive.go`, same package) and
-`go/internal/ifa` (`DeadLetterRecord`, `SortDeadLetterRecords`).
+`go/tools/internal/ifa` (`DeadLetterRecord`, `SortDeadLetterRecords`).
 
-`ifa synth-cassette` (issue slice 6b) adds `go/internal/synth/gcp` as a
+`ifa synth-cassette` (issue slice 6b) adds `go/tools/internal/synth/gcp` as a
 dependency: `synth_cassette.go` is a thin flag/IO wrapper over
 `gcp.GenerateMultiScope`, performing no database or graph-backend I/O of its
 own.
@@ -311,16 +311,16 @@ mutate-cassette report, and dead-letters JSON are the operator-facing artifacts.
   in that run, not the reducer's `"input_invalid"` — do not assume a fixed
   `failure_class` literal for a given `-kind`; assert on `status='dead_letter'`
   and compare full rows (`ifa.DeadLetterSetsEqual`) instead. See
-  `go/internal/ifa/mutate.go`'s `MutationKind` doc comment for the full
+  `go/tools/internal/ifa/mutate.go`'s `MutationKind` doc comment for the full
   path-by-path breakdown.
 
 ## Related Docs
 
-- `go/internal/ifa/README.md`
-- `go/internal/ifa/graphdump/README.md`
+- `go/tools/internal/ifa/README.md`
+- `go/tools/internal/ifa/graphdump/README.md`
 - `docs/internal/design/4389-ifa-conformance-platform.md`
 - `scripts/verify-ifa-determinism.sh` - the P3 determinism-matrix gate (slice
   5): drives `ifa graph-dump` at N ∈ {1, 2, 4} against independent
   fresh Postgres + NornicDB stacks and asserts the resulting canonical graphs
-  are byte-identical. See `go/internal/ifa/graphdump/README.md`'s "Benchmark
+  are byte-identical. See `go/tools/internal/ifa/graphdump/README.md`'s "Benchmark
   Evidence" section for a recorded run.

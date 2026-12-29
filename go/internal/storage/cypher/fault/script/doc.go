@@ -8,7 +8,7 @@
 // This package has zero internal imports so both the in-binary Cypher fault
 // decorator (go/internal/storage/cypher/fault/executor, behind the
 // ifafaultinjection build tag) and the hermetic fault replay harness
-// (go/internal/replay/faultreplay) share one schema without pulling replay or
+// (go/internal/replay/fault) share one schema without pulling replay or
 // reducer packages into storage or runtime wiring.
 //
 // Every Trigger field accepted by Validate is an ordinal over observed events

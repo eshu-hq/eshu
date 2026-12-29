@@ -12,7 +12,7 @@ landing: false
 Two commands cover almost every Ifá change, but they run at different stages:
 `make prove` is focused conformance proof; `make pre-pr` is the late general
 promotion gate. Use the order below before opening or updating a PR that touches
-`go/internal/ifa`, `go/tools/cmd/ifa`, or anything the gate registry maps to them.
+`go/tools/internal/ifa`, `go/tools/cmd/ifa`, or anything the gate registry maps to them.
 
 ## 1. Run focused proof with `make prove`
 
@@ -62,7 +62,7 @@ This runs gofumpt and golangci-lint over the whole module, `go build` and
 `go vet`, the focused tests for packages you changed, the 500-line file cap
 and package-docs gates, and the credential-free exactness gates your changed
 paths select from `specs/ci-gates.v1.yaml` — including `ifa-contract-layer`
-and `ifa-load-saturation` when you touch `go/internal/ifa` or `go/tools/cmd/ifa`.
+and `ifa-load-saturation` when you touch `go/tools/internal/ifa` or `go/tools/cmd/ifa`.
 
 To see exactly which gates your branch selects, and why:
 

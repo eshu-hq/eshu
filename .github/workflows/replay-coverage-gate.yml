@@ -32,17 +32,17 @@ on:
       - go/tools/internal/**
       - go/cmd/eshu-admin/**
       - go/internal/cli/**
-      - go/internal/replaycoverage/**
-      - go/internal/cigates/**
+      - go/tools/internal/replaycoverage/**
+      - go/tools/internal/cigates/**
       - go/internal/apicontract/toolcatalog/**
-      - go/internal/replay/inputtape/**
-      - go/internal/replay/parserfixture/**
-      - go/internal/replay/schedulereplay/**
-      - go/internal/replay/crashreplay/**
-      - go/internal/replay/costcounting/**
+      - go/tools/internal/replay/inputtape/**
+      - go/tools/internal/replay/parserfixture/**
+      - go/tools/internal/replay/schedule/**
+      - go/tools/internal/replay/crash/**
+      - go/tools/internal/replay/costcounting/**
       - go/internal/capabilitycatalog/**
       - go/internal/facts/**
-      - go/internal/goldengate/**
+      - go/tools/internal/goldengate/**
       - go/internal/storage/cypher/**
       - specs/ci-gates.v1.yaml
       - specs/ci-gates.d/**

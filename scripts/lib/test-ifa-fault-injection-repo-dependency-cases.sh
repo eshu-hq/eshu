@@ -216,7 +216,7 @@ run_ifa_fault_injection_repo_dependency_cases() {
 	fault_lib="${root}/scripts/lib/ifa_fault_injection_common.sh"
 	fixtures="${root}/scripts/lib/ifa_family_fixtures.sh"
 	expected_cassette="${root}/testdata/cassettes/repodependency/ifa-repo-dependency-family.json"
-	expected_edges="${root}/go/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json"
+	expected_edges="${root}/go/tools/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json"
 	# shellcheck source=scripts/lib/ifa_family_fixtures.sh
 	source "${fixtures}"
 	[[ "${repo_dependency_cassette}" == "${expected_cassette}" && -f "${repo_dependency_cassette}" ]] || return 1

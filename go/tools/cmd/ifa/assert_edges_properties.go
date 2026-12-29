@@ -8,7 +8,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa/materializededges"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges"
 )
 
 func indexExpectedPropertyKeys(expected []materializededges.ExpectedEdge) (map[string][]string, error) {

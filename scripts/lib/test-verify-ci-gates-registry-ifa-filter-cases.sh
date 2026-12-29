@@ -6,7 +6,7 @@
 # require(), ${registry} and ${static_contract_workflow}.
 #
 # WHAT IS ALREADY COVERED, so this file does not claim it: checkPathFilterCoverage
-# (go/internal/cigates/pathfilter.go:333) walks every gate whose CI workflow uses
+# (go/tools/internal/cigates/pathfilter.go:333) walks every gate whose CI workflow uses
 # a dorny filter and asserts each registry trigger is selected by that gate's
 # filter key. Moving scripts/lib/ifa_family_registry.sh out of the ifa: filter
 # fails `verify-ci-gates-registry.sh --drift` today, without this module.
@@ -44,13 +44,13 @@ run_ci_gates_registry_ifa_filter_cases() {
 	# from scripts/test-verify-ci-gates-registry.sh, which is how a guard
 	# disappears without anyone deciding to remove it. Both were proven
 	# load-bearing by mutation: drop the reducer leg, or drop
-	# go/internal/ifa/** from the filter, and without these the whole registry
+	# go/tools/internal/ifa/** from the filter, and without these the whole registry
 	# test still exits 0.
 	require "Ifa workflow filter" \
 		"ifa:" \
 		"${static_contract_workflow}"
 	require "Ifa workflow path filter" \
-		"go/internal/ifa/**" \
+		"go/tools/internal/ifa/**" \
 		"${static_contract_workflow}"
 	# The reducer leg is part of the pinned text on purpose. The registry's
 	# local.command for ifa-materialized-edge-coverage runs it, and the Go
@@ -80,8 +80,8 @@ run_ci_gates_registry_ifa_filter_cases() {
 	# "the half nothing checked".
 	#
 	# What made scoping look necessary was a real false positive:
-	# go/internal/ifa/materializededges/** is a trigger the filter does not
-	# name and does not need to, because go/internal/ifa/** already covers it.
+	# go/tools/internal/ifa/materializededges/** is a trigger the filter does not
+	# name and does not need to, because go/tools/internal/ifa/** already covers it.
 	# The fix is to model that coverage rather than to duck it. A dorny entry
 	# "P/**" covers a trigger T when T starts with "P/", so a trigger is
 	# satisfied by an exact match OR by any prefix-glob entry above it. That is

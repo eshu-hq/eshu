@@ -16,7 +16,7 @@
 # trigger rides it: the live cells run the production winners rebuild
 # and enqueuer between drains (eshu-ifa enqueue-advisory-groups).
 advisory_group_cassette="${repo_root}/testdata/cassettes/advisorygroup/ifa-advisory-group-family.json"
-advisory_group_expected_edges="${repo_root}/go/internal/ifa/testdata/advisorygroup/ifa-advisory-group-family-expected-edges.json"
+advisory_group_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/advisorygroup/ifa-advisory-group-family-expected-edges.json"
 
 # ifa_family_fixtures_advisory_group_require fails fast when either
 # fixture is missing, called from ifa_family_fixtures_require so the

@@ -1,0 +1,145 @@
+# replay/concurrentreplay
+
+Thread-safe wrapper for the Ifá P2 concurrent replay driver (design doc 4102,
+issue, parent).
+
+## Purpose
+
+`cassette.Source` (and other replay flavors like it) is single-threaded by
+design: it is meant to be driven by one `collector.Service` poll loop, and its
+internal scope cursor is unsynchronized. The Ifá P2 driver needs the same
+recorded tape drained by N concurrent workers feeding
+`ingestion -> fact_work_items -> reducer`. `Source` closes that gap: it wraps
+any `collector.Source` delegate behind a mutex and adds a one-shot drain latch,
+so the tape is delivered to concurrent callers safely and exactly once.
+`Driver` is the concurrent consumer of that wrapped `Source`: it runs a
+configurable number of worker goroutines, each looping `Source.Next` then
+`Committer.CommitScopeGeneration`, and fails fast — canceling the other
+workers — on the first error from either step.
+
+This package is net-new infrastructure. It wraps a delegate and drives it
+concurrently; it does not implement its own replay format, does not build the
+`fact_work_items` fan-out, and does not construct the reducer drain harness —
+those are later slices.
+
+## Why the delegate call is held under the lock
+
+`cassette.Source.Next` performs no I/O and no network call; it reads an
+already-parsed, in-memory `cassette.File` and advances an in-process cursor.
+Holding the lock across the delegate call therefore serializes only the
+cheap, in-memory tape-cursor advance — not the expensive work. The commit
+stage (persisting the collected generation's facts) happens outside this lock,
+once per caller, after `Next` returns. Tape handout is inherently sequential —
+one cursor over one recorded file — the same property `inputtape.RoundTripper`
+(map mutation) and `schedulereplay.ScheduledWorkSource` (schedule cursor) both
+serialize for the same reason.
+
+## The one-shot drain latch
+
+`cassette.Source.Next` has poll-restart semantics: once all scopes are
+delivered it returns `ok=false` on the following call, then **resets its
+internal cursor to zero and replays from the first scope again** on the call
+after that — the deliberate behavior a single production poll loop wants
+(wait for the next poll interval, then run the batch again). Under concurrent
+callers this restart is a correctness hazard: a second wave of callers could
+observe a live delegate and re-drain the same recorded generations that a
+first wave already consumed.
+
+`Source` closes over this with a `done` latch: the first time the delegate
+reports `ok=false` or a non-nil error, `Source` sets `done=true` permanently.
+Every subsequent `Next` call — from any goroutine, for the rest of the
+wrapper's lifetime — short-circuits to `ok=false, err=nil` without invoking the
+delegate again. The delegate's poll-restart never fires because `Source` never
+lets the delegate see another call once it has reported exhaustion.
+
+An error from the delegate is treated the same way: it surfaces exactly once,
+on the call that observed it, and every later call returns drained rather than
+re-invoking a delegate that has already failed.
+
+## Ownership boundary
+
+- `Source` speaks only the top-level `collector.Source` /
+  `collector.CollectedGeneration` contract. It has no dependency on any
+  specific replay flavor (`cassette`, `schedulereplay`, `parserfixture`, ...);
+  any `collector.Source` implementation can be wrapped.
+- `Driver` speaks only the top-level `collector.Committer` contract for the
+  commit side. It has no dependency on any specific committer implementation
+  (Postgres-backed, in-memory, or otherwise).
+- This package MUST NOT import `internal/ifa`. The Ifá contract/fixture-pack
+  system is a consumer of replayed facts, not a dependency of the replay
+  plumbing.
+- No network calls, no credentials, no graph backend. Wrapping does not change
+  what the delegate does — it only changes who is allowed to call it and when.
+  `Driver` does not change what the committer does either; it only runs more
+  callers of it concurrently against one shared `Source`.
+- `Driver` does not reduce its worker count in response to contention or
+  errors. Fewer workers as a stand-in for fixing a non-idempotent commit path
+  is serializing work to mask a race, which AGENTS.md forbids, not a valid
+  Driver behavior.
+
+## Verifying a change
+
+```bash
+export GOCACHE="$(git rev-parse --show-toplevel)/.gocache"
+cd go && go test -race ./internal/replay/concurrent/... -count=1
+```
+
+The concurrency proof (`TestSourceConcurrentNextDeliversEachGenerationExactlyOnce`)
+must run under `-race` and must fail without the mutex — that is the point of
+this package.
+
+## FactSliceSource: the git-collector replay path
+
+`collector-git` is live-only — it has no `cassette.File` tape format of its
+own, because git history is reproduced by re-walking a live repository, not
+by re-parsing a recorded fixture. `FactSliceSource` is the replay delegate for
+that case: instead of an in-memory tape, it replays git-derived facts back out
+of the `fact_records` rows a prior ingestion run already wrote, one
+`projector.ScopeGenerationWork` descriptor at a time, via a `FactLoader` —
+`postgres.FactStore.LoadFacts` in production. Each `Next` call loads one
+descriptor's envelopes and wraps them with `collector.FactsFromSlice`, so the
+resulting `CollectedGeneration` is built identically to a cassette-replayed
+one and downstream `Committer` semantics do not need to distinguish the two.
+
+`FactLoader` intentionally duplicates `ifa.FactLoader`
+(`go/tools/internal/ifa/odu.go:21-23`) at the same method shape rather than
+importing it: this package's ownership boundary forbids a
+`concurrentreplay -> ifa` import, since Ifá is a consumer of replayed facts,
+not a dependency of the replay plumbing.
+
+Like `cassette.Source`, `FactSliceSource` is deliberately unsynchronized —
+its slice index is plain per-instance state. Wrap it in `NewSource` before
+handing it to concurrent `Driver` workers, exactly as
+`TestFactSliceSourceUnderDriver` does; the wrapper is this package's one
+synchronization point, not `FactSliceSource` itself.
+
+### Same-DB idempotency caveat (constraint for the drain harness, slice 6)
+
+Replaying `FactSliceSource` back into the **same** database it read from is
+close to a no-op, by design of the storage layer it depends on, not by
+anything `FactSliceSource` itself does:
+
+- `postgres.FactStore.LoadFacts` reads from the fact-record store.
+  `Committer.CommitScopeGeneration` implementations write to a fact-record
+  store (and enqueue projector work) through the same schema. When both point
+  at one database, a replayed generation's facts collide on their existing
+  `fact_id` primary key and its `fact_work_items` row collides on its existing
+  `work_item_id`.
+- Fact upserts resolve that collision via a fencing-token-guarded
+  `ON CONFLICT (domain_family, fact_id) DO UPDATE` (`go/internal/storage/postgres/facts.go`):
+  replaying the same envelope with the same fencing token converges back to
+  the row that was already there rather than adding new graph truth.
+- `fact_work_items` enqueue uses
+  `ON CONFLICT (work_item_id) DO NOTHING`
+  (`go/internal/storage/postgres/projector_queue_sql.go`): replaying into the
+  same DB will not re-enqueue reducer work for a generation the original run
+  already enqueued.
+
+A same-DB replay is therefore a valid way to prove `FactSliceSource` and
+`Driver` wiring end-to-end (this package's own tests do exactly that with a
+fake `FactLoader` and `recordingCommitter`), but it is **not** a valid way to
+measure or prove reducer drain throughput: the writes it produces mostly
+collide with rows that already exist. A drain-throughput proof must replay
+into a **fresh target database** so the commit path actually performs new
+inserts and new enqueues. This is a constraint the later drain-harness slice
+ (slice 6) must honor, not something this slice implements.

@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-TARGET = "go/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go"
+TARGET = "go/tools/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go"
 INVENTORY = ROOT / "scripts/lib/ifa_scheduled_inventory.json"
 
 

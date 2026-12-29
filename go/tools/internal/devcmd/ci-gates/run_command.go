@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 func runRun(args []string) error {

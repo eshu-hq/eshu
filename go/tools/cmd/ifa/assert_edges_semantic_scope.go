@@ -7,10 +7,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa/graphdump"
-	"github.com/eshu-hq/eshu/go/internal/ifa/materializededges"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
 	entity "github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges"
 )
 
 // assertSemanticEntityContainmentEdges is the repo-scoped exact-set assertion

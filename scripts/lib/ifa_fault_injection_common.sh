@@ -7,7 +7,7 @@
 # scripts/lib/ifa_determinism_common.sh (build/wait/pg/start_bg) with the
 # fault-specific mechanics that script needs and no sibling Ifá verifier does:
 # writing a faultreplay v1 fault-script JSON fixture
-# (go/internal/replay/faultreplay/script.go) for the two fault kinds that DO
+# (go/internal/storage/cypher/fault/script/script.go) for the two fault kinds that DO
 # have a live-Postgres/live-graph-backend seam (fail-graph-write-once-then-succeed
 # and restart-backend-between-phase-groups, both wired only under the
 # ifafaultinjection build tag into go/cmd/reducer), polling

@@ -12,7 +12,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
 // deadLettersSQL selects the durable dead-letter rows this verb reports.

@@ -70,7 +70,7 @@ fi
 
 # Unit proof for the gate logic before running it, so a logic regression fails
 # here rather than producing a wrong coverage report.
-(cd go && go test ./internal/replaycoverage/ -count=1) && (cd go/tools && go test ./cmd/replay-coverage-gate/ -count=1)
+(cd go/tools && go test ./internal/replaycoverage/ -count=1 && go test ./cmd/replay-coverage-gate/ -count=1)
 
 # The committed C-7 artifacts: dashboard (docs-discoverable %-covered + gap
 # list) and JSON report (specs/replay-coverage-report.json). The unit proof above

@@ -11,8 +11,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
 // mutateCassetteOptions holds the parsed command-line inputs for one

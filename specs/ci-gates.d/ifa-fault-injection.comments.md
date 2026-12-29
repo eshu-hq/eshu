@@ -96,7 +96,7 @@
       # registry itself.
       #
       # What this does NOT fix: an Odù that drifts from its fixture is already
-      # caught -- go/internal/ifa/testdata/<family>/** triggers both gates for
+      # caught -- go/tools/internal/ifa/testdata/<family>/** triggers both gates for
       # the families that have it, and ifa-contract-layer runs the
       # cassette/expected-edge cross-check. The dark case was a drift in BOTH
       # together, where the Odù and the expected edges move to agree on
@@ -118,7 +118,7 @@
       # + authenticates_vault_role + uses_vault_policy + grants_secret_read + built_from
       # + cloud_resource_container_image (#6228 fault halves, slices A/C/D, and the grants_secret_read remainder):
       # mirror of the determinism block's family entries. The Go production
-      # paths need no mirror: go/internal/ifa/*.go, go/internal/reducer/**,
+      # paths need no mirror: go/tools/internal/ifa/*.go, go/internal/reducer/**,
       # and go/tools/cmd/ifa/** above already cover the Odù builders, handlers, and
       # drive verbs. The writers are per-file literals on this gate (like the
       # canonical_* entries above), so they are named, not globbed.
@@ -222,7 +222,7 @@
       # ifa-fault-injection trigger path would be unmergeable, and worse, the
       # fifteen shard checks that DO run would belong to no gate, so a red shard
       # would be invisible to required-gates-complete. Each name below is
-      # validated against the expanded matrix by internal/cigates/drift.go, so a
+      # validated against the expanded matrix by go/tools/internal/cigates/drift.go, so a
       # name here that the matrix does not produce fails the drift check --
       # REMOVING a shard is caught that way. Adding a SIXTEENTH shard is not: drift
       # validates check_names as a subset of the concrete names, and a new

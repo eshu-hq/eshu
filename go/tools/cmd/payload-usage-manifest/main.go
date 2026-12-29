@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/payloadusage"
+	"github.com/eshu-hq/eshu/go/tools/internal/payloadusage"
 )
 
 // options holds the parsed CLI flags for one payload-usage-manifest
@@ -146,7 +146,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags.StringVar(&opts.schemaDir, "schema-dir", "", "directory of JSON Schemas (default: pinned github.com/eshu-hq/eshu-sdk/factschema/schema)")
 	flags.StringVar(&opts.loaderDir, "loader-dir", "", "directory of loader/persistence source (default: <repo-root>/go/internal/storage/postgres)")
 	flags.StringVar(&opts.relationshipsDir, "relationships-dir", "", "directory of relationship evidence source (default: <repo-root>/go/internal/relationships)")
-	flags.StringVar(&opts.replayDir, "replay-dir", "", "directory of replay/offline-tier source (default: <repo-root>/go/internal/replay/offlinetier)")
+	flags.StringVar(&opts.replayDir, "replay-dir", "", "directory of replay/offline-tier source (default: <repo-root>/go/tools/internal/replay/offlinetier)")
 	flags.StringVar(&opts.awsStructDir, "aws-struct-dir", "", "directory of aws/v1 typed structs (default: pinned github.com/eshu-hq/eshu-sdk/factschema/aws/v1)")
 	flags.StringVar(&opts.iamStructDir, "iam-struct-dir", "", "directory of iam/v1 typed structs (default: pinned github.com/eshu-hq/eshu-sdk/factschema/iam/v1)")
 	flags.StringVar(&opts.incidentStructDir, "incident-struct-dir", "", "directory of incident/v1 typed structs (default: pinned github.com/eshu-hq/eshu-sdk/factschema/incident/v1)")

@@ -116,15 +116,15 @@ def main() -> int:
         print("FAIL: empty spec paths", file=sys.stderr)
         return 1
 
-    # Seeded RED 1: dropping go/internal/ifa/** must fail loudly.
-    dropped = [p for p in push_paths if p != "go/internal/ifa/**"]
+    # Seeded RED 1: dropping go/tools/internal/ifa/** must fail loudly.
+    dropped = [p for p in push_paths if p != "go/tools/internal/ifa/**"]
     dropped_missing = validate_superset(dropped, spec_paths)
     if not dropped_missing:
-        print("FAIL: seeded violation (dropped go/internal/ifa/**) was not caught", file=sys.stderr)
+        print("FAIL: seeded violation (dropped go/tools/internal/ifa/**) was not caught", file=sys.stderr)
         return 1
 
     # Seeded RED 2: adding a `!` negation must fail loudly.
-    negated_missing = validate_superset(push_paths + ["!go/internal/ifa/**"], spec_paths)
+    negated_missing = validate_superset(push_paths + ["!go/tools/internal/ifa/**"], spec_paths)
     if not negated_missing:
         print("FAIL: seeded violation (! negation) was not caught", file=sys.stderr)
         return 1

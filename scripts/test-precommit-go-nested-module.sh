@@ -87,7 +87,7 @@ run_repo() {
 }
 
 # --- G2: a main-module file still lints as before (no routing regression).
-run_repo lint go/internal/cigates/changeset.go
+run_repo lint go/tools/internal/cigates/changeset.go
 if [ "${rc}" -ne 0 ]; then
 	fail "G2: lint main-module file exited ${rc}, want 0 (output: $(tail -n 3 "${out_file}" | tr '\n' ' '))"
 elif ! rg --quiet --fixed-strings -- 'lint: 1 package(s)' "${out_file}"; then

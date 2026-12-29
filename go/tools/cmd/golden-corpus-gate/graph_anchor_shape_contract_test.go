@@ -17,7 +17,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
+	"github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 // TestGraphAnchorEntityContextShapes pins the assertion semantics of the

@@ -242,11 +242,11 @@ d65862e6d9	ban	internal/graph/... internal/storage/cypher/... ext:github.com/neo
 b5d9e56d6e	ban	from:internal/projector from:internal/relationships/tfstatebackend self
 62911cfe3b	not-a-ban	This is the load-bearing property the whole record/replay workflow depends on;
 c36fc3a5c4	ban	internal/replay/... !self
-1a130563dd	ban	internal/ifa
-9cdf426d6b	ban	internal/ifa
+1a130563dd	ban	from:go/tools/internal/replay/concurrent go/tools/internal/ifa
+9cdf426d6b	ban	from:go/tools/internal/replay/concurrent go/tools/internal/ifa
 6e710404c9	not-a-ban	- Add `golang.org/x/sync/errgroup` or any other new module dependency to this package without checking `go.mod`/`go.sum` first — as of this writing it is not a dependency, and `Driver.Run` uses a plai
-25085d101b	ban	from:internal/replay self
-6423de3b3e	ban	internal/collector/...
+25085d101b	ban	from:internal/replay go/tools/internal/replay/inputtape
+6423de3b3e	ban	from:go/tools/internal/replay/inputtape internal/collector/...
 f4242fc97c	ban	from:internal/collector/... self
 925e87a82e	not-a-ban	No time, no randomness, no map-order-dependent output.
 733c06ab60	not-a-ban	These tests prove the two properties it depends on, offline:
@@ -425,7 +425,7 @@ be0bef71bd	not-a-ban	- Keep the package clause as `package tfstate`; callers imp
 c1a5ea792a	not-a-ban	- Keep the package clause as `package vulnerabilitystore`; callers import the `storage/postgres/vulnerability` path without an alias.
 136e757c84	ban	@up:postgres
 aa39357a52	not-a-ban	- Keep the package clause as `package webhookstore`; callers import the `storage/postgres/webhook` path without an alias.
-2fd2eee9ff	ban	internal/collector/...
+2fd2eee9ff	ban	from:go/tools/internal/synth/gcp internal/collector/...
 318893e9cd	ban	internal/... !self/...
 199376e0a7	not-a-ban	Query-handler spans such as `SpanQueryEvidenceCitationPacket` must stay stable because API and MCP observability depends on the span name.
 9f0469b8ba	not-a-ban	Dashboards and alert rules depend on bounded label cardinality.

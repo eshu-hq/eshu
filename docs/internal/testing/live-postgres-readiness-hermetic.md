@@ -149,4 +149,4 @@ hermetic wall with the shard walls of the same run. Use the CPU model to tell
 a slow VM from a slower test.
 
 Keep `CAP_MINUTES` on each summary step equal to that job's `timeout-minutes`.
-`go/internal/cigates/readiness_job_split_test.go` pins both.
+`go/tools/internal/cigates/readiness_job_split_test.go` pins both.

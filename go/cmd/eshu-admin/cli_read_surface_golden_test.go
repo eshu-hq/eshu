@@ -4,20 +4,31 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
-	"path/filepath"
+	"os"
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 func TestCLIReadSurfaceGoldensMatchCommandTree(t *testing.T) {
 	lockCommandTree(t)
 
-	snap, err := goldengate.LoadSnapshot(filepath.Join("..", "..", "..", "testdata", "golden", "e2e-20repo-snapshot.json"))
+	raw, err := os.ReadFile(reporoot.Join(t, "testdata", "golden", "e2e-20repo-snapshot.json"))
 	if err != nil {
-		t.Fatalf("LoadSnapshot() error = %v", err)
+		t.Fatalf("read golden snapshot: %v", err)
+	}
+	var snap struct {
+		QueryShapes struct {
+			CLI map[string]struct {
+				Command []string `json:"command"`
+			} `json:"cli"`
+		} `json:"query_shapes"`
+	}
+	if err := json.Unmarshal(raw, &snap); err != nil {
+		t.Fatalf("decode golden snapshot: %v", err)
 	}
 
 	// Retained core command stays verified against the golden CLI shape.

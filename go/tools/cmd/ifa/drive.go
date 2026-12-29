@@ -17,9 +17,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
-	"github.com/eshu-hq/eshu/go/internal/replay/concurrentreplay"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/tools/internal/replay/concurrent"
 )
 
 // driveDefaultWorkers is the "ifa drive" -workers default: a single

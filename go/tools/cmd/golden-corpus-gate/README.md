@@ -131,7 +131,7 @@ source by a drift test), a snake_case key, or the property's own name. That
 covers every key an `UNWIND ... AS row` statement under `go/internal`,
 `go/cmd`, or `go/pkg` reads, under any property name, and a File named
 `row.go` still passes. `row` is pinned as the only UNWIND binding whose fields a
-write stores; see `go/internal/goldengate/README.md` for the coverage limit. The filtering runs in Go (`goldengate.EvaluateUnresolvedRowTokens`)
+write stores; see `go/tools/internal/goldengate/README.md` for the coverage limit. The filtering runs in Go (`goldengate.EvaluateUnresolvedRowTokens`)
 because NornicDB does not reliably evaluate `WHERE` on these shapes.
 
 - Live proof: `TestLiveUnresolvedRowTokenCheck` (build tag
@@ -202,7 +202,7 @@ scans an entire response.
 - `query.go` — authenticated HTTP query-shape checks.
 - `mcp.go` — live MCP tool query-shape checks over `POST /mcp/message`.
 - `demoanswers.go` — the demo-answers phase: load `specs/demo-first-answers.v1.yaml`
-  via `go/internal/demospec`, execute each question live (its `surface` or, for a
+  via `go/tools/internal/demospec`, execute each question live (its `surface` or, for a
   playbook, its `surface.execute` target), and assert a populated answer.
 - `delta_union.go` — the delta-union phase: the ACTIVE side through the
   independent SQL (`FactStore.ReadDeltaUnionActive`), the GRAPH side through

@@ -62,7 +62,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/conformance/backend: 85
   github.com/eshu-hq/eshu/go/internal/buildinfo: 95
   github.com/eshu-hq/eshu/go/internal/capabilitycatalog: 84
-  github.com/eshu-hq/eshu/go/internal/cigates: 89
+  github.com/eshu-hq/eshu/go/tools/internal/cigates: 89
   github.com/eshu-hq/eshu/go/internal/cli/admin: 57
   github.com/eshu-hq/eshu/go/internal/cli/apierr: 100
   github.com/eshu-hq/eshu/go/internal/cli/component: 41
@@ -132,7 +132,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/correlation/rules: 83
   github.com/eshu-hq/eshu/go/internal/correlation: 100
   github.com/eshu-hq/eshu/go/internal/contract/cpu: 75
-  github.com/eshu-hq/eshu/go/internal/demospec: 75
+  github.com/eshu-hq/eshu/go/tools/internal/demospec: 75
   github.com/eshu-hq/eshu/go/tools/internal/devcmd/ci-gates: 56
   github.com/eshu-hq/eshu/go/tools/internal/devcmd/dirgate: 87
   github.com/eshu-hq/eshu/go/tools/internal/devcmd/heredoc-budget: 91
@@ -160,7 +160,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/facts: 90
   github.com/eshu-hq/eshu/go/internal/contract/actions/ref: 90
   github.com/eshu-hq/eshu/go/internal/github/app: 68
-  github.com/eshu-hq/eshu/go/internal/goldengate: 90
+  github.com/eshu-hq/eshu/go/tools/internal/goldengate: 90
   github.com/eshu-hq/eshu/go/internal/graph/anchor: 93
   github.com/eshu-hq/eshu/go/internal/graph/edgetype: 90
   github.com/eshu-hq/eshu/go/internal/graph/legacy/workload: 92
@@ -169,12 +169,12 @@ packages:
   github.com/eshu-hq/eshu/go/internal/graph/owner: 77
   github.com/eshu-hq/eshu/go/internal/graph/compat: 74
   github.com/eshu-hq/eshu/go/internal/iacreachability: 87
-  github.com/eshu-hq/eshu/go/internal/ifa/familyodu: 88
-  github.com/eshu-hq/eshu/go/internal/ifa/graphdump: 89
-  github.com/eshu-hq/eshu/go/internal/ifa/materializededges: 82
-  github.com/eshu-hq/eshu/go/internal/ifa/saturation: 89
-  github.com/eshu-hq/eshu/go/internal/ifa/throughput: 79
-  github.com/eshu-hq/eshu/go/internal/ifa: 72
+  github.com/eshu-hq/eshu/go/tools/internal/ifa/familyodu: 88
+  github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump: 89
+  github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges: 82
+  github.com/eshu-hq/eshu/go/tools/internal/ifa/saturation: 89
+  github.com/eshu-hq/eshu/go/tools/internal/ifa/throughput: 79
+  github.com/eshu-hq/eshu/go/tools/internal/ifa: 72
   github.com/eshu-hq/eshu/go/internal/oci/registry: 84
   github.com/eshu-hq/eshu/go/internal/packageidentity: 94
   github.com/eshu-hq/eshu/go/internal/parser/c: 75
@@ -234,8 +234,8 @@ packages:
   github.com/eshu-hq/eshu/go/internal/parser/swift: 89
   github.com/eshu-hq/eshu/go/internal/parser/yaml: 86
   github.com/eshu-hq/eshu/go/internal/parser: 70
-  github.com/eshu-hq/eshu/go/internal/payloadusage: 90
-  github.com/eshu-hq/eshu/go/internal/perfcontract: 91
+  github.com/eshu-hq/eshu/go/tools/internal/payloadusage: 90
+  github.com/eshu-hq/eshu/go/tools/internal/perfcontract: 91
   github.com/eshu-hq/eshu/go/internal/projector/access/posture: 100
   github.com/eshu-hq/eshu/go/internal/projector/canonical: 82
   github.com/eshu-hq/eshu/go/internal/projector/cicd/run/correlation: 100
@@ -389,17 +389,17 @@ packages:
   github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend: 90
   github.com/eshu-hq/eshu/go/internal/relationships: 89
   github.com/eshu-hq/eshu/go/internal/replay/cassette: 85
-  github.com/eshu-hq/eshu/go/internal/replay/concurrentreplay: 90
-  github.com/eshu-hq/eshu/go/internal/replay/crashreplay: 80
-  github.com/eshu-hq/eshu/go/internal/replay/faultreplay: 85
-  github.com/eshu-hq/eshu/go/internal/replay/inputtape: 80
-  github.com/eshu-hq/eshu/go/internal/replay/offlinetier: 73
-  github.com/eshu-hq/eshu/go/internal/replay/parserfixture: 76
-  github.com/eshu-hq/eshu/go/internal/replay/schedulereplay: 85
-  github.com/eshu-hq/eshu/go/internal/replay/schema: 75
-  github.com/eshu-hq/eshu/go/internal/replay/schemareplay: 73
+  github.com/eshu-hq/eshu/go/tools/internal/replay/concurrent: 90
+  github.com/eshu-hq/eshu/go/tools/internal/replay/crash: 80
+  github.com/eshu-hq/eshu/go/tools/internal/replay/fault: 85
+  github.com/eshu-hq/eshu/go/tools/internal/replay/inputtape: 80
+  github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier: 73
+  github.com/eshu-hq/eshu/go/tools/internal/replay/parserfixture: 76
+  github.com/eshu-hq/eshu/go/tools/internal/replay/schedule: 85
+  github.com/eshu-hq/eshu/go/tools/internal/replay/schema: 75
+  github.com/eshu-hq/eshu/go/tools/internal/replay/schemacompat: 73
   github.com/eshu-hq/eshu/go/internal/replay: 93
-  github.com/eshu-hq/eshu/go/internal/replaycoverage: 91
+  github.com/eshu-hq/eshu/go/tools/internal/replaycoverage: 91
   github.com/eshu-hq/eshu/go/internal/repomembership: 95
   github.com/eshu-hq/eshu/go/internal/contract/repo/identity: 65
   github.com/eshu-hq/eshu/go/internal/reducer/codeintel/ruby: 92
@@ -513,7 +513,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook: 0
   github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/snapshot: 90
   github.com/eshu-hq/eshu/go/internal/storage/postgres: 66
-  github.com/eshu-hq/eshu/go/internal/synth/gcp: 82
+  github.com/eshu-hq/eshu/go/tools/internal/synth/gcp: 82
   github.com/eshu-hq/eshu/go/internal/telemetry/contract: 0
   github.com/eshu-hq/eshu/go/internal/telemetry/snapshot: 96
   github.com/eshu-hq/eshu/go/internal/telemetry: 77

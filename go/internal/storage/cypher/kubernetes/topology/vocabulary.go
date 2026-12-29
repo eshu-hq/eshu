@@ -188,7 +188,7 @@ func edgeAlternation() string {
 
 // nodeUpsertCypherByLabel holds one static Cypher upsert template per topology
 // node label so every row.<key> reference is statically inspectable by the
-// write-path row-key guard (internal/goldengate/row_keys_test.go) and every
+// write-path row-key guard (go/tools/internal/goldengate/row_keys_test.go) and every
 // declared property is explicitly assigned (clearing dropped properties to null).
 // #nosec G101 -- static Cypher node-upsert templates for Kubernetes topology labels, not credentials
 var nodeUpsertCypherByLabel = map[string]string{

@@ -105,7 +105,7 @@ function render_row() {
 			# the key alone names a check that never appears on a pull
 			# request. check_names is the gate's own list of the concrete
 			# names, validated against the expanded matrix by
-			# internal/cigates/drift.go, so it is the accurate thing to show
+			# go/tools/internal/cigates/drift.go, so it is the accurate thing to show
 			# a reader who is looking for the check on their PR.
 			if (check_name_count > 0) {
 				ci_cell = ci_cell " / " escape_pipe(check_names)

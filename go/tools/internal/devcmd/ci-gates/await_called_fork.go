@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 // calledWorkflowRun retains the raw PR field: only an explicit empty array permits

@@ -72,7 +72,7 @@ publication in `docker-publish.yml` and read-only PR builds in
   `allow_missing` for the first run, or `dry_run` to list what would be
   deleted. The image packages are never pruned: their untagged versions are
   the per-platform manifests of live multi-arch images.
-- `go/internal/cigates/dockercache_wiring_test.go` pins, for the two
+- `go/tools/internal/cigates/dockercache_wiring_test.go` pins, for the two
   "docker/build-push-action" steps in `docker-publish.yml`: the event gate, the
   registry package, and exactly one tag per target. Each `cache-to` and each
   `cache-from` line must hold exactly one `ref=` at that package, with the
@@ -139,7 +139,7 @@ content for one key on a main push; the first finisher wins.
 
 ## The pin
 
-`go/internal/cigates/gocache_wiring_test.go` pins these rules, and
+`go/tools/internal/cigates/gocache_wiring_test.go` pins these rules, and
 `gocache_wiring_mutations_test.go` breaks each one — including
 `TestSetupGoCacheDisabledInTestWorkflow`, which fails any `setup-go` step in
 `test.yml` that re-enables the built-in cache,

@@ -20,9 +20,9 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/testutil/deltaunion"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -354,28 +354,28 @@ func TestFactStoreReadDeltaUnionActiveLive(t *testing.T) {
 	}
 }
 
-func assembleDeltaUnionExpectationsForTest(snapshot DeltaUnionActiveSnapshot) []goldengate.DeltaUnionExpectation {
-	rows := make([]goldengate.DeltaUnionActiveRow, len(snapshot.Rows))
+func assembleDeltaUnionExpectationsForTest(snapshot DeltaUnionActiveSnapshot) []deltaunion.Expectation {
+	rows := make([]deltaunion.ActiveRow, len(snapshot.Rows))
 	for i, row := range snapshot.Rows {
-		rows[i] = goldengate.DeltaUnionActiveRow(row)
+		rows[i] = deltaunion.ActiveRow(row)
 	}
-	deltas := make(map[string]goldengate.DeltaUnionDeltaPaths, len(snapshot.Deltas))
+	deltas := make(map[string]deltaunion.DeltaPaths, len(snapshot.Deltas))
 	for scopeID, paths := range snapshot.Deltas {
-		var chain []goldengate.DeltaUnionChainLink
+		var chain []deltaunion.ChainLink
 		if len(paths.Chain) > 0 {
-			chain = make([]goldengate.DeltaUnionChainLink, len(paths.Chain))
+			chain = make([]deltaunion.ChainLink, len(paths.Chain))
 			for i, link := range paths.Chain {
-				chain[i] = goldengate.DeltaUnionChainLink(link)
+				chain[i] = deltaunion.ChainLink(link)
 			}
 		}
-		deltas[scopeID] = goldengate.DeltaUnionDeltaPaths{
+		deltas[scopeID] = deltaunion.DeltaPaths{
 			BaselineCommit: paths.BaselineCommit,
 			Changed:        paths.Changed,
 			Deleted:        paths.Deleted,
 			Chain:          chain,
 		}
 	}
-	return goldengate.AssembleDeltaUnionExpectations(rows, deltas)
+	return deltaunion.AssembleExpectations(rows, deltas)
 }
 
 // A superseded base with a retention prune event refuses even though its row

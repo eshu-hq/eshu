@@ -11,7 +11,7 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	gg "github.com/eshu-hq/eshu/go/internal/goldengate"
+	gg "github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 // graphElementPropertyQueries read every node and relationship with its full

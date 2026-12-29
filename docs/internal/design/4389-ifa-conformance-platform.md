@@ -208,7 +208,7 @@ Measured scale (all **exists**):
 
 - **B-7 golden-corpus gate:** `go/tools/cmd/golden-corpus-gate/main.go:1-88` with four
   acceptance buckets (drains, graph, query, timing);
-  `go/internal/goldengate/snapshot.go:15-24`.
+  `go/tools/internal/goldengate/snapshot.go:15-24`.
 - **B-12 snapshot contract:** `testdata/golden/e2e-20repo-snapshot.json` —
   node/edge `CountRange` tolerances (lines 22-108), `required_correlations`
   rc-1..rc-33 with `EvidenceKinds`/`RequiredEdgeProperties`/
@@ -220,17 +220,17 @@ Measured scale (all **exists**):
   "kustomize DEPLOYS_FROM" assertion — `snapshot.go:55-72`; rc-29 kustomize and
   rc-30 ansible pin evidence kinds and `source_tool` —
   snapshot lines 467-521; formatting at
-  `go/internal/goldengate/evaluate.go:103-104`; semantics documented in
-  `go/internal/goldengate/README.md:37-60`.
+  `go/tools/internal/goldengate/evaluate.go:103-104`; semantics documented in
+  `go/tools/internal/goldengate/README.md:37-60`.
 - **perfcontract with absolute thresholds and enforcement classes:**
   `EnforcementHermeticGate` vs `EnforcementOperatorGated` —
-  `go/internal/perfcontract/contract.go:6-19`; `Threshold` binds doc phrase to
+  `go/tools/internal/perfcontract/contract.go:6-19`; `Threshold` binds doc phrase to
   numeric value/unit/enforcement — `contract.go:26-34`; `ContractThresholds()`
   — `contract.go:36-53`; B-5 context in `perfcontract/doc.go:1-31`.
 - **Path-triggered gate registry:** `specs/ci-gates.v1.yaml:1-30` (single source
   of truth mapping changed paths → gates); selection via
   `scripts/dev/select-gates.sh:1-18` → `go run ./internal/devcmd/ci-gates select`;
-  registry model in `go/internal/cigates/registry.go:1-100`
+  registry model in `go/tools/internal/cigates/registry.go:1-100`
   (Tier/Category/Requirements).
 - **Fail-closed coverage-gate template:**
   `go/tools/internal/devcmd/ci-gates/telemetrycov/run.go:1-100` (X1-X4); registered in
@@ -238,7 +238,7 @@ Measured scale (all **exists**):
   already exists — `go/tools/cmd/replay-coverage-gate/main.go:1-80` against
   `specs/replay-coverage-manifest.v1.yaml`, with reconciliation and
   advisory→blocking progression described in
-  `go/internal/replaycoverage/README.md:1-161`.
+  `go/tools/internal/replaycoverage/README.md:1-161`.
 
 ### E2E design and the determinism gap (mixed)
 
@@ -250,7 +250,7 @@ Measured scale (all **exists**):
   tests prove HTTP/MCP/CLI agree on the canonical envelope for the **same** graph;
   `go/tools/internal/conformance/conformance_test.go` proves offline deterministic replay.
 - **Correction — partial prior coverage exists (was overstated as a void).**
-  `go/internal/replay/schedulereplay/scenario_test.go` already loads a committed
+  `go/tools/internal/replay/schedule/scenario_test.go` already loads a committed
   cassette and asserts a **byte-identical canonical graph** across scripted
   orders (in-order/reverse/rotated/duplicate) *and* across **sequential
   `Workers:1` vs concurrent `Workers:4`** batch claims, with a teeth test that a
@@ -395,18 +395,18 @@ Design:
    against "the projected graph." That canonicalizer never touched graph
    state — it normalizes fact-envelope/cassette JSON only — and no full-graph
    serializer existed anywhere in the tree before P3. P3 built one:
-   `go/internal/ifa/graphdump` (`Canonicalize(ctx, Reader) ([]byte, error)`)
+   `go/tools/internal/ifa/graphdump` (`Canonicalize(ctx, Reader) ([]byte, error)`)
    reads every node and edge over a narrow `Reader` seam and produces a
    **content-addressed** byte form — edges reference their endpoints by the
    sha256 digest of each endpoint's own canonical node bytes
-   (`go/internal/ifa/graphdump/README.md`), never by internal element ID or
+   (`go/tools/internal/ifa/graphdump/README.md`), never by internal element ID or
    backend UID, so the comparison is genuinely order-independent and
    backend-ID-independent. It reuses rather than reimplements the
    canonicalization primitive: its only internal dependency is
    `internal/replay`'s shared canonical-JSON core
    (`CanonicalizeValue`/`CanonicalOptions`), not a second hand-rolled JSON
    walker (see anti-rewrite rule 1's amendment below). Measured proof this
-   cannot pass vacuously (`go/internal/ifa/graphdump/README.md`'s Benchmark
+   cannot pass vacuously (`go/tools/internal/ifa/graphdump/README.md`'s Benchmark
    Evidence): an unmutated cassette produced byte-identical digests at
    N=1/N=4 on independent fresh stacks, and a single mutated payload value
    changed the digest.
@@ -416,7 +416,7 @@ Design:
    the design's `input_invalid` dead-letter illustration does not describe
    the mutation that actually reaches a comparable dead-letter row).** Two
    distinct malformed-fact mechanisms exist
-   (`go/internal/ifa/mutate.go`'s `MutationKind`), and only one of them is
+   (`go/tools/internal/ifa/mutate.go`'s `MutationKind`), and only one of them is
    durable and comparable:
 
    - A **missing required field** (`ifa mutate-cassette -kind
@@ -442,11 +442,11 @@ Design:
      the reducer's `input_invalid` this section originally illustrated.
 
    Step 3a's Odù therefore uses the schema-major mutation
-   (`MutationSchemaMajor`, `go/internal/ifa/mutate.go:73-83`), the only one of
+   (`MutationSchemaMajor`, `go/tools/internal/ifa/mutate.go:73-83`), the only one of
    the two that produces a durable, cross-N-comparable row. The matrix
    asserts the **identical dead-letter set**
    (`ifa.DeadLetterSetsEqual`, comparing `work_item_id`, `stage`, `domain`,
-   and `failure_class` — `go/internal/ifa/dead_letters.go`) across all N,
+   and `failure_class` — `go/tools/internal/ifa/dead_letters.go`) across all N,
    alongside the graph identity, scoped to the **durable** `fact_work_items`
    queue with its **own terminal condition**: `status NOT IN
    ('succeeded','superseded','dead_letter') = 0` — distinct from the B-12
@@ -496,11 +496,11 @@ P3 resolves this with a **tiered fixture strategy**, not a bigger single Odù:
   single-generation nature is a **documented feature, not a bug**: it proves
   the matrix is repeatable and change-sensitive (a single mutated payload
   value changes the digest — the Benchmark Evidence Run A/B/C in
-  `go/internal/ifa/graphdump/README.md`), cheaply and fast, before a
+  `go/tools/internal/ifa/graphdump/README.md`), cheaply and fast, before a
   contributor pays for a heavier multi-scope run.
 - **Tier 2 — worker matrix.** The demo-org cassette **plus** a generated
   synth multi-scope cassette (`ifa synth-cassette`,
-  `go/internal/synth/gcp.GenerateMultiScope`, K=8 distinct GCP projects,
+  `go/tools/internal/synth/gcp.GenerateMultiScope`, K=8 distinct GCP projects,
   added in #4396 slice 6b) driven into the same cell. Each generated
   resource's `full_resource_name` embeds its own project's distinct
   `ProjectID`, so the K scopes are disjoint **by construction** at the
@@ -585,10 +585,10 @@ Design:
    `source_fact_id` — legitimately order-dependent, which the determinism
    matrix would then report as a **false red** caused by the load-generation
    mechanism itself, not a real concurrency defect. #4396 slice 6b's
-   multi-scope fixture (`go/internal/synth/gcp.GenerateMultiScope`) avoids
+   multi-scope fixture (`go/tools/internal/synth/gcp.GenerateMultiScope`) avoids
    this the correct way: every generated resource's `full_resource_name`
    embeds its own scope's distinct `ProjectID`
-   (`go/internal/synth/gcp/README.md`, "Multi-scope generation"), so the K
+   (`go/tools/internal/synth/gcp/README.md`, "Multi-scope generation"), so the K
    scopes are disjoint **by construction** at the payload-identity level, not
    only at the `scope_id` level. P5's amplifier MUST produce disjoint payload
    identities per amplified scope (family-aware, not a generic
@@ -682,7 +682,7 @@ Decision:
 
 - **Repo:** the **eshu** main module (`github.com/eshu-hq/eshu/go`). Refuted the
   single-module assumption; Ifá is not a satellite module.
-- **Binary + package:** `go/tools/cmd/ifa` (the deployable/CLI) + `go/internal/ifa`
+- **Binary + package:** `go/tools/cmd/ifa` (the deployable/CLI) + `go/tools/internal/ifa`
   (the library), matching the existing **gate pattern** used by
   `go/tools/cmd/golden-corpus-gate`, `go/tools/cmd/replay-coverage-gate`, and
   `go/tools/internal/devcmd/ci-gates`. Ifá registers in the path-triggered gate registry
@@ -790,7 +790,7 @@ These are hard constraints. Ifá reuses; it does not reimplement.
    rule governs the fact-envelope/cassette canonical form specifically, not
    "any graph-shaped output."** A graph-STATE dumper is legitimate net-new
    work when no full-graph serializer exists to reuse:
-   `go/internal/ifa/graphdump` canonicalizes live NornicDB/Neo4j reads
+   `go/tools/internal/ifa/graphdump` canonicalizes live NornicDB/Neo4j reads
    (content-addressed, node/edge properties, no internal IDs) by reusing
    `internal/replay`'s shared canonical-JSON core rather than forking a
    second JSON-canonicalization implementation. The constraint this rule
@@ -835,7 +835,7 @@ These are hard constraints. Ifá reuses; it does not reimplement.
 ## Phasing
 
 **P0 — contract layer skeleton (no new runtime behavior).**
-Create `go/tools/cmd/ifa` + `go/internal/ifa` with contract-only deps. Define the Odù
+Create `go/tools/cmd/ifa` + `go/tools/internal/ifa` with contract-only deps. Define the Odù
 type over `facts.Envelope` and `LoadFacts`; wire the existing canonicalizer as
 the comparator. Register an **advisory** gate in `specs/ci-gates.v1.yaml`.
 Evidence: package builds, one Odù canonicalizes idempotently (reusing
@@ -859,10 +859,10 @@ schema-invalid payload fails conformance.
 conformance (above) proves a payload's *shape* is valid JSON Schema; it does
 not prove the contract system's typed `sdk/go/factschema` structs preserve
 every field a collector actually emits. `odu:demo-org-roundtrip`
-(`go/internal/ifa/roundtrip.go`) closes that gap for the GCP fact family
+(`go/tools/internal/ifa/roundtrip.go`) closes that gap for the GCP fact family
 (`gcp_cloud_resource`, `gcp_cloud_relationship`, `gcp_collection_warning`,
 `gcp_dns_record`, `gcp_iam_policy_observation`): it carries every fact the
-demo-org synthetic GCP cassette (`go/internal/synth/gcp`) generates, replayed
+demo-org synthetic GCP cassette (`go/tools/internal/synth/gcp`) generates, replayed
 through the production `cassette.Source` seam rather than a hand-built
 mirror, and `RoundTripTypedPayloads` asserts each fact's typed
 Encode→Decode→re-Encode round trip is canonical-byte-identical to the
@@ -887,13 +887,13 @@ shipped — see the Layer 2 addendum above for the measured tiered-fixture
 correction).** Run each Odù at N ∈ {1, 2, 4} via `ifa drive -cassette <file>
 -workers N` (`go/tools/cmd/ifa/drive.go`) against a fresh Postgres + graph backend
 per cell, and assert byte-identical canonical graph across N using the
-net-new `go/internal/ifa/graphdump` content-addressed graph dumper (not the
+net-new `go/tools/internal/ifa/graphdump` content-addressed graph dumper (not the
 fact-envelope canonicalizer — see the corrected Layer 2 item 3 above); enforce
 drain via the existing B-12 gate. Also assert failure-path determinism: a
 schema-major-mutated Odù (`ifa mutate-cassette -kind schema-major`) produces
 the identical durable dead-letter set across all N against its own terminal
 condition (step 3a, corrected above). Evidence (recorded 2026-07-09,
-`go/internal/ifa/graphdump/README.md` and `go/internal/reducer/README.md`):
+`go/tools/internal/ifa/graphdump/README.md` and `go/internal/reducer/README.md`):
 Tier 1 (demo-org alone) matrix green, digest
 `f692b33c72b99bb2ca44f25ca08804be425c96324186acd48995a6d59ccbc873` at N=1/2/4;
 Tier 2 (demo-org + 8-project synth-multiscope cassette, slice 6b) matrix
@@ -929,13 +929,13 @@ build gate passes; the blocking flip and CI wiring are recorded in
 
 **P5 — load and saturation (Layer 3). Delivered (#4579).**
 The corpus amplifier and the throughput/saturation Odù classes are built over the
-P2 driver. `go/internal/ifa`'s `AmplifyAtSlot` replays one base Odù across a
+P2 driver. `go/tools/internal/ifa`'s `AmplifyAtSlot` replays one base Odù across a
 scale-lab slot's disjoint synthetic scopes through the family-native
 `synth/gcp.GenerateMultiScope` (rejecting the generic-rewrite landmine), and
 `ScaleSlot` adopts `specs/scale-lab-corpus.v1.yaml`'s slots, binding each to a
 `perfcontract` enforcement class: smoke/small hermetic, medium+ operator-gated.
-The runtime runners live in `go/internal/ifa/throughput` (worker-count-invariant
-hermetic drain over the P2 driver) and `go/internal/ifa/saturation` (the #3560
+The runtime runners live in `go/tools/internal/ifa/throughput` (worker-count-invariant
+hermetic drain over the P2 driver) and `go/tools/internal/ifa/saturation` (the #3560
 regression). Evidence, TDD-first: `TestUngatedBackendFloodsDeadLetters` proves
 the pre-fix flood shape and the gated tests prove the bounded gate eliminates it —
 backpressure engages, work retries, nothing dead-letters, and the queue drains to

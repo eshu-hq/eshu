@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 func bindAwaitTarget(ctx context.Context, runner ghRunner, repo string, pr int, headSHA string, runID int64, attempt int) context.Context {

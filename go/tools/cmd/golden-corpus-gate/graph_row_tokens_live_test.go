@@ -31,8 +31,8 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	gg "github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/graph"
+	gg "github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 // liveSchemaExecutor applies the production graph schema through the driver.

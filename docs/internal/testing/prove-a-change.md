@@ -33,7 +33,7 @@ exactly what B-12's `rc-29` requires.
 
 ## 2. Break the fixture
 
-Open `go/internal/ifa/catalog_seed.go` and find `kustomizeDeploysFromOdu`.
+Open `go/tools/internal/ifa/catalog_seed.go` and find `kustomizeDeploysFromOdu`.
 Change the fact's `relative_path`:
 
 ```go

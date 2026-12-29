@@ -17,7 +17,7 @@
 # minute and its fault seam wraps the graph executor, which this domain never writes.
 
 # Same list, same order as impactdigest.Cassettes
-# (go/internal/ifa/impact/digest/digest.go); go/tools/cmd/ifa/impact_digest_test.go pins them.
+# (go/internal/testutil/impactdigest/digest.go); go/tools/cmd/ifa/impact_digest_test.go pins them.
 impact_family_cassettes=(
 	"testdata/cassettes/vulnerabilityintelligence/supply-chain-demo.json"
 	"testdata/cassettes/sbomattestation/supply-chain-demo.json"

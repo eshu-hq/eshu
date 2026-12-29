@@ -81,7 +81,7 @@ docker run --rm --platform "${platform}" \
     rg -q '^gosec[[:blank:]]v2[.]27[.]1[[:blank:]]' /usr/local/share/ci-tools/downloads.tsv
     cd go
     go test ./internal/content/shape -run TestContentEntityBucketsMatchCollectorTwin -count=1
-    go test -race ./internal/ifa/saturation/ -run "^Test" -count=1
+    (cd tools && go test -race ./internal/ifa/saturation/ -run "^Test" -count=1)
   '
 
 workspace_volume="$(docker volume create)"

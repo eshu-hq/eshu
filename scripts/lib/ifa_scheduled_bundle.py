@@ -16,7 +16,7 @@ from reducer_contention_events import verify_events
 
 
 PACKAGES = (
-    ("github.com/eshu-hq/eshu/go/internal/replay/offlinetier", "repo.jsonl"),
+    ("github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier", "repo.jsonl"),
     ("github.com/eshu-hq/eshu/go/internal/app/reducer/ifa", "reducer.jsonl"),
 )
 ROOT = Path(__file__).resolve().parents[2]

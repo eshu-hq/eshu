@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
-	impactdigest "github.com/eshu-hq/eshu/go/internal/ifa/impact/digest"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	projectorimpact "github.com/eshu-hq/eshu/go/internal/projector/supply/chain/impact"
@@ -23,8 +22,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
-	"github.com/eshu-hq/eshu/go/internal/replay/concurrentreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/testutil/impactdigest"
 )
 
 // The impact family of the Ifá fault and determinism gates (#10880 PR-C2; arbiter-impact-ifa section 2): a cassette
@@ -97,9 +96,17 @@ func (f *impactFamily) seed() {
 		if delegate, err = cassette.NewSource(path); err != nil {
 			f.t.Fatalf("load cassette %s: %v", relative, err)
 		}
-		driver := concurrentreplay.Driver{Source: concurrentreplay.NewSource(delegate), Committer: committer, Workers: 1}
-		if _, err := driver.Run(f.ctx); err != nil {
-			f.t.Fatalf("drive cassette %s: %v", relative, err)
+		for {
+			gen, ok, err := delegate.Next(f.ctx)
+			if err != nil {
+				f.t.Fatalf("drive cassette %s: %v", relative, err)
+			}
+			if !ok {
+				break
+			}
+			if err := committer.CommitScopeGeneration(f.ctx, gen.Scope, gen.Generation, gen.Facts); err != nil {
+				f.t.Fatalf("drive cassette %s: %v", relative, err)
+			}
 		}
 	}
 

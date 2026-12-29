@@ -10,7 +10,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa/graphdump"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
 )
 
 // supplyChainDemoProjectEdgeCount is the supported GCP relationship count

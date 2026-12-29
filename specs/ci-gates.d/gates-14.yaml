@@ -8,10 +8,10 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/internal/replay/parserfixture/**"
+      - "go/tools/internal/replay/parserfixture/**"
       - "specs/parser-backing-ledger.v1.yaml"
     local:
-      command: "cd go && go test ./internal/replay/parserfixture/... -count=1"
+      command: "cd go/tools && go test ./internal/replay/parserfixture/... -count=1"
       test_command: ""
     ci:
       workflow: test.yml

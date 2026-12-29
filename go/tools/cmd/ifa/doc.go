@@ -4,14 +4,14 @@
 // Command ifa is the CLI entry point for Eshu's Ifá conformance platform.
 //
 // `ifa -version` prints the command's version banner. `ifa coverage`
-// reconciles go/internal/ifa's derived expectations against
+// reconciles go/tools/internal/ifa's derived expectations against
 // specs/ifa-coverage-manifest.v1.yaml and writes the JSON coverage report;
 // `ifa expectations [-kind K]` prints the derived expectations themselves as
-// JSON. Both subcommands are thin flag/IO wrappers over go/internal/ifa;
+// JSON. Both subcommands are thin flag/IO wrappers over go/tools/internal/ifa;
 // conformance logic lives there, not here.
 //
 // `ifa drive -cassette <path> [-workers N] [-postgres-dsn]` drives
-// go/internal/replay/concurrentreplay.Driver over the cassette at -cassette,
+// go/tools/internal/replay/concurrent.Driver over the cassette at -cassette,
 // committing each collected generation through a Postgres IngestionStore.
 // -workers defaults to 1 for deterministic single-worker replay. Draining the
 // fact_work_items rows it enqueues to a terminal state requires cmd/projector
@@ -31,7 +31,7 @@
 // `ifa graph-dump [-out FILE] [-digest]` is the graph-truth half of Ifá's
 // determinism matrix. It opens a live Bolt connection to the configured graph
 // backend via graphdump_reader.go's boltGraphReader (a
-// go/internal/ifa/graphdump.Reader implementation), reads every node and
+// go/tools/internal/ifa/graphdump.Reader implementation), reads every node and
 // relationship, and writes graphdump.Canonicalize's stable canonical byte form
 // (or, with -digest, its sha256 hex digest) to -out or stdout. It is
 // read-only: it applies no schema DDL and performs no write.
@@ -73,7 +73,7 @@
 // `ifa impact-digest [-resweep] [-expect DIGEST | -expect-file FILE]` is the
 // Compose cell's truth read for the supply-chain impact family, which writes no
 // graph. It optionally runs one production winners resweep, prints the sha256
-// over the supports and winners tables (internal/ifa/impact/digest, the
+// over the supports and winners tables (internal/testutil/impactdigest, the
 // statement the in-process family shares), refuses an empty family, and fails
 // when a pinned digest differs.
 //
@@ -99,7 +99,7 @@
 // ownership. It does not define organization-, folder-, or custom-scope rules.
 //
 // `ifa synth-cassette -seed N [-projects K] [-resources R] -out FILE` wraps
-// go/internal/synth/gcp.GenerateMultiScope, generating a deterministic, seeded
+// go/tools/internal/synth/gcp.GenerateMultiScope, generating a deterministic, seeded
 // cassette with K independent GCP project scopes and writing its canonical
 // bytes to -out. It exists because a single-scope cassette gives
 // concurrentreplay.Driver exactly one work unit for ANY -workers count, making

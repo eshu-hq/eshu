@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 // TestCommittedRegistrySelectsIfaBlockingGate proves the blocking Ifa proof
@@ -22,7 +22,7 @@ func TestCommittedRegistrySelectsIfaBlockingGate(t *testing.T) {
 	bin := buildBinary(t)
 	root := repoRoot(t)
 	paths := writePathsFile(t, t.TempDir(), []string{
-		"go/internal/ifa/odu.go",
+		"go/tools/internal/ifa/odu.go",
 		"go/tools/cmd/ifa/main.go",
 	})
 	cmd := exec.Command(

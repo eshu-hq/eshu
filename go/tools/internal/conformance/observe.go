@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
+	"github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 // Starter fact kinds. A contributor's real collector emits its own fact kinds;

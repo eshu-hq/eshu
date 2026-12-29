@@ -36,37 +36,37 @@ workflows:
   - scripts/lib/ifa_fault_injection_repo_dependency_cells.sh
   - scripts/lib/test-ifa-fault-injection-repo-dependency-cases.sh
   - testdata/cassettes/repodependency/**
-  - go/internal/ifa/testdata/repodependency/**
-  - go/internal/ifa/*.go
-  - go/internal/ifa/familyodu/kubernetes_namespace_environment_family_odu.go
-  - go/internal/ifa/familyodu/iam_instance_profile_role_family_odu.go
-  - go/internal/ifa/familyodu/iam_can_assume_family_odu.go
-  - go/internal/ifa/familyodu/iam_can_perform_family_odu.go
-  - go/internal/ifa/familyodu/workload_cloud_relationship_family_odu.go
-  - go/internal/ifa/familyodu/iam_escalation_family_odu.go
-  - go/internal/ifa/familyodu/ec2_uses_profile_family_odu.go
-  - go/internal/ifa/familyodu/s3_logs_to_family_odu.go
-  - go/internal/ifa/familyodu/authenticates_vault_role_family_odu.go
-  - go/internal/ifa/familyodu/uses_vault_policy_family_odu.go
-  - go/internal/ifa/familyodu/built_from_family_odu.go
-  - go/internal/ifa/familyodu/cloud_resource_container_image_family_odu.go
-  - go/internal/ifa/familyodu/crossplane_satisfied_by_family_odu.go
-  - go/internal/ifa/familyodu/derived_from_family_odu.go
-  - go/internal/ifa/familyodu/code_interproc_evidence_family_odu.go
-  - go/internal/ifa/familyodu/code_taint_evidence_family_odu.go
-  - go/internal/ifa/familyodu/observability_coverage_family_odu.go
-  - go/internal/ifa/familyodu/incident_routing_evidence_family_odu.go
-  - go/internal/ifa/familyodu/kubernetes_correlation_family_odu.go
-  - go/internal/ifa/familyodu/cloud_resource_family_odu.go
-  - go/internal/ifa/familyodu/deployable_unit_family_odu.go
-  - go/internal/ifa/familyodu/documentation_family_odu.go
-  - go/internal/ifa/familyodu/symbol_runtime_family_odu.go
-  - go/internal/ifa/mutate.go
-  - go/internal/ifa/dead_letters.go
+  - go/tools/internal/ifa/testdata/repodependency/**
+  - go/tools/internal/ifa/*.go
+  - go/tools/internal/ifa/familyodu/kubernetes_namespace_environment_family_odu.go
+  - go/tools/internal/ifa/familyodu/iam_instance_profile_role_family_odu.go
+  - go/tools/internal/ifa/familyodu/iam_can_assume_family_odu.go
+  - go/tools/internal/ifa/familyodu/iam_can_perform_family_odu.go
+  - go/tools/internal/ifa/familyodu/workload_cloud_relationship_family_odu.go
+  - go/tools/internal/ifa/familyodu/iam_escalation_family_odu.go
+  - go/tools/internal/ifa/familyodu/ec2_uses_profile_family_odu.go
+  - go/tools/internal/ifa/familyodu/s3_logs_to_family_odu.go
+  - go/tools/internal/ifa/familyodu/authenticates_vault_role_family_odu.go
+  - go/tools/internal/ifa/familyodu/uses_vault_policy_family_odu.go
+  - go/tools/internal/ifa/familyodu/built_from_family_odu.go
+  - go/tools/internal/ifa/familyodu/cloud_resource_container_image_family_odu.go
+  - go/tools/internal/ifa/familyodu/crossplane_satisfied_by_family_odu.go
+  - go/tools/internal/ifa/familyodu/derived_from_family_odu.go
+  - go/tools/internal/ifa/familyodu/code_interproc_evidence_family_odu.go
+  - go/tools/internal/ifa/familyodu/code_taint_evidence_family_odu.go
+  - go/tools/internal/ifa/familyodu/observability_coverage_family_odu.go
+  - go/tools/internal/ifa/familyodu/incident_routing_evidence_family_odu.go
+  - go/tools/internal/ifa/familyodu/kubernetes_correlation_family_odu.go
+  - go/tools/internal/ifa/familyodu/cloud_resource_family_odu.go
+  - go/tools/internal/ifa/familyodu/deployable_unit_family_odu.go
+  - go/tools/internal/ifa/familyodu/documentation_family_odu.go
+  - go/tools/internal/ifa/familyodu/symbol_runtime_family_odu.go
+  - go/tools/internal/ifa/mutate.go
+  - go/tools/internal/ifa/dead_letters.go
   - scripts/lib/ifa_fault_injection_workload_dependency_cells.sh
   - scripts/lib/test-ifa-fault-injection-workload-dependency-cases.sh
   - testdata/cassettes/workloaddependency/**
-  - go/internal/ifa/testdata/workloaddependency/**
+  - go/tools/internal/ifa/testdata/workloaddependency/**
   - go/internal/reducer/**
   - go/internal/storage/cypher/edge/materialized/endpoints.go
   - go/internal/projector/canonical/import_extract.go
@@ -110,11 +110,11 @@ workflows:
   - go/tools/cmd/golden-corpus-gate/drains.go
   - go/tools/cmd/golden-corpus-gate/drains_readiness_classes.go
   - go/tools/cmd/golden-corpus-gate/shared.go
-  - go/internal/goldengate/snapshot.go
-  - go/internal/goldengate/evaluate_drains.go
-  - go/internal/goldengate/report.go
+  - go/tools/internal/goldengate/snapshot.go
+  - go/tools/internal/goldengate/evaluate_drains.go
+  - go/tools/internal/goldengate/report.go
   - go/internal/replay/cassette/**
-  - go/internal/replay/concurrentreplay/**
+  - go/tools/internal/replay/concurrent/**
   - go/internal/storage/postgres/ingestion.go
   - go/internal/storage/postgres/ingestion_queries.go
   - go/internal/storage/postgres/ingestion_catalog*.go
@@ -154,8 +154,8 @@ workflows:
   - go/internal/storage/postgres/reducer_queue_replay.go
   - go/internal/storage/postgres/reducer_queue_validation.go
   - go/internal/storage/postgres/reducer_queue_ack.go
-  - go/internal/ifa/graphdump/**
-  - go/internal/ifa/materializededges/**
+  - go/tools/internal/ifa/graphdump/**
+  - go/tools/internal/ifa/materializededges/**
   - go/cmd/bootstrap-data-plane/main.go
   - go/cmd/reducer/main.go
   - go/internal/app/reducer/graph/canonical_writers.go
@@ -211,7 +211,7 @@ workflows:
   - go/internal/storage/postgres/schema.go
   - go/internal/storage/postgres/schema_bootstrap_lock.go
   - go/internal/storage/postgres/shared_intents*.go
-  - go/internal/synth/gcp/**
+  - go/tools/internal/synth/gcp/**
   - go/tools/cmd/ifa/**
   - go/tools/go.mod
   - go/tools/go.sum
@@ -226,7 +226,7 @@ workflows:
   - scripts/lib/ifa_determinism_common.sh
   - scripts/lib/ifa_graph_backend.sh
   - go/internal/storage/cypher/fault/executor/*.go
-  - go/internal/replay/faultreplay/**
+  - go/tools/internal/replay/fault/**
   - go/internal/app/reducer/ifa/lease_expiry*.go
   - scripts/test-ifa-fault-lease-expiry-barrier.sh
   - go/internal/app/reducer/ifa/fault_wiring.go
@@ -241,25 +241,25 @@ workflows:
   - specs/ifa-materialized-edge-coverage-direct.v1.yaml
   - testdata/cassettes/sqlrelationships/**
   - testdata/cassettes/codecalls/**
-  - go/internal/ifa/testdata/sqlrelationships/**
-  - go/internal/ifa/testdata/codecalls/**
+  - go/tools/internal/ifa/testdata/sqlrelationships/**
+  - go/tools/internal/ifa/testdata/codecalls/**
   - testdata/cassettes/documentation/**
-  - go/internal/ifa/testdata/documentation/**
+  - go/tools/internal/ifa/testdata/documentation/**
   - go/internal/storage/cypher/edge/writer/*documentation*.go
   - go/internal/storage/cypher/*codeowners*.go
   - go/internal/storage/cypher/canonical/node/codeowners_edges.go
   - testdata/cassettes/codeowners/**
-  - go/internal/ifa/testdata/codeowners/**
+  - go/tools/internal/ifa/testdata/codeowners/**
   - scripts/lib/ifa_fault_injection_inheritance_cells.sh
   - scripts/lib/ifa_fault_injection_shell_exec_cells.sh
   - go/internal/storage/cypher/*submodule*.go
   - go/internal/storage/cypher/canonical/node/submodule_edges.go
   - testdata/cassettes/submodulepin/**
-  - go/internal/ifa/testdata/submodulepin/**
+  - go/tools/internal/ifa/testdata/submodulepin/**
   - go/internal/storage/cypher/canonical_deployable_unit_edges.go
   - go/internal/storage/cypher/edge/writer/rowmaps.go
   - testdata/cassettes/deployableunit/**
-  - go/internal/ifa/testdata/deployableunit/**
+  - go/tools/internal/ifa/testdata/deployableunit/**
   - go/cmd/bootstrap-index/**
   - go/tools/cmd/ifa/assert_edges.go
   - go/internal/replay/canonical.go
@@ -268,18 +268,18 @@ workflows:
   - go/internal/storage/cypher/canonical.go
   - go/internal/storage/cypher/backpressure_executor.go
   - testdata/cassettes/rationale/**
-  - go/internal/ifa/testdata/rationale/**
+  - go/tools/internal/ifa/testdata/rationale/**
   - go/internal/storage/cypher/canonical/inheritance/implements.go
   - go/internal/storage/cypher/canonical_inheritance_retract.go
   - go/internal/storage/cypher/edge/writer/inheritance_labels.go
   - go/internal/storage/cypher/edge/writer/shell_exec.go
   - testdata/cassettes/inheritance/**
   - testdata/cassettes/shellexec/**
-  - go/internal/ifa/testdata/inheritance/**
-  - go/internal/ifa/testdata/shellexec/**
-  - go/internal/ifa/kubernetes_namespace_environment_family_odu.go
-  - go/internal/ifa/iam_instance_profile_role_family_odu.go
-  - go/internal/ifa/direct_family_cassette.go
+  - go/tools/internal/ifa/testdata/inheritance/**
+  - go/tools/internal/ifa/testdata/shellexec/**
+  - go/tools/internal/ifa/kubernetes_namespace_environment_family_odu.go
+  - go/tools/internal/ifa/iam_instance_profile_role_family_odu.go
+  - go/tools/internal/ifa/direct_family_cassette.go
   - go/internal/reducer/correlation/kubernetes_namespace_materialization.go
   - go/internal/reducer/iaminstprofile/iam_instance_profile_role_materialization.go
   - go/internal/reducer/iaminstprofile/iam_instance_profile_role_edge_rows.go
@@ -326,26 +326,26 @@ workflows:
   - testdata/cassettes/incidentrouting/**
   - testdata/cassettes/kubernetescorrelation/**
   - testdata/cassettes/cloudresource/**
-  - go/internal/ifa/testdata/kubernetesnamespaceenvironment/**
-  - go/internal/ifa/testdata/iaminstanceprofilerole/**
-  - go/internal/ifa/testdata/iamcanassume/**
-  - go/internal/ifa/testdata/iamcanperform/**
-  - go/internal/ifa/testdata/workloadcloudrelationship/**
-  - go/internal/ifa/testdata/iamescalation/**
-  - go/internal/ifa/testdata/ec2usesprofile/**
-  - go/internal/ifa/testdata/s3logsto/**
-  - go/internal/ifa/testdata/authenticatesvaultrole/**
-  - go/internal/ifa/testdata/usesvaultpolicy/**
-  - go/internal/ifa/testdata/builtfrom/**
-  - go/internal/ifa/testdata/cloudresourcecontainerimage/**
-  - go/internal/ifa/testdata/crossplanesatisfiedby/**
-  - go/internal/ifa/testdata/derivedfrom/**
-  - go/internal/ifa/testdata/codeinterproc/**
-  - go/internal/ifa/testdata/codetaint/**
-  - go/internal/ifa/testdata/obscoverage/**
-  - go/internal/ifa/testdata/incidentroutingevidence/**
-  - go/internal/ifa/testdata/kubernetescorrelation/**
-  - go/internal/ifa/testdata/cloudresource/**
+  - go/tools/internal/ifa/testdata/kubernetesnamespaceenvironment/**
+  - go/tools/internal/ifa/testdata/iaminstanceprofilerole/**
+  - go/tools/internal/ifa/testdata/iamcanassume/**
+  - go/tools/internal/ifa/testdata/iamcanperform/**
+  - go/tools/internal/ifa/testdata/workloadcloudrelationship/**
+  - go/tools/internal/ifa/testdata/iamescalation/**
+  - go/tools/internal/ifa/testdata/ec2usesprofile/**
+  - go/tools/internal/ifa/testdata/s3logsto/**
+  - go/tools/internal/ifa/testdata/authenticatesvaultrole/**
+  - go/tools/internal/ifa/testdata/usesvaultpolicy/**
+  - go/tools/internal/ifa/testdata/builtfrom/**
+  - go/tools/internal/ifa/testdata/cloudresourcecontainerimage/**
+  - go/tools/internal/ifa/testdata/crossplanesatisfiedby/**
+  - go/tools/internal/ifa/testdata/derivedfrom/**
+  - go/tools/internal/ifa/testdata/codeinterproc/**
+  - go/tools/internal/ifa/testdata/codetaint/**
+  - go/tools/internal/ifa/testdata/obscoverage/**
+  - go/tools/internal/ifa/testdata/incidentroutingevidence/**
+  - go/tools/internal/ifa/testdata/kubernetescorrelation/**
+  - go/tools/internal/ifa/testdata/cloudresource/**
   - scripts/lib/ifa_direct_family_live.sh
   - scripts/lib/ifa_vault_family_live.sh
   - scripts/lib/ifa_direct_family_live_cloud_resource.sh
@@ -397,9 +397,9 @@ workflows:
   - scripts/lib/test-ifa-fault-injection-workload-cloud-relationship-cases.sh
   - scripts/lib/ifa_fault_injection_cloud_resource_cells.sh
   - testdata/cassettes/symbolruntime/**
-  - go/internal/ifa/testdata/handlesroute/**
-  - go/internal/ifa/testdata/runsin/**
-  - go/internal/ifa/testdata/invokescloudaction/**
+  - go/tools/internal/ifa/testdata/handlesroute/**
+  - go/tools/internal/ifa/testdata/runsin/**
+  - go/tools/internal/ifa/testdata/invokescloudaction/**
   - go/internal/storage/cypher/canonical/node/handles_route_edges.go
   - go/internal/storage/cypher/canonical_runs_in_edges.go
   - go/internal/storage/cypher/canonical_invokes_cloud_action_edges.go
@@ -408,28 +408,28 @@ workflows:
   - go/internal/storage/cypher/canonical/node/code_call_edges.go
   - go/internal/storage/cypher/canonical/inheritance/edges.go
   - .github/workflows/ifa-determinism-gate.yml
-  - go/internal/ifa/catalog_seed.go
-  - go/internal/ifa/code_call_family_catalog.go
-  - go/internal/ifa/deployable_unit_family_catalog.go
-  - go/internal/ifa/deployable_unit_family_odu.go
-  - go/internal/ifa/documentation_family_catalog.go
-  - go/internal/ifa/documentation_family_odu.go
+  - go/tools/internal/ifa/catalog_seed.go
+  - go/tools/internal/ifa/code_call_family_catalog.go
+  - go/tools/internal/ifa/deployable_unit_family_catalog.go
+  - go/tools/internal/ifa/deployable_unit_family_odu.go
+  - go/tools/internal/ifa/documentation_family_catalog.go
+  - go/tools/internal/ifa/documentation_family_odu.go
   - go/internal/reducer/code_call*.go
   - go/internal/reducer/deployable_unit*.go
   - go/internal/reducer/codedep/documentation_edge*.go
   - scripts/lib/ifa_rationale_live.sh
-  - go/internal/ifa/symbol_runtime_family_odu.go
+  - go/tools/internal/ifa/symbol_runtime_family_odu.go
   - go/internal/reducer/code/call/materialization/*.go
   - scripts/lib/ifa_symbol_runtime_live.sh
   - scripts/lib/ifa_fault_injection_symbol_runtime_cells.sh
-  - go/internal/ifa/sql_relationship_odu*.go
+  - go/tools/internal/ifa/sql_relationship_odu*.go
   - go/internal/reducer/sql_relationship_*.go
   - go/internal/reducer/sqlrelationship/sql_relationship_*.go
   - go/tools/cmd/ifa/mutate_cassette.go
   - go/tools/cmd/ifa/dead_letters.go
   - scripts/lib/ifa_determinism_common*.sh
-  - go/internal/ifa/familyodu/publishes_family_odu.go
-  - go/internal/ifa/testdata/publishes/**
+  - go/tools/internal/ifa/familyodu/publishes_family_odu.go
+  - go/tools/internal/ifa/testdata/publishes/**
   - scripts/lib/ifa_direct_family_live_publishes.sh
   - scripts/lib/ifa_fault_injection_publishes_cells.sh
   - scripts/lib/test-ifa-fault-injection-publishes-cases.sh
@@ -437,19 +437,19 @@ workflows:
   - scripts/lib/ifa_fault_injection_runtime_declaration_cells.sh
   - scripts/lib/ifa_fault_injection_advisory_group_cells.sh
   - scripts/lib/test-ifa-fault-injection-runtime-declaration-cases.sh
-  - go/internal/ifa/familyodu/runtime_declaration_family_odu.go
-  - go/internal/ifa/familyodu/advisory_group_family_odu.go
+  - go/tools/internal/ifa/familyodu/runtime_declaration_family_odu.go
+  - go/tools/internal/ifa/familyodu/advisory_group_family_odu.go
   - go/internal/storage/cypher/edge/writer/runtime_declaration.go
   - go/internal/storage/cypher/edge/writer/advisory_group.go
   - testdata/cassettes/publishes/**
   - testdata/cassettes/runtimedeclaration/**
   - testdata/cassettes/advisorygroup/**
-  - go/internal/ifa/testdata/runtimedeclaration/**
-  - go/internal/ifa/testdata/advisorygroup/**
-  - go/internal/ifa/familyodu/security_group_reachability_family_odu.go
-  - go/internal/ifa/familyodu/s3_external_principal_grant_family_odu.go
-  - go/internal/ifa/testdata/securitygroup/**
-  - go/internal/ifa/testdata/s3grant/**
+  - go/tools/internal/ifa/testdata/runtimedeclaration/**
+  - go/tools/internal/ifa/testdata/advisorygroup/**
+  - go/tools/internal/ifa/familyodu/security_group_reachability_family_odu.go
+  - go/tools/internal/ifa/familyodu/s3_external_principal_grant_family_odu.go
+  - go/tools/internal/ifa/testdata/securitygroup/**
+  - go/tools/internal/ifa/testdata/s3grant/**
   - scripts/lib/ifa_direct_family_live_security_group_reachability.sh
   - scripts/lib/ifa_direct_family_live_s3_external_principal_grant.sh
   - scripts/lib/ifa_fault_injection_security_group_sg_rule_cells.sh
@@ -461,21 +461,21 @@ workflows:
   - testdata/cassettes/securitygroup/**
   - testdata/cassettes/s3grant/**
   - specs/ci-pr-workflows.d/ifa-determinism-gate.yml
-  - go/internal/ifa/familyodu/grants_secret_read_family_odu.go
-  - go/internal/ifa/testdata/grantssecretread/**
+  - go/tools/internal/ifa/familyodu/grants_secret_read_family_odu.go
+  - go/tools/internal/ifa/testdata/grantssecretread/**
   - scripts/lib/ifa_fault_injection_grants_secret_read_cells.sh
   - scripts/lib/test-ifa-fault-injection-grants-secret-read-cases.sh
   - testdata/cassettes/grantssecretread/**
   - scripts/lib/ifa_fault_injection_semantic_entity_containment_cells.sh
   - scripts/lib/test-ifa-fault-injection-semantic-entity-containment-cases.sh
   - testdata/cassettes/semanticentitycontainment/**
-  - go/internal/ifa/familyodu/assumes_iam_role_family_odu.go
-  - go/internal/ifa/testdata/assumesiamrole/**
+  - go/tools/internal/ifa/familyodu/assumes_iam_role_family_odu.go
+  - go/tools/internal/ifa/testdata/assumesiamrole/**
   - scripts/lib/ifa_fault_injection_assumes_iam_role_cells.sh
   - scripts/lib/test-ifa-fault-injection-assumes-iam-role-cases.sh
   - testdata/cassettes/assumesiamrole/**
-  - go/internal/ifa/familyodu/uses_service_account_family_odu.go
-  - go/internal/ifa/testdata/usesserviceaccount/**
+  - go/tools/internal/ifa/familyodu/uses_service_account_family_odu.go
+  - go/tools/internal/ifa/testdata/usesserviceaccount/**
   - scripts/lib/ifa_fault_injection_uses_service_account_cells.sh
   - scripts/lib/test-ifa-fault-injection-uses-service-account-cases.sh
   - testdata/cassettes/usesserviceaccount/**

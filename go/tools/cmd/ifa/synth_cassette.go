@@ -11,7 +11,7 @@ import (
 	"io"
 	"os"
 
-	gcpsynth "github.com/eshu-hq/eshu/go/internal/synth/gcp"
+	gcpsynth "github.com/eshu-hq/eshu/go/tools/internal/synth/gcp"
 )
 
 // synthCassetteDefaultProjects and synthCassetteDefaultResources are
@@ -68,7 +68,7 @@ func parseSynthCassetteFlags(args []string, stderr io.Writer) (synthCassetteOpti
 
 // runSynthCassetteCommand implements `ifa synth-cassette`: the Ifá P3
 // determinism-matrix multi-scope fixture generator (issue #4396 slice 6b).
-// It calls the pure, credential-free go/internal/synth/gcp.GenerateMultiScope
+// It calls the pure, credential-free go/tools/internal/synth/gcp.GenerateMultiScope
 // with -seed/-projects/-resources and writes the resulting canonical cassette
 // bytes to -out — a NEW file this verb creates, never a committed testdata
 // path (no synth-cassette output is ever checked into the repo; every caller

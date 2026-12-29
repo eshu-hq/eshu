@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 var prePRWholeModuleGateIDs = [...]string{"go-fmt", "go-lint", "go-build", "go-vet"}

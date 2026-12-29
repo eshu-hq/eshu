@@ -57,7 +57,7 @@ IFA_FAMILY_PIN_ANCHOR="MERGE (parent)-[rel:PINS_SUBMODULE {path: row.submodule_p
 # shared_cell: 1. This family's cassette
 # (testdata/cassettes/submodulepin/ifa-submodule-pin-family.json) and
 # expected-edge set
-# (go/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json)
+# (go/tools/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json)
 # land in the SAME change as this pin (#6002), and
 # scripts/lib/ifa_submodule_pin_live.sh's drive/assert helpers are wired into
 # verify-ifa-determinism.sh's shared N={1,2,4} loop in that same change --

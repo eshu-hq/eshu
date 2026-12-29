@@ -47,12 +47,12 @@ ce98454f87	ban	nonstd !internal/contract/workload/id
 dbd30c8f74	not-a-ban	It keys on the constructor's first argument, not on the package the constructor is imported from — a package-keyed search misses the two materializers in `go/internal/reducer`, which is how they went
 d397262468	ban	nonstd !ext:gopkg.in/yaml.v3
 e8eb49a82b	not-a-ban	- **Producing rows without sorting** — callers depend on deterministic row order for diff stability.
-8ed77feda2	ban	internal/collector/... internal/parser/...
+8ed77feda2	ban	from:go/tools/internal/ifa internal/collector/... internal/parser/...
 8a09595e42	not-a-ban	`doc.go` - godoc contract and the no-parent-import boundary.
-9f30d1c02a	ban	@parent
-8d74e47eab	ban	tests ext:github.com/neo4j/neo4j-go-driver
+9f30d1c02a	ban	from:go/tools/internal/ifa/familyodu go/tools/internal/ifa
+8d74e47eab	ban	from:go/tools/internal/ifa/graphdump tests ext:github.com/neo4j/neo4j-go-driver
 ea7bbd1cfe	not-a-ban	Do not copy `DigestSQL` into a test or a script: import it, or call the `ifa impact-digest` verb.
-e0fff5575f	ban	from:internal/ifa self
+e0fff5575f	ban	from:go/tools/internal/ifa go/tools/internal/ifa/materializededges
 5d05e22b1a	not-a-ban	When the copy is genuinely safe, give it a doc comment naming the `ifa` source, why it could not be exported-and-imported instead (usually: the original is still needed unexported by other `ifa` files
 f719f947cd	not-a-ban	- The package boundary itself (moving a family guard back into `ifa`, or moving a `*_family_catalog.go`/`*_family_odu.go` fixture builder here) -- #6053's two proofs (the in-package-test import cycle,
 d7fa1b361d	not-a-ban	- **Import dependency tools** → keep `investigate_import_dependencies` as a thin dispatch path to `POST /api/v0/code/imports/investigate`.
@@ -261,8 +261,8 @@ e3dc193221	ban	internal/parser
 4658832ee7	ban	internal/parser
 77bf2dabe4	ban	nonstd !internal/parser/cfg
 a8230dfb2c	ban	internal/parser
-9d5aac1cbf	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
-e2fbaec4ca	ban	internal/reducer
+9d5aac1cbf	ban	from:go/tools/internal/payloadusage internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
+e2fbaec4ca	ban	from:go/tools/internal/payloadusage internal/reducer
 06aecc164b	ban	from:internal/projector/decode from:internal/projector/failure internal/projector internal/projector/canonical internal/projector/runtime internal/projector/stage ; from:internal/projector/canonical internal/projector internal/projector/runtime internal/projector/stage
 78a483b0e3	ban	from:internal/projector/decode internal/projector/... !internal/projector/decode
 ebfda9842e	not-a-ban	- **Package identity stays source-local** — `canonical/package_registry.go` projects committed package, package-version, and package-dependency facts into package identity rows and package-native depe

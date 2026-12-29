@@ -4,13 +4,21 @@
 package crossrepo
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"testing"
 
 	sourcetool "github.com/eshu-hq/eshu/go/internal/contract/source/tool"
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
+
+type snapshotRequiredCorrelation struct {
+	ID                        string              `json:"id"`
+	EvidenceKinds             []string            `json:"evidence_kinds,omitempty"`
+	RequiredEdgeProperties    []string            `json:"required_edge_properties,omitempty"`
+	AllowedEdgePropertyValues map[string][]string `json:"allowed_edge_property_values,omitempty"`
+}
 
 const sourceToolEdgeProperty = "source_tool"
 
@@ -27,8 +35,8 @@ const sourceToolEdgeProperty = "source_tool"
 // without running the resolver against a graph. That dynamic half stays the
 // golden-corpus gate's job (goldengate.EvaluateEdgeProperty over the real graph)
 // and Ifá's post-materialization phases; the Ifá contract layer deliberately
-// only asserts the evidence-kind half (see go/internal/ifa/evidence.go).
-func narrowedCorrelationSourceToolIssues(rcs []goldengate.RequiredCorrelation) []string {
+// only asserts the evidence-kind half (see go/tools/internal/ifa/evidence.go).
+func narrowedCorrelationSourceToolIssues(rcs []snapshotRequiredCorrelation) []string {
 	var issues []string
 	for _, rc := range rcs {
 		if len(rc.EvidenceKinds) == 0 {
@@ -76,13 +84,13 @@ func narrowedCorrelationSourceToolIssues(rcs []goldengate.RequiredCorrelation) [
 func TestNarrowedCorrelationSourceToolConsistencyTeeth(t *testing.T) {
 	t.Parallel()
 
-	inconsistent := goldengate.RequiredCorrelation{
+	inconsistent := snapshotRequiredCorrelation{
 		ID:                        "rc-teeth",
 		EvidenceKinds:             []string{"KUSTOMIZE_RESOURCE_REFERENCE"},
 		RequiredEdgeProperties:    []string{sourceToolEdgeProperty},
 		AllowedEdgePropertyValues: map[string][]string{sourceToolEdgeProperty: {"helm"}},
 	}
-	issues := narrowedCorrelationSourceToolIssues([]goldengate.RequiredCorrelation{inconsistent})
+	issues := narrowedCorrelationSourceToolIssues([]snapshotRequiredCorrelation{inconsistent})
 	if len(issues) == 0 {
 		t.Fatal("narrowedCorrelationSourceToolIssues found no issue for an rc whose evidence kind derives a source_tool outside its allowed set")
 	}
@@ -99,9 +107,17 @@ func TestNarrowedCorrelationSourceToolConsistencyTeeth(t *testing.T) {
 func TestSnapshotNarrowedCorrelationSourceToolConsistency(t *testing.T) {
 	t.Parallel()
 
-	snap, err := goldengate.LoadSnapshot(snapshotPath(t))
+	raw, err := os.ReadFile(snapshotPath(t))
 	if err != nil {
-		t.Fatalf("LoadSnapshot: %v", err)
+		t.Fatalf("read snapshot: %v", err)
+	}
+	var snap struct {
+		Graph struct {
+			RequiredCorrelations []snapshotRequiredCorrelation `json:"required_correlations"`
+		} `json:"graph"`
+	}
+	if err := json.Unmarshal(raw, &snap); err != nil {
+		t.Fatalf("decode snapshot: %v", err)
 	}
 	if issues := narrowedCorrelationSourceToolIssues(snap.Graph.RequiredCorrelations); len(issues) != 0 {
 		t.Fatalf("snapshot narrowed-correlation source_tool inconsistencies (%d):\n%s", len(issues), joinLines(issues))

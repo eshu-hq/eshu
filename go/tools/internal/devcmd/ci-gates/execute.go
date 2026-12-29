@@ -11,7 +11,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 type localGateCommand struct {
@@ -106,7 +106,7 @@ func executeGatesWithOptions(
 				report.addSkipped(selection.Gate, "test_command", "no self_test_trigger matched changed paths")
 				continue
 			}
-			// Load (go/internal/cigates/registry.go) now rejects this shape
+			// Load (go/tools/internal/cigates/registry.go) now rejects this shape
 			// at registry-load time -- a local block with neither command
 			// nor test_command. This guards the other entry point: a Gate
 			// constructed directly (a future caller, a test double) skips

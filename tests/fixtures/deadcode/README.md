@@ -63,7 +63,7 @@ per-case corpus files.
 
 The matrix fixture stays at its hyphenated path for now: the retired
 in-tree matrix test that read it is pinned by historical entries in
-`go/internal/cigates/lockstep_paths_test.go`
+`go/tools/internal/cigates/lockstep_paths_test.go`
 (`node_typescript_matrix_test.go|expected.json` / `|path` ->
 `tests/fixtures/dead-code tree (code)`), the live matrix assertions run in
 `eshu-api`, and an embedded copy of the fixture ships in

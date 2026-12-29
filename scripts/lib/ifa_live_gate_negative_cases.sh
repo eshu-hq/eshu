@@ -53,9 +53,9 @@
 #                                          generate does carry gcp_* facts.
 #   go/internal/{contentpolicy,apicontract,telemetry}/...
 #                                          'go/**' or 'go/internal/**'
-#   go/internal/ifa/{saturation,throughput}/...
-#                                          'go/internal/ifa/**' where the
-#                                          package root 'go/internal/ifa/*.go'
+#   go/tools/internal/ifa/{saturation,throughput}/...
+#                                          'go/tools/internal/ifa/**' where the
+#                                          package root 'go/tools/internal/ifa/*.go'
 #                                          is what was meant. Those two are
 #                                          sibling PACKAGES that neither
 #                                          go/tools/cmd/ifa nor the ifa root package
@@ -100,8 +100,8 @@ ifa_live_gate_negative_seams=(
 	'go/internal/apicontract/openapispec/spec.go'
 	'go/internal/telemetry/instruments.go'
 	'go/internal/apicontract/toolcatalog/catalog.go'
-	'go/internal/ifa/saturation/saturation.go'
-	'go/internal/ifa/throughput/throughput.go'
+	'go/tools/internal/ifa/saturation/saturation.go'
+	'go/tools/internal/ifa/throughput/throughput.go'
 	'scripts/lib/live-gate-lock.sh'
 	'scripts/lib/test-verify-ci-gates-registry-ifa-filter-cases.sh'
 	'scripts/lib/test-precommit-go-filecap-cases.sh'

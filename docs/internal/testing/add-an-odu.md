@@ -22,7 +22,7 @@ Choose one of two shapes. Both are cassette-backed in the sense described in
 - Drop a **v1 cassette** under `testdata/cassettes/`. The format is
   fail-closed: a non-v1 cassette is rejected at load time.
 - Add a **`LoadFacts`/synth descriptor** that produces the Odù's facts in Go
-  code. `demoOrgRoundtripOdu` (`go/internal/ifa/roundtrip.go`) and the
+  code. `demoOrgRoundtripOdu` (`go/tools/internal/ifa/roundtrip.go`) and the
   `synth/gcp` generator are the two existing patterns to copy.
 
 To generate a synthetic multi-scope cassette instead of hand-authoring one:
@@ -49,14 +49,14 @@ no value-content masking to fall back on.
 ## 3. Register the Odù
 
 Add a `CatalogOdu{Odu: Odu{Name: "odu:<name>", Facts: ...}}` entry to
-`catalogSeed` in `go/internal/ifa/catalog_seed.go`. Prefer building facts from
+`catalogSeed` in `go/tools/internal/ifa/catalog_seed.go`. Prefer building facts from
 `fixturepack.ValidPayload` examples (see `awsPackOdu`) so the Odù stays in
 lockstep with the payload schemas instead of drifting from them.
 
 If the Odù should stand for a satellite collector's real output, do not compile
 a copy of it. Have the satellite record its own run into a v1 cassette, commit
 that cassette, and add a `cassetteOduSpec` to `cassetteBackedSpecs` in
-`go/internal/ifa/cassette_catalog.go`. The spec names the cassette and the
+`go/tools/internal/ifa/cassette_catalog.go`. The spec names the cassette and the
 recorded scopes to select, and plants any facts another collector would supply.
 Those Odùs resolve through `CatalogByNameAt(repoRoot)`; `ifa coverage` already
 uses it. Resolution fails when the cassette is missing or a selected scope is

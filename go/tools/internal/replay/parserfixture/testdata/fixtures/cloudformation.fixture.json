@@ -1,0 +1,318 @@
+{
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "cloudformation:intrinsic-functions.yaml",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "yaml",
+          "parsed_file_data": {
+            "argocd_applications": [],
+            "argocd_applicationsets": [],
+            "atlantis_projects": [],
+            "atlantis_workflows": [],
+            "classes": [],
+            "cloudformation_conditions": [
+              {
+                "end_line": 5,
+                "evaluated": true,
+                "evaluated_value": false,
+                "expression": "map[Fn::Equals:[map[Ref:Environment] production]]",
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 5,
+                "name": "IsProduction",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/intrinsic-functions.yaml"
+              },
+              {
+                "end_line": 8,
+                "evaluated": true,
+                "evaluated_value": false,
+                "expression": "map[Fn::And:[map[Condition:IsProduction] map[Fn::Equals:[map[Ref:EnableAlarms] true]]]]",
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 6,
+                "name": "EnableMonitoring",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/intrinsic-functions.yaml"
+              }
+            ],
+            "cloudformation_cross_stack_exports": [],
+            "cloudformation_cross_stack_imports": [],
+            "cloudformation_outputs": [
+              {
+                "end_line": 46,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 45,
+                "name": "BucketName",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/intrinsic-functions.yaml",
+                "value": "map[Fn::If:[IsProduction map[Ref:Bucket] dev-bucket]]"
+              },
+              {
+                "end_line": 48,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 47,
+                "name": "AccountId",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/intrinsic-functions.yaml",
+                "value": "map[Ref:AWS::AccountId]"
+              },
+              {
+                "end_line": 50,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 49,
+                "name": "StackRegion",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/intrinsic-functions.yaml",
+                "value": "map[Ref:AWS::Region]"
+              }
+            ],
+            "cloudformation_parameters": [
+              {
+                "default": "development",
+                "end_line": 13,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 11,
+                "name": "Environment",
+                "param_type": "String",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/intrinsic-functions.yaml"
+              },
+              {
+                "default": "false",
+                "end_line": 16,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 14,
+                "name": "EnableAlarms",
+                "param_type": "String",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/intrinsic-functions.yaml"
+              }
+            ],
+            "cloudformation_position_fallbacks": [],
+            "cloudformation_resources": [
+              {
+                "end_line": 29,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 19,
+                "name": "Bucket",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/intrinsic-functions.yaml",
+                "resource_type": "AWS::S3::Bucket"
+              },
+              {
+                "condition": "EnableMonitoring",
+                "condition_evaluated": true,
+                "condition_value": false,
+                "end_line": 42,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 31,
+                "name": "Alarm",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/intrinsic-functions.yaml",
+                "resource_type": "AWS::CloudWatch::Alarm"
+              }
+            ],
+            "crossplane_claims": [],
+            "crossplane_compositions": [],
+            "crossplane_xrds": [],
+            "flux_buckets": [],
+            "flux_git_repositories": [],
+            "flux_helm_releases": [],
+            "flux_helm_repositories": [],
+            "flux_kustomizations": [],
+            "flux_oci_repositories": [],
+            "function_calls": [],
+            "functions": [],
+            "gitlab_jobs": [],
+            "gitlab_pipelines": [],
+            "helm_charts": [],
+            "helm_template_value_usages": [],
+            "helm_value_definitions": [],
+            "helm_values": [],
+            "iac_relevant": false,
+            "image_overrides": [],
+            "imports": [],
+            "is_dependency": false,
+            "k8s_resources": [],
+            "kustomize_overlays": [],
+            "lang": "yaml",
+            "observability_applied_resources": [],
+            "observability_applied_sync_states": [],
+            "observability_coverage_warnings": [],
+            "observability_declared_alert_rules": [],
+            "observability_declared_dashboards": [],
+            "observability_declared_datasources": [],
+            "observability_declared_folders": [],
+            "observability_declared_log_routes": [],
+            "observability_declared_metric_routes": [],
+            "observability_declared_metric_rules": [],
+            "observability_declared_scrape_configs": [],
+            "observability_declared_trace_routes": [],
+            "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/intrinsic-functions.yaml",
+            "repo_path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation",
+            "variables": []
+          },
+          "relative_path": "intrinsic-functions.yaml",
+          "repo_id": "cloudformation"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/intrinsic-functions.yaml",
+        "stable_fact_key": "file:cloudformation:intrinsic-functions.yaml"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "cloudformation:simple-stack.yaml",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "yaml",
+          "parsed_file_data": {
+            "argocd_applications": [],
+            "argocd_applicationsets": [],
+            "atlantis_projects": [],
+            "atlantis_workflows": [],
+            "classes": [],
+            "cloudformation_conditions": [],
+            "cloudformation_cross_stack_exports": [
+              {
+                "end_line": 50,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 46,
+                "name": "map[Fn::Sub:${AWS::StackName}-RoleArn]",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/simple-stack.yaml"
+              }
+            ],
+            "cloudformation_cross_stack_imports": [],
+            "cloudformation_outputs": [
+              {
+                "description": "ARN of the S3 bucket",
+                "end_line": 44,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 42,
+                "name": "BucketArn",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/simple-stack.yaml",
+                "value": "map[Fn::GetAtt:DataBucket.Arn]"
+              },
+              {
+                "description": "ARN of the IAM role",
+                "end_line": 50,
+                "export_name": "map[Fn::Sub:${AWS::StackName}-RoleArn]",
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 46,
+                "name": "RoleArn",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/simple-stack.yaml",
+                "value": "map[Fn::GetAtt:AppRole.Arn]"
+              }
+            ],
+            "cloudformation_parameters": [
+              {
+                "allowed_values": "development,production,staging",
+                "default": "development",
+                "description": "Deployment environment",
+                "end_line": 12,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 5,
+                "name": "Environment",
+                "param_type": "String",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/simple-stack.yaml"
+              },
+              {
+                "description": "Name of the S3 bucket",
+                "end_line": 16,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 14,
+                "name": "BucketName",
+                "param_type": "String",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/simple-stack.yaml"
+              }
+            ],
+            "cloudformation_position_fallbacks": [],
+            "cloudformation_resources": [
+              {
+                "end_line": 27,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 19,
+                "name": "DataBucket",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/simple-stack.yaml",
+                "resource_type": "AWS::S3::Bucket"
+              },
+              {
+                "end_line": 39,
+                "file_format": "yaml",
+                "lang": "yaml",
+                "line_number": 29,
+                "name": "AppRole",
+                "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/simple-stack.yaml",
+                "resource_type": "AWS::IAM::Role"
+              }
+            ],
+            "crossplane_claims": [],
+            "crossplane_compositions": [],
+            "crossplane_xrds": [],
+            "flux_buckets": [],
+            "flux_git_repositories": [],
+            "flux_helm_releases": [],
+            "flux_helm_repositories": [],
+            "flux_kustomizations": [],
+            "flux_oci_repositories": [],
+            "function_calls": [],
+            "functions": [],
+            "gitlab_jobs": [],
+            "gitlab_pipelines": [],
+            "helm_charts": [],
+            "helm_template_value_usages": [],
+            "helm_value_definitions": [],
+            "helm_values": [],
+            "iac_relevant": false,
+            "image_overrides": [],
+            "imports": [],
+            "is_dependency": false,
+            "k8s_resources": [],
+            "kustomize_overlays": [],
+            "lang": "yaml",
+            "observability_applied_resources": [],
+            "observability_applied_sync_states": [],
+            "observability_coverage_warnings": [],
+            "observability_declared_alert_rules": [],
+            "observability_declared_dashboards": [],
+            "observability_declared_datasources": [],
+            "observability_declared_folders": [],
+            "observability_declared_log_routes": [],
+            "observability_declared_metric_routes": [],
+            "observability_declared_metric_rules": [],
+            "observability_declared_scrape_configs": [],
+            "observability_declared_trace_routes": [],
+            "path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/simple-stack.yaml",
+            "repo_path": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation",
+            "variables": []
+          },
+          "relative_path": "simple-stack.yaml",
+          "repo_id": "cloudformation"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/go/tools/internal/replay/parserfixture/testdata/trees/cloudformation/simple-stack.yaml",
+        "stable_fact_key": "file:cloudformation:simple-stack.yaml"
+      }
+    ],
+    "generation_id": "canonical-generation-85ab4f2d59fff9f4",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "cloudformation",
+    "scope_id": "parser_fixture:cloudformation",
+    "scope_kind": "repository",
+    "source_system": "git"
+  }
+}

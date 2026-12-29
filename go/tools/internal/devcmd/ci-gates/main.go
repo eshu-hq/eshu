@@ -26,7 +26,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 	"github.com/eshu-hq/eshu/go/tools/internal/devcmd/ci-gates/parserkit"
 	"github.com/eshu-hq/eshu/go/tools/internal/devcmd/ci-gates/preenqueue"
 	"github.com/eshu-hq/eshu/go/tools/internal/devcmd/ci-gates/telemetrycov"

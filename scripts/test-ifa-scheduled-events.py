@@ -68,7 +68,7 @@ class ScheduledProofTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             MODULE.verify_inventory(ROOT, inventory, workflow_text=workflow.replace("  workflow_call:\n", "  merge_group:\n  workflow_call:\n"))
         changed = {path: dict(row) for path, row in inventory.items()}
-        path = "go/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go"
+        path = "go/tools/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go"
         changed[path]["tests"] = ["TestMissing"]
         with self.assertRaises(ValueError):
             MODULE.verify_inventory(ROOT, changed)
@@ -82,7 +82,7 @@ class ScheduledProofTest(unittest.TestCase):
         for old, new in (
             ("  synchronize: true", "  synchronize: false"),
             ("  - scripts/lib/ifa_scheduled_events.py", "  - go/**"),
-            ("  - go/internal/replay/offlinetier/postgres_test.go\n", ""),
+            ("  - go/tools/internal/replay/offlinetier/postgres_test.go\n", ""),
             ("  workflow_call:\n", "  push:\n  workflow_call:\n"),
             ("    runs-on: ubuntu-24.04", "    if: false\n    runs-on: ubuntu-24.04"),
             ("      - name: Run tagged Ifá proofs", "      # - name: Run tagged Ifá proofs"),

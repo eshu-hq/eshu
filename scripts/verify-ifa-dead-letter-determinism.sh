@@ -7,7 +7,7 @@
 # per-fact metric-only quarantine with no durable row.
 #
 # This is the empirical half of the prove-the-theory-first gate: the theory
-# (go/internal/ifa/mutate.go's MutationKind doc comment) is that only a
+# (go/tools/internal/ifa/mutate.go's MutationKind doc comment) is that only a
 # schema-version-major corruption reaches a durable dead-letter row, while a
 # missing-required-field corruption is quarantined per fact and never
 # dead-letters. -mutation selects which corruption this run injects so both
@@ -271,7 +271,7 @@ log "durable dead-letter evidence"
 # Count EVERY dead_letter row, not one filtered to a specific failure_class:
 # which failure_class label lands depends on which gate rejects the malformed
 # fact (the projector's own admission-time schema-version gate versus the
-# reducer's typed-decode seam — see go/internal/ifa/mutate.go's MutationKind
+# reducer's typed-decode seam — see go/tools/internal/ifa/mutate.go's MutationKind
 # doc comment), so a query pre-filtered to "input_invalid" can read 0 even when
 # a real dead-letter row exists under a different label (empirically observed:
 # "projection_bug" for a schema-major mutation on gcp_cloud_resource).

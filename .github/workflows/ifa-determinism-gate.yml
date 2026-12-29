@@ -23,19 +23,19 @@ on:
       - 'go/internal/app/reducer/**'
       - 'go/internal/collector/**'
       - 'go/internal/content/**'
-      - 'go/internal/goldengate/**'
+      - 'go/tools/internal/goldengate/**'
       - 'go/internal/graph/**'
       - 'go/internal/graph/pressure/**'
       - 'go/internal/graph/owner/**'
       - 'go/internal/graph/compat/**'
-      - 'go/internal/ifa/**'
+      - 'go/tools/internal/ifa/**'
       - 'go/internal/projector/**'
       - 'go/internal/reducer/**'
       - 'go/internal/relationships/**'
       - 'go/internal/replay/**'
       - 'go/internal/runtime/**'
       - 'go/internal/storage/**'
-      - 'go/internal/synth/**'
+      - 'go/tools/internal/synth/**'
       - 'go/tools/cmd/**'
       - 'go/tools/go.mod'
       - 'go/tools/go.sum'
@@ -274,8 +274,9 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
       - name: Run tagged fault-classification unit tests
         if: steps.shard_scope.outputs.run_shard == 'true'
-        working-directory: go
-        run: go test -tags ifafaultinjection ./internal/storage/cypher ./internal/storage/cypher/fault/executor ./internal/replay/faultreplay ./cmd/reducer ./internal/app/reducer/... -count=1
+        run: |
+          (cd go && go test -tags ifafaultinjection ./internal/storage/cypher ./internal/storage/cypher/fault/executor ./cmd/reducer ./internal/app/reducer/... -count=1)
+          (cd go/tools && go test -tags ifafaultinjection ./internal/replay/fault -count=1)
       - name: Run Ifa fault-injection matrix shard (fresh stack per cell)
         id: fault_matrix
         if: steps.shard_scope.outputs.run_shard == 'true'

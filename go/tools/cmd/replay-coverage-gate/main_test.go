@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
+	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
 )
 
 // testEnv writes a minimal specs dir, snapshot, and manifest so run() exercises

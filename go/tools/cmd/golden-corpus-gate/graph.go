@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"slices"
 
-	gg "github.com/eshu-hq/eshu/go/internal/goldengate"
+	gg "github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 // identRE constrains graph labels and relationship types to a safe identifier

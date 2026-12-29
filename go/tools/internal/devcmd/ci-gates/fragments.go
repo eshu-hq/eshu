@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 // runFragments prints the production loader's validated references in order.

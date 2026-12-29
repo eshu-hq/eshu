@@ -15,5 +15,5 @@ fi
 
 go_dir="${ESHU_PAYLOAD_USAGE_MANIFEST_GO_DIR:-${repo_root}/go}"
 
-cd "$go_dir"
-go test ./internal/reducer -run TestPayloadUsageManifest -count=1 "$@"
+cd "$go_dir/tools"
+go test ./cmd/payload-usage-manifest -run TestPayloadUsageManifest -count=1 "$@"

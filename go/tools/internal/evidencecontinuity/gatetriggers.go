@@ -13,7 +13,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 // evidenceContinuityGateID is this validator's own entry in
@@ -127,7 +127,7 @@ const validatorPackageDir = "go/tools/internal/evidencecontinuity"
 // it is built from. validateGateTriggerCoverage calls cigates.Load,
 // cigates.MatchGlob, and cigates.DornyFiltersFile, so a semantic change to
 // MatchGlob or DornyFiltersFile changes what gate_trigger_gap reports -- yet before
-// #6131's follow-up neither trigger set named go/internal/cigates, so a
+// #6131's follow-up neither trigger set named go/tools/internal/cigates, so a
 // cigates-only edit never selected this gate. The validator's own package is
 // listed for the same reason one layer in: no `go test` proof ref names it, so
 // the package half of this check never demands it either, and dropping it from
@@ -144,7 +144,7 @@ var validatorCodeDeps = []string{
 	validatorPackageDir,
 	// contract_test.go resolves the checkout root through reporoot (#13507).
 	"go/tools/internal/reporoot",
-	"go/internal/cigates",
+	"go/tools/internal/cigates",
 	// cigates derives the generated collector output set (#10139) from the
 	// entrypoints manifest and generator.
 	"go/internal/collector/entrypoints",
@@ -237,7 +237,7 @@ func validateGateTriggerCoverage(repoRoot string, contract Contract) ([]Finding,
 }
 
 // proofRefPackageDirs returns the sorted, deduplicated repo-relative
-// directories (slash-separated, e.g. "go/internal/cigates") of every Go package
+// directories (slash-separated, e.g. "go/tools/internal/cigates") of every Go package
 // named by a parseable `go test` proof ref in the contract.
 func proofRefPackageDirs(contract Contract) []string {
 	seen := map[string]struct{}{}
@@ -282,7 +282,7 @@ func packageTestProbes(dir string) []string {
 // count as covering a Go package's compiled source: files ending in .go
 // directly in the package directory, which is exactly what the compiler builds
 // for that package. Two differently named probes reject a filename-narrowed
-// glob for the same reason packageTestProbes does — "go/internal/cigates/g*.go"
+// glob for the same reason packageTestProbes does — "go/tools/internal/cigates/g*.go"
 // matches the file MatchGlob lives in today and would read as coverage while
 // leaving every sibling outside the gate's reach. A `dir/*.go` glob spans the
 // package's test files too, so no separate _test.go probe is needed here.
