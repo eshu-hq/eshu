@@ -107,7 +107,6 @@ jobs:
           python3 scripts/ci/test_pr_plan_filter.py
           bash scripts/dev/test-prove.sh
           bash scripts/test-ci-image-compose.sh
-          bash scripts/test-docker-entrypoint.sh
           bash scripts/test-go-test-run-guard.sh
           bash scripts/test-install-local-binaries.sh
           bash scripts/test-verify-tagged-builds.sh

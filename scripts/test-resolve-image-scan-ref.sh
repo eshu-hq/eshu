@@ -66,7 +66,7 @@ fresh_case() {
 run_resolver() {
 	# run_resolver <branch> <sha>: runs the script, captures rc + output.
 	# RESOLVE_REPO / RESOLVE_TAG_STYLE override the image repository and
-	# tag style (the mock-image legs, #12080); defaults keep the root image.
+	# tag style (sha-only image legs, #12080); defaults keep the root image.
 	set +e
 	RESOLVE_OUTPUT="$(
 		TRIGGER_HEAD_BRANCH="$1" TRIGGER_HEAD_SHA="$2" \
@@ -201,29 +201,28 @@ for media in \
 	check "single-arch ${media} reached 200 with bearer" "$(req_has "manifest tag=sha-${SHA} bearer=yes -> 200" && echo 0 || echo 1)"
 done
 
-# 13. Mock images (#12080): docker-publish.yml pushes them only as
-# sha-<full SHA> (no version tags), so with TAG_STYLE=sha a tag-release
-# trigger must still resolve the sha ref of the mock repository, never a
-# version ref that does not exist.
+# 13. TAG_STYLE=sha (#12080): images pushed only as sha-<full SHA> (no version
+# tags) must still resolve the sha ref of the target repository on a tag-release
+# trigger, never a version ref that does not exist.
 fresh_case
-export STUB_REPO="eshu-hq/eshu-mock-oidc-idp"
-RESOLVE_REPO="eshu-hq/eshu-mock-oidc-idp" RESOLVE_TAG_STYLE="sha"
+export STUB_REPO="eshu-hq/eshu-sha-only-image"
+RESOLVE_REPO="eshu-hq/eshu-sha-only-image" RESOLVE_TAG_STYLE="sha"
 printf 'x' >"${STUB_DIR}/tags/sha-${SHA}"
 run_resolver "v1.2.3" "${SHA}"
-check "mock tag release exits 0 (rc=${RESOLVE_RC})" "$([ "${RESOLVE_RC}" == "0" ] && echo 0 || echo 1)"
-check "mock tag release resolves the sha ref" "$(out_has "ref=ghcr.io/eshu-hq/eshu-mock-oidc-idp:sha-${SHA}" && echo 0 || echo 1)"
-check "mock tag release does not resolve a version ref" "$(out_has 'eshu-mock-oidc-idp:1.2.3' && echo 1 || echo 0)"
-check "mock tag release does not skip" "$(out_has 'skip=false' && echo 0 || echo 1)"
+check "sha-only tag release exits 0 (rc=${RESOLVE_RC})" "$([ "${RESOLVE_RC}" == "0" ] && echo 0 || echo 1)"
+check "sha-only tag release resolves the sha ref" "$(out_has "ref=ghcr.io/eshu-hq/eshu-sha-only-image:sha-${SHA}" && echo 0 || echo 1)"
+check "sha-only tag release does not resolve a version ref" "$(out_has 'eshu-sha-only-image:1.2.3' && echo 1 || echo 0)"
+check "sha-only tag release does not skip" "$(out_has 'skip=false' && echo 0 || echo 1)"
 
-# 14. A mock image the triggering run did not push (the mocks lane did not
-# apply) skips green on a 404, like the chart-only root case.
+# 14. A sha-only image the triggering run did not push skips green on a 404,
+# like the chart-only root case.
 fresh_case
-export STUB_REPO="eshu-hq/eshu-mock-github"
-RESOLVE_REPO="eshu-hq/eshu-mock-github" RESOLVE_TAG_STYLE="sha"
+export STUB_REPO="eshu-hq/eshu-sha-only-unpushed"
+RESOLVE_REPO="eshu-hq/eshu-sha-only-unpushed" RESOLVE_TAG_STYLE="sha"
 run_resolver "main" "${SHA}"
-check "unpushed mock exits 0 (rc=${RESOLVE_RC})" "$([ "${RESOLVE_RC}" == "0" ] && echo 0 || echo 1)"
-check "unpushed mock skips" "$(out_has 'skip=true' && echo 0 || echo 1)"
-check "unpushed mock still records the ref" "$(out_has "ref=ghcr.io/eshu-hq/eshu-mock-github:sha-${SHA}" && echo 0 || echo 1)"
+check "unpushed sha-only image exits 0 (rc=${RESOLVE_RC})" "$([ "${RESOLVE_RC}" == "0" ] && echo 0 || echo 1)"
+check "unpushed sha-only image skips" "$(out_has 'skip=true' && echo 0 || echo 1)"
+check "unpushed sha-only image still records the ref" "$(out_has "ref=ghcr.io/eshu-hq/eshu-sha-only-unpushed:sha-${SHA}" && echo 0 || echo 1)"
 unset RESOLVE_REPO RESOLVE_TAG_STYLE
 
 # 15. An unknown TAG_STYLE (e.g. a "sah" typo) fails closed instead of

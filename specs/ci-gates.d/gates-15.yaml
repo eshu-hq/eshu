@@ -37,7 +37,7 @@ gates:
     name: Alpine apk floors match the repository
     category: exactness
     layer: contract
-    purpose: "Fails when an audited apk floor (root or named mock stage) is below the lowest served across built arches; splits print SPLIT but stay green."
+    purpose: "Fails when an audited apk floor in the root runtime stage is below the lowest served across built arches; splits print SPLIT but stay green."
     tier: pre-pr
     blocking: true
     # Path-triggered only: the Dockerfile, the publish workflows, and the
@@ -57,10 +57,9 @@ gates:
       - "scripts/test-verify-apk-floors.sh"
       - "scripts/fixtures/apk-floors/**"
     local:
-      # Same stage sets CI audits in docker-publish-pr.yml verify-apk-floors:
-      # the root final stage (bare invocation) plus the three mock stage
-      # sets. Keep in sync with that job.
-      command: "bash scripts/verify-apk-floors.sh && bash scripts/verify-apk-floors.sh --stage mock-oidc-idp && bash scripts/verify-apk-floors.sh --stage mock-github && bash scripts/verify-apk-floors.sh --stage mock-saml-idp"
+      # Same stage CI audits in docker-publish-pr.yml verify-apk-floors:
+      # the root final stage (bare invocation). Keep in sync with that job.
+      command: "bash scripts/verify-apk-floors.sh"
       test_command: "bash scripts/test-verify-apk-floors.sh"
     ci:
       workflow: docker-publish-pr.yml
@@ -120,26 +119,6 @@ gates:
     ci:
       workflow: docker-publish.yml
       job: "build-and-push-image"
-    requirements:
-      - credentials
-      - release_token
-    ci_only_reason: "post-merge publication requires registry push credentials and cannot block its own merge"
-
-  - id: mock-image-publish
-    name: Mock image publication
-    category: release
-    layer: secondary
-    purpose: "Publishes the three E2E-only mock images after merge; the publish steps never block a pull request."
-    tier: manual
-    blocking: false
-    triggers:
-      - "Dockerfile"
-      - "go/cmd/mock-oidc-idp/**"
-      - "go/cmd/mock-github/**"
-      - "go/cmd/mock-saml-idp/**"
-    ci:
-      workflow: docker-publish.yml
-      job: "build-and-push-mock-images"
     requirements:
       - credentials
       - release_token
@@ -442,7 +421,6 @@ gates:
       - "scripts/lib/ci-image-compose.sh"
       - "scripts/lib/test_ci_image_compose.py"
       - "scripts/lib/test-ci-image-compose-golden-order.sh"
-      - "scripts/test-docker-entrypoint.sh"
       - "scripts/test-go-test-run-guard.sh"
       - "scripts/test-install-local-binaries.sh"
       - "scripts/test-verify-tagged-builds.sh"
@@ -470,7 +448,6 @@ gates:
       - "scripts/ci/compose.sh"
       - "scripts/lib/ci_image_compose.py"
       - "scripts/lib/ci_image_compose_signature.py"
-      - "scripts/docker-entrypoint.sh"
       - "scripts/go-test-run-guard.sh"
       - "scripts/lib/go-test-run-guard.sh"
       - "scripts/install-local-binaries.sh"
@@ -680,7 +657,6 @@ gates:
       - "scripts/lib/ci-image-compose.sh"
       - "scripts/lib/test_ci_image_compose.py"
       - "scripts/lib/test-ci-image-compose-golden-order.sh"
-      - "scripts/test-docker-entrypoint.sh"
       - "scripts/test-go-test-run-guard.sh"
       - "scripts/test-install-local-binaries.sh"
       - "scripts/test-verify-tagged-builds.sh"
@@ -707,7 +683,6 @@ gates:
       - "scripts/ci/compose.sh"
       - "scripts/lib/ci_image_compose.py"
       - "scripts/lib/ci_image_compose_signature.py"
-      - "scripts/docker-entrypoint.sh"
       - "scripts/go-test-run-guard.sh"
       - "scripts/lib/go-test-run-guard.sh"
       - "scripts/install-local-binaries.sh"
@@ -836,7 +811,7 @@ gates:
     local:
       command: "bash scripts/verify-ci-gates-registry.sh --drift"
       pre_push: floor
-      test_command: "bash scripts/test-verify-ci-gates-registry.sh && bash scripts/test-pre-pr-whole-module-gates.sh && bash scripts/test-pre-push.sh && bash scripts/test-go-toolchain.sh && bash scripts/test-no-prepr-stamp-references.sh && bash scripts/test-generate-ci-gates-doc.sh && bash scripts/test-regen-conflicts.sh && bash scripts/test-verify-live-required-status-checks.sh && bash scripts/test-resolve-required-gates-pr.sh && bash scripts/ci/test-docker-publish-extracted-steps.sh && bash scripts/test-resolve-image-scan-ref.sh && python3 scripts/test-gate-timing.py && python3 scripts/test-build-release-transitive-skip.py && bash scripts/test-verify-docs-refs.sh && bash scripts/ci/test-build-reproducibility-image.sh && bash scripts/ci/test-install-eshu-agent-kit.sh && bash scripts/ci/test-image-overrides.sh && python3 scripts/ci/test-tagged-build-budget.py && python3 scripts/ci/test_pr_plan_filter.py && bash scripts/dev/test-prove.sh && bash scripts/test-ci-image-compose.sh && bash scripts/test-docker-entrypoint.sh && bash scripts/test-go-test-run-guard.sh && bash scripts/test-install-local-binaries.sh && bash scripts/test-verify-tagged-builds.sh && bash scripts/test-gate-fetch-base-guard.sh && bash scripts/test-demo-corpus-orchestrator.sh && bash scripts/test-read-api-latency-core.sh && python3 scripts/test-status-diagnostic-artifacts.py && python3 scripts/test-status-diagnostic-resources.py && bash scripts/test-status-diagnostic-runner.sh && bash scripts/test-mcp-structured-consumers.sh && bash scripts/ci/test-mirror-images.sh && bash scripts/lib/test-pre-pr-docs-fastpath.sh && bash scripts/lib/test-pre-pr-lane.sh && bash scripts/test-demo-corpus-loki-reconcile.sh && bash scripts/test-extend-read-api-work-budgets.sh && bash scripts/test-generate-remote-validation-inventory.sh && bash scripts/test-prepush-go-test.sh && bash scripts/test-refresh-e2e-baseline.sh && bash scripts/test-refresh-read-api-work-budgets.sh && bash scripts/test-remote-e2e-confluence-preflight.sh && bash scripts/test-remote-e2e-corpus-preflight.sh && bash scripts/test-remote-e2e-observability-preflight.sh && bash scripts/test-remote-e2e-scanner-sbom-preflight.sh && bash scripts/test-security_intelligence_release_gate.sh && bash scripts/test-security_intelligence_release_gate_k8s.sh && bash scripts/test-security_intelligence_release_gate_proof_matrix.sh && bash scripts/test-security_intelligence_release_gate_runtime.sh && bash scripts/test-security_intelligence_standalone_boundary_docs.sh && bash scripts/test-verify-dead-iac-compose.sh && bash scripts/test-verify-graph-rebuild-from-facts.sh && bash scripts/test-verify-hosted-auth-audit-proof.sh && bash scripts/test-verify-hosted-backup-restore-proof.sh && bash scripts/test-verify-hosted-governance-negative-leakage-proof.sh && bash scripts/test-verify-hosted-governance-proof-artifact.sh && bash scripts/test-verify-hosted-governance-proof.sh && bash scripts/test-verify-hosted-governance-remote-compose-proof.sh && bash scripts/test-verify-hosted-governance-retention-proof.sh && bash scripts/test-verify-hosted-growth-postgres-proof.sh && bash scripts/test-verify-k8s-two-team-governance-proof.sh && bash scripts/test-verify-local-public-collector-proof.sh && bash scripts/test-verify-okta-oidc-live-proof.sh && bash scripts/test-verify-okta-saml-live-proof.sh && bash scripts/test-verify-remote-e2e-component-extension-oci.sh && bash scripts/test-verify-remote-e2e-component-extension.sh && bash scripts/test-verify-remote-e2e-finite-completion.sh && bash scripts/test-verify-remote-e2e-list-no-herestring-hang.sh && bash scripts/test-verify-remote-e2e-pagerduty-component-extension.sh && bash scripts/test-verify-remote-e2e-runtime-state-hosted-services.sh && bash scripts/test-verify-remote-e2e-runtime-state.sh && bash scripts/test-verify-remote-e2e-target-story-image-package-gaps.sh && bash scripts/test-verify-remote-e2e-target-story-readbacks.sh && bash scripts/test-verify-remote-e2e-target-story.sh && bash scripts/test-verify-remote-e2e-tfstate-warnings.sh && bash scripts/test-verify-remote-e2e-vulnerability-readbacks.sh && bash scripts/test-verify-two-team-governance-proof.sh && bash scripts/test-generate-docs-truth-surface.sh && (cd go && go test ./internal/cigates -count=1)"
+      test_command: "bash scripts/test-verify-ci-gates-registry.sh && bash scripts/test-pre-pr-whole-module-gates.sh && bash scripts/test-pre-push.sh && bash scripts/test-go-toolchain.sh && bash scripts/test-no-prepr-stamp-references.sh && bash scripts/test-generate-ci-gates-doc.sh && bash scripts/test-regen-conflicts.sh && bash scripts/test-verify-live-required-status-checks.sh && bash scripts/test-resolve-required-gates-pr.sh && bash scripts/ci/test-docker-publish-extracted-steps.sh && bash scripts/test-resolve-image-scan-ref.sh && python3 scripts/test-gate-timing.py && python3 scripts/test-build-release-transitive-skip.py && bash scripts/test-verify-docs-refs.sh && bash scripts/ci/test-build-reproducibility-image.sh && bash scripts/ci/test-install-eshu-agent-kit.sh && bash scripts/ci/test-image-overrides.sh && python3 scripts/ci/test-tagged-build-budget.py && python3 scripts/ci/test_pr_plan_filter.py && bash scripts/dev/test-prove.sh && bash scripts/test-ci-image-compose.sh && bash scripts/test-go-test-run-guard.sh && bash scripts/test-install-local-binaries.sh && bash scripts/test-verify-tagged-builds.sh && bash scripts/test-gate-fetch-base-guard.sh && bash scripts/test-demo-corpus-orchestrator.sh && bash scripts/test-read-api-latency-core.sh && python3 scripts/test-status-diagnostic-artifacts.py && python3 scripts/test-status-diagnostic-resources.py && bash scripts/test-status-diagnostic-runner.sh && bash scripts/test-mcp-structured-consumers.sh && bash scripts/ci/test-mirror-images.sh && bash scripts/lib/test-pre-pr-docs-fastpath.sh && bash scripts/lib/test-pre-pr-lane.sh && bash scripts/test-demo-corpus-loki-reconcile.sh && bash scripts/test-extend-read-api-work-budgets.sh && bash scripts/test-generate-remote-validation-inventory.sh && bash scripts/test-prepush-go-test.sh && bash scripts/test-refresh-e2e-baseline.sh && bash scripts/test-refresh-read-api-work-budgets.sh && bash scripts/test-remote-e2e-confluence-preflight.sh && bash scripts/test-remote-e2e-corpus-preflight.sh && bash scripts/test-remote-e2e-observability-preflight.sh && bash scripts/test-remote-e2e-scanner-sbom-preflight.sh && bash scripts/test-security_intelligence_release_gate.sh && bash scripts/test-security_intelligence_release_gate_k8s.sh && bash scripts/test-security_intelligence_release_gate_proof_matrix.sh && bash scripts/test-security_intelligence_release_gate_runtime.sh && bash scripts/test-security_intelligence_standalone_boundary_docs.sh && bash scripts/test-verify-dead-iac-compose.sh && bash scripts/test-verify-graph-rebuild-from-facts.sh && bash scripts/test-verify-hosted-auth-audit-proof.sh && bash scripts/test-verify-hosted-backup-restore-proof.sh && bash scripts/test-verify-hosted-governance-negative-leakage-proof.sh && bash scripts/test-verify-hosted-governance-proof-artifact.sh && bash scripts/test-verify-hosted-governance-proof.sh && bash scripts/test-verify-hosted-governance-remote-compose-proof.sh && bash scripts/test-verify-hosted-governance-retention-proof.sh && bash scripts/test-verify-hosted-growth-postgres-proof.sh && bash scripts/test-verify-k8s-two-team-governance-proof.sh && bash scripts/test-verify-local-public-collector-proof.sh && bash scripts/test-verify-okta-oidc-live-proof.sh && bash scripts/test-verify-okta-saml-live-proof.sh && bash scripts/test-verify-remote-e2e-component-extension-oci.sh && bash scripts/test-verify-remote-e2e-component-extension.sh && bash scripts/test-verify-remote-e2e-finite-completion.sh && bash scripts/test-verify-remote-e2e-list-no-herestring-hang.sh && bash scripts/test-verify-remote-e2e-pagerduty-component-extension.sh && bash scripts/test-verify-remote-e2e-runtime-state-hosted-services.sh && bash scripts/test-verify-remote-e2e-runtime-state.sh && bash scripts/test-verify-remote-e2e-target-story-image-package-gaps.sh && bash scripts/test-verify-remote-e2e-target-story-readbacks.sh && bash scripts/test-verify-remote-e2e-target-story.sh && bash scripts/test-verify-remote-e2e-tfstate-warnings.sh && bash scripts/test-verify-remote-e2e-vulnerability-readbacks.sh && bash scripts/test-verify-two-team-governance-proof.sh && bash scripts/test-generate-docs-truth-surface.sh && (cd go && go test ./internal/cigates -count=1)"
     ci:
       workflow: verify-ci-gate-registry.yml
       job: "Verify ci-gate registry + drift"

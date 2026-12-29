@@ -15,7 +15,7 @@ import (
 const (
 	// BinaryEnv overrides the path to the eshu-collector-git-satellite binary.
 	BinaryEnv = "ESHU_COLLECTOR_GIT_SATELLITE_BINARY"
-	// DefaultBinaryPath is the installed satellite binary path in the release image.
+	// DefaultBinaryPath is the fallback satellite binary path when BinaryEnv is unset.
 	DefaultBinaryPath = "/usr/local/bin/eshu-collector-git-satellite"
 	// ComponentID is the canonical component package ID for eshu-collector-git.
 	ComponentID = "dev.eshu.collector.git"

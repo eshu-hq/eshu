@@ -152,10 +152,9 @@ jobs:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
   # #10074 scope decision, extended by #12080 and #12464: this job scans the
-  # root image (ghcr.io/eshu-hq/eshu) and the three mock images
-  # (ghcr.io/eshu-hq/eshu-mock-*), one matrix leg each, published by
-  # docker-publish.yml with per-commit tags the resolver can follow from
-  # the triggering Publish Image run. It does not scan every image this
+  # root image (ghcr.io/eshu-hq/eshu), published by docker-publish.yml with
+  # per-commit tags the resolver can follow from the triggering Publish Image
+  # run. It does not scan every image this
   # repo publishes from a CI lane. Recorded exclusion by name: the
   # publish-ci-service-mirrors job in docker-publish.yml publishes
   # exactly four byte-identical, digest-verified upstream copies,
@@ -183,7 +182,7 @@ jobs:
     # Literal display name (not a ${{ matrix.* }} expression): the
     # gate-registry validator only accepts literal or key names, and
     # GitHub appends every matrix value per leg (e.g. "Trivy image scan
-    # (eshu-mock-oidc-idp, eshu-hq/eshu-mock-oidc-idp, sha)").
+    # (eshu, eshu-hq/eshu, auto)").
     # Only main-health prefix-matches those cells (ci-gates await
     # resolves only blocking gates and matches check names exactly, so
     # this advisory gate is never awaited), so this umbrella name must
@@ -202,20 +201,6 @@ jobs:
           - image: eshu
             repository: ${{ github.repository }}
             tag_style: auto
-          # Mock images publish only sha-<full SHA> tags
-          # (docker-publish.yml), so tag_style=sha keeps a tag-release
-          # trigger from resolving a version ref that never exists. A
-          # leg whose image the triggering run did not push skips green
-          # on the resolver's 404, like the chart-only root case.
-          - image: eshu-mock-oidc-idp
-            repository: eshu-hq/eshu-mock-oidc-idp
-            tag_style: sha
-          - image: eshu-mock-github
-            repository: eshu-hq/eshu-mock-github
-            tag_style: sha
-          - image: eshu-mock-saml-idp
-            repository: eshu-hq/eshu-mock-saml-idp
-            tag_style: sha
     steps:
       - name: Log in to GHCR
         uses: docker/login-action@v4

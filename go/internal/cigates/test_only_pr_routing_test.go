@@ -79,7 +79,7 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 	}
 
 	// Production Go edits must still select all production PR gates.
-	prodCore := []string{"go/cmd/mock-github/main.go", "go/internal/reducer/intent.go"}
+	prodCore := []string{"go/cmd/ingester/main.go", "go/internal/reducer/intent.go"}
 	plannedProd, err := PlanPRWorkflows(defs, prodCore, false, "main", "full", nil)
 	if err != nil {
 		t.Fatalf("PlanPRWorkflows(prod core): %v", err)

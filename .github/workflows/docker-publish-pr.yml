@@ -43,7 +43,6 @@ jobs:
       image: ${{ steps.filter.outputs.image }}
       apkfloors: ${{ steps.filter.outputs.apkfloors }}
       scannerpins: ${{ steps.filter.outputs.scannerpins }}
-      mocks: ${{ steps.filter.outputs.mocks }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -79,12 +78,6 @@ jobs:
       - name: Verify apk floors against the Alpine repository
         if: ${{ env.LANE_APPLIES == 'true' }}
         run: bash scripts/verify-apk-floors.sh
-      - name: Audit mock stage floors
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        run: |
-          bash scripts/verify-apk-floors.sh --stage mock-oidc-idp
-          bash scripts/verify-apk-floors.sh --stage mock-github
-          bash scripts/verify-apk-floors.sh --stage mock-saml-idp
   verify-scanner-digest-pins:
     needs: [changes]
     if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'verify-scanner-digest-pins') && needs.changes.outputs.scannerpins == 'true' }}
@@ -179,59 +172,6 @@ jobs:
           # PR builds never export cache-to or hold packages: write.
           cache-from: type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime
           no-cache-filters: runtime
-          platforms: ${{ env.IMAGE_PLATFORMS }}
-  build-mock-images:
-    needs: [changes]
-    if: ${{ github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'build-mock-images') && needs.changes.outputs.mocks == 'true' }}
-    env:
-      LANE_APPLIES: ${{ needs.changes.outputs.mocks }}
-    timeout-minutes: 45
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - component: mock-oidc-idp
-          - component: mock-github
-          - component: mock-saml-idp
-    steps:
-      - name: Checkout repository
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up Docker Buildx
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v4
-        with:
-          driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
-      - name: Compute source date epoch
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        id: epoch
-        run: echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
-      - name: Build mock image (PR read-only)
-        if: ${{ env.LANE_APPLIES == 'true' }}
-        id: build
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: ./Dockerfile
-          target: ${{ matrix.component }}
-          push: false
-          build-args: |
-            ESHU_XX_IMAGE=${{ env.ESHU_XX_IMAGE }}
-            ESHU_GO_IMAGE=${{ env.ESHU_GO_IMAGE }}
-            ESHU_ALPINE_IMAGE=${{ env.ESHU_ALPINE_IMAGE }}
-            ESHU_VERSION=${{ github.sha }}
-            SOURCE_DATE_EPOCH=${{ steps.epoch.outputs.epoch }}
-          provenance: false
-          tags: ${{ env.REGISTRY }}/eshu-hq/eshu-${{ matrix.component }}:sha-${{ github.sha }}
-          cache-from: |
-            type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime
-            type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:${{ matrix.component }}
-          no-cache-filters: ${{ matrix.component }}
           platforms: ${{ env.IMAGE_PLATFORMS }}
   verify-reproducibility:
     needs: [changes, build-image]

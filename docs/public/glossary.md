@@ -225,9 +225,8 @@ fresh answer; indexing may still be catching up. See
 The protocol AI assistants such as Claude, Cursor, VS Code, Codex, and
 Antigravity use to call outside tools. Eshu's verified core MCP catalog defines
 221 read-only tools; shipped `eshu-mcp` `v0.3.0`
-(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm, default `eshu-deploy` Compose,
-and embedded in `eshu/Dockerfile` for source-build
-`compose/docker-compose.neo4j.yml`) expands to 228 tools — all 228 advertised
+(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm and default `eshu-deploy`
+Compose) expands to 228 tools — all 228 advertised
 by default, or 224 when its opt-in `production` query profile is enabled — over
 Streamable HTTP (`POST /mcp`) and legacy HTTP+SSE (`GET /sse` +
 `POST /mcp/message`) with a 3-tool router (`find_tool`, `call_tool`,

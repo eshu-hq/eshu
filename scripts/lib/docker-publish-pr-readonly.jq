@@ -16,8 +16,8 @@
   | [ $jobs[] | .key as $job | (.value.steps // [])[] | . + {job: $job} ] as $steps
   | [ $steps[] | select(action == "docker/build-push-action") ] as $builds
   | [ $steps[] | select(action == "docker/setup-buildx-action") ] as $buildx
-  | (if ($builds | length) < 2 then "expected at least 2 docker/build-push-action steps in PR workflow" else empty end),
-    (if ($buildx | length) < 3 then "expected at least 3 docker/setup-buildx-action steps in PR workflow" else empty end),
+  | (if ($builds | length) < 1 then "expected at least 1 docker/build-push-action step in PR workflow" else empty end),
+    (if ($buildx | length) < 2 then "expected at least 2 docker/setup-buildx-action steps in PR workflow" else empty end),
     ($jobs[]
       | .key as $job
       | (if (.value.container | type == "object" and has("credentials"))

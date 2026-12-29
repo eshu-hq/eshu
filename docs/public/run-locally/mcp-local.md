@@ -86,9 +86,8 @@ docker compose -f compose/docker-compose.neo4j.yml up -d --build
 
 The MCP service listens on `http://localhost:8081`:
 
-- Both `compose/docker-compose.yaml` (pre-built
-  `ghcr.io/eshu-hq/eshu-mcp:0.3.0`) and `compose/docker-compose.neo4j.yml`
-  (which embeds `ghcr.io/eshu-hq/eshu-mcp:0.3.0` via `eshu/Dockerfile`) serve
+- Both `compose/docker-compose.yaml` and `compose/docker-compose.neo4j.yml`
+  run the pre-built `ghcr.io/eshu-hq/eshu-mcp:0.3.0` satellite image and serve
   Streamable HTTP at `http://localhost:8081/mcp` (228 tools, 3-tool router
   `find_tool`, `call_tool`, `batch_call_tools`), while also keeping legacy
   HTTP+SSE (`GET /sse` + `POST /mcp/message`) available for older clients.

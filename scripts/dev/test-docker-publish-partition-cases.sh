@@ -78,7 +78,7 @@ run_partition_selftests() {
 
   # 3. Missing or true persist-credentials on actions/checkout in write-scoped jobs.
   local wjob
-  for wjob in build-and-push-image build-and-push-mock-images promote-moving-tags; do
+  for wjob in build-and-push-image promote-moving-tags; do
     awk -v target="  ${wjob}:" '
       /^  [A-Za-z][A-Za-z0-9_-]*:$/ { in_target = ($0 == target) }
       in_target && /^          persist-credentials: false$/ { print "          persist-credentials: true"; next }

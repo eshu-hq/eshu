@@ -15,9 +15,9 @@
 # Required env: TRIGGER_HEAD_BRANCH, TRIGGER_HEAD_SHA (either may be empty),
 # REPOSITORY, GITHUB_TOKEN (packages read), GITHUB_OUTPUT. Optional env:
 # TAG_STYLE=sha forces the sha-<full sha> ref even on a tag release, for
-# images docker-publish.yml pushes with no version tags (the published
-# mock images, #12080); unset or TAG_STYLE=auto keeps the root image's
-# version-ref behavior (the workflow passes auto for the root leg, #12080).
+# images pushed with no version tags (#12080); unset or TAG_STYLE=auto keeps
+# the root image's version-ref behavior (the workflow passes auto for the
+# root leg, #12080).
 # Any other value fails closed instead of resolving a ref that was never
 # pushed.
 # Writes ref=<ref> (when resolvable) and skip=<true|false> to

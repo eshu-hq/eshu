@@ -1,24 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Selects the eshu-side docker-publish lanes (image, apkfloors, scannerpins,
-# mocks) from the changed paths. The Helm chart lane moved to
-# eshu-hq/eshu-deploy under #8871: eshu-deploy's chart-release.yml owns chart
-# publication, so the chart lane and its triggers (deploy/helm/*,
-# push-helm-chart.sh) no longer live here. Only image, apkfloors,
-# scannerpins, and mocks remain. The satellite digest-gate lane is
-# gone: it moved with its collectors to
+# Selects the eshu-side docker-publish lanes (image, apkfloors, scannerpins)
+# from the changed paths. The Helm chart lane moved to eshu-hq/eshu-deploy
+# under #8871: eshu-deploy's chart-release.yml owns chart publication, so the
+# chart lane and its triggers (deploy/helm/*, push-helm-chart.sh) no longer
+# live here. Only image, apkfloors, and scannerpins remain. The satellite
+# digest-gate lane is gone: it moved with its collectors to
 # eshu-hq/eshu-collector-document-import and
-# eshu-hq/eshu-collector-media-import. The mocks lane publishes the
-# three E2E-only mock IdP/counterparty images (issue #11889). The console image
-# lane moved to eshu-hq/eshu-console with the frontend extraction.
+# eshu-hq/eshu-collector-media-import. The console image lane moved to
+# eshu-hq/eshu-console with the frontend extraction.
 
 if [[ "${GITHUB_REF_TYPE}" == tag || "${GITHUB_EVENT_NAME}" == workflow_dispatch ]]; then
   {
     echo 'image=true'
     echo 'apkfloors=true'
     echo 'scannerpins=true'
-    echo 'mocks=true'
   } >> "${GITHUB_OUTPUT}"
   exit 0
 fi
@@ -53,14 +50,12 @@ esac
 image=false
 apkfloors=false
 scannerpins=false
-mocks=false
 while IFS= read -r path; do
   case "${path}" in
     Dockerfile)
       image=true
       apkfloors=true
       scannerpins=true
-      mocks=true
       ;;
     .dockerignore)
       image=true
@@ -108,13 +103,6 @@ while IFS= read -r path; do
     scripts/ci/build-reproducibility-image.sh)
       image=true
       ;;
-    # Lane self-test: the mocks-lane coverage lives in
-    # this script (#11889), so a lone touch must run that lane —
-    # otherwise the registry selects its gate while every publish job
-    # skips and the aggregator fails closed.
-    scripts/ci/test-docker-publish-extracted-steps.sh)
-      mocks=true
-      ;;
     # Scanner module files: a go.mod/go.sum bump is worth a pins
     # re-verification, so it runs the scannerpins lane as well as the image
     # lane (the Go build reads go.mod/go.sum).
@@ -125,14 +113,6 @@ while IFS= read -r path; do
       fi
       scannerpins=true
       ;;
-    # Mock counterparty images (#11889): a change confined to a mock's own
-    # package selects only the mocks lane. This arm stays above go/*, which
-    # matches the same paths first and would otherwise also select the image
-    # lane — but mock binaries never ship in the runtime image, so a
-    # mock-only change must not run the 45-minute image build.
-    go/cmd/mock-oidc-idp/**|go/cmd/mock-github/**|go/cmd/mock-saml-idp/**)
-      mocks=true
-      ;;
     go/*)
       if [[ "${merge_group_lane}" == false ]]; then
         image=true
@@ -142,7 +122,6 @@ while IFS= read -r path; do
       image=true
       apkfloors=true
       scannerpins=true
-      mocks=true
       ;;
   esac
 done < <(git diff --name-only "${base_sha}" "${head_sha}")
@@ -150,5 +129,4 @@ done < <(git diff --name-only "${base_sha}" "${head_sha}")
   echo "image=${image}"
   echo "apkfloors=${apkfloors}"
   echo "scannerpins=${scannerpins}"
-  echo "mocks=${mocks}"
 } >> "${GITHUB_OUTPUT}"

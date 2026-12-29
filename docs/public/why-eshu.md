@@ -127,8 +127,8 @@ cloud re-platforming plans, and trace dependencies across 13 ecosystems.
   queues, content, status) and Neo4j (the canonical validated graph backend),
   consumed by the Console (built-in OIDC/SAML/GitHub SSO, TOTP MFA, RBAC, audit
   logs), standalone `eshu-cli`, HTTP API, and `eshu-mcp` (221 verified core
-  read-only tools; `eshu-mcp:0.3.0`, used across Helm, Compose, and
-  `eshu/Dockerfile`, serves 228 tools — 224 under `production` — over
+  read-only tools; `eshu-mcp:0.3.0`, used across Helm and Compose,
+  serves 228 tools — 224 under `production` — over
   Streamable HTTP `POST /mcp` and legacy HTTP+SSE with a 3-tool router). See
   [Architecture](architecture.md).
 

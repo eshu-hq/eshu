@@ -2854,21 +2854,6 @@
     },
     {
       "category": "command",
-      "name": "mock-github",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
-      "name": "mock-oidc-idp",
-      "readiness": "fixture_only",
-      "owner": "cmd/mock-oidc-idp",
-      "docs": [
-        "https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md"
-      ],
-      "notes": "Test-only synthetic OpenID Connect IdP built solely for the #4971 auth E2E stack (docker-compose.e2e.yaml). Deliberately excluded from the released production image; not a production command. Serves a single fixed synthetic identity with no real authentication."
-    },
-    {
-      "category": "command",
       "name": "mock-openai-compatible",
       "readiness": "fixture_only",
       "owner": "cmd/mock-openai-compatible",
@@ -2880,16 +2865,6 @@
       "readiness": "fixture_only",
       "owner": "cmd/mock-prometheus-mimir",
       "notes": "Test-only deterministic Prometheus-compatible range endpoint for the credential-free golden-corpus metrics proof. Deliberately excluded from the released production image; not a production command."
-    },
-    {
-      "category": "command",
-      "name": "mock-saml-idp",
-      "readiness": "fixture_only",
-      "owner": "cmd/mock-saml-idp",
-      "docs": [
-        "https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md"
-      ],
-      "notes": "Test-only synthetic SAML 2.0 IdP built solely for the #11889 auth E2E stack. Deliberately excluded from the released production image; not a production command. Serves a single fixed synthetic identity with no real authentication and an ephemeral per-boot signing key."
     },
     {
       "category": "command",
