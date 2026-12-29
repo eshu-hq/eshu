@@ -382,6 +382,14 @@ func TestRenderRemoteValidationBaselineListsOnlyDanglingRefsSorted(t *testing.T)
 	if !strings.Contains(rendered, "# FROZEN_MAX: 2\n") {
 		t.Fatalf("rendered baseline missing FROZEN_MAX: 2 for first generation:\n%s", rendered)
 	}
+	// The regenerate instruction must name the nested go/tools module
+	// the capability-inventory binary now lives in, not the go/ module.
+	if !strings.Contains(rendered, "cd go/tools && go run ./cmd/capability-inventory -mode remote-validation -update") {
+		t.Fatalf("rendered baseline missing go/tools regenerate command:\n%s", rendered)
+	}
+	if strings.Contains(rendered, "cd go && go run ./cmd/capability-inventory") {
+		t.Fatalf("rendered baseline still cites the pre-move go/ module:\n%s", rendered)
+	}
 	// The rendered baseline must round-trip through the loader with a matching
 	// ceiling and no growth violation.
 	dir := t.TempDir()
