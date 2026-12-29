@@ -4,11 +4,14 @@
 package faultreplay
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 // validScriptJSON is a fault script covering every supported fault kind with
@@ -247,5 +250,17 @@ func TestScript_Validate_EmptyFaultsIsValid(t *testing.T) {
 	script := Script{Version: CurrentVersion}
 	if err := script.Validate(); err != nil {
 		t.Errorf("Validate() on an empty-faults script = %v, want nil", err)
+	}
+}
+
+func TestFaultScriptAliasIdentityAndErrorWrap(t *testing.T) {
+	if reflect.TypeOf(Script{}) != reflect.TypeOf(faultscript.Script{}) {
+		t.Fatalf("Script alias diverged from faultscript.Script")
+	}
+	if reflect.TypeOf(FaultOp{}) != reflect.TypeOf(faultscript.FaultOp{}) {
+		t.Fatalf("FaultOp alias diverged from faultscript.FaultOp")
+	}
+	if _, err := Load(filepath.Join(t.TempDir(), "does-not-exist.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Load() missing file error = %v, want wrapped os.ErrNotExist", err)
 	}
 }
