@@ -68,7 +68,7 @@ const (
 	BaselinePublicOnlyPath = "go/internal/storage/postgres/migrations/002_baseline_public_only.sql"
 	// CurrentPath is the Definition.Path of the latest post-baseline
 	// migration (003, renamed from 558; its DDL is idempotent and applies
-	// cleanly on both pre-squash 596-row and 597-row ledgers).
+	// cleanly on pre-squash ledgers at the 598-row tip).
 	CurrentPath = "go/internal/storage/postgres/migrations/003_kubernetes_live_object_ownership_current.sql"
 	// DeferredBaselineName is the embedded deferred-variant file: part of
 	// the 001 baseline body, but NOT a Definition of its own.

@@ -244,8 +244,8 @@ func (s tfstateSQLDB) QueryContext(ctx context.Context, query string, args ...an
 }
 
 // tfstateMigrationSQL returns the shipped bootstrap SQL for a migration def
-// name, sourced from the migrations package's embed.FS — the same bytes the
-// root's MigrationSQL serves, without importing the parent package.
+// name, sourced from the migrations package's embedded definitions, without
+// importing the parent package.
 func tfstateMigrationSQL(tb testing.TB, name string) string {
 	tb.Helper()
 	for _, definition := range migrations.BootstrapDefinitions() {
@@ -272,25 +272,3 @@ func baselineSQLForTest() string {
 // baselineStatementsForTest returns the non-PublicOnly baseline
 // statements for exec fixtures that used to stitch minimal schemas from
 // individual pre-squash migration files.
-func baselineStatementsForTest() []string {
-	var out []string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if !def.PublicOnly {
-			out = append(out, def.SQL)
-		}
-	}
-	return out
-}
-
-type baselineTestExecutor interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}
-
-func execBaselineForTest(ctx context.Context, exec baselineTestExecutor) error {
-	for _, stmt := range baselineStatementsForTest() {
-		if _, err := exec.ExecContext(ctx, stmt); err != nil {
-			return err
-		}
-	}
-	return nil
-}

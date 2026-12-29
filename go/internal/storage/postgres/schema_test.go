@@ -33,6 +33,43 @@ func TestBootstrapDefinitionsAreOrderedAndComplete(t *testing.T) {
 	}
 }
 
+// TestContentSubstringIndexCatalogValidationRequiresFullExactIndexes pins
+// that eshu_content_substring_indexes_valid() in the v1 baseline validates
+// every trigram index with the full exact-index conditions (natts = 1, no
+// predicate, no expressions). Restored against 001_baseline.sql after the
+// Wave 2A squash retired the content_substring_index_state migration file;
+// the baseline function body carries one exact check per trigram index.
+func TestContentSubstringIndexCatalogValidationRequiresFullExactIndexes(t *testing.T) {
+	t.Parallel()
+
+	var baselineSQL string
+	for _, def := range BootstrapDefinitions() {
+		if strings.HasSuffix(def.Path, "001_baseline.sql") {
+			baselineSQL = def.SQL
+		}
+	}
+	if baselineSQL == "" {
+		t.Fatal("001 baseline missing from BootstrapDefinitions()")
+	}
+	start := strings.Index(baselineSQL, "CREATE OR REPLACE FUNCTION eshu_content_substring_indexes_valid()")
+	if start < 0 {
+		t.Fatal("eshu_content_substring_indexes_valid() missing from 001 baseline")
+	}
+	body := baselineSQL[start:]
+	if end := strings.Index(body, "$$;"); end >= 0 {
+		body = body[:end]
+	}
+	for _, required := range []string{
+		"index_state.indnatts = 1",
+		"index_state.indpred IS NULL",
+		"index_state.indexprs IS NULL",
+	} {
+		if got := strings.Count(body, required); got != 4 {
+			t.Fatalf("catalog validation count for %q = %d, want 4 exact indexes", required, got)
+		}
+	}
+}
+
 func TestEnsureContentSearchIndexesAppliesOnlyTrigramIndexes(t *testing.T) {
 	t.Parallel()
 

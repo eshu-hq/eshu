@@ -57,21 +57,6 @@ func TestDocumentationFilterIndexContractRejectsEveryMissingKey(t *testing.T) {
 	}
 }
 
-func containsNormalizedSQLForTest(sqlText string, fragment string) bool {
-	return strings.Contains(
-		strings.Join(strings.Fields(sqlText), " "),
-		strings.Join(strings.Fields(fragment), " "),
-	)
-}
-
-func documentationFindingACLIndexPredicatesForTest() []string {
-	return []string{
-		"viewer_can_read_source",
-		"source_acl_evaluated",
-		"permission_decision",
-	}
-}
-
 func documentationFindingReadIndexOrderedTermsForTest() []string {
 	return []string{
 		"observed_at desc",
@@ -90,23 +75,6 @@ func documentationFindingFilterIndexOrderedTermsForTest() []string {
 		"observed_at desc",
 		"fact_id desc",
 	}
-}
-
-func validateDocumentationFindingAggregateVisibleIndexForTest(definition string) error {
-	if err := validateDocumentationFindingFilterIndexForTest(definition); err != nil {
-		return err
-	}
-	normalized := strings.ToLower(strings.Join(strings.Fields(definition), " "))
-	for _, predicate := range []string{
-		"viewer_can_read_source",
-		"source_acl_evaluated",
-		"permission_decision",
-	} {
-		if !strings.Contains(normalized, predicate) {
-			return fmt.Errorf("missing aggregate ACL predicate %q", predicate)
-		}
-	}
-	return nil
 }
 
 func validateDocumentationFindingReadIndexForTest(definition string) error {
@@ -147,20 +115,6 @@ func validateDocumentationFindingIndexTermsForTest(definition string, terms []st
 	return nil
 }
 
-func documentationFindingReadIndexShapeForTest(definition string) string {
-	normalized := strings.ToLower(strings.Join(strings.Fields(definition), " "))
-	start := strings.Index(normalized, " on fact_records ")
-	if start < 0 {
-		return normalized
-	}
-	shape := strings.TrimSuffix(normalized[start:], ";")
-	return strings.NewReplacer(
-		"( ", "(",
-		" )", ")",
-		", ", ",",
-	).Replace(shape)
-}
-
 func indexStatementForTest(t *testing.T, ddl string, indexName string) string {
 	t.Helper()
 	start := strings.Index(ddl, indexName)
@@ -172,13 +126,4 @@ func indexStatementForTest(t *testing.T, ddl string, indexName string) string {
 		t.Fatalf("index %q statement is not terminated", indexName)
 	}
 	return ddl[start : start+end]
-}
-
-func definitionByPathForTest(definitions []Definition, path string) (Definition, bool) {
-	for _, definition := range definitions {
-		if definition.Path == path {
-			return definition, true
-		}
-	}
-	return Definition{}, false
 }

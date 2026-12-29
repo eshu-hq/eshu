@@ -38,12 +38,6 @@ var winnersDirtyLogWriterAllowlist = map[string]bool{
 // all superseded by the 310/311 staging triggers. Migrations are append-only
 // history; a new migration carrying a direct log write is a new capture
 // owner that bypasses the staging queue and fails this gate.
-var winnersDirtyLogMigrationAllowlist = map[string]bool{
-	"272_supply_chain_impact_winners_dirty_log.sql":              true,
-	"272a_scanner_winners_dirty_capture.sql":                     true,
-	"307_supply_chain_impact_winners_dirty_capture_upsert.sql":   true,
-	"308_supply_chain_impact_winners_scanner_capture_upsert.sql": true,
-}
 
 // TestWinnersDirtyLogWritesStayInCollapseAndConvert is the #10851 routing
 // guard: it scans every non-test Go file of this package for a direct write

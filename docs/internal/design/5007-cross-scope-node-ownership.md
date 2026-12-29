@@ -649,7 +649,7 @@ perf differential on the real writer before merge, as already required above.
 - A Postgres `graph_node_owner` table keyed on node `uid`, holding the current
   max `source_order_key`, the winning node row as a `winning_row` JSONB column
   (so all ~19 scope-derived properties are carried without a wide schema), plus
-  `updated_at`. Migration `056_graph_node_owner.sql` adds the table with a PK on
+  `updated_at`. Migration `go/internal/storage/postgres/migrations/001_baseline.sql` adds the table with a PK on
   `uid`. (Named `graph_node_owner`, not `cloud_resource_owner`: canonical uids
   are globally unique across labels, so one table serves the CloudResource
   AWS/GCP/Azure + EC2-instance family and the KubernetesWorkload family.) The

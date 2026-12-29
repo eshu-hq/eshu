@@ -373,7 +373,7 @@ func TestBootstrapPreservesReceiptsAfterLaterMigrationFailureLive(t *testing.T) 
 // into its pre-squash shape: baseline receipts removed, legacy 004/555b/
 // 557 receipts planted at their shipped pins. The catalog itself already
 // matches the final pre-squash state (the baseline is equivalent), which
-// is exactly the ops-qa clone situation adoption must recognize.
+// is exactly the QA environment clone situation adoption must recognize.
 func seedLegacySquashLedger(t *testing.T, ctx context.Context, db *sql.DB, deferred004 bool) {
 	t.Helper()
 	if _, err := db.ExecContext(ctx, "DELETE FROM eshu_schema_migrations"); err != nil {
@@ -381,6 +381,7 @@ func seedLegacySquashLedger(t *testing.T, ctx context.Context, db *sql.DB, defer
 	}
 	rows := []struct{ path, variant, checksum string }{
 		{legacy557Path, "full", legacy557Checksum},
+		{legacy559Path, "full", legacy559Checksum},
 		{legacy555BPath, "full", legacy555BChecksum},
 	}
 	if deferred004 {
@@ -606,6 +607,81 @@ func TestBootstrapAdoptionFailsClosedOnInvalidIndexLive(t *testing.T) {
 		"UPDATE pg_index SET indisvalid = true WHERE indexrelid = 'content_files_content_trgm_idx'::regclass",
 	); err != nil {
 		t.Fatalf("restore index validity: %v", err)
+	}
+}
+
+// TestBootstrapAdoptionFailsClosedWithout559Live covers the 559
+// predicate: a pre-squash database that stopped before 559 (no 559
+// receipt, retired webhook trigger table still present) must fail
+// closed instead of adopting 001 over the orphaned table.
+func TestBootstrapAdoptionFailsClosedWithout559Live(t *testing.T) {
+	dsn := os.Getenv("ESHU_POSTGRES_TEST_DSN")
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_TEST_DSN to a disposable PostgreSQL database")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("apply fresh baseline: %v", err)
+	}
+	seedLegacySquashLedger(t, ctx, db, false)
+	if _, err := db.ExecContext(ctx, "DELETE FROM eshu_schema_migrations WHERE path = $1", legacy559Path); err != nil {
+		t.Fatalf("remove 559 receipt: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "CREATE TABLE aws_freshness_triggers (id INT)"); err != nil {
+		t.Fatalf("plant retired table: %v", err)
+	}
+	defer func() {
+		if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS aws_freshness_triggers"); err != nil {
+			t.Logf("cleanup retired table: %v", err)
+		}
+	}()
+	err = ApplyBootstrap(ctx, SQLDB{DB: db})
+	if err == nil || !strings.Contains(err.Error(), "559") {
+		t.Fatalf("ApplyBootstrap() error = %v, want fail-closed naming 559", err)
+	}
+	if full, deferred := baselineReceiptCount(t, ctx, db, migrations.BaselinePath); full != 0 || deferred != 0 {
+		t.Fatalf("001 receipts full=%d deferred=%d after refused adoption, want none", full, deferred)
+	}
+}
+
+// TestBootstrapAdoptionFailsClosedOnUnknownDeferred004Live covers the
+// deferred-004 predicate: a deferred 004 receipt whose checksum
+// matches neither known pin must fail closed rather than fall through
+// to adopting 001 as full.
+func TestBootstrapAdoptionFailsClosedOnUnknownDeferred004Live(t *testing.T) {
+	dsn := os.Getenv("ESHU_POSTGRES_TEST_DSN")
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_TEST_DSN to a disposable PostgreSQL database")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("apply fresh baseline: %v", err)
+	}
+	seedLegacySquashLedger(t, ctx, db, true)
+	if _, err := db.ExecContext(ctx,
+		"UPDATE eshu_schema_migrations SET checksum_sha256 = $1 WHERE path = $2 AND variant = 'deferred'",
+		strings.Repeat("0", 64), legacy004Path,
+	); err != nil {
+		t.Fatalf("tamper deferred 004 checksum: %v", err)
+	}
+	err = ApplyBootstrap(ctx, SQLDB{DB: db})
+	if err == nil || !strings.Contains(err.Error(), "deferred 004") {
+		t.Fatalf("ApplyBootstrap() error = %v, want fail-closed naming deferred 004", err)
+	}
+	if full, deferred := baselineReceiptCount(t, ctx, db, migrations.BaselinePath); full != 0 || deferred != 0 {
+		t.Fatalf("001 receipts full=%d deferred=%d after refused adoption, want none", full, deferred)
 	}
 }
 

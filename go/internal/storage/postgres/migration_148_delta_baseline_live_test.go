@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"strings"
 	"testing"
 	"time"
 
@@ -33,15 +32,9 @@ func TestMigration148AddColumnIsBoundedByTheRunner(t *testing.T) {
 	if _, err := database.ExecContext(ctx, "ALTER TABLE scope_generations DROP COLUMN delta_baseline_commit_sha"); err != nil {
 		t.Fatalf("drop column to replay migration 148: %v", err)
 	}
-	migrationSQL := ""
-	for _, def := range BootstrapDefinitions() {
-		if strings.HasSuffix(def.Path, "148_scope_generations_delta_baseline_commit_sha.sql") {
-			migrationSQL = def.SQL
-		}
-	}
-	if migrationSQL == "" {
-		t.Fatal("migration 148 is not in BootstrapDefinitions()")
-	}
+	// Wave 2A folded 148 into 001_baseline.sql; replay its exact ALTER
+	// statement verbatim (the test drops the column first, above).
+	migrationSQL := "ALTER TABLE scope_generations ADD COLUMN IF NOT EXISTS delta_baseline_commit_sha TEXT NULL"
 
 	holder := searchPathPeer(t, dsn, database)
 	holdTx, err := holder.BeginTx(ctx, nil)

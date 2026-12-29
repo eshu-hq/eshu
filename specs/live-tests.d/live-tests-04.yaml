@@ -344,41 +344,12 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/container_image_identity_ack_attempt_fencing_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "Verified daily PostgreSQL ACK and completion proof"
-    runner: postgres-scheduled
   - file: go/internal/storage/postgres/container_image_identity_ack_batch_exactness_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/container_image_identity_ack_capability_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "Verified daily PostgreSQL ACK and completion proof"
-    runner: postgres-scheduled
-  - file: go/internal/storage/postgres/container_image_identity_ack_capability_reset_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "Verified daily PostgreSQL ACK and completion proof"
-    runner: postgres-scheduled
-  - file: go/internal/storage/postgres/container_image_identity_ack_ordering_helpers_postgres_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/container_image_identity_ack_ordering_postgres_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "Verified daily PostgreSQL ACK and completion proof"
-    runner: postgres-scheduled
-  - file: go/internal/storage/postgres/container_image_identity_claim_epoch_fencing_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "Verified daily PostgreSQL ACK and completion proof"
-    runner: postgres-scheduled
-  - file: go/internal/storage/postgres/container_image_identity_claim_latch_service_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
@@ -394,32 +365,11 @@ tests:
     reason: "B-7 exact package and Go event proof"
     runner: golden-corpus-identity
 
-  - file: go/internal/storage/postgres/container_image_identity_cutover_backfill_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/container_image_identity_cutover_migration_behavior_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/container_image_identity_cutover_migration_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/storage/postgres/container_image_identity_cutover_row_guard_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#11944 Stage 2B migration 513 postgres-scheduled readiness_a proof on live PostgreSQL 18 (~4.6s): zero transition-table triggers on fact_records, 12-case 088->513 row-trigger cutover parity matrix, pre-cutover multi-generation pin, partitioned-parent trigger enforcement, and 513 + bootstrap idempotency"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/container_image_identity_cutover_migration_rerun_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "Verified daily PostgreSQL ACK and completion proof"
-    runner: postgres-scheduled
-  - file: go/internal/storage/postgres/container_image_identity_cutover_work_item_lock_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/storage/postgres/container_image_identity_failure_fencing_live_test.go
     tag: ~
     class: verified_scheduled
@@ -455,19 +405,7 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/container_image_identity_v3_migration_helpers_postgres_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/container_image_identity_v3_migration_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/storage/postgres/content_files_relative_path_index_live_test.go
     tag: ~
     class: scheduled
     reason: disposable PostgreSQL concurrent-index recovery and legacy-upgrade proof gated by ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN; the graph live-backend job has no PostgreSQL DSN, so promote only after CI timing and provisioning evidence
-  - file: go/internal/storage/postgres/content_files_relative_path_skipped_125_live_test.go
-    tag: ~
-    class: scheduled
-    reason: disposable PostgreSQL out-of-order migration receipt proof gated by ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN; the graph live-backend job has no PostgreSQL DSN, so promote only after CI timing and provisioning evidence

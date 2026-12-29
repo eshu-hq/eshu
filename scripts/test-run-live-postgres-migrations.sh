@@ -30,8 +30,8 @@ run_case() {
 }
 
 export FAKE_GO_MODE=pass
-run_case || fail "seven PASS events rejected: ${output}"
-[[ "${output}" == *'7/7 PASS'* ]] || fail "PASS summary absent: ${output}"
+run_case || fail "five PASS events rejected: ${output}"
+[[ "${output}" == *'5/5 PASS'* ]] || fail "PASS summary absent: ${output}"
 [[ ! -f "${FAKE_CONTAINER}" ]] || fail 'success left the fixture container'
 rg -q '^rm -f 0{64}$' "${FAKE_CALLS}" || fail 'success did not remove the owned container ID'
 
@@ -59,7 +59,7 @@ unset FAKE_DOCKER_RUN_MODE FAKE_DOCKER_TOKEN_OVERRIDE
 for mode in skip omit fail; do
   export FAKE_GO_MODE="${mode}"
   run_case && fail "${mode} event was accepted"
-  [[ "${output}" == *'TestMigration169PhasedTrackedLive'* ]] || fail "${mode} omitted failure detail: ${output}"
+  [[ "${output}" == *'TestRollbackFixtureDSNGuard'* ]] || fail "${mode} omitted failure detail: ${output}"
   [[ ! -f "${FAKE_CONTAINER}" ]] || fail "${mode} left the fixture container"
 done
 

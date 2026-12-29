@@ -232,12 +232,3 @@ func baselineSQLForTest() string {
 // baselineStatementsForTest returns the non-PublicOnly baseline
 // statements for exec fixtures that used to stitch minimal schemas from
 // individual pre-squash migration files.
-func baselineStatementsForTest() []string {
-	var out []string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if !def.PublicOnly {
-			out = append(out, def.SQL)
-		}
-	}
-	return out
-}

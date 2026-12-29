@@ -4,9 +4,10 @@
 package lines
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 // TestMigrationTriggersSkipExactlyTheDeferredSession binds the two Go constants
@@ -48,12 +49,3 @@ func baselineSQLForTest() string {
 // baselineStatementsForTest returns the non-PublicOnly baseline
 // statements for exec fixtures that used to stitch minimal schemas from
 // individual pre-squash migration files.
-func baselineStatementsForTest() []string {
-	var out []string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if !def.PublicOnly {
-			out = append(out, def.SQL)
-		}
-	}
-	return out
-}

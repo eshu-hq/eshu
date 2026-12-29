@@ -23,6 +23,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
+// relationshipGenerationsActive546SQL is the frozen pre-squash 546
+// index statement, re-applied verbatim below (Wave 2A folded 546 into
+// 001_baseline.sql).
+const relationshipGenerationsActive546SQL = `CREATE INDEX CONCURRENTLY IF NOT EXISTS relationship_generations_active_generation_idx
+    ON relationship_generations (generation_id, scope)
+    WHERE status = 'active';`
+
 const repositoryDependencyRelationshipSQLList = "\t\t'DEPENDS_ON',\n" +
 	"\t\t'USES_MODULE',\n" +
 	"\t\t'DEPLOYS_FROM',\n" +
@@ -328,16 +335,10 @@ func TestRelationshipGenerationsActiveIdxLive(t *testing.T) {
 	db, ctx := openRelationshipGenerationsActiveIdxProofDB(t)
 
 	assertRelationshipGenerationsActiveIndexState(t, ctx, db, true)
-	var mig546 *postgres.Definition
-	for _, def := range postgres.BootstrapDefinitions() {
-		if def.Name == "relationship_generations_active_idx" {
-			d := def
-			mig546 = &d
-			break
-		}
-	}
-	if mig546 == nil {
-		t.Fatal("BootstrapDefinitions() missing relationship_generations_active_idx")
+	mig546 := &postgres.Definition{
+		Name: "relationship_generations_active_idx",
+		Path: "test/546_relationship_generations_active_idx.sql",
+		SQL:  relationshipGenerationsActive546SQL,
 	}
 	if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, []postgres.Definition{*mig546}); err != nil {
 		t.Fatalf("re-apply migration 546: %v", err)

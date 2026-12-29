@@ -6,6 +6,7 @@ package factimpact
 import (
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 
@@ -14,19 +15,81 @@ import (
 
 // migrationIndexStatement returns the CREATE INDEX statement that creates
 // name in the embedded migrations, whitespace-collapsed.
-func migrationIndexStatement(t *testing.T, name string) string {
-	t.Helper()
-	stmt, ok := migrationIndexStatementIfPresent(t, name)
-	if !ok {
-		t.Fatalf("migrations create %s 0 times, want 1", name)
-	}
-	return stmt
+
+// retiredAnchorAllowlist names the only anchors permitted to be absent
+// from the v1 baseline, with the reason each parent statement is gone.
+// Any other missing anchor fails the test (see anchorStatement): a silent
+// skip would let a baseline regeneration drop a load-bearing index
+// unnoticed. TestRetiredAnchorAllowlistIsExact keeps this list exact in
+// both directions.
+var retiredAnchorAllowlist = map[string]string{
+	IndexServiceCatalogCandidateRepository: "baseline carries only the leaf index under the 63-byte-truncated name fact_records_service_catalog_correlations_candidate_repository_ on fact_records_reducer_derived; no parent statement exists",
+	IndexSupplyChainImpactKeyGuard:         "baseline carries only per-leaf guard indexes (<name>_code, <name>_kubernetes_runtime, ...); pg_dump emits no parent statement for the partitioned guard index",
 }
 
-// migrationIndexStatementIfPresent is migrationIndexStatement for anchors
-// whose index may have been dropped before the v1 baseline: Wave 2A
-// squashed the migrations, so only indexes present in the final schema
-// can be pinned; an absent anchor is reported as ok=false and skipped.
+// anchorStatement is migrationIndexStatementIfPresent for catalog anchors:
+// an absent anchor is ok=false only when it is on retiredAnchorAllowlist;
+// any unexpected absence fails the test naming the anchor.
+func anchorStatement(t *testing.T, name string) (string, bool) {
+	t.Helper()
+	stmt, ok := migrationIndexStatementIfPresent(t, name)
+	if ok {
+		if _, retired := retiredAnchorAllowlist[name]; retired {
+			t.Fatalf("anchor %s is on the retired allowlist but the baseline creates it; remove the stale allowlist entry", name)
+		}
+		return stmt, true
+	}
+	if _, retired := retiredAnchorAllowlist[name]; retired {
+		return "", false
+	}
+	t.Fatalf("baseline does not create anchor %s and it is not on the retired allowlist; if it was intentionally retired, add it to retiredAnchorAllowlist with a reason", name)
+	return "", false
+}
+
+// TestRetiredAnchorAllowlistIsExact proves the allowlist is exactly the
+// set of catalog anchors absent from the v1 baseline: no missing anchor
+// escapes the allowlist, and no allowlisted anchor has quietly returned.
+func TestRetiredAnchorAllowlistIsExact(t *testing.T) {
+	t.Parallel()
+
+	seen := map[string]bool{}
+	var absent []string
+	check := func(name string) {
+		if seen[name] {
+			return
+		}
+		seen[name] = true
+		if _, ok := migrationIndexStatementIfPresent(t, name); !ok {
+			absent = append(absent, name)
+		}
+	}
+	for _, branch := range Branches() {
+		check(branch.Anchor)
+		for _, equivalent := range branch.EquivalentAnchors {
+			check(equivalent)
+		}
+	}
+	for _, index := range NewIndexes() {
+		check(index.Name)
+	}
+	check(IndexSupplyChainImpactKeyGuard)
+	check(IndexJSTSReachabilityRepoFile)
+	sort.Strings(absent)
+	var allowlisted []string
+	for name := range retiredAnchorAllowlist {
+		allowlisted = append(allowlisted, name)
+	}
+	sort.Strings(allowlisted)
+	if !slices.Equal(absent, allowlisted) {
+		t.Fatalf("absent anchors = %v, retired allowlist = %v; reconcile retiredAnchorAllowlist", absent, allowlisted)
+	}
+}
+
+// migrationIndexStatementIfPresent reports the CREATE INDEX statement for
+// name in the embedded migrations, or ok=false when no definition creates
+// it. Callers that pin catalog anchors must go through anchorStatement so
+// absences stay allowlisted; this raw probe exists for the allowlist
+// exactness test above.
 func migrationIndexStatementIfPresent(t *testing.T, name string) (string, bool) {
 	t.Helper()
 	pattern := regexp.MustCompile(`(?is)CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?IF\s+NOT\s+EXISTS\s+` + name + `\b[^;]*;`)
@@ -72,9 +135,9 @@ func TestBranchKindsAreProvableByAnchors(t *testing.T) {
 
 	for _, branch := range Branches() {
 		for _, equivalent := range branch.EquivalentAnchors {
-			equivalentStatement, ok := migrationIndexStatementIfPresent(t, equivalent)
+			equivalentStatement, ok := anchorStatement(t, equivalent)
 			if !ok {
-				continue // anchor dropped before the v1 baseline; nothing to pin
+				continue // allowlisted retired anchor; nothing to pin
 			}
 			if branch.Shape == ShapeScope {
 				if !strings.Contains(equivalentStatement, "(scope_id, generation_id,") {
@@ -87,9 +150,9 @@ func TestBranchKindsAreProvableByAnchors(t *testing.T) {
 				t.Errorf("%s: equivalent anchor %s must be partial on the bounded kind alone, got %v", branch.Name, equivalent, kinds)
 			}
 		}
-		statement, ok := migrationIndexStatementIfPresent(t, branch.Anchor)
+		statement, ok := anchorStatement(t, branch.Anchor)
 		if !ok {
-			continue // anchor dropped before the v1 baseline; nothing to pin
+			continue // allowlisted retired anchor; nothing to pin
 		}
 		if branch.Anchor == IndexScopeGeneration {
 			// Unpartial (scope_id, generation_id, fact_kind, observed_at):
@@ -125,9 +188,9 @@ func TestNewIndexStatementsMatchMigrations(t *testing.T) {
 	t.Parallel()
 
 	for _, index := range NewIndexes() {
-		stmt, ok := migrationIndexStatementIfPresent(t, index.Name)
+		stmt, ok := anchorStatement(t, index.Name)
 		if !ok {
-			continue
+			continue // allowlisted retired anchor; nothing to pin
 		}
 		gotKinds := indexPredicateKinds(t, stmt)
 		wantKinds := indexPredicateKinds(t, index.Statement)
@@ -145,7 +208,7 @@ func TestNewIndexStatementsMatchMigrations(t *testing.T) {
 func TestGuardPredicateMatchesIndex(t *testing.T) {
 	t.Parallel()
 
-	if guard, ok := migrationIndexStatementIfPresent(t, IndexSupplyChainImpactKeyGuard); ok {
+	if guard, ok := anchorStatement(t, IndexSupplyChainImpactKeyGuard); ok {
 		gotKinds := indexPredicateKinds(t, guard)
 		wantKinds := indexPredicateKinds(t, "CREATE INDEX x ON fact_records (y) WHERE "+GuardPredicate())
 		slices.Sort(gotKinds)
@@ -154,7 +217,7 @@ func TestGuardPredicateMatchesIndex(t *testing.T) {
 			t.Fatalf("guard index predicate kinds drifted from GuardPredicate(): baseline %v, generated %v", gotKinds, wantKinds)
 		}
 	}
-	if jsts, ok := migrationIndexStatementIfPresent(t, IndexJSTSReachabilityRepoFile); ok {
+	if jsts, ok := anchorStatement(t, IndexJSTSReachabilityRepoFile); ok {
 		// JSTSLanguagePredicate carries no fact_kind (language list only);
 		// pin its literals in the baseline predicate instead.
 		lowered := strings.ReplaceAll(strings.ToLower(jsts), "::text", "")

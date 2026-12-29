@@ -8,11 +8,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"log/slog"
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -22,90 +20,11 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
-
-// Issue #7142: a stale impact pass (a worker that read its evidence early and
-// commits after a fresher pass) must not retract or overwrite the fresher pass's
-// finding set, and must not add rows the fresher pass did not derive. These
-// proofs run the real handler, the real writer and the real Postgres sequence.
-
-// fencingLoader serves one fixed evidence set and can hold a pass inside its
-// evidence load, so a test can make an older-token pass finish last.
-type fencingLoader struct {
-	envelopes []facts.Envelope
-	gate      chan struct{}
-	entered   chan struct{}
-	once      sync.Once
-}
-
-func (l *fencingLoader) ListFacts(ctx context.Context, _, _ string) ([]facts.Envelope, error) {
-	if l.entered != nil {
-		l.once.Do(func() { close(l.entered) })
-	}
-	if l.gate != nil {
-		select {
-		case <-l.gate:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-	return append([]facts.Envelope(nil), l.envelopes...), nil
-}
-
-// ListActivePackageManifestDependencyFactsWithRefusals keeps the fencing
-// loader on the refusing seam (#10109): it holds no manifest rows, so it
-// reports no refusal, matching the pre-lane skip for these proofs.
-func (l *fencingLoader) ListActivePackageManifestDependencyFactsWithRefusals(
-	context.Context,
-	[]string,
-	[]string,
-) ([]facts.Envelope, bool, error) {
-	return nil, false, nil
-}
-
-// fencingEvidence derives exactly one finding, anchored to repositoryID: an npm
-// package a repository consumes at an affected version.
-func fencingEvidence(repositoryID string) []facts.Envelope {
-	return []facts.Envelope{
-		{
-			FactID: "cve:" + repositoryID, FactKind: chain.VulnerabilityCVEFactKind,
-			Payload: map[string]any{"cve_id": replaceSetLiveCVE, "advisory_id": replaceSetLiveCVE, "cvss_score": 8.1, "aliases": []any{replaceSetLiveCVE}},
-		},
-		{
-			FactID: "affected:" + repositoryID, FactKind: chain.VulnerabilityAffectedPackageFactKind,
-			Payload: map[string]any{
-				"cve_id": replaceSetLiveCVE, "advisory_id": replaceSetLiveCVE, "package_id": "pkg:npm/example", "ecosystem": "npm",
-				"package_name": "example", "affected_versions": []any{"1.2.3"}, "fixed_versions": []any{"1.3.0"},
-			},
-		},
-		{
-			FactID: "consume:" + repositoryID, FactKind: "reducer_package_consumption_correlation",
-			Payload: map[string]any{
-				"package_id": "pkg:npm/example", "relationship_kind": "consumption", "repository_id": repositoryID,
-				"dependency_range": "1.2.3", "canonical_writes": 1, "evidence_fact_ids": []any{"lock-1"},
-			},
-		},
-	}
-}
-
-func fencingHandler(db *sql.DB, loader *fencingLoader, inst *telemetry.Instruments, logs *bytes.Buffer) supplychaincore.SupplyChainImpactHandler {
-	handler := supplychaincore.SupplyChainImpactHandler{
-		FactLoader:         loader,
-		Writer:             replaceSetWriter(db),
-		FencingTokenIssuer: postgres.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
-		Instruments:        inst,
-		Now:                func() time.Time { return replaceSetLiveNow },
-	}
-	if logs != nil {
-		handler.Logger = slog.New(slog.NewJSONHandler(logs, nil))
-	}
-	return handler
-}
 
 func fencingIntent(id string) reducercontract.Intent {
 	return reducercontract.Intent{
@@ -450,15 +369,7 @@ INSERT INTO supply_chain_impact_write_admission (scope_id, generation_id, fencin
 VALUES ('scope:seed', 'gen:seed', $1, $2)`, watermark, replaceSetLiveNow); err != nil {
 		t.Fatalf("seed watermark: %v", err)
 	}
-	var migration string
-	for _, definition := range postgres.BootstrapDefinitions() {
-		if definition.Name == "supply_chain_impact_write_admission" {
-			migration = definition.SQL
-		}
-	}
-	if migration == "" {
-		t.Fatal("bootstrap has no supply_chain_impact_write_admission definition")
-	}
+	migration := supplyChainImpactSeedSQL
 	for range 2 { // idempotent: an operator may run the seed more than once
 		if _, err := db.ExecContext(ctx, migration); err != nil {
 			t.Fatalf("re-run the seed: %v", err)
@@ -490,15 +401,7 @@ func TestSupplyChainImpactSeedAdvancesAnUncalledSequenceEqualToTheWatermarkLive(
 	ctx, db := openReplaceSetLiveDB(t)
 	issuer := postgres.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}}
 
-	var migration string
-	for _, definition := range postgres.BootstrapDefinitions() {
-		if definition.Name == "supply_chain_impact_write_admission" {
-			migration = definition.SQL
-		}
-	}
-	if migration == "" {
-		t.Fatal("bootstrap has no supply_chain_impact_write_admission definition")
-	}
+	migration := supplyChainImpactSeedSQL
 	const watermark = 500
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO supply_chain_impact_write_admission (scope_id, generation_id, fencing_token, updated_at)

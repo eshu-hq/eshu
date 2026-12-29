@@ -19,9 +19,64 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
+
+// configArtifact170SQL is the frozen pre-squash 170 read-model DDL,
+// re-applied verbatim below (Wave 2A folded 170 into 001_baseline.sql).
+const configArtifact170SQL = `CREATE TABLE IF NOT EXISTS config_artifact_content_versions (
+    repo_id TEXT PRIMARY KEY,
+    version BIGINT NOT NULL,
+    bumped_xid xid8 NOT NULL,
+    bumped_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS config_artifact_repo_state (
+    repo_id TEXT PRIMARY KEY,
+    content_version BIGINT NULL,
+    extractor_version INTEGER NOT NULL,
+    row_count INTEGER NULL,
+    files_listed INTEGER NOT NULL DEFAULT 0,
+    candidate_count INTEGER NOT NULL DEFAULT 0,
+    candidates_read INTEGER NOT NULL DEFAULT 0,
+    list_truncated BOOLEAN NOT NULL DEFAULT FALSE,
+    scope_id TEXT NOT NULL DEFAULT '',
+    generation_id TEXT NOT NULL DEFAULT '',
+    derived_at TIMESTAMPTZ NULL,
+    failure_count INTEGER NOT NULL DEFAULT 0,
+    last_error_class TEXT NULL,
+    last_failure_at TIMESTAMPTZ NULL,
+    last_failure_extractor_version INTEGER NULL
+);
+
+CREATE OR REPLACE FUNCTION config_artifact_utf8(t text) RETURNS bytea
+LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+RETURN convert_to(t, 'UTF8');
+
+CREATE TABLE IF NOT EXISTS config_artifact_paths (
+    repo_id TEXT NOT NULL,
+    raw_path TEXT NOT NULL,
+    relative_path TEXT NOT NULL,
+    evidence_kind TEXT NOT NULL,
+    name_scoped BOOLEAN NOT NULL,
+    row_digest BYTEA GENERATED ALWAYS AS (sha256(config_artifact_utf8(
+        length(raw_path)::text || ':' || raw_path ||
+        length(relative_path)::text || ':' || relative_path ||
+        evidence_kind))) STORED,
+    PRIMARY KEY (repo_id, row_digest)
+) WITH (autovacuum_vacuum_scale_factor = 0.02);
+
+CREATE TABLE IF NOT EXISTS config_artifact_backfill_markers (
+    marker_name TEXT PRIMARY KEY,
+    completed_at TIMESTAMPTZ NOT NULL
+);
+
+-- The reducer walker stores where its last page ended, so a restarted
+-- process resumes from one primary-key lookup.
+CREATE TABLE IF NOT EXISTS config_artifact_reconcile_cursor (
+    walk_name TEXT PRIMARY KEY,
+    cursor TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);`
 
 // digestRow is one config_artifact_paths row the digest proofs insert.
 type digestRow struct {
@@ -200,15 +255,7 @@ WHERE tg.tgrelid = 'content_files'::regclass AND p.proname LIKE 'config_artifact
 func TestMigrationReRunsLive(t *testing.T) {
 	ctx, db := openDatabase(t)
 
-	var migration string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if def.Name == "config_artifact_read_model" {
-			migration = def.SQL
-		}
-	}
-	if migration == "" {
-		t.Fatal("migration config_artifact_read_model not found")
-	}
+	migration := configArtifact170SQL
 	if _, err := db.ExecContext(ctx, migration); err != nil {
 		t.Fatalf("re-apply migration 170: %v", err)
 	}

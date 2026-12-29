@@ -11,7 +11,7 @@
 #   scripts/generate-postgres-v1-baseline.sh [SRC_REF] [OUT_DIR]
 #
 # SRC_REF defaults to BASELINE_SOURCE_REF or 5a383a71e4 (the pre-squash
-# base; archive tag archive/pre-v1-migrations-597 names the same tree).
+# base; archive tag archive/pre-v1-migrations-598 names the same tree).
 # OUT_DIR defaults to go/internal/storage/postgres/migrations.
 set -euo pipefail
 

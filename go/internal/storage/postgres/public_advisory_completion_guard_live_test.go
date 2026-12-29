@@ -21,6 +21,25 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
+// completionGuardTrigger260SQL and completionGuardTriggerWhen372SQL are
+// the frozen pre-squash 260 (unscoped) and 372 (WHEN-scoped) trigger
+// statements. The baseline ships only the 372 form; the proof applies
+// each verbatim to compare their behavior (Wave 2A).
+const completionGuardTrigger260SQL = `CREATE OR REPLACE TRIGGER scanner_public_advisory_completion_guard
+BEFORE UPDATE OF status ON public.workflow_work_items
+FOR EACH ROW EXECUTE FUNCTION
+    eshu_security.guard_public_advisory_completion_v1();
+`
+
+const completionGuardTriggerWhen372SQL = `CREATE OR REPLACE TRIGGER scanner_public_advisory_completion_guard
+BEFORE UPDATE OF status ON public.workflow_work_items
+FOR EACH ROW
+WHEN ((NEW.status <> 'completed'
+       OR OLD.status = 'completed'
+       OR OLD.collector_kind <> 'vulnerability_intelligence') IS NOT TRUE)
+EXECUTE FUNCTION eshu_security.guard_public_advisory_completion_v1();
+`
+
 const (
 	completionGuardBaseMigration = "260_scanner_public_advisory_completion_guard.sql"
 	completionGuardWhenMigration = "372_scanner_public_advisory_completion_guard_when.sql"
@@ -29,30 +48,49 @@ const (
 	completionGuardRunID         = "completion-guard-run"
 )
 
-// completionGuardMigrationSQL returns one embedded migration's SQL, so the
-// trigger statements under test are the shipped bytes, never a copy.
-func completionGuardMigrationSQL(t *testing.T, filename string) string {
+// completionGuardFunctionBody extracts the guard function body from the
+// v1 baseline (the shipped 260/372 function body, unchanged by the squash;
+// neither trigger migration touched the function).
+func completionGuardFunctionBody(t *testing.T) string {
 	t.Helper()
 	for _, def := range BootstrapDefinitions() {
-		if strings.HasSuffix(def.Path, "/"+filename) {
-			return def.SQL
+		if !strings.HasSuffix(def.Path, "/001_baseline.sql") {
+			continue
 		}
+		fnStart := strings.Index(def.SQL, "FUNCTION eshu_security.guard_public_advisory_completion_v1()")
+		if fnStart < 0 {
+			t.Fatal("guard function missing from 001 baseline")
+		}
+		bodyStart := strings.Index(def.SQL[fnStart:], "AS $$") + len("AS $$")
+		bodyStart += fnStart
+		end := strings.Index(def.SQL[bodyStart:], "$$;")
+		if end < 0 {
+			t.Fatal("guard function body unterminated in 001 baseline")
+		}
+		return def.SQL[bodyStart : bodyStart+end]
 	}
-	t.Fatalf("migration %s is not embedded", filename)
+	t.Fatal("001 baseline missing from BootstrapDefinitions()")
 	return ""
 }
 
-// completionGuardTriggerStatement returns the tail of a migration from its
-// last CREATE OR REPLACE TRIGGER: the 260 unscoped trigger or the 372 scoped
-// one.
+// completionGuardTriggerStatement returns the frozen trigger statement for
+// the named pre-squash migration: the 260 unscoped trigger or the 372
+// WHEN-scoped one.
 func completionGuardTriggerStatement(t *testing.T, filename string) string {
 	t.Helper()
-	text := completionGuardMigrationSQL(t, filename)
-	start := strings.LastIndex(text, "CREATE OR REPLACE TRIGGER")
-	if start < 0 || !strings.HasPrefix(text[start:], completionGuardTriggerHead) {
+	var text string
+	switch filename {
+	case completionGuardBaseMigration:
+		text = completionGuardTrigger260SQL
+	case completionGuardWhenMigration:
+		text = completionGuardTriggerWhen372SQL
+	default:
+		t.Fatalf("unknown completion guard migration %s", filename)
+	}
+	if !strings.HasPrefix(text, completionGuardTriggerHead) {
 		t.Fatalf("%s has no %q statement", filename, strings.TrimSpace(completionGuardTriggerHead))
 	}
-	return text[start:]
+	return text
 }
 
 func completionGuardApply(t *testing.T, f publicAdvisoryProjectionFixture, filename string) {
@@ -377,9 +415,7 @@ func TestPublicAdvisoryCompletionGuardTransitionMatrixLive(t *testing.T) {
 	f := newCompletionGuardFixture(t)
 	seedCompletionGuardCells(t, f)
 
-	guardSQL := completionGuardMigrationSQL(t, completionGuardBaseMigration)
-	bodyStart := strings.Index(guardSQL, "AS $$") + len("AS $$")
-	shippedBody := guardSQL[bodyStart : bodyStart+strings.Index(guardSQL[bodyStart:], "$$;")]
+	shippedBody := completionGuardFunctionBody(t)
 	if prosrc := completionGuardCatalog(t, f); prosrc != shippedBody {
 		t.Fatalf("guard function source differs from the shipped 260 body:\n%s", prosrc)
 	}

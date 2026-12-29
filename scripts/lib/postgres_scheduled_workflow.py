@@ -380,16 +380,7 @@ FRESHNESS_SCALE_PREAMBLE = (
     "          docker exec \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "
     "-U eshu -d postgres -c 'CREATE DATABASE eshu_freshness_scale'",
     "          docker exec -i \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "
-    "-q -U eshu -d eshu_freshness_scale < internal/storage/postgres/migrations/001_ingestion_scopes.sql",
-    "          docker exec -i \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "
-    "-q -U eshu -d eshu_freshness_scale < internal/storage/postgres/migrations/002_scope_generations.sql",
-    "          python3 -c 'import re; path=\"internal/storage/postgres/migrations/003_fact_records.sql\"; "
-    "statements=[s.strip() for s in open(path).read().split(\";\")]; "
-    "keep=[s for s in statements if s and not re.match(r\"(?is)^(--[^\\n]*\\n\\s*)*CREATE\\s+(UNIQUE\\s+)?INDEX\", s)]; "
-    "print(\";\\n\".join(keep) + \";\")' | docker exec -i \"${{ job.services.postgres.id }}\" "
-    "psql -v ON_ERROR_STOP=1 -q -U eshu -d eshu_freshness_scale",
-    "          docker exec -i \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "
-    "-q -U eshu -d eshu_freshness_scale < internal/storage/postgres/migrations/136_changed_since_link_ledger.sql",
+    "-q -U eshu -d eshu_freshness_scale < internal/storage/postgres/migrations/001_baseline.sql",
     "          docker exec -i \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "
     "-q -U eshu -d eshu_freshness_scale < internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql",
     "          docker exec \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "

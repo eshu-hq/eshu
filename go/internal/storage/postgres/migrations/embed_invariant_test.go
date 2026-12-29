@@ -24,13 +24,13 @@ import (
 //
 // Wave 2A (v1.0 squash, Option A): the pre-squash 598-file sequence
 // (001..559 at base commit 5a383a71e4, archive tag
-// archive/pre-v1-migrations-597) was squashed into the three baselines
+// archive/pre-v1-migrations-598) was squashed into the three baselines
 // 001_baseline.sql / 002_baseline_public_only.sql /
 // 003_kubernetes_live_object_ownership_current.sql (renamed from 558).
 // The per-migration accretion history that used to live here is preserved
 // in git history at the archive tag.
 const (
-	goldenBootstrapDefinitionsDigest = "e01193cc56e683e6eb6902f277f9606f502628153d1989a52a35882e4f1e95b6"
+	goldenBootstrapDefinitionsDigest = "47e0801150c2c8ee37184ceb183fb50a8c16a23594036699a09e30db50d0fedf"
 	goldenBootstrapDefinitionsCount  = 3
 )
 
@@ -102,15 +102,6 @@ func baselineSQLForTest() string {
 }
 
 // baselineStatementsForTest returns the non-PublicOnly baseline statements.
-func baselineStatementsForTest() []string {
-	var out []string
-	for _, def := range BootstrapDefinitions() {
-		if !def.PublicOnly {
-			out = append(out, def.SQL)
-		}
-	}
-	return out
-}
 
 // containsSQLForTest is strings.Contains over case/whitespace-normalized
 // SQL: baseline dump form differs from migration-era form in type casing

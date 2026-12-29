@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"path"
 	"strings"
 	"sync"
 	"testing"
@@ -18,11 +17,22 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
+
+// driftRepoReopenFingerprintsDDL is the frozen pre-squash 434 DDL,
+// re-applied verbatim below to prove idempotency against the baseline
+// catalog (Wave 2A folded 434 into 001_baseline.sql).
+const driftRepoReopenFingerprintsDDL = `CREATE TABLE IF NOT EXISTS config_state_drift_repo_reopen_fingerprints (
+    scope_id TEXT PRIMARY KEY
+        REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
+    generation_id TEXT NOT NULL,
+    config_fingerprint TEXT NOT NULL,
+    backend_targets JSONB NOT NULL DEFAULT '[]'::jsonb,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);`
 
 func openRepoReopenLiveTestDB(t *testing.T) (context.Context, *sql.DB, string) {
 	t.Helper()
@@ -135,17 +145,7 @@ func TestConfigStateDriftRepoReopenTriggerLifecycleAndExplainLive(t *testing.T) 
 	ctx, database, _ := openRepoReopenLiveTestDB(t)
 
 	// 1. Migration 434 DDL idempotency, survival across generation prune, and CASCADE on scope delete.
-	var mig434 string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if path.Base(def.Path) == "434_config_state_drift_repo_reopen_fingerprints.sql" {
-			mig434 = def.SQL
-			break
-		}
-	}
-	if mig434 == "" {
-		t.Fatal("434_config_state_drift_repo_reopen_fingerprints.sql missing from BootstrapDefinitions")
-	}
-	if _, err := database.ExecContext(ctx, mig434); err != nil {
+	if _, err := database.ExecContext(ctx, driftRepoReopenFingerprintsDDL); err != nil {
 		t.Fatalf("re-run migration 434 DDL failed: %v", err)
 	}
 

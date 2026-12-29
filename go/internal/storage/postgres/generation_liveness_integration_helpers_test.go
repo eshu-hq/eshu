@@ -102,7 +102,8 @@ CREATE TABLE fact_work_items (
     failure_details TEXT NULL,
     payload         JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at      TIMESTAMPTZ NOT NULL,
-    updated_at      TIMESTAMPTZ NOT NULL
+    updated_at      TIMESTAMPTZ NOT NULL,
+    reopened_at     TIMESTAMPTZ NULL
 );
 
 CREATE TABLE shared_projection_intents (
@@ -117,7 +118,8 @@ CREATE TABLE shared_projection_intents (
     partition_hash    NUMERIC(20, 0) NULL,
     payload           JSONB NOT NULL,
     created_at        TIMESTAMPTZ NOT NULL,
-    completed_at      TIMESTAMPTZ NULL
+    completed_at      TIMESTAMPTZ NULL,
+    reopened_at       TIMESTAMPTZ NULL
 );
 
 CREATE TABLE graph_projection_phase_state (

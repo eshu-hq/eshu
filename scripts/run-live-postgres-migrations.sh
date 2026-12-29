@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the seven migration/ownership integration proofs on one owned PG18 fixture.
+# Run the five migration/ownership integration proofs on one owned PG18 fixture.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -88,20 +88,10 @@ identity="$(docker exec -u postgres "${name}" psql -X -Atq -v ON_ERROR_STOP=1 \
   -F '|')" || die 'fixture identity query failed'
 [[ "${identity}" =~ ^([1-9][0-9]*)\|180006$ ]] || die 'fixture is not PostgreSQL 18.6 with a canonical system ID'
 system_id="${BASH_REMATCH[1]}"
-token="$(openssl rand -hex 16)" || die 'cannot generate fixture token'
-[[ "${token}" =~ ^[0-9a-f]{32}$ ]] || die 'fixture token is not 32 lowercase hex digits'
-
-docker exec -u postgres "${name}" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
-  -c "CREATE ROLE eshu169fixture WITH LOGIN SUPERUSER PASSWORD '${token}'" >/dev/null ||
-  die 'cannot create fixture role'
-docker exec -u postgres "${name}" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
-  -c 'CREATE DATABASE eshu169fixture OWNER eshu169fixture' >/dev/null ||
-  die 'cannot create migration fixture database'
 docker exec -u postgres "${name}" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
   -c 'CREATE DATABASE eshu_7033_rollback' >/dev/null ||
   die 'cannot create rollback fixture database'
 
-export ESHU_POSTGRES_MIGRATION169_TEST_DSN="postgres://eshu169fixture:${token}@127.0.0.1:${port}/eshu169fixture?sslmode=disable"
 export ESHU_7033_ROLLBACK_TEST_DSN="postgres://postgres@127.0.0.1:${port}/eshu_7033_rollback?sslmode=disable"
 export ESHU_TEST_POSTGRES_SYSTEM_IDENTIFIER="${system_id}"
 events="${scratch}/events.jsonl"

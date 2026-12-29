@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,7 +16,6 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -54,27 +52,10 @@ func openAWSDriftRegionalScopesLiveDB(t *testing.T) (context.Context, *sql.DB) {
 }
 
 func applyAWSDriftRegionalScopesLiveSchema(ctx context.Context, database *sql.DB) error {
-	want := []string{
-		"001_ingestion_scopes.sql",
-		"002_scope_generations.sql",
-		"003_fact_records.sql",
-		"090_fact_records_aws_cloud_runtime_drift_fencing_token_idx.sql",
-		"099_fact_records_keyset_index.sql",
-	}
-	byBase := make(map[string]migrations.Definition, len(want))
-	for _, def := range migrations.BootstrapDefinitions() {
-		byBase[path.Base(def.Path)] = def
-	}
-	for _, name := range want {
-		def, ok := byBase[name]
-		if !ok {
-			return fmt.Errorf("required migration %s not found in BootstrapDefinitions()", name)
-		}
-		if _, err := database.ExecContext(ctx, def.SQL); err != nil {
-			return fmt.Errorf("apply %s: %w", name, err)
-		}
-	}
-	return nil
+	// Wave 2A: the pre-squash per-file migrations this helper used to
+	// slice are folded into 001_baseline.sql; apply the full baseline
+	// bootstrap so the proof runs against the shipped catalog.
+	return ApplyBootstrap(ctx, SQLDB{DB: database})
 }
 
 func seedAWSDriftRegionalScopesCorpus(t *testing.T, ctx context.Context, database *sql.DB) {

@@ -109,19 +109,9 @@ class InventoryFragmentTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         runner.verify_inventory(ROOT, inventory)
 
-    def test_runtime_fallback_index_uses_existing_admin_group(self) -> None:
-        """Keep the new migrator proof in the existing disposable storage leg."""
-        path = ("go/internal/storage/postgres/"
-                "supply_chain_runtime_filter_index_restart_live_test.go")
-        inventory = runner.load_inventory()
-        self.assertEqual(inventory.get(path), {
-            "group": "disposable_storage",
-            "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-            "tests": ["TestSupplyChainRuntimeFallbackIndexRestartSafetyLive"],
-        })
-        self.assertIn("ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES",
-                      runner.ADMIN_ENVS["disposable_storage"])
-        runner.verify_inventory(ROOT, inventory)
+    # Wave 2A retired TestSupplyChainRuntimeFallbackIndexRestartSafetyLive
+    # with the pre-squash index-migration restart proofs; its disposable
+    # storage enrollment row and this pin retired with it.
 
     def test_bad_fragment_index_rejected(self) -> None:
         """Missing, duplicate, and traversal fragments fail before enrollment."""

@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -24,9 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 	ownerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func openCloudflareProofDB(t *testing.T) (context.Context, *sql.DB) {
@@ -330,100 +327,6 @@ WHERE tgrelid = 'fact_work_items'::regclass
 		if hasFact(r4, "f-alb-pending-v2") || hasFact(r4, "f-alb-pending-v2b") {
 			t.Fatalf("cache returned retired scope facts after scope retirement without InvalidateCache")
 		}
-	})
-
-	t.Run("migration_462_populated_first_and_repeated_apply", func(t *testing.T) {
-		var mig462SQL string
-		for _, def := range migrations.BootstrapDefinitions() {
-			if def.Name == "dns_records_current_cloudflare_provider" {
-				mig462SQL = def.SQL
-				break
-			}
-		}
-		if mig462SQL == "" {
-			t.Fatal("missing dns_records_current_cloudflare_provider definition in BootstrapDefinitions()")
-		}
-
-		const migScope = "cloudflare:mig462-pop:global"
-		seedCFScopeGenLive(ctx, t, db, migScope, "cloud_account", "cloudflare", "mig462-pop", "gen-mig-1", "active", "gen-mig-1", now)
-		t.Cleanup(func() {
-			_, _ = db.ExecContext(context.Background(), `DELETE FROM ingestion_scopes WHERE scope_id = $1`, migScope)
-		})
-
-		// Revert dns_records_current.provider CHECK back to 448's three-provider constraint,
-		// populate 99 aws/gcp/azure rows, then verify first and repeated migration 462 execution.
-		mustExecCFSQL(ctx, t, db, "seed populated aws/gcp/azure rows in dns_records_current", `
-INSERT INTO dns_records_current (record_uid, provider, scope_id, generation_id, account_id, hosted_zone_id, record_name, normalized_record_name, record_type)
-SELECT 'rec-pop-' || i,
-       (ARRAY['aws','gcp','azure'])[1 + (i % 3)],
-       $1,
-       'gen-mig-1',
-       'acct-pop',
-       'z-pop',
-       'host-' || i || '.example.com',
-       'host-' || i || '.example.com',
-       'A'
-FROM generate_series(1, 99) AS i`, migScope)
-
-		mustExecCFSQL(ctx, t, db, "reset constraint to pre-462 3-provider CHECK", `
-ALTER TABLE dns_records_current DROP CONSTRAINT IF EXISTS dns_records_current_provider_check;
-ALTER TABLE dns_records_current ADD CONSTRAINT dns_records_current_provider_check CHECK (provider IN ('aws', 'gcp', 'azure'));`)
-
-		_, preErr := db.ExecContext(ctx, `
-INSERT INTO dns_records_current (record_uid, provider, scope_id, generation_id)
-VALUES ('rec-cf-pre462', 'cloudflare', $1, 'gen-mig-1')`, migScope)
-		var prePGErr *pgconn.PgError
-		if !errors.As(preErr, &prePGErr) || prePGErr.Code != "23514" {
-			t.Fatalf("pre-462 insert cloudflare err = %v, want SQLSTATE 23514 check_violation", preErr)
-		}
-
-		// First application of migration 462 on populated dns_records_current.
-		mustExecCFSQL(ctx, t, db, "apply migration 462 first pass on populated table", mig462SQL)
-
-		var conValidated bool
-		var conDef string
-		if err := db.QueryRowContext(ctx, `
-SELECT convalidated, pg_get_constraintdef(oid)
-FROM pg_constraint
-WHERE conrelid = 'dns_records_current'::regclass
-  AND conname = 'dns_records_current_provider_check'`).Scan(&conValidated, &conDef); err != nil {
-			t.Fatalf("inspect migrated constraint: %v", err)
-		}
-		if !conValidated || !strings.Contains(conDef, "cloudflare") {
-			t.Fatalf("after migration 462 first pass: convalidated=%v def=%q, want validated constraint permitting cloudflare", conValidated, conDef)
-		}
-
-		mustExecCFSQL(ctx, t, db, "insert cloudflare row after migration 462", `
-INSERT INTO dns_records_current (record_uid, provider, scope_id, generation_id, account_id, hosted_zone_id, record_name, normalized_record_name, record_type)
-VALUES ('rec-cf-post462', 'cloudflare', $1, 'gen-mig-1', 'cf-mig', 'z-cf', 'edge.example.com', 'edge.example.com', 'A')`, migScope)
-
-		_, invalidErr := db.ExecContext(ctx, `
-INSERT INTO dns_records_current (record_uid, provider, scope_id, generation_id)
-VALUES ('rec-bad-provider', 'invalid-provider', $1, 'gen-mig-1')`, migScope)
-		var invalidPGErr *pgconn.PgError
-		if !errors.As(invalidErr, &invalidPGErr) || invalidPGErr.Code != "23514" {
-			t.Fatalf("invalid provider insert err = %v, want SQLSTATE 23514 check_violation", invalidErr)
-		}
-
-		// Repeated application of migration 462 on the populated table must be idempotent.
-		mustExecCFSQL(ctx, t, db, "apply migration 462 repeated pass on populated table", mig462SQL)
-		var rowCount int
-		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM dns_records_current WHERE scope_id = $1`, migScope).Scan(&rowCount); err != nil {
-			t.Fatalf("count populated dns_records_current rows: %v", err)
-		}
-		if err := db.QueryRowContext(ctx, `
-SELECT convalidated, pg_get_constraintdef(oid)
-FROM pg_constraint
-WHERE conrelid = 'dns_records_current'::regclass
-  AND conname = 'dns_records_current_provider_check'`).Scan(&conValidated, &conDef); err != nil {
-			t.Fatalf("re-inspect constraint after repeated apply: %v", err)
-		}
-		if rowCount != 100 || !conValidated || !strings.Contains(conDef, "cloudflare") {
-			t.Fatalf("after repeated apply: rows=%d convalidated=%v def=%q, want rows=100 validated=true", rowCount, conValidated, conDef)
-		}
-		t.Logf("migration 462 populated PG18 check: first+repeated apply passed, populated_rows=%d, convalidated=%v, def=%s", rowCount, conValidated, conDef)
-
-		mustExecCFSQL(ctx, t, db, "cleanup migration 462 test scope", `DELETE FROM ingestion_scopes WHERE scope_id = $1`, migScope)
 	})
 
 	t.Run("scaled_2k_explain_and_cache_latency", func(t *testing.T) {

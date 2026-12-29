@@ -237,11 +237,3 @@ func TestFactStoreListActiveContainerImageCIFactsPaginates(t *testing.T) {
 // AND-chain shape -- extractIdentityFilter (identity_epoch_cache_fingerprint_test.go)
 // requires the predicate to open with '(' immediately, which migration 082's
 // simple three-clause AND chain does not.
-func extractWhereClause(sql string) string {
-	whereIdx := strings.Index(sql, "WHERE")
-	if whereIdx < 0 {
-		panic("cannot find WHERE in migration SQL: " + sql)
-	}
-	rest := strings.TrimSpace(sql[whereIdx+5:])
-	return strings.TrimSuffix(strings.TrimSpace(rest), ";")
-}

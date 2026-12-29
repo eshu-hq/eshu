@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path"
 	"strings"
 	"testing"
 
@@ -17,6 +16,39 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
+
+// writeStopFrozenSQL is the frozen pre-squash 358 trigger DDL, applied
+// verbatim below (Wave 2A folded 358 into 001_baseline.sql).
+const writeStopFrozenSQL = `CREATE OR REPLACE FUNCTION reject_supply_chain_impact_finding_fact_record_write()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $function$
+BEGIN
+    RAISE EXCEPTION USING
+        ERRCODE = '55000',
+        MESSAGE = 'reducer_supply_chain_impact_finding fact_records writes are stopped: findings are stored in supply_chain_impact_finding_supports (#10880)',
+        CONSTRAINT = 'fact_records_reject_supply_chain_impact_finding',
+        TABLE = 'fact_records';
+END;
+$function$;
+
+DO $trigger$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_trigger
+        WHERE tgrelid = 'fact_records'::regclass
+          AND tgname = 'fact_records_reject_supply_chain_impact_finding'
+          AND NOT tgisinternal
+    ) THEN
+        CREATE TRIGGER fact_records_reject_supply_chain_impact_finding
+        BEFORE INSERT OR UPDATE ON fact_records
+        FOR EACH ROW
+        WHEN (NEW.fact_kind = 'reducer_supply_chain_impact_finding')
+        EXECUTE FUNCTION reject_supply_chain_impact_finding_fact_record_write();
+    END IF;
+END;
+$trigger$;`
 
 // The live half of the finding-fact write stop (#10880 PR-C2 k). The hermetic test reads
 // the migration text; this one installs the trigger and reads the real *pgconn.PgError it
@@ -49,19 +81,19 @@ WHERE tgrelid = 'fact_records'::regclass AND tgname = $1 AND NOT tgisinternal`,
 	return state
 }
 
-// applyWriteStopMigration applies migration 358 through the production applier, as a
-// bootstrap would, so a multi-statement file runs the way it ships.
+// applyWriteStopMigration applies the frozen 358 trigger DDL through the
+// production applier, as a bootstrap would, so a multi-statement file runs
+// the way it ships.
 func applyWriteStopMigration(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	for _, def := range postgres.BootstrapDefinitions() {
-		if path.Base(def.Path) == writeStopMigration {
-			if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, []postgres.Definition{def}); err != nil {
-				t.Fatalf("apply %s: %v", writeStopMigration, err)
-			}
-			return
-		}
+	def := postgres.Definition{
+		Name: "supply_chain_impact_finding_fact_write_stop",
+		Path: "test/" + writeStopMigration,
+		SQL:  writeStopFrozenSQL,
 	}
-	t.Fatalf("bootstrap definitions carry no %s", writeStopMigration)
+	if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, []postgres.Definition{def}); err != nil {
+		t.Fatalf("apply %s: %v", writeStopMigration, err)
+	}
 }
 
 func writeStopFactCount(t *testing.T, ctx context.Context, db *sql.DB, kind string) int {

@@ -46,7 +46,7 @@ filtering/ordering/joining in application code, was considered and rejected.
 predicate and `provider_object_id` ordering push directly into the partial
 expression index `fact_records_incident_routing_applied_service_idx`
 (`schema_fact_records_incident_indexes.go`, mirrored in
-`migrations/003_fact_records.sql`):
+`go/internal/storage/postgres/migrations/001_baseline.sql`):
 
 ```sql
 CREATE INDEX IF NOT EXISTS fact_records_incident_routing_applied_service_idx

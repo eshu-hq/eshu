@@ -281,6 +281,16 @@ func parseMigrationTables(tables map[string]*censusMigrationTable, text string) 
 				rest = strings.Join(after, " ")
 			}
 			table.parents = append(table.parents, censusMigrationReferences(alterBody)...)
+			// ATTACH PARTITION (including inside DO guard blocks in the
+			// v1 baseline) rolls the child up to its parent, matching
+			// the live information_schema partition rollup.
+			if index := strings.Index(strings.ToUpper(alterBody), "ATTACH PARTITION "); index >= 0 {
+				child := statementTableName(strings.ToUpper(alterBody[index+len("ATTACH PARTITION "):]))
+				if child != "" && child != name {
+					childTable := ensureMigrationTable(tables, child)
+					childTable.parents = append(childTable.parents, "partition:"+name)
+				}
+			}
 			cursor = at + len("ALTER TABLE ")
 		default:
 			header := rest

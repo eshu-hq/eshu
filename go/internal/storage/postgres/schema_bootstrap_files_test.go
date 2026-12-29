@@ -7,13 +7,12 @@ import (
 	"context"
 	"database/sql"
 	"os"
-
 	"path/filepath"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 func TestApplyBootstrapExecutesDefinitionsInOrder(t *testing.T) {

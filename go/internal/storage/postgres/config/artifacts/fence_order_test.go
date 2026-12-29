@@ -4,7 +4,6 @@
 package artifacts_test
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -15,24 +14,6 @@ import (
 // row the seed skips (ON CONFLICT DO NOTHING) is already fenced. A seed that
 // ran first would leave a window where a write changes content without a
 // bump.
-func fenceOrderError(names []string) error {
-	index := map[string]int{}
-	for i, name := range names {
-		index[name] = i
-	}
-	tables, okTables := index["config_artifact_read_model"]
-	triggers, okTriggers := index["content_files_version_fence"]
-	seed, okSeed := index["config_artifact_content_versions_seed"]
-	switch {
-	case !okTables || !okTriggers || !okSeed:
-		return fmt.Errorf("missing a PR3b migration: tables %v, triggers %v, seed %v", okTables, okTriggers, okSeed)
-	case tables > triggers:
-		return fmt.Errorf("fence triggers (position %d) apply before the migration 170 tables (position %d)", triggers, tables)
-	case triggers > seed:
-		return fmt.Errorf("version-0 seed (position %d) applies before the fence triggers (position %d)", seed, triggers)
-	}
-	return nil
-}
 
 // TestFenceMigrationsApplyTriggersBeforeSeed pins the PR3b-1b order inside
 // the v1 baseline: read-model tables, then the fence triggers, then any

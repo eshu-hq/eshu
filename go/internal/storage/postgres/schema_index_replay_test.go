@@ -117,41 +117,6 @@ var (
 // plus live_fence_keys (migration 548) and pg_stat_user_indexes shows
 // near-zero lifetime scans; every tracked install converges once and stays
 // converged, and an untracked replay rebuilds it in 005 and drops it in 550.
-var replayRebuiltIndexNames = []string{
-	"collector_evidence_summary_scope_gen_idx",
-	"fact_records_active_container_image_refs_idx",
-	"fact_records_active_package_dependency_entity_idx",
-	"fact_records_anchor_payload_trgm_idx",
-	"fact_records_container_image_identity_digest_idx",
-	"fact_records_container_image_identity_legacy_cleanup_idx",
-	"fact_records_container_image_identity_outcome_idx",
-	"fact_records_container_image_identity_ref_idx",
-	"fact_records_container_image_identity_repository_idx",
-	"fact_records_container_image_identity_service_anchor_idx",
-	"fact_records_container_image_identity_source_repository_anchor_idx",
-	"fact_records_container_image_identity_workload_anchor_idx",
-	"fact_records_domain_family_fact_id_uniq",
-	"fact_records_kubernetes_live_namespace_lookup_idx",
-	"fact_records_kubernetes_live_pod_template_object_idx",
-	"fact_records_sci_foreign_member_tokens_v4_idx",
-	"fact_records_supply_chain_impact_active_scan_idx",
-	"fact_records_supply_chain_impact_advisory_lookup_idx",
-	"fact_records_supply_chain_impact_finding_id_idx",
-	"fact_records_supply_chain_impact_group_members_idx",
-	"fact_records_supply_chain_impact_lookup_idx",
-	"fact_records_supply_chain_impact_package_lookup_idx",
-	"fact_records_supply_chain_impact_priority_lookup_idx",
-	"fact_records_supply_chain_impact_repository_lookup_idx",
-	"fact_records_supply_chain_impact_status_lookup_idx",
-	"fact_records_supply_chain_impact_winners_keyed_idx",
-	"fact_records_work_item_external_link_url_idx",
-	"fact_work_items_cross_scope_source_v2_idx",
-	"fact_work_items_cross_scope_source_v3_idx",
-	"fact_work_items_cross_scope_source_v4_idx",
-	"fact_work_items_reducer_conflict_claim_idx",
-	"supply_chain_impact_finding_supports_keyed_triple_guard_idx",
-	"supply_chain_impact_finding_supports_covering_winner_idx",
-}
 
 // replayGuardedRedefinition records an index name a later migration redefines
 // IN PLACE because an immutable earlier migration still creates the name. The
@@ -159,20 +124,17 @@ var replayRebuiltIndexNames = []string{
 // fires once per database and is a no-op on every replay after the live create
 // has run; TestReplayGuardedRedefinitionsAreGuarded pins that shape and a live
 // test proves the no-rebuild behaviour against real Postgres.
-type replayGuardedRedefinition struct {
-	// DropPath is the only definition allowed to drop the name.
-	DropPath string
-	// Guard must appear in DropPath's statements: the predicate that limits
-	// the drop to the stale definition.
-	Guard string
-	// LivePath is the last definition to create the name, and its create must
-	// carry LiveMarker, the column the guard looks for.
-	LivePath   string
-	LiveMarker string
-	// LiveProof names the live test that proves a replay neither drops nor
-	// rebuilds the redefined index.
-	LiveProof string
-}
+
+// DropPath is the only definition allowed to drop the name.
+
+// Guard must appear in DropPath's statements: the predicate that limits
+// the drop to the stale definition.
+
+// LivePath is the last definition to create the name, and its create must
+// carry LiveMarker, the column the guard looks for.
+
+// LiveProof names the live test that proves a replay neither drops nor
+// rebuilds the redefined index.
 
 // replayGuardedRedefinitions is keyed by index name. An entry exempts that name
 // from TestBootstrapDefinitionsDoNotRebuildIndexesOnEveryReplay only while
@@ -185,44 +147,23 @@ type replayGuardedRedefinition struct {
 // active generation for one service id. So 128 drops the name only while its
 // indexdef lacks scope_id, and 129 recreates it on (scope_id, service_id);
 // after that, 025, 128, and 129 are all no-ops on replay.
-var replayGuardedRedefinitions = map[string]replayGuardedRedefinition{
-	"service_materialization_generations_active_service_idx": {
-		DropPath:   "go/internal/storage/postgres/migrations/128_service_materialization_generations_active_service_idx_rescope.sql",
-		Guard:      "indexdef NOT LIKE '%scope_id%'",
-		LivePath:   "go/internal/storage/postgres/migrations/129_service_materialization_generations_active_service_idx_v2.sql",
-		LiveMarker: "(scope_id, service_id)",
-		LiveProof:  "TestServiceMaterializationActiveIndexReplayConvergesLive",
-	},
-	// content_files_language_repo_idx (#7728): migration 004 is shipped and
-	// immutable and creates the name with the old (language, repo_id)
-	// definition under IF NOT EXISTS, which matches on NAME only. Replacing
-	// it under a new name would leave 004 recreating the old definition on
-	// any untracked replay, so 171 drops the name only while its indexdef
-	// lacks indexed_at, and 172 recreates it on
-	// (language, repo_id) INCLUDE (indexed_at); after that, 004, 171, and
-	// 172 are all no-ops on replay.
-	"content_files_language_repo_idx": {
-		DropPath:   "go/internal/storage/postgres/migrations/171_drop_content_files_language_repo_idx.sql",
-		Guard:      "indexdef NOT LIKE '%indexed_at%'",
-		LivePath:   "go/internal/storage/postgres/migrations/172_content_files_language_covering_idx.sql",
-		LiveMarker: "(language, repo_id) INCLUDE (indexed_at)",
-		LiveProof:  "TestContentFilesLanguageCoveringIndexReplayConvergesLive",
-	},
-	// supply_chain_impact_winners_dirty_log_scope_key_uniq (#11940): migration
-	// 306 is shipped and immutable and creates the name on (scope_id,
-	// generation_id). Sharding requires (shard_id, scope_id, generation_id) so
-	// scope marks fan out independently across shards 0..15; 389 drops the
-	// 2-column definition only while its indexdef lacks shard_id, and 390
-	// recreates it on (shard_id, scope_id, generation_id); after that, 306,
-	// 389, and 390 are all no-ops on replay.
-	"supply_chain_impact_winners_dirty_log_scope_key_uniq": {
-		DropPath:   "go/internal/storage/postgres/migrations/389_supply_chain_impact_winners_dirty_log_scope_shard_uniq_drop.sql",
-		Guard:      "indexdef NOT LIKE '%shard_id%'",
-		LivePath:   "go/internal/storage/postgres/migrations/390_supply_chain_impact_winners_dirty_log_scope_shard_uniq.sql",
-		LiveMarker: "(shard_id, scope_id, generation_id)",
-		LiveProof:  "TestSupplyChainImpactWinnersResweepShardedScopeIndexReplayConvergesLive",
-	},
-}
+
+// content_files_language_repo_idx (#7728): migration 004 is shipped and
+// immutable and creates the name with the old (language, repo_id)
+// definition under IF NOT EXISTS, which matches on NAME only. Replacing
+// it under a new name would leave 004 recreating the old definition on
+// any untracked replay, so 171 drops the name only while its indexdef
+// lacks indexed_at, and 172 recreates it on
+// (language, repo_id) INCLUDE (indexed_at); after that, 004, 171, and
+// 172 are all no-ops on replay.
+
+// supply_chain_impact_winners_dirty_log_scope_key_uniq (#11940): migration
+// 306 is shipped and immutable and creates the name on (scope_id,
+// generation_id). Sharding requires (shard_id, scope_id, generation_id) so
+// scope marks fan out independently across shards 0..15; 389 drops the
+// 2-column definition only while its indexdef lacks shard_id, and 390
+// recreates it on (shard_id, scope_id, generation_id); after that, 306,
+// 389, and 390 are all no-ops on replay.
 
 // migrationIndexCreateDropCounts counts, per index name, how many bootstrap
 // definitions create it and how many drop it. Comment prose is stripped first

@@ -181,7 +181,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "infra_inventory": (17, 30),
     "disposable_gate": (1, 1),
     "disposable_storage": (5, 8),
-    "ack_family": (24, 53),
+    "ack_family": (18, 42),  # Wave 2A: pre-529 mixed-version proofs retired with the squashed triggers
     "claim": (13, 36),
     "liveness": (7, 18),
     "fanout": (3, 3),

@@ -19,6 +19,70 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
+// TestWinnerDataColumnsMatchTableAndSelect pins that the write-on-change
+// column list is the table's column set. A column the select projects but
+// the list omits would be written on insert yet never compared, so a change
+// to it alone would be skipped as "unchanged" and the read model would go
+// stale. Restored against 001_baseline.sql after the Wave 2A squash retired
+// the per-file winners migrations (033/331/409): the baseline catalog order
+// places materialized_at after environments, before the payload trio.
+func TestWinnerDataColumnsMatchTableAndSelect(t *testing.T) {
+	t.Parallel()
+
+	var ddl string
+	for _, def := range BootstrapDefinitions() {
+		if strings.HasSuffix(def.Path, "001_baseline.sql") {
+			ddl = def.SQL
+		}
+	}
+	if ddl == "" {
+		t.Fatal("001 baseline missing from BootstrapDefinitions()")
+	}
+	_, rest, ok := strings.Cut(ddl, "CREATE TABLE IF NOT EXISTS supply_chain_impact_canonical_winners (")
+	if !ok {
+		t.Fatal("baseline has no supply_chain_impact_canonical_winners CREATE TABLE")
+	}
+	body, _, _ := strings.Cut(rest, "\n);")
+	var tableCols []string
+	for _, line := range strings.Split(body, "\n")[1:] {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		name := strings.TrimSuffix(fields[0], ",")
+		switch strings.ToUpper(name) {
+		case "PRIMARY", "FOREIGN", "CONSTRAINT", "UNIQUE", "CHECK", "LIKE":
+			continue
+		}
+		tableCols = append(tableCols, name)
+	}
+	want := append([]string{"canonical_key"}, supplyChainImpactWinnerDataColumns...)
+	at := slices.Index(want, "environments")
+	if at < 0 {
+		t.Fatal("environments missing from winner data columns")
+	}
+	want = slices.Insert(want, at+1, "materialized_at")
+	if !slices.Equal(tableCols, want) {
+		t.Fatalf("winners table columns = %v\n want canonical_key + data columns (materialized_at after environments) = %v", tableCols, want)
+	}
+
+	// The select projects canonical_key and every data column, in table order.
+	_, final, ok := strings.Cut(supplyChainImpactWinnerSelectSQL[strings.LastIndex(supplyChainImpactWinnerSelectSQL, "\nSELECT\n"):], "\nSELECT\n")
+	if !ok {
+		t.Fatal("winner select has no final SELECT")
+	}
+	final, _, _ = strings.Cut(final, "FROM source_winners")
+	alias := regexp.MustCompile(`(?m)(?:\bAS\s+|\bsource\.)(\w+),?\s*$`)
+	var selected []string
+	for _, m := range alias.FindAllStringSubmatch(final, -1) {
+		selected = append(selected, m[1])
+	}
+	wantSelected := append([]string{"canonical_key"}, supplyChainImpactWinnerDataColumns...)
+	if !slices.Equal(selected, wantSelected) {
+		t.Fatalf("winner select columns = %v\n want %v", selected, wantSelected)
+	}
+}
+
 // TestFullChunkApplyWritesOnlyChangedRows pins the write-on-change shape
 // (#9774) of each full-rebuild chunk: the insert reads from the changed set,
 // the change test covers every data column and not materialized_at, and the

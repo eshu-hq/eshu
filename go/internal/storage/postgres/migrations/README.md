@@ -15,7 +15,7 @@ the directory is the single source of truth root already documented it as.
 ## The v1.0 layout (Wave 2A squash, Option A)
 
 The pre-squash sequence (598 files at base commit `5a383a71e4`, preserved
-under archive tag `archive/pre-v1-migrations-597`) was squashed into three
+under archive tag `archive/pre-v1-migrations-598`) was squashed into three
 definitions plus one committed deferred-variant body:
 
 - `001_baseline.sql` -- the full baseline: the final catalog of every

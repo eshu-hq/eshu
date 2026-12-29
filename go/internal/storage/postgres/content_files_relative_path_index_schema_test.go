@@ -6,7 +6,6 @@ package postgres
 import (
 	"strings"
 	"testing"
-
 )
 
 func TestContentFilesRelativePathIndexLifecycleRequiresExactIndex(t *testing.T) {

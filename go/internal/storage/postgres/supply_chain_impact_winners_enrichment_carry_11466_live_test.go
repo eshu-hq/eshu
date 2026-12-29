@@ -10,7 +10,6 @@ package postgres_test
 import (
 	"context"
 	"database/sql"
-	"path"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,9 +21,41 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// enrichCarryFrozen359SQL and enrichCarryFrozen553SQL are the frozen
+// pre-squash 359/553 DDL statements, applied verbatim in the scratch
+// schema below (Wave 2A folded both into 001_baseline.sql).
+const enrichCarryFrozen359SQL = `CREATE TABLE IF NOT EXISTS supply_chain_impact_winners_enrichment_first_carry (
+    canonical_key TEXT NOT NULL,
+    enrichment_source TEXT NOT NULL,
+    value_identity TEXT NOT NULL,
+    first_carried_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (canonical_key, enrichment_source),
+    CONSTRAINT supply_chain_impact_winners_enrichment_first_carry_source_check
+        CHECK (enrichment_source IN ('first_epss', 'cisa_kev'))
+);
+
+COMMENT ON TABLE supply_chain_impact_winners_enrichment_first_carry IS
+    '#11466: earliest durable resweep instant per winners canonical key and enrichment source at which the winners-visible row carried the stamped value; claimed set-once per value by the resweep carry writer.';`
+
+const enrichCarryFrozen553SQL = `ALTER TABLE supply_chain_impact_winners_enrichment_first_carry
+    ADD COLUMN IF NOT EXISTS anchor_generation_id TEXT,
+    ADD COLUMN IF NOT EXISTS anchor_ingested_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS anchor_fact_id TEXT;
+
+COMMENT ON TABLE supply_chain_impact_winners_enrichment_first_carry IS
+    '#11466/#13189: earliest durable resweep instant per winners canonical key and enrichment source at which the winners-visible row carried the stamped value, paired with the stamp-time enrichment generation anchor frozen once per value episode by the resweep carry writer.';
+
+COMMENT ON COLUMN supply_chain_impact_winners_enrichment_first_carry.anchor_generation_id IS
+    '#13189: scope_generations.generation_id of the winner''s selected enrichment fact when value_identity was first carried; NULL for anchorless values (such as cisa_kev:false) and pre-553 rows until their next value flip.';
+
+COMMENT ON COLUMN supply_chain_impact_winners_enrichment_first_carry.anchor_ingested_at IS
+    '#13189: scope_generations.ingested_at frozen at stamp time for anchor_generation_id so later same-value re-ingests or generation pruning cannot shift T_ingest; NULL for anchorless values and pre-553 rows until their next value flip.';
+
+COMMENT ON COLUMN supply_chain_impact_winners_enrichment_first_carry.anchor_fact_id IS
+    '#13189: fact_records.fact_id of the winner''s selected enrichment fact (vulnerability.epss_score or vulnerability.known_exploited) that anchored first_carried_at; NULL for anchorless values and pre-553 rows until their next value flip.';`
 
 // Failing-first proof for eshu-hq/eshu#11466 (cases a-f): the durable
 // set-once-per-value enrichment first-carry stamp, measured end to end.
@@ -785,18 +816,8 @@ func TestSupplyChainImpactWinnersEnrichmentCarry11466Live(t *testing.T) {
 	// pre-553 rows keep NULL anchors, and verify a pre-553 4-column INSERT
 	// still succeeds leaving anchor columns NULL.
 	t.Run("migration_553_populated_and_old_binary_compat_13189", func(t *testing.T) {
-		var sql359, sql553 string
-		for _, def := range migrations.BootstrapDefinitions() {
-			switch path.Base(def.Path) {
-			case "359_supply_chain_impact_winners_enrichment_first_carry.sql":
-				sql359 = def.SQL
-			case "553_supply_chain_impact_winners_enrichment_first_carry_anchor.sql":
-				sql553 = def.SQL
-			}
-		}
-		if sql359 == "" || sql553 == "" {
-			t.Fatalf("missing migration SQL: has359=%v has553=%v", sql359 != "", sql553 != "")
-		}
+		sql359 := enrichCarryFrozen359SQL
+		sql553 := enrichCarryFrozen553SQL
 
 		conn, err := db.Conn(ctx)
 		if err != nil {

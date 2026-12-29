@@ -190,11 +190,5 @@ WHERE n.nspname = $1
 
 func ingestionScopesActiveStateSnapshotIndexDefinitions(t *testing.T) []Definition {
 	t.Helper()
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Name == "ingestion_scopes_active_state_snapshot_index" {
-			return []Definition{definition}
-		}
-	}
-	t.Fatal("ingestion_scopes_active_state_snapshot_index definition not found")
-	return nil
+	return []Definition{baselineIndexDefinitionForTest(t, "ingestion_scopes_active_state_snapshot_idx")}
 }

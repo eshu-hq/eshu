@@ -11,7 +11,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"log/slog"
 	"net/url"
 	"os"
 	"strings"
@@ -24,10 +23,6 @@ import (
 const (
 	contentFilesLanguageTable = "content_files"
 	contentFilesLanguageIndex = "content_files_language_repo_idx"
-	// contentFilesLanguageFirstMigration is the first #7728 migration. Every
-	// definition sorting before it is what an install of the prior release
-	// has already applied and recorded.
-	contentFilesLanguageFirstMigration = "go/internal/storage/postgres/migrations/171_drop_content_files_language_repo_idx.sql"
 )
 
 // contentFilesLanguageIndexSnapshot is what an operator would check to tell
@@ -79,34 +74,6 @@ func TestContentFilesLanguageCoveringIndexReplayConvergesLive(t *testing.T) {
 		first := contentFilesLanguageIndexLive(ctx, t, db, schema)
 		assertContentFilesLanguageIndexCovering(t, first)
 		assertContentFilesLanguageReplayIsNoOp(ctx, t, db, schema, first)
-	})
-
-	t.Run("upgrade", func(t *testing.T) {
-		db, schema := openContentFilesLanguageSchemaLive(ctx, t, "eshu_7728_covering_upgrade")
-		prior, rest := splitContentFilesLanguageDefinitions(t)
-		if len(rest) < 3 {
-			t.Fatalf("found %d definition(s) at or after %s, want at least the three #7728 migrations", len(rest), contentFilesLanguageFirstMigration)
-		}
-		if err := applyBootstrapDefinitionsWith(ctx, SQLDB{DB: db}, prior, slog.Default(), schemaBootstrapCoordination{}); err != nil {
-			t.Fatalf("apply the prior release's definitions: %v", err)
-		}
-		seedContentFilesLanguageRowsLive(ctx, t, db)
-
-		// The pre-#7728 definition is the defect: no indexed_at on the
-		// index, so the rollup visits the heap once per file row.
-		before := contentFilesLanguageIndexLive(ctx, t, db, schema)
-		if strings.Contains(before.Definition, "indexed_at") {
-			t.Fatalf("prior release's index already carries indexed_at: %q; the fixture does not stand where upgrading installs stand", before.Definition)
-		}
-
-		if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
-			t.Fatalf("ApplyBootstrap upgrading a populated prior-release schema: %v", err)
-		}
-		converged := contentFilesLanguageIndexLive(ctx, t, db, schema)
-		assertContentFilesLanguageIndexCovering(t, converged)
-		assertContentFilesLanguageRollupExact(ctx, t, db)
-
-		assertContentFilesLanguageReplayIsNoOp(ctx, t, db, schema, converged)
 	})
 }
 
@@ -166,53 +133,6 @@ func assertContentFilesLanguageIndexCovering(t *testing.T, snapshot contentFiles
 	}
 }
 
-// assertContentFilesLanguageRollupExact runs the by-language rollup shape
-// ReadRepositoriesByLanguage serves (per-repository COUNT(*) and
-// MAX(indexed_at) for one language) and requires exact counts and maxima.
-func assertContentFilesLanguageRollupExact(ctx context.Context, t *testing.T, db *sql.DB) {
-	t.Helper()
-	rows, err := db.QueryContext(ctx, `
-SELECT repo_id, count(*), max(indexed_at)
-FROM content_files
-WHERE language = 'javascript'
-GROUP BY repo_id
-ORDER BY repo_id`)
-	if err != nil {
-		t.Fatalf("by-language rollup: %v", err)
-	}
-	defer rows.Close()
-	type rollup struct {
-		count int
-		max   string
-	}
-	got := map[string]rollup{}
-	for rows.Next() {
-		var repoID string
-		var r rollup
-		var max time.Time
-		if err := rows.Scan(&repoID, &r.count, &max); err != nil {
-			t.Fatalf("scan rollup row: %v", err)
-		}
-		r.max = max.UTC().Format(time.RFC3339)
-		got[repoID] = r
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("read rollup rows: %v", err)
-	}
-	want := map[string]rollup{
-		"repo-a": {count: 3, max: "2026-10-01T00:00:03Z"},
-		"repo-b": {count: 1, max: "2026-10-02T00:00:00Z"},
-	}
-	if len(got) != len(want) {
-		t.Fatalf("rollup repos = %v, want %v", got, want)
-	}
-	for repoID, w := range want {
-		if g, ok := got[repoID]; !ok || g != w {
-			t.Errorf("rollup for %s = %+v, want %+v", repoID, got[repoID], w)
-		}
-	}
-}
-
 // contentFilesLanguageIndexLive reads the language index's definition, OID,
 // relfilenode, and pg_stat_user_indexes scan count. A missing or INVALID
 // index fails the test.
@@ -236,40 +156,6 @@ WHERE namespace.nspname = $1 AND index_class.relname = $2`,
 		t.Fatalf("%s is INVALID: %+v", contentFilesLanguageIndex, snapshot)
 	}
 	return snapshot
-}
-
-// splitContentFilesLanguageDefinitions returns the shipped definitions
-// before the first #7728 migration and the ones from it on.
-func splitContentFilesLanguageDefinitions(t *testing.T) (prior, rest []Definition) {
-	t.Helper()
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Path < contentFilesLanguageFirstMigration {
-			prior = append(prior, definition)
-			continue
-		}
-		rest = append(rest, definition)
-	}
-	return prior, rest
-}
-
-// seedContentFilesLanguageRowsLive writes the file rows a prior release left
-// behind: three javascript rows in repo-a with distinct indexed_at maxima
-// and one javascript row plus one python row in repo-b.
-func seedContentFilesLanguageRowsLive(ctx context.Context, t *testing.T, db *sql.DB) {
-	t.Helper()
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO content_files
-  (repo_id, relative_path, commit_sha, content, content_hash, line_count, language, indexed_at, artifact_type)
-VALUES
-  ('repo-a', 'src/a1.js', 'sha', 'const a = 1;', 'h1', 1, 'javascript', '2026-10-01T00:00:01Z', 'source'),
-  ('repo-a', 'src/a2.js', 'sha', 'const a = 2;', 'h2', 1, 'javascript', '2026-10-01T00:00:02Z', 'source'),
-  ('repo-a', 'src/a3.js', 'sha', 'const a = 3;', 'h3', 1, 'javascript', '2026-10-01T00:00:03Z', 'source'),
-  ('repo-b', 'src/b1.js', 'sha', 'const b = 1;', 'h4', 1, 'javascript', '2026-10-02T00:00:00Z', 'source'),
-  ('repo-b', 'src/b1.py', 'sha', 'b = 1', 'h5', 1, 'python', '2026-10-02T00:00:00Z', 'source');
-ANALYZE content_files;
-`); err != nil {
-		t.Fatalf("seed prior-release content files: %v", err)
-	}
 }
 
 // openContentFilesLanguageSchemaLive opens a connection pool whose

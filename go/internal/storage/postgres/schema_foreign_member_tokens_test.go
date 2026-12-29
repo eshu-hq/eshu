@@ -32,16 +32,6 @@ func foreignMemberTokensBody(t *testing.T, ddl string) string {
 }
 
 // migrationSQLByName returns the embedded migration named name, or fails.
-func migrationSQLByName(t *testing.T, name string) (path, sql string) {
-	t.Helper()
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == name {
-			return def.Path, def.SQL
-		}
-	}
-	t.Fatalf("no embedded migration named %q", name)
-	return "", ""
-}
 
 // TestForeignMemberTokensFunctionIsTheFrozenV4 pins the function's name,
 // signature, attributes and body digest.

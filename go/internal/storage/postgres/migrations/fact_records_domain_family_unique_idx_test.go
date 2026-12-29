@@ -24,7 +24,7 @@ func TestBaselineFactRecordsDomainFamilyPKAndCheck(t *testing.T) {
 		t.Fatal("baseline lacks the domain_family matches-kind check constraint")
 	}
 	if strings.Contains(sql, "CREATE UNIQUE INDEX IF NOT EXISTS fact_records_domain_family_fact_id_uniq") ||
-		strings.Contains(sql, "CREATE UNIQUE INDEX IF NOT EXISTS fact_records_domain_family_fact_id_uniq") {
+		strings.Contains(sql, "CREATE UNIQUE INDEX fact_records_domain_family_fact_id_uniq") {
 		t.Fatal("baseline still creates the retired 511 standalone unique index")
 	}
 }

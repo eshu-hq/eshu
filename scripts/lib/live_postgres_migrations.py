@@ -56,7 +56,7 @@ def verify_ledger(manifest: pathlib.Path, repo_root: pathlib.Path) -> int:
         if set(actual) != set(names) or len(actual) != len(names):
             print(f"migration test inventory mismatch: {path}", file=sys.stderr)
             return 1
-    print("migration ledger: 4 files, 7 tests selected")
+    print("migration ledger: 2 files, 5 tests selected")
     return 0
 
 
@@ -97,7 +97,7 @@ def verify_events(events_path: pathlib.Path) -> int:
     if bad:
         print("migration proofs failed: " + "; ".join(bad), file=sys.stderr)
         return 1
-    print("migration proofs: 7/7 PASS; no skip/fail events")
+    print("migration proofs: 5/5 PASS; no skip/fail events")
     return 0
 
 

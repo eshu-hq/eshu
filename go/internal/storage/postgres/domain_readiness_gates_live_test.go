@@ -23,7 +23,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/rebuild/reset"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -88,32 +87,48 @@ SELECT
 	t.Logf("[%s] EXCEPT ALL parity = 0/0 (ready_total=%d)", label, readyTotal)
 }
 
+// domainReadinessGatesBackfillSQL is the frozen pre-squash 416 backfill
+// statement, replayed verbatim by the idempotency leg below. Wave 2A folded
+// 416 into 001_baseline.sql; the live proof replays the statement itself
+// twice against the shipped catalog instead of reading a retired file.
+const domainReadinessGatesBackfillSQL = `
+INSERT INTO domain_readiness_gates (
+    scope_id, generation_id, gate_class, gate_unit_id,
+    satisfied_mask, required_mask, updated_at
+)
+SELECT agg.scope_id, agg.generation_id, agg.gate_class, agg.gate_unit_id,
+       agg.add_mask, agg.required_mask, NOW()
+FROM (
+    SELECT r.scope_id,
+           r.generation_id,
+           b.gate_class,
+           b.gate_unit_id,
+           bit_or(b.req_bit) AS add_mask,
+           max(b.required_mask) AS required_mask
+    FROM graph_projection_phase_state AS r
+    CROSS JOIN LATERAL domain_readiness_gate_bits(
+        r.scope_id, r.acceptance_unit_id, r.source_run_id,
+        r.generation_id, r.keyspace, r.phase
+    ) AS b
+    WHERE r.source_run_id = r.generation_id
+      AND r.phase = 'canonical_nodes_committed'
+    GROUP BY r.scope_id, r.generation_id, b.gate_class, b.gate_unit_id
+) AS agg
+ORDER BY agg.scope_id COLLATE "C",
+         agg.generation_id COLLATE "C",
+         agg.gate_class COLLATE "C",
+         agg.gate_unit_id COLLATE "C"
+ON CONFLICT (scope_id, generation_id, gate_class, gate_unit_id) DO UPDATE
+SET satisfied_mask = domain_readiness_gates.satisfied_mask | EXCLUDED.satisfied_mask,
+    required_mask  = EXCLUDED.required_mask,
+    updated_at     = NOW();`
+
 func openDomainReadinessProofDB(t *testing.T, dsn string) *sql.DB {
 	t.Helper()
-	setupNames := map[string]bool{
-		"001_ingestion_scopes.sql":                     true,
-		"002_scope_generations.sql":                    true,
-		"005_fact_work_items.sql":                      true,
-		"008_shared_projection_intents.sql":            true,
-		"010_relationship_tables.sql":                  true,
-		"011_shared_projection_acceptance.sql":         true,
-		"012_graph_projection_phase_state.sql":         true,
-		"245_shared_projection_intent_reopened_at.sql": true,
-		"415_domain_readiness_gates.sql":               true,
-		"416_domain_readiness_gates_backfill.sql":      true,
-	}
 	database := postgresproof.OpenIsolatedSchema(t, dsn, "drg_proof", func(ctx context.Context, database *sql.DB) error {
-		// Bootstrap minimal required tables + migrations 415 & 416 inside isolated schema.
-		for _, def := range migrations.BootstrapDefinitions() {
-			base := def.Path[strings.LastIndex(def.Path, "/")+1:]
-			if !setupNames[base] {
-				continue
-			}
-			if _, err := database.ExecContext(ctx, def.SQL); err != nil {
-				return fmt.Errorf("apply %s: %w", base, err)
-			}
-		}
-		return nil
+		// Wave 2A: apply the full v1 baseline bootstrap inside the
+		// isolated schema; the readiness-gate catalog ships in 001.
+		return ApplyBootstrap(ctx, SQLDB{DB: database})
 	})
 	database.SetMaxOpenConns(16)
 	return database
@@ -255,19 +270,12 @@ WHERE scope_id = 'scope-main' AND generation_id = 'gen-1'
 	}
 	assertReadinessGateExceptAllZero(t, ctx, db, "after_partial_delete")
 
-	// Test migration 416 idempotent backfill from scratch + double-apply.
+	// Test the 416 backfill idempotency from scratch + double-apply.
 	if _, err := db.ExecContext(ctx, `TRUNCATE TABLE domain_readiness_gates`); err != nil {
 		t.Fatalf("truncate domain_readiness_gates: %v", err)
 	}
-	var backfillSQL string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if strings.HasSuffix(def.Path, "416_domain_readiness_gates_backfill.sql") {
-			backfillSQL = def.SQL
-			break
-		}
-	}
 	for run := 1; run <= 2; run++ {
-		if _, err := db.ExecContext(ctx, backfillSQL); err != nil {
+		if _, err := db.ExecContext(ctx, domainReadinessGatesBackfillSQL); err != nil {
 			t.Fatalf("backfill run %d: %v", run, err)
 		}
 		assertReadinessGateExceptAllZero(t, ctx, db, fmt.Sprintf("backfill_run_%d", run))

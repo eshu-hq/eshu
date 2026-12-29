@@ -4,7 +4,6 @@
 package postgres
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,18 +12,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 // migrationSQLOrEmpty returns the named migration's SQL, or "" when it is
 // not embedded, so a missing file fails the test instead of panicking.
-func migrationSQLOrEmpty(name string) string {
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == name {
-			return def.SQL
-		}
-	}
-	return ""
-}
 
 // TestRetentionKeyIndexCheckCoversFactKeyPartitionIndexes pins the #7420
 // extension of the #7279 refusal: the one key index check statement names

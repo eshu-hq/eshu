@@ -14,7 +14,7 @@ This package generates the replacement from one table:
 | --- | --- |
 | `Kinds()` | The 21 scanned kinds, each with a class and the census row that justified it. |
 | `Branches()` | One id-resolution statement per (kind group, key) or per bounded kind, with its anchor index, bind order, and the inputs that gate it. |
-| `NewIndexes()` | The 14 anchors migrations 217 to 229 and 405 create, one `CREATE INDEX CONCURRENTLY` per file. |
+| `NewIndexes()` | The 14 anchors the v1 baseline (`001_baseline.sql`) creates, one `CREATE INDEX` statement per anchor. |
 | `GuardPredicate()` | The foreign-key guard: growth and file rows that carry a key their branch does not probe. |
 | `ScopeResolutionSQL`, `PayloadPageSQL`, `PayloadPageOrderedSQL` | The repository-to-scope resolution, the single-family composite primary-key payload page (`domain_family = $2 AND fact_id = ANY($1::text[])`), and the same page in byte order, which the loader streams into the file-evidence fold one row at a time. |
 

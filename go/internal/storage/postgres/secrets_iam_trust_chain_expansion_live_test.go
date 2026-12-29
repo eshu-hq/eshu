@@ -16,6 +16,33 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
+// secretsIAMTrustChainIndex495SQL is the frozen pre-squash 495 index
+// statement, re-applied verbatim below for the idempotency passes
+// (Wave 2A folded 495 into 001_baseline.sql).
+const secretsIAMTrustChainIndex495SQL = `CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_secrets_iam_trust_chain_idx
+    ON fact_records (observed_at ASC, fact_id ASC)
+    WHERE fact_kind IN (
+        'aws_iam_principal',
+        'aws_iam_trust_policy',
+        'aws_iam_permission_policy',
+        'aws_iam_policy_attachment',
+        'aws_iam_permission_boundary',
+        'gcp_iam_principal',
+        'gcp_iam_trust_policy',
+        'gcp_iam_permission_policy',
+        'k8s_service_account',
+        'k8s_workload_identity_use',
+        'k8s_gcp_workload_identity_binding',
+        'k8s_service_account_token_posture',
+        'eks_irsa_annotation',
+        'eks_pod_identity_association',
+        'vault_auth_role',
+        'vault_acl_policy',
+        'vault_kv_metadata',
+        'secrets_iam_coverage_warning'
+    )
+      AND is_tombstone = FALSE;`
+
 // TestSecretsIAMTrustChainExpansionUsesPartialIndexLive proves migration 495
 // on a live Postgres against the shape that timed out on QA (#12614): a
 // fact_records table dominated by non-secrets rows across many active
@@ -349,13 +376,11 @@ FROM generate_series(1, $1) AS i
 
 func secretsIAMTrustChainIndexDefinitions(t *testing.T) []Definition {
 	t.Helper()
-	for _, definition := range BootstrapDefinitions() {
-		if strings.HasSuffix(definition.Path, "495_fact_records_secrets_iam_trust_chain_idx.sql") {
-			return []Definition{definition}
-		}
-	}
-	t.Fatal("migration 495 definition not found")
-	return nil
+	return []Definition{{
+		Name: "fact_records_secrets_iam_trust_chain_idx",
+		Path: "test/495_fact_records_secrets_iam_trust_chain_idx.sql",
+		SQL:  secretsIAMTrustChainIndex495SQL,
+	}}
 }
 
 func assertSecretsIAMExpansionPlan(

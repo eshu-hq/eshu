@@ -6,7 +6,6 @@ package postgres
 import (
 	"encoding/json"
 	"math"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -76,19 +75,12 @@ func TestProbeIdentityEpochFingerprintCoversIdentityScopesOnly(t *testing.T) {
 	}
 }
 
-var identityFilterWhitespaceRE = regexp.MustCompile(`\s+`)
-
 // normalizeIdentityFilterPredicate strips the "fact." table alias (present
 // only in the Go const, which is embedded in a query that joins fact_records
 // AS fact; absent from the migration's bare-column partial-index predicate)
 // and collapses whitespace runs, so alias or formatting differences don't
 // cause a false drift failure — only an actual predicate mismatch should fail
 // TestIdentityEpochIndexPredicateMatchesIdentityFactFilter.
-func normalizeIdentityFilterPredicate(filter string) string {
-	stripped := strings.ReplaceAll(filter, "fact.", "")
-	collapsed := identityFilterWhitespaceRE.ReplaceAllString(stripped, " ")
-	return strings.TrimSpace(collapsed)
-}
 
 // TestDefensiveCopyEnvelopesIsOneLevel is a canary for the deliberate
 // one-level defensive-copy contract of defensiveCopyEnvelopes

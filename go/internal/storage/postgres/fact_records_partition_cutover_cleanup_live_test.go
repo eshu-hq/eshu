@@ -22,6 +22,184 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// cutoverCleanup531SQL is the frozen pre-squash 531 scaffolding-drop
+// DDL, re-applied verbatim below (Wave 2A folded 531 into the baseline
+// final catalog, where the scaffolding never exists).
+const cutoverCleanup531SQL = `DO $partition_cutover_cleanup$
+DECLARE
+    v_live_oid OID;
+BEGIN
+    v_live_oid := to_regclass(format('%I.fact_records', current_schema()));
+    IF v_live_oid IS NULL THEN
+        RAISE EXCEPTION 'fact_records partition cutover cleanup refused: %.fact_records is absent (apply the fact_records migrations first)', current_schema();
+    END IF;
+    IF (SELECT relkind FROM pg_class WHERE oid = v_live_oid) <> 'p' THEN
+        RAISE EXCEPTION 'fact_records partition cutover cleanup refused: %.fact_records is not partitioned yet (apply migration 524 first)', current_schema();
+    END IF;
+
+    -- Guarded DROP TRIGGER: probe first so a post-cutover re-apply takes
+    -- zero lock on live fact_records (524 already dropped the trigger).
+    IF EXISTS (
+        SELECT 1
+        FROM pg_trigger
+        WHERE tgrelid = v_live_oid
+          AND tgname = 'fact_records_partition_delta_capture_trg'
+          AND NOT tgisinternal
+    ) THEN
+        EXECUTE format('DROP TRIGGER fact_records_partition_delta_capture_trg ON %I.fact_records', current_schema());
+    END IF;
+
+    -- The SECURITY DEFINER capture function lives in the schema that ran
+    -- 517, which is this migration's current schema.
+    EXECUTE format('DROP FUNCTION IF EXISTS %I.fact_records_capture_partition_delta() CASCADE', current_schema());
+
+    EXECUTE format('DROP TABLE IF EXISTS %I.fact_records_partition_delta CASCADE', current_schema());
+    EXECUTE format('DROP TABLE IF EXISTS %I.fact_records_partition_backfill_progress CASCADE', current_schema());
+    EXECUTE format('DROP TABLE IF EXISTS %I.fact_records_partition_backfill_markers CASCADE', current_schema());
+
+    -- Isolated-schema leftovers: after a completed 524 the shadow parent
+    -- was renamed to fact_records and the rollback heap was dropped (fresh)
+    -- or kept as fact_records_cutover_old (populated); dropping the
+    -- partitioned shadow parent also drops its leaves. Every DROP TABLE is
+    -- qualified with current_schema() so search_path = '<iso>, public' can
+    -- never fall through and reap public's cutover tables.
+    EXECUTE format('DROP TABLE IF EXISTS %I.fact_records_partition_shadow CASCADE', current_schema());
+    EXECUTE format('DROP TABLE IF EXISTS %I.fact_records_cutover_old CASCADE', current_schema());
+
+    -- Public path only: the staging and rollback schemas are global and
+    -- were only created when 517/524 ran against public.
+    IF current_schema() = 'public' THEN
+        DROP SCHEMA IF EXISTS eshu_partition_cutover_old CASCADE;
+        DROP SCHEMA IF EXISTS eshu_partition_stage CASCADE;
+    END IF;
+END;
+$partition_cutover_cleanup$;`
+
+// cutoverCleanup478SQL is the frozen pre-squash 478 unpruned view DDL;
+// the twin derivation below renames its view from these verbatim bytes.
+const cutoverCleanup478SQL = `CREATE OR REPLACE VIEW container_image_identity_current_supports
+WITH (security_invoker = true)
+AS
+SELECT
+    'reducer_container_image_identity:' ||
+        encode(sha256(convert_to(
+            '{"fact_type":"reducer_container_image_identity","identity":{"digest":' ||
+            to_json(support.digest)::TEXT || '}}', 'UTF8'
+        )), 'hex') AS identity_id,
+    'canonical:container_image_identity:' || support.digest AS canonical_id,
+    support.set_id,
+    support.digest,
+    support.support_id,
+    support.image_ref,
+    support.repository_id,
+    support.outcome,
+    support.identity_strength,
+    support.source_revision,
+    support.source_revision_provenance,
+    support.reason,
+    support.canonical_writes,
+    support.source_repository_ids,
+    support.build_provenance_repository_ids,
+    support.base_image_for_repository_ids,
+    support.workload_ids,
+    support.service_ids,
+    support.source_layers,
+    support.evidence_fact_ids,
+    support.missing_evidence,
+    state.scope_id,
+    state.active_generation_id AS generation_id,
+    state.activation_epoch,
+    state.published_claim_epoch,
+    state.source_system,
+    state.collector_kind,
+    state.source_confidence,
+    state.source_fact_key,
+    state.cause,
+    state.observed_at,
+    state.ingested_at,
+    state.fencing_token
+FROM container_image_identity_scope_state AS state
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = state.scope_id
+ AND scope.active_generation_id = state.active_generation_id
+JOIN scope_generations AS generation
+  ON generation.scope_id = state.scope_id
+ AND generation.generation_id = state.active_generation_id
+ AND generation.status = 'active'
+JOIN container_image_identity_supports AS support
+  ON support.set_id = state.active_set_id
+UNION ALL
+SELECT
+    'reducer_container_image_identity:' ||
+        encode(sha256(convert_to(
+            '{"fact_type":"reducer_container_image_identity","identity":{"digest":' ||
+            to_json(fact.payload->>'digest')::TEXT || '}}', 'UTF8'
+        )), 'hex') AS identity_id,
+    'canonical:container_image_identity:' || (fact.payload->>'digest') AS canonical_id,
+    NULL::BYTEA AS set_id,
+    fact.payload->>'digest' AS digest,
+    sha256(convert_to(fact.fact_id, 'UTF8')) AS support_id,
+    COALESCE(fact.payload->>'image_ref', '') AS image_ref,
+    COALESCE(fact.payload->>'repository_id', '') AS repository_id,
+    COALESCE(fact.payload->>'outcome', '') AS outcome,
+    COALESCE(fact.payload->>'identity_strength', '') AS identity_strength,
+    COALESCE(fact.payload->>'source_revision', '') AS source_revision,
+    COALESCE(fact.payload->>'source_revision_provenance', '') AS source_revision_provenance,
+    COALESCE(fact.payload->>'reason', '') AS reason,
+    GREATEST(COALESCE((fact.payload->>'canonical_writes')::INTEGER, 0), 0) AS canonical_writes,
+    CASE WHEN jsonb_typeof(fact.payload->'source_repository_ids') = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(fact.payload->'source_repository_ids')) ELSE '{}'::TEXT[] END,
+    CASE WHEN jsonb_typeof(fact.payload->'build_provenance_repository_ids') = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(fact.payload->'build_provenance_repository_ids')) ELSE '{}'::TEXT[] END,
+    CASE WHEN jsonb_typeof(fact.payload->'base_image_for_repository_ids') = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(fact.payload->'base_image_for_repository_ids')) ELSE '{}'::TEXT[] END,
+    CASE WHEN jsonb_typeof(fact.payload->'workload_ids') = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(fact.payload->'workload_ids')) ELSE '{}'::TEXT[] END,
+    CASE WHEN jsonb_typeof(fact.payload->'service_ids') = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(fact.payload->'service_ids')) ELSE '{}'::TEXT[] END,
+    CASE WHEN jsonb_typeof(fact.payload->'source_layers') = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(fact.payload->'source_layers')) ELSE '{}'::TEXT[] END,
+    CASE WHEN jsonb_typeof(fact.payload->'evidence_fact_ids') = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(fact.payload->'evidence_fact_ids')) ELSE '{}'::TEXT[] END,
+    CASE WHEN jsonb_typeof(fact.payload->'missing_evidence') = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(fact.payload->'missing_evidence')) ELSE '{}'::TEXT[] END,
+    state.scope_id,
+    state.active_generation_id AS generation_id,
+    state.activation_epoch,
+    state.published_claim_epoch,
+    fact.source_system,
+    fact.collector_kind,
+    fact.source_confidence,
+    fact.source_fact_key,
+    COALESCE(fact.payload->>'cause', '') AS cause,
+    fact.observed_at,
+    fact.ingested_at,
+    fact.fencing_token
+FROM (
+    WITH legacy_facts AS MATERIALIZED (
+        SELECT
+            fact.fact_id,
+            fact.scope_id,
+            fact.generation_id,
+            fact.source_system,
+            fact.collector_kind,
+            fact.source_confidence,
+            fact.source_fact_key,
+            fact.observed_at,
+            fact.ingested_at,
+            fact.fencing_token,
+            fact.payload
+        FROM fact_records AS fact
+        WHERE fact.fact_kind = 'reducer_container_image_identity'
+          AND NOT fact.is_tombstone
+          AND COALESCE(fact.payload->>'digest', '') <> ''
+    )
+    SELECT * FROM legacy_facts
+) AS fact
+JOIN container_image_identity_scope_state AS state
+  ON state.scope_id = fact.scope_id
+ AND state.active_generation_id = fact.generation_id
+ AND state.active_set_id IS NULL
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = state.scope_id
+ AND scope.active_generation_id = state.active_generation_id
+JOIN scope_generations AS generation
+  ON generation.scope_id = state.scope_id
+ AND generation.generation_id = state.active_generation_id
+ AND generation.status = 'active';`
+
 // cutoverCleanupPlanNode is the subset of an EXPLAIN (FORMAT JSON) plan node
 // the pruning proof reads: relation name and executed loops.
 type cutoverCleanupPlanNode struct {
@@ -87,7 +265,7 @@ func TestFactRecordsPartitionCutoverScaffoldingDroppedLive(t *testing.T) {
 	assertCutoverScaffoldingAbsent(t, ctx, db)
 	assertPartitionedFactRecordsLive(t, ctx, db)
 
-	def531 := definitionByMigrationFile(t, "531_drop_fact_records_partition_cutover_scaffolding.sql")
+	def531 := Definition{Name: "drop_fact_records_partition_cutover_scaffolding", Path: "test/531_drop_fact_records_partition_cutover_scaffolding.sql", SQL: cutoverCleanup531SQL}
 
 	t.Run("recreated_populated_leftovers_and_delta_trigger", func(t *testing.T) {
 		for _, stmt := range []string{
@@ -283,16 +461,6 @@ func TestFactRecordsPartitionCutoverScaffoldingDroppedLive(t *testing.T) {
 
 // definitionByMigrationFile finds one bootstrap definition by its migration
 // file name so the proof can re-apply exactly the shipped statement.
-func definitionByMigrationFile(t *testing.T, file string) Definition {
-	t.Helper()
-	for _, def := range BootstrapDefinitions() {
-		if strings.HasSuffix(def.Path, "/"+file) {
-			return def
-		}
-	}
-	t.Fatalf("no bootstrap definition for %s", file)
-	return Definition{}
-}
 
 // seedCutoverCleanupCorpus inserts one active scope generation, one legacy
 // reducer_container_image_identity fact visible through the view, and one
@@ -377,14 +545,10 @@ func executedFactRecordLeaves(t *testing.T, ctx context.Context, db *sql.DB, que
 // EXCEPT ALL parity of 0/0 against the pruned 530 view.
 func assertViewMatchesUnpruned478(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	body, err := os.ReadFile("migrations/478_container_image_identity_current_supports_legacy_materialized.sql")
-	if err != nil {
-		t.Fatalf("read migration 478: %v", err)
-	}
-	twin := strings.Replace(string(body),
+	twin := strings.Replace(cutoverCleanup478SQL,
 		"CREATE OR REPLACE VIEW container_image_identity_current_supports",
 		"CREATE OR REPLACE VIEW container_image_identity_current_supports_unpruned_530", 1)
-	if twin == string(body) {
+	if twin == cutoverCleanup478SQL {
 		t.Fatal("migration 478 view header not found for twin derivation")
 	}
 	if _, err := db.ExecContext(ctx, twin); err != nil {

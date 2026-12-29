@@ -136,7 +136,7 @@ tests:
   - file: go/internal/storage/postgres/schema_7033_interrupt_rollback_live_test.go
     tag: integration
     class: postgres_ci
-    reason: "#7033 owned disposable PostgreSQL 18 interrupted migration rollback and DSN-guard proofs; exact seven-test migration runner, no skip accepted"
+    reason: "#7033 owned disposable PostgreSQL 18 interrupted migration rollback and DSN-guard proofs; exact five-test migration runner, no skip accepted"
     runner: live-postgres-migrations
   - file: go/internal/storage/postgres/schema_7237_indexes_live_test.go
     tag: integration
@@ -150,6 +150,7 @@ tests:
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
+  - file: go/internal/storage/postgres/schema_migration_9279_live_test.go
     tag: integration
     class: scheduled
     reason: "Wave 2A deferred-001 receipt proof: current deferred pin accepted by equality, unknown deferred checksum rejected loud; local run passed 2/2 on postgres 18"
@@ -164,7 +165,7 @@ tests:
   - file: go/internal/storage/postgres/schema_fixture_connection_guard_security_live_test.go
     tag: integration
     class: postgres_ci
-    reason: "#7033 owned disposable PostgreSQL 18 fixture-connector safety, inherited environment, and reconnect proofs; exact seven-test migration runner, no skip accepted"
+    reason: "#7033 owned disposable PostgreSQL 18 fixture-connector safety, inherited environment, and reconnect proofs; exact five-test migration runner, no skip accepted"
     runner: live-postgres-migrations
   - file: go/internal/storage/postgres/scope/completion/quiescence_live_test.go
     tag: ~

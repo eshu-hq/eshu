@@ -9,14 +9,44 @@ package postgres
 
 import (
 	"context"
-	"os"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
+
+// workflowClaimClass204BackfillSQL holds the frozen pre-squash 204
+// backfill UPDATEs, applied verbatim below (Wave 2A folded 204 into
+// the baseline; the proof replays the shipped statements).
+var workflowClaimClass204BackfillSQL = []string{
+	`UPDATE workflow_work_items
+SET claim_ecosystem = NULLIF(BTRIM(SPLIT_PART(fairness_key, ':', 4)), '')
+WHERE collector_kind = 'package_registry'
+  AND claim_ecosystem = ''
+  AND NULLIF(BTRIM(SPLIT_PART(fairness_key, ':', 4)), '') IS NOT NULL`,
+	`UPDATE workflow_work_items
+SET claim_priority = CASE BTRIM(SPLIT_PART(fairness_key, ':', 3))
+    WHEN 'configured_direct' THEN 0
+    WHEN 'owned_package' THEN 1
+    WHEN 'installed_os_package' THEN 2
+    WHEN 'sbom_component' THEN 2
+    WHEN 'broad' THEN 3
+    ELSE 4
+END
+WHERE collector_kind IN ('package_registry', 'vulnerability_intelligence')
+  AND claim_priority = 0
+  AND fairness_key IS NOT NULL
+  AND SPLIT_PART(fairness_key, ':', 3) <> ''
+  AND SPLIT_PART(fairness_key, ':', 4) <> ''`,
+	`UPDATE workflow_work_items
+SET claim_priority = 4
+WHERE collector_kind IN ('package_registry', 'vulnerability_intelligence')
+  AND claim_priority = 0
+  AND fairness_key IS NOT NULL
+  AND BTRIM(SPLIT_PART(fairness_key, ':', 3)) = ''
+  AND SPLIT_PART(fairness_key, ':', 4) <> '';`,
+}
 
 // TestWorkflowClaimClassColumnsRoundTrip proves #8469 step 2: the
 // normalised three-segment key, the priority column, and the ecosystem
@@ -156,28 +186,9 @@ func TestWorkflowClaimClassColumnsBackfill(t *testing.T) {
 		}
 	}
 
-	raw, err := os.ReadFile("migrations/204_workflow_work_items_claim_class_backfill.sql")
-	if err != nil {
-		t.Fatalf("read migration 204: %v", err)
-	}
-	// Strip the header comment block before splitting: it shares the first
-	// ;-delimited chunk with the ecosystem UPDATE, and the chunk filter
-	// below only executes chunks that start with UPDATE. The statements
-	// themselves still come from the shipped file, never hand-copied.
-	var code []string
-	for _, line := range strings.Split(string(raw), "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "--") {
-			continue
-		}
-		code = append(code, line)
-	}
 	applied := 0
-	for _, stmt := range strings.Split(strings.Join(code, "\n"), ";") {
-		trimmed := strings.TrimSpace(stmt)
-		if !strings.HasPrefix(trimmed, "UPDATE") {
-			continue
-		}
-		if _, err := database.ExecContext(ctx, trimmed); err != nil {
+	for _, stmt := range workflowClaimClass204BackfillSQL {
+		if _, err := database.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("apply migration 204 backfill: %v", err)
 		}
 		applied++

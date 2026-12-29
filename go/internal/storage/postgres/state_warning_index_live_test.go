@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path"
 	"reflect"
 	"strings"
 	"testing"
@@ -19,14 +18,12 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/status/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	statestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/state"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 const (
 	terraformStateWarningIndexName = "fact_records_terraform_state_warning_idx"
-	terraformStateWarningMigration = "417_fact_records_terraform_state_warning_idx.sql"
 )
 
 type capturingSQLDBQueryer struct {
@@ -70,28 +67,10 @@ func openRecentWarningsLiveDB(t *testing.T) (context.Context, *sql.DB) {
 }
 
 func applyRecentWarningsLiveSchema(ctx context.Context, database *sql.DB) error {
-	want := []string{
-		"001_ingestion_scopes.sql",
-		"002_scope_generations.sql",
-		"003_fact_records.sql",
-		"091_ingestion_scopes_active_state_snapshot_index.sql",
-		"099_fact_records_keyset_index.sql",
-		terraformStateWarningMigration,
-	}
-	byBase := make(map[string]migrations.Definition, len(want))
-	for _, def := range migrations.BootstrapDefinitions() {
-		byBase[path.Base(def.Path)] = def
-	}
-	for _, name := range want {
-		def, ok := byBase[name]
-		if !ok {
-			return fmt.Errorf("required migration %s not found in BootstrapDefinitions()", name)
-		}
-		if _, err := database.ExecContext(ctx, def.SQL); err != nil {
-			return fmt.Errorf("apply %s: %w", name, err)
-		}
-	}
-	return nil
+	// Wave 2A: the pre-squash per-file migrations this helper used to
+	// slice are folded into 001_baseline.sql; apply the full baseline
+	// bootstrap so the proof runs against the shipped catalog.
+	return ApplyBootstrap(ctx, SQLDB{DB: database})
 }
 
 func assertTerraformStateWarningIndexValid(t *testing.T, ctx context.Context, database *sql.DB) {

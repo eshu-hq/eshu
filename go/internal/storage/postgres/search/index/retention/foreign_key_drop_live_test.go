@@ -10,10 +10,11 @@ package indexretention_test
 import (
 	"database/sql"
 	"errors"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -23,7 +24,6 @@ import (
 // termsForeignKeyDrop is the bootstrap definition that drops the terms
 // generation foreign key (#7427 PR3). The file number lives only in the
 // migration's filename.
-const termsForeignKeyDrop = "eshu_search_index_terms_drop_generation_fk"
 
 // termsForeignKeyNames are the two names the terms generation foreign key has
 // in the field: a fresh install creates it with the partitioned table
@@ -378,12 +378,3 @@ func baselineSQLForTest() string {
 // baselineStatementsForTest returns the non-PublicOnly baseline
 // statements for exec fixtures that used to stitch minimal schemas from
 // individual pre-squash migration files.
-func baselineStatementsForTest() []string {
-	var out []string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if !def.PublicOnly {
-			out = append(out, def.SQL)
-		}
-	}
-	return out
-}

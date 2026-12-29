@@ -551,50 +551,52 @@ func TestScannerImageTargetAdmissionAndCompletionLive(t *testing.T) {
 // missed harness caller errors loudly instead of half-installing across two
 // schemas. It asserts the refusal names the guard, none of 241's signature
 // objects landed in the attempt's schema, and no 241 receipt was recorded.
-func TestScannerMigration241RefusesNonPublicSchemaLive(t *testing.T) {
+func TestScannerPublicOnlyBaselineRefusesNonPublicSchemaLive(t *testing.T) {
 	dsn := os.Getenv("ESHU_POSTGRES_DSN")
 	if dsn == "" {
-		t.Skip("set ESHU_POSTGRES_DSN to run the 241 public-schema guard proof")
+		t.Skip("set ESHU_POSTGRES_DSN to run the public-only baseline guard proof")
 	}
 	// S4 audit (#10148 PR-B): the apply is one hand-written table, not a
-	// bootstrap — the 241 definition is applied directly below and must
-	// refuse — so there is no template flavour to clone; this stays.
+	// bootstrap — the public-only baseline definition is applied directly
+	// below and must refuse — so there is no template flavour to clone;
+	// this stays.
 	database := postgresproof.OpenIsolatedSchema(t, dsn, "guard241", func(ctx context.Context, db *sql.DB) error {
 		_, err := db.ExecContext(ctx, `CREATE TABLE guard_probe (id integer PRIMARY KEY)`)
 		return err
 	})
 	ctx := context.Background()
-	// Apply the 241 definition directly: ApplyBootstrap skips public-only
-	// definitions for isolated test schemas (see
+	// Apply the public-only baseline definition directly: ApplyBootstrap
+	// skips public-only definitions for isolated test schemas (see
 	// skipPublicOnlyDefinitionsForIsolatedTestBootstrap), so the guard
-	// proof targets the migration file itself, not the bootstrap entry
-	// point. Production binaries never take the skip path.
+	// proof targets the definition itself (002_baseline_public_only.sql,
+	// which carries the 241 scanner authority DDL first), not the
+	// bootstrap entry point. Production binaries never take the skip path.
 	var target *postgres.Definition
 	for _, def := range postgres.BootstrapDefinitions() {
-		if def.Name == "scanner_typed_source_and_results" {
+		if def.PublicOnly {
 			def := def
 			target = &def
 			break
 		}
 	}
 	if target == nil {
-		t.Fatal("241 scanner_typed_source_and_results definition missing from bootstrap")
+		t.Fatal("public-only baseline definition missing from bootstrap")
 	}
 	err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: database}, []postgres.Definition{*target})
 	if err == nil {
-		t.Fatal("241 outside public succeeded, want the public-schema refusal")
+		t.Fatal("public-only baseline outside public succeeded, want the public-schema refusal")
 	}
 	if !strings.Contains(err.Error(), "public schema only") {
-		t.Fatalf("241 error = %v, want the public-schema refusal", err)
+		t.Fatalf("public-only baseline error = %v, want the public-schema refusal", err)
 	}
-	if !strings.Contains(err.Error(), "scanner_typed_source_and_results") {
-		t.Fatalf("241 error = %v, want the refusal to name the 241 migration", err)
+	if !strings.Contains(err.Error(), "baseline_public_only") {
+		t.Fatalf("public-only baseline error = %v, want the refusal to name the 002 baseline", err)
 	}
-	// The shared proof database may carry lane objects from other runs, and
-	// the pre-241 lane migration 240 legitimately installs its tables here,
-	// so scope the no-partial-install assertion to 241's signature objects:
-	// with the guard firing first, neither its first table, its authority
-	// witness, nor its epoch sequence may exist in the attempt's schema.
+	// The shared proof database may carry lane objects from other runs, so
+	// scope the no-partial-install assertion to the baseline's signature
+	// objects: with the guard firing first, neither its producer-grants
+	// table, its authority epochs, nor its epoch sequence may exist in the
+	// attempt's schema.
 	var schema string
 	if err := database.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
 		t.Fatal(err)
@@ -609,19 +611,19 @@ func TestScannerMigration241RefusesNonPublicSchemaLive(t *testing.T) {
 			t.Fatal(err)
 		}
 		if found != 0 {
-			t.Fatalf("%s exists in %s after the guard fired: the refusal came after 241 DDL", object, schema)
+			t.Fatalf("%s exists in %s after the guard fired: the refusal came after baseline DDL", object, schema)
 		}
 	}
 	// Direct application records no receipts; a missing ledger table is the
-	// same proof as an empty one. A present table must hold no 241 row.
+	// same proof as an empty one. A present table must hold no 002 row.
 	var receipts int
-	err = database.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*) FROM %s.eshu_schema_migrations WHERE path LIKE '%%241%%'`, schema)).Scan(&receipts)
+	err = database.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*) FROM %s.eshu_schema_migrations WHERE path LIKE '%%002_baseline_public_only%%'`, schema)).Scan(&receipts)
 	if err != nil {
 		if !strings.Contains(err.Error(), "does not exist") {
 			t.Fatal(err)
 		}
 	} else if receipts != 0 {
-		t.Fatalf("241 receipts = %d, want none: the guard must fire before the migration records", receipts)
+		t.Fatalf("002 receipts = %d, want none: the guard must fire before the baseline records", receipts)
 	}
 }
 

@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -58,7 +57,7 @@ const (
 
 	// stopWriteBackfillRowSQL sets only domain_family on one NULL row,
 	// exercising migration 523b's domain_family-only backfill guard.
-	stopWriteBackfillRowSQL = `UPDATE fact_records SET domain_family = fact_domain_family(fact_kind) WHERE fact_id = $1 AND domain_family IS NULL`
+
 )
 
 // stopWriteGuardedTriggers are the three stop-write fact_records triggers
@@ -72,13 +71,6 @@ var stopWriteGuardedTriggers = []string{
 // stopWriteFunctionNames are the five functions migration 523b replaces:
 // every function a non-internal fact_records row trigger runs except 517b's
 // delta capture, which must record the backfill.
-var stopWriteFunctionNames = []string{
-	"guard_legacy_container_image_identity_row",
-	"package_manifest_consumption_keys_mark_dirty",
-	"reject_container_image_identity_fact_record_write",
-	"reject_supply_chain_impact_finding_fact_record_write",
-	"supply_chain_impact_finding_supports_mark_dirty",
-}
 
 // stopWriteFunctionNamesAfter545 are the four surviving functions after
 // migration 545 drops the supports mark-dirty function and its triggers.
@@ -122,44 +114,6 @@ func openStopWriteBackfillSchema(t *testing.T, ctx context.Context, label string
 // prefix, the remainder a populated mid-backfill database ran before 523b
 // shipped (515..523 through the real deferral loop, without 523b and 524),
 // and 523b itself.
-func splitStopWriteBootstrap(t *testing.T, ctx context.Context, exec SQLDB) (prefix, rest []Definition, m523b Definition) {
-	t.Helper()
-	definitions := skipPublicOnlyDefinitionsForIsolatedTestBootstrap(ctx, exec, BootstrapDefinitions(), slog.Default())
-	cut := -1
-	for i, def := range definitions {
-		if def.Name == "fact_records_domain_family_not_null_not_valid" {
-			cut = i
-			break
-		}
-	}
-	if cut < 0 {
-		t.Fatal("migration 515 missing from bootstrap definitions")
-	}
-	prefix = definitions[:cut]
-	saw524 := false
-	for _, def := range definitions[cut:] {
-		if def.Name == "fact_records_partition_cutover" {
-			saw524 = true
-			break
-		}
-		if def.Name == "fact_records_stop_write_triggers_allow_domain_family_backfill" {
-			m523b = def
-			continue
-		}
-		rest = append(rest, def)
-	}
-	if !saw524 || m523b.Name == "" {
-		t.Fatalf("bootstrap definitions miss 524 (%t) or 523b (%q)", saw524, m523b.Name)
-	}
-	return prefix, rest, m523b
-}
-
-func applyStopWriteDefinitions(t *testing.T, ctx context.Context, exec SQLDB, defs []Definition, desc string) {
-	t.Helper()
-	if err := applyBootstrapDefinitionsWith(ctx, exec, defs, slog.Default(), schemaBootstrapCoordination{}); err != nil {
-		t.Fatalf("apply %s: %v", desc, err)
-	}
-}
 
 func mustExecStopWrite(t *testing.T, ctx context.Context, db *sql.DB, desc, query string, args ...any) {
 	t.Helper()
@@ -366,64 +320,16 @@ func requireStopWriteFunctionsCoverColumnsFor(t *testing.T, ctx context.Context,
 
 // stopWriteDirtyTables are the read-model fences the 338 and 139 functions
 // write; a row in either fails its readers closed.
-var stopWriteDirtyTables = []string{
-	"supply_chain_impact_finding_supports_dirty",
-	"package_manifest_consumption_key_dirty_scopes",
-}
 
 // clearStopWriteDirtyMarks empties both fences (the seed's AFTER INSERT
 // triggers mark them) and requires them empty.
-func clearStopWriteDirtyMarks(t *testing.T, ctx context.Context, db *sql.DB) {
-	t.Helper()
-	for _, table := range stopWriteDirtyTables {
-		mustExecStopWrite(t, ctx, db, "clear "+table, "DELETE FROM "+table)
-	}
-	requireStopWriteDirtyMarks(t, ctx, db, "after clearing the seed marks", 0, 0)
-}
 
 // stopWriteRowQuerier is a *sql.DB or *sql.Tx.
-type stopWriteRowQuerier interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}
-
-func countStopWriteDirtyMarks(ctx context.Context, q stopWriteRowQuerier) (supports, manifest int, err error) {
-	err = q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM supply_chain_impact_finding_supports_dirty), (SELECT count(*) FROM package_manifest_consumption_key_dirty_scopes)`).Scan(&supports, &manifest)
-	return supports, manifest, err
-}
-
-func requireStopWriteDirtyMarks(t *testing.T, ctx context.Context, db *sql.DB, desc string, supports, manifest int) {
-	t.Helper()
-	gotSupports, gotManifest, err := countStopWriteDirtyMarks(ctx, db)
-	if err != nil || gotSupports != supports || gotManifest != manifest {
-		t.Fatalf("dirty marks %s = (supports %d, manifest %d, err %v), want (%d, %d)", desc, gotSupports, gotManifest, err, supports, manifest)
-	}
-}
 
 // probeStopWriteDirtyMarks runs one write in a rolled-back transaction and
 // returns the dirty marks it left. disableFindingStop turns off 358's BEFORE
 // trigger inside the transaction, so a finding row reaches 338's AFTER
 // trigger: the state a guard on 358 alone would leave.
-func probeStopWriteDirtyMarks(t *testing.T, ctx context.Context, db *sql.DB, desc string, disableFindingStop bool, query string, args ...any) (supports, manifest int) {
-	t.Helper()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatalf("begin %s: %v", desc, err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if disableFindingStop {
-		if _, err := tx.ExecContext(ctx, `ALTER TABLE fact_records DISABLE TRIGGER fact_records_reject_supply_chain_impact_finding`); err != nil {
-			t.Fatalf("disable 358 trigger for %s: %v", desc, err)
-		}
-	}
-	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
-		t.Fatalf("%s: %v", desc, err)
-	}
-	supports, manifest, err = countStopWriteDirtyMarks(ctx, tx)
-	if err != nil {
-		t.Fatalf("count dirty marks after %s: %v", desc, err)
-	}
-	return supports, manifest
-}
 
 // requireStopWriteTriggerFunctions reads the functions every non-internal
 // fact_records row trigger runs from pg_trigger and requires exactly want.
@@ -444,19 +350,6 @@ WHERE tg.tgrelid = 'fact_records'::regclass AND NOT tg.tgisinternal`).Scan(&got)
 
 // readStopWriteFunctionAttributes snapshots each replaced function's
 // security, settings, ACL, owner, and schema, which 523b must keep.
-func readStopWriteFunctionAttributes(t *testing.T, ctx context.Context, db *sql.DB) string {
-	t.Helper()
-	var snapshot string
-	if err := db.QueryRowContext(ctx, `
-SELECT jsonb_object_agg(p.proname, jsonb_build_object(
-    'prosecdef', p.prosecdef, 'proconfig', p.proconfig, 'proacl', p.proacl::text[],
-    'proowner', p.proowner::regrole::text, 'pronamespace', p.pronamespace::regnamespace::text))::text
-FROM pg_proc AS p
-WHERE p.pronamespace = current_schema()::regnamespace AND p.proname = ANY($1)`, stopWriteFunctionNames).Scan(&snapshot); err != nil {
-		t.Fatalf("read stop-write function attributes: %v", err)
-	}
-	return snapshot
-}
 
 // requireStopWriteFunctionHardeningFor pins the named functions' shipped
 // attributes: 338's runs as owner with pinned search_path and no PUBLIC

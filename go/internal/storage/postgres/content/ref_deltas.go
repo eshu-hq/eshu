@@ -342,17 +342,6 @@ var refDeltaWriteToCanonical = regexp.MustCompile(
 // refDeltaStatementInventory returns every SQL statement this store can
 // emit, so the isolation guard test asserts over the real write surface
 // instead of a copy.
-func refDeltaStatementInventory() []string {
-	return []string{
-		refDeltaSchemaSQL,
-		upsertRefDeltaQuery,
-		deleteRefDeltaQuery,
-		deleteRefDeltasQuery,
-		upsertRefDeltaBaseQuery,
-		selectRefDeltaBaseQuery,
-		deleteRefDeltaBaseQuery,
-	}
-}
 
 // stripRefDeltaSQLComments removes -- line comments and /* */ block
 // comments so the canonical-write guard reads statements, not prose.

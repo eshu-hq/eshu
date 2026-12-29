@@ -7,10 +7,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"

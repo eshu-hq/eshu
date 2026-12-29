@@ -10,7 +10,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"io"
 	"log/slog"
 	"net/url"
@@ -21,6 +20,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"go.opentelemetry.io/otel/attribute"
@@ -841,9 +842,3 @@ func execBaselineForTest(ctx context.Context, exec baselineTestExecutor) error {
 // containsSQLForTest is strings.Contains over case/whitespace-normalized
 // SQL (baseline dump form differs from migration-era form in casing and
 // line wrapping, which presence assertions should not pin).
-func containsSQLForTest(s, substr string) bool {
-	normalize := func(x string) string {
-		return strings.Join(strings.Fields(strings.ToLower(x)), " ")
-	}
-	return strings.Contains(normalize(s), normalize(substr))
-}

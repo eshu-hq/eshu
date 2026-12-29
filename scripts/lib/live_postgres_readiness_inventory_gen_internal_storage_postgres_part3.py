@@ -20,9 +20,6 @@ TABLE = {
             "TestReducerContentionGateManifestLessDirtyRuleKeepsEveryScopeThatCanNeedAProducer",
             "TestReducerContentionGateManifestLessDirtyRuleMatchesUncoveredProjectionWriters",
         ),
-        "go/internal/storage/postgres/migration_169_reader_bound_live_test.go": (
-            "TestMigration169PhasedBackfillReaderBoundLive",
-        ),
         "go/internal/storage/postgres/nvd_baseline_r6_convergence_live_test.go": (
             "TestNVDBaselineTwoPassesConvergeToOneRowSetLive",
         ),
@@ -84,9 +81,6 @@ TABLE = {
             "TestPackageManifestConsumptionBackfillWaitsForScopeWriterLive",
             "TestPackageManifestConsumptionBackfillBoundsTwentyFiveScopePassLive",
             "TestPackageManifestConsumptionBackfillConcurrentPassesAreIdempotentLive",
-        ),
-        "go/internal/storage/postgres/package_manifest_consumption_migration_upgrade_live_test.go": (
-            "TestPackageManifestConsumptionMigrationsUpgradeAfterSecretLinesLive",
         ),
         "go/internal/storage/postgres/package_manifest_consumption_page_fence_live_test.go": (
             "TestPackageManifestConsumptionScopeRebuildKeepsOldWriterDirtyLive",

@@ -13,7 +13,6 @@ import (
 
 // migrationName is the definition name of the read-model migration: the file
 // name without its number and extension.
-const migrationName = "config_artifact_read_model"
 
 // migrationSQL returns the shipped read-model migration with SQL comments
 // removed and whitespace collapsed, so the shape assertions compare statements

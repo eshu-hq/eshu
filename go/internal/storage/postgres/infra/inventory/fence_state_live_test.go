@@ -4,10 +4,11 @@
 package inventory_test
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
@@ -157,12 +158,3 @@ func baselineSQLForTest() string {
 // baselineStatementsForTest returns the non-PublicOnly baseline
 // statements for exec fixtures that used to stitch minimal schemas from
 // individual pre-squash migration files.
-func baselineStatementsForTest() []string {
-	var out []string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if !def.PublicOnly {
-			out = append(out, def.SQL)
-		}
-	}
-	return out
-}

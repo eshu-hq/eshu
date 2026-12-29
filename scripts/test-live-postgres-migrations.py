@@ -24,7 +24,7 @@ class MigrationProofInventoryTest(unittest.TestCase):
 
     def test_committed_ledger_and_inventory(self) -> None:
         self.assertEqual(verify_ledger(ROOT / "specs/live-tests.v1.yaml", ROOT), 0)
-        self.assertEqual(sum(map(len, EXPECTED.values())), 7)
+        self.assertEqual(sum(map(len, EXPECTED.values())), 5)
 
     def test_ci_helper_changes_select_migration_proof(self) -> None:
         workflow = (ROOT / ".github/workflows/live-postgres-migrations.yml").read_text(
@@ -81,7 +81,7 @@ class MigrationProofInventoryTest(unittest.TestCase):
 
     def test_wrong_runner_and_tag_fail(self) -> None:
         source = (ROOT / "specs/live-tests.v1.yaml").read_text(encoding="utf-8")
-        fragment = ROOT / "specs/live-tests.d/live-tests-06.yaml"
+        fragment = ROOT / "specs/live-tests.d/live-tests-07.yaml"
         body = fragment.read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as temporary:
             directory = pathlib.Path(temporary)
@@ -93,7 +93,7 @@ class MigrationProofInventoryTest(unittest.TestCase):
             self.assertEqual(verify_ledger(manifest, ROOT), 0)
             anchor = (
                 "  - file: go/internal/storage/postgres/"
-                "migration_169_interruption_live_test.go\n"
+                "schema_7033_interrupt_rollback_live_test.go\n"
             )
             before, remainder = body.split(anchor, 1)
             selected, after = remainder.split("  - file: ", 1)
@@ -112,9 +112,9 @@ class MigrationProofInventoryTest(unittest.TestCase):
                 )
 
     def test_omitted_inventory_row_fails(self) -> None:
-        fragment = ROOT / "specs/live-tests.d/live-tests-06.yaml"
+        fragment = ROOT / "specs/live-tests.d/live-tests-07.yaml"
         body = fragment.read_text(encoding="utf-8")
-        anchor = "  - file: go/internal/storage/postgres/migration_148_delta_baseline_live_test.go\n"
+        anchor = "  - file: go/internal/storage/postgres/schema_7033_interrupt_rollback_live_test.go\n"
         before, remainder = body.split(anchor, 1)
         _, after = remainder.split("  - file: ", 1)
         with tempfile.TemporaryDirectory() as temporary:

@@ -100,6 +100,8 @@ const (
 	legacy557Checksum  = "7f2ab5f33b935665aff6ff225ae71efad09a75a0a47dac409f3514f9660131e3"
 	legacy555BPath     = "go/internal/storage/postgres/migrations/555b_scanner_worker_producer_v2.sql"
 	legacy555BChecksum = "9dae0e2414d2b55a504884e698c9f0cee946da746c3b787c5c99039fb3802cbc"
+	legacy559Path      = "go/internal/storage/postgres/migrations/559_drop_retired_webhook_trigger_tables.sql"
+	legacy559Checksum  = "35bbf0be16e345996864a2931b8a3edfc1d3bfb182d01f4406564230edaeffa0"
 	legacy004Path      = "go/internal/storage/postgres/migrations/004_content_store.sql"
 	// legacy004DeferredAliasChecksum is the pre-#8028 deferred-004 checksum
 	// checksum_alias.go accepted (retired with the squash; adoption still
@@ -133,7 +135,7 @@ func (executor schemaConnectionExecutor) recordBaselineReceipt(ctx context.Conte
 
 func (executor schemaConnectionExecutor) contentSubstringIndexesValid(ctx context.Context) (bool, error) {
 	var valid bool
-	err := executor.conn.QueryRowContext(ctx, `SELECT CASE WHEN to_regprocedure(current_schema() || '.eshu_content_substring_indexes_valid()') IS NULL THEN FALSE ELSE eshu_content_substring_indexes_valid() END`).Scan(&valid)
+	err := executor.conn.QueryRowContext(ctx, `SELECT CASE WHEN to_regprocedure(format('%I.eshu_content_substring_indexes_valid()', current_schema())) IS NULL THEN FALSE ELSE eshu_content_substring_indexes_valid() END`).Scan(&valid)
 	if err != nil {
 		return false, fmt.Errorf("probe eshu_content_substring_indexes_valid(): %w", err)
 	}
@@ -189,6 +191,38 @@ WHERE n.nspname = current_schema() AND NOT i.indisvalid ORDER BY 1`)
 	return names, nil
 }
 
+// retiredWebhookTriggerTablesPresent lists any of the four tables
+// pre-squash migration 559 dropped that still exist in the current
+// schema. Adoption requires the 559 receipt AND their absence, so a
+// database that stopped before 559 fails closed instead of adopting
+// 001 over a catalog that still holds the retired tables (which the
+// baseline never drops, permanently orphaning them).
+func (executor schemaConnectionExecutor) retiredWebhookTriggerTablesPresent(ctx context.Context) ([]string, error) {
+	rows, err := executor.conn.QueryContext(ctx, `
+SELECT c.relname::text FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = current_schema()
+  AND c.relkind IN ('r', 'p')
+  AND c.relname IN ('aws_freshness_triggers', 'gcp_freshness_triggers', 'incident_freshness_triggers', 'cicd_actions_deliveries')
+ORDER BY 1`)
+	if err != nil {
+		return nil, fmt.Errorf("inspect retired webhook trigger tables for baseline adoption: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan retired webhook trigger table for baseline adoption: %w", err)
+		}
+		names = append(names, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read retired webhook trigger tables for baseline adoption: %w", err)
+	}
+	return names, nil
+}
+
 func (executor schemaConnectionExecutor) rolePolicyStateExists(ctx context.Context) (bool, error) {
 	var exists bool
 	err := executor.conn.QueryRowContext(ctx, `SELECT to_regclass(format('%I.role_policy_state', 'eshu_security')) IS NOT NULL`).Scan(&exists)
@@ -229,6 +263,10 @@ func (executor schemaConnectionExecutor) adoptOrPromoteBaselines(
 	if has555B && rec555B != legacy555BChecksum {
 		return fmt.Errorf("v1 baseline adoption refused: legacy 555b receipt checksum %s does not match pin %s", rec555B, legacy555BChecksum)
 	}
+	rec559, has559 := receipt(legacy559Path, "full")
+	if has559 && rec559 != legacy559Checksum {
+		return fmt.Errorf("v1 baseline adoption refused: legacy 559 receipt checksum %s does not match pin %s", rec559, legacy559Checksum)
+	}
 	_, has001Full := receipt(migrations.BaselinePath, "full")
 	rec001Deferred, has001Deferred := receipt(migrations.BaselinePath, "deferred")
 	// A deferred checksum alias recorded for full-checksum comparisons by
@@ -238,7 +276,7 @@ func (executor schemaConnectionExecutor) adoptOrPromoteBaselines(
 		if len(ledger.applied) == 0 {
 			return nil // fresh database: normal apply path
 		}
-		return fmt.Errorf("v1 baseline adoption refused: schema ledger holds %d pre-squash receipts without the 557 pin or a v1 baseline receipt; finish the upgrade on the archive/pre-v1-migrations-597 build first", len(ledger.applied))
+		return fmt.Errorf("v1 baseline adoption refused: schema ledger holds %d pre-squash receipts without the 557 pin or a v1 baseline receipt; finish the upgrade on the archive/pre-v1-migrations-598 build first", len(ledger.applied))
 	}
 	var adopted, predicates []string
 	if has557 && !baselinePresent {
@@ -256,17 +294,31 @@ func (executor schemaConnectionExecutor) adoptOrPromoteBaselines(
 		if len(invalid) > 0 {
 			return fmt.Errorf("v1 baseline adoption refused: invalid indexes in schema %s: %s", ledger.schema, strings.Join(invalid, ","))
 		}
-		predicates = append(predicates, "legacy_557_pin", "fact_records_partitioned_pk_notnull", "no_invalid_indexes")
+		if !has559 {
+			return fmt.Errorf("v1 baseline adoption refused: no legacy 559 full receipt (559_drop_retired_webhook_trigger_tables.sql); finish the upgrade on the archive/pre-v1-migrations-598 build first")
+		}
+		retiredPresent, err := executor.retiredWebhookTriggerTablesPresent(ctx)
+		if err != nil {
+			return err
+		}
+		if len(retiredPresent) > 0 {
+			return fmt.Errorf("v1 baseline adoption refused: retired webhook trigger tables still present in schema %s: %s", ledger.schema, strings.Join(retiredPresent, ","))
+		}
+		predicates = append(predicates, "legacy_557_pin", "fact_records_partitioned_pk_notnull", "no_invalid_indexes", "legacy_559_pin", "retired_webhook_tables_absent")
 		valid, err := executor.contentSubstringIndexesValid(ctx)
 		if err != nil {
 			return err
 		}
 		_, has004Full := receipt(legacy004Path, "full")
 		rec004Deferred, has004Deferred := receipt(legacy004Path, "deferred")
+		if has004Deferred && !has004Full &&
+			rec004Deferred != legacyContentStoreDeferredChecksum && rec004Deferred != legacy004DeferredAliasChecksum {
+			return fmt.Errorf("v1 baseline adoption refused: deferred 004 receipt checksum %s matches neither known deferred pin; refusing to adopt 001 as full", rec004Deferred)
+		}
 		deferred004 := has004Deferred && !has004Full &&
 			(rec004Deferred == legacyContentStoreDeferredChecksum || rec004Deferred == legacy004DeferredAliasChecksum)
 		variant, pin := "full", migrationChecksum(fullBaseline001SQL)
-		if !valid && (deferred004 || migrationVariant(def001) == "deferred") {
+		if !valid && has001 && (deferred004 || migrationVariant(def001) == "deferred") {
 			variant, pin = "deferred", migrationChecksum(migrations.DeferredBaselineSQL())
 		}
 		if err := executor.recordBaselineReceipt(ctx, ledger, migrations.BaselinePath, variant, pin); err != nil {

@@ -45,10 +45,9 @@ func openFactDomainFamilyLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	if dsn == "" {
 		t.Skip("set ESHU_POSTGRES_DSN to run the #11944 Stage 2B PR1 live PG18 parity proof")
 	}
-	// The PR1/PR2a contracts pinned here (23502 on NULL family, CHECK
-	// failure on cross-family conflict, fact_id-keyed pkey) predate the
-	// 522 cutover, so the proof schema stops before the cutover with
-	// fact_records a heap; the cutover live proof owns post-522 behavior.
+	// Wave 2A: the proof schema is the shipped partitioned baseline;
+	// the 23502/23514 fail-closed contracts hold on the partitioned
+	// catalog (parent NOT NULL + leaf CHECK constraints).
 	db := postgresproof.OpenIsolatedSchema(t, dsn, "domain_family_506", func(ctx context.Context, database *sql.DB) error {
 		applyPre522BootstrapWithoutContentSearchIndexes(t, ctx, database)
 		return nil
@@ -59,30 +58,28 @@ func openFactDomainFamilyLiveDB(t *testing.T) (context.Context, *sql.DB) {
 }
 
 // applyPre515BootstrapWithoutContentSearchIndexes bootstraps the deferred
-// content-search-index layout through migration 514 (pre-515 schema) on an
-// isolated test schema, skipping public-only authority definitions exactly
-// as ApplyBootstrapWithoutContentSearchIndexes does. It fails closed unless
-// migration 515 is present-but-excluded and its constraint row is absent,
-// so NULL-domain_family historical migration proofs keep proving real pre-515 behavior.
+// v1 baseline (001_baseline.deferred.sql, without the content trigram
+// indexes) on an isolated test schema, then drops the NOT NULL on
+// fact_records.domain_family to simulate the pre-515 nullable shape that
+// NULL-row proofs need. Wave 2A retired the per-file 001..514 prefix slice;
+// the deferred baseline plus the DROP NOT NULL reproduces the same
+// starting catalog state for those proofs. Public-only definitions are
+// skipped on isolated test schemas exactly as the production bootstrap
+// does.
 func applyPre515BootstrapWithoutContentSearchIndexes(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	kept := make([]postgres.Definition, 0, 512)
-	saw515 := false
 	for _, def := range postgres.BootstrapDefinitionsWithoutContentSearchIndexes() {
-		if def.Name == "fact_records_domain_family_not_null_not_valid" {
-			saw515 = true
-			break
-		}
 		if def.PublicOnly {
 			continue
 		}
 		kept = append(kept, def)
 	}
-	if !saw515 {
-		t.Fatal("migration 515 fact_records_domain_family_not_null_not_valid missing from bootstrap definitions")
-	}
 	if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, kept); err != nil {
-		t.Fatalf("apply bootstrap definitions through 514: %v", err)
+		t.Fatalf("apply deferred baseline definitions: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `ALTER TABLE fact_records ALTER COLUMN domain_family DROP NOT NULL`); err != nil {
+		t.Fatalf("drop domain_family NOT NULL for pre-515 simulation: %v", err)
 	}
 	var notNullExists bool
 	if err := db.QueryRowContext(ctx, `
@@ -94,42 +91,35 @@ func applyPre515BootstrapWithoutContentSearchIndexes(t *testing.T, ctx context.C
 		t.Fatalf("probe 515 constraint absence: %v", err)
 	}
 	if notNullExists {
-		t.Fatal("fact_records_domain_family_not_null exists after pre-515 bootstrap, want absent")
+		t.Fatal("fact_records_domain_family_not_null exists after pre-515 simulation, want absent")
 	}
 }
 
-// applyPre522BootstrapWithoutContentSearchIndexes replays the bootstrap
-// prefix before the 524 cutover for PR1/PR2a contracts that predate the
-// cutover (23502 on NULL family, CHECK failure on cross-family conflict,
-// fact_id-keyed pkey): fact_records stays a heap. Public-only definitions
-// are skipped on isolated test schemas exactly as the production bootstrap
-// does.
+// applyPre522BootstrapWithoutContentSearchIndexes re-applies the deferred
+// v1 baseline definitions (without content trigram indexes). Wave 2A
+// retired the pre-524 heap prefix: fact_records ships partitioned in the
+// baseline, so callers that used this helper to re-assert bootstrap-prefix
+// catalog contracts now re-apply the deferred baseline (idempotent) and
+// pin the final partitioned shape. Public-only definitions are skipped on
+// isolated test schemas exactly as the production bootstrap does.
 func applyPre522BootstrapWithoutContentSearchIndexes(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	kept := make([]postgres.Definition, 0, 512)
-	sawCutover := false
 	for _, def := range postgres.BootstrapDefinitionsWithoutContentSearchIndexes() {
-		if def.Name == "fact_records_partition_cutover" {
-			sawCutover = true
-			break
-		}
 		if def.PublicOnly {
 			continue
 		}
 		kept = append(kept, def)
 	}
-	if !sawCutover {
-		t.Fatal("migration 524 fact_records_partition_cutover missing from bootstrap definitions")
-	}
 	if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, kept); err != nil {
-		t.Fatalf("apply pre-524 bootstrap prefix: %v", err)
+		t.Fatalf("apply deferred baseline definitions: %v", err)
 	}
 	var relkind string
 	if err := db.QueryRowContext(ctx, `SELECT relkind::text FROM pg_class WHERE oid = 'fact_records'::regclass`).Scan(&relkind); err != nil {
 		t.Fatalf("probe live fact_records relkind: %v", err)
 	}
-	if relkind != "r" {
-		t.Fatalf("live fact_records relkind = %q after pre-524 bootstrap, want heap 'r'", relkind)
+	if relkind != "p" {
+		t.Fatalf("live fact_records relkind = %q after deferred baseline, want partitioned 'p'", relkind)
 	}
 }
 
@@ -199,14 +189,9 @@ func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
 
-	// openFactDomainFamilyLiveDB stops before migration 524 so fact_records
-	// remains a heap for the pre-524 CHECK/pkey assertions; apply pure
-	// CREATE OR REPLACE FUNCTION migration 542 on top so live SQL parity
-	// exercises the latest fact_domain_family(TEXT) definition.
+	// The baseline already carries the latest fact_domain_family(TEXT)
+	// definition (CREATE OR REPLACE FUNCTION is part of 001_baseline.sql).
 	migration542SQL := baselineSQLForTest()
-	if _, err := db.ExecContext(ctx, migration542SQL); err != nil {
-		t.Fatalf("apply migration 542 fact_domain_family_security_alert_scanning_coverage: %v", err)
-	}
 
 	// 1. Verify pg_proc attributes for fact_domain_family(text).
 	var provolatile, proparallel string
@@ -235,8 +220,6 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		}
 	}
 
-	migration506SQL := baselineSQLForTest()
-	migration509SQL := baselineSQLForTest()
 	sqlKinds := extractSQLMappedKinds(t, migration542SQL)
 	if !slices.Equal(allKinds, sqlKinds) {
 		t.Fatalf("SQL mapped kind set (%d) differs from Go expected kind set (%d)", len(sqlKinds), len(allKinds))
@@ -419,16 +402,10 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		t.Fatalf("UPDATE matching domain_family failed: %v", err)
 	}
 
-	// 6. Prove migrations 506, 509, and 542 are idempotent when re-applied in
-	// order and preserve the 268-kind mapping and CHECK enforcement.
-	if _, err := db.ExecContext(ctx, migration506SQL); err != nil {
-		t.Fatalf("re-applying migration 506 failed: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, migration509SQL); err != nil {
-		t.Fatalf("re-applying migration 509 failed: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, migration542SQL); err != nil {
-		t.Fatalf("re-applying migration 542 failed: %v", err)
+	// 6. Prove the baseline bootstrap is idempotent when re-applied and
+	// preserves the kind mapping and CHECK enforcement.
+	if err := postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: db}); err != nil {
+		t.Fatalf("re-applying bootstrap failed: %v", err)
 	}
 	var scFamily string
 	if err := db.QueryRowContext(ctx, `SELECT fact_domain_family('security_alert.scanning_coverage')`).Scan(&scFamily); err != nil {
@@ -438,5 +415,5 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		t.Fatalf("fact_domain_family(security_alert.scanning_coverage) after replay = %q, want supply_chain", scFamily)
 	}
 	mismatchAfterReapply := insertFact("fact-mismatch-after-reapply", "collector-aws-cloud.record", "code")
-	requireSQLState(t, mismatchAfterReapply, "23514", "INSERT mismatched domain_family after migration 506+509+542 replay")
+	requireSQLState(t, mismatchAfterReapply, "23514", "INSERT mismatched domain_family after bootstrap replay")
 }

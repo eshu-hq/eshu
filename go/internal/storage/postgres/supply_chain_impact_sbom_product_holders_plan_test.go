@@ -3,8 +3,4 @@
 
 package postgres
 
-import (
-
-)
-
 const sbomProductHolderIndex = "fact_records_sbom_component_cpe_product_idx"

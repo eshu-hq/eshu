@@ -6,7 +6,6 @@ package postgres
 import (
 	"strings"
 	"testing"
-
 )
 
 // TestRetentionWorkArmDerivedFromShippedConstant is the hermetic guard

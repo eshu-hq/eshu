@@ -16,8 +16,7 @@
 # on record for it -- exactly the #7002 incident (093 edited twice, breaking
 # bootstrap for every database, including the QA environment's, that had already recorded
 # its shipped checksum). Widen behavior through a NEW guarded migration file
-# instead (see migrations/README.md and migrations/checksum_alias.go for the
-# pattern 112/120 established for 093).
+# instead (see migrations/README.md for the guarded-add pattern).
 #
 # The one standing exception is #7002's own restore of 093 back to its
 # originally shipped bytes: see allowed_migration_fix below. That exception is
@@ -354,9 +353,9 @@ squash_baseline_pins_ok() {
     got="$(git -C "$repo_root" show "HEAD:${file}" 2>/dev/null | shasum -a 256 | cut -d' ' -f1)"
     [ "$got" = "$want" ] || return 1
   done <<PINS
-${migrations_dir}/001_baseline.sql	21245cb90f65f01e8685c3d870dae2eff5b3555c25f445c0c8bf3ac5cf34b638
-${migrations_dir}/002_baseline_public_only.sql	aa105cf947f2f3f1df7d6ce3c518cd5fab378c04c69ae6d503999ff442440e27
-${migrations_dir}/001_baseline.deferred.sql	4e6689a418a56041ddf6c8c78e515ce4e09e1ebf2b74932a85b68356ba2e72c4
+${migrations_dir}/001_baseline.sql	21ea71786848f2ff0163d5d35164c91c58c6cfbd9a6c04eebe1285d3358347db
+${migrations_dir}/002_baseline_public_only.sql	489c9573b64f96ac9ca7c12becd1f019a49e6f84eba54b837bb119627dc6b0ba
+${migrations_dir}/001_baseline.deferred.sql	c06f4089a01453ba25c188ecb4347c815c4af128b6838edbe79ca1265b2da80c
 PINS
   local want003 got003
   want003="$(git -C "$repo_root" show "${base_commit}:${migrations_dir}/558_kubernetes_live_object_ownership_current.sql" 2>/dev/null | shasum -a 256 | cut -d' ' -f1)"
@@ -390,7 +389,7 @@ squash_shape_ok() {
     "${migrations_dir}/001_baseline.sql" \
     "${migrations_dir}/001_baseline.deferred.sql" \
     "${migrations_dir}/002_baseline_public_only.sql" | sort)"
-  if ! printf '%s\n' "$rows" | rg -q 'R'; then
+  if ! printf '%s\n' "$rows" | awk -F'\t' -v want="${migrations_dir}/558_kubernetes_live_object_ownership_current.sql" '$1 ~ /^R/ && $2 == want {found=1} END {exit !found}'; then
     want_added="$(printf '%s\n' "$want_added" "${migrations_dir}/003_kubernetes_live_object_ownership_current.sql" | sort)"
   fi
   [ "$added" = "$want_added" ] || return 1
@@ -464,7 +463,7 @@ if [ "$violations" -ne 0 ]; then
     printf '\nA migration under %s violates the migration rules relative to %s (%s).\n' "$migrations_dir" "$base_ref" "$base_commit"
     printf 'Fix a shipped migration through a NEW guarded migration file instead, and keep\n'
     printf 'table-locking DDL and bulk DML in separate files -- see %s/README.md and\n' "$migrations_dir"
-    printf '%s/checksum_alias.go (#7002, #7961).\n' "$migrations_dir"
+    printf 'the pattern in %s/README.md (#7002, #7961).\n' "$migrations_dir"
   } >&2
   exit 1
 fi

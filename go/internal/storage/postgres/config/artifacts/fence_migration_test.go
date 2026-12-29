@@ -12,7 +12,6 @@ import (
 )
 
 // fenceMigrationName is the bootstrap definition name of migration 186.
-const fenceMigrationName = "content_files_version_fence"
 
 // createTriggerPattern matches every CREATE [OR REPLACE] [CONSTRAINT] TRIGGER
 // statement and captures the trigger name and the table after ON. The event

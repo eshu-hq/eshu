@@ -7,7 +7,7 @@ package postgres
 // the 001 baseline, the 002 PublicOnly authority baseline, then 003
 // (renamed from pre-squash 558; 559's retired-table drops are netted
 // into the 001 baseline's final catalog). The pre-squash 598-name
-// sequence is preserved at archive tag archive/pre-v1-migrations-597.
+// sequence is preserved at archive tag archive/pre-v1-migrations-598.
 var orderedBootstrapDefinitionNames = []string{
 	"baseline",
 	"baseline_public_only",

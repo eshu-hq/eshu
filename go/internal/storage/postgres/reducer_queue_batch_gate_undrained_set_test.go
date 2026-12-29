@@ -4,7 +4,6 @@
 package postgres
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -35,27 +34,4 @@ func TestClaimGateAndCheckpointShareOneUndrainedSet(t *testing.T) {
 		t.Fatal("checkpoint family query no longer embeds the shared undrained-generation row source verbatim; " +
 			"the probe path re-split its definition")
 	}
-}
-
-func checkNVDBaselinePartialIndexPredicate(rowSourceSQL, migrationSQL string) error {
-	normalizedQuery := strings.Join(strings.Fields(rowSourceSQL), " ")
-	normalizedDDL := strings.Join(strings.Fields(stripSQLComments(migrationSQL)), " ")
-	requiredPairs := [][2]string{
-		{"work.stage = 'reducer'", "stage = 'reducer'"},
-		{"work.status IN ('pending', 'retrying', 'claimed', 'running')", "status IN ('pending', 'retrying', 'claimed', 'running')"},
-		{"work.generation_id <> ''", "generation_id <> ''"},
-		{"strpos(work.scope_id, 'vuln-intel://nvd/_baseline/') = 1", "strpos(scope_id, 'vuln-intel://nvd/_baseline/') = 1"},
-	}
-	if !strings.Contains(normalizedDDL, `CREATE INDEX IF NOT EXISTS fact_work_items_nvd_baseline_live_idx ON fact_work_items (scope_id COLLATE "C", generation_id)`) {
-		return fmt.Errorf("migration DDL missing fact_work_items_nvd_baseline_live_idx definition: %s", normalizedDDL)
-	}
-	for _, pair := range requiredPairs {
-		if !strings.Contains(normalizedQuery, pair[0]) {
-			return fmt.Errorf("NVDBaselineUndrainedGenerationRowsSQL missing predicate %q", pair[0])
-		}
-		if !strings.Contains(normalizedDDL, pair[1]) {
-			return fmt.Errorf("migration 510 DDL missing matching predicate %q", pair[1])
-		}
-	}
-	return nil
 }

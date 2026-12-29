@@ -100,8 +100,7 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestProjectorClaimFenceRowLifecycle",
-      "TestProjectorClaimSkipsScopeWithoutFenceRow",
-      "TestProjectorScopeClaimFenceMigrationBackfills"
+      "TestProjectorClaimSkipsScopeWithoutFenceRow"
     ]
   },
   "go/internal/storage/postgres/projector_queue_claim_generation_chain_live_test.go": {
@@ -234,22 +233,6 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestStaleGate11234NoPerScopeLoopLive"
-    ]
-  },
-  "go/internal/storage/postgres/reducer_queue_claim_bench_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "BenchmarkReducerQueueClaimDeepQueue"
-    ]
-  },
-  "go/internal/storage/postgres/reducer_queue_supersede_readiness_test.go": {
-    "group": "claim",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestReducerSweepDoesNotSupersedeReadinessGatedPendingWorkBehindNewerGeneration",
-      "TestReducerSweepSupersedesReadinessGatedWorkOnceReadinessIsSatisfied",
-      "TestReducerSweepSupersedesNonReadinessGatedWorkBehindNewerGeneration"
     ]
   },
   "go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go": {

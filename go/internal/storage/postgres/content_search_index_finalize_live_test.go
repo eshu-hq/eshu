@@ -90,16 +90,14 @@ func TestContentEntityNameIndexBootstrapModesLive(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public"); err != nil {
 		t.Fatalf("reset disposable proof schema for upgrade: %v", err)
 	}
-	definitions := BootstrapDefinitions()
-	upgradeDefinitions := make([]Definition, 0, len(definitions))
-	for _, definition := range definitions {
-		if definition.Name == "content_entity_name_trgm_index" {
-			break
-		}
-		upgradeDefinitions = append(upgradeDefinitions, definition)
-	}
-	if err := ApplyDefinitions(ctx, exec, upgradeDefinitions); err != nil {
+	// Wave 2A folded migration 062 into the baseline; apply the full
+	// baseline and drop the entity-name index to recreate the pre-062
+	// two-index schema.
+	if err := ApplyDefinitions(ctx, exec, BootstrapDefinitions()); err != nil {
 		t.Fatalf("apply pre-062 two-index schema: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP INDEX IF EXISTS content_entities_name_trgm_idx"); err != nil {
+		t.Fatalf("drop baseline entity-name index for upgrade proof: %v", err)
 	}
 	assertContentSearchIndexState(t, db, "ready")
 	assertContentEntityNameIndex(t, db, false)
@@ -249,21 +247,20 @@ FROM generate_series(1, 20000) AS n;
 func TestContentEntityNameMigrationConcurrencyAndInterruptionLive(t *testing.T) {
 	ctx, db := openContentSearchIndexLiveDB(t)
 	exec := SQLDB{DB: db}
-	definitions := BootstrapDefinitions()
-	preMigration := make([]Definition, 0, len(definitions))
-	var migration Definition
-	for _, definition := range definitions {
-		if definition.Name == "content_entity_name_trgm_index" {
-			migration = definition
-			break
-		}
-		preMigration = append(preMigration, definition)
-	}
-	if migration.Name == "" {
-		t.Fatal("content_entity_name_trgm_index definition not found")
-	}
+	preMigration := BootstrapDefinitions()
+	migration := baselineIndexDefinitionForTest(t, "content_entities_name_trgm_idx")
+	// Migration 062 built the index with a plain (non-concurrent)
+	// CREATE INDEX inside a validity-guarded DO block; the blocked-leg
+	// lock-timeout assertions below depend on that form.
+	migration.SQL = strings.Replace(migration.SQL, "CREATE INDEX CONCURRENTLY", "CREATE INDEX", 1)
+	// 062 opened with an advisory transaction lock serializing concurrent
+	// appliers; restore it so the concurrent-retry legs below serialize.
+	migration.SQL = "SELECT pg_advisory_xact_lock(5318, 62);\n" + migration.SQL
 	if err := ApplyDefinitions(ctx, exec, preMigration); err != nil {
 		t.Fatalf("apply populated pre-062 schema: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP INDEX IF EXISTS content_entities_name_trgm_idx"); err != nil {
+		t.Fatalf("drop baseline entity-name index for concurrency proof: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO content_entities (
