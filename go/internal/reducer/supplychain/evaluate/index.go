@@ -76,7 +76,7 @@ type SupplyChainImpactIndex struct {
 	workloads           []supplychainmodel.WorkloadContext
 	services            []supplychainmodel.ServiceContext
 	// kubernetesRuntime holds reducer_kubernetes_correlation image decisions,
-	// the runtime proof that a digest is observed running (kubernetes_runtime.go).
+	// the runtime proof that a digest is observed running (applyKubernetesRuntimeProof).
 	kubernetesRuntime        []kubernetesRuntimeContext
 	RiskSignals              map[string]supplychainmodel.RiskSignals
 	scannerAnalyses          map[string]supplychainmodel.ScannerAnalysis

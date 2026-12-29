@@ -4,6 +4,7 @@
 package evaluate
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -351,6 +352,45 @@ func TestApplySupplyChainRuntimeContextKubernetesReachability(t *testing.T) {
 			}
 			if finding.RepositoryID != k8sRuntimeOCIRepo {
 				t.Fatalf("RepositoryID rewritten to %q, want the OCI identity id", finding.RepositoryID)
+			}
+		})
+	}
+}
+
+func BenchmarkApplySupplyChainRuntimeContext_KubernetesRuntime(b *testing.B) {
+	images := map[string]advisory.SupplyChainImageIdentity{
+		k8sRuntimeDigest: k8sRuntimeImage([]any{k8sRuntimeGitRepo}, nil),
+	}
+	workloads := []supplychainmodel.WorkloadContext{
+		{FactID: "workload-1", RepositoryID: k8sRuntimeGitRepo, WorkloadID: "workload:api"},
+	}
+	for _, decisions := range []int{0, 250} {
+		contexts := make([]kubernetesRuntimeContext, 0, decisions)
+		for i := range decisions {
+			digest := fmt.Sprintf("sha256:%064x", i+1)
+			if i == decisions-1 {
+				digest = k8sRuntimeDigest
+			}
+			contexts = append(contexts, kubernetesRuntimeContext{
+				FactID:       fmt.Sprintf("k8s-%d", i),
+				SourceDigest: digest,
+				Outcome:      string(kubernetescorrelation.KubernetesCorrelationExact),
+				JoinMode:     k8sRuntimeJoinDigest,
+			})
+		}
+		index := SupplyChainImpactIndex{
+			Images:            images,
+			kubernetesRuntime: contexts,
+			workloads:         workloads,
+		}
+		b.Run(fmt.Sprintf("decisions=%d", decisions), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				finding := scfinding.SupplyChainImpactFinding{
+					SubjectDigest: k8sRuntimeDigest,
+					RepositoryID:  k8sRuntimeOCIRepo,
+				}
+				applySupplyChainRuntimeContext(&finding, index)
 			}
 		})
 	}

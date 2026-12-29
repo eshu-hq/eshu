@@ -277,3 +277,50 @@ func TestKubernetesRuntimeExactWinsOverStaleSibling(t *testing.T) {
 	// cannot prove runtime is still named, even when another one does.
 	assertContainsString(t, got.MissingEvidence, "kubernetes runtime evidence stale")
 }
+
+// Duplicate and re-ingested producer deliveries converge to one deterministic
+// consumer finding and quiesce across repeated replays with no duplicate hops
+// or fact IDs.
+func TestKubernetesRuntimeDuplicateReingestionQuiesces(t *testing.T) {
+	t.Parallel()
+
+	exact := kubernetesCorrelationImpactFact(testK8sFactID, testImpactSubjectDigest,
+		string(kubernetescorrelation.KubernetesCorrelationExact), "digest", false)
+	singleRun := buildKubernetesRuntimeFinding(t, append(kubernetesRuntimeBaseFacts(), exact))
+	duplicateDelivery := buildKubernetesRuntimeFinding(t, append(kubernetesRuntimeBaseFacts(), exact, exact))
+
+	if !slices.Equal(duplicateDelivery.EvidenceFactIDs, singleRun.EvidenceFactIDs) {
+		t.Fatalf("duplicate EvidenceFactIDs = %v, want %v", duplicateDelivery.EvidenceFactIDs, singleRun.EvidenceFactIDs)
+	}
+	if !slices.Equal(duplicateDelivery.EvidencePath, singleRun.EvidencePath) {
+		t.Fatalf("duplicate EvidencePath = %v, want %v", duplicateDelivery.EvidencePath, singleRun.EvidencePath)
+	}
+	if !slices.Equal(duplicateDelivery.ServiceIDs, singleRun.ServiceIDs) || !slices.Equal(duplicateDelivery.WorkloadIDs, singleRun.WorkloadIDs) {
+		t.Fatalf("duplicate attribution ServiceIDs=%v WorkloadIDs=%v, want %v / %v",
+			duplicateDelivery.ServiceIDs, duplicateDelivery.WorkloadIDs, singleRun.ServiceIDs, singleRun.WorkloadIDs)
+	}
+	if duplicateDelivery.RuntimeReachability != singleRun.RuntimeReachability {
+		t.Fatalf("duplicate RuntimeReachability = %q, want %q", duplicateDelivery.RuntimeReachability, singleRun.RuntimeReachability)
+	}
+
+	reingested := kubernetesCorrelationImpactFact("k8s-corr-reingested", testImpactSubjectDigest,
+		string(kubernetescorrelation.KubernetesCorrelationExact), "owned_pod_cri_digest", false)
+	firstReplay := buildKubernetesRuntimeFinding(t, append(kubernetesRuntimeBaseFacts(), exact, reingested))
+	secondReplay := buildKubernetesRuntimeFinding(t, append(kubernetesRuntimeBaseFacts(), reingested, exact))
+
+	if !slices.Equal(firstReplay.EvidenceFactIDs, secondReplay.EvidenceFactIDs) {
+		t.Fatalf("reordered replay EvidenceFactIDs = %v vs %v", firstReplay.EvidenceFactIDs, secondReplay.EvidenceFactIDs)
+	}
+	if !slices.Equal(firstReplay.EvidencePath, secondReplay.EvidencePath) {
+		t.Fatalf("reordered replay EvidencePath = %v vs %v", firstReplay.EvidencePath, secondReplay.EvidencePath)
+	}
+	hopCount := 0
+	for _, hop := range firstReplay.EvidencePath {
+		if hop == kubernetescorrelation.KubernetesCorrelationFactKind {
+			hopCount++
+		}
+	}
+	if hopCount != 1 {
+		t.Fatalf("EvidencePath = %v, want kubernetes_correlation hop recorded once", firstReplay.EvidencePath)
+	}
+}
