@@ -194,6 +194,26 @@ func TestSanitizeStderrNeverSplitsRunes(t *testing.T) {
 	}
 }
 
+func TestLimitedBufferRedactsPEMBodyAfterOversizedBeginLine(t *testing.T) {
+	t.Parallel()
+
+	buf := newLimitedBuffer(maxStderrCaptureBytes)
+	oversizedBegin := strings.Repeat("x", stderrPendingLineBytes+100) + "-----BEGIN RSA PRIVATE KEY-----\n"
+	keyBody := "MIIEpAIBAAKCAQEAsupersecretkeymaterial9876543210\n"
+	endLine := "-----END RSA PRIVATE KEY-----\nERROR fatal after oversized pem\n"
+	writeChunked(t, buf, oversizedBegin+keyBody+endLine, 257)
+
+	got := buf.String()
+	for _, leak := range []string{"MIIEpAIBAAKCAQEA", "supersecretkeymaterial", "BEGIN RSA PRIVATE KEY"} {
+		if strings.Contains(got, leak) {
+			t.Fatalf("PEM leak %q survived oversized BEGIN line: %q", leak, got)
+		}
+	}
+	if !strings.Contains(got, "ERROR fatal after oversized pem") {
+		t.Fatalf("tail error line missing after oversized PEM block: %q", got)
+	}
+}
+
 // assertNoFragments fails when got holds any 6-byte window of secret, which
 // would mean a slice of it escaped redaction.
 func assertNoFragments(t *testing.T, got, secret string) {

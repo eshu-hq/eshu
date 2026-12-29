@@ -25,9 +25,10 @@ const (
 // limitedBuffer retains a bounded view of a child's stderr: a head of the
 // first lines and a rolling tail of the last lines, so the failing line at the
 // end of a chatty run survives. It is line oriented. Every complete line is
-// redacted (including PEM state tracked across lines) before it is stored, and
-// whole lines are dropped, never sliced, so a secret straddling the discard
-// edge cannot leak a fragment. It is safe for concurrent Write and String.
+// redacted (including PEM state tracked across lines, even across discarded
+// >16 KiB lines) before it is stored; a single already-redacted line longer
+// than the tail budget is trimmed on a UTF-8 rune boundary so secrets cannot
+// leak a fragment. It is safe for concurrent Write and String.
 type limitedBuffer struct {
 	mu      sync.Mutex
 	headMax int
@@ -41,6 +42,7 @@ type limitedBuffer struct {
 
 	pending     []byte
 	skipLine    bool
+	skipOverlap string
 	inPEM       bool
 	pendingSkip int
 }
@@ -73,10 +75,13 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 func (b *limitedBuffer) appendPending(chunk []byte) {
 	if b.skipLine {
 		b.pendingSkip += len(chunk)
+		b.scanSkippedForPEM(string(chunk))
 		return
 	}
 	if len(b.pending)+len(chunk) > stderrPendingLineBytes {
 		b.dropped += len(b.pending) + len(chunk)
+		b.scanSkippedForPEM(string(b.pending))
+		b.scanSkippedForPEM(string(chunk))
 		b.pending = b.pending[:0]
 		b.skipLine = true
 		return
@@ -84,10 +89,50 @@ func (b *limitedBuffer) appendPending(chunk []byte) {
 	b.pending = append(b.pending, chunk...)
 }
 
+// scanSkippedForPEM updates b.inPEM across discarded chunks of an oversized
+// line so a PEM BEGIN header on a >16 KiB line still suppresses following key
+// body lines fail-closed.
+func (b *limitedBuffer) scanSkippedForPEM(chunk string) {
+	const overlapCap = 64
+	combined := b.skipOverlap + chunk
+	pos := 0
+	for pos < len(combined) {
+		if b.inPEM {
+			idx := strings.Index(combined[pos:], "-----END ")
+			if idx < 0 {
+				break
+			}
+			endIdx := strings.Index(combined[pos+idx:], stderrPEMBeginMarker)
+			if endIdx < 0 {
+				break
+			}
+			b.inPEM = false
+			pos += idx + endIdx + len(stderrPEMBeginMarker)
+			continue
+		}
+		idx := strings.Index(combined[pos:], "-----BEGIN ")
+		if idx < 0 {
+			break
+		}
+		endIdx := strings.Index(combined[pos+idx:], stderrPEMBeginMarker)
+		if endIdx < 0 {
+			break
+		}
+		b.inPEM = true
+		pos += idx + endIdx + len(stderrPEMBeginMarker)
+	}
+	if len(combined) > overlapCap {
+		b.skipOverlap = combined[len(combined)-overlapCap:]
+	} else {
+		b.skipOverlap = combined
+	}
+}
+
 func (b *limitedBuffer) finishLine() {
 	defer func() {
 		b.pending = b.pending[:0]
 		b.skipLine = false
+		b.skipOverlap = ""
 		b.pendingSkip = 0
 	}()
 	if b.skipLine {
@@ -132,8 +177,9 @@ func (b *limitedBuffer) store(line []byte) {
 		b.headFull = true
 	}
 	if len(line) > b.tailMax {
-		line = trimToRuneStart(line[len(line)-b.tailMax:])
-		b.dropped += 1
+		trimmed := trimToRuneStart(line[len(line)-b.tailMax:])
+		b.dropped += len(line) - len(trimmed)
+		line = trimmed
 	}
 	b.tail = append(b.tail, line)
 	b.tailBytes += len(line)

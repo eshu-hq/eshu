@@ -44,9 +44,6 @@ func IsQuarantinable(err error) bool {
 	if err == nil {
 		return false
 	}
-	if q, ok := err.(QuarantinableError); ok {
-		return q.Quarantine()
-	}
 	if u, ok := err.(interface{ Unwrap() []error }); ok {
 		children := u.Unwrap()
 		if len(children) == 0 {
@@ -58,6 +55,9 @@ func IsQuarantinable(err error) bool {
 			}
 		}
 		return true
+	}
+	if q, ok := err.(QuarantinableError); ok {
+		return q.Quarantine()
 	}
 	if u, ok := err.(interface{ Unwrap() error }); ok {
 		return IsQuarantinable(u.Unwrap())
