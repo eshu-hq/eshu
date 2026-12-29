@@ -99,8 +99,7 @@ func storageLayeringProblems(root string, allowed map[storageImportPair]bool, ma
 // permanently retired and deleted; zero upward imports are permitted.
 func TestStorageHasNoUpwardImports(t *testing.T) {
 	t.Parallel()
-	retiredPath := filepath.Join(repoRoot, filepath.FromSlash(retiredStorageLayeringAllowlistPath))
-	if _, err := os.Stat(retiredPath); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(repoRoot, "go", "internal", "invariants", "testdata", "storage_upward_imports_allowlist.tsv")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("retired storage upward-imports allowlist %s must remain deleted (stat err=%v)", retiredStorageLayeringAllowlistPath, err)
 	}
 	problems, err := storageLayeringProblems(repoRoot, nil, maxStorageUpwardImportPairs)
