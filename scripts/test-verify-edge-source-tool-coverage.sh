@@ -14,7 +14,7 @@
 #
 # The verifier accepts two env-var overrides so the mirror can inject fixtures
 # without touching the real source files:
-#   ESHU_SOURCE_TOOL_MODELS_FILE      — path to relationships/models.go
+#   ESHU_SOURCE_TOOL_MODELS_FILE      — path to contract/relationship/models.go
 #   ESHU_SOURCE_TOOL_CLASSIFIER_FILE  — path to cross_repo_evidence_type.go
 #
 # Exit 0 if all checks pass; non-zero on first failure.
@@ -22,7 +22,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 verifier="${repo_root}/scripts/verify-edge-source-tool-coverage.sh"
-models_file="${repo_root}/go/internal/relationships/models.go"
+models_file="${repo_root}/go/internal/contract/relationship/models.go"
 classifier_file="${repo_root}/go/internal/reducer/crossrepo/cross_repo_evidence_type.go"
 
 tmp_root="$(mktemp -d)"

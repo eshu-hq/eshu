@@ -154,12 +154,12 @@ func readinessFailureClassesInReducer(t *testing.T) (map[string]string, []unread
 			if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 				continue
 			}
-			path := filepath.Join(dir, name)
-			parsed, parseErr := parser.ParseFile(fset, path, nil, 0)
+			goFilePath := filepath.Join(dir, name)
+			parsed, parseErr := parser.ParseFile(fset, goFilePath, nil, 0)
 			if parseErr != nil {
-				t.Fatalf("parse %s: %v", path, parseErr)
+				t.Fatalf("parse %s: %v", goFilePath, parseErr)
 			}
-			parsedFiles[path] = parsed
+			parsedFiles[goFilePath] = parsed
 		}
 	}
 	if len(parsedFiles) == 0 {

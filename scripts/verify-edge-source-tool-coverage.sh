@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # verify-edge-source-tool-coverage.sh — fail when an EvidenceKind constant in
-# go/internal/relationships/models.go is not classified to a real source_tool
+# go/internal/contract/relationship/models.go is not classified to a real source_tool
 # by the reducer's classifier (go/internal/reducer/crossrepo/cross_repo_evidence_type.go),
 # so it would silently fall to "unknown" at write time.
 #
@@ -19,7 +19,7 @@
 # Exit 0 on success; non-zero with per-constant fix-hints on coverage drift.
 #
 # Environment variables (for testing / injection):
-#   ESHU_SOURCE_TOOL_MODELS_FILE      — override path to relationships/models.go
+#   ESHU_SOURCE_TOOL_MODELS_FILE      — override path to contract/relationship/models.go
 #   ESHU_SOURCE_TOOL_CLASSIFIER_FILE  — override path to cross_repo_evidence_type.go
 #   ESHU_SOURCE_TOOL_REPO_ROOT        — override repo root (default: script/../)
 set -euo pipefail
@@ -34,7 +34,7 @@ if [ -z "$repo_root" ]; then
   repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 fi
 
-models_file="${ESHU_SOURCE_TOOL_MODELS_FILE:-${repo_root}/go/internal/relationships/models.go}"
+models_file="${ESHU_SOURCE_TOOL_MODELS_FILE:-${repo_root}/go/internal/contract/relationship/models.go}"
 classifier_file="${ESHU_SOURCE_TOOL_CLASSIFIER_FILE:-${repo_root}/go/internal/reducer/crossrepo/cross_repo_evidence_type.go}"
 
 contract_doc="docs/internal/gates/edge-source-tool-provenance.md"
