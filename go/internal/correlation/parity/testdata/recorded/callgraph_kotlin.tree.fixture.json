@@ -4,7 +4,7 @@
   "source_sha256": "8bb5ca958241ad8ea6b0c32a4b72dadfab0c8266c2203b65704e93f64d3aba45",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "2bd23f70c0c51f19cbeda4d8b4221466016896f86fb3cfa5f07e1d0720fd70e9",
+  "payload_sha256": "27a30f4c5a9220e8557e30a4342534385329c089d97c5741ac5db40ae2e2c93b",
   "imports_map": {
     "Worker": [
       "{{REPO_ROOT}}/Worker.kt"

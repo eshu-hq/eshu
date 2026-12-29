@@ -4,7 +4,7 @@
   "source_sha256": "919ac81531798b61f86d0f33c9307f39d7cde92f2cddd9a710e45113362e9ba9",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "eb2997d229dbd9aad3b50ac4ba1276b21ebef7c36807d69c03163cf5cc27f437",
+  "payload_sha256": "008e41419d5ab66fd4a7a1758098b4c1e912e4f53d18e9127369cd4d52eef635",
   "scope": {
     "scope_id": "parserfixture:local",
     "source_system": "git",

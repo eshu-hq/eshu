@@ -4,7 +4,7 @@
   "source_sha256": "7d86578285d0d77b9d3407c140f40b2bbc8eb912aeaf38aa000527fff41c8105",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "b343ac681b7ab255d2c6bf5be9a0e97d4f93e8dca4ab25b115b5cdcb3d8baf89",
+  "payload_sha256": "370b617abd0d0b486e6388929ad5c5e394f9e20a834e70fff3bea221f2544b54",
   "imports_map": {
     "Program": [
       "{{REPO_ROOT}}/Program.cs"

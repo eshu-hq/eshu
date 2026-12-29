@@ -117,8 +117,10 @@ func recordedLiveCases() ([]liveFileCase, []liveTreeCase) {
 // package-table coverage. When ESHU_COLLECTOR_GIT_SATELLITE_BINARY is set
 // (wired in CI e2e-tests.yml), it additionally runs `<binary> version --json`,
 // `<binary> record -file`, and `<binary> record -tree` across all 9 packages
-// and asserts reflect.DeepEqual payload equivalence against each committed
-// fixture.
+// and asserts payload equivalence (reflect.DeepEqual) plus full tree fact
+// envelope equivalence (collector_kind, fact_kind, stable_fact_key,
+// source_uri, source_confidence) against each committed fixture. Tree
+// fixtures are not claimed to be raw-byte equal to live satellite output.
 func TestRecordedSampleFixturesMatchLiveSatellite(t *testing.T) {
 	t.Parallel()
 
@@ -308,6 +310,63 @@ func verifyLiveFileCase(t *testing.T, cleanBin string, tc liveFileCase, committe
 	}
 }
 
+// TestLiveTreeFactEnvelopeMismatch exercises the live fact-envelope
+// comparison used by verifyLiveTreeCase (#13502): the full emitted fact
+// envelope (collector_kind, fact_kind, stable_fact_key, source_uri,
+// source_confidence) must match, with source_uri compared after
+// normalizeForLiveCompare root substitution like payloads.
+func TestLiveTreeFactEnvelopeMismatch(t *testing.T) {
+	t.Parallel()
+
+	const absTree = "/abs/tree"
+	base := TreeFact{
+		CollectorKind:    "git",
+		FactKind:         "file",
+		StableFactKey:    "file:repository:r_fixture00:a.py",
+		SourceURI:        "{{REPO_ROOT}}/a.py",
+		SourceConfidence: "observed",
+		Payload:          map[string]any{"relative_path": "a.py"},
+	}
+
+	t.Run("matching envelope with normalized source_uri", func(t *testing.T) {
+		t.Parallel()
+		got := base
+		got.SourceURI = absTree + "/a.py"
+		if field, ok := liveTreeFactEnvelopeMismatch(got, base, absTree); !ok {
+			t.Fatalf("liveTreeFactEnvelopeMismatch = field %q mismatch, want match", field)
+		}
+	})
+
+	t.Run("mismatched source_confidence", func(t *testing.T) {
+		t.Parallel()
+		got := base
+		got.SourceURI = absTree + "/a.py"
+		got.SourceConfidence = "derived"
+		if field, ok := liveTreeFactEnvelopeMismatch(got, base, absTree); ok || field != "source_confidence" {
+			t.Fatalf("liveTreeFactEnvelopeMismatch = (%q, %v), want source_confidence mismatch", field, ok)
+		}
+	})
+
+	t.Run("mismatched stable_fact_key", func(t *testing.T) {
+		t.Parallel()
+		got := base
+		got.SourceURI = absTree + "/a.py"
+		got.StableFactKey = "file:repository:r_fixture00:b.py"
+		if field, ok := liveTreeFactEnvelopeMismatch(got, base, absTree); ok || field != "stable_fact_key" {
+			t.Fatalf("liveTreeFactEnvelopeMismatch = (%q, %v), want stable_fact_key mismatch", field, ok)
+		}
+	})
+
+	t.Run("mismatched source_uri after normalization", func(t *testing.T) {
+		t.Parallel()
+		got := base
+		got.SourceURI = absTree + "/b.py"
+		if field, ok := liveTreeFactEnvelopeMismatch(got, base, absTree); ok || field != "source_uri" {
+			t.Fatalf("liveTreeFactEnvelopeMismatch = (%q, %v), want source_uri mismatch", field, ok)
+		}
+	})
+}
+
 func verifyLiveTreeCase(t *testing.T, cleanBin string, tc liveTreeCase, committed TreeFixture) {
 	t.Helper()
 
@@ -358,13 +417,43 @@ func verifyLiveTreeCase(t *testing.T, cleanBin string, tc liveTreeCase, committe
 		t.Fatalf("live record -tree %s fact count = %d, want %d", tc.pkg, len(live.Scope.Facts), len(committed.Scope.Facts))
 	}
 	for i := range committed.Scope.Facts {
+		if field, ok := liveTreeFactEnvelopeMismatch(live.Scope.Facts[i], committed.Scope.Facts[i], absTree); !ok {
+			t.Fatalf("live record -tree %s fact[%d] %s diverged from committed %q:\ngot:  %#v\nwant: %#v",
+				tc.pkg, i, field, tc.fixturePath, live.Scope.Facts[i], committed.Scope.Facts[i])
+		}
 		gotFact := normalizeForLiveCompare(live.Scope.Facts[i].Payload, absTree)
 		wantFact := normalizeForLiveCompare(committed.Scope.Facts[i].Payload, absTree)
 		if !reflect.DeepEqual(gotFact, wantFact) {
-			t.Fatalf("live record -tree %s fact[%d] diverged from committed %q:\ngot:  %#v\nwant: %#v",
+			t.Fatalf("live record -tree %s fact[%d] payload diverged from committed %q:\ngot:  %#v\nwant: %#v",
 				tc.pkg, i, tc.fixturePath, gotFact, wantFact)
 		}
 	}
+}
+
+// liveTreeFactEnvelopeMismatch reports the first diverging fact envelope
+// field between a live satellite-emitted fact and its committed fixture
+// counterpart (#13502). Envelope fields compare exactly, except source_uri
+// which compares through normalizeForLiveCompare root substitution exactly
+// like payloads. It returns the diverging wire field name and false on
+// mismatch, or ("", true) when the envelopes match. Payload comparison
+// stays with the caller.
+func liveTreeFactEnvelopeMismatch(got, want TreeFact, absTree string) (string, bool) {
+	switch {
+	case got.CollectorKind != want.CollectorKind:
+		return "collector_kind", false
+	case got.FactKind != want.FactKind:
+		return "fact_kind", false
+	case got.StableFactKey != want.StableFactKey:
+		return "stable_fact_key", false
+	case got.SourceConfidence != want.SourceConfidence:
+		return "source_confidence", false
+	}
+	gotURI := normalizeForLiveCompare(got.SourceURI, absTree)
+	wantURI := normalizeForLiveCompare(want.SourceURI, absTree)
+	if gotURI != wantURI {
+		return "source_uri", false
+	}
+	return "", true
 }
 
 func normalizeForLiveCompare(v any, root string) any {
