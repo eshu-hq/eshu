@@ -72,7 +72,7 @@ eight correlations a delta does not raise, was not determined.
 
 Dependency rows from manifests and lockfiles are `content_entity` records with
 `source_system = 'git'`. The read is in
-`storage/postgres/manifest_dependency_read_sql.go`. Three correlations outside
+`storage/postgres/facts/overlay/manifest_sql.go`. Three correlations outside
 this group read them: `package_source_correlation`,
 `security_alert_reconciliation`, and `supply_chain_impact`.
 

@@ -157,12 +157,12 @@ operational lessons that future storage changes still need to respect.
   waiting for package-registry enrichment to finish. A Maven ecosystem filter
   expands to `gradle`, `maven`, and `sbt` rows and adds a second branch for sbt
   `%%` rows, whose artifact name rides in `sbt_binary_artifact`; see
-  `facts_active_package_manifest_dependency.go`. The branch reads the `sbt`
+  `facts/active/package_manifest_dependency.go`. The branch reads the `sbt`
   prefix of the same index, so its cost follows the number of sbt dependency
   rows. Both branches over-select; `packageidentity.ManifestConsumptionKeys` is
   the accuracy gate.
   A delta-active scope reads its delta overlaid on the base (
-  through the shared `delta_overlay.go` helper): a global delta-target
+  through the shared `facts/overlay` helper): a global delta-target
   lookup runs first, and only when some scope is delta-active does a second
   paged query derived from the active text (`deriveDeltaOverlayBaseQuery` at
   `$6`, limited to the candidate base generation ids the target lookup returns,
@@ -174,7 +174,7 @@ operational lessons that future storage changes still need to respect.
   statements share one read-only repeatable-read snapshot.
 - One reader-side delta overlay. A reader that joins
   `scope.active_generation_id = fact.generation_id` over git facts loses a
-  delta-active scope's unchanged base rows. Fix it through `delta_overlay.go`:
+  delta-active scope's unchanged base rows. Fix it through `facts/overlay`:
   `withDeltaOverlaySnapshot` (one read-only repeatable-read snapshot, with the
   delta-target lookup read once and shared by every leg), base pages from
   `deriveDeltaOverlayBaseQuery` (the reader names the placeholder it binds

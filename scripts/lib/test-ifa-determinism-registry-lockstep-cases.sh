@@ -70,6 +70,15 @@ source "${selector_cases_lib}"
 if rg --fixed-strings --quiet -- 'schema/data-plane/postgres' "${selector_cases_lib}"; then
 	fail "ifa_live_gate_selector_cases.sh must not reference retired schema/data-plane/postgres/"
 fi
+if rg --fixed-strings --quiet -- 'go/internal/storage/postgres/facts_active_code_call_symbols.go' "${selector_cases_lib}"; then
+	fail "ifa_live_gate_selector_cases.sh must not reference retired facts_active_code_call_symbols.go"
+fi
+for moved_seam in \
+	'go/internal/storage/postgres/active_fact_reads_overlay.go|go/internal/storage/postgres/active_fact_reads_overlay.go' \
+	'go/internal/storage/postgres/facts/active/code_call_symbols.go|go/internal/storage/postgres/facts/active/code_call_symbols.go'; do
+	rg --quiet --fixed-strings -- "'${moved_seam}'" "${selector_cases_lib}" \
+		|| fail "ifa_live_gate_selector_cases.sh omits moved code-call seam: ${moved_seam}"
+done
 for seam in "${ifa_live_gate_common_seams[@]}"; do
 	trigger="${seam%%|*}"
 	concrete_path="${seam#*|}"
