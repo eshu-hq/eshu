@@ -3,7 +3,10 @@
 
 package registry
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDefaultRegistryIncludesCommitRoutesPath(t *testing.T) {
 	t.Parallel()
@@ -14,5 +17,13 @@ func TestDefaultRegistryIncludesCommitRoutesPath(t *testing.T) {
 	}
 	if entry.Type != VarString || entry.Subsystem != "api" {
 		t.Fatalf("ESHU_COMMIT_ROUTES_PATH metadata = (%q, %q), want (string, api)", entry.Type, entry.Subsystem)
+	}
+
+	grants, ok := Default().Lookup("ESHU_COMMIT_GRANTS_PATH")
+	if !ok {
+		t.Fatal("ESHU_COMMIT_GRANTS_PATH missing from default registry")
+	}
+	if !strings.Contains(grants.Description, "ESHU_COMMIT_ROUTES_PATH") {
+		t.Fatalf("ESHU_COMMIT_GRANTS_PATH description %q missing routes-mode exclusion", grants.Description)
 	}
 }
