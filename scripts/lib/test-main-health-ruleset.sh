@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
 #
-# test-main-health-ruleset.sh -- the #7430 / #7448 cases of
+# test-main-health-ruleset.sh -- the #7430 / #7448 / #13545 cases of
 # scripts/test-main-health.sh: the ruleset-verifier verdict is the newest
-# completed scheduled run in a bounded page, chosen by created_at, and a run
-# older than 12h is unknown. Split out to keep that mirror under the repo's
-# 500-line file rule.
+# completed run (schedule or workflow_dispatch on main) in bounded pages,
+# chosen by created_at, and a run older than 12h is unknown. Split out to keep
+# that mirror under the repo's 500-line file rule.
 #
 # Sourced by scripts/test-main-health.sh; not meant to run standalone. Expects
 # the fixture builders of test-main-health-fake.sh and the `check` / `ok`
@@ -69,3 +69,33 @@ green_runs
 ruleset_runs "70:success:43560"
 run_watcher
 check "#7430 T7: a success 12.1h old is stale: unknown" "$(ok out_has 'state=unknown')"
+
+# #13545: verify-live-ruleset allows schedule and workflow_dispatch on main,
+# picking the newest completed run by created_at across both events while
+# rejecting any other event (e.g. pull_request).
+new_case r13545-dispatch-recovers "${TIP}"
+green_runs
+ruleset_runs "72:failure:7200:schedule" "73:success:1800:workflow_dispatch"
+run_watcher
+check "#13545 T8: newest workflow_dispatch success after older schedule failure is green" "$(ok out_has 'state=green')"
+check "#13545 T8: verdict uses workflow_dispatch conclusion" "$(ok out_has 'ruleset_conclusion=success')"
+
+new_case r13545-dispatch-fails "${TIP}"
+green_runs
+ruleset_runs "72:success:7200:schedule" "74:failure:1800:workflow_dispatch"
+run_watcher
+check "#13545 T9: newest workflow_dispatch failure after older schedule success is red" "$(ok out_has 'state=red.*ruleset_red=true')"
+check "#13545 T9: issue body prints actual event workflow_dispatch" "$(ok rg -qF 'verify-live-ruleset** (workflow_dispatch `Required Gates`, conclusion `failure`' "${case_dir}/last-body.txt")"
+
+new_case r13545-disallowed-event-ignored "${TIP}"
+green_runs
+ruleset_runs "72:failure:7200:schedule" "75:success:600:pull_request"
+run_watcher
+check "#13545 T10: newer pull_request success is ignored and older schedule failure stays red" "$(ok out_has 'state=red.*ruleset_red=true')"
+
+new_case r13545-disallowed-event-only "${NEXT}"
+green_runs
+ruleset_runs "75:success:600:pull_request"
+run_watcher
+check "#13545 T11: pull_request success alone cannot prove green: unknown" "$(ok out_has 'state=unknown')"
+check "#13545 T11: ruleset probe queries both schedule and workflow_dispatch" "$(ok called '^api repos/eshu-hq/eshu/actions/workflows/required-gates.yml/runs\?event=workflow_dispatch&.*per_page=10')"

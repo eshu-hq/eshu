@@ -15,8 +15,8 @@
 # commit of whichever workflow triggered the run, so a slow old run cannot
 # resurrect or bury a verdict about a newer commit):
 #   red     a required workflow's latest run on the tip failed in a BLOCKING
-#           job, or the latest scheduled ruleset verification (`Required
-#           Gates`) did not succeed
+#           job, or the latest ruleset verification (`Required Gates`,
+#           schedule or workflow_dispatch on main) did not succeed
 #           -> upsert the single issue, status failure; when the set of
 #              blocking reds changes on an open issue, also comment on it (an
 #              issue edit notifies nobody)
@@ -40,9 +40,8 @@
 #           verification is not a registry gate and is unconditionally
 #           blocking: it guards the required-status mirror itself. Only its
 #           fresh `success` counts as green; any other conclusion of the NEWEST
-#           completed run in a 10-run page (by created_at, not row 0) is red.
-#           No completed scheduled run yet, or a newest one older than 12h
-#           (two cron periods), is unknown.
+#           completed run in bounded 10-run pages (by created_at, not row 0) is
+#           red. No completed run yet, or a newest one older than 12h, is unknown.
 #   green   every required workflow that ran on the tip succeeded or failed
 #           only in advisory jobs, none is pending, and the registry's source
 #           workflow has a verdict
@@ -264,15 +263,15 @@ verdicts="$(jq -c --argjson req "${req_json}" '
 	   | {workflow: $name, event: ($w.event // null), run_id: ($w.run_id // null),
 	      url: ($w.url // null), verdict: ($w.verdict // "absent")}]' <<<"${events}")"
 
-# --- scheduled ruleset verification (verify-live-ruleset) -------------------
-# One request for one bounded page: never paginate this probe, since --paginate
-# would walk every scheduled run in history (4 a day). The verdict is the
-# NEWEST completed run in that page by created_at, not row 0: the listing has
-# returned a nine-day-old failing run on one call and the current success on the
-# next three (#7430, #7448), so a single row of it is not evidence. The cause of
-# that instability is not known.
-ruleset_json="$(gh_get "repos/${repo}/actions/workflows/${ruleset_file}/runs?event=schedule&status=completed&branch=${branch}&per_page=10" |
-	jq -c '[.workflow_runs[]?] | if length == 0 then null else max_by(.created_at // "") end')"
+# --- ruleset verification (verify-live-ruleset) -----------------------------
+# Two bounded unpaginated pages for allowlisted main events (schedule and
+# workflow_dispatch); pick NEWEST completed run by created_at, not row 0
+# (#7430, #7448). Never drop the event allowlist.
+ruleset_json="$(
+	for ev in schedule workflow_dispatch; do
+		gh_get "repos/${repo}/actions/workflows/${ruleset_file}/runs?event=${ev}&status=completed&branch=${branch}&per_page=10"
+	done | jq -cs '[.[].workflow_runs[]?] | if length == 0 then null else max_by(.created_at // "") end'
+)"
 # The verifier runs every 6h. A newest completed run older than two periods
 # (12h) is no evidence about the live ruleset either way, so it is unknown: it
 # can neither make main red (it may be a stale snapshot) nor prove it green.
@@ -287,8 +286,8 @@ fi
 # Fail closed: only a fresh success proves the live ruleset still matches the
 # registry. Any other conclusion (failure, timed_out, startup_failure,
 # cancelled, ...) on a fresh run means drift was not ruled out, so it is red.
-# No completed scheduled run yet, or only a stale one, is unknown: it can never
-# make main green.
+# No completed schedule/workflow_dispatch run yet, or only a stale one, is
+# unknown: it can never make main green.
 ruleset_conclusion="$(jq -r '.conclusion // "none"' <<<"${ruleset_json}")"
 ruleset_red=false
 ruleset_missing=false
@@ -395,7 +394,8 @@ red)
 			if [[ "${ruleset_red}" == "true" ]]; then
 				rid="$(jq -r '.id' <<<"${ruleset_json}")"
 				url="$(jq -r '.html_url' <<<"${ruleset_json}")"
-				echo "- **verify-live-ruleset** (scheduled \`Required Gates\`, conclusion \`${ruleset_conclusion}\`, [run](${url})) — the live ruleset was not proven to match specs/ci-gates.v1.yaml:"
+				rev="$(jq -r '.event // "schedule"' <<<"${ruleset_json}")"
+				echo "- **verify-live-ruleset** (${rev} \`Required Gates\`, conclusion \`${ruleset_conclusion}\`, [run](${url})) — the live ruleset was not proven to match specs/ci-gates.v1.yaml:"
 				while IFS=$'\x1f' read -r job step line; do
 					echo "  - job \`${job}\` — verdict: \`${line}\`"
 				done < <(failing_jobs "${rid}")
