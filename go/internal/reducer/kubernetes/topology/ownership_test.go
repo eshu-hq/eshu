@@ -242,3 +242,23 @@ func TestOwnershipGraphReproducibility(t *testing.T) {
 		}
 	}
 }
+
+// TestOwnershipTemplatedExtraSourceTolerated pins that a multi-source
+// application with one concrete resolved repository and one generator
+// template URL ({{...}}) still emits deploys_from / gitops_deploys_from,
+// matching DEPLOYS_FROM graph edges and the unresolved-extra-key rule.
+func TestOwnershipTemplatedExtraSourceTolerated(t *testing.T) {
+	t.Parallel()
+	snapshot := build(t,
+		multiSourceApp(t, "c1", "app-tmpl", "payments",
+			"https://github.com/acme/payments.git", "https://github.com/acme/{{path.basename}}.git"),
+		trackedPod(t, "w-api", "api", map[string]any{"argocd.argoproj.io/tracking-id": "payments:apps/Deployment:payments/api"}, nil),
+	)
+	got := resolve(t, &fakeLookup{
+		repos: []facts.Envelope{repoFact("repo-payments", "https://github.com/acme/payments")},
+	}, snapshot)
+	assertOwnership(t, got, []k8sstore.OwnershipRow{
+		ownershipRow("c1", "app-tmpl", "repo-payments", OwnershipSourceDeploysFrom, "app-tmpl"),
+		ownershipRow("c1", "w-api", "repo-payments", OwnershipSourceGitOpsDeploysFrom, "app-tmpl"),
+	})
+}

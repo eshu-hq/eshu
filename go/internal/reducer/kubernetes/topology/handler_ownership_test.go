@@ -107,6 +107,46 @@ func TestHandlerOwnershipNonCompleteDerivesClusterAndSupersededIsClean(t *testin
 	}
 }
 
+func TestHandlerOwnershipNonCompletePayloadClusterWinsAndMixedClustersSkip(t *testing.T) {
+	t.Parallel()
+	// Payload cluster_id takes precedence on non-complete snapshots.
+	owPayload := &ownershipRecorder{result: k8sstore.OwnershipWriteResult{Written: 2}}
+	hPayload, _ := ownershipHandler(t, owPayload)
+	if _, err := hPayload.Handle(t.Context(), claimedIntent(map[string]any{"cluster_id": "c1"})); err != nil {
+		t.Fatalf("Handle(payload cluster_id) error = %v", err)
+	}
+	if len(owPayload.writes) != 1 || owPayload.writes[0].ClusterID != "c1" || owPayload.writes[0].Complete {
+		t.Fatalf("payload cluster writes = %+v, want 1 non-complete write for c1", owPayload.writes)
+	}
+
+	// Non-complete snapshot with two distinct clusters and no payload cluster_id
+	// must skip ownership write cleanly (zero writer calls).
+	mixed := append(
+		ownershipFacts(t),
+		argoAppInCluster(t, "c2", "app-2", "argocd", "billing", argoApplicationsGVR, "https://github.com/acme/payments.git", nil),
+	)
+	owMixed := &ownershipRecorder{}
+	hMixed, wMixed := ownershipHandler(t, owMixed)
+	hMixed.FactLoader = fakeLoader{mixed}
+	if _, err := hMixed.Handle(t.Context(), claimedIntent(nil)); err != nil {
+		t.Fatalf("Handle(mixed clusters) error = %v", err)
+	}
+	if len(owMixed.writes) != 0 || strings.Contains(strings.Join(wMixed.calls, ","), "ownership") {
+		t.Fatalf("mixed non-complete snapshot wrote ownership: writes=%v calls=%v", owMixed.writes, wMixed.calls)
+	}
+
+	// Non-complete snapshot with zero cluster_ids also skips cleanly.
+	owEmpty := &ownershipRecorder{}
+	hEmpty, wEmpty := ownershipHandler(t, owEmpty)
+	hEmpty.FactLoader = fakeLoader{nil}
+	if _, err := hEmpty.Handle(t.Context(), claimedIntent(nil)); err != nil {
+		t.Fatalf("Handle(empty non-complete) error = %v", err)
+	}
+	if len(owEmpty.writes) != 0 || strings.Contains(strings.Join(wEmpty.calls, ","), "ownership") {
+		t.Fatalf("empty non-complete snapshot wrote ownership: writes=%v calls=%v", owEmpty.writes, wEmpty.calls)
+	}
+}
+
 func TestHandlerOwnershipSkippedWhenBridgesOffOrWriterNil(t *testing.T) {
 	t.Parallel()
 	ow := &ownershipRecorder{}
