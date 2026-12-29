@@ -42,8 +42,7 @@ returns the data object itself.
 
 `repo_id` is a selector, not a raw id. It is resolved through the same
 repository-selector path the rest of the code family uses
-(`ApplyRepositorySelectorForAccess`, served by the `eshu-api` query service
-since the in-tree `go/internal/query/` copy was retired),
+(`ApplyRepositorySelectorForAccess`, served by the `eshu-api` query service),
 before either backend is read, so a repository name resolves as readily as a
 canonical id -- and a
 NON-CANONICAL selector that resolves to no repository is rejected with `400`
@@ -106,7 +105,7 @@ projector stamped on each file or entity, bound as a list of spellings:
 the canonical name plus the parser's own key where they differ (`tsx` for
 `typescript`, `jsx` for `javascript`, `c_sharp` for `csharp`). It does not test
 file extensions; the `ENDS WITH` fallback the builders used to carry admitted
-every file on the pinned NornicDB build.
+every file on the retired embedded backend build.
 A file answers under the language whose parser claimed its extension, so `.h`
 headers are `cpp` rather than `c`. An extension no parser claims never becomes
 a File node and is under no language at all. Of the four the retired fallback
@@ -196,7 +195,7 @@ come back ordered by `file_count` descending, then `repo_id` ascending, then
 `name` ascending. The route used to order on `file_count` alone, which decided
 the ORDER of the page but not its MEMBERSHIP: whenever equal-`file_count` rows
 straddled the `limit` boundary, which of them survived was the backend's
-choice, and the two pinned NornicDB builds returned different pages from the
+choice, and two pinned retired-backend builds returned different pages from the
 same fixture. The three-key order is applied both in the graph statement and
 again over the whole result before truncation, so the page is the top `limit`
 rows of that total order on either backend. One residual is NOT closed: `name`

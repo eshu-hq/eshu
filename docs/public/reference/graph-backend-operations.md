@@ -43,7 +43,7 @@ Interim QA baseline (pending timed full rebuild; do not resize deployments from 
 | --- | --- |
 | Nodes / relationships | 1,295,209 / 3,062,391 |
 | Store (`/data`) | 7.4 GiB (strings 2.9G, indexes 1.1G, propertystore 641M, relstore 128M) |
-| Pod usage vs. reserved | 7m CPU / ~39 GiB RSS vs. 32 CPU / 224 GiB (heap 31g, page cache 160g; legacy NornicDB slot) |
+| Pod usage vs. reserved | 7m CPU / ~39 GiB RSS vs. 32 CPU / 224 GiB (heap 31g, page cache 160g) |
 | Graph PVC / Postgres behind it | 500 GiB (~1.5% used) / 12,363 scopes, 92.9M facts |
 
 ### Under a Standing Reducer Backlog (QA, 2026-11-28)

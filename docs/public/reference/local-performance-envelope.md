@@ -7,7 +7,7 @@ This page defines Eshu's local performance envelope, scale-lab SLO targets (`spe
 | Profile | Runtime shape | Target |
 | --- | --- | --- |
 | `local_lightweight` | Eshu plus embedded Postgres | cold start under `5s`; warm restart under `2s`; exact symbol lookup p95 under `500ms`; content search p95 under `800ms`; complexity query p95 under `1500ms`; single-file reindex to visible search update under `2s`. |
-| `local_authoritative` | Eshu plus embedded Postgres and embedded NornicDB | cold start under `15s`; warm restart under `5s`; transitive caller and call-chain p95 under `2s` on an active repo; active-repo dead-code scan under `10s`; reducer bulk write batch under `10s` for `50K` facts; single-file reindex to visible graph update under `5s`. |
+| `local_authoritative` | Eshu plus embedded Postgres and an embedded graph backend (unvalidated) | cold start under `15s`; warm restart under `5s`; transitive caller and call-chain p95 under `2s` on an active repo; active-repo dead-code scan under `10s`; reducer bulk write batch under `10s` for `50K` facts; single-file reindex to visible graph update under `5s`. |
 | `eshu local` (SQLite code-graph) | Single-process pure-Go (`CGO_ENABLED=0`) embedded SQLite (`ncruces/go-sqlite3`), zero Docker | Tier-1 (~5K files): 1-file incremental rebuild under `500ms`; steady-state RSS under `200 MiB`; `get_repo_map` under `6,000` bytes (`~1,500` est. tokens via `bytes/4`); MCP `shape=structured` hard cap `64 KiB`. Single-machine code-graph only; hosted/Compose Neo4j+Postgres owns org-wide multi-repo/SDLC queries. |
 
 ### Zero-Docker SQLite Local Code-Graph Dogfood Measurements
@@ -99,7 +99,7 @@ Governing default rule: **same-shape performance must not regress by more than 1
 | `retry_count` / `dead_letter_count` | queue | **Zero** unexpected retries and **Zero** dead letters | operator-gated | Spec absolute (`queue_terminal_state`). |
 | `memory_high_water_mb` | runtime | Within profile budget per measured runtime | operator-gated | No committed budget yet. |
 | `correlation_fanout_candidates_p95` | correlation | p95 within fixture budget, no fabricated links | operator-gated | No committed budget yet. |
-| `graph_query_plan_regression_count` | graph | **Zero** accepted regressions | hermetic gate | `go/internal/queryplan` validator in CI. |
+| `graph_query_plan_regression_count` | graph | **Zero** accepted regressions | hermetic gate | Query-plan regression checks in CI. |
 | `graph_rebuild_seconds` | recovery | Within 10% of accepted same-corpus baseline (no absolute target) | operator-gated | Measured on Compose fixture corpus (`scripts/verify-graph-rebuild-from-facts.sh`; see below). |
 
 ### Graph Rebuild from Facts (`graph_rebuild_seconds`)

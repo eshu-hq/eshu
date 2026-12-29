@@ -191,8 +191,8 @@ Start narrow, then prove the read path you claim.
 | --- | --- |
 | Parser syntax or metadata only | `cd go && go test ./internal/parser/... -run <focused-test> -count=1` |
 | Parser behavior used by collection or content shape | `cd go && go test ./internal/parser/... ./internal/collector/gitsatellite ./internal/content/shape -run <focused-test> -count=1` |
-| Language query, entity resolve/context, story, or relationships | Parser test plus focused `go/internal/query` test for the public route or helper. |
-| Dead-code root or maturity change | Parser root test plus focused `go/internal/query` dead-code test and maturity-doc update. |
+| Language query, entity resolve/context, story, or relationships | Parser test plus focused `eshu-api` query test for the public route or helper. |
+| Dead-code root or maturity change | Parser root test plus focused `eshu-api` dead-code test and maturity-doc update. |
 | Infrastructure/config language evidence | Parser test plus relationship or query proof when the evidence feeds those surfaces. |
 
 External parser tests that exercise the parent Engine contract can reuse

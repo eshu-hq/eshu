@@ -142,7 +142,7 @@ inventory reports it in the `unknown` bucket.
 Two readers compare this value by exact string and are not alias- or
 prefix-aware, so `platform-qa` does not match a request or a tag that says `qa`:
 
-- the entity-map and change-surface queries (`go/internal/query/impact`),
+- the entity-map and change-surface queries (in `eshu-api`),
   which keep a graph node when it has no environment or the same one as the
   request;
 - the reducer's applied-state provenance lookup

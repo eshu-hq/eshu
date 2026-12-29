@@ -50,7 +50,7 @@ identity resolution (`go/internal/correlation/cloudinventory`),
 declared-over-applied-over-observed management-origin precedence,
 ambiguous/unsupported/unresolved accounting, and stale-generation supersession.
 The `GET /api/v0/cloud/inventory` handler
-(`go/internal/query/cloud_inventory_readback.go`) and the
+(in `eshu-api`) and the
 `list_cloud_resource_inventory` MCP tool return bounded, truth-labeled GCP
 identity rows (exact, semantic-facts basis) without leaking raw provider
 locators.

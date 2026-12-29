@@ -36,7 +36,7 @@ Request spans carry `search.rank_cursor.outcome`, `.reason`, `.position`, `.lane
 
 ## MCP Response Budget
 
-`applyResponseBudget` (`go/internal/mcp/dispatch_budget.go`) guards every `tools/call` reply against a 64 KiB budget (`ESHU_MCP_RESPONSE_BYTE_BUDGET` or `WithResponseByteBudget`; `<= 0` disables recording). Connections pick `shape` via `?shape=dual|structured` (default from `ESHU_MCP_RESULT_SHAPE`): `dual` sends `structuredContent` + embedded resource (dropping `structuredContent` on fallback if resource-only fits); `structured` sends `structuredContent` + text summary (no fallback copy; generic dispatch failures enter the guard). Offset-paged lists return whole rows with `truncated=true` and `next_offset` ([Response budget](../mcp-reference.md#response-budget)). Parser fingerprint keys (`body_fp_exact`, `body_fp_renamed`, `body_sketch`, `body_shingles`, `body_token_count`) are stripped from API/MCP entity `metadata`.
+`applyResponseBudget` (in `eshu-mcp`) guards every `tools/call` reply against a 64 KiB budget (`ESHU_MCP_RESPONSE_BYTE_BUDGET` or `WithResponseByteBudget`; `<= 0` disables recording). Connections pick `shape` via `?shape=dual|structured` (default from `ESHU_MCP_RESULT_SHAPE`): `dual` sends `structuredContent` + embedded resource (dropping `structuredContent` on fallback if resource-only fits); `structured` sends `structuredContent` + text summary (no fallback copy; generic dispatch failures enter the guard). Offset-paged lists return whole rows with `truncated=true` and `next_offset` ([Response budget](../mcp-reference.md#response-budget)). Parser fingerprint keys (`body_fp_exact`, `body_fp_renamed`, `body_sketch`, `body_shingles`, `body_token_count`) are stripped from API/MCP entity `metadata`.
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ Request spans carry `search.rank_cursor.outcome`, `.reason`, `.position`, `.lane
 
 ## MCP Router
 
-The opt-in MCP router (`go/internal/mcp/router`) intercepts `find_tool` and `call_tool` before `dispatchTool` (remembering the last `find_tool` result for up to 1,024 FIFO credential sessions; router errors bound names to 128 bytes, field errors to 20 with `field_errors_truncated`, and field paths to 256 bytes):
+The opt-in MCP router (in `eshu-mcp`) intercepts `find_tool` and `call_tool` before `dispatchTool` (remembering the last `find_tool` result for up to 1,024 FIFO credential sessions; router errors bound names to 128 bytes, field errors to 20 with `field_errors_truncated`, and field paths to 256 bytes):
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
@@ -59,7 +59,7 @@ Spans: `mcp.router.find` (`outcome`) and `mcp.router.call` (`mcp.router.target`,
 
 ## MCP Tool Calls
 
-`eshu_dp_mcp_tool_calls_total` (`tool` = registered or `unknown`, `outcome` closed set) counts every dispatched `tools/call` in `dispatchToolWithOptions` (`go/internal/mcp/dispatch.go`), including `call_tool` targets and Ask Eshu calls via `toolcatalog.RunReadOnlyTool` in both `eshu-api` and `eshu-mcp-server` (filter `service_name="mcp-server"` to drop API ask runs; unadvertised Ask tool calls are refused pre-dispatch with WARN `ask: refused unadvertised tool call before dispatch`, `reason=not_advertised`). Outcomes: `ok`, `error` (any non-2xx handler response including 400/404, not server faults alone), `over_budget`, `unknown_tool`, `invalid_request`, `timeout` (`mcp_dispatch_timeout`), `partial_timeout` (`deadline_truncated` on `investigate_code_topic`), `canceled` (`mcp_dispatch_canceled`), `panic`. Under `structured`, oversized generic dispatch errors keep their `error`/`unknown_tool` outcome here while `eshu_dp_mcp_response_over_budget_total` records the wire replacement; use `eshu_dp_mcp_tool_calls_total` for call/failure share and `eshu_dp_mcp_response_bytes` for size (see MCP core router tool set).
+`eshu_dp_mcp_tool_calls_total` (`tool` = registered or `unknown`, `outcome` closed set) counts every dispatched `tools/call` in `dispatchToolWithOptions` (in `eshu-mcp`), including `call_tool` targets and Ask Eshu calls via `toolcatalog.RunReadOnlyTool` in both `eshu-api` and `eshu-mcp-server` (filter `service_name="mcp-server"` to drop API ask runs; unadvertised Ask tool calls are refused pre-dispatch with WARN `ask: refused unadvertised tool call before dispatch`, `reason=not_advertised`). Outcomes: `ok`, `error` (any non-2xx handler response including 400/404, not server faults alone), `over_budget`, `unknown_tool`, `invalid_request`, `timeout` (`mcp_dispatch_timeout`), `partial_timeout` (`deadline_truncated` on `investigate_code_topic`), `canceled` (`mcp_dispatch_canceled`), `panic`. Under `structured`, oversized generic dispatch errors keep their `error`/`unknown_tool` outcome here while `eshu_dp_mcp_response_over_budget_total` records the wire replacement; use `eshu_dp_mcp_tool_calls_total` for call/failure share and `eshu_dp_mcp_response_bytes` for size (see MCP core router tool set).
 
 ```promql
 # 14d call share (core_router sizing)

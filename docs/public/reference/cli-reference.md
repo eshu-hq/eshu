@@ -114,7 +114,7 @@ Each `eshu admin facts` flag maps directly to one admin API body field (unlisted
 
 - **`eshu doctor`:** Checks Eshu config directory, `.env` file, service binaries on `PATH`, API `/health`, Bolt URI, and `ESHU_POSTGRES_DSN`.
 - **`eshu neo4j setup`:** Prints environment variables for an explicit Neo4j backend (does not pull images or start containers).
-- **`eshu config`:** Manages `${ESHU_HOME}/.env` (`show`, `set`, `reset`, `db neo4j|nornicdb`, `validate [--strict|--reference]`). See [Environment Variables and Configuration](environment-variables.md).
+- **`eshu config`:** Manages `${ESHU_HOME}/.env` (`show`, `set`, `reset`, `db neo4j`, `validate [--strict|--reference]`). See [Environment Variables and Configuration](environment-variables.md).
 - **`eshu mcp setup`:** Prints client config snippets without writing unless `--write` is passed (merges into existing files; never embeds raw secrets). Supports `--platform <codex|claude|cursor|vscode|generic>`, `--hosted`, `--auth <auto|sso|token|shared-key>`, `--shared-key` (admin/dev opt-in only), `--write`, `--target <path>`, `--verify` (four independent stages: config generated, reachable, tools visible, first query successful), and remote flags. Default `--write` targets: `claude` -> `.mcp.json`, `cursor` -> `.cursor/mcp.json`, `vscode` -> `.vscode/mcp.json` (`servers` key); `codex` (`~/.codex/config.toml`) and `generic` print only. See [Connect MCP](../mcp/index.md).
 
 ## Compatibility Stubs

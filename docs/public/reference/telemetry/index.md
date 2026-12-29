@@ -125,7 +125,7 @@ The frozen log-key registry is `telemetry.LogKeys()` in `go/internal/telemetry/r
 | `pipeline_phase` | Filter logs by `discovery`, `parsing`, `emission`, `projection`, `reduction`, `shared`, `query`, or `serve`. |
 | `domain` | Filter reducer work by materialization domain. |
 | `partition_key` | Narrow reducer or shared-projection work to one conflict partition. |
-| `group_call_id` with `attempt` | Correlate opt-in NornicDB files-phase statement attempts to one ingester managed transaction call (numeric, process-local; combine with service instance and time). |
+| `group_call_id` with `attempt` | Correlate opt-in files-phase statement attempts to one ingester managed transaction call (numeric, process-local; combine with service instance and time). |
 
 - **Repository or source scope:** capture `scope_id` and `generation_id` from `/admin/status`, queue metrics, or collector logs; filter logs by `service_name`; open matching `trace_id` values and compare `collector.observe`, `collector.stream`, `fact.emit`, `projector.run`, `reducer.run`, `canonical.write`, and read-path spans.
 - **Queue or reducer work:** capture `domain`, `partition_key`, and `work_item_id`; filter logs by `pipeline_phase=reduction` or `pipeline_phase=shared`; check `failure_class` before retrying; compare claim, fact load, handler, graph write, retry, and ack spans.

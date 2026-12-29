@@ -198,7 +198,7 @@ feature supported with deterministic proof.
 
 The table is a support summary, not a release plan. Detailed parser behavior
 lives with the language package READMEs and focused tests under
-`eshu-parser`; query behavior lives under `go/internal/query`.
+`eshu-parser`; query behavior lives in `eshu-api`.
 
 Current high-level boundaries:
 

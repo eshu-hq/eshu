@@ -5,8 +5,6 @@ bootstrap indexing (see [Service Runtimes](service-runtimes.md) for the full
 map). Neo4j is the only validated graph backend (`ESHU_GRAPH_BACKEND=neo4j` by
 default in both Helm and local Docker Compose).
 
-NornicDB notes on this page apply only to unvalidated local NornicDB testing
-and the retired bundled chart lane.
 
 ## Schema Bootstrap
 
@@ -174,8 +172,7 @@ runtime graph writes fail.
 The graph schema bootstrap also drops constraints that later releases retire.
 `DROP CONSTRAINT ... IF EXISTS` runs before every other statement. On Neo4j the
 first retired set covers `tf_module_unique`, `helm_chart_unique`,
-`helm_values_unique`, `kustomize_unique`, and `tg_config_unique`; NornicDB
-retires three of them, described below. Their keys were narrower than
+`helm_values_unique`, `kustomize_unique`, and `tg_config_unique`. Their keys were narrower than
 the canonical `uid` identity, so the delta that moved a block failed with
 `ConstraintValidationFailed` on Neo4j.
 
@@ -195,40 +192,6 @@ Otherwise the path constraints fail with `IndexAlreadyExists`. Then resolve
 TerraformModule and HelmChart nodes that share `(name, path)`, which this schema
 permits. Otherwise the composite constraints fail with
 `ConstraintCreationFailed`. Either failure stops the strict bootstrap.
-
-NornicDB retires the three single-property members of that set:
-`kustomize_unique`, `helm_values_unique`, and `tg_config_unique`. NornicDB never
-created the composite `tf_module_unique` and `helm_chart_unique`, and it never
-had the three `path` indexes, so there is nothing to drop first on a rollback.
-The same delta failed on NornicDB with `Neo.TransientError.Transaction.Outdated`
-(a UNIQUE constraint violation). NornicDB marks that error transient, so the
-work item retried instead of dead-lettering.
-
-NornicDB gets no replacement `path` index. The delta retract filters
-`repo_id`, `evidence_source`, `n.path IN $file_paths`, and `generation_id`
-together, and on the pinned NornicDB that shape is a label scan with or without
-a `path` index or constraint. A separate probe found that NornicDB does seek a
-`path` index for `path = $p` and for `IN` alone, but not for the `IN` combined
-with the other predicates the retract uses. No other query anchors these three
-labels on `path`; they anchor on `uid`. The retract's label scan is a
-pre-existing performance gap, not a regression from this change. See
-.
-
-This moves the NornicDB schema fingerprint, so the first
-`eshu-bootstrap-data-plane` run after the upgrade re-applies the schema on an
-existing store. With the default opportunistic adoption, that run finds the
-retired constraints still present, refuses to adopt, and forwards only the three
-`DROP CONSTRAINT ... IF EXISTS` statements to NornicDB, because every other
-object already exists and is skipped before it reaches the backend. No index
-is rebuilt, so the upgrade adds three cheap drops and no property-index
-backfill. Setting `ESHU_GRAPH_SCHEMA_ADOPT_EXISTING=false` disables that filter
-and re-runs the whole DDL pass, which re-runs every `CREATE INDEX IF NOT EXISTS`
-on a populated graph; leave it unset for this upgrade. The previous NornicDB
-fingerprint stays in the marker's compatible list, so pods still on the older
-release keep writing during a rolling upgrade, and a rollback to that release
-skips graph DDL, so the three constraints stay dropped. Re-creating them by
-forcing the older DDL on a populated graph is a slow, needless step; do not do
-it.
 
 That startup check decides whether a writer may **start**. A writer already past
 it keeps writing unless something checks again, and with
@@ -287,28 +250,12 @@ non-zero `eshu_dp_infra_inventory_dirty_repos`.
 
 Helm renders `helm/eshu/templates/job-schema-bootstrap.yaml` from the eshu-deploy checkout (`$ESHU_DEPLOY_CHECKOUT`, [chart README](https://github.com/eshu-hq/eshu-deploy/blob/main/helm/eshu/README.md)). With `schemaBootstrap.useHelmHooks=true`, the Job runs as a pre-install/pre-upgrade hook. Do not attach schema verification to every runtime pod; repeated graph schema checks can saturate a large existing backend during rolling updates.
 
-If you test the unsupported bundled NornicDB lane, don't combine it with Helm-hook schema bootstrap:
-
-```yaml
-schemaBootstrap:
-  useHelmHooks: true
-nornicdb:
-  enabled: true
-  capabilities:
-    relationshipMergePropertyIdentity: true
-```
-
-Helm rejects that render because hooks run before the chart-managed NornicDB
-Service and Deployment exist. Deploy NornicDB separately first, or set
-`schemaBootstrap.useHelmHooks=false` and provide ordering through your release
-or GitOps workflow.
-
 ## Environment
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `ESHU_POSTGRES_DSN` | yes | Postgres connection string. |
-| `ESHU_GRAPH_BACKEND` | no | `neo4j` (sole supported graph backend; process, Helm, and local Docker Compose default). Retired `nornicdb`/`nornic` values fail closed. |
+| `ESHU_GRAPH_BACKEND` | no | `neo4j` (sole supported graph backend; process, Helm, and local Docker Compose default). Retired values fail closed. |
 | `NEO4J_URI` | yes | Bolt URI for Neo4j. |
 | `NEO4J_USERNAME` / `NEO4J_PASSWORD` | yes | Bolt client credentials. |
 | `DEFAULT_DATABASE` | no | Bolt database name (defaults to `neo4j`). |

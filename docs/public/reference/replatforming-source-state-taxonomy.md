@@ -2,7 +2,7 @@
 
 Replatforming plans answer "what would it take to bring this scope under IaC management?" as a **read-only planning artifact** — observing, comparing, and staging without executing migrations. Per-item evidence uses one provider-neutral source-state taxonomy across AWS, GCP, and Azure while top-level responses follow [Truth Label Protocol](truth-label-protocol.md) and collectors retain [provider-specific facts](multi-cloud-collector-contract.md).
 
-Implementation: `go/internal/query/iac/replatforming_source_state.go`, `replatforming_plan_contract.go`, `replatforming_plan_contract_validate.go`, and `replatforming_waves.go`.
+Implementation: the replatforming source-state, plan-contract, and waves reads in `eshu-api`.
 
 !!! note "Cloud coverage is AWS-first"
     AWS runtime drift and source-state evidence behind `compose_replatforming_plan` is `implemented` (production-promoted). Azure and GCP equivalents are `gated` (`aws_resource_materialization` is the only promoted hashed conflict family today). See [Collector and Reducer Readiness](collector-reducer-readiness.md#readiness-vocabulary) and [Roadmap](../roadmap.md#cloud-posture-production-readiness).

@@ -47,9 +47,30 @@ claims:
 
 ## Assertion Owners
 
-- Parser root metadata: `go/internal/parser/*dead_code*_test.go`.
-- API/query maturity and filtering: `go/internal/query/*dead_code*_test.go`.
+- Parser root metadata: `eshu-parser` (`*dead_code*_test.go` per language).
+- API/query maturity and filtering: `eshu-api` dead-code read tests.
 - Backend query-shape readiness: the dead-code backend conformance corpus.
+
+## Sibling Tree: `tests/fixtures/dead-code/`
+
+`tests/fixtures/dead-code/node-typescript/` is a separate, single-purpose
+Node/TypeScript matrix fixture (a `package.json`, sources, and an
+`expected.json` case list covering package entrypoints, `bin` and `exports`
+surfaces, framework handlers, and dead/test-only helpers). It is not part of
+the per-language corpus above and is not a duplicate of
+`deadcode/typescript/` or `deadcode/javascript/`, which hold the smaller
+per-case corpus files.
+
+The matrix fixture stays at its hyphenated path for now: the retired
+in-tree matrix test that read it is pinned by historical entries in
+`go/internal/cigates/lockstep_paths_test.go`
+(`node_typescript_matrix_test.go|expected.json` / `|path` ->
+`tests/fixtures/dead-code tree (code)`), the live matrix assertions run in
+`eshu-api`, and an embedded copy of the fixture ships in
+`go/internal/content/artifacts/testdata/guard/fixtures.jsonl`. Do not rename
+or merge either tree until the lockstep entries and the `eshu-api` matrix
+tests move in the same change; add new per-language cases to this
+`deadcode/` corpus, not to `dead-code/`.
 
 Exactness is language-scoped. Promoting one language requires fixture cases,
 parser/root evidence, query tests for unused/reachable/excluded/ambiguous

@@ -125,7 +125,7 @@ under a fixed `ns/op` ceiling.
 
 The budgeted benchmarks are the credential-free, in-process reducer extractors
 in `go/internal/reducer` — they run pure handler logic over fixture facts with
-no Postgres or NornicDB, so the gate is hermetic on a plain runner. The
+no Postgres or Neo4j, so the gate is hermetic on a plain runner. The
 backend-bound `BenchmarkReducerQueueClaimDeepQueue` claim benchmark is governed
 by the claim-latency budget above, not this table.
 
@@ -228,7 +228,7 @@ The deferred relationship-evidence backfill's **fact-LOAD** query was the
 dominant at-scale long pole feeding materialization readiness: a single
 `O(facts × catalog)` sequential scan over the whole latest-generation fact set
 with a per-row self-exclusion regex over `lower(payload::text)`. On a de-nested
-896-repo run (~3.5M facts, NornicDB) it ran ~20 min+ serially and blocked the
+896-repo run (~3.5M facts) it ran ~20 min+ serially and blocked the
 whole relationship-backfill phase. Parallelizing the backfill partitioned the load per
 `(scope_id, generation_id)` across the deferred-maintenance worker pool, added a
 partial `pg_trgm` GIN index on the `$1` arm inside a `MATERIALIZED` CTE, and

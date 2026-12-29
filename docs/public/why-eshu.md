@@ -144,7 +144,7 @@ cloud re-platforming plans, and trace dependencies across 13 ecosystems.
   redacts secrets), MIT-licensed open source.
 - **Honest maturity limits:** Eshu is pre-release `0.x` software (Helm chart
   `0.5.1`; pin versions and start with an evaluation). Neo4j is the only
-  supported deployed graph backend (embedded local NornicDB is not currently
+  supported deployed graph backend (an embedded local graph backend is not currently
   validated).
   Check [Collector and reducer readiness](reference/collector-reducer-readiness.md)
   for per-collector maturity; missing sources produce explicit `partial`,

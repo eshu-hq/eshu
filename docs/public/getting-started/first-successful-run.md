@@ -30,7 +30,7 @@ Choose the path that matches the service you will use:
 | --- | --- |
 | [Local Compose](#run-with-local-compose) | You want the supported local path: full API, Console, MCP, Postgres, and Neo4j stack in containers via `eshu-deploy` (pre-built images or local source build). |
 | [Hosted service](#connect-to-a-hosted-service) | An operator already runs Eshu for you. |
-| [Local binaries (unvalidated)](#run-with-local-binaries) | You are explicitly testing or qualifying the unvalidated embedded NornicDB workspace owner (`eshu graph start`). Use Local Compose for routine local development instead. |
+| [Local binaries (unvalidated)](#run-with-local-binaries) | You are explicitly testing or qualifying the unvalidated embedded workspace owner (`eshu graph start`). Use Local Compose for routine local development instead. |
 
 Indexing time varies with repository size, enabled indexing features, and the
 local machine. Health only proves that a process is alive; the selected path is
@@ -124,8 +124,8 @@ your host shell after bootstrap completes, see
 
 !!! warning "Unvalidated embedded local mode — use Local Compose for now"
     Local binary mode (`eshu graph start` and workspace-local `eshu mcp start`)
-    runs embedded PostgreSQL 18.6.1 and embedded NornicDB inside the workspace
-    owner. Embedded NornicDB is **not currently validated**, so use
+    runs embedded PostgreSQL 18.6.1 and an embedded graph backend inside the workspace
+    owner. That embedded backend is **not currently validated**, so use
     [Local Compose](#run-with-local-compose) with Neo4j for routine local
     development until an embedded graph backend is qualified.
 

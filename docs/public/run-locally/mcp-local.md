@@ -10,7 +10,7 @@ your scope:
   Docker, Postgres, or Neo4j required.
 - **Docker Compose MCP service (Neo4j + Postgres):** Best for org-wide,
   multi-repository, cloud/IaC, security, and full SDLC context (228 tools).
-- The older workspace-local embedded NornicDB owner (`eshu graph start` /
+- The older workspace-local embedded workspace owner (`eshu graph start` /
   workspace-local `eshu mcp start`) remains **not currently validated**.
 
 ## Zero-Docker local SQLite code-graph (`eshu local`)
@@ -122,11 +122,11 @@ Without `--workspace-root`, `eshu mcp start` execs the satellite
 `http://localhost:8080`). The legacy `--transport sse` value is accepted as an
 alias for the HTTP transport.
 
-## Workspace-local owner (unvalidated embedded NornicDB)
+## Workspace-local owner (unvalidated embedded backend)
 
 !!! warning "Not currently validated"
     The workspace-local owner (`eshu graph start` and `eshu mcp start
-    --workspace-root`) relies on embedded NornicDB, which is not currently
+    --workspace-root`) relies on an embedded graph backend, which is not currently
     validated. Use the Docker Compose MCP service above for local development
     until an embedded graph backend is qualified.
 
@@ -140,7 +140,7 @@ eshu mcp start --workspace-root /path/to/repo
 
 For stdio, `eshu mcp start --workspace-root` attaches to the running owner when
 one exists. If no owner is running, it boots the `local_authoritative` profile
-by default (embedded Postgres, embedded NornicDB, the reducer, and the
+by default (embedded Postgres, an embedded graph backend, the reducer, and the
 ingester). To boot the lighter Postgres-only owner instead — where graph-backed
 questions return `unsupported_capability` — pass `--profile local_lightweight`
 (or set `ESHU_QUERY_PROFILE=local_lightweight`):

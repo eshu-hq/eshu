@@ -48,9 +48,9 @@ eshu mcp setup --hosted --platform claude --auth shared-key
 ```
 
 > **Embedded local stdio MCP (`eshu mcp start`):** The workspace-local embedded
-> NornicDB supervisor is not currently validated. Use the Docker Compose MCP
+> graph-backend supervisor is not currently validated. Use the Docker Compose MCP
 > service (`http://localhost:8081/mcp` on `compose/docker-compose.yaml`) for
-> local development until NornicDB or another embedded graph backend is
+> local development until an embedded graph backend is
 > qualified. See [Local MCP](../run-locally/mcp-local.md).
 
 Then ask your AI tool natural-language questions. The assistant calls Eshu tools
@@ -106,10 +106,10 @@ packages runtimes differently depending on scale:
   Eshu source development (`compose/docker-compose.neo4j.yml`), running the
   full service stack over Postgres and Neo4j on one machine.
 - **Embedded local workspace runtime (`eshu graph start`, `eshu mcp start`):**
-  still exists in core `eshu` over embedded PostgreSQL 18.6.1 and embedded
-  NornicDB, but is **not currently validated** and is not supported for
+  runs over embedded PostgreSQL 18.6.1 and an embedded
+  graph backend, but is **not currently validated** and is not supported for
   deployment. Use Docker Compose with Neo4j for local development until
-  NornicDB or another embedded graph backend is qualified; see
+  an embedded graph backend is qualified; see
   [Run Locally](../run-locally/index.md).
 
 ### Deployed services (Docker Compose and Kubernetes / Helm)

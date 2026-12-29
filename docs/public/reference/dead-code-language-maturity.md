@@ -75,9 +75,9 @@ The source of truth is split by owner:
 
 | Evidence | Location |
 | --- | --- |
-| Language maturity map | `go/internal/query/codemodel/code_dead_code_language_maturity.go` |
-| Response contract | `go/internal/query/codemodel/code_dead_code_analysis.go` |
-| Candidate scan and incoming-edge policy | `go/internal/query/codequery/deadcode/results.go`, `go/internal/query/codequery/deadcode/candidates.go` |
+| Language maturity map | `eshu-api` (dead-code language maturity model) |
+| Response contract | `eshu-api` (dead-code analysis response contract) |
+| Candidate scan and incoming-edge policy | `eshu-api` (dead-code candidate scan and results) |
 | Fixture contract | `tests/fixtures/deadcode/README.md` |
 | Parser support summary | [Parser Support Matrix](../languages/support-maturity.md) |
 

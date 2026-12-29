@@ -131,8 +131,8 @@ opt-in boundary.
 
 ### Retrieval And Graph Backend Evaluation
 
-Neo4j is the supported canonical graph backend and NornicDB is secondary,
-not supported for deployment (see [Decisions](decisions/index.md)); Compose
+Neo4j is the supported canonical graph backend and the only supported
+deployment backend (see [Decisions](decisions/index.md)); Compose
 and local CLI startup pins follow that contract. Semantic retrieval, BM25,
 and vector search are separate evaluation
 tracks. They should only move into default runtime behavior after memory,

@@ -12,7 +12,7 @@ Long-running Go runtimes (API, MCP server, ingester, reducer, claim-driven colle
 API and MCP register three concurrent bounded probes on `/readyz`:
 - **`status_schema` (3s):** Verifies latest compiled Postgres migration receipt (path + checksum) and core status columns without scanning queue tables.
 - **`postgres` (2s):** Bounded `PingContext` (distinguishes DB outage or pool exhaustion from schema faults).
-- **`graph` (2s):** Bounded Bolt `VerifyConnectivity` covering Neo4j and NornicDB (omitted when graph is disabled in local lightweight profile).
+- **`graph` (2s):** Bounded Bolt `VerifyConnectivity` covering Neo4j (omitted when graph is disabled in local lightweight profile).
 
 Response text: `service=<service> probe=<healthz|readyz> status=ok` (or `503` with `status=error error=graph: ...; postgres: ...`). Debounce belongs in Kubernetes `readinessProbe` (Helm sets `periodSeconds: 15`, `failureThreshold: 3`, `successThreshold: 1`, `timeoutSeconds: 5`, `initialDelaySeconds: 10`), not inside `/readyz`.
 
