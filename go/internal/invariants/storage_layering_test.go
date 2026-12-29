@@ -18,7 +18,7 @@ const (
 	// Shrink-only ceiling on pre-existing upward production imports from
 	// go/internal/storage/** into upper architecture layers. Wave 1 inverted
 	// every movable symbol onto go/internal/contract/** ports, the
-	// go/internal/supply/impact snapshot DTOs, and leaf-tuple seams; no
+	// go/internal/facts/supply/impact snapshot DTOs, and leaf-tuple seams; no
 	// pairs remain. Never raise this ceiling: a new upward import needs a
 	// fresh design, not a wider allowlist.
 	maxStorageUpwardImportPairs = 0

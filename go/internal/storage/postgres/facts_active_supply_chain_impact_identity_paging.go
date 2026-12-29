@@ -15,7 +15,7 @@ import (
 
 	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/supply/impact"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"

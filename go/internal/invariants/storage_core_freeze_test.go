@@ -13,7 +13,7 @@ import (
 // go/internal/reducer/supplychain/core can never enter Layer 0
 // (go/internal/contract/**). The storage inversion is complete (the
 // allowlist is empty, the ceiling is zero): the envelope-bearing views live
-// in go/internal/supply/impact, the neutral symbols moved into
+// in go/internal/facts/supply/impact, the neutral symbols moved into
 // go/internal/contract/model/supply, and the seams below stay upper-side
 // because they name fact envelopes or the deep facts parse chain:
 //

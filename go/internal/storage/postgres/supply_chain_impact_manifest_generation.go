@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/supply/impact"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"

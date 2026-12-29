@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/supply/impact"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"

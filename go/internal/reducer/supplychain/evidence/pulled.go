@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/supply/impact"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 

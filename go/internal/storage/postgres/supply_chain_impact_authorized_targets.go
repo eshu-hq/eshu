@@ -9,7 +9,7 @@ import (
 	"fmt"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/supply/impact"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"

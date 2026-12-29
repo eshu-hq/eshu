@@ -10,7 +10,7 @@ import (
 	"log/slog"
 	"strings"
 
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/supply/impact"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
