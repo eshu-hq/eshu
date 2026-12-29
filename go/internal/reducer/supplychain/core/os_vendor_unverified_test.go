@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -31,7 +32,7 @@ func TestReleaseEvidenceIsOnlyAVerifiedLine(t *testing.T) {
 		{"nvd fact", vendorLineFact("nvd", purl, "1:1.0-3"), false},
 		{"untagged osv fact", osvDebianCurlFact(), false},
 	} {
-		if got := osAffectedFactCarriesReleaseEvidence(tc.pkg); got != tc.want {
+		if got := scversion.OsAffectedFactCarriesReleaseEvidence(tc.pkg); got != tc.want {
 			t.Errorf("%s: osAffectedFactCarriesReleaseEvidence = %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -107,7 +108,7 @@ func TestSBOMOnlyVendorFactIsNeverExact(t *testing.T) {
 			t.Run(s.name+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				got := sbomOnlyVendorFinding(t, s, purl, nil)
-				assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseUnverified)
+				assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseUnverified)
 			})
 		}
 	}
@@ -125,7 +126,7 @@ func TestSBOMOnlyVendorFixIsNeverPresentedAsTheHosts(t *testing.T) {
 	})
 	// A record that carries only a fix has nothing left once the fix is withheld,
 	// so the host reads possibly_affected with the no-match reason, not known fixed.
-	assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonNoAffectedMatch)
+	assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonNoAffectedMatch)
 	if got.FixedVersion != "" || got.Remediation.FirstPatchedVersion != "" {
 		t.Fatalf("fixed version %q, remediation %q, want both withheld", got.FixedVersion, got.Remediation.FirstPatchedVersion)
 	}
@@ -166,9 +167,9 @@ func TestUnknownLineVendorFixIsNeverTheHostsFix(t *testing.T) {
 	t.Parallel()
 	for _, s := range []vendorLineScenario{vendorLineScenarios[0], vendorLineScenarios[2]} {
 		for name, asRange := range map[string]bool{"scalar fix": false, "range fix": true} {
-			wantReason := supplyChainVersionReasonOSReleaseUnverified
+			wantReason := scversion.SupplyChainVersionReasonOSReleaseUnverified
 			if !asRange {
-				wantReason = supplyChainVersionReasonNoAffectedMatch
+				wantReason = scversion.SupplyChainVersionReasonNoAffectedMatch
 			}
 			t.Run(s.name+"/"+name, func(t *testing.T) {
 				t.Parallel()
@@ -227,7 +228,7 @@ func TestUnknownLineVendorMalformedRangeStillFailsClosed(t *testing.T) {
 				if len(findings) != 1 {
 					t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
 				}
-				assertVendorLineVerdict(t, findings[0], SupplyChainImpactPossiblyAffected, supplyChainVersionReasonMalformedRange)
+				assertVendorLineVerdict(t, findings[0], SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonMalformedRange)
 			}
 		})
 	}
@@ -246,10 +247,10 @@ func TestLanguageComponentPURLSkipsTheOSBoundaryWithoutAllocating(t *testing.T) 
 		"",
 	}
 	for _, purl := range purls {
-		if got := osPackageFamilyFromPURL(purl); got != "" {
+		if got := scversion.OsPackageFamilyFromPURL(purl); got != "" {
 			t.Fatalf("osPackageFamilyFromPURL(%q) = %q, want a language purl to read as no OS family", purl, got)
 		}
-		if allocs := testing.AllocsPerRun(100, func() { _ = osPackageFamilyFromPURL(purl) }); allocs != 0 {
+		if allocs := testing.AllocsPerRun(100, func() { _ = scversion.OsPackageFamilyFromPURL(purl) }); allocs != 0 {
 			t.Errorf("osPackageFamilyFromPURL(%q) allocs = %v, want 0", purl, allocs)
 		}
 	}

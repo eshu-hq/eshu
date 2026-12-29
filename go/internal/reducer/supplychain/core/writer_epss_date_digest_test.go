@@ -7,6 +7,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -29,14 +32,14 @@ func TestContentDigestIgnoresEPSSScoreDateOnly(t *testing.T) {
 	t.Parallel()
 
 	write := changedTestWrite()
-	base := supplyChainImpactContentDigest(write, epssDatedFinding("0.78", "2026-05-16"))
+	base := writer.SupplyChainImpactContentDigest(write, epssDatedFinding("0.78", "2026-05-16"))
 	if base == "" {
 		t.Fatal("content digest is empty")
 	}
-	if got := supplyChainImpactContentDigest(write, epssDatedFinding("0.78", "2026-05-17")); got != base {
+	if got := writer.SupplyChainImpactContentDigest(write, epssDatedFinding("0.78", "2026-05-17")); got != base {
 		t.Fatalf("date-only digest = %q, want the base digest %q: a score-date-only rescan reads as a change", got, base)
 	}
-	if got := supplyChainImpactContentDigest(write, epssDatedFinding("0.12", "2026-05-17")); got == base {
+	if got := writer.SupplyChainImpactContentDigest(write, epssDatedFinding("0.12", "2026-05-17")); got == base {
 		t.Fatal("content digest did not move with the EPSS score: the score stays digest-covered")
 	}
 }
@@ -58,35 +61,35 @@ func TestDateOnlyRefreshReportsNoChangeAndCapturesNothing(t *testing.T) {
 	next := changedTestWrite(epssDatedFinding("0.78", "2026-05-17"))
 	next.GenerationID = "generation-next"
 
-	stableKey := supplyChainImpactStableFactKey(next, next.Findings[0])
-	if want := supplyChainImpactStableFactKey(prior, prior.Findings[0]); stableKey != want {
+	stableKey := writer.SupplyChainImpactStableFactKey(next, next.Findings[0])
+	if want := writer.SupplyChainImpactStableFactKey(prior, prior.Findings[0]); stableKey != want {
 		t.Fatalf("stable key moved across generations: %q != %q", stableKey, want)
 	}
-	rows := []changedRow{{
-		factID:          "fact-next",
-		stableKey:       stableKey,
-		digest:          supplyChainImpactContentDigest(next, next.Findings[0]),
-		cveID:           "CVE-2026-0001",
-		evidenceFactIDs: next.Findings[0].EvidenceFactIDs,
+	rows := []writer.ChangedRow{{
+		FactID:          "fact-next",
+		StableKey:       stableKey,
+		Digest:          writer.SupplyChainImpactContentDigest(next, next.Findings[0]),
+		CveID:           "CVE-2026-0001",
+		EvidenceFactIDs: next.Findings[0].EvidenceFactIDs,
 	}}
-	stored := []storedFinding{{
-		factID:          "fact-prior",
-		generationID:    "generation-prior",
-		stableKey:       stableKey,
-		digest:          supplyChainImpactContentDigest(prior, prior.Findings[0]),
-		cveID:           "CVE-2026-0001",
-		fencingToken:    5,
-		evidenceFactIDs: prior.Findings[0].EvidenceFactIDs,
+	stored := []writer.StoredFinding{{
+		FactID:          "fact-prior",
+		GenerationID:    "generation-prior",
+		StableKey:       stableKey,
+		Digest:          writer.SupplyChainImpactContentDigest(prior, prior.Findings[0]),
+		CveID:           "CVE-2026-0001",
+		FencingToken:    5,
+		EvidenceFactIDs: prior.Findings[0].EvidenceFactIDs,
 	}}
-	if got := changedCVEIDs(rows, stored, "generation-next", 10, true, nil); len(got) != 0 {
+	if got := writer.ChangedCVEIDs(rows, stored, "generation-next", 10, true, nil); len(got) != 0 {
 		t.Fatalf("changedCVEIDs = %v, want none: a score-date-only refresh changes nothing", got)
 	}
-	if got := dirtyIdentifiersToCapture(rows, stored, "generation-next"); len(got) != 0 {
+	if got := writer.DirtyIdentifiersToCapture(rows, stored, "generation-next"); len(got) != 0 {
 		t.Fatalf("dirtyIdentifiersToCapture = %v, want none: no winner is recaptured, so the stored winner keeps the old date", got)
 	}
 	// The facts move while the winners do not: the new rows persist the new
 	// date, which is what a later content change will serve.
-	if got := supplyChainImpactTypedPayload(next, next.Findings[0]).Provenance["selected_epss_score_date"]; got != "2026-05-17" {
+	if got := writer.SupplyChainImpactTypedPayload(next, next.Findings[0]).Provenance["selected_epss_score_date"]; got != "2026-05-17" {
 		t.Fatalf("new fact provenance date = %v, want 2026-05-17: persisted provenance still carries the new date", got)
 	}
 }
@@ -130,14 +133,14 @@ func TestQuantizeEPSSPercentileFloorBoundaries(t *testing.T) {
 	}
 	for _, tc := range cases {
 		f := changedTestFinding("CVE-2026-8723")
-		applyRiskSignals(&f, supplychainmodel.RiskSignals{
+		evaluate.ApplyRiskSignals(&f, supplychainmodel.RiskSignals{
 			EPSSProbability: "0.004180000",
 			EPSSPercentile:  tc.raw,
 			EPSSScoreDate:   "2026-11-26",
 			EPSSFactID:      "epss-fact-1",
 			EPSSSelected:    true,
 		})
-		f = withSupplyChainImpactPriority(f)
+		f = scfinding.WithSupplyChainImpactPriority(f)
 		if f.EPSSPercentile != tc.wantPct {
 			t.Errorf("raw=%q: EPSSPercentile = %q, want %q", tc.raw, f.EPSSPercentile, tc.wantPct)
 		}
@@ -162,7 +165,7 @@ func TestQuantizeEPSSPercentileFloorBoundaries(t *testing.T) {
 	// preferEPSSObservation must still compare raw values before finding derivation.
 	cur := supplychainmodel.RiskSignals{EPSSSelected: true, EPSSScoreDate: "2026-11-26", EPSSFactID: "f1", EPSSProbability: "0.004180000", EPSSPercentile: "0.277810000"}
 	cand := supplychainmodel.RiskSignals{EPSSSelected: true, EPSSScoreDate: "2026-11-26", EPSSFactID: "f1", EPSSProbability: "0.004180000", EPSSPercentile: "0.277860000"}
-	if !preferEPSSObservation(cand, cur) {
+	if !evaluate.PreferEPSSObservation(cand, cur) {
 		t.Fatal("preferEPSSObservation must still break ties on raw EPSSPercentile")
 	}
 }
@@ -178,14 +181,14 @@ func TestEPSSSubCentDriftAndNewFactIDCapturesNothing(t *testing.T) {
 
 	build := func(prob, pct, date, epssFactID string) SupplyChainImpactFinding {
 		f := changedTestFinding("CVE-2026-8723")
-		applyRiskSignals(&f, supplychainmodel.RiskSignals{
+		evaluate.ApplyRiskSignals(&f, supplychainmodel.RiskSignals{
 			EPSSProbability: prob,
 			EPSSPercentile:  pct,
 			EPSSScoreDate:   date,
 			EPSSFactID:      epssFactID,
 			EPSSSelected:    true,
 		})
-		return withSupplyChainImpactPriority(f)
+		return scfinding.WithSupplyChainImpactPriority(f)
 	}
 
 	for _, pair := range []struct {
@@ -202,44 +205,44 @@ func TestEPSSSubCentDriftAndNewFactIDCapturesNothing(t *testing.T) {
 		next := changedTestWrite(build(pair.prob, pair.pctNext, "2026-11-26", "epss-26"))
 		next.GenerationID = "gen-26"
 
-		stableKey := supplyChainImpactStableFactKey(next, next.Findings[0])
+		stableKey := writer.SupplyChainImpactStableFactKey(next, next.Findings[0])
 		ident := WinnersDirtyIdentifier{PackageID: "pkg:npm/qs", RepositoryID: "repo-1", C0: "CVE-2026-8723"}
-		rows := []changedRow{{
-			factID:          "fact-26",
-			stableKey:       stableKey,
-			digest:          supplyChainImpactContentDigest(next, next.Findings[0]),
-			cveID:           "CVE-2026-8723",
-			ident:           ident,
-			evidenceFactIDs: next.Findings[0].EvidenceFactIDs,
+		rows := []writer.ChangedRow{{
+			FactID:          "fact-26",
+			StableKey:       stableKey,
+			Digest:          writer.SupplyChainImpactContentDigest(next, next.Findings[0]),
+			CveID:           "CVE-2026-8723",
+			Ident:           ident,
+			EvidenceFactIDs: next.Findings[0].EvidenceFactIDs,
 		}}
-		stored := []storedFinding{{
-			factID:          "fact-25",
-			generationID:    "gen-25",
-			stableKey:       stableKey,
-			digest:          supplyChainImpactContentDigest(prior, prior.Findings[0]),
-			cveID:           "CVE-2026-8723",
-			fencingToken:    5,
-			evidenceFactIDs: prior.Findings[0].EvidenceFactIDs,
+		stored := []writer.StoredFinding{{
+			FactID:          "fact-25",
+			GenerationID:    "gen-25",
+			StableKey:       stableKey,
+			Digest:          writer.SupplyChainImpactContentDigest(prior, prior.Findings[0]),
+			CveID:           "CVE-2026-8723",
+			FencingToken:    5,
+			EvidenceFactIDs: prior.Findings[0].EvidenceFactIDs,
 		}}
-		if got := changedCVEIDs(rows, stored, "gen-26", 10, true, nil); len(got) != 0 {
+		if got := writer.ChangedCVEIDs(rows, stored, "gen-26", 10, true, nil); len(got) != 0 {
 			t.Errorf("%s: changedCVEIDs = %v, want none", pair.name, got)
 		}
-		if got := dirtyIdentifiersToCapture(rows, stored, "gen-26"); len(got) != 0 {
+		if got := writer.DirtyIdentifiersToCapture(rows, stored, "gen-26"); len(got) != 0 {
 			t.Errorf("%s: dirtyIdentifiersToCapture = %v, want none", pair.name, got)
 		}
 
 		// Real probability jump or cross-0.01 percentile move must stage.
 		moved := changedTestWrite(build("0.550000000", pair.pctNext, "2026-11-26", "epss-26"))
 		moved.GenerationID = "gen-26"
-		movedRows := []changedRow{{
-			factID:          "fact-26",
-			stableKey:       stableKey,
-			digest:          supplyChainImpactContentDigest(moved, moved.Findings[0]),
-			cveID:           "CVE-2026-8723",
-			ident:           ident,
-			evidenceFactIDs: moved.Findings[0].EvidenceFactIDs,
+		movedRows := []writer.ChangedRow{{
+			FactID:          "fact-26",
+			StableKey:       stableKey,
+			Digest:          writer.SupplyChainImpactContentDigest(moved, moved.Findings[0]),
+			CveID:           "CVE-2026-8723",
+			Ident:           ident,
+			EvidenceFactIDs: moved.Findings[0].EvidenceFactIDs,
 		}}
-		if got := dirtyIdentifiersToCapture(movedRows, stored, "gen-26"); len(got) != 1 {
+		if got := writer.DirtyIdentifiersToCapture(movedRows, stored, "gen-26"); len(got) != 1 {
 			t.Errorf("%s: real probability move dirtyIdentifiersToCapture = %v, want 1", pair.name, got)
 		}
 	}
@@ -251,29 +254,29 @@ func TestEPSSSubCentDriftAndNewFactIDCapturesNothing(t *testing.T) {
 	pctPrior.GenerationID = "gen-25"
 	pctNext := changedTestWrite(build(constProb, "0.800000", "2026-11-26", "epss-26"))
 	pctNext.GenerationID = "gen-26"
-	stableKey := supplyChainImpactStableFactKey(pctNext, pctNext.Findings[0])
+	stableKey := writer.SupplyChainImpactStableFactKey(pctNext, pctNext.Findings[0])
 	ident := WinnersDirtyIdentifier{PackageID: "pkg:npm/qs", RepositoryID: "repo-1", C0: "CVE-2026-8723"}
-	pctRows := []changedRow{{
-		factID:          "fact-26",
-		stableKey:       stableKey,
-		digest:          supplyChainImpactContentDigest(pctNext, pctNext.Findings[0]),
-		cveID:           "CVE-2026-8723",
-		ident:           ident,
-		evidenceFactIDs: pctNext.Findings[0].EvidenceFactIDs,
+	pctRows := []writer.ChangedRow{{
+		FactID:          "fact-26",
+		StableKey:       stableKey,
+		Digest:          writer.SupplyChainImpactContentDigest(pctNext, pctNext.Findings[0]),
+		CveID:           "CVE-2026-8723",
+		Ident:           ident,
+		EvidenceFactIDs: pctNext.Findings[0].EvidenceFactIDs,
 	}}
-	pctStored := []storedFinding{{
-		factID:          "fact-25",
-		generationID:    "gen-25",
-		stableKey:       stableKey,
-		digest:          supplyChainImpactContentDigest(pctPrior, pctPrior.Findings[0]),
-		cveID:           "CVE-2026-8723",
-		fencingToken:    5,
-		evidenceFactIDs: pctPrior.Findings[0].EvidenceFactIDs,
+	pctStored := []writer.StoredFinding{{
+		FactID:          "fact-25",
+		GenerationID:    "gen-25",
+		StableKey:       stableKey,
+		Digest:          writer.SupplyChainImpactContentDigest(pctPrior, pctPrior.Findings[0]),
+		CveID:           "CVE-2026-8723",
+		FencingToken:    5,
+		EvidenceFactIDs: pctPrior.Findings[0].EvidenceFactIDs,
 	}}
-	if got := changedCVEIDs(pctRows, pctStored, "gen-26", 10, true, nil); len(got) != 1 {
+	if got := writer.ChangedCVEIDs(pctRows, pctStored, "gen-26", 10, true, nil); len(got) != 1 {
 		t.Errorf("cross-0.01 percentile-only move changedCVEIDs = %v, want 1", got)
 	}
-	if got := dirtyIdentifiersToCapture(pctRows, pctStored, "gen-26"); len(got) != 1 {
+	if got := writer.DirtyIdentifiersToCapture(pctRows, pctStored, "gen-26"); len(got) != 1 {
 		t.Errorf("cross-0.01 percentile-only move dirtyIdentifiersToCapture = %v, want 1", got)
 	}
 }

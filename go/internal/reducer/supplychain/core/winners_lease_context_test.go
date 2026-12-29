@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/winners"
 )
 
 var errAmbiguousWinnersClaim = errors.New("claim committed then connection dropped")
@@ -132,7 +134,7 @@ func TestWinnersShardedClaimSurvivesShutdownCancel(t *testing.T) {
 	leases := &leaseContextManager{claimFn: cancelParentOnCall(cancel, 1)}
 	m := SupplyChainImpactWinnersMaintainer{Rebuilder: &fakeWinnersRebuilder{}, LeaseManager: leases}
 	sharded := &shardedMaintainerFakeRebuilder{}
-	_, _ = m.runShardedKeyedTick(ctx, sharded, 1, 2)
+	_, _ = m.RunShardedKeyedTick(ctx, sharded, 1, 2)
 	leases.assertClaimsSurvivedCancel(t)
 	if leases.releases != 1 || leases.releaseCtxErrs[0] != nil {
 		t.Fatalf("sharded releases=%d relErrs=%v, want one live release", leases.releases, leases.releaseCtxErrs)
@@ -146,7 +148,7 @@ func TestWinnersShardedReleaseOnGrantedClaimError(t *testing.T) {
 
 	sharded := &leaseContextManager{claimFn: grantedWithErr}
 	m := SupplyChainImpactWinnersMaintainer{Rebuilder: &fakeWinnersRebuilder{}, LeaseManager: sharded}
-	if _, err := m.runShardedKeyedTick(context.Background(), &shardedMaintainerFakeRebuilder{}, 1, 2); !errors.Is(err, errAmbiguousWinnersClaim) {
+	if _, err := m.RunShardedKeyedTick(context.Background(), &shardedMaintainerFakeRebuilder{}, 1, 2); !errors.Is(err, errAmbiguousWinnersClaim) {
 		t.Fatalf("runShardedKeyedTick() error = %v, want claim error", err)
 	}
 	if sharded.releases != 1 {
@@ -161,11 +163,11 @@ func TestWinnersStartNoClaimAfterShutdown(t *testing.T) {
 	cancel()
 	cases := map[string]func(SupplyChainImpactWinnersMaintainer) error{
 		"tick": func(m SupplyChainImpactWinnersMaintainer) error {
-			_, _, err := m.runTick(ctx, winnersTickFull)
+			_, _, err := m.RunTick(ctx, winners.WinnersTickFull)
 			return err
 		},
 		"sharded": func(m SupplyChainImpactWinnersMaintainer) error {
-			_, err := m.runShardedKeyedTick(ctx, &shardedMaintainerFakeRebuilder{}, 1, 2)
+			_, err := m.RunShardedKeyedTick(ctx, &shardedMaintainerFakeRebuilder{}, 1, 2)
 			return err
 		},
 	}
@@ -218,7 +220,7 @@ func TestWinnersReleaseWarnPinKeys(t *testing.T) {
 				LeaseOwner:   "o-1",
 				Logger:       slog.New(slog.NewJSONHandler(&logs, nil)),
 			}
-			_, err := m.runShardedKeyedTick(context.Background(), &shardedMaintainerFakeRebuilder{}, 1, 2)
+			_, err := m.RunShardedKeyedTick(context.Background(), &shardedMaintainerFakeRebuilder{}, 1, 2)
 			if tc.wantClaim != "" {
 				if !errors.Is(err, errAmbiguousWinnersClaim) {
 					t.Fatalf("runShardedKeyedTick() error = %v, want claim error", err)

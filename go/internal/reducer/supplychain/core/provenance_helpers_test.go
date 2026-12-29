@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	scadvisory "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -156,17 +157,17 @@ func TestSupplyChainCVEGroupRepresentativeSelectsByPriorityAndSkipsWithdrawn(t *
 	ghsa := supplychainmodel.ImpactCVE{FactID: "ghsa-cve", CVEID: "CVE-2026-7777", Source: "osv", AdvisoryID: "GHSA-test"}
 	withdrawn := supplychainmodel.ImpactCVE{FactID: "ghsa-withdrawn", CVEID: "CVE-2026-7777", Source: "osv", AdvisoryID: "GHSA-withdrawn", WithdrawnAt: "2026-05-22T08:00:00Z"}
 
-	got := supplyChainCVEGroup{cveID: "CVE-2026-7777", observations: []supplychainmodel.ImpactCVE{nvd, withdrawn, ghsa}}.representative()
+	got := scadvisory.SupplyChainCVEGroup{CveID: "CVE-2026-7777", Observations: []supplychainmodel.ImpactCVE{nvd, withdrawn, ghsa}}.Representative()
 	if got.FactID != "ghsa-cve" {
 		t.Fatalf("representative.FactID = %q, want ghsa-cve (highest-priority non-withdrawn observation)", got.FactID)
 	}
 
-	onlyWithdrawn := supplyChainCVEGroup{cveID: "CVE-2026-7777", observations: []supplychainmodel.ImpactCVE{withdrawn}}.representative()
+	onlyWithdrawn := scadvisory.SupplyChainCVEGroup{CveID: "CVE-2026-7777", Observations: []supplychainmodel.ImpactCVE{withdrawn}}.Representative()
 	if onlyWithdrawn.FactID != "ghsa-withdrawn" {
 		t.Fatalf("representative.FactID = %q, want ghsa-withdrawn (must return withdrawn row when every observation is withdrawn)", onlyWithdrawn.FactID)
 	}
 
-	empty := supplyChainCVEGroup{cveID: "CVE-2026-9999"}.representative()
+	empty := scadvisory.SupplyChainCVEGroup{CveID: "CVE-2026-9999"}.Representative()
 	if empty.CVEID != "CVE-2026-9999" || empty.FactID != "" {
 		t.Fatalf("representative for empty group = %#v, want stub with cveID only", empty)
 	}

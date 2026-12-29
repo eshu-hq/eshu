@@ -7,10 +7,11 @@ import (
 	"context"
 	"testing"
 
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 // The #11757 stamp-compare contract, from the handler side. One decision
@@ -155,19 +156,19 @@ func TestDecideReplayClearFailsClosed(t *testing.T) {
 		write     SupplyChainImpactWriteResult
 		stampCVEs []string
 		seen      map[string]any
-		want      replayClear
+		want      fanout.ReplayClear
 	}{
-		{"no seen stamp", complete, []string{"CVE-2026-9001"}, nil, replayClear{}},
-		{"no stamp set", complete, nil, seen, replayClear{}},
-		{"sentinel", complete, []string{FanOutStampSentinel}, seen, replayClear{}},
-		{"partial load", SupplyChainImpactWriteResult{DerivedCVEIDs: []string{"CVE-2026-9002"}}, []string{"CVE-2026-9001"}, seen, replayClear{}},
-		{"overlap", SupplyChainImpactWriteResult{DerivedCVEIDs: []string{"CVE-2026-9001"}, EvidenceComplete: true}, []string{"CVE-2026-9001"}, seen, replayClear{}},
-		{"suppression overlap", SupplyChainImpactWriteResult{SuppressionCVEIDs: []string{"CVE-2026-9001"}, EvidenceComplete: true}, []string{"CVE-2026-9001"}, seen, replayClear{}},
-		{"scoped", SupplyChainImpactWriteResult{ScopedCVEIDs: []string{"CVE-2026-9001"}, EvidenceComplete: true}, []string{"CVE-2026-9001"}, seen, replayClear{attempt: true}},
-		{"disjoint", complete, []string{"CVE-2026-9001"}, seen, replayClear{attempt: true, ignoreToken: true}},
+		{"no seen stamp", complete, []string{"CVE-2026-9001"}, nil, fanout.ReplayClear{}},
+		{"no stamp set", complete, nil, seen, fanout.ReplayClear{}},
+		{"sentinel", complete, []string{FanOutStampSentinel}, seen, fanout.ReplayClear{}},
+		{"partial load", SupplyChainImpactWriteResult{DerivedCVEIDs: []string{"CVE-2026-9002"}}, []string{"CVE-2026-9001"}, seen, fanout.ReplayClear{}},
+		{"overlap", SupplyChainImpactWriteResult{DerivedCVEIDs: []string{"CVE-2026-9001"}, EvidenceComplete: true}, []string{"CVE-2026-9001"}, seen, fanout.ReplayClear{}},
+		{"suppression overlap", SupplyChainImpactWriteResult{SuppressionCVEIDs: []string{"CVE-2026-9001"}, EvidenceComplete: true}, []string{"CVE-2026-9001"}, seen, fanout.ReplayClear{}},
+		{"scoped", SupplyChainImpactWriteResult{ScopedCVEIDs: []string{"CVE-2026-9001"}, EvidenceComplete: true}, []string{"CVE-2026-9001"}, seen, fanout.ReplayClear{Attempt: true}},
+		{"disjoint", complete, []string{"CVE-2026-9001"}, seen, fanout.ReplayClear{Attempt: true, IgnoreToken: true}},
 	}
 	for _, tc := range cases {
-		if got := decideReplayClear(tc.write, tc.stampCVEs, tc.seen); got != tc.want {
+		if got := fanout.DecideReplayClear(tc.write, tc.stampCVEs, tc.seen); got != tc.want {
 			t.Errorf("%s: decideReplayClear = %+v, want %+v", tc.name, got, tc.want)
 		}
 	}

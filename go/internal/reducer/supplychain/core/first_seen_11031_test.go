@@ -3,6 +3,17 @@
 
 package core
 
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+)
+
 // Failing-first proof for eshu-hq/eshu#11031 criterion 6: the durable finding
 // first-seen stamp and the steady-state cohort classifier, under the arbiter
 // fork ruling (EPSS/KEV excluded from criterion 6; osv/nvd/ghsa/cve_list
@@ -14,16 +25,6 @@ package core
 // re-key, or retraction revival. The cohort classifier turns a
 // (published_at, first_seen, T0) triple into an in-cohort sample with its lag
 // or a counted exclusion.
-
-import (
-	"context"
-	"encoding/json"
-	"testing"
-	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-)
 
 // TestFirstSeenCohortClassification11031 pins the steady-state cohort rule:
 // a sample enters the cohort only if published_at >= T0 AND the finding
@@ -304,7 +305,7 @@ func BenchmarkFirstSeenApply11031(b *testing.B) {
 	for i := range versioned {
 		key := "supply_chain_impact:CVE-2026-11031:k" + string(rune('a'+i%26)) + string(rune('0'+i%10))
 		versioned[i] = factwrite.VersionedRow{FactID: "fact-" + key, StableFactKey: key}
-		payloads[i] = supplyChainImpactPayload(write, finding)
+		payloads[i] = writer.SupplyChainImpactPayload(write, finding)
 		stamps[key] = FirstSeenStamp{FirstSeenAt: now, PublishSource: "nvd"}
 	}
 	sized, err := json.Marshal(payloads[0])
@@ -337,7 +338,7 @@ func BenchmarkFirstSeenApply11031(b *testing.B) {
 				}
 				benchmarkFirstSeenSink += len(encoded)
 			}
-			if err := marshalStampedPayloads(cp, maps, stamps); err != nil {
+			if err := writer.MarshalStampedPayloads(cp, maps, stamps); err != nil {
 				b.Fatalf("remarshal: %v", err)
 			}
 		}
@@ -455,7 +456,7 @@ func TestFirstSeenClaimHelpers11031(t *testing.T) {
 	if claims[3].PublishSource != "" || !claims[3].OfferedAt.IsZero() {
 		t.Fatalf("corrupt payload claim = %+v, want no source and no offer", claims[3])
 	}
-	if got := publishSourcesForWrite([]SupplyChainImpactFinding{{AdvisoryPublishSource: "cve_list"}, {}}); got[0] != "cve_list" || got[1] != "" {
+	if got := writer.PublishSourcesForWrite([]SupplyChainImpactFinding{{AdvisoryPublishSource: "cve_list"}, {}}); got[0] != "cve_list" || got[1] != "" {
 		t.Fatalf("publish sources = %q, want [cve_list \"\"]", got)
 	}
 }
@@ -466,21 +467,21 @@ func TestFirstSeenClaimHelpers11031(t *testing.T) {
 func TestFirstSeenPayloadParsers11031(t *testing.T) {
 	t.Parallel()
 
-	if got := parseFirstSeenPayloadSource(`{"provenance":{"selected_publish_source":"  ghsa "}}`); got != "ghsa" {
+	if got := writer.ParseFirstSeenPayloadSource(`{"provenance":{"selected_publish_source":"  ghsa "}}`); got != "ghsa" {
 		t.Fatalf("source = %q, want trimmed ghsa", got)
 	}
 	for _, payload := range []string{`not json`, `{}`, `{"provenance":{}}`, `{"provenance":{"selected_publish_source":42}}`} {
-		if got := parseFirstSeenPayloadSource(payload); got != "" {
+		if got := writer.ParseFirstSeenPayloadSource(payload); got != "" {
 			t.Fatalf("source(%q) = %q, want absent", payload, got)
 		}
-		if _, ok := parseFirstSeenPayloadOffer(payload); ok {
+		if _, ok := writer.ParseFirstSeenPayloadOffer(payload); ok {
 			t.Fatalf("offer(%q) reported present, want absent", payload)
 		}
 	}
-	if _, ok := parseFirstSeenPayloadOffer(`{"provenance":{"first_seen_at":"next thursday"}}`); ok {
+	if _, ok := writer.ParseFirstSeenPayloadOffer(`{"provenance":{"first_seen_at":"next thursday"}}`); ok {
 		t.Fatalf("malformed instant reported present, want absent")
 	}
-	if offered, ok := parseFirstSeenPayloadOffer(`{"provenance":{"first_seen_at":"2026-11-24T08:00:00Z"}}`); !ok || !offered.Equal(time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC)) {
+	if offered, ok := writer.ParseFirstSeenPayloadOffer(`{"provenance":{"first_seen_at":"2026-11-24T08:00:00Z"}}`); !ok || !offered.Equal(time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC)) {
 		t.Fatalf("offer = %v, %v; want the instant and true", offered, ok)
 	}
 }
@@ -500,7 +501,7 @@ func TestMarshalStampedPayloads11031(t *testing.T) {
 	rows := []factwrite.VersionedRow{mkRow("a"), mkRow("b")}
 	payloads := []map[string]any{mkPayload(), mkPayload()}
 	stamps := map[string]FirstSeenStamp{"a": {FirstSeenAt: time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC), PublishSource: "osv"}}
-	if err := marshalStampedPayloads(rows, payloads, stamps); err != nil {
+	if err := writer.MarshalStampedPayloads(rows, payloads, stamps); err != nil {
 		t.Fatalf("marshalStampedPayloads() error = %v", err)
 	}
 	var stamped map[string]any
@@ -516,10 +517,10 @@ func TestMarshalStampedPayloads11031(t *testing.T) {
 		t.Fatalf("unmarshal unstamped payload: %v", err)
 	}
 	unstamped, _ := plain["provenance"].(map[string]any)
-	if _, ok := unstamped[firstSeenProvenanceKey]; ok {
+	if _, ok := unstamped[writer.FirstSeenProvenanceKey]; ok {
 		t.Fatalf("unstamped payload carries a stamp key: %v", unstamped)
 	}
-	if err := marshalStampedPayloads(rows[:1], payloads, stamps); err == nil {
+	if err := writer.MarshalStampedPayloads(rows[:1], payloads, stamps); err == nil {
 		t.Fatal("length mismatch error = nil, want a failure")
 	}
 }
@@ -567,7 +568,7 @@ func TestStampPrebuiltFindingPayloads11031(t *testing.T) {
 	if err := json.Unmarshal([]byte(rows[3].Payload), &untouched); err != nil {
 		t.Fatalf("unmarshal untouched payload: %v", err)
 	}
-	if _, ok := untouched["provenance"].(map[string]any)[firstSeenProvenanceKey]; ok {
+	if _, ok := untouched["provenance"].(map[string]any)[writer.FirstSeenProvenanceKey]; ok {
 		t.Fatalf("stampless row gained a stamp: %v", untouched)
 	}
 	bad := []factwrite.VersionedRow{{FactID: "fact-bad", StableFactKey: "bad", Payload: `not json`}}

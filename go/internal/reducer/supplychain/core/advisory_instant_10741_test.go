@@ -8,6 +8,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+
 	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -52,7 +55,7 @@ func TestParseAdvisoryInstant10741(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, ok := parseAdvisoryInstant(tc.raw)
+			got, ok := scfinding.ParseAdvisoryInstant(tc.raw)
 			if ok != tc.wantOK {
 				t.Fatalf("parseAdvisoryInstant(%q) ok = %v, want %v (got %v)", tc.raw, ok, tc.wantOK, got)
 			}
@@ -81,7 +84,7 @@ func TestParseAdvisoryInstantUnzonedIsUTC10741(t *testing.T) {
 		"2026-01-02T00:00:00",
 		"  2026-01-02T00:00:00.000\t",
 	} {
-		got, ok := parseAdvisoryInstant(raw)
+		got, ok := scfinding.ParseAdvisoryInstant(raw)
 		if !ok {
 			t.Fatalf("parseAdvisoryInstant(%q) did not parse", raw)
 		}
@@ -97,18 +100,18 @@ func TestParseAdvisoryInstantUnzonedIsUTC10741(t *testing.T) {
 func TestParseAdvisoryInstantSameInstantTwoShapesCompareEqual10741(t *testing.T) {
 	t.Parallel()
 
-	unzoned, ok := parseAdvisoryInstant("2026-01-02T00:00:00.000")
+	unzoned, ok := scfinding.ParseAdvisoryInstant("2026-01-02T00:00:00.000")
 	if !ok {
 		t.Fatal("unzoned stamp did not parse")
 	}
-	zoned, ok := parseAdvisoryInstant("2026-01-02T00:00:00Z")
+	zoned, ok := scfinding.ParseAdvisoryInstant("2026-01-02T00:00:00Z")
 	if !ok {
 		t.Fatal("zoned stamp did not parse")
 	}
 	if !unzoned.Equal(zoned) {
 		t.Fatalf("unzoned %v and zoned %v differ, want Equal", unzoned, zoned)
 	}
-	offset, ok := parseAdvisoryInstant("2026-01-01T23:00:00-02:00")
+	offset, ok := scfinding.ParseAdvisoryInstant("2026-01-01T23:00:00-02:00")
 	if !ok {
 		t.Fatal("offset stamp did not parse")
 	}
@@ -130,14 +133,14 @@ func TestNewestCopyAfterSameInstantTwoShapesTies10741(t *testing.T) {
 	unzonedDead := supplychainmodel.ImpactCVE{FactID: "fact-d", SourceUpdatedAt: "2026-01-02T00:00:00.000", Status: "Rejected"}
 
 	// Same lifecycle: the greater FactID wins whichever shape it carries.
-	if !newestCopyAfter(zonedLive, unzonedLive) || newestCopyAfter(unzonedLive, zonedLive) {
+	if !advisory.NewestCopyAfter(zonedLive, unzonedLive) || advisory.NewestCopyAfter(unzonedLive, zonedLive) {
 		t.Fatal("equal instants, same lifecycle: want the greater FactID to win in both argument orders")
 	}
 	// Divergent lifecycle: live beats retracted although the retracted FactID is greater.
-	if !newestCopyAfter(unzonedLive, zonedDead) || newestCopyAfter(zonedDead, unzonedLive) {
+	if !advisory.NewestCopyAfter(unzonedLive, zonedDead) || advisory.NewestCopyAfter(zonedDead, unzonedLive) {
 		t.Fatal("equal instants, divergent lifecycle: want the live copy to win in both argument orders")
 	}
-	if !newestCopyAfter(zonedLive, unzonedDead) || newestCopyAfter(unzonedDead, zonedLive) {
+	if !advisory.NewestCopyAfter(zonedLive, unzonedDead) || advisory.NewestCopyAfter(unzonedDead, zonedLive) {
 		t.Fatal("equal instants, divergent lifecycle: want the live copy to win in both argument orders")
 	}
 }

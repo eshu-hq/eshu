@@ -3,12 +3,6 @@
 
 package core
 
-// Failing-first proof for eshu-hq/eshu#13212: canonical CVE re-keying
-// (#13106) and delayed CVE assignment move stable_fact_key, so a
-// canonicalized claim must carry prior alias keys to inherit the earliest
-// durable stamp; not_affected_known_fixed findings leave every publish
-// cohort as a counted known-fixed exclusion.
-
 import (
 	"context"
 	"os"
@@ -20,7 +14,14 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
+
+// Failing-first proof for eshu-hq/eshu#13212: canonical CVE re-keying
+// (#13106) and delayed CVE assignment move stable_fact_key, so a
+// canonicalized claim must carry prior alias keys to inherit the earliest
+// durable stamp; not_affected_known_fixed findings leave every publish
+// cohort as a counted known-fixed exclusion.
 
 // TestFirstSeenClaimsForWriteFallbackKeys13212 pins the alias fallback set:
 // only CVE-canonicalized findings (upstreamCVEKey(CVEID) with AdvisoryID ==
@@ -42,12 +43,12 @@ func TestFirstSeenClaimsForWriteFallbackKeys13212(t *testing.T) {
 			{Source: "nvd", AdvisoryID: "cve-2026-13212"},
 		},
 	}
-	stableKey := supplyChainImpactStableFactKey(writeBase, canonical)
+	stableKey := writer.SupplyChainImpactStableFactKey(writeBase, canonical)
 	write := writeBase
 	write.Findings = []SupplyChainImpactFinding{canonical}
 	rows := []factwrite.VersionedRow{{FactID: "f1", StableFactKey: stableKey, Payload: `{}`}}
 
-	claims := firstSeenClaimsForWrite(write, rows)
+	claims := writer.FirstSeenClaimsForWrite(write, rows)
 	if len(claims) != 1 {
 		t.Fatalf("len(claims) = %d, want 1", len(claims))
 	}
@@ -58,15 +59,15 @@ func TestFirstSeenClaimsForWriteFallbackKeys13212(t *testing.T) {
 	for _, alias := range []string{"GHSA-aaaa", "GHSA-bbbb"} {
 		withCVE := canonical
 		withCVE.AdvisoryID = alias
-		want = append(want, supplyChainImpactStableFactKey(write, withCVE))
+		want = append(want, writer.SupplyChainImpactStableFactKey(write, withCVE))
 		aliasAsCVE := canonical
 		aliasAsCVE.CVEID = alias
 		aliasAsCVE.AdvisoryID = alias
-		want = append(want, supplyChainImpactStableFactKey(write, aliasAsCVE))
+		want = append(want, writer.SupplyChainImpactStableFactKey(write, aliasAsCVE))
 		noCVE := canonical
 		noCVE.CVEID = ""
 		noCVE.AdvisoryID = alias
-		want = append(want, supplyChainImpactStableFactKey(write, noCVE))
+		want = append(want, writer.SupplyChainImpactStableFactKey(write, noCVE))
 	}
 	if !reflect.DeepEqual(claims[0].FallbackKeys, want) {
 		t.Fatalf("FallbackKeys = %#v\nwant %#v", claims[0].FallbackKeys, want)
@@ -89,8 +90,8 @@ func TestFirstSeenClaimsForWriteFallbackKeys13212(t *testing.T) {
 	} {
 		w := writeBase
 		w.Findings = []SupplyChainImpactFinding{finding}
-		key := supplyChainImpactStableFactKey(w, finding)
-		got := firstSeenClaimsForWrite(w, []factwrite.VersionedRow{{FactID: "f", StableFactKey: key, Payload: `{}`}})
+		key := writer.SupplyChainImpactStableFactKey(w, finding)
+		got := writer.FirstSeenClaimsForWrite(w, []factwrite.VersionedRow{{FactID: "f", StableFactKey: key, Payload: `{}`}})
 		if len(got) != 1 || len(got[0].FallbackKeys) != 0 {
 			t.Fatalf("%s: claims = %+v, want one claim without fallbacks", name, got)
 		}
@@ -188,8 +189,8 @@ func TestFirstSeenDelayedCVEAssignmentEndToEnd13212(t *testing.T) {
 		t.Fatalf("day1 findings = %#v, want single pure GHSA finding with CVEID==AdvisoryID==%s", day1Findings, alias)
 	}
 	w1 := SupplyChainImpactWrite{IntentID: "i1", ScopeID: "s", GenerationID: "g1", Findings: day1Findings}
-	day1Key := supplyChainImpactStableFactKey(w1, day1Findings[0])
-	day1Claims := firstSeenClaimsForWrite(w1, []factwrite.VersionedRow{{FactID: "f1", StableFactKey: day1Key, Payload: `{}`}})
+	day1Key := writer.SupplyChainImpactStableFactKey(w1, day1Findings[0])
+	day1Claims := writer.FirstSeenClaimsForWrite(w1, []factwrite.VersionedRow{{FactID: "f1", StableFactKey: day1Key, Payload: `{}`}})
 	if len(day1Claims[0].FallbackKeys) != 0 {
 		t.Fatalf("day1 pure GHSA claim emitted unexpected fallbacks: %#v", day1Claims[0].FallbackKeys)
 	}
@@ -211,11 +212,11 @@ func TestFirstSeenDelayedCVEAssignmentEndToEnd13212(t *testing.T) {
 		t.Fatalf("day2 findings = %#v, want canonical CVE finding", day2Findings)
 	}
 	w2 := SupplyChainImpactWrite{IntentID: "i2", ScopeID: "s", GenerationID: "g2", Findings: day2Findings}
-	day2Key := supplyChainImpactStableFactKey(w2, day2Findings[0])
+	day2Key := writer.SupplyChainImpactStableFactKey(w2, day2Findings[0])
 	if day2Key == day1Key {
 		t.Fatalf("expected day2 canonical key %q to differ from day1 alias key %q", day2Key, day1Key)
 	}
-	day2Claims := firstSeenClaimsForWrite(w2, []factwrite.VersionedRow{{FactID: "f2", StableFactKey: day2Key, Payload: `{}`}})
+	day2Claims := writer.FirstSeenClaimsForWrite(w2, []factwrite.VersionedRow{{FactID: "f2", StableFactKey: day2Key, Payload: `{}`}})
 	got, err := store.ClaimSupplyChainImpactFirstSeen(context.Background(), day2Claims, day2)
 	if err != nil {
 		t.Fatalf("day2 claim: %v", err)

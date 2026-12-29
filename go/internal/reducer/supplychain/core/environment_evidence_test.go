@@ -8,6 +8,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -88,15 +91,15 @@ func TestSupplyChainDeploymentContextFromEnvelopeDecodesEnvironmentEvidence(t *t
 		raw  any
 		want string
 	}{
-		{name: "absent", raw: nil, want: supplyChainEnvironmentEvidenceDeclared},
-		{name: "deploy_event", raw: "deploy_event", want: supplyChainEnvironmentEvidenceDeployEvent},
-		{name: "declared", raw: "declared", want: supplyChainEnvironmentEvidenceDeclared},
-		{name: "unrecognized", raw: "something_else", want: supplyChainEnvironmentEvidenceDeclared},
+		{name: "absent", raw: nil, want: finding.SupplyChainEnvironmentEvidenceDeclared},
+		{name: "deploy_event", raw: "deploy_event", want: finding.SupplyChainEnvironmentEvidenceDeployEvent},
+		{name: "declared", raw: "declared", want: finding.SupplyChainEnvironmentEvidenceDeclared},
+		{name: "unrecognized", raw: "something_else", want: finding.SupplyChainEnvironmentEvidenceDeclared},
 		// Padding is already stripped by payloadcore.PayloadStr before normalize sees it,
 		// so this case pins the envelope path end to end rather than
 		// normalize's own trim -- that one is pinned directly in
 		// TestNormalizeSupplyChainEnvironmentEvidenceTrimsPadding.
-		{name: "padded deploy_event", raw: "  deploy_event  ", want: supplyChainEnvironmentEvidenceDeployEvent},
+		{name: "padded deploy_event", raw: "  deploy_event  ", want: finding.SupplyChainEnvironmentEvidenceDeployEvent},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -109,7 +112,7 @@ func TestSupplyChainDeploymentContextFromEnvelopeDecodesEnvironmentEvidence(t *t
 			if tc.raw != nil {
 				payload["environment_evidence"] = tc.raw
 			}
-			got := supplyChainDeploymentContextFromEnvelope(facts.Envelope{
+			got := finding.SupplyChainDeploymentContextFromEnvelope(facts.Envelope{
 				FactID:   "deploy-1",
 				FactKind: cicdrun.CICDRunCorrelationFactKind,
 				Payload:  payload,
@@ -141,14 +144,14 @@ func TestSupplyChainImpactTypedPayloadPersistsEnvironmentEvidence(t *testing.T) 
 	findings := BuildSupplyChainImpactFindings(branch3TestFindingFacts("CVE-2026-5430", deployment))
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-5430"]
 
-	payload := supplyChainImpactTypedPayload(SupplyChainImpactWrite{
+	payload := writer.SupplyChainImpactTypedPayload(SupplyChainImpactWrite{
 		ScopeID:      "scope-1",
 		GenerationID: "generation-1",
 	}, got)
 	if payload.EnvironmentEvidence == nil {
 		t.Fatal("EnvironmentEvidence = nil, want the recorded evidence map")
 	}
-	if got, want := payload.EnvironmentEvidence[testImpactEnv], supplyChainEnvironmentEvidenceDeclared; got != want {
+	if got, want := payload.EnvironmentEvidence[testImpactEnv], finding.SupplyChainEnvironmentEvidenceDeclared; got != want {
 		t.Fatalf("payload.EnvironmentEvidence[%q] = %q, want %q for a deployment fact predating #5425", testImpactEnv, got, want)
 	}
 }
@@ -161,18 +164,18 @@ func TestRecordSupplyChainEnvironmentEvidenceDeployEventWinsOverDeclared(t *test
 
 	t.Run("deploy_event_then_declared", func(t *testing.T) {
 		t.Parallel()
-		state := recordSupplyChainEnvironmentEvidence(nil, testImpactEnv, supplyChainEnvironmentEvidenceDeployEvent)
-		state = recordSupplyChainEnvironmentEvidence(state, testImpactEnv, supplyChainEnvironmentEvidenceDeclared)
-		if got, want := state[testImpactEnv], supplyChainEnvironmentEvidenceDeployEvent; got != want {
+		state := finding.RecordSupplyChainEnvironmentEvidence(nil, testImpactEnv, finding.SupplyChainEnvironmentEvidenceDeployEvent)
+		state = finding.RecordSupplyChainEnvironmentEvidence(state, testImpactEnv, finding.SupplyChainEnvironmentEvidenceDeclared)
+		if got, want := state[testImpactEnv], finding.SupplyChainEnvironmentEvidenceDeployEvent; got != want {
 			t.Fatalf("state[%q] = %q, want %q (deploy_event must not be downgraded)", testImpactEnv, got, want)
 		}
 	})
 
 	t.Run("declared_then_deploy_event", func(t *testing.T) {
 		t.Parallel()
-		state := recordSupplyChainEnvironmentEvidence(nil, testImpactEnv, supplyChainEnvironmentEvidenceDeclared)
-		state = recordSupplyChainEnvironmentEvidence(state, testImpactEnv, supplyChainEnvironmentEvidenceDeployEvent)
-		if got, want := state[testImpactEnv], supplyChainEnvironmentEvidenceDeployEvent; got != want {
+		state := finding.RecordSupplyChainEnvironmentEvidence(nil, testImpactEnv, finding.SupplyChainEnvironmentEvidenceDeclared)
+		state = finding.RecordSupplyChainEnvironmentEvidence(state, testImpactEnv, finding.SupplyChainEnvironmentEvidenceDeployEvent)
+		if got, want := state[testImpactEnv], finding.SupplyChainEnvironmentEvidenceDeployEvent; got != want {
 			t.Fatalf("state[%q] = %q, want %q (deploy_event must win on arrival)", testImpactEnv, got, want)
 		}
 	})
@@ -190,16 +193,16 @@ func TestRecordSupplyChainEnvironmentEvidenceSkipsBlankEnvironment(t *testing.T)
 	t.Parallel()
 
 	for _, environment := range []string{"", "   ", "\t"} {
-		state := recordSupplyChainEnvironmentEvidence(
-			nil, environment, supplyChainEnvironmentEvidenceDeployEvent,
+		state := finding.RecordSupplyChainEnvironmentEvidence(
+			nil, environment, finding.SupplyChainEnvironmentEvidenceDeployEvent,
 		)
 		if len(state) != 0 {
 			t.Fatalf("recordSupplyChainEnvironmentEvidence(%q) = %#v, want no entry recorded", environment, state)
 		}
 	}
 
-	existing := map[string]string{testImpactEnv: supplyChainEnvironmentEvidenceDeclared}
-	if got := recordSupplyChainEnvironmentEvidence(existing, " ", supplyChainEnvironmentEvidenceDeployEvent); len(got) != 1 {
+	existing := map[string]string{testImpactEnv: finding.SupplyChainEnvironmentEvidenceDeclared}
+	if got := finding.RecordSupplyChainEnvironmentEvidence(existing, " ", finding.SupplyChainEnvironmentEvidenceDeployEvent); len(got) != 1 {
 		t.Fatalf("recordSupplyChainEnvironmentEvidence(blank) = %#v, want the existing state untouched", got)
 	}
 }
@@ -212,11 +215,11 @@ func TestNormalizeSupplyChainEnvironmentEvidenceTrimsPadding(t *testing.T) {
 	t.Parallel()
 
 	for _, raw := range []string{"  deploy_event", "deploy_event  ", "\tdeploy_event\n"} {
-		if got := normalizeSupplyChainEnvironmentEvidence(raw); got != supplyChainEnvironmentEvidenceDeployEvent {
-			t.Fatalf("normalizeSupplyChainEnvironmentEvidence(%q) = %q, want %q", raw, got, supplyChainEnvironmentEvidenceDeployEvent)
+		if got := finding.NormalizeSupplyChainEnvironmentEvidence(raw); got != finding.SupplyChainEnvironmentEvidenceDeployEvent {
+			t.Fatalf("normalizeSupplyChainEnvironmentEvidence(%q) = %q, want %q", raw, got, finding.SupplyChainEnvironmentEvidenceDeployEvent)
 		}
 	}
-	if got := normalizeSupplyChainEnvironmentEvidence("  deploy event  "); got != supplyChainEnvironmentEvidenceDeclared {
-		t.Fatalf("normalizeSupplyChainEnvironmentEvidence(near-miss) = %q, want %q", got, supplyChainEnvironmentEvidenceDeclared)
+	if got := finding.NormalizeSupplyChainEnvironmentEvidence("  deploy event  "); got != finding.SupplyChainEnvironmentEvidenceDeclared {
+		t.Fatalf("normalizeSupplyChainEnvironmentEvidence(near-miss) = %q, want %q", got, finding.SupplyChainEnvironmentEvidenceDeclared)
 	}
 }

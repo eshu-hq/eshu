@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -45,12 +47,12 @@ func TestAuthorizedScanOnlyTheHostVendorEarnsTheReleaseLine(t *testing.T) {
 			}{
 				{
 					name: "own fix below the host and the other source holds it", ownFixed: "1:1.0-5", otherFixed: "1:1.0-9",
-					wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseUnverified,
+					wantStatus: SupplyChainImpactPossiblyAffected, wantReason: version.SupplyChainVersionReasonOSReleaseUnverified,
 					wantFixed: "1:1.0-5", wantFixedSourceIsOwner: true,
 				},
 				{
 					name: "own branch holds the host and the other source fixes below it", ownFixed: "1:1.0-9", otherFixed: "1:1.0-5",
-					wantStatus: SupplyChainImpactAffectedExact, wantReason: supplyChainVersionReasonDPKGAffectedRange,
+					wantStatus: SupplyChainImpactAffectedExact, wantReason: finding.SupplyChainVersionReasonDPKGAffectedRange,
 					wantFixed: "1:1.0-9", wantFixedSourceIsOwner: true,
 				},
 			} {
@@ -147,7 +149,7 @@ func TestOSAdvisoryFactIsVendorSourcedReadsAPackageURLPackageID(t *testing.T) {
 		{"OSV fact keeps its own path", supplychainmodel.AffectedPackage{Source: "osv", PackageID: "pkg:deb/debian/curl"}, false},
 		{"language package id", supplychainmodel.AffectedPackage{Source: "nvd", PackageID: "pkg:npm/example"}, false},
 	} {
-		if got := osAdvisoryFactIsVendorSourced(tc.fact); got != tc.want {
+		if got := version.OsAdvisoryFactIsVendorSourced(tc.fact); got != tc.want {
 			t.Errorf("%s: osAdvisoryFactIsVendorSourced = %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -170,7 +172,7 @@ func TestOSAdvisoryFactIsHostVendorFactComparesTheTrimmedSource(t *testing.T) {
 		{"osv", "osv", false},
 		{"debian", "", false},
 	} {
-		if got := osAdvisoryFactIsHostVendorFact(tc.source, tc.vendor); got != tc.want {
+		if got := version.OsAdvisoryFactIsHostVendorFact(tc.source, tc.vendor); got != tc.want {
 			t.Errorf("osAdvisoryFactIsHostVendorFact(%q, %q) = %v, want %v", tc.source, tc.vendor, got, tc.want)
 		}
 	}

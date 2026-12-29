@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
@@ -83,7 +86,7 @@ func TestProductVersionRangeMegaWildcardPreRound2Filter(t *testing.T) {
 		initial = append(initial, c)
 	}
 
-	runArm := func(boundOn bool) ([]SupplyChainImpactFinding, *stubSupplyChainImpactFactLoader, supplyChainImpactBoundsOutcome, supplyChainImpactTruncation) {
+	runArm := func(boundOn bool) ([]SupplyChainImpactFinding, *stubSupplyChainImpactFactLoader, evidence.SupplyChainImpactBoundsOutcome, evidence.SupplyChainImpactTruncation) {
 		stub := &stubSupplyChainImpactFactLoader{
 			activeForFilter: func(filter SupplyChainImpactFactFilter) []facts.Envelope {
 				var out []facts.Envelope
@@ -105,8 +108,8 @@ func TestProductVersionRangeMegaWildcardPreRound2Filter(t *testing.T) {
 		loaded, trunc, bounds, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
 			context.Background(),
 			initial,
-			supplyChainImpactFilter(initial),
-			newSupplyChainImpactEvidenceBudget(0),
+			evidence.SupplyChainImpactFilter(initial),
+			evidence.NewSupplyChainImpactEvidenceBudget(0),
 			nil,
 			ownScope,
 		)
@@ -123,13 +126,13 @@ func TestProductVersionRangeMegaWildcardPreRound2Filter(t *testing.T) {
 		name     string
 		findings []SupplyChainImpactFinding
 		stub     *stubSupplyChainImpactFactLoader
-		bounds   supplyChainImpactBoundsOutcome
-		trunc    supplyChainImpactTruncation
+		bounds   evidence.SupplyChainImpactBoundsOutcome
+		trunc    evidence.SupplyChainImpactTruncation
 	}{
 		{"bound_on", findingsOn, stubOn, boundsOn, truncOn},
 		{"bound_off", findingsOff, stubOff, boundsOff, truncOff},
 	} {
-		if pair.trunc.partial() {
+		if pair.trunc.Partial() {
 			t.Fatalf("%s: expected non-partial convergence, got %+v", pair.name, pair.trunc)
 		}
 		if len(pair.stub.filters) > 3 {
@@ -148,13 +151,13 @@ func TestProductVersionRangeMegaWildcardPreRound2Filter(t *testing.T) {
 		if !slices.Equal(gotCVEs, inRangeCVEs) {
 			t.Fatalf("%s: finding CVEs = %v, want %v", pair.name, gotCVEs, inRangeCVEs)
 		}
-		if pair.bounds.productRange.WildcardProbes == 0 {
+		if pair.bounds.ProductRange.WildcardProbes == 0 {
 			t.Fatalf("%s: expected WildcardProbes > 0", pair.name)
 		}
-		if pair.bounds.productRange.FilteredCVEs < outOfRangeN {
-			t.Fatalf("%s: FilteredCVEs = %d, want >= %d", pair.name, pair.bounds.productRange.FilteredCVEs, outOfRangeN)
+		if pair.bounds.ProductRange.FilteredCVEs < outOfRangeN {
+			t.Fatalf("%s: FilteredCVEs = %d, want >= %d", pair.name, pair.bounds.ProductRange.FilteredCVEs, outOfRangeN)
 		}
-		if pair.bounds.productRange.UnboundedWildcardsSkipped == 0 {
+		if pair.bounds.ProductRange.UnboundedWildcardsSkipped == 0 {
 			t.Fatalf("%s: expected UnboundedWildcardsSkipped > 0", pair.name)
 		}
 	}
@@ -237,15 +240,15 @@ func TestProductVersionRangeMultiRoundLateComponentConvergence(t *testing.T) {
 	loaded, trunc, _, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
 		context.Background(),
 		initial,
-		supplyChainImpactFilter(initial),
-		newSupplyChainImpactEvidenceBudget(0),
+		evidence.SupplyChainImpactFilter(initial),
+		evidence.NewSupplyChainImpactEvidenceBudget(0),
 		nil,
 		ownScope,
 	)
 	if err != nil {
 		t.Fatalf("load error = %v", err)
 	}
-	if trunc.partial() {
+	if trunc.Partial() {
 		t.Fatalf("expected non-partial convergence, got %+v", trunc)
 	}
 	if wildcardRequests != 1 {
@@ -346,8 +349,8 @@ func TestProductVersionRangeForeignComponentDoesNotWidenUnderBound(t *testing.T)
 	negated.Payload["source_configuration_negate"] = true
 
 	envelopes := []facts.Envelope{foreignComp, prodForeign, negated}
-	stats := newProductRangeFilterStats()
-	filter := supplyChainImpactFilterForProductRange(envelopes, ownScope, map[string]struct{}{}, stats, true)
+	stats := evidence.NewProductRangeFilterStats()
+	filter := evidence.SupplyChainImpactFilterForProductRange(envelopes, ownScope, map[string]struct{}{}, stats, true)
 	if len(filter.CVEIDs) != 0 {
 		t.Fatalf("foreign/negated wildcard rows widened CVEIDs under bound: %v", filter.CVEIDs)
 	}
@@ -401,7 +404,7 @@ func TestProductVersionRangeConcreteTailProbeEmission(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := cpe23WildcardProbes(tc.cpe)
+			got := evaluate.Cpe23WildcardProbes(tc.cpe)
 			if len(got) > tc.wantMax {
 				t.Fatalf("len(probes) = %d > %d: %v", len(got), tc.wantMax, got)
 			}

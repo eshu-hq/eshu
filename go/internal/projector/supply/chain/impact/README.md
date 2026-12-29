@@ -41,7 +41,7 @@ is one intent; a generation that changed no dependency costs one marker pass
 that reopens nothing.
 The marker is exclusive: a generation that also holds one of the sixteen kinds
 keeps the ordinary intent and no marker. The reducer branch for the marker is
-in `go/internal/reducer/supplychain/core/manifest_trigger.go`.
+in `go/internal/reducer/supplychain/fanout/manifest_trigger.go`.
 
 ## Ownership boundary
 

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
 )
 
@@ -95,7 +97,7 @@ func digestAfterMutating(t *testing.T, base reducerderivedv1.SupplyChainImpactFi
 	if err := json.Unmarshal(mutated, &out); err != nil {
 		t.Fatalf("decode mutated payload: %v", err)
 	}
-	return contentDigestOf(out)
+	return writer.ContentDigestOf(out)
 }
 
 // TestContentDigestCoversEveryPayloadFieldExceptTheExcludedOnes is the digest
@@ -109,7 +111,7 @@ func TestContentDigestCoversEveryPayloadFieldExceptTheExcludedOnes(t *testing.T)
 	t.Parallel()
 
 	base := filledImpactPayload(t)
-	baseDigest := contentDigestOf(base)
+	baseDigest := writer.ContentDigestOf(base)
 	excluded := map[string]bool{}
 	for _, key := range DigestExcludedPayloadKeys() {
 		excluded[key] = true
@@ -143,21 +145,21 @@ func TestContentDigestCoversNestedWinnerInputs(t *testing.T) {
 	t.Parallel()
 
 	base := filledImpactPayload(t)
-	baseDigest := contentDigestOf(base)
+	baseDigest := writer.ContentDigestOf(base)
 
 	label := filledImpactPayload(t)
 	label.Provenance["selected_severity_label"] = "critical"
-	if contentDigestOf(label) == baseDigest {
+	if writer.ContentDigestOf(label) == baseDigest {
 		t.Error("provenance.selected_severity_label does not move the digest")
 	}
 	expiry := filledImpactPayload(t)
 	expiry.Suppression["expires_at"] = "2028-01-01T00:00:00Z"
-	if contentDigestOf(expiry) == baseDigest {
+	if writer.ContentDigestOf(expiry) == baseDigest {
 		t.Error("suppression.expires_at does not move the digest")
 	}
 	withDigest := filledImpactPayload(t)
-	withDigest.Provenance[contentDigestProvenanceKey] = "an-older-digest"
-	if contentDigestOf(withDigest) != baseDigest {
+	withDigest.Provenance[writer.ContentDigestProvenanceKey] = "an-older-digest"
+	if writer.ContentDigestOf(withDigest) != baseDigest {
 		t.Error("the digest a payload carries about itself must not feed the digest")
 	}
 }

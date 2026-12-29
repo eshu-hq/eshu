@@ -12,6 +12,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -77,10 +81,10 @@ func (s *chunkHolderFanOut) FindHolderScopes(_ context.Context, ownScopeID strin
 // incoming one when it names every incoming id; the sentinel covers
 // everything and is covered only by itself.
 func stampCovers(stored, incoming []string) bool {
-	if fanOutStampSentinel(incoming) {
-		return fanOutStampSentinel(stored)
+	if evidence.FanOutStampSentinelExported(incoming) {
+		return evidence.FanOutStampSentinelExported(stored)
 	}
-	if fanOutStampSentinel(stored) {
+	if evidence.FanOutStampSentinelExported(stored) {
 		return true
 	}
 	set := make(map[string]struct{}, len(stored))
@@ -105,7 +109,7 @@ func (s *chunkHolderFanOut) ReopenHolderDetailed(_ context.Context, holder strin
 	case s.pending[holder] && stampCovers(s.stored[holder], origin.CVEIDs):
 		outcome = FanOutPendingNoop
 	case s.pending[holder]:
-		s.stored[holder] = CapFanOutStampCVEIDs(unionSortedStrings(s.stored[holder], origin.CVEIDs))
+		s.stored[holder] = CapFanOutStampCVEIDs(finding.UnionSortedStrings(s.stored[holder], origin.CVEIDs))
 		outcome = FanOutStampWidened
 	default:
 		s.stored[holder] = append([]string(nil), origin.CVEIDs...)
@@ -124,10 +128,10 @@ func narrowIDs(base, n int) []string {
 	return out
 }
 
-func runFanOutDirect(t *testing.T, port SupplyChainImpactFanOut, intent reducercontract.Intent, write SupplyChainImpactWriteResult) fanOutResult {
+func runFanOutDirect(t *testing.T, port SupplyChainImpactFanOut, intent reducercontract.Intent, write SupplyChainImpactWriteResult) fanout.FanOutResult {
 	t.Helper()
 	handler := fanOutHandler(port, &changeWriter{}, nil)
-	result, err := handler.fanOutHolders(context.Background(), intent, write, fanOutCauseAdvisory, inFlightAtLoadEnd{})
+	result, err := handler.fanOutHolders(context.Background(), intent, write, fanout.FanOutCauseAdvisory, fanout.InFlightAtLoadEnd{})
 	if err != nil {
 		t.Fatalf("fanOutHolders() error = %v", err)
 	}
@@ -178,7 +182,7 @@ func TestFanOutNarrowsStampPerHolderToChunkUnion(t *testing.T) {
 		t.Fatalf("holder-read ids = %v, want each lookup id read exactly once %v", readIDs, ids)
 	}
 	subs := map[string]float64{}
-	result.mergeSubSignals(subs)
+	result.MergeSubSignals(subs)
 	if got := subs["fanout_stamp_narrowed"]; got != 2 {
 		t.Fatalf("fanout_stamp_narrowed sub-signal = %v, want 2 narrowed holders", got)
 	}
@@ -208,8 +212,8 @@ func TestSecondFanOutAddingUnrelatedIDIsPendingNoopNotStampWidened(t *testing.T)
 	if !slices.Equal(port.stored["holder-a"], first) {
 		t.Fatalf("stored stamp after second fan-out = %v, want unchanged %v", port.stored["holder-a"], first)
 	}
-	if result.stampWidened != 0 || result.pendingNoop != 1 {
-		t.Fatalf("result widened=%d noop=%d, want widened=0 noop=1", result.stampWidened, result.pendingNoop)
+	if result.StampWidened != 0 || result.PendingNoop != 1 {
+		t.Fatalf("result widened=%d noop=%d, want widened=0 noop=1", result.StampWidened, result.PendingNoop)
 	}
 }
 
@@ -258,7 +262,7 @@ func TestFanOutNarrowingCapBoundaries(t *testing.T) {
 		SupplyChainImpactWriteResult{ChangedCVEIDs: ids})
 
 	origins := originByHolder(port)
-	if want := ids[:fanOutHolderReadChunk]; !slices.Equal(origins["holder-one"], want) {
+	if want := ids[:fanout.FanOutHolderReadChunk]; !slices.Equal(origins["holder-one"], want) {
 		t.Fatalf("holder-one stamp = %v, want its chunk %v", origins["holder-one"], want)
 	}
 	if !slices.Equal(origins["holder-all"], []string{FanOutStampSentinel}) {
@@ -387,7 +391,7 @@ func TestConcurrentDisjointFanOutsMergeWithoutLoss(t *testing.T) {
 			defer wg.Done()
 			handler := fanOutHandler(port, &changeWriter{}, nil)
 			_, err := handler.fanOutHolders(context.Background(), intent,
-				SupplyChainImpactWriteResult{ChangedCVEIDs: changed}, fanOutCauseAdvisory, inFlightAtLoadEnd{})
+				SupplyChainImpactWriteResult{ChangedCVEIDs: changed}, fanout.FanOutCauseAdvisory, fanout.InFlightAtLoadEnd{})
 			if err != nil {
 				t.Errorf("fanOutHolders() error = %v", err)
 			}
@@ -395,7 +399,7 @@ func TestConcurrentDisjointFanOutsMergeWithoutLoss(t *testing.T) {
 	}
 	wg.Wait()
 
-	want := unionSortedStrings(unionSortedStrings(setA, setB), []string{"CVE-2026-9000"})
+	want := finding.UnionSortedStrings(finding.UnionSortedStrings(setA, setB), []string{"CVE-2026-9000"})
 	if !slices.Equal(port.stored["holder-a"], want) {
 		t.Fatalf("merged stamp = %v, want the union of both fan-outs %v", port.stored["holder-a"], want)
 	}

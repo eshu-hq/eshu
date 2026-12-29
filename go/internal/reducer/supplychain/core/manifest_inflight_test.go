@@ -10,9 +10,10 @@ import (
 	"reflect"
 	"testing"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // TestManifestTriggerReopensAnInFlightHolderWithNoCommittedRows is the #10105
@@ -104,8 +105,8 @@ func TestManifestTriggerInFlightReadFailureIsRetryable(t *testing.T) {
 		err     error
 		outcome string
 	}{
-		{fmt.Errorf("in-flight read: %w", ErrFanOutReadTimeout), fanOutOutcomeReadTimeout},
-		{errors.New("connection reset"), fanOutOutcomeReadError},
+		{fmt.Errorf("in-flight read: %w", ErrFanOutReadTimeout), fanout.FanOutOutcomeReadTimeout},
+		{errors.New("connection reset"), fanout.FanOutOutcomeReadError},
 	} {
 		reader := sdkmetric.NewManualReader()
 		inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
@@ -122,7 +123,7 @@ func TestManifestTriggerInFlightReadFailureIsRetryable(t *testing.T) {
 		if !errors.As(err, &retryable) || !retryable.Retryable() {
 			t.Fatalf("Handle() error = %v, want retryable", err)
 		}
-		if got := fanOutCauseCount(t, reader)[fanOutCauseManifestDependency+"/"+tc.outcome]; got != 1 {
+		if got := fanOutCauseCount(t, reader)[fanout.FanOutCauseManifestDependency+"/"+tc.outcome]; got != 1 {
 			t.Fatalf("manifest_dependency %s count = %d, want 1", tc.outcome, got)
 		}
 		if len(port.reopened) != 0 || len(port.stamps) != 0 {

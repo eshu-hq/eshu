@@ -3,7 +3,12 @@
 
 package core
 
-import "testing"
+import (
+	"testing"
+
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
+)
 
 func TestSupplyChainReachabilityStatesPreserveImpactTruth(t *testing.T) {
 	t.Parallel()
@@ -101,7 +106,7 @@ func TestSupplyChainReachabilityStatesPreserveImpactTruth(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := withSupplyChainReachability(tc.finding)
+			got := reach.WithSupplyChainReachability(tc.finding)
 			if got.Status != tc.wantImpact {
 				t.Fatalf("Status = %q, want %q", got.Status, tc.wantImpact)
 			}
@@ -121,7 +126,7 @@ func TestSupplyChainReachabilityStatesPreserveImpactTruth(t *testing.T) {
 func TestSupplyChainReachabilityPriorityUsesSignalWithoutChangingImpact(t *testing.T) {
 	t.Parallel()
 
-	notCalled := withSupplyChainImpactPriority(withSupplyChainReachability(SupplyChainImpactFinding{
+	notCalled := scfinding.WithSupplyChainImpactPriority(reach.WithSupplyChainReachability(SupplyChainImpactFinding{
 		Ecosystem:           "gomod",
 		Status:              SupplyChainImpactAffectedExact,
 		CVSSScore:           9.8,
@@ -135,7 +140,7 @@ func TestSupplyChainReachabilityPriorityUsesSignalWithoutChangingImpact(t *testi
 		t.Fatalf("PriorityReasonCodes = %#v, want reachability_not_called", notCalled.PriorityReasonCodes)
 	}
 
-	reachable := withSupplyChainImpactPriority(withSupplyChainReachability(SupplyChainImpactFinding{
+	reachable := scfinding.WithSupplyChainImpactPriority(reach.WithSupplyChainReachability(SupplyChainImpactFinding{
 		Ecosystem:           "gomod",
 		Status:              SupplyChainImpactAffectedExact,
 		CVSSScore:           9.8,
@@ -219,7 +224,7 @@ func TestSupplyChainReachabilityLongTailEcosystemPackageEvidence(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := withSupplyChainReachability(tc.finding)
+			got := reach.WithSupplyChainReachability(tc.finding)
 			if got.Status != SupplyChainImpactAffectedExact {
 				t.Fatalf("Status = %q, want affected_exact", got.Status)
 			}
@@ -248,7 +253,7 @@ func TestSupplyChainReachabilityLongTailEcosystemPackageEvidence(t *testing.T) {
 func TestSupplyChainReachabilityLongTailPartialEvidenceStaysMissingEvidence(t *testing.T) {
 	t.Parallel()
 
-	got := withSupplyChainReachability(SupplyChainImpactFinding{
+	got := reach.WithSupplyChainReachability(SupplyChainImpactFinding{
 		Ecosystem:           "nuget",
 		Status:              SupplyChainImpactAffectedExact,
 		RuntimeReachability: "package_manifest",
@@ -307,7 +312,7 @@ func TestOwnedSBOMTargetSupplyChainReachabilityReasonStable(t *testing.T) {
 
 	const wantReason = "runtime, image, or SBOM evidence places the vulnerable component on an owned target"
 	for _, evidence := range []string{"image_sbom", "image_os_package", "deployed_image", "host_sbom"} {
-		got := withSupplyChainReachability(SupplyChainImpactFinding{
+		got := reach.WithSupplyChainReachability(SupplyChainImpactFinding{
 			Ecosystem:           "npm",
 			Status:              SupplyChainImpactAffectedDerived,
 			RuntimeReachability: evidence,

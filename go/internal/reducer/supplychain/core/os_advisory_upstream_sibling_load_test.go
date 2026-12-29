@@ -12,6 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -90,7 +92,7 @@ func TestOSAdvisoryPassIndexesSiblingCVEFactWithUpstream(t *testing.T) {
 
 				var cveEnvelopes []facts.Envelope
 				affectedLoaded := 0
-				for _, envelope := range loaded.envelopes {
+				for _, envelope := range loaded.Envelopes {
 					switch envelope.FactKind {
 					case chain.VulnerabilityCVEFactKind:
 						cveEnvelopes = append(cveEnvelopes, envelope)
@@ -116,7 +118,7 @@ func TestOSAdvisoryPassIndexesSiblingCVEFactWithUpstream(t *testing.T) {
 					t.Fatalf("loaded cve payload upstream = %v, want %v", got, want)
 				}
 
-				index, _, err := buildSupplyChainImpactIndexWithQuarantine(loaded.envelopes)
+				index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(loaded.Envelopes)
 				if err != nil {
 					t.Fatalf("buildSupplyChainImpactIndexWithQuarantine() error = %v, want nil", err)
 				}
@@ -131,20 +133,20 @@ func TestOSAdvisoryPassIndexesSiblingCVEFactWithUpstream(t *testing.T) {
 				}
 				slices.Sort(wantKeys)
 				var gotKeys []string
-				for _, cve := range index.cves {
+				for _, cve := range index.Cves {
 					gotKeys = append(gotKeys, cve.CVEID)
 				}
 				if !slices.Equal(gotKeys, wantKeys) {
 					t.Fatalf("index.cves keys = %v, want the sibling indexed once per upstream CVE %v", gotKeys, wantKeys)
 				}
 				// The record's own id no longer holds a second, orphaned copy.
-				if got := len(index.affectedPackages[tc.recordID]); got != 0 {
+				if got := len(index.AffectedPackages[tc.recordID]); got != 0 {
 					t.Fatalf("index.affectedPackages[%q] = %d entries, want none once filed under the CVE keys", tc.recordID, got)
 				}
 				for _, cveID := range wantKeys {
-					if len(index.affectedPackages[cveID]) != affectedLoaded {
+					if len(index.AffectedPackages[cveID]) != affectedLoaded {
 						t.Fatalf("index.affectedPackages[%q] = %d, want all %d loaded affected packages under the CVE key",
-							cveID, len(index.affectedPackages[cveID]), affectedLoaded)
+							cveID, len(index.AffectedPackages[cveID]), affectedLoaded)
 					}
 				}
 			})

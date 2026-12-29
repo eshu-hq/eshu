@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -29,10 +31,10 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactPostActiveEvidence(
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
 	assetOwned bool,
-	budget *supplyChainImpactEvidenceBudget,
-	truncation *supplyChainImpactTruncation,
-	scoped *scopedSupplyChainImpactScope,
-	timing *supplyChainImpactTiming,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
+	truncation *evidence.SupplyChainImpactTruncation,
+	scoped *evidence.ScopedSupplyChainImpactScope,
+	timing *evidence.SupplyChainImpactTiming,
 ) ([]facts.Envelope, supplyChainImpactExpansionCounts, error) {
 	var expansion supplyChainImpactExpansionCounts
 	if assetOwned {
@@ -58,20 +60,20 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactPostActiveEvidence(
 		return envelopes, expansion, nil
 	}
 	if h.authorizedStaticOnly {
-		if budget.exhausted() {
+		if budget.Exhausted() {
 			return envelopes, expansion, nil
 		}
 		phaseStarted := time.Now()
 		ssmEnvelopes, ssmSkipped, ssmTruncated, err := h.loadSupplyChainImpactSSMHostFactsWithStats(ctx, envelopes, budget)
-		timing.loadSSMHostDuration = time.Since(phaseStarted)
+		timing.LoadSSMHostDuration = time.Since(phaseStarted)
 		if err != nil {
 			return nil, expansion, fmt.Errorf("load supply chain impact SSM host facts: %w", err)
 		}
 		before := len(envelopes)
-		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, ssmEnvelopes...)
+		envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, ssmEnvelopes...)
 		expansion.ssmHost = len(envelopes) - before
 		expansion.ssmHostSkipped = ssmSkipped
-		truncation.budget = truncation.budget || ssmTruncated || budget.exhausted()
+		truncation.Budget = truncation.Budget || ssmTruncated || budget.Exhausted()
 		return envelopes, expansion, nil
 	}
 	var err error
@@ -92,27 +94,27 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactAssetOwnedEvidence(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
-	budget *supplyChainImpactEvidenceBudget,
-	truncation *supplyChainImpactTruncation,
-	scoped *scopedSupplyChainImpactScope,
-	timing *supplyChainImpactTiming,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
+	truncation *evidence.SupplyChainImpactTruncation,
+	scoped *evidence.ScopedSupplyChainImpactScope,
+	timing *evidence.SupplyChainImpactTiming,
 ) ([]facts.Envelope, int, int, error) {
 	var err error
 	envelopes, err = h.finalizeAssetOwnedPostLoadEvidence(ctx, intent, envelopes, budget, truncation, scoped)
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	if h.authorizedStaticOnly || budget.exhausted() {
+	if h.authorizedStaticOnly || budget.Exhausted() {
 		return envelopes, 0, 0, nil
 	}
 	phaseStarted := time.Now()
 	loaded, skipped, ssmTruncated, err := h.loadSupplyChainImpactSSMHostFactsWithStats(ctx, envelopes, budget)
-	timing.loadSSMHostDuration = time.Since(phaseStarted)
+	timing.LoadSSMHostDuration = time.Since(phaseStarted)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("load supply chain impact SSM host facts: %w", err)
 	}
 	before := len(envelopes)
-	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, loaded...)
-	truncation.budget = truncation.budget || ssmTruncated
+	envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, loaded...)
+	truncation.Budget = truncation.Budget || ssmTruncated
 	return envelopes, len(envelopes) - before, skipped, nil
 }

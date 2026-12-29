@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -131,7 +133,7 @@ func (l *goStageImpactLoader) ListActiveGoReachabilityEvidence(_ context.Context
 	for _, envelope := range l.goScan {
 		pairs = append(pairs, GoEvidenceGeneration{ScopeID: envelope.ScopeID, GenerationID: envelope.GenerationID})
 	}
-	return GoReachabilityEvidence{Facts: append([]facts.Envelope(nil), l.goScan...), Generations: sortedGoEvidencePairs(pairs)}, nil
+	return GoReachabilityEvidence{Facts: append([]facts.Envelope(nil), l.goScan...), Generations: scwriter.SortedGoEvidencePairs(pairs)}, nil
 }
 
 // runLive9401Pass runs the handler over the orders scope with the given

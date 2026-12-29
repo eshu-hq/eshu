@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+
 	chain "github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 )
 
@@ -72,7 +74,7 @@ func TestAmazonSpellingReadsTheRPMMatcher(t *testing.T) {
 					t.Fatalf("order %s: findings = %d, want 1: %#v", repDirectOrderLabel(order), len(findings), findings)
 				}
 				got := findings[0]
-				if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != supplyChainVersionReasonOSReleaseUnverified {
+				if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != scversion.SupplyChainVersionReasonOSReleaseUnverified {
 					t.Fatalf("order %s: verdict = %s/%s, want possibly_affected/os_release_unverified", repDirectOrderLabel(order), got.Status, got.MatchReason)
 				}
 				if first == nil {
@@ -107,10 +109,10 @@ func TestUnsupportedEcosystemNamesItsVendor(t *testing.T) {
 		t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
 	}
 	got := findings[0]
-	if got.MatchReason != supplyChainVersionReasonUnsupportedEcosystem {
+	if got.MatchReason != scversion.SupplyChainVersionReasonUnsupportedEcosystem {
 		t.Fatalf("reason = %q, want unsupported_ecosystem", got.MatchReason)
 	}
-	if !slices.Contains(got.MissingEvidence, supplyChainMissingUnsupportedMatcherForVendor("ubuntu")) {
+	if !slices.Contains(got.MissingEvidence, scversion.SupplyChainMissingUnsupportedMatcherForVendor("ubuntu")) {
 		t.Fatalf("missing evidence %v, want the ubuntu vendor token", got.MissingEvidence)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // This file pins the L1 writer-core contract for re-keying on advisory group
@@ -47,10 +48,10 @@ func rekeyWrite(generation string, findings ...SupplyChainImpactFinding) SupplyC
 // stable key, and digest match what that pass committed.
 func rekeyPriorRow(prior SupplyChainImpactWrite, finding SupplyChainImpactFinding) fakeStoredFinding {
 	return fakeStoredFinding{
-		factID:       supplyChainImpactFactID(prior, finding),
+		factID:       scwriter.SupplyChainImpactFactID(prior, finding),
 		generationID: prior.GenerationID,
-		stableKey:    supplyChainImpactStableFactKey(prior, finding),
-		digest:       supplyChainImpactContentDigest(prior, finding),
+		stableKey:    scwriter.SupplyChainImpactStableFactKey(prior, finding),
+		digest:       scwriter.SupplyChainImpactContentDigest(prior, finding),
 		cveID:        finding.CVEID,
 		fencingToken: 5,
 		members:      append([]string(nil), finding.AdvisoryGroupMembers...),
@@ -114,7 +115,7 @@ func rekeyPayloadMembers(t *testing.T, payload map[string]any) []string {
 func rekeyRetractKeepSet(t *testing.T, beginner fakeImpactBeginner) []string {
 	t.Helper()
 	for _, call := range beginner.state.all {
-		if call.Query != retractSupersededSupplyChainImpactFindingsQuery {
+		if call.Query != scwriter.RetractSupersededSupplyChainImpactFindingsQuery {
 			continue
 		}
 		keep, ok := call.Args[2].([]string)
@@ -188,7 +189,7 @@ func TestWriterRekeyTwoGroupMergeDeadIDHasZeroRows(t *testing.T) {
 		rekeyPriorRow(prior, prior.Findings[0]),
 		rekeyPriorRow(prior, prior.Findings[1]),
 	}
-	deadFactID := supplyChainImpactFactID(prior, prior.Findings[1])
+	deadFactID := scwriter.SupplyChainImpactFactID(prior, prior.Findings[1])
 
 	result, err := writer.WriteSupplyChainImpactFindings(context.Background(), current)
 	if err != nil {
@@ -326,7 +327,7 @@ func TestWriterRekeyMemberOnlyRefresh(t *testing.T) {
 	writer, beginner := changedTestWriter()
 	beginner.state.stored = []fakeStoredFinding{rekeyPriorRow(prior, prior.Findings[0])}
 
-	if supplyChainImpactStableFactKey(current, refreshed) != supplyChainImpactStableFactKey(prior, prior.Findings[0]) {
+	if scwriter.SupplyChainImpactStableFactKey(current, refreshed) != scwriter.SupplyChainImpactStableFactKey(prior, prior.Findings[0]) {
 		t.Fatalf("stable key moved on a member-only refresh: the finding must keep its key")
 	}
 	result, err := writer.WriteSupplyChainImpactFindings(context.Background(), current)
@@ -371,24 +372,24 @@ func TestWriterRekeyMemberOnlyRefresh(t *testing.T) {
 func TestTouchedGroupIDsRekeyContract(t *testing.T) {
 	t.Parallel()
 
-	row := func(factID, stableKey, digest, cveID string, members ...string) changedRow {
-		return changedRow{factID: factID, stableKey: stableKey, digest: digest, cveID: cveID, members: members}
+	row := func(factID, stableKey, digest, cveID string, members ...string) scwriter.ChangedRow {
+		return scwriter.ChangedRow{FactID: factID, StableKey: stableKey, Digest: digest, CveID: cveID, Members: members}
 	}
-	stored := func(factID, generation, stableKey, digest, cveID string, members ...string) storedFinding {
-		return storedFinding{factID: factID, generationID: generation, stableKey: stableKey, digest: digest, cveID: cveID, fencingToken: 5, members: members}
+	stored := func(factID, generation, stableKey, digest, cveID string, members ...string) scwriter.StoredFinding {
+		return scwriter.StoredFinding{FactID: factID, GenerationID: generation, StableKey: stableKey, Digest: digest, CveID: cveID, FencingToken: 5, Members: members}
 	}
 	tests := []struct {
 		name    string
-		rows    []changedRow
-		stored  []storedFinding
+		rows    []scwriter.ChangedRow
+		stored  []scwriter.StoredFinding
 		gen     string
 		retract bool
 		want    []string
 	}{
 		{
 			name: "merge emits both priors plus survivor",
-			rows: []changedRow{row("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0602")},
-			stored: []storedFinding{
+			rows: []scwriter.ChangedRow{row("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0602")},
+			stored: []scwriter.StoredFinding{
 				stored("old-a", "gen-old", "k-a", "d-old", "CVE-2026-0601", "CVE-2026-0601"),
 				stored("old-b", "gen-old", "k-b", "d-old", "CVE-2026-0602", "CVE-2026-0602"),
 			},
@@ -397,11 +398,11 @@ func TestTouchedGroupIDsRekeyContract(t *testing.T) {
 		},
 		{
 			name: "split emits old group plus every fragment",
-			rows: []changedRow{
+			rows: []scwriter.ChangedRow{
 				row("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601"),
 				row("new-b", "k-b", "d-new", "CVE-2026-0602", "CVE-2026-0602"),
 			},
-			stored: []storedFinding{
+			stored: []scwriter.StoredFinding{
 				stored("old-a", "gen-old", "k-a", "d-old", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0602"),
 			},
 			gen: "gen-new", retract: true,
@@ -409,8 +410,8 @@ func TestTouchedGroupIDsRekeyContract(t *testing.T) {
 		},
 		{
 			name: "member-only refresh emits the unchanged id",
-			rows: []changedRow{row("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0603")},
-			stored: []storedFinding{
+			rows: []scwriter.ChangedRow{row("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0603")},
+			stored: []scwriter.StoredFinding{
 				stored("old-a", "gen-old", "k-a", "d-old", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0602"),
 			},
 			gen: "gen-new", retract: true,
@@ -419,7 +420,7 @@ func TestTouchedGroupIDsRekeyContract(t *testing.T) {
 		{
 			name: "retire-only emits the old id",
 			rows: nil,
-			stored: []storedFinding{
+			stored: []scwriter.StoredFinding{
 				stored("gone", "gen", "k-gone", "d-old", "CVE-2026-0604", "CVE-2026-0604"),
 			},
 			gen: "gen", retract: true,
@@ -427,8 +428,8 @@ func TestTouchedGroupIDsRekeyContract(t *testing.T) {
 		},
 		{
 			name: "no change emits empty",
-			rows: []changedRow{row("same-a", "k-a", "d-same", "CVE-2026-0601", "CVE-2026-0601")},
-			stored: []storedFinding{
+			rows: []scwriter.ChangedRow{row("same-a", "k-a", "d-same", "CVE-2026-0601", "CVE-2026-0601")},
+			stored: []scwriter.StoredFinding{
 				stored("same-a", "gen", "k-a", "d-same", "CVE-2026-0601", "CVE-2026-0601"),
 			},
 			gen: "gen", retract: true,
@@ -436,8 +437,8 @@ func TestTouchedGroupIDsRekeyContract(t *testing.T) {
 		},
 		{
 			name: "output is sorted and de-duplicated",
-			rows: []changedRow{row("new-b", "k-b", "d-new", "CVE-2026-0602", "CVE-2026-0602", "CVE-2026-0601", "CVE-2026-0602")},
-			stored: []storedFinding{
+			rows: []scwriter.ChangedRow{row("new-b", "k-b", "d-new", "CVE-2026-0602", "CVE-2026-0602", "CVE-2026-0601", "CVE-2026-0602")},
+			stored: []scwriter.StoredFinding{
 				stored("old-b", "gen-old", "k-b", "d-old", "CVE-2026-0602", "CVE-2026-0602"),
 			},
 			gen: "gen-new", retract: true,
@@ -445,8 +446,8 @@ func TestTouchedGroupIDsRekeyContract(t *testing.T) {
 		},
 		{
 			name: "retracted dead row names its group although the committer wrote nothing new",
-			rows: []changedRow{row("same-a", "k-a", "d-same", "CVE-2026-0601", "CVE-2026-0601")},
-			stored: []storedFinding{
+			rows: []scwriter.ChangedRow{row("same-a", "k-a", "d-same", "CVE-2026-0601", "CVE-2026-0601")},
+			stored: []scwriter.StoredFinding{
 				stored("same-a", "gen", "k-a", "d-same", "CVE-2026-0601", "CVE-2026-0601"),
 				stored("dead-b", "gen", "k-b", "d-old", "CVE-2026-0602", "CVE-2026-0602"),
 			},
@@ -455,8 +456,8 @@ func TestTouchedGroupIDsRekeyContract(t *testing.T) {
 		},
 		{
 			name: "dead id derived from new rows' members although no stored row names it",
-			rows: []changedRow{row("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0602")},
-			stored: []storedFinding{
+			rows: []scwriter.ChangedRow{row("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0602")},
+			stored: []scwriter.StoredFinding{
 				stored("old-a", "gen-old", "k-a", "d-old", "CVE-2026-0601", "CVE-2026-0601"),
 			},
 			gen: "gen-new", retract: true,
@@ -464,8 +465,8 @@ func TestTouchedGroupIDsRekeyContract(t *testing.T) {
 		},
 		{
 			name: "partial evidence stays upsert-only",
-			rows: []changedRow{row("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601")},
-			stored: []storedFinding{
+			rows: []scwriter.ChangedRow{row("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601")},
+			stored: []scwriter.StoredFinding{
 				stored("dead-b", "gen", "k-b", "d-old", "CVE-2026-0602", "CVE-2026-0602"),
 			},
 			gen: "gen", retract: false,
@@ -475,7 +476,7 @@ func TestTouchedGroupIDsRekeyContract(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := touchedGroupIDs(tc.rows, tc.stored, tc.gen, 7, tc.retract, nil); !reflect.DeepEqual(got, tc.want) {
+			if got := scwriter.TouchedGroupIDs(tc.rows, tc.stored, tc.gen, 7, tc.retract, nil); !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("touchedGroupIDs() = %v, want %v", got, tc.want)
 			}
 		})
@@ -492,46 +493,46 @@ func TestChangedCVEIDsUnionsAdvisoryGroupMembers(t *testing.T) {
 
 	t.Run("new row members beyond its key", func(t *testing.T) {
 		t.Parallel()
-		rows := []changedRow{{
-			factID: "new-a", stableKey: "k-a", digest: "d-new",
-			cveID:   "CVE-2026-0702",
-			members: []string{"CVE-2026-0702", "CVE-2026-0705"},
+		rows := []scwriter.ChangedRow{{
+			FactID: "new-a", StableKey: "k-a", Digest: "d-new",
+			CveID:   "CVE-2026-0702",
+			Members: []string{"CVE-2026-0702", "CVE-2026-0705"},
 		}}
 		want := []string{"CVE-2026-0702", "CVE-2026-0705"}
-		if got := changedCVEIDs(rows, nil, "gen-new", 7, true, nil); !reflect.DeepEqual(got, want) {
+		if got := scwriter.ChangedCVEIDs(rows, nil, "gen-new", 7, true, nil); !reflect.DeepEqual(got, want) {
 			t.Fatalf("changedCVEIDs() = %v, want %v (non-minimum member named)", got, want)
 		}
 	})
 
 	t.Run("refreshed members on same key", func(t *testing.T) {
 		t.Parallel()
-		rows := []changedRow{{
-			factID: "new-a", stableKey: "k-a", digest: "d-new", cveID: "CVE-2026-0601",
-			members: []string{"CVE-2026-0601", "CVE-2026-0603"},
+		rows := []scwriter.ChangedRow{{
+			FactID: "new-a", StableKey: "k-a", Digest: "d-new", CveID: "CVE-2026-0601",
+			Members: []string{"CVE-2026-0601", "CVE-2026-0603"},
 		}}
-		stored := []storedFinding{{
-			factID: "old-a", generationID: "gen-old", stableKey: "k-a", digest: "d-old",
-			cveID: "CVE-2026-0601", fencingToken: 5,
-			members: []string{"CVE-2026-0601", "CVE-2026-0602"},
+		stored := []scwriter.StoredFinding{{
+			FactID: "old-a", GenerationID: "gen-old", StableKey: "k-a", Digest: "d-old",
+			CveID: "CVE-2026-0601", FencingToken: 5,
+			Members: []string{"CVE-2026-0601", "CVE-2026-0602"},
 		}}
 		want := []string{"CVE-2026-0601", "CVE-2026-0602", "CVE-2026-0603"}
-		if got := changedCVEIDs(rows, stored, "gen-new", 7, true, nil); !reflect.DeepEqual(got, want) {
+		if got := scwriter.ChangedCVEIDs(rows, stored, "gen-new", 7, true, nil); !reflect.DeepEqual(got, want) {
 			t.Fatalf("changedCVEIDs() = %v, want %v (old plus new members on refresh)", got, want)
 		}
 	})
 
 	t.Run("retracted stored members and fallback singleton", func(t *testing.T) {
 		t.Parallel()
-		rows := []changedRow{{
-			factID: "new-b", stableKey: "k-b", digest: "d-new", cveID: "CVE-2026-0709",
+		rows := []scwriter.ChangedRow{{
+			FactID: "new-b", StableKey: "k-b", Digest: "d-new", CveID: "CVE-2026-0709",
 		}}
-		stored := []storedFinding{{
-			factID: "old-a", generationID: "gen-old", stableKey: "k-a", digest: "d-old",
-			cveID: "CVE-2026-0701", fencingToken: 5,
-			members: []string{"CVE-2026-0701", "CVE-2026-0702"},
+		stored := []scwriter.StoredFinding{{
+			FactID: "old-a", GenerationID: "gen-old", StableKey: "k-a", Digest: "d-old",
+			CveID: "CVE-2026-0701", FencingToken: 5,
+			Members: []string{"CVE-2026-0701", "CVE-2026-0702"},
 		}}
 		want := []string{"CVE-2026-0701", "CVE-2026-0702", "CVE-2026-0709"}
-		if got := changedCVEIDs(rows, stored, "gen-new", 7, true, nil); !reflect.DeepEqual(got, want) {
+		if got := scwriter.ChangedCVEIDs(rows, stored, "gen-new", 7, true, nil); !reflect.DeepEqual(got, want) {
 			t.Fatalf("changedCVEIDs() = %v, want %v (stored members plus fallback singleton)", got, want)
 		}
 	})
@@ -543,15 +544,15 @@ func TestChangedCVEIDsUnionsAdvisoryGroupMembers(t *testing.T) {
 func TestExpandSuppressionCVEIDsThroughMembers(t *testing.T) {
 	t.Parallel()
 
-	rows := []changedRow{{
-		factID: "new-a", stableKey: "k-a", digest: "d-new",
-		cveID:   "CVE-2026-0801",
-		members: []string{"CVE-2026-0801", "CVE-2026-0802"},
+	rows := []scwriter.ChangedRow{{
+		FactID: "new-a", StableKey: "k-a", Digest: "d-new",
+		CveID:   "CVE-2026-0801",
+		Members: []string{"CVE-2026-0801", "CVE-2026-0802"},
 	}}
-	stored := []storedFinding{{
-		factID: "old-c", generationID: "gen-old", stableKey: "k-c", digest: "d-old",
-		cveID: "CVE-2026-0803", fencingToken: 5,
-		members: []string{"CVE-2026-0803", "CVE-2026-0804"},
+	stored := []scwriter.StoredFinding{{
+		FactID: "old-c", GenerationID: "gen-old", StableKey: "k-c", Digest: "d-old",
+		CveID: "CVE-2026-0803", FencingToken: 5,
+		Members: []string{"CVE-2026-0803", "CVE-2026-0804"},
 	}}
 	tests := []struct {
 		name string
@@ -567,7 +568,7 @@ func TestExpandSuppressionCVEIDsThroughMembers(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := expandSuppressionCVEIDsThroughMembers(tc.ids, rows, stored); !reflect.DeepEqual(got, tc.want) {
+			if got := scwriter.ExpandSuppressionCVEIDsThroughMembers(tc.ids, rows, stored); !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("expandSuppressionCVEIDsThroughMembers(%v) = %v, want %v", tc.ids, got, tc.want)
 			}
 		})
@@ -597,7 +598,7 @@ func TestParseAdvisoryGroupMembers(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := parseAdvisoryGroupMembers(tc.raw)
+			got, err := scwriter.ParseAdvisoryGroupMembers(tc.raw)
 			if tc.wantErr != (err != nil) {
 				t.Fatalf("parseAdvisoryGroupMembers(%q) error = %v, wantErr %v", tc.raw, err, tc.wantErr)
 			}

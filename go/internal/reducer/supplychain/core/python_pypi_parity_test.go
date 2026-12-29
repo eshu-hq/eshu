@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 func TestBuildSupplyChainImpactFindingsProvesPyPILockfileExactVersions(t *testing.T) {
@@ -102,11 +103,11 @@ func TestBuildSupplyChainImpactFindingsKeepsPyPIManifestRangesPossible(t *testin
 	if got.ObservedVersion != "" {
 		t.Fatalf("ObservedVersion = %q, want blank for manifest-only range", got.ObservedVersion)
 	}
-	if got.MatchReason != supplyChainVersionReasonRangeOnlyManifest {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonRangeOnlyManifest)
+	if got.MatchReason != version.SupplyChainVersionReasonRangeOnlyManifest {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, version.SupplyChainVersionReasonRangeOnlyManifest)
 	}
 	if got.DetectionProfile != DetectionProfileComprehensive {
 		t.Fatalf("DetectionProfile = %q, want comprehensive for range-only manifest", got.DetectionProfile)
 	}
-	assertContainsString(t, got.MissingEvidence, supplyChainMissingInstalledVersion)
+	assertContainsString(t, got.MissingEvidence, version.SupplyChainMissingInstalledVersion)
 }

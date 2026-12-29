@@ -11,6 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // retractionPackageFact builds one affected_package fact for the shared test
@@ -65,7 +68,7 @@ func TestQuarantinedLiveCVEFactDoesNotLetARejectionRetract(t *testing.T) {
 		retractionPackageFact("ghsa-pkg", "CVE-2026-4111", "osv", "GHSA-live-cccc-dddd", "1.0.1"),
 		retractionConsumption(),
 	}
-	findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes)
+	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes)
 	if err != nil {
 		t.Fatalf("build error = %v", err)
 	}
@@ -114,7 +117,7 @@ func TestQuarantinedRejectedFactAndLiveSourceStaysActive(t *testing.T) {
 func TestEveryCVEFactQuarantinedEmitsNoFindingAndDoesNotPanic(t *testing.T) {
 	t.Parallel()
 
-	findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
+	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
 		quarantinedCVEFact("nvd-cve", "CVE-2026-4131", "nvd", "CVE-2026-4131"),
 		quarantinedCVEFact("ghsa-cve", "CVE-2026-4131", "osv", "GHSA-gone-aaaa-bbbb"),
 		retractionPackageFact("ghsa-pkg", "CVE-2026-4131", "osv", "GHSA-gone-aaaa-bbbb", "1.0.1"),
@@ -189,15 +192,15 @@ func TestRejectedStatusDoesNotMoveFindingIdentityInAMultiSourceGroup(t *testing.
 	if rejected.AdvisoryID != analyzed.AdvisoryID {
 		t.Fatalf("advisory_id moved from %q to %q when NVD was rejected", analyzed.AdvisoryID, rejected.AdvisoryID)
 	}
-	if supplyChainImpactFindingID(rejected) != supplyChainImpactFindingID(analyzed) {
+	if writer.SupplyChainImpactFindingID(rejected) != writer.SupplyChainImpactFindingID(analyzed) {
 		t.Fatalf("finding_id moved when NVD was rejected")
 	}
-	suppression := []vulnerabilitySuppression{{
+	suppression := []suppress.VulnerabilitySuppression{{
 		SuppressionID: "op-1",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationAcceptedRisk,
 		AuthoredAt:    time.Unix(10, 0).UTC(),
-		Scope: vulnerabilitySuppressionScope{
+		Scope: suppress.VulnerabilitySuppressionScope{
 			AdvisoryID: analyzed.AdvisoryID,
 			PackageID:  retractionPackageID,
 		},
@@ -287,7 +290,7 @@ func TestPartlyRetractedGroupKeepsTheRejectionAsSerializedProvenance(t *testing.
 		retractionPackageFact("ghsa-pkg", "CVE-2026-4191", "osv", "GHSA-live-iiii-jjjj", "1.0.1"),
 		retractionConsumption(),
 	)
-	payload := supplyChainImpactTypedPayload(SupplyChainImpactWrite{IntentID: "i", ScopeID: "s", GenerationID: "g"}, finding)
+	payload := writer.SupplyChainImpactTypedPayload(SupplyChainImpactWrite{IntentID: "i", ScopeID: "s", GenerationID: "g"}, finding)
 	rows, _ := payload.Provenance["advisory_sources"].([]map[string]any)
 	var nvd map[string]any
 	for _, row := range rows {
@@ -332,7 +335,7 @@ func TestRetractionSourcesBlockIsSerializedAndOrdered(t *testing.T) {
 			t.Fatalf("%s: sources = %#v, want ordered ghsa then nvd", name, sources)
 		}
 		reasons = append(reasons, finding.AdvisoryRetraction.Reason)
-		payload := supplyChainImpactTypedPayload(SupplyChainImpactWrite{IntentID: "i", ScopeID: "s", GenerationID: "g"}, finding)
+		payload := writer.SupplyChainImpactTypedPayload(SupplyChainImpactWrite{IntentID: "i", ScopeID: "s", GenerationID: "g"}, finding)
 		block, _ := payload.Provenance["advisory_retraction"].(map[string]any)
 		rows, _ := block["sources"].([]map[string]any)
 		if len(rows) != 2 || rows[0]["source"] != "ghsa" || rows[1]["source"] != "nvd" {
@@ -433,7 +436,7 @@ func TestProductPathIdentityIgnoresARejectedStatus(t *testing.T) {
 	if rejected.AdvisoryID != live.AdvisoryID {
 		t.Fatalf("advisory_id moved from %q to %q when one record was rejected", live.AdvisoryID, rejected.AdvisoryID)
 	}
-	if supplyChainImpactFindingID(rejected) != supplyChainImpactFindingID(live) {
+	if writer.SupplyChainImpactFindingID(rejected) != writer.SupplyChainImpactFindingID(live) {
 		t.Fatalf("finding_id moved when one record was rejected")
 	}
 }

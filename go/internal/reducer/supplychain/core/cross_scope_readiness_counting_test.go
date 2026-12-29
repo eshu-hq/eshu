@@ -3,17 +3,6 @@
 
 package core
 
-// The COUNTING half of the #5709 floor on supply_chain_impact: which
-// cross-scope envelopes count as "the producer answered", which filter
-// dimensions can reach a producer row at all, and which load stages the count
-// has to be taken after. The defer/no-defer behaviour these rules drive lives in
-// cross_scope_readiness_test.go, which also carries the
-// shared fixtures both files use.
-//
-// This is where this consumer diverges from CICDRunCorrelationHandler, whose
-// cross-scope load asks a producer-only reader and can therefore count plain
-// envelopes.
-
 import (
 	"context"
 	"errors"
@@ -24,6 +13,19 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
+	// The COUNTING half of the #5709 floor on supply_chain_impact: which
+	// cross-scope envelopes count as "the producer answered", which filter
+	// dimensions can reach a producer row at all, and which load stages the count
+	// has to be taken after. The defer/no-defer behaviour these rules drive lives in
+	// cross_scope_readiness_test.go, which also carries the
+	// shared fixtures both files use.
+	//
+	// This is where this consumer diverges from CICDRunCorrelationHandler, whose
+	// cross-scope load asks a producer-only reader and can therefore count plain
+	// envelopes.
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 )
@@ -402,7 +404,7 @@ func TestSupplyChainImpactProducerFactKindsCoverEveryDeclaredProducer(t *testing
 		t.Fatalf("crossscope.DependenciesForRegistration(%s) returned %d entries, want 1", reducercontract.DomainSupplyChainImpact, len(dependencies))
 	}
 	for _, producer := range dependencies[0].ProducerDomains {
-		kind, ok := supplyChainImpactProducerFactKindByDomain[producer]
+		kind, ok := evidence.SupplyChainImpactProducerFactKindByDomain[producer]
 		if !ok {
 			t.Fatalf(
 				"producer domain %s has no fact kind in supplyChainImpactProducerFactKindByDomain: its output would never disarm the floor",

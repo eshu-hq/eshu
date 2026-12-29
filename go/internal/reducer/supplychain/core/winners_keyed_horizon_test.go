@@ -35,7 +35,7 @@ func TestWinnersMaintainerBoundedTickAdvancesTheWatermarkGauge(t *testing.T) {
 		Now:         func() time.Time { return time.Now().Add(time.Hour) },
 		Instruments: inst,
 	}
-	if _, err := m.runKeyedTick(context.Background()); err != nil {
+	if _, err := m.RunKeyedTick(context.Background()); err != nil {
 		t.Fatalf("runKeyedTick() error = %v", err)
 	}
 	if _, _, ages := winnersMetrics(t, reader); len(ages) != 1 || ages[0] < 31 || ages[0] > 120 {
@@ -142,7 +142,7 @@ func TestWinnersMaintainerRunKeyedTickReportsDbCommittedStamp(t *testing.T) {
 		Now:         func() time.Time { return time.Now().Add(time.Hour) },
 		Instruments: inst,
 	}
-	if _, err := m.runKeyedTick(context.Background()); err != nil {
+	if _, err := m.RunKeyedTick(context.Background()); err != nil {
 		t.Fatalf("runKeyedTick() error = %v", err)
 	}
 	if _, _, ages := winnersMetrics(t, reader); len(ages) != 1 || ages[0] < 31 || ages[0] > 120 {

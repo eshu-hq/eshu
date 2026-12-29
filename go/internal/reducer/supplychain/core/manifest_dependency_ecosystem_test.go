@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -184,7 +186,7 @@ func TestLoadScopedPackageManifestDependencyFactsPreservesPerEcosystemSeeds(t *t
 			PackageName: "github.com/gin-gonic/gin", Ecosystem: "go",
 		},
 	}
-	scoped, ok := seedScopedSupplyChainImpactScope(filterEnvelopes, seeds, stamp)
+	scoped, ok := evidence.SeedScopedSupplyChainImpactScope(filterEnvelopes, seeds, stamp)
 	if !ok {
 		t.Fatal("seedScopedSupplyChainImpactScope() = false, want true")
 	}
@@ -236,7 +238,7 @@ func TestLoadScopedPackageManifestDependencyFactsPreservesPerEcosystemSeeds(t *t
 				"npm://registry.npmjs.org/undici", "npm", "undici", "6.23.0", "6.23.1",
 			),
 		}
-		advisoryScoped, ok := seedScopedSupplyChainImpactScope(
+		advisoryScoped, ok := evidence.SeedScopedSupplyChainImpactScope(
 			advisoryEnvelopes, nil, []string{"CVE-2022-25647", "CVE-2026-2004"},
 		)
 		if !ok {
@@ -275,7 +277,7 @@ func TestLoadScopedPackageManifestDependencyFactsFoldsEmptyEcosystemSeedFallback
 		{CVEID: "CVE-2026-2003", PackageID: "pypi://pypi.org/requests", PackageName: "requests", Ecosystem: "pypi"},
 		{CVEID: "CVE-2026-2003", PackageID: "generic://unknown/legacy-pkg", PackageName: "legacy-pkg", Ecosystem: ""},
 	}
-	scoped, ok := seedScopedSupplyChainImpactScope(nil, seeds, []string{"CVE-2026-2003"})
+	scoped, ok := evidence.SeedScopedSupplyChainImpactScope(nil, seeds, []string{"CVE-2026-2003"})
 	if !ok {
 		t.Fatal("seedScopedSupplyChainImpactScope() = false, want true")
 	}
@@ -313,7 +315,7 @@ func TestLoadManifestDependencyFactsRefusalShortCircuits(t *testing.T) {
 	t.Parallel()
 
 	envelopes := multiEcosystemAffectedEnvelopes()
-	scoped, ok := seedScopedSupplyChainImpactScope(envelopes, nil, []string{
+	scoped, ok := evidence.SeedScopedSupplyChainImpactScope(envelopes, nil, []string{
 		"CVE-2022-25647", "CVE-2026-1001", "CVE-2026-1002", "CVE-2026-1003", "CVE-2026-1004",
 	})
 	if !ok {
@@ -322,7 +324,7 @@ func TestLoadManifestDependencyFactsRefusalShortCircuits(t *testing.T) {
 
 	cases := []struct {
 		name              string
-		scoped            *scopedSupplyChainImpactScope
+		scoped            *evidence.ScopedSupplyChainImpactScope
 		refuseOnEcosystem string
 		wantCalls         int
 	}{
@@ -359,7 +361,7 @@ func TestLoadManifestDependencyFactsErrorShortCircuitsAndClassifies(t *testing.T
 	t.Parallel()
 
 	envelopes := multiEcosystemAffectedEnvelopes()
-	scoped, ok := seedScopedSupplyChainImpactScope(envelopes, nil, []string{
+	scoped, ok := evidence.SeedScopedSupplyChainImpactScope(envelopes, nil, []string{
 		"CVE-2022-25647", "CVE-2026-1001", "CVE-2026-1002", "CVE-2026-1003", "CVE-2026-1004",
 	})
 	if !ok {
@@ -369,7 +371,7 @@ func TestLoadManifestDependencyFactsErrorShortCircuitsAndClassifies(t *testing.T
 	plainErr := errors.New("boom")
 	cases := []struct {
 		name           string
-		scoped         *scopedSupplyChainImpactScope
+		scoped         *evidence.ScopedSupplyChainImpactScope
 		errOnEcosystem string
 		errToReturn    error
 		wantCalls      int
@@ -423,7 +425,7 @@ func TestLoadManifestDependencyFactsSingleEcosystemSingleCall(t *testing.T) {
 			"npm://registry.npmjs.org/lodash", "nodejs", "lodash", "4.17.20", "4.17.21",
 		),
 	}
-	scoped, ok := seedScopedSupplyChainImpactScope(envelopes, []ScopedFindingPackage{{
+	scoped, ok := evidence.SeedScopedSupplyChainImpactScope(envelopes, []ScopedFindingPackage{{
 		CVEID: "CVE-2026-3001", PackageID: "npm://registry.npmjs.org/express",
 		PackageName: "express", Ecosystem: "npm",
 	}}, []string{"CVE-2026-3001"})
@@ -433,7 +435,7 @@ func TestLoadManifestDependencyFactsSingleEcosystemSingleCall(t *testing.T) {
 
 	for _, tc := range []struct {
 		name      string
-		scoped    *scopedSupplyChainImpactScope
+		scoped    *evidence.ScopedSupplyChainImpactScope
 		wantNames []string
 	}{
 		{name: "active", scoped: nil, wantNames: []string{"lodash", "undici"}},

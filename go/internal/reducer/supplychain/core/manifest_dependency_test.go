@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
@@ -347,10 +349,10 @@ func BenchmarkAddManifestDependencySupplyChainConsumption(b *testing.B) {
 
 	b.ReportAllocs()
 	for b.Loop() {
-		index := &supplyChainImpactIndex{
-			affectedPackages: affectedPackages,
-			consumption:      map[string][]supplychainmodel.PackageConsumption{},
+		index := &evaluate.SupplyChainImpactIndex{
+			AffectedPackages: affectedPackages,
+			Consumption:      map[string][]supplychainmodel.PackageConsumption{},
 		}
-		addManifestDependencySupplyChainConsumption(index, envelopes)
+		evaluate.AddManifestDependencySupplyChainConsumption(index, envelopes)
 	}
 }

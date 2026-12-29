@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // TestSelectAdvisoryProvenanceNamesTheDecidingRecordForOSClass: for an OS-class
@@ -21,11 +24,11 @@ func TestSelectAdvisoryProvenanceNamesTheDecidingRecordForOSClass(t *testing.T) 
 
 	dla := AdvisoryProvenanceObservation{
 		Source: "osv", AdvisoryID: "DLA-9999-1", CVEFactID: "cve-dla", AffectedFactID: "pkg-dla",
-		releaseTier: osReleaseTierListed,
+		ReleaseTier: advisory.OsReleaseTierListed,
 	}
 	debianCVE := AdvisoryProvenanceObservation{
 		Source: "osv", AdvisoryID: "DEBIAN-CVE-2023-38039", CVEFactID: "cve-debian", AffectedFactID: "pkg-debian",
-		releaseTier: osReleaseTierUnlisted,
+		ReleaseTier: advisory.OsReleaseTierUnlisted,
 	}
 	nvd := AdvisoryProvenanceObservation{Source: "nvd", AdvisoryID: "CVE-2023-38039", CVEFactID: "cve-nvd", SeverityScore: 7.5}
 	ghsa := AdvisoryProvenanceObservation{Source: "ghsa", AdvisoryID: "GHSA-aaaa-bbbb-cccc", CVEFactID: "cve-ghsa", SeverityScore: 8.1}
@@ -42,11 +45,11 @@ func TestSelectAdvisoryProvenanceNamesTheDecidingRecordForOSClass(t *testing.T) 
 			{name: "scored nvd and ghsa", observations: []AdvisoryProvenanceObservation{nvd, ghsa, debianCVE, dla}},
 		}
 		for _, tc := range tests {
-			selection := selectAdvisoryProvenance(ecosystem, tc.observations)
+			selection := advisory.SelectAdvisoryProvenance(ecosystem, tc.observations)
 			if selection.DecidingAdvisoryID != "DLA-9999-1" {
 				t.Errorf("%s/%s: DecidingAdvisoryID = %q, want DLA-9999-1", ecosystem, tc.name, selection.DecidingAdvisoryID)
 			}
-			if got := provenanceAdvisoryID(selection, supplyChainCVEGroup{}); got != "DLA-9999-1" {
+			if got := evaluate.ProvenanceAdvisoryID(selection, advisory.SupplyChainCVEGroup{}); got != "DLA-9999-1" {
 				t.Errorf("%s/%s: advisory id = %q, want DLA-9999-1", ecosystem, tc.name, got)
 			}
 			if tc.wantScore != 0 && selection.SeverityScore != tc.wantScore {
@@ -85,7 +88,7 @@ func TestSelectAdvisoryProvenanceDecidingRecordRules(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := selectAdvisoryProvenance(tc.ecosystem, tc.observations).DecidingAdvisoryID; got != tc.want {
+			if got := advisory.SelectAdvisoryProvenance(tc.ecosystem, tc.observations).DecidingAdvisoryID; got != tc.want {
 				t.Errorf("DecidingAdvisoryID = %q, want %q", got, tc.want)
 			}
 		})
@@ -113,7 +116,7 @@ func TestOSFindingIdentityDoesNotDependOnWhatThePassLoaded(t *testing.T) {
 	if len(want) != 1 || want[0].AdvisoryID != "DLA-9999-1" {
 		t.Fatalf("baseline = %#v, want one finding named DLA-9999-1", want)
 	}
-	wantID := supplyChainImpactFindingID(want[0])
+	wantID := writer.SupplyChainImpactFindingID(want[0])
 	for name, tc := range map[string]struct {
 		extra     []facts.Envelope
 		wantScore float64
@@ -129,7 +132,7 @@ func TestOSFindingIdentityDoesNotDependOnWhatThePassLoaded(t *testing.T) {
 			if got[0].AdvisoryID != "DLA-9999-1" {
 				t.Errorf("%s %s: AdvisoryID = %q, want DLA-9999-1", name, order, got[0].AdvisoryID)
 			}
-			if id := supplyChainImpactFindingID(got[0]); id != wantID {
+			if id := writer.SupplyChainImpactFindingID(got[0]); id != wantID {
 				t.Errorf("%s %s: finding_id = %q, want %q: the identity moved with the load", name, order, id, wantID)
 			}
 			if got[0].CVSSScore != tc.wantScore {

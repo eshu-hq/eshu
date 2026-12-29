@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 const (
@@ -229,21 +230,21 @@ func TestMultiVersionRepositoryGroupsSubSignal11113(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(append(multiVersionAdvisory(), tc.rows...))
+			_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(append(multiVersionAdvisory(), tc.rows...))
 			if err != nil {
 				t.Fatalf("build: %v", err)
 			}
-			if stats.multiVersionRepositoryGroups != tc.want {
-				t.Fatalf("multiVersionRepositoryGroups = %d, want %d", stats.multiVersionRepositoryGroups, tc.want)
+			if stats.MultiVersionRepositoryGroups != tc.want {
+				t.Fatalf("multiVersionRepositoryGroups = %d, want %d", stats.MultiVersionRepositoryGroups, tc.want)
 			}
 			subSignals := map[string]float64{}
 			SupplyChainImpactHandler{}.recordBuildStats(t.Context(), stats, subSignals)
-			got, present := subSignals[multiVersionRepositoryGroupsSubSignal]
+			got, present := subSignals[evaluate.MultiVersionRepositoryGroupsSubSignal]
 			if !present {
-				t.Fatalf("sub-signal %s missing: it must be written even when 0", multiVersionRepositoryGroupsSubSignal)
+				t.Fatalf("sub-signal %s missing: it must be written even when 0", evaluate.MultiVersionRepositoryGroupsSubSignal)
 			}
 			if got != float64(tc.want) {
-				t.Fatalf("sub-signal %s = %v, want %d", multiVersionRepositoryGroupsSubSignal, got, tc.want)
+				t.Fatalf("sub-signal %s = %v, want %d", evaluate.MultiVersionRepositoryGroupsSubSignal, got, tc.want)
 			}
 		})
 	}

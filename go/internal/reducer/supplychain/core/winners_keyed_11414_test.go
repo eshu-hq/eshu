@@ -6,6 +6,8 @@ package core
 import (
 	"context"
 	"testing"
+
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // TestFirstPassOverUnchangedPriorGenerationStagesNothing is the #11414
@@ -44,29 +46,29 @@ func TestDirtyIdentifiersToCaptureConsultsPriorGeneration(t *testing.T) {
 	t.Parallel()
 
 	ident := WinnersDirtyIdentifier{PackageID: "pkg:npm/x", RepositoryID: "repo-1", C0: "CVE-2026-1", AdvisoryID: "GHSA-1"}
-	row := func(stableKey string, evidence ...string) changedRow {
-		return changedRow{factID: "fact-new-" + stableKey, stableKey: stableKey, digest: "digest-1", ident: ident, evidenceFactIDs: evidence}
+	row := func(stableKey string, evidence ...string) scwriter.ChangedRow {
+		return scwriter.ChangedRow{FactID: "fact-new-" + stableKey, StableKey: stableKey, Digest: "digest-1", Ident: ident, EvidenceFactIDs: evidence}
 	}
-	prior := func(stableKey, digest string, evidence ...string) storedFinding {
-		return storedFinding{factID: "fact-old-" + stableKey, generationID: "gen-0", stableKey: stableKey, digest: digest, evidenceFactIDs: evidence}
+	prior := func(stableKey, digest string, evidence ...string) scwriter.StoredFinding {
+		return scwriter.StoredFinding{FactID: "fact-old-" + stableKey, GenerationID: "gen-0", StableKey: stableKey, Digest: digest, EvidenceFactIDs: evidence}
 	}
 
 	for _, tc := range []struct {
 		name    string
-		rows    []changedRow
-		stored  []storedFinding
+		rows    []scwriter.ChangedRow
+		stored  []scwriter.StoredFinding
 		wantLen int
 	}{
-		{name: "identical prior content stages nothing", rows: []changedRow{row("k1", "ev-a")}, stored: []storedFinding{prior("k1", "digest-1", "ev-a")}, wantLen: 0},
-		{name: "digest move stages", rows: []changedRow{row("k1", "ev-a")}, stored: []storedFinding{prior("k1", "digest-2", "ev-a")}, wantLen: 1},
-		{name: "evidence-only move skips when digest equal (#11598)", rows: []changedRow{row("k1", "ev-b")}, stored: []storedFinding{prior("k1", "digest-1", "ev-a")}, wantLen: 0},
-		{name: "unknown stable key stages", rows: []changedRow{row("k9", "ev-a")}, stored: []storedFinding{prior("k1", "digest-1", "ev-a")}, wantLen: 1},
-		{name: "digest-less prior row stages", rows: []changedRow{row("k1", "ev-a")}, stored: []storedFinding{prior("k1", "", "ev-a")}, wantLen: 1},
-		{name: "no prior baseline stages", rows: []changedRow{row("k1", "ev-a")}, stored: nil, wantLen: 1},
+		{name: "identical prior content stages nothing", rows: []scwriter.ChangedRow{row("k1", "ev-a")}, stored: []scwriter.StoredFinding{prior("k1", "digest-1", "ev-a")}, wantLen: 0},
+		{name: "digest move stages", rows: []scwriter.ChangedRow{row("k1", "ev-a")}, stored: []scwriter.StoredFinding{prior("k1", "digest-2", "ev-a")}, wantLen: 1},
+		{name: "evidence-only move skips when digest equal (#11598)", rows: []scwriter.ChangedRow{row("k1", "ev-b")}, stored: []scwriter.StoredFinding{prior("k1", "digest-1", "ev-a")}, wantLen: 0},
+		{name: "unknown stable key stages", rows: []scwriter.ChangedRow{row("k9", "ev-a")}, stored: []scwriter.StoredFinding{prior("k1", "digest-1", "ev-a")}, wantLen: 1},
+		{name: "digest-less prior row stages", rows: []scwriter.ChangedRow{row("k1", "ev-a")}, stored: []scwriter.StoredFinding{prior("k1", "", "ev-a")}, wantLen: 1},
+		{name: "no prior baseline stages", rows: []scwriter.ChangedRow{row("k1", "ev-a")}, stored: nil, wantLen: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := dirtyIdentifiersToCapture(tc.rows, tc.stored, "gen-1")
+			got := scwriter.DirtyIdentifiersToCapture(tc.rows, tc.stored, "gen-1")
 			if len(got) != tc.wantLen {
 				t.Fatalf("dirtyIdentifiersToCapture = %v, want %d identifiers", got, tc.wantLen)
 			}

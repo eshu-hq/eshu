@@ -10,13 +10,18 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 )
 
 func (h SupplyChainImpactHandler) evaluationNow() time.Time {
@@ -39,19 +44,19 @@ func (h SupplyChainImpactHandler) evaluationNow() time.Time {
 // return.
 func (h SupplyChainImpactHandler) loadActiveSupplyChainImpactFacts(
 	ctx context.Context,
-	filter SupplyChainImpactFactFilter,
-	budget *supplyChainImpactEvidenceBudget,
+	filter evidence.SupplyChainImpactFactFilter,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
 ) ([]facts.Envelope, bool, error) {
-	if filter.empty() {
+	if filter.Empty() {
 		return nil, false, nil
 	}
-	if statsLoader, ok := h.FactLoader.(activeSupplyChainImpactFactStatsLoader); ok {
-		filter.PayloadBytesLimit = budget.payloadBytesRemaining()
+	if statsLoader, ok := h.FactLoader.(evidence.ActiveSupplyChainImpactFactStatsLoader); ok {
+		filter.PayloadBytesLimit = budget.PayloadBytesRemaining()
 		envelopes, stats, err := statsLoader.ListActiveSupplyChainImpactFactsWithStats(ctx, filter)
 		if err != nil {
 			return nil, false, factload.ClassifyFactLoadError(err)
 		}
-		budget.recordActiveEvidence(stats)
+		budget.RecordActiveEvidence(stats)
 		return envelopes, stats.SuppressionTruncated, nil
 	}
 	loader, ok := h.FactLoader.(activeSupplyChainImpactFactLoader)
@@ -123,16 +128,16 @@ func chunkSupplyChainImpactFilterValues(values []string, size int) [][]string {
 func (h SupplyChainImpactHandler) loadSupplyChainImpactResolvedDigestEvidenceFacts(
 	ctx context.Context,
 	scannerAnalysisEnvelopes []facts.Envelope,
-	budget *supplyChainImpactEvidenceBudget,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
 ) ([]facts.Envelope, bool, error) {
-	filter := supplyChainImpactFilter(scannerAnalysisEnvelopes)
+	filter := evidence.SupplyChainImpactFilter(scannerAnalysisEnvelopes)
 	if len(filter.SubjectDigests) == 0 {
 		return nil, false, nil
 	}
 	var loaded []facts.Envelope
 	suppressionTail := false
 	for i, digests := range chunkSupplyChainImpactFilterValues(filter.SubjectDigests, supplyChainImpactFilterChunkSize) {
-		chunkFilter := SupplyChainImpactFactFilter{SubjectDigests: digests}
+		chunkFilter := evidence.SupplyChainImpactFactFilter{SubjectDigests: digests}
 		if i == 0 {
 			chunkFilter = filter
 			chunkFilter.SubjectDigests = digests
@@ -143,8 +148,8 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactResolvedDigestEvidenceFac
 		}
 		suppressionTail = suppressionTail || chunkTail
 		before := len(loaded)
-		loaded = appendUniqueSupplyChainImpactFacts(loaded, chunk...)
-		if !budget.charge(len(loaded) - before) {
+		loaded = evidence.AppendUniqueSupplyChainImpactFacts(loaded, chunk...)
+		if !budget.Charge(len(loaded) - before) {
 			break
 		}
 	}
@@ -168,9 +173,9 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactResolvedDigestEvidenceFac
 func (h SupplyChainImpactHandler) loadSupplyChainImpactPeerIdentityFacts(
 	ctx context.Context,
 	resolvedDigestEnvelopes []facts.Envelope,
-	budget *supplyChainImpactEvidenceBudget,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
 ) ([]facts.Envelope, bool, error) {
-	filter := supplyChainImpactFilter(resolvedDigestEnvelopes)
+	filter := evidence.SupplyChainImpactFilter(resolvedDigestEnvelopes)
 	if len(filter.RepositoryIDs) == 0 {
 		return nil, false, nil
 	}
@@ -180,7 +185,7 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactPeerIdentityFacts(
 		// SubjectDigests stay cleared: they only name the scanner's digest, and
 		// the whole point of this stage is to load identities for the SAME
 		// repository with DIFFERENT digests.
-		chunkFilter := SupplyChainImpactFactFilter{RepositoryIDs: repositoryIDs}
+		chunkFilter := evidence.SupplyChainImpactFactFilter{RepositoryIDs: repositoryIDs}
 		if i == 0 {
 			chunkFilter = filter
 			chunkFilter.RepositoryIDs = repositoryIDs
@@ -192,8 +197,8 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactPeerIdentityFacts(
 		}
 		suppressionTail = suppressionTail || chunkTail
 		before := len(loaded)
-		loaded = appendUniqueSupplyChainImpactFacts(loaded, chunk...)
-		if !budget.charge(len(loaded) - before) {
+		loaded = evidence.AppendUniqueSupplyChainImpactFacts(loaded, chunk...)
+		if !budget.Charge(len(loaded) - before) {
 			break
 		}
 	}
@@ -207,11 +212,11 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactPeerIdentityFacts(
 func (h SupplyChainImpactHandler) emitHandlePostWriteCounters(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	findings []SupplyChainImpactFinding,
-	counts map[SupplyChainImpactStatus]int,
-	suppressionCounts map[SupplyChainSuppressionState]int,
+	findings []scfinding.SupplyChainImpactFinding,
+	counts map[scfinding.SupplyChainImpactStatus]int,
+	suppressionCounts map[scfinding.SupplyChainSuppressionState]int,
 	remediationCounts map[supplyChainRemediationKey]int,
-	loaded supplyChainImpactLoadedEvidence,
+	loaded evidence.SupplyChainImpactLoadedEvidence,
 	retracted int,
 ) {
 	h.emitCounters(ctx, findings, counts, suppressionCounts, remediationCounts)
@@ -223,15 +228,15 @@ func (h SupplyChainImpactHandler) emitHandlePostWriteCounters(
 
 func (h SupplyChainImpactHandler) emitCounters(
 	ctx context.Context,
-	findings []SupplyChainImpactFinding,
-	counts map[SupplyChainImpactStatus]int,
-	suppressionCounts map[SupplyChainSuppressionState]int,
+	findings []scfinding.SupplyChainImpactFinding,
+	counts map[scfinding.SupplyChainImpactStatus]int,
+	suppressionCounts map[scfinding.SupplyChainSuppressionState]int,
 	remediationCounts map[supplyChainRemediationKey]int,
 ) {
 	if h.Instruments == nil {
 		return
 	}
-	for _, status := range supplyChainImpactStatuses() {
+	for _, status := range scfinding.SupplyChainImpactStatuses() {
 		if counts[status] == 0 {
 			continue
 		}
@@ -241,7 +246,7 @@ func (h SupplyChainImpactHandler) emitCounters(
 		))
 	}
 	if h.Instruments.SupplyChainSuppressionDecisions != nil {
-		for _, state := range SupplyChainSuppressionStates() {
+		for _, state := range suppress.SupplyChainSuppressionStates() {
 			if suppressionCounts[state] == 0 {
 				continue
 			}
@@ -266,11 +271,11 @@ func (h SupplyChainImpactHandler) emitCounters(
 	// How winning suppressions named their findings (#10409 D1): direct
 	// cve/advisory naming vs advisory-group member (alias) naming.
 	if h.Instruments.SupplyChainImpactSuppressionIdentityMatched != nil {
-		for key, count := range supplyChainSuppressionMatchedCounts(findings) {
+		for key, count := range suppress.SupplyChainSuppressionMatchedCounts(findings) {
 			h.Instruments.SupplyChainImpactSuppressionIdentityMatched.Add(ctx, int64(count), metric.WithAttributes(
 				telemetry.AttrDomain(string(reducercontract.DomainSupplyChainImpact)),
-				attribute.String("matched_field", key.field),
-				attribute.String("matched_via", key.via),
+				attribute.String("matched_field", key.Field),
+				attribute.String("matched_via", key.Via),
 			))
 		}
 	}
@@ -283,7 +288,7 @@ type supplyChainRemediationKey struct {
 	reason     string
 }
 
-func supplyChainRemediationCounts(findings []SupplyChainImpactFinding) map[supplyChainRemediationKey]int {
+func supplyChainRemediationCounts(findings []scfinding.SupplyChainImpactFinding) map[supplyChainRemediationKey]int {
 	out := make(map[supplyChainRemediationKey]int)
 	for _, finding := range findings {
 		confidence := strings.TrimSpace(finding.Remediation.Confidence)
@@ -292,7 +297,7 @@ func supplyChainRemediationCounts(findings []SupplyChainImpactFinding) map[suppl
 			continue
 		}
 		if confidence == "" {
-			confidence = SupplyChainRemediationConfidenceUnknown
+			confidence = version.SupplyChainRemediationConfidenceUnknown
 		}
 		out[supplyChainRemediationKey{confidence: confidence, reason: reason}]++
 	}
@@ -339,10 +344,10 @@ func (h SupplyChainImpactHandler) emitRetraction(
 func (h SupplyChainImpactHandler) emitEvidenceTruncation(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	loaded supplyChainImpactLoadedEvidence,
+	loaded evidence.SupplyChainImpactLoadedEvidence,
 	findings int,
 ) {
-	causes := loaded.truncation.causes()
+	causes := loaded.Truncation.Causes()
 	if len(causes) == 0 {
 		return
 	}
@@ -360,19 +365,19 @@ func (h SupplyChainImpactHandler) emitEvidenceTruncation(
 				slog.String("generation_id", intent.GenerationID),
 				slog.String("intent_id", intent.IntentID),
 				slog.String("cause", cause),
-				slog.Int("evidence_envelopes", loaded.loadedEnvelopeCount()),
-				slog.Int("expansion_envelopes", loaded.expansionEnvelopes),
+				slog.Int("evidence_envelopes", loaded.LoadedEnvelopeCount()),
+				slog.Int("expansion_envelopes", loaded.ExpansionEnvelopes),
 				// An evidence_budget cause is spent by envelopes or by bytes: compare
 				// each charge with its limit to tell which (#9781).
-				slog.Int("budget_envelopes", loaded.budgetEnvelopes),
+				slog.Int("budget_envelopes", loaded.BudgetEnvelopes),
 				slog.Int("budget_envelopes_limit", h.evidenceBudgetLimit()),
-				slog.Int64("budget_payload_bytes", loaded.budgetPayloadBytes),
+				slog.Int64("budget_payload_bytes", loaded.BudgetPayloadBytes),
 				slog.Int64("budget_payload_bytes_limit", h.evidencePayloadBytesLimit()),
 				slog.Int("findings", findings),
 			)
 		}
 		// The frontier line follows the WARN line it explains (#11156).
-		if cause == supplyChainImpactTruncationRounds {
+		if cause == evidence.SupplyChainImpactTruncationRounds {
 			h.emitRoundsCutFrontier(ctx, intent, loaded)
 		}
 	}
@@ -393,7 +398,7 @@ func (h SupplyChainImpactHandler) emitWriteSuperseded(
 	fencingToken int64,
 	err error,
 ) {
-	var superseded supplyChainImpactWriteSupersededError
+	var superseded writer.SupplyChainImpactWriteSupersededError
 	if !errors.As(err, &superseded) {
 		return
 	}

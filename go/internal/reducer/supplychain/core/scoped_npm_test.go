@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
 // TestBuildSupplyChainImpactFindingsUsesScopedProviderAlertLockfileEvidence
@@ -75,7 +76,7 @@ func TestBuildSupplyChainImpactFindingsUsesScopedProviderAlertLockfileEvidence(t
 	if got, want := finding.FixedVersion, "2.4.2"; got != want {
 		t.Fatalf("FixedVersion = %q, want provider fixed version %q", got, want)
 	}
-	if got, want := finding.MatchReason, supplyChainVersionReasonNPMSemverAffectedRange; got != want {
+	if got, want := finding.MatchReason, scfinding.SupplyChainVersionReasonNPMSemverAffectedRange; got != want {
 		t.Fatalf("MatchReason = %q, want %q", got, want)
 	}
 	if finding.DirectDependency == nil || *finding.DirectDependency {

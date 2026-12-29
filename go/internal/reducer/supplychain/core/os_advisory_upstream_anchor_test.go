@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // TestRetractedFindingStaysOnlyWithoutALiveAnchor holds the rule's edges: a live fact
@@ -213,7 +214,7 @@ func TestAuthorizedScanKeepsARetractedFindingBesideAnUnjoinableLiveRecord(t *tes
 			if len(control) != 1 {
 				t.Fatalf("control findings = %d, want 1: %#v", len(control), control)
 			}
-			if got := control[0].MatchReason == supplyChainVersionReasonAdvisoryFixedConflict; got != tc.wantConflict {
+			if got := control[0].MatchReason == evaluate.SupplyChainVersionReasonAdvisoryFixedConflict; got != tc.wantConflict {
 				t.Fatalf("control conflict = %v (reason %q), want %v", got, control[0].MatchReason, tc.wantConflict)
 			}
 			if control[0].AdvisoryRetraction == nil {

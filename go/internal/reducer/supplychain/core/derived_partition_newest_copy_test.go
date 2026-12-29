@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 )
 
 // TestDerivedPassReportsNewestCopyDrops pins the #11048 item-3 fix: the
@@ -56,16 +57,16 @@ func TestDerivedPassReportsNewestCopyDrops(t *testing.T) {
 	t.Run("derived drop reaches the sub-signal", func(t *testing.T) {
 		t.Parallel()
 
-		_, _, stats, err := buildAuthorizedSupplyChainImpactFindings(supplyChainImpactLoadedEvidence{
-			asAuthorized: &AuthorizedSupplyChainImpactLoad{
+		_, _, stats, err := buildAuthorizedSupplyChainImpactFindings(evidence.SupplyChainImpactLoadedEvidence{
+			AsAuthorized: &AuthorizedSupplyChainImpactLoad{
 				Targets: []AuthorizedScanImpactEvidence{targetFor("drop-a", firstTarget, "generation-a")},
 			},
 		})
 		if err != nil {
 			t.Fatalf("buildAuthorizedSupplyChainImpactFindings() error = %v", err)
 		}
-		if stats.productsDroppedByNewestCopy != 1 {
-			t.Fatalf("productsDroppedByNewestCopy = %d, want 1 (the baseline copy's product drops in the derived pass)", stats.productsDroppedByNewestCopy)
+		if stats.ProductsDroppedByNewestCopy != 1 {
+			t.Fatalf("productsDroppedByNewestCopy = %d, want 1 (the baseline copy's product drops in the derived pass)", stats.ProductsDroppedByNewestCopy)
 		}
 		subSignals := map[string]float64{}
 		SupplyChainImpactHandler{}.recordBuildStats(context.Background(), stats, subSignals)
@@ -78,8 +79,8 @@ func TestDerivedPassReportsNewestCopyDrops(t *testing.T) {
 	t.Run("per-target drops sum across targets", func(t *testing.T) {
 		t.Parallel()
 
-		_, _, stats, err := buildAuthorizedSupplyChainImpactFindings(supplyChainImpactLoadedEvidence{
-			asAuthorized: &AuthorizedSupplyChainImpactLoad{
+		_, _, stats, err := buildAuthorizedSupplyChainImpactFindings(evidence.SupplyChainImpactLoadedEvidence{
+			AsAuthorized: &AuthorizedSupplyChainImpactLoad{
 				// Both targets share one advisory slice, so the second
 				// target reads the cached index: the summed count must
 				// still count each target's drop.
@@ -92,8 +93,8 @@ func TestDerivedPassReportsNewestCopyDrops(t *testing.T) {
 		if err != nil {
 			t.Fatalf("buildAuthorizedSupplyChainImpactFindings() error = %v", err)
 		}
-		if stats.productsDroppedByNewestCopy != 2 {
-			t.Fatalf("productsDroppedByNewestCopy = %d, want 2 (one drop per target)", stats.productsDroppedByNewestCopy)
+		if stats.ProductsDroppedByNewestCopy != 2 {
+			t.Fatalf("productsDroppedByNewestCopy = %d, want 2 (one drop per target)", stats.ProductsDroppedByNewestCopy)
 		}
 	})
 }

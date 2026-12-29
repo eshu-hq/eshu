@@ -10,9 +10,10 @@ import (
 	"reflect"
 	"testing"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // TestOwedMarkerIsRecordedOnlyWhenTheCommitChangedSomething pins what the
@@ -139,8 +140,8 @@ func TestMarkerAndStampTogetherMeanTheMarkerWins(t *testing.T) {
 func TestMarkerSurvivesAContinuationAndTheLastDrainClearsIt(t *testing.T) {
 	t.Parallel()
 
-	holders := make([]string, 0, fanOutHolderCap+1)
-	for i := 0; i < fanOutHolderCap+1; i++ {
+	holders := make([]string, 0, fanout.FanOutHolderCap+1)
+	for i := 0; i < fanout.FanOutHolderCap+1; i++ {
 		holders = append(holders, fmt.Sprintf("holder-%05d", i))
 	}
 	port := &stubFanOut{holders: holders, payload: map[string]any{}}

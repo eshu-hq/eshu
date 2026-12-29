@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 )
@@ -56,7 +58,7 @@ func TestSupplyChainImpactSecurityAlertScopingSurvivesAllMalformedAlerts(t *test
 	// The scoping gate must fire for a security-alert-triggered intent even when
 	// every alert is malformed.
 	intent := reducercontract.Intent{SourceSystem: "security_alert", ScopeID: "security-alert:github:acme/api"}
-	if !supplyChainImpactUsesSecurityAlertScope(intent, []facts.Envelope{malformed}) {
+	if !evidence.SupplyChainImpactUsesSecurityAlertScope(intent, []facts.Envelope{malformed}) {
 		t.Fatal("supplyChainImpactUsesSecurityAlertScope = false for an all-malformed security-alert intent; the scoping fence was dropped")
 	}
 

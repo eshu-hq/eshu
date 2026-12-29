@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
 // TestGoScanProvenanceSurvivesTypedDecodeToFinding proves R1 of
@@ -68,7 +69,7 @@ func TestGoScanProvenanceReachesExplainPayload(t *testing.T) {
 	if !ok {
 		t.Fatalf("no finding for %s: %#v", osvID, findings)
 	}
-	payload := supplyChainReachabilityPayload(got.Reachability)
+	payload := scfinding.SupplyChainReachabilityPayload(got.Reachability)
 	if payload == nil {
 		t.Fatalf("reachability payload is nil")
 	}
@@ -127,7 +128,7 @@ func TestGoScanProvenanceAbsentStaysAbsent(t *testing.T) {
 	if !ok {
 		t.Fatalf("no impact finding for GO-2024-9999: %#v", impact)
 	}
-	payload := supplyChainReachabilityPayload(got.Reachability)
+	payload := scfinding.SupplyChainReachabilityPayload(got.Reachability)
 	if payload == nil {
 		t.Fatalf("reachability payload is nil")
 	}

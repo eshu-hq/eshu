@@ -32,7 +32,7 @@ const supplyChainImpactCostIntentID = "intent-supply-chain-impact-cost"
 // supplyChainImpactFixtureFindings is the deterministic input for this
 // scenario: two affected_exact findings for distinct CVEs in one scope.
 // WriteSupplyChainImpactFindings
-// (go/internal/reducer/supplychain/core/writer.go) now calls the shared
+// (go/internal/reducer/supplychain/writer/writer.go) now calls the shared
 // reducerBatchInsertVersionedFacts bounded
 // chunked bulk insert (issue #5317), so two findings fit in one 1000-row
 // chunk and cost one insert round-trip. #6831 wraps that insert in a

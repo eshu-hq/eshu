@@ -11,20 +11,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
-
-// supplyChainImpactBoundsOutcome bundles the per-pass outcomes of both
-// provenance bounds (#11087 criteria and #11097 package) from the until-stable
-// loop. Each field stays zero when its own switch is nil.
-type supplyChainImpactBoundsOutcome struct {
-	criteria     supplyChainImpactCriteriaBoundOutcome
-	pkg          supplyChainImpactPackageBoundOutcome
-	productRange supplyChainImpactProductRangeOutcome
-}
 
 // loadActiveSupplyChainImpactFactsUntilStable takes its FIRST-round filter from
 // the caller rather than deriving it again from envelopes. The #5709 readiness
@@ -54,99 +50,99 @@ type supplyChainImpactBoundsOutcome struct {
 func (h SupplyChainImpactHandler) loadActiveSupplyChainImpactFactsUntilStable(
 	ctx context.Context,
 	envelopes []facts.Envelope,
-	initialFilter SupplyChainImpactFactFilter,
-	budget *supplyChainImpactEvidenceBudget,
-	scoped *scopedSupplyChainImpactScope,
+	initialFilter evidence.SupplyChainImpactFactFilter,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
+	scoped *evidence.ScopedSupplyChainImpactScope,
 	ownScopeID string,
-) ([]facts.Envelope, supplyChainImpactTruncation, supplyChainImpactCriteriaBoundOutcome, error) {
+) ([]facts.Envelope, evidence.SupplyChainImpactTruncation, evidence.SupplyChainImpactCriteriaBoundOutcome, error) {
 	loaded, truncation, bounds, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
 		ctx, envelopes, initialFilter, budget, scoped, ownScopeID,
 	)
-	return loaded, truncation, bounds.criteria, err
+	return loaded, truncation, bounds.Criteria, err
 }
 
 func (h SupplyChainImpactHandler) loadActiveSupplyChainImpactFactsUntilStableBounded(
 	ctx context.Context,
 	envelopes []facts.Envelope,
-	initialFilter SupplyChainImpactFactFilter,
-	budget *supplyChainImpactEvidenceBudget,
-	scoped *scopedSupplyChainImpactScope,
+	initialFilter evidence.SupplyChainImpactFactFilter,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
+	scoped *evidence.ScopedSupplyChainImpactScope,
 	ownScopeID string,
-) ([]facts.Envelope, supplyChainImpactTruncation, supplyChainImpactBoundsOutcome, error) {
-	requested := SupplyChainImpactFactFilter{}
+) ([]facts.Envelope, evidence.SupplyChainImpactTruncation, evidence.SupplyChainImpactBoundsOutcome, error) {
+	requested := evidence.SupplyChainImpactFactFilter{}
 	next := initialFilter
-	var truncation supplyChainImpactTruncation
+	var truncation evidence.SupplyChainImpactTruncation
 	initialIDs := make(map[string]struct{}, len(envelopes))
 	for _, env := range envelopes {
 		if env.FactID != "" {
 			initialIDs[env.FactID] = struct{}{}
 		}
 	}
-	rangeStats := newProductRangeFilterStats()
-	rangeStats.observeOwnedWildcardProbes(envelopes, ownScopeID)
+	rangeStats := evidence.NewProductRangeFilterStats()
+	rangeStats.ObserveOwnedWildcardProbes(envelopes, ownScopeID)
 	// The #11087 and #11097 provenance bounds are independent loop-local
 	// states: nil keeps each arm byte-for-byte on the prior semantics.
-	var criteriaBound *criteriaExpansionBoundState
+	var criteriaBound *evidence.CriteriaExpansionBoundState
 	if h.CriteriaExpansionBound != nil {
-		criteriaBound = newCriteriaExpansionBoundState(initialFilter, scoped, ownScopeID)
-		next, _ = criteriaBound.apply(next, envelopes, envelopes, requested)
+		criteriaBound = evidence.NewCriteriaExpansionBoundState(initialFilter, scoped, ownScopeID)
+		next, _ = criteriaBound.Apply(next, envelopes, envelopes, requested)
 	}
-	var packageBound *packageExpansionBoundState
+	var packageBound *evidence.PackageExpansionBoundState
 	if h.PackageExpansionBound != nil {
-		packageBound = newPackageExpansionBoundState(initialFilter, scoped, ownScopeID)
-		next, _ = packageBound.apply(next, envelopes, envelopes, requested)
+		packageBound = evidence.NewPackageExpansionBoundState(initialFilter, scoped, ownScopeID)
+		next, _ = packageBound.Apply(next, envelopes, envelopes, requested)
 	}
-	outcome := func() supplyChainImpactBoundsOutcome {
-		return supplyChainImpactBoundsOutcome{
-			criteria:     criteriaBound.outcome(),
-			pkg:          packageBound.outcome(),
-			productRange: rangeStats.outcome(),
+	outcome := func() evidence.SupplyChainImpactBoundsOutcome {
+		return evidence.SupplyChainImpactBoundsOutcome{
+			Criteria:     criteriaBound.Outcome(),
+			Pkg:          packageBound.Outcome(),
+			ProductRange: rangeStats.Outcome(),
 		}
 	}
 	// Parser file envelopes are folded, not kept (#9781): the one digest
 	// envelope goes where the files would have gone, after the pass's earlier
 	// files and before any file a later stage loads.
-	fold := NewFileReachabilityFold(envelopes)
+	fold := reach.NewFileReachabilityFold(envelopes)
 	withDigest := func(out []facts.Envelope) []facts.Envelope {
 		if digest, ok := fold.DigestEnvelope(); ok {
 			return append(out, digest)
 		}
 		return out
 	}
-	for loads := 0; !next.empty(); loads++ {
+	for loads := 0; !next.Empty(); loads++ {
 		if loads >= maxSupplyChainImpactActiveEvidenceLoads {
-			truncation.rounds = true
+			truncation.Rounds = true
 			// next is what the round after the cap would have requested.
-			truncation.roundsCut = newRoundsCutFrontier(next, loads, len(envelopes))
+			truncation.RoundsCut = evidence.NewRoundsCutFrontier(next, loads, len(envelopes))
 			return withDigest(envelopes), truncation, outcome(), nil
 		}
 		next.FileFold = fold
 		if criteriaBound != nil {
-			criteriaBound.loads = loads + 1
+			criteriaBound.Loads = loads + 1
 		}
 		if packageBound != nil {
-			packageBound.loads = loads + 1
+			packageBound.Loads = loads + 1
 		}
 		active, roundSuppressionTail, err := h.loadActiveSupplyChainImpactFacts(ctx, next, budget)
 		if err != nil {
-			return nil, supplyChainImpactTruncation{}, outcome(), err
+			return nil, evidence.SupplyChainImpactTruncation{}, outcome(), err
 		}
 		// A single round's own per-call suppression cap is independent of the
 		// round cap above (#5466 round-7 review P1-B).
-		truncation.suppressionTail = truncation.suppressionTail || roundSuppressionTail
-		requested = mergeSupplyChainImpactFactFilters(requested, next)
+		truncation.SuppressionTail = truncation.SuppressionTail || roundSuppressionTail
+		requested = evidence.MergeSupplyChainImpactFactFilters(requested, next)
 		before := len(envelopes)
-		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, active...)
-		if !budget.charge(len(envelopes) - before) {
+		envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, active...)
+		if !budget.Charge(len(envelopes) - before) {
 			// Keep what this round loaded, load nothing more.
-			truncation.budget = true
+			truncation.Budget = true
 			return withDigest(envelopes), truncation, outcome(), nil
 		}
-		next = supplyChainImpactFollowUpFilter(requested, supplyChainImpactFilterForProductRange(envelopes, ownScopeID, initialIDs, rangeStats, h.CriteriaExpansionBound != nil))
+		next = evidence.SupplyChainImpactFollowUpFilter(requested, evidence.SupplyChainImpactFilterForProductRange(envelopes, ownScopeID, initialIDs, rangeStats, h.CriteriaExpansionBound != nil))
 		// The provenance bounds apply before the scoped restrict so the
 		// restrict still sees the full derived arms.
-		next, _ = criteriaBound.apply(next, envelopes, active, requested)
-		next, _ = packageBound.apply(next, envelopes, active, requested)
+		next, _ = criteriaBound.Apply(next, envelopes, active, requested)
+		next, _ = packageBound.Apply(next, envelopes, active, requested)
 		if scoped != nil {
 			next = restrictSupplyChainImpactFilter(next, scoped)
 		}
@@ -216,8 +212,8 @@ type authorizedStaticSeedIndex struct {
 type authorizedEcoLookup struct{ eco, key string }
 
 func buildAuthorizedStaticSeedIndex(seeds []facts.Envelope) authorizedStaticSeedIndex {
-	depKeys, cpeKeys := ExtractAssetKeys(seeds)
-	seedFilter := supplyChainImpactFilter(seeds)
+	depKeys, cpeKeys := evidence.ExtractAssetKeys(seeds)
+	seedFilter := evidence.SupplyChainImpactFilter(seeds)
 	idx := authorizedStaticSeedIndex{
 		manifestExact: make(map[authorizedEcoLookup]struct{}, len(depKeys)),
 		manifestNoEco: make(map[string]struct{}),
@@ -229,16 +225,16 @@ func buildAuthorizedStaticSeedIndex(seeds []facts.Envelope) authorizedStaticSeed
 	}
 	for _, dk := range depKeys {
 		switch dk.KeyKind {
-		case CatalogAssetKeyKindManifestName:
+		case evaluate.CatalogAssetKeyKindManifestName:
 			idx.manifestExact[authorizedEcoLookup{dk.Ecosystem, dk.LookupKey}] = struct{}{}
 			if dk.Ecosystem == "" {
 				idx.manifestNoEco[dk.LookupKey] = struct{}{}
 			}
-		case CatalogAssetKeyKindPackageID:
+		case evaluate.CatalogAssetKeyKindPackageID:
 			idx.pkgIDs[dk.LookupKey] = struct{}{}
-		case CatalogAssetKeyKindPURLKey:
+		case evaluate.CatalogAssetKeyKindPURLKey:
 			idx.purlKeys[dk.LookupKey] = struct{}{}
-		case CatalogAssetKeyKindOSLookup:
+		case evidence.CatalogAssetKeyKindOSLookup:
 			idx.osLookups[authorizedEcoLookup{dk.Ecosystem, dk.LookupKey}] = struct{}{}
 		}
 	}
@@ -248,7 +244,7 @@ func buildAuthorizedStaticSeedIndex(seeds []facts.Envelope) authorizedStaticSeed
 		}
 	}
 	for _, rawPURL := range append(slices.Clone(seedFilter.PURLs), seedFilter.SeedPURLs...) {
-		if pk := purlPackageKey(rawPURL); pk != "" {
+		if pk := version.PurlPackageKey(rawPURL); pk != "" {
 			idx.purlKeys[pk] = struct{}{}
 		}
 	}
@@ -258,8 +254,8 @@ func buildAuthorizedStaticSeedIndex(seeds []facts.Envelope) authorizedStaticSeed
 		}
 	}
 	for _, crit := range append(slices.Clone(seedFilter.ProductCriteria), seedFilter.SeedProductCriteria...) {
-		if parsed, ok := parseCPE23(crit); ok {
-			idx.cpeProducts[cpe23ProductKey(parsed)] = struct{}{}
+		if parsed, ok := version.ParseCPE23(crit); ok {
+			idx.cpeProducts[evaluate.Cpe23ProductKey(parsed)] = struct{}{}
 		}
 	}
 	idx.addMatchedIDs(seedFilter.CVEIDs, seedFilter.UpstreamCVEIDs, seedFilter.AliasIDs, seedFilter.AdvisoryIDs)
@@ -282,10 +278,10 @@ func (idx *authorizedStaticSeedIndex) addMatchedIDs(groups ...[]string) bool {
 	return changed
 }
 
-func (idx *authorizedStaticSeedIndex) matchesEnvelope(af SupplyChainImpactFactFilter, pkgK []VulnCatalogPackageKey, cpeK []VulnCatalogCPEKey) bool {
+func (idx *authorizedStaticSeedIndex) matchesEnvelope(af evidence.SupplyChainImpactFactFilter, pkgK []evidence.VulnCatalogPackageKey, cpeK []evidence.VulnCatalogCPEKey) bool {
 	for _, pk := range pkgK {
 		switch pk.KeyKind {
-		case CatalogAssetKeyKindManifestName:
+		case evaluate.CatalogAssetKeyKindManifestName:
 			if _, ok := idx.manifestExact[authorizedEcoLookup{pk.Ecosystem, pk.LookupKey}]; ok {
 				return true
 			}
@@ -298,15 +294,15 @@ func (idx *authorizedStaticSeedIndex) matchesEnvelope(af SupplyChainImpactFactFi
 			} else if _, ok := idx.manifestNoEco[pk.LookupKey]; ok {
 				return true
 			}
-		case CatalogAssetKeyKindPackageID:
+		case evaluate.CatalogAssetKeyKindPackageID:
 			if _, ok := idx.pkgIDs[pk.LookupKey]; ok {
 				return true
 			}
-		case CatalogAssetKeyKindPURLKey:
+		case evaluate.CatalogAssetKeyKindPURLKey:
 			if _, ok := idx.purlKeys[pk.LookupKey]; ok {
 				return true
 			}
-		case CatalogAssetKeyKindOSLookup:
+		case evidence.CatalogAssetKeyKindOSLookup:
 			if _, ok := idx.osLookups[authorizedEcoLookup{pk.Ecosystem, pk.LookupKey}]; ok {
 				return true
 			}
@@ -323,15 +319,15 @@ func (idx *authorizedStaticSeedIndex) matchesEnvelope(af SupplyChainImpactFactFi
 		}
 	}
 	for _, p := range af.PURLs {
-		if pk := purlPackageKey(p); pk != "" {
+		if pk := version.PurlPackageKey(p); pk != "" {
 			if _, ok := idx.purlKeys[pk]; ok {
 				return true
 			}
 		}
 	}
 	for _, crit := range af.ProductCriteria {
-		if parsed, ok := parseCPE23(crit); ok {
-			if _, ok := idx.cpeProducts[cpe23ProductKey(parsed)]; ok {
+		if parsed, ok := version.ParseCPE23(crit); ok {
+			if _, ok := idx.cpeProducts[evaluate.Cpe23ProductKey(parsed)]; ok {
 				return true
 			}
 		}
@@ -347,8 +343,8 @@ func filterMatchingAuthorizedStaticAdvisories(seeds []facts.Envelope, advisories
 	advIDs := make([][]string, len(advisories))
 	selected := make([]bool, len(advisories))
 	for i, env := range advisories {
-		af := supplyChainImpactFilter([]facts.Envelope{env})
-		pkgK, cpeK, cves := ExtractVulnCatalogKeys([]facts.Envelope{env})
+		af := evidence.SupplyChainImpactFilter([]facts.Envelope{env})
+		pkgK, cpeK, cves := evidence.ExtractVulnCatalogKeys([]facts.Envelope{env})
 		ids := append(cves, af.CVEIDs...)
 		ids = append(ids, af.UpstreamCVEIDs...)
 		ids = append(ids, af.AliasIDs...)
@@ -395,16 +391,16 @@ func (h SupplyChainImpactHandler) appendMatchedPreLoadAuthorizedAdvisories(envel
 	if !h.authorizedStaticOnly || !assetOwned {
 		return envelopes
 	}
-	return appendUniqueSupplyChainImpactFacts(envelopes, filterMatchingAuthorizedStaticAdvisories(envelopes, h.authorizedStaticAdvisories)...)
+	return evidence.AppendUniqueSupplyChainImpactFacts(envelopes, filterMatchingAuthorizedStaticAdvisories(envelopes, h.authorizedStaticAdvisories)...)
 }
 
 func (h SupplyChainImpactHandler) finalizeAssetOwnedPostLoadEvidence(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
-	budget *supplyChainImpactEvidenceBudget,
-	truncation *supplyChainImpactTruncation,
-	scoped *scopedSupplyChainImpactScope,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
+	truncation *evidence.SupplyChainImpactTruncation,
+	scoped *evidence.ScopedSupplyChainImpactScope,
 ) ([]facts.Envelope, error) {
 	if h.authorizedStaticOnly {
 		var err error
@@ -420,30 +416,30 @@ func (h SupplyChainImpactHandler) appendAndFollowPostLoadAuthorizedAdvisories(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
-	budget *supplyChainImpactEvidenceBudget,
-	truncation *supplyChainImpactTruncation,
-	scoped *scopedSupplyChainImpactScope,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
+	truncation *evidence.SupplyChainImpactTruncation,
+	scoped *evidence.ScopedSupplyChainImpactScope,
 ) ([]facts.Envelope, error) {
 	if len(h.authorizedStaticAdvisories) == 0 {
 		return envelopes, nil
 	}
 	before := len(envelopes)
 	matched := filterMatchingAuthorizedStaticAdvisories(envelopes, h.authorizedStaticAdvisories)
-	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, matched...)
+	envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, matched...)
 	if len(envelopes) == before {
 		return envelopes, nil
 	}
-	followFilter := supplyChainImpactFilter(envelopes[before:])
+	followFilter := evidence.SupplyChainImpactFilter(envelopes[before:])
 	followFilter.PackageIDs, followFilter.SeedPackageIDs = nil, nil
 	followFilter.PURLs, followFilter.SeedPURLs = nil, nil
 	followFilter.ProductCriteria, followFilter.SeedProductCriteria = nil, nil
 	followFilter.AssetOwnedOnly = true
 	followFilter.OwnerScopeID = intent.ScopeID
-	if followFilter.empty() {
+	if followFilter.Empty() {
 		return envelopes, nil
 	}
-	if budget.exhausted() {
-		truncation.budget = true
+	if budget.Exhausted() {
+		truncation.Budget = true
 		return envelopes, nil
 	}
 	followLoaded, followTrunc, _, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
@@ -453,16 +449,16 @@ func (h SupplyChainImpactHandler) appendAndFollowPostLoadAuthorizedAdvisories(
 		return nil, err
 	}
 	mergeSupplyChainImpactTruncation(truncation, followTrunc)
-	return appendUniqueSupplyChainImpactFacts(envelopes, followLoaded...), nil
+	return evidence.AppendUniqueSupplyChainImpactFacts(envelopes, followLoaded...), nil
 }
 
-func mergeSupplyChainImpactTruncation(dst *supplyChainImpactTruncation, src supplyChainImpactTruncation) {
-	dst.rounds = dst.rounds || src.rounds
-	dst.budget = dst.budget || src.budget
-	dst.suppressionTail = dst.suppressionTail || src.suppressionTail
-	dst.manifestRefused = dst.manifestRefused || src.manifestRefused
-	if !dst.roundsCut.cut() && src.roundsCut.cut() {
-		dst.roundsCut = src.roundsCut
+func mergeSupplyChainImpactTruncation(dst *evidence.SupplyChainImpactTruncation, src evidence.SupplyChainImpactTruncation) {
+	dst.Rounds = dst.Rounds || src.Rounds
+	dst.Budget = dst.Budget || src.Budget
+	dst.SuppressionTail = dst.SuppressionTail || src.SuppressionTail
+	dst.ManifestRefused = dst.ManifestRefused || src.ManifestRefused
+	if !dst.RoundsCut.Cut() && src.RoundsCut.Cut() {
+		dst.RoundsCut = src.RoundsCut
 	}
 }
 

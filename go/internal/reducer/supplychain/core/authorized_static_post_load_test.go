@@ -57,7 +57,7 @@ func TestLoadSupplyChainImpactEvidenceAuthorizedStaticAssetOwnedRunsPostLoadAdvi
 	if err != nil {
 		t.Fatalf("loadSupplyChainImpactEvidence() error = %v, want nil", err)
 	}
-	for _, envelope := range loaded.envelopes {
+	for _, envelope := range loaded.Envelopes {
 		if envelope.FactID == "static-adv-react" {
 			return
 		}

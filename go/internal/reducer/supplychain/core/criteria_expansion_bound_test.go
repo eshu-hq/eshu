@@ -11,6 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
@@ -32,7 +35,7 @@ func TestCriteriaExpansionBoundSuppressesTransitiveChain(t *testing.T) {
 	if !containsID(ids, "comp-t2") {
 		t.Fatalf("unbounded load missing discovered component comp-t2, got %v", ids)
 	}
-	if !truncation.rounds {
+	if !truncation.Rounds {
 		t.Fatalf("unbounded 9-hop chain should hit the round cap, truncation = %+v", truncation)
 	}
 
@@ -49,7 +52,7 @@ func TestCriteriaExpansionBoundSuppressesTransitiveChain(t *testing.T) {
 			t.Fatalf("bounded load leaked transitive row %q, got %v", id, bids)
 		}
 	}
-	if btruncation.partial() {
+	if btruncation.Partial() {
 		t.Fatalf("bounded load should converge, truncation = %+v", btruncation)
 	}
 	// Nothing transitive derives here, so nothing is suppressed: the seed
@@ -137,7 +140,7 @@ func TestCriteriaExpansionBoundPreservesComponentHops(t *testing.T) {
 		}
 		for _, env := range universeCVEs {
 			for _, id := range filter.CVEIDs {
-				if supplyChainCVEID(env.Payload) == id {
+				if suppress.SupplyChainCVEID(env.Payload) == id {
 					out = append(out, env)
 				}
 			}
@@ -151,10 +154,10 @@ func TestCriteriaExpansionBoundPreservesComponentHops(t *testing.T) {
 		CriteriaExpansionBound: &SupplyChainImpactCriteriaExpansionBound{},
 	}
 	initialEnvelopes := []facts.Envelope{comp}
-	initial := supplyChainImpactFilter(initialEnvelopes)
+	initial := evidence.SupplyChainImpactFilter(initialEnvelopes)
 	loaded, truncation, _, err := h.loadActiveSupplyChainImpactFactsUntilStable(
 		context.Background(), initialEnvelopes, initial,
-		newSupplyChainImpactEvidenceBudget(0), nil, "")
+		evidence.NewSupplyChainImpactEvidenceBudget(0), nil, "")
 	if err != nil {
 		t.Fatalf("hop A load error = %v", err)
 	}
@@ -165,7 +168,7 @@ func TestCriteriaExpansionBoundPreservesComponentHops(t *testing.T) {
 	if containsID(ids, "prod-y") {
 		t.Fatalf("hop A: unseeded CVE's other-criteria row must not load, got %v", ids)
 	}
-	if truncation.partial() {
+	if truncation.Partial() {
 		t.Fatalf("hop A should converge, truncation = %+v", truncation)
 	}
 
@@ -196,10 +199,10 @@ func TestCriteriaExpansionBoundPreservesComponentHops(t *testing.T) {
 		vulnerabilityCVEFact("cve-s", cveS, 9.0),
 		vulnerabilityAffectedProductFact("prod-s", cveS, critS, "match-s", true),
 	}
-	initial2 := supplyChainImpactFilter(seedEnvelopes)
+	initial2 := evidence.SupplyChainImpactFilter(seedEnvelopes)
 	loaded2, _, _, err := h2.loadActiveSupplyChainImpactFactsUntilStable(
 		context.Background(), seedEnvelopes, initial2,
-		newSupplyChainImpactEvidenceBudget(0), nil, "")
+		evidence.NewSupplyChainImpactEvidenceBudget(0), nil, "")
 	if err != nil {
 		t.Fatalf("hop B load error = %v", err)
 	}
@@ -244,10 +247,10 @@ func TestCriteriaExpansionBoundSeedsAliasClosure(t *testing.T) {
 		CriteriaExpansionBound: &SupplyChainImpactCriteriaExpansionBound{},
 	}
 	seedEnvelopes := []facts.Envelope{cveRecS, prodS}
-	initial := supplyChainImpactFilter(seedEnvelopes)
+	initial := evidence.SupplyChainImpactFilter(seedEnvelopes)
 	loaded, truncation, _, err := h.loadActiveSupplyChainImpactFactsUntilStable(
 		context.Background(), seedEnvelopes, initial,
-		newSupplyChainImpactEvidenceBudget(0), nil, "")
+		evidence.NewSupplyChainImpactEvidenceBudget(0), nil, "")
 	if err != nil {
 		t.Fatalf("alias closure load error = %v", err)
 	}
@@ -272,7 +275,7 @@ func TestCriteriaExpansionBoundSeedsAliasClosure(t *testing.T) {
 			t.Fatalf("alias-seeded criteria must not drive the product probe before its component loads, filters = %+v", stub.filters)
 		}
 	}
-	if truncation.partial() {
+	if truncation.Partial() {
 		t.Fatalf("alias closure should converge, truncation = %+v", truncation)
 	}
 }
@@ -293,9 +296,9 @@ func TestCriteriaExpansionBoundMatchesClassifyNormalization(t *testing.T) {
 		vulnerabilityAffectedProductFact("prod-s", cveS, stored, "match-s", true),
 		sbomComponentCPEImpactFact("comp-s", "doc-s", borne),
 	}
-	initial := supplyChainImpactFilter(envelopes)
-	bound := newCriteriaExpansionBoundState(initial, nil, "")
-	next, _ := bound.apply(initial, envelopes, envelopes, SupplyChainImpactFactFilter{})
+	initial := evidence.SupplyChainImpactFilter(envelopes)
+	bound := evidence.NewCriteriaExpansionBoundState(initial, nil, "")
+	next, _ := bound.Apply(initial, envelopes, envelopes, SupplyChainImpactFactFilter{})
 	// Derivation emits both spellings (product row and component CPE); both
 	// must stay on the both-probes arm, keeping their stored spelling for
 	// the storage exact match.
@@ -399,16 +402,16 @@ func TestCriteriaExpansionBoundSeamOffIsNoop(t *testing.T) {
 		vulnerabilityAffectedProductFact("prod-s", "CVE-2026-0001", "cpe:2.3:a:seeded:gadget:1.0:*:*:*:*:*:*:*", "match-s", true),
 		sbomComponentCPEImpactFact("comp-s", "doc-s", "cpe:2.3:a:seeded:gadget:1.0:*:*:*:*:*:*:*"),
 	}
-	filter := supplyChainImpactFilter(envelopes)
-	var bound *criteriaExpansionBoundState
-	next, suppressed := bound.apply(filter, envelopes, envelopes, SupplyChainImpactFactFilter{})
+	filter := evidence.SupplyChainImpactFilter(envelopes)
+	var bound *evidence.CriteriaExpansionBoundState
+	next, suppressed := bound.Apply(filter, envelopes, envelopes, SupplyChainImpactFactFilter{})
 	if suppressed != 0 {
 		t.Fatalf("nil bound suppressed %d criteria, want 0", suppressed)
 	}
 	if !reflect.DeepEqual(next, filter) {
 		t.Fatalf("nil bound rewrote the filter:\ngot  %+v\nwant %+v", next, filter)
 	}
-	if outcome := bound.outcome(); outcome != (supplyChainImpactCriteriaBoundOutcome{}) {
+	if outcome := bound.Outcome(); outcome != (evidence.SupplyChainImpactCriteriaBoundOutcome{}) {
 		t.Fatalf("nil bound outcome = %+v, want zero", outcome)
 	}
 }
@@ -426,7 +429,7 @@ func TestCriteriaExpansionBoundScopedPassConverges(t *testing.T) {
 		FactLoader:             stub,
 		CriteriaExpansionBound: &SupplyChainImpactCriteriaExpansionBound{},
 	}
-	scoped := &scopedSupplyChainImpactScope{cves: []string{u.seedCVE}}
+	scoped := &evidence.ScopedSupplyChainImpactScope{Cves: []string{u.seedCVE}}
 	// The scope's own evidence may name an unseeded CVE's row; its criteria
 	// must derive and then suppress (counted) without ever reaching a probe.
 	const (
@@ -436,10 +439,10 @@ func TestCriteriaExpansionBoundScopedPassConverges(t *testing.T) {
 	initialEnvelopes := append(append([]facts.Envelope(nil), criteriaChainInitial(u)...),
 		vulnerabilityAffectedProductFact("prod-unseeded", unseededCVE, unseededCriteria, "match-unseeded", true))
 	initial := restrictSupplyChainImpactFilter(
-		supplyChainImpactFilter(initialEnvelopes), scoped)
+		evidence.SupplyChainImpactFilter(initialEnvelopes), scoped)
 	loaded, truncation, outcome, err := h.loadActiveSupplyChainImpactFactsUntilStable(
 		context.Background(), initialEnvelopes, initial,
-		newSupplyChainImpactEvidenceBudget(0), scoped, "")
+		evidence.NewSupplyChainImpactEvidenceBudget(0), scoped, "")
 	if err != nil {
 		t.Fatalf("scoped bounded load error = %v", err)
 	}
@@ -459,7 +462,7 @@ func TestCriteriaExpansionBoundScopedPassConverges(t *testing.T) {
 			t.Fatalf("suppressed criteria must never reach the product probe, filters = %+v", stub.filters)
 		}
 	}
-	if truncation.partial() {
+	if truncation.Partial() {
 		t.Fatalf("scoped bounded load should converge, truncation = %+v", truncation)
 	}
 	if outcome.SuppressedTransitiveCriteria == 0 {
@@ -495,7 +498,7 @@ func TestCriteriaExpansionBoundExcludesRejectedHostSBOMAttachments(t *testing.T)
 		envelopes = append(envelopes, hostAtt("att-bad-"+status, "doc-host-bad-"+string(rune('a'+i)), "ami-bad-"+status, status))
 	}
 
-	docs := ownedDocuments(envelopes, ownScope)
+	docs := evidence.OwnedDocuments(envelopes, ownScope)
 	if _, ok := docs["doc-host-ok"]; !ok {
 		t.Fatalf("ownedDocuments excluded valid host attachment doc-host-ok: %v", docs)
 	}
@@ -530,8 +533,8 @@ func TestCriteriaExpansionBoundExcludesRejectedHostSBOMAttachments(t *testing.T)
 		goodComp,
 	}
 
-	bound := newCriteriaExpansionBoundState(SupplyChainImpactFactFilter{}, nil, ownScope)
-	splitFilter, _ := bound.split(supplyChainImpactFilter(allEnvs), allEnvs, SupplyChainImpactFactFilter{})
+	bound := evidence.NewCriteriaExpansionBoundState(SupplyChainImpactFactFilter{}, nil, ownScope)
+	splitFilter, _ := bound.Split(evidence.SupplyChainImpactFilter(allEnvs), allEnvs, SupplyChainImpactFactFilter{})
 	if containsID(splitFilter.ProductCriteria, badCPE) || containsID(splitFilter.ProductCriteria, "cpe:2.3:a:badvendor:badproduct:*:*:*:*:*:*:*:*") {
 		t.Fatalf("rejected host SBOM attachment leaked criteria into ProductCriteria: %v", splitFilter.ProductCriteria)
 	}
@@ -539,8 +542,8 @@ func TestCriteriaExpansionBoundExcludesRejectedHostSBOMAttachments(t *testing.T)
 		t.Fatalf("valid host SBOM attachment missing exact criteria from ProductCriteria: %v", splitFilter.ProductCriteria)
 	}
 
-	stats := newProductRangeFilterStats()
-	cveIDs, _, _ := applyWildcardAffectedProductFilter(
+	stats := evidence.NewProductRangeFilterStats()
+	cveIDs, _, _ := evidence.ApplyWildcardAffectedProductFilter(
 		allEnvs,
 		[]facts.Envelope{badWildcardProd, goodWildcardProd},
 		ownScope, nil, nil, nil, nil, nil, nil, stats, true,
@@ -551,10 +554,10 @@ func TestCriteriaExpansionBoundExcludesRejectedHostSBOMAttachments(t *testing.T)
 	if !containsID(cveIDs, "CVE-2026-9002") {
 		t.Fatalf("valid host SBOM attachment failed to expand wildcard CVE-2026-9002: %v", cveIDs)
 	}
-	if _, ok := stats.probes[normalizeCriteriaValue("cpe:2.3:a:badvendor:badproduct:*:*:*:*:*:*:*:*")]; ok {
-		t.Fatalf("rejected host SBOM attachment emitted wildcard probe into stats: %v", stats.probes)
+	if _, ok := stats.Probes[evidence.NormalizeCriteriaValue("cpe:2.3:a:badvendor:badproduct:*:*:*:*:*:*:*:*")]; ok {
+		t.Fatalf("rejected host SBOM attachment emitted wildcard probe into stats: %v", stats.Probes)
 	}
-	if _, ok := stats.probes[normalizeCriteriaValue("cpe:2.3:a:goodvendor:goodproduct:*:*:*:*:*:*:*:*")]; !ok {
-		t.Fatalf("valid host SBOM attachment missing wildcard probe in stats: %v", stats.probes)
+	if _, ok := stats.Probes[evidence.NormalizeCriteriaValue("cpe:2.3:a:goodvendor:goodproduct:*:*:*:*:*:*:*:*")]; !ok {
+		t.Fatalf("valid host SBOM attachment missing wildcard probe in stats: %v", stats.Probes)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
 // TestOSVUbuntuJoinIgnoresWhichEntryPurlTheMergeKeeps pins ruling C.1 for
@@ -61,12 +62,12 @@ func TestOSVUbuntuJoinIgnoresWhichEntryPurlTheMergeKeeps(t *testing.T) {
 	}{
 		// Host line listed, its range contains the version, no fix at or
 		// below it: affected_exact via the release-aware exact path.
-		{"trusty below its fix", ubuntuCurl("14.04", "7.35.0-1ubuntu2.7"), SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGAffectedRange},
+		{"trusty below its fix", ubuntuCurl("14.04", "7.35.0-1ubuntu2.7"), SupplyChainImpactAffectedExact, finding.SupplyChainVersionReasonDPKGAffectedRange},
 		// Host line listed, observed equals the host line's own fix:
 		// known-fixed via the single-fix shortcut (equal, not above, hence
 		// the exact known-fixed reason).
-		{"trusty at its fix", ubuntuCurl("14.04", "7.35.0-1ubuntu2.8"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonDPKGExactKnownFixed},
-		{"xenial at its fix", ubuntuCurl("16.04", "7.47.0-1ubuntu2.1"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonDPKGExactKnownFixed},
+		{"trusty at its fix", ubuntuCurl("14.04", "7.35.0-1ubuntu2.8"), SupplyChainImpactNotAffectedKnownFixed, finding.SupplyChainVersionReasonDPKGExactKnownFixed},
+		{"xenial at its fix", ubuntuCurl("16.04", "7.47.0-1ubuntu2.1"), SupplyChainImpactNotAffectedKnownFixed, finding.SupplyChainVersionReasonDPKGExactKnownFixed},
 	}
 	for _, shape := range shapes {
 		for _, row := range rows {

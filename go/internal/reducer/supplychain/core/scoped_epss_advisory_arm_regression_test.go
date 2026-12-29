@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 )
 
 // TestScopedEPSSHolderKeepsFindingRowAdvisoryArmOnFollowUp is the #10420
@@ -57,7 +58,7 @@ func TestScopedEPSSHolderKeepsFindingRowAdvisoryArmOnFollowUp(t *testing.T) {
 			}}
 			stamp := []string{cve}
 
-			scope, ok := seedScopedSupplyChainImpactScope(holderEnvelopes, rows, stamp)
+			scope, ok := evidence.SeedScopedSupplyChainImpactScope(holderEnvelopes, rows, stamp)
 			if !ok {
 				t.Fatal("seedScopedSupplyChainImpactScope() = false, want a scope: the finding row seeds packages")
 			}

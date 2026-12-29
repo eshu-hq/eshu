@@ -13,6 +13,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
 )
@@ -62,7 +65,7 @@ func TestSupplyChainImpactOSPackageAdvisoryTargetsDeriveLookupKeys(t *testing.T)
 		// Not an affected_package fact: ignored.
 		vulnerabilityCVEFact("c1", "CVE-3", 5),
 	}
-	ecosystems, packageIDs := supplyChainImpactOSPackageAdvisoryTargets(envelopes)
+	ecosystems, packageIDs := evaluate.SupplyChainImpactOSPackageAdvisoryTargets(envelopes)
 	if want := []string{"alpine", "debian"}; !slices.Equal(ecosystems, want) {
 		t.Fatalf("ecosystems = %v, want %v", ecosystems, want)
 	}
@@ -299,11 +302,11 @@ func TestSupplyChainImpactChunkedStagesStopWhenTheBudgetIsSpent(t *testing.T) {
 				Payload: map[string]any{"image_digest": fmt.Sprintf("sha256:%064d", i)},
 			})
 		}
-		budget := newSupplyChainImpactEvidenceBudget(1)
+		budget := evidence.NewSupplyChainImpactEvidenceBudget(1)
 		if _, _, err := handler.loadSupplyChainImpactResolvedDigestEvidenceFacts(context.Background(), analyses, budget); err != nil {
 			t.Fatalf("error = %v", err)
 		}
-		if !budget.exhausted() {
+		if !budget.Exhausted() {
 			t.Fatal("budget not exhausted")
 		}
 		if got := len(loader.filters); got != 2 {
@@ -326,11 +329,11 @@ func TestSupplyChainImpactChunkedStagesStopWhenTheBudgetIsSpent(t *testing.T) {
 				Payload: map[string]any{"repository_id": fmt.Sprintf("repo-%04d", i)},
 			})
 		}
-		budget := newSupplyChainImpactEvidenceBudget(1)
+		budget := evidence.NewSupplyChainImpactEvidenceBudget(1)
 		if _, _, err := handler.loadSupplyChainImpactPeerIdentityFacts(context.Background(), identities, budget); err != nil {
 			t.Fatalf("error = %v", err)
 		}
-		if !budget.exhausted() {
+		if !budget.Exhausted() {
 			t.Fatal("budget not exhausted")
 		}
 		if got := len(loader.filters); got != 2 {
@@ -348,11 +351,11 @@ func TestSupplyChainImpactChunkedStagesStopWhenTheBudgetIsSpent(t *testing.T) {
 			envelopes = append(envelopes, facts.Envelope{FactID: "os-" + scope, FactKind: chain.VulnerabilityOSPackageFactKind, ScopeID: scope, GenerationID: gen})
 		}
 		loader := &scanScopedSupplyChainImpactFactLoader{factsByScope: factsByScope}
-		budget := newSupplyChainImpactEvidenceBudget(3)
+		budget := evidence.NewSupplyChainImpactEvidenceBudget(3)
 		if _, err := (SupplyChainImpactHandler{FencingTokenIssuer: newTestImpactFencingTokenIssuer(), FactLoader: loader}).loadSupplyChainImpactScannerAnalysisScopeFacts(context.Background(), envelopes, budget); err != nil {
 			t.Fatalf("error = %v", err)
 		}
-		if !budget.exhausted() {
+		if !budget.Exhausted() {
 			t.Fatal("budget not exhausted")
 		}
 		if got := len(loader.kindCalls); got != 4 {

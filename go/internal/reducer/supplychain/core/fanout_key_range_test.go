@@ -11,10 +11,11 @@ import (
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // rangeStubFanOut is a stubFanOut that also serves the #10643 key-range
@@ -77,8 +78,8 @@ func TestHolderKeyRangesPartitionTheKeySpace(t *testing.T) {
 	t.Parallel()
 
 	ranges := HolderKeyRanges()
-	if len(ranges) != fanOutHolderKeyRangeCount {
-		t.Fatalf("ranges = %d, want %d", len(ranges), fanOutHolderKeyRangeCount)
+	if len(ranges) != fanout.FanOutHolderKeyRangeCount {
+		t.Fatalf("ranges = %d, want %d", len(ranges), fanout.FanOutHolderKeyRangeCount)
 	}
 	if ranges[0].Lower != "" || ranges[len(ranges)-1].Upper != "" {
 		t.Fatalf("outer bounds = %q..%q, want unbounded on both ends", ranges[0].Lower, ranges[len(ranges)-1].Upper)
@@ -113,9 +114,9 @@ func TestHolderKeyRangesPartitionTheKeySpace(t *testing.T) {
 func TestHolderKeyRangeCountDividesTheDigits(t *testing.T) {
 	t.Parallel()
 
-	digits := len(holderKeyRangeHexDigits)
-	if fanOutHolderKeyRangeCount < 1 || fanOutHolderKeyRangeCount > digits || digits%fanOutHolderKeyRangeCount != 0 {
-		t.Fatalf("fanOutHolderKeyRangeCount = %d, want a divisor of %d in 1..%d", fanOutHolderKeyRangeCount, digits, digits)
+	digits := len(fanout.HolderKeyRangeHexDigits)
+	if fanout.FanOutHolderKeyRangeCount < 1 || fanout.FanOutHolderKeyRangeCount > digits || digits%fanout.FanOutHolderKeyRangeCount != 0 {
+		t.Fatalf("fanOutHolderKeyRangeCount = %d, want a divisor of %d in 1..%d", fanout.FanOutHolderKeyRangeCount, digits, digits)
 	}
 }
 

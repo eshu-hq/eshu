@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -169,7 +171,7 @@ func wantFullReap(t *testing.T, r markerPassResult, why string) {
 	if len(r.writer.write.ScopedCVEIDs) != 0 {
 		t.Errorf("write scope = %v, want full: %s", r.writer.write.ScopedCVEIDs, why)
 	}
-	if got := passModeTotal(t, r.reader, passModeScopedFallbackOutOfStamp); got != 1 {
+	if got := passModeTotal(t, r.reader, evidence.PassModeScopedFallbackOutOfStamp); got != 1 {
 		t.Errorf("fallback mode count = %d, want 1: %s", got, why)
 	}
 	marker := r.lastMarker(t)
@@ -190,7 +192,7 @@ func TestStampedRerunOfAHolderWithOtherRowsStaysScoped(t *testing.T) {
 
 	r := runMarkerPass(t, markerPayload("generation-fanout", 0, time.Now(), "CVE-2026-9001"))
 
-	fallback := passModeTotal(t, r.reader, passModeScopedFallbackOutOfStamp)
+	fallback := passModeTotal(t, r.reader, evidence.PassModeScopedFallbackOutOfStamp)
 	if !reflect.DeepEqual(r.writer.write.ScopedCVEIDs, []string{"CVE-2026-9001"}) {
 		cause := "no_seed or another full path (core/scoped_seed.go:63-65): the stamp found no seed in a holder whose rows name it"
 		if fallback == 1 {
@@ -198,7 +200,7 @@ func TestStampedRerunOfAHolderWithOtherRowsStaysScoped(t *testing.T) {
 		}
 		t.Errorf("write scope = %v, want [CVE-2026-9001]; cause: %s", r.writer.write.ScopedCVEIDs, cause)
 	}
-	if got := passModeTotal(t, r.reader, passModeScoped); got != 1 {
+	if got := passModeTotal(t, r.reader, evidence.PassModeScoped); got != 1 {
 		t.Errorf("scoped mode count = %d, want 1", got)
 	}
 	if fallback != 0 {
@@ -269,17 +271,17 @@ func TestNextFullPassMarker(t *testing.T) {
 	now := time.Date(2026, 11, 24, 1, 30, 0, 0, time.UTC)
 	fullAt := now.Add(-5 * time.Minute)
 	withMarker := fanOutIntent(1, markerPayload("generation-fanout", 2, fullAt))
-	scoped := supplyChainImpactLoadedEvidence{scoped: &scopedSupplyChainImpactScope{}}
+	scoped := evidence.SupplyChainImpactLoadedEvidence{Scoped: &evidence.ScopedSupplyChainImpactScope{}}
 	reset := map[string]any{FullPassMarkerGenerationKey: "generation-fanout", FullPassMarkerScopedSinceFullKey: 0, FullPassMarkerFullAtKey: now.Format(time.RFC3339Nano)}
 	for _, tc := range []struct {
 		name   string
 		intent reducercontract.Intent
-		loaded supplyChainImpactLoadedEvidence
+		loaded evidence.SupplyChainImpactLoadedEvidence
 		want   map[string]any
 	}{
-		{"complete full pass resets", withMarker, supplyChainImpactLoadedEvidence{}, reset},
-		{"full pass without a marker starts one", fanOutIntent(1, nil), supplyChainImpactLoadedEvidence{}, reset},
-		{"partial full pass changes nothing", withMarker, supplyChainImpactLoadedEvidence{truncation: supplyChainImpactTruncation{budget: true}}, nil},
+		{"complete full pass resets", withMarker, evidence.SupplyChainImpactLoadedEvidence{}, reset},
+		{"full pass without a marker starts one", fanOutIntent(1, nil), evidence.SupplyChainImpactLoadedEvidence{}, reset},
+		{"partial full pass changes nothing", withMarker, evidence.SupplyChainImpactLoadedEvidence{Truncation: evidence.SupplyChainImpactTruncation{Budget: true}}, nil},
 		{"scoped pass counts", withMarker, scoped, map[string]any{FullPassMarkerGenerationKey: "generation-fanout", FullPassMarkerScopedSinceFullKey: 3, FullPassMarkerFullAtKey: fullAt.Format(time.RFC3339Nano)}},
 		{"scoped pass without a marker changes nothing", fanOutIntent(1, nil), scoped, nil},
 	} {

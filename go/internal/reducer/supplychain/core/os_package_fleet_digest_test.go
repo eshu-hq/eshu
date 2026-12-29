@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // fleetOSRow binds one vendor installed row to its own image scope and the
@@ -103,10 +105,10 @@ func TestFleetOSAdvisoryClassifiesOneFindingPerDigest(t *testing.T) {
 			// Coalesce and writer proof: the two findings must carry
 			// distinct stable and writer identities, or they collapse to
 			// one row downstream.
-			if supplyChainImpactStableKey(findings[0]) == supplyChainImpactStableKey(findings[1]) {
+			if evaluate.SupplyChainImpactStableKey(findings[0]) == evaluate.SupplyChainImpactStableKey(findings[1]) {
 				t.Fatal("stable keys collide: coalesce would merge the two image findings")
 			}
-			if supplyChainImpactFindingID(findings[0]) == supplyChainImpactFindingID(findings[1]) {
+			if writer.SupplyChainImpactFindingID(findings[0]) == writer.SupplyChainImpactFindingID(findings[1]) {
 				t.Fatal("finding IDs collide: the writer would keep one row for two images")
 			}
 			summary := []string{

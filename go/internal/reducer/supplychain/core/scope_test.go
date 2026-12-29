@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/environment"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
 )
 
 // TestEvaluateSupplyChainSuppressionEnvironmentScopeHidesMatchingEnvironment
@@ -25,20 +26,20 @@ func TestEvaluateSupplyChainSuppressionEnvironmentScopeHidesMatchingEnvironment(
 		SubjectDigest: "sha256:same-digest-both-envs",
 		Environments:  []string{"stage"},
 	}
-	suppression := vulnerabilitySuppression{
+	suppression := suppress.VulnerabilitySuppression{
 		SuppressionID: "suppression-env-stage",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 		AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
 		Reason:        "not exploitable in staging",
-		Scope: vulnerabilitySuppressionScope{
+		Scope: suppress.VulnerabilitySuppressionScope{
 			CVEID:         "CVE-2026-0200",
 			SubjectDigest: "sha256:same-digest-both-envs",
 			Environment:   "stage",
 		},
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateNotAffected {
 		t.Fatalf("State = %q, want %q for finding whose environment matches the suppression scope", decision.State, SupplyChainSuppressionStateNotAffected)
 	}
@@ -57,19 +58,19 @@ func TestEvaluateSupplyChainSuppressionEnvironmentScopeDoesNotHideOtherEnvironme
 		SubjectDigest: "sha256:same-digest-both-envs",
 		Environments:  []string{"prod"},
 	}
-	suppression := vulnerabilitySuppression{
+	suppression := suppress.VulnerabilitySuppression{
 		SuppressionID: "suppression-env-stage",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 		AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
-		Scope: vulnerabilitySuppressionScope{
+		Scope: suppress.VulnerabilitySuppressionScope{
 			CVEID:         "CVE-2026-0200",
 			SubjectDigest: "sha256:same-digest-both-envs",
 			Environment:   "stage",
 		},
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateScopeMismatch {
 		t.Fatalf("State = %q, want %q for finding in a different environment than the suppression scope", decision.State, SupplyChainSuppressionStateScopeMismatch)
 	}
@@ -92,12 +93,12 @@ func TestEvaluateSupplyChainSuppressionEnvironmentScopeCanonicalizesAliases(t *t
 		SubjectDigest: "sha256:alias-digest",
 		Environments:  []string{"prod"},
 	}
-	suppression := vulnerabilitySuppression{
+	suppression := suppress.VulnerabilitySuppression{
 		SuppressionID: "suppression-alias",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationAcceptedRisk,
 		AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
-		Scope: vulnerabilitySuppressionScope{
+		Scope: suppress.VulnerabilitySuppressionScope{
 			CVEID:         "CVE-2026-0220",
 			SubjectDigest: "sha256:alias-digest",
 			// Decode canonicalizes "production" -> "prod" through
@@ -107,7 +108,7 @@ func TestEvaluateSupplyChainSuppressionEnvironmentScopeCanonicalizesAliases(t *t
 		},
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateAcceptedRisk {
 		t.Fatalf("State = %q, want %q when the alias canonicalizes to the finding's environment", decision.State, SupplyChainSuppressionStateAcceptedRisk)
 	}
@@ -127,19 +128,19 @@ func TestEvaluateSupplyChainSuppressionEnvironmentScopeFailsClosedWithNoEvidence
 		// Environments deliberately empty: no deployment evidence resolved
 		// an environment for this finding.
 	}
-	suppression := vulnerabilitySuppression{
+	suppression := suppress.VulnerabilitySuppression{
 		SuppressionID: "suppression-env-no-evidence",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 		AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
-		Scope: vulnerabilitySuppressionScope{
+		Scope: suppress.VulnerabilitySuppressionScope{
 			CVEID:         "CVE-2026-0230",
 			SubjectDigest: "sha256:no-environment-evidence",
 			Environment:   "stage",
 		},
 	}
 
-	decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 	if decision.State != SupplyChainSuppressionStateScopeMismatch {
 		t.Fatalf("State = %q, want %q: a finding with no environment evidence must never be hidden by an environment-scoped suppression", decision.State, SupplyChainSuppressionStateScopeMismatch)
 	}
@@ -157,7 +158,7 @@ func TestEvaluateSupplyChainSuppressionWorkloadAndServiceScopeMatchAndFailClosed
 	tests := []struct {
 		name          string
 		findingFields SupplyChainImpactFinding
-		scope         vulnerabilitySuppressionScope
+		scope         suppress.VulnerabilitySuppressionScope
 		wantState     SupplyChainSuppressionState
 	}{
 		{
@@ -167,7 +168,7 @@ func TestEvaluateSupplyChainSuppressionWorkloadAndServiceScopeMatchAndFailClosed
 				SubjectDigest: "sha256:workload-digest",
 				WorkloadIDs:   []string{"workload-a", "workload-b"},
 			},
-			scope: vulnerabilitySuppressionScope{
+			scope: suppress.VulnerabilitySuppressionScope{
 				CVEID:         "CVE-2026-0300",
 				SubjectDigest: "sha256:workload-digest",
 				WorkloadID:    "workload-a",
@@ -181,7 +182,7 @@ func TestEvaluateSupplyChainSuppressionWorkloadAndServiceScopeMatchAndFailClosed
 				SubjectDigest: "sha256:workload-digest",
 				WorkloadIDs:   []string{"workload-b"},
 			},
-			scope: vulnerabilitySuppressionScope{
+			scope: suppress.VulnerabilitySuppressionScope{
 				CVEID:         "CVE-2026-0300",
 				SubjectDigest: "sha256:workload-digest",
 				WorkloadID:    "workload-a",
@@ -194,7 +195,7 @@ func TestEvaluateSupplyChainSuppressionWorkloadAndServiceScopeMatchAndFailClosed
 				CVEID:         "CVE-2026-0300",
 				SubjectDigest: "sha256:workload-digest",
 			},
-			scope: vulnerabilitySuppressionScope{
+			scope: suppress.VulnerabilitySuppressionScope{
 				CVEID:         "CVE-2026-0300",
 				SubjectDigest: "sha256:workload-digest",
 				WorkloadID:    "workload-a",
@@ -208,7 +209,7 @@ func TestEvaluateSupplyChainSuppressionWorkloadAndServiceScopeMatchAndFailClosed
 				SubjectDigest: "sha256:service-digest",
 				ServiceIDs:    []string{"service-a"},
 			},
-			scope: vulnerabilitySuppressionScope{
+			scope: suppress.VulnerabilitySuppressionScope{
 				CVEID:         "CVE-2026-0301",
 				SubjectDigest: "sha256:service-digest",
 				ServiceID:     "service-a",
@@ -222,7 +223,7 @@ func TestEvaluateSupplyChainSuppressionWorkloadAndServiceScopeMatchAndFailClosed
 				SubjectDigest: "sha256:service-digest",
 				ServiceIDs:    []string{"service-b"},
 			},
-			scope: vulnerabilitySuppressionScope{
+			scope: suppress.VulnerabilitySuppressionScope{
 				CVEID:         "CVE-2026-0301",
 				SubjectDigest: "sha256:service-digest",
 				ServiceID:     "service-a",
@@ -235,7 +236,7 @@ func TestEvaluateSupplyChainSuppressionWorkloadAndServiceScopeMatchAndFailClosed
 				CVEID:         "CVE-2026-0301",
 				SubjectDigest: "sha256:service-digest",
 			},
-			scope: vulnerabilitySuppressionScope{
+			scope: suppress.VulnerabilitySuppressionScope{
 				CVEID:         "CVE-2026-0301",
 				SubjectDigest: "sha256:service-digest",
 				ServiceID:     "service-a",
@@ -248,14 +249,14 @@ func TestEvaluateSupplyChainSuppressionWorkloadAndServiceScopeMatchAndFailClosed
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			suppression := vulnerabilitySuppression{
+			suppression := suppress.VulnerabilitySuppression{
 				SuppressionID: "suppression-" + tt.name,
 				Source:        chain.VulnerabilitySuppressionSourcePolicy,
 				Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 				AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
 				Scope:         tt.scope,
 			}
-			decision := EvaluateSupplyChainSuppression(tt.findingFields, []vulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
+			decision := EvaluateSupplyChainSuppression(tt.findingFields, []suppress.VulnerabilitySuppression{suppression}, time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC))
 			if decision.State != tt.wantState {
 				t.Fatalf("State = %q, want %q", decision.State, tt.wantState)
 			}
@@ -269,13 +270,13 @@ func TestEvaluateSupplyChainSuppressionWorkloadAndServiceScopeMatchAndFailClosed
 func TestEvaluateSupplyChainSuppressionEnvironmentAndWorkloadCombinationRequiresBoth(t *testing.T) {
 	t.Parallel()
 
-	scope := vulnerabilitySuppressionScope{
+	scope := suppress.VulnerabilitySuppressionScope{
 		CVEID:         "CVE-2026-0400",
 		SubjectDigest: "sha256:combo-digest",
 		Environment:   "stage",
 		WorkloadID:    "workload-a",
 	}
-	suppression := vulnerabilitySuppression{
+	suppression := suppress.VulnerabilitySuppression{
 		SuppressionID: "suppression-combo",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
@@ -288,7 +289,7 @@ func TestEvaluateSupplyChainSuppressionEnvironmentAndWorkloadCombinationRequires
 		CVEID: "CVE-2026-0400", SubjectDigest: "sha256:combo-digest",
 		Environments: []string{"stage"}, WorkloadIDs: []string{"workload-a"},
 	}
-	if got := EvaluateSupplyChainSuppression(both, []vulnerabilitySuppression{suppression}, now); got.State != SupplyChainSuppressionStateNotAffected {
+	if got := EvaluateSupplyChainSuppression(both, []suppress.VulnerabilitySuppression{suppression}, now); got.State != SupplyChainSuppressionStateNotAffected {
 		t.Fatalf("both match: State = %q, want %q", got.State, SupplyChainSuppressionStateNotAffected)
 	}
 
@@ -296,7 +297,7 @@ func TestEvaluateSupplyChainSuppressionEnvironmentAndWorkloadCombinationRequires
 		CVEID: "CVE-2026-0400", SubjectDigest: "sha256:combo-digest",
 		Environments: []string{"stage"}, WorkloadIDs: []string{"workload-b"},
 	}
-	if got := EvaluateSupplyChainSuppression(environmentOnly, []vulnerabilitySuppression{suppression}, now); got.State != SupplyChainSuppressionStateScopeMismatch {
+	if got := EvaluateSupplyChainSuppression(environmentOnly, []suppress.VulnerabilitySuppression{suppression}, now); got.State != SupplyChainSuppressionStateScopeMismatch {
 		t.Fatalf("environment matches but workload does not: State = %q, want %q", got.State, SupplyChainSuppressionStateScopeMismatch)
 	}
 
@@ -304,7 +305,7 @@ func TestEvaluateSupplyChainSuppressionEnvironmentAndWorkloadCombinationRequires
 		CVEID: "CVE-2026-0400", SubjectDigest: "sha256:combo-digest",
 		Environments: []string{"prod"}, WorkloadIDs: []string{"workload-a"},
 	}
-	if got := EvaluateSupplyChainSuppression(workloadOnly, []vulnerabilitySuppression{suppression}, now); got.State != SupplyChainSuppressionStateScopeMismatch {
+	if got := EvaluateSupplyChainSuppression(workloadOnly, []suppress.VulnerabilitySuppression{suppression}, now); got.State != SupplyChainSuppressionStateScopeMismatch {
 		t.Fatalf("workload matches but environment does not: State = %q, want %q", got.State, SupplyChainSuppressionStateScopeMismatch)
 	}
 }
@@ -317,12 +318,12 @@ func TestEvaluateSupplyChainSuppressionEnvironmentAndWorkloadCombinationRequires
 func TestEvaluateSupplyChainSuppressionNoNewScopeFieldsBehavesAsDigestEverywhere(t *testing.T) {
 	t.Parallel()
 
-	suppression := vulnerabilitySuppression{
+	suppression := suppress.VulnerabilitySuppression{
 		SuppressionID: "suppression-digest-everywhere",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 		AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
-		Scope: vulnerabilitySuppressionScope{
+		Scope: suppress.VulnerabilitySuppressionScope{
 			CVEID:         "CVE-2026-0500",
 			SubjectDigest: "sha256:digest-everywhere",
 			// Environment, WorkloadID, ServiceID deliberately unset.
@@ -337,7 +338,7 @@ func TestEvaluateSupplyChainSuppressionNoNewScopeFieldsBehavesAsDigestEverywhere
 		{CVEID: "CVE-2026-0500", SubjectDigest: "sha256:digest-everywhere", WorkloadIDs: []string{"workload-x"}},
 		{CVEID: "CVE-2026-0500", SubjectDigest: "sha256:digest-everywhere", ServiceIDs: []string{"service-x"}},
 	} {
-		decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{suppression}, now)
+		decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{suppression}, now)
 		if decision.State != SupplyChainSuppressionStateNotAffected {
 			t.Fatalf("finding %#v: State = %q, want %q (digest-everywhere suppression must hide the finding regardless of environment/workload/service evidence)", finding, decision.State, SupplyChainSuppressionStateNotAffected)
 		}
@@ -449,32 +450,32 @@ func TestEvaluateSupplyChainSuppressionMatchesNonCanonicalGroupMember(t *testing
 	}
 	now := time.Date(2026, 5, 24, 0, 0, 0, 0, time.UTC)
 	authored := time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC)
-	for _, scope := range []vulnerabilitySuppressionScope{
+	for _, scope := range []suppress.VulnerabilitySuppressionScope{
 		{CVEID: "CVE-2"},
 		{AdvisoryID: "GHSA-y"},
 	} {
-		suppression := vulnerabilitySuppression{
+		suppression := suppress.VulnerabilitySuppression{
 			SuppressionID: "suppression-group-member",
 			Source:        chain.VulnerabilitySuppressionSourcePolicy,
 			Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 			AuthoredAt:    authored,
 			Scope:         scope,
 		}
-		decision := EvaluateSupplyChainSuppression(grouped, []vulnerabilitySuppression{suppression}, now)
+		decision := EvaluateSupplyChainSuppression(grouped, []suppress.VulnerabilitySuppression{suppression}, now)
 		if decision.State != SupplyChainSuppressionStateNotAffected {
 			t.Fatalf("State = %q, want %q for scope %#v naming a non-canonical group member", decision.State, SupplyChainSuppressionStateNotAffected, scope)
 		}
 	}
 
 	outsider := SupplyChainImpactFinding{CVEID: "CVE-9", AdvisoryID: "GHSA-z"}
-	outsiderSuppression := vulnerabilitySuppression{
+	outsiderSuppression := suppress.VulnerabilitySuppression{
 		SuppressionID: "suppression-group-member",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 		AuthoredAt:    authored,
-		Scope:         vulnerabilitySuppressionScope{CVEID: "CVE-2"},
+		Scope:         suppress.VulnerabilitySuppressionScope{CVEID: "CVE-2"},
 	}
-	if decision := EvaluateSupplyChainSuppression(outsider, []vulnerabilitySuppression{outsiderSuppression}, now); decision.State != SupplyChainSuppressionStateActive {
+	if decision := EvaluateSupplyChainSuppression(outsider, []suppress.VulnerabilitySuppression{outsiderSuppression}, now); decision.State != SupplyChainSuppressionStateActive {
 		t.Fatalf("State = %q, want %q for a finding outside the group", decision.State, SupplyChainSuppressionStateActive)
 	}
 }

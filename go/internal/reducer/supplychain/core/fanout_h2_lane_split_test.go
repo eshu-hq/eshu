@@ -13,10 +13,11 @@ import (
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // Failing-first consumer tests for #11520 H2: hot-id holder-read isolation
@@ -118,7 +119,7 @@ func (p *h2LaneStub) FindHolderScopes(ctx context.Context, ownScopeID string, lo
 // pack with combined mass under budget.
 func h2ChunkMasses(hot string, colds []string) map[string]int64 {
 	masses := make(map[string]int64, len(colds)+1)
-	masses[hot] = int64(fanOutHolderHotMassRows + 1)
+	masses[hot] = int64(fanout.FanOutHolderHotMassRows + 1)
 	for i, id := range colds {
 		masses[id] = int64(10 * (i + 1))
 	}
@@ -215,7 +216,7 @@ func TestH2ColdLaneCompletesWhileHotBurns(t *testing.T) {
 
 	type h2ReadResult struct {
 		set   map[string]struct{}
-		stats fanOutSplitStats
+		stats fanout.FanOutSplitStats
 		err   error
 	}
 	done := make(chan h2ReadResult, 1)
@@ -237,8 +238,8 @@ func TestH2ColdLaneCompletesWhileHotBurns(t *testing.T) {
 	if port.hotReturned.Load() {
 		t.Fatal("hot singleton returned before release: the burn simulation is broken")
 	}
-	if peak := port.peak.Load(); peak > int32(fanOutHolderReadParallelism) {
-		t.Fatalf("peak concurrent holder reads = %d, over the shared bound %d: lanes must share one budget of 4", peak, fanOutHolderReadParallelism)
+	if peak := port.peak.Load(); peak > int32(fanout.FanOutHolderReadParallelism) {
+		t.Fatalf("peak concurrent holder reads = %d, over the shared bound %d: lanes must share one budget of 4", peak, fanout.FanOutHolderReadParallelism)
 	}
 
 	release()

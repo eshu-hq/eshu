@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // capturingImpactBeginner wraps the fake impact transaction with the winners
@@ -80,7 +81,7 @@ func TestRetractionCountsItsCaptureRowsAtCaptureTime(t *testing.T) {
 	finding := changedTestFinding("CVE-2026-0001")
 	write := changedTestWrite(finding)
 	writer, beginner, _, recorded := captureWriterRecording()
-	beginner.state.retractCounts = map[string][2]int64{retractSupersededSupplyChainImpactFindingsQuery: {3, 2}}
+	beginner.state.retractCounts = map[string][2]int64{scwriter.RetractSupersededSupplyChainImpactFindingsQuery: {3, 2}}
 	result, err := writer.WriteSupplyChainImpactFindings(context.Background(), write)
 	if err != nil {
 		t.Fatalf("WriteSupplyChainImpactFindings() error = %v", err)
@@ -229,7 +230,7 @@ func TestWriteStagesOneDirtyRowWhenOnePassAddsAndRetiresTheSameKey(t *testing.T)
 		beginner.state.stored = []fakeStoredFinding{storedLike(write, retired)}
 		// Production tombstones the retired row and stages its key, so the
 		// canned counts report one tombstoned row and one marked key.
-		beginner.state.retractCounts = map[string][2]int64{retractSupersededSupplyChainImpactFindingsQuery: {1, 1}}
+		beginner.state.retractCounts = map[string][2]int64{scwriter.RetractSupersededSupplyChainImpactFindingsQuery: {1, 1}}
 		if _, err := writer.WriteSupplyChainImpactFindings(context.Background(), write); err != nil {
 			t.Fatalf("WriteSupplyChainImpactFindings() error = %v", err)
 		}
@@ -248,7 +249,7 @@ func TestWriteStagesOneDirtyRowWhenOnePassAddsAndRetiresTheSameKey(t *testing.T)
 		beginner.state.stored = []fakeStoredFinding{owned}
 		// The fencing guard keeps the fresher row, so production retracts
 		// nothing and stages nothing.
-		beginner.state.retractCounts = map[string][2]int64{retractSupersededSupplyChainImpactFindingsQuery: {0, 0}}
+		beginner.state.retractCounts = map[string][2]int64{scwriter.RetractSupersededSupplyChainImpactFindingsQuery: {0, 0}}
 		if _, err := writer.WriteSupplyChainImpactFindings(context.Background(), write); err != nil {
 			t.Fatalf("WriteSupplyChainImpactFindings() error = %v", err)
 		}
@@ -279,7 +280,7 @@ func TestWriteStagesOneDirtyRowWhenOnePassAddsAndRetiresTheSameKey(t *testing.T)
 		write.ScopedCVEIDs = []string{"CVE-2026-0400"}
 		writer, beginner, batches := captureWriter()
 		beginner.state.stored = []fakeStoredFinding{storedLike(write, retired)}
-		beginner.state.retractCounts = map[string][2]int64{retractSupersededSupplyChainImpactFindingsScopedQuery: {1, 1}}
+		beginner.state.retractCounts = map[string][2]int64{scwriter.RetractSupersededSupplyChainImpactFindingsScopedQuery: {1, 1}}
 		if _, err := writer.WriteSupplyChainImpactFindings(context.Background(), write); err != nil {
 			t.Fatalf("WriteSupplyChainImpactFindings() error = %v", err)
 		}
@@ -300,8 +301,8 @@ func TestRetractionCapturesRetractedFindingIdentifiers(t *testing.T) {
 	t.Parallel()
 
 	for name, query := range map[string]string{
-		"replace-set": retractSupersededSupplyChainImpactFindingsQuery,
-		"scoped":      retractSupersededSupplyChainImpactFindingsScopedQuery,
+		"replace-set": scwriter.RetractSupersededSupplyChainImpactFindingsQuery,
+		"scoped":      scwriter.RetractSupersededSupplyChainImpactFindingsScopedQuery,
 	} {
 		for _, want := range []string{
 			"DELETE FROM supply_chain_impact_finding_supports",
@@ -337,13 +338,13 @@ func TestRetractionCapturesRetractedFindingIdentifiers(t *testing.T) {
 func TestScopedRetractionFiltersOnTheCVEIDColumn(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(retractSupersededSupplyChainImpactFindingsScopedQuery, "AND cve_id = ANY($4::text[])") {
-		t.Fatalf("the scoped retraction does not filter on the cve_id column:\n%s", retractSupersededSupplyChainImpactFindingsScopedQuery)
+	if !strings.Contains(scwriter.RetractSupersededSupplyChainImpactFindingsScopedQuery, "AND cve_id = ANY($4::text[])") {
+		t.Fatalf("the scoped retraction does not filter on the cve_id column:\n%s", scwriter.RetractSupersededSupplyChainImpactFindingsScopedQuery)
 	}
-	if strings.Contains(retractSupersededSupplyChainImpactFindingsScopedQuery, "payload->>'cve_id'") {
+	if strings.Contains(scwriter.RetractSupersededSupplyChainImpactFindingsScopedQuery, "payload->>'cve_id'") {
 		t.Fatal("the scoped retraction still filters on the payload expression")
 	}
-	if strings.Contains(retractSupersededSupplyChainImpactFindingsQuery, "$4") {
+	if strings.Contains(scwriter.RetractSupersededSupplyChainImpactFindingsQuery, "$4") {
 		t.Fatal("the replace-set retraction names $4: it takes no CVE set")
 	}
 }

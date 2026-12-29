@@ -152,7 +152,7 @@ func sortedMembers(set map[string]struct{}) []string {
 }
 
 // canonicalCVEKey mirrors upstreamCVEKey in
-// go/internal/reducer/supplychain/core/os_advisory_upstream_group.go
+// go/internal/reducer/supplychain/evaluate/os_advisory_upstream_group.go
 // exactly (that predicate is unexported, so it cannot be imported): the
 // entry trimmed, with a case-insensitive CVE- prefix and something after
 // it. DEBIAN-CVE-*, UBUNTU-CVE-*, and DSA-* are advisory class, not CVE

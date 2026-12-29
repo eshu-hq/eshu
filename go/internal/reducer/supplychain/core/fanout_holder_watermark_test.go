@@ -8,6 +8,9 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -83,16 +86,16 @@ func TestFanOutStampOmitsTheTokenWhenUnset(t *testing.T) {
 func TestShadowOutcomeCountsSeparatelyFromPendingNoop(t *testing.T) {
 	t.Parallel()
 
-	var result fanOutResult
-	result.record(FanOutShadowWouldSkip)
-	if result.shadowSkipped != 1 {
-		t.Fatalf("shadowSkipped = %d, want 1", result.shadowSkipped)
+	var result fanout.FanOutResult
+	result.Record(FanOutShadowWouldSkip)
+	if result.ShadowSkipped != 1 {
+		t.Fatalf("shadowSkipped = %d, want 1", result.ShadowSkipped)
 	}
-	if result.pendingNoop != 0 {
-		t.Fatalf("pendingNoop = %d, want 0: the shadow outcome must not inflate the no-op count", result.pendingNoop)
+	if result.PendingNoop != 0 {
+		t.Fatalf("pendingNoop = %d, want 0: the shadow outcome must not inflate the no-op count", result.PendingNoop)
 	}
 	subSignals := map[string]float64{}
-	result.mergeSubSignals(subSignals)
+	result.MergeSubSignals(subSignals)
 	if got := subSignals["fanout_shadow_would_skip"]; got != 1 {
 		t.Fatalf("fanout_shadow_would_skip = %v, want 1", got)
 	}
@@ -135,7 +138,7 @@ func TestMergedStampScopesBothChanges(t *testing.T) {
 	if len(got) != 2 || !want[got[0]] || !want[got[1]] {
 		t.Fatalf("ScopedPassCVEIDs() = %v, want both CVE-2026-7001 and CVE-2026-7002 derived", got)
 	}
-	if !fanOutOneHop(intent) {
+	if !evidence.FanOutOneHop(intent) {
 		t.Fatal("a merged-stamp first attempt is not one hop: the reopened pass would run full, not scoped")
 	}
 }
@@ -187,10 +190,10 @@ func TestOldStampWithoutATokenParsesAsTokenLess(t *testing.T) {
 	if err := json.Unmarshal(stamp, &decoded); err != nil {
 		t.Fatalf("unmarshal stamp: %v", err)
 	}
-	if got := fanOutStampFencingToken(decoded); got != 0 {
+	if got := fanout.FanOutStampFencingToken(decoded); got != 0 {
 		t.Fatalf("token of a pre-token stamp = %d, want 0 (absent reads as unset)", got)
 	}
-	if got := fanOutStampFencingToken(map[string]any{
+	if got := fanout.FanOutStampFencingToken(map[string]any{
 		FanOutStampFencingTokenKey: "not-a-number",
 	}); got != 0 {
 		t.Fatalf("token of a corrupt stamp = %d, want 0 (fail closed, never coerce)", got)

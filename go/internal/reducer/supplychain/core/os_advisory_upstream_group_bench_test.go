@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // upstreamBenchEnvelopes builds a fleet-shaped advisory batch: plain counts of
@@ -141,7 +142,7 @@ func BenchmarkBuildSupplyChainImpactIndexUpstreamGrouping(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				if _, _, err := buildSupplyChainImpactIndexWithQuarantine(envelopes); err != nil {
+				if _, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -152,7 +153,7 @@ func BenchmarkBuildSupplyChainImpactIndexUpstreamGrouping(b *testing.B) {
 		b.Run(fmt.Sprintf("bundle_records=300_cves=%d_pkgs=3", cves), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				if _, _, err := buildSupplyChainImpactIndexWithQuarantine(envelopes); err != nil {
+				if _, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes); err != nil {
 					b.Fatal(err)
 				}
 			}

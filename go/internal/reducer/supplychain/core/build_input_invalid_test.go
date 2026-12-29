@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // TestBuildSupplyChainImpactFindingsQuarantinesOSPackageMissingInstalledVersion
@@ -99,7 +100,7 @@ func TestBuildSupplyChainImpactFindingsQuarantinesOSPackageMissingInstalledVersi
 
 	envelopes := append([]facts.Envelope{malformed}, validEnvelopes...)
 
-	findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes)
+	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes)
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactFindingsWithQuarantine returned error %v; a single malformed vulnerability.os_package fact must be quarantined per-fact, not fail the whole batch", err)
 	}
@@ -165,7 +166,7 @@ func TestBuildSupplyChainImpactIndexQuarantinesPackageConsumptionMissingPackageI
 		},
 	}
 
-	index, quarantined, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{malformed, valid})
+	index, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{malformed, valid})
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactIndexWithQuarantine() error = %v, want nil", err)
 	}
@@ -179,7 +180,7 @@ func TestBuildSupplyChainImpactIndexQuarantinesPackageConsumptionMissingPackageI
 		t.Fatalf("quarantined[0].Field = %q, want package_id", quarantined[0].Field)
 	}
 
-	consumption := index.consumption["pkg:npm/express"]
+	consumption := index.Consumption["pkg:npm/express"]
 	if len(consumption) != 1 {
 		t.Fatalf("indexed consumption rows = %d, want 1 valid sibling", len(consumption))
 	}
@@ -204,7 +205,7 @@ func TestBuildSupplyChainImpactIndexQuarantinesPackageConsumptionMissingPackageI
 func TestBuildSupplyChainImpactFindingsOSPackagePresentButEmptyVendorAdvisorySourceDecodes(t *testing.T) {
 	t.Parallel()
 
-	findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
+	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
 		vulnerabilityCVEFactWithProvenance(
 			"redhat-cve-ambiguous-quarantine",
 			"CVE-2026-9002",

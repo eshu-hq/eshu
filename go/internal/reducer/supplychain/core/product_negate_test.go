@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 )
 
 // nvdLogicalContext is the configuration- and node-level logic the NVD
@@ -219,7 +220,7 @@ func TestSupplyChainAffectedProductFromEnvelopeDecodesLogicalFlags(t *testing.T)
 	envelope := nvdAffectedProductFactWithLogic("product-1", "CVE-2026-0903", testImpactProductCriteria, testImpactMatchCriteriaID,
 		nvdLogicalContext{configurationOperator: "AND", configurationNegate: true, nodeOperator: "OR", nodeNegate: true})
 
-	product, err := supplyChainAffectedProductFromEnvelope(envelope)
+	product, err := advisory.SupplyChainAffectedProductFromEnvelope(envelope)
 	if err != nil {
 		t.Fatalf("supplyChainAffectedProductFromEnvelope() error = %v", err)
 	}

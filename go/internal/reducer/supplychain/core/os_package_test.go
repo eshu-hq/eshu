@@ -9,6 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 func TestBuildSupplyChainImpactFindingsUsesVendorRPMOSPackageEvidence(t *testing.T) {
@@ -59,8 +61,8 @@ func TestBuildSupplyChainImpactFindingsUsesVendorRPMOSPackageEvidence(t *testing
 	got := findings[0]
 	// No rpm row in the host-line table: the listed EVR has no release evidence (#9945).
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
-	if got.MatchReason != supplyChainVersionReasonOSReleaseUnverified {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonOSReleaseUnverified)
+	if got.MatchReason != version.SupplyChainVersionReasonOSReleaseUnverified {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, version.SupplyChainVersionReasonOSReleaseUnverified)
 	}
 	if got.ObservedVersion != "1:3.0.7-18.el9_2" {
 		t.Fatalf("ObservedVersion = %q, want RPM EVR from os package fact", got.ObservedVersion)
@@ -181,8 +183,8 @@ func TestBuildSupplyChainImpactFindingsUsesVendorAPKOSPackageEvidence(t *testing
 	if got.RuntimeReachability != "image_os_package" {
 		t.Fatalf("RuntimeReachability = %q, want image_os_package", got.RuntimeReachability)
 	}
-	if got.MatchReason != supplyChainVersionReasonAPKExactAffected {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonAPKExactAffected)
+	if got.MatchReason != finding.SupplyChainVersionReasonAPKExactAffected {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, finding.SupplyChainVersionReasonAPKExactAffected)
 	}
 	if got.DetectionProfile != DetectionProfilePrecise {
 		t.Fatalf("DetectionProfile = %q, want precise", got.DetectionProfile)
@@ -227,7 +229,7 @@ func TestBuildSupplyChainImpactFindingsUsesCollectorShapedOSVDebianAndAPKRanges(
 			installedVersion: "3.0.11-1~deb12u2",
 			fixedVersion:     "3.0.11-1~deb12u3",
 			wantStatus:       SupplyChainImpactPossiblyAffected,
-			wantReason:       supplyChainVersionReasonOSReleaseUnverified,
+			wantReason:       version.SupplyChainVersionReasonOSReleaseUnverified,
 			wantProfile:      DetectionProfileComprehensive,
 			wantSource:       "debian",
 		},
@@ -261,7 +263,7 @@ func TestBuildSupplyChainImpactFindingsUsesCollectorShapedOSVDebianAndAPKRanges(
 			installedVersion: "3.1.4-r5",
 			fixedVersion:     "3.1.4-r6",
 			wantStatus:       SupplyChainImpactPossiblyAffected,
-			wantReason:       supplyChainVersionReasonOSReleaseUnverified,
+			wantReason:       version.SupplyChainVersionReasonOSReleaseUnverified,
 			wantProfile:      DetectionProfileComprehensive,
 			wantSource:       "alpine",
 		},

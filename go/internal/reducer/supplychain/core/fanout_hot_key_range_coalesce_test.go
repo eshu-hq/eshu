@@ -314,9 +314,9 @@ func TestHotKeyRangeCoalescedPreservesReopenOutcomes(t *testing.T) {
 			if len(port.rangeCalls) != tc.wantCalls {
 				t.Fatalf("rangeCalls = %d, want %d", len(port.rangeCalls), tc.wantCalls)
 			}
-			if result.reopened != 1 || result.pendingNoop != 1 || result.stampWidened != 1 {
+			if result.Reopened != 1 || result.PendingNoop != 1 || result.StampWidened != 1 {
 				t.Fatalf("outcomes reopened=%d pending_noop=%d stamp_widened=%d, want 1/1/1",
-					result.reopened, result.pendingNoop, result.stampWidened)
+					result.Reopened, result.PendingNoop, result.StampWidened)
 			}
 			if got := port.outcomes["holder-fresh"]; got != FanOutReopened {
 				t.Fatalf("holder-fresh outcome = %v, want reopened", got)

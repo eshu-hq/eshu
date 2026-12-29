@@ -3,6 +3,18 @@
 
 package core
 
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+)
+
 // Fixture for eshu-hq/eshu#9878 Phase 2 item 2.3: how KEV and EPSS changes
 // reach existing findings.
 //
@@ -24,17 +36,6 @@ package core
 // and emulates the documented winner order (priority_score DESC,
 // has_payload_finding_id DESC, fact_id ASC, no score_date tiebreak) over the
 // projected rows; it does not touch the Postgres winners store.
-
-import (
-	"context"
-	"fmt"
-	"slices"
-	"strings"
-	"testing"
-	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/facts"
-)
 
 const rescore9878CVE = "CVE-2026-9001"
 
@@ -75,11 +76,11 @@ type rescore9878WinnersRow struct {
 }
 
 func projectRescore9878WinnersRow(write SupplyChainImpactWrite, finding SupplyChainImpactFinding) rescore9878WinnersRow {
-	payload := supplyChainImpactPayload(write, finding)
+	payload := writer.SupplyChainImpactPayload(write, finding)
 	_, hasFinding := payload["finding_id"]
 	return rescore9878WinnersRow{
-		canonicalKey:      supplyChainImpactStableFactKey(write, finding),
-		factID:            supplyChainImpactFactID(write, finding),
+		canonicalKey:      writer.SupplyChainImpactStableFactKey(write, finding),
+		factID:            writer.SupplyChainImpactFactID(write, finding),
 		hasPayloadFinding: hasFinding,
 		priorityScore:     finding.PriorityScore,
 		priorityBucket:    string(finding.PriorityBucket),
@@ -281,7 +282,7 @@ func TestKEVEPSSRescoreRerunCadence9878(t *testing.T) {
 	t.Logf("kev synchronous at build: priority=%d bucket=%s", finding.PriorityScore, finding.PriorityBucket)
 
 	probe := SupplyChainImpactWinnersMaintainer{}
-	if got := probe.interval(); got != 30*time.Second {
+	if got := probe.IntervalMethod(); got != 30*time.Second {
 		t.Fatalf("maintainer interval = %v, want 30s default cadence", got)
 	}
 	rebuilder := &fakeWinnersRebuilder{}

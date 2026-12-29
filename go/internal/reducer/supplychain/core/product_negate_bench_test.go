@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // benchProductEnvelopes builds count CVEs with one NVD match each, every
@@ -50,7 +51,7 @@ func BenchmarkBuildSupplyChainImpactIndexAffectedProducts(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				if _, _, err := buildSupplyChainImpactIndexWithQuarantine(envelopes); err != nil {
+				if _, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -74,7 +75,7 @@ func BenchmarkBuildSupplyChainImpactFindingsAffectedProducts(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				if _, _, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes); err != nil {
+				if _, _, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes); err != nil {
 					b.Fatal(err)
 				}
 			}

@@ -10,11 +10,13 @@ import (
 	"reflect"
 	"testing"
 
+	scfanout "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 func fanOutStampPayload() map[string]any {
@@ -181,8 +183,8 @@ func TestDeferredCounterCountsEachHolderOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	holders := make([]string, 0, 2*fanOutHolderCap+1)
-	for i := 0; i < 2*fanOutHolderCap+1; i++ {
+	holders := make([]string, 0, 2*scfanout.FanOutHolderCap+1)
+	for i := 0; i < 2*scfanout.FanOutHolderCap+1; i++ {
 		holders = append(holders, fmt.Sprintf("holder-%05d", i))
 	}
 	port := &stubFanOut{holders: holders, payload: map[string]any{}}
@@ -195,7 +197,7 @@ func TestDeferredCounterCountsEachHolderOnce(t *testing.T) {
 	if _, err := handler.Handle(context.Background(), fanOutIntent(1, port.payload)); err != nil {
 		t.Fatal(err)
 	}
-	if got := fanOutCount(t, reader)["deferred"]; got != fanOutHolderCap+1 {
-		t.Fatalf("deferred = %d, want %d (each holder deferred once)", got, fanOutHolderCap+1)
+	if got := fanOutCount(t, reader)["deferred"]; got != scfanout.FanOutHolderCap+1 {
+		t.Fatalf("deferred = %d, want %d (each holder deferred once)", got, scfanout.FanOutHolderCap+1)
 	}
 }

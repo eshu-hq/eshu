@@ -8,10 +8,12 @@ import (
 	"reflect"
 	"testing"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // This file pins the L7 re-key operator signal (#10408, criterion 3.3): the
@@ -95,7 +97,7 @@ func TestClassifyRekeyOutcome(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, count := classifyRekeyOutcome(tc.rep, tc.orphaned)
+			got, count := writer.ClassifyRekeyOutcome(tc.rep, tc.orphaned)
 			if got != tc.want || count != tc.wantBool {
 				t.Fatalf("classifyRekeyOutcome(%+v, orphaned=%d) = (%q, %v), want (%q, %v)",
 					tc.rep, tc.orphaned, got, count, tc.want, tc.wantBool)
@@ -111,17 +113,17 @@ func TestClassifyRekeyOutcome(t *testing.T) {
 func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 	t.Parallel()
 
-	mkRow := func(factID, key, digest, cve string, members ...string) changedRow {
-		return changedRow{factID: factID, stableKey: key, digest: digest, cveID: cve, members: members}
+	mkRow := func(factID, key, digest, cve string, members ...string) writer.ChangedRow {
+		return writer.ChangedRow{FactID: factID, StableKey: key, Digest: digest, CveID: cve, Members: members}
 	}
-	mkStored := func(factID, gen, key, digest, cve string, members ...string) storedFinding {
-		return storedFinding{factID: factID, generationID: gen, stableKey: key, digest: digest, cveID: cve, fencingToken: 5, members: members}
+	mkStored := func(factID, gen, key, digest, cve string, members ...string) writer.StoredFinding {
+		return writer.StoredFinding{FactID: factID, GenerationID: gen, StableKey: key, Digest: digest, CveID: cve, FencingToken: 5, Members: members}
 	}
 
 	tests := []struct {
 		name       string
-		rows       []changedRow
-		stored     []storedFinding
+		rows       []writer.ChangedRow
+		stored     []writer.StoredFinding
 		gen        string
 		retract    bool
 		want       RekeyOutcome
@@ -130,10 +132,10 @@ func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 	}{
 		{
 			name: "EPSS-only refresh stays silent",
-			rows: []changedRow{
+			rows: []writer.ChangedRow{
 				mkRow("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601"),
 			},
-			stored: []storedFinding{
+			stored: []writer.StoredFinding{
 				mkStored("old-a", "gen-old", "k-a", "d-old", "CVE-2026-0601", "CVE-2026-0601"),
 			},
 			gen: "gen-new", retract: true,
@@ -141,11 +143,11 @@ func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 		},
 		{
 			name: "new admission stays silent",
-			rows: []changedRow{
+			rows: []writer.ChangedRow{
 				mkRow("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601"),
 				mkRow("new-b", "k-b", "d-new", "CVE-2026-0900", "CVE-2026-0900"),
 			},
-			stored: []storedFinding{
+			stored: []writer.StoredFinding{
 				mkStored("old-a", "gen-old", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601"),
 			},
 			gen: "gen-new", retract: true,
@@ -153,7 +155,7 @@ func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 		},
 		{
 			name: "bootstrap first pass stays silent",
-			rows: []changedRow{
+			rows: []writer.ChangedRow{
 				mkRow("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601"),
 			},
 			stored: nil,
@@ -162,10 +164,10 @@ func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 		},
 		{
 			name: "generation rollover rewrite stays silent",
-			rows: []changedRow{
+			rows: []writer.ChangedRow{
 				mkRow("new-a", "k-a", "d-same", "CVE-2026-0601", "CVE-2026-0601"),
 			},
-			stored: []storedFinding{
+			stored: []writer.StoredFinding{
 				mkStored("old-a", "gen-old", "k-a", "d-same", "CVE-2026-0601", "CVE-2026-0601"),
 			},
 			gen: "gen-new", retract: true,
@@ -173,10 +175,10 @@ func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 		},
 		{
 			name: "member-only refresh counts member_only",
-			rows: []changedRow{
+			rows: []writer.ChangedRow{
 				mkRow("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0603"),
 			},
-			stored: []storedFinding{
+			stored: []writer.StoredFinding{
 				mkStored("old-a", "gen-old", "k-a", "d-old", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0602"),
 			},
 			gen: "gen-new", retract: true,
@@ -185,10 +187,10 @@ func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 		},
 		{
 			name: "two-group merge counts merge",
-			rows: []changedRow{
+			rows: []writer.ChangedRow{
 				mkRow("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0602"),
 			},
-			stored: []storedFinding{
+			stored: []writer.StoredFinding{
 				mkStored("old-a", "gen-old", "k-a", "d-old", "CVE-2026-0601", "CVE-2026-0601"),
 				mkStored("dead-b", "gen-old", "k-b", "d-old", "CVE-2026-0602", "CVE-2026-0602"),
 			},
@@ -198,11 +200,11 @@ func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 		},
 		{
 			name: "alias-removal split counts split",
-			rows: []changedRow{
+			rows: []writer.ChangedRow{
 				mkRow("new-a", "k-a", "d-new", "CVE-2026-0601", "CVE-2026-0601"),
 				mkRow("new-h", "k-h", "d-new", "CVE-2026-0602", "CVE-2026-0602"),
 			},
-			stored: []storedFinding{
+			stored: []writer.StoredFinding{
 				mkStored("old-a", "gen-old", "k-a", "d-old", "CVE-2026-0601", "CVE-2026-0601", "CVE-2026-0602"),
 			},
 			gen: "gen-new", retract: true,
@@ -212,7 +214,7 @@ func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 		{
 			name: "withdrawal with no survivors counts retire_only",
 			rows: nil,
-			stored: []storedFinding{
+			stored: []writer.StoredFinding{
 				mkStored("dead-b", "gen-old", "k-b", "d-old", "CVE-2026-0602", "CVE-2026-0602"),
 			},
 			gen: "gen-new", retract: true,
@@ -221,10 +223,10 @@ func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 		},
 		{
 			name: "partial pass that drops a group reports no retirement",
-			rows: []changedRow{
+			rows: []writer.ChangedRow{
 				mkRow("new-a", "k-a", "d-same", "CVE-2026-0601", "CVE-2026-0601"),
 			},
-			stored: []storedFinding{
+			stored: []writer.StoredFinding{
 				mkStored("old-a", "gen-old", "k-a", "d-same", "CVE-2026-0601", "CVE-2026-0601"),
 				mkStored("old-b", "gen-old", "k-b", "d-old", "CVE-2026-0602", "CVE-2026-0602"),
 			},
@@ -235,7 +237,7 @@ func TestReportRekeyIdentityProductionShapes(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := reportRekeyIdentity(tc.rows, tc.stored, tc.gen, 7, tc.retract, nil)
+			got := writer.ReportRekeyIdentity(tc.rows, tc.stored, tc.gen, 7, tc.retract, nil)
 			if got.Outcome != tc.want || got.Count != tc.wantCount {
 				t.Fatalf("reportRekeyIdentity() = (%q, count=%v), want (%q, count=%v)",
 					got.Outcome, got.Count, tc.want, tc.wantCount)
@@ -272,7 +274,7 @@ func TestEmitRekeyCountsOutcome(t *testing.T) {
 			Tombstoned: 1,
 			Count:      true,
 		},
-	}, suppressionCarryTally{carried: 1}, subSignals)
+	}, suppress.SuppressionCarryTally{Carried: 1}, subSignals)
 
 	counts := rekeyCounts(t, reader)
 	if got := counts[string(RekeyOutcomeMerge)]; got != 1 {
@@ -281,14 +283,14 @@ func TestEmitRekeyCountsOutcome(t *testing.T) {
 	if got := carriedCounts(t, reader)[string(RekeyOutcomeMerge)]; got != 1 {
 		t.Fatalf("carried_via_member_total{outcome=merge} = %d, want 1", got)
 	}
-	if got := subSignals[rekeyGroupsTouchedSubSignal]; got != 2 {
-		t.Fatalf("sub-signal %q = %v, want 2", rekeyGroupsTouchedSubSignal, got)
+	if got := subSignals[writer.RekeyGroupsTouchedSubSignal]; got != 2 {
+		t.Fatalf("sub-signal %q = %v, want 2", writer.RekeyGroupsTouchedSubSignal, got)
 	}
-	if got := subSignals[rekeyFindingsRekeyedSubSignal]; got != 1 {
-		t.Fatalf("sub-signal %q = %v, want 1", rekeyFindingsRekeyedSubSignal, got)
+	if got := subSignals[writer.RekeyFindingsRekeyedSubSignal]; got != 1 {
+		t.Fatalf("sub-signal %q = %v, want 1", writer.RekeyFindingsRekeyedSubSignal, got)
 	}
-	if got := subSignals[rekeyRowsTombstonedSubSignal]; got != 1 {
-		t.Fatalf("sub-signal %q = %v, want 1", rekeyRowsTombstonedSubSignal, got)
+	if got := subSignals[writer.RekeyRowsTombstonedSubSignal]; got != 1 {
+		t.Fatalf("sub-signal %q = %v, want 1", writer.RekeyRowsTombstonedSubSignal, got)
 	}
 
 	// A no-identity-change pass counts nothing and reports zero magnitudes,
@@ -298,7 +300,7 @@ func TestEmitRekeyCountsOutcome(t *testing.T) {
 	h.emitRekey(ctx, SupplyChainImpactWriteResult{
 		FactsWritten:   4,
 		FactsRetracted: 0,
-	}, suppressionCarryTally{}, silent)
+	}, suppress.SuppressionCarryTally{}, silent)
 	after := rekeyCounts(t, reader)
 	if len(after) != len(counts) {
 		t.Fatalf("silent pass changed the counter: before %v, after %v", counts, after)
@@ -308,8 +310,8 @@ func TestEmitRekeyCountsOutcome(t *testing.T) {
 			t.Fatalf("silent pass moved outcome %q: before %d, after %d", outcome, before, after[outcome])
 		}
 	}
-	if got := silent[rekeyGroupsTouchedSubSignal]; got != 0 {
-		t.Fatalf("silent sub-signal %q = %v, want 0", rekeyGroupsTouchedSubSignal, got)
+	if got := silent[writer.RekeyGroupsTouchedSubSignal]; got != 0 {
+		t.Fatalf("silent sub-signal %q = %v, want 0", writer.RekeyGroupsTouchedSubSignal, got)
 	}
 }
 
@@ -335,7 +337,7 @@ func TestEmitRekeyCountsSplitOrphan(t *testing.T) {
 			Findings: 2,
 			Count:    true,
 		},
-	}, suppressionCarryTally{orphaned: 1}, map[string]float64{})
+	}, suppress.SuppressionCarryTally{Orphaned: 1}, map[string]float64{})
 
 	if got := rekeyCounts(t, reader)[string(RekeyOutcomeSplit)]; got != 1 {
 		t.Fatalf("rekey_total{outcome=split} = %d, want 1", got)

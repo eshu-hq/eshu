@@ -3,7 +3,12 @@
 
 package core
 
-import "testing"
+import (
+	"testing"
+
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+)
 
 func TestBuildSupplyChainImpactRemediationSupportsLanguageEcosystems(t *testing.T) {
 	t.Parallel()
@@ -21,7 +26,7 @@ func TestBuildSupplyChainImpactRemediationSupportsLanguageEcosystems(t *testing.
 		{
 			name: "go module direct require must be bumped",
 			finding: remediationFinding("gomod", "v1.2.3", "v1.2.0", "<v1.2.4", "v1.2.4",
-				supplyChainVersionReasonGoSemverAffectedRange, true, []string{"example.com/mod"}),
+				scfinding.SupplyChainVersionReasonGoSemverAffectedRange, true, []string{"example.com/mod"}),
 			wantReason:       SupplyChainRemediationReasonDirectRangeBlocked,
 			wantConfidence:   SupplyChainRemediationConfidenceExact,
 			wantAllowsFix:    SupplyChainRemediationManifestBlocked,
@@ -30,7 +35,7 @@ func TestBuildSupplyChainImpactRemediationSupportsLanguageEcosystems(t *testing.
 		{
 			name: "pypi specifier range admits fix",
 			finding: remediationFinding("pypi", "2.31.0", ">=2.31,<3", "<2.31.1", "2.31.1",
-				supplyChainVersionReasonPyPIPep440AffectedRange, true, []string{"requests"}),
+				scfinding.SupplyChainVersionReasonPyPIPep440AffectedRange, true, []string{"requests"}),
 			wantReason:       SupplyChainRemediationReasonDirectUpgradeAllowed,
 			wantConfidence:   SupplyChainRemediationConfidenceExact,
 			wantAllowsFix:    SupplyChainRemediationManifestAllowed,
@@ -39,7 +44,7 @@ func TestBuildSupplyChainImpactRemediationSupportsLanguageEcosystems(t *testing.
 		{
 			name: "pypi manifest-only range preserves missing installed version",
 			finding: remediationFinding("pypi", "", ">=2.31,<3", "<2.31.1", "2.31.1",
-				supplyChainVersionReasonRangeOnlyManifest, true, []string{"requests"}),
+				version.SupplyChainVersionReasonRangeOnlyManifest, true, []string{"requests"}),
 			wantReason:       SupplyChainRemediationReasonDirectUpgradeAllowed,
 			wantConfidence:   SupplyChainRemediationConfidenceExact,
 			wantAllowsFix:    SupplyChainRemediationManifestAllowed,
@@ -49,7 +54,7 @@ func TestBuildSupplyChainImpactRemediationSupportsLanguageEcosystems(t *testing.
 		{
 			name: "maven bracket range admits fix",
 			finding: remediationFinding("maven", "3.9.8", "[3.8.0,4.0.0)", "[3.8.0,3.9.9)", "3.9.9",
-				supplyChainVersionReasonMavenRangeMatch, true, []string{"org.apache.maven:maven-core"}),
+				scfinding.SupplyChainVersionReasonMavenRangeMatch, true, []string{"org.apache.maven:maven-core"}),
 			wantReason:       SupplyChainRemediationReasonDirectUpgradeAllowed,
 			wantConfidence:   SupplyChainRemediationConfidenceExact,
 			wantAllowsFix:    SupplyChainRemediationManifestAllowed,
@@ -58,7 +63,7 @@ func TestBuildSupplyChainImpactRemediationSupportsLanguageEcosystems(t *testing.
 		{
 			name: "gradle alias uses maven bracket semantics",
 			finding: remediationFinding("gradle", "1.7.20", "[1.7.0,1.8.0)", "[1.7.0,1.7.21)", "1.7.21",
-				supplyChainVersionReasonMavenRangeMatch, true, []string{"org.jetbrains.kotlin:kotlin-gradle-plugin"}),
+				scfinding.SupplyChainVersionReasonMavenRangeMatch, true, []string{"org.jetbrains.kotlin:kotlin-gradle-plugin"}),
 			wantReason:       SupplyChainRemediationReasonDirectUpgradeAllowed,
 			wantConfidence:   SupplyChainRemediationConfidenceExact,
 			wantAllowsFix:    SupplyChainRemediationManifestAllowed,
@@ -67,7 +72,7 @@ func TestBuildSupplyChainImpactRemediationSupportsLanguageEcosystems(t *testing.
 		{
 			name: "nuget prerelease keeps semver ordering",
 			finding: remediationFinding("nuget", "13.0.4-beta.1", "[13.0.0,14.0.0)", "[13.0.0,13.0.4)", "13.0.4",
-				supplyChainVersionReasonNuGetSemverAffectedRange, true, []string{"Newtonsoft.Json"}),
+				scfinding.SupplyChainVersionReasonNuGetSemverAffectedRange, true, []string{"Newtonsoft.Json"}),
 			wantReason:       SupplyChainRemediationReasonDirectUpgradeAllowed,
 			wantConfidence:   SupplyChainRemediationConfidenceExact,
 			wantAllowsFix:    SupplyChainRemediationManifestAllowed,
@@ -76,7 +81,7 @@ func TestBuildSupplyChainImpactRemediationSupportsLanguageEcosystems(t *testing.
 		{
 			name: "cargo bare manifest requirement is caret-compatible",
 			finding: remediationFinding("cargo", "1.0.116", "1.0.116", "<1.0.117", "1.0.117",
-				supplyChainVersionReasonCargoSemverAffectedRange, true, []string{"serde"}),
+				scfinding.SupplyChainVersionReasonCargoSemverAffectedRange, true, []string{"serde"}),
 			wantReason:       SupplyChainRemediationReasonDirectUpgradeAllowed,
 			wantConfidence:   SupplyChainRemediationConfidenceExact,
 			wantAllowsFix:    SupplyChainRemediationManifestAllowed,
@@ -85,7 +90,7 @@ func TestBuildSupplyChainImpactRemediationSupportsLanguageEcosystems(t *testing.
 		{
 			name: "composer constraint admits fix",
 			finding: remediationFinding("composer", "2.4.1", "^2.4", "<2.4.3", "2.4.3",
-				supplyChainVersionReasonComposerSemverAffectedRange, true, []string{"symfony/http-foundation"}),
+				scfinding.SupplyChainVersionReasonComposerSemverAffectedRange, true, []string{"symfony/http-foundation"}),
 			wantReason:       SupplyChainRemediationReasonDirectUpgradeAllowed,
 			wantConfidence:   SupplyChainRemediationConfidenceExact,
 			wantAllowsFix:    SupplyChainRemediationManifestAllowed,
@@ -94,7 +99,7 @@ func TestBuildSupplyChainImpactRemediationSupportsLanguageEcosystems(t *testing.
 		{
 			name: "rubygems transitive dependency names parent package",
 			finding: remediationFinding("rubygems", "3.2.1", "~> 3.2.0", "<3.2.4", "3.2.4",
-				supplyChainVersionReasonRubyGemsAffectedRange, false, []string{"rails", "rack"}),
+				scfinding.SupplyChainVersionReasonRubyGemsAffectedRange, false, []string{"rails", "rack"}),
 			wantReason:        SupplyChainRemediationReasonTransitiveParentUpgrade,
 			wantConfidence:    SupplyChainRemediationConfidencePartial,
 			wantAllowsFix:     SupplyChainRemediationManifestUnknown,
@@ -141,7 +146,7 @@ func TestBuildSupplyChainImpactRemediationSupportsMultipleFixedBranchesPerEcosys
 	t.Parallel()
 
 	finding := remediationFinding("maven", "1.2.0", "[1.0.0,3.0.0)", "[1.0.0,1.2.9)", "2.0.0",
-		supplyChainVersionReasonMavenRangeMatch, true, []string{"org.example:lib"})
+		scfinding.SupplyChainVersionReasonMavenRangeMatch, true, []string{"org.example:lib"})
 	finding.FixedVersionSource = "osv"
 	finding.FixedVersionBranches = []FixedVersionBranch{
 		{Version: "2.0.0", Source: "osv"},
@@ -170,7 +175,7 @@ func TestBuildSupplyChainImpactRemediationSupportsVendorOSManagers(t *testing.T)
 	t.Parallel()
 
 	rpm := remediationFinding("redhat", "1:3.0.7-18.el9_2", "", "1:3.0.7-18.el9_2", "1:3.0.7-19.el9_2",
-		supplyChainVersionReasonRPMExactAffected, true, []string{"openssl"})
+		scfinding.SupplyChainVersionReasonRPMExactAffected, true, []string{"openssl"})
 	rpm.FixedVersionSource = "redhat"
 	rpm.FixedVersionBranches = []FixedVersionBranch{{Version: "1:3.0.7-19.el9_2", Source: "redhat"}}
 
@@ -189,7 +194,7 @@ func TestBuildSupplyChainImpactRemediationSupportsVendorOSManagers(t *testing.T)
 	}
 
 	dpkg := remediationFinding("debian", "1.2.3-1", "", "1.2.3-1", "1.2.3-2",
-		supplyChainVersionReasonDPKGExactAffected, true, []string{"openssl"})
+		scfinding.SupplyChainVersionReasonDPKGExactAffected, true, []string{"openssl"})
 	dpkg.FixedVersionSource = "debian"
 	dpkg.FixedVersionBranches = []FixedVersionBranch{{Version: "1.2.3-2", Source: "debian"}}
 

@@ -13,10 +13,12 @@ import (
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
 )
@@ -49,7 +51,7 @@ func TestRealWriterUnanchoredNVDAffectedProductReopensSBOMHolder(t *testing.T) {
 	prodEnv.ScopeID = nvdScope
 
 	beginner, state := wireBeginner()
-	state.candidates = []suppressionGeneration{
+	state.candidates = []scwriter.SuppressionGeneration{
 		wireGen("gen-nvd-1", 1, false, false),
 	}
 	state.affectedProductWholeGen = [][2]string{{cveID, ""}}
@@ -117,7 +119,7 @@ func TestAffectedProductDiffContract(t *testing.T) {
 		prodEnv.ScopeID = nvdScope
 
 		beginner, state := wireBeginner()
-		state.candidates = []suppressionGeneration{
+		state.candidates = []scwriter.SuppressionGeneration{
 			wireGen("gen-nvd-1", 1, true, false),
 			wireGen("gen-nvd-2", 2, false, false),
 		}
@@ -155,7 +157,7 @@ func TestAffectedProductDiffContract(t *testing.T) {
 		cveEnv.ScopeID = nvdScope
 
 		beginner, state := wireBeginner()
-		state.candidates = []suppressionGeneration{
+		state.candidates = []scwriter.SuppressionGeneration{
 			wireGen("gen-nvd-1", 1, true, false),
 			wireGen("gen-nvd-2", 2, false, false),
 		}
@@ -192,7 +194,7 @@ func TestAffectedProductDiffContract(t *testing.T) {
 		t.Parallel()
 		for _, recovery := range []bool{false, true} {
 			beginner, state := wireBeginner()
-			state.candidates = []suppressionGeneration{
+			state.candidates = []scwriter.SuppressionGeneration{
 				wireGen("gen-nvd-1", 1, true, false),
 				wireGen("gen-nvd-2", 2, true, false),
 			}
@@ -227,7 +229,7 @@ func TestAffectedProductDiffContract(t *testing.T) {
 		prodEnv.ScopeID = nvdScope
 
 		beginner, state := wireBeginner()
-		state.candidates = []suppressionGeneration{wireGen("gen-nvd-1", 1, false, false)}
+		state.candidates = []scwriter.SuppressionGeneration{wireGen("gen-nvd-1", 1, false, false)}
 		state.affectedProductWholeGen = [][2]string{{cveID, ""}}
 		port := &sbomProductFanOutStub{
 			stubFanOut: &stubFanOut{payload: map[string]any{
@@ -272,7 +274,7 @@ func TestAffectedProductDiffContract(t *testing.T) {
 				t.Fatalf("kinds %v error = %v", kinds, err)
 			}
 			for _, q := range recordedQueries(state) {
-				if q == selectAffectedProductDiffPairQuery || q == selectAffectedProductWholeGenerationQuery {
+				if q == scwriter.SelectAffectedProductDiffPairQuery || q == scwriter.SelectAffectedProductWholeGenerationQuery {
 					t.Fatalf("kinds %v issued affected_product diff query", kinds)
 				}
 			}
@@ -280,12 +282,12 @@ func TestAffectedProductDiffContract(t *testing.T) {
 	})
 }
 
-func truncatedAffectedProductWalkCandidates() []suppressionGeneration {
+func truncatedAffectedProductWalkCandidates() []scwriter.SuppressionGeneration {
 	// Seven generations (6 adjacent pairs > suppressionWalkMaxPairs+1 = 5):
 	// gen-1 is the admitted baseline; gen-2 is folded into the endpoint step
 	// gen-1 -> gen-3 (WalkTruncated = 1), followed by 4 adjacent pairs through
 	// gen-7 (5 statements total).
-	return []suppressionGeneration{
+	return []scwriter.SuppressionGeneration{
 		wireGen("gen-nvd-1", 1, true, false),
 		wireGen("gen-nvd-2", 2, false, false),
 		wireGen("gen-nvd-3", 3, false, false),
@@ -304,24 +306,24 @@ func TestAffectedProductDiffReportAndTruncatedWalk(t *testing.T) {
 	t.Run("whole generation baseline reports counts and duration", func(t *testing.T) {
 		t.Parallel()
 		beginner, state := wireBeginner()
-		state.candidates = []suppressionGeneration{wireGen("gen-nvd-1", 1, false, false)}
+		state.candidates = []scwriter.SuppressionGeneration{wireGen("gen-nvd-1", 1, false, false)}
 		state.affectedProductWholeGen = [][2]string{{"CVE-2026-1001", ""}, {"CVE-2026-1002", ""}}
 		tx, err := beginner.BeginSupplyChainImpactTx(context.Background())
 		if err != nil {
 			t.Fatalf("BeginSupplyChainImpactTx() error = %v", err)
 		}
-		rep, err := runAffectedProductDiff(context.Background(), tx, "vuln-intel://nvd/cve", "gen-nvd-1", nvdKinds, false, 0)
+		rep, err := scwriter.RunAffectedProductDiff(context.Background(), tx, "vuln-intel://nvd/cve", "gen-nvd-1", nvdKinds, false, 0)
 		if err != nil {
 			t.Fatalf("runAffectedProductDiff() error = %v", err)
 		}
-		if !rep.decided() || rep.action != suppressionDiffRun || rep.baseline != suppressionBaselineNone {
+		if !rep.Decided() || rep.Action != scwriter.SuppressionDiffRun || rep.Baseline != scwriter.SuppressionBaselineNone {
 			t.Fatalf("report = %+v, want decided ran/none", rep)
 		}
-		if rep.rows != 2 || rep.statements != 1 || rep.walkTruncated != 0 || rep.duration <= 0 {
+		if rep.Rows != 2 || rep.Statements != 1 || rep.WalkTruncated != 0 || rep.Duration <= 0 {
 			t.Fatalf("report = %+v, want rows=2 statements=1 walkTruncated=0 duration>0", rep)
 		}
-		if !slices.Equal(rep.cveIDs, []string{"CVE-2026-1001", "CVE-2026-1002"}) {
-			t.Fatalf("cveIDs = %v, want [CVE-2026-1001 CVE-2026-1002]", rep.cveIDs)
+		if !slices.Equal(rep.CveIDs, []string{"CVE-2026-1001", "CVE-2026-1002"}) {
+			t.Fatalf("cveIDs = %v, want [CVE-2026-1001 CVE-2026-1002]", rep.CveIDs)
 		}
 	})
 
@@ -337,18 +339,18 @@ func TestAffectedProductDiffReportAndTruncatedWalk(t *testing.T) {
 		if err != nil {
 			t.Fatalf("BeginSupplyChainImpactTx() error = %v", err)
 		}
-		rep, err := runAffectedProductDiff(context.Background(), tx, "vuln-intel://nvd/cve", "gen-nvd-7", nvdKinds, false, 0)
+		rep, err := scwriter.RunAffectedProductDiff(context.Background(), tx, "vuln-intel://nvd/cve", "gen-nvd-7", nvdKinds, false, 0)
 		if err != nil {
 			t.Fatalf("runAffectedProductDiff() error = %v", err)
 		}
-		if !rep.decided() || rep.action != suppressionDiffRun || rep.baseline != suppressionBaselineAdmitted {
+		if !rep.Decided() || rep.Action != scwriter.SuppressionDiffRun || rep.Baseline != scwriter.SuppressionBaselineAdmitted {
 			t.Fatalf("report = %+v, want decided ran/admitted", rep)
 		}
-		if rep.rows != 2 || rep.statements != 5 || rep.walkTruncated != 1 || rep.duration <= 0 {
+		if rep.Rows != 2 || rep.Statements != 5 || rep.WalkTruncated != 1 || rep.Duration <= 0 {
 			t.Fatalf("report = %+v, want rows=2 statements=5 walkTruncated=1 duration>0", rep)
 		}
-		if !slices.Equal(rep.cveIDs, []string{"CVE-2026-1001", "CVE-2026-1002", "CVE-2026-1003"}) {
-			t.Fatalf("cveIDs = %v, want [CVE-2026-1001 CVE-2026-1002 CVE-2026-1003]", rep.cveIDs)
+		if !slices.Equal(rep.CveIDs, []string{"CVE-2026-1001", "CVE-2026-1002", "CVE-2026-1003"}) {
+			t.Fatalf("cveIDs = %v, want [CVE-2026-1001 CVE-2026-1002 CVE-2026-1003]", rep.CveIDs)
 		}
 	})
 
@@ -359,14 +361,14 @@ func TestAffectedProductDiffReportAndTruncatedWalk(t *testing.T) {
 		if err != nil {
 			t.Fatalf("BeginSupplyChainImpactTx() error = %v", err)
 		}
-		rep, err := runAffectedProductDiff(context.Background(), tx, "scope:epss", "gen-1", []string{chain.VulnerabilityEPSSScoreFactKind}, false, 0)
+		rep, err := scwriter.RunAffectedProductDiff(context.Background(), tx, "scope:epss", "gen-1", []string{chain.VulnerabilityEPSSScoreFactKind}, false, 0)
 		if err != nil {
 			t.Fatalf("runAffectedProductDiff() error = %v", err)
 		}
-		if !rep.decided() || rep.action != suppressionDiffSkipKind || rep.baseline != suppressionBaselineNone {
+		if !rep.Decided() || rep.Action != scwriter.SuppressionDiffSkipKind || rep.Baseline != scwriter.SuppressionBaselineNone {
 			t.Fatalf("report = %+v, want decided skipped_kind/none", rep)
 		}
-		if rep.rows != 0 || rep.statements != 0 || rep.walkTruncated != 0 {
+		if rep.Rows != 0 || rep.Statements != 0 || rep.WalkTruncated != 0 {
 			t.Fatalf("report = %+v, want zero counts", rep)
 		}
 	})
@@ -376,7 +378,7 @@ func TestAffectedProductDiffRecordsWriteTxStatementTiming(t *testing.T) {
 	t.Parallel()
 
 	beginner, state := wireBeginner()
-	state.candidates = []suppressionGeneration{wireGen("gen-nvd-1", 1, false, false)}
+	state.candidates = []scwriter.SuppressionGeneration{wireGen("gen-nvd-1", 1, false, false)}
 	state.affectedProductWholeGen = [][2]string{{"CVE-2026-1001", ""}, {"CVE-2026-1002", ""}}
 	write := wireWrite()
 	write.ScopeID = "vuln-intel://nvd/cve"
@@ -384,11 +386,11 @@ func TestAffectedProductDiffRecordsWriteTxStatementTiming(t *testing.T) {
 	write.ScopeFactKinds = []string{chain.VulnerabilityCVEFactKind, chain.VulnerabilityAffectedProductFactKind}
 	write.Findings = nil
 
-	outcome, err := runSupplyChainImpactTx(context.Background(), beginner, write, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, time.Now())
+	outcome, err := scwriter.RunSupplyChainImpactTx(context.Background(), beginner, write, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, time.Now())
 	if err != nil {
 		t.Fatalf("runSupplyChainImpactTx() error = %v", err)
 	}
-	secs, calls, rows, ok := outcome.statements.sample(supplyChainImpactTxStmtAffectedProductDiff)
+	secs, calls, rows, ok := outcome.Statements.Sample(scwriter.SupplyChainImpactTxStmtAffectedProductDiff)
 	if !ok || calls != 1 || rows != 2 || secs < 0 {
 		t.Fatalf("affected_product_diff sample = (secs=%v calls=%d rows=%d ok=%v), want ok=true calls=1 rows=2 secs>=0", secs, calls, rows, ok)
 	}
@@ -396,7 +398,7 @@ func TestAffectedProductDiffRecordsWriteTxStatementTiming(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	inst := statementTestInstruments(t, reader)
 	histBeginner := newFakeImpactBeginner(&testutil.FakeExecer{})
-	histBeginner.state.candidates = []suppressionGeneration{wireGen("gen-nvd-1", 1, false, false)}
+	histBeginner.state.candidates = []scwriter.SuppressionGeneration{wireGen("gen-nvd-1", 1, false, false)}
 	histBeginner.state.affectedProductWholeGen = [][2]string{{"CVE-2026-1001", ""}}
 	writer := PostgresSupplyChainImpactWriter{DB: histBeginner, Instruments: inst}
 	if _, err := writer.WriteSupplyChainImpactFindings(context.Background(), write); err != nil {

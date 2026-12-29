@@ -8,6 +8,7 @@ import (
 	"maps"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -80,11 +81,11 @@ func TestSupplyChainImpactAuthorizedPathCountsOSAdvisoryJoins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
-	if got := result.SubSignals[osAdvisoriesConsideredSubSignal]; got != 2 {
-		t.Fatalf("%s = %v, want 2 (one per target index)", osAdvisoriesConsideredSubSignal, got)
+	if got := result.SubSignals[evaluate.OsAdvisoriesConsideredSubSignal]; got != 2 {
+		t.Fatalf("%s = %v, want 2 (one per target index)", evaluate.OsAdvisoriesConsideredSubSignal, got)
 	}
-	if got := result.SubSignals[osAdvisoriesJoinedSubSignal]; got != 1 {
-		t.Fatalf("%s = %v, want 1 (the bookworm target)", osAdvisoriesJoinedSubSignal, got)
+	if got := result.SubSignals[evaluate.OsAdvisoriesJoinedSubSignal]; got != 1 {
+		t.Fatalf("%s = %v, want 1 (the bookworm target)", evaluate.OsAdvisoriesJoinedSubSignal, got)
 	}
 
 	var rm metricdata.ResourceMetrics

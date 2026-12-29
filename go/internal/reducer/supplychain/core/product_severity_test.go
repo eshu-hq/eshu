@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -239,7 +240,7 @@ func BenchmarkProductSeverityObservation(b *testing.B) {
 	for _, shape := range []string{"score-last", "vector-only"} {
 		for _, n := range []int{1, 8, 64} {
 			b.Run(fmt.Sprintf("%s/observations=%d", shape, n), func(b *testing.B) {
-				group := supplyChainCVEGroup{}
+				group := advisory.SupplyChainCVEGroup{}
 				for i := 0; i < n; i++ {
 					observation := supplychainmodel.ImpactCVE{
 						FactID:     fmt.Sprintf("cve-%03d", i),
@@ -253,13 +254,13 @@ func BenchmarkProductSeverityObservation(b *testing.B) {
 						observation.Source = "nvd"
 						observation.CVSSScore = 7.5
 					}
-					group.observations = append(group.observations, observation)
+					group.Observations = append(group.Observations, observation)
 				}
-				representative := group.observations[0]
+				representative := group.Observations[0]
 				b.ReportAllocs()
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
-					_ = group.severityObservation(representative)
+					_ = group.SeverityObservation(representative)
 				}
 			})
 		}
@@ -280,12 +281,12 @@ func TestProductAllRejectedGroupKeepsIdentityButLendsNoSeverity(t *testing.T) {
 			Status: "Rejected", CVSSScore: score,
 		}
 	}
-	group := supplyChainCVEGroup{observations: []supplychainmodel.ImpactCVE{
+	group := advisory.SupplyChainCVEGroup{Observations: []supplychainmodel.ImpactCVE{
 		rejected("cve-a", "cve_list", 9.9),
 		rejected("cve-b", "nvd", 7.5),
 	}}
-	representative := group.observations[0]
-	got := group.severityObservation(representative)
+	representative := group.Observations[0]
+	got := group.SeverityObservation(representative)
 	if got.FactID != representative.FactID {
 		t.Fatalf("all-rejected group selected %s, want the representative %s to keep naming the finding",
 			got.FactID, representative.FactID)
@@ -305,12 +306,12 @@ func TestProductAllRejectedGroupKeepsIdentityButLendsNoSeverity(t *testing.T) {
 func TestProductRetractedSiblingNeverOutranksRetractedRepresentative(t *testing.T) {
 	t.Parallel()
 
-	group := supplyChainCVEGroup{observations: []supplychainmodel.ImpactCVE{
+	group := advisory.SupplyChainCVEGroup{Observations: []supplychainmodel.ImpactCVE{
 		{FactID: "cve-a", AdvisoryID: "CVE-2026-0112", Source: "cve_list", Status: "Rejected", CVSSScore: 9.9},
 		{FactID: "ghsa-b", AdvisoryID: "CVE-2026-0112", Source: "ghsa", WithdrawnAt: "2026-11-01T00:00:00Z", CVSSScore: 2.0},
 	}}
-	representative := group.observations[0]
-	got := group.severityObservation(representative)
+	representative := group.Observations[0]
+	got := group.SeverityObservation(representative)
 	if got.FactID != representative.FactID || got.CVSSScore != 0 {
 		t.Fatalf("selected %s score %.1f, want the representative %s with no severity",
 			got.FactID, got.CVSSScore, representative.FactID)

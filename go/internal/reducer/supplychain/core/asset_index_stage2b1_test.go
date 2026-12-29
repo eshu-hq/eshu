@@ -10,12 +10,15 @@ import (
 	"slices"
 	"testing"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
@@ -460,8 +463,8 @@ func TestAssetIndexAuthorizedStaticOnlySkipsRawCatalogAndOSInjection(t *testing.
 		FactKind: chain.SBOMComponentFactKind,
 		Payload:  map[string]any{"document_id": "doc-1", "package_id": "npm://registry.npmjs.org/lodash"},
 	}}
-	budget := newSupplyChainImpactEvidenceBudget(100)
-	var trunc supplyChainImpactTruncation
+	budget := evidence.NewSupplyChainImpactEvidenceBudget(100)
+	var trunc evidence.SupplyChainImpactTruncation
 	gotOCI, err := h.syncOCIAttachedAssetKeysAndCatalog(context.Background(), ociIntent, ociSeeds, budget, &trunc, nil)
 	if err != nil || len(gotOCI) != len(ociSeeds) {
 		t.Fatalf("syncOCIAttachedAssetKeysAndCatalog = (%d, %v), want (%d, nil)", len(gotOCI), err, len(ociSeeds))
@@ -540,8 +543,8 @@ func TestSyncOCIAttachedAssetKeysAndCatalogFollowsMultiHopAliasesAndChargesBudge
 		FactKind: chain.SBOMComponentFactKind,
 		Payload:  map[string]any{"document_id": "doc-1", "package_id": "npm://registry.npmjs.org/lodash"},
 	}}
-	budget := newSupplyChainImpactEvidenceBudget(20)
-	var trunc supplyChainImpactTruncation
+	budget := evidence.NewSupplyChainImpactEvidenceBudget(20)
+	var trunc evidence.SupplyChainImpactTruncation
 	got, err := h.syncOCIAttachedAssetKeysAndCatalog(context.Background(), ociIntent, seeds, budget, &trunc, nil)
 	if err != nil {
 		t.Fatalf("syncOCIAttachedAssetKeysAndCatalog() error = %v", err)
@@ -551,20 +554,20 @@ func TestSyncOCIAttachedAssetKeysAndCatalogFollowsMultiHopAliasesAndChargesBudge
 			t.Fatalf("missing multi-hop envelope %q in %+v", wantID, got)
 		}
 	}
-	if budget.used < 4 {
-		t.Fatalf("budget.used = %d, want >= 4 charged across multi-hop follow-ups", budget.used)
+	if budget.Used < 4 {
+		t.Fatalf("budget.used = %d, want >= 4 charged across multi-hop follow-ups", budget.Used)
 	}
-	if trunc.budget || trunc.rounds {
+	if trunc.Budget || trunc.Rounds {
 		t.Fatalf("unexpected truncation under sufficient budget: %+v", trunc)
 	}
 
 	// Tight budget must stop and report truncation.budget = true.
-	tightBudget := newSupplyChainImpactEvidenceBudget(1)
-	var tightTrunc supplyChainImpactTruncation
+	tightBudget := evidence.NewSupplyChainImpactEvidenceBudget(1)
+	var tightTrunc evidence.SupplyChainImpactTruncation
 	if _, err := h.syncOCIAttachedAssetKeysAndCatalog(context.Background(), ociIntent, seeds, tightBudget, &tightTrunc, nil); err != nil {
 		t.Fatalf("tight budget syncOCIAttachedAssetKeysAndCatalog() error = %v", err)
 	}
-	if !tightTrunc.budget {
+	if !tightTrunc.Budget {
 		t.Fatalf("tight budget did not mark truncation.budget = true: %+v", tightTrunc)
 	}
 }
@@ -594,17 +597,17 @@ func TestFanOutClearsStaleVulnIntelEntriesFromRemainingOnCutover(t *testing.T) {
 		Domain:       reducercontract.DomainSupplyChainImpact,
 		Payload:      fanOut.payload,
 	}
-	res, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{
-		scopeFactKinds: []string{chain.SBOMComponentFactKind},
+	res, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, evidence.SupplyChainImpactLoadedEvidence{
+		ScopeFactKinds: []string{chain.SBOMComponentFactKind},
 	}, nil, SupplyChainImpactWriteResult{
 		FactsRetracted:   1,
 		EvidenceComplete: true,
-	}, 42, inFlightAtLoadEnd{})
+	}, 42, fanout.InFlightAtLoadEnd{})
 	if err != nil {
 		t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 	}
-	if !res.replayCleared || len(fanOut.clearCalls) != 1 {
-		t.Fatalf("replayCleared=%v clearCalls=%d, want ClearReplayFlagIfStampSeen once", res.replayCleared, len(fanOut.clearCalls))
+	if !res.ReplayCleared || len(fanOut.clearCalls) != 1 {
+		t.Fatalf("replayCleared=%v clearCalls=%d, want ClearReplayFlagIfStampSeen once", res.ReplayCleared, len(fanOut.clearCalls))
 	}
 	if len(fanOut.stateCalls) != 1 {
 		t.Fatalf("stateCalls = %d, want 1 UpdateFanOutState call", len(fanOut.stateCalls))
@@ -779,8 +782,8 @@ func TestPostWriteFanOutUnderCutoverKeepsSBOMHolderFanOut(t *testing.T) {
 		Domain:       reducercontract.DomainSupplyChainImpact,
 		Payload:      fanOut.payload,
 	}
-	loaded := supplyChainImpactLoadedEvidence{
-		scopeFactKinds: []string{chain.SBOMComponentFactKind},
+	loaded := evidence.SupplyChainImpactLoadedEvidence{
+		ScopeFactKinds: []string{chain.SBOMComponentFactKind},
 	}
 	writeRes := SupplyChainImpactWriteResult{
 		FactsRetracted:        1,
@@ -790,7 +793,7 @@ func TestPostWriteFanOutUnderCutoverKeepsSBOMHolderFanOut(t *testing.T) {
 		IdentityReported:      true,
 		EvidenceComplete:      true,
 	}
-	res, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, loaded, nil, writeRes, 42, inFlightAtLoadEnd{})
+	res, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, loaded, nil, writeRes, 42, fanout.InFlightAtLoadEnd{})
 	if err != nil {
 		t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 	}
@@ -805,8 +808,8 @@ func TestPostWriteFanOutUnderCutoverKeepsSBOMHolderFanOut(t *testing.T) {
 	if !slices.Equal(fanOut.reopened, []string{"oci_registry:ghcr.io/acme/web"}) {
 		t.Fatalf("reopened holders = %v, want the attached oci_registry holder (vuln-intel holder skipped)", fanOut.reopened)
 	}
-	if !res.replayCleared || len(fanOut.clearCalls) != 1 {
-		t.Fatalf("replayCleared=%v clearCalls=%d, want ClearReplayFlagIfStampSeen to run and clear on cutover SBOM pass", res.replayCleared, len(fanOut.clearCalls))
+	if !res.ReplayCleared || len(fanOut.clearCalls) != 1 {
+		t.Fatalf("replayCleared=%v clearCalls=%d, want ClearReplayFlagIfStampSeen to run and clear on cutover SBOM pass", res.ReplayCleared, len(fanOut.clearCalls))
 	}
 	if _, stillOwed := fanOut.payload[PayloadKeyFanOutOwed]; stillOwed {
 		t.Fatal("PayloadKeyFanOutOwed was not cleared under cutover")
@@ -1122,7 +1125,7 @@ func TestPostWriteFanOutDoesNotQueryCutoverReadyWhenDisabled(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			h, port := newHandler(tc.cutover, tc.assetOwned, tc.backfill)
-			if _, err := h.postWriteFanOutAndInvalidate(context.Background(), tc.intent, supplyChainImpactLoadedEvidence{}, nil, writeRes, 1, inFlightAtLoadEnd{}); err != nil {
+			if _, err := h.postWriteFanOutAndInvalidate(context.Background(), tc.intent, evidence.SupplyChainImpactLoadedEvidence{}, nil, writeRes, 1, fanout.InFlightAtLoadEnd{}); err != nil {
 				t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 			}
 			if port.cutoverReadyCalls != tc.wantCalls {

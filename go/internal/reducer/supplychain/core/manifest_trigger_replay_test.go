@@ -10,6 +10,9 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -106,7 +109,7 @@ func TestManifestTriggerOverflowDrainsAcrossClaims(t *testing.T) {
 	t.Parallel()
 
 	var candidates []PackageHolderCandidate
-	for i := range fanOutHolderCap + 10 {
+	for i := range fanout.FanOutHolderCap + 10 {
 		candidates = append(candidates, npmHolder(fmt.Sprintf("vuln-intel://osv/h%03d", i), "lodash"))
 	}
 	port := &stubManifestPort{
@@ -118,17 +121,17 @@ func TestManifestTriggerOverflowDrainsAcrossClaims(t *testing.T) {
 	if _, err := h.Handle(context.Background(), manifestIntent(1, port.payload)); err != nil {
 		t.Fatalf("first claim error = %v", err)
 	}
-	if len(port.reopened) != fanOutHolderCap {
-		t.Fatalf("first claim reopened %d, want the cap %d", len(port.reopened), fanOutHolderCap)
+	if len(port.reopened) != fanout.FanOutHolderCap {
+		t.Fatalf("first claim reopened %d, want the cap %d", len(port.reopened), fanout.FanOutHolderCap)
 	}
-	if got := len(fanOutRemaining(reducercontract.Intent{Payload: port.payload})); got != 10 {
+	if got := len(finding.FanOutRemaining(reducercontract.Intent{Payload: port.payload})); got != 10 {
 		t.Fatalf("continuation list = %d, want 10", got)
 	}
 	if _, err := h.Handle(context.Background(), manifestIntent(1, port.payload)); err != nil {
 		t.Fatalf("continuation claim error = %v", err)
 	}
-	if len(port.reopened) != fanOutHolderCap+10 {
-		t.Fatalf("reopened after drain = %d, want %d", len(port.reopened), fanOutHolderCap+10)
+	if len(port.reopened) != fanout.FanOutHolderCap+10 {
+		t.Fatalf("reopened after drain = %d, want %d", len(port.reopened), fanout.FanOutHolderCap+10)
 	}
 	if port.reads != 1 {
 		t.Fatalf("generation reads = %d, want 1 (the continuation claim drains the list)", port.reads)
@@ -158,7 +161,7 @@ func TestManifestTriggerHolderReadErrorIsRetryable(t *testing.T) {
 	if !errors.As(err, &retryable) || !retryable.Retryable() {
 		t.Fatalf("Handle() error = %v, want retryable", err)
 	}
-	if got := fanOutCauseCount(t, reader)[fanOutCauseManifestDependency+"/"+fanOutOutcomeReadError]; got != 1 {
+	if got := fanOutCauseCount(t, reader)[fanout.FanOutCauseManifestDependency+"/"+fanout.FanOutOutcomeReadError]; got != 1 {
 		t.Fatalf("manifest_dependency read_error count = %d, want 1", got)
 	}
 }
@@ -181,7 +184,7 @@ func TestManifestTriggerCountsReopensUnderItsCause(t *testing.T) {
 	if _, err := h.Handle(context.Background(), manifestIntent(1, nil)); err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
-	if got := fanOutCauseCount(t, reader)[fanOutCauseManifestDependency+"/"+string(FanOutReopened)]; got != 3 {
+	if got := fanOutCauseCount(t, reader)[fanout.FanOutCauseManifestDependency+"/"+string(FanOutReopened)]; got != 3 {
 		t.Fatalf("manifest_dependency reopened count = %d, want 3", got)
 	}
 }
@@ -247,7 +250,7 @@ func TestManifestTriggerGenerationReadTimeoutIsCountedAsTimeout(t *testing.T) {
 	if !errors.As(err, &retryable) || !retryable.Retryable() {
 		t.Fatalf("Handle() error = %v, want retryable", err)
 	}
-	if got := fanOutCauseCount(t, reader)[fanOutCauseManifestDependency+"/"+fanOutOutcomeReadTimeout]; got != 1 {
+	if got := fanOutCauseCount(t, reader)[fanout.FanOutCauseManifestDependency+"/"+fanout.FanOutOutcomeReadTimeout]; got != 1 {
 		t.Fatalf("manifest_dependency read_timeout count = %d, want 1", got)
 	}
 }

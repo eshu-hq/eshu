@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -15,25 +16,25 @@ import (
 func listedEventsVulnerable(
 	events []supplychainmodel.AffectedRangeEvent,
 	observed string,
-	compare versionCompareFunc,
+	compare version.VersionCompareFunc,
 ) (bool, bool) {
 	vulnerable := false
 	for _, event := range events {
 		switch {
 		case event.Introduced != "":
-			if ok, valid := versionAtLeast(observed, event.Introduced, compare); !valid {
+			if ok, valid := version.VersionAtLeast(observed, event.Introduced, compare); !valid {
 				return false, false
 			} else if ok {
 				vulnerable = true
 			}
 		case event.Fixed != "":
-			if ok, valid := versionAtLeast(observed, event.Fixed, compare); !valid {
+			if ok, valid := version.VersionAtLeast(observed, event.Fixed, compare); !valid {
 				return false, false
 			} else if ok {
 				vulnerable = false
 			}
 		case event.LastAffected != "":
-			if ok, valid := versionGreaterThan(observed, event.LastAffected, compare); !valid {
+			if ok, valid := version.VersionGreaterThan(observed, event.LastAffected, compare); !valid {
 				return false, false
 			} else if ok {
 				vulnerable = false
@@ -59,7 +60,7 @@ func BenchmarkRangeEventContainment(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				for _, r := range ranges {
-					if _, ok := listedEventsVulnerable(r.Events, observed, compareOSVSemver); !ok {
+					if _, ok := listedEventsVulnerable(r.Events, observed, version.CompareOSVSemver); !ok {
 						b.Fatal("malformed")
 					}
 				}
@@ -69,7 +70,7 @@ func BenchmarkRangeEventContainment(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				for _, r := range ranges {
-					if _, ok := semverRangeContainsDecision(r, observed); !ok {
+					if _, ok := version.SemverRangeContainsDecision(r, observed); !ok {
 						b.Fatal("malformed")
 					}
 				}

@@ -28,6 +28,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -280,7 +282,7 @@ func TestCriteriaBoundOwnershipDigestsMatchFilter(t *testing.T) {
 	}
 	for _, kind := range kinds {
 		env := facts.Envelope{FactID: "f-" + kind, FactKind: kind, Payload: payload()}
-		got := ownershipDigests(env)
+		got := evidence.OwnershipDigests(env)
 		var kept []string
 		for _, d := range got {
 			if d != "" {
@@ -288,7 +290,7 @@ func TestCriteriaBoundOwnershipDigestsMatchFilter(t *testing.T) {
 			}
 		}
 		sort.Strings(kept)
-		want := supplyChainImpactFilter([]facts.Envelope{env}).SubjectDigests
+		want := evidence.SupplyChainImpactFilter([]facts.Envelope{env}).SubjectDigests
 		if strings.Join(kept, ",") != strings.Join(want, ",") {
 			t.Fatalf("%s: ownership digests %v differ from the filter's %v", kind, kept, want)
 		}
@@ -300,10 +302,10 @@ func TestCriteriaBoundOwnershipDigestsMatchFilter(t *testing.T) {
 		FactID: "s", FactKind: chain.VulnerabilitySuppressionFactKind,
 		Payload: map[string]any{"scope": map[string]any{"subject_digest": "d-supp"}},
 	}
-	if got := ownershipDigests(suppression); len(got) != 0 {
+	if got := evidence.OwnershipDigests(suppression); len(got) != 0 {
 		t.Fatalf("suppression rows must never root a document, got %v", got)
 	}
-	if len(supplyChainImpactFilter([]facts.Envelope{suppression}).SubjectDigests) == 0 {
+	if len(evidence.SupplyChainImpactFilter([]facts.Envelope{suppression}).SubjectDigests) == 0 {
 		t.Fatal("control: the filter reads the suppression digest, so excluding it is deliberate")
 	}
 }

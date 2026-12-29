@@ -8,6 +8,6 @@ payload_schema_registered: true
 producers:
     - reducer
 reducer_bindings:
-    - core/core_supply_chain_consumption_from_envelope
+    - evaluate/evaluate_supply_chain_consumption_from_envelope
     - securityalert/securityalert_build_security_alert_reconciliations
 declaration: go/internal/facts/reducer_derived.go:112

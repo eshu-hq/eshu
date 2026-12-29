@@ -11,6 +11,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // digestlessOSRow binds one vendor installed row to its own scope and fact ID
@@ -160,8 +164,8 @@ func TestDigestlessFleetRowsOnTwoReleaseLinesYieldOneFindingPerLine(t *testing.T
 				t.Fatalf("debian 11 status = %s/%s, want affected_exact", listed.Status, listed.MatchReason)
 			}
 			foreign := findingOnLine(t, findings, "debian-12", tc.version)
-			assertVendorLineVerdict(t, foreign, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseNotInAdvisory)
-			if supplyChainImpactFindingID(listed) == supplyChainImpactFindingID(foreign) {
+			assertVendorLineVerdict(t, foreign, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
+			if writer.SupplyChainImpactFindingID(listed) == writer.SupplyChainImpactFindingID(foreign) {
 				t.Fatal("finding IDs collide: the writer would keep one row for two release lines")
 			}
 		})
@@ -291,9 +295,9 @@ func TestDigestlessFleetBesideDigestRows(t *testing.T) {
 	for _, finding := range findings {
 		switch finding.SubjectDigest {
 		case digestA:
-			assertVendorLineVerdict(t, finding, SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGExactAffected)
+			assertVendorLineVerdict(t, finding, SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonDPKGExactAffected)
 		case digestB:
-			assertVendorLineVerdict(t, finding, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseNotInAdvisory)
+			assertVendorLineVerdict(t, finding, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 		case "":
 			bare[finding.Status]++
 		default:
@@ -328,7 +332,7 @@ func TestDigestlessFleetDuplicateRowsDoNotAddFindings(t *testing.T) {
 	if len(joined) != 2 {
 		t.Fatalf("source-joined findings = %d, want one per line: %#v", len(joined), joined)
 	}
-	if got := findingOnLine(t, joined, "debian-12", scenario.version); got.OSPackageMatchDerivation != osPackageMatchDerivationSource {
+	if got := findingOnLine(t, joined, "debian-12", scenario.version); got.OSPackageMatchDerivation != evaluate.OsPackageMatchDerivationSource {
 		t.Fatalf("derivation = %q, want the source join to survive the split", got.OSPackageMatchDerivation)
 	}
 }

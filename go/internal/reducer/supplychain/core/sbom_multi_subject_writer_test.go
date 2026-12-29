@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // TestSBOMMultiSubjectWriterKeepsFullSetAndRefreshesWinner proves one writer
@@ -31,7 +32,7 @@ func TestSBOMMultiSubjectWriterKeepsFullSetAndRefreshesWinner(t *testing.T) {
 	writer := PostgresSupplyChainImpactWriter{DB: beginner}
 	write := retractTestWrite()
 	write.Findings = findings
-	ids := []string{supplyChainImpactFactID(write, findings[0]), supplyChainImpactFactID(write, findings[1])}
+	ids := []string{scwriter.SupplyChainImpactFactID(write, findings[0]), scwriter.SupplyChainImpactFactID(write, findings[1])}
 	for pass := range 2 {
 		write.FencingToken = int64(pass + 7)
 		if _, err := writer.WriteSupplyChainImpactFindings(context.Background(), write); err != nil {
@@ -59,7 +60,7 @@ func lastSupplyChainImpactKeepSet(t *testing.T, beginner fakeImpactBeginner) []s
 	t.Helper()
 	for i := len(beginner.state.all) - 1; i >= 0; i-- {
 		call := beginner.state.all[i]
-		if call.Query == retractSupersededSupplyChainImpactFindingsQuery {
+		if call.Query == scwriter.RetractSupersededSupplyChainImpactFindingsQuery {
 			return call.Args[2].([]string)
 		}
 	}

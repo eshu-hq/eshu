@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 // osAdvisoryBenchRecords are the live OS records the join bench feeds: two
@@ -141,8 +143,8 @@ func BenchmarkOSAdvisoryJoinTargets(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			joins := make(map[osAdvisoryJoinKey]int)
-			if _, _, _, err := buildAuthorizedScanImpactFindingsWithQuarantine(nil, targets, joins, nil); err != nil {
+			joins := make(map[evaluate.OsAdvisoryJoinKey]int)
+			if _, _, _, err := evaluate.BuildAuthorizedScanImpactFindingsWithQuarantine(nil, targets, joins, nil); err != nil {
 				b.Fatalf("authorized pass: %v", err)
 			}
 		}
@@ -191,7 +193,7 @@ func BenchmarkOSFleetDigestFanout(b *testing.B) {
 			}
 			keys := make(map[string]struct{}, len(proof))
 			for _, finding := range proof {
-				key := supplyChainImpactStableKey(finding)
+				key := evaluate.SupplyChainImpactStableKey(finding)
 				if _, dup := keys[key]; dup {
 					b.Fatalf("duplicate stable key %q: coalesce/writer would merge two images", key)
 				}
@@ -222,7 +224,7 @@ func BenchmarkPURLPackageKey(b *testing.B) {
 	for _, fn := range []struct {
 		name string
 		key  func(string) string
-	}{{"purlPackageKey", purlPackageKey}, {"packageIDFromPURL", packageIDFromPURL}} {
+	}{{"purlPackageKey", scversion.PurlPackageKey}, {"packageIDFromPURL", scversion.PackageIDFromPURL}} {
 		b.Run(fn.name, func(b *testing.B) {
 			b.ReportAllocs()
 			var sink string

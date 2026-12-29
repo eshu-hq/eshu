@@ -10,14 +10,17 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"go.opentelemetry.io/otel/attribute"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // repJoinComponentEvidence is a verified image subject for the package: an SBOM
@@ -45,25 +48,25 @@ func TestOSRepresentativeOutcomeNamesWhatEachGroupJoined(t *testing.T) {
 		name      string
 		envelopes []facts.Envelope
 		findings  int
-		want      map[osRepresentativeOutcomeKey]int
+		want      map[evaluate.OsRepresentativeOutcomeKey]int
 	}{
 		{
 			"source order joins",
 			[]facts.Envelope{cve, repJoinOwnFact("ubuntu"), repJoinOtherFact("affected-nvd", "nvd", "ubuntu"), host},
 			1,
-			map[osRepresentativeOutcomeKey]int{{"ubuntu", osRepresentativeJoined}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeJoined}: 1},
 		},
 		{
 			"a lone joining fact",
 			[]facts.Envelope{cve, repJoinOwnFact("deb"), host},
 			1,
-			map[osRepresentativeOutcomeKey]int{{"ubuntu", osRepresentativeJoined}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeJoined}: 1},
 		},
 		{
 			"another fact joins",
 			[]facts.Envelope{cve, repJoinOwnFact("deb"), nvd, host},
 			1,
-			map[osRepresentativeOutcomeKey]int{{"ubuntu", osRepresentativeReselected}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeReselected}: 1},
 		},
 		{
 			// The R5 shape (arbiter ruling 9914-r5, decision 1): the ubuntu
@@ -76,47 +79,47 @@ func TestOSRepresentativeOutcomeNamesWhatEachGroupJoined(t *testing.T) {
 				unjoinableRetractedPackage("deb"), unjoinableLivePackage("nvd", "deb", ""), host,
 			},
 			1,
-			map[osRepresentativeOutcomeKey]int{{"ubuntu", osRepresentativeJoined}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeJoined}: 1},
 		},
 		{
 			"a consumer anchors the group",
 			[]facts.Envelope{cve, repJoinOwnFact("deb"), debian, host, consumption},
 			1,
-			map[osRepresentativeOutcomeKey]int{{"debian", osRepresentativeOtherAnchor}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "debian", Outcome: evaluate.OsRepresentativeOtherAnchor}: 1},
 		},
 		{
 			"an SBOM subject anchors the group", append([]facts.Envelope{cve, repJoinOwnFact("deb"), debian, host}, repJoinComponentEvidence()...), 1,
-			map[osRepresentativeOutcomeKey]int{{"debian", osRepresentativeOtherAnchor}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "debian", Outcome: evaluate.OsRepresentativeOtherAnchor}: 1},
 		},
 		{
 			"rows exist and no fact can join",
 			[]facts.Envelope{cve, nvd, debian, host},
 			0,
-			map[osRepresentativeOutcomeKey]int{{"debian", osRepresentativeNoJoinable}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "debian", Outcome: evaluate.OsRepresentativeNoJoinable}: 1},
 		},
 		{
 			"a lone fact that cannot join",
 			[]facts.Envelope{cve, nvd, host},
 			0,
-			map[osRepresentativeOutcomeKey]int{{"other", osRepresentativeNoJoinable}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "other", Outcome: evaluate.OsRepresentativeNoJoinable}: 1},
 		},
 		{
 			"a vendor fact whose ecosystem does not meet the row",
 			[]facts.Envelope{cve, repJoinOwnFact("rpm"), host},
 			0,
-			map[osRepresentativeOutcomeKey]int{{"ubuntu", osRepresentativeNoJoinable}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeNoJoinable}: 1},
 		},
 		{
 			"no row under the group's keys",
 			[]facts.Envelope{cve, repJoinOwnFact("deb"), nvd, debianCurl("12", repJoinVersion).envelope()},
 			0,
-			map[osRepresentativeOutcomeKey]int{{"other", osRepresentativeNoInstalledRow}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "other", Outcome: evaluate.OsRepresentativeNoInstalledRow}: 1},
 		},
 		{
 			"nothing installed at all",
 			[]facts.Envelope{cve, repJoinOwnFact("deb"), nvd},
 			0,
-			map[osRepresentativeOutcomeKey]int{{"other", osRepresentativeNoInstalledRow}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "other", Outcome: evaluate.OsRepresentativeNoInstalledRow}: 1},
 		},
 		{
 			// #10034 item 3: an os:// identity with no purl can meet no
@@ -125,27 +128,27 @@ func TestOSRepresentativeOutcomeNamesWhatEachGroupJoined(t *testing.T) {
 			"an identity that can meet no installed row",
 			[]facts.Envelope{cve, repJoinNoPURLFact("os://ubuntu/curl"), debianCurl("12", repJoinVersion).envelope()},
 			0,
-			map[osRepresentativeOutcomeKey]int{{"ubuntu", osRepresentativeNoJoinableIdentity}: 1},
+			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeNoJoinableIdentity}: 1},
 		},
 		{"a language group", []facts.Envelope{
 			cve,
 			vulnerabilityAffectedPackageFactWithSource("affected-npm", vendorLineCVE, "ghsa", "GHSA-9990", "pkg:npm/example", "npm", "example", "1.2.3", "1.3.0"),
 			host,
-		}, 0, map[osRepresentativeOutcomeKey]int{}},
+		}, 0, map[evaluate.OsRepresentativeOutcomeKey]int{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			for _, order := range repJoinPermutations(tc.envelopes[:min(len(tc.envelopes), 4)]) {
 				order = append(order, tc.envelopes[min(len(tc.envelopes), 4):]...)
-				findings, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(order)
+				findings, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(order)
 				if err != nil {
 					t.Fatalf("build findings: %v", err)
 				}
 				if len(findings) != tc.findings {
 					t.Fatalf("findings = %d, want %d: %#v", len(findings), tc.findings, findings)
 				}
-				if !maps.Equal(stats.osRepresentativeOutcomes, tc.want) {
-					t.Fatalf("outcomes = %v, want %v", stats.osRepresentativeOutcomes, tc.want)
+				if !maps.Equal(stats.OsRepresentativeOutcomes, tc.want) {
+					t.Fatalf("outcomes = %v, want %v", stats.OsRepresentativeOutcomes, tc.want)
 				}
 			}
 		})
@@ -226,16 +229,16 @@ func TestAffectedFactHasOSShapeReadsEveryOSSpelling(t *testing.T) {
 		{"npm", supplychainmodel.AffectedPackage{Ecosystem: "npm", PackageID: "pkg:npm/curl", PURL: "pkg:npm/curl"}, false},
 		{"nothing", supplychainmodel.AffectedPackage{PackageID: "curl"}, false},
 	} {
-		if got := affectedFactHasOSShape(tc.pkg); got != tc.want {
+		if got := advisory.AffectedFactHasOSShape(tc.pkg); got != tc.want {
 			t.Errorf("%s: affectedFactHasOSShape = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
 
 // osPackageRowForTest is an index holding the fixture Ubuntu row.
-func osPackageRowForTest(t *testing.T) supplyChainImpactIndex {
+func osPackageRowForTest(t *testing.T) evaluate.SupplyChainImpactIndex {
 	t.Helper()
-	index, _, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{ubuntuCurl("22.04", repJoinVersion).envelope()})
+	index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{ubuntuCurl("22.04", repJoinVersion).envelope()})
 	if err != nil {
 		t.Fatalf("build index: %v", err)
 	}
@@ -341,9 +344,9 @@ func TestAuthorizedPassFoldsRepresentativeOutcomesPerTarget(t *testing.T) {
 		repJoinAdvisory(repJoinOtherFact("affected-nvd", "nvd", "deb"), "nvd"),
 	}
 	authority := []AdvisoryAuthorityDependency{repJoinAuthority("ubuntu"), repJoinAuthority("nvd")}
-	loaded := supplyChainImpactLoadedEvidence{
-		envelopes: advisories,
-		asAuthorized: &AuthorizedSupplyChainImpactLoad{Targets: []AuthorizedScanImpactEvidence{
+	loaded := evidence.SupplyChainImpactLoadedEvidence{
+		Envelopes: advisories,
+		AsAuthorized: &AuthorizedSupplyChainImpactLoad{Targets: []AuthorizedScanImpactEvidence{
 			authorizedOSVTarget(0, advisories, authority, ubuntuCurl("22.04", repJoinVersion)),
 			authorizedOSVTarget(1, advisories, authority, debianCurl("12", repJoinVersion)),
 		}},
@@ -355,12 +358,12 @@ func TestAuthorizedPassFoldsRepresentativeOutcomesPerTarget(t *testing.T) {
 	if len(findings) != 1 {
 		t.Fatalf("findings = %d, want 1 for the Ubuntu target: %#v", len(findings), findings)
 	}
-	want := map[osRepresentativeOutcomeKey]int{
-		{"ubuntu", osRepresentativeReselected}:    1,
-		{"other", osRepresentativeNoInstalledRow}: 2,
+	want := map[evaluate.OsRepresentativeOutcomeKey]int{
+		{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeReselected}:    1,
+		{Vendor: "other", Outcome: evaluate.OsRepresentativeNoInstalledRow}: 2,
 	}
-	if !maps.Equal(stats.osRepresentativeOutcomes, want) {
-		t.Fatalf("outcomes = %v, want %v", stats.osRepresentativeOutcomes, want)
+	if !maps.Equal(stats.OsRepresentativeOutcomes, want) {
+		t.Fatalf("outcomes = %v, want %v", stats.OsRepresentativeOutcomes, want)
 	}
 }
 
@@ -375,22 +378,22 @@ func TestRecordBuildStatsWritesOSRepresentativeSignals(t *testing.T) {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
 	subSignals := map[string]float64{}
-	SupplyChainImpactHandler{Instruments: inst}.recordBuildStats(context.Background(), supplyChainImpactBuildStats{
-		osRepresentativeOutcomes: map[osRepresentativeOutcomeKey]int{
-			{"ubuntu", osRepresentativeReselected}: 2,
-			{"debian", osRepresentativeNoJoinable}: 3,
-			{"other", osRepresentativeNoJoinable}:  1,
-			{"alpine", osRepresentativeJoined}:     4,
-			{"other", osRepresentativeOtherAnchor}: 5,
-			{"rocky", osRepresentativeOtherAnchor}: 0,
+	SupplyChainImpactHandler{Instruments: inst}.recordBuildStats(context.Background(), evaluate.SupplyChainImpactBuildStats{
+		OsRepresentativeOutcomes: map[evaluate.OsRepresentativeOutcomeKey]int{
+			{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeReselected}: 2,
+			{Vendor: "debian", Outcome: evaluate.OsRepresentativeNoJoinable}: 3,
+			{Vendor: "other", Outcome: evaluate.OsRepresentativeNoJoinable}:  1,
+			{Vendor: "alpine", Outcome: evaluate.OsRepresentativeJoined}:     4,
+			{Vendor: "other", Outcome: evaluate.OsRepresentativeOtherAnchor}: 5,
+			{Vendor: "rocky", Outcome: evaluate.OsRepresentativeOtherAnchor}: 0,
 		},
 	}, subSignals)
 	for key, want := range map[string]float64{
-		osRepresentativesJoinedSubSignal:         4,
-		osRepresentativesReselectedSubSignal:     2,
-		osRepresentativesOtherAnchorSubSignal:    5,
-		osRepresentativesNoJoinableSubSignal:     4,
-		osRepresentativesNoInstalledRowSubSignal: 0,
+		evaluate.OsRepresentativesJoinedSubSignal:         4,
+		evaluate.OsRepresentativesReselectedSubSignal:     2,
+		evaluate.OsRepresentativesOtherAnchorSubSignal:    5,
+		evaluate.OsRepresentativesNoJoinableSubSignal:     4,
+		evaluate.OsRepresentativesNoInstalledRowSubSignal: 0,
 	} {
 		if got, ok := subSignals[key]; !ok || got != want {
 			t.Errorf("%s = %v (present %v), want %v", key, got, ok, want)
@@ -447,7 +450,7 @@ func plainIDFact(factID, purl string) facts.Envelope {
 // its keys, and "b-purl" gives the group both, so the group counts as rows no fact joins.
 func TestOutcomeReadsEveryFactOfTheGroup(t *testing.T) {
 	t.Parallel()
-	_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions([]facts.Envelope{
+	_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions([]facts.Envelope{
 		vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5),
 		plainIDFact("a-named", ""),
 		plainIDFact("b-purl", repJoinPURL),
@@ -456,9 +459,9 @@ func TestOutcomeReadsEveryFactOfTheGroup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build findings: %v", err)
 	}
-	want := map[osRepresentativeOutcomeKey]int{{"other", osRepresentativeNoJoinable}: 1}
-	if !maps.Equal(stats.osRepresentativeOutcomes, want) {
-		t.Fatalf("outcomes = %v, want %v", stats.osRepresentativeOutcomes, want)
+	want := map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "other", Outcome: evaluate.OsRepresentativeNoJoinable}: 1}
+	if !maps.Equal(stats.OsRepresentativeOutcomes, want) {
+		t.Fatalf("outcomes = %v, want %v", stats.OsRepresentativeOutcomes, want)
 	}
 }
 
@@ -472,7 +475,7 @@ func TestLoneOSVFactLabelsThePURLVendor(t *testing.T) {
 		"package_id": repJoinPackageID, "package_name": "curl", "purl": repJoinPURL,
 		"fixed_versions": []any{"1.0-5"},
 	}}
-	findings, _, stats, err := buildSupplyChainImpactFindingsAndExclusions([]facts.Envelope{
+	findings, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions([]facts.Envelope{
 		vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5),
 		osv,
 		ubuntuCurl("22.04", repJoinVersion).envelope(),
@@ -480,8 +483,8 @@ func TestLoneOSVFactLabelsThePURLVendor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build findings: %v", err)
 	}
-	want := map[osRepresentativeOutcomeKey]int{{"ubuntu", osRepresentativeJoined}: 1}
-	if len(findings) != 1 || !maps.Equal(stats.osRepresentativeOutcomes, want) {
-		t.Fatalf("findings = %d, outcomes = %v, want 1 and %v", len(findings), stats.osRepresentativeOutcomes, want)
+	want := map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeJoined}: 1}
+	if len(findings) != 1 || !maps.Equal(stats.OsRepresentativeOutcomes, want) {
+		t.Fatalf("findings = %d, outcomes = %v, want 1 and %v", len(findings), stats.OsRepresentativeOutcomes, want)
 	}
 }

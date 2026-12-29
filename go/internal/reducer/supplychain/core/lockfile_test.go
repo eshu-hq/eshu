@@ -12,6 +12,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 func TestBuildSupplyChainImpactFindingsUsesOwnedLockfileVersion(t *testing.T) {
@@ -39,10 +42,10 @@ func TestBuildSupplyChainImpactFindingsUsesOwnedLockfileVersion(t *testing.T) {
 	if got.RepositoryID != testImpactRepositoryID {
 		t.Fatalf("RepositoryID = %q, want %q", got.RepositoryID, testImpactRepositoryID)
 	}
-	if got.RuntimeReachability != jsTSPackageAPIMissingEvidence {
+	if got.RuntimeReachability != finding.JsTSPackageAPIMissingEvidence {
 		t.Fatalf("RuntimeReachability = %q, want JS/TS package API missing evidence", got.RuntimeReachability)
 	}
-	if !stringSliceContains(got.MissingEvidence, jsTSParserOrSCIPMissingReason) {
+	if !stringSliceContains(got.MissingEvidence, reach.JsTSParserOrSCIPMissingReason) {
 		t.Fatalf("MissingEvidence = %#v, want JS/TS parser or SCIP package API gap", got.MissingEvidence)
 	}
 	assertNotContainsString(t, got.MissingEvidence, "image or SBOM attachment evidence missing")
@@ -288,12 +291,12 @@ func TestExactManifestDependencyVersionRejectsNonVersionSpecifiers(t *testing.T)
 		"github:websockets/ws",
 		"https://registry.npmjs.org/ws/-/ws-8.20.0.tgz",
 	} {
-		if got, ok := exactManifestDependencyVersion(raw); ok {
+		if got, ok := version.ExactManifestDependencyVersion(raw); ok {
 			t.Fatalf("exactManifestDependencyVersion(%q) = %q, true; want rejected", raw, got)
 		}
 	}
 
-	if got, ok := exactManifestDependencyVersion("8.20.0"); !ok || got != "8.20.0" {
+	if got, ok := version.ExactManifestDependencyVersion("8.20.0"); !ok || got != "8.20.0" {
 		t.Fatalf("exactManifestDependencyVersion(8.20.0) = %q, %v; want 8.20.0, true", got, ok)
 	}
 }

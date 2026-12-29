@@ -11,14 +11,18 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+
 	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 )
 
@@ -353,7 +357,7 @@ func TestProductionWiringKindFilteredCriteriaBoundSSMAndAuthorizedLoader(t *test
 		hTrunc := SupplyChainImpactHandler{
 			FactLoader: truncLoader,
 		}
-		budget := newSupplyChainImpactEvidenceBudget(100)
+		budget := evidence.NewSupplyChainImpactEvidenceBudget(100)
 		_, truncated, err := hTrunc.loadSupplyChainImpactSSMHostFacts(context.Background(), advisories[:2], budget)
 		if err != nil || !truncated {
 			t.Fatalf("loadSupplyChainImpactSSMHostFacts truncated = (%v, %v), want (true, nil)", truncated, err)
@@ -394,13 +398,13 @@ func TestHostAndSSMIdentityDistinctKeysAndContainerStability(t *testing.T) {
 	ami2 := ami1
 	ami2.SubjectID = "ami-222"
 
-	if supplyChainImpactFindingID(ami1) == supplyChainImpactFindingID(ami2) {
+	if scwriter.SupplyChainImpactFindingID(ami1) == scwriter.SupplyChainImpactFindingID(ami2) {
 		t.Fatal("ami-111 and ami-222 produced identical finding_id")
 	}
-	if supplyChainImpactFactID(SupplyChainImpactWrite{}, ami1) == supplyChainImpactFactID(SupplyChainImpactWrite{}, ami2) {
+	if scwriter.SupplyChainImpactFactID(SupplyChainImpactWrite{}, ami1) == scwriter.SupplyChainImpactFactID(SupplyChainImpactWrite{}, ami2) {
 		t.Fatal("ami-111 and ami-222 produced identical fact_id")
 	}
-	if supplyChainImpactStableFactKey(SupplyChainImpactWrite{}, ami1) == supplyChainImpactStableFactKey(SupplyChainImpactWrite{}, ami2) {
+	if scwriter.SupplyChainImpactStableFactKey(SupplyChainImpactWrite{}, ami1) == scwriter.SupplyChainImpactStableFactKey(SupplyChainImpactWrite{}, ami2) {
 		t.Fatal("ami-111 and ami-222 produced identical stable_fact_key")
 	}
 
@@ -410,11 +414,11 @@ func TestHostAndSSMIdentityDistinctKeysAndContainerStability(t *testing.T) {
 	}
 	ssm2 := ssm1
 	ssm2.SubjectID, ssm2.HostInstanceID = "i-222", "i-222"
-	if supplyChainImpactStableFactKey(SupplyChainImpactWrite{}, ssm1) == supplyChainImpactStableFactKey(SupplyChainImpactWrite{}, ssm2) {
+	if scwriter.SupplyChainImpactStableFactKey(SupplyChainImpactWrite{}, ssm1) == scwriter.SupplyChainImpactStableFactKey(SupplyChainImpactWrite{}, ssm2) {
 		t.Fatal("i-111 and i-222 produced identical stable_fact_key")
 	}
 
-	payload := supplyChainImpactPayload(SupplyChainImpactWrite{ScopeID: "sbom://ami-111", GenerationID: "gen-1"}, ami1)
+	payload := scwriter.SupplyChainImpactPayload(SupplyChainImpactWrite{ScopeID: "sbom://ami-111", GenerationID: "gen-1"}, ami1)
 	if _, exists := payload["subject_id"]; exists {
 		t.Fatalf("unexpected top-level subject_id = %#v", payload["subject_id"])
 	}
@@ -422,13 +426,13 @@ func TestHostAndSSMIdentityDistinctKeysAndContainerStability(t *testing.T) {
 	if amiProv["subject_kind"] != "ami" || amiProv["subject_id"] != "ami-111" {
 		t.Fatalf("ami provenance = %#v, want subject_kind=ami subject_id=ami-111", amiProv)
 	}
-	ssmPayload := supplyChainImpactPayload(SupplyChainImpactWrite{ScopeID: "aws-ssm://1111/us-east-1", GenerationID: "gen-1"}, ssm1)
+	ssmPayload := scwriter.SupplyChainImpactPayload(SupplyChainImpactWrite{ScopeID: "aws-ssm://1111/us-east-1", GenerationID: "gen-1"}, ssm1)
 	ssmProv, _ := ssmPayload["provenance"].(map[string]any)
 	if ssmProv["subject_kind"] != "ec2_instance" || ssmProv["subject_id"] != "i-111" || ssmProv["host_instance_id"] != "i-111" {
 		t.Fatalf("ssm provenance = %#v, want subject_kind=ec2_instance subject_id=i-111 host_instance_id=i-111", ssmProv)
 	}
 	var err error
-	_, err = factschema.EncodeReducerSupplyChainImpactFinding(supplyChainImpactTypedPayload(SupplyChainImpactWrite{}, ami1))
+	_, err = factschema.EncodeReducerSupplyChainImpactFinding(scwriter.SupplyChainImpactTypedPayload(SupplyChainImpactWrite{}, ami1))
 	if err != nil {
 		t.Fatalf("EncodeReducerSupplyChainImpactFinding: %v", err)
 	}
@@ -438,10 +442,10 @@ func TestHostAndSSMIdentityDistinctKeysAndContainerStability(t *testing.T) {
 	img1.SubjectDigest = "sha256:aaaa"
 	img2 := img1
 	img2.SubjectID = "ami-222"
-	if supplyChainImpactStableFactKey(SupplyChainImpactWrite{}, img1) != supplyChainImpactStableFactKey(SupplyChainImpactWrite{}, img2) {
+	if scwriter.SupplyChainImpactStableFactKey(SupplyChainImpactWrite{}, img1) != scwriter.SupplyChainImpactStableFactKey(SupplyChainImpactWrite{}, img2) {
 		t.Fatal("digest-anchored container stable_fact_key must stay unchanged")
 	}
-	if supplyChainImpactFindingID(img1) != supplyChainImpactFindingID(img2) {
+	if scwriter.SupplyChainImpactFindingID(img1) != scwriter.SupplyChainImpactFindingID(img2) {
 		t.Fatal("digest-anchored container finding_id must stay unchanged")
 	}
 }
@@ -450,13 +454,13 @@ func TestEOLDedupeSeparatesVendorsAndQuarantinesInvalidRuntimeDecl(t *testing.T)
 	t.Parallel()
 
 	asOf := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
-	k1 := eolDedupeKey("repo:1", "", "", "", "", supplychainmodel.EOLRisk{Vendor: "amazon", Product: "java", Cycle: "17"})
-	k2 := eolDedupeKey("repo:1", "", "", "", "", supplychainmodel.EOLRisk{Vendor: "oracle", Product: "java", Cycle: "17"})
+	k1 := evaluate.EolDedupeKey("repo:1", "", "", "", "", supplychainmodel.EOLRisk{Vendor: "amazon", Product: "java", Cycle: "17"})
+	k2 := evaluate.EolDedupeKey("repo:1", "", "", "", "", supplychainmodel.EOLRisk{Vendor: "oracle", Product: "java", Cycle: "17"})
 	if k1 == k2 {
 		t.Fatalf("eolDedupeKey collapsed distinct vendors onto same key %q", k1)
 	}
 
-	_, quarantined, _, err := buildSupplyChainImpactFindingsAndExclusionsWithNow([]facts.Envelope{{
+	_, quarantined, _, err := evaluate.BuildSupplyChainImpactFindingsAndExclusionsWithNow([]facts.Envelope{{
 		FactID: "rt-bad-1", ScopeID: "git-repository-scope:repo:1", GenerationID: "gen-1",
 		FactKind: facts.RuntimeDeclarationVersionFactKind, ObservedAt: asOf,
 		Payload: map[string]any{"runtime": "java"},

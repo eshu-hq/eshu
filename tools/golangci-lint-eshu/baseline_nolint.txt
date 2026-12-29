@@ -19,7 +19,6 @@ cmd/factschema-diff/main_test.go TestRunResolvesMergeBaseDefault:gosec:412904852
 cmd/factschema-diff/main_test.go gitInit:gosec:b79e0971a79d
 cmd/payload-usage-manifest/main_test.go breakSchemaField:gosec:84f8ae84aaaf
 cmd/payload-usage-manifest/main_test.go copySchemaDir:gosec:0cc78b26bdfd
-internal/reducer/sbomattest/dedupe_sort_cap_test.go TestDedupeSortCapIsOrderInvariantAcrossShuffles:gosec:f2b22302c1cf
 internal/cli/admin/collector_failure.go AcknowledgeCollectorFailure:wrapcheck:79d49f15b98d
 internal/cli/admin/collector_failure.go ListCollectorFailures:wrapcheck:07027ebcc2fe
 internal/cli/admin/retirement.go Retire:wrapcheck:79d49f15b98d
@@ -84,6 +83,7 @@ internal/reducer/code_import_repo_edge_resolver.go <file>:dirgate:9d0694dcad30
 internal/reducer/code_import_repo_edge_retract.go <file>:dirgate:9d0694dcad30
 internal/reducer/correlated_workload_projection_input_loader_test.go <file>:filelength:9d0694dcad30
 internal/reducer/projection_test.go <file>:filelength:9d0694dcad30
+internal/reducer/sbomattest/dedupe_sort_cap_test.go TestDedupeSortCapIsOrderInvariantAcrossShuffles:gosec:f2b22302c1cf
 internal/reducer/sbomattest/sbom_attestation_attachment_component_test.go TestComponentEvidenceRowsIsOrderInvariantAcrossShuffledDuplicates:gosec:f2b22302c1cf
 internal/reducer/workload_materialization_handler_test.go <file>:filelength:9d0694dcad30
 internal/relationships/confidence_calibration_corpus_test.go <file>:filelength:2b0377f1d513

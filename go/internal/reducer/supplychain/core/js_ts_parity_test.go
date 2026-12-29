@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
 func TestBuildSupplyChainImpactFindingsProvesNPMFamilyLockfileExactVersions(t *testing.T) {
@@ -101,8 +102,8 @@ func TestBuildSupplyChainImpactFindingsProvesNPMFamilyLockfileExactVersions(t *t
 			if got.ObservedVersion != tc.observedVersion {
 				t.Fatalf("ObservedVersion = %q, want %q", got.ObservedVersion, tc.observedVersion)
 			}
-			if got.MatchReason != supplyChainVersionReasonNPMSemverAffectedRange {
-				t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonNPMSemverAffectedRange)
+			if got.MatchReason != finding.SupplyChainVersionReasonNPMSemverAffectedRange {
+				t.Fatalf("MatchReason = %q, want %q", got.MatchReason, finding.SupplyChainVersionReasonNPMSemverAffectedRange)
 			}
 			if got.DetectionProfile != DetectionProfilePrecise {
 				t.Fatalf("DetectionProfile = %q, want precise", got.DetectionProfile)

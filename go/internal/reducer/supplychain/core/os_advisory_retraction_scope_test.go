@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 )
 
 // TestOSRetractionIsJudgedOverTheRecordsThatListThePackage: a withdrawn or
@@ -155,7 +156,7 @@ func TestLanguageRetractionKeepsTheGroupRule(t *testing.T) {
 // this runs once per finding, and almost no finding has a retracted record.
 func TestRecordsListingThePackageDoesNotAllocateWithoutARetraction(t *testing.T) {
 	observations := []AdvisoryProvenanceObservation{{AdvisoryID: "A", AffectedFactID: "pa"}, {AdvisoryID: "CVE-1"}}
-	if allocs := testing.AllocsPerRun(100, func() { recordsListingThePackage(observations) }); allocs != 0 {
+	if allocs := testing.AllocsPerRun(100, func() { advisory.RecordsListingThePackage(observations) }); allocs != 0 {
 		t.Errorf("allocs = %v, want 0", allocs)
 	}
 }

@@ -8,18 +8,19 @@ import (
 	"maps"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"go.opentelemetry.io/otel/attribute"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
-func upstreamGroupCells(t *testing.T, envelopes []facts.Envelope) (map[string]int64, map[string]float64, supplyChainImpactBuildStats) {
+func upstreamGroupCells(t *testing.T, envelopes []facts.Envelope) (map[string]int64, map[string]float64, evaluate.SupplyChainImpactBuildStats) {
 	t.Helper()
 
-	_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(envelopes)
+	_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(envelopes)
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactFindingsAndExclusions() error = %v", err)
 	}
@@ -86,11 +87,11 @@ func TestOSAdvisoryUpstreamGroupCounter(t *testing.T) {
 	if !maps.Equal(cells, want) {
 		t.Fatalf("upstream group points = %v, want %v", cells, want)
 	}
-	if got := subSignals[osAdvisoriesGroupedSubSignal]; got != 4 {
-		t.Errorf("%s = %v, want 4", osAdvisoriesGroupedSubSignal, got)
+	if got := subSignals[evaluate.OsAdvisoriesGroupedSubSignal]; got != 4 {
+		t.Errorf("%s = %v, want 4", evaluate.OsAdvisoriesGroupedSubSignal, got)
 	}
-	if got := subSignals[osAdvisoriesUngroupedSubSignal]; got != 2 {
-		t.Errorf("%s = %v, want 2", osAdvisoriesUngroupedSubSignal, got)
+	if got := subSignals[evaluate.OsAdvisoriesUngroupedSubSignal]; got != 2 {
+		t.Errorf("%s = %v, want 2", evaluate.OsAdvisoriesUngroupedSubSignal, got)
 	}
 }
 
@@ -108,8 +109,8 @@ func TestOSAdvisoryUpstreamGroupCounterPlantedRed(t *testing.T) {
 	if want := map[string]int64{"debian/ungrouped": 1, "alpine/ungrouped": 1}; !maps.Equal(cells, want) {
 		t.Fatalf("upstream group points = %v, want %v", cells, want)
 	}
-	if subSignals[osAdvisoriesGroupedSubSignal] != 0 || subSignals[osAdvisoriesUngroupedSubSignal] != 2 {
-		t.Fatalf("sub-signals grouped/ungrouped = %v/%v, want 0/2", subSignals[osAdvisoriesGroupedSubSignal], subSignals[osAdvisoriesUngroupedSubSignal])
+	if subSignals[evaluate.OsAdvisoriesGroupedSubSignal] != 0 || subSignals[evaluate.OsAdvisoriesUngroupedSubSignal] != 2 {
+		t.Fatalf("sub-signals grouped/ungrouped = %v/%v, want 0/2", subSignals[evaluate.OsAdvisoriesGroupedSubSignal], subSignals[evaluate.OsAdvisoriesUngroupedSubSignal])
 	}
 }
 
@@ -121,10 +122,10 @@ func TestOSAdvisoryJoinCensusCountsEachFactOnce(t *testing.T) {
 
 	envelopes := append(convertedOSVFixture(t, "built-census-usn", false), ubuntuCurl("22.04", "7.81.0-1ubuntu1.1").envelope())
 	_, _, stats := upstreamGroupCells(t, envelopes)
-	if got := stats.osAdvisoriesConsidered(); got != 1 {
+	if got := stats.OsAdvisoriesConsidered(); got != 1 {
 		t.Errorf("osAdvisoriesConsidered = %d, want the bundle's 1 affected fact", got)
 	}
-	if got := stats.osAdvisoriesJoined(); got != 1 {
+	if got := stats.OsAdvisoriesJoined(); got != 1 {
 		t.Errorf("osAdvisoriesJoined = %d, want 1", got)
 	}
 }

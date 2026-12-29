@@ -11,6 +11,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 )
@@ -146,7 +149,7 @@ func TestSupplyChainImpactHandlerKeepsFilesWhenLoaderCannotFold(t *testing.T) {
 	if len(plain.filters) == 0 || plain.filters[0].FileFold == nil {
 		t.Fatalf("filters = %#v, want the until-stable filter to carry a fold even for a loader that ignores it", plain.filters)
 	}
-	if len(writer.write.Findings) == 0 || writer.write.Findings[0].RuntimeReachability != jsTSPackageAPICallEvidence {
+	if len(writer.write.Findings) == 0 || writer.write.Findings[0].RuntimeReachability != finding.JsTSPackageAPICallEvidence {
 		t.Fatalf("findings = %#v, want JS/TS call evidence from the returned file envelopes", writer.write.Findings)
 	}
 }
@@ -261,8 +264,8 @@ func TestSupplyChainImpactHandlerBoundsEachLoadByTheRemainingByteBudget(t *testi
 		stubSupplyChainImpactFactLoader: stubSupplyChainImpactFactLoader{scopeFacts: foldHandlerScopeFacts(), active: foldHandlerFiles()},
 	}
 	runFoldHandler(t, defaulted, &recordingSupplyChainImpactWriter{}, 0)
-	if len(defaulted.filters) == 0 || defaulted.filters[0].PayloadBytesLimit != maxSupplyChainImpactEvidencePayloadBytesPerIntent {
-		t.Fatalf("first-round PayloadBytesLimit = %v, want the package default %d", defaulted.filters, maxSupplyChainImpactEvidencePayloadBytesPerIntent)
+	if len(defaulted.filters) == 0 || defaulted.filters[0].PayloadBytesLimit != evidence.MaxSupplyChainImpactEvidencePayloadBytesPerIntent {
+		t.Fatalf("first-round PayloadBytesLimit = %v, want the package default %d", defaulted.filters, evidence.MaxSupplyChainImpactEvidencePayloadBytesPerIntent)
 	}
 }
 
@@ -291,8 +294,8 @@ func TestSupplyChainImpactHandlerSpentByteBudgetNeverReadsAsUnlimited(t *testing
 				scopeFacts: foldHandlerScopeFacts(), active: foldHandlerFiles(),
 			}}
 			handler := SupplyChainImpactHandler{FactLoader: loader}
-			budget := newSupplyChainImpactEvidenceBudget(0)
-			budget.bytesLimit, budget.bytesUsed = limit, test.used
+			budget := evidence.NewSupplyChainImpactEvidenceBudget(0)
+			budget.BytesLimit, budget.BytesUsed = limit, test.used
 			if _, _, err := handler.loadActiveSupplyChainImpactFacts(
 				context.Background(), SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-118501"}}, budget,
 			); err != nil {

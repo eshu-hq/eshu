@@ -12,6 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -53,17 +56,17 @@ func TestPackageExpansionBoundEnrichmentOnlyScopeRefreshesWinnersRow(t *testing.
 			PackageExpansionBound: &SupplyChainImpactPackageExpansionBound{},
 		}
 		loaded, trunc, bounds, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
-			context.Background(), initial, supplyChainImpactFilter(initial),
-			newSupplyChainImpactEvidenceBudget(0), nil, epssScope,
+			context.Background(), initial, evidence.SupplyChainImpactFilter(initial),
+			evidence.NewSupplyChainImpactEvidenceBudget(0), nil, epssScope,
 		)
 		if err != nil {
 			t.Fatalf("EPSS pass load error = %v", err)
 		}
-		if trunc.partial() {
+		if trunc.Partial() {
 			t.Fatalf("EPSS pass must converge, truncation = %+v", trunc)
 		}
-		if bounds.pkg.Loads > maxSupplyChainImpactActiveEvidenceLoads {
-			t.Fatalf("EPSS pass loads = %d, want <= %d", bounds.pkg.Loads, maxSupplyChainImpactActiveEvidenceLoads)
+		if bounds.Pkg.Loads > maxSupplyChainImpactActiveEvidenceLoads {
+			t.Fatalf("EPSS pass loads = %d, want <= %d", bounds.Pkg.Loads, maxSupplyChainImpactActiveEvidenceLoads)
 		}
 		// Unrelated CVE sharing pkgID must stay out of the EPSS scope's pass.
 		if containsID(loadedFactIDs(loaded), "aff-5002") {
@@ -93,8 +96,8 @@ func TestPackageExpansionBoundEnrichmentOnlyScopeRefreshesWinnersRow(t *testing.
 	if !after[0].KnownExploited {
 		t.Fatal("after KnownExploited = false, want true")
 	}
-	if supplyChainImpactFindingID(after[0]) != supplyChainImpactFindingID(before[0]) {
-		t.Fatalf("finding_id drifted across EPSS refresh: %q vs %q", supplyChainImpactFindingID(before[0]), supplyChainImpactFindingID(after[0]))
+	if writer.SupplyChainImpactFindingID(after[0]) != writer.SupplyChainImpactFindingID(before[0]) {
+		t.Fatalf("finding_id drifted across EPSS refresh: %q vs %q", writer.SupplyChainImpactFindingID(before[0]), writer.SupplyChainImpactFindingID(after[0]))
 	}
 }
 
@@ -113,7 +116,7 @@ func projectOSSiblingKeys(findings []SupplyChainImpactFinding) []osSiblingKey {
 	out := make([]osSiblingKey, 0, len(findings))
 	for _, f := range findings {
 		out = append(out, osSiblingKey{
-			FindingID:       supplyChainImpactFindingID(f),
+			FindingID:       writer.SupplyChainImpactFindingID(f),
 			CVEID:           f.CVEID,
 			AdvisoryID:      f.AdvisoryID,
 			Status:          f.Status,
@@ -285,7 +288,7 @@ func TestPackageExpansionBoundOSSiblingAcrossTwoBatchScopesParity(t *testing.T) 
 
 	universe := []facts.Envelope{cveDSA, affDSA, cveDLA, affDLA, affDLACurl, cveOtherOS, affOtherOS}
 
-	runScope := func(scopeID string, initial []facts.Envelope, bound bool) ([]osSiblingKey, []facts.Envelope, supplyChainImpactPackageBoundOutcome) {
+	runScope := func(scopeID string, initial []facts.Envelope, bound bool) ([]osSiblingKey, []facts.Envelope, evidence.SupplyChainImpactPackageBoundOutcome) {
 		t.Helper()
 		stub := &stubSupplyChainImpactFactLoader{activeForFilter: packageBoundLoader(universe)}
 		h := SupplyChainImpactHandler{FactLoader: stub}
@@ -294,19 +297,19 @@ func TestPackageExpansionBoundOSSiblingAcrossTwoBatchScopesParity(t *testing.T) 
 		}
 		loaded, trunc, bounds, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
 			context.Background(), append([]facts.Envelope(nil), initial...),
-			supplyChainImpactFilter(initial), newSupplyChainImpactEvidenceBudget(0), nil, scopeID,
+			evidence.SupplyChainImpactFilter(initial), evidence.NewSupplyChainImpactEvidenceBudget(0), nil, scopeID,
 		)
 		if err != nil {
 			t.Fatalf("scope %s (bound=%v) load error = %v", scopeID, bound, err)
 		}
-		if trunc.partial() {
+		if trunc.Partial() {
 			t.Fatalf("scope %s (bound=%v) partial = %+v", scopeID, bound, trunc)
 		}
-		if bound && bounds.pkg.Loads > maxSupplyChainImpactActiveEvidenceLoads {
-			t.Fatalf("scope %s loads = %d, want <= %d", scopeID, bounds.pkg.Loads, maxSupplyChainImpactActiveEvidenceLoads)
+		if bound && bounds.Pkg.Loads > maxSupplyChainImpactActiveEvidenceLoads {
+			t.Fatalf("scope %s loads = %d, want <= %d", scopeID, bounds.Pkg.Loads, maxSupplyChainImpactActiveEvidenceLoads)
 		}
 		withInstalled := append(append([]facts.Envelope(nil), loaded...), installedOpenSSL)
-		return projectOSSiblingKeys(BuildSupplyChainImpactFindings(withInstalled)), loaded, bounds.pkg
+		return projectOSSiblingKeys(BuildSupplyChainImpactFindings(withInstalled)), loaded, bounds.Pkg
 	}
 
 	// From scopeDSA (DSA-6001-1): sibling DLA-6001-1 MUST load in both arms,
@@ -375,21 +378,21 @@ func TestPackageExpansionBoundFleetStoredRowReduction(t *testing.T) {
 			}
 			loaded, trunc, bounds, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
 				context.Background(), append([]facts.Envelope(nil), initial...),
-				supplyChainImpactFilter(initial), newSupplyChainImpactEvidenceBudget(0), nil, scopeID,
+				evidence.SupplyChainImpactFilter(initial), evidence.NewSupplyChainImpactEvidenceBudget(0), nil, scopeID,
 			)
 			if err != nil {
 				t.Fatalf("scope %s (bound=%v) error = %v", scopeID, bound, err)
 			}
-			if trunc.partial() {
+			if trunc.Partial() {
 				t.Fatalf("scope %s (bound=%v) partial = %+v", scopeID, bound, trunc)
 			}
-			if bound && bounds.pkg.Loads > maxSupplyChainImpactActiveEvidenceLoads {
-				t.Fatalf("scope %s loads = %d, want <= %d", scopeID, bounds.pkg.Loads, maxSupplyChainImpactActiveEvidenceLoads)
+			if bound && bounds.Pkg.Loads > maxSupplyChainImpactActiveEvidenceLoads {
+				t.Fatalf("scope %s loads = %d, want <= %d", scopeID, bounds.Pkg.Loads, maxSupplyChainImpactActiveEvidenceLoads)
 			}
 			findings := BuildSupplyChainImpactFindings(loaded)
 			totalRows += len(findings)
 			for _, f := range findings {
-				distinctKeys[supplyChainImpactFindingID(f)] = f.Status
+				distinctKeys[writer.SupplyChainImpactFindingID(f)] = f.Status
 			}
 		}
 		return totalRows, distinctKeys
@@ -479,10 +482,10 @@ func TestPackageExpansionBoundSubSignalsAndSeamOff(t *testing.T) {
 		vulnerabilityCVEFact("cve-s", "CVE-2026-0001", 9.0),
 		vulnerabilityAffectedPackageFact("aff-s", "CVE-2026-0001", testImpactPackageID, "npm", "example", "1.0.0", "1.1.0"),
 	}
-	filter := supplyChainImpactFilter(envelopes)
-	var nilBound *packageExpansionBoundState
-	next, suppressed := nilBound.apply(filter, envelopes, envelopes, SupplyChainImpactFactFilter{})
-	if suppressed != 0 || !reflect.DeepEqual(next, filter) || nilBound.outcome() != (supplyChainImpactPackageBoundOutcome{}) {
-		t.Fatalf("nil bound must be a no-op: suppressed=%d outcome=%+v", suppressed, nilBound.outcome())
+	filter := evidence.SupplyChainImpactFilter(envelopes)
+	var nilBound *evidence.PackageExpansionBoundState
+	next, suppressed := nilBound.Apply(filter, envelopes, envelopes, SupplyChainImpactFactFilter{})
+	if suppressed != 0 || !reflect.DeepEqual(next, filter) || nilBound.Outcome() != (evidence.SupplyChainImpactPackageBoundOutcome{}) {
+		t.Fatalf("nil bound must be a no-op: suppressed=%d outcome=%+v", suppressed, nilBound.Outcome())
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // TestSecurityAlertImpactFindingKeepsLookalikeEcosystem pins the ecosystem a
@@ -48,7 +49,7 @@ func TestSecurityAlertImpactFindingKeepsLookalikeEcosystem(t *testing.T) {
 		}
 		candidates, _ := securityalert.ExactSecurityAlertConsumptions(alerts[0], securityalert.ExtractSecurityAlertConsumptions(envelopes))
 		consumption, _ := securityalert.SelectSecurityAlertConsumption(candidates)
-		finding, ok := buildSecurityAlertImpactFinding(alerts[0], consumption, nil, nil, supplyChainImpactIndex{})
+		finding, ok := evaluate.BuildSecurityAlertImpactFinding(alerts[0], consumption, nil, nil, evaluate.SupplyChainImpactIndex{})
 		if !ok {
 			t.Fatalf("%q: buildSecurityAlertImpactFinding() ok = false", tc.ecosystem)
 		}

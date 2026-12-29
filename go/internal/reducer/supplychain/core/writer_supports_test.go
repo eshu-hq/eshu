@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // supportsRecordingBeginner wraps the fake impact transaction with the supports
@@ -43,14 +44,14 @@ type supportsRecordingTx struct {
 }
 
 func (t supportsRecordingTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if query == retractSupersededSupplyChainImpactFindingsQuery {
+	if query == scwriter.RetractSupersededSupplyChainImpactFindingsQuery {
 		*t.events = append(*t.events, "retract")
 	}
 	return t.SupplyChainImpactTx.ExecContext(ctx, query, args...)
 }
 
 func (t supportsRecordingTx) QueryContext(ctx context.Context, query string, args ...any) (SupplyChainImpactRows, error) {
-	if query == retractSupersededSupplyChainImpactFindingsQuery {
+	if query == scwriter.RetractSupersededSupplyChainImpactFindingsQuery {
 		*t.events = append(*t.events, "retract")
 	}
 	return t.SupplyChainImpactTx.QueryContext(ctx, query, args...)
@@ -91,7 +92,7 @@ func TestWriteMaintainsSupportsInTheFactTransaction(t *testing.T) {
 
 	first, second := changedTestFinding("CVE-2026-0001"), changedTestFinding("CVE-2026-0002")
 	write := changedTestWrite(first, second)
-	wantIDs := []string{supplyChainImpactFactID(write, first), supplyChainImpactFactID(write, second)}
+	wantIDs := []string{scwriter.SupplyChainImpactFactID(write, first), scwriter.SupplyChainImpactFactID(write, second)}
 
 	t.Run("full pass", func(t *testing.T) {
 		t.Parallel()
@@ -145,8 +146,8 @@ func TestWriteSupplyChainImpactFindingRowsIsTheWritersOwnSupportsStep(t *testing
 		t.Fatalf("BeginSupplyChainImpactTx() error = %v, want nil", err)
 	}
 	rows := []factwrite.VersionedRow{
-		{FactID: "fact-1", ScopeID: "s", GenerationID: "g", FactKind: supplyChainImpactFactKind},
-		{FactID: "fact-2", ScopeID: "s", GenerationID: "g", FactKind: supplyChainImpactFactKind},
+		{FactID: "fact-1", ScopeID: "s", GenerationID: "g", FactKind: scwriter.SupplyChainImpactFactKind},
+		{FactID: "fact-2", ScopeID: "s", GenerationID: "g", FactKind: scwriter.SupplyChainImpactFactKind},
 	}
 	if err := WriteSupplyChainImpactFindingRows(context.Background(), tx, rows, nil); err != nil {
 		t.Fatalf("WriteSupplyChainImpactFindingRows() error = %v, want nil", err)
@@ -176,8 +177,8 @@ func TestWriteSupplyChainImpactFindingRowsRefusesATransactionWithoutASupportsMai
 	t.Parallel()
 
 	tx := &struct{ SupplyChainImpactTx }{SupplyChainImpactTx: fakeImpactTx(newFakeImpactBeginner(nil))}
-	rows := []factwrite.VersionedRow{{FactID: "fact-1", ScopeID: "s", GenerationID: "g", FactKind: supplyChainImpactFactKind}}
-	if err := WriteSupplyChainImpactFindingRows(context.Background(), tx, rows, nil); !errors.Is(err, errSupplyChainImpactNoSupportsMaintainer) {
+	rows := []factwrite.VersionedRow{{FactID: "fact-1", ScopeID: "s", GenerationID: "g", FactKind: scwriter.SupplyChainImpactFactKind}}
+	if err := WriteSupplyChainImpactFindingRows(context.Background(), tx, rows, nil); !errors.Is(err, scwriter.ErrSupplyChainImpactNoSupportsMaintainer) {
 		t.Fatalf("WriteSupplyChainImpactFindingRows() error = %v, want errSupplyChainImpactNoSupportsMaintainer", err)
 	}
 	if err := WriteSupplyChainImpactFindingRows(context.Background(), tx, nil, nil); err != nil {

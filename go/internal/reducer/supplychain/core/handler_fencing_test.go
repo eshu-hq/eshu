@@ -11,10 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -130,8 +132,8 @@ func TestSupplyChainImpactHandleFailsClosedWhenTokenIssueFails(t *testing.T) {
 type supersededWriter struct{}
 
 func (supersededWriter) WriteSupplyChainImpactFindings(_ context.Context, write SupplyChainImpactWrite) (SupplyChainImpactWriteResult, error) {
-	return SupplyChainImpactWriteResult{}, supplyChainImpactWriteSupersededError{
-		scopeID: write.ScopeID, generationID: write.GenerationID, fencingToken: write.FencingToken,
+	return SupplyChainImpactWriteResult{}, scwriter.SupplyChainImpactWriteSupersededError{
+		ScopeID: write.ScopeID, GenerationID: write.GenerationID, FencingToken: write.FencingToken,
 	}
 }
 

@@ -167,7 +167,7 @@ func TestWinnersMaintainerRecordsKeyedSignals(t *testing.T) {
 	if _, err := m.RunOnce(context.Background()); err != nil {
 		t.Fatalf("RunOnce() error = %v", err)
 	}
-	if _, err := m.runKeyedTick(context.Background()); err != nil {
+	if _, err := m.RunKeyedTick(context.Background()); err != nil {
 		t.Fatalf("runKeyedTick() error = %v", err)
 	}
 
@@ -215,7 +215,7 @@ func TestWinnersMaintainerCountsTriggerSourcesOnAFullFallback(t *testing.T) {
 		Rebuilder: rebuilder, Contract: &fakeFullContract{full: rebuilder}, KeyedRebuilder: rebuilder, LeaseManager: &fakeWinnersLeaseManager{claim: true},
 		Instruments: inst,
 	}
-	if _, err := m.runKeyedTick(context.Background()); err != nil {
+	if _, err := m.RunKeyedTick(context.Background()); err != nil {
 		t.Fatalf("runKeyedTick() error = %v", err)
 	}
 	got := collectKeyedMetrics(t, reader)
@@ -243,7 +243,7 @@ func TestWinnersMaintainerCountsABoundedTick(t *testing.T) {
 		Rebuilder: rebuilder, Contract: &fakeFullContract{full: rebuilder}, KeyedRebuilder: rebuilder, LeaseManager: &fakeWinnersLeaseManager{claim: true},
 		Instruments: inst,
 	}
-	if _, err := m.runKeyedTick(context.Background()); err != nil {
+	if _, err := m.RunKeyedTick(context.Background()); err != nil {
 		t.Fatalf("runKeyedTick() error = %v", err)
 	}
 	got := collectKeyedMetrics(t, reader)
@@ -262,7 +262,7 @@ func TestWinnersMaintainerCountsABoundedTick(t *testing.T) {
 		Rebuilder: rebuilder, Contract: &fakeFullContract{full: rebuilder}, KeyedRebuilder: rebuilder, LeaseManager: &fakeWinnersLeaseManager{claim: true},
 		Instruments: inst,
 	}
-	if _, err := m.runKeyedTick(context.Background()); err != nil {
+	if _, err := m.RunKeyedTick(context.Background()); err != nil {
 		t.Fatalf("runKeyedTick() error = %v", err)
 	}
 	if got := collectKeyedMetrics(t, reader); got.chunked != 0 {
@@ -289,7 +289,7 @@ func TestWinnersMaintainerBoundedTickSpanAndLogFields(t *testing.T) {
 		Tracer:      sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)).Tracer("test"),
 		Logger:      slog.New(slog.NewJSONHandler(&logs, nil)),
 	}
-	if _, err := m.runKeyedTick(context.Background()); err != nil {
+	if _, err := m.RunKeyedTick(context.Background()); err != nil {
 		t.Fatalf("runKeyedTick() error = %v", err)
 	}
 
@@ -345,7 +345,7 @@ func TestWinnersMaintainerScannedCopiesSpanAndLogFields(t *testing.T) {
 		Tracer:      sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)).Tracer("test"),
 		Logger:      slog.New(slog.NewJSONHandler(&logs, nil)),
 	}
-	if _, err := m.runKeyedTick(context.Background()); err != nil {
+	if _, err := m.RunKeyedTick(context.Background()); err != nil {
 		t.Fatalf("runKeyedTick() error = %v", err)
 	}
 

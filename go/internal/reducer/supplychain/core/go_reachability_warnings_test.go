@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 )
 
 // TestGoWarningFailureClassReachesMissingEvidence is the R2 regression for
@@ -280,7 +281,7 @@ func TestGoWarningSkipBranchesAreExplicit(t *testing.T) {
 	noRepo := with(func(p map[string]any) { delete(p, "repository_id") })
 	completed := with(func(p map[string]any) { p["analysis_status"] = "completed" })
 	blankReason := with(func(p map[string]any) { p["reason"] = "  " })
-	rows, quarantined, err := extractGoReachabilityWarningsWithQuarantine([]facts.Envelope{noRepo, completed, blankReason})
+	rows, quarantined, err := reach.ExtractGoReachabilityWarningsWithQuarantine([]facts.Envelope{noRepo, completed, blankReason})
 	if err != nil {
 		t.Fatalf("extract error = %v, want nil for skipped warnings", err)
 	}
@@ -313,7 +314,7 @@ func TestGoWarningFatalAbortsClassification(t *testing.T) {
 			"repository_id":       realShapeRepositoryID,
 		},
 	}}
-	findings, quarantined, fatal := classifyGoVulnerabilityReachabilityWithQuarantine(envelopes)
+	findings, quarantined, fatal := reach.ClassifyGoVulnerabilityReachabilityWithQuarantine(envelopes)
 	if fatal == nil {
 		t.Fatal("fatal = nil, want non-nil; an unsupported schema major must abort classification")
 	}
@@ -348,7 +349,7 @@ func TestGoWarningUnsupportedMajorIsFatal(t *testing.T) {
 			"repository_id":       realShapeRepositoryID,
 		},
 	}}
-	_, quarantined, fatal := extractGoReachabilityWarningsWithQuarantine(envelopes)
+	_, quarantined, fatal := reach.ExtractGoReachabilityWarningsWithQuarantine(envelopes)
 	if fatal == nil {
 		t.Fatalf("fatal = nil, want non-nil; an unsupported schema major (2.0.0) on a registered scanner_worker fact must fail the whole intent, not be quarantined")
 	}

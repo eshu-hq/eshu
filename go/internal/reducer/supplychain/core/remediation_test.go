@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // TestBuildSupplyChainImpactFindingsRemediationDirectUpgradeAllowed proves that
@@ -321,7 +322,7 @@ func TestBuildSupplyChainImpactFindingsRemediationPersistsVulnerableRange(t *tes
 	if finding.Remediation.VulnerableRange != "<1.3.0" {
 		t.Fatalf("Remediation.VulnerableRange = %q, want <1.3.0 mirrored from finding", finding.Remediation.VulnerableRange)
 	}
-	payload := supplyChainImpactPayload(SupplyChainImpactWrite{
+	payload := writer.SupplyChainImpactPayload(SupplyChainImpactWrite{
 		ScopeID:      "scope-vr",
 		GenerationID: "gen-vr",
 		SourceSystem: "reducer",
@@ -371,7 +372,7 @@ func TestSupplyChainImpactRemediationPayloadRoundTrip(t *testing.T) {
 			},
 		},
 	}
-	payload := supplyChainImpactPayload(SupplyChainImpactWrite{
+	payload := writer.SupplyChainImpactPayload(SupplyChainImpactWrite{
 		IntentID:     "intent-rem",
 		ScopeID:      "scope-rem",
 		GenerationID: "gen-rem",

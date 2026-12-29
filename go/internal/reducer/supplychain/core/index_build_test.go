@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // TestSupplyChainImpactIndexContainerImageIdentityDeterministicAcrossEnvelopeOrder
@@ -56,39 +58,39 @@ func TestSupplyChainImpactIndexContainerImageIdentityDeterministicAcrossEnvelope
 	forward := []facts.Envelope{ambiguous, unambiguousB, unambiguousA}
 	reverse := []facts.Envelope{unambiguousA, unambiguousB, ambiguous}
 
-	forwardWinners := bestSupplyChainImageIdentitiesByDigest(forward)
-	reverseWinners := bestSupplyChainImageIdentitiesByDigest(reverse)
+	forwardWinners := advisory.BestSupplyChainImageIdentitiesByDigest(forward)
+	reverseWinners := advisory.BestSupplyChainImageIdentitiesByDigest(reverse)
 
 	forwardWinner := forwardWinners[digest]
 	reverseWinner := reverseWinners[digest]
 
-	if got := singleSupplyChainImageSourceRepositoryID(forwardWinner); got != wantRepositoryID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(forwardWinner); got != wantRepositoryID {
 		t.Fatalf("forward-order winner repository = %q, want %q", got, wantRepositoryID)
 	}
-	if got := singleSupplyChainImageSourceRepositoryID(reverseWinner); got != wantRepositoryID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(reverseWinner); got != wantRepositoryID {
 		t.Fatalf("reverse-order winner repository = %q, want %q: winner depends on envelope order", got, wantRepositoryID)
 	}
-	if forwardWinner.factID != wantWinningFactID {
-		t.Fatalf("forward-order winner factID = %q, want the lexicographically smaller unambiguous row %q", forwardWinner.factID, wantWinningFactID)
+	if forwardWinner.FactID != wantWinningFactID {
+		t.Fatalf("forward-order winner factID = %q, want the lexicographically smaller unambiguous row %q", forwardWinner.FactID, wantWinningFactID)
 	}
-	if reverseWinner.factID != wantWinningFactID {
-		t.Fatalf("reverse-order winner factID = %q, want %q: tie-break must not depend on envelope order", reverseWinner.factID, wantWinningFactID)
+	if reverseWinner.FactID != wantWinningFactID {
+		t.Fatalf("reverse-order winner factID = %q, want %q: tie-break must not depend on envelope order", reverseWinner.FactID, wantWinningFactID)
 	}
 
 	// The incremental per-envelope index-build path (what the real reducer
 	// intent path drives) must reach the identical winner as the batch helper.
-	forwardIndex, _, err := buildSupplyChainImpactIndexWithQuarantine(forward)
+	forwardIndex, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(forward)
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactIndexWithQuarantine(forward) error = %v", err)
 	}
-	reverseIndex, _, err := buildSupplyChainImpactIndexWithQuarantine(reverse)
+	reverseIndex, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(reverse)
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactIndexWithQuarantine(reverse) error = %v", err)
 	}
-	if got := singleSupplyChainImageSourceRepositoryID(forwardIndex.images[digest]); got != wantRepositoryID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(forwardIndex.Images[digest]); got != wantRepositoryID {
 		t.Fatalf("forward index.images[digest] repository = %q, want %q", got, wantRepositoryID)
 	}
-	if got := singleSupplyChainImageSourceRepositoryID(reverseIndex.images[digest]); got != wantRepositoryID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(reverseIndex.Images[digest]); got != wantRepositoryID {
 		t.Fatalf("reverse index.images[digest] repository = %q, want %q: index build depends on envelope order", got, wantRepositoryID)
 	}
 }
@@ -145,37 +147,37 @@ func TestSupplyChainImpactIndexContainerImageIdentityDeterministicAcrossEnvelope
 	forward := []facts.Envelope{tierCRow, tierBRowB, tierBRowA}
 	reverse := []facts.Envelope{tierBRowA, tierBRowB, tierCRow}
 
-	forwardWinners := bestSupplyChainImageIdentitiesByDigest(forward)
-	reverseWinners := bestSupplyChainImageIdentitiesByDigest(reverse)
+	forwardWinners := advisory.BestSupplyChainImageIdentitiesByDigest(forward)
+	reverseWinners := advisory.BestSupplyChainImageIdentitiesByDigest(reverse)
 
 	forwardWinner := forwardWinners[digest]
 	reverseWinner := reverseWinners[digest]
 
-	if got := singleSupplyChainImageSourceRepositoryID(forwardWinner); got != buildRepoID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(forwardWinner); got != buildRepoID {
 		t.Fatalf("forward-order winner repository = %q, want %q", got, buildRepoID)
 	}
-	if got := singleSupplyChainImageSourceRepositoryID(reverseWinner); got != buildRepoID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(reverseWinner); got != buildRepoID {
 		t.Fatalf("reverse-order winner repository = %q, want %q: winner depends on envelope order", got, buildRepoID)
 	}
-	if forwardWinner.factID != wantWinningFactID {
-		t.Fatalf("forward-order winner factID = %q, want the lexicographically smaller tier B row %q", forwardWinner.factID, wantWinningFactID)
+	if forwardWinner.FactID != wantWinningFactID {
+		t.Fatalf("forward-order winner factID = %q, want the lexicographically smaller tier B row %q", forwardWinner.FactID, wantWinningFactID)
 	}
-	if reverseWinner.factID != wantWinningFactID {
-		t.Fatalf("reverse-order winner factID = %q, want %q: tie-break must not depend on envelope order", reverseWinner.factID, wantWinningFactID)
+	if reverseWinner.FactID != wantWinningFactID {
+		t.Fatalf("reverse-order winner factID = %q, want %q: tie-break must not depend on envelope order", reverseWinner.FactID, wantWinningFactID)
 	}
 
-	forwardIndex, _, err := buildSupplyChainImpactIndexWithQuarantine(forward)
+	forwardIndex, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(forward)
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactIndexWithQuarantine(forward) error = %v", err)
 	}
-	reverseIndex, _, err := buildSupplyChainImpactIndexWithQuarantine(reverse)
+	reverseIndex, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(reverse)
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactIndexWithQuarantine(reverse) error = %v", err)
 	}
-	if got := singleSupplyChainImageSourceRepositoryID(forwardIndex.images[digest]); got != buildRepoID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(forwardIndex.Images[digest]); got != buildRepoID {
 		t.Fatalf("forward index.images[digest] repository = %q, want %q", got, buildRepoID)
 	}
-	if got := singleSupplyChainImageSourceRepositoryID(reverseIndex.images[digest]); got != buildRepoID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(reverseIndex.Images[digest]); got != buildRepoID {
 		t.Fatalf("reverse index.images[digest] repository = %q, want %q: index build depends on envelope order", got, buildRepoID)
 	}
 }
@@ -186,16 +188,16 @@ func TestSupplyChainImpactIndexContainerImageIdentityDeterministicAcrossEnvelope
 func TestPreferSupplyChainImageIdentityUnambiguousBeatsAmbiguous(t *testing.T) {
 	t.Parallel()
 
-	unambiguous := supplyChainImageIdentity{factID: "z-unambiguous", sourceRepositoryIDs: []string{"repository:r_only"}}
-	ambiguous := supplyChainImageIdentity{factID: "a-ambiguous", sourceRepositoryIDs: []string{"repository:r_one", "repository:r_two"}}
+	unambiguous := advisory.SupplyChainImageIdentity{FactID: "z-unambiguous", SourceRepositoryIDs: []string{"repository:r_only"}}
+	ambiguous := advisory.SupplyChainImageIdentity{FactID: "a-ambiguous", SourceRepositoryIDs: []string{"repository:r_one", "repository:r_two"}}
 
 	// Ambiguous factID sorts first lexicographically, proving the preference
 	// (unambiguous wins) overrides the tie-break rather than the reverse.
-	if got := preferSupplyChainImageIdentity(ambiguous, unambiguous); got.factID != unambiguous.factID {
-		t.Fatalf("preferSupplyChainImageIdentity(ambiguous, unambiguous) = %q, want the unambiguous row %q", got.factID, unambiguous.factID)
+	if got := advisory.PreferSupplyChainImageIdentity(ambiguous, unambiguous); got.FactID != unambiguous.FactID {
+		t.Fatalf("preferSupplyChainImageIdentity(ambiguous, unambiguous) = %q, want the unambiguous row %q", got.FactID, unambiguous.FactID)
 	}
-	if got := preferSupplyChainImageIdentity(unambiguous, ambiguous); got.factID != unambiguous.factID {
-		t.Fatalf("preferSupplyChainImageIdentity(unambiguous, ambiguous) = %q, want the unambiguous row %q", got.factID, unambiguous.factID)
+	if got := advisory.PreferSupplyChainImageIdentity(unambiguous, ambiguous); got.FactID != unambiguous.FactID {
+		t.Fatalf("preferSupplyChainImageIdentity(unambiguous, ambiguous) = %q, want the unambiguous row %q", got.FactID, unambiguous.FactID)
 	}
 }
 
@@ -249,7 +251,7 @@ func TestPreferSupplyChainImageIdentitySourceConsensusBeatsBuildProvenanceRow(t 
 
 	envelopes := []facts.Envelope{agreeingRowOne, ambiguousSourceButBuildResolvable, agreeingRowTwo}
 
-	index, quarantined, err := buildSupplyChainImpactIndexWithQuarantine(envelopes)
+	index, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes)
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactIndexWithQuarantine() error = %v", err)
 	}
@@ -257,8 +259,8 @@ func TestPreferSupplyChainImageIdentitySourceConsensusBeatsBuildProvenanceRow(t 
 		t.Fatalf("quarantined = %#v, want none", quarantined)
 	}
 
-	winner := index.images[digest]
-	if got := singleSupplyChainImageSourceRepositoryID(winner); got != deployRepoID {
+	winner := index.Images[digest]
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(winner); got != deployRepoID {
 		t.Fatalf(
 			"winner repository = %q, want the deploying repository %q: the row resolvable only via its own build provenance (factID %q, the smallest) must not outrank rows that already agree by source_repository_ids",
 			got, deployRepoID, ambiguousSourceButBuildResolvable.FactID,
@@ -297,24 +299,24 @@ func TestPreferSupplyChainImageIdentityBuildProvenanceBeatsFullyUnresolved(t *te
 		buildRepoID, otherRepoID,
 	)
 
-	winner := preferSupplyChainImageIdentity(
-		supplyChainImageIdentityFromEnvelope(tierCRow), supplyChainImageIdentityFromEnvelope(tierBRow),
+	winner := advisory.PreferSupplyChainImageIdentity(
+		advisory.SupplyChainImageIdentityFromEnvelope(tierCRow), advisory.SupplyChainImageIdentityFromEnvelope(tierBRow),
 	)
-	if got := singleSupplyChainImageSourceRepositoryID(winner); got != buildRepoID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(winner); got != buildRepoID {
 		t.Fatalf(
 			"preferSupplyChainImageIdentity winner repository = %q, want the build-provenance-resolvable repository %q: tier B must beat tier C even when tier C's factID sorts smaller",
 			got, buildRepoID,
 		)
 	}
 
-	index, quarantined, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{tierCRow, tierBRow})
+	index, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{tierCRow, tierBRow})
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactIndexWithQuarantine() error = %v", err)
 	}
 	if len(quarantined) != 0 {
 		t.Fatalf("quarantined = %#v, want none", quarantined)
 	}
-	if got := singleSupplyChainImageSourceRepositoryID(index.images[digest]); got != buildRepoID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(index.Images[digest]); got != buildRepoID {
 		t.Fatalf(
 			"index.images[digest] repository = %q, want the build-provenance-resolvable repository %q: an all-ambiguous digest must not blank the anchor when one row's own build provenance can resolve it",
 			got, buildRepoID,
@@ -382,11 +384,11 @@ func TestPreferSupplyChainImageIdentityAcceptedLimitationLoneDeployRowBeatsBuild
 		buildRepoID, buildRepoID, staleRepoID,
 	)
 
-	winner := preferSupplyChainImageIdentity(
-		supplyChainImageIdentityFromEnvelope(loneDeployOnlyRow),
-		supplyChainImageIdentityFromEnvelope(buildProvenanceRow),
+	winner := advisory.PreferSupplyChainImageIdentity(
+		advisory.SupplyChainImageIdentityFromEnvelope(loneDeployOnlyRow),
+		advisory.SupplyChainImageIdentityFromEnvelope(buildProvenanceRow),
 	)
-	if got := singleSupplyChainImageSourceRepositoryID(winner); got != deployRepoID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(winner); got != deployRepoID {
 		t.Fatalf(
 			"preferSupplyChainImageIdentity winner repository = %q, want the lone deploy-only row's repository %q: "+
 				"this pins the accepted pre-existing limitation where tier A's lack of multi-writer corroboration "+
@@ -394,11 +396,11 @@ func TestPreferSupplyChainImageIdentityAcceptedLimitationLoneDeployRowBeatsBuild
 			got, deployRepoID,
 		)
 	}
-	if winner.factID != loneDeployRow {
-		t.Fatalf("preferSupplyChainImageIdentity winner factID = %q, want the tier A row %q", winner.factID, loneDeployRow)
+	if winner.FactID != loneDeployRow {
+		t.Fatalf("preferSupplyChainImageIdentity winner factID = %q, want the tier A row %q", winner.FactID, loneDeployRow)
 	}
 
-	index, quarantined, err := buildSupplyChainImpactIndexWithQuarantine(
+	index, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(
 		[]facts.Envelope{buildProvenanceRow, loneDeployOnlyRow},
 	)
 	if err != nil {
@@ -407,7 +409,7 @@ func TestPreferSupplyChainImageIdentityAcceptedLimitationLoneDeployRowBeatsBuild
 	if len(quarantined) != 0 {
 		t.Fatalf("quarantined = %#v, want none", quarantined)
 	}
-	if got := singleSupplyChainImageSourceRepositoryID(index.images[digest]); got != deployRepoID {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(index.Images[digest]); got != deployRepoID {
 		t.Fatalf(
 			"index.images[digest] repository = %q, want the lone deploy-only row's repository %q (accepted limitation, see supplyChainImageIdentityAnchorTier)",
 			got, deployRepoID,
@@ -469,7 +471,7 @@ func TestPreferSupplyChainImageIdentityConsensusSurvivesUnluckyFactIDDraw(t *tes
 	}
 	envelopes := append([]facts.Envelope{ciRow}, deployRows...)
 
-	index, quarantined, err := buildSupplyChainImpactIndexWithQuarantine(envelopes)
+	index, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes)
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactIndexWithQuarantine() error = %v", err)
 	}
@@ -477,8 +479,8 @@ func TestPreferSupplyChainImageIdentityConsensusSurvivesUnluckyFactIDDraw(t *tes
 		t.Fatalf("quarantined = %#v, want none", quarantined)
 	}
 
-	winner := index.images[digest]
-	if got := singleSupplyChainImageSourceRepositoryID(winner); got != deployRepoID {
+	winner := index.Images[digest]
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(winner); got != deployRepoID {
 		t.Fatalf(
 			"index.images[digest] repository = %q, want the deploying repository %q: the lone build-repo row's factID %q sorts below all 19 deploy-repo rows' factIDs, so a bare lexicographic tie-break wrongly lets it win; corroboration (19 rows vs 1) must decide instead",
 			got, deployRepoID, ciRow.FactID,
@@ -486,8 +488,8 @@ func TestPreferSupplyChainImageIdentityConsensusSurvivesUnluckyFactIDDraw(t *tes
 	}
 
 	// The batch helper must reach the identical winner.
-	winners := bestSupplyChainImageIdentitiesByDigest(envelopes)
-	if got := singleSupplyChainImageSourceRepositoryID(winners[digest]); got != deployRepoID {
+	winners := advisory.BestSupplyChainImageIdentitiesByDigest(envelopes)
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(winners[digest]); got != deployRepoID {
 		t.Fatalf("bestSupplyChainImageIdentitiesByDigest winner repository = %q, want %q", got, deployRepoID)
 	}
 }

@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+
 	chain "github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 )
 
@@ -139,7 +141,7 @@ func authorizedOSVAdvisories(tb testing.TB, names ...string) ([]facts.Envelope, 
 	var advisories []facts.Envelope
 	for _, name := range names {
 		for _, envelope := range convertedOSVFixture(tb, name, false) {
-			if authorizedImpactAdvisoryKind(envelope.FactKind) {
+			if evaluate.AuthorizedImpactAdvisoryKind(envelope.FactKind) {
 				advisories = append(advisories, envelope)
 			}
 		}

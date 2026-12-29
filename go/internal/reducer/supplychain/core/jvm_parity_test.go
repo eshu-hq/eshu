@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 func TestBuildSupplyChainImpactFindingsProvesJVMManifestParity(t *testing.T) {
@@ -42,7 +44,7 @@ func TestBuildSupplyChainImpactFindingsProvesJVMManifestParity(t *testing.T) {
 			affectedRange:   "[2.0.0,2.17.1)",
 			fixedVersion:    "2.17.1",
 			wantStatus:      SupplyChainImpactAffectedExact,
-			wantMatchReason: supplyChainVersionReasonMavenRangeMatch,
+			wantMatchReason: finding.SupplyChainVersionReasonMavenRangeMatch,
 		},
 		{
 			name:            "maven dependencyManagement known fixed",
@@ -56,7 +58,7 @@ func TestBuildSupplyChainImpactFindingsProvesJVMManifestParity(t *testing.T) {
 			affectedRange:   "[2.13.0,2.15.3)",
 			fixedVersion:    "2.15.3",
 			wantStatus:      SupplyChainImpactNotAffectedKnownFixed,
-			wantMatchReason: supplyChainVersionReasonMavenKnownFixed,
+			wantMatchReason: finding.SupplyChainVersionReasonMavenKnownFixed,
 		},
 		{
 			name:            "gradle groovy affected",
@@ -70,7 +72,7 @@ func TestBuildSupplyChainImpactFindingsProvesJVMManifestParity(t *testing.T) {
 			affectedRange:   "[5.3.0,5.3.30)",
 			fixedVersion:    "5.3.30",
 			wantStatus:      SupplyChainImpactAffectedExact,
-			wantMatchReason: supplyChainVersionReasonMavenRangeMatch,
+			wantMatchReason: finding.SupplyChainVersionReasonMavenRangeMatch,
 		},
 		{
 			name:            "gradle kotlin affected",
@@ -84,7 +86,7 @@ func TestBuildSupplyChainImpactFindingsProvesJVMManifestParity(t *testing.T) {
 			affectedRange:   "[4.1.0.Final,4.1.100.Final)",
 			fixedVersion:    "4.1.100.Final",
 			wantStatus:      SupplyChainImpactAffectedExact,
-			wantMatchReason: supplyChainVersionReasonMavenRangeMatch,
+			wantMatchReason: finding.SupplyChainVersionReasonMavenRangeMatch,
 		},
 	}
 
@@ -180,10 +182,10 @@ func TestBuildSupplyChainImpactFindingsKeepsUnresolvedJVMVersionsIncomplete(t *t
 	if got.RequestedRange != "${spring.version}" {
 		t.Fatalf("RequestedRange = %q, want raw unresolved declaration", got.RequestedRange)
 	}
-	if got.MatchReason != supplyChainVersionReasonRangeOnlyManifest {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonRangeOnlyManifest)
+	if got.MatchReason != scversion.SupplyChainVersionReasonRangeOnlyManifest {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, scversion.SupplyChainVersionReasonRangeOnlyManifest)
 	}
-	assertContainsString(t, got.MissingEvidence, supplyChainMissingInstalledVersion)
+	assertContainsString(t, got.MissingEvidence, scversion.SupplyChainMissingInstalledVersion)
 	if got.DetectionProfile != DetectionProfileComprehensive {
 		t.Fatalf("DetectionProfile = %q, want comprehensive for unresolved JVM evidence", got.DetectionProfile)
 	}

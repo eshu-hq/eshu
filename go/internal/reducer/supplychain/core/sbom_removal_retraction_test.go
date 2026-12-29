@@ -11,6 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -52,7 +54,7 @@ func (s *statefulImpactStore) WriteSupplyChainImpactFindings(
 	slices.Sort(changed)
 	s.findingsByScope[write.ScopeID] = append([]SupplyChainImpactFinding(nil), write.Findings...)
 	return SupplyChainImpactWriteResult{
-		CanonicalWrites:       supplyChainImpactCanonicalWrites(write.Findings),
+		CanonicalWrites:       suppress.SupplyChainImpactCanonicalWrites(write.Findings),
 		FactsWritten:          len(write.Findings),
 		FactsRetracted:        retracted,
 		ChangedCVEIDs:         changed,

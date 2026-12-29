@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // legacyStoredFindingsQueryFrozen is the stored read the writer ran before
@@ -97,13 +99,13 @@ func legacyPayloadExpressions(t *testing.T) map[string]string {
 func TestStoredFindingsSupportsQueryReadsSupportsWithTheFactKeyTwin(t *testing.T) {
 	t.Parallel()
 
-	q := listStoredSupplyChainImpactFindingsQuery
+	q := writer.ListStoredSupplyChainImpactFindingsQuery
 	for name, want := range map[string]string{
 		"supports row source":            "FROM supply_chain_impact_finding_supports AS s",
 		"key with a lazy twin fallback":  "COALESCE(s.stable_fact_key, (SELECT twin.stable_fact_key FROM fact_records AS twin WHERE twin.fact_id = s.fact_id), '')",
 		"token 0":                        "0::bigint",
 		"scope predicate":                "s.scope_id = $1",
-		"generation window":              "s.generation_id IN ($2, " + priorGenerationSupplyChainImpactSQL + ")",
+		"generation window":              "s.generation_id IN ($2, " + writer.PriorGenerationSupplyChainImpactSQL + ")",
 		"no kind filter on the supports": "",
 	} {
 		if want != "" && !strings.Contains(q, want) {
@@ -136,7 +138,7 @@ func TestStoredFindingsSupportsQueryReadsSupportsWithTheFactKeyTwin(t *testing.T
 func TestStoredFindingsSupportsQueryDerivesFromTheLegacyExpressions(t *testing.T) {
 	t.Parallel()
 
-	q := listStoredSupplyChainImpactFindingsQuery
+	q := writer.ListStoredSupplyChainImpactFindingsQuery
 	expr := legacyPayloadExpressions(t)
 	for _, name := range []string{"digest", "identity", "members", "suppressed", "evidence"} {
 		want := strings.Replace(expr[name], "payload", "s.payload", 1)
@@ -168,7 +170,7 @@ func TestStoredFindingsSupportsQueryDerivesFromTheLegacyExpressions(t *testing.T
 func TestStoredFindingsSupportsQueryFlagsTheFallbackRows(t *testing.T) {
 	t.Parallel()
 
-	q := listStoredSupplyChainImpactFindingsQuery
+	q := writer.ListStoredSupplyChainImpactFindingsQuery
 	list, _, _ := strings.Cut(q, "\nFROM")
 	lines := strings.Split(strings.TrimSpace(list), "\n")
 	if last := strings.TrimSpace(lines[len(lines)-1]); last != "s.stable_fact_key IS NULL" {
@@ -223,24 +225,24 @@ func TestReadStoredFindingsTreatsAMissingKeyAsChangedAndCountsIt(t *testing.T) {
 	}}
 	tx := &storedKeyRecorderTx{fakeImpactTx: fakeImpactTx{state: state}}
 
-	stored, err := readStoredSupplyChainImpactFindings(context.Background(), tx, "scope-1", "gen-1")
+	stored, err := writer.ReadStoredSupplyChainImpactFindings(context.Background(), tx, "scope-1", "gen-1")
 	if err != nil {
 		t.Fatalf("readStoredSupplyChainImpactFindings() error = %v", err)
 	}
 	if len(stored) != 3 {
 		t.Fatalf("stored rows = %d, want 3", len(stored))
 	}
-	if stored[0].stableKey != "key-1" {
-		t.Fatalf("keyed row key = %q, want it kept", stored[0].stableKey)
+	if stored[0].StableKey != "key-1" {
+		t.Fatalf("keyed row key = %q, want it kept", stored[0].StableKey)
 	}
 	seen := map[string]bool{}
 	for _, row := range stored[1:] {
-		if row.stableKey == "" || seen[row.stableKey] {
-			t.Fatalf("a keyless row got key %q: it must be non-empty and unique so no two keyless rows (and no derived row) share a baseline", row.stableKey)
+		if row.StableKey == "" || seen[row.StableKey] {
+			t.Fatalf("a keyless row got key %q: it must be non-empty and unique so no two keyless rows (and no derived row) share a baseline", row.StableKey)
 		}
-		seen[row.stableKey] = true
-		if row.fencingToken != 0 {
-			t.Fatalf("stored fencing token = %d, want 0", row.fencingToken)
+		seen[row.StableKey] = true
+		if row.FencingToken != 0 {
+			t.Fatalf("stored fencing token = %d, want 0", row.FencingToken)
 		}
 	}
 	if tx.missing != 2 || tx.calls != 1 {
@@ -249,15 +251,15 @@ func TestReadStoredFindingsTreatsAMissingKeyAsChangedAndCountsIt(t *testing.T) {
 
 	// A keyless stored row is a changed finding: the derived row with the same
 	// stable key finds no baseline, so its CVE is named changed.
-	derived := []changedRow{{factID: "fact:new", stableKey: "key-2", digest: "d2", cveID: "CVE-2"}}
-	changed := changedCVEIDs(derived, stored, "gen-1", 0, false, nil)
+	derived := []writer.ChangedRow{{FactID: "fact:new", StableKey: "key-2", Digest: "d2", CveID: "CVE-2"}}
+	changed := writer.ChangedCVEIDs(derived, stored, "gen-1", 0, false, nil)
 	if len(changed) != 1 || changed[0] != "CVE-2" {
 		t.Fatalf("changedCVEIDs with a keyless stored baseline = %v, want [CVE-2]", changed)
 	}
 
 	// A transaction that does not implement the recorder reads the same rows.
 	plain := fakeImpactTx{state: state}
-	if _, err := readStoredSupplyChainImpactFindings(context.Background(), plain, "scope-1", "gen-1"); err != nil {
+	if _, err := writer.ReadStoredSupplyChainImpactFindings(context.Background(), plain, "scope-1", "gen-1"); err != nil {
 		t.Fatalf("read without a recorder error = %v", err)
 	}
 }
@@ -277,7 +279,7 @@ func TestReadStoredFindingsCountsTheRowsTheFactFallbackServed(t *testing.T) {
 		{factID: "fact:no-twin", generationID: "gen-1", stableKey: "", keyFallback: true, digest: "d4", cveID: "CVE-4"},
 	}}
 	tx := &storedKeyRecorderTx{fakeImpactTx: fakeImpactTx{state: state}}
-	if _, err := readStoredSupplyChainImpactFindings(context.Background(), tx, "scope-1", "gen-1"); err != nil {
+	if _, err := writer.ReadStoredSupplyChainImpactFindings(context.Background(), tx, "scope-1", "gen-1"); err != nil {
 		t.Fatalf("readStoredSupplyChainImpactFindings() error = %v", err)
 	}
 	if tx.fallback != 3 || tx.fallbackCalls != 1 {
@@ -291,7 +293,7 @@ func TestReadStoredFindingsCountsTheRowsTheFactFallbackServed(t *testing.T) {
 		{factID: "fact:filled", generationID: "gen-1", stableKey: "key-1", digest: "d1", cveID: "CVE-1"},
 	}}
 	quiet := &storedKeyRecorderTx{fakeImpactTx: fakeImpactTx{state: filled}}
-	if _, err := readStoredSupplyChainImpactFindings(context.Background(), quiet, "scope-1", "gen-1"); err != nil {
+	if _, err := writer.ReadStoredSupplyChainImpactFindings(context.Background(), quiet, "scope-1", "gen-1"); err != nil {
 		t.Fatalf("read of filled rows error = %v", err)
 	}
 	if quiet.fallbackCalls != 0 || quiet.fallback != 0 {
@@ -300,7 +302,7 @@ func TestReadStoredFindingsCountsTheRowsTheFactFallbackServed(t *testing.T) {
 
 	// A transaction that does not implement the recorder reads the same rows.
 	plain := fakeImpactTx{state: state}
-	if _, err := readStoredSupplyChainImpactFindings(context.Background(), plain, "scope-1", "gen-1"); err != nil {
+	if _, err := writer.ReadStoredSupplyChainImpactFindings(context.Background(), plain, "scope-1", "gen-1"); err != nil {
 		t.Fatalf("read without a recorder error = %v", err)
 	}
 }

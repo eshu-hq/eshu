@@ -10,6 +10,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -45,7 +48,7 @@ func (s *sbomProductFanOutStub) FindQueuedHolderScopes(ctx context.Context, hold
 	if err != nil {
 		return nil, err
 	}
-	if len(s.queuedScoped) == 0 || len(stampOut) == 0 || fanOutStampSentinel(stampOut) {
+	if len(s.queuedScoped) == 0 || len(stampOut) == 0 || evidence.FanOutStampSentinelExported(stampOut) {
 		return base, nil
 	}
 	out := append([]string(nil), base...)
@@ -135,7 +138,7 @@ func TestNVDToSBOMReverseArrivalConvergence(t *testing.T) {
 		},
 	}
 	nvdBeginner, nvdTxState := wireBeginner()
-	nvdTxState.candidates = []suppressionGeneration{wireGen("gen-nvd-2", 2, false, false)}
+	nvdTxState.candidates = []writer.SuppressionGeneration{wireGen("gen-nvd-2", 2, false, false)}
 	nvdTxState.affectedProductWholeGen = [][2]string{{cveID, ""}}
 	nvdWriter := PostgresSupplyChainImpactWriter{DB: nvdBeginner}
 	port := &sbomProductFanOutStub{

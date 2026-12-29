@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // nvdProductEnvelopes is an NVD record with a CPE match an SBOM component on an
@@ -53,7 +54,7 @@ func TestUpstreamCopiesDoNotHideProductFindings(t *testing.T) {
 		if got[0].AdvisoryID != want[0].AdvisoryID {
 			t.Errorf("%s: AdvisoryID = %q, want %q: the distro copy must not name a product finding", order, got[0].AdvisoryID, want[0].AdvisoryID)
 		}
-		if gotID, wantID := supplyChainImpactFindingID(got[0]), supplyChainImpactFindingID(want[0]); gotID != wantID {
+		if gotID, wantID := writer.SupplyChainImpactFindingID(got[0]), writer.SupplyChainImpactFindingID(want[0]); gotID != wantID {
 			t.Errorf("%s: finding_id = %q, want the baseline %q", order, gotID, wantID)
 		}
 	}
@@ -87,7 +88,7 @@ func TestUpstreamCopiesBesideAnInstalledPackageReadTwoFindings(t *testing.T) {
 		if product.ProductCriteria == "" || product.Status != SupplyChainImpactAffectedDerived {
 			t.Errorf("%s: product finding = %#v, want affected_derived", order, product)
 		}
-		if supplyChainImpactFindingID(pkg) == supplyChainImpactFindingID(product) {
+		if writer.SupplyChainImpactFindingID(pkg) == writer.SupplyChainImpactFindingID(product) {
 			t.Errorf("%s: the two findings share a finding_id", order)
 		}
 		if pkg.CVSSScore != 8.6 || product.CVSSScore != 8.6 {

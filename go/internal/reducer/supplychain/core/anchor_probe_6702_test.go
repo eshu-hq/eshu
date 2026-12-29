@@ -11,6 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -30,14 +32,14 @@ func TestProbe6702HistogramCountsTiers(t *testing.T) {
 
 	envelopes := []facts.Envelope{
 		containerImageIdentityImpactFactWithBuildProvenance(
-			"probe-ci", anchorProbe6702Digest, decoy, buildRepo, deployRepo, buildRepo,
+			"probe-ci", evidence.AnchorProbe6702Digest, decoy, buildRepo, deployRepo, buildRepo,
 		),
 	}
 	for i := 0; i < 19; i++ {
 		envelopes = append(envelopes,
 			containerImageIdentityImpactFactWithSourceRepositoryIDs(
 				"probe-deploy-"+string(rune('a'+i%26))+string(rune('a'+i/26)),
-				anchorProbe6702Digest, decoy, deployRepo,
+				evidence.AnchorProbe6702Digest, decoy, deployRepo,
 			),
 		)
 	}
@@ -47,30 +49,30 @@ func TestProbe6702HistogramCountsTiers(t *testing.T) {
 		),
 	)
 
-	got := probeSupplyChainAnchor6702(envelopes, nil)
-	if !got.digestPresent {
+	got := evidence.ProbeSupplyChainAnchor6702(envelopes, nil)
+	if !got.DigestPresent {
 		t.Fatal("digestPresent = false, want true for the pinned digest")
 	}
-	if got.identityRows != 20 {
-		t.Fatalf("identityRows = %d, want 20", got.identityRows)
+	if got.IdentityRows != 20 {
+		t.Fatalf("identityRows = %d, want 20", got.IdentityRows)
 	}
-	if got.tierA != 19 {
-		t.Fatalf("tierA = %d, want 19", got.tierA)
+	if got.TierA != 19 {
+		t.Fatalf("tierA = %d, want 19", got.TierA)
 	}
-	if got.tierB != 1 {
-		t.Fatalf("tierB = %d, want 1", got.tierB)
+	if got.TierB != 1 {
+		t.Fatalf("tierB = %d, want 1", got.TierB)
 	}
-	if got.tierC != 0 {
-		t.Fatalf("tierC = %d, want 0", got.tierC)
+	if got.TierC != 0 {
+		t.Fatalf("tierC = %d, want 0", got.TierC)
 	}
-	if !got.winnerFound {
+	if !got.WinnerFound {
 		t.Fatal("winnerFound = false, want true")
 	}
-	if got.winnerTier != 0 {
-		t.Fatalf("winnerTier = %d, want 0 (tier A)", got.winnerTier)
+	if got.WinnerTier != 0 {
+		t.Fatalf("winnerTier = %d, want 0 (tier A)", got.WinnerTier)
 	}
-	if got.winnerRepository != deployRepo {
-		t.Fatalf("winnerRepository = %q, want %q", got.winnerRepository, deployRepo)
+	if got.WinnerRepository != deployRepo {
+		t.Fatalf("winnerRepository = %q, want %q", got.WinnerRepository, deployRepo)
 	}
 }
 
@@ -81,90 +83,90 @@ func TestProbe6702ClassifySeparatesH1FromH2(t *testing.T) {
 
 	cases := []struct {
 		name              string
-		result            anchorProbe6702Result
+		result            evidence.AnchorProbe6702Result
 		floorArmed        bool
 		batchProducerHits int
-		want              anchorProbe6702Class
+		want              evidence.AnchorProbe6702Class
 	}{
 		{
 			name: "healthy pinned finding",
-			result: anchorProbe6702Result{
-				digestPresent: true, identityRows: 20, tierA: 19, tierB: 1,
-				winnerFound: true, winnerTier: 0, winnerRepository: "repository:r_217415d9",
-				findingPresent: true, findingRepository: "repository:r_217415d9",
+			result: evidence.AnchorProbe6702Result{
+				DigestPresent: true, IdentityRows: 20, TierA: 19, TierB: 1,
+				WinnerFound: true, WinnerTier: 0, WinnerRepository: "repository:r_217415d9",
+				FindingPresent: true, FindingRepository: "repository:r_217415d9",
 			},
 			floorArmed: true, batchProducerHits: 20,
-			want: anchorProbe6702Healthy,
+			want: evidence.AnchorProbe6702Healthy,
 		},
 		{
 			name: "H1b later-stage no floor",
-			result: anchorProbe6702Result{
-				digestPresent: false, identityRows: 0,
-				findingPresent: true, findingRepository: "",
+			result: evidence.AnchorProbe6702Result{
+				DigestPresent: false, IdentityRows: 0,
+				FindingPresent: true, FindingRepository: "",
 			},
 			floorArmed: false, batchProducerHits: 0,
-			want: anchorProbe6702H1bNoFloor,
+			want: evidence.AnchorProbe6702H1bNoFloor,
 		},
 		{
 			name: "H1a batch-wide disarm",
-			result: anchorProbe6702Result{
-				digestPresent: false, identityRows: 0,
-				findingPresent: true, findingRepository: "",
+			result: evidence.AnchorProbe6702Result{
+				DigestPresent: false, IdentityRows: 0,
+				FindingPresent: true, FindingRepository: "",
 			},
 			floorArmed: true, batchProducerHits: 3,
-			want: anchorProbe6702H1aBatchDisarm,
+			want: evidence.AnchorProbe6702H1aBatchDisarm,
 		},
 		{
 			name: "H2 all rows tier C",
-			result: anchorProbe6702Result{
-				digestPresent: true, identityRows: 4, tierC: 4,
-				winnerFound: true, winnerTier: 2,
-				findingPresent: true, findingRepository: "",
+			result: evidence.AnchorProbe6702Result{
+				DigestPresent: true, IdentityRows: 4, TierC: 4,
+				WinnerFound: true, WinnerTier: 2,
+				FindingPresent: true, FindingRepository: "",
 			},
 			floorArmed: true, batchProducerHits: 4,
-			want: anchorProbe6702H2AllTierC,
+			want: evidence.AnchorProbe6702H2AllTierC,
 		},
 		{
 			name:              "probe not applicable without digest or finding",
-			result:            anchorProbe6702Result{},
+			result:            evidence.AnchorProbe6702Result{},
 			floorArmed:        false,
 			batchProducerHits: 0,
-			want:              anchorProbe6702NotApplicable,
+			want:              evidence.AnchorProbe6702NotApplicable,
 		},
 		{
 			name: "evidence absent while armed",
-			result: anchorProbe6702Result{
-				digestPresent: false, identityRows: 0,
-				findingPresent: true, findingRepository: "",
+			result: evidence.AnchorProbe6702Result{
+				DigestPresent: false, IdentityRows: 0,
+				FindingPresent: true, FindingRepository: "",
 			},
 			floorArmed: true, batchProducerHits: 0,
-			want: anchorProbe6702EvidenceAbsent,
+			want: evidence.AnchorProbe6702EvidenceAbsent,
 		},
 		{
 			name: "wrong non-empty winner",
-			result: anchorProbe6702Result{
-				digestPresent: true, identityRows: 20, tierA: 19, tierB: 1,
-				winnerFound: true, winnerTier: 0, winnerRepository: "repository:r_69256c06",
-				findingPresent: true, findingRepository: "repository:r_69256c06",
+			result: evidence.AnchorProbe6702Result{
+				DigestPresent: true, IdentityRows: 20, TierA: 19, TierB: 1,
+				WinnerFound: true, WinnerTier: 0, WinnerRepository: "repository:r_69256c06",
+				FindingPresent: true, FindingRepository: "repository:r_69256c06",
 			},
 			floorArmed: true, batchProducerHits: 20,
-			want: anchorProbe6702WrongWinner,
+			want: evidence.AnchorProbe6702WrongWinner,
 		},
 		{
 			name: "rows present but winner lost outside tier C",
-			result: anchorProbe6702Result{
-				digestPresent: true, identityRows: 3, tierA: 2, tierB: 1,
-				winnerFound: true, winnerTier: 0, winnerRepository: "",
-				findingPresent: true, findingRepository: "",
+			result: evidence.AnchorProbe6702Result{
+				DigestPresent: true, IdentityRows: 3, TierA: 2, TierB: 1,
+				WinnerFound: true, WinnerTier: 0, WinnerRepository: "",
+				FindingPresent: true, FindingRepository: "",
 			},
 			floorArmed: true, batchProducerHits: 3,
-			want: anchorProbe6702UnexpectedTier,
+			want: evidence.AnchorProbe6702UnexpectedTier,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := classifyAnchorProbe6702(tc.result, tc.floorArmed, tc.batchProducerHits); got != tc.want {
+			if got := evidence.ClassifyAnchorProbe6702(tc.result, tc.floorArmed, tc.batchProducerHits); got != tc.want {
 				t.Fatalf("classifyAnchorProbe6702() = %q, want %q", got, tc.want)
 			}
 		})
@@ -183,24 +185,24 @@ func TestProbe6702EndToEndH2AllTierC(t *testing.T) {
 	const decoy = "oci-registry://registry.example/6702-probe-h2"
 	envelopes := []facts.Envelope{
 		containerImageIdentityImpactFactWithSourceRepositoryIDs(
-			"probe-h2-1", anchorProbe6702Digest, decoy,
+			"probe-h2-1", evidence.AnchorProbe6702Digest, decoy,
 			"repository:r_217415d9", "repository:r_69256c06",
 		),
 		containerImageIdentityImpactFactWithSourceRepositoryIDs(
-			"probe-h2-2", anchorProbe6702Digest, decoy,
+			"probe-h2-2", evidence.AnchorProbe6702Digest, decoy,
 			"repository:r_69256c06", "repository:r_217415d9",
 		),
 	}
 	findings := []SupplyChainImpactFinding{{
-		CVEID:        anchorProbe6702CVE,
+		CVEID:        evidence.AnchorProbe6702CVE,
 		RepositoryID: "",
 	}}
-	result := probeSupplyChainAnchor6702(envelopes, findings)
-	if result.identityRows != 2 || result.tierC != 2 {
+	result := evidence.ProbeSupplyChainAnchor6702(envelopes, findings)
+	if result.IdentityRows != 2 || result.TierC != 2 {
 		t.Fatalf("histogram = %+v, want 2 rows both tier C", result)
 	}
-	if got := classifyAnchorProbe6702(result, true, 2); got != anchorProbe6702H2AllTierC {
-		t.Fatalf("class = %q, want %q", got, anchorProbe6702H2AllTierC)
+	if got := evidence.ClassifyAnchorProbe6702(result, true, 2); got != evidence.AnchorProbe6702H2AllTierC {
+		t.Fatalf("class = %q, want %q", got, evidence.AnchorProbe6702H2AllTierC)
 	}
 }
 
@@ -212,16 +214,16 @@ func TestProbe6702EndToEndH1bNoFloor(t *testing.T) {
 	t.Parallel()
 
 	findings := []SupplyChainImpactFinding{{
-		CVEID:         anchorProbe6702CVE,
+		CVEID:         evidence.AnchorProbe6702CVE,
 		RepositoryID:  "",
-		SubjectDigest: anchorProbe6702Digest,
+		SubjectDigest: evidence.AnchorProbe6702Digest,
 	}}
-	result := probeSupplyChainAnchor6702(nil, findings)
-	if result.digestPresent || result.identityRows != 0 {
+	result := evidence.ProbeSupplyChainAnchor6702(nil, findings)
+	if result.DigestPresent || result.IdentityRows != 0 {
 		t.Fatalf("result = %+v, want no digest evidence", result)
 	}
-	if got := classifyAnchorProbe6702(result, false, 0); got != anchorProbe6702H1bNoFloor {
-		t.Fatalf("class = %q, want %q", got, anchorProbe6702H1bNoFloor)
+	if got := evidence.ClassifyAnchorProbe6702(result, false, 0); got != evidence.AnchorProbe6702H1bNoFloor {
+		t.Fatalf("class = %q, want %q", got, evidence.AnchorProbe6702H1bNoFloor)
 	}
 }
 
@@ -242,10 +244,10 @@ func TestCrossScopeProducerDelta6702SumsDeltas(t *testing.T) {
 		{FactKind: reducercontract.ContainerImageIdentityFactKind},
 		{FactKind: cicdrun.CICDRunCorrelationFactKind},
 	}
-	if got := crossScopeProducerDelta6702(before, envelopes); got != 3 {
+	if got := evidence.CrossScopeProducerDelta6702(before, envelopes); got != 3 {
 		t.Fatalf("crossScopeProducerDelta6702() = %d, want 3 (2 identity + 1 cicd)", got)
 	}
-	if got := crossScopeProducerDelta6702(nil, nil); got != 0 {
+	if got := evidence.CrossScopeProducerDelta6702(nil, nil); got != 0 {
 		t.Fatalf("crossScopeProducerDelta6702(nil, nil) = %d, want 0", got)
 	}
 }
@@ -263,14 +265,14 @@ func TestEmitAnchorProbe6702Bounded(t *testing.T) {
 	}
 
 	// Nil logger is a no-op, never a panic.
-	emitAnchorProbe6702(context.Background(), nil, intent, true, 1, false,
+	evidence.EmitAnchorProbe6702(context.Background(), nil, intent, true, 1, false,
 		[]facts.Envelope{{
 			FactKind: reducercontract.ContainerImageIdentityFactKind,
-			Payload:  map[string]any{"digest": anchorProbe6702Digest},
+			Payload:  map[string]any{"digest": evidence.AnchorProbe6702Digest},
 		}}, nil)
 
 	silent := &bytes.Buffer{}
-	emitAnchorProbe6702(context.Background(),
+	evidence.EmitAnchorProbe6702(context.Background(),
 		slog.New(slog.NewTextHandler(silent, nil)),
 		intent, false, 0, false, nil, nil)
 	if silent.Len() != 0 {
@@ -278,20 +280,20 @@ func TestEmitAnchorProbe6702Bounded(t *testing.T) {
 	}
 
 	emitted := &bytes.Buffer{}
-	emitAnchorProbe6702(context.Background(),
+	evidence.EmitAnchorProbe6702(context.Background(),
 		slog.New(slog.NewTextHandler(emitted, nil)),
 		intent, true, 1, false,
 		[]facts.Envelope{
 			containerImageIdentityImpactFactWithSourceRepositoryIDs(
-				"probe-emit", anchorProbe6702Digest,
+				"probe-emit", evidence.AnchorProbe6702Digest,
 				"oci-registry://registry.example/6702-probe-emit",
 				"repository:r_217415d9",
 			),
 		},
 		[]SupplyChainImpactFinding{{
-			CVEID:         anchorProbe6702CVE,
-			RepositoryID:  anchorProbe6702Repository,
-			SubjectDigest: anchorProbe6702Digest,
+			CVEID:         evidence.AnchorProbe6702CVE,
+			RepositoryID:  evidence.AnchorProbe6702Repository,
+			SubjectDigest: evidence.AnchorProbe6702Digest,
 		}})
 	if got := emitted.String(); !bytes.Contains([]byte(got), []byte("supply_chain_anchor_probe_6702")) ||
 		!bytes.Contains([]byte(got), []byte("probe_class=healthy")) {

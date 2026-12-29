@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -50,14 +52,14 @@ func TestJoinableRepresentativeChoiceIgnoresFactOrder(t *testing.T) {
 					slices.Reverse(pkgs)
 				}
 				before := slices.Clone(pkgs)
-				marked, _, ok, _ := withJoinableOSRepresentative(pkgs, loser, index)
+				marked, _, ok, _ := evaluate.WithJoinableOSRepresentative(pkgs, loser, index)
 				if !ok {
 					t.Fatal("no fact was marked")
 				}
 				if !reflect.DeepEqual(pkgs, before) {
 					t.Fatalf("the shared input slice was modified: %+v", pkgs)
 				}
-				if got := representativeAffectedPackage(marked).FactID; got != tc.want {
+				if got := advisory.RepresentativeAffectedPackage(marked).FactID; got != tc.want {
 					t.Fatalf("representative = %q, want %q", got, tc.want)
 				}
 			}
@@ -91,7 +93,7 @@ func TestJoinableRepresentativeRanksUnderEveryRowVendor(t *testing.T) {
 				{FactID: "a-osv", Source: "osv", AdvisoryID: "OSV-1", Ecosystem: "os", PackageID: tc.packageID, PURL: tc.packageID + tc.query, Name: "curl"},
 				{FactID: "b-nvd", Source: "nvd", AdvisoryID: "NVD-1", Ecosystem: "os", PackageID: tc.packageID, Name: "curl"},
 			}
-			index, _, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{row})
+			index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{row})
 			if err != nil {
 				t.Fatalf("build index: %v", err)
 			}
@@ -100,11 +102,11 @@ func TestJoinableRepresentativeRanksUnderEveryRowVendor(t *testing.T) {
 				if reversed {
 					slices.Reverse(pkgs)
 				}
-				marked, _, ok, _ := withJoinableOSRepresentative(pkgs, rows[2], index)
+				marked, _, ok, _ := evaluate.WithJoinableOSRepresentative(pkgs, rows[2], index)
 				if !ok {
 					t.Fatal("no fact was marked")
 				}
-				if got := representativeAffectedPackage(marked).FactID; got != "z-vendor" {
+				if got := advisory.RepresentativeAffectedPackage(marked).FactID; got != "z-vendor" {
 					t.Fatalf("representative = %q, want the vendor's fact", got)
 				}
 			}
@@ -119,12 +121,12 @@ func TestRepresentativeHonorsTheJoinMark(t *testing.T) {
 	t.Parallel()
 	ranked := supplychainmodel.AffectedPackage{FactID: "ranked", Source: "debian", Ecosystem: "deb"}
 	joining := supplychainmodel.AffectedPackage{FactID: "joining", Source: "ubuntu", Ecosystem: "deb"}
-	if got := representativeAffectedPackage([]supplychainmodel.AffectedPackage{ranked, joining}).FactID; got != "ranked" {
+	if got := advisory.RepresentativeAffectedPackage([]supplychainmodel.AffectedPackage{ranked, joining}).FactID; got != "ranked" {
 		t.Fatalf("with no mark, representative = %q, want source order's ranked fact", got)
 	}
 	joining.JoinRepresentative = true
 	for _, order := range [][]supplychainmodel.AffectedPackage{{ranked, joining}, {joining, ranked}} {
-		if got := representativeAffectedPackage(order).FactID; got != "joining" {
+		if got := advisory.RepresentativeAffectedPackage(order).FactID; got != "joining" {
 			t.Fatalf("representative = %q, want the marked fact", got)
 		}
 	}
@@ -142,7 +144,7 @@ func TestLanguageGroupKeepsItsPickAcrossEcosystemSpellings(t *testing.T) {
 	for _, spellings := range [][2]string{{"gem", "rubygems"}, {"packagist", "composer"}, {"golang", "go"}, {"", "npm"}} {
 		ghsa, osv := fact("ghsa", "ghsa", spellings[0]), fact("osv", "osv", spellings[1])
 		for _, order := range [][]supplychainmodel.AffectedPackage{{ghsa, osv}, {osv, ghsa}} {
-			if got := representativeAffectedPackage(order).FactID; got != "ghsa" {
+			if got := advisory.RepresentativeAffectedPackage(order).FactID; got != "ghsa" {
 				t.Errorf("%v: representative of %s,%s = %q, want the language table's ghsa", spellings, order[0].FactID, order[1].FactID, got)
 			}
 		}

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 func TestBuildSupplyChainImpactFindingsMatchesNuGetBracketRange(t *testing.T) {
@@ -37,8 +39,8 @@ func TestBuildSupplyChainImpactFindingsMatchesNuGetBracketRange(t *testing.T) {
 
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-10150"]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
-	if got.MatchReason != supplyChainVersionReasonNuGetSemverAffectedRange {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonNuGetSemverAffectedRange)
+	if got.MatchReason != finding.SupplyChainVersionReasonNuGetSemverAffectedRange {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, finding.SupplyChainVersionReasonNuGetSemverAffectedRange)
 	}
 	if got.VulnerableRange != "[13.0.0,13.0.4)" {
 		t.Fatalf("VulnerableRange = %q, want bracket range preserved", got.VulnerableRange)
@@ -79,8 +81,8 @@ func TestBuildSupplyChainImpactFindingsMarksNuGetFixedVersionSafe(t *testing.T) 
 
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-10151"]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactNotAffectedKnownFixed)
-	if got.MatchReason != supplyChainVersionReasonNuGetSemverKnownFixed {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonNuGetSemverKnownFixed)
+	if got.MatchReason != finding.SupplyChainVersionReasonNuGetSemverKnownFixed {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, finding.SupplyChainVersionReasonNuGetSemverKnownFixed)
 	}
 	if got.ObservedVersion != "13.0.4" || got.FixedVersion != "13.0.4" {
 		t.Fatalf("version truth = observed %q fixed %q, want 13.0.4/13.0.4", got.ObservedVersion, got.FixedVersion)
@@ -177,10 +179,10 @@ func TestBuildSupplyChainImpactFindingsKeepsNuGetManifestOnlyPartial(t *testing.
 			got.DirectDependency,
 		)
 	}
-	if got.MatchReason != supplyChainVersionReasonRangeOnlyManifest {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonRangeOnlyManifest)
+	if got.MatchReason != version.SupplyChainVersionReasonRangeOnlyManifest {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, version.SupplyChainVersionReasonRangeOnlyManifest)
 	}
-	assertContainsString(t, got.MissingEvidence, supplyChainMissingInstalledVersion)
+	assertContainsString(t, got.MissingEvidence, version.SupplyChainMissingInstalledVersion)
 }
 
 func TestBuildSupplyChainImpactFindingsKeepsNuGetUnresolvedPropertyPartial(t *testing.T) {
@@ -221,11 +223,11 @@ func TestBuildSupplyChainImpactFindingsKeepsNuGetUnresolvedPropertyPartial(t *te
 	if got.ObservedVersion != "" {
 		t.Fatalf("ObservedVersion = %q, want empty for unresolved MSBuild property", got.ObservedVersion)
 	}
-	if got.MatchReason != supplyChainVersionReasonRangeOnlyManifest {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonRangeOnlyManifest)
+	if got.MatchReason != version.SupplyChainVersionReasonRangeOnlyManifest {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, version.SupplyChainVersionReasonRangeOnlyManifest)
 	}
 	assertContainsString(t, got.MissingEvidence, "msbuild property unresolved: NewtonsoftJsonVersion")
-	assertContainsString(t, got.MissingEvidence, supplyChainMissingInstalledVersion)
+	assertContainsString(t, got.MissingEvidence, version.SupplyChainMissingInstalledVersion)
 }
 
 func TestBuildSupplyChainImpactFindingsFailsClosedForMalformedNuGetRange(t *testing.T) {
@@ -255,10 +257,10 @@ func TestBuildSupplyChainImpactFindingsFailsClosedForMalformedNuGetRange(t *test
 
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-10154"]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
-	if got.MatchReason != supplyChainVersionReasonMalformedRange {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonMalformedRange)
+	if got.MatchReason != version.SupplyChainVersionReasonMalformedRange {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, version.SupplyChainVersionReasonMalformedRange)
 	}
-	assertContainsString(t, got.MissingEvidence, supplyChainMissingMalformedRange)
+	assertContainsString(t, got.MissingEvidence, version.SupplyChainMissingMalformedRange)
 }
 
 func nugetLockfileConsumptionFactWithChain(

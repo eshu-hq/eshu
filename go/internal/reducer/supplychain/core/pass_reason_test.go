@@ -7,9 +7,11 @@ import (
 	"context"
 	"testing"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -36,21 +38,21 @@ func TestPassReasonOfSplitsTheFullMode(t *testing.T) {
 		name    string
 		handler SupplyChainImpactHandler
 		intent  reducercontract.Intent
-		loaded  supplyChainImpactLoadedEvidence
+		loaded  evidence.SupplyChainImpactLoadedEvidence
 		want    string
 	}{
-		{"scoped", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 1, Payload: bounded}, supplyChainImpactLoadedEvidence{scoped: &scopedSupplyChainImpactScope{}}, telemetry.SupplyChainImpactPassReasonScoped},
-		{"out of stamp probe", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 1, Payload: bounded}, supplyChainImpactLoadedEvidence{scopedFallbackOutOfStamp: true}, telemetry.SupplyChainImpactPassReasonOutOfStamp},
-		{"unstamped genuine pass", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 1}, supplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonNoStamp},
-		{"stamped retry is genuine again", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 2, Payload: bounded}, supplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonNoStamp},
-		{"unbounded stamp", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 1, Payload: sentinel}, supplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonSentinel},
-		{"bounded stamp with nothing to seed", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 1, Payload: bounded}, supplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonNoSeed},
+		{"scoped", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 1, Payload: bounded}, evidence.SupplyChainImpactLoadedEvidence{Scoped: &evidence.ScopedSupplyChainImpactScope{}}, telemetry.SupplyChainImpactPassReasonScoped},
+		{"out of stamp probe", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 1, Payload: bounded}, evidence.SupplyChainImpactLoadedEvidence{ScopedFallbackOutOfStamp: true}, telemetry.SupplyChainImpactPassReasonOutOfStamp},
+		{"unstamped genuine pass", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 1}, evidence.SupplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonNoStamp},
+		{"stamped retry is genuine again", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 2, Payload: bounded}, evidence.SupplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonNoStamp},
+		{"unbounded stamp", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 1, Payload: sentinel}, evidence.SupplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonSentinel},
+		{"bounded stamp with nothing to seed", SupplyChainImpactHandler{}, reducercontract.Intent{AttemptCount: 1, Payload: bounded}, evidence.SupplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonNoSeed},
 		// Production always wires the protected loader. When protection is not
 		// engaged (the QA environment) the load returns the static result with
 		// asAuthorized unset, so the pass is no_seed, not engaged_protection.
-		{"protected loader wired but protection disengaged", SupplyChainImpactHandler{AuthorizedEvidenceLoader: reasonAuthorizedLoader{}}, reducercontract.Intent{AttemptCount: 1, Payload: bounded}, supplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonNoSeed},
-		{"protection engaged in the load", SupplyChainImpactHandler{AuthorizedEvidenceLoader: reasonAuthorizedLoader{}}, reducercontract.Intent{AttemptCount: 1, Payload: bounded}, supplyChainImpactLoadedEvidence{asAuthorized: &AuthorizedSupplyChainImpactLoad{}}, telemetry.SupplyChainImpactPassReasonEngagedProtection},
-		{"protected loader without a stamp stays no_stamp", SupplyChainImpactHandler{AuthorizedEvidenceLoader: reasonAuthorizedLoader{}}, reducercontract.Intent{AttemptCount: 1}, supplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonNoStamp},
+		{"protected loader wired but protection disengaged", SupplyChainImpactHandler{AuthorizedEvidenceLoader: reasonAuthorizedLoader{}}, reducercontract.Intent{AttemptCount: 1, Payload: bounded}, evidence.SupplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonNoSeed},
+		{"protection engaged in the load", SupplyChainImpactHandler{AuthorizedEvidenceLoader: reasonAuthorizedLoader{}}, reducercontract.Intent{AttemptCount: 1, Payload: bounded}, evidence.SupplyChainImpactLoadedEvidence{AsAuthorized: &AuthorizedSupplyChainImpactLoad{}}, telemetry.SupplyChainImpactPassReasonEngagedProtection},
+		{"protected loader without a stamp stays no_stamp", SupplyChainImpactHandler{AuthorizedEvidenceLoader: reasonAuthorizedLoader{}}, reducercontract.Intent{AttemptCount: 1}, evidence.SupplyChainImpactLoadedEvidence{}, telemetry.SupplyChainImpactPassReasonNoStamp},
 	}
 	for _, tc := range cases {
 		if got := tc.handler.passReasonOf(tc.intent, tc.loaded); got != tc.want {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // TestSupplyChainImpactSecurityAlertSeededFindingsUnchangedByTypedDecode is the
@@ -58,7 +59,7 @@ func TestSupplyChainImpactSecurityAlertSeededFindingsUnchangedByTypedDecode(t *t
 		},
 	)
 
-	findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine(
+	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(
 		[]facts.Envelope{alert, dependency},
 	)
 	if err != nil {
@@ -140,7 +141,7 @@ func TestSupplyChainImpactQuarantinesMalformedSecurityAlertWithoutPoisoningGener
 	})
 
 	// Baseline: the valid alert + dependency without the malformed fact.
-	baselineFindings, _, err := buildSupplyChainImpactFindingsWithQuarantine(
+	baselineFindings, _, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(
 		[]facts.Envelope{validAlert, dependency},
 	)
 	if err != nil {
@@ -150,7 +151,7 @@ func TestSupplyChainImpactQuarantinesMalformedSecurityAlertWithoutPoisoningGener
 	// With the malformed fact added, the generation must still succeed, the
 	// malformed fact must be quarantined, and the valid alert's finding must be
 	// byte-identical to the baseline.
-	findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine(
+	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(
 		[]facts.Envelope{validAlert, dependency, malformed},
 	)
 	if err != nil {

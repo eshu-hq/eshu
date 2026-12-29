@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // TestWriteSupplyChainImpactPartialPassRecordsScopePassState proves the
@@ -27,11 +28,11 @@ func TestWriteSupplyChainImpactPartialPassRecordsScopePassState(t *testing.T) {
 	write.PartialCauses = []string{"evidence_budget"}
 	now := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
 
-	_, err := runSupplyChainImpactTx(context.Background(), beginner, write, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, now)
+	_, err := writer.RunSupplyChainImpactTx(context.Background(), beginner, write, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, now)
 	if err != nil {
 		t.Fatalf("runSupplyChainImpactTx() error = %v", err)
 	}
-	call := findExecCallByQuery(beginner.state.all, supplyChainImpactScopePassStateQuery)
+	call := findExecCallByQuery(beginner.state.all, writer.SupplyChainImpactScopePassStateQuery)
 	if call == nil {
 		t.Fatalf("no scope pass-state upsert in %d statements", len(beginner.state.all))
 	}
@@ -55,11 +56,11 @@ func TestWriteSupplyChainImpactCompletePassClearsScopePassState(t *testing.T) {
 	write.PartialEvidence = false
 	now := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
 
-	_, err := runSupplyChainImpactTx(context.Background(), beginner, write, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, now)
+	_, err := writer.RunSupplyChainImpactTx(context.Background(), beginner, write, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, now)
 	if err != nil {
 		t.Fatalf("runSupplyChainImpactTx() error = %v", err)
 	}
-	call := findExecCallByQuery(beginner.state.all, supplyChainImpactScopePassStateQuery)
+	call := findExecCallByQuery(beginner.state.all, writer.SupplyChainImpactScopePassStateQuery)
 	if call == nil {
 		t.Fatalf("no scope pass-state upsert in %d statements", len(beginner.state.all))
 	}
@@ -88,14 +89,14 @@ func TestWriteSupplyChainImpactCompletePassClearsScopePassState(t *testing.T) {
 func TestSupplyChainImpactScopePassStateQueryPinsFencingGuard(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(supplyChainImpactScopePassStateQuery, "fencing_token <= EXCLUDED.fencing_token") {
-		t.Fatalf("scope pass-state upsert must guard on the fencing token (<=):\n%s", supplyChainImpactScopePassStateQuery)
+	if !strings.Contains(writer.SupplyChainImpactScopePassStateQuery, "fencing_token <= EXCLUDED.fencing_token") {
+		t.Fatalf("scope pass-state upsert must guard on the fencing token (<=):\n%s", writer.SupplyChainImpactScopePassStateQuery)
 	}
-	if !strings.Contains(supplyChainImpactScopePassStateQuery, "COALESCE(supply_chain_impact_scope_pass_state.partial_since") {
-		t.Fatalf("scope pass-state upsert must preserve the original partial_since:\n%s", supplyChainImpactScopePassStateQuery)
+	if !strings.Contains(writer.SupplyChainImpactScopePassStateQuery, "COALESCE(supply_chain_impact_scope_pass_state.partial_since") {
+		t.Fatalf("scope pass-state upsert must preserve the original partial_since:\n%s", writer.SupplyChainImpactScopePassStateQuery)
 	}
-	if !strings.Contains(supplyChainImpactScopePassStateQuery, "THEN $5::timestamptz ELSE NULL") {
-		t.Fatalf("scope pass-state upsert must cast the CASE branch (unknown-type params resolve to text, rejected by timestamptz, 42804):\n%s", supplyChainImpactScopePassStateQuery)
+	if !strings.Contains(writer.SupplyChainImpactScopePassStateQuery, "THEN $5::timestamptz ELSE NULL") {
+		t.Fatalf("scope pass-state upsert must cast the CASE branch (unknown-type params resolve to text, rejected by timestamptz, 42804):\n%s", writer.SupplyChainImpactScopePassStateQuery)
 	}
 }
 
@@ -115,10 +116,10 @@ func TestWriteSupplyChainImpactScopedCompletePreservesScopePassState(t *testing.
 	complete.PartialEvidence = false
 	complete.ScopedCVEIDs = []string{"CVE-2026-1"}
 
-	if _, err := runSupplyChainImpactTx(context.Background(), beginner, complete, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, now); err != nil {
+	if _, err := writer.RunSupplyChainImpactTx(context.Background(), beginner, complete, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, now); err != nil {
 		t.Fatalf("runSupplyChainImpactTx() error = %v", err)
 	}
-	if call := findExecCallByQuery(beginner.state.all, supplyChainImpactScopePassStateQuery); call != nil {
+	if call := findExecCallByQuery(beginner.state.all, writer.SupplyChainImpactScopePassStateQuery); call != nil {
 		t.Fatalf("scoped complete pass must not write scope pass state, got %+v", call)
 	}
 
@@ -129,10 +130,10 @@ func TestWriteSupplyChainImpactScopedCompletePreservesScopePassState(t *testing.
 
 	inserts = &testutil.FakeExecer{}
 	beginner = newFakeImpactBeginner(inserts)
-	if _, err := runSupplyChainImpactTx(context.Background(), beginner, partial, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, now); err != nil {
+	if _, err := writer.RunSupplyChainImpactTx(context.Background(), beginner, partial, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, now); err != nil {
 		t.Fatalf("runSupplyChainImpactTx() error = %v", err)
 	}
-	if call := findExecCallByQuery(beginner.state.all, supplyChainImpactScopePassStateQuery); call == nil {
+	if call := findExecCallByQuery(beginner.state.all, writer.SupplyChainImpactScopePassStateQuery); call == nil {
 		t.Fatalf("scoped partial pass must record scope pass state in %d statements", len(beginner.state.all))
 	}
 }
@@ -147,6 +148,7 @@ func TestWriteSupplyChainImpactScopedCompletePreservesScopePassState(t *testing.
 func TestSupplyChainImpactScopePassStateQueryPinsGenerationFence(t *testing.T) {
 	t.Parallel()
 
+	query := writer.SupplyChainImpactScopePassStateQuery
 	for _, want := range []string{
 		"WITH stale AS MATERIALIZED",
 		"FROM scope_generations AS newer",
@@ -159,8 +161,8 @@ func TestSupplyChainImpactScopePassStateQueryPinsGenerationFence(t *testing.T) {
 		"RETURNING 1",
 		"SELECT (SELECT fenced FROM stale) AS fenced, (SELECT count(*) FROM up) AS recorded",
 	} {
-		if !strings.Contains(supplyChainImpactScopePassStateQuery, want) {
-			t.Fatalf("scope pass-state upsert must pin the generation fence clause %q:\n%s", want, supplyChainImpactScopePassStateQuery)
+		if !strings.Contains(query, want) {
+			t.Fatalf("scope pass-state upsert must pin the generation fence clause %q:\n%s", want, query)
 		}
 	}
 }
@@ -194,11 +196,11 @@ func TestRecordScopePassStateSignalsFenceSkipNotTokenGuard(t *testing.T) {
 			write.PartialEvidence = true
 			write.PartialCauses = []string{"evidence_budget"}
 
-			outcome, err := runSupplyChainImpactTx(context.Background(), beginner, write, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, now)
+			outcome, err := writer.RunSupplyChainImpactTx(context.Background(), beginner, write, nil, nil, nil, ProtectedScanImpactPublicationSet{}, false, now)
 			if err != nil {
 				t.Fatalf("runSupplyChainImpactTx() error = %v", err)
 			}
-			if got := outcome.passStateSkipped; got != tc.wantSkip {
+			if got := outcome.PassStateSkipped; got != tc.wantSkip {
 				t.Fatalf("passStateSkipped = %v, want %v (fenced=%v recorded=%d)", got, tc.wantSkip, tc.fenced, tc.recorded)
 			}
 		})

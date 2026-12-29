@@ -32,8 +32,8 @@ import (
 //   - a read gated by an if (envelope.FactKind == cicdrun.CICDRunCorrelationFactKind)
 //     instead of a switch case;
 //   - a key passed as a named constant or variable instead of a string literal;
-//   - a read through a method, or through a helper in another package whose
-//     name does not contain "payload";
+//   - a read through a method, or through a helper outside the scanned roots
+//     whose name does not contain "payload";
 //   - a range over envelope.Payload, or over a copy of the map;
 //   - the kind spelled as the string literal "reducer_ci_cd_run_correlation"
 //     instead of an identifier containing CICDRunCorrelation.
@@ -49,10 +49,128 @@ var completionGuardRoots = []string{"..", "../../storage/postgres/facts"}
 // cicdrun.CICDRunCorrelationFactKind and the index constant KindCICDRunCorrelation.
 const cicdKindMarker = "CICDRunCorrelation"
 
+const repoModulePrefix = "github.com/eshu-hq/eshu/go/"
+
 // payloadKeyRead is one payload key a reader reads for the ci_cd kind.
 type payloadKeyRead struct {
 	file string
 	key  string
+}
+
+type scannedFunc struct {
+	dir  string
+	file *ast.File
+	decl *ast.FuncDecl
+}
+
+type scannedPackages struct {
+	fset        *token.FileSet
+	funcsByDir  map[string]map[string]scannedFunc
+	fileImports map[*ast.File]map[string]string
+}
+
+func buildScannedPackages(t *testing.T, root string, fset *token.FileSet, packages map[string][]*ast.File) *scannedPackages {
+	t.Helper()
+	pkgNameByDir := make(map[string]string, len(packages))
+	slashAbsByDir := make(map[string]string, len(packages))
+	slashRelByDir := make(map[string]string, len(packages))
+	funcsByDir := make(map[string]map[string]scannedFunc, len(packages))
+	for dir, files := range packages {
+		absDir, err := filepath.Abs(dir)
+		if err != nil {
+			t.Fatalf("abs %s: %v", dir, err)
+		}
+		relDir, err := filepath.Rel(root, dir)
+		if err != nil {
+			t.Fatalf("rel %s: %v", dir, err)
+		}
+		slashAbsByDir[dir] = filepath.ToSlash(absDir)
+		slashRelByDir[dir] = filepath.ToSlash(relDir)
+		pkgNameByDir[dir] = files[0].Name.Name
+		funcs := map[string]scannedFunc{}
+		for _, file := range files {
+			for _, decl := range file.Decls {
+				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Body != nil {
+					funcs[fn.Name.Name] = scannedFunc{dir: dir, file: file, decl: fn}
+				}
+			}
+		}
+		funcsByDir[dir] = funcs
+	}
+	resolveImportDir := func(impPath string) (string, bool) {
+		if sub, ok := strings.CutPrefix(impPath, repoModulePrefix); ok {
+			wantSuffix := "/go/" + sub
+			for dir, slashAbs := range slashAbsByDir {
+				if strings.HasSuffix(slashAbs, wantSuffix) {
+					return dir, true
+				}
+			}
+			return "", false
+		}
+		var match string
+		for dir, slashRel := range slashRelByDir {
+			if slashRel == "." {
+				continue
+			}
+			if impPath == slashRel || strings.HasSuffix(impPath, "/"+slashRel) {
+				if match != "" {
+					return "", false
+				}
+				match = dir
+			}
+		}
+		return match, match != ""
+	}
+	fileImports := map[*ast.File]map[string]string{}
+	for _, files := range packages {
+		for _, file := range files {
+			imports := map[string]string{}
+			for _, spec := range file.Imports {
+				impPath, ok := stringLiteral(spec.Path)
+				if !ok {
+					continue
+				}
+				targetDir, ok := resolveImportDir(impPath)
+				if !ok {
+					continue
+				}
+				alias := pkgNameByDir[targetDir]
+				if spec.Name != nil {
+					if spec.Name.Name == "_" || spec.Name.Name == "." {
+						continue
+					}
+					alias = spec.Name.Name
+				}
+				imports[alias] = targetDir
+			}
+			fileImports[file] = imports
+		}
+	}
+	return &scannedPackages{
+		fset:        fset,
+		funcsByDir:  funcsByDir,
+		fileImports: fileImports,
+	}
+}
+
+func (s *scannedPackages) resolveCall(curDir string, file *ast.File, fun ast.Expr) (scannedFunc, string, bool) {
+	switch fn := fun.(type) {
+	case *ast.Ident:
+		target, ok := s.funcsByDir[curDir][fn.Name]
+		return target, curDir + ":" + fn.Name, ok
+	case *ast.SelectorExpr:
+		pkgIdent, ok := fn.X.(*ast.Ident)
+		if !ok {
+			return scannedFunc{}, "", false
+		}
+		targetDir, ok := s.fileImports[file][pkgIdent.Name]
+		if !ok {
+			return scannedFunc{}, "", false
+		}
+		target, ok := s.funcsByDir[targetDir][fn.Sel.Name]
+		return target, targetDir + ":" + fn.Sel.Name, ok
+	}
+	return scannedFunc{}, "", false
 }
 
 // scanCICDPayloadReads parses every non-test Go file under root, outside the
@@ -61,7 +179,7 @@ type payloadKeyRead struct {
 //   - in a switch case listing the kind, every string-literal argument of a
 //     payload accessor call (a callee whose name contains "payload") and every
 //     Payload["key"] index, following calls to functions declared in the same
-//     package directory;
+//     package or an imported package under root;
 //   - in a keyProbe(name, anchor, key, param, kinds...) call whose kinds name
 //     the ci_cd kind, the key argument.
 func scanCICDPayloadReads(t *testing.T, root string) []payloadKeyRead {
@@ -92,29 +210,22 @@ func scanCICDPayloadReads(t *testing.T, root string) []payloadKeyRead {
 	if err != nil {
 		t.Fatalf("scan %s: %v", root, err)
 	}
+	scanned := buildScannedPackages(t, root, fset, packages)
 	var reads []payloadKeyRead
-	for _, files := range packages {
-		funcs := map[string]*ast.FuncDecl{}
-		for _, file := range files {
-			for _, decl := range file.Decls {
-				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Body != nil {
-					funcs[fn.Name.Name] = fn
-				}
-			}
-		}
+	for dir, files := range packages {
 		for _, file := range files {
 			name := filepath.Base(fset.Position(file.Pos()).Filename)
 			ast.Inspect(file, func(node ast.Node) bool {
 				switch n := node.(type) {
 				case *ast.CaseClause:
-					if namesCICDKind(n.List, funcs) {
+					if scanned.namesCICDKind(dir, file, n.List) {
 						visited := map[string]bool{}
 						for _, stmt := range n.Body {
-							reads = append(reads, payloadKeysIn(fset, stmt, funcs, visited)...)
+							reads = append(reads, scanned.payloadKeysIn(dir, file, stmt, visited)...)
 						}
 					}
 				case *ast.CallExpr:
-					if callName(n.Fun) == "keyProbe" && len(n.Args) >= 5 && namesCICDKind(n.Args[4:], funcs) {
+					if callName(n.Fun) == "keyProbe" && len(n.Args) >= 5 && scanned.namesCICDKind(dir, file, n.Args[4:]) {
 						if key, ok := stringLiteral(n.Args[2]); ok {
 							reads = append(reads, payloadKeyRead{file: name, key: key})
 						}
@@ -128,12 +239,12 @@ func scanCICDPayloadReads(t *testing.T, root string) []payloadKeyRead {
 }
 
 // payloadKeysIn returns the payload keys read under node, each credited to
-// the file that holds the read, following calls to package functions once
+// the file that holds the read, following calls to scanned functions once
 // each.
-func payloadKeysIn(fset *token.FileSet, node ast.Node, funcs map[string]*ast.FuncDecl, visited map[string]bool) []payloadKeyRead {
+func (s *scannedPackages) payloadKeysIn(curDir string, file *ast.File, node ast.Node, visited map[string]bool) []payloadKeyRead {
 	var keys []payloadKeyRead
 	at := func(pos token.Pos, key string) payloadKeyRead {
-		return payloadKeyRead{file: filepath.Base(fset.Position(pos).Filename), key: key}
+		return payloadKeyRead{file: filepath.Base(s.fset.Position(pos).Filename), key: key}
 	}
 	ast.Inspect(node, func(inner ast.Node) bool {
 		switch n := inner.(type) {
@@ -146,9 +257,9 @@ func payloadKeysIn(fset *token.FileSet, node ast.Node, funcs map[string]*ast.Fun
 					}
 				}
 			}
-			if fn, ok := funcs[name]; ok && !visited[name] {
-				visited[name] = true
-				keys = append(keys, payloadKeysIn(fset, fn.Body, funcs, visited)...)
+			if target, visitKey, ok := s.resolveCall(curDir, file, n.Fun); ok && !visited[visitKey] {
+				visited[visitKey] = true
+				keys = append(keys, s.payloadKeysIn(target.dir, target.file, target.decl.Body, visited)...)
 			}
 		case *ast.IndexExpr:
 			if sel, ok := n.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "Payload" {
@@ -163,8 +274,8 @@ func payloadKeysIn(fset *token.FileSet, node ast.Node, funcs map[string]*ast.Fun
 }
 
 // namesCICDKind reports whether exprs name the ci_cd kind directly or through
-// a package function that returns a kind list (repositoryGrowthKinds()...).
-func namesCICDKind(exprs []ast.Expr, funcs map[string]*ast.FuncDecl) bool {
+// a scanned function that returns a kind list (repositoryGrowthKinds()...).
+func (s *scannedPackages) namesCICDKind(curDir string, file *ast.File, exprs []ast.Expr) bool {
 	for _, expr := range exprs {
 		if strings.Contains(callName(expr), cicdKindMarker) {
 			return true
@@ -173,12 +284,12 @@ func namesCICDKind(exprs []ast.Expr, funcs map[string]*ast.FuncDecl) bool {
 		if !ok {
 			continue
 		}
-		fn, ok := funcs[callName(call.Fun)]
+		target, _, ok := s.resolveCall(curDir, file, call.Fun)
 		if !ok {
 			continue
 		}
 		found := false
-		ast.Inspect(fn.Body, func(node ast.Node) bool {
+		ast.Inspect(target.decl.Body, func(node ast.Node) bool {
 			if ident, ok := node.(*ast.Ident); ok && strings.Contains(ident.Name, cicdKindMarker) {
 				found = true
 			}
@@ -267,15 +378,23 @@ func TestCompletionDigestCoversEveryConsumerPayloadRead(t *testing.T) {
 
 // TestCompletionDigestGuardCatchesPlantedReads is the seeded RED/GREEN pair:
 // planted readers of unhashed keys (commit_sha, cause, source_system) through
-// a case clause, a followed decoder call, a Payload index, a keyProbe naming
-// the kind and a keyProbe over a kind-list function are each reported; a
-// keyProbe over a list without the kind is not a read; the same shapes
-// reading a hashed key or an identity key are allowed.
+// a case clause, a followed same-package or imported-package decoder call, a
+// Payload index, a keyProbe naming the kind and a keyProbe over a kind-list
+// function are each reported; a keyProbe over a list without the kind is not a
+// read; the same shapes reading a hashed key or an identity key are allowed.
 func TestCompletionDigestGuardCatchesPlantedReads(t *testing.T) {
 	t.Parallel()
 
+	plantedSubpkg := func(key string) string {
+		return `package subpkg
+
+func Decode(envelope facts.Envelope) string { return payloadcore.PayloadStr(envelope.Payload, "` + key + `") }
+`
+	}
 	planted := func(key string) string {
 		return `package planted
+
+import aliasedsub "planted/subpkg"
 
 func decode(envelope facts.Envelope) string { return payloadcore.PayloadStr(envelope.Payload, "` + key + `") }
 
@@ -283,6 +402,7 @@ func read(envelope facts.Envelope) {
 	switch envelope.FactKind {
 	case cicdrun.CICDRunCorrelationFactKind:
 		_ = decode(envelope)
+		_ = aliasedsub.Decode(envelope)
 		_ = payloadBool(envelope.Payload, "` + key + `")
 		_ = envelope.Payload["` + key + `"]
 	}
@@ -302,14 +422,21 @@ func otherKinds() []string { return []string{KindOther} }
 	for _, tc := range []struct {
 		key  string
 		want int
-	}{{"commit_sha", 5}, {"cause", 5}, {"source_system", 5}, {"artifact_digest", 0}, {"run_id", 0}} {
+	}{{"commit_sha", 6}, {"cause", 6}, {"source_system", 6}, {"artifact_digest", 0}, {"run_id", 0}} {
 		root := t.TempDir()
+		subDir := filepath.Join(root, "subpkg")
+		if err := os.MkdirAll(subDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(subDir, "decode.go"), []byte(plantedSubpkg(tc.key)), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(root, "planted.go"), []byte(planted(tc.key)), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		reads := scanCICDPayloadReads(t, root)
-		if len(reads) != 5 {
-			t.Fatalf("%s: scanner saw %d planted reads, want 5: %v", tc.key, len(reads), reads)
+		if len(reads) != 6 {
+			t.Fatalf("%s: scanner saw %d planted reads, want 6: %v", tc.key, len(reads), reads)
 		}
 		if got := len(unhashedReads(reads)); got != tc.want {
 			t.Fatalf("%s: guard reported %d unhashed reads, want %d", tc.key, got, tc.want)

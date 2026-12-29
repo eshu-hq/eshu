@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
 func TestBuildSupplyChainImpactFindingsUsesExactAPKKnownFixedProfile(t *testing.T) {
@@ -56,8 +57,8 @@ func TestBuildSupplyChainImpactFindingsUsesExactAPKKnownFixedProfile(t *testing.
 	}
 	got := findings[0]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactNotAffectedKnownFixed)
-	if got.MatchReason != supplyChainVersionReasonAPKExactKnownFixed {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonAPKExactKnownFixed)
+	if got.MatchReason != finding.SupplyChainVersionReasonAPKExactKnownFixed {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, finding.SupplyChainVersionReasonAPKExactKnownFixed)
 	}
 	if got.DetectionProfile != DetectionProfilePrecise {
 		t.Fatalf("DetectionProfile = %q, want precise", got.DetectionProfile)

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // TestBuildSupplyChainImpactFindingsCarriesAlertEPSS pins the decimal scale
@@ -45,7 +47,7 @@ func TestBuildSupplyChainImpactFindingsCarriesAlertEPSS(t *testing.T) {
 		t.Errorf("EPSSPercentile = %q, want 0.16001e0", got)
 	}
 	// The writer serializes these same fields into the durable finding fact.
-	payload := supplyChainImpactPayload(SupplyChainImpactWrite{}, findings[0])
+	payload := writer.SupplyChainImpactPayload(SupplyChainImpactWrite{}, findings[0])
 	if payload["epss_probability"] != "0.00045" || payload["epss_percentile"] != "0.16001e0" {
 		t.Errorf("persisted EPSS payload = %#v, want both selected values", payload)
 	}
@@ -85,7 +87,7 @@ func TestSecurityAlertEPSSValueRejectsInvalidScale(t *testing.T) {
 		caseValue := test
 		t.Run(caseValue.name, func(t *testing.T) {
 			t.Parallel()
-			if got := securityAlertEPSSValue(caseValue.raw); got != caseValue.want {
+			if got := evaluate.SecurityAlertEPSSValue(caseValue.raw); got != caseValue.want {
 				t.Errorf("securityAlertEPSSValue(%q) = %q, want %q", caseValue.raw, got, caseValue.want)
 			}
 		})

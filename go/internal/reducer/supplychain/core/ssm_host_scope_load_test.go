@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -128,8 +130,8 @@ func TestSupplyChainImpactHandlerLoadsSSMHostFactsFromHostScope(t *testing.T) {
 		t.Fatalf("len(Findings) = %d, want 1: %#v", got, writer.write.Findings)
 	}
 	got := writer.write.Findings[0]
-	if got.RuntimeReachability != hostSBOMRuntimeReachability {
-		t.Fatalf("RuntimeReachability = %q, want %q", got.RuntimeReachability, hostSBOMRuntimeReachability)
+	if got.RuntimeReachability != evaluate.HostSBOMRuntimeReachability {
+		t.Fatalf("RuntimeReachability = %q, want %q", got.RuntimeReachability, evaluate.HostSBOMRuntimeReachability)
 	}
 	if got.SubjectDigest != instanceID {
 		t.Fatalf("SubjectDigest = %q, want %q", got.SubjectDigest, instanceID)
@@ -183,7 +185,7 @@ func TestSupplyChainImpactHandlerSkipsSSMHostStageWithoutReaderInterface(t *test
 		t.Fatalf("Status = %q, want %q", result.Status, reducercontract.ResultStatusSucceeded)
 	}
 	for _, finding := range writer.write.Findings {
-		if finding.RuntimeReachability == hostSBOMRuntimeReachability {
+		if finding.RuntimeReachability == evaluate.HostSBOMRuntimeReachability {
 			t.Fatalf("host_sbom finding without a cross-scope reader: %#v", finding)
 		}
 	}

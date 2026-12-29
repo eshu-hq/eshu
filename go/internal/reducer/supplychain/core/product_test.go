@@ -10,6 +10,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -111,7 +114,7 @@ func TestBuildSupplyChainImpactFindingsSkipsNonVulnerableNVDProductCriteria(t *t
 func TestSupplyChainImpactFilterSkipsNonVulnerableProductCriteria(t *testing.T) {
 	t.Parallel()
 
-	filter := supplyChainImpactFilter([]facts.Envelope{
+	filter := evidence.SupplyChainImpactFilter([]facts.Envelope{
 		vulnerabilityAffectedProductFact(
 			"product-1",
 			"CVE-2026-0106",
@@ -217,12 +220,12 @@ func TestSupplyChainImpactStableFactKeyIncludesProductCriteria(t *testing.T) {
 		ScopeID:      "scope-1",
 		GenerationID: "generation-1",
 	}
-	left := supplyChainImpactStableFactKey(write, SupplyChainImpactFinding{
+	left := scwriter.SupplyChainImpactStableFactKey(write, SupplyChainImpactFinding{
 		CVEID:           "CVE-2026-0104",
 		ProductCriteria: "cpe:2.3:a:example:left:1.0:*:*:*:*:*:*:*",
 		MatchCriteriaID: "left-match",
 	})
-	right := supplyChainImpactStableFactKey(write, SupplyChainImpactFinding{
+	right := scwriter.SupplyChainImpactStableFactKey(write, SupplyChainImpactFinding{
 		CVEID:           "CVE-2026-0104",
 		ProductCriteria: "cpe:2.3:a:example:right:1.0:*:*:*:*:*:*:*",
 		MatchCriteriaID: "right-match",

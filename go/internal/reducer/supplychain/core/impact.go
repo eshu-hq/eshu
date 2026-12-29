@@ -9,94 +9,21 @@ import (
 	"log/slog"
 	"time"
 
-	"go.opentelemetry.io/otel/trace"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/trace"
 )
-
-// SupplyChainImpactFactFilter bounds active evidence loading for one impact
-// reducer intent.
-type SupplyChainImpactFactFilter struct {
-	PackageIDs []string
-	// SeedPackageIDs carries the affected_package package_ids of seed
-	// vulnerabilities only (#11097). The storage reader binds it to consumer,
-	// anchor, and suppression probes alongside PackageIDs, while
-	// affected_package_package_id and foreign_key_guard bind PackageIDs alone,
-	// so a seeded vulnerability discovers its consumers without pulling
-	// unrelated vulnerabilities sharing the package. Nil/empty keeps the prior
-	// semantics.
-	SeedPackageIDs []string
-	PURLs          []string
-	// SeedPURLs is the PURL twin of SeedPackageIDs (#11097): bound alongside
-	// PURLs for consumer, SBOM, version, and suppression probes, excluded from
-	// affected_package_purl and foreign_key_guard.
-	SeedPURLs []string
-	CVEIDs    []string
-	// UpstreamCVEIDs is the CVE ids loaded distro records name in their upstream
-	// lists (#9914). They load only the KEV and EPSS facts and the suppressions for
-	// those CVEs, never their cve, affected_package or affected_product facts, so
-	// an OS finding takes severity only from the record that decided it until the
-	// full widening is measured. The arm a CVE takes depends on the loaded set, not
-	// on arrival order or the fact that triggered the pass: a CVE with any loaded
-	// CVE-keyed fact is in CVEIDs, and one named only by an upstream list is here.
-	UpstreamCVEIDs []string
-	// AliasIDs is the advisory ids loaded vulnerability.cve records name in
-	// their typed aliases lists (#10407). Unlike the upstream arm, alias ids
-	// load the full vulnerability.cve facts (identity, status, and edges)
-	// for those ids: the until-stable loop iterates them to a fixed point so
-	// the grouping pass computes over a closed alias graph. The aliased
-	// record's affected_package facts load through the existing package and
-	// CVE arms when its CVE key enters the filter on the next round,
-	// mirroring the upstream signal arm's discipline (#9994).
-	AliasIDs []string
-	// AdvisoryIDs binds both the top-level exact-match predicate and the
-	// normalized suppression-scope predicate. It is populated alongside
-	// CVEIDs because supplyChainCVEID prefers cve_id over advisory_id when
-	// both are present.
-	AdvisoryIDs     []string
-	SubjectDigests  []string
-	DocumentIDs     []string
-	ProductCriteria []string
-	// SeedProductCriteria carries the affected_product criteria of seed-CVE
-	// rows only (#11087). The storage reader binds it to the
-	// sbom_component_cpe probe alongside ProductCriteria, while the
-	// affected_product_criteria probe binds ProductCriteria alone, so a
-	// seeded CVE's criteria still discover in-scope components (hop B)
-	// without letting a transitive row's criteria pull another CVE's
-	// product rows (hop >= 2). Nil/empty keeps the production semantic:
-	// ProductCriteria drives both probes, exactly as derived.
-	SeedProductCriteria []string
-	RepositoryIDs       []string
-	FileRepositoryIDs   []string
-	ImageRefs           []string
-	// FileFold, when set, asks the loader to fold the parser file envelopes it
-	// resolves into the fold instead of returning them, so their decoded
-	// payloads are not retained for the pass (#9781). A loader that ignores it
-	// returns the envelopes and the pass reads them as before. The fold is
-	// pass-local state, set per load by the handler and never part of the
-	// filter's identity.
-	FileFold *FileReachabilityFold
-	// PayloadBytesLimit, when positive, is how many raw payload bytes this call
-	// may keep decoded before the loader stops fetching more payload pages. The
-	// handler sets it to what is left of the pass's byte budget, so the first
-	// round, which carries the heaviest branches, is bounded page by page rather
-	// than after the load returns (#9781). The page that crosses the limit is
-	// kept and the loader returns what it has; the pass is then partial under
-	// the evidence_budget cause. Zero means unlimited.
-	PayloadBytesLimit int64
-	// AssetOwnedOnly restricts active evidence loading to own/attached asset
-	// evidence so fleet-wide foreign consumer branches do not consume budget
-	// during asset-owned evaluation (#11943 Stage 2B-1).
-	AssetOwnedOnly bool
-	// OwnerScopeID identifies the owning asset scope when AssetOwnedOnly is set.
-	OwnerScopeID string
-}
 
 type activeSupplyChainImpactFactLoader interface {
 	// The bool return reports that the vulnerability.suppression tail of the
@@ -104,14 +31,14 @@ type activeSupplyChainImpactFactLoader interface {
 	// report truncated core evidence: the handler treats it as the
 	// suppression-tail signal only, which does not block retraction (#7154), so
 	// an implementation that bounds core evidence must not use it.
-	ListActiveSupplyChainImpactFacts(context.Context, SupplyChainImpactFactFilter) ([]facts.Envelope, bool, error)
+	ListActiveSupplyChainImpactFacts(context.Context, evidence.SupplyChainImpactFactFilter) ([]facts.Envelope, bool, error)
 }
 
 // SupplyChainImpactHandler publishes vulnerability impact findings without
 // turning CVSS, EPSS, or KEV signals into reachability proof.
 type SupplyChainImpactHandler struct {
 	FactLoader  factload.FactLoader
-	Writer      SupplyChainImpactWriter
+	Writer      writer.SupplyChainImpactWriter
 	Instruments *telemetry.Instruments
 	// AuthorizedEvidenceLoader supplies protected source and advisory
 	// classifications before limits for every production impact intent.
@@ -167,7 +94,7 @@ type SupplyChainImpactHandler struct {
 	// it (defaults_additive_domains_supply_chain.go); nil is the one-line
 	// rollback. The parity shim
 	// (criteria_expansion_parity_test.go) is the gate that approved it.
-	CriteriaExpansionBound *SupplyChainImpactCriteriaExpansionBound
+	CriteriaExpansionBound *evidence.SupplyChainImpactCriteriaExpansionBound
 	// PackageExpansionBound enables the #11097 provenance bound on
 	// package->CVE transitive expansion. Nil keeps the prior unbounded
 	// semantics: every affected_package row's package_id and purl drives
@@ -177,11 +104,11 @@ type SupplyChainImpactHandler struct {
 	// non-exempt advisories move to SeedPackageIDs/SeedPURLs; transitive rows
 	// are suppressed and counted). Production wiring sets it separately from
 	// CriteriaExpansionBound; nil is the one-line rollback.
-	PackageExpansionBound *SupplyChainImpactPackageExpansionBound
+	PackageExpansionBound *evidence.SupplyChainImpactPackageExpansionBound
 	// FencingTokenIssuer supplies the per-pass fencing token (#7142). Required:
 	// Handle fails closed without it, because a pass with no ordering value
 	// cannot be fenced against a fresher pass.
-	FencingTokenIssuer SupplyChainImpactFencingTokenIssuer
+	FencingTokenIssuer writer.SupplyChainImpactFencingTokenIssuer
 	// Logger records a cross-scope readiness deferral as its own structured
 	// line. Optional: nil silences it. Worth wiring -- the deferral's failure
 	// class freezes attempt_count, so the queue row alone cannot tell an
@@ -191,15 +118,15 @@ type SupplyChainImpactHandler struct {
 	WorkloadLookup handle.Lookup     // Nil keeps legacy scopes (#5385).
 	// FanOut reopens the scopes that hold stale copies of the CVEs this pass
 	// changed (#9695). Optional: nil keeps the pre-fan-out behavior.
-	FanOut SupplyChainImpactFanOut
+	FanOut fanout.SupplyChainImpactFanOut
 	// AssetDirtyTriggers records coalesced dark/shadow asset dirty triggers
 	// from vuln-intel:// fan-out passes (#11943 Stage 1). Optional: nil disables
 	// shadow trigger recording.
-	AssetDirtyTriggers SupplyChainImpactAssetDirtyTriggerEnqueuer
+	AssetDirtyTriggers evidence.SupplyChainImpactAssetDirtyTriggerEnqueuer
 	// CatalogAssetIndex backs Stage 2B-1 normalized catalog/asset index sync,
 	// set-based invalidation, asset-owned evaluation, and fail-closed cutover
 	// readiness (#11943 Stage 2B-1). Optional: nil keeps legacy mode.
-	CatalogAssetIndex           SupplyChainImpactCatalogAssetIndexPort
+	CatalogAssetIndex           evidence.SupplyChainImpactCatalogAssetIndexPort
 	AssetIndexBackfillEnabled   bool
 	AssetOwnedEvaluationEnabled bool
 	VulnIntelCutoverEnabled     bool
@@ -261,9 +188,9 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	inFlightAtLoad := h.readInFlightAtLoadEnd(ctx, intent, fanOutCause(loaded.scopeFactKinds)) // #10972 D4b set A: after the load, before the writer
+	inFlightAtLoad := h.readInFlightAtLoadEnd(ctx, intent, fanout.FanOutCause(loaded.ScopeFactKinds)) // #10972 D4b set A: after the load, before the writer
 	h.emitScopedPassSignals(ctx, intent, loaded)
-	envelopes := loaded.envelopes
+	envelopes := loaded.Envelopes
 
 	phaseStarted := time.Now()
 	findings, quarantinedVulnerabilityFacts, buildStats, err := buildAuthorizedSupplyChainImpactFindingsAt(loaded, h.evaluationNow())
@@ -273,22 +200,22 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 		// the durable queue triages it correctly.
 		return reducercontract.Result{}, fmt.Errorf("build supply chain impact findings: %w", err)
 	}
-	if loaded.truncation.partial() {
-		findings = markSupplyChainImpactFindingsActiveExpansionTruncated(findings)
+	if loaded.Truncation.Partial() {
+		findings = evidence.MarkSupplyChainImpactFindingsActiveExpansionTruncated(findings)
 	}
-	timing.buildFindingsDuration = time.Since(phaseStarted)
+	timing.BuildFindingsDuration = time.Since(phaseStarted)
 
 	phaseStarted = time.Now()
 	suppressionEnvelopes := envelopes
-	if loaded.asAuthorized != nil {
-		suppressionEnvelopes = loaded.asAuthorized.SuppressionEnvelopes
+	if loaded.AsAuthorized != nil {
+		suppressionEnvelopes = loaded.AsAuthorized.SuppressionEnvelopes
 	}
-	suppressions, quarantinedSuppressions, err := BuildVulnerabilitySuppressions(suppressionEnvelopes)
+	suppressions, quarantinedSuppressions, err := suppress.BuildVulnerabilitySuppressions(suppressionEnvelopes)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("build vulnerability suppressions: %w", err)
 	}
 	quarantinedVulnerabilityFacts = append(quarantinedVulnerabilityFacts, quarantinedSuppressions...)
-	if loaded.suppressionEvidenceTruncated {
+	if loaded.SuppressionEvidenceTruncated {
 		// Selection is newest AuthoredAt and then SuppressionID across the
 		// complete adjacent candidate set. A bounded prefix cannot prove its
 		// retained winner is globally preferred, so discard every candidate
@@ -311,11 +238,11 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 		quarantinedVulnerabilityFacts,
 	)
 	applySupplyChainImpactSuppressions(findings, suppressions, h.evaluationNow())
-	counts := supplyChainImpactCounts(findings)
-	suppressionCounts := supplyChainSuppressionCounts(findings)
+	counts := suppress.SupplyChainImpactCounts(findings)
+	suppressionCounts := suppress.SupplyChainSuppressionCounts(findings)
 	remediationCounts := supplyChainRemediationCounts(findings)
-	timing.evaluateSuppressionsDuration = time.Since(phaseStarted)
-	emitAnchorProbe6702(ctx, h.Logger, intent, loaded.floorArmed, loaded.crossScopeProducerDelta, false, envelopes, findings)
+	timing.EvaluateSuppressionsDuration = time.Since(phaseStarted)
+	evidence.EmitAnchorProbe6702(ctx, h.Logger, intent, loaded.FloorArmed, loaded.CrossScopeProducerDelta, false, envelopes, findings)
 
 	phaseStarted = time.Now()
 	write := h.impactWrite(intent, findings, loaded, fencingToken)
@@ -324,7 +251,7 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 		h.emitWriteSuperseded(ctx, intent, fencingToken, err)
 		return reducercontract.Result{}, err
 	}
-	timing.writeFindingsDuration = time.Since(phaseStarted)
+	timing.WriteFindingsDuration = time.Since(phaseStarted)
 
 	// The AdvisoryGroup projection reconciles from committed winners, in
 	// its own domain, never inside this per-scope pass (#10411). It runs
@@ -349,69 +276,69 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 
 	phaseStarted = time.Now()
 	h.emitHandlePostWriteCounters(ctx, intent, findings, counts, suppressionCounts, remediationCounts, loaded, writeResult.FactsRetracted)
-	timing.emitCountersDuration = time.Since(phaseStarted)
-	timing.totalDuration = time.Since(totalStarted)
+	timing.EmitCountersDuration = time.Since(phaseStarted)
+	timing.TotalDuration = time.Since(totalStarted)
 
-	evidenceSummary := supplyChainImpactSummary(len(findings), counts, suppressionCounts, writeResult.CanonicalWrites)
-	if loaded.truncation.partial() {
+	evidenceSummary := suppress.SupplyChainImpactSummary(len(findings), counts, suppressionCounts, writeResult.CanonicalWrites)
+	if loaded.Truncation.Partial() {
 		evidenceSummary += " active_evidence_truncated=true"
 	}
-	if loaded.truncation.suppressionTail {
+	if loaded.Truncation.SuppressionTail {
 		evidenceSummary += " suppression_evidence_truncated=true"
 	}
-	subSignals := supplyChainImpactDiagnosticSignals(
-		loaded.scopeFacts,
-		loaded.repositoryFacts,
-		loaded.manifestDependencyFacts,
-		loaded.activeEvidenceFacts,
-		loaded.osPackageAdvisoryFacts,
-		loaded.osPackageAdvisoryTargetsSkipped,
-		loaded.scannerAnalysisScopeFacts,
-		loaded.resolvedDigestEvidenceFacts,
-		loaded.ssmHostFacts,
-		loaded.ssmHostTargetsSkipped,
-		loaded.pythonReachabilityFacts,
-		loaded.jvmReachabilityFactCount,
-		loaded.goReachabilityFacts,
-		loaded.postSecurityAlertScopeFacts,
-		loaded.securityAlertScopingApplied,
-		loaded.securityAlertScopedOutFacts,
+	subSignals := evidence.SupplyChainImpactDiagnosticSignals(
+		loaded.ScopeFacts,
+		loaded.RepositoryFacts,
+		loaded.ManifestDependencyFacts,
+		loaded.ActiveEvidenceFacts,
+		loaded.OsPackageAdvisoryFacts,
+		loaded.OsPackageAdvisoryTargetsSkipped,
+		loaded.ScannerAnalysisScopeFacts,
+		loaded.ResolvedDigestEvidenceFacts,
+		loaded.SsmHostFacts,
+		loaded.SsmHostTargetsSkipped,
+		loaded.PythonReachabilityFacts,
+		loaded.JvmReachabilityFactCount,
+		loaded.GoReachabilityFacts,
+		loaded.PostSecurityAlertScopeFacts,
+		loaded.SecurityAlertScopingApplied,
+		loaded.SecurityAlertScopedOutFacts,
 		len(findings),
-		loaded.truncation.partial(),
+		loaded.Truncation.Partial(),
 		writeResult.FactsWritten,
 	)
-	subSignals["evidence_truncated_rounds"] = boolSignal(loaded.truncation.rounds)
-	subSignals["evidence_truncated_budget"] = boolSignal(loaded.truncation.budget)
-	subSignals["evidence_truncated_manifest_refused"] = boolSignal(loaded.truncation.manifestRefused)
-	subSignals["suppression_evidence_truncated"] = boolSignal(loaded.truncation.suppressionTail)
-	subSignals["scope_files_delegated"] = boolSignal(loaded.scopeFilesDelegated)
-	subSignals["python_reachability_files_folded"] = float64(loaded.pythonReachabilityFacts)
+	subSignals["evidence_truncated_rounds"] = writer.BoolSignal(loaded.Truncation.Rounds)
+	subSignals["evidence_truncated_budget"] = writer.BoolSignal(loaded.Truncation.Budget)
+	subSignals["evidence_truncated_manifest_refused"] = writer.BoolSignal(loaded.Truncation.ManifestRefused)
+	subSignals["suppression_evidence_truncated"] = writer.BoolSignal(loaded.Truncation.SuppressionTail)
+	subSignals["scope_files_delegated"] = writer.BoolSignal(loaded.ScopeFilesDelegated)
+	subSignals["python_reachability_files_folded"] = float64(loaded.PythonReachabilityFacts)
 	mergeScopedPassSubSignals(subSignals, loaded)
-	mergeExpansionBoundSubSignals(subSignals, loaded)
-	subSignals["python_reachability_payload_bytes_folded"] = float64(loaded.pythonReachabilityPayloadBytes)
-	subSignals["evidence_envelopes"] = float64(loaded.evidenceEnvelopeCount())
-	subSignals["evidence_expansion_envelopes"] = float64(loaded.expansionEnvelopes)
+	evidence.MergeExpansionBoundSubSignals(subSignals, loaded)
+	subSignals["python_reachability_payload_bytes_folded"] = float64(loaded.PythonReachabilityPayloadBytes)
+	subSignals["evidence_envelopes"] = float64(loaded.EvidenceEnvelopeCount())
+	subSignals["evidence_expansion_envelopes"] = float64(loaded.ExpansionEnvelopes)
 	h.addHeadroomSubSignals(subSignals, loaded)
-	subSignals[advisoryRetractedFindingsSubSignal] = float64(supplyChainAdvisoryRetractedCount(findings))
+	subSignals[suppress.AdvisoryRetractedFindingsSubSignal] = float64(suppress.SupplyChainAdvisoryRetractedCount(findings))
 	for key, value := range factdecode.InputInvalidSubSignals(inputInvalidCount) {
 		subSignals[key] = value
 	}
-	writeResult.mergeSubSignals(subSignals)
-	fanOut.mergeSubSignals(subSignals)
+	writeResult.MergeSubSignals(subSignals)
+	fanOut.MergeSubSignals(subSignals)
 	// The re-key carry tally rides the same sub-signals: what a merge or
 	// split carried through member anchors, and what a split orphaned, so
 	// the wave's suppression coverage is visible per pass (#10408).
-	carry := countSuppressionCarry(suppressions, findings, writeResult.TouchedGroupIDs, writeResult.ChangedCVEIDs, h.evaluationNow())
-	subSignals[suppressionCarriedViaMemberSubSignal] = float64(carry.carried)
-	subSignals[suppressionOrphanedBySplitSubSignal] = float64(carry.orphaned)
+	carry := suppress.CountSuppressionCarry(suppressions, findings, writeResult.TouchedGroupIDs, writeResult.ChangedCVEIDs, h.evaluationNow())
+	subSignals[suppress.SuppressionCarriedViaMemberSubSignal] = float64(carry.Carried)
+	subSignals[suppress.SuppressionOrphanedBySplitSubSignal] = float64(carry.Orphaned)
 	// The re-key wave's closed outcome and magnitudes ride the same pass:
 	// one counter add with the outcome label, magnitudes as sub-signals
 	// (#10408 D6, rekey_signals.go). Silent on a pass with no identity
 	// change, unless it dropped suppression coverage (split).
 	h.emitRekey(ctx, writeResult, carry, subSignals)
 	h.recordBuildStats(ctx, buildStats, subSignals)
-	subDurations := supplyChainImpactSubDurations(timing)
-	loaded.activeEvidence.mergeInto(subSignals, subDurations)
+	subDurations := evidence.SupplyChainImpactSubDurations(timing)
+	loaded.ActiveEvidence.MergeInto(subSignals, subDurations)
 	return reducercontract.Result{
 		IntentID:           intent.IntentID,
 		Domain:             reducercontract.DomainSupplyChainImpact,
@@ -420,7 +347,7 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 		CanonicalWrites:    writeResult.CanonicalWrites,
 		SubDurations:       subDurations,
 		SubSignals:         subSignals,
-		CrossScopeInterest: supplyChainImpactCrossScopeInterest(intent, loaded),
+		CrossScopeInterest: evidence.SupplyChainImpactCrossScopeInterest(intent, loaded),
 	}, nil
 }
 
@@ -430,11 +357,11 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 // was authorized.
 func (h SupplyChainImpactHandler) impactWrite(
 	intent reducercontract.Intent,
-	findings []SupplyChainImpactFinding,
-	loaded supplyChainImpactLoadedEvidence,
+	findings []finding.SupplyChainImpactFinding,
+	loaded evidence.SupplyChainImpactLoadedEvidence,
 	fencingToken int64,
-) SupplyChainImpactWrite {
-	write := SupplyChainImpactWrite{
+) writer.SupplyChainImpactWrite {
+	write := writer.SupplyChainImpactWrite{
 		IntentID:     intent.IntentID,
 		ScopeID:      intent.ScopeID,
 		GenerationID: intent.GenerationID,
@@ -446,21 +373,21 @@ func (h SupplyChainImpactHandler) impactWrite(
 		// rows it did not reach (#6831). A suppression-tail truncation does
 		// not qualify: suppression is not part of a finding's identity, so
 		// such a pass still converges (#7154).
-		PartialEvidence: loaded.truncation.partial(),
+		PartialEvidence: loaded.Truncation.Partial(),
 		// A scoped evidence load re-derives the stamp only, so the writer
 		// publishes and retracts inside the stamp (#9779).
-		ScopedCVEIDs:   scopedWriteCVEIDs(loaded),
-		PartialCauses:  loaded.truncation.causes(),
-		GoEvidence:     loaded.goEvidence,
-		ScopeFactKinds: loaded.scopeFactKinds,
+		ScopedCVEIDs:   evidence.ScopedWriteCVEIDs(loaded),
+		PartialCauses:  loaded.Truncation.Causes(),
+		GoEvidence:     loaded.GoEvidence,
+		ScopeFactKinds: loaded.ScopeFactKinds,
 		FencingToken:   fencingToken,
-		Recovery:       fanOutOwed(intent) && len(fanOutRemaining(intent)) == 0,
+		Recovery:       evidence.FanOutOwed(intent) && len(finding.FanOutRemaining(intent)) == 0,
 		Owed:           h.owedRecorder(intent),
 	}
-	if loaded.asAuthorized != nil {
-		write.ScanPublications = loaded.asAuthorized.ScanPublications
-		write.StaticAdvisoryEvidence = loaded.asAuthorized.StaticAdvisoryEvidence
-		write.StaticNonAdvisoryEvidenceFactIDs = loaded.asAuthorized.StaticNonAdvisoryEvidenceFactIDs
+	if loaded.AsAuthorized != nil {
+		write.ScanPublications = loaded.AsAuthorized.ScanPublications
+		write.StaticAdvisoryEvidence = loaded.AsAuthorized.StaticAdvisoryEvidence
+		write.StaticNonAdvisoryEvidenceFactIDs = loaded.AsAuthorized.StaticNonAdvisoryEvidenceFactIDs
 		write.ProtectedCompleteSet = true
 	}
 	return write
@@ -470,15 +397,15 @@ func (h SupplyChainImpactHandler) impactWrite(
 // instant. A target-bound finding keeps the static view: no target-bound
 // suppression authority is loaded yet, so it evaluates against no
 // suppressions rather than a static scope rule.
-func applySupplyChainImpactSuppressions(findings []SupplyChainImpactFinding, suppressions []vulnerabilitySuppression, now time.Time) {
+func applySupplyChainImpactSuppressions(findings []finding.SupplyChainImpactFinding, suppressions []suppress.VulnerabilitySuppression, now time.Time) {
 	// One index for the pass (#10409 D2): each finding evaluates only the
 	// suppressions that can be adjacent to it.
-	index := newSuppressionIndex(suppressions)
+	index := suppress.NewSuppressionIndex(suppressions)
 	for i := range findings {
 		if findings[i].ScanTargetID != "" {
-			findings[i].Suppression = EvaluateSupplyChainSuppression(findings[i], nil, now)
+			findings[i].Suppression = suppress.EvaluateSupplyChainSuppression(findings[i], nil, now)
 			continue
 		}
-		findings[i].Suppression = EvaluateSupplyChainSuppression(findings[i], index.candidates(findings[i]), now)
+		findings[i].Suppression = suppress.EvaluateSupplyChainSuppression(findings[i], index.Candidates(findings[i]), now)
 	}
 }

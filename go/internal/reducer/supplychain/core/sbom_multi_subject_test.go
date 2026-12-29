@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 // TestSBOMMultiSubjectClassifiesEachImageVersion proves that one affected
@@ -217,7 +218,7 @@ func TestSBOMSubjectConflictingOSVersionKeepsSBOMIdentity(t *testing.T) {
 		scannerWorkerAnalysisFact(os.ScopeID, os.GenerationID, digest, "registry.example/os@"+digest),
 	}
 	got := supplyChainImpactFindingForDigest(t, BuildSupplyChainImpactFindings(input), digest)
-	if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != supplyChainVersionReasonSBOMVersionConflict || got.ObservedVersion != "1:3.0.7-18.el9_2" || got.PURL != sbomPURL {
+	if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != scversion.SupplyChainVersionReasonSBOMVersionConflict || got.ObservedVersion != "1:3.0.7-18.el9_2" || got.PURL != sbomPURL {
 		t.Fatalf("conflicting OS version overwrote SBOM identity: status=%q reason=%q version=%q purl=%q", got.Status, got.MatchReason, got.ObservedVersion, got.PURL)
 	}
 }
@@ -297,10 +298,10 @@ func TestSBOMSubjectConflictingOSRowsStayPartial(t *testing.T) {
 			input = append(input, scannerWorkerAnalysisFact(row.ScopeID, row.GenerationID, digest, "registry.example/os@"+digest))
 		}
 		got := supplyChainImpactFindingForDigest(t, BuildSupplyChainImpactFindings(input), digest)
-		if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != supplyChainVersionReasonSBOMVersionConflict ||
+		if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != scversion.SupplyChainVersionReasonSBOMVersionConflict ||
 			got.ObservedVersion != "1:3.0.7-18.el9_2" || got.PURL != sbomPURL ||
 			!slices.Contains(got.EvidenceFactIDs, matching.FactID) || !slices.Contains(got.EvidenceFactIDs, conflicting.FactID) ||
-			!slices.Contains(got.MissingEvidence, supplyChainMissingSBOMVersionConflict) {
+			!slices.Contains(got.MissingEvidence, scversion.SupplyChainMissingSBOMVersionConflict) {
 			t.Fatalf("OS rows %q, %q produced %#v", rows[0].FactID, rows[1].FactID, got)
 		}
 	}
@@ -312,7 +313,7 @@ func TestSBOMSubjectConflictingOSRowsStayPartial(t *testing.T) {
 	got := supplyChainImpactFindingForDigest(t, BuildSupplyChainImpactFindings(input), digest)
 	// The rpm list carries no release evidence (#9945), so the reinforced
 	// subject reads possibly_affected rather than affected_exact.
-	if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != supplyChainVersionReasonOSReleaseUnverified ||
+	if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != scversion.SupplyChainVersionReasonOSReleaseUnverified ||
 		!slices.Contains(got.EvidenceFactIDs, matching.FactID) ||
 		!slices.Contains(got.EvidenceFactIDs, equivalent.FactID) {
 		t.Fatalf("equivalent OS rows did not reinforce the subject: %#v", got)

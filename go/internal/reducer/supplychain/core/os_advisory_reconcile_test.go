@@ -8,12 +8,15 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"go.opentelemetry.io/otel/attribute"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // reconcileNotInAdvisoryMissing is the missing evidence the binding arbiter
@@ -69,10 +72,10 @@ func TestReconcileUnmatchedReleaseNotInAdvisory(t *testing.T) {
 				t.Fatalf("unlisted fact keeps fixes at the boundary: %v, want blank", selected.FixedVersions)
 			}
 			if decision.Status != SupplyChainImpactPossiblyAffected ||
-				decision.Reason != supplyChainVersionReasonOSReleaseNotInAdvisory {
+				decision.Reason != version.SupplyChainVersionReasonOSReleaseNotInAdvisory {
 				t.Fatalf("decision = %s/%s, want %s/%s",
 					decision.Status, decision.Reason,
-					SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseNotInAdvisory)
+					SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 			}
 			if len(decision.MissingEvidence) != 1 || decision.MissingEvidence[0] != reconcileNotInAdvisoryMissing {
 				t.Fatalf("missing evidence = %v, want [%q]", decision.MissingEvidence, reconcileNotInAdvisoryMissing)
@@ -105,10 +108,10 @@ func TestReconcileESMPocketTagNeverMatchesBaseHost(t *testing.T) {
 		t.Fatalf("fact not marked ReleaseUnlisted: pocket tag must not match the base host line")
 	}
 	if decision.Status != SupplyChainImpactPossiblyAffected ||
-		decision.Reason != supplyChainVersionReasonOSReleaseNotInAdvisory {
+		decision.Reason != version.SupplyChainVersionReasonOSReleaseNotInAdvisory {
 		t.Fatalf("decision = %s/%s, want %s/%s",
 			decision.Status, decision.Reason,
-			SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseNotInAdvisory)
+			SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 	}
 }
 
@@ -129,10 +132,10 @@ func TestReconcileUnmatchedSingleFixNotKnownFixed(t *testing.T) {
 		t.Fatalf("unlisted fact keeps its fix at the boundary: %v, want blank", selected.FixedVersions)
 	}
 	if decision.Status != SupplyChainImpactPossiblyAffected ||
-		decision.Reason != supplyChainVersionReasonOSReleaseNotInAdvisory {
+		decision.Reason != version.SupplyChainVersionReasonOSReleaseNotInAdvisory {
 		t.Fatalf("decision = %s/%s, want %s/%s",
 			decision.Status, decision.Reason,
-			SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseNotInAdvisory)
+			SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 	}
 }
 
@@ -146,7 +149,7 @@ func TestReconcileNotInAdvisoryRemediationBlank(t *testing.T) {
 		Ecosystem:          "ubuntu",
 		ObservedVersion:    "8.0.0-1",
 		Status:             SupplyChainImpactPossiblyAffected,
-		MatchReason:        supplyChainVersionReasonOSReleaseNotInAdvisory,
+		MatchReason:        version.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		FixedVersionSource: "osv",
 	})
 	if remediation.FirstPatchedVersion != "" {
@@ -215,19 +218,19 @@ func TestReconcileUntaggedSilentFactOrderIndependent(t *testing.T) {
 		{osvUbuntuCurlFocalJammyFact(), silent},
 		{silent, osvUbuntuCurlFocalJammyFact()},
 	} {
-		pkgs := selectOSAdvisoryRelease(order, nobleHostRow())
+		pkgs := version.SelectOSAdvisoryRelease(order, nobleHostRow())
 		var scalar string
 		for _, pkg := range pkgs {
 			if scalar == "" {
-				scalar = singleFixedVersion(pkg.FixedVersions)
+				scalar = advisory.SingleFixedVersion(pkg.FixedVersions)
 			}
 		}
-		decision := evaluateSupplyChainVersionMatch("os", "8.0.0-1", "", scalar, pkgs)
+		decision := version.EvaluateSupplyChainVersionMatch("os", "8.0.0-1", "", scalar, pkgs)
 		if decision.Status != SupplyChainImpactPossiblyAffected ||
-			decision.Reason != supplyChainVersionReasonOSReleaseNotInAdvisory {
+			decision.Reason != version.SupplyChainVersionReasonOSReleaseNotInAdvisory {
 			t.Fatalf("order %v: decision = %s/%s, want %s/%s",
 				order, decision.Status, decision.Reason,
-				SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseNotInAdvisory)
+				SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 		}
 	}
 }
@@ -251,14 +254,14 @@ func TestReconcileUntaggedFixedKeepsPR2aBehavior(t *testing.T) {
 		{osvUbuntuCurlFocalJammyFact(), untagged},
 		{untagged, osvUbuntuCurlFocalJammyFact()},
 	} {
-		pkgs := selectOSAdvisoryRelease(order, nobleHostRow())
+		pkgs := version.SelectOSAdvisoryRelease(order, nobleHostRow())
 		var scalar string
 		for _, pkg := range pkgs {
 			if scalar == "" {
-				scalar = singleFixedVersion(pkg.FixedVersions)
+				scalar = advisory.SingleFixedVersion(pkg.FixedVersions)
 			}
 		}
-		decision := evaluateSupplyChainVersionMatch("os", "8.0.0-1", "", scalar, pkgs)
+		decision := version.EvaluateSupplyChainVersionMatch("os", "8.0.0-1", "", scalar, pkgs)
 		if decision.Status != SupplyChainImpactNotAffectedKnownFixed {
 			t.Fatalf("order %v: decision = %s/%s, want known fixed (untagged PR-2a answer stands)",
 				order, decision.Status, decision.Reason)
@@ -274,18 +277,18 @@ func TestCountOSReleaseNotInAdvisoryGroupsByVendor(t *testing.T) {
 	t.Parallel()
 
 	findings := []SupplyChainImpactFinding{
-		{PackageID: "os://debian/curl", MatchReason: supplyChainVersionReasonOSReleaseNotInAdvisory},
-		{PackageID: "os://debian/openssl", MatchReason: supplyChainVersionReasonOSReleaseNotInAdvisory},
-		{PackageID: "os://alpine/curl", MatchReason: supplyChainVersionReasonOSReleaseNotInAdvisory},
-		{PackageID: "os://ubuntu/curl", MatchReason: supplyChainVersionReasonOSReleaseUnverified},
-		{PackageID: "os://os/curl", MatchReason: supplyChainVersionReasonOSReleaseNotInAdvisory},
+		{PackageID: "os://debian/curl", MatchReason: version.SupplyChainVersionReasonOSReleaseNotInAdvisory},
+		{PackageID: "os://debian/openssl", MatchReason: version.SupplyChainVersionReasonOSReleaseNotInAdvisory},
+		{PackageID: "os://alpine/curl", MatchReason: version.SupplyChainVersionReasonOSReleaseNotInAdvisory},
+		{PackageID: "os://ubuntu/curl", MatchReason: version.SupplyChainVersionReasonOSReleaseUnverified},
+		{PackageID: "os://os/curl", MatchReason: version.SupplyChainVersionReasonOSReleaseNotInAdvisory},
 	}
-	got := countOSReleaseNotInAdvisory(findings)
+	got := evaluate.CountOSReleaseNotInAdvisory(findings)
 	want := map[string]int{"debian": 2, "alpine": 1, "other": 1}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("counts = %v, want %v", got, want)
 	}
-	if got := countOSReleaseNotInAdvisory(nil); len(got) != 0 {
+	if got := evaluate.CountOSReleaseNotInAdvisory(nil); len(got) != 0 {
 		t.Fatalf("counts for no findings = %v, want empty", got)
 	}
 }
@@ -341,17 +344,17 @@ func TestRecordBuildStatsWritesNotInAdvisorySubSignal(t *testing.T) {
 	t.Parallel()
 
 	subSignals := map[string]float64{}
-	SupplyChainImpactHandler{}.recordBuildStats(context.Background(), supplyChainImpactBuildStats{
-		osReleaseNotInAdvisory: map[string]int{"ubuntu": 2},
+	SupplyChainImpactHandler{}.recordBuildStats(context.Background(), evaluate.SupplyChainImpactBuildStats{
+		OsReleaseNotInAdvisory: map[string]int{"ubuntu": 2},
 	}, subSignals)
-	if got, ok := subSignals[osReleaseNotInAdvisorySubSignal]; !ok || got != 2 {
-		t.Fatalf("%s = %v (present %v), want 2", osReleaseNotInAdvisorySubSignal, got, ok)
+	if got, ok := subSignals[evaluate.OsReleaseNotInAdvisorySubSignal]; !ok || got != 2 {
+		t.Fatalf("%s = %v (present %v), want 2", evaluate.OsReleaseNotInAdvisorySubSignal, got, ok)
 	}
 
 	empty := map[string]float64{}
-	SupplyChainImpactHandler{}.recordBuildStats(context.Background(), supplyChainImpactBuildStats{}, empty)
-	if got, ok := empty[osReleaseNotInAdvisorySubSignal]; !ok || got != 0 {
-		t.Fatalf("%s = %v (present %v), want 0 on a clean pass", osReleaseNotInAdvisorySubSignal, got, ok)
+	SupplyChainImpactHandler{}.recordBuildStats(context.Background(), evaluate.SupplyChainImpactBuildStats{}, empty)
+	if got, ok := empty[evaluate.OsReleaseNotInAdvisorySubSignal]; !ok || got != 0 {
+		t.Fatalf("%s = %v (present %v), want 0 on a clean pass", evaluate.OsReleaseNotInAdvisorySubSignal, got, ok)
 	}
 }
 
@@ -366,7 +369,7 @@ func TestReconcileAmbiguityBlankingBeforeAlreadyFixed(t *testing.T) {
 		Ecosystem:          "debian",
 		ObservedVersion:    "1.2.3-1",
 		Status:             SupplyChainImpactNotAffectedKnownFixed,
-		MatchReason:        supplyChainVersionReasonDPKGKnownFixed,
+		MatchReason:        version.SupplyChainVersionReasonDPKGKnownFixed,
 		FixedVersion:       "1.2.3-2",
 		FixedVersionSource: "debian",
 		FixedVersionBranches: []FixedVersionBranch{

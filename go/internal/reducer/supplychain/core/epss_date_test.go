@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 func TestBuildSupplyChainImpactFindingsSelectsNewestEPSSDate(t *testing.T) {
@@ -41,7 +43,7 @@ func TestBuildSupplyChainImpactFindingsSelectsNewestEPSSDate(t *testing.T) {
 			if finding.EPSSProbability != "0.78" || finding.EPSSPercentile != "0.96" {
 				t.Errorf("EPSS = %q/%q, want newest score 0.78/0.96", finding.EPSSProbability, finding.EPSSPercentile)
 			}
-			provenance := supplyChainImpactProvenancePayload(finding)
+			provenance := advisory.SupplyChainImpactProvenancePayload(finding)
 			if provenance["selected_epss_score_date"] != "2026-05-16" || provenance["selected_epss_model_version"] != "v4" {
 				t.Errorf("persisted provenance = %#v, want selected EPSS date and version", provenance)
 			}
@@ -89,22 +91,22 @@ func TestEPSSSelectionTiesAndKEV(t *testing.T) {
 		{legacy, later, kev, earlier},
 		{kev, earlier, later, legacy},
 	} {
-		index, quarantined, err := buildSupplyChainImpactIndexWithQuarantine(order)
+		index, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(order)
 		if err != nil || len(quarantined) != 0 {
 			t.Fatalf("index error = %v, quarantined = %#v", err, quarantined)
 		}
-		signals := index.riskSignals["CVE-2026-0002"]
+		signals := index.RiskSignals["CVE-2026-0002"]
 		if signals.EPSSFactID != "dated-later" || signals.EPSSProbability != "0.56" || signals.KEVFactID != "kev" || !signals.KnownExploited {
 			t.Errorf("signals = %#v, want later same-day score and independent KEV", signals)
 		}
 	}
 	later.ObservedAt = earlier.ObservedAt
 	for _, order := range [][]facts.Envelope{{earlier, later}, {later, earlier}} {
-		index, _, err := buildSupplyChainImpactIndexWithQuarantine(order)
+		index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(order)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := index.riskSignals["CVE-2026-0002"].EPSSFactID; got != "dated-later" {
+		if got := index.RiskSignals["CVE-2026-0002"].EPSSFactID; got != "dated-later" {
 			t.Errorf("equal-time tie winner = %q, want stable dated-later", got)
 		}
 	}
@@ -115,14 +117,14 @@ func TestEPSSInvalidDateIsQuarantined(t *testing.T) {
 	invalid := vulnerabilityEPSSFact("invalid", "CVE-2026-0003", "0.91", "0.99")
 	invalid.Payload["score_date"] = "2026-05-99"
 	valid := vulnerabilityEPSSFact("valid", "CVE-2026-0003", "0.21", "0.31")
-	index, quarantined, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{invalid, valid})
+	index, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{invalid, valid})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(quarantined) != 1 || quarantined[0].FactID != "invalid" {
 		t.Fatalf("quarantined = %#v, want invalid fact", quarantined)
 	}
-	if got := index.riskSignals["CVE-2026-0003"].EPSSFactID; got != "valid" {
+	if got := index.RiskSignals["CVE-2026-0003"].EPSSFactID; got != "valid" {
 		t.Fatalf("selected fact = %q, want valid", got)
 	}
 }
@@ -134,11 +136,11 @@ func TestEPSSSelectedObservationDoesNotInheritOlderModelVersion(t *testing.T) {
 	older.Payload["model_version"] = "v3"
 	newer := vulnerabilityEPSSFact("newer", "CVE-2026-0004", "0.78", "0.96")
 	for _, order := range [][]facts.Envelope{{older, newer}, {newer, older}} {
-		index, quarantined, err := buildSupplyChainImpactIndexWithQuarantine(order)
+		index, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(order)
 		if err != nil || len(quarantined) != 0 {
 			t.Fatalf("index error = %v, quarantined = %#v", err, quarantined)
 		}
-		signals := index.riskSignals["CVE-2026-0004"]
+		signals := index.RiskSignals["CVE-2026-0004"]
 		if signals.EPSSFactID != "newer" || signals.EPSSModelVersion != "" {
 			t.Errorf("signals = %#v, want newer score with absent model version", signals)
 		}
@@ -149,14 +151,14 @@ func TestEPSSInvalidModelVersionIsQuarantined(t *testing.T) {
 	t.Parallel()
 	invalid := vulnerabilityEPSSFact("invalid-model", "CVE-2026-0005", "0.78", "0.96")
 	invalid.Payload["model_version"] = 4
-	index, quarantined, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{invalid})
+	index, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{invalid})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(quarantined) != 1 || quarantined[0].FactID != "invalid-model" {
 		t.Fatalf("quarantined = %#v, want invalid-model", quarantined)
 	}
-	if _, ok := index.riskSignals["CVE-2026-0005"]; ok {
+	if _, ok := index.RiskSignals["CVE-2026-0005"]; ok {
 		t.Fatal("invalid model version contributed a risk signal")
 	}
 }
@@ -167,11 +169,11 @@ func TestEPSSSelectionWithMissingFactIDKeepsNewerDate(t *testing.T) {
 	older := vulnerabilityEPSSFact("older", "CVE-2026-0006", "0.12", "0.32")
 	older.Payload["score_date"] = "2026-05-15"
 	for _, order := range [][]facts.Envelope{{newer, older}, {older, newer}} {
-		index, _, err := buildSupplyChainImpactIndexWithQuarantine(order)
+		index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(order)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := index.riskSignals["CVE-2026-0006"].EPSSProbability; got != "0.78" {
+		if got := index.RiskSignals["CVE-2026-0006"].EPSSProbability; got != "0.78" {
 			t.Errorf("selected probability = %q, want newer unduplicated score", got)
 		}
 	}

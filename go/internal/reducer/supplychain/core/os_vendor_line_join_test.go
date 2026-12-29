@@ -12,6 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 // vendorLineCVE is the CVE every vendor-line scenario fact names.
@@ -57,21 +60,21 @@ var vendorLineScenarios = []vendorLineScenario{
 		purlFormat: "pkg:deb/debian/curl?arch=amd64&distro=%s", version: "1:1.0-3",
 		matchLine: "debian-12", otherLine: "debian-11", hostRelease: "12",
 		row:        func(release string) installedOSRow { return debianCurl(release, "1:1.0-3") },
-		derivation: osPackageMatchDerivationBinary, exactReason: supplyChainVersionReasonDPKGExactAffected,
+		derivation: evaluate.OsPackageMatchDerivationBinary, exactReason: scfinding.SupplyChainVersionReasonDPKGExactAffected,
 	},
 	{
 		name: "dpkg source", source: "debian", packageID: "pkg:deb/debian/openssl", ecosystem: "deb", advisory: "openssl",
 		purlFormat: "pkg:deb/debian/openssl?arch=source&distro=%s", version: "3.0.9-1",
 		matchLine: "debian-12", otherLine: "debian-11", hostRelease: "12",
 		row:        func(release string) installedOSRow { return libsslRow("debian", release, "3.0.9-1", "openssl") },
-		derivation: osPackageMatchDerivationSource, exactReason: supplyChainVersionReasonDPKGExactAffected,
+		derivation: evaluate.OsPackageMatchDerivationSource, exactReason: scfinding.SupplyChainVersionReasonDPKGExactAffected,
 	},
 	{
 		name: "apk binary", source: "alpine", packageID: "pkg:apk/alpine/curl", ecosystem: "apk", advisory: "curl",
 		purlFormat: "pkg:apk/alpine/curl?arch=x86_64&distro=%s", version: "8.15.0-r4",
 		matchLine: "alpine-3.18", otherLine: "alpine-3.19", hostRelease: "3.18.4",
 		row:        func(release string) installedOSRow { return alpineCurl(release, "8.15.0-r4") },
-		derivation: osPackageMatchDerivationBinary, exactReason: supplyChainVersionReasonAPKExactAffected,
+		derivation: evaluate.OsPackageMatchDerivationBinary, exactReason: scfinding.SupplyChainVersionReasonAPKExactAffected,
 	},
 	{
 		name: "apk source", source: "alpine", packageID: "pkg:apk/alpine/curl", ecosystem: "apk", advisory: "curl",
@@ -83,7 +86,7 @@ var vendorLineScenarios = []vendorLineScenario{
 				version: "8.15.0-r4", source: "curl",
 			}
 		},
-		derivation: osPackageMatchDerivationSource, exactReason: supplyChainVersionReasonAPKExactAffected,
+		derivation: evaluate.OsPackageMatchDerivationSource, exactReason: scfinding.SupplyChainVersionReasonAPKExactAffected,
 	},
 }
 
@@ -149,7 +152,7 @@ func TestVendorFactForAnotherReleaseLineIsNotExactForTheHost(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
 			got := vendorLineFindings(t, s, s.purl(s.otherLine), s.hostRelease)
-			assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseNotInAdvisory)
+			assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 			if got.OSPackageMatchDerivation != s.derivation {
 				t.Fatalf("OSPackageMatchDerivation = %q, want %q", got.OSPackageMatchDerivation, s.derivation)
 			}
@@ -166,7 +169,7 @@ func TestVendorFactForAnotherVendorsReleaseIsNotExactForTheHost(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
 			got := vendorLineFindings(t, s, base+"?distro=ubuntu-22.04", s.hostRelease)
-			assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseNotInAdvisory)
+			assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 		})
 	}
 }
@@ -201,7 +204,7 @@ func TestVendorFactWithoutLineEvidenceIsNeverExact(t *testing.T) {
 			{"vendor without a vector row", base + "?distro=rocky-9"},
 			{"conflicting distro qualifiers", base + "?distro=" + s.matchLine + "&distro=" + s.otherLine},
 		}
-		if s.derivation == osPackageMatchDerivationBinary {
+		if s.derivation == evaluate.OsPackageMatchDerivationBinary {
 			// A source-package join needs the purl's key, so a fact without
 			// one never joins and has no verdict to check.
 			cases = append(cases, struct{ name, purl string }{"no purl at all", ""})
@@ -210,7 +213,7 @@ func TestVendorFactWithoutLineEvidenceIsNeverExact(t *testing.T) {
 			t.Run(s.name+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 				got := vendorLineFindings(t, s, tc.purl, s.hostRelease)
-				assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseUnverified)
+				assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseUnverified)
 			})
 		}
 	}

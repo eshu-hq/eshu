@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 type failureClassifier interface {
@@ -48,7 +49,7 @@ func TestSupplyChainImpactWriterTokenReachesOnlyTheAdmission(t *testing.T) {
 	}
 	var admission *testutil.ExecCall
 	for i := range beginner.state.all {
-		if beginner.state.all[i].Query == supplyChainImpactAdmissionQuery {
+		if beginner.state.all[i].Query == writer.SupplyChainImpactAdmissionQuery {
 			admission = &beginner.state.all[i]
 		}
 	}
@@ -81,7 +82,7 @@ func TestSupplyChainImpactWriterRetractionHasNoPerRowFencingToken(t *testing.T) 
 	}
 	var retract *testutil.ExecCall
 	for i := range beginner.state.all {
-		if beginner.state.all[i].Query == retractSupersededSupplyChainImpactFindingsQuery {
+		if beginner.state.all[i].Query == writer.RetractSupersededSupplyChainImpactFindingsQuery {
 			retract = &beginner.state.all[i]
 		}
 	}
@@ -107,13 +108,13 @@ func TestSupplyChainImpactWriterRejectsSupersededPassBeforeUpsert(t *testing.T) 
 
 	inserts := &testutil.FakeExecer{}
 	beginner := newFakeImpactBeginner(inserts)
-	beginner.state.rowsAffected = map[string]int64{supplyChainImpactAdmissionQuery: 0}
+	beginner.state.rowsAffected = map[string]int64{writer.SupplyChainImpactAdmissionQuery: 0}
 	write := retractTestWrite()
 	_, err := (PostgresSupplyChainImpactWriter{DB: beginner}).WriteSupplyChainImpactFindings(context.Background(), write)
 	if err == nil {
 		t.Fatal("WriteSupplyChainImpactFindings() = nil, want a superseded error")
 	}
-	var superseded supplyChainImpactWriteSupersededError
+	var superseded writer.SupplyChainImpactWriteSupersededError
 	if !errors.As(err, &superseded) {
 		t.Fatalf("error = %v, want supplyChainImpactWriteSupersededError", err)
 	}
@@ -122,7 +123,7 @@ func TestSupplyChainImpactWriterRejectsSupersededPassBeforeUpsert(t *testing.T) 
 		t.Fatalf("error is not retryable with class %q", SupplyChainImpactWriteSupersededFailureClass)
 	}
 	for _, call := range beginner.state.all {
-		if call.Query == fakeSupportsUpsertQuery || call.Query == retractSupersededSupplyChainImpactFindingsQuery {
+		if call.Query == fakeSupportsUpsertQuery || call.Query == writer.RetractSupersededSupplyChainImpactFindingsQuery {
 			t.Fatalf("a rejected pass issued %q; it must write and retract nothing", call.Query)
 		}
 	}
@@ -141,7 +142,7 @@ func TestSupplyChainImpactWriterRejectsZeroFencingToken(t *testing.T) {
 	write := retractTestWrite()
 	write.FencingToken = 0
 	_, err := (PostgresSupplyChainImpactWriter{DB: beginner}).WriteSupplyChainImpactFindings(context.Background(), write)
-	if !errors.Is(err, errSupplyChainImpactMissingFencingToken) {
+	if !errors.Is(err, writer.ErrSupplyChainImpactMissingFencingToken) {
 		t.Fatalf("error = %v, want errSupplyChainImpactMissingFencingToken", err)
 	}
 	if len(beginner.state.all) != 0 {
@@ -165,8 +166,8 @@ func TestSupplyChainImpactWriterPartialEvidenceStillAdmits(t *testing.T) {
 	}
 	var admitted, retracted bool
 	for _, call := range beginner.state.all {
-		admitted = admitted || call.Query == supplyChainImpactAdmissionQuery
-		retracted = retracted || call.Query == retractSupersededSupplyChainImpactFindingsQuery
+		admitted = admitted || call.Query == writer.SupplyChainImpactAdmissionQuery
+		retracted = retracted || call.Query == writer.RetractSupersededSupplyChainImpactFindingsQuery
 	}
 	if !admitted || retracted {
 		t.Fatalf("admitted=%v retracted=%v, want admitted without retraction", admitted, retracted)
@@ -182,7 +183,7 @@ func TestSupplyChainImpactWriterPartialEvidenceStillAdmits(t *testing.T) {
 func TestSupplyChainImpactWriterAdmissionAdmitsEqualToken(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(supplyChainImpactAdmissionQuery, "fencing_token <= EXCLUDED.fencing_token") {
-		t.Fatalf("admission must admit an equal token (<=, not <):\n%s", supplyChainImpactAdmissionQuery)
+	if !strings.Contains(writer.SupplyChainImpactAdmissionQuery, "fencing_token <= EXCLUDED.fencing_token") {
+		t.Fatalf("admission must admit an equal token (<=, not <):\n%s", writer.SupplyChainImpactAdmissionQuery)
 	}
 }

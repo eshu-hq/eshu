@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 // TestSBOMPathUsesPackageVersionDecision proves attachment evidence cannot
@@ -51,8 +52,8 @@ func TestSBOMPathUsesPackageVersionDecision(t *testing.T) {
 			if got.DetectionProfile != wantProfile {
 				t.Fatalf("DetectionProfile=%q, want %q", got.DetectionProfile, wantProfile)
 			}
-			if tc.reason == supplyChainVersionReasonSBOMVersionConflict &&
-				!slices.Contains(got.MissingEvidence, supplyChainMissingSBOMVersionConflict) {
+			if tc.reason == version.SupplyChainVersionReasonSBOMVersionConflict &&
+				!slices.Contains(got.MissingEvidence, version.SupplyChainMissingSBOMVersionConflict) {
 				t.Fatalf("conflict missing from evidence: %#v", got.MissingEvidence)
 			}
 		})
@@ -109,13 +110,13 @@ func TestSBOMPathConsumptionConflictKeepsPartialTruth(t *testing.T) {
 
 func TestScopedPURLVersionSplit(t *testing.T) {
 	t.Parallel()
-	if got := versionFromPURL("pkg:npm/@scope/name"); got != "" {
+	if got := version.VersionFromPURL("pkg:npm/@scope/name"); got != "" {
 		t.Fatalf("versionless scoped purl version=%q", got)
 	}
-	if got := packageIDFromPURL("pkg:npm/@scope/name@1.2.3"); got != "pkg:npm/@scope/name" {
+	if got := version.PackageIDFromPURL("pkg:npm/@scope/name@1.2.3"); got != "pkg:npm/@scope/name" {
 		t.Fatalf("scoped purl package ID=%q", got)
 	}
-	if got := versionFromPURL("pkg:npm/@scope/name@1.2.3?arch=x#sub"); got != "1.2.3" {
+	if got := version.VersionFromPURL("pkg:npm/@scope/name@1.2.3?arch=x#sub"); got != "1.2.3" {
 		t.Fatalf("scoped purl version=%q", got)
 	}
 }
@@ -173,8 +174,8 @@ func TestSBOMPathRetainsVendorOSVersionAuthority(t *testing.T) {
 	// No rpm row exists in the host-line table, so the vendor list carries no
 	// release evidence and cannot read affected_exact (#9945).
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
-	if got.MatchReason != supplyChainVersionReasonOSReleaseUnverified {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonOSReleaseUnverified)
+	if got.MatchReason != version.SupplyChainVersionReasonOSReleaseUnverified {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, version.SupplyChainVersionReasonOSReleaseUnverified)
 	}
 	if got.RuntimeReachability != "image_os_package" || got.ObservedVersion != "1:3.0.7-18.el9_2" {
 		t.Fatalf("vendor OS version proof lost: reachability=%q version=%q", got.RuntimeReachability, got.ObservedVersion)
@@ -197,10 +198,10 @@ func TestSBOMPathMalformedAdvisoryRangeFailsClosed(t *testing.T) {
 	envelopes[1] = bad
 	got := supplyChainImpactFindingsByCVE(BuildSupplyChainImpactFindings(envelopes))["CVE-2026-91913"]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
-	if got.MatchReason != supplyChainVersionReasonMalformedRange || got.RuntimeReachability != "image_sbom" {
+	if got.MatchReason != version.SupplyChainVersionReasonMalformedRange || got.RuntimeReachability != "image_sbom" {
 		t.Fatalf("malformed advisory truth lost: reason=%q reachability=%q", got.MatchReason, got.RuntimeReachability)
 	}
-	if !slices.Contains(got.MissingEvidence, supplyChainMissingMalformedRange) {
+	if !slices.Contains(got.MissingEvidence, version.SupplyChainMissingMalformedRange) {
 		t.Fatalf("malformed-range evidence missing: %#v", got.MissingEvidence)
 	}
 }

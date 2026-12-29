@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 )
 
 // Production fact shapes differ from the simplified in-repo fixtures: the
@@ -102,7 +103,7 @@ func TestBuildSupplyChainImpactFindingsRefusesImagePathWithoutAttachment(t *test
 func TestSupplyChainImpactFilterExpandsSBOMComponentByCanonicalPackageID(t *testing.T) {
 	t.Parallel()
 
-	filter := supplyChainImpactFilter([]facts.Envelope{
+	filter := evidence.SupplyChainImpactFilter([]facts.Envelope{
 		sbomComponentImpactFactWithPackageID("component-1", "doc-1", crossScopeComponentPURL, crossScopeAffectedPackageID),
 	})
 
@@ -114,7 +115,7 @@ func TestSupplyChainImpactFilterExpandsSBOMComponentByCanonicalPackageID(t *test
 func TestSupplyChainImpactFilterDerivesPackageIDFromPURLOnlyAffectedPackage(t *testing.T) {
 	t.Parallel()
 
-	filter := supplyChainImpactFilter([]facts.Envelope{
+	filter := evidence.SupplyChainImpactFilter([]facts.Envelope{
 		affectedPackageWithPURLFact(
 			"affected-purl-only",
 			"CVE-2026-3176",

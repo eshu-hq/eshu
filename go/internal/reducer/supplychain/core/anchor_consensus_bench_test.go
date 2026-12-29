@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -36,20 +38,20 @@ func buildSupplyChainImageIdentityBenchEnvelopes(digestCount, rowsPerDigest int)
 // instead of the consensus-aware wrapper. Kept only in this benchmark file
 // (not the production path) to measure the #5887 fix's added cost against
 // the real function it replaced, not a hand-reconstructed stand-in.
-func bareBestSupplyChainImageIdentitiesByDigest(envelopes []facts.Envelope) map[string]supplyChainImageIdentity {
-	winners := make(map[string]supplyChainImageIdentity)
+func bareBestSupplyChainImageIdentitiesByDigest(envelopes []facts.Envelope) map[string]advisory.SupplyChainImageIdentity {
+	winners := make(map[string]advisory.SupplyChainImageIdentity)
 	for _, envelope := range envelopes {
 		if envelope.FactKind != reducercontract.ContainerImageIdentityFactKind {
 			continue
 		}
-		image := supplyChainImageIdentityFromEnvelope(envelope)
-		if image.digest == "" {
+		image := advisory.SupplyChainImageIdentityFromEnvelope(envelope)
+		if image.Digest == "" {
 			continue
 		}
-		if existing, ok := winners[image.digest]; ok {
-			image = preferSupplyChainImageIdentity(existing, image)
+		if existing, ok := winners[image.Digest]; ok {
+			image = advisory.PreferSupplyChainImageIdentity(existing, image)
 		}
-		winners[image.digest] = image
+		winners[image.Digest] = image
 	}
 	return winners
 }
@@ -78,6 +80,6 @@ func BenchmarkBestSupplyChainImageIdentitiesByDigestConsensus(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = bestSupplyChainImageIdentitiesByDigest(envelopes)
+		_ = advisory.BestSupplyChainImageIdentitiesByDigest(envelopes)
 	}
 }

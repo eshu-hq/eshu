@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 const (
@@ -93,7 +94,7 @@ func TestSecurityAlertFindingsClassifyEachInstalledVersion11121(t *testing.T) {
 func TestSecurityAlertExistingFindingSuppressesOnlyItsVersion11121(t *testing.T) {
 	t.Parallel()
 	envelopes := alertMultiVersionEnvelopes("manifest-dep:11121:z-affected", "manifest-dep:11121:a-fixed")
-	index, _, err := buildSupplyChainImpactIndexWithQuarantine(envelopes)
+	index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes)
 	if err != nil {
 		t.Fatalf("build index: %v", err)
 	}
@@ -101,7 +102,7 @@ func TestSecurityAlertExistingFindingSuppressesOnlyItsVersion11121(t *testing.T)
 		CVEID: alertMultiVersionCVE, AdvisoryID: alertMultiVersionCVE, PackageID: alertMultiVersionPackage,
 		RepositoryID: alertMultiVersionRepo, ObservedVersion: alertMultiVersionFixed, Status: SupplyChainImpactNotAffectedKnownFixed,
 	}
-	findings, _, err := appendSecurityAlertImpactFindings([]SupplyChainImpactFinding{existing}, envelopes, index)
+	findings, _, err := evaluate.AppendSecurityAlertImpactFindings([]SupplyChainImpactFinding{existing}, envelopes, index)
 	if err != nil {
 		t.Fatalf("append alert findings: %v", err)
 	}
@@ -124,7 +125,7 @@ func TestSecurityAlertVersionlessRowKeepsOldSuppression11121(t *testing.T) {
 	rangeRow := packageManifestDependencyFactWithMetadata(alertMultiVersionRepo, "", "package-lock.json", "fast-uri", "npm", "^3.0.0",
 		alertMultiVersionObservedAt.Add(time.Minute), map[string]any{"dependency_scope": "runtime"})
 	envelopes = append(envelopes, rangeRow)
-	index, _, err := buildSupplyChainImpactIndexWithQuarantine(envelopes)
+	index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes)
 	if err != nil {
 		t.Fatalf("build index: %v", err)
 	}
@@ -132,7 +133,7 @@ func TestSecurityAlertVersionlessRowKeepsOldSuppression11121(t *testing.T) {
 		CVEID: alertMultiVersionCVE, AdvisoryID: alertMultiVersionCVE, PackageID: alertMultiVersionPackage,
 		RepositoryID: alertMultiVersionRepo, ObservedVersion: alertMultiVersionFixed,
 	}
-	findings, _, err := appendSecurityAlertImpactFindings([]SupplyChainImpactFinding{existing}, envelopes, index)
+	findings, _, err := evaluate.AppendSecurityAlertImpactFindings([]SupplyChainImpactFinding{existing}, envelopes, index)
 	if err != nil {
 		t.Fatalf("append alert findings: %v", err)
 	}
@@ -145,12 +146,12 @@ func TestSecurityAlertVersionlessRowKeepsOldSuppression11121(t *testing.T) {
 // multi_version_repository_groups count covers alert-path findings too.
 func TestSecurityAlertMultiVersionCountsInSubSignal11121(t *testing.T) {
 	t.Parallel()
-	_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(alertMultiVersionEnvelopes("manifest-dep:11121:z-affected", "manifest-dep:11121:a-fixed"))
+	_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(alertMultiVersionEnvelopes("manifest-dep:11121:z-affected", "manifest-dep:11121:a-fixed"))
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	if stats.multiVersionRepositoryGroups != 1 {
-		t.Fatalf("multiVersionRepositoryGroups = %d, want 1", stats.multiVersionRepositoryGroups)
+	if stats.MultiVersionRepositoryGroups != 1 {
+		t.Fatalf("multiVersionRepositoryGroups = %d, want 1", stats.MultiVersionRepositoryGroups)
 	}
 }
 

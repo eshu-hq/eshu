@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
 // TestOSVReleaseTagsReachTheReducerAfterActivation is the prescribed inverse
@@ -32,7 +34,7 @@ func TestOSVReleaseTagsReachTheReducerAfterActivation(t *testing.T) {
 				tagged = true
 			}
 		}
-		pkg, err := supplyChainAffectedPackageFromEnvelope(envelope)
+		pkg, err := advisory.SupplyChainAffectedPackageFromEnvelope(envelope)
 		if err != nil {
 			t.Fatalf("decode through the contracts seam: %v", err)
 		}
@@ -67,7 +69,7 @@ func TestOSVReleaseTagsReachTheReducerAfterActivation(t *testing.T) {
 	// with no fix at or below it, so the row reads affected_exact via the
 	// release-aware exact path, never os_release_unverified.
 	assertSupplyChainImpactStatus(t, findings[0], SupplyChainImpactAffectedExact)
-	if findings[0].MatchReason != supplyChainVersionReasonDPKGAffectedRange {
-		t.Fatalf("MatchReason = %q, want %q (the host line's own range)", findings[0].MatchReason, supplyChainVersionReasonDPKGAffectedRange)
+	if findings[0].MatchReason != finding.SupplyChainVersionReasonDPKGAffectedRange {
+		t.Fatalf("MatchReason = %q, want %q (the host line's own range)", findings[0].MatchReason, finding.SupplyChainVersionReasonDPKGAffectedRange)
 	}
 }

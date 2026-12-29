@@ -9,6 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
 // This file is the fast, Docker-free framework proof for the B-7
@@ -76,7 +78,7 @@ func TestGoldenCassetteDebianOSPackageChainSynthesizesFinding(t *testing.T) {
 	if got.RuntimeReachability != "image_os_package" {
 		t.Fatalf("RuntimeReachability = %q, want image_os_package", got.RuntimeReachability)
 	}
-	if got.MatchReason != supplyChainVersionReasonDPKGExactAffected {
+	if got.MatchReason != finding.SupplyChainVersionReasonDPKGExactAffected {
 		t.Fatalf("MatchReason = %q, want exact DPKG affected-version evidence", got.MatchReason)
 	}
 	if got.DetectionProfile != DetectionProfilePrecise {
@@ -135,7 +137,7 @@ func TestGoldenCassetteDebianImageChainEnvelopesDecodeWithoutQuarantine(t *testi
 
 	envelopes := goldenCassetteDebianImageChainEnvelopes()
 
-	findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes)
+	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes)
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactFindingsWithQuarantine() error = %v", err)
 	}

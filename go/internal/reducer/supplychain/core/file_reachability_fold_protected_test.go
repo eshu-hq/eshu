@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 )
@@ -68,7 +70,7 @@ func runFoldProtected(t *testing.T, loader factload.FactLoader, advisories []fac
 }
 
 func classifyFoldProtected(t *testing.T, write SupplyChainImpactWrite) error {
-	adv, indep, err := protectedStaticImpactEvidenceClasses(write)
+	adv, indep, err := writer.ProtectedStaticImpactEvidenceClasses(write)
 	if err != nil {
 		return err
 	}
@@ -76,7 +78,7 @@ func classifyFoldProtected(t *testing.T, write SupplyChainImpactWrite) error {
 		t.Fatal("no findings")
 	}
 	for i, f := range write.Findings {
-		if _, err := protectedStaticImpactFinding("finding-"+string(rune('a'+i)), "{}", f.EvidenceFactIDs, adv, indep); err != nil {
+		if _, err := writer.ProtectedStaticImpactFindingExported("finding-"+string(rune('a'+i)), "{}", f.EvidenceFactIDs, adv, indep); err != nil {
 			return err
 		}
 	}

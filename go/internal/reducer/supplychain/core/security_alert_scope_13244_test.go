@@ -12,6 +12,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
@@ -582,7 +586,7 @@ func TestAppendSecurityAlertImpactFindingsDroppedFindingsDoNotCorruptIndex13244(
 		c2 := packageConsumptionCorrelationEnvelope("cons-act-2", repoID, pkgID, ".github/workflows/ci.yml")
 		c2.Payload["observed_version"] = "2.0.0"
 
-		findings, _, err := appendSecurityAlertImpactFindings(nil, []facts.Envelope{alert, c1, c2}, supplyChainImpactIndex{})
+		findings, _, err := evaluate.AppendSecurityAlertImpactFindings(nil, []facts.Envelope{alert, c1, c2}, evaluate.SupplyChainImpactIndex{})
 		if err != nil {
 			t.Fatalf("appendSecurityAlertImpactFindings() error = %v", err)
 		}
@@ -615,7 +619,7 @@ func TestAppendSecurityAlertImpactFindingsDroppedFindingsDoNotCorruptIndex13244(
 		c2.Payload["repository_name"] = "widget"
 		c2.Payload["observed_version"] = "1.7.0"
 
-		findings, _, err := appendSecurityAlertImpactFindings(nil, []facts.Envelope{alert, c1, c2}, supplyChainImpactIndex{})
+		findings, _, err := evaluate.AppendSecurityAlertImpactFindings(nil, []facts.Envelope{alert, c1, c2}, evaluate.SupplyChainImpactIndex{})
 		if err != nil {
 			t.Fatalf("appendSecurityAlertImpactFindings() error = %v", err)
 		}
@@ -667,7 +671,7 @@ func TestAppendSecurityAlertImpactFindingsDroppedFindingsDoNotCorruptIndex13244(
 		cons := packageConsumptionCorrelationEnvelope("cons-alias", repoID, pkgID, "package-lock.json")
 		cons.Payload["observed_version"] = "1.7.0"
 
-		findings, _, err := appendSecurityAlertImpactFindings(existing, []facts.Envelope{droppedAlert, validAlert, cons}, supplyChainImpactIndex{})
+		findings, _, err := evaluate.AppendSecurityAlertImpactFindings(existing, []facts.Envelope{droppedAlert, validAlert, cons}, evaluate.SupplyChainImpactIndex{})
 		if err != nil {
 			t.Fatalf("appendSecurityAlertImpactFindings() error = %v", err)
 		}
@@ -807,7 +811,7 @@ func TestIsolateAssetOwnedEnvelopesFailsClosedOnAmbiguousRepositoryName13244(t *
 		t.Fatalf("isolateAssetOwnedEnvelopes dropped direct canonical repository match: %v", isolatedIDs)
 	}
 
-	scoped := scopeSupplyChainImpactEvidenceToSecurityAlerts(envelopes)
+	scoped := evidence.ScopeSupplyChainImpactEvidenceToSecurityAlerts(envelopes)
 	scopedIDs := make([]string, 0, len(scoped))
 	for _, env := range scoped {
 		scopedIDs = append(scopedIDs, env.FactID)
@@ -833,7 +837,7 @@ func TestSecurityAlertManifestDependencyPackageSkipsClosedStateAndInterestUsesEi
 		"ecosystem":      "npm",
 		"package_name":   "axios",
 	})
-	if _, ok := supplyChainImpactManifestDependencyPackage(closedAlert); ok {
+	if _, ok := evidence.SupplyChainImpactManifestDependencyPackage(closedAlert); ok {
 		t.Fatal("supplyChainImpactManifestDependencyPackage(fixed) ok = true, want false")
 	}
 
@@ -844,7 +848,7 @@ func TestSecurityAlertManifestDependencyPackageSkipsClosedStateAndInterestUsesEi
 		"ecosystem":      "npm",
 		"package_name":   "axios",
 	})
-	if _, ok := supplyChainImpactManifestDependencyPackage(openAlert); !ok {
+	if _, ok := evidence.SupplyChainImpactManifestDependencyPackage(openAlert); !ok {
 		t.Fatal("supplyChainImpactManifestDependencyPackage(open) ok = false, want true")
 	}
 
@@ -852,15 +856,15 @@ func TestSecurityAlertManifestDependencyPackageSkipsClosedStateAndInterestUsesEi
 	for i := range overCapDigests {
 		overCapDigests[i] = fmt.Sprintf("sha256:%064x", i+1)
 	}
-	baseLoaded := supplyChainImpactLoadedEvidence{
-		filter: SupplyChainImpactFactFilter{
+	baseLoaded := evidence.SupplyChainImpactLoadedEvidence{
+		Filter: SupplyChainImpactFactFilter{
 			SubjectDigests: overCapDigests,
 			RepositoryIDs:  []string{"repository:r_widget"},
 		},
 	}
 
 	// ScopeID is security-alert: even when securityAlertScopingApplied is false (e.g. 0 alerts).
-	byScopeOnly := supplyChainImpactCrossScopeInterest(
+	byScopeOnly := evidence.SupplyChainImpactCrossScopeInterest(
 		reducercontract.Intent{ScopeID: "security-alert:github:org:acme"},
 		baseLoaded,
 	)
@@ -870,8 +874,8 @@ func TestSecurityAlertManifestDependencyPackageSkipsClosedStateAndInterestUsesEi
 
 	// securityAlertScopingApplied is true even when ScopeID does not use the security-alert: prefix.
 	loadedApplied := baseLoaded
-	loadedApplied.securityAlertScopingApplied = true
-	byAppliedOnly := supplyChainImpactCrossScopeInterest(
+	loadedApplied.SecurityAlertScopingApplied = true
+	byAppliedOnly := evidence.SupplyChainImpactCrossScopeInterest(
 		reducercontract.Intent{ScopeID: "custom-security-scope"},
 		loadedApplied,
 	)
@@ -900,7 +904,7 @@ func TestExtractUnambiguousRepositoryNamesByIDSkipsBlankFields13244(t *testing.T
 			Payload:  map[string]any{"repo_id": "repository:r_valid", "name": "Valid-Repo"},
 		},
 	}
-	names, ambiguous := extractUnambiguousRepositoryNamesByID(envelopes)
+	names, ambiguous := evidence.ExtractUnambiguousRepositoryNamesByID(envelopes)
 	if len(names) != 1 || names["repository:r_valid"] != "valid-repo" {
 		t.Fatalf("names = %v, want only repository:r_valid -> valid-repo", names)
 	}
@@ -965,7 +969,7 @@ func BenchmarkSecurityAlertScopingAndIsolate13244(b *testing.B) {
 	envelopes := buildSecurityAlertScaleFixture13244(50, 20, 20) // 1,000 alerts x 1,000 manifest deps across 50 repos
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		scoped := scopeSupplyChainImpactEvidenceToSecurityAlerts(envelopes)
+		scoped := evidence.ScopeSupplyChainImpactEvidenceToSecurityAlerts(envelopes)
 		isolated := isolateAssetOwnedEnvelopes("security-alert:github:org:acme", scoped)
 		if len(isolated) == 0 {
 			b.Fatal("empty isolated output")
@@ -975,13 +979,13 @@ func BenchmarkSecurityAlertScopingAndIsolate13244(b *testing.B) {
 
 func BenchmarkAppendSecurityAlertImpactFindings13244(b *testing.B) {
 	envelopes := buildSecurityAlertScaleFixture13244(50, 20, 20)
-	index, _, err := buildSupplyChainImpactIndexWithQuarantineAt(envelopes, time.Time{}, supplyChainAliasGroupConfig{})
+	index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantineAt(envelopes, time.Time{}, advisory.SupplyChainAliasGroupConfig{})
 	if err != nil {
 		b.Fatalf("build index: %v", err)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		findings, _, err := appendSecurityAlertImpactFindings(nil, envelopes, index)
+		findings, _, err := evaluate.AppendSecurityAlertImpactFindings(nil, envelopes, index)
 		if err != nil || len(findings) == 0 {
 			b.Fatalf("appendSecurityAlertImpactFindings err=%v len=%d", err, len(findings))
 		}

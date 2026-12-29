@@ -9,6 +9,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // TestUnreadableLiveAliasRecordDoesNotLetAWithdrawalRetract is N1: a live NVD
@@ -31,7 +34,7 @@ func TestUnreadableLiveAliasRecordDoesNotLetAWithdrawalRetract(t *testing.T) {
 		retractionPackageFact("gh-pkg", "CVE-2026-5001", "osv", "GHSA-wdrn-aaaa-bbbb", "1.0.1"),
 		retractionConsumption(),
 	}
-	findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes)
+	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes)
 	if err != nil || len(quarantined) != 1 || len(findings) != 1 {
 		t.Fatalf("err=%v quarantined=%d findings=%d, want the one NVD fact quarantined and one finding", err, len(quarantined), len(findings))
 	}
@@ -57,7 +60,7 @@ func TestUnreadableLiveAliasRecordDoesNotLetAWithdrawalRetract(t *testing.T) {
 func TestUnreadableLiveRecordKeepsAProductFindingActive(t *testing.T) {
 	t.Parallel()
 
-	findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
+	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
 		retractionCVEFact("nvd-cve", "CVE-2026-5011", "nvd", "CVE-2026-5011", "Rejected"),
 		quarantinedCVEFact("ghsa-cve", "CVE-2026-5011", "osv", "GHSA-live-mmmm-nnnn"),
 		vulnerabilityAffectedProductFact("product-1", "CVE-2026-5011", testImpactProductCriteria, testImpactMatchCriteriaID, true),
@@ -96,12 +99,12 @@ func TestIdentityFollowsTheHighestPriorityScoredSource(t *testing.T) {
 		if finding.SeveritySource != "ghsa" {
 			t.Fatalf("%s: severity source = %q, want ghsa", name, finding.SeveritySource)
 		}
-		decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{{
+		decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{{
 			SuppressionID: "op-1",
 			Source:        chain.VulnerabilitySuppressionSourcePolicy,
 			Justification: chain.VulnerabilitySuppressionJustificationAcceptedRisk,
 			AuthoredAt:    time.Unix(10, 0).UTC(),
-			Scope:         vulnerabilitySuppressionScope{AdvisoryID: "GHSA-aaaa-bbbb-cccc", PackageID: retractionPackageID},
+			Scope:         suppress.VulnerabilitySuppressionScope{AdvisoryID: "GHSA-aaaa-bbbb-cccc", PackageID: retractionPackageID},
 		}}, time.Unix(20, 0).UTC())
 		if decision.State != SupplyChainSuppressionStateAcceptedRisk {
 			t.Fatalf("%s: suppression state = %q, want accepted_risk", name, decision.State)
@@ -173,7 +176,7 @@ func TestSameSourceRetractedRecordsAreListedInFullAndInOrder(t *testing.T) {
 	if finding.AdvisoryRetraction.Reason != want {
 		t.Fatalf("Reason = %q, want %q", finding.AdvisoryRetraction.Reason, want)
 	}
-	payload := supplyChainImpactTypedPayload(SupplyChainImpactWrite{IntentID: "i", ScopeID: "s", GenerationID: "g"}, finding)
+	payload := writer.SupplyChainImpactTypedPayload(SupplyChainImpactWrite{IntentID: "i", ScopeID: "s", GenerationID: "g"}, finding)
 	block, _ := payload.Provenance["advisory_retraction"].(map[string]any)
 	rows, _ := block["sources"].([]map[string]any)
 	if len(rows) != 2 || rows[0]["advisory_id"] != "GHSA-aaaa-aaaa-aaaa" || rows[1]["advisory_id"] != "GHSA-bbbb-bbbb-bbbb" {
@@ -238,7 +241,7 @@ func TestUnreadableRecordGuardUsesTheGroupKey(t *testing.T) {
 			if tc.name == "keyed by advisory id, no cve_id" {
 				delete(withdrawn.Payload, "cve_id")
 			}
-			findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
+			findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
 				live, withdrawn,
 				retractionPackageFact("gh-pkg", tc.groupKey, "osv", tc.groupKey, "1.0.1"),
 				retractionConsumption(),

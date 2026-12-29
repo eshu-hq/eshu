@@ -9,6 +9,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	scadvisory "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -29,9 +30,9 @@ import (
 func TestSupplyChainCVEGroupRepresentativeUsesSourcePriority(t *testing.T) {
 	t.Parallel()
 
-	group := supplyChainCVEGroup{
-		cveID: "CVE-2026-4242",
-		observations: []supplychainmodel.ImpactCVE{
+	group := scadvisory.SupplyChainCVEGroup{
+		CveID: "CVE-2026-4242",
+		Observations: []supplychainmodel.ImpactCVE{
 			{
 				CVEID:       "CVE-2026-4242",
 				Source:      "osv",
@@ -54,7 +55,7 @@ func TestSupplyChainCVEGroupRepresentativeUsesSourcePriority(t *testing.T) {
 		},
 	}
 
-	representative := group.representative()
+	representative := group.Representative()
 	if representative.Source != "osv" {
 		t.Fatalf("representative source = %q, want osv priority over nvd while skipping withdrawn ghsa", representative.Source)
 	}
@@ -65,9 +66,9 @@ func TestSupplyChainCVEGroupRepresentativeUsesSourcePriority(t *testing.T) {
 
 func TestAdvisorySourcePriorityDoesNotAllocate(t *testing.T) {
 	allocations := testing.AllocsPerRun(1000, func() {
-		_ = advisorySourcePriority("npm", "ghsa")
-		_ = advisorySourcePriority("rpm", "redhat")
-		_ = advisorySourcePriority("rpm", "nvd")
+		_ = scadvisory.AdvisorySourcePriority("npm", "ghsa")
+		_ = scadvisory.AdvisorySourcePriority("rpm", "redhat")
+		_ = scadvisory.AdvisorySourcePriority("rpm", "nvd")
 	})
 	if allocations != 0 {
 		t.Fatalf("advisorySourcePriority allocations = %v, want 0", allocations)

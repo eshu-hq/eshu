@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+
 	chain "github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
@@ -46,9 +49,9 @@ func TestJoinedRowSuppliesTheVersionFamily(t *testing.T) {
 		assertRepDirectEqualsControl(t, runs, controls)
 		for _, run := range runs {
 			got := run.findings[0]
-			if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != supplyChainVersionReasonOSReleaseUnverified {
+			if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != scversion.SupplyChainVersionReasonOSReleaseUnverified {
 				t.Fatalf("order %s: verdict = %s/%s, want %s/%s", run.order, got.Status, got.MatchReason,
-					SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseUnverified)
+					SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseUnverified)
 			}
 		}
 	}
@@ -97,9 +100,9 @@ func TestForeignPURLDoesNotDecideTheVersionFamily(t *testing.T) {
 				t.Fatalf("withOther %v order %s: findings = %d, want 1", withOther, run.order, len(run.findings))
 			}
 			got := run.findings[0]
-			if got.Status != SupplyChainImpactAffectedExact || got.MatchReason != supplyChainVersionReasonDPKGExactAffected {
+			if got.Status != SupplyChainImpactAffectedExact || got.MatchReason != finding.SupplyChainVersionReasonDPKGExactAffected {
 				t.Fatalf("withOther %v order %s: verdict = %s/%s, want %s/%s", withOther, run.order,
-					got.Status, got.MatchReason, SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGExactAffected)
+					got.Status, got.MatchReason, SupplyChainImpactAffectedExact, finding.SupplyChainVersionReasonDPKGExactAffected)
 			}
 		}
 	}
@@ -113,8 +116,8 @@ func TestDisagreeingPURLsWithoutARowStayUnsupported(t *testing.T) {
 	deb := supplychainmodel.AffectedPackage{PURL: "pkg:deb/debian/curl?arch=amd64&distro=debian-12"}
 	apk := supplychainmodel.AffectedPackage{PURL: "pkg:apk/alpine/curl?arch=x86_64"}
 	for _, order := range [][]supplychainmodel.AffectedPackage{{deb, apk}, {apk, deb}} {
-		decision := evaluateSupplyChainVersionMatchForRow("", repJoinVersion, "", "", order, "")
-		if decision.Reason != supplyChainVersionReasonUnsupportedEcosystem {
+		decision := scversion.EvaluateSupplyChainVersionMatchForRow("", repJoinVersion, "", "", order, "")
+		if decision.Reason != scversion.SupplyChainVersionReasonUnsupportedEcosystem {
 			t.Fatalf("order %v: reason = %q, want unsupported_ecosystem", order, decision.Reason)
 		}
 		if decision.Status != SupplyChainImpactPossiblyAffected {
@@ -147,19 +150,19 @@ func TestUnanimousPURLsYieldToTheJoinedRow(t *testing.T) {
 		second     supplychainmodel.AffectedPackage
 		wantReason string
 	}{
-		{"apk purls dpkg row", "", "dpkg", apkA, apkB, supplyChainVersionReasonDPKGExactKnownFixed},
-		{"apk purls dpkg row reversed", "", "dpkg", apkB, apkA, supplyChainVersionReasonDPKGExactKnownFixed},
-		{"apk purls dpkg row os ecosystem", "os", "dpkg", apkA, apkB, supplyChainVersionReasonDPKGExactKnownFixed},
-		{"apk purls dpkg row os ecosystem reversed", "os", "dpkg", apkB, apkA, supplyChainVersionReasonDPKGExactKnownFixed},
-		{"deb purls apk row", "", "apk", debA, debB, supplyChainVersionReasonAPKExactKnownFixed},
-		{"deb purls apk row reversed", "", "apk", debB, debA, supplyChainVersionReasonAPKExactKnownFixed},
-		{"deb purls apk row os ecosystem", "os", "apk", debA, debB, supplyChainVersionReasonAPKExactKnownFixed},
-		{"deb purls apk row os ecosystem reversed", "os", "apk", debB, debA, supplyChainVersionReasonAPKExactKnownFixed},
+		{"apk purls dpkg row", "", "dpkg", apkA, apkB, finding.SupplyChainVersionReasonDPKGExactKnownFixed},
+		{"apk purls dpkg row reversed", "", "dpkg", apkB, apkA, finding.SupplyChainVersionReasonDPKGExactKnownFixed},
+		{"apk purls dpkg row os ecosystem", "os", "dpkg", apkA, apkB, finding.SupplyChainVersionReasonDPKGExactKnownFixed},
+		{"apk purls dpkg row os ecosystem reversed", "os", "dpkg", apkB, apkA, finding.SupplyChainVersionReasonDPKGExactKnownFixed},
+		{"deb purls apk row", "", "apk", debA, debB, finding.SupplyChainVersionReasonAPKExactKnownFixed},
+		{"deb purls apk row reversed", "", "apk", debB, debA, finding.SupplyChainVersionReasonAPKExactKnownFixed},
+		{"deb purls apk row os ecosystem", "os", "apk", debA, debB, finding.SupplyChainVersionReasonAPKExactKnownFixed},
+		{"deb purls apk row os ecosystem reversed", "os", "apk", debB, debA, finding.SupplyChainVersionReasonAPKExactKnownFixed},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := evaluateSupplyChainVersionMatchForRow(tc.ecosystem, version, "", version,
+			got := scversion.EvaluateSupplyChainVersionMatchForRow(tc.ecosystem, version, "", version,
 				[]supplychainmodel.AffectedPackage{tc.first, tc.second}, tc.manager)
 			if got.Status != SupplyChainImpactNotAffectedKnownFixed || got.Reason != tc.wantReason {
 				t.Fatalf("unanimous purls with %s row: verdict = %s/%s, want %s/%s",

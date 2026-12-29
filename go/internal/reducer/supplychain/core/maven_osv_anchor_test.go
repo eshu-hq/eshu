@@ -11,6 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -113,7 +115,7 @@ func TestSupplyChainImpactMavenOSVAnchorMatrix(t *testing.T) {
 func TestManifestDependencyFilterMavenOSVNamesAreCoordinateShaped(t *testing.T) {
 	t.Parallel()
 
-	filter := supplyChainImpactManifestDependencyFilter([]facts.Envelope{osvMavenAdvisory(
+	filter := evidence.SupplyChainImpactManifestDependencyFilter([]facts.Envelope{osvMavenAdvisory(
 		"gson", "pkg:maven/com.google.code.gson/gson",
 		"maven://repo.maven.apache.org/maven2/com.google.code.gson:gson",
 	)})

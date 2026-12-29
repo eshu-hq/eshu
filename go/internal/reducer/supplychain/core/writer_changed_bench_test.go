@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 func benchChangedFindings(n int) []SupplyChainImpactFinding {
@@ -32,7 +33,7 @@ func BenchmarkWritePayloadWithoutDigest(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		for _, finding := range findings {
-			payload, err := factschema.EncodeReducerSupplyChainImpactFinding(supplyChainImpactTypedPayload(write, finding))
+			payload, err := factschema.EncodeReducerSupplyChainImpactFinding(writer.SupplyChainImpactTypedPayload(write, finding))
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -53,12 +54,12 @@ func BenchmarkWritePayloadWithDigest(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		for _, finding := range findings {
-			typed := supplyChainImpactTypedPayload(write, finding)
-			digest := contentDigestOf(typed)
+			typed := writer.SupplyChainImpactTypedPayload(write, finding)
+			digest := writer.ContentDigestOf(typed)
 			if typed.Provenance == nil {
 				typed.Provenance = map[string]any{}
 			}
-			typed.Provenance[contentDigestProvenanceKey] = digest
+			typed.Provenance[writer.ContentDigestProvenanceKey] = digest
 			payload, err := factschema.EncodeReducerSupplyChainImpactFinding(typed)
 			if err != nil {
 				b.Fatal(err)

@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 var (
@@ -18,8 +20,8 @@ var (
 	aliasMatchAuthored = time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC)
 )
 
-func aliasMatchSuppression(scope vulnerabilitySuppressionScope) vulnerabilitySuppression {
-	return vulnerabilitySuppression{
+func aliasMatchSuppression(scope suppress.VulnerabilitySuppressionScope) suppress.VulnerabilitySuppression {
+	return suppress.VulnerabilitySuppression{
 		SuppressionID: "suppression-alias-10409",
 		Source:        chain.VulnerabilitySuppressionSourceVEX,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
@@ -35,8 +37,8 @@ func aliasMatchSuppression(scope vulnerabilitySuppressionScope) vulnerabilitySup
 func TestAliasMatchCrossFieldAdvisoryInCVEFieldUngrouped(t *testing.T) {
 	t.Parallel()
 	finding := SupplyChainImpactFinding{CVEID: "CVE-2026-0001", AdvisoryID: "GHSA-aaaa-bbbb"}
-	s := aliasMatchSuppression(vulnerabilitySuppressionScope{CVEID: "GHSA-aaaa-bbbb"})
-	decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{s}, aliasMatchNow)
+	s := aliasMatchSuppression(suppress.VulnerabilitySuppressionScope{CVEID: "GHSA-aaaa-bbbb"})
+	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{s}, aliasMatchNow)
 	if decision.State != SupplyChainSuppressionStateNotAffected {
 		t.Fatalf("State = %q, want %q: GHSA id in cve_id field must match finding advisory_id (D1 cross-field)", decision.State, SupplyChainSuppressionStateNotAffected)
 	}
@@ -52,8 +54,8 @@ func TestAliasMatchCrossFieldCVEInAdvisoryFieldGrouped(t *testing.T) {
 		AdvisoryID:           "DSA-1234-1",
 		AdvisoryGroupMembers: []string{"DSA-1234-1", "GHSA-cccc"},
 	}
-	s := aliasMatchSuppression(vulnerabilitySuppressionScope{AdvisoryID: "CVE-2026-9999"})
-	decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{s}, aliasMatchNow)
+	s := aliasMatchSuppression(suppress.VulnerabilitySuppressionScope{AdvisoryID: "CVE-2026-9999"})
+	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{s}, aliasMatchNow)
 	if decision.State != SupplyChainSuppressionStateNotAffected {
 		t.Fatalf("State = %q, want %q: CVE id in advisory_id field must match finding cve_id (D1 union)", decision.State, SupplyChainSuppressionStateNotAffected)
 	}
@@ -69,8 +71,8 @@ func TestAliasMatchBothFieldsTwoGroupsNoMatch(t *testing.T) {
 		AdvisoryID:           "GHSA-x",
 		AdvisoryGroupMembers: []string{"CVE-1", "CVE-2", "GHSA-x"},
 	}
-	s := aliasMatchSuppression(vulnerabilitySuppressionScope{CVEID: "CVE-2", AdvisoryID: "GHSA-other-group"})
-	decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{s}, aliasMatchNow)
+	s := aliasMatchSuppression(suppress.VulnerabilitySuppressionScope{CVEID: "CVE-2", AdvisoryID: "GHSA-other-group"})
+	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{s}, aliasMatchNow)
 	if decision.State == SupplyChainSuppressionStateNotAffected {
 		t.Fatalf("State = %q: scope naming ids from two groups must not hide either group", decision.State)
 	}
@@ -86,8 +88,8 @@ func TestAliasMatchDecisionRecordsMatchedMember(t *testing.T) {
 		AdvisoryID:           "GHSA-x",
 		AdvisoryGroupMembers: []string{"CVE-1", "GHSA-x", "GHSA-y"},
 	}
-	s := aliasMatchSuppression(vulnerabilitySuppressionScope{CVEID: "GHSA-y"})
-	decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{s}, aliasMatchNow)
+	s := aliasMatchSuppression(suppress.VulnerabilitySuppressionScope{CVEID: "GHSA-y"})
+	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{s}, aliasMatchNow)
 	if decision.State != SupplyChainSuppressionStateNotAffected {
 		t.Fatalf("State = %q, want %q", decision.State, SupplyChainSuppressionStateNotAffected)
 	}
@@ -95,8 +97,8 @@ func TestAliasMatchDecisionRecordsMatchedMember(t *testing.T) {
 		t.Fatalf("Matched = (%q, %q, %q), want (GHSA-y, cve_id, group_member)", decision.MatchedID, decision.MatchedField, decision.MatchedVia)
 	}
 
-	direct := aliasMatchSuppression(vulnerabilitySuppressionScope{AdvisoryID: "GHSA-x"})
-	decision = EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{direct}, aliasMatchNow)
+	direct := aliasMatchSuppression(suppress.VulnerabilitySuppressionScope{AdvisoryID: "GHSA-x"})
+	decision = EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{direct}, aliasMatchNow)
 	if decision.MatchedID != "GHSA-x" || decision.MatchedField != "advisory_id" || decision.MatchedVia != SuppressionMatchedViaDirect {
 		t.Fatalf("Matched = (%q, %q, %q), want (GHSA-x, advisory_id, direct)", decision.MatchedID, decision.MatchedField, decision.MatchedVia)
 	}
@@ -107,12 +109,12 @@ func TestAliasMatchDecisionRecordsMatchedMember(t *testing.T) {
 // changed-id set on both sides, and must not count as unreachable.
 func TestChangedSuppressionIDsIncludeAdvisoryBothSides(t *testing.T) {
 	t.Parallel()
-	rows := []suppressionDiffRow{
+	rows := []writer.SuppressionDiffRow{
 		{SuppressionID: "adv-only", CurrentAdvisoryID: "GHSA-new", PriorAdvisoryID: "GHSA-old"},
 		{SuppressionID: "cve-only", CurrentCVEID: "CVE-2026-1"},
 		{SuppressionID: "neither"},
 	}
-	got := changedSuppressionIDs(rows)
+	got := writer.ChangedSuppressionIDs(rows)
 	for _, want := range []string{"GHSA-new", "GHSA-old", "CVE-2026-1"} {
 		found := false
 		for _, id := range got {
@@ -124,7 +126,7 @@ func TestChangedSuppressionIDsIncludeAdvisoryBothSides(t *testing.T) {
 			t.Fatalf("changedSuppressionIDs() = %#v, missing %q", got, want)
 		}
 	}
-	if n := countSuppressionsWithoutIdentityScope(rows); n != 1 {
+	if n := writer.CountSuppressionsWithoutIdentityScope(rows); n != 1 {
 		t.Fatalf("countSuppressionsWithoutIdentityScope() = %d, want 1 (only the row naming neither id)", n)
 	}
 }
@@ -140,8 +142,8 @@ func TestAliasMatchScopeMismatchReasonOmitsMatchedIdentity(t *testing.T) {
 		PackageID:            "pkg:npm/real",
 		AdvisoryGroupMembers: []string{"CVE-1", "CVE-2", "GHSA-x"},
 	}
-	s := aliasMatchSuppression(vulnerabilitySuppressionScope{CVEID: "CVE-2", PackageID: "pkg:npm/other"})
-	decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{s}, aliasMatchNow)
+	s := aliasMatchSuppression(suppress.VulnerabilitySuppressionScope{CVEID: "CVE-2", PackageID: "pkg:npm/other"})
+	decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{s}, aliasMatchNow)
 	if decision.State != SupplyChainSuppressionStateScopeMismatch {
 		t.Fatalf("State = %q, want %q", decision.State, SupplyChainSuppressionStateScopeMismatch)
 	}
@@ -185,15 +187,15 @@ func TestSuppressionIndexMatchesFullScan(t *testing.T) {
 	}
 	findings = append(findings, SupplyChainImpactFinding{CVEID: "CVE-2026-1", PackageID: "pkg:npm/kelvin"})
 
-	suppressions := make([]vulnerabilitySuppression, 0, 120)
+	suppressions := make([]suppress.VulnerabilitySuppression, 0, 120)
 	sources := []string{chain.VulnerabilitySuppressionSourceVEX, chain.VulnerabilitySuppressionSourcePolicy, chain.VulnerabilitySuppressionSourceProviderDismissal}
 	for i := 0; i < 120; i++ {
-		s := vulnerabilitySuppression{
+		s := suppress.VulnerabilitySuppression{
 			SuppressionID: fmt.Sprintf("s-%03d", i),
 			Source:        sources[rng.IntN(len(sources))],
 			Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 			AuthoredAt:    aliasMatchAuthored.Add(time.Duration(rng.IntN(72)) * time.Hour),
-			Scope: vulnerabilitySuppressionScope{
+			Scope: suppress.VulnerabilitySuppressionScope{
 				CVEID:         pick(append(ids, "")),
 				AdvisoryID:    pick(append(ids, "", "")),
 				PackageID:     pick(pkgs),
@@ -210,8 +212,8 @@ func TestSuppressionIndexMatchesFullScan(t *testing.T) {
 	}
 	// Anchorless and Kelvin-lookalike package scopes exercise the fallback.
 	suppressions = append(suppressions,
-		vulnerabilitySuppression{SuppressionID: "anchorless", Source: chain.VulnerabilitySuppressionSourcePolicy, Justification: chain.VulnerabilitySuppressionJustificationIgnored, AuthoredAt: aliasMatchAuthored},
-		vulnerabilitySuppression{SuppressionID: "kelvin", Source: chain.VulnerabilitySuppressionSourcePolicy, Justification: chain.VulnerabilitySuppressionJustificationFalsePositive, AuthoredAt: aliasMatchAuthored, Scope: vulnerabilitySuppressionScope{PackageID: "pkg:npm/Kelvin"}},
+		suppress.VulnerabilitySuppression{SuppressionID: "anchorless", Source: chain.VulnerabilitySuppressionSourcePolicy, Justification: chain.VulnerabilitySuppressionJustificationIgnored, AuthoredAt: aliasMatchAuthored},
+		suppress.VulnerabilitySuppression{SuppressionID: "kelvin", Source: chain.VulnerabilitySuppressionSourcePolicy, Justification: chain.VulnerabilitySuppressionJustificationFalsePositive, AuthoredAt: aliasMatchAuthored, Scope: suppress.VulnerabilitySuppressionScope{PackageID: "pkg:npm/Kelvin"}},
 	)
 
 	indexed := append([]SupplyChainImpactFinding(nil), findings...)
@@ -238,20 +240,20 @@ func TestAliasMatchDSACounts(t *testing.T) {
 			AdvisoryID: "DSA-9999-1",
 		})
 	}
-	hidden := func(scope vulnerabilitySuppressionScope) int {
+	hidden := func(scope suppress.VulnerabilitySuppressionScope) int {
 		s := aliasMatchSuppression(scope)
 		n := 0
 		for _, f := range findings {
-			if EvaluateSupplyChainSuppression(f, []vulnerabilitySuppression{s}, aliasMatchNow).State == SupplyChainSuppressionStateNotAffected {
+			if EvaluateSupplyChainSuppression(f, []suppress.VulnerabilitySuppression{s}, aliasMatchNow).State == SupplyChainSuppressionStateNotAffected {
 				n++
 			}
 		}
 		return n
 	}
-	if got := hidden(vulnerabilitySuppressionScope{CVEID: "CVE-2026-0007"}); got != 1 {
+	if got := hidden(suppress.VulnerabilitySuppressionScope{CVEID: "CVE-2026-0007"}); got != 1 {
 		t.Fatalf("CVE-scoped hidden = %d, want exactly 1 of the DSA's 20 findings", got)
 	}
-	if got := hidden(vulnerabilitySuppressionScope{AdvisoryID: "DSA-9999-1"}); got != 20 {
+	if got := hidden(suppress.VulnerabilitySuppressionScope{AdvisoryID: "DSA-9999-1"}); got != 20 {
 		t.Fatalf("DSA-scoped hidden = %d, want all 20 findings", got)
 	}
 }
@@ -267,18 +269,18 @@ func TestAliasMatchNonMemberIDNeverMatches(t *testing.T) {
 		AdvisoryID:           "GHSA-x",
 		AdvisoryGroupMembers: []string{"CVE-1", "GHSA-x"},
 	}
-	for _, scope := range []vulnerabilitySuppressionScope{
+	for _, scope := range []suppress.VulnerabilitySuppressionScope{
 		{CVEID: "CVE-UPSTREAM-ONLY"},
 		{AdvisoryID: "GHSA-related-only"},
 	} {
 		s := aliasMatchSuppression(scope)
-		if got := EvaluateSupplyChainSuppression(grouped, []vulnerabilitySuppression{s}, aliasMatchNow).State; got != SupplyChainSuppressionStateActive {
+		if got := EvaluateSupplyChainSuppression(grouped, []suppress.VulnerabilitySuppression{s}, aliasMatchNow).State; got != SupplyChainSuppressionStateActive {
 			t.Fatalf("scope %#v: State = %q, want active (non-member ids never widen matching)", scope, got)
 		}
 	}
 	fallback := SupplyChainImpactFinding{CVEID: "CVE-1", AdvisoryID: "GHSA-x"}
-	s := aliasMatchSuppression(vulnerabilitySuppressionScope{CVEID: "GHSA-unloaded-alias"})
-	if got := EvaluateSupplyChainSuppression(fallback, []vulnerabilitySuppression{s}, aliasMatchNow).State; got != SupplyChainSuppressionStateActive {
+	s := aliasMatchSuppression(suppress.VulnerabilitySuppressionScope{CVEID: "GHSA-unloaded-alias"})
+	if got := EvaluateSupplyChainSuppression(fallback, []suppress.VulnerabilitySuppression{s}, aliasMatchNow).State; got != SupplyChainSuppressionStateActive {
 		t.Fatalf("fallback finding: State = %q, want active (exact-only matching, no partial component)", got)
 	}
 }
@@ -299,11 +301,11 @@ func TestSuppressionMatchedCountsExcludeScopeMismatch(t *testing.T) {
 		mk(SupplyChainSuppressionStateAcceptedRisk, "advisory_id", SuppressionMatchedViaDirect),
 		{Suppression: SupplyChainSuppressionDecision{State: SupplyChainSuppressionStateActive}},
 	}
-	counts := supplyChainSuppressionMatchedCounts(findings)
-	if got := counts[suppressionMatchedKey{field: "cve_id", via: SuppressionMatchedViaGroupMember}]; got != 2 {
+	counts := suppress.SupplyChainSuppressionMatchedCounts(findings)
+	if got := counts[suppress.SuppressionMatchedKey{Field: "cve_id", Via: SuppressionMatchedViaGroupMember}]; got != 2 {
 		t.Fatalf("group_member count = %d, want 2 (scope_mismatch excluded)", got)
 	}
-	if got := counts[suppressionMatchedKey{field: "advisory_id", via: SuppressionMatchedViaDirect}]; got != 1 {
+	if got := counts[suppress.SuppressionMatchedKey{Field: "advisory_id", Via: SuppressionMatchedViaDirect}]; got != 1 {
 		t.Fatalf("direct count = %d, want 1", got)
 	}
 }

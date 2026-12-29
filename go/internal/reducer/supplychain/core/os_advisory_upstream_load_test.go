@@ -13,6 +13,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
@@ -24,7 +26,7 @@ import (
 func TestSupplyChainImpactFilterAsksForTheUpstreamCVEs(t *testing.T) {
 	t.Parallel()
 
-	filter := supplyChainImpactFilter(convertedOSVFixture(t, "built-filter-mixed", false))
+	filter := evidence.SupplyChainImpactFilter(convertedOSVFixture(t, "built-filter-mixed", false))
 	if want := []string{"CVE-2023-38039", "CVE-2024-1"}; !reflect.DeepEqual(filter.UpstreamCVEIDs, want) {
 		t.Errorf("UpstreamCVEIDs = %v, want %v", filter.UpstreamCVEIDs, want)
 	}
@@ -36,7 +38,7 @@ func TestSupplyChainImpactFilterAsksForTheUpstreamCVEs(t *testing.T) {
 	for _, envelope := range native {
 		envelope.Payload["cve_id"] = "CVE-2023-38039"
 	}
-	filter = supplyChainImpactFilter(native)
+	filter = evidence.SupplyChainImpactFilter(native)
 	if want := []string{"CVE-2024-1"}; !reflect.DeepEqual(filter.UpstreamCVEIDs, want) {
 		t.Errorf("a record's own cve_id: UpstreamCVEIDs = %v, want %v", filter.UpstreamCVEIDs, want)
 	}
@@ -65,7 +67,7 @@ func TestUpstreamSignalsDoNotWidenTheNextRound(t *testing.T) {
 		"suppression":                suppression(named),
 		"suppression, respelled key": suppression(" cve-2023-38039 "),
 	} {
-		filter := supplyChainImpactFilter(append(slices.Clone(record), signal))
+		filter := evidence.SupplyChainImpactFilter(append(slices.Clone(record), signal))
 		if slices.ContainsFunc(filter.CVEIDs, func(id string) bool { return strings.EqualFold(strings.TrimSpace(id), named) }) {
 			t.Errorf("%s: CVEIDs = %v, must not carry %s", name, filter.CVEIDs, named)
 		}
@@ -80,7 +82,7 @@ func TestUpstreamSignalsDoNotWidenTheNextRound(t *testing.T) {
 		"epss":        vulnerabilityEPSSFact("epss-2", other, "0.5", "0.9"),
 		"suppression": suppression(other),
 	} {
-		filter := supplyChainImpactFilter(append(slices.Clone(record), signal))
+		filter := evidence.SupplyChainImpactFilter(append(slices.Clone(record), signal))
 		if !slices.Contains(filter.CVEIDs, other) {
 			t.Errorf("%s for a CVE no record names: CVEIDs = %v, want %s", name, filter.CVEIDs, other)
 		}
@@ -88,7 +90,7 @@ func TestUpstreamSignalsDoNotWidenTheNextRound(t *testing.T) {
 
 	// A record that is keyed to the CVE still earns the full arm.
 	both := append(slices.Clone(record), vulnerabilityCVEFact("nvd-1", named, 9.8), vulnerabilityKEVFact("kev-1", named))
-	filter := supplyChainImpactFilter(both)
+	filter := evidence.SupplyChainImpactFilter(both)
 	if !slices.Contains(filter.CVEIDs, named) || slices.Contains(filter.UpstreamCVEIDs, named) {
 		t.Errorf("keyed record: CVEIDs = %v, UpstreamCVEIDs = %v, want the CVE on the full arm only", filter.CVEIDs, filter.UpstreamCVEIDs)
 	}
@@ -233,7 +235,7 @@ func TestUpstreamKeysAcrossRecordsAreSearchedSorted(t *testing.T) {
 	envelopes := convertedOSVFixture(t, "built-load-dsa-2-1", false)
 	envelopes = append(envelopes, convertedOSVFixture(t, "built-load-dsa-1-1", false)...)
 	envelopes = append(envelopes, vulnerabilityKEVFact("kev-1", "CVE-2023-1"), vulnerabilityKEVFact("kev-2", "CVE-2024-9"))
-	filter := supplyChainImpactFilter(envelopes)
+	filter := evidence.SupplyChainImpactFilter(envelopes)
 	if want := []string{"CVE-2023-1", "CVE-2024-9"}; !reflect.DeepEqual(filter.UpstreamCVEIDs, want) {
 		t.Errorf("UpstreamCVEIDs = %v, want %v", filter.UpstreamCVEIDs, want)
 	}
@@ -251,14 +253,14 @@ func TestUpstreamListAloneIsWorkToDo(t *testing.T) {
 
 	requested := SupplyChainImpactFactFilter{UpstreamCVEIDs: []string{"CVE-2024-1"}}
 	current := SupplyChainImpactFactFilter{UpstreamCVEIDs: []string{"CVE-2024-1", "CVE-2024-2"}}
-	next := supplyChainImpactFollowUpFilter(requested, current)
-	if next.empty() {
+	next := evidence.SupplyChainImpactFollowUpFilter(requested, current)
+	if next.Empty() {
 		t.Fatal("empty() = true for a filter holding only upstream ids")
 	}
 	if want := []string{"CVE-2024-2"}; !reflect.DeepEqual(next.UpstreamCVEIDs, want) {
 		t.Errorf("UpstreamCVEIDs = %v, want %v", next.UpstreamCVEIDs, want)
 	}
-	if !supplyChainImpactFollowUpFilter(current, current).empty() {
+	if !evidence.SupplyChainImpactFollowUpFilter(current, current).Empty() {
 		t.Error("empty() = false with nothing new")
 	}
 }
@@ -314,7 +316,7 @@ func TestUpstreamArmYieldsToANativeRecordArrivingLater(t *testing.T) {
 		reversed := slices.Clone(input.loaded)
 		slices.Reverse(reversed)
 		for _, order := range [][]facts.Envelope{input.loaded, reversed} {
-			filter := supplyChainImpactFilter(order)
+			filter := evidence.SupplyChainImpactFilter(order)
 			if slices.Contains(filter.CVEIDs, cve) != input.fullArm || !slices.Equal(filter.UpstreamCVEIDs, input.upstreamList) {
 				t.Errorf("%s: CVEIDs = %v, UpstreamCVEIDs = %v, want full arm %v and upstream list %v",
 					name, filter.CVEIDs, filter.UpstreamCVEIDs, input.fullArm, input.upstreamList)

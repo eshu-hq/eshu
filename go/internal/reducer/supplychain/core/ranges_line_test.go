@@ -9,6 +9,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -113,7 +114,7 @@ func TestNPMPerLineKnownFixedDecision(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := evaluateSupplyChainVersionMatch("npm", tc.observed, "", tc.scalar, tc.pkgs)
+			got := version.EvaluateSupplyChainVersionMatch("npm", tc.observed, "", tc.scalar, tc.pkgs)
 			if string(got.Status) != tc.wantStatus || got.Reason != tc.wantReason {
 				t.Fatalf("status=%q reason=%q, want %q / %q", got.Status, got.Reason, tc.wantStatus, tc.wantReason)
 			}
@@ -130,7 +131,7 @@ func TestNPMPerLineKnownFixedStaysNPMOnly(t *testing.T) {
 	for _, ecosystem := range []string{"cargo", "hex", "swift", "pub", "go"} {
 		t.Run(ecosystem, func(t *testing.T) {
 			t.Parallel()
-			got := evaluateSupplyChainVersionMatch(ecosystem, "3.15.0", "", "", pkgs)
+			got := version.EvaluateSupplyChainVersionMatch(ecosystem, "3.15.0", "", "", pkgs)
 			if got.Status != SupplyChainImpactPossiblyAffected || got.Reason != "version_not_in_advisory_range" {
 				t.Fatalf("%s: status=%q reason=%q, want possibly_affected / version_not_in_advisory_range", ecosystem, got.Status, got.Reason)
 			}
@@ -223,7 +224,7 @@ func TestNPMPerLineKnownFixedFailsClosedOnUnevaluatedRanges(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := evaluateSupplyChainVersionMatch("npm", tc.observed, "", "", tc.pkgs)
+			got := version.EvaluateSupplyChainVersionMatch("npm", tc.observed, "", "", tc.pkgs)
 			if string(got.Status) != possibly || got.Reason != "version_not_in_advisory_range" {
 				t.Fatalf("status=%q reason=%q, want possibly_affected / version_not_in_advisory_range", got.Status, got.Reason)
 			}
@@ -237,7 +238,7 @@ func TestNPMPerLineKnownFixedFailsClosedOnUnevaluatedRanges(t *testing.T) {
 func TestNPMPerLineKnownFixedTieOrderStillReadsContainment(t *testing.T) {
 	t.Parallel()
 	pkgs := affectedPackageWithRanges(supplychainmodel.AffectedRange{Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "1.5.0"}, {Introduced: "1.5.0"}, {Fixed: "2.0.0"}}})
-	got := evaluateSupplyChainVersionMatch("npm", "1.5.0", "", "", pkgs)
+	got := version.EvaluateSupplyChainVersionMatch("npm", "1.5.0", "", "", pkgs)
 	if string(got.Status) != "affected_exact" {
 		t.Fatalf("status=%q reason=%q, want affected_exact", got.Status, got.Reason)
 	}

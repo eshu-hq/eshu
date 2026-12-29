@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
 )
 
 // Shared-criteria chain fixture for #11087: seed CVE-S shares versioned
@@ -113,7 +115,7 @@ func criteriaChainLoader(u criteriaChainUniverse) func(SupplyChainImpactFactFilt
 		}
 		var out []facts.Envelope
 		for _, env := range u.cves {
-			id := supplyChainCVEID(env.Payload)
+			id := suppress.SupplyChainCVEID(env.Payload)
 			if _, ok := cveOK[id]; ok {
 				out = append(out, env)
 				continue
@@ -123,7 +125,7 @@ func criteriaChainLoader(u criteriaChainUniverse) func(SupplyChainImpactFactFilt
 			}
 		}
 		for _, env := range u.products {
-			if _, ok := cveOK[supplyChainCVEID(env.Payload)]; ok {
+			if _, ok := cveOK[suppress.SupplyChainCVEID(env.Payload)]; ok {
 				out = append(out, env)
 				continue
 			}
@@ -178,7 +180,7 @@ func findingCVEIDs(findings []SupplyChainImpactFinding) []string {
 	return out
 }
 
-func runCriteriaChain(t *testing.T, bound bool) ([]facts.Envelope, supplyChainImpactTruncation, supplyChainImpactCriteriaBoundOutcome, *stubSupplyChainImpactFactLoader) {
+func runCriteriaChain(t *testing.T, bound bool) ([]facts.Envelope, evidence.SupplyChainImpactTruncation, evidence.SupplyChainImpactCriteriaBoundOutcome, *stubSupplyChainImpactFactLoader) {
 	t.Helper()
 	u := buildCriteriaChainUniverse()
 	stub := &stubSupplyChainImpactFactLoader{activeForFilter: criteriaChainLoader(u)}
@@ -186,10 +188,10 @@ func runCriteriaChain(t *testing.T, bound bool) ([]facts.Envelope, supplyChainIm
 	if bound {
 		h.CriteriaExpansionBound = &SupplyChainImpactCriteriaExpansionBound{}
 	}
-	initial := supplyChainImpactFilter(criteriaChainInitial(u))
+	initial := evidence.SupplyChainImpactFilter(criteriaChainInitial(u))
 	loaded, truncation, outcome, err := h.loadActiveSupplyChainImpactFactsUntilStable(
 		context.Background(), criteriaChainInitial(u), initial,
-		newSupplyChainImpactEvidenceBudget(0), nil, "")
+		evidence.NewSupplyChainImpactEvidenceBudget(0), nil, "")
 	if err != nil {
 		t.Fatalf("loadActiveSupplyChainImpactFactsUntilStable() error = %v", err)
 	}
@@ -201,12 +203,12 @@ func runCriteriaChain(t *testing.T, bound bool) ([]facts.Envelope, supplyChainIm
 // fixture: the pass converges inside maxSupplyChainImpactActiveEvidenceLoads
 // and never stops on the round cap. Unbounded arms are exempt, since hitting
 // the cap is exactly the defect the bound removes.
-func assertRoundsWithinCap(t *testing.T, bound bool, outcome supplyChainImpactCriteriaBoundOutcome, truncation supplyChainImpactTruncation) {
+func assertRoundsWithinCap(t *testing.T, bound bool, outcome evidence.SupplyChainImpactCriteriaBoundOutcome, truncation evidence.SupplyChainImpactTruncation) {
 	t.Helper()
 	if !bound {
 		return
 	}
-	if outcome.Loads > maxSupplyChainImpactActiveEvidenceLoads || truncation.rounds {
+	if outcome.Loads > maxSupplyChainImpactActiveEvidenceLoads || truncation.Rounds {
 		t.Fatalf("bounded pass used %d loads (cap %d), truncation = %+v", outcome.Loads, maxSupplyChainImpactActiveEvidenceLoads, truncation)
 	}
 	t.Logf("bounded pass converged in %d loads (cap %d)", outcome.Loads, maxSupplyChainImpactActiveEvidenceLoads)
