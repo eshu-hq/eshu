@@ -148,6 +148,7 @@ func TestWriteSupplyChainImpactScopedCompletePreservesScopePassState(t *testing.
 func TestSupplyChainImpactScopePassStateQueryPinsGenerationFence(t *testing.T) {
 	t.Parallel()
 
+	query := writer.SupplyChainImpactScopePassStateQuery
 	for _, want := range []string{
 		"WITH stale AS MATERIALIZED",
 		"FROM scope_generations AS newer",
@@ -160,8 +161,8 @@ func TestSupplyChainImpactScopePassStateQueryPinsGenerationFence(t *testing.T) {
 		"RETURNING 1",
 		"SELECT (SELECT fenced FROM stale) AS fenced, (SELECT count(*) FROM up) AS recorded",
 	} {
-		if !strings.Contains(writer.SupplyChainImpactScopePassStateQuery, want) {
-			t.Fatalf("scope pass-state upsert must pin the generation fence clause %q:\n%s", want, writer.SupplyChainImpactScopePassStateQuery)
+		if !strings.Contains(query, want) {
+			t.Fatalf("scope pass-state upsert must pin the generation fence clause %q:\n%s", want, query)
 		}
 	}
 }
