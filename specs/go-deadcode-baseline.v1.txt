@@ -1290,7 +1290,7 @@ internal/storage/postgres/cloudposture/posture_rollup.go:65:6: unreachable func:
 internal/storage/postgres/code/reachability/store.go:180:6: unreachable func: CodeReachabilitySchemaSQL
 internal/storage/postgres/code/taint/interprocedural_edge.go:103:6: unreachable func: CodeInterprocProjectedEdgeSchemaSQL
 internal/storage/postgres/code/taint/projected_node.go:92:6: unreachable func: CodeTaintEvidenceProjectedNodeSchemaSQL
-internal/storage/postgres/code_call_intent_writer.go:22:6: unreachable func: NewCodeCallIntentWriter
+internal/storage/postgres/code_call_intent_writer.go:18:6: unreachable func: NewCodeCallIntentWriter
 internal/storage/postgres/code_drifted_findings.go:116:42: unreachable func: PostgresCodeDriftedFindingStore.queryDriftedEnvelopes
 internal/storage/postgres/code_drifted_findings.go:156:6: unreachable func: decodeDriftedFindingPayload
 internal/storage/postgres/code_drifted_findings.go:164:6: unreachable func: driftedPayloadMember
@@ -1506,7 +1506,7 @@ internal/storage/postgres/reducer_input_invalid_facts.go:85:6: unreachable func:
 internal/storage/postgres/reducer_queue_ack.go:103:6: unreachable func: ackContainerImageIdentityReducerWorkBatchQuery
 internal/storage/postgres/reducer_queue_batch.go:292:6: unreachable func: ackCICDRunCorrelationReducerWorkBatchQuery
 internal/storage/postgres/relationship_reference_keys.go:55:6: unreachable func: relationshipReferenceCandidateKeyRows
-internal/storage/postgres/relationship_schema.go:114:6: unreachable func: RelationshipSchemaSQL
+internal/storage/postgres/relationship_schema.go:111:6: unreachable func: RelationshipSchemaSQL
 internal/storage/postgres/repository_freshness.go:108:35: unreachable func: RepositoryFreshnessStore.readRepositoryFreshness
 internal/storage/postgres/repository_freshness.go:187:35: unreachable func: RepositoryFreshnessStore.clock
 internal/storage/postgres/repository_freshness.go:200:35: unreachable func: RepositoryFreshnessStore.readSelection
@@ -1613,10 +1613,6 @@ internal/storage/postgres/security/alerts/unread/cursor.go:50:6: unreachable fun
 internal/storage/postgres/security/alerts/unread/cursor.go:60:24: unreachable func: CursorReader.FanoutCursor
 internal/storage/postgres/service_catalog_id_resolver.go:60:6: unreachable func: NewServiceCatalogIDResolver
 internal/storage/postgres/service_catalog_id_resolver.go:71:35: unreachable func: ServiceCatalogIDResolver.ResolveCatalogServiceID
-internal/storage/postgres/shared_intent_acceptance_writer.go:36:6: unreachable func: NewSharedIntentAcceptanceWriter
-internal/storage/postgres/shared_intents.go:97:6: unreachable func: SharedIntentSchemaSQL
-internal/storage/postgres/shared_projection_acceptance.go:183:6: unreachable func: SharedProjectionAcceptanceSchemaSQL
-internal/storage/postgres/shared_projection_unroutable_intents.go:95:6: unreachable func: SharedProjectionUnroutableIntentSchemaSQL
 internal/storage/postgres/status/summary/observe.go:122:23: unreachable func: warnLimiter.reset
 internal/storage/postgres/status/summary/reader.go:40:6: unreachable func: NewModelReader
 internal/storage/postgres/status/summary/store.go:103:6: unreachable func: Read

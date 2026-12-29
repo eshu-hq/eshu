@@ -129,7 +129,7 @@
 # calls only h.EdgeWriter.WriteEdges (:90); unlike code_call_materialization's
 # handler, it has no IntentWriter field and never calls UpsertIntents. The
 # only INSERT INTO shared_projection_intents in the repo is reachable solely
-# through UpsertIntents (shared_intents_upsert.go), so this count was always 0
+# through UpsertIntents (intents/upsert.go), so this count was always 0
 # whether the stack was genuinely fresh or not -- the same vacuous-check class
 # #6149 found and fixed for ifa_deployable_unit_require_fresh_intents
 # (scripts/lib/ifa_fault_injection_deployable_unit_cells.sh), for the same

@@ -339,7 +339,7 @@ runs from `fact_work_items` and `ESHU_REDUCER_CLAIM_DOMAINS` can hold; the
 second block is the shared-projection names, reached two ways. **Side-runner**
 rows are emitted by a claim handler into `shared_projection_intents` through
 `SharedIntentStore.UpsertIntents`
-(`go/internal/storage/postgres/shared_intents_upsert.go`) and drained by a
+(`go/internal/storage/postgres/intents/upsert.go`) and drained by a
 long-lived runner: `worker.Runner`
 (`go/internal/reducer/intents/shared/worker/runner.go`,
 `sharedProjectionDomains`) for `handles_route` and `runs_in`, and

@@ -143,7 +143,7 @@ func (p SharedIntentPlan) Row(i int) SharedIntentRow {
 }
 
 // sharedIntentColumns is the COPY column list, in shared_projection_intents
-// order (go/internal/storage/postgres/shared_intents.go).
+// order (go/internal/storage/postgres/intents/store.go).
 var sharedIntentColumns = []string{
 	"intent_id", "projection_domain", "partition_key", "scope_id", "acceptance_unit_id",
 	"repository_id", "source_run_id", "generation_id", "partition_hash", "payload",

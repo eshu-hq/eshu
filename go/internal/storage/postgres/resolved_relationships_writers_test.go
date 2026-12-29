@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
@@ -30,7 +31,7 @@ import (
 // removals exist across the entire module:
 //
 //  1. Same-generation replace prune (#12724): deleteStaleResolvedSQL in
-//     shared_intents_upsert.go removes rows the resolution no longer emits,
+//     intents/upsert.go removes rows the resolution no longer emits,
 //     keyed by the conflict identity within one generation. A prune strictly
 //     shrinks the id set, so the fingerprint moves. Its ABA risk is a later
 //     re-add of the same identity (same resolved_id, new content). The replace
@@ -192,7 +193,7 @@ func resolvedSourceMatchesFile(name, file string) bool {
 // sanctionedResolvedPruneFile and sanctionedResolvedPruneSQL name the one
 // sanctioned resolved_relationships removal (#12724, see the guard header).
 const (
-	sanctionedResolvedPruneFile = "go/internal/storage/postgres/shared_intents_upsert.go"
+	sanctionedResolvedPruneFile = "go/internal/storage/postgres/intents/upsert.go"
 	sanctionedResolvedPruneSQL  = "DELETE FROM resolved_relationships AS resolved` + staleResolvedIdentityPredicateSQL + `"
 )
 
@@ -386,6 +387,7 @@ func TestResolvedRelationshipsSanctionedPruneStaysNarrow(t *testing.T) {
 func TestResolvedRelationshipsSanctionedPruneIsGenerationScoped(t *testing.T) {
 	t.Parallel()
 
+	query := intents.DeleteStaleResolvedSQL
 	for _, want := range []string{
 		"WHERE resolved.generation_id = $1",
 		"AND NOT EXISTS (",
@@ -393,8 +395,8 @@ func TestResolvedRelationshipsSanctionedPruneIsGenerationScoped(t *testing.T) {
 		"COALESCE(resolved.target_entity_id, resolved.target_repo_id)",
 		"kept.relationship_type = resolved.relationship_type",
 	} {
-		if !strings.Contains(deleteStaleResolvedSQL, want) {
-			t.Errorf("deleteStaleResolvedSQL lost %q", want)
+		if !strings.Contains(query, want) {
+			t.Errorf("DeleteStaleResolvedSQL lost %q", want)
 		}
 	}
 }

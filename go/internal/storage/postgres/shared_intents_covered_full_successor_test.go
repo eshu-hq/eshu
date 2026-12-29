@@ -13,7 +13,10 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
+
+const coveredByEmittedFullSuccessorSQL = intents.CoveredByEmittedFullSuccessorSQL
 
 // The shared intent store opts into the emitted-full-successor drain (#7165).
 var _ worker.EmittedFullSuccessorReader = (*SharedIntentStore)(nil)

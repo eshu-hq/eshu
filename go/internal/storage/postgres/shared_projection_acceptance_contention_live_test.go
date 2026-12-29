@@ -4,6 +4,7 @@
 package postgres
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -13,9 +14,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // acceptanceDeadlockTrials and acceptanceDeadlockKeys size the #6679
@@ -290,5 +295,64 @@ func TestSharedIntentAcceptanceWriterStaleWriteCounterLive(t *testing.T) {
 		if got := fixture.accepted(t, "run-6679"); got != fixture.genNew {
 			t.Fatalf("%s: accepted generation = %q, want %q", step.name, got, fixture.genNew)
 		}
+	}
+}
+
+const staleWritesMetric = "eshu_dp_shared_acceptance_stale_writes_total"
+
+func newStaleWriteInstruments(t *testing.T) (*telemetry.Instruments, *sdkmetric.ManualReader) {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	instruments, err := telemetry.NewInstruments(provider.Meter("postgres-acceptance-stale"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	return instruments, reader
+}
+
+func staleWritesByDomain(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	byDomain := map[string]int64{}
+	for _, scopeMetrics := range rm.ScopeMetrics {
+		for _, m := range scopeMetrics.Metrics {
+			if m.Name != staleWritesMetric {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				t.Fatalf("metric %s data = %T, want metricdata.Sum[int64]", staleWritesMetric, m.Data)
+			}
+			for _, dp := range sum.DataPoints {
+				if dp.Attributes.Len() != 1 {
+					t.Fatalf("%s attributes = %v, want only domain", staleWritesMetric, dp.Attributes.ToSlice())
+				}
+				domain, _ := dp.Attributes.Value(attribute.Key(telemetry.MetricDimensionDomain))
+				byDomain[domain.AsString()] += dp.Value
+			}
+		}
+	}
+	return byDomain
+}
+
+func staleWriteIntent(generationID string, at time.Time) sharedintent.Row {
+	return sharedintent.Row{
+		IntentID:         "intent-6679-" + generationID + "-" + at.Format(time.RFC3339Nano),
+		ProjectionDomain: reducercontract.DomainCodeCalls,
+		PartitionKey:     "caller->callee",
+		ScopeID:          "scope-6679",
+		AcceptanceUnitID: "repository:6679",
+		RepositoryID:     "repository:6679",
+		SourceRunID:      "run-6679",
+		GenerationID:     generationID,
+		Payload: map[string]any{
+			"caller_entity_id": "entity:caller",
+			"callee_entity_id": "entity:callee",
+		},
+		CreatedAt: at,
 	}
 }

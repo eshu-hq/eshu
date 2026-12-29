@@ -246,14 +246,14 @@ intent IDs are deterministic across builds per
 `code_import_repo_edge_test.go`). The shared-intent upsert is
 `ON CONFLICT (intent_id) DO UPDATE` last-writer-wins with an advance-only
 `completed_at` that never reopens a completed row
-(`shared_intents_upsert.go` `upsertSharedIntentBatchSuffix`, pinned by
+(`intents/upsert.go` `upsertSharedIntentBatchSuffix`, pinned by
 `TestSharedIntentUpsertCreatedAtLastWriterWinsLive`); the acceptance upsert
 is `ON CONFLICT (scope_id, acceptance_unit_id, source_run_id) DO UPDATE`
 with an advance-only generation guard that skips stale writes
-(`shared_projection_acceptance.go`
+(`intents/acceptance.go`
 `upsertSharedProjectionAcceptanceBatchSuffix`); repo-dependency rows take
 `SortedUniqueRepoKeys` locks in a single transaction
-(`shared_intent_acceptance_writer.go` `UpsertIntents`); queue mutations after
+(`intents/acceptance_writer.go` `UpsertIntents`); queue mutations after
 release are rejected by the lease fence. A repeat execution therefore
 refreshes the same rows in place and never duplicates or reopens them, so an
 abandoned attempt that later commits is idempotent and the bound ships. A

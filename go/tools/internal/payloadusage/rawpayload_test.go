@@ -283,3 +283,23 @@ func TestDefaultRawPayloadExemptionsFollowTheCommitSHAReadToItsNewFile(t *testin
 		t.Fatalf("no commit_sha index-accessor exemption for %s", current)
 	}
 }
+
+func TestDefaultRawPayloadExemptionsPointAtIntentsSubpackage(t *testing.T) {
+	t.Parallel()
+
+	var foundStore, foundHistory bool
+	for _, exemption := range defaultRawPayloadExemptions() {
+		if strings.HasPrefix(exemption.Path, "go/internal/storage/postgres/shared_intents") {
+			t.Errorf("exemption %+v still names vacated root file", exemption)
+		}
+		if exemption.Path == "go/internal/storage/postgres/intents/store.go" && exemption.Key == "acceptance_unit_id" {
+			foundStore = true
+		}
+		if exemption.Path == "go/internal/storage/postgres/intents/history.go" && exemption.Key == "intent_type" {
+			foundHistory = true
+		}
+	}
+	if !foundStore || !foundHistory {
+		t.Fatalf("missing intents subpackage exemptions: store=%v history=%v", foundStore, foundHistory)
+	}
+}

@@ -203,10 +203,10 @@ the concrete adapters stay here.
 
 - `SharedIntentStore` / `NewSharedIntentStore` — reads
   `shared_projection_intents` and writes shared projection intents in bounded
-  multi-row batches (`shared_intents_upsert.go:62`). It also exposes history
+  multi-row batches (`intents/upsert.go`). It also exposes history
   lookups for prior acceptance-unit completion and current source-run chunk
   completion. It also owns partition lease claim and release
-  (`shared_intents_lease.go`). `ClaimPartitionLease` and
+  (`intents/lease.go`). `ClaimPartitionLease` and
   `ReleasePartitionLease` need a database that implements
   `db.LockedWriteBatcher`; over any other handle, or over a pgx connection in
   `simple_protocol` exec mode, they fail with

@@ -213,6 +213,7 @@ workflows:
   - go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go
   - go/internal/storage/postgres/inserted_scopes.go
   - go/internal/storage/postgres/instrumented_locked_write_batch.go
+  - go/internal/storage/postgres/intents/lease.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
   - go/internal/storage/postgres/kubernetes/*.go
@@ -337,7 +338,6 @@ workflows:
   - go/internal/storage/postgres/secrets_iam_trust_chain_scale_live_test.go
   - go/internal/storage/postgres/secrets_iam_trust_chain_scale_plan_test.go
   - go/internal/storage/postgres/secrets_iam_trust_chain_scale_seed_test.go
-  - go/internal/storage/postgres/shared_intents_lease.go
   - go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_batch_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_blocked_claim_expiry_proof_test.go

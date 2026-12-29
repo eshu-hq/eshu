@@ -149,7 +149,7 @@ ifa_deployable_unit_live_drive() {
 # UpsertIntents. DomainDeployableUnitEdges is also absent from
 # sharedProjectionDomains (go/internal/reducer/intents/shared/worker/runner.go);
 # the only `INSERT INTO shared_projection_intents` in the repository is
-# go/internal/storage/postgres/shared_intents_upsert.go, reachable only
+# go/internal/storage/postgres/intents/upsert.go, reachable only
 # through UpsertIntents. This family therefore NEVER writes a row to
 # shared_projection_intents -- a count for projection_domain =
 # 'deployable_unit_edges' is always 0, before the maintenance pass, after it,
