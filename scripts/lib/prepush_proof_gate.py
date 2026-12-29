@@ -364,15 +364,16 @@ def _go_vacated_import_candidates(old_text, new_text):
         return None
     if sorted((a if a is not None else p.rsplit("/", 1)[-1]) for a, p in removed) != sorted((a if a is not None else p.rsplit("/", 1)[-1]) for a, p in added):
         return None
-    vacated_req, touched_req = set(), set()
+    vacated_req, touched_req, removed_bases = set(), set(), set()
     for _, path in removed:
         if (rel := _go_import_to_rel_dir(path, GO_REPO_IMPORT_PREFIX)) is None:
             return None
         vacated_req.add(rel)
+        removed_bases.add(path.rsplit("/", 1)[-1])
     for _, path in added:
         if (rel := _go_import_to_rel_dir(path, GO_REPO_IMPORT_PREFIX)) is not None:
             touched_req.add(rel)
-        elif _go_import_to_rel_dir(path, GO_SDK_IMPORT_PREFIX) is None:
+        elif _go_import_to_rel_dir(path, GO_SDK_IMPORT_PREFIX) is None or path.rsplit("/", 1)[-1] not in removed_bases:
             return None
     return vacated_req, touched_req
 

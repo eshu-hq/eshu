@@ -368,7 +368,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration: 85
   github.com/eshu-hq/eshu/go/internal/reducer/s3grant: 80
   github.com/eshu-hq/eshu/go/internal/reducer/s3logsto: 75
-  github.com/eshu-hq/eshu/go/internal/reducer/sbomattest: 79
+  github.com/eshu-hq/eshu/go/internal/reducer/sbomattest: 80
   github.com/eshu-hq/eshu/go/internal/reducer/schemadecode: 99
   github.com/eshu-hq/eshu/go/internal/reducer/searchvector: 73
   github.com/eshu-hq/eshu/go/internal/reducer/secgroup: 83

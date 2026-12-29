@@ -439,8 +439,7 @@ test_equiv_go_vacated_import_rewrite() {
   expect_fail "${dir}" "${out}" "go vacated to untouched otherpkg" "[FAIL] focused-tests" "go/internal/caller/use.go"
 
   dir="${tmp_root}/go-vacated-external-fail" out="${tmp_root}/go-vacated-external-fail.out"
-  init_fixture_repo "${dir}"
-  mkdir -p "${dir}/go/internal/oldpkg" "${dir}/go/internal/caller"
+  init_fixture_repo "${dir}" && mkdir -p "${dir}/go/internal/oldpkg" "${dir}/go/internal/caller"
   printf 'package oldpkg\nfunc Val() int { return 1 }\n' >"${dir}/go/internal/oldpkg/val.go"
   printf 'package caller\nimport "github.com/eshu-hq/eshu/go/internal/oldpkg"\nfunc F() int { return oldpkg.Val() }\n' >"${dir}/go/internal/caller/use.go"
   git_in "${dir}" add . && git_in "${dir}" commit -q -m "base" && git_in "${dir}" update-ref refs/remotes/origin/main HEAD
@@ -448,6 +447,16 @@ test_equiv_go_vacated_import_rewrite() {
   printf 'package caller\nimport oldpkg "example.com/evil/other"\nfunc F() int { return oldpkg.Val() }\n' >"${dir}/go/internal/caller/use.go"
   commit_all "${dir}" "vacate oldpkg and repoint to external"
   expect_fail "${dir}" "${out}" "go vacated to external pkg" "[FAIL] focused-tests" "go/internal/caller/use.go"
+
+  dir="${tmp_root}/go-vacated-sdk-mismatch-fail" out="${tmp_root}/go-vacated-sdk-mismatch-fail.out"
+  init_fixture_repo "${dir}" && mkdir -p "${dir}/go/internal/oldpkg" "${dir}/go/internal/caller"
+  printf 'package oldpkg\nfunc Val() int { return 1 }\n' >"${dir}/go/internal/oldpkg/val.go"
+  printf 'package caller\nimport "github.com/eshu-hq/eshu/go/internal/oldpkg"\nfunc F() int { return oldpkg.Val() }\n' >"${dir}/go/internal/caller/use.go"
+  git_in "${dir}" add . && git_in "${dir}" commit -q -m "base" && git_in "${dir}" update-ref refs/remotes/origin/main HEAD
+  git_in "${dir}" rm -q "go/internal/oldpkg/val.go"
+  printf 'package caller\nimport oldpkg "github.com/eshu-hq/eshu-sdk/runtimecontract/otherpkg"\nfunc F() int { return oldpkg.Val() }\n' >"${dir}/go/internal/caller/use.go"
+  commit_all "${dir}" "vacate oldpkg and repoint to mismatched sdk pkg"
+  expect_fail "${dir}" "${out}" "go vacated to mismatched sdk pkg" "[FAIL] focused-tests" "go/internal/caller/use.go"
 
   # 4. Vacated rewrite + body edit OR blank side-effect import MUST fail closed.
   dir="${tmp_root}/go-vacated-body-fail" out="${tmp_root}/go-vacated-body-fail.out"
