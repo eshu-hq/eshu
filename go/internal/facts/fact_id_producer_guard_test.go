@@ -39,7 +39,9 @@ import (
 // needs a reason, and a row that no longer matches a site is itself a failure.
 var factIDProducerAllowlist = map[string]string{
 	"internal/ifa/vuln_collector_odu.go::plantedEnvelope":                                                                                 "planted Ifa fixture: scope and generation are the package constants plantedScopeID and plantedGenerationID, a single fixed pair",
-	"internal/reducer/supplychain/reach/file_payload_typed.go::ProjectTypedFileEnvelope":                                                  "decode path: forwards the id of a fact already read from fact_records",
+	"internal/storage/postgres/facts/payload/json.go::ProjectTypedFileEnvelope":                                                           "decode path: forwards the id of a fact already read from fact_records",
+	"internal/storage/postgres/active_supply_chain_impact_file_scan.go::scanTypedSizedSupplyChainImpactFact":                              "read path: forwards the id scanned from fact_records",
+	"internal/storage/postgres/backfill/scan.go::ScanTypedFileEnvelopeWithPayloadSize":                                                    "read path: forwards the id scanned from fact_records",
 	"internal/reducer/supplychain/evaluate/host_sbom_match.go::supplyChainHostInstanceFromEnvelope":                                       "decode path: forwards the id of an aws_ssm_host_platform fact already read from fact_records into the in-memory join model; cited as evidence only, mints nothing",
 	"internal/reducer/supplychain/reach/file_reachability_fold.go::FileReachabilityFold.DigestEnvelope":                                   "in-memory digest envelope appended to an evidence set with a constant id; never written to fact_records",
 	"internal/reducer/supplychain/reach/file_reachability_fold.go::FileReachabilityFold.PythonReachabilityDigestEnvelope":                 "in-memory digest envelope appended to an evidence set with a constant id; never written to fact_records",
