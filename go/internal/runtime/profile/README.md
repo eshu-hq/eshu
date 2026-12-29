@@ -10,7 +10,7 @@ strict parsers shared by the reducer, CLI commands, and local supervisor.
 Owns the canonical enum constants (`ProfileLocalLightweight`,
 `ProfileLocalAuthoritative`, `ProfileLocalFullStack`, `ProfileProduction`,
 `GraphBackendNeo4j`) and parsers
-(`ParseQueryProfile`, `NormalizeQueryProfile`, `ParseGraphBackend`). Does not
+(`ParseQueryProfile`, `NormalizeQueryProfile`). Does not
 own query HTTP handlers or graph driver setup.
 
 ## Exported surface
@@ -18,7 +18,6 @@ own query HTTP handlers or graph driver setup.
 - `QueryProfile` — supported runtime evidence tier enum
 - `GraphBackend` — supported graph backend adapter enum
 - `ParseQueryProfile`, `NormalizeQueryProfile` — strict parser and normalizing helper for `ESHU_QUERY_PROFILE`
-- `ParseGraphBackend` — strict parser for `ESHU_GRAPH_BACKEND`
 
 See `doc.go` for the full godoc contract.
 
@@ -33,7 +32,6 @@ None.
 ## Gotchas / invariants
 
 - `ParseQueryProfile("")` returns `("", nil)` so callers can distinguish unset from invalid values.
-- `ParseGraphBackend("")` returns `GraphBackendNeo4j` to match the canonical deployment and process default; unsupported values (including `nornicdb` and `nornic`) fail closed.
 
 ## Related docs
 

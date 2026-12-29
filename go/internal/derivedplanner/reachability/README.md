@@ -4,7 +4,7 @@
 
 `reachability` registers `scope.CollectorScannerWorker` with
 `derivedplanner.Registry` and wires core's retained pure Go reachability
-planner (`internal/coordinator/reachability`) to core PostgreSQL repository
+planner (`internal/reachability`) to core PostgreSQL repository
 reads (`internal/storage/postgres/gomodules`) and the `workflow.v1` claim
 plane.
 
@@ -23,11 +23,11 @@ This package owns:
   (`go-modules-<mode>-<windowStartUTC>`) and reading one bounded rotation page
   (`PageSize == 256`) from `GoModuleRepositoryReader` with a blank `RunID` so
   core Postgres never queries `workflow_runs` (`eshu-workflow` ADR-0001).
-- Planning runs and work items through `internal/coordinator/reachability.Plan`
+- Planning runs and work items through `internal/reachability.Plan`
   and emitting operator telemetry (derived-scope counts, skip counts, and the
   `go_rotation_exceeds_half_retention_cutoff` warning).
 
-It does not own pure target derivation (`internal/coordinator/reachability`),
+It does not own pure target derivation (`internal/reachability`),
 SQL queries (`internal/storage/postgres/gomodules`), workflow claim/lease
 tables (`eshu-workflow`), or commit-skew stale-evidence fencing (owned by the
 core ingest/projection lifecycle in `cmd/ingester` and `cmd/projector`).
@@ -43,11 +43,11 @@ core ingest/projection lifecycle in `cmd/ingester` and `cmd/projector`).
 
 - `internal/collector/scannercomponent` for canonical Go reachability IDs,
   constants, and repository page types.
-- `internal/coordinator/component/activation` for component activation config
+- `internal/component/activation` for component activation config
   decoding.
-- `internal/coordinator/reachability` for `DerivationFromConfig`, `Plan`,
+- `internal/reachability` for `DerivationFromConfig`, `Plan`,
   `RequestTriggerKind`, and closed skip reasons.
-- `internal/coordinator/schedule` for phase offsets, plan keys, rotation
+- `internal/schedule` for phase offsets, plan keys, rotation
   buckets, and rotation-freshness checks.
 - `internal/derivedplanner` for `FamilyPlanner`, `PlanInput`, `PlannedRun`,
   and `AdmissionOutcome`.
@@ -91,6 +91,6 @@ core ingest/projection lifecycle in `cmd/ingester` and `cmd/projector`).
 ## Related docs
 
 - `go/internal/derivedplanner/README.md`
-- `go/internal/coordinator/reachability/README.md`
+- `go/internal/reachability/README.md`
 - `go/internal/storage/postgres/gomodules/README.md`
 - `go/cmd/derived-planner/README.md`

@@ -63,8 +63,8 @@ d998afcf64	not-checkable	One branch of a decision procedure for where to move a 
 d9a52eb813	not-checkable	Cancellation behaviour is proven by each preflight package's own tests, with no single structural form.
 9101b1506c	not-checkable	Whether an emission change updates cassettes and snapshots is a property of a change, not of the tree.
 30437913d4	not-checkable	Agreement between a pre-count and its emitter is behaviour over inputs, with no structural form.
-ae0aa43892	documented:go/internal/coordinator/cicd/README.md:7	runtime behavior stays in the coordinator root
-166d24e3a3	documented:go/internal/coordinator/cicd/README.md:33	Keep scheduling, clocks, gates, durable admission, retry, queue, lease
+ae0aa43892	documented:go/internal/cicd/README.md:7	runtime behavior stays in the coordinator root
+166d24e3a3	documented:go/internal/cicd/README.md:33	Keep scheduling, clocks, gates, durable admission, retry, queue, lease
 f84b043227	compiler	Go rejects a method declared outside the receiver type's package
 f6138023d4	not-checkable	UTC timestamps and deterministic IDs are run-time behaviour the planner tests assert.
 786e3ef881	nav

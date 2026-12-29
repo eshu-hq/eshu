@@ -191,3 +191,48 @@ func TestPlannerErrorsFailClosed(t *testing.T) {
 		t.Fatalf("err = %v, want wrapped %v", err, boom)
 	}
 }
+
+// The derivation budget is bounded on both sides: an unset or negative
+// limit falls back to the package default through the shared schedule
+// helper, an in-range limit passes through, and an oversized limit is
+// clamped to the package maximum so one instance cannot plan an
+// unbounded owned-package sweep.
+func TestDerivedTargetLimitBounds(t *testing.T) {
+	t.Parallel()
+
+	for raw, want := range map[int]int{
+		0:     defaultDerivedPackageTargets,
+		-5:    defaultDerivedPackageTargets,
+		42:    42,
+		5000:  maxDerivedPackageTargets,
+		99999: maxDerivedPackageTargets,
+	} {
+		if got := derivedTargetLimit(raw); got != want {
+			t.Fatalf("derivedTargetLimit(%d) = %d, want %d", raw, got, want)
+		}
+	}
+}
+
+// Ecosystem selection defaults to npm, normalizes aliases through
+// packageidentity, maps the Go module ecosystem to the owned-package
+// "go" key, and drops blanks instead of planning against an empty
+// ecosystem.
+func TestDerivationEcosystemsDefaultsAndAliases(t *testing.T) {
+	t.Parallel()
+
+	if got := derivationEcosystems(nil); len(got) != 1 {
+		t.Fatalf("derivationEcosystems(nil) = %v, want only the npm default", got)
+	} else if _, ok := got["npm"]; !ok {
+		t.Fatalf("derivationEcosystems(nil) = %v, want npm present", got)
+	}
+
+	got := derivationEcosystems([]string{"npm", "pypi", "golang", ""})
+	for _, want := range []string{"npm", "pypi", "go"} {
+		if _, ok := got[want]; !ok {
+			t.Fatalf("derivationEcosystems = %v, want %q present", got, want)
+		}
+	}
+	if len(got) != 3 {
+		t.Fatalf("derivationEcosystems = %v, want exactly npm, pypi, and go", got)
+	}
+}

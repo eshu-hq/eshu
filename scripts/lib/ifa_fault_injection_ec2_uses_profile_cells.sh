@@ -216,7 +216,7 @@ cell_baseline_ec2_uses_profile() {
 	ifa_ec2_uses_profile_drive "baseline_ec2_uses_profile" "${bin_dir}" "${ec2_uses_profile_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-ec2-uses-profile: eshu-ifa drive (ec2 family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_ec2_uses_profile" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_ec2_uses_profile" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_ec2_uses_profile" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_ec2_uses_profile
 	assert_no_dead_letters baseline_ec2_uses_profile
@@ -240,7 +240,7 @@ cell_killworker_ec2_uses_profile() {
 	ifa_ec2_uses_profile_drive "killworkerec2usesprofile" "${bin_dir}" "${ec2_uses_profile_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-ec2-uses-profile: eshu-ifa drive (ec2 family) failed"
 	local projector_pid reducer_pid_prereq_nodes reducer_pid_prereq_profiles reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkerec2usesprofile" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkerec2usesprofile" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# ec2_uses_profile_materialization's reducer intent is created by the
 	# PROJECTOR, not ingestion. Wait for the row to exist (any status) before
 	# going further: without it there is nothing to make ready and nothing
@@ -320,7 +320,7 @@ cell_failgraphwrite_ec2_uses_profile() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-ec2-uses-profile.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${ec2_uses_profile_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteec2usesprofile" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteec2usesprofile" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwriteec2usesprofile" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwriteec2usesprofile

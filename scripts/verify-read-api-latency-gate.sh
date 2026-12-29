@@ -2,17 +2,16 @@
 # verify-read-api-latency-gate.sh — issue #6797: backend-backed read-API
 # latency gate.
 #
-# Brings up the Compose Postgres+Neo4j pair, builds the in-tree eshu-core-api,
-# the frozen satellite eshu-api, and read-api-latency-gate, seeds a synthetic
+# Brings up the Compose Postgres+Neo4j pair, builds the frozen satellite
+# eshu-api and read-api-latency-gate, seeds a synthetic
 # corpus (ingestion scopes, generations, and fact_work_items across every
 # collector kind, infra-labeled graph nodes, plus supply-chain impact finding
 # facts rebuilt into the winners read model), then sweeps every no-arg GET
 # route's p95 latency against testdata/benchmarks/read-api-route-budgets.txt.
 #
-# Serving order is seed -> eshu-core-api (/readyz) -> standalone eshu-api
-# (-addr only, serving HTTP reads directly against Postgres+Neo4j rather than
-# proxying to core) -> MCP -> sweep. A second sweep leg restarts eshu-core-api
-# and standalone eshu-api with ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true and
+# Serving order is seed -> standalone eshu-api (-addr only, serving HTTP
+# reads directly against Postgres+Neo4j) -> MCP -> sweep. A second sweep leg
+# restarts standalone eshu-api with ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true and
 # re-sweeps the same corpus into separate -winners reports after proving the
 # winners leg serves the seeded supports truth through a read-API-independent
 # oracle (issue #11644).
@@ -35,10 +34,9 @@
 #
 # GATE_STACK_DIR=<dir> takes docker-compose.yaml (and so the db-migrate image build
 # context: migrations and graph schema) from that checkout instead of this one.
-# The in-tree core (eshu-core-api) is always built from THIS checkout, so to
-# measure a candidate fix to the core, run the script from a worktree at that
-# commit; a database migrated by a different checkout than the core reads from
-# would silently take the old read path.
+# A database migrated by a different checkout than the satellite reads from
+# would silently take the old read path, so keep GATE_STACK_DIR and the
+# satellite build on the same schema generation.
 #
 # GATE_API_BIN=<path> uses that pre-built satellite eshu-api binary instead of
 # building the pinned one from eshu-hq/eshu-api (see build_bin api) — for a
@@ -49,7 +47,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repo_root}"
 
 # Neo4j is the supported graph backend (#7331) and the only one this gate
-# allows (require_neo4j_backend_for_core fails closed on any other backend).
+# allows.
 # There is no nornicdb leg.
 : "${ESHU_GRAPH_BACKEND:=neo4j}"
 # Port defaults below are deliberately NOT 15532/7789/7576/18082: 15532 is
@@ -65,7 +63,6 @@ cd "${repo_root}"
 : "${GATE_POSTGRES_PASSWORD:=change-me}"
 : "${GATE_API_PORT:=18097}"
 : "${GATE_MCP_PORT:=18098}"
-: "${GATE_CORE_PORT:=18096}"
 : "${GATE_API_KEY:=read-api-latency-gate-local-key}"
 # The winners leg's supports_grant caller: the seed grants it in ESHU_SCOPED_TOKENS_FILE (#11801).
 : "${GATE_GRANTED_API_KEY:=read-api-latency-gate-granted-key}"
@@ -240,7 +237,6 @@ export ESHU_GRAPH_BACKEND
 # Fail fast on a non-Neo4j backend before starting Compose (issue #11170):
 # waiting until the /readyz poll to discover an unsupported backend would burn
 # the Compose stack and 240s per run.
-require_neo4j_backend_for_core
 # Exported (not just inline-prefixed on one `docker compose up` call): every
 # docker compose invocation below (the postgres/graph up, the separate
 # db-migrate up, logs, down) re-resolves docker-compose.yaml's
@@ -353,13 +349,12 @@ if [[ -n "${GATE_API_BIN:-}" ]]; then
 else
 	build_bin api
 fi
-build_bin core-api
 build_bin read-api-latency-gate
 build_bin mcp-server
 
 # Recorded in the latency report's identity block (-api-binary-sha256 and
 # -core-binary-sha256 below) so a report consumer can refuse to compare two
-# legs measured against different eshu-api or eshu-core-api builds. Only
+# legs measured against different eshu-api builds. Only
 # computed (and only then does its own log line print) when a report was
 # actually asked for:
 # GATE_LATENCY_REPORT is the only consumer, and CI's default invocation never
@@ -379,8 +374,6 @@ if [[ -n "${GATE_LATENCY_REPORT}" ]]; then
 	if command -v shasum >/dev/null 2>&1; then
 		gate_api_binary_sha256="$(shasum -a 256 "${bin_dir}/eshu-api" | awk '{print $1}')"
 		log "eshu-api binary sha256: ${gate_api_binary_sha256}"
-		gate_core_binary_sha256="$(shasum -a 256 "${bin_dir}/eshu-core-api" | awk '{print $1}')"
-		log "eshu-core-api binary sha256: ${gate_core_binary_sha256}"
 	fi
 	gate_eshu_commit="$(git -C "${repo_root}" rev-parse HEAD 2>/dev/null || true)"
 fi
@@ -430,11 +423,9 @@ log "seed (${GATE_TOTAL_SCOPES} scopes, ${GATE_NODES_PER_LABEL} nodes/infra-labe
 	-granted-api-key "${GATE_GRANTED_API_KEY}" -scoped-tokens-file "${ESHU_SCOPED_TOKENS_FILE}" \
 	|| die "seed failed (see the reason printed above)"
 
-# Two phases, like a real deploy: seed first, THEN start eshu-core-api,
-# standalone eshu-api (-addr only, serving HTTP reads directly against the
-# seeded backends), and eshu-mcp-server (pointing at eshu-api).
-log "start eshu-core-api (legacy leg: winners-read off)"
-start_core_api false
+# Two phases, like a real deploy: seed first, THEN start standalone
+# eshu-api (-addr only, serving HTTP reads directly against the seeded
+# backends) and eshu-mcp-server (pointing at eshu-api).
 start_satellite_api false
 start_mcp_server
 
@@ -456,14 +447,12 @@ require_grouped_inventory 503 workload_id
 require_grouped_inventory 503 environment
 
 # The winners flag is read once at startup, so the winners leg restarts
-# eshu-core-api and standalone eshu-api; the MCP server stays up on the
-# unmoved eshu-api address.
-log "restart core + satellite (winners leg: winners-read on)"
-stop_core_api
-start_core_api true
+# standalone eshu-api; the MCP server stays up on the unmoved eshu-api
+# address.
+log "restart satellite (winners leg: winners-read on)"
 stop_satellite_api
 start_satellite_api true
-kill -0 "${mcp_pid}" 2>/dev/null || die "MCP server (pid ${mcp_pid}) did not survive the core restart"
+kill -0 "${mcp_pid}" 2>/dev/null || die "MCP server (pid ${mcp_pid}) did not survive the satellite restart"
 
 log "prove the winners leg serves the seeded truth"
 snapshot_findings_page "${work_dir}/findings-winners.json"

@@ -5,15 +5,11 @@ It is diagnostic evidence, not a stable API contract.
 
 ## Loop
 
-Capture before and after reports:
-
-```bash
-eshu index /path/to/repo --discovery-report /tmp/eshu-discovery-before.json
-```
-
-```bash
-eshu index /path/to/repo --discovery-report /tmp/eshu-discovery-after.json
-```
+The `eshu index --discovery-report` flag retired with the core local
+runtime (Wave 2 pure-Go excision). Capture the same before/after signal
+from the ingester instead: point `eshu-ingester` at the repository,
+record its discovery summary from the logs and `/admin/status`, apply
+the config below, then re-run and compare.
 
 Inspect:
 

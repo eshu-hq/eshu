@@ -199,19 +199,6 @@
     },
     {
       "path": [
-        "api"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "api",
-        "start"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
         "component"
       ],
       "allows_args": false
@@ -360,137 +347,9 @@
     },
     {
       "path": [
-        "graph"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "graph",
-        "logs"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "graph",
-        "start"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "graph",
-        "status"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "graph",
-        "stop"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "index"
-      ],
-      "allows_args": true
-    },
-    {
-      "path": [
-        "local"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "local",
-        "dead-code"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "local",
-        "hooks"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "local",
-        "hooks",
-        "install"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "local",
-        "hooks",
-        "snippet"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "local",
-        "index"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "local",
-        "mcp"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "mcp"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "mcp",
-        "start"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "serve"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "serve",
-        "start"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
         "version"
       ],
       "allows_args": false
-    },
-    {
-      "path": [
-        "w"
-      ],
-      "allows_args": true
-    },
-    {
-      "path": [
-        "watch"
-      ],
-      "allows_args": true
     }
   ],
   "http_endpoints": [

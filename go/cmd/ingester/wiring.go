@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/app"
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/preparse"
@@ -68,17 +69,42 @@ func buildIngesterService(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (compositeRunner, error) {
-	collectorSvc, err := buildIngesterCollectorService(database, getenv, getwd, environ, tracer, instruments, logger)
-	if err != nil {
-		return compositeRunner{}, fmt.Errorf("build ingester collector: %w", err)
-	}
+	return buildIngesterServiceForRole(database, canonicalWriter, getenv, getwd, environ, tracer, instruments, logger, ingesterRoleAll)
+}
 
-	projectorSvc, err := buildIngesterProjectorService(database, canonicalWriter, getenv, tracer, instruments, logger)
-	if err != nil {
-		return compositeRunner{}, fmt.Errorf("build ingester projector: %w", err)
+// buildIngesterServiceForRole builds only the runners the role selects and
+// composes them under one compositeRunner. Role collect replaces the retired
+// eshu-collector-git binary and role project replaces eshu-projector.
+func buildIngesterServiceForRole(
+	database db.ExecQueryer,
+	canonicalWriter runtime.CanonicalWriter,
+	getenv func(string) string,
+	getwd func() (string, error),
+	environ func() []string,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+	role ingesterRole,
+) (compositeRunner, error) {
+	var runners []app.Runner
+	if role.includesCollector() {
+		collectorSvc, err := buildIngesterCollectorService(database, getenv, getwd, environ, tracer, instruments, logger)
+		if err != nil {
+			return compositeRunner{}, fmt.Errorf("build ingester collector: %w", err)
+		}
+		runners = append(runners, collectorSvc)
 	}
-
-	return newCompositeRunner(logger, collectorSvc, projectorSvc), nil
+	if role.includesProjector() {
+		projectorSvc, err := buildIngesterProjectorService(database, canonicalWriter, getenv, tracer, instruments, logger)
+		if err != nil {
+			return compositeRunner{}, fmt.Errorf("build ingester projector: %w", err)
+		}
+		runners = append(runners, projectorSvc)
+	}
+	if len(runners) == 0 {
+		return compositeRunner{}, fmt.Errorf("ingester role %q selects no runners", role)
+	}
+	return newCompositeRunner(logger, runners...), nil
 }
 
 func buildIngesterCollectorService(
@@ -275,6 +301,13 @@ func buildIngesterProjectorService(
 	goEvidenceStore := newIngesterGoEvidenceFencer(database, instruments)
 	projectorQueue.GoEvidenceFencer = goEvidenceStore
 	projectorQueue.GoStaleEvidenceFencer = newIngesterGoStaleEvidenceFencer(goEvidenceStore, instruments)
+	// Closes the Crossplane cross-scope SATISFIED_BY XRD-lag false-negative
+	// window (issue #5476): after Ack activates a generation, re-drive any
+	// OTHER scope's unresolved Claims matching a newly-active XRD. This live
+	// hook alone cannot recover from a transient error or crash mid-sweep;
+	// runCrossplaneRedriveCatchUpLoop (started from main.go with the SAME
+	// builder) is the required recovery path (#5476 P1-a).
+	projectorQueue.CrossplaneRedrive = buildIngesterCrossplaneRedriveSweeper(database, instruments)
 	// #7127 PR-3b: with ESHU_CHANGED_SINCE_LINK_ENABLED on, Ack journals the
 	// activation it commits into the changed-since ledger, gated so it never
 	// waits on the reducer's journal pass. Off (the default) Ack sends no

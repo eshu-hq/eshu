@@ -144,7 +144,7 @@ cell_baseline_kubernetes_namespace_environment() {
 	ifa_kubernetes_namespace_environment_drive "baseline_kubernetes_namespace_environment" "${bin_dir}" "${kubernetes_namespace_environment_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-kubernetes-namespace-environment: eshu-ifa drive (kubernetes family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_kubernetes_namespace_environment" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_kubernetes_namespace_environment" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_kubernetes_namespace_environment" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_kubernetes_namespace_environment
 	assert_no_dead_letters baseline_kubernetes_namespace_environment
@@ -172,7 +172,7 @@ cell_killworker_kubernetes_namespace_environment() {
 	ifa_kubernetes_namespace_environment_drive "killworkerkubernetesnamespaceenvironment" "${bin_dir}" "${kubernetes_namespace_environment_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-kubernetes-namespace-environment: eshu-ifa drive (kubernetes family) failed"
 	local projector_pid reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkerkubernetesnamespaceenvironment" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkerkubernetesnamespaceenvironment" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# kubernetes_namespace_materialization's reducer intent is created by the
 	# PROJECTOR, not ingestion. Wait for the row to exist (any status) before
 	# taking the lock: locking fact_records before that intent exists risks
@@ -229,7 +229,7 @@ cell_failgraphwrite_kubernetes_namespace_environment() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-kubernetes-namespace-environment.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${kubernetes_namespace_environment_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritekubernetesnamespaceenvironment" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritekubernetesnamespaceenvironment" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritekubernetesnamespaceenvironment" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritekubernetesnamespaceenvironment

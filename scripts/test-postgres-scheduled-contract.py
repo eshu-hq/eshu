@@ -42,11 +42,6 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "go/internal/storage/postgres/search/index/retention/*.go",
         )
 
-    def test_aws_freshness_sources_enrolled_in_pr_paths(self) -> None:
-        self.assert_enrolled_globs(
-            "go/internal/storage/postgres/freshness/aws/*.go",
-            "go/internal/storage/postgres/status_aws_freshness.go",
-        )
 
     def test_non_glob_pr_paths_exist_in_repository(self) -> None:
         missing = sorted(
@@ -54,19 +49,6 @@ class PostgresScheduledContractTests(unittest.TestCase):
             if "*" not in p and not (ROOT / p).exists()
         )
         self.assertEqual(missing, [])
-
-    def test_declarative_auth_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["declarative_auth"],
-            "github.com/eshu-hq/eshu/go/internal/auth/declarative",
-        )
-        self.assertEqual(CONTRACT.DSNS["declarative_auth"], "ESHU_POSTGRES_DSN")
-        self.assertEqual(
-            CONTRACT.DATABASES["declarative_auth"],
-            "eshu_declarative_auth_scheduled",
-        )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["declarative_auth"], (1, 5))
-        self.assert_enrolled_globs("go/internal/auth/declarative/*.go")
 
     def test_supply_chain_index_group_and_contract_entries(self) -> None:
         self.assertEqual(
@@ -138,24 +120,6 @@ class PostgresScheduledContractTests(unittest.TestCase):
                        "go/internal/storage/postgres/fact_records_stop_write_backfill_live_helpers_test.go"):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), target)
-
-    def test_aws_freshness_deferred_trigger_proofs_run_in_the_readiness_group(self) -> None:
-        # The contention proof's audit replay and stale-holder helpers and the
-        # scale proof's plan matcher live outside the _live_test files; a change
-        # to any of them alone must still wake the readiness group (#12470).
-        for helper in (
-            "go/internal/storage/postgres/deferred_trigger_contention_audit_helpers_test.go",
-            "go/internal/storage/postgres/deferred_trigger_scale_plan_test.go",
-            "go/internal/storage/postgres/deferred_trigger_stale_holder_test.go",
-        ):
-            self.assertIn(helper, CONTRACT.PR_PATHS)
-            self.assertTrue((ROOT / helper).is_file(), f"missing file: {helper}")
-        inventory = readiness_rows()
-        for name in (
-            "deferred_trigger_contention_live_test.go",
-            "deferred_trigger_scale_live_test.go",
-        ):
-            self.assertIn(f"go/internal/storage/postgres/{name}", inventory)
 
     def test_inventory_tfstate_origins_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
@@ -284,10 +248,10 @@ class PostgresScheduledContractTests(unittest.TestCase):
             (ROOT / "scripts/lib/postgres_scheduled_inventory.d/coordinator.json").exists()
         )
         for pattern in (
-            "go/internal/coordinator/aws/freshness/*.go",
-            "go/internal/coordinator/component/activation/*.go",
-            "go/internal/coordinator/planner/component/extension/*.go",
-            "go/internal/coordinator/schedule/*.go",
+            "go/internal/freshness/aws/*.go",
+            "go/internal/component/activation/*.go",
+            "go/internal/component/extension/*.go",
+            "go/internal/schedule/*.go",
             "go/internal/storage/postgres/inserted_scopes.go",
             "go/internal/storage/postgres/workflow_control.go",
             "go/internal/storage/postgres/workflow_control_open_targets.go",

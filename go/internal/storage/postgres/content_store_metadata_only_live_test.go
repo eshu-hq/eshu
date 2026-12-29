@@ -20,7 +20,7 @@ import (
 func TestContentStoreSingleRowMetadataOnlyPreservesIndexedAtLive(t *testing.T) {
 	ctx, database := openContentUpsertGuardDatabase(t)
 	const repoID = "repo-8950-store"
-	store := NewContentStore(SQLDB{DB: database})
+	store := ContentStore{database: SQLDB{DB: database}}
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	clock := t0
 	store.Now = func() time.Time { return clock }

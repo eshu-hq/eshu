@@ -168,7 +168,7 @@ cell_baseline_deployable_unit() {
 
 	log "baseline-deployable-unit: pre-maintenance drain (deployable_unit_correlation is gated shut here by design)"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_deployable_unitpre" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_deployable_unitpre" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-baseline_deployable_unitpre" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_deployable_unitpre
 	kill "${projector_pid}" "${reducer_pid}" >/dev/null 2>&1 || true
@@ -190,7 +190,7 @@ cell_baseline_deployable_unit() {
 	ifa_deployable_unit_live_run_maintenance_pass "baseline_deployable_unit" "${bin_dir}" "${log_dir}" \
 		|| die "baseline-deployable-unit: bootstrap-index maintenance pass failed"
 
-	ifa_det_start_bg "${log_dir}" "projector-baseline_deployable_unit" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_deployable_unit" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_deployable_unit" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_deployable_unit
 	assert_no_dead_letters baseline_deployable_unit
@@ -290,7 +290,7 @@ cell_killworker_deployable_unit() {
 
 	log "kill-worker-after-claim-deployable-unit: pre-maintenance drain (deployable_unit_correlation is gated shut here by design)"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-killworkerdeployableunitpre" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkerdeployableunitpre" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-killworkerdeployableunitpre" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate killworkerdeployableunitpre
 	kill "${projector_pid}" "${reducer_pid}" >/dev/null 2>&1 || true
@@ -385,7 +385,7 @@ cell_failgraphwrite_deployable_unit() {
 
 	log "fail-graph-write-once-then-succeed-deployable-unit: pre-maintenance drain (deployable_unit_correlation is gated shut here by design)"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritedeployableunitpre" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritedeployableunitpre" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-failgraphwritedeployableunitpre" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritedeployableunitpre
 	kill "${projector_pid}" "${reducer_pid}" >/dev/null 2>&1 || true
@@ -398,7 +398,7 @@ cell_failgraphwrite_deployable_unit() {
 	local fault_once_script marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-deployable-unit.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${deployable_unit_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritedeployableunit" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritedeployableunit" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritedeployableunit" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritedeployableunit

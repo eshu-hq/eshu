@@ -577,7 +577,6 @@ jobs:
             ${{ runner.temp }}/proof-bundle/manifest.json
             ${{ runner.temp }}/proof-bundle/artifact_sources.json
             ${{ runner.temp }}/proof-bundle/completion.jsonl
-            ${{ runner.temp }}/proof-bundle/declarative_auth.jsonl
             ${{ runner.temp }}/proof-bundle/reachability.jsonl
             ${{ runner.temp }}/proof-bundle/secret_lines.jsonl
             ${{ runner.temp }}/proof-bundle/crossplane.jsonl

@@ -231,7 +231,7 @@ else
 	log "build host binaries"
 	ifa_det_build_bin "${bin_dir}" bootstrap-data-plane || die "build bootstrap-data-plane failed"
 	ifa_det_build_bin "${bin_dir}" ifa || die "build ifa failed"
-	ifa_det_build_bin "${bin_dir}" projector || die "build projector failed"
+	ifa_det_build_bin "${bin_dir}" ingester || die "build ingester failed"
 	ifa_det_build_bin "${bin_dir}" reducer || die "build reducer failed"
 	ifa_det_build_bin "${bin_dir}" golden-corpus-gate || die "build golden-corpus-gate failed"
 	# Sixth binary (#5993): deployable_unit cells run one bootstrap-index maintenance pass (untagged).

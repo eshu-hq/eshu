@@ -18,10 +18,10 @@
 RELEASE_TAG="${GITHUB_REF_NAME}"
 # Upload order matters: SHA256SUMS goes last.
 RELEASE_BUILD_ASSETS=(
-  eshu-linux-x86_64
-  eshu-linux-arm64
-  eshu-macos-arm64
-  eshu-macos-x86_64
+  eshu-admin-linux-x86_64
+  eshu-admin-linux-arm64
+  eshu-admin-macos-arm64
+  eshu-admin-macos-x86_64
   SHA256SUMS
 )
 RELEASE_SBOM_ASSET=eshu-image-sbom.spdx.json

@@ -339,7 +339,7 @@ cell_duplicatedelivery() {
 	fresh_stack duplicatedelivery
 	drive_all_cassettes duplicatedelivery
 	local projector_pid reducer_pid reset_count
-	ifa_det_start_bg "${log_dir}" "projector-duplicatedelivery" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-duplicatedelivery" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-duplicatedelivery" reducer_pid "${bin_dir}/eshu-reducer"
 
 	# First drain: establish the fully-materialized, fault-free state that the
@@ -400,7 +400,7 @@ cell_deltaretract() {
 	fresh_stack deltaretract
 	drive_all_cassettes deltaretract
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-deltaretract" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-deltaretract" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-deltaretract" reducer_pid "${bin_dir}/eshu-reducer"
 
 	# Generation 1 must be fully materialized before the delta is driven,

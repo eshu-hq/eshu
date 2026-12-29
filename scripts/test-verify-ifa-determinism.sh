@@ -316,7 +316,7 @@ require_code "demo-org cassette" "testdata/cassettes/gcpcloud/supply-chain-demo.
 # Each sibling drive is anchored by its own distinctive -projects/-seed args.
 require_code "drive verb invocation" '"${bin_dir}/eshu-ifa" drive -cassette "${cassette}" -workers "${n}"'
 require_code "ifa binary build" "ifa_det_build_bin \"\${bin_dir}\" ifa"
-require_code "projector drain" "eshu-projector"
+require_code "projector drain" 'eshu-ingester" --role=project'
 require_code "reducer drain" "eshu-reducer"
 require_code "gate binary" "eshu-golden-corpus-gate"
 require_code "drains phase" "-phase=drains"

@@ -68,14 +68,3 @@ type SignInPolicyUpdate struct {
 	PolicyRevisionHash     string
 	Now                    time.Time
 }
-
-// defaultSignInPolicy returns the zero-configuration policy for a tenant with
-// no persisted row.
-func defaultSignInPolicy(tenantID string) SignInPolicy {
-	return SignInPolicy{
-		TenantID:               tenantID,
-		RequireSSO:             false,
-		AllowLocalUserCreation: true,
-		RequireMFAForAllUsers:  false,
-	}
-}

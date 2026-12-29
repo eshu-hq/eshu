@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 # The supply-chain impact family cell (#10880 PR-C2). The impact domain writes no
 # graph, so this cell compares a Postgres digest (supports plus winners) instead of
-# a graph dump. It is ONE fault-free cell: the real eshu-projector and eshu-reducer
+# a graph dump. It is ONE fault-free cell: the real eshu-ingester --role=project and eshu-reducer
 # at the gate's four workers drain the three committed cassettes of the family with
 # the finding-fact reject trigger armed, and the cell passes when
 #   - the digest equals the pin shared with the in-process family
@@ -53,7 +53,7 @@ cell_impact_family() {
 			|| { tail -40 "${log_dir}/ifa-drive-impactfamily-${n}.log" >&2; die "impact-family: eshu-ifa drive (${cassette_path}) failed"; }
 	done
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-impactfamily" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-impactfamily" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-impactfamily" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate_no_rationale impactfamily
 	assert_no_dead_letters impactfamily

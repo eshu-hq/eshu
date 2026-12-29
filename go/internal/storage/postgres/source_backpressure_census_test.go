@@ -16,15 +16,15 @@ import (
 	"testing"
 )
 
-// sourceSystemFamilyCensusAllowlist names the only coordinator sites that set
-// a workflow work item's source_system from something other than a fixed
-// collector-kind constant, and why each is still one source per family.
-// Keys are slash paths under go/internal/coordinator plus the exact value
+// sourceSystemFamilyCensusAllowlist names the only former-coordinator sites
+// that set a workflow work item's source_system from something other than a
+// fixed collector-kind constant, and why each is still one source per
+// family. Keys are slash paths under go/internal plus the exact value
 // expression.
 var sourceSystemFamilyCensusAllowlist = map[string]string{
-	"planner/component/extension/planner.go|sourceSystem": "component extension: source_system is the activation host claim of one " +
+	"component/extension/planner.go|sourceSystem": "component extension: source_system is the activation host claim of one " +
 		"instance's config, so one (collector_kind, collector_instance_id) family serves one source",
-	"vulnerability/activation_derivation.go|sourceSystem": "activation-derived vulnerability work: the planner refuses a foreign " +
+	"derivedplanner/vulnerabilityintel/activation_derivation.go|sourceSystem": "activation-derived vulnerability work: the planner refuses a foreign " +
 		"source system (TestActivationDerivedWorkRefusesForeignSourceSystem), pinning it to the instance's one host source",
 }
 
@@ -34,7 +34,7 @@ var sourceSystemFamilyCensusAllowlist = map[string]string{
 // claiming family is slowed (familyPendingSources). That is correct and
 // never over-throttles, but it under-paces a family that serves several
 // sources: a healthy source in the family keeps the whole family claiming.
-// The census (every site under internal/coordinator that sets a work item's
+// The census (every site under the relocated former-coordinator trees that sets a work item's
 // source_system) shows each family is single-source by construction: either a
 // fixed collector-kind constant or a per-instance config value pinned above.
 // This test fails loudly the moment a new planner sets source_system from
@@ -43,74 +43,89 @@ var sourceSystemFamilyCensusAllowlist = map[string]string{
 func TestWorkflowFamilySourceCensusIsSingleSource(t *testing.T) {
 	t.Parallel()
 
-	root := filepath.Join("..", "..", "coordinator")
+	internalRoot := filepath.Join("..", "..")
+	// The trees that lived under go/internal/coordinator before the Wave 2
+	// pure-Go core excision retired that namespace.
+	censusRoots := []string{
+		"cicd", "component/activation", "component/extension",
+		"derivedplanner/alertplanner", "derivedplanner/contract",
+		"derivedplanner/vulnerabilityintel", "freshness", "reachability",
+		"schedule",
+	}
 	fset := token.NewFileSet()
 	var violations []string
 	seenAllowed := map[string]bool{}
 	constantSites := 0
 
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+	var err error
+	for _, censusRoot := range censusRoots {
+		root := filepath.Join(internalRoot, censusRoot)
+		err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			file, parseErr := parser.ParseFile(fset, path, nil, 0)
+			if parseErr != nil {
+				return parseErr
+			}
+			rel, _ := filepath.Rel(internalRoot, path)
+			rel = filepath.ToSlash(rel)
+			check := func(value ast.Expr, pos token.Pos) {
+				text := exprText(fset, value)
+				if isCollectorKindConstant(value) {
+					constantSites++
+					return
+				}
+				key := rel + "|" + text
+				if _, ok := sourceSystemFamilyCensusAllowlist[key]; ok {
+					seenAllowed[key] = true
+					return
+				}
+				violations = append(violations, fset.Position(pos).String()+": source_system = "+text)
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				switch n := node.(type) {
+				case *ast.CompositeLit:
+					if !isWorkItemType(n.Type) {
+						return true
+					}
+					for _, elt := range n.Elts {
+						if kv, ok := elt.(*ast.KeyValueExpr); ok && isIdent(kv.Key, "SourceSystem") {
+							check(kv.Value, kv.Pos())
+						}
+					}
+				case *ast.AssignStmt:
+					for i, lhs := range n.Lhs {
+						if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "SourceSystem" && i < len(n.Rhs) {
+							check(n.Rhs[i], n.Pos())
+						}
+					}
+				}
+				return true
+			})
 			return nil
-		}
-		file, parseErr := parser.ParseFile(fset, path, nil, 0)
-		if parseErr != nil {
-			return parseErr
-		}
-		rel, _ := filepath.Rel(root, path)
-		rel = filepath.ToSlash(rel)
-		check := func(value ast.Expr, pos token.Pos) {
-			text := exprText(fset, value)
-			if isCollectorKindConstant(value) {
-				constantSites++
-				return
-			}
-			key := rel + "|" + text
-			if _, ok := sourceSystemFamilyCensusAllowlist[key]; ok {
-				seenAllowed[key] = true
-				return
-			}
-			violations = append(violations, fset.Position(pos).String()+": source_system = "+text)
-		}
-		ast.Inspect(file, func(node ast.Node) bool {
-			switch n := node.(type) {
-			case *ast.CompositeLit:
-				if !isWorkItemType(n.Type) {
-					return true
-				}
-				for _, elt := range n.Elts {
-					if kv, ok := elt.(*ast.KeyValueExpr); ok && isIdent(kv.Key, "SourceSystem") {
-						check(kv.Value, kv.Pos())
-					}
-				}
-			case *ast.AssignStmt:
-				for i, lhs := range n.Lhs {
-					if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "SourceSystem" && i < len(n.Rhs) {
-						check(n.Rhs[i], n.Pos())
-					}
-				}
-			}
-			return true
 		})
-		return nil
-	})
+		if err != nil {
+			break
+		}
+	}
 	if err != nil {
-		t.Fatalf("walk coordinator sources: %v", err)
+		t.Fatalf("walk former-coordinator sources: %v", err)
 	}
 	if constantSites < 4 {
 		t.Fatalf("census found only %d collector-kind constant sites; the walk or parser is broken", constantSites)
 	}
 	for key := range sourceSystemFamilyCensusAllowlist {
 		if !seenAllowed[key] {
-			t.Errorf("allowlist entry %q no longer matches a coordinator site: remove it", key)
+			t.Errorf("allowlist entry %q no longer matches a former-coordinator site: remove it", key)
 		}
 	}
 	sort.Strings(violations)
 	if len(violations) > 0 {
-		t.Fatalf("a coordinator site sets source_system from something other than a collector-kind constant.\n"+
+		t.Fatalf("a former-coordinator site sets source_system from something other than a collector-kind constant.\n"+
 			"CheckSourceBackpressure paces a family only when EVERY pending source is slowed, so a multi-source\n"+
 			"family would be under-paced (#10882). Decide per-item skip vs. keep the all-slowed rule, then record\n"+
 			"the site in sourceSystemFamilyCensusAllowlist with the reason it stays single-source:\n  %s",

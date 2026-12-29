@@ -125,7 +125,7 @@ func TestContentStoreUpsertFileBatchTriesMetadataUpdateFirst(t *testing.T) {
 			{rows: [][]any{{"repo-1", "main.go"}}},
 		},
 	}
-	store := NewContentStore(db)
+	store := ContentStore{database: db}
 
 	files := []content.Record{
 		{Path: "main.go", Body: "package main\n", Metadata: map[string]string{"commit_sha": "c2", "language": "go"}},
@@ -156,7 +156,7 @@ func TestContentStoreUpsertFileBatchFallsThroughWhenMetadataUpdateMisses(t *test
 	t.Parallel()
 
 	db := &fakeExecQueryer{}
-	store := NewContentStore(db)
+	store := ContentStore{database: db}
 
 	files := []content.Record{
 		{Path: "main.go", Body: "package main\n", Metadata: map[string]string{"commit_sha": "c2", "language": "go"}},

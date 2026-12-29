@@ -294,7 +294,7 @@ func TestSQLDBExecLockedWriteBatchConnErrorWrapsCause(t *testing.T) {
 func TestSQLDBExecLockedWriteBatchRejectsNonStdlibDriver(t *testing.T) {
 	t.Parallel()
 
-	connector := &samlPoolConnector{}
+	connector := &queryRecordingConnector{}
 	pool := sql.OpenDB(connector)
 	t.Cleanup(func() { _ = pool.Close() })
 
@@ -305,4 +305,42 @@ func TestSQLDBExecLockedWriteBatchRejectsNonStdlibDriver(t *testing.T) {
 	if len(connector.queries) != 0 {
 		t.Fatalf("non-stdlib driver ran queries %q, want none", connector.queries)
 	}
+}
+
+// queryRecordingConnector is a minimal non-stdlib driver.Connector that
+// records every query it is asked to run, so tests can prove a rejected
+// code path executed none.
+type queryRecordingConnector struct{ queries []string }
+
+func (c *queryRecordingConnector) Connect(context.Context) (driver.Conn, error) {
+	return &queryRecordingConn{owner: c}, nil
+}
+
+func (c *queryRecordingConnector) Driver() driver.Driver {
+	return queryRecordingDriver{owner: c}
+}
+
+type queryRecordingDriver struct{ owner *queryRecordingConnector }
+
+func (d queryRecordingDriver) Open(string) (driver.Conn, error) {
+	return &queryRecordingConn{owner: d.owner}, nil
+}
+
+type queryRecordingConn struct{ owner *queryRecordingConnector }
+
+func (c *queryRecordingConn) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("queryRecordingConn: Prepare unused")
+}
+
+func (c *queryRecordingConn) Close() error { return nil }
+
+func (c *queryRecordingConn) Begin() (driver.Tx, error) {
+	return nil, errors.New("queryRecordingConn: Begin unused")
+}
+
+func (c *queryRecordingConn) Ping(context.Context) error { return nil }
+
+func (c *queryRecordingConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
+	c.owner.queries = append(c.owner.queries, query)
+	return nil, errors.New("queryRecordingConn: unexpected query")
 }

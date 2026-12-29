@@ -21,7 +21,6 @@ var pureGoCoreTargets = []string{
 	"./internal/devcmd/...",
 	"./internal/collector/gitsatellite",
 	"./internal/collector/githost/...",
-	"./internal/storage/localgraph/...",
 }
 
 var forbiddenCorePackagePrefixes = []string{
@@ -31,48 +30,42 @@ var forbiddenCorePackagePrefixes = []string{
 	"github.com/eshu-hq/eshu/go/internal/workflowimage",
 }
 
+// unconditionallyForbiddenGoModSubstrings are matched case-insensitively
+// against every non-comment line of go/go.mod. The Wave 2 pure-Go core
+// excision deleted the embedded local graph, embedded Postgres, and the
+// Bubble Tea local supervisor, so no tree-sitter, Brf.it, go-sqlite3,
+// embedded-postgres, or charmbracelet module may reappear in the core
+// module for any reason. The OIDC/SAML runtime libraries are equally
+// unconditional now that the E2E mock IdP commands (mock-oidc-idp,
+// mock-github, mock-saml-idp) moved to eshu-hq/eshu-e2e (#13515):
+// no in-tree target may pull go-oidc, crewjam/saml, or goxmldsig back
+// into the core module.
 var unconditionallyForbiddenGoModSubstrings = []string{
 	"go-sitter-forest",
 	"eshu-parser",
+	"tree-sitter",
+	"treesitter",
+	"brf.it",
+	"go-sqlite3",
+	"embedded-postgres",
+	"charmbracelet",
+	"go-oidc",
+	"crewjam/saml",
+	"goxmldsig",
 }
 
-// allowedLocalgraphTreeSitterModules is the exact closed allowlist permitted
-// for the build-tagged (`//go:build cgo`) optional tree-sitter AST bridge in
-// go/internal/storage/localgraph/. It contains the 12 core tree-sitter modules
-// plus the exact Swift grammar subpackage
-// (`github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift`, which
-// backs Swift parity extraction in localgraph without allowlisting any other
-// grammar under Brf.it). All parser-only grammar modules (dart, perl, sql,
-// groovy, elixir, haskell, go, scala) and any new tree-sitter or treesitter
-// dependency outside this set are forbidden.
-var allowedLocalgraphTreeSitterModules = map[string]struct{}{
-	"github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift": {},
-	"github.com/tree-sitter/go-tree-sitter":                             {},
-	"github.com/tree-sitter-grammars/tree-sitter-kotlin":                {},
-	"github.com/tree-sitter/tree-sitter-c":                              {},
-	"github.com/tree-sitter/tree-sitter-c-sharp":                        {},
-	"github.com/tree-sitter/tree-sitter-cpp":                            {},
-	"github.com/tree-sitter/tree-sitter-java":                           {},
-	"github.com/tree-sitter/tree-sitter-javascript":                     {},
-	"github.com/tree-sitter/tree-sitter-php":                            {},
-	"github.com/tree-sitter/tree-sitter-python":                         {},
-	"github.com/tree-sitter/tree-sitter-ruby":                           {},
-	"github.com/tree-sitter/tree-sitter-rust":                           {},
-	"github.com/tree-sitter/tree-sitter-typescript":                     {},
-}
-
-// TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps pins the #13355 Wave 3A
+// TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps pins the pure-Go core
 // boundary: all commands under ./cmd/... and ./internal/devcmd/... plus
-// internal/collector/gitsatellite, internal/collector/githost/..., and
-// internal/storage/localgraph/... must resolve under CGO_ENABLED=0 with zero
-// internal/parser, tree-sitter, internal/collector/repo,
-// internal/collector/git, internal/workflowimage, or runtime/cgo dependencies.
+// internal/collector/gitsatellite and internal/collector/githost/... must
+// resolve under CGO_ENABLED=0 with zero internal/parser, tree-sitter,
+// internal/collector/repo, internal/collector/git, internal/workflowimage,
+// or runtime/cgo dependencies.
 //
 // Under CGO_ENABLED=0, `go list -deps` itself fails closed if any transitive
-// dependency requires a CGO-only tree-sitter grammar package (build constraints
-// exclude all Go files), and the post-list scan additionally rejects pure-Go
-// internal/parser, internal/collector/{repo,git}, internal/workflowimage,
-// tree-sitter, and runtime/cgo packages.
+// dependency requires a CGO-only tree-sitter grammar package (build
+// constraints exclude all Go files), and the post-list scan additionally
+// rejects pure-Go internal/parser, internal/collector/{repo,git},
+// internal/workflowimage, tree-sitter, and runtime/cgo packages.
 func TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps(t *testing.T) {
 	t.Parallel()
 
@@ -113,11 +106,12 @@ func findForbiddenCoreDeps(depsOutput string) []string {
 	return violations
 }
 
-// TestGoModHasOnlyAllowlistedLocalgraphTreeSitterAndNoParserRefs pins the
-// #13355 Wave 3A-2b cutover (as amended for #13408): go/go.mod must contain
-// zero eshu-parser or go-sitter-forest module references and zero tree-sitter
-// module references outside allowedLocalgraphTreeSitterModules.
-func TestGoModHasOnlyAllowlistedLocalgraphTreeSitterAndNoParserRefs(t *testing.T) {
+// TestGoModHasNoForbiddenCGOModules pins the Wave 2 pure-Go core excision:
+// go/go.mod must contain zero tree-sitter, Brf.it, go-sqlite3,
+// embedded-postgres, charmbracelet, eshu-parser, go-sitter-forest,
+// go-oidc, crewjam/saml, or goxmldsig module references, with no
+// allowlist.
+func TestGoModHasNoForbiddenCGOModules(t *testing.T) {
 	t.Parallel()
 
 	goModPath := filepath.Join(contentPolicyGoModuleDir(t), "go.mod")
@@ -126,20 +120,19 @@ func TestGoModHasOnlyAllowlistedLocalgraphTreeSitterAndNoParserRefs(t *testing.T
 		t.Fatalf("read %s: %v", goModPath, err)
 	}
 	if violations := findForbiddenGoModRefs(string(raw)); len(violations) > 0 {
-		t.Fatalf("go/go.mod contains forbidden parser/tree-sitter module references:\n%s", strings.Join(violations, "\n"))
+		t.Fatalf("go/go.mod contains forbidden CGO/parser module references:\n%s", strings.Join(violations, "\n"))
 	}
 }
 
-// TestOnlyLocalgraphImportsTreeSitter scans every Go source file in go/ (across
-// all build tags, including //go:build cgo) and fails if any file outside
-// go/internal/storage/localgraph/ imports a tree-sitter, go-sitter-forest, or
-// eshu-parser package. Even inside go/internal/storage/localgraph/, imports are
-// restricted to allowedLocalgraphTreeSitterModules.
-func TestOnlyLocalgraphImportsTreeSitter(t *testing.T) {
+// TestNoSourceFileImportsTreeSitter scans every Go source file in go/ (across
+// all build tags, including //go:build cgo) and fails if any file imports a
+// tree-sitter, Brf.it, go-sitter-forest, or eshu-parser package. The
+// build-tagged localgraph bridge that used to be the one exception was
+// deleted in the Wave 2 pure-Go core excision.
+func TestNoSourceFileImportsTreeSitter(t *testing.T) {
 	t.Parallel()
 
 	goModuleDir := contentPolicyGoModuleDir(t)
-	localgraphDir := filepath.Join(goModuleDir, "internal", "storage", "localgraph")
 	fset := token.NewFileSet()
 
 	var violations []string
@@ -162,7 +155,6 @@ func TestOnlyLocalgraphImportsTreeSitter(t *testing.T) {
 		if parseErr != nil {
 			return parseErr
 		}
-		inLocalgraph := filepath.Dir(path) == localgraphDir
 		relPath, relErr := filepath.Rel(goModuleDir, path)
 		if relErr != nil {
 			relPath = path
@@ -172,7 +164,7 @@ func TestOnlyLocalgraphImportsTreeSitter(t *testing.T) {
 			if unquoteErr != nil {
 				continue
 			}
-			if violation := checkSourceFileTreeSitterImport(relPath, inLocalgraph, impPath); violation != "" {
+			if violation := checkSourceFileTreeSitterImport(relPath, impPath); violation != "" {
 				violations = append(violations, violation)
 			}
 		}
@@ -186,19 +178,13 @@ func TestOnlyLocalgraphImportsTreeSitter(t *testing.T) {
 	}
 }
 
-func checkSourceFileTreeSitterImport(relPath string, inLocalgraph bool, impPath string) string {
+func checkSourceFileTreeSitterImport(relPath string, impPath string) string {
 	lower := strings.ToLower(impPath)
-	if strings.Contains(lower, "eshu-parser") || strings.Contains(lower, "go-sitter-forest") {
+	if strings.Contains(lower, "eshu-parser") || strings.Contains(lower, "go-sitter-forest") || strings.Contains(lower, "brf.it") {
 		return relPath + ": forbidden import " + impPath
 	}
-	if !hasTreeSitterSubstring(lower) {
-		return ""
-	}
-	if !inLocalgraph {
-		return relPath + ": tree-sitter import outside internal/storage/localgraph: " + impPath
-	}
-	if !isAllowlistedTreeSitterImport(impPath) {
-		return relPath + ": non-allowlisted tree-sitter import in localgraph: " + impPath
+	if hasTreeSitterSubstring(lower) {
+		return relPath + ": forbidden tree-sitter import " + impPath
 	}
 	return ""
 }
@@ -214,18 +200,6 @@ func findForbiddenGoModRefs(goModContent string) []string {
 		lower := strings.ToLower(trimmed)
 		for _, needle := range unconditionallyForbiddenGoModSubstrings {
 			if strings.Contains(lower, needle) {
-				violations = append(violations, trimmed)
-				break
-			}
-		}
-		if !hasTreeSitterSubstring(lower) {
-			continue
-		}
-		for _, field := range strings.Fields(trimmed) {
-			if !hasTreeSitterSubstring(field) {
-				continue
-			}
-			if _, ok := allowedLocalgraphTreeSitterModules[field]; !ok {
 				violations = append(violations, trimmed)
 				break
 			}
@@ -248,14 +222,25 @@ func TestTreeSitterBoundaryCatchesHyphenlessImports(t *testing.T) {
 	if !hasTreeSitterSubstring("github.com/tree-sitter/go-tree-sitter") {
 		t.Fatal("hasTreeSitterSubstring missed hyphenated tree-sitter import path")
 	}
-	if !isAllowlistedTreeSitterImport("github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift") {
-		t.Fatal("expected localgraph Swift grammar import to be allowlisted")
-	}
-	if isAllowlistedTreeSitterImport("github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/perl") {
-		t.Fatal("non-Swift Brf.it treesitter grammar must not be allowlisted")
-	}
 	if violations := findForbiddenGoModRefs("\tgithub.com/example/foo-treesitter v0.1.0\n"); len(violations) != 1 {
 		t.Fatalf("findForbiddenGoModRefs(hyphenless) = %v, want 1 violation", violations)
+	}
+	for _, modLine := range []string{
+		"\tgithub.com/indigo-net/Brf.it v0.21.0\n",
+		"\tgithub.com/ncruces/go-sqlite3 v0.39.0\n",
+		"\tgithub.com/fergusstrange/embedded-postgres/v2 v2.0.1\n",
+		"\tgithub.com/charmbracelet/bubbletea v1.3.11\n",
+		"\tgithub.com/tree-sitter/go-tree-sitter v0.25.0\n",
+		"\tgithub.com/coreos/go-oidc/v3 v3.22.0\n",
+		"\tgithub.com/crewjam/saml v0.6.5\n",
+		"\tgithub.com/russellhaering/goxmldsig v1.6.1\n",
+	} {
+		if violations := findForbiddenGoModRefs(modLine); len(violations) != 1 {
+			t.Errorf("findForbiddenGoModRefs(%q) = %v, want 1 violation", modLine, violations)
+		}
+	}
+	if violations := findForbiddenGoModRefs("\tgithub.com/eshu-hq/eshu-sdk/workflowv1 v0.1.0\n"); len(violations) != 0 {
+		t.Fatalf("findForbiddenGoModRefs(clean SDK module) = %v, want no violations", violations)
 	}
 
 	// Guard the CGO_ENABLED=0 core dep scan predicate directly.
@@ -272,61 +257,61 @@ func TestTreeSitterBoundaryCatchesHyphenlessImports(t *testing.T) {
 	importCases := []struct {
 		name          string
 		relPath       string
-		inLocalgraph  bool
 		impPath       string
 		wantViolation bool
 	}{
 		{
-			name:          "hyphenless swift outside localgraph rejected",
+			name:          "hyphenless swift rejected",
 			relPath:       "internal/reducer/bad.go",
-			inLocalgraph:  false,
 			impPath:       "github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift",
 			wantViolation: true,
 		},
 		{
-			name:          "non-allowlisted hyphenless outside localgraph rejected",
+			name:          "hyphenated tree-sitter rejected",
 			relPath:       "internal/reducer/bad.go",
-			inLocalgraph:  false,
-			impPath:       "github.com/example/foo-treesitter",
-			wantViolation: true,
-		},
-		{
-			name:          "allowlisted swift inside localgraph accepted",
-			relPath:       "internal/storage/localgraph/extract_treesitter_cgo.go",
-			inLocalgraph:  true,
-			impPath:       "github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/swift",
-			wantViolation: false,
-		},
-		{
-			name:          "non-swift Brf.it grammar inside localgraph rejected",
-			relPath:       "internal/storage/localgraph/extract_treesitter_cgo.go",
-			inLocalgraph:  true,
-			impPath:       "github.com/indigo-net/Brf.it/pkg/parser/treesitter/grammars/perl",
+			impPath:       "github.com/tree-sitter/go-tree-sitter",
 			wantViolation: true,
 		},
 		{
 			name:          "clean internal package accepted",
 			relPath:       "internal/reducer/ok.go",
-			inLocalgraph:  false,
 			impPath:       "github.com/eshu-hq/eshu/go/internal/facts",
 			wantViolation: false,
 		},
 	}
 	for _, tc := range importCases {
-		got := checkSourceFileTreeSitterImport(tc.relPath, tc.inLocalgraph, tc.impPath)
+		got := checkSourceFileTreeSitterImport(tc.relPath, tc.impPath)
 		if (got != "") != tc.wantViolation {
-			t.Errorf("%s: checkSourceFileTreeSitterImport(%q, %v, %q) = %q, wantViolation=%v", tc.name, tc.relPath, tc.inLocalgraph, tc.impPath, got, tc.wantViolation)
+			t.Errorf("%s: checkSourceFileTreeSitterImport(%q, %q) = %q, wantViolation=%v", tc.name, tc.relPath, tc.impPath, got, tc.wantViolation)
 		}
 	}
 }
 
-func isAllowlistedTreeSitterImport(importPath string) bool {
-	for modPath := range allowedLocalgraphTreeSitterModules {
-		if importPath == modPath || strings.HasPrefix(importPath, modPath+"/") {
-			return true
+// TestCheckAuthLibraryImportRejectsEverywhere pins the post-#13515
+// rule directly: the mock IdP commands moved to eshu-hq/eshu-e2e, so
+// even a path under their old directories no longer exempts an
+// OIDC/SAML runtime import.
+func TestCheckAuthLibraryImportRejectsEverywhere(t *testing.T) {
+	t.Parallel()
+
+	for _, relPath := range []string{
+		filepath.Join("cmd", "mock-oidc-idp", "server.go"),
+		filepath.Join("cmd", "mock-saml-idp", "server.go"),
+		filepath.Join("internal", "reducer", "bad.go"),
+	} {
+		for _, impPath := range []string{
+			"github.com/coreos/go-oidc/v3",
+			"github.com/crewjam/saml",
+			"github.com/russellhaering/goxmldsig",
+		} {
+			if got := checkAuthLibraryImport(relPath, impPath); got == "" {
+				t.Errorf("checkAuthLibraryImport(%q, %q) = \"\", want violation", relPath, impPath)
+			}
 		}
 	}
-	return false
+	if got := checkAuthLibraryImport(filepath.Join("internal", "reducer", "ok.go"), "github.com/eshu-hq/eshu/go/internal/facts"); got != "" {
+		t.Errorf("checkAuthLibraryImport(clean) = %q, want \"\"", got)
+	}
 }
 
 func contentPolicyGoModuleDir(t *testing.T) string {
@@ -336,4 +321,80 @@ func contentPolicyGoModuleDir(t *testing.T) string {
 		t.Fatal("runtime.Caller failed")
 	}
 	return filepath.Clean(filepath.Join(filepath.Dir(thisFile), "..", "..", ".."))
+}
+
+// authLibraryImportSubstrings are the OIDC/SAML runtime libraries the
+// Wave 2 seam-1 excision removed from every production binary
+// (core-api, bootstrapauth, declarative auth, and the Postgres auth
+// stores). They briefly survived only for the two E2E-only mock IdP
+// commands, which moved to eshu-hq/eshu-e2e (#13515), so no in-tree
+// target may import them for any reason now.
+var authLibraryImportSubstrings = []string{
+	"github.com/coreos/go-oidc",
+	"github.com/crewjam/saml",
+	"github.com/russellhaering/goxmldsig",
+}
+
+// TestAuthLibrariesBannedFromCore pins the seam-1 excision after the
+// mock IdPs moved to eshu-hq/eshu-e2e (#13515): no Go source file may
+// import the OIDC or SAML runtime libraries, with no allowlist. The
+// auth/session lifecycle lives in the eshu-api satellite; core keeps
+// only the auth table DDL.
+func TestAuthLibrariesBannedFromCore(t *testing.T) {
+	t.Parallel()
+
+	goModuleDir := contentPolicyGoModuleDir(t)
+	fset := token.NewFileSet()
+
+	var violations []string
+	walkErr := filepath.WalkDir(goModuleDir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			name := entry.Name()
+			if name == ".git" || name == "vendor" || name == "testdata" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(entry.Name(), ".go") {
+			return nil
+		}
+		parsed, parseErr := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if parseErr != nil {
+			return parseErr
+		}
+		relPath, relErr := filepath.Rel(goModuleDir, path)
+		if relErr != nil {
+			relPath = path
+		}
+		for _, spec := range parsed.Imports {
+			impPath, unquoteErr := strconv.Unquote(spec.Path.Value)
+			if unquoteErr != nil {
+				continue
+			}
+			if violation := checkAuthLibraryImport(relPath, impPath); violation != "" {
+				violations = append(violations, violation)
+			}
+		}
+		return nil
+	})
+	if walkErr != nil {
+		t.Fatalf("walk %s: %v", goModuleDir, walkErr)
+	}
+	if len(violations) > 0 {
+		t.Fatalf("auth library confinement violated:\n%s", strings.Join(violations, "\n"))
+	}
+}
+
+// checkAuthLibraryImport reports an OIDC/SAML runtime import, or ""
+// when the import is allowed.
+func checkAuthLibraryImport(relPath string, impPath string) string {
+	for _, needle := range authLibraryImportSubstrings {
+		if strings.Contains(impPath, needle) {
+			return relPath + ": forbidden auth runtime import " + impPath + " (mock IdPs moved to eshu-hq/eshu-e2e)"
+		}
+	}
+	return ""
 }

@@ -130,7 +130,7 @@ cell_baseline_symbol_runtime() {
 	# strict drain below can never converge.
 	ifa_repo_dependency_live_run_maintenance_pass "symbol-runtime-${cell}" "${bin_dir}" "${log_dir}" \
 		|| die "${cell}: bootstrap-index maintenance pass failed"
-	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-${cell}" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate "${cell}"
 	assert_no_dead_letters "${cell}"
@@ -175,7 +175,7 @@ _ifa_symbol_runtime_cell_killworker() {
 	# workload write they depend on converges (#6184).
 	ifa_repo_dependency_live_run_maintenance_pass "symbol-runtime-${cell}" "${bin_dir}" "${log_dir}" \
 		|| die "${cell}: bootstrap-index maintenance pass failed"
-	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_fault_start_runner_lease_hold "${cell}" "${family}" holder_before \
 		|| die "${cell}: could not acquire the production runner lease key"
 	ifa_fault_require_no_projection_intent_waiter \
@@ -272,7 +272,7 @@ _ifa_symbol_runtime_cell_failgraphwrite() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-${family}.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${anchor}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-${cell}" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate "${cell}"

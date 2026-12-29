@@ -25,11 +25,15 @@ issue `#8876` and the deployment repository hold the current identifiers):
   that routes to the satellite Service (authority switch A, deployment PR
   `495`, plus the switch-there-and-back rehearsal recorded on `#8876`).
 - The satellite verifies provider signatures, normalizes, and submits to the
-  core intake host (`go/cmd/webhook-intake`) through the intake host's
-  ClusterIP Service. Both run as ClusterIP Deployments with no ingress.
-- The core intake host serves `POST /api/v1/webhook/intake/{repository,
-  incident,aws,gcp,actions}` with Bearer auth. It owns `EnsureSchema` for the
-  five trigger tables and serves no provider routes.
+  ingester-hosted intake (`go/cmd/ingester`, `ESHU_WEBHOOK_INTAKE_LISTEN`)
+  through its ClusterIP Service with no ingress. (The dedicated
+  go/cmd/webhook-intake host this runbook originally described retired
+  into the ingester in the Wave 2 pure-Go excision.)
+- The intake serves `POST /api/v1/webhook/intake/{repository,
+  incident,aws,gcp,actions}` with Bearer auth. The ingester owns
+  `EnsureSchema` for `webhook_triggers` (the four retired freshness
+  trigger tables were dropped by migration 559) and serves no provider
+  routes.
 
 The in-tree listener (go/cmd/webhook-listener/) was removed in `#8876`
 after the cutover. The pre-cutover recovery — stateless stop and restore of

@@ -227,7 +227,7 @@ cell_baseline_cloud_resource_container_image() {
 	ifa_cloud_resource_container_image_drive "baseline_crcimage" "${bin_dir}" "${cloud_resource_container_image_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-cloud-resource-container-image: eshu-ifa drive (cloud_resource_container_image family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_crcimage" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_crcimage" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_crcimage" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_crcimage
 	assert_no_dead_letters baseline_crcimage
@@ -257,7 +257,7 @@ cell_killworker_cloud_resource_container_image() {
 	ifa_cloud_resource_container_image_drive "killworkercrcimage" "${bin_dir}" "${cloud_resource_container_image_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-cloud-resource-container-image: eshu-ifa drive (cloud_resource_container_image family) failed"
 	local projector_pid reducer_pid_prereq reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkercrcimage" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkercrcimage" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# aws_cloud_image_materialization's reducer intent is created by the
 	# PROJECTOR, not ingestion. Wait for the row to exist (any status) before
 	# going further: without it there is nothing to make ready and nothing
@@ -339,7 +339,7 @@ cell_failgraphwrite_cloud_resource_container_image() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-cloud-resource-container-image.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${cloud_resource_container_image_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritecrcimage" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritecrcimage" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritecrcimage" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritecrcimage

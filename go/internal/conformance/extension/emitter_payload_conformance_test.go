@@ -6,23 +6,21 @@ package extension_test
 import (
 	"encoding/json"
 	"testing"
-	"time"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	conformance "github.com/eshu-hq/eshu-sdk/collector/conformance"
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	iamv1 "github.com/eshu-hq/eshu-sdk/factschema/iam/v1"
-	"github.com/eshu-hq/eshu/go/internal/collector/access/posture"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 )
 
 // emitterConformanceCase names one fact kind and builds a real encoded
-// envelope from the public SDK factschema encoder (for satellite-owned AWS
-// kinds) or the in-tree emitter (for aws_iam_principal), so the payload under
-// test is produced by the live encoder/emitter rather than a hand-built map.
+// envelope from the public SDK factschema encoder (the live encoder the
+// satellite emitters use), so the payload under test is produced by the
+// encoder rather than a hand-built map.
 type emitterConformanceCase struct {
 	name  string
 	build func() (facts.Envelope, error)
@@ -68,7 +66,8 @@ func emitterConformanceCases() []emitterConformanceCase {
 		{
 			name: factsidentity.AWSIAMPrincipalFactKind,
 			build: func() (facts.Envelope, error) {
-				return posture.NewPrincipalEnvelope(principalObservation())
+				payload, err := factschema.EncodeAWSIAMPrincipal(principalPayload())
+				return facts.Envelope{FactKind: factsidentity.AWSIAMPrincipalFactKind, Payload: payload}, err
 			},
 		},
 	}
@@ -306,23 +305,31 @@ func s3BucketPosturePayload() awsv1.S3BucketPosture {
 	}
 }
 
-func secretsIAMContext() posture.EnvelopeContext {
-	return posture.EnvelopeContext{
-		AccountID:           "123456789012",
-		Region:              "aws-global",
-		ScopeID:             "aws:123456789012:aws-global",
-		GenerationID:        "aws:123456789012:aws-global:iam:1",
-		CollectorInstanceID: "aws-prod",
-		FencingToken:        42,
-		ObservedAt:          time.Date(2026, 6, 2, 12, 0, 0, 0, time.UTC),
-	}
-}
-
-func principalObservation() posture.PrincipalObservation {
-	return posture.PrincipalObservation{
-		Context:       secretsIAMContext(),
-		PrincipalARN:  "arn:aws:iam::123456789012:role/eshu-runtime",
-		PrincipalType: posture.PrincipalTypeAWSRole,
-		Name:          "eshu-runtime",
+// principalPayload mirrors what the retired in-tree posture emitter
+// (now satellite-owned) produced for one AWS IAM role principal:
+func principalPayload() iamv1.Principal {
+	principalARN := "arn:aws:iam::123456789012:role/eshu-runtime"
+	provider := "aws_iam"
+	collectorInstanceID := "aws-prod"
+	redactionPolicyVersion := "secrets_iam_posture_v1"
+	name := "eshu-runtime"
+	empty := ""
+	urlPresent := false
+	zero := 0
+	return iamv1.Principal{
+		AccountID:              "123456789012",
+		Region:                 "aws-global",
+		PrincipalARN:           principalARN,
+		PrincipalID:            &principalARN,
+		PrincipalType:          "aws_iam_role",
+		Provider:               &provider,
+		CollectorInstanceID:    &collectorInstanceID,
+		RedactionPolicyVersion: &redactionPolicyVersion,
+		Name:                   &name,
+		Path:                   &empty,
+		URLFingerprint:         &empty,
+		URLPresent:             &urlPresent,
+		ClientIDCount:          &zero,
+		ThumbprintCount:        &zero,
 	}
 }

@@ -8,7 +8,7 @@ on:
     branches: [ main ]
     paths:
       - '.github/workflows/delta-union-scheduled.yml'
-      - 'go/cmd/projector/**'
+      - 'go/cmd/ingester/**'
       - 'go/internal/**'
       - 'go/pkg/**'
       - 'go/go.mod'
@@ -119,7 +119,7 @@ jobs:
         run: |
           set -euo pipefail
           started=${SECONDS}
-          go test ./cmd/projector -run '^(TestDeltaUnionProjectsFullTreeFromEmptyLive|TestDeltaUnionBaseMissingRefusesWithoutPartialLive)$' -json -race -count=1 -p 4 -timeout 12m | tee "${RUNNER_TEMP}/delta-union.jsonl"
+          go test ./cmd/ingester -run '^(TestDeltaUnionProjectsFullTreeFromEmptyLive|TestDeltaUnionBaseMissingRefusesWithoutPartialLive)$' -json -race -count=1 -p 4 -timeout 12m | tee "${RUNNER_TEMP}/delta-union.jsonl"
           python3 ../scripts/lib/delta_union_scheduled.py --events "${RUNNER_TEMP}/delta-union.jsonl"
           printf 'proof_wall_seconds=%s\n' "$((SECONDS-started))" >> "${RUNNER_TEMP}/delta-union-meta.txt"
       # D2: retry wrapper hardens the upload against the transient

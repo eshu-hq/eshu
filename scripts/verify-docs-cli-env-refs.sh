@@ -68,7 +68,7 @@ esac
 
 if [[ -z "${eshu_binary}" ]]; then
   eshu_binary="${tmp_dir}/eshu"
-  GOCACHE="${gocache}-eshu" go -C "${repo_root}/go" build -o "${eshu_binary}" ./cmd/eshu
+  GOCACHE="${gocache}-eshu" go -C "${repo_root}/go" build -o "${eshu_binary}" ./cmd/eshu-admin
 fi
 
 if [[ -z "${checker_binary}" ]]; then

@@ -26,7 +26,6 @@ import (
 var statusSnapshotFullReads = []string{
 	"active_work_summary",
 	"aws_cloud_scans",
-	"aws_freshness",
 	"collector_fact_evidence",
 	"collector_generation_dead_letters",
 	"coordinator",

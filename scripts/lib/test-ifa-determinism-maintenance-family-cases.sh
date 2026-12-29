@@ -288,7 +288,7 @@ printf 'ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=%s\n' "${ESHU_PRODUCER_ACTIVAT
 printf 'ESHU_RELATIONSHIP_BACKSTOP_ENABLED=%s\n' "${ESHU_RELATIONSHIP_BACKSTOP_ENABLED-<unset>}"
 printf 'READY=1\n'
 EOF
-	printf '#!/usr/bin/env bash\nexit 0\n' >"${bin_dir}/eshu-projector" || exit 1
+	printf '#!/usr/bin/env bash\nexit 0\n' >"${bin_dir}/eshu-ingester" || exit 1
 	cat >"${bin_dir}/eshu-golden-corpus-gate" <<'EOF' || exit 1
 #!/usr/bin/env bash
 set -euo pipefail
@@ -304,7 +304,7 @@ done
 printf 'probe reducer log did not flush READY=1 in %s\n' "${IFA_PROBE_LOG_DIR}" >&2
 exit 1
 EOF
-	chmod +x "${bin_dir}/eshu-reducer" "${bin_dir}/eshu-projector" "${bin_dir}/eshu-golden-corpus-gate" || exit 1
+	chmod +x "${bin_dir}/eshu-reducer" "${bin_dir}/eshu-ingester" "${bin_dir}/eshu-golden-corpus-gate" || exit 1
 
 	assert_reducer_env() {
 		local log_path="$1" expected_val="$2" contents
@@ -429,7 +429,7 @@ done
 	compose_stub="${probe_dir}/docker-compose.test.yml"
 	mkdir -p "${bin_dir}" "${log_dir}" || exit 1
 	printf '#!/usr/bin/env bash\nexit 0\n' >"${bin_dir}/eshu-bootstrap-data-plane" || exit 1
-	printf '#!/usr/bin/env bash\nexec sleep 60\n' >"${bin_dir}/eshu-projector" || exit 1
+	printf '#!/usr/bin/env bash\nexec sleep 60\n' >"${bin_dir}/eshu-ingester" || exit 1
 	printf '#!/usr/bin/env bash\nexec sleep 60\n' >"${bin_dir}/eshu-reducer" || exit 1
 	printf '#!/usr/bin/env bash\nexit 0\n' >"${bin_dir}/eshu-golden-corpus-gate" || exit 1
 	chmod +x "${bin_dir}"/eshu-* || exit 1

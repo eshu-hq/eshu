@@ -91,7 +91,7 @@ class DeltaUnionScheduledTest(unittest.TestCase):
         registry = (ROOT / "specs/ci-gates.d/gates-10.yaml").read_text()
         gate = registry.split("  - id: delta-union-scheduled\n", 1)[1].split("\n  - id: ", 1)[0]
         triggers = re.findall(r'(?m)^      - "([^"]+)"$', gate)
-        package_files = sorted((ROOT / "go/cmd/projector").glob("*.go"))
+        package_files = sorted((ROOT / "go/cmd/ingester").glob("*.go"))
         self.assertTrue(package_files)
         imports = set()
         for source in package_files:
@@ -142,8 +142,8 @@ class DeltaUnionScheduledTest(unittest.TestCase):
         source = subprocess.check_output(
             ["python3", str(ROOT / "scripts/lib/live_tests_registry.py"),
              "flatten", str(ROOT / "specs/live-tests.v1.yaml")], text=True)
-        target = "go/cmd/projector/delta_union_live_test.go"
-        overlay = "go/cmd/projector/superseded_delta_overlay_live_test.go"
+        target = "go/cmd/ingester/delta_union_live_test.go"
+        overlay = "go/cmd/ingester/superseded_delta_overlay_live_test.go"
         self.assertIn(f"  - file: {target}\n", source)
         self.assertIn(f"  - file: {overlay}\n", source)
         with tempfile.TemporaryDirectory() as directory:

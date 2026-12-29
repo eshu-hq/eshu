@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/coordinator/security/alert"
+	"github.com/eshu-hq/eshu/go/internal/derivedplanner/alertplanner"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"

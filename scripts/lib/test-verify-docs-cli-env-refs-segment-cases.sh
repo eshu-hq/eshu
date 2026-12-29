@@ -15,22 +15,22 @@ test_pipeline_and_chain_segments_are_checked_per_command() {
   write_doc "${root}" "segments.md" \
     '```bash' \
     'eshu component list --json | eshu definitely-not-a-command --not-a-real-flag' \
-    'eshu component list --json && eshu graph status --unknown-after-and' \
-    'eshu component list --json ; eshu graph status --unknown-after-semicolon' \
+    'eshu component list --json && eshu admin reindex --unknown-after-and' \
+    'eshu component list --json ; eshu admin reindex --unknown-after-semicolon' \
     'cat input.json | eshu admin facts list --not-a-real-pipe-flag' \
     '```'
   # --component-home is a real `eshu component list` flag and is NOT an
-  # `eshu graph status` flag. A splitter that folds later flags into the
+  # `eshu admin reindex` flag. A splitter that folds later flags into the
   # first command resolves it against component list and this fixture passes.
   write_doc "${root}" "hostile-collision.md" \
     '```bash' \
-    'eshu component list --json | eshu graph status --component-home /tmp/components' \
+    'eshu component list --json | eshu admin reindex --component-home /tmp/components' \
     '```'
-  # --json belongs to component list and --workspace-root belongs to
-  # graph status, so folding the segments together reports a false failure.
+  # --json belongs to component list and --force belongs to admin
+  # reindex, so folding the segments together reports a false failure.
   write_doc "${root}" "valid-pipeline.md" \
     '```bash' \
-    'eshu component list --json | eshu graph status --workspace-root /repo' \
+    'eshu component list --json | eshu admin reindex --force' \
     '```'
   : >"${baseline}"
   if run_verifier "${root}" "${baseline}" "${out}"; then
@@ -42,16 +42,16 @@ test_pipeline_and_chain_segments_are_checked_per_command() {
     '^docs-cli-env-refs: segments\.md cites unknown flag --not-a-real-flag on command .eshu definitely-not-a-command. \(not in .*\)$' \
     "${out}" "pipeline segment keeps its own unknown command"
   assert_output_line \
-    '^docs-cli-env-refs: segments\.md cites unknown flag --unknown-after-and on command .eshu graph status. \(not in .*\)$' \
+    '^docs-cli-env-refs: segments\.md cites unknown flag --unknown-after-and on command .eshu admin reindex. \(not in .*\)$' \
     "${out}" "AND-list segment keeps its own command"
   assert_output_line \
-    '^docs-cli-env-refs: segments\.md cites unknown flag --unknown-after-semicolon on command .eshu graph status. \(not in .*\)$' \
+    '^docs-cli-env-refs: segments\.md cites unknown flag --unknown-after-semicolon on command .eshu admin reindex. \(not in .*\)$' \
     "${out}" "semicolon-list segment keeps its own command"
   assert_output_line \
     '^docs-cli-env-refs: segments\.md cites unknown flag --not-a-real-pipe-flag on command .eshu admin facts list. \(not in .*\)$' \
     "${out}" "Eshu segment after a non-Eshu pipeline stage is checked"
   assert_output_line \
-    '^docs-cli-env-refs: hostile-collision\.md cites unknown flag --component-home on command .eshu graph status. \(not in .*\)$' \
+    '^docs-cli-env-refs: hostile-collision\.md cites unknown flag --component-home on command .eshu admin reindex. \(not in .*\)$' \
     "${out}" "hostile collision blames the segment that owns the flag"
   assert_absent 'on command `eshu component list`' "${out}" \
     "hostile collision does not misattribute the later flag to the earlier command"
@@ -119,7 +119,7 @@ test_escaped_quote_does_not_hide_a_later_flag() {
   write_doc "${root}" "escaped-quote.md" \
     '```bash' \
     'eshu component list "a\"|b" --not-a-real-flag-behind-escaped-quote' \
-    'eshu component list "a\\" | eshu graph status --not-a-real-flag-after-real-pipe' \
+    'eshu component list "a\\" | eshu admin reindex --not-a-real-flag-after-real-pipe' \
     '```'
   : >"${baseline}"
   if run_verifier "${root}" "${baseline}" "${out}"; then
@@ -133,7 +133,7 @@ test_escaped_quote_does_not_hide_a_later_flag() {
   # The escaped backslash consumes only itself, so THIS closing quote really
   # closes and the pipe after it really is a boundary.
   assert_output_line \
-    '^docs-cli-env-refs: escaped-quote\.md cites unknown flag --not-a-real-flag-after-real-pipe on command .eshu graph status. \(not in .*\)$' \
+    '^docs-cli-env-refs: escaped-quote\.md cites unknown flag --not-a-real-flag-after-real-pipe on command .eshu admin reindex. \(not in .*\)$' \
     "${out}" "an escaped backslash still lets the closing quote close"
   assert_output_line \
     '^docs-cli-env-refs: 3 Eshu command segment\(s\) attributed, 0 Eshu command line\(s\) skipped as unsupported shell forms$' \
@@ -151,7 +151,7 @@ test_scan_coverage_pins_are_enforced() {
   # assertion itself.
   write_doc "${root}" "supported.md" \
     '```bash' \
-    'eshu component list --json | eshu graph status --workspace-root /repo' \
+    'eshu component list --json | eshu admin reindex --force' \
     '```'
   write_doc "${root}" "unsupported.md" \
     '```bash' \
@@ -248,7 +248,7 @@ test_env_and_sudo_prefixed_commands_are_attributed() {
     'sudo eshu component list --also-not-a-real-flag' \
     'sudo ESHU_PPROF_ADDR=127.0.0.1:0 eshu component list --sudo-then-env-invalid' \
     'ESHU_PPROF_ADDR=127.0.0.1:0 sudo eshu component list --env-then-sudo-invalid' \
-    'eshu component list --json | sudo eshu graph status --after-sudo-in-pipe-invalid' \
+    'eshu component list --json | sudo eshu admin reindex --after-sudo-in-pipe-invalid' \
     '```'
   # Precision guard: `sudo` is stripped, not treated as a synonym for `eshu`.
   # A line whose real command is something else must stay out of scope even
@@ -271,7 +271,7 @@ test_env_and_sudo_prefixed_commands_are_attributed() {
       "${out}" "prefixed segment is attributed to eshu component list (--${prefixed_case})"
   done
   assert_output_line \
-    '^docs-cli-env-refs: prefixed\.md cites unknown flag --after-sudo-in-pipe-invalid on command .eshu graph status. \(not in .*\)$' \
+    '^docs-cli-env-refs: prefixed\.md cites unknown flag --after-sudo-in-pipe-invalid on command .eshu admin reindex. \(not in .*\)$' \
     "${out}" "a sudo prefix inside a pipeline keeps its own segment's command"
   assert_absent "not-eshu.md" "${out}" \
     "a prefix in front of a non-Eshu command stays out of scope"

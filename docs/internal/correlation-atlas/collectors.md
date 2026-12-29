@@ -15,7 +15,7 @@ read-only scan and were not re-read.
 These rules apply to every collector that runs through the extension host.
 
 - The planner in this repository mints one snapshot id per scheduled interval
-  for each configured collector (`coordinator/planner/component/extension/planner.go`);
+  for each configured collector (`go/internal/component/extension/planner.go`);
   the scheduling loop that drove it moved to the eshu-workflow satellite with
   #8875. The collector echoes that id.
 - The collector may return a freshness value with its records. When it returns
@@ -67,7 +67,7 @@ Observed 2026-11-21, read-only, in the QA environment
 
 | Collector | Lives in | One scope is | Snapshot | Record kinds | Checked |
 |---|---|---|---|---|---|
-| Git | This repository: `collector/repo/git`, `go/cmd/collector-git`, and the ingester | One repository's default branch (`git-repository-scope:<repository id>`), or one pinned ref | Full, or a cumulative delta against the newest full | `repository`, `file`, `content`, `content_entity`, `shared_followup`, and hook kinds: `codeowners.ownership`, `submodule.pin`, `runtime_declaration.version`, `service_catalog.*`, `documentation_*`, `observability.*` declarations, `ci.workflow_image_evidence`, `terraform_state_candidate`, code data-flow kinds | Yes |
+| Git | This repository: `collector/repo/git` and the ingester (`go/cmd/ingester`, collect role) | One repository's default branch (`git-repository-scope:<repository id>`), or one pinned ref | Full, or a cumulative delta against the newest full | `repository`, `file`, `content`, `content_entity`, `shared_followup`, and hook kinds: `codeowners.ownership`, `submodule.pin`, `runtime_declaration.version`, `service_catalog.*`, `documentation_*`, `observability.*` declarations, `ci.workflow_image_evidence`, `terraform_state_candidate`, code data-flow kinds | Yes |
 | Confluence | `eshu-collector-confluence` at `f95028c` | One space or one root page tree | One per run | `documentation_source`, `documentation_document`, `documentation_section`, `documentation_link` | No |
 
 ## Supply chain

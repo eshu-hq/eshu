@@ -39,7 +39,7 @@ cell_baseline() {
 	fresh_stack baseline
 	drive_all_cassettes baseline
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline
 	assert_no_dead_letters baseline
@@ -98,7 +98,7 @@ cell_killworker() {
 	fresh_stack killworker
 	drive_all_cassettes killworker
 	local projector_pid reducer_pid_before reducer_pid_after claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworker" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworker" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-killworker-before" reducer_pid_before "${bin_dir}/eshu-reducer"
 	claimed_before="$(ifa_fault_wait_for_claimed "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" "${CLAIMED_ROW_WAIT_TIMEOUT}")" \
 		|| die "kill-worker-after-claim: no row was ever claimed before the kill -- non-vacuous precondition failed"
@@ -130,7 +130,7 @@ cell_expirelease() {
 	local projector_pid reducer_pid reclaimed_before reclaimed_after barrier
 	barrier="${log_dir}/expirelease-barrier"
 	reclaimed_before="$(ifa_fault_count_reclaimed "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}")"
-	ifa_det_start_bg "${log_dir}" "projector-expirelease" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-expirelease" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-expirelease" reducer_pid \
 		env "ESHU_IFA_LEASE_EXPIRY_BARRIER=${barrier}" "${tagged_bin_dir}/eshu-reducer"
 	ifa_fault_wait_for_held_claim "${barrier}" "${reducer_pid}" "${CLAIMED_ROW_WAIT_TIMEOUT}" \
@@ -173,7 +173,7 @@ cell_failgraphwrite() {
 	local fault_once_script projector_pid reducer_pid
 	fault_once_script="${work_dir}/fault-once-then-succeed.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${cloud_resource_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwrite" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwrite" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwrite" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwrite
@@ -209,7 +209,7 @@ cell_restartbackend() {
 	ifa_fault_write_restart_script "${fault_restart_script}" 1
 	restart_sentinel="${fault_restart_script}.restart-sentinel"
 	restart_result="${work_dir}/restart-watch-result"
-	ifa_det_start_bg "${log_dir}" "projector-restartbackend" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-restartbackend" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-restartbackend" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_restart_script}" "${tagged_bin_dir}/eshu-reducer"
 	ifa_fault_watch_restart_sentinel "${restart_sentinel}" "${FAULT_COMPOSE_PROJECT}" "${compose_file}" \

@@ -22,7 +22,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
-	"github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
+	"github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerabilityintel"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"
 	"github.com/eshu-hq/eshu/go/internal/workflow"

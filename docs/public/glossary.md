@@ -203,9 +203,9 @@ Eshu reconciles these with OSV and NVD advisories to rank what to fix first.
 
 The HTTP API service. It reads Postgres and Neo4j directly and answers every
 query; the Console, the MCP server, and the CLI all reach your data through it,
-so every surface returns the same answer. A separate headless process,
-`eshu-core-api`, handles admin bootstrap, sign-in session refresh, and health
-probes and serves no query routes. See [Architecture](architecture.md).
+so every surface returns the same answer. It also owns the auth/session
+lifecycle (admin bootstrap seeding and sign-in session refresh). See
+[Architecture](architecture.md).
 
 ### Evidence
 

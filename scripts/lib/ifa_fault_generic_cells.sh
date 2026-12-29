@@ -238,7 +238,7 @@ _ifa_generic_cell_killworker_body() {
 	# family's rows have to be enqueued already or the wait has nothing to latch.
 	_ifa_generic_drive_family "${family}" "${cell}"
 	local projector_pid reducer_pid_before reducer_pid_after lock_holder_pid="" claimed_before="" killed_rows="" census_state=""
-	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# The drive must have produced this family's rows BEFORE any blocker is
 	# taken or any reducer starts: the shared drive plus _ifa_generic_drive_family
 	# above are the only producers, and a blocker aimed at an empty queue
@@ -372,7 +372,7 @@ _ifa_generic_cell_failgraphwrite() {
 	anchor="$(ifa_family_anchor "${family}")" || die "${cell}: no anchor registered for ${family}"
 	fault_once_script="${work_dir}/fault-once-then-succeed-${family}.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${anchor}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-${cell}" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate "${cell}"

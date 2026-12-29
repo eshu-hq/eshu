@@ -8,7 +8,7 @@ Design Reference: [generic-collector-cursors-and-delta-infra.md](./generic-colle
 
 - **CONSENT:** push, PR creation, PR merge, satellite release tags/images (external SDK releases are NOT authorized), QA environment rollout (read-only DB inspection), production environment rollout (after QA soak + telemetry proof + `arbiter-eshu` sign-off, read-only DB inspection).
 - **TARGETS:** `docs/internal/design/collector-satellite-cursor-rollout-ledger.md`, pushed and merged.
-- **Collision Guard:** Do not edit eshu-collector-git, eshu-api, eshu-mcp, `go/internal/storage/localgraph/`, or eshu-agent-kit.
+- **Collision Guard:** Do not edit eshu-collector-git, eshu-api, eshu-mcp, go/internal/storage/localgraph/, or eshu-agent-kit.
 
 ## Wire Contract & SDK Pin (Locked in Wave 0)
 
@@ -78,7 +78,7 @@ All Release E `linux/amd64` digests below were verified via `crane digest --plat
 | --- | --- | --- |
 | eshu-collector-pagerduty conditional watermark cursor | PagerDuty `/incidents?since=` filters on incident creation time rather than update time; a Class C watermark misses status transitions on older incidents without a live-API cassette proving otherwise. | Dedicated follow-up issue for PagerDuty Class D content-digest or log-entry cursor design |
 | eshu-collector-terraform-state production promotion (`v0.2.0 -> v0.3.0`) | QA soak surfaced a pre-existing `launch_failure` (`exit_code: 1`) affecting both deployed `v0.2.0` (production) and `v0.3.0` (QA), leaving zero live successful QA soak runs for `v0.3.0`. Held on `v0.2.0` in production per `arbiter-eshu` Condition #1. | Fix pre-existing `terraform-state` `launch_failure`, re-soak `v0.3.0` in QA, then promote to production |
-| Core coordinator injection of AWS/GCP `ResourceDeltaBatch` into `Request.Config` | Core `#13386` shipped `CoalesceResourceDeltas` in `go/internal/coordinator/aws/freshness/` and `go/internal/coordinator/gcp/freshness/`, but neither the coordinator nor `extensionhost` wires delta hints onto claims yet; inventing a satellite-side config seam without a producer violates `contract-rigor`. | Dedicated core Eshu issue + arbiter review |
+| Core coordinator injection of AWS/GCP `ResourceDeltaBatch` into `Request.Config` | Core `#13386` shipped `CoalesceResourceDeltas` in `go/internal/freshness/aws/` and `go/internal/freshness/gcp/freshness/`, but neither the coordinator nor `extensionhost` wires delta hints onto claims yet; inventing a satellite-side config seam without a producer violates `contract-rigor`. | Dedicated core Eshu issue + arbiter review |
 | Non-Git delta-generation support in `IngestionStore` | `IngestionStore` currently treats non-Git `ResultComplete` generations as full scope snapshots (`IsDelta = false`); partial-slice `ResultComplete` would silently retire untouched resources. | Dedicated core Eshu issue + arbiter review |
 | Upstream scopecursor helper + `"cursor"` JSON schema into `eshu-sdk/collector` | External SDK releases require manual workflow dispatch + environment approval outside this rollout's authorization; per-satellite byte-identical helpers unblock rollout immediately with SHA-256 drift verification. | Dedicated SDK repository issue + release |
 

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	scannercomponent "github.com/eshu-hq/eshu/go/internal/contract/scanner"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/reachability"
+	"github.com/eshu-hq/eshu/go/internal/reachability"
 )
 
 // GoModuleRepositoryLookup reads one git repository's active commit, Go

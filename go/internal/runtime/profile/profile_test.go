@@ -25,24 +25,3 @@ func TestParseQueryProfile(t *testing.T) {
 		}
 	}
 }
-
-func TestParseGraphBackend(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		raw     string
-		want    GraphBackend
-		wantErr bool
-	}{
-		{"", GraphBackendNeo4j, false},
-		{"neo4j", GraphBackendNeo4j, false},
-		{"nornicdb", "", true},
-		{"nornic", "", true},
-		{"NornicDB", "", true},
-		{"unknown", "", true},
-	} {
-		got, err := ParseGraphBackend(tc.raw)
-		if tc.wantErr != (err != nil) || got != tc.want {
-			t.Fatalf("ParseGraphBackend(%q) = (%q, %v), want (%q, wantErr=%v)", tc.raw, got, err, tc.want, tc.wantErr)
-		}
-	}
-}

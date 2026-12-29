@@ -4,7 +4,7 @@
 
 This package is the remote claimed-service client seam for the
 extension-host extraction. It speaks the
-`workflow.v1` protocol table from `eshu-hq/eshu-workflow`: claim via
+`workflow.v1` protocol table from `github.com/eshu-hq/eshu-sdk/workflowv1`: claim via
 `ClaimNext`, commit via `ValidateAndPinClaimForCommit` plus the
 claim-lifecycle operations, and live producer-grant re-read via a
 `GrantReader`. `go/cmd/collector-component-extension/cutover.go` imports
@@ -51,9 +51,9 @@ See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-- `github.com/eshu-hq/eshu-workflow/workflowv1` — merged protocol table
+- `github.com/eshu-hq/eshu-sdk/workflowv1` — merged protocol table
   (pinned at `v0.2.0` in `go/go.mod`); tests also import
-  `github.com/eshu-hq/eshu-workflow/server` for the contract proof, with a
+  an in-process `httptest.Server` over the SDK route table for the contract proof, with a
   stubbed storage interface (no database)
 - `go/internal/component` — `ProducerGrant`, `EvaluateEmission`,
   `ClassifyEmission`, deny reasons (single authority implementation,
@@ -88,7 +88,7 @@ above.
   only on the exact `{"ok":true}` acknowledgement the pinned server writes;
   an empty body, `ok:false`, an unknown field, or trailing data fails
   closed. `contract_test.go` runs the Client against the pinned
-  `eshu-workflow/server` handler so these shapes come from the satellite,
+  SDK-conformance handler so these shapes come from the SDK contract types,
   not from the test fake.
 - An issued grant must match the requested selector (claim id, owner id,
   collector kind, collector instance id); a mismatch fails closed.

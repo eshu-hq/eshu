@@ -101,7 +101,7 @@ require "schema-major mutation" "-kind schema-major"
 # matrix driving an UNMUTATED cassette (#6161).
 require "mutate-cassette invocation" '"${bin_dir}/eshu-ifa" mutate-cassette'
 require "drive verb invocation" 'eshu-ifa" drive -cassette'
-require "projector drain" "eshu-projector"
+require "projector drain" 'eshu-ingester" --role=project'
 require "reducer drain" "eshu-reducer"
 
 # The failure-path terminal condition MUST NOT be cmd/golden-corpus-gate's

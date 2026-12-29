@@ -146,7 +146,7 @@ log "bootstrap-index over demo corpus (schema + filesystem facts + projection)"
 log "start reducer + projector for first drain pass"
 /usr/local/bin/eshu-reducer &
 reducer_pid=$!
-/usr/local/bin/eshu-projector &
+/usr/local/bin/eshu-ingester --role=project &
 projector_pid=$!
 
 wait_for_drain "first-drain" intermediate || { kill "$reducer_pid" "$projector_pid" 2>/dev/null || true; exit 1; }
@@ -169,7 +169,7 @@ while [ "$pass" -le 2 ]; do
 	log "drain pass $pass (reducer + projector)"
 	/usr/local/bin/eshu-reducer &
 	reducer_pid=$!
-	/usr/local/bin/eshu-projector &
+	/usr/local/bin/eshu-ingester --role=project &
 	projector_pid=$!
 
 	wait_for_drain "maintenance-drain-$pass" "$drain_mode" || { kill "$reducer_pid" "$projector_pid" 2>/dev/null || true; exit 1; }

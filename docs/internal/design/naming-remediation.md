@@ -2,7 +2,7 @@
 
 ## Why
 
-`internal/coordinator`, `internal/projector` and internal/mcp finished their
+internal/coordinator, `internal/projector` and internal/mcp finished their
 restructure before [Naming](../naming.md) existed. All three closed with zero
 nesting and a flat row of siblings whose names glue two or three full words
 together — `observabilitycoveragematerialization`, `awscloudruntimedrift`,
@@ -38,7 +38,7 @@ under a readable parent, not decomposing large ones.
 
 | package | root non-test Go files at snapshot | child dirs at snapshot | nested at snapshot |
 | --- | ---: | ---: | ---: |
-| `internal/coordinator` | 49 | 19 | 0 |
+| internal/coordinator | 49 | 19 | 0 |
 | `internal/projector` | 47 | 32 | 0 |
 | internal/mcp | 105 | 36 | 0 |
 
@@ -186,7 +186,7 @@ semantics; the directory spelling does not change that format or its ownership.
   subtree.** `planner/component/extension` continues to use
   `component/activation` for configuration parsing and values. Its in-tree
   production consumer is workflow planning
-  (`go/internal/coordinator/planner/component/extension/planner.go`); the
+  (`go/internal/component/extension/planner.go`); the
   configuration-construction, component-extension scheduling, governance
   audit, and PagerDuty exclusion consumers moved to the eshu-workflow
   satellite with #8875.

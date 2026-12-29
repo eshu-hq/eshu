@@ -69,8 +69,8 @@ Use the HTTP API when you need a stable OpenAPI contract for automation, the
 Console UI, or a shared deployment.
 
 ```bash
-# Start the local HTTP API delegate over eshu-api (core eshu)
-eshu api start --host 127.0.0.1 --port 8080
+# Start the standalone HTTP API satellite (eshu-api) against Postgres + Neo4j
+eshu-api -addr 127.0.0.1:8080
 ```
 
 In shared deployments, `eshu-api` runs as its own service via Docker Compose or
@@ -121,7 +121,7 @@ and Neo4j (the canonical deployed graph backend):
 | --- | --- | --- |
 | HTTP API | `eshu-api` | Standalone HTTP API satellite owning all query, auth, Ask Eshu, and OpenAPI routes; reads Postgres and Neo4j directly. |
 | MCP server | `eshu-mcp-server` | Standalone MCP satellite turning tool calls into HTTP requests to `eshu-api`; holds no database connection of its own. |
-| Core lifecycle daemon | `eshu-core-api` | Headless core process for admin bootstrap seeding, OIDC session refresh, and health/metrics probes; serves no HTTP query routes. |
+| Auth/session lifecycle | `eshu-api` | Runs inside the HTTP API satellite: admin bootstrap seeding and OIDC session refresh alongside the query routes. |
 | Git ingester and projector | `eshu-ingester` / `eshu-projector` | Syncs and parses repositories, commits versioned facts to Postgres, writes source-local canonical graph nodes behind the shared Cypher seam, and enqueues reducer intents. |
 | Resolution engine | `eshu-reducer` | Claims queued work to materialize cross-source correlations, shared edges, replay, repair, and Postgres read models. |
 | Workflow coordinator | `eshu-workflow` | Standalone planning and scheduling service for claim-driven collectors. |

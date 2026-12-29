@@ -60,6 +60,27 @@ func canonicalExecutorForGraphBackend(
 	return graphbackpressure.WrapExecutorWithGate(boundNeo4jWrites(instrumented, writeTimeout), gate)
 }
 
+// openIngesterCanonicalWriterForRole opens the canonical Neo4j writer
+// only for roles that run the projector. A collect-only process replaces
+// the retired collector-git binary, which never opened Neo4j, so it gets
+// a nil writer and a nil closer and cannot fail on missing graph
+// configuration; buildIngesterServiceForRole only hands the writer to
+// the projector service.
+func openIngesterCanonicalWriterForRole(
+	parent context.Context,
+	role ingesterRole,
+	database postgres.SQLDB,
+	getenv func(string) string,
+	logger *slog.Logger,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+) (runtime.CanonicalWriter, io.Closer, error) {
+	if !role.includesProjector() {
+		return nil, nil, nil
+	}
+	return openIngesterCanonicalWriter(parent, database, getenv, logger, tracer, instruments)
+}
+
 // openIngesterCanonicalWriter opens the canonical Neo4j graph writer, applying
 // batching and write-timeout tuning read from the environment. database is the
 // already-open Postgres handle the ingester's main() owns (see

@@ -16,7 +16,6 @@ UNIT_PACKAGES=(
 
 INTEGRATION_PACKAGES=(
     ./cmd/eshu
-    ./cmd/core-api
     ./cmd/bootstrap-index
     ./cmd/ingester
     ./cmd/reducer

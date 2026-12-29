@@ -48,7 +48,7 @@ type LocalIdentityBootstrapRecord struct {
 	// MustChangePassword forces a rotation before this credential can ever
 	// obtain a full session (issue #4976). Set true only for the
 	// ESHU_ADMIN_USERNAME/PASSWORD[_FILE]-seeded bootstrap admin
-	// (go/cmd/core-api/seed.go seedCoreBootstrapAdminFromEnv); the
+	// (the eshu-api satellite's bootstrap seeding seedCoreBootstrapAdminFromEnv); the
 	// ESHU_AUTH_BOOTSTRAP_MODE=generated path sets it false because the
 	// first-run setup wizard (#4965) already achieves effective rotation.
 	MustChangePassword bool
@@ -200,12 +200,4 @@ type LocalIdentityAPITokenRotate struct {
 	// insert (self-service rotate, issue #5164). Empty keeps the unrestricted
 	// all-scope admin path.
 	OwnerSubjectIDHash string
-}
-
-type localIdentityInvitationRow struct {
-	InviteID           string
-	TenantID           string
-	WorkspaceID        string
-	RoleID             string
-	PolicyRevisionHash string
 }

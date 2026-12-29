@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/component/extension"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
+	"github.com/eshu-hq/eshu/go/internal/component/activation"
+	"github.com/eshu-hq/eshu/go/internal/component/extension"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	awsfreshness "github.com/eshu-hq/eshu/go/internal/freshness/aws"
+	"github.com/eshu-hq/eshu/go/internal/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )

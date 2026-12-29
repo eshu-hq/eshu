@@ -4,7 +4,6 @@
 package apicontract
 
 import (
-	"fmt"
 	"strings"
 
 	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
@@ -32,24 +31,6 @@ const (
 	// GraphBackendNeo4j selects the canonical Neo4j graph backend.
 	GraphBackendNeo4j = runtimeprofile.GraphBackendNeo4j
 )
-
-// ParseGraphBackend validates raw against the supported graph adapters.
-func ParseGraphBackend(raw string) (GraphBackend, error) {
-	backend, err := runtimeprofile.ParseGraphBackend(raw)
-	if err != nil {
-		return "", fmt.Errorf("parse graph backend: %w", err)
-	}
-	return backend, nil
-}
-
-// ParseQueryProfile validates raw against the supported query profiles.
-func ParseQueryProfile(raw string) (QueryProfile, error) {
-	p, err := runtimeprofile.ParseQueryProfile(raw)
-	if err != nil {
-		return "", fmt.Errorf("parse query profile: %w", err)
-	}
-	return p, nil
-}
 
 // NormalizeQueryProfile returns a supported profile or the empty profile.
 func NormalizeQueryProfile(raw string) QueryProfile {

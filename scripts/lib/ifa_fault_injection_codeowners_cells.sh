@@ -150,7 +150,7 @@ cell_baseline_codeowners() {
 	ifa_codeowners_drive "baseline_codeowners" "${bin_dir}" "${codeowners_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-codeowners: eshu-ifa drive (codeowners family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_codeowners" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_codeowners" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_codeowners" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_codeowners
 	assert_no_dead_letters baseline_codeowners
@@ -174,7 +174,7 @@ cell_killworker_codeowners() {
 	ifa_codeowners_drive "killworkercodeowners" "${bin_dir}" "${codeowners_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-codeowners: eshu-ifa drive (codeowners family) failed"
 	local projector_pid reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkercodeowners" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkercodeowners" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# codeowners_ownership's reducer intent is created by the PROJECTOR, not
 	# ingestion, and this cell's demo-org/synth-multiscope/family fixture load
 	# gives the projector up to ~15 scopes to work through with 4 workers before
@@ -235,7 +235,7 @@ cell_failgraphwrite_codeowners() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-codeowners.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${codeowners_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritecodeowners" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritecodeowners" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritecodeowners" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritecodeowners

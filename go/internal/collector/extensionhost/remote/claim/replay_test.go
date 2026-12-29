@@ -40,7 +40,7 @@ package claim
 //	clock                             (hardening_test.go)
 //
 // contract_test.go replays the wire shapes through the real pinned
-// eshu-workflow server handler, so the fake cannot drift from the satellite.
+// workflow.v1 server handler, so the fake cannot drift from the satellite.
 //
 // Single-holder producer authority (the grant names exactly one producer
 // identity, fixed at construction, never taken from the wire) is proved in
@@ -56,7 +56,7 @@ import (
 	"testing"
 	"time"
 
-	workflowv1 "github.com/eshu-hq/eshu-workflow/workflowv1"
+	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
 	"github.com/eshu-hq/eshu/go/internal/component"
 )

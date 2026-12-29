@@ -214,7 +214,7 @@ cell_baseline_iam_escalation() {
 	ifa_iam_escalation_drive "baseline_iam_escalation" "${bin_dir}" "${iam_escalation_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-iam-escalation: eshu-ifa drive (escalation family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_iam_escalation" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_iam_escalation" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_iam_escalation" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_iam_escalation
 	assert_no_dead_letters baseline_iam_escalation
@@ -238,7 +238,7 @@ cell_killworker_iam_escalation() {
 	ifa_iam_escalation_drive "killworkeriamescalation" "${bin_dir}" "${iam_escalation_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-iam-escalation: eshu-ifa drive (escalation family) failed"
 	local projector_pid reducer_pid_prereq reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkeriamescalation" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkeriamescalation" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# iam_escalation_materialization's reducer intent is created by the
 	# PROJECTOR, not ingestion. Wait for the row to exist (any status) before
 	# going further: without it there is nothing to make ready and nothing
@@ -314,7 +314,7 @@ cell_failgraphwrite_iam_escalation() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-iam-escalation.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${iam_escalation_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteiamescalation" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteiamescalation" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwriteiamescalation" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwriteiamescalation

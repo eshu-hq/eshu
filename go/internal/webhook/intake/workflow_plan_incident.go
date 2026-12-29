@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	cicdrun "github.com/eshu-hq/eshu/go/internal/coordinator/cicd/run"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/component/extension"
+	cicdrun "github.com/eshu-hq/eshu/go/internal/cicd/run"
+	"github.com/eshu-hq/eshu/go/internal/component/activation"
+	"github.com/eshu-hq/eshu/go/internal/component/extension"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/webhook"

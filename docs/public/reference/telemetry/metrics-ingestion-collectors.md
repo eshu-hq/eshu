@@ -140,7 +140,7 @@ Isolated security analyzers (`os_package_extraction`, fallback warning, satellit
 | `eshu_dp_aws_pagination_checkpoint_events_total`, `eshu_dp_aws_org_access_skipped_total`, `eshu_dp_aws_scan_duration_seconds`, `eshu_dp_aws_claim_concurrency` | `service`, `account`, `region` + `operation`/`event_kind`/`result`/`reason` | Checkpoints, org-credential skips, scan duration, and active per-account claims. |
 | `eshu_dp_aws_resources_emitted_total`, `eshu_dp_aws_relationships_emitted_total`, `eshu_dp_aws_tag_observations_emitted_total` | `service`, `account`, `region`, `resource_type` | Emitted AWS resources (including `service="accessanalyzer"`, `resource_type=aws_accessanalyzer_finding_count`), relationships, and tags. |
 | `eshu_dp_aws_freshness_events_total` | `kind`, `action` | AWS Config/EventBridge intake (`intake_stored`, `intake_coalesced`, `intake_failed`, `intake_rejected`) and coordinator handoff (`handoff_claimed`, `handoff_created`, `handoff_skipped`, `handoff_failed`, `claim_reclaimed`, `handoff_deferred`, `handoff_error_deferred`, `route_ambiguous`, `route_unroutable_activation`). |
-| `eshu_dp_gcp_freshness_events_total` | `kind` (`asset_change`, `asset_deleted`, `unknown`), `action`, `auth_path` (`shared_token`, `oidc`, `none`, `n/a`) | Cloud Asset Inventory Pub/Sub push intake (`intake_stored`, `intake_coalesced`, `intake_failed`, `intake_rejected`, `intake_ignored`) and handoff; see `go/internal/coordinator/gcp/freshness/README.md` and [Reducer And Storage Metrics](metrics-reducer-storage.md). |
+| `eshu_dp_gcp_freshness_events_total` | `kind` (`asset_change`, `asset_deleted`, `unknown`), `action`, `auth_path` (`shared_token`, `oidc`, `none`, `n/a`) | Cloud Asset Inventory Pub/Sub push intake (`intake_stored`, `intake_coalesced`, `intake_failed`, `intake_rejected`, `intake_ignored`) and handoff; see `go/internal/freshness/gcp/freshness/README.md` and [Reducer And Storage Metrics](metrics-reducer-storage.md). |
 
 ## Workflow Coordinator And Owned-Target Slot Progress
 
@@ -160,7 +160,7 @@ With `derive_from_owned_packages.slot_progress: true`, OSV derivation picks the 
 
 ## Webhook Listener
 
-The listener, its intake mount, and `webhook-intake` emit the first five series (`status` is stored lifecycle state; real write errors show on `eshu_dp_webhook_store_operations_total{outcome="failed"}` or `eshu_dp_webhook_requests_total{reason="store_failed"}`; `webhook-intake` bounds `reason` and `event_kind` to fixed sets or `other`):
+The satellite listener, its intake mount, and the ingester-hosted intake emit the first five series (`status` is stored lifecycle state; real write errors show on `eshu_dp_webhook_store_operations_total{outcome="failed"}` or `eshu_dp_webhook_requests_total{reason="store_failed"}`; the intake bounds `reason` and `event_kind` to fixed sets or `other`):
 
 | Metric | Key labels | Use |
 | --- | --- | --- |

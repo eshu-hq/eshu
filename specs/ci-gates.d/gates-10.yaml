@@ -69,7 +69,7 @@ gates:
     blocking: false
     triggers:
       - ".github/workflows/delta-union-scheduled.yml"
-      - "go/cmd/projector/**"
+      - "go/cmd/ingester/**"
       - "go/internal/**"
       - "go/pkg/**"
       - "go/go.mod"

@@ -12,7 +12,6 @@ var (
 	_ = NewAdminMux
 	_ = ResolveAPIKey
 	_ = IsTruthy
-	_ = OpenBoundedPostgres
 	_ = LoadConfig
 	_ = LoadGraphBackend
 	_ = LoadPostgresConfig

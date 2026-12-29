@@ -130,7 +130,7 @@ gates:
       - "specs/evidence-continuity.v1.yaml"
       - "specs/capability-matrix.v1.yaml"
       - "specs/capability-matrix/**"
-      - "go/cmd/eshu/**"
+      - "go/cmd/eshu-admin/**"
       - "go/internal/capabilitycatalog/**"
       - "go/internal/cigates/**"
       - "go/internal/cli/**"

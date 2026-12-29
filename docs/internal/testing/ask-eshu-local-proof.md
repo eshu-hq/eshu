@@ -134,6 +134,6 @@ or raw addresses. For the scorecard contract and the per-family proof, see
 
 ## Verification
 
-The in-tree `answerquality`, `answernarration`, and `cmd/eshu` packages moved
+The in-tree `answerquality`, `answernarration`, and cmd/eshu packages moved
 out of the core repository. Docs-only updates to this page require the strict
 docs build and `git diff --check`.

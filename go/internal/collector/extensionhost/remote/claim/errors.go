@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	workflowv1 "github.com/eshu-hq/eshu-workflow/workflowv1"
+	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 )
 
 // CallError is one failed protocol call. Code is the stable contract

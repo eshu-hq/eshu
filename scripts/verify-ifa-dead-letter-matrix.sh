@@ -174,7 +174,7 @@ unset ESHU_PPROF_ADDR || true
 log "build host binaries"
 ifa_det_build_bin "${bin_dir}" bootstrap-data-plane || die "build bootstrap-data-plane failed"
 ifa_det_build_bin "${bin_dir}" ifa || die "build ifa failed"
-ifa_det_build_bin "${bin_dir}" projector || die "build projector failed"
+ifa_det_build_bin "${bin_dir}" ingester || die "build ingester failed"
 ifa_det_build_bin "${bin_dir}" reducer || die "build reducer failed"
 
 log "mutate demo-org GCP cassette (-mutation schema-major, once, reused across every cell)"
@@ -231,7 +231,7 @@ for n in "${worker_counts[@]}"; do
 
 	log "N=${n}: drain projector + reducer (polling this script's own terminal condition)"
 	bg_pids=()
-	ifa_det_start_bg "${log_dir}" "projector-n${n}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-n${n}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-n${n}" reducer_pid "${bin_dir}/eshu-reducer"
 
 	drained=false

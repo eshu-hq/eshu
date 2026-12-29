@@ -171,7 +171,7 @@ cell_baseline_cloud_resource() {
 	ifa_cloud_resource_drive "baseline_cloud_resource" "${bin_dir}" "${cloud_resource_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-cloud-resource: eshu-ifa drive (cloud family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_cloud_resource" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_cloud_resource" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_cloud_resource" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_cloud_resource
 	assert_no_dead_letters baseline_cloud_resource
@@ -195,7 +195,7 @@ cell_killworker_cloud_resource() {
 	ifa_cloud_resource_drive "killworkercloudresource" "${bin_dir}" "${cloud_resource_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-cloud-resource: eshu-ifa drive (cloud family) failed"
 	local projector_pid reducer_pid_prereq reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkercloudresource" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkercloudresource" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# The relationship intents are created by the PROJECTOR. Wait for the
 	# AWS row to exist (any status) before going further.
 	ifa_fault_wait_for_claimed "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" \
@@ -255,7 +255,7 @@ cell_failgraphwrite_cloud_resource() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-cloud-resource.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${cloud_resource_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritecloudresource" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritecloudresource" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritecloudresource" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritecloudresource

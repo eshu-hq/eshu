@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -54,136 +53,6 @@ func (s *IdentitySubjectStore) BootstrapLocalIdentity(
 	}
 	committed = true
 	return nil
-}
-
-// CreateLocalIdentityInvitation persists a hash-only invite for assignment-only
-// local signup.
-func (s *IdentitySubjectStore) CreateLocalIdentityInvitation(
-	ctx context.Context,
-	record LocalIdentityInvitationRecord,
-) error {
-	if s.database == nil {
-		return errors.New("identity subject store database is required")
-	}
-	record = normalizeInvitationRecord(record)
-	if err := validateInvitationRecord(record); err != nil {
-		return err
-	}
-	if _, err := s.database.ExecContext(
-		ctx,
-		createLocalIdentityInvitationQuery,
-		record.InviteID,
-		record.TenantID,
-		record.WorkspaceID,
-		record.InviteCodeHash,
-		record.InviteeHandleHash,
-		record.InviterSubjectIDHash,
-		record.RoleID,
-		record.Status,
-		record.PolicyRevisionHash,
-		record.ExpiresAt,
-		record.CreatedAt,
-		record.UpdatedAt,
-	); err != nil {
-		return fmt.Errorf("create local identity invitation: %w", err)
-	}
-	return nil
-}
-
-// AcceptLocalIdentityInvitation creates a user only from a live invitation.
-func (s *IdentitySubjectStore) AcceptLocalIdentityInvitation(
-	ctx context.Context,
-	acceptance LocalIdentityInvitationAcceptance,
-) error {
-	acceptance = normalizeInvitationAcceptance(acceptance)
-	if err := validateInvitationAcceptance(acceptance); err != nil {
-		return err
-	}
-	tx, err := s.beginLocalIdentityTx(ctx)
-	if err != nil {
-		return err
-	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback()
-		}
-	}()
-
-	invite, ok, err := selectLocalIdentityInvitation(ctx, tx, acceptance.InviteCodeHash, acceptance.AcceptedAt)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return ErrLocalIdentityInvitationRequired
-	}
-	// Sign-in policy MFA-for-all-users gate (issue #4968): read inside this
-	// same transaction, using the invite's own tenant_id, so the check and the
-	// identity insert below observe a consistent snapshot.
-	requireMFA, err := signInPolicyRequiresMFAForUsers(ctx, tx, invite.TenantID)
-	if err != nil {
-		return err
-	}
-	if requireMFA && acceptance.MFAFactorID == "" {
-		return ErrLocalIdentityMFARequiredByPolicy
-	}
-	if err := insertInvitedLocalIdentity(ctx, tx, invite, acceptance); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(
-		ctx,
-		markLocalIdentityInvitationAcceptedQuery,
-		invite.InviteID,
-		acceptance.UserID,
-		acceptance.AcceptedAt,
-	); err != nil {
-		return fmt.Errorf("mark local identity invitation accepted: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit local identity invitation acceptance: %w", err)
-	}
-	committed = true
-	return nil
-}
-
-// ResolveLocalIdentityBreakGlass returns an auth context only for a live,
-// operator-enabled, unconsumed break-glass window.
-func (s *IdentitySubjectStore) ResolveLocalIdentityBreakGlass(
-	ctx context.Context,
-	attempt LocalIdentityBreakGlassAttempt,
-) (LocalIdentityAuthContext, error) {
-	if s.database == nil {
-		return LocalIdentityAuthContext{}, errors.New("identity subject store database is required")
-	}
-	attempt.BreakGlassCodeHash = strings.TrimSpace(attempt.BreakGlassCodeHash)
-	if attempt.Now.IsZero() {
-		attempt.Now = time.Now().UTC()
-	}
-	rows, err := s.database.QueryContext(
-		ctx,
-		consumeLocalIdentityBreakGlassQuery,
-		attempt.BreakGlassCodeHash,
-		attempt.Now,
-	)
-	if err != nil {
-		return LocalIdentityAuthContext{}, fmt.Errorf("resolve local identity break-glass: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		return LocalIdentityAuthContext{}, ErrLocalIdentityBreakGlassUnavailable
-	}
-	var auth LocalIdentityAuthContext
-	if err := rows.Scan(
-		&auth.TenantID,
-		&auth.WorkspaceID,
-		&auth.SubjectIDHash,
-		&auth.PolicyRevisionHash,
-	); err != nil {
-		return LocalIdentityAuthContext{}, fmt.Errorf("resolve local identity break-glass: %w", err)
-	}
-	auth.SubjectClass = "break_glass"
-	auth.AllScopes = true
-	return auth, rows.Err()
 }
 
 func (s *IdentitySubjectStore) beginLocalIdentityTx(ctx context.Context) (db.Transaction, error) {
@@ -261,39 +130,5 @@ func insertBootstrapLocalIdentity(
 		Source:             "bootstrap",
 		PolicyRevisionHash: record.PolicyRevisionHash,
 		AssignedAt:         record.CreatedAt,
-	})
-}
-
-func insertInvitedLocalIdentity(
-	ctx context.Context,
-	database db.ExecQueryer,
-	invite localIdentityInvitationRow,
-	acceptance LocalIdentityInvitationAcceptance,
-) error {
-	if err := insertLocalIdentityUserCredential(ctx, database, localIdentityUserCredentialRecord{
-		UserID:                 acceptance.UserID,
-		SubjectIDHash:          acceptance.SubjectIDHash,
-		ProfileHandleHash:      acceptance.ProfileHandleHash,
-		CredentialID:           localIdentityCredentialID(acceptance.UserID, "initial"),
-		PasswordHash:           acceptance.PasswordHash,
-		PasswordAlgorithm:      acceptance.PasswordAlgorithm,
-		PasswordParametersHash: acceptance.PasswordParametersHash,
-		CreatedAt:              acceptance.AcceptedAt,
-	}); err != nil {
-		return err
-	}
-	if acceptance.MFAFactorID != "" {
-		if err := insertLocalIdentityMFA(ctx, database, acceptance.UserID, acceptance.MFAFactorID, acceptance.MFAFactorKind, acceptance.MFACredentialHandle, acceptance.RecoveryCodeHashes, acceptance.AcceptedAt); err != nil {
-			return err
-		}
-	}
-	return assignLocalIdentityRole(ctx, database, localIdentityRoleAssignment{
-		TenantID:           invite.TenantID,
-		WorkspaceID:        invite.WorkspaceID,
-		UserID:             acceptance.UserID,
-		RoleID:             invite.RoleID,
-		Source:             "invitation",
-		PolicyRevisionHash: invite.PolicyRevisionHash,
-		AssignedAt:         acceptance.AcceptedAt,
 	})
 }

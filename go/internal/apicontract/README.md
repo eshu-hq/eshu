@@ -17,7 +17,7 @@ stores, Cypher builders, or server routing; those live in `eshu-api`.
 - `ResponseEnvelope`, `TruthEnvelope`, `TruthFreshness`, `ErrorEnvelope` — canonical API envelope DTOs
 - `EnvelopeMIMEType` — `application/eshu.envelope+json`
 - `AnswerTruthClass`, `CapabilitySupport`, `DriftedAttributeView` — truth and capability metadata types
-- `QueryProfile`, `GraphBackend`, `ParseQueryProfile`, `ParseGraphBackend` — re-exports from `go/internal/runtime/profile`
+- `QueryProfile`, `GraphBackend` — re-exports from `go/internal/runtime/profile`
 - Subpackages: `docstruth`, `resultshape`, `toolcatalog`, `openapispec`
 
 See `doc.go` for the full godoc contract.

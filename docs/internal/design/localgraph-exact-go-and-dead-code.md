@@ -1,7 +1,7 @@
 # Compiler-Exact Go Resolution and Per-Scope Exact Dead-Code Certification for Localgraph
 
 Status: **Approved with Binding Modifications (Arbiter-Eshu Ruling, 2026-12-27)**
-Scope: Pure-Go (`CGO_ENABLED=0`) compiler-exact Go call/implements/reference extraction (`go/internal/storage/localgraph/gotypecheck/`), per-scope exact dead-code certification (now shared in `github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode`), SQLite cache integration (`go/internal/storage/localgraph/`), and CLI wiring (`go/cmd/eshu/local*.go`).
+Scope: Pure-Go (`CGO_ENABLED=0`) compiler-exact Go call/implements/reference extraction (go/internal/storage/localgraph/gotypecheck/), per-scope exact dead-code certification (now shared in `github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode`), SQLite cache integration (go/internal/storage/localgraph/), and CLI wiring (`go/cmd/eshu/local*.go`).
 Base commit: `origin/main @ 15a6db3eeb` (PR #13413 merged).
 Related docs:
 - `docs/internal/design/local-sqlite-code-graph-and-agent-ux.md`
@@ -16,7 +16,7 @@ Related docs:
 
 ### 1.1 Current State on `origin/main`
 
-After PR #13413 (`15a6db3eeb`), `go/internal/storage/localgraph/` provides:
+After PR #13413 (`15a6db3eeb`), go/internal/storage/localgraph/ provides:
 - Pure-Go (`CGO_ENABLED=0`) SQLite store (`github.com/ncruces/go-sqlite3/driver`, `SchemaVersion = 1`) with separate writer (`MaxOpenConns(1)`, `BEGIN IMMEDIATE`) and read-only reader pools.
 - `IndexWorktree`: incremental `O(changed files)` indexing using `go/ast` (`extractor = "go_ast"`), build-tagged `//go:build cgo` `go-tree-sitter` (`extractor = "tree_sitter"`), or pure-Go lexical extraction (`extractor = "lexical"`), followed by heuristic cross-file edge resolution (`same_file`, `import_binding`, `scope_unique_name`, `repo_unique_name`).
 - `IngestSCIP`: pure-Go SCIP protobuf wire ingestion emitting `resolution_method = "scip"` edges over existing nodes, with snapshot hash verification inside the commit transaction and incremental retraction on subsequent edits/deletions.
@@ -34,11 +34,11 @@ After PR #13413 (`15a6db3eeb`), `go/internal/storage/localgraph/` provides:
 
 ### 1.3 Hard Repository Constraints
 
-- **Directory cap (`dirgate`)**: `go/internal/storage/localgraph/` currently holds 35 of 40 allowed non-test `.go` files. New compiler analysis and exact dead-code logic MUST live in dedicated subpackages:
-  - `go/internal/storage/localgraph/gotypecheck/`
+- **Directory cap (`dirgate`)**: go/internal/storage/localgraph/ currently holds 35 of 40 allowed non-test `.go` files. New compiler analysis and exact dead-code logic MUST live in dedicated subpackages:
+  - go/internal/storage/localgraph/gotypecheck/
   - `github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode` (extracted from core)
-- **Pure-Go boundary**: Both `go/internal/storage/localgraph/pure_go_boundary_test.go` and `go/internal/content/policy/pure_go_core_boundary_test.go` run `CGO_ENABLED=0 go list -deps ./internal/storage/localgraph/...` and fail closed on any `CgoFiles > 0`, `runtime/cgo`, retired parser packages, `tree-sitter`, or retired repo/git collector dependencies.
-- **CLI surface contract**: `go/cmd/eshu/docs_truth_surface_test.go` pins `specs/docs-truth-surface.v1.json` to `rootCmd`; any new `eshu local` flags or subcommands MUST regenerate that spec via `bash scripts/generate-docs-truth-surface.sh`.
+- **Pure-Go boundary**: Both go/internal/storage/localgraph/pure_go_boundary_test.go and `go/internal/content/policy/pure_go_core_boundary_test.go` run `CGO_ENABLED=0 go list -deps ./internal/storage/localgraph/...` and fail closed on any `CgoFiles > 0`, `runtime/cgo`, retired parser packages, `tree-sitter`, or retired repo/git collector dependencies.
+- **CLI surface contract**: go/cmd/eshu/docs_truth_surface_test.go pins `specs/docs-truth-surface.v1.json` to `rootCmd`; any new `eshu local` flags or subcommands MUST regenerate that spec via `bash scripts/generate-docs-truth-surface.sh`.
 - **Non-Go frontends**: Non-Go compiler frontends are explicitly out of scope (deferred to PR #13413's SCIP ingestion path).
 
 ---
@@ -49,7 +49,7 @@ Before selecting the storage/data shape, we compare two distinct designs against
 
 ### Candidate Shape A (Chosen): Normalized Schema v2 Tables (`SchemaVersion = 2`) with `ON DELETE CASCADE`
 
-Add three small, normalized tables to `localgraph/schema.go` and bump `SchemaVersion` from `1` to `2` (the local SQLite DB is explicitly a rebuildable cache per C1.3; `Open(..., WithAutoRebuild(true))` cleanly rebuilds any v1 cache on open):
+Add three small, normalized tables to localgraph/schema.go and bump `SchemaVersion` from `1` to `2` (the local SQLite DB is explicitly a rebuildable cache per C1.3; `Open(..., WithAutoRebuild(true))` cleanly rebuilds any v1 cache on open):
 
 ```sql
 CREATE TABLE IF NOT EXISTS file_exactness (
@@ -105,13 +105,13 @@ Store `compiler_go_covered_files:<wt>`, `exactness_blockers:<wt>`, and `symbol_r
 | **Migration / Rollback cost** | Zero data loss: `localgraph` DB is a rebuildable cache (`WithAutoRebuild(true)` rebuilds v1 -> v2 transparently on first open; `store_test.go` already tests `SchemaVersion` fail-closed/auto-rebuild). | Avoids version bump at permanent complexity cost. |
 
 **Winner**: **Shape A** (`SchemaVersion = 2`).
-**Deletion / Retirement Contract**: Once `file_exactness` records `scip` coverage inside `commitSCIPEdgesTx`, we retain `scip_covered_files:<wt>` in `meta` ONLY for backward compatibility with existing PR #13413 tests/readers (`scip_ingest_test.go`) while `file_exactness` becomes the canonical query table for exactness certification; no dual-read path is introduced in `exactdeadcode` (it reads `file_exactness` exclusively).
+**Deletion / Retirement Contract**: Once `file_exactness` records `scip` coverage inside `commitSCIPEdgesTx`, we retain `scip_covered_files:<wt>` in `meta` ONLY for backward compatibility with existing PR #13413 tests/readers (scip_ingest_test.go) while `file_exactness` becomes the canonical query table for exactness certification; no dual-read path is introduced in `exactdeadcode` (it reads `file_exactness` exclusively).
 
 ---
 
 ## 3. Contract (a): Pure-Go Compiler-Exact Go Analyzer (`gotypecheck`)
 
-Package: `go/internal/storage/localgraph/gotypecheck/`
+Package: go/internal/storage/localgraph/gotypecheck/
 
 ### 3.1 Module Discovery and Graceful Fallback
 
@@ -272,8 +272,8 @@ Aligned with `docs/public/reference/truth-label-protocol.md` and Fork 3 of `loca
 
 ## 7. Package Boundaries & Integration Plan (Waves 1–2)
 
-### Wave 1A: `go/internal/storage/localgraph/gotypecheck/`
-- Files: `doc.go`, `README.md`, `AGENTS.md`, `types.go`, `blockers.go`, `analyze.go`, `callgraph.go`, `analyze_test.go` (plus fixture testdata).
+### Wave 1A: go/internal/storage/localgraph/gotypecheck/
+- Files: `doc.go`, `README.md`, `AGENTS.md`, `types.go`, blockers.go, analyze.go, callgraph.go, analyze_test.go (plus fixture testdata).
 - Pure Go (`CGO_ENABLED=0`), zero imports of `localgraph` (avoiding circular deps; `localgraph` imports `gotypecheck` and maps `gotypecheck.Result` onto SQLite rows!).
 - Exports:
   - `Options{WorktreeRoot string, Patterns []string, IncludeTests bool}`
@@ -290,21 +290,21 @@ Aligned with `docs/public/reference/truth-label-protocol.md` and Fork 3 of `loca
   - `ClassifyGoRoots(files []FileASTInput, typeRoots []RootHint) []SymbolRoot`
   - Structured `Report` containing `Truth` (`Level`, `Basis`, `Profile`, `Capability`, `Reason`), `Dead []Candidate`, `TestOnlyConsumers []Candidate`, `Suppressed []SuppressedSymbol`, `Analysis` (root categories, frameworks recognized, exactness certified, coverage stats, observed blockers).
 
-### Wave 2A: Wiring & CLI (`go/internal/storage/localgraph/` & `go/cmd/eshu/`)
-- Keep `go/internal/storage/localgraph/` strictly under the 40-file dirgate cap (currently 35 non-test `.go` files; add at most 2 concise wiring files: `go_typecheck.go` and `dead_code.go` -> 37/40, leaving headroom).
+### Wave 2A: Wiring & CLI (go/internal/storage/localgraph/ & go/cmd/eshu/)
+- Keep go/internal/storage/localgraph/ strictly under the 40-file dirgate cap (currently 35 non-test `.go` files; add at most 2 concise wiring files: go_typecheck.go and dead_code.go -> 37/40, leaving headroom).
 - Add to `localgraph`:
   - `ResolutionCompilerGo = "compiler_go"`, `EdgeKindImplements = "IMPLEMENTS"`, `SchemaVersion = 2`.
   - `Store.AnalyzeGo(ctx, GoAnalyzeOptions) (GoAnalyzeStats, error)` + `IndexOptions.GoTypeCheck bool`.
   - `Store.EvaluateDeadCode(ctx, DeadCodeOptions) (exactdeadcode.Report, error)`.
   - Telemetry: structured `slog` logs (`localgraph.gotypecheck.complete`, `localgraph.deadcode.evaluate`) + atomic counters on `Store`.
-- Add to `go/cmd/eshu/local.go` & `local_runtime.go`:
+- Add to go/cmd/eshu/local.go & local_runtime.go:
   - `eshu local index --go-typecheck` (default `true` on CLI? See Arbiter Fork 5 below; with `--go-typecheck=false` opt-out for ultra-fast hook mode).
   - `eshu local dead-code [--worktree ...] [--scope ...] [--json] [--limit ...]` emitting exact/derived dead-code report with canonical truth block and exit codes.
   - Regenerate `specs/docs-truth-surface.v1.json`.
 - End-to-end fixtures + bounded dogfood accuracy audit against core Eshu Go packages recording precision, false positives, blockers observed, and wall-clock time.
 
 ### Wave 2B: Documentation Updates
-- Update `docs/public/reference/dead-code-language-maturity.md`, `docs/public/reference/dead-code-reachability-spec.md`, `docs/public/reference/truth-label-protocol.md`, `go/internal/storage/localgraph/README.md`, `go/internal/storage/localgraph/doc.go`, `go/cmd/eshu/README.md`.
+- Update `docs/public/reference/dead-code-language-maturity.md`, `docs/public/reference/dead-code-reachability-spec.md`, `docs/public/reference/truth-label-protocol.md`, go/internal/storage/localgraph/README.md, go/internal/storage/localgraph/doc.go, go/cmd/eshu/README.md.
 
 ---
 

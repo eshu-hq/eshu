@@ -103,27 +103,6 @@ func localIdentityRoleUpsertAdvisoryLockKey(tenantID, roleID string) int64 {
 	return int64(h.Sum64() & maxLocalIdentityRoleUpsertAdvisoryLockKey)
 }
 
-func selectLocalIdentityInvitation(
-	ctx context.Context,
-	database db.ExecQueryer,
-	inviteCodeHash string,
-	asOf time.Time,
-) (localIdentityInvitationRow, bool, error) {
-	rows, err := database.QueryContext(ctx, selectLocalIdentityInvitationForAcceptQuery, inviteCodeHash, asOf)
-	if err != nil {
-		return localIdentityInvitationRow{}, false, fmt.Errorf("select local identity invitation: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		return localIdentityInvitationRow{}, false, nil
-	}
-	var row localIdentityInvitationRow
-	if err := rows.Scan(&row.InviteID, &row.TenantID, &row.WorkspaceID, &row.RoleID, &row.PolicyRevisionHash); err != nil {
-		return localIdentityInvitationRow{}, false, fmt.Errorf("select local identity invitation: %w", err)
-	}
-	return row, true, rows.Err()
-}
-
 type localIdentityUserCredentialRecord struct {
 	UserID                 string
 	SubjectIDHash          string

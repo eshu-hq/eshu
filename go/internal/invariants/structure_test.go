@@ -416,7 +416,7 @@ func TestInternalMCPRetired(t *testing.T) {
 				t.Errorf("%s imports retired %s; use internal/apicontract/toolcatalog or the satellite surface", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
 			}
 			if value == retiredLocalMCPImportPrefix || strings.HasPrefix(value, retiredLocalMCPImportPrefix+"/") {
-				t.Errorf("%s imports retired %s; use internal/eshulocal/hooks or delegate to eshu-mcp", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
+				t.Errorf("%s imports retired %s; delegate to eshu-mcp", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
 			}
 		}
 	}
@@ -492,12 +492,17 @@ func TestSupersededCLIRetired(t *testing.T) {
 }
 
 // TestEshuLocalAPIRetired pins the #13260 retirement: go/cmd/eshu-local-api
-// is deleted, no Go file imports it, and go/cmd/core-api stays headless (no
-// Neo4j driver import and no query.NewCoreServeMux call).
+// is deleted and no Go file imports it. The Wave 2 pure-Go excision retired
+// go/cmd/core-api the same way: its CommitClaimFacts listener moved to
+// go/cmd/ingester and its auth/session lifecycle moved to the eshu-api
+// satellite, so the directory must stay deleted too.
 func TestEshuLocalAPIRetired(t *testing.T) {
 	t.Parallel()
 	if _, err := os.Stat(filepath.Join(repoRoot, "go", "cmd", "eshu-local-api")); !os.IsNotExist(err) {
 		t.Fatalf("go/cmd/eshu-local-api still exists (stat err=%v); retired in #13260", err)
+	}
+	if _, err := os.Stat(filepath.Join(repoRoot, "go", "cmd", "core-api")); !os.IsNotExist(err) {
+		t.Fatalf("go/cmd/core-api still exists (stat err=%v); retired by the Wave 2 pure-Go excision", err)
 	}
 	const retiredLocalAPIPrefix = "github.com/eshu-hq/eshu/go/cmd/eshu-local-api"
 	files, err := walkGoFiles(repoRoot)
@@ -510,7 +515,6 @@ func TestEshuLocalAPIRetired(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse %s: %v", file.repoRel, err)
 		}
-		isCoreAPI := strings.HasPrefix(file.repoRel, "go/cmd/core-api/") && !strings.HasSuffix(file.repoRel, "_test.go")
 		for _, spec := range parsed.Imports {
 			value, err := strconv.Unquote(spec.Path.Value)
 			if err != nil {
@@ -518,21 +522,6 @@ func TestEshuLocalAPIRetired(t *testing.T) {
 			}
 			if value == retiredLocalAPIPrefix || strings.HasPrefix(value, retiredLocalAPIPrefix+"/") {
 				t.Errorf("%s imports retired %s", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
-			}
-			if isCoreAPI && strings.Contains(value, "neo4j") {
-				t.Errorf("%s imports %s; go/cmd/core-api is headless after #13260 and must not wire Neo4j", file.repoRel, value)
-			}
-		}
-		if isCoreAPI {
-			raw, err := os.ReadFile(file.disk)
-			if err != nil {
-				t.Fatalf("read %s: %v", file.repoRel, err)
-			}
-			if strings.Contains(string(raw), "NewCoreServeMux") {
-				t.Errorf("%s references NewCoreServeMux; go/cmd/core-api is headless after #13260", file.repoRel)
-			}
-			if strings.Contains(string(raw), "ESHU_CORE_API_HTTP_DISABLED") {
-				t.Errorf("%s references ESHU_CORE_API_HTTP_DISABLED; headless mode is core-api's sole behavior after #13260", file.repoRel)
 			}
 		}
 	}

@@ -147,7 +147,7 @@ require_release_pattern scripts/ci/release-stage-draft.sh \
 	'release staging must create a draft for an existing tag'
 build_assets="$(awk '/^RELEASE_BUILD_ASSETS=\($/{f=1;next} f&&/^\)$/{exit} f{printf "%s ",$1}' \
 	scripts/ci/release-lib.sh)"
-if [[ "${build_assets}" != 'eshu-linux-x86_64 eshu-linux-arm64 eshu-macos-arm64 eshu-macos-x86_64 SHA256SUMS ' ]]; then
+if [[ "${build_assets}" != 'eshu-admin-linux-x86_64 eshu-admin-linux-arm64 eshu-admin-macos-arm64 eshu-admin-macos-x86_64 SHA256SUMS ' ]]; then
 	printf 'release build asset list differs from the pinned five: %s\n' "${build_assets}" >&2
 	exit 1
 fi

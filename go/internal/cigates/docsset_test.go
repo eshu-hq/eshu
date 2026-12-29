@@ -373,7 +373,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"specs/remote-validation-frozen.txt",
 		"examples/supply-chain-demo/sbom/app.cdx.json",
 		"specs/parser-backing-ledger.v1.yaml", ".github/workflows/test.yml",
-		"AGENTS.md", "go/cmd/eshu/cli_extraction_inventory.md",
+		"AGENTS.md", "go/cmd/eshu-admin/cli_extraction_inventory.md",
 	} {
 		if !matchesGoRace(path) {
 			t.Errorf("go_race filter unexpectedly skipped %q", path)
@@ -527,7 +527,7 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 		return DornySomeMatch(goBuildStep.Filters["go_build"], []string{path}) &&
 			DornyEveryMatch(nonTestStep.Filters["non_test"], []string{path})
 	}
-	for _, want := range []string{"go/cmd/eshu/main.go", "scripts/install.sh", "scripts/test-install-sh.sh"} {
+	for _, want := range []string{"go/cmd/eshu-admin/main.go", "scripts/install.sh", "scripts/test-install-sh.sh"} {
 		if !matchesBuildPush(want) {
 			t.Errorf("build.yml push filter unexpectedly skipped %q", want)
 		}

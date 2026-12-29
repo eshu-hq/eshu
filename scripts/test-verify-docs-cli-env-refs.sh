@@ -82,7 +82,7 @@ run_verifier() {
 
 build_real_cli() {
   GOCACHE="${tmp_root}/gocache-eshu" go -C "${repo_root}/go" build \
-    -o "${tmp_root}/eshu" ./cmd/eshu
+    -o "${tmp_root}/eshu" ./cmd/eshu-admin
   GOCACHE="${tmp_root}/gocache-checker-build" go -C "${repo_root}/go" build \
     -o "${tmp_root}/docs-cli-env-refs" ./cmd/docs-cli-env-refs
 }
@@ -113,7 +113,7 @@ test_new_unknowns_fail() {
   write_doc "${root}" "guide.md" \
     'Use `ESHU_NOT_REGISTERED`.' \
     '```shell' \
-    'eshu component list --not-a-real-flag --workspace-root /repo' \
+    'eshu component list --not-a-real-flag --repository /repo' \
     '```'
   : >"${baseline}"
   if run_verifier "${root}" "${baseline}" "${out}"; then
@@ -123,7 +123,7 @@ test_new_unknowns_fail() {
   fi
   assert_contains "ESHU_NOT_REGISTERED" "${out}" "failure names unknown env"
   assert_contains "--not-a-real-flag" "${out}" "failure names unknown flag"
-  assert_contains "--workspace-root" "${out}" \
+  assert_contains "--repository" "${out}" \
     "flag registered on another command still fails"
   assert_contains "guide.md" "${out}" "failure names docs page"
 }

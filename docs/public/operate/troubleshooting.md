@@ -20,7 +20,7 @@ restarting the resolution engine will not fix repository discovery.
 | `eshu` or a helper binary is not on `PATH` | Local install | `command -v eshu eshu-ingester eshu-reducer` | [Install and PATH](#install-and-path) |
 | Answers look stale even though health is green | Ingester or Resolution Engine | `GET /api/v0/index-status` and `GET /admin/status` | [Health green, answers stale](#health-green-answers-stale) |
 | Reducer queue depth or oldest age keeps growing | Resolution Engine | `GET /admin/status` queue depth & dead-letter counts | [Correlation Admission and Stuck Queue Runbook](correlation-admission-decisions.md) |
-| Indexing is slow or skips repositories | Ingester | `eshu index <repo> --discovery-report` + ingester logs | [Slow or noisy repositories](#slow-or-noisy-repositories) |
+| Indexing is slow or skips repositories | Ingester | ingester discovery logs (`eshu-ingester`) | [Slow or noisy repositories](#slow-or-noisy-repositories) |
 | API or MCP returns `401`, `403`, or fails startup | API / MCP Server | Auth env vars (`ESHU_API_KEY`, OIDC/scoped tokens) | [API or MCP auth errors](#api-or-mcp-auth-errors) |
 | Pod stays NotReady or `/readyz` fails | Schema Bootstrap / Target Pod | `GET /readyz` (`status_schema` check) | [Health or readiness check fails](#health-or-readiness-check-fails) |
 | Graph-backed query returns `503`, `504`, or `500` | Graph backend (Neo4j / NornicDB) | `ESHU_GRAPH_BACKEND` + `query.graph_read.error` logs | [Graph query timeouts or failures](#graph-query-timeouts-or-failures) |
@@ -66,14 +66,11 @@ curl -fsS http://localhost:8080/admin/status
 
 ## Slow or noisy repositories
 
-Capture a discovery advisory before changing global timeouts, worker counts, or
-batch sizes:
+Review the ingester's discovery output for the repository before changing
+global timeouts, worker counts, or batch sizes: `eshu-ingester` logs which
+trees it discovered, skipped, or timed out on for each configured repository.
 
-```bash
-eshu index /path/to/repo --discovery-report /tmp/eshu-discovery-advisory.json
-```
-
-Use the advisory to exclude generated, vendored, archive, or copied third-party
+Use that output to exclude generated, vendored, archive, or copied third-party
 trees via `.eshu/discovery.json` or `.eshuignore`. For persistent ingestion or
 database bottlenecks, follow the [Tuning Playbook](health-checks.md#default-footprint-and-sizing).
 

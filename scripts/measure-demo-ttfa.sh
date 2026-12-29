@@ -89,7 +89,7 @@ mkdir -p "$OUT_DIR"
 
 ESHU_BIN="${ESHU_BIN:-$repo_root/go/bin/eshu}"
 if [ ! -x "$ESHU_BIN" ]; then
-	printf 'error: %s is not executable; build it first (cd go && go build -o bin/eshu ./cmd/eshu)\n' \
+	printf 'error: %s is not executable; build it first (cd go && go build -o bin/eshu-admin ./cmd/eshu-admin)\n' \
 		"$ESHU_BIN" >&2
 	exit 1
 fi

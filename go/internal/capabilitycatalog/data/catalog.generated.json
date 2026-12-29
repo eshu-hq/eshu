@@ -990,7 +990,6 @@
       "answering_stores": [
         "status_fixed",
         "fact_records_collector",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
         "read_table:collector_generation_dead_letters",
@@ -5554,7 +5553,6 @@
       "capability": "hosted_governance.status",
       "answering_stores": [
         "fact_records_collector",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
         "read_table:collector_generation_dead_letters",
@@ -7217,7 +7215,6 @@
       "capability": "operations.collector_readiness_status",
       "answering_stores": [
         "fact_records_collector",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
         "read_table:collector_generation_dead_letters",
@@ -7304,7 +7301,6 @@
       "capability": "operations.collector_status",
       "answering_stores": [
         "fact_records_collector",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
         "read_table:collector_generation_dead_letters",
@@ -7392,7 +7388,6 @@
       "answering_stores": [
         "fact_records_collector",
         "graph",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
         "read_table:collector_generation_dead_letters",
@@ -7479,7 +7474,6 @@
       "capability": "operations.freshness_causality_status",
       "answering_stores": [
         "fact_records_collector",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_generation_dead_letters",
         "read_table:collector_instances",
@@ -7566,7 +7560,6 @@
       "answering_stores": [
         "fact_records_collector",
         "graph",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
         "read_table:collector_generation_dead_letters",
@@ -7654,7 +7647,6 @@
       "answering_stores": [
         "fact_records_collector",
         "graph",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_generation_dead_letters",
         "read_table:collector_instances",
@@ -7740,7 +7732,6 @@
       "capability": "operations.ingester_status",
       "answering_stores": [
         "fact_records_collector",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_generation_dead_letters",
         "read_table:collector_instances",
@@ -7826,7 +7817,6 @@
       "capability": "operations.operator_control_plane_status",
       "answering_stores": [
         "fact_records_collector",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
         "read_table:collector_generation_dead_letters",
@@ -7913,7 +7903,6 @@
       "capability": "operations.pipeline_status",
       "answering_stores": [
         "fact_records_collector",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
         "read_table:collector_generation_dead_letters",
@@ -8000,7 +7989,6 @@
       "capability": "operations.status",
       "answering_stores": [
         "fact_records_collector",
-        "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
         "read_table:collector_generation_dead_letters",

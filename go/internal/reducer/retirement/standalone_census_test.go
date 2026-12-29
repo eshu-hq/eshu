@@ -149,3 +149,41 @@ func mapBaseDispositionToStandalone(base string) StandaloneDisposition {
 		return StandaloneDispositionUnknown
 	}
 }
+
+// Migration 559 dropped the retired webhook trigger tables, so neither
+// census may carry a disposition for them: a stale entry would make a
+// retirement plan delete from (or keep) a table the schema no longer
+// has. Neighbouring kept tables must stay classified.
+func TestCensusExcludesDroppedWebhookTriggerTables(t *testing.T) {
+	t.Parallel()
+
+	dropped := []string{
+		"aws_freshness_triggers",
+		"gcp_freshness_triggers",
+		"incident_freshness_triggers",
+		"cicd_actions_deliveries",
+	}
+	standalone := StandaloneScopeTableDispositions()
+	explicit := make(map[string]struct{})
+	for _, table := range StandaloneExplicitDeleteTables() {
+		explicit[table] = struct{}{}
+	}
+	for _, table := range dropped {
+		if _, ok := RetireTableDispositionFor(table); ok {
+			t.Errorf("RetireTableDispositions still carries dropped table %q", table)
+		}
+		if _, ok := standalone[table]; ok {
+			t.Errorf("StandaloneScopeTableDispositions still carries dropped table %q", table)
+		}
+		if _, ok := explicit[table]; ok {
+			t.Errorf("StandaloneExplicitDeleteTables still carries dropped table %q", table)
+		}
+	}
+	entry, ok := RetireTableDispositionFor("cicd_run_watermarks")
+	if !ok || entry.Disposition != "kept" {
+		t.Fatalf("cicd_run_watermarks disposition = (%+v, %v), want kept neighbour retained", entry, ok)
+	}
+	if _, ok := standalone["cicd_run_watermarks"]; !ok {
+		t.Fatal("standalone census lost the kept cicd_run_watermarks neighbour")
+	}
+}

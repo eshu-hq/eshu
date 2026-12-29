@@ -150,7 +150,7 @@ cell_baseline_semantic_entity_containment() {
 	ifa_semantic_entity_containment_drive "baselinesemcont" "${bin_dir}" "${semantic_entity_containment_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-semantic-entity-containment: eshu-ifa drive (semantic_entity_containment family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baselinesemcont" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baselinesemcont" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baselinesemcont" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baselinesemcont
 	assert_no_dead_letters baselinesemcont
@@ -181,7 +181,7 @@ cell_killworker_semantic_entity_containment() {
 	ifa_semantic_entity_containment_drive "killworkersemcont" "${bin_dir}" "${semantic_entity_containment_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-semantic-entity-containment: eshu-ifa drive (semantic_entity_containment family) failed"
 	local projector_pid reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkersemcont" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkersemcont" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# semantic_entity_containment's reducer intent is created by the
 	# PROJECTOR, not ingestion. Wait for a row to exist (any status)
 	# before going further: without it there is nothing to kill, and locking
@@ -257,7 +257,7 @@ cell_failgraphwrite_semantic_entity_containment() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-semantic-entity-containment.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${semantic_entity_containment_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritesemcont" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritesemcont" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritesemcont" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritesemcont

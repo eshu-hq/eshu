@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
+	"github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerabilityintel"
 )
 
 // burstOwnedNames are fixture-owned names in feed spelling, one per owned

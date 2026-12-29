@@ -225,29 +225,6 @@ func (o observer) ObserveBackpressureWait(ctx context.Context, operation string,
 	}
 }
 
-// Wrap wraps inner with a BackpressureExecutor bounded to maxInFlight concurrent
-// writes, wired to the telemetry observer under CanonicalGateName. It is the
-// helper the projector wiring calls, since the projector has only one write
-// class; the reducer, which has independent canonical and semantic classes,
-// calls NewGate directly per class (issue #4448).
-//
-// A non-positive maxInFlight returns inner unchanged so a disabled bound adds no
-// wrapper, no indirection, and preserves any type the inner executor exposes
-// (GroupExecutor, TimeoutExecutor). Callers can therefore wire Wrap
-// unconditionally and let the env knob decide whether the bound is active.
-//
-// When inner does NOT implement GroupExecutor (e.g. ExecuteOnlyExecutor), Wrap
-// returns an ExecuteOnlyBackpressureExecutor that intentionally strips
-// ExecuteGroup from the returned type. This ensures callers that type-assert
-// GroupExecutor take the sequential fallback path instead of hitting
-// errInnerNoExecuteGroup inside BackpressureExecutor.ExecuteGroup.
-func Wrap(inner cypher.Executor, maxInFlight int, instruments *telemetry.Instruments) cypher.Executor {
-	if maxInFlight <= 0 {
-		return inner
-	}
-	return WrapExecutorWithGate(inner, NewGate(maxInFlight, instruments, CanonicalGateName))
-}
-
 // NewGate builds a backpressure permit pool bounded to maxInFlight, wired to the
 // telemetry observer under gateName. Share one gate across every wrapper that
 // must draw from the SAME pool — for example the reducer's canonical

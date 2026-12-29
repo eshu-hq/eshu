@@ -241,7 +241,7 @@ ifa_repo_dependency_fault_prepare() {
 	fresh_stack "${cell}"
 	drive_all_cassettes "${cell}"
 	ifa_repo_dependency_live_drive "${bin_dir}" "${repo_dependency_cassette}" || die "${cell}: cassette drive failed"
-	ifa_det_start_bg "${log_dir}" "projector-${cell}-pre" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-${cell}-pre" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-${cell}-pre" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate "${cell}-pre"
 	ifa_det_stop_join_untrack_bg_pid "${projector_pid}" TERM || die "${cell}: could not stop pre-maintenance projector"
@@ -264,7 +264,7 @@ cell_baseline_repo_dependency() {
 	local cell="baseline_repo_dependency" cell_start projector_pid reducer_pid
 	cell_start=$(date +%s)
 	ifa_repo_dependency_fault_prepare "${cell}"
-	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-${cell}" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate "${cell}"
 	ifa_repo_dependency_fault_assert_terminal "${cell}" "reducer-${cell}"
@@ -281,7 +281,7 @@ cell_killworker_repo_dependency() {
 	local pre_kill_partition_leases="" post_kill_partition_leases=""
 	cell_start=$(date +%s)
 	ifa_repo_dependency_fault_prepare "${cell}"
-	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_fault_start_shared_intent_lock "${cell}" repo_dependency lock_pid || die "${cell}: shared-intent lock did not start"
 	ifa_det_start_bg "${log_dir}" "reducer-${cell}-before" reducer_before "${bin_dir}/eshu-reducer"
 	ifa_fault_wait_for_claimed "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" "${CLAIMED_ROW_WAIT_TIMEOUT}" deployment_mapping \
@@ -318,7 +318,7 @@ cell_failgraphwrite_repo_dependency() {
 	operation_proof='MERGE (source_repo)-[rel:DEPENDS_ON]->(target_repo)'
 	fault_script="${work_dir}/fault-once-then-succeed-repo-dependency.json"
 	ifa_fault_write_once_script "${fault_script}" "${anchor}" queue-retry
-	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-${cell}-before" reducer_before \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_script}" "${tagged_bin_dir}/eshu-reducer"
 	ifa_repo_dependency_fault_wait_for_once_marker \

@@ -16,9 +16,9 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
-	coordvuln "github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
 	derivedreach "github.com/eshu-hq/eshu/go/internal/derivedplanner/reachability"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
+	coordvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerabilityintel"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
+	awsfreshness "github.com/eshu-hq/eshu/go/internal/freshness/aws"
+	"github.com/eshu-hq/eshu/go/internal/freshness/gcp"
+	gcpfreshness "github.com/eshu-hq/eshu/go/internal/freshness/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/webhook"
 	"github.com/eshu-hq/eshu/go/internal/workflow"

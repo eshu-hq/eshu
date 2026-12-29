@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
+	awsfreshness "github.com/eshu-hq/eshu/go/internal/freshness/aws"
 )
 
 // recordingAWSStore stores triggers the way the Postgres store keys them, so

@@ -75,7 +75,7 @@ SELECT state,
 FROM content_substring_index_state
 WHERE singleton = TRUE`
 
-// readDrainStateSQL is localsupervisor's drain predicate with one expected
+// readDrainStateSQL is the retired local supervisor's drain predicate with one expected
 // projector (total_work > 0, open_work = 0, completed_projector_work >= 1,
 // open_shared_work = 0), plus content presence. Open work is a row whose
 // status is still outstanding (queuestore.OutstandingStatusesSQL); terminal

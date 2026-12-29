@@ -324,16 +324,6 @@ tests:
     class: postgres_ci
     reason: "#11941 Stage 1 live PostgreSQL 18 push-wake proof: unpooled LISTEN/NOTIFY wake on commit, silence on rollback, burst coalescing, forced pg_terminate_backend reconnect and immediate reconnect wake, OTel counters, and clean context teardown"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/webhook/actions/contention_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "Actions delivery claim skips held PostgreSQL row locks; local race proof and seeded missing-SKIP-LOCKED regression pass."
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/webhook/actions/store_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9146 PostgreSQL 18.6 Actions inbox proof: immutable delivery conflicts, disjoint claims, expired and fenced ACKs, blocked retry budget, terminal exhaustion, pending repository lookup, and migration/bootstrap DDL parity in isolated schemas; focused local tests passed in 0.14s"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/webhook/ignored_decision_live_test.go
     tag: ~
     class: postgres_ci

@@ -21,10 +21,10 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 FAKE_GH = ROOT / "scripts" / "lib" / "release-fake-gh.py"
 BINARIES = (
-    "eshu-linux-x86_64",
-    "eshu-linux-arm64",
-    "eshu-macos-arm64",
-    "eshu-macos-x86_64",
+    "eshu-admin-linux-x86_64",
+    "eshu-admin-linux-arm64",
+    "eshu-admin-macos-arm64",
+    "eshu-admin-macos-x86_64",
 )
 BUILD_ASSETS = BINARIES + ("SHA256SUMS",)
 SBOM = "eshu-image-sbom.spdx.json"
@@ -197,8 +197,8 @@ class StageDraftTest(ReleaseCase):
         self.assertEqual(self.mutations(), [])
 
     def test_missing_local_asset_fails_before_any_change(self) -> None:
-        (self.tmp / "release-assets" / "eshu-macos-arm64").unlink()
-        self.assert_failed(self.stage(), "eshu-macos-arm64")
+        (self.tmp / "release-assets" / "eshu-admin-macos-arm64").unlink()
+        self.assert_failed(self.stage(), "eshu-admin-macos-arm64")
         self.assertEqual(self.mutations(), [])
 
 
@@ -282,7 +282,7 @@ class PublishTest(ReleaseCase):
 
     def test_checksum_mismatch_is_refused(self) -> None:
         files = build_files()
-        files["eshu-linux-arm64"] = "tampered"
+        files["eshu-admin-linux-arm64"] = "tampered"
         self.seed(self.release(1, files))
         self.assert_failed(self.publish(), "checksum verification failed")
         self.assert_not_published()

@@ -6,8 +6,12 @@
 // into the configured graph backend.
 //
 // When invoked with --version or -v, it prints the embedded application
-// version and exits before runtime setup. Otherwise the binary boots OTEL
-// telemetry, opens Postgres and the canonical graph writer, registers queue
+// version and exits before runtime setup. --role=collect|project|all (or
+// ESHU_INGESTER_ROLE) selects which runners start: collect replaces the
+// retired eshu-collector-git binary, project replaces eshu-projector, and
+// all (the default) runs both; an unknown role value refuses to start. Otherwise the binary boots OTEL
+// telemetry, opens Postgres and (for projector roles only; collect never
+// opens Neo4j) the canonical graph writer, registers queue
 // observable gauges (routed to a bounded read-only standby pool via
 // runtime/postgres.OpenStandbyGaugeReaderOrPrimary when ESHU_POSTGRES_READ_DSN
 // names a distinct standby and falling back to primary otherwise, while
@@ -32,6 +36,26 @@
 // during hosted startup before snapshot workers begin. It is the only
 // long-running runtime that mounts the workspace PVC in Kubernetes, runs as a
 // StatefulSet, and shuts down cleanly on SIGINT or SIGTERM.
+//
+// When both ESHU_WEBHOOK_INTAKE_LISTEN and ESHU_WEBHOOK_INTAKE_TOKEN
+// are set, the binary also serves the authenticated webhook intake API
+// (POST /api/v1/webhook/intake/{repository,incident,aws,gcp,actions}
+// plus unauthenticated GET /healthz) on that dedicated address (the
+// retired go/cmd/webhook-intake host): repository triggers persist to
+// webhook_triggers (EnsureSchema owned here) and the other families
+// submit to the workflow claim plane. Both unset keeps the lane dark;
+// exactly one set fails startup before any work is claimed.
+//
+// When ESHU_COMMIT_LISTEN is set, the binary also serves the satellite
+// CommitClaimFacts intake (POST /workflow.v1/CommitClaimFacts) on that
+// address (retired go/cmd/core-api's :8089 lane): the claim-plane-fenced
+// IngestionStore over the primary Postgres pool, gated by the
+// ESHU_COMMIT_MANIFEST_PATH / ESHU_COMMIT_GRANTS_PATH /
+// ESHU_COMMIT_CLAIM_PLANE_URL / ESHU_COMMIT_SOURCE_SYSTEM /
+// ESHU_COMMIT_SCOPE_KIND / ESHU_COMMIT_INSTANCE_ID contract. Unset keeps
+// the lane dark; a set-but-incomplete contract fails startup before any
+// collector or projector work is claimed. The listener drains on
+// SIGTERM under ESHU_API_SHUTDOWN_TIMEOUT (30s default).
 //
 // When ESHU_PPROF_ADDR is set, the binary also exposes an opt-in
 // net/http/pprof endpoint via runtime.NewPprofServer, bound to 127.0.0.1

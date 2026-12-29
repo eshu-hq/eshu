@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	workflowv1 "github.com/eshu-hq/eshu-workflow/workflowv1"
+	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
 	"github.com/eshu-hq/eshu/go/internal/component"
 )
@@ -37,7 +37,7 @@ type CutoverConfig struct {
 // (eshu-hq/eshu#9381): claim via ClaimNext, commit via
 // ValidateAndPinClaimForCommit plus the claim-lifecycle operations, and
 // live-grant re-read via the bound Client, all built only on the pinned
-// eshu-workflow v0.1.0 table. It adds no lock, goroutine, channel, or
+// eshu-sdk workflowv1 v0.1.0 table. It adds no lock, goroutine, channel, or
 // mutable state: the flag is read-only after construction and Client is
 // safe for concurrent use, so the single-writer model stays in-tree and
 // the gate introduces no new lock or wait edge.

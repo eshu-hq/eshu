@@ -9,6 +9,31 @@ only runtime that mounts the shared workspace PVC. Cross-domain materialization
 belongs to the reducer; HTTP reads belong to the API and MCP server; schema DDL
 belongs to `eshu-bootstrap-data-plane`.
 
+`--role=collect|project|all` (or `ESHU_INGESTER_ROLE`) selects which runners
+the process hosts: `collect` runs only the git collector (the retired
+`eshu-collector-git` binary), `project` runs only the projector (the retired
+`eshu-projector` binary, including its Crossplane redrive hook and catch-up
+loop), and `all` (the default) runs both through the composite runner. An
+unknown role value refuses to start. Only projector roles open the canonical
+Neo4j writer and start the projector catch-up loops (Go stale-evidence and
+Crossplane redrive); `collect` runs without any Neo4j configuration.
+
+When both `ESHU_WEBHOOK_INTAKE_LISTEN` and `ESHU_WEBHOOK_INTAKE_TOKEN` are
+set, the process also hosts the authenticated webhook intake API (the retired
+`eshu-webhook-intake` host) on that dedicated address: `repository` triggers
+persist to `webhook_triggers` (`EnsureSchema` owned here), while
+`incident`/`aws`/`gcp`/`actions` submit to the workflow claim plane
+(`ESHU_WORKFLOW_CLAIM_PLANE_URL`). Both unset keeps the lane dark; exactly one
+set fails startup before collector or projector work is claimed.
+
+When `ESHU_COMMIT_LISTEN` is set, the process also hosts the satellite
+CommitClaimFacts intake (`POST /workflow.v1/CommitClaimFacts`, the retired
+`eshu-core-api` `:8089` lane) over the primary Postgres pool wrapped as the
+claim-plane-fenced `IngestionStore`. Unset keeps the lane dark; an incomplete
+`ESHU_COMMIT_*` contract fails startup before collector or projector work is
+claimed, and the listener drains on `SIGTERM` under `ESHU_API_SHUTDOWN_TIMEOUT`
+(30s default).
+
 ## Where this fits in the pipeline
 
 ```mermaid
@@ -70,8 +95,8 @@ the activating scope is `state_snapshot:*`, the hook enqueues one
 `TerraformResource` facts relative to `config_state_drift_repo_reopen_fingerprints`,
 it re-opens or enqueues `config_state_drift` for uniquely owned active
 `state_snapshot:*` scopes. The hook is scoped to runtime projector queues
-(`cmd/ingester` and `cmd/projector`); `cmd/bootstrap-index/wiring.go`
-deliberately leaves it nil. See
+(`cmd/ingester` running `--role=project` or `--role=all`);
+`cmd/bootstrap-index/wiring.go` deliberately leaves it nil. See
 `go/internal/storage/postgres/projector_queue_config_state_drift_trigger_hook.go`
 for the ordering rationale.
 

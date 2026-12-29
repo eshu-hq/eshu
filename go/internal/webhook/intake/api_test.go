@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
+	awsfreshness "github.com/eshu-hq/eshu/go/internal/freshness/aws"
+	gcpfreshness "github.com/eshu-hq/eshu/go/internal/freshness/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/webhook"
 )
 

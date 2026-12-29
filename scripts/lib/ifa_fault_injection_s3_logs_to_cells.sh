@@ -214,7 +214,7 @@ cell_baseline_s3_logs_to() {
 	ifa_s3_logs_to_drive "baseline_s3_logs_to" "${bin_dir}" "${s3_logs_to_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-s3-logs-to: eshu-ifa drive (s3 family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_s3_logs_to" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_s3_logs_to" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_s3_logs_to" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_s3_logs_to
 	assert_no_dead_letters baseline_s3_logs_to
@@ -238,7 +238,7 @@ cell_killworker_s3_logs_to() {
 	ifa_s3_logs_to_drive "killworkers3logsto" "${bin_dir}" "${s3_logs_to_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-s3-logs-to: eshu-ifa drive (s3 family) failed"
 	local projector_pid reducer_pid_prereq reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkers3logsto" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkers3logsto" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# s3_logs_to_materialization's reducer intent is created by the
 	# PROJECTOR, not ingestion. Wait for the row to exist (any status) before
 	# going further: without it there is nothing to make ready and nothing
@@ -314,7 +314,7 @@ cell_failgraphwrite_s3_logs_to() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-s3-logs-to.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${s3_logs_to_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwrites3logsto" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwrites3logsto" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwrites3logsto" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwrites3logsto

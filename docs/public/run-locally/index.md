@@ -18,7 +18,7 @@ loop from startup to one indexed repository and one useful answer.
 | Installer | Needs Go | What it installs | When to use it |
 | --- | --- | --- | --- |
 | Release installer (`scripts/install.sh`) | No | Standalone prebuilt [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`, `~/.local/bin/eshu`, SHA256-verified) for Linux/macOS (`x86_64`, `arm64`) | All user CLI commands: querying Compose/hosted stacks, `eshu demo up`, `eshu docs verify`, `eshu first-run`, `eshu vuln-scan`, `eshu hosted-setup`, `eshu evidence`, `eshu mcp setup`. |
-| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+, CGO) | Core `eshu` plus `eshu-api`, `eshu-core-api`, `eshu-mcp-server`, `eshu-ingester`, `eshu-reducer`, `eshu-projector`, `eshu-bootstrap-index`, and operator helpers | Host helpers against Compose stores (`eshu index`, `eshu admin`), local `vuln-scan` subprocess tests, or qualifying the unvalidated embedded owner. |
+| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+, CGO) | Core `eshu-admin` plus `eshu-api`, `eshu-mcp-server`, `eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`, and operator helpers | Host helpers against Compose stores (`eshu index`, `eshu admin`), local `vuln-scan` subprocess tests, or qualifying the unvalidated embedded owner. |
 
 Install standalone `eshu-cli` without cloning or installing Go (downloads the
 platform binary plus `SHA256SUMS` from GitHub Releases and aborts on checksum
@@ -103,17 +103,16 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 
 Installed binaries:
 
-- Owner & API: `eshu`, `eshu-core-api` (headless lifecycle, OIDC refresh,
-  `:8089` commit intake, probes; does not serve `/api/*`), plus pinned
-  satellites `eshu-api` and `eshu-mcp-server`.
-- Ingestion & pipeline: `eshu-bootstrap-index`, `eshu-ingester`,
-  `eshu-reducer`, `eshu-projector`.
-- Control plane & helpers: `eshu-workflow-coordinator`, `eshu-collector-git`,
-  `eshu-collector-component-extension`, `eshu-webhook-intake`,
-  `eshu-bootstrap-data-plane`, `eshu-admin-status`.
+- Owner & API: `eshu-admin`, plus pinned satellites `eshu-api` (which also
+  runs the auth/session lifecycle) and `eshu-mcp-server`.
+- Ingestion & pipeline: `eshu-bootstrap-index`, `eshu-ingester` (including
+  the retired projector role, `:8089` commit intake, and webhook intake),
+  `eshu-reducer`.
+- Control plane & helpers: `eshu-collector-component-extension`,
+  `eshu-derived-planner`, `eshu-bootstrap-data-plane`, `eshu-admin-status`.
 
 Every installed binary supports a safe version probe before opening stores or
-listeners (`eshu --version`, `eshu-api --version`, `eshu-core-api -version`,
+listeners (`eshu-admin --version`, `eshu-api --version`,
 `eshu-ingester -v`, `eshu-reducer -v`). Build-tag and build-version overrides
 are documented in
 [Runtime & Storage Environment](../reference/environment-variables.md#subsystem-contracts)

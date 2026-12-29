@@ -10,6 +10,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 gate_sh="${repo_root}/scripts/dev/prepush-proof-gate.sh"
 gate_py="${repo_root}/scripts/dev/prepush-proof-gate.py"
 equiv_tests="${repo_root}/scripts/lib/test-prepush-proof-gate-equiv.sh"
+equiv_go_move_tests="${repo_root}/scripts/lib/test-prepush-proof-gate-equiv-go-move.sh"
 readiness_tests="${repo_root}/scripts/lib/test-prepush-proof-gate-readiness.sh"
 cte_tests="${repo_root}/scripts/lib/test-prepush-proof-gate-cte.sh"
 if [[ ! -x "${gate_sh}" || ! -f "${gate_py}" ]]; then
@@ -18,6 +19,8 @@ if [[ ! -x "${gate_sh}" || ! -f "${gate_py}" ]]; then
 fi
 # shellcheck source=lib/test-prepush-proof-gate-equiv.sh
 source "${equiv_tests}"
+# shellcheck source=lib/test-prepush-proof-gate-equiv-go-move.sh
+source "${equiv_go_move_tests}"
 # shellcheck source=lib/test-prepush-proof-gate-readiness.sh
 source "${readiness_tests}"
 # shellcheck source=lib/test-prepush-proof-gate-cte.sh
@@ -39,10 +42,10 @@ init_fixture_repo() {
   mkdir -p \
     "${dir}/scripts/dev" "${dir}/scripts/lib/postgres_scheduled_inventory.d" \
     "${dir}/specs/ci-pr-workflows.d" "${dir}/go/internal/storage/postgres" \
-    "${dir}/go/internal/query" "${dir}/go/cmd/core-api" "${dir}/apps/console/src"
+    "${dir}/go/internal/query" "${dir}/go/cmd/ingester" "${dir}/apps/console/src"
   cp "${gate_sh}" "${dir}/scripts/dev/prepush-proof-gate.sh"
   cp "${gate_py}" "${dir}/scripts/dev/prepush-proof-gate.py"
-  for lib_f in prepush_proof_gate.py prepush_proof_gate_cte.py prepush_proof_gate_js.py; do
+  for lib_f in prepush_proof_gate.py prepush_proof_gate_cte.py prepush_proof_gate_grandfather.py prepush_proof_gate_js.py; do
     [[ -f "${repo_root}/scripts/lib/${lib_f}" ]] && cp "${repo_root}/scripts/lib/${lib_f}" "${dir}/scripts/lib/${lib_f}"
   done
   chmod +x "${dir}/scripts/dev/prepush-proof-gate.sh" "${dir}/scripts/dev/prepush-proof-gate.py"
@@ -212,11 +215,11 @@ GO
 test_red_modified_file_cte_blocks_other_package_test() {
   local dir="${tmp_root}/red-mod-cte-cross-pkg" out="${tmp_root}/red-mod-cte-cross-pkg.out"
   init_fixture_repo "${dir}"
-  cte_fixture_base_file "${dir}" "go/cmd/core-api/cross_pkg_cte_test.go" \
+  cte_fixture_base_file "${dir}" "go/cmd/ingester/cross_pkg_cte_test.go" \
     $'package main\nimport "testing"\nfunc TestCrossPkgActiveClaims(t *testing.T) { _ = "active_claims" }'
   cte_fixture_remove_from_query "${dir}"
   expect_fail "${dir}" "${out}" "modified-file removed CTE in other package" \
-    "[FAIL] removed-sql-refs (requirement: live-postgres)" "go/cmd/core-api/cross_pkg_cte_test.go" "active_claims"
+    "[FAIL] removed-sql-refs (requirement: live-postgres)" "go/cmd/ingester/cross_pkg_cte_test.go" "active_claims"
 }
 
 # RED 8: production .go change with zero test files fails with committed doc pointers.
@@ -246,7 +249,7 @@ test_green_unit_test_mentioning_dsn_literal() {
   local dir="${tmp_root}/green-unit-dsn-literal" out="${tmp_root}/green-unit-dsn-literal.out"
   init_fixture_repo "${dir}"
   printf 'package main\nimport "testing"\nfunc TestRedactsDSNKey(t *testing.T) { key := "ESHU_POSTGRES_DSN"; if key == "ESHU_POSTGRES_DSN" { return }; t.Fatal("x") }\n' \
-    >"${dir}/go/cmd/core-api/bounded_postgres_test.go"
+    >"${dir}/go/cmd/ingester/bounded_postgres_test.go"
   commit_all "${dir}" "unit test mentioning ESHU_POSTGRES_DSN literal"
   run_gate "${dir}" "${out}"
   assert_contains "prepush-proof-gate: PASS" "${out}"

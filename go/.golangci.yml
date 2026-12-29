@@ -118,19 +118,6 @@ linters:
           deny:
             - pkg: github.com/eshu-hq/eshu/go/cmd
               desc: internal packages must not import cmd entrypoints; cmd wires internal, not the reverse
-        localsupervisor-no-collector:
-          files:
-            - "**/internal/cli/localsupervisor/**"
-          deny:
-            - pkg: github.com/eshu-hq/eshu/go/internal/collector
-              desc: localsupervisor must not import internal/collector; use stdlib-only internal/discovery/repo for workspace repository discovery
-        localgraph-no-parser:
-          files:
-            - "!$test"
-            - "**/internal/storage/localgraph/**"
-          deny:
-            - pkg: github.com/eshu-hq/eshu/go/internal/parser
-              desc: localgraph production code must not import internal/parser (#13355, #13404)
         # #13355 Wave 3A: all 12 pure-Go core binaries, Git satellite host
         # packages, and core runtime packages must not depend on
         # internal/parser, tree-sitter, or legacy git/repo collectors; shared
@@ -139,7 +126,6 @@ linters:
           files:
             - "!$test"
             - "**/cmd/reducer/**"
-            - "**/cmd/projector/**"
             - "**/cmd/core-api/**"
             - "**/cmd/derived-planner/**"
             - "**/cmd/webhook-intake/**"
@@ -148,9 +134,7 @@ linters:
             - "**/cmd/admin-status/**"
             - "**/cmd/ingester/**"
             - "**/cmd/bootstrap-index/**"
-            - "**/cmd/collector-git/**"
-            - "**/cmd/eshu/**"
-            - "**/internal/cli/localsupervisor/**"
+            - "**/cmd/eshu-admin/**"
             - "**/internal/collector/gitsatellite/**"
             - "**/internal/collector/githost/**"
             - "**/internal/reducer/**"
@@ -392,9 +376,6 @@ linters:
       - path: 'cmd/bootstrap-index/bootstrap_pipeline\.go'
         linters:
           - funlen
-      - path: 'internal/cli/localsupervisor/host\.go'
-        linters:
-          - funlen
       - path: 'cmd/reducer/main\.go'
         linters:
           - funlen
@@ -501,18 +482,6 @@ linters:
       # Their store errors already carry the store operation and surface as
       # fail-closed handler responses; re-wrapping would change the error
       # text core-api shipped, which the extraction must not do.
-      # internal/cli/localsupervisor is the local Eshu service lifted out of
-      # cmd/eshu (#6059). It is still the top of the call stack: cmd/eshu's
-      # RunE returns its error straight to the operator, so the message a
-      # user sees is produced here. It keeps the wrapcheck half of the cmd/
-      # exemption it had before the move -- wrapping now would rewrite
-      # operator-visible error text during what is otherwise a move, and the
-      # CLI parity check pins that text. It does NOT keep the exhaustive
-      # half: removing exhaustive from this block was measured at 0 issues
-      # under both build tags, so the package earns no grant it does not use.
-      - path: 'internal/cli/localsupervisor/'
-        linters:
-          - wrapcheck
       # Telemetry instrument registry has 4400 lines of frozen
       # eshu_dp_* definitions; errors returned from the OTEL SDK
       # are already context-rich.
@@ -531,9 +500,10 @@ linters:
           - wrapcheck
       # Query handlers are at the boundary between HTTP and the
       # graph/content stores.
-      # Coordinator scheduling is at the boundary between runtime
-      # and collector registry.
-      - path: 'internal/coordinator/'
+      # Derived-planner scheduling (the former internal/coordinator tree,
+      # relocated in the Wave 2 pure-Go core excision) is at the boundary
+      # between runtime and collector registry.
+      - path: 'internal/(derivedplanner/(vulnerabilityintel|alertplanner|contract)|schedule|reachability|freshness|cicd|component/(activation|extension))/'
         linters:
           - wrapcheck
       # Runtime config and status surface are at the boundary with
@@ -623,12 +593,8 @@ linters:
       - path: 'internal/collector/fair_claim_dispatcher\.go'
         linters:
           - wrapcheck
-      # Local runtime, doctrine truth, correlation engine, and
-      # graph schema compat are at the boundary with the runtime
-      # bootstrap and the graph backend.
-      - path: 'internal/eshulocal/'
-        linters:
-          - wrapcheck
+      # Doctrine truth, correlation engine, and graph schema compat are at
+      # the boundary with the runtime bootstrap and the graph backend.
       - path: 'internal/doctruth/'
         linters:
           - wrapcheck

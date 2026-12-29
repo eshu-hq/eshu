@@ -90,7 +90,7 @@ cell_killworker_sql() {
 	fresh_stack killworkersql
 	drive_all_cassettes killworkersql
 	local projector_pid reducer_pid_before reducer_pid_after claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkersql" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkersql" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-killworkersql-before" reducer_pid_before "${bin_dir}/eshu-reducer"
 	claimed_before="$(ifa_fault_wait_for_claimed "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" "${CLAIMED_ROW_WAIT_TIMEOUT}" "sql_relationship_materialization")" \
 		|| die "kill-worker-after-claim-sql: no sql_relationship_materialization row was ever claimed before the kill -- non-vacuous SQL-targeted precondition failed"
@@ -165,7 +165,7 @@ cell_failgraphwrite_sql() {
 	local fault_once_script_sql projector_pid reducer_pid
 	fault_once_script_sql="${work_dir}/fault-once-then-succeed-sql.json"
 	ifa_fault_write_once_script "${fault_once_script_sql}" "${sql_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritesql" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritesql" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritesql" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script_sql}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritesql

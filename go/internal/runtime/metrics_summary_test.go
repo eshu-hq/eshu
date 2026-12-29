@@ -98,7 +98,7 @@ func scrapeStore(queryer *fake.ExecQueryer, readerOn bool) postgres.StatusStore 
 // AC6) whether or not the per-source leg is configured, so an engaged latch
 // stays visible on a process without the thresholds: one indexed read of the
 // small workflow_claim_pacing table (0.03 ms to execute over 300 rows at 10x
-// source counts), which takes both live totals from 26 to 27. It is not one of
+// source counts), which takes both live totals from 24 to 25 after the Wave 2 excision removed the two retired aws_freshness_triggers reads. It is not one of
 // the eight coordinator statements and the stored-summary read never issues it
 // (the stored coordinator row carries the source_pacing section).
 func TestStatusMetricsStatementInventory(t *testing.T) {
@@ -115,13 +115,13 @@ func TestStatusMetricsStatementInventory(t *testing.T) {
 	off := count(metricsSnapshotSelection(), false)
 	on := count(metricsSnapshotSelection(), true)
 
-	if want := (scrapeInventory{total: 27, activeWork: 1, factRecords: 2, coordinator: 8}); before != want {
+	if want := (scrapeInventory{total: 25, activeWork: 1, factRecords: 2, coordinator: 8}); before != want {
 		t.Fatalf("before = %+v, want %+v", before, want)
 	}
-	if want := (scrapeInventory{total: 27, activeWork: 1, factRecords: 0, clock: 2, modelRow: 2, coordinator: 8}); off != want {
+	if want := (scrapeInventory{total: 25, activeWork: 1, factRecords: 0, clock: 2, modelRow: 2, coordinator: 8}); off != want {
 		t.Fatalf("reader off = %+v, want %+v", off, want)
 	}
-	if want := (scrapeInventory{total: 17, clock: 2, modelRow: 2}); on != want {
+	if want := (scrapeInventory{total: 15, clock: 2, modelRow: 2}); on != want {
 		t.Fatalf("reader on = %+v, want %+v", on, want)
 	}
 }

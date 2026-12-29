@@ -300,7 +300,7 @@ cell_baseline_uses_service_account() {
 	ifa_uses_service_account_drive "baseline_uses_service_account" "${bin_dir}" "${uses_service_account_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-uses-service-account: eshu-ifa drive (uses-service-account family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_uses_service_account" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_uses_service_account" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_uses_service_account_run_trust_chain_stage "baseline_uses_service_account"
 	# Drain reducer is flag-on but UNSCOPED like the sibling kill/failgraphwrite
 	# cells: run_drain_gate requires global residual=0, and a CLAIM_DOMAIN
@@ -344,7 +344,7 @@ cell_failgraphwrite_uses_service_account() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-uses-service-account.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${uses_service_account_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteuseserviceaccount" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteuseserviceaccount" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_uses_service_account_run_trust_chain_stage "failgraphwriteuseserviceaccount"
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwriteuseserviceaccount" reducer_pid \
 		env "ESHU_REDUCER_SECRETS_IAM_GRAPH_PROJECTION_ENABLED=true" "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
@@ -404,7 +404,7 @@ cell_kill_uses_service_account() {
 	ifa_uses_service_account_drive "killuseserviceaccount" "${bin_dir}" "${uses_service_account_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-statement-hold-uses-service-account: eshu-ifa drive (uses-service-account family) failed"
 	local projector_pid reducer_pid_before reducer_pid_after claimed_before hold_script marker_rc
-	ifa_det_start_bg "${log_dir}" "projector-killuseserviceaccount" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killuseserviceaccount" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# Read models BEFORE the hold -- the shape that distinguishes the vault
 	# pair from every single-stage direct family (same comment as the
 	# baseline/failgraphwrite cells above and the authenticates kill cell).

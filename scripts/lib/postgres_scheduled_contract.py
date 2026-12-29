@@ -4,7 +4,6 @@ from postgres_scheduled_preambles import GROUP_PREAMBLES
 
 PACKAGES = {
     "completion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion",
-    "declarative_auth": "github.com/eshu-hq/eshu/go/internal/auth/declarative",
     "reachability": "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability",
     "secret_lines": "github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/lines",
     "crossplane": "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane",
@@ -65,7 +64,6 @@ def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
 
 DSNS = {
     "completion": "ESHU_POSTGRES_DSN",
-    "declarative_auth": "ESHU_POSTGRES_DSN",
     "reachability": "ESHU_POSTGRES_DSN",
     "crossplane": "ESHU_CROSSPLANE_REDRIVE_PROOF_DSN",
     "infra_inventory": "ESHU_POSTGRES_DSN",
@@ -115,7 +113,6 @@ READ_MODEL_PROOF_ENVS = {
 
 DATABASES = {
     "completion": "eshu_completion_scheduled",
-    "declarative_auth": "eshu_declarative_auth_scheduled",
     "reachability": "eshu_reachability_scheduled",
     "crossplane": "eshu_crossplane_scheduled",
     "infra_inventory": "eshu_inventory_scheduled",
@@ -178,7 +175,6 @@ IMAGE = (
 # fragment fails closed in verify_inventory.
 MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "completion": (1, 1),
-    "declarative_auth": (1, 5),
     "reachability": (1, 6),
     "secret_lines": (10, 30),
     "crossplane": (5, 9),
@@ -237,7 +233,6 @@ PR_PATHS = {
     ".github/actions/postgres-scheduled-readiness/action.yml",
     ".github/actions/postgres-scheduled-storage/action.yml",
     ".github/workflows/postgres-scheduled-live.yml",
-    "go/internal/auth/declarative/*.go",
     "go/internal/storage/postgres/freshness/links/testdata/7127-ledger-retention-timing.sh",
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql",
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py",
@@ -257,7 +252,6 @@ PR_PATHS = {
     "go/internal/storage/postgres/impact_supports_reader_pr_live_test.go",
     # #11185: the projector queue, Ack journal, and activation code, their harnesses and tests.
     "go/internal/storage/postgres/activation/*.go",
-    "go/internal/storage/postgres/freshness/aws/*.go",
     "go/internal/storage/postgres/freshness/links/*.go",
     "go/internal/storage/postgres/generation_lifecycle.go",
     "go/internal/storage/postgres/generation_lifecycle_sql.go",
@@ -285,10 +279,10 @@ PR_PATHS = {
     "go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go",
     "go/internal/storage/postgres/cloud_inventory_evidence_sql.go",
     "go/internal/storage/postgres/cloud_inventory_identity_decode.go",
-    "go/internal/coordinator/aws/freshness/*.go",
-    "go/internal/coordinator/component/activation/*.go",
-    "go/internal/coordinator/planner/component/extension/*.go",
-    "go/internal/coordinator/schedule/*.go",
+    "go/internal/freshness/aws/*.go",
+    "go/internal/component/activation/*.go",
+    "go/internal/component/extension/*.go",
+    "go/internal/schedule/*.go",
     "go/internal/storage/postgres/inserted_scopes.go",
     "go/internal/storage/postgres/workflow_control.go",
     "go/internal/storage/postgres/workflow_control_open_targets.go",
@@ -297,9 +291,6 @@ PR_PATHS = {
     "go/internal/storage/postgres/cloudposture/*.go",
     "go/internal/storage/postgres/cloudflare/*.go",
     "go/internal/storage/postgres/crossplane/testdata/**",
-    "go/internal/storage/postgres/deferred_trigger_contention_audit_helpers_test.go",
-    "go/internal/storage/postgres/deferred_trigger_scale_plan_test.go",
-    "go/internal/storage/postgres/deferred_trigger_stale_holder_test.go",
     "go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go",
     "go/internal/storage/postgres/fact_records_stop_write_backfill_live_helpers_test.go",
     "go/internal/storage/postgres/facts/carry/*.go",
@@ -364,7 +355,6 @@ PR_PATHS = {
     "go/internal/storage/postgres/secrets_iam_trust_chain_scale_seed_test.go",
     "go/internal/storage/postgres/search/index/retention/*.go",
     "go/internal/storage/postgres/status_aws_cloud.go",
-    "go/internal/storage/postgres/status_aws_freshness.go",
     "go/internal/storage/postgres/supply/chain/index/*.go",
     "go/internal/storage/postgres/supply/readmodel/*.go",
     "go/internal/storage/postgres/gcp/iam/readmodel/*.go",

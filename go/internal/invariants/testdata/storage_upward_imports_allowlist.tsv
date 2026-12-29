@@ -5,8 +5,6 @@
 # relationships, correlation). Ratcheted to 0 in Wave 1.
 go/internal/storage/postgres	go/internal/collector
 go/internal/storage/postgres	go/internal/collector/extensionhost/awscarry
-go/internal/storage/postgres	go/internal/coordinator/component/activation
-go/internal/storage/postgres	go/internal/coordinator/schedule
 go/internal/storage/postgres	go/internal/correlation/cloudinventory
 go/internal/storage/postgres	go/internal/correlation/drift/cloudruntime
 go/internal/storage/postgres	go/internal/correlation/drift/multicloud
@@ -50,7 +48,6 @@ go/internal/storage/postgres/deltachain	go/internal/projector
 go/internal/storage/postgres/facts/carry	go/internal/collector
 go/internal/storage/postgres/facts/carry	go/internal/collector/extensionhost/awscarry
 go/internal/storage/postgres/facts/ssmhost	go/internal/reducer/ssmhost
-go/internal/storage/postgres/gomodules	go/internal/coordinator/reachability
 go/internal/storage/postgres/gomodules	go/internal/reducer/supplychain/core
 go/internal/storage/postgres/graph/owner	go/internal/correlation/cloudinventory
 go/internal/storage/postgres/iamcantargets	go/internal/reducer/iamcan
@@ -62,7 +59,6 @@ go/internal/storage/postgres/queue	go/internal/projector/failure
 go/internal/storage/postgres/readiness/producer	go/internal/reducer/contract
 go/internal/storage/postgres/readiness/wait	go/internal/reducer/contract
 go/internal/storage/postgres/readiness/wait	go/internal/reducer/crossscope
-go/internal/storage/postgres/scannerimage	go/internal/coordinator/schedule
 go/internal/storage/postgres/scope/completion	go/internal/reducer
 go/internal/storage/postgres/scope/completion	go/internal/reducer/contract
 go/internal/storage/postgres/scope/completion	go/internal/reducer/crossscope

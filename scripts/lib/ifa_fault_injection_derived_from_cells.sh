@@ -117,7 +117,7 @@ cell_baseline_derived_from() {
 	ifa_derived_from_drive "baseline_derived_from" "${bin_dir}" "${derived_from_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-derived-from: eshu-ifa drive (derived_from family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_derived_from" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_derived_from" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_derived_from" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_derived_from
 	assert_no_dead_letters baseline_derived_from
@@ -141,7 +141,7 @@ cell_killworker_derived_from() {
 	ifa_derived_from_drive "killworkerderivedfrom" "${bin_dir}" "${derived_from_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-statement-hold-derived-from: eshu-ifa drive (derived_from family) failed"
 	local projector_pid reducer_pid_before reducer_pid_after claimed_before hold_script marker_rc
-	ifa_det_start_bg "${log_dir}" "projector-killworkerderivedfrom" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkerderivedfrom" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# container_image_identity's reducer intent is created by the
 	# PROJECTOR, not ingestion. Wait for the row to exist (any status) BEFORE
 	# the sentinel goes down: without the row there is nothing to hold in
@@ -230,7 +230,7 @@ cell_failgraphwrite_derived_from() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-derived-from.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${derived_from_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritederivedfrom" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritederivedfrom" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritederivedfrom" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritederivedfrom

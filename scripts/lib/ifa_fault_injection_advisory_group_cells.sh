@@ -105,7 +105,7 @@ cell_baseline_advisory_group() {
 	ifa_advisory_group_live_drive "${bin_dir}" "${advisory_group_cassette}" "${drive_workers}" \
 		|| die "baseline-advisory-group: eshu-ifa drive (advisory_group family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baselineadvisory" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baselineadvisory" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baselineadvisory" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baselineadvisorypre
 	ifa_advisory_group_live_assert_absent "${bin_dir}" baselineadvisory-pre-enqueue \
@@ -136,7 +136,7 @@ cell_killworker_advisory_group() {
 	ifa_advisory_group_live_drive "${bin_dir}" "${advisory_group_cassette}" "${drive_workers}" \
 		|| die "kill-worker-after-claim-advisory-group: eshu-ifa drive (advisory_group family) failed"
 	local projector_pid reducer_pid reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkeradvisory" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkeradvisory" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-killworkeradvisory-pre" reducer_pid "${bin_dir}/eshu-reducer"
 	# First drain: Repository nodes land; no advisory intent exists yet.
 	run_drain_gate killworkeradvisorypre
@@ -199,7 +199,7 @@ cell_failgraphwrite_advisory_group() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-advisory-group.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${advisory_group_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteadvisory" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteadvisory" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwriteadvisory" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwriteadvisorypre

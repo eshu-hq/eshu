@@ -238,7 +238,7 @@ else
 fi
 ifa_det_build_bin "${bin_dir}" bootstrap-data-plane "${build_tags}" || die "build bootstrap-data-plane failed"
 ifa_det_build_bin "${bin_dir}" ifa "${build_tags}" || die "build ifa failed"
-ifa_det_build_bin "${bin_dir}" projector "${build_tags}" || die "build projector failed"
+ifa_det_build_bin "${bin_dir}" ingester "${build_tags}" || die "build ingester failed"
 ifa_det_build_bin "${bin_dir}" reducer "${build_tags}" || die "build reducer failed"
 ifa_det_build_bin "${bin_dir}" golden-corpus-gate "${build_tags}" || die "build golden-corpus-gate failed"
 # Sixth binary (#5993): the deployable-unit standalone cell and the shared
@@ -372,7 +372,7 @@ for n in "${worker_counts[@]}"; do
 	bg_pids=()
 	projector_pid=""
 	reducer_pid=""
-	ifa_det_start_bg "${log_dir}" "projector-n${n}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-n${n}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-n${n}" reducer_pid env "ESHU_REDUCER_SECRETS_IAM_GRAPH_PROJECTION_ENABLED=true" "${bin_dir}/eshu-reducer" # vault projection flag, this cell only (see rows/21-23)
 
 	if ! "${bin_dir}/eshu-golden-corpus-gate" \

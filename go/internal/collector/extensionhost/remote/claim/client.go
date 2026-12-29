@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	workflowv1 "github.com/eshu-hq/eshu-workflow/workflowv1"
+	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 )
 
 // DefaultMaxResponseBytes bounds one protocol response body. Claim grants
@@ -229,9 +229,8 @@ func (c *Client) FailTerminal(ctx context.Context, mutation workflowv1.ClaimMuta
 	return c.mutate(ctx, workflowv1.OpFailClaimTerminal, mutation)
 }
 
-// ackResponse is the acknowledgement the pinned eshu-workflow server writes
-// for every lifecycle operation (server.serveMutation answers ack{OK: true},
-// encoded as {"ok":true} plus a newline).
+// ackResponse is the acknowledgement a workflow.v1 server writes for every
+// lifecycle operation (ack{OK: true}, encoded as {"ok":true} plus a newline).
 type ackResponse struct {
 	OK bool `json:"ok"`
 }

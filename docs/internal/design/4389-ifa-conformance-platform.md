@@ -198,7 +198,7 @@ Measured scale (all **exists**):
   `collector-azure-cloud`, `collector-gcp-cloud`, `collector-grafana`,
   `collector-jira`. No env-var fallback.
 - **Correction (git collector caveat):** the **git collector is live-only** —
-  `go/cmd/collector-git/main.go` accepts only `-version` (lines 23-44) and
+  go/cmd/collector-git/main.go accepts only `-version` (lines 23-44) and
   imports no replay/cassette/inputtape package. So the "all collectors take
   `-mode`" statement is true for the recording-capable collectors but **not**
   git. Ifá's determinism harness must therefore source git-derived facts from
@@ -295,7 +295,7 @@ are **derived, not hand-listed**:
 - **Input:** a recorded cassette (versioned v1, fail-closed —
   `format.go:19`,`:179-180`) or a `fact_records` replay slice via
   `LoadFacts` (`facts.go:98-103`) for live-only sources such as the git
-  collector (`collector-git/main.go`).
+  collector (collector-git/main.go).
 - **Canonical form:** produced by the existing canonicalizer
   (`canonical.go:105-125`, idempotent per `:180-181`). Ifá writes **no new
   canonicalizer**.
@@ -378,7 +378,7 @@ Design:
    boundary a live collector uses, reached without compiling or invoking
    collector `-mode` selection at all. Git-derived facts still come from the
    `LoadFacts` replay path where a live-only collector applies
-   (`collector-git/main.go` is live-only); that half of the original claim is
+   (collector-git/main.go is live-only); that half of the original claim is
    unaffected by the correction. **Fresh DB per cell is mandatory:** the
    ingestion upsert path resolves cross-run duplicates by fencing token via
    `ON CONFLICT (fact_id) DO UPDATE`
@@ -879,7 +879,7 @@ faithful for one full fact family end to end.
 Build the thread-safe wrapper around `cassette.Source` (modeled on
 `inputtape.RoundTripper`/`schedulereplay.Source`), feeding ingestion → reducer.
 Add the git-collector `LoadFacts` replay path (live-only —
-`collector-git/main.go`). Evidence: driver passes `-race`; same Odù drains
+collector-git/main.go). Evidence: driver passes `-race`; same Odù drains
 (`fact_work_items.residual_max:0`) at N=1.
 
 **P3 — determinism matrix + timing (determinism coverage generalized;

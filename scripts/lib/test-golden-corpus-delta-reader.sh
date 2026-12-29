@@ -14,7 +14,7 @@ bash -n "${delta_reader_lib}" || fail "golden-corpus-delta-reader.sh has a synta
 # The leg is wired at all three points; dropping any one makes the
 # delta-readers phase fail its stage check or never run.
 for delta_reader_call in golden_delta_reader_collect_full golden_delta_reader_run_delta_leg \
-	"build_bin collector-git" "delta-union,delta-readers"; do
+	"build_bin ingester" "delta-union,delta-readers"; do
 	rg --fixed-strings --quiet -- "${delta_reader_call}" "${script}" \
 		|| fail "orchestrator must call ${delta_reader_call} (#10022 delta-reader leg)"
 done
