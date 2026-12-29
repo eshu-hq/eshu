@@ -110,8 +110,12 @@ With neither, the run exits 2.
 The repository squash setting is `COMMIT_MESSAGES`. A squash commit then keeps
 the PR commit messages as body lines, and the gate scans every line, so a
 trailer on a non-tip commit survives. If the owner switches the setting to
-`PR_TITLE`, the push run goes RED with `w = 0`, which is true: main grew with no
-waiver. A one-commit PR with the retroactive trailer repairs it.
+`PR_TITLE`, or if a CLI merge overrides the squash commit body (for example
+`gh pr merge --squash --body ""`), the push run goes RED with `w = 0`, which is
+true: `main` grew with no waiver. Preserve every `Dirgate-Growth:` line in the
+squash commit body (pass `--body` with the trailers when overriding the default
+merge message), or repair a dropped waiver with a one-commit PR carrying the
+retroactive trailer.
 
 ## Reverted growth
 
