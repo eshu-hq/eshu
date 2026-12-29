@@ -308,7 +308,7 @@ Sensitive-data visibility is separate from tenant administration: granting
 
 Families with live capability prefixes must match at least one capability row;
 planned families may exist without live rows. Real-spec tests
-(`cd go && go test ./internal/capabilitycatalog -count=1` and `cd go/tools && go test ./cmd/capability-inventory -count=1`)
+(`cd go/tools && go test ./cmd/capability-inventory -count=1` and `cd go && go test ./internal/capabilitycatalog -count=1`)
 fail if any capability lacks authorization metadata, references an unknown data
 class, drops bootstrap-owner grants, or grants `tenant_admin` sensitive-data
 visibility by default.

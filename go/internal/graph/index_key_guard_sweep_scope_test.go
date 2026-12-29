@@ -93,7 +93,7 @@ func TestSweepFlagsIndexedCreateInProductionDir(t *testing.T) {
 func TestSweepSkipsCmdGateTools(t *testing.T) {
 	root := t.TempDir()
 	const create = "UNWIND $rows AS row CREATE (n:%s { %s })"
-	writeSweepLiteral(t, root, "go/tools/internal/latencygate/seed_graph.go", create)
+	writeSweepLiteral(t, root, "cmd/sample-latency-gate/seed_graph.go", create)
 	writeSweepLiteral(t, root, "cmd/golden-corpus-gate/seed.go", create)
 	writeSweepLiteral(t, root, "cmd/ci-gates/seed.go", create)
 	writeSweepLiteral(t, root, "cmd/reducer/seed.go", create)
@@ -103,7 +103,7 @@ func TestSweepSkipsCmdGateTools(t *testing.T) {
 	for _, f := range findings {
 		got[strings.SplitN(f.file, ":", 2)[0]] = true
 	}
-	for _, rel := range []string{"go/tools/internal/latencygate/seed_graph.go", "cmd/golden-corpus-gate/seed.go", "cmd/ci-gates/seed.go"} {
+	for _, rel := range []string{"cmd/sample-latency-gate/seed_graph.go", "cmd/golden-corpus-gate/seed.go", "cmd/ci-gates/seed.go"} {
 		if got[rel] {
 			t.Errorf("%s scanned, want skipped as a gate tool", rel)
 		}
@@ -113,5 +113,31 @@ func TestSweepSkipsCmdGateTools(t *testing.T) {
 	}
 	if candidates != 1 {
 		t.Errorf("candidates = %d, want 1 (only the service literal)", candidates)
+	}
+
+	// The nested go/tools tree is outside sweepDirs: a latencygate seeder
+	// literal planted at the go/-relative tools path is never read, while a
+	// production literal beside it in the same root still is.
+	toolsRoot := t.TempDir()
+	for _, dir := range sweepDirs {
+		if err := os.MkdirAll(filepath.Join(toolsRoot, filepath.FromSlash(dir)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeSweepLiteral(t, toolsRoot, "tools/internal/latencygate/seed_graph.go", create)
+	writeSweepLiteral(t, toolsRoot, "internal/storage/seed.go", create)
+	toolsFindings, toolsCandidates := sweepIndexedWrites(t, toolsRoot, sweepDirs)
+	toolsGot := map[string]bool{}
+	for _, f := range toolsFindings {
+		toolsGot[strings.SplitN(f.file, ":", 2)[0]] = true
+	}
+	if toolsGot["tools/internal/latencygate/seed_graph.go"] {
+		t.Errorf("tools/internal/latencygate/seed_graph.go scanned, want omitted by sweepDirs; findings = %v", toolsFindings)
+	}
+	if !toolsGot["internal/storage/seed.go"] {
+		t.Errorf("internal/storage/seed.go not flagged in sweepDirs control; findings = %v", toolsFindings)
+	}
+	if toolsCandidates != 1 {
+		t.Errorf("tools candidates = %d, want 1 (only the production literal)", toolsCandidates)
 	}
 }

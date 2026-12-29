@@ -173,7 +173,7 @@ write-once:
 Generate both from a tree with `dirgate baseline`. The output is deterministic.
 
 ```bash
-cd go && go run ./internal/devcmd/dirgate -repo .. -base-ref origin/main baseline
+cd go/tools && go run ./internal/devcmd/dirgate -repo ../.. -base-ref origin/main baseline
 ```
 
 Run it once at landing and again after any rebase, so the real tree is GREEN with
@@ -194,5 +194,5 @@ the cap. The gate prints a note for each marker that is not a live naming escape
 ```bash
 bash scripts/verify-dirgate.sh --pre-push   # what make pre-push runs
 bash scripts/verify-dirgate.sh --ci         # the merge ref against HEAD^1
-cd go && go test ./internal/devcmd/dirgate/ -count=1    # the seeded RED and GREEN cases
+cd go/tools && go test ./internal/devcmd/dirgate/ -count=1    # the seeded RED and GREEN cases
 ```

@@ -22,8 +22,8 @@ gates:
       - "testdata/golden/e2e-20repo-snapshot.json"
       - "testdata/cassettes/vulnerabilityintelligence/**"
     local:
-      command: "cd go && go test ./internal/ifa ./internal/ifa/materializededges -count=1 && go test ./internal/reducer/... -count=1 && cd tools && go test ./cmd/ifa -count=1"
-      test_command: "cd go && go test ./internal/ifa ./internal/ifa/materializededges -count=1 && go test ./internal/reducer/... -count=1 && cd tools && go test ./cmd/ifa -count=1"
+      command: "(cd go/tools && go test ./cmd/ifa -count=1) && (cd go && go test ./internal/ifa ./internal/ifa/materializededges -count=1 && go test ./internal/reducer/... -count=1)"
+      test_command: "(cd go/tools && go test ./cmd/ifa -count=1) && (cd go && go test ./internal/ifa ./internal/ifa/materializededges -count=1 && go test ./internal/reducer/... -count=1)"
     ci:
       workflow: test.yml
       job: "go-core"

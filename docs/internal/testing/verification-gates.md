@@ -281,7 +281,7 @@ a blocking check with a seeded RED/GREEN self-test (#12129):
 
 | Rule | Check | Self-test |
 | --- | --- | --- |
-| PR text passes the publish skill's shape check | the `shape` arm of `ci-gates pre-enqueue-check` | `cd go && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1` |
+| PR text passes the publish skill's shape check | the `shape` arm of `ci-gates pre-enqueue-check` | `cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1` |
 | No closing keyword unless the issue should close | the `closing` arm of the same script | same |
 | Every new or changed exported Go identifier has a useful doc comment | registry gate `exported-doc-comments`: `scripts/verify-exported-doc-comments.sh` | `scripts/test-exported-doc-comments.sh` |
 

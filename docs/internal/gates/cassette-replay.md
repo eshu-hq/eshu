@@ -313,9 +313,9 @@ pre-PR gate before pushing.
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-(cd go && go test ./internal/conformance -count=1)
+(cd go/tools && go test ./internal/conformance -count=1)
 (cd go && go test ./internal/replay/... -count=1)
-(cd go && go test ./cmd/replay-coverage-gate ./internal/replaycoverage -count=1)
+(cd go/tools && go test ./cmd/replay-coverage-gate -count=1) and (cd go && go test ./internal/replaycoverage -count=1)
 bash scripts/test-verify-replay-coverage-gate.sh
 bash scripts/verify-replay-coverage-gate.sh --blocking
 make pre-pr
@@ -325,8 +325,8 @@ For generated replay dashboard updates, refresh through the owning test:
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-(cd go && go test ./cmd/replay-coverage-gate/ -update-dashboard)
-(cd go && go test ./cmd/replay-coverage-gate/ -update-report)
+(cd go/tools && go test ./cmd/replay-coverage-gate/ -update-dashboard)
+(cd go/tools && go test ./cmd/replay-coverage-gate/ -update-report)
 ```
 
 For API/MCP/CLI golden truth, also run the golden-corpus gate commands named in

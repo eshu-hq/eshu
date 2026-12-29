@@ -42,7 +42,7 @@ logic lives in [`internal/replaycoverage`](../../../internal/replaycoverage).
 ## Run
 
 ```bash
-cd go && go run ./cmd/replay-coverage-gate \
+cd go/tools && go run ./cmd/replay-coverage-gate \
   -specs-dir ../specs \
   -snapshot ../testdata/golden/e2e-20repo-snapshot.json \
   -repo-root .. \

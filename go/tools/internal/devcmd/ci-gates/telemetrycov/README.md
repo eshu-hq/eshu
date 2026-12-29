@@ -8,7 +8,7 @@ See [doc.go](doc.go) for the package contract and invariants.
 ## Usage
 
 ```bash
-cd go && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root .. [--base <ref>]
+cd go/tools && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ../.. [--base <ref>]
 ```
 
 Environment variables honored (CLI flags take precedence):
@@ -29,5 +29,5 @@ emit runtime metrics, mutate repository files, or manage CI workflows.
 ## Tests
 
 ```bash
-cd go && go test -race -count=1 ./internal/devcmd/ci-gates/telemetrycov/...
+cd go/tools && go test -race -count=1 ./internal/devcmd/ci-gates/telemetrycov/...
 ```

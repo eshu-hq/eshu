@@ -139,7 +139,7 @@ func runWithEnv(args []string, getenv func(string) string, stdout, stderr io.Wri
 		_, _ = fmt.Fprintf(stderr, "    the existing signal that already covers the stage\n")
 		_, _ = fmt.Fprintf(stderr, "  - Fix or remove a doc row that names a file or glob with no matching target\n")
 		_, _ = fmt.Fprintf(stderr, "  - Fix a malformed row missing its file/glob, metric, or category column\n")
-		_, _ = fmt.Fprintln(stderr, "FIX: apply one of the fixes above to docs/internal/observability/telemetry-coverage*.md or go/internal/telemetry/instruments.go, then re-run (cd go && ESHU_TELEMETRY_COVERAGE_BASE=<base> go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ..)")
+		_, _ = fmt.Fprintln(stderr, "FIX: apply one of the fixes above to docs/internal/observability/telemetry-coverage*.md or go/internal/telemetry/instruments.go, then re-run (cd go/tools && ESHU_TELEMETRY_COVERAGE_BASE=<base> go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ../..)")
 		return ErrDrift
 	}
 

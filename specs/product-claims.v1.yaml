@@ -273,7 +273,7 @@ claims:
     deterministic_evidence_source: "API and MCP tests compare against the same embedded capability catalog artifact."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/apicontract/toolcatalog ./internal/capabilitycatalog -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1 && cd tools && go test ./cmd/capability-inventory -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1"
+      command: "(cd go/tools && go test ./cmd/capability-inventory -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1) && (cd go && go test ./internal/apicontract/toolcatalog ./internal/capabilitycatalog -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1)"
       artifact: go/internal/capabilitycatalog/data/catalog.generated.json
       signals:
         - capability: capability_catalog.list

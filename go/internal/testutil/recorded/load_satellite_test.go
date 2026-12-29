@@ -53,8 +53,8 @@ func recordedLiveCases() ([]liveFileCase, []liveTreeCase) {
 			sourceFile:   "Jenkinsfile",
 		},
 		{
-			pkg:          "internal/accuracygate",
-			fixturePath:  "../../accuracygate/testdata/recorded/complexity_go_branchy.fixture.json",
+			pkg:          "tools/internal/accuracygate",
+			fixturePath:  "../../../tools/internal/accuracygate/testdata/recorded/complexity_go_branchy.fixture.json",
 			wantLanguage: "go",
 			inlineName:   "branchy.go",
 			inlineSource: "package p\n\nfunc Branchy(x int) int {\n\tif x > 0 && x < 10 {\n\t\treturn 1\n\t}\n\tfor range []int{} {\n\t}\n\tswitch x {\n\tcase 1:\n\t\treturn 2\n\t}\n\treturn 0\n}\n",
@@ -179,8 +179,9 @@ func TestRecordedSampleFixturesMatchLiveSatellite(t *testing.T) {
 	}
 }
 
-// assertAllConsumingPackagesCovered fails if any package under go/internal
-// imports internal/testutil/recorded without a representative case in
+// assertAllConsumingPackagesCovered fails if any package under go/ (both the
+// internal/ tree and the nested tools/ module) imports
+// internal/testutil/recorded without a representative case in
 // recordedLiveCases.
 func assertAllConsumingPackagesCovered(t *testing.T, fileCases []liveFileCase, treeCases []liveTreeCase) {
 	t.Helper()
@@ -197,9 +198,9 @@ func assertAllConsumingPackagesCovered(t *testing.T, fileCases []liveFileCase, t
 	}
 
 	const importLine = `"github.com/eshu-hq/eshu/go/internal/testutil/recorded"`
-	internalFS := os.DirFS("../..")
+	goFS := os.DirFS("../../..")
 	consumers := map[string]struct{}{"internal/testutil/recorded": {}}
-	err := fs.WalkDir(internalFS, ".", func(rel string, d fs.DirEntry, walkErr error) error {
+	err := fs.WalkDir(goFS, ".", func(rel string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -212,18 +213,18 @@ func assertAllConsumingPackagesCovered(t *testing.T, fileCases []liveFileCase, t
 		if !strings.HasSuffix(rel, "_test.go") {
 			return nil
 		}
-		body, err := fs.ReadFile(internalFS, rel)
+		body, err := fs.ReadFile(goFS, rel)
 		if err != nil {
 			return err
 		}
 		if strings.Contains(string(body), importLine) {
 			pkgDir := filepath.ToSlash(filepath.Dir(rel))
-			consumers["internal/"+pkgDir] = struct{}{}
+			consumers[pkgDir] = struct{}{}
 		}
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("walk internal packages: %v", err)
+		t.Fatalf("walk go packages: %v", err)
 	}
 
 	var missing []string

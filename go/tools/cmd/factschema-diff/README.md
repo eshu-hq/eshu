@@ -95,7 +95,7 @@ This is a command package, invoked via `scripts/verify-factschema-diff.sh`
 `factschema-diff` gate) or directly:
 
 ```bash
-cd go && go run ./cmd/factschema-diff -repo-root .. -base-ref <ref>
+cd go/tools && go run ./cmd/factschema-diff -repo-root ../.. -base-ref <ref>
 ```
 
 Run `go run ./cmd/factschema-diff -help` for the full flag reference.

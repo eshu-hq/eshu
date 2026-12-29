@@ -98,5 +98,5 @@ drift between your `Observe` model and real projection is caught upstream.
 ## Running
 
 ```bash
-cd go && go test ./internal/conformance -count=1
+cd go/tools && go test ./internal/conformance -count=1
 ```

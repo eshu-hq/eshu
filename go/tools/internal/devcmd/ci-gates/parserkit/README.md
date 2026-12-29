@@ -31,7 +31,7 @@ long-running runtime, metrics, or tracing pipeline.
 Invoke locally from `go/`:
 
 ```bash
-cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..
+cd go/tools && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ../..
 ```
 
 CI invokes the same command in `.github/workflows/static-contract-gates.yml`
@@ -40,5 +40,5 @@ CI invokes the same command in `.github/workflows/static-contract-gates.yml`
 ## Tests
 
 ```bash
-cd go && go test -race -count=1 ./internal/devcmd/ci-gates/parserkit/...
+cd go/tools && go test -race -count=1 ./internal/devcmd/ci-gates/parserkit/...
 ```

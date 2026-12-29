@@ -367,5 +367,5 @@ by the 2026-07 hardening review either.**
 ## Tests
 
 ```bash
-cd go && go test ./internal/devcmd/heredoc-budget -count=1
+cd go/tools && go test ./internal/devcmd/heredoc-budget -count=1
 ```

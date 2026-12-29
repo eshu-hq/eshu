@@ -5,14 +5,14 @@ trusted a single zero-pending read, ran under the wrong account, or exited
 silently.
 
 ```bash
-cd go && go run ./internal/devcmd/pr-watch -dir .. -account <gh-login> 9101 9102   # foreground
+cd go/tools && go run ./internal/devcmd/pr-watch -dir ../.. -account <gh-login> 9101 9102   # foreground
 ```
 
 Run the built binary in the background under the harness Monitor so each
 output line wakes the agent:
 
 ```bash
-cd go && go build -o /tmp/pr-watch ./internal/devcmd/pr-watch
+cd go/tools && go build -o /tmp/pr-watch ./internal/devcmd/pr-watch
 ESHU_PR_WATCH_ACCOUNT=<gh-login> /tmp/pr-watch -dir /path/to/worktree 9101 9102   # -dir must be the repo root
 ```
 

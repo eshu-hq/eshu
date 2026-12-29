@@ -16,14 +16,14 @@ This command owns only the CLI surface: flag parsing, invoking
 own payload struct definitions (`github.com/eshu-hq/eshu-sdk/factschema/{aws,iam}/v1/...`), handler
 business logic, or the forward-direction schema-diff gate (a
 separate, already-landed gate,
-[`go/cmd/factschema-diff`](../factschema-diff)).
+[go/tools/cmd/factschema-diff](../factschema-diff)).
 
 ## Modes
 
 ### generate
 
 ```bash
-go run ./cmd/payload-usage-manifest -mode generate [-out <path>]
+cd go/tools && go run ./cmd/payload-usage-manifest -mode generate [-out <path>]
 ```
 
 Runs the full derivation and prints the manifest as indented JSON (to stdout
@@ -34,7 +34,7 @@ to check one in.
 ### gate
 
 ```bash
-go run ./cmd/payload-usage-manifest -mode gate
+cd go/tools && go run ./cmd/payload-usage-manifest -mode gate
 ```
 
 Runs the full derivation, compares every used field against the checked-in

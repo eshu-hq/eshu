@@ -11,7 +11,7 @@ reviewers inspect one report instead of re-running each query.
 
 ```bash
 GH_TOKEN="$(gh auth token --user <account>)" \
-  (cd go && go run ./internal/devcmd/ci-gates pre-enqueue-check --repo-root .. <pr-number> <expected-head-sha>)
+  (cd go/tools && go run ./internal/devcmd/ci-gates pre-enqueue-check --repo-root ../.. <pr-number> <expected-head-sha>)
 ```
 
 `<expected-head-sha>` is the full 40-character SHA that passed review. The
@@ -66,7 +66,7 @@ objects only, and `git merge-tree --write-tree` writes loose objects only.
 ## Self-test
 
 ```bash
-cd go && go test -race -count=1 ./internal/devcmd/ci-gates/preenqueue/...
+cd go/tools && go test -race -count=1 ./internal/devcmd/ci-gates/preenqueue/...
 ```
 
 The self-test is hermetic in Go (`go/tools/internal/devcmd/ci-gates/preenqueue/`).

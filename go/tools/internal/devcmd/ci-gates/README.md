@@ -441,5 +441,5 @@ fact emission, graph writes, or telemetry.
 ## Tests
 
 ```bash
-cd go && go test ./internal/devcmd/ci-gates/ -count=1
+cd go/tools && go test ./internal/devcmd/ci-gates/ -count=1
 ```

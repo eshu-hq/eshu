@@ -397,7 +397,7 @@ common dir.
 ## Focused (credential-free) proof
 
 ```bash
-cd go && go test ./cmd/read-api-latency-gate -count=1
+cd go/tools && go test ./cmd/read-api-latency-gate -count=1
 ```
 
 This exercises the seed-distribution logic, route selection, the sweep's

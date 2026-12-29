@@ -43,9 +43,12 @@ documentation:
 
 - `go/cmd/` — shipped Eshu runtime binaries, verifier gates, and E2E test
   mocks, each with its own `README.md` and `doc.go`.
-- `go/internal/` — internal runtime packages (including `go/internal/devcmd/`
-  for repository developer and CI helper binaries that are never shipped as
-  runtime services), each with its own `README.md` and `doc.go`.
+- `go/internal/` — internal runtime packages, each with its own `README.md`
+  and `doc.go`.
+- `go/tools/` — the nested tools module (`go/tools/cmd/` and
+  `go/tools/internal/`, including `go/tools/internal/devcmd/` for repository
+  developer and CI helper binaries that are never shipped as runtime
+  services), each package with its own `README.md` and `doc.go`.
 - `go/pkg/` — shared importable data-plane helpers (`go/pkg/log` for canonical
   `slog` attribute constructors backed by `go/internal/telemetry`).
 
@@ -81,7 +84,7 @@ and points `eshu-mcp-server` at it.
 
 ## Per-package documentation convention
 
-Every Go package directory under `go/cmd/` and `go/internal/` carries two docs
+Every Go package directory under `go/cmd/`, `go/internal/`, `go/tools/cmd/`, and `go/tools/internal/` carries two docs
 with separate jobs:
 
 - `doc.go` for the godoc contract (`go doc ./<pkg>`).

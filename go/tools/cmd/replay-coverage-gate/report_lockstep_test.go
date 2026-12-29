@@ -16,7 +16,7 @@ import (
 // registries + manifest, mirroring -update-dashboard. Run after a change that
 // moves coverage (a new scenario, a registry edit), then review the diff:
 //
-//	cd go && go test ./cmd/replay-coverage-gate/ -update-report
+//	cd go/tools && go test ./cmd/replay-coverage-gate/ -update-report
 //
 // Without it, TestCommittedReportIsCurrent fails on any drift — so the
 // committed report can never go stale relative to the real coverage.

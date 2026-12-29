@@ -68,7 +68,7 @@ history is how metrics are tracked over time.
 ## Running the gate
 
 ```bash
-cd go && go test ./internal/accuracygate -count=1
+cd go/tools && go test ./internal/accuracygate -count=1
 # or the CI wrapper:
 scripts/verify_accuracy_golden_gate.sh
 ```

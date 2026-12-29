@@ -130,10 +130,10 @@ proof exists.
 by `Load`. Regenerate and verify it with:
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/capability-inventory -mode generate
 go run ./cmd/capability-inventory -mode verify
-go run ./cmd/capability-inventory -mode budget-proof -budget-artifact ../capability-budget-proof.json
+go run ./cmd/capability-inventory -mode budget-proof -budget-artifact ../../capability-budget-proof.json
 ```
 
 `TestVerifyAgainstRealSpecs` (in `go/tools/cmd/capability-inventory`) is the drift gate:

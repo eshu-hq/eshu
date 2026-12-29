@@ -103,8 +103,8 @@ Use this runbook when adding a new `eshu_dp_*` metric or a new pipeline stage.
 6. **Run the verifier locally.**
 
    ```bash
-   cd go && go test ./internal/devcmd/ci-gates/telemetrycov/... -count=1
-   cd go && ESHU_TELEMETRY_COVERAGE_BASE=origin/main go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ..
+   cd go/tools && go test ./internal/devcmd/ci-gates/telemetrycov/... -count=1
+   cd go/tools && ESHU_TELEMETRY_COVERAGE_BASE=origin/main go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ../..
    ```
 
 7. **Watch the CI gate.** PR pushes trigger the "Verify telemetry coverage
@@ -139,8 +139,8 @@ minutes.
    `file:line` dispatcher are still accurate. The X2 verifier does not
    catch every drift (see Limitations below); the human audit is part of
    the discipline.
-2. **Run the verifier.** `cd go && go test ./internal/devcmd/ci-gates/telemetrycov/... -count=1`
-   runs the unit/integration suite and `cd go && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ..`
+2. **Run the verifier.** `cd go/tools && go test ./internal/devcmd/ci-gates/telemetrycov/... -count=1`
+   runs the unit/integration suite and `cd go/tools && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ../..`
    (with `ESHU_TELEMETRY_COVERAGE_BASE=origin/main`) runs the gate. Both pass
    on `main`; the X2 PR proved it.
 3. **Check CI.** Open any merged PR from Epic X. The

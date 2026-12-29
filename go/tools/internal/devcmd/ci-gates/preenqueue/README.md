@@ -8,8 +8,8 @@ See [doc.go](doc.go) for the eight-arm contract and exit-code semantics.
 ## Usage
 
 ```bash
-cd go && go run ./internal/devcmd/ci-gates pre-enqueue-check \
-  [--repo-root ..] \
+cd go/tools && go run ./internal/devcmd/ci-gates pre-enqueue-check \
+  [--repo-root ../..] \
   [--dispositioned <context>=<issue-or-reason>]... \
   <pr-number> <expected-head-sha>
 ```
@@ -39,5 +39,5 @@ outputs and loads live required contexts from `internal/cigates`.
 ## Tests
 
 ```bash
-cd go && go test -race -count=1 ./internal/devcmd/ci-gates/preenqueue/...
+cd go/tools && go test -race -count=1 ./internal/devcmd/ci-gates/preenqueue/...
 ```
