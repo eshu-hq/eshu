@@ -3,13 +3,7 @@
 
 package ssmhost
 
-import (
-	"sort"
-	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	factsssm "github.com/eshu-hq/eshu/go/internal/ssmhost"
-)
+import factsssm "github.com/eshu-hq/eshu/go/internal/ssmhost"
 
 // HostStreamAssessment holds the typed decoded observations and stream
 // freshness/coherence verdicts for one EC2 managed node without building
@@ -19,73 +13,3 @@ type HostStreamAssessment = factsssm.HostStreamAssessment
 
 // AssessHosts aliases the Layer 0 per-host SSM stream assessment helper.
 var AssessHosts = factsssm.AssessHosts
-
-func groupHostWork(
-	apps []ApplicationObservation,
-	platforms []PlatformObservation,
-) (map[string]*hostWork, []string, map[string]int) {
-	skipped := map[string]int{}
-	byHost := map[string]*hostWork{}
-	for _, app := range apps {
-		work := workFor(byHost, app.HostTuple())
-		if app.Tombstone {
-			work.skipped[skipTombstone]++
-			skipped[skipTombstone]++
-			continue
-		}
-		work.apps = append(work.apps, app)
-	}
-	for _, platform := range platforms {
-		work := workFor(byHost, platform.HostTuple())
-		if platform.Tombstone {
-			work.skipped[skipTombstone]++
-			skipped[skipTombstone]++
-			continue
-		}
-		work.platforms = append(work.platforms, platform)
-	}
-	keys := make([]string, 0, len(byHost))
-	for key := range byHost {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return byHost, keys, skipped
-}
-
-func assessOneHost(
-	work *hostWork,
-	bounds Bounds,
-	now time.Time,
-) (HostStreamAssessment, map[string][]PlatformObservation, []string) {
-	assessed := HostStreamAssessment{
-		Host:                  work.host,
-		Apps:                  work.apps,
-		Platforms:             work.platforms,
-		PlatformVerdicts:      map[string]cloud.SSMHostStreamAssessment{},
-		PairedPlatformSources: map[string]bool{},
-		Skipped:               work.skipped,
-	}
-	assessed.AppVerdict = cloud.AssessSSMHostApplicationStream(applicationViewRows(work.apps), now, bounds.MaxCaptureAge)
-	platformBySource := groupPlatformsBySource(work.platforms)
-	sources := make([]string, 0, len(platformBySource))
-	for source := range platformBySource {
-		sources = append(sources, source)
-	}
-	sort.Strings(sources)
-	for _, source := range sources {
-		if platformContentConflict(platformBySource[source]) {
-			assessed.ConflictedPlatformSources = append(assessed.ConflictedPlatformSources, source)
-			assessed.PlatformVerdicts[source] = cloud.SSMHostStreamAssessment{Reason: "conflicting platform observations stay unresolved"}
-			continue
-		}
-		verdict := assessPlatformSource(platformBySource[source], now, bounds)
-		assessed.PlatformVerdicts[source] = verdict
-		if !verdict.Complete || !assessed.AppVerdict.Complete {
-			continue
-		}
-		if cloud.SSMSkewPairs(assessed.AppVerdict.CaptureTime, verdict.CaptureTime, bounds.MaxCrossTypeSkew) {
-			assessed.PairedPlatformSources[source] = true
-		}
-	}
-	return assessed, platformBySource, sources
-}

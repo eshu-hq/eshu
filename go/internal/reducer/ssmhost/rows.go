@@ -53,9 +53,8 @@ type CommittedHost struct {
 	HasAppCapture bool
 }
 
-// Skip reasons for the bounded completion-log tally. A tombstoned fact
-// withdraws its observation; it is counted, never silently dropped.
-const skipTombstone = "tombstone"
+// Skip reasons for the bounded completion-log tally.
+const skipTombstone = factsssm.SkipTombstone
 
 // HostProjection is one host's assessed projection: the stream verdicts, the
 // supersession decision, and the deterministic graph rows for a superseding
@@ -102,13 +101,12 @@ func ProjectHosts(
 	bounds Bounds,
 	now time.Time,
 ) ([]HostProjection, ProjectionTally) {
-	byHost, keys, skipped := groupHostWork(apps, platforms)
+	assessments, skipped := factsssm.AssessHostsWithSkipped(apps, platforms, bounds, now)
 	tally := ProjectionTally{Skipped: skipped}
 
-	projections := make([]HostProjection, 0, len(keys))
-	for _, key := range keys {
-		work := byHost[key]
-		projection := projectOneHost(work, committed[key], bounds, now)
+	projections := make([]HostProjection, 0, len(assessments))
+	for _, assessed := range assessments {
+		projection := projectOneHost(assessed, committed[HostKey(assessed.Host)])
 		projections = append(projections, projection)
 		tally.Hosts++
 		if projection.Supersede {
@@ -120,25 +118,7 @@ func ProjectHosts(
 	return projections, tally
 }
 
-type hostWork struct {
-	host      cloud.SSMHostTuple
-	apps      []ApplicationObservation
-	platforms []PlatformObservation
-	skipped   map[string]int
-}
-
-func workFor(byHost map[string]*hostWork, host cloud.SSMHostTuple) *hostWork {
-	key := HostKey(host)
-	work, ok := byHost[key]
-	if !ok {
-		work = &hostWork{host: host, skipped: map[string]int{}}
-		byHost[key] = work
-	}
-	return work
-}
-
-func projectOneHost(work *hostWork, prior CommittedHost, bounds Bounds, now time.Time) HostProjection {
-	assessed, platformBySource, sources := assessOneHost(work, bounds, now)
+func projectOneHost(assessed HostStreamAssessment, prior CommittedHost) HostProjection {
 	projection := HostProjection{
 		Host:                      assessed.Host,
 		AppVerdict:                assessed.AppVerdict,
@@ -156,27 +136,21 @@ func projectOneHost(work *hostWork, prior CommittedHost, bounds Bounds, now time
 	}
 	projection.Supersede = true
 	projection.Reason = "complete capture supersedes prior truth"
-	projection.AppRows = buildApplicationRows(work.apps)
+	projection.AppRows = buildApplicationRows(assessed.Apps)
+	platformBySource := groupPlatformsBySource(assessed.Platforms)
+	sources := make([]string, 0, len(platformBySource))
+	for source := range platformBySource {
+		sources = append(sources, source)
+	}
+	sort.Strings(sources)
 	for _, source := range sources {
-		if platformContentConflict(platformBySource[source]) {
+		if factsssm.PlatformContentConflict(platformBySource[source]) {
 			continue
 		}
 		projection.PlatformRows = append(projection.PlatformRows, buildPlatformRow(newestPlatform(platformBySource[source])))
 	}
 	projection.EdgeRows = buildPairEdges(projection.AppRows, projection.PlatformRows, assessed.PairedPlatformSources)
 	return projection
-}
-
-func applicationViewRows(apps []ApplicationObservation) []cloud.SSMHostApplicationViewRow {
-	rows := make([]cloud.SSMHostApplicationViewRow, 0, len(apps))
-	for _, app := range apps {
-		rows = append(rows, cloud.SSMHostApplicationViewRow{
-			Host:        app.HostTuple(),
-			CaptureTime: app.CaptureTime,
-			RowHash:     CanonicalApplicationRowHash(app.Application),
-		})
-	}
-	return rows
 }
 
 func groupPlatformsBySource(platforms []PlatformObservation) map[string][]PlatformObservation {
@@ -187,26 +161,10 @@ func groupPlatformsBySource(platforms []PlatformObservation) map[string][]Platfo
 	return grouped
 }
 
-// platformContentConflict reports whether one host and provenance carries
-// conflicting platform content in one generation. Identical observations are
-// duplicate delivery; differing platform fields are ambiguous and stay
-// unresolved — never settled by ordering.
-func platformContentConflict(platforms []PlatformObservation) bool {
-	first := platforms[0]
-	for _, other := range platforms[1:] {
-		if deref(other.PlatformType) != deref(first.PlatformType) ||
-			deref(other.PlatformName) != deref(first.PlatformName) ||
-			deref(other.PlatformVersion) != deref(first.PlatformVersion) {
-			return true
-		}
-	}
-	return false
-}
-
 // newestPlatform resolves duplicate platform delivery by the #5007
 // max-source-order rule: the latest observation wins the row, independent of
 // slice order or worker commit order. It never resolves conflicting content;
-// callers check platformContentConflict first.
+// callers check factsssm.PlatformContentConflict first.
 func newestPlatform(platforms []PlatformObservation) PlatformObservation {
 	winner := platforms[0]
 	for _, other := range platforms[1:] {
@@ -215,22 +173,6 @@ func newestPlatform(platforms []PlatformObservation) PlatformObservation {
 		}
 	}
 	return winner
-}
-
-// assessPlatformSource verdicts one conflict-free provenance stream. Callers
-// check platformContentConflict first; conflicting content never reaches this
-// assessment.
-func assessPlatformSource(platforms []PlatformObservation, now time.Time, bounds Bounds) cloud.SSMHostStreamAssessment {
-	rows := make([]cloud.SSMHostPlatformViewRow, 0, len(platforms))
-	for _, platform := range platforms {
-		rows = append(rows, cloud.SSMHostPlatformViewRow{
-			Host:            platform.HostTuple(),
-			SourceType:      platform.SourceType,
-			CaptureTime:     deref(platform.CaptureTime),
-			ObservationTime: platform.ObservationTime,
-		})
-	}
-	return cloud.AssessSSMHostPlatformStream(rows, now, bounds.MaxCaptureAge, bounds.MaxPlatformObservationAge)
 }
 
 func buildApplicationRows(apps []ApplicationObservation) []map[string]any {

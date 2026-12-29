@@ -196,10 +196,12 @@ type DriftedAttribute struct {
 	Observed string
 }
 
-// containerImageAttributeKey is the synthetic DriftedAttribute.Key used for
+// ContainerImageAttributeKey is the synthetic DriftedAttribute.Key used for
 // the ECS container-image comparison, which compares ResourceRow.ContainerImages
 // sets rather than a single Attributes[key] scalar.
-const containerImageAttributeKey = "image"
+const ContainerImageAttributeKey = "image"
+
+const containerImageAttributeKey = ContainerImageAttributeKey
 
 // containerImageJoinSeparator joins multiple declared or observed container
 // images into one evidence-atom-safe string. It is chosen to never collide
@@ -207,10 +209,12 @@ const containerImageAttributeKey = "image"
 // or @sha256:digest), which never contain a pipe.
 const containerImageJoinSeparator = "|"
 
-// ecsTaskDefinitionResourceType is the Terraform resource type
+// ECSTaskDefinitionResourceType is the Terraform resource type
 // ClassifyValueDrift consults ContainerImages for, instead of the scalar
 // Attributes allowlist.
-const ecsTaskDefinitionResourceType = "aws_ecs_task_definition"
+const ECSTaskDefinitionResourceType = "aws_ecs_task_definition"
+
+const ecsTaskDefinitionResourceType = ECSTaskDefinitionResourceType
 
 // Classify returns the cloud-runtime finding for one ARN join or an empty
 // string when cloud, state, and config converge. The dispatch is exclusive:

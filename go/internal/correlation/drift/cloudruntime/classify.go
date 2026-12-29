@@ -51,6 +51,6 @@ var ClassifyValueDrift = clouddrift.ClassifyValueDrift
 var ClassifyContainerImageDrift = clouddrift.ClassifyContainerImageDrift
 
 const (
-	containerImageAttributeKey    = "image"
-	ecsTaskDefinitionResourceType = "aws_ecs_task_definition"
+	containerImageAttributeKey    = clouddrift.ContainerImageAttributeKey
+	ecsTaskDefinitionResourceType = clouddrift.ECSTaskDefinitionResourceType
 )

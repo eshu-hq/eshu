@@ -14,10 +14,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
 
+// SkipTombstone is the completion-log skip reason for a tombstoned SSM fact.
+const SkipTombstone = "tombstone"
+
 const (
 	sourceOrderKeyTimestampLayout = "2006-01-02T15:04:05.000000000Z"
 	sourceOrderKeySeparator       = "|"
-	skipTombstone                 = "tombstone"
+	skipTombstone                 = SkipTombstone
 )
 
 // Bounds carries the freshness configuration one SSM host projection is
@@ -141,13 +144,25 @@ func AssessHosts(
 	if err := bounds.Validate(); err != nil {
 		return nil, err
 	}
-	byHost, keys, _ := groupHostWork(apps, platforms)
+	out, _ := AssessHostsWithSkipped(apps, platforms, bounds, now)
+	return out, nil
+}
+
+// AssessHostsWithSkipped groups and assesses per-host SSM streams and returns
+// both the ordered per-host assessments and the aggregate skipped-fact tally.
+func AssessHostsWithSkipped(
+	apps []ApplicationObservation,
+	platforms []PlatformObservation,
+	bounds Bounds,
+	now time.Time,
+) ([]HostStreamAssessment, map[string]int) {
+	byHost, keys, skipped := groupHostWork(apps, platforms)
 	out := make([]HostStreamAssessment, 0, len(keys))
 	for _, key := range keys {
 		assessed, _, _ := assessOneHost(byHost[key], bounds, now)
 		out = append(out, assessed)
 	}
-	return out, nil
+	return out, skipped
 }
 
 func envelopeSourceOrderKey(env facts.Envelope) string {

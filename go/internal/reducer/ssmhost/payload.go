@@ -52,13 +52,4 @@ func PlatformStableKey(platform Platform) string {
 
 // CanonicalApplicationRowHash returns the hex SHA-256 of the canonical
 // allowlisted row.
-func CanonicalApplicationRowHash(app Application) string {
-	return factsssm.CanonicalApplicationRowHash(app)
-}
-
-func deref(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
-}
+var CanonicalApplicationRowHash = factsssm.CanonicalApplicationRowHash
