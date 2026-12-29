@@ -50,9 +50,9 @@
 #   pending something still running / the source workflow has not registered
 #           -> leave the issue alone, status pending
 #   unknown a required run was cancelled and never re-run (no verdict), a run
-#           listing came back truncated, or no scheduled ruleset verification
-#           has completed yet or the newest is older than 12h (cannot prove
-#           green)
+#           listing came back truncated, or no ruleset verification (schedule
+#           or workflow_dispatch) has completed yet or the newest is >12h
+#           (cannot prove green)
 #           -> leave the issue alone, status error
 #
 # The required workflows are not listed here: they are the watcher's own wake
@@ -72,7 +72,7 @@
 # scripts/test-main-health.sh fails if a gh call appears anywhere else.
 #
 # API cost per evaluation is bounded and independent of history length: one
-# commit read, one ruleset probe (one page of 10 runs), one filtered run listing per
+# commit read, two ruleset probes (one 10-run page per allowlisted event), one filtered run listing per
 # event (push, schedule) plus one per required workflow file that has a
 # workflow_run trigger, one job listing per failed run, the open issues, and
 # the tip's combined status (one read).
@@ -269,7 +269,7 @@ verdicts="$(jq -c --argjson req "${req_json}" '
 # (#7430, #7448). Never drop the event allowlist.
 ruleset_json="$(
 	for ev in schedule workflow_dispatch; do
-		gh_get "repos/${repo}/actions/workflows/${ruleset_file}/runs?event=${ev}&status=completed&branch=${branch}&per_page=10"
+		gh_get "repos/${repo}/actions/workflows/${ruleset_file}/runs?event=${ev}&status=completed&branch=${branch}&per_page=10" || exit 1
 	done | jq -cs '[.[].workflow_runs[]?] | if length == 0 then null else max_by(.created_at // "") end'
 )"
 # The verifier runs every 6h. A newest completed run older than two periods
@@ -464,9 +464,9 @@ unknown)
 	if [[ "${truncated}" == "true" ]]; then
 		status_desc="Run listing for ${short} was truncated; cannot prove main green"
 	elif [[ "${ruleset_stale}" == "true" && "${n_unknown}" -eq 0 ]]; then
-		status_desc="Latest scheduled ruleset verification is older than 12h ($((ruleset_age_s / 3600))h); cannot prove main green"
+		status_desc="Latest ruleset verification is older than 12h ($((ruleset_age_s / 3600))h); cannot prove main green"
 	elif [[ "${ruleset_missing}" == "true" && "${n_unknown}" -eq 0 ]]; then
-		status_desc="No completed scheduled ruleset verification yet; cannot prove main green"
+		status_desc="No completed ruleset verification yet; cannot prove main green"
 	else
 		status_desc="A required workflow on ${short} was cancelled and has no verdict; re-run it"
 	fi

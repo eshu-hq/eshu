@@ -99,3 +99,15 @@ ruleset_runs "75:success:600:pull_request"
 run_watcher
 check "#13545 T11: pull_request success alone cannot prove green: unknown" "$(ok out_has 'state=unknown')"
 check "#13545 T11: ruleset probe queries both schedule and workflow_dispatch" "$(ok called '^api repos/eshu-hq/eshu/actions/workflows/required-gates.yml/runs\?event=workflow_dispatch&.*per_page=10')"
+
+# T12: a failure of EITHER ruleset query must abort fail-closed (never mask a
+# failed schedule query behind a succeeding workflow_dispatch query).
+for fail_ev in schedule workflow_dispatch; do
+	new_case "r13545-read-fail-${fail_ev}" "${TIP}"
+	green_runs
+	ruleset_runs "72:success:7200:schedule" "73:success:1800:workflow_dispatch"
+	echo "repos/eshu-hq/eshu/actions/workflows/required-gates.yml/runs?event=${fail_ev}&status=completed&branch=main&per_page=10" >"${case_dir}/read-fails"
+	run_watcher
+	check "#13545 T12: ${fail_ev} query failure aborts non-zero" "$([ "${last_rc}" -ne 0 ] && echo 0 || echo 1)"
+	check "#13545 T12: ${fail_ev} query failure posts no commit status" "$(ok not_called "${STATUS_POST}")"
+done
