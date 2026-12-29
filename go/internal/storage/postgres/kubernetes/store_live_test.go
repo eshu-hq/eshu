@@ -105,6 +105,8 @@ func TestKubernetesObjectsStoreLiveRoundTripAndFencing(t *testing.T) {
 	if fmt.Sprint(before["a"]) != fmt.Sprint(after["a"]) {
 		t.Fatalf("replay changed row a: before=%+v after=%+v", before["a"], after["a"])
 	}
+
+	t.Run("generation_aware_fencing", func(t *testing.T) { runKubernetesGenerationFenceLive(ctx, t, db) })
 }
 
 func TestKubernetesObjectsStoreLivePartialNeverPrunesCompletePrunes(t *testing.T) {
@@ -197,6 +199,8 @@ func TestKubernetesObjectsStoreLiveTombstonesHonorFencing(t *testing.T) {
 	if keys := slices.Sorted(maps.Keys(readRows(ctx, t, db, liveCluster))); !slices.Equal(keys, []string{"b"}) {
 		t.Fatalf("rows after tombstones = %v, want [b]", keys)
 	}
+
+	t.Run("generation_aware_fencing", func(t *testing.T) { runKubernetesTombstoneGenerationFenceLive(ctx, t, db) })
 }
 
 func TestKubernetesObjectsStoreLiveScopeDeleteCascades(t *testing.T) {
