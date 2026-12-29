@@ -56,7 +56,7 @@ var factDeleteSites = map[string]factDeleteSite{
 	// generations and facts; purgeOne prunes the key sidecars first with
 	// factkeys.DeleteGenerations and merges the counts into the tombstone
 	// ledger.
-	"internal/storage/postgres:purgeDeleteScopesQuery": {pairedWith: "DeleteGenerations"},
+	"internal/storage/postgres/retirement/store:purgeDeleteScopesQuery": {pairedWith: "DeleteGenerations"},
 	// Standalone collector scope retirement purge site (#12770): deletes the
 	// scope row after factkeys.DeleteGenerations prunes its key sidecars.
 	"internal/storage/postgres:scopeRetirementDeleteScopeQuery": {pairedWith: "DeleteGenerations"},

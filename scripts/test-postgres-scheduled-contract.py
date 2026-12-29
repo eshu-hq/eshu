@@ -463,6 +463,9 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(f"  - {target}\n", spec)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
+    def test_retirement_store_pr_path_enrolled(self) -> None:
+        self.assertIn("go/internal/storage/postgres/retirement/store/*.go", CONTRACT.PR_PATHS)
+
 
 if __name__ == "__main__":
     unittest.main()

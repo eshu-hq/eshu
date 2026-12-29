@@ -266,3 +266,99 @@ func TestExecQueryerIsSafeForConcurrentExecAndQuery(t *testing.T) {
 		t.Fatalf("len(Queries) = %d, want %d", got, want)
 	}
 }
+
+func TestExecQueryerFallbackRouteServesOnlyWhenFIFOEmpty(t *testing.T) {
+	t.Parallel()
+	database := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{{Data: [][]any{{int64(1)}}}},
+		FallbackRoutes: []fake.Route{
+			func(query string, _ []any) (*fake.Rows, bool) {
+				if query == "SELECT fallback" {
+					return &fake.Rows{Data: [][]any{{int64(2)}}}, true
+				}
+				return nil, false
+			},
+		},
+	}
+	ctx := context.Background()
+
+	rows, err := database.QueryContext(ctx, "SELECT queued")
+	if err != nil {
+		t.Fatalf("queued query: %v", err)
+	}
+	var queued int64
+	if !rows.Next() || rows.Scan(&queued) != nil || queued != 1 {
+		t.Fatalf("queued = %d, want FIFO value 1", queued)
+	}
+	_ = rows.Close()
+
+	rows, err = database.QueryContext(ctx, "SELECT fallback")
+	if err != nil {
+		t.Fatalf("fallback query: %v", err)
+	}
+	var fellBack int64
+	if !rows.Next() || rows.Scan(&fellBack) != nil || fellBack != 2 {
+		t.Fatalf("fallback = %d, want route value 2", fellBack)
+	}
+	_ = rows.Close()
+
+	if _, err := database.QueryContext(ctx, "SELECT other"); err == nil {
+		t.Fatal("unmatched query error = nil, want failure after fallback declined")
+	}
+}
+
+func TestExecQueryerFallbackRouteNilRowsFails(t *testing.T) {
+	t.Parallel()
+	database := &fake.ExecQueryer{
+		FallbackRoutes: []fake.Route{
+			func(string, []any) (*fake.Rows, bool) { return nil, true },
+		},
+	}
+	if _, err := database.QueryContext(context.Background(), "SELECT nil"); err == nil {
+		t.Fatal("nil-rows route error = nil, want failure")
+	}
+}
+
+func TestExecQueryerFallbackRouteFailWithSurfaces(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("fallback boom")
+	database := &fake.ExecQueryer{
+		FallbackRoutes: []fake.Route{
+			func(string, []any) (*fake.Rows, bool) {
+				return &fake.Rows{FailWith: boom}, true
+			},
+		},
+	}
+	if _, err := database.QueryContext(context.Background(), "SELECT fail"); !errors.Is(err, boom) {
+		t.Fatalf("fallback error = %v, want %v", err, boom)
+	}
+}
+
+func TestExecQueryerFallbackRouteInheritsAdapt(t *testing.T) {
+	t.Parallel()
+	database := &fake.ExecQueryer{
+		Adapt: fake.LegacyQueueRowAdapter,
+		FallbackRoutes: []fake.Route{
+			func(query string, _ []any) (*fake.Rows, bool) {
+				if query == "SELECT legacy" {
+					return &fake.Rows{Data: [][]any{eightColumnLegacyRow()}}, true
+				}
+				return nil, false
+			},
+		},
+	}
+	rows, err := database.QueryContext(context.Background(), "SELECT legacy")
+	if err != nil {
+		t.Fatalf("QueryContext() error = %v, want nil", err)
+	}
+	if !rows.Next() {
+		t.Fatal("Next() = false, want true")
+	}
+	var (
+		scope, generation, factID, attempt, leaseOwner, createdAt, payload, extra string
+		claimEpoch                                                                int64
+	)
+	if err := rows.Scan(&scope, &generation, &factID, &attempt, &leaseOwner, &claimEpoch, &createdAt, &payload, &extra); err != nil {
+		t.Fatalf("Scan() error = %v, want nil (fallback rows inherit Adapt)", err)
+	}
+}

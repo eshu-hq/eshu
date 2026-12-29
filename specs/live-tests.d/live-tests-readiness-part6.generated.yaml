@@ -9,16 +9,6 @@ tests:
     class: postgres_ci
     reason: "#11357 real PostgreSQL 18 proof that repository retirement and ProjectorQueue.Fail fence active Go evidence and reopen cross-scope holders, and stay crash-safe in both orders"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/repository_retirements_purge_lockbusy_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10820 disposable PostgreSQL 18 proof that the purge's derive advisory-lock wait is bounded: a parked holder of either lock makes the purge return derive_lock_busy within the 10 s budget with nothing written, the retry completes once the holder ends, and the budget restores the prior lock_timeout"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/repository_retirements_purge_requestbudget_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10820 disposable PostgreSQL 18 proof of the request-level derive advisory-lock budget: one purge request with parked holders on four repositories blocks the first three after about 10 s each and the fourth within 1 s once the 30 s budget is spent, a fifth repository with free locks completes, nothing is written for the blocked ones, the pooled lock_timeout is restored, and a re-POST purges the four once the holders end"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/requeue_reason_live_test.go
     tag: ~
     class: postgres_ci
@@ -83,6 +73,16 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#10823 disposable PostgreSQL 18 proof that a relationship generation which stops being an orphan between the census and its batch is skipped as ineligible with every row intact (a scope generation row appears, the generation row turns active, a scope pointer names it), that the production relationship activation blocks behind the batch's generation row lock instead of racing the deletes and re-creates the generation only after the batch commits, that a repeated activation race never leaves an active generation row without the children its own statement kept, and that the claim-fenced activation cannot revive an id that has no scope generation"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/retirement/store/purge_lockbusy_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10820 disposable PostgreSQL 18 proof that the purge's derive advisory-lock wait is bounded: a parked holder of either lock makes the purge return derive_lock_busy within the 10 s budget with nothing written, the retry completes once the holder ends, and the budget restores the prior lock_timeout"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/retirement/store/purge_requestbudget_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10820 disposable PostgreSQL 18 proof of the request-level derive advisory-lock budget: one purge request with parked holders on four repositories blocks the first three after about 10 s each and the fourth within 1 s once the 30 s budget is spent, a fifth repository with free locks completes, nothing is written for the blocked ones, the pooled lock_timeout is restored, and a re-POST purges the four once the holders end"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/retirement_table_census_live_test.go
     tag: ~

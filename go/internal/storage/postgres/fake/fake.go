@@ -73,6 +73,10 @@ type ExecQueryer struct {
 	// are empty, ExecContext returns Result{} (one row affected).
 	ExecResults []sql.Result
 
+	// FallbackRoutes are tried, in order, only once QueryResponses is
+	// empty, before QueryContext fails on an unexpected query. A staged
+	// FIFO response therefore always wins over a fallback route.
+	FallbackRoutes []Route
 	// Routes are tried, in order, before QueryResponses for every
 	// QueryContext call. The first Route that reports handled == true wins.
 	Routes []Route
@@ -176,6 +180,23 @@ func (f *ExecQueryer) QueryContext(
 	}
 
 	if len(f.QueryResponses) == 0 {
+		for _, route := range f.FallbackRoutes {
+			response, handled := route(query, args)
+			if !handled {
+				continue
+			}
+			if response == nil {
+				return nil, fmt.Errorf("fake: route handled query but returned nil rows: %s", query)
+			}
+			copied := *response
+			if copied.FailWith != nil {
+				return nil, copied.FailWith
+			}
+			if copied.Adapt == nil {
+				copied.Adapt = f.Adapt
+			}
+			return &copied, nil
+		}
 		return nil, fmt.Errorf("fake: unexpected query: %s", query)
 	}
 	response := f.QueryResponses[0]

@@ -80,7 +80,7 @@ func referencesIdent(expr ast.Expr, name string) bool {
 // upserts to build their ON CONFLICT clause from the single shared constant,
 // so the F4 repo_id scan of that one clause covers both statements (#8915).
 func TestContentFilesUpsertsShareOneConflictClause(t *testing.T) {
-	path := filepath.Join("..", "..", "content_writer_sql.go")
+	path := filepath.Join("..", "..", "content", "sql.go")
 	src, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)

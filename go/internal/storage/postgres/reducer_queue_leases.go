@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -25,30 +26,9 @@ import (
 
 // queryTerminalMatchCount runs a terminal reducer statement (a WITH
 // done/marked chain ending in SELECT (SELECT count(*) FROM ...)) and reports
-// the main-table match count.
-func queryTerminalMatchCount(
-	ctx context.Context,
-	database db.ExecQueryer,
-	op string,
-	query string,
-	args ...any,
-) (int64, error) {
-	rows, err := database.QueryContext(ctx, query, args...)
-	if err != nil {
-		return 0, fmt.Errorf("%s: %w", op, err)
-	}
-	defer func() { _ = rows.Close() }()
-	var matched int64
-	if rows.Next() {
-		if err := rows.Scan(&matched); err != nil {
-			return 0, fmt.Errorf("%s: scan match count: %w", op, err)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return 0, fmt.Errorf("%s: %w", op, err)
-	}
-	return matched, nil
-}
+// the main-table match count. The implementation lives in pgshared so the
+// retirement store subpackage can share it without importing this package.
+var queryTerminalMatchCount = pgshared.QueryTerminalMatchCount
 
 // failOutcome is the post-update truth of a fail UPDATE (#11159): how many
 // rows the lease fence matched, and the status and replay flag the row

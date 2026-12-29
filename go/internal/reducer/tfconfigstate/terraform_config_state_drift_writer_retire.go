@@ -36,7 +36,7 @@ import (
 //     other addresses in the same generation still drift.
 //
 // This mirrors reapStaleContentEntitiesSQL's anti-join shape
-// (go/internal/storage/postgres/content_writer_reap.go): "fact_id <>
+// (go/internal/storage/postgres/content/reap.go): "fact_id <>
 // ALL($4)" is the standard SQL negation of membership, vacuously true for
 // every existing row when keepFactIDs is empty, so a generation whose fresh
 // write genuinely produced zero rows (not reachable via the reducer handler

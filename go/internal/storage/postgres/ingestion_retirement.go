@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -63,7 +64,7 @@ func (s IngestionStore) applyScopeGateOutcome(
 		// same transaction, so a rollback undoes both. Concurrent
 		// re-admitting commits serialize on the row; only the winner
 		// logs.
-		stamped, err := stampRetirementReadmitted(ctx, tx, retirementID, s.now())
+		stamped, err := pgshared.StampRetirementReadmitted(ctx, tx, retirementID, s.now())
 		if err != nil {
 			return false, fmt.Errorf("stamp retirement readmission: %w", err)
 		}

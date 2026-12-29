@@ -38,6 +38,10 @@ import (
 //     classifier reports ErrWorkSuperseded for the exact revival shape, so
 //     the projection loop drops the work before its first graph or content
 //     write.
+//
+// fenceSupersedeGenerationsQuery and fenceMarkProjectorRowsQuery are bound in
+// aliases_retirement_store_test.go directly to retirement/store's shipped SQL.
+
 func TestPostFenceRevivalGuardChainDerivedFromShippedSQL(t *testing.T) {
 	t.Parallel()
 

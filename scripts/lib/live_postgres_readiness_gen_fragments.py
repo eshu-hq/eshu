@@ -11,6 +11,7 @@ FRAGMENT_NAMES = (
     "live-tests-readiness-part2.generated.yaml",
     "live-tests-readiness-part3.generated.yaml",
     "live-tests-readiness-part4.generated.yaml",
+    "live-tests-readiness-part4b.generated.yaml",
     "live-tests-readiness-part5.generated.yaml",
     "live-tests-readiness-part5b.generated.yaml",
     "live-tests-readiness-part6.generated.yaml",
@@ -165,7 +166,8 @@ FRAGMENT_NAMES = (
 FRAGMENT_BOUNDARIES = (
     "go/internal/reducer/status/summary/contention_live_test.go",
     "go/internal/storage/postgres/activation/recovery_live_test.go",
-    "go/internal/storage/postgres/content_writer_metadata_only_redarm_live_test.go",
+    "go/internal/storage/postgres/content/metadata_only_redarm_live_test.go",
+    "go/internal/storage/postgres/generation_prior_check_live_test.go",
     "go/internal/storage/postgres/ingestion_unchanged_state_live_test.go",
     "go/internal/storage/postgres/pruned_generation_lock_order_live_test.go",
     "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go",

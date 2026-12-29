@@ -35,9 +35,9 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		".github/actions/postgres-scheduled-storage/action.yml",
 		"specs/ci-pr-workflows.d/postgres-scheduled-live.yml",
 		// #7766: a production-only retirement mark change selects its live proof.
-		"go/internal/storage/postgres/repository_retirements.go",
-		"go/internal/storage/postgres/repository_retirements_fence_attempt.go",
-		"go/internal/storage/postgres/repository_retirement_reads.go",
+		"go/internal/storage/postgres/retirement/store/records.go",
+		"go/internal/storage/postgres/retirement/store/fence_attempt.go",
+		"go/internal/storage/postgres/retirement/store/reads.go",
 		// #12107: partition memo live proofs and shared helper select postgres-scheduled-live (scheduled-readiness runs them).
 		"go/internal/storage/postgres/ingestion_backfill_partition_memo_argocd_signal_live_test.go",
 		"go/internal/storage/postgres/ingestion_backfill_partition_memo_integration_live_test.go",

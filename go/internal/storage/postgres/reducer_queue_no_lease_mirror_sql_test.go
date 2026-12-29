@@ -19,6 +19,9 @@ import (
 // every production reducer claim, heartbeat, ack, batch ack, fail, retry,
 // supersede sweep, and retirement fence SQL statement must touch only
 // fact_work_items and never dual-write or delete fact_work_item_leases.
+// fenceMarkReducerRowsQuery is bound in aliases_retirement_store_test.go
+// directly to retirement/store's shipped SQL.
+
 func TestReducerQueueProductionSQLHasNoLeaseMirrorReferences(t *testing.T) {
 	t.Parallel()
 

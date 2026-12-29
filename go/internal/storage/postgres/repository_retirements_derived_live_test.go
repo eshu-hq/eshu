@@ -11,9 +11,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -327,3 +329,85 @@ func TestRetirementCaptureIncludesDerivedScopeLive(t *testing.T) {
 		t.Fatalf("captured root = %q, want the git repository's path", keys.Root)
 	}
 }
+
+// Scan helpers pinned from the retirement store fence scan.
+
+func scanRepoCounts(ctx context.Context, queryer db.Queryer, query string, repoIDs []string) (map[string]int64, error) {
+	rows, err := queryer.QueryContext(ctx, query, repoIDs)
+	if err != nil {
+		return nil, fmt.Errorf("retirement fence precheck: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	counts := make(map[string]int64)
+	for rows.Next() {
+		var repoID string
+		var count int64
+		if err := rows.Scan(&repoID, &count); err != nil {
+			return nil, fmt.Errorf("retirement fence precheck scan: %w", err)
+		}
+		counts[repoID] = count
+	}
+	return counts, rows.Err()
+}
+
+// scanScopeIDs scans ordered scope ids.
+
+// scanUnderLockBudgets recounts generations and reducer rows under lock.
+func scanUnderLockBudgets(
+	ctx context.Context,
+	tx db.Transaction,
+	scopeIDs []string,
+) (map[string]FenceRepoBudget, int64, int64, error) {
+	budgets := make(map[string]FenceRepoBudget)
+	var generations, reducerRows int64
+	for _, query := range []struct {
+		text    string
+		reducer bool
+	}{
+		{text: fenceUnderLockGenerationsQuery},
+		{text: fenceUnderLockReducerRowsQuery, reducer: true},
+	} {
+		rows, err := tx.QueryContext(ctx, query.text, scopeIDs)
+		if err != nil {
+			return nil, 0, 0, fmt.Errorf("retirement fence under-lock budget: %w", err)
+		}
+		for rows.Next() {
+			var repoID string
+			var count int64
+			if err := rows.Scan(&repoID, &count); err != nil {
+				_ = rows.Close()
+				return nil, 0, 0, fmt.Errorf("retirement fence under-lock budget scan: %w", err)
+			}
+			budget := budgets[repoID]
+			if query.reducer {
+				budget.ReducerRows = count
+				reducerRows += count
+			} else {
+				budget.Generations = count
+				generations += count
+			}
+			budgets[repoID] = budget
+		}
+		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, 0, 0, fmt.Errorf("retirement fence under-lock budget: %w", err)
+		}
+	}
+	return budgets, generations, reducerRows, nil
+}
+
+// Pinned copies of the under-lock recount statements that moved to the
+// retirement store subpackage; keep in sync with the store SQL.
+const fenceUnderLockGenerationsQuery = `SELECT ` + retirementScopeRepoIDSQLPin + `, count(g.generation_id)
+		FROM ingestion_scopes AS s
+		LEFT JOIN scope_generations AS g ON g.scope_id = s.scope_id
+			AND g.status IN ('pending', 'active', 'failed')
+		WHERE s.scope_id = ANY($1) GROUP BY 1`
+
+const fenceUnderLockReducerRowsQuery = `SELECT ` + retirementScopeRepoIDSQLPin + `, count(w.work_item_id)
+		FROM ingestion_scopes AS s
+		LEFT JOIN fact_work_items AS w ON w.scope_id = s.scope_id
+			AND w.stage = 'reducer'
+			AND (w.status IN ('pending', 'retrying', 'failed', 'dead_letter')
+				OR (w.status IN ('claimed', 'running') AND w.claim_until <= clock_timestamp()))
+		WHERE s.scope_id = ANY($1) GROUP BY 1`

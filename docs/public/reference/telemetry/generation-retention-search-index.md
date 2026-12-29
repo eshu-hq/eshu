@@ -34,7 +34,7 @@ Logs: INFO `workflow work item retention pass`, ERROR `workflow work item retent
 
 ## Retirement Trigger And Purge
 
-Operator repository retirement (triggered from `eshu-api`; `go/internal/storage/postgres/repository_retirements_purge.go`) marks tombstones, fences phase 1, and hands off to the default-on reducer retirement runner (`ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED`). Distinct from path-conflict `eshu_dp_canonical_repository_retirements_total`.
+Operator repository retirement (triggered from `eshu-api`; `go/internal/storage/postgres/retirement/store/purge.go`) marks tombstones, fences phase 1, and hands off to the default-on reducer retirement runner (`ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED`). Distinct from path-conflict `eshu_dp_canonical_repository_retirements_total`.
 
 | Signal | Type | Use |
 | --- | --- | --- |
