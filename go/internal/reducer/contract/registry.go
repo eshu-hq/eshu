@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/truth"
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 )
 
 // OwnershipShape records whether a reducer domain owns cross-source and

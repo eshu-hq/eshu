@@ -10,7 +10,7 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 
-	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
 
 // codeCallResolutionMethod reads the resolution method the reducer stamped on a

@@ -37,7 +37,7 @@ var ExhaustiveAnalyzer = &analysis.Analyzer{
 
 var closedEnums = map[string]bool{
 	"github.com/eshu-hq/eshu/go/internal/facts.FactKindTruthProfile":  true,
-	"github.com/eshu-hq/eshu/go/internal/queue.WorkItemStatus":        true,
+	"github.com/eshu-hq/eshu/go/internal/contract/queue.WorkItemStatus":        true,
 }
 
 func runExhaustive(pass *analysis.Pass) (any, error) {

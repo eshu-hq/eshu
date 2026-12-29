@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/ifa"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
 )
 
 func TestWorkloadDependencyFamilyGraphLookupMatchesProductionAnchoring(t *testing.T) {

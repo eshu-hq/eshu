@@ -21,7 +21,7 @@ import (
 // pipelineSleepBannedDirs are the runtime pipeline packages where raw
 // time.Sleep calls in production code are forbidden (#12037 AC-4).
 var pipelineSleepBannedDirs = []string{
-	"go/internal/queue",
+	"go/internal/contract/queue",
 	"go/internal/reducer",
 	"go/internal/projector",
 }

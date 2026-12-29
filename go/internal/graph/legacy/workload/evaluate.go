@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 )
 
 // Blocked reasons name why a name-only Workload node is not eligible for

@@ -15,7 +15,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 
-	"github.com/eshu-hq/eshu/go/internal/truth"
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 )
 
 // This file holds PostgresContainerImageIdentityWriter tests, split out of

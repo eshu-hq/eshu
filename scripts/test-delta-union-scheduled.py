@@ -100,7 +100,7 @@ class DeltaUnionScheduledTest(unittest.TestCase):
         self.assertIn("internal/storage/postgres", imports)
         self.assertIn("internal/scope", imports)
         self.assertIn("internal/content", imports)
-        self.assertIn("internal/repositoryidentity", imports)
+        self.assertIn("internal/contract/repo/identity", imports)
         for imported in sorted(imports):
             package_sources = sorted((ROOT / "go" / imported).glob("*.go"))
             with self.subTest(package=imported):

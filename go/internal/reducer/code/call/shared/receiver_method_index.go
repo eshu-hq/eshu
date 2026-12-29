@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 
-	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
 
 // receiverMethodCandidates accumulates, per repository, the set of entity ids

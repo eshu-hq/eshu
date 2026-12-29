@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -17,7 +18,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
-	"github.com/eshu-hq/eshu/go/internal/truth"
 )
 
 func TestProofDomainWorkloadIdentityFlowsCollectorToReducerIntent(t *testing.T) {

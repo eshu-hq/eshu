@@ -14,7 +14,7 @@ carry the right linter label.
 
 | Linter | Rule | Ratchet |
 | ------ | ---- | ------- |
-| `eshuclock` | No direct `time.Now()` in non-test `go/internal/reducer/` or `go/internal/projector/`; the diagnostic names the injected `internal/clock.Clock` seam replay drives. A dot-import of `"time"` in scope is itself reported (it hides `Now` from the selector scan). | `baseline_clock.txt`: per-call-site identities (519 call sites in 174 files when introduced). |
+| `eshuclock` | No direct `time.Now()` in non-test `go/internal/reducer/` or `go/internal/projector/`; the diagnostic names the injected `internal/contract/clock.Clock` seam replay drives. A dot-import of `"time"` in scope is itself reported (it hides `Now` from the selector scan). | `baseline_clock.txt`: per-call-site identities (519 call sites in 174 files when introduced). |
 | `eshunolint` | Every `//nolint` directive cites a `#<issue>` reference, so a suppression carries its retirement path. `nolintlint` already demands named linters and an explanation. | `baseline_nolint.txt`: per-directive identities (350 directives in 176 files after the same change retired 40 stale unused directives for `nolintlint.allow-unused: false`). |
 | `eshuexhaustive` | Switches in non-test files over the closed domain enums in `exhaustive.go` (`facts.FactKindTruthProfile`, `queue.WorkItemStatus`) must case every declared member; `default:` does not excuse a missing one. `_test.go` files are exempt. The repo-wide `exhaustive` linter keeps `default-signifies-exhaustive: true` for open string switches. | `baseline_exhaustive.txt`: per-file counts — pre-existing partial switches ratcheted (weaker count ratchet; see below). |
 

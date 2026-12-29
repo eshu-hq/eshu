@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/queue"
+	"github.com/eshu-hq/eshu/go/internal/contract/queue"
 )
 
 // TriageClass is the stable, operator-facing reason a work item is sitting in a

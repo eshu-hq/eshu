@@ -1517,7 +1517,7 @@ persisted `component_evidence` array larger than the cap with a
 `component_count` field that (accurately, by the old unbounded write path)
 equals that oversized length, so the query decoder re-runs the identical
 dedupe/sort/cap algorithm (shared with the reducer's write path via
-`go/internal/boundedset`) against whatever was actually persisted, and reports
+`go/internal/reducer/sbomattest`) against whatever was actually persisted, and reports
 the true total (the larger of the persisted count and the raw persisted array
 length) so `component_evidence_truncated` cannot go stale for an
 already-indexed repository — no migration or replay required. A fact written

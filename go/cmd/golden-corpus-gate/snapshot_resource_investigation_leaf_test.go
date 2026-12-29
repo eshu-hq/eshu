@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 )
 
 const (

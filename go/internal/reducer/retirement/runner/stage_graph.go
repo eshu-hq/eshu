@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/clock"
+	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"

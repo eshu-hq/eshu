@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/ifa"
 	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
 )
 
 // TestResolveRepoDependencyMaterializedEdgesReproducesExpectedSet pins the

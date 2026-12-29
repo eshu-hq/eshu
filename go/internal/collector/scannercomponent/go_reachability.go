@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 )
 
 const (

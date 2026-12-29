@@ -12,7 +12,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/queue"
+	"github.com/eshu-hq/eshu/go/internal/contract/queue"
 	"github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )

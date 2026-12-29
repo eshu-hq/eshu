@@ -71,7 +71,7 @@ None. Standard library only (`log/slog`, `sync/atomic`, `testing`, `fmt`).
   claimed row carries at least 1). A lost increment on a row that already
   had `attempt_count > 0` stays invisible here — this is not a
   monotonicity boundary.
-- `go/internal/repositoryidentity/identity.go` (`CanonicalRepositoryID`):
+- `go/internal/contract/repo/identity/metadata.go` (`CanonicalRepositoryID`):
   `repositoryidentity.canonical_remote_key_valid`.
 - `go/internal/storage/postgres/activation/producer_obligation.go`
   (`ClaimProducerActivation`): `activation.lease_token_positive`.

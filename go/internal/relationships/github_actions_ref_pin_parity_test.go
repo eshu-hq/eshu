@@ -7,8 +7,8 @@ import (
 	"sort"
 	"testing"
 
+	ghactionsref "github.com/eshu-hq/eshu/go/internal/contract/actions/ref"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/ghactionsref"
 )
 
 // ghaRefPinParityFixtureYAML is the both-paths-agree regression tripwire

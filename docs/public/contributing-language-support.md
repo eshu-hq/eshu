@@ -491,7 +491,7 @@ uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml
 ```
 
-Use `go/internal/textutil.FirstNonEmpty` for trimmed string fallbacks and
+Use `go/internal/contract/str.FirstNonEmpty` for trimmed string fallbacks and
 `slices.Sorted(maps.Keys(...))` for deterministic map key iteration instead of
 duplicating per-parser helpers.
 

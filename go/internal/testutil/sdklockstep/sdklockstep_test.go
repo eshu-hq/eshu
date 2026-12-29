@@ -14,7 +14,7 @@ import (
 	"time"
 
 	sdktruth "github.com/eshu-hq/eshu-sdk/runtimecontract/truth"
-	"github.com/eshu-hq/eshu/go/internal/truth"
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 )
 
 func TestCompareConstsFailureModes(t *testing.T) {
@@ -200,7 +200,7 @@ func TestCheckEndToEndRealPackages(t *testing.T) {
 	}
 
 	const (
-		localTruth = "github.com/eshu-hq/eshu/go/internal/truth"
+		localTruth = "github.com/eshu-hq/eshu/go/internal/contract/truth"
 		sdkTruth   = "github.com/eshu-hq/eshu-sdk/runtimecontract/truth"
 	)
 

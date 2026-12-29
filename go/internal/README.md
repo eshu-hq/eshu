@@ -25,15 +25,15 @@ flowchart LR
     coordinator[coordinator]
     workflow[workflow]
   end
-  subgraph "State"
-    facts[facts]
-    queue[queue]
-    scope[scope]
-    recovery[recovery]
-  end
-  subgraph "Contracts & Lifecycle"
+  subgraph "Contracts & Layer 0"
+    contract[contract/*]
     apicontract[apicontract]
     bootstrapauth[core/bootstrapauth]
+  end
+  subgraph "State"
+    facts[facts]
+    scope[scope]
+    recovery[recovery]
   end
   subgraph "Storage"
     cypher[storage/cypher]
@@ -54,7 +54,8 @@ flowchart LR
   projector --> cypher
   reducer --> cypher
   facts --> postgres
-  queue --> postgres
+  contract --> postgres
+  contract --> cypher
   bootstrapauth --> postgres
   coordinator --> workflow
 ```
@@ -64,7 +65,8 @@ flowchart LR
 | If you want to ... | Start in |
 | --- | --- |
 | Understand how a repo becomes graph nodes | `collector/` (including `collector/gitsatellite/` invoking `eshu-hq/eshu-collector-git` and `eshu-hq/eshu-parser`), `facts/`, `projector/` |
-| Diagnose a stuck queue | `queue/`, `recovery/`, `status/` |
+| Find Layer 0 contracts, IDs, clock, queue models, or truth types | `contract/` (`actions/ref`, `clock`, `cpu`, `queue`, `repo/identity`, `source/tool`, `str`, `truth`, `workload/id`) |
+| Diagnose a stuck queue | `contract/queue/`, `recovery/`, `status/` |
 | Add a new HTTP endpoint or query handler | `eshu-hq/eshu-api` satellite repository |
 | Add a new MCP tool | `eshu-hq/eshu-mcp` satellite repository (and `apicontract/toolcatalog/` metadata) |
 | Add or update user-facing CLI commands | `eshu-hq/eshu-cli` (core admin, repair, component host, and local supervisor commands live in `go/cmd/eshu/` and `cli/`) |

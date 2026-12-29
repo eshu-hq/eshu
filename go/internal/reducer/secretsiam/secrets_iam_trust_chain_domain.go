@@ -4,8 +4,8 @@
 package secretsiam
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/truth"
 )
 
 // TrustChainDomainDefinition returns the additive definition for the

@@ -19,7 +19,7 @@ import (
 
 	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
-	"github.com/eshu-hq/eshu/go/internal/cpubudget"
+	cpubudget "github.com/eshu-hq/eshu/go/internal/contract/cpu"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
 )
 

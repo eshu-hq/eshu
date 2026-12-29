@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/core/bootstrapauth"
-	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 

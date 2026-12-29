@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"testing"
 
+	sourcetool "github.com/eshu-hq/eshu/go/internal/contract/source/tool"
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
-	"github.com/eshu-hq/eshu/go/internal/sourcetool"
 )
 
 const sourceToolEdgeProperty = "source_tool"

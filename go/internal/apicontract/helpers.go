@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/textutil"
+	textutil "github.com/eshu-hq/eshu/go/internal/contract/str"
 )
 
 // ServiceStoryItemLimit bounds relationship and instance fan-out attached to

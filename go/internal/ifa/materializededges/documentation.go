@@ -9,12 +9,12 @@ import (
 	"sort"
 	"strings"
 
+	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"github.com/eshu-hq/eshu/go/internal/ifa"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
-	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
 // documentationExpectedEdgesRelPath is the repo-root-relative path to the

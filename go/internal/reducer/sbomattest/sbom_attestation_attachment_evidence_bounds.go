@@ -8,7 +8,6 @@ import (
 	"sort"
 
 	sbomv1 "github.com/eshu-hq/eshu-sdk/factschema/sbom/v1"
-	"github.com/eshu-hq/eshu/go/internal/boundedset"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
@@ -136,14 +135,14 @@ func dependencyRelationshipEvidenceRows(deps []sbomAttachmentDependencyEvidence)
 // one document on its complete persisted tuple, sorts the distinct tuples
 // lexicographically with fact_id as the final tiebreaker, and returns the
 // capped row set plus the full distinct-tuple count computed before the cap.
-// The dedupe/sort/cap mechanics live in boundedset.DedupeSortCap, shared with
+// The dedupe/sort/cap mechanics live in DedupeSortCap, shared with
 // go/internal/query's read-side defensive bound (which applies the identical
 // algorithm, via ComponentEvidenceLess/ComponentEvidenceTupleEqual below, to
 // whatever was actually persisted — including a legacy fact written before
 // this cap existed) so the two paths cannot drift onto different ordering or
 // cap behavior.
 func componentEvidenceRows(components []sbomAttachmentComponentEvidence) ([]map[string]string, int) {
-	deduped, count := boundedset.DedupeSortCap(
+	deduped, count := DedupeSortCap(
 		components,
 		componentEvidenceLess,
 		componentEvidenceTupleEqual,

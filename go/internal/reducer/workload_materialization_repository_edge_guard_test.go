@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
 )
 
 // The #7285 guard (review F1): with a graph reader wired, the stale

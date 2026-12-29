@@ -16,7 +16,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow"
-	"github.com/eshu-hq/eshu/go/internal/cpubudget"
+	cpubudget "github.com/eshu-hq/eshu/go/internal/contract/cpu"
 )
 
 // SolveSnapshotIncrementalDurable partitions durable summary/source/

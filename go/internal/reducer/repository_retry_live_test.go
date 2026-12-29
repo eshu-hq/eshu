@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
+	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
-	"github.com/eshu-hq/eshu/go/internal/workloadid"
 )
 
 // #7285 live graph truth. A projector retry of a generation whose reducer

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 

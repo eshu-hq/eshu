@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eshu-hq/eshu/go/internal/cpubudget"
+	cpubudget "github.com/eshu-hq/eshu/go/internal/contract/cpu"
 )
 
 const (

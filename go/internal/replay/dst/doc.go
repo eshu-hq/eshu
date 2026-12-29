@@ -7,7 +7,7 @@
 // A seeded PRNG scheduler interleaves claim, heartbeat, ack, retry/fail,
 // crash, duplicate-enqueue, replay/reproject, and clock-advancement steps
 // across workers competing for work items. Time comes from
-// [github.com/eshu-hq/eshu/go/internal/clock.Simulated], so lease expiry
+// [github.com/eshu-hq/eshu/go/internal/contract/clock.Simulated], so lease expiry
 // is driven by explicit Advance calls and never by sleeping.
 //
 // The in-memory queue/lease model mirrors the state transitions formalised

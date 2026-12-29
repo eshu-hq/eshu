@@ -3,7 +3,7 @@
 
 package tfstate
 
-import "github.com/eshu-hq/eshu/go/internal/tfstatewarning"
+import "github.com/eshu-hq/eshu-sdk/runtimecontract/tfstatewarning"
 
 const (
 	// WarningSeverityInfo marks accepted or expected guardrail warnings.

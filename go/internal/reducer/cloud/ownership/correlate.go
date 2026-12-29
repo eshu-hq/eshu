@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	textutil "github.com/eshu-hq/eshu/go/internal/contract/str"
 	pgownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
-	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 var allowedWorkflowCommandKinds = map[string]struct{}{

@@ -6,7 +6,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/queue"
+	"github.com/eshu-hq/eshu/go/internal/contract/queue"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -62,7 +62,7 @@ type SeedPlan struct {
 // every one of these regardless of status, so the mix — not just the count —
 // drives its cost.
 //
-// Every status here is drawn from the exported go/internal/queue.WorkItemStatus
+// Every status here is drawn from the exported go/internal/contract/queue.WorkItemStatus
 // constants, never a copied string literal: a prior version of this seeder
 // wrote the fabricated status "done", which appears nowhere in storage code
 // and masked a real query-plan regression that only reproduces against the

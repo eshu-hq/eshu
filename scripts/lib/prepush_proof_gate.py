@@ -273,6 +273,111 @@ def go_tokenize(src):
     return tokens
 
 
+GO_REPO_IMPORT_PREFIX = "github.com/eshu-hq/eshu/go/"
+GO_SDK_IMPORT_PREFIX = "github.com/eshu-hq/eshu-sdk/"
+
+
+def _go_split_imports(toks):
+    if not toks:
+        return None
+    head, imports, i, n = [], [], 0, len(toks)
+    while i < n and toks[i][0] in ("DIRECTIVE", "NOLINT", "NOSEC"):
+        head.append(toks[i])
+        i += 1
+    if i + 2 > n or toks[i] != ("KW", "package") or toks[i + 1][0] != "ID":
+        return None
+    head.extend(toks[i:i + 2])
+    i += 2 + (1 if i + 2 < n and toks[i + 2] == ("SEMI", ";") else 0)
+    while i < n:
+        if toks[i][0] in ("DIRECTIVE", "NOLINT", "NOSEC"):
+            return None
+        if toks[i] != ("KW", "import"):
+            break
+        i += 1
+        grouped = i < n and toks[i] == ("OP", "(")
+        i += 1 if grouped else 0
+        while i < n:
+            if grouped and toks[i] == ("OP", ")"):
+                i += 1
+                break
+            if toks[i] == ("SEMI", ";"):
+                i += 1
+                continue
+            alias = None
+            if toks[i][0] == "ID" or toks[i] == ("OP", "."):
+                alias, i = toks[i][1], i + 1
+            if i >= n or toks[i][0] not in ("STR", "RAW"):
+                return None
+            imports.append((alias, toks[i][1][1:-1]))
+            i += 1 + (1 if i + 1 < n and toks[i + 1] == ("SEMI", ";") else 0)
+            if not grouped:
+                break
+        else:
+            if grouped:
+                return None
+        i += 1 if i < n and toks[i] == ("SEMI", ";") else 0
+    return head, imports, toks[i:]
+
+
+def _go_import_to_rel_dir(path, prefix):
+    if not path.startswith(prefix):
+        return None
+    suffix = path[len(prefix):]
+    if not suffix or ".." in suffix.split("/") or suffix.startswith("/") or suffix.endswith("/"):
+        return None
+    return "go/" + suffix if prefix == GO_REPO_IMPORT_PREFIX else suffix
+
+
+def _vacated_go_pkg_dirs(repo_dir, rel_dirs):
+    # Go packages are strictly single-directory: ls-tree without -r checks direct .go files.
+    if not rel_dirs:
+        return set()
+    res = subprocess.run(
+        ["git", "-C", repo_dir, "-c", "core.quotepath=false", "ls-tree", "--name-only", "HEAD", "--", *[f"{d}/" for d in sorted(rel_dirs)]],
+        capture_output=True, text=True, errors="replace", check=False, env=_git_env(),
+    )
+    if res.returncode != 0:
+        return set()
+    return set(rel_dirs) - {posixpath.dirname(p) for p in res.stdout.splitlines() if p.endswith(".go") and "/" in p}
+
+
+def _touched_go_pkg_dirs(repo_dir, merge_base, rel_dirs):
+    if not rel_dirs:
+        return set()
+    res = subprocess.run(
+        ["git", "-C", repo_dir, "-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=AMCR", merge_base, "HEAD", "--", *[f"{d}/" for d in sorted(rel_dirs)]],
+        capture_output=True, text=True, errors="replace", check=False, env=_git_env(),
+    )
+    if res.returncode != 0:
+        return set()
+    return {posixpath.dirname(p) for p in res.stdout.splitlines() if p.endswith(".go") and not p.endswith("_test.go") and "/" in p}
+
+
+def _go_vacated_import_candidates(old_text, new_text):
+    t1, t2 = go_tokenize(old_text), go_tokenize(new_text)
+    s1 = _go_split_imports(t1) if t1 is not None else None
+    s2 = _go_split_imports(t2) if t2 is not None else None
+    if s1 is None or s2 is None or s1[0] != s2[0] or s1[2] != s2[2]:
+        return None
+    removed, added = set(s1[1]) - set(s2[1]), set(s2[1]) - set(s1[1])
+    if not removed or len(removed) != len(added) or any(a in ("_", ".") for a, _ in removed | added):
+        return None
+    if sorted((a if a is not None else p.rsplit("/", 1)[-1]) for a, p in removed) != sorted((a if a is not None else p.rsplit("/", 1)[-1]) for a, p in added):
+        return None
+    vacated_req, touched_req, removed_bases = set(), set(), set()
+    for _, path in removed:
+        if (rel := _go_import_to_rel_dir(path, GO_REPO_IMPORT_PREFIX)) is None:
+            return None
+        vacated_req.add(rel)
+        removed_bases.add(path.rsplit("/", 1)[-1])
+    for _, path in added:
+        if (rel := _go_import_to_rel_dir(path, GO_REPO_IMPORT_PREFIX)) is not None:
+            touched_req.add(rel)
+        elif _go_import_to_rel_dir(path, GO_SDK_IMPORT_PREFIX) is None or path.rsplit("/", 1)[-1] not in removed_bases:
+            return None
+    return vacated_req, touched_req
+
+
 def go_equivalent(old_text, new_text):
     t1, t2 = go_tokenize(old_text), go_tokenize(new_text)
     return t1 is not None and t1 == t2
@@ -290,18 +395,25 @@ def filter_non_behavioral_uncovered(repo_dir, merge_base, uncovered, modified_sa
     if not candidates:
         return uncovered
     blobs = batch_cat_file(repo_dir, [f"{merge_base}:{p}" for p in candidates] + [f"HEAD:{p}" for p in candidates])
-    equiv_ok = set()
+    equiv_ok, pending = set(), {}
     for rel in candidates:
         old_txt, new_txt = blobs.get(f"{merge_base}:{rel}"), blobs.get(f"HEAD:{rel}")
         if old_txt is None or new_txt is None:
             continue
         ext = posixpath.splitext(rel.lower())[1]
-        if ext == ".go" and go_equivalent(old_txt, new_txt):
-            equiv_ok.add(rel)
+        if ext == ".go":
+            if go_equivalent(old_txt, new_txt):
+                equiv_ok.add(rel)
+            elif (req := _go_vacated_import_candidates(old_txt, new_txt)) is not None:
+                pending[rel] = req
         elif ext == ".py" and py_equivalent(old_txt, new_txt):
             equiv_ok.add(rel)
         elif ext in JS_EQUIV_EXTS and js_lexical_equivalent(rel, old_txt, new_txt):
             equiv_ok.add(rel)
+    if pending:
+        vacated = _vacated_go_pkg_dirs(repo_dir, set().union(*(v for v, _ in pending.values())))
+        touched = _touched_go_pkg_dirs(repo_dir, merge_base, set().union(*(t for _, t in pending.values())))
+        equiv_ok.update(rel for rel, (v, t) in pending.items() if v <= vacated and t <= touched)
     return [p for p in uncovered if p not in equiv_ok]
 
 

@@ -169,7 +169,7 @@ reference line must collapse to one intent row before graph writes.
 
 Each materialized code-call, reference, and Python metaclass row carries a
 `resolution_method` from the closed [ADR](../../../docs/internal/design/2222-resolution-provenance-code-edges.md)
-vocabulary (`go/internal/codeprovenance`). `resolveGenericCallee` returns the
+vocabulary (`github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance`). `resolveGenericCallee` returns the
 branch that produced the match (`scip`, `same_file`, `import_binding`,
 `type_inferred`, `scope_unique_name`, `repo_unique_name`); SCIP rows carry
 `scip`, metaclass rows carry `declared`, and the secondary constructor edge

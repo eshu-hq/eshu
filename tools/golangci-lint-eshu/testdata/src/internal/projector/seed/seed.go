@@ -5,4 +5,4 @@ package seed
 
 import tm "time"
 
-func Bad() tm.Time { return tm.Now() } // want `direct time\.Now\(\) .*internal/clock\.Clock`
+func Bad() tm.Time { return tm.Now() } // want `direct time\.Now\(\) .*internal/contract/clock\.Clock`

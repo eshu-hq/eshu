@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/eshu-hq/eshu/go/internal/clock"
+	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/cloudowner"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	ownerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"

@@ -118,7 +118,7 @@ tech-fingerprint fields when data is available:
 - **`source_tool_breakdown`** — a `{source_tool: edge_count}` map counting
   outgoing relationship edges from the repository that carry a `source_tool`
   property. The canonical `source_tool` vocabulary is defined in
-  `go/internal/sourcetool` (terraform, helm, ansible, etc.). Omitted when no
+  `go/internal/contract/source/tool` (terraform, helm, ansible, etc.). Omitted when no
   edges carry `source_tool`.
 
 Both fields are read-only aggregates — no new capture, parser, or migration.
