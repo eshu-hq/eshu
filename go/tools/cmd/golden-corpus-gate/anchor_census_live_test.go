@@ -11,7 +11,7 @@
 // (the live runner gives each ledger file a fresh one). Run it with, for example:
 //
 //	docker compose -p eshu-7212-live -f docker-compose.live-backend-neo4j.yml up -d --wait
-//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:7687 ESHU_LIVE_GRAPH_BACKEND=neo4j \
+//	cd go/tools && ESHU_NEO4J_URI=bolt://127.0.0.1:7687 ESHU_LIVE_GRAPH_BACKEND=neo4j \
 //	  ESHU_LIVE_GRAPH_DATABASE=neo4j go test ./cmd/golden-corpus-gate \
 //	  -tags live_neo4j_answer_truth -run TestLiveAnchorCensusCheck -count=1 -v
 package main

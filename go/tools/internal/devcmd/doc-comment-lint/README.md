@@ -7,7 +7,7 @@ a missing comment but accepts those. Issue
  tracks both.
 
 ```bash
-go -C go run ./internal/devcmd/doc-comment-lint -root "$PWD" -base origin/main
+go -C go/tools run ./internal/devcmd/doc-comment-lint -root "$PWD" -base origin/main
 ```
 
 - `-base` (required) is the git revision to diff against. Only lines added since

@@ -9,7 +9,7 @@ operational context.
 
 This package owns the parser, language-query, dead-code maturity, and
 relationship contribution-kit verification logic (migrated to Go).
-The parent `go/internal/devcmd/ci-gates` command dispatches the
+The parent `go/tools/internal/devcmd/ci-gates` command dispatches the
 `parser-relationship-kit` subcommand directly to `parserkit.Run`.
 
 ## Dependencies
@@ -28,7 +28,7 @@ long-running runtime, metrics, or tracing pipeline.
 
 ## Operational notes
 
-Invoke locally from `go/`:
+Invoke locally from the repository root:
 
 ```bash
 cd go/tools && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ../..

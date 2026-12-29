@@ -77,7 +77,7 @@ func firstQualifyingBashDir(candidates []string) string {
 // (#8709).
 //
 // The GOROOT strip is load-bearing, not defensive noise. This binary is
-// launched via `go -C go run ./internal/devcmd/ci-gates run` (scripts/dev/
+// launched via `go -C go/tools run ./internal/devcmd/ci-gates run` (scripts/dev/
 // run-selected-gates.sh); when go/go.mod requests a newer Go than the host
 // toolchain, GOTOOLCHAIN=auto switches, and the switched go process exports
 // GOROOT — the downloaded toolchain's root — to this process, which would

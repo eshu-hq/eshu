@@ -26,7 +26,7 @@ import (
 //
 //	docker run -d --name eshu-drain-pg -e POSTGRES_PASSWORD=change-me \
 //	  -e POSTGRES_USER=eshu -p 15437:5432 postgres:18-alpine
-//	cd go && ESHU_TEST_DRAIN_RESIDUAL_POSTGRES_DISPOSABLE=1 \
+//	cd go/tools && ESHU_TEST_DRAIN_RESIDUAL_POSTGRES_DISPOSABLE=1 \
 //	  ESHU_TEST_DRAIN_RESIDUAL_POSTGRES_DSN=postgresql://eshu:change-me@localhost:15437/postgres \
 //	  go test ./cmd/golden-corpus-gate/ -run LivePostgres -count=1 -v
 func TestResidualBreakdownLivePostgres(t *testing.T) {

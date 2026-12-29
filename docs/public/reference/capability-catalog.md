@@ -226,7 +226,7 @@ still catches everything it caught before.
 ## Workflow
 
 ```bash
-cd go
+cd go/tools
 # Inspect findings and entry count.
 go run ./cmd/capability-inventory -mode report
 # Regenerate the artifact after a matrix or overlay change.

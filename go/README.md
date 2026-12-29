@@ -38,7 +38,7 @@ runtime.
 
 ## Where to read next
 
-This directory is the Go module root. Three children carry the code and
+This directory is the Go module root. Four children carry the code and
 documentation:
 
 - `go/cmd/` — shipped Eshu runtime binaries, verifier gates, and E2E test

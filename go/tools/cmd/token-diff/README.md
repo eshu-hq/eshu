@@ -19,7 +19,7 @@ specific unsafe patterns (`//go:build`, a raw-string line starting with
 
 ## Ownership
 
-`go/internal/devcmd/ci-gates/parserkit` now implements the same token-stream
+`go/tools/internal/devcmd/ci-gates/parserkit` now implements the same token-stream
 exemption in-process for `ci-gates parser-relationship-kit`, while
 this standalone CLI remains available for manual or script-driven inspection.
 Callers own everything git-shaped (resolving `$base`, reading the base blob
@@ -54,5 +54,5 @@ rules.
 package doc comment, plus the fail-closed path on an unparseable file.
 `rename_test.go` covers the import rename mode, including the refused
 shapes. End-to-end gate tests for comment-only and internal-package-move
-exemptions live in `go/internal/devcmd/ci-gates/parserkit/`
+exemptions live in `go/tools/internal/devcmd/ci-gates/parserkit/`
 (`comment_only_test.go` and `import_rename_test.go`).

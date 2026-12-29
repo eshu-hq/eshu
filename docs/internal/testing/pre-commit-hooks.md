@@ -135,7 +135,7 @@ for 60 minutes. "Go ahead" and "ship it" mint nothing. Where a harness has no
 prompt hook, the owner runs this in their own terminal:
 
 ```bash
-go -C go run ./internal/devcmd/ci-gates review-attest owner-order --branch <branch> --note "push it"
+go -C go/tools run ./internal/devcmd/ci-gates review-attest owner-order --branch <branch> --note "push it"
 ```
 
 The command refuses when it has an agent ancestor. Tokens live in

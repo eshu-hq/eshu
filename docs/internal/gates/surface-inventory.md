@@ -74,7 +74,7 @@ drift gate so a new collector cannot silently claim production readiness.
 Regenerate the committed artifact after any surface change:
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/capability-inventory -mode generate
 go run ./cmd/capability-inventory -mode verify
 ```

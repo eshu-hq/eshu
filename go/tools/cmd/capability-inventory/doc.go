@@ -50,11 +50,11 @@
 //	-remote-validation-baseline   path to the remote_validation burn-down baseline (remote-validation mode)
 //	-update                       regenerate instead of check (remote-validation mode)
 //
-// Run from the go module directory:
+// Run from the go/tools module directory:
 //
 //	go run ./cmd/capability-inventory -mode generate
 //	go run ./cmd/capability-inventory -mode verify
 //	go run ./cmd/capability-inventory -mode product-claims
-//	go run ./cmd/capability-inventory -mode budget-proof -budget-artifact ../capability-budget-proof.json
+//	go run ./cmd/capability-inventory -mode budget-proof -budget-artifact ../../capability-budget-proof.json
 //	go run ./cmd/capability-inventory -mode remote-validation
 package main

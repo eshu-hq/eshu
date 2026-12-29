@@ -43,9 +43,9 @@ logic lives in [`internal/replaycoverage`](../../../internal/replaycoverage).
 
 ```bash
 cd go/tools && go run ./cmd/replay-coverage-gate \
-  -specs-dir ../specs \
-  -snapshot ../testdata/golden/e2e-20repo-snapshot.json \
-  -repo-root .. \
+  -specs-dir ../../specs \
+  -snapshot ../../testdata/golden/e2e-20repo-snapshot.json \
+  -repo-root ../.. \
   -report-out /tmp/replay-coverage-report.json
 ```
 

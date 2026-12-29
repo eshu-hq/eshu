@@ -34,6 +34,21 @@ func TestParseOptionsRejectsBlankRepoRoot(t *testing.T) {
 	}
 }
 
+// TestParseOptionsDefaultRepoRoot pins the flagless repo-root default: the
+// binary now lives in the nested go/tools module, so the repository root is
+// two levels up from the module directory it runs in.
+func TestParseOptionsDefaultRepoRoot(t *testing.T) {
+	t.Parallel()
+
+	opts, err := parseOptions(nil, io.Discard)
+	if err != nil {
+		t.Fatalf("parseOptions(nil) error = %v", err)
+	}
+	if opts.repoRoot != "../.." {
+		t.Errorf("parseOptions().repoRoot = %q, want %q (the -repo-root default)", opts.repoRoot, "../..")
+	}
+}
+
 // TestParseOptionsDefaultsOutputsUnderRepoRoot pins the three generated-output
 // defaults: with no explicit paths, the spec, Go registry, and docs all land
 // under the given repository root.

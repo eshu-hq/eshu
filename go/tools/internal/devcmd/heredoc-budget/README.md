@@ -79,17 +79,17 @@ files in this tree. Neither is implemented; see "Known limitations" below.
 
 ## Usage
 
-Run from the `go` module directory:
+Run from the `go/tools` module directory:
 
 ```bash
 # Check the current tree against the baseline (exit 1 on regression).
-go run ./internal/devcmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt
+go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/heredoc-budget-baseline.txt
 
 # Regenerate the baseline after fixing (or knowingly adding) heredocs.
-go run ./internal/devcmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt -update
+go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/heredoc-budget-baseline.txt -update
 
 # Override the byte budget (rarely needed; 512 matches the macOS pipe buffer).
-go run ./internal/devcmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt -budget 1024
+go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/heredoc-budget-baseline.txt -budget 1024
 ```
 
 The scan root is always the baseline file's own directory, so pointing

@@ -13,7 +13,7 @@ generated mirror to merge.
 This tool owns the cap and the sibling-subpackage naming rule. It does not own
 the 500-line file cap (`tools/golangci-lint-filelength`), file-versus-directory
 stutter (`scripts/verify-filename-stutter.sh`), or glued directory names
-(`go/internal/devcmd/naming-glue-gate`). It reads git objects only and never touches the
+(`go/tools/internal/devcmd/naming-glue-gate`). It reads git objects only and never touches the
 working tree.
 
 ## The rule
@@ -63,7 +63,7 @@ for one new file on a directory 1 over).
 `baseline-cap.tsv` and `baseline-naming.tsv` record what existed when the gate
 landed. They are write-once: present at the base means any diff is RED with no
 trailer escape; creating them is GREEN (bootstrap). Generate them with
-`go run ./internal/devcmd/dirgate -repo .. -base-ref origin/main baseline` at landing and after
+`go run ./internal/devcmd/dirgate -repo ../.. -base-ref origin/main baseline` at landing and after
 a rebase, never after they are on main. A naming collision is RED on every event
 unless it has a justified `//nolint:dirgate` marker or a baseline row.
 

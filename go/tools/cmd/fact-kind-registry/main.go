@@ -193,7 +193,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags := flag.NewFlagSet("fact-kind-registry", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	opts := options{}
-	flags.StringVar(&opts.repoRoot, "repo-root", "..", "repository root")
+	flags.StringVar(&opts.repoRoot, "repo-root", "../..", "repository root")
 	flags.StringVar(&opts.specPath, "spec", "", "generated fact-kind registry YAML output path")
 	flags.StringVar(&opts.goOut, "go-out", "", "generated Go output path")
 	flags.StringVar(&opts.docOut, "doc-out", "", "generated Markdown output path")

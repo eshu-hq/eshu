@@ -53,7 +53,7 @@ it never counts choice lines.
 `GREEN` needs all of: rollup state `SUCCESS`; no pending check; every check read
 (nodes equal the rollup total); every merge-rule context present and `SUCCESS`;
 and the same head and total on two consecutive polls. The merge-rule contexts
-come from `go -C go run ./internal/devcmd/ci-gates contexts --registry ../specs/ci-gates.v1.yaml --ruleset-only`
+come from `go -C go/tools run ./internal/devcmd/ci-gates contexts --registry ../../specs/ci-gates.v1.yaml --ruleset-only`
 (today `go-core-complete` and `go-race-complete`), run once at start from `-dir`,
 which must be the repository root. If that read fails or returns nothing, the
 watcher exits with a `WATCH state=exit` line. `-required a,b` overrides it.

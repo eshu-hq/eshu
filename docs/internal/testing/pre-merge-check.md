@@ -19,7 +19,7 @@ script uses the ambient `gh` authentication. On a machine where the active
 `gh` account cannot read the repository, prefix `GH_TOKEN` as shown above.
 `PRE_ENQUEUE_REPO=owner/name` overrides the repository slug from `gh repo view`, and
 `PRE_ENQUEUE_REMOTE` overrides the git remote (default `origin`). The script reads
-the ruleset-required contexts by running `go -C go run ./internal/devcmd/ci-gates contexts`,
+the ruleset-required contexts by running `go -C go/tools run ./internal/devcmd/ci-gates contexts`,
 so it needs Go on `PATH`. `PRE_ENQUEUE_CI_GATES` replaces that command and
 `PRE_ENQUEUE_REGISTRY` the registry path. The script splits
 `PRE_ENQUEUE_CI_GATES` on whitespace and honors no quoting, so a path or

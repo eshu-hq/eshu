@@ -35,7 +35,7 @@ func runRun(args []string) error {
 	// Gate commands in the registry are repo-root-relative ("bash scripts/...",
 	// "cd go && ..."). Resolve the repo root so they run from there regardless of
 	// this process's own working directory (e.g. wrappers invoke us via
-	// `go -C go run`, which would otherwise leave commands running from go/).
+	// `go -C go/tools run`, which would otherwise leave commands running from go/tools/).
 	root, err := resolveRepoRoot(*repoRoot)
 	if err != nil {
 		return fmt.Errorf("resolve repo root: %w", err)
