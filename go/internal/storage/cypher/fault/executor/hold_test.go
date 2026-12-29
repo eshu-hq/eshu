@@ -19,8 +19,8 @@ import (
 )
 
 // holdScript builds a validated-script-shaped hold-statement-before-delegation
-// FaultOp set; validation itself is proven in faultreplay, so tests here go
-// through NewFaultingExecutor directly.
+// FaultOp set; validation itself is proven in fault/script (script_test.go),
+// so tests here go through NewFaultingExecutor directly.
 func holdScript(match string) faultscript.Script {
 	return faultscript.Script{
 		Version: faultscript.CurrentVersion,

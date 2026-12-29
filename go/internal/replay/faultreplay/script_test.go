@@ -30,7 +30,8 @@ const validScriptJSON = `{
     {"kind": "fail-graph-write-once-then-succeed", "trigger": {"statement_ordinal": 1}, "target": {"lane": "executor-retry"}},
     {"kind": "fail-graph-write-once-then-succeed", "trigger": {"operation_match": "MERGE (n:Directory)"}, "target": {"lane": "queue-retry"}},
     {"kind": "restart-backend-between-phase-groups", "trigger": {"after_phase_groups": 1}},
-    {"kind": "fail-terminal", "trigger": {"intent_id": "dir:/repo/vendor"}}
+    {"kind": "fail-terminal", "trigger": {"intent_id": "dir:/repo/vendor"}},
+    {"kind": "hold-statement-before-delegation", "trigger": {"operation_match": "MERGE (n:File)"}}
   ]
 }`
 
@@ -42,8 +43,8 @@ func TestParse_ValidScriptAllKinds(t *testing.T) {
 	if script.Version != CurrentVersion {
 		t.Errorf("Version = %d, want %d", script.Version, CurrentVersion)
 	}
-	if len(script.Faults) != 7 {
-		t.Fatalf("len(Faults) = %d, want 7", len(script.Faults))
+	if len(script.Faults) != 8 {
+		t.Fatalf("len(Faults) = %d, want 8", len(script.Faults))
 	}
 	if err := script.Validate(); err != nil {
 		t.Errorf("round-tripped script.Validate() = %v, want nil", err)
@@ -225,8 +226,8 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v, want nil", err)
 	}
-	if len(script.Faults) != 7 {
-		t.Errorf("len(Faults) = %d, want 7", len(script.Faults))
+	if len(script.Faults) != 8 {
+		t.Errorf("len(Faults) = %d, want 8", len(script.Faults))
 	}
 
 	if _, err := Load(filepath.Join(dir, "missing.json")); err == nil {
