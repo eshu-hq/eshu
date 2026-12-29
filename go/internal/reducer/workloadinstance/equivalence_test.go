@@ -24,7 +24,7 @@ func TestExportedTypeSurface(t *testing.T) {
 		{name: "ProvenanceCandidateWorkload", want: reflect.TypeOf((*ProvenanceCandidateWorkload)(nil)).Elem()},
 		{name: "ProvenanceWorkloadLookup", want: reflect.TypeOf((*ProvenanceWorkloadLookup)(nil)).Elem()},
 		{name: "GraphProvenanceWorkloadLookup", want: reflect.TypeOf((*GraphProvenanceWorkloadLookup)(nil)).Elem()},
-		{name: "CypherExecutor", want: reflect.TypeOf((*CypherExecutor)(nil)).Elem()},
+		{name: "Executor", want: reflect.TypeOf((*CypherExecutor)(nil)).Elem()},
 		{name: "ProvenanceInstanceRow", want: reflect.TypeOf((*ProvenanceInstanceRow)(nil)).Elem()},
 		{name: "ProvenanceInstanceWriter", want: reflect.TypeOf((*ProvenanceInstanceWriter)(nil)).Elem()},
 		{name: "ProvenanceInstanceRetractCandidateLookup", want: reflect.TypeOf((*ProvenanceInstanceRetractCandidateLookup)(nil)).Elem()},
