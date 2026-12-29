@@ -448,7 +448,7 @@ func registerPostgresQueueGauges(
 			return err
 		}
 	}
-	cached, err = registerRequeueReasonSnapshotGauges(refresher, cached, queueObs)
+	cached, err = registerReasonSnapshotGauges(refresher, cached, queueObs)
 	if err != nil {
 		return err
 	}

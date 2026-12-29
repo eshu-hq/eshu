@@ -48,13 +48,13 @@ func (c cachedRequeueReasonObserver) RequeueReasonOldestAge(ctx context.Context)
 	return ages, nil
 }
 
-// registerRequeueReasonSnapshotGauges serves the per-reason requeue depth
+// registerReasonSnapshotGauges serves the per-reason requeue depth
 // and age gauges (#11615) from two snapshots when the queue observer
 // implements telemetry.RequeueReasonObserver, and wraps the cached observer
 // so telemetry.RegisterObservableGauges registers the reason gauges on the
 // same poll that already powers queue depth and age. A store without the
 // optional surface keeps the existing gauges only.
-func registerRequeueReasonSnapshotGauges(refresher *snapshot.Refresher, cached telemetry.QueueObserver, queueObs telemetry.QueueObserver) (telemetry.QueueObserver, error) {
+func registerReasonSnapshotGauges(refresher *snapshot.Refresher, cached telemetry.QueueObserver, queueObs telemetry.QueueObserver) (telemetry.QueueObserver, error) {
 	requeueObs, ok := queueObs.(telemetry.RequeueReasonObserver)
 	if !ok {
 		return cached, nil

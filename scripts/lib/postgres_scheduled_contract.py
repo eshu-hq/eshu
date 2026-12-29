@@ -40,7 +40,7 @@ PACKAGES = {
     "gcp_iam_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/gcp/iam/readmodel",
     "vault_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel",
     "workitem_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel",
-    "reducer_lock_session": "github.com/eshu-hq/eshu/go/cmd/reducer",
+    "reducer_lock_session": "github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
