@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/searchdocs"
+	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 )
 
 // fakePagedSearchDocLoader streams a fixed list of pages into the handler. It

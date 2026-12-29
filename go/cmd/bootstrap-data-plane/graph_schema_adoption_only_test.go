@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
-	"github.com/eshu-hq/eshu/go/internal/envregistry"
+	envregistry "github.com/eshu-hq/eshu/go/internal/env/registry"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 )
 

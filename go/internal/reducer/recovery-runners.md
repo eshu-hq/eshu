@@ -234,7 +234,7 @@ intended "latest observation, source_fact_id tie-break" order (`sourceOrderKey`
 in `source_order_key.go`). Within a scope generation, duplicate-uid rows resolve
 to the max order key (`preferMaxSourceOrderKey`) rather than last-fact-by-slice.
 Across scopes, `cmd/reducer` wraps these three node writers in the
-`internal/graphowner` owner-ledger gate, which resolves the shared node to the
+`internal/graph/owner` owner-ledger gate, which resolves the shared node to the
 max-order-key contributor via a Postgres advisory-lock + `graph_node_owner`
 ledger (NornicDB cannot resolve the concurrent property-write conflict itself,
 ). See `docs/internal/design/5007-cross-scope-node-ownership.md`.

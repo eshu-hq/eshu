@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/environment"
+	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"

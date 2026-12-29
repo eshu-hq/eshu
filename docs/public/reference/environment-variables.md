@@ -32,7 +32,7 @@ eshu config reset           # prompts, then writes an empty .env file
 eshu config validate        # validates current ESHU_* env vars (--strict, --reference)
 ```
 
-`eshu config validate` checks the current environment against `go/internal/envregistry`, reporting invalid values as errors, deprecated names as warnings, and likely typos. Use project-local `.eshuignore` and `.eshu/discovery.json` for repository-specific exclusions before raising worker counts or timeouts. Workspace and recovery commands live in [CLI Reference](cli-reference.md), [Health and Readiness](health-readiness.md), and [Local Data Root Spec](local-data-root-spec.md).
+`eshu config validate` checks the current environment against `go/internal/env/registry`, reporting invalid values as errors, deprecated names as warnings, and likely typos. Use project-local `.eshuignore` and `.eshu/discovery.json` for repository-specific exclusions before raising worker counts or timeouts. Workspace and recovery commands live in [CLI Reference](cli-reference.md), [Health and Readiness](health-readiness.md), and [Local Data Root Spec](local-data-root-spec.md).
 
 ## Tuning Rules
 

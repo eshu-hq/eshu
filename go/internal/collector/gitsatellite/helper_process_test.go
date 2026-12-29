@@ -16,7 +16,7 @@ import (
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/collector/stream"
-	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
+	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
 )
 
 func buildStubSatellite(t *testing.T, mode string) string {

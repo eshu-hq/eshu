@@ -84,7 +84,7 @@ type ProviderConfigCreate struct {
 	PlaintextSecret   string
 	// DisplayLabel and BrandPreset are the optional login-button branding
 	// (#12774); "" stores NULL. The query layer validates both with
-	// internal/authbrand before they reach this store, and migration 499's
+	// internal/auth/brand before they reach this store, and migration 499's
 	// CHECK constraints bound them again.
 	DisplayLabel string
 	BrandPreset  string

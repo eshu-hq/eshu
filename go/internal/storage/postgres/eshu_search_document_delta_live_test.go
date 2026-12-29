@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/searchdocs"
+	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 )
 
 // TestEshuSearchDocumentStoreDeltaActiveOverlayLive proves that when a

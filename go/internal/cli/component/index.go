@@ -10,7 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	componentcore "github.com/eshu-hq/eshu/go/internal/component"
-	"github.com/eshu-hq/eshu/go/internal/componentindex"
+	componentindex "github.com/eshu-hq/eshu/go/internal/discovery/component"
 )
 
 // RunIndexVerify validates a component extension index file for local or CI

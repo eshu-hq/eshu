@@ -89,8 +89,8 @@ func TestSBOMAttestationCollectorRunsFromSatelliteNotInTreeBinaries(t *testing.T
 		"Dockerfile":                                     "./cmd/collector-sbom-attestation",
 		"scripts/install-local-binaries.sh":              "./cmd/collector-sbom-attestation",
 		"go/cmd/README.md":                               "`eshu-collector-sbom-attestation`",
-		"go/internal/envregistry/entries_collectors.go":  `"collector-sbom-attestation"`,
-		"go/internal/envregistry/pages.go":               `"collector-sbom-attestation"`,
+		"go/internal/env/registry/entries_collectors.go": `"collector-sbom-attestation"`,
+		"go/internal/env/registry/pages.go":              `"collector-sbom-attestation"`,
 		"docs/public/reference/environment-variables.md": "ESHU_SBOM_ATTESTATION_COLLECTOR_INSTANCE_ID",
 	} {
 		content := readRepositoryFile(t, "../../..", file)
@@ -201,11 +201,11 @@ func TestCICDRunCollectorIsSatelliteOwned(t *testing.T) {
 	// eshu-collector-component-extension). Nothing in-tree may build, name, or
 	// register the retired monolith binary.
 	for file, forbidden := range map[string]string{
-		"Dockerfile":                                    "./cmd/collector-cicd-run",
-		"scripts/install-local-binaries.sh":             "./cmd/collector-cicd-run",
-		"go/cmd/README.md":                              "`eshu-collector-cicd-run`",
-		"go/internal/envregistry/entries_collectors.go": `"collector-cicd-run"`,
-		"go/internal/envregistry/pages.go":              `"collector-cicd-run"`,
+		"Dockerfile":                                     "./cmd/collector-cicd-run",
+		"scripts/install-local-binaries.sh":              "./cmd/collector-cicd-run",
+		"go/cmd/README.md":                               "`eshu-collector-cicd-run`",
+		"go/internal/env/registry/entries_collectors.go": `"collector-cicd-run"`,
+		"go/internal/env/registry/pages.go":              `"collector-cicd-run"`,
 	} {
 		content := readRepositoryFile(t, "../../..", file)
 		if strings.Contains(content, forbidden) {

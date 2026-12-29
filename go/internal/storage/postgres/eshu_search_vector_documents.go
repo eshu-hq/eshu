@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/searchdocs"
+	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 )
 
 // EshuSearchVectorDocumentFilter bounds active search-document reads to

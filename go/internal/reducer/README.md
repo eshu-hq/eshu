@@ -256,7 +256,7 @@ Domain and intent helpers:
   Kustomize overlays (`kustomize_overlays[].namespace`) already parse but
   `extractOverlayEnvs` (`candidate_loader.go`) never read. Every candidate is
   alias-gated through `environment.IsKnownToken`/`environment.Canonical`
-  (`internal/environment`) so an unrecognized namespace or filename suffix
+  (`internal/env/model`) so an unrecognized namespace or filename suffix
   never invents an environment.
 - ArgoCD Application source evidence points from the control repository that
   contains the Application to the deployed repository in `repoURL`.

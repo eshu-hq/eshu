@@ -37,7 +37,7 @@ After PR #13413 (`15a6db3eeb`), `go/internal/storage/localgraph/` provides:
 - **Directory cap (`dirgate`)**: `go/internal/storage/localgraph/` currently holds 35 of 40 allowed non-test `.go` files. New compiler analysis and exact dead-code logic MUST live in dedicated subpackages:
   - `go/internal/storage/localgraph/gotypecheck/`
   - `github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode` (extracted from core)
-- **Pure-Go boundary**: Both `go/internal/storage/localgraph/pure_go_boundary_test.go` and `go/internal/contentpolicy/pure_go_core_boundary_test.go` run `CGO_ENABLED=0 go list -deps ./internal/storage/localgraph/...` and fail closed on any `CgoFiles > 0`, `runtime/cgo`, retired parser packages, `tree-sitter`, or retired repo/git collector dependencies.
+- **Pure-Go boundary**: Both `go/internal/storage/localgraph/pure_go_boundary_test.go` and `go/internal/content/policy/pure_go_core_boundary_test.go` run `CGO_ENABLED=0 go list -deps ./internal/storage/localgraph/...` and fail closed on any `CgoFiles > 0`, `runtime/cgo`, retired parser packages, `tree-sitter`, or retired repo/git collector dependencies.
 - **CLI surface contract**: `go/cmd/eshu/docs_truth_surface_test.go` pins `specs/docs-truth-surface.v1.json` to `rootCmd`; any new `eshu local` flags or subcommands MUST regenerate that spec via `bash scripts/generate-docs-truth-surface.sh`.
 - **Non-Go frontends**: Non-Go compiler frontends are explicitly out of scope (deferred to PR #13413's SCIP ingestion path).
 
@@ -326,7 +326,7 @@ Aligned with `docs/public/reference/truth-label-protocol.md` and Fork 3 of `loca
    - Production helper called ONLY by a Go test function in a `*_test.go` file -> NOT reported as `unused`; reported in `test_only_consumers` with `test_only_consumers: true`.
    - Exported symbol in public package -> suppressed as `library_public_api`; unexported unused symbol -> reported dead; exported unused symbol in `internal/` (when full module is covered) -> reported dead.
 5. **Boundaries & gates**:
-   - `CGO_ENABLED=0 go test ./internal/storage/localgraph/... ./internal/contentpolicy/...` passes with 0 CgoFiles.
+   - `CGO_ENABLED=0 go test ./internal/storage/localgraph/... ./internal/content/policy/...` passes with 0 CgoFiles.
    - `dirgate` passes (`<= 40` non-test `.go` files in every directory).
    - Eshu dogfood accuracy audit on core Eshu Go packages records 0 false exact promotions and measured precision / wall-clock latency.
 

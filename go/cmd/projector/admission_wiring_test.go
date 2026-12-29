@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	"github.com/eshu-hq/eshu/go/internal/reduceradmission"
+	reduceradmission "github.com/eshu-hq/eshu/go/internal/reducer/admission"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

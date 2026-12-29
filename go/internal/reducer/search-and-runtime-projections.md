@@ -249,8 +249,8 @@ logs include scanned scope count, attempted scope count, document count,
 built vector count, policy-disabled document count, failed document count,
 duration, and `failure_class=search_vector_build_error` when a pending scan or
 build fails.
-`go test ./internal/searchembedruntime
-./internal/searchvector ./internal/storage/postgres ./internal/reducer
+`go test ./internal/search/engine
+./internal/search/vector ./internal/storage/postgres ./internal/reducer
 ./internal/reducer/searchvector ./cmd/reducer -count=1` covers per-document
 provider policy admission and disabled metadata convergence without reducing
 runner concurrency. `./internal/reducer/searchvector` is listed explicitly
@@ -276,7 +276,7 @@ repointed directly to `searchvector` and the file was deleted (issue
 dead-forwarder cleanup).
 `go/cmd/reducer` was updated to import `searchvector` directly (aliased as
 `reducersearchvector` in `search_vector_build_wiring.go` to avoid colliding
-with the unrelated top-level `internal/searchvector` package it also
+with the unrelated top-level `internal/search/vector` package it also
 imports). `go test ./internal/reducer/... ./cmd/reducer -count=1`,
 `go build ./...`, and `go vet ./...` all pass on the moved tree; the full
 `TestSearchVectorBuildRunner*` and `TestServiceStartsSearchVectorBuildRunner`

@@ -83,7 +83,7 @@ now lives in `eshu-mcp` (`eshu-mcp --transport stdio --local-sqlite`), while
 `eshu local mcp` acts as a thin stdio exec-delegation bridge resolving
 `ESHU_MCP_BIN` or `eshu-mcp` from `PATH` and forwarding
 `ESHU_LOCAL_INDEXER_BIN`. Stdlib-only git hook management and client snippet
-generation stay in `go/internal/localhooks`.
+generation stay in `go/internal/eshulocal/hooks`.
 
 ## Collector repositories
 

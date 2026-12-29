@@ -285,7 +285,7 @@ awk '
 # whose tests actually load them: the B-12 golden snapshot to
 # ./cmd/golden-corpus-gate, a root CLAUDE.md/AGENTS.md edit to
 # ./internal/runtime (TestRepositoryDocumentationStandardsAreEnforced), and a
-# factschema schema/ edit to ./internal/extensionconformance
+# factschema schema/ edit to ./internal/conformance/extension
 # (TestCanonicalSchemaDirMatchesFixturePack).
 # Registry and workflow self-tests now run through ci-gate-registry's
 # local.test_command (#5944), so they deliberately have no duplicate focused

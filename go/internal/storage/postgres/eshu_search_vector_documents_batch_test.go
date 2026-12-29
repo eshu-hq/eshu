@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/searchdocs"
+	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 )
 
 func TestEshuSearchDocumentStoreListsPendingVectorDocumentsForScopes(t *testing.T) {

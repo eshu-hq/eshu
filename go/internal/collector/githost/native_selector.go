@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/collisions"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/preparse"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/rest"
-	"github.com/eshu-hq/eshu/go/internal/fsmanifest"
+	fsmanifest "github.com/eshu-hq/eshu/go/internal/discovery/manifest"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"

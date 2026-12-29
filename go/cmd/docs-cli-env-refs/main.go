@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/envregistry"
+	envregistry "github.com/eshu-hq/eshu/go/internal/env/registry"
 )
 
 const (

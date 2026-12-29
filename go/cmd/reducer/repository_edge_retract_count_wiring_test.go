@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
+	graphbackpressure "github.com/eshu-hq/eshu/go/internal/graph/pressure"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"

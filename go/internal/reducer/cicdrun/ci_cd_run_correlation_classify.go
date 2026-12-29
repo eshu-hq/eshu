@@ -6,7 +6,7 @@ package cicdrun
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/environment"
+	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )

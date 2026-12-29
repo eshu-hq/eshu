@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	cicdrunv1 "github.com/eshu-hq/eshu-sdk/factschema/cicdrun/v1"
-	"github.com/eshu-hq/eshu/go/internal/environment"
+	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 

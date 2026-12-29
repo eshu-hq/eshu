@@ -20,8 +20,8 @@ read/write against them: `GraphNodeOwnerStore` (`store.go`) and
 (a `db.ExecQueryer` that MUST be a live transaction) because the advisory
 locks they acquire have to stay held across the caller's subsequent graph
 write — the owner-ledger decision and the graph write together form the
-per-uid critical section. The caller (`go/internal/graphowner.Gate` and
-`go/internal/graphowner.LockOnlyGate`) owns commit/rollback and therefore
+per-uid critical section. The caller (`go/internal/graph/owner.Gate` and
+`go/internal/graph/owner.LockOnlyGate`) owns commit/rollback and therefore
 lock release. This package does not call the graph itself.
 
 Migrations `070`-`073` and `086` (four concurrent partial indexes over the

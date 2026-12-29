@@ -54,7 +54,7 @@ requests rather than hiding the absence of embeddings.
 A production embedder implementation must be behind a narrow port. It may use a
 local model, hosted provider, internal gateway, or other approved provider only
 after governance admits the `search_documents` source class and scope. Hosted
-provider and gateway adapters live outside `go/internal/searchdocs`; that
+provider and gateway adapters live outside `go/internal/search/docs`; that
 package keeps the deterministic curation and tokenization boundary and must not
 import hosted SDKs or make egress calls.
 
@@ -192,7 +192,7 @@ Docs-only changes to this contract run:
 ```bash
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml
-cd go && go test ./internal/searchdocs ./internal/searchembed ./internal/searchembedruntime ./internal/searchvector ./internal/perfcontract -count=1
+cd go && go test ./internal/search/docs ./internal/search/embedder ./internal/search/engine ./internal/search/vector ./internal/perfcontract -count=1
 git diff --check
 ```
 

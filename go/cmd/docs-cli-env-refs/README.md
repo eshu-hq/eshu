@@ -22,7 +22,7 @@ The package is a command and has no exported Go API. Its godoc contract is in
 
 ## Dependencies
 
-Environment-variable truth comes from `internal/envregistry`. Flag truth for
+Environment-variable truth comes from `internal/env/registry`. Flag truth for
 retained core commands comes from command-specific Cobra help produced by a
 real built `eshu` binary rather than a copied allowlist. User-facing commands
 retired to `eshu-hq/eshu-cli` (recorded in
@@ -133,7 +133,7 @@ plus code-owned coverage pins (`internalPinnedSkippedEshuLines` and
 in `docs/internal/` are intentionally excluded from `envregistry` checking
 because internal runbooks and testing guides document test-harness, remote-E2E
 (`ESHU_REMOTE_E2E_*`), and live-smoke (`ESHU_*_LIVE`) variables that
-`go/internal/envregistry` excludes from operator config validation, while the
+`go/internal/env/registry` excludes from operator config validation, while the
 public 772-reference debt ceiling remains frozen.
 
 When a command starts with a root flag before its subcommand, the scanner checks

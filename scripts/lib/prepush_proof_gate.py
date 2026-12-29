@@ -417,29 +417,42 @@ def filter_non_behavioral_uncovered(repo_dir, merge_base, uncovered, modified_sa
     return [p for p in uncovered if p not in equiv_ok]
 
 
+def _renamed_test_origins(repo_dir, merge_base, gated_set):
+    res = subprocess.run(
+        ["git", "-C", repo_dir, "-c", "core.quotepath=false", "diff", "--name-status", "-M75%", "--diff-filter=R", merge_base, "HEAD"],
+        capture_output=True, text=True, errors="replace", check=False, env=_git_env(),
+    )
+    if res.returncode != 0:
+        return {}
+    return {p[2]: p[1] for ln in res.stdout.splitlines() if len(p := ln.split("\t")) == 3 and p[2] in gated_set}
+
+
+def _renamed_live_equiv(old_text, new_text):
+    if old_text is None or new_text is None: return False
+    t1, t2 = go_tokenize(old_text), go_tokenize(new_text)
+    s1, s2 = (_go_split_imports(t) if t is not None else None for t in (t1, t2))
+    if s1 is None or s2 is None or s1[1] != s2[1] or s1[2] != s2[2]: return False
+    norm = lambda h: [("ID", "_") if i and h[i - 1] == ("KW", "package") else t for i, t in enumerate(h)]
+    return norm(s1[0]) == norm(s2[0])
+
+
 def grandfathered_live_tests(
-    repo_dir,
-    merge_base,
-    gated_rels,
-    is_live_fn,
-    re_env_read,
-    parse_workflow_fn,
-    inventory_dir,
-    pr_workflow_spec,
-    contention_inventory,
-    live_tests_dir,
+    repo_dir, merge_base, gated_rels, is_live_fn, re_env_read,
+    parse_workflow_fn, inventory_dir, pr_workflow_spec, contention_inventory, live_tests_dir,
 ):
-    """Return modified files already live-gated and unenrolled at merge_base."""
+    """Return modified/renamed files already live-gated and unenrolled at merge_base."""
     if not merge_base or not gated_rels:
         return set()
-    base_blobs = batch_cat_file(repo_dir, [f"{merge_base}:{rel}" for rel in gated_rels])
-    preexisting = {
-        rel
-        for rel in gated_rels
-        if (txt := base_blobs.get(f"{merge_base}:{rel}")) is not None and is_live_fn(rel, txt, re_env_read)
-    }
+    origins = _renamed_test_origins(repo_dir, merge_base, set(gated_rels))
+    base_map = {rel: origins.get(rel, rel) for rel in gated_rels}
+    base_blobs = batch_cat_file(repo_dir, [f"{merge_base}:{orig}" for orig in set(base_map.values())])
+    preexisting = {rel: orig for rel, orig in base_map.items() if (txt := base_blobs.get(f"{merge_base}:{orig}")) is not None and is_live_fn(orig, txt, re_env_read)}
     if not preexisting:
         return set()
+    renamed = {r: o for r, o in preexisting.items() if o != r}
+    if renamed:
+        heads = batch_cat_file(repo_dir, [f"HEAD:{r}" for r in renamed])
+        preexisting = {r: o for r, o in preexisting.items() if r not in renamed or _renamed_live_equiv(base_blobs.get(f"{merge_base}:{o}"), heads.get(f"HEAD:{r}"))}
     ls_res = subprocess.run(
         ["git", "-C", repo_dir, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
          "ls-tree", "--name-only", merge_base, f"{inventory_dir}/", f"{live_tests_dir}/"],
@@ -447,30 +460,21 @@ def grandfathered_live_tests(
     )
     ls_lines = [ln.strip() for ln in ls_res.stdout.splitlines() if ln.strip()] if ls_res.returncode == 0 else []
     inv_files = sorted(ln for ln in ls_lines if ln.startswith(f"{inventory_dir}/") and ln.endswith(".json"))
-    rd_files = sorted(
-        ln for ln in ls_lines
-        if ln.startswith(f"{live_tests_dir}/")
-        and posixpath.basename(ln).startswith(("live-tests-readiness.", "live-tests-readiness-"))
-        and ln.endswith(".generated.yaml")
-    )
+    rd_files = sorted(ln for ln in ls_lines if ln.startswith(f"{live_tests_dir}/") and posixpath.basename(ln).startswith(("live-tests-readiness.", "live-tests-readiness-")) and ln.endswith(".generated.yaml"))
     meta = batch_cat_file(repo_dir, [f"{merge_base}:{p}" for p in [*inv_files, pr_workflow_spec, contention_inventory, *rd_files]])
     base_inv, base_canonical = set(), set()
     for inv_rel in inv_files:
-        raw = meta.get(f"{merge_base}:{inv_rel}")
-        if raw:
+        if (raw := meta.get(f"{merge_base}:{inv_rel}")):
             try:
-                data = json.loads(raw)
-                if isinstance(data, dict):
+                if isinstance((data := json.loads(raw)), dict):
                     base_inv.update(data.keys())
             except ValueError:
                 pass
     wf_raw = meta.get(f"{merge_base}:{pr_workflow_spec}")
     base_wf = parse_workflow_fn(wf_raw) if wf_raw is not None else set()
-    c_raw = meta.get(f"{merge_base}:{contention_inventory}")
-    if c_raw:
+    if (c_raw := meta.get(f"{merge_base}:{contention_inventory}")):
         try:
-            c_data = json.loads(c_raw)
-            if isinstance(c_data, dict):
+            if isinstance((c_data := json.loads(c_raw)), dict):
                 base_canonical.update(c_data.keys())
         except ValueError:
             pass
@@ -482,10 +486,7 @@ def grandfathered_live_tests(
                 cur = s[7:].strip().strip("'\"")
             elif s.startswith("runner:") and cur and s[7:].strip().strip("'\"") == "live-postgres-readiness":
                 base_canonical.add(cur)
-    return {
-        rel for rel in preexisting
-        if rel not in base_canonical and rel not in base_inv and rel not in base_wf
-    }
+    return {rel for rel, orig in preexisting.items() if orig not in base_canonical and orig not in base_inv and orig not in base_wf}
 
 
 from prepush_proof_gate_cte import (  # noqa: E402,F401 — re-exported for callers

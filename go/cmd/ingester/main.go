@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/app"
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
-	"github.com/eshu-hq/eshu/go/internal/graphschemacompat"
+	graphschemacompat "github.com/eshu-hq/eshu/go/internal/graph/compat"
 	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"

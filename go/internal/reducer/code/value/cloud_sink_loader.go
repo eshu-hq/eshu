@@ -220,7 +220,7 @@ func valueFlowScalarString(raw any) (string, bool) {
 //
 // It and CloudSinkTargetsByPairCypher are exported so the backend-conformance
 // corpus can pin its read cases to these exact statements by equality. See
-// go/internal/backendconformance/corpus_value_flow.go.
+// go/internal/conformance/backend/corpus_value_flow.go.
 const CloudSinkWorkloadRowsCypher = `MATCH (fn:Function)-[:INVOKES_CLOUD_ACTION]->(action:CloudAction)
 WHERE fn.uid IN $function_uids
 MATCH (fn)-[:RUNS_IN]->(workload:Workload)

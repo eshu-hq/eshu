@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/envregistry"
+	envregistry "github.com/eshu-hq/eshu/go/internal/env/registry"
 )
 
 func TestEnvironMapParsesPairs(t *testing.T) {

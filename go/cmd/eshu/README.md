@@ -53,7 +53,7 @@ plus the satellite. The satellite address travels on flags, never on
     `graph logs|start|status|stop`
   - `watch` and `w` (`watch.go`): re-exec `local-host watch` for a workspace
   - `local` (`local.go`, `local_runtime.go`, wrapping `internal/storage/localgraph`
-    and `internal/localhooks`): zero-Docker embedded SQLite code-graph mode
+    and `internal/eshulocal/hooks`): zero-Docker embedded SQLite code-graph mode
     (`index` with opt-in `--go-typecheck` compiler-exact Go analysis and
     optional `--scip` ingestion, `dead-code` per-scope exact dead-code
     evaluation with canonical truth output (auto-indexes when empty;

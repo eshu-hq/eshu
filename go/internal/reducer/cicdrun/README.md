@@ -69,7 +69,7 @@ cross-scope producer-readiness floor), `internal/reducer/factdecode`
 `internal/storage/postgres/facts/payload` (exact-int64 fact payload
 decoding for stored correlation payloads),
 `internal/reducer/schemadecode` (the typed-payload decode seam for the seven
-`ci.*` fact kinds), `internal/facts`, `internal/environment`,
+`ci.*` fact kinds), `internal/facts`, `internal/env/model`,
 `internal/telemetry`, `internal/truth`, and the generated
 `sdk/go/factschema/cicdrun/v1` package. No dependency on the reducer root,
 and none of the root's other family subpackages.

@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/fsmanifest"
+	fsmanifest "github.com/eshu-hq/eshu/go/internal/discovery/manifest"
 )
 
 const (

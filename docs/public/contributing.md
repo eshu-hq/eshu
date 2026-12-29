@@ -158,6 +158,6 @@ SOFTWARE.
 
 Eshu vendors a snapshot of [endoflife.date](https://endoflife.date) per-product
 data (`nodejs`, `go`, `python`, `ruby`, `php`, `rust`, `terraform`, and
-`dotnet` under `go/internal/eol/snapshots/`, fetched 2026-10-26) from
+`dotnet` under `go/internal/env/eol/snapshots/`, fetched 2026-10-26) from
 [endoflife-date/endoflife.date](https://github.com/endoflife-date/endoflife.date)
 under the MIT License (`Copyright 2020 endoflife.date contributors`).

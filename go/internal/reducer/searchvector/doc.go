@@ -50,7 +50,7 @@
 // (go/cmd/reducer) adapts [SearchVectorBuildPendingLister],
 // [SearchVectorBuilder]/[SearchVectorBatchBuilder],
 // [SearchVectorBuildReadyPublisher], and [SearchVectorScopeStateManager] to
-// the concrete internal/searchvector builder and internal/storage/postgres
+// the concrete internal/search/vector builder and internal/storage/postgres
 // stores, keeping this package free of storage and embedding dependencies.
 // The reducer root imports this package directly for its own Service wiring
 // field and TestServiceStartsSearchVectorBuildRunner (the compatibility

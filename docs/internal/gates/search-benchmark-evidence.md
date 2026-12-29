@@ -81,7 +81,7 @@ The corpus section must record:
 - source-kind distribution.
 
 The source-kind distribution must sum to the document count. Source kinds come
-from `go/internal/searchdocs`, such as `code_entity`, `repository_file`, and
+from `go/internal/search/docs`, such as `code_entity`, `repository_file`, and
 `runtime_summary`. For issue #417 semantic retrieval, `semantic_context`
 records are allowed only when they are explicit derived/read-model labels with
 bounded graph handles.
@@ -435,7 +435,7 @@ slower, less diagnosable, or dependent on successful search index rebuild.
 Focused package gate:
 
 ```bash
-cd go && go test ./internal/searchdocs -count=1
+cd go && go test ./internal/search/docs -count=1
 ```
 
 Docs changes must also pass:

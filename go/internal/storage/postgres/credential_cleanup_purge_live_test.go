@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
+	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
 	"github.com/eshu-hq/eshu/go/internal/secretcrypto/detect"
 )
 

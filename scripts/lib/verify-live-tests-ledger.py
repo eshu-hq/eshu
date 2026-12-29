@@ -48,7 +48,7 @@ ledger_path, repo_root = sys.argv[1], sys.argv[2]
 # exit in that module must not bypass the ledger's independent source read.
 REPLAY_PROOF_SOURCE_SHA256 = {
     "scripts/verify-replay-tier.sh": (
-        "0783111e123ebfd84a86ec53b295d97257e514a834b536ea597414480977e293"
+        "0baf8d5a82607cc5354f75f4dd4090d4bf654d6b320b07cbdffa9f1cbf93aff8"
     ),
     "scripts/lib/replay_tier_enrollment.py": (
         "54adaece67d4503bd7e828e86a2a35e3100df32a38f231fec3b3f4f8f898b30c"

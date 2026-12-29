@@ -271,7 +271,7 @@ Recommended child slices:
    lazy warming fallback, then wire graph-lane Compose/Helm defaults with
    tests.
 2. Define and fixture-test `EshuSearchDocument` projection without changing API
-   or MCP contracts. The projection contract lives in `go/internal/searchdocs`
+   or MCP contracts. The projection contract lives in `go/internal/search/docs`
    and `docs/internal/gates/search-document-projection.md`. The reducer
    read-model now persists curated documents as generation-scoped derived facts
    (`reducer_eshu_search_document`): `eshusearch.ProjectSearchDocuments` curates the

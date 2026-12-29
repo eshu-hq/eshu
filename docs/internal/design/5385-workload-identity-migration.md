@@ -219,7 +219,7 @@ current pin.
 4. **Retire durable rows keyed on the old ids, using the old ids**:
    `service_evidence_key` rows (`ServiceRuntimeEvidenceKey` embeds the
    instance id; key doc §6 item 8) and the persisted search handles
-   (`go/internal/searchdocs/project.go`). Postgres and the search index
+   (`go/internal/search/docs/project.go`). Postgres and the search index
    **coexist** with the graph between this step and step 8: findings rows
    keep old handles in `workload_ids` until their generation regenerates, and
    search returns old handles until reindexed. Both are read through the
@@ -319,7 +319,7 @@ pattern, at `2ae147cf9`:
 
 ```sh
 rg -l --type go -g '!*_test.go' -g '!go/internal/query/**' \
-  -g '!go/internal/backendconformance/**' \
+  -g '!go/internal/conformance/backend/**' \
   -e '^\s*(UNWIND .*)?(OPTIONAL )?(MATCH|MERGE) .*\(\w*:(Workload|WorkloadInstance|Endpoint)\b' \
   go/internal go/cmd
 ```
@@ -366,7 +366,7 @@ the operator issues:
 | 8 | `workload_cloud_relationship_materialization` (claim) | `go/internal/storage/cypher/cloud/aws/relationship/workload_cloud_writer.go`, `go/internal/reducer/workloadinstance/lookup.go`; gate `go/internal/ifa/materializededges/workload_cloud_relationship.go` (asserts by id; outside the search) | `USES` |
 | 9 | service-catalog correlation (claim domain `service_catalog_correlation`; its runtime family is `GraphServiceRuntimeInstanceLoader`, wired in `go/cmd/reducer/main.go` and gated on `ServiceMaterializationWriter` in `go/internal/reducer/defaults_additive_domains.go`) | `go/internal/reducer/service_runtime_instance_lookup.go` (outside the search) | `service_evidence_key` rows |
 | 10 | `code_value_flow_refresh` (claim) | `go/internal/reducer/code/value/cloud_sink_loader.go`, `go/internal/reducer/code/value/affected/gate.go` | `INVOKES_CLOUD_ACTION` / `RUNS_IN` readers |
-| 11 | `eshu_search_document` (claim) | none (Postgres, not Cypher): `GraphHandle{Kind: "workload"}` in `go/internal/searchdocs/semantic_context.go` | `eshu_search_index_documents` handles, the step 8 reindex |
+| 11 | `eshu_search_document` (claim) | none (Postgres, not Cypher): `GraphHandle{Kind: "workload"}` in `go/internal/search/docs/semantic_context.go` | `eshu_search_index_documents` handles, the step 8 reindex |
 
 Row 1 must complete before rows 4 and 5, whose presence gates and the #6184
 probe bind against the recommitted nodes (§2); step 7's phase re-arm is what

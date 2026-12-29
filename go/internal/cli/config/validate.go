@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/envregistry"
+	envregistry "github.com/eshu-hq/eshu/go/internal/env/registry"
 )
 
 // EnvironMap parses os.Environ()-style "KEY=VALUE" pairs into a map. Pairs

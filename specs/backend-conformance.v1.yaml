@@ -11,21 +11,21 @@ backends:
       canonical_writes:
         status: supported
         verification:
-          - go_test: ./internal/backendconformance
+          - go_test: ./internal/conformance/backend
           - go_test: ./internal/storage/cypher
           - compose_e2e: live-backend-conformance
         notes: Canonical default backend keeps grouped canonical writes through the shared Cypher executor surface. Neo4j proves the file/entity/CONTAINS corpus before Compose bootstrap data is loaded; direct Function/Class composite identity remains covered by schema and projector unit evidence.
       direct_graph_reads:
         status: supported
         verification:
-          - go_test: ./internal/backendconformance
+          - go_test: ./internal/conformance/backend
           - go_test: ./internal/query
           - compose_e2e: live-backend-conformance
         notes: Served through the same GraphQuery port used by API and reducer lookups.
       path_traversal:
         status: supported
         verification:
-          - go_test: ./internal/backendconformance
+          - go_test: ./internal/conformance/backend
           - go_test: ./internal/query
           - compose_e2e: live-backend-conformance
         notes: Bounded traversal and shortest-path query surfaces remain covered by query package contract tests.
@@ -36,7 +36,7 @@ backends:
       dead_code_readiness:
         status: supported
         verification:
-          - go_test: ./internal/backendconformance
+          - go_test: ./internal/conformance/backend
           - go_test: ./internal/query
           - compose_e2e: live-backend-conformance
         notes: Neo4j is the canonical backend for graph-backed dead-code candidate scans.

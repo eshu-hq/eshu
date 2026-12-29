@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/semanticpolicy"
+	semanticpolicy "github.com/eshu-hq/eshu/go/internal/semantic/policy"
 )
 
 func TestSourceACLStateConstantsReuseSemanticPolicyVocabulary(t *testing.T) {

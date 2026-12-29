@@ -7,8 +7,7 @@ import (
 	"time"
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
-
-	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
+	graphbackpressure "github.com/eshu-hq/eshu/go/internal/graph/pressure"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )

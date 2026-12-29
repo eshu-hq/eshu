@@ -4,7 +4,7 @@
 
 `go/internal/collector/githost/fscopy` owns the pure-Go filesystem-mode sync
 helpers used by `go/internal/collector/githost`: per-repository stat-first
-incremental diffing (`internal/fsmanifest`), FD-pinned incremental managed-copy
+incremental diffing (`internal/discovery/manifest`), FD-pinned incremental managed-copy
 staging with dirty-marker crash recovery (`SyncRepositories`),
 clean-git fast-path deltas under the 32-hop chain cap and 50% cumulative valve,
 symlink-safe source opening, `.gitignore` and `.eshuignore` evaluation,
@@ -15,7 +15,7 @@ are persisted by callers only after generation commit (`OnCommitted`), keeping
 crash recovery fail-closed.
 
 Dotfile preservation uses a pure-Go allowlist paired with
-`internal/contentpolicy.DefaultContentStorePathPattern` so core binaries never
+`internal/content/policy.DefaultContentStorePathPattern` so core binaries never
 import `internal/parser` or link tree-sitter/CGO grammars.
 
 ## Telemetry

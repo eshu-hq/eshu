@@ -201,7 +201,7 @@ func (s GraphNodeOwnerStore) acquireLocks(ctx context.Context, tx db.ExecQueryer
 // delegates to this method, so the two can never drift). It performs NO ledger
 // upsert and NO ownership resolution.
 //
-// This exists for #5062 lock-only callers (go/internal/graphowner.LockOnlyGate,
+// This exists for #5062 lock-only callers (go/internal/graph/owner.LockOnlyGate,
 // wrapping the RDS/EC2/S3 posture and internet-exposure property writers): those
 // writers are not order-resolved owner-ledger contributors — every scope
 // observes the same posture fact for the same underlying resource, so there is

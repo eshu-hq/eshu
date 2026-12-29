@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
+	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
 )
 
 // A content-entity bucket has to be registered in three independently

@@ -323,7 +323,7 @@ const (
 	// kubernetes_live.namespace facts into canonical KubernetesNamespace graph
 	// nodes keyed by the collector-emitted object_id ((cluster_id, namespace)
 	// identity). For each namespace it checks a small documented set of label
-	// keys against go/internal/environment's known-token vocabulary
+	// keys against go/internal/env/model's known-token vocabulary
 	// (environment.IsKnownToken); a recognized value binds the namespace to a
 	// canonical Environment node with EvidenceClassNamespaceLabel evidence, a
 	// TARGETS_ENVIRONMENT edge (the same edge type

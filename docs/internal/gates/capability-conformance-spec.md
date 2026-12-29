@@ -75,7 +75,7 @@ claims from bypassing `capabilityMatrix`.
 Backend conformance is related but separate:
 
 - `specs/backend-conformance.v1.yaml`
-- `go/internal/backendconformance/`
+- `go/internal/conformance/backend/`
 - [Backend Conformance](backend-conformance.md)
 
 The capability matrix says what user-facing behavior may be claimed in a
@@ -104,7 +104,7 @@ For capability or backend conformance edits:
 ```bash
 cd go
 go test ./internal/query -run TestCapabilityMatrixMatchesYAMLContract -count=1
-go test ./internal/backendconformance -count=1
+go test ./internal/conformance/backend -count=1
 go test ./internal/evidencecontinuity -count=1
 ../scripts/verify-evidence-continuity.sh
 go run ./cmd/eshu docs verify ../docs/internal/gates/capability-conformance-spec.md --limit 1200 --fail-on contradicted,missing_evidence

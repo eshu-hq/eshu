@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/environment"
+	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 )

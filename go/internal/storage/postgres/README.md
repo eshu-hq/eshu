@@ -221,7 +221,7 @@ keeping the max `(observed_at, source_fact_id)` order key
 (`ON CONFLICT (uid) DO UPDATE ... WHERE excluded.source_order_key >
 graph_node_owner.source_order_key`), reads the winning order key back, and
 returns the uid set the batch currently owns plus a contended-lost count. The
-caller (`internal/graphowner`) writes only the owned rows to the graph and
+caller (`internal/graph/owner`) writes only the owned rows to the graph and
 commits to release the locks. The table is keyed on uid alone (canonical uids
 are globally unique across labels) and stores the winning row as JSONB for the
 Stage 2 provenance foundation.

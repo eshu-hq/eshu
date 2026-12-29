@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
-	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
+	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linkstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 )

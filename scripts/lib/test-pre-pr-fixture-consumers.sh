@@ -172,11 +172,11 @@ _got="$(fixture_consumer_dirs_for "${_repo}")"
 assert_empty "unrelated_go_change_selects_nothing" "${_got}"
 
 # #9438: TestCanonicalSchemaDirMatchesFixturePack
-# (go/internal/extensionconformance/fixturepack_conformance_test.go) reads the
+# (go/internal/conformance/extension/fixturepack_conformance_test.go) reads the
 # canonical schemas at sdk/go/factschema/schema/*.v1.schema.json off disk and
 # compares them with the fixturepack-embedded copies, so a schema-only edit
 # changes no go/ package and the focused test step would select nothing. The
-# schema branch above must select ./internal/extensionconformance for schema
+# schema branch above must select ./internal/conformance/extension for schema
 # edits. The pack side resolves from the pinned external eshu-sdk release, so
 # a working-tree fixturepack/ edit is invisible to the test and must NOT
 # select the package (that would pass the floor vacuously); pack-copy drift
@@ -185,15 +185,15 @@ assert_empty "unrelated_go_change_selects_nothing" "${_got}"
 # not over-select the package.
 _repo="$(changed_repo factschema_go_mod go/go.mod)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
-assert_contains "go_mod_selects_extensionconformance" "./internal/extensionconformance" "${_got}"
+assert_contains "go_mod_selects_extensionconformance" "./internal/conformance/extension" "${_got}"
 
 _repo="$(changed_repo factschema_go_sum go/go.sum)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
-assert_contains "go_sum_selects_extensionconformance" "./internal/extensionconformance" "${_got}"
+assert_contains "go_sum_selects_extensionconformance" "./internal/conformance/extension" "${_got}"
 
 _repo="$(changed_repo unrelated_go_readme go/README.md)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
-assert_not_contains "unrelated_go_readme_does_not_select_extensionconformance" "./internal/extensionconformance" "${_got}"
+assert_not_contains "unrelated_go_readme_does_not_select_extensionconformance" "./internal/conformance/extension" "${_got}"
 
 _repo="$(changed_repo nested_claude_md nested/CLAUDE.md)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"

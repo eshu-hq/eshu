@@ -63,10 +63,10 @@ var runtimeWriterClasses = map[string]runtimeWriterClass{
 	"cmd/ifa/materialize_workload_endpoints.go": {
 		excluded: "Ifá conformance harness seeding a test graph, not a reducer runtime path",
 	},
-	"internal/backendconformance/corpus_answer_truth.go": {
+	"internal/conformance/backend/corpus_answer_truth.go": {
 		excluded: "backend-conformance corpus seeder, not a reducer runtime path",
 	},
-	"internal/backendconformance/corpus_value_flow.go": {
+	"internal/conformance/backend/corpus_value_flow.go": {
 		excluded: "backend-conformance corpus seeder, not a reducer runtime path",
 	},
 	// workload_cloud_relationship_materialization creates missing WorkloadInstance

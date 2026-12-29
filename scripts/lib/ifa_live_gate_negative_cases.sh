@@ -96,7 +96,7 @@
 # false-green shape as the dark triggers this issue is about.
 ifa_live_gate_negative_seams=(
 	'docs/public/architecture.md'
-	'go/internal/contentpolicy/pattern_generated.go'
+	'go/internal/content/policy/pattern_generated.go'
 	'go/internal/apicontract/openapispec/spec.go'
 	'go/internal/telemetry/instruments.go'
 	'go/internal/apicontract/toolcatalog/catalog.go'

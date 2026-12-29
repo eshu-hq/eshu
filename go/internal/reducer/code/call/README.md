@@ -134,7 +134,7 @@ Never the parent reducer package. No leaf imports this package back, and
 
 - Baseline: `cb5fa4a515`, `go test -count=1 ./internal/reducer/
   ./internal/reducer/code/call/ ./internal/accuracygate/
-  ./internal/resolutionparity/`: 4 ok, 0 fail.
+  ./internal/correlation/parity/`: 4 ok, 0 fail.
 - After: measurement commit `371b572375` (docs-only refresh on top),
   same command:
   4 ok, 0 fail (identical ok-package set; input shape is the unchanged

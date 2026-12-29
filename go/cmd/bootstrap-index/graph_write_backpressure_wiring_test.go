@@ -6,7 +6,7 @@ package main
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
+	graphbackpressure "github.com/eshu-hq/eshu/go/internal/graph/pressure"
 )
 
 // TestNewBootstrapCanonicalGateDisabledByDefault proves the default-off

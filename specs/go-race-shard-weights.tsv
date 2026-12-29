@@ -64,7 +64,7 @@ github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss	4.64
 github.com/eshu-hq/eshu/go/internal/parser/javascript	4.46
 github.com/eshu-hq/eshu/go/internal/replay/costcounting	4.15
 github.com/eshu-hq/eshu/go/cmd/ifa	4.09
-github.com/eshu-hq/eshu/go/internal/resolutionparity	3.93
+github.com/eshu-hq/eshu/go/internal/correlation/parity	3.93
 github.com/eshu-hq/eshu/go/internal/parser/dockerfile	3.90
 github.com/eshu-hq/eshu/go/internal/evidencecontinuity	3.84
 github.com/eshu-hq/eshu/go/internal/runtime/postgres	3.80

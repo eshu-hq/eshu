@@ -143,7 +143,7 @@ func TestDogfoodAccuracyAuditBounded(t *testing.T) {
 	filesCopied += copyDogfoodPackage(t,
 		exactDeadCodeDir, filepath.Join(root, "exactdeadcode"), true)
 	filesCopied += copyDogfoodPackage(t,
-		filepath.Join(goRoot, "internal", "localhooks"), filepath.Join(root, "localhooks"), true)
+		filepath.Join(goRoot, "internal", "eshulocal", "hooks"), filepath.Join(root, "localhooks"), true)
 	filesCopied += copyDogfoodPackage(t,
 		filepath.Join(goRoot, "internal", "facts", "encode"), filepath.Join(root, "encode"), true)
 	// eshulocal cannot type-check standalone (external drivers); it is the

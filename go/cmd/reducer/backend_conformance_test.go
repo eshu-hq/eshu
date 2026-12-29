@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/backendconformance"
+	backendconformance "github.com/eshu-hq/eshu/go/internal/conformance/backend"
 )
 
 func TestReducerNeo4jExecutorRunsBackendConformanceWriteCorpus(t *testing.T) {

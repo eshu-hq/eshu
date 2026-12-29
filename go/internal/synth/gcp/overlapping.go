@@ -85,7 +85,7 @@ func overlappingScopeID(index int) string {
 //
 // Driven through the reducer, the K scopes produce K intents that all contend on
 // the same CloudResource node with distinct source_order_key values, so the
-// owner ledger (internal/graphowner) resolves the node to the
+// owner ledger (internal/graph/owner) resolves the node to the
 // max-(observed_at, source_fact_id) contributor regardless of commit order or
 // worker count. See docs/internal/design/5007-cross-scope-node-ownership.md.
 func GenerateOverlappingScope(opts OverlappingScopeOptions) ([]byte, error) {

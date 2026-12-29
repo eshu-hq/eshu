@@ -105,7 +105,7 @@ rollback, graph proof, query proof, and telemetry separately.
 Focused package gate:
 
 ```bash
-cd go && go test ./internal/searchdocs -count=1
+cd go && go test ./internal/search/docs -count=1
 ```
 
 Docs changes must also pass:

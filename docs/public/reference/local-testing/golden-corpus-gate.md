@@ -160,7 +160,7 @@ issue's duplicate query returns a row) or when a canonical Module
 The earlier differential capture workflow (`differential-capture` /
 `differential` jobs, `-phase=backend-diff`, `-phase=statement-coverage`, and
 `-phase=writer-coverage`) was retired along with `go/internal/graph/capture`
-and `go/internal/backendconformance/statementmanifest` once Neo4j became the
+and `go/internal/conformance/backend/statementmanifest` once Neo4j became the
 sole supported graph backend.
 
 Run the local unit and static checks (no Docker):

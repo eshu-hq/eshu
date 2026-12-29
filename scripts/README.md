@@ -155,7 +155,7 @@ concrete `ESHU_*` tokens and command-specific long flags in conservative
 fenced `eshu` shell commands, registered as `docs-cli-env-refs` and run in CI
 by the `Product Contract Gates` job in `static-contract-gates.yml` (locally
 through the registry-selected `make pre-pr` / `make pre-push` floor). It uses
-`internal/envregistry` and a real built
+`internal/env/registry` and a real built
 Eshu CLI rather than copied allowlists. The companion mutation harness is
 `test-verify-docs-cli-env-refs.sh`, whose piped and chained command-segment
 cases live in `lib/test-verify-docs-cli-env-refs-segment-cases.sh`. Known legacy

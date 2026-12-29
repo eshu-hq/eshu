@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
+	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
 )
 
 type liveFileCase struct {
@@ -91,8 +91,8 @@ func recordedLiveCases() ([]liveFileCase, []liveTreeCase) {
 
 	trees := []liveTreeCase{
 		{
-			pkg:          "internal/resolutionparity",
-			fixturePath:  "../../resolutionparity/testdata/recorded/tiers_java.tree.fixture.json",
+			pkg:          "internal/correlation/parity",
+			fixturePath:  "../../correlation/parity/testdata/recorded/tiers_java.tree.fixture.json",
 			sourceDir:    "../../../../tests/fixtures/sample_projects/sample_project_java",
 			requiredExts: []string{".java"},
 		},

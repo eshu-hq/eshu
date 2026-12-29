@@ -55,7 +55,7 @@
 // # Package boundary
 //
 // Imports point strictly downward: this package reaches [reducercontract],
-// [crossscope], [factload], [gpphase], [payloadcore], [sharedintent], internal/environment,
+// [crossscope], [factload], [gpphase], [payloadcore], [sharedintent], internal/env/model,
 // internal/ghactionsref, internal/relationships, internal/telemetry and
 // pkg/log, and never the parent internal/reducer package. The reducer root keeps
 // compatibility aliases in the cross-repo stanza of compat_correlation.go so its own callers -- and

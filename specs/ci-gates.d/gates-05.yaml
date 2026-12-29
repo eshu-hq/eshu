@@ -116,10 +116,10 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/internal/envregistry/**"
+      - "go/internal/env/registry/**"
       - "docs/public/reference/env-registry.md"
       - "docs/public/reference/env-registry/**"
-      - "go/internal/envregistry/README.md"
+      - "go/internal/env/registry/README.md"
       - "scripts/generate-env-registry-doc.sh"
       - "scripts/verify-env-registry-doc.sh"
       - "scripts/test-generate-env-registry-doc.sh"
@@ -128,7 +128,7 @@ gates:
     # regenerated env-registry reference. The drift check fails when no
     # trigger matches one.
     generator_inputs:
-      - "go/internal/envregistry/**"
+      - "go/internal/env/registry/**"
     local:
       command: "bash scripts/verify-env-registry-doc.sh"
       test_command: "bash scripts/test-generate-env-registry-doc.sh"
@@ -154,7 +154,7 @@ gates:
       - "docs/internal/**"
       - "go/cmd/eshu/**"
       - "go/internal/cli/**"
-      - "go/internal/envregistry/**"
+      - "go/internal/env/registry/**"
       - "go/cmd/docs-cli-env-refs/**"
       - "scripts/verify-docs-cli-env-refs.sh"
       - "scripts/test-verify-docs-cli-env-refs.sh"

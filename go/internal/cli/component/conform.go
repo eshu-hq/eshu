@@ -8,7 +8,7 @@ import (
 	"io"
 
 	componentcore "github.com/eshu-hq/eshu/go/internal/component"
-	"github.com/eshu-hq/eshu/go/internal/extensionconformance"
+	extensionconformance "github.com/eshu-hq/eshu/go/internal/conformance/extension"
 )
 
 // RunConform runs the extension conformance fixtures declared by a manifest

@@ -51,7 +51,7 @@ See `doc.go` for the full godoc contract.
 
 - `internal/facts/encode` — `StableID` and the payload pointer/JSON-shape
   helpers this family shares with the facts root
-- `internal/semanticpolicy` — the policy vocabulary `acl.go` bounds against
+- `internal/semantic/policy` — the policy vocabulary `acl.go` bounds against
 - `sdk/go/factschema` and `sdk/go/factschema/documentation/v1` — the
   contracts module this family encodes into
 

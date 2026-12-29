@@ -231,7 +231,7 @@ func scopeRetirementRunnerFor(
 }
 
 // repositoryRetirementRunnerEnabledEnv gates the repository retirement
-// runner (#10822 S1). Registered in go/internal/envregistry/entries.go;
+// runner (#10822 S1). Registered in go/internal/env/registry/entries.go;
 // keep the two in lockstep.
 const repositoryRetirementRunnerEnabledEnv = "ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED"
 

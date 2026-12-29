@@ -12,8 +12,8 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
-	"github.com/eshu-hq/eshu/go/internal/graphschemacompat"
+	graphschemacompat "github.com/eshu-hq/eshu/go/internal/graph/compat"
+	graphbackpressure "github.com/eshu-hq/eshu/go/internal/graph/pressure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"

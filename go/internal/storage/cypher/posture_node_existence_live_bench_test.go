@@ -68,8 +68,8 @@ func postureExistenceBenchCleanup(tb testing.TB, runner *boltRetractTestRunner, 
 
 // runPostureExistenceReaderBench times FilterRowsToExistingCloudResourceUIDs
 // -- the exact production read function four posture writers now call once
-// per write, inside the graphowner.LockOnlyGate advisory-lock hold (see
-// cmd/reducer/canonical_graph_writers.go, internal/graphowner/lock_only_gate.go)
+// per write, inside the owner.LockOnlyGate advisory-lock hold (see
+// cmd/reducer/canonical_graph_writers.go, internal/graph/owner/lock_only_gate.go)
 // -- against candidateCount rows, all pre-seeded as existing CloudResource
 // nodes, over the real Bolt driver.
 func runPostureExistenceReaderBench(b *testing.B, candidateCount int) {
@@ -110,8 +110,8 @@ func BenchmarkPostureExistenceReaderLive_N10(b *testing.B) {
 
 // BenchmarkPostureExistenceReaderLive_N500ShippedBatchSize measures the read
 // at exactly cypher.DefaultBatchSize (500) -- the SAME value
-// graphowner.lockChunkSize uses to bound advisory-lock chunk size
-// (internal/graphowner/gated_writer.go), so this is the worst-case number of
+// owner.lockChunkSize uses to bound advisory-lock chunk size
+// (internal/graph/owner/gated_writer.go), so this is the worst-case number of
 // rows the read runs over inside a single Postgres advisory-lock hold. This
 // is the number the #5652 lock-hold impact assessment is based on.
 func BenchmarkPostureExistenceReaderLive_N500ShippedBatchSize(b *testing.B) {

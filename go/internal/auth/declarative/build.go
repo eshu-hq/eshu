@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/authbrand"
+	authbrand "github.com/eshu-hq/eshu/go/internal/auth/brand"
 )
 
 // Long-form provider kinds stored in identity_provider_configs.provider_kind.

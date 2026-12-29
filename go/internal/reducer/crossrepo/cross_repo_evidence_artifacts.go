@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	ghactionsref "github.com/eshu-hq/eshu/go/internal/contract/actions/ref"
-	"github.com/eshu-hq/eshu/go/internal/environment"
+	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 

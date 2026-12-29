@@ -29,7 +29,7 @@ Both are wired in production — see Ownership boundary and Telemetry below.
 config/identity value types, and the sweep's structured logging and
 `eshu_dp_search_vector_build_phase_seconds` phase-timing metric emission.
 
-**Does not own:** the actual vector build (`internal/searchvector.Builder`,
+**Does not own:** the actual vector build (`internal/search/vector.Builder`,
 a sibling top-level package with a name collision this package's own
 `go/cmd/reducer` caller resolves with an import alias — see Gotchas), the
 Postgres-backed vector-scope-state store, ready-watermark store, or
@@ -68,7 +68,7 @@ ready-publish gating rules.
 
 It imports nothing storage- or embedding-specific and never imports the
 reducer root. `go/cmd/reducer` adapts the concrete
-`internal/searchvector.Builder` and `internal/storage/postgres` stores to
+`internal/search/vector.Builder` and `internal/storage/postgres` stores to
 this package's ports.
 
 ## Telemetry
@@ -101,7 +101,7 @@ this package's files.
 
 ## Gotchas / invariants
 
-- **Name collision with `internal/searchvector`.** That sibling top-level
+- **Name collision with `internal/search/vector`.** That sibling top-level
   package (not under `internal/reducer`) implements the actual vector
   builder this package's `SearchVectorBuilder` port wraps. `go/cmd/reducer`
   imports both in `search_vector_build_wiring.go` and aliases this package's

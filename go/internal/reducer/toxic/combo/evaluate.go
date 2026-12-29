@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/eol"
+	"github.com/eshu-hq/eshu/go/internal/env/eol"
 )
 
 type evaluatedFactors struct {
