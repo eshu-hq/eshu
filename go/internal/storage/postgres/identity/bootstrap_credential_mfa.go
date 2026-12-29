@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package identity
 
 import (
 	"context"
@@ -20,7 +20,7 @@ import (
 // originally seeded.
 const localIdentityRecoveryCodeFactorKind = "recovery_code"
 
-// reenrollBootstrapCredentialRecoveryFactor revokes the user's existing
+// ReenrollBootstrapCredentialRecoveryFactor revokes the user's existing
 // active recovery-code factor and recovery codes, then installs a fresh
 // factor and single recovery-code hash — all inside the caller's open
 // transaction, so it commits or rolls back atomically with the password
@@ -30,9 +30,9 @@ const localIdentityRecoveryCodeFactorKind = "recovery_code"
 // authenticate; an operator who reset because they lost that original code
 // stayed locked out).
 //
-// This is deliberately narrower than ResetLocalIdentityMFA
-// (identity_local_lifecycle.go), the general operator-facing "reset a user's
-// MFA" path: that method revokes every active factor regardless of kind.
+// This is deliberately narrower than ResetLocalIdentityMFA, the general
+// operator-facing "reset a user's MFA" path: that path revokes every active
+// factor regardless of kind.
 // ResetBootstrapCredential must never revoke a TOTP factor the admin enrolled
 // after bootstrap — restoring the bootstrap credential means restoring the
 // password and its original recovery-code factor, not silently discarding an
@@ -42,14 +42,21 @@ const localIdentityRecoveryCodeFactorKind = "recovery_code"
 // a factor_id IN (SELECT ... WHERE factor_kind = $2) subquery) below are scoped
 // to localIdentityRecoveryCodeFactorKind: identity_mfa_recovery_codes.factor_id
 // is a plain foreign key with no kind constraint of its own, and
-// insertLocalIdentityMFA (identity_local_helpers.go) is a shared helper
+// insertLocalIdentityMFA (local_helpers.go) is a shared helper
 // ResetLocalIdentityMFA also calls with an operator-supplied mfa_factor_kind
 // alongside recovery codes, so a TOTP-kind factor can legitimately own rows
 // in identity_mfa_recovery_codes even though TOTP enrollment itself never
 // inserts there. Revoking recovery codes unscoped by owning factor_kind would
 // silently destroy that TOTP factor's backup codes on every bootstrap
 // credential reset (issue #5602 codex review).
-func reenrollBootstrapCredentialRecoveryFactor(
+//
+// Lock precondition: callers must invoke this inside a transaction that
+// already holds the 3455-then-3456 advisory-lock chain and the per-user
+// MFA-reset key (lockLocalIdentityMFAReset, as ResetBootstrapCredential does);
+// identity_mfa_factors_user_active_idx is a non-unique partial index, so
+// concurrent unlocked callers could otherwise insert duplicate active
+// recovery-code factors.
+func ReenrollBootstrapCredentialRecoveryFactor(
 	ctx context.Context,
 	tx db.Transaction,
 	userID string,

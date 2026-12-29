@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package identity
 
 import (
 	"context"
@@ -233,13 +233,3 @@ func TestBootstrapCredentialAADBindsTenantAndWorkspace(t *testing.T) {
 		t.Fatal("BootstrapCredentialAAD() did not vary with tenant_id")
 	}
 }
-
-// fakeResultWithRowsAffected is a tiny sql.Result stand-in for tests that only
-// need to control RowsAffected().
-type fakeResultWithRowsAffected struct {
-	rowsAffected int64
-}
-
-func (r fakeResultWithRowsAffected) LastInsertId() (int64, error) { return 0, nil }
-
-func (r fakeResultWithRowsAffected) RowsAffected() (int64, error) { return r.rowsAffected, nil }

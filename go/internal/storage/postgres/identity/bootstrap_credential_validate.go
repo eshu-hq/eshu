@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package identity
 
 import (
 	"errors"
@@ -10,7 +10,7 @@ import (
 )
 
 // Normalize/validate helpers for the bootstrap-credential inputs
-// (identity_bootstrap_credential.go), split into their own file to keep both
+// (bootstrap_credential.go), split into their own file to keep both
 // under the 500-line cap.
 
 func normalizeBootstrapCredentialSeal(seal BootstrapCredentialSeal) BootstrapCredentialSeal {

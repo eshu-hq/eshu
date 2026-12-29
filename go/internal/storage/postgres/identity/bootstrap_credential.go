@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package identity
 
 import (
 	"context"
@@ -211,7 +211,7 @@ func (s *IdentitySubjectStore) SelectBootstrapCredential(
 // ResetBootstrapCredential atomically regenerates and re-seals the bootstrap
 // credential envelope, rotates the matching bcrypt hash in
 // identity_local_credentials, AND re-enrolls the owner's MFA recovery-code
-// factor (reenrollBootstrapCredentialRecoveryFactor) in the same transaction,
+// factor (ReenrollBootstrapCredentialRecoveryFactor) in the same transaction,
 // so the database password, the sealed envelope, and the actual MFA recovery
 // factor a login checks can never diverge. Before issue #5602 this method
 // rotated only the envelope and the password: the printed recovery code was
@@ -287,14 +287,14 @@ func (s *IdentitySubjectStore) ResetBootstrapCredential(
 	// active recovery_code factor with no unique "one active factor per user"
 	// constraint to fall back on, so without a shared lock they can each
 	// observe zero active rows and both insert one, leaving two simultaneously
-	// active recovery-code factors (identity_local_mfa_reset_lock.go documents
+	// active recovery-code factors (local_mfa_reset_lock.go documents
 	// the hazard). This 3456-guarded transaction takes the per-user key AFTER
 	// 3456, exactly as that lock helper's ordering invariant requires, keeping
 	// the 3455 -> 3456 -> per-user hierarchy acyclic.
 	if err := lockLocalIdentityMFAReset(ctx, tx, userID); err != nil {
 		return err
 	}
-	if err := reenrollBootstrapCredentialRecoveryFactor(ctx, tx, userID, in.MFAFactorID, in.RecoveryCodeHash, in.ResetAt); err != nil {
+	if err := ReenrollBootstrapCredentialRecoveryFactor(ctx, tx, userID, in.MFAFactorID, in.RecoveryCodeHash, in.ResetAt); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -352,5 +352,5 @@ func selectBootstrapCredentialOwnerUserID(
 
 // normalizeBootstrapCredentialSeal, validateBootstrapCredentialSeal,
 // normalizeResetBootstrapCredentialInput, and validateResetBootstrapCredentialInput
-// live in identity_bootstrap_credential_validate.go (split out to keep this
+// live in bootstrap_credential_validate.go (split out to keep this
 // file under the 500-line cap).

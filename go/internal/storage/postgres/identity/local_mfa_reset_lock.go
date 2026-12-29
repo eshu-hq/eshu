@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package identity
 
 import (
 	"context"
@@ -15,8 +15,8 @@ import (
 const (
 	// localIdentityMFAResetAdvisoryLockPrefix namespaces the per-user MFA
 	// reset advisory lock key. Go-computed FNV-64a keys and small fixed
-	// integer keys (3455, 3456 — see identity_local_sql.go and
-	// identity_bootstrap_credential_sql.go) share the same
+	// integer keys (3455, 3456 — see local_sql.go and
+	// bootstrap_credential_sql.go) share the same
 	// pg_advisory_xact_lock(bigint) keyspace; the prefix keeps this domain's
 	// keys collision-free from any other named lock, mirroring the same
 	// per-entity pattern lock/platform_graph.go and
@@ -30,7 +30,7 @@ const (
 // lock before ResetLocalIdentityMFA's revoke/insert statements run, so two
 // concurrent resets for the SAME user_id serialize instead of both
 // committing an active identity_mfa_factors row.
-// identity_mfa_factors_user_active_idx (identity_subjects.go) is a
+// identity_mfa_factors_user_active_idx (subjects.go) is a
 // non-unique partial index — there is no unique constraint enforcing "at
 // most one active factor per (user_id, factor_kind)" — so without this lock,
 // two concurrent resets can each run their revoke UPDATE against zero
@@ -41,17 +41,17 @@ const (
 //
 // Lock-ordering invariant: this is the ONLY advisory lock
 // ResetLocalIdentityMFA ever takes. It never takes 3455
-// (localIdentityBootstrapLockQuery, identity_local_sql.go) or 3456
-// (bootstrapCredentialLockQuery, identity_bootstrap_credential_sql.go). Every
+// (localIdentityBootstrapLockQuery, local_sql.go) or 3456
+// (bootstrapCredentialLockQuery, bootstrap_credential_sql.go). Every
 // OTHER caller that also mutates identity_mfa_factors /
 // identity_mfa_recovery_codes for a user inside a 3456-guarded transaction
 // acquires this same per-user key derived from
 // localIdentityMFAResetAdvisoryLockKey AFTER 3456, mirroring
 // GenerateBootstrapAdminWithCredential's fixed 3455-then-3456 ordering
-// (identity_bootstrap_credential.go). The two such callers are
-// ResetBootstrapCredential (its reenrollBootstrapCredentialRecoveryFactor
-// step, identity_bootstrap_credential.go) and CompleteSetupMFA
-// (identity_setup_completion.go); both take 3456 first, then this key.
+// (bootstrap_credential.go). The two such callers are
+// ResetBootstrapCredential (its ReenrollBootstrapCredentialRecoveryFactor
+// step, bootstrap_credential.go) and CompleteSetupMFA; both take 3456 first,
+// then this key.
 // Because ResetLocalIdentityMFA never takes 3456, and those callers always
 // take 3456 before this key, no wait-for cycle can form: the lock hierarchy
 // is a strict linear 3455 -> 3456 -> per-user chain, so this per-user key is

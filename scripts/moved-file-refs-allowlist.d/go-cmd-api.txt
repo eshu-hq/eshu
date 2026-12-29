@@ -80,7 +80,7 @@ go/internal/reducer/code/call/go_package_test.go:go/cmd/api/wiring.go
 go/internal/reducer/code/call/resolution_goldens_go_test.go:go/cmd/api/main.go
 go/internal/reducer/code/call/resolution_goldens_go_test.go:go/cmd/api/wiring.go
 go/internal/searchembedruntime/config_test.go:go/cmd/api/main.go
-go/internal/storage/postgres/identity_local_must_change_password_test.go:go/cmd/api/seed_initial_admin.go
+go/internal/storage/postgres/identity/local_must_change_password_test.go:go/cmd/api/seed_initial_admin.go
 
 # Hook-test probe strings. The skill-nudge hook matches probe paths by
 # pattern, never by existence; any unclaimed `*.go` probe exercises the
