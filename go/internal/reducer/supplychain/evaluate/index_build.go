@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
@@ -272,6 +273,10 @@ func addSupplyChainImpactIndexEntry(
 		}
 	case reducercontract.WorkloadIdentityFactKind:
 		index.workloads = append(index.workloads, supplyChainWorkloadContextsFromEnvelope(envelope)...)
+	case kubernetescorrelation.KubernetesCorrelationFactKind:
+		if runtime, ok := kubernetesRuntimeContextFromEnvelope(envelope); ok {
+			index.kubernetesRuntime = append(index.kubernetesRuntime, runtime)
+		}
 	case reducercontract.ServiceCatalogCorrelationFactKind:
 		service := supplyChainServiceContextFromEnvelope(envelope)
 		if service.RepositoryID != "" {

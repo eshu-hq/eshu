@@ -70,19 +70,28 @@ func applySupplyChainRuntimeContext(
 	if finding == nil {
 		return nil
 	}
-	var missing []string
-	workloads := matchingSupplyChainWorkloads(*finding, index.workloads)
+	runtimeProven, joinRepositoryID, missing := applyKubernetesRuntimeProof(finding, index)
+	// joinView is the finding as the repository-keyed joins see it: identical
+	// except that a runtime-proven image finding joins through its git source
+	// repository (kubernetes_runtime.go). It is rebuilt per join so each sees
+	// the workloads earlier joins appended.
+	joinView := func() scfinding.SupplyChainImpactFinding {
+		view := *finding
+		view.RepositoryID = joinRepositoryID
+		return view
+	}
+	workloads := matchingSupplyChainWorkloads(joinView(), index.workloads)
 	for _, workload := range workloads {
 		finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, workload.FactID)
 		finding.EvidencePath = append(finding.EvidencePath, reducercontract.WorkloadIdentityFactKind)
 		finding.WorkloadIDs = append(finding.WorkloadIDs, workload.WorkloadID)
 	}
-	for _, lane := range matchingSupplyChainDeploymentLanes(*finding, index.deploymentLanes) {
+	for _, lane := range matchingSupplyChainDeploymentLanes(joinView(), index.deploymentLanes) {
 		finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, lane.FactID)
 		finding.EvidencePath = append(finding.EvidencePath, reducercontract.PlatformMaterializationFactKind)
 		finding.DeploymentIDs = append(finding.DeploymentIDs, lane.DeploymentIDs...)
 	}
-	services, serviceMissing := matchingSupplyChainServices(*finding, index.services)
+	services, serviceMissing := matchingSupplyChainServices(joinView(), index.services)
 	missing = append(missing, serviceMissing...)
 	for _, service := range services {
 		finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, service.FactID)
@@ -122,6 +131,11 @@ func applySupplyChainRuntimeContext(
 	if finding.RuntimeReachability != "known_fixed" &&
 		finding.SubjectDigest != "" &&
 		supplyChainDeploymentsPromoteRuntimeReachability(*finding, deployments) {
+		finding.RuntimeReachability = "deployed_image"
+	}
+	// An exact Kubernetes digest decision observes the subject digest running,
+	// which is stronger runtime proof than a CI deployment record.
+	if finding.RuntimeReachability != "known_fixed" && finding.SubjectDigest != "" && runtimeProven {
 		finding.RuntimeReachability = "deployed_image"
 	}
 	return payloadcore.UniqueSortedStrings(missing)

@@ -69,6 +69,8 @@ shared reducer-family primitives every moved family reuses).
 | `KubernetesCorrelationNodesNotReadyFailureClass` | the retryable failure class for a readiness-gate miss |
 | `ExtractKubernetesCorrelationEdgeRows` | builds canonical RUNS_IMAGE edge rows from one scope generation's facts |
 | `SourceImageDigestJoinIndex` / `SourceImageNode` / `BuildSourceImageDigestJoinIndex` | the bounded digest -> canonical-node-uid resolver the edge slice anchors on |
+| `KubernetesCorrelationFactKind` | the persisted reducer fact kind (`reducer_kubernetes_correlation`), named for readers outside this package |
+| `IsPromotableImageJoinMode` | reports whether an exact image decision's join mode is one the RUNS_IMAGE edge promotes; supply-chain impact uses it as its runtime-proof gate so the two cannot drift |
 
 The reducer root wires `KubernetesHandlers.KubernetesCorrelationWriter` /
 `KubernetesCorrelationEdgeWriter` (`defaults_handlers.go`) to this package's

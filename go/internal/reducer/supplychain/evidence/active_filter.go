@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
@@ -272,6 +273,11 @@ func SupplyChainImpactFilterForProductRange(
 			digests = append(digests, payloadcore.PayloadStr(envelope.Payload, "artifact_digest"))
 			repositoryIDs = append(repositoryIDs, payloadcore.PayloadStr(envelope.Payload, "repository_id"))
 			imageRefs = append(imageRefs, payloadcore.PayloadStr(envelope.Payload, "image_ref"))
+		case kubernetescorrelation.KubernetesCorrelationFactKind:
+			if kubernetesRuntimeDecisionProvesRuntime(envelope.Payload) {
+				digests = append(digests, payloadcore.PayloadStr(envelope.Payload, "source_digest"))
+				imageRefs = append(imageRefs, payloadcore.PayloadStr(envelope.Payload, "image_ref"))
+			}
 		case reducercontract.PlatformMaterializationFactKind, reducercontract.WorkloadIdentityFactKind:
 			repositoryIDs = append(repositoryIDs, finding.SupplyChainWorkloadRepositoryID(envelope))
 		case reducercontract.ServiceCatalogCorrelationFactKind:
@@ -303,6 +309,17 @@ func SupplyChainImpactFilterForProductRange(
 		FileRepositoryIDs: SupplyChainImpactParserFileRepositoryIDsFromDeps(envelopes, manifestDeps),
 		ImageRefs:         payloadcore.UniqueSortedStrings(imageRefs),
 	}
+}
+
+// kubernetesRuntimeDecisionProvesRuntime reports whether a
+// reducer_kubernetes_correlation decision can prove a digest runs: exact, not
+// provenance-only, and resolved by a join mode the RUNS_IMAGE edge promotes.
+// Only such a decision widens the load; evaluate.matchingKubernetesRuntime
+// applies the same gate, so any other decision could never change a finding.
+func kubernetesRuntimeDecisionProvesRuntime(payload map[string]any) bool {
+	return payloadcore.PayloadStr(payload, "outcome") == string(kubernetescorrelation.KubernetesCorrelationExact) &&
+		!finding.PayloadBool(payload, "provenance_only") &&
+		kubernetescorrelation.IsPromotableImageJoinMode(payloadcore.PayloadStr(payload, "join_mode"))
 }
 
 // appendAliasIDs adds the advisory ids a record's aliases list names. The

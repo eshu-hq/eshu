@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
@@ -180,6 +181,7 @@ func supplyChainImpactFactKinds() []string {
 		reducercontract.PlatformMaterializationFactKind,
 		reducercontract.WorkloadIdentityFactKind,
 		reducercontract.ServiceCatalogCorrelationFactKind,
+		kubernetescorrelation.KubernetesCorrelationFactKind,
 		facts.RuntimeDeclarationVersionFactKind,
 		factload.FactKindFile,
 	}
