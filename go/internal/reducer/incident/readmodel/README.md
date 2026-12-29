@@ -59,6 +59,10 @@ Emits `eshu_dp_pagerduty_entities_rows_total{outcome}` and
   lingers past the generation that deleted it.
 - Never stores `integration_key`, `routing_key`, webhook secrets, or personal
   contact methods.
+- On-call schedule projections normalize `current_on_calls` at write time by
+  dropping shifts whose `end` is strictly before the observation timestamp
+  (deterministic under replay) and deduplicating on `(user, escalation_level,
+  start, end)` across escalation policies in first-occurrence order.
 
 - Empty generations prune. The projector emits a zero-refresh
   intent for a complete, non-first `pagerduty` or `terraform_state`

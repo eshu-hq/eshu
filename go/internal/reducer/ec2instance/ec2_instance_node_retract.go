@@ -7,11 +7,15 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
 
 // EC2InstanceNodeRetracter deletes globally-dead EC2 instance node uids
@@ -71,6 +75,7 @@ func retractDeadEC2InstanceNodes(
 			current[uid] = struct{}{}
 		}
 	}
+	rawRegions := ec2RawPostureRegionsByUID(priorEnvelopes)
 	candidates := make([]reducercontract.EC2PostureCandidate, 0, len(priorRows))
 	for _, row := range priorRows {
 		uid, _ := row["uid"].(string)
@@ -80,7 +85,7 @@ func retractDeadEC2InstanceNodes(
 		if _, ok := current[uid]; ok {
 			continue
 		}
-		candidates = append(candidates, ec2PostureCandidateFromRow(uid, row))
+		candidates = append(candidates, ec2PostureCandidateFromRow(uid, row, rawRegions[uid]))
 	}
 	if len(candidates) == 0 {
 		return 0, nil
@@ -93,17 +98,63 @@ func retractDeadEC2InstanceNodes(
 	return retracted, nil
 }
 
+// ec2RawPostureRegionsByUID preserves each prior posture fact's raw trimmed
+// region keyed by canonical uid. Persisted EC2Instance rows lowercase region
+// for facet aggregation (#13513), while the Postgres global liveness probe
+// compares exact raw payload->>'region' casing; passing the raw posture region
+// keeps liveness matching exact across scopes.
+func ec2RawPostureRegionsByUID(envelopes []facts.Envelope) map[string]string {
+	winning := make(map[string]map[string]any, len(envelopes))
+	for _, env := range envelopes {
+		if env.FactKind != cloud.EC2InstancePostureFactKind || env.IsTombstone {
+			continue
+		}
+		posture, err := schemadecode.DecodeEC2InstancePosture(env)
+		if err != nil {
+			continue
+		}
+		resourceID := payloadcore.DerefString(posture.InstanceID)
+		if resourceID == "" {
+			resourceID = payloadcore.DerefString(posture.ARN)
+		}
+		if resourceID == "" {
+			continue
+		}
+		resourceType := payloadcore.DerefString(posture.ResourceType)
+		if resourceType == "" {
+			resourceType = "aws_ec2_instance"
+		}
+		uid := cloudjoin.CloudResourceUID(posture.AccountID, posture.Region, resourceType, resourceID)
+		candidate := map[string]any{
+			"region":                        strings.TrimSpace(posture.Region),
+			payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
+		}
+		if payloadcore.PreferMaxSourceOrderKey(winning[uid], candidate) {
+			winning[uid] = candidate
+		}
+	}
+	out := make(map[string]string, len(winning))
+	for uid, row := range winning {
+		out[uid] = payloadcore.AnyToString(row["region"])
+	}
+	return out
+}
+
 // ec2PostureCandidateFromRow projects one extracted node row back into the
 // posture identity tuple the liveness probe matches. InstanceID carries the
 // row's merged resource_id and ARN the row's arn: the probe resolves the
 // reference as instance-or-arn with the reader's COALESCE semantics, which is
 // exact for all three row shapes (instance+arn, arn-only with
 // resource_id=arn, instance-only with blank arn).
-func ec2PostureCandidateFromRow(uid string, row map[string]any) reducercontract.EC2PostureCandidate {
+func ec2PostureCandidateFromRow(uid string, row map[string]any, rawRegion string) reducercontract.EC2PostureCandidate {
+	region := rawRegion
+	if region == "" {
+		region = payloadcore.AnyToString(row["region"])
+	}
 	return reducercontract.EC2PostureCandidate{
 		UID:          uid,
 		AccountID:    payloadcore.AnyToString(row["account_id"]),
-		Region:       payloadcore.AnyToString(row["region"]),
+		Region:       region,
 		ResourceType: payloadcore.AnyToString(row["resource_type"]),
 		InstanceID:   payloadcore.AnyToString(row["resource_id"]),
 		ARN:          payloadcore.AnyToString(row["arn"]),

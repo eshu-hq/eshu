@@ -25,9 +25,10 @@ This package moved out of the flat `internal/reducer` root.
 
 This package owns both additive domain definitions and their handlers, both
 node-row extractors (with their tallies and skip vocabularies), the node
-contract (one node per uid, never a fabricated endpoint, never user-data
-content / raw public IP / per-volume block devices), and the
-`EC2InstanceIdentityNodesNotReadyFailureClass` storage literal.
+contract (one node per uid, lowercase-trimmed `region` property with raw
+posture `region` preserved on retract liveness candidates, never a fabricated
+endpoint, never user-data content / raw public IP / per-volume block devices),
+and the `EC2InstanceIdentityNodesNotReadyFailureClass` storage literal.
 
 It does **not** own the `aws_resource`/`ec2_instance_posture` decoders
 (`schemadecode`), the CloudResource uid derivation (`cloudjoin`),

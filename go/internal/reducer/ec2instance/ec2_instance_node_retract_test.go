@@ -161,3 +161,63 @@ func TestEC2InstanceNodeMaterializationRetractErrorFailsIntent(t *testing.T) {
 		t.Fatal("Handle with failing retracter = nil, want error")
 	}
 }
+
+// TestEC2RawPostureRegionsByUIDKillsTombstoneAndResourceTypeBranches proves
+// ec2RawPostureRegionsByUID ignores tombstone posture envelopes and preserves
+// explicit non-default resource_type values while defaulting empty ones to
+// aws_ec2_instance.
+func TestEC2RawPostureRegionsByUIDKillsTombstoneAndResourceTypeBranches(t *testing.T) {
+	t.Parallel()
+
+	livePayload := sampleEC2PosturePayload("i-live")
+	livePayload["region"] = "US-EAST-1"
+	liveEnv := ec2InstancePostureEnvelope(livePayload)
+	liveEnv.ObservedAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	tombstonePayload := sampleEC2PosturePayload("i-tombstone-only")
+	tombstonePayload["region"] = "us-west-2"
+	tombstoneEnv := ec2InstancePostureEnvelope(tombstonePayload)
+	tombstoneEnv.IsTombstone = true
+
+	otherKindPayload := sampleEC2PosturePayload("i-other-kind")
+	otherKindPayload["region"] = "US-WEST-1"
+	otherKindEnv := ec2InstancePostureEnvelope(otherKindPayload)
+	otherKindEnv.FactKind = "aws_s3_bucket_posture"
+
+	customPayload := sampleEC2PosturePayload("i-custom")
+	customPayload["region"] = "EU-WEST-1"
+	customPayload["resource_type"] = "aws_ec2_custom"
+	customEnv := ec2InstancePostureEnvelope(customPayload)
+
+	defaultTypePayload := sampleEC2PosturePayload("i-default-type")
+	defaultTypePayload["region"] = "AP-SOUTH-1"
+	delete(defaultTypePayload, "resource_type")
+	defaultTypeEnv := ec2InstancePostureEnvelope(defaultTypePayload)
+
+	got := ec2RawPostureRegionsByUID([]facts.Envelope{liveEnv, tombstoneEnv, otherKindEnv, customEnv, defaultTypeEnv})
+
+	liveUID := cloudjoin.CloudResourceUID("111122223333", "US-EAST-1", "aws_ec2_instance", "i-live")
+	if got[liveUID] != "US-EAST-1" {
+		t.Fatalf("got[%q] = %q, want %q", liveUID, got[liveUID], "US-EAST-1")
+	}
+
+	tombstoneUID := cloudjoin.CloudResourceUID("111122223333", "us-west-2", "aws_ec2_instance", "i-tombstone-only")
+	if _, exists := got[tombstoneUID]; exists {
+		t.Fatalf("got[%q] = %q, want tombstone posture envelope excluded", tombstoneUID, got[tombstoneUID])
+	}
+
+	otherKindUID := cloudjoin.CloudResourceUID("111122223333", "US-WEST-1", "aws_ec2_instance", "i-other-kind")
+	if _, exists := got[otherKindUID]; exists {
+		t.Fatalf("got[%q] = %q, want non-posture fact kind excluded", otherKindUID, got[otherKindUID])
+	}
+
+	customUID := cloudjoin.CloudResourceUID("111122223333", "EU-WEST-1", "aws_ec2_custom", "i-custom")
+	if got[customUID] != "EU-WEST-1" {
+		t.Fatalf("got[%q] = %q, want %q (explicit resource_type must be preserved)", customUID, got[customUID], "EU-WEST-1")
+	}
+
+	defaultUID := cloudjoin.CloudResourceUID("111122223333", "AP-SOUTH-1", "aws_ec2_instance", "i-default-type")
+	if got[defaultUID] != "AP-SOUTH-1" {
+		t.Fatalf("got[%q] = %q, want %q (empty resource_type must default to aws_ec2_instance)", defaultUID, got[defaultUID], "AP-SOUTH-1")
+	}
+}

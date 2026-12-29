@@ -153,7 +153,7 @@ func ec2InstanceNodeRow(env facts.Envelope) (map[string]any, string, bool, error
 		"name":         resourceID,
 		"state":        payloadcore.DerefString(posture.State),
 		"account_id":   posture.AccountID,
-		"region":       posture.Region,
+		"region":       strings.ToLower(strings.TrimSpace(posture.Region)),
 		"service_kind": payloadcore.DerefString(posture.ServiceKind),
 		// UniqueSortedStrings preserves the pre-typing byte-identical output: the
 		// old payloadStrings(env.Payload, "", "correlation_anchors") trimmed,
