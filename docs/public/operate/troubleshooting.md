@@ -36,9 +36,9 @@ CLI, the local runtime services, and the pinned satellite binaries:
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
-`go install github.com/eshu-hq/eshu/go/cmd/eshu@latest` installs only the CLI.
-It does not install helper binaries such as `eshu-ingester`, `eshu-reducer`,
-or `eshu-mcp-server`, which `eshu graph start` and `eshu mcp start` look up on
+`./scripts/install.sh` installs only the standalone `eshu` CLI from `eshu-cli`.
+It does not install core helper binaries such as `eshu-ingester`, `eshu-reducer`,
+or `eshu-mcp-server`, which `./scripts/install-local-binaries.sh` builds onto
 `PATH`. See [Local binaries](../run-locally/index.md#local-binaries-unvalidated).
 
 ## Health green, answers stale
