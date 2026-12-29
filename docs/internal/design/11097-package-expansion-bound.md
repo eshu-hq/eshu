@@ -67,7 +67,7 @@ reopens, and risking round-cap truncation.
      eligible for owned `PackageIDs` / `PURLs`; non-OS rows route to
      `SeedPackageIDs` / `SeedPURLs`; `restrictSupplyChainImpactFilter`
      intersects both owned and seed arms with `scope.packages` / `scope.purls`.
-- **Storage rebinding (`facts_active_supply_chain_impact.go`):**
+- **Storage rebinding (`go/internal/storage/postgres/facts/active/supply_chain_impact.go`):**
   - `supplyChainImpactParamValues` binds `PackageIDs`, `PURLs`,
     `LowerPackageIDs`, and `LowerPURLs` to the unions of owned and seed lists
     so `package_consumption_package_id`, `sbom_component_purl`, `package_id`,

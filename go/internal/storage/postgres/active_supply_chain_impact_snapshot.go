@@ -7,12 +7,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 	"sync/atomic"
 
 	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 )
 
 // WithSupplyChainImpactSnapshot runs all existing impact expansion readers on
@@ -76,14 +76,5 @@ func (impactNestedReadTransaction) Rollback() error { return nil }
 // protectedImpactStaticFactSQL places the derived-scope exclusion in each
 // fact_records branch before its LIMIT. A changed query shape fails closed.
 func (s FactStore) protectedImpactStaticFactSQL(statement string) (string, error) {
-	if !s.impactStaticSnapshot {
-		return statement, nil
-	}
-	const source = "WHERE fact."
-	branches := strings.Count(statement, "FROM fact_records AS fact")
-	if branches == 0 || strings.Count(statement, source) != branches {
-		return "", fmt.Errorf("protected impact static fact query shape is unsupported")
-	}
-	return strings.ReplaceAll(statement, source,
-		"WHERE fact.scope_id NOT LIKE 'image://derived/%'\n  AND fact."), nil
+	return activefacts.ProtectedImpactStaticFactSQL(s.impactStaticSnapshot, statement)
 }

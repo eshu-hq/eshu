@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"context"
+	"fmt"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+	pkgowner "github.com/eshu-hq/eshu/go/internal/contract/pkg/owner"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
+	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+)
+
+// cleanStringFilterValues lives in internal/pgshared; root callers keep the
+// historical name through this alias until their own lane repoints them.
+var cleanStringFilterValues = pgshared.CleanStringFilterValues
+
+// Root-level aliases to exported SQL and tuning constants in facts/active so
+// untouched Tier 3/4 files and legacy-exempt live tests keep compiling unchanged.
+const (
+	suppressionScopeTrimCharactersSQL = factimpact.SuppressionScopeTrimCharactersSQL
+	supplyChainImpactPayloadPageSize  = activefacts.SupplyChainImpactPayloadPageSize
+
+	listActivePackageOwnershipFactsFirstQuery  = activefacts.ListActivePackageOwnershipFactsFirstQuery
+	listActivePackageOwnershipFactsCursorQuery = activefacts.ListActivePackageOwnershipFactsCursorQuery
+	listScopeCodeImportFileFactsFirstPageQuery = activefacts.ListScopeCodeImportFileFactsFirstPageQuery
+	listScopeCodeImportFileTailKeysQuery       = activefacts.ListScopeCodeImportFileTailKeysQuery
+	hydrateScopeCodeImportFileFactsByIDsQuery  = activefacts.HydrateScopeCodeImportFileFactsByIDsQuery
+
+	listActiveContainerImageCIFactsFilterSQL         = activefacts.ListActiveContainerImageCIFactsFilterSQL
+	listActiveContainerImageCIRunRepositoryFilterSQL = activefacts.ListActiveContainerImageCIRunRepositoryFilterSQL
+	listActiveContainerImageCIFactsQuery             = activefacts.ListActiveContainerImageCIFactsQuery
+
+	listActiveRepositoryFactsQuery = activefacts.ListActiveRepositoryFactsQuery
+
+	listActiveContainerImageSLSAFactsQuery                  = activefacts.ListActiveContainerImageSLSAFactsQuery
+	listScopeContainerImageContentEntityFactsFirstPageQuery = activefacts.ListScopeContainerImageContentEntityFactsFirstPageQuery
+	listScopeContainerImageContentEntityTailKeysQuery       = activefacts.ListScopeContainerImageContentEntityTailKeysQuery
+	hydrateScopeContainerImageContentEntityFactsByIDsQuery  = activefacts.HydrateScopeContainerImageContentEntityFactsByIDsQuery
+
+	listActiveSBOMAttestationAttachmentFactsQuery = activefacts.ListActiveSBOMAttestationAttachmentFactsQuery
+
+	identityFactFilterSQL                      = activefacts.IdentityFactFilterSQL
+	listActiveContainerImageIdentityFactsQuery = activefacts.ListActiveContainerImageIdentityFactsQuery
+	probeIdentityEpochQuery                    = activefacts.ProbeIdentityEpochQuery
+
+	listActiveContainerImageIdentityWarningsQuery = activefacts.ListActiveContainerImageIdentityWarningsQuery
+	kubernetesCorrelationOCIFactFilterSQL         = activefacts.KubernetesCorrelationOCIFactFilterSQL
+)
+
+var (
+	listActiveKubernetesCorrelationOCISourceFactsQuery = activefacts.ListActiveKubernetesCorrelationOCISourceFactsQuery
+	probeKubernetesCorrelationOCIEpochQuery            = activefacts.ProbeKubernetesCorrelationOCIEpochQuery
+
+	maxSupplyChainImpactActiveEvidenceRowsPerCall = activefacts.DefaultMaxSupplyChainImpactActiveEvidenceRowsPerCall
+	maxActiveCICDWorkflowImageFacts               = activefacts.DefaultMaxActiveCICDWorkflowImageFacts
+
+	sbomAttestationAttachmentFactKinds      = activefacts.SBOMAttestationAttachmentFactKinds
+	sbomAttestationAttachmentCollectorKinds = activefacts.SBOMAttestationAttachmentCollectorKinds
+
+	lowerCleanedStringFilterValues       = activefacts.LowerCleanedStringFilterValues
+	normalizeSupplyChainImpactFactFilter = activefacts.NormalizeSupplyChainImpactFactFilter
+	supplyChainImpactFactFilterEmpty     = activefacts.SupplyChainImpactFactFilterEmpty
+	supplyChainImpactParamValues         = activefacts.SupplyChainImpactParamValues
+	supplyChainImpactBranchValues        = activefacts.SupplyChainImpactBranchValues
+	supplyChainImpactBranchRuns          = activefacts.SupplyChainImpactBranchRuns
+	supplyChainImpactBranchStatements    = activefacts.SupplyChainImpactBranchStatements
+	listActiveStreamingFactRows          = activefacts.ListActiveStreamingFactRows
+)
+
+// supplyChainImpactResolvedID matches active.SupplyChainImpactResolvedID for
+// untouched root paging code in facts_active_supply_chain_impact_identity_paging.go.
+type supplyChainImpactResolvedID struct {
+	id           string
+	domainFamily string
+}
+
+func toRootSupplyChainImpactResolvedIDs(in []activefacts.SupplyChainImpactResolvedID) []supplyChainImpactResolvedID {
+	out := make([]supplyChainImpactResolvedID, len(in))
+	for i, item := range in {
+		out[i] = supplyChainImpactResolvedID{id: item.ID, domainFamily: item.DomainFamily}
+	}
+	return out
+}
+
+func (s FactStore) env() activefacts.Env {
+	return activefacts.Env{
+		DB:             s.database,
+		Instruments:    s.instruments,
+		Logger:         s.logger,
+		LSN:            s.lsnReader,
+		StaticSnapshot: s.impactStaticSnapshot,
+	}
+}
+
+// ListActivePackageOwnershipFacts loads active, non-tombstoned package-registry
+// identity facts plus reducer-owned ownership and publication correlation facts.
+func (s FactStore) ListActivePackageOwnershipFacts(ctx context.Context) ([]facts.Envelope, error) {
+	return activefacts.ListActivePackageOwnershipFacts(ctx, s.env())
+}
+
+// ListActiveInTreeManifestOwners loads active in-tree package manifest owner
+// declarations across indexed repositories.
+func (s FactStore) ListActiveInTreeManifestOwners(ctx context.Context) ([]pkgowner.OwnerDeclaration, error) {
+	return activefacts.ListActiveInTreeManifestOwners(ctx, s.env())
+}
+
+// ListScopeCodeImportFileFacts loads one scope generation's projected file
+// facts for code-import repo-edge resolution.
+func (s FactStore) ListScopeCodeImportFileFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	return s.listScopeCodeImportFileFactsWithPageSize(ctx, scopeID, generationID, listFactsByKindPageSize)
+}
+
+func (s FactStore) listScopeCodeImportFileFactsWithPageSize(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	pageSize int,
+) ([]facts.Envelope, error) {
+	return activefacts.ListScopeCodeImportFileFactsWithPageSize(ctx, s.env(), scopeID, generationID, pageSize)
+}
+
+// ListActiveSupplyChainImpactFacts loads active package, SBOM, image, and risk
+// evidence for one bounded supply-chain impact reducer intent.
+func (s FactStore) ListActiveSupplyChainImpactFacts(
+	ctx context.Context,
+	filter contractsupply.SupplyChainImpactFactFilter,
+) ([]facts.Envelope, bool, error) {
+	envelopes, stats, err := s.ListActiveSupplyChainImpactFactsWithStats(ctx, filter)
+	return envelopes, stats.SuppressionTruncated, err
+}
+
+// ListActiveSupplyChainImpactFactsWithStats is ListActiveSupplyChainImpactFacts
+// plus per-branch statement accounting.
+func (s FactStore) ListActiveSupplyChainImpactFactsWithStats(
+	ctx context.Context,
+	filter contractsupply.SupplyChainImpactFactFilter,
+) ([]facts.Envelope, contractsupply.SupplyChainImpactActiveEvidenceLoadStats, error) {
+	hooks := activefacts.SupplyChainImpactHooks{
+		MaxSuppressionRows: maxSupplyChainImpactActiveEvidenceRowsPerCall,
+		LoadPayloadPages: func(
+			attemptCtx context.Context,
+			queryer db.Queryer,
+			ids []activefacts.SupplyChainImpactResolvedID,
+			stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats,
+			retainedLimit int64,
+		) ([]facts.Envelope, error) {
+			return s.loadSupplyChainImpactPayloadPages(attemptCtx, queryer, toRootSupplyChainImpactResolvedIDs(ids), stats, retainedLimit)
+		},
+		FoldFilePages:      s.foldSupplyChainImpactFilePages,
+		LoadIdentityStream: s.loadSupplyChainImpactIdentityStream,
+		RecordLoad:         s.recordSupplyChainImpactLoad,
+	}
+	return activefacts.ListActiveSupplyChainImpactFactsWithStats(ctx, s.env(), filter, hooks)
+}
+
+// ListActiveContainerImageCIFacts loads active ci.run and container-image
+// ci.artifact facts owned by ownerRepositoryID.
+func (s FactStore) ListActiveContainerImageCIFacts(ctx context.Context, ownerRepositoryID string) ([]facts.Envelope, error) {
+	return activefacts.ListActiveContainerImageCIFacts(ctx, s.env(), ownerRepositoryID)
+}
+
+// ListActiveCICDRunCorrelationFacts loads active reducer-owned container image
+// identity rows for the artifact digests or image refs observed in one CI/CD
+// run generation.
+func (s FactStore) ListActiveCICDRunCorrelationFacts(
+	ctx context.Context,
+	digests []string,
+	imageRefs []string,
+) ([]facts.Envelope, error) {
+	return activefacts.ListActiveCICDRunCorrelationFacts(ctx, s.env(), digests, imageRefs)
+}
+
+// ListActiveCICDWorkflowImageFacts loads active Git workflow-image evidence
+// for the requested CI run repository owners.
+func (s FactStore) ListActiveCICDWorkflowImageFacts(
+	ctx context.Context,
+	repositoryIDs []string,
+) ([]facts.Envelope, error) {
+	return activefacts.ListActiveCICDWorkflowImageFacts(ctx, s.env(), repositoryIDs, maxActiveCICDWorkflowImageFacts)
+}
+
+// ListActiveRepositoryFacts loads active, non-tombstoned repository facts
+// across Git-owned scopes, coalescing concurrent in-process loads.
+func (s FactStore) ListActiveRepositoryFacts(ctx context.Context) ([]facts.Envelope, error) {
+	if s.database == nil {
+		return nil, fmt.Errorf("fact store database is required")
+	}
+	res, err := s.fleetShared.doResult(ctx, sharedFleetLoadKeyRepositoryCatalog,
+		func(ctx context.Context) (fleetLoadResult, error) {
+			rows, payloadBytes, err := activefacts.LoadActiveRepositoryFactsUncached(ctx, s.env())
+			return fleetLoadResult{rows: rows, payloadBytes: payloadBytes}, err
+		})
+	if err != nil {
+		return nil, err
+	}
+	activefacts.RecordRepositoryCatalogLoad(ctx, s.env(), len(res.rows), res.payloadBytes)
+	return res.rows, nil
+}
+
+// ListActiveContainerImageSLSAFacts loads active attestation.statement,
+// attestation.slsa_provenance, and attestation.signature_verification facts
+// across SBOM-attestation-owned scopes, coalescing concurrent in-process loads.
+func (s FactStore) ListActiveContainerImageSLSAFacts(ctx context.Context) ([]facts.Envelope, error) {
+	if s.database == nil {
+		return nil, fmt.Errorf("fact store database is required")
+	}
+	res, err := s.fleetShared.doResult(ctx, sharedFleetLoadKeyContainerImageSLSA,
+		func(ctx context.Context) (fleetLoadResult, error) {
+			rows, err := activefacts.LoadActiveContainerImageSLSAFactsUncached(ctx, s.env())
+			return fleetLoadResult{rows: rows}, err
+		})
+	if err != nil {
+		return nil, err
+	}
+	return res.rows, nil
+}
+
+// ListScopeContainerImageContentEntityFacts loads non-tombstoned git
+// content_entity facts for one scope generation that declare container_images
+// metadata.
+func (s FactStore) ListScopeContainerImageContentEntityFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	return s.listScopeContainerImageContentEntityFactsWithPageSize(ctx, scopeID, generationID, listFactsByKindPageSize)
+}
+
+func (s FactStore) listScopeContainerImageContentEntityFactsWithPageSize(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	pageSize int,
+) ([]facts.Envelope, error) {
+	return activefacts.ListScopeContainerImageContentEntityFactsWithPageSize(ctx, s.env(), scopeID, generationID, pageSize)
+}
+
+// ListActiveSBOMAttestationAttachmentFacts loads active document, referrer, and
+// image identity rows for digest or document keys observed in one
+// SBOM/attestation generation.
+func (s FactStore) ListActiveSBOMAttestationAttachmentFacts(
+	ctx context.Context,
+	digests []string,
+) ([]facts.Envelope, error) {
+	return activefacts.ListActiveSBOMAttestationAttachmentFacts(ctx, s.env(), digests)
+}
+
+// ListActiveContainerImageIdentityFacts loads active OCI registry facts and
+// active Git/AWS/Azure/GCP image-reference facts for cross-scope identity joins.
+func (s *FactStore) ListActiveContainerImageIdentityFacts(ctx context.Context) ([]facts.Envelope, error) {
+	if s.database == nil {
+		return nil, fmt.Errorf("fact store database is required")
+	}
+	if s.identityCache != nil {
+		return s.identityCache.get(ctx, s)
+	}
+	return s.loadIdentityFactsUncached(ctx)
+}
+
+func (s *FactStore) loadIdentityFactsUncached(ctx context.Context) ([]facts.Envelope, error) {
+	return activefacts.LoadIdentityFactsUncached(ctx, s.env(), s.supportsIdentityReadSnapshot())
+}
+
+// ListActiveContainerImageIdentityWarnings loads active OCI registry
+// incompleteness declarations that can hold identity retirement.
+func (s *FactStore) ListActiveContainerImageIdentityWarnings(
+	ctx context.Context,
+) ([]facts.Envelope, error) {
+	return activefacts.ListActiveContainerImageIdentityWarnings(ctx, s.env())
+}
+
+// ListActiveKubernetesCorrelationOCISourceFacts loads active OCI tag, manifest,
+// and index facts plus the OCI epoch of that set.
+func (s *FactStore) ListActiveKubernetesCorrelationOCISourceFacts(
+	ctx context.Context,
+) ([]facts.Envelope, reducercontract.KubernetesCorrelationReopenEpoch, error) {
+	return activefacts.ListActiveKubernetesCorrelationOCISourceFacts(ctx, s.env(), s.supportsIdentityReadSnapshot())
+}

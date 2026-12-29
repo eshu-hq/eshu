@@ -26,7 +26,7 @@ Domain-by-domain file:line evidence:
   it.
 
 - **package correlations** (ownership, consumption, publication): Postgres-only
-  facts (ownership in `go/internal/storage/postgres/facts_active_package_ownership.go`;
+  facts (ownership in `go/internal/storage/postgres/facts/active/package_ownership.go`;
   consumption in the package-consumption queries beside it). The graph has `Repository`, `Package`,
   and `PackageVersion` nodes but no `PUBLISHES` or `OWNS` edge writer.
 

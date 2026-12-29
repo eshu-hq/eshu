@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 )
 
 func TestContainerImageIdentitySupportCursorUsesDecodedTupleOrder(t *testing.T) {
@@ -46,9 +47,10 @@ func TestCurrentContainerImageIdentitySupportLoaderRejectsNonAdvancingPage(t *te
 		{rows: [][]any{containerImageIdentitySupportFactRow("scope:cursor", "sha256:cursor", listFactsByKindPageSize, baseTime)}},
 	}}
 
-	_, err := NewFactStore(db).listCurrentContainerImageIdentitySupportFacts(
+	_, err := activefacts.ListCurrentContainerImageIdentitySupportFacts(
 		context.Background(),
-		containerImageIdentitySupportFactFilter{digests: []string{"sha256:cursor"}},
+		NewFactStore(db).env(),
+		activefacts.ContainerImageIdentitySupportFactFilter{Digests: []string{"sha256:cursor"}},
 	)
 	if err == nil || !strings.Contains(err.Error(), "cursor did not advance") {
 		t.Fatalf("loader error = %v, want non-advancing cursor rejection", err)
@@ -66,9 +68,10 @@ func TestCurrentContainerImageIdentitySupportLoaderRejectsMalformedFactID(t *tes
 	row[0] = "reducer_container_image_identity_support:zz:zz:zz"
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{row}}}}
 
-	_, err := NewFactStore(db).listCurrentContainerImageIdentitySupportFacts(
+	_, err := activefacts.ListCurrentContainerImageIdentitySupportFacts(
 		context.Background(),
-		containerImageIdentitySupportFactFilter{digests: []string{"sha256:cursor"}},
+		NewFactStore(db).env(),
+		activefacts.ContainerImageIdentitySupportFactFilter{Digests: []string{"sha256:cursor"}},
 	)
 	if err == nil || !strings.Contains(err.Error(), "invalid fact ID") {
 		t.Fatalf("loader error = %v, want malformed fact ID rejection", err)

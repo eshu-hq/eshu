@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package active
 
 import (
 	"context"
@@ -14,30 +14,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	producerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/producers"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
-// The first page and the cursor pages are separate statements on purpose,
-// mirroring listFactsByKindQuery/listFactsByKindCursorQuery (facts_filtered.go
-// #6154): folding both cases into one statement with `$1 IS NULL OR
-// (observed_at, fact_id) > (...)` demotes the comparison to a filter under a
-// generic plan -- where these statements land, because the services prepare
-// them through database/sql -- and, with the generation-driven nested-loop
-// plan the join form invites, every page rescans the corpus once per active
-// generation (#11082).
-//
-// Both statements drive from fact_records through the partial index
-// fact_records_package_ownership_active_idx (migration 327) inside a
-// MATERIALIZED CTE with no inner LIMIT: the CTE holds every matching row past
-// the cursor in (observed_at, fact_id) order, the outer join keeps the active
-// generation's rows, and the outer LIMIT takes one page. MATERIALIZED is
-// load-bearing, not decoration: without it Postgres flattens the CTE back
-// into the generation-driven nested loop (60.7ms vs 7.5ms per page on the
-// #11082 fixture) and the partial index goes unused. Omitting the inner LIMIT
-// is a correctness requirement, not a tuning choice: the Go loop below stops
-// on a short post-join page, so a pre-join LIMIT would silently drop every
-// active row past the truncated pre-join set (#11082 arm C measured 204 of
-// 1200 rows before stopping).
-const listActivePackageOwnershipFactsFirstQuery = `
+// ListActivePackageOwnershipFactsFirstQuery loads the first page of active
+// package-registry identity, ownership, and publication correlation facts
+// through the partial index fact_records_package_ownership_active_idx inside a
+// MATERIALIZED CTE with no inner LIMIT (#11082).
+const ListActivePackageOwnershipFactsFirstQuery = `
 WITH matching AS MATERIALIZED (
     SELECT
         fact.fact_id,
@@ -94,7 +78,10 @@ ORDER BY matching.observed_at ASC, matching.fact_id ASC
 LIMIT $1
 `
 
-const listActivePackageOwnershipFactsCursorQuery = `
+// ListActivePackageOwnershipFactsCursorQuery loads subsequent keyset pages of
+// active package-registry identity, ownership, and publication correlation
+// facts strictly past the (observed_at, fact_id) cursor.
+const ListActivePackageOwnershipFactsCursorQuery = `
 WITH matching AS MATERIALIZED (
     SELECT
         fact.fact_id,
@@ -154,25 +141,10 @@ LIMIT $3
 `
 
 // ListActivePackageOwnershipFacts loads active, non-tombstoned package-registry
-// identity facts plus the reducer-owned ownership and publication correlation
-// facts across package-registry scopes. The code-import repo-edge reducer domain
-// uses this as the bounded cross-scope owner catalog: it joins import
-// coordinates to owning repositories through the same (ecosystem, name) key the
-// package-consumption path uses, so a git-scope projection can resolve owners
-// without scanning the file corpus.
-//
-// The query is bounded by the active package-registry generation (the three
-// listed fact kinds only) and keyset-paginated on (observed_at, fact_id) exactly
-// like the sibling active readers; it never touches `file` facts, so it does not
-// regress the broad active-file-scan invariant.
-//
-// Observability Evidence: the code-import repo-edge completion log carries
-// file-load vs ownership-load durations and the ownership row count
-// (code_import_repo_edge_handler.go logCompleted), and the handler span
-// carries the same three attributes, so the next ownership-load hang names
-// its load without pg archaeology (#11082). No new metric family is added.
-func (s FactStore) ListActivePackageOwnershipFacts(ctx context.Context) ([]facts.Envelope, error) {
-	if s.database == nil {
+// identity facts plus reducer-owned ownership and publication correlation facts
+// across package-registry scopes, keyset-paginated on (observed_at, fact_id).
+func ListActivePackageOwnershipFacts(ctx context.Context, env Env) ([]facts.Envelope, error) {
+	if env.DB == nil {
 		return nil, fmt.Errorf("fact store database is required")
 	}
 
@@ -180,12 +152,12 @@ func (s FactStore) ListActivePackageOwnershipFacts(ctx context.Context) ([]facts
 	var cursorObservedAt *time.Time
 	var cursorFactID string
 	for {
-		page, err := s.listActivePackageOwnershipFactsPage(ctx, cursorObservedAt, cursorFactID)
+		page, err := listActivePackageOwnershipFactsPage(ctx, env, cursorObservedAt, cursorFactID)
 		if err != nil {
 			return nil, err
 		}
 		loaded = append(loaded, page...)
-		if len(page) < listFactsByKindPageSize {
+		if len(page) < pgshared.ListFactsByKindPageSize {
 			return loaded, nil
 		}
 
@@ -196,37 +168,30 @@ func (s FactStore) ListActivePackageOwnershipFacts(ctx context.Context) ([]facts
 	}
 }
 
-func (s FactStore) listActivePackageOwnershipFactsPage(
+func listActivePackageOwnershipFactsPage(
 	ctx context.Context,
+	env Env,
 	cursorObservedAt *time.Time,
 	cursorFactID string,
 ) ([]facts.Envelope, error) {
-	// Separate first-page and cursor statements keep the row comparison a
-	// plain index qual under the generic plan database/sql prepares
-	// (facts_filtered.go #6154); see the const comments for why the CTE must
-	// stay MATERIALIZED with no inner LIMIT.
-	query := listActivePackageOwnershipFactsFirstQuery
-	args := []any{listFactsByKindPageSize}
+	query := ListActivePackageOwnershipFactsFirstQuery
+	args := []any{pgshared.ListFactsByKindPageSize}
 	if cursorObservedAt != nil {
-		query = listActivePackageOwnershipFactsCursorQuery
+		query = ListActivePackageOwnershipFactsCursorQuery
 		args = []any{
 			cursorObservedAt.UTC(),
 			cursorFactID,
-			listFactsByKindPageSize,
+			pgshared.ListFactsByKindPageSize,
 		}
 	}
 
-	rows, err := s.database.QueryContext(
-		ctx,
-		query,
-		args...,
-	)
+	rows, err := env.DB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list active package ownership facts: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	loaded := make([]facts.Envelope, 0, listFactsByKindPageSize)
+	loaded := make([]facts.Envelope, 0, pgshared.ListFactsByKindPageSize)
 	for rows.Next() {
 		envelope, scanErr := backfill.ScanFactEnvelope(rows)
 		if scanErr != nil {
@@ -243,14 +208,12 @@ func (s FactStore) listActivePackageOwnershipFactsPage(
 
 // ListActiveInTreeManifestOwners loads active in-tree package manifest owner
 // declarations (package.json, pom.xml, composer.json, pyproject.toml) across
-// indexed repositories so first-party manifest dependencies resolve to
-// repo-to-repo DEPENDS_ON edges without an external package-registry collector
-// (issue #12707).
-func (s FactStore) ListActiveInTreeManifestOwners(ctx context.Context) ([]pkgowner.OwnerDeclaration, error) {
-	if s.database == nil {
+// indexed repositories.
+func ListActiveInTreeManifestOwners(ctx context.Context, env Env) ([]pkgowner.OwnerDeclaration, error) {
+	if env.DB == nil {
 		return nil, fmt.Errorf("fact store database is required")
 	}
-	rows, err := producerstore.New(s.database).ListActiveManifestOwnerDeclarations(ctx)
+	rows, err := producerstore.New(env.DB).ListActiveManifestOwnerDeclarations(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -315,12 +278,10 @@ CROSS JOIN LATERAL jsonb_to_record(
     parsed_file_data jsonb
 )`
 
-// All three statements match (domain_family = 'code' OR domain_family IS NULL):
-// pre-524 unpartitioned tables keep unbackfilled NULL rows; post-524 tables
-// prune strictly to fact_records_code (domain_family TEXT NOT NULL, no default
-// partition). First page applies LIMIT $3 before LATERAL so only the returned
-// page is detoasted (#13008).
-const listScopeCodeImportFileFactsFirstPageQuery = codeImportFileSelectColsSQL + `
+// ListScopeCodeImportFileFactsFirstPageQuery loads the first page of projected
+// code-import file facts for one scope generation with LIMIT applied before
+// LATERAL payload detoasting (#13008).
+const ListScopeCodeImportFileFactsFirstPageQuery = codeImportFileSelectColsSQL + `
 FROM (
     SELECT fact_id, scope_id, generation_id, fact_kind,
         stable_fact_key, schema_version, collector_kind,
@@ -338,7 +299,9 @@ FROM (
 ORDER BY f.observed_at ASC, f.fact_id ASC
 `
 
-const listScopeCodeImportFileTailKeysQuery = `
+// ListScopeCodeImportFileTailKeysQuery lists remaining file fact IDs past the
+// first page cursor for bounded primary-key hydration.
+const ListScopeCodeImportFileTailKeysQuery = `
 SELECT fact_id
 FROM fact_records
 WHERE scope_id = $1
@@ -349,7 +312,9 @@ WHERE scope_id = $1
 ORDER BY observed_at ASC, fact_id ASC
 `
 
-const hydrateScopeCodeImportFileFactsByIDsQuery = codeImportFileSelectColsSQL + `
+// HydrateScopeCodeImportFileFactsByIDsQuery hydrates one bounded chunk of
+// projected code-import file facts by fact_id with scope and generation guards.
+const HydrateScopeCodeImportFileFactsByIDsQuery = codeImportFileSelectColsSQL + `
 FROM fact_records AS f` + codeImportFileSingleDetoastJoinSQL + `
 WHERE (f.domain_family = 'code' OR f.domain_family IS NULL)
   AND f.fact_id = ANY($1::text[])
@@ -358,26 +323,17 @@ WHERE (f.domain_family = 'code' OR f.domain_family IS NULL)
 ORDER BY f.observed_at ASC, f.fact_id ASC
 `
 
-// ListScopeCodeImportFileFacts loads one scope generation's "file" facts with
-// payloads projected in SQL to the fields code_import_repo_edge consumes
-// (#12994). Small generations finish in one query; larger generations reuse the
-// #12963 O(N) tail-keys + bounded PK hydration pattern so large monorepos avoid
-// shipping hundreds of megabytes of unrelated AST buckets or O(N^2) rescans.
-func (s FactStore) ListScopeCodeImportFileFacts(
+// ListScopeCodeImportFileFactsWithPageSize loads one scope generation's "file"
+// facts with SQL-projected code-import payloads using pageSize for the initial
+// page and tail hydration chunk bound.
+func ListScopeCodeImportFileFactsWithPageSize(
 	ctx context.Context,
-	scopeID string,
-	generationID string,
-) ([]facts.Envelope, error) {
-	return s.listScopeCodeImportFileFactsWithPageSize(ctx, scopeID, generationID, listFactsByKindPageSize)
-}
-
-func (s FactStore) listScopeCodeImportFileFactsWithPageSize(
-	ctx context.Context,
+	env Env,
 	scopeID string,
 	generationID string,
 	pageSize int,
 ) ([]facts.Envelope, error) {
-	if s.database == nil {
+	if env.DB == nil {
 		return nil, fmt.Errorf("fact store database is required")
 	}
 	scopeID = strings.TrimSpace(scopeID)
@@ -386,10 +342,10 @@ func (s FactStore) listScopeCodeImportFileFactsWithPageSize(
 		return nil, nil
 	}
 	if pageSize <= 0 {
-		pageSize = listFactsByKindPageSize
+		pageSize = pgshared.ListFactsByKindPageSize
 	}
 
-	firstPage, err := s.listScopeCodeImportFileFactsFirstPage(ctx, scopeID, generationID, pageSize)
+	firstPage, err := listScopeCodeImportFileFactsFirstPage(ctx, env, scopeID, generationID, pageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -398,7 +354,7 @@ func (s FactStore) listScopeCodeImportFileFactsWithPageSize(
 	}
 
 	last := firstPage[len(firstPage)-1]
-	tailIDs, err := s.listScopeCodeImportFileTailKeys(ctx, scopeID, generationID, last.ObservedAt.UTC(), last.FactID)
+	tailIDs, err := listScopeCodeImportFileTailKeys(ctx, env, scopeID, generationID, last.ObservedAt.UTC(), last.FactID)
 	if err != nil {
 		return nil, err
 	}
@@ -409,7 +365,7 @@ func (s FactStore) listScopeCodeImportFileFactsWithPageSize(
 	loaded := slices.Clone(firstPage)
 	for start := 0; start < len(tailIDs); start += pageSize {
 		end := min(start+pageSize, len(tailIDs))
-		chunk, err := s.hydrateScopeCodeImportFileFactsByIDs(ctx, tailIDs[start:end], scopeID, generationID)
+		chunk, err := hydrateScopeCodeImportFileFactsByIDs(ctx, env, tailIDs[start:end], scopeID, generationID)
 		if err != nil {
 			return nil, err
 		}
@@ -418,13 +374,14 @@ func (s FactStore) listScopeCodeImportFileFactsWithPageSize(
 	return loaded, nil
 }
 
-func (s FactStore) listScopeCodeImportFileFactsFirstPage(
+func listScopeCodeImportFileFactsFirstPage(
 	ctx context.Context,
+	env Env,
 	scopeID string,
 	generationID string,
 	pageSize int,
 ) ([]facts.Envelope, error) {
-	rows, err := s.database.QueryContext(ctx, listScopeCodeImportFileFactsFirstPageQuery, scopeID, generationID, pageSize)
+	rows, err := env.DB.QueryContext(ctx, ListScopeCodeImportFileFactsFirstPageQuery, scopeID, generationID, pageSize)
 	if err != nil {
 		return nil, fmt.Errorf("list scope code import file facts: %w", err)
 	}
@@ -444,14 +401,15 @@ func (s FactStore) listScopeCodeImportFileFactsFirstPage(
 	return loaded, nil
 }
 
-func (s FactStore) listScopeCodeImportFileTailKeys(
+func listScopeCodeImportFileTailKeys(
 	ctx context.Context,
+	env Env,
 	scopeID string,
 	generationID string,
 	afterObservedAt time.Time,
 	afterFactID string,
 ) ([]string, error) {
-	rows, err := s.database.QueryContext(ctx, listScopeCodeImportFileTailKeysQuery, scopeID, generationID, afterObservedAt.UTC(), afterFactID)
+	rows, err := env.DB.QueryContext(ctx, ListScopeCodeImportFileTailKeysQuery, scopeID, generationID, afterObservedAt.UTC(), afterFactID)
 	if err != nil {
 		return nil, fmt.Errorf("list scope code import file tail keys: %w", err)
 	}
@@ -471,13 +429,14 @@ func (s FactStore) listScopeCodeImportFileTailKeys(
 	return factIDs, nil
 }
 
-func (s FactStore) hydrateScopeCodeImportFileFactsByIDs(
+func hydrateScopeCodeImportFileFactsByIDs(
 	ctx context.Context,
+	env Env,
 	factIDs []string,
 	scopeID string,
 	generationID string,
 ) ([]facts.Envelope, error) {
-	rows, err := s.database.QueryContext(ctx, hydrateScopeCodeImportFileFactsByIDsQuery, factIDs, scopeID, generationID)
+	rows, err := env.DB.QueryContext(ctx, HydrateScopeCodeImportFileFactsByIDsQuery, factIDs, scopeID, generationID)
 	if err != nil {
 		return nil, fmt.Errorf("hydrate scope code import file facts: %w", err)
 	}
