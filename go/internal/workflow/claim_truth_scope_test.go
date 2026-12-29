@@ -224,6 +224,13 @@ func TestCoordinatorImportsNoFactPersistence(t *testing.T) {
 // transport (read-only reporting or config shape) rather than truth
 // content. Any new file outside this set fails the test.
 var truthScopeKnownReaders = map[string]string{
+	// Reducer admission gate (moved from internal/reduceradmission): reads only
+	// workflow.SourceBackpressure{Config,Decision,ReasonSourceBehind} transport
+	// config/verdict shapes, never workflow claim state or tables.
+	"go/internal/reducer/admission/admission.go": "admission gate source-backpressure config shape",
+	"go/internal/reducer/admission/source.go":    "admission gate source-backpressure transport contract",
+	"go/internal/reducer/admission/timeout.go":   "admission gate source-backpressure reason constant",
+	"go/internal/reducer/admission/verdict.go":   "admission gate source-backpressure reason constant",
 	// Retirement disposition census: documents that workflow_work_items is
 	// kept because a later claim for a retired repo is refused at commit.
 	"go/internal/contract/retirement/census.go": "retirement census",
@@ -239,6 +246,18 @@ var truthScopeKnownReaders = map[string]string{
 // Refresh deliberately with the test when the reader's legitimate
 // references change.
 var truthScopePinnedReaderHits = map[string]map[string]int{
+	"go/internal/reducer/admission/admission.go": {
+		"go/internal/workflow\"": 1,
+	},
+	"go/internal/reducer/admission/source.go": {
+		"go/internal/workflow\"": 1,
+	},
+	"go/internal/reducer/admission/timeout.go": {
+		"go/internal/workflow\"": 1,
+	},
+	"go/internal/reducer/admission/verdict.go": {
+		"go/internal/workflow\"": 1,
+	},
 	"go/internal/contract/retirement/census.go": {
 		"workflow_runs": 2, "workflow_work_items": 4,
 	},
