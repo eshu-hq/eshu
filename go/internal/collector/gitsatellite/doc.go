@@ -25,6 +25,15 @@
 // `collector.CollectedGeneration` without buffering the full fact stream in
 // memory.
 //
+// Failures that belong to one repository (a terminal result, a missing
+// terminal, oversized or invalid frame after the first frame, or a non-zero
+// exit after streaming started) are returned as `*RepositoryCollectionError`,
+// which opts into `collector.QuarantinableError`. Spawn and readiness
+// failures, context cancellation, `ErrMissingDeltaIncremental`, and retryable
+// results are never quarantinable. Captured stderr keeps a head and a rolling
+// tail, redacted line by line before it is stored, so the failing last line
+// survives long runs without leaking a secret at the discard edge.
+//
 // When invoked by `go/internal/collector/githost`, the host prepares the local
 // repository workspace first and passes `RepoPath` directly so the satellite
 // snapshots the local tree without needing remote clone credentials.

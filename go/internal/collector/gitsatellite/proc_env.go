@@ -4,9 +4,11 @@
 package gitsatellite
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 var allowedExactChildEnvKeys = map[string]struct{}{
@@ -105,20 +107,47 @@ var (
 	stderrPEMPattern         = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)`)
 )
 
-// SanitizeStderr redacts URL userinfo, bearer/basic credentials, provider
-// tokens, key=value secrets, and PEM private keys before embedding satellite
-// stderr in returned errors.
+// stderrErrorDetailBytes is the SanitizeStderr budget for stderr embedded in
+// returned errors.
+const stderrErrorDetailBytes = 1024
+
+// redactStderrText redacts PEM private keys, URL userinfo, bearer/basic
+// credentials, provider tokens, and key=value secrets from s.
+func redactStderrText(s string) string {
+	s = stderrPEMPattern.ReplaceAllString(s, "<redacted-private-key>")
+	s = stderrURLUserinfoPattern.ReplaceAllString(s, "${1}<redacted>@")
+	s = stderrAuthHeaderPattern.ReplaceAllString(s, "${1} <redacted>")
+	s = stderrKnownTokenPattern.ReplaceAllString(s, "<redacted>")
+	return stderrKeyValuePattern.ReplaceAllString(s, "${1}${2}<redacted>")
+}
+
+// SanitizeStderr redacts the whole input first, then, when it exceeds maxLen,
+// keeps about a third of maxLen from the head and the rest from the tail
+// joined by a "… [N bytes truncated] …" marker, cut on rune boundaries. The
+// tail is kept larger because the failing line is usually last. Redacting
+// before cutting means a secret straddling the cut cannot leak a fragment.
 func SanitizeStderr(raw string, maxLen int) string {
 	s := strings.TrimSpace(raw)
 	if s == "" {
 		return ""
 	}
-	s = stderrPEMPattern.ReplaceAllString(s, "<redacted-private-key>")
-	s = stderrURLUserinfoPattern.ReplaceAllString(s, "${1}<redacted>@")
-	s = stderrAuthHeaderPattern.ReplaceAllString(s, "${1} <redacted>")
-	s = stderrKnownTokenPattern.ReplaceAllString(s, "<redacted>")
-	s = stderrKeyValuePattern.ReplaceAllString(s, "${1}${2}<redacted>")
-	return truncateString(s, maxLen)
+	s = redactStderrText(s)
+	if len(s) <= maxLen {
+		return s
+	}
+	if maxLen < 0 {
+		maxLen = 0
+	}
+	headEnd := maxLen / 3
+	for headEnd > 0 && !utf8.RuneStart(s[headEnd]) {
+		headEnd--
+	}
+	tailStart := len(s) - (maxLen - headEnd)
+	for tailStart < len(s) && !utf8.RuneStart(s[tailStart]) {
+		tailStart++
+	}
+	dropped := tailStart - headEnd
+	return fmt.Sprintf("%s… [%d bytes truncated] …%s", s[:headEnd], dropped, s[tailStart:])
 }
 
 type syncedError struct {

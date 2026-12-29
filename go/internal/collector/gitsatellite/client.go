@@ -100,7 +100,7 @@ func (c Client) VerifyReadiness(ctx context.Context) (VersionInfo, error) {
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return VersionInfo{}, fmt.Errorf("gitsatellite readiness %q version --json failed: %w (stderr=%q)",
-			binaryPath, err, SanitizeStderr(stderr.String(), 512))
+			binaryPath, err, SanitizeStderr(stderr.String(), stderrErrorDetailBytes))
 	}
 
 	var info VersionInfo
@@ -205,7 +205,7 @@ func (c Client) StreamRepository(ctx context.Context, req CollectRequest) (colle
 		endSpan(wrapped)
 		return collector.CollectedGeneration{}, wrapped
 	}
-	stderrBuf := &limitedBuffer{max: maxStderrCaptureBytes}
+	stderrBuf := newLimitedBuffer(maxStderrCaptureBytes)
 	cmd.Stderr = stderrBuf
 
 	if err := cmd.Start(); err != nil {
@@ -294,7 +294,9 @@ func (a activeStream) run(procCtx context.Context, cancelProc context.CancelFunc
 	defer cancelProc()
 
 	emittedAny := false
+	framesRead := false
 	onFact := func(fact sdkcollector.Fact) error {
+		framesRead = true
 		if err := a.sv.ValidateFact(fact); err != nil {
 			return fmt.Errorf("gitsatellite: validate streamed fact: %w", err)
 		}
@@ -326,6 +328,7 @@ func (a activeStream) run(procCtx context.Context, cancelProc context.CancelFunc
 	}
 
 	onStatus := func(status sdkcollector.Status) error {
+		framesRead = true
 		if err := a.sv.ValidateStatus(status); err != nil {
 			return fmt.Errorf("gitsatellite: validate streamed status: %w", err)
 		}
@@ -337,6 +340,9 @@ func (a activeStream) run(procCtx context.Context, cancelProc context.CancelFunc
 		MaxFrameBytes: a.maxFrameBytes,
 		ExpectedClaim: &expectedClaim,
 	}, onFact, onStatus)
+	// Sampled before cancelProc below: only a host cancel or deadline that
+	// happened during the read counts as cancellation, not our own cleanup.
+	ctxErr := procCtx.Err()
 	if readErr != nil {
 		// Terminate the child and close the stdout read end before Wait so a
 		// satellite still writing past a rejected frame cannot block forever
@@ -346,23 +352,40 @@ func (a activeStream) run(procCtx context.Context, cancelProc context.CancelFunc
 	}
 	waitErr := a.cmd.Wait()
 
-	runErr := a.finalize(term, readErr, waitErr)
+	runErr := a.finalize(term, readErr, waitErr, runOutcome{framesRead: framesRead, ctxErr: ctxErr})
 	a.streamErr.Store(runErr)
 	a.signalReady(streamReadySignal{err: runErr})
 	a.endSpan(runErr)
 }
 
-func (a activeStream) finalize(term stream.Terminal, readErr, waitErr error) error {
+// runOutcome carries what the read loop observed that finalize needs to
+// decide whether a failure belongs to the repository or to the host.
+type runOutcome struct {
+	// framesRead is true once at least one fact or status frame was read.
+	framesRead bool
+	// ctxErr is the process context error at finalize time; non-nil means the
+	// host canceled or timed out the run, so it is never repository-specific.
+	ctxErr error
+}
+
+func (a activeStream) finalize(term stream.Terminal, readErr, waitErr error, out runOutcome) error {
 	if readErr != nil {
 		err := fmt.Errorf("gitsatellite: read collect stream: %w", readErr)
-		if detail := SanitizeStderr(a.stderr.String(), 512); detail != "" {
+		if detail := SanitizeStderr(a.stderr.String(), stderrErrorDetailBytes); detail != "" {
 			err = fmt.Errorf("%w (stderr=%q)", err, detail)
+		}
+		if class := midStreamQuarantineClass(readErr, out); class != "" {
+			return &RepositoryCollectionError{Class: class, Err: err}
 		}
 		return err
 	}
 	if waitErr != nil {
-		return fmt.Errorf("gitsatellite: collect process exited: %w (stderr=%q)",
-			waitErr, SanitizeStderr(a.stderr.String(), 512))
+		err := fmt.Errorf("gitsatellite: collect process exited: %w (stderr=%q)",
+			waitErr, SanitizeStderr(a.stderr.String(), stderrErrorDetailBytes))
+		if out.framesRead && out.ctxErr == nil && !errors.Is(waitErr, context.Canceled) && !errors.Is(waitErr, context.DeadlineExceeded) {
+			return &RepositoryCollectionError{Class: collector.QuarantineClassProcessExit, Err: err}
+		}
+		return err
 	}
 	if _, finErr := a.sv.Finalize(term.State, term.Generation); finErr != nil {
 		return fmt.Errorf("gitsatellite: finalize stream validation: %w", finErr)
@@ -393,11 +416,15 @@ func (a activeStream) finalize(term stream.Terminal, readErr, waitErr error) err
 	case sdkcollector.ResultRetryable:
 		return &RetryableFailureError{FailureClass: meta.FailureClass}
 	default:
-		return fmt.Errorf(
+		err := fmt.Errorf(
 			"gitsatellite: collection failed with state=%s (%s)",
 			term.State,
 			failureClassOrDefault(meta.FailureClass),
 		)
+		if term.State == sdkcollector.ResultTerminal {
+			return &RepositoryCollectionError{Class: collector.QuarantineClassTerminalFailure, Err: err}
+		}
+		return err
 	}
 }
 
@@ -464,37 +491,4 @@ func (c Client) now() time.Time {
 		return c.Now().UTC()
 	}
 	return time.Now().UTC()
-}
-
-type limitedBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-	max int
-}
-
-func (b *limitedBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	remaining := b.max - b.buf.Len()
-	if remaining > 0 {
-		if len(p) > remaining {
-			_, _ = b.buf.Write(p[:remaining])
-		} else {
-			_, _ = b.buf.Write(p)
-		}
-	}
-	return len(p), nil
-}
-
-func (b *limitedBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
-}
-
-func truncateString(s string, maxLen int) string {
-	if len(s) <= maxLen {
-		return s
-	}
-	return s[:maxLen] + "..."
 }

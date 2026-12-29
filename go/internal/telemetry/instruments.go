@@ -3061,6 +3061,12 @@ type Instruments struct {
 	// replay still in flight are not counted; they are on the request span.
 	CollectorTerminalFailureAcknowledgements metric.Int64Counter
 
+	// CollectorGenerationQuarantined counts generations Service.Run
+	// dead-lettered and skipped because the failure belonged to one repository
+	// (collector.QuarantinableError), by collector_kind and a closed
+	// failure_class. See instruments_collector_terminal_failure_ack.go.
+	CollectorGenerationQuarantined metric.Int64Counter
+
 	// AdminReplayLedgerOutcomes counts admin replay-ledger outcomes across
 	// all ledger-backed admin mutation handlers (#11779, #11765) by closed
 	// operation (replay, reopen, recover_generations, acknowledge, backfill,
@@ -7779,6 +7785,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register CanonicalTerraformTracksStateSkipped counter: %w", err)
 	}
 	if err := registerCollectorTerminalFailureAcknowledgements(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerCollectorGenerationQuarantine(meter, inst); err != nil {
 		return nil, err
 	}
 	if inst.AdminReplayLedgerOutcomes, err = meter.Int64Counter(
