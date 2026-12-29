@@ -10,8 +10,12 @@
 // (ListFactsByKindPageSize), exec result accounting (RowsAffected),
 // context-bounded waiting (SleepContext), the winners-wake contention
 // classification (WinnersWakeContentionError, ClassifyWinnersWakeError,
-// DefaultWinnersWakeLockTimeout, WinnersWakeLockTimeoutSQL), and the
-// relationship candidate/resolved write helpers (RelationshipDigest,
+// DefaultWinnersWakeLockTimeout, WinnersWakeLockTimeoutSQL), the active
+// fact-work-item CTE family and collector scope CTE the status store leaf
+// shares with the root observers (ActiveFactWorkItemsCTE,
+// ActiveFactWorkItemsPerRowCTE, ActiveCollectorScopesCTE,
+// RetentionHashID), and the relationship candidate/resolved write helpers
+// (RelationshipDigest,
 // RelationshipCandidateID, InsertCandidateSQL, InsertResolvedSQL,
 // UpsertRelationshipCandidates, UpsertResolvedRelationships).
 //

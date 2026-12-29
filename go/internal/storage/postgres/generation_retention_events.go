@@ -14,8 +14,6 @@ package postgres
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +23,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	retentioncache "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/cache"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
@@ -163,10 +162,7 @@ func (s GenerationRetentionStore) recordRetentionEvent(
 	return nil
 }
 
-func retentionHashID(kind string, value string) string {
-	sum := sha256.Sum256([]byte(kind + "\x00" + value))
-	return hex.EncodeToString(sum[:])
-}
+var retentionHashID = pgshared.RetentionHashID
 
 // countRows resolves per-table totals and per-generation table counts for
 // generationIDs (oldest first, with their scopeIDs in parallel) using the

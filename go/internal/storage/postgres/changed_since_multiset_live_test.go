@@ -32,8 +32,8 @@ func TestChangedSinceDuplicatePayloadSetsLive(t *testing.T) {
 		{"probe", "current", "test", "retired", `{"v":"A"}`, true},
 	})
 
-	categories, err := StatusStore{queryer: &countingTxQueryer{tx: tx}}.
-		changedSinceCategoriesPage(ctx, "probe", "prior", "current", 10, 0)
+	categories, err := NewStatusStore(&countingTxQueryer{tx: tx}).
+		ChangedSinceCategoriesPage(ctx, "probe", "prior", "current", 10, 0)
 	if err != nil {
 		t.Fatalf("changed-since diff: %v", err)
 	}

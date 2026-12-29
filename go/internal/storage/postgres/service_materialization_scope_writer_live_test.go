@@ -216,7 +216,7 @@ VALUES ($1, $2, $3, 'service_catalog_correlation',
 		// Repeat the read: a nondeterministic pick can pass once.
 		for attempt := 0; attempt < 3; attempt++ {
 			filter := changedsince.ServiceFilter{ServiceID: serviceID}
-			lineages, err := store.resolveServiceChangedSinceLineages(ctx, filter)
+			lineages, err := store.ResolveServiceChangedSinceLineages(ctx, filter)
 			if err != nil {
 				t.Fatalf("%s: resolve: %v", tc.name, err)
 			}
@@ -231,8 +231,8 @@ VALUES ($1, $2, $3, 'service_catalog_correlation',
 			if !found {
 				t.Fatalf("%s: resolve found no lineage; ambiguous = %v", tc.name, ambiguous)
 			}
-			if want := serviceID + "/" + tc.want; scope.currentGenerationID != want {
-				t.Errorf("%s: current active generation = %q, want %q", tc.name, scope.currentGenerationID, want)
+			if want := serviceID + "/" + tc.want; scope.CurrentGenerationID != want {
+				t.Errorf("%s: current active generation = %q, want %q", tc.name, scope.CurrentGenerationID, want)
 				break
 			}
 		}

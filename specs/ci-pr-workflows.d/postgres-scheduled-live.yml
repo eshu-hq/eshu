@@ -160,8 +160,6 @@ workflows:
   - go/internal/storage/postgres/gcp/iam/readmodel/*.go
   - go/internal/storage/postgres/gcp/iam/readmodel/plans_live_test.go
   - go/internal/storage/postgres/gcp/iam/readmodel/store_live_test.go
-  - go/internal/storage/postgres/generation_lifecycle.go
-  - go/internal/storage/postgres/generation_lifecycle_sql.go
   - go/internal/storage/postgres/generation_pair_facts.go
   - go/internal/storage/postgres/generation_pair_facts_live_test.go
   - go/internal/storage/postgres/generation_pair_wiring_live_test.go
@@ -340,9 +338,9 @@ workflows:
   - go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go
   - go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go
   - go/internal/storage/postgres/state_warning_index_live_test.go
+  - go/internal/storage/postgres/status/store/*.go
   - go/internal/storage/postgres/status_active_work_plan_states_test.go
   - go/internal/storage/postgres/status_active_work_plan_test.go
-  - go/internal/storage/postgres/status_aws_cloud.go
   - go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_live_test.go
   - go/internal/storage/postgres/supply/chain/index/*.go
