@@ -31,10 +31,10 @@ func TestSupplyImpactDTOAliasesPreserveHistoricSpellings(t *testing.T) {
 	if len(moved.OSPackages) != 1 || moved.OSPackages[0].FactID != "o1" {
 		t.Fatalf("aliased packages = %+v, want one o1", moved.OSPackages)
 	}
-	var back AuthorizedScanImpactEvidence = supplyimpact.AuthorizedScanImpactEvidence{
+	back := AuthorizedScanImpactEvidence(supplyimpact.AuthorizedScanImpactEvidence{
 		ScanTargetID: "t2",
 		Analyses:     []facts.Envelope{{FactID: "a1"}},
-	}
+	})
 	if back.ScanTargetID != "t2" || len(back.Analyses) != 1 {
 		t.Fatalf("round trip = %+v, want t2 with one analysis", back)
 	}

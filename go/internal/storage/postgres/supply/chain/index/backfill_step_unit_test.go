@@ -15,9 +15,9 @@ import (
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
