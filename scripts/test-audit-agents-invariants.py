@@ -293,16 +293,16 @@ def shared_cases(root: str, rev: str) -> None:
 
 
 def move_cases() -> None:
-    same = exceptions._same_package_dir
-    check("evidence dir equals importer", same("go/cmd/ifa", "go/cmd/ifa"))
-    check("evidence accepts the go/tools move (pre-move evidence)",
-          same("go/cmd/ifa", "go/tools/cmd/ifa"))
-    check("evidence accepts the go/tools move (post-move evidence)",
-          same("go/tools/cmd/ifa", "go/cmd/ifa"))
-    check("evidence rejects an unrelated directory",
-          not same("go/cmd/other", "go/tools/cmd/ifa"))
-    check("evidence rejects a tools-suffix lookalike",
-          not same("go/tools/cmd/ifa", "go/tools/cmd/ifaa"))
+    # The _same_package_dir unit cases live beside the module under test
+    # (agents_audit/test_exceptions.py); run them through this suite.
+    import unittest
+
+    from agents_audit import test_exceptions
+
+    suite = unittest.defaultTestLoader.loadTestsFromModule(test_exceptions)
+    result = unittest.TextTestRunner(verbosity=0).run(suite)
+    check("evidence dir accepts exactly the go/tools move", result.wasSuccessful(),
+          f"{len(result.failures)} failures, {len(result.errors)} errors")
 
 
 def committed_cases() -> None:
