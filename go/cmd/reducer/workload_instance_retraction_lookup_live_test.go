@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	eshugraph "github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
@@ -134,7 +136,7 @@ func TestLiveWorkloadInstanceRetractionLookupAnswerTruth(t *testing.T) {
 	}
 }
 
-// x9LiveWriter is the test-only live graph.CypherExecutor for seeding and
+// x9LiveWriter is the test-only live schema executor (sdkgraph.CypherExecutor) for seeding and
 // schema application in this file. It cannot reuse repositoryLiveReader /
 // codequeryLiveReader (different packages, same rationale as those types'
 // own doc comments: no shared cross-package test helper without a cycle).
@@ -143,9 +145,9 @@ type x9LiveWriter struct {
 	database string
 }
 
-// ExecuteCypher implements graph.CypherExecutor so this writer can drive
+// ExecuteCypher implements sdkgraph.CypherExecutor so this writer can drive
 // graph.EnsureSchemaWithBackend.
-func (w x9LiveWriter) ExecuteCypher(ctx context.Context, stmt eshugraph.CypherStatement) error {
+func (w x9LiveWriter) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return x9RunWriteWithRetry(ctx, func(ctx context.Context) error {
 		session := w.driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeWrite, DatabaseName: w.database})
 		defer func() { _ = session.Close(ctx) }()

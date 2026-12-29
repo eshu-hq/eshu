@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
@@ -90,7 +92,7 @@ func (r *cloudflareBoltRunner) ExecuteGroup(ctx context.Context, stmts []sourcec
 	return nil
 }
 
-func (r *cloudflareBoltRunner) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (r *cloudflareBoltRunner) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return r.Execute(ctx, sourcecypher.Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
 }
 

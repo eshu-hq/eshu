@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
@@ -104,10 +106,10 @@ func semanticOwnerWrite(line int, delta bool) semantic.EntityWrite {
 }
 
 // semanticOwnerSchemaExecutor adapts the production session runner to
-// graph.CypherExecutor so the test applies the real Neo4j schema.
+// sdkgraph.CypherExecutor (the live schema executor) so the test applies the real Neo4j schema.
 type semanticOwnerSchemaExecutor struct{ runner neo4jSessionRunner }
 
-func (e semanticOwnerSchemaExecutor) ExecuteCypher(ctx context.Context, stmt eshugraph.CypherStatement) error {
+func (e semanticOwnerSchemaExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return e.runner.RunCypher(ctx, stmt.Cypher, stmt.Parameters)
 }
 

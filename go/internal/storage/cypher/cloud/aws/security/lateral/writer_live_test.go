@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -85,7 +87,7 @@ func (r *lateralBoltRunner) ExecuteGroup(ctx context.Context, stmts []sourcecyph
 	return nil
 }
 
-func (r *lateralBoltRunner) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (r *lateralBoltRunner) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return r.Execute(ctx, sourcecypher.Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
 }
 

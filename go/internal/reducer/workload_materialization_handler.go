@@ -611,12 +611,10 @@ func scopeKeepLists(repoIDs []string, keep repositoryEdgeKeepSource) []retract.K
 	return retract.KeepLists(repoIDs, workloadIDs, endpointIDs)
 }
 
-const batchRuntimePlatformRunsOnLegacyIdentityCleanupCypher = `UNWIND $rows AS row
-MATCH (i:WorkloadInstance {id: row.instance_id})
-MATCH (p:Platform {id: row.platform_id})
-MATCH (i)-[rel:RUNS_ON]->(p)
-WHERE rel.identity_key IS NULL
-DELETE rel`
+// batchRuntimePlatformRunsOnLegacyIdentityCleanupCypher aliases the Layer 0
+// contract's BatchRunsOnLegacyCleanupCypher: the writer and the
+// IsWorkloadRunsOnReplayGroup recognition predicate share one literal.
+const batchRuntimePlatformRunsOnLegacyIdentityCleanupCypher = contractwrite.BatchRunsOnLegacyCleanupCypher
 
 func (m *WorkloadMaterializer) executeBatchedGroup(
 	ctx context.Context,

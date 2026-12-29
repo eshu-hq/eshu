@@ -20,16 +20,16 @@ func TestFenceAfterGenerationAware(t *testing.T) {
 		f, o  Fence
 		after bool
 	}{
-		{"newer generation first lease beats older retried generation", Fence{"gen-b", 1, t1}, Fence{"gen-a", 2, t0}, true},
-		{"older generation retry is not after newer generation", Fence{"gen-a", 2, t0}, Fence{"gen-b", 1, t1}, false},
-		{"cross generation same instant higher token", Fence{"gen-b", 2, t0}, Fence{"gen-a", 1, t0}, true},
-		{"cross generation same instant lower token", Fence{"gen-b", 1, t0}, Fence{"gen-a", 2, t0}, false},
-		{"cross generation identical token and instant greater generation", Fence{"gen-b", 1, t0}, Fence{"gen-a", 1, t0}, true},
-		{"cross generation identical token and instant lesser generation", Fence{"gen-a", 1, t0}, Fence{"gen-b", 1, t0}, false},
-		{"same generation retry beats stale lease with later clock", Fence{"gen-a", 2, t0}, Fence{"gen-a", 1, t0.Add(5 * time.Second)}, true},
-		{"same generation stale lease with later clock is not after", Fence{"gen-a", 1, t0.Add(5 * time.Second)}, Fence{"gen-a", 2, t0}, false},
-		{"same generation same token later instant", Fence{"gen-a", 2, t1}, Fence{"gen-a", 2, t0}, true},
-		{"same generation replay", Fence{"gen-a", 2, t0}, Fence{"gen-a", 2, t0}, false},
+		{"newer generation first lease beats older retried generation", Fence{GenerationID: "gen-b", Token: 1, ObservedAt: t1}, Fence{GenerationID: "gen-a", Token: 2, ObservedAt: t0}, true},
+		{"older generation retry is not after newer generation", Fence{GenerationID: "gen-a", Token: 2, ObservedAt: t0}, Fence{GenerationID: "gen-b", Token: 1, ObservedAt: t1}, false},
+		{"cross generation same instant higher token", Fence{GenerationID: "gen-b", Token: 2, ObservedAt: t0}, Fence{GenerationID: "gen-a", Token: 1, ObservedAt: t0}, true},
+		{"cross generation same instant lower token", Fence{GenerationID: "gen-b", Token: 1, ObservedAt: t0}, Fence{GenerationID: "gen-a", Token: 2, ObservedAt: t0}, false},
+		{"cross generation identical token and instant greater generation", Fence{GenerationID: "gen-b", Token: 1, ObservedAt: t0}, Fence{GenerationID: "gen-a", Token: 1, ObservedAt: t0}, true},
+		{"cross generation identical token and instant lesser generation", Fence{GenerationID: "gen-a", Token: 1, ObservedAt: t0}, Fence{GenerationID: "gen-b", Token: 1, ObservedAt: t0}, false},
+		{"same generation retry beats stale lease with later clock", Fence{GenerationID: "gen-a", Token: 2, ObservedAt: t0}, Fence{GenerationID: "gen-a", Token: 1, ObservedAt: t0.Add(5 * time.Second)}, true},
+		{"same generation stale lease with later clock is not after", Fence{GenerationID: "gen-a", Token: 1, ObservedAt: t0.Add(5 * time.Second)}, Fence{GenerationID: "gen-a", Token: 2, ObservedAt: t0}, false},
+		{"same generation same token later instant", Fence{GenerationID: "gen-a", Token: 2, ObservedAt: t1}, Fence{GenerationID: "gen-a", Token: 2, ObservedAt: t0}, true},
+		{"same generation replay", Fence{GenerationID: "gen-a", Token: 2, ObservedAt: t0}, Fence{GenerationID: "gen-a", Token: 2, ObservedAt: t0}, false},
 	} {
 		if got := tc.f.After(tc.o); got != tc.after {
 			t.Errorf("%s: After = %v, want %v", tc.name, got, tc.after)

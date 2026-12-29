@@ -6,7 +6,6 @@ package reducer
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -461,41 +460,10 @@ func repositoryGraphIDsFromEnvelopes(envelopes []facts.Envelope) []string {
 }
 
 // IsWorkloadRunsOnReplayGroup recognizes the materializer's exact atomic
-// legacy-cleanup, keyed-identity, and owned-tuple write sequence. A failed
-// commit rolls back all three statements; replaying the same rows then removes
-// the same legacy identities and preserves a concurrent cross-repo tuple.
-// Any changed template or row chunk must be reviewed before it can be retried.
+// legacy-cleanup, keyed-identity, and owned-tuple write sequence. It
+// delegates to the Layer 0 contract predicate: the reducer's RUNS_ON
+// templates alias the contract's, so both predicates recognize the same
+// groups and there is exactly one recognition implementation.
 func IsWorkloadRunsOnReplayGroup(group []contractwrite.Statement) bool {
-	if len(group) != 3 ||
-		group[0].Cypher != batchRuntimePlatformRunsOnLegacyIdentityCleanupCypher ||
-		group[1].Cypher != batchRuntimePlatformRunsOnEdgeUpsertCypher ||
-		group[2].Cypher != batchRuntimePlatformRunsOnOwnedEdgePropertiesCypher {
-		return false
-	}
-	if len(group[0].Parameters) != 1 ||
-		len(group[1].Parameters) != 1 ||
-		len(group[2].Parameters) != 1 {
-		return false
-	}
-	rows, ok := group[0].Parameters["rows"].([]map[string]any)
-	if !ok || len(rows) == 0 ||
-		!reflect.DeepEqual(rows, group[1].Parameters["rows"]) ||
-		!reflect.DeepEqual(rows, group[2].Parameters["rows"]) {
-		return false
-	}
-	seenPairs := make(map[string]map[string]any, len(rows))
-	for _, row := range rows {
-		for _, key := range []string{"instance_id", "platform_id", "evidence_source"} {
-			value, ok := row[key].(string)
-			if !ok || strings.TrimSpace(value) == "" {
-				return false
-			}
-		}
-		pair := row["instance_id"].(string) + "\x00" + row["platform_id"].(string)
-		if previous, exists := seenPairs[pair]; exists && !reflect.DeepEqual(previous, row) {
-			return false
-		}
-		seenPairs[pair] = row
-	}
-	return true
+	return contractwrite.IsWorkloadRunsOnReplayGroup(group)
 }

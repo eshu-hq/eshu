@@ -16,7 +16,7 @@ import (
 
 // cypherExecutorGate bounds a contractwrite.Executor (the workload and
 // infrastructure-platform materializer write path) on a shared backpressure
-// gate. The materializer writes via ExecuteCypher, a separate adapter from the
+// gate. The materializer writes via Execute, a separate adapter from the
 // canonical Executor path, so without this wrapper materializer writes bypass
 // the ESHU_GRAPH_WRITE_MAX_IN_FLIGHT pool entirely and a slow backend still
 // receives unbounded concurrent materializer writes (#3652 P2).
@@ -29,7 +29,7 @@ type cypherExecutorGate struct {
 	gate  *cypher.BackpressureGate
 }
 
-// ExecuteCypher acquires one shared permit before delegating to the wrapped
+// Execute acquires one shared permit before delegating to the wrapped
 // materializer executor, so materializer writes draw from the same in-flight
 // pool as canonical and semantic graph writes.
 func (e cypherExecutorGate) Execute(ctx context.Context, stmt contractwrite.Statement) error {
@@ -79,7 +79,7 @@ func (e cypherExecutorGate) ExecuteProbe(ctx context.Context, stmt contractwrite
 // ExecuteCypherCountingRelationshipDeletes forwards the #7285 stale
 // repository-edge retract's delete-counting write through the gate, so the
 // wrapped chain's counting capability survives the wrapper. It draws one
-// shared permit like ExecuteCypher.
+// shared permit like Execute.
 func (e cypherExecutorGate) ExecuteCypherCountingRelationshipDeletes(
 	ctx context.Context,
 	query string,
@@ -101,7 +101,7 @@ func (e cypherExecutorGate) ExecuteCypherCountingRelationshipDeletes(
 	return counter.ExecuteCypherCountingRelationshipDeletes(ctx, query, params)
 }
 
-// ExecuteCypherGroup holds one shared permit for the complete atomic group.
+// ExecuteGroup holds one shared permit for the complete atomic group.
 func (e cypherExecutorGate) ExecuteGroup(
 	ctx context.Context,
 	statements []contractwrite.Statement,

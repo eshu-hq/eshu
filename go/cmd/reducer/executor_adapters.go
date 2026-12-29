@@ -200,11 +200,15 @@ func (e reducerCypherExecutor) Execute(ctx context.Context, stmt contractwrite.S
 	return e.retry.Execute(ctx, guarded)
 }
 
-// ExecuteGroup runs contract statements in one graph transaction.
+// ExecuteGroup runs contract statements in one graph transaction. Like
+// Execute it applies the schema-derived oversized-index-key guard itself
+// (#7058) before the retry seam: sourcecypher.Statement aliases
+// contractwrite.Statement, so the group needs no copy, only the guard sweep
+// and the all-skipped early return.
 func (e reducerCypherExecutor) ExecuteGroup(ctx context.Context, stmts []contractwrite.Statement) error {
-	group := make([]sourcecypher.Statement, 0, len(stmts))
-	for _, s := range stmts {
-		group = append(group, sourcecypher.Statement(s))
+	group := sourcecypher.GuardStatementsIndexKeys(ctx, stmts, e.retry.Instruments)
+	if len(group) == 0 {
+		return nil
 	}
 	return e.retry.ExecuteGroup(ctx, group)
 }
@@ -277,23 +281,12 @@ func (e reducerCypherExecutor) ProbeGraphExists(ctx context.Context, cypher stri
 }
 
 // ExecuteCypherGroup runs materializer statements in one graph transaction.
+// It delegates to ExecuteGroup, the single guarded group path (#7058).
 func (e reducerCypherExecutor) ExecuteCypherGroup(
 	ctx context.Context,
 	statements []contractwrite.Statement,
 ) error {
-	group := make([]sourcecypher.Statement, 0, len(statements))
-	for _, statement := range statements {
-		group = append(group, sourcecypher.Statement{
-			Operation:  sourcecypher.OperationCanonicalUpsert,
-			Cypher:     statement.Cypher,
-			Parameters: statement.Parameters,
-		})
-	}
-	group = sourcecypher.GuardStatementsIndexKeys(ctx, group, e.retry.Instruments)
-	if len(group) == 0 {
-		return nil
-	}
-	return e.retry.ExecuteGroup(ctx, group)
+	return e.ExecuteGroup(ctx, statements)
 }
 
 // cypherRunnerStatementExecutor adapts a cypherRunner's RunCypher method to

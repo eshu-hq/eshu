@@ -227,24 +227,26 @@ func (l *repoRetryLive) write(ctx context.Context, t *testing.T, w *cypher.Canon
 	}
 }
 
-// reducerExecutor adapts the Bolt executor to the reducer's CypherExecutor and
-// CypherGroupExecutor contracts. ExecuteCypher is auto-commit, as the
-// production reducerCypherExecutor dispatches it, and it retries
-// driver-retryable errors such as DeadlockDetected, as the production
-// sourcecypher.RetryingExecutor wrapping it does.
+// reducerExecutor adapts the Bolt executor to the reducer's
+// contractwrite.Executor and contractwrite.GroupExecutor contracts. Execute
+// is auto-commit, as the production reducerCypherExecutor dispatches it, and
+// it retries driver-retryable errors such as DeadlockDetected, as the
+// production sourcecypher.RetryingExecutor wrapping it does
+// (cypher.Statement aliases contractwrite.Statement, so no conversion is
+// needed in either direction).
 type reducerExecutor struct {
 	exec           provenanceReplayExecutor
 	retractDeletes *atomic.Int64
 }
 
-func (r reducerExecutor) ExecuteCypher(ctx context.Context, cypherText string, params map[string]any) error {
-	if r.retractDeletes != nil && strings.Contains(cypherText, "DELETE rel") &&
-		(strings.Contains(cypherText, "-[rel:DEFINES]->") || strings.Contains(cypherText, "-[rel:EXPOSES_ENDPOINT]->")) {
+func (r reducerExecutor) Execute(ctx context.Context, stmt contractwrite.Statement) error {
+	if r.retractDeletes != nil && strings.Contains(stmt.Cypher, "DELETE rel") &&
+		(strings.Contains(stmt.Cypher, "-[rel:DEFINES]->") || strings.Contains(stmt.Cypher, "-[rel:EXPOSES_ENDPOINT]->")) {
 		r.retractDeletes.Add(1)
 	}
 	var err error
 	for attempt := 0; attempt < 8; attempt++ {
-		err = r.exec.Execute(ctx, cypher.Statement{Cypher: cypherText, Parameters: params})
+		err = r.exec.Execute(ctx, cypher.Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
 		if err == nil || !neo4jdriver.IsRetryable(err) {
 			return err
 		}
@@ -253,12 +255,8 @@ func (r reducerExecutor) ExecuteCypher(ctx context.Context, cypherText string, p
 	return err
 }
 
-func (r reducerExecutor) ExecuteCypherGroup(ctx context.Context, statements []contractwrite.Statement) error {
-	group := make([]cypher.Statement, 0, len(statements))
-	for _, statement := range statements {
-		group = append(group, cypher.Statement{Cypher: statement.Cypher, Parameters: statement.Parameters})
-	}
-	return r.exec.ExecuteGroup(ctx, group)
+func (r reducerExecutor) ExecuteGroup(ctx context.Context, statements []contractwrite.Statement) error {
+	return r.exec.ExecuteGroup(ctx, statements)
 }
 
 func (l *repoRetryLive) materializer() *reducer.WorkloadMaterializer {

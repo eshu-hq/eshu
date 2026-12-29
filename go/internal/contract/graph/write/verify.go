@@ -33,6 +33,26 @@ SET rel.confidence = row.platform_confidence,
     rel.evidence_source = row.evidence_source,
     rel.source_tool = null`
 
+// BatchRunsOnLegacyCleanupCypher deletes pre-keyed RUNS_ON edges before the
+// keyed upsert runs. It is the single source of truth for the first
+// statement of the materializer's atomic RUNS_ON replay group; the
+// reducer's batchRuntimePlatformRunsOnLegacyIdentityCleanupCypher aliases
+// it so the recognition predicate and the writer cannot drift apart.
+const BatchRunsOnLegacyCleanupCypher = batchRunsOnLegacyCleanupCypher
+
+// BatchRunsOnEdgeUpsertCypher establishes the shared RUNS_ON edge identity.
+// It is the single source of truth for the second statement of the
+// materializer's atomic RUNS_ON replay group; the reducer's
+// batchRuntimePlatformRunsOnEdgeUpsertCypher aliases it.
+const BatchRunsOnEdgeUpsertCypher = batchRunsOnEdgeUpsertCypher
+
+// BatchRunsOnOwnedPropsCypher stamps the workload-owned RUNS_ON property
+// tuple under the ownership predicate. It is the single source of truth for
+// the third statement of the materializer's atomic RUNS_ON replay group;
+// the reducer's batchRuntimePlatformRunsOnOwnedEdgePropertiesCypher aliases
+// it.
+const BatchRunsOnOwnedPropsCypher = batchRunsOnOwnedPropsCypher
+
 // DeployableUnitEdgeVerifier proves every admitted edge row is present in the graph.
 type DeployableUnitEdgeVerifier interface {
 	VerifyDeployableUnitEdges(ctx context.Context, rows []intent.Row, evidenceSource string) error

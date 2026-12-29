@@ -3,7 +3,14 @@
 
 package reducer
 
+import contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 // Batched UNWIND Cypher templates for bulk operations.
+//
+// The RUNS_ON replay-group templates below alias the Layer 0 contract
+// (contractwrite.BatchRunsOn*Cypher) instead of carrying their own literals,
+// so the writer and the IsWorkloadRunsOnReplayGroup recognition predicate
+// cannot drift apart.
 const (
 	batchWorkloadNodeUpsertCypher = `UNWIND $rows AS row
 MERGE (w:Workload {id: row.workload_id})
@@ -79,20 +86,9 @@ SET p.type = 'platform',
 	// The cross-repo writer's unconditional full-tuple update either runs before
 	// this transaction, in which case the predicate preserves it, or afterward,
 	// in which case it wins.
-	batchRuntimePlatformRunsOnEdgeUpsertCypher = `UNWIND $rows AS row
-MATCH (i:WorkloadInstance {id: row.instance_id})
-MATCH (p:Platform {id: row.platform_id})
-MERGE (i)-[rel:RUNS_ON {identity_key: 'canonical'}]->(p)`
+	batchRuntimePlatformRunsOnEdgeUpsertCypher = contractwrite.BatchRunsOnEdgeUpsertCypher
 
-	batchRuntimePlatformRunsOnOwnedEdgePropertiesCypher = `UNWIND $rows AS row
-MATCH (i:WorkloadInstance {id: row.instance_id})
-MATCH (p:Platform {id: row.platform_id})
-MATCH (i)-[rel:RUNS_ON {identity_key: 'canonical'}]->(p)
-WHERE rel.evidence_source IS NULL OR rel.evidence_source = row.evidence_source
-SET rel.confidence = row.platform_confidence,
-    rel.reason = 'Workload instance runs on inferred platform',
-    rel.evidence_source = row.evidence_source,
-    rel.source_tool = null`
+	batchRuntimePlatformRunsOnOwnedEdgePropertiesCypher = contractwrite.BatchRunsOnOwnedPropsCypher
 
 	batchRepoDependencyUpsertCypher = `UNWIND $rows AS row
 MATCH (source_repo:Repository {id: row.repo_id})

@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
-
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -39,29 +37,6 @@ type runsOnGroupGate struct {
 
 func (e runsOnBoltExecutor) Execute(ctx context.Context, statement sourcecypher.Statement) error {
 	return e.runner.runCypherSingle(ctx, statement)
-}
-
-func (e runsOnBoltExecutor) ExecuteCypher(
-	ctx context.Context,
-	query string,
-	parameters map[string]any,
-) error {
-	return e.Execute(ctx, sourcecypher.Statement{Cypher: query, Parameters: parameters})
-}
-
-func (e runsOnBoltExecutor) ExecuteCypherGroup(
-	ctx context.Context,
-	statements []contractwrite.Statement,
-) error {
-	group := make([]sourcecypher.Statement, 0, len(statements))
-	for index, statement := range statements {
-		query := statement.Cypher
-		if e.forceInvalidFinal && index == len(statements)-1 {
-			query = "THIS IS NOT VALID CYPHER"
-		}
-		group = append(group, sourcecypher.Statement{Cypher: query, Parameters: statement.Parameters})
-	}
-	return executeRunsOnGroup(ctx, e.runner, group, e.groupGate)
 }
 
 func (e runsOnBoltExecutor) ExecuteGroup(ctx context.Context, statements []sourcecypher.Statement) error {

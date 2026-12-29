@@ -31,6 +31,8 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
@@ -177,7 +179,7 @@ type liveSourceToolGraph struct {
 }
 
 var (
-	_ graph.CypherExecutor                   = (*liveSourceToolGraph)(nil)
+	_ sdkgraph.CypherExecutor                = (*liveSourceToolGraph)(nil)
 	_ sourcecypher.Executor                  = (*liveSourceToolGraph)(nil)
 	_ sourcecypher.GroupExecutor             = (*liveSourceToolGraph)(nil)
 	_ sourcecypher.CountedWriteExecutor      = (*liveSourceToolGraph)(nil)
@@ -216,8 +218,8 @@ func openLiveSourceToolGraph(ctx context.Context, t *testing.T) *liveSourceToolG
 	return live
 }
 
-// ExecuteCypher satisfies graph.CypherExecutor for schema bootstrap.
-func (g *liveSourceToolGraph) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+// ExecuteCypher satisfies sdkgraph.CypherExecutor for schema bootstrap.
+func (g *liveSourceToolGraph) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return g.withRetry(ctx, func() error { return g.runWrite(ctx, []string{stmt.Cypher}, []map[string]any{stmt.Parameters}) })
 }
 
