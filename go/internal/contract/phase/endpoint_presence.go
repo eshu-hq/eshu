@@ -5,6 +5,7 @@ package phase
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -90,5 +91,8 @@ func PublishEndpointPresence(
 	if len(rows) == 0 {
 		return nil
 	}
-	return writer.Upsert(ctx, rows)
+	if err := writer.Upsert(ctx, rows); err != nil {
+		return fmt.Errorf("upsert endpoint presence: %w", err)
+	}
+	return nil
 }
