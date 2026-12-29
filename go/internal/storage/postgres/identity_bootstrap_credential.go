@@ -45,7 +45,7 @@ func BootstrapCredentialAAD(tenantID, workspaceID string) []byte {
 // BootstrapCredentialSeal carries an already-sealed (secretcrypto.Keyring.Seal)
 // one-time admin credential envelope to persist for one (tenant, workspace).
 // The store never seals or opens envelopes itself; callers own the crypto
-// substrate (go/internal/secretcrypto) and pass already-sealed text here,
+// substrate (go/internal/security/cipher) and pass already-sealed text here,
 // the same "caller hashes/seals, store only persists" split
 // LocalIdentityBootstrapRecord.PasswordHash uses for the local user row.
 type BootstrapCredentialSeal struct {

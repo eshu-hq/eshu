@@ -12,7 +12,7 @@ planner retires it with an empty generation.
 ## Ownership boundary
 
 This package owns the candidate read only. The planner
-(`internal/derivedplanner/alertplanner`) decides what is planned and creates
+(`internal/workflow/planner/alert`) decides what is planned and creates
 the retirement work items; the extension host
 (`internal/collector/extensionhost`) fulfills `#retire` items host-side with an
 empty `TrustedDeletion` generation carrying `shard.RetirementFreshnessHint`

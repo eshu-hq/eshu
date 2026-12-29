@@ -94,9 +94,10 @@ func truthScopeDirectGoFiles(t *testing.T, root, relDir string) []string {
 }
 
 // TestClaimPathEmitsNoFacts guards the scoping verdict: the moving claim-path
-// leaf package (go/internal/workflow root; nested planner/webhook/component/cicd
-// subpackages are governed separately below) emits no facts. Any production
-// import of a fact-definition, decode, or fact-persistence package from the
+// leaf package (direct files of the go/internal/workflow root package; nested
+// workflow/{cicd,component,planner,webhook} subpackages are outside this root
+// claim-path leaf check) emits no facts. Any production import of a
+// fact-definition, decode, or fact-persistence package from the
 // go/internal/workflow root package fails this test.
 func TestClaimPathEmitsNoFacts(t *testing.T) {
 	t.Parallel()

@@ -123,7 +123,7 @@ flowchart TB
 | Diagnose a stuck queue | `contract/queue/`, `recovery/`, `status/` |
 | Add a new HTTP endpoint or query handler | `eshu-hq/eshu-api` satellite repository |
 | Add a new MCP tool | `eshu-hq/eshu-mcp` satellite repository (and `runtime/apicontract/toolcatalog/` metadata) |
-| Add or update user-facing CLI commands | `eshu-hq/eshu-cli` (core admin, repair, component host, and local supervisor commands live in `go/cmd/eshu/` and `cli/`) |
+| Add or update user-facing CLI commands | `eshu-hq/eshu-cli` (core admin, repair, component host, and local supervisor commands live in `go/cmd/eshu-admin/`, `go/cmd/eshu-local/`, and `cli/`) |
 | Work on external collector SDK contracts | `github.com/eshu-hq/eshu-sdk/*` |
 | Work on internal repo/CI developer tools | `go/tools/internal/devcmd/` and `go/tools/cmd/` (shipped binaries live in `go/cmd/`) |
 | Add a new IaC extractor | `relationships/`, then `correlation/rules/` |
