@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +18,7 @@ import (
 
 	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
+	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -251,5 +253,246 @@ func TestCommitListenerRoutesMuxEndToEnd(t *testing.T) {
 	}
 	if committer.calls != 1 || heartbeats.Load() != 1 {
 		t.Fatalf("after rogue: commits/probes = %d/%d, want still 1/1", committer.calls, heartbeats.Load())
+	}
+}
+
+// TestNewCommitListenerRoutesMuxRejectsDuplicateInstances proves the mux
+// builder refuses bundles whose instance ids collide after trimming, and
+// bundles with no usable id at all: two handlers must never silently
+// overwrite each other on the router table.
+func TestNewCommitListenerRoutesMuxRejectsDuplicateInstances(t *testing.T) {
+	t.Parallel()
+
+	var heartbeats atomic.Int64
+	plane := commitListenerStubPlane(t, &heartbeats)
+	planeClient := workflow.NewClaimPlaneClient(plane.URL, plane.Client())
+
+	t.Run("duplicate after trim", func(t *testing.T) {
+		t.Parallel()
+		mux, err := newCommitListenerRoutesMux(
+			planeClient,
+			&commitListenerStubCommitter{},
+			[]commitRouteBundle{
+				{instanceID: "dup-instance", manifest: commitListenerManifest(), sourceSystem: "git", scopeKind: scope.KindRepository},
+				{instanceID: " dup-instance ", manifest: commitListenerManifest(), sourceSystem: "git", scopeKind: scope.KindRepository},
+			},
+		)
+		if err == nil || mux != nil {
+			t.Fatalf("newCommitListenerRoutesMux(duplicate after trim) = (%v, %v), want fail-closed error", mux, err)
+		}
+		if !strings.Contains(err.Error(), "dup-instance") {
+			t.Fatalf("error = %q, want it to name the duplicate instance", err.Error())
+		}
+	})
+
+	t.Run("blank instance", func(t *testing.T) {
+		t.Parallel()
+		mux, err := newCommitListenerRoutesMux(
+			planeClient,
+			&commitListenerStubCommitter{},
+			[]commitRouteBundle{
+				{instanceID: "  ", manifest: commitListenerManifest(), sourceSystem: "git", scopeKind: scope.KindRepository},
+			},
+		)
+		if err == nil || mux != nil {
+			t.Fatalf("newCommitListenerRoutesMux(blank instance) = (%v, %v), want fail-closed error", mux, err)
+		}
+		if !strings.Contains(err.Error(), "blank") {
+			t.Fatalf("error = %q, want it to report the blank instance id", err.Error())
+		}
+	})
+}
+
+// writeCommitRoutesEntries stages one routes file from typed entries.
+func writeCommitRoutesEntries(t *testing.T, routes []commitRoute) string {
+	t.Helper()
+	raw, err := json.Marshal(routes)
+	if err != nil {
+		t.Fatalf("marshal routes: %v", err)
+	}
+	return writeCommitRoutesFile(t, string(raw))
+}
+
+// commitRoutesModeEnv is the whole multi-instance env contract around one
+// staged routes file: listen address, routes path, claim-plane URL.
+func commitRoutesModeEnv(routesPath, planeURL string) map[string]string {
+	return map[string]string{
+		"ESHU_COMMIT_LISTEN":          "127.0.0.1:8089",
+		"ESHU_COMMIT_ROUTES_PATH":     routesPath,
+		"ESHU_COMMIT_CLAIM_PLANE_URL": planeURL,
+	}
+}
+
+// postCommitRoutesProbe sends one commit naming instanceID whose fact kind
+// no manifest declares: admission refuses it (400) before any probe or
+// commit, while an unconfigured instance stops at the router (403), so the
+// status gap proves dispatch without the production committer's Postgres.
+func postCommitRoutesProbe(t *testing.T, listener *httptest.Server, instanceID, idempotencyKey string) int {
+	t.Helper()
+	now := commitListenerObservedAt()
+	result := commitListenerResult(now)
+	result.Claim.InstanceID = instanceID
+	result.Facts[0].Kind = "undeclared-kind"
+	rawResult, err := json.Marshal(result)
+	if err != nil {
+		t.Fatalf("marshal result: %v", err)
+	}
+	mutation := commitListenerClaim(now)
+	rawWire, err := json.Marshal(workflowv1.CommitClaimFactsRequest{
+		ClaimMutation: workflowv1.ClaimMutation{
+			WorkItemID: mutation.WorkItemID, ClaimID: mutation.ClaimID,
+			FencingToken: mutation.FencingToken, OwnerID: mutation.OwnerID,
+			ObservedAt: mutation.ObservedAt, LeaseDuration: mutation.LeaseDuration,
+		},
+		IdempotencyKey: idempotencyKey,
+		ResultJSON:     rawResult,
+		ScopeID:        mutation.ScopeID, SourceRunID: mutation.SourceRunID,
+		GenerationID: mutation.GenerationID,
+	})
+	if err != nil {
+		t.Fatalf("marshal wire: %v", err)
+	}
+	req, err := http.NewRequestWithContext(
+		context.Background(), http.MethodPost,
+		listener.URL+"/workflow.v1/CommitClaimFacts", bytes.NewReader(rawWire),
+	)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	req.Header.Set(workflowv1.VersionHeader, "1")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := listener.Client().Do(req)
+	if err != nil {
+		t.Fatalf("POST probe for %q: %v", instanceID, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	return resp.StatusCode
+}
+
+// TestBuildCommitListenerRoutesMuxViaEnv drives the production routes
+// builder through the env contract: a granted core-kind route beside a
+// namespaced route prepares one live listener, logs routes_configured
+// with both routes, and dispatches each configured instance to its own
+// handler over the shared fence wiring.
+func TestBuildCommitListenerRoutesMuxViaEnv(t *testing.T) {
+	t.Parallel()
+
+	var heartbeats atomic.Int64
+	plane := commitListenerStubPlane(t, &heartbeats)
+	routesPath := writeCommitRoutesEntries(t, []commitRoute{
+		{
+			InstanceID:   "core-instance",
+			ManifestPath: writeCommitGrantsManifest(t, commitGrantsTestManifest()),
+			GrantsPath:   writeCommitGrantsFile(t, []component.ProducerGrant{commitGrantsTestGrant()}),
+			SourceSystem: "git", ScopeKind: string(scope.KindRepository),
+		},
+		{
+			InstanceID:   "scorecard-instance",
+			ManifestPath: writeCommitGrantsManifest(t, commitListenerManifest()),
+			SourceSystem: "git", ScopeKind: string(scope.KindRepository),
+		},
+	})
+	var logs bytes.Buffer
+	env := commitRoutesModeEnv(routesPath, plane.URL)
+	prepared, err := prepareCommitListener(
+		func(k string) string { return env[k] }, nil, nil,
+		slog.New(slog.NewTextHandler(&logs, nil)),
+	)
+	if err != nil {
+		t.Fatalf("prepareCommitListener(two valid routes) error = %v, want nil", err)
+	}
+	if prepared == nil || prepared.mux == nil {
+		t.Fatalf("prepareCommitListener(two valid routes) = %+v, want live prepared listener", prepared)
+	}
+	if !strings.Contains(logs.String(), "runtime.commit_listener.routes_configured") ||
+		!strings.Contains(logs.String(), "routes=2") {
+		t.Fatalf("logs = %q, want routes_configured with routes=2", logs.String())
+	}
+
+	listener := httptest.NewServer(prepared.mux)
+	defer listener.Close()
+	for _, probe := range []struct {
+		instance string
+		want     int
+	}{
+		{"core-instance", http.StatusBadRequest},
+		{"scorecard-instance", http.StatusBadRequest},
+		{"rogue-instance", http.StatusForbidden},
+	} {
+		if status := postCommitRoutesProbe(t, listener, probe.instance, "probe-"+probe.instance); status != probe.want {
+			t.Fatalf("probe %q status = %d, want %d", probe.instance, status, probe.want)
+		}
+	}
+	if heartbeats.Load() != 0 {
+		t.Fatalf("fence probes = %d, want 0: admission and routing refuse before probing", heartbeats.Load())
+	}
+}
+
+// TestBuildCommitListenerRoutesMuxFailsClosed proves one broken route
+// sinks the whole listener even beside a valid granted route: grants
+// never leak across routes, and a missing manifest or grants file
+// refuses startup instead of half-serving the surviving route.
+func TestBuildCommitListenerRoutesMuxFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	coreManifest := writeCommitGrantsManifest(t, commitGrantsTestManifest())
+	granted := commitRoute{
+		InstanceID: "core-instance", ManifestPath: coreManifest,
+		GrantsPath:   writeCommitGrantsFile(t, []component.ProducerGrant{commitGrantsTestGrant()}),
+		SourceSystem: "git", ScopeKind: string(scope.KindRepository),
+	}
+	cases := map[string]struct {
+		broken       commitRoute
+		wantContains []string
+		wantAbsent   []string
+	}{
+		"grant does not leak to sibling route": {
+			broken: commitRoute{
+				InstanceID: "ungranted-instance", ManifestPath: coreManifest,
+				SourceSystem: "git", ScopeKind: string(scope.KindRepository),
+			},
+			wantContains: []string{`route "ungranted-instance"`},
+		},
+		"missing manifest file": {
+			broken: commitRoute{
+				InstanceID:   "broken-instance",
+				ManifestPath: filepath.Join(t.TempDir(), "absent-manifest.yaml"),
+				SourceSystem: "git", ScopeKind: string(scope.KindRepository),
+			},
+			wantContains: []string{`route "broken-instance"`},
+		},
+		"missing grants file": {
+			broken: commitRoute{
+				InstanceID:   "broken-instance",
+				ManifestPath: writeCommitGrantsManifest(t, commitListenerManifest()),
+				GrantsPath:   filepath.Join(t.TempDir(), "absent-grants.json"),
+				SourceSystem: "git", ScopeKind: string(scope.KindRepository),
+			},
+			wantContains: []string{`route "broken-instance"`, "grants_path"},
+			wantAbsent:   []string{commitEnvGrantsPath},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := commitRoutesModeEnv(
+				writeCommitRoutesEntries(t, []commitRoute{granted, tc.broken}),
+				"http://127.0.0.1:1",
+			)
+			prepared, err := prepareCommitListener(func(k string) string { return env[k] }, nil, nil, slog.Default())
+			if err == nil || prepared != nil {
+				t.Fatalf("prepareCommitListener(%s) = (%v, %v), want fail-closed error", name, prepared, err)
+			}
+			for _, want := range tc.wantContains {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("error = %q, want it to contain %q", err.Error(), want)
+				}
+			}
+			for _, absent := range tc.wantAbsent {
+				if strings.Contains(err.Error(), absent) {
+					t.Fatalf("error = %q, want it not to cite %q", err.Error(), absent)
+				}
+			}
+		})
 	}
 }

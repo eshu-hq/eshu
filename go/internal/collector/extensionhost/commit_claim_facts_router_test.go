@@ -126,12 +126,15 @@ func TestNewCommitRouterRejectsInvalidMaps(t *testing.T) {
 	t.Parallel()
 
 	inst := mustNewCommitRouterInstance(t, "scorecard-instance", "git")
+	dupA := mustNewCommitRouterInstance(t, "alpha-instance", "git")
+	dupB := mustNewCommitRouterInstance(t, "alpha-instance", "git")
 	cases := map[string]map[string]*CommitHandler{
-		"nil map":       nil,
-		"empty map":     {},
-		"blank key":     {"  ": inst.handler},
-		"nil handler":   {"scorecard-instance": nil},
-		"mismatched id": {"other-instance": inst.handler},
+		"nil map":              nil,
+		"empty map":            {},
+		"blank key":            {"  ": inst.handler},
+		"nil handler":          {"scorecard-instance": nil},
+		"mismatched id":        {"other-instance": inst.handler},
+		"duplicate after trim": {"alpha-instance": dupA.handler, " alpha-instance ": dupB.handler},
 	}
 	for name, handlers := range cases {
 		t.Run(name, func(t *testing.T) {

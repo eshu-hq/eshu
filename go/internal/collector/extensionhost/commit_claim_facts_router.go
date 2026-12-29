@@ -32,10 +32,11 @@ type CommitRouter struct {
 }
 
 // NewCommitRouter validates the instance table fail-closed: an empty
-// table, a blank instance key, a nil handler, or a handler whose bound
-// instance does not match its key would force the router to guess at
-// request time, so none of them ever build a router. Keys are trimmed
-// the same way NewCommitHandler trims the configured instance id.
+// table, a blank instance key, keys that collide after trimming, a nil
+// handler, or a handler whose bound instance does not match its key
+// would force the router to guess at request time, so none of them ever
+// build a router. Keys are trimmed the same way NewCommitHandler trims
+// the configured instance id.
 func NewCommitRouter(handlers map[string]*CommitHandler) (*CommitRouter, error) {
 	if len(handlers) == 0 {
 		return nil, errors.New("commit router: at least one instance handler is required")
@@ -54,6 +55,9 @@ func NewCommitRouter(handlers map[string]*CommitHandler) (*CommitRouter, error) 
 				"commit router: handler bound to instance %q cannot serve route %q",
 				handler.instanceID, instanceID,
 			)
+		}
+		if _, exists := table[instanceID]; exists {
+			return nil, fmt.Errorf("commit router: duplicate instance id %q", instanceID)
 		}
 		table[instanceID] = handler
 	}

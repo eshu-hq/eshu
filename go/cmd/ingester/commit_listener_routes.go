@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -157,7 +158,10 @@ func loadCommitRoutes(path string) ([]commitRoute, error) {
 // newCommitListenerRoutesMux builds the multi-instance serving mux:
 // one CommitHandler per bundle behind one CommitRouter, so each
 // instance's manifest, grants, and identity binding gate only its own
-// carriers while the claim-plane fence stays shared.
+// carriers while the claim-plane fence stays shared. Instance ids are
+// trimmed and checked for blanks and duplicates before any handler
+// exists, so two bundles can never silently overwrite each other on
+// the router table.
 func newCommitListenerRoutesMux(
 	store collector.ClaimControlStore,
 	committer collector.Committer,
@@ -165,19 +169,26 @@ func newCommitListenerRoutesMux(
 ) (*http.ServeMux, error) {
 	handlers := make(map[string]*extensionhost.CommitHandler, len(bundles))
 	for _, bundle := range bundles {
+		instanceID := strings.TrimSpace(bundle.instanceID)
+		if instanceID == "" {
+			return nil, errors.New("commit listener: route instance id must not be blank")
+		}
+		if _, exists := handlers[instanceID]; exists {
+			return nil, fmt.Errorf("commit listener: duplicate route instance id %q", instanceID)
+		}
 		handler, err := extensionhost.NewCommitHandler(extensionhost.CommitHandlerConfig{
 			Manifest:            bundle.manifest,
 			Grants:              bundle.grants,
 			SourceSystem:        bundle.sourceSystem,
 			ScopeKind:           bundle.scopeKind,
-			CollectorInstanceID: bundle.instanceID,
+			CollectorInstanceID: instanceID,
 			ControlStore:        store,
 			Committer:           committer,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("commit listener: route %q: %w", bundle.instanceID, err)
+			return nil, fmt.Errorf("commit listener: route %q: %w", instanceID, err)
 		}
-		handlers[bundle.instanceID] = handler
+		handlers[instanceID] = handler
 	}
 	router, err := extensionhost.NewCommitRouter(handlers)
 	if err != nil {
@@ -203,7 +214,7 @@ func buildCommitListenerRoutesMux(
 	}
 	bundles := make([]commitRouteBundle, 0, len(routes))
 	for _, route := range routes {
-		grants, err := loadCommitGrants(route.GrantsPath)
+		grants, err := loadCommitGrantsFromPath(route.GrantsPath, "grants_path")
 		if err != nil {
 			return nil, fmt.Errorf("commit listener %s: route %q: %w", commitEnvRoutesPath, route.InstanceID, err)
 		}
