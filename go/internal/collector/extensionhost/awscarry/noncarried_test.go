@@ -10,9 +10,14 @@ import (
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 
+	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
+
+func observeNonCarried(obs *NonCarriedFailureObserver, env facts.Envelope) {
+	obs.ObserveEnvelope(factenvelope.FactSchemaFromInternal(env))
+}
 
 // TestNonCarriedServicesAlignWithKindRules pins NonCarriedServices to kindRules:
 // every non-carried service kind must be excluded from carry-forward, and every
@@ -81,7 +86,7 @@ func TestNonCarriedFailureObserver(t *testing.T) {
 	t.Run("nil observer is safe", func(t *testing.T) {
 		t.Parallel()
 		var obs *NonCarriedFailureObserver
-		obs.Observe(ssmDiscoveryThrottledWarning(t, "us-east-1"))
+		observeNonCarried(obs, ssmDiscoveryThrottledWarning(t, "us-east-1"))
 		if obs.HasFailedSlices() || len(obs.FailedSlices()) != 0 || obs.WarningCount() != 0 {
 			t.Fatalf("nil observer reported non-zero state")
 		}
@@ -90,9 +95,9 @@ func TestNonCarriedFailureObserver(t *testing.T) {
 	t.Run("ssm throttled discovery records regional slice and ignores other regions own rows", func(t *testing.T) {
 		t.Parallel()
 		obs := NewNonCarriedFailureObserver()
-		obs.Observe(ssmDiscoveryThrottledWarning(t, "us-east-1"))
+		observeNonCarried(obs, ssmDiscoveryThrottledWarning(t, "us-east-1"))
 		for _, env := range ssmHostEnvelopes("us-west-2", "i-00000000000000002") {
-			obs.Observe(env)
+			observeNonCarried(obs, env)
 		}
 		if !obs.HasFailedSlices() {
 			t.Fatal("HasFailedSlices() = false, want true")
@@ -116,9 +121,9 @@ func TestNonCarriedFailureObserver(t *testing.T) {
 	t.Run("own ssm rows in the same region suppress that regions failed slice", func(t *testing.T) {
 		t.Parallel()
 		obs := NewNonCarriedFailureObserver()
-		obs.Observe(ssmDiscoveryThrottledWarning(t, "us-east-1"))
+		observeNonCarried(obs, ssmDiscoveryThrottledWarning(t, "us-east-1"))
 		for _, env := range ssmHostEnvelopes("us-east-1", "i-00000000000000003") {
-			obs.Observe(env)
+			observeNonCarried(obs, env)
 		}
 		if obs.HasFailedSlices() || len(obs.FailedSlices()) != 0 {
 			t.Fatalf("FailedSlices() = %+v, want empty when own SSM rows exist in us-east-1", obs.FailedSlices())
@@ -152,13 +157,13 @@ func TestNonCarriedFailureObserver(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				obs := NewNonCarriedFailureObserver()
-				obs.Observe(ssmDiscoveryThrottledWarning(t, "us-east-1"))
-				obs.Observe(ssmDiscoveryThrottledWarning(t, "us-west-2"))
-				obs.Observe(warningFact(t, ServiceTrustedAdvisor, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "loader-failed"))
+				observeNonCarried(obs, ssmDiscoveryThrottledWarning(t, "us-east-1"))
+				observeNonCarried(obs, ssmDiscoveryThrottledWarning(t, "us-west-2"))
+				observeNonCarried(obs, warningFact(t, ServiceTrustedAdvisor, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "loader-failed"))
 
 				env := ssmHostEnvelopes("us-east-1", "i-00000000000000004")[0]
 				tc.mutate(env.Payload)
-				obs.Observe(env)
+				observeNonCarried(obs, env)
 
 				got := obs.FailedSlices()
 				if len(got) != 1 || got[0].ServiceKind != ServiceTrustedAdvisor {
@@ -166,9 +171,9 @@ func TestNonCarriedFailureObserver(t *testing.T) {
 				}
 
 				ssmOnly := NewNonCarriedFailureObserver()
-				ssmOnly.Observe(ssmDiscoveryThrottledWarning(t, "us-east-1"))
-				ssmOnly.Observe(ssmDiscoveryThrottledWarning(t, "us-west-2"))
-				ssmOnly.Observe(env)
+				observeNonCarried(ssmOnly, ssmDiscoveryThrottledWarning(t, "us-east-1"))
+				observeNonCarried(ssmOnly, ssmDiscoveryThrottledWarning(t, "us-west-2"))
+				observeNonCarried(ssmOnly, env)
 				if ssmOnly.HasFailedSlices() || len(ssmOnly.FailedSlices()) != 0 {
 					t.Fatalf("ssmOnly HasFailedSlices=%v FailedSlices=%+v, want false/empty", ssmOnly.HasFailedSlices(), ssmOnly.FailedSlices())
 				}
@@ -179,14 +184,14 @@ func TestNonCarriedFailureObserver(t *testing.T) {
 	t.Run("tombstone ssm rows with missing or aws-global region never suppress failed slices", func(t *testing.T) {
 		t.Parallel()
 		obs := NewNonCarriedFailureObserver()
-		obs.Observe(ssmDiscoveryThrottledWarning(t, "us-east-1"))
+		observeNonCarried(obs, ssmDiscoveryThrottledWarning(t, "us-east-1"))
 		missing := ssmHostEnvelopes("us-east-1", "i-00000000000000005")[0]
 		delete(missing.Payload, regionField)
 		missing.IsTombstone = true
 		global := ssmHostEnvelopes(GlobalRegion, "i-00000000000000006")[0]
 		global.IsTombstone = true
-		obs.Observe(missing)
-		obs.Observe(global)
+		observeNonCarried(obs, missing)
+		observeNonCarried(obs, global)
 		if !obs.HasFailedSlices() || len(obs.FailedSlices()) != 1 {
 			t.Fatalf("FailedSlices() = %+v, want 1 slice when only tombstones observed", obs.FailedSlices())
 		}
@@ -195,8 +200,8 @@ func TestNonCarriedFailureObserver(t *testing.T) {
 	t.Run("network timeout and trustedadvisor alias both qualify", func(t *testing.T) {
 		t.Parallel()
 		obs := NewNonCarriedFailureObserver()
-		obs.Observe(warningFact(t, ServiceSSMHostInventory, "us-west-2", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassNetworkTimeout, "loader-failed"))
-		obs.Observe(warningFact(t, "trusted_advisor", "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "loader-failed"))
+		observeNonCarried(obs, warningFact(t, ServiceSSMHostInventory, "us-west-2", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassNetworkTimeout, "loader-failed"))
+		observeNonCarried(obs, warningFact(t, "trusted_advisor", "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "loader-failed"))
 		got := obs.FailedSlices()
 		if len(got) != 2 {
 			t.Fatalf("FailedSlices() = %+v, want 2 slices", got)
@@ -212,8 +217,8 @@ func TestNonCarriedFailureObserver(t *testing.T) {
 	t.Run("own trustedadvisor row in any region suppresses global failed slice", func(t *testing.T) {
 		t.Parallel()
 		obs := NewNonCarriedFailureObserver()
-		obs.Observe(warningFact(t, ServiceTrustedAdvisor, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "loader-failed"))
-		obs.Observe(taRow("eu-west-1"))
+		observeNonCarried(obs, warningFact(t, ServiceTrustedAdvisor, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "loader-failed"))
+		observeNonCarried(obs, taRow("eu-west-1"))
 		if obs.HasFailedSlices() {
 			t.Fatalf("FailedSlices() = %+v, want empty when own trustedadvisor row exists", obs.FailedSlices())
 		}
@@ -224,13 +229,13 @@ func TestNonCarriedFailureObserver(t *testing.T) {
 		obs := NewNonCarriedFailureObserver()
 		tombstoneWarn := ssmDiscoveryThrottledWarning(t, "us-east-1")
 		tombstoneWarn.IsTombstone = true
-		obs.Observe(tombstoneWarn)
-		obs.Observe(warningFact(t, ServiceSSMHostInventory, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassAccessDenied, "loader-failed"))
-		obs.Observe(warningFact(t, ServiceSSMHostInventory, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassPermissionDenied, "loader-failed"))
-		obs.Observe(warningFact(t, ServiceSSMHostInventory, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassLoaderError, "loader-failed"))
-		obs.Observe(warningFact(t, ServiceSSMHostInventory, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "posture-truncated"))
-		obs.Observe(warningFact(t, "guardduty", "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "loader-failed"))
-		obs.Observe(facts.Envelope{FactKind: cloud.AWSWarningFactKind, Payload: map[string]any{"broken": true}})
+		observeNonCarried(obs, tombstoneWarn)
+		observeNonCarried(obs, warningFact(t, ServiceSSMHostInventory, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassAccessDenied, "loader-failed"))
+		observeNonCarried(obs, warningFact(t, ServiceSSMHostInventory, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassPermissionDenied, "loader-failed"))
+		observeNonCarried(obs, warningFact(t, ServiceSSMHostInventory, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassLoaderError, "loader-failed"))
+		observeNonCarried(obs, warningFact(t, ServiceSSMHostInventory, "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "posture-truncated"))
+		observeNonCarried(obs, warningFact(t, "guardduty", "us-east-1", awsv1.WarningKindLoaderFailed, awsv1.ErrorClassThrottled, "loader-failed"))
+		observeNonCarried(obs, facts.Envelope{FactKind: cloud.AWSWarningFactKind, Payload: map[string]any{"broken": true}})
 		if obs.HasFailedSlices() || len(obs.FailedSlices()) != 0 {
 			t.Fatalf("FailedSlices() = %+v, want none", obs.FailedSlices())
 		}

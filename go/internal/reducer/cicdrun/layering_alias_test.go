@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	cicdcontract "github.com/eshu-hq/eshu/go/internal/contract/cicd"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 func TestCICDCompletionContractAliases(t *testing.T) {
@@ -18,7 +17,7 @@ func TestCICDCompletionContractAliases(t *testing.T) {
 		PayloadKeyCompletionOwedAttempt != cicdcontract.PayloadKeyCompletionOwedAttempt {
 		t.Fatal("cicd completion constants diverged from contract/cicd")
 	}
-	if ShouldEmitCompletion(reducercontract.Result{Status: reducercontract.ResultStatusSuperseded}) {
+	if cicdcontract.ShouldEmitCompletion(true, nil) {
 		t.Fatal("superseded result must not emit completion")
 	}
 }

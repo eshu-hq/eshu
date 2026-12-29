@@ -55,19 +55,6 @@ type CompletionOwedMarker interface {
 	Recorder(workItemID string, claimedAt time.Time) CompletionOwedRecorder
 }
 
-// ShouldEmitCompletion reports whether an acknowledged ci_cd result earns a
-// completion event. A superseded short-circuit wrote nothing and never emits
-// on its own (any prior crashed attempt's durable cicd_completion_owed marker
-// is still honored by the ACK SQL, #11987). A non-superseded result without
-// the verdict emits (fail open: a bounded spurious refresh beats a silent
-// missed one).
-func ShouldEmitCompletion(result reducercontract.Result) bool {
-	return cicdcontract.ShouldEmitCompletion(
-		result.Status == reducercontract.ResultStatusSuperseded,
-		result.SubSignals,
-	)
-}
-
 // completionDigestFields are the payload fields of a reducer_ci_cd_run_correlation
 // row that supply_chain_impact reads: the deployment context
 // (core/deployment_context.go supplyChainDeploymentContextFromEnvelope:

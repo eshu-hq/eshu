@@ -126,33 +126,9 @@ func securityAlertRepositoryNameFromID(repositoryID string) string {
 	return ""
 }
 
-// SecurityAlertSupportsKeyMatches reports whether a support payload carries
-// the reconciliation filter's keys: one of the filter's packages when the
-// filter names any (canonicalizing pkg: PURLs and canonical package URIs via
-// packageidentity), and one of its CVE or advisory identifiers (cross-checking
-// combined filter CVEIDs and GHSAIDs against cve_id, advisory_id, and
-// provenance.advisory_sources). The repository is not checked: the supports
-// drain reads only the filter's repositories, so the arm implies it. Every
-// impact the downstream admission predicate (via the consumption-resolved
-// repository id) can accept satisfies this predicate; the handler drops the
-// rest exactly. Filter-only reads: a missing key drops the row, and a blank
-// package id never equals a cleaned key.
-func SecurityAlertSupportsKeyMatches(
-	filter SecurityAlertReconciliationFactFilter,
-	payload map[string]any,
-) bool {
-	return alertmatch.SupportsKeyMatches(filter, payload)
-}
-
-func securityAlertAdvisoryIDsMatch(
-	cveIDs []string,
-	ghsaIDs []string,
-	impactCVEID string,
-	impactAdvisoryID string,
-	impactAdvisorySources []string,
-) bool {
-	return alertmatch.AdvisoryIDsMatch(cveIDs, ghsaIDs, impactCVEID, impactAdvisoryID, impactAdvisorySources)
-}
+// SecurityAlertSupportsKeyMatches aliases the Layer 0 support-key filter
+// predicate.
+var SecurityAlertSupportsKeyMatches = alertmatch.SupportsKeyMatches
 
 func extractSecurityAlertImpactAdvisorySources(payload map[string]any) []string {
 	return alertmatch.ExtractImpactAdvisorySources(payload)

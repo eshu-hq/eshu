@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	reducerrootcontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
@@ -72,20 +73,9 @@ const (
 	ecsBindingReasonTfstateApplied  = "tfstate_applied"
 )
 
-// ecsBindingCensusCap is the safety ceiling on one global declaration
-// census read. The census query is complete by construction (the filtered
-// closure holds every declaration the bounded resolver can consume), so
-// the ceiling is a backstop, never a prefix window: hitting it marks the
-// census incomplete, which blocks declaration binds for that extraction
-// instead of binding on a subset (#11084). Sized at 10x the retired
-// 5000-row prefix cap; the production replica re-check measured the
-// live closure at 13,983 rows (C1 = 178 ECS declarations), 28% of this
-// ceiling, so hitting it means an anomalous corpus, never steady state.
-const ecsBindingCensusCap = 50000
-
-// ECSBindingCensusCap returns the default global declaration census row
-// cap for store implementations outside this package.
-func ECSBindingCensusCap() int { return ecsBindingCensusCap }
+// ECSBindingCensusCap aliases the Layer 0 default global declaration census
+// row cap for store implementations outside this package.
+var ECSBindingCensusCap = reducerrootcontract.ECSBindingCensusCap
 
 // ecsBindingService is one in-scope ECS service fact read at payload level.
 // Payload-level (not factschema-decoded) keeps this extractor independent

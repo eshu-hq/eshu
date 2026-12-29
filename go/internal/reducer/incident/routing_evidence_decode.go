@@ -33,36 +33,9 @@ func BuildIncidentRoutingEvidenceInputs(
 	return buildIncidentRoutingEvidenceInputs(raw)
 }
 
-// DecodeIncidentRoutingDeclaredEvidence maps one content_entities
-// PagerDutyDeclaration row — its scanned columns plus its metadata map — into
-// the reducer declared-evidence model. It is the single copy of the
-// metadata-to-Declared field mapping: the Postgres storage loader calls it
-// per scanned row, and offline guards call it over production-parser-derived
-// metadata, so the two can never drift on which metadata key feeds which
-// field.
-//
-// The metadata half is outside the fact-payload contract boundary (Contract
-// System v1 §3.2): content-entity metadata, not a fact payload. A missing key
-// therefore reads as its empty value exactly as the pre-typing loader's raw
-// map reads did, never as an input_invalid quarantine — only the fact-payload
-// half of IncidentRoutingRawEvidence routes through the typed decode seam.
-func DecodeIncidentRoutingDeclaredEvidence(
-	entityID string,
-	repoID string,
-	relativePath string,
-	entityName string,
-	startLine int,
-	metadata map[string]any,
-) IncidentRoutingDeclaredEvidence {
-	return incidentcontract.DecodeIncidentRoutingDeclaredEvidence(
-		entityID,
-		repoID,
-		relativePath,
-		entityName,
-		startLine,
-		metadata,
-	)
-}
+// DecodeIncidentRoutingDeclaredEvidence aliases the Layer 0 metadata-to-
+// Declared field mapping for content_entities PagerDutyDeclaration rows.
+var DecodeIncidentRoutingDeclaredEvidence = incidentcontract.DecodeIncidentRoutingDeclaredEvidence
 
 // buildIncidentRoutingEvidenceInputs decodes the raw incident-routing fact
 // envelopes into the typed reducer evidence model, one IncidentRoutingEvidenceInput

@@ -148,7 +148,7 @@ internal/content/artifacts/statements.go:114:6: unreachable func: FileBodyScanTa
 internal/content/config_artifact_read_mode.go:43:6: unreachable func: ParseReadMode
 internal/content/config_artifact_read_mode.go:68:6: unreachable func: LoadConfigArtifactReadMode
 internal/content/dockerfile_install.go:11:6: unreachable func: DockerfileInstallNamesFromParsed
-internal/content/writer.go:185:24: unreachable func: MemoryWriter.Write
+internal/content/writer.go:172:24: unreachable func: MemoryWriter.Write
 internal/contract/actions/ref/parse.go:191:6: unreachable func: IsArtifactPath
 internal/contract/actions/ref/parse.go:224:6: unreachable func: IsWorkflowPath
 internal/contract/clock/clock.go:35:18: unreachable func: NowFunc.Now
@@ -170,10 +170,6 @@ internal/contract/truth/deployment_tiers.go:29:6: unreachable func: ClassifyDepl
 internal/contract/workload/id/selector.go:69:6: unreachable func: FormatWorkloadHandle
 internal/contract/workload/id/workload.go:144:25: unreachable func: RejectionTally.Empty
 internal/core/bootstrapauth/refresher.go:130:6: unreachable func: WithRefreshNow
-internal/correlation/cloudinventory/attributes.go:70:6: unreachable func: IsAllowlistedCloudResourceAttributeKey
-internal/correlation/cloudinventory/attributes.go:77:6: unreachable func: IsAllowlistedCloudResourceBoolAttributeKey
-internal/correlation/drift/cloudruntime/classify.go:425:6: unreachable func: ClassifyValueDrift
-internal/correlation/drift/cloudruntime/value_attribute_allowlist.go:69:6: unreachable func: ValueAttributeAllowlistResourceTypes
 internal/correlation/drift/tfconfigstate/attribute_allowlist.go:29:6: unreachable func: AllowlistResourceTypes
 internal/correlation/drift/tfconfigstate/drift_kind.go:38:6: unreachable func: AllDriftKinds
 internal/correlation/rules/ansible.go:8:6: unreachable func: AnsibleRulePack
@@ -824,14 +820,14 @@ internal/reducer/advisory/group/first_underlying_data.go:48:6: unreachable func:
 internal/reducer/aws_relationship_join.go:127:6: unreachable func: ExtractAWSRelationshipEdgeRows
 internal/reducer/awscloud/aws_evidence_cache.go:69:6: unreachable func: WithAWSDriftEvidenceCacheTTL
 internal/reducer/cicdrun/ci_cd_run_correlation.go:318:6: unreachable func: BuildCICDRunCorrelationDecisions
-internal/reducer/cicdrun/completion_change.go:137:6: unreachable func: completionChanged
+internal/reducer/cicdrun/completion_change.go:117:6: unreachable func: completionChanged
 internal/reducer/cloud_resource_retract.go:54:6: unreachable func: ClassifyCloudRetractError
 internal/reducer/code/call/delta_scope.go:69:6: unreachable func: buildCodeCallDeltaFilePathsByRepoID
 internal/reducer/code/call/delta_scope.go:84:6: unreachable func: buildCodeCallDeltaFileScopesByRepoID
 internal/reducer/code/call/extract.go:127:6: unreachable func: ExtractRows
 internal/reducer/code/call/extract.go:24:6: unreachable func: ExtractAllRelationshipRows
 internal/reducer/code/call/extract.go:75:6: unreachable func: ExtractAllRelationshipRowsWithIndex
-internal/reducer/code/call/intents.go:286:6: unreachable func: RefreshPartitionKeyForDelta
+internal/reducer/code/call/intents.go:287:6: unreachable func: RefreshPartitionKeyForDelta
 internal/reducer/code/call/materialization/refresh.go:46:6: unreachable func: ExtractIntentRows
 internal/reducer/code/call/materialization/refresh.go:98:6: unreachable func: BuildIntentRows
 internal/reducer/code/call/materialization/routes.go:141:6: unreachable func: BuildRouteIntentRowsForQueryProof
@@ -858,7 +854,6 @@ internal/contract/code/value/assembly.go:59:6: unreachable func: BuildProgram
 internal/reducer/code/value/program_assembly_runner.go:48:32: unreachable func: ProgramAssemblyRunner.ProcessOnce
 internal/reducer/code/value/program_assembly_runner.go:91:32: unreachable func: ProgramAssemblyRunner.batchLimit
 internal/reducer/codedivergence/verify.go:62:6: unreachable func: Admitted
-internal/contract/code/intel/reachability.go:155:6: unreachable func: BuildCodeReachabilityRows
 internal/reducer/codeintel/ruby/controller.go:158:6: unreachable func: IsRailsController
 internal/reducer/containerimage/container_image_identity_decisions.go:33:6: unreachable func: BuildContainerImageIdentityDecisions
 internal/reducer/containerimage/container_image_identity_replay_export.go:31:6: unreachable func: ContainerImageBuiltFromRowsForReplayTest
@@ -868,7 +863,7 @@ internal/reducer/containerimage/container_image_identity_replay_export.go:83:6: 
 internal/reducer/containerimage/container_image_identity_root_compat_exports.go:25:6: unreachable func: ContainerImageBuiltFromRows
 internal/reducer/containerimage/container_image_identity_root_compat_exports.go:31:6: unreachable func: ContainerImageDerivedFromRows
 internal/reducer/containerimage/container_image_identity_root_compat_exports.go:45:6: unreachable func: ContainerImageIdentityPayload
-internal/reducer/containerimage/container_image_identity_support_set.go:375:6: unreachable func: containerImageIdentitySemanticChangedKeys
+internal/reducer/containerimage/container_image_identity_support_set.go:358:6: unreachable func: containerImageIdentitySemanticChangedKeys
 internal/reducer/contract/change_signal.go:130:40: unreachable func: SupplyChainImpactChangeSignal.NeedsRederivation
 internal/reducer/contract/change_signal.go:136:40: unreachable func: SupplyChainImpactChangeSignal.DirtyKeys
 internal/reducer/contract/change_signal.go:156:46: unreachable func: WorkloadMaterializationChangeSignal.InputChanged
@@ -880,8 +875,8 @@ internal/reducer/contract/registry.go:113:22: unreachable func: HandlerFunc.Hand
 internal/reducer/contract/retract_decision.go:42:6: unreachable func: RetractReasons
 internal/reducer/crossplane/satisfied_by_edge_rows.go:65:41: unreachable func: crossplaneSatisfiedByEdgeTally.totalMaterialized
 internal/reducer/crossrepo/cross_repo_intent_row.go:161:6: unreachable func: ExtractRepoDependencyIntentRows
-internal/reducer/crossscope/dependencies.go:113:6: unreachable func: ConsumerDomains
-internal/reducer/crossscope/readiness_floor.go:348:6: unreachable func: LogProducerNotReadyDefer
+internal/reducer/crossscope/dependencies.go:114:6: unreachable func: ConsumerDomains
+internal/reducer/crossscope/readiness_floor.go:321:6: unreachable func: LogProducerNotReadyDefer
 internal/reducer/dependency.go:27:6: unreachable func: BuildRepoDependencyRows
 internal/reducer/dependency.go:61:6: unreachable func: BuildWorkloadDependencyRows
 internal/reducer/dependency_domain.go:138:6: unreachable func: SharedDependencyProjectionMetrics
@@ -891,7 +886,7 @@ internal/reducer/dependency_domain.go:92:6: unreachable func: BuildWorkloadDepen
 internal/reducer/documentation_edge_delta_scope.go:69:6: unreachable func: buildDocumentationDeltaScope
 internal/reducer/documentation_edge_materialization.go:194:6: unreachable func: ExtractDocumentationEdgeRows
 internal/reducer/ec2instance/ec2_instance_node_rows.go:39:6: unreachable func: ExtractEC2InstanceNodeRows
-internal/reducer/ecs_binding.go:145:6: unreachable func: ExtractWorkloadECSBindingRows
+internal/reducer/ecs_binding.go:135:6: unreachable func: ExtractWorkloadECSBindingRows
 internal/reducer/eshusearch/eshu_search_document_index_writer.go:304:6: unreachable func: sortedSearchIndexTerms
 internal/reducer/factwrite/owner_guard.go:175:6: unreachable func: CanProbeOwners
 internal/contract/phase/phasestate.go:43:23: unreachable func: IntentAnchor.AcceptanceUnitID
@@ -899,7 +894,7 @@ internal/reducer/iamcan/iam_can_perform.go:117:6: unreachable func: ExtractIAMCa
 internal/reducer/iamcan/iam_can_perform.go:146:6: unreachable func: extractIAMCanPerformEdges
 internal/reducer/iamcan/iam_can_perform_materialization.go:437:6: unreachable func: SplitIAMCanPerformEnvelopes
 internal/reducer/iamcan/iam_can_perform_resource_policy.go:33:6: unreachable func: flattenResourcePolicyEnvelopeSets
-internal/reducer/incident/routing_evidence_decode.go:50:6: unreachable func: BuildIncidentRoutingEvidenceInputs
+internal/reducer/incident/routing_evidence_decode.go:30:6: unreachable func: BuildIncidentRoutingEvidenceInputs
 internal/reducer/inheritance/delta_scope.go:211:6: unreachable func: BuildRetractRows
 internal/reducer/inheritance/delta_scope.go:224:6: unreachable func: buildRepoRetractRows
 internal/reducer/inheritance/delta_scope.go:236:6: unreachable func: buildDeltaRetractRows
@@ -929,7 +924,6 @@ internal/reducer/rationale_delta_scope.go:146:6: unreachable func: buildRational
 internal/reducer/rationale_delta_scope.go:161:6: unreachable func: buildRationaleDeltaRetractRows
 internal/reducer/repo_dependency_projection_acceptance_cycle.go:20:42: unreachable func: RepoDependencyProjectionRunner.processAcceptanceUnit
 internal/reducer/repo_dependency_projection_quarantine.go:359:42: unreachable func: RepoDependencyProjectionRunner.selectAcceptanceUnitWork
-internal/contract/retirement/census.go:281:6: unreachable func: RetireTableDispositionFor
 internal/reducer/retirement/plan.go:175:6: unreachable func: RetirementDomainPlanFor
 internal/reducer/retirement/plan.go:231:6: unreachable func: RetirementLeaseDomainFor
 internal/reducer/sbomattest/sbom_attestation_attachment.go:347:6: unreachable func: BuildSBOMAttestationAttachmentDecisions
@@ -953,11 +947,11 @@ internal/reducer/securityalert/reconciliation.go:87:6: unreachable func: BuildSe
 internal/reducer/servicecatalog/service_catalog_correlation.go:421:6: unreachable func: BuildServiceCatalogCorrelationDecisions
 internal/reducer/servicecatalog/service_catalog_correlation_index.go:72:6: unreachable func: buildServiceCatalogCorrelationIndex
 internal/reducer/servicecatalog/service_materialization_runtime.go:102:6: unreachable func: ServiceRuntimeEvidenceKey
-internal/reducer/servicecatalog/service_materialization_writer.go:50:44: unreachable func: ServiceMaterializationSQLBeginner.BeginServiceMaterializationTx
-internal/reducer/servicecatalog/service_materialization_writer.go:67:38: unreachable func: ServiceMaterializationSQLTx.ExecContext
-internal/reducer/servicecatalog/service_materialization_writer.go:76:38: unreachable func: ServiceMaterializationSQLTx.QueryRowContext
-internal/reducer/servicecatalog/service_materialization_writer.go:85:38: unreachable func: ServiceMaterializationSQLTx.Commit
-internal/reducer/servicecatalog/service_materialization_writer.go:88:38: unreachable func: ServiceMaterializationSQLTx.Rollback
+internal/reducer/servicecatalog/service_materialization_writer.go:42:44: unreachable func: ServiceMaterializationSQLBeginner.BeginServiceMaterializationTx
+internal/reducer/servicecatalog/service_materialization_writer.go:59:38: unreachable func: ServiceMaterializationSQLTx.ExecContext
+internal/reducer/servicecatalog/service_materialization_writer.go:68:38: unreachable func: ServiceMaterializationSQLTx.QueryRowContext
+internal/reducer/servicecatalog/service_materialization_writer.go:77:38: unreachable func: ServiceMaterializationSQLTx.Commit
+internal/reducer/servicecatalog/service_materialization_writer.go:80:38: unreachable func: ServiceMaterializationSQLTx.Rollback
 internal/reducer/sqlrelationship/sql_relationship_aliases.go:127:6: unreachable func: semanticPayloadStringSlice
 internal/reducer/sqlrelationship/sql_relationship_aliases.go:81:6: unreachable func: isRepoRefreshRow
 internal/reducer/sqlrelationship/sql_relationship_delta_scope.go:270:6: unreachable func: BuildRetractRows
@@ -1456,8 +1450,8 @@ internal/storage/postgres/ingestion_advisory_authority.go:47:6: unreachable func
 internal/storage/postgres/ingestion_advisory_authority.go:63:43: unreachable func: ProtectedPublicAdvisoryAuthority.StagePublicAdvisoryGeneration
 internal/storage/postgres/ingestion_advisory_authority.go:85:43: unreachable func: ProtectedPublicAdvisoryAuthority.RecordAcceptedPublicAdvisoryFacts
 internal/storage/postgres/ingestion_backfill_seam_targeted.go:166:6: unreachable func: TargetedMaintenanceReasons
-internal/storage/postgres/ingestion_producer_activation.go:184:6: unreachable func: SettleProducerActivations
-internal/storage/postgres/ingestion_reopen_correlation.go:282:6: unreachable func: listDeployableUnitReopenCandidates
+internal/storage/postgres/ingestion_producer_activation.go:183:6: unreachable func: SettleProducerActivations
+internal/storage/postgres/ingestion_reopen_correlation.go:281:6: unreachable func: listDeployableUnitReopenCandidates
 internal/storage/postgres/ingestion_reopen_owed_sql.go:26:6: unreachable func: DeferredMaintenanceReopenOwedSchemaSQL
 internal/storage/postgres/membership/batch_read.go:41:6: unreachable func: ReadLiveScopeObservationsBatch
 internal/storage/postgres/membership/live_read.go:38:6: unreachable func: ReadLiveScopeObservations
@@ -1490,7 +1484,7 @@ internal/storage/postgres/recovery.go:76:6: unreachable func: WithRefinalizeDrai
 internal/storage/postgres/recovery.go:84:6: unreachable func: WithRefinalizeDrainPollInterval
 internal/storage/postgres/reducer_input_invalid_facts.go:85:6: unreachable func: ReducerInputInvalidFactSchemaSQL
 internal/storage/postgres/reducer_queue_ack.go:103:6: unreachable func: ackContainerImageIdentityReducerWorkBatchQuery
-internal/storage/postgres/reducer_queue_batch.go:283:6: unreachable func: ackCICDRunCorrelationReducerWorkBatchQuery
+internal/storage/postgres/reducer_queue_batch.go:292:6: unreachable func: ackCICDRunCorrelationReducerWorkBatchQuery
 internal/storage/postgres/relationship_reference_keys.go:55:6: unreachable func: relationshipReferenceCandidateKeyRows
 internal/storage/postgres/relationship_schema.go:114:6: unreachable func: RelationshipSchemaSQL
 internal/storage/postgres/repository_freshness.go:108:35: unreachable func: RepositoryFreshnessStore.readRepositoryFreshness
@@ -1632,7 +1626,7 @@ internal/storage/postgres/status_operations.go:369:28: unreachable func: LiveAct
 internal/storage/postgres/summary_store.go:81:6: unreachable func: FunctionSummarySchemaSQL
 internal/storage/postgres/supply/chain/index/backfill.go:155:25: unreachable func: BackfillRunner.WithAssetOwnedEvaluationEnabled
 internal/storage/postgres/supply/chain/index/backfill.go:161:25: unreachable func: BackfillRunner.WithLogger
-internal/storage/postgres/supply_chain_impact_authorized_loader.go:107:6: unreachable func: NewAuthorizedSupplyChainImpactEvidenceLoader
+internal/storage/postgres/supply_chain_impact_authorized_loader.go:108:6: unreachable func: NewAuthorizedSupplyChainImpactEvidenceLoader
 internal/storage/postgres/supply_chain_impact_owner_scope_fill.go:20:6: unreachable func: SupplyChainImpactOwnerScopeReady
 internal/storage/postgres/supply_chain_impact_owner_scope_fill.go:27:6: unreachable func: SupplyChainImpactOwnerScopeV2Ready
 internal/storage/postgres/supply_chain_impact_owner_scope_fill.go:31:6: unreachable func: supplyChainImpactOwnerScopeMarkerReady

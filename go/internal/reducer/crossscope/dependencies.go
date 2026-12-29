@@ -125,11 +125,8 @@ func ConsumerDomains() []reducercontract.Domain {
 // CompletionEdge aliases the Layer 0 producer-to-consumer completion edge.
 type CompletionEdge = crossscopecontract.CompletionEdge[reducercontract.Domain]
 
-// CompletionEdges returns every producer-to-consumer completion edge in
-// deterministic producer, then consumer, order.
-func CompletionEdges() []CompletionEdge {
-	return crossscopecontract.CompletionEdges[reducercontract.Domain]()
-}
+// CompletionEdges aliases the Layer 0 producer-to-consumer completion edge list.
+var CompletionEdges = crossscopecontract.CompletionEdges[reducercontract.Domain]
 
 // DependenciesForRegistration returns the DomainDefinition
 // CrossScopeDependencies a consumer domain should register, populated from the

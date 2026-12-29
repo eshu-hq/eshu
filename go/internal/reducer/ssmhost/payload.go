@@ -32,11 +32,8 @@ func DecodeApplication(env facts.Envelope) (Application, error) {
 	return factsssm.DecodeApplication(env)
 }
 
-// DecodePlatform decodes one aws_ssm_host_platform envelope through strict
-// field reads with the same quarantine contract as DecodeApplication.
-func DecodePlatform(env facts.Envelope) (Platform, error) {
-	return factsssm.DecodePlatform(env)
-}
+// DecodePlatform aliases the Layer 0 aws_ssm_host_platform strict decoder.
+var DecodePlatform = factsssm.DecodePlatform
 
 // ApplicationStableKey returns the stable key for one application observation.
 func ApplicationStableKey(app Application) string {

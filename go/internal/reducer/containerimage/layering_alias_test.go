@@ -8,7 +8,17 @@ import (
 	"testing"
 
 	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
+
+// ShouldEmitIdentityCompletion adapts reducercontract.Result to the Layer 0
+// identity completion gate for package tests.
+func ShouldEmitIdentityCompletion(result reducercontract.Result) bool {
+	return ociidentity.ShouldEmitIdentityCompletion(
+		result.Status == reducercontract.ResultStatusSuperseded,
+		result.SubSignals,
+	)
+}
 
 func TestContainerImageContractAliases(t *testing.T) {
 	t.Parallel()

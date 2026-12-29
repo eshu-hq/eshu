@@ -65,16 +65,6 @@ func AllowlistedCloudResourceResourceTypes() []string {
 	return slices.Clone(allowlistedCloudResourceTypes)
 }
 
-// AllowlistedCloudResourceAttributeKeys returns a copy of the closed non-secret
-// attribute key map (key -> isBool).
-func AllowlistedCloudResourceAttributeKeys() map[string]bool {
-	out := make(map[string]bool, len(allowlistedCloudResourceAttributeKeys))
-	for k, v := range allowlistedCloudResourceAttributeKeys {
-		out[k] = v
-	}
-	return out
-}
-
 // IsAllowlistedCloudResourceAttributeKey reports whether key belongs to the
 // closed non-secret cloud resource attribute allowlist.
 func IsAllowlistedCloudResourceAttributeKey(key string) bool {

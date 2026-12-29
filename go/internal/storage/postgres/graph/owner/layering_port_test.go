@@ -12,7 +12,7 @@ import (
 func TestGraphOwnerUsesLayer0CloudInventoryContract(t *testing.T) {
 	t.Parallel()
 
-	if len(cloudinventory.AllowlistedCloudResourceAttributeKeys()) == 0 {
-		t.Fatal("expected non-empty allowlisted cloud resource attribute keys")
+	if len(cloudinventory.AllowlistedCloudResourceResourceTypes()) == 0 {
+		t.Fatal("expected non-empty allowlisted cloud resource types")
 	}
 }

@@ -50,10 +50,8 @@ var ProducerDeadLetteredFailureClasses = crossrepocontract.ProducerDeadLetteredF
 // ProducerMissingFailureClasses aliases the Layer 0 class list.
 var ProducerMissingFailureClasses = crossrepocontract.ProducerMissingFailureClasses
 
-// OwnGateConsumerDomains returns the own-gate consumer domains, sorted.
-func OwnGateConsumerDomains() []reducercontract.Domain {
-	return crossrepocontract.OwnGateConsumerDomains[reducercontract.Domain]()
-}
+// OwnGateConsumerDomains aliases the Layer 0 sorted own-gate consumer domain list.
+var OwnGateConsumerDomains = crossrepocontract.OwnGateConsumerDomains[reducercontract.Domain]
 
 // ProducerState aliases the Layer 0 producer state DTO.
 type ProducerState = crossrepocontract.ProducerState

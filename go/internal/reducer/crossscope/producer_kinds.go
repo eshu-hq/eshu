@@ -8,8 +8,5 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
-// CollectorKindForProducerDomain maps a producer reducer domain to the
-// collector kind whose ingestion scopes publish that domain's output.
-func CollectorKindForProducerDomain(producer reducercontract.Domain) (string, bool) {
-	return crossscopecontract.CollectorKindForProducerDomain(producer)
-}
+// CollectorKindForProducerDomain aliases the Layer 0 producer collector-kind lookup.
+var CollectorKindForProducerDomain = crossscopecontract.CollectorKindForProducerDomain[reducercontract.Domain]

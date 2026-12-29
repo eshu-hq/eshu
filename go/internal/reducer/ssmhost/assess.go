@@ -17,17 +17,8 @@ import (
 // consumers share this assessment.
 type HostStreamAssessment = factsssm.HostStreamAssessment
 
-// AssessHosts validates bounds, groups decoded observations by HostKey
-// (skipping tombstones), and evaluates application/platform stream coherence,
-// freshness, and cross-type skew deterministically in HostKey order.
-func AssessHosts(
-	apps []ApplicationObservation,
-	platforms []PlatformObservation,
-	bounds Bounds,
-	now time.Time,
-) ([]HostStreamAssessment, error) {
-	return factsssm.AssessHosts(apps, platforms, bounds, now)
-}
+// AssessHosts aliases the Layer 0 per-host SSM stream assessment helper.
+var AssessHosts = factsssm.AssessHosts
 
 func groupHostWork(
 	apps []ApplicationObservation,
