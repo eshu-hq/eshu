@@ -7,9 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 // ifaFamilyRegistryBlockerKindRE and ifaFamilyRegistryWaitKeyRE each pull
@@ -40,18 +41,10 @@ var (
 // scripts/lib/ifa_family_registry/rows/, the directory
 // scripts/lib/ifa_family_registry.sh sources every family's row file from (in
 // LC_ALL=C order, by ordinal-prefixed filename -- 01_sql_relationships.sh,
-// 02_code_calls.sh, and so on). Resolved via runtime.Caller so it works
-// regardless of the directory `go test` is invoked from -- this package's
-// existing convention for repo-root-relative test fixtures (see e.g.
-// cross_repo_source_tool_snapshot_test.go, handles_route_java_test.go).
+// 02_code_calls.sh, and so on).
 func ifaFamilyRegistryRowsDir(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	repoRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..")
-	return filepath.Join(repoRoot, "scripts", "lib", "ifa_family_registry", "rows")
+	return reporoot.Join(t, "scripts", "lib", "ifa_family_registry", "rows")
 }
 
 // parseIfaFamilyRegistryBlockerKinds reads every family's declared

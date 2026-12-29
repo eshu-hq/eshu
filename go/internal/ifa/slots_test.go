@@ -5,27 +5,19 @@ package ifa_test
 
 import (
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/ifa"
 	"github.com/eshu-hq/eshu/go/internal/perfcontract"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
-// scaleLabSpecPath resolves specs/scale-lab-corpus.v1.yaml from this test file's
-// own location so the lockstep check does not depend on the test working
-// directory.
+// scaleLabSpecPath resolves specs/scale-lab-corpus.v1.yaml from the repository
+// root so the lockstep check does not depend on the test working directory.
 func scaleLabSpecPath(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed; cannot locate scale-lab spec")
-	}
-	// go/internal/ifa/slots_test.go -> repo root is three parents up from go/.
-	repoRoot := filepath.Clean(filepath.Join(filepath.Dir(thisFile), "..", "..", ".."))
-	return filepath.Join(repoRoot, "specs", "scale-lab-corpus.v1.yaml")
+	return reporoot.Join(t, "specs", "scale-lab-corpus.v1.yaml")
 }
 
 // TestScaleSlotsAdoptSpecIDs is the anti-rewrite-rule-9 lockstep: every bound

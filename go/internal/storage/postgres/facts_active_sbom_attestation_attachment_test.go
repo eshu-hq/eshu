@@ -6,11 +6,11 @@ package postgres
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 	"gopkg.in/yaml.v3"
 )
 
@@ -98,12 +98,7 @@ func TestListActiveSBOMAttestationAttachmentFactsQueryIsDigestBoundedAndPaged(t 
 func TestListActiveSBOMAttestationAttachmentFactsCollectorKindsMatchRegistry(t *testing.T) {
 	t.Parallel()
 
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("resolve test file path")
-	}
-	repoRoot := filepath.Join(filepath.Dir(file), "..", "..", "..", "..")
-	shardRoot := filepath.Join(repoRoot, "specs", "fact-kind-registry-contracts.d", "kinds")
+	shardRoot := reporoot.Join(t, "specs", "fact-kind-registry-contracts.d", "kinds")
 
 	type registryKindShard struct {
 		Kind      string   `yaml:"kind"`

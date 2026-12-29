@@ -12,7 +12,8 @@ Resolution order:
 
 1. `ESHU_REPO_ROOT` environment variable (validated as a checkout root).
 2. Walk up from the current working directory.
-3. Walk up from this package's source directory.
 
-A checkout root is a directory containing `go/go.mod` and `specs/`, or a
-`.git` entry with `go/tools/go.mod` present.
+A checkout root is a directory containing `go/go.mod` and `go/tools/go.mod`
+next to a `specs/` directory or a `.git` entry. The parent module counterpart
+lives at `go/internal/testutil/reporoot`, and `parity_test.go` verifies both
+implementations agree across positive and negative fixture layouts.

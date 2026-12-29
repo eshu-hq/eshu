@@ -4,22 +4,14 @@
 package materializededges
 
 import (
-	"path/filepath"
-	"runtime"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
-// repoRootDir resolves the repository root relative to this test file, so
-// repoRoot-anchored fixtures (go/internal/ifa/testdata/...) load regardless of
-// the working directory `go test` runs with. Duplicated from ifa's
-// coverage_falsegreen_test.go (repoRootDir): this package is one directory
-// deeper than go/internal/ifa, so it walks up four levels instead of three,
-// and an unexported test helper cannot cross the package boundary anyway.
+// repoRootDir resolves the repository root so repo-anchored fixtures load
+// regardless of the working directory `go test` runs with.
 func repoRootDir(t *testing.T) string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller(0) failed")
-	}
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", "..", ".."))
+	return reporoot.MustRoot(t)
 }

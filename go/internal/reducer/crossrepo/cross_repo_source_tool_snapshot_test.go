@@ -5,12 +5,11 @@ package crossrepo
 
 import (
 	"fmt"
-	"path/filepath"
-	"runtime"
 	"testing"
 
 	sourcetool "github.com/eshu-hq/eshu/go/internal/contract/source/tool"
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 const sourceToolEdgeProperty = "source_tool"
@@ -111,13 +110,7 @@ func TestSnapshotNarrowedCorrelationSourceToolConsistency(t *testing.T) {
 
 func snapshotPath(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	// This file lives at <repoRoot>/go/internal/reducer/crossrepo/.
-	repoRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "..")
-	return filepath.Join(repoRoot, "testdata", "golden", "e2e-20repo-snapshot.json")
+	return reporoot.Join(t, "testdata", "golden", "e2e-20repo-snapshot.json")
 }
 
 func containsAll(s string, subs ...string) bool {

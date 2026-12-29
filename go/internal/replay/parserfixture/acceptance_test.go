@@ -7,25 +7,20 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/replay/parserfixture"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
-// repoFixturePath resolves a path under the repository's tests/fixtures tree from
-// this test file's location, mirroring the parser package's helper.
-func repoFixturePath(parts ...string) string {
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		panic("runtime.Caller(0) failed")
-	}
-	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", "..", ".."))
-	elements := append([]string{root, "tests", "fixtures"}, parts...)
-	return filepath.Join(elements...)
+// repoFixturePath resolves a path under the repository's tests/fixtures tree.
+func repoFixturePath(t *testing.T, parts ...string) string {
+	t.Helper()
+	elements := append([]string{"tests", "fixtures"}, parts...)
+	return reporoot.Join(t, elements...)
 }
 
 // emitterCase pairs a demo language with its fixture tree.
@@ -36,19 +31,20 @@ type emitterCase struct {
 	treePath string
 }
 
-func demoCases() []emitterCase {
+func demoCases(t *testing.T) []emitterCase {
+	t.Helper()
 	return []emitterCase{
 		{
 			name:     "go",
 			scopeID:  "parser_fixture:go_comprehensive",
 			repoID:   "go_comprehensive",
-			treePath: repoFixturePath("ecosystems", "go_comprehensive"),
+			treePath: repoFixturePath(t, "ecosystems", "go_comprehensive"),
 		},
 		{
 			name:     "hcl",
 			scopeID:  "parser_fixture:terraform_comprehensive",
 			repoID:   "terraform_comprehensive",
-			treePath: repoFixturePath("ecosystems", "terraform_comprehensive"),
+			treePath: repoFixturePath(t, "ecosystems", "terraform_comprehensive"),
 		},
 	}
 }
@@ -84,7 +80,7 @@ func drainEnvelopes(t *testing.T, src collector.Source) []facts.Envelope {
 // for two real language parsers, recording from the live parser then replaying
 // the fixture reproduces identical envelopes including SourceRef provenance.
 func TestRecordReplayRoundTripPreservesEnvelopesAndProvenance(t *testing.T) {
-	for _, tc := range demoCases() {
+	for _, tc := range demoCases(t) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Record side: invoke the configured satellite binary (or hermetic stub).
 			emitter, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{

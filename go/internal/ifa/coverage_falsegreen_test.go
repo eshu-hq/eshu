@@ -5,24 +5,19 @@ package ifa
 
 import (
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
-// repoRootDir resolves the repository root relative to this test file, so the
-// real B-12 golden snapshot can be loaded regardless of the working directory
-// `go test` runs with (mirrors replaycoverage's own repoSpecsDir helper).
+// repoRootDir resolves the repository root so committed golden snapshots and
+// cassettes load regardless of the working directory `go test` runs with.
 func repoRootDir(t *testing.T) string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller(0) failed")
-	}
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", ".."))
+	return reporoot.MustRoot(t)
 }
 
 func loadRealSnapshotRC29(t *testing.T) goldengate.RequiredCorrelation {

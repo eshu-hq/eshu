@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 // TestFaultingExecutorWritesOnceFiredMarker is the #5974 proof: when the
@@ -33,7 +33,7 @@ func TestFaultingExecutorWritesOnceFiredMarker(t *testing.T) {
 
 	inner := &faultRecordingExecutor{}
 	match := "MERGE (source)-[rel:QUERIES_TABLE]->(target)"
-	script := onceThenSucceedScript(faultreplay.LaneQueueRetry, nil, &match)
+	script := onceThenSucceedScript(faultscript.LaneQueueRetry, nil, &match)
 	fe := mustFaultingExecutor(t, inner, script, sentinel)
 
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
@@ -59,7 +59,7 @@ func TestFaultingExecutorWritesOnceFiredMarker(t *testing.T) {
 		t.Fatalf("marker missing after the fault fired: %v", readErr)
 	}
 	body := string(raw)
-	if !strings.Contains(body, "lane="+faultreplay.LaneQueueRetry) {
+	if !strings.Contains(body, "lane="+faultscript.LaneQueueRetry) {
 		t.Errorf("marker does not name the lane; got %q", body)
 	}
 	if !strings.Contains(body, "QUERIES_TABLE") {
@@ -75,7 +75,7 @@ func TestFaultingExecutorOnceMarkerSkippedWithoutSentinelPath(t *testing.T) {
 	t.Parallel()
 
 	inner := &faultRecordingExecutor{}
-	script := onceThenSucceedScript(faultreplay.LaneQueueRetry, intPtr(1), nil)
+	script := onceThenSucceedScript(faultscript.LaneQueueRetry, intPtr(1), nil)
 	fe := mustFaultingExecutor(t, inner, script, "")
 
 	if err := fe.Execute(context.Background(), cypher.Statement{Cypher: "MERGE (a) RETURN a"}); err == nil {
@@ -107,7 +107,7 @@ func TestFaultingExecutorMarkerNamesTheMatchingStatementInAGroup(t *testing.T) {
 
 	inner := &faultRecordingExecutor{}
 	match := "MERGE (source)-[rel:QUERIES_TABLE]->(target)"
-	script := onceThenSucceedScript(faultreplay.LaneQueueRetry, nil, &match)
+	script := onceThenSucceedScript(faultscript.LaneQueueRetry, nil, &match)
 	fe := mustFaultingExecutor(t, inner, script, sentinel)
 
 	// The targeted statement is deliberately last, behind two decoys.

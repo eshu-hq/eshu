@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 type restartGroupRecordingExecutor struct {
@@ -37,11 +37,11 @@ func TestFaultingExecutorRestartRecordsTriggerGroupBeforeSentinel(t *testing.T) 
 		faultRecordingExecutor: &faultRecordingExecutor{supportsGrp: true},
 	}
 	sentinel := filepath.Join(t.TempDir(), "restart.sentinel")
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{{
-			Kind:    faultreplay.KindRestartBackendBetweenPhaseGroups,
-			Trigger: faultreplay.Trigger{AfterPhaseGroups: intPtr(2)},
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{{
+			Kind:    faultscript.KindRestartBackendBetweenPhaseGroups,
+			Trigger: faultscript.Trigger{AfterPhaseGroups: intPtr(2)},
 		}},
 	}
 	fe := mustFaultingExecutor(t, inner, script, sentinel)

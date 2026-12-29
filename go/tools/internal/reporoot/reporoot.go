@@ -7,16 +7,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 )
 
 // EnvVar names the environment variable that pins the repository root.
 const EnvVar = "ESHU_REPO_ROOT"
 
 // Root returns the absolute repository root. It checks ESHU_REPO_ROOT first,
-// then walks up from the current working directory, then from this source
-// file's directory, looking for the checkout marker (go/go.mod and
-// go/tools/go.mod next to a specs directory or a .git entry).
+// then walks up from the current working directory looking for the checkout
+// marker (go/go.mod and go/tools/go.mod next to a specs directory or a .git
+// entry). It never uses runtime.Caller.
 func Root() (string, error) {
 	if v := os.Getenv(EnvVar); v != "" {
 		abs, err := filepath.Abs(v)
@@ -30,11 +29,6 @@ func Root() (string, error) {
 	}
 	if wd, err := os.Getwd(); err == nil {
 		if root, ok := walkUp(wd); ok {
-			return root, nil
-		}
-	}
-	if _, file, _, ok := runtime.Caller(0); ok {
-		if root, found := walkUp(filepath.Dir(file)); found {
 			return root, nil
 		}
 	}

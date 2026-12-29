@@ -10,11 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 // Guard for #8283 and #10823 S4: the deployable_unit_correlation input
@@ -220,12 +221,8 @@ func minInt(a, b int) int {
 // .sql file under the migrations and schema trees that mentions the table.
 func resolvedRelationshipsSources(t *testing.T) map[string]string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller(0) failed")
-	}
-	goRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..")
-	roots := []string{goRoot, filepath.Join(goRoot, "..", "schema")}
+	repo := reporoot.MustRoot(t)
+	roots := []string{filepath.Join(repo, "go"), filepath.Join(repo, "schema")}
 	files := map[string]string{}
 	for _, root := range roots {
 		if _, err := os.Stat(root); err != nil {

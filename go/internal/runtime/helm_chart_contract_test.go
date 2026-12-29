@@ -8,10 +8,10 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 	"gopkg.in/yaml.v3"
 )
 
@@ -93,12 +93,7 @@ func renderHelmChartFailure(t *testing.T, args ...string) string {
 
 func repositoryRoot(t *testing.T) string {
 	t.Helper()
-
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("resolve test filename")
-	}
-	return filepath.Clean(filepath.Join(filepath.Dir(filename), "..", "..", ".."))
+	return reporoot.MustRoot(t)
 }
 
 func helmManifestExists(manifests []helmManifest, kind, name string) bool {

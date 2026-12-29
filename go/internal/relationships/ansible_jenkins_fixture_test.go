@@ -6,11 +6,11 @@ package relationships
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 func TestAnsibleJenkinsFixtureEmitsControllerRepoEvidence(t *testing.T) {
@@ -85,17 +85,11 @@ func assertFixtureEvidence(
 
 func ansibleJenkinsFixturePath(t *testing.T, parts ...string) string {
 	t.Helper()
-
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller(0) failed")
-	}
-
 	allParts := append(
-		[]string{filepath.Dir(file), "..", "..", "..", "tests", "fixtures", "ecosystems", "ansible_jenkins_automation"},
+		[]string{"tests", "fixtures", "ecosystems", "ansible_jenkins_automation"},
 		parts...,
 	)
-	return filepath.Join(allParts...)
+	return reporoot.Join(t, allParts...)
 }
 
 func readAnsibleJenkinsFixture(t *testing.T, parts ...string) string {

@@ -13,9 +13,9 @@ import (
 	"sync/atomic"
 
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	faultexecutor "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/executor"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 // ifaFaultScriptEnv names the fault-script path environment variable. Set
@@ -37,7 +37,7 @@ const ifaFaultSentinelSuffix = ".restart-sentinel"
 
 // wrapIfaFaultExecutor wraps inner with the in-binary fault decorator when
 // ESHU_IFA_FAULT_SCRIPT names a fault script, reading and validating it via
-// faultreplay.Load. It returns inner unchanged when the env var is unset (the
+// faultscript.Load. It returns inner unchanged when the env var is unset (the
 // common case for every normal run of a tagged binary). Errors here are
 // fail-closed: an operator who sets the env var to a bad path or an invalid
 // script gets a startup error, never a silently-ignored fault script.
@@ -46,7 +46,7 @@ func wrapIfaFaultExecutor(inner sourcecypher.Executor, getenv func(string) strin
 	if path == "" {
 		return inner, nil
 	}
-	script, err := faultreplay.Load(path)
+	script, err := faultscript.Load(path)
 	if err != nil {
 		return nil, fmt.Errorf("load %s=%q: %w", ifaFaultScriptEnv, path, err)
 	}
@@ -218,6 +218,6 @@ type ifaExecutorRetryArmedError struct{}
 func (e *ifaExecutorRetryArmedError) Error() string {
 	return fmt.Sprintf(
 		"ifa fault: %s (executor-retry, Neo.TransientError.Transaction.LockClientStopped-shaped) armed below the reducer's persistent RetryingExecutor",
-		faultreplay.KindFailGraphWriteOnceThenSucceed,
+		faultscript.KindFailGraphWriteOnceThenSucceed,
 	)
 }

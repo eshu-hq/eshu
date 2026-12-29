@@ -12,21 +12,15 @@
 package canonical_test
 
 import (
-	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/ifa/familyodu"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 func ifaFamilyRepoPaths(t *testing.T, rel string) [][2]string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller(0) failed")
-	}
-	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", "..", ".."))
-	envs, err := familyodu.LoadCassetteEnvelopes(filepath.Join(root, rel))
+	envs, err := familyodu.LoadCassetteEnvelopes(reporoot.Join(t, rel))
 	if err != nil {
 		t.Fatalf("load %s: %v", rel, err)
 	}

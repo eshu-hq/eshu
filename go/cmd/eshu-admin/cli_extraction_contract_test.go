@@ -9,11 +9,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 // cliContractRecordRel is the #8874/#9671 CLI-contract record, relative to
@@ -24,7 +24,7 @@ import (
 // The record lives in testdata beside this test (#10978: no gate may
 // require a committed input under docs/internal/evidence/). The path
 // lives in a package-level constant, and the reader resolves it through
-// filepath.Join with the runtime.Caller repo root, because the lockstep
+// filepath.Join with reporoot.MustRoot(t), because the lockstep
 // discovery scanner only classifies that shape as a test read: the record
 // must stay in specs/ci-docs-lockstep-paths.txt so a docs-only edit still
 // runs this test.
@@ -57,26 +57,9 @@ var cliContractRecordMustName = []string{
 	"traceExitCode",
 }
 
-// cliContractRepoRoot resolves the repository root from this test file's
-// own path. cmd/eshu-admin is package main so it cannot import the deploy
-// package's helper; this is the same four-level climb that helper uses.
-func cliContractRepoRoot(t *testing.T) string {
-	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	// file is go/cmd/eshu-admin/cli_extraction_contract_test.go.
-	root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(file))))
-	if _, err := os.Stat(filepath.Join(root, "go.mod")); err == nil {
-		return filepath.Dir(root)
-	}
-	return root
-}
-
 func readCLIContractRecord(t *testing.T) string {
 	t.Helper()
-	body, err := os.ReadFile(filepath.Join(cliContractRepoRoot(t), cliContractRecordRel))
+	body, err := os.ReadFile(filepath.Join(reporoot.MustRoot(t), cliContractRecordRel))
 	if err != nil {
 		t.Fatalf("read contract record %s: %v", cliContractRecordRel, err)
 	}

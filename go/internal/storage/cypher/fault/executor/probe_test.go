@@ -10,8 +10,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 // ExecuteProbe records the call and returns a scripted found/error pair, for
@@ -56,7 +56,7 @@ func TestFaultingExecutorExecuteProbeForwardsUnconditionally(t *testing.T) {
 	inner := &faultRecordingExecutor{probeFound: true}
 	// Script a fault that would fire on the very first graph-write call if it
 	// could reach ExecuteProbe; it must not, proving the seam is untouched.
-	script := onceThenSucceedScript(faultreplay.LaneQueueRetry, intPtr(1), nil)
+	script := onceThenSucceedScript(faultscript.LaneQueueRetry, intPtr(1), nil)
 	fe := mustFaultingExecutor(t, inner, script, "")
 
 	found, err := fe.ExecuteProbe(context.Background(), cypher.Statement{Cypher: "MATCH (r) RETURN r LIMIT 1"})
@@ -84,7 +84,7 @@ func TestFaultingExecutorExecuteProbeForwardsUnconditionally(t *testing.T) {
 func TestFaultingExecutorProbeFollowsGroup(t *testing.T) {
 	t.Parallel()
 
-	fe := mustFaultingExecutor(t, &faultRecordingExecutor{supportsGrp: true}, faultreplay.Script{Version: faultreplay.CurrentVersion}, "")
+	fe := mustFaultingExecutor(t, &faultRecordingExecutor{supportsGrp: true}, faultscript.Script{Version: faultscript.CurrentVersion}, "")
 
 	var wrapped cypher.Executor = fe
 	_, gotGroup := wrapped.(cypher.GroupExecutor)
@@ -102,7 +102,7 @@ func TestFaultingExecutorExecuteProbeErrorsWhenInnerLacksProbeSupport(t *testing
 	t.Parallel()
 
 	inner := newFaultExecuteOnlyRecordingExecutor()
-	fe := mustFaultingExecutor(t, inner, faultreplay.Script{Version: faultreplay.CurrentVersion}, "")
+	fe := mustFaultingExecutor(t, inner, faultscript.Script{Version: faultscript.CurrentVersion}, "")
 	found, err := fe.ExecuteProbe(context.Background(), cypher.Statement{Cypher: "MATCH (r) RETURN r LIMIT 1"})
 	if !errors.Is(err, errFaultingExecutorInnerNoProbe) {
 		t.Fatalf("ExecuteProbe() error = %v, want errFaultingExecutorInnerNoProbe", err)
@@ -121,7 +121,7 @@ func TestFaultingExecutorExecuteCountProbeForwardsUnconditionally(t *testing.T) 
 	t.Parallel()
 
 	inner := &faultRecordingExecutor{countValue: 7}
-	script := onceThenSucceedScript(faultreplay.LaneQueueRetry, intPtr(1), nil)
+	script := onceThenSucceedScript(faultscript.LaneQueueRetry, intPtr(1), nil)
 	fe := mustFaultingExecutor(t, inner, script, "")
 
 	count, err := fe.ExecuteCountProbe(context.Background(), cypher.Statement{Cypher: "MATCH (r) RETURN count(r)"})
@@ -147,7 +147,7 @@ func TestFaultingExecutorExecuteCountProbeErrorsWhenInnerLacksCountSupport(t *te
 	t.Parallel()
 
 	inner := newFaultExecuteOnlyRecordingExecutor()
-	fe := mustFaultingExecutor(t, inner, faultreplay.Script{Version: faultreplay.CurrentVersion}, "")
+	fe := mustFaultingExecutor(t, inner, faultscript.Script{Version: faultscript.CurrentVersion}, "")
 	count, err := fe.ExecuteCountProbe(context.Background(), cypher.Statement{Cypher: "MATCH (r) RETURN count(r)"})
 	if !errors.Is(err, errFaultingExecutorInnerNoCountProbe) {
 		t.Fatalf("ExecuteCountProbe() error = %v, want errFaultingExecutorInnerNoCountProbe", err)

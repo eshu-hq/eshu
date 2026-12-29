@@ -7,12 +7,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 	"gopkg.in/yaml.v3"
 )
 
@@ -32,12 +32,7 @@ type registryShard struct {
 // producer of. It is the authoritative AWS and security-finding kind set.
 func awsRegistryKinds(t *testing.T) []string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("resolve test file path")
-	}
-	root := filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "..")
-	shardRoot := filepath.Join(root, "specs", "fact-kind-registry-contracts.d", "kinds")
+	shardRoot := reporoot.Join(t, "specs", "fact-kind-registry-contracts.d", "kinds")
 	var kinds []string
 	err := filepath.WalkDir(shardRoot, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {

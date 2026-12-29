@@ -6,7 +6,7 @@
 // fail-graph-write-once-then-succeed, restart-backend-between-phase-groups,
 // and hold-statement-before-delegation faults from the Layer 4 fault-script
 // vocabulary
-// (go/internal/replay/faultreplay) under the ifafaultinjection build tag,
+// (go/internal/storage/cypher/fault/script) under the ifafaultinjection build tag,
 // and a no-op NewFaultingExecutor stub under every other tag so normal
 // builds link no fault machinery at all.
 //

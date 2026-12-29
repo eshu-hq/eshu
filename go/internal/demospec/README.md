@@ -47,7 +47,8 @@ positive `MinimumResults` with a missing, blank, or misnamed `ResultsField`
 ## Dependencies
 
 - `gopkg.in/yaml.v3` for parsing.
-- No internal Eshu package dependency (production or test). Playbook entries
+- No production Eshu package dependency; tests use `internal/testutil/reporoot`
+  to resolve the repository root. Playbook entries
   are verified via their non-blank `surface.ref` and their `surface.execute`
   callable target against the golden snapshot's `query_shapes`, keeping
   `demospec` import-cycle-free.
@@ -61,7 +62,7 @@ read path; it emits no metrics, spans, or logs.
 
 - `specs/` is outside the Go module root (`go/go.mod`), so the manifest
   cannot be `go:embed`-ed. The test suite locates the repository root via
-  `runtime.Caller` walking upward until it finds `specs/demo-first-answers.v1.yaml`,
+  `internal/testutil/reporoot`,
   then reads the file with `os.ReadFile` (`#nosec G304` — the path is
   repo-owned, not external input).
 - `LoadManifest` validates shape only. Referential integrity — that every

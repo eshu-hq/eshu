@@ -9,10 +9,11 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 // Truth-preservation scope for the workflow extraction (#8875 C6).
@@ -42,22 +43,7 @@ import (
 // truthScopeRepoRoot returns the repository root for the worktree under test.
 func truthScopeRepoRoot(t *testing.T) string {
 	t.Helper()
-
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller() failed")
-	}
-	// This file lives at go/internal/workflow/.
-	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", ".."))
-	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
-		// go.mod lives under go/ in this repo.
-		root = filepath.Join(root, "go")
-		if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
-			t.Fatalf("cannot locate go.mod from %s: %v", file, err)
-		}
-		return filepath.Dir(root)
-	}
-	return root
+	return reporoot.MustRoot(t)
 }
 
 // truthScopeGoFiles lists non-test .go files under relDir (repo-relative).

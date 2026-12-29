@@ -8,12 +8,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/demospec"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 func TestDefaultDemoOrgProfileReservesAcmeIdentityScheme(t *testing.T) {
@@ -202,19 +202,5 @@ func TestDemoOrgGeneratedGCPCassetteCommittedSwapRequiresGoldenGate(t *testing.T
 
 func moduleRoot(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed; cannot locate repository root")
-	}
-	dir := filepath.Dir(thisFile)
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "specs", demospec.ManifestFileName)); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatal("reached filesystem root without finding specs/" + demospec.ManifestFileName)
-		}
-		dir = parent
-	}
+	return reporoot.MustRoot(t)
 }

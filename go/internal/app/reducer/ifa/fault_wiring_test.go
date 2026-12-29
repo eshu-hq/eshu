@@ -16,10 +16,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
-
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	faultexecutor "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/executor"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 type ifaWiringTestExecutor struct{}
@@ -76,7 +75,7 @@ func TestWrapIfaFaultExecutorErrorsOnMissingScriptFile(t *testing.T) {
 }
 
 // TestWrapIfaFaultExecutorErrorsOnInvalidScript proves a fault script that
-// fails faultreplay.Script.Validate is also a startup error.
+// fails faultscript.Script.Validate is also a startup error.
 func TestWrapIfaFaultExecutorErrorsOnInvalidScript(t *testing.T) {
 	t.Parallel()
 
@@ -100,13 +99,13 @@ func TestWrapIfaFaultExecutorWrapsWithFaultingExecutorForValidScript(t *testing.
 	t.Parallel()
 
 	ordinal := 1
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
 			{
-				Kind:    faultreplay.KindFailGraphWriteOnceThenSucceed,
-				Trigger: faultreplay.Trigger{StatementOrdinal: &ordinal},
-				Target:  faultreplay.Target{Lane: faultreplay.LaneQueueRetry},
+				Kind:    faultscript.KindFailGraphWriteOnceThenSucceed,
+				Trigger: faultscript.Trigger{StatementOrdinal: &ordinal},
+				Target:  faultscript.Target{Lane: faultscript.LaneQueueRetry},
 			},
 		},
 	}
@@ -156,13 +155,13 @@ func TestWrapIfaFaultExecutorExecutorRetryLaneRetriesInPlaceBelowTheRetryingExec
 	instrumented := &sourcecypher.InstrumentedExecutor{Inner: graph.NewReducerNeo4jExecutor(session, nil)}
 
 	ordinal := 1
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
 			{
-				Kind:    faultreplay.KindFailGraphWriteOnceThenSucceed,
-				Trigger: faultreplay.Trigger{StatementOrdinal: &ordinal},
-				Target:  faultreplay.Target{Lane: faultreplay.LaneExecutorRetry},
+				Kind:    faultscript.KindFailGraphWriteOnceThenSucceed,
+				Trigger: faultscript.Trigger{StatementOrdinal: &ordinal},
+				Target:  faultscript.Target{Lane: faultscript.LaneExecutorRetry},
 			},
 		},
 	}
@@ -202,12 +201,12 @@ func TestWrapIfaFaultExecutorGroupRetryLaneRetriesInPlaceBelowTheRetryingExecuto
 	session := &fakeNeo4jSession{}
 	instrumented := &sourcecypher.InstrumentedExecutor{Inner: graph.NewReducerNeo4jExecutor(session, nil)}
 	ordinal := 1
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{{
-			Kind:    faultreplay.KindFailGraphWriteOnceThenSucceed,
-			Trigger: faultreplay.Trigger{StatementOrdinal: &ordinal},
-			Target:  faultreplay.Target{Lane: faultreplay.LaneExecutorRetry},
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{{
+			Kind:    faultscript.KindFailGraphWriteOnceThenSucceed,
+			Trigger: faultscript.Trigger{StatementOrdinal: &ordinal},
+			Target:  faultscript.Target{Lane: faultscript.LaneExecutorRetry},
 		}},
 	}
 	raw, err := json.Marshal(script)

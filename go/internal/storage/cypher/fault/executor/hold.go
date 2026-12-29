@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 // The held-statement marker: how a gate running in a separate process learns
@@ -82,7 +82,7 @@ func (fe *FaultingExecutor) writeHoldMarker(ordinal int, operation string) {
 	if fe.holdFiredPath == "" {
 		return
 	}
-	record := fmt.Sprintf("kind=%s ordinal=%d\noperation=%s\n", faultreplay.KindHoldStatementBeforeDelegation, ordinal, operation)
+	record := fmt.Sprintf("kind=%s ordinal=%d\noperation=%s\n", faultscript.KindHoldStatementBeforeDelegation, ordinal, operation)
 	// #nosec G306 -- marker is a local/CI fault-injection coordination flag,
 	// same trust boundary as the restart sentinel written above.
 	if err := os.WriteFile(fe.holdFiredPath, []byte(record), 0o644); err != nil {
@@ -97,18 +97,18 @@ func (fe *FaultingExecutor) writeHoldMarker(ordinal int, operation string) {
 // target (a hold has no retry lane -- it blocks before delegation), or an
 // empty sentinel path (nothing to block on -- a hold without a sentinel is a
 // hold that never holds).
-func (fe *FaultingExecutor) applyHoldFault(f faultreplay.FaultOp, sentinelPath string) error {
+func (fe *FaultingExecutor) applyHoldFault(f faultscript.FaultOp, sentinelPath string) error {
 	if fe.holdMatch != "" {
-		return fmt.Errorf("faulting executor: script names more than one %s fault; only one is supported per run", faultreplay.KindHoldStatementBeforeDelegation)
+		return fmt.Errorf("faulting executor: script names more than one %s fault; only one is supported per run", faultscript.KindHoldStatementBeforeDelegation)
 	}
 	if f.Trigger.OperationMatch == nil || strings.TrimSpace(*f.Trigger.OperationMatch) == "" {
-		return fmt.Errorf("faulting executor: %s requires trigger.operation_match", faultreplay.KindHoldStatementBeforeDelegation)
+		return fmt.Errorf("faulting executor: %s requires trigger.operation_match", faultscript.KindHoldStatementBeforeDelegation)
 	}
 	if f.Target.Lane != "" {
-		return fmt.Errorf("faulting executor: %s takes no target.lane, got %q", faultreplay.KindHoldStatementBeforeDelegation, f.Target.Lane)
+		return fmt.Errorf("faulting executor: %s takes no target.lane, got %q", faultscript.KindHoldStatementBeforeDelegation, f.Target.Lane)
 	}
 	if strings.TrimSpace(sentinelPath) == "" {
-		return fmt.Errorf("faulting executor: %s requires a non-empty sentinel path", faultreplay.KindHoldStatementBeforeDelegation)
+		return fmt.Errorf("faulting executor: %s requires a non-empty sentinel path", faultscript.KindHoldStatementBeforeDelegation)
 	}
 	fe.holdMatch = *f.Trigger.OperationMatch
 	fe.sentinelPath = sentinelPath
@@ -168,7 +168,7 @@ func (fe *FaultingExecutor) maybeHoldBeforeDelegation(
 		case <-ctx.Done():
 			return fmt.Errorf(
 				"ifa fault: %s: canceled waiting for sentinel %q removal: %w",
-				faultreplay.KindHoldStatementBeforeDelegation,
+				faultscript.KindHoldStatementBeforeDelegation,
 				fe.sentinelPath,
 				ctx.Err(),
 			)

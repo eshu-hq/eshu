@@ -6,20 +6,16 @@ package replaycoverage
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
-// repoSpecsDir resolves the committed specs directory from this test file's
-// location (replaycoverage -> internal -> go -> repo root -> specs), so the
-// real-spec guards read the same files the gate ships.
+// repoSpecsDir resolves the committed specs directory so the real-spec guards
+// read the same files the gate ships.
 func repoSpecsDir(t *testing.T) string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller(0) failed")
-	}
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", "..", "specs"))
+	return reporoot.Join(t, "specs")
 }
 
 func writeLanguageLedger(t *testing.T, body string) string {

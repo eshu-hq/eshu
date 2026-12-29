@@ -5,9 +5,9 @@ package backend
 
 import (
 	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 func TestBackendConformanceMatrixMatchesCapabilityMatrixBackends(t *testing.T) {
@@ -254,11 +254,5 @@ func loadCapabilityMatrixBackends(t *testing.T) []BackendID {
 
 func repositoryPath(t *testing.T, parts ...string) string {
 	t.Helper()
-
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	root := filepath.Clean(filepath.Join(filepath.Dir(filename), "..", "..", "..", ".."))
-	return filepath.Join(append([]string{root}, parts...)...)
+	return reporoot.Join(t, parts...)
 }

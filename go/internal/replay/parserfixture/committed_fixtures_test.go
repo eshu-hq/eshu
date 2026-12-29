@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/replay"
 	"github.com/eshu-hq/eshu/go/internal/replay/parserfixture"
 	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 	"gopkg.in/yaml.v3"
 )
 
@@ -100,12 +101,11 @@ func packageDir(t *testing.T) string {
 	return filepath.Dir(file)
 }
 
-// repoRoot resolves the repository root four levels above the package directory
-// (parserfixture -> replay -> internal -> go -> repo root). It is the root the
-// committed fixtures are portable against.
+// repoRoot resolves the repository root that committed fixtures are portable
+// against.
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	return filepath.Clean(filepath.Join(packageDir(t), "..", "..", "..", ".."))
+	return reporoot.MustRoot(t)
 }
 
 func (tc fixtureCase) treePath(t *testing.T) string {
