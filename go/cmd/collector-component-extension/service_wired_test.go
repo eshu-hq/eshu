@@ -12,6 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace/noop"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
@@ -88,6 +92,68 @@ func TestBuildClaimedServiceScrubsAppCredentialsFromSatelliteEnv(t *testing.T) {
 	}
 	if names[passthroughName] != "visible-value" {
 		t.Fatalf("satellite child env %s = %q, want passthrough %q", passthroughName, names[passthroughName], "visible-value")
+	}
+}
+
+// TestBuildClaimedServiceWiresTracerIntoExtensionHost proves buildClaimedService
+// passes its Tracer into extensionhost.Config so each claimed run starts an
+// extensionhost.run_claim span and propagates W3C TRACEPARENT to the child.
+func TestBuildClaimedServiceWiresTracerIntoExtensionHost(t *testing.T) {
+	if os.Getenv("ESHU_COMPONENT_WIRED_PROOF_HELPER") == "dump" {
+		wiredProofHelper(t)
+		os.Exit(0)
+	}
+
+	prevProp := otel.GetTextMapPropagator()
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
+		propagation.TraceContext{},
+		propagation.Baggage{},
+	))
+	t.Cleanup(func() { otel.SetTextMapPropagator(prevProp) })
+
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+
+	dump := filepath.Join(t.TempDir(), "env-trace.dump")
+	componentHome := t.TempDir()
+	installEnabledComponent(t, componentHome, component.RuntimeAdapterProcess, writeWiredProofConfig(t, dump))
+
+	service, err := buildClaimedService(
+		&fakeExecQueryer{},
+		mapEnv(map[string]string{
+			envComponentHome:            componentHome,
+			envComponentTrustMode:       component.TrustModeAllowlist,
+			envComponentAllowIDs:        "dev.eshu.examples.scorecard",
+			envComponentAllowPublishers: "eshu-hq",
+			envComponentCoreVersion:     "dev",
+			envCollectorOwnerID:         "component-owner-trace",
+		}),
+		tp.Tracer("test-wired-tracer"),
+		nil,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("buildClaimedService() error = %v, want nil", err)
+	}
+	source, ok := service.Source.(*extensionhost.Source)
+	if !ok {
+		t.Fatalf("Source = %T, want *extensionhost.Source", service.Source)
+	}
+	if _, ok, err := source.NextClaimed(context.Background(), wiredProofWorkItem()); err != nil {
+		t.Fatalf("NextClaimed() error = %v, want nil", err)
+	} else if !ok {
+		t.Fatal("NextClaimed() ok = false, want true")
+	}
+
+	ended := recorder.Ended()
+	if len(ended) == 0 || ended[0].Name() != "extensionhost.run_claim" {
+		t.Fatalf("ended spans = %d, want extensionhost.run_claim span recorded", len(ended))
+	}
+	names := wiredProofDumpedEnvNames(t, dump)
+	wantTraceID := ended[0].SpanContext().TraceID().String()
+	if !strings.Contains(names["TRACEPARENT"], wantTraceID) {
+		t.Fatalf("child TRACEPARENT = %q, want trace ID %s", names["TRACEPARENT"], wantTraceID)
 	}
 }
 

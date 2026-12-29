@@ -142,7 +142,7 @@ type baseResolution struct {
 	skipAll bool
 }
 
-// resolveBase mirrors verify-telemetry-coverage.sh's base-commit resolution order.
+// resolveBase implements ci-gates telemetry-coverage's base-commit resolution order.
 func resolveBase(repoRoot, explicitBase, envBase, eventName, githubBaseRef string, stdout io.Writer) baseResolution {
 	base := explicitBase
 	if base == "" {
@@ -276,4 +276,9 @@ func trackedFilesForEmission(repoRoot string) ([]string, error) {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
+}
+
+func dirExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }

@@ -5,7 +5,7 @@
 # verify-agent-canon.sh proves every skill is *reachable* from the nudge table.
 # It cannot prove the arms route to the right skill, and both mis-routes found
 # when this table moved into the repo were ones a reachability check passes:
-# security-scan.yml and verify-telemetry-coverage.sh each matched a broad arm
+# security-scan.yml and observability coverage docs each matched a broad arm
 # sitting above the specific one.
 #
 # Two properties are asserted that a text-only check would miss:
@@ -154,10 +154,10 @@ quiet() {
 }
 
 # --- routing: each governed surface blocks, naming the right skill -----------
-# Regressions: these two routed to generator-script-discipline before the
-# narrow arms were ordered above the broad workflow/verifier arms.
+# Regressions: these two routed to broad workflow/docs arms before the
+# narrow arms were ordered above them.
 blocks '.github/workflows/security-scan.yml' 'eshu-security-scan-gates'
-blocks 'scripts/verify-telemetry-coverage.sh' 'telemetry-coverage-discipline'
+blocks 'docs/internal/observability/telemetry-coverage.md' 'telemetry-coverage-discipline'
 
 # Controls: the broad arms must still catch what they legitimately own. These
 # flip to FAIL if a future mis-route is "fixed" by widening a narrow arm.

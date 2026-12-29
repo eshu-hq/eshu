@@ -268,6 +268,9 @@ func buildClaimedService(
 		// (collector_scope_cursors) for all collector kinds hosted by this
 		// worker; satellites opt in per claim.
 		ScopeCursorStore: scopeCursorStore(database),
+		// Tracer starts extensionhost.run_claim spans for W3C trace context
+		// propagation into child collector processes and containers.
+		Tracer: tracer,
 	})
 	if err != nil {
 		return collector.ClaimedService{}, err

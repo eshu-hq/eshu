@@ -9,6 +9,8 @@ See [doc.go](doc.go) for the package contract and invariants.
 
 ```bash
 cd go/tools && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ../.. [--base <ref>]
+cd go/tools && go run ./internal/devcmd/ci-gates telemetry-registry --repo-root ../.. --check
+cd go/tools && go run ./internal/devcmd/ci-gates telemetry-registry --repo-root ../.. --write
 ```
 
 Environment variables honored (CLI flags take precedence):
@@ -23,8 +25,11 @@ Environment variables honored (CLI flags take precedence):
 This package owns static verification of the X1 telemetry coverage contract
 (`docs/internal/observability/telemetry-coverage*.md`) against OTEL instrument
 registrations (`go/internal/telemetry/instruments.go` and sibling Go metric
-registrations) and git diffs for newly added pipeline stage files. It does not
-emit runtime metrics, mutate repository files, or manage CI workflows.
+registrations), deterministic export and drift-checking of the machine-readable
+metric registry (`specs/telemetry-registry.v1.json`, covering all registered
+`eshu_dp_*` and `eshu_runtime_*` metric names), and git diffs for newly added
+pipeline stage files. It does not emit runtime metrics or manage CI workflows;
+only `telemetry-registry --write` writes the generated registry file.
 
 ## Tests
 

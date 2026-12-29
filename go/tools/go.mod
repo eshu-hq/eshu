@@ -6,10 +6,10 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.51.3
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.4
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.4
-	github.com/eshu-hq/eshu-sdk/collector v0.4.1
+	github.com/eshu-hq/eshu-sdk/collector v0.5.0
 	github.com/eshu-hq/eshu-sdk/factschema v0.3.0
 	github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0
-	github.com/eshu-hq/eshu-sdk/runtimecontract v0.4.0
+	github.com/eshu-hq/eshu-sdk/runtimecontract v0.5.0
 	github.com/eshu-hq/eshu-sdk/wirecontract v0.3.0
 	github.com/eshu-hq/eshu/go v0.0.0
 	github.com/jackc/pgx/v5 v5.14.0
@@ -36,7 +36,9 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/eshu-hq/eshu-sdk/otel v0.1.0 // indirect
 	github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0 // indirect
+	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
@@ -57,14 +59,18 @@ require (
 	github.com/prometheus/procfs v0.23.0 // indirect
 	github.com/zclconf/go-cty v1.20.1 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
+	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v1.48.0 // indirect
+	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.48.0 // indirect
+	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/prometheus v0.70.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/sdk v1.48.0 // indirect
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.12.0 // indirect
+	go.opentelemetry.io/proto/slim/otlp v1.11.1 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/net v0.65.0 // indirect

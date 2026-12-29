@@ -9,7 +9,7 @@ import (
 )
 
 func usage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "usage: ci-gates <select|run|await|queue-select|contexts|audit-scripts|validate|uncovered|layers|fragments|compare|review-attest|reuse|pr-plan|generate-leaf-filters|parser-relationship-kit|telemetry-coverage|pre-enqueue-check> [flags]")
+	_, _ = fmt.Fprintln(w, "usage: ci-gates <select|run|await|queue-select|contexts|audit-scripts|validate|uncovered|layers|fragments|compare|review-attest|reuse|pr-plan|generate-leaf-filters|parser-relationship-kit|telemetry-coverage|telemetry-registry|pre-enqueue-check> [flags]")
 	_, _ = fmt.Fprintln(w, "  select    --registry <path> --tier <tier> [--base <ref>] [--paths-from <file|->] [--category <list>] [--explain] [--json]")
 	_, _ = fmt.Fprintln(w, "  run       --registry <path> --tier <tier> [--base <ref>] [--paths-from <file|->] [--category <list>] [--repo-root <path>]")
 	_, _ = fmt.Fprintln(w, "  await     --registry <path> --repo-root <path> --repo <owner/name> --pr <number> --head-sha <sha> [--poll-interval 30s] [--timeout 55m]")
@@ -29,5 +29,6 @@ func usage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  generate-leaf-filters --repo-root <path>")
 	_, _ = fmt.Fprintln(w, "  parser-relationship-kit [--repo-root <path>] [--base <ref>]")
 	_, _ = fmt.Fprintln(w, "  telemetry-coverage [--repo-root <path>] [--base <ref>]")
+	_, _ = fmt.Fprintln(w, "  telemetry-registry [--repo-root <path>] [--output <path>] [--write|--check]")
 	_, _ = fmt.Fprintln(w, "  pre-enqueue-check [--repo-root <path>] [--dispositioned <context>=<issue-or-reason>]... <pr-number> <expected-head-sha>")
 }

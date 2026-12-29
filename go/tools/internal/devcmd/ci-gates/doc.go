@@ -19,6 +19,8 @@
 //	ci-gates review-attest — bind and verify the exact inputs of a semantic review
 //	ci-gates reuse    — probe whether a previous PR head already proved this tree green
 //	ci-gates parser-relationship-kit — verify parser, relationship, maturity, and docs lockstep
+//	ci-gates telemetry-coverage — verify X1 telemetry coverage docs, instruments, and metric registry parity
+//	ci-gates telemetry-registry — generate or drift-check specs/telemetry-registry.v1.json
 //
 // The backing registry is specs/ci-gates.v1.yaml, loaded and validated by the
 // internal/cigates package. Await, queue-select, and reuse use GitHub APIs; the other

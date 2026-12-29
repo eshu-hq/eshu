@@ -442,7 +442,7 @@ func TestTelemetryCoverageAndPreEnqueueSubcommands_UsageAndDispatch(t *testing.T
 	t.Parallel()
 	var buf strings.Builder
 	usage(&buf)
-	for _, name := range []string{"telemetry-coverage", "pre-enqueue-check"} {
+	for _, name := range []string{"telemetry-coverage", "telemetry-registry", "pre-enqueue-check"} {
 		if !strings.Contains(buf.String(), name) {
 			t.Fatalf("usage() missing %s:\n%s", name, buf.String())
 		}
@@ -456,6 +456,14 @@ func TestTelemetryCoverageAndPreEnqueueSubcommands_UsageAndDispatch(t *testing.T
 	}
 	if !strings.Contains(string(out), "ci-gates telemetry-coverage:") {
 		t.Errorf("expected telemetry-coverage dispatch error prefix, got:\n%s", out)
+	}
+
+	out, err = exec.Command(bin, "telemetry-registry", "--no-such-flag").CombinedOutput()
+	if err == nil {
+		t.Fatalf("expected non-zero exit for unknown telemetry-registry flag, got output:\n%s", out)
+	}
+	if !strings.Contains(string(out), "ci-gates telemetry-registry:") {
+		t.Errorf("expected telemetry-registry dispatch error prefix, got:\n%s", out)
 	}
 
 	out, err = exec.Command(bin, "pre-enqueue-check", "--no-such-flag").CombinedOutput()

@@ -235,4 +235,7 @@
 //
 // Contract and logging leaf symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract for core callers (eshu-sdk#143 AC3);
 // behavior is owned by the SDK package with zero behavior change.
+// NewProviders also installs the global W3C TraceContext + Baggage propagator
+// from github.com/eshu-hq/eshu-sdk/otel alongside the global TracerProvider
+// and MeterProvider so HTTP and stdio propagation share one standard format.
 package telemetry

@@ -6,9 +6,11 @@ package extensionhost
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
+	sdkconformance "github.com/eshu-hq/eshu-sdk/collector/conformance"
 	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
@@ -54,4 +56,14 @@ func payloadSchemasForManifest(manifest component.Manifest) map[string]json.RawM
 		schemas[fact.Kind] = append(json.RawMessage(nil), raw...)
 	}
 	return schemas
+}
+
+func (s *Source) validatePayloadSchemas(result sdkcollector.Result) error {
+	if len(s.payloadSchemas) == 0 {
+		return nil
+	}
+	if err := sdkconformance.ValidatePayloadSchemas(s.payloadSchemas, result); err != nil {
+		return fmt.Errorf("%s: %w", sdkconformance.FindingPayloadSchemaInvalid, err)
+	}
+	return nil
 }

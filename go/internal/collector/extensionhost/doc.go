@@ -144,4 +144,28 @@
 // "security_alert.scope_retired", and records a completed ResultOriginHost
 // outcome; replaying an already-retired scope skips as unchanged in
 // ClaimedService.
+//
+// OpenTelemetry propagation and satellite telemetry replay: runClaim wraps
+// satellite execution in an extensionhost.run_claim span carrying only bounded
+// collector_kind and protocol_version attributes. W3C Trace Context headers are
+// propagated exclusively via TRACEPARENT and TRACESTATE environment variables
+// across every SDK protocol (v1alpha1 through v1alpha4) so wire Request JSON
+// remains backwards-compatible with pre-v0.5.0 strict decoders
+// (DisallowUnknownFields). Both ProcessRunner and OCIRunner forward only
+// allowlisted non-secret OTEL_EXPORTER_OTLP_* variables (excluding *_HEADERS
+// unless explicitly set in Env); ProcessRunner also strips stale inherited
+// TRACEPARENT/TRACESTATE when the call context has no active span and respects
+// ScrubEnv consistently while explicit Env always wins. Paged v1alpha3
+// reassembly merges Result.Telemetry across every page without dropping
+// non-final pages. TelemetryReplayer replays validated eshu_dp_* counter and
+// histogram deltas into core's cumulative MeterProvider under closed
+// instrument/series cardinality caps, class-based label-key and URL/IP/hostname
+// value filters, negative-value/bounds checks, and per-histogram bounds-match
+// enforcement without ever failing a claim. Single-bucket histogram deltas
+// replay the exact mean (preserving count, sum, and bucket counts); multi-bucket
+// deltas approximate observations with deterministic per-bucket representative
+// values and cap each delta at 4096 observations. All drops and truncations
+// increment eshu_dp_extensionhost_collector_telemetry_drops_total{reason} using
+// the closed reason set (invalid_snapshot, series_cap, instrument_cap,
+// forbidden_label, bounds_mismatch, negative_value, count_truncated).
 package extensionhost

@@ -75,6 +75,8 @@ func main() {
 		err = parserkit.Run(args, os.Stdout, os.Stderr)
 	case "telemetry-coverage":
 		err = telemetrycov.Run(args, os.Stdout, os.Stderr)
+	case "telemetry-registry":
+		err = telemetrycov.RunRegistry(args, os.Stdout, os.Stderr)
 	case "pre-enqueue-check":
 		err = preenqueue.Run(args, os.Stdout, os.Stderr)
 	default:

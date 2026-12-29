@@ -13,7 +13,6 @@ import (
 	"time"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
-	sdkconformance "github.com/eshu-hq/eshu-sdk/collector/conformance"
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -70,6 +69,10 @@ func NewSource(config Config) (*Source, error) {
 		liveGrants = func() ([]component.ProducerGrant, error) { return grants, nil }
 	}
 	resultRecorder, _ := config.StatusRecorder.(ResultRecorder)
+	replayer := config.TelemetryReplayer
+	if replayer == nil {
+		replayer = NewTelemetryReplayer(nil)
+	}
 	collectorKinds := make(map[scope.CollectorKind]struct{}, len(config.Manifest.Spec.CollectorKinds))
 	for _, kind := range config.Manifest.Spec.CollectorKinds {
 		collectorKinds[scope.CollectorKind(kind)] = struct{}{}
@@ -102,6 +105,8 @@ func NewSource(config Config) (*Source, error) {
 		scopeQueryResolver:    config.ScopeQueryResolver,
 		derivedTargetResolver: config.DerivedTargetResolver,
 		scopeCursorStore:      config.ScopeCursorStore,
+		tracer:                config.Tracer,
+		telemetryReplayer:     replayer,
 	}, nil
 }
 
@@ -237,6 +242,7 @@ func (s *Source) nextClaimed(
 	if err := s.validateResult(ctx, request, result); err != nil {
 		return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, err
 	}
+	s.telemetryReplayer.Replay(ctx, result.Telemetry)
 	if err := s.recordStatuses(ctx, item, result); err != nil {
 		return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, extensionFailure{
 			class: FailureClassStatusRecord,
@@ -252,7 +258,9 @@ func (s *Source) nextClaimed(
 // runners keep the legacy single-call path, which fails closed on a page
 // envelope because it has no way to fetch the later pages. The check sits here
 // as well as in decodeSDKResult because a Runner need not use that decoder.
-func (s *Source) runClaim(ctx context.Context, request Request, relay *claimRelay) (sdkcollector.Result, *ScopeCursorUpdate, error) {
+func (s *Source) runClaim(ctx context.Context, request Request, relay *claimRelay) (res sdkcollector.Result, cursor *ScopeCursorUpdate, err error) {
+	ctx, span := s.startRunClaimSpan(ctx, request)
+	defer func() { finishRunClaimSpan(span, err) }()
 	if paged, ok := s.runner.(PagedRunner); ok {
 		return s.collectPagesWithCursor(ctx, paged, request, relay)
 	}
@@ -484,14 +492,4 @@ func (s *Source) observeEmissionDeny(
 		Version:    s.manifest.Metadata.Version,
 		Kind:       strings.TrimSpace(fact.Kind),
 	})
-}
-
-func (s *Source) validatePayloadSchemas(result sdkcollector.Result) error {
-	if len(s.payloadSchemas) == 0 {
-		return nil
-	}
-	if err := sdkconformance.ValidatePayloadSchemas(s.payloadSchemas, result); err != nil {
-		return fmt.Errorf("%s: %w", sdkconformance.FindingPayloadSchemaInvalid, err)
-	}
-	return nil
 }

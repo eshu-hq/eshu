@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Request is the bounded JSON document passed to an extension process.
@@ -26,6 +27,11 @@ type Request struct {
 	// continuation calls. It is absent on the first call (which stays
 	// byte-identical to the legacy request) and on every call to a
 	// satellite that never paginates, so older satellites never observe it.
+	//
+	// W3C Trace Context is propagated exclusively via TRACEPARENT/TRACESTATE
+	// environment variables (not on the wire JSON Request) so pre-v0.5.0
+	// satellites that decode Request with DisallowUnknownFields() remain
+	// strictly backwards-compatible across all protocol versions.
 	Continuation *PageContinuation `json:"continuation,omitempty"`
 }
 
@@ -228,6 +234,13 @@ type Config struct {
 	// result over a stored cursor. Nil disables generic cursor lookup and
 	// commit arming.
 	ScopeCursorStore ScopeCursorStore
+	// Tracer, when set, starts the extensionhost.run_claim execution span
+	// around satellite invocation. Nil falls back to otel.Tracer("eshu/extensionhost").
+	Tracer trace.Tracer
+	// TelemetryReplayer, when set, replays validated sdkcollector.Result.Telemetry
+	// deltas into core's cumulative MeterProvider. Nil defaults to a replayer
+	// backed by otel.GetMeterProvider().Meter(CollectorTelemetryMeterName).
+	TelemetryReplayer *TelemetryReplayer
 }
 
 // Source implements collector.ClaimedSource for collector SDK extensions.
@@ -281,4 +294,9 @@ type Source struct {
 	// scopeCursorStore loads and commits generic per-scope collector cursors;
 	// nil disables the seam.
 	scopeCursorStore ScopeCursorStore
+	// tracer starts the extensionhost.run_claim span; nil uses global tracer.
+	tracer trace.Tracer
+	// telemetryReplayer replays validated Result.Telemetry deltas into core's
+	// cumulative MeterProvider.
+	telemetryReplayer *TelemetryReplayer
 }
