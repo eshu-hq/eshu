@@ -35,8 +35,8 @@ const gcpResourceCostEvidenceSource = "reducer/gcp-resources"
 
 // GCP fixture source-order keys, mirroring the EC2/Azure scenarios: each row's
 // source_order_key is what the production row builder stamps
-// (go/internal/reducer/gcp_resource_materialization.go gcpCloudResourceNodeRow,
-// sourceOrderKeyField / go/internal/reducer/source_order_key.go).
+// (go/internal/reducer/cloud/gcp_resource_materialization.go gcpCloudResourceNodeRow,
+// sourceOrderKeyField / go/internal/reducer/payloadcore/sourceorder.go).
 const (
 	gcpOrderKeyRowA          = "2026-07-01T00:00:00.000000000Z|gcp-fact-a"
 	gcpOrderKeyRowB          = "2026-07-01T00:00:00.000000000Z|gcp-fact-b"
@@ -47,7 +47,7 @@ const (
 // contended-loss, and N+1 scenarios: two GCP CloudResource rows in one
 // project/location, shaped EXACTLY like the current production
 // gcpCloudResourceNodeRow row contract
-// (go/internal/reducer/gcp_resource_materialization.go:292-359), INCLUDING the
+// (go/internal/reducer/cloud/gcp_resource_materialization.go), INCLUDING the
 // 7 explicit empty-value parity keys (workload_id, service_name,
 // service_anchor_status, service_anchor_source, service_anchor_reason,
 // service_anchor_names, service_anchor_name_tokens) issue #4995 requires as

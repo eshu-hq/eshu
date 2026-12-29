@@ -26,9 +26,9 @@ and observability, and the domain/fact-kind identifiers
 (`DomainEshuSearchDocument`, `EshuSearchDocumentFactKind`).
 
 **Does not own:** registration into the reducer's domain registry
-(`internal/reducer/registry_additive_domains.go`), adapter wiring into
-`DefaultHandlers` (`internal/reducer/defaults_handlers.go`,
-`internal/reducer/defaults_additive_domains_correlation.go`), the pending-scope
+(`internal/reducer/registry/additive_domains.go`), adapter wiring into
+`DefaultHandlers` (`internal/reducer/registry/defaults_handlers.go`,
+`internal/reducer/registry/defaults_additive_domains_correlation.go`), the pending-scope
 sweeper that drives the domain's intents (`internal/projector`), or the
 Postgres source loader that streams `content_entities`/`content_files` pages
 (`internal/storage/postgres`). Those stay where they were; only this family's

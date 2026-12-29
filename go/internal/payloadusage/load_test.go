@@ -32,7 +32,7 @@ func repoRoot(t *testing.T) string {
 // against this repository's actual go/internal/reducer and
 // github.com/eshu-hq/eshu-sdk/factschema directories (no fixtures) and asserts concrete,
 // hand-verified facts about the aws_resource kind established by reading
-// go/internal/reducer/aws_resource_materialization.go and
+// go/internal/reducer/cloud/aws_resource_materialization.go and
 // aws_relationship_join.go directly (see PR description / commit message for
 // the file:line citations).
 func TestLoadAgainstRealReducer(t *testing.T) {

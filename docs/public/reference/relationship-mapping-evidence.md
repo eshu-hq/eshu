@@ -95,7 +95,7 @@ Deployable-unit correlation is reducer-owned graph truth (`DomainDeployableUnitC
 
 ## Correlation Confidence Calibration
 
-Per-signal confidence priors live in two overridable registries (`WithOverrides(...)`) guarded against hand-tuning drift by an independent synthetic golden set: `DefaultConfidenceRegistry` (`go/internal/relationships/confidence.go`, tested by `confidence_calibration_test.go` + `confidence_calibration_corpus_test.go`) and `DefaultWorkloadSignalConfidence` (`go/internal/reducer/workload_signal_confidence.go`, tested by `workload_signal_calibration_test.go`).
+Per-signal confidence priors live in two overridable registries (`WithOverrides(...)`) guarded against hand-tuning drift by an independent synthetic golden set: `DefaultConfidenceRegistry` (`go/internal/relationships/confidence.go`, tested by `confidence_calibration_test.go` + `confidence_calibration_corpus_test.go`) and `DefaultWorkloadSignalConfidence` (`go/internal/reducer/workload/signal_confidence.go`, tested by `workload_signal_calibration_test.go`).
 
 - Every registered `EvidenceKind` and `WorkloadSignalKind` requires >=2 positive and >=1 negative golden cases (`TestGoldenSetCoverage`, `TestWorkloadGoldenSetCoverage`) with **fixed** `GoldenConfidence` literals (positive = clean-match prior; negative = positive × 0.88; ambiguous = positive × 0.80, requiring corroboration); `TestBadOverrideFailsCalibrationGate` and `TestWorkloadBadOverrideFailsCalibrationGate` prove non-vacuity.
 - `TestPerKindCalibrationMatchesRegistry` and `TestWorkloadPerKindCalibrationMatchesRegistry` hold each prior within **±0.05** of its fixed golden positive mean alongside a deterministic 0.01-step F1 sweep (lowest threshold wins ties).

@@ -272,7 +272,7 @@ func TestMaterializedEdgeCoverageLockstepAgainstRealSpecs(t *testing.T) {
 			"go/internal/storage/cypher/*code_call*.go",
 			"go/internal/ifa/familyodu/documentation_family_odu.go",
 			"go/internal/ifa/documentation_family_catalog.go",
-			"go/internal/reducer/documentation_edge*.go",
+			"go/internal/reducer/codedep/documentation_edge*.go",
 			"go/internal/storage/cypher/edge/writer/*documentation*.go",
 			"specs/ifa-materialized-edge-coverage.v1.yaml",
 			"scripts/lib/ifa_rationale_live.sh",

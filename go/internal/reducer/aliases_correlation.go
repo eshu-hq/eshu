@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package reducer
+
+import reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/correlation"
+
+// AdmittedDeployableUnitRows aliases [reducercorr.AdmittedDeployableUnitRows].
+var AdmittedDeployableUnitRows = reducercorr.AdmittedDeployableUnitRows
+
+// CorpusFencedResolvedRelationshipLoader aliases [reducercorr.CorpusFencedResolvedRelationshipLoader].
+type (
+	CorpusFencedResolvedRelationshipLoader = reducercorr.CorpusFencedResolvedRelationshipLoader
+	// CorpusWaitNarrowing aliases [reducercorr.CorpusWaitNarrowing].
+	CorpusWaitNarrowing = reducercorr.CorpusWaitNarrowing
+	// CorrelatedWorkloadProjectionInputLoader aliases [reducercorr.CorrelatedWorkloadProjectionInputLoader].
+	CorrelatedWorkloadProjectionInputLoader = reducercorr.CorrelatedWorkloadProjectionInputLoader
+	// DeployableUnitCorrelationHandler aliases [reducercorr.DeployableUnitCorrelationHandler].
+	DeployableUnitCorrelationHandler = reducercorr.DeployableUnitCorrelationHandler
+)
+
+// DeployableUnitCorrelationResolutionNotReadyFailureClass aliases [reducercorr.DeployableUnitCorrelationResolutionNotReadyFailureClass].
+const DeployableUnitCorrelationResolutionNotReadyFailureClass = reducercorr.DeployableUnitCorrelationResolutionNotReadyFailureClass
+
+// DeployableUnitEdgeVerifier aliases [reducercorr.DeployableUnitEdgeVerifier].
+type DeployableUnitEdgeVerifier = reducercorr.DeployableUnitEdgeVerifier
+
+// DeployableUnitEdgeWriteUnverifiedFailureClass aliases [reducercorr.DeployableUnitEdgeWriteUnverifiedFailureClass].
+const DeployableUnitEdgeWriteUnverifiedFailureClass = reducercorr.DeployableUnitEdgeWriteUnverifiedFailureClass
+
+// ErrDeployableUnitEdgeVerificationUnavailable aliases [reducercorr.ErrDeployableUnitEdgeVerificationUnavailable].
+var (
+	ErrDeployableUnitEdgeVerificationUnavailable = reducercorr.ErrDeployableUnitEdgeVerificationUnavailable
+	// ExtractDeployableUnitCorrelationRows aliases [reducercorr.ExtractDeployableUnitCorrelationRows].
+	ExtractDeployableUnitCorrelationRows = reducercorr.ExtractDeployableUnitCorrelationRows
+	// ExtractKubernetesNamespaceNodeRows aliases [reducercorr.ExtractKubernetesNamespaceNodeRows].
+	ExtractKubernetesNamespaceNodeRows = reducercorr.ExtractKubernetesNamespaceNodeRows
+	// ExtractKubernetesWorkloadNodeRows aliases [reducercorr.ExtractKubernetesWorkloadNodeRows].
+	ExtractKubernetesWorkloadNodeRows = reducercorr.ExtractKubernetesWorkloadNodeRows
+)
+
+// FingerprintedCorpusFencedResolvedRelationshipLoader aliases [reducercorr.FingerprintedCorpusFencedResolvedRelationshipLoader].
+type (
+	FingerprintedCorpusFencedResolvedRelationshipLoader = reducercorr.FingerprintedCorpusFencedResolvedRelationshipLoader
+	// FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader aliases [reducercorr.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader].
+	FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader = reducercorr.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader
+	// KubernetesLiveObjectsProjector aliases [reducercorr.KubernetesLiveObjectsProjector].
+	KubernetesLiveObjectsProjector = reducercorr.KubernetesLiveObjectsProjector
+)
+
+// KubernetesNamespaceEvidenceSource aliases [reducercorr.KubernetesNamespaceEvidenceSource].
+const KubernetesNamespaceEvidenceSource = reducercorr.KubernetesNamespaceEvidenceSource
+
+// KubernetesNamespaceMaterializationDomainDefinition aliases [reducercorr.KubernetesNamespaceMaterializationDomainDefinition].
+var KubernetesNamespaceMaterializationDomainDefinition = reducercorr.KubernetesNamespaceMaterializationDomainDefinition
+
+// KubernetesNamespaceMaterializationHandler aliases [reducercorr.KubernetesNamespaceMaterializationHandler].
+type (
+	KubernetesNamespaceMaterializationHandler = reducercorr.KubernetesNamespaceMaterializationHandler
+	// KubernetesNamespaceNodeWriter aliases [reducercorr.KubernetesNamespaceNodeWriter].
+	KubernetesNamespaceNodeWriter = reducercorr.KubernetesNamespaceNodeWriter
+)
+
+// KubernetesWorkloadMaterializationDomainDefinition aliases [reducercorr.KubernetesWorkloadMaterializationDomainDefinition].
+var KubernetesWorkloadMaterializationDomainDefinition = reducercorr.KubernetesWorkloadMaterializationDomainDefinition
+
+// KubernetesWorkloadMaterializationHandler aliases [reducercorr.KubernetesWorkloadMaterializationHandler].
+type (
+	KubernetesWorkloadMaterializationHandler = reducercorr.KubernetesWorkloadMaterializationHandler
+	// KubernetesWorkloadNodeWriter aliases [reducercorr.KubernetesWorkloadNodeWriter].
+	KubernetesWorkloadNodeWriter = reducercorr.KubernetesWorkloadNodeWriter
+)
+
+// ResetWorkloadCandidateProbeErrorLogForTesting aliases [reducercorr.ResetWorkloadCandidateProbeErrorLogForTesting].
+var ResetWorkloadCandidateProbeErrorLogForTesting = reducercorr.ResetWorkloadCandidateProbeErrorLogForTesting
+
+// RestrictedCorpusFencedResolvedRelationshipLoader aliases [reducercorr.RestrictedCorpusFencedResolvedRelationshipLoader].
+type (
+	RestrictedCorpusFencedResolvedRelationshipLoader = reducercorr.RestrictedCorpusFencedResolvedRelationshipLoader
+	// WorkloadMaterializationHandler aliases [reducercorr.WorkloadMaterializationHandler].
+	WorkloadMaterializationHandler = reducercorr.WorkloadMaterializationHandler
+)
+
+// WorkloadMaterializationResolutionNotReadyFailureClass aliases [reducercorr.WorkloadMaterializationResolutionNotReadyFailureClass].
+const WorkloadMaterializationResolutionNotReadyFailureClass = reducercorr.WorkloadMaterializationResolutionNotReadyFailureClass

@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package cloud
+
+import (
+	"testing"
+
+	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
+	"github.com/eshu-hq/eshu/go/internal/reducer/iampolicy"
+)
+
+func TestReducerAWSResourceTypeConstantsMatchFactSchema(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		got  string
+		want string
+	}{
+		"iam_role":   {got: iampolicy.ResourceTypeRole, want: awsv1.ResourceTypeIAMRole},
+		"iam_user":   {got: iampolicy.ResourceTypeUser, want: awsv1.ResourceTypeIAMUser},
+		"iam_policy": {got: iampolicy.ResourceTypePolicy, want: awsv1.ResourceTypeIAMPolicy},
+		"iam_group":  {got: iampolicy.ResourceTypeGroup, want: awsv1.ResourceTypeIAMGroup},
+	}
+	for name, tt := range tests {
+		name, tt := name, tt
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if tt.got != tt.want {
+				t.Fatalf("resource type = %q, want factschema token %q", tt.got, tt.want)
+			}
+		})
+	}
+}

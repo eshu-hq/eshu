@@ -1,0 +1,20 @@
+# `go/internal/reducer/registry`
+
+## Ownership
+
+Owns `Registry`, `NewRegistry`, `DefaultDomainDefinitions`, `DefaultHandlers`,
+`NewDefaultRegistry`, additive domain registration helpers, the semantic-entity
+repair queue adapter, and `GraphServiceRuntimeInstanceLoader`.
+
+See `doc.go` for the package contract.
+
+## Dependencies
+
+- Composes domain handlers from `cloud`, `codedep`, `workload`, `correlation`,
+  and existing leaf reducer domain subpackages.
+- Never imports `go/internal/reducer`.
+
+## Telemetry & Operations
+
+- Threads tracer, telemetry instruments, generation freshness checks, and
+  readiness gates from `DefaultHandlers` into each registered domain handler.

@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-terraform-state
 reducer_bindings:
-    - reducer/reducer_handle_ecs_binding
+    - workload/reducer_handle_ecs_binding
 declaration: go/internal/facts/cloud/terraform_state.go:110

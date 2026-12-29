@@ -46,7 +46,7 @@
 # write: ACCESS EXCLUSIVE on fact_records blocks readers, and the claim/ack
 # path never touches that table, so the row stays claimed while the handler
 # is held. The handler struct embeds FactLoader
-# (go/internal/reducer/workload_cloud_relationship_materialization.go:58)
+# (go/internal/reducer/workload/runtime_cloud_relationship_materialization.go)
 # and Handle refuses to run without it (:103) before passing it to the
 # extraction path (:138) -- the pre-write window the lock needs, measured for
 # codeowners at 14s of visibly-waiting backends and re-proven by this

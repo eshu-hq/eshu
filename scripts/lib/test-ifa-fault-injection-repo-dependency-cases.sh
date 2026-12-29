@@ -304,7 +304,7 @@ run_ifa_fault_injection_repo_dependency_cases() {
 	[[ "${production_go_count}" =~ ^[0-9]+$ && "${production_go_count}" -gt 100 ]] || return 1
 	! printf '%s\n' "${production_go_files}" | rg -- '_test\.go$' > /dev/null || return 1
 	[[ "${production_go_files}" == *'/go/internal/storage/cypher/canonical.go'* ]] || return 1
-	[[ "${production_go_files}" == *'/go/internal/reducer/workload_materializer.go'* ]] || return 1
+	[[ "${production_go_files}" == *'/go/internal/reducer/workload/materializer.go'* ]] || return 1
 	anchor_count="$(rg -U -g '*.go' -g '!*_test.go' --fixed-strings --json -- "${repo_batch_anchor}" "${root}" \
 		| jq -s '[.[] | select(.type == "match")] | length')"
 	[[ "${anchor_count}" == 1 ]] || return 1

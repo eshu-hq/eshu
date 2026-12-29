@@ -9,9 +9,9 @@ admission_exempt: true
 producers:
     - git-parser-core
 reducer_bindings:
+    - codedep/reducer_build_code_import_repo_dependency_intents
     - correlation/correlation_build_package_source_decisions
     - materialization/materialization_handle
-    - reducer/reducer_build_code_import_repo_dependency_intents
     - semantic/semantic_handle
     - shell/shell_handle
 declaration: go/internal/facts/legacy_git_kinds.go:26

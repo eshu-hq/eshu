@@ -65,7 +65,7 @@ vocabulary for a workload with no resolved environment. The constant's
 runtime wiring is landing incrementally with the consumers that emit the new
 evidence classes, which surface unbindable evidence as `environment-unbound`
 instead of dropping it silently: (namespace labels) has landed --
-`go/internal/reducer/kubernetes_namespace_materialization.go`'s
+`go/internal/reducer/correlation/kubernetes_namespace_materialization.go`'s
 `KubernetesNamespaceMaterializationHandler` classifies every
 `kubernetes_live.namespace` fact whose labels carry no alias-recognized
 environment value as `StateEnvironmentUnbound` and writes NO `Environment`

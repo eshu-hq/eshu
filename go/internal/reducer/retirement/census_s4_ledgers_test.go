@@ -81,9 +81,9 @@ func TestCensusS4LedgerDispositions(t *testing.T) {
 // non-repository-scoped. The backfiller is generic: its evidence sources
 // come from the reducer wiring list, checked by AST in the same test.
 var projectedSourceEdgeWriters = map[string]reducercontract.Domain{
-	"internal/reducer/aws_relationship_join.go":                                reducercontract.DomainAWSRelationshipMaterialization,
-	"internal/reducer/azure_relationship_materialization.go":                   reducercontract.DomainAzureRelationshipMaterialization,
-	"internal/reducer/gcp_relationship_materialization.go":                     reducercontract.DomainGCPRelationshipMaterialization,
+	"internal/reducer/cloud/aws_relationship_join.go":                          reducercontract.DomainAWSRelationshipMaterialization,
+	"internal/reducer/cloud/azure_relationship_materialization.go":             reducercontract.DomainAzureRelationshipMaterialization,
+	"internal/reducer/cloud/gcp_relationship_materialization.go":               reducercontract.DomainGCPRelationshipMaterialization,
 	"internal/reducer/obscoverage/observability_coverage_materialization.go":   reducercontract.DomainObservabilityCoverageMaterialization,
 	"internal/reducer/secgroup/security_group_reachability_materialization.go": reducercontract.DomainSecurityGroupReachabilityMaterialization,
 }
@@ -91,7 +91,7 @@ var projectedSourceEdgeWriters = map[string]reducercontract.Domain{
 // projectedSourceEdgeInfraAllowlist holds the infrastructure files that
 // implement the store and generic backfiller for projected_source_edge.
 var projectedSourceEdgeInfraAllowlist = map[string]struct{}{
-	"internal/reducer/projected_source_edge_backfill.go":       {},
+	"internal/reducer/cloud/projected_source_edge_backfill.go": {},
 	"internal/reducer/contract/projected_source_ledger.go":     {},
 	"internal/storage/postgres/projected_source_edge_store.go": {},
 }

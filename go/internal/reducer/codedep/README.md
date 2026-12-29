@@ -1,0 +1,26 @@
+# `go/internal/reducer/codedep`
+
+## Ownership
+
+Owns repository-level code-import edge materialization, documentation and
+rationale edge materialization, submodule pin edge materialization, and the
+repo-dependency shared-projection runner (acceptance gate, cycle/replay
+handling, lease quarantine, and telemetry).
+
+See `doc.go` for the package contract.
+
+## Dependencies
+
+- Depends only on leaf reducer contracts (`contract`, `payloadcore`, `gpphase`,
+  `sharedintent`, `factload`, `factdecode`, `crossrepo`, `manifestdep`,
+  `packages/correlation`, `workload/handle`) and shared graph/telemetry
+  contracts.
+- Never imports `go/internal/reducer`, `cloud`, `workload`, `correlation`, or
+  `registry`.
+
+## Telemetry & Operations
+
+- Emits repo-dependency runner poll/backoff, acceptance, replay, quarantine,
+  and handler telemetry through `internal/telemetry` and `pkg/log`.
+- Preserves bounded 10s lease claim/release contexts and generation-local
+  refresh fences.

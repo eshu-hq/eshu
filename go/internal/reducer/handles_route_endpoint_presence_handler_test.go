@@ -63,7 +63,7 @@ func TestWorkloadMaterializationHandlerPublishesEndpointRepoPathPresence(t *test
 	if len(presenceWriter.upserts) == 0 {
 		t.Fatal("no endpoint repo/path presence upsert recorded")
 	}
-	wantUID := apiEndpointRepoPathPresenceKey("repo-service-api", "/widgets")
+	wantUID := gpphase.APIEndpointRepoPathPresenceKey("repo-service-api", "/widgets")
 	found := false
 	for _, batch := range presenceWriter.upserts {
 		for _, row := range batch {

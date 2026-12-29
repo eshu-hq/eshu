@@ -55,8 +55,8 @@ fi
 # --- (b) failing-first: drop a declared field a real handler still reads ---
 # aws_resource.v1.schema.json declares "resource_type" as required; every
 # migrated aws_resource consumer reads resource.ResourceType (see
-# go/internal/reducer/aws_resource_materialization.go's cloudResourceNodeRow
-# and go/internal/reducer/aws_relationship_join.go's resource-uid helper).
+# go/internal/reducer/cloud/aws_resource_materialization.go's cloudResourceNodeRow
+# and go/internal/reducer/cloud/aws_relationship_join.go's resource-uid helper).
 # Copying the pinned eshu-sdk/factschema schema dir into a temp directory and
 # dropping resource_type there must fail the CLI gate and name the field, the
 # fact kind, and at least one real handler file — never mutating the read-only

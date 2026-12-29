@@ -86,7 +86,7 @@ func collectRepoIDs(rows []sharedintent.Row) []string {
 // domain's mixed-batch retract (#5998 review F6): one ProcessPartitionOnce
 // batch can legitimately contain some repositories' refresh rows correctly
 // flagged delta_projection:true (buildRationaleRefreshIntents,
-// go/internal/reducer/rationale_edge_intents.go, gates that flag per
+// go/internal/reducer/codedep/rationale_edge_intents.go, gates that flag per
 // repository) alongside sibling repositories' refresh rows that carry no
 // delta_projection key at all -- a repository on a full generation whose scope
 // happens to share a partition bucket with a delta-generation sibling.

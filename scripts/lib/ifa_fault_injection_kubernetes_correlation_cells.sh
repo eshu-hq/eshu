@@ -128,7 +128,7 @@ ifa_kubernetes_correlation_release_fact_records_lock() {
 # canonical_nodes_committed/kubernetes_workload_uid phase), and that phase is
 # published by the kubernetes_workload_materialization reducer during Handle
 # -- which reads fact_records (FactLoader nil-guard then LoadFactsForKinds,
-# go/internal/reducer/kubernetes_workload_materialization.go:111-121).
+# go/internal/reducer/correlation/kubernetes_workload_materialization.go).
 # Locking first therefore deadlocks the cell by design: the scoped reducer
 # idles against a still-pending row forever. So the cell runs a prereq-scoped
 # reducer first and this helper waits for exactly the acceptance unit the

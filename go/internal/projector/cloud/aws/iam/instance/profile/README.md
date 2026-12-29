@@ -20,7 +20,7 @@ scope-generation boundaries, constructs and owns the immutable fact lookup,
 preserves family order, and owns projection lifecycle, queue writes, retries,
 and telemetry. The reducer's `DomainIAMInstanceProfileRoleMaterialization`
 handler (`IAMInstanceProfileRoleMaterializationHandler`, wired in
-`go/internal/reducer/defaults_additive_domains_cloud_posture.go`) owns the
+`go/internal/reducer/registry/defaults_additive_domains_cloud_posture.go`) owns the
 profile/role join, the retract-first edge lifecycle, the readiness check
 against the `CloudResource`-keyspace canonical-nodes-committed phase, and the
 backend-neutral edge write and retract through

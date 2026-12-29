@@ -176,7 +176,7 @@ func relationshipFamilyOwner(relType string) (string, bool) {
 // writers the materialized-edge family registry does not catalog:
 // CAN_PERFORM is written by iam_can_perform_materialization
 // (go/internal/reducer/iamcan) and INSTANCE_OF by workload_materialization
-// (go/internal/reducer/workload_materializer.go,
+// (go/internal/reducer/workload/materializer.go,
 // workload_materialization_handler.go). Both already appear in
 // postgres.ValueFlowInputsFenceReducerDomains.
 var cloudSinkChainRelationshipOwners = map[string]reducercontract.Domain{

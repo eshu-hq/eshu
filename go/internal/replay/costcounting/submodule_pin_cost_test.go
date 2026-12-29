@@ -32,7 +32,7 @@ const submodulePinCostEvidenceSource = "reducer/submodule"
 // submodulePinEdgeFixtureRows is the deterministic input for both the
 // positive and N+1 scenarios: two PINS_SUBMODULE edge rows for one parent
 // repository, shaped exactly like buildSubmodulePinIntentRows
-// (go/internal/reducer/submodule_pin_materialization.go) builds them from
+// (go/internal/reducer/codedep/submodule_pin_materialization.go) builds them from
 // extracted (parent_repo_id, resolved_repo_id, submodule_path, pinned_sha)
 // rows, for the reducer_domain submodule_pin (specs/fact-kind-registry.v1.yaml
 // "submodule" family, DomainSubmodulePin intent / DomainSubmodulePinEdges
@@ -74,7 +74,7 @@ func submodulePinEdgeFixtureRows() []sharedintent.Row {
 
 // newInstrumentedSubmodulePinEdgeWriter builds the production
 // edgewriter.EdgeWriter used by SubmodulePinEdgeMaterializationHandler
-// (go/internal/reducer/submodule_pin_materialization.go), wired over a
+// (go/internal/reducer/codedep/submodule_pin_materialization.go), wired over a
 // groupCountingExecutor that implements GroupExecutor so WriteEdges takes its
 // atomic-transaction path. EdgeWriter.Instruments is the same field
 // go/internal/app/reducer/graph/endpoint_presence_wiring.go newHandlerEdgeWriter sets from

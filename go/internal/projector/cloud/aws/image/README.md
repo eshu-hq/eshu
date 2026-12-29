@@ -21,7 +21,7 @@ scope-generation boundaries, constructs and owns the immutable fact lookup,
 preserves family order, and owns projection lifecycle, queue writes, retries,
 and telemetry. The reducer's `DomainAWSCloudImageMaterialization` handler
 (`AWSCloudImageMaterializationHandler`, wired in
-`go/internal/reducer/defaults_additive_domains_cloud_relationships.go`) owns
+`go/internal/reducer/registry/defaults_additive_domains_cloud_relationships.go`) owns
 the retract-first edge lifecycle, the `sourceNodesReady` readiness check
 against the `CloudResource`-keyspace canonical-nodes-committed phase, the
 `target_not_materialized` reclassification through its

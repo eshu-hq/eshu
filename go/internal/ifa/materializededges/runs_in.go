@@ -47,9 +47,9 @@ func runsInExpectedEdgesPath(repoRoot string) string {
 // CAN PRODUCE for one repository are two different claims, and this guard
 // only exercises the second one live. ExtractWorkloadCandidates aggregates
 // every workload signal into one repoSignals entry keyed by repo_id alone
-// (go/internal/reducer/candidate_loader.go), and BuildProjectionRows
+// (go/internal/reducer/workload/candidate_loader.go), and BuildProjectionRows
 // emits exactly one WorkloadRow per WorkloadCandidate
-// (go/internal/reducer/projection.go, one loop iteration per
+// (go/internal/reducer/workload/projection.go, one loop iteration per
 // candidate, deduped by workloadID) -- so a single repository yields AT MOST
 // ONE Workload through today's candidate path. The N>1-Workload cross
 // product the no-LIMIT template permits is real and DEFENDED here (the
@@ -64,9 +64,9 @@ func runsInExpectedEdgesPath(repoRoot string) string {
 // admission engine the LIVE workload-materialization handler routes every
 // candidate through -- CorrelatedWorkloadProjectionInputLoader.
 // LoadWorkloadProjectionInputs
-// (go/internal/reducer/correlated_workload_projection_input_loader.go) ->
+// (go/internal/reducer/correlation/correlated_workload_projection_input_loader.go) ->
 // admittedCorrelatedWorkloadCandidates -> deployableUnitRulePack's rule-pack
-// selection (deployableUnitRulePack in go/internal/reducer/deployable_unit_correlation.go). A
+// selection (deployableUnitRulePack in go/internal/reducer/correlation/deployable_unit.go). A
 // candidate this guard's pure projection sees as fully materialized can
 // still be REJECTED live if its provenance selects a rule pack whose
 // MinAdmissionConfidence or RequiredEvidence the candidate does not satisfy.

@@ -16,7 +16,7 @@ and read surface. But the **payload** — the part that actually carries the
 data — is `map[string]any`, persisted as unvalidated JSONB
 (`go/internal/storage/postgres/migrations/003_fact_records.sql`), and consumed through
 helpers like `payloadString(env.Payload, "account_id")` that return `""` when
-a key is missing (`go/internal/reducer/aws_relationship_join.go`).
+a key is missing (`go/internal/reducer/cloud/aws_relationship_join.go`).
 
 Two consequences:
 

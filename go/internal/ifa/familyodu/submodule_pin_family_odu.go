@@ -27,7 +27,7 @@ import (
 // submodule_pin_edges mirrors codeowners_ownership_edges structurally
 // (single-stage, EdgeWriter-only, no IntentWriter — see
 // SubmodulePinEdgeMaterializationHandler,
-// go/internal/reducer/submodule_pin_materialization.go), so this loader is
+// go/internal/reducer/codedep/submodule_pin_materialization.go), so this loader is
 // CodeownersFamilyOdu's loader (codeowners_family_odu.go) with the family
 // name swapped: same strict-decode rationale, same DisallowUnknownFields
 // contract, same single-scope/non-empty-facts fail-closed checks.

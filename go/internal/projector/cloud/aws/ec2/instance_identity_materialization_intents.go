@@ -26,7 +26,7 @@ import (
 // reuses. This is the deliberate distinction #5448 CRUX-1 requires: the EC2
 // instance CloudResource node this domain augments is owned by the posture
 // path, not by the generic aws_resource node path (which explicitly excludes
-// aws_ec2_instance, see go/internal/reducer/aws_resource_materialization.go).
+// aws_ec2_instance, see go/internal/reducer/cloud/aws_resource_materialization.go).
 //
 // Triggering on the posture fact rather than on any aws_resource fact is the
 // #5743 residual fix: the readiness gate for this domain waits on the EC2

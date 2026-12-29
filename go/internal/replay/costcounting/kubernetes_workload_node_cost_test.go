@@ -35,9 +35,9 @@ const kubernetesWorkloadNodeCostEvidenceSource = "reducer/kubernetes-workloads"
 
 // Kubernetes fixture source-order keys, mirroring the EC2/Azure/GCP
 // scenarios: each row's source_order_key is what the production row builder
-// stamps (go/internal/reducer/kubernetes_workload_materialization.go
+// stamps (go/internal/reducer/correlation/kubernetes_workload_materialization.go
 // kubernetesWorkloadNodeRow, sourceOrderKeyField /
-// go/internal/reducer/source_order_key.go).
+// go/internal/reducer/payloadcore/sourceorder.go).
 const (
 	kubernetesWorkloadOrderKeyRowA          = "2026-07-01T00:00:00.000000000Z|k8s-fact-a"
 	kubernetesWorkloadOrderKeyRowB          = "2026-07-01T00:00:00.000000000Z|k8s-fact-b"
@@ -48,7 +48,7 @@ const (
 // positive, contended-loss, and N+1 scenarios: two KubernetesWorkload rows in
 // one cluster/namespace, shaped EXACTLY like the current production
 // kubernetesWorkloadNodeRow row contract
-// (go/internal/reducer/kubernetes_workload_materialization.go:295-325). The
+// (go/internal/reducer/correlation/kubernetes_workload_materialization.go). The
 // node uid is the live object_id (never the raw metadata.uid, which is
 // carried as workload_uid only — see that function's doc comment).
 // k8snodewriter.WorkloadNodeWriter has one Cypher template and no per-row

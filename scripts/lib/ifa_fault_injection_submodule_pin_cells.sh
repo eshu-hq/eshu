@@ -5,7 +5,7 @@
 # SubmodulePinEdgeMaterializationHandler is the same EdgeWriter-only,
 # no-IntentWriter shape as CodeownersOwnershipEdgeMaterializationHandler
 # (both: FactLoader, EdgeWriter, PriorGenerationCheck, Instruments; `rg -c
-# IntentWriter go/internal/reducer/submodule_pin_materialization.go` returns
+# IntentWriter go/internal/reducer/codedep/submodule_pin_materialization.go` returns
 # nothing, exit 1), so the same lock target -- fact_records, blocking the
 # handler's first synchronous read -- applies for the same reason.
 #
@@ -48,7 +48,7 @@
 # (reducer.DomainSubmodulePin, go/internal/reducer/intent.go:82), loads its
 # facts via FactStore.ListFactsByKind -> FROM fact_records
 # (go/internal/storage/postgres/facts_filtered.go:140,
-# go/internal/reducer/submodule_pin_delta_scope.go:38-55), and writes the
+# go/internal/reducer/codedep/submodule_pin_delta_scope.go), and writes the
 # PINS_SUBMODULE edges DIRECTLY to the graph through EdgeWriter.WriteEdges
 # (submodule_pin_materialization.go:92), then acks. DomainSubmodulePinEdges
 # is a ProjectionDomain LABEL on those rows (submodule_pin_materialization.go:83,94),

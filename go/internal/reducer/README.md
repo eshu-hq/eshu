@@ -10,7 +10,11 @@ family packages move below the parent without an import cycle. Root domain
 constants re-export the contract catalog, including shared-projection names.
 `ParseDomain` admits the known reducer validation identifiers, including the
 three reserved non-registrable identifiers; shared-projection names remain a
-separate catalog.
+separate catalog. The engine, runtime, service loop, and compatibility aliases
+remain in root while domain materializers and catalog wiring live in acyclic
+subpackages [`cloud`](cloud/README.md), [`codedep`](codedep/README.md),
+[`workload`](workload/README.md), [`correlation`](correlation/README.md), and
+[`registry`](registry/README.md).
 
 Reducer changes carry the highest correctness risk in the codebase. Wrong
 graph truth, query truth, or deployment truth is a product failure. Track the

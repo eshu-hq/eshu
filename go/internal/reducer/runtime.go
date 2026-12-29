@@ -12,6 +12,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
@@ -82,12 +83,24 @@ type Runtime struct {
 }
 
 // NewRuntime constructs a reducer runtime over the supplied registry.
-func NewRuntime(registry Registry) (*Runtime, error) {
-	if registry.defs == nil {
-		registry.defs = make(map[reducercontract.Domain]DomainDefinition)
+func NewRuntime(reg Registry) (*Runtime, error) {
+	return &Runtime{registry: reg}, nil
+}
+
+// NewDefaultRuntime builds a reducer runtime from the default domain catalog.
+func NewDefaultRuntime(handlers DefaultHandlers) (*Runtime, error) {
+	reg, err := registry.NewDefaultRegistry(handlers)
+	if err != nil {
+		return nil, err
 	}
 
-	return &Runtime{registry: registry}, nil
+	rt, err := NewRuntime(reg)
+	if err != nil {
+		return nil, err
+	}
+	rt.GenerationCheck = handlers.GenerationCheck
+	rt.ActiveGeneration = handlers.ActiveGeneration
+	return rt, nil
 }
 
 // Enqueue persists one reducer intent in the bounded runtime queue.

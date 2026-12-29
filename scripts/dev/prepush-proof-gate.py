@@ -396,6 +396,8 @@ def has_companion_test(prod_file, test_files):
         else:
             if t_dir == prod_dir:
                 return True
+            if prod_dir == "scripts/lib/ifa_family_registry/rows" and t_lower == "scripts/lib/test-ifa-family-registry-derived-pins-cases.sh":
+                return True
             if norm_stem and norm_stem in t_norm and ((parent_dir and t_dir == parent_dir) or t_lower.startswith("tests/") or "/tests/" in t_lower):
                 return True
     return False

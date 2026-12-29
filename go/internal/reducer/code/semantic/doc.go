@@ -47,7 +47,7 @@
 // PhaseRepair does not satisfy this package's interface directly even though
 // every field matches; the root wires it through
 // semanticEntityRepairQueueAdapter
-// (internal/reducer/semantic_entity_repair_queue_adapter.go), a narrow
+// (internal/reducer/registry/semantic_entity_repair_queue_adapter.go), a narrow
 // translation between the two named types, not a duplicated implementation.
 //
 // # Observability

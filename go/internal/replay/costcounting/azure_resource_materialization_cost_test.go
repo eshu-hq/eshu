@@ -35,8 +35,8 @@ const azureResourceCostEvidenceSource = "reducer/azure-resources"
 
 // Azure fixture source-order keys, mirroring the EC2 scenario's naming and the
 // #5007 owner-ledger gate's field read: each row's source_order_key is what
-// the production row builder stamps (go/internal/reducer/azure_resource_materialization.go
-// azureCloudResourceNodeRow, sourceOrderKeyField / go/internal/reducer/source_order_key.go).
+// the production row builder stamps (go/internal/reducer/cloud/azure_resource_materialization.go
+// azureCloudResourceNodeRow, sourceOrderKeyField / go/internal/reducer/payloadcore/sourceorder.go).
 const (
 	azureOrderKeyRowA          = "2026-07-01T00:00:00.000000000Z|azure-fact-a"
 	azureOrderKeyRowB          = "2026-07-01T00:00:00.000000000Z|azure-fact-b"
@@ -47,7 +47,7 @@ const (
 // contended-loss, and N+1 scenarios: two Azure CloudResource rows in one
 // subscription/location, shaped EXACTLY like the current production
 // azureCloudResourceNodeRow row contract
-// (go/internal/reducer/azure_resource_materialization.go:196-231) — Azure's
+// (go/internal/reducer/cloud/azure_resource_materialization.go) — Azure's
 // row builder does NOT set the workload_id/service_name/service_anchor_*
 // parity keys the GCP builder explicitly stamps for issue #4995 (there is no
 // Azure service-anchor decision source today), so this fixture deliberately

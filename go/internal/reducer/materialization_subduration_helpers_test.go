@@ -202,9 +202,9 @@ func assertInputReady(t *testing.T, result reducercontract.Result, domain string
 	if result.SubSignals == nil {
 		t.Fatalf("%s: SubSignals must not be nil", domain)
 	}
-	got, ok := result.SubSignals[diagnosticSignalInputReady]
+	got, ok := result.SubSignals[reducercontract.DiagnosticSignalInputReady]
 	if !ok {
-		t.Fatalf("%s: SubSignals missing %q; got keys: %v", domain, diagnosticSignalInputReady, mapKeys(result.SubSignals))
+		t.Fatalf("%s: SubSignals missing %q; got keys: %v", domain, reducercontract.DiagnosticSignalInputReady, mapKeys(result.SubSignals))
 	}
 	if got != want {
 		t.Fatalf("%s: input_ready = %v, want %v", domain, got, want)
@@ -218,9 +218,9 @@ func assertWrittenRows(t *testing.T, result reducercontract.Result, domain strin
 	if result.SubSignals == nil {
 		t.Fatalf("%s: SubSignals must not be nil", domain)
 	}
-	got, ok := result.SubSignals[diagnosticSignalWrittenRows]
+	got, ok := result.SubSignals[reducercontract.DiagnosticSignalWrittenRows]
 	if !ok {
-		t.Fatalf("%s: SubSignals missing %q; got keys: %v", domain, diagnosticSignalWrittenRows, mapKeys(result.SubSignals))
+		t.Fatalf("%s: SubSignals missing %q; got keys: %v", domain, reducercontract.DiagnosticSignalWrittenRows, mapKeys(result.SubSignals))
 	}
 	if got != float64(want) {
 		t.Fatalf("%s: written_rows = %v, want %d", domain, got, want)
@@ -233,9 +233,9 @@ func assertWrittenRowsGreater(t *testing.T, result reducercontract.Result, domai
 	if result.SubSignals == nil {
 		t.Fatalf("%s: SubSignals must not be nil", domain)
 	}
-	got, ok := result.SubSignals[diagnosticSignalWrittenRows]
+	got, ok := result.SubSignals[reducercontract.DiagnosticSignalWrittenRows]
 	if !ok {
-		t.Fatalf("%s: SubSignals missing %q; got keys: %v", domain, diagnosticSignalWrittenRows, mapKeys(result.SubSignals))
+		t.Fatalf("%s: SubSignals missing %q; got keys: %v", domain, reducercontract.DiagnosticSignalWrittenRows, mapKeys(result.SubSignals))
 	}
 	if got <= float64(threshold) {
 		t.Fatalf("%s: written_rows = %v, want > %d", domain, got, threshold)

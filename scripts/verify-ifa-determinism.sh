@@ -16,7 +16,7 @@
 # Why both cassettes: the demo-org cassette alone has exactly one scope and
 # one generation, so `concurrentreplay.Driver` has exactly one work unit for
 # ANY worker count — varying N over it proves repeatability, not a worker
-# matrix (see go/internal/reducer/gcp_resource_materialization_teeth.go's doc
+# matrix (see go/internal/reducer/cloud/gcp_resource_materialization_teeth.go's doc
 # for the measured-inert finding this exposed). The generated synth-multiscope
 # cassette (`ifa synth-cassette -projects 8 -resources 64`) adds 8 disjoint
 # GCP project scopes — disjoint by construction, since every generated

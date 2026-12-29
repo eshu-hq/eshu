@@ -81,7 +81,7 @@ for that, not just a matching method set — a queue built against
 this package's `GraphProjectionPhaseRepairQueue` directly, even though every
 field matches. The root wires it through
 `semanticEntityRepairQueueAdapter`
-(`internal/reducer/semantic_entity_repair_queue_adapter.go`), which converts
+(`internal/reducer/registry/semantic_entity_repair_queue_adapter.go`), which converts
 between the two named repair-row types field-by-field; only when
 `handlers.GraphProjectionRepairQueue` is non-nil, to avoid handing the
 handler a non-nil adapter interface wrapping a nil queue.
