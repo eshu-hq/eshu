@@ -7,7 +7,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -93,7 +93,7 @@ ORDER BY repo_id, observed_at DESC, fact_id DESC
 `
 
 // RepoScopeResolver resolves repository graph IDs to their active scope and
-// generation identities. Implements reducer.DeploymentRepoScopeResolver.
+// generation identities. Implements reducerroot.DeploymentRepoScopeResolver.
 type RepoScopeResolver struct {
 	DB db.Queryer
 }
@@ -104,7 +104,7 @@ type RepoScopeResolver struct {
 func (r RepoScopeResolver) ResolveRepoActiveGenerations(
 	ctx context.Context,
 	repoIDs []string,
-) (map[string]reducer.RepoScopeIdentity, error) {
+) (map[string]reducerroot.RepoScopeIdentity, error) {
 	if r.DB == nil || len(repoIDs) == 0 {
 		return nil, nil
 	}
@@ -115,7 +115,7 @@ func (r RepoScopeResolver) ResolveRepoActiveGenerations(
 	}
 	defer func() { _ = rows.Close() }()
 
-	result := make(map[string]reducer.RepoScopeIdentity, len(repoIDs))
+	result := make(map[string]reducerroot.RepoScopeIdentity, len(repoIDs))
 	for rows.Next() {
 		var repoID, scopeID, generationID string
 		if err := rows.Scan(&repoID, &scopeID, &generationID); err != nil {
@@ -125,7 +125,7 @@ func (r RepoScopeResolver) ResolveRepoActiveGenerations(
 		if repoID == "" {
 			continue
 		}
-		result[repoID] = reducer.RepoScopeIdentity{
+		result[repoID] = reducerroot.RepoScopeIdentity{
 			ScopeID:      scopeID,
 			GenerationID: generationID,
 		}

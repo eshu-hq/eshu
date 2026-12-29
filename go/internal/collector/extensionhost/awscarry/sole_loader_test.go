@@ -306,7 +306,7 @@ func TestNonCarriedFailureObserverSoleLoaderTrustedAdvisor(t *testing.T) {
 		t.Parallel()
 		for _, svc := range []string{ServiceTrustedAdvisor, "trusted_advisor"} {
 			obs := NewNonCarriedFailureObserver()
-			obs.Observe(warningFactWithClaimRegions(t, svc, "us-east-1", awsv1.ErrorClassThrottled, []string{"us-east-1"}, true))
+			observeNonCarried(obs, warningFactWithClaimRegions(t, svc, "us-east-1", awsv1.ErrorClassThrottled, []string{"us-east-1"}, true))
 			if obs.HasFailedSlices() || len(obs.FailedSlices()) != 0 {
 				t.Fatalf("%s sole-loader FailedSlices() = %+v, want empty", svc, obs.FailedSlices())
 			}
@@ -328,7 +328,7 @@ func TestNonCarriedFailureObserverSoleLoaderTrustedAdvisor(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				obs := NewNonCarriedFailureObserver()
-				obs.Observe(warn)
+				observeNonCarried(obs, warn)
 				got := obs.FailedSlices()
 				if !obs.HasFailedSlices() || len(got) != 1 || got[0].ServiceKind != ServiceTrustedAdvisor || got[0].Regional {
 					t.Fatalf("FailedSlices() = %+v, want global trustedadvisor slice", got)
@@ -340,7 +340,7 @@ func TestNonCarriedFailureObserverSoleLoaderTrustedAdvisor(t *testing.T) {
 	t.Run("sole-loader ssm_host_inventory remains non-carried", func(t *testing.T) {
 		t.Parallel()
 		obs := NewNonCarriedFailureObserver()
-		obs.Observe(warningFactWithClaimRegions(t, ServiceSSMHostInventory, "us-east-1", awsv1.ErrorClassThrottled, []string{"us-east-1"}, true))
+		observeNonCarried(obs, warningFactWithClaimRegions(t, ServiceSSMHostInventory, "us-east-1", awsv1.ErrorClassThrottled, []string{"us-east-1"}, true))
 		got := obs.FailedSlices()
 		if !obs.HasFailedSlices() || len(got) != 1 || got[0].ServiceKind != ServiceSSMHostInventory || !got[0].Regional || got[0].Region != "us-east-1" {
 			t.Fatalf("FailedSlices() = %+v, want regional ssm_host_inventory slice", got)
@@ -433,7 +433,7 @@ func TestTrustedAdvisorMixedSoleAndNonSoleAgree(t *testing.T) {
 			}
 			obs := NewNonCarriedFailureObserver()
 			for _, env := range tc.envs {
-				obs.Observe(env)
+				observeNonCarried(obs, env)
 			}
 			if !obs.HasFailedSlices() || !reflect.DeepEqual(obs.FailedSlices(), wantNonCarried) {
 				t.Fatalf("Observer = (has=%v, slices=%+v), want (true, %+v)", obs.HasFailedSlices(), obs.FailedSlices(), wantNonCarried)

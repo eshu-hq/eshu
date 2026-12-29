@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
+	cloudjoin "github.com/eshu-hq/eshu/go/internal/contract/cloud/join"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
 // candidateSiblingScopesQuery samples readiness of canonical AWS scopes sharing
@@ -169,19 +169,19 @@ type RelationshipTargetStore struct {
 func (s *RelationshipTargetStore) LoadSiblingTargets(
 	ctx context.Context,
 	request cloudjoin.SiblingTargetRequest,
-) (cloudjoin.SiblingTargetSnapshot, error) {
+) (cloudjoin.SiblingTargetSnapshot[facts.Envelope], error) {
 	if s == nil {
-		return cloudjoin.SiblingTargetSnapshot{}, fmt.Errorf("aws relationship cross-scope target store requires a database")
+		return cloudjoin.SiblingTargetSnapshot[facts.Envelope]{}, fmt.Errorf("aws relationship cross-scope target store requires a database")
 	}
 	keys := normalizeNonEmptyKeys(request.TargetKeys)
 	if len(keys) == 0 {
-		return cloudjoin.SiblingTargetSnapshot{}, nil
+		return cloudjoin.SiblingTargetSnapshot[facts.Envelope]{}, nil
 	}
 	scopes, err := s.ListSiblingScopes(ctx, request.AccountID, request.Region, request.ExcludeScopeID)
 	if err != nil {
-		return cloudjoin.SiblingTargetSnapshot{}, err
+		return cloudjoin.SiblingTargetSnapshot[facts.Envelope]{}, err
 	}
-	snapshot := cloudjoin.SiblingTargetSnapshot{
+	snapshot := cloudjoin.SiblingTargetSnapshot[facts.Envelope]{
 		Scopes:    scopes,
 		Resources: make(map[string][]facts.Envelope),
 	}
@@ -201,7 +201,7 @@ func (s *RelationshipTargetStore) LoadSiblingTargets(
 
 	resources, err := s.loadTargetFactsBatch(ctx, activeScopeIDs, activeGenIDs, keys)
 	if err != nil {
-		return cloudjoin.SiblingTargetSnapshot{}, err
+		return cloudjoin.SiblingTargetSnapshot[facts.Envelope]{}, err
 	}
 	snapshot.Resources = resources
 	return snapshot, nil

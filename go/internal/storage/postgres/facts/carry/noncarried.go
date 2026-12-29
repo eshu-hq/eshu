@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
+	awscarry "github.com/eshu-hq/eshu/go/internal/contract/aws/carry"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
@@ -172,11 +172,15 @@ func EvaluateNonCarriedGuard(
 	primary NonCarriedGuardSide,
 	secondary *NonCarriedGuardSide,
 	successorFacts int,
-	observer *awscarry.NonCarriedFailureObserver,
+	observer awscarry.NonCarriedObserver,
 ) (NonCarriedGuardOutcome, error) {
-	failed := observer.FailedSlices()
+	var failed []awscarry.NonCarriedSlice
+	var successorWarnings int
+	if observer != nil {
+		failed = observer.FailedSlices()
+		successorWarnings = observer.WarningCount()
+	}
 	services := failedServiceList(failed)
-	successorWarnings := observer.WarningCount()
 
 	start := time.Now()
 	counts, err := CountNonCarriedPriorFacts(ctx, queryer, scopeID, primary.GenerationID, failed)

@@ -6,6 +6,8 @@ package securityalert
 import (
 	"testing"
 	"time"
+
+	alertmatch "github.com/eshu-hq/eshu/go/internal/packageidentity/alert"
 )
 
 // matchSecurityAlertConsumptionOracle is the test-side linear oracle for
@@ -29,7 +31,7 @@ func securityAlertImpactMatches(alert ProviderSecurityAlert, impact SecurityAler
 	if !securityAlertImpactPackageMatches(alert, impact) {
 		return false
 	}
-	return securityAlertAdvisoryIDsMatch(
+	return alertmatch.AdvisoryIDsMatch(
 		alert.CVEIDs,
 		alert.GHSAIDs,
 		impact.CVEID,

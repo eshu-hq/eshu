@@ -13,11 +13,11 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
 // CrossStackStore queries Postgres active Terraform state generations and config

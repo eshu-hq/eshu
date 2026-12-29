@@ -18,8 +18,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

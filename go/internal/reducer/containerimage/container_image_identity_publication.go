@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -121,7 +122,7 @@ func recordContainerImageIdentityCompletionSuppressed(
 // report an explicit zero when the republished set is byte-identical to the
 // previous last_set_id so the ACK can tell "unchanged, suppress" from
 // "gate not wired".
-const SupportChangedSignal = "support_changed"
+const SupportChangedSignal = ociidentity.SupportChangedSignal
 
 // WithSupportChangedSignal sets SupportChangedSignal on an existing
 // SubSignals map, allocating one when the caller built none. The signal is
@@ -136,26 +137,6 @@ func WithSupportChangedSignal(signals map[string]float64, changed bool) map[stri
 		signals[SupportChangedSignal] = 0
 	}
 	return signals
-}
-
-// ShouldEmitIdentityCompletion decides whether an identity ACK emits a
-// cross-scope completion event. A superseded short-circuit wrote zero supports
-// and never emits (the superseding generation owns completion emission, #11987).
-// Unlike the value-flow refresh gate (affected.ShouldEmitRefresh),
-// CanonicalWrites is deliberately not consulted: the identity handler
-// republishes the scope's complete support set on every run, so a positive
-// write count cannot tell a changed set from a byte-identical replay — only
-// the previous-last_set_id comparison the writer reports through
-// SupportChangedSignal can.
-func ShouldEmitIdentityCompletion(result reducercontract.Result) bool {
-	if result.Status == reducercontract.ResultStatusSuperseded {
-		return false
-	}
-	changed, ok := result.SubSignals[SupportChangedSignal]
-	if !ok {
-		return true
-	}
-	return changed > 0
 }
 
 type containerImageIdentityPublication struct {

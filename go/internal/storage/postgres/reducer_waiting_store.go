@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
+	awsdrift "github.com/eshu-hq/eshu/go/internal/contract/aws/drift"
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
+	crossscope "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
 	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
-	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -110,8 +110,8 @@ func waitingKeyFor(intent reducercontract.Intent, entry WaitingDeferral) (string
 // the fence open, mirroring the handler's own fence predicate so the audit
 // re-checks the same condition the handler refused on.
 func waitingFenceDomains(failureClass string) []string {
-	if failureClass == reducer.CloudAdmissionNotReadyFailureClass {
-		return []string{string(reducer.DomainCloudInventoryAdmission)}
+	if failureClass == reducercontract.CloudAdmissionNotReadyFailureClass {
+		return []string{string(reducercontract.DomainCloudInventoryAdmission)}
 	}
 	out := make([]string, 0, len(ValueFlowInputsFenceReducerDomains))
 	for _, domain := range ValueFlowInputsFenceReducerDomains {
@@ -379,13 +379,13 @@ func emitWaitingWakeRequeue(ctx context.Context, instruments *telemetry.Instrume
 // none, and nothing when neither yields a domain (the caller then keeps the
 // existing timer path instead of parking a wait that can never wake).
 func producerTerminalParkDomains(cause error, consumer reducercontract.Domain) []reducercontract.Domain {
-	var notReady crossscope.ProducerNotReadyError
+	var notReady crossscope.ProducerNotReadyError[reducercontract.Domain]
 	if errors.As(cause, &notReady) && len(notReady.ProducerDomains) > 0 {
 		out := make([]reducercontract.Domain, 0, len(notReady.ProducerDomains))
 		return append(out, notReady.ProducerDomains...)
 	}
 	var out []reducercontract.Domain
-	for _, edge := range crossscope.CompletionEdges() {
+	for _, edge := range crossscope.CompletionEdges[reducercontract.Domain]() {
 		if edge.Consumer == consumer {
 			out = append(out, edge.Producer)
 		}
@@ -398,7 +398,7 @@ func producerTerminalParkDomains(cause error, consumer reducercontract.Domain) [
 // Consumers never commit a terminal row of their own, so they never wake.
 func completionEdgeProducerSet() map[reducercontract.Domain]bool {
 	out := map[reducercontract.Domain]bool{}
-	for _, edge := range crossscope.CompletionEdges() {
+	for _, edge := range crossscope.CompletionEdges[reducercontract.Domain]() {
 		out[edge.Producer] = true
 	}
 	return out
@@ -424,13 +424,13 @@ func waitingPhaseDeferrals() []WaitingDeferral {
 	return []WaitingDeferral{
 		phase(readiness.KubernetesCorrelationNodesNotReadyFailureClass, save),
 		phase(readiness.KubernetesTopologyNodesNotReadyFailureClass, save),
-		phase(reducer.GCPRelationshipNodesNotReadyFailureClass, save),
+		phase(reducerroot.GCPRelationshipNodesNotReadyFailureClass, save),
 		phase(readiness.EC2InstanceIdentityNodesNotReadyFailureClass, save),
-		phase(awscloud.AWSCloudImageNodesNotReadyFailureClass, save),
+		phase(awsdrift.AWSCloudImageNodesNotReadyFailureClass, save),
 		phase(readiness.CloudResourceOwnershipNodesNotReadyFailureClass, save),
 		phase(tfstatecloud.TerraformStateCloudNodesNotReadyFailureClass, save),
-		phase(reducer.AWSRelationshipNodesNotReadyFailureClass, save),
-		phase(reducer.AzureRelationshipNodesNotReadyFailureClass, save),
+		phase(reducerroot.AWSRelationshipNodesNotReadyFailureClass, save),
+		phase(reducerroot.AzureRelationshipNodesNotReadyFailureClass, save),
 		phase(readiness.IAMCanAssumeNodesNotReadyFailureClass, save),
 		phase(readiness.IAMCanPerformNodesNotReadyFailureClass, save),
 		phase(readiness.IAMEscalationNodesNotReadyFailureClass, save),
@@ -438,13 +438,13 @@ func waitingPhaseDeferrals() []WaitingDeferral {
 		phase(readiness.ObservabilityCoverageNodesNotReadyFailureClass, save),
 		phase(readiness.RDSPostureNodesNotReadyFailureClass, save),
 		phase(readiness.SecurityGroupReachabilityNodesNotReadyFailureClass, save),
-		phase(reducer.WorkloadCloudRelationshipNodesNotReadyFailureClass, save),
+		phase(reducerroot.WorkloadCloudRelationshipNodesNotReadyFailureClass, save),
 		phase(readiness.EC2BlockDeviceKMSPostureNodesNotReadyFailureClass, save),
 		phase(readiness.EC2InternetExposureNodesNotReadyFailureClass, save),
 		phase(readiness.EC2UsesProfileNodesNotReadyFailureClass, save),
 		phase(readiness.S3ExternalPrincipalGrantNodesNotReadyFailureClass, save),
 		phase(readiness.S3InternetExposureNodesNotReadyFailureClass, save),
 		phase(readiness.S3LogsToNodesNotReadyFailureClass, save),
-		phase(reducer.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass, save),
+		phase(reducerroot.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass, save),
 	}
 }

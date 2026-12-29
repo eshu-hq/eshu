@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/projector"
+	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )

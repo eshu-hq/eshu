@@ -47,7 +47,7 @@
 package tfstate
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
 )
 
 // resourceAddressKey returns a pairing key for a canonical Terraform

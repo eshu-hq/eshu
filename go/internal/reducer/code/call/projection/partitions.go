@@ -6,6 +6,7 @@ package projection
 import (
 	"strings"
 
+	codecallcontract "github.com/eshu-hq/eshu/go/internal/contract/code/call"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
@@ -22,7 +23,7 @@ const (
 // FilePartitionKeyPrefix returns the durable prefix used by
 // file-scoped code-call projection partition keys.
 func FilePartitionKeyPrefix() string {
-	return codecall.PartitionKeyVersion + ":files:"
+	return codecallcontract.FilePartitionKeyPrefix()
 }
 
 func codeCallProjectionPartitionKindForKey(partitionKey string) codeCallProjectionPartitionKind {

@@ -11,9 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
+	incident "github.com/eshu-hq/eshu/go/internal/contract/incident"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
 // ListAppliedPagerDutyServiceRoutingQuery selects the applied PagerDuty service

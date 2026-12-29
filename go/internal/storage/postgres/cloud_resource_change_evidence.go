@@ -13,8 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
-	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
+	cloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -26,7 +25,7 @@ const maxCloudResourceChangeEvidenceString = 256
 // PostgresCloudResourceChangeEvidenceLoader reads azure_resource_change source
 // facts for the resource_changes lane corresponding to one inventory admission
 // generation and maps each payload into the shared
-// reducercloudinventory.CloudResourceChangeEvidenceRecord shape. The loader is read-only and
+// cloudinventory.CloudResourceChangeEvidenceRecord shape. The loader is read-only and
 // graph-neutral; identity attachment and stale-generation supersession remain
 // owned by the cloud-inventory admission handler.
 type PostgresCloudResourceChangeEvidenceLoader struct {
@@ -37,7 +36,7 @@ type PostgresCloudResourceChangeEvidenceLoader struct {
 }
 
 // LoadCloudResourceChangeEvidence implements
-// reducercloudinventory.CloudResourceChangeEvidenceLoader. It returns sanitized
+// cloudinventory.CloudResourceChangeEvidenceLoader. It returns sanitized
 // resource-change records for the supplied inventory scope/generation, resolving
 // Azure inventory lanes to their active sibling resource_changes generation so
 // resource-change facts can attach without fabricating canonical inventory.
@@ -45,7 +44,7 @@ func (l PostgresCloudResourceChangeEvidenceLoader) LoadCloudResourceChangeEviden
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-) ([]reducercloudinventory.CloudResourceChangeEvidenceRecord, error) {
+) ([]cloudinventory.CloudResourceChangeEvidenceRecord, error) {
 	if l.DB == nil {
 		return nil, fmt.Errorf("cloud resource change evidence database is required")
 	}
@@ -64,7 +63,7 @@ func (l PostgresCloudResourceChangeEvidenceLoader) LoadCloudResourceChangeEviden
 	}
 	defer func() { _ = rows.Close() }()
 
-	var records []reducercloudinventory.CloudResourceChangeEvidenceRecord
+	var records []cloudinventory.CloudResourceChangeEvidenceRecord
 	for rows.Next() {
 		var factKind, rawIdentity, stableKey string
 		var payload []byte
@@ -89,36 +88,36 @@ func cloudResourceChangeEvidenceRecordFromRow(
 	rawIdentity string,
 	stableKey string,
 	payload []byte,
-) (reducercloudinventory.CloudResourceChangeEvidenceRecord, bool) {
+) (cloudinventory.CloudResourceChangeEvidenceRecord, bool) {
 	if factKind != cloud.AzureResourceChangeFactKind {
-		return reducercloudinventory.CloudResourceChangeEvidenceRecord{}, false
+		return cloudinventory.CloudResourceChangeEvidenceRecord{}, false
 	}
 	rawIdentity = strings.TrimSpace(rawIdentity)
 	if rawIdentity == "" {
-		return reducercloudinventory.CloudResourceChangeEvidenceRecord{}, false
+		return cloudinventory.CloudResourceChangeEvidenceRecord{}, false
 	}
 	resolution := cloudinventory.ResolveProviderIdentity(cloudinventory.ProviderAzure, rawIdentity)
 	if resolution.Outcome != cloudinventory.ResolutionOutcomeAdmitted {
-		return reducercloudinventory.CloudResourceChangeEvidenceRecord{}, false
+		return cloudinventory.CloudResourceChangeEvidenceRecord{}, false
 	}
 
 	if len(payload) == 0 {
-		return reducercloudinventory.CloudResourceChangeEvidenceRecord{}, false
+		return cloudinventory.CloudResourceChangeEvidenceRecord{}, false
 	}
 	decoded, err := payloadstore.UnmarshalFactPayload(payload)
 	if err != nil {
-		return reducercloudinventory.CloudResourceChangeEvidenceRecord{}, false
+		return cloudinventory.CloudResourceChangeEvidenceRecord{}, false
 	}
 	changeType, ok := cloudResourceChangeTypeFromPayload(decoded)
 	if !ok {
-		return reducercloudinventory.CloudResourceChangeEvidenceRecord{}, false
+		return cloudinventory.CloudResourceChangeEvidenceRecord{}, false
 	}
 	changeTime, ok := cloudResourceChangeTimeFromPayload(decoded)
 	if !ok {
-		return reducercloudinventory.CloudResourceChangeEvidenceRecord{}, false
+		return cloudinventory.CloudResourceChangeEvidenceRecord{}, false
 	}
 
-	return reducercloudinventory.CloudResourceChangeEvidenceRecord{
+	return cloudinventory.CloudResourceChangeEvidenceRecord{
 		Provider:                 cloudinventory.ProviderAzure,
 		RawIdentity:              rawIdentity,
 		EvidenceKey:              boundedCloudResourceChangeString(stableKey),

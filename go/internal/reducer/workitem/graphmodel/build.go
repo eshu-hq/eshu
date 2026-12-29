@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	incidentcontract "github.com/eshu-hq/eshu/go/internal/contract/incident"
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
 )
 
@@ -29,10 +30,7 @@ type BuildStats struct {
 
 // IncidentURL is one active incident.record fact's identity and sanitized
 // URL (sanitized_html_url, else source_url).
-type IncidentURL struct {
-	ProviderIncidentID string
-	URL                string
-}
+type IncidentURL = incidentcontract.IncidentURL
 
 // IncidentIndex maps an incident URL fingerprint to the distinct Incident
 // uids that carry it.

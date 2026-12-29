@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"strings"
 
+	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 )
 
-var _ factload.ScopeGenerationFactKindLoader = FactStore{}
+var _ factload.ScopeGenerationFactKindLoader[facts.Envelope] = FactStore{}
 
 // listFactsByKindForScopeGenerationsQuery reads one fact kind for many
 // (scope, generation) pairs in a single statement (#13036). The pairs arrive

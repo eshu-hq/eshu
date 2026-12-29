@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	crossscopecontract "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -27,7 +28,7 @@ import (
 // walks internal/reducer and its IMMEDIATE subdirectories
 // (reducer_queue_readiness_enrollment_test.go); a class declared three levels
 // down would be invisible to that guard.
-const ValueFlowInputsNotReadyFailureClass = "value_flow_inputs_not_ready"
+const ValueFlowInputsNotReadyFailureClass = crossscopecontract.ValueFlowInputsNotReadyFailureClass
 
 // valueFlowInputsNotReadyError marks a #6923 value-flow refresh fence refusal
 // as a readiness-gate miss: the fence found a nonterminal writer of the

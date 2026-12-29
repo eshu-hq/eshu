@@ -5,21 +5,18 @@ package awscloud
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
+
+	awsdrift "github.com/eshu-hq/eshu/go/internal/contract/aws/drift"
 )
 
 // AWSCloudRuntimeDriftTx is the narrow transactional surface the drift writer
 // needs: the insert-admission check, the versioned upsert, and the
 // generation-authoritative retire commit atomically under one transaction.
 // *sql.Tx satisfies it through AWSCloudRuntimeDriftSQLTx.
-type AWSCloudRuntimeDriftTx interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-	Commit() error
-	Rollback() error
-}
+type AWSCloudRuntimeDriftTx = awsdrift.AWSCloudRuntimeDriftTx
 
 // AWSCloudRuntimeDriftBeginner opens a transaction for the drift write.
 // go/internal/storage/postgres/aws_cloud_runtime_drift_admission_beginner.go
@@ -108,7 +105,7 @@ WHERE aws_cloud_runtime_drift_write_admission.fencing_token <= EXCLUDED.fencing_
 // normal race never erodes the retry budget or dead-letters the intent: a
 // retry re-reads evidence with a fresh watermark and, absent a still-fresher
 // concurrent pass, is admitted.
-const AWSCloudRuntimeDriftWriteSupersededFailureClass = "aws_cloud_runtime_drift_write_superseded"
+const AWSCloudRuntimeDriftWriteSupersededFailureClass = awsdrift.AWSCloudRuntimeDriftWriteSupersededFailureClass
 
 // awsCloudRuntimeDriftWriteSupersededError marks an admission-check rejection as
 // retryable so the durable queue re-runs the intent, instead of a stalled

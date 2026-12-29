@@ -34,8 +34,8 @@ func TestExportedTypeSurface(t *testing.T) {
 		{name: "CrossScopeTarget", want: reflect.TypeOf((*CrossScopeTarget)(nil)).Elem()},
 		{name: "CrossScopeTargetRequest", want: reflect.TypeOf((*CrossScopeTargetRequest)(nil)).Elem()},
 		{name: "CrossScopeTargetScope", want: reflect.TypeOf((*CrossScopeTargetScope)(nil)).Elem()},
-		{name: "CrossScopeTargetSnapshot", want: reflect.TypeOf((*CrossScopeTargetSnapshot)(nil)).Elem()},
-		{name: "CrossScopeTargetLoader", want: reflect.TypeOf((*CrossScopeTargetLoader)(nil)).Elem()},
+		{name: "CrossScopeTargetSnapshot[github.com/eshu-hq/eshu/go/internal/facts.Envelope]", want: reflect.TypeOf((*CrossScopeTargetSnapshot)(nil)).Elem()},
+		{name: "CrossScopeTargetLoader[github.com/eshu-hq/eshu/go/internal/facts.Envelope]", want: reflect.TypeOf((*CrossScopeTargetLoader)(nil)).Elem()},
 	}
 	for _, tt := range tests {
 		if tt.want.Name() != tt.name {

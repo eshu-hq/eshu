@@ -3,6 +3,8 @@
 
 package incident
 
+import incidentcontract "github.com/eshu-hq/eshu/go/internal/contract/incident"
+
 // IncidentRoutingEvidenceInput is one reducer-ready incident-routing evidence
 // packet. Storage adapters build it from incident.record facts, Terraform-source
 // PagerDutyDeclaration content rows, Terraform-state routing facts, and optional
@@ -32,24 +34,7 @@ type IncidentRoutingIncident struct {
 
 // IncidentRoutingDeclaredEvidence is Terraform-source intended PagerDuty
 // routing evidence from a PagerDutyDeclaration content entity.
-type IncidentRoutingDeclaredEvidence struct {
-	EntityID              string
-	RepoID                string
-	RelativePath          string
-	EntityName            string
-	DeclarationKind       string
-	SourceClass           string
-	Outcome               string
-	ServiceName           string
-	ServiceNameResolution string
-	EscalationPolicy      string
-	Environment           string
-	Workspace             string
-	RedactionState        string
-	UnsupportedReason     string
-	DuplicateServiceName  bool
-	StartLine             int
-}
+type IncidentRoutingDeclaredEvidence = incidentcontract.IncidentRoutingDeclaredEvidence
 
 // IncidentRoutingAppliedEvidence is Terraform-state applied PagerDuty routing
 // evidence from incident_routing.applied_pagerduty_resource facts.

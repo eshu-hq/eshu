@@ -14,15 +14,16 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/relationships"
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	tfremote "github.com/eshu-hq/eshu/go/internal/tfstate/remote"
 )
 
 // TerraformRemoteStateLoader loads the canonical terraform_remote_state index:
 // every remote-state read in the active git corpus plus every canonical owner
 // of the state keys those reads name (issue #12701). The root seam wires
 // tfstate.PostgresTerraformBackendQuery.LoadTerraformRemoteStateIndex.
-type TerraformRemoteStateLoader func(ctx context.Context) (relationships.TerraformRemoteStateIndex, error)
+type TerraformRemoteStateLoader func(ctx context.Context) (tfremote.TerraformRemoteStateIndex, error)
 
 // ErrTerraformRemoteStateLoaderRequired reports a Store built without its
 // TerraformRemoteStateLoader. Both maintenance passes refuse to run without
@@ -38,13 +39,13 @@ const (
 
 // LoadTerraformRemoteStateIndex runs the store's remote-state loader once.
 // Callers load it at most once per pass and reuse it for both directions.
-func (s Store) LoadTerraformRemoteStateIndex(ctx context.Context) (relationships.TerraformRemoteStateIndex, error) {
+func (s Store) LoadTerraformRemoteStateIndex(ctx context.Context) (tfremote.TerraformRemoteStateIndex, error) {
 	if s.LoadTerraformRemoteState == nil {
-		return relationships.TerraformRemoteStateIndex{}, ErrTerraformRemoteStateLoaderRequired
+		return tfremote.TerraformRemoteStateIndex{}, ErrTerraformRemoteStateLoaderRequired
 	}
 	index, err := s.LoadTerraformRemoteState(ctx)
 	if err != nil {
-		return relationships.TerraformRemoteStateIndex{}, fmt.Errorf("load terraform remote-state index: %w", err)
+		return tfremote.TerraformRemoteStateIndex{}, fmt.Errorf("load terraform remote-state index: %w", err)
 	}
 	return index, nil
 }
@@ -58,11 +59,11 @@ func RecordTerraformRemoteStateResolution(
 	instruments *telemetry.Instruments,
 	pass string,
 	reads int,
-	resolution relationships.TerraformRemoteStateResolution,
+	resolution tfremote.TerraformRemoteStateResolution,
 ) {
 	if instruments != nil && instruments.TerraformRemoteStateResolution != nil {
 		counter := instruments.TerraformRemoteStateResolution
-		for direction, stats := range map[string]relationships.TerraformRemoteStateResolutionStats{
+		for direction, stats := range map[string]tfremote.TerraformRemoteStateResolutionStats{
 			remoteStateDirectionForward: resolution.Forward,
 			remoteStateDirectionReverse: resolution.Reverse,
 		} {
@@ -105,7 +106,7 @@ func (s Store) appendTerraformRemoteStateEvidence(
 	if err != nil {
 		return 0, nil, err
 	}
-	resolution := relationships.ResolveTerraformRemoteStateEvidence(index, nil)
+	resolution := tfremote.ResolveTerraformRemoteStateEvidence(index, nil)
 	RecordTerraformRemoteStateResolution(ctx, instruments, "whole", len(index.Reads), resolution)
 	var added int64
 	for _, fact := range resolution.Evidence {
@@ -137,7 +138,7 @@ type TerraformRemoteStateRetraction map[string]string
 // pass plans its affected readers, whose reads it resolves forward). A read
 // with no observed generation (a synthetic read) plans nothing.
 func TerraformRemoteStateRetractionFor(
-	index relationships.TerraformRemoteStateIndex,
+	index tfremote.TerraformRemoteStateIndex,
 	readers map[string]struct{},
 ) TerraformRemoteStateRetraction {
 	plan := TerraformRemoteStateRetraction{}

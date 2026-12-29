@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	cicdcontract "github.com/eshu-hq/eshu/go/internal/contract/cicd"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -259,19 +259,19 @@ SELECT 1 FROM acknowledged
 const ackCICDRunCorrelationReducerWorkQuery = `
 WITH owed AS MATERIALIZED (
     SELECT work_item_id,
-           COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwedAttempt + `', '') <> to_char($4::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS owed_prior
+           COALESCE(payload->>'` + cicdcontract.PayloadKeyCompletionOwedAttempt + `', '') <> to_char($4::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS owed_prior
     FROM fact_work_items
     WHERE work_item_id = $2
-      AND COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true'
+      AND COALESCE(payload->>'` + cicdcontract.PayloadKeyCompletionOwed + `', '') = 'true'
 ), acknowledged AS MATERIALIZED (
     UPDATE fact_work_items AS work
     SET status = 'succeeded',
         cross_scope_completion_ack_epoch = cross_scope_completion_ack_epoch + 1,
         payload = CASE
-            WHEN work.cross_scope_replay_required AND ($5::boolean OR COALESCE(work.payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true')
-                THEN jsonb_set(work.payload, '{` + cicdrun.PayloadKeyCompletionOwed + `}', 'true'::jsonb, TRUE)
+            WHEN work.cross_scope_replay_required AND ($5::boolean OR COALESCE(work.payload->>'` + cicdcontract.PayloadKeyCompletionOwed + `', '') = 'true')
+                THEN jsonb_set(work.payload, '{` + cicdcontract.PayloadKeyCompletionOwed + `}', 'true'::jsonb, TRUE)
             WHEN work.cross_scope_replay_required THEN work.payload
-            ELSE work.payload - '` + cicdrun.PayloadKeyCompletionOwed + `' - '` + cicdrun.PayloadKeyCompletionOwedAttempt + `'
+            ELSE work.payload - '` + cicdcontract.PayloadKeyCompletionOwed + `' - '` + cicdcontract.PayloadKeyCompletionOwedAttempt + `'
         END,
         lease_owner = NULL, claim_until = NULL, visible_at = NULL,
         updated_at = $1, failure_class = NULL,
@@ -400,7 +400,7 @@ func (q ReducerQueue) ReplayWorkloadMaterializationForFence(
 	fence string,
 ) (bool, error) {
 	outcome, err := q.ReplayWorkloadMaterializationForFenceOutcome(ctx, scopeID, generationID, entityKey, repoID, fence)
-	return outcome == reducer.WorkloadMaterializationReplayScheduled, err
+	return outcome == reducerroot.WorkloadMaterializationReplayScheduled, err
 }
 
 // ReplayWorkloadMaterializationForFenceOutcome schedules the same fenced
@@ -411,60 +411,60 @@ func (q ReducerQueue) ReplayWorkloadMaterializationForFence(
 // [ReducerQueue.ReplayWorkloadMaterializationOutcome]; the one extra step is
 // this path's single update retry after an enqueue conflict, which stays so
 // a concurrent first insert cannot retain an older fence token.
-func (q ReducerQueue) ReplayWorkloadMaterializationForFenceOutcome(ctx context.Context, scopeID, generationID, entityKey, repoID, fence string) (reducer.WorkloadMaterializationReplayOutcome, error) {
+func (q ReducerQueue) ReplayWorkloadMaterializationForFenceOutcome(ctx context.Context, scopeID, generationID, entityKey, repoID, fence string) (reducerroot.WorkloadMaterializationReplayOutcome, error) {
 	if err := q.validateEnqueue(); err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled, err
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, err
 	}
 	if strings.TrimSpace(entityKey) == "" {
-		return reducer.WorkloadMaterializationReplayNotScheduled, errors.New("workload materialization fenced replay entity key is required")
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, errors.New("workload materialization fenced replay entity key is required")
 	}
 	if strings.TrimSpace(repoID) == "" {
-		return reducer.WorkloadMaterializationReplayNotScheduled, errors.New("workload materialization fenced replay repository id is required")
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, errors.New("workload materialization fenced replay repository id is required")
 	}
 	if strings.TrimSpace(fence) == "" {
-		return reducer.WorkloadMaterializationReplayNotScheduled, errors.New("workload materialization fenced replay token is required")
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, errors.New("workload materialization fenced replay token is required")
 	}
-	intent := runtime.ReducerIntent{
+	intent := projectorcontract.ReducerIntent[reducercontract.Domain]{
 		ScopeID:      scopeID,
 		GenerationID: generationID,
-		Domain:       reducer.DomainWorkloadMaterialization,
+		Domain:       reducercontract.DomainWorkloadMaterialization,
 		EntityKey:    entityKey,
 		Reason:       workloadMaterializationReplayReason,
 		SourceSystem: "reducer",
 		Payload: map[string]any{
-			reducer.RepoDependencyReadinessFencePayloadKey:  fence,
-			reducer.RepoDependencyReadinessRepoIDPayloadKey: repoID,
+			reducerroot.RepoDependencyReadinessFencePayloadKey:  fence,
+			reducerroot.RepoDependencyReadinessRepoIDPayloadKey: repoID,
 		},
 	}
 	workItemID := reducerWorkItemID(intent)
 	scheduled, err := q.scheduleWorkloadMaterializationFencedReplay(ctx, workItemID, fence, repoID)
 	if err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled, err
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, err
 	}
 	if scheduled.matched {
 		telemetry.RecordReducerRequeue(ctx, q.Instruments, telemetry.RequeueReasonCrossScopeReplay, scheduled.requeues)
 		if scheduled.requeues > 0 {
-			_ = wake.NotifyReducerDomains(ctx, q.database, string(reducer.DomainWorkloadMaterialization))
+			_ = wake.NotifyReducerDomains(ctx, q.database, string(reducercontract.DomainWorkloadMaterialization))
 		}
-		return reducer.WorkloadMaterializationReplayScheduled, nil
+		return reducerroot.WorkloadMaterializationReplayScheduled, nil
 	}
-	inserted, err := q.enqueueReducerBatch(ctx, []runtime.ReducerIntent{intent}, q.now())
+	inserted, err := q.enqueueReducerBatch(ctx, []projectorcontract.ReducerIntent[reducercontract.Domain]{intent}, q.now())
 	if err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled, fmt.Errorf("schedule fenced workload materialization replay: %w", err)
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, fmt.Errorf("schedule fenced workload materialization replay: %w", err)
 	}
 	if inserted > 0 {
-		_ = wake.NotifyReducerDomains(ctx, q.database, string(reducer.DomainWorkloadMaterialization))
-		return reducer.WorkloadMaterializationReplayScheduled, nil
+		_ = wake.NotifyReducerDomains(ctx, q.database, string(reducercontract.DomainWorkloadMaterialization))
+		return reducerroot.WorkloadMaterializationReplayScheduled, nil
 	}
 	if retryScheduled, retryErr := q.scheduleWorkloadMaterializationFencedReplay(ctx, workItemID, fence, repoID); retryErr != nil || retryScheduled.matched {
 		if retryErr != nil {
-			return reducer.WorkloadMaterializationReplayNotScheduled, retryErr
+			return reducerroot.WorkloadMaterializationReplayNotScheduled, retryErr
 		}
 		telemetry.RecordReducerRequeue(ctx, q.Instruments, telemetry.RequeueReasonCrossScopeReplay, retryScheduled.requeues)
 		if retryScheduled.requeues > 0 {
-			_ = wake.NotifyReducerDomains(ctx, q.database, string(reducer.DomainWorkloadMaterialization))
+			_ = wake.NotifyReducerDomains(ctx, q.database, string(reducercontract.DomainWorkloadMaterialization))
 		}
-		return reducer.WorkloadMaterializationReplayScheduled, nil
+		return reducerroot.WorkloadMaterializationReplayScheduled, nil
 	}
 	return q.workloadMaterializationReplayOutcome(ctx, workItemID)
 }

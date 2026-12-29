@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	gcpv1 "github.com/eshu-hq/eshu-sdk/factschema/gcp/v1"
+	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
@@ -152,18 +153,8 @@ func discoverGCPCloudRelationshipEvidence(
 	)
 }
 
-// GCPRelationshipRepoLink names the source and target repository identities a
-// supported gcp_cloud_relationship fact resolves to against a catalog. It mirrors
-// the source-match-then-target-match resolution discoverGCPCloudRelationshipEvidence
-// performs, so callers that must reason about which repos a GCP edge connects
-// (for example, scope-bounded backfill catalog construction in issue #3500) get
-// exactly the same repo identities the evidence discovery would emit.
-type GCPRelationshipRepoLink struct {
-	// SourceRepoID is the repository the source resource resolved to.
-	SourceRepoID string
-	// TargetRepoID is the repository the target resource resolved to.
-	TargetRepoID string
-}
+// GCPRelationshipRepoLink aliases the Layer 0 GCP relationship repo link.
+type GCPRelationshipRepoLink = relcontract.GCPRelationshipRepoLink
 
 // ResolveGCPRelationshipRepoLinks returns the source/target repository links for
 // every supported, catalog-matched gcp_cloud_relationship fact in envelopes. It

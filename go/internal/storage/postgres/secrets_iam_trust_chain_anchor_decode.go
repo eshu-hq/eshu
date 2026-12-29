@@ -11,7 +11,6 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 )
 
 // postgresFactDecodeError wraps a classified factschema decode failure for
@@ -261,7 +260,7 @@ func (a *secretsIAMTrustChainAnchors) addVaultEnvelope(
 		}
 		for _, email := range role.BoundGCPServiceAccounts {
 			if !strings.Contains(email, "*") {
-				a.gcpServiceAccountEmailDigests.add(secretsiam.GCPServiceAccountEmailDigest(email))
+				a.gcpServiceAccountEmailDigests.add(facts.GCPServiceAccountEmailDigest(email))
 			}
 		}
 	case factsidentity.VaultACLPolicyFactKind:
@@ -383,7 +382,7 @@ func shouldKeepExpandedSecretsIAMEnvelope(
 		if strings.Contains(email, "*") {
 			continue
 		}
-		digest := secretsiam.GCPServiceAccountEmailDigest(email)
+		digest := facts.GCPServiceAccountEmailDigest(email)
 		if _, ok := frontier.gcpServiceAccountEmailDigests[digest]; ok {
 			return true
 		}

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -28,10 +29,8 @@ const (
 	defaultProjectorAckShutdownTimeout = 5 * time.Second
 )
 
-// ProjectorWorkSource claims one scope generation at a time.
-type ProjectorWorkSource interface {
-	Claim(context.Context) (ScopeGenerationWork, bool, error)
-}
+// ProjectorWorkSource aliases the Layer 0 projector work source port.
+type ProjectorWorkSource = projectorcontract.ProjectorWorkSource
 
 // FactStore loads source-local facts for a claimed scope generation. A delta
 // generation may load overlaid on its #7797 union base; the result names that
@@ -340,7 +339,7 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 		return s.failWork(workCtx, work, start, 0, err, workerID)
 	}
 	s.recordWorkStage(projectCtx, work, "load_facts", loadStart, len(factsForGeneration), workerID)
-	loaded.recordLoadDuration(projectCtx, s.Instruments, time.Since(loadStart))
+	recordProjectionLoadDuration(projectCtx, loaded, s.Instruments, time.Since(loadStart))
 	if handled, err := s.markProjectionWriteStarted(workCtx, projectCtx, work, stopHeartbeat, start, workerID); handled {
 		return err
 	}

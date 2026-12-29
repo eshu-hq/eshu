@@ -9,8 +9,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 // corpusFenceConsumerClasses pairs each corpus-fence consumer domain with the
@@ -18,9 +19,9 @@ import (
 // values are compile-time constants owned by this repository (the consumers'
 // own class constants), never input, in the sqlStringList sense.
 var corpusFenceConsumerClasses = []struct{ domain, failureClass string }{
-	{string(reducer.DomainDeployableUnitCorrelation), reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass},
-	{string(reducer.DomainWorkloadMaterialization), reducer.WorkloadMaterializationResolutionNotReadyFailureClass},
-	{string(reducer.DomainServiceCatalogCorrelation), servicecatalog.ServiceCatalogCorrelationResolutionNotReadyFailureClass},
+	{string(reducercontract.DomainDeployableUnitCorrelation), reducerroot.DeployableUnitCorrelationResolutionNotReadyFailureClass},
+	{string(reducercontract.DomainWorkloadMaterialization), reducerroot.WorkloadMaterializationResolutionNotReadyFailureClass},
+	{string(reducercontract.DomainServiceCatalogCorrelation), servicecatalog.ServiceCatalogCorrelationResolutionNotReadyFailureClass},
 }
 
 func corpusFenceDeferredPredicate() string {

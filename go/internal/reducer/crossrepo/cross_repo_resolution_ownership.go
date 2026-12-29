@@ -6,14 +6,12 @@ package crossrepo
 import (
 	"context"
 
+	crossrepocontract "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
-// ScopeRepositoryReader lists the git repository IDs whose facts belong to a
-// scope generation. Nil disables the ownership partition for legacy callers.
-type ScopeRepositoryReader interface {
-	ListScopeRepositoryIDs(ctx context.Context, scopeID, generationID string) ([]string, error)
-}
+// ScopeRepositoryReader aliases the Layer 0 scope repository reader port.
+type ScopeRepositoryReader = crossrepocontract.ScopeRepositoryReader
 
 // resolveOwnership loads the repository IDs this scope may publish. An empty
 // set is unclassifiable and preserves the legacy emit-all behavior.

@@ -4,46 +4,21 @@
 package runtime
 
 import (
-	"context"
 	"fmt"
-	"slices"
 
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
-// DeltaProjectionContext carries per-run delta projection metadata from
-// FactStore.LoadProjectionFacts through Service.processWork into
-// Runtime.Project without modifying external eshu-sdk ScopeGeneration structs.
-type DeltaProjectionContext struct {
-	// Mode is the closed delta_projection_mode label (fast_path, union_rebuild,
-	// union_cross_file_fallback, or "" when not applicable).
-	Mode string
-	// BaseGenerationIDs lists every authorized prior chain link [F, D1, ..., D(k-1)]
-	// for a multi-link delta union load.
-	BaseGenerationIDs []string
-}
+// DeltaProjectionContext aliases the Layer 0 delta projection context metadata.
+type DeltaProjectionContext = projectorcontract.DeltaProjectionContext
 
-type deltaProjectionContextKey struct{}
+// WithDeltaProjectionContext aliases the Layer 0 delta context setter.
+var WithDeltaProjectionContext = projectorcontract.WithDeltaProjectionContext
 
-// WithDeltaProjectionContext returns a child context carrying meta.
-func WithDeltaProjectionContext(ctx context.Context, meta DeltaProjectionContext) context.Context {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	meta.BaseGenerationIDs = slices.Clone(meta.BaseGenerationIDs)
-	return context.WithValue(ctx, deltaProjectionContextKey{}, meta)
-}
-
-// DeltaProjectionContextFrom extracts DeltaProjectionContext from ctx, or a
-// zero value when unset.
-func DeltaProjectionContextFrom(ctx context.Context) DeltaProjectionContext {
-	if ctx == nil {
-		return DeltaProjectionContext{}
-	}
-	meta, _ := ctx.Value(deltaProjectionContextKey{}).(DeltaProjectionContext)
-	return meta
-}
+// DeltaProjectionContextFrom aliases the Layer 0 delta context getter.
+var DeltaProjectionContextFrom = projectorcontract.DeltaProjectionContextFrom
 
 // validateFactBoundaryWithChain admits one input fact into the projection of
 // generation. A fact must belong to the projected scope and to the projected

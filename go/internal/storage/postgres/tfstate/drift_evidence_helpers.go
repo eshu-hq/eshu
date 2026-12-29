@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
 )
 
 // hasStateOnlyAddress reports whether the join has at least one address present

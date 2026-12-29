@@ -3,6 +3,8 @@
 
 package rules
 
+import tfdrift "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
+
 // Current proof gates are documented in docs/public/reference/local-testing.md
 // under "Terraform Config-vs-State Drift Compose Proofs". Tracking issue: #43
 // (epic #50).
@@ -26,10 +28,8 @@ package rules
 // go/internal/correlation/drift/) which constructs one candidate per drifted
 // address before calling engine.Evaluate(TerraformConfigStateDriftRulePack(), ...).
 
-// TerraformConfigStateDriftPackName is the stable rule-pack identifier
-// emitted as the `pack` metric label and recorded in correlation explain
-// traces.
-const TerraformConfigStateDriftPackName = "terraform_config_state_drift"
+// TerraformConfigStateDriftPackName aliases the Layer 0 rule-pack identifier.
+const TerraformConfigStateDriftPackName = tfdrift.TerraformConfigStateDriftPackName
 
 // Drift rule names referenced by the reducer handler and telemetry tests.
 const (

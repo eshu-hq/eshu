@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"sort"
 
+	iamcan "github.com/eshu-hq/eshu/go/internal/contract/aws/iam"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -144,20 +144,20 @@ type Store struct {
 func (s Store) LoadCrossScopeTargets(
 	ctx context.Context,
 	request iamcan.CrossScopeTargetRequest,
-) (iamcan.CrossScopeTargetSnapshot, error) {
+) (iamcan.CrossScopeTargetSnapshot[facts.Envelope], error) {
 	if len(request.Targets) == 0 {
-		return iamcan.CrossScopeTargetSnapshot{}, nil
+		return iamcan.CrossScopeTargetSnapshot[facts.Envelope]{}, nil
 	}
 	if s.DB == nil {
-		return iamcan.CrossScopeTargetSnapshot{}, fmt.Errorf("iam can_perform cross-scope target store requires a database")
+		return iamcan.CrossScopeTargetSnapshot[facts.Envelope]{}, fmt.Errorf("iam can_perform cross-scope target store requires a database")
 	}
 
 	regions, anyRegion, arns := collectTargetFilters(request.Targets)
 	scopes, err := s.listCandidateScopes(ctx, request, regions, anyRegion)
 	if err != nil {
-		return iamcan.CrossScopeTargetSnapshot{}, err
+		return iamcan.CrossScopeTargetSnapshot[facts.Envelope]{}, err
 	}
-	snapshot := iamcan.CrossScopeTargetSnapshot{Scopes: scopes, Resources: make(map[string][]facts.Envelope)}
+	snapshot := iamcan.CrossScopeTargetSnapshot[facts.Envelope]{Scopes: scopes, Resources: make(map[string][]facts.Envelope)}
 
 	activeScopeIDs := make([]string, 0, len(scopes))
 	activeGenIDs := make([]string, 0, len(scopes))
@@ -174,7 +174,7 @@ func (s Store) LoadCrossScopeTargets(
 
 	resources, err := s.loadTargetFactsBatch(ctx, activeScopeIDs, activeGenIDs, arns)
 	if err != nil {
-		return iamcan.CrossScopeTargetSnapshot{}, err
+		return iamcan.CrossScopeTargetSnapshot[facts.Envelope]{}, err
 	}
 	snapshot.Resources = resources
 	return snapshot, nil

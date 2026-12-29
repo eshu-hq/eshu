@@ -10,7 +10,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
 )
 
 // ExternalModuleClassificationExternalGit marks git-sourced external modules.

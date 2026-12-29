@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	contractcloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
 )
@@ -339,5 +340,61 @@ func TestCloudInventoryRecordFromRowValidatesCloudflareAccessAppAndLogpushSchema
 				t.Fatalf("cloudInventoryRecordFromRow(%s) ok = %t, want %t (record=%#v)", tc.factKind, ok, tc.wantOK, record)
 			}
 		})
+	}
+}
+
+// TestCloudInventoryRecordFromRowRejectsUnknownFactKind pins the closed
+// source-kind gate in cloudInventoryRecordFromRow: a row whose fact kind has
+// no provider mapping must report ok=false so the loader never admits
+// evidence it cannot key.
+func TestCloudInventoryRecordFromRowRejectsUnknownFactKind(t *testing.T) {
+	t.Parallel()
+
+	if _, ok := cloudInventoryRecordFromRow("not_a_source_kind", "arn:aws:ec2:us-east-1:123456789012:instance/i-0123", nil); ok {
+		t.Fatal("cloudInventoryRecordFromRow() ok = true for an unknown fact kind, want false")
+	}
+}
+
+// TestAppendTerraformOriginEvidenceReservesOriginFanoutCapacity pins the
+// pre-sized capacity of the origin-emission buffer: one observed record plus
+// up to two emitted records (applied state, then declared config) per unique
+// state match. The *2 fan-out factor is what the buffer is sized for, so a
+// /2 mutant must fail this test.
+func TestAppendTerraformOriginEvidenceReservesOriginFanoutCapacity(t *testing.T) {
+	t.Parallel()
+
+	const arn = "arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0"
+	loader := PostgresCloudInventoryEvidenceLoader{
+		DB: &fakeExecQueryer{
+			queryResponses: []queueFakeRows{
+				{rows: [][]any{
+					{arn, "tfstate-scope", "tfstate-gen", "aws_instance.web", "aws_instance", "managed"},
+				}},
+			},
+		},
+	}
+	records := []reducercloudinventory.CloudInventoryRecord{{
+		Provider:     contractcloudinventory.ProviderAWS,
+		FactKind:     cloud.AWSResourceFactKind,
+		RawIdentity:  arn,
+		ResourceType: "aws_instance",
+		AccountID:    "123456789012",
+		SourceLayer:  reducercloudinventory.SourceLayerObserved,
+	}}
+
+	out, err := loader.appendTerraformOriginEvidence(context.Background(), "scope-1", "gen-1", records)
+	if err != nil {
+		t.Fatalf("appendTerraformOriginEvidence() error = %v, want nil", err)
+	}
+	// No ConfigResolver, so only the applied-state record joins the observed
+	// one: exactly len(records)+len(unique)*2 capacity with no reallocation.
+	if len(out) != 2 {
+		t.Fatalf("len(out) = %d, want 2 (observed plus applied)", len(out))
+	}
+	if cap(out) != 3 {
+		t.Fatalf("cap(out) = %d, want 3 (one observed plus two slots per unique match)", cap(out))
+	}
+	if out[1].SourceLayer != reducercloudinventory.SourceLayerApplied || out[1].RawIdentity != arn {
+		t.Fatalf("applied record = %#v, want the applied layer for %q", out[1], arn)
 	}
 }

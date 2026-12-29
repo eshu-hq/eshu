@@ -3,17 +3,14 @@
 
 package reducer
 
-import "context"
+import (
+	"context"
 
-// RepoDependencyAcceptanceUnitGateKey identifies one leased repository shard
-// owner entering the source-repository graph replacement critical section.
-type RepoDependencyAcceptanceUnitGateKey struct {
-	Domain           string
-	AcceptanceUnitID string
-	PartitionID      int
-	PartitionCount   int
-	LeaseOwner       string
-}
+	reducerrootcontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
+)
+
+// RepoDependencyAcceptanceUnitGateKey aliases the Layer 0 gate key.
+type RepoDependencyAcceptanceUnitGateKey = reducerrootcontract.RepoDependencyAcceptanceUnitGateKey
 
 // RepoDependencyAcceptanceUnitGate serializes only conflicting replacement
 // work for one source repository while leaving distinct repositories parallel.

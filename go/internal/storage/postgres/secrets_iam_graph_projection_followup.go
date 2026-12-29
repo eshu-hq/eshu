@@ -8,9 +8,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+
+	secretsiamcontract "github.com/eshu-hq/eshu/go/internal/contract/secrets/iam"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -21,7 +22,7 @@ const graphProjectionFollowUpReason = "secrets/IAM trust-chain read models commi
 
 // SecretsIAMGraphProjectionFollowUpWriter enqueues the secrets/IAM
 // graph-projection follow-up intent through the durable reducer queue. It
-// implements secretsiam.GraphProjectionFollowUpWriter so the trust-chain
+// implements secretsiamcontract.GraphProjectionFollowUpWriter so the trust-chain
 // handler can trigger the projection stage once its read-model writes
 // commit. The row's work_item_id is stable per scope generation
 // (domain + entity key), so a retried trust-chain execution collapses onto
@@ -53,15 +54,15 @@ func (w SecretsIAMGraphProjectionFollowUpWriter) EnqueueGraphProjectionFollowUp(
 	if w.Now != nil {
 		queue.Now = w.Now
 	}
-	intent := runtime.ReducerIntent{
+	intent := projectorcontract.ReducerIntent[reducercontract.Domain]{
 		ScopeID:      scopeID,
 		GenerationID: generationID,
-		Domain:       reducer.DomainSecretsIAMGraphProjection,
+		Domain:       reducercontract.DomainSecretsIAMGraphProjection,
 		EntityKey:    "secrets_iam_graph_projection:" + scopeID,
 		Reason:       graphProjectionFollowUpReason,
 		SourceSystem: sourceSystem,
 	}
-	if _, err := queue.Enqueue(ctx, []runtime.ReducerIntent{intent}); err != nil {
+	if _, err := queue.Enqueue(ctx, []projectorcontract.ReducerIntent[reducercontract.Domain]{intent}); err != nil {
 		return fmt.Errorf("enqueue secrets/IAM graph projection follow-up: %w", err)
 	}
 	return nil
@@ -69,4 +70,4 @@ func (w SecretsIAMGraphProjectionFollowUpWriter) EnqueueGraphProjectionFollowUp(
 
 // graphProjectionFollowUpWriterContract pins the implementation to the
 // handler's collaborator interface at compile time.
-var _ secretsiam.GraphProjectionFollowUpWriter = SecretsIAMGraphProjectionFollowUpWriter{}
+var _ secretsiamcontract.GraphProjectionFollowUpWriter = SecretsIAMGraphProjectionFollowUpWriter{}

@@ -11,7 +11,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 const repoDependencyLeaseOwnerActiveSQL = `
@@ -44,8 +45,8 @@ func NewRepoDependencyAcceptanceUnitGate(database db.Beginner) *RepoDependencyAc
 // the callback. Distinct repository ids use distinct locks and remain parallel.
 func (g *RepoDependencyAcceptanceUnitGate) WithAcceptanceUnit(
 	ctx context.Context,
-	key reducer.RepoDependencyAcceptanceUnitGateKey,
-	fn func(context.Context, reducer.RepoDependencyProjectionIntentReader) error,
+	key reducerroot.RepoDependencyAcceptanceUnitGateKey,
+	fn func(context.Context, reducerroot.RepoDependencyProjectionIntentReader[sharedintent.Row]) error,
 ) (bool, error) {
 	if g == nil || g.database == nil {
 		return false, fmt.Errorf("repo dependency acceptance-unit gate requires a transaction beginner")
@@ -94,7 +95,7 @@ func (g *RepoDependencyAcceptanceUnitGate) WithAcceptanceUnit(
 func repoDependencyLeaseOwnerActive(
 	ctx context.Context,
 	tx db.ExecQueryer,
-	key reducer.RepoDependencyAcceptanceUnitGateKey,
+	key reducerroot.RepoDependencyAcceptanceUnitGateKey,
 ) (bool, error) {
 	rows, err := tx.QueryContext(
 		ctx,

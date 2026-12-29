@@ -12,8 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -108,7 +109,7 @@ const driftRuntimeTriggerSourceSystem = "ingester_runtime_trigger"
 // runConfigStateDriftTriggerHook's doc comment in
 // projector_queue_config_state_drift_trigger_hook.go for that path's bound.
 type ConfigStateDriftRuntimeTrigger struct {
-	Queue       runtime.ReducerIntentWriter
+	Queue       projectorcontract.ReducerIntentWriter[reducercontract.Domain]
 	DB          db.ExecQueryer
 	Instruments *telemetry.Instruments
 	// Caller is the closed tfstate.TerraformBackendCaller* service label
@@ -133,10 +134,10 @@ func (t ConfigStateDriftRuntimeTrigger) TriggerConfigStateDrift(
 		return fmt.Errorf("config state drift runtime trigger requires a reducer intent writer")
 	}
 
-	result, err := t.Queue.Enqueue(ctx, []runtime.ReducerIntent{{
+	result, err := t.Queue.Enqueue(ctx, []projectorcontract.ReducerIntent[reducercontract.Domain]{{
 		ScopeID:      scopeID,
 		GenerationID: generationID,
-		Domain:       reducer.DomainConfigStateDrift,
+		Domain:       reducercontract.DomainConfigStateDrift,
 		Reason:       driftRuntimeTriggerReason,
 		SourceSystem: driftRuntimeTriggerSourceSystem,
 	}})
@@ -174,7 +175,7 @@ WHERE f.work_item_id = locked.work_item_id
 
 type repoConfigReopenPlan struct {
 	summary          tfstate.RepoTerraformConfigSummary
-	intents          []runtime.ReducerIntent
+	intents          []projectorcontract.ReducerIntent[reducercontract.Domain]
 	activeTargets    int
 	ambiguousSkipped int
 	unownedSkipped   int
@@ -353,9 +354,9 @@ func (t ConfigStateDriftRuntimeTrigger) resolveRepoReopenIntentsOnSnapshot(
 	}
 	plan.ambiguousSkipped, plan.unownedSkipped = eval.AmbiguousSkipped, eval.UnownedSkipped
 	for _, target := range eval.Selected {
-		plan.intents = append(plan.intents, runtime.ReducerIntent{
+		plan.intents = append(plan.intents, projectorcontract.ReducerIntent[reducercontract.Domain]{
 			ScopeID: target.ScopeID, GenerationID: target.GenerationID,
-			Domain: reducer.DomainConfigStateDrift, Reason: driftRepoReopenTriggerReason, SourceSystem: driftRuntimeTriggerSourceSystem,
+			Domain: reducercontract.DomainConfigStateDrift, Reason: driftRepoReopenTriggerReason, SourceSystem: driftRuntimeTriggerSourceSystem,
 		})
 	}
 	return nil
@@ -444,7 +445,7 @@ func (t ConfigStateDriftRuntimeTrigger) applyRepoConfigReopenInTx(
 		return res, nil
 	}
 	if res.reopened+res.enqueued > 0 {
-		if err := wake.NotifyReducerDomains(ctx, tx, string(reducer.DomainConfigStateDrift)); err != nil {
+		if err := wake.NotifyReducerDomains(ctx, tx, string(reducercontract.DomainConfigStateDrift)); err != nil {
 			return repoConfigReopenTxResult{}, fmt.Errorf("notify config_state_drift reducer wake: %w", err)
 		}
 	}
@@ -455,7 +456,7 @@ func (t ConfigStateDriftRuntimeTrigger) applyRepoConfigReopenInTx(
 	return res, nil
 }
 
-func sortAndDedupeRepoReopenIntents(intents []runtime.ReducerIntent) ([]string, []runtime.ReducerIntent) {
+func sortAndDedupeRepoReopenIntents(intents []projectorcontract.ReducerIntent[reducercontract.Domain]) ([]string, []projectorcontract.ReducerIntent[reducercontract.Domain]) {
 	if len(intents) == 0 {
 		return nil, nil
 	}
@@ -464,7 +465,7 @@ func sortAndDedupeRepoReopenIntents(intents []runtime.ReducerIntent) ([]string, 
 	// instead of one per intent.
 	type intentWithID struct {
 		id     string
-		intent runtime.ReducerIntent
+		intent projectorcontract.ReducerIntent[reducercontract.Domain]
 	}
 	sorted := make([]intentWithID, len(intents))
 	for i, intent := range intents {
@@ -472,7 +473,7 @@ func sortAndDedupeRepoReopenIntents(intents []runtime.ReducerIntent) ([]string, 
 	}
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].id < sorted[j].id })
 	ids := make([]string, 0, len(sorted))
-	deduped := make([]runtime.ReducerIntent, 0, len(sorted))
+	deduped := make([]projectorcontract.ReducerIntent[reducercontract.Domain], 0, len(sorted))
 	for _, entry := range sorted {
 		if len(ids) == 0 || ids[len(ids)-1] != entry.id {
 			ids = append(ids, entry.id)

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	crossrepocontract "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -18,18 +19,12 @@ import (
 
 const (
 	// CompletionWakeLockContentionFailureClass classifies a cross-repo
-	// completion wake that hit lock_timeout (55P03) or deadlock (40P01) inside
-	// completionWakeContentionMaxWait. Enrolled in
-	// nonCountingReducerRetryFailureClasses so momentary row-lock contention
-	// does not burn the resolution item's attempt budget (#11875).
-	CompletionWakeLockContentionFailureClass = "completion_wake_lock_contention"
+	// completion-wake deferral caused by lock contention inside the retry bound.
+	CompletionWakeLockContentionFailureClass = crossrepocontract.CompletionWakeLockContentionFailureClass
 
-	// CompletionWakeLockContentionStaleFailureClass classifies the same
-	// completion-wake lock contention after post-claim deferral has exceeded
-	// completionWakeContentionMaxWait. Deliberately NOT enrolled as
-	// non-counting so a genuinely wedged lock burns the item's 3-attempt
-	// budget and dead-letters visibly instead of hiding forever (#11875).
-	CompletionWakeLockContentionStaleFailureClass = "completion_wake_lock_contention_stale"
+	// CompletionWakeLockContentionStaleFailureClass classifies a cross-repo
+	// completion-wake deferral whose contention wait exceeded the bound.
+	CompletionWakeLockContentionStaleFailureClass = crossrepocontract.CompletionWakeLockContentionStaleFailureClass
 
 	// completionWakeContentionMaxWait bounds how long one repair cycle defers
 	// on completion-wake lock contention before transitioning to the counting
@@ -42,27 +37,11 @@ const (
 	completionWakeContentionDeferralMarkerPrefix = "completion-wake-contention-deferral: first-deferred-at="
 )
 
-// ResolvedUpsertResult reports what one UpsertResolved call wrote and the
-// repository scope it covered. Inserted counts the rows the ON CONFLICT DO
-// NOTHING insert added (conflicted rows report RowsAffected 0). RepoIDs
-// holds the distinct non-empty source/target repository IDs of every row in
-// the upsert set, in first-seen order, inserted or not: the
-// completion-driven deployable_unit_correlation wake (#8294) runs over this
-// scope on every pass, including a retry that appends nothing, and its
-// fingerprint-mismatch predicate — not Inserted — decides what reopens, so
-// a wake lost to a crash or a failed first pass still converges on retry.
-type ResolvedUpsertResult struct {
-	Inserted int64
-	RepoIDs  []string
-}
+// ResolvedUpsertResult aliases the Layer 0 resolved upsert summary.
+type ResolvedUpsertResult = crossrepocontract.ResolvedUpsertResult
 
-// CompletionWakeResult reports what one completion wake transaction did:
-// Reopened succeeded items returned to pending, and ReplayFlagged
-// claimed/running items marked to replay once their ACK lands.
-type CompletionWakeResult struct {
-	Reopened      int64
-	ReplayFlagged int64
-}
+// CompletionWakeResult aliases the Layer 0 completion wake summary.
+type CompletionWakeResult = crossrepocontract.CompletionWakeResult
 
 // DeployableUnitCorrelationWaker reopens the
 // deployable_unit_correlation items whose recorded input no longer holds

@@ -218,9 +218,5 @@ func bridgeGap(role secretsIAMVaultRole, gapType string, state SecretsIAMTrustCh
 // service-account email digest (lower-cased, trimmed) so a Vault GCP auth
 // role's bound email joins the trust-policy facts keyed by that digest.
 func GCPServiceAccountEmailDigest(email string) string {
-	normalized := strings.ToLower(strings.TrimSpace(email))
-	if normalized == "" {
-		return ""
-	}
-	return "sha256:" + facts.StableID("SecretsIAMGCPServiceAccountEmail", map[string]any{"email": normalized})
+	return facts.GCPServiceAccountEmailDigest(email)
 }

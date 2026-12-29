@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	awsdrift "github.com/eshu-hq/eshu/go/internal/contract/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -125,7 +126,7 @@ type AWSCloudRuntimeDriftReadinessChecker interface {
 // (nonCountingReducerRetryFailureClasses in
 // go/internal/storage/postgres/reducer_queue_readiness_sql.go) so the defer
 // never erodes the retry budget while the intent waits for state to activate.
-const AWSCloudRuntimeDriftStatePendingFailureClass = "aws_cloud_runtime_drift_state_pending"
+const AWSCloudRuntimeDriftStatePendingFailureClass = awsdrift.AWSCloudRuntimeDriftStatePendingFailureClass
 
 // awsCloudRuntimeDriftStatePendingError marks a readiness-gate defer as
 // retryable so the durable queue re-runs the intent once the pending

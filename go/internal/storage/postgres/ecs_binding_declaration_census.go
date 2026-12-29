@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -119,19 +119,19 @@ type ECSBindingDeclarationCensusStore struct {
 // A non-positive limit selects the default census cap.
 func NewECSBindingDeclarationCensusStore(reader db.Queryer, limit int) ECSBindingDeclarationCensusStore {
 	if limit <= 0 {
-		limit = reducer.ECSBindingCensusCap()
+		limit = reducerroot.ECSBindingCensusCap()
 	}
 	return ECSBindingDeclarationCensusStore{reader: reader, limit: limit}
 }
 
-// ListECSBindingDeclarations implements reducer.ECSBindingDeclarationCensus.
-func (s ECSBindingDeclarationCensusStore) ListECSBindingDeclarations(ctx context.Context) (reducer.ECSBindingCensusResult, error) {
+// ListECSBindingDeclarations implements reducerroot.ECSBindingDeclarationCensus.
+func (s ECSBindingDeclarationCensusStore) ListECSBindingDeclarations(ctx context.Context) (reducerroot.ECSBindingCensusResult, error) {
 	if s.reader == nil {
-		return reducer.ECSBindingCensusResult{}, fmt.Errorf("ECS binding census reader is required")
+		return reducerroot.ECSBindingCensusResult{}, fmt.Errorf("ECS binding census reader is required")
 	}
 	rows, err := s.reader.QueryContext(ctx, ecsBindingCensusSQL, s.limit+1)
 	if err != nil {
-		return reducer.ECSBindingCensusResult{}, fmt.Errorf("read ECS binding declaration census: %w", err)
+		return reducerroot.ECSBindingCensusResult{}, fmt.Errorf("read ECS binding declaration census: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	// Complete by construction: the single statement reads under one
@@ -140,20 +140,20 @@ func (s ECSBindingDeclarationCensusStore) ListECSBindingDeclarations(ctx context
 	// larger than the read: report incomplete with no declarations so
 	// the reducer blocks declaration binds for that extraction
 	// (#11084), never binds on the retained rows.
-	result := reducer.ECSBindingCensusResult{Complete: true}
+	result := reducerroot.ECSBindingCensusResult{Complete: true}
 	for rows.Next() {
-		var decl reducer.ECSBindingDeclaration
+		var decl reducerroot.ECSBindingDeclaration
 		var metadata []byte
 		var repoID, relativePath, entityType, entityName sql.NullString
 		if err := rows.Scan(&repoID, &relativePath, &entityType, &entityName, &metadata); err != nil {
-			return reducer.ECSBindingCensusResult{}, fmt.Errorf("scan ECS binding declaration census: %w", err)
+			return reducerroot.ECSBindingCensusResult{}, fmt.Errorf("scan ECS binding declaration census: %w", err)
 		}
 		if len(result.Declarations) >= s.limit {
 			// Ceiling hit: drop the retained prefix and report
 			// incomplete (zero value). A later rows.Err still fails
 			// the read below: a DB error fails the intent, while a
 			// clean ceiling hit blocks binds and succeeds it.
-			result = reducer.ECSBindingCensusResult{}
+			result = reducerroot.ECSBindingCensusResult{}
 			break
 		}
 		decl.RepoID = repoID.String
@@ -162,7 +162,7 @@ func (s ECSBindingDeclarationCensusStore) ListECSBindingDeclarations(ctx context
 		decl.Path = relativePath.String
 		if len(metadata) > 0 {
 			if err := json.Unmarshal(metadata, &decl.Metadata); err != nil {
-				return reducer.ECSBindingCensusResult{}, fmt.Errorf("decode ECS binding declaration metadata: %w", err)
+				return reducerroot.ECSBindingCensusResult{}, fmt.Errorf("decode ECS binding declaration metadata: %w", err)
 			}
 		}
 		if decl.Metadata == nil {
@@ -171,10 +171,10 @@ func (s ECSBindingDeclarationCensusStore) ListECSBindingDeclarations(ctx context
 		result.Declarations = append(result.Declarations, decl)
 	}
 	if err := rows.Err(); err != nil {
-		return reducer.ECSBindingCensusResult{}, fmt.Errorf("iterate ECS binding declaration census: %w", err)
+		return reducerroot.ECSBindingCensusResult{}, fmt.Errorf("iterate ECS binding declaration census: %w", err)
 	}
 	if err := rows.Close(); err != nil {
-		return reducer.ECSBindingCensusResult{}, fmt.Errorf("close ECS binding declaration census: %w", err)
+		return reducerroot.ECSBindingCensusResult{}, fmt.Errorf("close ECS binding declaration census: %w", err)
 	}
 	return result, nil
 }

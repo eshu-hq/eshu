@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
@@ -122,7 +122,7 @@ WHERE work_item_id = $1
 LIMIT 1
 `
 
-var _ reducer.WorkloadMaterializationDeadLetterChecker = ReducerQueue{}
+var _ reducerroot.WorkloadMaterializationDeadLetterChecker = ReducerQueue{}
 
 const countInFlightReducerWorkByDomainQuery = `
 SELECT COUNT(*)
@@ -229,38 +229,38 @@ func (q ReducerQueue) ReplayWorkloadMaterialization(
 	if err != nil {
 		return false, err
 	}
-	return outcome == reducer.WorkloadMaterializationReplayScheduled, nil
+	return outcome == reducerroot.WorkloadMaterializationReplayScheduled, nil
 }
 
 // ReplayWorkloadMaterializationOutcome schedules the same replay as
 // [ReducerQueue.ReplayWorkloadMaterialization] and reports the closed outcome.
 // A terminally superseded stable item reports
-// [reducer.WorkloadMaterializationReplaySuperseded]; a dead-lettered stable
-// item reports [reducer.WorkloadMaterializationReplayDeadLettered] (#11874);
+// [reducerroot.WorkloadMaterializationReplaySuperseded]; a dead-lettered stable
+// item reports [reducerroot.WorkloadMaterializationReplayDeadLettered] (#11874);
 // every other unscheduled state, including a failed item or a missing row
 // after an enqueue conflict, reports
-// [reducer.WorkloadMaterializationReplayNotScheduled].
+// [reducerroot.WorkloadMaterializationReplayNotScheduled].
 func (q ReducerQueue) ReplayWorkloadMaterializationOutcome(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
 	entityKey string,
-) (reducer.WorkloadMaterializationReplayOutcome, error) {
+) (reducerroot.WorkloadMaterializationReplayOutcome, error) {
 	// Replay records durable scheduling: it reopens succeeded work, marks an
 	// active claim for replay after ACK, accepts already-pending work, or
 	// enqueues a missing intent. It never steals or rewrites an active lease.
 	if err := q.validateEnqueue(); err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled, err
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, err
 	}
 	if strings.TrimSpace(entityKey) == "" {
-		return reducer.WorkloadMaterializationReplayNotScheduled,
+		return reducerroot.WorkloadMaterializationReplayNotScheduled,
 			errors.New("workload materialization replay entity key is required")
 	}
 
-	intent := runtime.ReducerIntent{
+	intent := projectorcontract.ReducerIntent[reducercontract.Domain]{
 		ScopeID:      scopeID,
 		GenerationID: generationID,
-		Domain:       reducer.DomainWorkloadMaterialization,
+		Domain:       reducercontract.DomainWorkloadMaterialization,
 		EntityKey:    entityKey,
 		Reason:       workloadMaterializationReplayReason,
 		SourceSystem: "reducer",
@@ -269,21 +269,21 @@ func (q ReducerQueue) ReplayWorkloadMaterializationOutcome(
 
 	rows, err := q.database.QueryContext(ctx, scheduleCrossScopeMaterializationReplayQuery, q.now(), workItemID)
 	if err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled,
+		return reducerroot.WorkloadMaterializationReplayNotScheduled,
 			fmt.Errorf("schedule workload materialization replay: %w", err)
 	}
 	transitioned, err := countScheduledReplay(rows, "schedule workload materialization replay")
 	if err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled, err
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, err
 	}
 	if transitioned.matched {
 		// The statement always runs autocommit here, so writer-level
 		// emission is post-commit by construction.
 		telemetry.RecordReducerRequeue(ctx, q.Instruments, telemetry.RequeueReasonCrossScopeReplay, transitioned.requeues)
 		if transitioned.requeues > 0 {
-			_ = wake.NotifyReducerDomains(ctx, q.database, string(reducer.DomainWorkloadMaterialization))
+			_ = wake.NotifyReducerDomains(ctx, q.database, string(reducercontract.DomainWorkloadMaterialization))
 		}
-		return reducer.WorkloadMaterializationReplayScheduled, nil
+		return reducerroot.WorkloadMaterializationReplayScheduled, nil
 	}
 	return q.enqueueWorkloadMaterializationReplayTail(ctx, intent, workItemID)
 }
@@ -294,17 +294,17 @@ func (q ReducerQueue) ReplayWorkloadMaterializationOutcome(
 // what an absent or terminal row means.
 func (q ReducerQueue) enqueueWorkloadMaterializationReplayTail(
 	ctx context.Context,
-	intent runtime.ReducerIntent,
+	intent projectorcontract.ReducerIntent[reducercontract.Domain],
 	workItemID string,
-) (reducer.WorkloadMaterializationReplayOutcome, error) {
-	inserted, err := q.enqueueReducerBatch(ctx, []runtime.ReducerIntent{intent}, q.now())
+) (reducerroot.WorkloadMaterializationReplayOutcome, error) {
+	inserted, err := q.enqueueReducerBatch(ctx, []projectorcontract.ReducerIntent[reducercontract.Domain]{intent}, q.now())
 	if err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled,
+		return reducerroot.WorkloadMaterializationReplayNotScheduled,
 			fmt.Errorf("schedule workload materialization replay: %w", err)
 	}
 	if inserted > 0 {
 		_ = wake.NotifyReducerDomains(ctx, q.database, string(intent.Domain))
-		return reducer.WorkloadMaterializationReplayScheduled, nil
+		return reducerroot.WorkloadMaterializationReplayScheduled, nil
 	}
 
 	return q.workloadMaterializationReplayOutcome(ctx, workItemID)
@@ -315,39 +315,39 @@ func (q ReducerQueue) enqueueWorkloadMaterializationReplayTail(
 func (q ReducerQueue) workloadMaterializationReplayOutcome(
 	ctx context.Context,
 	workItemID string,
-) (reducer.WorkloadMaterializationReplayOutcome, error) {
+) (reducerroot.WorkloadMaterializationReplayOutcome, error) {
 	rows, err := q.database.QueryContext(ctx, workloadMaterializationReplayScheduledQuery, workItemID)
 	if err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled,
+		return reducerroot.WorkloadMaterializationReplayNotScheduled,
 			fmt.Errorf("check workload materialization replay after enqueue conflict: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return reducer.WorkloadMaterializationReplayNotScheduled,
+			return reducerroot.WorkloadMaterializationReplayNotScheduled,
 				fmt.Errorf("iterate workload materialization replay after enqueue conflict: %w", err)
 		}
-		return reducer.WorkloadMaterializationReplayNotScheduled, nil
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, nil
 	}
 	var status string
 	if err := rows.Scan(&status); err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled,
+		return reducerroot.WorkloadMaterializationReplayNotScheduled,
 			fmt.Errorf("scan workload materialization replay after enqueue conflict: %w", err)
 	}
 	if err := rows.Err(); err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled,
+		return reducerroot.WorkloadMaterializationReplayNotScheduled,
 			fmt.Errorf("iterate workload materialization replay after enqueue conflict: %w", err)
 	}
 	switch status {
 	case "pending", "claimed", "running", "retrying", "succeeded":
-		return reducer.WorkloadMaterializationReplayScheduled, nil
+		return reducerroot.WorkloadMaterializationReplayScheduled, nil
 	case "superseded":
-		return reducer.WorkloadMaterializationReplaySuperseded, nil
+		return reducerroot.WorkloadMaterializationReplaySuperseded, nil
 	case "dead_letter":
-		return reducer.WorkloadMaterializationReplayDeadLettered, nil
+		return reducerroot.WorkloadMaterializationReplayDeadLettered, nil
 	default:
-		return reducer.WorkloadMaterializationReplayNotScheduled, nil
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, nil
 	}
 }
 
@@ -374,10 +374,10 @@ func (q ReducerQueue) IsWorkloadMaterializationDeadLettered(
 		return false, errors.New("workload materialization dead-letter check entity key is required")
 	}
 
-	intent := runtime.ReducerIntent{
+	intent := projectorcontract.ReducerIntent[reducercontract.Domain]{
 		ScopeID:      scopeID,
 		GenerationID: generationID,
-		Domain:       reducer.DomainWorkloadMaterialization,
+		Domain:       reducercontract.DomainWorkloadMaterialization,
 		EntityKey:    entityKey,
 		Reason:       workloadMaterializationReplayReason,
 		SourceSystem: "reducer",
@@ -427,10 +427,10 @@ func (q ReducerQueue) ReplayCrossplaneSatisfiedByMaterialization(
 		return false, errors.New("crossplane satisfied-by redrive target generation id is required")
 	}
 
-	intent := runtime.ReducerIntent{
+	intent := projectorcontract.ReducerIntent[reducercontract.Domain]{
 		ScopeID:      targetScopeID,
 		GenerationID: targetGenerationID,
-		Domain:       reducer.DomainCrossplaneSatisfiedByMaterialization,
+		Domain:       reducercontract.DomainCrossplaneSatisfiedByMaterialization,
 		EntityKey:    "crossplane_satisfied_by_materialization:" + targetScopeID,
 		Reason:       crossplaneSatisfiedByRedriveReplayReason,
 		SourceSystem: "reducer",
@@ -444,7 +444,7 @@ func (q ReducerQueue) ReplayCrossplaneSatisfiedByMaterialization(
 	if scheduled {
 		return true, nil
 	}
-	inserted, err := q.enqueueReducerBatch(ctx, []runtime.ReducerIntent{intent}, q.now())
+	inserted, err := q.enqueueReducerBatch(ctx, []projectorcontract.ReducerIntent[reducercontract.Domain]{intent}, q.now())
 	if err != nil {
 		return false, fmt.Errorf("schedule crossplane satisfied-by redrive replay: %w", err)
 	}

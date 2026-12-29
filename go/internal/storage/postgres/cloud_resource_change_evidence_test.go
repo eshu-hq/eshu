@@ -148,6 +148,55 @@ func TestPostgresCloudResourceChangeEvidenceLoaderResolvesSiblingLane(t *testing
 	}
 }
 
+// TestCloudResourceChangeEvidenceRecordFromRowRejectsUnusableRows pins every
+// fail-closed guard in cloudResourceChangeEvidenceRecordFromRow: only a row
+// with the change kind, an admitted ARM identity, a decodable payload, a
+// known change type, and a parseable change time may report ok=true.
+func TestCloudResourceChangeEvidenceRecordFromRowRejectsUnusableRows(t *testing.T) {
+	t.Parallel()
+
+	const armID = "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
+	changeTime := time.Date(2026, time.June, 16, 10, 30, 0, 0, time.UTC).Format(time.RFC3339Nano)
+	validPayload := []byte(`{
+		"target_arm_resource_id":"` + armID + `",
+		"change_type":"deleted",
+		"change_time":"` + changeTime + `",
+		"operation":"Microsoft.Compute/virtualMachines/delete",
+		"is_tombstone_candidate":true
+	}`)
+	editedPayload := func(changeType, changeTime string) []byte {
+		return []byte(`{
+			"target_arm_resource_id":"` + armID + `",
+			"change_type":"` + changeType + `",
+			"change_time":"` + changeTime + `"
+		}`)
+	}
+
+	for _, tc := range []struct {
+		name     string
+		factKind string
+		identity string
+		payload  []byte
+		wantOK   bool
+	}{
+		{"wrong kind", "azure_identity_observation", armID, validPayload, false},
+		{"blank identity", cloud.AzureResourceChangeFactKind, "   ", validPayload, false},
+		{"non-admitted identity", cloud.AzureResourceChangeFactKind, "not-an-arm-id", validPayload, false},
+		{"empty payload", cloud.AzureResourceChangeFactKind, armID, nil, false},
+		{"undecodable payload", cloud.AzureResourceChangeFactKind, armID, []byte("{bad json"), false},
+		{"unknown change type", cloud.AzureResourceChangeFactKind, armID, editedPayload("renamed", changeTime), false},
+		{"unparseable change time", cloud.AzureResourceChangeFactKind, armID, editedPayload("deleted", "not-a-time"), false},
+		{"valid", cloud.AzureResourceChangeFactKind, armID, validPayload, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, ok := cloudResourceChangeEvidenceRecordFromRow(tc.factKind, tc.identity, "change-stable-1", tc.payload); ok != tc.wantOK {
+				t.Fatalf("cloudResourceChangeEvidenceRecordFromRow() ok = %v, want %v", ok, tc.wantOK)
+			}
+		})
+	}
+}
+
 func TestPostgresCloudResourceChangeEvidenceLoaderRequiresScopeAndGeneration(t *testing.T) {
 	t.Parallel()
 

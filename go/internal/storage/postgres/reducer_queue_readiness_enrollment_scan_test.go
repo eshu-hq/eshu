@@ -22,19 +22,19 @@ import (
 // is a reducer-queue class, whichever package the error type lives in.
 const reducerImportPath = "github.com/eshu-hq/eshu/go/internal/reducer"
 
-// readinessImportPath is the import path of the Layer 0 readiness contract
-// package the reducer-tree failure-class constants now live in. A
-// FailureClass() that returns a constant from this package directly is a
-// reducer-queue class too, so the scan tracks it alongside the reducer
-// tree; without it a direct `return readiness.<Class>` would drop out of
-// the enrollment guard silently (the #6014-shaped hole, one move later).
-const readinessImportPath = "github.com/eshu-hq/eshu/go/internal/contract/readiness"
+// contractImportPath is the import prefix of the Layer 0 contract tree
+// where reducer-tree failure-class constants live.
+const contractImportPath = "github.com/eshu-hq/eshu/go/internal/contract"
+
+func isContractFailureClassImport(importPath string) bool {
+	return importPath == contractImportPath || strings.HasPrefix(importPath, contractImportPath+"/")
+}
 
 // isTrackedFailureClassImport reports whether importPath is a package whose
 // failure-class constants the enrollment scan resolves: the reducer tree
-// (root or a family subpackage) or the Layer 0 contract/readiness package.
+// (root or a family subpackage) or any Layer 0 go/internal/contract/** package.
 func isTrackedFailureClassImport(importPath string) bool {
-	return importPath == readinessImportPath ||
+	return isContractFailureClassImport(importPath) ||
 		importPath == reducerImportPath || strings.HasPrefix(importPath, reducerImportPath+"/")
 }
 
@@ -150,7 +150,7 @@ func parseReducerClassReferencesOutsideTree(
 		}
 		if !bytes.Contains(src, []byte("FailureClass()")) ||
 			(!bytes.Contains(src, []byte(`"`+reducerImportPath)) &&
-				!bytes.Contains(src, []byte(`"`+readinessImportPath))) {
+				!bytes.Contains(src, []byte(`"`+contractImportPath))) {
 			return nil
 		}
 		parsed, parseErr := parser.ParseFile(fset, filePath, src, 0)

@@ -9,8 +9,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -126,14 +127,14 @@ func (q ReducerQueue) ReplayWorkloadMaterializationForDigest(
 	if err != nil {
 		return false, err
 	}
-	return outcome == reducer.WorkloadMaterializationReplayScheduled, nil
+	return outcome == reducerroot.WorkloadMaterializationReplayScheduled, nil
 }
 
 // ReplayWorkloadMaterializationForDigestOutcome schedules the same
 // digest-fenced replay as [ReducerQueue.ReplayWorkloadMaterializationForDigest]
 // and reports the closed outcome. A finished item that already records the
 // incoming digest reports
-// [reducer.WorkloadMaterializationReplayNotScheduled]: nothing was reopened.
+// [reducerroot.WorkloadMaterializationReplayNotScheduled]: nothing was reopened.
 // An empty digest delegates to
 // [ReducerQueue.ReplayWorkloadMaterializationOutcome] (fail open), and every
 // other unscheduled state keeps that method's meaning.
@@ -143,25 +144,25 @@ func (q ReducerQueue) ReplayWorkloadMaterializationForDigestOutcome(
 	generationID string,
 	entityKey string,
 	digest string,
-) (reducer.WorkloadMaterializationReplayOutcome, error) {
+) (reducerroot.WorkloadMaterializationReplayOutcome, error) {
 	// Replay records durable scheduling: it reopens succeeded work, marks an
 	// active claim for replay after ACK, accepts already-pending work, or
 	// enqueues a missing intent. It never steals or rewrites an active lease.
 	if err := q.validateEnqueue(); err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled, err
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, err
 	}
 	if strings.TrimSpace(entityKey) == "" {
-		return reducer.WorkloadMaterializationReplayNotScheduled,
+		return reducerroot.WorkloadMaterializationReplayNotScheduled,
 			errors.New("workload materialization replay entity key is required")
 	}
 	if strings.TrimSpace(digest) == "" {
 		return q.ReplayWorkloadMaterializationOutcome(ctx, scopeID, generationID, entityKey)
 	}
 
-	intent := runtime.ReducerIntent{
+	intent := projectorcontract.ReducerIntent[reducercontract.Domain]{
 		ScopeID:      scopeID,
 		GenerationID: generationID,
-		Domain:       reducer.DomainWorkloadMaterialization,
+		Domain:       reducercontract.DomainWorkloadMaterialization,
 		EntityKey:    entityKey,
 		Reason:       workloadMaterializationReplayReason,
 		SourceSystem: "reducer",
@@ -170,27 +171,27 @@ func (q ReducerQueue) ReplayWorkloadMaterializationForDigestOutcome(
 
 	rows, err := q.database.QueryContext(ctx, scheduleWorkloadMaterializationDigestReplayQuery, q.now(), workItemID, digest)
 	if err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled,
+		return reducerroot.WorkloadMaterializationReplayNotScheduled,
 			fmt.Errorf("schedule workload materialization digest replay: %w", err)
 	}
 	transitioned, err := countScheduledReplay(rows, "schedule workload materialization digest replay")
 	if err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled, err
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, err
 	}
 	if transitioned.matched {
 		// The statement always runs autocommit here, so writer-level
 		// emission is post-commit by construction.
 		telemetry.RecordReducerRequeue(ctx, q.Instruments, telemetry.RequeueReasonCrossScopeReplay, transitioned.requeues)
-		return reducer.WorkloadMaterializationReplayScheduled, nil
+		return reducerroot.WorkloadMaterializationReplayScheduled, nil
 	}
 	// No row moved: the item is missing (or terminal) or a finished item
 	// already records this digest, in which case the rerun stays quiet.
 	quiet, err := q.workloadMaterializationDigestQuiet(ctx, workItemID, digest)
 	if err != nil {
-		return reducer.WorkloadMaterializationReplayNotScheduled, err
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, err
 	}
 	if quiet {
-		return reducer.WorkloadMaterializationReplayNotScheduled, nil
+		return reducerroot.WorkloadMaterializationReplayNotScheduled, nil
 	}
 	return q.enqueueWorkloadMaterializationReplayTail(ctx, intent, workItemID)
 }

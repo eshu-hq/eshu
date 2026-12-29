@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	alertmatch "github.com/eshu-hq/eshu/go/internal/packageidentity/alert"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -23,12 +24,7 @@ const pendingImpactSecurityAlertReconciliationMaxAttempts = 3
 
 // SecurityAlertReconciliationFactFilter bounds active evidence loading for one
 // provider-alert reconciliation intent.
-type SecurityAlertReconciliationFactFilter struct {
-	RepositoryIDs []string
-	PackageIDs    []string
-	CVEIDs        []string
-	GHSAIDs       []string
-}
+type SecurityAlertReconciliationFactFilter = alertmatch.SecurityAlertReconciliationFactFilter
 
 type activeSecurityAlertReconciliationFactLoader interface {
 	ListActiveSecurityAlertReconciliationFacts(
@@ -384,7 +380,7 @@ func (h SecurityAlertReconciliationHandler) loadActiveEvidence(
 	filter SecurityAlertReconciliationFactFilter,
 ) ([]facts.Envelope, error) {
 	loader, ok := h.FactLoader.(activeSecurityAlertReconciliationFactLoader)
-	if !ok || filter.empty() {
+	if !ok || securityAlertFilterEmpty(filter) {
 		return nil, nil
 	}
 	envelopes, err := loader.ListActiveSecurityAlertReconciliationFacts(ctx, filter)
@@ -473,7 +469,7 @@ func (retryableSecurityAlertReconciliationEvidenceError) FailureClass() string {
 	return "security_alert_reconciliation_waiting_for_impact"
 }
 
-func (f SecurityAlertReconciliationFactFilter) empty() bool {
+func securityAlertFilterEmpty(f SecurityAlertReconciliationFactFilter) bool {
 	return len(f.RepositoryIDs) == 0 && len(f.PackageIDs) == 0 &&
 		len(f.CVEIDs) == 0 && len(f.GHSAIDs) == 0
 }

@@ -15,6 +15,7 @@ import (
 	tfresource "github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource"
 	"github.com/eshu-hq/eshu-sdk/terraformschema"
 
+	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfconfig"
 )
 
@@ -29,18 +30,8 @@ var genericTerraformResourceNames = map[string]struct{}{
 	"tmp":     {},
 }
 
-// TerraformSchemaStats tallies schema-driven Terraform resource lookups in one
-// discovery pass. Exact, UnionFallback, and NotFound count resources by
-// terraformschema.ResolutionMode; LoadFailures counts files skipped because the
-// provider schema registry failed to load; ParseErrors counts raw Terraform or
-// OpenTofu configuration files that did not parse.
-type TerraformSchemaStats struct {
-	Exact         int
-	UnionFallback int
-	NotFound      int
-	LoadFailures  int
-	ParseErrors   int
-}
+// TerraformSchemaStats aliases the Layer 0 Terraform schema stats.
+type TerraformSchemaStats = relcontract.TerraformSchemaStats
 
 // terraformSchemaLoad is one registry load outcome, cached for the process.
 // resolved memoizes found Registry.Resolve results by terraformSchemaKey, so a

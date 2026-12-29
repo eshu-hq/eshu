@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/projector"
+	projector "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -334,8 +334,8 @@ func (q ProjectorQueue) refuseDeltaBaselineAck(
 	}
 	var superseded projectorWorkSupersededError
 	if errors.As(err, &superseded) {
-		projector.RecordDeltaBaselineFence(ctx, q.Instruments, refusal.Phase, refusal.Outcome)
-		projector.LogDeltaBaselineRefusal(ctx, slog.Default(), work, refusal)
+		recordDeltaBaselineFence(ctx, q.Instruments, refusal.Phase, refusal.Outcome)
+		logDeltaBaselineRefusal(ctx, slog.Default(), work, refusal)
 	}
 	return fmt.Errorf("ack projector work: %w", err)
 }

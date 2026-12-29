@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
@@ -34,14 +35,8 @@ const (
 
 // RepoDependencyProjectionIntentReader reads repo-dependency intents by domain
 // and by source-repo-owned acceptance unit.
-type RepoDependencyProjectionIntentReader interface {
-	ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]sharedintent.Row, error)
-	ListAcceptanceUnitDomainIntents(ctx context.Context, acceptanceUnitID, domain string, limit int) ([]sharedintent.Row, error)
-	// MarkIntentsCompleted marks intents completed and returns the rows
-	// matched, so the caller can log a batch whose rows vanished mid-cycle
-	// instead of reporting silent success (#7853).
-	MarkIntentsCompleted(ctx context.Context, intentIDs []string, completedAt time.Time) (int64, error)
-}
+// RepoDependencyProjectionIntentReader aliases the Layer 0 intent reader port.
+type RepoDependencyProjectionIntentReader = reducer.RepoDependencyProjectionIntentReader[sharedintent.Row]
 
 // RepoDependencyProjectionRunner processes repo-dependency shared intents one
 // source repository at a time so repo-wide retractions cannot race with

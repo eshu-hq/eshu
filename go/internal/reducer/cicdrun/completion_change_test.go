@@ -8,8 +8,18 @@ import (
 	"slices"
 	"testing"
 
+	cicdcontract "github.com/eshu-hq/eshu/go/internal/contract/cicd"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
+
+// ShouldEmitCompletion adapts reducercontract.Result to the Layer 0 ci_cd
+// completion gate for package tests.
+func ShouldEmitCompletion(result reducercontract.Result) bool {
+	return cicdcontract.ShouldEmitCompletion(
+		result.Status == reducercontract.ResultStatusSuperseded,
+		result.SubSignals,
+	)
+}
 
 func gatePayload(environment, outcome, intentID string) map[string]any {
 	return cicdRunCorrelationPayload(CICDRunCorrelationWrite{IntentID: intentID, ScopeID: "s", GenerationID: "g", Cause: intentID},

@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	awsdrift "github.com/eshu-hq/eshu/go/internal/contract/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
@@ -375,7 +376,7 @@ func (awsCloudImageNodesNotReadyError) Retryable() bool { return true }
 // succeeded-only reopen path would never reopen. Declaring the constant is not
 // what enrolls it -- see that list's doc comment, and the go/ast completeness
 // test that now checks every readiness class is registered.
-const AWSCloudImageNodesNotReadyFailureClass = "aws_cloud_image_nodes_not_ready"
+const AWSCloudImageNodesNotReadyFailureClass = awsdrift.AWSCloudImageNodesNotReadyFailureClass
 
 func (awsCloudImageNodesNotReadyError) FailureClass() string {
 	return AWSCloudImageNodesNotReadyFailureClass

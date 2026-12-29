@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
+	secretsiamcontract "github.com/eshu-hq/eshu/go/internal/contract/secrets/iam"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
 
@@ -35,7 +35,7 @@ const secretsIAMTrustChainMaxExpansionPasses = 4
 // when the query carries the same literal IN list, because a parameterized
 // ANY($n::text[]) never proves the index predicate under a generic plan.
 var secretsIAMTrustChainExpansionFactKinds = unionSortedFactKinds(
-	secretsiam.SecretsIAMTrustChainBuildFactKinds(),
+	factsidentity.SecretsIAMTrustChainBuildFactKinds(),
 	secretsIAMTrustChainAnchorOnlyFactKinds,
 )
 
@@ -171,13 +171,13 @@ LIMIT $13
 func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 	ctx context.Context,
 	intent reducercontract.Intent,
-) ([]facts.Envelope, secretsiam.SecretsIAMTrustChainLoadStats, error) {
+) ([]facts.Envelope, secretsiamcontract.SecretsIAMTrustChainLoadStats, error) {
 	if s.database == nil {
-		return nil, secretsiam.SecretsIAMTrustChainLoadStats{}, fmt.Errorf("fact store database is required")
+		return nil, secretsiamcontract.SecretsIAMTrustChainLoadStats{}, fmt.Errorf("fact store database is required")
 	}
 	seed, err := s.ListFactsByKind(ctx, intent.ScopeID, intent.GenerationID, factsidentity.SecretsIAMFactKinds())
 	if err != nil {
-		return nil, secretsiam.SecretsIAMTrustChainLoadStats{}, err
+		return nil, secretsiamcontract.SecretsIAMTrustChainLoadStats{}, err
 	}
 	envelopes := make([]facts.Envelope, 0, len(seed))
 	seen := map[string]struct{}{}
@@ -189,7 +189,7 @@ func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 	}
 	frontier, err := secretsIAMTrustChainAnchorsFromEnvelopes(envelopes)
 	if err != nil {
-		return nil, secretsiam.SecretsIAMTrustChainLoadStats{}, err
+		return nil, secretsiamcontract.SecretsIAMTrustChainLoadStats{}, err
 	}
 	// Frontier-only expansion (#12614): each pass queries only the anchors
 	// the previous pass newly discovered. Re-expanding every accumulated
@@ -204,7 +204,7 @@ func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 			ctx, frontier, intent.ScopeID, intent.GenerationID,
 		)
 		if err != nil {
-			return nil, secretsiam.SecretsIAMTrustChainLoadStats{}, err
+			return nil, secretsiamcontract.SecretsIAMTrustChainLoadStats{}, err
 		}
 		queried.merge(frontier)
 		before := len(envelopes)
@@ -219,14 +219,14 @@ func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 		}
 		discovered, err := secretsIAMTrustChainAnchorsFromEnvelopes(envelopes[before:])
 		if err != nil {
-			return nil, secretsiam.SecretsIAMTrustChainLoadStats{}, err
+			return nil, secretsiamcontract.SecretsIAMTrustChainLoadStats{}, err
 		}
 		frontier = discovered.minus(queried)
 		if pass == secretsIAMTrustChainMaxExpansionPasses-1 && frontier.hasAny() {
 			truncated = true
 		}
 	}
-	return envelopes, secretsiam.SecretsIAMTrustChainLoadStats{
+	return envelopes, secretsiamcontract.SecretsIAMTrustChainLoadStats{
 		SeedFactCount:   len(seed),
 		LoadedFactCount: len(envelopes),
 		ExpansionPasses: passes,

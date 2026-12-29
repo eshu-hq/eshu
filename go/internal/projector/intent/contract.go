@@ -4,9 +4,9 @@
 package intent
 
 import (
-	"fmt"
 	"strings"
 
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -20,21 +20,5 @@ func SourceSystem(envelope facts.Envelope) string {
 	return strings.TrimSpace(envelope.CollectorKind)
 }
 
-// ReducerIntent describes one shared-domain work item emitted after
-// source-local projection.
-type ReducerIntent struct {
-	ScopeID      string
-	GenerationID string
-	Domain       reducercontract.Domain
-	EntityKey    string
-	Reason       string
-	FactID       string
-	SourceSystem string
-	Payload      map[string]any
-}
-
-// ScopeGenerationKey returns the stable scope-generation identity for the
-// intent.
-func (i ReducerIntent) ScopeGenerationKey() string {
-	return fmt.Sprintf("%s:%s", i.ScopeID, i.GenerationID)
-}
+// ReducerIntent aliases the Layer 0 parameterized reducer intent contract.
+type ReducerIntent = projectorcontract.ReducerIntent[reducercontract.Domain]

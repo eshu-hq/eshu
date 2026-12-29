@@ -22,6 +22,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	reducerrootcontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
@@ -47,9 +48,8 @@ import (
 const defaultPollInterval = time.Second
 
 // WorkSource claims one reducer intent at a time.
-type WorkSource interface {
-	Claim(context.Context) (reducercontract.Intent, bool, error)
-}
+// WorkSource aliases the Layer 0 reducer work source port.
+type WorkSource = reducerrootcontract.WorkSource[reducercontract.Intent]
 
 // Executor executes one claimed reducer intent.
 type Executor interface {
@@ -69,14 +69,11 @@ type WorkHeartbeater interface {
 
 // BatchWorkSource claims up to N reducer intents in a single Postgres
 // round-trip. Implementations MUST use FOR UPDATE SKIP LOCKED semantics.
-type BatchWorkSource interface {
-	ClaimBatch(ctx context.Context, limit int) ([]reducercontract.Intent, error)
-}
+// BatchWorkSource aliases the Layer 0 batch work source port.
+type BatchWorkSource = reducerrootcontract.BatchWorkSource[reducercontract.Intent]
 
-// BatchWorkSink acknowledges multiple intents in one round-trip.
-type BatchWorkSink interface {
-	AckBatch(ctx context.Context, intents []reducercontract.Intent, results []reducercontract.Result) error
-}
+// BatchWorkSink aliases the Layer 0 batch work sink port.
+type BatchWorkSink = reducerrootcontract.BatchWorkSink[reducercontract.Intent, reducercontract.Result]
 
 // Service coordinates reducer polling and one-intent-at-a-time execution.
 type Service struct {

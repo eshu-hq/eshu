@@ -9,8 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
 // BackfillRelationshipEvidenceForNewRepositories discovers and persists
@@ -122,7 +122,7 @@ func DiscoverNewRepositoryEvidence(
 		return nil, nil
 	}
 	return relationships.DedupeEvidenceFacts(
-		relationships.DiscoverEvidence(activeFacts, scopedCatalog),
+		facts.MustRelationshipDiscoverer().DiscoverEvidence(activeFacts, scopedCatalog),
 	), nil
 }
 
@@ -186,13 +186,13 @@ func BackfillScopedCatalog(
 	for repoID := range newRepoIDs {
 		scopeRepoIDs[repoID] = struct{}{}
 	}
-	for _, link := range relationships.ResolveGCPRelationshipRepoLinks(activeFacts, catalog) {
+	for _, link := range facts.MustRelationshipDiscoverer().ResolveGCPRelationshipRepoLinks(activeFacts, catalog) {
 		if _, targetIsNew := newRepoIDs[link.TargetRepoID]; !targetIsNew {
 			continue
 		}
 		scopeRepoIDs[link.SourceRepoID] = struct{}{}
 	}
-	for _, ref := range relationships.ResolveArgoCDGeneratorConfigRepos(activeFacts, catalog) {
+	for _, ref := range facts.MustRelationshipDiscoverer().ResolveArgoCDGeneratorConfigRepos(activeFacts, catalog) {
 		scopeRepoIDs[ref.ConfigRepoID] = struct{}{}
 	}
 

@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/parsercontract/manifest/composer"
 	pymanifest "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/python"
 	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
+	pkgowner "github.com/eshu-hq/eshu/go/internal/contract/pkg/owner"
 )
 
 // Canonical package ecosystems supported by the in-tree manifest owner index.
@@ -26,12 +27,7 @@ const (
 
 // OwnerDeclaration records one repository's in-tree manifest declaration of a
 // package it owns.
-type OwnerDeclaration struct {
-	RepoID       string
-	Ecosystem    string
-	PackageName  string
-	RelativePath string
-}
+type OwnerDeclaration = pkgowner.OwnerDeclaration
 
 // OwnerEntry is one unambiguous (ecosystem, normalized_package_name) -> repo
 // mapping returned by OwnerIndex.UniqueOwners.

@@ -8,11 +8,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	crossscope "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
 
 // manifestMarkerPredicate is true for a supply_chain_impact work item that is a
@@ -24,7 +23,7 @@ import (
 // supply_chain_impact items carry the marker, so the domain test keeps the
 // JSONB read off every other consumer domain. The spelling comes from the
 // supply-chain core constants the projector and the handler share.
-const manifestMarkerPredicate = `source.domain = '` + string(reducer.DomainSupplyChainImpact) + `'
+const manifestMarkerPredicate = `source.domain = '` + string(reducercontract.DomainSupplyChainImpact) + `'
       AND COALESCE(source.payload->>'` + supplychaincore.PayloadKeyTrigger + `', '') = '` + supplychaincore.TriggerManifestDependency + `'`
 
 // FanoutCrossScopeCompletionQuery claims one cross-scope completion event
@@ -63,13 +62,13 @@ WITH lease AS MATERIALIZED (
     WHERE ` + consumerStatePredicate + `
       AND NOT (` + manifestMarkerPredicate + `)
       AND (
-            source.domain <> '` + string(reducer.DomainCodeValueFlowRefresh) + `'
-         OR lease.producer_domain <> '` + string(reducer.DomainAWSResourceMaterialization) + `'
+            source.domain <> '` + string(reducercontract.DomainCodeValueFlowRefresh) + `'
+         OR lease.producer_domain <> '` + string(reducercontract.DomainAWSResourceMaterialization) + `'
          OR source.status <> 'succeeded'
          OR lease.changed_keys_unbounded
       )
       AND (
-            source.domain <> '` + string(reducer.DomainSupplyChainImpact) + `'
+            source.domain <> '` + string(reducercontract.DomainSupplyChainImpact) + `'
          OR source.cross_scope_interest_unbounded
          OR (
                source.cross_scope_producer_relevant
@@ -203,29 +202,29 @@ SELECT (SELECT count(*) FROM captured),
 // the committed result.
 func (s *CrossScopeCompletionStore) Fanout(
 	ctx context.Context,
-	lease reducer.CrossScopeCompletionLease,
+	lease crossscope.CompletionLease[reducercontract.Domain],
 	batchSize int,
-) (reducer.CrossScopeCompletionResult, error) {
+) (crossscope.CompletionResult[reducercontract.Domain], error) {
 	if s == nil || s.database == nil {
-		return reducer.CrossScopeCompletionResult{}, errors.New("cross-scope completion database is required")
+		return crossscope.CompletionResult[reducercontract.Domain]{}, errors.New("cross-scope completion database is required")
 	}
 	if batchSize <= 0 {
-		return reducer.CrossScopeCompletionResult{}, errors.New("cross-scope completion batch size must be positive")
+		return crossscope.CompletionResult[reducercontract.Domain]{}, errors.New("cross-scope completion batch size must be positive")
 	}
-	edges := crossscope.CompletionEdges()
+	edges := crossscope.CompletionEdges[reducercontract.Domain]()
 	producerDomains := make([]string, 0, len(edges))
 	consumerDomains := make([]string, 0, len(edges))
 	feedsSupplyChainImpact := false
 	for _, edge := range edges {
 		producerDomains = append(producerDomains, string(edge.Producer))
 		consumerDomains = append(consumerDomains, string(edge.Consumer))
-		if string(edge.Producer) == string(lease.ProducerDomain) && edge.Consumer == reducer.DomainSupplyChainImpact {
+		if string(edge.Producer) == string(lease.ProducerDomain) && edge.Consumer == reducercontract.DomainSupplyChainImpact {
 			feedsSupplyChainImpact = true
 		}
 	}
 	result, err := s.runFanoutStatement(ctx, lease, batchSize, producerDomains, consumerDomains)
 	if err != nil {
-		return reducer.CrossScopeCompletionResult{}, err
+		return crossscope.CompletionResult[reducercontract.Domain]{}, err
 	}
 	if feedsSupplyChainImpact {
 		result.ManifestMarkersSkipped = s.countSkippedManifestMarkers(ctx)
@@ -238,11 +237,11 @@ func (s *CrossScopeCompletionStore) Fanout(
 // overlaps an open one on the same connection.
 func (s *CrossScopeCompletionStore) runFanoutStatement(
 	ctx context.Context,
-	lease reducer.CrossScopeCompletionLease,
+	lease crossscope.CompletionLease[reducercontract.Domain],
 	batchSize int,
 	producerDomains []string,
 	consumerDomains []string,
-) (reducer.CrossScopeCompletionResult, error) {
+) (crossscope.CompletionResult[reducercontract.Domain], error) {
 	rows, err := s.database.QueryContext(
 		ctx,
 		FanoutCrossScopeCompletionQuery,
@@ -256,16 +255,16 @@ func (s *CrossScopeCompletionStore) runFanoutStatement(
 		consumerDomains,
 	)
 	if err != nil {
-		return reducer.CrossScopeCompletionResult{}, fmt.Errorf("fanout cross-scope completion event: %w", err)
+		return crossscope.CompletionResult[reducercontract.Domain]{}, fmt.Errorf("fanout cross-scope completion event: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return reducer.CrossScopeCompletionResult{}, fmt.Errorf("fanout cross-scope completion event: %w", err)
+			return crossscope.CompletionResult[reducercontract.Domain]{}, fmt.Errorf("fanout cross-scope completion event: %w", err)
 		}
-		return reducer.CrossScopeCompletionResult{}, ErrCrossScopeCompletionClaimRejected
+		return crossscope.CompletionResult[reducercontract.Domain]{}, ErrCrossScopeCompletionClaimRejected
 	}
-	var result reducer.CrossScopeCompletionResult
+	var result crossscope.CompletionResult[reducercontract.Domain]
 	var deleted int
 	if err := rows.Scan(
 		&result.EventsProcessed,
@@ -273,10 +272,10 @@ func (s *CrossScopeCompletionStore) runFanoutStatement(
 		&result.IntentsEnqueued,
 		&deleted,
 	); err != nil {
-		return reducer.CrossScopeCompletionResult{}, fmt.Errorf("scan cross-scope completion fanout: %w", err)
+		return crossscope.CompletionResult[reducercontract.Domain]{}, fmt.Errorf("scan cross-scope completion fanout: %w", err)
 	}
 	if result.EventsProcessed == 0 || deleted != result.EventsProcessed {
-		return reducer.CrossScopeCompletionResult{}, ErrCrossScopeCompletionClaimRejected
+		return crossscope.CompletionResult[reducercontract.Domain]{}, ErrCrossScopeCompletionClaimRejected
 	}
 	return result, nil
 }

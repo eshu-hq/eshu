@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	codecallcontract "github.com/eshu-hq/eshu/go/internal/contract/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
@@ -20,7 +21,7 @@ import (
 // (WholeScopePartitionKey and the file-scoped refresh keys); an unscoped
 // per-edge intent is keyed by its caller->callee pair instead. Bump it when the
 // refresh key derivation changes so old and new keys never collide.
-const PartitionKeyVersion = "code-calls:v1"
+const PartitionKeyVersion = codecallcontract.PartitionKeyVersion
 
 // RepoRefreshEvidenceSource is the evidence_source stamped on every per-repo
 // code-call refresh intent (action "refresh", intent_type "repo_refresh"). The

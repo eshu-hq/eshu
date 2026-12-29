@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -451,7 +451,7 @@ func (s SupplyChainImpactFanOutStore) enqueueMissingHolder(
 		itemPayload[stage2b1BackfillPayloadKey] = true
 	}
 	queue := NewReducerQueue(s.DB, s.LeaseOwner, 0)
-	inserted, err := queue.enqueueReducerBatch(ctx, []runtime.ReducerIntent{{
+	inserted, err := queue.enqueueReducerBatch(ctx, []projectorcontract.ReducerIntent[reducercontract.Domain]{{
 		ScopeID:      holderScopeID,
 		GenerationID: generationID,
 		Domain:       reducercontract.DomainSupplyChainImpact,

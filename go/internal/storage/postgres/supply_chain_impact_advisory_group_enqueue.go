@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/advisory"
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -52,7 +52,7 @@ const (
 // enqueuer needs: admit new work, and reopen work that already finished
 // in this generation.
 type advisoryGroupIntentQueue interface {
-	Enqueue(ctx context.Context, intents []runtime.ReducerIntent) (runtime.IntentResult, error)
+	Enqueue(ctx context.Context, intents []projectorcontract.ReducerIntent[reducercontract.Domain]) (projectorcontract.IntentResult, error)
 	RetouchWorkItem(ctx context.Context, workItemID string) (bool, error)
 }
 
@@ -125,7 +125,7 @@ func (e AdvisoryGroupProjectionEnqueuer) EnqueueAdvisoryGroupProjections(
 		return fmt.Errorf("advisory group projection queue is required")
 	}
 	seen := make(map[string]struct{}, len(groupIDs))
-	intents := make([]runtime.ReducerIntent, 0, len(groupIDs))
+	intents := make([]projectorcontract.ReducerIntent[reducercontract.Domain], 0, len(groupIDs))
 	for _, raw := range groupIDs {
 		groupID := strings.TrimSpace(raw)
 		if groupID == "" {
@@ -159,7 +159,7 @@ func (e AdvisoryGroupProjectionEnqueuer) EnqueueAdvisoryGroupProjections(
 		if firstData := originFirstUnderlyingData(origin); !firstData.IsZero() {
 			payload[advisory.PayloadKeyFirstUnderlyingDataAt] = firstData.UTC().Format(time.RFC3339Nano)
 		}
-		intents = append(intents, runtime.ReducerIntent{
+		intents = append(intents, projectorcontract.ReducerIntent[reducercontract.Domain]{
 			ScopeID:      AdvisoryGroupsSyntheticScope,
 			GenerationID: AdvisoryGroupsSyntheticGenesis,
 			Domain:       reducercontract.DomainAdvisoryGroupProjection,

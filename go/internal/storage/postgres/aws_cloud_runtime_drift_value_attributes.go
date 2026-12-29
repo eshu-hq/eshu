@@ -6,7 +6,7 @@ package postgres
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
+	cloudruntime "github.com/eshu-hq/eshu/go/internal/contract/drift/cloud"
 	"github.com/eshu-hq/eshu/go/internal/redact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )

@@ -11,7 +11,7 @@ import (
 	factdecode "github.com/eshu-hq/eshu/go/internal/contract/fact/decode"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	ssmhostreducer "github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
+	factsssm "github.com/eshu-hq/eshu/go/internal/ssmhost"
 )
 
 const preferredPlatformSource = "ssm_inventory"
@@ -19,12 +19,12 @@ const preferredPlatformSource = "ssm_inventory"
 // HostInventory wraps one host's decoded SSM observations and stream verdicts
 // with fail-closed accessors for downstream package/vulnerability matching.
 type HostInventory struct {
-	ssmhostreducer.HostStreamAssessment
+	factsssm.HostStreamAssessment
 }
 
 // HostKey returns the canonical four-part host identity key for h.Host.
 func (h HostInventory) HostKey() string {
-	return ssmhostreducer.HostKey(h.Host)
+	return factsssm.HostKey(h.Host)
 }
 
 // IsFreshCompleteCapture reports whether h has a complete, non-stale
@@ -42,37 +42,37 @@ func (h HostInventory) HasPairedPlatform() bool {
 // FreshApplications returns decoded non-tombstone application observations when
 // h.IsFreshCompleteCapture() holds, and nil otherwise so aged or mixed captures
 // fail closed.
-func (h HostInventory) FreshApplications() []ssmhostreducer.ApplicationObservation {
+func (h HostInventory) FreshApplications() []factsssm.ApplicationObservation {
 	if !h.IsFreshCompleteCapture() {
 		return nil
 	}
-	return append([]ssmhostreducer.ApplicationObservation(nil), h.Apps...)
+	return append([]factsssm.ApplicationObservation(nil), h.Apps...)
 }
 
 // CoherentApplications returns decoded non-tombstone application observations
 // whenever h.AppVerdict represents a coherent capture (complete or
 // coherent-but-stale), returning nil for absent or mixed-capture streams.
-func (h HostInventory) CoherentApplications() []ssmhostreducer.ApplicationObservation {
+func (h HostInventory) CoherentApplications() []factsssm.ApplicationObservation {
 	if !h.AppVerdict.Complete && !h.AppVerdict.Stale {
 		return nil
 	}
-	return append([]ssmhostreducer.ApplicationObservation(nil), h.Apps...)
+	return append([]factsssm.ApplicationObservation(nil), h.Apps...)
 }
 
 // BestPlatform selects the highest-priority non-conflicted, complete, fresh
 // platform observation, preferring paired sources and ssm_inventory provenance.
-func (h HostInventory) BestPlatform() (ssmhostreducer.PlatformObservation, bool) {
+func (h HostInventory) BestPlatform() (factsssm.PlatformObservation, bool) {
 	return h.selectPlatform(false)
 }
 
 // CoherentPlatform selects the highest-priority non-conflicted complete platform
 // observation, allowing stale captures when allowStale-tolerant readers need
 // distro/OS identity alongside explicit staleness verdicts.
-func (h HostInventory) CoherentPlatform() (ssmhostreducer.PlatformObservation, bool) {
+func (h HostInventory) CoherentPlatform() (factsssm.PlatformObservation, bool) {
 	return h.selectPlatform(true)
 }
 
-func (h HostInventory) selectPlatform(allowStale bool) (ssmhostreducer.PlatformObservation, bool) {
+func (h HostInventory) selectPlatform(allowStale bool) (factsssm.PlatformObservation, bool) {
 	conflicted := make(map[string]struct{}, len(h.ConflictedPlatformSources))
 	for _, src := range h.ConflictedPlatformSources {
 		conflicted[src] = struct{}{}
@@ -104,7 +104,7 @@ func (h HostInventory) selectPlatform(allowStale bool) (ssmhostreducer.PlatformO
 		})
 	}
 	if len(candidates) == 0 {
-		return ssmhostreducer.PlatformObservation{}, false
+		return factsssm.PlatformObservation{}, false
 	}
 
 	sort.Slice(candidates, func(i, j int) bool {
@@ -123,14 +123,14 @@ func (h HostInventory) selectPlatform(allowStale bool) (ssmhostreducer.PlatformO
 	})
 
 	winningSource := candidates[0].source
-	var matching []ssmhostreducer.PlatformObservation
+	var matching []factsssm.PlatformObservation
 	for _, obs := range h.Platforms {
 		if obs.SourceType == winningSource {
 			matching = append(matching, obs)
 		}
 	}
 	if len(matching) == 0 {
-		return ssmhostreducer.PlatformObservation{}, false
+		return factsssm.PlatformObservation{}, false
 	}
 	sort.Slice(matching, func(i, j int) bool {
 		return matching[i].FactID < matching[j].FactID
@@ -148,7 +148,7 @@ type InventoryIndex struct {
 
 // Get returns the assessed inventory for host if present in the index.
 func (idx InventoryIndex) Get(host cloud.SSMHostTuple) (HostInventory, bool) {
-	inv, ok := idx.ByHostKey[ssmhostreducer.HostKey(host)]
+	inv, ok := idx.ByHostKey[factsssm.HostKey(host)]
 	return inv, ok
 }
 
@@ -181,7 +181,7 @@ func HostTuplesFromEnvelopes(envelopes []facts.Envelope) ([]cloud.SSMHostTuple, 
 	if err != nil {
 		return nil, nil, err
 	}
-	apps, platforms, quarantined, err := ssmhostreducer.ExtractObservations(appEnvs, platEnvs)
+	apps, platforms, quarantined, err := factsssm.ExtractObservations(appEnvs, platEnvs)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -207,7 +207,7 @@ func HostTuplesFromEnvelopes(envelopes []facts.Envelope) ([]cloud.SSMHostTuple, 
 // now, and returns a deterministic InventoryIndex keyed by HostKey.
 func BuildInventoryIndex(
 	envelopes []facts.Envelope,
-	bounds ssmhostreducer.Bounds,
+	bounds factsssm.Bounds,
 	now time.Time,
 ) (InventoryIndex, error) {
 	if err := bounds.Validate(); err != nil {
@@ -217,11 +217,11 @@ func BuildInventoryIndex(
 	if err != nil {
 		return InventoryIndex{}, err
 	}
-	apps, platforms, quarantined, err := ssmhostreducer.ExtractObservations(appEnvs, platEnvs)
+	apps, platforms, quarantined, err := factsssm.ExtractObservations(appEnvs, platEnvs)
 	if err != nil {
 		return InventoryIndex{}, err
 	}
-	assessed, err := ssmhostreducer.AssessHosts(apps, platforms, bounds, now)
+	assessed, err := factsssm.AssessHosts(apps, platforms, bounds, now)
 	if err != nil {
 		return InventoryIndex{}, err
 	}

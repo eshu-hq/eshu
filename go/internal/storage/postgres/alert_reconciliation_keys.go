@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	alertmatch "github.com/eshu-hq/eshu/go/internal/packageidentity/alert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -361,7 +361,7 @@ func securityAlertReconciliationKeyedLimit(tracker *supplyChainImpactSupportsCal
 // security-alert reconciliation fact statement unconditionally (capped at
 // keyedLimit) after retirement of the one-shot backfill loop (#12922, #13034).
 func (s FactStore) listActiveSecurityAlertReconciliationFactsPageKeyed(
-	ctx context.Context, filter securityalert.SecurityAlertReconciliationFactFilter, cursorFactID string, keyedLimit int,
+	ctx context.Context, filter alertmatch.SecurityAlertReconciliationFactFilter, cursorFactID string, keyedLimit int,
 ) ([]facts.Envelope, error) {
 	rows, err := s.database.QueryContext(ctx, listActiveSecurityAlertReconciliationFactsKeyedQuery, filter.RepositoryIDs, filter.PackageIDs, filter.CVEIDs, filter.GHSAIDs, cursorFactID, keyedLimit)
 	if err != nil {

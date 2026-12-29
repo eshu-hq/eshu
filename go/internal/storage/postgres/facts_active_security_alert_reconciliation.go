@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	alertmatch "github.com/eshu-hq/eshu/go/internal/packageidentity/alert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -87,7 +87,7 @@ LIMIT $6
 // as complete.
 func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
 	ctx context.Context,
-	filter securityalert.SecurityAlertReconciliationFactFilter,
+	filter alertmatch.SecurityAlertReconciliationFactFilter,
 ) ([]facts.Envelope, error) {
 	if s.database == nil {
 		return nil, fmt.Errorf("fact store database is required")
@@ -193,7 +193,7 @@ var securityAlertReconciliationSupportsArms = []supplyChainImpactSupportsArm{
 // read drains scoped: the filter names repositories alongside at least one
 // package, CVE or advisory key. With no repositories, or with repositories
 // but no other keys, scoping is a no-op and the read keeps the static arms.
-func securityAlertReconciliationSupportsScoped(filter securityalert.SecurityAlertReconciliationFactFilter) bool {
+func securityAlertReconciliationSupportsScoped(filter alertmatch.SecurityAlertReconciliationFactFilter) bool {
 	return len(filter.RepositoryIDs) > 0 &&
 		(len(filter.PackageIDs) > 0 || len(filter.CVEIDs) > 0 || len(filter.GHSAIDs) > 0)
 }
@@ -230,7 +230,7 @@ func securityAlertReconciliationSupportsScoped(filter securityalert.SecurityAler
 func securityAlertReconciliationSupportsDrainForFilter(
 	instruments *telemetry.Instruments,
 	reader string,
-	filter securityalert.SecurityAlertReconciliationFactFilter,
+	filter alertmatch.SecurityAlertReconciliationFactFilter,
 ) (supplyChainImpactSupportsDrain, func(map[string]any) bool) {
 	if !securityAlertReconciliationSupportsScoped(filter) {
 		return newSupplyChainImpactSupportsDrain(instruments, reader, securityAlertReconciliationSupportsArms,
@@ -241,10 +241,10 @@ func securityAlertReconciliationSupportsDrainForFilter(
 			{column: "repository_id", guard: supplyChainImpactSupportsRepositoryIndexPredicate, param: 1},
 		}, filter.RepositoryIDs)
 	// The key rule lives with the admission logic it mirrors
-	// (securityalert.SecurityAlertSupportsKeyMatches): the loader only binds
+	// (alertmatch.SupportsKeyMatches): the loader only binds
 	// the drain.
 	return drain, func(payload map[string]any) bool {
-		return securityalert.SecurityAlertSupportsKeyMatches(filter, payload)
+		return alertmatch.SupportsKeyMatches(filter, payload)
 	}
 }
 
@@ -257,14 +257,14 @@ func securityAlertReconciliationSupportsDrainForFilter(
 // returns the stats of what it read so far, marked failed.
 func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 	ctx context.Context,
-	filter securityalert.SecurityAlertReconciliationFactFilter,
+	filter alertmatch.SecurityAlertReconciliationFactFilter,
 	tracker *supplyChainImpactSupportsCallTracker,
 	reader string,
 ) ([]facts.Envelope, supplyChainImpactSupportsDrainStats, error) {
 	// Mirror the supports drain (#12346, #12981): when repositories are named
 	// alongside package/CVE/advisory keys, bind only RepositoryIDs.
 	if securityAlertReconciliationSupportsScoped(filter) {
-		filter = securityalert.SecurityAlertReconciliationFactFilter{
+		filter = alertmatch.SecurityAlertReconciliationFactFilter{
 			RepositoryIDs: filter.RepositoryIDs, PackageIDs: []string{}, CVEIDs: []string{}, GHSAIDs: []string{},
 		}
 	}

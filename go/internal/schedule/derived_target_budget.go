@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	schedulecontract "github.com/eshu-hq/eshu/go/internal/contract/schedule"
 )
 
 // DerivedTargetSkipReasonBudgetExhausted marks targets dropped because the
@@ -39,15 +41,10 @@ const (
 	// sends CVE-shaped ids to FIRST (eshu-hq/eshu#9876). Dropped ids are
 	// counted, never sent.
 	DerivedTargetSkipReasonNonCVEIdentifier = "derived_target_non_cve_identifier"
-	// DerivedTargetSkipReasonAdmissionUnauthorized marks a planned binding
-	// the admission transaction refused to prove: the pinned source or
-	// current authority no longer permits it. The binding skips in
-	// isolation while clean siblings admit.
-	DerivedTargetSkipReasonAdmissionUnauthorized = "derived_target_admission_unauthorized"
-	// DerivedTargetSkipReasonConflictingDuplicate marks a plan dropped
-	// whole because one observation carried two differing claims in the
-	// same page. The plan is never partially admitted.
-	DerivedTargetSkipReasonConflictingDuplicate = "derived_target_conflicting_duplicate"
+	// DerivedTargetSkipReasonAdmissionUnauthorized aliases the Layer 0 skip reason.
+	DerivedTargetSkipReasonAdmissionUnauthorized = schedulecontract.DerivedTargetSkipReasonAdmissionUnauthorized
+	// DerivedTargetSkipReasonConflictingDuplicate aliases the Layer 0 skip reason.
+	DerivedTargetSkipReasonConflictingDuplicate = schedulecontract.DerivedTargetSkipReasonConflictingDuplicate
 )
 
 // RefreshCadenceSkipReasonNotDue marks a configured target skipped because

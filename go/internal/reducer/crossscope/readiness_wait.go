@@ -11,6 +11,7 @@ import (
 	"sort"
 	"time"
 
+	crossscopecontract "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -30,93 +31,20 @@ const (
 	ReadinessWaitSettledMissing = "settled_missing"
 )
 
-// ReadinessWaitMaxKeys caps the missing keys a ledger row stores. The
-// fingerprint always covers the full set. A row holding fewer keys than
-// MissingCount is not poll-eligible, so its polls fall back to the full
-// evaluation.
-const ReadinessWaitMaxKeys = 500
+// ReadinessWaitMaxKeys aliases the Layer 0 missing-key sample cap.
+const ReadinessWaitMaxKeys = crossscopecontract.ReadinessWaitMaxKeys
 
-// ReadinessWait is one (scope, domain) row of the readiness-wait ledger
-// (#6785). The ledger outlives the per-generation queue row, so a wait that
-// spans generations keeps its first-defer anchor when a newer generation
-// supersedes the deferred row.
-type ReadinessWait struct {
-	ScopeID string
-	Domain  reducercontract.Domain
-	// FirstDeferredAt is the bound's anchor. It survives supersession and is
-	// reset only when a settled or cleared wait sees a new missing set.
-	FirstDeferredAt time.Time
-	// AnchorEpoch counts anchor resets, settles, and clears. A write carries
-	// the epoch its evaluation read (plus one when it resets the anchor,
-	// settles, or clears the row), and the store drops a write whose epoch is
-	// below the stored one, so a lease-expired straggler cannot restore an
-	// anchor that a reset or clear replaced (review P3-1) or un-settle a
-	// settled wait (review P3-a).
-	AnchorEpoch int64
-	// RowVersion counts applied writes to the row. The store bumps it on
-	// every upsert and clear that lands. A clear is a compare-and-set on the
-	// version its evaluation read, so a straggler's clear cannot tombstone a
-	// wait that a live worker rewrote after that read (review P3-b).
-	RowVersion int64
-	// MissingKeys is the sorted missing set, capped at ReadinessWaitMaxKeys.
-	MissingKeys []string
-	// MissingCount is the size of the full missing set.
-	MissingCount int
-	// MissingFingerprint is a SHA-256 over the full sorted missing set.
-	MissingFingerprint string
-	// CommittedGenerationID, CommittedCycleStartedAt, and CommittedFingerprint
-	// mark the last partial commit. An evaluation whose generation, queue
-	// cycle, and missing fingerprint all match has nothing new to write.
-	CommittedGenerationID   string
-	CommittedCycleStartedAt time.Time
-	CommittedFingerprint    string
-	// SettledAt is set once the bound expired for MissingFingerprint.
-	SettledAt time.Time
-	// ClearedAt is set when the missing set emptied. A cleared row holds no
-	// missing set; it stays as a tombstone so its AnchorEpoch still fences
-	// stragglers that read the wait before the clear.
-	ClearedAt time.Time
-	UpdatedAt time.Time
-}
-
-// Settled reports whether this wait's bound already expired.
-func (w ReadinessWait) Settled() bool { return !w.SettledAt.IsZero() }
-
-// Cleared reports whether this row is a clear tombstone with no missing set.
-func (w ReadinessWait) Cleared() bool { return !w.ClearedAt.IsZero() }
+// ReadinessWait aliases the Layer 0 readiness-wait ledger row.
+type ReadinessWait = crossscopecontract.ReadinessWait[reducercontract.Domain]
 
 // CommittedInGeneration reports whether the ledger records an earlier commit
-// of generationID for this (scope, domain). A re-commit in the same
-// generation must retract before it rewrites: the resolved edge set can
-// shrink between evaluations (a CAN_PERFORM target scope activating a newer
-// generation without a bucket), so the first-generation retract skip is safe
-// only for the generation's first commit (review P3-2).
+// of generationID for this (scope, domain).
 func CommittedInGeneration(existing ReadinessWait, found bool, generationID string) bool {
-	return found && generationID != "" && existing.CommittedGenerationID == generationID
+	return crossscopecontract.CommittedInGeneration(existing, found, generationID)
 }
 
-// KeysComplete reports whether MissingKeys holds the whole missing set.
-func (w ReadinessWait) KeysComplete() bool { return len(w.MissingKeys) == w.MissingCount }
-
-// ReadinessWaitLedger persists readiness waits keyed by (scope_id, domain).
-// The reducer claim fence is (scope, domain), so at most one live worker
-// writes a key at a time; the only concurrent writer is a lease-expired
-// straggler, which AnchorEpoch fences. Implementations must return an error,
-// never a missing row, when they cannot answer.
-type ReadinessWaitLedger interface {
-	// GetReadinessWait returns the row and whether it exists. A cleared
-	// tombstone is returned as found with Cleared() true.
-	GetReadinessWait(ctx context.Context, scopeID string, domain reducercontract.Domain) (ReadinessWait, bool, error)
-	// UpsertReadinessWait inserts or updates the row. A write whose
-	// AnchorEpoch is below the stored epoch is dropped. A higher epoch
-	// replaces FirstDeferredAt; an equal epoch keeps the earlier anchor.
-	UpsertReadinessWait(ctx context.Context, wait ReadinessWait) error
-	// ClearReadinessWait turns the row into a tombstone with the next epoch,
-	// only when the stored epoch and row version still equal
-	// wait.AnchorEpoch and wait.RowVersion. Clearing an absent row, or one
-	// any other writer changed after the read, is a no-op, not an error.
-	ClearReadinessWait(ctx context.Context, wait ReadinessWait) error
-}
+// ReadinessWaitLedger aliases the Layer 0 readiness-wait ledger port.
+type ReadinessWaitLedger = crossscopecontract.ReadinessWaitLedger[reducercontract.Domain]
 
 // WaitInput is one evaluation's view for DecideWait.
 type WaitInput struct {

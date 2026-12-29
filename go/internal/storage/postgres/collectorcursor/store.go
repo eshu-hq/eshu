@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/contract/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

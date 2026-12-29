@@ -247,7 +247,7 @@ func appendStructuredApplicationSetEvidence(
 							sourceRepoID, deployedRepo, configRepo, filePath, path, templateRepoURL, seen,
 						)
 						if len(deploySource) > 0 {
-							stats.recordApplicationSetTemplateSource(ApplicationSetTemplateSourceOutcomeDeploySource)
+							stats.RecordApplicationSetTemplateSource(ApplicationSetTemplateSourceOutcomeDeploySource)
 						}
 						evidence = append(evidence, deploySource...)
 						applyStructuredRefDetails(evidence, EvidenceKindArgoCDApplicationSetDeploySource, configRepo.RepoID, func(details map[string]any) map[string]any {

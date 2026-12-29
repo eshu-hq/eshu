@@ -9,10 +9,9 @@ import (
 	"fmt"
 	"time"
 
+	cicdcontract "github.com/eshu-hq/eshu/go/internal/contract/cicd"
 	factwrite "github.com/eshu-hq/eshu/go/internal/contract/fact/write"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -23,11 +22,11 @@ import (
 const markCICDCompletionOwedQuery = `
 UPDATE fact_work_items
 SET payload = jsonb_set(
-    jsonb_set(payload, '{` + cicdrun.PayloadKeyCompletionOwed + `}', 'true'::jsonb, TRUE),
-    '{` + cicdrun.PayloadKeyCompletionOwedAttempt + `}',
+    jsonb_set(payload, '{` + cicdcontract.PayloadKeyCompletionOwed + `}', 'true'::jsonb, TRUE),
+    '{` + cicdcontract.PayloadKeyCompletionOwedAttempt + `}',
     CASE
-        WHEN COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true'
-            THEN COALESCE(payload->'` + cicdrun.PayloadKeyCompletionOwedAttempt + `', '""'::jsonb)
+        WHEN COALESCE(payload->>'` + cicdcontract.PayloadKeyCompletionOwed + `', '') = 'true'
+            THEN COALESCE(payload->'` + cicdcontract.PayloadKeyCompletionOwedAttempt + `', '""'::jsonb)
         ELSE to_jsonb(to_char($3::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
     END,
     TRUE
@@ -50,7 +49,7 @@ type CICDCompletionOwedMarker struct {
 
 // Recorder returns the recorder for one claimed ci_cd pass: its work item id
 // and claim identity (last_attempt_at).
-func (m CICDCompletionOwedMarker) Recorder(workItemID string, claimedAt time.Time) cicdrun.CompletionOwedRecorder {
+func (m CICDCompletionOwedMarker) Recorder(workItemID string, claimedAt time.Time) cicdcontract.CompletionOwedRecorder {
 	return cicdCompletionOwedRecorder{workItemID: workItemID, leaseOwner: m.LeaseOwner, claimedAt: claimedAt.UTC()}
 }
 
@@ -131,7 +130,7 @@ func identityCompletionEmitIDs(
 	emitIDs := make([]string, 0, len(target))
 	for _, intent := range target {
 		result, paired := resultByID[intent.IntentID]
-		if !paired || containerimage.ShouldEmitIdentityCompletion(result) {
+		if !paired || ociidentity.ShouldEmitIdentityCompletion(result.Status == reducercontract.ResultStatusSuperseded, result.SubSignals) {
 			emitIDs = append(emitIDs, intent.IntentID)
 		}
 	}
@@ -143,19 +142,19 @@ func identityCompletionEmitIDs(
 // #11920). An unwired (zero) result fails open to emit + unbounded.
 func completionEmitArgs(intent reducercontract.Intent, result reducercontract.Result) []any {
 	switch intent.Domain {
-	case reducer.DomainContainerImageIdentity:
+	case reducercontract.DomainContainerImageIdentity:
 		keys := changedKeysFromResult(result)
 		return []any{
-			containerimage.ShouldEmitIdentityCompletion(result),
+			ociidentity.ShouldEmitIdentityCompletion(result.Status == reducercontract.ResultStatusSuperseded, result.SubSignals),
 			keys.Digests,
 			keys.ImageRefs,
 			keys.RepositoryIDs,
 			keys.Unbounded,
 		}
-	case reducer.DomainCICDRunCorrelation:
+	case reducercontract.DomainCICDRunCorrelation:
 		keys := changedKeysFromResult(result)
 		return []any{
-			cicdrun.ShouldEmitCompletion(result),
+			cicdcontract.ShouldEmitCompletion(result.Status == reducercontract.ResultStatusSuperseded, result.SubSignals),
 			keys.Digests,
 			keys.ImageRefs,
 			keys.RepositoryIDs,
@@ -175,7 +174,7 @@ func cicdCompletionEmitIDs(
 	emitIDs := make([]string, 0, len(target))
 	for _, intent := range target {
 		result, paired := resultByID[intent.IntentID]
-		if !paired || cicdrun.ShouldEmitCompletion(result) {
+		if !paired || cicdcontract.ShouldEmitCompletion(result.Status == reducercontract.ResultStatusSuperseded, result.SubSignals) {
 			emitIDs = append(emitIDs, intent.IntentID)
 		}
 	}
@@ -443,7 +442,7 @@ func splitSupplyChainImpactInterestIntents(
 	resultByID map[string]reducercontract.Result,
 ) (sciIntents []reducercontract.Intent, remaining []reducercontract.Intent) {
 	for _, intent := range intents {
-		if intent.Domain == reducer.DomainSupplyChainImpact {
+		if intent.Domain == reducercontract.DomainSupplyChainImpact {
 			if result, ok := resultByID[intent.IntentID]; ok && result.CrossScopeInterest != nil {
 				sciIntents = append(sciIntents, intent)
 				continue

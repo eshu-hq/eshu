@@ -6,23 +6,35 @@ package relationships
 import (
 	"strings"
 
+	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
 
-// CatalogEntry maps one repository to its known aliases for matching.
-type CatalogEntry struct {
-	RepoID  string
-	Aliases []string
-	// RemoteURL is the repositoryidentity.NormalizeRemoteURL-normalized git
-	// remote for this repository (issue #5483 C2). It is used ONLY by
-	// discoverStructuredFluxEvidence's STRICT equality resolution -- never
-	// folded into Aliases, because Aliases feeds the fuzzy token matcher
-	// (catalog_matcher.go) and the #3521 alias-drift comparison, and a raw
-	// URL would perturb both. Empty when the repository fact carried no
-	// remote_url.
-	RemoteURL string
+type defaultEvidenceDiscoverer struct{}
+
+func (defaultEvidenceDiscoverer) DiscoverEvidence(envelopes []facts.Envelope, catalog []CatalogEntry) []EvidenceFact {
+	return DiscoverEvidence(envelopes, catalog)
 }
+
+func (defaultEvidenceDiscoverer) DiscoverEvidenceWithStats(envelopes []facts.Envelope, catalog []CatalogEntry) ([]EvidenceFact, DiscoveryStats) {
+	return DiscoverEvidenceWithStats(envelopes, catalog)
+}
+
+func (defaultEvidenceDiscoverer) ResolveArgoCDGeneratorConfigRepos(envelopes []facts.Envelope, catalog []CatalogEntry) []ArgoCDGeneratorConfigRef {
+	return ResolveArgoCDGeneratorConfigRepos(envelopes, catalog)
+}
+
+func (defaultEvidenceDiscoverer) ResolveGCPRelationshipRepoLinks(envelopes []facts.Envelope, catalog []CatalogEntry) []GCPRelationshipRepoLink {
+	return ResolveGCPRelationshipRepoLinks(envelopes, catalog)
+}
+
+func init() {
+	facts.RegisterRelationshipDiscoverer(defaultEvidenceDiscoverer{})
+}
+
+// CatalogEntry aliases the Layer 0 repository catalog entry.
+type CatalogEntry = relcontract.CatalogEntry
 
 // DiscoverEvidence scans fact envelopes for IaC relationship evidence
 // (Terraform, Helm, ArgoCD, Kustomize, Flux, Crossplane packages) and returns discovered evidence
@@ -35,20 +47,8 @@ func DiscoverEvidence(envelopes []facts.Envelope, catalog []CatalogEntry) []Evid
 	return evidence
 }
 
-// DiscoveryStats aggregates DiscoverEvidenceWithStats outcomes that are not
-// representable as an EvidenceFact row -- the Flux cross-repo URL resolution
-// tally (issue #5483 C2), the ApplicationSet template-source tally (issue
-// #7767), the Crossplane package resolution tally (issue #12641), Packer
-// template parse errors, and the Terraform schema resolution tally (issue
-// #13418). It is additive so future extractors can grow their own
-// tally without widening DiscoverEvidence's signature for every caller.
-type DiscoveryStats struct {
-	FluxCrossRepoURLResolution   FluxCrossRepoURLResolutionStats
-	ApplicationSetTemplateSource ApplicationSetTemplateSourceStats
-	CrossplanePackageResolution  CrossplanePackageResolutionStats
-	PackerParseErrors            PackerParseErrorStats
-	TerraformSchema              TerraformSchemaStats
-}
+// DiscoveryStats aliases the Layer 0 relationship discovery stats aggregate.
+type DiscoveryStats = relcontract.DiscoveryStats
 
 // DiscoverEvidenceWithStats is DiscoverEvidence plus the DiscoveryStats tally
 // for outcomes an extractor intentionally does not turn into an EvidenceFact

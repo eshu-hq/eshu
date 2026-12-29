@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/code/value/affected"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -24,11 +24,11 @@ import (
 // coalesces onto the one fenced #6785 refresh singleton.
 func isValueFlowRefreshProducer(domain reducercontract.Domain) bool {
 	switch domain {
-	case reducer.DomainWorkloadMaterialization,
-		reducer.DomainWorkloadCloudRelationshipMaterialization,
-		reducer.DomainIAMCanPerformMaterialization,
-		reducer.DomainAWSResourceMaterialization,
-		reducer.DomainCodeFunctionSummary:
+	case reducercontract.DomainWorkloadMaterialization,
+		reducercontract.DomainWorkloadCloudRelationshipMaterialization,
+		reducercontract.DomainIAMCanPerformMaterialization,
+		reducercontract.DomainAWSResourceMaterialization,
+		reducercontract.DomainCodeFunctionSummary:
 		return true
 	default:
 		return false
@@ -40,8 +40,8 @@ func isValueFlowRefreshProducer(domain reducercontract.Domain) bool {
 // singleton (GCP feeds Cloudflare; Cloudflare feeds DNS).
 func isCrossScopeCloudCompletionProducer(domain reducercontract.Domain) bool {
 	switch domain {
-	case reducer.DomainGCPResourceMaterialization,
-		reducer.DomainCloudflareResourceMaterialization:
+	case reducercontract.DomainGCPResourceMaterialization,
+		reducercontract.DomainCloudflareResourceMaterialization:
 		return true
 	default:
 		return false
@@ -65,7 +65,7 @@ func shouldEmitValueFlowRefresh(result reducercontract.Result) bool {
 // hasAWSResourceRetractionSignal reports whether an aws_resource_materialization
 // run retracted at least one predecessor-only CloudResource node.
 func hasAWSResourceRetractionSignal(result reducercontract.Result) bool {
-	return result.SubSignals[reducer.AWSResourceRetractedNodesSignal] > 0
+	return result.SubSignals[reducerroot.AWSResourceRetractedNodesSignal] > 0
 }
 
 // shouldEmitAWSResourceCompletion reports whether an aws_resource_materialization
@@ -193,7 +193,7 @@ WHERE acknowledged.status = 'succeeded'
   AND acknowledged.work_item_id = ANY($6::text[])
 GROUP BY emission_clock.emitted_at` + ackValueFlowRefreshConflictHead + "\n        " + reducercontract.CrossScopeCompletionMergeKeysSQL + "," + ackValueFlowRefreshConflictTail + `
 SELECT 1 FROM acknowledged
-`, []any{now, leaseOwner, ids, claimedAts, string(reducer.DomainAWSResourceMaterialization), emitIDs, changedKeysUnbounded}
+`, []any{now, leaseOwner, ids, claimedAts, string(reducercontract.DomainAWSResourceMaterialization), emitIDs, changedKeysUnbounded}
 }
 
 // ackValueFlowRefreshProducerReducerWorkQuery ACKs one refresh-producer work
@@ -303,7 +303,7 @@ func splitValueFlowRefreshAckIntents(
 			}
 			continue
 		}
-		if intent.Domain == reducer.DomainAWSResourceMaterialization {
+		if intent.Domain == reducercontract.DomainAWSResourceMaterialization {
 			if !paired || shouldEmitAWSResourceCompletion(result) {
 				group.emitIDs = append(group.emitIDs, intent.IntentID)
 				if !paired || shouldEmitValueFlowRefresh(result) {
@@ -350,12 +350,12 @@ func splitValueFlowRefreshAckIntents(
 // anchors on it), the shared-intent enqueuer, and the fixpoint input
 // producer, so this list cannot drift from those statements.
 var ValueFlowInputsFenceReducerDomains = []reducercontract.Domain{
-	reducer.DomainCodeFunctionSummary,
-	reducer.DomainCodeCallMaterialization,
-	reducer.DomainWorkloadMaterialization,
-	reducer.DomainWorkloadCloudRelationshipMaterialization,
-	reducer.DomainIAMCanPerformMaterialization,
-	reducer.DomainAWSResourceMaterialization,
+	reducercontract.DomainCodeFunctionSummary,
+	reducercontract.DomainCodeCallMaterialization,
+	reducercontract.DomainWorkloadMaterialization,
+	reducercontract.DomainWorkloadCloudRelationshipMaterialization,
+	reducercontract.DomainIAMCanPerformMaterialization,
+	reducercontract.DomainAWSResourceMaterialization,
 }
 
 // ValueFlowInputsFenceSharedDomains is the shared_projection_intents

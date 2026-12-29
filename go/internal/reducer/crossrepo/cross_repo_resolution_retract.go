@@ -18,6 +18,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+
+	crossrepocontract "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -127,73 +129,14 @@ func repoIDFromRelationshipScope(scopeID string) string {
 	return ""
 }
 
-// RepoDependencyGenerationReplace is one resolution's authoritative write of
-// its generation (#12724). A same-generation rerun can shrink the resolved
-// set: evidence the deferred backfill retracted (a terraform_remote_state
-// owner that dropped, moved, or made ambiguous a key) leaves no edge behind.
-// Before this seam the shrink stuck: resolved and candidate rows are
-// insert-only, the removed edge's completed write intent stayed in the
-// accepted generation's snapshot, and the upsert never reopens a completed
-// row, so no projection cycle ran and the graph kept the edge.
-//
-// The writer applies the replace in one transaction. It deletes this
-// generation's repo_dependency intents (same scope and source run) that are in
-// neither Rows nor RetractRows, and the resolved and candidate rows outside
-// Resolved and Candidates. It upserts Rows, and for every acceptance unit that
-// lost a row it reopens that unit's retract row (RetractRow), recording the
-// pruned rows' source and target repositories on it. The projection runner
-// then retracts the unit's edges and rewrites only the kept rows. A rerun over
-// an unchanged set prunes nothing and reopens nothing.
-type RepoDependencyGenerationReplace struct {
-	ScopeID      string
-	GenerationID string
-	SourceRunID  string
-	// Rows are the write intents this resolution emits for the generation.
-	Rows []sharedintent.Row
-	// RetractRows are the generation's retract intents, one per source
-	// repository that resolved to no edge. The writer never prunes them.
-	RetractRows []sharedintent.Row
-	// Resolved and Candidates are the rows this resolution persisted; every
-	// other row of the generation is pruned.
-	Resolved   []relationships.ResolvedRelationship
-	Candidates []relationships.Candidate
-	// RetractRow builds the generation's retract intent for one acceptance
-	// unit (source repository).
-	RetractRow func(acceptanceUnitID string) sharedintent.Row
-	// Claim, when set, fences the whole replace on the exact reducer claim
-	// that computed it: the writer locks the claimant deployment_mapping
-	// work row after its advisory locks and before any write, and returns
-	// reducercontract.ErrExecutionClaimRejected, writing nothing, once that
-	// claim has expired or been taken over. Nil leaves the replace unfenced.
-	Claim *RepoDependencyReplaceClaim
-}
+// RepoDependencyGenerationReplace aliases the Layer 0 generation replace payload.
+type RepoDependencyGenerationReplace = crossrepocontract.RepoDependencyGenerationReplace[sharedintent.Row]
 
-// RepoDependencyReplaceClaim names the reducer claim a replace is fenced on:
-// the claimant work item and the last_attempt_at its claim stamped, the same
-// pair ActivateResolutionGenerationForClaim checks.
-type RepoDependencyReplaceClaim struct {
-	WorkItemID string
-	ClaimedAt  time.Time
-}
+// RepoDependencyReplaceClaim aliases the Layer 0 replace claim fence.
+type RepoDependencyReplaceClaim = crossrepocontract.RepoDependencyReplaceClaim
 
-// RepoDependencyGenerationReplaceResult reports what a replace took back.
-type RepoDependencyGenerationReplaceResult struct {
-	PrunedIntents    int64
-	PrunedResolved   int64
-	PrunedCandidates int64
-	// ReopenedRetractUnits are the acceptance units whose retract row this
-	// replace reopened.
-	ReopenedRetractUnits []string
-	// PrunedRepoIDs is every repository, source or target, that a replace of
-	// this generation ever took a row from, read back from the generation's retract rows, so
-	// a rerun after a crash between the replace and the completion wake still
-	// wakes them.
-	PrunedRepoIDs []string
-	// Resolved reports what the replace's resolved-row insert wrote. The
-	// writer persists Candidates and Resolved inside the replace transaction,
-	// so a fenced (rejected) replace writes neither.
-	Resolved ResolvedUpsertResult
-}
+// RepoDependencyGenerationReplaceResult aliases the Layer 0 replace result.
+type RepoDependencyGenerationReplaceResult = crossrepocontract.RepoDependencyGenerationReplaceResult
 
 // Bounded kind labels for eshu_dp_relationship_generation_retractions_total
 // recorded by the resolver.

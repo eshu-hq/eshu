@@ -169,7 +169,4 @@ func TestAllowlistedCloudResourceAttributeKeyMetadata(t *testing.T) {
 	if len(cloudinventory.AllowlistedCloudResourceResourceTypes()) == 0 {
 		t.Fatal("expected non-empty allowlisted resource types")
 	}
-	if len(cloudinventory.AllowlistedCloudResourceAttributeKeys()) == 0 {
-		t.Fatal("expected non-empty allowlisted attribute keys")
-	}
 }

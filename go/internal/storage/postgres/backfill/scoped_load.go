@@ -16,8 +16,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -57,7 +57,7 @@ import (
 // repo itself (#7778), may live in any scope, so it is resolved against the full
 // merged fact set and the full catalog.
 //
-// The whole set of loaded facts is fed to relationships.DiscoverEvidence by the
+// The whole set of loaded facts is fed to facts.MustRelationshipDiscoverer().DiscoverEvidence by the
 // caller, which applies the in-memory catalogMatcher (self-match drop on
 // entry.RepoID == sourceRepoID plus boundary-safe token matching). That matcher
 // is the single refinement point, so the LIKE-superset SQL (issue #3710) cannot

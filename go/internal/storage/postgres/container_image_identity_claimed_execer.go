@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -46,21 +46,21 @@ func (e ContainerImageIdentityClaimedExecer) ExecContainerImageIdentitySupportPu
 	prepareArgs []any,
 	publishQuery string,
 	publishArgs ...any,
-) (containerimage.ContainerImageIdentitySupportPublishResult, error) {
+) (ociidentity.ContainerImageIdentitySupportPublishResult, error) {
 	if e.DB == nil {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
 			"container image identity claimed executor database is required",
 		)
 	}
 	beginner, ok := e.DB.(db.Beginner)
 	if !ok {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
 			"container image identity support publish executor database must support transactions",
 		)
 	}
 	tx, err := beginner.Begin(ctx)
 	if err != nil {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
 			"begin container image identity support publish transaction: %w", err,
 		)
 	}
@@ -73,10 +73,10 @@ func (e ContainerImageIdentityClaimedExecer) ExecContainerImageIdentitySupportPu
 
 	resolvedSetID, ok, err := execContainerImageIdentitySupportPrepare(ctx, tx, prepareQuery, prepareArgs...)
 	if err != nil {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, err
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, err
 	}
 	if !ok {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, nil
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, nil
 	}
 
 	execArgs := append([]any(nil), publishArgs...)
@@ -85,13 +85,13 @@ func (e ContainerImageIdentityClaimedExecer) ExecContainerImageIdentitySupportPu
 	}
 	publish, err := execContainerImageIdentitySupportPublishStatement(ctx, tx, publishQuery, execArgs...)
 	if err != nil {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, err
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, err
 	}
 	if !publish.ClaimValid {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, nil
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, nil
 	}
 	if err := tx.Commit(); err != nil {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
 			"commit container image identity support publish transaction: %w", err,
 		)
 	}
@@ -136,34 +136,34 @@ func execContainerImageIdentitySupportPublishStatement(
 	database db.Queryer,
 	query string,
 	args ...any,
-) (containerimage.ContainerImageIdentitySupportPublishResult, error) {
+) (ociidentity.ContainerImageIdentitySupportPublishResult, error) {
 	rows, err := database.QueryContext(ctx, query, args...)
 	if err != nil {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, err
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, err
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return containerimage.ContainerImageIdentitySupportPublishResult{}, err
+			return ociidentity.ContainerImageIdentitySupportPublishResult{}, err
 		}
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, nil
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, nil
 	}
-	var publish containerimage.ContainerImageIdentitySupportPublishResult
+	var publish ociidentity.ContainerImageIdentitySupportPublishResult
 	if err := rows.Scan(
 		&publish.LegacyRowsDeleted,
 		&publish.SupportChanged,
 		&publish.PrevHadSemanticHash,
 		&publish.PrevSupportsJSON,
 	); err != nil {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, err
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, err
 	}
 	if rows.Next() {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, fmt.Errorf(
 			"container image identity support publish statement returned multiple rows",
 		)
 	}
 	if err := rows.Err(); err != nil {
-		return containerimage.ContainerImageIdentitySupportPublishResult{}, err
+		return ociidentity.ContainerImageIdentitySupportPublishResult{}, err
 	}
 	publish.ClaimValid = true
 	return publish, nil

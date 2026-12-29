@@ -14,8 +14,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector"
-	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
+	"go.opentelemetry.io/otel/metric"
+
+	awscarry "github.com/eshu-hq/eshu/go/internal/contract/aws/carry"
+	"github.com/eshu-hq/eshu/go/internal/contract/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -256,8 +258,13 @@ func (s *Store) VerifySourceWriter(verification awscarry.Verification) collector
 }
 
 func (s *Store) recordSourceChanged(ctx context.Context, verification awscarry.Verification) {
-	for _, marker := range verification.Markers {
-		awscarry.RecordSliceOutcome(ctx, s.Instruments, marker.ErrorClass, awscarry.OutcomeSourceChanged, 0)
+	if s.Instruments != nil && s.Instruments.AWSCarryForwardSlices != nil {
+		for _, marker := range verification.Markers {
+			s.Instruments.AWSCarryForwardSlices.Add(ctx, 1, metric.WithAttributes(
+				telemetry.AttrFailureClass(marker.ErrorClass),
+				telemetry.AttrOutcome(awscarry.OutcomeSourceChanged),
+			))
+		}
 	}
 	if s.Logger == nil {
 		return

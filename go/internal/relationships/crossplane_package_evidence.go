@@ -6,59 +6,25 @@ package relationships
 import (
 	"sort"
 	"strings"
+
+	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 )
 
-// Crossplane package reference resolution outcomes (issue #12641). This is
-// the closed, bounded label set discoverCrossplanePackageEvidence tallies
-// into CrossplanePackageResolutionStats and the
-// eshu_dp_crossplane_package_resolution_total metric's outcome label.
+// Crossplane package reference resolution outcomes aliasing Layer 0.
 const (
-	// CrossplanePackageResolutionOutcomeLinked is the outcome when a package
-	// reference resolves to exactly one OTHER catalog repository: an
-	// EvidenceFact is emitted.
-	CrossplanePackageResolutionOutcomeLinked = "linked"
-	// CrossplanePackageResolutionOutcomeUnresolved is the outcome when no
-	// catalog repository matches the reference, for example an upstream
-	// community package Eshu has not indexed.
-	CrossplanePackageResolutionOutcomeUnresolved = "unresolved"
-	// CrossplanePackageResolutionOutcomeAmbiguous is the outcome when 2+
-	// catalog repositories match the reference. No edge is guessed.
-	CrossplanePackageResolutionOutcomeAmbiguous = "ambiguous"
-	// CrossplanePackageResolutionOutcomeSelf is the outcome when the sole
-	// match is the repository hosting the manifest, such as an example
-	// install manifest inside the package's own repository.
-	CrossplanePackageResolutionOutcomeSelf = "self"
+	CrossplanePackageResolutionOutcomeLinked     = relcontract.CrossplanePackageResolutionOutcomeLinked
+	CrossplanePackageResolutionOutcomeUnresolved = relcontract.CrossplanePackageResolutionOutcomeUnresolved
+	CrossplanePackageResolutionOutcomeAmbiguous  = relcontract.CrossplanePackageResolutionOutcomeAmbiguous
+	CrossplanePackageResolutionOutcomeSelf       = relcontract.CrossplanePackageResolutionOutcomeSelf
 )
 
-// Crossplane package match modes, recorded in Details["crossplane_match_mode"].
 const (
 	crossplanePackageMatchModeOwnerSlug      = "owner_slug"
 	crossplanePackageMatchModeRepositoryName = "repository_name"
 )
 
-// CrossplanePackageResolutionStats tallies discoverCrossplanePackageEvidence's
-// outcomes for one discovery pass. Every parseable package reference
-// considered lands in exactly one counter, per envelope that carries it, the
-// same per-considered-reference granularity as FluxCrossRepoURLResolutionStats.
-type CrossplanePackageResolutionStats struct {
-	Linked     int
-	Unresolved int
-	Ambiguous  int
-	Self       int
-}
-
-func (s *CrossplanePackageResolutionStats) record(outcome string) {
-	switch outcome {
-	case CrossplanePackageResolutionOutcomeLinked:
-		s.Linked++
-	case CrossplanePackageResolutionOutcomeUnresolved:
-		s.Unresolved++
-	case CrossplanePackageResolutionOutcomeAmbiguous:
-		s.Ambiguous++
-	case CrossplanePackageResolutionOutcomeSelf:
-		s.Self++
-	}
-}
+// CrossplanePackageResolutionStats aliases the Layer 0 stats record.
+type CrossplanePackageResolutionStats = relcontract.CrossplanePackageResolutionStats
 
 // crossplanePackageKinds are the package object kinds whose spec.package (in
 // pkg.crossplane.io) or whose metadata (in meta.pkg.crossplane.io) names an
@@ -165,7 +131,7 @@ func appendCrossplanePackageEvidence(
 	targets, mode, identity := resolveCrossplanePackage(ref, matcher)
 	outcome := crossplanePackageOutcome(targets, sourceRepoID)
 	if stats != nil {
-		stats.CrossplanePackageResolution.record(outcome)
+		stats.CrossplanePackageResolution.Record(outcome)
 	}
 	if outcome != CrossplanePackageResolutionOutcomeLinked {
 		return evidence

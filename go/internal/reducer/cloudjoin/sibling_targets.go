@@ -4,9 +4,9 @@
 package cloudjoin
 
 import (
-	"context"
 	"strings"
 
+	cloudjoincontract "github.com/eshu-hq/eshu/go/internal/contract/cloud/join"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -41,72 +41,36 @@ func SameAWSAccountRegionScope(scopeA, scopeB string) bool {
 }
 
 // SiblingTargetRequest bounds a cross-slice target lookup for AWS relationship
-// materialization to one (account_id, region) pair, excluding the caller's own
-// scope and filtering sibling active generations to requested target identity
-// keys (ARN, resource_id, or correlation_anchors).
-type SiblingTargetRequest struct {
-	AccountID      string
-	Region         string
-	ExcludeScopeID string
-	TargetKeys     []string
-}
+// materialization to one (account_id, region) pair.
+type SiblingTargetRequest = cloudjoincontract.SiblingTargetRequest
 
 // SiblingTargetScope describes the active-generation and node-commit readiness
 // of one candidate sibling AWS scope in the requested (account_id, region).
-type SiblingTargetScope struct {
-	ScopeID            string
-	ActiveGenerationID string
-	GenerationActive   bool
-	NodesCommitted     bool
-	GenerationPending  bool
-}
+type SiblingTargetScope = cloudjoincontract.SiblingTargetScope
 
-// SiblingTargetSnapshot returns candidate sibling scope states together with the
+// SiblingTargetSnapshot returns candidate sibling scope states together with
 // matching aws_resource facts loaded from each committed active generation.
-type SiblingTargetSnapshot struct {
-	Scopes    []SiblingTargetScope
-	Resources map[string][]facts.Envelope
-}
+type SiblingTargetSnapshot = cloudjoincontract.SiblingTargetSnapshot[facts.Envelope]
 
 // SiblingTargetLoader loads matching target aws_resource facts from active
-// sibling scopes sharing the same (account_id, region) as the executing intent.
-// Implementations MUST isolate reads to the requested account and region and
-// return an error rather than an empty snapshot on storage failure.
-type SiblingTargetLoader interface {
-	LoadSiblingTargets(ctx context.Context, request SiblingTargetRequest) (SiblingTargetSnapshot, error)
-}
+// sibling scopes sharing the same (account_id, region).
+type SiblingTargetLoader = cloudjoincontract.SiblingTargetLoader[facts.Envelope]
 
 // SiblingScopeLister lists candidate sibling AWS scope readiness states for one
-// (account_id, region) without reading target facts, supporting cheap poll
-// checks when an intent already committed a partial generation.
-type SiblingScopeLister interface {
-	ListSiblingScopes(ctx context.Context, accountID, region, excludeScopeID string) ([]SiblingTargetScope, error)
-}
+// (account_id, region) without reading target facts.
+type SiblingScopeLister = cloudjoincontract.SiblingScopeLister
 
-// GlobalExposureTargetResult returns committed aws-global CloudFront and
-// WAFv2 envelopes along with whether the bounded store read truncated at its
-// row limit.
-type GlobalExposureTargetResult struct {
-	Envelopes []facts.Envelope
-	Truncated bool
-}
+// GlobalExposureTargetResult returns committed aws-global CloudFront and WAFv2
+// envelopes along with whether the bounded store read truncated at its limit.
+type GlobalExposureTargetResult = cloudjoincontract.GlobalExposureTargetResult[facts.Envelope]
 
 // CloudflareWAFRulesetResult returns active cloudflare_waf_ruleset envelopes
 // along with whether the bounded scope or ruleset read truncated at its limit.
-type CloudflareWAFRulesetResult struct {
-	Envelopes []facts.Envelope
-	Truncated bool
-}
+type CloudflareWAFRulesetResult = cloudjoincontract.CloudflareWAFRulesetResult[facts.Envelope]
 
 // GlobalExposureTargetLoader loads committed aws-global CloudFront and WAFv2
-// facts for the requested AWS account so regional ALBs/APIGWs join cross-region
-// distributions during Phase 2 indirect exposure evaluation.
-type GlobalExposureTargetLoader interface {
-	LoadGlobalExposureTargets(ctx context.Context, accountID, excludeScopeID string) (GlobalExposureTargetResult, error)
-}
+// facts for the requested AWS account.
+type GlobalExposureTargetLoader = cloudjoincontract.GlobalExposureTargetLoader[facts.Envelope]
 
-// CloudflareWAFLoader loads active cloudflare_waf_ruleset facts so aliased
-// CloudFront distributions evaluate edge Cloudflare WAF posture at runtime.
-type CloudflareWAFLoader interface {
-	LoadCloudflareWAFRulesets(ctx context.Context) (CloudflareWAFRulesetResult, error)
-}
+// CloudflareWAFLoader loads active cloudflare_waf_ruleset facts.
+type CloudflareWAFLoader = cloudjoincontract.CloudflareWAFLoader[facts.Envelope]

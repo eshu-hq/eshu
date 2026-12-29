@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/stdlib"
+
+	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 )
 
 // fixtureGetenv points the runtime openers at the fixture's disposable database.
@@ -39,7 +41,7 @@ func fixtureGetenv(t *testing.T, f *repairFixture, extra map[string]string) func
 // (BootstrapDeferredPoolOptions, the same call openBootstrapDB makes) with a
 // faster probe cadence so the tests do not wait a second per try.
 func productionDeferredOptions(getenv func(string) string, fence *RunFence, wait time.Duration, logger *slog.Logger) DeferredPoolOptions {
-	options := BootstrapDeferredPoolOptions(RuntimePostgresOpener{}, getenv, fence, wait, logger)
+	options := BootstrapDeferredPoolOptions(runtimecfg.BootstrapPostgresOpener{}, getenv, fence, wait, logger)
 	options.Poll = 100 * time.Millisecond
 	options.LogEvery = time.Second
 	return options

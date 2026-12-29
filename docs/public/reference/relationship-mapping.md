@@ -88,7 +88,7 @@ diverge between streaming, deferred backfill, and keyed reads.
 ## Canonical Relationship Types
 
 The resolver-owned typed relationship enum lives in
-`go/internal/relationships/models.go`:
+`go/internal/contract/relationship/models.go` (aliased by `go/internal/relationships/models.go`):
 
 | Type | Meaning |
 | --- | --- |

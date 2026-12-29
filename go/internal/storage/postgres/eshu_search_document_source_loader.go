@@ -11,11 +11,9 @@ import (
 	"strings"
 	"time"
 
+	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
-	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 )
 
 // Page-size bounds for the streaming search-document load (issue #3440). The old
@@ -155,7 +153,7 @@ func (l EshuSearchDocumentSourceLoader) StreamSearchDocumentSources(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-	page func(eshusearch.SearchDocumentProjectionInput) error,
+	page func(searchdocs.ProjectionInput) error,
 ) error {
 	if l.database == nil {
 		return fmt.Errorf("eshu search document source loader requires a database")
@@ -209,7 +207,7 @@ func (l EshuSearchDocumentSourceLoader) resolveRepoID(ctx context.Context, scope
 func (l EshuSearchDocumentSourceLoader) streamEntities(
 	ctx context.Context,
 	repoID string,
-	page func(eshusearch.SearchDocumentProjectionInput) error,
+	page func(searchdocs.ProjectionInput) error,
 ) error {
 	pageSize := l.resolvedEntityPageSize()
 	cursor := ""
@@ -221,7 +219,7 @@ func (l EshuSearchDocumentSourceLoader) streamEntities(
 		if len(entities) == 0 {
 			return nil
 		}
-		if err := page(eshusearch.SearchDocumentProjectionInput{ContentEntities: entities}); err != nil {
+		if err := page(searchdocs.ProjectionInput{ContentEntities: entities}); err != nil {
 			return err
 		}
 		if len(entities) < pageSize {
@@ -295,7 +293,7 @@ func (l EshuSearchDocumentSourceLoader) loadEntityPage(
 func (l EshuSearchDocumentSourceLoader) streamFiles(
 	ctx context.Context,
 	repoID string,
-	page func(eshusearch.SearchDocumentProjectionInput) error,
+	page func(searchdocs.ProjectionInput) error,
 ) error {
 	pageSize := l.resolvedFilePageSize()
 	cursor := ""
@@ -307,7 +305,7 @@ func (l EshuSearchDocumentSourceLoader) streamFiles(
 		if len(files) == 0 {
 			return nil
 		}
-		if err := page(eshusearch.SearchDocumentProjectionInput{ContentFiles: files}); err != nil {
+		if err := page(searchdocs.ProjectionInput{ContentFiles: files}); err != nil {
 			return err
 		}
 		if !more {

@@ -8,9 +8,10 @@ import (
 	"fmt"
 	"sort"
 
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	tfremote "github.com/eshu-hq/eshu/go/internal/tfstate/remote"
 )
 
 // targetedMaintenanceMaxClosureRounds bounds how many times the closure may
@@ -81,7 +82,7 @@ func (s Store) resolveTargetedMaintenanceClosure(
 	params backfill.DeferredScopedFactQueryParams,
 	hasAnchors bool,
 	active map[backfill.ScopeGenerationPartition]struct{},
-	remoteState relationships.TerraformRemoteStateIndex,
+	remoteState tfremote.TerraformRemoteStateIndex,
 ) (targetedMaintenanceClosure, backfill.RelationshipFactLoadStats, error) {
 	// The inbound anchor load and the owned-partition loads below run the
 	// shared backfill loaders; name them as the targeted path (#11460).
@@ -151,7 +152,7 @@ func (s Store) resolveTargetedMaintenanceClosure(
 					return closure, inboundStats, err
 				}
 			}
-			for _, evidence := range relationships.DiscoverEvidence(ownFacts, catalog) {
+			for _, evidence := range facts.MustRelationshipDiscoverer().DiscoverEvidence(ownFacts, catalog) {
 				if evidence.SourceRepoID != "" && evidence.TargetRepoID != "" {
 					sourceRepoIDs[evidence.SourceRepoID] = struct{}{}
 				}
@@ -310,7 +311,7 @@ func (s Store) addInboundTargetedMaintenanceSources(
 		s.InboundBudget,
 		func(visitCtx context.Context, partition backfill.ScopeGenerationPartition, group []facts.Envelope) error {
 			var configFacts []facts.Envelope
-			if refs := relationships.ResolveArgoCDGeneratorConfigRepos(group, catalog); len(refs) > 0 {
+			if refs := facts.MustRelationshipDiscoverer().ResolveArgoCDGeneratorConfigRepos(group, catalog); len(refs) > 0 {
 				configRepoIDs := make([]string, 0, len(refs))
 				for _, ref := range refs {
 					configRepoIDs = append(configRepoIDs, ref.ConfigRepoID)
@@ -322,7 +323,7 @@ func (s Store) addInboundTargetedMaintenanceSources(
 				}
 			}
 			groupEvidence := relationships.DedupeEvidenceFacts(
-				relationships.DiscoverEvidence(backfill.MergeRelationshipFacts(group, configFacts), catalog))
+				facts.MustRelationshipDiscoverer().DiscoverEvidence(backfill.MergeRelationshipFacts(group, configFacts), catalog))
 			touched := false
 			for _, evidence := range groupEvidence {
 				if evidence.SourceRepoID == "" || evidence.TargetRepoID == "" {

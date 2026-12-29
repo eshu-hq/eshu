@@ -10,15 +10,11 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/packer"
+	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 )
 
-// PackerParseErrorStats counts malformed legacy Packer JSON templates skipped
-// during relationship evidence discovery. HCL is reserved (Packer HCL parsing
-// lives exclusively in the parser; #13355).
-type PackerParseErrorStats struct {
-	HCL  int
-	JSON int
-}
+// PackerParseErrorStats aliases the Layer 0 Packer parse-error stats.
+type PackerParseErrorStats = relcontract.PackerParseErrorStats
 
 func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]any, content string, stats *DiscoveryStats) bool {
 	if artifactType == "packer" {

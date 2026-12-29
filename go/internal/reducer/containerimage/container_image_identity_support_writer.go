@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -39,13 +40,7 @@ type ContainerImageIdentityHeldSupportLoader interface {
 // statement already returns, whether the resolved semantic hash differs from
 // the scope's previous last_semantic_hash (#8284, #11920), whether a prior
 // semantic hash existed, and the prior active supports JSON when changed.
-type ContainerImageIdentitySupportPublishResult struct {
-	LegacyRowsDeleted   int
-	ClaimValid          bool
-	SupportChanged      bool
-	PrevHadSemanticHash bool
-	PrevSupportsJSON    []byte
-}
+type ContainerImageIdentitySupportPublishResult = ociidentity.ContainerImageIdentitySupportPublishResult
 
 // ContainerImageIdentitySupportPublishExecer runs the two-statement digest-v3
 // support-set publish transaction: prepareQuery locks scope state and the exact

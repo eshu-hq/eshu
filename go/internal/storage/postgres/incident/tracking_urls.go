@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
+	graphmodel "github.com/eshu-hq/eshu/go/internal/contract/incident"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

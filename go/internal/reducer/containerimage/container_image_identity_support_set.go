@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -50,25 +51,7 @@ type containerImageIdentitySemanticSupport struct {
 
 // ContainerImageIdentityPriorSupport is one prior authoritative support row
 // eligible for carry-forward while collector completeness holds retirement.
-type ContainerImageIdentityPriorSupport struct {
-	Digest                       string
-	ImageRef                     string
-	RepositoryID                 string
-	Outcome                      string
-	IdentityStrength             string
-	SourceRevision               string
-	SourceRevisionProvenance     string
-	Reason                       string
-	CanonicalWrites              int
-	SourceRepositoryIDs          []string
-	BuildProvenanceRepositoryIDs []string
-	BaseImageForRepositoryIDs    []string
-	WorkloadIDs                  []string
-	ServiceIDs                   []string
-	SourceLayers                 []string
-	EvidenceFactIDs              []string
-	MissingEvidence              []string
-}
+type ContainerImageIdentityPriorSupport = ociidentity.ContainerImageIdentityPriorSupport
 
 type containerImageIdentitySupport struct {
 	Digest                       string   `json:"digest"`

@@ -14,10 +14,9 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	projector "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	scannercomponent "github.com/eshu-hq/eshu/go/internal/contract/scanner"
-	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
@@ -32,7 +31,7 @@ import (
 func (q ProjectorQueue) Ack(
 	ctx context.Context,
 	work projector.ScopeGenerationWork,
-	_ runtime.Result,
+	_ projector.Result,
 ) (err error) {
 	if err := q.validateClaim(work); err != nil {
 		return err
@@ -177,7 +176,7 @@ func (q ProjectorQueue) Ack(
 	// (its park re-check could not see the uncommitted activation, and the
 	// in-tx wakes above ran before its wait row committed) is reopened here.
 	q.wakeAckWaitsAfterCommit(ctx, work)
-	projector.RecordDeltaBaselineFence(ctx, q.Instruments, projector.DeltaBaselinePhaseAck, baselineFence.outcome)
+	recordDeltaBaselineFence(ctx, q.Instruments, projector.DeltaBaselinePhaseAck, baselineFence.outcome)
 	q.recordAckJournal(ctx, work, journalOutcome)
 
 	q.runCrossplaneRedriveHook(ctx, work)

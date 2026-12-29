@@ -4,12 +4,9 @@
 package factload
 
 import (
-	"context"
-
+	factloadcontract "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 // FactLoader loads fact envelopes for one scope generation.
-type FactLoader interface {
-	ListFacts(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, error)
-}
+type FactLoader = factloadcontract.FactLoader[facts.Envelope]

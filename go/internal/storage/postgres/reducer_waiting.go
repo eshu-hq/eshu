@@ -9,15 +9,15 @@ import (
 	"sync"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/advisory"
+	awsdrift "github.com/eshu-hq/eshu/go/internal/contract/aws/drift"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
+	crossscope "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
 	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
+	secretsiamcontract "github.com/eshu-hq/eshu/go/internal/contract/secrets/iam"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
@@ -205,13 +205,13 @@ func supplyChainNonWaitDeferrals() []WaitingDeferral {
 func nonWaitContentionAndSupersededDeferrals() []WaitingDeferral {
 	return []WaitingDeferral{
 		{
-			FailureClass:  awscloud.AWSCloudRuntimeDriftWriteSupersededFailureClass,
+			FailureClass:  awsdrift.AWSCloudRuntimeDriftWriteSupersededFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteNotAWait,
 			ProvidingSave: "none: a fresher admission already won; never parked",
 		},
 		{
-			FailureClass:  awscloud.AWSCloudRuntimeDriftStatePendingFailureClass,
+			FailureClass:  awsdrift.AWSCloudRuntimeDriftStatePendingFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteNotAWait,
 			ProvidingSave: "none: waits on a fresher snapshot, not a providing save; never parked",
@@ -252,7 +252,7 @@ func nonWaitContentionAndSupersededDeferrals() []WaitingDeferral {
 func boundedShutdownReleaseDeferrals() []WaitingDeferral {
 	return []WaitingDeferral{
 		{
-			FailureClass:  reducer.HandlerAbandonedAtShutdownBoundedFailureClass,
+			FailureClass:  reducerroot.HandlerAbandonedAtShutdownBoundedFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteNotAWait,
 			ProvidingSave: "next process-generation claim re-driving the released intent; hang-guarded by the domain's reducer_handler_timeout bound",
@@ -282,7 +282,7 @@ func WaitingDeferralMap() []WaitingDeferral {
 			ProvidingSave: "producer reducer Ack (AckBatch/Ack terminal commit) + projector-Ack generation activation (domain wakes by acked scope kind); audit quiescence fallback + backstop",
 		},
 		{
-			FailureClass:  reducer.CloudAdmissionNotReadyFailureClass,
+			FailureClass:  reducercontract.CloudAdmissionNotReadyFailureClass,
 			WaitsForKind:  WaitingKindFenceClear,
 			WakeSite:      WaitingWakeSiteCompletion,
 			ProvidingSave: "sibling Ack draining the admission fence; completion-event fanout",
@@ -306,7 +306,7 @@ func WaitingDeferralMap() []WaitingDeferral {
 			ProvidingSave: "sibling-scope target commit; audit terminal-progress fallback + backstop",
 		},
 		{
-			FailureClass:  reducer.AWSRelationshipTargetNotReadyFailureClass,
+			FailureClass:  reducerroot.AWSRelationshipTargetNotReadyFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteAudit,
 			ProvidingSave: "sibling-scope aws_resource target commit; audit terminal-progress fallback + backstop",
@@ -323,7 +323,7 @@ func WaitingDeferralMap() []WaitingDeferral {
 			// rows, so a phase_committed park self-woke whenever any phase
 			// row existed and never woke cross-scope otherwise. It parks
 			// like the other cross-scope endpoint waits: audit backoff.
-			FailureClass:  secretsiam.SecretsIAMEndpointNotReadyFailureClass,
+			FailureClass:  secretsiamcontract.SecretsIAMEndpointNotReadyFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteAudit,
 			ProvidingSave: "cross-scope endpoint node commit (graph_endpoint_presence); audit terminal-progress fallback + backstop",
@@ -335,7 +335,7 @@ func WaitingDeferralMap() []WaitingDeferral {
 			// is phase-exact on that acceptance unit, so the already
 			// committed aws_resource phase that claim-gated the intent
 			// cannot wake it in a spin loop at park time.
-			FailureClass:         reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass,
+			FailureClass:         reducerroot.AWSRelationshipEC2InstanceNodesNotReadyFailureClass,
 			WaitsForKind:         WaitingKindPhaseCommitted,
 			WakeSite:             WaitingWakeSiteInTx,
 			ProvidingSave:        "ec2_instance_node_materialization phase-commit upsert (graph_projection_phase_state ec2_instance_node_materialization:<scope> canonical_nodes_committed; in-tx exact wake + post-commit re-wake); audit exact-phase re-check + backstop",
@@ -356,13 +356,13 @@ func WaitingDeferralMap() []WaitingDeferral {
 			Phase:         phasecontract.PhaseBackwardEvidenceCommitted,
 		},
 		{
-			FailureClass:  reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass,
+			FailureClass:  reducerroot.DeployableUnitCorrelationResolutionNotReadyFailureClass,
 			WaitsForKind:  WaitingKindRelationshipGenerationActive,
 			WakeSite:      WaitingWakeSiteInTx,
 			ProvidingSave: "relationship-generation activation transaction (activateWithConsumerWake, #7597)",
 		},
 		{
-			FailureClass:  reducer.WorkloadMaterializationResolutionNotReadyFailureClass,
+			FailureClass:  reducerroot.WorkloadMaterializationResolutionNotReadyFailureClass,
 			WaitsForKind:  WaitingKindRelationshipGenerationActive,
 			WakeSite:      WaitingWakeSiteInTx,
 			ProvidingSave: "relationship-generation activation transaction (activateWithConsumerWake, #7597)",
@@ -400,13 +400,13 @@ func WaitingDeferralMap() []WaitingDeferral {
 			ProvidingSave: "projector Ack activating the generation (in-tx wake + post-commit re-wake, #11228), terminal projector Fail, or projector Claim superseding the generation in any scope incl. empty sweeps (#11016); Ack maintenance probe in-tx plus the post-commit re-wake; heartbeat supersede post-commit on the pool (#11228 census); retirement fence, liveness sweep, and delta-baseline refusal via audit terminal-progress fallback (<=2 audit cycles) + 10-minute backstop",
 		},
 		{
-			FailureClass:  reducer.WorkloadMaterializationDeploymentSourceTargetNotReadyFailureClass,
+			FailureClass:  reducerroot.WorkloadMaterializationDeploymentSourceTargetNotReadyFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteAudit,
 			ProvidingSave: "foreign-scope deployment-source commit; audit terminal-progress fallback + backstop",
 		},
 		{
-			FailureClass:  reducer.SharedEdgeTargetNotReadyFailureClass,
+			FailureClass:  reducercontract.SharedEdgeTargetNotReadyFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteAudit,
 			ProvidingSave: "sibling-scope endpoint commit; audit terminal-progress fallback + backstop",
@@ -419,7 +419,7 @@ func WaitingDeferralMap() []WaitingDeferral {
 			// scopes' workload rows while the wait is keyed to the catalog
 			// scope, so only the cross-scope leg can reopen it.
 			ProvidingSave:    "workload_materialization terminal Ack in any correlated repository scope (cross-scope leg)",
-			ProducerDomain:   string(reducer.DomainWorkloadMaterialization),
+			ProducerDomain:   string(reducercontract.DomainWorkloadMaterialization),
 			ProviderLocality: WaitingProviderCrossScope,
 		},
 		{
@@ -427,7 +427,7 @@ func WaitingDeferralMap() []WaitingDeferral {
 			WaitsForKind:     WaitingKindProducerTerminal,
 			WakeSite:         WaitingWakeSiteInTx,
 			ProvidingSave:    "supply_chain_impact terminal Ack in the wait's scope and generation",
-			ProducerDomain:   string(reducer.DomainSupplyChainImpact),
+			ProducerDomain:   string(reducercontract.DomainSupplyChainImpact),
 			ProviderLocality: WaitingProviderSameScopeGeneration,
 		},
 		{

@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
 )
 
 // WithResourceEntries attaches delta-overlaid raw resource entries so

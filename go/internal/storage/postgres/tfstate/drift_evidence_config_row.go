@@ -6,7 +6,7 @@ package tfstate
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
 )
 
 // configRowFromParserEntry maps one parsed_file_data.terraform_resources entry

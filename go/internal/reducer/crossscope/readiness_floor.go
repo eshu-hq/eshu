@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	crossscopecontract "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -72,39 +73,11 @@ const ProducerReadinessMaxWait = 30 * time.Minute
 // Deliberately an interface consumed here rather than a concrete store: the
 // reducer package already takes its readiness seams this way (see
 // GraphProjectionReadinessLookup), and it keeps this package free of SQL.
-type ProducerReadiness interface {
-	// CrossScopeProducersReady reports, PER DECLARED PRODUCER, whether that
-	// producer's scopes are quiescent-active, so an empty cross-scope join is
-	// the true answer rather than a timing artefact.
-	//
-	// A false entry means "not yet" for that producer and is the deferrable
-	// case. Returning an error means the readiness question itself could not be
-	// answered, which is NOT a readiness miss and must not be reported as one.
-	CrossScopeProducersReady(
-		ctx context.Context,
-		consumer reducercontract.Domain,
-		scopeID string,
-		generationID string,
-	) (ProducerReadinessByDomain, error)
-}
+// ProducerReadiness aliases the Layer 0 cross-scope producer readiness port.
+type ProducerReadiness = crossscopecontract.ProducerReadiness[reducercontract.Domain]
 
-// ProducerReadinessByDomain answers readiness for each producer domain
-// separately.
-//
-// Per producer, and not one bool for the set, because the consumer's resolved
-// evidence is also per producer and the two are compared pairwise. A single
-// aggregate bool paired with a single aggregate count cannot tell "both
-// producers answered once" from "one producer answered twice", and
-// supply_chain_impact shipped exactly that arithmetic until a round of review on
-// #6093 caught it: two container_image_identity envelopes disarmed the floor for
-// ci_cd_run_correlation, which had published nothing.
-//
-// An implementation MUST carry an entry for every producer domain the consumer
-// declares in the dependency catalog. A missing entry reads as NOT ready,
-// which is the safe direction — the consumer defers, bounded by
-// ProducerReadinessMaxWait, rather than committing an answer for a
-// producer nobody asked about.
-type ProducerReadinessByDomain map[reducercontract.Domain]bool
+// ProducerReadinessByDomain aliases the Layer 0 per-domain readiness map.
+type ProducerReadinessByDomain = crossscopecontract.ProducerReadinessByDomain[reducercontract.Domain]
 
 // ProducerReadinessSignal is the floor's answer, captured BEFORE the
 // consumer's cross-scope load runs. See CheckProducerReadinessBeforeLoad for

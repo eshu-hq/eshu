@@ -14,9 +14,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/contract/collector"
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -353,7 +353,7 @@ func (s IngestionStore) commitScopeGeneration(
 			if !shouldDiscoverStreamingRelationshipEvidence(scopeValue) || len(catalog) == 0 {
 				return nil
 			}
-			evidence, discoveryStats := relationships.DiscoverEvidenceWithStats(batch, catalog)
+			evidence, discoveryStats := facts.MustRelationshipDiscoverer().DiscoverEvidenceWithStats(batch, catalog)
 			recordFluxCrossRepoURLResolutionStats(ctx, s.Instruments, discoveryStats.FluxCrossRepoURLResolution)
 			recordArgoCDApplicationSetTemplateSourceStats(ctx, s.Instruments, discoveryStats.ApplicationSetTemplateSource)
 			recordCrossplanePackageResolutionStats(ctx, s.Instruments, discoveryStats.CrossplanePackageResolution)

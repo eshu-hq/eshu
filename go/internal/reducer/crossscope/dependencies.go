@@ -6,6 +6,7 @@ package crossscope
 import (
 	"slices"
 
+	crossscopecontract "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -121,43 +122,11 @@ func ConsumerDomains() []reducercontract.Domain {
 	return consumers
 }
 
-// CompletionEdge is one producer-to-consumer fanout edge derived from the
-// cross-scope dependency catalog.
-type CompletionEdge struct {
-	Producer reducercontract.Domain
-	Consumer reducercontract.Domain
-}
+// CompletionEdge aliases the Layer 0 producer-to-consumer completion edge.
+type CompletionEdge = crossscopecontract.CompletionEdge[reducercontract.Domain]
 
-// CompletionEdges returns every producer-to-consumer completion edge in
-// deterministic producer, then consumer, order.
-func CompletionEdges() []CompletionEdge {
-	catalog := dependencyCatalog()
-	edges := make([]CompletionEdge, 0, len(catalog)*2)
-	for consumer, dependency := range catalog {
-		for _, producer := range dependency.ProducerDomains {
-			edges = append(edges, CompletionEdge{
-				Producer: producer,
-				Consumer: consumer,
-			})
-		}
-	}
-	slices.SortFunc(edges, func(left, right CompletionEdge) int {
-		if byProducer := string(left.Producer) < string(right.Producer); byProducer {
-			return -1
-		}
-		if left.Producer != right.Producer {
-			return 1
-		}
-		if left.Consumer < right.Consumer {
-			return -1
-		}
-		if left.Consumer > right.Consumer {
-			return 1
-		}
-		return 0
-	})
-	return edges
-}
+// CompletionEdges aliases the Layer 0 producer-to-consumer completion edge list.
+var CompletionEdges = crossscopecontract.CompletionEdges[reducercontract.Domain]
 
 // DependenciesForRegistration returns the DomainDefinition
 // CrossScopeDependencies a consumer domain should register, populated from the

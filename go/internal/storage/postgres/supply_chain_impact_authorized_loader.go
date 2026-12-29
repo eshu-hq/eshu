@@ -12,11 +12,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
+	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -186,7 +187,7 @@ func (l AuthorizedSupplyChainImpactEvidenceLoader) ListAuthorizedSupplyChainImpa
 		}
 		return loaded, nil
 	}
-	err = l.factStore().WithSupplyChainImpactSnapshot(ctx, func(factLoader factload.FactLoader) error {
+	err = l.factStore().WithSupplyChainImpactSnapshot(ctx, func(factLoader factload.FactLoader[facts.Envelope]) error {
 		snapshotStore, ok := factLoader.(*FactStore)
 		if !ok || snapshotStore.database == nil {
 			return fmt.Errorf("authorized impact snapshot fact store is unavailable")
@@ -325,7 +326,7 @@ func goReachabilityScanWarning(envelope facts.Envelope) bool {
 	}
 	// A warning that does not decode (a missing required field) is not trusted
 	// evidence: it fails closed and needs a scan receipt like any other.
-	warning, err := schemadecode.DecodeScannerWorkerWarning(envelope)
+	warning, err := factschema.DecodeScannerWorkerWarning(factenvelope.FactSchemaFromInternal(envelope))
 	if err != nil {
 		return false
 	}

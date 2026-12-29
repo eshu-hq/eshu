@@ -70,3 +70,18 @@ func OpenPostgresForWorkloadWithSessionHooks(ctx context.Context, getenv func(st
 	}
 	return openPostgresWithRoleAttestor(ctx, getenv, contract.Attest, hooks, extraSessionSQL...)
 }
+
+// BootstrapPostgresOpener opens bootstrap Postgres pools through the runtime's
+// role-contract openers, satisfying storage/postgres/secret/lines.PostgresOpener.
+type BootstrapPostgresOpener struct{}
+
+// Open opens a plain bootstrap pool with a per-physical owner-role check.
+func (BootstrapPostgresOpener) Open(ctx context.Context, getenv func(string) string) (*sql.DB, error) {
+	return OpenPostgresForWorkload(ctx, getenv, PostgresWorkloadBootstrap)
+}
+
+// OpenWithSessionHooks opens a bootstrap pool with per-connection hooks after
+// the owner-role check.
+func (BootstrapPostgresOpener) OpenWithSessionHooks(ctx context.Context, getenv func(string) string, hooks []inventory.ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
+	return OpenPostgresForWorkloadWithSessionHooks(ctx, getenv, PostgresWorkloadBootstrap, hooks, extraSessionSQL...)
+}

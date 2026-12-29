@@ -7,8 +7,8 @@ import (
 	"context"
 	"strings"
 
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
 // loadCatalogBlock loads the repository catalog as the pass's catalog_load
@@ -43,7 +43,7 @@ func discoverEvidenceBlock(
 ) (map[string][]relationships.EvidenceFact, int64) {
 	block := startBlockFromContext(ctx, BlockDiscover)
 	discoveredEvidence := relationships.DedupeEvidenceFacts(
-		relationships.DiscoverEvidence(activeFacts, catalog),
+		facts.MustRelationshipDiscoverer().DiscoverEvidence(activeFacts, catalog),
 	)
 
 	var totalEvidence int64

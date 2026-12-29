@@ -8,6 +8,7 @@ import (
 	"time"
 
 	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
+	incidentcontract "github.com/eshu-hq/eshu/go/internal/contract/incident"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
@@ -16,29 +17,8 @@ import (
 )
 
 // IncidentRoutingRawEvidence is the raw, undecoded incident-routing evidence for
-// one scope generation as the storage loader hands it to the reducer: the fact
-// envelopes for the incident-context and incident-routing fact kinds (payloads
-// still map[string]any), plus the declared PagerDuty routing evidence read from
-// content_entities metadata.
-//
-// The split is deliberate (Contract System v1 §3.2): the fact-payload half stays
-// raw so the reducer — not the storage layer — decodes it through the typed
-// contracts seam, routing a missing required field to a per-fact input_invalid
-// quarantine via factdecode.PartitionDecodeFailures. The declared half is
-// content-entity metadata, not a fact payload, so it is outside the payload
-// contract boundary and stays decoded by the storage layer.
-type IncidentRoutingRawEvidence struct {
-	// Facts are the incident.record and incident_routing.* fact envelopes for the
-	// scope generation, in the storage layer's stable order, plus any
-	// repository envelope (carried only so the handler can detect a git delta
-	// generation and skip read-model pruning; the builders ignore it). The
-	// reducer decodes each incident fact through the typed seam.
-	Facts []facts.Envelope
-	// Declared is the Terraform-source declared PagerDuty routing evidence, keyed
-	// off the incident service-name allowlist the storage layer derived. It reads
-	// content_entities metadata, not fact payloads, so it stays storage-decoded.
-	Declared []IncidentRoutingDeclaredEvidence
-}
+// one scope generation as the storage loader hands it to the reducer.
+type IncidentRoutingRawEvidence = incidentcontract.IncidentRoutingRawEvidence[facts.Envelope]
 
 // BuildIncidentRoutingEvidenceInputs is the exported cross-package seam over
 // buildIncidentRoutingEvidenceInputs: identical behavior, one call deep, so
@@ -53,72 +33,9 @@ func BuildIncidentRoutingEvidenceInputs(
 	return buildIncidentRoutingEvidenceInputs(raw)
 }
 
-// DecodeIncidentRoutingDeclaredEvidence maps one content_entities
-// PagerDutyDeclaration row — its scanned columns plus its metadata map — into
-// the reducer declared-evidence model. It is the single copy of the
-// metadata-to-Declared field mapping: the Postgres storage loader calls it
-// per scanned row, and offline guards call it over production-parser-derived
-// metadata, so the two can never drift on which metadata key feeds which
-// field.
-//
-// The metadata half is outside the fact-payload contract boundary (Contract
-// System v1 §3.2): content-entity metadata, not a fact payload. A missing key
-// therefore reads as its empty value exactly as the pre-typing loader's raw
-// map reads did, never as an input_invalid quarantine — only the fact-payload
-// half of IncidentRoutingRawEvidence routes through the typed decode seam.
-func DecodeIncidentRoutingDeclaredEvidence(
-	entityID string,
-	repoID string,
-	relativePath string,
-	entityName string,
-	startLine int,
-	metadata map[string]any,
-) IncidentRoutingDeclaredEvidence {
-	return IncidentRoutingDeclaredEvidence{
-		EntityID:              entityID,
-		RepoID:                repoID,
-		RelativePath:          relativePath,
-		EntityName:            entityName,
-		DeclarationKind:       declaredEvidenceString(metadata, "declaration_kind"),
-		SourceClass:           declaredEvidenceString(metadata, "source_class"),
-		Outcome:               declaredEvidenceString(metadata, "outcome"),
-		ServiceName:           declaredEvidenceString(metadata, "service_name"),
-		ServiceNameResolution: declaredEvidenceString(metadata, "service_name_resolution"),
-		EscalationPolicy:      declaredEvidenceString(metadata, "escalation_policy"),
-		Environment:           declaredEvidenceString(metadata, "environment"),
-		Workspace:             declaredEvidenceString(metadata, "workspace"),
-		RedactionState:        declaredEvidenceString(metadata, "redaction_state"),
-		UnsupportedReason:     declaredEvidenceString(metadata, "unsupported_reason"),
-		DuplicateServiceName:  declaredEvidenceBool(metadata, "duplicate_service_name"),
-		StartLine:             startLine,
-	}
-}
-
-// declaredEvidenceString reads one metadata field the way the pre-typing
-// loader did: absent or null reads as "", a string is trimmed, and any other
-// scalar renders in its default form before trimming.
-func declaredEvidenceString(metadata map[string]any, key string) string {
-	value, ok := metadata[key]
-	if !ok || value == nil {
-		return ""
-	}
-	if typed, ok := value.(string); ok {
-		return strings.TrimSpace(typed)
-	}
-	return strings.TrimSpace(payloadcore.AnyToString(value))
-}
-
-// declaredEvidenceBool reads one metadata boolean the way the pre-typing
-// loader did: only a true boolean admits; absent, null, or any non-boolean
-// reads as false.
-func declaredEvidenceBool(metadata map[string]any, key string) bool {
-	value, ok := metadata[key]
-	if !ok || value == nil {
-		return false
-	}
-	typed, ok := value.(bool)
-	return ok && typed
-}
+// DecodeIncidentRoutingDeclaredEvidence aliases the Layer 0 metadata-to-
+// Declared field mapping for content_entities PagerDutyDeclaration rows.
+var DecodeIncidentRoutingDeclaredEvidence = incidentcontract.DecodeIncidentRoutingDeclaredEvidence
 
 // buildIncidentRoutingEvidenceInputs decodes the raw incident-routing fact
 // envelopes into the typed reducer evidence model, one IncidentRoutingEvidenceInput

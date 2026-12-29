@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	cloudtfstate "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -43,18 +44,11 @@ const (
 // non-counting retryable in reducer_queue_readiness_sql.go and
 // reducer_waiting_store.go so intents wait cleanly until target CloudResource
 // nodes commit.
-const TerraformStateCloudNodesNotReadyFailureClass = "terraform_state_cloud_nodes_not_ready"
+const TerraformStateCloudNodesNotReadyFailureClass = cloudtfstate.TerraformStateCloudNodesNotReadyFailureClass
 
 // ActiveStateARNMatch carries one active, non-tombstone Terraform state
 // resource that reported a normalized AWS ARN in its state attributes.
-type ActiveStateARNMatch struct {
-	ARN               string
-	StateScopeID      string
-	StateGenerationID string
-	Lineage           string
-	Address           string
-	ResourceType      string
-}
+type ActiveStateARNMatch = cloudtfstate.ActiveStateARNMatch
 
 // StateARNLookup resolves active Terraform state resources claiming any of the
 // candidate AWS ARNs via the bounded Postgres query over migration 180's partial

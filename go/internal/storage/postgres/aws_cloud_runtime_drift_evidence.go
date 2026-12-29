@@ -16,11 +16,11 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
-	reducertfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	reducertfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
+	cloudruntime "github.com/eshu-hq/eshu/go/internal/contract/drift/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
 // AWSCloudRuntimeDriftConfigResolver resolves a Terraform state backend to the

@@ -8,11 +8,11 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
+	cloudruntime "github.com/eshu-hq/eshu/go/internal/contract/drift/cloud"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
 	"github.com/eshu-hq/eshu/go/internal/redact"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
 // Payload decoding for the aws_cloud_runtime_drift join: turning a stored

@@ -4,60 +4,31 @@
 package collector
 
 import (
-	"context"
 	"time"
 
+	collectorcontract "github.com/eshu-hq/eshu/go/internal/contract/collector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 const generationDeadLetterReplayCompletionTimeout = 10 * time.Second
 
-// GenerationDeadLetterSink persists collector generations that could not cross
-// the durable commit boundary.
-type GenerationDeadLetterSink interface {
-	RecordGenerationDeadLetter(context.Context, GenerationDeadLetter) error
-}
+// GenerationDeadLetterSink aliases the Layer 0 generation dead-letter sink port.
+type GenerationDeadLetterSink = collectorcontract.GenerationDeadLetterSink
 
-// GenerationDeadLetterReplayCompleter clears unresolved generation
-// dead-letters after the same source scope commits successfully.
-type GenerationDeadLetterReplayCompleter interface {
-	CompleteGenerationDeadLetterReplay(context.Context, GenerationDeadLetterReplayCompletion) error
-}
+// GenerationDeadLetterReplayCompleter aliases the Layer 0 replay completer port.
+type GenerationDeadLetterReplayCompleter = collectorcontract.GenerationDeadLetterReplayCompleter
 
-// GenerationDeadLetter captures safe replay metadata for one collector
-// generation whose facts could not be durably committed.
-type GenerationDeadLetter struct {
-	Scope            scope.IngestionScope
-	Generation       scope.ScopeGeneration
-	FailureClass     string
-	FailureMessage   string
-	PayloadReference map[string]string
-	DeadLetteredAt   time.Time
-}
+// GenerationDeadLetter aliases the Layer 0 generation dead-letter record.
+type GenerationDeadLetter = collectorcontract.GenerationDeadLetter
 
-// GenerationDeadLetterReplayCompletion captures the successful source commit
-// that resolves prior dead-lettered generation rows for the same scope.
-type GenerationDeadLetterReplayCompletion struct {
-	Scope       scope.IngestionScope
-	Generation  scope.ScopeGeneration
-	CompletedAt time.Time
-}
+// GenerationDeadLetterReplayCompletion aliases the Layer 0 replay completion record.
+type GenerationDeadLetterReplayCompletion = collectorcontract.GenerationDeadLetterReplayCompletion
 
-// GenerationDeadLetterReplayFilter constrains operator or coordinator replay
-// requests for dead-lettered collector generations.
-type GenerationDeadLetterReplayFilter struct {
-	ScopeIDs      []string
-	FailureClass  string
-	CollectorKind scope.CollectorKind
-	Limit         int
-}
+// GenerationDeadLetterReplayFilter aliases the Layer 0 replay filter.
+type GenerationDeadLetterReplayFilter = collectorcontract.GenerationDeadLetterReplayFilter
 
-// GenerationDeadLetterReplayResult reports which dead-lettered generations
-// were marked for source-level replay.
-type GenerationDeadLetterReplayResult struct {
-	Replayed      int
-	GenerationIDs []string
-}
+// GenerationDeadLetterReplayResult aliases the Layer 0 replay result.
+type GenerationDeadLetterReplayResult = collectorcontract.GenerationDeadLetterReplayResult
 
 func generationDeadLetterPayloadReference(
 	scopeValue scope.IngestionScope,

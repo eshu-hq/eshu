@@ -88,7 +88,7 @@ func ssmObserver(t *testing.T, service, region string) *awscarry.NonCarriedFailu
 		ComponentID: "collector-aws-cloud", ScopeID: "aws:123456789012:us-east-1", GenerationID: "gen-2", CollectorKind: "aws",
 	})
 	obs := awscarry.NewNonCarriedFailureObserver()
-	obs.Observe(env)
+	obs.ObserveEnvelope(factenvelope.FactSchemaFromInternal(env))
 	return obs
 }
 

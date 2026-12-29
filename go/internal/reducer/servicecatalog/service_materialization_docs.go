@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	servicecatalogcontract "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 )
 
@@ -64,43 +65,7 @@ type ServiceScopedDocumentationEvidenceLoader interface {
 // it into a generation-stable docs evidence row. Only the durable external
 // identity is keyed; observable fields are hashed into the payload, and the
 // generation lives in the row, never in the key.
-type ServiceDocumentationRecord struct {
-	// SourceSystem is the durable documentation source class (for example
-	// "confluence" or "git_markdown"). It is part of the stable identity.
-	SourceSystem string
-	// SourceRecordID is the durable external record reference the collector
-	// emitted for the fact (for example the documentation section id). It is part
-	// of the stable identity and carries no fact_id or generation id.
-	SourceRecordID string
-	// DocumentID is the durable external document id the fact belongs to. It is
-	// part of the stable identity.
-	DocumentID string
-	// FactKind is the documentation fact kind (entity mention, claim candidate, or
-	// semantic observation). It is observable and hashed into the payload so a fact
-	// kind change for the same record flips the row to updated.
-	FactKind string
-	// SourceURI is the documentation source uri (observable, hashed into the
-	// payload). It is not part of the identity.
-	SourceURI string
-	// ObservationHash is a content fingerprint the source carries (observable,
-	// hashed into the payload so a content change flips the row to updated). It is
-	// optional and not part of the identity.
-	ObservationHash string
-	// SourceACLState is the bounded source-ACL-state observation the collector
-	// emitted on this documentation fact (docs.ACLSummary.
-	// SourceACLState), using the allowed|denied|partial|missing|stale vocabulary.
-	// It is an access-posture axis distinct from freshness (#2138): the reducer
-	// carries it verbatim into the read model and never folds it into freshness,
-	// upgrades a non-allowed observation to allowed, or synthesizes a value the
-	// collector did not assert. It is optional and not part of the identity; an
-	// empty or non-bounded value means "no ACL claim" and is omitted from the
-	// projected payload (fail closed; default-when-unknown is reserved for the
-	// query surface and security review, #2164).
-	SourceACLState string
-	// Retired records a documentation fact that was explicitly removed in this
-	// re-materialization. It is written as a tombstone row.
-	Retired bool
-}
+type ServiceDocumentationRecord = servicecatalogcontract.ServiceDocumentationRecord
 
 // ServiceDocumentationEvidence is one generation-stable docs row for a service.
 // Identity is the durable external-identity digest; the generation lives in the

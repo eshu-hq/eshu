@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
+	pkgowner "github.com/eshu-hq/eshu/go/internal/contract/pkg/owner"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	producerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/producers"
 )
@@ -246,7 +246,7 @@ func (s FactStore) listActivePackageOwnershipFactsPage(
 // indexed repositories so first-party manifest dependencies resolve to
 // repo-to-repo DEPENDS_ON edges without an external package-registry collector
 // (issue #12707).
-func (s FactStore) ListActiveInTreeManifestOwners(ctx context.Context) ([]manifestdep.OwnerDeclaration, error) {
+func (s FactStore) ListActiveInTreeManifestOwners(ctx context.Context) ([]pkgowner.OwnerDeclaration, error) {
 	if s.database == nil {
 		return nil, fmt.Errorf("fact store database is required")
 	}
@@ -254,9 +254,9 @@ func (s FactStore) ListActiveInTreeManifestOwners(ctx context.Context) ([]manife
 	if err != nil {
 		return nil, err
 	}
-	declarations := make([]manifestdep.OwnerDeclaration, 0, len(rows))
+	declarations := make([]pkgowner.OwnerDeclaration, 0, len(rows))
 	for _, row := range rows {
-		declarations = append(declarations, manifestdep.OwnerDeclaration{
+		declarations = append(declarations, pkgowner.OwnerDeclaration{
 			RepoID:       row.RepoID,
 			Ecosystem:    row.Ecosystem,
 			PackageName:  row.PackageName,

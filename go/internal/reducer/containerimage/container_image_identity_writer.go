@@ -13,6 +13,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
+	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
@@ -33,11 +34,7 @@ const ContainerImageIdentityFormatImageRef = "image_ref_v2"
 // ContainerImageIdentityTransaction is the narrow atomic write surface used by
 // the identity writer for outcome-independent publications followed by cleanup
 // of unreachable legacy outcome-keyed rows.
-type ContainerImageIdentityTransaction interface {
-	factwrite.Execer
-	Commit() error
-	Rollback() error
-}
+type ContainerImageIdentityTransaction = ociidentity.ContainerImageIdentityTransaction
 
 // ContainerImageIdentityBeginner opens the identity writer's publication and
 // legacy-cleanup transaction.

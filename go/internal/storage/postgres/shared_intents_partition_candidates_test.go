@@ -15,8 +15,23 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+)
+
+// The shared intent store backs both the dedicated code-call runner and the
+// generic shared projection runner, so it must satisfy the indexed and unhashed
+// candidate reader contracts for each. Locking these at compile time prevents a
+// future signature drift from silently dropping the generic runner back to the
+// in-memory domain scan.
+var (
+	_ projection.PartitionCandidateReader = (*SharedIntentStore)(nil)
+	_ projection.UnhashedCandidateReader  = (*SharedIntentStore)(nil)
+	_ projection.RefreshFenceLookup       = (*SharedIntentStore)(nil)
+	_ worker.PartitionCandidateReader     = (*SharedIntentStore)(nil)
+	_ worker.UnhashedCandidateReader      = (*SharedIntentStore)(nil)
 )
 
 func TestSharedIntentStoreListPendingDomainPartitionIntents(t *testing.T) {

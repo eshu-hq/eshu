@@ -163,6 +163,16 @@ type RuntimeSummary struct {
 	UpdatedAt   time.Time
 }
 
+// ProjectionInput is the bounded source set projected into curated search
+// documents for one scope and generation. Each lane is curated independently
+// through searchdocs so excluded or sensitive source rows never become search
+// documents.
+type ProjectionInput struct {
+	ContentEntities  []ContentEntity
+	ContentFiles     []ContentFile
+	RuntimeSummaries []RuntimeSummary
+}
+
 // ProjectContentEntity projects one indexed entity into a curated search document.
 func ProjectContentEntity(input ContentEntity) (Document, Decision) {
 	entityID := clean(input.EntityID)

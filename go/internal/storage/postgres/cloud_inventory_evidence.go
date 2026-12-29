@@ -12,8 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
-	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
+	cloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -28,8 +27,8 @@ const maxCloudInventoryAttributeKeys = 64
 
 // PostgresCloudInventoryEvidenceLoader reads the provider cloud-inventory source
 // facts for one scope generation and maps each provider payload into the shared
-// reducercloudinventory.CloudInventoryRecord shape the admission path consumes. It is the
-// concrete implementation of reducercloudinventory.CloudInventoryEvidenceLoader for the
+// cloudinventory.CloudInventoryRecord shape the admission path consumes. It is the
+// concrete implementation of cloudinventory.CloudInventoryEvidenceLoader for the
 // multi-cloud admission domain (issues #1997, #1998).
 //
 // The loader is read-only and side-effect free: it does not resolve canonical
@@ -156,7 +155,7 @@ var cloudInventorySourceFactMappings = map[string]cloudInventorySourceFactMappin
 	cloud.CloudflareLogpushJobFactKind:      {provider: cloudinventory.ProviderCloudflare, fixedResourceType: cloud.CloudflareLogpushJobFactKind, accountIDKey: "account_id", attributeAllowlist: &cloudflareCloudInventoryAttributeAllowlist},
 }
 
-// LoadCloudInventoryEvidence implements reducercloudinventory.CloudInventoryEvidenceLoader. It
+// LoadCloudInventoryEvidence implements cloudinventory.CloudInventoryEvidenceLoader. It
 // returns the provider cloud-inventory records in scope for the given
 // generation, bound to scope_id and generation_id so a stale generation cannot
 // leak rows into a newer admission.
@@ -164,7 +163,7 @@ func (l PostgresCloudInventoryEvidenceLoader) LoadCloudInventoryEvidence(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-) ([]reducercloudinventory.CloudInventoryRecord, error) {
+) ([]cloudinventory.CloudInventoryRecord, error) {
 	if l.DB == nil {
 		return nil, fmt.Errorf("cloud inventory evidence database is required")
 	}
@@ -183,7 +182,7 @@ func (l PostgresCloudInventoryEvidenceLoader) LoadCloudInventoryEvidence(
 	}
 	defer func() { _ = rows.Close() }()
 
-	var records []reducercloudinventory.CloudInventoryRecord
+	var records []cloudinventory.CloudInventoryRecord
 	for rows.Next() {
 		var factKind, rawIdentity string
 		var payload []byte
@@ -220,14 +219,14 @@ func cloudInventoryRecordFromRow(
 	factKind string,
 	rawIdentity string,
 	payload []byte,
-) (reducercloudinventory.CloudInventoryRecord, bool) {
+) (cloudinventory.CloudInventoryRecord, bool) {
 	mapping, ok := cloudInventorySourceFactMappings[factKind]
 	if !ok {
-		return reducercloudinventory.CloudInventoryRecord{}, false
+		return cloudinventory.CloudInventoryRecord{}, false
 	}
 	rawIdentity = strings.TrimSpace(rawIdentity)
 	if rawIdentity == "" {
-		return reducercloudinventory.CloudInventoryRecord{}, false
+		return cloudinventory.CloudInventoryRecord{}, false
 	}
 
 	// Decoded as an untyped map for resourceTypeKey and the attribute
@@ -238,13 +237,13 @@ func cloudInventoryRecordFromRow(
 		var err error
 		decoded, err = payloadstore.UnmarshalFactPayload(payload)
 		if err != nil {
-			return reducercloudinventory.CloudInventoryRecord{}, false
+			return cloudinventory.CloudInventoryRecord{}, false
 		}
 	}
 
 	accountID, ok := cloudInventoryResolveAccountID(factKind, mapping, decoded)
 	if !ok {
-		return reducercloudinventory.CloudInventoryRecord{}, false
+		return cloudinventory.CloudInventoryRecord{}, false
 	}
 	if accountID == "" && mapping.accountIDFallback != nil {
 		accountID = mapping.accountIDFallback(rawIdentity)
@@ -254,7 +253,7 @@ func cloudInventoryRecordFromRow(
 	if resourceType == "" && mapping.resourceTypeKey != "" {
 		resourceType = strings.TrimSpace(tfstate.CoerceJSONString(decoded[mapping.resourceTypeKey]))
 	}
-	return reducercloudinventory.CloudInventoryRecord{
+	return cloudinventory.CloudInventoryRecord{
 		Provider:     mapping.provider,
 		FactKind:     factKind,
 		RawIdentity:  rawIdentity,
@@ -265,7 +264,7 @@ func cloudInventoryRecordFromRow(
 		// Declared and applied layers arrive from IaC/state source fact kinds in
 		// a follow-up slice; the admission handler already keeps declared and
 		// applied strictly above observed when those layers are wired.
-		SourceLayer: reducercloudinventory.SourceLayerObserved,
+		SourceLayer: cloudinventory.SourceLayerObserved,
 		Attributes:  cloudInventoryRecordAttributes(mapping, decoded),
 	}, true
 }

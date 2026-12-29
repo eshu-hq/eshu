@@ -124,3 +124,44 @@ func TestBoundedIdentityPolicyStringCapsCopiedFields(t *testing.T) {
 		t.Fatalf("boundedIdentityPolicyString length = %d, want %d", len(got), maxCloudIdentityPolicyEvidenceFieldLength)
 	}
 }
+
+// TestCloudIdentityPolicyEvidenceRecordFromRowRejectsUnusableRows pins every
+// fail-closed guard in cloudIdentityPolicyEvidenceRecordFromRow: a wrong-kind
+// row, a non-admitted identity, an undecodable payload, a missing identity
+// type, and a fingerprint-less record must all report ok=false so the loader
+// never admits evidence it cannot attach.
+func TestCloudIdentityPolicyEvidenceRecordFromRowRejectsUnusableRows(t *testing.T) {
+	t.Parallel()
+
+	const armID = "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
+	validPayload := []byte(`{
+		"arm_resource_id":"` + armID + `",
+		"identity_type":"system_assigned",
+		"role_class":"contributor",
+		"principal_fingerprint":"principal-marker",
+		"tenant_fingerprint":"tenant-marker"
+	}`)
+	typedPayload := func(body string) []byte { return []byte(body) }
+
+	for _, tc := range []struct {
+		name     string
+		factKind string
+		identity string
+		payload  []byte
+		wantOK   bool
+	}{
+		{"wrong kind", "azure_resource_change", armID, validPayload, false},
+		{"non-admitted identity", cloud.AzureIdentityObservationFactKind, "not-an-arm-id", validPayload, false},
+		{"undecodable payload", cloud.AzureIdentityObservationFactKind, armID, typedPayload("{bad json"), false},
+		{"missing identity type", cloud.AzureIdentityObservationFactKind, armID, typedPayload(`{"role_class":"contributor","principal_fingerprint":"p"}`), false},
+		{"no fingerprint", cloud.AzureIdentityObservationFactKind, armID, typedPayload(`{"identity_type":"system_assigned"}`), false},
+		{"valid", cloud.AzureIdentityObservationFactKind, armID, validPayload, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, ok := cloudIdentityPolicyEvidenceRecordFromRow(tc.factKind, tc.identity, "stable-key-1", tc.payload); ok != tc.wantOK {
+				t.Fatalf("cloudIdentityPolicyEvidenceRecordFromRow() ok = %v, want %v", ok, tc.wantOK)
+			}
+		})
+	}
+}

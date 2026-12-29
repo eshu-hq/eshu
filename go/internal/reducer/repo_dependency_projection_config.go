@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	reducerrootcontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -27,9 +28,8 @@ type CanonicalCodeQuiescenceChecker interface {
 	HasUncommittedCanonicalCodeScopes(ctx context.Context) (bool, error)
 }
 
-// DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass classifies a
-// deferral while a code repository can still be detached and re-projected.
-const DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass = "deployable_unit_correlation_canonical_nodes_not_ready"
+// DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass aliases Layer 0.
+const DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass = reducerrootcontract.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass
 
 // deployableUnitCorrelationCanonicalNodesNotReadyError holds an edge-producing
 // intent until repository projection has committed for every active code repo.
@@ -172,29 +172,18 @@ func (c RepoDependencyProjectionRunnerConfig) partitionCount() int {
 
 // WorkloadMaterializationReplayOutcome is the closed result of one workload
 // materialization replay request.
-type WorkloadMaterializationReplayOutcome string
+// WorkloadMaterializationReplayOutcome aliases the Layer 0 replay outcome.
+type WorkloadMaterializationReplayOutcome = reducerrootcontract.WorkloadMaterializationReplayOutcome
 
 const (
-	// WorkloadMaterializationReplayScheduled means replayable work is pending,
-	// claimed, running, retrying, or was just enqueued or reopened.
-	WorkloadMaterializationReplayScheduled WorkloadMaterializationReplayOutcome = "scheduled"
-	// WorkloadMaterializationReplaySuperseded means the stable work item is
-	// terminally superseded and the queue never revives it. The repo-dependency
-	// runner reaches this outcome only after its freshness check read the
-	// generation as current, so an owed materialization cannot run: it
-	// re-checks freshness, skips only if the generation has since retired, and
-	// otherwise fails the cycle closed and counts the anomaly.
-	WorkloadMaterializationReplaySuperseded WorkloadMaterializationReplayOutcome = "superseded"
-	// WorkloadMaterializationReplayDeadLettered means the stable work item is
-	// in status = 'dead_letter' (#11874). On the active generation the
-	// repo-dependency runner defers only the affected acceptance unit without
-	// quarantining the partition lease, so healthy repositories keep projecting.
-	WorkloadMaterializationReplayDeadLettered WorkloadMaterializationReplayOutcome = "dead_lettered"
-	// WorkloadMaterializationReplayNotScheduled means the replay could not be
-	// scheduled for any other reason, such as a failed or missing stable item,
-	// or a replayer without outcome reporting. The runner fails closed and
-	// quarantines the partition lease.
-	WorkloadMaterializationReplayNotScheduled WorkloadMaterializationReplayOutcome = "not_scheduled"
+	// WorkloadMaterializationReplayScheduled aliases Layer 0.
+	WorkloadMaterializationReplayScheduled = reducerrootcontract.WorkloadMaterializationReplayScheduled
+	// WorkloadMaterializationReplaySuperseded aliases Layer 0.
+	WorkloadMaterializationReplaySuperseded = reducerrootcontract.WorkloadMaterializationReplaySuperseded
+	// WorkloadMaterializationReplayDeadLettered aliases Layer 0.
+	WorkloadMaterializationReplayDeadLettered = reducerrootcontract.WorkloadMaterializationReplayDeadLettered
+	// WorkloadMaterializationReplayNotScheduled aliases Layer 0.
+	WorkloadMaterializationReplayNotScheduled = reducerrootcontract.WorkloadMaterializationReplayNotScheduled
 )
 
 // WorkloadMaterializationOutcomeReplayer is the optional replayer extension
@@ -213,14 +202,8 @@ type WorkloadMaterializationOutcomeReplayer interface {
 // extension that reports whether a stable workload-materialization work item
 // is already in status = 'dead_letter' without scheduling or mutating the row
 // (#11874).
-type WorkloadMaterializationDeadLetterChecker interface {
-	IsWorkloadMaterializationDeadLettered(
-		ctx context.Context,
-		scopeID string,
-		generationID string,
-		entityKey string,
-	) (bool, error)
-}
+// WorkloadMaterializationDeadLetterChecker aliases the Layer 0 dead-letter checker port.
+type WorkloadMaterializationDeadLetterChecker = reducerrootcontract.WorkloadMaterializationDeadLetterChecker
 
 // repoDependencyGenerationFreshness answers, for one acceptance-unit cycle,
 // whether a scope generation is still the scope's active generation (#7670).

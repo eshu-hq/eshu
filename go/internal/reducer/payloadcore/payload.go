@@ -7,21 +7,15 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/contract/str"
 )
 
 // PayloadStr renders payload[key] as a trimmed string, returning "" for an
 // absent key. A value that renders as the literal "<nil>" is also reported as
 // "", which is what distinguishes it from PayloadString.
 func PayloadStr(payload map[string]any, key string) string {
-	val, ok := payload[key]
-	if !ok {
-		return ""
-	}
-	s := strings.TrimSpace(fmt.Sprint(val))
-	if s == "<nil>" {
-		return ""
-	}
-	return s
+	return str.PayloadStr(payload, key)
 }
 
 // PayloadInt parses payload[key] (via PayloadStr) as a base-10 integer,
