@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package identity
 
 // bootstrapCredentialLockQuery serializes Generate and Reset against the
 // identity_bootstrap_credentials table. ConsumeBootstrapCredential
 // deliberately does not take this lock: its atomic conditional
 // UPDATE ... WHERE consumed_at IS NULL is itself the concurrency guard (see
-// ConsumeBootstrapCredential's doc comment in identity_bootstrap_credential.go).
+// ConsumeBootstrapCredential's doc comment in bootstrap_credential.go).
 // 3455 is BootstrapLocalIdentity's own
-// local-identity advisory lock (identity_local_sql.go). The two keys are
+// local-identity advisory lock (local_sql.go). The two keys are
 // held together in one transaction only by GenerateBootstrapAdminWithCredential
-// (identity_bootstrap_credential.go), always in the fixed order 3455 then
+// (bootstrap_credential.go), always in the fixed order 3455 then
 // 3456; that fixed same-session ordering, not separation, is what rules out
 // a deadlock between them.
 // #nosec G101 -- SQL DML whose const name contains "Credential"; the value is a fully-parameterized query, not a credential literal
@@ -151,7 +151,7 @@ WHERE user_id = $1
 // revokeBootstrapCredentialRecoveryFactorsQuery revokes only the $2-kind MFA
 // factor(s) for a user (ResetBootstrapCredential always passes
 // localIdentityRecoveryCodeFactorKind). This is deliberately narrower than
-// revokeLocalIdentityMFAFactorsQuery (identity_local_sql.go), which revokes
+// revokeLocalIdentityMFAFactorsQuery (local_sql.go), which revokes
 // every active factor regardless of kind: a bootstrap credential reset must
 // never revoke a TOTP factor the admin enrolled after bootstrap.
 const revokeBootstrapCredentialRecoveryFactorsQuery = `
@@ -168,13 +168,13 @@ WHERE user_id = $1
 // owned by a $2-kind MFA factor (ResetBootstrapCredential always passes
 // localIdentityRecoveryCodeFactorKind). identity_mfa_recovery_codes.factor_id
 // is a plain foreign key into identity_mfa_factors with no kind constraint of
-// its own, and insertLocalIdentityMFA (identity_local_helpers.go) is a shared
+// its own, and insertLocalIdentityMFA (local_helpers.go) is a shared
 // helper the general admin MFA-reset endpoint (ResetLocalIdentityMFA,
 // identity_local_lifecycle.go) also calls with an operator-supplied
 // mfa_factor_kind alongside recovery codes — so a TOTP-kind factor can end up
 // owning rows in identity_mfa_recovery_codes even though TOTP enrollment
 // itself never inserts there. Reusing the unscoped
-// revokeLocalIdentityRecoveryCodesQuery (identity_local_sql.go) here would
+// revokeLocalIdentityRecoveryCodesQuery (local_sql.go) here would
 // therefore silently destroy that TOTP factor's backup codes on every
 // bootstrap credential reset (issue #5602 codex review). Scoping this query
 // by owning factor_kind, mirroring revokeBootstrapCredentialRecoveryFactorsQuery

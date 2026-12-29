@@ -171,7 +171,7 @@ workflows:
   - go/internal/storage/postgres/generation_retention_pending_replay_live_test.go
   - go/internal/storage/postgres/generation_transitions_live_test.go
   - go/internal/storage/postgres/generation_warning_readback_live_test.go
-  - go/internal/storage/postgres/identity_bootstrap_credential_sql.go
+  - go/internal/storage/postgres/identity/*.go
   - go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go
   - go/internal/storage/postgres/identity_epoch_snapshot_live_test.go
   - go/internal/storage/postgres/impact_supports_reader_pr_live_test.go

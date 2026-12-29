@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package identity
 
 import (
 	"go/ast"
@@ -32,16 +32,16 @@ func hasWildcardColumnRead(query string) bool {
 }
 
 // parseBootstrapCredentialSQLConstants parses
-// identity_bootstrap_credential_sql.go directly with go/parser so any new SQL
+// bootstrap_credential_sql.go directly with go/parser so any new SQL
 // constant added to that file is automatically covered by the #12822
 // ciphertext-read invariant without maintaining a manual list.
 func parseBootstrapCredentialSQLConstants(t *testing.T) map[string]string {
 	t.Helper()
 	_, thisFile, _, ok := runtime.Caller(0)
 	if !ok {
-		t.Fatal("resolve caller path for identity_bootstrap_credential_sql.go")
+		t.Fatal("resolve caller path for bootstrap_credential_sql.go")
 	}
-	sqlFile := filepath.Join(filepath.Dir(thisFile), "identity_bootstrap_credential_sql.go")
+	sqlFile := filepath.Join(filepath.Dir(thisFile), "bootstrap_credential_sql.go")
 	fset := token.NewFileSet()
 	parsed, err := parser.ParseFile(fset, sqlFile, nil, 0)
 	if err != nil {
@@ -102,7 +102,7 @@ func stripAllowedSealedCredentialWriteTargets(constName, query string) string {
 
 // TestOnlySelectBootstrapCredentialReadsSealedCredential is the hermetic half
 // of #12822: across every SQL constant parsed from
-// identity_bootstrap_credential_sql.go, only selectBootstrapCredentialQuery
+// bootstrap_credential_sql.go, only selectBootstrapCredentialQuery
 // (the operator retrieval path) may read sealed_credential. Write-only targets
 // (SET sealed_credential = ” / $3 and the INSERT column list) require only
 // UPDATE / INSERT privilege; any other mention anywhere in a statement (WHERE,
@@ -120,7 +120,7 @@ func TestOnlySelectBootstrapCredentialReadsSealedCredential(t *testing.T) {
 		"generateBootstrapCredentialQuery",
 	} {
 		if _, ok := constants[required]; !ok {
-			t.Fatalf("expected constant %s in identity_bootstrap_credential_sql.go", required)
+			t.Fatalf("expected constant %s in bootstrap_credential_sql.go", required)
 		}
 	}
 

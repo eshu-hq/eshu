@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package identity
 
 const localIdentityBootstrapLockQuery = `
 SELECT pg_advisory_xact_lock(3455)

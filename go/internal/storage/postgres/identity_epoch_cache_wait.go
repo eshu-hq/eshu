@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres //nolint:dirgate // FactStore identity-epoch cache stays in root; the identity/ leaf is the IdentitySubjectStore user-management cluster, a different concern (#13538)
 
 import (
 	"context"

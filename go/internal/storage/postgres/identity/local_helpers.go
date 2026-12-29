@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package identity
 
 import (
 	"context"
@@ -19,7 +19,7 @@ const (
 	// localIdentityRoleUpsertAdvisoryLockPrefix namespaces the
 	// per-(tenant, role) role-upsert advisory lock key. Go-computed FNV-64a
 	// keys and small fixed integer keys (3455, 3456 — see
-	// identity_local_sql.go and identity_bootstrap_credential_sql.go) share
+	// local_sql.go and bootstrap_credential_sql.go) share
 	// the same pg_advisory_xact_lock(bigint) keyspace; the prefix makes
 	// accidental collision with 3455, 3456, and other named lock domains
 	// negligible, mirroring the same per-entity pattern
@@ -47,13 +47,13 @@ const (
 // 3455, 3456, the invite-row FOR UPDATE, or MFA reset locks.
 //
 //   - Plain BootstrapLocalIdentity takes 3455 (localIdentityBootstrapLockQuery,
-//     identity_local_sql.go), locks all built-in roles in ascending order via
+//     local_sql.go), locks all built-in roles in ascending order via
 //     insertBootstrapLocalIdentity -> seedBuiltInAuthorizationCatalog, and
 //     re-enters the "owner" lock via assignLocalIdentityRole.
-//   - GenerateBootstrapAdminWithCredential (identity_bootstrap_credential.go)
+//   - GenerateBootstrapAdminWithCredential (bootstrap_credential.go)
 //     follows the same 3455 -> built-in per-(tenant, role) -> reentrant "owner"
 //     sequence and then takes 3456 (bootstrapCredentialLockQuery,
-//     identity_bootstrap_credential_sql.go) via insertBootstrapCredentialInTx.
+//     bootstrap_credential_sql.go) via insertBootstrapCredentialInTx.
 //     Because 3456 is acquired AFTER per-(tenant, role) keys there, no
 //     3456-only caller may ever acquire this per-(tenant, role) key.
 //   - AcceptLocalIdentityInvitation pins its invite row with SELECT ... FOR
