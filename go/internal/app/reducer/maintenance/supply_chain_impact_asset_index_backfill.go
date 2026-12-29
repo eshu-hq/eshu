@@ -10,6 +10,7 @@ import (
 	"math"
 	"time"
 
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -80,6 +81,8 @@ func newAssetIndexBackfillRunner(database *sql.DB, assetOwnedEvaluationEnabled b
 	store := supplychainindex.NewStore(sqldb).WithInstruments(instruments).WithManifestReader(postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, Instruments: instruments})
 	return supplychainindex.BackfillRunner{
 		Store: store, AssetOwnedEvaluationEnabled: assetOwnedEvaluationEnabled, Logger: logger,
+		ExtractVulnCatalogKeys: supplychaincore.ExtractVulnCatalogKeys,
+		ExtractAssetKeys:       supplychaincore.ExtractAssetKeys,
 		OwnerScopeV2Fn: func(stepCtx context.Context) (bool, int64, error) {
 			rep, err := ownerV2.RunStep(stepCtx)
 			return rep.Complete, rep.Filled, err

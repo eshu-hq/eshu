@@ -4,7 +4,7 @@
 # into upper layers (reducer, projector, collector, coordinator, runtime, testutil,
 # relationships, correlation). The Wave 1 inversion is complete: every movable
 # symbol moved onto go/internal/contract/** ports, the envelope-bearing views
-# moved to go/internal/facts/supply/impact, and the remaining seams (decode
+# moved to go/internal/facts, and the remaining seams (decode
 # composition, extractor injection, leaf-tuple evidence loads) compose from
 # the storage side without naming an upper package. No pairs remain and
 # maxStorageUpwardImportPairs is 0; never re-add a pair to work around a new

@@ -135,6 +135,29 @@ consume these types as their input or storage shape.
   when constructing envelopes or validating component ownership. A nested
   family's pair is declared in its own package and re-exported here by the
   matching `compat_*.go`.
+- Supply-chain impact snapshots (`supply_impact.go`, `supply_impact_fold.go`)
+  — the envelope-bearing views the Postgres storage layer produces and the
+  supply-chain reducer consumes, so storage constructs them without importing
+  an upper package and the reducer names them without a storage import. The
+  reducer keeps its historic spellings as type aliases over these names.
+  - `AuthorizedStaticSupplyChainImpactLoad`,
+    `AuthorizedStaticSupplyChainImpactExpansion` — one static expansion run
+    over an authority-filtered snapshot. `Complete` is false when any core
+    evidence branch was bounded before a full static set; a nil
+    `publicAdvisories` selects the full legacy expansion while a non-nil
+    slice selects the static-only snapshot the engaged path merges with
+    receipt-backed advisories.
+  - `AuthorizedScanImpactEvidence`, `AuthorizedSupplyChainImpactLoad` — one
+    loader-authorized target snapshot and the assembled static plus
+    target-local load under one protected authority snapshot.
+    `ProtectionEngaged` reports whether role policy is installed.
+  - `ManifestDependencyView`, `ManifestDependencyGeneration`,
+    `ManifestDependencyReader` — one marker pass's generation views and the
+    reader the Postgres fan-out store implements.
+  - `FileFoldAdder`, `FoldAdd` — the parser-file reachability fold's mutation
+    seam; `FoldAdd` fails closed when the snapshot does not implement it.
+  - `PayloadBudgetSpent` — the active-load payload budget check; zero is
+    unlimited and the crossing page is kept.
 - Central schema-version registry — `SchemaVersion(kind)`,
   `SupportedSchemaVersions()`, `ClassifySchemaVersion(kind, candidate)`, and
   `ValidateSchemaVersion(kind, candidate)` dispatch over every per-family schema
@@ -208,9 +231,13 @@ open; the cap is already satisfied without them.
 - `internal/facts/encode` — `StableID` and the payload pointer/JSON-shape
   helpers shared with the nested families.
 
-Nothing else. `internal/facts` and everything under it depend only on the Go
-standard library, `internal/semantic/policy`, and the `sdk/go/factschema`
-contracts module.
+Nothing else, except that the supply-impact snapshot declarations
+(`supply_impact.go`) also name `internal/contract/model/supply` (snapshot
+witness and budget shapes) and `internal/contract/fact/load` (the generic
+loader seam). Neither contract package imports `internal/facts`, so the
+dependency still runs one way. `internal/facts` and everything under it
+otherwise depend only on the Go standard library,
+`internal/semantic/policy`, and the `sdk/go/factschema` contracts module.
 
 ## Telemetry
 

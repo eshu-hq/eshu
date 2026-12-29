@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"
@@ -181,8 +180,8 @@ func (s SupplyChainImpactFanOutStore) ReadManifestDependencyGeneration(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-) (supplyimpact.ManifestDependencyGeneration, error) {
-	var out supplyimpact.ManifestDependencyGeneration
+) (facts.ManifestDependencyGeneration, error) {
+	var out facts.ManifestDependencyGeneration
 	tx, err := s.beginBoundedRead(ctx)
 	if err != nil {
 		return out, err
@@ -283,8 +282,8 @@ func readManifestView(
 	cache manifestRowCache,
 	scopeID string,
 	generationID string,
-) (supplyimpact.ManifestDependencyView, error) {
-	view := supplyimpact.ManifestDependencyView{GenerationID: generationID}
+) (facts.ManifestDependencyView, error) {
+	view := facts.ManifestDependencyView{GenerationID: generationID}
 	var err error
 	if view.Rows, err = cache.rowsFor(ctx, tx, scopeID, generationID); err != nil {
 		return view, err

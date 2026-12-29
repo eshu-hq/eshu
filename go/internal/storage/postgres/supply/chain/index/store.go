@@ -12,7 +12,6 @@ import (
 	"time"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -122,7 +121,7 @@ type MarkerState struct {
 type Store struct {
 	DB             db.ExecQueryer
 	Instruments    *telemetry.Instruments
-	ManifestReader supplyimpact.ManifestDependencyReader
+	ManifestReader facts.ManifestDependencyReader
 }
 
 var _ contractsupply.CatalogAssetIndexKeys = Store{}
@@ -139,7 +138,7 @@ func (s Store) WithInstruments(inst *telemetry.Instruments) Store {
 }
 
 // WithManifestReader wires a ManifestDependencyGenerationReader onto a copy of Store.
-func (s Store) WithManifestReader(reader supplyimpact.ManifestDependencyReader) Store {
+func (s Store) WithManifestReader(reader facts.ManifestDependencyReader) Store {
 	s.ManifestReader = reader
 	return s
 }

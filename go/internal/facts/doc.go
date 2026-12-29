@@ -173,4 +173,28 @@
 // for repository ownership declarations, submodule pointers, isolated
 // branch/config overlay observations (ref_overlay, issue #5393), and the
 // facts the reducer itself emits.
+//
+// Supply-chain impact snapshot DTOs live here in supply_impact.go and
+// supply_impact_fold.go: AuthorizedStaticSupplyChainImpactLoad,
+// AuthorizedStaticSupplyChainImpactExpansion, AuthorizedScanImpactEvidence,
+// AuthorizedSupplyChainImpactLoad, ManifestDependencyView,
+// ManifestDependencyGeneration, ManifestDependencyReader, FileFoldAdder,
+// FoldAdd, and PayloadBudgetSpent. These are the envelope-bearing views the
+// Postgres storage layer produces and the supply-chain reducer consumes. The
+// views carry Envelope slices, which Layer 0 (go/internal/contract/**) must
+// not name, so the structs live in this leaf instead of beside either side:
+// storage constructs them without importing an upper package and the reducer
+// names them, via historic type aliases, without a storage import. The
+// reducer keeps its historic spellings as aliases, so handler, evidence, and
+// fan-out code is unchanged: the structs moved, the spellings did not.
+//
+// Every DTO is plain data: fact envelopes plus scalar keys, tokens, and
+// status fields. Loads assemble their own copies (see the clone helpers in
+// the storage layer), so a DTO never aliases storage-internal row buffers,
+// and consumers treat the envelope slices as read-only snapshots of one
+// read-only transaction. This is a declarations surface: struct and func
+// types only. It performs no I/O, holds no SQL, and admits nothing. The
+// snapshot SQL lives in go/internal/storage/postgres; the expansion,
+// classification, and marker logic that reads these views lives in
+// go/internal/reducer/supplychain.
 package facts

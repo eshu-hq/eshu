@@ -9,9 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
-
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+	"github.com/eshu-hq/eshu/go/internal/facts"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
@@ -88,10 +87,10 @@ ManifestGenerationSuperseded = contractsupply.ManifestGenerationSuperseded
 
 // ManifestDependencyView is one generation's dependency evidence.
 type (
-	ManifestDependencyView = supplyimpact.ManifestDependencyView
+	ManifestDependencyView = facts.ManifestDependencyView
 	// ManifestDependencyGeneration is what a marker pass reads about its own
 	// generation and the activated chain behind it (arbiter ruling D2/D3).
-	ManifestDependencyGeneration = supplyimpact.ManifestDependencyGeneration
+	ManifestDependencyGeneration = facts.ManifestDependencyGeneration
 )
 
 // ManifestTriggerChainDepthCap bounds how many activated generations a marker
@@ -110,10 +109,10 @@ const PayloadKeyManifestTriggerCompleted = contractsupply.PayloadKeyManifestTrig
 // Postgres SupplyChainImpactFanOutStore implements it beside the fan-out port;
 // the handler asserts it on fanoutRunner.FanOut so the branch adds
 // no handler field. The generation read itself is the leaf
-// supplyimpact.ManifestDependencyReader, so the storage implementation
+// facts.ManifestDependencyReader, so the storage implementation
 // satisfies both without importing an upper package.
 type ManifestDependencyGenerationReader interface {
-	supplyimpact.ManifestDependencyReader
+	facts.ManifestDependencyReader
 	// RecordManifestTriggerCompleted stamps the calling pass's own item with
 	// PayloadKeyManifestTriggerCompleted, fenced on its lease like an
 	// acknowledgement. It fails when the lease is no longer held.

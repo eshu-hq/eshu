@@ -10,8 +10,6 @@ import (
 	"log/slog"
 	"strings"
 
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
-
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
@@ -195,15 +193,15 @@ func (l AuthorizedSupplyChainImpactEvidenceLoader) factStore() *FactStore {
 func (l AuthorizedSupplyChainImpactEvidenceLoader) ListAuthorizedSupplyChainImpactEvidence(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	static supplyimpact.AuthorizedStaticSupplyChainImpactExpansion,
-) (supplyimpact.AuthorizedSupplyChainImpactLoad, error) {
+	static facts.AuthorizedStaticSupplyChainImpactExpansion,
+) (facts.AuthorizedSupplyChainImpactLoad, error) {
 	if l.database == nil || static == nil {
-		return supplyimpact.AuthorizedSupplyChainImpactLoad{}, fmt.Errorf("authorized impact snapshot dependencies are required")
+		return facts.AuthorizedSupplyChainImpactLoad{}, fmt.Errorf("authorized impact snapshot dependencies are required")
 	}
 	if intent.ScopeID == "" || intent.GenerationID == "" || intent.Domain != reducercontract.DomainSupplyChainImpact {
-		return supplyimpact.AuthorizedSupplyChainImpactLoad{}, fmt.Errorf("authorized impact intent boundary is invalid")
+		return facts.AuthorizedSupplyChainImpactLoad{}, fmt.Errorf("authorized impact intent boundary is invalid")
 	}
-	var loaded supplyimpact.AuthorizedSupplyChainImpactLoad
+	var loaded facts.AuthorizedSupplyChainImpactLoad
 	expandDisengaged := func() error {
 		// Protection was never onboarded here: advisory gating and
 		// target publication are not in use, so the static expansion
@@ -234,11 +232,11 @@ func (l AuthorizedSupplyChainImpactEvidenceLoader) ListAuthorizedSupplyChainImpa
 	// rollback for a read that was supposed to stay disengaged.
 	engaged, err := authorizedImpactProtectionEngaged(ctx, l.database)
 	if err != nil {
-		return supplyimpact.AuthorizedSupplyChainImpactLoad{}, err
+		return facts.AuthorizedSupplyChainImpactLoad{}, err
 	}
 	if !engaged {
 		if err := expandDisengaged(); err != nil {
-			return supplyimpact.AuthorizedSupplyChainImpactLoad{}, err
+			return facts.AuthorizedSupplyChainImpactLoad{}, err
 		}
 		return loaded, nil
 	}
@@ -300,7 +298,7 @@ func (l AuthorizedSupplyChainImpactEvidenceLoader) ListAuthorizedSupplyChainImpa
 		return nil
 	})
 	if err != nil {
-		return supplyimpact.AuthorizedSupplyChainImpactLoad{}, err
+		return facts.AuthorizedSupplyChainImpactLoad{}, err
 	}
 	return loaded, nil
 }

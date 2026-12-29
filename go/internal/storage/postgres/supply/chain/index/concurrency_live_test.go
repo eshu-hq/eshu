@@ -1101,9 +1101,11 @@ WHERE scope_id = $1`, raceScope); err != nil {
 
 			var logBuf bytes.Buffer
 			runner := supplychainindex.BackfillRunner{
-				Store:     idxStore,
-				ChunkSize: 10,
-				Logger:    slog.New(slog.NewJSONHandler(&logBuf, nil)),
+				Store:                  idxStore,
+				ChunkSize:              10,
+				Logger:                 slog.New(slog.NewJSONHandler(&logBuf, nil)),
+				ExtractVulnCatalogKeys: supplychaincore.ExtractVulnCatalogKeys,
+				ExtractAssetKeys:       supplychaincore.ExtractAssetKeys,
 			}
 
 			rep1, err := runner.RunStep(ctx)
@@ -1260,9 +1262,11 @@ VALUES ('g-2-full', $1, 'snapshot', 'pending', NOW(), NOW() + INTERVAL '1 second
 		}
 		var logBuf bytes.Buffer
 		runner := supplychainindex.BackfillRunner{
-			Store:     idxStore,
-			ChunkSize: 10,
-			Logger:    slog.New(slog.NewJSONHandler(&logBuf, nil)),
+			Store:                  idxStore,
+			ChunkSize:              10,
+			Logger:                 slog.New(slog.NewJSONHandler(&logBuf, nil)),
+			ExtractVulnCatalogKeys: supplychaincore.ExtractVulnCatalogKeys,
+			ExtractAssetKeys:       supplychaincore.ExtractAssetKeys,
 		}
 		rep1, err := runner.RunStep(ctx)
 		if err != nil || rep1.Complete {

@@ -7,8 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
-
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -109,7 +107,7 @@ func FanOutStampCVEIDs(intent reducercontract.Intent) []string {
 // stays nil), so stores that never installed policy keep draining exactly
 // as before protection existed. A registered-but-broken authority still
 // fail-closes through the coverage-reason path, never through this flag.
-type AuthorizedSupplyChainImpactLoad = supplyimpact.AuthorizedSupplyChainImpactLoad
+type AuthorizedSupplyChainImpactLoad = facts.AuthorizedSupplyChainImpactLoad
 
 // restrictManifestFilterToScope unions the finding-row seeds into a manifest
 // filter derived from scope envelopes while preserving each seed's normalized

@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
@@ -31,7 +29,7 @@ import (
 // false when any core evidence branch was bounded before it reached a full
 // static set; suppression-only truncation remains separately fail-open.
 type (
-	AuthorizedStaticSupplyChainImpactLoad = supplyimpact.AuthorizedStaticSupplyChainImpactLoad
+	AuthorizedStaticSupplyChainImpactLoad = facts.AuthorizedStaticSupplyChainImpactLoad
 	// AuthorizedStaticSupplyChainImpactExpansion runs the existing static impact
 	// expansion over the loader's authority-filtered fact store while its single
 	// repeatable-read snapshot remains open. A nil publicAdvisories selects the
@@ -42,7 +40,7 @@ type (
 	// target-specific expansion cannot double-count the authorized target load.
 	// Callers must preserve the distinction: the loader passes literal nil only
 	// on the disengaged branch and the cloned advisory set on the engaged one.
-	AuthorizedStaticSupplyChainImpactExpansion = supplyimpact.AuthorizedStaticSupplyChainImpactExpansion
+	AuthorizedStaticSupplyChainImpactExpansion = facts.AuthorizedStaticSupplyChainImpactExpansion
 )
 
 // AuthorizedSupplyChainImpactEvidenceLoader loads static and target-local

@@ -12,7 +12,6 @@ import (
 	"strconv"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -242,10 +241,10 @@ func loadCurrentAuthorizedAdvisoryFacts(
 
 func loadAuthorizedImpactTargetAdvisories(
 	ctx context.Context, queryer db.Queryer, receipt authorizedImpactTargetReceipt,
-	target supplyimpact.AuthorizedScanImpactEvidence,
+	target facts.AuthorizedScanImpactEvidence,
 	witness contractsupply.ScanImpactPublicationWitness,
 	public authorizedImpactPublicAdvisorySet,
-) (supplyimpact.AuthorizedScanImpactEvidence, contractsupply.ScanImpactPublicationWitness, string, error) {
+) (facts.AuthorizedScanImpactEvidence, contractsupply.ScanImpactPublicationWitness, string, error) {
 	rows, err := queryer.QueryContext(ctx, authorizedImpactPrivateAdvisoriesExistSQL, receipt.scanTargetID)
 	if err != nil {
 		return target, witness, "", fmt.Errorf("check private advisory binding: %w", err)

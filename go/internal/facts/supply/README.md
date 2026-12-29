@@ -8,7 +8,12 @@ behavior beyond naming the boundary.
 | Child | Package | Owns |
 | --- | --- | --- |
 | `chain/` | `chain` | The supply-chain fact families: OCI registry, package registry, SBOM/attestation, vulnerability intelligence, and vulnerability suppression. See `chain/README.md` for the boundary. |
-| `impact/` | `impact` | The envelope-bearing impact snapshot DTOs the Postgres storage layer produces and the supply-chain reducer consumes. Declarations only; see `impact/README.md` for the boundary. |
+
+The envelope-bearing impact snapshot DTOs the Postgres storage layer
+produces and the supply-chain reducer consumes live in the facts root
+(`../supply_impact.go`, `../supply_impact_fold.go`): declarations only, so
+storage constructs them without importing an upper package and the reducer
+names them without a storage import.
 
 `supplychain` is a named already-fixed violation in
 `go/tools/internal/devcmd/naming-glue-gate/prompt.go`; `supply/chain` is its destuttered form,

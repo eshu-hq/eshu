@@ -14,8 +14,6 @@ import (
 	"sort"
 	"strings"
 
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
@@ -28,7 +26,7 @@ import (
 // AuthorizedScanImpactEvidence is one complete, loader-authorized target
 // snapshot. Advisories are selected by server authority before this classifier
 // runs; their payload fields never grant public or target-private access.
-type AuthorizedScanImpactEvidence = supplyimpact.AuthorizedScanImpactEvidence
+type AuthorizedScanImpactEvidence = facts.AuthorizedScanImpactEvidence
 
 // BuildAuthorizedScanImpactFindings returns one union of already-classified
 // legacy findings and boundary-local scan findings for a single writer pass.

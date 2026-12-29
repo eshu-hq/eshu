@@ -15,7 +15,6 @@ import (
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -188,7 +187,7 @@ func TestStepAssetKeysDirtyScopeMatrix(t *testing.T) {
 	dirtyScope := contractsupply.SbomScopePrefix + "r1"
 	gitScope := scope.GitRepositoryScopePrefix + "r1"
 	nonDerivedScope := contractsupply.ScannerWorkerDashPrefix + "w1"
-	loadedGen := supplyimpact.ManifestDependencyGeneration{Activation: contractsupply.ManifestGenerationActive}
+	loadedGen := facts.ManifestDependencyGeneration{Activation: contractsupply.ManifestGenerationActive}
 	tests := []struct {
 		name      string
 		scope     string
@@ -322,14 +321,14 @@ func TestSyncAssetKeysScopeGate(t *testing.T) {
 func TestLoadEffectiveAssetManifestRefusal(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	newStore := func(reader supplyimpact.ManifestDependencyReader, active bool) Store {
+	newStore := func(reader facts.ManifestDependencyReader, active bool) Store {
 		return Store{
 			DB:             &stubDB{sets: map[string][]stubRowSet{isActiveAssetScopeGenSQL: {{rows: [][]any{{active}}}}}},
 			ManifestReader: reader,
 			Instruments:    stubInstruments(t),
 		}
 	}
-	activeGen := supplyimpact.ManifestDependencyGeneration{Activation: contractsupply.ManifestGenerationActive}
+	activeGen := facts.ManifestDependencyGeneration{Activation: contractsupply.ManifestGenerationActive}
 	t.Run("base missing refuses", func(t *testing.T) {
 		t.Parallel()
 		gen := activeGen
@@ -370,10 +369,10 @@ func TestLoadEffectiveAssetManifestRefusal(t *testing.T) {
 }
 
 type stubManifestReader struct {
-	gen supplyimpact.ManifestDependencyGeneration
+	gen facts.ManifestDependencyGeneration
 	err error
 }
 
-func (s stubManifestReader) ReadManifestDependencyGeneration(context.Context, string, string) (supplyimpact.ManifestDependencyGeneration, error) {
+func (s stubManifestReader) ReadManifestDependencyGeneration(context.Context, string, string) (facts.ManifestDependencyGeneration, error) {
 	return s.gen, s.err
 }

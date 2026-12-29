@@ -1029,7 +1029,7 @@ internal/reducer/supplychain/core/facade_funcs.go:83:6: unreachable func: Digest
 internal/reducer/supplychain/core/facade_funcs.go:88:6: unreachable func: EnrichmentLatencyBudgetForSource
 internal/reducer/supplychain/core/facade_funcs.go:93:6: unreachable func: EvaluateEnrichmentLatencyBucket
 internal/reducer/supplychain/core/facade_funcs.go:98:6: unreachable func: EvaluatePublishLatencyCohort
-internal/reducer/supplychain/core/handler_authorized.go:215:6: unreachable func: buildAuthorizedSupplyChainImpactFindings
+internal/reducer/supplychain/core/handler_authorized.go:213:6: unreachable func: buildAuthorizedSupplyChainImpactFindings
 internal/reducer/supplychain/core/proof_queries.go:20:6: unreachable func: ProofStoredFindingsQuery
 internal/reducer/supplychain/core/proof_queries.go:24:6: unreachable func: ProofRecoveryCVEIDsQuery
 internal/reducer/supplychain/core/proof_queries.go:28:6: unreachable func: ProofRecoveryGroupIDsQuery
@@ -1038,7 +1038,7 @@ internal/reducer/supplychain/core/proof_queries.go:38:6: unreachable func: Proof
 internal/reducer/supplychain/cpe/host.go:260:6: unreachable func: WildcardProbesForAppName
 internal/reducer/supplychain/cpe/host.go:63:6: unreachable func: MatchHostApplication
 internal/reducer/supplychain/cpe/maven.go:157:6: unreachable func: MatchMavenDependency
-internal/reducer/supplychain/evaluate/derived_partition.go:38:6: unreachable func: BuildAuthorizedScanImpactFindings
+internal/reducer/supplychain/evaluate/derived_partition.go:36:6: unreachable func: BuildAuthorizedScanImpactFindings
 internal/reducer/supplychain/evaluate/manifest_consumption.go:22:6: unreachable func: AddManifestDependencySupplyChainConsumption
 internal/reducer/supplychain/evidence/asset_dirty_trigger.go:97:6: unreachable func: ResolveAssetOwnerScopeID
 internal/reducer/supplychain/fanout/origin.go:58:6: unreachable func: ScopedPassCVEIDs
@@ -1677,7 +1677,7 @@ internal/storage/postgres/status_operations.go:369:28: unreachable func: LiveAct
 internal/storage/postgres/summary_store.go:81:6: unreachable func: FunctionSummarySchemaSQL
 internal/storage/postgres/supply/chain/index/backfill.go:163:25: unreachable func: BackfillRunner.WithAssetOwnedEvaluationEnabled
 internal/storage/postgres/supply/chain/index/backfill.go:169:25: unreachable func: BackfillRunner.WithLogger
-internal/storage/postgres/supply_chain_impact_authorized_loader.go:163:6: unreachable func: NewAuthorizedSupplyChainImpactEvidenceLoader
+internal/storage/postgres/supply_chain_impact_authorized_loader.go:161:6: unreachable func: NewAuthorizedSupplyChainImpactEvidenceLoader
 internal/storage/postgres/supply_chain_impact_owner_scope_fill.go:22:6: unreachable func: SupplyChainImpactOwnerScopeReady
 internal/storage/postgres/supply_chain_impact_owner_scope_fill.go:29:6: unreachable func: SupplyChainImpactOwnerScopeV2Ready
 internal/storage/postgres/supply_chain_impact_owner_scope_fill.go:33:6: unreachable func: supplyChainImpactOwnerScopeMarkerReady

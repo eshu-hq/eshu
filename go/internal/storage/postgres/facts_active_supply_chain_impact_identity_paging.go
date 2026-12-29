@@ -15,7 +15,6 @@ import (
 
 	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -40,7 +39,7 @@ func (s FactStore) loadSupplyChainImpactPayloadPages(
 ) ([]facts.Envelope, error) {
 	out := make([]facts.Envelope, 0, len(ids))
 	for start := 0; start < len(ids); start += supplyChainImpactPayloadPageSize {
-		if supplyimpact.PayloadBudgetSpent(stats, retainedLimit) {
+		if facts.PayloadBudgetSpent(stats, retainedLimit) {
 			return out, nil
 		}
 		page := ids[start:min(start+supplyChainImpactPayloadPageSize, len(ids))]
@@ -173,7 +172,7 @@ func foldSupplyChainImpactFilePageForKind(
 		scanned++
 		pageBytes += int64(size)
 		stats.FoldedPayloadBytes += int64(size)
-		folded, foldErr := supplyimpact.FoldAdd(fold, envelope)
+		folded, foldErr := facts.FoldAdd(fold, envelope)
 		if foldErr != nil {
 			return 0, foldErr
 		}
@@ -204,7 +203,7 @@ func (s FactStore) loadSupplyChainImpactIdentityStream(
 	var cursor *containerImageIdentitySupportCursor
 	cursorFactID := ""
 	for {
-		if supplyimpact.PayloadBudgetSpent(stats, filter.PayloadBytesLimit) {
+		if facts.PayloadBudgetSpent(stats, filter.PayloadBytesLimit) {
 			return out, nil
 		}
 		started := time.Now()
@@ -485,7 +484,7 @@ func (s FactStore) foldPythonReachabilityFilePage(
 		page.lastFactID = envelope.FactID
 		page.rows++
 		page.payloadBytes += int64(size)
-		folded, foldErr := supplyimpact.FoldAdd(fold, envelope)
+		folded, foldErr := facts.FoldAdd(fold, envelope)
 		if foldErr != nil {
 			return pythonReachabilityFilePage{}, foldErr
 		}

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package impact
+package facts
 
 import (
 	"context"
 
 	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 // AuthorizedStaticSupplyChainImpactLoad is one static expansion run over an authority-filtered
@@ -17,8 +16,8 @@ import (
 // reached a full static set; suppression-only truncation remains separately
 // fail-open.
 type AuthorizedStaticSupplyChainImpactLoad struct {
-	Envelopes            []facts.Envelope
-	SuppressionEnvelopes []facts.Envelope
+	Envelopes            []Envelope
+	SuppressionEnvelopes []Envelope
 	Complete             bool
 	CoverageReason       string
 }
@@ -34,7 +33,7 @@ type AuthorizedStaticSupplyChainImpactLoad struct {
 // preserve the distinction: the loader passes literal nil only on the
 // disengaged branch and the cloned advisory set on the engaged one.
 type AuthorizedStaticSupplyChainImpactExpansion func(
-	context.Context, factload.FactLoader[facts.Envelope], []facts.Envelope,
+	context.Context, factload.FactLoader[Envelope], []Envelope,
 ) (AuthorizedStaticSupplyChainImpactLoad, error)
 
 // AuthorizedScanImpactEvidence is one complete, loader-authorized target
@@ -43,9 +42,9 @@ type AuthorizedStaticSupplyChainImpactExpansion func(
 type AuthorizedScanImpactEvidence struct {
 	ScanTargetID          string
 	ScanGenerationID      string
-	OSPackages            []facts.Envelope
-	Analyses              []facts.Envelope
-	Advisories            []facts.Envelope
+	OSPackages            []Envelope
+	Analyses              []Envelope
+	Advisories            []Envelope
 	AuthorityDependencies []contractsupply.AdvisoryAuthorityDependency
 	Complete              bool
 }
@@ -60,12 +59,12 @@ type AuthorizedScanImpactEvidence struct {
 // coverage-reason path, never through this flag.
 type AuthorizedSupplyChainImpactLoad struct {
 	ProtectionEngaged                bool
-	StaticEnvelopes                  []facts.Envelope
+	StaticEnvelopes                  []Envelope
 	Targets                          []AuthorizedScanImpactEvidence
 	ScanPublications                 []contractsupply.ScanImpactPublicationWitness
 	StaticAdvisoryEvidence           []contractsupply.ProtectedStaticImpactPublicAdvisoryEvidence
 	StaticNonAdvisoryEvidenceFactIDs []string
-	SuppressionEnvelopes             []facts.Envelope
+	SuppressionEnvelopes             []Envelope
 	Complete                         bool
 	CoverageReason                   string
 }
@@ -77,11 +76,11 @@ type ManifestDependencyView struct {
 	// Rows are the generation's own git dependency rows, tombstones included,
 	// plus its repository fact when the generation is a delta (the fact that
 	// names the delta's changed and deleted paths).
-	Rows []facts.Envelope
+	Rows []Envelope
 	// Base is the dependency rows of a delta generation's base full
-	// generation, the rows facts.OverlayDeltaBase overlays Rows on. Only the
+	// generation, the rows OverlayDeltaBase overlays Rows on. Only the
 	// prior view needs it.
-	Base []facts.Envelope
+	Base []Envelope
 	// BaseMissing reports a delta whose base could not be resolved (missing,
 	// pruned, or unconfirmed). The view is then the delta's own rows only.
 	BaseMissing bool

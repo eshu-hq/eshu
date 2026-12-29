@@ -9,7 +9,6 @@ import (
 	"fmt"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	supplyimpact "github.com/eshu-hq/eshu/go/internal/facts/supply/impact"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
@@ -74,7 +73,7 @@ type authorizedImpactTargetReceipt struct {
 func loadCurrentAuthorizedImpactTargets(
 	ctx context.Context, queryer db.Queryer, intent reducercontract.Intent,
 	public authorizedImpactPublicAdvisorySet,
-) ([]supplyimpact.AuthorizedScanImpactEvidence, []contractsupply.ScanImpactPublicationWitness, string, error) {
+) ([]facts.AuthorizedScanImpactEvidence, []contractsupply.ScanImpactPublicationWitness, string, error) {
 	local, err := authorizedImpactLocalTargetsExist(ctx, queryer)
 	if err != nil {
 		return nil, nil, "", err
@@ -103,7 +102,7 @@ func loadCurrentAuthorizedImpactTargets(
 	if len(receipts) == 0 {
 		return nil, nil, "", nil
 	}
-	targets := make([]supplyimpact.AuthorizedScanImpactEvidence, 0, len(receipts))
+	targets := make([]facts.AuthorizedScanImpactEvidence, 0, len(receipts))
 	publications := make([]contractsupply.ScanImpactPublicationWitness, 0, len(receipts))
 	for _, receipt := range receipts {
 		target, witness, reason, err := loadAuthorizedImpactTarget(ctx, queryer, intent, receipt, public)
@@ -189,20 +188,20 @@ func listAuthorizedImpactTargetReceipts(ctx context.Context, queryer db.Queryer)
 func loadAuthorizedImpactTarget(
 	ctx context.Context, queryer db.Queryer, _ reducercontract.Intent,
 	receipt authorizedImpactTargetReceipt, public authorizedImpactPublicAdvisorySet,
-) (supplyimpact.AuthorizedScanImpactEvidence, contractsupply.ScanImpactPublicationWitness, string, error) {
+) (facts.AuthorizedScanImpactEvidence, contractsupply.ScanImpactPublicationWitness, string, error) {
 	expectedFacts, err := countAuthorizedImpactScanFacts(ctx, queryer, receipt)
 	if err != nil {
-		return supplyimpact.AuthorizedScanImpactEvidence{}, contractsupply.ScanImpactPublicationWitness{}, "", err
+		return facts.AuthorizedScanImpactEvidence{}, contractsupply.ScanImpactPublicationWitness{}, "", err
 	}
 	if expectedFacts > authorizedImpactScanFactLimit {
-		return supplyimpact.AuthorizedScanImpactEvidence{}, contractsupply.ScanImpactPublicationWitness{}, "cardinality_limit", nil
+		return facts.AuthorizedScanImpactEvidence{}, contractsupply.ScanImpactPublicationWitness{}, "cardinality_limit", nil
 	}
 	rows, err := queryer.QueryContext(ctx, authorizedImpactScanFactsSQL,
 		receipt.resultReceiptID, receipt.scanTargetID, receipt.scanGenerationID, authorizedImpactScanFactLimit+1)
 	if err != nil {
-		return supplyimpact.AuthorizedScanImpactEvidence{}, contractsupply.ScanImpactPublicationWitness{}, "", fmt.Errorf("load protected scan facts: %w", err)
+		return facts.AuthorizedScanImpactEvidence{}, contractsupply.ScanImpactPublicationWitness{}, "", fmt.Errorf("load protected scan facts: %w", err)
 	}
-	target := supplyimpact.AuthorizedScanImpactEvidence{
+	target := facts.AuthorizedScanImpactEvidence{
 		ScanTargetID: receipt.scanTargetID, ScanGenerationID: receipt.scanGenerationID,
 	}
 	witness := contractsupply.ScanImpactPublicationWitness{

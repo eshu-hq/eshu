@@ -1,28 +1,27 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package impact
+package facts
 
 import (
 	"fmt"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 // FileFoldAdder is the mutation seam of the parser-file reachability fold.
 // The fold's retryable snapshot travels as contractsupply.FileFoldSnapshot
 // (which Layer 0 can name) while folded files append through this interface
-// (which names facts.Envelope). The reach package's fold is the only
+// (which names Envelope). The reach package's fold is the only
 // implementation; a snapshot from any other implementation fails the load
 // closed instead of silently skipping files.
 type FileFoldAdder interface {
-	Add(facts.Envelope) bool
+	Add(Envelope) bool
 }
 
 // FoldAdd folds one file envelope, failing closed when the snapshot does
 // not implement the adder seam.
-func FoldAdd(fold contractsupply.FileFoldSnapshot, envelope facts.Envelope) (bool, error) {
+func FoldAdd(fold contractsupply.FileFoldSnapshot, envelope Envelope) (bool, error) {
 	adder, ok := fold.(FileFoldAdder)
 	if !ok || adder == nil {
 		return false, fmt.Errorf("list active supply chain impact facts: file fold snapshot does not implement the adder seam")
