@@ -68,13 +68,13 @@ step 2. The loader's storage side was not traced.
 | Step | What loads | From |
 |---|---|---|
 | 1 | The run's own records | Its own scope and snapshot only |
-| 2 | The repository list and manifest dependency rows, once | Any repository, but only for package names found in step 1's `vulnerability.affected_package` and `security_alert.repository_alert` records (`reducer/supplychain/core/manifest_dependency.go`) |
+| 2 | The repository list and manifest dependency rows, once | Any repository, but only for package names found in step 1's `vulnerability.affected_package` and `security_alert.repository_alert` records (`reducer/supplychain/evidence/manifest_dependency.go`) |
 | 3 | Records from other scopes, until no new keys appear | Any scope that shares a vulnerability, package, product, image, or repository key (`loadActiveSupplyChainImpactFactsUntilStable`) |
 | 4 | Scanner, image, and reachability evidence | Scopes reached in step 3 |
 
 Step 3 stops at a round limit and an evidence budget. A run that stops there is
 partial: it writes what it built and retracts nothing. The criteria expansion
-bound (`reducer/supplychain/core/criteria_bound.go`, wired in
+bound (`reducer/supplychain/evidence/criteria_bound.go`, wired in
 `reducer/defaults_additive_domains_supply_chain.go`) keeps a product name that
 the run does not own from pulling in other vulnerabilities.
 
@@ -120,10 +120,10 @@ rows, where the score scope would hold a copy, was not checked.
 
 | Path | Starts from | Selects runs by |
 |---|---|---|
-| Holder fan-out (`fanOutHolders` in `reducer/supplychain/core/fanout.go`) | A run changed or retracted a finding | Other scopes that hold a finding with the same vulnerability id, advisory id, or advisory-group member |
+| Holder fan-out (`fanOutHolders` in `reducer/supplychain/fanout/fanout.go`) | A run changed or retracted a finding | Other scopes that hold a finding with the same vulnerability id, advisory id, or advisory-group member |
 | Score refresh | The score scope's own copy changed | Same as holder fan-out |
 | Suppression change (`reducer/supplychain/core/suppression_fanout_wire.go`) | An operator suppression record changed | Vulnerability ids in the difference between adjacent suppression snapshots |
-| Manifest change (`reducer/supplychain/core/manifest_trigger.go`) | A repository snapshot changed a dependency | Scopes whose advisories or alerts name the changed package. Scopes whose impact run is in flight are included. Falls back to scopes whose findings name the repository when the earlier base is missing, degraded, or pruned |
+| Manifest change (`reducer/supplychain/fanout/manifest_trigger.go`) | A repository snapshot changed a dependency | Scopes whose advisories or alerts name the changed package. Scopes whose impact run is in flight are included. Falls back to scopes whose findings name the repository when the earlier base is missing, degraded, or pruned |
 | Image identity (`storage/postgres/scope/completion/fanout.go`) | `container_image_identity` finished, unless it reported an unchanged set. A run that reports nothing counts as changed | Every impact run at an active snapshot. No scope filter |
 | CI/CD run correlation | A `ci_cd_run_correlation` run finished | Every impact run at an active snapshot. No scope filter |
 | SBOM attachment (`reducer/supplychain/core/attachment_wait.go`) | The attachment run for the same snapshot finished | The same scope and snapshot |
@@ -142,7 +142,7 @@ supply chain are left out of blanket replay.
 | `package_source_correlation` | A new snapshot holding package_registry.source_hint or package_registry.package | None found | `projector/package/source/reducer_intent.go` |
 | `sbom_attestation_attachment` | A new snapshot holding sbom.document, attestation.statement, oci_registry.image_referrer | None found for the attachment run itself. A parked `supply_chain_impact` run in the same scope and snapshot is woken when the attachment run finishes (event E15) | `projector/sbom/attestation/attachment_intents.go`<br>`reducer/supplychain/core/attachment_wait.go` |
 | `security_alert_reconciliation` | A new snapshot holding `security_alert.repository_alert` or `package_registry.package` | None found. It waits, in the same scope, for `supply_chain_impact` to finish | `projector/security/alert_reconciliation_intents.go`<br>`storage/postgres/reducer_queue_readiness_sql.go` |
-| `supply_chain_impact` | A new snapshot holding any of the sixteen vulnerability, supply-chain, runtime-declaration, or SSM host inventory kinds; go-reachability scope; non-derived scanner-worker, manifest marker, or SBOM-removal fallback | Holder fan-out (cause-labelled); manifest marker; suppression diff; re-opened when these finish: identity and ci_cd; SBOM and impact waits; produces advisory group | `projector/supply/chain/impact/intents.go`<br>`reducer/supplychain/core/fanout.go`<br>`reducer/supplychain/core/manifest_trigger.go` |
+| `supply_chain_impact` | A new snapshot holding any of the sixteen vulnerability, supply-chain, runtime-declaration, or SSM host inventory kinds; go-reachability scope; non-derived scanner-worker, manifest marker, or SBOM-removal fallback | Holder fan-out (cause-labelled); manifest marker; suppression diff; re-opened when these finish: identity and ci_cd; SBOM and impact waits; produces advisory group | `projector/supply/chain/impact/intents.go`<br>`reducer/supplychain/fanout/fanout.go`<br>`reducer/supplychain/fanout/manifest_trigger.go` |
 
 ## Not found
 

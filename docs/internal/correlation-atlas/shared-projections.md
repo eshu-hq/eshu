@@ -33,7 +33,7 @@ on its group page says what re-runs it.
 | `shell_exec` | Queued rows written by the `shell_exec_materialization` run | None of its own. The `shell_exec_materialization` run rewrites its queued rows, and the shared projection worker (`reducer/intents/shared/worker`) projects them | `reducer/code/shell/handler.go` |
 | `sql_relationships` | Queued rows written by the `sql_relationship_materialization` run | None of its own. The `sql_relationship_materialization` run rewrites its queued rows, and the shared projection worker (`reducer/intents/shared/worker`) projects them | `reducer/sqlrelationship/sql_relationship_materialization.go` |
 | `submodule_pin_edges` | Edges written by the `submodule_pin` run | None of its own. Written directly by the `submodule_pin` run through the edge writer, so it is as fresh as that run | `reducer/submodule_pin_materialization.go` |
-| `supply_chain_impact_winners` | The winners maintainer on a timer. This is a lease name, not a queued correlation | Timed only. A parked `advisory_group_projection` run is woken when the winners watermark advances | `reducer/supplychain/core/winners_maintainer.go`<br>`storage/postgres/reducer_waiting_winners_wake.go` |
+| `supply_chain_impact_winners` | The winners maintainer on a timer. This is a lease name, not a queued correlation | Timed only. A parked `advisory_group_projection` run is woken when the winners watermark advances | `reducer/supplychain/winners/maintainer.go`<br>`storage/postgres/reducer_waiting_winners_wake.go` |
 
 ## Related runners
 

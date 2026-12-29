@@ -63,7 +63,7 @@ func TestRepositoryCatalogConsumersReadNoProjectedKey(t *testing.T) {
 		"internal/reducer/packages/correlation",
 		"internal/reducer/securityalert",
 		"internal/reducer/servicecatalog",
-		"internal/reducer/supplychain/core",
+		"internal/reducer/supplychain/evidence",
 	} {
 		if _, ok := callers[want]; !ok {
 			t.Fatalf("caller discovery missed %s (found %v); the guard would pass vacuously", want, repositoryCatalogSortedKeys(callers))

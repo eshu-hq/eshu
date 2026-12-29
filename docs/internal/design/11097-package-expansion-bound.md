@@ -25,7 +25,7 @@ reopens, and risking round-cap truncation.
   only) loads cross-scope sibling OS-vendor `vulnerability.affected_package`
   records (`DSA-*`, `DLA-*`, `USN-*`, `DEBIAN-CVE-*`, `ALPINE-CVE-*`). The only
   indexed arms that pull sibling OS-advisory records across batch/slot scopes
-  for `decidingObservation` (`os_advisory_deciding_record.go`) and
+  for `decidingObservation` (`advisory/os_deciding_record.go`) and
   `recordsListingThePackage` (`retraction.go`) are `affected_package_package_id`
   and `affected_package_purl`.
 - **Chosen shape:** Mirror `#11087` (`CriteriaExpansionBound` +
@@ -82,13 +82,13 @@ reopens, and risking round-cap truncation.
 
 ### Decision 2 — Holder Fan-Out and AC #2
 
-- `FindSupplyChainImpactHoldersQuery`, `fanout.go`, `fanout_inflight_narrow.go`,
+- `FindSupplyChainImpactHoldersQuery`, `fanout.go`, `fanout/inflight_narrow.go`,
   and `supply_chain_impact_fanout_reopen.go` remain unchanged. Removing foreign
   finding copies from `supply_chain_impact_finding_supports` reduces fan-out at
   the source without risking stale-copy convergence bugs or relaxing in-flight
   soundness.
-- **AC #2 explanation (173 of 300 sampled runs):** `fanout_inflight_narrow.go`
-  and `fanout_stamp.go` intentionally flag active in-flight non-marker scopes
+- **AC #2 explanation (173 of 300 sampled runs):** `fanout/inflight_narrow.go`
+  and `fanout/stamp.go` intentionally flag active in-flight non-marker scopes
   (`Set A ∩ Set B`) with `fanout_origin.cves` even when those scopes hold no
   support row for the stamped CVEs (and prior to `#10972 D4b`, every in-flight
   pass was flagged unconditionally); `clearReplayFlag` clears disjoint stamps
@@ -157,4 +157,4 @@ reopens, and risking round-cap truncation.
   (`57.7%`, Nov 20 pre-`#10972 D4b`) to `16/300` (`5.3%`, Nov 28), all 16
   attributable to the intentional in-flight replay arm
   (`FindInFlightNonMarkerScopes` / `Set A ∩ Set B` in
-  `fanout_inflight_narrow.go`).
+  `fanout/inflight_narrow.go`).
