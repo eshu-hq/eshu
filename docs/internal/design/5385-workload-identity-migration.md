@@ -184,7 +184,7 @@ current pin.
    unheld `deployment_mapping` re-drives row 1 during the hold. The
    mechanism is lane reconfiguration, not a pause switch:
    `ESHU_REDUCER_CLAIM_DOMAINS` (`loadReducerClaimDomains` in
-   `go/cmd/reducer/config.go`) sets `ReducerQueue.ClaimDomains`, an
+   `go/internal/app/reducer/config.go`) sets `ReducerQueue.ClaimDomains`, an
    **include-list** that `claimDomainFilters`
    (`go/internal/storage/postgres/reducer_queue_helpers.go`) applies to the
    claim SQL, and a lane with it unset claims every domain. Holding means
@@ -195,7 +195,7 @@ current pin.
    (`intFromEnvDefault` in `go/internal/reducer/intents/shared/worker/config.go`
    ignores a zero or negative value and falls back to the default, so the
    count cannot be set below one; `loadRepoDependencyProjectionWorkers` in
-   `go/cmd/reducer/config_projection.go` accepts only 1, 2, or 4), so no
+   `go/internal/app/reducer/config_projection.go` accepts only 1, 2, or 4), so no
    configuration holds them. They go quiet by construction instead: both
    select only `shared_projection_intents` rows with `completed_at IS NULL`
    (`ListPendingDomainIntents`), so once their emitters are held and the
@@ -356,8 +356,8 @@ the operator issues:
 
 | Order | Domain (kind; runner and emitter) | Files from the search | Families |
 | --- | --- | --- | --- |
-| 1 | `workload_materialization` (claim) | `go/internal/reducer/workload_materializer.go`, `workload_materialization_repo_phase.go`, `workload_materializer_retract_instances.go`, `go/cmd/reducer/workload_instance_retraction_lookup.go` (retract reader), `go/internal/storage/cypher/canonical.go` | `Workload`, `WorkloadInstance`, `Endpoint`, `Platform` nodes; `DEFINES`, `INSTANCE_OF`, `EXPOSES_ENDPOINT`, `DEPLOYMENT_SOURCE`, `SAME_NAME`, and `RUNS_ON` (`batchRuntimePlatformRunsOnEdgeUpsertCypher` in `workload_materializer.go`, the edge's owning writer) |
-| 2 | `workload_dependency` (inline in row 1: `workload_materialization_handler.go` calls `ReconcileWorkloadDependencyEdges`, then `WorkloadDependencyEdgeWriter.WriteEdges`; no queued row, so holding row 1 holds this) | `go/internal/storage/cypher/canonical.go` (`BatchCanonicalWorkloadDependencyUpsertCypher`), `go/cmd/reducer/workload_dependency_lookup.go` (retract reader) | `DEPENDS_ON` |
+| 1 | `workload_materialization` (claim) | `go/internal/reducer/workload_materializer.go`, `workload_materialization_repo_phase.go`, `workload_materializer_retract_instances.go`, `go/internal/app/reducer/graph/workload_instance_retraction_lookup.go` (retract reader), `go/internal/storage/cypher/canonical.go` | `Workload`, `WorkloadInstance`, `Endpoint`, `Platform` nodes; `DEFINES`, `INSTANCE_OF`, `EXPOSES_ENDPOINT`, `DEPLOYMENT_SOURCE`, `SAME_NAME`, and `RUNS_ON` (`batchRuntimePlatformRunsOnEdgeUpsertCypher` in `workload_materializer.go`, the edge's owning writer) |
+| 2 | `workload_dependency` (inline in row 1: `workload_materialization_handler.go` calls `ReconcileWorkloadDependencyEdges`, then `WorkloadDependencyEdgeWriter.WriteEdges`; no queued row, so holding row 1 holds this) | `go/internal/storage/cypher/canonical.go` (`BatchCanonicalWorkloadDependencyUpsertCypher`), `go/internal/app/reducer/graph/workload_dependency_lookup.go` (retract reader) | `DEPENDS_ON` |
 | 3 | `code_call_materialization` (claim; the emitter of rows 4 and 5: `materialization.Handler` in `go/internal/reducer/code/call/materialization/handler.go` appends `BuildIntentRows` and calls `IntentWriter.UpsertIntents`) | none of its own; its Cypher is rows 4 and 5 | see rows 4 and 5 |
 | 4 | `handles_route` (side runner `worker.Runner`; presence-gated on `api_endpoint_repo_path`; #6184 probe) | `go/internal/storage/cypher/canonical/node/handles_route_edges.go` | `HANDLES_ROUTE` |
 | 5 | `runs_in` (side runner `worker.Runner`; presence-gated on `repo_workload`; #6184 probe) | `go/internal/storage/cypher/canonical_runs_in_edges.go` | `RUNS_IN` |
