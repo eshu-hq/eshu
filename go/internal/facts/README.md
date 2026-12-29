@@ -135,7 +135,7 @@ consume these types as their input or storage shape.
   when constructing envelopes or validating component ownership. A nested
   family's pair is declared in its own package and re-exported here by the
   matching `compat_*.go`.
-- Supply-chain impact snapshots (`supply_impact.go`, `supply_impact_fold.go`)
+- Supply-chain impact snapshots (`impact_snapshot.go`, `impact_snapshot_fold.go`)
   — the envelope-bearing views the Postgres storage layer produces and the
   supply-chain reducer consumes, so storage constructs them without importing
   an upper package and the reducer names them without a storage import. The
@@ -232,7 +232,7 @@ open; the cap is already satisfied without them.
   helpers shared with the nested families.
 
 Nothing else, except that the supply-impact snapshot declarations
-(`supply_impact.go`) also name `internal/contract/model/supply` (snapshot
+(`impact_snapshot.go`) also name `internal/contract/model/supply` (snapshot
 witness and budget shapes) and `internal/contract/fact/load` (the generic
 loader seam). Neither contract package imports `internal/facts`, so the
 dependency still runs one way. `internal/facts` and everything under it

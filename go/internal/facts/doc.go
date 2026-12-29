@@ -174,8 +174,8 @@
 // branch/config overlay observations (ref_overlay, issue #5393), and the
 // facts the reducer itself emits.
 //
-// Supply-chain impact snapshot DTOs live here in supply_impact.go and
-// supply_impact_fold.go: AuthorizedStaticSupplyChainImpactLoad,
+// Supply-chain impact snapshot DTOs live here in impact_snapshot.go and
+// impact_snapshot_fold.go: AuthorizedStaticSupplyChainImpactLoad,
 // AuthorizedStaticSupplyChainImpactExpansion, AuthorizedScanImpactEvidence,
 // AuthorizedSupplyChainImpactLoad, ManifestDependencyView,
 // ManifestDependencyGeneration, ManifestDependencyReader, FileFoldAdder,

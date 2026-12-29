@@ -11,7 +11,7 @@ behavior beyond naming the boundary.
 
 The envelope-bearing impact snapshot DTOs the Postgres storage layer
 produces and the supply-chain reducer consumes live in the facts root
-(`../supply_impact.go`, `../supply_impact_fold.go`): declarations only, so
+(`../impact_snapshot.go`, `../impact_snapshot_fold.go`): declarations only, so
 storage constructs them without importing an upper package and the reducer
 names them without a storage import.
 
