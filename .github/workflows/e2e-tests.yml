@@ -165,6 +165,9 @@ jobs:
           NEO4J_DATABASE: ${{ matrix.database }}
         run: ./scripts/verify_backend_conformance_live.sh
 
+      - name: Run parser admission generator hermetic test
+        run: bash scripts/test-generate-parser-admission-doc.sh
+
       - name: Run live git satellite parity proof
         env:
           ESHU_COLLECTOR_GIT_SATELLITE_BINARY: ${{ github.workspace }}/bin/eshu-collector-git-satellite

@@ -8,7 +8,7 @@ checkout with Go, Docker, Postgres client tools, and `rg` available.
 
 | Category | Location / pattern | Role |
 | --- | --- | --- |
-| Installers & local setup | `install-local-binaries.sh`, `demo-corpus-loki-reconcile.sh` | Build and install local Eshu binaries and demo fixtures |
+| Installers & local setup | `install.sh`, `install-local-binaries.sh`, `demo-corpus-loki-reconcile.sh` | Install the prebuilt `eshu` CLI, build local service binaries, and set up demo fixtures |
 | Dev hooks & pre-push helpers | `dev/` (`pre-pr.sh`, `pre-push.sh`, `precommit-go.sh`, `prepush-proof-gate.sh`, `prove.sh`, `regen-conflicts.sh`) | Pre-commit and pre-push local floor, proof gates, and conflict recovery |
 | Generators & refresh tools | `generate-*.sh`, `generate-*.py`, `refresh-*.sh`, `extend-*.sh` | Deterministic generation of CI gate docs, env/fact/validation inventories, dashboards, and baselines |
 | CI image & workflow helpers | `ci/` (`compose.sh`, `mirror-images.sh`, `promote-moving-tags.sh`, `smoke-tools-image.sh`, `tools.Dockerfile`) | Pin-verified CI tool containers, image mirrors, release tags, and PR plan filtering |
@@ -26,21 +26,28 @@ Go.
 
 ## Selected Script Notes
 
-Use `install-local-binaries.sh` when you need the full local binary set on
-`PATH` with the same names Eshu expects at runtime: `eshu`, `eshu-api`,
-`eshu-mcp-server`, `eshu-ingester`, `eshu-reducer`, and the supporting helper
-binaries.
+Use `install-local-binaries.sh` when you need the full local service binary
+set on `PATH` with the same names Eshu expects at runtime. From this checkout
+it builds `eshu-admin`, `eshu-bootstrap-index`, `eshu-ingester`,
+`eshu-reducer`, `eshu-collector-component-extension`, `eshu-derived-planner`,
+`eshu-bootstrap-data-plane`, and `eshu-admin-status` (from `go/cmd/*`). The
+HTTP API and MCP server no longer live in this tree: the script builds the
+pinned eshu-api satellite as `eshu-api` (`ESHU_API_REF`) and the pinned
+eshu-mcp satellite as `eshu-mcp-server` (`ESHU_MCP_REF`). The standalone
+`eshu` CLI comes from `install.sh`, which installs a checksum-verified
+prebuilt release binary.
 
-`install-local-binaries.sh` builds only the local owner `eshu` binary with
-`ESHU_LOCAL_OWNER_BUILD_TAGS=nolocalllm` by default. The service binaries are
-built plainly, matching deployment mode. Set `ESHU_LOCAL_OWNER_BUILD_TAGS=`
+`install-local-binaries.sh` builds only the local owner `eshu-admin` binary
+with `ESHU_LOCAL_OWNER_BUILD_TAGS=nolocalllm` by default. The other binaries
+are built plainly, matching deployment mode. Set `ESHU_LOCAL_OWNER_BUILD_TAGS=`
 only when you intentionally want a plain local owner for explicit process-mode
 testing.
 
-Set `ESHU_VERSION=<version>` to embed a specific version string. The script
-defaults to `dev`. Every installed Eshu binary accepts `--version` and `-v`;
-service binaries answer before opening telemetry, Postgres, graph, queues, or
-listeners, so the check is safe in local scripts and container probes.
+Set `ESHU_VERSION=<version>` to embed a specific version string in the
+in-tree builds. The script defaults to `dev`. The in-tree binaries accept
+`--version` and `-v`; service binaries answer before opening telemetry,
+Postgres, graph, queues, or listeners, so the check is safe in local scripts
+and container probes.
 
 The `verify_*_compose.sh` scripts are developer and DevOps proof lanes. They
 start their own Compose project, choose ports, and tear the stack down unless

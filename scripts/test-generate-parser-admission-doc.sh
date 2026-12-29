@@ -89,8 +89,8 @@ ESHU_PARSER_ADMISSION_DOC_REPO_ROOT="${work_repo}" \
 
 first_copy="${tmp_root}/first.md"
 cp "${work_repo}/${doc_rel}" "${first_copy}"
-rg -q --fixed-strings '| `gomod` | go |' "${first_copy}" || fail "regenerated doc missing gomod row"
-rg -q --fixed-strings '## Content store policy' "${first_copy}" || fail "regenerated doc dropped tail prose"
+awk -v needle='| `gomod` | go |' 'index($0, needle) { found = 1 } END { exit !found }' "${first_copy}" || fail "regenerated doc missing gomod row"
+awk -v needle='## Content store policy' 'index($0, needle) { found = 1 } END { exit !found }' "${first_copy}" || fail "regenerated doc dropped tail prose"
 
 mode="$(python3 -c 'import os, stat, sys; print(oct(stat.S_IMODE(os.stat(sys.argv[1]).st_mode)))' "${work_repo}/${doc_rel}")"
 [ "${mode}" = "0o640" ] || fail "file mode changed: got ${mode}, want 0o640"

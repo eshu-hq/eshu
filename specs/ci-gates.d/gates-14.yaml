@@ -40,6 +40,7 @@ gates:
       - "specs/ci-images.v1.json"
       - "scripts/lib/ci_image_compose_signature.py"
       - "scripts/generate-parser-admission-doc.sh"
+      - "scripts/test-generate-parser-admission-doc.sh"
     ci:
       workflow: e2e-tests.yml
       job: "test"
