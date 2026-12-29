@@ -133,9 +133,11 @@ local checkout paths are not logged.
 
 Hosted fetch refreshes parse `git ls-remote --symref` HEAD output as a
 two-field symbolic ref, so `ref: refs/heads/main` resolves to `main` instead of
-the invalid `ref:` branch. When a managed shallow checkout reports an old
-`.git/shallow.lock` created by an interrupted fetch, the ingester removes only
-that stale lock under the managed repo and retries the fetch once.
+the invalid `ref:` branch. When a managed checkout reports an aged stale `.lock` file under `.git` (such
+as a loose ref lock, `shallow.lock`, `index.lock`, `HEAD.lock`, or
+`packed-refs.lock`) created by an interrupted git command, the ingester
+validates `.git` containment and age (`>= 5m`), removes only the validated stale
+lock, logs a structured `WARN` event, and retries the command up to 3 times.
 
 The ingester runtime leaves `AfterBatchDrained = nil` and `AfterEmptyBatchDrained = false`: incremental cross-repo relationship fan-in and correlation reopen now run on the reducer via `obligation.Runner`, `producer.Runner`, post-activation `CrossRepoRelationshipHandler` completion wakes, and `backstop.Runner`. The `bootstrap-index` CLI retains the explicit whole-corpus `RunDeferredRelationshipMaintenance` pass, while normal drain barrier tracking stays decoupled from ingester batch completion.
 

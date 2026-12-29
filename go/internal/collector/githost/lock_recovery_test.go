@@ -251,6 +251,24 @@ func TestRecoverStaleGitLockParsesUnableToCreateFormats(t *testing.T) {
 	if _, statErr := os.Lstat(shallowLock); !os.IsNotExist(statErr) {
 		t.Fatalf("expected %s to be removed, stat err = %v", shallowLock, statErr)
 	}
+
+	// Pin Git 2.51+ batched ref-transaction error parsing independently of host git version.
+	seedLockFile(t, refLock, staleGitLockMinAge+time.Minute)
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	event := gitSyncLogEventFor("github/acme/demo", 1, 1).withOperation("fetch")
+	batchedErr := errors.New("error: fetching ref refs/remotes/origin/main failed: reference already exists")
+	if !recoverStaleGitLock(context.Background(), repoDir, batchedErr, logger, event) {
+		t.Fatal("recoverStaleGitLock() = false, want true for batched fetching ref error")
+	}
+	if _, statErr := os.Lstat(refLock); !os.IsNotExist(statErr) {
+		t.Fatalf("expected %s to be removed for batched ref error, stat err = %v", refLock, statErr)
+	}
+	for _, want := range []string{"level=WARN", "git stale lock removed", "lock_path=refs/remotes/origin/main.lock", "lock_age_seconds="} {
+		if !strings.Contains(logBuf.String(), want) {
+			t.Fatalf("log output %q missing %q", logBuf.String(), want)
+		}
+	}
 }
 
 func TestRecoverStaleGitLockRejectsUnsafePaths(t *testing.T) {
