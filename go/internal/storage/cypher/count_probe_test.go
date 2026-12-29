@@ -5,6 +5,7 @@ package cypher
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
@@ -18,16 +19,16 @@ import (
 func TestUnsupportedSentinelsMatchLayer0Contract(t *testing.T) {
 	t.Parallel()
 
-	if !errors.Is(ErrCountProbeUnsupported, contractwrite.ErrCountProbeUnsupported) {
+	if !errors.Is(fmt.Errorf("wrapped: %w", ErrCountProbeUnsupported), contractwrite.ErrCountProbeUnsupported) {
 		t.Fatal("cypher.ErrCountProbeUnsupported does not match contractwrite.ErrCountProbeUnsupported")
 	}
-	if !errors.Is(contractwrite.ErrCountProbeUnsupported, ErrCountProbeUnsupported) {
+	if !errors.Is(fmt.Errorf("wrapped: %w", contractwrite.ErrCountProbeUnsupported), ErrCountProbeUnsupported) {
 		t.Fatal("contractwrite.ErrCountProbeUnsupported does not match cypher.ErrCountProbeUnsupported")
 	}
-	if !errors.Is(ErrCountedWriteUnsupported, contractwrite.ErrCountedWriteUnsupported) {
+	if !errors.Is(fmt.Errorf("wrapped: %w", ErrCountedWriteUnsupported), contractwrite.ErrCountedWriteUnsupported) {
 		t.Fatal("cypher.ErrCountedWriteUnsupported does not match contractwrite.ErrCountedWriteUnsupported")
 	}
-	if !errors.Is(contractwrite.ErrCountedWriteUnsupported, ErrCountedWriteUnsupported) {
+	if !errors.Is(fmt.Errorf("wrapped: %w", contractwrite.ErrCountedWriteUnsupported), ErrCountedWriteUnsupported) {
 		t.Fatal("contractwrite.ErrCountedWriteUnsupported does not match cypher.ErrCountedWriteUnsupported")
 	}
 }
