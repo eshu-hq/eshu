@@ -420,13 +420,8 @@ func openDisposablePublicBootstrapCloneDB(
 }
 
 func execBaselineForTest(ctx context.Context, exec db.Executor) error {
-	if q, ok := exec.(interface {
-		QueryRowContext(context.Context, string, ...any) *sql.Row
-	}); ok {
-		var currentSchema string
-		if err := q.QueryRowContext(ctx, "SELECT current_schema()").Scan(&currentSchema); err == nil && currentSchema != "" {
-			_, _ = exec.ExecContext(ctx, "SET search_path TO "+currentSchema+", public")
-		}
+	if _, err := exec.ExecContext(ctx, `DO $$ BEGIN IF current_schema() IS NOT NULL AND current_schema() <> 'public' THEN EXECUTE 'SET search_path TO ' || quote_ident(current_schema()) || ', public'; END IF; END $$;`); err != nil {
+		return fmt.Errorf("widen search_path: %w", err)
 	}
 	if _, err := exec.ExecContext(ctx, "SELECT pg_advisory_xact_lock(7260006809); CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;"); err != nil {
 		return fmt.Errorf("install pg_trgm: %w", err)
