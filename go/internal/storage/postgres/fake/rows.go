@@ -35,6 +35,11 @@ type Rows struct {
 	// from its own Adapt when a handed-out Rows leaves it nil, so a caller
 	// can set it once on the ExecQueryer instead of on every Rows.
 	Adapt RowAdapter
+	// IterErr, when non-nil, is what Err reports after iteration, so a test
+	// can simulate a cursor that fails mid-stream or at the end of the rows.
+	IterErr error
+	// CloseErr, when non-nil, is what Close returns.
+	CloseErr error
 
 	index int
 }
@@ -153,14 +158,14 @@ func (r *Rows) Scan(dest ...any) error {
 	return nil
 }
 
-// Err always returns nil: Rows reports a staged failure by having
-// ExecQueryer.QueryContext return FailWith at call time rather than by
-// failing after row iteration, matching the db.Rows contract for a fake
-// that never partially fails mid-scan.
-func (r *Rows) Err() error { return nil }
+// Err returns IterErr, nil unless a test staged an iteration failure. A
+// failure at call time is still staged through FailWith, which makes
+// ExecQueryer.QueryContext return the error instead of a cursor.
+func (r *Rows) Err() error { return r.IterErr }
 
-// Close is a no-op: Rows holds no external resource to release.
-func (r *Rows) Close() error { return nil }
+// Close returns CloseErr, nil unless a test staged one. Rows holds no
+// external resource to release.
+func (r *Rows) Close() error { return r.CloseErr }
 
 // Result is an in-memory sql.Result: it reports exactly one row affected and
 // no last-insert id, the shape every ExecContext call in this package's

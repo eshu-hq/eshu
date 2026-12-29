@@ -13,12 +13,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/filters"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
-// listFactsByKindPageSize matches factBatchSize so reducer handlers avoid
-// thousands of tiny Postgres round trips while still bounding each hydration
-// chunk or cursor page.
-const listFactsByKindPageSize = factBatchSize
+// listFactsByKindPageSize matches factBatchSize (pinned by test) and lives
+// in internal/pgshared so reducer handlers bound each hydration page.
+const listFactsByKindPageSize = pgshared.ListFactsByKindPageSize
 
 // allDomainFamilies is the closed 8-family fallback for
 // domainFamiliesForFactKinds: when any requested fact kind has no registered

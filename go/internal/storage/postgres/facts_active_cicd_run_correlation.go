@@ -5,10 +5,9 @@ package postgres
 
 import (
 	"context"
-	"slices"
-	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // ListActiveCICDRunCorrelationFacts loads active reducer-owned container image
@@ -25,20 +24,7 @@ func (s FactStore) ListActiveCICDRunCorrelationFacts(
 	})
 }
 
-func cleanStringFilterValues(values []string) []string {
-	seen := make(map[string]struct{}, len(values))
-	cleaned := make([]string, 0, len(values))
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			continue
-		}
-		if _, ok := seen[value]; ok {
-			continue
-		}
-		seen[value] = struct{}{}
-		cleaned = append(cleaned, value)
-	}
-	slices.Sort(cleaned)
-	return cleaned
-}
+// cleanStringFilterValues lives in internal/pgshared (Wave 1A-0, #13538);
+// root callers keep the historical name through this alias until their own
+// lane repoints them.
+var cleanStringFilterValues = pgshared.CleanStringFilterValues
