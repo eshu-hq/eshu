@@ -116,3 +116,21 @@ func TestIdentitySubjectStoreEnsureSchemaUsesDefinitionSQL(t *testing.T) {
 		t.Fatal("EnsureSchema() SQL stores token values")
 	}
 }
+
+func TestIdentitySubjectSchemaSQLIncludesSAMLSSO(t *testing.T) {
+	t.Parallel()
+
+	sql := IdentitySubjectSchemaSQL()
+	for _, want := range []string{
+		"CREATE TABLE IF NOT EXISTS identity_saml_authn_requests",
+		"identity_saml_authn_requests_relay_state_idx",
+		"identity_saml_authn_requests_pending_idx",
+		"CREATE TABLE IF NOT EXISTS identity_saml_replay_keys",
+		"identity_saml_replay_keys_expiry_idx",
+		"ALTER TABLE identity_saml_authn_requests\n    ADD COLUMN IF NOT EXISTS return_to_path TEXT NULL;",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("IdentitySubjectSchemaSQL() missing SAML SSO DDL marker %q", want)
+		}
+	}
+}

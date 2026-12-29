@@ -12,7 +12,7 @@ importing core runtime or Postgres packages.
 Owns the `docs-truth-surface.v1` DTO types, Cobra command-tree extraction,
 OpenAPI plus runtime HTTP endpoint extraction, deterministic JSON marshaling,
 and strict schema parsing. Does not own claim extraction, markdown scanning, or
-persistence; those live in `go/internal/doctruth` and `eshu-cli`.
+persistence; those live in `go/tools/internal/doctruth` and `eshu-cli`.
 
 ## Exported surface
 
@@ -28,7 +28,7 @@ See `doc.go` for the full godoc contract.
 
 - `go/internal/apicontract/openapispec` — embedded read-only OpenAPI 3.0 snapshot
 - `github.com/spf13/cobra` — command tree inspection
-- Standard library only otherwise; zero Postgres or `go/internal/doctruth` imports
+- Standard library only otherwise; zero Postgres or `go/tools/internal/doctruth` imports
 
 ## Telemetry
 

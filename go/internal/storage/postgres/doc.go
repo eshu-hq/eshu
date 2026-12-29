@@ -267,31 +267,13 @@
 // ErrTenantWorkspaceAmbiguous when a tenant has more than one active workspace
 // and ErrTenantWorkspaceNotFound when it has none, so the caller must require
 // an explicit workspace_id rather than guess.
-// ScopedAPITokenStore adds the default-off hash-only token registry for that
-// control plane. It stores bearer-token digests, scoped subject hashes, expiry,
-// revocation, and policy revision hashes while relying on the tenant/workspace
-// tables for active boundary checks.
-// BrowserSessionStore adds server-managed dashboard session persistence for the
-// API console. It stores only session and CSRF digests, copies the active
-// workspace policy revision when a scoped-token registry entry omits optional
-// audit metadata, and rejects resolution if the tenant, workspace, expiry,
-// revocation, CSRF proof, or policy revision no longer matches.
 // IdentitySubjectStore owns the user-management schema for users, provider
 // configs, external subject links, email history, credential hashes, MFA factor
 // handles, memberships, roles, grants, sessions, service principals,
-// service-principal role assignments, and token metadata. Local identity writes
-// stay hash-only: first-owner bootstrap is advisory-lock serialized, invited
-// signup row-locks the invite, failed-attempt lockouts increment atomically,
-// and break-glass recovery windows are consumed on session creation.
-// OIDCLoginStore persists hash-only Authorization Code state and resolves
-// external group hashes through active Eshu role, scope, and repository grants
-// at login time without storing raw provider tokens or group names.
-// SAMLSSOStore adds hash-only AuthnRequest and replay ledgers for SAML browser
-// login. IdentitySubjectStore resolves SAML external subjects from hash-only
-// provider, subject, and group-claim inputs through active provider, user,
-// membership, role, and all-scope role-grant rows. These paths keep raw SAML
-// assertions, NameID, group values, certificates, provider secrets, and IdP
-// metadata XML out of Postgres. WorkflowControlStore persists optional
+// service-principal role assignments, and token metadata. Local identity and
+// bootstrap credential writes stay hash-only: first-owner bootstrap is
+// advisory-lock serialized and setup-seal resets keep raw secrets out of
+// Postgres. WorkflowControlStore persists optional
 // tenant/workspace/policy revision identity on workflow work items; guarded
 // planning treats that identity as part of target eligibility, and claim
 // heartbeat/complete paths re-check active tenant scope grants before accepting

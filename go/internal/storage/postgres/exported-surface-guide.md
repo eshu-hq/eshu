@@ -284,28 +284,12 @@ the concrete adapters stay here.
   `tenantstore.TenantScopeGrant`, `tenantstore.TenantRepositoryGrant`, and
   `tenantstore.TenantWorkspaceGrantQuery` — typed rows and bounded
   active-grant read filters for future hosted enforcement
-- `ScopedAPITokenStore` / `NewScopedAPITokenStore` — hash-only hosted token
-  registry backed by tenant/workspace rows; reads return active scoped subject
-  bounds only and never accept raw token values
-- `OIDCLoginStore` / `NewOIDCLoginStore` — hash-only OIDC Authorization Code
-  state and active group-hash to role/scope/repository grant resolution for
-  dashboard login
-- `OIDCLoginStateRecord`, `OIDCGroupGrantQuery`, and
-  `OIDCGroupGrantResolution` — typed state and grant-resolution rows; group
-  inputs are hashes, never raw group names
-- `IdentitySubjectStore` / `NewIdentitySubjectStore` — dormant user-management
-  schema for users, provider configs, external identity links, local
-  credential hashes, MFA factor handles, tenant memberships, roles, grants,
-  sessions, service principals, service-principal role assignments, and token
-  metadata. The schema uses opaque IDs, hashes, and credential handles only and
-  leaves shared-token/scoped-token behavior unchanged until later enforcement
-  slices opt in.
-- `SAMLSSOStore` / `NewSAMLSSOStore` — hash-only SAML AuthnRequest and replay
-  ledgers used by API SAML login. Request consume is a single guarded update,
-  replay reservation is an insert-conflict ledger, and rows store digests,
-  status, and timestamps only.
-- `SAMLAuthnRequestRecord` and `SAMLReplayKeyRecord` — typed hash-only rows for
-  SAML request creation and replay reservation.
+- `IdentitySubjectStore` / `NewIdentitySubjectStore` — user-management
+  schema and local identity/bootstrap credential lifecycle writes for users,
+  provider configs, external identity links, local credential hashes, MFA factor
+  handles, tenant memberships, roles, grants, sessions, service principals,
+  service-principal role assignments, and token metadata. The schema uses opaque
+  IDs, hashes, and credential handles only.
 
 **Recovery**
 
@@ -379,8 +363,7 @@ the concrete adapters stay here.
   `iacstore.IaCReachabilitySchemaSQL`, `reachabilitystore.CodeReachabilitySchemaSQL`,
   `vulnerabilitystore.VulnerabilitySourceStateSchemaSQL`,
   `tenantstore.TenantWorkspaceGrantSchemaSQL`,
-  `ScopedAPITokenSchemaSQL`, `IdentitySubjectSchemaSQL`, `OIDCLoginSchemaSQL`,
-  `SAMLSSOSchemaSQL`,
+  `IdentitySubjectSchemaSQL`,
   `EshuSearchVectorMetadataSchemaSQL`, `EshuSearchVectorValuesSchemaSQL`,
   `FunctionSummarySchemaSQL`
 

@@ -71,7 +71,7 @@ flowchart LR
 | Add a new MCP tool | `eshu-hq/eshu-mcp` satellite repository (and `apicontract/toolcatalog/` metadata) |
 | Add or update user-facing CLI commands | `eshu-hq/eshu-cli` (core admin, repair, component host, and local supervisor commands live in `go/cmd/eshu/` and `cli/`) |
 | Work on external collector SDK contracts | `github.com/eshu-hq/eshu-sdk/*` |
-| Work on internal repo/CI developer tools | `devcmd/` (shipped binaries live in `go/cmd/`) |
+| Work on internal repo/CI developer tools | `go/tools/internal/devcmd/` (shipped binaries live in `go/cmd/`) |
 | Add a new IaC extractor | `relationships/`, then `correlation/rules/` |
 | Add a new metric or span | `telemetry/` (then thread through callers) |
 | Reason about correlation truth | `correlation/`, `correlation/engine/`, `correlation/admission/` |
@@ -84,8 +84,8 @@ Every Go package directory under `go/internal/` carries two files:
 - `README.md` — architectural and operational lens for human readers,
   including pipeline-position and internal-flow mermaid diagrams.
 
-Container directories without Go source (this directory, `auth/`, `contract/`,
-`devcmd/`, `discovery/`, `env/`, `search/`, `semantic/`, `storage/`) keep
+Container directories without Go source (such as this directory, `contract/`,
+`discovery/`, `env/`, `search/`, `semantic/`, and `storage/`) keep
 `README.md` only.
 
 ## Dependencies
