@@ -5,12 +5,16 @@ package producer
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // The store satisfies the reconciliation handler's port; a signature drift
@@ -141,4 +145,113 @@ func TestImpactProducerStateErrorsInsteadOfAnsweringEmpty(t *testing.T) {
 		ImpactProducerState(context.Background(), " ", "gen-1"); err == nil {
 		t.Fatal("blank scope: error = nil, want an error")
 	}
+}
+
+// wrappingProducerRows is a db.Rows stand-in whose iteration and scan
+// failures are staged per call. The shared fakeQueryer always reports a nil
+// iteration error, which leaves the producerState rows.Err branches
+// unreachable; this fake stages one.
+type wrappingProducerRows struct {
+	rows    [][]any
+	index   int
+	scanErr error
+	iterErr error
+}
+
+func (r *wrappingProducerRows) Next() bool { return r.index < len(r.rows) }
+
+func (r *wrappingProducerRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
+	if r.index >= len(r.rows) {
+		return errors.New("wrappingProducerRows: Scan without row")
+	}
+	row := r.rows[r.index]
+	if len(dest) != len(row) {
+		return fmt.Errorf("wrappingProducerRows: scan destination count = %d, want %d", len(dest), len(row))
+	}
+	for i := range dest {
+		switch target := dest[i].(type) {
+		case *int:
+			value, ok := row[i].(int)
+			if !ok {
+				return fmt.Errorf("wrappingProducerRows: row[%d] type = %T, want int", i, row[i])
+			}
+			*target = value
+		case *sql.NullTime:
+			value, ok := row[i].(sql.NullTime)
+			if !ok {
+				return fmt.Errorf("wrappingProducerRows: row[%d] type = %T, want sql.NullTime", i, row[i])
+			}
+			*target = value
+		default:
+			return fmt.Errorf("wrappingProducerRows: unsupported scan target %T", dest[i])
+		}
+	}
+	r.index++
+	return nil
+}
+
+func (r *wrappingProducerRows) Err() error { return r.iterErr }
+
+func (r *wrappingProducerRows) Close() error { return nil }
+
+// wrappingProducerQueryer answers one producerState QueryContext call with
+// either a staged error or staged rows, so each failing branch can assert
+// errors.Is against the staged cause.
+type wrappingProducerQueryer struct {
+	queryErr error
+	rows     db.Rows
+}
+
+func (q *wrappingProducerQueryer) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	if q.queryErr != nil {
+		return nil, q.queryErr
+	}
+	return q.rows, nil
+}
+
+// TestImpactProducerStateWrapsErrorChain pins %w wrapping on every
+// producerState failure: a caller matching on the query, iteration, scan,
+// or tail error with errors.Is must see the driver cause. It kills the four
+// producerState errwrap mutants (:109/:114/:122/:128).
+func TestImpactProducerStateWrapsErrorChain(t *testing.T) {
+	t.Parallel()
+
+	boom := errors.New("producer state boom")
+	t.Run("query", func(t *testing.T) {
+		t.Parallel()
+		_, err := ImpactStore{DB: &wrappingProducerQueryer{queryErr: boom}}.ImpactProducerState(context.Background(), "scope-a", "gen-1")
+		if !errors.Is(err, boom) {
+			t.Fatalf("query error = %v, want it to wrap %v", err, boom)
+		}
+	})
+	t.Run("iteration", func(t *testing.T) {
+		t.Parallel()
+		rows := &wrappingProducerRows{iterErr: boom}
+		_, err := ImpactStore{DB: &wrappingProducerQueryer{rows: rows}}.ImpactProducerState(context.Background(), "scope-a", "gen-1")
+		if !errors.Is(err, boom) {
+			t.Fatalf("iteration error = %v, want it to wrap %v", err, boom)
+		}
+	})
+	t.Run("scan", func(t *testing.T) {
+		t.Parallel()
+		rows := &wrappingProducerRows{rows: [][]any{{0}}, scanErr: boom}
+		_, err := ImpactStore{DB: &wrappingProducerQueryer{rows: rows}}.ImpactProducerState(context.Background(), "scope-a", "gen-1")
+		if !errors.Is(err, boom) {
+			t.Fatalf("scan error = %v, want it to wrap %v", err, boom)
+		}
+	})
+	t.Run("tail", func(t *testing.T) {
+		t.Parallel()
+		rows := &wrappingProducerRows{
+			rows:    [][]any{{1, 2, 0, 1, 2, 1, 7, sql.NullTime{}}},
+			iterErr: boom,
+		}
+		_, err := ImpactStore{DB: &wrappingProducerQueryer{rows: rows}}.ImpactProducerState(context.Background(), "scope-a", "gen-1")
+		if !errors.Is(err, boom) {
+			t.Fatalf("tail error = %v, want it to wrap %v", err, boom)
+		}
+	})
 }

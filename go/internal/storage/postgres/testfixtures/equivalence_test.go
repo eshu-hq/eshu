@@ -71,3 +71,45 @@ func TestExportedValueSurface(t *testing.T) {
 		}
 	}
 }
+
+// TestDSNForDeferredPartitionMemoProofPrefersFirstDSN pins the proof-DSN
+// precedence: the deferred-partition DSN wins when both are set. It kills
+// the dsn.go:18 cond mutant (!= to ==), which would fall through and return
+// the second DSN instead. The probe runs in a subtest whose completion the
+// parent records, so a mutant that diverts to t.Skip fails the parent
+// instead of passing vacuously.
+func TestDSNForDeferredPartitionMemoProofPrefersFirstDSN(t *testing.T) {
+	t.Setenv("ESHU_DEFERRED_PARTITION_PROOF_DSN", "deferred-proof")
+	t.Setenv("ESHU_LATEST_GENERATION_PROOF_DSN", "latest-proof")
+
+	returned := false
+	t.Run("probe", func(t *testing.T) {
+		if got := DSNForDeferredPartitionMemoProof(t); got != "deferred-proof" {
+			t.Fatalf("DSN = %q, want %q (first DSN wins)", got, "deferred-proof")
+		}
+		returned = true
+	})
+	if !returned {
+		t.Fatal("helper skipped instead of returning the first DSN")
+	}
+}
+
+// TestDSNForDeferredPartitionMemoProofFallsBackToSecondDSN pins the
+// fallback: with only the latest-generation DSN set the helper returns it
+// and never skips. It kills the dsn.go:21 cond mutant (!= to ==), which
+// would skip; the parent fails when the probe never returns.
+func TestDSNForDeferredPartitionMemoProofFallsBackToSecondDSN(t *testing.T) {
+	t.Setenv("ESHU_DEFERRED_PARTITION_PROOF_DSN", "")
+	t.Setenv("ESHU_LATEST_GENERATION_PROOF_DSN", "latest-proof")
+
+	returned := false
+	t.Run("probe", func(t *testing.T) {
+		if got := DSNForDeferredPartitionMemoProof(t); got != "latest-proof" {
+			t.Fatalf("DSN = %q, want %q (fallback DSN)", got, "latest-proof")
+		}
+		returned = true
+	})
+	if !returned {
+		t.Fatal("helper skipped instead of returning the fallback DSN")
+	}
+}
