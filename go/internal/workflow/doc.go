@@ -38,5 +38,7 @@
 // boundary so service and integration reads stay bounded. Hosted work items may
 // carry tenant, workspace, subject-class, and policy-revision identity together
 // so storage and collectors can fence claim eligibility and claimed fact
-// commits without changing graph truth per tenant.
+// commits without changing graph truth per tenant. The claim-plane client's
+// CoordinatorStatusSnapshot read (#13558) speaks the workflowv1 SDK types
+// directly so the split-DB status reader consumes the exact contract.
 package workflow

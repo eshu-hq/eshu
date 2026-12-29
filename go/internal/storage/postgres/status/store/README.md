@@ -60,3 +60,16 @@ per labeled read when built with `NewInstrumentedStatusStore` (or with
 `Instruments` set), plus the active-work summary mode span attributes.
 `LiveActivityStore` records its read outcome the same way. Recording
 is nil-safe: an uninstrumented store issues identical statements.
+
+## Split-DB coordinator status
+
+When `ESHU_WORKFLOW_CLAIM_PLANE_URL` is configured (wired automatically by
+`NewInstrumentedStatusStore` / `NewInstrumentedStatusStoreFromEnv` or attached
+via `StatusStore.WithClaimPlaneClient` / `ReadCoordinatorSummaryEntriesWithClient`),
+workflow-owned coordinator sections come from eshu-workflow's
+`CoordinatorStatusSnapshot` and only core-owned rows (generation dead letters,
+terminal-failure acknowledgements, source pacing, registry warning counts) are
+read from Postgres. The stored `coordinator_snapshot` encoding is unchanged so
+`CoordinatorSummarySourceSHA256` does not move; leaving the client nil keeps
+the single-DB core read verbatim.
+

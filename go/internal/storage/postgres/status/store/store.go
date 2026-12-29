@@ -59,6 +59,10 @@ type StatusStore struct {
 	// means the reader is off. startupErr is an invalid reader configuration.
 	summaryReader *StatusSummaryReader
 	startupErr    error
+	// claimPlaneClient, when set via WithClaimPlaneClient or
+	// NewInstrumentedStatusStoreFromEnv, serves the live coordinator fallback
+	// and registry collectors from eshu-workflow (#13558).
+	claimPlaneClient CoordinatorStatusClient
 }
 
 // NewStatusStore constructs a read-only status store with the stored-summary
@@ -90,11 +94,7 @@ func (s StatusStore) StartupError() error {
 // the MCP satellite's newStatusStore. instruments may be nil; recording is a no-op
 // in that case.
 func NewInstrumentedStatusStore(queryer db.Queryer, instruments *telemetry.Instruments) StatusStore {
-	store := NewStatusStore(queryer)
-	store.Instruments = instruments
-	// Hosted runtimes build this store once at startup: once per process.
-	store.summaryReader, store.startupErr = NewStatusSummaryReader(os.Getenv)
-	return store
+	return NewInstrumentedStatusStoreFromEnv(queryer, instruments, os.Getenv)
 }
 
 // readDegradedDrilldown reads the two small degraded-state drilldown
@@ -142,6 +142,9 @@ func (s StatusStore) ReadStatusSnapshotFiltered(
 ) (statuspkg.RawSnapshot, error) {
 	if err := selection.Validate(); err != nil {
 		return statuspkg.RawSnapshot{}, err
+	}
+	if s.startupErr != nil {
+		return statuspkg.RawSnapshot{}, s.startupErr
 	}
 	if s.queryer == nil {
 		return statuspkg.RawSnapshot{}, fmt.Errorf("queryer is required")
@@ -204,14 +207,15 @@ func (s StatusStore) ReadStatusSnapshotFiltered(
 	if err != nil {
 		return statuspkg.RawSnapshot{}, err
 	}
-	coordinatorSnapshot, coordinatorSource, err := s.readCoordinator(ctx, asOf.UTC(), selection)
+	claimPlane := s.claimPlaneSourceForRead()
+	coordinatorSnapshot, coordinatorSource, err := s.readCoordinator(ctx, asOf.UTC(), selection, claimPlane)
 	if err != nil {
 		return statuspkg.RawSnapshot{}, err
 	}
 	var registryCollectors []statuspkg.RegistryCollectorSnapshot
 	if selection.IncludeRegistryCollectors {
 		q, done = s.read(ctx, statusReadRegistryCollectors)
-		registryCollectors, err = ReadRegistryCollectorSnapshots(ctx, q, asOf.UTC())
+		registryCollectors, err = s.registryCollectorsForRead(ctx, q, asOf.UTC(), claimPlane)
 		if err = done(err); err != nil {
 			return statuspkg.RawSnapshot{}, err
 		}

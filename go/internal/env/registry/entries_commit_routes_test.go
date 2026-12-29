@@ -27,3 +27,15 @@ func TestDefaultRegistryIncludesCommitRoutesPath(t *testing.T) {
 		t.Fatalf("ESHU_COMMIT_GRANTS_PATH description %q missing routes-mode exclusion", grants.Description)
 	}
 }
+
+func TestDefaultRegistryWorkflowClaimPlaneStatusWriter(t *testing.T) {
+	t.Parallel()
+
+	plane, ok := Default().Lookup("ESHU_WORKFLOW_CLAIM_PLANE_URL")
+	if !ok {
+		t.Fatal("ESHU_WORKFLOW_CLAIM_PLANE_URL missing from default registry")
+	}
+	if !strings.Contains(plane.Description, "CoordinatorStatusSnapshot") {
+		t.Fatalf("ESHU_WORKFLOW_CLAIM_PLANE_URL description missing CoordinatorStatusSnapshot status-writer wording: %q", plane.Description)
+	}
+}

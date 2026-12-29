@@ -253,7 +253,13 @@ the concrete adapters stay here.
   reducer-owned shared projection work is still becoming graph-visible and does
   not report stalled while a reducer lease is actively moving that domain.
   `status_registry.go` derives OCI and package-registry aggregate counts from
-  workflow tables without reading private registry object names. The same store
+  workflow tables without reading private registry object names. With
+  `StatusStore.WithClaimPlaneClient` (a `CoordinatorStatusClient`) or
+  `NewInstrumentedStatusStore` / `NewInstrumentedStatusStoreFromEnv` when
+  `ESHU_WORKFLOW_CLAIM_PLANE_URL` is set, the live coordinator fallback and
+  these registry counts read one shared claim-plane `CoordinatorStatusSnapshot`
+  per status call instead, and `ReadCoordinatorSummaryEntriesWithClient` is
+  the summary writer's form of that read; a nil client keeps the core statements. The same store
   also runs the bounded Terraform-state admin queries via
   `statestore.ReadTerraformStateAdminEvidence`
   (`terraform/state/status.go`) so the admin status response carries one row

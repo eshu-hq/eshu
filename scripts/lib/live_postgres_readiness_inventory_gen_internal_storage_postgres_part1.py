@@ -186,6 +186,9 @@ TABLE = {
         "go/internal/storage/postgres/content_store_policy_upgrade_live_test.go": (
             "TestContentStorePolicyHealsStoredRowsOnTheNextGeneration",
         ),
+        "go/internal/storage/postgres/coordinator_claim_plane_live_test.go": (
+            "TestCoordinatorSnapshotFromClaimPlaneLive",
+        ),
         "go/internal/storage/postgres/corpus_fence_observer_live_test.go": (
             "TestQueueObserverStoreCorpusFenceCountsRunOnPostgres",
         ),

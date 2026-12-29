@@ -38,6 +38,7 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/eshu-hq/eshu-sdk/otel v0.1.0 // indirect
 	github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0 // indirect
+	github.com/eshu-hq/eshu-sdk/workflowv1 v0.1.1-0.20261229201836-585b0f8bd148 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect

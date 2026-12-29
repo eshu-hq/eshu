@@ -16,6 +16,10 @@ Postgres/graph adapter wiring for the `eshu-reducer` runtime.
   status-summary adapters.
 - Pins restricted-fence store compile-time assertions
   (`restricted_fence_store_assertions.go`).
+- Selects the coordinator snapshot source for the status-summary writer:
+  `ESHU_WORKFLOW_CLAIM_PLANE_URL` set reads it from eshu-workflow under the
+  collector claim store's strict URL rule (startup fails naming the
+  variable on an invalid URL); unset keeps the core Postgres read.
 
 ## Dependencies
 

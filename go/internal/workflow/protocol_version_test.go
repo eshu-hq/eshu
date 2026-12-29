@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 )
 
 // claimPlaneVersionedMethods names every exported ClaimPlaneClient method.
@@ -29,6 +31,7 @@ var claimPlaneVersionedMethods = []string{
 	"ClaimNextEligible",
 	"CommitClaimFacts",
 	"CompleteClaim",
+	"CoordinatorStatusSnapshot",
 	"CreateRun",
 	"EnqueueWorkItems",
 	"EnqueueWorkItemsAdmission",
@@ -169,6 +172,9 @@ func newVersionRecordingPlane(t testing.TB) *versionRecordingPlane {
 	mux.HandleFunc("/workflow.v1/ReportRunProgress", record(func(writer http.ResponseWriter, _ *http.Request) {
 		write(writer, ok)
 	}))
+	mux.HandleFunc("/workflow.v1/CoordinatorStatusSnapshot", record(func(writer http.ResponseWriter, _ *http.Request) {
+		write(writer, map[string]any{"as_of": now})
+	}))
 	p.handler = mux
 	return p
 }
@@ -249,6 +255,9 @@ func TestClaimPlaneClientPinsProtocolMajorOne(t *testing.T) {
 	}
 	if err := client.ReportRunProgress(ctx, "run-1", now, []CollectorRunProgress{{}}); err != nil {
 		t.Fatalf("report run progress: %v", err)
+	}
+	if _, err := client.CoordinatorStatusSnapshot(ctx, workflowv1.CoordinatorStatusSnapshotRequest{}); err != nil {
+		t.Fatalf("coordinator status snapshot: %v", err)
 	}
 
 	// Pin the client surface: any exported method added to *ClaimPlaneClient

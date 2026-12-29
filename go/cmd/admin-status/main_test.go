@@ -15,6 +15,7 @@ import (
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/status/generation"
 	"github.com/eshu-hq/eshu/go/internal/status/shared"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 func TestPrintAdminStatusVersionFlagReturnsBeforePostgresOpen(t *testing.T) {
@@ -204,6 +205,31 @@ func TestRunReturnsPostgresConfigErrorWhenDSNMissing(t *testing.T) {
 	)
 	if err == nil {
 		t.Fatal("run() error = nil, want non-nil")
+	}
+}
+
+func TestNewAdminStatusStoreValidatesClaimPlaneEnv(t *testing.T) {
+	t.Parallel()
+
+	if st := newAdminStatusStore(postgres.SQLQueryer{}, func(string) string { return "" }); st.StartupError() != nil {
+		t.Fatalf("unset StartupError = %v, want nil", st.StartupError())
+	}
+	if st := newAdminStatusStore(postgres.SQLQueryer{}, func(key string) string {
+		if key == "ESHU_WORKFLOW_CLAIM_PLANE_URL" {
+			return "http://claim-plane.internal:8080"
+		}
+		return ""
+	}); st.StartupError() != nil {
+		t.Fatalf("valid url StartupError = %v, want nil", st.StartupError())
+	}
+	bad := newAdminStatusStore(postgres.SQLQueryer{}, func(key string) string {
+		if key == "ESHU_WORKFLOW_CLAIM_PLANE_URL" {
+			return "ftp://claim-plane.internal"
+		}
+		return ""
+	})
+	if err := bad.StartupError(); err == nil || !strings.Contains(err.Error(), "ESHU_WORKFLOW_CLAIM_PLANE_URL") {
+		t.Fatalf("invalid url StartupError = %v, want error naming ESHU_WORKFLOW_CLAIM_PLANE_URL", err)
 	}
 }
 

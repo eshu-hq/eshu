@@ -394,7 +394,7 @@ func (s StatusStore) readTerraformState(ctx context.Context, asOf time.Time) (st
 // Durations in a stored row are advanced from its as_of to the read; counts
 // stay true at as_of, and the source marker's Age is the freshness bound of
 // the whole section.
-func (s StatusStore) readCoordinator(ctx context.Context, asOf time.Time, selection statuspkg.SnapshotSelection) (*statuspkg.CoordinatorSnapshot, statuspkg.ActiveWorkSource, error) {
+func (s StatusStore) readCoordinator(ctx context.Context, asOf time.Time, selection statuspkg.SnapshotSelection, claimPlane *claimPlaneSnapshotSource) (*statuspkg.CoordinatorSnapshot, statuspkg.ActiveWorkSource, error) {
 	if s.startupErr != nil {
 		return nil, statuspkg.ActiveWorkSource{}, s.startupErr
 	}
@@ -426,7 +426,7 @@ func (s StatusStore) readCoordinator(ctx context.Context, asOf time.Time, select
 		Decode: coordinatorsnapshot.Decode,
 		Live: func(ctx context.Context) (*statuspkg.CoordinatorSnapshot, error) {
 			q, done := s.read(ctx, statusReadCoordinator)
-			live, err := ReadCoordinatorSnapshot(ctx, q, asOf, s.summaryReader.backpressureConfig())
+			live, err := s.liveCoordinatorSnapshot(ctx, q, asOf, claimPlane)
 			return live, done(err)
 		},
 		Clone: coordinatorsnapshot.Clone,
