@@ -27,7 +27,18 @@ class ScheduledProofTest(unittest.TestCase):
     """Enrollment must fail closed when a live proof is removed."""
 
     def test_real_runner_contract(self) -> None:
-        MODULE.verify_inventory(ROOT, MODULE.load_inventory())
+        inventory = MODULE.load_inventory()
+        MODULE.verify_inventory(ROOT, inventory)
+        reducer_path = "go/internal/app/reducer/ifa/group_retry_live_test.go"
+        self.assertIn(reducer_path, MODULE.SOURCE_PATHS)
+        self.assertIn(reducer_path, inventory)
+        self.assertNotIn("go/cmd/reducer/ifa_group_retry_live_test.go", inventory)
+        self.assertEqual(
+            inventory[reducer_path]["package"],
+            "github.com/eshu-hq/eshu/go/internal/app/reducer/ifa",
+        )
+        self.assertEqual(inventory[reducer_path]["tag"], "ifafaultinjection")
+        self.assertTrue((ROOT / reducer_path).is_file())
 
     def test_missing_second_endpoint_and_verifier_fail(self) -> None:
         inventory = MODULE.load_inventory()

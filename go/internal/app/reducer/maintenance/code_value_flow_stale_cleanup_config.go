@@ -28,11 +28,15 @@ const (
 	defaultCodeValueFlowStaleCleanupLeaseTTL = 10 * time.Minute
 )
 
+// CodeValueFlowStaleCleanupConfig configures the periodic code value-flow stale
+// cleanup runner.
 type CodeValueFlowStaleCleanupConfig struct {
 	Enabled bool
 	Runner  cleanup.RunnerConfig
 }
 
+// LoadCodeValueFlowStaleCleanupConfig parses code value-flow stale cleanup
+// settings from getenv with production defaults.
 func LoadCodeValueFlowStaleCleanupConfig(getenv func(string) string) CodeValueFlowStaleCleanupConfig {
 	if getenv == nil {
 		getenv = func(string) string { return "" }

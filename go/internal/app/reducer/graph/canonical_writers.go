@@ -150,7 +150,7 @@ type CanonicalWriters struct {
 	CloudResourceOwnership *cloudownershipcypher.EdgeWriter
 }
 
-// newGraphOwnerGates builds the two Postgres-backed gates the canonical node
+// NewOwnerGates builds the two Postgres-backed gates the canonical node
 // writers share. ownerGate resolves cross-scope same-uid nodes to the
 // max-(observed_at, source_fact_id) contributor through the owner ledger
 // (#5007); a database without a transaction beginner yields a pass-through
@@ -167,7 +167,7 @@ func NewOwnerGates(database db.ExecQueryer, instruments *telemetry.Instruments) 
 	return ownerGate, lockGate
 }
 
-// newCanonicalGraphWriters wires the canonical graph writers. reader backs
+// NewCanonicalWritersWithGates wires the canonical graph writers. reader backs
 // the four posture node writers' pre-write CloudResource-existence check
 // (issue #5652: a bare-MATCH-anchored UNWIND SET silently drops its write on
 // the pinned production NornicDB image, so those writers now confirm a uid
@@ -321,6 +321,8 @@ func newSearchKeyedCloudNodeWriters(
 		ec2.NewEC2InstanceNodeWriterWithDialect(exec, batchSize, searchKey)
 }
 
+// SecurityFindingResourceLookup adapts graphReader to the cloud security finding
+// resource lookup port, returning nil when no graph reader is wired.
 func SecurityFindingResourceLookup(graphReader readport.GraphQuery) cloudsecurityfinding.ResourceLookup {
 	if graphReader == nil {
 		return nil

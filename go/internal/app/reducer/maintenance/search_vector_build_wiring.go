@@ -17,6 +17,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
+// SearchVectorBuildRunnerFor constructs the search vector build runner from
+// environment embedding settings, returning nil when embeddings are disabled.
 func SearchVectorBuildRunnerFor(
 	database db.ExecQueryer,
 	getenv func(string) string,

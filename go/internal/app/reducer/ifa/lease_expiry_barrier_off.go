@@ -17,10 +17,12 @@ func newIfaLeaseExpiryBarrier(_ func(string) string) (*LeaseExpiryBarrier, error
 	return nil, nil
 }
 
+// WrapGraph returns inner unchanged when fault-injection builds are disabled.
 func (*LeaseExpiryBarrier) WrapGraph(inner sourcecypher.Executor) sourcecypher.Executor {
 	return inner
 }
 
+// WrapReducer returns inner unchanged when fault-injection builds are disabled.
 func (*LeaseExpiryBarrier) WrapReducer(inner reducer.Executor) reducer.Executor {
 	return inner
 }

@@ -148,6 +148,8 @@ func loadSupplyChainImpactStage2BConfig(getenv func(string) string) supplyChainI
 	return cfg
 }
 
+// WithSupplyChainImpactStage2BFlags applies stage 2B asset-index and
+// vulnerability-intelligence cutover flags from getenv onto handlers.
 func WithSupplyChainImpactStage2BFlags(handlers reducer.SupplyChainSecurityHandlers, getenv func(string) string) reducer.SupplyChainSecurityHandlers {
 	cfg := loadSupplyChainImpactStage2BConfig(getenv)
 	handlers.SupplyChainImpactAssetIndexBackfillEnabled = cfg.AssetIndexBackfillEnabled

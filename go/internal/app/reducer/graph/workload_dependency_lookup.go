@@ -10,10 +10,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
 
+// Neo4jWorkloadDependencyLookup queries Neo4j for repository dependency edges
+// and workloads defined by repositories.
 type Neo4jWorkloadDependencyLookup struct {
 	Reader readport.GraphQuery
 }
 
+// ListRepoDependencyEdges returns incoming and outgoing repository DEPENDS_ON
+// edges anchored on repoIDs.
 func (l Neo4jWorkloadDependencyLookup) ListRepoDependencyEdges(
 	ctx context.Context,
 	repoIDs []string,
@@ -56,6 +60,8 @@ func (l Neo4jWorkloadDependencyLookup) ListRepoDependencyEdges(
 	return edges, nil
 }
 
+// ListRepoWorkloads returns distinct repository-to-workload DEFINES pairs for
+// repoIDs.
 func (l Neo4jWorkloadDependencyLookup) ListRepoWorkloads(
 	ctx context.Context,
 	repoIDs []string,

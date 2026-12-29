@@ -52,7 +52,7 @@ func strictPositiveDuration(raw string) time.Duration {
 	return value
 }
 
-// ssmHostGraphWriterAdapter adapts the cypher SSM host writer onto the
+// SSMHostGraphWriterAdapter adapts the cypher SSM host writer onto the
 // reducer's HostGraphWriter interface, translating host tuples and committed
 // captures between the storage and reducer shapes. The cmd layer owns this
 // translation so the cypher leaf never imports the reducer.
@@ -60,6 +60,8 @@ type SSMHostGraphWriterAdapter struct {
 	Writer *ssmwriter.HostNodeWriter
 }
 
+// ReadCommittedHosts reads committed SSM host application captures for the
+// requested hosts in scopeID.
 func (a SSMHostGraphWriterAdapter) ReadCommittedHosts(
 	ctx context.Context,
 	scopeID string,
@@ -97,6 +99,8 @@ func (a SSMHostGraphWriterAdapter) ReadCommittedHosts(
 	return out, nil
 }
 
+// WriteHostNodes persists SSM host applications, platforms, and edges for one
+// observation batch.
 func (a SSMHostGraphWriterAdapter) WriteHostNodes(ctx context.Context, write ssmhost.HostGraphWrite) error {
 	return a.Writer.WriteHostObservationBatch(
 		ctx,
@@ -109,6 +113,8 @@ func (a SSMHostGraphWriterAdapter) WriteHostNodes(ctx context.Context, write ssm
 	)
 }
 
+// RetractStaleHostNodes retracts stale application and platform nodes for one
+// host scope.
 func (a SSMHostGraphWriterAdapter) RetractStaleHostNodes(ctx context.Context, retract ssmhost.HostGraphRetract) (int, error) {
 	total := 0
 	if retract.HasAppCapture {

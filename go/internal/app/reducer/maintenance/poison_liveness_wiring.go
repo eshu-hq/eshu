@@ -65,6 +65,8 @@ type poisonLivenessObserver struct {
 	store pgpoison.Store
 }
 
+// PoisonLivenessObserverFor builds the Postgres-backed observer that reports
+// poison dead-letter counts and oldest age.
 func PoisonLivenessObserverFor(database db.ExecQueryer) poisonLivenessObserver {
 	return poisonLivenessObserver{store: pgpoison.NewStore(database)}
 }

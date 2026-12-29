@@ -60,6 +60,8 @@ func runPackageManifestConsumptionKeyBackfill(ctx context.Context, database *sql
 	return RunPackageManifestConsumptionKeyBackfillWithGate(ctx, database, instruments, logger, nil)
 }
 
+// RunPackageManifestConsumptionKeyBackfillWithGate runs the leader-elected
+// package manifest consumption-key backfill loop under gate.
 func RunPackageManifestConsumptionKeyBackfillWithGate(ctx context.Context, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger, gate *maintgate.Gate) error {
 	for {
 		release, paused, gateErr := acquireMaintenanceGate(

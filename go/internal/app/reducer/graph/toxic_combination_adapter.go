@@ -16,6 +16,8 @@ type ToxicCombinationReducerAdapter struct {
 	Writer *awstoxic.ToxicCombinationWriter
 }
 
+// ReadHostRiskSignals loads graph host risk signals for hostUIDs and converts
+// them into reducer host risk inputs.
 func (a ToxicCombinationReducerAdapter) ReadHostRiskSignals(ctx context.Context, hostUIDs []string) ([]toxiccombo.HostRiskInput, error) {
 	signals, err := a.Writer.ReadHostRiskSignals(ctx, hostUIDs)
 	if err != nil {
@@ -28,18 +30,24 @@ func (a ToxicCombinationReducerAdapter) ReadHostRiskSignals(ctx context.Context,
 	return out, nil
 }
 
+// WriteToxicCombinationFindings persists toxic combination findings for the
+// given scope generation and evidence source.
 func (a ToxicCombinationReducerAdapter) WriteToxicCombinationFindings(
 	ctx context.Context, rows []map[string]any, scopeID, generationID, evidenceSource string,
 ) error {
 	return a.Writer.WriteToxicCombinationFindings(ctx, rows, scopeID, generationID, evidenceSource)
 }
 
+// RetractToxicCombinationFindings retracts toxic combination findings for the
+// given scopes, generation, and evidence source.
 func (a ToxicCombinationReducerAdapter) RetractToxicCombinationFindings(
 	ctx context.Context, scopeIDs []string, generationID, evidenceSource string,
 ) error {
 	return a.Writer.RetractToxicCombinationFindings(ctx, scopeIDs, generationID, evidenceSource)
 }
 
+// RetractScopeToxicCombinationFindings retracts all toxic combination findings
+// for the given scopes and evidence source.
 func (a ToxicCombinationReducerAdapter) RetractScopeToxicCombinationFindings(
 	ctx context.Context, scopeIDs []string, evidenceSource string,
 ) error {

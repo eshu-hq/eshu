@@ -12,7 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
 
-// neo4jECSBindingInstanceLookup lists materialized WorkloadInstance
+// Neo4jECSBindingInstanceLookup lists materialized WorkloadInstance
 // environments by workload name so the workload↔ECS-service binder can
 // take its single-instance environment leg without inventing cross-env
 // truth. One index-anchored read per intent, keyed by workload name
@@ -21,6 +21,8 @@ type Neo4jECSBindingInstanceLookup struct {
 	Reader readport.GraphQuery
 }
 
+// ListECSBindingInstanceEnvironments returns sorted distinct WorkloadInstance
+// environments keyed by workload name.
 func (l Neo4jECSBindingInstanceLookup) ListECSBindingInstanceEnvironments(
 	ctx context.Context,
 	workloadNames []string,

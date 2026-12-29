@@ -291,6 +291,8 @@ func loadAdvisoryCatalogRollupMaintainerEnabled(getenv func(string) string) bool
 		LoadBoolOrDefault(getenv, advisoryCatalogRollupMaintainerEnabledEnv, true)
 }
 
+// SupplyChainImpactWinnersMaintainerFor constructs the sharded supply-chain
+// impact winners maintainer when enabled, or returns nil when disabled.
 func SupplyChainImpactWinnersMaintainerFor(
 	database db.ExecQueryer,
 	leaseManager *postgres.SharedIntentStore,
@@ -328,6 +330,8 @@ func SupplyChainImpactWinnersMaintainerFor(
 	}, nil
 }
 
+// AdvisoryCatalogRollupMaintainerFor constructs the advisory catalog rollup
+// maintainer when enabled, or returns nil when disabled.
 func AdvisoryCatalogRollupMaintainerFor(
 	database db.ExecQueryer,
 	leaseManager *postgres.SharedIntentStore,

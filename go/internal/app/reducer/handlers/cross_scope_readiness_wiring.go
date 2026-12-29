@@ -67,12 +67,14 @@ func iamCanPerformCrossScopeTargetsFor(database db.Queryer) iamcan.CrossScopeTar
 	return iamcantargets.Store{DB: database}
 }
 
-// workloadInstanceExistenceFor wires the #6785 USES readiness gate's
+// WorkloadInstanceExistenceFor wires the #6785 USES readiness gate's
 // graph-backed WorkloadInstance existence lookup.
 func WorkloadInstanceExistenceFor(graphReader readport.GraphQuery) workloadinstance.ExistenceLookup {
 	return workloadinstance.GraphExistenceLookup{Graph: graphReader}
 }
 
+// ProvenanceWorkloadsFor wires the graph-backed provenance workload lookup,
+// returning nil when graphReader is nil.
 func ProvenanceWorkloadsFor(graphReader readport.GraphQuery) workloadinstance.ProvenanceWorkloadLookup {
 	if graphReader == nil {
 		return nil
@@ -80,6 +82,8 @@ func ProvenanceWorkloadsFor(graphReader readport.GraphQuery) workloadinstance.Pr
 	return workloadinstance.GraphProvenanceWorkloadLookup{Graph: graphReader}
 }
 
+// ProvenanceInstanceWriterFor wires the Cypher-backed provenance instance
+// writer, returning nil when cypherExec is nil.
 func ProvenanceInstanceWriterFor(
 	cypherExec workloadinstance.CypherExecutor,
 	graphReader readport.GraphQuery,

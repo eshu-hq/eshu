@@ -10,7 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
 
-// neo4jWorkloadSiblingLookup reads every Workload node sharing one of the
+// Neo4jWorkloadSiblingLookup reads every Workload node sharing one of the
 // given bare names so the workload materializer can pair cross-repository
 // SAME_NAME edges in Go (#5385 section 1.3). The read anchors on the
 // workload_name index (probe P2: NodeIndexSeek on pinned Neo4j).
@@ -18,6 +18,8 @@ type Neo4jWorkloadSiblingLookup struct {
 	Reader readport.GraphQuery
 }
 
+// ListWorkloadSiblings returns every materialized Workload node whose bare name
+// appears in names.
 func (l Neo4jWorkloadSiblingLookup) ListWorkloadSiblings(
 	ctx context.Context,
 	names []string,

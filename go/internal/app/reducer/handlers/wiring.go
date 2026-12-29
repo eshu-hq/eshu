@@ -233,7 +233,7 @@ func BuildSearchDocumentHandlers(
 	}
 }
 
-// buildReducerCloudInventoryHandlers assembles the cloud-inventory admission
+// BuildCloudInventoryHandlers assembles the cloud-inventory admission
 // adapters. The admission wiring is constructed here because its six loaders
 // feed only this group.
 func BuildCloudInventoryHandlers(
@@ -252,26 +252,7 @@ func BuildCloudInventoryHandlers(
 	}, evidenceLoader
 }
 
-func TerraformStateCrossStackLookupFor(
-	database db.ExecQueryer,
-	instruments *telemetry.Instruments,
-	logger *slog.Logger,
-) tfstatecloud.CrossStackLookup {
-	store := pgtfstate.NewCrossStackStore(database)
-	driftOverlay := postgres.TerraformDriftOverlay{
-		Store:  postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
-		Caller: pgtfstate.TerraformBackendCallerReducer,
-	}
-	store.BackendResolver = tfstatebackend.NewResolver(driftOverlay)
-	store.DriftLoader.OverlaidConfig = driftOverlay.LoadDriftConfig
-	store.DriftLoader.Instruments = instruments
-	store.DriftLoader.Logger = logger
-	store.Instruments = instruments
-	store.Logger = logger
-	return store
-}
-
-// buildReducerKubernetesHandlers assembles the kubernetes correlation writer,
+// BuildKubernetesHandlers assembles the kubernetes correlation writer,
 // the canonical workload/correlation/topology graph writers, the
 // kubernetes_live_objects_current projector (#12230), and the topology
 // bridge dependencies (#12231). A nil graphReader leaves the bridges off.

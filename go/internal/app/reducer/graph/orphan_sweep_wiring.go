@@ -52,6 +52,8 @@ type graphOrphanSweeper struct {
 	fingerprints deployableUnitGapPostgres
 }
 
+// OrphanSweepRunnerFor constructs the graph orphan-node sweep runner when
+// enabled by cfg, or returns nil when disabled.
 func OrphanSweepRunnerFor(
 	executor sourcecypher.Executor,
 	reader readport.GraphQuery,
@@ -197,6 +199,9 @@ func (a pgScopeRetireStoreAdapter) ScheduleRetry(
 	return a.store.ScheduleRetry(ctx, retirementID, leaseOwner, errorClass, backoff)
 }
 
+// ScopeRetirementRunnerFor constructs the standalone scope retirement runner
+// when database supports transactions and graphWriteCandidate implements
+// write-row Cypher execution.
 func ScopeRetirementRunnerFor(
 	database db.ExecQueryer,
 	graphWriteCandidate any,

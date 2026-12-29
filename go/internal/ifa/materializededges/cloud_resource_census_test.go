@@ -144,19 +144,19 @@ func TestCloudResourcePredicateSoleCreatorCensus(t *testing.T) {
 	accessorCallers := map[string]map[string]struct{}{
 		"AWSRelationshipEvidenceSource": {
 			"go/internal/reducer/aws_relationship_materialization.go":            {},
-			"go/internal/app/reducer/graph/canonical_writers.go":                          {},
+			"go/internal/app/reducer/graph/canonical_writers.go":                 {},
 			"go/internal/storage/cypher/edge/materialized/predicate_families.go": {},
 			"go/internal/ifa/materializededges/cloud_resource.go":                {},
 		},
 		"GCPRelationshipEvidenceSource": {
 			"go/internal/reducer/gcp_relationship_materialization.go":            {},
-			"go/internal/app/reducer/graph/canonical_writers.go":                          {},
+			"go/internal/app/reducer/graph/canonical_writers.go":                 {},
 			"go/internal/storage/cypher/edge/materialized/predicate_families.go": {},
 			"go/internal/ifa/materializededges/cloud_resource.go":                {},
 		},
 		"AzureRelationshipEvidenceSource": {
 			"go/internal/reducer/azure_relationship_materialization.go":          {},
-			"go/internal/app/reducer/graph/canonical_writers.go":                          {},
+			"go/internal/app/reducer/graph/canonical_writers.go":                 {},
 			"go/internal/storage/cypher/edge/materialized/predicate_families.go": {},
 			"go/internal/ifa/materializededges/cloud_resource.go":                {},
 		},

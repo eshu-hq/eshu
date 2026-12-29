@@ -28,10 +28,12 @@ import (
 
 const (
 	reducerNeo4jCloseTimeout = 10 * time.Second
+	// CanonicalWriteTimeoutEnv names the environment variable overriding the
+	// Neo4j canonical write transaction timeout.
 	CanonicalWriteTimeoutEnv = "ESHU_CANONICAL_WRITE_TIMEOUT"
 )
 
-// neo4jSessionRunner wraps a Neo4j driver into the cypherRunner interface,
+// Neo4jSessionRunner wraps a Neo4j driver into the cypherRunner interface,
 // opening a write session per call.
 type Neo4jSessionRunner struct {
 	Driver       neo4jdriver.DriverWithContext
@@ -39,6 +41,8 @@ type Neo4jSessionRunner struct {
 	TxTimeout    time.Duration
 }
 
+// RunCypher executes a single write Cypher statement in a Neo4j write session
+// and reports Bolt summary write counters.
 func (r Neo4jSessionRunner) RunCypher(ctx context.Context, cypher string, params map[string]any) error {
 	if r.Driver == nil {
 		return fmt.Errorf("neo4j driver is required")
@@ -236,7 +240,7 @@ func (c reducerNeo4jDriverCloser) Close() error {
 	return c.Driver.Close(closeCtx)
 }
 
-// openReducerNeo4jAdapters opens a Neo4j driver and returns the executor
+// OpenNeo4jAdapters opens a Neo4j driver and returns the executor
 // adapters needed by the reducer: one for EdgeWriter (sourcecypher.Executor),
 // one for WorkloadMaterializer (contractwrite.Executor), and one for
 // pre-flight canonical node checks (node.CypherReader). Both
@@ -308,6 +312,8 @@ func SemanticEntityWriterForBackend(
 	return entity.NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor, batchSize).WithGenerationCheck(check), nil
 }
 
+// Neo4jBatchSize parses ESHU_NEO4J_BATCH_SIZE from getenv, returning 0 when
+// unset or non-positive.
 func Neo4jBatchSize(getenv func(string) string) int {
 	raw := strings.TrimSpace(getenv("ESHU_NEO4J_BATCH_SIZE"))
 	if raw == "" {

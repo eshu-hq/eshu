@@ -40,7 +40,9 @@ const (
 	gaugeWorkflowFamilyQueueSize = "reducer_workflow_family_queue_depth"
 	gaugeActiveGenerations       = "reducer_active_generations"
 	gaugePoisonLiveness          = "reducer_poison_liveness"
-	GaugeBatchClaimFunnel        = "reducer_batch_claim_funnel"
+	// GaugeBatchClaimFunnel is the gauge label for the reducer batch-claim
+	// funnel background snapshot.
+	GaugeBatchClaimFunnel = "reducer_batch_claim_funnel"
 )
 
 // snapshotKeySep joins nested observation dimensions into one snapshot key.

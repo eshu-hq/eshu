@@ -9,6 +9,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -16,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// cloudInventoryAdmissionWiring builds the production adapters for the shared
+// CloudInventoryAdmissionWiring builds the production adapters for the shared
 // multi-cloud inventory admission domain (issues #1997, #1998, #12219).
 //
 // The evidence loader reads the three provider inventory source fact kinds
@@ -80,4 +81,25 @@ func CloudInventoryAdmissionWiring(
 		Logger: logger,
 	}
 	return loader, writer, generationCheck, tagEvidenceLoader, identityPolicyEvidenceLoader, resourceChangeEvidenceLoader
+}
+
+// TerraformStateCrossStackLookupFor builds the Postgres cross-stack Terraform
+// state lookup wired with backend resolution and drift overlay.
+func TerraformStateCrossStackLookupFor(
+	database db.ExecQueryer,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) tfstatecloud.CrossStackLookup {
+	store := pgtfstate.NewCrossStackStore(database)
+	driftOverlay := postgres.TerraformDriftOverlay{
+		Store:  postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+		Caller: pgtfstate.TerraformBackendCallerReducer,
+	}
+	store.BackendResolver = tfstatebackend.NewResolver(driftOverlay)
+	store.DriftLoader.OverlaidConfig = driftOverlay.LoadDriftConfig
+	store.DriftLoader.Instruments = instruments
+	store.DriftLoader.Logger = logger
+	store.Instruments = instruments
+	store.Logger = logger
+	return store
 }

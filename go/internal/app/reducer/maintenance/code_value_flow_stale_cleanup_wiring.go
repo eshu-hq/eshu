@@ -12,6 +12,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
+// CodeValueFlowStaleCleanupRunnerFor constructs the code value-flow stale
+// cleanup runner when enabled by cfg, or returns nil when disabled.
 func CodeValueFlowStaleCleanupRunnerFor(
 	database db.ExecQueryer,
 	taintEvidence cleanup.TaintStaleEvidenceRetractor,

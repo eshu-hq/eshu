@@ -72,6 +72,8 @@ type postgresGenerationLivenessRecoverer struct {
 	store postgres.GenerationLivenessStore
 }
 
+// GenerationLivenessRunnerFor constructs the generation liveness recovery
+// runner when enabled by cfg, or returns nil when disabled.
 func GenerationLivenessRunnerFor(
 	database db.ExecQueryer,
 	cfg GenerationLivenessConfig,
@@ -123,6 +125,8 @@ type activeGenerationAgeObserver struct {
 	policy postgres.GenerationLivenessPolicy
 }
 
+// ActiveGenerationAgeObserverFor builds the Postgres-backed observer that
+// reports active generation counts by age bucket.
 func ActiveGenerationAgeObserverFor(
 	database db.ExecQueryer,
 	cfg GenerationLivenessConfig,

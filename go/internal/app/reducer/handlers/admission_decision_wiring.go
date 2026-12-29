@@ -17,6 +17,8 @@ type postgresAdmissionDecisionWriter struct {
 	store *admissionstore.AdmissionDecisionStore
 }
 
+// NewAdmissionDecisionWriter builds the Postgres-backed admission decision
+// writer over database.
 func NewAdmissionDecisionWriter(database db.ExecQueryer) postgresAdmissionDecisionWriter {
 	return postgresAdmissionDecisionWriter{
 		store: admissionstore.NewAdmissionDecisionStore(database),

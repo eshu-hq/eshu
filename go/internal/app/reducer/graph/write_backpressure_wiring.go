@@ -93,15 +93,16 @@ func NewWriteGate(getenv func(string) string, instruments *telemetry.Instruments
 	}
 }
 
-// boundExecutor wraps an Executor so it draws an aggregate permit (legacy-only
-// mode; passthrough once per-class sizing is configured) and then a canonical
-// permit. Permits are acquired outermost-first, so apply this AFTER any
-// timeout/retry adapter that must run inside the permit hold. A disabled gate
-// at either layer is a passthrough for that layer.
+// CanonicalGate returns the underlying canonical-class backpressure gate.
 func (g WriteGate) CanonicalGate() *sourcecypher.BackpressureGate {
 	return g.canonicalGate
 }
 
+// BoundExecutor wraps an Executor so it draws an aggregate permit (legacy-only
+// mode; passthrough once per-class sizing is configured) and then a canonical
+// permit. Permits are acquired outermost-first, so apply this AFTER any
+// timeout/retry adapter that must run inside the permit hold. A disabled gate
+// at either layer is a passthrough for that layer.
 func (g WriteGate) BoundExecutor(inner sourcecypher.Executor) sourcecypher.Executor {
 	aggregateBound := graphbackpressure.WrapExecutorWithGate(inner, g.aggregateGate)
 	return graphbackpressure.WrapExecutorWithGate(aggregateBound, g.canonicalGate)

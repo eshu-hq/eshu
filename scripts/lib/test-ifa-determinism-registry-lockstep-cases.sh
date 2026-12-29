@@ -227,4 +227,33 @@ for negative_gate_seam in "${ifa_live_gate_negative_gate_seams[@]}"; do
 		fail "${negative_path} must not arm ${forbidden_gate}: that gate cannot observe the file"
 	fi
 done
+
+# Verify moved go/internal/app/reducer/{ifa,graph} paths exist, select
+# ifa-fault-injection through the real registry matcher, and match the
+# fault-injection cell comments.
+for moved_path in \
+	"go/internal/app/reducer/ifa/fault_wiring.go" \
+	"go/internal/app/reducer/ifa/fault_wiring_off.go" \
+	"go/internal/app/reducer/graph/canonical_writers.go" \
+	"go/internal/app/reducer/graph/executor_adapters.go"; do
+	[[ -f "${repo_root}/${moved_path}" ]] \
+		|| fail "moved reducer path missing: ${moved_path}"
+	selection="$(printf '%s\n' "${moved_path}" | (
+		cd "${repo_root}/go" || exit
+		go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
+	))"
+	_ifa_det_text_matches "${selection}" --quiet '^SELECTED[[:space:]]+ifa-fault-injection[[:space:]]' \
+		|| fail "${moved_path} does not select ifa-fault-injection through the real registry matcher"
+done
+for cell_file in \
+	"scripts/lib/ifa_fault_injection_assumes_iam_role_cells.sh" \
+	"scripts/lib/ifa_fault_injection_grants_secret_read_cells.sh" \
+	"scripts/lib/ifa_fault_injection_uses_service_account_cells.sh" \
+	"scripts/lib/ifa_fault_injection_uses_vault_policy_cells.sh"; do
+	rg --quiet --fixed-strings 'go/internal/app/reducer/graph/executor_adapters.go' "${repo_root}/${cell_file}" \
+		|| fail "${cell_file} does not reference go/internal/app/reducer/graph/executor_adapters.go"
+	if rg --quiet --fixed-strings 'go/cmd/reducer/executor_adapters.go' "${repo_root}/${cell_file}"; then
+		fail "${cell_file} still references retired go/cmd/reducer/executor_adapters.go"
+	fi
+done
 }

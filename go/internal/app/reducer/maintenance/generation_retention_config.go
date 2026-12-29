@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
+	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 )
 
@@ -114,6 +115,52 @@ func validateSearchIndexReindexConfig(getenv func(string) string, policy retenti
 			generationRetentionSearchIndexReindexMinIndexBytesEnv, minIndexBytes)
 	}
 	return nil
+}
+
+// ValidateGenerationRetentionConfig checks generation retention environment
+// overrides and policy bounds, failing closed when retention is disabled
+// outside an explicit local query profile.
+func ValidateGenerationRetentionConfig(
+	getenv func(string) string,
+	cfg GenerationRetentionConfig,
+) error {
+	if getenv == nil {
+		getenv = func(string) string { return "" }
+	}
+	if raw := strings.TrimSpace(getenv(generationRetentionBatchCooldownEnv)); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < 0 {
+			return fmt.Errorf("%s=%q: want a non-negative Go duration (e.g. 5s or 0s)", generationRetentionBatchCooldownEnv, raw)
+		}
+	}
+	if cfg.Runner.BatchCooldown < 0 {
+		return fmt.Errorf("%s (%v) must not be negative", generationRetentionBatchCooldownEnv, cfg.Runner.BatchCooldown)
+	}
+	if err := validateSearchIndexReindexConfig(getenv, cfg.Runner.Policy); err != nil {
+		return err
+	}
+	// The hard history ceiling (#7585) caps the soft keep window: a hard
+	// ceiling below the soft age promises retention the ceiling denies, so
+	// that combination fails closed instead of silently deleting what the
+	// soft window says to keep.
+	if cfg.Runner.Policy.HardMaxSupersededAge < cfg.Runner.Policy.MaxSupersededAge {
+		return fmt.Errorf("%s (%v) must not be below %s (%v): the hard history ceiling caps the soft keep window",
+			generationRetentionHardMaxSupersededAgeEnv, cfg.Runner.Policy.HardMaxSupersededAge,
+			generationRetentionMaxSupersededAgeEnv, cfg.Runner.Policy.MaxSupersededAge)
+	}
+	if cfg.Enabled {
+		return nil
+	}
+	profile, err := runtimeprofile.ParseQueryProfile(getenv(QueryProfileEnv))
+	if err != nil {
+		return err
+	}
+	switch profile {
+	case runtimeprofile.ProfileLocalLightweight, runtimeprofile.ProfileLocalAuthoritative, runtimeprofile.ProfileLocalFullStack:
+		return nil
+	default:
+		return fmt.Errorf("%s=false requires an explicit local %s profile; production reducers must run generation retention", generationRetentionEnabledEnv, QueryProfileEnv)
+	}
 }
 
 type searchIndexPartitionReindexer struct {
