@@ -22,14 +22,9 @@ import (
 // is a reducer-queue class, whichever package the error type lives in.
 const reducerImportPath = "github.com/eshu-hq/eshu/go/internal/reducer"
 
-const (
-	// readinessImportPath is the import path of the Layer 0 readiness contract
-	// package.
-	readinessImportPath = "github.com/eshu-hq/eshu/go/internal/contract/readiness"
-	// contractImportPath is the import prefix of the Layer 0 contract tree
-	// where reducer-tree failure-class constants live.
-	contractImportPath = "github.com/eshu-hq/eshu/go/internal/contract"
-)
+// contractImportPath is the import prefix of the Layer 0 contract tree
+// where reducer-tree failure-class constants live.
+const contractImportPath = "github.com/eshu-hq/eshu/go/internal/contract"
 
 func isContractFailureClassImport(importPath string) bool {
 	return importPath == contractImportPath || strings.HasPrefix(importPath, contractImportPath+"/")

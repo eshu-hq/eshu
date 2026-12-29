@@ -175,29 +175,6 @@ func SecretsIAMSchemaVersion(factKind string) (string, bool) {
 	return version, ok
 }
 
-var secretsIAMTrustChainBuildFactKinds = []string{
-	KubernetesServiceAccountFactKind,
-	KubernetesWorkloadIdentityUseFactKind,
-	EKSIRSAAnnotationFactKind,
-	EKSPodIdentityAssociationFactKind,
-	VaultAuthRoleFactKind,
-	AWSIAMPrincipalFactKind,
-	AWSIAMTrustPolicyFactKind,
-	VaultACLPolicyFactKind,
-	VaultKVMetadataFactKind,
-	GCPIAMPrincipalFactKind,
-	GCPIAMTrustPolicyFactKind,
-	KubernetesGCPWorkloadIdentityBindingFactKind,
-	GCPIAMPermissionPolicyFactKind,
-	SecretsIAMCoverageWarningFactKind,
-}
-
-// SecretsIAMTrustChainBuildFactKinds returns the fact kinds the secrets/IAM
-// trust-chain reducer consumes.
-func SecretsIAMTrustChainBuildFactKinds() []string {
-	return slices.Clone(secretsIAMTrustChainBuildFactKinds)
-}
-
 // SecretsIAMFamilyDeclaration is the typed fact-family contract declaration for the
 // secrets_iam family (issue #6629). It is build-time metadata: the
 // fact-kind-registry generator discovers it statically and derives
@@ -247,3 +224,26 @@ var SecretsIAMFamilyDeclaration = contract.Declare(contract.Family{
 		{ID: "secrets-iam-posture", Repository: "eshu-hq/eshu", Path: "go/internal/collector/access/posture", AuthorityMode: "core_issued_grant", Kinds: []string{"aws_iam_access_analyzer_finding", "aws_iam_instance_profile", "aws_iam_permission_boundary", "aws_iam_permission_policy", "aws_iam_policy_attachment", "aws_iam_principal", "aws_iam_trust_policy", "eks_irsa_annotation", "eks_pod_identity_association", "gcp_iam_permission_policy", "gcp_iam_principal", "gcp_iam_trust_policy", "k8s_gcp_workload_identity_binding", "k8s_rbac_binding", "k8s_rbac_role", "k8s_service_account", "k8s_service_account_token_posture", "k8s_workload_identity_use", "secrets_iam_coverage_warning", "vault_acl_policy", "vault_auth_mount", "vault_auth_role", "vault_identity_alias", "vault_identity_entity", "vault_identity_group", "vault_kv_metadata", "vault_secret_engine_mount"}},
 	},
 })
+
+var secretsIAMTrustChainBuildFactKinds = []string{
+	KubernetesServiceAccountFactKind,
+	KubernetesWorkloadIdentityUseFactKind,
+	EKSIRSAAnnotationFactKind,
+	EKSPodIdentityAssociationFactKind,
+	VaultAuthRoleFactKind,
+	AWSIAMPrincipalFactKind,
+	AWSIAMTrustPolicyFactKind,
+	VaultACLPolicyFactKind,
+	VaultKVMetadataFactKind,
+	GCPIAMPrincipalFactKind,
+	GCPIAMTrustPolicyFactKind,
+	KubernetesGCPWorkloadIdentityBindingFactKind,
+	GCPIAMPermissionPolicyFactKind,
+	SecretsIAMCoverageWarningFactKind,
+}
+
+// SecretsIAMTrustChainBuildFactKinds returns the fact kinds the secrets/IAM
+// trust-chain reducer consumes.
+func SecretsIAMTrustChainBuildFactKinds() []string {
+	return slices.Clone(secretsIAMTrustChainBuildFactKinds)
+}

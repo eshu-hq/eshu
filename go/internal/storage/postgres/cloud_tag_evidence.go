@@ -13,7 +13,6 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	cloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -21,9 +20,9 @@ import (
 
 // PostgresCloudTagEvidenceLoader reads tag-evidence source facts
 // (azure_tag_observation and gcp_tag_observation) for one scope generation and
-// maps each payload into the shared reducercloudinventory.CloudTagEvidenceRecord shape the
+// maps each payload into the shared cloudinventory.CloudTagEvidenceRecord shape the
 // admission path attaches by cloud_resource_uid. It is the concrete
-// reducercloudinventory.CloudTagEvidenceLoader for the multi-cloud admission domain (#2192,
+// cloudinventory.CloudTagEvidenceLoader for the multi-cloud admission domain (#2192,
 // #2334).
 //
 // The loader is read-only and side-effect free: it resolves no identity and
@@ -46,14 +45,14 @@ var cloudTagEvidenceFactMappings = map[string]string{
 	cloud.GCPTagObservationFactKind:   cloudinventory.ProviderGCP,
 }
 
-// LoadCloudTagEvidence implements reducercloudinventory.CloudTagEvidenceLoader. It returns the
+// LoadCloudTagEvidence implements cloudinventory.CloudTagEvidenceLoader. It returns the
 // tag-evidence records in scope for the generation, bound to scope_id and
 // generation_id so a stale generation cannot leak rows into a newer admission.
 func (l PostgresCloudTagEvidenceLoader) LoadCloudTagEvidence(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-) ([]reducercloudinventory.CloudTagEvidenceRecord, error) {
+) ([]cloudinventory.CloudTagEvidenceRecord, error) {
 	if l.DB == nil {
 		return nil, fmt.Errorf("cloud tag evidence database is required")
 	}
@@ -72,7 +71,7 @@ func (l PostgresCloudTagEvidenceLoader) LoadCloudTagEvidence(
 	}
 	defer func() { _ = rows.Close() }()
 
-	var records []reducercloudinventory.CloudTagEvidenceRecord
+	var records []cloudinventory.CloudTagEvidenceRecord
 	for rows.Next() {
 		var factKind, rawIdentity string
 		var payload []byte
@@ -100,14 +99,14 @@ func cloudTagEvidenceRecordFromRow(
 	factKind string,
 	rawIdentity string,
 	payload []byte,
-) (reducercloudinventory.CloudTagEvidenceRecord, bool) {
+) (cloudinventory.CloudTagEvidenceRecord, bool) {
 	provider, ok := cloudTagEvidenceFactMappings[factKind]
 	if !ok {
-		return reducercloudinventory.CloudTagEvidenceRecord{}, false
+		return cloudinventory.CloudTagEvidenceRecord{}, false
 	}
 	rawIdentity = strings.TrimSpace(rawIdentity)
 	if rawIdentity == "" {
-		return reducercloudinventory.CloudTagEvidenceRecord{}, false
+		return cloudinventory.CloudTagEvidenceRecord{}, false
 	}
 
 	var decoded map[string]any
@@ -115,16 +114,16 @@ func cloudTagEvidenceRecordFromRow(
 		var err error
 		decoded, err = payloadstore.UnmarshalFactPayload(payload)
 		if err != nil {
-			return reducercloudinventory.CloudTagEvidenceRecord{}, false
+			return cloudinventory.CloudTagEvidenceRecord{}, false
 		}
 	}
 
 	fingerprints, ok := tagValueFingerprintsForFactKind(factKind, decoded)
 	if !ok {
-		return reducercloudinventory.CloudTagEvidenceRecord{}, false
+		return cloudinventory.CloudTagEvidenceRecord{}, false
 	}
 
-	return reducercloudinventory.CloudTagEvidenceRecord{
+	return cloudinventory.CloudTagEvidenceRecord{
 		Provider:             provider,
 		RawIdentity:          rawIdentity,
 		TagValueFingerprints: fingerprints,

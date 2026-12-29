@@ -13,7 +13,7 @@ import (
 
 var (
 	defaultExecutionClaimRejected atomic.Pointer[error]
-	fallbackExecutionClaimErr     = errors.New("reducer execution claim rejected")
+	errFallbackExecutionClaim     = errors.New("reducer execution claim rejected")
 )
 
 // RegisterExecutionClaimRejected registers the canonical
@@ -29,7 +29,7 @@ func executionClaimRejectedErr() error {
 	if ptr := defaultExecutionClaimRejected.Load(); ptr != nil && *ptr != nil {
 		return *ptr
 	}
-	return fallbackExecutionClaimErr
+	return errFallbackExecutionClaim
 }
 
 // IntentClaimInspector extracts identity fields from a reducer intent type I

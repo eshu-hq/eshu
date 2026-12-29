@@ -14,7 +14,6 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	azurev1 "github.com/eshu-hq/eshu-sdk/factschema/azure/v1"
 	cloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
 	reducertfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
 	cloudruntime "github.com/eshu-hq/eshu/go/internal/contract/drift/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -270,8 +269,8 @@ func (l PostgresCloudInventoryEvidenceLoader) appendTerraformOriginEvidence(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-	records []reducercloudinventory.CloudInventoryRecord,
-) ([]reducercloudinventory.CloudInventoryRecord, error) {
+	records []cloudinventory.CloudInventoryRecord,
+) ([]cloudinventory.CloudInventoryRecord, error) {
 	if len(records) == 0 {
 		return records, nil
 	}
@@ -281,7 +280,7 @@ func (l PostgresCloudInventoryEvidenceLoader) appendTerraformOriginEvidence(
 	seenAWS := map[string]struct{}{}
 	seenOther := map[string]struct{}{}
 	for _, record := range records {
-		if record.SourceLayer != reducercloudinventory.SourceLayerObserved {
+		if record.SourceLayer != cloudinventory.SourceLayerObserved {
 			continue
 		}
 		id := strings.TrimSpace(record.RawIdentity)
@@ -329,7 +328,7 @@ func (l PostgresCloudInventoryEvidenceLoader) appendTerraformOriginEvidence(
 
 	uniqueMatchesByIdentity := map[string]reducertfstatecloud.ActiveStateARNMatch{}
 	for _, record := range records {
-		if record.SourceLayer != reducercloudinventory.SourceLayerObserved {
+		if record.SourceLayer != cloudinventory.SourceLayerObserved {
 			continue
 		}
 		key := cloudInventoryMatchKeyForProvider(record.Provider, record.RawIdentity)
@@ -347,11 +346,11 @@ func (l PostgresCloudInventoryEvidenceLoader) appendTerraformOriginEvidence(
 		return nil, err
 	}
 
-	out := make([]reducercloudinventory.CloudInventoryRecord, 0, len(records)+len(uniqueMatchesByIdentity)*2)
+	out := make([]cloudinventory.CloudInventoryRecord, 0, len(records)+len(uniqueMatchesByIdentity)*2)
 	out = append(out, records...)
 	emitted := make(map[string]struct{}, len(uniqueMatchesByIdentity))
 	for _, record := range records {
-		if record.SourceLayer != reducercloudinventory.SourceLayerObserved {
+		if record.SourceLayer != cloudinventory.SourceLayerObserved {
 			continue
 		}
 		matchKey := cloudInventoryMatchKeyForProvider(record.Provider, record.RawIdentity)
@@ -365,22 +364,22 @@ func (l PostgresCloudInventoryEvidenceLoader) appendTerraformOriginEvidence(
 		}
 		emitted[dedupeRecordKey] = struct{}{}
 
-		out = append(out, reducercloudinventory.CloudInventoryRecord{
+		out = append(out, cloudinventory.CloudInventoryRecord{
 			Provider:     record.Provider,
 			FactKind:     cloud.TerraformStateResourceFactKind,
 			RawIdentity:  record.RawIdentity,
 			ResourceType: record.ResourceType,
 			AccountID:    record.AccountID,
-			SourceLayer:  reducercloudinventory.SourceLayerApplied,
+			SourceLayer:  cloudinventory.SourceLayerApplied,
 		})
 		if lookupConfigResourceRow(configByStateScope[match.StateScopeID], match.Address) != nil {
-			out = append(out, reducercloudinventory.CloudInventoryRecord{
+			out = append(out, cloudinventory.CloudInventoryRecord{
 				Provider:     record.Provider,
 				FactKind:     "terraform_config_resource",
 				RawIdentity:  record.RawIdentity,
 				ResourceType: record.ResourceType,
 				AccountID:    record.AccountID,
-				SourceLayer:  reducercloudinventory.SourceLayerDeclared,
+				SourceLayer:  cloudinventory.SourceLayerDeclared,
 			})
 		}
 	}

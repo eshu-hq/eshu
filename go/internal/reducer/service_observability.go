@@ -361,13 +361,6 @@ func init() {
 // BatchAckSupersededError aliases the Layer 0 batch ack supersession error.
 type BatchAckSupersededError = reducerrootcontract.BatchAckSupersededError[reducercontract.Intent]
 
-func sameBatchAckClaimedAt(left, right *time.Time) bool {
-	if left == nil || right == nil {
-		return left == nil && right == nil
-	}
-	return left.Equal(*right)
-}
-
 // recordBatchAckError splits one failed batch ACK into per-item outcomes. A
 // batch that carried a superseded claim alongside its successor reports the
 // dropped claim as ack_claim_rejected (with its own stale-claim log line

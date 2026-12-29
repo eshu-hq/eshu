@@ -14,14 +14,17 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
-// Fact-kind names the scoped loader filters on.
+// Fact-kind names the scoped loader filters on. Values match
+// contract/fact/load (verified by TestFactLoadContractAliases) and stay
+// literal constants here so fact-kind-registry's AST evidence scan resolves
+// them at reducer call sites.
 const (
-	FactKindContentEntity       = factloadcontract.FactKindContentEntity
-	FactKindFile                = factloadcontract.FactKindFile
-	FactKindParsedFile          = factloadcontract.FactKindParsedFile
-	FactKindRepository          = factloadcontract.FactKindRepository
-	FactKindCodeownersOwnership = factloadcontract.FactKindCodeownersOwnership
-	FactKindSubmodulePin        = factloadcontract.FactKindSubmodulePin
+	FactKindContentEntity       = "content_entity"
+	FactKindFile                = "file"
+	FactKindParsedFile          = "parsed_file_data"
+	FactKindRepository          = "repository"
+	FactKindCodeownersOwnership = "codeowners.ownership"
+	FactKindSubmodulePin        = "submodule.pin"
 )
 
 // FactKindLoader is an optional fast path for handlers that need only a small

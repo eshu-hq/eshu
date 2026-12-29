@@ -157,7 +157,7 @@ func envelopeSourceOrderKey(env facts.Envelope) string {
 func partitionFailure(quarantined []factdecode.QuarantinedFact, env facts.Envelope, err error) ([]factdecode.QuarantinedFact, error) {
 	quarantinedFact, ok, fatal := factdecode.PartitionFailure(env.FactID, env.FactKind, err)
 	if fatal != nil {
-		return nil, fatal
+		return nil, fmt.Errorf("partition ssm host decode failure: %w", fatal)
 	}
 	if ok {
 		quarantined = append(quarantined, quarantinedFact)

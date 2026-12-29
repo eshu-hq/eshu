@@ -12,7 +12,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	cloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -21,7 +20,7 @@ import (
 
 // PostgresCloudIdentityPolicyEvidenceLoader reads Azure identity-policy source
 // facts for one scope generation and maps each payload into the shared
-// reducercloudinventory.CloudIdentityPolicyEvidenceRecord shape the admission path attaches
+// cloudinventory.CloudIdentityPolicyEvidenceRecord shape the admission path attaches
 // by cloud_resource_uid. It returns only bounded enum/text fields plus keyed
 // fingerprints; raw principal GUIDs and raw assignment scopes never leave the
 // source payload.
@@ -35,12 +34,12 @@ type PostgresCloudIdentityPolicyEvidenceLoader struct {
 const maxCloudIdentityPolicyEvidenceFieldLength = 256
 
 // LoadCloudIdentityPolicyEvidence implements
-// reducercloudinventory.CloudIdentityPolicyEvidenceLoader.
+// cloudinventory.CloudIdentityPolicyEvidenceLoader.
 func (l PostgresCloudIdentityPolicyEvidenceLoader) LoadCloudIdentityPolicyEvidence(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-) ([]reducercloudinventory.CloudIdentityPolicyEvidenceRecord, error) {
+) ([]cloudinventory.CloudIdentityPolicyEvidenceRecord, error) {
 	if l.DB == nil {
 		return nil, fmt.Errorf("cloud identity policy evidence database is required")
 	}
@@ -59,7 +58,7 @@ func (l PostgresCloudIdentityPolicyEvidenceLoader) LoadCloudIdentityPolicyEviden
 	}
 	defer func() { _ = rows.Close() }()
 
-	var records []reducercloudinventory.CloudIdentityPolicyEvidenceRecord
+	var records []cloudinventory.CloudIdentityPolicyEvidenceRecord
 	for rows.Next() {
 		var factKind, rawIdentity, stableFactKey string
 		var payload []byte
@@ -84,13 +83,13 @@ func cloudIdentityPolicyEvidenceRecordFromRow(
 	rawIdentity string,
 	stableFactKey string,
 	payload []byte,
-) (reducercloudinventory.CloudIdentityPolicyEvidenceRecord, bool) {
+) (cloudinventory.CloudIdentityPolicyEvidenceRecord, bool) {
 	if factKind != cloud.AzureIdentityObservationFactKind {
-		return reducercloudinventory.CloudIdentityPolicyEvidenceRecord{}, false
+		return cloudinventory.CloudIdentityPolicyEvidenceRecord{}, false
 	}
 	rawIdentity = strings.TrimSpace(rawIdentity)
 	if cloudinventory.ResolveProviderIdentity(cloudinventory.ProviderAzure, rawIdentity).Outcome != cloudinventory.ResolutionOutcomeAdmitted {
-		return reducercloudinventory.CloudIdentityPolicyEvidenceRecord{}, false
+		return cloudinventory.CloudIdentityPolicyEvidenceRecord{}, false
 	}
 
 	var decoded map[string]any
@@ -98,10 +97,10 @@ func cloudIdentityPolicyEvidenceRecordFromRow(
 		var err error
 		decoded, err = payloadstore.UnmarshalFactPayload(payload)
 		if err != nil {
-			return reducercloudinventory.CloudIdentityPolicyEvidenceRecord{}, false
+			return cloudinventory.CloudIdentityPolicyEvidenceRecord{}, false
 		}
 	}
-	record := reducercloudinventory.CloudIdentityPolicyEvidenceRecord{
+	record := cloudinventory.CloudIdentityPolicyEvidenceRecord{
 		Provider:             cloudinventory.ProviderAzure,
 		RawIdentity:          rawIdentity,
 		EvidenceKey:          boundedIdentityPolicyString(stableFactKey),
@@ -113,7 +112,7 @@ func cloudIdentityPolicyEvidenceRecordFromRow(
 		TenantFingerprint:    boundedIdentityPolicyString(decoded["tenant_fingerprint"]),
 	}
 	if record.IdentityType == "" || !identityPolicyRecordHasFingerprint(record) {
-		return reducercloudinventory.CloudIdentityPolicyEvidenceRecord{}, false
+		return cloudinventory.CloudIdentityPolicyEvidenceRecord{}, false
 	}
 	return record, true
 }
@@ -126,7 +125,7 @@ func boundedIdentityPolicyString(value any) string {
 	return text[:maxCloudIdentityPolicyEvidenceFieldLength]
 }
 
-func identityPolicyRecordHasFingerprint(record reducercloudinventory.CloudIdentityPolicyEvidenceRecord) bool {
+func identityPolicyRecordHasFingerprint(record cloudinventory.CloudIdentityPolicyEvidenceRecord) bool {
 	return record.PrincipalFingerprint != "" ||
 		record.ClientFingerprint != "" ||
 		record.ObjectFingerprint != "" ||

@@ -13,7 +13,12 @@ import (
 func TestFactLoadContractAliases(t *testing.T) {
 	t.Parallel()
 
-	if FactKindFile != factloadcontract.FactKindFile || FactKindRepository != factloadcontract.FactKindRepository {
+	if FactKindContentEntity != factloadcontract.FactKindContentEntity ||
+		FactKindFile != factloadcontract.FactKindFile ||
+		FactKindParsedFile != factloadcontract.FactKindParsedFile ||
+		FactKindRepository != factloadcontract.FactKindRepository ||
+		FactKindCodeownersOwnership != factloadcontract.FactKindCodeownersOwnership ||
+		FactKindSubmodulePin != factloadcontract.FactKindSubmodulePin {
 		t.Fatal("factload constants diverged from contract/fact/load")
 	}
 	if reflect.TypeOf(ScopeGenerationPair{}) != reflect.TypeOf(factloadcontract.ScopeGenerationPair{}) {

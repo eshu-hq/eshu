@@ -379,12 +379,6 @@ func contractStringConst(importPath, name string) (string, bool) {
 	return value, found
 }
 
-// readinessConstValuesMap returns every string constant in
-// go/internal/contract/readiness keyed by name.
-func readinessConstValuesMap() map[string]string {
-	return contractConstValuesByImportPath()[readinessImportPath]
-}
-
 // contractConstValuesByImportPath returns every string constant in every
 // package under go/internal/contract/** keyed by (importPath -> constName),
 // parsed once. Anchored via runtime.Caller(0), never CWD.

@@ -12,8 +12,10 @@ import (
 func TestDeltaChainBaseMissingReturnsLayer0Error(t *testing.T) {
 	t.Parallel()
 
-	var err *projectorcontract.DeltaBaseMissingError = BaseMissing("scope-1", "gen-1", Commits{})
-	if err == nil || err.ScopeID != "scope-1" {
-		t.Fatalf("BaseMissing() = %+v, want scope-1", err)
+	check := func(err *projectorcontract.DeltaBaseMissingError) {
+		if err == nil || err.ScopeID != "scope-1" {
+			t.Fatalf("BaseMissing() = %+v, want scope-1", err)
+		}
 	}
+	check(BaseMissing("scope-1", "gen-1", Commits{}))
 }

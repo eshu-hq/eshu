@@ -6,6 +6,7 @@ package resolver
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -395,7 +396,7 @@ func (r *Resolver) ResolveStateKeyOwners(
 	})
 	grouped, err := query.ListTerraformBackendsByStateKeys(ctx, keys)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list terraform backends by state keys: %w", err)
 	}
 	for _, req := range reqs {
 		owners := grouped[BackendStateKey{

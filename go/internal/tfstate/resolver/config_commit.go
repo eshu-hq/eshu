@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -203,7 +204,7 @@ func (r *Resolver) ResolveConfigCommitForBackend(
 
 	rows, err := r.query.ListTerraformBackendsByLocator(ctx, backendKind, locatorHash)
 	if err != nil {
-		return CommitAnchor{}, err
+		return CommitAnchor{}, fmt.Errorf("list terraform backends by locator: %w", err)
 	}
 	return resolveCommitFromRows(rows)
 }
@@ -256,14 +257,14 @@ func (r *Resolver) ResolveConfigCommitsForBackends(
 		var err error
 		grouped, err = batchQuery.ListTerraformBackendsByLocators(ctx, unique)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("list terraform backends by locators: %w", err)
 		}
 	} else {
 		grouped = make(map[BackendLocatorKey][]TerraformBackendRow, len(unique))
 		for _, key := range unique {
 			rows, err := r.query.ListTerraformBackendsByLocator(ctx, key.BackendKind, key.LocatorHash)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("list terraform backends by locator: %w", err)
 			}
 			grouped[key] = rows
 		}
