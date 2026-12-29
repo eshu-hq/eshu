@@ -49,8 +49,6 @@ packages:
   github.com/eshu-hq/eshu/go/cmd/golden-corpus-gate: 58
   github.com/eshu-hq/eshu/go/cmd/ifa: 70
   github.com/eshu-hq/eshu/go/cmd/ingester: 66
-  github.com/eshu-hq/eshu/go/cmd/mock-github: 52
-  github.com/eshu-hq/eshu/go/cmd/mock-oidc-idp: 61
   github.com/eshu-hq/eshu/go/cmd/mock-openai-compatible: 60
   github.com/eshu-hq/eshu/go/cmd/mock-prometheus-mimir: 52
   github.com/eshu-hq/eshu/go/cmd/payload-usage-manifest: 75

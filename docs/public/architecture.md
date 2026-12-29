@@ -93,10 +93,9 @@ The main ownership rules are:
   graph and relational state directly from Neo4j and Postgres.
 - The MCP server (`eshu-mcp-server`, from the `eshu-mcp` repository) serves
   the read-only MCP tool catalog (221 tools in the verified core catalog; the
-  shipped `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm,
-  the default `eshu-deploy` Compose stack `compose/docker-compose.yaml`, and
-  embedded in `eshu/Dockerfile` for source-build
-  `compose/docker-compose.neo4j.yml`) expands to 228 tools — 224 under its
+  shipped `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm
+  and the default `eshu-deploy` Compose stack `compose/docker-compose.yaml`)
+  expands to 228 tools — 224 under its
   opt-in `production` query profile — over Streamable HTTP (`POST /mcp`) and
   legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`) with a 3-tool router that
   adds `batch_call_tools`) and turns each tool call into an HTTP request to
@@ -113,16 +112,17 @@ validated until NornicDB or another embedded graph backend is qualified.
 
 ## See what runs where
 
-Several runtimes still ship inside the core `ghcr.io/eshu-hq/eshu` image while
-their satellite repositories are extracted. The table maps each runtime to the
-image it runs from, the repository that owns its source, and its deployment
-names in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
+The core `ghcr.io/eshu-hq/eshu` image ships only its 12 core binaries and
+defaults to `CMD ["eshu-core-api"]`. `eshu-api`, `eshu-mcp`, and
+`eshu-collector-git` run from their own satellite images. The table maps each
+runtime to the image it runs from, the repository that owns its source, and
+its deployment names in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 
 | Runtime | Binary | Image | Source repository | Helm values key | Compose service |
 | --- | --- | --- | --- | --- | --- |
-| HTTP API | `eshu-api` | `ghcr.io/eshu-hq/eshu-api` on Helm and default Compose (`compose/docker-compose.yaml`); built from `eshu/Dockerfile` on source-build `compose/docker-compose.neo4j.yml` | `eshu-api` | `extractedApi` | `eshu` |
+| HTTP API | `eshu-api` | `ghcr.io/eshu-hq/eshu-api` on Helm and default Compose (`compose/docker-compose.yaml`) | `eshu-api` | `extractedApi` | `eshu` |
 | Headless core lifecycle (admin bootstrap, sign-in session refresh, probes) | `eshu-core-api` | core image | `eshu` | `api` (`headless: true`) | `core-api` |
-| MCP server | `eshu-mcp-server` | `ghcr.io/eshu-hq/eshu-mcp:0.3.0` on Helm and default Compose (`compose/docker-compose.yaml`); `eshu/Dockerfile` embeds `0.3.0` for source-build `compose/docker-compose.neo4j.yml` | `eshu-mcp` | `mcpServer` | `mcp-server` |
+| MCP server | `eshu-mcp-server` | `ghcr.io/eshu-hq/eshu-mcp:0.3.0` on Helm and default Compose (`compose/docker-compose.yaml`) | `eshu-mcp` | `mcpServer` | `mcp-server` |
 | Git intake and parsing | `eshu-ingester` | core image | `eshu` (the `eshu-ingester` repository is an early skeleton) | `ingester` | `ingester` |
 | Projector | `eshu-projector` | core image | `eshu` | see [Service Runtimes](deployment/service-runtimes.md) | `projector` |
 | Reducer (resolution engine) | `eshu-reducer` | core image | `eshu` | `resolutionEngine` | `resolution-engine` |

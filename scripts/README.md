@@ -8,7 +8,7 @@ checkout with Go, Docker, Postgres client tools, and `rg` available.
 
 | Category | Location / pattern | Role |
 | --- | --- | --- |
-| Installers & local setup | `install-local-binaries.sh`, `docker-entrypoint.sh`, `demo-corpus-loki-reconcile.sh` | Build and install local Eshu binaries, container entrypoints, and demo fixtures |
+| Installers & local setup | `install-local-binaries.sh`, `demo-corpus-loki-reconcile.sh` | Build and install local Eshu binaries and demo fixtures |
 | Dev hooks & pre-push helpers | `dev/` (`pre-pr.sh`, `pre-push.sh`, `precommit-go.sh`, `prepush-proof-gate.sh`, `prove.sh`, `regen-conflicts.sh`) | Pre-commit and pre-push local floor, proof gates, and conflict recovery |
 | Generators & refresh tools | `generate-*.sh`, `generate-*.py`, `refresh-*.sh`, `extend-*.sh` | Deterministic generation of CI gate docs, env/fact/validation inventories, dashboards, and baselines |
 | CI image & workflow helpers | `ci/` (`compose.sh`, `mirror-images.sh`, `promote-moving-tags.sh`, `smoke-tools-image.sh`, `tools.Dockerfile`) | Pin-verified CI tool containers, image mirrors, release tags, and PR plan filtering |

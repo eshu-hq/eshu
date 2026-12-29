@@ -48,10 +48,10 @@ run_mirror_mode_selftests() {
   expect_violation "${scratch}/second-jobs.yml" 'unexpected ["leak-job"]' 'second jobs block'
   awk '{ print } /^  changes:$/ { print "    if: true" }' "${workflow}" > "${scratch}/double-if.yml"
   expect_violation "${scratch}/double-if.yml" 'changes release condition' 'duplicate if'
-  awk '/^  build-and-push-mock-images:$/ { hit = 1 }
+  awk '/^  build-and-push-image:$/ { hit = 1 }
     hit && sub(/^    if: /, "      ") { print "    if: >-"; hit = 0 }
     { print }' "${workflow}" > "${scratch}/block-if.yml"
-  expect_violation "${scratch}/block-if.yml" 'build-and-push-mock-images release condition' 'block-scalar if'
+  expect_violation "${scratch}/block-if.yml" 'build-and-push-image release condition' 'block-scalar if'
   sed "/^  changes:/,/^  release-approval:/s/inputs.mode == 'release'/inputs.mode == 'ci-mirrors-publish'/" \
     "${workflow}" > "${scratch}/bad.yml"
   expect_violation "${scratch}/bad.yml" 'changes release condition' 'mirror-dispatch violation'
@@ -65,7 +65,7 @@ run_mirror_mode_selftests() {
   done < <(awk '/^jobs:$/{ in_jobs = 1 } in_jobs && /^  [A-Za-z][A-Za-z0-9_-]*:$/{ print substr($0, 3, length($0) - 3) }' "${workflow}")
   [[ "${#file_order[@]}" -gt 0 ]] || fail 'seeded flips found no job headers in the workflow'
   guarded_jobs=(changes release-approval build-and-push-image
-    build-and-push-mock-images promote-moving-tags
+    promote-moving-tags
     verify-reproducibility attach-release-sbom)
   for guarded in "${guarded_jobs[@]}"; do
     next=""

@@ -15,9 +15,8 @@ indexed code, dependency, supply-chain, deployment, infrastructure, or
 documentation context answered with evidence instead of guesses.
 
 The verified core MCP catalog defines 221 read-only tools. Shipped
-`eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm, the
-default `eshu-deploy` Compose stack `compose/docker-compose.yaml`, and embedded
-in `eshu/Dockerfile` for source-build `compose/docker-compose.neo4j.yml`)
+`eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm and the
+default `eshu-deploy` Compose stack `compose/docker-compose.yaml`)
 expands the registry to 228 tools (224 under its opt-in `production` query
 profile, which hides 4 experimental code-divergence tools), serves Streamable
 HTTP (`POST /mcp`, `DELETE /mcp`) alongside legacy HTTP+SSE (`GET /sse` +

@@ -8,7 +8,10 @@ repository. See [SDK Compatibility](docs/public/extend/index.md) for the
 supported module versions.
 
 The core Eshu release (a bare `vX.Y.Z` tag that publishes the Docker image and
-CLI binaries) is cut from this repository. The deployment Helm chart is released
+CLI binaries) is cut from this repository. The core `ghcr.io/eshu-hq/eshu`
+image ships only its 12 core binaries and defaults to `CMD ["eshu-core-api"]`;
+`eshu-api`, `eshu-mcp`, and `eshu-collector-git` run from their own satellite
+images. The deployment Helm chart is released
 from [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 
 ## Core releases and the `release-publish` approval gate
@@ -23,9 +26,15 @@ and on a manual `workflow_dispatch` run that targets any tag (including a
 bare-semver tag like `1.2.3`) with `mode=release`, the `release-approval`
 job in `docker-publish.yml` requests the `release-publish` GitHub
 Environment, whose required reviewer must approve before any publish job
-(image and mock pushes, moving-tag promotion, SBOM attach and
+(image pushes, moving-tag promotion, SBOM attach and
 release publication) may run. A rejected approval fails the publish jobs
 closed and the draft release stays a draft.
+
+The mock IdP binaries and images are no longer built or pushed from this
+repository; they now live in
+[eshu-hq/eshu-e2e](https://github.com/eshu-hq/eshu-e2e) as
+`ghcr.io/eshu-hq/mock-oidc-idp`, `ghcr.io/eshu-hq/mock-github`, and
+`ghcr.io/eshu-hq/mock-saml-idp`.
 
 To approve, open the `Publish Image` run for the tag, review the pending
 deployment, and approve it. The approval wait consumes no CI minutes; GitHub

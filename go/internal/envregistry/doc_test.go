@@ -378,3 +378,24 @@ func TestDefaultRegistryExcludesRetiredNornicDBReducerKnobs(t *testing.T) {
 		}
 	}
 }
+
+// TestDefaultRegistrySplitImageDescriptions pins that env-registry descriptions
+// no longer reference the deleted docker-entrypoint.sh wrapper or claim the
+// git collector satellite is bundled inside the core image.
+func TestDefaultRegistrySplitImageDescriptions(t *testing.T) {
+	t.Parallel()
+	coreBase, ok := Default().Lookup("ESHU_CORE_BASE_URL")
+	if !ok {
+		t.Fatal("ESHU_CORE_BASE_URL missing from default registry")
+	}
+	if strings.Contains(coreBase.Description, "docker-entrypoint.sh") {
+		t.Fatalf("ESHU_CORE_BASE_URL still references deleted docker-entrypoint.sh: %q", coreBase.Description)
+	}
+	satBin, ok := Default().Lookup("ESHU_COLLECTOR_GIT_SATELLITE_BINARY")
+	if !ok {
+		t.Fatal("ESHU_COLLECTOR_GIT_SATELLITE_BINARY missing from default registry")
+	}
+	if !strings.Contains(satBin.Description, "not bundled in the core image") {
+		t.Fatalf("ESHU_COLLECTOR_GIT_SATELLITE_BINARY must document external satellite mount: %q", satBin.Description)
+	}
+}

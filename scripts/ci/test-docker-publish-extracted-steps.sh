@@ -34,34 +34,13 @@ for binding in 'PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}' \
   rg -Fq "${binding}" "${workflow}" || { echo "FAIL: missing ${binding}" >&2; exit 1; }
 done
 
-# #12080: the trivy-image mock legs in security-scan.yml must be exactly the
-# images docker-publish.yml tags. The publish step tags
-# eshu-hq/eshu-<component>:sha-<full SHA> for each matrix component, so each
-# scan leg must carry image eshu-<component>, repository
-# eshu-hq/eshu-<component>, and tag_style sha — no leg missing, none extra,
-# and the root (tag_style auto) leg is the only non-mock leg. Without this
-# tie a typo'd repository or a flipped tag_style scans a ref that was never
-# pushed and skips green on the resolver's 404.
+# #12080: the trivy-image matrix in security-scan.yml scans only the root
+# image (eshu) with tag_style auto — no extra non-root legs remain.
 security_workflow="${root}/.github/workflows/security-scan.yml"
-# GitHub expression bindings are literal YAML bytes in this wiring check.
-# shellcheck disable=SC2016
-mock_tags="$(yq -r '.jobs."build-and-push-mock-images".steps[] | select(.name == "Build and push mock image") | .with.tags' "${workflow}")"
-# shellcheck disable=SC2016
-[[ "${mock_tags}" == '${{ env.REGISTRY }}/eshu-hq/eshu-${{ matrix.component }}:sha-${{ github.sha }}' ]] || {
-  echo "FAIL: mock publish tags are not eshu-hq/eshu-<component>:sha-<SHA>: ${mock_tags}" >&2
-  exit 1
-}
-mock_components="$(yq -r '.jobs."build-and-push-mock-images".strategy.matrix.include[].component' "${workflow}" | LC_ALL=C sort)"
-[[ -n "${mock_components}" ]] || { echo 'FAIL: no mock components in docker-publish.yml' >&2; exit 1; }
-expected_legs=""
-while IFS= read -r component; do
-  expected_legs+="$(printf 'eshu-%s\teshu-hq/eshu-%s\tsha' "${component}" "${component}")"$'\n'
-done <<< "${mock_components}"
-expected_legs="$(printf '%s' "${expected_legs%$'\n'}" | LC_ALL=C sort)"
-actual_legs="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.image != "eshu") | [.image, .repository, .tag_style] | @tsv' "${security_workflow}" | LC_ALL=C sort)"
-[[ "${actual_legs}" == "${expected_legs}" ]] || {
-  echo 'FAIL: trivy-image non-root legs do not match the docker-publish mock tags' >&2
-  printf 'expected:\n%s\nactual:\n%s\n' "${expected_legs}" "${actual_legs}" >&2
+extra_legs="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.image != "eshu") | [.image, .repository, .tag_style] | @tsv' "${security_workflow}")"
+[[ -z "${extra_legs}" ]] || {
+  echo 'FAIL: unexpected non-root trivy-image legs in security-scan.yml' >&2
+  printf '%s\n' "${extra_legs}" >&2
   exit 1
 }
 # #12080: the root leg must name the repository docker-publish actually
@@ -120,15 +99,14 @@ run_selection() {
     PR_HEAD_SHA="${head}" BEFORE_SHA="${base}" bash scripts/ci/select-docker-publish-lanes.sh)
 }
 # The Helm chart lane moved to eshu-hq/eshu-deploy under #8871: only the
-# eshu-side image, apkfloors, scannerpins, and mocks lanes remain
-# selectable here.
+# eshu-side image, apkfloors, and scannerpins lanes remain selectable here.
 for mode in tag workflow_dispatch; do
   if [[ "${mode}" == tag ]]; then
     run_selection push "${base}" "${base}" tag
   else
     run_selection workflow_dispatch "${base}"
   fi
-  for lane in image apkfloors scannerpins mocks; do
+  for lane in image apkfloors scannerpins; do
     rg -q "^${lane}=true$" "${scratch}/output"
   done
 done
@@ -136,7 +114,6 @@ run_selection merge_group "${image_head}"
 rg -q '^image=true$' "${scratch}/output"
 rg -q '^apkfloors=true$' "${scratch}/output"
 rg -q '^scannerpins=true$' "${scratch}/output"
-rg -q '^mocks=true$' "${scratch}/output" # the mock stages live in the root Dockerfile.
 mkdir -p "${repo}/go"
 printf 'package sample\n' > "${repo}/go/sample.go"
 git -C "${repo}" add go/sample.go
@@ -161,20 +138,7 @@ run_selection merge_group "${selector_head}"
 rg -q '^image=true$' "${scratch}/output"
 rg -q '^apkfloors=true$' "${scratch}/output"
 rg -q '^scannerpins=true$' "${scratch}/output"
-rg -q '^mocks=true$' "${scratch}/output"
 git -C "${repo}" update-ref refs/remotes/origin/main "${selector_head}"
-# A lone touch to the lane self-test selects the mocks lane
-# (whose coverage it carries) and nothing else.
-selftest_base="$(git -C "${repo}" rev-parse HEAD)"
-printf '# selftest\n' >> "${repo}/scripts/ci/test-docker-publish-extracted-steps.sh"
-git -C "${repo}" add scripts/ci/test-docker-publish-extracted-steps.sh
-git -C "${repo}" commit -qm lane-selftest
-run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${selftest_base}"
-rg -q '^image=false$' "${scratch}/output"
-rg -q '^apkfloors=false$' "${scratch}/output"
-rg -q '^scannerpins=false$' "${scratch}/output"
-rg -q '^mocks=true$' "${scratch}/output"
-git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
 # Shared buildinfo package imported by the root binaries selects the image
 # lane via the generic go/* arm.
 buildinfo_base="$(git -C "${repo}" rev-parse HEAD)"
@@ -184,36 +148,6 @@ git -C "${repo}" add go/internal/buildinfo/buildinfo.go
 git -C "${repo}" commit -qm buildinfo-change
 run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${buildinfo_base}"
 rg -q '^image=true$' "${scratch}/output"
-rg -q '^mocks=false$' "${scratch}/output"
-git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
-# #11889: a change confined to one mock's own package selects only the mocks
-# lane — the mock binaries never ship in the runtime image, so the image,
-# apkfloors and scannerpins lanes stay off.
-for mock_path in go/cmd/mock-oidc-idp/main.go go/cmd/mock-github/server.go go/cmd/mock-saml-idp/server.go; do
-  mock_base="$(git -C "${repo}" rev-parse HEAD)"
-  mkdir -p "${repo}/$(dirname "${mock_path}")"
-  printf '# mock\n' >> "${repo}/${mock_path}"
-  git -C "${repo}" add "${mock_path}"
-  git -C "${repo}" commit -qm "${mock_path##*/}"
-  run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${mock_base}"
-  rg -q '^image=false$' "${scratch}/output"
-  rg -q '^apkfloors=false$' "${scratch}/output"
-  rg -q '^scannerpins=false$' "${scratch}/output"
-  rg -q '^mocks=true$' "${scratch}/output"
-  git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
-done
-# #11889: a generic Go change outside the mock packages selects the image
-# lane but not the mocks lane. This uses its own path: the pre-existing
-# unrelated-go case below truncates go/internal/other/other.go with >, which
-# is a no-op once that file is committed.
-generic_base="$(git -C "${repo}" rev-parse HEAD)"
-mkdir -p "${repo}/go/internal/unrelated"
-printf 'package unrelated\n' > "${repo}/go/internal/unrelated/unrelated.go"
-git -C "${repo}" add go/internal/unrelated/unrelated.go
-git -C "${repo}" commit -qm unrelated-mock-go
-run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${generic_base}"
-rg -q '^image=true$' "${scratch}/output"
-rg -q '^mocks=false$' "${scratch}/output"
 git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-parse HEAD)"
 
 # #7762: the runtime image tool verifier and its suite select the image lane,

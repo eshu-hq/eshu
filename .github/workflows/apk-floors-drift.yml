@@ -7,10 +7,9 @@ name: Apk Floors Drift
 # This workflow has no pull_request trigger, so it never holds
 # an unrelated change.
 #
-# #10074 scope decision, extended by #12080: every floored stage — the root
-# runtime stage and the published mock stages — is audited daily here,
-# mirroring the blocking docker-publish-pr.yml verify-apk-floors job. The
-# satellite and seed Dockerfiles moved with their collectors to
+# #10074 scope decision, extended by #12080: the root runtime stage is audited
+# daily here, mirroring the blocking docker-publish-pr.yml verify-apk-floors
+# job. The satellite and seed Dockerfiles moved with their collectors to
 # eshu-hq/eshu-collector-document-import and
 # eshu-hq/eshu-collector-media-import, so their floors are audited there.
 on:
@@ -36,12 +35,3 @@ jobs:
 
       - name: Verify apk floors against the Alpine repository
         run: bash scripts/verify-apk-floors.sh
-
-      # Same additional stages the blocking docker-publish-pr.yml job audits
-      # (#12080): the mock floors live in named root-Dockerfile stages, so
-      # the default audit above never sees them.
-      - name: Audit mock stage floors
-        run: |
-          bash scripts/verify-apk-floors.sh --stage mock-oidc-idp
-          bash scripts/verify-apk-floors.sh --stage mock-github
-          bash scripts/verify-apk-floors.sh --stage mock-saml-idp

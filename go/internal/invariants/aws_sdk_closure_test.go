@@ -20,9 +20,9 @@ const (
 
 // minCmdPackages guards against go/cmd or go/internal/devcmd moving and the
 // command-closure check seeing nothing (#12597). It sits one below the
-// live package count: 39 since the document-import and media-import
-// collector commands moved to their extracted satellites.
-const minCmdPackages = 38
+// live package count: 35 since the 3 mock IdP commands (mock-oidc-idp,
+// mock-github, mock-saml-idp) moved to eshu-hq/eshu-e2e.
+const minCmdPackages = 34
 
 // commandAWSSDKClosureImports returns findings for every package under
 // go/cmd/... and go/internal/devcmd/... whose production or test import

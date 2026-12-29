@@ -59,11 +59,8 @@ exact binary set on `PATH`.
 
 | Binary | Subdirectory | Purpose |
 | --- | --- | --- |
-| `mock-github` | `mock-github/` | Local/CI stand-in for GitHub OAuth2 and REST identity endpoints |
-| `mock-oidc-idp` | `mock-oidc-idp/` | Local/CI OpenID Connect Authorization Code identity provider |
 | `mock-openai-compatible` | `mock-openai-compatible/` | Credential-free OpenAI-compatible provider for Ask Eshu gate runs |
 | `mock-prometheus-mimir` | `mock-prometheus-mimir/` | Deterministic Prometheus `query_range` stand-in for golden-corpus runs |
-| `mock-saml-idp` | `mock-saml-idp/` | Local/CI SAML 2.0 identity provider for browser-auth E2E suites |
 
 ## Pipeline shape
 
