@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/unread"
 )
 
@@ -41,8 +42,8 @@ func readStateStateWithUnread(n int, reason string) unread.TargetReadState {
 	return readStateUnreadState(n+10, rows...)
 }
 
-func readStateRetentionPolicy() postgres.GenerationRetentionPolicy {
-	return postgres.GenerationRetentionPolicy{
+func readStateRetentionPolicy() generation.GenerationRetentionPolicy {
+	return generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 0,
 		MaxSupersededAge:         time.Hour,
 		BatchGenerationLimit:     3,
@@ -121,7 +122,7 @@ func readStateProofRetentionPruneRunsAlongsideClaimFencedCommitsOfTheSameTarget(
 	go func() {
 		defer close(retentionDone)
 		<-start
-		retention := postgres.NewGenerationRetentionStore(postgres.SQLDB{DB: database})
+		retention := generation.NewGenerationRetentionStore(postgres.SQLDB{DB: database})
 		for {
 			result, err := retention.PruneSupersededGenerations(ctx, readStateRetentionPolicy())
 			passes.Add(1)

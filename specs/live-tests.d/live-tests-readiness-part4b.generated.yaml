@@ -4,41 +4,6 @@ tests:
     class: postgres_ci
     reason: "#8167 first-generation retract predicate proof: NewPriorGenerationCheck answers from strictly older generations in activation order (ingested_at, generation_id), so a newer generation committed before a first attempt runs does not flip the retract decision; covers newer-only, older-only, both, none, failed and superseded predecessors, ingested_at ties, a missing intent row, and repeat calls; untagged and gated by the ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_batch_predrain_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10020 retention ScopeLockHold regression: 3 superseded generations (40,000 file facts each, all under BatchRowLimit) must drain pre-Begin so one pass prunes all three with ScopeLockHold <= 5s; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_chain_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#8780 disposable PostgreSQL 18 proof that retention keeps a cumulative delta chain's union base: with F, a superseded delta d1, and an active cumulative delta d2 whose union base is F, F and d1 survive past the hard ceiling as delta_base; bridges ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the #7802 proof does"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_chunk_insert_wait_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10020 disposable PostgreSQL 18 proof that five fact inserts started while a chunk predrain batch holds the over-limit generation's row lock all commit instead of deadlocking or being lost: the batch's FOR NO KEY UPDATE does not conflict with a concurrent fact insert's foreign-key check, and the exact final counts prove the inserts landed in no drained page and the generation still converges to a whole prune; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does. Replaces the #8206 under-lock chunk wait proof, whose under-lock page drain no longer exists."
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_chunk_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10020 disposable PostgreSQL 18 proof that an over-limit generation drains bounded pages in committed pre-delete batches before the prune transaction opens and prunes whole once the remainder fits with no orphan rows, that the chunk statements roll back atomically, that a lock-held chunk target defers with a skip (the concurrent-insert proof lives in generation_retention_chunk_insert_wait_live_test.go), and that a mid-drain eligibility flip stops the drain and resumes on the next pass, enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does."
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_credential_payloads_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#8833 retention check for the #8813 superseded-payload decision: under DefaultGenerationRetentionPolicy the production prune deletes a superseded generation's content fact, content_entity fact, reducer_eshu_search_document fact, and eshu_search_index_documents and eshu_search_index_terms rows once the generation passes the 90-day ceiling or falls outside the newest-24 / 7-day window, and keeps them inside it; none of the five kinds is exempt; migrated schema per test"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_delta_base_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7802 disposable PostgreSQL 18 proof that retention keeps a delta-active scope's newest activated full generation and its delta chain past the 90-day hard ceiling while still pruning an active-full scope's old superseded generation, enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does; also proves a newer pending or failed full never displaces the activated base. local run passed in 1.69s wall with the full 196-migration setup on native PostgreSQL 18.6 on 2026-10-15"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_delta_base_relock_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7802 disposable PostgreSQL 18 proof that the targeted re-lock keeps a chain delta that became delta-protected between selection and re-lock, and still prunes a bystander older than the base, with and without a newer pending full, enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does. local run passed in 1.20s wall with the full 196-migration setup on native PostgreSQL 18.6 on 2026-10-15"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/generation_retention_fact_keys_accuracy_live_test.go
     tag: ~
     class: postgres_ci
@@ -48,71 +13,6 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#7420 disposable PostgreSQL two-session proof that retention key deletes overlap an ingestion-shaped key writer without blocking it, are idempotent on retry, and run beside the package key scope rebuild without deadlock in lock order while the reversed order deadlocks (seeded RED), enrolled in the live-postgres-readiness runner; bridges ESHU_GENERATION_RETENTION_PROOF_DSN. local run passed all 3 tests in 9.97s of test time on PostgreSQL 18.6 on 2026-10-15"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_fact_keys_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7420 disposable PostgreSQL proof that, with the three per-fact key foreign keys dropped by migrations 188-190 in the isolated migrated schema, the whole-generation prune and every over-limit chunk cycle leave zero orphan key sidecar rows and report the explicit deletes in RowsPruned, and that a dropped, INVALID or misshapen key sidecar partition index refuses the cycle, enrolled in the live-postgres-readiness runner; bridges ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN. local run passed all 3 tests in 4.15s of test time on PostgreSQL 18.6 on 2026-10-15"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_fact_keys_plan_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7420 disposable PostgreSQL proof that every key sidecar delete prepares against the migrated schema and plans on its (scope_id, generation_id, fact_id) partition index under no statistics, ANALYZE, custom and forced-generic plans, with executed buffers bounded by rows deleted and seeded REDs for the fact_id-only form and a dropped index, enrolled in the live-postgres-readiness runner; bridges ESHU_GENERATION_RETENTION_PROOF_DSN. local run passed both tests in 6.93s of test time on PostgreSQL 18.6 on 2026-10-15"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_hard_ceiling_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7585 disposable PostgreSQL 18 boundary proof that the hard history ceiling caps the retained count (100-day-old rank-1 generation pruned under the configured and the defaulted 90d ceilings, 10-day-old rank-1 retained); local run passed in 2.14s wall with the full 178-migration setup on postgres:18-alpine on 2026-10-04"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_large_fixture_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7695 disposable PostgreSQL 18 proof that the store prunes 100 superseded generations (50,000 fact rows) on the migrated schema while the active generation and the retained window survive, enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does. Upper-bound timing: 3.4s locally (bootstrap + 63k-row seed + prune) on postgres:18 on 2026-10-08; wall time is logged, not gated"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_relock_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7334 disposable PostgreSQL 18 proof of unlocked planning (own-fact pre-screen skip, fact-index probe, targeted re-lock plan shape, EPQ raced-member drop) on the migrated schema, enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does. local run passed all 4 tests in 5.53s wall with the migrated-schema setup on postgres:18 on 2026-10-09"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_relock_uncovered_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7903 disposable PostgreSQL 18 proof that the targeted re-lock drops a candidate that flips to uncovered-writer coverage after selection and counts it as skipped while still pruning a covered bystander, enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does. local run passed in 1.31s wall with the full 188-migration setup on postgres:18 on 2026-10-11"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_row_counts_10512_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10512 disposable PostgreSQL proof that the reshaped retention row-count arms and the intents DELETE stay on their generation indexes (custom and forced-generic plans, seeded drop-index REDs, executed buffers tracking the batch), that the direct package-key counts equal the old fact-join counts on clean keys and diverge exactly by planted orphans, and that a missing, INVALID or partial-only intents generation index refuses the cycle; bridges ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN."
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_row_counts_10525_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10525 disposable PostgreSQL proof that the retention row-count fact_work_items arm and the pre-delete work-item lock stay on the migration 294 generation index (custom and forced-generic plans, seeded drop-index REDs, executed lock buffers tracking the batch), that the arm counts exactly the scope_generations cascade envelope including a planted scope-mismatched row, that a missing, INVALID or partial-only index refuses the cycle, and that a foreign FOR UPDATE hold on a retained work row neither blocks the cycle nor loses its row; bridges ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN."
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_samesha_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7981 disposable PostgreSQL 18 proof that the general and targeted candidate queries admit the same same-SHA duplicates past the count window in lockstep, that the witness retains each batch's newest copy per identity, and that a covered-but-never-activated generation prunes past the hard ceiling while an uncovered writer is retained and counted, enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does. local run passed all 3 tests in 6.81s wall with the migrated-schema setup on postgres:16 on 2026-10-14"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_search_index_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7427 disposable PostgreSQL 18 proof that the retention pass pre-deletes a superseded generation's search index terms and documents in committed batches before its targeted re-lock (0 rows at the re-lock, 45000 on main), admits only drained generations (search_index_undrained otherwise), skips a candidate whose advisory lock another session holds (advisory_lock_busy), that the marked candidate read prepares against the migrated schema, and (#7427 PR2 c3) that the generation freshness check returns (false, nil) for a pruned generation behind a NULL active pointer while the active, pending and unknown-scope branches keep their contract; enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does. local run passed all 4 tests in 10.4s wall with the migrated-schema setup on PostgreSQL 18.6 on 2026-10-15; with the c3 proof all 5 passed in 10.7s on 2026-10-16"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_smart_retention_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11936 disposable PostgreSQL 18 proofs for per-class generation retention (deactivated 24h/0-kept, vuln_intel MinSuperseded=2 with priorGenerationSupplyChainImpactSQL recovery, general MinSuperseded=5, failed 7d with live_work/uncovered_writer guards), EXPLAIN (ANALYZE, BUFFERS) index plans, active canonical winners EXCEPT ALL = 0/0 parity, and multi-batch supports predrain concurrency keeping delete_scope_generations < 50ms and ScopeLockHold bounded under -race"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_terms_foreign_key_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7427 PR3 disposable PostgreSQL 18 proof on the bootstrapped schema with the terms generation foreign key dropped by migration 191: the retention pass prunes a generation whose terms an earlier pre-delete removed and one whose 10000 terms were all present, leaves no terms row and a zero orphan census; a late writer's terms for a pruned generation (rejected with 23503 before 191) are stored, listed by the census as one terms orphan, invisible to EshuSearchIndexStore.Search, and deleted by the orphan sweep; enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN. local run passed both tests in 6.8s of test time on PostgreSQL 18.6 on 2026-10-16"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_retention_uncovered_writer_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7472 disposable PostgreSQL 18 proof that retention keeps an uncovered superseded writer (reconcile-probe evidence) at any age while still pruning a covered writer, enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does. local run passed in 1.30s wall with the full 188-migration setup on postgres:18 on 2026-10-10"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/gomodules/fence_concurrency_live_test.go
     tag: ~

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	retentioncache "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/cache"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // retired11937FactRecordIndexes lists the nine verified zero-scan fact_records
@@ -69,17 +70,17 @@ var retired11937Part1BFactRecordIndexes = []struct {
 }
 
 // TestGenerationRetentionRowCountCacheMatchesOracleArms pins that the derived
-// cache queries account for every single arm of generationRetentionRowCountsQuery
+// cache queries account for every single arm of generation.RowCountsQuery
 // (cacheable owned + live volatile + 5 batch-dependent content-attribution = 48 total)
 // and carry a positive versioned SchemaVersion fingerprint.
 func TestGenerationRetentionRowCountCacheMatchesOracleArms(t *testing.T) {
 	t.Parallel()
 
-	q := generationRetentionRowCountCacheQueries
+	q := generation.RowCountCacheQueries
 	gotTotal := len(q.OwnedTables) + len(q.VolatileTables) + len(retentioncache.ContentTables())
-	wantArms := strings.Count(generationRetentionRowCountsQuery, " AS table_name")
+	wantArms := strings.Count(generation.RowCountsQuery, " AS table_name")
 	if gotTotal != wantArms {
-		t.Fatalf("derived cache tables = %d (%d owned + %d volatile + %d content), want %d arms in generationRetentionRowCountsQuery",
+		t.Fatalf("derived cache tables = %d (%d owned + %d volatile + %d content), want %d arms in generation.RowCountsQuery",
 			gotTotal, len(q.OwnedTables), len(q.VolatileTables), len(retentioncache.ContentTables()), wantArms)
 	}
 	if len(q.OwnedTables) < 20 {

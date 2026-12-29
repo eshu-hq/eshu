@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
@@ -71,9 +72,9 @@ func (o retentionCascadeOutcome) verdict(allowDefer bool) error {
 // between the targeted re-lock and that lock step.
 func runRetentionCascadePass(ctx context.Context, database *sql.DB, beforeWorkLock func()) (retentionCascadeOutcome, error) {
 	var outcome retentionCascadeOutcome
-	store := NewGenerationRetentionStore(workLockProbeDB{SQLDB: SQLDB{DB: database}, outcome: &outcome})
-	store.beforeWorkLockRecheck = beforeWorkLock
-	result, err := store.PruneSupersededGenerations(ctx, GenerationRetentionPolicy{
+	store := generation.NewGenerationRetentionStore(workLockProbeDB{SQLDB: SQLDB{DB: database}, outcome: &outcome})
+	store.BeforeWorkLockRecheck = beforeWorkLock
+	result, err := store.PruneSupersededGenerations(ctx, generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 0,
 		MaxSupersededAge:         7 * 24 * time.Hour,
 		BatchGenerationLimit:     10,

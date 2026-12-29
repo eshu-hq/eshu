@@ -8,8 +8,6 @@ package postgres
 //eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
-	"context"
-	"database/sql"
 	"slices"
 	"testing"
 
@@ -17,36 +15,6 @@ import (
 
 	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 )
-
-// factKeyCensusRow is one row of factkeys.OrphanCensusSQL.
-type factKeyCensusRow struct {
-	table      string
-	scope      string
-	generation string
-	orphans    int64
-}
-
-// factKeyOrphanCensus runs the shipped operator census.
-func factKeyOrphanCensus(t *testing.T, ctx context.Context, database *sql.DB) []factKeyCensusRow {
-	t.Helper()
-	rows, err := database.QueryContext(ctx, factkeys.OrphanCensusSQL)
-	if err != nil {
-		t.Fatalf("run key sidecar orphan census: %v", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var census []factKeyCensusRow
-	for rows.Next() {
-		var row factKeyCensusRow
-		if err := rows.Scan(&row.table, &row.scope, &row.generation, &row.orphans); err != nil {
-			t.Fatalf("scan key sidecar orphan census: %v", err)
-		}
-		census = append(census, row)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("read key sidecar orphan census: %v", err)
-	}
-	return census
-}
 
 // TestFactKeyOrphanCensusCountsPlantedOrphansLive pins the #7420 operator
 // census on the migrated schema, where the per-fact foreign keys are gone:
@@ -77,7 +45,7 @@ VALUES ($1, $2, $3, 'package', 'pkg-census-live')`, envelopes[0].FactID, scope, 
 			t.Fatalf("fixture wrote no %s rows", table)
 		}
 	}
-	if got := factKeyOrphanCensus(t, ctx, database); len(got) != 0 {
+	if got := testfixtures.FactKeyOrphanCensus(t, ctx, database); len(got) != 0 {
 		t.Fatalf("census on a clean schema = %+v, want no rows", got)
 	}
 
@@ -96,12 +64,12 @@ VALUES ($1, $2, $3, 'npm', 'pkg-census', 'pid-census')`, []any{envelopes[0].Fact
 			t.Fatalf("plant orphan: %v", err)
 		}
 	}
-	want := []factKeyCensusRow{
-		{factkeys.ManifestConsumptionTable, scope, active, 2},
-		{factkeys.RegistryIdentityTable, scope, scope + "-other", 1},
-		{factkeys.RelationshipReferenceTable, scope, active, 1},
+	want := []testfixtures.FactKeyCensusRow{
+		{Table: factkeys.ManifestConsumptionTable, Scope: scope, Generation: active, Orphans: 2},
+		{Table: factkeys.RegistryIdentityTable, Scope: scope, Generation: scope + "-other", Orphans: 1},
+		{Table: factkeys.RelationshipReferenceTable, Scope: scope, Generation: active, Orphans: 1},
 	}
-	if got := factKeyOrphanCensus(t, ctx, database); !slices.Equal(got, want) {
+	if got := testfixtures.FactKeyOrphanCensus(t, ctx, database); !slices.Equal(got, want) {
 		t.Fatalf("census with planted orphans = %+v, want %+v", got, want)
 	}
 
@@ -123,7 +91,7 @@ VALUES ($1, $2, $3, 'npm', 'pkg-census', 'pid-census')`, []any{envelopes[0].Fact
 			t.Errorf("orphan cleanup for %s deleted %v, want %v", generation, got, wantDeleted)
 		}
 	}
-	if got := factKeyOrphanCensus(t, ctx, database); len(got) != 0 {
+	if got := testfixtures.FactKeyOrphanCensus(t, ctx, database); len(got) != 0 {
 		t.Fatalf("census after clearing the orphans = %+v, want no rows", got)
 	}
 	for _, table := range factKeyTables {

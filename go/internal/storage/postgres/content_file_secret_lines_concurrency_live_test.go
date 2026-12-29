@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // secretLinesBatchUpsert upserts n keys of repo-c in key order (one statement,
@@ -120,7 +121,7 @@ func TestContentFileSecretLinesConcurrentWritersStayConsistentLive(t *testing.T)
 	go func() {
 		defer wg.Done()
 		for runCtx.Err() == nil {
-			_, err := execRowsAffected(runCtx, SQLDB{DB: db}, pruneContentFilesForGenerationsQuery, array.Of([]string{"gen-c-old"}))
+			_, err := generation.ExecRowsAffected(runCtx, SQLDB{DB: db}, generation.PruneContentFilesForGenerationsQuery, array.Of([]string{"gen-c-old"}))
 			record("prune", err)
 		}
 	}()

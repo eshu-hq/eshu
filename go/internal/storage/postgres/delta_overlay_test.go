@@ -13,6 +13,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -120,7 +121,7 @@ func TestListActivePackageManifestDependencyFactsResolvesReachedScopesInOneBatch
 			{"scope-2", "base-2", "superseded"},
 			{"scope-3", "base-3", "superseded"},
 		}},
-		{rows: [][]any{{retentionHashID("scope", "scope-3")}}}, // prune probe
+		{rows: [][]any{{generation.RetentionHashID("scope", "scope-3")}}}, // prune probe
 		{rows: [][]any{ // overlay inputs for scopes 1 and 2
 			manifestOverlayRepositoryRow("scope-1", "delta-1"),
 			manifestOverlayRepositoryRow("scope-2", "delta-2"),
@@ -215,7 +216,7 @@ func TestOverlayDeltaBaseBatchesMultipleIncrementalChainsInAtMostTwoStatements(t
 			{"scope-3", "d1-3", true, "superseded", "c3-b"},
 			{"scope-3", "d2-3", true, "active", "c3-c"},
 		}},
-		{rows: [][]any{{retentionHashID("scope", "scope-3")}}}, // 1 batched retention probe: scope-3 pruned
+		{rows: [][]any{{generation.RetentionHashID("scope", "scope-3")}}}, // 1 batched retention probe: scope-3 pruned
 		{rows: [][]any{ // 1 batched overlay-inputs read for surviving scopes 1 and 2
 			manifestOverlayRepositoryRow("scope-1", "d1-1"),
 			manifestOverlayRepositoryRow("scope-1", "d2-1"),

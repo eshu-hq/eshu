@@ -20,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // TestMigration529DropLeasesAndObsoleteTriggersLive proves #12918 PR 3
@@ -33,7 +34,7 @@ import (
 //     triggers), and cold-table cutover marker guard remain intact and enabled,
 //   - full -race concurrent ClaimBatch, Heartbeat, Ack, Fail (retry and
 //     dead-letter), container_image_identity epoch-fenced Claim/Ack,
-//     stale-generation supersession, and GenerationRetentionStore.countRows
+//     stale-generation supersession, and generation.GenerationRetentionStore.CountRows
 //     succeed with zero 23505/40P01 regressions.
 func TestMigration529DropLeasesAndObsoleteTriggersLive(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN"))
@@ -415,16 +416,16 @@ INSERT INTO fact_work_items (
 		t.Fatalf("stale work item status = %q, want superseded", status)
 	}
 
-	// Prove GenerationRetentionStore.countRows works post-529 with zero
+	// Prove generation.GenerationRetentionStore.CountRows works post-529 with zero
 	// reference to the dropped fact_work_item_leases table.
 	tx, err := SQLDB{DB: db}.Begin(ctx)
 	if err != nil {
 		t.Fatalf("begin retention count tx: %v", err)
 	}
-	totals, _, _, err := GenerationRetentionStore{}.countRows(ctx, tx, []string{scopeID}, []string{oldGen})
+	totals, _, _, err := generation.GenerationRetentionStore{}.CountRows(ctx, tx, []string{scopeID}, []string{oldGen})
 	_ = tx.Rollback()
 	if err != nil {
-		t.Fatalf("GenerationRetentionStore.countRows post-529: %v", err)
+		t.Fatalf("generation.GenerationRetentionStore.CountRows post-529: %v", err)
 	}
 	if _, hasLease := totals["fact_work_item_leases"]; hasLease {
 		t.Fatalf("retention totals still include fact_work_item_leases: %v", totals)

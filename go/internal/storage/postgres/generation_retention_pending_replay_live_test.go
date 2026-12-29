@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/rebuild/reset"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 )
@@ -222,7 +223,7 @@ func TestGenerationRetentionRelockConcurrentClaimAndWriteMarkerInterleavingLive(
 		policy := DefaultGenerationRetentionPolicy()
 		var (
 			wg        sync.WaitGroup
-			relockRes []generationRetentionCandidate
+			relockRes []generation.Candidate
 			relockErr error
 		)
 		wg.Add(1)
@@ -235,12 +236,12 @@ func TestGenerationRetentionRelockConcurrentClaimAndWriteMarkerInterleavingLive(
 			}
 			defer func() { _ = tx.Rollback() }()
 			rows, err := tx.QueryContext(ctx, targetedCandidateLockBlockingMirror,
-				policy.targetedLockArgs(now, []string{}, []string{scopeID}, []string{genID})...)
+				policy.TargetedLockArgs(now, []string{}, []string{scopeID}, []string{genID})...)
 			if err != nil {
 				relockErr = err
 				return
 			}
-			relockRes, relockErr = scanRetentionCandidates(rows)
+			relockRes, relockErr = generation.ScanCandidates(rows)
 		}()
 
 		waitForPendingReplayLockWait(t, ctx, database, "retention: targeted candidate lock")
@@ -265,7 +266,7 @@ func TestGenerationRetentionRelockConcurrentClaimAndWriteMarkerInterleavingLive(
 			t.Fatalf("targeted lock mirror: %v", relockErr)
 		}
 		for _, candidate := range relockRes {
-			if candidate.generationID == genID && !candidate.uncovered && !candidate.deltaProtected {
+			if candidate.GenerationID == genID && !candidate.Uncovered && !candidate.DeltaProtected {
 				t.Fatalf("TargetedCandidateLock returned %s as prunable after concurrent write-start marker commit: %+v", genID, relockRes)
 			}
 		}
@@ -306,7 +307,7 @@ func TestGenerationRetentionRelockConcurrentClaimAndWriteMarkerInterleavingLive(
 			)
 			store := NewGenerationRetentionStore(SQLDB{DB: database})
 			store.Now = func() time.Time { return now }
-			store.beforeWorkLockRecheck = func() {
+			store.BeforeWorkLockRecheck = func() {
 				once.Do(func() {
 					if tc.setLeaseOwner {
 						_, raceErr = database.ExecContext(ctx,
@@ -429,22 +430,22 @@ func TestGenerationRetentionRelockConcurrentClaimAndWriteMarkerInterleavingLive(
 		var hookErr error
 		store := NewGenerationRetentionStore(SQLDB{DB: database})
 		store.Now = func() time.Time { return now }
-		store.beforeChunkPredrainWorkRecheck = func() {
+		store.BeforeChunkPredrainWorkRecheck = func() {
 			hookCalled = true
 			_, hookErr = database.ExecContext(ctx,
 				`UPDATE fact_work_items SET status = 'pending', lease_owner = NULL, claim_until = NULL, updated_at = $2 WHERE work_item_id = $1`,
 				workID, now)
 		}
 		policy := DefaultGenerationRetentionPolicy()
-		target := generationRetentionCandidate{
-			scopeID:        scopeID,
-			generationID:   genID,
-			scopeKind:      "repository",
-			supersededAt:   old,
-			observedAt:     old,
-			retentionClass: GenerationRetentionClassFailed,
+		target := generation.Candidate{
+			ScopeID:        scopeID,
+			GenerationID:   genID,
+			ScopeKind:      "repository",
+			SupersededAt:   old,
+			ObservedAt:     old,
+			RetentionClass: GenerationRetentionClassFailed,
 		}
-		batchRes, err := store.predrainChunkBatch(ctx, SQLDB{DB: database}, now, policy, target, 100)
+		batchRes, err := store.PredrainChunkBatch(ctx, SQLDB{DB: database}, now, policy, target, 100)
 		if hookErr != nil {
 			t.Fatalf("hook commit replay: %v", hookErr)
 		}
@@ -454,11 +455,11 @@ func TestGenerationRetentionRelockConcurrentClaimAndWriteMarkerInterleavingLive(
 		if err != nil {
 			t.Fatalf("predrainChunkBatch() error = %v", err)
 		}
-		if batchRes.committed || batchRes.chunk.factsDeleted != 0 {
+		if batchRes.Committed || batchRes.Chunk.FactsDeleted != 0 {
 			t.Fatalf("predrainChunkBatch() = %+v, want uncommitted with 0 facts deleted", batchRes)
 		}
-		if batchRes.stopped != chunkPredrainStopIneligible {
-			t.Fatalf("predrainChunkBatch().stopped = %q, want %q", batchRes.stopped, chunkPredrainStopIneligible)
+		if batchRes.Stopped != generation.ChunkPredrainStopIneligible {
+			t.Fatalf("predrainChunkBatch().stopped = %q, want %q", batchRes.Stopped, generation.ChunkPredrainStopIneligible)
 		}
 		assertPendingReplayRowCount(t, ctx, database, `SELECT count(*) FROM fact_records WHERE generation_id = $1`, genID, 2)
 		assertPendingReplayWorkStatus(t, ctx, database, workID, "pending")
@@ -491,7 +492,7 @@ INSERT INTO fact_records (
 		)
 		store := NewGenerationRetentionStore(SQLDB{DB: database})
 		store.Now = func() time.Time { return now }
-		store.beforeChunkPredrainPage = func() {
+		store.BeforeChunkPredrainPage = func() {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -505,20 +506,20 @@ INSERT INTO fact_records (
 		}
 
 		policy := DefaultGenerationRetentionPolicy()
-		target := generationRetentionCandidate{
-			scopeID:        scopeID,
-			generationID:   genID,
-			scopeKind:      "repository",
-			supersededAt:   old,
-			observedAt:     old,
-			retentionClass: GenerationRetentionClassFailed,
+		target := generation.Candidate{
+			ScopeID:        scopeID,
+			GenerationID:   genID,
+			ScopeKind:      "repository",
+			SupersededAt:   old,
+			ObservedAt:     old,
+			RetentionClass: GenerationRetentionClassFailed,
 		}
-		batchRes, err := store.predrainChunkBatch(ctx, SQLDB{DB: database}, now, policy, target, 2)
+		batchRes, err := store.PredrainChunkBatch(ctx, SQLDB{DB: database}, now, policy, target, 2)
 		wg.Wait()
 		if err != nil {
 			t.Fatalf("predrainChunkBatch() error = %v", err)
 		}
-		if !batchRes.committed || batchRes.chunk.factsDeleted != 2 {
+		if !batchRes.Committed || batchRes.Chunk.FactsDeleted != 2 {
 			t.Fatalf("predrainChunkBatch() = %+v, want committed with 2 facts deleted", batchRes)
 		}
 		if replayErr != nil {
@@ -547,19 +548,19 @@ INSERT INTO fact_records (
 		store := NewGenerationRetentionStore(SQLDB{DB: database})
 		store.Now = func() time.Time { return now }
 		policy := DefaultGenerationRetentionPolicy()
-		target := generationRetentionCandidate{
-			scopeID:        scopeID,
-			generationID:   genID,
-			scopeKind:      "repository",
-			supersededAt:   old,
-			observedAt:     old,
-			retentionClass: GenerationRetentionClassFailed,
+		target := generation.Candidate{
+			ScopeID:        scopeID,
+			GenerationID:   genID,
+			ScopeKind:      "repository",
+			SupersededAt:   old,
+			ObservedAt:     old,
+			RetentionClass: GenerationRetentionClassFailed,
 		}
-		batchRes, err := store.predrainChunkBatch(ctx, SQLDB{DB: database}, now, policy, target, 2)
+		batchRes, err := store.PredrainChunkBatch(ctx, SQLDB{DB: database}, now, policy, target, 2)
 		if err != nil {
 			t.Fatalf("predrainChunkBatch(batch 1) error = %v", err)
 		}
-		if !batchRes.committed || batchRes.drained || batchRes.chunk.factsDeleted != 2 {
+		if !batchRes.Committed || batchRes.Drained || batchRes.Chunk.FactsDeleted != 2 {
 			t.Fatalf("predrainChunkBatch(batch 1) = %+v, want committed=true drained=false factsDeleted=2", batchRes)
 		}
 
@@ -642,11 +643,11 @@ INSERT INTO scope_generations (
 		defer func() { _ = txA.Rollback() }()
 		policy := DefaultGenerationRetentionPolicy()
 		rows, err := txA.QueryContext(ctx, generationRetentionTargetedCandidateQuery,
-			policy.targetedLockArgs(now, []string{}, []string{scopeID}, []string{genID})...)
+			policy.TargetedLockArgs(now, []string{}, []string{scopeID}, []string{genID})...)
 		if err != nil {
 			t.Fatalf("txA targeted lock: %v", err)
 		}
-		locked, err := scanRetentionCandidates(rows)
+		locked, err := generation.ScanCandidates(rows)
 		if err != nil {
 			t.Fatalf("txA scan locked: %v", err)
 		}
@@ -689,8 +690,8 @@ INSERT INTO scope_generations (
 		// With blocking FOR UPDATE this triggers SQLSTATE 40P01; with NOWAIT + SAVEPOINT
 		// Session A immediately drops the busy candidate and commits without deadlock.
 		store := NewGenerationRetentionStore(sqlDB)
-		res := newGenerationRetentionResult()
-		kept, err := store.lockAndRecheckCandidateWork(ctx, txA, locked, &res)
+		res := GenerationRetentionResult{PhaseDurations: make(map[string]time.Duration), Skipped: make(map[string]int)}
+		kept, err := store.LockAndRecheckCandidateWork(ctx, txA, locked, &res)
 		if err != nil {
 			t.Fatalf("lockAndRecheckCandidateWork() error = %v, want nil (no 40P01 deadlock)", err)
 		}
@@ -731,17 +732,17 @@ INSERT INTO scope_generations (
 		var hookCalled bool
 		store := NewGenerationRetentionStore(SQLDB{DB: database})
 		store.Now = func() time.Time { return now }
-		store.beforeChunkPredrainWorkRecheck = func() { hookCalled = true }
+		store.BeforeChunkPredrainWorkRecheck = func() { hookCalled = true }
 		policy := DefaultGenerationRetentionPolicy()
-		target := generationRetentionCandidate{
-			scopeID:        scopeID,
-			generationID:   genID,
-			scopeKind:      "repository",
-			supersededAt:   old,
-			observedAt:     old,
-			retentionClass: GenerationRetentionClassFailed,
+		target := generation.Candidate{
+			ScopeID:        scopeID,
+			GenerationID:   genID,
+			ScopeKind:      "repository",
+			SupersededAt:   old,
+			ObservedAt:     old,
+			RetentionClass: GenerationRetentionClassFailed,
 		}
-		batchRes, err := store.predrainChunkBatch(ctx, SQLDB{DB: database}, now, policy, target, 100)
+		batchRes, err := store.PredrainChunkBatch(ctx, SQLDB{DB: database}, now, policy, target, 100)
 		if err != nil {
 			t.Fatalf("predrainChunkBatch() error = %v", err)
 		}
@@ -751,11 +752,11 @@ INSERT INTO scope_generations (
 		if !hookCalled {
 			t.Fatal("beforeChunkPredrainWorkRecheck was not invoked; generation lock dropped candidate before recheckChunkPredrainWork")
 		}
-		if batchRes.committed || batchRes.chunk.factsDeleted != 0 {
+		if batchRes.Committed || batchRes.Chunk.FactsDeleted != 0 {
 			t.Fatalf("predrainChunkBatch() = %+v, want uncommitted with 0 facts deleted", batchRes)
 		}
-		if batchRes.stopped != chunkPredrainStopRowBusy {
-			t.Fatalf("predrainChunkBatch().stopped = %q, want %q (NOWAIT busy work row)", batchRes.stopped, chunkPredrainStopRowBusy)
+		if batchRes.Stopped != generation.ChunkPredrainStopRowBusy {
+			t.Fatalf("predrainChunkBatch().stopped = %q, want %q (NOWAIT busy work row)", batchRes.Stopped, generation.ChunkPredrainStopRowBusy)
 		}
 		assertPendingReplayRowCount(t, ctx, database, `SELECT count(*) FROM fact_records WHERE generation_id = $1`, genID, 2)
 		assertPendingReplayWorkStatus(t, ctx, database, workID, "pending")
@@ -1033,15 +1034,15 @@ WHERE g.scope_id LIKE 'contention-scope-%'
 			store.Now = func() time.Time { return now }
 			for iter := 0; iter < 3; iter++ {
 				for _, item := range contended {
-					target := generationRetentionCandidate{
-						scopeID:        item.scopeID,
-						generationID:   item.genID,
-						scopeKind:      "repository",
-						supersededAt:   old,
-						observedAt:     old,
-						retentionClass: GenerationRetentionClassFailed,
+					target := generation.Candidate{
+						ScopeID:        item.scopeID,
+						GenerationID:   item.genID,
+						ScopeKind:      "repository",
+						SupersededAt:   old,
+						ObservedAt:     old,
+						RetentionClass: GenerationRetentionClassFailed,
 					}
-					if _, err := store.predrainChunkBatch(ctx, sqlDB, now, policy, target, 4); err != nil {
+					if _, err := store.PredrainChunkBatch(ctx, sqlDB, now, policy, target, 4); err != nil {
 						recordErr(fmt.Sprintf("predrain-%d", id), err)
 					}
 				}
@@ -1260,13 +1261,13 @@ FROM generate_series(1, 200) AS n`)
 	execSQL(t, ctx, database, `ANALYZE ingestion_scopes, scope_generations, fact_work_items, eshu_search_index_documents, eshu_search_index_terms`)
 
 	policy := DefaultGenerationRetentionPolicy()
-	candidatePlan := explainTextLines(t, ctx, database, generationRetentionCandidateQuery, policy.candidateQueryArgs(now)...)
-	relockArgs := policy.targetedLockArgs(now, []string{},
+	candidatePlan := explainTextLines(t, ctx, database, generationRetentionCandidateQuery, policy.CandidateQueryArgs(now)...)
+	relockArgs := policy.TargetedLockArgs(now, []string{},
 		[]string{"vuln-1", "deact-1", "repo-11", "repo-20"},
 		[]string{"vuln-1-g1", "deact-1-g1", "repo-11-fail-old", "repo-20-fail-old"})
 	relockPlan := explainTextLines(t, ctx, database, generationRetentionTargetedCandidateQuery, relockArgs...)
 	predrainPlan := explainTextLines(t, ctx, database, generationRetentionChunkPredrainLockQuery,
-		policy.targetedLockArgs(now, []string{}, []string{"repo-20"}, []string{"repo-20-fail-old"})...)
+		policy.TargetedLockArgs(now, []string{}, []string{"repo-20"}, []string{"repo-20-fail-old"})...)
 	workRecheckPlan := explainTextLines(t, ctx, database, statements.LockAndRecheckCandidateWork,
 		[]string{"vuln-1-g1", "deact-1-g1", "repo-11-fail-old", "repo-20-fail-old"},
 		[]string{"vuln-1", "deact-1", "repo-11", "repo-20"})
@@ -1306,15 +1307,15 @@ FROM generate_series(1, 200) AS n`)
 	if outPath := strings.TrimSpace(os.Getenv("ESHU_EXPLAIN_OUT_FILE")); outPath != "" {
 		store := NewGenerationRetentionStore(SQLDB{DB: database})
 		store.Now = func() time.Time { return now }
-		predrainTarget := generationRetentionCandidate{
-			scopeID:        "repo-20",
-			generationID:   "repo-20-fail-old",
-			scopeKind:      "repository",
-			supersededAt:   now.Add(-10 * 24 * time.Hour),
-			observedAt:     now.Add(-10 * 24 * time.Hour),
-			retentionClass: GenerationRetentionClassFailed,
+		predrainTarget := generation.Candidate{
+			ScopeID:        "repo-20",
+			GenerationID:   "repo-20-fail-old",
+			ScopeKind:      "repository",
+			SupersededAt:   now.Add(-10 * 24 * time.Hour),
+			ObservedAt:     now.Add(-10 * 24 * time.Hour),
+			RetentionClass: GenerationRetentionClassFailed,
 		}
-		predrainRes, err := store.predrainChunkBatch(ctx, SQLDB{DB: database}, now, policy, predrainTarget, 100)
+		predrainRes, err := store.PredrainChunkBatch(ctx, SQLDB{DB: database}, now, policy, predrainTarget, 100)
 		if err != nil {
 			t.Fatalf("predrainChunkBatch timing capture: %v", err)
 		}
@@ -1325,7 +1326,7 @@ FROM generate_series(1, 200) AS n`)
 		report := fmt.Sprintf(
 			"=== 1. CandidateQuery ===\n%s\n\n=== 2. TargetedCandidateLock ===\n%s\n\n=== 3. LockAndRecheckCandidateWork ===\n%s\n\n=== 4. ChunkPredrainLock ===\n%s\n\n=== 5. SearchIndex DeleteTermsBatchQuery (shipped) ===\n%s\n\n=== 6. SearchIndex DeleteDocumentsBatchQuery (shipped) ===\n%s\n\n=== 7. Runtime Timing & Lock-Hold Budget ===\npredrainChunkBatch: committed=%v drained=%v elapsed=%s\nPruneSupersededGenerations: pruned=%d by_class=%v duration=%s scope_lock_hold=%s phases=%v\n",
 			candidatePlan, relockPlan, workRecheckPlan, predrainPlan, searchTermsPlan, searchDocsPlan,
-			predrainRes.committed, predrainRes.drained, predrainRes.elapsed,
+			predrainRes.Committed, predrainRes.Drained, predrainRes.Elapsed,
 			pruneRes.GenerationsPruned, pruneRes.GenerationsPrunedByClass, pruneRes.Duration, pruneRes.ScopeLockHold, pruneRes.PhaseDurations,
 		)
 		if err := os.WriteFile(outPath, []byte(report), 0o600); err != nil {

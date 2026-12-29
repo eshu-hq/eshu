@@ -19,7 +19,7 @@ import (
 type AWSCloudRuntimeDriftTx = awsdrift.AWSCloudRuntimeDriftTx
 
 // AWSCloudRuntimeDriftBeginner opens a transaction for the drift write.
-// go/internal/storage/postgres/aws_cloud_runtime_drift_admission_beginner.go
+// go/internal/storage/postgres/aws/drift/admission_beginner.go
 // provides the production adapter (AWSCloudRuntimeDriftAdmissionBeginner,
 // wrapping the shared db.Beginner every other reducer writer that needs
 // a transaction uses); that direction compiles because internal/storage/postgres
@@ -169,7 +169,7 @@ var errAWSCloudRuntimeDriftMissingEvidenceAsOf = errors.New(
 // fact_records rows are stamped with (#5848, #5875 P1). Backed by a Postgres
 // sequence (aws_cloud_runtime_drift_fencing_token_seq, migration 089) in
 // production -- see PostgresAWSCloudRuntimeDriftFencingTokenIssuer
-// (go/internal/storage/postgres/aws_cloud_runtime_drift_fencing_token.go) --
+// (go/internal/storage/postgres/aws/drift/fencing_token.go) --
 // so the value reflects real cross-replica invocation order rather than any
 // individual reducer host's wall clock. See awsCloudRuntimeDriftAdmissionQuery's
 // doc comment for why the caller (AWSCloudRuntimeDriftHandler.Handle) must

@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // The #7797 base rule as deltaUnionBaseQuery and deltaUnionBasePrunedQuery
@@ -119,7 +120,7 @@ func seedDeltaBaseParity(t *testing.T, ctx context.Context, database *sql.DB, ca
 				(event_id, scope_id_hash, generation_id_hash, scope_class,
 				 policy_scope, policy_revision, reason, pruned_at)
 				VALUES ($1, $2, $3, 'repository', 'fleet', 'rev-1', 'superseded_window_expired', now())`,
-				"event-"+id, retentionHashID("scope", c.scopeID), retentionHashID("generation", id)); err != nil {
+				"event-"+id, generation.RetentionHashID("scope", c.scopeID), generation.RetentionHashID("generation", id)); err != nil {
 				t.Fatalf("seed prune event %s: %v", id, err)
 			}
 		}
@@ -144,7 +145,7 @@ func perScopeDeltaBase(t *testing.T, ctx context.Context, database *sql.DB, c de
 	}
 	var one int
 	err = database.QueryRowContext(ctx, perScopeDeltaBasePrunedQuery,
-		retentionHashID("scope", c.scopeID), retentionHashID("generation", id)).Scan(&one)
+		generation.RetentionHashID("scope", c.scopeID), generation.RetentionHashID("generation", id)).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return id
 	}

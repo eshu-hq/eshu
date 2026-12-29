@@ -7,8 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -18,56 +16,8 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
 
-// LoadAWSDriftARNSnapshot reads one AWS scope generation's ARN snapshot:
-// one payload identity per ARN, in ARN order, plus the input fingerprint
-// over the snapshot (contract.ComputeARNInputFingerprint). It runs the same
-// payload-hash expression the reopen listing fingerprints, so the stored
-// value matches what the listing recomputes in SQL for identical input
-// (#10878, first domain). The record path calls it for the generation the
-// run just classified; the next run diffs the recorded snapshot against
-// its fresh load to narrow to changed ARNs.
-func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) LoadAWSDriftARNSnapshot(
-	ctx context.Context,
-	scopeID string,
-	generationID string,
-) (reducercontract.AWSDriftReopenSnapshot, error) {
-	snapshot := reducercontract.AWSDriftReopenSnapshot{ScopeID: scopeID, GenerationID: generationID}
-	if l.DB == nil {
-		return snapshot, fmt.Errorf("aws cloud runtime drift evidence database is required")
-	}
-	rows, err := l.DB.QueryContext(ctx, backfill.AWSDriftSnapshotRowsSQL, scopeID, generationID)
-	if err != nil {
-		return snapshot, fmt.Errorf("list aws drift arn snapshot: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	hashes := map[string]string{}
-	for rows.Next() {
-		var arn, payloadHash string
-		if err := rows.Scan(&arn, &payloadHash); err != nil {
-			return snapshot, fmt.Errorf("scan aws drift arn snapshot: %w", err)
-		}
-		if strings.TrimSpace(arn) == "" {
-			continue
-		}
-		hashes[arn] = payloadHash
-	}
-	if err := rows.Err(); err != nil {
-		return snapshot, fmt.Errorf("iterate aws drift arn snapshot: %w", err)
-	}
-	arns := make([]string, 0, len(hashes))
-	for arn := range hashes {
-		arns = append(arns, arn)
-	}
-	sort.Strings(arns)
-	aligned := make([]string, 0, len(arns))
-	for _, arn := range arns {
-		aligned = append(aligned, hashes[arn])
-	}
-	snapshot.ARNIDs = arns
-	snapshot.ARNPayloadHashes = aligned
-	snapshot.Fingerprint = reducercontract.ComputeARNInputFingerprint(hashes)
-	return snapshot, nil
-}
+// LoadAWSDriftARNSnapshot lives in aws/drift with the evidence loader type.
+// The reopen record path below calls it through the root compat alias.
 
 // RecordAWSDriftReopenFingerprint stores the ARN snapshot of an
 // aws_cloud_runtime_drift run that is about to succeed (#10878), fenced on

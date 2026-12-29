@@ -5,9 +5,7 @@ package search_test
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -75,13 +73,6 @@ func openSearchLiveSchema(ctx context.Context, t *testing.T, prefix string) (*sq
 
 func quoteSearchLiveIdentifier(identifier string) string {
 	return `"` + strings.ReplaceAll(identifier, `"`, `""`) + `"`
-}
-
-// retentionHashID mirrors the generation-retention event id hash so live
-// proofs can seed retention events with production-shaped ids.
-func retentionHashID(kind string, value string) string {
-	sum := sha256.Sum256([]byte(kind + "\x00" + value))
-	return hex.EncodeToString(sum[:])
 }
 
 // copySearchIndexTermsToTableForTest bulk-loads term rows into a proof table

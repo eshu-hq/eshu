@@ -10,11 +10,12 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 )
 
 // TestCloudInventoryAndAWSDriftQueriesPruneDomainFamily13121 pins Slice 3 of
 // #13121: every fact_records scan in cloud_inventory_evidence_sql.go and
-// aws_cloud_runtime_drift_evidence_sql.go carries a
+// aws/drift/evidence_sql.go carries a
 // (<alias>.domain_family = 'cloud_infra' OR <alias>.domain_family IS NULL)
 // predicate inside its scan scope (including inside CROSS JOIN LATERAL ...
 // OFFSET 0 and LEFT JOIN LATERAL snapshot probes) while preserving the
@@ -59,19 +60,19 @@ func TestCloudInventoryAndAWSDriftQueriesPruneDomainFamily13121(t *testing.T) {
 		}
 	})
 
-	t.Run("listAWSCloudRuntimeResourcesForGenerationQuery", func(t *testing.T) {
+	t.Run("drift.ListAWSCloudRuntimeResourcesForGenerationQuery", func(t *testing.T) {
 		t.Parallel()
-		if got := strings.Count(listAWSCloudRuntimeResourcesForGenerationQuery, "FROM fact_records AS fact"); got != 1 {
+		if got := strings.Count(drift.ListAWSCloudRuntimeResourcesForGenerationQuery, "FROM fact_records AS fact"); got != 1 {
 			t.Fatalf("fact_records scan count = %d, want 1", got)
 		}
-		if got := strings.Count(listAWSCloudRuntimeResourcesForGenerationQuery, cloudPred("fact")); got != 1 {
+		if got := strings.Count(drift.ListAWSCloudRuntimeResourcesForGenerationQuery, cloudPred("fact")); got != 1 {
 			t.Fatalf("cloud_infra predicate count = %d, want 1", got)
 		}
 	})
 
-	t.Run("listActiveStateResourcesForAWSARNsQuery", func(t *testing.T) {
+	t.Run("drift.ListActiveStateResourcesForAWSARNsQuery", func(t *testing.T) {
 		t.Parallel()
-		q := listActiveStateResourcesForAWSARNsQuery
+		q := drift.ListActiveStateResourcesForAWSARNsQuery
 		if got := strings.Count(q, "FROM fact_records AS fact"); got != 2 {
 			t.Fatalf("fact_records scan count = %d, want 2", got)
 		}
@@ -104,7 +105,7 @@ func TestCloudInventoryAndAWSDriftQueriesPruneDomainFamily13121(t *testing.T) {
 			wantScans int
 		}{
 			{"cloud_inventory_evidence_sql.go", 3},
-			{"aws_cloud_runtime_drift_evidence_sql.go", 3},
+			{"aws/drift/evidence_sql.go", 3},
 		} {
 			raw, err := os.ReadFile(tc.file)
 			if err != nil {
@@ -126,7 +127,7 @@ func TestCloudInventoryAndAWSDriftQueriesPruneDomainFamily13121(t *testing.T) {
 
 // TestCloudInventoryAndAWSDriftFactKindsMatchDomainFamilyRegistry13121 guards
 // every fact_kind referenced by cloud_inventory_evidence_sql.go and
-// aws_cloud_runtime_drift_evidence_sql.go against facts.DomainFamilyForFactKind
+// aws/drift/evidence_sql.go against facts.DomainFamilyForFactKind
 // so adding a kind from another partition family fails hermetically.
 func TestCloudInventoryAndAWSDriftFactKindsMatchDomainFamilyRegistry13121(t *testing.T) {
 	t.Parallel()
@@ -164,15 +165,15 @@ func TestCloudInventoryAndAWSDriftFactKindsMatchDomainFamilyRegistry13121(t *tes
 			},
 		},
 		{
-			name: "listAWSCloudRuntimeResourcesForGenerationQuery",
-			sql:  listAWSCloudRuntimeResourcesForGenerationQuery,
+			name: "drift.ListAWSCloudRuntimeResourcesForGenerationQuery",
+			sql:  drift.ListAWSCloudRuntimeResourcesForGenerationQuery,
 			wantKinds: []string{
 				"aws_resource",
 			},
 		},
 		{
-			name: "listActiveStateResourcesForAWSARNsQuery",
-			sql:  listActiveStateResourcesForAWSARNsQuery,
+			name: "drift.ListActiveStateResourcesForAWSARNsQuery",
+			sql:  drift.ListActiveStateResourcesForAWSARNsQuery,
 			wantKinds: []string{
 				"aws_resource",
 				"terraform_state_resource",

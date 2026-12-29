@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // noWait bounds a step that must not wait on the other transaction. Every
@@ -24,9 +25,9 @@ import (
 const noWait = 10 * time.Second
 
 // prune runs one retention batch with the test policy.
-func (l *ledgerDB) prune(t *testing.T, ctx context.Context) postgres.GenerationRetentionResult {
+func (l *ledgerDB) prune(t *testing.T, ctx context.Context) generation.GenerationRetentionResult {
 	t.Helper()
-	result, err := postgres.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(ctx, prunePolicy(1_000_000))
+	result, err := generation.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(ctx, prunePolicy(1_000_000))
 	if err != nil {
 		t.Fatalf("PruneSupersededGenerations: %v", err)
 	}
@@ -264,7 +265,7 @@ func TestRetentionRacesLinkWriter(t *testing.T) {
 			defer wg.Done()
 			<-start
 			time.Sleep(pruneDelay)
-			_, pruneErr = postgres.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(ctx, prunePolicy(1_000_000))
+			_, pruneErr = generation.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(ctx, prunePolicy(1_000_000))
 		}()
 		close(start)
 		wg.Wait()
@@ -427,7 +428,7 @@ func TestRetentionAndOrphanPurgeDoNotBlock(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			_, pruneErr = postgres.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(ctx, prunePolicy(1_000_000))
+			_, pruneErr = generation.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(ctx, prunePolicy(1_000_000))
 		}()
 		wg.Wait()
 		cancel()

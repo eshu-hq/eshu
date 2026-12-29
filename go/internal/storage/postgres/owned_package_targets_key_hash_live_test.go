@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -485,8 +486,8 @@ VALUES
 INSERT INTO generation_retention_events
     (event_id, scope_id_hash, generation_id_hash, scope_class, policy_scope, policy_revision, reason, row_counts, pruned_at)
 VALUES ('event-pruned-3', $1, $2, 'repository', 'default', 'r1', 'superseded', '{}'::jsonb, now())`,
-		retentionHashID("scope", "scope-pruned-3"),
-		retentionHashID("generation", "gen-pruned3-base"),
+		generation.RetentionHashID("scope", "scope-pruned-3"),
+		generation.RetentionHashID("generation", "gen-pruned3-base"),
 	); err != nil {
 		t.Fatalf("seed prune event for scope-pruned-3: %v", err)
 	}

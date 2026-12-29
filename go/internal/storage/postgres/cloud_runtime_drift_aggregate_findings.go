@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scalars"
 
@@ -62,12 +63,12 @@ type CloudRuntimeDriftAggregateFilter struct {
 // matching FactKind.
 type CloudRuntimeDriftAggregateFindingRow struct {
 	// FactKind is MultiCloudRuntimeDriftFindingFactKind or
-	// AWSCloudRuntimeDriftFindingFactKind.
+	// drift.AWSCloudRuntimeDriftFindingFactKind.
 	FactKind string
 	// MultiCloud is populated when FactKind == MultiCloudRuntimeDriftFindingFactKind.
 	MultiCloud MultiCloudRuntimeDriftFindingRow
-	// AWS is populated when FactKind == AWSCloudRuntimeDriftFindingFactKind.
-	AWS AWSCloudRuntimeDriftFindingRow
+	// AWS is populated when FactKind == drift.AWSCloudRuntimeDriftFindingFactKind.
+	AWS drift.AWSCloudRuntimeDriftFindingRow
 }
 
 // ListActiveFindingsAcrossProviders returns one globally ordered page of
@@ -144,7 +145,7 @@ func (s MultiCloudRuntimeDriftFindingStore) CountActiveFindingsAcrossProviders(
 
 // scanCloudRuntimeDriftAggregateRow scans one result row and decodes its
 // payload with the SAME decoder the single-fact-kind stores use
-// (decodeMultiCloudRuntimeDriftFindingPayload / decodeAWSCloudRuntimeDriftFindingPayload),
+// (decodeMultiCloudRuntimeDriftFindingPayload / drift.DecodeAWSCloudRuntimeDriftFindingPayload),
 // selected by the row's own fact_kind column so this file never has to
 // duplicate either payload's decode logic.
 func scanCloudRuntimeDriftAggregateRow(rows db.Rows) (CloudRuntimeDriftAggregateFindingRow, error) {
@@ -165,12 +166,12 @@ func scanCloudRuntimeDriftAggregateRow(rows db.Rows) (CloudRuntimeDriftAggregate
 			return CloudRuntimeDriftAggregateFindingRow{}, err
 		}
 		out.MultiCloud = row
-	case AWSCloudRuntimeDriftFindingFactKind:
-		row := AWSCloudRuntimeDriftFindingRow{
+	case drift.AWSCloudRuntimeDriftFindingFactKind:
+		row := drift.AWSCloudRuntimeDriftFindingRow{
 			FactID: factID, ScopeID: scopeID, GenerationID: generationID,
 			SourceSystem: sourceSystem, ObservedAt: observedAt,
 		}
-		if err := decodeAWSCloudRuntimeDriftFindingPayload(payload, &row); err != nil {
+		if err := drift.DecodeAWSCloudRuntimeDriftFindingPayload(payload, &row); err != nil {
 			return CloudRuntimeDriftAggregateFindingRow{}, err
 		}
 		out.AWS = row
@@ -258,11 +259,11 @@ func buildCloudRuntimeDriftAggregateQuery(
 func cloudRuntimeDriftAggregateFactKinds(provider string) []string {
 	switch provider {
 	case "aws":
-		return []string{AWSCloudRuntimeDriftFindingFactKind}
+		return []string{drift.AWSCloudRuntimeDriftFindingFactKind}
 	case "gcp", "azure":
 		return []string{MultiCloudRuntimeDriftFindingFactKind}
 	default:
-		return []string{MultiCloudRuntimeDriftFindingFactKind, AWSCloudRuntimeDriftFindingFactKind}
+		return []string{MultiCloudRuntimeDriftFindingFactKind, drift.AWSCloudRuntimeDriftFindingFactKind}
 	}
 }
 

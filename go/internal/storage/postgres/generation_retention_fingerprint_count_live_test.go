@@ -60,7 +60,7 @@ func TestGenerationRetentionCountsReopenFingerprintsLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("begin: %v", err)
 	}
-	totals, _, _, err := GenerationRetentionStore{}.countRows(ctx, tx, []string{"fp-scope"}, []string{"fp-old"})
+	totals, _, _, err := GenerationRetentionStore{}.CountRows(ctx, tx, []string{"fp-scope"}, []string{"fp-old"})
 	_ = tx.Rollback()
 	if err != nil {
 		t.Fatalf("countRows() error = %v", err)
@@ -208,7 +208,7 @@ func TestGenerationRetentionSupportsArmCountsExactlyTheCascadeEnvelopeLive(t *te
 	if err != nil {
 		t.Fatalf("begin: %v", err)
 	}
-	totals, _, _, err := GenerationRetentionStore{}.countRows(ctx, tx, []string{scope}, []string{oldGen})
+	totals, _, _, err := GenerationRetentionStore{}.CountRows(ctx, tx, []string{scope}, []string{oldGen})
 	_ = tx.Rollback()
 	if err != nil {
 		t.Fatalf("countRows() error = %v", err)

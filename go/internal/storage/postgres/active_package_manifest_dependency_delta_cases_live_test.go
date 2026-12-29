@@ -18,6 +18,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // TestListActivePackageManifestDependencyFactsDeltaOverridesBasePinLive
@@ -126,7 +127,7 @@ INSERT INTO generation_retention_events
     (event_id, scope_id_hash, generation_id_hash, scope_class, policy_scope,
      policy_revision, reason, row_counts, pruned_at)
 VALUES ('event-1', $1, $2, 'repository', 'default', 'r1', 'superseded', '{}'::jsonb, clock_timestamp())`,
-		retentionHashID("scope", "scope-a"), retentionHashID("generation", "full-a"))
+		generation.RetentionHashID("scope", "scope-a"), generation.RetentionHashID("generation", "full-a"))
 
 	f.scope("scope-b")
 	f.generation("scope-b", deltaManifestGeneration{id: "full-b", commit: "b0"})

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	producerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/producers"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
 // canonicalGenerationSQL collapses whitespace and drops the table aliases the
@@ -66,9 +67,9 @@ func TestUncoveredWriterDefinitionsAgree(t *testing.T) {
 
 	selectors := map[string]string{
 		"uncoveredProjectionWritersQuery": sqlSpan(t, "probe", uncoveredProjectionWritersQuery, "WITH last_full AS (", ")\nSELECT generation.generation_id"),
-		"generationRetentionCandidateQuery": sqlSpan(t, "retention", generationRetentionCandidateQuery,
+		"statements.CandidateQuery": sqlSpan(t, "retention", statements.CandidateQuery,
 			"last_activated_full_write AS MATERIALIZED (", "\n),\n"),
-		"generationRetentionTargetedCandidateQuery": sqlSpan(t, "targeted retention", generationRetentionTargetedCandidateQuery,
+		"statements.TargetedCandidateLock": sqlSpan(t, "targeted retention", statements.TargetedCandidateLock,
 			"WITH last_activated_full_write AS MATERIALIZED (", "\n),\n"),
 		"producerstore.ManifestLessLeg": sqlSpan(t, "manifest-less leg", producerstore.ManifestLessLeg, "LEFT JOIN LATERAL (", ") AS last_full ON true"),
 	}
@@ -79,9 +80,9 @@ func TestUncoveredWriterDefinitionsAgree(t *testing.T) {
 	}
 
 	for name, sql := range map[string]string{
-		"uncoveredProjectionWritersQuery":           uncoveredProjectionWritersQuery,
-		"generationRetentionCandidateQuery":         generationRetentionCandidateQuery,
-		"generationRetentionTargetedCandidateQuery": generationRetentionTargetedCandidateQuery,
+		"uncoveredProjectionWritersQuery":  uncoveredProjectionWritersQuery,
+		"statements.CandidateQuery":        statements.CandidateQuery,
+		"statements.TargetedCandidateLock": statements.TargetedCandidateLock,
 	} {
 		if canonical := canonicalGenerationSQL(sql); !uncoveredWriterComparison.MatchString(canonical) {
 			t.Errorf("%s no longer flags an uncovered writer with the shared comparison", name)

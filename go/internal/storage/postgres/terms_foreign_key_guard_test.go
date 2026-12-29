@@ -54,7 +54,7 @@ var foreignKeyViolationPattern = regexp.MustCompile(`23503|ForeignKeyViolation|f
 // scope_generations rows, keyed path:declaration, with what removes the
 // generation's terms before it.
 var scopeGenerationDeleteSites = map[string]string{
-	"internal/storage/postgres/generation_retention_sql.go:deleteScopeGenerationsForRetentionQuery": "pruneCandidates; the pass pre-deletes the generation's terms and documents and admits only drained generations (#7427 PR1)",
+	"internal/storage/postgres/retention/generation/sql.go:DeleteScopeGenerationsForRetentionQuery": "pruneCandidates; the pass pre-deletes the generation's terms and documents and admits only drained generations (#7427 PR1)",
 }
 
 // stringLiterals concatenates every string literal under node, so comments
@@ -141,7 +141,7 @@ func pruneOrderViolations(t *testing.T, sources map[string]string) []string {
 			ast.Inspect(node, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.Ident:
-					if x.Name == "deleteScopeGenerationsForRetentionQuery" || x.Name == "pruneCandidates" {
+					if x.Name == "DeleteScopeGenerationsForRetentionQuery" || x.Name == "pruneCandidates" {
 						if x != nodeName(node) {
 							referrers[x.Name] = append(referrers[x.Name], name)
 						}
@@ -156,7 +156,7 @@ func pruneOrderViolations(t *testing.T, sources map[string]string) []string {
 		})
 	}
 	for ident, want := range map[string]string{
-		"deleteScopeGenerationsForRetentionQuery": "pruneCandidates",
+		"DeleteScopeGenerationsForRetentionQuery": "pruneCandidates",
 		"pruneCandidates":                         "PruneSupersededGenerations",
 	} {
 		if got := slices.Compact(slices.Sorted(slices.Values(referrers[ident]))); !slices.Equal(got, []string{want}) {
@@ -223,7 +223,7 @@ func TestNoCodePathReliesOnTheTermsGenerationForeignKey(t *testing.T) {
 		found, relied := termsForeignKeyFindings(t, rel, string(src))
 		sites = append(sites, found...)
 		reliance = append(reliance, relied...)
-		if isGo && strings.HasPrefix(rel, "internal/storage/postgres/generation_retention") {
+		if isGo && strings.HasPrefix(rel, "internal/storage/postgres/retention/generation") {
 			retentionSources[rel] = string(src)
 		}
 		return nil
@@ -272,21 +272,21 @@ func TestTermsForeignKeyGuardCatchesPlantedViolations(t *testing.T) {
 		}
 	}
 
-	const sqlFile = "package postgres\nconst deleteScopeGenerationsForRetentionQuery = `DELETE FROM scope_generations`\n"
+	const sqlFile = "package postgres\nconst DeleteScopeGenerationsForRetentionQuery = `DELETE FROM scope_generations`\n"
 	ordered := "package postgres\n" +
-		"func (s S) pruneCandidates() { _ = deleteScopeGenerationsForRetentionQuery }\n" +
+		"func (s S) pruneCandidates() { _ = DeleteScopeGenerationsForRetentionQuery }\n" +
 		"func (s S) PruneSupersededGenerations() { si := s.predeleteSearchIndex(); si.admit(); s.pruneCandidates() }\n"
 	if got := pruneOrderViolations(t, map[string]string{"a.go": sqlFile, "b.go": ordered}); len(got) != 0 {
 		t.Errorf("ordered pipeline: violations %v, want none", got)
 	}
 	for name, src := range map[string]string{
 		"prune before admit": "package postgres\n" +
-			"func (s S) pruneCandidates() { _ = deleteScopeGenerationsForRetentionQuery }\n" +
+			"func (s S) pruneCandidates() { _ = DeleteScopeGenerationsForRetentionQuery }\n" +
 			"func (s S) PruneSupersededGenerations() { si := s.predeleteSearchIndex(); s.pruneCandidates(); si.admit() }\n",
 		"no pre-delete": "package postgres\n" +
-			"func (s S) pruneCandidates() { _ = deleteScopeGenerationsForRetentionQuery }\n" +
+			"func (s S) pruneCandidates() { _ = DeleteScopeGenerationsForRetentionQuery }\n" +
 			"func (s S) PruneSupersededGenerations() { si := s.other(); si.admit(); s.pruneCandidates() }\n",
-		"second delete caller": ordered + "func (s S) purge() { _ = deleteScopeGenerationsForRetentionQuery }\n",
+		"second delete caller": ordered + "func (s S) purge() { _ = DeleteScopeGenerationsForRetentionQuery }\n",
 		"second prune caller":  ordered + "func (s S) purge() { s.pruneCandidates() }\n",
 	} {
 		if got := pruneOrderViolations(t, map[string]string{"a.go": sqlFile, "b.go": src}); len(got) == 0 {

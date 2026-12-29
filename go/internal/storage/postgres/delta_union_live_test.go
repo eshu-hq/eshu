@@ -22,6 +22,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/testutil/deltaunion"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -389,8 +390,8 @@ func TestFactStoreListFactsPrunedBaseRefusesLive(t *testing.T) {
 			 policy_scope, policy_revision, reason, pruned_at)
 		VALUES ('event-1', $1, $2, 'repository', 'fleet', 'rev-1',
 			'superseded_window_expired', now())`,
-		retentionHashID("scope", "scope-live-1"),
-		retentionHashID("generation", "gen-live-old")); err != nil {
+		generation.RetentionHashID("scope", "scope-live-1"),
+		generation.RetentionHashID("generation", "gen-live-old")); err != nil {
 		t.Fatalf("seed prune event: %v", err)
 	}
 	store := NewFactStore(SQLDB{DB: db})

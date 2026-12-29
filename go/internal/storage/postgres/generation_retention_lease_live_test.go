@@ -184,7 +184,7 @@ func TestGenerationRetentionPartitionLeaseContentionAndLossLive(t *testing.T) {
 	var active, maxConcurrent atomic.Int32
 
 	storeA := NewGenerationRetentionStore(SQLDB{DB: db})
-	storeA.beforePruneTransaction = func() {
+	storeA.BeforePruneTransaction = func() {
 		close(entered)
 		<-proceed
 	}

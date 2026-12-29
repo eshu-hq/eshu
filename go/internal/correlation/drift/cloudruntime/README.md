@@ -144,7 +144,7 @@ demonstrably drifted resource.
 Both are satisfied by making the distinction per attribute rather than per set:
 
 1. **The loader decides readable versus unreadable**, at
-   `go/internal/storage/postgres/aws_cloud_runtime_drift_value_attributes.go`,
+   `go/internal/storage/postgres/aws/drift/value_attributes.go`,
    because only it can see the encodings — a `redact.Value` marker, or the
    `package_type` completeness contradiction below. An unreadable key is left
    out of `ResourceRow.Attributes` and named in `ResourceRow.DegradedAttributes`.
@@ -208,7 +208,7 @@ a scalar (unknown/unparseable provider schema, or a known-sensitive key),
 the persisted attribute is a `{"marker","reason","source"}` object
 (`go/internal/security/redact.Value`), not a plain string. The `postgres` package
 loaders (`cloudObservedValueAttributes`/`stateDeclaredValueAttributes` in
-`go/internal/storage/postgres/aws_cloud_runtime_drift_value_attributes.go`)
+`go/internal/storage/postgres/aws/drift/value_attributes.go`)
 recognize that shape via `redact.IsRedactedValue` and omit the key from
 `ResourceRow.Attributes` entirely, before `ClassifyValueDrift` ever runs --
 so this package stays ignorant of the marker encoding. It is not silently

@@ -18,6 +18,7 @@ import (
 
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
@@ -338,7 +339,7 @@ func TestEshuSearchDocumentStoreDeltaActiveOverlayLive(t *testing.T) {
 				seedSearchDocDeltaScope(ctx, t, sqlDB, tc.fixture)
 				if tc.pruned {
 					if _, err := sqlDB.ExecContext(ctx, `INSERT INTO generation_retention_events (event_id, scope_id_hash, generation_id_hash, scope_class, policy_scope, policy_revision, reason, pruned_at) VALUES ($1, $2, $3, 'repository', 'fleet', 'rev-1', 'superseded_window_expired', now())`,
-						"event-"+tc.fixture.baseGen, retentionHashID("scope", tc.fixture.scopeID), retentionHashID("generation", tc.fixture.baseGen)); err != nil {
+						"event-"+tc.fixture.baseGen, generation.RetentionHashID("scope", tc.fixture.scopeID), generation.RetentionHashID("generation", tc.fixture.baseGen)); err != nil {
 						t.Fatalf("insert retention event: %v", err)
 					}
 				}

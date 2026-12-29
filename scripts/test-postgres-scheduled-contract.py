@@ -38,6 +38,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
     def test_generation_retention_globs_enrolled_in_pr_paths(self) -> None:
         self.assert_enrolled_globs(
             "go/internal/storage/postgres/generation_retention*.go",
+            "go/internal/storage/postgres/retention/generation/*.go",
             "go/internal/storage/postgres/retention/statements/*.go",
             "go/internal/storage/postgres/search/index/retention/*.go",
         )
@@ -122,8 +123,8 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue((ROOT / target).is_file(), target)
 
     def test_inventory_tfstate_origins_paths_enrolled_in_pr_paths(self) -> None:
+        self.assert_enrolled_globs("go/internal/storage/postgres/aws/drift/*.go")
         for target in (
-            "go/internal/storage/postgres/aws_cloud_runtime_drift_evidence.go",
             "go/internal/storage/postgres/cloud_inventory_evidence_sql.go",
             "go/internal/storage/postgres/cloud_inventory_identity_decode.go",
             "go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go",

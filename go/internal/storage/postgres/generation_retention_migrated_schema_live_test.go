@@ -201,7 +201,7 @@ func TestGenerationRetentionPrunesMigratedSchemaLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("begin: %v", err)
 	}
-	totals, _, _, err := GenerationRetentionStore{}.countRows(ctx, tx, []string{"scope-1"}, []string{"gen-old"})
+	totals, _, _, err := GenerationRetentionStore{}.CountRows(ctx, tx, []string{"scope-1"}, []string{"gen-old"})
 	_ = tx.Rollback()
 	if err != nil {
 		t.Fatalf("countRows() error = %v", err)

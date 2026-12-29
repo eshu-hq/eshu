@@ -12,6 +12,7 @@ import (
 	"time"
 
 	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/filters"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -176,41 +177,10 @@ func (o TerraformDriftOverlay) queryFilteredDiscoveryCandidates(
 	return tfstate.AppendMatchingTerraformStateCandidates(candidates, seen, tgCandidates, backendFilters), nil
 }
 
-// TerraformDriftOverlayGenerationMismatchFailureClass is the durable
-// failure_class for DriftConfigGenerationMismatchError. It labels reducer
-// retry, dead-letter, and log signals when a concurrent scope generation
-// activation races a repeatable-read drift overlay snapshot (#12942). It is
-// deliberately not enrolled in nonCountingReducerRetryFailureClasses so each
-// retry consumes a claim attempt and a persistent mismatch still converges
-// under the bounded dead-letter policy.
-const TerraformDriftOverlayGenerationMismatchFailureClass = "terraform_drift_overlay_generation_mismatch"
-
-// DriftConfigGenerationMismatchError reports that a drift overlay config read
-// requested an anchor generation that is not the scope's active generation.
-// Because a concurrent generation activation can race the repeatable-read
-// overlay snapshot, this error is retryable and self-classifies under
-// TerraformDriftOverlayGenerationMismatchFailureClass (#12942).
-type DriftConfigGenerationMismatchError struct {
-	ScopeID          string
-	AnchorGeneration string
-	ActiveGeneration string
-}
-
-// Error implements error, preserving the existing mismatch message format.
-func (e *DriftConfigGenerationMismatchError) Error() string {
-	return fmt.Sprintf(
-		"terraform drift overlay config generation mismatch: anchor %q is not the scope's active generation %q",
-		e.AnchorGeneration, e.ActiveGeneration,
-	)
-}
-
-// Retryable marks a generation-activation race as retryable on the durable queue.
-func (*DriftConfigGenerationMismatchError) Retryable() bool { return true }
-
-// FailureClass names the failure for queue status, metrics, and operator triage.
-func (*DriftConfigGenerationMismatchError) FailureClass() string {
-	return TerraformDriftOverlayGenerationMismatchFailureClass
-}
+// drift.DriftConfigGenerationMismatchError and
+// TerraformDriftOverlayGenerationMismatchFailureClass live in aws/drift with
+// the evidence loader that handles them; this file uses the root compat
+// aliases.
 
 // checkDriftConfigAnchorOn fails closed when generationID is not the scope's active generation.
 func checkDriftConfigAnchorOn(ctx context.Context, database db.Queryer, scopeID, generationID string) error {
@@ -232,7 +202,7 @@ func checkDriftConfigAnchorOn(ctx context.Context, database db.Queryer, scopeID,
 		return err
 	}
 	if !active.Valid || active.String != generationID {
-		return &DriftConfigGenerationMismatchError{
+		return &drift.DriftConfigGenerationMismatchError{
 			ScopeID:          scopeID,
 			AnchorGeneration: generationID,
 			ActiveGeneration: active.String,

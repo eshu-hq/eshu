@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // Retention timing (P8 of arbiter ruling arb-7127-3d; PB4 and PB7 of
@@ -112,8 +113,8 @@ func (f timingFixture) bigLinkQuery() string {
 
 func timingTemplateName(fixture string) string { return "eshu_rt_template_" + fixture }
 
-func timingPolicy(rowLimit int) postgres.GenerationRetentionPolicy {
-	return postgres.GenerationRetentionPolicy{
+func timingPolicy(rowLimit int) generation.GenerationRetentionPolicy {
+	return generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 0, MaxSupersededAge: time.Hour, BatchGenerationLimit: 100,
 		BatchRowLimit: rowLimit, PolicyScope: "global", PolicyRevision: "7127-pr3d-timing",
 	}
@@ -180,7 +181,7 @@ func TestRetentionTimingP8(t *testing.T) {
 		defer func() { _ = db.Close() }()
 		// Warm the clone the same way for every binary.
 		_, _ = db.ExecContext(ctx, `SELECT count(*) FROM fact_records`)
-		store := postgres.NewGenerationRetentionStore(postgres.SQLDB{DB: db})
+		store := generation.NewGenerationRetentionStore(postgres.SQLDB{DB: db})
 		for pass := 1; ; pass++ {
 			var bigBefore, bigAfter int64
 			if fixture.ledger {
@@ -396,7 +397,7 @@ func runLockProbe(t *testing.T, admin string, adminDB *sql.DB) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := postgres.NewGenerationRetentionStore(postgres.SQLDB{DB: db}).PruneSupersededGenerations(ctx, timingPolicy(rowLimit))
+		_, err := generation.NewGenerationRetentionStore(postgres.SQLDB{DB: db}).PruneSupersededGenerations(ctx, timingPolicy(rowLimit))
 		done <- err
 	}()
 	// pg_stat_activity keeps the first track_activity_query_size bytes

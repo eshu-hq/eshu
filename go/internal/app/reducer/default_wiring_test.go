@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	relationshipretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/relationships"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 )
@@ -42,11 +42,11 @@ func TestProductionWiringConsumesCapabilityDefaults(t *testing.T) {
 		},
 		{
 			name:            "generation retention policy",
-			defaultValue:    reducerGenerationRetentionPolicy(postgres.DefaultGenerationRetentionPolicy()),
+			defaultValue:    reducerGenerationRetentionPolicy(generation.DefaultGenerationRetentionPolicy()),
 			productionValue: generationRetentionCfg.Runner.Policy,
 			override: defaultWiringOverride{
 				reason: "the relationship sweep (#10823) and search-index PK reindex (#11944 Stage 2) are " +
-					"reducer settings outside postgres.GenerationRetentionPolicy: relationship sweep is on by " +
+					"reducer settings outside generation.GenerationRetentionPolicy: relationship sweep is on by " +
 					"default with relationshipretention.DefaultRowCap, and search-index PK reindex defaults to " +
 					"disabled with indexretention.DefaultReindex* bounds",
 				assert: assertGenerationRetentionPolicyOverridesMatchLeafDefaults,
@@ -107,7 +107,7 @@ func orphanSweepLabelStrings(labels []orphan.OrphanSweepLabel) []string {
 	return values
 }
 
-func reducerGenerationRetentionPolicy(policy postgres.GenerationRetentionPolicy) retention.Policy {
+func reducerGenerationRetentionPolicy(policy generation.GenerationRetentionPolicy) retention.Policy {
 	return retention.Policy{
 		MinSupersededGenerations:          policy.MinSupersededGenerations,
 		VulnIntelMinSupersededGenerations: policy.VulnIntelMinSupersededGenerations,

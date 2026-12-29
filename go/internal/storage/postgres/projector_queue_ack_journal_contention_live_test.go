@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // ajAuditSQL records every journal row at its transaction's commit: a
@@ -107,9 +108,9 @@ func ajRunBackground(d *sql.DB, scopes int, stop <-chan struct{}, wg *sync.WaitG
 			}
 		})
 	}
-	retention := NewGenerationRetentionStore(SQLDB{DB: d})
+	retention := generation.NewGenerationRetentionStore(SQLDB{DB: d})
 	retention.Now = func() time.Time { return time.Now().UTC().Add(2 * time.Hour) }
-	policy := GenerationRetentionPolicy{
+	policy := generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 1, MaxSupersededAge: time.Minute,
 		HardMaxSupersededAge: time.Minute, BatchGenerationLimit: 20, BatchRowLimit: 1_000_000,
 	}

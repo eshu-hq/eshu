@@ -73,7 +73,7 @@ func TestGenerationRetentionNarrowedCandidateTakenElsewhereLive(t *testing.T) {
 		}
 		defer func() { _ = other.Rollback() }()
 		store := NewGenerationRetentionStore(SQLDB{DB: database})
-		store.beforeTargetedLock = func() {
+		store.BeforeTargetedLock = func() {
 			if _, err := other.ExecContext(ctx, `SELECT 1 FROM scope_generations WHERE generation_id = 'n0' FOR UPDATE`); err != nil {
 				t.Errorf("other session lock: %v", err)
 			}
@@ -97,7 +97,7 @@ func TestGenerationRetentionNarrowedCandidateTakenElsewhereLive(t *testing.T) {
 		}
 		_ = other.Rollback()
 
-		store.beforeTargetedLock = nil
+		store.BeforeTargetedLock = nil
 		result, err = store.PruneSupersededGenerations(ctx, narrowPolicy())
 		if err != nil {
 			t.Fatalf("second prune: %v", err)
@@ -111,7 +111,7 @@ func TestGenerationRetentionNarrowedCandidateTakenElsewhereLive(t *testing.T) {
 		database, ctx := openGenerationRetentionMigratedSchema(t)
 		seedNarrowFixture(t, database)
 		store := NewGenerationRetentionStore(SQLDB{DB: database})
-		store.beforeTargetedLock = func() {
+		store.BeforeTargetedLock = func() {
 			if _, err := database.ExecContext(ctx, `INSERT INTO fact_work_items (work_item_id, scope_id, generation_id,
     stage, domain, status, created_at, updated_at)
 VALUES ('work-n0', 'scope-n', 'n0', 'projector', 'source_local', 'running', now(), now())`); err != nil {

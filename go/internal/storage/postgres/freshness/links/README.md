@@ -228,7 +228,7 @@ it, not from the log.
 
 ## Retention
 
-Generation retention (`go/internal/storage/postgres/generation_retention.go`)
+Generation retention (`go/internal/storage/postgres/retention/generation/store.go`)
 prunes the ledger in its own prune transaction, through `PrunedGenerationRowCounts` and
 `DeletePrunedGenerationRows`. Both take the candidates' scope ids and
 generation ids as parallel arrays.

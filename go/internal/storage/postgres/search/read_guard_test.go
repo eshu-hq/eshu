@@ -38,7 +38,7 @@ var searchIndexLifecycleOwners = []string{
 	// The #7427 pre-delete: deletes superseded generations' rows.
 	"internal/storage/postgres/search/index/retention/",
 	// Generation retention: counts a pruned generation's rows.
-	"internal/storage/postgres/generation_retention_",
+	"internal/storage/postgres/retention/generation/",
 }
 
 // searchIndexReadAllowlist names reviewed files whose statements name the

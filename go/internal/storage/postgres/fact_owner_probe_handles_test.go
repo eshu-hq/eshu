@@ -22,11 +22,10 @@ import (
 // nothing, so a fact id another scope holds would be skipped silently.
 func factOwnerWriteHandles() map[string]factwrite.Execer {
 	return map[string]factwrite.Execer{
-		"containerImageIdentityTx":        containerImageIdentityTx{},
-		"awsCloudRuntimeDriftAdmissionTx": awsCloudRuntimeDriftAdmissionTx{},
-		"serviceMaterializationTx":        serviceMaterializationTx{},
-		"supplyChainImpactTx":             supplyChainImpactTx{},
-		"SQLTx":                           SQLTx{},
+		"containerImageIdentityTx": containerImageIdentityTx{},
+		"serviceMaterializationTx": serviceMaterializationTx{},
+		"supplyChainImpactTx":      supplyChainImpactTx{},
+		"SQLTx":                    SQLTx{},
 	}
 }
 

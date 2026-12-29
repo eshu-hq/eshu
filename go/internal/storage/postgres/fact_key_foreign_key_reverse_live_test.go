@@ -156,7 +156,7 @@ VALUES ('reverse-writer', $1, $2, 'content', fact_domain_family('content'), 'rev
 	}
 	if restored := validatedCascadingFactKeys(t, ctx, database); restored != len(factKeyForeignKeyTables) {
 		t.Fatalf("validated cascading keys after the reverse procedure = %d, want %d (%v)",
-			restored, len(factKeyForeignKeyTables), factRecordsForeignKeys(t, ctx, database))
+			restored, len(factKeyForeignKeyTables), testfixtures.FactRecordsForeignKeys(t, ctx, database))
 	}
 	if _, err := database.ExecContext(ctx, `DELETE FROM fact_records WHERE scope_id = $1 AND generation_id = $2`, scope, active); err != nil {
 		t.Fatalf("delete facts under the restored keys: %v", err)
@@ -294,7 +294,7 @@ func TestFactKeyForeignKeyDropFailsLoudlyWhenKeyTableStaysBusyLive(t *testing.T)
 	if recorded {
 		t.Error("failed drop migration was recorded in the ledger; the next run would skip it")
 	}
-	if got := factRecordsForeignKeys(t, ctx, database); len(got) != 1 {
+	if got := testfixtures.FactRecordsForeignKeys(t, ctx, database); len(got) != 1 {
 		t.Errorf("foreign keys after the failed drop = %v, want the one held key left in place", got)
 	}
 	t.Logf("operator-visible error after %s: %v", elapsed.Round(time.Millisecond), err)

@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
 const cloudInventoryMultiCloudStateIndexName = "fact_records_terraform_state_resource_multicloud_identity_idx"
@@ -251,7 +252,7 @@ func explainCloudInventoryStateQuery(
 	query string,
 	encodedParam string,
 	generic bool,
-) awsDriftARNPlanNode {
+) testfixtures.DriftARNPlanNode {
 	t.Helper()
 	conn, err := database.Conn(ctx)
 	if err != nil {
@@ -279,7 +280,7 @@ func explainCloudInventoryStateQuery(
 		t.Fatalf("explain %s (generic=%t): %v", stmtName, generic, err)
 	}
 	var plans []struct {
-		Plan awsDriftARNPlanNode `json:"Plan"`
+		Plan testfixtures.DriftARNPlanNode `json:"Plan"`
 	}
 	if err := json.Unmarshal([]byte(raw), &plans); err != nil || len(plans) != 1 {
 		t.Fatalf("decode explain %s (generic=%t): %v\n%s", stmtName, generic, err, raw)
@@ -287,11 +288,11 @@ func explainCloudInventoryStateQuery(
 	return plans[0].Plan
 }
 
-func collectCloudInventoryPlanStats(plan awsDriftARNPlanNode, indexName string) cloudInventoryPlanStats {
+func collectCloudInventoryPlanStats(plan testfixtures.DriftARNPlanNode, indexName string) cloudInventoryPlanStats {
 	stats := cloudInventoryPlanStats{
 		sharedBuffers: plan.SharedHitBlocks + plan.SharedReadBlocks,
 	}
-	plan.walk(func(node awsDriftARNPlanNode) {
+	plan.Walk(func(node testfixtures.DriftARNPlanNode) {
 		if node.IndexName == indexName {
 			stats.indexUsed = true
 			stats.indexRows += node.ActualRows * node.ActualLoops

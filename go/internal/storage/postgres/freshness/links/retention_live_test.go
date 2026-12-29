@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // seedP1 links scope-a over g1..g5 with g1 and g2 old enough to prune and g3,
@@ -97,7 +97,7 @@ func TestRetentionRuleP1(t *testing.T) {
 		t.Fatal("planted generation-side rule: (g2 -> g3) did not survive as expected")
 	}
 
-	result, err := postgres.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(l.ctx, prunePolicy(1_000_000))
+	result, err := generation.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(l.ctx, prunePolicy(1_000_000))
 	if err != nil {
 		t.Fatalf("PruneSupersededGenerations: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestRetentionRuleP1(t *testing.T) {
 		}
 	}
 
-	again, err := postgres.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(l.ctx, prunePolicy(1_000_000))
+	again, err := generation.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(l.ctx, prunePolicy(1_000_000))
 	if err != nil || again.GenerationsPruned != 0 {
 		t.Fatalf("second pass = %d generations, %v; want 0", again.GenerationsPruned, err)
 	}
@@ -195,7 +195,7 @@ func TestRetentionCountsP5(t *testing.T) {
 	}
 	_ = rows.Close()
 
-	result, err := postgres.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(l.ctx, prunePolicy(1_000_000))
+	result, err := generation.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(l.ctx, prunePolicy(1_000_000))
 	if err != nil || result.GenerationsPruned != 2 {
 		t.Fatalf("prune = %d generations, %v; want 2", result.GenerationsPruned, err)
 	}
@@ -251,7 +251,7 @@ func TestRetentionRowLimitP5(t *testing.T) {
 				t.Fatalf("fixture: limit %d would fit c2 too", limit)
 			}
 
-			result, err := postgres.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(l.ctx, prunePolicy(int(limit)))
+			result, err := generation.NewGenerationRetentionStore(l.store).PruneSupersededGenerations(l.ctx, prunePolicy(int(limit)))
 			if err != nil {
 				t.Fatalf("prune: %v", err)
 			}

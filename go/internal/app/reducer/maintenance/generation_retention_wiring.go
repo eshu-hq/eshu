@@ -15,9 +15,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/freshness/links"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linkstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	relationshipretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/relationships"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -55,18 +55,18 @@ const (
 
 // LoadGenerationRetentionConfig reads the generation retention env settings.
 // An unset, unparsable, or non-positive hard ceiling resolves to
-// postgres.DefaultGenerationRetentionHardMaxAge of the effective soft window
+// generation.DefaultGenerationRetentionHardMaxAge of the effective soft window
 // (#7611); an explicit value is kept as set for validation to judge.
 func LoadGenerationRetentionConfig(getenv func(string) string) GenerationRetentionConfig {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	defaults := postgres.DefaultGenerationRetentionPolicy()
+	defaults := generation.DefaultGenerationRetentionPolicy()
 	maxAge := LoadDurationOrDefault(getenv, generationRetentionMaxSupersededAgeEnv, defaults.MaxSupersededAge)
 	hardMaxAge := LoadDurationOrDefault(getenv, generationRetentionHardMaxSupersededAgeEnv, 0)
 	lifted := false
 	if hardMaxAge == 0 {
-		hardMaxAge = postgres.DefaultGenerationRetentionHardMaxAge(maxAge)
+		hardMaxAge = generation.DefaultGenerationRetentionHardMaxAge(maxAge)
 		lifted = hardMaxAge > defaults.HardMaxSupersededAge
 	}
 	batchCooldown := defaultGenerationRetentionBatchCooldown
@@ -124,12 +124,12 @@ func LogGenerationRetentionHardCeilingLift(ctx context.Context, logger *slog.Log
 		slog.String("soft_env", generationRetentionMaxSupersededAgeEnv),
 		slog.String("effective_hard_max_superseded_age", cfg.Runner.Policy.HardMaxSupersededAge.String()),
 		slog.String("max_superseded_age", cfg.Runner.Policy.MaxSupersededAge.String()),
-		slog.String("default_hard_max_superseded_age", postgres.DefaultGenerationRetentionPolicy().HardMaxSupersededAge.String()),
+		slog.String("default_hard_max_superseded_age", generation.DefaultGenerationRetentionPolicy().HardMaxSupersededAge.String()),
 	)
 }
 
 type postgresGenerationRetentionPruner struct {
-	store postgres.GenerationRetentionStore
+	store generation.GenerationRetentionStore
 }
 
 // GenerationRetentionRunnerFor builds the retention runner, or nil when
@@ -149,7 +149,7 @@ func GenerationRetentionRunnerFor(
 	}
 	runner := &retention.Runner{
 		Pruner: postgresGenerationRetentionPruner{
-			store: postgres.NewGenerationRetentionStore(database).WithLogger(logger),
+			store: generation.NewGenerationRetentionStore(database).WithLogger(logger),
 		},
 		LeaseManager: leaseManager,
 		Config:       cfg.Runner,
@@ -342,7 +342,7 @@ func (p postgresGenerationRetentionPruner) PruneSupersededGenerations(
 	ctx context.Context,
 	policy retention.Policy,
 ) (retention.Result, error) {
-	result, err := p.store.PruneSupersededGenerations(ctx, postgres.GenerationRetentionPolicy{
+	result, err := p.store.PruneSupersededGenerations(ctx, generation.GenerationRetentionPolicy{
 		MinSupersededGenerations:          policy.MinSupersededGenerations,
 		VulnIntelMinSupersededGenerations: policy.VulnIntelMinSupersededGenerations,
 		MaxSupersededAge:                  policy.MaxSupersededAge,
@@ -358,7 +358,7 @@ func (p postgresGenerationRetentionPruner) PruneSupersededGenerations(
 		ChunkPredeleteRowCap:              policy.ChunkPredeleteRowCap,
 		ChunkPredeleteDeadline:            policy.ChunkPredeleteDeadline,
 	})
-	if errors.Is(err, postgres.ErrGenerationRetentionKeyIndexUnavailable) {
+	if errors.Is(err, generation.ErrGenerationRetentionKeyIndexUnavailable) {
 		return retention.Result{}, fmt.Errorf("%w: %w",
 			retention.ErrKeyIndexUnavailable, err)
 	}

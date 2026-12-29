@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // manifestGenerationColumns is the sixteen-column fact projection
@@ -405,7 +406,7 @@ func queryManifestRepoIDs(ctx context.Context, tx db.Queryer, scopeID, generatio
 // (#8181).
 func manifestGenerationPruned(ctx context.Context, tx db.Queryer, scopeID, generationID string) (bool, error) {
 	rows, err := tx.QueryContext(ctx, deltaUnionBasePrunedQuery,
-		[]string{retentionHashID("scope", scopeID)}, []string{retentionHashID("generation", generationID)})
+		[]string{generation.RetentionHashID("scope", scopeID)}, []string{generation.RetentionHashID("generation", generationID)})
 	if err != nil {
 		return false, err
 	}

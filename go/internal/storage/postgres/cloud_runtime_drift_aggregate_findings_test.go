@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 )
 
 // awsAggregateFixtureRow builds one fake fact_records row shaped like the
@@ -17,7 +18,7 @@ import (
 // source_system, observed_at, payload) for an AWS-kind finding.
 func awsAggregateFixtureRow(factID string, observedAt time.Time) []any {
 	return []any{
-		AWSCloudRuntimeDriftFindingFactKind,
+		drift.AWSCloudRuntimeDriftFindingFactKind,
 		factID,
 		"aws:123456789012:us-east-1:ec2",
 		"generation:aws-1",
@@ -87,7 +88,7 @@ func TestMultiCloudRuntimeDriftFindingStoreListActiveFindingsAcrossProvidersRetu
 	if got, want := len(rows), 1; got != want {
 		t.Fatalf("len(rows) = %d, want %d", got, want)
 	}
-	if got, want := rows[0].FactKind, AWSCloudRuntimeDriftFindingFactKind; got != want {
+	if got, want := rows[0].FactKind, drift.AWSCloudRuntimeDriftFindingFactKind; got != want {
 		t.Fatalf("rows[0].FactKind = %q, want %q", got, want)
 	}
 	if got, want := rows[0].AWS.ARN, "arn:aws:ec2:us-east-1:123456789012:instance/i-0aws00000000000aa"; got != want {
@@ -109,7 +110,7 @@ func TestMultiCloudRuntimeDriftFindingStoreListActiveFindingsAcrossProvidersRetu
 	if !ok {
 		t.Fatalf("args[0] is not a string array: %#v", args[0])
 	}
-	if got, want := []string(kinds), []string{AWSCloudRuntimeDriftFindingFactKind}; !stringSlicesEqual(got, want) {
+	if got, want := []string(kinds), []string{drift.AWSCloudRuntimeDriftFindingFactKind}; !stringSlicesEqual(got, want) {
 		t.Fatalf("fact_kind set = %v, want %v (provider=aws must query ONLY the AWS fact kind)", got, want)
 	}
 }
@@ -150,7 +151,7 @@ func TestMultiCloudRuntimeDriftFindingStoreListActiveFindingsAcrossProvidersUnfi
 		t.Fatalf("args[0] is not a string array: %#v", args[0])
 	}
 	got := []string(kinds)
-	want := []string{MultiCloudRuntimeDriftFindingFactKind, AWSCloudRuntimeDriftFindingFactKind}
+	want := []string{MultiCloudRuntimeDriftFindingFactKind, drift.AWSCloudRuntimeDriftFindingFactKind}
 	if !stringSlicesEqual(got, want) {
 		t.Fatalf("fact_kind set = %v, want %v (unfiltered must query BOTH fact kinds)", got, want)
 	}

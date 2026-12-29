@@ -28,6 +28,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/freshness/links"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	store "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // retentionChildEnv selects a child role of
@@ -151,14 +152,14 @@ func runRetentionRaceChild(t *testing.T, role, dsn string) {
 		totals.HeavyLinks, totals.MaxLinkDeltas = int(counter.heavyLinks), counter.maxDeltas
 		totals.LockTimeouts, totals.Deadlocks, totals.MaxRetryMillis = counter.lockTimeouts, counter.deadlocks, counter.maxRetry.Milliseconds()
 	case "retention":
-		retention := postgres.NewGenerationRetentionStore(db)
+		retention := generation.NewGenerationRetentionStore(db)
 		// 2,000 facts per generation fit the limit alone. Under batch
 		// predrain (#10020) the packer counts post-drain rows, so a
 		// drainable generation packs with its neighbors; a batch reports
 		// over the limit only when the ledger alone overflows it
 		// (arb-10020-batch-predrain-packing supersedes the batches-of-one
 		// letter of arb-7127-3d-b for drainable generations).
-		policy := postgres.GenerationRetentionPolicy{
+		policy := generation.GenerationRetentionPolicy{
 			MinSupersededGenerations: 0, MaxSupersededAge: time.Hour, BatchGenerationLimit: 4,
 			BatchRowLimit: retentionRaceRowLimit, PolicyScope: "global", PolicyRevision: "7127-pr3d-p7",
 		}

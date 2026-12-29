@@ -11,7 +11,7 @@ import (
 )
 
 // TestMultiCloudObservedRowFromRowPopulatesAWSValueAttributes proves the
-// provider-neutral observed decoder reuses the SAME cloudObservedValueAttributes
+// provider-neutral observed decoder reuses the SAME drift.CloudObservedValueAttributes
 // helper as the AWS-specific decoder, so an AWS AMI observation carries the
 // "ami" comparison key when routed through the multi-cloud path (#5453).
 func TestMultiCloudObservedRowFromRowPopulatesAWSValueAttributes(t *testing.T) {
@@ -35,7 +35,7 @@ func TestMultiCloudObservedRowFromRowPopulatesAWSValueAttributes(t *testing.T) {
 }
 
 // TestMultiCloudStateRowFromPayloadPopulatesAWSValueAttributes proves the
-// provider-neutral state decoder reuses stateDeclaredValueAttributes.
+// provider-neutral state decoder reuses drift.StateDeclaredValueAttributes.
 func TestMultiCloudStateRowFromPayloadPopulatesAWSValueAttributes(t *testing.T) {
 	t.Parallel()
 

@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -352,7 +353,7 @@ func TestFactStoreListFactsPrunedSupersededBaseRefuses(t *testing.T) {
 			{rows: deltaUnionDeltaRows()},
 			{rows: [][]any{{true, "commit-base", ""}}},
 			{rows: [][]any{{"scope-1", "gen-base-1", "superseded"}}},
-			{rows: [][]any{{retentionHashID("scope", "scope-1")}}},
+			{rows: [][]any{{generation.RetentionHashID("scope", "scope-1")}}},
 		},
 	}
 	store := NewFactStore(db)
