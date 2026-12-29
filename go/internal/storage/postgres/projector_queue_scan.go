@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -200,17 +201,10 @@ func (q ProjectorQueue) claimOnce(ctx context.Context) (projector.ScopeGeneratio
 	return work, true, nil
 }
 
-// sleepContext waits for d or until ctx ends, returning ctx.Err() on cancel.
-func sleepContext(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
-}
+// sleepContext lives in internal/pgshared (Wave 1A-0, #13538); root callers
+// keep the historical name through this alias until their own lane repoints
+// them.
+var sleepContext = pgshared.SleepContext
 
 // activateAckGeneration runs Ack's activation statement and reports whether
 // the target generation was activated. It is the last statement in Ack's lock

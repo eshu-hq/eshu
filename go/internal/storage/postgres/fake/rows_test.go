@@ -4,7 +4,9 @@
 package fake_test
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -162,5 +164,37 @@ func TestResultDefaults(t *testing.T) {
 	}
 	if affected, err := result.RowsAffected(); err != nil || affected != 1 {
 		t.Fatalf("RowsAffected() = (%d, %v), want (1, nil)", affected, err)
+	}
+}
+
+func TestRowsReportInjectedIterationAndCloseErrors(t *testing.T) {
+	t.Parallel()
+
+	iterErr, closeErr := errors.New("iter boom"), errors.New("close boom")
+	rows := &fake.Rows{IterErr: iterErr, CloseErr: closeErr}
+	if err := rows.Err(); !errors.Is(err, iterErr) {
+		t.Fatalf("Err() = %v, want %v", err, iterErr)
+	}
+	if err := rows.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("Close() = %v, want %v", err, closeErr)
+	}
+}
+
+func TestExecQueryerHandsOutRowsCarryingInjectedErrors(t *testing.T) {
+	t.Parallel()
+
+	iterErr, closeErr := errors.New("iter boom"), errors.New("close boom")
+	database := &fake.ExecQueryer{
+		QueryResponses: []fake.Rows{{IterErr: iterErr, CloseErr: closeErr}},
+	}
+	rows, err := database.QueryContext(context.Background(), "SELECT 1")
+	if err != nil {
+		t.Fatalf("QueryContext() error = %v, want nil", err)
+	}
+	if got := rows.Err(); !errors.Is(got, iterErr) {
+		t.Fatalf("Err() = %v, want %v", got, iterErr)
+	}
+	if got := rows.Close(); !errors.Is(got, closeErr) {
+		t.Fatalf("Close() = %v, want %v", got, closeErr)
 	}
 }

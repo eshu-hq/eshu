@@ -5,16 +5,15 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"sync/atomic"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -70,46 +69,24 @@ cleared AS (
 SELECT (SELECT count(*) FROM reopened), (SELECT count(*) FROM cleared)
 `
 
-// defaultWinnersWakeLockTimeout bounds how long the winners watermark-advance
-// save waits on a parked consumer row lock (#10876), mirroring the #7597
-// activation wake. A 55P03 fails the tick retryably; the maintainer re-ticks
-// on its ordinary cadence and the stamp is idempotent.
-const defaultWinnersWakeLockTimeout = 2 * time.Second
+// The contention type, its classifier, and the lock-timeout constants live
+// in internal/pgshared (Wave 1A-0, #13538) so the supply lane can classify
+// wake failures without importing this queue-side file — the supply ->
+// reducer_waiting edge the blueprint flags as the cycle to break. Root
+// callers keep the historical names through these aliases until their own
+// lane repoints them. deferWakeRequeues and the wake statements stay here:
+// their flush/emit call sites live in files an active sibling branch owns,
+// so they move with the queue lane.
+const (
+	defaultWinnersWakeLockTimeout = pgshared.DefaultWinnersWakeLockTimeout
+	winnersWakeLockTimeoutSQL     = pgshared.WinnersWakeLockTimeoutSQL
+)
 
-// winnersWakeLockTimeoutSQL pins the providing save's lock wait before the
-// wake runs. SET LOCAL keeps it inside the tick's transaction.
-const winnersWakeLockTimeoutSQL = `SELECT set_config('lock_timeout', $1, true)`
+// WinnersWakeContentionError is the pgshared contention error under its
+// historical root name.
+type WinnersWakeContentionError = pgshared.WinnersWakeContentionError
 
-// WinnersWakeContentionError reports a winners watermark-advance save that
-// hit lock_timeout (55P03) or a deadlock (40P01) around the in-tx wake and
-// rolled back. It is Retryable with no class, so the tick retries on the
-// maintainer's ordinary cadence without touching any queue budget; the stamp
-// and the wake are both idempotent.
-type WinnersWakeContentionError struct {
-	err error
-}
-
-// Error names the contention.
-func (e WinnersWakeContentionError) Error() string {
-	return fmt.Sprintf("wake winners waiting items: lock contention, retrying: %v", e.err)
-}
-
-// Unwrap exposes the driver error.
-func (e WinnersWakeContentionError) Unwrap() error { return e.err }
-
-// Retryable opts the rolled-back tick into the maintainer's next cadence.
-func (WinnersWakeContentionError) Retryable() bool { return true }
-
-// classifyWinnersWakeError maps lock_timeout and deadlock failures of the
-// winners in-tx wake to the retryable contention error and returns every
-// other error unchanged.
-func classifyWinnersWakeError(err error) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && (pgErr.Code == "55P03" || pgErr.Code == "40P01") {
-		return WinnersWakeContentionError{err: err}
-	}
-	return err
-}
+var classifyWinnersWakeError = pgshared.ClassifyWinnersWakeError
 
 // wakeWinnersWatermark reopens every winners wait the rebuild's watermark
 // passed. The waiting set is narrow (advisory only) and the maintainer

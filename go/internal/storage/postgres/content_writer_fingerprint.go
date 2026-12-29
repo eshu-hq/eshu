@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // Fingerprint side-table writes (migration 111): narrow
@@ -245,19 +246,10 @@ func (w ContentWriter) deleteFingerprintBandsForEntities(ctx context.Context, ro
 	return affected, nil
 }
 
-// rowsAffected returns the deleted/written row count of an Exec result,
-// treating an uncountable result as zero rather than failing the Write: the
-// count feeds the #6837 trigger signal only, never correctness.
-func rowsAffected(res interface{ RowsAffected() (int64, error) }) int64 {
-	if res == nil {
-		return 0
-	}
-	n, err := res.RowsAffected()
-	if err != nil || n < 0 {
-		return 0
-	}
-	return n
-}
+// rowsAffected lives in internal/pgshared (Wave 1A-0, #13538); root callers
+// keep the historical name through this alias until their own lane repoints
+// them.
+var rowsAffected = pgshared.RowsAffected
 
 // chunkEntityIDs splits an entity ID set into contentFileBatchSize chunks so
 // scoped (repo_id, entity text[]) deletes stay bounded on repo-scale Writes.
