@@ -4,9 +4,9 @@
 package store
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 type scriptedErrRows struct {
@@ -59,10 +60,9 @@ func TestClaimPlaneSnapshotSourceNilGuards(t *testing.T) {
 }
 
 func TestClaimPlaneCollectorInstancesSortAndMalformedLog(t *testing.T) {
-	var logs bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	// Clean instances emit no malformed-scan_interval debug log and sort by (CollectorKind, InstanceID).
 	sorted := claimPlaneCollectorInstances(context.Background(), []workflowv1.CollectorInstance{
