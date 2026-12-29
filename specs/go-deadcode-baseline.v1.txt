@@ -854,12 +854,11 @@ internal/reducer/code/call/shared/names.go:181:6: unreachable func: codeCallDart
 internal/reducer/code/owners/scope.go:39:6: unreachable func: MaterializationFactKinds
 internal/reducer/code/semantic/materialization.go:370:6: unreachable func: ExtractEntityRows
 internal/reducer/code/shell/handler.go:128:6: unreachable func: MaterializationFactKinds
-internal/reducer/code/value/fixpoint_cache.go:256:6: unreachable func: valueFlowComponentKey
-internal/reducer/code/value/fixpoint_cache.go:307:6: unreachable func: valueFlowComponentFunctionIDs
-internal/reducer/code/value/fixpoint_cache.go:467:6: unreachable func: sortedSanitizers
-internal/reducer/code/value/fixpoint_cache.go:501:6: unreachable func: sortedStrings
-internal/reducer/code/value/fixpoint_cache.go:56:6: unreachable func: SolveProgramIncremental
-internal/reducer/code/value/fixpoint_cache.go:71:6: unreachable func: SolveProgramIncrementalDurable
+internal/reducer/code/value/fixpoint_cache.go:258:6: unreachable func: valueFlowComponentKey
+internal/reducer/code/value/fixpoint_cache.go:309:6: unreachable func: valueFlowComponentFunctionIDs
+internal/reducer/code/value/fixpoint_cache.go:464:6: unreachable func: sortedSanitizers
+internal/reducer/code/value/fixpoint_cache.go:58:6: unreachable func: SolveProgramIncremental
+internal/reducer/code/value/fixpoint_cache.go:73:6: unreachable func: SolveProgramIncrementalDurable
 internal/contract/code/value/assembly.go:110:6: unreachable func: filterEffects
 internal/contract/code/value/assembly.go:137:6: unreachable func: sortedFunctionIDs
 internal/contract/code/value/assembly.go:59:6: unreachable func: BuildProgram
