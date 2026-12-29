@@ -9,7 +9,7 @@ incidents (with correlated triggering alert summaries) into `incidents_current`
 ## Ownership boundary
 
 Owns transactional SQL persistence, deduplication, deterministic batch ordering,
-monotonic fencing, tombstones, and complete-generation pruning for both
+generation-aware fencing, tombstones, and complete-generation pruning for both
 `pagerduty_entities_current` and `incidents_current`. Decoding `incident.*` and
 `incident_routing.*` fact payloads belongs to `internal/reducer/incident/readmodel`.
 
@@ -43,8 +43,9 @@ record `eshu_dp_pagerduty_entities_rows_total{outcome}`,
 
 - Uses `pg_advisory_xact_lock(hashtextextended('pagerduty_entities_current|' || $1, 0))`
   (never `md5()`) so concurrent writers for one scope serialize without deadlock.
-- Both tables enforce monotonic `(fencing_token, observed_at)` ordering on
-  upserts, tombstones, and prunes.
+- Both tables enforce generation-aware fencing: within one generation the higher `fencing_token` wins, then `observed_at`; across generations the later `observed_at` wins, then `fencing_token`, then `generation_id` (bytewise)
+  on upserts, tombstones, and prunes, so a newer generation on its first
+  lease outranks an older generation that retried.
 - Only complete generations prune absent rows; partial generations stay additive.
 - Both tables reference `ingestion_scopes(scope_id) ON DELETE CASCADE`
   (retirement census phase 3).

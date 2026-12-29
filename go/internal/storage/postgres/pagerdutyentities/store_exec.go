@@ -27,7 +27,7 @@ func execUpsertEntitiesBatch(ctx context.Context, exec db.Executor, write Genera
 			return 0, fmt.Errorf("marshal entity metadata_summary for %s/%s: %w", e.EntityKind, e.EntityID, err)
 		}
 		values := []string{
-			write.ScopeID, e.EntityKind, e.EntityID, write.GenerationID, strconv.FormatInt(e.FencingToken, 10),
+			write.ScopeID, e.EntityKind, e.EntityID, e.GenerationID, strconv.FormatInt(e.FencingToken, 10),
 			e.Provider, e.Name, e.Description, e.ServiceID, e.ServiceName,
 			e.EscalationPolicyID, e.EscalationPolicyName, e.VendorID, e.VendorName, e.ServiceType,
 			e.SupportingServiceID, jsonStrings(e.TeamIDs), jsonStrings(e.TeamNames), e.SanitizedHTMLURL, summary,
@@ -67,7 +67,7 @@ func execUpsertIncidentsBatch(ctx context.Context, exec db.Executor, write Gener
 			return 0, fmt.Errorf("marshal incident metadata_summary for %s/%s: %w", inc.Provider, inc.IncidentID, err)
 		}
 		values := []string{
-			write.ScopeID, inc.Provider, inc.IncidentID, write.GenerationID, strconv.FormatInt(inc.FencingToken, 10),
+			write.ScopeID, inc.Provider, inc.IncidentID, inc.GenerationID, strconv.FormatInt(inc.FencingToken, 10),
 			inc.IncidentNumber, inc.Title, inc.Status, inc.Severity, inc.Urgency,
 			inc.ServiceID, inc.ServiceName, inc.EscalationPolicyID, inc.EscalationPolicyName, jsonStrings(inc.TeamIDs),
 			jsonStrings(inc.TeamNames), strconv.FormatInt(int64(inc.AlertCount), 10), inc.TriggeredByRule, inc.SanitizedHTMLURL, alertsJSON,
@@ -92,18 +92,20 @@ func execUpsertIncidentsBatch(ctx context.Context, exec db.Executor, write Gener
 	return affected, nil
 }
 
-func execEntityDeletions(ctx context.Context, exec db.Executor, scopeID string, dels []EntityDeletion) (int64, error) {
+func execEntityDeletions(ctx context.Context, exec db.Executor, scopeID string, generationID string, dels []EntityDeletion) (int64, error) {
 	kinds := make(array.StringArray, len(dels))
 	ids := make(array.StringArray, len(dels))
+	gens := make(array.StringArray, len(dels))
 	tokens := make(array.StringArray, len(dels))
 	observed := make(array.StringArray, len(dels))
 	for i, d := range dels {
 		kinds[i] = strings.TrimSpace(d.EntityKind)
 		ids[i] = strings.TrimSpace(d.EntityID)
+		gens[i] = rowFence(d.GenerationID, d.FencingToken, d.ObservedAt, generationID).GenerationID
 		tokens[i] = strconv.FormatInt(d.FencingToken, 10)
 		observed[i] = d.ObservedAt.UTC().Format(time.RFC3339Nano)
 	}
-	res, err := exec.ExecContext(ctx, deleteEntityTombstonesSQL, scopeID, kinds, ids, tokens, observed)
+	res, err := exec.ExecContext(ctx, deleteEntityTombstonesSQL, scopeID, kinds, ids, gens, tokens, observed)
 	if err != nil {
 		return 0, fmt.Errorf("delete tombstoned pagerduty_entities_current rows: %w", err)
 	}
@@ -114,18 +116,20 @@ func execEntityDeletions(ctx context.Context, exec db.Executor, scopeID string, 
 	return deleted, nil
 }
 
-func execIncidentDeletions(ctx context.Context, exec db.Executor, scopeID string, dels []IncidentDeletion) (int64, error) {
+func execIncidentDeletions(ctx context.Context, exec db.Executor, scopeID string, generationID string, dels []IncidentDeletion) (int64, error) {
 	providers := make(array.StringArray, len(dels))
 	ids := make(array.StringArray, len(dels))
+	gens := make(array.StringArray, len(dels))
 	tokens := make(array.StringArray, len(dels))
 	observed := make(array.StringArray, len(dels))
 	for i, d := range dels {
 		providers[i] = strings.TrimSpace(d.Provider)
 		ids[i] = strings.TrimSpace(d.IncidentID)
+		gens[i] = rowFence(d.GenerationID, d.FencingToken, d.ObservedAt, generationID).GenerationID
 		tokens[i] = strconv.FormatInt(d.FencingToken, 10)
 		observed[i] = d.ObservedAt.UTC().Format(time.RFC3339Nano)
 	}
-	res, err := exec.ExecContext(ctx, deleteIncidentTombstonesSQL, scopeID, providers, ids, tokens, observed)
+	res, err := exec.ExecContext(ctx, deleteIncidentTombstonesSQL, scopeID, providers, ids, gens, tokens, observed)
 	if err != nil {
 		return 0, fmt.Errorf("delete tombstoned incidents_current rows: %w", err)
 	}
@@ -176,7 +180,7 @@ func execPrune(
 		eKinds[i] = e.EntityKind
 		eIDs[i] = e.EntityID
 	}
-	eQuery, eArgs := pruneAbsentEntitiesSQL, []any{write.ScopeID, eKinds, eIDs, token, watermark.UTC()}
+	eQuery, eArgs := pruneAbsentEntitiesSQL, []any{write.ScopeID, eKinds, eIDs, write.GenerationID, token, watermark.UTC()}
 	if source == PruneFenceSourceWatermarkOnly {
 		eQuery, eArgs = pruneAbsentEntitiesByWatermarkSQL, []any{write.ScopeID, eKinds, eIDs, watermark.UTC()}
 	}
@@ -195,7 +199,7 @@ func execPrune(
 		iProviders[i] = inc.Provider
 		iIDs[i] = inc.IncidentID
 	}
-	iQuery, iArgs := pruneAbsentIncidentsSQL, []any{write.ScopeID, iProviders, iIDs, token, watermark.UTC()}
+	iQuery, iArgs := pruneAbsentIncidentsSQL, []any{write.ScopeID, iProviders, iIDs, write.GenerationID, token, watermark.UTC()}
 	if source == PruneFenceSourceWatermarkOnly {
 		iQuery, iArgs = pruneAbsentIncidentsByWatermarkSQL, []any{write.ScopeID, iProviders, iIDs, watermark.UTC()}
 	}

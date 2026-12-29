@@ -17,7 +17,7 @@ import (
 )
 
 // ReplaceResourcesScopeGeneration applies one scope generation atomically into
-// cloud_trusted_advisor_resources_current with monotonic fencing and optional
+// cloud_trusted_advisor_resources_current with generation-aware fencing and optional
 // complete-generation pruning.
 func (s *TrustedAdvisorStore) ReplaceResourcesScopeGeneration(ctx context.Context, write TrustedAdvisorResourceGenerationWrite) (WriteResult, error) {
 	if s == nil {
@@ -187,7 +187,7 @@ func execPruneTAResources(ctx context.Context, tx db.Transaction, scopeID string
 	if fence.hasToken {
 		return tx.ExecContext(ctx, pruneAbsentTAResourcesSQL,
 			scopeID, array.StringArray(providers), array.StringArray(dedups),
-			fence.token, fence.watermark,
+			fence.generationID, fence.token, fence.watermark,
 		)
 	}
 	return tx.ExecContext(ctx, pruneAbsentTAResourcesByWatermarkSQL,
@@ -200,7 +200,7 @@ func normalizeTAResourceRows(scopeID, generationID string, in []TrustedAdvisorRe
 	byKey := make(map[providerDedupKey]TrustedAdvisorResourceRow, len(in))
 	for i, r := range in {
 		r.ScopeID = scopeID
-		r.GenerationID = generationID
+		r.GenerationID = rowFence(r.GenerationID, r.FencingToken, r.ObservedAt, generationID).GenerationID
 		r.Provider = strings.TrimSpace(r.Provider)
 		r.DedupKey = strings.TrimSpace(r.DedupKey)
 		r.AccountID = strings.TrimSpace(r.AccountID)
@@ -215,10 +215,10 @@ func normalizeTAResourceRows(scopeID, generationID string, in []TrustedAdvisorRe
 		}
 		r.ObservedAt = r.ObservedAt.UTC()
 		key := providerDedupKey{r.Provider, r.DedupKey}
-		if prev, ok := byKey[key]; ok {
-			if prev.FencingToken > r.FencingToken || (prev.FencingToken == r.FencingToken && prev.ObservedAt.After(r.ObservedAt)) {
-				continue
-			}
+		if prev, ok := byKey[key]; ok && !fenceWinsOrEqual(
+			rowFence(r.GenerationID, r.FencingToken, r.ObservedAt, generationID),
+			rowFence(prev.GenerationID, prev.FencingToken, prev.ObservedAt, generationID)) {
+			continue
 		}
 		byKey[key] = r
 	}

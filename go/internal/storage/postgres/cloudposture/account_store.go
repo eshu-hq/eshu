@@ -27,7 +27,7 @@ func NewAccountMetadataStore(database db.ExecQueryer) *AccountMetadataStore {
 }
 
 // ReplaceScopeGeneration applies one scope generation atomically into
-// cloud_account_metadata_current with monotonic fencing and optional
+// cloud_account_metadata_current with generation-aware fencing and optional
 // complete-generation pruning. When a row's Environment is empty, it is
 // derived deterministically via ClassifyAccountEnvironment.
 func (s *AccountMetadataStore) ReplaceScopeGeneration(ctx context.Context, write AccountMetadataGenerationWrite) (WriteResult, error) {
@@ -249,7 +249,7 @@ func execPruneAccountMetadata(ctx context.Context, tx db.Transaction, scopeID st
 	if fence.hasToken {
 		return tx.ExecContext(ctx, pruneAbsentAccountMetadataSQL,
 			scopeID, array.StringArray(providers), array.StringArray(accounts),
-			fence.token, fence.watermark,
+			fence.generationID, fence.token, fence.watermark,
 		)
 	}
 	return tx.ExecContext(ctx, pruneAbsentAccountMetadataByWatermarkSQL,
@@ -262,7 +262,7 @@ func normalizeAccountMetadataRows(scopeID, generationID string, in []AccountMeta
 	byKey := make(map[accountKey]AccountMetadataRow, len(in))
 	for i, r := range in {
 		r.ScopeID = scopeID
-		r.GenerationID = generationID
+		r.GenerationID = rowFence(r.GenerationID, r.FencingToken, r.ObservedAt, generationID).GenerationID
 		r.Provider = strings.TrimSpace(r.Provider)
 		r.AccountID = strings.TrimSpace(r.AccountID)
 		r.Alias = strings.TrimSpace(r.Alias)
@@ -286,10 +286,10 @@ func normalizeAccountMetadataRows(scopeID, generationID string, in []AccountMeta
 		}
 		r.ObservedAt = r.ObservedAt.UTC()
 		key := accountKey{r.Provider, r.AccountID}
-		if prev, ok := byKey[key]; ok {
-			if prev.FencingToken > r.FencingToken || (prev.FencingToken == r.FencingToken && prev.ObservedAt.After(r.ObservedAt)) {
-				continue
-			}
+		if prev, ok := byKey[key]; ok && !fenceWinsOrEqual(
+			rowFence(r.GenerationID, r.FencingToken, r.ObservedAt, generationID),
+			rowFence(prev.GenerationID, prev.FencingToken, prev.ObservedAt, generationID)) {
+			continue
 		}
 		byKey[key] = r
 	}

@@ -9,9 +9,11 @@
 // Each current-state store ([PostureStore], [FindingStore],
 // [TrustedAdvisorStore], [AccountMetadataStore]) applies one committed scope
 // generation inside a single transaction serialized by a per-scope advisory
-// lock keyed via hashtextextended. Writes are idempotent and guarded
-// monotonically by (fencing_token, observed_at), superseded generations are
-// skipped cleanly, and absent rows are pruned only for complete generations.
+// lock keyed via hashtextextended. Writes are idempotent and guarded by
+// the generation-aware fence (within one generation: fencing_token, then
+// observed_at; across generations: observed_at, then fencing_token, then
+// generation_id bytewise), superseded generations are skipped cleanly, and
+// absent rows are pruned only for complete generations.
 // A finding write can limit that prune to some source services
 // ([FindingGenerationWrite].PruneSourceServices).
 //

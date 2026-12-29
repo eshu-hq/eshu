@@ -9,15 +9,17 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 	"time"
 )
 
 // pruneMarker matches every prune statement shape.
 const pruneMarker = "NOT (object_id = ANY($3::text[]))"
 
-// lexicographicPrune is the fencing-rule prune predicate: the same
-// (fencing_token, observed_at) ordering upserts and tombstones use.
-const lexicographicPrune = "AND (fencing_token < $4 OR (fencing_token = $4 AND observed_at < $5))"
+// generationAwarePrune is the generation-aware prune predicate upserts
+// and tombstones use, bound by ($4 generation_id, $5 token, $6 watermark).
+var generationAwarePrune = fenced.WinsSQL("generation_id", "fencing_token", "observed_at", "$4", "$5", "$6", false)
 
 func lastPrune(t *testing.T, fake *fakeTxDB) (string, []any) {
 	t.Helper()
@@ -30,7 +32,7 @@ func lastPrune(t *testing.T, fake *fakeTxDB) (string, []any) {
 	return "", nil
 }
 
-func TestPruneUsesLexicographicFencePredicate(t *testing.T) {
+func TestPruneUsesGenerationAwareFencePredicate(t *testing.T) {
 	t.Parallel()
 	fake := &fakeTxDB{affected: map[string]int64{pruneMarker: 2}}
 	write := baseWrite()
@@ -41,14 +43,11 @@ func TestPruneUsesLexicographicFencePredicate(t *testing.T) {
 		t.Fatalf("ReplaceClusterGeneration: %v", err)
 	}
 	query, args := lastPrune(t, fake)
-	if !strings.Contains(query, lexicographicPrune) {
-		t.Fatalf("prune SQL = %q, want lexicographic predicate %q", query, lexicographicPrune)
+	if !strings.Contains(query, generationAwarePrune) {
+		t.Fatalf("prune SQL = %q, want generation-aware predicate %q", query, generationAwarePrune)
 	}
-	if strings.Contains(query, "fencing_token <= $4") {
-		t.Fatalf("prune SQL still carries the non-lexicographic bound: %q", query)
-	}
-	if args[3] != int64(6) {
-		t.Fatalf("prune token arg = %v, want 6", args[3])
+	if args[3] != "gen-2" || args[4] != int64(6) {
+		t.Fatalf("prune fence args = %v, want generation gen-2 token 6", args)
 	}
 	if result.Pruned != 2 || result.PruneFenceSource != PruneFenceSourceWrite {
 		t.Fatalf("result = %+v, want pruned=2 fence source %q", result, PruneFenceSourceWrite)
@@ -74,11 +73,11 @@ func TestEmptyCompletePruneResolvesCommitFence(t *testing.T) {
 		t.Fatalf("ReplaceClusterGeneration: %v", err)
 	}
 	query, args := lastPrune(t, fake)
-	if !strings.Contains(query, lexicographicPrune) || args[3] != int64(9) {
-		t.Fatalf("prune = %q args=%v, want lexicographic bound at fence token 9", query, args)
+	if !strings.Contains(query, generationAwarePrune) || args[4] != int64(9) {
+		t.Fatalf("prune = %q args=%v, want generation-aware bound at fence token 9", query, args)
 	}
-	if got, _ := args[4].(time.Time); !got.Equal(watermark) {
-		t.Fatalf("prune watermark = %v, want %v", args[4], watermark)
+	if got, _ := args[5].(time.Time); !got.Equal(watermark) {
+		t.Fatalf("prune watermark = %v, want %v", args[5], watermark)
 	}
 	if result.Pruned != 4 || result.PruneStatus != PruneStatusApplied || result.PruneFenceSource != PruneFenceSourceCommitFence {
 		t.Fatalf("result = %+v, want pruned=4 applied via commit fence", result)
@@ -184,8 +183,8 @@ func TestPositiveFencingTokenWithoutFlagBoundsPrune(t *testing.T) {
 		t.Fatalf("ReplaceClusterGeneration: %v", err)
 	}
 	query, args := lastPrune(t, fake)
-	if !strings.Contains(query, lexicographicPrune) || args[3] != int64(99) {
-		t.Fatalf("prune = %q args=%v, want lexicographic bound at token 99", query, args)
+	if !strings.Contains(query, generationAwarePrune) || args[4] != int64(99) {
+		t.Fatalf("prune = %q args=%v, want generation-aware bound at token 99", query, args)
 	}
 	if result.PruneFenceSource != PruneFenceSourceWrite {
 		t.Fatalf("result = %+v, want fence source %q", result, PruneFenceSourceWrite)

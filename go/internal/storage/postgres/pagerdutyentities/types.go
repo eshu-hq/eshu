@@ -25,8 +25,11 @@ const (
 
 // Entity is one allowlisted current-state row in pagerduty_entities_current.
 type Entity struct {
-	EntityKind           string
-	EntityID             string
+	EntityKind string
+	EntityID   string
+	// GenerationID is the generation that produced this row's fact;
+	// empty means the write's generation.
+	GenerationID         string
 	FencingToken         int64
 	Provider             string
 	Name                 string
@@ -48,8 +51,11 @@ type Entity struct {
 
 // EntityDeletion removes one tombstoned PagerDuty entity under the fence.
 type EntityDeletion struct {
-	EntityKind   string
-	EntityID     string
+	EntityKind string
+	EntityID   string
+	// GenerationID is the generation that produced this row's fact;
+	// empty means the write's generation.
+	GenerationID string
 	FencingToken int64
 	ObservedAt   time.Time
 }
@@ -70,8 +76,11 @@ type TriggeringAlertSummary struct {
 
 // Incident is one allowlisted current-state row in incidents_current.
 type Incident struct {
-	Provider             string
-	IncidentID           string
+	Provider   string
+	IncidentID string
+	// GenerationID is the generation that produced this row's fact;
+	// empty means the write's generation.
+	GenerationID         string
 	FencingToken         int64
 	IncidentNumber       string
 	Title                string
@@ -97,8 +106,11 @@ type Incident struct {
 
 // IncidentDeletion removes one tombstoned incident under the fence.
 type IncidentDeletion struct {
-	Provider     string
-	IncidentID   string
+	Provider   string
+	IncidentID string
+	// GenerationID is the generation that produced this row's fact;
+	// empty means the write's generation.
+	GenerationID string
 	FencingToken int64
 	ObservedAt   time.Time
 }

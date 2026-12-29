@@ -304,7 +304,7 @@ SELECT object_id FROM kubernetes_live_objects_current WHERE image_refs @> ARRAY[
 	}
 	defer func() { _ = tx.Rollback() }()
 	plan = explainK8sJSON(ctx, t, tx, "prune", pgkubernetes.PruneAbsentObjectsSQL,
-		"scope-1", "cluster-1", "{obj-00001,obj-00002}", int64(0), t1.Add(time.Second))
+		"scope-1", "cluster-1", "{obj-00001,obj-00002}", "gen-1", int64(0), t1.Add(time.Second))
 	assertNoSeqScan(t, "prune", plan)
 	assertUsesIndex(t, "prune", plan, "kubernetes_live_objects_current_scope_idx", "kubernetes_live_objects_current_pkey")
 	plan = explainK8sJSON(ctx, t, tx, "prune_watermark_only", pgkubernetes.PruneAbsentObjectsByWatermarkSQL,

@@ -3,6 +3,10 @@
 
 package pagerdutyentities
 
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
+)
+
 // lockScopeSQL serializes writers for one scope_id across both
 // pagerduty_entities_current and incidents_current using FIPS-safe 64-bit
 // hashtextextended (never md5).
@@ -35,7 +39,7 @@ FROM generation_commit_fences
 WHERE generation_id = $1
   AND scope_id = $2`
 
-const upsertEntitiesSQL = `
+var upsertEntitiesSQL = `
 WITH input AS (
     SELECT *
     FROM UNNEST(
@@ -88,21 +92,19 @@ ON CONFLICT (scope_id, entity_kind, entity_id) DO UPDATE SET
     metadata_summary = EXCLUDED.metadata_summary,
     observed_at = EXCLUDED.observed_at,
     updated_at = EXCLUDED.updated_at
-WHERE EXCLUDED.fencing_token > pagerduty_entities_current.fencing_token
-   OR (EXCLUDED.fencing_token = pagerduty_entities_current.fencing_token
-       AND EXCLUDED.observed_at >= pagerduty_entities_current.observed_at)`
+WHERE ` + fenced.WinsSQL("pagerduty_entities_current.generation_id", "pagerduty_entities_current.fencing_token", "pagerduty_entities_current.observed_at",
+	"EXCLUDED.generation_id", "EXCLUDED.fencing_token", "EXCLUDED.observed_at", true)
 
-const deleteEntityTombstonesSQL = `
+var deleteEntityTombstonesSQL = `
 DELETE FROM pagerduty_entities_current AS t
-USING UNNEST($2::text[], $3::text[], $4::text[], $5::text[]) AS d(entity_kind, entity_id, fencing_token_raw, observed_at_raw)
+USING UNNEST($2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS d(entity_kind, entity_id, generation_id, fencing_token_raw, observed_at_raw)
 WHERE t.scope_id = $1
   AND t.entity_kind = d.entity_kind
   AND t.entity_id = d.entity_id
-  AND (t.fencing_token < d.fencing_token_raw::bigint
-       OR (t.fencing_token = d.fencing_token_raw::bigint
-           AND t.observed_at <= d.observed_at_raw::timestamptz))`
+  AND ` + fenced.WinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+	"d.generation_id", "d.fencing_token_raw::bigint", "d.observed_at_raw::timestamptz", true)
 
-const pruneAbsentEntitiesSQL = `
+var pruneAbsentEntitiesSQL = `
 DELETE FROM pagerduty_entities_current AS t
 WHERE t.scope_id = $1
   AND NOT EXISTS (
@@ -111,7 +113,8 @@ WHERE t.scope_id = $1
       WHERE k.entity_kind = t.entity_kind
         AND k.entity_id = t.entity_id
   )
-  AND (t.fencing_token < $4 OR (t.fencing_token = $4 AND t.observed_at < $5))`
+  AND ` + fenced.WinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+	"$4", "$5", "$6", false)
 
 const pruneAbsentEntitiesByWatermarkSQL = `
 DELETE FROM pagerduty_entities_current AS t
@@ -124,7 +127,7 @@ WHERE t.scope_id = $1
   )
   AND t.observed_at < $4`
 
-const upsertIncidentsSQL = `
+var upsertIncidentsSQL = `
 WITH input AS (
     SELECT *
     FROM UNNEST(
@@ -185,21 +188,19 @@ ON CONFLICT (scope_id, provider, incident_id) DO UPDATE SET
     resolved_at = EXCLUDED.resolved_at,
     observed_at = EXCLUDED.observed_at,
     updated_at = EXCLUDED.updated_at
-WHERE EXCLUDED.fencing_token > incidents_current.fencing_token
-   OR (EXCLUDED.fencing_token = incidents_current.fencing_token
-       AND EXCLUDED.observed_at >= incidents_current.observed_at)`
+WHERE ` + fenced.WinsSQL("incidents_current.generation_id", "incidents_current.fencing_token", "incidents_current.observed_at",
+	"EXCLUDED.generation_id", "EXCLUDED.fencing_token", "EXCLUDED.observed_at", true)
 
-const deleteIncidentTombstonesSQL = `
+var deleteIncidentTombstonesSQL = `
 DELETE FROM incidents_current AS t
-USING UNNEST($2::text[], $3::text[], $4::text[], $5::text[]) AS d(provider, incident_id, fencing_token_raw, observed_at_raw)
+USING UNNEST($2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS d(provider, incident_id, generation_id, fencing_token_raw, observed_at_raw)
 WHERE t.scope_id = $1
   AND t.provider = d.provider
   AND t.incident_id = d.incident_id
-  AND (t.fencing_token < d.fencing_token_raw::bigint
-       OR (t.fencing_token = d.fencing_token_raw::bigint
-           AND t.observed_at <= d.observed_at_raw::timestamptz))`
+  AND ` + fenced.WinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+	"d.generation_id", "d.fencing_token_raw::bigint", "d.observed_at_raw::timestamptz", true)
 
-const pruneAbsentIncidentsSQL = `
+var pruneAbsentIncidentsSQL = `
 DELETE FROM incidents_current AS t
 WHERE t.scope_id = $1
   AND NOT EXISTS (
@@ -208,7 +209,8 @@ WHERE t.scope_id = $1
       WHERE k.provider = t.provider
         AND k.incident_id = t.incident_id
   )
-  AND (t.fencing_token < $4 OR (t.fencing_token = $4 AND t.observed_at < $5))`
+  AND ` + fenced.WinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+	"$4", "$5", "$6", false)
 
 const pruneAbsentIncidentsByWatermarkSQL = `
 DELETE FROM incidents_current AS t

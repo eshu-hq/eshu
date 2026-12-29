@@ -5,8 +5,9 @@ package kubernetes
 
 // Exported for the live EXPLAIN proofs in package kubernetes_test, so the
 // plans are taken over the shipped statements, not hand-copied ones.
+var PruneAbsentObjectsSQL = pruneAbsentObjectsSQL
+
 const (
-	PruneAbsentObjectsSQL            = pruneAbsentObjectsSQL
 	PruneAbsentObjectsByWatermarkSQL = pruneAbsentObjectsByWatermarkSQL
 	PruneOwnershipCompleteSQL        = pruneOwnershipCompleteSQL
 	PruneOwnershipObservedSQL        = pruneOwnershipObservedSQL

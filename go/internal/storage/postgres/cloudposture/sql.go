@@ -3,6 +3,10 @@
 
 package cloudposture
 
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
+)
+
 // Shared scope-lock and generation watermark statements.
 const (
 	// lockScopeSQL serializes concurrent writers per (table_namespace, scope_id)
@@ -33,7 +37,8 @@ WHERE generation_id = $1
 // ON CONFLICT never rewrites them: those columns belong to the exposure
 // projection (PostureStore.ReconcileExposure), so a newer posture generation,
 // which carries no exposure evidence, cannot clobber a projected tier.
-const (
+// The upsert and prune carry the generation-aware fence (fenced.WinsSQL).
+var (
 	upsertPostureSQL = `
 WITH input AS (
     SELECT *
@@ -106,9 +111,8 @@ ON CONFLICT (scope_id, provider, source_service, account_id, region, resource_ty
     last_scanned_at = EXCLUDED.last_scanned_at,
     observed_at = EXCLUDED.observed_at,
     updated_at = EXCLUDED.updated_at
-WHERE EXCLUDED.fencing_token > cloud_vulnerability_posture_current.fencing_token
-   OR (EXCLUDED.fencing_token = cloud_vulnerability_posture_current.fencing_token
-       AND EXCLUDED.observed_at >= cloud_vulnerability_posture_current.observed_at)`
+WHERE ` + fenced.WinsSQL("cloud_vulnerability_posture_current.generation_id", "cloud_vulnerability_posture_current.fencing_token", "cloud_vulnerability_posture_current.observed_at",
+		"EXCLUDED.generation_id", "EXCLUDED.fencing_token", "EXCLUDED.observed_at", true)
 
 	pruneAbsentPostureSQL = `
 DELETE FROM cloud_vulnerability_posture_current AS t
@@ -124,7 +128,8 @@ WHERE t.scope_id = $1
         AND t.resource_type = k.resource_type
         AND t.resource_id = k.resource_id
   )
-  AND (t.fencing_token < $8 OR (t.fencing_token = $8 AND t.observed_at < $9))`
+  AND ` + fenced.WinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+		"$8", "$9", "$10", false)
 
 	pruneAbsentPostureByWatermarkSQL = `
 DELETE FROM cloud_vulnerability_posture_current AS t
@@ -180,8 +185,9 @@ FROM input AS i
 ON CONFLICT (scope_id, snapshot_date, provider, source_service, account_id, region, resource_type, resource_id, cve_id, package_name, finding_key) DO NOTHING`
 )
 
-// cloud_vulnerability_findings SQL statements.
-const (
+// cloud_vulnerability_findings SQL statements. The upsert and prune
+// carry the generation-aware fence (fenced.WinsSQL).
+var (
 	upsertFindingsSQL = `
 WITH input AS (
     SELECT *
@@ -256,9 +262,8 @@ ON CONFLICT (scope_id, provider, source_service, dedup_key) DO UPDATE SET
     fencing_token = EXCLUDED.fencing_token,
     observed_at = EXCLUDED.observed_at,
     updated_at = EXCLUDED.updated_at
-WHERE EXCLUDED.fencing_token > cloud_vulnerability_findings.fencing_token
-   OR (EXCLUDED.fencing_token = cloud_vulnerability_findings.fencing_token
-       AND EXCLUDED.observed_at >= cloud_vulnerability_findings.observed_at)`
+WHERE ` + fenced.WinsSQL("cloud_vulnerability_findings.generation_id", "cloud_vulnerability_findings.fencing_token", "cloud_vulnerability_findings.observed_at",
+		"EXCLUDED.generation_id", "EXCLUDED.fencing_token", "EXCLUDED.observed_at", true)
 
 	pruneAbsentFindingsSQL = `
 DELETE FROM cloud_vulnerability_findings AS t
@@ -270,8 +275,9 @@ WHERE t.scope_id = $1
         AND t.source_service = k.source_service
         AND t.dedup_key = k.dedup_key
   )
-  AND (t.fencing_token < $5 OR (t.fencing_token = $5 AND t.observed_at < $6))
-  AND ($7::text[] IS NULL OR t.source_service = ANY($7::text[]))`
+  AND ` + fenced.WinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+		"$5", "$6", "$7", false) + `
+  AND ($8::text[] IS NULL OR t.source_service = ANY($8::text[]))`
 
 	pruneAbsentFindingsByWatermarkSQL = `
 DELETE FROM cloud_vulnerability_findings AS t

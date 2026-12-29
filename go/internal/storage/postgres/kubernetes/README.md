@@ -68,15 +68,14 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
 2. Read `ingestion_scopes.active_generation_id`. If another generation is
    active, the write is stale: it changes nothing and reports `Superseded`.
 3. Batched `UNNEST` upsert (500 rows per statement), deduplicated and sorted
-   by `object_id`. `ON CONFLICT ... WHERE` keeps a stored row unless the new
-   row has a higher `fencing_token`, or the same token and an `observed_at`
-   no older than the stored one.
+   by `object_id`. `ON CONFLICT ... WHERE` applies generation-aware fencing: within one generation the higher `fencing_token` wins, then `observed_at`; across generations the later `observed_at` wins, then `fencing_token`, then `generation_id` (bytewise).
+   An identical replay (equal fence within one generation) still converges.
 4. Tombstone deletes under the same fencing rule, applied for partial and
    complete generations.
 5. Only when `Complete` is true: delete this scope's rows for the cluster
-   that the generation did not observe and that are strictly older under the
-   same `(fencing_token, observed_at)` ordering upserts use:
-   `fencing_token < $token OR (fencing_token = $token AND observed_at < $watermark)`.
+   that the generation did not observe and that the prune fence
+   (`GenerationID`, token, watermark) strictly outranks under the same
+   generation-aware ordering upserts use.
    A zero watermark falls back to `scope_generations.observed_at`; without
    that row the prune is skipped (`no_watermark`). The token is
    `GenerationWrite.FencingToken` when `HasFencingToken` is set or the token
@@ -96,8 +95,10 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
 - A late retry of an older complete generation cannot delete rows that a
   newer generation wrote: the superseded check skips it, and the fencing
   order bounds the prune when no active generation is recorded.
-- A newer generation with a higher fencing token prunes lower-token rows even
-  when its `observed_at` is not later than theirs.
+- A newer generation on its first lease (token 1) replaces and prunes rows
+  an older generation wrote after a lease reclaim (token > 1), because
+  across generations `observed_at` outranks the token; a late retry of the
+  older generation never regresses or prunes the newer generation's rows.
 - Driver errors are wrapped with the failing step (`%w`), so retry
   classification still sees the cause.
 - `scope_id` references `ingestion_scopes ON DELETE CASCADE`, so scope

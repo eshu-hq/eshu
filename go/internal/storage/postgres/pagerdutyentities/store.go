@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 )
 
 const upsertBatchSize = 500
@@ -86,11 +87,11 @@ func (s *Store) ReplaceScopeGeneration(ctx context.Context, write GenerationWrit
 	if write.ScopeID == "" || write.GenerationID == "" {
 		return WriteResult{}, fmt.Errorf("pagerduty entities write requires scope_id and generation_id")
 	}
-	entities, err := normalizeEntities(write.Entities)
+	entities, err := normalizeEntities(write.Entities, write.GenerationID)
 	if err != nil {
 		return WriteResult{}, err
 	}
-	incidents, err := normalizeIncidents(write.Incidents)
+	incidents, err := normalizeIncidents(write.Incidents, write.GenerationID)
 	if err != nil {
 		return WriteResult{}, err
 	}
@@ -152,14 +153,14 @@ func (s *Store) ReplaceScopeGeneration(ctx context.Context, write GenerationWrit
 	result.IncidentsStaleSkipped = int64(len(incidents)) - result.IncidentsUpserted
 
 	if len(write.EntityDeletions) > 0 {
-		deleted, err := execEntityDeletions(txCtx, tx, write.ScopeID, write.EntityDeletions)
+		deleted, err := execEntityDeletions(txCtx, tx, write.ScopeID, write.GenerationID, write.EntityDeletions)
 		if err != nil {
 			return WriteResult{}, err
 		}
 		result.EntitiesDeleted = deleted
 	}
 	if len(write.IncidentDeletions) > 0 {
-		deleted, err := execIncidentDeletions(txCtx, tx, write.ScopeID, write.IncidentDeletions)
+		deleted, err := execIncidentDeletions(txCtx, tx, write.ScopeID, write.GenerationID, write.IncidentDeletions)
 		if err != nil {
 			return WriteResult{}, err
 		}
@@ -194,7 +195,7 @@ type incidentKey struct {
 	id       string
 }
 
-func normalizeEntities(entities []Entity) ([]Entity, error) {
+func normalizeEntities(entities []Entity, generationID string) ([]Entity, error) {
 	if len(entities) == 0 {
 		return nil, nil
 	}
@@ -212,7 +213,10 @@ func normalizeEntities(entities []Entity) ([]Entity, error) {
 			return nil, fmt.Errorf("pagerduty entity %s/%s requires observed_at", e.EntityKind, e.EntityID)
 		}
 		k := entityKey{kind: e.EntityKind, id: e.EntityID}
-		if existing, ok := byKey[k]; ok && !newerThan(e.FencingToken, e.ObservedAt, existing.FencingToken, existing.ObservedAt) {
+		e.GenerationID = rowFence(e.GenerationID, e.FencingToken, e.ObservedAt, generationID).GenerationID
+		if existing, ok := byKey[k]; ok && !fenceWinsOrEqual(
+			rowFence(e.GenerationID, e.FencingToken, e.ObservedAt, generationID),
+			rowFence(existing.GenerationID, existing.FencingToken, existing.ObservedAt, generationID)) {
 			continue
 		}
 		byKey[k] = e
@@ -234,7 +238,7 @@ func normalizeEntities(entities []Entity) ([]Entity, error) {
 	return ordered, nil
 }
 
-func normalizeIncidents(incidents []Incident) ([]Incident, error) {
+func normalizeIncidents(incidents []Incident, generationID string) ([]Incident, error) {
 	if len(incidents) == 0 {
 		return nil, nil
 	}
@@ -249,7 +253,10 @@ func normalizeIncidents(incidents []Incident) ([]Incident, error) {
 			return nil, fmt.Errorf("incident %s/%s requires observed_at", inc.Provider, inc.IncidentID)
 		}
 		k := incidentKey{provider: inc.Provider, id: inc.IncidentID}
-		if existing, ok := byKey[k]; ok && !newerThan(inc.FencingToken, inc.ObservedAt, existing.FencingToken, existing.ObservedAt) {
+		inc.GenerationID = rowFence(inc.GenerationID, inc.FencingToken, inc.ObservedAt, generationID).GenerationID
+		if existing, ok := byKey[k]; ok && !fenceWinsOrEqual(
+			rowFence(inc.GenerationID, inc.FencingToken, inc.ObservedAt, generationID),
+			rowFence(existing.GenerationID, existing.FencingToken, existing.ObservedAt, generationID)) {
 			continue
 		}
 		byKey[k] = inc
@@ -271,11 +278,22 @@ func normalizeIncidents(incidents []Incident) ([]Incident, error) {
 	return ordered, nil
 }
 
-func newerThan(token int64, observed time.Time, otherToken int64, otherObserved time.Time) bool {
-	if token != otherToken {
-		return token > otherToken
-	}
-	return !observed.Before(otherObserved)
+// rowFence builds the generation-aware fence for one candidate row. An
+// empty generationID resolves to the write's generation, so a row binds
+// its own fact's generation when the caller stamps one.
+func rowFence(generationID string, token int64, observedAt time.Time, writeGenerationID string) fenced.Fence {
+	return fenced.Fence{
+		GenerationID: strings.TrimSpace(generationID),
+		Token:        token,
+		ObservedAt:   observedAt,
+	}.OrGeneration(writeGenerationID)
+}
+
+// fenceWinsOrEqual reports whether incoming outranks or equals existing
+// under the generation-aware fence, so an identical replay replaces the
+// prior candidate and converges.
+func fenceWinsOrEqual(incoming, existing fenced.Fence) bool {
+	return !existing.After(incoming)
 }
 
 func validateDeletions(entityDels []EntityDeletion, incidentDels []IncidentDeletion) error {
