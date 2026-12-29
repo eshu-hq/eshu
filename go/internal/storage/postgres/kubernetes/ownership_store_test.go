@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package kubernetes
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+)
+
+func ownershipWrite() OwnershipGenerationWrite {
+	return OwnershipGenerationWrite{
+		ScopeID: "scope-1", GenerationID: "gen-2", ClusterID: "cluster-a", Complete: true,
+		Rows: []OwnershipRow{
+			{ClusterID: "cluster-a", ObjectID: "obj-b", OwningRepoID: "repo-b", OwnershipSource: OwnershipSourceGitOpsDeploysFrom, GitOpsApplicationUID: "app-1"},
+			{ClusterID: "cluster-a", ObjectID: "obj-a", OwningRepoID: "repo-a", OwnershipSource: OwnershipSourceDeploysFrom, GitOpsApplicationUID: "obj-a"},
+		},
+	}
+}
+
+func TestReplaceClusterOwnershipRequiresTransaction(t *testing.T) {
+	t.Parallel()
+	if _, err := NewStore(&execOnlyDB{}).ReplaceClusterOwnership(context.Background(), ownershipWrite()); err == nil {
+		t.Fatal("want error for a non-transactional database")
+	}
+}
+
+func TestReplaceClusterOwnershipValidates(t *testing.T) {
+	t.Parallel()
+	cases := map[string]func(*OwnershipGenerationWrite){
+		"blank scope":      func(w *OwnershipGenerationWrite) { w.ScopeID = " " },
+		"blank generation": func(w *OwnershipGenerationWrite) { w.GenerationID = "" },
+		"blank cluster":    func(w *OwnershipGenerationWrite) { w.ClusterID = "" },
+		"blank object":     func(w *OwnershipGenerationWrite) { w.Rows[0].ObjectID = "" },
+		"cluster mismatch": func(w *OwnershipGenerationWrite) { w.Rows[0].ClusterID = "other" },
+		"blank repo":       func(w *OwnershipGenerationWrite) { w.Rows[0].OwningRepoID = " " },
+		"bad source":       func(w *OwnershipGenerationWrite) { w.Rows[0].OwnershipSource = "nope" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := ownershipWrite()
+			mutate(&w)
+			fake := &fakeTxDB{}
+			if _, err := NewStore(fake).ReplaceClusterOwnership(context.Background(), w); err == nil {
+				t.Fatal("want validation error")
+			}
+			if len(fake.execs) != 0 {
+				t.Fatalf("executed %d statements on validation failure", len(fake.execs))
+			}
+		})
+	}
+}
+
+func TestReplaceClusterOwnershipCompleteUpsertsSortedAndPrunesByDesiredSet(t *testing.T) {
+	t.Parallel()
+	fake := &fakeTxDB{affected: map[string]int64{
+		"INSERT INTO kubernetes_live_object_ownership_current": 2,
+		"DELETE FROM kubernetes_live_object_ownership_current": 3,
+	}}
+	result, err := NewStore(fake).ReplaceClusterOwnership(context.Background(), ownershipWrite())
+	if err != nil {
+		t.Fatalf("ReplaceClusterOwnership: %v", err)
+	}
+	if !fake.committed || result.Written != 2 || result.Pruned != 3 || result.Superseded {
+		t.Fatalf("result=%+v committed=%v", result, fake.committed)
+	}
+	if len(fake.execs) != 3 {
+		t.Fatalf("execs=%d want lock+upsert+delete:\n%s", len(fake.execs), strings.Join(fake.execs, "\n---\n"))
+	}
+	if !strings.Contains(fake.execs[0], "kubernetes_live_object_ownership_current|") || fake.execArgs[0][0] != "cluster-a" {
+		t.Fatalf("lock = %q %v", fake.execs[0], fake.execArgs[0])
+	}
+	// Complete prune must be desired-set based so same-generation reopen loss retracts.
+	del := fake.execs[2]
+	if !strings.Contains(del, "NOT (object_id = ANY") || strings.Contains(del, "generation_id <>") {
+		t.Fatalf("complete delete = %q, want NOT ANY desired without generation filter", del)
+	}
+	desired, ok := fake.execArgs[2][2].(array.StringArray)
+	if !ok || len(desired) != 2 || desired[0] != "obj-a" || desired[1] != "obj-b" {
+		t.Fatalf("desired ids = %#v, want sorted [obj-a obj-b]", fake.execArgs[2][2])
+	}
+}
+
+func TestReplaceClusterOwnershipNonCompletePrunesOnlyObserved(t *testing.T) {
+	t.Parallel()
+	fake := &fakeTxDB{affected: map[string]int64{
+		"INSERT INTO kubernetes_live_object_ownership_current": 1,
+		"DELETE FROM kubernetes_live_object_ownership_current": 1,
+	}}
+	w := ownershipWrite()
+	w.Complete = false
+	w.Rows = w.Rows[:1]
+	w.ObservedObjectIDs = []string{"obj-b", "obj-stale", "obj-b"}
+	result, err := NewStore(fake).ReplaceClusterOwnership(context.Background(), w)
+	if err != nil {
+		t.Fatalf("ReplaceClusterOwnership: %v", err)
+	}
+	if result.Written != 1 || result.Pruned != 1 {
+		t.Fatalf("result=%+v", result)
+	}
+	del := fake.execs[len(fake.execs)-1]
+	if !strings.Contains(del, "object_id = ANY") || !strings.Contains(del, "NOT (object_id = ANY") {
+		t.Fatalf("non-complete delete = %q", del)
+	}
+	args := fake.execArgs[len(fake.execArgs)-1]
+	observed, _ := args[2].(array.StringArray)
+	desired, _ := args[3].(array.StringArray)
+	if len(observed) != 2 || observed[0] != "obj-b" || observed[1] != "obj-stale" {
+		t.Fatalf("observed=%v want deduped sorted", observed)
+	}
+	if len(desired) != 1 || desired[0] != "obj-b" {
+		t.Fatalf("desired=%v", desired)
+	}
+}
+
+func TestReplaceClusterOwnershipSupersededWritesNothing(t *testing.T) {
+	t.Parallel()
+	fake := &fakeTxDB{active: []sql.NullString{{String: "gen-3", Valid: true}}}
+	result, err := NewStore(fake).ReplaceClusterOwnership(context.Background(), ownershipWrite())
+	if err != nil {
+		t.Fatalf("ReplaceClusterOwnership: %v", err)
+	}
+	if !result.Superseded || result.Written != 0 || result.Pruned != 0 {
+		t.Fatalf("result=%+v want superseded no-op", result)
+	}
+	// Only the lock exec; no upsert/delete, no commit.
+	if len(fake.execs) != 1 || fake.committed {
+		t.Fatalf("execs=%v committed=%v", fake.execs, fake.committed)
+	}
+}
+
+func TestReplaceClusterOwnershipDedupesDeterministicallyAndEmptyCompletePrunesAll(t *testing.T) {
+	t.Parallel()
+	fake := &fakeTxDB{affected: map[string]int64{"DELETE FROM kubernetes_live_object_ownership_current": 5}}
+	w := OwnershipGenerationWrite{ScopeID: "s", GenerationID: "g", ClusterID: "c", Complete: true}
+	result, err := NewStore(fake).ReplaceClusterOwnership(context.Background(), w)
+	if err != nil {
+		t.Fatalf("empty complete: %v", err)
+	}
+	if result.Pruned != 5 || result.Written != 0 {
+		t.Fatalf("result=%+v", result)
+	}
+	if len(fake.execs) != 2 {
+		t.Fatalf("execs=%v want lock+delete only", fake.execs)
+	}
+	// Dedup: same object twice -> one upsert row.
+	fake2 := &fakeTxDB{affected: map[string]int64{"INSERT INTO kubernetes_live_object_ownership_current": 1}}
+	w2 := ownershipWrite()
+	w2.Rows = append(w2.Rows, w2.Rows[0])
+	if _, err := NewStore(fake2).ReplaceClusterOwnership(context.Background(), w2); err != nil {
+		t.Fatalf("dedup write: %v", err)
+	}
+	// Find upsert args: first array arg holds object ids.
+	found := false
+	for i, q := range fake2.execs {
+		if strings.Contains(q, "INSERT INTO kubernetes_live_object_ownership_current") {
+			for _, a := range fake2.execArgs[i] {
+				if ids, ok := a.(array.StringArray); ok && len(ids) == 2 {
+					found = true
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("deduped upsert should carry 2 unique object ids, execs=%v args=%v", fake2.execs, fake2.execArgs)
+	}
+}
+
+func TestOwnershipSQLShape(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(upsertOwnershipSQL, "ON CONFLICT (cluster_id, object_id) DO UPDATE") {
+		t.Fatal("upsert must conflict on (cluster_id, object_id)")
+	}
+	if !strings.Contains(lockOwnershipClusterSQL, "pg_advisory_xact_lock") {
+		t.Fatal("ownership lock missing")
+	}
+}

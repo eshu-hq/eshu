@@ -13,6 +13,18 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
 
 - `Store` / `NewStore` — transaction-required writer.
   `ReplaceClusterGeneration` applies one cluster scope generation atomically.
+  `ReplaceClusterOwnership` applies one generation's
+  reducer-derived ownership rows into
+  `kubernetes_live_object_ownership_current` (migration 558): its own
+  cluster advisory lock, the same superseded skip, a batched `UNNEST`
+  upsert on `(cluster_id, object_id)`, then a retract — complete writes
+  delete scope/cluster rows outside the desired set (covering a
+  same-generation reopen that lost ownership), non-complete writes delete
+  only observed objects outside it.
+- `OwnershipRow`, `OwnershipGenerationWrite`, `OwnershipWriteResult` —
+  typed ownership write model; `OwnershipSourceBindsLiveWorkload`,
+  `OwnershipSourceGitOpsDeploysFrom`, and `OwnershipSourceDeploysFrom` name
+  the graph evidence each row was derived from.
 - `Object`, `Deletion`, `GenerationWrite`, `WriteResult` — typed write model
   and per-write outcome counts.
 - `PruneStatusApplied`, `PruneStatusNotComplete`, `PruneStatusNoWatermark`,

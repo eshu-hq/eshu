@@ -549,6 +549,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 557 adds crossplane_composition_targets, the per-scope
 	// CrossplaneComposition target-key side table for cross-scope XRD redrive.
 	"crossplane_composition_targets",
+	// Migration 558 (#13488) adds kubernetes_live_object_ownership_current,
+	// the reducer-derived owning-repository side table for live Kubernetes
+	// objects.
+	"kubernetes_live_object_ownership_current",
 }
 
 var orderedBootstrapDefinitionNames = append(

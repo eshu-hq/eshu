@@ -8,6 +8,8 @@ package kubernetes
 const (
 	PruneAbsentObjectsSQL            = pruneAbsentObjectsSQL
 	PruneAbsentObjectsByWatermarkSQL = pruneAbsentObjectsByWatermarkSQL
+	PruneOwnershipCompleteSQL        = pruneOwnershipCompleteSQL
+	PruneOwnershipObservedSQL        = pruneOwnershipObservedSQL
 
 	ActiveAWSResourcesByTargetKeySQLForTest  = activeAWSResourcesByTargetKeySQL
 	ActiveAWSResourcesByARNSQLForTest        = activeAWSResourcesByARNSQL

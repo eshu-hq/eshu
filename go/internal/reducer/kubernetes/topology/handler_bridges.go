@@ -6,10 +6,14 @@ package topology
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // BridgeDependencies groups what the cross-domain bridges need. CrossScope
@@ -22,6 +26,15 @@ type BridgeDependencies struct {
 	BridgeWriter        BridgeWriter
 	ReopenEpochProber   reducercontract.KubernetesTopologyReopenEpochProber
 	ReopenEpochRecorder reducercontract.KubernetesTopologyReopenEpochRecorder
+	// OwnershipWriter persists the derived owning repository per live
+	// object (#13488). Nil skips both the ownership write and its retract.
+	OwnershipWriter OwnershipWriter
+}
+
+// OwnershipWriter persists one cluster generation's ownership rows;
+// *storage/postgres/kubernetes.Store implements it.
+type OwnershipWriter interface {
+	ReplaceClusterOwnership(ctx context.Context, write k8sstore.OwnershipGenerationWrite) (k8sstore.OwnershipWriteResult, error)
 }
 
 // BridgeWriter persists and retracts the cross-domain bridges. Upserts MUST
@@ -106,6 +119,77 @@ func (h Handler) retractBridges(ctx context.Context, intent reducercontract.Inte
 		}
 	}
 	return nil
+}
+
+// writeOwnership persists this generation's ownership rows after the bridge
+// writes and retracts, so the rows always describe graph truth that is
+// already committed. Bridges off or a nil writer skips write and retract
+// alike. A non-complete snapshot resolves its single cluster from the
+// payload, then from the observed workloads, applications, and ownership
+// rows; an empty or mixed cluster set skips cleanly (logged) instead of
+// failing the intra-cluster topology that already committed. The bool
+// reports whether the writer was called.
+func (h Handler) writeOwnership(ctx context.Context, intent reducercontract.Intent, plan bridgePlan, snapshot Snapshot, clusterID string, complete bool) (k8sstore.OwnershipWriteResult, bool, error) {
+	if !plan.enabled || h.OwnershipWriter == nil {
+		return k8sstore.OwnershipWriteResult{}, false, nil
+	}
+	effective := clusterID
+	if !complete {
+		effective = ownershipCluster(intent, snapshot, plan)
+		if effective == "" {
+			slog.WarnContext(ctx, "kubernetes topology ownership skipped: no single cluster for non-complete snapshot",
+				slog.String(telemetry.LogKeyScopeID, intent.ScopeID),
+				slog.String(telemetry.LogKeyGenerationID, intent.GenerationID),
+			)
+			return k8sstore.OwnershipWriteResult{}, false, nil
+		}
+	}
+	var rows []k8sstore.OwnershipRow
+	for _, row := range plan.bridges.Ownership {
+		if row.ClusterID == effective {
+			rows = append(rows, row)
+		}
+	}
+	observed := append([]string(nil), plan.bridges.Sources[workloadLabel]...)
+	observed = append(observed, plan.bridges.Sources[gitOpsApplicationLabel]...)
+	result, err := h.OwnershipWriter.ReplaceClusterOwnership(ctx, k8sstore.OwnershipGenerationWrite{
+		ScopeID: intent.ScopeID, GenerationID: intent.GenerationID, ClusterID: effective,
+		Rows: rows, ObservedObjectIDs: observed, Complete: complete,
+	})
+	if err != nil {
+		return k8sstore.OwnershipWriteResult{}, true, fmt.Errorf("write kubernetes live object ownership: %w", err)
+	}
+	return result, true, nil
+}
+
+// ownershipCluster derives the one cluster a non-complete snapshot owns.
+func ownershipCluster(intent reducercontract.Intent, snapshot Snapshot, plan bridgePlan) string {
+	if raw, _ := intent.Payload["cluster_id"].(string); strings.TrimSpace(raw) != "" {
+		return strings.TrimSpace(raw)
+	}
+	clusters := map[string]struct{}{}
+	for _, w := range snapshot.Bridge.Workloads {
+		if w.ClusterID != "" {
+			clusters[w.ClusterID] = struct{}{}
+		}
+	}
+	for _, row := range snapshot.Nodes[gitOpsApplicationLabel] {
+		if c := rowString(row, "cluster_id"); c != "" {
+			clusters[c] = struct{}{}
+		}
+	}
+	for _, row := range plan.bridges.Ownership {
+		if row.ClusterID != "" {
+			clusters[row.ClusterID] = struct{}{}
+		}
+	}
+	if len(clusters) != 1 {
+		return ""
+	}
+	for c := range clusters {
+		return c
+	}
+	return ""
 }
 
 // recordReopenEpoch stores the probed epoch, fenced on the exact claim, after

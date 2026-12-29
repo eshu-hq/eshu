@@ -285,6 +285,7 @@ func buildReducerKubernetesHandlers(
 	bridges := kubernetestopology.BridgeDependencies{
 		ReopenEpochProber:   factStore,
 		ReopenEpochRecorder: postgres.NewIngestionStore(database),
+		OwnershipWriter:     pgkubernetes.NewStore(database),
 	}
 	if graphReader != nil && graphWriters.kubernetesTopology != nil {
 		bridges.CrossScope = kubernetestopology.CrossScopeSources{

@@ -107,6 +107,32 @@ repository generation moved.
 | `EvidenceSource` | the ownership stamp on every node and edge |
 | `NodesNotReadyFailureClass` | the non-counting readiness retry class |
 
+### Derived ownership
+
+Bridge resolution also fills `Bridges.Ownership`: one owning-repository row
+per object, reproducible from the bridges written in the same generation.
+A local GitOps application (ApplicationSets included) with exactly one
+resolved repository and no ambiguous source key gets a `deploys_from` row.
+A synced workload gets `binds_live_workload` when its `BINDS_LIVE_WORKLOAD`
+binding uniquely wins a repository from its syncing application's pool —
+that disambiguates even a multi-source or ambiguous-key application — and
+otherwise `gitops_deploys_from` when the syncing application (hub
+applications included) resolves to exactly one repository with no
+ambiguous key. An unresolved external source key (an un-ingested chart
+repository) is tolerated; ambiguous keys and multiple resolved
+repositories fail closed into `Bridges.OwnershipSkipped`
+(`ambiguous` / `multi_repo`). Nothing propagates through `OWNS_WORKLOAD`,
+so child objects without a direct `SYNCS_RESOURCE` get no row. After the
+bridge retracts, the handler persists the rows through `OwnershipWriter`
+into `kubernetes_live_object_ownership_current`; bridges off or a nil
+writer skips both the write and its retract. Logic version 3 reopens every
+recorded item once on deploy, so existing clusters backfill.
+
+| Symbol | What it is |
+|---|---|
+| `OwnershipWriter` | the ownership store port on `BridgeDependencies`; `storage/postgres/kubernetes.Store` implements it |
+| `Bridges.Ownership` / `OwnershipSkipped` | the derived rows (sorted by cluster, object) and the fail-closed counts |
+
 ## Telemetry
 
 - Span `reducer.kubernetes_topology_materialization` with node, edge,
@@ -120,5 +146,11 @@ repository generation moved.
   `ambiguous`. Emitted after the bridge write and retracts succeed, so a failed
   write that retries does not double-count `linked`. Unresolved and ambiguous
   anchors are also in `refs_skipped_total`.
+- `eshu_dp_kubernetes_topology_ownership_total{outcome}`: `written` and
+  `pruned` count ownership rows changed, `superseded` counts generations
+  skipped for a newer active one, and `skipped_ambiguous` /
+  `skipped_multi_repo` count objects that failed closed. The span carries
+  `ownership_written_count`, `ownership_pruned_count`, and
+  `ownership_superseded`.
 - Completion log `kubernetes topology materialization completed` with the
   skip breakdown and the reconciliation mode.

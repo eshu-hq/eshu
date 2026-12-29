@@ -425,8 +425,11 @@ func TestKubernetesTopologyEpochProbeQueryShape(t *testing.T) {
 	t.Parallel()
 
 	query := probeKubernetesTopologyReopenEpochQuery
-	if reducercontract.KubernetesTopologyMaterializationLogicVersion != 2 {
-		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 2", reducercontract.KubernetesTopologyMaterializationLogicVersion)
+	// 3 (#13488) reopens every recorded item once so ownership backfills;
+	// the probe below already covers repository (git scopes),
+	// kubernetes_topology_materialization, and workload_materialization.
+	if reducercontract.KubernetesTopologyMaterializationLogicVersion != 3 {
+		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 3", reducercontract.KubernetesTopologyMaterializationLogicVersion)
 	}
 	for _, want := range []string{
 		"'aws_resource_materialization'", "'ec2_instance_node_materialization'",

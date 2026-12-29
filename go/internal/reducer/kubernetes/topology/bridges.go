@@ -103,6 +103,19 @@ var bridgeSourceLabels = []string{
 	nodeLabel, pvcLabel, serviceLabel, workloadLabel,
 }
 
+// Ownership sources, mirroring the storage constants' values (#13488).
+const (
+	OwnershipSourceBindsLiveWorkload = k8sstore.OwnershipSourceBindsLiveWorkload
+	OwnershipSourceGitOpsDeploysFrom = k8sstore.OwnershipSourceGitOpsDeploysFrom
+	OwnershipSourceDeploysFrom       = k8sstore.OwnershipSourceDeploysFrom
+)
+
+// Ownership skip reasons counted in Bridges.OwnershipSkipped.
+const (
+	ownershipSkipAmbiguous = "ambiguous"
+	ownershipSkipMultiRepo = "multi_repo"
+)
+
 // Bridges is one generation's resolved cross-domain bridges.
 type Bridges struct {
 	// Rows are the bridge rows, sorted by type, source, then target key.
@@ -117,16 +130,51 @@ type Bridges struct {
 	// One count per exact AWS ARN anchor, so a resource with two anchors counts
 	// twice. The unresolved and ambiguous counts are also in Skipped.
 	CrossplaneAWSOutcomes map[string]int
+	// Ownership is the reducer-derived owning repository per live object
+	// (#13488), sorted by cluster then object. Every row is reproducible
+	// from this generation's DEPLOYS_FROM, SYNCS_RESOURCE, and
+	// BINDS_LIVE_WORKLOAD bridges; ambiguous or multi-repo resolutions
+	// fail closed into OwnershipSkipped instead of emitting a row.
+	Ownership []k8sstore.OwnershipRow
+	// OwnershipSkipped counts objects that produced no ownership row, by
+	// reason: ambiguous or multi_repo.
+	OwnershipSkipped map[string]int
 }
 
 type bridgeKey struct{ relType, sourceUID, targetLabel, targetKey string }
 
 // bridgeSet accumulates bridge rows with one row per (type, source, target).
 type bridgeSet struct {
-	rows       map[bridgeKey]map[string]any
-	skipped    map[string]int
-	crossplane map[string]int
+	rows             map[bridgeKey]map[string]any
+	skipped          map[string]int
+	crossplane       map[string]int
+	ownership        map[[2]string]k8sstore.OwnershipRow
+	ownershipSkipped map[string]int
 }
+
+// addOwnership records one ownership row, keeping the strongest evidence
+// when two derivations name the same object (binds, then gitops, then the
+// application's own deploys_from).
+func (s *bridgeSet) addOwnership(row k8sstore.OwnershipRow) {
+	key := [2]string{row.ClusterID, row.ObjectID}
+	if prior, ok := s.ownership[key]; ok && ownershipRank(prior.OwnershipSource) <= ownershipRank(row.OwnershipSource) {
+		return
+	}
+	s.ownership[key] = row
+}
+
+func ownershipRank(source string) int {
+	switch source {
+	case OwnershipSourceBindsLiveWorkload:
+		return 0
+	case OwnershipSourceGitOpsDeploysFrom:
+		return 1
+	default:
+		return 2
+	}
+}
+
+func (s *bridgeSet) skipOwnership(reason string) { s.ownershipSkipped[reason]++ }
 
 func (s *bridgeSet) add(relType, sourceLabel, sourceUID, targetLabel, targetKey, method, matchKey string, cluster any) {
 	key := bridgeKey{relType, sourceUID, targetLabel, targetKey}
@@ -162,7 +210,7 @@ func (s *bridgeSet) crossplaneOutcome(outcome string) { s.crossplane[outcome]++ 
 // error is returned before a row is produced, so a failed read never
 // retracts a bridge.
 func ResolveBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot) (Bridges, error) {
-	set := &bridgeSet{rows: map[bridgeKey]map[string]any{}, skipped: map[string]int{}, crossplane: map[string]int{}}
+	set := &bridgeSet{rows: map[bridgeKey]map[string]any{}, skipped: map[string]int{}, crossplane: map[string]int{}, ownership: map[[2]string]k8sstore.OwnershipRow{}, ownershipSkipped: map[string]int{}}
 	scopes, err := resolveAWSBridges(ctx, lookup, snapshot, set)
 	if err != nil {
 		return Bridges{}, err
@@ -179,7 +227,16 @@ func ResolveBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snaps
 	if err := resolveGitOpsBridges(ctx, lookup, snapshot, set); err != nil {
 		return Bridges{}, err
 	}
-	out := Bridges{Sources: map[string][]string{}, Skipped: set.skipped, CrossplaneAWSOutcomes: set.crossplane}
+	out := Bridges{Sources: map[string][]string{}, Skipped: set.skipped, CrossplaneAWSOutcomes: set.crossplane, OwnershipSkipped: set.ownershipSkipped}
+	for _, row := range set.ownership {
+		out.Ownership = append(out.Ownership, row)
+	}
+	sort.Slice(out.Ownership, func(i, j int) bool {
+		if out.Ownership[i].ClusterID != out.Ownership[j].ClusterID {
+			return out.Ownership[i].ClusterID < out.Ownership[j].ClusterID
+		}
+		return out.Ownership[i].ObjectID < out.Ownership[j].ObjectID
+	})
 	keys := make([]bridgeKey, 0, len(set.rows))
 	for key := range set.rows {
 		keys = append(keys, key)
