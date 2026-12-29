@@ -10,15 +10,6 @@
 # construction. See tools/golangci-lint-eshu/README.md, 'Ratchet semantics'.
 # Regenerate: ESHU_UPDATE_BASELINES=1 go test -run TestUpdateBaselines
 # -count=1 . (in tools/golangci-lint-eshu).
-cmd/fact-kind-registry/main_test.go writeTestFile:gosec:b74ea40be4f3
-cmd/fact-kind-registry/render_contract.go applyOutputs/func#1:nilerr:c17d04693eef
-cmd/fact-kind-registry/validate_contract.go validationContext.treeEvidence/func#1:nilerr:c17d04693eef
-cmd/factschema-diff/main_test.go TestRunDetectsBreakAgainstExplicitBaseRef:gosec:412904852b39
-cmd/factschema-diff/main_test.go TestRunPassesWhenNoBaselineCounterpartExists:gosec:9576e2efc6ab
-cmd/factschema-diff/main_test.go TestRunResolvesMergeBaseDefault:gosec:412904852b39
-cmd/factschema-diff/main_test.go gitInit:gosec:b79e0971a79d
-cmd/payload-usage-manifest/main_test.go breakSchemaField:gosec:84f8ae84aaaf
-cmd/payload-usage-manifest/main_test.go copySchemaDir:gosec:0cc78b26bdfd
 internal/cli/admin/collector_failure.go AcknowledgeCollectorFailure:wrapcheck:79d49f15b98d
 internal/cli/admin/collector_failure.go ListCollectorFailures:wrapcheck:07027ebcc2fe
 internal/cli/admin/retirement.go Retire:wrapcheck:79d49f15b98d
