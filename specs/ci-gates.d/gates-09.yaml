@@ -183,7 +183,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-- "go/tools/cmd/replay-coverage-gate/**"
+      - "go/tools/cmd/replay-coverage-gate/**"
       - "go/cmd/eshu-admin/**"
       - "go/internal/cli/**"
       - "go/internal/replaycoverage/**"

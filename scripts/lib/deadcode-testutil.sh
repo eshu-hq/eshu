@@ -236,9 +236,12 @@ run_testutil_pass() {
 # ${tmp_root}/tools-parent-raw.txt (parent findings, go/-relative, the
 # shape Pass 1 and the baseline store). Caller supplies the same state
 # as run_testutil_pass plus repo_root, tools_pkgs, and run_deadcode.
+# shellcheck disable=SC2034
 run_tools_module_pass() {
   module_dir="${repo_root}/go/tools"
   dc_rc=0
+  : >"${time_file}"
+  active_gomemlimit="${gomemlimit}"
   # tools_pkgs is an intentional word-split list.
   # shellcheck disable=SC2086
   run_deadcode "${gomemlimit}" -filter= ${tools_pkgs} >"${tmp_root}/tools-all-raw.txt" 2>"${tmp_root}/tools-stderr.txt" &
@@ -280,7 +283,9 @@ run_tools_module_pass() {
     sed 's/^/    | /' "${tmp_root}/tools-golist-stderr.txt" >&2
     exit 2
   fi
-  sed -n 's|^github\.com/eshu-hq/eshu/go/||p' "${tmp_root}/tools-imports.txt" | LC_ALL=C sort -u >"${tmp_root}/tools-loaded-parent-dirs.txt"
+  local parent_mod
+  parent_mod="$(cd "${repo_root}/go" && GOWORK=off go list -m | head -n 1)"
+  awk -v pfx="${parent_mod}/" 'index($0, pfx) == 1 { print substr($0, length(pfx) + 1) }' "${tmp_root}/tools-imports.txt" | LC_ALL=C sort -u >"${tmp_root}/tools-loaded-parent-dirs.txt"
   tools_ran=1
 }
 
@@ -301,10 +306,17 @@ assemble_current_findings() {
   fi
   cat "${parts[@]}" | LC_ALL=C sort -u >"${tmp_root}/parent-current.txt"
   if [ "${tools_ran:-0}" -eq 1 ] && [ -s "${tmp_root}/tools-loaded-parent-dirs.txt" ]; then
-    awk '
-      FNR == 1 { fileno++ }
-      fileno == 1 { loaded[$0] = 1; next }
-      fileno == 2 { toolsdead[$0] = 1; next }
+    # Lookup files load in BEGIN via getline, never multi-file FNR == 1
+    # counting: FNR == 1 never fires on a 0-line file, so an empty
+    # tools-parent-raw would misclassify every parent-current line as a
+    # tools finding and silently drop all parent findings.
+    awk -v f1="${tmp_root}/tools-loaded-parent-dirs.txt" -v f2="${tmp_root}/tools-parent-raw.txt" '
+      BEGIN {
+        while ((getline line < f1) > 0) loaded[line] = 1
+        close(f1)
+        while ((getline line < f2) > 0) toolsdead[line] = 1
+        close(f2)
+      }
       {
         path = $0
         sub(/:.*/, "", path)
@@ -313,16 +325,20 @@ assemble_current_findings() {
         if ((dir in loaded) && !($0 in toolsdead)) next
         print
       }
-    ' "${tmp_root}/tools-loaded-parent-dirs.txt" "${tmp_root}/tools-parent-raw.txt" "${tmp_root}/parent-current.txt" >"${tmp_root}/parent-dead-both.txt"
+    ' "${tmp_root}/parent-current.txt" >"${tmp_root}/parent-dead-both.txt"
     if ! (cd "${repo_root}/go" && go list -test -deps -f '{{.ImportPath}}' ./cmd/...) >"${tmp_root}/parent-imports.txt" 2>"${tmp_root}/parent-golist-stderr.txt"; then
       printf 'verify-go-deadcode: go list failed over %s ./cmd/...\n' "${repo_root}/go" >&2
       sed 's/^/    | /' "${tmp_root}/parent-golist-stderr.txt" >&2
       exit 2
     fi
-    sed -n 's|^github\.com/eshu-hq/eshu/go/||p' "${tmp_root}/parent-imports.txt" | LC_ALL=C sort -u >"${tmp_root}/parent-loaded-dirs.txt"
-    awk -v tu="${tu_ran}" '
-      FNR == 1 { fileno++ }
-      fileno == 1 { loaded[$0] = 1; next }
+    local parent_mod
+    parent_mod="$(cd "${repo_root}/go" && GOWORK=off go list -m | head -n 1)"
+    awk -v pfx="${parent_mod}/" 'index($0, pfx) == 1 { print substr($0, length(pfx) + 1) }' "${tmp_root}/parent-imports.txt" | LC_ALL=C sort -u >"${tmp_root}/parent-loaded-dirs.txt"
+    awk -v tu="${tu_ran}" -v f1="${tmp_root}/parent-loaded-dirs.txt" '
+      BEGIN {
+        while ((getline line < f1) > 0) loaded[line] = 1
+        close(f1)
+      }
       {
         path = $0
         sub(/:.*/, "", path)
@@ -332,7 +348,7 @@ assemble_current_findings() {
         if (tu == 1 && index(path, "internal/testutil/") == 1) next
         print
       }
-    ' "${tmp_root}/parent-loaded-dirs.txt" "${tmp_root}/tools-parent-raw.txt" >"${tmp_root}/tools-only-parent-dead.txt"
+    ' "${tmp_root}/tools-parent-raw.txt" >"${tmp_root}/tools-only-parent-dead.txt"
   else
     cp "${tmp_root}/parent-current.txt" "${tmp_root}/parent-dead-both.txt"
     : >"${tmp_root}/tools-only-parent-dead.txt"

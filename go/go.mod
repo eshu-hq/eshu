@@ -11,7 +11,6 @@ require (
 	github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0
 	github.com/eshu-hq/eshu-sdk/runtimecontract v0.4.0
 	github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0
-	github.com/eshu-hq/eshu-sdk/wirecontract v0.3.0
 	github.com/eshu-hq/eshu-sdk/workflowv1 v0.1.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0

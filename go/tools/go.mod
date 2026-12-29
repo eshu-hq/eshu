@@ -3,6 +3,7 @@ module github.com/eshu-hq/eshu/go/tools
 go 1.26.12
 
 require (
+	github.com/eshu-hq/eshu-sdk/runtimecontract v0.4.0
 	github.com/eshu-hq/eshu-sdk/wirecontract v0.3.0
 	github.com/eshu-hq/eshu/go v0.0.0
 	github.com/jackc/pgx/v5 v5.14.0
@@ -25,7 +26,6 @@ require (
 	github.com/eshu-hq/eshu-sdk/collector v0.4.1 // indirect
 	github.com/eshu-hq/eshu-sdk/factschema v0.3.0 // indirect
 	github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0 // indirect
-	github.com/eshu-hq/eshu-sdk/runtimecontract v0.4.0 // indirect
 	github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
@@ -35,6 +35,7 @@ require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.4 // indirect
+	github.com/kr/text v0.2.0 // indirect
 	github.com/mitchellh/go-wordwrap v1.0.1 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/pandatix/go-abnf v0.5.5 // indirect
