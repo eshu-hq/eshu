@@ -56,6 +56,9 @@ command -v go >/dev/null 2>&1 || die "missing required tool: go"
 packages=()
 if [[ -n "${BENCH_PACKAGES:-}" ]]; then
 	read -r -a packages <<<"${BENCH_PACKAGES}"
+	if [[ "${#packages[@]}" -eq 0 ]]; then
+		die "BENCH_PACKAGES resolved to no packages"
+	fi
 else
 	command -v rg >/dev/null 2>&1 || die "missing required tool: rg (needed to auto-discover benchmark packages; set BENCH_PACKAGES to skip discovery)"
 	go_dir="${repo_root}/go"
@@ -64,14 +67,12 @@ else
 	# never ran, which surfaced only as an empty package list in CI (#3795).
 	[[ -d "${go_dir}" ]] || die "go directory not found at ${go_dir} (repo_root=${repo_root}, pwd=$(pwd), source=${BASH_SOURCE[0]})"
 	# discover_benchmark_packages prints the ./-prefixed package dirs (relative to
-	# go/) that contain a benchmark. rg prints absolute paths under ${go_dir}; strip
-	# that prefix and the filename to get the package directory. Exclude the nested
-	# go/tools module so parent-module `go test` never fails trying to load packages
-	# outside github.com/eshu-hq/eshu/go (#13507).
+	# go/) that contain a benchmark, including packages under the nested go/tools
+	# module. rg prints absolute paths under ${go_dir}; strip that prefix and the
+	# filename to get the package directory.
 	discover_benchmark_packages() {
 		rg -l "$@" --glob '*_test.go' '^func Benchmark' "${go_dir}" |
 			sed "s#^${go_dir}/##; s#/[^/]*\$##" |
-			awk '$0 != "tools" && $0 !~ /^tools\//' |
 			sort -u |
 			sed 's#^#./#'
 	}
@@ -115,22 +116,49 @@ for v in "${backend_dsn_vars[@]}"; do
 	env_unset+=(-u "${v}") # -u is portable across GNU and BSD env; --unset is GNU-only
 done
 
+# Partition packages between the parent go/ module and the nested go/tools
+# module so every discovered benchmark executes in its owning Go module (#13507).
+parent_packages=()
+tools_packages=()
+for pkg in "${packages[@]}"; do
+	if [[ "${pkg}" == "./tools" ]]; then
+		tools_packages+=(".")
+	elif [[ "${pkg}" == ./tools/* ]]; then
+		tools_packages+=("./${pkg#./tools/}")
+	else
+		parent_packages+=("${pkg}")
+	fi
+done
+
+run_go_bench_module() {
+	local mod_dir="$1"
+	shift
+	(
+		cd "${mod_dir}" &&
+			env "${env_unset[@]}" \
+				go test \
+				-run='^$' \
+				-bench="${bench_pattern}" \
+				-benchmem \
+				-benchtime="${bench_time}" \
+				-count="${bench_count}" \
+				-timeout="${bench_timeout}" \
+				"$@"
+	)
+}
+
 # -run='^$' disables unit tests so only benchmarks execute. Stream to both the
 # console (live CI log) and the results file (benchstat input / artifact). The
 # go test exit status — not tee's — decides success, so capture it explicitly.
 set -o pipefail
 status=0
 (
-	cd "${repo_root}/go" &&
-		env "${env_unset[@]}" \
-			go test \
-			-run='^$' \
-			-bench="${bench_pattern}" \
-			-benchmem \
-			-benchtime="${bench_time}" \
-			-count="${bench_count}" \
-			-timeout="${bench_timeout}" \
-			"${packages[@]}"
+	if [[ "${#parent_packages[@]}" -gt 0 ]]; then
+		run_go_bench_module "${repo_root}/go" "${parent_packages[@]}" || exit $?
+	fi
+	if [[ "${#tools_packages[@]}" -gt 0 ]]; then
+		run_go_bench_module "${repo_root}/go/tools" "${tools_packages[@]}" || exit $?
+	fi
 ) 2>&1 | tee "${output}" || status=$?
 
 if [[ "${status}" -ne 0 ]]; then
