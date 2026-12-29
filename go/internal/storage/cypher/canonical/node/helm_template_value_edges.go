@@ -53,11 +53,9 @@ SET r.evidence_source = 'projector/canonical',
 // scoped by the HelmTemplateValueUsage source label and is generation-guarded so
 // the subsequent MERGE re-writes the current edge. Because HELM_VALUE_REFERENCE
 // is a dedicated type, this DELETE only touches the small Helm value edge
-// population, never the large shared REFERENCES index (#4476). The writer marks
-// this statement Drain so the graph backend phase-group executor runs it as a
-// standalone autocommit statement: an UNWIND relationship DELETE inside the
-// grouped ExecuteWrite transaction silently no-ops on commit, so it must run
-// autocommit to actually persist the deletes.
+// population, never the large shared REFERENCES index (#4476). The writer
+// marks this statement IsRetract=true so callers dispatch the relationship
+// deletion before the sibling HELM_VALUE_REFERENCE upserts.
 const retractHelmTemplateValueReferenceEdgesCypher = `UNWIND $source_uids AS uid
 MATCH (u:HelmTemplateValueUsage {uid: uid})-[r:HELM_VALUE_REFERENCE]->(:HelmValueDefinition)
 WHERE r.evidence_source = 'projector/canonical'

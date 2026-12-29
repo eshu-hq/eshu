@@ -139,16 +139,10 @@ var schemaPerformanceIndexes = []string{
 	// `MATCH (n:KubernetesNamespace {cluster_id, namespace}) RETURN
 	// n.environment_state` (issue #5651). uidConstraintLabels in
 	// schema_tables.go already backs the reducer's uid MERGE
-	// (kubernetes/namespace.go) with a uid uniqueness constraint
-	// plus, on the graph backend, a matching uid lookup index; these two mirror the
-	// KubernetesWorkload cluster_id/namespace pair immediately above for the
-	// sibling node label. Without these, a cluster- or namespace-scoped read
-	// falls back to a KubernetesNamespace label scan. the graph backend rejects the
-	// composite `(cluster_id, namespace)` *constraint* syntax (see the
-	// nornicDBMergeLookupIndexes doc comment below); composite *index*
-	// support has not been separately verified, so this conservatively
-	// follows the established composite-constraint limitation and uses two
-	// single-property indexes rather than one composite index.
+	// (kubernetes/namespace.go) with a uid uniqueness constraint; these two
+	// mirror the KubernetesWorkload cluster_id/namespace pair immediately above
+	// for the sibling node label so cluster- or namespace-scoped reads use
+	// index seeks instead of a KubernetesNamespace label scan.
 	"CREATE INDEX kubernetes_namespace_cluster_id IF NOT EXISTS FOR (n:KubernetesNamespace) ON (n.cluster_id)",
 	"CREATE INDEX kubernetes_namespace_namespace IF NOT EXISTS FOR (n:KubernetesNamespace) ON (n.namespace)",
 	// The #12231 live topology cluster_id indexes anchor the
