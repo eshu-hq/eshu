@@ -70,3 +70,36 @@ func TestEC2InstanceNodeMaterializationRetractPreservesRawRegion(t *testing.T) {
 		t.Fatalf("retract candidate region = %q, want raw trimmed %q", got, "US-EAST-1")
 	}
 }
+
+// TestEC2InstanceNodeRowUIDPreservesRawRegionContract pins the deliberate
+// separation between the lowercased region facet property (#13513) and
+// CloudResourceUID, which continues to fold raw posture region casing so node
+// UIDs stay aligned with every edge projector computing CloudResourceUID.
+func TestEC2InstanceNodeRowUIDPreservesRawRegionContract(t *testing.T) {
+	t.Parallel()
+
+	upperPayload := sampleEC2PosturePayload("i-uid-case")
+	upperPayload["region"] = "US-EAST-1"
+	lowerPayload := sampleEC2PosturePayload("i-uid-case")
+	lowerPayload["region"] = "us-east-1"
+
+	upperRows, _, err := ExtractEC2InstanceNodeRows([]facts.Envelope{ec2InstancePostureEnvelope(upperPayload)})
+	if err != nil || len(upperRows) != 1 {
+		t.Fatalf("upper rows = %v err = %v", upperRows, err)
+	}
+	lowerRows, _, err := ExtractEC2InstanceNodeRows([]facts.Envelope{ec2InstancePostureEnvelope(lowerPayload)})
+	if err != nil || len(lowerRows) != 1 {
+		t.Fatalf("lower rows = %v err = %v", lowerRows, err)
+	}
+	if got := payloadcore.AnyToString(upperRows[0]["region"]); got != "us-east-1" {
+		t.Fatalf("upper row region = %q, want us-east-1", got)
+	}
+	if got := payloadcore.AnyToString(lowerRows[0]["region"]); got != "us-east-1" {
+		t.Fatalf("lower row region = %q, want us-east-1", got)
+	}
+	upperUID := payloadcore.AnyToString(upperRows[0]["uid"])
+	lowerUID := payloadcore.AnyToString(lowerRows[0]["uid"])
+	if upperUID == lowerUID {
+		t.Fatalf("expected raw-region CloudResourceUID contract to stay distinct across casing without lockstep edge-projector migration; both=%q", upperUID)
+	}
+}

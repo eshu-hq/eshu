@@ -205,6 +205,10 @@ func normalizeCurrentOnCalls(entries []incidentv1.OnCallEntry, ref time.Time) []
 			level = strconv.Itoa(*e.EscalationLevel)
 		}
 		userKey := firstNonBlank(deref(e.UserID), deref(e.DisplayName))
+		if userKey == "" {
+			out = append(out, e)
+			continue
+		}
 		key := strings.Join([]string{
 			userKey, level,
 			canonicalOnCallTime(deref(e.Start)),

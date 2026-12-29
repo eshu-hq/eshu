@@ -149,3 +149,32 @@ func TestBuildObservedScheduleReferenceTimeFallbackAndZeroRef(t *testing.T) {
 		}
 	})
 }
+
+func TestBuildObservedSchedulePreservesAnonymousEntries(t *testing.T) {
+	t.Parallel()
+	ref := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	env := facts.Envelope{FencingToken: 9, ObservedAt: ref}
+	anon1 := incidentv1.OnCallEntry{
+		EscalationLevel: ptr(1), EscalationPolicyID: ptr("PPOL1"),
+		Start: ptr("2026-12-01T08:00:00Z"), End: ptr("2026-12-01T16:00:00Z"),
+	}
+	anon2 := incidentv1.OnCallEntry{
+		UserID: ptr(" "), DisplayName: ptr(""),
+		EscalationLevel: ptr(1), EscalationPolicyID: ptr("PPOL2"),
+		Start: ptr("2026-12-01T08:00:00Z"), End: ptr("2026-12-01T16:00:00Z"),
+	}
+	expiredAnon := incidentv1.OnCallEntry{
+		EscalationLevel: ptr(1), EscalationPolicyID: ptr("PPOL3"),
+		Start: ptr("2026-11-30T08:00:00Z"), End: ptr("2026-12-01T09:00:00Z"),
+	}
+	named := onCall("PU1", "Alice", 1, "2026-12-01T08:00:00Z", "2026-12-01T16:00:00Z")
+
+	entity, _ := buildObservedSchedule(env, incidentv1.ObservedPagerDutySchedule{
+		Provider: "pagerduty", ScheduleID: "PSCH7",
+		CurrentOnCalls: []incidentv1.OnCallEntry{anon1, anon2, expiredAnon, named, named},
+	})
+	got := currentOnCalls(t, entity.MetadataSummary)
+	if len(got) != 3 {
+		t.Fatalf("anonymous + named entries len = %d (%+v), want 3 (both active blank-user entries kept, expired dropped, named dup collapsed)", len(got), got)
+	}
+}
