@@ -16,9 +16,9 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
 // PostgresDriftEvidenceLoader builds the per-address join the drift handler

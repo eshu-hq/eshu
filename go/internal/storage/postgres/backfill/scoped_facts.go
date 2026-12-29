@@ -14,8 +14,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
 // RelationshipFactLoadBudget bounds one anchor-scoped relationship fact load by
@@ -231,7 +231,7 @@ func LoadAnchorScopedRelationshipFactsBudgetPaged(
 		return nil, stats, nil
 	}
 
-	configRefs := relationships.ResolveArgoCDGeneratorConfigRepos(activeFacts, configResolveCatalog)
+	configRefs := facts.MustRelationshipDiscoverer().ResolveArgoCDGeneratorConfigRepos(activeFacts, configResolveCatalog)
 	if len(configRefs) > 0 {
 		configRepoIDs := make([]string, 0, len(configRefs))
 		for _, ref := range configRefs {

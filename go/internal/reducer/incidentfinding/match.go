@@ -29,8 +29,9 @@ type incidentField struct {
 	text string
 }
 
-// fields returns the matchable fields in proof order: alert_key, summary,
-// then title. The order decides matched_field when several fields match.
+// incidentFields returns the matchable fields in proof order: alert_key,
+// summary, then title. The order decides matched_field when several fields
+// match.
 func incidentFields(inc IncidentEvidence) []incidentField {
 	return []incidentField{
 		{MatchedFieldAlertKey, inc.AlertKey},

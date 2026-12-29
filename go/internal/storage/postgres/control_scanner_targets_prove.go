@@ -10,7 +10,7 @@ import (
 	"hash/fnv"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/schedule"
+	"github.com/eshu-hq/eshu/go/internal/contract/schedule"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )

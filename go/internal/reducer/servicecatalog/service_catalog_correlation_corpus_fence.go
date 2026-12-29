@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	servicecatalogcontract "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
@@ -25,7 +26,7 @@ import (
 // partial set, superseding the prior generation and reporting spurious removed
 // deployment and dependency evidence on changed-since; the only producer of
 // these intents never reopens them when the foreign scope completes (#7258).
-const ServiceCatalogCorrelationResolutionNotReadyFailureClass = "service_catalog_correlation_resolution_not_ready"
+const ServiceCatalogCorrelationResolutionNotReadyFailureClass = servicecatalogcontract.ServiceCatalogCorrelationResolutionNotReadyFailureClass
 
 // serviceCatalogCorrelationResolutionNotReadyError defers the whole intent,
 // before any correlation or materialization write, until the relationship

@@ -8,22 +8,14 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	factsssm "github.com/eshu-hq/eshu/go/internal/ssmhost"
 )
 
 // HostStreamAssessment holds the typed decoded observations and stream
 // freshness/coherence verdicts for one EC2 managed node without building
 // Cypher graph write rows. Both ProjectHosts and downstream read/impact
 // consumers share this assessment.
-type HostStreamAssessment struct {
-	Host                      cloud.SSMHostTuple
-	Apps                      []ApplicationObservation
-	Platforms                 []PlatformObservation
-	AppVerdict                cloud.SSMHostStreamAssessment
-	PlatformVerdicts          map[string]cloud.SSMHostStreamAssessment
-	ConflictedPlatformSources []string
-	PairedPlatformSources     map[string]bool
-	Skipped                   map[string]int
-}
+type HostStreamAssessment = factsssm.HostStreamAssessment
 
 // AssessHosts validates bounds, groups decoded observations by HostKey
 // (skipping tombstones), and evaluates application/platform stream coherence,
@@ -34,16 +26,7 @@ func AssessHosts(
 	bounds Bounds,
 	now time.Time,
 ) ([]HostStreamAssessment, error) {
-	if err := bounds.Validate(); err != nil {
-		return nil, err
-	}
-	byHost, keys, _ := groupHostWork(apps, platforms)
-	out := make([]HostStreamAssessment, 0, len(keys))
-	for _, key := range keys {
-		assessed, _, _ := assessOneHost(byHost[key], bounds, now)
-		out = append(out, assessed)
-	}
-	return out, nil
+	return factsssm.AssessHosts(apps, platforms, bounds, now)
 }
 
 func groupHostWork(

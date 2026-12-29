@@ -9,9 +9,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/relationships"
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	tfremote "github.com/eshu-hq/eshu/go/internal/tfstate/remote"
 )
 
 // remoteStateClosureReaders returns the repositories whose
@@ -25,7 +26,7 @@ import (
 // an owed repository that no longer owns the key come from
 // loadStoredRemoteStateReaders.
 func remoteStateClosureReaders(
-	index relationships.TerraformRemoteStateIndex,
+	index tfremote.TerraformRemoteStateIndex,
 	owedRepos map[string]backfill.RepositoryGenerationIdentity,
 ) map[string]struct{} {
 	readers := map[string]struct{}{}
@@ -73,7 +74,7 @@ ORDER BY source_repo_id
 func loadStoredRemoteStateReaders(
 	ctx context.Context,
 	queryer db.Queryer,
-	index relationships.TerraformRemoteStateIndex,
+	index tfremote.TerraformRemoteStateIndex,
 	owedRepos map[string]backfill.RepositoryGenerationIdentity,
 ) (map[string]struct{}, error) {
 	readers := map[string]struct{}{}
@@ -128,7 +129,7 @@ func sortedRemoteStateKeys(set map[string]struct{}) []string {
 // (#12701). A read with no observed partition (a synthetic read) is omitted,
 // and the closure falls back to the reader's affected partition.
 func remoteStateReaderPartitions(
-	index relationships.TerraformRemoteStateIndex,
+	index tfremote.TerraformRemoteStateIndex,
 	readers map[string]struct{},
 ) map[string]map[backfill.ScopeGenerationPartition]struct{} {
 	out := map[string]map[backfill.ScopeGenerationPartition]struct{}{}
@@ -154,10 +155,10 @@ func remoteStateReaderPartitions(
 // read with no observed scope or generation, or of a reader outside affected,
 // is kept.
 func withoutStaleRemoteStateReads(
-	index relationships.TerraformRemoteStateIndex,
+	index tfremote.TerraformRemoteStateIndex,
 	affected map[string]backfill.RepositoryGenerationIdentity,
-) relationships.TerraformRemoteStateIndex {
-	kept := make([]relationships.TerraformRemoteStateRead, 0, len(index.Reads))
+) tfremote.TerraformRemoteStateIndex {
+	kept := make([]tfremote.TerraformRemoteStateRead, 0, len(index.Reads))
 	for _, read := range index.Reads {
 		if identity, ok := affected[read.ReaderRepoID]; ok &&
 			((read.ReaderScopeID != "" && read.ReaderScopeID != identity.ScopeID) ||
@@ -176,19 +177,19 @@ func withoutStaleRemoteStateReads(
 // reverse for readers pulled in by an owed key owner. Reads observed in a
 // partition other than their reader's affected one are refused.
 func remoteStateAffectedEvidence(
-	index relationships.TerraformRemoteStateIndex,
+	index tfremote.TerraformRemoteStateIndex,
 	affectedRepos map[string]backfill.RepositoryGenerationIdentity,
 	owedRepos map[string]backfill.RepositoryGenerationIdentity,
-) ([]relationships.EvidenceFact, relationships.TerraformRemoteStateResolution) {
+) ([]relationships.EvidenceFact, tfremote.TerraformRemoteStateResolution) {
 	index = withoutStaleRemoteStateReads(index, affectedRepos)
 	affected := repoIDSet(affectedRepos)
 	var evidence []relationships.EvidenceFact
-	for _, fact := range relationships.ResolveTerraformRemoteStateEvidence(index, affected).Evidence {
+	for _, fact := range tfremote.ResolveTerraformRemoteStateEvidence(index, affected).Evidence {
 		if _, ok := affected[fact.SourceRepoID]; ok {
 			evidence = append(evidence, fact)
 		}
 	}
-	return evidence, relationships.ResolveTerraformRemoteStateEvidence(index, repoIDSet(owedRepos))
+	return evidence, tfremote.ResolveTerraformRemoteStateEvidence(index, repoIDSet(owedRepos))
 }
 
 // repoIDSet returns the repository ids of repos.

@@ -10,12 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/contract/collector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
-
-var _ collector.UnchangedStateClaimedCommitter = IngestionStore{}
 
 // CommitClaimedUnchangedState verifies the active workflow claim fence and
 // executes stateWriter in a short transaction without writing fact_records,

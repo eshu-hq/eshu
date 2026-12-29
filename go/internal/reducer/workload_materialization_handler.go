@@ -16,6 +16,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
+	reducerrootcontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -55,17 +56,11 @@ type RepositoryScopedResolvedRelationshipLoader interface {
 }
 
 // RepoScopeIdentity holds the active scope and generation for a repository.
-type RepoScopeIdentity struct {
-	ScopeID      string
-	GenerationID string
-}
+// RepoScopeIdentity aliases the Layer 0 repository scope identity.
+type RepoScopeIdentity = reducerrootcontract.RepoScopeIdentity
 
-// DeploymentRepoScopeResolver resolves repository graph IDs to their active
-// scope and generation identities, enabling cross-repo fact loading during
-// workload materialization.
-type DeploymentRepoScopeResolver interface {
-	ResolveRepoActiveGenerations(ctx context.Context, repoIDs []string) (map[string]RepoScopeIdentity, error)
-}
+// DeploymentRepoScopeResolver aliases the Layer 0 deployment repo scope resolver port.
+type DeploymentRepoScopeResolver = reducerrootcontract.DeploymentRepoScopeResolver
 
 // WorkloadProjectionInputLoader can provide already-correlated workload
 // candidates and environment overlays for workload materialization.

@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	awsdrift "github.com/eshu-hq/eshu/go/internal/contract/aws/drift"
 )
 
 // AWSCloudRuntimeDriftAdmissionBeginner adapts a postgres Beginner (for
@@ -26,7 +26,7 @@ type AWSCloudRuntimeDriftAdmissionBeginner struct {
 // drift-writer surface.
 func (b AWSCloudRuntimeDriftAdmissionBeginner) BeginAWSCloudRuntimeDriftTx(
 	ctx context.Context,
-) (awscloud.AWSCloudRuntimeDriftTx, error) {
+) (awsdrift.AWSCloudRuntimeDriftTx, error) {
 	tx, err := b.Beginner.Begin(ctx)
 	if err != nil {
 		return nil, err

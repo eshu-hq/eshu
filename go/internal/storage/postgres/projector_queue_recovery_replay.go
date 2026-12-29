@@ -10,8 +10,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	scannercomponent "github.com/eshu-hq/eshu/go/internal/contract/scanner"
-	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"

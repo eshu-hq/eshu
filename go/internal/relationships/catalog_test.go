@@ -99,9 +99,9 @@ func TestRepositoryCatalogPayloadKeysIsOrderedAndDefensive(t *testing.T) {
 func TestRepositoryCatalogEntryReadsExactlyTheDeclaredKeys(t *testing.T) {
 	t.Parallel()
 
-	file, err := parser.ParseFile(token.NewFileSet(), "catalog.go", nil, 0)
+	file, err := parser.ParseFile(token.NewFileSet(), "../contract/relationship/catalog.go", nil, 0)
 	if err != nil {
-		t.Fatalf("parse catalog.go: %v", err)
+		t.Fatalf("parse ../contract/relationship/catalog.go: %v", err)
 	}
 	read := map[string]struct{}{}
 	ast.Inspect(file, func(n ast.Node) bool {

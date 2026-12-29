@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
+	cloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )

@@ -14,8 +14,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

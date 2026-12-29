@@ -12,7 +12,8 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/relationships"
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -366,7 +367,7 @@ func (s Store) loadTargetedMaintenanceEvidence(
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		discovered = relationships.DedupeEvidenceFacts(relationships.DiscoverEvidence(loaded, catalog))
+		discovered = relationships.DedupeEvidenceFacts(facts.MustRelationshipDiscoverer().DiscoverEvidence(loaded, catalog))
 		skipped = s.targetedMaintenanceSkipSet(ctx, catalogFingerprint, loadSkipped, closure.load, affected)
 		result.SkipSetUnavailable = skipped == nil
 	}

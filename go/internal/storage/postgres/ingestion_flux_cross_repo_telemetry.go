@@ -8,13 +8,13 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/relationships"
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // recordFluxCrossRepoURLResolutionStats emits eshu_dp_flux_cross_repo_url_resolution_total
 // once per non-zero outcome for one batch's
-// relationships.DiscoverEvidenceWithStats tally (issue #5483 C2). It is a
+// facts.MustRelationshipDiscoverer().DiscoverEvidenceWithStats tally (issue #5483 C2). It is a
 // no-op when instruments or the counter are absent, so callers that never
 // wire Instruments (most unit tests) never panic. It is called from the
 // Postgres ingestion commit path (CommitScopeGeneration's per-batch
@@ -50,7 +50,7 @@ func recordFluxCrossRepoURLResolutionOutcome(
 
 // recordArgoCDApplicationSetTemplateSourceStats emits
 // eshu_dp_argocd_applicationset_template_source_total once per non-zero outcome
-// for one batch's relationships.DiscoverEvidenceWithStats tally (issue #7767),
+// for one batch's facts.MustRelationshipDiscoverer().DiscoverEvidenceWithStats tally (issue #7767),
 // following the Flux cross-repo precedent. The tally counts distinct facts, not
 // every considered url (see relationships.ApplicationSetTemplateSourceStats).
 // It is a no-op when instruments or the counter are absent, so callers that
@@ -88,7 +88,7 @@ func recordApplicationSetTemplateSourceOutcome(
 
 // recordCrossplanePackageResolutionStats emits
 // eshu_dp_crossplane_package_resolution_total once per non-zero outcome for
-// one batch's relationships.DiscoverEvidenceWithStats tally (issue #12641),
+// one batch's facts.MustRelationshipDiscoverer().DiscoverEvidenceWithStats tally (issue #12641),
 // following the Flux cross-repo precedent: it is a no-op without instruments,
 // and the ingestion commit path calls it BEFORE the batch's evidence-empty
 // early return, so an unresolved/ambiguous/self outcome tallies even on a

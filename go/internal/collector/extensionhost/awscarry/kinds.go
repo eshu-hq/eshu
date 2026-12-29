@@ -6,6 +6,7 @@ package awscarry
 import (
 	"sort"
 
+	carrycontract "github.com/eshu-hq/eshu/go/internal/contract/aws/carry"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
 
@@ -108,18 +109,8 @@ var kindRules = map[string]kindRule{
 	cloud.TrustedAdvisorResourceFactKind:       {soleLoaderService: ServiceTrustedAdvisor, exclusion: exclusionTrustedAdvisorRegion},
 }
 
-// KindSelector names one carried fact kind and how the source reader matches
-// it to a slice: either by reading ServiceKeyField from the payload, or — for
-// a sole-loader-only fixed-service kind such as Trusted Advisor — by matching
-// FixedService when the slice is SoleLoader.
-type KindSelector struct {
-	FactKind        string
-	ServiceKeyField string
-	// FixedService, when non-empty, names the sole AWS service that emits
-	// FactKind without a payload service key. Such selectors match only
-	// sole-loader slices for FixedService and ignore payload region.
-	FixedService string
-}
+// KindSelector aliases the Layer 0 carried fact kind selector.
+type KindSelector = carrycontract.KindSelector
 
 // Selectors returns the carried kinds (standard and sole-loader-only) and
 // their service matchers, sorted by kind so the reader query is deterministic.

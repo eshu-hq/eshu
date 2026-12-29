@@ -10,11 +10,11 @@ import (
 	"sort"
 	"strings"
 
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/redact"
-	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
 func (s CrossStackStore) queryStateRows(ctx context.Context, sqlText string, args ...any) ([]rawStateFactRow, error) {

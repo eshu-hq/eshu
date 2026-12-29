@@ -4,15 +4,14 @@
 package ssmhost
 
 import (
-	"fmt"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	factsssm "github.com/eshu-hq/eshu/go/internal/ssmhost"
 )
 
 // ReportedWithRelationship is the closed single-member relationship
@@ -22,120 +21,26 @@ import (
 const ReportedWithRelationship = "REPORTED_WITH"
 
 // Bounds carries the freshness configuration one SSM host projection is
-// assessed under. Every field is required: missing limits fail the handler
-// closed at construction, mirroring the collector's explicit-limit rule
-// (eshu-hq/eshu#9556). The skew bound pairs application and platform evidence
-// AWS never promises at equal capture times; the platform observation age
-// governs DescribeInstanceInformation evidence, which has no inventory
-// capture time.
-type Bounds struct {
-	MaxCaptureAge             time.Duration
-	MaxCrossTypeSkew          time.Duration
-	MaxPlatformObservationAge time.Duration
-}
-
-// Validate fails closed unless every bound is positive and the skew bound
-// sits within the capture-age bound (a wider skew admits pairs no single
-// capture could be fresh for).
-func (b Bounds) Validate() error {
-	if b.MaxCaptureAge <= 0 {
-		return fmt.Errorf("ssm host projection: max capture age must be positive")
-	}
-	if b.MaxCrossTypeSkew <= 0 {
-		return fmt.Errorf("ssm host projection: max cross-type skew must be positive")
-	}
-	if b.MaxCrossTypeSkew > b.MaxCaptureAge {
-		return fmt.Errorf("ssm host projection: max cross-type skew %v exceeds max capture age %v", b.MaxCrossTypeSkew, b.MaxCaptureAge)
-	}
-	if b.MaxPlatformObservationAge <= 0 {
-		return fmt.Errorf("ssm host projection: max platform observation age must be positive")
-	}
-	return nil
-}
+// assessed under.
+type Bounds = factsssm.Bounds
 
 // HostKey encodes one EC2 managed-node observation boundary for grouping.
-// The NUL separator cannot appear in a validated tuple field, so distinct
-// tuples never collide and one host's rows never merge into another's.
 func HostKey(host cloud.SSMHostTuple) string {
-	return strings.Join([]string{host.Partition, host.AccountID, host.Region, host.InstanceID}, "\x00")
+	return factsssm.HostKey(host)
 }
 
 // ApplicationObservation pairs a decoded application row with the envelope
 // provenance the row builder stamps onto the graph row.
-type ApplicationObservation struct {
-	Application
-	FactID         string
-	Tombstone      bool
-	SourceOrderKey string
-}
+type ApplicationObservation = factsssm.ApplicationObservation
 
 // PlatformObservation pairs a decoded platform observation with the envelope
 // provenance the row builder stamps onto the graph row.
-type PlatformObservation struct {
-	Platform
-	FactID         string
-	Tombstone      bool
-	SourceOrderKey string
-}
+type PlatformObservation = factsssm.PlatformObservation
 
 // ExtractObservations decodes admitted SSM fact envelopes into typed
-// observations. A malformed fact is quarantined per fact (input_invalid)
-// while every valid fact still projects; a non-decode failure aborts the
-// batch so the durable queue triages it.
+// observations.
 func ExtractObservations(appEnvelopes, platformEnvelopes []facts.Envelope) ([]ApplicationObservation, []PlatformObservation, []factdecode.QuarantinedFact, error) {
-	var apps []ApplicationObservation
-	var platforms []PlatformObservation
-	var quarantined []factdecode.QuarantinedFact
-	for _, env := range appEnvelopes {
-		if env.FactKind != cloud.SSMHostApplicationFactKind {
-			continue
-		}
-		app, err := DecodeApplication(env)
-		if err != nil {
-			quarantined, err = partitionFailure(quarantined, env, err)
-			if err != nil {
-				return nil, nil, nil, err
-			}
-			continue
-		}
-		apps = append(apps, ApplicationObservation{
-			Application:    app,
-			FactID:         env.FactID,
-			Tombstone:      env.IsTombstone,
-			SourceOrderKey: payloadcore.SourceOrderKey(env),
-		})
-	}
-	for _, env := range platformEnvelopes {
-		if env.FactKind != cloud.SSMHostPlatformFactKind {
-			continue
-		}
-		platform, err := DecodePlatform(env)
-		if err != nil {
-			quarantined, err = partitionFailure(quarantined, env, err)
-			if err != nil {
-				return nil, nil, nil, err
-			}
-			continue
-		}
-		platforms = append(platforms, PlatformObservation{
-			Platform:       platform,
-			FactID:         env.FactID,
-			Tombstone:      env.IsTombstone,
-			SourceOrderKey: payloadcore.SourceOrderKey(env),
-		})
-	}
-	return apps, platforms, quarantined, nil
-}
-
-func partitionFailure(quarantined []factdecode.QuarantinedFact, env facts.Envelope, err error) ([]factdecode.QuarantinedFact, error) {
-	quarantinedFact, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
-	if fatal != nil {
-		return nil, fatal
-	}
-	if ok {
-		quarantined = append(quarantined, quarantinedFact)
-	}
-	return quarantined, nil
+	return factsssm.ExtractObservations(appEnvelopes, platformEnvelopes)
 }
 
 // CommittedHost is the projection the graph already holds for one host: the

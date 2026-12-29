@@ -10,7 +10,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -102,9 +102,9 @@ func (s *WorkflowControlStore) recordTerminalDeadLetterBlocks(
 func workflowReducerDeadLetterDomainForPhase(phaseName string) string {
 	switch phaseName {
 	case string(phasecontract.PhaseDeploymentMapping):
-		return string(reducer.DomainDeploymentMapping)
+		return string(reducercontract.DomainDeploymentMapping)
 	case string(phasecontract.PhaseWorkloadMaterialization):
-		return string(reducer.DomainWorkloadMaterialization)
+		return string(reducercontract.DomainWorkloadMaterialization)
 	default:
 		return phaseName
 	}

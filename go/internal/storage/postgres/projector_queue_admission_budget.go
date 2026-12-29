@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/projector"
+	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )

@@ -12,6 +12,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"go.opentelemetry.io/otel/trace"
 
+	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	secretlines "github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/lines"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -48,7 +49,7 @@ func (b *bootstrapSQLDB) Conn(ctx context.Context) (*sql.Conn, error) { return b
 // them to observe the pools the real function builds, because CI runs no live
 // test of it (#8833 F14).
 var (
-	bootstrapPostgresOpener secretlines.PostgresOpener = secretlines.RuntimePostgresOpener{}
+	bootstrapPostgresOpener secretlines.PostgresOpener = runtimecfg.BootstrapPostgresOpener{}
 	openDeferredWriterPool                             = secretlines.OpenDeferredWriterPool
 )
 

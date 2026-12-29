@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
+	bridge "github.com/eshu-hq/eshu/go/internal/contract/incident/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )

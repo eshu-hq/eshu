@@ -10,6 +10,8 @@ import (
 	"slices"
 	"time"
 
+	servicecatalogcontract "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
+
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -47,7 +49,7 @@ import (
 // does. A handler that heartbeats forever without finishing therefore holds
 // the catalog: that is the reducer lease policy's gap, tracked in #8211. A
 // zero producer anchor means elapsed time is unknown and keeps deferring.
-const RuntimeNotReadyFailureClass = "service_catalog_correlation_runtime_not_ready"
+const RuntimeNotReadyFailureClass = servicecatalogcontract.RuntimeNotReadyFailureClass
 
 // Runtime readiness outcomes recorded on
 // eshu_dp_service_catalog_runtime_readiness_total. The set is closed.

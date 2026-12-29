@@ -7,7 +7,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

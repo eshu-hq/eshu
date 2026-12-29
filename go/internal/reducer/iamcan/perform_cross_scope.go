@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	awsiamcontract "github.com/eshu-hq/eshu/go/internal/contract/aws/iam"
 	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -34,67 +35,23 @@ const (
 )
 
 // CrossScopeTarget is one exact identity-policy target ARN the CAN_PERFORM
-// handler asks sibling scopes for. ServiceKind is the ARN's service segment,
-// which equals the awscloud collector service kind for every catalog target.
-// Region is empty for S3, whose bucket ARNs carry no region, meaning any region
-// of the account.
-type CrossScopeTarget struct {
-	ServiceKind string
-	Region      string
-	ARN         string
-}
+// handler asks sibling scopes for.
+type CrossScopeTarget = awsiamcontract.CrossScopeTarget
 
 // CrossScopeTargetRequest bounds one cross-scope lookup: one AWS account, the
-// scope to exclude (the permission's own scope, already loaded), and the exact
-// target ARNs. It never names a glob, a wildcard, or another account.
-type CrossScopeTargetRequest struct {
-	AccountID      string
-	ExcludeScopeID string
-	Targets        []CrossScopeTarget
-}
+// scope to exclude, and the exact target ARNs.
+type CrossScopeTargetRequest = awsiamcontract.CrossScopeTargetRequest
 
-// CrossScopeTargetScope is the readiness state of one candidate target scope,
-// sampled BEFORE its facts were loaded so the load is pinned to the generation
-// the sample saw.
-type CrossScopeTargetScope struct {
-	// ScopeID is a candidate sibling AWS collector scope: either a 3-part
-	// regional scope (aws:<account>:<region>) or a 4-part service-slice scope
-	// (aws:<account>:<region>:<slice>).
-	ScopeID string
-	// ActiveGenerationID is the scope's active generation, or "" when none.
-	ActiveGenerationID string
-	// GenerationActive reports that ActiveGenerationID is set and in status
-	// 'active'. Facts are only ever loaded from such a generation.
-	GenerationActive bool
-	// NodesCommitted reports that aws_resource_materialization published
-	// canonical_nodes_committed on cloud_resource_uid for the active generation,
-	// so a target node the edge writer MATCHes exists.
-	NodesCommitted bool
-	// GenerationPending reports that some generation of the scope is still in
-	// status 'pending' (mid-ingestion).
-	GenerationPending bool
-}
+// CrossScopeTargetScope is the readiness state of one candidate target scope.
+type CrossScopeTargetScope = awsiamcontract.CrossScopeTargetScope
 
 // CrossScopeTargetSnapshot is a loader's answer: every candidate scope's state
-// plus, per scope, the aws_resource facts from its pinned active generation
-// whose arn was requested.
-type CrossScopeTargetSnapshot struct {
-	Scopes    []CrossScopeTargetScope
-	Resources map[string][]facts.Envelope
-}
+// plus, per scope, the aws_resource facts from its pinned active generation.
+type CrossScopeTargetSnapshot = awsiamcontract.CrossScopeTargetSnapshot[facts.Envelope]
 
 // CrossScopeTargetLoader resolves exact CAN_PERFORM target ARNs from sibling
-// AWS scopes of the same account (#6785, #12027). Depending on deployment
-// topology, AWS collector activations write resources into legacy per-service
-// scopes (aws:<account>:<region>:<service>), service-sliced activation scopes
-// (aws:<account>:<region>:<slice>), or 3-part single-activation regional scopes
-// (aws:<account>:<region>). An implementation must bound its reads by the
-// request (account, requested region or account-wide for regionless S3, and
-// exact ARN) and must return an error, never an empty snapshot, when it cannot
-// answer.
-type CrossScopeTargetLoader interface {
-	LoadCrossScopeTargets(ctx context.Context, request CrossScopeTargetRequest) (CrossScopeTargetSnapshot, error)
-}
+// AWS scopes of the same account (#6785, #12027).
+type CrossScopeTargetLoader = awsiamcontract.CrossScopeTargetLoader[facts.Envelope]
 
 // IAMCanPerformTargetNotReadyFailureClass classifies a CAN_PERFORM intent
 // deferred because an exact target ARN sits in a sibling AWS scope (3-part

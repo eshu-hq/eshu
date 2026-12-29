@@ -15,8 +15,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -274,7 +274,7 @@ func (s FactStore) LoadFacts(
 func (s FactStore) LoadProjectionFacts(
 	ctx context.Context,
 	work projector.ScopeGenerationWork,
-) (projector.ProjectionFacts, error) {
+) (projector.ProjectionFacts[facts.Envelope], error) {
 	return s.loadUnionWithMode(ctx, work.Scope.ScopeID, work.Generation.GenerationID, work.Generation.Status, true)
 }
 
@@ -304,7 +304,7 @@ func (s FactStore) loadUnion(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-) (projector.ProjectionFacts, error) {
+) (projector.ProjectionFacts[facts.Envelope], error) {
 	return s.loadUnionWithMode(ctx, scopeID, generationID, "", false)
 }
 
@@ -314,22 +314,22 @@ func (s FactStore) loadUnionWithMode(
 	generationID string,
 	workStatus scope.GenerationStatus,
 	allowFastPath bool,
-) (projector.ProjectionFacts, error) {
+) (projector.ProjectionFacts[facts.Envelope], error) {
 	if s.database == nil {
-		return projector.ProjectionFacts{}, fmt.Errorf("fact store database is required")
+		return projector.ProjectionFacts[facts.Envelope]{}, fmt.Errorf("fact store database is required")
 	}
 
 	loaded, err := s.listFactsGeneration(ctx, scopeID, generationID)
 	if err != nil {
-		return projector.ProjectionFacts{}, err
+		return projector.ProjectionFacts[facts.Envelope]{}, err
 	}
 	target, err := deltachain.ReadTarget(ctx, s.database, scopeID, generationID)
 	if err != nil {
 		s.recordDeltaUnion(ctx, scopeID, generationID, deltachain.Commits{}, projector.DeltaUnionResolveFailed, 0, len(loaded), 0)
-		return projector.ProjectionFacts{}, err
+		return projector.ProjectionFacts[facts.Envelope]{}, err
 	}
 	if !target.NeedsChainResolution() {
-		return projector.ProjectionFacts{Facts: loaded}, nil
+		return projector.ProjectionFacts[facts.Envelope]{Facts: loaded}, nil
 	}
 	chain, wantUnion, err := s.resolveDeltaChainForTarget(ctx, scopeID, generationID, target)
 	if err != nil {
@@ -339,10 +339,10 @@ func (s FactStore) loadUnionWithMode(
 		} else {
 			s.recordDeltaUnion(ctx, scopeID, generationID, target.Commits, projector.DeltaUnionResolveFailed, 0, len(loaded), 0)
 		}
-		return projector.ProjectionFacts{}, err
+		return projector.ProjectionFacts[facts.Envelope]{}, err
 	}
 	if !wantUnion {
-		return projector.ProjectionFacts{Facts: loaded}, nil
+		return projector.ProjectionFacts[facts.Envelope]{Facts: loaded}, nil
 	}
 
 	isChained := target.Commits.Chained() || len(chain) > 2
@@ -365,18 +365,18 @@ func (s FactStore) loadUnionWithMode(
 				)
 			}
 			s.recordDeltaUnion(ctx, scopeID, generationID, target.Commits, projector.DeltaUnionScopeMismatch, 0, len(loaded), len(loaded))
-			return projector.ProjectionFacts{
+			return projector.ProjectionFacts[facts.Envelope]{
 				Facts:        loaded,
 				UnionOutcome: projector.DeltaUnionScopeMismatch,
 				UnionChained: isChained,
 			}, nil
 		}
-		if !projector.RequiresDeltaUnionForCrossFileCanonical(loaded) {
+		if !facts.RequiresDeltaUnionForCrossFileCanonical(loaded) {
 			if err := s.ensureFastPathPriorFactsPresent(ctx, scopeID, generationID, chain, target.Commits, len(loaded)); err != nil {
-				return projector.ProjectionFacts{}, err
+				return projector.ProjectionFacts[facts.Envelope]{}, err
 			}
 			s.recordDeltaUnion(ctx, scopeID, generationID, target.Commits, projector.DeltaUnionFastPath, 0, len(loaded), len(loaded))
-			return projector.ProjectionFacts{
+			return projector.ProjectionFacts[facts.Envelope]{
 				Facts:          loaded,
 				UnionOutcome:   projector.DeltaUnionFastPath,
 				UnionChained:   isChained,
@@ -386,9 +386,9 @@ func (s FactStore) loadUnionWithMode(
 		}
 		merged, outcome, err := s.listFactsUnionChain(ctx, scopeID, generationID, chain, target.Commits, loaded, projector.DeltaUnionCrossFileFallback)
 		if err != nil {
-			return projector.ProjectionFacts{}, err
+			return projector.ProjectionFacts[facts.Envelope]{}, err
 		}
-		return projector.ProjectionFacts{
+		return projector.ProjectionFacts[facts.Envelope]{
 			Facts:                  merged,
 			UnionBaseGenerationID:  chain[0].GenerationID,
 			UnionBaseGenerationIDs: deltachain.PriorGenerationIDs(chain),
@@ -410,9 +410,9 @@ func (s FactStore) loadUnionWithMode(
 	}
 	merged, outcome, err := s.listFactsUnionChain(ctx, scopeID, generationID, chain, target.Commits, loaded, successOutcome)
 	if err != nil {
-		return projector.ProjectionFacts{}, err
+		return projector.ProjectionFacts[facts.Envelope]{}, err
 	}
-	return projector.ProjectionFacts{
+	return projector.ProjectionFacts[facts.Envelope]{
 		Facts:                  merged,
 		UnionBaseGenerationID:  chain[0].GenerationID,
 		UnionBaseGenerationIDs: deltachain.PriorGenerationIDs(chain),

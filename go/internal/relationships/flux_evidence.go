@@ -8,63 +8,22 @@ import (
 	"strings"
 
 	codegraphv1 "github.com/eshu-hq/eshu-sdk/factschema/codegraph/v1"
+	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 )
 
-// Flux cross-repo URL resolution outcomes (issue #5483 C2). This is the
-// closed, bounded label set discoverStructuredFluxEvidence tallies into
-// FluxCrossRepoURLResolutionStats and the eshu_dp_flux_cross_repo_url_resolution_total
-// metric's outcome label; producers must use exactly these four values.
+// Flux cross-repo URL resolution outcomes aliasing Layer 0.
 const (
-	// FluxCrossRepoURLResolutionOutcomeLinked is the outcome when a
-	// GitRepository spec.url normalizes to exactly one OTHER catalog
-	// repository's RemoteURL: a DEPLOYS_FROM EvidenceFact is emitted.
-	FluxCrossRepoURLResolutionOutcomeLinked = "linked"
-	// FluxCrossRepoURLResolutionOutcomeUnresolved is the outcome when no
-	// catalog repository's RemoteURL matches: the url may name a repository
-	// Eshu has not indexed, or one outside the catalog snapshot.
-	FluxCrossRepoURLResolutionOutcomeUnresolved = "unresolved"
-	// FluxCrossRepoURLResolutionOutcomeAmbiguous is the outcome when 2+
-	// catalog repositories share the same normalized RemoteURL. This is
-	// structurally near-impossible (RepoID derives from the normalized URL
-	// and the catalog dedupes by RepoID), but the never-fabricate guard
-	// tallies it rather than guessing.
-	FluxCrossRepoURLResolutionOutcomeAmbiguous = "ambiguous"
-	// FluxCrossRepoURLResolutionOutcomeSelf is the outcome when the matched
-	// repository IS the repository hosting the GitRepository manifest: a
-	// same-repo Flux source is already covered by the C1/PR B
-	// RECONCILES_FROM edge, so no cross-repo edge is emitted.
-	FluxCrossRepoURLResolutionOutcomeSelf = "self"
+	FluxCrossRepoURLResolutionOutcomeLinked     = relcontract.FluxCrossRepoURLResolutionOutcomeLinked
+	FluxCrossRepoURLResolutionOutcomeUnresolved = relcontract.FluxCrossRepoURLResolutionOutcomeUnresolved
+	FluxCrossRepoURLResolutionOutcomeAmbiguous  = relcontract.FluxCrossRepoURLResolutionOutcomeAmbiguous
+	FluxCrossRepoURLResolutionOutcomeSelf       = relcontract.FluxCrossRepoURLResolutionOutcomeSelf
 )
 
-// FluxCrossRepoURLResolutionStats tallies discoverStructuredFluxEvidence's
-// strict-URL resolution outcomes for one discovery pass. Every GitRepository
-// url considered lands in exactly one counter; an unresolved or ambiguous url
-// is an honest non-link, never a guessed edge.
-type FluxCrossRepoURLResolutionStats struct {
-	Linked     int
-	Unresolved int
-	Ambiguous  int
-	Self       int
-}
-
-func (s *FluxCrossRepoURLResolutionStats) record(outcome string) {
-	if s == nil {
-		return
-	}
-	switch outcome {
-	case FluxCrossRepoURLResolutionOutcomeLinked:
-		s.Linked++
-	case FluxCrossRepoURLResolutionOutcomeUnresolved:
-		s.Unresolved++
-	case FluxCrossRepoURLResolutionOutcomeAmbiguous:
-		s.Ambiguous++
-	case FluxCrossRepoURLResolutionOutcomeSelf:
-		s.Self++
-	}
-}
+// FluxCrossRepoURLResolutionStats aliases the Layer 0 stats record.
+type FluxCrossRepoURLResolutionStats = relcontract.FluxCrossRepoURLResolutionStats
 
 // discoverStructuredFluxEvidence resolves a Flux GitRepository's spec.url
 // (captured in parsed_file_data.flux_git_repositories by #5360 PR A) to a
@@ -141,12 +100,12 @@ func discoverFluxGitRepositoryEvidence(
 	matches := matcher.remoteURLMatches(normalizedURL)
 	switch len(matches) {
 	case 0:
-		stats.recordFluxCrossRepoURLResolution(FluxCrossRepoURLResolutionOutcomeUnresolved)
+		stats.RecordFluxCrossRepoURLResolution(FluxCrossRepoURLResolutionOutcomeUnresolved)
 		return EvidenceFact{}, false
 	case 1:
 		target := matches[0]
 		if target.RepoID == sourceRepoID {
-			stats.recordFluxCrossRepoURLResolution(FluxCrossRepoURLResolutionOutcomeSelf)
+			stats.RecordFluxCrossRepoURLResolution(FluxCrossRepoURLResolutionOutcomeSelf)
 			return EvidenceFact{}, false
 		}
 
@@ -160,7 +119,7 @@ func discoverFluxGitRepositoryEvidence(
 			MatchedValue:   normalizedURL,
 			SourceEntityID: fluxGitRepositorySourceEntityID(sourceRepoID, fluxGitRepositoryNamespace, fluxGitRepositoryName),
 		}
-		stats.recordFluxCrossRepoURLResolution(FluxCrossRepoURLResolutionOutcomeLinked)
+		stats.RecordFluxCrossRepoURLResolution(FluxCrossRepoURLResolutionOutcomeLinked)
 		if _, exists := seen[key]; exists {
 			return EvidenceFact{}, false
 		}
@@ -184,7 +143,7 @@ func discoverFluxGitRepositoryEvidence(
 			},
 		}, true
 	default:
-		stats.recordFluxCrossRepoURLResolution(FluxCrossRepoURLResolutionOutcomeAmbiguous)
+		stats.RecordFluxCrossRepoURLResolution(FluxCrossRepoURLResolutionOutcomeAmbiguous)
 		return EvidenceFact{}, false
 	}
 }
@@ -216,15 +175,4 @@ func fluxGitRepositorySourceEntityID(sourceRepoID, namespace, name string) strin
 		hex.EncodeToString([]byte(sourceRepoID)) + ":" +
 		hex.EncodeToString([]byte(strings.TrimSpace(namespace))) + ":" +
 		hex.EncodeToString([]byte(strings.TrimSpace(name)))
-}
-
-// recordFluxCrossRepoURLResolution is a nil-safe DiscoveryStats method so
-// discoverFluxGitRepositoryEvidence can be called with a nil stats pointer
-// (as every existing DiscoverEvidence caller's evidenceKey path implies)
-// without a guard at every call site.
-func (s *DiscoveryStats) recordFluxCrossRepoURLResolution(outcome string) {
-	if s == nil {
-		return
-	}
-	s.FluxCrossRepoURLResolution.record(outcome)
 }

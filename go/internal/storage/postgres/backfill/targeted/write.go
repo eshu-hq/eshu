@@ -13,8 +13,8 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -282,37 +282,37 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 		var workItemIDs []string
 		skippedUnchanged := 0
 		switch domain {
-		case string(reducer.DomainDeployableUnitCorrelation):
+		case reducercontract.DomainNameDeployableUnitCorrelation:
 			workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
 				ctx, tx, domain, affected, s.Queries.DeployableUnit, backfill.ScanDeployableUnitReopenCandidates)
-		case string(reducer.DomainWorkloadMaterialization):
+		case reducercontract.DomainNameWorkloadMaterialization:
 			workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
 				ctx, tx, domain, affected, s.Queries.WorkloadMaterialization, backfill.ScanDeployableUnitReopenCandidates)
-		case string(reducer.DomainServiceCatalogCorrelation):
+		case reducercontract.DomainNameServiceCatalogCorrelation:
 			workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
 				ctx, tx, domain, affected, s.Queries.ServiceCatalogCorrelation, backfill.ScanDeployableUnitReopenCandidates)
-		case string(reducer.DomainAWSCloudRuntimeDrift):
+		case reducercontract.DomainNameAWSCloudRuntimeDrift:
 			if strings.TrimSpace(s.Queries.AWSCloudRuntimeDrift) != "" {
 				workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
 					ctx, tx, domain, affected, s.Queries.AWSCloudRuntimeDrift, backfill.ScanAWSDriftReopenCandidates)
 			} else {
 				workItemIDs, err = listSucceededReducerWorkItemIDsForDomainAndPartitions(ctx, tx, domain, affected, s.Queries.Correlation)
 			}
-		case string(reducer.DomainContainerImageIdentity):
+		case reducercontract.DomainNameContainerImageIdentity:
 			if strings.TrimSpace(s.Queries.ContainerImageIdentity) != "" {
 				workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
 					ctx, tx, domain, affected, s.Queries.ContainerImageIdentity, backfill.ScanDeployableUnitReopenCandidates)
 			} else {
 				workItemIDs, err = listSucceededReducerWorkItemIDsForDomainAndPartitions(ctx, tx, domain, affected, s.Queries.Correlation)
 			}
-		case string(reducer.DomainKubernetesCorrelationMaterialization):
+		case reducercontract.DomainNameKubernetesCorrelationMaterialization:
 			if strings.TrimSpace(s.Queries.KubernetesCorrelationMaterialization) != "" {
 				workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
 					ctx, tx, domain, affected, s.Queries.KubernetesCorrelationMaterialization, backfill.ScanDeployableUnitReopenCandidates)
 			} else {
 				workItemIDs, err = listSucceededReducerWorkItemIDsForDomainAndPartitions(ctx, tx, domain, affected, s.Queries.Correlation)
 			}
-		case string(reducer.DomainKubernetesTopologyMaterialization):
+		case reducercontract.DomainNameKubernetesTopologyMaterialization:
 			if strings.TrimSpace(s.Queries.KubernetesTopologyMaterialization) != "" {
 				workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
 					ctx, tx, domain, affected, s.Queries.KubernetesTopologyMaterialization, backfill.ScanDeployableUnitReopenCandidates)

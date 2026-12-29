@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
+	secretsiamcontract "github.com/eshu-hq/eshu/go/internal/contract/secrets/iam"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
@@ -144,14 +145,7 @@ type SecretsIAMPostureGap struct {
 }
 
 // SecretsIAMTrustChainLoadStats summarizes the bounded evidence load.
-type SecretsIAMTrustChainLoadStats struct {
-	SeedFactCount   int
-	LoadedFactCount int
-	// ExpansionPasses counts the cross-scope frontier passes the loader ran
-	// after the seed load (0 when the seed carried no join anchors).
-	ExpansionPasses int
-	Truncated       bool
-}
+type SecretsIAMTrustChainLoadStats = secretsiamcontract.SecretsIAMTrustChainLoadStats
 
 // SecretsIAMTrustChainEvidenceLoader loads the source-fact packet used by the
 // secrets/IAM trust-chain reducer. Implementations should bound reads by the

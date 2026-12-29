@@ -16,6 +16,11 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
+// SharedIntentStore answers the first-projection probe the shared projection
+// runner uses to skip a scope's whole-scope edge retract when there is nothing
+// to retract (#3624).
+var _ worker.FirstProjectionLookup = (*SharedIntentStore)(nil)
+
 // TestScopeHasPriorGenerationSQLShape locks the first-projection probe query
 // shape (#3624): it keys on scope_id and excludes the current generation, and it
 // must NOT filter on activated_at — these domains write edges on acceptance

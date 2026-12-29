@@ -16,7 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	crossscopecontract "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -154,15 +154,15 @@ func (s *CrossScopeCompletionStore) Claim(
 	ctx context.Context,
 	leaseOwner string,
 	leaseDuration time.Duration,
-) (reducer.CrossScopeCompletionLease, bool, error) {
+) (crossscopecontract.CompletionLease[reducercontract.Domain], bool, error) {
 	if s == nil || s.database == nil {
-		return reducer.CrossScopeCompletionLease{}, false, errors.New("cross-scope completion database is required")
+		return crossscopecontract.CompletionLease[reducercontract.Domain]{}, false, errors.New("cross-scope completion database is required")
 	}
 	if strings.TrimSpace(leaseOwner) == "" {
-		return reducer.CrossScopeCompletionLease{}, false, errors.New("cross-scope completion lease owner is required")
+		return crossscopecontract.CompletionLease[reducercontract.Domain]{}, false, errors.New("cross-scope completion lease owner is required")
 	}
 	if leaseDuration <= 0 {
-		return reducer.CrossScopeCompletionLease{}, false, errors.New("cross-scope completion lease duration must be positive")
+		return crossscopecontract.CompletionLease[reducercontract.Domain]{}, false, errors.New("cross-scope completion lease duration must be positive")
 	}
 	now := s.now()
 	rows, err := s.database.QueryContext(
@@ -174,22 +174,22 @@ func (s *CrossScopeCompletionStore) Claim(
 	)
 	if err != nil {
 		if isCrossScopeCompletionLiveLeaseConflict(err) {
-			return reducer.CrossScopeCompletionLease{}, false, nil
+			return crossscopecontract.CompletionLease[reducercontract.Domain]{}, false, nil
 		}
-		return reducer.CrossScopeCompletionLease{}, false, fmt.Errorf("claim cross-scope completion event: %w", err)
+		return crossscopecontract.CompletionLease[reducercontract.Domain]{}, false, fmt.Errorf("claim cross-scope completion event: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			if isCrossScopeCompletionLiveLeaseConflict(err) {
-				return reducer.CrossScopeCompletionLease{}, false, nil
+				return crossscopecontract.CompletionLease[reducercontract.Domain]{}, false, nil
 			}
-			return reducer.CrossScopeCompletionLease{}, false, fmt.Errorf("claim cross-scope completion event: %w", err)
+			return crossscopecontract.CompletionLease[reducercontract.Domain]{}, false, fmt.Errorf("claim cross-scope completion event: %w", err)
 		}
-		return reducer.CrossScopeCompletionLease{}, false, nil
+		return crossscopecontract.CompletionLease[reducercontract.Domain]{}, false, nil
 	}
 	var (
-		lease     reducer.CrossScopeCompletionLease
+		lease     crossscopecontract.CompletionLease[reducercontract.Domain]
 		domainRaw string
 	)
 	if err := rows.Scan(
@@ -198,11 +198,11 @@ func (s *CrossScopeCompletionStore) Claim(
 		&lease.ClaimEpoch,
 		&lease.AttemptCount,
 	); err != nil {
-		return reducer.CrossScopeCompletionLease{}, false, fmt.Errorf("scan cross-scope completion claim: %w", err)
+		return crossscopecontract.CompletionLease[reducercontract.Domain]{}, false, fmt.Errorf("scan cross-scope completion claim: %w", err)
 	}
-	domain, err := reducer.ParseDomain(domainRaw)
+	domain, err := reducercontract.ParseDomain(domainRaw)
 	if err != nil {
-		return reducer.CrossScopeCompletionLease{}, false, fmt.Errorf("scan cross-scope completion producer: %w", err)
+		return crossscopecontract.CompletionLease[reducercontract.Domain]{}, false, fmt.Errorf("scan cross-scope completion producer: %w", err)
 	}
 	lease.ProducerDomain = domain
 	lease.LeaseOwner = leaseOwner
@@ -212,7 +212,7 @@ func (s *CrossScopeCompletionStore) Claim(
 // Heartbeat extends one exact completion-event lease.
 func (s *CrossScopeCompletionStore) Heartbeat(
 	ctx context.Context,
-	lease reducer.CrossScopeCompletionLease,
+	lease crossscopecontract.CompletionLease[reducercontract.Domain],
 	leaseDuration time.Duration,
 ) error {
 	if s == nil || s.database == nil {
@@ -238,7 +238,7 @@ func (s *CrossScopeCompletionStore) Heartbeat(
 // Retry releases one exact lease for automatic bounded-backoff redrive.
 func (s *CrossScopeCompletionStore) Retry(
 	ctx context.Context,
-	lease reducer.CrossScopeCompletionLease,
+	lease crossscopecontract.CompletionLease[reducercontract.Domain],
 	cause error,
 	visibleAt time.Time,
 ) error {

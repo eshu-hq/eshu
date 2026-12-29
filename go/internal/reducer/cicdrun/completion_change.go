@@ -4,14 +4,13 @@
 package cicdrun
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"time"
 
+	cicdcontract "github.com/eshu-hq/eshu/go/internal/contract/cicd"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
@@ -29,28 +28,26 @@ import (
 // changed a row supply_chain_impact reads, 0 when it wrote nothing a consumer
 // could see. A result without it emits the completion event, so an unwired
 // verdict never starves the consumer.
-const CompletionChangedSignal = "cicd_completion_changed"
+const CompletionChangedSignal = cicdcontract.CompletionChangedSignal
 
 // PayloadKeyCompletionOwed is the work-item payload key of the durable
 // completion-owed marker. The writer sets it inside the transaction that
 // commits changed rows, fenced on the pass's lease; the acknowledgement that
 // emits clears it. A pass that commits changes and dies before its ack leaves
 // the marker, so the retry emits although its own rewrite shows no change.
-const PayloadKeyCompletionOwed = "cicd_completion_owed"
+const PayloadKeyCompletionOwed = cicdcontract.PayloadKeyCompletionOwed
 
 // PayloadKeyCompletionOwedAttempt records the UTC claim timestamp of the
 // earliest unacknowledged pass that set PayloadKeyCompletionOwed (#11966).
 // When the acking attempt matches this timestamp, bounded changed keys are
 // preserved; any absent or differing timestamp indicates a prior crashed pass
 // or legacy marker and fails open to unbounded.
-const PayloadKeyCompletionOwedAttempt = "cicd_completion_owed_attempt"
+const PayloadKeyCompletionOwedAttempt = cicdcontract.PayloadKeyCompletionOwedAttempt
 
 // CompletionOwedRecorder marks the calling pass's own work item as owing a
 // completion event, inside the writer's transaction. It must fail when the
 // pass no longer holds its lease, so a zombie pass cannot commit.
-type CompletionOwedRecorder interface {
-	RecordCompletionOwed(ctx context.Context, exec factwrite.Execer) error
-}
+type CompletionOwedRecorder = cicdcontract.CompletionOwedRecorder
 
 // CompletionOwedMarker builds the completion-owed recorder for one claimed
 // pass from its work item id and claim identity (last_attempt_at).
@@ -65,14 +62,10 @@ type CompletionOwedMarker interface {
 // the verdict emits (fail open: a bounded spurious refresh beats a silent
 // missed one).
 func ShouldEmitCompletion(result reducercontract.Result) bool {
-	if result.Status == reducercontract.ResultStatusSuperseded {
-		return false
-	}
-	changed, ok := result.SubSignals[CompletionChangedSignal]
-	if !ok {
-		return true
-	}
-	return changed > 0
+	return cicdcontract.ShouldEmitCompletion(
+		result.Status == reducercontract.ResultStatusSuperseded,
+		result.SubSignals,
+	)
 }
 
 // completionDigestFields are the payload fields of a reducer_ci_cd_run_correlation

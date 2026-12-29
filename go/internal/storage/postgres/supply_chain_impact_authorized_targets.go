@@ -8,10 +8,11 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -220,7 +221,7 @@ func loadAuthorizedImpactTarget(
 			target.OSPackages = append(target.OSPackages, envelope)
 			witness.IntrinsicEvidenceFactIDs = append(witness.IntrinsicEvidenceFactIDs, envelope.FactID)
 		case facts.ScannerWorkerAnalysisFactKind:
-			analysis, err := schemadecode.DecodeScannerWorkerAnalysis(envelope)
+			analysis, err := factschema.DecodeScannerWorkerAnalysis(factenvelope.FactSchemaFromInternal(envelope))
 			if err != nil || analysis.AnalysisStatus != "completed" || analysis.CoverageStatus != "scanned" {
 				_ = rows.Close()
 				return target, witness, "partial_snapshot", nil

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	servicecatalogcontract "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
 )
 
 // ServiceScopedIncidentEvidenceLoader returns the current incident-routing
@@ -67,43 +69,7 @@ type ServiceScopedIncidentEvidenceLoader interface {
 // converts it into a generation-stable incidents evidence row. Only the durable
 // routing identity is keyed; observable fields are hashed into the payload, and
 // the generation lives in the row, never in the key.
-type ServiceIncidentRecord struct {
-	// Provider is the durable incident provider (for example "pagerduty"). It is
-	// part of the stable identity.
-	Provider string
-	// ProviderIncidentID is the durable provider incident id the routing evidence
-	// anchors on. It is part of the stable identity.
-	ProviderIncidentID string
-	// Slot is the durable routing slot (intended_routing, applied_routing, or
-	// live_routing). It is part of the stable identity.
-	Slot string
-	// EvidenceKind is the durable source-fact kind label for the slot (for example
-	// "incident_routing.applied_pagerduty_resource"). It is part of the stable
-	// identity.
-	EvidenceKind string
-	// EvidenceID is the durable, generation-INDEPENDENT id of the source evidence:
-	// the fact's StableFactKey for applied/live routing facts, or the durable
-	// content-entity id for the intended/declared slot. It MUST NOT be the
-	// generation-bearing envelope FactID. It is part of the stable identity.
-	EvidenceID string
-	// TruthLabel is the routing truth label (observable, hashed into the payload).
-	// The incident-routing projection only materializes exact rows, so this is
-	// "exact" today, but it is hashed so a future truth change flips the row.
-	TruthLabel string
-	// ProviderObjectID is the resolved provider object id for the slot (observable,
-	// hashed into the payload). It is not part of the identity.
-	ProviderObjectID string
-	// DeclaredMatchState is the declared-vs-applied match state (observable, hashed
-	// into the payload so a drift change flips the row to updated). It is optional
-	// and not part of the identity.
-	DeclaredMatchState string
-	// RedactionState is the evidence redaction state (observable, hashed into the
-	// payload). It is optional and not part of the identity.
-	RedactionState string
-	// Retired records an incident routing row that was explicitly removed in this
-	// re-materialization. It is written as a tombstone row.
-	Retired bool
-}
+type ServiceIncidentRecord = servicecatalogcontract.ServiceIncidentRecord
 
 // ServiceIncidentEvidence is one generation-stable incidents row for a service.
 // Identity is the durable routing-identity tuple; the generation lives in the

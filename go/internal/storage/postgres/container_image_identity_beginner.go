@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
 )
 
 // ContainerImageIdentityBeginner adapts a Postgres transaction beginner into
@@ -21,7 +21,7 @@ type ContainerImageIdentityBeginner struct {
 // BeginContainerImageIdentityTx opens one atomic identity write transaction.
 func (b ContainerImageIdentityBeginner) BeginContainerImageIdentityTx(
 	ctx context.Context,
-) (containerimage.ContainerImageIdentityTransaction, error) {
+) (ociidentity.ContainerImageIdentityTransaction, error) {
 	tx, err := b.Beginner.Begin(ctx)
 	if err != nil {
 		return nil, err

@@ -175,6 +175,29 @@ func SecretsIAMSchemaVersion(factKind string) (string, bool) {
 	return version, ok
 }
 
+var secretsIAMTrustChainBuildFactKinds = []string{
+	KubernetesServiceAccountFactKind,
+	KubernetesWorkloadIdentityUseFactKind,
+	EKSIRSAAnnotationFactKind,
+	EKSPodIdentityAssociationFactKind,
+	VaultAuthRoleFactKind,
+	AWSIAMPrincipalFactKind,
+	AWSIAMTrustPolicyFactKind,
+	VaultACLPolicyFactKind,
+	VaultKVMetadataFactKind,
+	GCPIAMPrincipalFactKind,
+	GCPIAMTrustPolicyFactKind,
+	KubernetesGCPWorkloadIdentityBindingFactKind,
+	GCPIAMPermissionPolicyFactKind,
+	SecretsIAMCoverageWarningFactKind,
+}
+
+// SecretsIAMTrustChainBuildFactKinds returns the fact kinds the secrets/IAM
+// trust-chain reducer consumes.
+func SecretsIAMTrustChainBuildFactKinds() []string {
+	return slices.Clone(secretsIAMTrustChainBuildFactKinds)
+}
+
 // SecretsIAMFamilyDeclaration is the typed fact-family contract declaration for the
 // secrets_iam family (issue #6629). It is build-time metadata: the
 // fact-kind-registry generator discovers it statically and derives

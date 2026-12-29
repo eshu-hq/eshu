@@ -11,10 +11,10 @@ import (
 	"sort"
 	"strings"
 
-	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
+	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
 func parseRemoteStateReadsWithCoords(rows []rawStateFactRow) ([]tfstatecloud.RemoteStateReadEvidence, map[int]unredactedRemoteStateCoords) {

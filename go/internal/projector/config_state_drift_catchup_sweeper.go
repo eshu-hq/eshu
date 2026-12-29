@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -37,45 +38,17 @@ const (
 	configStateDriftCatchUpSourceSystem = "reducer_catch_up_sweep"
 )
 
-// PendingConfigStateDriftScope names one state_snapshot:* scope with an
-// active generation that ConfigStateDriftCatchUpSweeper re-enqueues for
-// config_state_drift evaluation.
-type PendingConfigStateDriftScope struct {
-	ScopeID      string
-	GenerationID string
-}
+// PendingConfigStateDriftScope aliases the Layer 0 catch-up scope record.
+type PendingConfigStateDriftScope = projectorcontract.PendingConfigStateDriftScope
 
-// ActiveStateSnapshotScopeLister lists active state_snapshot:* scopes for the
-// config-state-drift catch-up sweep using keyset pagination: it returns up to
-// limit active scopes with scope_id strictly greater than afterScopeID (empty
-// string starts from the beginning), ordered by scope_id ASC, so repeated
-// ticks sweep the entire active set rather than starving scopes past the
-// first page (#12322).
-type ActiveStateSnapshotScopeLister interface {
-	ListActiveStateSnapshotScopes(ctx context.Context, afterScopeID string, limit int) ([]PendingConfigStateDriftScope, error)
-}
+// ActiveStateSnapshotScopeLister aliases the Layer 0 catch-up scope lister port.
+type ActiveStateSnapshotScopeLister = projectorcontract.ActiveStateSnapshotScopeLister
 
-// PendingRepoReopenDrainCounts reports one pending repo reopen drain pass:
-// how many due config_state_drift_repo_reopen_pending rows were claimed and
-// how each settled (recovered by a successful trigger retry, still failed
-// with its backoff restamped, or superseded because the scope's active
-// generation moved on).
-type PendingRepoReopenDrainCounts struct {
-	Claimed    int
-	Recovered  int
-	Failed     int
-	Superseded int
-}
+// PendingRepoReopenDrainCounts aliases the Layer 0 pending repo reopen counts.
+type PendingRepoReopenDrainCounts = projectorcontract.PendingRepoReopenDrainCounts
 
-// PendingRepoReopenDrainer drains due config_state_drift_repo_reopen_pending
-// rows (migration 535, #12248 Wave 2A): failed KindRepository reopen triggers
-// the Ack-time hook recorded for retry. postgres.RepoReopenPendingDrainer
-// implements it. A returned error covers only the claim itself; per-row
-// retry failures land in counts.Failed with the row's backoff restamped,
-// never as an error.
-type PendingRepoReopenDrainer interface {
-	DrainPendingRepoReopens(ctx context.Context, limit int) (PendingRepoReopenDrainCounts, error)
-}
+// PendingRepoReopenDrainer aliases the Layer 0 pending repo reopen drainer port.
+type PendingRepoReopenDrainer = projectorcontract.PendingRepoReopenDrainer
 
 // ConfigStateDriftCatchUpSweeper periodically re-enqueues one
 // config_state_drift reducer intent per active state_snapshot:* scope (issue

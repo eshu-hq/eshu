@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/component/activation"
-	"github.com/eshu-hq/eshu/go/internal/schedule"
+	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/contract/schedule"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -75,7 +75,7 @@ type collectorInstanceProjection struct {
 // and listCoordinatorCollectorInstances share.
 func deriveCollectorInstanceProjection(canonicalConfiguration string, scanInterval sql.NullString) collectorInstanceProjection {
 	projection := collectorInstanceProjection{
-		extensionHosted: activation.IsConfiguration(canonicalConfiguration),
+		extensionHosted: component.IsActivationConfiguration(canonicalConfiguration),
 	}
 	if !scanInterval.Valid {
 		return projection

@@ -8,22 +8,12 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
-// ArgoCDGeneratorConfigRef names a config repository an ArgoCD ApplicationSet's
-// git file generator targets. discoverArgoCDDocumentEvidence reads the matching
-// generator-path files from that repository (via the content index, keyed by the
-// config repo's RepoID) to synthesize template deploy sources, so a per-commit
-// backfill that loads only the ApplicationSet's own facts would miss the config
-// files and under-select the synthesized deploy edges. Resolving these refs lets
-// the backfill load the config files in a second phase.
-type ArgoCDGeneratorConfigRef struct {
-	// ConfigRepoID is the repository whose generator-path files the ApplicationSet
-	// reads. It may be the control-plane repo that holds the ApplicationSet: a
-	// generator can read config from its own repository (#7778).
-	ConfigRepoID string
-}
+// ArgoCDGeneratorConfigRef aliases the Layer 0 ArgoCD generator config ref.
+type ArgoCDGeneratorConfigRef = relcontract.ArgoCDGeneratorConfigRef
 
 // ResolveArgoCDGeneratorConfigRepos returns the config repositories that the
 // ArgoCD ApplicationSets in envelopes target with a git file generator, resolved

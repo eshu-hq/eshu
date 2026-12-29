@@ -8,6 +8,8 @@ import (
 	"path"
 	"strconv"
 	"strings"
+
+	reducerrootcontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 )
 
 // ECSBindingDeclaration is one Terraform/Terragrunt content entity the
@@ -15,32 +17,14 @@ import (
 // Metadata carries the parser row verbatim (entity_metadata): resource
 // attributes, unknown_attributes, count/for_each markers, variable
 // defaults, local values, terragrunt inputs, and module-call context.
-type ECSBindingDeclaration struct {
-	RepoID     string
-	Path       string
-	EntityType string
-	EntityName string
-	Metadata   map[string]any
-}
+// ECSBindingDeclaration aliases the Layer 0 ECS binding declaration DTO.
+type ECSBindingDeclaration = reducerrootcontract.ECSBindingDeclaration
 
-// ECSBindingCensusResult is one bounded global declaration census read.
-// Complete reports that the census holds every declaration the bounded
-// resolver can consume, so the uniqueness vetoes (duplicate,
-// shared-name-elsewhere, for_each/count poison, bridge shadowing) decide
-// over the full competitor set. An incomplete census blocks declaration
-// binds for that extraction (#11084): resolution on a prefix can only
-// fail open (an unseen competitor cannot veto), never fail closed.
-type ECSBindingCensusResult struct {
-	Declarations []ECSBindingDeclaration
-	Complete     bool
-}
+// ECSBindingCensusResult aliases the Layer 0 ECS binding census result.
+type ECSBindingCensusResult = reducerrootcontract.ECSBindingCensusResult
 
-// ECSBindingDeclarationCensus lists active-generation Terraform and
-// Terragrunt declarations corpus-wide. The production implementation
-// reads bounded, index-backed fact_records; tests substitute a fixed set.
-type ECSBindingDeclarationCensus interface {
-	ListECSBindingDeclarations(ctx context.Context) (ECSBindingCensusResult, error)
-}
+// ECSBindingDeclarationCensus aliases the Layer 0 ECS binding census port.
+type ECSBindingDeclarationCensus = reducerrootcontract.ECSBindingDeclarationCensus
 
 // ECSBindingInstanceLookup lists the materialized WorkloadInstance
 // environments for each workload id. The production implementation is one

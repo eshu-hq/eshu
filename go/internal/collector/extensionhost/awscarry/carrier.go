@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
+	carrycontract "github.com/eshu-hq/eshu/go/internal/contract/aws/carry"
 	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -31,7 +32,7 @@ const (
 	OutcomeCarried       = "carried"
 	OutcomeNoPredecessor = "no_predecessor"
 	OutcomeNoSourceRows  = "no_source_rows"
-	OutcomeSourceChanged = "source_changed"
+	OutcomeSourceChanged = carrycontract.OutcomeSourceChanged
 	// OutcomeGrantDenied marks a slice whose matching source rows the live
 	// producer grants all rejected, so nothing carried for it.
 	OutcomeGrantDenied = "grant_denied"

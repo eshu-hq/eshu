@@ -8,12 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	reducerrootcontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -349,50 +349,17 @@ func ackFailureStatus(err error) string {
 //
 // It unwraps to ErrExecutionClaimRejected, so every existing errors.Is branch
 // (the batch acker survives instead of stopping the reducer) keeps working.
-type BatchAckSupersededError struct {
-	// Superseded holds the claims the queue dropped without attempting any
-	// UPDATE. They never committed.
-	Superseded []reducercontract.Intent
-	// KeptCommitted reports whether every surviving claim's UPDATE matched
-	// its row. False means some surviving claim was stale too, so the
-	// surviving items that are not superseded stay ack_outcome_unknown
-	// instead of being reported as succeeded.
-	KeptCommitted bool
+func init() {
+	reducerrootcontract.RegisterExecutionClaimRejected(reducercontract.ErrExecutionClaimRejected)
+	reducerrootcontract.RegisterIntentClaimInspector(reducerrootcontract.IntentClaimInspector[reducercontract.Intent]{
+		IntentID:   func(i reducercontract.Intent) string { return i.IntentID },
+		ClaimEpoch: func(i reducercontract.Intent) int64 { return i.ClaimEpoch },
+		ClaimedAt:  func(i reducercontract.Intent) *time.Time { return i.ClaimedAt },
+	})
 }
 
-// Error names the superseded work items, so an operator reading the batch
-// fence line can tell which claims the queue dropped.
-func (e *BatchAckSupersededError) Error() string {
-	ids := make([]string, 0, len(e.Superseded))
-	for _, intent := range e.Superseded {
-		ids = append(ids, intent.IntentID)
-	}
-	return fmt.Sprintf(
-		"batch ack superseded claims [%s]: %v",
-		strings.Join(ids, ", "),
-		ErrExecutionClaimRejected,
-	)
-}
-
-// Unwrap keeps errors.Is(err, ErrExecutionClaimRejected) true, which is the
-// discriminator the batch acker uses to log and continue.
-func (e *BatchAckSupersededError) Unwrap() error {
-	return ErrExecutionClaimRejected
-}
-
-// Supersedes reports whether intent is one of the dropped claims. The match
-// is by claim identity, not bare work item id: a flush batch can carry two
-// claims of one work item, and only the older one was dropped.
-func (e *BatchAckSupersededError) Supersedes(intent reducercontract.Intent) bool {
-	for _, dropped := range e.Superseded {
-		if dropped.IntentID == intent.IntentID &&
-			dropped.ClaimEpoch == intent.ClaimEpoch &&
-			sameBatchAckClaimedAt(dropped.ClaimedAt, intent.ClaimedAt) {
-			return true
-		}
-	}
-	return false
-}
+// BatchAckSupersededError aliases the Layer 0 batch ack supersession error.
+type BatchAckSupersededError = reducerrootcontract.BatchAckSupersededError[reducercontract.Intent]
 
 func sameBatchAckClaimedAt(left, right *time.Time) bool {
 	if left == nil || right == nil {

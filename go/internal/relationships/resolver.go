@@ -4,13 +4,14 @@
 package relationships
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
 	"slices"
 	"sort"
 	"strings"
+
+	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 )
 
 // DefaultConfidenceThreshold is the minimum confidence for an inferred
@@ -19,49 +20,14 @@ const DefaultConfidenceThreshold = 0.75
 
 const corroborationUpliftShare = 0.25
 
-// DedupeEvidenceFacts collapses exact duplicate evidence facts while
-// preserving discovery order.
-func DedupeEvidenceFacts(facts []EvidenceFact) []EvidenceFact {
-	if len(facts) == 0 {
-		return nil
+// DedupeEvidenceFacts aliases the Layer 0 evidence-fact deduplicator.
+var DedupeEvidenceFacts = relcontract.DedupeEvidenceFacts
+
+func entityIdentity(entityID, repoID string) string {
+	if entityID != "" {
+		return entityID
 	}
-
-	type dedupeKey struct {
-		RelationshipType RelationshipType
-		EvidenceKind     EvidenceKind
-		SourceRepoID     string
-		TargetRepoID     string
-		SourceEntityID   string
-		TargetEntityID   string
-		Confidence       float64
-		Rationale        string
-		DetailsJSON      string
-	}
-
-	seen := make(map[dedupeKey]struct{}, len(facts))
-	deduped := make([]EvidenceFact, 0, len(facts))
-
-	for i := range facts {
-		detailsJSON, _ := json.Marshal(facts[i].Details)
-		key := dedupeKey{
-			RelationshipType: facts[i].RelationshipType,
-			EvidenceKind:     facts[i].EvidenceKind,
-			SourceRepoID:     facts[i].SourceRepoID,
-			TargetRepoID:     facts[i].TargetRepoID,
-			SourceEntityID:   facts[i].SourceEntityID,
-			TargetEntityID:   facts[i].TargetEntityID,
-			Confidence:       facts[i].Confidence,
-			Rationale:        facts[i].Rationale,
-			DetailsJSON:      string(detailsJSON),
-		}
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
-		deduped = append(deduped, facts[i])
-	}
-
-	return deduped
+	return repoID
 }
 
 // Resolve runs the full resolution algorithm: group evidence into candidates,

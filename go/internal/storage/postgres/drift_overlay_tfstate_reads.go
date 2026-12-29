@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/filters"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
+	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
 // TerraformStateCandidates answers coretfstate.BackendFactReader over the

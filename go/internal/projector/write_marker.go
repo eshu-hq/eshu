@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -41,19 +42,8 @@ var errWriteMarkerMissing = errors.New("projector write marker is required")
 // budget AckWhenScopeFree gives a busy scope row.
 const DefaultWriteMarkerMaxAttempts = 150
 
-// ProjectionWriteMarker records that a claimed generation is about to write
-// the graph. The Postgres projector queue implements it. Every projection loop
-// takes it as an explicitly wired, required dependency, never discovered by a
-// type assertion, so a wrapper cannot silently drop it.
-type ProjectionWriteMarker interface {
-	// MarkProjectionWriteStarted sets the generation's write-start marker to
-	// the latest write start, fenced on this attempt's claim. It returns an
-	// error wrapping failure.ErrWorkWriteMarkerDeferred when its lock wait
-	// timed out (nothing changed), failure.ErrWorkSuperseded when the
-	// generation is retired, and failure.ErrWorkClaimLost when this attempt
-	// lost its claim.
-	MarkProjectionWriteStarted(context.Context, ScopeGenerationWork) error
-}
+// ProjectionWriteMarker aliases the Layer 0 write-start marker port.
+type ProjectionWriteMarker = projectorcontract.ProjectionWriteMarker
 
 // writeMarkerRetryableError makes a marker that could not decide fail closed:
 // the work does not project, and the queue retries it.

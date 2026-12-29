@@ -9,18 +9,19 @@ import (
 	"io"
 	"strings"
 
+	factloadcontract "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
 // Fact-kind names the scoped loader filters on.
 const (
-	FactKindContentEntity       = "content_entity"
-	FactKindFile                = "file"
-	FactKindParsedFile          = "parsed_file_data"
-	FactKindRepository          = "repository"
-	FactKindCodeownersOwnership = "codeowners.ownership"
-	FactKindSubmodulePin        = "submodule.pin"
+	FactKindContentEntity       = factloadcontract.FactKindContentEntity
+	FactKindFile                = factloadcontract.FactKindFile
+	FactKindParsedFile          = factloadcontract.FactKindParsedFile
+	FactKindRepository          = factloadcontract.FactKindRepository
+	FactKindCodeownersOwnership = factloadcontract.FactKindCodeownersOwnership
+	FactKindSubmodulePin        = factloadcontract.FactKindSubmodulePin
 )
 
 // FactKindLoader is an optional fast path for handlers that need only a small
@@ -38,25 +39,11 @@ type FactKindLoader interface {
 // ScopeGenerationPair names one scope generation a batched fact-kind read
 // covers. An empty GenerationID is a real generation key: stores match it by
 // empty-string equality, never by dropping the pair.
-type ScopeGenerationPair struct {
-	ScopeID      string
-	GenerationID string
-}
+type ScopeGenerationPair = factloadcontract.ScopeGenerationPair
 
 // ScopeGenerationFactKindLoader is an optional fast path for handlers that
-// need one fact kind from many scope generations at once. Implementations
-// return rows grouped by pair, in the order pairs were given, each group in
-// the same stable (observed_at, fact_id) order ListFactsByKind returns, so a
-// caller can walk the groups one pair at a time. Loaders that do not
-// implement it keep the per-pair LoadFactsForKinds behavior through
-// LoadFactsByKindForScopeGenerations.
-type ScopeGenerationFactKindLoader interface {
-	ListFactsByKindForScopeGenerations(
-		ctx context.Context,
-		pairs []ScopeGenerationPair,
-		factKind string,
-	) ([]facts.Envelope, error)
-}
+// need one fact kind from many scope generations at once.
+type ScopeGenerationFactKindLoader = factloadcontract.ScopeGenerationFactKindLoader[facts.Envelope]
 
 // FactPayloadValueLoader narrows large fact-kind scans with a top-level
 // payload allowlist. Reducer domains use it only when the payload predicate is

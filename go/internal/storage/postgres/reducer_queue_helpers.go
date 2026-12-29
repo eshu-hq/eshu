@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -127,7 +127,7 @@ func effectiveRetryAttempts(intent reducercontract.Intent) int {
 }
 
 func (q ReducerQueue) retryable(cause error, failureClass string, intent reducercontract.Intent) bool {
-	if !reducer.IsRetryable(cause) {
+	if !reducercontract.IsRetryable(cause) {
 		return false
 	}
 	if isNonCountingReducerRetryFailureClass(failureClass) {
@@ -194,7 +194,7 @@ func (q ReducerQueue) failIntent(
 			requeueReason = telemetry.RequeueReasonReadinessWait
 		}
 		query := retryReducerWorkQuery
-		target := intent.Domain == reducer.DomainContainerImageIdentity
+		target := intent.Domain == reducercontract.DomainContainerImageIdentity
 		if target {
 			query = retryContainerImageIdentityReducerWorkQuery
 			args = append(args, intent.ClaimEpoch)
@@ -227,7 +227,7 @@ func (q ReducerQueue) failIntent(
 	// still wins over the triage fallback class. The UPDATE also carries the
 	// unsafe-replay set as its trailing array bind, so a flagged row that
 	// failed safe reopens at fail time instead of dead-lettering (#11159).
-	failureClass, failureMessage, failureDetails := queuestore.DeadLetterTriageMetadata(cause, "reduce_intent", reducer.IsRetryable(cause))
+	failureClass, failureMessage, failureDetails := queuestore.DeadLetterTriageMetadata(cause, "reduce_intent", reducercontract.IsRetryable(cause))
 	// #11109: terminal rows always carry the original shutdown class, never bounded.
 	failureClass = resolveDeadLetterShutdownClass(failureClass)
 	args := []any{
@@ -239,7 +239,7 @@ func (q ReducerQueue) failIntent(
 		q.LeaseOwner,
 	}
 	query := failReducerWorkQuery
-	target := intent.Domain == reducer.DomainContainerImageIdentity
+	target := intent.Domain == reducercontract.DomainContainerImageIdentity
 	if target {
 		query = failContainerImageIdentityReducerWorkQuery
 		args = append(args, intent.ClaimEpoch)
@@ -326,7 +326,7 @@ func (q ReducerQueue) recordRetryOutcome(
 // misses a legacy twin and falls through to a fresh enqueue under the new
 // id, so a still-pending legacy row and its new twin can both run once
 // (lease fencing on the conflict domain keeps them from overlapping).
-func reducerWorkItemID(intent runtime.ReducerIntent) string {
+func reducerWorkItemID(intent projectorcontract.ReducerIntent[reducercontract.Domain]) string {
 	parts := []string{
 		intent.ScopeID,
 		intent.GenerationID,
@@ -398,7 +398,7 @@ type reducerAckBatchSplit struct {
 // so the older ack would match zero rows. This keeps the newest claim, drops
 // the superseded one, and counts it, which makes AckBatch report the batch as
 // claim-rejected. Failing the whole batch instead would discard the surviving
-// ack too, and its error would not wrap reducer.ErrExecutionClaimRejected, so
+// ack too, and its error would not wrap reducercontract.ErrExecutionClaimRejected, so
 // the batch acker would treat an ordinary lease race as fatal and stop the
 // reducer (issue #6162).
 //
@@ -454,9 +454,9 @@ func splitReducerAckBatchIntents(
 	}
 	for _, intent := range kept {
 		switch intent.Domain {
-		case reducer.DomainContainerImageIdentity:
+		case reducercontract.DomainContainerImageIdentity:
 			split.target = append(split.target, intent)
-		case reducer.DomainCICDRunCorrelation:
+		case reducercontract.DomainCICDRunCorrelation:
 			split.cicd = append(split.cicd, intent)
 		default:
 			split.unrelated = append(split.unrelated, intent)

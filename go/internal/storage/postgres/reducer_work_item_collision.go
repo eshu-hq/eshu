@@ -7,7 +7,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -88,7 +89,7 @@ WHERE w.scope_id IS DISTINCT FROM t.scope_id
 // insert stay inserted — a partial-insert-then-error the caller retries
 // idempotently through the same ON CONFLICT DO NOTHING enqueue. The live
 // transition proof pins that surviving-row count.
-func resolveEnqueueShortfall(ctx context.Context, database db.Queryer, batch []runtime.ReducerIntent, inserted int64) (int64, error) {
+func resolveEnqueueShortfall(ctx context.Context, database db.Queryer, batch []projectorcontract.ReducerIntent[reducercontract.Domain], inserted int64) (int64, error) {
 	if inserted >= int64(len(batch)) {
 		return inserted, nil
 	}
@@ -102,13 +103,13 @@ func resolveEnqueueShortfall(ctx context.Context, database db.Queryer, batch []r
 // than attempted). A short batch is normally a benign duplicate, the same intent
 // already queued; only a held row whose identity differs from the incoming intent
 // is a collision. It runs one primary-key probe, and only on a shortfall.
-func refuseWorkItemCollisions(ctx context.Context, database db.Queryer, batch []runtime.ReducerIntent) error {
+func refuseWorkItemCollisions(ctx context.Context, database db.Queryer, batch []projectorcontract.ReducerIntent[reducercontract.Domain]) error {
 	ids := make([]string, len(batch))
 	scopes := make([]string, len(batch))
 	generations := make([]string, len(batch))
 	domains := make([]string, len(batch))
 	entityKeys := make([]string, len(batch))
-	byID := make(map[string]runtime.ReducerIntent, len(batch))
+	byID := make(map[string]projectorcontract.ReducerIntent[reducercontract.Domain], len(batch))
 	for i, intent := range batch {
 		ids[i] = reducerWorkItemID(intent)
 		scopes[i], generations[i], domains[i], entityKeys[i] = intent.ScopeID, intent.GenerationID, string(intent.Domain), intent.EntityKey

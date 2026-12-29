@@ -11,14 +11,14 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )
 
 // Bounded shutdown-release triage (#11109): a shutdown abandonment on a
 // domain with a configured handler bound arrives as
-// reducer.HandlerAbandonedAtShutdownBoundedFailureClass, which is enrolled
+// reducerroot.HandlerAbandonedAtShutdownBoundedFailureClass, which is enrolled
 // non-counting (WaitingDeferralMap, not-a-wait) because the bound's counting
 // reducer_handler_timeout class is the hang guard. The triage below caps
 // consecutive non-counting releases, escalates their backoff, and flips the
@@ -81,14 +81,14 @@ const unclassifiedRetrySentinel = "reducer_failed"
 //     untouched.
 func resolveShutdownReleaseClass(intent reducercontract.Intent, probeClass string) string {
 	switch probeClass {
-	case reducer.HandlerAbandonedAtShutdownBoundedFailureClass:
+	case reducerroot.HandlerAbandonedAtShutdownBoundedFailureClass:
 		// prior >= cap is release 21+: prior+1 > cap written
 		// overflow-proof (a corrupt giant marker must still flip).
 		if boundedShutdownPriorReleases(intent) >= maxConsecutiveBoundedShutdownReleases {
-			return reducer.HandlerAbandonedAtShutdownFailureClass
+			return reducerroot.HandlerAbandonedAtShutdownFailureClass
 		}
 		return probeClass
-	case reducer.HandlerAbandonedAtShutdownFailureClass:
+	case reducerroot.HandlerAbandonedAtShutdownFailureClass:
 		prior := boundedShutdownPriorReleases(intent)
 		if prior == 0 {
 			return probeClass
@@ -96,7 +96,7 @@ func resolveShutdownReleaseClass(intent reducercontract.Intent, probeClass strin
 		if prior >= maxConsecutiveBoundedShutdownReleases {
 			return probeClass
 		}
-		return reducer.HandlerAbandonedAtShutdownBoundedFailureClass
+		return reducerroot.HandlerAbandonedAtShutdownBoundedFailureClass
 	default:
 		return probeClass
 	}
@@ -108,8 +108,8 @@ func resolveShutdownReleaseClass(intent reducercontract.Intent, probeClass strin
 // the cap flip with a spent budget — and terminal rows always carry the
 // original class so existing QA queries keep finding them.
 func resolveDeadLetterShutdownClass(failureClass string) string {
-	if failureClass == reducer.HandlerAbandonedAtShutdownBoundedFailureClass {
-		return reducer.HandlerAbandonedAtShutdownFailureClass
+	if failureClass == reducerroot.HandlerAbandonedAtShutdownBoundedFailureClass {
+		return reducerroot.HandlerAbandonedAtShutdownFailureClass
 	}
 	return failureClass
 }
@@ -135,7 +135,7 @@ func (q ReducerQueue) retryFailureParams(intent reducercontract.Intent, cause er
 	backoffAttempt := effectiveRetryAttempts(intent)
 	if next, ok := boundedShutdownRunNext(intent, retryFailureClass); ok {
 		failureDetails = appendBoundedShutdownMarker(failureDetails, next, intent.CycleStartedAt)
-		if retryFailureClass == reducer.HandlerAbandonedAtShutdownBoundedFailureClass {
+		if retryFailureClass == reducerroot.HandlerAbandonedAtShutdownBoundedFailureClass {
 			// #11184 reconciliation: the ruling's max(AttemptCount,
 			// consecutive) is max(baseline-subtracted effective attempts,
 			// consecutive) here, so a replayed row keeps its fresh backoff
@@ -159,13 +159,13 @@ func (q ReducerQueue) retryFailureParams(intent reducercontract.Intent, cause er
 // class stamp nothing.
 func boundedShutdownRunNext(intent reducercontract.Intent, resolvedClass string) (next int, ok bool) {
 	switch resolvedClass {
-	case reducer.HandlerAbandonedAtShutdownBoundedFailureClass,
-		reducer.HandlerAbandonedAtShutdownFailureClass:
+	case reducerroot.HandlerAbandonedAtShutdownBoundedFailureClass,
+		reducerroot.HandlerAbandonedAtShutdownFailureClass:
 	default:
 		return 0, false
 	}
 	prior := boundedShutdownPriorReleases(intent)
-	if resolvedClass == reducer.HandlerAbandonedAtShutdownFailureClass && prior == 0 {
+	if resolvedClass == reducerroot.HandlerAbandonedAtShutdownFailureClass && prior == 0 {
 		return 0, false
 	}
 	if prior < math.MaxInt {
@@ -185,9 +185,9 @@ func boundedShutdownPriorReleases(intent reducercontract.Intent) int {
 		return 0
 	}
 	switch intent.Failure.FailureClass {
-	case reducer.HandlerAbandonedAtShutdownBoundedFailureClass:
+	case reducerroot.HandlerAbandonedAtShutdownBoundedFailureClass:
 		return parseBoundedShutdownReleases(intent.Failure.Details, intent.CycleStartedAt)
-	case reducer.HandlerAbandonedAtShutdownFailureClass:
+	case reducerroot.HandlerAbandonedAtShutdownFailureClass:
 		if n := parseBoundedShutdownReleases(intent.Failure.Details, intent.CycleStartedAt); n > maxConsecutiveBoundedShutdownReleases {
 			return n
 		}

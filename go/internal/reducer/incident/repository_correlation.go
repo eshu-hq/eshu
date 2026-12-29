@@ -10,6 +10,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	incidentcontract "github.com/eshu-hq/eshu/go/internal/contract/incident"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -51,52 +52,12 @@ const (
 
 // AppliedPagerDutyServiceRouting is one durable applied PagerDuty service
 // routing fact, as read from the incident_routing.applied_pagerduty_resource
-// fact store. It is the only repo-anchorable routing slot because it carries
-// both the real PagerDuty provider service id and the Terraform backend locator
-// that the tfstatebackend resolver maps to an owning repository. The declared
-// and observed slots are excluded: declared has no provider id, and observed has
-// no backend locator.
-type AppliedPagerDutyServiceRouting struct {
-	// FactID is the durable source fact id, recorded as provenance on the edge.
-	FactID string
-	// StableFactKey is the generation-independent durable fact key, preferred for
-	// the correlation identity so the edge survives re-materialization.
-	StableFactKey string
-	// ProviderObjectID is the real PagerDuty provider service id
-	// (incident.Service.ID). A blank value rejects the row: there is no durable
-	// anchor without it.
-	ProviderObjectID string
-	// NameFingerprint is the sanitized name fingerprint. It is recorded as
-	// provenance only and MUST NOT drive a durable edge: a name match is the
-	// fuzzy signal correlation truth forbids as a tenant boundary.
-	NameFingerprint string
-	// BackendKind is the Terraform backend kind (s3, gcs, azurerm, ...) of the
-	// state that applied this service. It is half of the durable repo join key.
-	BackendKind string
-	// LocatorHash is the version-agnostic backend locator hash. It is the other
-	// half of the durable repo join key and matches the config-side
-	// terraform_backends locator hash exactly.
-	LocatorHash string
-	// ProviderIDExact reports whether the incident provider id matched the applied
-	// provider_object_id by raw equality (true) versus a normalized/derived match
-	// (false). It distinguishes exact from derived outcomes.
-	ProviderIDExact bool
-}
+// fact store.
+type AppliedPagerDutyServiceRouting = incidentcontract.AppliedPagerDutyServiceRouting
 
 // BackendRepositoryResolution is the durable outcome of resolving one Terraform
-// backend locator to its owning config repository. It is the pure-builder
-// projection of tfstatebackend.Resolver.ResolveConfigCommitForBackend: a single
-// owning repo, an ambiguous owner, or no owner. Modeling it as data keeps the
-// classification logic testable without a database.
-type BackendRepositoryResolution struct {
-	// RepositoryID is the single owning repository, set only when Outcome is a
-	// confident single-owner resolution.
-	RepositoryID string
-	// Ambiguous reports that more than one distinct repository claimed the
-	// backend locator (tfstatebackend.ErrAmbiguousBackendOwner). It forces an
-	// ambiguous correlation outcome with no edge.
-	Ambiguous bool
-}
+// backend locator to its owning config repository.
+type BackendRepositoryResolution = incidentcontract.BackendRepositoryResolution
 
 // IncidentRepositoryCorrelationDecision records one bounded incident-routing
 // correlation decision. Only Exact and Derived decisions carry a non-empty

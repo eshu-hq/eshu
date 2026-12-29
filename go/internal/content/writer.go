@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/blake2s"
+
+	contentcontract "github.com/eshu-hq/eshu/go/internal/contract/content"
 )
 
 // Record captures one source-local content write candidate.
@@ -153,23 +155,8 @@ func (m Materialization) Clone() Materialization {
 	return cloned
 }
 
-// Result summarizes one source-local content write.
-type Result struct {
-	ScopeID            string
-	GenerationID       string
-	RecordCount        int
-	EntityCount        int
-	RepositoryRefCount int
-	DeletedCount       int
-	// FingerprintsChanged reports whether this Write (re)published
-	// fingerprint side-table truth: fingerprinted rows upserted, or
-	// withdrawn/stale side rows actually deleted. The projector uses it to
-	// enqueue exactly one drifted-pair intent per fingerprint-bearing
-	// generation; an identical re-publish of the same generation dedupes on
-	// the queue, so the signal means "(re)published", not "logically
-	// different".
-	FingerprintsChanged bool
-}
+// Result aliases the Layer 0 source-local content write summary.
+type Result = contentcontract.Result
 
 // Writer is the narrow source-local content write contract.
 type Writer interface {

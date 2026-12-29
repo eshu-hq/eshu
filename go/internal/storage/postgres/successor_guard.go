@@ -11,10 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector"
-	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
+	awscarry "github.com/eshu-hq/eshu/go/internal/contract/aws/carry"
+	"github.com/eshu-hq/eshu/go/internal/contract/collector"
+	"github.com/eshu-hq/eshu/go/internal/contract/projector"
+	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -301,7 +302,7 @@ func newSuccessorObserver(generation scope.ScopeGeneration) *successorObserver {
 // normalization (it accepts the legacy "repositoryFact" kind).
 func (o *successorObserver) observe(envelope facts.Envelope) {
 	if o.nonCarried != nil {
-		o.nonCarried.Observe(envelope)
+		o.nonCarried.ObserveEnvelope(factenvelope.FactSchemaFromInternal(envelope))
 	}
 	if !o.scope.IsDelta && strings.HasPrefix(envelope.FactKind, "repository") {
 		if parsed := facts.ParseDeltaScope([]facts.Envelope{envelope}); parsed.IsDelta {

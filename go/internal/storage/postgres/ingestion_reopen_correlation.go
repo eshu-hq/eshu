@@ -19,9 +19,8 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -84,13 +83,13 @@ import (
 //     the handler itself. It is behind a bridge-target epoch gate (see
 //     probeKubernetesTopologyReopenEpochQuery), so a quiet fleet skips the replay.
 var crossScopeCorrelationReopenDomains = []reducercontract.Domain{
-	reducer.DomainDeployableUnitCorrelation,
-	reducer.DomainWorkloadMaterialization,
-	reducer.DomainServiceCatalogCorrelation,
-	reducer.DomainKubernetesCorrelationMaterialization,
-	reducer.DomainContainerImageIdentity,
-	reducer.DomainAWSCloudRuntimeDrift,
-	reducer.DomainKubernetesTopologyMaterialization,
+	reducercontract.DomainDeployableUnitCorrelation,
+	reducercontract.DomainWorkloadMaterialization,
+	reducercontract.DomainServiceCatalogCorrelation,
+	reducercontract.DomainKubernetesCorrelationMaterialization,
+	reducercontract.DomainContainerImageIdentity,
+	reducercontract.DomainAWSCloudRuntimeDrift,
+	reducercontract.DomainKubernetesTopologyMaterialization,
 }
 
 // CrossScopeCorrelationReopenDomains returns the reducer domains replayed after
@@ -211,20 +210,20 @@ func (s IngestionStore) reopenCorrelationDomain(
 	var workItemIDs []string
 	gatedQuery, mapGated := backfill.ListCorpusReopenCandidatesQueries[domain]
 	gated := mapGated ||
-		domain == string(reducer.DomainAWSCloudRuntimeDrift) ||
-		domain == string(reducer.DomainContainerImageIdentity) ||
-		domain == string(reducer.DomainKubernetesCorrelationMaterialization) ||
-		domain == string(reducer.DomainKubernetesTopologyMaterialization)
+		domain == string(reducercontract.DomainAWSCloudRuntimeDrift) ||
+		domain == string(reducercontract.DomainContainerImageIdentity) ||
+		domain == string(reducercontract.DomainKubernetesCorrelationMaterialization) ||
+		domain == string(reducercontract.DomainKubernetesTopologyMaterialization)
 	if gated {
 		switch domain {
-		case string(reducer.DomainAWSCloudRuntimeDrift):
+		case string(reducercontract.DomainAWSCloudRuntimeDrift):
 			workItemIDs, skippedUnchanged, err = listAWSDriftReopenCandidates(ctx, s.database, domain)
-		case string(reducer.DomainContainerImageIdentity):
+		case string(reducercontract.DomainContainerImageIdentity):
 			workItemIDs, skippedUnchanged, err = listContainerIdentityReopenCandidates(ctx, s.database, domain)
-		case string(reducer.DomainKubernetesCorrelationMaterialization):
+		case string(reducercontract.DomainKubernetesCorrelationMaterialization):
 			workItemIDs, skippedUnchanged, err = listEpochReopenCandidates(
 				ctx, s.database, listKubernetesCorrelationReopenCandidatesQuery, domain)
-		case string(reducer.DomainKubernetesTopologyMaterialization):
+		case string(reducercontract.DomainKubernetesTopologyMaterialization):
 			workItemIDs, skippedUnchanged, err = listEpochReopenCandidates(
 				ctx, s.database, listKubernetesTopologyReopenCandidatesQuery, domain)
 		default:

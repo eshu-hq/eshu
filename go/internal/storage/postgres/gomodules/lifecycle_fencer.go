@@ -11,7 +11,6 @@ import (
 	"time"
 
 	scannercomponent "github.com/eshu-hq/eshu/go/internal/contract/scanner"
-	"github.com/eshu-hq/eshu/go/internal/reachability"
 )
 
 // GoModuleRepositoryLookup reads one git repository's active commit, Go
@@ -81,7 +80,7 @@ func NewStaleEvidenceLifecycleFencer(store Store) StaleEvidenceLifecycleFencer {
 		Lookup:       store,
 		Pages:        store,
 		Writer:       store,
-		ScanInterval: reachability.DefaultScanInterval,
+		ScanInterval: scannercomponent.DefaultScanInterval,
 	}
 }
 
@@ -177,7 +176,7 @@ func (f StaleEvidenceLifecycleFencer) applyDecision(
 	observedAt time.Time,
 	slotCount int,
 ) (StaleEvidenceLifecycleResult, error) {
-	decision := reachability.StaleEvidence(repositories, observedAt, f.scanInterval(), slotCount)
+	decision := scannercomponent.StaleEvidence(repositories, observedAt, f.scanInterval(), slotCount)
 	result := StaleEvidenceLifecycleResult{
 		Evaluated:       len(repositories),
 		FencesRequested: len(decision.Fences),
@@ -203,7 +202,7 @@ func (f StaleEvidenceLifecycleFencer) scanInterval() time.Duration {
 	if f.ScanInterval > 0 {
 		return f.ScanInterval
 	}
-	return reachability.DefaultScanInterval
+	return scannercomponent.DefaultScanInterval
 }
 
 func normalizeObservedAt(observedAt time.Time) time.Time {

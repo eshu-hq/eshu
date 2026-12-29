@@ -10,7 +10,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -296,10 +295,10 @@ func precomputeProducerSettlePlan(
 		domain   reducercontract.Domain
 		listings []dependentListing
 	}{
-		{domain: reducer.DomainKubernetesCorrelationMaterialization, listings: []dependentListing{{query: listProducerDependentOCIItemsQuery, args: ociArgs}}},
-		{domain: reducer.DomainContainerImageIdentity, listings: []dependentListing{{query: listProducerDependentOCIItemsQuery, args: ociArgs}}},
-		{domain: reducer.DomainAWSCloudRuntimeDrift, listings: driftListings},
-		{domain: reducer.DomainCloudInventoryAdmission, listings: driftListings},
+		{domain: reducercontract.DomainKubernetesCorrelationMaterialization, listings: []dependentListing{{query: listProducerDependentOCIItemsQuery, args: ociArgs}}},
+		{domain: reducercontract.DomainContainerImageIdentity, listings: []dependentListing{{query: listProducerDependentOCIItemsQuery, args: ociArgs}}},
+		{domain: reducercontract.DomainAWSCloudRuntimeDrift, listings: driftListings},
+		{domain: reducercontract.DomainCloudInventoryAdmission, listings: driftListings},
 	}
 	plan := make([]precomputedProducerDomainReopen, 0, len(domainGroups))
 	for _, group := range domainGroups {
@@ -401,7 +400,7 @@ func (s IngestionStore) SettleClaimedProducerActivation(ctx context.Context, wor
 			// Count transitions, not listings: an item a concurrent
 			// epoch pass already reopened must not count here.
 			if reopened {
-				if group.domain == reducer.DomainAWSCloudRuntimeDrift {
+				if group.domain == reducercontract.DomainAWSCloudRuntimeDrift {
 					reopenedDriftIDs = append(reopenedDriftIDs, id)
 				}
 				counts[string(group.domain)]++

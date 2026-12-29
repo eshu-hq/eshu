@@ -105,7 +105,7 @@ func discoverArgoCDDocumentEvidence(
 						controlRepoID, deployedRepo, configRepo, filePath, discovery.path, templateSource, seen,
 					)
 					if len(deploySource) > 0 {
-						stats.recordApplicationSetTemplateSource(ApplicationSetTemplateSourceOutcomeDeploySource)
+						stats.RecordApplicationSetTemplateSource(ApplicationSetTemplateSourceOutcomeDeploySource)
 					}
 					evidence = append(evidence, deploySource...)
 					evidence = append(evidence, appendApplicationSetPlatformEvidence(
@@ -230,7 +230,7 @@ func appendSelfReferenceEvidence(
 	}
 	if _, ok := seen[key]; !ok {
 		seen[key] = struct{}{}
-		stats.recordApplicationSetTemplateSource(ApplicationSetTemplateSourceOutcomeSelfReference)
+		stats.RecordApplicationSetTemplateSource(ApplicationSetTemplateSourceOutcomeSelfReference)
 		evidence = append(evidence, EvidenceFact{
 			EvidenceKind:     EvidenceKindArgoCDApplicationSetTemplateSource,
 			RelationshipType: RelDeploysFrom,
@@ -288,7 +288,7 @@ func appendControlConfigEvidence(
 	}
 	if _, ok := seen[key]; !ok {
 		seen[key] = struct{}{}
-		stats.recordApplicationSetTemplateSource(ApplicationSetTemplateSourceOutcomeControlConfig)
+		stats.RecordApplicationSetTemplateSource(ApplicationSetTemplateSourceOutcomeControlConfig)
 		evidence = append(evidence, EvidenceFact{
 			EvidenceKind:     EvidenceKindArgoCDApplicationSetTemplateSource,
 			RelationshipType: RelDeploysFrom,

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	crossscope "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
@@ -75,7 +75,7 @@ import (
 // publishes through. See crossscope/producer_kinds.go for the grounding.
 
 // CrossScopeProducerReadinessStore implements
-// crossscope.ProducerReadiness over the shared fact store.
+// crossscope.ProducerReadiness[reducercontract.Domain] over the shared fact store.
 //
 // It resolves a consumer's producers from crossscope.CompletionEdges --
 // the same exported catalog the completion fanout is built from -- rather than
@@ -99,7 +99,7 @@ type CrossScopeProducerReadinessStore struct {
 // Per producer, not one bool for the set. The consumer compares each answer
 // against the evidence that producer actually wrote, and a single bool paired
 // with a single evidence count cannot tell "both producers answered once" from
-// "one producer answered twice" (see crossscope.ProducerReadinessByDomain,
+// "one producer answered twice" (see crossscope.ProducerReadinessByDomain[reducercontract.Domain],
 // found reviewing #6093).
 //
 // A kind with no registered scope at all is ready, not blocked. Not every
@@ -165,9 +165,9 @@ func (s CrossScopeProducerReadinessStore) CrossScopeProducersReady(
 	consumer reducercontract.Domain,
 	_ string,
 	_ string,
-) (crossscope.ProducerReadinessByDomain, error) {
+) (crossscope.ProducerReadinessByDomain[reducercontract.Domain], error) {
 	producers := crossScopeProducerDomainsFor(consumer)
-	readiness := make(crossscope.ProducerReadinessByDomain, len(producers))
+	readiness := make(crossscope.ProducerReadinessByDomain[reducercontract.Domain], len(producers))
 	if len(crossScopeProducerCollectorKinds(producers)) > 0 && s.DB == nil {
 		return nil, fmt.Errorf("cross-scope producer readiness database is required")
 	}
@@ -208,7 +208,7 @@ func (s CrossScopeProducerReadinessStore) CrossScopeProducersReady(
 func crossScopeProducerDomainsFor(consumer reducercontract.Domain) []reducercontract.Domain {
 	seen := make(map[reducercontract.Domain]struct{})
 	producers := make([]reducercontract.Domain, 0, 2)
-	for _, edge := range crossscope.CompletionEdges() {
+	for _, edge := range crossscope.CompletionEdges[reducercontract.Domain]() {
 		if edge.Consumer != consumer {
 			continue
 		}

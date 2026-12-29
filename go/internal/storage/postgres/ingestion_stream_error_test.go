@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -17,6 +18,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
+
+var _ collector.StateClaimedCommitter = IngestionStore{}
 
 func TestIngestionStoreCommitClaimedScopeGenerationRollsBackOnFactStreamError(t *testing.T) {
 	t.Parallel()

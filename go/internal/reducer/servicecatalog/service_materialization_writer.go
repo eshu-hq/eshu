@@ -11,26 +11,18 @@ import (
 	"fmt"
 	"time"
 
+	servicecatalogcontract "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 )
 
 // ServiceMaterializationRow is the single-column cursor the supersede query
-// returns. It is the narrow read surface the lineage writer needs, so the writer
-// can be exercised with a fake transaction in unit tests instead of a live
-// *sql.Tx.
-type ServiceMaterializationRow interface {
-	Scan(...any) error
-}
+// returns.
+type ServiceMaterializationRow = servicecatalogcontract.ServiceMaterializationRow
 
 // ServiceMaterializationTx is the narrow transactional surface the lineage
 // writer needs: the supersede + insert + snapshot writes commit atomically under
 // one transaction. *sql.Tx satisfies it through ServiceMaterializationSQLTx.
-type ServiceMaterializationTx interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-	QueryRowContext(context.Context, string, ...any) ServiceMaterializationRow
-	Commit() error
-	Rollback() error
-}
+type ServiceMaterializationTx = servicecatalogcontract.ServiceMaterializationTx
 
 // ServiceMaterializationBeginner opens a transaction for the lineage commit.
 // ServiceMaterializationSQLBeginner adapts a *sql.DB into this surface.

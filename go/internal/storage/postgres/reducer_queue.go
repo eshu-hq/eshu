@@ -11,8 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -316,7 +315,7 @@ type ReducerQueue struct {
 // to the current lease owner, so heartbeat/ack/fail must stop.
 var ErrReducerClaimRejected = fmt.Errorf(
 	"reducer work claim rejected: %w",
-	reducer.ErrExecutionClaimRejected,
+	reducercontract.ErrExecutionClaimRejected,
 )
 
 // NewReducerQueue constructs a Postgres-backed reducer work queue.
@@ -332,24 +331,24 @@ func NewReducerQueue(
 	}
 }
 
-// Enqueue implements runtime.ReducerIntentWriter over fact_work_items.
+// Enqueue implements projectorcontract.ReducerIntentWriter[reducercontract.Domain] over fact_work_items.
 // Uses batched multi-row INSERT to reduce round trips from N to N/500.
 func (q ReducerQueue) Enqueue(
 	ctx context.Context,
-	intents []runtime.ReducerIntent,
-) (runtime.IntentResult, error) {
+	intents []projectorcontract.ReducerIntent[reducercontract.Domain],
+) (projectorcontract.IntentResult, error) {
 	if err := q.validateEnqueue(); err != nil {
-		return runtime.IntentResult{}, err
+		return projectorcontract.IntentResult{}, err
 	}
 
 	if len(intents) == 0 {
-		return runtime.IntentResult{Count: 0}, nil
+		return projectorcontract.IntentResult{Count: 0}, nil
 	}
 
 	// Validate all intents before batching
 	for _, intent := range intents {
 		if err := intent.Domain.Validate(); err != nil {
-			return runtime.IntentResult{}, fmt.Errorf("enqueue reducer intent: %w", err)
+			return projectorcontract.IntentResult{}, fmt.Errorf("enqueue reducer intent: %w", err)
 		}
 	}
 
@@ -368,7 +367,7 @@ func (q ReducerQueue) Enqueue(
 		}
 		batchInserted, err := q.enqueueReducerBatch(ctx, intents[i:end], now)
 		if err != nil {
-			return runtime.IntentResult{}, err
+			return projectorcontract.IntentResult{}, err
 		}
 		inserted += batchInserted
 	}
@@ -377,11 +376,11 @@ func (q ReducerQueue) Enqueue(
 			domains = append(domains, string(intent.Domain))
 		}
 		if err := wake.NotifyReducerDomains(ctx, q.database, domains...); err != nil {
-			return runtime.IntentResult{}, fmt.Errorf("notify reducer work: %w", err)
+			return projectorcontract.IntentResult{}, fmt.Errorf("notify reducer work: %w", err)
 		}
 	}
 
-	return runtime.IntentResult{Count: int(inserted)}, nil
+	return projectorcontract.IntentResult{Count: int(inserted)}, nil
 }
 
 // enqueueReducerBatch inserts one batch of reducer intents using a multi-row
@@ -391,7 +390,7 @@ func (q ReducerQueue) Enqueue(
 // attempt count (issue #5593).
 func (q ReducerQueue) enqueueReducerBatch(
 	ctx context.Context,
-	batch []runtime.ReducerIntent,
+	batch []projectorcontract.ReducerIntent[reducercontract.Domain],
 	now time.Time,
 ) (int64, error) {
 	if len(batch) == 0 {
@@ -462,7 +461,7 @@ func (q ReducerQueue) enqueueReducerBatch(
 	return resolveEnqueueShortfall(ctx, q.database, batch, inserted)
 }
 
-// Claim implements reducer.WorkSource over fact_work_items.
+// Claim implements reducerroot.WorkSource[reducercontract.Intent] over fact_work_items.
 //
 // Since #12918 the single-item claim delegates to ClaimBatch with limit 1,
 // so one claim statement owns every gate, fence, and fairness rule. The
@@ -523,21 +522,21 @@ func (q ReducerQueue) Ack(ctx context.Context, intent reducercontract.Intent, re
 
 	var query string
 	switch intent.Domain {
-	case reducer.DomainContainerImageIdentity:
+	case reducercontract.DomainContainerImageIdentity:
 		query = ackContainerImageIdentityReducerWorkQuery
-	case reducer.DomainCICDRunCorrelation:
+	case reducercontract.DomainCICDRunCorrelation:
 		query = ackCICDRunCorrelationReducerWorkQuery
 	default:
 		query = ackReducerWorkQuery
 	}
 	args := []any{q.now(), intent.IntentID, q.LeaseOwner}
-	if intent.Domain == reducer.DomainContainerImageIdentity {
+	if intent.Domain == reducercontract.DomainContainerImageIdentity {
 		args = append(args, intent.ClaimEpoch)
 	}
 	args = append(args, claimedAtValue(intent))
 	args = append(args, completionEmitArgs(intent, result)...)
 	if isValueFlowRefreshProducer(intent.Domain) {
-		if intent.Domain == reducer.DomainAWSResourceMaterialization {
+		if intent.Domain == reducercontract.DomainAWSResourceMaterialization {
 			query = ackAWSResourceMaterializationReducerWorkQuery
 			args = append(args, string(intent.Domain), shouldEmitAWSResourceCompletion(result), shouldEmitValueFlowRefresh(result))
 		} else {
@@ -548,7 +547,7 @@ func (q ReducerQueue) Ack(ctx context.Context, intent reducercontract.Intent, re
 		query = ackValueFlowRefreshProducerReducerWorkQuery
 		args = append(args, string(intent.Domain), shouldEmitCloudResourceCompletion(result))
 	}
-	if intent.Domain == reducer.DomainWorkloadMaterialization {
+	if intent.Domain == reducercontract.DomainWorkloadMaterialization {
 		// #8169: the workload ACK also re-triggers the service catalog
 		// correlation rows whose decisions name this repository.
 		matched, retrigger, err := q.ackWorkloadMaterialization(ctx, args)
@@ -566,7 +565,7 @@ func (q ReducerQueue) Ack(ctx context.Context, intent reducercontract.Intent, re
 		}
 		return nil
 	}
-	if intent.Domain == reducer.DomainSupplyChainImpact && result.CrossScopeInterest != nil {
+	if intent.Domain == reducercontract.DomainSupplyChainImpact && result.CrossScopeInterest != nil {
 		if err := q.ackSupplyChainImpactSingle(ctx, intent, result.CrossScopeInterest); err != nil {
 			return err
 		}

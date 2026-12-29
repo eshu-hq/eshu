@@ -21,6 +21,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	projectorentity "github.com/eshu-hq/eshu/go/internal/projector/semantic/entity"
@@ -62,51 +63,14 @@ type Runtime struct {
 // contract reserved for extracted projector family packages.
 type ReducerIntent = projectorintent.ReducerIntent
 
-// IntentResult reports the outcome of one Enqueue call. Count is the number
-// of reducer intents actually admitted -- for postgres.ReducerQueue, the
-// durable production ReducerIntentWriter, that is the underlying INSERT's
-// RowsAffected, NOT len(intents) (issue #5593): the
-// enqueue SQL's `ON CONFLICT (work_item_id) DO NOTHING` silently skips any
-// intent whose work_item_id another producer already wrote, so an "attempted"
-// count would over-report for every domain more than one producer can enqueue
-// into, including config_state_drift (bootstrap Phase 3.5 and the runtime
-// delta-trigger both target the same work_item_id per generation).
-type IntentResult struct {
-	Count int
-}
+// IntentResult aliases the Layer 0 intent enqueue result.
+type IntentResult = projectorcontract.IntentResult
 
-// ReducerIntentWriter is the injected collaborator that admits reducer intents
-// into the queue. It is an interface so the projector can be driven against a
-// fake in tests, and production wires more than one implementation:
-// postgres.ReducerQueue is the durable one, and the local_lightweight profile
-// substitutes a writer that returns len(intents). IntentResult.Count therefore
-// means "admitted" only for implementations that report what the write
-// accepted -- see IntentResult. cmd/ingester's admission-aware decorator does
-// not affect that: it defers or delegates, returning the inner writer's result
-// unchanged.
-type ReducerIntentWriter interface {
-	// Enqueue admits intents into the reducer queue and reports how many rows
-	// were actually inserted in the returned IntentResult.Count -- see
-	// IntentResult's doc comment for why that is not always len(intents).
-	Enqueue(context.Context, []ReducerIntent) (IntentResult, error)
-}
+// ReducerIntentWriter aliases the Layer 0 reducer intent writer port.
+type ReducerIntentWriter = projectorcontract.ReducerIntentWriter[reducercontract.Domain]
 
-// Result is what one projection reports back to the service loop: the scope and
-// generation it covered, the content-index outcome, and the IntentResult its
-// IntentWriter reported. Intents.Count carries whatever that writer reports --
-// the admitted count for writers that report what the write accepted, or
-// len(intents) under local_lightweight -- so read it with the writer in mind.
-// See IntentResult and ReducerIntentWriter.
-type Result struct {
-	ScopeID      string
-	GenerationID string
-	Content      content.Result
-	Intents      IntentResult
-}
-
-func (r Result) ScopeGenerationKey() string {
-	return fmt.Sprintf("%s:%s", r.ScopeID, r.GenerationID)
-}
+// Result aliases the Layer 0 projection result.
+type Result = projectorcontract.Result
 
 // HasLiveRepository reports whether the underlying CanonicalWriter observes a
 // live Repository node for repoID in the canonical graph. Writers that do not

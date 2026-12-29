@@ -15,6 +15,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
+var _ collector.UnchangedStateClaimedCommitter = IngestionStore{}
+
 func TestIngestionStoreCommitClaimedUnchangedStateInTree(t *testing.T) {
 	t.Parallel()
 

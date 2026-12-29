@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	cloudjoin "github.com/eshu-hq/eshu/go/internal/contract/cloud/join"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -37,7 +37,7 @@ type cloudflareWAFRulesetCache struct {
 	mu       sync.Mutex
 	hasEntry bool
 	loadedAt time.Time
-	result   cloudjoin.CloudflareWAFRulesetResult
+	result   cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]
 }
 
 // globalExposureTargetFactsQuery loads committed active aws-global CloudFront
@@ -205,7 +205,7 @@ func (s *RelationshipTargetStore) cloudflareCacheTTL() (time.Duration, bool) {
 	return defaultCloudflareWAFCacheTTL, true
 }
 
-func cloneCloudflareWAFRulesetResult(res cloudjoin.CloudflareWAFRulesetResult) cloudjoin.CloudflareWAFRulesetResult {
+func cloneCloudflareWAFRulesetResult(res cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]) cloudjoin.CloudflareWAFRulesetResult[facts.Envelope] {
 	var clonedEnvs []facts.Envelope
 	if len(res.Envelopes) > 0 {
 		clonedEnvs = make([]facts.Envelope, len(res.Envelopes))
@@ -213,30 +213,30 @@ func cloneCloudflareWAFRulesetResult(res cloudjoin.CloudflareWAFRulesetResult) c
 			clonedEnvs[i] = env.Clone()
 		}
 	}
-	return cloudjoin.CloudflareWAFRulesetResult{
+	return cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]{
 		Envelopes: clonedEnvs,
 		Truncated: res.Truncated,
 	}
 }
 
-func (s *RelationshipTargetStore) loadCachedCloudflareWAFRulesets(ttl time.Duration) (cloudjoin.CloudflareWAFRulesetResult, bool) {
+func (s *RelationshipTargetStore) loadCachedCloudflareWAFRulesets(ttl time.Duration) (cloudjoin.CloudflareWAFRulesetResult[facts.Envelope], bool) {
 	now := s.currentTime()
 	s.cfCache.mu.Lock()
 	if !s.cfCache.hasEntry {
 		s.cfCache.mu.Unlock()
-		return cloudjoin.CloudflareWAFRulesetResult{}, false
+		return cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]{}, false
 	}
 	elapsed := now.Sub(s.cfCache.loadedAt)
 	if elapsed < 0 || elapsed >= ttl {
 		s.cfCache.mu.Unlock()
-		return cloudjoin.CloudflareWAFRulesetResult{}, false
+		return cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]{}, false
 	}
 	cached := s.cfCache.result
 	s.cfCache.mu.Unlock()
 	return cloneCloudflareWAFRulesetResult(cached), true
 }
 
-func (s *RelationshipTargetStore) storeCachedCloudflareWAFRulesets(fetchedAt time.Time, res cloudjoin.CloudflareWAFRulesetResult) {
+func (s *RelationshipTargetStore) storeCachedCloudflareWAFRulesets(fetchedAt time.Time, res cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]) {
 	cloned := cloneCloudflareWAFRulesetResult(res)
 	s.cfCache.mu.Lock()
 	defer s.cfCache.mu.Unlock()
@@ -255,17 +255,17 @@ func (s *RelationshipTargetStore) storeCachedCloudflareWAFRulesets(fetchedAt tim
 func (s *RelationshipTargetStore) LoadGlobalExposureTargets(
 	ctx context.Context,
 	accountID, excludeScopeID string,
-) (cloudjoin.GlobalExposureTargetResult, error) {
+) (cloudjoin.GlobalExposureTargetResult[facts.Envelope], error) {
 	if s == nil || s.DB == nil {
-		return cloudjoin.GlobalExposureTargetResult{}, fmt.Errorf("aws relationship cross-scope target store requires a database")
+		return cloudjoin.GlobalExposureTargetResult[facts.Envelope]{}, fmt.Errorf("aws relationship cross-scope target store requires a database")
 	}
 	account := strings.TrimSpace(accountID)
 	if account == "" || strings.Contains(account, ":") {
-		return cloudjoin.GlobalExposureTargetResult{}, fmt.Errorf("aws global exposure target lookup requires non-empty account id")
+		return cloudjoin.GlobalExposureTargetResult[facts.Envelope]{}, fmt.Errorf("aws global exposure target lookup requires non-empty account id")
 	}
 	scopes, err := s.ListSiblingScopes(ctx, account, "aws-global", excludeScopeID)
 	if err != nil {
-		return cloudjoin.GlobalExposureTargetResult{}, err
+		return cloudjoin.GlobalExposureTargetResult[facts.Envelope]{}, err
 	}
 	activeScopeIDs := make([]string, 0, len(scopes))
 	activeGenIDs := make([]string, 0, len(scopes))
@@ -277,7 +277,7 @@ func (s *RelationshipTargetStore) LoadGlobalExposureTargets(
 		activeGenIDs = append(activeGenIDs, scope.ActiveGenerationID)
 	}
 	if len(activeScopeIDs) == 0 {
-		return cloudjoin.GlobalExposureTargetResult{}, nil
+		return cloudjoin.GlobalExposureTargetResult[facts.Envelope]{}, nil
 	}
 
 	limit := effectiveQueryLimit(s.GlobalExposureTargetLimit, defaultGlobalExposureTargetLimit)
@@ -292,13 +292,13 @@ func (s *RelationshipTargetStore) LoadGlobalExposureTargets(
 		limit+1,
 	)
 	if err != nil {
-		return cloudjoin.GlobalExposureTargetResult{}, fmt.Errorf("load aws-global indirect exposure targets: %w", err)
+		return cloudjoin.GlobalExposureTargetResult[facts.Envelope]{}, fmt.Errorf("load aws-global indirect exposure targets: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	envs, truncated, err := scanBoundedFactEnvelopes(rows, "aws-global indirect exposure target", limit)
 	if err != nil {
-		return cloudjoin.GlobalExposureTargetResult{}, err
+		return cloudjoin.GlobalExposureTargetResult[facts.Envelope]{}, err
 	}
 	if truncated {
 		slog.WarnContext(
@@ -308,7 +308,7 @@ func (s *RelationshipTargetStore) LoadGlobalExposureTargets(
 			slog.Int("scope_count", len(activeScopeIDs)),
 		)
 	}
-	return cloudjoin.GlobalExposureTargetResult{Envelopes: envs, Truncated: truncated}, nil
+	return cloudjoin.GlobalExposureTargetResult[facts.Envelope]{Envelopes: envs, Truncated: truncated}, nil
 }
 
 // LoadCloudflareWAFRulesets implements cloudjoin.CloudflareWAFLoader, loading
@@ -318,12 +318,12 @@ func (s *RelationshipTargetStore) LoadGlobalExposureTargets(
 // defaultCloudflareWAFCacheTTL (30s; override via CloudflareWAFCacheTTL, <0
 // disables; bypassed when custom limits are set) so multi-intent AWS runs do
 // not repeat the cluster-wide Cloudflare scan.
-func (s *RelationshipTargetStore) LoadCloudflareWAFRulesets(ctx context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
+func (s *RelationshipTargetStore) LoadCloudflareWAFRulesets(ctx context.Context) (cloudjoin.CloudflareWAFRulesetResult[facts.Envelope], error) {
 	if s == nil || s.DB == nil {
-		return cloudjoin.CloudflareWAFRulesetResult{}, fmt.Errorf("cloudflare waf ruleset loader requires a database")
+		return cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]{}, fmt.Errorf("cloudflare waf ruleset loader requires a database")
 	}
 	if err := ctx.Err(); err != nil {
-		return cloudjoin.CloudflareWAFRulesetResult{}, fmt.Errorf("load active cloudflare_waf_ruleset facts: %w", err)
+		return cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]{}, fmt.Errorf("load active cloudflare_waf_ruleset facts: %w", err)
 	}
 	ttl, useCache := s.cloudflareCacheTTL()
 	if useCache {
@@ -334,7 +334,7 @@ func (s *RelationshipTargetStore) LoadCloudflareWAFRulesets(ctx context.Context)
 	fetchStarted := s.currentTime()
 	res, err := s.queryCloudflareWAFRulesets(ctx)
 	if err != nil {
-		return cloudjoin.CloudflareWAFRulesetResult{}, err
+		return cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]{}, err
 	}
 	if useCache {
 		s.storeCachedCloudflareWAFRulesets(fetchStarted, res)
@@ -342,11 +342,11 @@ func (s *RelationshipTargetStore) LoadCloudflareWAFRulesets(ctx context.Context)
 	return res, nil
 }
 
-func (s *RelationshipTargetStore) queryCloudflareWAFRulesets(ctx context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
+func (s *RelationshipTargetStore) queryCloudflareWAFRulesets(ctx context.Context) (cloudjoin.CloudflareWAFRulesetResult[facts.Envelope], error) {
 	scopeLimit := effectiveQueryLimit(s.CloudflareScopeLimit, defaultCloudflareScopeLimit)
 	scopeIDs, genIDs, scopesTruncated, err := s.loadActiveCloudflareScopes(ctx, scopeLimit)
 	if err != nil {
-		return cloudjoin.CloudflareWAFRulesetResult{}, err
+		return cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]{}, err
 	}
 	if scopesTruncated {
 		slog.WarnContext(
@@ -356,7 +356,7 @@ func (s *RelationshipTargetStore) queryCloudflareWAFRulesets(ctx context.Context
 		)
 	}
 	if len(scopeIDs) == 0 {
-		return cloudjoin.CloudflareWAFRulesetResult{Truncated: scopesTruncated}, nil
+		return cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]{Truncated: scopesTruncated}, nil
 	}
 
 	rulesetLimit := effectiveQueryLimit(s.CloudflareWAFRulesetLimit, defaultCloudflareWAFRulesetLimit)
@@ -370,13 +370,13 @@ func (s *RelationshipTargetStore) queryCloudflareWAFRulesets(ctx context.Context
 		rulesetLimit+1,
 	)
 	if err != nil {
-		return cloudjoin.CloudflareWAFRulesetResult{}, fmt.Errorf("load active cloudflare_waf_ruleset facts: %w", err)
+		return cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]{}, fmt.Errorf("load active cloudflare_waf_ruleset facts: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	envs, rulesetsTruncated, err := scanBoundedFactEnvelopes(rows, "cloudflare_waf_ruleset", rulesetLimit)
 	if err != nil {
-		return cloudjoin.CloudflareWAFRulesetResult{}, err
+		return cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]{}, err
 	}
 	if rulesetsTruncated {
 		slog.WarnContext(
@@ -386,7 +386,7 @@ func (s *RelationshipTargetStore) queryCloudflareWAFRulesets(ctx context.Context
 			slog.Int("scope_count", len(scopeIDs)),
 		)
 	}
-	return cloudjoin.CloudflareWAFRulesetResult{
+	return cloudjoin.CloudflareWAFRulesetResult[facts.Envelope]{
 		Envelopes: envs,
 		Truncated: scopesTruncated || rulesetsTruncated,
 	}, nil

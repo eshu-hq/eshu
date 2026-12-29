@@ -3,10 +3,10 @@
 
 package incidentfinding
 
-import contractincident "github.com/eshu-hq/eshu/go/internal/contract/model/incident"
-
 import (
 	"time"
+
+	contractincident "github.com/eshu-hq/eshu/go/internal/contract/model/incident"
 )
 
 // Family is the eshu_dp_graph_bridge_writes_total family label for this

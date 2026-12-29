@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 
+	tfdrift "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
@@ -72,17 +73,8 @@ const driftSourceSystem = "reducer/terraform_config_state_drift"
 // against structurally malformed candidates, not semantic uncertainty.
 const driftConfidence = 1.0
 
-// AddressedRow couples a Terraform resource address with the optional config,
-// state, and prior-state views the classifier needs. The candidate builder
-// consumes one AddressedRow per address; addresses without disagreement are
-// omitted by the upstream join.
-type AddressedRow struct {
-	Address      string
-	ResourceType string
-	Config       *ResourceRow
-	State        *ResourceRow
-	Prior        *ResourceRow
-}
+// AddressedRow aliases the Layer 0 Terraform config-vs-state addressed row.
+type AddressedRow = tfdrift.AddressedRow
 
 // BuildCandidates produces one correlation Candidate per drifted address. The
 // input is the joined address set produced by the resolver and the reducer

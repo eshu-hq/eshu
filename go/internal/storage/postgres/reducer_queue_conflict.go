@@ -9,8 +9,8 @@ import (
 	"net"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -66,58 +66,58 @@ type reducerResourceConflictPolicy struct {
 
 var reducerResourceConflictPolicies = []reducerResourceConflictPolicy{
 	{
-		Domain:   reducer.DomainAWSResourceMaterialization,
+		Domain:   reducercontract.DomainAWSResourceMaterialization,
 		Status:   reducerResourceConflictStatusSafe,
 		Evidence: "scope-generation node writer is idempotent by CloudResource uid and has no scope-wide retract",
 	},
 	{
-		Domain:   reducer.DomainGCPResourceMaterialization,
+		Domain:   reducercontract.DomainGCPResourceMaterialization,
 		Status:   reducerResourceConflictStatusRisky,
 		Evidence: "scope-generation node writer is idempotent, but promotion needs provider-specific contention proof",
 	},
 	{
-		Domain:   reducer.DomainAzureResourceMaterialization,
+		Domain:   reducercontract.DomainAzureResourceMaterialization,
 		Status:   reducerResourceConflictStatusRisky,
 		Evidence: "scope-generation node writer is idempotent, but promotion needs Azure case-fold contention proof",
 	},
 	{
-		Domain:   reducer.DomainEC2InstanceNodeMaterialization,
+		Domain:   reducercontract.DomainEC2InstanceNodeMaterialization,
 		Status:   reducerResourceConflictStatusRisky,
 		Evidence: "scope-generation EC2 node writer needs partition-filtered load proof before promotion",
 	},
 	{
-		Domain:   reducer.DomainKubernetesWorkloadMaterialization,
+		Domain:   reducercontract.DomainKubernetesWorkloadMaterialization,
 		Status:   reducerResourceConflictStatusRisky,
 		Evidence: "scope-generation workload node writer needs namespace/uid partition proof before promotion",
 	},
 	{
-		Domain:   reducer.DomainSecurityGroupCidrMaterialization,
+		Domain:   reducercontract.DomainSecurityGroupCidrMaterialization,
 		Status:   reducerResourceConflictStatusRisky,
 		Evidence: "endpoint-node materialization shares the security-group scope trigger until partitioned loads exist",
 	},
 	{
-		Domain:   reducer.DomainSecurityGroupRuleMaterialization,
+		Domain:   reducercontract.DomainSecurityGroupRuleMaterialization,
 		Status:   reducerResourceConflictStatusRisky,
 		Evidence: "rule-node materialization shares the security-group scope trigger until partitioned loads exist",
 	},
-	blockedResourceConflictPolicy(reducer.DomainAWSRelationshipMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainGCPRelationshipMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainAzureRelationshipMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainWorkloadCloudRelationshipMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainIAMCanAssumeMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainIAMEscalationMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainIAMCanPerformMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainS3LogsToMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainS3ExternalPrincipalGrantMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainS3InternetExposureMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainRDSPostureMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainEC2UsesProfileMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainIAMInstanceProfileRoleMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainEC2InternetExposureMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainEC2BlockDeviceKMSPostureMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainKubernetesCorrelationMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainKubernetesTopologyMaterialization),
-	blockedResourceConflictPolicy(reducer.DomainSecurityGroupReachabilityMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainAWSRelationshipMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainGCPRelationshipMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainAzureRelationshipMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainWorkloadCloudRelationshipMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainIAMCanAssumeMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainIAMEscalationMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainIAMCanPerformMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainS3LogsToMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainS3ExternalPrincipalGrantMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainS3InternetExposureMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainRDSPostureMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainEC2UsesProfileMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainIAMInstanceProfileRoleMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainEC2InternetExposureMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainEC2BlockDeviceKMSPostureMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainKubernetesCorrelationMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainKubernetesTopologyMaterialization),
+	blockedResourceConflictPolicy(reducercontract.DomainSecurityGroupReachabilityMaterialization),
 }
 
 func blockedResourceConflictPolicy(domain reducercontract.Domain) reducerResourceConflictPolicy {
@@ -165,7 +165,7 @@ func blockedResourceConflictPolicy(domain reducercontract.Domain) reducerResourc
 // platform-node-writer pair. This is the smallest provably-correct partition:
 // it removes the false serialization between the graph-edge / Postgres-fact
 // domains while preserving the real same-target Platform MERGE serialization.
-func reducerConflictDomainKey(intent runtime.ReducerIntent) (string, string) {
+func reducerConflictDomainKey(intent projectorcontract.ReducerIntent[reducercontract.Domain]) (string, string) {
 	scopeKey := strings.TrimSpace(intent.ScopeID)
 	if policy, ok := reducerResourceConflictPolicyFor(intent.Domain); ok {
 		if policy.Status == reducerResourceConflictStatusSafe {
@@ -176,7 +176,7 @@ func reducerConflictDomainKey(intent runtime.ReducerIntent) (string, string) {
 		return reducerConflictDomainResourceScope, reducerResourceScopeConflictKey(scopeKey)
 	}
 	switch intent.Domain {
-	case reducer.DomainAdvisoryGroupProjection:
+	case reducercontract.DomainAdvisoryGroupProjection:
 		// #10411: the projection reconciles one AdvisoryGroup node and its
 		// AFFECTED_BY edges per intent, keyed by the group id in the entity
 		// key. Partition by that key: the same group never reconciles
@@ -189,7 +189,7 @@ func reducerConflictDomainKey(intent runtime.ReducerIntent) (string, string) {
 			return reducerConflictDomainAdvisoryGroup, reducerHashedConflictKey(reducerConflictKeyPrefixAdvisoryGroup, entityKey)
 		}
 		return reducerConflictDomainAdvisoryGroup, reducerHashedConflictKey(reducerConflictKeyPrefixAdvisoryGroup, scopeKey)
-	case reducer.DomainSecurityAlertReconciliation:
+	case reducercontract.DomainSecurityAlertReconciliation:
 		// #12475: partitioned org-wide security_alert_reconciliation intents
 		// carry a ":part:" suffix on EntityKey and own disjoint repository
 		// alert subsets written via idempotent ON CONFLICT (domain_family, fact_id) upserts.
@@ -202,15 +202,15 @@ func reducerConflictDomainKey(intent runtime.ReducerIntent) (string, string) {
 			return reducerConflictDomainSecurityAlertReconciliation, reducerHashedConflictKey(reducerConflictKeyPrefixSecurityAlertReconciliation, entityKey)
 		}
 		return reducerConflictDomainScope, scopeKey
-	case reducer.DomainCodeCallMaterialization,
-		reducer.DomainSemanticEntityMaterialization,
-		reducer.DomainSQLRelationshipMaterialization,
-		reducer.DomainShellExecMaterialization,
-		reducer.DomainInheritanceMaterialization:
+	case reducercontract.DomainCodeCallMaterialization,
+		reducercontract.DomainSemanticEntityMaterialization,
+		reducercontract.DomainSQLRelationshipMaterialization,
+		reducercontract.DomainShellExecMaterialization,
+		reducercontract.DomainInheritanceMaterialization:
 		return reducerConflictDomainCodeGraph, scopeKey
-	case reducer.DomainWorkloadMaterialization,
-		reducer.DomainPlatformInfraMaterialization,
-		reducer.DomainDeploymentMapping:
+	case reducercontract.DomainWorkloadMaterialization,
+		reducercontract.DomainPlatformInfraMaterialization,
+		reducercontract.DomainDeploymentMapping:
 		// One shared, scope-keyed conflict key serializes three domains that must
 		// not overlap for the same scope:
 		//   - WorkloadMaterialization and PlatformInfraMaterialization both
@@ -226,9 +226,9 @@ func reducerConflictDomainKey(intent runtime.ReducerIntent) (string, string) {
 		//     Sharing this key keeps DeploymentMapping and WorkloadMaterialization
 		//     from running concurrently for a scope, preserving replay ordering.
 		return reducerConflictDomainPlatformGraph, reducerPlatformNodeWriterConflictKey(scopeKey)
-	case reducer.DomainWorkloadIdentity,
-		reducer.DomainDeployableUnitCorrelation,
-		reducer.DomainCloudAssetResolution:
+	case reducercontract.DomainWorkloadIdentity,
+		reducercontract.DomainDeployableUnitCorrelation,
+		reducercontract.DomainCloudAssetResolution:
 		// None of these MERGE a :Platform node and none requeue workload
 		// materialization: WorkloadIdentity and CloudAssetResolution upsert
 		// Postgres fact_records keyed by intent id (idempotent), and
@@ -284,7 +284,7 @@ func reducerResourceConflictPolicyFor(domain reducercontract.Domain) (reducerRes
 	return reducerResourceConflictPolicy{}, false
 }
 
-func reducerCloudResourceNodeConflictKey(intent runtime.ReducerIntent) (string, bool) {
+func reducerCloudResourceNodeConflictKey(intent projectorcontract.ReducerIntent[reducercontract.Domain]) (string, bool) {
 	entityKey := strings.TrimSpace(intent.EntityKey)
 	if !strings.HasPrefix(entityKey, "aws_resource_materialization:") {
 		return "", false

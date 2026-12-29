@@ -10,12 +10,12 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu/go/internal/contract/str"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -106,7 +106,7 @@ var (
 		chain.SBOMComponentFactKind,
 		chain.VulnerabilityOSPackageFactKind,
 		chain.PackageRegistryPackageFactKind,
-		correlation.PackageConsumptionFactKind,
+		factschema.FactKindReducerPackageConsumptionCorrelation,
 		chain.VulnerabilityGoModuleEvidenceFactKind,
 		facts.SecurityAlertRepositoryAlertFactKind,
 		cloud.SSMHostApplicationFactKind,
@@ -118,7 +118,7 @@ var (
 	backfillStaticAssetFactKinds = []string{
 		chain.SBOMComponentFactKind,
 		chain.PackageRegistryPackageFactKind,
-		correlation.PackageConsumptionFactKind,
+		factschema.FactKindReducerPackageConsumptionCorrelation,
 		chain.VulnerabilityGoModuleEvidenceFactKind,
 		facts.SecurityAlertRepositoryAlertFactKind,
 		cloud.SSMHostApplicationFactKind,
@@ -390,7 +390,7 @@ func loadOCIAttachedSBOMEnvelopes(ctx context.Context, q db.Queryer, ociEnvelope
 	var digests []string
 	for _, env := range ociEnvelopes {
 		for _, key := range []string{"digest", "resolved_digest", "subject_digest", "referrer_digest"} {
-			if d := payloadcore.PayloadStr(env.Payload, key); d != "" {
+			if d := str.PayloadStr(env.Payload, key); d != "" {
 				if _, ok := seenDigest[d]; !ok {
 					seenDigest[d] = struct{}{}
 					digests = append(digests, d)

@@ -10,7 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -21,7 +22,7 @@ import (
 // cache, whose entries may have been read before this snapshot began.
 func (s FactStore) WithSupplyChainImpactSnapshot(
 	ctx context.Context,
-	load func(factload.FactLoader) error,
+	load func(factload.FactLoader[facts.Envelope]) error,
 ) error {
 	if s.database == nil {
 		return fmt.Errorf("fact store database is required")

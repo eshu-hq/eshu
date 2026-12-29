@@ -3,7 +3,11 @@
 
 package facts
 
-import "github.com/eshu-hq/eshu/go/internal/facts/encode"
+import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/facts/encode"
+)
 
 // StableID returns a deterministic identifier for one fact-adjacent payload.
 //
@@ -13,4 +17,14 @@ import "github.com/eshu-hq/eshu/go/internal/facts/encode"
 // collector and reducer already uses, and produces byte-identical ids.
 func StableID(factType string, identity map[string]any) string {
 	return encode.StableID(factType, identity)
+}
+
+// GCPServiceAccountEmailDigest reproduces the collector's redaction-safe GCP
+// service-account email digest (lower-cased, trimmed).
+func GCPServiceAccountEmailDigest(email string) string {
+	normalized := strings.ToLower(strings.TrimSpace(email))
+	if normalized == "" {
+		return ""
+	}
+	return "sha256:" + StableID("SecretsIAMGCPServiceAccountEmail", map[string]any{"email": normalized})
 }

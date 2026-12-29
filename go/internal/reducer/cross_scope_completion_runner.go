@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	crossscopecontract "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -25,37 +26,11 @@ const (
 	maxCrossScopeCompletionIdlePollInterval = 2 * time.Second
 )
 
-// CrossScopeCompletionLease is the durable ownership token for one producer
-// domain's completion-event backlog.
-type CrossScopeCompletionLease struct {
-	EventID        int64
-	ProducerDomain reducercontract.Domain
-	LeaseOwner     string
-	ClaimEpoch     int64
-	AttemptCount   int
-}
+// CrossScopeCompletionLease aliases the Layer 0 completion-event lease.
+type CrossScopeCompletionLease = crossscopecontract.CompletionLease[reducercontract.Domain]
 
-// CrossScopeCompletionResult reports one atomic producer-to-consumer fanout.
-type CrossScopeCompletionResult struct {
-	ProducerDomain         reducercontract.Domain
-	EventsProcessed        int
-	ProducerItemsProcessed int64
-	IntentsEnqueued        int
-	// ManifestMarkersSkipped is a census of the manifest-marker consumers
-	// (supply_chain_impact items with payload trigger=manifest_dependency) in
-	// an eligible state at an active generation when this fan-out committed;
-	// the fan-out neither schedules nor flags them: they read no producer
-	// output, so doing either only re-runs a pass that changes no finding
-	// (#10972). It is taken even when the fan-out scheduled nothing, so it is
-	// an upper bound on the re-pends avoided, not a measured saving.
-	// The store reads it with a separate statement after the fan-out
-	// committed, only for a producer with a supply_chain_impact consumer
-	// edge. It is zero for any other producer and when that read failed, so
-	// zero is not proof that no marker was skipped; the store logs a warning
-	// for a failed read.
-	ManifestMarkersSkipped int
-	FanoutDuration         time.Duration
-}
+// CrossScopeCompletionResult aliases the Layer 0 completion fanout result.
+type CrossScopeCompletionResult = crossscopecontract.CompletionResult[reducercontract.Domain]
 
 // CrossScopeCompletionQueue persists, leases, and fans out reducer producer
 // completion events. Implementations must fence every mutation by owner and

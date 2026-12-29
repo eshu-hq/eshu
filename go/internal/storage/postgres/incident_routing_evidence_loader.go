@@ -10,10 +10,10 @@ import (
 	"sort"
 	"strings"
 
+	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
+	incident "github.com/eshu-hq/eshu/go/internal/contract/incident"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
 )
 
 const listIncidentRoutingDeclaredEvidenceQuery = `
@@ -49,7 +49,7 @@ func (s FactStore) LoadIncidentRoutingRawEvidence(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-) (incident.IncidentRoutingRawEvidence, error) {
+) (incident.IncidentRoutingRawEvidence[facts.Envelope], error) {
 	// The repository kind rides along only so the reducer can detect a git
 	// delta generation (delta_generation on the repository fact) and skip
 	// read-model pruning for it; the routing builders ignore it.
@@ -59,7 +59,7 @@ func (s FactStore) LoadIncidentRoutingRawEvidence(
 	)
 	envelopes, err := s.ListFactsByKind(ctx, scopeID, generationID, factKinds)
 	if err != nil {
-		return incident.IncidentRoutingRawEvidence{}, err
+		return incident.IncidentRoutingRawEvidence[facts.Envelope]{}, err
 	}
 
 	serviceNames := incidentRoutingServiceNameAllowlistFromEnvelopes(envelopes)
@@ -67,15 +67,15 @@ func (s FactStore) LoadIncidentRoutingRawEvidence(
 		// No incident.record anchor with a service name: no declared read. The
 		// reducer builds no packets without an incident anchor, so return the
 		// (possibly non-empty) envelopes without the declaration round trip.
-		return incident.IncidentRoutingRawEvidence{Facts: envelopes}, nil
+		return incident.IncidentRoutingRawEvidence[facts.Envelope]{Facts: envelopes}, nil
 	}
 
 	declared, err := s.loadIncidentRoutingDeclaredEvidence(ctx, serviceNames)
 	if err != nil {
-		return incident.IncidentRoutingRawEvidence{}, err
+		return incident.IncidentRoutingRawEvidence[facts.Envelope]{}, err
 	}
 
-	return incident.IncidentRoutingRawEvidence{
+	return incident.IncidentRoutingRawEvidence[facts.Envelope]{
 		Facts:    envelopes,
 		Declared: declared,
 	}, nil

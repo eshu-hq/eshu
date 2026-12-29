@@ -8,17 +8,26 @@ import (
 	"fmt"
 	"time"
 
+	cicdcontract "github.com/eshu-hq/eshu/go/internal/contract/cicd"
+	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/metric"
 )
 
+func init() {
+	reducerroot.RegisterExecutionClaimRejected(reducercontract.ErrExecutionClaimRejected)
+	reducerroot.RegisterIntentClaimInspector(reducerroot.IntentClaimInspector[reducercontract.Intent]{
+		IntentID:   func(i reducercontract.Intent) string { return i.IntentID },
+		ClaimEpoch: func(i reducercontract.Intent) int64 { return i.ClaimEpoch },
+		ClaimedAt:  func(i reducercontract.Intent) *time.Time { return i.ClaimedAt },
+	})
+}
+
 // ClaimBatch claims up to limit reducer work items in a single Postgres
 // round-trip using FOR UPDATE SKIP LOCKED and a non-blocking per-conflict-key
-// advisory fence (locked_fenced). Implements reducer.BatchWorkSource.
+// advisory fence (locked_fenced). Implements reducerroot.BatchWorkSource[reducercontract.Intent].
 //
 // As defense in depth, a transient Postgres deadlock (40P01) or serialization
 // failure (40001) is retried a bounded number of times with jittered backoff,
@@ -81,7 +90,7 @@ func (q ReducerQueue) emitReservedSlotClaim(ctx context.Context, intents []reduc
 // and one legacy update so unrelated success cannot mask a fully stale target
 // subset. Refresh-producer items (issue #6785) are ACKed per domain with a
 // same-statement completion event covering only the emit-gated ids.
-// Implements reducer.BatchWorkSink.
+// Implements reducerroot.BatchWorkSink[reducercontract.Intent, reducercontract.Result].
 func (q ReducerQueue) AckBatch(ctx context.Context, intents []reducercontract.Intent, results []reducercontract.Result) error {
 	if err := q.validateClaim(); err != nil {
 		return err
@@ -121,7 +130,7 @@ func (q ReducerQueue) AckBatch(ctx context.Context, intents []reducercontract.In
 
 	unrelatedIntents, refreshGroups := splitValueFlowRefreshAckIntents(unrelatedIntents, resultByID)
 	for _, group := range refreshGroups {
-		if group.domain == reducer.DomainWorkloadMaterialization { // #8169 catalog re-trigger
+		if group.domain == reducercontract.DomainWorkloadMaterialization { // #8169 catalog re-trigger
 			complete, err := q.ackWorkloadMaterializationGroup(ctx, now, group)
 			if err != nil {
 				return err
@@ -135,7 +144,7 @@ func (q ReducerQueue) AckBatch(ctx context.Context, intents []reducercontract.In
 			query string
 			args  []any
 		)
-		if group.domain == reducer.DomainAWSResourceMaterialization {
+		if group.domain == reducercontract.DomainAWSResourceMaterialization {
 			query, args = ackAWSResourceMaterializationReducerWorkBatchQuery(
 				now,
 				q.LeaseOwner,
@@ -219,7 +228,7 @@ func (q ReducerQueue) AckBatch(ctx context.Context, intents []reducercontract.In
 		// the whole flush (#8007). A rejection with no supersession keeps
 		// the bare error and the existing all-unknown telemetry.
 		if len(split.superseded) > 0 {
-			return &reducer.BatchAckSupersededError{
+			return &reducerroot.BatchAckSupersededError[reducercontract.Intent]{
 				Superseded:    append([]reducercontract.Intent(nil), split.superseded...),
 				KeptCommitted: keptCommitted,
 			}
@@ -319,9 +328,9 @@ WITH requested AS MATERIALIZED (
     FROM requested
     CROSS JOIN LATERAL (
         SELECT work_item_id,
-               COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true' AS owed,
-               (COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true'
-                AND COALESCE(payload->>'` + cicdrun.PayloadKeyCompletionOwedAttempt + `', '')
+               COALESCE(payload->>'` + cicdcontract.PayloadKeyCompletionOwed + `', '') = 'true' AS owed,
+               (COALESCE(payload->>'` + cicdcontract.PayloadKeyCompletionOwed + `', '') = 'true'
+                AND COALESCE(payload->>'` + cicdcontract.PayloadKeyCompletionOwedAttempt + `', '')
                     <> to_char(requested.claimed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')) AS owed_prior
         FROM fact_work_items
         WHERE work_item_id = requested.id
@@ -338,10 +347,10 @@ UPDATE fact_work_items AS work
 SET status = 'succeeded',
     cross_scope_completion_ack_epoch = cross_scope_completion_ack_epoch + 1,
     payload = CASE
-        WHEN work.cross_scope_replay_required AND (work.work_item_id = ANY($5::text[]) OR COALESCE(work.payload->>'` + cicdrun.PayloadKeyCompletionOwed + `', '') = 'true')
-            THEN jsonb_set(work.payload, '{` + cicdrun.PayloadKeyCompletionOwed + `}', 'true'::jsonb, TRUE)
+        WHEN work.cross_scope_replay_required AND (work.work_item_id = ANY($5::text[]) OR COALESCE(work.payload->>'` + cicdcontract.PayloadKeyCompletionOwed + `', '') = 'true')
+            THEN jsonb_set(work.payload, '{` + cicdcontract.PayloadKeyCompletionOwed + `}', 'true'::jsonb, TRUE)
         WHEN work.cross_scope_replay_required THEN work.payload
-        ELSE work.payload - '` + cicdrun.PayloadKeyCompletionOwed + `' - '` + cicdrun.PayloadKeyCompletionOwedAttempt + `'
+        ELSE work.payload - '` + cicdcontract.PayloadKeyCompletionOwed + `' - '` + cicdcontract.PayloadKeyCompletionOwedAttempt + `'
     END,
     lease_owner = NULL,
     claim_until = NULL,

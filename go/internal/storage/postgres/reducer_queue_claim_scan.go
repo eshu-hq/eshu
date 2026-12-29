@@ -13,7 +13,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
@@ -187,7 +186,7 @@ func scanReducerIntent(rows db.Rows) (reducercontract.Intent, error) {
 		intentPayload[key] = value
 	}
 
-	domainValue, err := reducer.ParseDomain(domain)
+	domainValue, err := reducercontract.ParseDomain(domain)
 	if err != nil {
 		return reducercontract.Intent{}, err
 	}
@@ -222,7 +221,7 @@ func scanReducerIntent(rows db.Rows) (reducercontract.Intent, error) {
 		EntityKeys:            nil,
 		RelatedScopeIDs:       []string{scopeID},
 		Payload:               intentPayload,
-		Status:                reducer.IntentStatusClaimed,
+		Status:                reducercontract.IntentStatusClaimed,
 		EnqueuedAt:            enqueuedAt.UTC(),
 		AvailableAt:           availableAt.UTC(),
 		CycleStartedAt:        cycleStartedAt.UTC(),

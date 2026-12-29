@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	servicecatalogcontract "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
 )
 
 // ServiceVulnerabilityAdvisoryLoader returns the supply-chain advisory evidence
@@ -66,39 +68,7 @@ type ServiceVulnerabilityAdvisoryLoader interface {
 // converts it into a generation-stable vulnerabilities evidence row. Only the
 // durable advisory/package identity is keyed; observable fields are hashed into
 // the payload, and the generation lives in the row, never in the key.
-type ServiceVulnerabilityRecord struct {
-	// CanonicalID is the durable canonical advisory id (for example a GHSA or CVE
-	// id) the supply-chain reducer assigns. It is part of the stable identity.
-	CanonicalID string
-	// PackageEcosystem is the durable ecosystem of the affected package (for
-	// example "npm", "pypi", "go"). It is part of the stable identity.
-	PackageEcosystem string
-	// PackageName is the durable name of the affected package that links the
-	// advisory to the service's dependency. It is part of the stable identity.
-	PackageName string
-	// PrimaryAdvisoryID is the human-facing advisory id (CVE or GHSA) for the
-	// payload (observable, hashed). It is not part of the identity, which uses the
-	// canonical id so source-id churn does not flip the key.
-	PrimaryAdvisoryID string
-	// Severity is the advisory severity label (observable, hashed into the
-	// payload so a severity change flips the row to updated).
-	Severity string
-	// KEVListed records whether the advisory is on the CISA Known-Exploited
-	// catalog (observable, hashed into the payload).
-	KEVListed bool
-	// EPSSScore is the advisory's EPSS probability as a stable string (observable,
-	// hashed into the payload). It is optional and not part of the identity.
-	EPSSScore string
-	// SourceConfidence is the resolved advisory source confidence (observable,
-	// hashed into the payload). It is optional and not part of the identity.
-	SourceConfidence string
-	// SourceFreshness is the advisory source freshness label (observable, hashed
-	// into the payload). It is optional and not part of the identity.
-	SourceFreshness string
-	// Retired records an advisory-package row that was explicitly removed in this
-	// re-materialization. It is written as a tombstone row.
-	Retired bool
-}
+type ServiceVulnerabilityRecord = servicecatalogcontract.ServiceVulnerabilityRecord
 
 // ServiceVulnerabilityEvidence is one generation-stable vulnerabilities row for a
 // service. Identity is the durable advisory/package tuple; the generation lives

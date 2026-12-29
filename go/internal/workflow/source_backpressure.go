@@ -5,8 +5,65 @@ package workflow
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 )
+
+// Per-source reducer backpressure env contract (#10882 decision 3).
+const (
+	SourceBackpressureEngageAgeEnv     = "ESHU_SOURCE_BACKPRESSURE_ENGAGE_AGE"
+	SourceBackpressureReleaseAgeEnv    = "ESHU_SOURCE_BACKPRESSURE_RELEASE_AGE"
+	SourceBackpressureDepthFloorEnv    = "ESHU_SOURCE_BACKPRESSURE_DEPTH_FLOOR"
+	SourceBackpressureGrantDelayEnv    = "ESHU_SOURCE_BACKPRESSURE_GRANT_DELAY"
+	SourceBackpressureMaxEngagementEnv = "ESHU_SOURCE_BACKPRESSURE_MAX_ENGAGEMENT"
+	SourceBackpressureSignalCacheEnv   = "ESHU_SOURCE_BACKPRESSURE_SIGNAL_CACHE_TTL"
+)
+
+// LoadSourceBackpressureConfig parses the per-source backpressure env contract.
+func LoadSourceBackpressureConfig(getenv func(string) string) (SourceBackpressureConfig, error) {
+	var config SourceBackpressureConfig
+	var err error
+	if config.EngageAge, err = parseSourceBackpressureDuration(getenv, SourceBackpressureEngageAgeEnv); err != nil {
+		return SourceBackpressureConfig{}, err
+	}
+	if config.ReleaseAge, err = parseSourceBackpressureDuration(getenv, SourceBackpressureReleaseAgeEnv); err != nil {
+		return SourceBackpressureConfig{}, err
+	}
+	if config.GrantDelay, err = parseSourceBackpressureDuration(getenv, SourceBackpressureGrantDelayEnv); err != nil {
+		return SourceBackpressureConfig{}, err
+	}
+	if config.MaxEngagement, err = parseSourceBackpressureDuration(getenv, SourceBackpressureMaxEngagementEnv); err != nil {
+		return SourceBackpressureConfig{}, err
+	}
+	if config.SignalCacheTTL, err = parseSourceBackpressureDuration(getenv, SourceBackpressureSignalCacheEnv); err != nil {
+		return SourceBackpressureConfig{}, err
+	}
+	rawFloor := strings.TrimSpace(getenv(SourceBackpressureDepthFloorEnv))
+	if rawFloor != "" {
+		floor, parseErr := strconv.ParseInt(rawFloor, 10, 64)
+		if parseErr != nil {
+			return SourceBackpressureConfig{}, fmt.Errorf("parse %s: %w", SourceBackpressureDepthFloorEnv, parseErr)
+		}
+		config.DepthFloor = floor
+	}
+	if err := config.Validate(); err != nil {
+		return SourceBackpressureConfig{}, fmt.Errorf("source backpressure config: %w", err)
+	}
+	return config, nil
+}
+
+func parseSourceBackpressureDuration(getenv func(string) string, name string) (time.Duration, error) {
+	raw := strings.TrimSpace(getenv(name))
+	if raw == "" {
+		return 0, nil
+	}
+	parsed, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("parse %s: %w", name, err)
+	}
+	return parsed, nil
+}
 
 // SourceBackpressureReasonSourceBehind is the slowed-state reason a deferred
 // intake reports: the source's oldest claimable reducer work is older than

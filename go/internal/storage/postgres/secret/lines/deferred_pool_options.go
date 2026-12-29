@@ -9,34 +9,19 @@ import (
 	"log/slog"
 	"time"
 
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 )
 
 // PostgresOpener opens the two Postgres pools of the deferred-writer
-// composition. RuntimePostgresOpener is the production implementation; a test
-// substitutes a recorder to pin which opener each pool uses.
+// composition. runtime.BootstrapPostgresOpener is the production
+// implementation; a test substitutes a recorder to pin which opener each pool
+// uses.
 type PostgresOpener interface {
 	// Open opens a plain pool with no connect hook and no extra session SQL.
 	Open(ctx context.Context, getenv func(string) string) (*sql.DB, error)
 	// OpenWithSessionHooks opens a pool whose every connection runs hooks and
 	// extraSessionSQL after the runtime's own session setup.
 	OpenWithSessionHooks(ctx context.Context, getenv func(string) string, hooks []inventory.ConnectHook, extraSessionSQL ...string) (*sql.DB, error)
-}
-
-// RuntimePostgresOpener opens pools through the runtime's Postgres openers,
-// which read the DSN and pool bounds from the environment.
-type RuntimePostgresOpener struct{}
-
-// Open opens a plain bootstrap pool with a per-physical owner-role check.
-func (RuntimePostgresOpener) Open(ctx context.Context, getenv func(string) string) (*sql.DB, error) {
-	return runtimecfg.OpenPostgresForWorkload(ctx, getenv, runtimecfg.PostgresWorkloadBootstrap)
-}
-
-// OpenWithSessionHooks opens a runtime pool with per-connection hooks
-// after the bootstrap owner-role check.
-func (RuntimePostgresOpener) OpenWithSessionHooks(ctx context.Context, getenv func(string) string, hooks []inventory.ConnectHook, extraSessionSQL ...string) (*sql.DB, error) {
-	return runtimecfg.OpenPostgresForWorkloadWithSessionHooks(ctx, getenv, runtimecfg.PostgresWorkloadBootstrap, hooks, extraSessionSQL...)
 }
 
 // BootstrapDeferredPoolOptions is the one composition of OpenDeferredWriterPool

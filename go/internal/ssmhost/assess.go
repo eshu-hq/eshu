@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package ssmhost
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	factdecode "github.com/eshu-hq/eshu/go/internal/contract/fact/decode"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+)
+
+const (
+	sourceOrderKeyTimestampLayout = "2006-01-02T15:04:05.000000000Z"
+	sourceOrderKeySeparator       = "|"
+	skipTombstone                 = "tombstone"
+)
+
+// Bounds carries the freshness configuration one SSM host projection is
+// assessed under.
+type Bounds struct {
+	MaxCaptureAge             time.Duration
+	MaxCrossTypeSkew          time.Duration
+	MaxPlatformObservationAge time.Duration
+}
+
+// Validate fails closed unless every bound is positive and the skew bound
+// sits within the capture-age bound.
+func (b Bounds) Validate() error {
+	if b.MaxCaptureAge <= 0 {
+		return fmt.Errorf("ssm host projection: max capture age must be positive")
+	}
+	if b.MaxCrossTypeSkew <= 0 {
+		return fmt.Errorf("ssm host projection: max cross-type skew must be positive")
+	}
+	if b.MaxCrossTypeSkew > b.MaxCaptureAge {
+		return fmt.Errorf("ssm host projection: max cross-type skew %v exceeds max capture age %v", b.MaxCrossTypeSkew, b.MaxCaptureAge)
+	}
+	if b.MaxPlatformObservationAge <= 0 {
+		return fmt.Errorf("ssm host projection: max platform observation age must be positive")
+	}
+	return nil
+}
+
+// HostKey encodes one EC2 managed-node observation boundary for grouping.
+func HostKey(host cloud.SSMHostTuple) string {
+	return strings.Join([]string{host.Partition, host.AccountID, host.Region, host.InstanceID}, "\x00")
+}
+
+// ApplicationObservation pairs a decoded application row with the envelope
+// provenance the row builder stamps onto the graph row.
+type ApplicationObservation struct {
+	Application
+	FactID         string
+	Tombstone      bool
+	SourceOrderKey string
+}
+
+// PlatformObservation pairs a decoded platform observation with the envelope
+// provenance the row builder stamps onto the graph row.
+type PlatformObservation struct {
+	Platform
+	FactID         string
+	Tombstone      bool
+	SourceOrderKey string
+}
+
+// HostStreamAssessment holds the typed decoded observations and stream
+// freshness/coherence verdicts for one EC2 managed node.
+type HostStreamAssessment struct {
+	Host                      cloud.SSMHostTuple
+	Apps                      []ApplicationObservation
+	Platforms                 []PlatformObservation
+	AppVerdict                cloud.SSMHostStreamAssessment
+	PlatformVerdicts          map[string]cloud.SSMHostStreamAssessment
+	ConflictedPlatformSources []string
+	PairedPlatformSources     map[string]bool
+	Skipped                   map[string]int
+}
+
+// ExtractObservations decodes admitted SSM fact envelopes into typed
+// observations.
+func ExtractObservations(appEnvelopes, platformEnvelopes []facts.Envelope) ([]ApplicationObservation, []PlatformObservation, []factdecode.QuarantinedFact, error) {
+	var apps []ApplicationObservation
+	var platforms []PlatformObservation
+	var quarantined []factdecode.QuarantinedFact
+	for _, env := range appEnvelopes {
+		if env.FactKind != cloud.SSMHostApplicationFactKind {
+			continue
+		}
+		app, err := DecodeApplication(env)
+		if err != nil {
+			quarantined, err = partitionFailure(quarantined, env, err)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			continue
+		}
+		apps = append(apps, ApplicationObservation{
+			Application:    app,
+			FactID:         env.FactID,
+			Tombstone:      env.IsTombstone,
+			SourceOrderKey: envelopeSourceOrderKey(env),
+		})
+	}
+	for _, env := range platformEnvelopes {
+		if env.FactKind != cloud.SSMHostPlatformFactKind {
+			continue
+		}
+		platform, err := DecodePlatform(env)
+		if err != nil {
+			quarantined, err = partitionFailure(quarantined, env, err)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			continue
+		}
+		platforms = append(platforms, PlatformObservation{
+			Platform:       platform,
+			FactID:         env.FactID,
+			Tombstone:      env.IsTombstone,
+			SourceOrderKey: envelopeSourceOrderKey(env),
+		})
+	}
+	return apps, platforms, quarantined, nil
+}
+
+// AssessHosts validates bounds, groups decoded observations by HostKey
+// (skipping tombstones), and evaluates application/platform stream coherence,
+// freshness, and cross-type skew deterministically in HostKey order.
+func AssessHosts(
+	apps []ApplicationObservation,
+	platforms []PlatformObservation,
+	bounds Bounds,
+	now time.Time,
+) ([]HostStreamAssessment, error) {
+	if err := bounds.Validate(); err != nil {
+		return nil, err
+	}
+	byHost, keys, _ := groupHostWork(apps, platforms)
+	out := make([]HostStreamAssessment, 0, len(keys))
+	for _, key := range keys {
+		assessed, _, _ := assessOneHost(byHost[key], bounds, now)
+		out = append(out, assessed)
+	}
+	return out, nil
+}
+
+func envelopeSourceOrderKey(env facts.Envelope) string {
+	return env.ObservedAt.UTC().Format(sourceOrderKeyTimestampLayout) + sourceOrderKeySeparator + env.FactID
+}
+
+func partitionFailure(quarantined []factdecode.QuarantinedFact, env facts.Envelope, err error) ([]factdecode.QuarantinedFact, error) {
+	quarantinedFact, ok, fatal := factdecode.PartitionFailure(env.FactID, env.FactKind, err)
+	if fatal != nil {
+		return nil, fatal
+	}
+	if ok {
+		quarantined = append(quarantined, quarantinedFact)
+	}
+	return quarantined, nil
+}
+
+type hostWork struct {
+	host      cloud.SSMHostTuple
+	apps      []ApplicationObservation
+	platforms []PlatformObservation
+	skipped   map[string]int
+}
+
+func workFor(byHost map[string]*hostWork, host cloud.SSMHostTuple) *hostWork {
+	key := HostKey(host)
+	work, ok := byHost[key]
+	if !ok {
+		work = &hostWork{host: host, skipped: map[string]int{}}
+		byHost[key] = work
+	}
+	return work
+}
+
+func groupHostWork(
+	apps []ApplicationObservation,
+	platforms []PlatformObservation,
+) (map[string]*hostWork, []string, map[string]int) {
+	skipped := map[string]int{}
+	byHost := map[string]*hostWork{}
+	for _, app := range apps {
+		work := workFor(byHost, app.HostTuple())
+		if app.Tombstone {
+			work.skipped[skipTombstone]++
+			skipped[skipTombstone]++
+			continue
+		}
+		work.apps = append(work.apps, app)
+	}
+	for _, platform := range platforms {
+		work := workFor(byHost, platform.HostTuple())
+		if platform.Tombstone {
+			work.skipped[skipTombstone]++
+			skipped[skipTombstone]++
+			continue
+		}
+		work.platforms = append(work.platforms, platform)
+	}
+	keys := make([]string, 0, len(byHost))
+	for key := range byHost {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return byHost, keys, skipped
+}
+
+func assessOneHost(
+	work *hostWork,
+	bounds Bounds,
+	now time.Time,
+) (HostStreamAssessment, map[string][]PlatformObservation, []string) {
+	assessed := HostStreamAssessment{
+		Host:                  work.host,
+		Apps:                  work.apps,
+		Platforms:             work.platforms,
+		PlatformVerdicts:      map[string]cloud.SSMHostStreamAssessment{},
+		PairedPlatformSources: map[string]bool{},
+		Skipped:               work.skipped,
+	}
+	assessed.AppVerdict = cloud.AssessSSMHostApplicationStream(applicationViewRows(work.apps), now, bounds.MaxCaptureAge)
+	platformBySource := groupPlatformsBySource(work.platforms)
+	sources := make([]string, 0, len(platformBySource))
+	for source := range platformBySource {
+		sources = append(sources, source)
+	}
+	sort.Strings(sources)
+	for _, source := range sources {
+		if PlatformContentConflict(platformBySource[source]) {
+			assessed.ConflictedPlatformSources = append(assessed.ConflictedPlatformSources, source)
+			assessed.PlatformVerdicts[source] = cloud.SSMHostStreamAssessment{Reason: "conflicting platform observations stay unresolved"}
+			continue
+		}
+		verdict := assessPlatformSource(platformBySource[source], now, bounds)
+		assessed.PlatformVerdicts[source] = verdict
+		if !verdict.Complete || !assessed.AppVerdict.Complete {
+			continue
+		}
+		if cloud.SSMSkewPairs(assessed.AppVerdict.CaptureTime, verdict.CaptureTime, bounds.MaxCrossTypeSkew) {
+			assessed.PairedPlatformSources[source] = true
+		}
+	}
+	return assessed, platformBySource, sources
+}
+
+func applicationViewRows(apps []ApplicationObservation) []cloud.SSMHostApplicationViewRow {
+	rows := make([]cloud.SSMHostApplicationViewRow, 0, len(apps))
+	for _, app := range apps {
+		rows = append(rows, cloud.SSMHostApplicationViewRow{
+			Host:        app.HostTuple(),
+			CaptureTime: app.CaptureTime,
+			RowHash:     CanonicalApplicationRowHash(app.Application),
+		})
+	}
+	return rows
+}
+
+func groupPlatformsBySource(platforms []PlatformObservation) map[string][]PlatformObservation {
+	grouped := map[string][]PlatformObservation{}
+	for _, platform := range platforms {
+		grouped[platform.SourceType] = append(grouped[platform.SourceType], platform)
+	}
+	return grouped
+}
+
+// PlatformContentConflict reports whether one host and provenance carries
+// conflicting platform content in one generation.
+func PlatformContentConflict(platforms []PlatformObservation) bool {
+	first := platforms[0]
+	for _, other := range platforms[1:] {
+		if deref(other.PlatformType) != deref(first.PlatformType) ||
+			deref(other.PlatformName) != deref(first.PlatformName) ||
+			deref(other.PlatformVersion) != deref(first.PlatformVersion) {
+			return true
+		}
+	}
+	return false
+}
+
+func assessPlatformSource(platforms []PlatformObservation, now time.Time, bounds Bounds) cloud.SSMHostStreamAssessment {
+	rows := make([]cloud.SSMHostPlatformViewRow, 0, len(platforms))
+	for _, platform := range platforms {
+		rows = append(rows, cloud.SSMHostPlatformViewRow{
+			Host:            platform.HostTuple(),
+			SourceType:      platform.SourceType,
+			CaptureTime:     deref(platform.CaptureTime),
+			ObservationTime: platform.ObservationTime,
+		})
+	}
+	return cloud.AssessSSMHostPlatformStream(rows, now, bounds.MaxCaptureAge, bounds.MaxPlatformObservationAge)
+}

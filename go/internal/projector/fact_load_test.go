@@ -480,29 +480,29 @@ func TestDeltaBaselineOutcomeCountedAndRefused(t *testing.T) {
 	for _, o := range []DeltaBaselineOutcome{
 		DeltaBaselineRefusedActiveDiffers, DeltaBaselineRefusedNoActive, DeltaBaselineRefusedBaseMissing,
 	} {
-		if !o.Refused() || !o.counted() {
-			t.Fatalf("%q: Refused=%v counted=%v, want true/true", o, o.Refused(), o.counted())
+		if !o.Refused() || !o.Counted() {
+			t.Fatalf("%q: Refused=%v Counted=%v, want true/true", o, o.Refused(), o.Counted())
 		}
 	}
 	for _, o := range []DeltaBaselineOutcome{DeltaBaselineFull, DeltaBaselineTargetMissing, DeltaBaselineTargetSuperseded} {
-		if o.Refused() || o.counted() {
-			t.Fatalf("%q: Refused=%v counted=%v, want false/false", o, o.Refused(), o.counted())
+		if o.Refused() || o.Counted() {
+			t.Fatalf("%q: Refused=%v Counted=%v, want false/false", o, o.Refused(), o.Counted())
 		}
 	}
 	// RecordDeltaBaselineFence with non-nil instruments whose counter is nil must not panic.
 	RecordDeltaBaselineFence(context.Background(), &telemetry.Instruments{}, "preflight", DeltaBaselineMatched)
 
-	// Exercise recordLoadDuration nil-safety and real recording.
+	// Exercise recordProjectionLoadDuration nil-safety and real recording.
 	pf := ProjectionFacts{FastPath: true}
-	pf.recordLoadDuration(context.Background(), nil, time.Millisecond)
-	pf.recordLoadDuration(context.Background(), &telemetry.Instruments{}, time.Millisecond)
+	recordProjectionLoadDuration(context.Background(), pf, nil, time.Millisecond)
+	recordProjectionLoadDuration(context.Background(), pf, &telemetry.Instruments{}, time.Millisecond)
 	reader := sdkmetric.NewManualReader()
 	instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
 	if err != nil {
 		t.Fatalf("NewInstruments: %v", err)
 	}
-	pf.recordLoadDuration(context.Background(), instruments, 5*time.Millisecond)
-	(ProjectionFacts{}).recordLoadDuration(context.Background(), instruments, 5*time.Millisecond)
+	recordProjectionLoadDuration(context.Background(), pf, instruments, 5*time.Millisecond)
+	recordProjectionLoadDuration(context.Background(), ProjectionFacts{}, instruments, 5*time.Millisecond)
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatalf("reader.Collect: %v", err)
@@ -524,12 +524,6 @@ func TestDeltaBaselineOutcomeCountedAndRefused(t *testing.T) {
 	}
 	if totalSamples != 1 || fastPathSamples != 1 {
 		t.Fatalf("recordLoadDuration samples = (total=%d, fast_path=%d), want (1, 1)", totalSamples, fastPathSamples)
-	}
-	if got := payloadStringList(map[string]any{"k": []string{"a"}}, "k"); len(got) != 1 || got[0] != "a" {
-		t.Fatalf("payloadStringList([]string) = %v", got)
-	}
-	if got := payloadStringList(map[string]any{"k": nil}, "k"); got != nil {
-		t.Fatalf("payloadStringList(nil) = %v", got)
 	}
 	canceledCtx, cancel := context.WithCancel(context.Background())
 	cancel()

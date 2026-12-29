@@ -15,8 +15,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 
+	crossrepo "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
@@ -45,7 +45,7 @@ WHERE work_item_id = $1
 FOR NO KEY UPDATE
 `
 
-var _ crossrepo.RepoDependencyIntentWriter = (*SharedIntentAcceptanceWriter)(nil)
+var _ crossrepo.RepoDependencyIntentWriter[sharedintent.Row] = (*SharedIntentAcceptanceWriter)(nil)
 
 // repoDependencyReplaceWidenError reports that a replace attempt pruned a row
 // of an acceptance unit it had not locked. The attempt rolls back and retries
@@ -67,7 +67,7 @@ func (repoDependencyReplaceWidenError) Retryable() bool { return true }
 var errRepoDependencyReplaceWiden error = repoDependencyReplaceWidenError{}
 
 // ReplaceRepoDependencyGenerationIntents makes one resolution's write of its
-// generation authoritative (#12724); see crossrepo.RepoDependencyGenerationReplace.
+// generation authoritative (#12724); see crossrepo.RepoDependencyGenerationReplace[sharedintent.Row].
 // Every advisory repo lock is taken, in sorted order, before any statement
 // that locks a shared_projection_intents row. If a delete reports a unit
 // outside the locked set, the transaction rolls back and retries with the
@@ -84,7 +84,7 @@ var errRepoDependencyReplaceWiden error = repoDependencyReplaceWidenError{}
 // claim writes no row of the generation.
 func (w *SharedIntentAcceptanceWriter) ReplaceRepoDependencyGenerationIntents(
 	ctx context.Context,
-	req crossrepo.RepoDependencyGenerationReplace,
+	req crossrepo.RepoDependencyGenerationReplace[sharedintent.Row],
 ) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
 	if w.beginner == nil {
 		return crossrepo.RepoDependencyGenerationReplaceResult{}, fmt.Errorf("repo-dependency generation replace requires transactions")
@@ -109,7 +109,7 @@ func (w *SharedIntentAcceptanceWriter) ReplaceRepoDependencyGenerationIntents(
 
 func (w *SharedIntentAcceptanceWriter) replaceRepoDependencyGenerationOnce(
 	ctx context.Context,
-	req crossrepo.RepoDependencyGenerationReplace,
+	req crossrepo.RepoDependencyGenerationReplace[sharedintent.Row],
 	extra map[string]struct{},
 ) (crossrepo.RepoDependencyGenerationReplaceResult, []string, error) {
 	var result crossrepo.RepoDependencyGenerationReplaceResult
@@ -268,7 +268,7 @@ func (w *SharedIntentAcceptanceWriter) replaceRepoDependencyGenerationOnce(
 func persistRepoDependencyResolution(
 	ctx context.Context,
 	tx db.Transaction,
-	req crossrepo.RepoDependencyGenerationReplace,
+	req crossrepo.RepoDependencyGenerationReplace[sharedintent.Row],
 ) (crossrepo.ResolvedUpsertResult, error) {
 	store := NewRelationshipStore(tx)
 	if err := store.UpsertCandidates(ctx, req.GenerationID, req.Candidates); err != nil {
@@ -287,7 +287,7 @@ func persistRepoDependencyResolution(
 func lockRepoDependencyReplaceClaimant(
 	ctx context.Context,
 	tx db.Transaction,
-	req crossrepo.RepoDependencyGenerationReplace,
+	req crossrepo.RepoDependencyGenerationReplace[sharedintent.Row],
 ) error {
 	if req.Claim == nil {
 		return nil

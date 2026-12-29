@@ -13,11 +13,7 @@ import (
 // search documents for one scope and generation. Each lane is curated
 // independently through searchdocs so excluded or sensitive source rows never
 // become search documents.
-type SearchDocumentProjectionInput struct {
-	ContentEntities  []searchdocs.ContentEntity
-	ContentFiles     []searchdocs.ContentFile
-	RuntimeSummaries []searchdocs.RuntimeSummary
-}
+type SearchDocumentProjectionInput = searchdocs.ProjectionInput
 
 // SearchDocumentCurationSummary records bounded, operator-facing counts for one
 // projection cycle. Counts are low cardinality (source kind, exclusion reason)

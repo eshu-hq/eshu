@@ -4,7 +4,6 @@
 package postgres
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -13,7 +12,7 @@ import (
 // rows. A partial set is a startup error, never silent
 // unstuck-by-default rows; unset disables stuck evaluation.
 func loadSourceBackpressureThresholds(getenv func(string) string) (workflow.SourceBackpressureConfig, error) {
-	return collector.LoadSourceBackpressureConfig(getenv)
+	return workflow.LoadSourceBackpressureConfig(getenv)
 }
 
 // backpressureConfig reports the per-source slowdown thresholds the

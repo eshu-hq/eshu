@@ -11,8 +11,8 @@ import (
 	"log/slog"
 	"time"
 
+	crossscope "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -84,7 +84,7 @@ UPDATE reducer_readiness_waits SET
 WHERE scope_id = $1 AND domain = $2 AND anchor_epoch = $3 AND row_version = $7
 `
 
-// Store implements crossscope.ReadinessWaitLedger over the
+// Store implements crossscope.ReadinessWaitLedger[reducercontract.Domain] over the
 // reducer_readiness_waits table (migration 110). Every statement is a
 // single-row primary-key read or write and holds no lock beyond its own
 // statement.
@@ -92,7 +92,7 @@ type Store struct {
 	DB db.ExecQueryer
 }
 
-var _ crossscope.ReadinessWaitLedger = Store{}
+var _ crossscope.ReadinessWaitLedger[reducercontract.Domain] = Store{}
 
 // GetReadinessWait returns the (scope, domain) row and whether it exists. A
 // database error is returned as an error, never as a missing row.
@@ -100,22 +100,22 @@ func (s Store) GetReadinessWait(
 	ctx context.Context,
 	scopeID string,
 	domain reducercontract.Domain,
-) (crossscope.ReadinessWait, bool, error) {
+) (crossscope.ReadinessWait[reducercontract.Domain], bool, error) {
 	if s.DB == nil {
-		return crossscope.ReadinessWait{}, false, fmt.Errorf("readiness wait store requires a database")
+		return crossscope.ReadinessWait[reducercontract.Domain]{}, false, fmt.Errorf("readiness wait store requires a database")
 	}
 	rows, err := s.DB.QueryContext(ctx, getReadinessWaitQuery, scopeID, string(domain))
 	if err != nil {
-		return crossscope.ReadinessWait{}, false, fmt.Errorf("read readiness wait %s/%s: %w", scopeID, domain, err)
+		return crossscope.ReadinessWait[reducercontract.Domain]{}, false, fmt.Errorf("read readiness wait %s/%s: %w", scopeID, domain, err)
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return crossscope.ReadinessWait{}, false, fmt.Errorf("read readiness wait %s/%s: %w", scopeID, domain, err)
+			return crossscope.ReadinessWait[reducercontract.Domain]{}, false, fmt.Errorf("read readiness wait %s/%s: %w", scopeID, domain, err)
 		}
-		return crossscope.ReadinessWait{}, false, nil
+		return crossscope.ReadinessWait[reducercontract.Domain]{}, false, nil
 	}
-	wait := crossscope.ReadinessWait{ScopeID: scopeID, Domain: domain}
+	wait := crossscope.ReadinessWait[reducercontract.Domain]{ScopeID: scopeID, Domain: domain}
 	var rawKeys []byte
 	var committedCycle, settledAt, clearedAt sql.NullTime
 	if err := rows.Scan(
@@ -123,10 +123,10 @@ func (s Store) GetReadinessWait(
 		&wait.CommittedGenerationID, &committedCycle, &wait.CommittedFingerprint,
 		&settledAt, &wait.UpdatedAt, &wait.AnchorEpoch, &clearedAt, &wait.RowVersion,
 	); err != nil {
-		return crossscope.ReadinessWait{}, false, fmt.Errorf("scan readiness wait %s/%s: %w", scopeID, domain, err)
+		return crossscope.ReadinessWait[reducercontract.Domain]{}, false, fmt.Errorf("scan readiness wait %s/%s: %w", scopeID, domain, err)
 	}
 	if err := json.Unmarshal(rawKeys, &wait.MissingKeys); err != nil {
-		return crossscope.ReadinessWait{}, false, fmt.Errorf("decode readiness wait keys %s/%s: %w", scopeID, domain, err)
+		return crossscope.ReadinessWait[reducercontract.Domain]{}, false, fmt.Errorf("decode readiness wait keys %s/%s: %w", scopeID, domain, err)
 	}
 	wait.CommittedCycleStartedAt = committedCycle.Time
 	wait.SettledAt = settledAt.Time
@@ -137,7 +137,7 @@ func (s Store) GetReadinessWait(
 // UpsertReadinessWait inserts or updates the row under the anchor_epoch
 // fence. A write dropped by the fence is logged, not returned as an error: the
 // row already holds a newer wait.
-func (s Store) UpsertReadinessWait(ctx context.Context, wait crossscope.ReadinessWait) error {
+func (s Store) UpsertReadinessWait(ctx context.Context, wait crossscope.ReadinessWait[reducercontract.Domain]) error {
 	if s.DB == nil {
 		return fmt.Errorf("readiness wait store requires a database")
 	}
@@ -165,7 +165,7 @@ func (s Store) UpsertReadinessWait(ctx context.Context, wait crossscope.Readines
 // stored epoch and row version equal wait.AnchorEpoch and wait.RowVersion.
 // Clearing an absent row, or one another writer changed after the read,
 // changes nothing and is not an error.
-func (s Store) ClearReadinessWait(ctx context.Context, wait crossscope.ReadinessWait) error {
+func (s Store) ClearReadinessWait(ctx context.Context, wait crossscope.ReadinessWait[reducercontract.Domain]) error {
 	if s.DB == nil {
 		return fmt.Errorf("readiness wait store requires a database")
 	}
@@ -191,7 +191,7 @@ func (s Store) ClearReadinessWait(ctx context.Context, wait crossscope.Readiness
 // dropped it because a newer reset, settle, or clear already advanced the row,
 // or, for a clear, the row is absent or its row_version moved after the read.
 // Operators see it as a lease-expired straggler.
-func logFenced(ctx context.Context, result sql.Result, operation string, wait crossscope.ReadinessWait) {
+func logFenced(ctx context.Context, result sql.Result, operation string, wait crossscope.ReadinessWait[reducercontract.Domain]) {
 	if result == nil {
 		return
 	}

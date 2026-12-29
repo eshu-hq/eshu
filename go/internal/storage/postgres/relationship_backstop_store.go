@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/maint/backstop"
 	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
@@ -379,19 +379,19 @@ func (s *RelationshipBackstopStore) listCorrelationDriftCandidates(
 ) ([]string, error) {
 	scopeIDs, generationIDs := backstopPartitionColumns(partitions)
 	switch domain {
-	case string(reducer.DomainDeployableUnitCorrelation):
+	case string(reducercontract.DomainDeployableUnitCorrelation):
 		return queryChangedCandidatesForBackstop(ctx, queryer, queries.DeployableUnit, domain, scopeIDs, generationIDs, backfill.ScanDeployableUnitReopenCandidates)
-	case string(reducer.DomainWorkloadMaterialization):
+	case string(reducercontract.DomainWorkloadMaterialization):
 		return queryChangedCandidatesForBackstop(ctx, queryer, queries.WorkloadMaterialization, domain, scopeIDs, generationIDs, backfill.ScanDeployableUnitReopenCandidates)
-	case string(reducer.DomainServiceCatalogCorrelation):
+	case string(reducercontract.DomainServiceCatalogCorrelation):
 		return queryChangedCandidatesForBackstop(ctx, queryer, queries.ServiceCatalogCorrelation, domain, scopeIDs, generationIDs, backfill.ScanDeployableUnitReopenCandidates)
-	case string(reducer.DomainContainerImageIdentity):
+	case string(reducercontract.DomainContainerImageIdentity):
 		return queryChangedCandidatesForBackstop(ctx, queryer, queries.ContainerImageIdentity, domain, scopeIDs, generationIDs, backfill.ScanDeployableUnitReopenCandidates)
-	case string(reducer.DomainAWSCloudRuntimeDrift):
+	case string(reducercontract.DomainAWSCloudRuntimeDrift):
 		return queryChangedCandidatesForBackstop(ctx, queryer, queries.AWSCloudRuntimeDrift, domain, scopeIDs, generationIDs, backfill.ScanAWSDriftReopenCandidates)
-	case string(reducer.DomainKubernetesTopologyMaterialization):
+	case string(reducercontract.DomainKubernetesTopologyMaterialization):
 		return queryChangedCandidatesForBackstop(ctx, queryer, queries.KubernetesTopologyMaterialization, domain, scopeIDs, generationIDs, backfill.ScanDeployableUnitReopenCandidates)
-	case string(reducer.DomainKubernetesCorrelationMaterialization):
+	case string(reducercontract.DomainKubernetesCorrelationMaterialization):
 		return queryChangedCandidatesForBackstop(ctx, queryer, queries.KubernetesCorrelationMaterialization, domain, scopeIDs, generationIDs, backfill.ScanDeployableUnitReopenCandidates)
 	default:
 		return nil, fmt.Errorf("unsupported backstop correlation domain %q", domain)

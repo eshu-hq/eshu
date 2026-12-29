@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
+
+	schedulecontract "github.com/eshu-hq/eshu/go/internal/contract/schedule"
 )
 
-// DefaultReconcileInterval is the coordinator's fallback reconcile cadence. It
-// also bounds plan-key and rotation bucketing whenever a collector instance
-// supplies no interval of its own.
-const DefaultReconcileInterval = 30 * time.Second
+// DefaultReconcileInterval is the coordinator's fallback reconcile cadence.
+const DefaultReconcileInterval = schedulecontract.DefaultReconcileInterval
 
 // budgetExhaustionLookahead is the one extra row a derived-target read asks
 // for beyond the target limit, so the caller can tell "exactly at budget"
@@ -296,29 +296,8 @@ func ExactOwnedDependencyVersion(raw string) (string, bool) {
 	return version, true
 }
 
-// NonVersionOwnedDependencyPrefix reports whether lower, an already
-// lowercased dependency version, names a source location (a git URL, a local
-// file, a workspace link) rather than a published version.
-func NonVersionOwnedDependencyPrefix(lower string) bool {
-	for _, prefix := range []string{
-		"file:",
-		"git+",
-		"git://",
-		"github:",
-		"gitlab:",
-		"http:",
-		"https:",
-		"link:",
-		"npm:",
-		"portal:",
-		"workspace:",
-	} {
-		if strings.HasPrefix(lower, prefix) {
-			return true
-		}
-	}
-	return false
-}
+// NonVersionOwnedDependencyPrefix aliases the Layer 0 prefix predicate.
+var NonVersionOwnedDependencyPrefix = schedulecontract.NonVersionOwnedDependencyPrefix
 
 // FirstNonBlank returns the first value that is not blank after trimming, or
 // "" when every value is blank.

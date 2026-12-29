@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	scannercontract "github.com/eshu-hq/eshu/go/internal/contract/scanner"
 )
 
 // Derivation is the decoded derive section of one Go reachability activation's
@@ -20,7 +22,7 @@ type Derivation struct {
 }
 
 // DefaultScanInterval is the plan bucket when the section sets no scan_interval.
-const DefaultScanInterval = 24 * time.Hour
+const DefaultScanInterval = scannercontract.DefaultScanInterval
 
 // GoModulesSection turns the derivation on and sets its cadence. The page size
 // and ecosystem are fixed by the scanner contract.

@@ -380,7 +380,7 @@ d8e4140e99	not-a-ban	- Keep the upsert's `WHERE excluded.source_order_key > grap
 5dc69a4215	not-a-ban	- Keep the package clause as `package ownerstore`; callers import the `storage/postgres/graph/owner` path without an alias.
 2ae1bb3547	ban	@up:postgres
 62584b5442	not-a-ban	- Keep the package clause as `package iacstore`; callers import the `storage/postgres/iac` path without an alias.
-f73e74a18a	ban	@up:postgres ; repo !internal/facts !internal/reducer/iamcan !internal/storage/postgres/db !internal/storage/postgres/array !internal/storage/postgres/backfill
+f73e74a18a	ban	@up:postgres ; repo !internal/facts !internal/contract/aws/iam !internal/storage/postgres/db !internal/storage/postgres/array !internal/storage/postgres/backfill
 a454bd1a91	not-a-ban	- Keep the package clause as `package incidentstore`; callers import the `storage/postgres/incident` path without an alias.
 6dc28a5adb	ban	@up:postgres
 6a9c319df9	not-a-ban	- Keep the package clause as `package lockstore`: callers import the `storage/postgres/lock` path without an alias.
@@ -395,7 +395,7 @@ e38457fe1f	ban	@up:postgres
 2aa2e2563f	not-a-ban	- Keep the package clause as `package queuestore`; callers import the `storage/postgres/queue` path without an alias.
 ec3d88b325	ban	@up:postgres internal/storage/postgres/poison
 ca72c4e1c4	ban	@up:postgres
-018bdfb41e	ban	@up:postgres ; repo !internal/reducer/contract !internal/reducer/crossscope !internal/storage/postgres/db
+018bdfb41e	ban	@up:postgres ; repo !internal/reducer/contract !internal/contract/cross/scope !internal/storage/postgres/db
 512663360d	ban	@up:postgres
 08e489bde8	ban	@up:postgres
 22fb01df64	not-a-ban	- Never cache volatile externally-mutated tables (`VolatileTables()`) or the five batch-dependent content-attribution tables (`ContentTables()`).

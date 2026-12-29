@@ -6,42 +6,24 @@ package crossrepo
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
+	crossrepocontract "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 )
 
-// DeployableUnitCorrelationProducerDeadLetteredFailureClass classifies a
-// deployable_unit_correlation pass whose own relationship generation can never
-// activate, because the deployment_mapping item that would activate it is
-// dead-lettered (#7597).
-//
-// It is deliberately NOT a non-counting class: it counts toward MaxAttempts so
-// the ordinary budget dead-letters the consumer loudly instead of letting it
-// defer forever. When the producer later activates the relationship
-// generation, the activation transaction reopens the consumer
-// (RelationshipStore in internal/storage/postgres).
-const DeployableUnitCorrelationProducerDeadLetteredFailureClass = "deployable_unit_correlation_producer_dead_lettered"
-
-// WorkloadMaterializationProducerDeadLetteredFailureClass is the
-// workload_materialization twin of
-// DeployableUnitCorrelationProducerDeadLetteredFailureClass (#7597).
-const WorkloadMaterializationProducerDeadLetteredFailureClass = "workload_materialization_producer_dead_lettered"
-
-// DeployableUnitCorrelationProducerMissingFailureClass classifies a
-// deployable_unit_correlation pass whose scope generation has had neither a
-// deployment_mapping work item nor a relationship_generations row for longer
-// than crossscope.ProducerReadinessMaxWait (#7597). Counting, like the
-// dead-lettered class, and distinct from retry_exhausted in a dead letter.
-const DeployableUnitCorrelationProducerMissingFailureClass = "deployable_unit_correlation_producer_missing"
-
-// WorkloadMaterializationProducerMissingFailureClass is the
-// workload_materialization twin of
-// DeployableUnitCorrelationProducerMissingFailureClass (#7597).
-const WorkloadMaterializationProducerMissingFailureClass = "workload_materialization_producer_missing"
+const (
+	// DeployableUnitCorrelationProducerDeadLetteredFailureClass aliases Layer 0.
+	DeployableUnitCorrelationProducerDeadLetteredFailureClass = crossrepocontract.DeployableUnitCorrelationProducerDeadLetteredFailureClass
+	// WorkloadMaterializationProducerDeadLetteredFailureClass aliases Layer 0.
+	WorkloadMaterializationProducerDeadLetteredFailureClass = crossrepocontract.WorkloadMaterializationProducerDeadLetteredFailureClass
+	// DeployableUnitCorrelationProducerMissingFailureClass aliases Layer 0.
+	DeployableUnitCorrelationProducerMissingFailureClass = crossrepocontract.DeployableUnitCorrelationProducerMissingFailureClass
+	// WorkloadMaterializationProducerMissingFailureClass aliases Layer 0.
+	WorkloadMaterializationProducerMissingFailureClass = crossrepocontract.WorkloadMaterializationProducerMissingFailureClass
+)
 
 // ownGateClasses names the two counting classes of one own-gate consumer.
 type ownGateClasses struct {
@@ -62,60 +44,22 @@ var ownGateClassesByDomain = map[reducercontract.Domain]ownGateClasses{
 	},
 }
 
-// ProducerDeadLetteredFailureClasses returns every producer-dead-lettered
-// class, sorted, derived from ownGateClassesByDomain. The Postgres activation
-// wake selects consumer rows by exactly this set, and the queue's enrollment
-// tests pin that none of them is non-counting.
-func ProducerDeadLetteredFailureClasses() []string {
-	return sortedClasses(func(c ownGateClasses) string { return c.deadLettered })
-}
+// ProducerDeadLetteredFailureClasses aliases the Layer 0 class list.
+var ProducerDeadLetteredFailureClasses = crossrepocontract.ProducerDeadLetteredFailureClasses
 
-// ProducerMissingFailureClasses returns every producer-missing class, sorted,
-// derived from ownGateClassesByDomain.
-func ProducerMissingFailureClasses() []string {
-	return sortedClasses(func(c ownGateClasses) string { return c.missing })
-}
+// ProducerMissingFailureClasses aliases the Layer 0 class list.
+var ProducerMissingFailureClasses = crossrepocontract.ProducerMissingFailureClasses
 
 // OwnGateConsumerDomains returns the own-gate consumer domains, sorted.
 func OwnGateConsumerDomains() []reducercontract.Domain {
-	domains := make([]reducercontract.Domain, 0, len(ownGateClassesByDomain))
-	for domain := range ownGateClassesByDomain {
-		domains = append(domains, domain)
-	}
-	slices.Sort(domains)
-	return domains
+	return crossrepocontract.OwnGateConsumerDomains[reducercontract.Domain]()
 }
 
-func sortedClasses(pick func(ownGateClasses) string) []string {
-	classes := make([]string, 0, len(ownGateClassesByDomain))
-	for _, c := range ownGateClassesByDomain {
-		classes = append(classes, pick(c))
-	}
-	slices.Sort(classes)
-	return classes
-}
+// ProducerState aliases the Layer 0 producer state DTO.
+type ProducerState = crossrepocontract.ProducerState
 
-// ProducerState is the newest deployment_mapping work item of one scope
-// generation, plus the scope's current active generation and the
-// generation's relationship_generations status. WorkItemID and Status are
-// empty when the generation has no deployment_mapping row.
-type ProducerState struct {
-	// ScopeActiveGenerationID is ingestion_scopes.active_generation_id, empty
-	// when the scope row is missing or has no active generation.
-	ScopeActiveGenerationID string
-	WorkItemID              string
-	Status                  string
-	FailureClass            string
-	// RelationshipGenerationStatus is relationship_generations.status for the
-	// intent's generation, empty when no row exists. A row that exists and is
-	// not active means re-resolution is in progress (a refinalize retired it).
-	RelationshipGenerationStatus string
-}
-
-// ProducerLookup reads the ProducerState of one scope generation. The
-// production implementation is postgres.NewResolutionProducerLookup. An error
-// means the question could not be answered; it is never a readiness miss.
-type ProducerLookup func(ctx context.Context, scopeID, generationID string) (ProducerState, error)
+// ProducerLookup aliases the Layer 0 producer lookup callback.
+type ProducerLookup = crossrepocontract.ProducerLookup
 
 // OwnGateVerdict is the answer of EvaluateOwnGate. Ready means the pass may
 // read resolved relationships. Otherwise a non-nil Err must be returned as is
@@ -192,13 +136,13 @@ func producerVerdict(intent reducercontract.Intent, state ProducerState, now tim
 	switch {
 	case state.Status == "dead_letter" || state.Status == "failed":
 		if !counted {
-			return OwnGateVerdict{ProducerDetail: state.detail()}
+			return OwnGateVerdict{ProducerDetail: producerStateDetail(state)}
 		}
 		return OwnGateVerdict{Err: ProducerDeadLetteredError{
 			failureClass: classes.deadLettered, consumer: intent, producer: state,
 		}}
 	case state.Status != "":
-		return OwnGateVerdict{ProducerDetail: state.detail()}
+		return OwnGateVerdict{ProducerDetail: producerStateDetail(state)}
 	case state.RelationshipGenerationStatus != "":
 		return OwnGateVerdict{ProducerDetail: fmt.Sprintf(
 			"no deployment_mapping work item yet and relationship generation status=%s; re-resolution in progress",
@@ -224,7 +168,7 @@ func missingProducerVerdict(intent reducercontract.Intent, class string, now tim
 }
 
 // detail renders the producer evidence appended to a deferral message.
-func (s ProducerState) detail() string {
+func producerStateDetail(s ProducerState) string {
 	return fmt.Sprintf("deployment_mapping producer %s status=%s failure_class=%s",
 		s.WorkItemID, s.Status, s.FailureClass)
 }

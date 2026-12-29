@@ -15,9 +15,9 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/multicloud"
+	cloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
+	cloudruntime "github.com/eshu-hq/eshu/go/internal/contract/drift/cloud"
+	multicloud "github.com/eshu-hq/eshu/go/internal/contract/drift/multi"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"

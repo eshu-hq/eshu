@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
+	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
 // Thin exports for the parent-package delta-overlay entry points

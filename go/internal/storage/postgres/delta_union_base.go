@@ -9,7 +9,8 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/projector"
+	"github.com/eshu-hq/eshu/go/internal/contract/projector"
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -220,6 +221,6 @@ func (s FactStore) ensureFastPathPriorFactsPresent(
 func (s FactStore) LoadProjectionFactsFullUnion(
 	ctx context.Context,
 	work projector.ScopeGenerationWork,
-) (projector.ProjectionFacts, error) {
+) (projector.ProjectionFacts[facts.Envelope], error) {
 	return s.loadUnionWithMode(ctx, work.Scope.ScopeID, work.Generation.GenerationID, work.Generation.Status, false)
 }

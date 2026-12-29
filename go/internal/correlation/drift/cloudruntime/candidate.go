@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	clouddrift "github.com/eshu-hq/eshu/go/internal/contract/drift/cloud"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 )
@@ -58,20 +59,8 @@ const (
 	driftConfidence        = 1.0
 )
 
-// AddressedRow couples one ARN with the optional AWS cloud, Terraform-state,
-// and Terraform-config views the classifier needs.
-type AddressedRow struct {
-	ARN               string
-	ResourceType      string
-	Cloud             *ResourceRow
-	State             *ResourceRow
-	Config            *ResourceRow
-	FindingKind       FindingKind
-	ManagementStatus  string
-	MissingEvidence   []string
-	WarningFlags      []string
-	RecommendedAction string
-}
+// AddressedRow aliases the Layer 0 addressed cloud-runtime drift row.
+type AddressedRow = clouddrift.AddressedRow
 
 // BuildCandidates produces one candidate per AWS runtime finding, keyed by
 // canonical ARN. Rows where cloud, state, and config converge produce no

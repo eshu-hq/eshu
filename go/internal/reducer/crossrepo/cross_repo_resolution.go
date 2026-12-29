@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	crossrepocontract "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
@@ -42,7 +43,7 @@ const CrossRepoEvidenceSource = "resolver/cross-repo"
 // succeeds, nothing retries it, and downstream consumers (deployable-unit
 // correlation, workload materialization) read the generation's partial-or-absent
 // resolved set forever (#6184).
-const CrossRepoBackwardEvidenceNotReadyFailureClass = "cross_repo_backward_evidence_not_ready"
+const CrossRepoBackwardEvidenceNotReadyFailureClass = crossrepocontract.CrossRepoBackwardEvidenceNotReadyFailureClass
 
 // BackwardEvidenceNotReadyError defers resolution until backward evidence
 // commits. Retryable so the queue re-runs the scope instead of succeeding
@@ -91,14 +92,8 @@ type AssertionLoader interface {
 	ListAssertions(ctx context.Context, relationshipType *relationships.RelationshipType) ([]relationships.Assertion, error)
 }
 
-// RepoDependencyIntentWriter persists durable repo-dependency projection
-// intents plus their authoritative acceptance rows. The resolver writes
-// through ReplaceRepoDependencyGenerationIntents (#12724), which makes a
-// same-generation rerun authoritative; see RepoDependencyGenerationReplace.
-type RepoDependencyIntentWriter interface {
-	UpsertIntents(ctx context.Context, rows []sharedintent.Row) error
-	ReplaceRepoDependencyGenerationIntents(ctx context.Context, req RepoDependencyGenerationReplace) (RepoDependencyGenerationReplaceResult, error)
-}
+// RepoDependencyIntentWriter aliases the Layer 0 repo-dependency intent writer port.
+type RepoDependencyIntentWriter = crossrepocontract.RepoDependencyIntentWriter[sharedintent.Row]
 
 // BackwardEvidenceInapplicableLookup reports whether the exact scope
 // generation's activation obligation has terminally retired as inapplicable

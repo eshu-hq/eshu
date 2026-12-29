@@ -7,7 +7,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -172,13 +174,13 @@ func readinessFailureClassesInReducer(t *testing.T) (map[string]string, []unread
 	// *_not_ready class there belongs to another queue (collectors), not this
 	// one.
 	consts, aliases := reducerTreeConstants(reducerDir, parsedFiles)
-	// The failure-class constants themselves live in the Layer 0
-	// contract/readiness package since the Tier-1 move; the reducer tree
-	// only re-exports them (recorded as aliases above). Seed that package's
-	// literals into the same consts map so a direct
-	// `return readiness.<Class>` selector — and an alias chain ending at
-	// one — resolves through reducerSelectorClass instead of dropping out.
-	consts[readinessImportPath] = readinessConstValuesMap()
+	// The failure-class constants live in Layer 0 go/internal/contract/**
+	// packages; the reducer tree re-exports them (recorded as aliases above).
+	// Seed every contract package's string literals into consts so direct
+	// selectors and alias chains resolve through reducerSelectorClass.
+	for pkgPath, values := range contractConstValuesByImportPath() {
+		consts[pkgPath] = values
+	}
 	internalDir := filepath.Join(reducerDir, "..")
 	outsideFiles := parseReducerClassReferencesOutsideTree(t, fset, internalDir, parsedFiles)
 
@@ -332,19 +334,20 @@ func returnedStringLiteral(file *ast.File, fn *ast.FuncDecl) (string, string) {
 			return "", result.Name
 		}
 		if sel, isSelector := spec.Values[0].(*ast.SelectorExpr); isSelector {
-			// The class constants moved to the Layer 0 contract/readiness
-			// package; the reducer declaration re-exports them, so resolve
-			// the selector against that package's literals — but only when
-			// sel.X actually binds to contract/readiness in this file.
-			// Resolving by selector name alone would let a same-named
-			// constant from any other package masquerade as a readiness
-			// class; an unbound or foreign selector fails closed as
-			// unreadable instead.
+			// The class constants live in Layer 0 go/internal/contract/**
+			// packages; the reducer declaration re-exports them, so resolve
+			// the selector against that contract package's literals — only
+			// when sel.X actually binds to a Layer 0 contract package in this
+			// file. An unbound or foreign selector fails closed as unreadable.
 			pkgIdent, isIdent := sel.X.(*ast.Ident)
-			if !isIdent || importPathForName(file, pkgIdent.Name) != readinessImportPath {
+			if !isIdent {
 				return "", result.Name
 			}
-			if value, found := readinessStringConst(sel.Sel.Name); found {
+			targetImport := importPathForName(file, pkgIdent.Name)
+			if !isContractFailureClassImport(targetImport) {
+				return "", result.Name
+			}
+			if value, found := contractStringConst(targetImport, sel.Sel.Name); found {
 				return value, ""
 			}
 			return "", result.Name
@@ -364,45 +367,60 @@ func returnedStringLiteral(file *ast.File, fn *ast.FuncDecl) (string, string) {
 }
 
 var (
-	readinessConstValuesOnce sync.Once
-	readinessConstValues     map[string]string
+	contractConstValuesOnce sync.Once
+	contractConstValues     map[string]map[string]string
 )
 
-// readinessStringConst resolves a constant name in
-// go/internal/contract/readiness to its string literal, parsed once from
-// that package's non-test sources.
-func readinessStringConst(name string) (string, bool) {
-	value, found := readinessConstValuesMap()[name]
+// contractStringConst resolves a constant name in a Layer 0 contract package
+// to its string literal, parsed once from that tree's non-test sources.
+func contractStringConst(importPath, name string) (string, bool) {
+	pkgConsts := contractConstValuesByImportPath()[importPath]
+	value, found := pkgConsts[name]
 	return value, found
 }
 
 // readinessConstValuesMap returns every string constant in
-// go/internal/contract/readiness keyed by name, parsed once. The package
-// directory is anchored at this file's location via runtime.Caller(0),
-// never at the process working directory: a CWD-relative join silently
-// reads nothing (and resolves nothing) when the test binary runs from
-// anywhere but the package directory.
+// go/internal/contract/readiness keyed by name.
 func readinessConstValuesMap() map[string]string {
-	readinessConstValuesOnce.Do(func() {
-		readinessConstValues = map[string]string{}
+	return contractConstValuesByImportPath()[readinessImportPath]
+}
+
+// contractConstValuesByImportPath returns every string constant in every
+// package under go/internal/contract/** keyed by (importPath -> constName),
+// parsed once. Anchored via runtime.Caller(0), never CWD.
+func contractConstValuesByImportPath() map[string]map[string]string {
+	contractConstValuesOnce.Do(func() {
+		contractConstValues = map[string]map[string]string{}
 		_, thisFile, _, ok := runtime.Caller(0)
 		if !ok {
 			return
 		}
-		dir := filepath.Join(filepath.Dir(thisFile), "..", "..", "contract", "readiness")
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return
-		}
+		contractRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "contract")
 		fset := token.NewFileSet()
-		for _, entry := range entries {
-			fileName := entry.Name()
-			if entry.IsDir() || !strings.HasSuffix(fileName, ".go") || strings.HasSuffix(fileName, "_test.go") {
-				continue
+		_ = filepath.WalkDir(contractRoot, func(filePath string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil || entry.IsDir() {
+				return nil
 			}
-			parsed, parseErr := parser.ParseFile(fset, filepath.Join(dir, fileName), nil, 0)
+			fileName := entry.Name()
+			if !strings.HasSuffix(fileName, ".go") || strings.HasSuffix(fileName, "_test.go") {
+				return nil
+			}
+			relDir, err := filepath.Rel(contractRoot, filepath.Dir(filePath))
+			if err != nil {
+				return nil
+			}
+			importPath := contractImportPath
+			if relDir != "." {
+				importPath = path.Join(contractImportPath, filepath.ToSlash(relDir))
+			}
+			parsed, parseErr := parser.ParseFile(fset, filePath, nil, 0)
 			if parseErr != nil {
-				continue
+				return nil
+			}
+			pkgConsts := contractConstValues[importPath]
+			if pkgConsts == nil {
+				pkgConsts = map[string]string{}
+				contractConstValues[importPath] = pkgConsts
 			}
 			for _, decl := range parsed.Decls {
 				gen, isGen := decl.(*ast.GenDecl)
@@ -423,12 +441,13 @@ func readinessConstValuesMap() map[string]string {
 							continue
 						}
 						if unquoted, err := strconv.Unquote(lit.Value); err == nil {
-							readinessConstValues[valueName.Name] = unquoted
+							pkgConsts[valueName.Name] = unquoted
 						}
 					}
 				}
 			}
-		}
+			return nil
+		})
 	})
-	return readinessConstValues
+	return contractConstValues
 }

@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	cloudtfstate "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -34,107 +35,33 @@ const (
 
 // CrossStackQuery carries the live cloud candidates and Phase 1 touched state
 // scope IDs to Postgres for bounded Phase 2 cross-stack and tag loading.
-type CrossStackQuery struct {
-	CloudARNs              []string
-	CloudResourceIDs       []string
-	PhysicalAnchorHashes   []string
-	TagSearchEnabled       bool
-	CandidateResourceTypes []string
-	TouchedStateScopeIDs   []string
-}
+type CrossStackQuery = cloudtfstate.CrossStackQuery
 
 // DataCloudStateMatch describes one active mode='data' (non-remote_state)
 // terraform_state_resource matching a physical ARN, ID, or anchor.
-type DataCloudStateMatch struct {
-	StateScopeID     string
-	Lineage          string
-	Address          string
-	ModuleAddress    string
-	DataSourceType   string
-	StateResourceUID string
-	ARN              string
-	ResourceID       string
-	Name             string
-	AnchorHashes     []string
-}
+type DataCloudStateMatch = cloudtfstate.DataCloudStateMatch
 
 // ManagedAnchorStateMatch describes one active mode='managed' module-prefixed
 // terraform_state_resource matching a physical ARN, ID, or anchor.
-type ManagedAnchorStateMatch struct {
-	StateScopeID     string
-	Lineage          string
-	Address          string
-	ModuleAddress    string
-	ResourceType     string
-	StateResourceUID string
-	ARN              string
-	ResourceID       string
-	Name             string
-	AnchorHashes     []string
-}
+type ManagedAnchorStateMatch = cloudtfstate.ManagedAnchorStateMatch
 
 // ExternalModuleCallMeta captures preserved external module call metadata
 // (`external_registry`, `external_git`, `external_archive`, `cross_repo_local`).
-type ExternalModuleCallMeta struct {
-	ModuleAddress  string
-	ModuleSource   string
-	Classification string
-	OwningRepoID   string
-	ModuleUID      string
-	StateModuleUID string
-	ResolutionMode string
-	Ambiguous      bool
-}
+type ExternalModuleCallMeta = cloudtfstate.ExternalModuleCallMeta
 
 // RemoteStateReadEvidence captures one active data.terraform_remote_state.*
 // resource and its resolved target TerraformBackend (when unambiguous).
-type RemoteStateReadEvidence struct {
-	StateScopeID     string
-	Lineage          string
-	Address          string
-	ModuleAddress    string
-	StateResourceUID string
-	BackendKind      string
-	LocatorHash      string
-	OutputNames      []string
-	TargetBackendUID string
-	Ambiguous        bool
-	// ResolutionMode names how TargetBackendUID was chosen: "" for an exact
-	// locator-hash match (rows report "locator_hash_exact"), or
-	// "unique_key_fallback" when the HCL read's bucket was unresolved and
-	// exactly one other repository owns the (backend_kind, key) pair
-	// (issue #12701).
-	ResolutionMode string
-}
+type RemoteStateReadEvidence = cloudtfstate.RemoteStateReadEvidence
 
 // TagStateCandidateEvidence carries merged unredacted state tags/metadata for
 // one active mode='managed' terraform_state_resource.
-type TagStateCandidateEvidence struct {
-	StateResourceUID string
-	StateScopeID     string
-	Lineage          string
-	Address          string
-	ModuleAddress    string
-	ResourceType     string
-	RawTags          map[string]any
-}
+type TagStateCandidateEvidence = cloudtfstate.TagStateCandidateEvidence
 
 // CrossStackEvidence holds all Postgres-resolved Phase 2 evidence for one AWS scope pass.
-type CrossStackEvidence struct {
-	DataCloudMatches            []DataCloudStateMatch
-	ManagedAnchorMatches        []ManagedAnchorStateMatch
-	ExternalModulesByStateScope map[string]map[string]ExternalModuleCallMeta
-	RemoteStateReads            []RemoteStateReadEvidence
-	TagStateCandidates          []TagStateCandidateEvidence
-	// Truncated is true whenever any paginated lookup inside
-	// LoadCrossStackEvidence exceeded its MaxRows safety ceiling.
-	Truncated bool
-}
+type CrossStackEvidence = cloudtfstate.CrossStackEvidence
 
 // CrossStackLookup reads Phase 2 cross-stack and tag evidence from Postgres.
-type CrossStackLookup interface {
-	LoadCrossStackEvidence(ctx context.Context, query CrossStackQuery) (CrossStackEvidence, error)
-}
+type CrossStackLookup = cloudtfstate.CrossStackLookup
 
 // CrossStackEdgeWriter materializes and retracts the four Phase 2 edge families
 // without touching Phase 1 APPLIED_AS provenance.

@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/relationships"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	tfremote "github.com/eshu-hq/eshu/go/internal/tfstate/remote"
+	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
 // terraformBackendReadRemoteStateReaders is the closed read label of the
@@ -58,8 +58,8 @@ ORDER BY fact.scope_id ASC, fact.fact_id ASC
 // remote-state read issues only the reader query.
 func (q PostgresTerraformBackendQuery) LoadTerraformRemoteStateIndex(
 	ctx context.Context,
-) (relationships.TerraformRemoteStateIndex, error) {
-	var index relationships.TerraformRemoteStateIndex
+) (tfremote.TerraformRemoteStateIndex, error) {
+	var index tfremote.TerraformRemoteStateIndex
 	if q.DB == nil {
 		return index, fmt.Errorf("terraform backend canonical database is required")
 	}
@@ -87,7 +87,7 @@ func (q PostgresTerraformBackendQuery) LoadTerraformRemoteStateIndex(
 // row's literal-key S3 reads.
 func (q PostgresTerraformBackendQuery) listActiveTerraformRemoteStateReads(
 	ctx context.Context,
-) (_ []relationships.TerraformRemoteStateRead, err error) {
+) (_ []tfremote.TerraformRemoteStateRead, err error) {
 	start := time.Now()
 	defer func() {
 		recordBackendRead(ctx, q.Instruments, terraformBackendReadRemoteStateReaders, q.Caller, start, err != nil)
@@ -101,7 +101,7 @@ func (q PostgresTerraformBackendQuery) listActiveTerraformRemoteStateReads(
 	}
 	defer func() { _ = rows.Close() }()
 
-	var reads []relationships.TerraformRemoteStateRead
+	var reads []tfremote.TerraformRemoteStateRead
 	for rows.Next() {
 		var repoID, scopeID, generationID, relativePath string
 		var raw []byte
@@ -112,7 +112,7 @@ func (q PostgresTerraformBackendQuery) listActiveTerraformRemoteStateReads(
 		if err := json.Unmarshal(raw, &dataSources); err != nil {
 			return nil, fmt.Errorf("decode terraform_data_sources for repo %q: %w", repoID, err)
 		}
-		reads = append(reads, relationships.ExtractTerraformRemoteStateReads(repoID, scopeID, generationID, relativePath, dataSources)...)
+		reads = append(reads, tfremote.ExtractTerraformRemoteStateReads(repoID, scopeID, generationID, relativePath, dataSources)...)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate terraform_remote_state readers: %w", err)

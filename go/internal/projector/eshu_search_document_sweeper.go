@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
@@ -19,20 +20,11 @@ const (
 	defaultSearchDocumentSweepLimit    = 200
 )
 
-// PendingSearchDocumentScope is one repository scope whose active generation has
-// no curated search-document projection yet.
-type PendingSearchDocumentScope struct {
-	ScopeID      string
-	GenerationID string
-	SourceSystem string
-}
+// PendingSearchDocumentScope aliases the Layer 0 pending search-document scope.
+type PendingSearchDocumentScope = projectorcontract.PendingSearchDocumentScope
 
-// PendingSearchDocumentLister lists repository scopes whose active generation
-// still needs a curated search-document projection. Implementations must bound
-// the result by limit and select only scopes that have indexed content.
-type PendingSearchDocumentLister interface {
-	ListPendingSearchDocumentScopes(ctx context.Context, limit int) ([]PendingSearchDocumentScope, error)
-}
+// PendingSearchDocumentLister aliases the Layer 0 pending search-document lister port.
+type PendingSearchDocumentLister = projectorcontract.PendingSearchDocumentLister
 
 // SearchDocumentProjectionSweeper periodically enqueues DomainEshuSearchDocument
 // reducer intents for repository generations that have indexed content but no

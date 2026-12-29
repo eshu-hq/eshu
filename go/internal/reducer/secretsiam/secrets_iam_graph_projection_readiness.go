@@ -8,13 +8,14 @@ import (
 	"fmt"
 	"sort"
 
+	secretsiamcontract "github.com/eshu-hq/eshu/go/internal/contract/secrets/iam"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 )
 
 // SecretsIAMEndpointNotReadyFailureClass identifies a cross-scope endpoint
 // readiness miss that should defer without consuming the reducer retry budget.
-const SecretsIAMEndpointNotReadyFailureClass = "secrets_iam_endpoint_not_ready"
+const SecretsIAMEndpointNotReadyFailureClass = secretsiamcontract.SecretsIAMEndpointNotReadyFailureClass
 
 // checkEndpointReadiness gates the secrets/IAM graph projection on uid-exact
 // cross-scope endpoint readiness (issue #1380). It collects the distinct

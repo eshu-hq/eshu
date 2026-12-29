@@ -13,7 +13,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
@@ -166,7 +165,7 @@ func (s IngestionStore) CurrentScopeGeneration(
 //     than acked succeeded as superseded and never re-driven (#6686);
 //   - anything else (an older, superseded, or failed generation, or a missing
 //     generation row): (false, nil), and the intent is terminally superseded.
-func NewGenerationFreshnessCheck(database db.ExecQueryer) reducer.GenerationFreshnessCheck {
+func NewGenerationFreshnessCheck(database db.ExecQueryer) reducercontract.GenerationFreshnessCheck {
 	return func(ctx context.Context, scopeID, generationID string) (bool, error) {
 		rows, err := database.QueryContext(ctx, generationFreshnessSQL, scopeID, generationID)
 		if err != nil {
@@ -233,7 +232,7 @@ WHERE scope.scope_id = $1
 // NewActiveGenerationID returns an ActiveGenerationID backed by
 // ingestion_scopes.active_generation_id (#10106). An unknown scope, or a
 // scope with no active generation, reports found=false.
-func NewActiveGenerationID(database db.ExecQueryer) reducer.ActiveGenerationID {
+func NewActiveGenerationID(database db.ExecQueryer) reducercontract.ActiveGenerationID {
 	return func(ctx context.Context, scopeID string) (string, bool, error) {
 		rows, err := database.QueryContext(ctx, activeGenerationIDSQL, scopeID)
 		if err != nil {
@@ -264,7 +263,7 @@ func NewActiveGenerationID(database db.ExecQueryer) reducer.ActiveGenerationID {
 // as the deterministic tie-break, so concurrent same-timestamp generations
 // still resolve one predecessor. A scope with no earlier generation reports
 // found=false (first write: no diff source, no retract).
-func NewPriorGenerationID(database db.ExecQueryer) reducer.PriorGenerationID {
+func NewPriorGenerationID(database db.ExecQueryer) reducercontract.PriorGenerationID {
 	return func(ctx context.Context, scopeID, generationID string) (string, bool, error) {
 		rows, err := database.QueryContext(ctx, priorGenerationIDSQL, scopeID, generationID)
 		if err != nil {
@@ -296,7 +295,7 @@ func NewPriorGenerationID(database db.ExecQueryer) reducer.PriorGenerationID {
 // (ingested_at, generation_id), so a newer generation committed while the
 // intent waits in the queue never changes the answer (#8167). An unknown
 // generation row falls back to whether any other generation exists.
-func NewPriorGenerationCheck(database db.ExecQueryer) reducer.PriorGenerationCheck {
+func NewPriorGenerationCheck(database db.ExecQueryer) reducercontract.PriorGenerationCheck {
 	return func(ctx context.Context, scopeID, generationID string) (bool, error) {
 		rows, err := database.QueryContext(ctx, priorGenerationExistsSQL, scopeID, generationID)
 		if err != nil {

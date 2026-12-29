@@ -11,8 +11,8 @@ import (
 	"sort"
 	"time"
 
+	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -52,7 +52,7 @@ func degradePhaseTwoOnBudgetTimeout(
 	if !errors.Is(err, ErrRelationshipFactLoadBudgetExceeded) {
 		return nil, false
 	}
-	parked := len(relationships.ResolveArgoCDGeneratorConfigRepos(loaded, catalog))
+	parked := len(facts.MustRelationshipDiscoverer().ResolveArgoCDGeneratorConfigRepos(loaded, catalog))
 	block.EndDegraded(err,
 		IntAttr("partitions", partitions),
 		IntAttr("workers", workers),
@@ -195,7 +195,7 @@ func (s Store) AppendArgoCDGeneratorConfigFacts(
 	catalog []relationships.CatalogEntry,
 	loaded []facts.Envelope,
 ) ([]facts.Envelope, error) {
-	configRefs := relationships.ResolveArgoCDGeneratorConfigRepos(loaded, catalog)
+	configRefs := facts.MustRelationshipDiscoverer().ResolveArgoCDGeneratorConfigRepos(loaded, catalog)
 	if len(configRefs) == 0 {
 		return loaded, nil
 	}

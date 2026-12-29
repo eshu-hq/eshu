@@ -16,9 +16,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
+	crossrepo "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/contract/maint/accepted"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -400,7 +400,7 @@ func ownGateCountingClasses() []string {
 
 // ownGateConsumerDomainStrings renders crossrepo.OwnGateConsumerDomains.
 func ownGateConsumerDomainStrings() []string {
-	domains := crossrepo.OwnGateConsumerDomains()
+	domains := crossrepo.OwnGateConsumerDomains[reducercontract.Domain]()
 	out := make([]string, 0, len(domains))
 	for _, domain := range domains {
 		out = append(out, string(domain))

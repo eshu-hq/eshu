@@ -11,7 +11,6 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -292,7 +291,7 @@ func (q ReducerQueue) recordServiceCatalogRetrigger(
 		logger = slog.Default()
 	}
 	logger.LogAttrs(ctx, slog.LevelInfo, "service catalog correlation re-triggered by workload materialization ack",
-		slog.String(telemetry.LogKeyDomain, string(reducer.DomainServiceCatalogCorrelation)),
+		slog.String(telemetry.LogKeyDomain, string(reducercontract.DomainServiceCatalogCorrelation)),
 		slog.String("producer_domain", string(producer)),
 		slog.String(telemetry.LogKeyScopeID, scopeID),
 		slog.Int("acked_count", acked),

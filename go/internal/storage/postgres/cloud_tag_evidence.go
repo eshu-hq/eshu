@@ -12,8 +12,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	cloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
-	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"

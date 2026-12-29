@@ -5,11 +5,11 @@ package awscarry
 
 import (
 	"sort"
-	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 
+	carrycontract "github.com/eshu-hq/eshu/go/internal/contract/aws/carry"
 	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -17,44 +17,12 @@ import (
 
 // GlobalRegion is the region the AWS collector stamps on account-global rows.
 // A failed regional service carries its global rows too.
-const GlobalRegion = "aws-global"
+const GlobalRegion = carrycontract.GlobalRegion
 
-// loaderFailedEffect is the attributes.effect the AWS collector stamps on a
-// whole-service loader failure, as opposed to pagination truncation or a
-// token cycle that share the loader_failed warning kind.
 const loaderFailedEffect = "loader-failed"
 
-// claimRegionsAttr is the warning attribute naming every AWS region configured
-// on the claim, stamped by the collector on loader_failed warnings
-// (eshu-hq/eshu#12482).
-const claimRegionsAttr = "claim_regions"
-
-// Slice is one service and region whose loader failed transiently in the new
-// generation while the generation holds no facts of its own for it.
-type Slice struct {
-	ServiceKind string
-	Region      string
-	ErrorClass  string
-	// ErrorCode is the provider error code the collector stamped in the
-	// warning's attributes.error_code, kept for the slice log only. It never
-	// decides carry and never labels a metric.
-	ErrorCode string
-	// SoleLoader reports that attributes.claim_regions equals [Region],
-	// proving this failing loader was the only loader for ServiceKind in the
-	// claim (eshu-hq/eshu#12482). A sole-loader slice checks ownership across
-	// every region and carries every predecessor row of ServiceKind regardless
-	// of payload region, including cross-region Security Hub findings and
-	// Trusted Advisor checks/resources.
-	SoleLoader bool
-}
-
-// transientErrorClasses are the loader error classes that get carried.
-// access_denied, permission_denied, not_found, and loader_error describe a
-// source truth or a defect, so their slices retract as before.
-var transientErrorClasses = map[string]struct{}{
-	awsv1.ErrorClassThrottled:      {},
-	awsv1.ErrorClassNetworkTimeout: {},
-}
+// Slice aliases the Layer 0 transiently loader-failed slice record.
+type Slice = carrycontract.Slice
 
 type sliceKey struct {
 	service string
@@ -168,89 +136,21 @@ func (f sliceFailure) less(other sliceFailure) bool {
 	return f.code < other.code
 }
 
-// canonicalServiceKind folds known service-name spellings onto the canonical
-// service key.
 func canonicalServiceKind(service string) string {
-	if service == "trusted_advisor" {
-		return ServiceTrustedAdvisor
-	}
-	return service
+	return carrycontract.CanonicalServiceKind(service)
 }
 
-// transientLoaderFailure reports the slice, class, provider error code, and
-// sole-loader status of a decoded warning that marks a transient whole-service
-// loader failure. The code and claim_regions are read from attributes the same
-// way as attributes.effect.
 func transientLoaderFailure(warning awsv1.Warning) (sliceKey, sliceFailure, bool) {
-	if warning.WarningKind != awsv1.WarningKindLoaderFailed {
+	failure, ok := carrycontract.TransientLoaderFailure(warning)
+	if !ok {
 		return sliceKey{}, sliceFailure{}, false
 	}
-	if effect, _ := warning.Attributes["effect"].(string); effect != loaderFailedEffect {
-		return sliceKey{}, sliceFailure{}, false
-	}
-	if warning.ServiceKind == nil || *warning.ServiceKind == "" || warning.Region == "" {
-		return sliceKey{}, sliceFailure{}, false
-	}
-	if warning.ErrorClass == nil {
-		return sliceKey{}, sliceFailure{}, false
-	}
-	if _, ok := transientErrorClasses[*warning.ErrorClass]; !ok {
-		return sliceKey{}, sliceFailure{}, false
-	}
-	code, _ := warning.Attributes["error_code"].(string)
-	service := canonicalServiceKind(*warning.ServiceKind)
-	return sliceKey{service: service, region: warning.Region},
+	return sliceKey{service: failure.Service, region: failure.Region},
 		sliceFailure{
-			class:      *warning.ErrorClass,
-			code:       code,
-			soleLoader: isSoleLoaderWarning(warning),
+			class:      failure.Class,
+			code:       failure.Code,
+			soleLoader: failure.SoleLoader,
 		}, true
-}
-
-// isSoleLoaderWarning reports whether warning.Attributes["claim_regions"] is a
-// non-empty JSON string array whose canonicalized (trimmed, lowercased)
-// distinct regions equal exactly [warning.Region]. Any missing, empty,
-// non-array, non-string, blank, multi-region, or mismatched value fails closed
-// to false.
-func isSoleLoaderWarning(warning awsv1.Warning) bool {
-	target := strings.ToLower(strings.TrimSpace(warning.Region))
-	if target == "" || warning.Attributes == nil {
-		return false
-	}
-	raw, ok := warning.Attributes[claimRegionsAttr]
-	if !ok || raw == nil {
-		return false
-	}
-	switch regions := raw.(type) {
-	case []any:
-		if len(regions) == 0 {
-			return false
-		}
-		for _, item := range regions {
-			str, ok := item.(string)
-			if !ok {
-				return false
-			}
-			norm := strings.ToLower(strings.TrimSpace(str))
-			if norm == "" || norm != target {
-				return false
-			}
-		}
-		return true
-	case []string:
-		if len(regions) == 0 {
-			return false
-		}
-		for _, str := range regions {
-			norm := strings.ToLower(strings.TrimSpace(str))
-			if norm == "" || norm != target {
-				return false
-			}
-		}
-		return true
-	default:
-		return false
-	}
 }
 
 type ownedFacts struct {
