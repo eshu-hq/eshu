@@ -136,10 +136,10 @@ SELECT gid('noise' || s, g), 'git-repository-scope:repository:r_noise' || s, 'sn
 FROM generate_series(1, 30) s, (VALUES ('a'), ('b')) v(g);
 
 SET work_mem = '2GB';
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, collector_kind,
                           source_confidence, source_system, source_fact_key, source_uri, observed_at, ingested_at,
                           is_tombstone, payload)
-SELECT md5(gen || '|' || k || '|' || dup || '|' || tomb) || md5(k || gen || dup), scope_id, gen, kind, k, 'git',
+SELECT md5(gen || '|' || k || '|' || dup || '|' || tomb) || md5(k || gen || dup), scope_id, gen, kind, fact_domain_family(kind), k, 'git',
        'observed', 'git', k, uri, now(), now(), tomb, payload
 FROM (
   SELECT s.sc AS scope_id, gid(s.sc, l) AS gen, r.fact_kind AS kind, r.stable_fact_key AS k,
