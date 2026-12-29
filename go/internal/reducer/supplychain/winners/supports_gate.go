@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -21,22 +23,11 @@ import (
 // so it survives a restart and needs no process memory.
 
 // SupplyChainImpactWinnersSupportsGate is what one gate read reports.
-type SupplyChainImpactWinnersSupportsGate struct {
-	// Ready is the maintainer's supports gate verdict. The storage gate is
-	// unconditionally ready since #12921; the field keeps the gate contract.
-	Ready bool
-	// FullNeeded is true when the supports marker completed after the winners
-	// watermark was last committed: the winners were last written before the
-	// table they now read was complete, so one full must run. Both stamps are
-	// durable rows, read by one statement. It is meaningful only when Ready.
-	FullNeeded bool
-}
+type SupplyChainImpactWinnersSupportsGate = contractsupply.SupplyChainImpactWinnersSupportsGate
 
 // SupplyChainImpactWinnersSupportsGateReader reads the gate. Implemented by
 // postgres.SupplyChainImpactWinnersStore.
-type SupplyChainImpactWinnersSupportsGateReader interface {
-	WinnersSupportsGate(ctx context.Context) (SupplyChainImpactWinnersSupportsGate, error)
-}
+type SupplyChainImpactWinnersSupportsGateReader = contractsupply.SupplyChainImpactWinnersSupportsGateReader
 
 // path names the metric path label of a tick.
 func (t WinnersTick) path() string {

@@ -53,13 +53,13 @@ HAVING bool_and(` + fanOutQueuedRowCoversSQL("$2::jsonb", "$3::boolean") + `)
 ORDER BY work.scope_id
 `
 
-// FindQueuedHolderScopes implements supplychaincore.SupplyChainImpactFanOut: it
+// FindQueuedHolderScopes implements contractsupply.SupplyChainImpactFanOut: it
 // returns, sorted, the holders whose active-generation items are all queued
 // with a next pass that covers stampOut, the canonical stamp set the fan-out
 // writes (#10972). An empty or sentinel stampOut is an unbounded change, so
 // only holders whose next pass runs full are returned. It runs as one
 // read-only transaction under the fan-out read timeout and fails with
-// supplychaincore.ErrFanOutReadTimeout when the timeout fires.
+// contractsupply.ErrFanOutReadTimeout when the timeout fires.
 func (s SupplyChainImpactFanOutStore) FindQueuedHolderScopes(ctx context.Context, holders, stampOut []string) ([]string, error) {
 	if len(holders) == 0 {
 		return nil, nil

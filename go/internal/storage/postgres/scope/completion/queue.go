@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	crossscopecontract "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
 
 const crossScopeCompletionLiveDomainConstraint = "cross_scope_completion_events_live_domain_uniq"

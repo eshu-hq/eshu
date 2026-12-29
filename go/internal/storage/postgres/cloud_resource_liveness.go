@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

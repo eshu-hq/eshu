@@ -10,7 +10,8 @@ import (
 	"log/slog"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -118,7 +119,7 @@ func (s SupplyChainImpactWinnersStore) prefoldKeyedCapSweep(
 	tx db.Transaction,
 	tickStamp time.Time,
 	collapsed winnersStagingCollapseOutcome,
-	result *supplychaincore.SupplyChainImpactWinnersResweep,
+	result *contractsupply.SupplyChainImpactWinnersResweep,
 ) error {
 	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseStamp, func() error {
 		return stampWinnersIdleHorizon(ctx, tx, tickStamp, result)
@@ -144,7 +145,7 @@ func stampWinnersIdleHorizon(
 	ctx context.Context,
 	tx db.Transaction,
 	tickStamp time.Time,
-	result *supplychaincore.SupplyChainImpactWinnersResweep,
+	result *contractsupply.SupplyChainImpactWinnersResweep,
 ) error {
 	remaining, err := scanWinnersInt64(ctx, tx, countWinnersKeyedRemainingSQL, "count remaining dirty rows")
 	if err != nil {

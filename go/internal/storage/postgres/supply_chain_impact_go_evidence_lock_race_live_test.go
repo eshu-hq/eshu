@@ -437,13 +437,13 @@ func TestGoEvidenceRecheckCoversExactlyTheLoadedPairsLive(t *testing.T) {
 		t.Fatalf("clear the dormant pointer: %v", err)
 	}
 	repositories := []string{goEvidenceTestRepoID("11327:pr:0"), goEvidenceTestRepoID("11327:pr:1"), dormantRepository}
-	evidence, err := postgres.NewFactStore(postgres.SQLDB{DB: c.db}).ListActiveGoReachabilityEvidence(c.ctx,
+	_, generations, err := postgres.NewFactStore(postgres.SQLDB{DB: c.db}).ListActiveGoReachabilityEvidence(c.ctx,
 		supplychaincore.GoReachabilityFactFilter{RepositoryIDs: repositories})
 	if err != nil {
 		t.Fatalf("ListActiveGoReachabilityEvidence() error = %v", err)
 	}
-	if len(evidence.Generations) != 2 {
-		t.Fatalf("resolved pairs = %v, want the two scopes with an active generation of the three asked", evidence.Generations)
+	if len(generations) != 2 {
+		t.Fatalf("resolved pairs = %v, want the two scopes with an active generation of the three asked", generations)
 	}
 
 	// The recorded pass must maintain the supports table like the plain
@@ -453,7 +453,7 @@ func TestGoEvidenceRecheckCoversExactlyTheLoadedPairsLive(t *testing.T) {
 	// still recording every statement the pass runs.
 	recorder := &recordingBeginner{inner: postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: c.db}}}
 	write := fenceWrite("intent:11327:pairs", seed.holder, fanOutGen(seed.holder, "g1"), fallbackFinding("CVE-2026-9101", "pkg:npm/a@1"))
-	write.GoEvidence = evidence.Generations
+	write.GoEvidence = generations
 	if _, err := (supplychaincore.PostgresSupplyChainImpactWriter{DB: maintainingRecordingBeginner{recorder: recorder}, Now: time.Now}).WriteSupplyChainImpactFindings(c.ctx, write); err != nil {
 		t.Fatalf("write error = %v", err)
 	}

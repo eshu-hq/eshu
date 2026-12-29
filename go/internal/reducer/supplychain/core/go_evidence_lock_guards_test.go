@@ -30,9 +30,9 @@ type pairsLoader struct {
 func (l *pairsLoader) ListActiveGoReachabilityEvidence(
 	_ context.Context,
 	filter GoReachabilityFactFilter,
-) (GoReachabilityEvidence, error) {
+) ([]facts.Envelope, []GoEvidenceGeneration, error) {
 	l.goFilters = append(l.goFilters, filter)
-	return l.resolved, nil
+	return l.resolved.Facts, l.resolved.Generations, nil
 }
 
 // TestGoEvidenceLoadReturnsExactlyTheResolvedPairs pins ruling 4.7 at the handler:

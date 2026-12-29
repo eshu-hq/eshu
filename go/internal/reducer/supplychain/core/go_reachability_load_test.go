@@ -98,16 +98,16 @@ func (s *goCrossScopeBackedLoader) ListActiveGoReachabilityFacts(
 func (s *goCrossScopeBackedLoader) ListActiveGoReachabilityEvidence(
 	ctx context.Context,
 	filter GoReachabilityFactFilter,
-) (GoReachabilityEvidence, error) {
+) ([]facts.Envelope, []GoEvidenceGeneration, error) {
 	loaded, err := s.ListActiveGoReachabilityFacts(ctx, filter)
 	if err != nil {
-		return GoReachabilityEvidence{}, err
+		return nil, nil, err
 	}
 	pairs := make([]GoEvidenceGeneration, 0, len(loaded))
 	for _, envelope := range loaded {
 		pairs = append(pairs, GoEvidenceGeneration{ScopeID: envelope.ScopeID, GenerationID: envelope.GenerationID})
 	}
-	return GoReachabilityEvidence{Facts: loaded, Generations: scwriter.SortedGoEvidencePairs(pairs)}, nil
+	return loaded, scwriter.SortedGoEvidencePairs(pairs), nil
 }
 
 // ListActivePackageManifestDependencyFactsWithRefusals keeps the #10095 stub

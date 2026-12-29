@@ -3,14 +3,7 @@
 
 package contract
 
-import "errors"
-
-// sqlStateError is the accessor *pgconn.PgError exposes. Matching it keeps this
-// package free of a database driver import.
-type sqlStateError interface {
-	error
-	SQLState() string
-}
+import contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
 
 // TransientSQLState returns the PostgreSQL SQLSTATE in err's chain when it
 // names a condition that a later attempt can outlive, and false otherwise. The
@@ -19,16 +12,4 @@ type sqlStateError interface {
 // (57P01, 57P02, 57P03), too_many_connections (53300), and the PostgreSQL
 // connection-exception class (08000, 08001, 08003, 08004, 08006, 08007, 08P01).
 // It reads the code only, never the message.
-func TransientSQLState(err error) (string, bool) {
-	var stateErr sqlStateError
-	if !errors.As(err, &stateErr) {
-		return "", false
-	}
-	switch code := stateErr.SQLState(); code {
-	case "57014", "55P03", "40P01", "40001", "57P01", "57P02", "57P03", "53300",
-		"08000", "08001", "08003", "08004", "08006", "08007", "08P01":
-		return code, true
-	default:
-		return "", false
-	}
-}
+var TransientSQLState = contractfailure.TransientSQLState

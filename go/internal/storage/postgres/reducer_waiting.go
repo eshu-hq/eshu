@@ -8,17 +8,18 @@ import (
 	"strings"
 	"sync"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/contract/advisory"
 	awsdrift "github.com/eshu-hq/eshu/go/internal/contract/aws/drift"
 	crossrepo "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
 	crossscope "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	secretsiamcontract "github.com/eshu-hq/eshu/go/internal/contract/secrets/iam"
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
 // WaitingWakeKind is the closed waits_for_kind enum for the reducer waiting
@@ -185,20 +186,20 @@ func supplyChainNonWaitDeferrals() []WaitingDeferral {
 	return []WaitingDeferral{
 		{
 			// #10880 PR-B2: not parked; the retry timer (60 s, no attempt spent) is the only wake.
-			FailureClass:  supplychaincore.SupplyChainImpactSupportsNotReadyFailureClass,
+			FailureClass:  contractsupply.SupplyChainImpactSupportsNotReadyFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteNotAWait,
 			ProvidingSave: "supports backfill marker completion and old-writer fence drain; never parked, the retry timer re-claims the row",
 		},
 		{
 			// #11943 Stage 2B-1: not parked; the retry timer re-claims without spending an attempt once markers converge.
-			FailureClass:  supplychaincore.SupplyChainImpactCatalogAssetIndexNotReadyFailureClass,
+			FailureClass:  contractsupply.SupplyChainImpactCatalogAssetIndexNotReadyFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteNotAWait,
 			ProvidingSave: "catalog/asset index backfill convergence in supply_chain_impact_catalog_asset_index_state; never parked, the retry timer re-claims the row",
 		},
 		// #11327: not parked; the retry timer re-claims the row and the pass reloads the Go evidence.
-		{FailureClass: supplychaincore.SupplyChainImpactGoEvidenceChangedFailureClass, WaitsForKind: WaitingKindTargetCommitted, WakeSite: WaitingWakeSiteNotAWait, ProvidingSave: "a Go-modules fence or go-reachability successor activation committing; never parked"},
+		{FailureClass: contractsupply.SupplyChainImpactGoEvidenceChangedFailureClass, WaitsForKind: WaitingKindTargetCommitted, WakeSite: WaitingWakeSiteNotAWait, ProvidingSave: "a Go-modules fence or go-reachability successor activation committing; never parked"},
 	}
 }
 
@@ -237,7 +238,7 @@ func nonWaitContentionAndSupersededDeferrals() []WaitingDeferral {
 			ProvidingSave: "none: a rollout to the image that no longer writes the finding facts; never parked, the retry timer re-claims the row",
 		},
 		{
-			FailureClass:  supplychaincore.SupplyChainImpactWriteSupersededFailureClass,
+			FailureClass:  contractsupply.SupplyChainImpactWriteSupersededFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteNotAWait,
 			ProvidingSave: "none: a fresher pass already won; never parked",
@@ -431,7 +432,7 @@ func WaitingDeferralMap() []WaitingDeferral {
 			ProviderLocality: WaitingProviderSameScopeGeneration,
 		},
 		{
-			FailureClass:     supplychaincore.SBOMAttachmentNotReadyFailureClass,
+			FailureClass:     contractsupply.SBOMAttachmentNotReadyFailureClass,
 			WaitsForKind:     WaitingKindProducerTerminal,
 			WakeSite:         WaitingWakeSiteInTx,
 			ProvidingSave:    "sbom_attestation_attachment terminal Ack in the wait's scope and generation (#11105)",

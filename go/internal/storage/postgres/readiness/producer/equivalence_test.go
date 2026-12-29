@@ -6,7 +6,23 @@ package producer
 import (
 	"reflect"
 	"testing"
+
+	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
+
+// TestProducerUsesLayer0DomainPort pins the Wave 1A inversion: the producer
+// domains the readiness store embeds resolve to the identical Layer 0
+// definitions.
+func TestProducerUsesLayer0DomainPort(t *testing.T) {
+	t.Parallel()
+
+	if contractdomain.DomainSupplyChainImpact != "supply_chain_impact" {
+		t.Fatalf("DomainSupplyChainImpact = %q", contractdomain.DomainSupplyChainImpact)
+	}
+	if contractdomain.DomainSBOMAttestationAttachment != "sbom_attestation_attachment" {
+		t.Fatalf("DomainSBOMAttestationAttachment = %q", contractdomain.DomainSBOMAttestationAttachment)
+	}
+}
 
 func TestExportedTypeSurface(t *testing.T) {
 	tests := []struct {

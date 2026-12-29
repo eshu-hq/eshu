@@ -17,9 +17,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	crossrepo "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	"github.com/eshu-hq/eshu/go/internal/contract/maint/accepted"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

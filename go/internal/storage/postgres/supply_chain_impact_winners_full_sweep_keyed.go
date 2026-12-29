@@ -8,7 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -68,14 +69,14 @@ var keyedCapSweepRequest = winnersFullSweepRequest{
 func (s SupplyChainImpactWinnersStore) keyedTickSweepExclusion(
 	ctx context.Context,
 	tx db.Transaction,
-) (result supplychaincore.SupplyChainImpactWinnersResweep, handled bool, err error) {
+) (result contractsupply.SupplyChainImpactWinnersResweep, handled bool, err error) {
 	running, target, err := peekWinnersFullSweep(ctx, tx)
 	if err != nil || !running {
 		return result, false, err
 	}
 	switch {
 	case target > SupplyChainImpactWinnersContractVersion:
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, true, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, true, nil
 	case target == SupplyChainImpactWinnersContractVersion:
 		// The tick wrote nothing yet; releasing its lock lets the sweep's
 		// own step transactions take it.
@@ -105,12 +106,12 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweepReason(
 	tx db.Transaction,
 	tickStamp time.Time,
 	reason string,
-) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+) (contractsupply.SupplyChainImpactWinnersResweep, error) {
 	var (
 		sweep    winnersFullSweep
 		started  *winnersFullSweep
 		recorded int64
-		stored   supplychaincore.SupplyChainImpactWinnersContract
+		stored   contractsupply.SupplyChainImpactWinnersContract
 		residual winnersStagingResidual
 	)
 	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseSweepStart, func() error {
@@ -132,13 +133,13 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweepReason(
 		residual, err = countWinnersStagingResidual(ctx, tx, "count staging residual at the keyed-cap sweep start")
 		return err
 	}); err != nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+		return contractsupply.SupplyChainImpactWinnersResweep{}, err
 	}
 	if started == nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true}, nil
 	}
 	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseCommit, tx.Commit); err != nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, fmt.Errorf("commit keyed-cap full winners sweep start: %w", err)
+		return contractsupply.SupplyChainImpactWinnersResweep{}, fmt.Errorf("commit keyed-cap full winners sweep start: %w", err)
 	}
 	s.Instruments.RecordSupplyChainImpactWinnersFullSweepStart(ctx, sweep.Running)
 	out := winnersFullSweepOutcome{
@@ -172,28 +173,28 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweepExclusiveReason(
 	beginner db.Beginner,
 	shardID, shardCount int,
 	reason string,
-) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+) (contractsupply.SupplyChainImpactWinnersResweep, error) {
 	tx, err := beginner.Begin(ctx)
 	if err != nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, fmt.Errorf("begin exclusive keyed-cap sweep start: %w", err)
+		return contractsupply.SupplyChainImpactWinnersResweep{}, fmt.Errorf("begin exclusive keyed-cap sweep start: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := s.pinResweepStatementTimeout(ctx, tx); err != nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+		return contractsupply.SupplyChainImpactWinnersResweep{}, err
 	}
 	claimed, err := claimSupplyChainImpactWinnersResweep(ctx, tx)
 	if err != nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+		return contractsupply.SupplyChainImpactWinnersResweep{}, err
 	}
 	if !claimed {
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, ShardID: shardID, ShardCount: shardCount}, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, ShardID: shardID, ShardCount: shardCount}, nil
 	}
 	stored, err := readWinnersContract(ctx, tx)
 	if err != nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+		return contractsupply.SupplyChainImpactWinnersResweep{}, err
 	}
 	if stored.HasVersion && stored.StoredVersion > stored.BinaryVersion {
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true, ShardID: shardID, ShardCount: shardCount}, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true, ShardID: shardID, ShardCount: shardCount}, nil
 	}
 	shardedStore := s.WithShardCount(shardCount)
 	if swept, handled, err := shardedStore.keyedTickSweepExclusion(ctx, tx); err != nil || handled {
@@ -205,19 +206,19 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweepExclusiveReason(
 		collapsed, err = collapseWinnersStagingForShards(ctx, tx, int64(s.StagingCollapseMaxRows), shardCount)
 		return err
 	}); err != nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+		return contractsupply.SupplyChainImpactWinnersResweep{}, err
 	}
 	s.Instruments.RecordSupplyChainImpactWinnersStagingCollapsed(ctx, collapsed.rows)
 	if collapsed.truncated() {
 		residual, err := countWinnersStagingResidual(ctx, tx, "count staging residual after keyed-cap shard prefold")
 		if err != nil {
-			return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+			return contractsupply.SupplyChainImpactWinnersResweep{}, err
 		}
 		if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseCommit, tx.Commit); err != nil {
-			return supplychaincore.SupplyChainImpactWinnersResweep{}, fmt.Errorf("commit exclusive keyed-cap sweep prefold: %w", err)
+			return contractsupply.SupplyChainImpactWinnersResweep{}, fmt.Errorf("commit exclusive keyed-cap sweep prefold: %w", err)
 		}
 		s.Instruments.RecordSupplyChainImpactWinnersFullSweepPrefold(ctx)
-		res := supplychaincore.SupplyChainImpactWinnersResweep{
+		res := contractsupply.SupplyChainImpactWinnersResweep{
 			Path:                telemetry.SupplyChainImpactWinnersPathKeyed,
 			Bounded:             true,
 			Remaining:           residual.count,
@@ -226,13 +227,13 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweepExclusiveReason(
 			ShardCount:          shardCount,
 		}
 		if reason == telemetry.SupplyChainImpactWinnersFullReasonScannedVolume {
-			res.ChunkTruncatedBy = supplychaincore.WinnersChunkTruncatedByScannedVolume
+			res.ChunkTruncatedBy = contractsupply.WinnersChunkTruncatedByScannedVolume
 		}
 		return res, nil
 	}
 	tickStamp, err := scanWinnersTime(ctx, tx, selectWinnersKeyedTickClockSQL, "read exclusive keyed-cap sweep clock")
 	if err != nil {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+		return contractsupply.SupplyChainImpactWinnersResweep{}, err
 	}
 	return shardedStore.startKeyedCapSweepReason(ctx, tx, tickStamp, reason)
 }

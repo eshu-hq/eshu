@@ -9,7 +9,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/supply/impact"
+
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
@@ -25,14 +28,14 @@ const
 
 // PayloadKeyTrigger is the reducer work-item payload key the projector sets
 // on a marker intent.
-PayloadKeyTrigger = "trigger"
+PayloadKeyTrigger = contractsupply.PayloadKeyTrigger
 
 // TriggerManifestDependency defines a supply-chain domain constant in the fanout package.
 const
 
 // TriggerManifestDependency is the PayloadKeyTrigger value for a git
 // generation whose only trigger fact is a dependency row.
-TriggerManifestDependency = "manifest_dependency"
+TriggerManifestDependency = contractsupply.TriggerManifestDependency
 
 // IntentCarriesFanOutDebt reports whether a supply_chain_impact intent still
 // owes holder fan-out: a continuation list of holders a capped claim did not
@@ -55,14 +58,14 @@ func IntentCarriesFanOutDebt(intent reducercontract.Intent) bool {
 
 // ManifestGenerationActivation is the marker generation's place relative to
 // its scope's active generation.
-type ManifestGenerationActivation string
+type ManifestGenerationActivation = contractsupply.ManifestGenerationActivation
 
 // ManifestGenerationActive defines a supply-chain domain constant in the fanout package.
 const
 
 // ManifestGenerationActive means the generation is the scope's active
 // generation: fan out.
-ManifestGenerationActive ManifestGenerationActivation = "active"
+ManifestGenerationActive = contractsupply.ManifestGenerationActive
 
 // ManifestGenerationPending defines a supply-chain domain constant in the fanout package.
 const
@@ -73,7 +76,7 @@ const
 // a pending intent before Handle with the shared non-counting
 // generation_activation_not_ready class, so the branch keeps the arm only
 // for a runtime without the guard.
-ManifestGenerationPending ManifestGenerationActivation = "pending"
+ManifestGenerationPending = contractsupply.ManifestGenerationPending
 
 // ManifestGenerationSuperseded defines a supply-chain domain constant in the fanout package.
 const
@@ -81,67 +84,36 @@ const
 // ManifestGenerationSuperseded means a newer generation, failure, or
 // retention replaced it: succeed without work; the newer generation's own
 // pass owns the change.
-ManifestGenerationSuperseded ManifestGenerationActivation = "superseded"
+ManifestGenerationSuperseded = contractsupply.ManifestGenerationSuperseded
 
 // ManifestDependencyView is one generation's dependency evidence.
-type ManifestDependencyView struct {
-	// GenerationID names the generation the view was read from.
-	GenerationID string
-	// Rows are the generation's own git dependency rows, tombstones included,
-	// plus its repository fact when the generation is a delta (the fact that
-	// names the delta's changed and deleted paths).
-	Rows []facts.Envelope
-	// Base is the dependency rows of a delta generation's base full
-	// generation, the rows facts.OverlayDeltaBase overlays Rows on. Only the
-	// prior view needs it.
-	Base []facts.Envelope
-	// BaseMissing reports a delta whose base could not be resolved (missing,
-	// pruned, or unconfirmed). The view is then the delta's own rows only.
-	BaseMissing bool
-}
-
-// ManifestDependencyGeneration is what a marker pass reads about its own
-// generation and the activated chain behind it (arbiter ruling D2/D3).
-type ManifestDependencyGeneration struct {
-	Activation ManifestGenerationActivation
-	Current    ManifestDependencyView
-	// Baseline is the watermark W: the newest activated generation before
-	// Current whose own marker pass completed (its work item carries
-	// PayloadKeyManifestTriggerCompleted). HasBaseline is false when no prior
-	// generation was ever stamped.
-	Baseline    ManifestDependencyView
-	HasBaseline bool
-	// Chain is the activated generations strictly between Baseline (or, with
-	// no baseline, the scope's first generation) and Current, oldest first.
-	// A generation whose facts retention pruned is left out and ChainPruned is
-	// set.
-	Chain       []ManifestDependencyView
-	ChainPruned bool
-	// Degraded reports that the chain could not be diffed: (W, current] held
-	// more than ManifestTriggerChainDepthCap generations, or the baseline's
-	// facts were pruned. Every current pin then counts as changed, and the
-	// reader returns no baseline or chain views.
-	Degraded bool
-}
+type (
+	ManifestDependencyView = supplyimpact.ManifestDependencyView
+	// ManifestDependencyGeneration is what a marker pass reads about its own
+	// generation and the activated chain behind it (arbiter ruling D2/D3).
+	ManifestDependencyGeneration = supplyimpact.ManifestDependencyGeneration
+)
 
 // ManifestTriggerChainDepthCap bounds how many activated generations a marker
 // pass diffs over (W, current], the current generation included (ruling D3):
 // at most ManifestTriggerChainDepthCap-1 intermediates between the baseline
 // and the current generation. A longer chain degrades.
-const ManifestTriggerChainDepthCap = 32
+const ManifestTriggerChainDepthCap = contractsupply.ManifestTriggerChainDepthCap
 
 // PayloadKeyManifestTriggerCompleted is the work-item payload key a marker
 // pass stamps on its own item when it reopened every holder it owed (or found
 // nothing to reopen). The next marker pass of the scope diffs against the
 // newest generation carrying it.
-const PayloadKeyManifestTriggerCompleted = "manifest_trigger_completed"
+const PayloadKeyManifestTriggerCompleted = contractsupply.PayloadKeyManifestTriggerCompleted
 
 // ManifestDependencyGenerationReader reads a marker pass's generation. The
 // Postgres SupplyChainImpactFanOutStore implements it beside the fan-out port;
 // the handler asserts it on fanoutRunner.FanOut so the branch adds
-// no handler field.
+// no handler field. The generation read itself is the leaf
+// supplyimpact.ManifestDependencyReader, so the storage implementation
+// satisfies both without importing an upper package.
 type ManifestDependencyGenerationReader interface {
-	ReadManifestDependencyGeneration(ctx context.Context, scopeID, generationID string) (ManifestDependencyGeneration, error)
+	supplyimpact.ManifestDependencyReader
 	// RecordManifestTriggerCompleted stamps the calling pass's own item with
 	// PayloadKeyManifestTriggerCompleted, fenced on its lease like an
 	// acknowledgement. It fails when the lease is no longer held.
@@ -161,10 +133,7 @@ type ManifestDependencyGenerationReader interface {
 // keys belong to, which select active security_alert.repository_alert
 // identities (#10061). It is a struct so the fanout.go port signature stays
 // one line within the #9874 zone ruling's footprint.
-type PackageHolderQuery struct {
-	Ecosystems    []string
-	RepositoryIDs []string
-}
+type PackageHolderQuery = contractsupply.PackageHolderQuery
 
 // PackageHolderCandidate is one active package-holder identity the
 // package-keyed holder read returns: a vulnerability.affected_package fact or
@@ -172,13 +141,7 @@ type PackageHolderQuery struct {
 // handler matches against the changed dependency keys with
 // affectedPackageConsumptionKeys, the same join the findings pass uses, so
 // the read itself can stay a coarse prefilter.
-type PackageHolderCandidate struct {
-	ScopeID     string
-	Ecosystem   string
-	PackageName string
-	PURL        string
-	PackageID   string
-}
+type PackageHolderCandidate = contractsupply.PackageHolderCandidate
 
 // HandleManifestTrigger is Handle's one early return: it reports handled=false
 // for every intent without the marker, which then runs the findings pass.

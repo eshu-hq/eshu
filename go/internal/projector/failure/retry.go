@@ -4,35 +4,19 @@
 package failure
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
-// RetryableError marks projector failures that should re-enter the durable
-// queue instead of becoming terminal on the first failure.
-type RetryableError interface {
-	error
-	Retryable() bool
-}
+// RetryableError aliases the Layer 0 contract.
+type RetryableError = contractfailure.RetryableError
 
-// IsRetryable reports whether the supplied error earns bounded retry behavior.
-// An explicit [RetryableError] in the chain decides, true or false. Without one,
-// only a transient PostgreSQL SQLSTATE ([contract.TransientSQLState]) is
-// retryable.
-func IsRetryable(err error) bool {
-	var retryable RetryableError
-	if errors.As(err, &retryable) {
-		return retryable.Retryable()
-	}
-
-	_, transient := contract.TransientSQLState(err)
-	return transient
-}
+// IsRetryable aliases the Layer 0 contract.
+var IsRetryable = contractfailure.IsRetryable
 
 // RetryInjector optionally emits a retryable failure before projection writes.
 type RetryInjector interface {

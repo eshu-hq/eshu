@@ -106,8 +106,10 @@ func BenchmarkSupplyChainImpactFileEvidenceLoad(b *testing.B) {
 				var live int64
 				for i := 0; i < b.N; i++ {
 					filter := supplychaincore.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-9781"}, FileRepositoryIDs: []string{"repo-a"}}
+					var fold *supplychaincore.FileReachabilityFold
 					if mode == "after" {
-						filter.FileFold = supplychaincore.NewFileReachabilityFold(nil)
+						fold = supplychaincore.NewFileReachabilityFold(nil)
+						filter.FileFold = fold
 					}
 					runtime.GC()
 					var before runtime.MemStats
@@ -145,8 +147,10 @@ func BenchmarkSupplyChainImpactFileEvidenceClone(b *testing.B) {
 				var live int64
 				for i := 0; i < b.N; i++ {
 					filter := supplychaincore.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-9781"}, FileRepositoryIDs: []string{"repo-a"}}
+					var fold *supplychaincore.FileReachabilityFold
 					if mode == "after" {
-						filter.FileFold = supplychaincore.NewFileReachabilityFold(nil)
+						fold = supplychaincore.NewFileReachabilityFold(nil)
+						filter.FileFold = fold
 					}
 					runtime.GC()
 					var before runtime.MemStats
@@ -155,8 +159,10 @@ func BenchmarkSupplyChainImpactFileEvidenceClone(b *testing.B) {
 					if err != nil {
 						b.Fatal(err)
 					}
-					if digest, ok := filter.FileFold.DigestEnvelope(); ok {
-						loaded = append(loaded, digest)
+					if fold != nil {
+						if digest, ok := fold.DigestEnvelope(); ok {
+							loaded = append(loaded, digest)
+						}
 					}
 					cloned := cloneAuthorizedImpactEnvelopes(loaded)
 					runtime.GC()

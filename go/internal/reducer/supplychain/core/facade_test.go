@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -147,7 +148,7 @@ func TestFacadeForwardersAndProofQueriesContract(t *testing.T) {
 	if err := StampPrebuiltFindingPayloads(nil, nil); err != nil {
 		t.Fatalf("StampPrebuiltFindingPayloads nil = %v", err)
 	}
-	if SupplyChainImpactConflictDomainKey("scope-1", "gen-1") == "" || SupplyChainImpactGoEvidenceLockKey("scope-1") == "" {
+	if SupplyChainImpactConflictDomainKey("scope-1", "gen-1") == "" || contractsupply.SupplyChainImpactGoEvidenceLockKey("scope-1") == "" {
 		t.Fatalf("lock/domain key helpers returned empty key")
 	}
 	_ = SupplyChainImpactGoEvidenceEpilogueViolation(nil, "SELECT 1")

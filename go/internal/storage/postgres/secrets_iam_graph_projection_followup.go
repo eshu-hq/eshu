@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	secretsiamcontract "github.com/eshu-hq/eshu/go/internal/contract/secrets/iam"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"

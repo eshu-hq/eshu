@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -265,7 +267,7 @@ func (s Store) retractLegacyVulnIntelSupportPairChunk(ctx context.Context, scope
 	if err != nil {
 		return 0, 0, fmt.Errorf("begin legacy vuln-intel retraction transaction for %s/%s: %w", scopeID, generationID, err)
 	}
-	if _, err := tx.ExecContext(ctx, supplychaincore.SupplyChainImpactConflictDomainLockQuery, supplychaincore.SupplyChainImpactConflictDomainKey(scopeID, generationID)); err != nil {
+	if _, err := tx.ExecContext(ctx, contractsupply.SupplyChainImpactConflictDomainLockQuery, contractsupply.SupplyChainImpactConflictDomainKey(facts.ReducerSupplyChainImpactFindingFactKind, scopeID, generationID)); err != nil {
 		_ = tx.Rollback()
 		return 0, 0, fmt.Errorf("lock legacy vuln-intel retraction conflict domain for %s/%s: %w", scopeID, generationID, err)
 	}

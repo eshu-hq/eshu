@@ -10,7 +10,8 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -396,9 +397,9 @@ WHERE singleton = 1
 // With instruments wired it also samples the bounded full sweep row into the
 // sweep progress gauges (#11119), so every pod reports the shared sweep on
 // its tick; a failed sample never fails the contract read.
-func (s SupplyChainImpactWinnersStore) WinnersContract(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersContract, error) {
+func (s SupplyChainImpactWinnersStore) WinnersContract(ctx context.Context) (contractsupply.SupplyChainImpactWinnersContract, error) {
 	if s.DB == nil {
-		return supplychaincore.SupplyChainImpactWinnersContract{}, fmt.Errorf("supply chain impact winners database is required")
+		return contractsupply.SupplyChainImpactWinnersContract{}, fmt.Errorf("supply chain impact winners database is required")
 	}
 	contract, err := readWinnersContract(ctx, s.DB)
 	if err == nil {
@@ -408,8 +409,8 @@ func (s SupplyChainImpactWinnersStore) WinnersContract(ctx context.Context) (sup
 }
 
 // readWinnersContract reads the stored contract through q.
-func readWinnersContract(ctx context.Context, q db.Queryer) (supplychaincore.SupplyChainImpactWinnersContract, error) {
-	contract := supplychaincore.SupplyChainImpactWinnersContract{
+func readWinnersContract(ctx context.Context, q db.Queryer) (contractsupply.SupplyChainImpactWinnersContract, error) {
+	contract := contractsupply.SupplyChainImpactWinnersContract{
 		BinaryVersion: SupplyChainImpactWinnersContractVersion,
 		BinaryHash:    supplyChainImpactWinnersContractHash,
 	}
@@ -457,7 +458,7 @@ func stampWinnersContract(ctx context.Context, tx db.Transaction) error {
 // final transactions over a persisted cursor, so a pod roll loses at most one
 // batch and the next call, on any pod, resumes at the cursor. It never runs
 // the single-transaction full.
-func (s SupplyChainImpactWinnersStore) ResweepWinnersUnlessCurrent(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+func (s SupplyChainImpactWinnersStore) ResweepWinnersUnlessCurrent(ctx context.Context) (contractsupply.SupplyChainImpactWinnersResweep, error) {
 	return s.sweepWinnersFull(ctx, winnersFullSweepRequest{guard: winnersFullUnlessCurrent})
 }
 
@@ -473,11 +474,11 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersUnlessCurrent(ctx context.C
 // (round-3 ruling decision 3): the start re-reads full_needed under the lock
 // and starts only while it is still true, a running sweep continues, and the
 // finish records last_full_s_start, which discharges full_needed.
-func (s SupplyChainImpactWinnersStore) ResweepWinnersUnlessNewer(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+func (s SupplyChainImpactWinnersStore) ResweepWinnersUnlessNewer(ctx context.Context) (contractsupply.SupplyChainImpactWinnersResweep, error) {
 	return s.sweepWinnersFull(ctx, winnersFullSweepRequest{
 		guard:  winnersFullUnlessNewer,
 		reason: telemetry.SupplyChainImpactWinnersFullReasonSupportsReady,
 	})
 }
 
-var _ supplychaincore.SupplyChainImpactWinnersContractStore = SupplyChainImpactWinnersStore{}
+var _ contractsupply.SupplyChainImpactWinnersContractStore = SupplyChainImpactWinnersStore{}

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
@@ -45,7 +47,7 @@ const
 
 // PayloadKeyFanOutRemaining is the work-item payload key holding the sorted
 // holder scope ids a claim did not reach.
-PayloadKeyFanOutRemaining = "fanout_remaining"
+PayloadKeyFanOutRemaining = contractsupply.PayloadKeyFanOutRemaining
 
 // SupplyChainVersionReasonNuGetSemverKnownFixed defines a supply-chain domain constant in the finding package.
 const SupplyChainVersionReasonNuGetSemverKnownFixed = "nuget_semver_known_fixed"
@@ -76,29 +78,7 @@ type AlternateSeverity struct {
 // outcome. It is always populated (state=active when no suppression matched)
 // so the writer can persist a deterministic block and the API can explain
 // suppression context regardless of whether the finding is hidden.
-type SupplyChainSuppressionDecision struct {
-	State          SupplyChainSuppressionState
-	SuppressionID  string
-	Source         string
-	Justification  string
-	Author         string
-	AuthoredAt     time.Time
-	ExpiresAt      time.Time
-	Reason         string
-	EvidenceRef    string
-	VEXDocumentID  string
-	VEXStatementID string
-	// MatchedID is the finding-side identity the winning suppression named
-	// (#10409 D1): a group member id, or the finding's cve_id/advisory_id on
-	// a direct naming. MatchedField is the scope field that supplied it
-	// ("cve_id" or "advisory_id") and MatchedVia tells a direct naming from
-	// a group-member (alias) match. All three are empty when no identity
-	// field named the finding, so an operator can audit why a GHSA-named
-	// VEX hid a CVE-keyed finding.
-	MatchedID    string
-	MatchedField string
-	MatchedVia   string
-}
+type SupplyChainSuppressionDecision = contractsupply.SupplyChainSuppressionDecision
 
 // SupplyChainVersionReasonRPMKnownFixed defines a supply-chain domain constant in the finding package.
 const SupplyChainVersionReasonRPMKnownFixed = "rpm_known_fixed"
@@ -130,20 +110,7 @@ func SupplyChainWorkloadRepositoryID(envelope facts.Envelope) string {
 // AdvisoryAuthorityDependency identifies the server-owned grant that made an
 // advisory generation available to one scan target. Readers must recheck it
 // before selecting or returning a persisted finding.
-type AdvisoryAuthorityDependency struct {
-	Kind                 string
-	ScanTargetID         string
-	ID                   string
-	RevisionID           string
-	AuthorityEpoch       int64
-	AdvisoryScopeEpoch   int64
-	AdvisoryScopeID      string
-	AdvisoryGenerationID string
-	ConfigFingerprint    string
-	ProviderID           string
-	TrustedSourceClass   string
-	ContentProfile       string
-}
+type AdvisoryAuthorityDependency = contractsupply.AdvisoryAuthorityDependency
 
 // JsTSPackageAPIReExportEvidence defines a supply-chain domain constant in the finding package.
 const JsTSPackageAPIReExportEvidence = "package_api_reexport"
@@ -437,7 +404,7 @@ const SupplyChainVersionReasonCargoSemverKnownFixed = "cargo_semver_known_fixed"
 // SupplyChainSuppressionState names the reducer decision for one finding
 // after VEX, operator-policy, and provider-dismissal suppression facts have
 // been evaluated against the finding's identity and evidence path.
-type SupplyChainSuppressionState string
+type SupplyChainSuppressionState = contractsupply.SupplyChainSuppressionState
 
 // repositoryIDFromReducerScope forwards to [payloadcore.RepositoryIDFromReducerScope].
 func repositoryIDFromReducerScope(scopeID string) string {

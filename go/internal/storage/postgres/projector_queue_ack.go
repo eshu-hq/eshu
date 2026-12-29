@@ -14,9 +14,9 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/failure"
 	projector "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	scannercomponent "github.com/eshu-hq/eshu/go/internal/contract/scanner"
-	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"

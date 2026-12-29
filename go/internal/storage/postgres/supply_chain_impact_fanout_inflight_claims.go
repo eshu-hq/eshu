@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 // findInFlightNonMarkerClaimsQuery is set B of the two-read in-flight
@@ -37,23 +37,23 @@ var snapshotInFlightNonMarkerClaimsQuery = strings.Replace(findInFlightNonMarker
 	inFlightActiveGenerationPredicate, "", 1)
 
 // FindInFlightNonMarkerClaims implements set B of
-// supplychaincore.InFlightClaimReader under the holder read's bounded
+// contractsupply.InFlightClaimReader under the holder read's bounded
 // read-only transaction and statement timeout.
-func (s SupplyChainImpactFanOutStore) FindInFlightNonMarkerClaims(ctx context.Context, ownScopeID string) ([]supplychaincore.InFlightClaim, error) {
+func (s SupplyChainImpactFanOutStore) FindInFlightNonMarkerClaims(ctx context.Context, ownScopeID string) ([]contractsupply.InFlightClaim, error) {
 	return s.readInFlightClaims(ctx, findInFlightNonMarkerClaimsQuery, ownScopeID)
 }
 
 // SnapshotInFlightNonMarkerClaims implements set A of
-// supplychaincore.InFlightClaimReader with the same transaction and timeout.
-func (s SupplyChainImpactFanOutStore) SnapshotInFlightNonMarkerClaims(ctx context.Context, ownScopeID string) ([]supplychaincore.InFlightClaim, error) {
+// contractsupply.InFlightClaimReader with the same transaction and timeout.
+func (s SupplyChainImpactFanOutStore) SnapshotInFlightNonMarkerClaims(ctx context.Context, ownScopeID string) ([]contractsupply.InFlightClaim, error) {
 	return s.readInFlightClaims(ctx, snapshotInFlightNonMarkerClaimsQuery, ownScopeID)
 }
 
 // readInFlightClaims runs one claim read in a read-only transaction bounded by
 // the holder-read statement timeout. A timeout maps to
-// supplychaincore.ErrFanOutReadTimeout. A NULL last_attempt_at scans as the zero
+// contractsupply.ErrFanOutReadTimeout. A NULL last_attempt_at scans as the zero
 // time, which never matches, so such an item is always flagged.
-func (s SupplyChainImpactFanOutStore) readInFlightClaims(ctx context.Context, query, ownScopeID string) ([]supplychaincore.InFlightClaim, error) {
+func (s SupplyChainImpactFanOutStore) readInFlightClaims(ctx context.Context, query, ownScopeID string) ([]contractsupply.InFlightClaim, error) {
 	if s.Beginner == nil {
 		return nil, errors.New("supply chain impact fan-out beginner is required")
 	}
@@ -79,10 +79,10 @@ func (s SupplyChainImpactFanOutStore) readInFlightClaims(ctx context.Context, qu
 		return nil, classifyFanOutReadError(err)
 	}
 	defer func() { _ = rows.Close() }()
-	var claims []supplychaincore.InFlightClaim
+	var claims []contractsupply.InFlightClaim
 	for rows.Next() {
 		var (
-			claim     supplychaincore.InFlightClaim
+			claim     contractsupply.InFlightClaim
 			claimedAt sql.NullTime
 		)
 		if err := rows.Scan(&claim.ScopeID, &claimedAt); err != nil {

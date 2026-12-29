@@ -9,7 +9,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
+
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
@@ -26,94 +27,67 @@ import (
 )
 
 // VulnIntelScopePrefix defines a supply-chain domain constant in the evidence package.
-const VulnIntelScopePrefix = "vuln-intel://"
+const VulnIntelScopePrefix = contractsupply.VulnIntelScopePrefix
 
 // DerivedImageScopePrefix defines a supply-chain domain constant in the evidence package.
-const DerivedImageScopePrefix = "image://derived/"
+const DerivedImageScopePrefix = contractsupply.DerivedImageScopePrefix
 
 // SbomScopePrefix defines a supply-chain domain constant in the evidence package.
-const SbomScopePrefix = "sbom://"
+const SbomScopePrefix = contractsupply.SbomScopePrefix
 
 // SbomAttestationScopePrefix defines a supply-chain domain constant in the evidence package.
-const SbomAttestationScopePrefix = "sbom_attestation:"
+const SbomAttestationScopePrefix = contractsupply.SbomAttestationScopePrefix
 
 // SbomAttestationDashPrefix defines a supply-chain domain constant in the evidence package.
-const SbomAttestationDashPrefix = "sbom-attestation:"
+const SbomAttestationDashPrefix = contractsupply.SbomAttestationDashPrefix
 
 // OciRegistryScopePrefix defines a supply-chain domain constant in the evidence package.
-const OciRegistryScopePrefix = "oci_registry"
+const OciRegistryScopePrefix = contractsupply.OciRegistryScopePrefix
 
 // OciRegistryDashPrefix defines a supply-chain domain constant in the evidence package.
-const OciRegistryDashPrefix = "oci-registry"
+const OciRegistryDashPrefix = contractsupply.OciRegistryDashPrefix
 
 // OciURIScopePrefix defines a supply-chain domain constant in the evidence package.
-const OciURIScopePrefix = "oci://"
+const OciURIScopePrefix = contractsupply.OciURIScopePrefix
 
-const pkgRegistryScopePrefix = "package_registry"
+// PkgRegistryScopePrefix defines a supply-chain domain constant in the evidence package.
+const PkgRegistryScopePrefix = contractsupply.PkgRegistryScopePrefix
 
-const pkgRegistryDashPrefix = "package-registry"
+// PkgRegistryDashPrefix defines a supply-chain domain constant in the evidence package.
+const PkgRegistryDashPrefix = contractsupply.PkgRegistryDashPrefix
 
-const securityAlertScopePrefix = "security_alert"
+// SecurityAlertScopePrefix defines a supply-chain domain constant in the evidence package.
+const SecurityAlertScopePrefix = contractsupply.SecurityAlertScopePrefix
 
-const securityAlertDashPrefix = "security-alert"
+// SecurityAlertDashPrefix defines a supply-chain domain constant in the evidence package.
+const SecurityAlertDashPrefix = contractsupply.SecurityAlertDashPrefix
 
-const scannerWorkerDashPrefix = "scanner-worker:"
+// ScannerWorkerDashPrefix defines a supply-chain domain constant in the evidence package.
+const ScannerWorkerDashPrefix = contractsupply.ScannerWorkerDashPrefix
 
-const scannerWorkerScopePrefix = "scanner_worker:"
+// ScannerWorkerScopePrefix defines a supply-chain domain constant in the evidence package.
+const ScannerWorkerScopePrefix = contractsupply.ScannerWorkerScopePrefix
 
-const imageScopePrefix = "image:"
+// ImageScopePrefix defines a supply-chain domain constant in the evidence package.
+const ImageScopePrefix = contractsupply.ImageScopePrefix
 
 // AssetDirtyTrigger requests a coalesced re-evaluation wake for one asset
 // scope (#11943 Stage 1).
-type AssetDirtyTrigger struct {
-	AssetScopeID  string
-	TriggerReason string
-	SourceScopeID string
-}
+type AssetDirtyTrigger = contractsupply.AssetDirtyTrigger
 
 // AssetDirtyTriggerRow is one pending row in
 // supply_chain_impact_asset_dirty_triggers.
-type AssetDirtyTriggerRow struct {
-	AssetScopeID   string
-	DirtyVersion   int64
-	TriggerReason  string
-	SourceScopeID  string
-	EnqueuedAt     time.Time
-	UpdatedAt      time.Time
-	CoalescedCount int64
-}
+type AssetDirtyTriggerRow = contractsupply.AssetDirtyTriggerRow
 
 // SupplyChainImpactAssetDirtyTriggerEnqueuer records dark/shadow asset dirty
 // triggers from a vuln-intel:// impact pass (#11943 Stage 1).
-type SupplyChainImpactAssetDirtyTriggerEnqueuer interface {
-	EnqueueAssetDirtyTriggers(ctx context.Context, triggers []AssetDirtyTrigger) (inserted, coalesced int64, err error)
-}
+type SupplyChainImpactAssetDirtyTriggerEnqueuer = contractsupply.SupplyChainImpactAssetDirtyTriggerEnqueuer
 
 // IsAssetDirtyTriggerScope reports whether scopeID is an owned asset scope
 // eligible for per-asset owner attribution and coalesced dirty triggers.
 // Shared vulnerability-intelligence, operator suppression, and derived image
 // scopes return false.
-func IsAssetDirtyTriggerScope(scopeID string) bool {
-	s := strings.TrimSpace(scopeID)
-	if s == "" || strings.HasPrefix(s, DerivedImageScopePrefix) {
-		return false
-	}
-	return strings.HasPrefix(s, scope.GitRepositoryScopePrefix) ||
-		strings.HasPrefix(s, SbomScopePrefix) ||
-		strings.HasPrefix(s, SbomAttestationScopePrefix) ||
-		strings.HasPrefix(s, SbomAttestationDashPrefix) ||
-		strings.HasPrefix(s, OciRegistryScopePrefix) ||
-		strings.HasPrefix(s, OciRegistryDashPrefix) ||
-		strings.HasPrefix(s, OciURIScopePrefix) ||
-		strings.HasPrefix(s, pkgRegistryScopePrefix) ||
-		strings.HasPrefix(s, pkgRegistryDashPrefix) ||
-		strings.HasPrefix(s, securityAlertScopePrefix) ||
-		strings.HasPrefix(s, securityAlertDashPrefix) ||
-		strings.HasPrefix(s, scannerWorkerDashPrefix) ||
-		strings.HasPrefix(s, scannerWorkerScopePrefix) ||
-		strings.HasPrefix(s, imageScopePrefix) ||
-		strings.HasPrefix(s, "aws-ssm://")
-}
+var IsAssetDirtyTriggerScope = contractsupply.IsAssetDirtyTriggerScope
 
 // ResolveAssetOwnerScopeID mirrors the SQL owner_scope_id attribution rule
 // (#11943 Stage 1): asset scopes attribute to themselves; vuln-intel:// scopes
@@ -198,71 +172,43 @@ const CatalogAssetKeyKindOSLookup = "os_lookup"
 
 // VulnCatalogPackageKey is one normalized advisory package lookup row stored
 // in vuln_catalog_package_index (#11943 Stage 2B-1).
-type VulnCatalogPackageKey struct {
-	FactID     string
-	CVEID      string
-	AdvisoryID string
-	KeyKind    string
-	Ecosystem  string
-	LookupKey  string
-	Source     string
-}
+type VulnCatalogPackageKey = contractsupply.VulnCatalogPackageKey
 
 // VulnCatalogCPEKey is one normalized advisory CPE 2.3 lookup row stored in
 // vuln_catalog_cpe_index (#11943 Stage 2B-1).
-type VulnCatalogCPEKey struct {
-	FactID            string
-	CVEID             string
-	AdvisoryID        string
-	CPEProductKey     string
-	Criteria          string
-	UnboundedWildcard bool
-}
+type VulnCatalogCPEKey = contractsupply.VulnCatalogCPEKey
 
 // AssetDependencyKey is one normalized active asset package/dependency lookup
 // row stored in asset_dependency_keys (#11943 Stage 2B-1).
-type AssetDependencyKey struct {
-	KeyKind   string
-	Ecosystem string
-	LookupKey string
-}
+type AssetDependencyKey = contractsupply.AssetDependencyKey
 
 // CatalogAssetInvalidationResult summarizes one set-based catalog-to-asset
 // invalidation join into supply_chain_impact_asset_dirty_triggers.
-type CatalogAssetInvalidationResult struct {
-	PackageTargets int64
-	CPETargets     int64
-	WinnersTargets int64
-	TotalTargets   int64
-	Inserted       int64
-	Coalesced      int64
+type CatalogAssetInvalidationResult = contractsupply.CatalogAssetInvalidationResult
+
+// SupplyChainImpactCatalogAssetIndexEnvelopes is the envelope-read half of
+// the catalog/asset index port: effective delta-overlaid manifest loads and
+// matching catalog loads. It stays beside the evidence package because it
+// returns fact envelopes, which Layer 0 must not name.
+type SupplyChainImpactCatalogAssetIndexEnvelopes interface {
+	LoadEffectiveAssetManifestEnvelopes(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, bool, error)
+	LoadMatchingCatalogEnvelopes(ctx context.Context, depKeys []AssetDependencyKey, cpeKeys []evaluate.AssetCPEKey) ([]facts.Envelope, error)
 }
 
 // SupplyChainImpactCatalogAssetIndexPort is the Postgres boundary backing
 // #11943 Stage 2B-1 normalized catalog/asset indexes, effective delta-overlaid
-// manifest loading, set-based dirty invalidation, and readiness gates.
+// manifest loading, set-based dirty invalidation, and readiness gates. The
+// key half lives in Layer 0 (contractsupply.CatalogAssetIndexKeys) so the
+// storage implementation satisfies it without importing an upper package;
+// the envelope half above stays here.
 type SupplyChainImpactCatalogAssetIndexPort interface {
-	IsAssetOwnedEvalReady(ctx context.Context) (bool, error)
-	IsCutoverReady(ctx context.Context) (bool, error)
-	SnapshotPriorCatalogKeys(ctx context.Context, sourceScopeID, generationID string) ([]VulnCatalogPackageKey, []VulnCatalogCPEKey, []string, error)
-	SyncVulnCatalogIndex(ctx context.Context, scopeID, generationID string, pkgKeys []VulnCatalogPackageKey, cpeKeys []VulnCatalogCPEKey) (written, deleted int64, err error)
-	SyncAssetKeys(ctx context.Context, assetScopeID, generationID string, depKeys []AssetDependencyKey, cpeKeys []evaluate.AssetCPEKey) (written, deleted int64, err error)
-	LoadEffectiveAssetManifestEnvelopes(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, bool, error)
-	LoadMatchingCatalogEnvelopes(ctx context.Context, depKeys []AssetDependencyKey, cpeKeys []evaluate.AssetCPEKey) ([]facts.Envelope, error)
-	InvalidateImpactedAssets(ctx context.Context, sourceScopeID, generationID, cause string, cveIDs []string, pkgKeys []VulnCatalogPackageKey, cpeKeys []VulnCatalogCPEKey) (CatalogAssetInvalidationResult, error)
+	contractsupply.CatalogAssetIndexKeys
+	SupplyChainImpactCatalogAssetIndexEnvelopes
 }
 
 // IsNonDerivedScannerWorkerScope reports whether scopeID names a non-derived
 // scanner-worker or image scope eligible for asset-owned OS package evaluation.
-func IsNonDerivedScannerWorkerScope(scopeID string) bool {
-	s := strings.TrimSpace(scopeID)
-	if s == "" || strings.HasPrefix(s, DerivedImageScopePrefix) {
-		return false
-	}
-	return strings.HasPrefix(s, imageScopePrefix) ||
-		strings.HasPrefix(s, scannerWorkerDashPrefix) ||
-		strings.HasPrefix(s, scannerWorkerScopePrefix)
-}
+var IsNonDerivedScannerWorkerScope = contractsupply.IsNonDerivedScannerWorkerScope
 
 // ExtractVulnCatalogKeys derives normalized vuln_catalog_package_index rows,
 // vuln_catalog_cpe_index rows, and distinct CVE IDs from a vulnerability-intel

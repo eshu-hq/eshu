@@ -10,10 +10,11 @@ import (
 	"fmt"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -153,15 +154,15 @@ var recordSupplyChainImpactFanOutStateQuery = `
 UPDATE fact_work_items
 SET payload = ((CASE
                    WHEN NOT $6 THEN payload
-                   WHEN $5::jsonb IS NULL THEN payload - '` + supplychaincore.PayloadKeyFanOutRemaining + `' - '` + supplychaincore.PayloadKeyFanOutSBOMRemaining + `'
-                   WHEN $12::jsonb IS NULL THEN (payload - '` + supplychaincore.PayloadKeyFanOutSBOMRemaining + `') || jsonb_build_object('` + supplychaincore.PayloadKeyFanOutRemaining + `', $5::jsonb)
-                   ELSE payload || jsonb_build_object('` + supplychaincore.PayloadKeyFanOutRemaining + `', $5::jsonb, '` + supplychaincore.PayloadKeyFanOutSBOMRemaining + `', $12::jsonb)
+                   WHEN $5::jsonb IS NULL THEN payload - '` + contractsupply.PayloadKeyFanOutRemaining + `' - '` + contractsupply.PayloadKeyFanOutSBOMRemaining + `'
+                   WHEN $12::jsonb IS NULL THEN (payload - '` + contractsupply.PayloadKeyFanOutSBOMRemaining + `') || jsonb_build_object('` + contractsupply.PayloadKeyFanOutRemaining + `', $5::jsonb)
+                   ELSE payload || jsonb_build_object('` + contractsupply.PayloadKeyFanOutRemaining + `', $5::jsonb, '` + contractsupply.PayloadKeyFanOutSBOMRemaining + `', $12::jsonb)
                END)
                || CASE WHEN $10::jsonb IS NULL THEN '{}'::jsonb
-                       ELSE jsonb_build_object('` + supplychaincore.PayloadKeyFullPassMarker + `', $10::jsonb) END)
+                       ELSE jsonb_build_object('` + contractsupply.PayloadKeyFullPassMarker + `', $10::jsonb) END)
                - CASE WHEN $7 AND ` + fanOutStampSeenSQL("$8::jsonb", "$11::boolean") + `
-                      THEN '` + supplychaincore.PayloadKeyFanOutOrigin + `' ELSE '' END
-               - CASE WHEN $9 THEN '` + supplychaincore.PayloadKeyFanOutOwed + `' ELSE '' END,
+                      THEN '` + contractsupply.PayloadKeyFanOutOrigin + `' ELSE '' END
+               - CASE WHEN $9 THEN '` + contractsupply.PayloadKeyFanOutOwed + `' ELSE '' END,
     cross_scope_replay_required = cross_scope_replay_required OR ($6 AND $5::jsonb IS NOT NULL),
     updated_at = $1
 WHERE work_item_id = $2
@@ -173,7 +174,7 @@ WHERE work_item_id = $2
 `
 
 // SupplyChainImpactFanOutStore is the Postgres implementation of
-// supplychaincore.SupplyChainImpactFanOut (#9695).
+// contractsupply.SupplyChainImpactFanOut (#9695).
 type SupplyChainImpactFanOutStore struct {
 	// Beginner opens the short read-only transaction a holder read runs in.
 	Beginner db.Beginner
@@ -204,7 +205,7 @@ type SupplyChainImpactFanOutStore struct {
 }
 
 // RequireSupportsReady is the handler-entry gate of the holder reads
-// (supplychaincore.SupplyChainImpactSupportsGate, #11197). The supports
+// (contractsupply.SupplyChainImpactSupportsGate, #11197). The supports
 // readiness predicate it used to read retired in #12921 — supports are
 // unconditionally ready since migration 358 write-stopped finding facts —
 // so the gate that remains is the finding-fact write-stop check below,
@@ -232,7 +233,7 @@ func (s SupplyChainImpactFanOutStore) requireFactWriteStopArmed(ctx context.Cont
 	}
 	if !armed {
 		s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadNotReady)
-		return &supplychaincore.SupplyChainImpactSupportsNotReadyError{Reader: reader}
+		return &contractsupply.SupplyChainImpactSupportsNotReadyError{Reader: reader}
 	}
 	return nil
 }
@@ -241,7 +242,7 @@ func (s SupplyChainImpactFanOutStore) requireFactWriteStopArmed(ctx context.Cont
 // optional type assertion, so a signature drift would turn the gate off without an
 // error; this pin fails the build on a signature drift. It does not catch a wrapper
 // that hides the method.
-var _ supplychaincore.SupplyChainImpactSupportsGate = SupplyChainImpactFanOutStore{}
+var _ contractsupply.SupplyChainImpactSupportsGate = SupplyChainImpactFanOutStore{}
 
 func (s SupplyChainImpactFanOutStore) now() time.Time {
 	if s.Now != nil {
@@ -257,7 +258,7 @@ func (s SupplyChainImpactFanOutStore) now() time.Time {
 // token buckets under HolderKeyRangePlanCacheMode (#11974), avoiding the
 // members_idx heap scan while keeping exact parity; otherwise it falls back to
 // FindSupplyChainImpactHoldersQuery. It runs as one read-only transaction
-// under a statement timeout and fails with supplychaincore.ErrFanOutReadTimeout
+// under a statement timeout and fails with contractsupply.ErrFanOutReadTimeout
 // when the timeout fires.
 func (s SupplyChainImpactFanOutStore) FindHolderScopes(
 	ctx context.Context,
@@ -385,11 +386,11 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsLSNFenced(
 }
 
 // classifyFanOutReadError wraps a statement-timeout failure (SQLSTATE 57014) or
-// a context deadline in supplychaincore.ErrFanOutReadTimeout.
+// a context deadline in contractsupply.ErrFanOutReadTimeout.
 func classifyFanOutReadError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &pgErr) && pgErr.Code == "57014") {
-		return fmt.Errorf("%w: %w", supplychaincore.ErrFanOutReadTimeout, err)
+		return fmt.Errorf("%w: %w", contractsupply.ErrFanOutReadTimeout, err)
 	}
 	return fmt.Errorf("find supply chain impact holders: %w", err)
 }
@@ -400,7 +401,7 @@ func classifyFanOutReadError(err error) error {
 func (s SupplyChainImpactFanOutStore) UpdateFanOutState(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	state supplychaincore.FanOutState,
+	state contractsupply.FanOutState,
 ) error {
 	if s.DB == nil {
 		return errors.New("supply chain impact fan-out database is required")

@@ -4,9 +4,10 @@
 package fanout
 
 import (
-	"context"
 	"strings"
 	"time"
+
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -37,22 +38,19 @@ const FanOutHolderKeyRangeCount = 16
 // stay below it on the cheap shipped statement. The mass probe saturates
 // at HolderMassProbeCap, so the comparison needs routing masses from
 // HolderRoutingMassEstimator, never the capped probe mass.
-const HolderKeyRangeMassGate = 3000
+const HolderKeyRangeMassGate = contractsupply.HolderKeyRangeMassGate
 
 // HolderKeyRangeHexDigits are the split points of the key ranges. A finding
 // fact_id is the fact kind, a colon, and a hex digest, so its first digest
 // digit is uniform and 16 ranges split a hot id's rows evenly. Coverage does
 // not depend on that format: the ranges partition the whole text key space,
 // so any fact_id falls in exactly one range; only the balance does.
-const HolderKeyRangeHexDigits = "0123456789abcdef"
+const HolderKeyRangeHexDigits = contractsupply.HolderKeyRangeHexDigits
 
 // HolderKeyRange is one half-open fact_id key range [Lower, Upper) of a
 // ranged holder read. An empty Lower is unbounded below and an empty Upper is
 // unbounded above.
-type HolderKeyRange struct {
-	Lower string
-	Upper string
-}
+type HolderKeyRange = contractsupply.HolderKeyRange
 
 // HolderKeyRanges returns the fanOutHolderKeyRangeCount ranges a hot singleton
 // holder read runs as, in key order. Together they partition the key space:
@@ -76,13 +74,7 @@ func HolderKeyRanges() []HolderKeyRange {
 // telemetry.FanOutReadKindHolders for the one fallback statement of
 // HolderKeyRangeRead.Fallback), how long it ran, and its error, if any. The
 // handler records each into the fan-out read-duration histogram.
-type HolderReadStatement struct {
-	Kind string
-	// Range is the statement's 1-based index in its HolderKeyRanges read.
-	Range    int
-	Duration time.Duration
-	Err      error
-}
+type HolderReadStatement = contractsupply.HolderReadStatement
 
 // KeyRangeStatementLogMessage is the warn log line of a slow or failed
 // key-range statement (noteKeyRangeStatement).
@@ -108,13 +100,7 @@ func LookupHoldsNonCVEID(ids []string) bool {
 
 // HolderKeyRangeRead is the result of one key-range holder read: the holder
 // scopes and every statement that ran, in order, including a failed last one.
-type HolderKeyRangeRead struct {
-	Scopes     []string
-	Statements []HolderReadStatement
-	// Fallback is true when a lookup id was too long to be tokenized, so the
-	// read ran as one shipped holder statement instead of the key ranges.
-	Fallback bool
-}
+type HolderKeyRangeRead = contractsupply.HolderKeyRangeRead
 
 // HolderRoutingMassEstimator is the optional seam behind the #10972 H2 A2
 // key-range gate (routing-mass semantics since Lane-1b). The production
@@ -131,13 +117,7 @@ type HolderKeyRangeRead struct {
 // for every requested id (zero for no match), runs under the same 10 s
 // guard as the holder read, and fails the same way, so a pass never routes
 // on unmeasured ids.
-type HolderRoutingMassEstimator interface {
-	// EstimateHolderRoutingMasses returns the routing mass per lookup id:
-	// the unsaturated summed per-arm count at or under
-	// HolderKeyRangeMassGate for direct-only and member<=100 ids,
-	// saturating at HolderKeyRangeMassGate+1 above it.
-	EstimateHolderRoutingMasses(ctx context.Context, lookupIDs []string) (map[string]int64, error)
-}
+type HolderRoutingMassEstimator = contractsupply.HolderRoutingMassEstimator
 
 // HolderKeyRangeReader is the optional seam behind bounded hot-id holder reads
 // (#10643, gated by HolderKeyRangeMassGate since #10972 H2 A2). A hot
@@ -154,10 +134,4 @@ type HolderRoutingMassEstimator interface {
 // shipped singleton statement on the same snapshot and reports
 // HolderKeyRangeRead.Fallback (#10643 PR 2, ruling 10643m). A port without
 // the seam keeps the shipped singleton statement.
-type HolderKeyRangeReader interface {
-	// FindHolderScopesByKeyRange returns the scopes, other than ownScopeID,
-	// holding an active finding row for lookupIDs, read as one statement per
-	// range on one snapshot. On error the
-	// returned read still lists the statements that ran.
-	FindHolderScopesByKeyRange(ctx context.Context, ownScopeID string, lookupIDs []string, ranges []HolderKeyRange) (HolderKeyRangeRead, error)
-}
+type HolderKeyRangeReader = contractsupply.HolderKeyRangeReader

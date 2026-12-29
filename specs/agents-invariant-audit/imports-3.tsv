@@ -221,7 +221,7 @@ d91db91e7c	ban	internal/reducer
 da7685cc46	ban	internal/reducer ; from:internal/reducer/contract from:internal/reducer/factload from:internal/reducer/factdecode from:internal/reducer/factwrite from:internal/reducer/schemadecode from:internal/reducer/crossscope from:internal/reducer/payloadcore from:internal/reducer/supplychainmodel from:internal/reducer/cicdrun from:internal/reducer/containerimage from:internal/reducer/servicecatalog from:internal/reducer/packages/correlation from:internal/reducer/packages/source from:internal/reducer/securityalert self
 f18adb317e	not-a-ban	The reducer reads level `import` as `reachable`, which is right only for a package-level scan; a symbol-level scan reports "imported, never called" as `not_called`, and the emitter (eshu-scanner-worke
 54e307a74f	not-a-ban	- An OS-class finding is named by `decidingObservation`, not `IdentitySource`, so its identity does not depend on what the pass loaded.
-c78afe680d	ban	nonstd !self
+c78afe680d	ban	nonstd !self !internal/contract/model/supply/cvss
 be1a03f20e	ban	internal/reducer cmd/...
 fd1244beb2	ban	internal/reducer
 f60000cd02	ban	transitive internal/reducer
@@ -395,7 +395,7 @@ e38457fe1f	ban	@up:postgres
 2aa2e2563f	not-a-ban	- Keep the package clause as `package queuestore`; callers import the `storage/postgres/queue` path without an alias.
 ec3d88b325	ban	@up:postgres internal/storage/postgres/poison
 ca72c4e1c4	ban	@up:postgres
-018bdfb41e	ban	@up:postgres ; repo !internal/reducer/contract !internal/contract/cross/scope !internal/storage/postgres/db
+018bdfb41e	ban	@up:postgres ; repo !internal/contract/domain !internal/contract/cross/scope !internal/storage/postgres/db
 512663360d	ban	@up:postgres
 08e489bde8	ban	@up:postgres
 22fb01df64	not-a-ban	- Never cache volatile externally-mutated tables (`VolatileTables()`) or the five batch-dependent content-attribution tables (`ContentTables()`).

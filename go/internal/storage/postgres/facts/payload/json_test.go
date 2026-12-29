@@ -395,3 +395,82 @@ func BenchmarkUnmarshalFactPayload(b *testing.B) {
 		})
 	}
 }
+
+func TestDecodeTypedFilePayloadFastAndFallback(t *testing.T) {
+	t.Parallel()
+
+	t.Run("fast path decodes clean shape", func(t *testing.T) {
+		t.Parallel()
+		typed, err := DecodeTypedFilePayload([]byte(`{"repo_id":"r1","parsed_file_data":{"language":"go"}}`))
+		if err != nil {
+			t.Fatalf("DecodeTypedFilePayload() error = %v, want nil", err)
+		}
+		if typed.RepoID != "r1" {
+			t.Fatalf("RepoID = %q, want %q", typed.RepoID, "r1")
+		}
+		if typed.Parsed == nil || typed.Parsed.Language != "go" {
+			t.Fatalf("Parsed.Language = %+v, want go", typed.Parsed)
+		}
+	})
+
+	t.Run("hostile number shape falls back to map decode", func(t *testing.T) {
+		t.Parallel()
+		typed, err := DecodeTypedFilePayload([]byte(`{"repo_id":42,"parsed_file_data":{"language":"go"}}`))
+		if err != nil {
+			t.Fatalf("DecodeTypedFilePayload() error = %v, want nil (shape mismatch must not fail)", err)
+		}
+		if typed.RepoID != "42" {
+			t.Fatalf("RepoID = %q, want %q (tolerant map fallback)", typed.RepoID, "42")
+		}
+	})
+
+	t.Run("malformed JSON errors", func(t *testing.T) {
+		t.Parallel()
+		if _, err := DecodeTypedFilePayload([]byte(`{invalid`)); err == nil {
+			t.Fatal("DecodeTypedFilePayload() error = nil, want non-nil for malformed JSON")
+		}
+	})
+
+	t.Run("projected envelope carries file kind and ids", func(t *testing.T) {
+		t.Parallel()
+		typed, err := DecodeTypedFilePayload([]byte(`{"repo_id":"r1"}`))
+		if err != nil {
+			t.Fatalf("DecodeTypedFilePayload() error = %v, want nil", err)
+		}
+		env := ProjectTypedFileEnvelope(typed, "fact-1", "scope-1", true)
+		if env.FactID != "fact-1" || env.ScopeID != "scope-1" || !env.IsTombstone {
+			t.Fatalf("envelope ids = %+v, want fact-1/scope-1/tombstone", env)
+		}
+		if env.FactKind != "file" {
+			t.Fatalf("FactKind = %q, want %q", env.FactKind, "file")
+		}
+		if env.Payload["repo_id"] != "r1" {
+			t.Fatalf("projected repo_id = %v, want r1: %+v", env.Payload["repo_id"], env.Payload)
+		}
+	})
+}
+
+func TestDecodeTypedFileEnvelopeSeam(t *testing.T) {
+	t.Parallel()
+
+	t.Run("malformed JSON fails closed", func(t *testing.T) {
+		t.Parallel()
+		if _, err := DecodeTypedFileEnvelope([]byte(`{invalid`), "f1", "s1", false); err == nil {
+			t.Fatal("DecodeTypedFileEnvelope() error = nil, want non-nil for malformed JSON")
+		}
+	})
+
+	t.Run("clean shape projects the trimmed envelope", func(t *testing.T) {
+		t.Parallel()
+		env, err := DecodeTypedFileEnvelope([]byte(`{"repo_id":"r9"}`), "f9", "s9", true)
+		if err != nil {
+			t.Fatalf("DecodeTypedFileEnvelope() error = %v, want nil", err)
+		}
+		if env.FactID != "f9" || env.ScopeID != "s9" || !env.IsTombstone || env.FactKind != "file" {
+			t.Fatalf("envelope = %+v, want f9/s9/tombstone/file", env)
+		}
+		if env.Payload["repo_id"] != "r9" {
+			t.Fatalf("projected repo_id = %v, want r9", env.Payload["repo_id"])
+		}
+	})
+}

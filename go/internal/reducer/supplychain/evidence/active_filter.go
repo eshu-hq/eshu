@@ -34,10 +34,13 @@ func AppendUniqueSupplyChainImpactFacts(envelopes []facts.Envelope, active ...fa
 	for _, envelope := range envelopes {
 		// A fold's files left the pass as decoded envelopes but are still
 		// present: a later stage must not append one of them again (#9781).
-		if fold := reach.FileReachabilityFoldFromDigest(envelope); fold != nil {
-			for factID := range fold.Seen {
-				seen[factID] = struct{}{}
+		// AppendEvidenceFactIDs expands a digest to its files and passes a
+		// plain envelope through as its own FactID, so one loop covers both.
+		for _, factID := range reach.AppendEvidenceFactIDs(nil, envelope) {
+			if factID == "" {
+				continue
 			}
+			seen[factID] = struct{}{}
 		}
 		if envelope.FactID == "" {
 			continue
@@ -363,14 +366,6 @@ func supplyChainImpactRepositoryFilterIDs(repositoryIDs []string) []string {
 		}
 	}
 	return payloadcore.UniqueSortedStrings(out)
-}
-
-// Empty handles this operation in the evidence package.
-func (f SupplyChainImpactFactFilter) Empty() bool {
-	return len(f.PackageIDs) == 0 && len(f.SeedPackageIDs) == 0 && len(f.PURLs) == 0 && len(f.SeedPURLs) == 0 &&
-		len(f.CVEIDs) == 0 && len(f.UpstreamCVEIDs) == 0 && len(f.AliasIDs) == 0 && len(f.AdvisoryIDs) == 0 &&
-		len(f.SubjectDigests) == 0 && len(f.DocumentIDs) == 0 && len(f.ProductCriteria) == 0 && len(f.SeedProductCriteria) == 0 &&
-		len(f.RepositoryIDs) == 0 && len(f.FileRepositoryIDs) == 0 && len(f.ImageRefs) == 0
 }
 
 // SupplyChainImpactParserFileRepositoryIDsFromDeps executes supply-chain reducer logic in the evidence package.

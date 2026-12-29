@@ -15,8 +15,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

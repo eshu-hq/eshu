@@ -16,10 +16,12 @@ const (
 	storageLayeringAllowlistPath = "go/internal/invariants/testdata/storage_upward_imports_allowlist.tsv"
 
 	// Shrink-only ceiling on pre-existing upward production imports from
-	// go/internal/storage/** into upper architecture layers. Lower this ceiling
-	// as Wave 1 inverts storage adapters onto go/internal/contract/** ports
-	// until it reaches 0.
-	maxStorageUpwardImportPairs = 16
+	// go/internal/storage/** into upper architecture layers. Wave 1 inverted
+	// every movable symbol onto go/internal/contract/** ports, the
+	// go/internal/supply/impact snapshot DTOs, and leaf-tuple seams; no
+	// pairs remain. Never raise this ceiling: a new upward import needs a
+	// fresh design, not a wider allowlist.
+	maxStorageUpwardImportPairs = 0
 )
 
 var storageForbiddenUpperPrefixes = []string{
@@ -112,8 +114,8 @@ func storageLayeringProblems(root string, allowed map[storageImportPair]bool, ma
 // TestStorageHasNoUpwardImports enforces the 4-layer DAG boundary between
 // Layer 1 storage (go/internal/storage/**) and upper layers
 // (reducer, projector, collector, coordinator, runtime, testutil,
-// relationships, correlation). Existing violations are frozen in a shrink-only
-// allowlist ratcheted down to 0 during Wave 1.
+// relationships, correlation). No violations remain: the allowlist is empty
+// and the ceiling is zero (see the allowlist header).
 func TestStorageHasNoUpwardImports(t *testing.T) {
 	t.Parallel()
 	allowed, err := parseStorageLayeringAllowlist(readRepoFile(t, storageLayeringAllowlistPath))

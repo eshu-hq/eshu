@@ -6,17 +6,28 @@ package backfill
 import (
 	"testing"
 
-	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
+	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
 
-func TestBackfillUsesLayer0RelationshipContract(t *testing.T) {
+// TestBackfillUsesLayer0DomainPort pins the Wave 1A inversion: the ARN
+// fingerprint values the reopen SQL embeds resolve to the identical Layer 0
+// definitions, and the fingerprint is deterministic with the documented
+// empty-snapshot sentinel.
+func TestBackfillUsesLayer0DomainPort(t *testing.T) {
 	t.Parallel()
 
-	deduped := relcontract.DedupeEvidenceFacts([]relcontract.EvidenceFact{
-		{EvidenceKind: "k", RelationshipType: "DEPENDS_ON", SourceRepoID: "r1", TargetRepoID: "r2"},
-		{EvidenceKind: "k", RelationshipType: "DEPENDS_ON", SourceRepoID: "r1", TargetRepoID: "r2"},
-	})
-	if len(deduped) != 1 {
-		t.Fatalf("DedupeEvidenceFacts() len = %d, want 1", len(deduped))
+	if contractdomain.EmptyARNInputFingerprint != "empty-arn-input" {
+		t.Fatalf("EmptyARNInputFingerprint = %q", contractdomain.EmptyARNInputFingerprint)
+	}
+	if contractdomain.AWSRuntimeDriftLogicVersion != 1 {
+		t.Fatalf("AWSRuntimeDriftLogicVersion = %d", contractdomain.AWSRuntimeDriftLogicVersion)
+	}
+	snapshot := map[string]string{"arn:aws:iam::123:role/a": "hash-a"}
+	first, second := contractdomain.ComputeARNInputFingerprint(snapshot), contractdomain.ComputeARNInputFingerprint(snapshot)
+	if first != second || first == "" || first == contractdomain.EmptyARNInputFingerprint {
+		t.Fatalf("ComputeARNInputFingerprint not deterministic: %q vs %q", first, second)
+	}
+	if got := contractdomain.ComputeARNInputFingerprint(nil); got != contractdomain.EmptyARNInputFingerprint {
+		t.Fatalf("ComputeARNInputFingerprint(nil) = %q, want empty sentinel %q", got, contractdomain.EmptyARNInputFingerprint)
 	}
 }

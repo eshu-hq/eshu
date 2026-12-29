@@ -9,11 +9,12 @@ import (
 	"slices"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 )
 
 // ResetSuppressionDiffStatementTimeoutQuery restores the transaction default
@@ -39,9 +40,7 @@ type SuppressionDiffReport struct {
 // owes a fan-out. Recording it in the same transaction as the rows makes "an
 // attempt committed" and "the rows are there" one fact: a crash cannot leave one
 // without the other. A lost lease fails the record, and the writer rolls back.
-type FanOutOwedRecorder interface {
-	RecordFanOutOwed(ctx context.Context, exec factwrite.Execer) error
-}
+type FanOutOwedRecorder = contractsupply.FanOutOwedRecorder
 
 // Decided reports whether the pass reached a diff decision (as opposed to a
 // write that failed before the diff, which carries no signal).

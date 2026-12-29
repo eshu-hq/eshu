@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
@@ -17,14 +19,7 @@ import (
 // SupplyChainImpactTx is the transaction surface one impact write runs in.
 // The conflict-domain lock, the finding upsert, and the retraction of
 // superseded findings must commit or roll back together (#6831).
-type SupplyChainImpactTx interface {
-	factwrite.Execer
-	// QueryContext runs a read inside the write transaction: the changed-row
-	// read and the recovery CVE read (#9695).
-	QueryContext(ctx context.Context, query string, args ...any) (SupplyChainImpactRows, error)
-	Commit() error
-	Rollback() error
-}
+type SupplyChainImpactTx = contractsupply.SupplyChainImpactTx
 
 // SupplyChainImpactBeginner opens the transaction for one impact write.
 // Production wires postgres.SupplyChainImpactBeginner over the reducer's

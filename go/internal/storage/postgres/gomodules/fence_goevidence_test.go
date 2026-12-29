@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 // TestFenceTakesTheExclusiveGoEvidenceLockBeforeAnythingElse pins the #11327 fence

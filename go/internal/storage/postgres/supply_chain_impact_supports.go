@@ -9,10 +9,11 @@ import (
 	"sort"
 	"strings"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	factwrite "github.com/eshu-hq/eshu/go/internal/contract/fact/write"
+	"github.com/eshu-hq/eshu/go/internal/contract/model/supply/cvss"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -278,7 +279,7 @@ WHERE supports.scope_id = $1
   AND fact.fact_id = supports.fact_id
   AND fact.is_tombstone = TRUE`
 
-var _ supplychaincore.SupplyChainImpactSupportsMaintainer = (*supplyChainImpactTx)(nil)
+var _ contractsupply.SupplyChainImpactSupportsMaintainer = (*supplyChainImpactTx)(nil)
 
 // UpsertImpactSupports writes the support rows of the live facts in factIDs,
 // derived from fact_records. The writer no longer calls it (it writes the rows it
@@ -287,8 +288,8 @@ var _ supplychaincore.SupplyChainImpactSupportsMaintainer = (*supplyChainImpactT
 func (t *supplyChainImpactTx) UpsertImpactSupports(
 	ctx context.Context,
 	factIDs []string,
-) (supplychaincore.SupplyChainImpactSupportsWrite, error) {
-	var result supplychaincore.SupplyChainImpactSupportsWrite
+) (contractsupply.SupplyChainImpactSupportsWrite, error) {
+	var result contractsupply.SupplyChainImpactSupportsWrite
 	if len(factIDs) == 0 {
 		return result, nil
 	}
@@ -312,8 +313,8 @@ func (t *supplyChainImpactTx) UpsertImpactSupports(
 func (t *supplyChainImpactTx) UpsertImpactSupportRows(
 	ctx context.Context,
 	rows []factwrite.VersionedRow,
-) (supplychaincore.SupplyChainImpactSupportsWrite, error) {
-	var result supplychaincore.SupplyChainImpactSupportsWrite
+) (contractsupply.SupplyChainImpactSupportsWrite, error) {
+	var result contractsupply.SupplyChainImpactSupportsWrite
 	rows = factwrite.DedupeRowsByFactID(rows, func(r factwrite.VersionedRow) string { return r.FactID })
 	// A support mirrors a live finding fact: the fact-derived statement reads only live rows of
 	// the finding kind, so a tombstoned row or a row of another kind gets no support here either.
@@ -432,8 +433,8 @@ func (t *supplyChainImpactTx) flushSupports() {
 }
 
 var (
-	_ supplychaincore.SupplyChainImpactStoredKeyRecorder         = (*supplyChainImpactTx)(nil)
-	_ supplychaincore.SupplyChainImpactStoredKeyFallbackRecorder = (*supplyChainImpactTx)(nil)
+	_ contractsupply.SupplyChainImpactStoredKeyRecorder         = (*supplyChainImpactTx)(nil)
+	_ contractsupply.SupplyChainImpactStoredKeyFallbackRecorder = (*supplyChainImpactTx)(nil)
 )
 
 // RecordStoredKeyMissing holds the count of stored findings the writer read with

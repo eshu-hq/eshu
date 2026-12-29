@@ -12,7 +12,8 @@ import (
 	"sync"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -60,8 +61,8 @@ WHERE asset_scope_id = $1
 	// Stage 2A does not spin-reopen manifest markers before Stage 2B.
 	assetDirtyTriggerManifestMarkerOnlySQL = `
 SELECT
-    COUNT(*) FILTER (WHERE COALESCE(work.payload->>'trigger', '') = '` + supplychaincore.TriggerManifestDependency + `'),
-    COUNT(*) FILTER (WHERE COALESCE(work.payload->>'trigger', '') <> '` + supplychaincore.TriggerManifestDependency + `')
+    COUNT(*) FILTER (WHERE COALESCE(work.payload->>'trigger', '') = '` + contractsupply.TriggerManifestDependency + `'),
+    COUNT(*) FILTER (WHERE COALESCE(work.payload->>'trigger', '') <> '` + contractsupply.TriggerManifestDependency + `')
 FROM fact_work_items AS work
 JOIN ingestion_scopes AS scope
   ON scope.scope_id = work.scope_id
@@ -80,7 +81,7 @@ WHERE work.scope_id = $1
 
 // ClaimAssetDirtyTriggers claims up to limit eligible rows on
 // supply_chain_impact_asset_dirty_triggers under claimOwner until now+leaseDuration.
-func (s SupplyChainImpactAssetDirtyTriggerStore) ClaimAssetDirtyTriggers(ctx context.Context, claimOwner string, now time.Time, leaseDuration time.Duration, limit int) ([]supplychaincore.AssetDirtyTriggerRow, error) {
+func (s SupplyChainImpactAssetDirtyTriggerStore) ClaimAssetDirtyTriggers(ctx context.Context, claimOwner string, now time.Time, leaseDuration time.Duration, limit int) ([]contractsupply.AssetDirtyTriggerRow, error) {
 	return ClaimAssetDirtyTriggers(ctx, s.DB, claimOwner, now, leaseDuration, limit)
 }
 
@@ -98,7 +99,7 @@ func (s SupplyChainImpactAssetDirtyTriggerStore) BackoffAssetDirtyTriggerClaim(c
 
 // ClaimAssetDirtyTriggers claims up to limit eligible rows using
 // FOR UPDATE SKIP LOCKED ordered oldest-first by (updated_at ASC, asset_scope_id ASC).
-func ClaimAssetDirtyTriggers(ctx context.Context, database db.Queryer, claimOwner string, now time.Time, leaseDuration time.Duration, limit int) ([]supplychaincore.AssetDirtyTriggerRow, error) {
+func ClaimAssetDirtyTriggers(ctx context.Context, database db.Queryer, claimOwner string, now time.Time, leaseDuration time.Duration, limit int) ([]contractsupply.AssetDirtyTriggerRow, error) {
 	if database == nil {
 		return nil, errors.New("asset dirty trigger database is required")
 	}
@@ -118,9 +119,9 @@ func ClaimAssetDirtyTriggers(ctx context.Context, database db.Queryer, claimOwne
 		return nil, fmt.Errorf("claim supply chain impact asset dirty triggers: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var out []supplychaincore.AssetDirtyTriggerRow
+	var out []contractsupply.AssetDirtyTriggerRow
 	for rows.Next() {
-		var row supplychaincore.AssetDirtyTriggerRow
+		var row contractsupply.AssetDirtyTriggerRow
 		if err := rows.Scan(&row.AssetScopeID, &row.DirtyVersion, &row.TriggerReason, &row.SourceScopeID, &row.EnqueuedAt, &row.UpdatedAt, &row.CoalescedCount); err != nil {
 			return nil, fmt.Errorf("scan claimed supply chain impact asset dirty trigger: %w", err)
 		}
@@ -196,7 +197,7 @@ func (s SupplyChainImpactFanOutStore) HasOnlyManifestDependencyMarker(ctx contex
 // AssetDirtyTriggerQueue is the queue storage port used by
 // SupplyChainImpactAssetDirtyTriggerConsumer.
 type AssetDirtyTriggerQueue interface {
-	ClaimAssetDirtyTriggers(ctx context.Context, claimOwner string, now time.Time, leaseDuration time.Duration, limit int) ([]supplychaincore.AssetDirtyTriggerRow, error)
+	ClaimAssetDirtyTriggers(ctx context.Context, claimOwner string, now time.Time, leaseDuration time.Duration, limit int) ([]contractsupply.AssetDirtyTriggerRow, error)
 	CompleteClaimedAssetDirtyTrigger(ctx context.Context, assetScopeID, claimOwner string, observedVersion int64) (bool, error)
 	ReleaseAssetDirtyTriggerClaim(ctx context.Context, assetScopeID, claimOwner string) (bool, error)
 	BackoffAssetDirtyTriggerClaim(ctx context.Context, assetScopeID, claimOwner string, until time.Time) (bool, error)
@@ -207,7 +208,7 @@ type AssetDirtyTriggerQueue interface {
 // SupplyChainImpactAssetDirtyTriggerConsumer.
 type AssetDirtyTriggerReopener interface {
 	HasOnlyManifestDependencyMarker(ctx context.Context, assetScopeID string) (bool, error)
-	ReopenHolderDetailed(ctx context.Context, holderScopeID string, origin supplychaincore.FanOutOrigin) (supplychaincore.FanOutReopen, error)
+	ReopenHolderDetailed(ctx context.Context, holderScopeID string, origin contractsupply.FanOutOrigin) (contractsupply.FanOutReopen, error)
 }
 
 var (
@@ -312,9 +313,9 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) ProcessBatch(ctx context.Con
 	return report, nil
 }
 
-func (c SupplyChainImpactAssetDirtyTriggerConsumer) processRow(ctx context.Context, claimOwner string, backoff time.Duration, row supplychaincore.AssetDirtyTriggerRow, report *AssetDirtyTriggerConsumerBatchReport) {
-	allowedScope := supplychaincore.IsAssetDirtyTriggerScope(row.AssetScopeID) ||
-		(row.TriggerReason == supplychaincore.TriggerReasonSuppression && supplychaincore.IsSuppressionInvalidationScope(row.AssetScopeID))
+func (c SupplyChainImpactAssetDirtyTriggerConsumer) processRow(ctx context.Context, claimOwner string, backoff time.Duration, row contractsupply.AssetDirtyTriggerRow, report *AssetDirtyTriggerConsumerBatchReport) {
+	allowedScope := contractsupply.IsAssetDirtyTriggerScope(row.AssetScopeID) ||
+		(row.TriggerReason == contractsupply.TriggerReasonSuppression && contractsupply.IsSuppressionInvalidationScope(row.AssetScopeID))
 	if !allowedScope {
 		if c.Logger != nil {
 			c.Logger.WarnContext(ctx, "supply chain impact asset dirty trigger cleared non-asset scope",
@@ -341,41 +342,41 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) processRow(ctx context.Conte
 			return
 		}
 	}
-	reopen, err := c.Reopener.ReopenHolderDetailed(ctx, row.AssetScopeID, supplychaincore.FanOutOrigin{
+	reopen, err := c.Reopener.ReopenHolderDetailed(ctx, row.AssetScopeID, contractsupply.FanOutOrigin{
 		SourceScopeID:    row.SourceScopeID,
 		CVEIDs:           nil,
-		Stage2B1Backfill: c.AssetOwnedEvaluationEnabled && row.TriggerReason == supplychaincore.TriggerReasonStage2B1Backfill,
+		Stage2B1Backfill: c.AssetOwnedEvaluationEnabled && row.TriggerReason == contractsupply.TriggerReasonStage2B1Backfill,
 	})
 	if err != nil {
 		c.backoffRow(ctx, claimOwner, backoff, row, "reopen_failed", err, report)
 		return
 	}
 	switch reopen.Outcome {
-	case supplychaincore.FanOutNoActiveGeneration:
+	case contractsupply.FanOutNoActiveGeneration:
 		report.NoActiveGeneration++
 		if c.Logger != nil {
 			c.Logger.WarnContext(ctx, "supply chain impact asset dirty trigger cleared with no active generation",
 				"asset_scope_id", row.AssetScopeID, "dirty_version", row.DirtyVersion, "outcome", string(reopen.Outcome))
 		}
-	case supplychaincore.FanOutDeadLetterSkipped:
+	case contractsupply.FanOutDeadLetterSkipped:
 		report.DeadLetterSkipped++
 		if c.Logger != nil {
 			c.Logger.WarnContext(ctx, "supply chain impact asset dirty trigger cleared for unsafe dead-letter scope",
 				"asset_scope_id", row.AssetScopeID, "dirty_version", row.DirtyVersion,
 				"outcome", string(reopen.Outcome), "prior_failure_class", reopen.PriorFailureClass)
 		}
-	case supplychaincore.FanOutReopened,
-		supplychaincore.FanOutReplayFlagged,
-		supplychaincore.FanOutPendingNoop,
-		supplychaincore.FanOutEnqueued,
-		supplychaincore.FanOutStampWidened,
-		supplychaincore.FanOutShadowWouldSkip,
-		supplychaincore.FanOutDeadLetterReopened:
+	case contractsupply.FanOutReopened,
+		contractsupply.FanOutReplayFlagged,
+		contractsupply.FanOutPendingNoop,
+		contractsupply.FanOutEnqueued,
+		contractsupply.FanOutStampWidened,
+		contractsupply.FanOutShadowWouldSkip,
+		contractsupply.FanOutDeadLetterReopened:
 	}
 	c.completeOrRelease(ctx, claimOwner, backoff, row, report)
 }
 
-func (c SupplyChainImpactAssetDirtyTriggerConsumer) completeOrRelease(ctx context.Context, claimOwner string, backoff time.Duration, row supplychaincore.AssetDirtyTriggerRow, report *AssetDirtyTriggerConsumerBatchReport) {
+func (c SupplyChainImpactAssetDirtyTriggerConsumer) completeOrRelease(ctx context.Context, claimOwner string, backoff time.Duration, row contractsupply.AssetDirtyTriggerRow, report *AssetDirtyTriggerConsumerBatchReport) {
 	deleted, err := c.Queue.CompleteClaimedAssetDirtyTrigger(ctx, row.AssetScopeID, claimOwner, row.DirtyVersion)
 	if err != nil {
 		c.backoffRow(ctx, claimOwner, backoff, row, "complete_failed", err, report)
@@ -413,7 +414,7 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) completeOrRelease(ctx contex
 	}
 }
 
-func (c SupplyChainImpactAssetDirtyTriggerConsumer) backoffRow(ctx context.Context, claimOwner string, backoff time.Duration, row supplychaincore.AssetDirtyTriggerRow, reason string, cause error, report *AssetDirtyTriggerConsumerBatchReport) {
+func (c SupplyChainImpactAssetDirtyTriggerConsumer) backoffRow(ctx context.Context, claimOwner string, backoff time.Duration, row contractsupply.AssetDirtyTriggerRow, reason string, cause error, report *AssetDirtyTriggerConsumerBatchReport) {
 	report.BackedOff++
 	until := c.clock().Add(backoff)
 	if _, err := c.Queue.BackoffAssetDirtyTriggerClaim(ctx, row.AssetScopeID, claimOwner, until); err != nil && c.Logger != nil {

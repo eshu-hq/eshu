@@ -11,9 +11,10 @@ import (
 	"strings"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
@@ -118,7 +119,7 @@ SET status = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN 'pending' ELSE '
     failure_class = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN NULL ELSE $2 END,
     failure_message = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN NULL ELSE $3 END,
     failure_details = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN NULL ELSE $4 END,
-    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + supplychaincore.PayloadKeyFanOutOrigin + `' ELSE payload END
+    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + contractsupply.PayloadKeyFanOutOrigin + `' ELSE payload END
 WHERE work_item_id = $5
   AND stage = 'reducer'
   AND lease_owner = $6
@@ -166,7 +167,7 @@ SET status = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN 'pending' ELSE '
     failure_class = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN NULL ELSE $2 END,
     failure_message = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN NULL ELSE $3 END,
     failure_details = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN NULL ELSE $4 END,
-    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + supplychaincore.PayloadKeyFanOutOrigin + `' ELSE payload END
+    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + contractsupply.PayloadKeyFanOutOrigin + `' ELSE payload END
 WHERE work_item_id = $5
   AND stage = 'reducer'
   AND lease_owner = $6
@@ -208,7 +209,7 @@ SET status = 'retrying',
     failure_class = $2,
     failure_message = $3,
     failure_details = $4,
-    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + supplychaincore.PayloadKeyFanOutOrigin + `' ELSE payload END
+    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + contractsupply.PayloadKeyFanOutOrigin + `' ELSE payload END
 WHERE work_item_id = $6
   AND stage = 'reducer'
   AND lease_owner = $7
@@ -245,7 +246,7 @@ SET status = 'retrying',
     failure_class = $2,
     failure_message = $3,
     failure_details = $4,
-    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + supplychaincore.PayloadKeyFanOutOrigin + `' ELSE payload END
+    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + contractsupply.PayloadKeyFanOutOrigin + `' ELSE payload END
 WHERE work_item_id = $6
   AND stage = 'reducer'
   AND lease_owner = $7

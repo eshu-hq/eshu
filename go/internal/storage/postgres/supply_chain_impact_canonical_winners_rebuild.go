@@ -10,7 +10,8 @@ import (
 	"strings"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -244,15 +245,15 @@ func (s SupplyChainImpactWinnersStore) WithLogger(logger *slog.Logger) SupplyCha
 // ResweepWinners the only caller of resweepFull.
 func (s SupplyChainImpactWinnersStore) ResweepWinners(
 	ctx context.Context,
-) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+) (contractsupply.SupplyChainImpactWinnersResweep, error) {
 	return s.resweepFull(ctx)
 }
 
 // resweepFull is the single-transaction full behind ResweepWinners.
 func (s SupplyChainImpactWinnersStore) resweepFull(
 	ctx context.Context,
-) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
-	var none supplychaincore.SupplyChainImpactWinnersResweep
+) (contractsupply.SupplyChainImpactWinnersResweep, error) {
+	var none contractsupply.SupplyChainImpactWinnersResweep
 	if s.DB == nil {
 		return none, fmt.Errorf("supply chain impact winners database is required")
 	}
@@ -278,7 +279,7 @@ func (s SupplyChainImpactWinnersStore) resweepFull(
 		return none, err
 	}
 	if !claimed {
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true}, nil
 	}
 	stamp, err := scanWinnersTime(ctx, tx, selectWinnersKeyedTickClockSQL, "read supply chain impact winners full resweep clock")
 	if err != nil {
@@ -409,8 +410,8 @@ func (s SupplyChainImpactWinnersStore) runSupplyChainImpactWinnersRebuild(
 	tx db.Transaction,
 	stamp time.Time,
 	bounds winnersChunkBounds,
-) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
-	var result supplychaincore.SupplyChainImpactWinnersResweep
+) (contractsupply.SupplyChainImpactWinnersResweep, error) {
+	var result contractsupply.SupplyChainImpactWinnersResweep
 	previous, err := readWinnersPreStampWatermark(ctx, tx)
 	if err != nil {
 		return result, err
@@ -474,6 +475,6 @@ func (s SupplyChainImpactWinnersStore) RebuildAllWinners(ctx context.Context) er
 }
 
 var (
-	_ supplychaincore.SupplyChainImpactWinnersRebuilder       = SupplyChainImpactWinnersStore{}
-	_ supplychaincore.SupplyChainImpactWinnersWatermarkReader = SupplyChainImpactWinnersStore{}
+	_ contractsupply.SupplyChainImpactWinnersRebuilder       = SupplyChainImpactWinnersStore{}
+	_ contractsupply.SupplyChainImpactWinnersWatermarkReader = SupplyChainImpactWinnersStore{}
 )

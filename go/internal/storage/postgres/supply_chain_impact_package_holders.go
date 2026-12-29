@@ -8,8 +8,9 @@ import (
 	"errors"
 	"fmt"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/packageidentity"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -104,14 +105,14 @@ WHERE fact.fact_kind = 'security_alert.repository_alert'
 // outside ownScopeID the query selects, deduplicated: affected-package rows
 // in the query ecosystems, plus repository-alert rows for the query
 // repositories. It runs as one read-only transaction under the holder-read
-// statement timeout and fails with supplychaincore.ErrFanOutReadTimeout when
+// statement timeout and fails with contractsupply.ErrFanOutReadTimeout when
 // the timeout fires. An empty query returns nothing without touching the
 // database.
 func (s SupplyChainImpactFanOutStore) FindPackageHolderCandidates(
 	ctx context.Context,
 	ownScopeID string,
-	query supplychaincore.PackageHolderQuery,
-) ([]supplychaincore.PackageHolderCandidate, error) {
+	query contractsupply.PackageHolderQuery,
+) ([]contractsupply.PackageHolderCandidate, error) {
 	folded := ecosystemSpellings(query.Ecosystems)
 	repositories := uniqueNonEmptyStrings(query.RepositoryIDs)
 	if len(folded) == 0 && len(repositories) == 0 {
@@ -122,8 +123,8 @@ func (s SupplyChainImpactFanOutStore) FindPackageHolderCandidates(
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	seen := map[supplychaincore.PackageHolderCandidate]struct{}{}
-	var out []supplychaincore.PackageHolderCandidate
+	seen := map[contractsupply.PackageHolderCandidate]struct{}{}
+	var out []contractsupply.PackageHolderCandidate
 	collect := func(statement string, keys []string) error {
 		rows, err := tx.QueryContext(ctx, statement, keys, ownScopeID)
 		if err != nil {
@@ -131,7 +132,7 @@ func (s SupplyChainImpactFanOutStore) FindPackageHolderCandidates(
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
-			var candidate supplychaincore.PackageHolderCandidate
+			var candidate contractsupply.PackageHolderCandidate
 			if err := rows.Scan(&candidate.ScopeID, &candidate.Ecosystem, &candidate.PackageName,
 				&candidate.PURL, &candidate.PackageID); err != nil {
 				return fmt.Errorf("scan supply chain impact package holder: %w", err)
@@ -268,7 +269,7 @@ JOIN active
 
 // Compile-time pin ensuring SupplyChainImpactFanOutStore implements the
 // optional SBOMProductHolderReader port asserted by the handler (#11743).
-var _ supplychaincore.SBOMProductHolderReader = SupplyChainImpactFanOutStore{}
+var _ contractsupply.SBOMProductHolderReader = SupplyChainImpactFanOutStore{}
 
 // FindSBOMProductHolderCandidates returns active sbom.component candidates
 // outside ownScopeID whose CPE 2.3 (part:vendor:product) key matches any entry
@@ -278,7 +279,7 @@ func (s SupplyChainImpactFanOutStore) FindSBOMProductHolderCandidates(
 	ctx context.Context,
 	ownScopeID string,
 	productKeys []string,
-) ([]supplychaincore.SBOMProductHolderCandidate, error) {
+) ([]contractsupply.SBOMProductHolderCandidate, error) {
 	keys := uniqueNonEmptyStrings(productKeys)
 	if len(keys) == 0 {
 		return nil, nil
@@ -293,9 +294,9 @@ func (s SupplyChainImpactFanOutStore) FindSBOMProductHolderCandidates(
 		return nil, classifyFanOutReadError(err)
 	}
 	defer func() { _ = rows.Close() }()
-	var out []supplychaincore.SBOMProductHolderCandidate
+	var out []contractsupply.SBOMProductHolderCandidate
 	for rows.Next() {
-		var cand supplychaincore.SBOMProductHolderCandidate
+		var cand contractsupply.SBOMProductHolderCandidate
 		if err := rows.Scan(&cand.ScopeID, &cand.CPE, &cand.Version, &cand.PURL); err != nil {
 			return nil, fmt.Errorf("scan supply chain impact sbom product holder: %w", err)
 		}

@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"strings"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )

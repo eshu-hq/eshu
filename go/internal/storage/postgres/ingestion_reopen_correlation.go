@@ -19,8 +19,8 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

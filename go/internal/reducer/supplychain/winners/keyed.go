@@ -4,8 +4,7 @@
 package winners
 
 import (
-	"context"
-	"time"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
 )
@@ -22,29 +21,14 @@ import (
 // (package id, repository id, subject digest), the key's first component C0
 // (CVE id, else advisory id, else empty) and the advisory id. They are the
 // fields the keyed probe of the keyed winners index matches.
-type WinnersDirtyIdentifier struct {
-	PackageID     string
-	RepositoryID  string
-	SubjectDigest string
-	C0            string
-	AdvisoryID    string
-}
+type WinnersDirtyIdentifier = contractsupply.WinnersDirtyIdentifier
 
 // SupplyChainImpactWinnersCapturer is the optional surface a write transaction
 // offers for appending dirty-log identifiers in the transaction that writes the
 // findings. postgres.SupplyChainImpactBeginner's transaction implements it. A
 // transaction without it captures nothing, which is only valid in a test: the
 // audit repairs a missed capture in production.
-type SupplyChainImpactWinnersCapturer interface {
-	// CaptureWinnersDirtyFacts appends one fact-kind dirty-log row per
-	// identifier and returns the rows appended. The implementation also counts
-	// them under source fact_upsert, once the transaction commits.
-	CaptureWinnersDirtyFacts(ctx context.Context, identifiers []WinnersDirtyIdentifier) (int64, error)
-	// RecordWinnersCapture counts rows another statement of this writer
-	// appended (the retract statement's own log insert) under source, once the
-	// transaction commits. A rollback discards the count.
-	RecordWinnersCapture(ctx context.Context, source string, rows int64)
-}
+type SupplyChainImpactWinnersCapturer = contractsupply.SupplyChainImpactWinnersCapturer
 
 // SupplyChainImpactWinnersKeyedRebuilder recomputes only the keys the dirty log
 // names and stamps the watermark. The result carries Path "keyed", or "full"
@@ -52,17 +36,13 @@ type SupplyChainImpactWinnersCapturer interface {
 // the DB clock inside the tick transaction (#10706), never from the caller,
 // so no stamp is passed in; the result reports the watermark the tick
 // committed.
-type SupplyChainImpactWinnersKeyedRebuilder interface {
-	ResweepWinnersKeyed(ctx context.Context) (SupplyChainImpactWinnersResweep, error)
-}
+type SupplyChainImpactWinnersKeyedRebuilder = contractsupply.SupplyChainImpactWinnersKeyedRebuilder
 
 // SupplyChainImpactWinnersShardedKeyedRebuilder reconciles one hash-partitioned
 // shard (shardID in 0..shardCount-1) of the dirty log and canonical winners
 // under its own per-shard advisory lock (#11940). Implemented by
 // postgres.SupplyChainImpactWinnersStore.
-type SupplyChainImpactWinnersShardedKeyedRebuilder interface {
-	ResweepWinnersKeyedShard(ctx context.Context, shardID, shardCount int) (SupplyChainImpactWinnersResweep, error)
-}
+type SupplyChainImpactWinnersShardedKeyedRebuilder = contractsupply.SupplyChainImpactWinnersShardedKeyedRebuilder
 
 // SupplyChainImpactWinnersDirtyStats is the dirty log's depth and the age of
 // its oldest row, sampled every tick. Depth unions the log and the staging
@@ -74,58 +54,21 @@ type SupplyChainImpactWinnersShardedKeyedRebuilder interface {
 // ScopeMarks is the scope rows queued in the log itself (staged scope rows
 // not yet collapsed are not in it): the backlog the keyed tick's scope
 // budget drains (#11836).
-type SupplyChainImpactWinnersDirtyStats struct {
-	Depth                  int64
-	OldestAge              time.Duration
-	StagingDepth           int64
-	StagingOldestAge       time.Duration
-	StagingDepthUpperBound bool
-	ScopeMarks             int64
-}
+type SupplyChainImpactWinnersDirtyStats = contractsupply.SupplyChainImpactWinnersDirtyStats
 
 // SupplyChainImpactWinnersDirtyLogReader reads the dirty log's depth and age.
-type SupplyChainImpactWinnersDirtyLogReader interface {
-	DirtyLogStats(ctx context.Context) (SupplyChainImpactWinnersDirtyStats, error)
-}
+type SupplyChainImpactWinnersDirtyLogReader = contractsupply.SupplyChainImpactWinnersDirtyLogReader
 
 // SupplyChainImpactWinnersContract is the winners contract a committed full
 // resweep recorded with the watermark, beside the contract this binary runs
 // (#11117). The version names the rebuild and keyed statements' semantics; the
 // hash is the digest of their rendered text, pinned to the version by a test.
-type SupplyChainImpactWinnersContract struct {
-	// Present is false when the watermark row does not exist: no resweep has
-	// ever committed.
-	Present bool
-	// HasVersion is false when the row exists but no full recorded a contract
-	// (a NULL version: a pre-#11117 binary, or a rollback runbook reset).
-	HasVersion bool
-	// StoredVersion and StoredHash are what the last committed full recorded.
-	StoredVersion int64
-	StoredHash    string
-	// BinaryVersion and BinaryHash are this binary's contract.
-	BinaryVersion int64
-	BinaryHash    string
-}
+type SupplyChainImpactWinnersContract = contractsupply.SupplyChainImpactWinnersContract
 
 // SupplyChainImpactWinnersContractStore reads the persisted winners contract
 // and runs the full resweep only while that contract is behind this binary's.
 // Implemented by postgres.SupplyChainImpactWinnersStore.
-type SupplyChainImpactWinnersContractStore interface {
-	// WinnersContract reads the stored contract and reports this binary's.
-	WinnersContract(ctx context.Context) (SupplyChainImpactWinnersContract, error)
-	// ResweepWinnersUnlessCurrent runs the full resweep, recording this
-	// binary's contract in its transaction, unless the stored version, read
-	// under the resweep lock, is already at or above this binary's. Then it
-	// writes nothing and returns Skipped with ContractCurrent set.
-	ResweepWinnersUnlessCurrent(ctx context.Context) (SupplyChainImpactWinnersResweep, error)
-	// ResweepWinnersUnlessNewer runs the full resweep, recording this binary's
-	// contract in its transaction, unless the stored version, read under the
-	// resweep lock, is above this binary's. Then it writes nothing and returns
-	// Skipped with StoodDown set. A current contract still runs: the
-	// supports-ready full (#10880 PR-C1) rebuilds the same contract from the
-	// supports table.
-	ResweepWinnersUnlessNewer(ctx context.Context) (SupplyChainImpactWinnersResweep, error)
-}
+type SupplyChainImpactWinnersContractStore = contractsupply.SupplyChainImpactWinnersContractStore
 
 // DigestExcludedPayloadKeys lists the payload keys the finding content digest
 // leaves out: the top-level volatile keys, plus the nested provenance entry

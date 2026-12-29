@@ -7,6 +7,8 @@ import (
 	"context"
 	"strings"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/packageidentity"
@@ -27,14 +29,7 @@ import (
 // the distro record id for an OS finding, the CVE itself for a native one.
 // The scoped pass seeds its advisory arm from these rows because their
 // advisories may live cross-scope, the way their packages may.
-type ScopedFindingPackage struct {
-	CVEID       string
-	AdvisoryID  string
-	PackageID   string
-	PURL        string
-	PackageName string
-	Ecosystem   string
-}
+type ScopedFindingPackage = contractsupply.ScopedFindingPackage
 
 // ScopedFindingPackageSource loads the finding-row package seeds of one
 // (scope, generation) for stamped CVEs. The handler asserts it at runtime;

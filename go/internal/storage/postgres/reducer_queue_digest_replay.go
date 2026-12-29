@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"strings"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )

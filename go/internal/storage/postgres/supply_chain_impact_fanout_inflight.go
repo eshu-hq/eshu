@@ -8,9 +8,10 @@ import (
 	"fmt"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	factwrite "github.com/eshu-hq/eshu/go/internal/contract/fact/write"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
 // findInFlightSupplyChainImpactScopesQuery returns the scopes, other than the
@@ -46,7 +47,7 @@ ORDER BY work.scope_id
 // number of CVEs changed.
 const markSupplyChainImpactFanOutOwedQuery = `
 UPDATE fact_work_items
-SET payload = jsonb_set(payload, '{` + supplychaincore.PayloadKeyFanOutOwed + `}', 'true'::jsonb, TRUE)
+SET payload = jsonb_set(payload, '{` + contractsupply.PayloadKeyFanOutOwed + `}', 'true'::jsonb, TRUE)
 WHERE work_item_id = $1
   AND stage = 'reducer'
   AND lease_owner = $2
@@ -57,7 +58,7 @@ WHERE work_item_id = $1
 
 // OwedRecorder returns the recorder the writer runs inside its transaction for
 // the calling pass's own item.
-func (s SupplyChainImpactFanOutStore) OwedRecorder(intent reducercontract.Intent) supplychaincore.FanOutOwedRecorder {
+func (s SupplyChainImpactFanOutStore) OwedRecorder(intent reducercontract.Intent) contractsupply.FanOutOwedRecorder {
 	return supplyChainImpactOwedRecorder{
 		workItemID: intent.IntentID,
 		leaseOwner: s.LeaseOwner,
@@ -83,7 +84,7 @@ func (r supplyChainImpactOwedRecorder) RecordFanOutOwed(ctx context.Context, exe
 		return fmt.Errorf("mark supply chain impact fan-out owed rows affected: %w", err)
 	}
 	if affected == 0 {
-		return supplychaincore.RetryableFanOutError(fmt.Errorf(
+		return contractsupply.RetryableFanOutError(fmt.Errorf(
 			"mark supply chain impact fan-out owed: lease on %q is no longer held", r.workItemID))
 	}
 	return nil

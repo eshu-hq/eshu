@@ -810,6 +810,8 @@ func TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive(t *testing.T) {
 			rep, err := ownerV2.RunStep(stepCtx)
 			return rep.Complete, rep.Filled, err
 		},
+		ExtractVulnCatalogKeys: supplychaincore.ExtractVulnCatalogKeys,
+		ExtractAssetKeys:       supplychaincore.ExtractAssetKeys,
 	}
 	for i := range 30 {
 		rep, err := runner.RunStep(ctx)

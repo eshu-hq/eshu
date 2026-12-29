@@ -6,6 +6,8 @@ package fanout
 import (
 	"strings"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
@@ -17,14 +19,14 @@ const
 
 // TriggerReasonStage2B1Backfill identifies coalesced dirty triggers and
 // reopened reducer work items scheduled by Stage 2B-1 convergence backfill.
-TriggerReasonStage2B1Backfill = "stage2b1_backfill"
+TriggerReasonStage2B1Backfill = contractsupply.TriggerReasonStage2B1Backfill
 
 // PayloadKeyStage2B1Backfill defines a supply-chain domain constant in the fanout package.
 const
 
 // PayloadKeyStage2B1Backfill marks fact_work_items reopened or enqueued by
 // a Stage 2B-1 backfill dirty trigger until that evaluation completes.
-PayloadKeyStage2B1Backfill = "stage2b1_backfill"
+PayloadKeyStage2B1Backfill = contractsupply.PayloadKeyStage2B1Backfill
 
 // FanOutOriginOf returns the stamp map the intent carries, or nil.
 func FanOutOriginOf(intent reducercontract.Intent) map[string]any {
@@ -91,23 +93,11 @@ func dropVulnIntelHolders(scopes []string) []string {
 
 // TriggerReasonSuppression marks dirty triggers emitted when an operator
 // suppression pass mutates suppression state for one or more CVEs.
-const TriggerReasonSuppression = "suppression"
+const TriggerReasonSuppression = contractsupply.TriggerReasonSuppression
 
 // IsSuppressionInvalidationScope reports whether scopeID may be reopened by an
 // operator suppression pass. Every owned asset scope qualifies, along with
 // non-asset non-catalog scopes (such as legacy or fixture
 // vulnerability_intelligence:* scopes) that hold finding supports; shared
 // vuln-intel:// feeds, derived images, and operator scopes remain excluded.
-func IsSuppressionInvalidationScope(scopeID string) bool {
-	if evidence.IsAssetDirtyTriggerScope(scopeID) {
-		return true
-	}
-	s := strings.TrimSpace(scopeID)
-	if s == "" ||
-		strings.HasPrefix(s, evidence.VulnIntelScopePrefix) ||
-		strings.HasPrefix(s, evidence.DerivedImageScopePrefix) ||
-		strings.HasPrefix(s, "operator:") {
-		return false
-	}
-	return true
-}
+var IsSuppressionInvalidationScope = contractsupply.IsSuppressionInvalidationScope

@@ -9,8 +9,8 @@ import (
 	"fmt"
 
 	crossscope "github.com/eshu-hq/eshu/go/internal/contract/cross/scope"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -24,7 +24,7 @@ import (
 // JSONB read off every other consumer domain. The spelling comes from the
 // supply-chain core constants the projector and the handler share.
 const manifestMarkerPredicate = `source.domain = '` + string(reducercontract.DomainSupplyChainImpact) + `'
-      AND COALESCE(source.payload->>'` + supplychaincore.PayloadKeyTrigger + `', '') = '` + supplychaincore.TriggerManifestDependency + `'`
+      AND COALESCE(source.payload->>'` + contractsupply.PayloadKeyTrigger + `', '') = '` + contractsupply.TriggerManifestDependency + `'`
 
 // FanoutCrossScopeCompletionQuery claims one cross-scope completion event
 // and fans it out to eligible consumers. Exported for the staying root plan

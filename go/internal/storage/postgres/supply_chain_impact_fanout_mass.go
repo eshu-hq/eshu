@@ -9,9 +9,10 @@ import (
 	"fmt"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -39,9 +40,9 @@ import (
 // saturation, and already-hot short-circuit verbs take the saturation bound
 // and every fill threshold and LIMIT (threshold + 1) takes the fill bound,
 // all through buildHolderMassQuery, never a duplicated literal. The probe
-// passes supplychaincore.HolderMassProbeCap and
-// supplychaincore.HolderMassProbeFillToCapRows; the routing count passes
-// one row over supplychaincore.HolderKeyRangeMassGate for the direct arms
+// passes contractsupply.HolderMassProbeCap and
+// contractsupply.HolderMassProbeFillToCapRows; the routing count passes
+// one row over contractsupply.HolderKeyRangeMassGate for the direct arms
 // and the probe fill bound for the member arm.
 // The probe deliberately overestimates: it counts rows in superseded
 // generations (no active-generation join) and counts a row once per arm it
@@ -107,12 +108,12 @@ func buildHolderMassQuery(saturation, fillRows, memberFillRows int) string {
 }
 
 // buildHolderMassProbeQuery renders the probe from its two single sources:
-// supplychaincore.HolderMassProbeCap and
-// supplychaincore.HolderMassProbeFillToCapRows. The member arm keeps the
+// contractsupply.HolderMassProbeCap and
+// contractsupply.HolderMassProbeFillToCapRows. The member arm keeps the
 // probe fill bound, so the probe text is unchanged by the routing-count
 // amendment (pinned byte-identical).
 func buildHolderMassProbeQuery() string {
-	return buildHolderMassQuery(supplychaincore.HolderMassProbeCap, supplychaincore.HolderMassProbeFillToCapRows, supplychaincore.HolderMassProbeFillToCapRows)
+	return buildHolderMassQuery(contractsupply.HolderMassProbeCap, contractsupply.HolderMassProbeFillToCapRows, contractsupply.HolderMassProbeFillToCapRows)
 }
 
 // HolderMassProbeQuery is the shipped probe text behind EstimateHolderMasses,
@@ -131,15 +132,15 @@ var HolderMassProbeQuery = buildHolderMassProbeQuery()
 // truth table says range (direct capped sum > gate, OR member rows > 100,
 // OR exact sum > gate with member <= 100) and over-routes everywhere else
 // it saturates. The gate bound derives from
-// supplychaincore.HolderKeyRangeMassGate and the member bound from
-// supplychaincore.HolderMassProbeFillToCapRows, never a duplicated literal.
-var HolderRoutingMassQuery = buildHolderMassQuery(supplychaincore.HolderKeyRangeMassGate+1, supplychaincore.HolderKeyRangeMassGate+1, supplychaincore.HolderMassProbeFillToCapRows)
+// contractsupply.HolderKeyRangeMassGate and the member bound from
+// contractsupply.HolderMassProbeFillToCapRows, never a duplicated literal.
+var HolderRoutingMassQuery = buildHolderMassQuery(contractsupply.HolderKeyRangeMassGate+1, contractsupply.HolderKeyRangeMassGate+1, contractsupply.HolderMassProbeFillToCapRows)
 
-// EstimateHolderMasses implements supplychaincore.HolderMassEstimator: one row
+// EstimateHolderMasses implements contractsupply.HolderMassEstimator: one row
 // per requested lookup id with its live finding-row count capped at
-// supplychaincore.HolderMassProbeCap, under the same bounded statement
+// contractsupply.HolderMassProbeCap, under the same bounded statement
 // timeout as the holder read. A timeout classifies as
-// supplychaincore.ErrFanOutReadTimeout exactly like the holder read, so the
+// contractsupply.ErrFanOutReadTimeout exactly like the holder read, so the
 // pass fails (and retries) instead of splitting blind.
 func (s SupplyChainImpactFanOutStore) EstimateHolderMasses(
 	ctx context.Context,
@@ -170,9 +171,9 @@ func (s SupplyChainImpactFanOutStore) EstimateHolderMasses(
 }
 
 // EstimateHolderRoutingMasses implements
-// supplychaincore.HolderRoutingMassEstimator (#10972 H2 A2 as amended by
+// contractsupply.HolderRoutingMassEstimator (#10972 H2 A2 as amended by
 // Lane-1b): the routing mass per requested lookup id — the unsaturated
-// summed per-arm count at or under supplychaincore.HolderKeyRangeMassGate
+// summed per-arm count at or under contractsupply.HolderKeyRangeMassGate
 // for direct-only and member<=100 ids (still overestimating distinct rows
 // via per-arm double-count and superseded generations), saturating at one
 // row over the gate everywhere else (direct capped sum over gate, or member
@@ -296,10 +297,10 @@ func (s SupplyChainImpactFanOutStore) readIDMasses(ctx context.Context, query st
 // The production store always satisfies the split probe seam: a future
 // decorator that stops forwarding EstimateHolderMasses restores the timed-out
 // shape silently, so this fails the wiring test instead (#10643 F-3).
-var _ supplychaincore.HolderMassEstimator = SupplyChainImpactFanOutStore{}
+var _ contractsupply.HolderMassEstimator = SupplyChainImpactFanOutStore{}
 
 // The production store always satisfies the routing-mass seam behind the
 // key-range gate: a decorator that stops forwarding
 // EstimateHolderRoutingMasses silently restores single-statement reads of
 // truly hot ids (#10972 H2 A2), so this fails the wiring test instead.
-var _ supplychaincore.HolderRoutingMassEstimator = SupplyChainImpactFanOutStore{}
+var _ contractsupply.HolderRoutingMassEstimator = SupplyChainImpactFanOutStore{}

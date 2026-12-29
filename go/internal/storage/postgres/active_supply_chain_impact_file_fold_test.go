@@ -49,12 +49,13 @@ func foldRoutingDB(fileCount int) (*supplyChainImpactRoutingDB, []string, map[st
 	return routed, ids, sizes
 }
 
-func foldFilter() supplychaincore.SupplyChainImpactFactFilter {
+func foldFilter() (supplychaincore.SupplyChainImpactFactFilter, *supplychaincore.FileReachabilityFold) {
+	fold := supplychaincore.NewFileReachabilityFold(nil)
 	return supplychaincore.SupplyChainImpactFactFilter{
 		CVEIDs:            []string{"CVE-2026-9781"},
 		FileRepositoryIDs: []string{"repo-a"},
-		FileFold:          supplychaincore.NewFileReachabilityFold(nil),
-	}
+		FileFold:          fold,
+	}, fold
 }
 
 // TestListActiveSupplyChainImpactFactsFoldsFileFactsAtTheLoader pins #9781:
@@ -66,7 +67,7 @@ func TestListActiveSupplyChainImpactFactsFoldsFileFactsAtTheLoader(t *testing.T)
 	t.Parallel()
 
 	routed, ids, sizes := foldRoutingDB(7)
-	filter := foldFilter()
+	filter, fold := foldFilter()
 	loaded, stats, err := NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(), filter)
 	if err != nil {
 		t.Fatalf("ListActiveSupplyChainImpactFactsWithStats() error = %v, want nil", err)
@@ -79,7 +80,7 @@ func TestListActiveSupplyChainImpactFactsFoldsFileFactsAtTheLoader(t *testing.T)
 	if len(loaded) != 1 || loaded[0].FactID != "vuln-affected-package:core" {
 		t.Fatalf("loaded = %v, want only the core fact", foldFactIDs(loaded))
 	}
-	if got := filter.FileFold.Files(); got != len(ids) {
+	if got := fold.Files(); got != len(ids) {
 		t.Fatalf("fold absorbed %d files, want %d", got, len(ids))
 	}
 	if stats.FoldedFiles != len(ids) {
@@ -119,7 +120,7 @@ func TestListActiveSupplyChainImpactFactsFoldPagesPastFiveHundredFiles(t *testin
 	t.Parallel()
 
 	routed, _, _ := foldRoutingDB(supplyChainImpactPayloadPageSize + 1)
-	filter := foldFilter()
+	filter, _ := foldFilter()
 	_, stats, err := NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(), filter)
 	if err != nil {
 		t.Fatalf("error = %v, want nil", err)
@@ -150,7 +151,8 @@ func TestListActiveSupplyChainImpactFactsFoldRejectsBadOrderedPages(t *testing.T
 			t.Parallel()
 			routed, ids, _ := foldRoutingDB(5)
 			test.mutate(routed, ids)
-			_, _, err := NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(), foldFilter())
+			f, _ := foldFilter()
+			_, _, err := NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(), f)
 			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
 				t.Fatalf("error = %v, want one containing %q", err, test.wantErr)
 			}
@@ -165,7 +167,7 @@ func TestListActiveSupplyChainImpactFactsWithoutFoldReturnsFiles(t *testing.T) {
 	t.Parallel()
 
 	routed, ids, _ := foldRoutingDB(4)
-	filter := foldFilter()
+	filter, _ := foldFilter()
 	filter.FileFold = nil
 	loaded, stats, err := NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(), filter)
 	if err != nil {
@@ -206,7 +208,8 @@ func TestListActiveSupplyChainImpactFactsRecordsPayloadBytesPerBranch(t *testing
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
 	routed, _, sizes := foldRoutingDB(3)
-	_, stats, err := NewFactStore(routed).WithInstruments(instruments).ListActiveSupplyChainImpactFactsWithStats(context.Background(), foldFilter())
+	f, _ := foldFilter()
+	_, stats, err := NewFactStore(routed).WithInstruments(instruments).ListActiveSupplyChainImpactFactsWithStats(context.Background(), f)
 	if err != nil {
 		t.Fatalf("error = %v, want nil", err)
 	}

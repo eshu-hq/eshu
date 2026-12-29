@@ -6,7 +6,7 @@ package postgres
 import (
 	"strconv"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 // The #10972 stamp merge the reopen statement writes on a row it does not
@@ -15,7 +15,7 @@ import (
 // fields and, as cves, the sorted distinct union of the stored and incoming
 // ids in byte order (COLLATE "C", the order sort.Strings gives). The result is
 // unbounded when either side is unbounded or the union exceeds
-// supplychaincore.FanOutOriginCVEIDCap: the sentinel when the incoming stamp
+// contractsupply.FanOutOriginCVEIDCap: the sentinel when the incoming stamp
 // names a set, or the incoming stamp itself (no cves key, or the sentinel)
 // when it does not. A stored cves array with no usable string id is unbounded
 // too: the Go reader (fanOutStampCVEIDs) finds no set there and runs the pass
@@ -34,7 +34,7 @@ import (
 
 // fanOutStampMergeCapSQL is the union cap, rendered from the Go constant so
 // the SQL and CapFanOutStampCVEIDs cannot drift.
-var fanOutStampMergeCapSQL = strconv.Itoa(supplychaincore.FanOutOriginCVEIDCap)
+var fanOutStampMergeCapSQL = strconv.Itoa(contractsupply.FanOutOriginCVEIDCap)
 
 // fanOutStampIDsSQL lists the non-empty string ids of a jsonb cves array as
 // text rows. Non-string members are dropped, as fanOutStampCVEIDs drops them.
@@ -47,9 +47,9 @@ func fanOutStampIDsSQL(cves string) string {
 // incoming stamp (incomingArg, the jsonb stamp object), its ids (cvesArg, a
 // jsonb array), and whether they are bounded (boundedArg). See the rule above.
 func fanOutMergedStampSQL(incomingArg, cvesArg, boundedArg string) string {
-	stored := fanOutStampSQL + `->'` + supplychaincore.FanOutStampCVEKey + `'`
-	sentinel := `jsonb_set(` + incomingArg + `, '{` + supplychaincore.FanOutStampCVEKey + `}', '["` +
-		supplychaincore.FanOutStampSentinel + `"]'::jsonb, TRUE)`
+	stored := fanOutStampSQL + `->'` + contractsupply.FanOutStampCVEKey + `'`
+	sentinel := `jsonb_set(` + incomingArg + `, '{` + contractsupply.FanOutStampCVEKey + `}', '["` +
+		contractsupply.FanOutStampSentinel + `"]'::jsonb, TRUE)`
 	return `CASE
             WHEN NOT ` + boundedArg + ` THEN ` + incomingArg + `
             WHEN ` + fanOutStampAbsentSQL(fanOutStampSQL) + ` THEN ` + incomingArg + `
@@ -58,7 +58,7 @@ func fanOutMergedStampSQL(incomingArg, cvesArg, boundedArg string) string {
             ELSE (
                 SELECT CASE
                     WHEN count(*) > ` + fanOutStampMergeCapSQL + ` THEN ` + sentinel + `
-                    ELSE jsonb_set(` + incomingArg + `, '{` + supplychaincore.FanOutStampCVEKey + `}',
+                    ELSE jsonb_set(` + incomingArg + `, '{` + contractsupply.FanOutStampCVEKey + `}',
                         COALESCE(jsonb_agg(to_jsonb(merged.id) ORDER BY merged.id COLLATE "C"), '[]'::jsonb), TRUE)
                 END
                 FROM (` + fanOutStampIDsSQL(stored) + `

@@ -321,10 +321,9 @@ func BuildSupplyChainSecurityHandlers(
 ) reducer.SupplyChainSecurityHandlers {
 	lsnReader := factStore.LSNFencedReader()
 	authorizedLoader := postgres.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(database, instruments, factStore.Logger())
-	if lsnReader != nil {
-		if concrete, ok := authorizedLoader.(postgres.AuthorizedSupplyChainImpactEvidenceLoader); ok {
-			authorizedLoader = concrete.WithLSNFencedReader(lsnReader)
-		}
+	if lsnReader != nil && authorizedLoader != nil {
+		wired := authorizedLoader.WithLSNFencedReader(lsnReader)
+		authorizedLoader = &wired
 	}
 	fanOut := supplyChainImpactFanOutFor(database, instruments, factWriteStopWatchFor(database, instruments), lsnReader)
 	catalogIndex := supplychainindex.NewStore(database).WithInstruments(instruments)

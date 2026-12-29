@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
@@ -32,21 +34,14 @@ const fanOutSBOMProductKeyChunk = 100
 
 // SBOMProductHolderCandidate is one active sbom.component identity outside the
 // committing scope returned for NVD-to-SBOM arrival-order convergence (#11743).
-type SBOMProductHolderCandidate struct {
-	ScopeID string
-	CPE     string
-	Version string
-	PURL    string
-}
+type SBOMProductHolderCandidate = contractsupply.SBOMProductHolderCandidate
 
 // SBOMProductHolderReader is the optional fan-out port that discovers active
 // SBOM scopes holding sbom.component rows for canonical CPE 2.3
 // (part:vendor:product) keys (#11743 Candidate 2b). The Postgres
 // SupplyChainImpactFanOutStore implements it alongside SupplyChainImpactFanOut;
 // a port without it keeps pre-#11743 finding-only fan-out behavior.
-type SBOMProductHolderReader interface {
-	FindSBOMProductHolderCandidates(ctx context.Context, ownScopeID string, productKeys []string) ([]SBOMProductHolderCandidate, error)
-}
+type SBOMProductHolderReader = contractsupply.SBOMProductHolderReader
 
 // WithFanOutAffectedProducts attaches the committing pass's own-scope
 // vulnerable, non-negated, non-unbounded-wildcard CPE 2.3 affected_product rows

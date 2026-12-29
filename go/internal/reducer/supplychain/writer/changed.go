@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/winners"
 
@@ -17,12 +19,7 @@ import (
 )
 
 // SupplyChainImpactRows is the row cursor the write transaction's reads return.
-type SupplyChainImpactRows interface {
-	Next() bool
-	Scan(dest ...any) error
-	Err() error
-	Close() error
-}
+type SupplyChainImpactRows = contractsupply.SupplyChainImpactRows
 
 // ContentDigestProvenanceKey is the open provenance key a finding row carries
 // its content digest under. The digest lets the next pass tell a rewrite that

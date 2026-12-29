@@ -11,7 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -170,7 +171,7 @@ func setHolderPlanCacheMode(ctx context.Context, queryer db.Queryer, mode string
 // REPEATABLE READ snapshot. It must be the transaction's first statement.
 const setHolderKeyRangeSnapshotQuery = `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`
 
-// FindHolderScopesByKeyRange implements supplychaincore.HolderKeyRangeReader
+// FindHolderScopesByKeyRange implements contractsupply.HolderKeyRangeReader
 // (#10643): executes the foreign-member token arm across len(ranges) bucketed
 // statements (FindSupplyChainImpactHolderKeyRangeQuery for bounded buckets) and
 // runs the direct cve_id and advisory_id WITH RECURSIVE loose index scans once
@@ -182,7 +183,7 @@ const setHolderKeyRangeSnapshotQuery = `SET TRANSACTION ISOLATION LEVEL REPEATAB
 // database), so the snapshot holds xmin for the whole read. One snapshot makes
 // the union equal the shipped single statement on that snapshot, a generation
 // flip mid-read included. Each statement runs under the same statement timeout
-// as the holder read and fails with supplychaincore.ErrFanOutReadTimeout; the
+// as the holder read and fails with contractsupply.ErrFanOutReadTimeout; the
 // snapshot is held for at most len(ranges) statement timeouts. An empty ranges
 // is an error: no statement would read the member arm. The returned read lists
 // every statement that ran, including a failed last one.
@@ -196,9 +197,9 @@ func (s SupplyChainImpactFanOutStore) FindHolderScopesByKeyRange(
 	ctx context.Context,
 	ownScopeID string,
 	lookupIDs []string,
-	ranges []supplychaincore.HolderKeyRange,
-) (supplychaincore.HolderKeyRangeRead, error) {
-	var read supplychaincore.HolderKeyRangeRead
+	ranges []contractsupply.HolderKeyRange,
+) (contractsupply.HolderKeyRangeRead, error) {
+	var read contractsupply.HolderKeyRangeRead
 	lookupIDs = nonBlankLookupIDs(lookupIDs)
 	if len(lookupIDs) == 0 {
 		return read, nil
@@ -233,7 +234,7 @@ func (s SupplyChainImpactFanOutStore) FindHolderScopesByKeyRange(
 	run := func(rangeIndex int, kind, query string, args ...any) error {
 		start := time.Now()
 		found, err := queryScopeIDs(ctx, tx, query, args...)
-		read.Statements = append(read.Statements, supplychaincore.HolderReadStatement{Kind: kind, Range: rangeIndex, Duration: time.Since(start), Err: err})
+		read.Statements = append(read.Statements, contractsupply.HolderReadStatement{Kind: kind, Range: rangeIndex, Duration: time.Since(start), Err: err})
 		if err != nil {
 			return err
 		}
@@ -277,18 +278,18 @@ func (s SupplyChainImpactFanOutStore) findHolderScopesByKeyRangeLSNFenced(
 	ctx context.Context,
 	ownScopeID string,
 	lookupIDs []string,
-	ranges []supplychaincore.HolderKeyRange,
+	ranges []contractsupply.HolderKeyRange,
 	timeout time.Duration,
-) (supplychaincore.HolderKeyRangeRead, error) {
+) (contractsupply.HolderKeyRangeRead, error) {
 	const reader = telemetry.SupplyChainImpactSupportsReaderFanoutHoldersKeyRange
-	var read supplychaincore.HolderKeyRangeRead
+	var read contractsupply.HolderKeyRangeRead
 	minLSN, err := capturePrimaryWALLSN(ctx, s.DB, s.Beginner)
 	if err != nil {
 		return read, err
 	}
 	err = s.LSNReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
-		read = supplychaincore.HolderKeyRangeRead{}
-		var attemptRead supplychaincore.HolderKeyRangeRead
+		read = contractsupply.HolderKeyRangeRead{}
+		var attemptRead contractsupply.HolderKeyRangeRead
 		if err := setBoundedReadTimeout(attemptCtx, queryer, timeout); err != nil {
 			return fmt.Errorf("set supply chain impact holder key-range timeout: %w", err)
 		}
@@ -299,7 +300,7 @@ func (s SupplyChainImpactFanOutStore) findHolderScopesByKeyRangeLSNFenced(
 			if qErr != nil {
 				qErr = classifyFanOutReadError(qErr)
 			}
-			attemptRead.Statements = append(attemptRead.Statements, supplychaincore.HolderReadStatement{Kind: kind, Range: rangeIndex, Duration: time.Since(start), Err: qErr})
+			attemptRead.Statements = append(attemptRead.Statements, contractsupply.HolderReadStatement{Kind: kind, Range: rangeIndex, Duration: time.Since(start), Err: qErr})
 			if qErr != nil {
 				return qErr
 			}
@@ -379,4 +380,4 @@ func queryScopeIDs(ctx context.Context, tx db.Transaction, query string, args ..
 
 // The production store always satisfies the key-range seam: a decorator that
 // stops forwarding it silently restores the unbounded hot singleton (#10643).
-var _ supplychaincore.HolderKeyRangeReader = SupplyChainImpactFanOutStore{}
+var _ contractsupply.HolderKeyRangeReader = SupplyChainImpactFanOutStore{}

@@ -10,8 +10,9 @@ import (
 	"errors"
 	"fmt"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
+	"github.com/eshu-hq/eshu/go/internal/contract/model/supply/cvss"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -255,8 +256,8 @@ type supplyChainImpactTx struct {
 }
 
 var (
-	_ supplychaincore.ProtectedScanImpactPublisher  = (*supplyChainImpactTx)(nil)
-	_ supplychaincore.ProtectedScanImpactAuthorizer = (*supplyChainImpactTx)(nil)
+	_ contractsupply.ProtectedScanImpactPublisher  = (*supplyChainImpactTx)(nil)
+	_ contractsupply.ProtectedScanImpactAuthorizer = (*supplyChainImpactTx)(nil)
 )
 
 // supplyChainImpactPolicyPinsQuery reads the current protected policy pins
@@ -281,7 +282,7 @@ $1,$2,$3,$4::jsonb,$5,$6::uuid)`
 // back.
 func (t *supplyChainImpactTx) AuthorizeProtectedScanImpactResults(
 	ctx context.Context,
-	set supplychaincore.ProtectedScanImpactPublicationSet,
+	set contractsupply.ProtectedScanImpactPublicationSet,
 ) error {
 	if t.tx == nil {
 		return fmt.Errorf("protected impact publication transaction is unavailable")
@@ -289,7 +290,7 @@ func (t *supplyChainImpactTx) AuthorizeProtectedScanImpactResults(
 	if !set.CompleteSet {
 		return fmt.Errorf("protected impact publication set is not complete")
 	}
-	document, err := supplychaincore.MarshalImpactPublicationSetDocument(set)
+	document, err := contractsupply.MarshalImpactPublicationSetDocument(set)
 	if err != nil {
 		return fmt.Errorf("marshal protected impact publication set: %w", err)
 	}
@@ -312,12 +313,12 @@ func (t *supplyChainImpactTx) AuthorizeProtectedScanImpactResults(
 // authorized one is rejected before any publication row is touched.
 func (t *supplyChainImpactTx) PublishProtectedScanImpactResults(
 	ctx context.Context,
-	set supplychaincore.ProtectedScanImpactPublicationSet,
+	set contractsupply.ProtectedScanImpactPublicationSet,
 ) error {
 	if t.tx == nil {
 		return fmt.Errorf("protected impact publication transaction is unavailable")
 	}
-	document, err := supplychaincore.MarshalImpactPublicationSetDocument(set)
+	document, err := contractsupply.MarshalImpactPublicationSetDocument(set)
 	if err != nil {
 		return fmt.Errorf("marshal protected impact publication set: %w", err)
 	}
@@ -371,7 +372,7 @@ func (t supplyChainImpactTx) QueryContext(
 	ctx context.Context,
 	query string,
 	args ...any,
-) (supplychaincore.SupplyChainImpactRows, error) {
+) (contractsupply.SupplyChainImpactRows, error) {
 	rows, err := t.tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, t.classifyFactWriteStopped(ctx, err)

@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 // The #10972 cover rule: does a queued holder row's next pass already derive a
@@ -26,7 +26,7 @@ import (
 // is only reached inside a CASE branch that has already proved an array.
 
 // fanOutStampSQL is the stored stamp of the row the statement reads.
-const fanOutStampSQL = `work.payload->'` + supplychaincore.PayloadKeyFanOutOrigin + `'`
+const fanOutStampSQL = `work.payload->'` + contractsupply.PayloadKeyFanOutOrigin + `'`
 
 // fanOutStampAbsentSQL is TRUE when the stamp expression is absent: the key is
 // missing, JSON null, or not an object. It is the one place the absent rule
@@ -43,12 +43,12 @@ func fanOutStampAbsentSQL(stamp string) string {
 // array, an empty array, or the sentinel. A pass with such a stamp derives
 // every CVE, so it covers any change. Never NULL.
 func fanOutStampUnboundedSQL(stamp string) string {
-	cves := stamp + `->'` + supplychaincore.FanOutStampCVEKey + `'`
+	cves := stamp + `->'` + contractsupply.FanOutStampCVEKey + `'`
 	return `(CASE
             WHEN ` + fanOutStampAbsentSQL(stamp) + ` THEN TRUE
             WHEN jsonb_typeof(` + cves + `) IS DISTINCT FROM 'array' THEN TRUE
             WHEN jsonb_array_length(` + cves + `) = 0 THEN TRUE
-            ELSE ` + cves + ` @> '["` + supplychaincore.FanOutStampSentinel + `"]'::jsonb
+            ELSE ` + cves + ` @> '["` + contractsupply.FanOutStampSentinel + `"]'::jsonb
         END)`
 }
 
@@ -57,7 +57,7 @@ func fanOutStampUnboundedSQL(stamp string) string {
 // (boundedArg) and the stored set contains every id of cvesArg. An unbounded
 // change is covered only by an unbounded stamp. Never NULL.
 func fanOutStampCoversSQL(stamp, cvesArg, boundedArg string) string {
-	cves := stamp + `->'` + supplychaincore.FanOutStampCVEKey + `'`
+	cves := stamp + `->'` + contractsupply.FanOutStampCVEKey + `'`
 	return `COALESCE(` + fanOutStampUnboundedSQL(stamp) + `
             OR (` + boundedArg + ` AND ` + cves + ` @> ` + cvesArg + `), FALSE)`
 }
@@ -71,7 +71,7 @@ func fanOutStampCoversSQL(stamp, cvesArg, boundedArg string) string {
 // id of the change. FALSE for every other status. Never NULL.
 func fanOutQueuedRowCoversSQL(cvesArg, boundedArg string) string {
 	return `COALESCE(work.status IN ('pending', 'retrying') AND (
-            (work.payload->'` + supplychaincore.PayloadKeyFanOutOwed + `' = 'true'::jsonb) IS TRUE
+            (work.payload->'` + contractsupply.PayloadKeyFanOutOwed + `' = 'true'::jsonb) IS TRUE
          OR work.attempt_count + CASE WHEN work.status = 'retrying' AND ` +
 		reducerNonCountingFailureClassPredicateSQL("work") + ` THEN 0 ELSE 1 END > 1
          OR ` + fanOutStampCoversSQL(fanOutStampSQL, cvesArg, boundedArg) + `
@@ -86,7 +86,7 @@ func fanOutQueuedRowCoversSQL(cvesArg, boundedArg string) string {
 func fanOutChangeArgs(stampOut []string) (string, bool, error) {
 	bounded := len(stampOut) > 0
 	for _, id := range stampOut {
-		if id == supplychaincore.FanOutStampSentinel {
+		if id == contractsupply.FanOutStampSentinel {
 			bounded = false
 		}
 	}

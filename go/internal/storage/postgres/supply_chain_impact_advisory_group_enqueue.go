@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/advisory"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 // advisoryGroupProjectionCause is the reason stamped on every

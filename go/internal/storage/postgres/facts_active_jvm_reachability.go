@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
@@ -160,7 +160,7 @@ func (s FactStore) jvmReachabilityDeltaOverlayTelemetry() deltaOverlayTelemetry 
 // repeatable-read snapshot.
 func (s FactStore) ListActiveJVMReachabilityFacts(
 	ctx context.Context,
-	filter supplychaincore.JVMReachabilityFactFilter,
+	filter contractsupply.JVMReachabilityFactFilter,
 ) ([]facts.Envelope, error) {
 	if s.database == nil {
 		return nil, fmt.Errorf("fact store database is required")

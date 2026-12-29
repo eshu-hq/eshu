@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -37,7 +39,7 @@ import (
 // attachment's terminal Ack reopens the pass at once. The wait is bounded by
 // ELAPSED TIME (crossscope.ProducerReadinessMaxWait from the attachment row's
 // last-workable time), never by an attempt comparison.
-const SBOMAttachmentNotReadyFailureClass = "supply_chain_impact_sbom_attachment_not_ready"
+const SBOMAttachmentNotReadyFailureClass = contractsupply.SBOMAttachmentNotReadyFailureClass
 
 // AttachmentWaitDeferredInFlight defines a supply-chain domain constant in the core package.
 const

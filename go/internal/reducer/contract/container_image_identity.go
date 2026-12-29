@@ -3,28 +3,28 @@
 
 package contract
 
-import "errors"
+import contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 
 // ContainerImageIdentityOutcome names the reducer decision for one image
 // reference seen in Git or runtime evidence.
-type ContainerImageIdentityOutcome string
+type ContainerImageIdentityOutcome = contractdomain.ContainerImageIdentityOutcome
 
 const (
 	// ContainerImageIdentityExactDigest means the source reference already
 	// named a digest also observed in registry facts.
-	ContainerImageIdentityExactDigest ContainerImageIdentityOutcome = "exact_digest"
+	ContainerImageIdentityExactDigest = contractdomain.ContainerImageIdentityExactDigest
 	// ContainerImageIdentityTagResolved means one registry tag observation
 	// resolved the source tag to exactly one digest.
-	ContainerImageIdentityTagResolved ContainerImageIdentityOutcome = "tag_resolved"
+	ContainerImageIdentityTagResolved = contractdomain.ContainerImageIdentityTagResolved
 	// ContainerImageIdentityAmbiguousTag means tag observations for the same
 	// image reference point at multiple digests.
-	ContainerImageIdentityAmbiguousTag ContainerImageIdentityOutcome = "ambiguous_tag"
+	ContainerImageIdentityAmbiguousTag = contractdomain.ContainerImageIdentityAmbiguousTag
 	// ContainerImageIdentityUnresolved means no registry digest observation
 	// matched the source image reference.
-	ContainerImageIdentityUnresolved ContainerImageIdentityOutcome = "unresolved"
+	ContainerImageIdentityUnresolved = contractdomain.ContainerImageIdentityUnresolved
 	// ContainerImageIdentityStaleTag means runtime evidence resolved a tag to
 	// a digest that registry facts report as the previous digest.
-	ContainerImageIdentityStaleTag ContainerImageIdentityOutcome = "stale_tag"
+	ContainerImageIdentityStaleTag = contractdomain.ContainerImageIdentityStaleTag
 )
 
 // ContainerImageIdentityFactKind names the durable fact kind the
@@ -33,7 +33,7 @@ const (
 // importing the reducer root package, which would violate the strictly
 // downward package-import direction (root -> family -> shared-core ->
 // contract).
-const ContainerImageIdentityFactKind = "reducer_container_image_identity"
+const ContainerImageIdentityFactKind = contractdomain.ContainerImageIdentityFactKind
 
 // ErrContainerImageIdentityGenerationNotActive reports that the activation
 // epoch read found no row for the intent's (scope, generation): the
@@ -44,6 +44,4 @@ const ContainerImageIdentityFactKind = "reducer_container_image_identity"
 // defers (GenerationNotYetActiveError), a superseded one acks as superseded,
 // and a generation the check still calls current re-reads once before
 // surfacing loudly (issue #6502).
-var ErrContainerImageIdentityGenerationNotActive = errors.New(
-	"container image identity generation is not active",
-)
+var ErrContainerImageIdentityGenerationNotActive = contractdomain.ErrContainerImageIdentityGenerationNotActive

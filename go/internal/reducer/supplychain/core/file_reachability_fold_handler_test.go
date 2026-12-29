@@ -43,7 +43,11 @@ func (l *foldingStatsLoader) ListActiveSupplyChainImpactFactsWithStats(
 			kept = append(kept, envelope)
 			continue
 		}
-		if filter.FileFold.Add(envelope) {
+		fileAdder, ok := filter.FileFold.(interface{ Add(facts.Envelope) bool })
+		if !ok {
+			return nil, stats, err
+		}
+		if fileAdder.Add(envelope) {
 			stats.FoldedFiles++
 			stats.FoldedPayloadBytes += l.foldedBytes
 		}

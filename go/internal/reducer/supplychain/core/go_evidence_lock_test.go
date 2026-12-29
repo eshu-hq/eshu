@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
@@ -37,7 +38,7 @@ func TestGoEvidenceLockKeyDiffersFromTheConflictDomainKey(t *testing.T) {
 	t.Parallel()
 
 	scope, generation := "go-reachability://repository:r_1", "gen-1"
-	goKey := SupplyChainImpactGoEvidenceLockKey(scope)
+	goKey := contractsupply.SupplyChainImpactGoEvidenceLockKey(scope)
 	for _, domainKey := range []string{
 		writer.SupplyChainImpactConflictDomainKeyExported(scope, generation),
 		writer.SupplyChainImpactConflictDomainKeyExported(scope, ""),
@@ -47,7 +48,7 @@ func TestGoEvidenceLockKeyDiffersFromTheConflictDomainKey(t *testing.T) {
 			t.Fatalf("go-evidence lock key %q equals a conflict-domain key", goKey)
 		}
 	}
-	if SupplyChainImpactGoEvidenceLockKey("a") == SupplyChainImpactGoEvidenceLockKey("b") {
+	if contractsupply.SupplyChainImpactGoEvidenceLockKey("a") == contractsupply.SupplyChainImpactGoEvidenceLockKey("b") {
 		t.Fatal("distinct go scopes share a lock key")
 	}
 }
@@ -90,8 +91,8 @@ func TestWriteLocksGoEvidenceThenRechecksLastBeforeCommit(t *testing.T) {
 		t.Fatalf("statements = %d, want the pass then the closing lock, recheck and marker", n)
 	}
 	wantKeys := []string{
-		SupplyChainImpactGoEvidenceLockKey("go-reachability://repository:r_a"),
-		SupplyChainImpactGoEvidenceLockKey("go-reachability://repository:r_b"),
+		contractsupply.SupplyChainImpactGoEvidenceLockKey("go-reachability://repository:r_a"),
+		contractsupply.SupplyChainImpactGoEvidenceLockKey("go-reachability://repository:r_b"),
 	}
 	for i, key := range wantKeys {
 		got := all[n-4+i]

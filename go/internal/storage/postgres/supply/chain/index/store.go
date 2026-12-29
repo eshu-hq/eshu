@@ -11,8 +11,10 @@ import (
 	"strings"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/supply/impact"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
@@ -114,15 +116,16 @@ type MarkerState struct {
 	CompletedAt        time.Time
 }
 
-// Store implements supplychaincore.SupplyChainImpactCatalogAssetIndexPort over
-// Postgres (#11943 Stage 2B-1).
+// Store implements the catalog/asset index port over Postgres (#11943 Stage
+// 2B-1): the Layer 0 key half (contractsupply.CatalogAssetIndexKeys) plus the
+// envelope reads.
 type Store struct {
 	DB             db.ExecQueryer
 	Instruments    *telemetry.Instruments
-	ManifestReader supplychaincore.ManifestDependencyGenerationReader
+	ManifestReader supplyimpact.ManifestDependencyReader
 }
 
-var _ supplychaincore.SupplyChainImpactCatalogAssetIndexPort = Store{}
+var _ contractsupply.CatalogAssetIndexKeys = Store{}
 
 // NewStore wraps database for normalized catalog/asset index persistence.
 func NewStore(database db.ExecQueryer) Store {
@@ -136,7 +139,7 @@ func (s Store) WithInstruments(inst *telemetry.Instruments) Store {
 }
 
 // WithManifestReader wires a ManifestDependencyGenerationReader onto a copy of Store.
-func (s Store) WithManifestReader(reader supplychaincore.ManifestDependencyGenerationReader) Store {
+func (s Store) WithManifestReader(reader supplyimpact.ManifestDependencyReader) Store {
 	s.ManifestReader = reader
 	return s
 }

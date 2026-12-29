@@ -5,10 +5,10 @@ package fanout
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
+
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
@@ -27,64 +27,25 @@ import (
 // and the stamp consume): they compare it exactly, except in a pass that
 // derived nothing in the stamped set, which may ignore it (#11757,
 // decideReplayClear).
-const FanOutStampFencingTokenKey = "fencing_token"
+const FanOutStampFencingTokenKey = contractsupply.FanOutStampFencingTokenKey
 
 // FanOutOriginCVEIDCap bounds the CVE ids one stamp carries, so a widely
 // shared CVE does not bloat every reopened item's payload. It is deliberately
 // wider than one holder-read statement (fanOutHolderReadChunk): the stamp
 // names the whole change the pass fanned out, and the handler re-chunks it
-// into bounded statements on the next drain.
-const FanOutOriginCVEIDCap = fanOutCVEChunk
+// into bounded statements on the next drain. It no longer sizes holder-read
+// statements.
+const FanOutOriginCVEIDCap = contractsupply.FanOutOriginCVEIDCap
 
 // FanOutOrigin names the pass that caused a reopen.
-type FanOutOrigin struct {
-	SourceScopeID      string
-	SourceGenerationID string
-	SourceIntentID     string
-	// CVEIDs are the sorted, de-duplicated, capped lookup ids the committing
-	// pass fanned out for (#9740, #10408): member-expanded changed ids plus
-	// the touched group set. A holder the fan-out's row read returned carries
-	// only the read chunks that returned it (#11974); every other holder
-	// carries the whole set. Empty on stamps written before the set existed
-	// and on enqueued first passes, which always run full. Above
-	// FanOutOriginCVEIDCap the stamp carries only FanOutStampSentinel. The
-	// field and wire key keep their CVE names for rolling-upgrade
-	// compatibility; the set has carried advisory and member ids since #10408.
-	CVEIDs []string
-	// FencingToken is the origin pass's evidence-read token (#11613). The
-	// stamp carries it only when positive; zero (manifest markers, the
-	// retraction in-transaction reopen, old binaries) writes no key, and
-	// absent reads as unset so the shadow predicate fails closed.
-	FencingToken int64
-	// Stage2B1Backfill marks holder reopens triggered by Stage 2B-1 backfill
-	// dirty triggers so the reopened fact_work_items payload keeps
-	// "stage2b1_backfill": true until completion.
-	Stage2B1Backfill bool
-}
+type FanOutOrigin = contractsupply.FanOutOrigin
 
 // CapFanOutStampCVEIDs sorts and de-duplicates ids for a stamp, replacing an
 // over-cap set with the sentinel alone. The empty set stays empty: a reopen
 // that names no CVE ids runs a full pass, it does not clear anything. The
 // store applies it at the write boundary too, so every stamp writer shares
 // the one canonical shape.
-func CapFanOutStampCVEIDs(ids []string) []string {
-	set := make(map[string]struct{}, len(ids))
-	for _, id := range ids {
-		if id == "" {
-			continue
-		}
-		set[id] = struct{}{}
-	}
-	if len(set) > FanOutOriginCVEIDCap {
-		return []string{evidence.FanOutStampSentinel}
-	}
-	out := make([]string, 0, len(set))
-	for id := range set {
-		out = append(out, id)
-	}
-	sort.Strings(out)
-	return out
-}
+var CapFanOutStampCVEIDs = contractsupply.CapFanOutStampCVEIDs
 
 // fanOutHolderOrigin picks one holder's reopen origin: an SBOM-product
 // holder takes the sentinel origin, a holder with chunk evidence takes its
@@ -110,20 +71,7 @@ func fanOutHolderOrigin(origin, sbomOrigin FanOutOrigin, holder string, sbomSet 
 // and a reopen that names no ids does the same. The fencing-token key is
 // present only when the origin names a positive token, so token-less stamps
 // stay byte-identical to before.
-func FanOutStampJSON(origin FanOutOrigin) ([]byte, error) {
-	stamp := map[string]any{
-		"scope_id":      origin.SourceScopeID,
-		"generation_id": origin.SourceGenerationID,
-		"intent_id":     origin.SourceIntentID,
-	}
-	if len(origin.CVEIDs) > 0 {
-		stamp[evidence.FanOutStampCVEKey] = origin.CVEIDs
-	}
-	if origin.FencingToken > 0 {
-		stamp[FanOutStampFencingTokenKey] = origin.FencingToken
-	}
-	return json.Marshal(stamp)
-}
+var FanOutStampJSON = contractsupply.FanOutStampJSON
 
 // FanOutStampFencingToken reads the origin pass's fencing token out of a
 // decoded stamp (the bare map FanOutStampJSON emits). A stamp without the

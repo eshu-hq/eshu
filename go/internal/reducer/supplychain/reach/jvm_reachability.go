@@ -7,6 +7,8 @@ import (
 	"context"
 	"strings"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/packageidentity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -20,10 +22,7 @@ const JvmRuntimeReachabilityPackageAPIReachable = "jvm_package_api_reachable"
 
 // JVMReachabilityFactFilter bounds active parser/SCIP evidence loading for
 // Maven and Gradle impact findings.
-type JVMReachabilityFactFilter struct {
-	RepositoryIDs []string
-	APIPackages   []string
-}
+type JVMReachabilityFactFilter = contractsupply.JVMReachabilityFactFilter
 
 // ActiveJVMReachabilityFactLoader defines a supply-chain domain type in the reach package.
 type ActiveJVMReachabilityFactLoader interface {

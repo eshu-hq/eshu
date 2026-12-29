@@ -9,7 +9,8 @@ import (
 	"fmt"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -439,8 +440,8 @@ func scanWinnersStagingText(ctx context.Context, q db.Queryer, query, what strin
 // StagingDepthUpperBound says so. ScopeMarks is the log's queued scope rows
 // (#11836), read in the same snapshot. Ages are taken against the database
 // clock the statement returns, the same domain as captured_at.
-func (s SupplyChainImpactWinnersStore) DirtyLogStats(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersDirtyStats, error) {
-	var stats supplychaincore.SupplyChainImpactWinnersDirtyStats
+func (s SupplyChainImpactWinnersStore) DirtyLogStats(ctx context.Context) (contractsupply.SupplyChainImpactWinnersDirtyStats, error) {
+	var stats contractsupply.SupplyChainImpactWinnersDirtyStats
 	if s.DB == nil {
 		return stats, fmt.Errorf("supply chain impact winners database is required")
 	}

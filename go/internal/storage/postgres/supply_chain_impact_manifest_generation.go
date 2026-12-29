@@ -9,17 +9,14 @@ import (
 	"fmt"
 	"strings"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/supply/impact"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
-
-// The production fan-out port (cmd/reducer supplyChainImpactFanOutFor returns
-// this store unwrapped) must satisfy the reader the marker branch asserts;
-// without it every marker intent fails terminally on its first claim.
-var _ supplychaincore.ManifestDependencyGenerationReader = SupplyChainImpactFanOutStore{}
 
 // manifestGenerationColumns is the sixteen-column fact projection
 // scanSupplyChainImpactFact decodes.
@@ -139,7 +136,7 @@ WHERE intent.scope_id = $1
         AND work.generation_id = prior.generation_id
         AND work.stage = 'reducer'
         AND work.domain = 'supply_chain_impact'
-        AND work.payload ? '` + supplychaincore.PayloadKeyManifestTriggerCompleted + `'
+        AND work.payload ? '` + contractsupply.PayloadKeyManifestTriggerCompleted + `'
   )
 ORDER BY prior.ingested_at DESC, prior.generation_id DESC
 LIMIT 1
@@ -168,7 +165,7 @@ LIMIT $4
 `
 
 // ReadManifestDependencyGeneration implements
-// supplychaincore.ManifestDependencyGenerationReader (#9874). In one read-only
+// ManifestDependencyGenerationReader (#9874). In one read-only
 // transaction under the holder-read timeout it decides the activation state
 // with the shared generation freshness check (equal: active; pending before
 // activation: pending; anything older, failed, or pruned: superseded), then
@@ -184,8 +181,8 @@ func (s SupplyChainImpactFanOutStore) ReadManifestDependencyGeneration(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-) (supplychaincore.ManifestDependencyGeneration, error) {
-	var out supplychaincore.ManifestDependencyGeneration
+) (supplyimpact.ManifestDependencyGeneration, error) {
+	var out supplyimpact.ManifestDependencyGeneration
 	tx, err := s.beginBoundedRead(ctx)
 	if err != nil {
 		return out, err
@@ -196,15 +193,15 @@ func (s SupplyChainImpactFanOutStore) ReadManifestDependencyGeneration(
 	var notYet reducercontract.GenerationNotYetActiveError
 	switch {
 	case errors.As(err, &notYet):
-		out.Activation = supplychaincore.ManifestGenerationPending
+		out.Activation = contractsupply.ManifestGenerationPending
 		return out, nil
 	case err != nil:
 		return out, classifyFanOutReadError(err)
 	case !current:
-		out.Activation = supplychaincore.ManifestGenerationSuperseded
+		out.Activation = contractsupply.ManifestGenerationSuperseded
 		return out, nil
 	}
-	out.Activation = supplychaincore.ManifestGenerationActive
+	out.Activation = contractsupply.ManifestGenerationActive
 	store := FactStore{database: tx}
 	// rows caches each generation's rows for the pass: a base full shared by
 	// several delta views, or a baseline that is also the current delta's
@@ -219,12 +216,12 @@ func (s SupplyChainImpactFanOutStore) ReadManifestDependencyGeneration(
 		return out, err
 	}
 	chain, err := queryManifestGenerationIDs(ctx, tx, manifestChainQuery,
-		scopeID, generationID, baselineID, supplychaincore.ManifestTriggerChainDepthCap)
+		scopeID, generationID, baselineID, contractsupply.ManifestTriggerChainDepthCap)
 	if err != nil {
 		return out, err
 	}
 	// (W, current] is the intermediates plus the current generation.
-	if len(chain)+1 > supplychaincore.ManifestTriggerChainDepthCap {
+	if len(chain)+1 > contractsupply.ManifestTriggerChainDepthCap {
 		out.Degraded = true
 		return out, nil
 	}
@@ -286,8 +283,8 @@ func readManifestView(
 	cache manifestRowCache,
 	scopeID string,
 	generationID string,
-) (supplychaincore.ManifestDependencyView, error) {
-	view := supplychaincore.ManifestDependencyView{GenerationID: generationID}
+) (supplyimpact.ManifestDependencyView, error) {
+	view := supplyimpact.ManifestDependencyView{GenerationID: generationID}
 	var err error
 	if view.Rows, err = cache.rowsFor(ctx, tx, scopeID, generationID); err != nil {
 		return view, err

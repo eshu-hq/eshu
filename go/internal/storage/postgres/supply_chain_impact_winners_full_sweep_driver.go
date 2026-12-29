@@ -8,7 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -74,7 +75,7 @@ type winnersFullSweepOutcome struct {
 	Step winnersFullSweepStep
 	// Result carries the guard's stop flags (Skipped, ContractCurrent,
 	// StoodDown) and, on the final step, the sweep totals.
-	Result supplychaincore.SupplyChainImpactWinnersResweep
+	Result contractsupply.SupplyChainImpactWinnersResweep
 	// Batch is the committed batch's counts.
 	Batch winnersFullSweepCounts
 	// Sweep is the sweep row after the step.
@@ -187,7 +188,7 @@ func (s SupplyChainImpactWinnersStore) stepWinnersFullSweep(
 	}
 	if !claimed {
 		return winnersFullSweepOutcome{
-			Result:     supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true},
+			Result:     contractsupply.SupplyChainImpactWinnersResweep{Skipped: true},
 			SkipReason: telemetry.SupplyChainImpactWinnersFullSweepSkipLockBusy,
 		}, nil
 	}
@@ -224,7 +225,7 @@ func (s SupplyChainImpactWinnersStore) stepWinnersFullSweep(
 		return winnersFullSweepOutcome{Result: stop, Sweep: sweep, SkipReason: telemetry.SupplyChainImpactWinnersFullSweepSkipContractCurrent}, nil
 	case winnersFullSweepPlanStandDown:
 		return winnersFullSweepOutcome{
-			Result: supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, Sweep: sweep,
+			Result: contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, Sweep: sweep,
 			SkipReason: telemetry.SupplyChainImpactWinnersFullSweepSkipStoodDown,
 		}, nil
 	case winnersFullSweepPlanStart:
@@ -236,7 +237,7 @@ func (s SupplyChainImpactWinnersStore) stepWinnersFullSweep(
 			// The call cannot prove a start reason under the lock: it
 			// starts nothing, and a running sweep that needs a restart is
 			// aborted so the route that can prove its reason starts anew.
-			return winnersFullSweepSkipAborting(ctx, tx, sweep, supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, skip)
+			return winnersFullSweepSkipAborting(ctx, tx, sweep, contractsupply.SupplyChainImpactWinnersResweep{Skipped: true}, skip)
 		}
 		out, err := s.startWinnersFullSweepStep(ctx, tx, sweep, reason)
 		out.StoredContract = stored.StoredVersion
@@ -262,7 +263,7 @@ func winnersFullSweepSkipAborting(
 	ctx context.Context,
 	tx db.Transaction,
 	sweep winnersFullSweep,
-	result supplychaincore.SupplyChainImpactWinnersResweep,
+	result contractsupply.SupplyChainImpactWinnersResweep,
 	reason string,
 ) (winnersFullSweepOutcome, error) {
 	out := winnersFullSweepOutcome{Result: result, Sweep: sweep, SkipReason: reason}
@@ -322,7 +323,7 @@ const (
 // full's contract re-read does.
 func planWinnersFullSweepStep(
 	sweep winnersFullSweep,
-	stored supplychaincore.SupplyChainImpactWinnersContract,
+	stored contractsupply.SupplyChainImpactWinnersContract,
 	guard winnersFullGuard,
 	watermark time.Time,
 ) winnersFullSweepPlan {
@@ -357,7 +358,7 @@ func planWinnersFullSweepStep(
 func (r winnersFullSweepRequest) provenStartReason(
 	ctx context.Context,
 	tx db.Transaction,
-	stored supplychaincore.SupplyChainImpactWinnersContract,
+	stored contractsupply.SupplyChainImpactWinnersContract,
 	running bool,
 ) (reason, skip string, err error) {
 	switch {

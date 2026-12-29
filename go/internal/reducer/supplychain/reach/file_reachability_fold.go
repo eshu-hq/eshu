@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -112,7 +113,7 @@ func (f *FileReachabilityFold) Files() int {
 // Clone returns a deep copy of f so a retryable read attempt (such as an
 // LSN-fenced standby read falling back to primary on SQLSTATE 40001, #11938)
 // can fold files without mutating the caller's fold until the attempt commits.
-func (f *FileReachabilityFold) Clone() *FileReachabilityFold {
+func (f *FileReachabilityFold) Clone() contractsupply.FileFoldSnapshot {
 	if f == nil {
 		return nil
 	}
@@ -147,11 +148,28 @@ func (f *FileReachabilityFold) Clone() *FileReachabilityFold {
 }
 
 // ReplaceFrom overwrites f with other's state after a retryable attempt commits.
-func (f *FileReachabilityFold) ReplaceFrom(other *FileReachabilityFold) {
-	if f == nil || other == nil {
+// A nil other fails the type assertion exactly like a foreign snapshot, so no
+// separate nil check is needed: both leave the fold unchanged.
+func (f *FileReachabilityFold) ReplaceFrom(other contractsupply.FileFoldSnapshot) {
+	if f == nil {
 		return
 	}
-	*f = *other
+	concrete, ok := other.(*FileReachabilityFold)
+	if !ok || concrete == nil {
+		return
+	}
+	*f = *concrete
+}
+
+// sortedFoldedFileIDs lists the fact IDs the fold absorbed, in byte order:
+// the same order AppendEvidenceFactIDs contributes them.
+func (f *FileReachabilityFold) sortedFoldedFileIDs() []string {
+	ids := make([]string, 0, len(f.Seen))
+	for factID := range f.Seen {
+		ids = append(ids, factID)
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // DigestEnvelope returns the envelope the index builders read in place of the
@@ -165,7 +183,10 @@ func (f *FileReachabilityFold) DigestEnvelope() (facts.Envelope, bool) {
 	return facts.Envelope{
 		FactID:   FileReachabilityDigestFactKind,
 		FactKind: FileReachabilityDigestFactKind,
-		Payload:  map[string]any{fileReachabilityDigestPayloadKey: f},
+		Payload: map[string]any{
+			fileReachabilityDigestPayloadKey:                       f,
+			contractsupply.PayloadKeyFileReachabilityDigestFileIDs: f.sortedFoldedFileIDs(),
+		},
 	}, true
 }
 
@@ -182,7 +203,10 @@ func (f *FileReachabilityFold) PythonReachabilityDigestEnvelope() (facts.Envelop
 	return facts.Envelope{
 		FactID:   pythonReachabilityDigestFactID,
 		FactKind: FileReachabilityDigestFactKind,
-		Payload:  map[string]any{fileReachabilityDigestPayloadKey: f},
+		Payload: map[string]any{
+			fileReachabilityDigestPayloadKey:                       f,
+			contractsupply.PayloadKeyFileReachabilityDigestFileIDs: f.sortedFoldedFileIDs(),
+		},
 	}, true
 }
 

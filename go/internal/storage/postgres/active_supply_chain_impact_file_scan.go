@@ -4,10 +4,11 @@
 package postgres
 
 import (
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // scanTypedSizedSupplyChainImpactFact is scanSizedSupplyChainImpactFact with
@@ -29,9 +30,13 @@ func scanTypedSizedSupplyChainImpactFact(rows db.Rows) (facts.Envelope, int, err
 	); err != nil {
 		return facts.Envelope{}, 0, err
 	}
-	typed, err := supplychaincore.DecodeTypedFileEnvelope(rawPayload, envelope.FactID, envelope.ScopeID, envelope.IsTombstone)
+	typedPayload, err := payloadstore.DecodeTypedFilePayload(rawPayload)
 	if err != nil {
 		return facts.Envelope{}, 0, err
+	}
+	typed := facts.Envelope{
+		FactID: envelope.FactID, ScopeID: envelope.ScopeID,
+		Payload: contractsupply.ProjectTypedFilePayloadMap(typedPayload), IsTombstone: envelope.IsTombstone,
 	}
 	typed.FactKind = envelope.FactKind
 	typed.GenerationID = envelope.GenerationID

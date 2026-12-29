@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -31,7 +33,7 @@ const
 // singletons time out as shipped singletons and concurrent direct-only
 // singletons breach the 2 s p95 bar, while the key-range read passes
 // every set).
-FanOutHolderHotMassRows = 10000
+FanOutHolderHotMassRows = contractsupply.FanOutHolderHotMassRows
 
 // FanOutHolderReadParallelism defines a supply-chain domain constant in the fanout package.
 const
@@ -63,7 +65,7 @@ FanOutHolderReadParallelism = 4
 // already-hot short-circuit from this constant while the member-arm LIMIT
 // comes from HolderMassProbeFillToCapRows, and the probe-cap guard test
 // pins the derivation, so the number lives here alone.
-const HolderMassProbeCap = FanOutHolderHotMassRows + 1
+const HolderMassProbeCap = contractsupply.HolderMassProbeCap
 
 // HolderMassProbeFillToCapRows bounds the group-members arm of the holder-mass
 // probe (#10681 design B). The arm counts through a per-id LATERAL with
@@ -75,7 +77,7 @@ const HolderMassProbeCap = FanOutHolderHotMassRows + 1
 // only splits more, never less. The postgres probe builds its arm-3 LIMIT
 // and CASE from this constant, and the probe-cap guard test pins the value,
 // so the number lives here alone beside HolderMassProbeCap.
-const HolderMassProbeFillToCapRows = 100
+const HolderMassProbeFillToCapRows = contractsupply.HolderMassProbeFillToCapRows
 
 // HolderMassEstimator is the optional mass probe behind adaptive holder-read
 // splitting (#10643). The production probe reports, per requested lookup
@@ -86,10 +88,7 @@ const HolderMassProbeFillToCapRows = 100
 // it keeps the legacy shape: one statement per fanOutHolderReadChunk-sized
 // chunk. The probe runs under the same 10 s guard as the holder read and
 // fails the same way, so a blind pass never proceeds on unmeasured ids.
-type HolderMassEstimator interface {
-	// EstimateHolderMasses returns the live finding-row count per lookup id.
-	EstimateHolderMasses(ctx context.Context, lookupIDs []string) (map[string]int64, error)
-}
+type HolderMassEstimator = contractsupply.HolderMassEstimator
 
 // FanOutSplitStats counts what adaptive splitting did for one pass: how many
 // holder-read statements ran, how many chunks split, how many singleton

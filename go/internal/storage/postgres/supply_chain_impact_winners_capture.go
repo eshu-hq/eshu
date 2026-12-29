@@ -9,9 +9,10 @@ import (
 	"fmt"
 	"sort"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -76,7 +77,7 @@ func winnersWriteConflictClass(err error) string {
 // fact_upsert once the transaction commits.
 func (t *supplyChainImpactTx) CaptureWinnersDirtyFacts(
 	ctx context.Context,
-	identifiers []supplychaincore.WinnersDirtyIdentifier,
+	identifiers []contractsupply.WinnersDirtyIdentifier,
 ) (int64, error) {
 	identifiers = sortDedupWinnersDirtyIdentifiers(identifiers)
 	if len(identifiers) == 0 {
@@ -107,11 +108,11 @@ func (t *supplyChainImpactTx) CaptureWinnersDirtyFacts(
 // buys no lock order — it keeps the statement's row batch deterministic and
 // the dedup keeps one statement from staging one unit twice. The order binds
 // one statement, not the whole writer transaction (#10851).
-func sortDedupWinnersDirtyIdentifiers(ids []supplychaincore.WinnersDirtyIdentifier) []supplychaincore.WinnersDirtyIdentifier {
+func sortDedupWinnersDirtyIdentifiers(ids []contractsupply.WinnersDirtyIdentifier) []contractsupply.WinnersDirtyIdentifier {
 	if len(ids) == 0 {
 		return nil
 	}
-	out := make([]supplychaincore.WinnersDirtyIdentifier, len(ids))
+	out := make([]contractsupply.WinnersDirtyIdentifier, len(ids))
 	copy(out, ids)
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]

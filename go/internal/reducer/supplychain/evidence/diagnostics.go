@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
@@ -47,62 +49,38 @@ const
 
 // SupplyChainImpactActiveEvidenceScopeResolution labels the statement
 // that resolves repository IDs to active scope IDs.
-SupplyChainImpactActiveEvidenceScopeResolution = "scope_resolution"
+SupplyChainImpactActiveEvidenceScopeResolution = contractsupply.SupplyChainImpactActiveEvidenceScopeResolution
 
 // SupplyChainImpactActiveEvidencePayloadPage defines a supply-chain domain constant in the evidence package.
 const
 
 // SupplyChainImpactActiveEvidencePayloadPage labels one primary-key
 // payload page.
-SupplyChainImpactActiveEvidencePayloadPage = "payload_page"
+SupplyChainImpactActiveEvidencePayloadPage = contractsupply.SupplyChainImpactActiveEvidencePayloadPage
 
 // SupplyChainImpactActiveEvidenceIdentity defines a supply-chain domain constant in the evidence package.
 const
 
 // SupplyChainImpactActiveEvidenceIdentity labels one canonical identity
 // stream page.
-SupplyChainImpactActiveEvidenceIdentity = "identity"
+SupplyChainImpactActiveEvidenceIdentity = contractsupply.SupplyChainImpactActiveEvidenceIdentity
 
 // SupplyChainImpactActiveEvidenceFileFold defines a supply-chain domain constant in the evidence package.
 const
 
 // SupplyChainImpactActiveEvidenceFileFold labels one parser file payload
 // page folded into a FileReachabilityFold instead of returned (#9781).
-SupplyChainImpactActiveEvidenceFileFold = "file_fold"
+SupplyChainImpactActiveEvidenceFileFold = contractsupply.SupplyChainImpactActiveEvidenceFileFold
 
 // SupplyChainImpactActiveEvidenceBranchStat is one statement of one
 // active-evidence load: its label, the rows it returned, and its wall time.
-type SupplyChainImpactActiveEvidenceBranchStat struct {
-	Branch   string
-	Rows     int
-	Duration time.Duration
-	// PayloadBytes is the raw payload bytes the statement read (payload_page,
-	// identity, file_fold); zero for statements that return only IDs (#9781).
-	PayloadBytes int64
-}
+type SupplyChainImpactActiveEvidenceBranchStat = contractsupply.SupplyChainImpactActiveEvidenceBranchStat
 
 // SupplyChainImpactActiveEvidenceLoadStats accounts for one
 // ListActiveSupplyChainImpactFacts call: every statement it issued, how many
 // fact IDs it resolved, how many payload pages it fetched, how many rows the
 // foreign-key guard returned, and whether the suppression tail was truncated.
-type SupplyChainImpactActiveEvidenceLoadStats struct {
-	Branches        []SupplyChainImpactActiveEvidenceBranchStat
-	ResolvedFactIDs int
-	PayloadPages    int
-	GuardRows       int
-	// GuardKinds lists, sorted and distinct, the kinds of the guard rows.
-	GuardKinds           []string
-	SuppressionTruncated bool
-	// FoldedFiles is how many parser file envelopes the load folded into the
-	// filter's FileFold instead of returning (#9781).
-	FoldedFiles int
-	// FoldedPayloadBytes is the raw JSON bytes of those files. They are decoded
-	// one row at a time and dropped, so they are never charged to the budget.
-	FoldedPayloadBytes int64
-	// RetainedPayloadBytes is the raw JSON bytes of the envelopes the load
-	// returned. The pass keeps them decoded, so the byte budget charges them.
-	RetainedPayloadBytes int64
-}
+type SupplyChainImpactActiveEvidenceLoadStats = contractsupply.SupplyChainImpactActiveEvidenceLoadStats
 
 // ActiveSupplyChainImpactFactStatsLoader is the optional loader surface that
 // reports per-statement accounting; loaders without it still work through

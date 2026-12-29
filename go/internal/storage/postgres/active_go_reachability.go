@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
@@ -189,10 +189,10 @@ var listActiveGoReachabilityFactsQuery = buildListActiveGoReachabilityFactsQuery
 // no store-level metric is added.
 func (s FactStore) ListActiveGoReachabilityFacts(
 	ctx context.Context,
-	filter supplychaincore.GoReachabilityFactFilter,
+	filter contractsupply.GoReachabilityFactFilter,
 ) ([]facts.Envelope, error) {
-	evidence, err := s.ListActiveGoReachabilityEvidence(ctx, filter)
-	return evidence.Facts, err
+	envelopes, _, err := s.ListActiveGoReachabilityEvidence(ctx, filter)
+	return envelopes, err
 }
 
 // ListActiveGoReachabilityEvidence is ListActiveGoReachabilityFacts plus the
@@ -203,22 +203,23 @@ func (s FactStore) ListActiveGoReachabilityFacts(
 // them.
 func (s FactStore) ListActiveGoReachabilityEvidence(
 	ctx context.Context,
-	filter supplychaincore.GoReachabilityFactFilter,
-) (supplychaincore.GoReachabilityEvidence, error) {
+	filter contractsupply.GoReachabilityFactFilter,
+) ([]facts.Envelope, []contractsupply.GoEvidenceGeneration, error) {
 	if s.database == nil {
-		return supplychaincore.GoReachabilityEvidence{}, fmt.Errorf("fact store database is required")
+		return nil, nil, fmt.Errorf("fact store database is required")
 	}
 	scopeIDs := goReachabilityScopeIDs(filter.RepositoryIDs)
 	if len(scopeIDs) == 0 {
-		return supplychaincore.GoReachabilityEvidence{}, nil
+		return nil, nil, nil
 	}
 	query, err := s.protectedImpactStaticFactSQL(listActiveGoReachabilityFactsQuery)
 	if err != nil {
-		return supplychaincore.GoReachabilityEvidence{}, err
+		return nil, nil, err
 	}
-	var evidence supplychaincore.GoReachabilityEvidence
+	var envelopes []facts.Envelope
+	var generations []contractsupply.GoEvidenceGeneration
 	err = withReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
-		scopes, generations, err := resolveGoReachabilityScopes(ctx, queryer, scopeIDs)
+		scopes, scopeGenerations, err := resolveGoReachabilityScopes(ctx, queryer, scopeIDs)
 		if err != nil {
 			return err
 		}
@@ -226,17 +227,17 @@ func (s FactStore) ListActiveGoReachabilityEvidence(
 			return nil
 		}
 		for i := range scopes {
-			evidence.Generations = append(evidence.Generations, supplychaincore.GoEvidenceGeneration{
-				ScopeID: scopes[i], GenerationID: generations[i],
+			generations = append(generations, contractsupply.GoEvidenceGeneration{
+				ScopeID: scopes[i], GenerationID: scopeGenerations[i],
 			})
 		}
-		evidence.Facts, err = listGoReachabilityFactRows(ctx, queryer, query, scopes, generations)
+		envelopes, err = listGoReachabilityFactRows(ctx, queryer, query, scopes, scopeGenerations)
 		return err
 	})
 	if err != nil {
-		return supplychaincore.GoReachabilityEvidence{}, err
+		return nil, nil, err
 	}
-	return evidence, nil
+	return envelopes, generations, nil
 }
 
 // resolveGoReachabilityScopes returns the active (scope, generation) pairs
