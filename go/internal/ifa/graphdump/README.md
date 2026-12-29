@@ -26,7 +26,7 @@ no Neo4j/Bolt dependency and no test requires Docker or a live graph
 `graphdump_test.go` uses.
 
 A live, Bolt-backed `Reader` implementation is out of this package's scope by
-design: `go/cmd/ifa`'s `ifa graph-dump` verb (`graphdump_reader.go`,
+design: `go/tools/cmd/ifa`'s `ifa graph-dump` verb (`graphdump_reader.go`,
 `graph_dump.go`) implements `Reader` over a real Neo4j session and is
 the only production caller. Keeping the Bolt dependency in `cmd/ifa` rather
 than here means a change to the driver, the connection lifecycle, or the
@@ -86,7 +86,8 @@ collector scopes.
 
 ```bash
 cd go && go test ./internal/ifa/graphdump/... -count=1
-cd go && go test -race ./internal/ifa/graphdump/... ./cmd/ifa/... -count=1
+cd go && go test -race ./internal/ifa/graphdump/... -count=1
+cd go/tools && go test -race ./cmd/ifa/... -count=1
 ```
 
 ## Related Docs

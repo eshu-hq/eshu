@@ -68,7 +68,9 @@ jobs:
       # HERE, named for what it is, instead of surfacing as a macOS build/test
       # failure that never compiled anything (#6615 follow-up to #6075).
       - name: Pre-warm Go modules
-        run: scripts/ci/go-mod-download-retry.sh
+        run: |
+          scripts/ci/go-mod-download-retry.sh
+          scripts/ci/go-mod-download-retry.sh go/tools
 
       # Gate scripts and Go tests that invoke the committed private-data gate
       # library require ripgrep and bash >= 4.3 (macOS ships bash 3.2). Without
@@ -84,6 +86,10 @@ jobs:
 
       - name: Run Go tests
         working-directory: go
+        run: go test ./... -count=1 -timeout 300s
+
+      - name: Run go/tools tests
+        working-directory: go/tools
         run: go test ./... -count=1 -timeout 300s
 
       - name: Upload logs

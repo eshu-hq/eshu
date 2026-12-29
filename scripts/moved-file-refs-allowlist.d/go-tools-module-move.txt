@@ -2,12 +2,13 @@
 # historical fixture records, and variable-resolved paths that still
 # resolve after the move.
 #
-# The golangci eshu-plugin baseline and the deadcode baseline key findings
-# by module-relative path. The moved packages now lint and deadcode-scan
-# from go/tools, where the same module-relative strings (`cmd/...`,
-# `internal/devcmd/...`, `internal/review/...`) resolve unchanged, so
-# repointing the baseline rows to repo-relative go/tools/... paths would
-# break the matching they exist for. The golden snapshot, guard/ifa/deploy
+# The deadcode baseline keys findings by module-relative path. The moved
+# packages now deadcode-scan from go/tools, where the same
+# module-relative strings (`internal/review/...`) resolve unchanged, so
+# repointing those rows to repo-relative go/tools/... paths would break
+# the matching they exist for. (The golangci eshu-plugin baseline rows
+# were instead regenerated to their go/tools-relative keys.) The golden
+# snapshot, guard/ifa/deploy
 # testdata, and the terraform fixture are frozen records whose prose names
 # paths as they stood when recorded. capability-stub-satellite.sh builds
 # its stub path from a go_dir that already points at go/tools. The
@@ -27,11 +28,3 @@ testdata/golden/e2e-20repo-snapshot.json:go/cmd/golden-corpus-gate/graph_bolt.go
 testdata/golden/e2e-20repo-snapshot.json:go/cmd/golden-corpus-gate/local_backend_scope_id.go
 testdata/golden/e2e-20repo-snapshot.json:go/cmd/golden-corpus-gate/query.go
 tests/fixtures/ecosystems/terraform_local_backend_demo/main.tf:go/cmd/golden-corpus-gate/local_backend_scope_id.go
-tools/golangci-lint-eshu/baseline_nolint.txt:go/cmd/fact-kind-registry/main_test.go
-tools/golangci-lint-eshu/baseline_nolint.txt:go/cmd/fact-kind-registry/render_contract.go
-tools/golangci-lint-eshu/baseline_nolint.txt:go/cmd/fact-kind-registry/validate_contract.go
-tools/golangci-lint-eshu/baseline_nolint.txt:go/cmd/factschema-diff/main_test.go
-tools/golangci-lint-eshu/baseline_nolint.txt:go/cmd/payload-usage-manifest/main_test.go
-tools/golangci-lint-eshu/baseline_nolint.txt:go/internal/devcmd/ci-gates/bash_resolver_test.go
-tools/golangci-lint-eshu/baseline_nolint.txt:go/internal/devcmd/ci-gates/main.go
-tools/golangci-lint-eshu/baseline_nolint.txt:go/internal/doctruth/verifier_terraform.go

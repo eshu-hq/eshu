@@ -9,7 +9,7 @@ landing: false
 
 # Ifá CLI reference
 
-`ifa` (`go/cmd/ifa`) is the Ifá conformance platform's command-line entry
+`ifa` (`go/tools/cmd/ifa`) is the Ifá conformance platform's command-line entry
 point. It dispatches to seven subcommands; running it with no arguments or an
 unknown subcommand prints usage. Flags below are taken directly from each
 subcommand's `-h` output.

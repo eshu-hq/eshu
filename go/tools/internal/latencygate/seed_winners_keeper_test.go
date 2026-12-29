@@ -87,7 +87,11 @@ func sweepWinnersStandIn(t *testing.T, standIn *winnersStandIn, routes int, befo
 		}
 		routeFailed := false
 		for req := 0; req < 22; req++ {
-			resp, err := http.Get(server.URL + "/api/v0/supply-chain/impact") //nolint:gosec // test stand-in URL
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL+"/api/v0/supply-chain/impact", nil) // #13507: test stand-in URL
+			if err != nil {
+				t.Fatalf("stand-in request build: %v", err)
+			}
+			resp, err := http.DefaultClient.Do(req)
 			if err != nil {
 				t.Fatalf("stand-in request: %v", err)
 			}

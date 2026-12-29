@@ -108,11 +108,11 @@ func expect(t *testing.T, got []string, err error, want string) {
 func TestCommandAWSSDKClosureImportsFixtures(t *testing.T) {
 	t.Parallel()
 	root := writeTree(t, map[string]string{
-		"go/go.mod":                             "module example.test/go\n",
-		"go/cmd/webhook-intake/main.go":         "package main\n\nfunc main() {}\n",
-		"go/cmd/workflow-coordinator/main.go":   "package main\n\nfunc main() {}\n",
-		"go/cmd/baz/qux/main.go":                "package main\n\nimport _ \"github.com/aws/aws-sdk-go-v2/service/s3\"\n\nfunc main() {}\n",
-		"go/cmd/cfg-user/main.go":               "package main\n\nimport (\n\t_ \"github.com/aws/aws-sdk-go-v2/config\"\n\t_ \"github.com/aws/aws-sdk-go-v2/credentials/stscreds\"\n)\n\nfunc main() {}\n",
+		"go/go.mod":                                   "module example.test/go\n",
+		"go/cmd/webhook-intake/main.go":               "package main\n\nfunc main() {}\n",
+		"go/cmd/workflow-coordinator/main.go":         "package main\n\nfunc main() {}\n",
+		"go/cmd/baz/qux/main.go":                      "package main\n\nimport _ \"github.com/aws/aws-sdk-go-v2/service/s3\"\n\nfunc main() {}\n",
+		"go/cmd/cfg-user/main.go":                     "package main\n\nimport (\n\t_ \"github.com/aws/aws-sdk-go-v2/config\"\n\t_ \"github.com/aws/aws-sdk-go-v2/credentials/stscreds\"\n)\n\nfunc main() {}\n",
 		"go/tools/internal/devcmd/clean-tool/main.go": "package main\n\nfunc main() {}\n",
 		"go/tools/internal/devcmd/aws-tool/main.go":   "package main\n\nimport _ \"github.com/aws/aws-sdk-go-v2/service/sts\"\n\nfunc main() {}\n",
 		"go/tools/cmd/clean-gate/main.go":             "package main\n\nfunc main() {}\n",

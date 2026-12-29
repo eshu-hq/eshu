@@ -130,10 +130,10 @@ Those budget claims are included in the generated catalog profiles, and the
 operator-supplied public proof artifact is checked with:
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/capability-inventory \
   -mode budget-proof \
-  -budget-artifact ../capability-budget-proof.json
+  -budget-artifact ../../capability-budget-proof.json
 ```
 
 The gate fails when a supported row with a latency or max-scope budget has no
@@ -159,11 +159,11 @@ contradicts the catalog maturity, naming the doc, line, capability, claimed
 state, and expected state.
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/capability-inventory -mode docs        # fails on contradictions
 ```
 
-`TestDocsFreshnessAgainstRealDocs` (in `cmd/capability-inventory`) runs this as a
+`TestDocsFreshnessAgainstRealDocs` (in `go/tools/cmd/capability-inventory`) runs this as a
 CI gate. The contract is marker-based on purpose: prose is not machine-parsed, so
 add a marker beside any capability-state claim you want guarded, and keep the
 surrounding prose consistent with it.
@@ -308,7 +308,7 @@ Sensitive-data visibility is separate from tenant administration: granting
 
 Families with live capability prefixes must match at least one capability row;
 planned families may exist without live rows. Real-spec tests
-(`go test ./internal/capabilitycatalog ./cmd/capability-inventory -count=1`)
+(`cd go && go test ./internal/capabilitycatalog -count=1` and `cd go/tools && go test ./cmd/capability-inventory -count=1`)
 fail if any capability lacks authorization metadata, references an unknown data
 class, drops bootstrap-owner grants, or grants `tenant_admin` sensitive-data
 visibility by default.

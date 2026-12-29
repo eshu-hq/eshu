@@ -1,6 +1,6 @@
 # Pre-Merge Check
 
-`ci-gates pre-enqueue-check` (`go/internal/devcmd/ci-gates/preenqueue/`) is a read-only check that fails closed.
+`ci-gates pre-enqueue-check` (`go/tools/internal/devcmd/ci-gates/preenqueue/`) is a read-only check that fails closed.
 Maintainers run it immediately before approving a merge. It was written for the
 merge-queue enqueue step. `main` has had no merge queue since 2026-10-16, so
 the `merge-queue` arm reads an absent queue and passes with `queue empty`. This
@@ -69,7 +69,7 @@ objects only, and `git merge-tree --write-tree` writes loose objects only.
 cd go && go test -race -count=1 ./internal/devcmd/ci-gates/preenqueue/...
 ```
 
-The self-test is hermetic in Go (`go/internal/devcmd/ci-gates/preenqueue/`).
+The self-test is hermetic in Go (`go/tools/internal/devcmd/ci-gates/preenqueue/`).
 Injectable fakes serve per-case GitHub data (check runs, commit statuses,
 GraphQL merge-queue and review-thread responses, `reviewd` verdicts, and
 superseded `filter=all` attempts), while real local bare git repositories stand

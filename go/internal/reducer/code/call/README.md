@@ -133,7 +133,7 @@ Never the parent reducer package. No leaf imports this package back, and
 ## Evidence
 
 - Baseline: `cb5fa4a515`, `go test -count=1 ./internal/reducer/
-  ./internal/reducer/code/call/ ./internal/accuracygate/
+  ./internal/reducer/code/call/ (plus `cd go/tools && go test ./internal/accuracygate/`)
   ./internal/correlation/parity/`: 4 ok, 0 fail.
 - After: measurement commit `371b572375` (docs-only refresh on top),
   same command:

@@ -92,7 +92,7 @@ var allowedUnresolvedReads = map[string]string{
 	"go/internal/storage/postgres/tfstate/cross_stack_lookup_live_test.go|testdata/cross_stack_live_app_cassette.json":                    "testdata parser-output cassette fixture (code)",
 	"go/internal/storage/postgres/tfstate/cross_stack_lookup_producer_test.go|testdata/cross_stack_producer_cassette.json":                "testdata parser-output cassette fixture (code)",
 	"go/internal/collector/scannercomponent/satellite_seed_test.go|manifestPath":                                                          "sibling manifest.yaml joined under a globbed seed.go directory in go/cmd (code, not docs-set)",
-	"go/tools/internal/deploy/extraction_contract_test.go|helm/eshu/values.schema.json":                                                         "deploy asset read from the pinned eshu-deploy checkout via ESHU_DEPLOY_CHECKOUT (#8871 in-tree removal)",
+	"go/tools/internal/deploy/extraction_contract_test.go|helm/eshu/values.schema.json":                                                   "deploy asset read from the pinned eshu-deploy checkout via ESHU_DEPLOY_CHECKOUT (#8871 in-tree removal)",
 	"go/internal/correlation/drift/tfconfigstate/fixture_corpus_test.go|path":                                                             "param-dir helper; callers pass testdata corpus dirs (code)",
 	"go/internal/demospec/manifest_test.go|cassettePath":                                                                                  "testdata/cassettes tree (code)",
 	"go/internal/demospec/manifest_test.go|supply-chain-demo.json":                                                                        "testdata cassette filename joined under a repo fixture root (code)",

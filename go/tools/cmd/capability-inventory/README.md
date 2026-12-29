@@ -19,7 +19,7 @@ when a live collector fact kind is not covered by that manifest.
 
 ## Usage
 
-Run from the `go` module directory:
+Run from the `go/tools` module directory:
 
 ```bash
 # The surface inventory reads API routes from the satellite's served OpenAPI
@@ -57,7 +57,7 @@ go run ./cmd/capability-inventory -mode product-claims
 # Capability budget proof guard: fail when a public measurement artifact does
 # not bind every supported p95/max-scope budget row to measured API/MCP proof.
 go run ./cmd/capability-inventory -mode budget-proof \
-  -budget-artifact ../capability-budget-proof.json
+  -budget-artifact ../../capability-budget-proof.json
 
 # Remote-validation deployed-evidence gate: fail when a production-supported
 # ref lacks a current-format deployed artifact, when the generated slug-to-row
@@ -67,7 +67,7 @@ go run ./cmd/capability-inventory -mode remote-validation
 # Regenerate the burn-down baseline from the current tree.
 go run ./cmd/capability-inventory -mode remote-validation -update
 
-# Authenticated exact-head #5273 graph-read sweep. ESHU_MCP_TOKEN is the user
+# Authenticated exact-head graph-read sweep. ESHU_MCP_TOKEN is the user
 # bearer token; ESHU_API_KEY is the separately labeled admin/all-scope
 # credential required by direct Cypher and visualization.
 ESHU_API_BASE_URL=https://api.example.invalid \
@@ -81,13 +81,13 @@ go run ./cmd/capability-inventory -mode graph-read-probe
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `-mode` | `report` | `report`, `generate`, `verify`, `docs`, `product-claims`, `budget-proof`, `remote-validation`, or `graph-read-probe` |
-| `-specs` | `../specs` | path to the specs directory (matrix, overlay, surface overlay) |
-| `-out` | `internal/capabilitycatalog/data/catalog.generated.json` | catalog artifact output path (generate mode) |
-| `-surface-out` | `internal/capabilitycatalog/data/surface-inventory.generated.json` | surface artifact output path (generate mode) |
+| `-specs` | `../../specs` | path to the specs directory (matrix, overlay, surface overlay) |
+| `-out` | `../internal/capabilitycatalog/data/catalog.generated.json` | catalog artifact output path (generate mode) |
+| `-surface-out` | `../internal/capabilitycatalog/data/surface-inventory.generated.json` | surface artifact output path (generate mode) |
 | `-budget-artifact` | empty | public capability budget proof artifact path (budget-proof mode) |
-| `-docs` | `../docs/public` | path to the docs directory (docs and product-claims modes) |
-| `-root` | `..` | path to the repository root (surface enumeration, remote-validation mode) |
-| `-remote-validation-baseline` | `../specs/remote-validation-baseline.txt` | path to the remote_validation burn-down baseline (remote-validation mode) |
+| `-docs` | `../../docs/public` | path to the docs directory (docs and product-claims modes) |
+| `-root` | `../..` | path to the repository root (surface enumeration, remote-validation mode) |
+| `-remote-validation-baseline` | `../../specs/remote-validation-baseline.txt` | path to the remote_validation burn-down baseline (remote-validation mode) |
 | `-update` | `false` | regenerate the remote-validation baseline instead of checking it (remote-validation mode) |
 | `-api-base-url` | `ESHU_API_BASE_URL` | branch-built API base URL (graph-read-probe mode; also the satellite surface inventory source for report, generate, and verify modes) |
 | `-mcp-url` | `ESHU_MCP_URL` | exact branch-built MCP HTTP endpoint URL (graph-read-probe mode) |

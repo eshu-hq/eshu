@@ -126,24 +126,6 @@ func winnersFindingPayload(group, source int) map[string]any {
 	}
 }
 
-// canonicalKeyFields projects the payload subset the rebuild's canonical-key
-// SQL concatenates. The test uses it to prove the group structure; the row
-// shaper keeps the full payload because the winner body select reads beyond
-// the key (status, ecosystem, severity, service dimensions).
-func canonicalKeyFields(payload map[string]any) map[string]any {
-	fields := []string{
-		"cve_id", "advisory_id", "package_id", "purl",
-		"product_criteria", "match_criteria_id", "observed_version",
-		"requested_range", "impact_status", "repository_id",
-		"subject_digest",
-	}
-	out := make(map[string]any, len(fields))
-	for _, key := range fields {
-		out[key] = payload[key]
-	}
-	return out
-}
-
 // winnersFindingVersionedRows shapes the seeded findings into the rows the impact
 // writer hands its supports step (supplychaincore.WriteSupplyChainImpactFindingRows):
 // the same VersionedRow the production writer builds, carrying the finding payload

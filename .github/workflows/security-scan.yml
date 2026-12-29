@@ -306,7 +306,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: govulncheck-output
-          path: go/govulncheck.out
+          path: |
+            go/govulncheck.out
+            go/tools/govulncheck-tools.out
           if-no-files-found: ignore
   gosec:
     if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gosec')) && (github.event_name != 'workflow_run' && (github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' || needs.changes.outputs.lockstep == 'true') && needs.changes.outputs.go_gosec == 'true'))) }}

@@ -18,7 +18,6 @@ import (
 
 var pureGoCoreTargets = []string{
 	"./cmd/...",
-	"./internal/devcmd/...",
 	"./internal/collector/gitsatellite",
 	"./internal/collector/githost/...",
 }
@@ -55,11 +54,12 @@ var unconditionallyForbiddenGoModSubstrings = []string{
 }
 
 // TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps pins the pure-Go core
-// boundary: all commands under ./cmd/... and ./internal/devcmd/... plus
+// boundary: all commands under ./cmd/... plus
 // internal/collector/gitsatellite and internal/collector/githost/... must
 // resolve under CGO_ENABLED=0 with zero internal/parser, tree-sitter,
 // internal/collector/repo, internal/collector/git, internal/workflowimage,
-// or runtime/cgo dependencies.
+// or runtime/cgo dependencies. The devcmd tree now lives in the nested
+// go/tools module, so it is checked with a second `go list` run rooted there.
 //
 // Under CGO_ENABLED=0, `go list -deps` itself fails closed if any transitive
 // dependency requires a CGO-only tree-sitter grammar package (build
@@ -70,18 +70,24 @@ func TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps(t *testing.T) {
 	t.Parallel()
 
 	goModuleDir := contentPolicyGoModuleDir(t)
+	assertPureGoDeps(t, goModuleDir, pureGoCoreTargets)
+	assertPureGoDeps(t, filepath.Join(goModuleDir, "tools"), []string{"./internal/devcmd/..."})
+}
 
-	args := append([]string{"list", "-deps", "-f", "{{.ImportPath}}"}, pureGoCoreTargets...)
+func assertPureGoDeps(t *testing.T, moduleDir string, targets []string) {
+	t.Helper()
+
+	args := append([]string{"list", "-deps", "-f", "{{.ImportPath}}"}, targets...)
 	cmd := exec.Command("go", args...)
-	cmd.Dir = goModuleDir
+	cmd.Dir = moduleDir
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("CGO_ENABLED=0 go list -deps failed (fails closed on CGO-only tree-sitter or broken pure-Go core imports): %v\n%s", err, string(output))
+		t.Fatalf("CGO_ENABLED=0 go list -deps in %s failed (fails closed on CGO-only tree-sitter or broken pure-Go core imports): %v\n%s", moduleDir, err, string(output))
 	}
 
 	if violations := findForbiddenCoreDeps(string(output)); len(violations) > 0 {
-		t.Fatalf("pure-Go core targets pulled forbidden dependencies:\n%s", strings.Join(violations, "\n"))
+		t.Fatalf("pure-Go core targets in %s pulled forbidden dependencies:\n%s", moduleDir, strings.Join(violations, "\n"))
 	}
 }
 
@@ -107,20 +113,25 @@ func findForbiddenCoreDeps(depsOutput string) []string {
 }
 
 // TestGoModHasNoForbiddenCGOModules pins the Wave 2 pure-Go core excision:
-// go/go.mod must contain zero tree-sitter, Brf.it, go-sqlite3,
-// embedded-postgres, charmbracelet, eshu-parser, go-sitter-forest,
-// go-oidc, crewjam/saml, or goxmldsig module references, with no
-// allowlist.
+// go/go.mod and the nested go/tools/go.mod must contain zero tree-sitter,
+// Brf.it, go-sqlite3, embedded-postgres, charmbracelet, eshu-parser,
+// go-sitter-forest, go-oidc, crewjam/saml, or goxmldsig module references,
+// with no allowlist.
 func TestGoModHasNoForbiddenCGOModules(t *testing.T) {
 	t.Parallel()
 
-	goModPath := filepath.Join(contentPolicyGoModuleDir(t), "go.mod")
-	raw, err := os.ReadFile(goModPath)
-	if err != nil {
-		t.Fatalf("read %s: %v", goModPath, err)
-	}
-	if violations := findForbiddenGoModRefs(string(raw)); len(violations) > 0 {
-		t.Fatalf("go/go.mod contains forbidden CGO/parser module references:\n%s", strings.Join(violations, "\n"))
+	goModuleDir := contentPolicyGoModuleDir(t)
+	for _, goModPath := range []string{
+		filepath.Join(goModuleDir, "go.mod"),
+		filepath.Join(goModuleDir, "tools", "go.mod"),
+	} {
+		raw, err := os.ReadFile(goModPath)
+		if err != nil {
+			t.Fatalf("read %s: %v", goModPath, err)
+		}
+		if violations := findForbiddenGoModRefs(string(raw)); len(violations) > 0 {
+			t.Fatalf("%s contains forbidden CGO/parser module references:\n%s", goModPath, strings.Join(violations, "\n"))
+		}
 	}
 }
 

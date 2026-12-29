@@ -19,7 +19,7 @@ lanes never exercise.
 
 ## What it does
 
-`go/cmd/read-api-latency-gate` (driven by `scripts/verify-read-api-latency-gate.sh`):
+`go/tools/cmd/read-api-latency-gate` (driven by `scripts/verify-read-api-latency-gate.sh`):
 
 1. Brings up the Docker Compose Postgres+Neo4j pair.
 2. Builds a deterministic seed plan (`BuildSeedPlan`) that distributes a

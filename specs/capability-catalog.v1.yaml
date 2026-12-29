@@ -7,9 +7,9 @@
 #
 # The reconciled, generated artifact is
 # go/internal/capabilitycatalog/data/catalog.generated.json. Regenerate it with:
-#   cd go && go run ./cmd/capability-inventory -mode generate
+#   cd go/tools && go run ./cmd/capability-inventory -mode generate
 # Verify drift with:
-#   cd go && go run ./cmd/capability-inventory -mode verify
+#   cd go/tools && go run ./cmd/capability-inventory -mode verify
 #
 # Treat edits here as a contract change. See
 # docs/public/reference/capability-catalog.md.

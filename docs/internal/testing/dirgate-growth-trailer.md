@@ -1,6 +1,6 @@
 # Dirgate-Growth Trailer
 
-The directory gate (`go/internal/devcmd/dirgate`, issue #6054) caps a Go package directory
+The directory gate (`go/tools/internal/devcmd/dirgate`, issue #6054) caps a Go package directory
 at 40 non-test `.go` files. The cap is a ratchet derived from git on every run,
 plus two small write-once baselines for what already existed. A directory may
 not grow past `max(40, its count at the base)` unless the commit that adds the
@@ -159,8 +159,8 @@ default branch registry, so the job is advisory there.
 
 ## Baselines
 
-`go/internal/devcmd/dirgate/baseline-cap.tsv` lists every directory over 40 files when the
-baseline was cut (`dir<TAB>count`). `go/internal/devcmd/dirgate/baseline-naming.tsv` lists
+`go/tools/internal/devcmd/dirgate/baseline-cap.tsv` lists every directory over 40 files when the
+baseline was cut (`dir<TAB>count`). `go/tools/internal/devcmd/dirgate/baseline-naming.tsv` lists
 every file that collided with a sibling subpackage (`dir<TAB>file`). Both are
 write-once:
 

@@ -10,7 +10,7 @@ Docker-free; backend-required scenarios run in their named proof gates.
 
 It is the typed, unit-tested logic; the orchestration that loads the registries,
 writes the report, and sets the exit code lives in
-[`cmd/replay-coverage-gate`](../../cmd/replay-coverage-gate).
+[`go/tools/cmd/replay-coverage-gate`](../../tools/cmd/replay-coverage-gate).
 
 ## What it reconciles
 

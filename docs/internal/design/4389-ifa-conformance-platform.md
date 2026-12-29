@@ -682,10 +682,10 @@ Decision:
 
 - **Repo:** the **eshu** main module (`github.com/eshu-hq/eshu/go`). Refuted the
   single-module assumption; Ifá is not a satellite module.
-- **Binary + package:** `go/cmd/ifa` (the deployable/CLI) + `go/internal/ifa`
+- **Binary + package:** `go/tools/cmd/ifa` (the deployable/CLI) + `go/internal/ifa`
   (the library), matching the existing **gate pattern** used by
-  `go/cmd/golden-corpus-gate`, `go/cmd/replay-coverage-gate`, and
-  `go/internal/devcmd/ci-gates`. Ifá registers in the path-triggered gate registry
+  `go/tools/cmd/golden-corpus-gate`, `go/tools/cmd/replay-coverage-gate`, and
+  `go/tools/internal/devcmd/ci-gates`. Ifá registers in the path-triggered gate registry
   `specs/ci-gates.v1.yaml` with an appropriate Tier/Category
   (`registry.go:1-100`), advisory first then blocking, mirroring
   `replaycoverage` progression.
@@ -835,7 +835,7 @@ These are hard constraints. Ifá reuses; it does not reimplement.
 ## Phasing
 
 **P0 — contract layer skeleton (no new runtime behavior).**
-Create `go/cmd/ifa` + `go/internal/ifa` with contract-only deps. Define the Odù
+Create `go/tools/cmd/ifa` + `go/internal/ifa` with contract-only deps. Define the Odù
 type over `facts.Envelope` and `LoadFacts`; wire the existing canonicalizer as
 the comparator. Register an **advisory** gate in `specs/ci-gates.v1.yaml`.
 Evidence: package builds, one Odù canonicalizes idempotently (reusing
