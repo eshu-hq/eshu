@@ -324,7 +324,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go",
     "go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go",
     "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go",
-    "go/internal/storage/postgres/status_active_generation_index_bench_live_test.go",
+    "go/internal/storage/postgres/active_generation_index_bench_live_test.go",
     "go/internal/storage/postgres/status_active_work_plan_states_test.go",
     "go/internal/storage/postgres/status_active_work_plan_test.go",
     "go/internal/storage/postgres/testfixtures/deferred_partition.go",

@@ -326,7 +326,7 @@ tests:
     class: verified_scheduled
     reason: "#4445: postgres-scheduled claim group; the reducer sweep does not supersede readiness-gated pending work behind a newer generation, supersedes it once readiness is satisfied, and still supersedes non-gated work behind a newer generation (3 tests)"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/status_active_generation_index_bench_live_test.go
+  - file: go/internal/storage/postgres/active_generation_index_bench_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#4446: postgres-scheduled readiness_a group; the activeFactWorkItems CTE resolves through the generation index at repo scale (1 test; the BenchmarkStatusActiveFactWorkItemsCTEGrowth benchmark itself is not run by the scheduled runner)"
