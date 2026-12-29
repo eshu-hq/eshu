@@ -75,7 +75,7 @@ winners rebuilds
 image
 identity, consumption keys, shared intents, schema and bootstrap locks,
 and the supply-chain impact transaction
-(`go/internal/reducer/supplychain/core/writer_retract.go`: `runSupplyChainImpactTx`).
+(`go/internal/reducer/supplychain/writer/retract.go`: `runSupplyChainImpactTx`).
 
 Reads that decide *what* happens: delta-guard counts feeding refusal
 (`go/internal/storage/postgres/facts.go`: `countGuardFacts`, `countGuardFactsGeneration`), ingestion baselines and

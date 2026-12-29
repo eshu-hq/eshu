@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -261,7 +262,7 @@ func TestProductVersionRangeMatrixPositiveNegativeAmbiguous(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := componentMatchesAffectedProduct(tc.comp, tc.prod); got != tc.want {
+			if got := scversion.ComponentMatchesAffectedProduct(tc.comp, tc.prod); got != tc.want {
 				t.Fatalf("componentMatchesAffectedProduct(%+v, %+v) = %v, want %v", tc.comp, tc.prod, got, tc.want)
 			}
 		})

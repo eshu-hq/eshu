@@ -1,7 +1,9 @@
 # core
 
-The supplychain family: supply-chain impact correlation plus vulnerability
-suppression.
+The `supply_chain_impact` reducer handler, multi-round evidence orchestration,
+and compatibility facade over the acyclic `supplychain` subpackage DAG:
+`winners` -> `finding` -> `suppress` -> `version` -> `advisory` -> `reach` ->
+`evaluate` -> `writer` -> `evidence` -> `fanout` -> `core`.
 
 ## Ownership
 

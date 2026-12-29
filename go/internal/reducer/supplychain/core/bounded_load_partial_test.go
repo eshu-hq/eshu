@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
 )
@@ -139,7 +141,7 @@ func runOSPackageCapPass(
 
 func retractionIssued(calls []testutil.ExecCall) bool {
 	for _, call := range calls {
-		if call.Query == retractSupersededSupplyChainImpactFindingsQuery {
+		if call.Query == writer.RetractSupersededSupplyChainImpactFindingsQuery {
 			return true
 		}
 	}

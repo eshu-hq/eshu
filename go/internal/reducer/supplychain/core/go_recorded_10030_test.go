@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 )
 
 // Tests in this file feed the reducer the RECORDED scanner-worker output for
@@ -139,7 +140,7 @@ func TestRecorded10030TuplesClassifyDistinctly(t *testing.T) {
 	recorded := loadRecorded10030Envelopes(t)
 	envelopes := append(append([]facts.Envelope{}, recorded...), recorded10030Advisories(t)...)
 
-	findings, quarantined, err := classifyGoVulnerabilityReachabilityWithQuarantine(envelopes)
+	findings, quarantined, err := reach.ClassifyGoVulnerabilityReachabilityWithQuarantine(envelopes)
 	if err != nil {
 		t.Fatalf("classify recorded-10030: %v", err)
 	}

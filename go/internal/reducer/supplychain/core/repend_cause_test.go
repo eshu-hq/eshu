@@ -15,9 +15,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"go.opentelemetry.io/otel/attribute"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
@@ -202,7 +205,7 @@ func TestPassOutcomeCounterIsBoundedAcrossManyScopesAndCVEs(t *testing.T) {
 		if !slices.Contains(telemetry.SupplyChainImpactPassReasons(), key.reason) {
 			t.Fatalf("pass_reason %q outside the closed set", key.reason)
 		}
-		if !slices.Contains([]string{passModeFull, passModeScoped, passModeScopedFallbackSentinel, passModeScopedFallbackOutOfStamp}, key.mode) {
+		if !slices.Contains([]string{evidence.PassModeFull, evidence.PassModeScoped, evidence.PassModeScopedFallbackSentinel, evidence.PassModeScopedFallbackOutOfStamp}, key.mode) {
 			t.Fatalf("mode %q outside the closed set", key.mode)
 		}
 	}

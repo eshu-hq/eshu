@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
@@ -59,7 +61,7 @@ func noteRangeStatementSignals(t *testing.T, calls []keyRangeSignalCall) (events
 	ctx, span := handler.Tracer.Start(context.Background(), "supply_chain_impact.fanout")
 	for _, call := range calls {
 		done := HolderReadStatement{Kind: call.kind, Range: call.index, Duration: call.duration, Err: call.err}
-		handler.noteKeyRangeStatement(ctx, done, call.count, lookupHoldsNonCVEID(call.ids), call.fallback)
+		handler.noteKeyRangeStatement(ctx, done, call.count, fanout.LookupHoldsNonCVEID(call.ids), call.fallback)
 	}
 	span.End()
 	return keyRangeSpanEvents(recorder), keyRangeWarnLogs(t, &buf)
@@ -105,7 +107,7 @@ func keyRangeWarnLogs(t *testing.T, buf *bytes.Buffer) (logs []keyRangeSignalEve
 	t.Helper()
 	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
 		var rec map[string]any
-		if line == "" || json.Unmarshal([]byte(line), &rec) != nil || rec["msg"] != keyRangeStatementLogMessage {
+		if line == "" || json.Unmarshal([]byte(line), &rec) != nil || rec["msg"] != fanout.KeyRangeStatementLogMessage {
 			continue
 		}
 		if rec["level"] != "WARN" {

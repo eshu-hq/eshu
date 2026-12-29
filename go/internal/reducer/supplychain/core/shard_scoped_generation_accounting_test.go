@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	chain "github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 )
 
@@ -31,29 +34,29 @@ func TestShardScopedGenerationFitsEvidenceBudget(t *testing.T) {
 	// shard-sized load, not budget use the reducer performs today.
 	const fullShardFacts = 1000
 
-	budget := newSupplyChainImpactEvidenceBudget(0)
-	if budget.limit != maxSupplyChainImpactEvidenceEnvelopesPerIntent {
+	budget := evidence.NewSupplyChainImpactEvidenceBudget(0)
+	if budget.Limit != evidence.MaxSupplyChainImpactEvidenceEnvelopesPerIntent {
 		t.Fatalf("evidence budget default = %d, want the package default %d",
-			budget.limit, maxSupplyChainImpactEvidenceEnvelopesPerIntent)
+			budget.Limit, evidence.MaxSupplyChainImpactEvidenceEnvelopesPerIntent)
 	}
-	if !budget.charge(fullShardFacts) {
+	if !budget.Charge(fullShardFacts) {
 		t.Fatalf("charging a full shard (%d envelopes) trips the evidence budget", fullShardFacts)
 	}
-	if budget.exhausted() {
+	if budget.Exhausted() {
 		t.Fatal("a full shard exhausts the evidence budget")
 	}
 	// Even with 10x expansion evidence per fact, a per-shard intent stays
 	// under the budget: headroom is two orders of magnitude, not a margin
 	// call. The threshold in the 5.1 note requires <10% of budget per shard.
-	if got := float64(budget.used) / float64(budget.limit); got >= 0.10 {
+	if got := float64(budget.Used) / float64(budget.Limit); got >= 0.10 {
 		t.Fatalf("full-shard budget share = %.3f, want < 0.10", got)
 	}
 
-	var truncation supplyChainImpactTruncation
-	if truncation.partial() {
+	var truncation evidence.SupplyChainImpactTruncation
+	if truncation.Partial() {
 		t.Fatal("zero truncation must not be partial: a complete shard load retracts nothing spuriously")
 	}
-	if truncation.any() {
+	if truncation.Any() {
 		t.Fatal("zero truncation must not discard suppression candidates")
 	}
 }
@@ -82,7 +85,7 @@ func TestShardScopedGenerationSelectsCVEListAtShardScale(t *testing.T) {
 	const shardRecords = 1000
 	for i := 0; i < shardRecords; i++ {
 		id := fmt.Sprintf("CVE-2024-%05d", 12000+i)
-		selection := selectAdvisoryProvenance("npm", []AdvisoryProvenanceObservation{
+		selection := advisory.SelectAdvisoryProvenance("npm", []AdvisoryProvenanceObservation{
 			{Source: "nvd", AdvisoryID: id},
 			{Source: "cve_list", AdvisoryID: id, SeverityScore: 7.5, SeverityLabel: "HIGH"},
 		})

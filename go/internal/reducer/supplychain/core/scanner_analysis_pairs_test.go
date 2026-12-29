@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 )
 
 // batchedScannerAnalysisLoader implements the batched scope-generation
@@ -180,7 +181,7 @@ func TestScannerAnalysisScopeFactsBudgetParityWithSerial(t *testing.T) {
 			t.Parallel()
 
 			serialLoader := &scanScopedSupplyChainImpactFactLoader{factsByScope: factsByScope}
-			serialBudget := &supplyChainImpactEvidenceBudget{limit: limit}
+			serialBudget := &evidence.SupplyChainImpactEvidenceBudget{Limit: limit}
 			serialHandler := SupplyChainImpactHandler{FencingTokenIssuer: newTestImpactFencingTokenIssuer(), FactLoader: serialLoader}
 			want, err := serialHandler.loadSupplyChainImpactScannerAnalysisScopeFacts(context.Background(), envelopes, serialBudget)
 			if err != nil {
@@ -188,7 +189,7 @@ func TestScannerAnalysisScopeFactsBudgetParityWithSerial(t *testing.T) {
 			}
 
 			batchedLoader := &batchedScannerAnalysisLoader{factsByScope: factsByScope}
-			batchedBudget := &supplyChainImpactEvidenceBudget{limit: limit}
+			batchedBudget := &evidence.SupplyChainImpactEvidenceBudget{Limit: limit}
 			batchedHandler := SupplyChainImpactHandler{FencingTokenIssuer: newTestImpactFencingTokenIssuer(), FactLoader: batchedLoader}
 			got, err := batchedHandler.loadSupplyChainImpactScannerAnalysisScopeFacts(context.Background(), envelopes, batchedBudget)
 			if err != nil {
@@ -198,11 +199,11 @@ func TestScannerAnalysisScopeFactsBudgetParityWithSerial(t *testing.T) {
 			if !sameFactIDs(got, want) {
 				t.Fatalf("loaded fact ids differ:\n batched %v\n serial  %v", envelopeFactIDs(got), envelopeFactIDs(want))
 			}
-			if batchedBudget.used != serialBudget.used {
-				t.Errorf("budget.used = %d, want serial %d", batchedBudget.used, serialBudget.used)
+			if batchedBudget.Used != serialBudget.Used {
+				t.Errorf("budget.used = %d, want serial %d", batchedBudget.Used, serialBudget.Used)
 			}
-			if batchedBudget.exhausted() != serialBudget.exhausted() {
-				t.Errorf("budget.exhausted() = %v, want serial %v", batchedBudget.exhausted(), serialBudget.exhausted())
+			if batchedBudget.Exhausted() != serialBudget.Exhausted() {
+				t.Errorf("budget.exhausted() = %v, want serial %v", batchedBudget.Exhausted(), serialBudget.Exhausted())
 			}
 		})
 	}
@@ -233,7 +234,7 @@ func TestScannerAnalysisScopeFactsStopsIssuingChunksWhenBudgetSpent(t *testing.T
 			t.Parallel()
 
 			loader := &batchedScannerAnalysisLoader{factsByScope: factsByScope}
-			budget := &supplyChainImpactEvidenceBudget{limit: tc.limit}
+			budget := &evidence.SupplyChainImpactEvidenceBudget{Limit: tc.limit}
 			handler := SupplyChainImpactHandler{FencingTokenIssuer: newTestImpactFencingTokenIssuer(), FactLoader: loader}
 			loaded, err := handler.loadSupplyChainImpactScannerAnalysisScopeFacts(context.Background(), envelopes, budget)
 			if err != nil {
@@ -245,7 +246,7 @@ func TestScannerAnalysisScopeFactsStopsIssuingChunksWhenBudgetSpent(t *testing.T
 			if len(loaded) != tc.wantRows {
 				t.Errorf("loaded = %d, want %d (the crossing load is kept, the tail is not)", len(loaded), tc.wantRows)
 			}
-			if !budget.exhausted() {
+			if !budget.Exhausted() {
 				t.Error("budget must report exhausted after the cutoff")
 			}
 		})
@@ -316,7 +317,7 @@ func TestScannerAnalysisScopeFactsPairGroupingEdges(t *testing.T) {
 			t.Parallel()
 
 			loader := &batchedScannerAnalysisLoader{factsByScope: tc.factsByScope}
-			budget := &supplyChainImpactEvidenceBudget{limit: 0}
+			budget := &evidence.SupplyChainImpactEvidenceBudget{Limit: 0}
 			handler := SupplyChainImpactHandler{FencingTokenIssuer: newTestImpactFencingTokenIssuer(), FactLoader: loader}
 			loaded, err := handler.loadSupplyChainImpactScannerAnalysisScopeFacts(context.Background(), tc.envelopes, budget)
 			if err != nil {
@@ -325,10 +326,10 @@ func TestScannerAnalysisScopeFactsPairGroupingEdges(t *testing.T) {
 			if got := envelopeFactIDs(loaded); fmt.Sprint(got) != fmt.Sprint(tc.wantIDs) {
 				t.Fatalf("loaded = %v, want %v (first pair only: its charge crosses the zero budget)", got, tc.wantIDs)
 			}
-			if budget.used != 1 {
-				t.Errorf("budget.used = %d, want 1 (only the first pair's row charged)", budget.used)
+			if budget.Used != 1 {
+				t.Errorf("budget.used = %d, want 1 (only the first pair's row charged)", budget.Used)
 			}
-			if !budget.exhausted() {
+			if !budget.Exhausted() {
 				t.Error("budget must report exhausted")
 			}
 		})

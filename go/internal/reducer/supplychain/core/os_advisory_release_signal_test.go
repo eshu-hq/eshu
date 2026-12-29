@@ -8,12 +8,13 @@ import (
 	"maps"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"go.opentelemetry.io/otel/attribute"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // TestOSAdvisoryReleaseResult pins the closed result set of the release
@@ -35,13 +36,13 @@ func TestOSAdvisoryReleaseResult(t *testing.T) {
 		row  supplychainmodel.OSPackage
 		want string
 	}{
-		{"host line listed", osvDebianCurlFact(), bookworm, osAdvisoryReleaseMatched},
-		{"host line unlisted", osvDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "11"}, osAdvisoryReleaseUnlisted},
-		{"untagged fact", untagged, bookworm, osAdvisoryReleaseUntagged},
-		{"host release unknown", osvDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian"}, osAdvisoryReleaseHostUnknown},
-		{"vendor-sourced fact", vendor, bookworm, osAdvisoryReleaseVendorSource},
+		{"host line listed", osvDebianCurlFact(), bookworm, evaluate.OsAdvisoryReleaseMatched},
+		{"host line unlisted", osvDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "11"}, evaluate.OsAdvisoryReleaseUnlisted},
+		{"untagged fact", untagged, bookworm, evaluate.OsAdvisoryReleaseUntagged},
+		{"host release unknown", osvDebianCurlFact(), supplychainmodel.OSPackage{Distro: "debian"}, evaluate.OsAdvisoryReleaseHostUnknown},
+		{"vendor-sourced fact", vendor, bookworm, evaluate.OsAdvisoryReleaseVendorSource},
 	} {
-		if got := osAdvisoryReleaseResult(tc.pkg, tc.row); got != tc.want {
+		if got := evaluate.OsAdvisoryReleaseResult(tc.pkg, tc.row); got != tc.want {
 			t.Errorf("%s: osAdvisoryReleaseResult = %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -59,21 +60,21 @@ func TestEmitOSAdvisoryReleaseSelections(t *testing.T) {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
 	subSignals := map[string]float64{}
-	SupplyChainImpactHandler{Instruments: inst}.recordBuildStats(context.Background(), supplyChainImpactBuildStats{
-		osAdvisoryJoins: map[osAdvisoryJoinKey]int{
-			{"debian", osAdvisoryJoinOutcomeJoined, osAdvisoryReleaseMatched}:  2,
-			{"debian", osAdvisoryJoinOutcomeJoined, osAdvisoryReleaseUnlisted}: 1,
-			{"alpine", osAdvisoryJoinOutcomeJoined, osAdvisoryReleaseUntagged}: 0,
-			{"ubuntu", osAdvisoryJoinOutcomeNotJoined, ""}:                     4,
+	SupplyChainImpactHandler{Instruments: inst}.recordBuildStats(context.Background(), evaluate.SupplyChainImpactBuildStats{
+		OsAdvisoryJoins: map[evaluate.OsAdvisoryJoinKey]int{
+			{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseMatched}:  2,
+			{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseUnlisted}: 1,
+			{Vendor: "alpine", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseUntagged}: 0,
+			{Vendor: "ubuntu", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}:                              4,
 		},
 	}, subSignals)
 
 	// The success log carries the same split, so an operator without a
 	// metrics backend sees tagged, untagged, and unlisted counts too.
 	for name, want := range map[string]float64{
-		osAdvisoriesReleaseMatchedSubSignal:  2,
-		osAdvisoriesReleaseUnlistedSubSignal: 1,
-		osAdvisoriesReleaseUntaggedSubSignal: 0,
+		evaluate.OsAdvisoriesReleaseMatchedSubSignal:  2,
+		evaluate.OsAdvisoriesReleaseUnlistedSubSignal: 1,
+		evaluate.OsAdvisoriesReleaseUntaggedSubSignal: 0,
 	} {
 		if got, ok := subSignals[name]; !ok || got != want {
 			t.Errorf("%s = %v (present %v), want %v", name, got, ok, want)

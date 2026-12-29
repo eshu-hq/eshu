@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
@@ -57,7 +60,7 @@ func TestGoEvidenceLoadReturnsExactlyTheResolvedPairs(t *testing.T) {
 	if !slices.Equal(loaded.Generations, resolved.Generations) {
 		t.Fatalf("pairs = %v, want exactly the loader's two resolved pairs", loaded.Generations)
 	}
-	write := handler.impactWrite(reducercontract.Intent{}, nil, supplyChainImpactLoadedEvidence{goEvidence: loaded.Generations}, 1)
+	write := handler.impactWrite(reducercontract.Intent{}, nil, evidence.SupplyChainImpactLoadedEvidence{GoEvidence: loaded.Generations}, 1)
 	if !slices.Equal(write.GoEvidence, resolved.Generations) {
 		t.Fatalf("write.GoEvidence = %v, want the loader's pairs", write.GoEvidence)
 	}
@@ -73,7 +76,7 @@ func TestGoEvidenceLoadReturnsExactlyTheResolvedPairs(t *testing.T) {
 		if call.Query == SupplyChainImpactGoEvidenceSharedLockQuery {
 			locks++
 		}
-		if call.Query == supplyChainImpactGoEvidenceRecheckQuery && len(call.Args[0].([]string)) != 2 {
+		if call.Query == writer.SupplyChainImpactGoEvidenceRecheckQuery && len(call.Args[0].([]string)) != 2 {
 			t.Fatalf("recheck covers %v, want the two resolved pairs", call.Args[0])
 		}
 	}
@@ -121,7 +124,7 @@ func TestHandlerCountsAGoEvidenceRecheckAbortByReason(t *testing.T) {
 	inst, reader := narrowTestInstruments(t)
 	count := func(err error) {
 		handler := SupplyChainImpactHandler{Writer: goEvidenceFailingImpactWriter{err: err}, Instruments: inst}
-		if _, got := handler.writeFindingsWithSuppressionDiff(context.Background(), reducercontract.Intent{}, supplyChainImpactLoadedEvidence{}, SupplyChainImpactWrite{}); got == nil {
+		if _, got := handler.writeFindingsWithSuppressionDiff(context.Background(), reducercontract.Intent{}, evidence.SupplyChainImpactLoadedEvidence{}, SupplyChainImpactWrite{}); got == nil {
 			t.Fatal("write error was swallowed")
 		}
 	}
@@ -241,7 +244,7 @@ func TestGenuineFailureOfTheClosingStatementsIsNotTheTypedClass(t *testing.T) {
 	t.Parallel()
 
 	for name, failOn := range map[string]string{
-		"recheck": supplyChainImpactGoEvidenceRecheckQuery,
+		"recheck": writer.SupplyChainImpactGoEvidenceRecheckQuery,
 		"lock":    SupplyChainImpactGoEvidenceSharedLockQuery,
 	} {
 		beginner := newFakeImpactBeginner(&testutil.FakeExecer{})
@@ -253,7 +256,7 @@ func TestGenuineFailureOfTheClosingStatementsIsNotTheTypedClass(t *testing.T) {
 		if err == nil || errors.As(err, &changed) {
 			t.Fatalf("%s failure = %v, want a plain error the queue counts", name, err)
 		}
-		if got := writeTxOutcomeLabel(err); got != "rolled_back" {
+		if got := writer.WriteTxOutcomeLabel(err); got != "rolled_back" {
 			t.Fatalf("%s failure outcome = %q, want rolled_back", name, got)
 		}
 	}
@@ -267,7 +270,7 @@ func TestGenuineFailureOfTheClosingStatementsIsNotTheTypedClass(t *testing.T) {
 func TestPreLockStatementViolationSeededTable(t *testing.T) {
 	t.Parallel()
 
-	candidates := selectSuppressionCandidatesQuery
+	candidates := writer.SelectSuppressionCandidatesQuery
 	for name, tc := range map[string]struct {
 		statement string
 		want      bool

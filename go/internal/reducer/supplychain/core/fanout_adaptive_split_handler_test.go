@@ -12,9 +12,10 @@ import (
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // TestAdaptiveSplitIsolatesHotIDsAtHandler proves the #10643 wiring: one
@@ -24,7 +25,7 @@ import (
 func TestAdaptiveSplitIsolatesHotIDsAtHandler(t *testing.T) {
 	t.Parallel()
 
-	hot := int64(fanOutHolderHotMassRows + 1)
+	hot := int64(fanout.FanOutHolderHotMassRows + 1)
 	port := &stubFanOut{
 		holders: []string{"holder-a", "holder-b"},
 		masses:  map[string]int64{"CVE-2026-hot": hot},
@@ -168,7 +169,7 @@ func (p *concurrentFanOut) FindHolderScopes(ctx context.Context, ownScopeID stri
 func TestAdaptiveSplitRunsStatementsWithBoundedParallelism(t *testing.T) {
 	t.Parallel()
 
-	hot := int64(fanOutHolderHotMassRows + 1)
+	hot := int64(fanout.FanOutHolderHotMassRows + 1)
 	stub := &stubFanOut{
 		holders: []string{"holder-a"},
 		masses: map[string]int64{
@@ -190,9 +191,9 @@ func TestAdaptiveSplitRunsStatementsWithBoundedParallelism(t *testing.T) {
 		t.Fatalf("holder read statements = %d, want 5 singletons", len(stub.findCalls))
 	}
 	peak := port.peak.Load()
-	t.Logf("adaptive split peak concurrent holder reads: %d (bound %d)", peak, fanOutHolderReadParallelism)
-	if peak > int32(fanOutHolderReadParallelism) {
-		t.Fatalf("peak concurrent holder reads = %d, over the bound %d", peak, fanOutHolderReadParallelism)
+	t.Logf("adaptive split peak concurrent holder reads: %d (bound %d)", peak, fanout.FanOutHolderReadParallelism)
+	if peak > int32(fanout.FanOutHolderReadParallelism) {
+		t.Fatalf("peak concurrent holder reads = %d, over the bound %d", peak, fanout.FanOutHolderReadParallelism)
 	}
 	if peak < 2 {
 		t.Fatalf("peak concurrent holder reads = %d, want at least 2 overlapping arms (10ms probe sleeps make serialization here a real finding, not flakiness)", peak)

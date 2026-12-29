@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
 )
 
@@ -33,7 +34,7 @@ func TestGoldenCassetteEveryOSVCVEFactDerivesSeverity(t *testing.T) {
 				continue
 			}
 			checked++
-			cve, err := supplyChainCVEFromEnvelope(envelope)
+			cve, err := advisory.SupplyChainCVEFromEnvelope(envelope)
 			if err != nil {
 				t.Errorf("%s %s: decode vulnerability.cve: %v", scopeID, envelope.StableFactKey, err)
 				continue

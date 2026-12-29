@@ -11,10 +11,12 @@ import (
 	"testing"
 	"time"
 
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -31,44 +33,44 @@ import (
 func TestStaleCopyRepairsCountOnlyRetractionFlips(t *testing.T) {
 	t.Parallel()
 
-	row := func(factID, key, state string) changedRow {
-		return changedRow{factID: factID, stableKey: key, digest: "new", cveID: "CVE-2026-1", suppressionState: state}
+	row := func(factID, key, state string) scwriter.ChangedRow {
+		return scwriter.ChangedRow{FactID: factID, StableKey: key, Digest: "new", CveID: "CVE-2026-1", SuppressionState: state}
 	}
-	own := func(factID, key, state string) storedFinding {
-		return storedFinding{factID: factID, generationID: "g", stableKey: key, digest: "old", cveID: "CVE-2026-1", fencingToken: 1, suppressionState: state}
+	own := func(factID, key, state string) scwriter.StoredFinding {
+		return scwriter.StoredFinding{FactID: factID, GenerationID: "g", StableKey: key, Digest: "old", CveID: "CVE-2026-1", FencingToken: 1, SuppressionState: state}
 	}
-	prior := func(factID, key, state string) storedFinding {
-		return storedFinding{factID: factID, generationID: "g-prior", stableKey: key, digest: "old", cveID: "CVE-2026-1", fencingToken: 1, suppressionState: state}
+	prior := func(factID, key, state string) scwriter.StoredFinding {
+		return scwriter.StoredFinding{FactID: factID, GenerationID: "g-prior", StableKey: key, Digest: "old", CveID: "CVE-2026-1", FencingToken: 1, SuppressionState: state}
 	}
 	const retracted, active = "advisory_retracted", "active"
 
 	tests := []struct {
 		name   string
-		rows   []changedRow
-		stored []storedFinding
+		rows   []scwriter.ChangedRow
+		stored []scwriter.StoredFinding
 		want   StaleCopyRepairs
 	}{
-		{"a rerun that retracts an active copy", []changedRow{row("f1", "k1", retracted)}, []storedFinding{own("f1", "k1", active)}, StaleCopyRepairs{ActiveToRetracted: 1}},
-		{"a rerun that restores a retracted copy", []changedRow{row("f1", "k1", active)}, []storedFinding{own("f1", "k1", retracted)}, StaleCopyRepairs{RetractedToActive: 1}},
-		{"a rerun that keeps the state counts nothing", []changedRow{row("f1", "k1", retracted)}, []storedFinding{own("f1", "k1", retracted)}, StaleCopyRepairs{}},
-		{"a first pass of a generation is judged against the previous generation", []changedRow{row("f2", "k1", retracted)}, []storedFinding{prior("f1", "k1", active)}, StaleCopyRepairs{ActiveToRetracted: 1}},
-		{"an operator decision that becomes a retraction counts as leaving active", []changedRow{row("f1", "k1", retracted)}, []storedFinding{own("f1", "k1", "accepted_risk")}, StaleCopyRepairs{ActiveToRetracted: 1}},
-		{"a retracted copy that becomes an operator decision counts as leaving retracted", []changedRow{row("f1", "k1", "accepted_risk")}, []storedFinding{own("f1", "k1", retracted)}, StaleCopyRepairs{RetractedToActive: 1}},
-		{"a change between two non-retracted states is not a repair", []changedRow{row("f1", "k1", "accepted_risk")}, []storedFinding{own("f1", "k1", active)}, StaleCopyRepairs{}},
-		{"a new retracted copy with no stored baseline is not a repair", []changedRow{row("f9", "k9", retracted)}, []storedFinding{own("f1", "k1", active)}, StaleCopyRepairs{}},
-		{"a rerun ignores the previous generation's rows", []changedRow{row("f1", "k1", retracted)}, []storedFinding{own("f1", "k1", retracted), prior("f0", "k1", active)}, StaleCopyRepairs{}},
-		{"a stored row the pass no longer derives is not a repair", nil, []storedFinding{own("f1", "k1", active)}, StaleCopyRepairs{}},
+		{"a rerun that retracts an active copy", []scwriter.ChangedRow{row("f1", "k1", retracted)}, []scwriter.StoredFinding{own("f1", "k1", active)}, StaleCopyRepairs{ActiveToRetracted: 1}},
+		{"a rerun that restores a retracted copy", []scwriter.ChangedRow{row("f1", "k1", active)}, []scwriter.StoredFinding{own("f1", "k1", retracted)}, StaleCopyRepairs{RetractedToActive: 1}},
+		{"a rerun that keeps the state counts nothing", []scwriter.ChangedRow{row("f1", "k1", retracted)}, []scwriter.StoredFinding{own("f1", "k1", retracted)}, StaleCopyRepairs{}},
+		{"a first pass of a generation is judged against the previous generation", []scwriter.ChangedRow{row("f2", "k1", retracted)}, []scwriter.StoredFinding{prior("f1", "k1", active)}, StaleCopyRepairs{ActiveToRetracted: 1}},
+		{"an operator decision that becomes a retraction counts as leaving active", []scwriter.ChangedRow{row("f1", "k1", retracted)}, []scwriter.StoredFinding{own("f1", "k1", "accepted_risk")}, StaleCopyRepairs{ActiveToRetracted: 1}},
+		{"a retracted copy that becomes an operator decision counts as leaving retracted", []scwriter.ChangedRow{row("f1", "k1", "accepted_risk")}, []scwriter.StoredFinding{own("f1", "k1", retracted)}, StaleCopyRepairs{RetractedToActive: 1}},
+		{"a change between two non-retracted states is not a repair", []scwriter.ChangedRow{row("f1", "k1", "accepted_risk")}, []scwriter.StoredFinding{own("f1", "k1", active)}, StaleCopyRepairs{}},
+		{"a new retracted copy with no stored baseline is not a repair", []scwriter.ChangedRow{row("f9", "k9", retracted)}, []scwriter.StoredFinding{own("f1", "k1", active)}, StaleCopyRepairs{}},
+		{"a rerun ignores the previous generation's rows", []scwriter.ChangedRow{row("f1", "k1", retracted)}, []scwriter.StoredFinding{own("f1", "k1", retracted), prior("f0", "k1", active)}, StaleCopyRepairs{}},
+		{"a stored row the pass no longer derives is not a repair", nil, []scwriter.StoredFinding{own("f1", "k1", active)}, StaleCopyRepairs{}},
 		{
 			"each flipped copy counts once",
-			[]changedRow{row("f1", "k1", retracted), row("f2", "k2", retracted), row("f3", "k3", active)},
-			[]storedFinding{own("f1", "k1", active), own("f2", "k2", active), own("f3", "k3", retracted)},
+			[]scwriter.ChangedRow{row("f1", "k1", retracted), row("f2", "k2", retracted), row("f3", "k3", active)},
+			[]scwriter.StoredFinding{own("f1", "k1", active), own("f2", "k2", active), own("f3", "k3", retracted)},
 			StaleCopyRepairs{ActiveToRetracted: 2, RetractedToActive: 1},
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := staleCopyRepairsOf(tc.rows, tc.stored, "g"); got != tc.want {
+			if got := scwriter.StaleCopyRepairsOf(tc.rows, tc.stored, "g"); got != tc.want {
 				t.Fatalf("staleCopyRepairsOf() = %+v, want %+v", got, tc.want)
 			}
 		})

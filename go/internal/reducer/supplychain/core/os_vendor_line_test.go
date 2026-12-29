@@ -12,6 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -52,7 +55,7 @@ func TestOSAdvisoryPURLReleaseLine(t *testing.T) {
 		{"one readable and one unreadable repeat", "pkg:deb/debian/curl?distro=debian-11&distro=bookworm", ""},
 		{"qualifier after the fragment is ignored", "pkg:deb/debian/curl#frag?distro=debian-11", ""},
 	} {
-		if got := osAdvisoryPURLReleaseLine(tc.purl); got != tc.want {
+		if got := version.OsAdvisoryPURLReleaseLine(tc.purl); got != tc.want {
 			t.Errorf("%s: osAdvisoryPURLReleaseLine(%q) = %q, want %q", tc.name, tc.purl, got, tc.want)
 		}
 	}
@@ -100,13 +103,13 @@ func TestSelectOSVendorFactLine(t *testing.T) {
 				if got.FixedVersions != nil || got.AffectedVersions != nil {
 					t.Fatalf("fixed %v, versions %v, want both cleared", got.FixedVersions, got.AffectedVersions)
 				}
-				if osAffectedFactCarriesReleaseEvidence(got) {
+				if version.OsAffectedFactCarriesReleaseEvidence(got) {
 					t.Fatal("a foreign-line vendor fact must carry no release evidence")
 				}
 				// It is another release's record, not a record of unknown
 				// release: the weaker os_release_not_in_advisory arm owns it,
 				// so the unverified-vendor arm must not.
-				if osAffectedFactIsUnverifiedVendor(got) {
+				if version.OsAffectedFactIsUnverifiedVendor(got) {
 					t.Fatal("a foreign-line vendor fact must not read as an unverified vendor fact")
 				}
 			},
@@ -119,7 +122,7 @@ func TestSelectOSVendorFactLine(t *testing.T) {
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("got %+v, want only the fixed versions cleared: %+v", got, want)
 				}
-				if osAffectedFactCarriesReleaseEvidence(got) || !osAffectedFactIsUnverifiedVendor(got) {
+				if version.OsAffectedFactCarriesReleaseEvidence(got) || !version.OsAffectedFactIsUnverifiedVendor(got) {
 					t.Fatal("an unreadable-line vendor fact must carry no release evidence and read as unverified")
 				}
 			},
@@ -128,7 +131,7 @@ func TestSelectOSVendorFactLine(t *testing.T) {
 			"host line unknown", vendorLineFact("debian", dir+"debian-12", "1:1.0-3"),
 			supplychainmodel.OSPackage{Distro: "debian", DistroVersion: "testing", VendorAdvisorySource: "debian"},
 			func(t *testing.T, got supplychainmodel.AffectedPackage) {
-				if got.FixedVersions != nil || got.ReleaseLine != "" || osAffectedFactCarriesReleaseEvidence(got) {
+				if got.FixedVersions != nil || got.ReleaseLine != "" || version.OsAffectedFactCarriesReleaseEvidence(got) {
 					t.Fatalf("got %+v, want no fix and no release evidence", got)
 				}
 			},
@@ -146,7 +149,7 @@ func TestSelectOSVendorFactLine(t *testing.T) {
 			t.Parallel()
 			in := []supplychainmodel.AffectedPackage{tc.fact}
 			snapshot := slices.Clone(in)
-			got := selectOSAdvisoryRelease(in, tc.row)
+			got := version.SelectOSAdvisoryRelease(in, tc.row)
 			if len(got) != 1 {
 				t.Fatalf("packages = %d, want 1", len(got))
 			}
@@ -155,7 +158,7 @@ func TestSelectOSVendorFactLine(t *testing.T) {
 			}
 			tc.check(t, got[0])
 			// Selecting again changes nothing: a retry cannot move a verdict.
-			if again := selectOSAdvisoryRelease(got, tc.row); !reflect.DeepEqual(again, got) {
+			if again := version.SelectOSAdvisoryRelease(got, tc.row); !reflect.DeepEqual(again, got) {
 				t.Fatalf("selection is not idempotent: %+v then %+v", got, again)
 			}
 		})
@@ -173,11 +176,11 @@ func TestSelectOSVendorFactLineLeavesOtherFactsAlone(t *testing.T) {
 	untaggedOSV := osvDebianCurlFact()
 	untaggedOSV.AffectedRanges = []supplychainmodel.AffectedRange{{Kind: "ECOSYSTEM", Events: untaggedOSV.AffectedRanges[0].Events}}
 	osvOnly := []supplychainmodel.AffectedPackage{untaggedOSV}
-	got := selectOSAdvisoryRelease(osvOnly, bookwormRow)
+	got := version.SelectOSAdvisoryRelease(osvOnly, bookwormRow)
 	if !reflect.DeepEqual(got, osvOnly) {
 		t.Fatalf("selection changed an untagged OSV fact: %+v", got)
 	}
-	if allocs := testing.AllocsPerRun(50, func() { _ = selectOSAdvisoryRelease(osvOnly, bookwormRow) }); allocs != 0 {
+	if allocs := testing.AllocsPerRun(50, func() { _ = version.SelectOSAdvisoryRelease(osvOnly, bookwormRow) }); allocs != 0 {
 		t.Fatalf("allocs = %v, want 0 when no fact needs the line check", allocs)
 	}
 	// A non-host source never earns ReleaseLine, whatever line its purl names
@@ -188,8 +191,8 @@ func TestSelectOSVendorFactLineLeavesOtherFactsAlone(t *testing.T) {
 	} {
 		for _, source := range []string{"nvd", "ubuntu", ""} {
 			for _, factPURL := range []string{purl, "pkg:deb/debian/curl?distro=debian-12"} {
-				got := selectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{vendorLineFact(source, factPURL, "1:1.0-3")}, row)
-				if got[0].FixedVersions != nil || got[0].ReleaseLine != "" || osAffectedFactCarriesReleaseEvidence(got[0]) {
+				got := version.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{vendorLineFact(source, factPURL, "1:1.0-3")}, row)
+				if got[0].FixedVersions != nil || got[0].ReleaseLine != "" || version.OsAffectedFactCarriesReleaseEvidence(got[0]) {
 					t.Fatalf("source %q purl %q row %+v: a non-host OS fact kept its fix or earned a line: %+v", source, factPURL, row, got[0])
 				}
 			}
@@ -211,12 +214,12 @@ func TestUnknownHostLineDoesNotRestoreTrustAfterATaggedFact(t *testing.T) {
 		"tagged fact first": {tagged, vendor},
 		"vendor fact first": {vendor, tagged},
 	} {
-		got := selectOSAdvisoryRelease(pkgs, unknownHost)
+		got := version.SelectOSAdvisoryRelease(pkgs, unknownHost)
 		at := slices.IndexFunc(got, func(pkg supplychainmodel.AffectedPackage) bool { return pkg.Source == "debian" })
 		if at < 0 {
 			t.Fatalf("%s: vendor fact missing from %+v", name, got)
 		}
-		if got[at].FixedVersions != nil || osAffectedFactCarriesReleaseEvidence(got[at]) {
+		if got[at].FixedVersions != nil || version.OsAffectedFactCarriesReleaseEvidence(got[at]) {
 			t.Errorf("%s: vendor fact %+v must offer no fix and carry no release evidence", name, got[at])
 		}
 	}
@@ -243,13 +246,13 @@ func TestSelectOSVendorFactLineIsOrderIndependent(t *testing.T) {
 		}
 		return out
 	}
-	want := byID(selectOSAdvisoryRelease(mixed, bookwormRow))
+	want := byID(version.SelectOSAdvisoryRelease(mixed, bookwormRow))
 	for _, perm := range [][]int{{3, 2, 1, 0}, {1, 3, 0, 2}, {2, 0, 3, 1}, {0, 1, 2, 3}} {
 		ordered := make([]supplychainmodel.AffectedPackage, 0, len(perm))
 		for _, at := range perm {
 			ordered = append(ordered, mixed[at])
 		}
-		if got := byID(selectOSAdvisoryRelease(ordered, bookwormRow)); !reflect.DeepEqual(got, want) {
+		if got := byID(version.SelectOSAdvisoryRelease(ordered, bookwormRow)); !reflect.DeepEqual(got, want) {
 			t.Fatalf("order %v changed the selection: %+v, want %+v", perm, got, want)
 		}
 	}
@@ -266,18 +269,18 @@ func TestOSAdvisoryReleaseResultVendorLine(t *testing.T) {
 		row  supplychainmodel.OSPackage
 		want string
 	}{
-		{"line matches", vendorLineFact("debian", "pkg:deb/debian/curl?distro=debian-12"), bookwormRow, osAdvisoryReleaseVendorSource},
-		{"line differs", vendorLineFact("debian", "pkg:deb/debian/curl?distro=debian-11"), bookwormRow, osAdvisoryReleaseVendorLineMismatch},
-		{"another vendor's line", vendorLineFact("debian", "pkg:deb/debian/curl?distro=ubuntu-22.04"), bookwormRow, osAdvisoryReleaseVendorLineMismatch},
-		{"no qualifier", vendorLineFact("debian", "pkg:deb/debian/curl"), bookwormRow, osAdvisoryReleaseVendorLineUnknown},
-		{"codename", vendorLineFact("debian", "pkg:deb/debian/curl?distro=bookworm"), bookwormRow, osAdvisoryReleaseVendorLineUnknown},
-		{"no purl", vendorLineFact("debian", ""), bookwormRow, osAdvisoryReleaseVendorLineUnknown},
-		{"host line unknown", vendorLineFact("debian", "pkg:deb/debian/curl?distro=debian-12"), unknownHost, osAdvisoryReleaseVendorLineUnknown},
+		{"line matches", vendorLineFact("debian", "pkg:deb/debian/curl?distro=debian-12"), bookwormRow, evaluate.OsAdvisoryReleaseVendorSource},
+		{"line differs", vendorLineFact("debian", "pkg:deb/debian/curl?distro=debian-11"), bookwormRow, evaluate.OsAdvisoryReleaseVendorLineMismatch},
+		{"another vendor's line", vendorLineFact("debian", "pkg:deb/debian/curl?distro=ubuntu-22.04"), bookwormRow, evaluate.OsAdvisoryReleaseVendorLineMismatch},
+		{"no qualifier", vendorLineFact("debian", "pkg:deb/debian/curl"), bookwormRow, evaluate.OsAdvisoryReleaseVendorLineUnknown},
+		{"codename", vendorLineFact("debian", "pkg:deb/debian/curl?distro=bookworm"), bookwormRow, evaluate.OsAdvisoryReleaseVendorLineUnknown},
+		{"no purl", vendorLineFact("debian", ""), bookwormRow, evaluate.OsAdvisoryReleaseVendorLineUnknown},
+		{"host line unknown", vendorLineFact("debian", "pkg:deb/debian/curl?distro=debian-12"), unknownHost, evaluate.OsAdvisoryReleaseVendorLineUnknown},
 		// A non-OSV fact that is not the row's own vendor source is not
 		// line-checked and keeps its earlier label.
-		{"other source", vendorLineFact("nvd", "pkg:deb/debian/curl?distro=debian-11"), bookwormRow, osAdvisoryReleaseVendorSource},
+		{"other source", vendorLineFact("nvd", "pkg:deb/debian/curl?distro=debian-11"), bookwormRow, evaluate.OsAdvisoryReleaseVendorSource},
 	} {
-		if got := osAdvisoryReleaseResult(tc.pkg, tc.row); got != tc.want {
+		if got := evaluate.OsAdvisoryReleaseResult(tc.pkg, tc.row); got != tc.want {
 			t.Errorf("%s: osAdvisoryReleaseResult = %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -294,9 +297,9 @@ func TestVendorLineJoinStatsCountEachOutcome(t *testing.T) {
 	for _, tc := range []struct {
 		name, purl, wantResult, subSignal string
 	}{
-		{"matching line", s.purl(s.matchLine), osAdvisoryReleaseVendorSource, ""},
-		{"other line", s.purl(s.otherLine), osAdvisoryReleaseVendorLineMismatch, osAdvisoriesVendorLineMismatchSubSignal},
-		{"no line", "pkg:deb/debian/curl?arch=amd64", osAdvisoryReleaseVendorLineUnknown, osAdvisoriesVendorLineUnknownSubSignal},
+		{"matching line", s.purl(s.matchLine), evaluate.OsAdvisoryReleaseVendorSource, ""},
+		{"other line", s.purl(s.otherLine), evaluate.OsAdvisoryReleaseVendorLineMismatch, evaluate.OsAdvisoriesVendorLineMismatchSubSignal},
+		{"no line", "pkg:deb/debian/curl?arch=amd64", evaluate.OsAdvisoryReleaseVendorLineUnknown, evaluate.OsAdvisoriesVendorLineUnknownSubSignal},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -305,17 +308,17 @@ func TestVendorLineJoinStatsCountEachOutcome(t *testing.T) {
 				s.affectedEnvelope(tc.purl),
 				s.row(s.hostRelease).envelope(),
 			}
-			_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(envelopes)
+			_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(envelopes)
 			if err != nil {
 				t.Fatalf("build findings: %v", err)
 			}
-			want := map[osAdvisoryJoinKey]int{{"debian", osAdvisoryJoinOutcomeJoined, tc.wantResult}: 1}
-			if !maps.Equal(stats.osAdvisoryJoins, want) {
-				t.Fatalf("osAdvisoryJoins = %v, want %v", stats.osAdvisoryJoins, want)
+			want := map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: tc.wantResult}: 1}
+			if !maps.Equal(stats.OsAdvisoryJoins, want) {
+				t.Fatalf("osAdvisoryJoins = %v, want %v", stats.OsAdvisoryJoins, want)
 			}
 			subSignals := map[string]float64{}
 			SupplyChainImpactHandler{}.recordBuildStats(context.Background(), stats, subSignals)
-			for _, name := range []string{osAdvisoriesVendorLineMismatchSubSignal, osAdvisoriesVendorLineUnknownSubSignal} {
+			for _, name := range []string{evaluate.OsAdvisoriesVendorLineMismatchSubSignal, evaluate.OsAdvisoriesVendorLineUnknownSubSignal} {
 				wantCount := 0.0
 				if name == tc.subSignal {
 					wantCount = 1
@@ -336,8 +339,8 @@ func TestVendorLineJoinStatsCountEachOutcome(t *testing.T) {
 func TestVendorLineJoinLabelIgnoresRowOrder(t *testing.T) {
 	t.Parallel()
 	s := vendorLineScenarios[0]
-	want := map[osAdvisoryJoinKey]int{{"debian", osAdvisoryJoinOutcomeJoined, osAdvisoryReleaseVendorSource}: 1}
-	var got []map[osAdvisoryJoinKey]int
+	want := map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseVendorSource}: 1}
+	var got []map[evaluate.OsAdvisoryJoinKey]int
 	for _, order := range [][2]string{{"11", s.hostRelease}, {s.hostRelease, "11"}} {
 		first := s.row(order[0]).envelope()
 		first.FactID = "os-debian-curl-" + order[0]
@@ -348,11 +351,11 @@ func TestVendorLineJoinLabelIgnoresRowOrder(t *testing.T) {
 			s.affectedEnvelope(s.purl(s.otherLine)),
 			first, second,
 		}
-		_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(envelopes)
+		_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(envelopes)
 		if err != nil {
 			t.Fatalf("rows [%s %s]: build findings: %v", order[0], order[1], err)
 		}
-		got = append(got, stats.osAdvisoryJoins)
+		got = append(got, stats.OsAdvisoryJoins)
 	}
 	if !maps.Equal(got[0], got[1]) {
 		t.Fatalf("row order changed the counter labels: %v vs %v", got[0], got[1])
@@ -385,13 +388,13 @@ func TestVendorLineAgainstHostLineOSV(t *testing.T) {
 		wantReason string
 	}{
 		// Verified for the host's line: the vendor list is exact evidence (#9929).
-		{"vendor line is the host's", "pkg:deb/debian/curl?arch=source&distro=debian-12", SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGExactAffected},
+		{"vendor line is the host's", "pkg:deb/debian/curl?arch=source&distro=debian-12", SupplyChainImpactAffectedExact, finding.SupplyChainVersionReasonDPKGExactAffected},
 		// Another release's list is excluded; the host-line OSV fact decides.
-		{"vendor line is another release", "pkg:deb/debian/curl?arch=source&distro=debian-11", SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonDPKGExactKnownFixed},
+		{"vendor line is another release", "pkg:deb/debian/curl?arch=source&distro=debian-11", SupplyChainImpactNotAffectedKnownFixed, finding.SupplyChainVersionReasonDPKGExactKnownFixed},
 		// No readable line: the list is no release evidence, so it only holds
 		// the host at possibly_affected like any untagged list that names it.
-		{"vendor line unreadable", "pkg:deb/debian/curl?arch=source&distro=bookworm", SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseAmbiguous},
-		{"vendor purl has no distro qualifier", "pkg:deb/debian/curl?arch=source", SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseAmbiguous},
+		{"vendor line unreadable", "pkg:deb/debian/curl?arch=source&distro=bookworm", SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseAmbiguous},
+		{"vendor purl has no distro qualifier", "pkg:deb/debian/curl?arch=source", SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseAmbiguous},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

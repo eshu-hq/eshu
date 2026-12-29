@@ -23,6 +23,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	scevidence "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
@@ -121,20 +124,20 @@ func sdLoader(all []facts.Envelope) func(SupplyChainImpactFactFilter) []facts.En
 		for _, env := range all {
 			switch env.FactKind {
 			case chain.VulnerabilityCVEFactKind:
-				id := supplyChainCVEID(env.Payload)
+				id := suppress.SupplyChainCVEID(env.Payload)
 				_, byCVE := cveOK[id]
 				_, byAlias := aliasOK[id]
 				if byCVE || byAlias {
 					out = append(out, env)
 				}
 			case chain.VulnerabilityAffectedProductFactKind:
-				_, byCVE := cveOK[supplyChainCVEID(env.Payload)]
+				_, byCVE := cveOK[suppress.SupplyChainCVEID(env.Payload)]
 				_, byCriteria := productOK[payloadcore.PayloadStr(env.Payload, "criteria")]
 				if byCVE || byCriteria {
 					out = append(out, env)
 				}
 			case chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind:
-				if _, ok := cveOK[supplyChainCVEID(env.Payload)]; ok {
+				if _, ok := cveOK[suppress.SupplyChainCVEID(env.Payload)]; ok {
 					out = append(out, env)
 				}
 			case chain.SBOMComponentFactKind:
@@ -164,7 +167,7 @@ func sdLoader(all []facts.Envelope) func(SupplyChainImpactFactFilter) []facts.En
 // runSharedDocumentPass runs one source's own pass: its initial evidence is
 // the envelopes of its scope, and the loop runs with that scope as the
 // intent scope, exactly as loadSupplyChainImpactEvidence does.
-func runSharedDocumentPass(t *testing.T, all []facts.Envelope, scope string, bound bool) ([]facts.Envelope, supplyChainImpactTruncation, supplyChainImpactCriteriaBoundOutcome, int) {
+func runSharedDocumentPass(t *testing.T, all []facts.Envelope, scope string, bound bool) ([]facts.Envelope, scevidence.SupplyChainImpactTruncation, scevidence.SupplyChainImpactCriteriaBoundOutcome, int) {
 	t.Helper()
 	var initial []facts.Envelope
 	for _, env := range all {
@@ -178,13 +181,13 @@ func runSharedDocumentPass(t *testing.T, all []facts.Envelope, scope string, bou
 		h.CriteriaExpansionBound = &SupplyChainImpactCriteriaExpansionBound{}
 	}
 	loaded, truncation, outcome, err := h.loadActiveSupplyChainImpactFactsUntilStable(
-		context.Background(), initial, supplyChainImpactFilter(initial),
-		newSupplyChainImpactEvidenceBudget(0), nil, scope)
+		context.Background(), initial, scevidence.SupplyChainImpactFilter(initial),
+		scevidence.NewSupplyChainImpactEvidenceBudget(0), nil, scope)
 	if err != nil {
 		t.Fatalf("loadActiveSupplyChainImpactFactsUntilStable(%s) error = %v", scope, err)
 	}
 	assertRoundsWithinCap(t, bound, outcome, truncation)
-	if truncation.partial() {
+	if truncation.Partial() {
 		t.Fatalf("pass %s (bound=%v) stopped on a truncation cause: %+v", scope, bound, truncation)
 	}
 	return loaded, truncation, outcome, len(stub.filters)
@@ -278,7 +281,7 @@ func TestCriteriaExpansionBoundSharedDocumentDoesNotFollowForeignCriteria(t *tes
 			t.Fatalf("bounded B loaded kernel row %q outside its seed set, got %v", id, ids)
 		}
 	}
-	if truncation.partial() {
+	if truncation.Partial() {
 		t.Fatalf("bounded B must converge, truncation = %+v", truncation)
 	}
 	if outcome.SuppressedTransitiveCriteria < 1 {

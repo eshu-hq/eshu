@@ -205,7 +205,7 @@ func TestWinnersMaintainerSupportsGateReadyDoesNotBlock(t *testing.T) {
 	m := SupplyChainImpactWinnersMaintainer{
 		SupportsGate: fakeWinnersSupportsGate{gate: SupplyChainImpactWinnersSupportsGate{Ready: true}},
 	}
-	blocked, err := m.supportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed)
+	blocked, err := m.SupportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed)
 	if err != nil || blocked {
 		t.Fatalf("supportsBlocked() = %v, %v; want false, nil", blocked, err)
 	}
@@ -217,7 +217,7 @@ func TestWinnersMaintainerSupportsGateNotReadyBlocks(t *testing.T) {
 	m := SupplyChainImpactWinnersMaintainer{
 		SupportsGate: fakeWinnersSupportsGate{gate: SupplyChainImpactWinnersSupportsGate{Ready: false}},
 	}
-	blocked, err := m.supportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed)
+	blocked, err := m.SupportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed)
 	if err != nil || !blocked {
 		t.Fatalf("supportsBlocked() = %v, %v; want true, nil", blocked, err)
 	}
@@ -232,7 +232,7 @@ func TestWinnersMaintainerSupportsGateErrorFailsClosed(t *testing.T) {
 	m := SupplyChainImpactWinnersMaintainer{
 		SupportsGate: fakeWinnersSupportsGate{err: gateErr},
 	}
-	if _, err := m.supportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed); !errors.Is(err, gateErr) {
+	if _, err := m.SupportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed); !errors.Is(err, gateErr) {
 		t.Fatalf("supportsBlocked() error = %v, want the wrapped gate error", err)
 	}
 }
@@ -241,7 +241,7 @@ func TestWinnersMaintainerNilSupportsGateNeverBlocks(t *testing.T) {
 	t.Parallel()
 
 	m := SupplyChainImpactWinnersMaintainer{}
-	blocked, err := m.supportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed)
+	blocked, err := m.SupportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed)
 	if err != nil || blocked {
 		t.Fatalf("supportsBlocked() with no gate = %v, %v; want false, nil", blocked, err)
 	}

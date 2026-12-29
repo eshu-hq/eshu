@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -97,15 +99,15 @@ func TestBuildAuthorizedImpactFindingsKeepsNegatedExclusionCount(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, _, stats, err := buildAuthorizedSupplyChainImpactFindings(supplyChainImpactLoadedEvidence{
-				envelopes:    envelopes,
-				asAuthorized: tc.authorized,
+			_, _, stats, err := buildAuthorizedSupplyChainImpactFindings(evidence.SupplyChainImpactLoadedEvidence{
+				Envelopes:    envelopes,
+				AsAuthorized: tc.authorized,
 			})
 			if err != nil {
 				t.Fatalf("buildAuthorizedSupplyChainImpactFindings() error = %v", err)
 			}
-			if stats.negatedProductsExcluded != 1 {
-				t.Fatalf("negated products excluded = %d, want 1", stats.negatedProductsExcluded)
+			if stats.NegatedProductsExcluded != 1 {
+				t.Fatalf("negated products excluded = %d, want 1", stats.NegatedProductsExcluded)
 			}
 		})
 	}

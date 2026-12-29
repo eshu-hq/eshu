@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // Issue #9693: the severity bucket used to come from cvss_score alone, so a
@@ -52,7 +53,7 @@ func advisoryFindingFor(t *testing.T, cve facts.Envelope) SupplyChainImpactFindi
 
 func provenanceOf(t *testing.T, finding SupplyChainImpactFinding) map[string]any {
 	t.Helper()
-	payload := supplyChainImpactPayload(SupplyChainImpactWrite{}, finding)
+	payload := writer.SupplyChainImpactPayload(SupplyChainImpactWrite{}, finding)
 	provenance, _ := payload["provenance"].(map[string]any)
 	return provenance
 }
@@ -77,7 +78,7 @@ func TestAdvisoryPathDerivesSeverityFromVector(t *testing.T) {
 	if provenance["selected_severity_vector"] != criticalV31Vector || provenance["selected_severity_score"] != 9.8 {
 		t.Fatalf("provenance = %#v, want the vector and the derived score", provenance)
 	}
-	payload := supplyChainImpactPayload(SupplyChainImpactWrite{}, finding)
+	payload := writer.SupplyChainImpactPayload(SupplyChainImpactWrite{}, finding)
 	if payload["cvss_score"] != 9.8 {
 		t.Fatalf("payload cvss_score = %v, want 9.8 so the SQL bucket sees it", payload["cvss_score"])
 	}

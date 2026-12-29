@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // TestPartialRunNeverReadsNotCalledOrReachable covers a govulncheck run that
@@ -100,7 +102,7 @@ func TestStdlibFindingsStaySilentWithoutToolchainEvidence(t *testing.T) {
 		t.Fatalf("fixture lost its stdlib findings (facts=%d advisories=%d)", stdlibFacts, len(seen))
 	}
 
-	findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes)
+	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes)
 	if err != nil {
 		t.Fatalf("build findings: %v", err)
 	}

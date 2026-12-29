@@ -10,7 +10,7 @@ Contract System v1 governs collector payloads, but reducer-derived fact rows
 are still a separate surface. The reducer writers build `map[string]any`
 payloads, marshal them to JSON, and insert directly into `fact_records`
 through the reducer-local SQL path. The canonical example is
-`go/internal/reducer/supplychain/core/writer.go`; the shared
+`go/internal/reducer/supplychain/writer/writer.go`; the shared
 insert is `go/internal/reducer/workload_identity_writer.go:17-49`.
 
 Those rows are not theoretical internals. Many are read directly by HTTP, MCP,
@@ -73,7 +73,7 @@ without changing the domain-owned payloads. `documentation_finding` is part of
 
 | Reducer fact kind | Decision | Rationale and W1/W2 guidance |
 | --- | --- | --- |
-| `reducer_supply_chain_impact_finding` | Full governance | Producer writes the supply-chain finding payload in `go/internal/reducer/supplychain/core/writer.go`. It is a public HTTP/MCP finding source (`docs/internal/gates/mcp-prompt-surface-audit.md:131`, go/internal/query/supply/chain/impact/findings_queries.go) and part of #4585. W1 adds struct/schema/typed writer; W2 moves query, aggregate, explanation, and Postgres loader reads to typed decode. |
+| `reducer_supply_chain_impact_finding` | Full governance | Producer writes the supply-chain finding payload in `go/internal/reducer/supplychain/writer/writer.go`. It is a public HTTP/MCP finding source (`docs/internal/gates/mcp-prompt-surface-audit.md:131`, go/internal/query/supply/chain/impact/findings_queries.go) and part of #4585. W1 adds struct/schema/typed writer; W2 moves query, aggregate, explanation, and Postgres loader reads to typed decode. |
 | `reducer_aws_cloud_runtime_drift_finding` | Full governance | Producer writes AWS runtime drift findings in `go/internal/reducer/awscloud/aws_cloud_runtime_drift_writer.go`; #4585 names this as one of the existing domain finding models. The AWS-specific store already treats it as an exported Postgres read surface (`go/internal/storage/postgres/aws_cloud_runtime_drift_findings.go`). W1 governs it with the drift finding family; W2 aligns it with the #4585 envelope. |
 | `reducer_multi_cloud_runtime_drift_finding` | Full governance | Producer writes provider-neutral drift findings in `multicloudruntimedrift.PostgresMultiCloudRuntimeDriftWriter.WriteMultiCloudRuntimeDriftFindings` and `multiCloudRuntimeDriftTypedPayload` (`go/internal/reducer/multicloudruntimedrift/multi_cloud_runtime_drift_writer.go`). It is explicitly supported in the capability matrix and MCP/query readback (`specs/capability-matrix/cloud-runtime-drift-readback.v1.yaml:6,24-27`, go/internal/query/cloud_runtime_drift.go, go/internal/mcp/cloud/runtime_drift_tools.go). W1 governs; W2 typed-decodes the cloud runtime drift store and #4585 envelope. |
 | `reducer_cloud_resource_identity` | Full governance | Producer writes canonical cloud inventory rows in `cloudinventory.PostgresCloudInventoryAdmissionWriter.WriteCloudInventoryAdmission` (`go/internal/reducer/cloudinventory/cloud_inventory_admission_writer.go`). It is a public cloud inventory readback (`specs/capability-matrix/cloud-inventory-readback.v1.yaml:6,21-23`, go/internal/query/cloud_inventory_readback.go, go/internal/mcp/cloud/inventory_tools.go). W1 governs; W2 typed-decodes cloud inventory query/MCP/Postgres reads. |

@@ -154,7 +154,7 @@ func TestWinnersNotReadyTickWritesNothingAndKeepsTheWatermark(t *testing.T) {
 	m := gatedMaintainer(d, lease, in)
 
 	for i := 0; i < 3; i++ {
-		res, _, _, err := m.runContractTick(context.Background())
+		res, _, _, err := m.RunContractTick(context.Background())
 		if err != nil {
 			t.Fatalf("not-ready tick error = %v", err)
 		}
@@ -186,7 +186,7 @@ func TestWinnersFirstReadyTickAfterNotReadyRunsExactlyOneFull(t *testing.T) {
 	d := &durableWinners{ready: false, watermark: 3}
 	m := gatedMaintainer(d, &fakeWinnersLeaseManager{claim: true}, nil)
 	for i := 0; i < 2; i++ {
-		if _, _, _, err := m.runContractTick(context.Background()); err != nil {
+		if _, _, _, err := m.RunContractTick(context.Background()); err != nil {
 			t.Fatalf("not-ready tick: %v", err)
 		}
 	}
@@ -195,7 +195,7 @@ func TestWinnersFirstReadyTickAfterNotReadyRunsExactlyOneFull(t *testing.T) {
 	d.mu.Unlock()
 
 	for i := 0; i < 4; i++ {
-		if _, _, _, err := m.runContractTick(context.Background()); err != nil {
+		if _, _, _, err := m.RunContractTick(context.Background()); err != nil {
 			t.Fatalf("ready tick %d: %v", i, err)
 		}
 	}
@@ -216,7 +216,7 @@ func TestWinnersFullAfterNotReadySurvivesARestart(t *testing.T) {
 	t.Parallel()
 
 	d := &durableWinners{ready: false, watermark: 3}
-	if _, _, _, err := gatedMaintainer(d, &fakeWinnersLeaseManager{claim: true}, nil).runContractTick(context.Background()); err != nil {
+	if _, _, _, err := gatedMaintainer(d, &fakeWinnersLeaseManager{claim: true}, nil).RunContractTick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	d.mu.Lock()
@@ -224,13 +224,13 @@ func TestWinnersFullAfterNotReadySurvivesARestart(t *testing.T) {
 	d.mu.Unlock()
 
 	// A fresh maintainer (a restart) decides from the durable state alone.
-	if _, _, _, err := gatedMaintainer(d, &fakeWinnersLeaseManager{claim: true}, nil).runContractTick(context.Background()); err != nil {
+	if _, _, _, err := gatedMaintainer(d, &fakeWinnersLeaseManager{claim: true}, nil).RunContractTick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if fulls, _, _, _ := d.state(); fulls != 1 {
 		t.Fatalf("fulls after the restart = %d, want 1", fulls)
 	}
-	if _, _, _, err := gatedMaintainer(d, &fakeWinnersLeaseManager{claim: true}, nil).runContractTick(context.Background()); err != nil {
+	if _, _, _, err := gatedMaintainer(d, &fakeWinnersLeaseManager{claim: true}, nil).RunContractTick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if fulls, keyed, _, _ := d.state(); fulls != 1 || keyed != 1 {
@@ -246,7 +246,7 @@ func TestWinnersReadyFromTheStartRunsNoExtraFull(t *testing.T) {
 	d := &durableWinners{ready: true, markerStamp: 2, watermark: 9}
 	m := gatedMaintainer(d, &fakeWinnersLeaseManager{claim: true}, nil)
 	for i := 0; i < 3; i++ {
-		if _, _, _, err := m.runContractTick(context.Background()); err != nil {
+		if _, _, _, err := m.RunContractTick(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -262,7 +262,7 @@ func TestWinnersSupportsProbeErrorWritesNothing(t *testing.T) {
 
 	d := &durableWinners{ready: true, gateErr: errors.New("probe failed")}
 	m := gatedMaintainer(d, &fakeWinnersLeaseManager{claim: true}, nil)
-	if _, _, _, err := m.runContractTick(context.Background()); err == nil {
+	if _, _, _, err := m.RunContractTick(context.Background()); err == nil {
 		t.Fatal("a failed readiness probe did not surface as an error")
 	}
 	if fulls, keyed, writes, _ := d.state(); fulls != 0 || keyed != 0 || writes != 0 {
@@ -280,7 +280,7 @@ func TestWinnersSupportsReadyFullStandsDownUnderANewerContract(t *testing.T) {
 
 	d := &durableWinners{ready: true, markerStamp: 5, watermark: 3, newerUnderLock: true}
 	m := gatedMaintainer(d, &fakeWinnersLeaseManager{claim: true}, nil)
-	res, _, _, err := m.runContractTick(context.Background())
+	res, _, _, err := m.RunContractTick(context.Background())
 	if err != nil {
 		t.Fatalf("supports-ready tick error = %v", err)
 	}
@@ -296,7 +296,7 @@ func TestWinnersSupportsReadyFullStandsDownUnderANewerContract(t *testing.T) {
 	d.mu.Lock()
 	d.newerUnderLock = false
 	d.mu.Unlock()
-	if _, _, _, err := m.runContractTick(context.Background()); err != nil {
+	if _, _, _, err := m.RunContractTick(context.Background()); err != nil {
 		t.Fatalf("supports-ready tick error = %v", err)
 	}
 	if fulls, _, _, _ := d.state(); fulls != 1 {

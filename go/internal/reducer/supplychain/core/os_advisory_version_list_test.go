@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -33,7 +35,7 @@ func TestOSVOSAdvisoryVersionListNeverExact(t *testing.T) {
 			name:       "osv versions-only entry, host on an unlisted release",
 			envelopes:  append(convertedOSVFixture(t, "built-versionlist-0001", false), debianCurl("11", "7.88.1-10+deb12u2").envelope()),
 			wantStatus: SupplyChainImpactPossiblyAffected,
-			wantReason: supplyChainVersionReasonOSReleaseUnverified,
+			wantReason: scversion.SupplyChainVersionReasonOSReleaseUnverified,
 		},
 		{
 			// Live tags (#9806 PR-2b-1 activation): the host is bookworm
@@ -47,13 +49,13 @@ func TestOSVOSAdvisoryVersionListNeverExact(t *testing.T) {
 			name:       "osv versions list plus two releases' fixes at or below the version",
 			envelopes:  append(convertedOSVFixture(t, "built-versionlist-0012", false), debianCurl("12", "7.88.1-10+deb12u2").envelope()),
 			wantStatus: SupplyChainImpactNotAffectedKnownFixed,
-			wantReason: supplyChainVersionReasonDPKGKnownFixed,
+			wantReason: scversion.SupplyChainVersionReasonDPKGKnownFixed,
 		},
 		{
 			name:       "vendor-sourced fact listing the version stays exact",
 			envelopes:  append(vendorFact, vendorRow.envelope()),
 			wantStatus: SupplyChainImpactAffectedExact,
-			wantReason: supplyChainVersionReasonDPKGExactAffected,
+			wantReason: finding.SupplyChainVersionReasonDPKGExactAffected,
 		},
 	}
 	for _, tc := range tests {
@@ -96,15 +98,15 @@ func TestOSPackageVerdictPrefersAmbiguousOverUnverified(t *testing.T) {
 		},
 	}
 	for _, pkgs := range [][]supplychainmodel.AffectedPackage{{unverified, ambiguous}, {ambiguous, unverified}} {
-		decision := evaluateOSPackageVersionMatch(
+		decision := scversion.EvaluateOSPackageVersionMatch(
 			"7.88.1-10+deb12u2", "", pkgs,
-			supplyChainVersionReasonDPKGExactAffected, supplyChainVersionReasonDPKGExactKnownFixed,
-			supplyChainVersionReasonDPKGAffectedRange, supplyChainVersionReasonDPKGKnownFixed,
-			compareDPKGVersion,
+			finding.SupplyChainVersionReasonDPKGExactAffected, finding.SupplyChainVersionReasonDPKGExactKnownFixed,
+			finding.SupplyChainVersionReasonDPKGAffectedRange, scversion.SupplyChainVersionReasonDPKGKnownFixed,
+			scversion.CompareDPKGVersion,
 		)
-		if decision.Status != SupplyChainImpactPossiblyAffected || decision.Reason != supplyChainVersionReasonOSReleaseAmbiguous {
+		if decision.Status != SupplyChainImpactPossiblyAffected || decision.Reason != scversion.SupplyChainVersionReasonOSReleaseAmbiguous {
 			t.Fatalf("first fact %s: decision = %s/%s, want possibly_affected/%s",
-				pkgs[0].AdvisoryID, decision.Status, decision.Reason, supplyChainVersionReasonOSReleaseAmbiguous)
+				pkgs[0].AdvisoryID, decision.Status, decision.Reason, scversion.SupplyChainVersionReasonOSReleaseAmbiguous)
 		}
 	}
 }

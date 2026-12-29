@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -28,13 +29,13 @@ func TestWithJoinableOSRepresentativeNarrowsOnlyTheRuledGroups(t *testing.T) {
 		}
 		return pkg
 	}
-	versionless, _, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{ubuntuCurl("22.04", "").envelope()})
+	versionless, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{ubuntuCurl("22.04", "").envelope()})
 	if err != nil {
 		t.Fatalf("build index: %v", err)
 	}
 	for _, tc := range []struct {
 		name           string
-		index          supplyChainImpactIndex
+		index          evaluate.SupplyChainImpactIndex
 		group          []supplychainmodel.AffectedPackage
 		representative int
 		wantOK         bool
@@ -91,7 +92,7 @@ func TestWithJoinableOSRepresentativeNarrowsOnlyTheRuledGroups(t *testing.T) {
 			t.Parallel()
 			group := slices.Clone(tc.group)
 			before := slices.Clone(group)
-			got, reselected, ok, _ := withJoinableOSRepresentative(group, group[tc.representative], tc.index)
+			got, reselected, ok, _ := evaluate.WithJoinableOSRepresentative(group, group[tc.representative], tc.index)
 			if ok != tc.wantOK || reselected != tc.wantReselected {
 				t.Fatalf("ok = %v, reselected = %v, want %v, %v", ok, reselected, tc.wantOK, tc.wantReselected)
 			}
@@ -146,14 +147,14 @@ func TestNarrowedDirectGroupReadsEveryRowTheRepresentativeJoins(t *testing.T) {
 			rowA, rowB := ubuntuCurl("22.04", tc.versionA).envelope(), ubuntuCurl("22.04", tc.versionB).envelope()
 			rowA.FactID, rowB.FactID = "os-a", "os-b"
 			rowB.Payload["arch"] = "arm64"
-			index, _, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{rowA, rowB})
+			index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{rowA, rowB})
 			if err != nil {
 				t.Fatalf("build index: %v", err)
 			}
-			if rows := matchingOSPackageImpactPaths(blankOwn, index); len(rows) != 2 {
+			if rows := evaluate.MatchingOSPackageImpactPaths(blankOwn, index); len(rows) != 2 {
 				t.Fatalf("the representative joins %d rows, want 2", len(rows))
 			}
-			_, _, ok, _ := withJoinableOSRepresentative([]supplychainmodel.AffectedPackage{blankOwn, other}, blankOwn, index)
+			_, _, ok, _ := evaluate.WithJoinableOSRepresentative([]supplychainmodel.AffectedPackage{blankOwn, other}, blankOwn, index)
 			if ok != tc.wantNarrowed {
 				t.Fatalf("narrowed = %v, want %v", ok, tc.wantNarrowed)
 			}
@@ -179,11 +180,11 @@ func TestNarrowedDirectGroupReadsABlankRowThatDoesNotSortFirst(t *testing.T) {
 	rowA, rowB := ubuntuCurl("22.04", "\t1.0-3").envelope(), ubuntuCurl("22.04", " ").envelope()
 	rowA.FactID, rowB.FactID = "os-a", "os-b"
 	rowB.Payload["arch"] = "arm64"
-	index, _, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{rowA, rowB})
+	index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{rowA, rowB})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok, _ := withJoinableOSRepresentative([]supplychainmodel.AffectedPackage{blankOwn, other}, blankOwn, index); ok {
+	if _, _, ok, _ := evaluate.WithJoinableOSRepresentative([]supplychainmodel.AffectedPackage{blankOwn, other}, blankOwn, index); ok {
 		t.Fatal("narrowed a group whose joined rows include a row with a blank version")
 	}
 }
@@ -220,7 +221,7 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 				fact("a-own", "ubuntu", "", repJoinPackageID, "curl", repJoinPURL),
 				fact("b-nvd", "nvd", "os", repJoinPackageID, "curl", ""),
 			},
-			0, osRepresentativeJoined, osRepresentativeJoined,
+			0, evaluate.OsRepresentativeJoined, evaluate.OsRepresentativeJoined,
 		},
 		{
 			"spelled representative that joins decides joined",
@@ -228,7 +229,7 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 				fact("a-own", "ubuntu", "os", repJoinPackageID, "curl", repJoinPURL),
 				fact("b-nvd", "nvd", "os", repJoinPackageID, "curl", ""),
 			},
-			0, osRepresentativeJoined, osRepresentativeJoined,
+			0, evaluate.OsRepresentativeJoined, evaluate.OsRepresentativeJoined,
 		},
 		{
 			"reselected decides reselected",
@@ -236,7 +237,7 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 				fact("a-nvd", "nvd", "os", repJoinPackageID, "curl", ""),
 				fact("b-own", "ubuntu", "os", repJoinPackageID, "curl", repJoinPURL),
 			},
-			0, osRepresentativeReselected, osRepresentativeReselected,
+			0, evaluate.OsRepresentativeReselected, evaluate.OsRepresentativeReselected,
 		},
 		{
 			"every fact joins decides joined",
@@ -244,7 +245,7 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 				fact("a-own", "ubuntu", "", repJoinPackageID, "curl", repJoinPURL),
 				fact("b-own", "ubuntu", "", repJoinPackageID, "curl", repJoinPURL),
 			},
-			0, osRepresentativeJoined, osRepresentativeJoined,
+			0, evaluate.OsRepresentativeJoined, evaluate.OsRepresentativeJoined,
 		},
 		{
 			"no fact joins decides no_joinable_representative",
@@ -252,17 +253,17 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 				fact("a-nvd", "nvd", "os", repJoinPackageID, "curl", ""),
 				fact("b-nvd", "nvd", "deb", repJoinPackageID, "curl", ""),
 			},
-			0, osRepresentativeNoJoinable, osRepresentativeNoJoinable,
+			0, evaluate.OsRepresentativeNoJoinable, evaluate.OsRepresentativeNoJoinable,
 		},
 		{
 			"no row under the keys decides no_installed_row",
 			[]supplychainmodel.AffectedPackage{foreign("a-nvd"), foreign("b-nvd")},
-			0, osRepresentativeNoInstalledRow, osRepresentativeNoInstalledRow,
+			0, evaluate.OsRepresentativeNoInstalledRow, evaluate.OsRepresentativeNoInstalledRow,
 		},
 		{
 			"an identity that meets no row decides no_joinable_identity",
 			[]supplychainmodel.AffectedPackage{identity("a-debian"), identity("b-debian")},
-			0, osRepresentativeNoJoinableIdentity, osRepresentativeNoJoinableIdentity,
+			0, evaluate.OsRepresentativeNoJoinableIdentity, evaluate.OsRepresentativeNoJoinableIdentity,
 		},
 		{
 			// Decision 4: an OSV fact whose deb purl names no known vendor
@@ -273,34 +274,34 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 				fact("a-osv", "osv", "os", repJoinPackageID, "curl", "pkg:deb/kali/curl"),
 				fact("b-osv", "osv", "os", repJoinPackageID, "curl", "pkg:deb/kali/curl"),
 			},
-			0, "", osRepresentativeNoJoinable,
+			0, "", evaluate.OsRepresentativeNoJoinable,
 		},
 		{
 			"a lone fact decides nothing and the walked count stands",
 			[]supplychainmodel.AffectedPackage{
 				fact("a-own", "ubuntu", "os", repJoinPackageID, "curl", repJoinPURL),
 			},
-			0, "", osRepresentativeJoined,
+			0, "", evaluate.OsRepresentativeJoined,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			probed := osPackageRowForTest(t)
-			probed.osRepresentativeOutcomes = map[osRepresentativeOutcomeKey]int{}
-			_, reselected, _, decided := withJoinableOSRepresentative(tc.group, tc.group[tc.representative], probed)
+			probed.OsRepresentativeOutcomes = map[evaluate.OsRepresentativeOutcomeKey]int{}
+			_, reselected, _, decided := evaluate.WithJoinableOSRepresentative(tc.group, tc.group[tc.representative], probed)
 			if decided != tc.wantDecided {
 				t.Fatalf("decided = %q, want %q", decided, tc.wantDecided)
 			}
-			probed.recordOSRepresentativeOutcome(tc.group, tc.group[tc.representative], reselected, false, "")
-			if len(probed.osRepresentativeOutcomes) != 1 {
-				t.Fatalf("walked %d outcomes, want 1: %v", len(probed.osRepresentativeOutcomes), probed.osRepresentativeOutcomes)
+			probed.RecordOSRepresentativeOutcome(tc.group, tc.group[tc.representative], reselected, false, "")
+			if len(probed.OsRepresentativeOutcomes) != 1 {
+				t.Fatalf("walked %d outcomes, want 1: %v", len(probed.OsRepresentativeOutcomes), probed.OsRepresentativeOutcomes)
 			}
-			for key := range probed.osRepresentativeOutcomes {
-				if key.outcome != tc.wantWalked {
-					t.Fatalf("walked = %q, want %q", key.outcome, tc.wantWalked)
+			for key := range probed.OsRepresentativeOutcomes {
+				if key.Outcome != tc.wantWalked {
+					t.Fatalf("walked = %q, want %q", key.Outcome, tc.wantWalked)
 				}
-				if decided != "" && key.outcome != decided {
-					t.Fatalf("walked = %q but decided = %q", key.outcome, decided)
+				if decided != "" && key.Outcome != decided {
+					t.Fatalf("walked = %q but decided = %q", key.Outcome, decided)
 				}
 			}
 		})

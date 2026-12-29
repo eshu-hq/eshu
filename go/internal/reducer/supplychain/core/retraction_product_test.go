@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // productRetractionFinding builds the one finding a product-keyed (CPE) group
@@ -144,8 +146,8 @@ func TestRestoredProductAdvisoryKeepsIdentityAndRegainsSeverity(t *testing.T) {
 	}
 	write := SupplyChainImpactWrite{IntentID: "intent", ScopeID: "scope", GenerationID: "gen"}
 	for name, pair := range map[string][2]string{
-		"finding_id": {supplyChainImpactFindingID(rejected), supplyChainImpactFindingID(restored)},
-		"stable key": {supplyChainImpactStableFactKey(write, rejected), supplyChainImpactStableFactKey(write, restored)},
+		"finding_id": {writer.SupplyChainImpactFindingID(rejected), writer.SupplyChainImpactFindingID(restored)},
+		"stable key": {writer.SupplyChainImpactStableFactKey(write, rejected), writer.SupplyChainImpactStableFactKey(write, restored)},
 	} {
 		if pair[0] != pair[1] {
 			t.Fatalf("%s moved when the advisory was retracted: %q vs %q", name, pair[0], pair[1])
@@ -318,7 +320,7 @@ func TestRejectedRecordBesideASiblingLendsNoSeverityInEveryState(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
+			findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
 				rejected(), tc.sibling,
 				vulnerabilityAffectedProductFact("product-1", "CVE-2026-2100", testImpactProductCriteria, testImpactMatchCriteriaID, true),
 				sbomComponentCPEImpactFact("component-1", "doc-1", testImpactProductCriteria),

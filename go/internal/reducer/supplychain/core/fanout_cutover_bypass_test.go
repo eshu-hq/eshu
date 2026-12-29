@@ -10,6 +10,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -50,9 +53,9 @@ func TestPostWriteCutoverBypassSkipsHolderReads(t *testing.T) {
 		SuppressionCVEIDs: []string{"CVE-2026-1001"},
 		EvidenceComplete:  true,
 	}
-	_, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{
-		scopeFactKinds: []string{chain.VulnerabilityCVEFactKind},
-	}, nil, writeRes, 42, inFlightAtLoadEnd{})
+	_, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, evidence.SupplyChainImpactLoadedEvidence{
+		ScopeFactKinds: []string{chain.VulnerabilityCVEFactKind},
+	}, nil, writeRes, 42, fanout.InFlightAtLoadEnd{})
 	if err != nil {
 		t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 	}
@@ -108,9 +111,9 @@ func TestPostWriteCutoverBypassOperatorPassInvalidatesSuppressions(t *testing.T)
 		ChangedCVEIDs:     []string{"CVE-2026-2002"},
 		EvidenceComplete:  true,
 	}
-	if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{
-		scopeFactKinds: []string{chain.VulnerabilitySuppressionFactKind},
-	}, nil, writeRes, 7, inFlightAtLoadEnd{}); err != nil {
+	if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, evidence.SupplyChainImpactLoadedEvidence{
+		ScopeFactKinds: []string{chain.VulnerabilitySuppressionFactKind},
+	}, nil, writeRes, 7, fanout.InFlightAtLoadEnd{}); err != nil {
 		t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 	}
 	if len(fanOut.findCalls) != 0 || len(fanOut.reopened) != 0 {
@@ -160,12 +163,12 @@ func TestPostWriteCutoverBypassNonSuppressionFixtureScopeSkipsInvalidation(t *te
 			GenerationID: "cassette-vulnintel-scd-gen2",
 			Domain:       reducercontract.DomainSupplyChainImpact,
 		}
-		if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{
-			scopeFactKinds: []string{chain.VulnerabilityCVEFactKind},
+		if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, evidence.SupplyChainImpactLoadedEvidence{
+			ScopeFactKinds: []string{chain.VulnerabilityCVEFactKind},
 		}, []facts.Envelope{cveEnv}, SupplyChainImpactWriteResult{
 			ChangedCVEIDs:    []string{"CVE-2026-00010"},
 			EvidenceComplete: true,
-		}, 9, inFlightAtLoadEnd{}); err != nil {
+		}, 9, fanout.InFlightAtLoadEnd{}); err != nil {
 			t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 		}
 		if port.invalidateCalls != 0 {
@@ -190,11 +193,11 @@ func TestPostWriteCutoverBypassNonSuppressionFixtureScopeSkipsInvalidation(t *te
 			GenerationID: "gen-sup-1",
 			Domain:       reducercontract.DomainSupplyChainImpact,
 		}
-		if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{
-			scopeFactKinds: []string{chain.VulnerabilitySuppressionFactKind},
+		if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, evidence.SupplyChainImpactLoadedEvidence{
+			ScopeFactKinds: []string{chain.VulnerabilitySuppressionFactKind},
 		}, []facts.Envelope{supEnv}, SupplyChainImpactWriteResult{
 			EvidenceComplete: true,
-		}, 10, inFlightAtLoadEnd{}); err != nil {
+		}, 10, fanout.InFlightAtLoadEnd{}); err != nil {
 			t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 		}
 		if port.invalidateCalls != 1 {
@@ -224,13 +227,13 @@ func TestPostWriteCutoverBypassPropagatesSuppressionInvalidationError(t *testing
 		ScopeID:      "operator:vulnerability_suppressions",
 		GenerationID: "gen-op-2",
 		Domain:       reducercontract.DomainSupplyChainImpact,
-	}, supplyChainImpactLoadedEvidence{
-		scopeFactKinds: []string{chain.VulnerabilitySuppressionFactKind},
+	}, evidence.SupplyChainImpactLoadedEvidence{
+		ScopeFactKinds: []string{chain.VulnerabilitySuppressionFactKind},
 	}, nil, SupplyChainImpactWriteResult{
 		SuppressionCVEIDs: []string{"CVE-2026-2002"},
 		ChangedCVEIDs:     []string{"CVE-2026-2002"},
 		EvidenceComplete:  true,
-	}, 7, inFlightAtLoadEnd{})
+	}, 7, fanout.InFlightAtLoadEnd{})
 	if err == nil {
 		t.Fatal("postWriteFanOutAndInvalidate() under cutover bypass swallowed the suppression-invalidation error, want error")
 	}
@@ -279,7 +282,7 @@ func TestPostWriteCutoverBypassEarlyReturnArms(t *testing.T) {
 				Domain:       reducercontract.DomainSupplyChainImpact,
 				Payload:      tc.payload,
 			}
-			if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{}, nil, tc.write, 42, inFlightAtLoadEnd{}); err != nil {
+			if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, evidence.SupplyChainImpactLoadedEvidence{}, nil, tc.write, 42, fanout.InFlightAtLoadEnd{}); err != nil {
 				t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 			}
 			if len(fanOut.stateCalls) != tc.wantStates {
@@ -331,7 +334,7 @@ func TestPostWriteCutoverBypassClearOwedMirrorsWriterSet(t *testing.T) {
 				Domain:       reducercontract.DomainSupplyChainImpact,
 				Payload:      tc.payload,
 			}
-			if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{}, nil, tc.write, 42, inFlightAtLoadEnd{}); err != nil {
+			if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, evidence.SupplyChainImpactLoadedEvidence{}, nil, tc.write, 42, fanout.InFlightAtLoadEnd{}); err != nil {
 				t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 			}
 			if len(fanOut.stateCalls) != 1 {
@@ -366,7 +369,7 @@ func TestIsSBOMScopeIDPinsAllSBOMPrefixes(t *testing.T) {
 		{"operator:vulnerability_suppressions", false},
 		{"", false},
 	} {
-		if got := isSBOMScopeID(tc.scope); got != tc.want {
+		if got := fanout.IsSBOMScopeID(tc.scope); got != tc.want {
 			t.Errorf("isSBOMScopeID(%q) = %v, want %v", tc.scope, got, tc.want)
 		}
 	}
@@ -398,7 +401,7 @@ func TestPostWriteSBOMCutoverPropagatesHolderReadError(t *testing.T) {
 		ChangedCVEIDs:    []string{"CVE-2026-1001"},
 		EvidenceComplete: true,
 	}
-	if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{}, nil, writeRes, 42, inFlightAtLoadEnd{}); err == nil {
+	if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, evidence.SupplyChainImpactLoadedEvidence{}, nil, writeRes, 42, fanout.InFlightAtLoadEnd{}); err == nil {
 		t.Fatal("postWriteFanOutAndInvalidate() on an sbom:// pass swallowed the holder-read error, want error")
 	}
 }
@@ -431,9 +434,9 @@ func TestPostWriteLegacyPreservedWhenCutoverNotReady(t *testing.T) {
 		DerivedCVEIDs:    []string{"CVE-2026-1001"},
 		EvidenceComplete: true,
 	}
-	if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{
-		scopeFactKinds: []string{chain.VulnerabilityCVEFactKind},
-	}, nil, writeRes, 42, inFlightAtLoadEnd{}); err != nil {
+	if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, evidence.SupplyChainImpactLoadedEvidence{
+		ScopeFactKinds: []string{chain.VulnerabilityCVEFactKind},
+	}, nil, writeRes, 42, fanout.InFlightAtLoadEnd{}); err != nil {
 		t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 	}
 	if len(fanOut.findCalls) == 0 {

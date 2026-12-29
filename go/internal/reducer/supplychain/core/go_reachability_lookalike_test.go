@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	screach "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 )
 
 // Go module paths are package identity in reachability matching, so they fold
@@ -75,46 +76,46 @@ func TestGoReachabilityKeepsLookalikeModulesApart(t *testing.T) {
 func TestGoReachabilityHelpersKeepLookalikeModulesApart(t *testing.T) {
 	t.Parallel()
 
-	groups := groupGoModuleEvidence([]goModuleEvidenceRow{
-		{repositoryID: "repo-1", modulePath: goRealModule},
-		{repositoryID: "repo-1", modulePath: goLookalikeModule},
-		{repositoryID: "repo-1", modulePath: "GitHub.com/Serilog/Sink"},
+	groups := screach.GroupGoModuleEvidence([]screach.GoModuleEvidenceRow{
+		{RepositoryID: "repo-1", ModulePath: goRealModule},
+		{RepositoryID: "repo-1", ModulePath: goLookalikeModule},
+		{RepositoryID: "repo-1", ModulePath: "GitHub.com/Serilog/Sink"},
 	})
 	if len(groups) != 2 {
 		t.Fatalf("groupGoModuleEvidence groups = %d, want 2 (real with its ASCII case variant, lookalike alone)", len(groups))
 	}
 
-	advisoryRows := indexGoAdvisoryRowsByModuleOSV([]goAffectedPackageRow{
-		{osvID: "GO-1", modulePath: goRealModule},
-		{osvID: "GO-1", modulePath: goLookalikeModule},
+	advisoryRows := screach.IndexGoAdvisoryRowsByModuleOSV([]screach.GoAffectedPackageRow{
+		{OsvID: "GO-1", ModulePath: goRealModule},
+		{OsvID: "GO-1", ModulePath: goLookalikeModule},
 	})
 	if got := len(advisoryRows[goRealModule+"\x00GO-1"]); got != 1 {
 		t.Fatalf("indexGoAdvisoryRowsByModuleOSV real-module rows = %d, want 1", got)
 	}
 
-	byModule := groupGoAdvisoryByModule([]goAffectedPackageRow{
-		{osvID: "GO-1", modulePath: goRealKafkaModule},
-		{osvID: "GO-2", modulePath: goKelvinModule},
+	byModule := screach.GroupGoAdvisoryByModule([]screach.GoAffectedPackageRow{
+		{OsvID: "GO-1", ModulePath: goRealKafkaModule},
+		{OsvID: "GO-2", ModulePath: goKelvinModule},
 	})
 	if got := byModule[goRealKafkaModule]; len(got) != 1 || got[0] != "GO-1" {
 		t.Fatalf("groupGoAdvisoryByModule real-module ids = %q, want [GO-1]", got)
 	}
 
-	reach := []goReachabilityRow{{deepestModule: goLookalikeModule}, {deepestModule: goRealKafkaModule}}
-	if got := goReachabilityRowsForModule(reach, goRealModule); len(got) != 0 {
+	reach := []screach.GoReachabilityRow{{DeepestModule: goLookalikeModule}, {DeepestModule: goRealKafkaModule}}
+	if got := screach.GoReachabilityRowsForModule(reach, goRealModule); len(got) != 0 {
 		t.Fatalf("goReachabilityRowsForModule(real) = %d rows, want 0 (only a lookalike was reached)", len(got))
 	}
-	if got := goReachabilityRowsForModule(reach, goKelvinModule); len(got) != 0 {
+	if got := screach.GoReachabilityRowsForModule(reach, goKelvinModule); len(got) != 0 {
 		t.Fatalf("goReachabilityRowsForModule(lookalike) = %d rows, want 0 (only the real module was reached)", len(got))
 	}
-	if got := goReachabilityRowsForModule(reach, "GITHUB.COM/KAFKA/CLIENT"); len(got) != 1 {
+	if got := screach.GoReachabilityRowsForModule(reach, "GITHUB.COM/KAFKA/CLIENT"); len(got) != 1 {
 		t.Fatalf("goReachabilityRowsForModule(ASCII case variant) = %d rows, want 1", len(got))
 	}
 
-	if goSupplyChainReachabilityKey("GO-1", goLookalikeModule, "repo-1") == goSupplyChainReachabilityKey("GO-1", goRealModule, "repo-1") {
+	if screach.GoSupplyChainReachabilityKey("GO-1", goLookalikeModule, "repo-1") == screach.GoSupplyChainReachabilityKey("GO-1", goRealModule, "repo-1") {
 		t.Fatal("goSupplyChainReachabilityKey gives a lookalike module the real module's key")
 	}
-	if goSupplyChainReachabilityKey("GO-1", "GitHub.com/Serilog/Sink", "repo-1") != goSupplyChainReachabilityKey("GO-1", goRealModule, "repo-1") {
+	if screach.GoSupplyChainReachabilityKey("GO-1", "GitHub.com/Serilog/Sink", "repo-1") != screach.GoSupplyChainReachabilityKey("GO-1", goRealModule, "repo-1") {
 		t.Fatal("goSupplyChainReachabilityKey splits ASCII case variants")
 	}
 }

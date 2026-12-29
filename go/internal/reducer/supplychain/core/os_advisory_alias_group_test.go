@@ -10,6 +10,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -65,7 +68,7 @@ func aliasGroupConsumption(factID string) facts.Envelope {
 // finding CVE id, failing the test on any build error or duplicate key.
 func aliasGroupFindingsByCVE(t *testing.T, envelopes []facts.Envelope) map[string]SupplyChainImpactFinding {
 	t.Helper()
-	findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes)
+	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes)
 	if err != nil {
 		t.Fatalf("buildSupplyChainImpactFindingsWithQuarantine() error = %v", err)
 	}
@@ -235,8 +238,8 @@ func TestAliasGroupingQuarantinesOversizeComponent(t *testing.T) {
 		if len(finding.AdvisoryGroupMembers) != 0 {
 			t.Fatalf("%s: AdvisoryGroupMembers = %#v, want none on a quarantined component", key, finding.AdvisoryGroupMembers)
 		}
-		if !slices.Contains(finding.MissingEvidence, supplyChainMissingAdvisoryGroupSizeCap) {
-			t.Fatalf("%s: MissingEvidence = %#v, want the group-size marker %q", key, finding.MissingEvidence, supplyChainMissingAdvisoryGroupSizeCap)
+		if !slices.Contains(finding.MissingEvidence, evaluate.SupplyChainMissingAdvisoryGroupSizeCap) {
+			t.Fatalf("%s: MissingEvidence = %#v, want the group-size marker %q", key, finding.MissingEvidence, evaluate.SupplyChainMissingAdvisoryGroupSizeCap)
 		}
 	}
 }
@@ -264,15 +267,15 @@ func TestAliasGroupingQuarantinesOversizeRecord(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing per-record fallback for GHSA-2026-r1 in %v", sortedFindingKeys(byCVE))
 	}
-	if !slices.Contains(big.MissingEvidence, supplyChainMissingAdvisoryGroupRecordCap) {
-		t.Fatalf("MissingEvidence = %#v, want the record-cap marker %q", big.MissingEvidence, supplyChainMissingAdvisoryGroupRecordCap)
+	if !slices.Contains(big.MissingEvidence, evaluate.SupplyChainMissingAdvisoryGroupRecordCap) {
+		t.Fatalf("MissingEvidence = %#v, want the record-cap marker %q", big.MissingEvidence, evaluate.SupplyChainMissingAdvisoryGroupRecordCap)
 	}
 	if len(big.AdvisoryGroupMembers) != 0 {
 		t.Fatalf("AdvisoryGroupMembers = %#v, want none on a quarantined record", big.AdvisoryGroupMembers)
 	}
 	other := byCVE["CVE-2026-1001"]
-	if slices.Contains(other.MissingEvidence, supplyChainMissingAdvisoryGroupRecordCap) ||
-		slices.Contains(other.MissingEvidence, supplyChainMissingAdvisoryGroupSizeCap) {
+	if slices.Contains(other.MissingEvidence, evaluate.SupplyChainMissingAdvisoryGroupRecordCap) ||
+		slices.Contains(other.MissingEvidence, evaluate.SupplyChainMissingAdvisoryGroupSizeCap) {
 		t.Fatalf("CVE-2026-1001 MissingEvidence = %#v, want no group marker on the unquarantined peer", other.MissingEvidence)
 	}
 }
@@ -342,13 +345,13 @@ func TestAliasGroupingWriterKeysMoveTogether(t *testing.T) {
 	byCVE := aliasGroupFindingsByCVE(t, envelopes)
 	finding := byCVE["CVE-2026-0001"]
 
-	identity := supplyChainImpactFindingID(finding)
+	identity := writer.SupplyChainImpactFindingID(finding)
 	if identity == "" {
 		t.Fatal("finding identity is empty for a grouped finding")
 	}
 	for _, order := range orderings(envelopes) {
 		again := aliasGroupFindingsByCVE(t, order)["CVE-2026-0001"]
-		if againIdentity := supplyChainImpactFindingID(again); againIdentity != identity {
+		if againIdentity := writer.SupplyChainImpactFindingID(again); againIdentity != identity {
 			t.Fatalf("finding identity = %q, want stable %q across fact order", againIdentity, identity)
 		}
 	}
@@ -360,11 +363,11 @@ func TestAliasGroupingWriterKeysMoveTogether(t *testing.T) {
 		SourceSystem: "test",
 		Cause:        "test",
 	}
-	payload := supplyChainImpactTypedPayload(write, finding)
+	payload := writer.SupplyChainImpactTypedPayload(write, finding)
 	if payload.CVEID != "CVE-2026-0001" {
 		t.Fatalf("payload CVEID = %q, want the group id", payload.CVEID)
 	}
-	if want := supplyChainImpactFindingID(finding); payload.FindingID != want || payload.FindingID == "" {
+	if want := writer.SupplyChainImpactFindingID(finding); payload.FindingID != want || payload.FindingID == "" {
 		t.Fatalf("payload FindingID = %q, want the finding identity %q", payload.FindingID, want)
 	}
 	members, ok := payload.Provenance["advisory_group_members"]
@@ -393,13 +396,13 @@ func keysOf(m map[string]any) []string {
 func TestAliasGroupingLowestIDUsesByteOrder(t *testing.T) {
 	t.Parallel()
 
-	if got := lowestAdvisoryGroupID([]string{"CVE-2021-9999", "CVE-2021-10000"}); got != "CVE-2021-10000" {
+	if got := evaluate.LowestAdvisoryGroupID([]string{"CVE-2021-9999", "CVE-2021-10000"}); got != "CVE-2021-10000" {
 		t.Fatalf("lowestAdvisoryGroupID = %q, want CVE-2021-10000 (Go byte order)", got)
 	}
-	if got := lowestAdvisoryGroupID([]string{"GHSA-zzzz", "CVE-2021-9999", "GHSA-aaaa"}); got != "CVE-2021-9999" {
+	if got := evaluate.LowestAdvisoryGroupID([]string{"GHSA-zzzz", "CVE-2021-9999", "GHSA-aaaa"}); got != "CVE-2021-9999" {
 		t.Fatalf("lowestAdvisoryGroupID = %q, want the lowest CVE CVE-2021-9999", got)
 	}
-	if got := lowestAdvisoryGroupID([]string{"GHSA-zzzz", "GHSA-aaaa"}); got != "GHSA-aaaa" {
+	if got := evaluate.LowestAdvisoryGroupID([]string{"GHSA-zzzz", "GHSA-aaaa"}); got != "GHSA-aaaa" {
 		t.Fatalf("lowestAdvisoryGroupID = %q, want the lowest advisory id GHSA-aaaa", got)
 	}
 }
@@ -412,8 +415,8 @@ func TestAliasGroupingLowestIDUsesByteOrder(t *testing.T) {
 func TestAliasWithdrawnSingletonWithOutsideAliasStaysUngrouped(t *testing.T) {
 	t.Parallel()
 
-	index := &supplyChainImpactIndex{
-		cves: []supplychainmodel.ImpactCVE{
+	index := &evaluate.SupplyChainImpactIndex{
+		Cves: []supplychainmodel.ImpactCVE{
 			{
 				FactID:      "withdrawn-cve",
 				CVEID:       "CVE-2026-0777",
@@ -424,18 +427,18 @@ func TestAliasWithdrawnSingletonWithOutsideAliasStaysUngrouped(t *testing.T) {
 		},
 	}
 
-	groupOSAdvisoriesByAlias(index, supplyChainAliasGroupConfig{})
+	evaluate.GroupOSAdvisoriesByAlias(index, advisory.SupplyChainAliasGroupConfig{})
 
-	if len(index.cves) != 1 || index.cves[0].CVEID != "CVE-2026-0777" {
-		t.Fatalf("index.cves = %#v, want the withdrawn singleton keyed by its per-record CVE-2026-0777", index.cves)
+	if len(index.Cves) != 1 || index.Cves[0].CVEID != "CVE-2026-0777" {
+		t.Fatalf("index.cves = %#v, want the withdrawn singleton keyed by its per-record CVE-2026-0777", index.Cves)
 	}
-	if len(index.aliasGroups) != 0 {
-		t.Fatalf("aliasGroups = %#v, want no grouped entry (and no members) for a withdrawn singleton", index.aliasGroups)
+	if len(index.AliasGroups) != 0 {
+		t.Fatalf("aliasGroups = %#v, want no grouped entry (and no members) for a withdrawn singleton", index.AliasGroups)
 	}
-	if got := index.aliasStats.cells[supplyChainAliasGroupKey{result: aliasGroupResultGrouped}]; got != 0 {
+	if got := index.AliasStats.Cells[evaluate.SupplyChainAliasGroupKey{Result: evaluate.AliasGroupResultGrouped}]; got != 0 {
 		t.Fatalf("grouped counter = %d, want 0 for a withdrawn singleton", got)
 	}
-	if got := index.aliasStats.cells[supplyChainAliasGroupKey{result: aliasGroupResultUngrouped}]; got != 1 {
+	if got := index.AliasStats.Cells[evaluate.SupplyChainAliasGroupKey{Result: evaluate.AliasGroupResultUngrouped}]; got != 1 {
 		t.Fatalf("ungrouped counter = %d, want 1 for a withdrawn singleton", got)
 	}
 }
@@ -448,8 +451,8 @@ func TestAliasAllowByAliasExemptsRecordCap(t *testing.T) {
 	t.Parallel()
 
 	aliases := []string{"GHSA-2026-r1", "CVE-2026-1001", "CVE-2026-1002", "CVE-2026-1003", "CVE-2026-1004", "CVE-2026-1005"}
-	index := &supplyChainImpactIndex{
-		cves: []supplychainmodel.ImpactCVE{
+	index := &evaluate.SupplyChainImpactIndex{
+		Cves: []supplychainmodel.ImpactCVE{
 			{
 				FactID:     "big-cve",
 				CVEID:      "GHSA-2026-r1",
@@ -458,19 +461,19 @@ func TestAliasAllowByAliasExemptsRecordCap(t *testing.T) {
 			},
 		},
 	}
-	config := supplyChainAliasGroupConfigFromLists([]string{"CVE-2026-1003"}, nil)
+	config := evaluate.SupplyChainAliasGroupConfigFromLists([]string{"CVE-2026-1003"}, nil)
 
-	groupOSAdvisoriesByAlias(index, config)
+	evaluate.GroupOSAdvisoriesByAlias(index, config)
 
-	if got := index.aliasStats.cells[supplyChainAliasGroupKey{result: aliasGroupResultRecordCap}]; got != 0 {
+	if got := index.AliasStats.Cells[evaluate.SupplyChainAliasGroupKey{Result: evaluate.AliasGroupResultRecordCap}]; got != 0 {
 		t.Fatalf("record-cap counter = %d, want 0 for an allow-by-alias record", got)
 	}
-	for key, group := range index.aliasGroups {
-		if group.missingEvidence == supplyChainMissingAdvisoryGroupRecordCap {
+	for key, group := range index.AliasGroups {
+		if group.MissingEvidence == evaluate.SupplyChainMissingAdvisoryGroupRecordCap {
 			t.Fatalf("aliasGroups[%q] carries the record-cap marker, want none for an allow-by-alias record", key)
 		}
 	}
-	if got := index.aliasStats.cells[supplyChainAliasGroupKey{result: aliasGroupResultGrouped}]; got != 1 {
+	if got := index.AliasStats.Cells[evaluate.SupplyChainAliasGroupKey{Result: evaluate.AliasGroupResultGrouped}]; got != 1 {
 		t.Fatalf("grouped counter = %d, want 1: the exempt record still groups over its alias edges", got)
 	}
 }

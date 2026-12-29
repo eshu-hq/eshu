@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -252,8 +254,8 @@ func TestRoundsCutFrontierArmsCoverTheFilter(t *testing.T) {
 		// Fill only this arm; every other arm must read zero.
 		var filter SupplyChainImpactFactFilter
 		reflect.ValueOf(&filter).Elem().Field(i).Set(reflect.ValueOf(make([]string, 3)))
-		sizes := frontierArmSizes(filter)
-		for k, name := range roundsCutFrontierArms {
+		sizes := evidence.FrontierArmSizes(filter)
+		for k, name := range evidence.RoundsCutFrontierArms {
 			want := 0
 			if name == arm {
 				want = 3
@@ -264,8 +266,8 @@ func TestRoundsCutFrontierArmsCoverTheFilter(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != len(roundsCutFrontierArms) {
-		t.Fatalf("filter reaches %d of %d frontier arms", len(seen), len(roundsCutFrontierArms))
+	if len(seen) != len(evidence.RoundsCutFrontierArms) {
+		t.Fatalf("filter reaches %d of %d frontier arms", len(seen), len(evidence.RoundsCutFrontierArms))
 	}
 }
 
@@ -275,14 +277,14 @@ func TestRoundsCutFrontierArmsCoverTheFilter(t *testing.T) {
 func TestRoundsCutFrontierSubSignalsNameEveryArm(t *testing.T) {
 	t.Parallel()
 
-	frontier := newRoundsCutFrontier(SupplyChainImpactFactFilter{
+	frontier := evidence.NewRoundsCutFrontier(SupplyChainImpactFactFilter{
 		PackageIDs:     []string{"p1", "p2"},
 		CVEIDs:         []string{"c1"},
 		RepositoryIDs:  []string{"r1", "r2", "r3"},
 		SubjectDigests: []string{"d1"},
 	}, 8, 41)
 	signals := map[string]float64{}
-	frontier.mergeSubSignals(signals)
+	frontier.MergeSubSignals(signals)
 	want := map[string]float64{
 		"rounds_cut_rounds":                   8,
 		"rounds_cut_envelopes":                41,
@@ -291,8 +293,8 @@ func TestRoundsCutFrontierSubSignalsNameEveryArm(t *testing.T) {
 		"rounds_cut_frontier_repository_ids":  3,
 		"rounds_cut_frontier_subject_digests": 1,
 	}
-	if len(signals) != 2+len(roundsCutFrontierArms) {
-		t.Fatalf("sub-signals = %d keys, want rounds, envelopes and %d arms: %v", len(signals), len(roundsCutFrontierArms), signals)
+	if len(signals) != 2+len(evidence.RoundsCutFrontierArms) {
+		t.Fatalf("sub-signals = %d keys, want rounds, envelopes and %d arms: %v", len(signals), len(evidence.RoundsCutFrontierArms), signals)
 	}
 	for key, value := range want {
 		if signals[key] != value {
@@ -301,7 +303,7 @@ func TestRoundsCutFrontierSubSignalsNameEveryArm(t *testing.T) {
 	}
 
 	quiet := map[string]float64{}
-	roundsCutFrontier{}.mergeSubSignals(quiet)
+	evidence.RoundsCutFrontier{}.MergeSubSignals(quiet)
 	if len(quiet) != 0 {
 		t.Fatalf("a pass the round cap did not stop carries %v", quiet)
 	}

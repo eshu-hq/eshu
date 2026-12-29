@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // fakeImpactBeginner adapts a testutil.FakeExecer into the writer's
@@ -53,9 +54,9 @@ type fakeImpactTxState struct {
 	// candidates feeds the suppression/affected_product diff baseline read;
 	// diffPairs feeds one pair read, keyed by (prior, current) generation id;
 	// wholeGen feeds the no-baseline whole-generation read (#10019).
-	candidates               []suppressionGeneration
-	diffPairs                map[[2]string][]suppressionDiffRow
-	wholeGen                 []suppressionDiffRow
+	candidates               []writer.SuppressionGeneration
+	diffPairs                map[[2]string][]writer.SuppressionDiffRow
+	wholeGen                 []writer.SuppressionDiffRow
 	affectedProductDiffPairs map[[2]string][][2]string
 	affectedProductWholeGen  [][2]string
 	// passStateFenced feeds the scope pass-state fence decision read and
@@ -210,7 +211,7 @@ func (t fakeImpactTx) QueryContext(_ context.Context, query string, args ...any)
 		return nil, errFakeImpactStatement
 	}
 	switch query {
-	case supplyChainImpactGoEvidenceRecheckQuery:
+	case writer.SupplyChainImpactGoEvidenceRecheckQuery:
 		rows := make([][]any, 0, t.state.goEvidenceCurrent)
 		for i := 0; i < t.state.goEvidenceCurrent; i++ {
 			isolation := t.state.goEvidenceIsolation
@@ -220,19 +221,19 @@ func (t fakeImpactTx) QueryContext(_ context.Context, query string, args ...any)
 			rows = append(rows, []any{fmt.Sprintf("go-scope-%d", i), isolation})
 		}
 		return &fakeImpactRows{rows: rows}, nil
-	case listStoredSupplyChainImpactFindingsQuery:
+	case writer.ListStoredSupplyChainImpactFindingsQuery:
 		rows := make([][]any, 0, len(t.state.stored))
 		for _, row := range t.state.stored {
 			rows = append(rows, []any{row.factID, row.generationID, row.stableKey, row.digest, row.identityDigest, row.cveID, row.advisoryID, row.fencingToken, fakeImpactMembersJSON(row.members), fakeImpactSuppressionState(row.suppressionState), fakeImpactMembersJSON(row.evidenceFactIDs), row.packageID, row.repositoryID, row.subjectDigest, row.keyFallback})
 		}
 		return &fakeImpactRows{rows: rows}, nil
-	case listSupplyChainImpactCVEIDsQuery:
+	case writer.ListSupplyChainImpactCVEIDsQuery:
 		rows := make([][]any, 0, len(t.state.cveRows))
 		for _, id := range t.state.cveRows {
 			rows = append(rows, []any{id, fakeImpactMembersJSON(t.state.cveMembers[id])})
 		}
 		return &fakeImpactRows{rows: rows}, nil
-	case listSupplyChainImpactGroupIDsQuery:
+	case writer.ListSupplyChainImpactGroupIDsQuery:
 		rows := make([][]any, 0, len(t.state.stored)+len(t.state.cveRows))
 		for _, row := range t.state.stored {
 			rows = append(rows, []any{row.cveID, row.advisoryID})
@@ -241,7 +242,7 @@ func (t fakeImpactTx) QueryContext(_ context.Context, query string, args ...any)
 			rows = append(rows, []any{id, ""})
 		}
 		return &fakeImpactRows{rows: rows}, nil
-	case selectSuppressionCandidatesQuery:
+	case writer.SelectSuppressionCandidatesQuery:
 		rows := make([][]any, 0, len(t.state.candidates))
 		for _, g := range t.state.candidates {
 			rows = append(rows, []any{
@@ -250,7 +251,7 @@ func (t fakeImpactTx) QueryContext(_ context.Context, query string, args ...any)
 			})
 		}
 		return &fakeImpactRows{rows: rows}, nil
-	case selectSuppressionDiffPairQuery:
+	case writer.SelectSuppressionDiffPairQuery:
 		var key [2]string
 		if len(args) == 3 {
 			if prior, ok := args[2].(string); ok {
@@ -261,9 +262,9 @@ func (t fakeImpactTx) QueryContext(_ context.Context, query string, args ...any)
 			}
 		}
 		return &fakeImpactRows{rows: suppressionDiffFakeRows(t.state.diffPairs[key])}, nil
-	case selectSuppressionWholeGenerationQuery:
+	case writer.SelectSuppressionWholeGenerationQuery:
 		return &fakeImpactRows{rows: suppressionDiffFakeRows(t.state.wholeGen)}, nil
-	case selectAffectedProductDiffPairQuery:
+	case writer.SelectAffectedProductDiffPairQuery:
 		var key [2]string
 		if len(args) == 3 {
 			if prior, ok := args[2].(string); ok {
@@ -274,11 +275,11 @@ func (t fakeImpactTx) QueryContext(_ context.Context, query string, args ...any)
 			}
 		}
 		return &fakeImpactRows{rows: affectedProductDiffFakeRows(t.state.affectedProductDiffPairs[key])}, nil
-	case selectAffectedProductWholeGenerationQuery:
+	case writer.SelectAffectedProductWholeGenerationQuery:
 		return &fakeImpactRows{rows: affectedProductDiffFakeRows(t.state.affectedProductWholeGen)}, nil
-	case setSuppressionDiffStatementTimeoutQuery:
+	case writer.SetSuppressionDiffStatementTimeoutQuery:
 		return &fakeImpactRows{}, nil
-	case retractSupersededSupplyChainImpactFindingsQuery, retractSupersededSupplyChainImpactFindingsScopedQuery:
+	case writer.RetractSupersededSupplyChainImpactFindingsQuery, writer.RetractSupersededSupplyChainImpactFindingsScopedQuery:
 		counts, ok := t.state.retractCounts[query]
 		if !ok {
 			counts = [2]int64{1, 1}
@@ -289,7 +290,7 @@ func (t fakeImpactTx) QueryContext(_ context.Context, query string, args ...any)
 		// the whole write in order.
 		t.state.control.Execs = append(t.state.control.Execs, testutil.ExecCall{Query: query, Args: args})
 		return &fakeImpactRows{rows: [][]any{{counts[0], counts[1]}}}, nil
-	case supplyChainImpactScopePassStateQuery:
+	case writer.SupplyChainImpactScopePassStateQuery:
 		// The pass-state upsert is a control statement (not a batched fact
 		// insert), so it lands on control like the lock, admission, and
 		// retraction, keeping the statement-stream assertions whole.
@@ -305,7 +306,7 @@ func (t fakeImpactTx) Rollback() error { t.state.rollbacks++; return nil }
 // suppressionDiffFakeRows renders diff rows as the pair and whole-generation
 // reads return them: suppression id, current CVE id, prior CVE id, current
 // advisory id, prior advisory id.
-func suppressionDiffFakeRows(rows []suppressionDiffRow) [][]any {
+func suppressionDiffFakeRows(rows []writer.SuppressionDiffRow) [][]any {
 	out := make([][]any, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, []any{row.SuppressionID, row.CurrentCVEID, row.PriorCVEID, row.CurrentAdvisoryID, row.PriorAdvisoryID})

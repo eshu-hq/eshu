@@ -10,10 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
-
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -46,7 +47,7 @@ func TestIdentityGateDropsAnEnrichmentOnlyChangeOfANonEnrichmentPass(t *testing.
 	if len(port.findCalls) != 0 || len(port.reopened) != 0 {
 		t.Fatalf("holder reads %v, reopened %v; want none: only enrichment fields changed", port.findCalls, port.reopened)
 	}
-	if got := counts[fanOutOutcomeIdentityGated]; got != 1 {
+	if got := counts[writer.FanOutOutcomeIdentityGated]; got != 1 {
 		t.Fatalf("identity_gated = %d, want 1 (counts %v)", got, counts)
 	}
 }
@@ -62,7 +63,7 @@ func TestIdentityGateKeepsAnIdentityChange(t *testing.T) {
 	if !reflect.DeepEqual(port.findCalls, [][]string{{"CVE-2026-9001"}}) {
 		t.Fatalf("holder reads = %v, want [[CVE-2026-9001]]", port.findCalls)
 	}
-	if got := counts[fanOutOutcomeIdentityGated]; got != 0 {
+	if got := counts[writer.FanOutOutcomeIdentityGated]; got != 0 {
 		t.Fatalf("identity_gated = %d, want 0", got)
 	}
 }
@@ -99,7 +100,7 @@ func TestFanOutOriginIDsUsesTheFullDigestForAnEnrichmentOrigin(t *testing.T) {
 		{"kev scope", []string{chain.VulnerabilityKnownExploitedFactKind}, []string{"CVE-1", "CVE-2", "GHSA-3"}, 0},
 		{"advisory plus epss", []string{chain.VulnerabilityCVEFactKind, chain.VulnerabilityEPSSScoreFactKind}, []string{"CVE-1", "CVE-2", "GHSA-3"}, 0},
 	} {
-		got, dropped := fanOutOriginIDs(withFanOutOrigin(write, tc.kinds))
+		got, dropped := writer.FanOutOriginIDs(writer.WithFanOutOrigin(write, tc.kinds))
 		if !reflect.DeepEqual(got, tc.want) || dropped != tc.dropped {
 			t.Errorf("%s: ids %v dropped %d, want %v dropped %d", tc.name, got, dropped, tc.want, tc.dropped)
 		}
@@ -158,9 +159,9 @@ func TestIdentityDigestClassifiesEveryPayloadField(t *testing.T) {
 	t.Parallel()
 
 	base := filledImpactPayload(t)
-	baseFull, baseIdentity := contentDigestOf(base), identityDigestOf(base)
+	baseFull, baseIdentity := writer.ContentDigestOf(base), writer.IdentityDigestOf(base)
 	enrichment := map[string]bool{}
-	for _, key := range enrichmentPayloadKeys {
+	for _, key := range writer.EnrichmentPayloadKeys {
 		enrichment[key] = true
 	}
 	excluded := map[string]bool{}
@@ -173,7 +174,7 @@ func TestIdentityDigestClassifiesEveryPayloadField(t *testing.T) {
 		key := strings.Split(typ.Field(i).Tag.Get("json"), ",")[0]
 		seen[key] = true
 		mutated := mutatedPayload(t, base, key)
-		full, identity := contentDigestOf(mutated), identityDigestOf(mutated)
+		full, identity := writer.ContentDigestOf(mutated), writer.IdentityDigestOf(mutated)
 		switch {
 		case excluded[key]:
 			if full != baseFull || identity != baseIdentity {
@@ -208,7 +209,7 @@ func TestIdentityDigestClassifiesProvenanceEntries(t *testing.T) {
 	t.Parallel()
 
 	base := filledImpactPayload(t)
-	baseFull, baseIdentity := contentDigestOf(base), identityDigestOf(base)
+	baseFull, baseIdentity := writer.ContentDigestOf(base), writer.IdentityDigestOf(base)
 	with := func(key string) reducerderivedv1.SupplyChainImpactFinding {
 		out := base
 		out.Provenance = map[string]any{}
@@ -218,22 +219,22 @@ func TestIdentityDigestClassifiesProvenanceEntries(t *testing.T) {
 		out.Provenance[key] = "changed"
 		return out
 	}
-	for key := range enrichmentProvenanceKeys {
-		if key == selectedEPSSScoreDateProvenanceKey {
-			if contentDigestOf(with(key)) != baseFull || identityDigestOf(with(key)) != baseIdentity {
+	for key := range writer.EnrichmentProvenanceKeys {
+		if key == writer.SelectedEPSSScoreDateProvenanceKey {
+			if writer.ContentDigestOf(with(key)) != baseFull || writer.IdentityDigestOf(with(key)) != baseIdentity {
 				t.Errorf("enrichment provenance %q: want both digests unchanged: a score-date-only rescan is not a change", key)
 			}
 			continue
 		}
-		if contentDigestOf(with(key)) == baseFull || identityDigestOf(with(key)) != baseIdentity {
+		if writer.ContentDigestOf(with(key)) == baseFull || writer.IdentityDigestOf(with(key)) != baseIdentity {
 			t.Errorf("enrichment provenance %q: want the full digest changed and the identity digest unchanged", key)
 		}
 	}
-	if identityDigestOf(with("selected_severity_source")) == baseIdentity {
+	if writer.IdentityDigestOf(with("selected_severity_source")) == baseIdentity {
 		t.Error("identity provenance selected_severity_source left the identity digest unchanged")
 	}
-	for _, key := range []string{contentDigestProvenanceKey, identityDigestProvenanceKey} {
-		if contentDigestOf(with(key)) != baseFull || identityDigestOf(with(key)) != baseIdentity {
+	for _, key := range []string{writer.ContentDigestProvenanceKey, writer.IdentityDigestProvenanceKey} {
+		if writer.ContentDigestOf(with(key)) != baseFull || writer.IdentityDigestOf(with(key)) != baseIdentity {
 			t.Errorf("stored digest key %q changed a digest", key)
 		}
 	}
@@ -256,7 +257,7 @@ func TestContentDigestValueIsPinnedForAFixedFinding(t *testing.T) {
 		Status: SupplyChainImpactAffectedExact, RepositoryID: testImpactRepositoryID, CanonicalWrites: 1,
 	}
 	const preD7 = "a80d29db2de24987749c5171ea49f5292b9dc4de7d831bbc4344e481baf96575"
-	if got := supplyChainImpactContentDigest(write, finding); got != preD7 {
+	if got := writer.SupplyChainImpactContentDigest(write, finding); got != preD7 {
 		t.Fatalf("content digest = %s, want the pre-D7 value %s: the full digest's meaning changed", got, preD7)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"context"
 	"sort"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 )
 
 // H2 lane-split contract (#11520): what the hot/cold lane split must NOT
@@ -31,8 +33,8 @@ import (
 func TestH2LaneContractAdmittedSetIdentical(t *testing.T) {
 	t.Parallel()
 
-	hot := int64(fanOutHolderHotMassRows + 1)
-	threshold := int64(fanOutHolderHotMassRows)
+	hot := int64(fanout.FanOutHolderHotMassRows + 1)
+	threshold := int64(fanout.FanOutHolderHotMassRows)
 	cases := map[string]struct {
 		chunk  []string
 		masses map[string]int64
@@ -77,18 +79,18 @@ func TestH2LaneContractAdmittedSetIdentical(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := planHolderReadStatements(tc.chunk, tc.masses)
+			got := fanout.PlanHolderReadStatements(tc.chunk, tc.masses)
 			var flat []string
 			for _, stmt := range got {
-				if len(stmt) > fanOutHolderReadChunk {
-					t.Fatalf("statement %v exceeds the %d-id chunk cap", stmt, fanOutHolderReadChunk)
+				if len(stmt) > fanout.FanOutHolderReadChunk {
+					t.Fatalf("statement %v exceeds the %d-id chunk cap", stmt, fanout.FanOutHolderReadChunk)
 				}
 				var sum int64
 				for _, id := range stmt {
 					sum += tc.masses[id]
 				}
-				if len(stmt) > 1 && sum > fanOutHolderHotMassRows {
-					t.Fatalf("multi-id statement %v covers %d rows, over the %d-row budget", stmt, sum, fanOutHolderHotMassRows)
+				if len(stmt) > 1 && sum > fanout.FanOutHolderHotMassRows {
+					t.Fatalf("multi-id statement %v covers %d rows, over the %d-row budget", stmt, sum, fanout.FanOutHolderHotMassRows)
 				}
 				flat = append(flat, stmt...)
 			}

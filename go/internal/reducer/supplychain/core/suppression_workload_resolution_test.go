@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 )
 
@@ -43,13 +44,13 @@ func suppressionResolver() *handle.Resolver {
 	}
 }
 
-func workloadScopedSuppression(id, workloadID string) vulnerabilitySuppression {
-	return vulnerabilitySuppression{
+func workloadScopedSuppression(id, workloadID string) suppress.VulnerabilitySuppression {
+	return suppress.VulnerabilitySuppression{
 		SuppressionID: id,
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 		AuthoredAt:    time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
-		Scope: vulnerabilitySuppressionScope{
+		Scope: suppress.VulnerabilitySuppressionScope{
 			CVEID:      "CVE-2026-0200",
 			WorkloadID: workloadID,
 		},
@@ -77,7 +78,7 @@ func TestResolveSuppressionWorkloadScopesLadder(t *testing.T) {
 	betaFinding := workloadFinding("workload:repository:r_beta:checkout")
 	billingFinding := workloadFinding("workload:repository:r_alpha:billing")
 
-	suppressions := []vulnerabilitySuppression{
+	suppressions := []suppress.VulnerabilitySuppression{
 		workloadScopedSuppression("sup-full", "workload:repository:r_alpha:checkout"),
 		workloadScopedSuppression("sup-unique", "workload:billing"),
 		workloadScopedSuppression("sup-spanning", "workload:checkout"),
@@ -86,7 +87,7 @@ func TestResolveSuppressionWorkloadScopesLadder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveSuppressionWorkloadScopes() error = %v", err)
 	}
-	byID := map[string]vulnerabilitySuppression{}
+	byID := map[string]suppress.VulnerabilitySuppression{}
 	for _, suppression := range resolved {
 		byID[suppression.SuppressionID] = suppression
 	}
@@ -97,23 +98,23 @@ func TestResolveSuppressionWorkloadScopesLadder(t *testing.T) {
 		t.Fatal("spanning handle scope WorkloadUnresolved = false, want fail-closed against both tenants")
 	}
 
-	fullDecision := EvaluateSupplyChainSuppression(alphaFinding, []vulnerabilitySuppression{byID["sup-full"]}, now)
+	fullDecision := EvaluateSupplyChainSuppression(alphaFinding, []suppress.VulnerabilitySuppression{byID["sup-full"]}, now)
 	if fullDecision.State != SupplyChainSuppressionStateNotAffected {
 		t.Fatalf("full id on alpha = %q, want not_affected", fullDecision.State)
 	}
-	betaFullDecision := EvaluateSupplyChainSuppression(betaFinding, []vulnerabilitySuppression{byID["sup-full"]}, now)
+	betaFullDecision := EvaluateSupplyChainSuppression(betaFinding, []suppress.VulnerabilitySuppression{byID["sup-full"]}, now)
 	// Adjacent identity (same CVE) with a mismatched workload narrows to a
 	// visible scope_mismatch for audit: the finding stays visible either
 	// way, which is what "never silences another tenant" means here.
 	if betaFullDecision.State != SupplyChainSuppressionStateScopeMismatch {
 		t.Fatalf("full id on beta = %q, want scope_mismatch: a full id never silences another tenant", betaFullDecision.State)
 	}
-	uniqueDecision := EvaluateSupplyChainSuppression(billingFinding, []vulnerabilitySuppression{byID["sup-unique"]}, now)
+	uniqueDecision := EvaluateSupplyChainSuppression(billingFinding, []suppress.VulnerabilitySuppression{byID["sup-unique"]}, now)
 	if uniqueDecision.State != SupplyChainSuppressionStateNotAffected {
 		t.Fatalf("unique handle on billing = %q, want not_affected", uniqueDecision.State)
 	}
 	for name, finding := range map[string]SupplyChainImpactFinding{"alpha": alphaFinding, "beta": betaFinding} {
-		decision := EvaluateSupplyChainSuppression(finding, []vulnerabilitySuppression{byID["sup-spanning"]}, now)
+		decision := EvaluateSupplyChainSuppression(finding, []suppress.VulnerabilitySuppression{byID["sup-spanning"]}, now)
 		// Applies to neither tenant: the finding stays visible (active or
 		// the visible scope_mismatch audit state), never hidden.
 		if SupplyChainSuppressionStateIsHidden(decision.State) {
@@ -125,7 +126,7 @@ func TestResolveSuppressionWorkloadScopesLadder(t *testing.T) {
 func TestResolveSuppressionWorkloadScopesNilResolverKeepsLegacy(t *testing.T) {
 	t.Parallel()
 
-	suppressions := []vulnerabilitySuppression{workloadScopedSuppression("sup-legacy", "workload:checkout")}
+	suppressions := []suppress.VulnerabilitySuppression{workloadScopedSuppression("sup-legacy", "workload:checkout")}
 	got, err := ResolveSuppressionWorkloadScopes(context.Background(), suppressions, "scope-1", "gen-1", nil)
 	if err != nil {
 		t.Fatalf("ResolveSuppressionWorkloadScopes() error = %v", err)

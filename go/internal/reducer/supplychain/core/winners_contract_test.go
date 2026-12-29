@@ -13,10 +13,11 @@ import (
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/winners"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // Contract decision proofs for #11117 A: the maintainer decides every tick
@@ -178,7 +179,7 @@ func TestWinnersMaintainerRePinnedHashAtEqualVersionRunsKeyed(t *testing.T) {
 
 	contract := matchingContract()
 	contract.StoredHash = "h3-before-the-re-pin"
-	if action, reason := decideWinnersContract(contract); action != winnersContractRunKeyed || reason != "" {
+	if action, reason := winners.DecideWinnersContract(contract); action != winners.WinnersContractRunKeyed || reason != "" {
 		t.Fatalf("decide(equal version, different hash) = %v %q, want a keyed tick", action, reason)
 	}
 	f := &fakeContractWinners{contract: contract}
@@ -310,7 +311,7 @@ func guardedFullSignals(t *testing.T, f *fakeContractWinners, claim bool) (count
 	m.LeaseManager = &fakeWinnersLeaseManager{claim: claim}
 	m.Instruments = inst
 	m.Logger = slog.New(slog.NewTextHandler(&logs, nil))
-	result, _, standDown, err := m.runContractTick(context.Background())
+	result, _, standDown, err := m.RunContractTick(context.Background())
 	if err != nil || standDown {
 		t.Fatalf("runContractTick() standDown = %v, error = %v; want a plain tick", standDown, err)
 	}
@@ -373,7 +374,7 @@ func TestWinnersGuardedFullSkippedOrCurrentRecordsNothing(t *testing.T) {
 	m.Contract = &currentUnderLockContract{fakeContractWinners: &fakeContractWinners{}}
 	m.Instruments = inst
 	m.Logger = slog.New(slog.NewTextHandler(&logs, nil))
-	result, _, _, err := m.runContractTick(context.Background())
+	result, _, _, err := m.RunContractTick(context.Background())
 	if err != nil || !result.ContractCurrent {
 		t.Fatalf("runContractTick() = %+v, %v; want the already-current result", result, err)
 	}

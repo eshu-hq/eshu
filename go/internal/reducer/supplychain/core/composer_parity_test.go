@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 func TestBuildSupplyChainImpactFindingsProvesComposerLockfileExactVersion(t *testing.T) {
@@ -43,8 +45,8 @@ func TestBuildSupplyChainImpactFindingsProvesComposerLockfileExactVersion(t *tes
 	if got.ObservedVersion != "6.4.1" {
 		t.Fatalf("ObservedVersion = %q, want Composer lockfile version 6.4.1", got.ObservedVersion)
 	}
-	if got.MatchReason != supplyChainVersionReasonComposerSemverAffectedRange {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonComposerSemverAffectedRange)
+	if got.MatchReason != finding.SupplyChainVersionReasonComposerSemverAffectedRange {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, finding.SupplyChainVersionReasonComposerSemverAffectedRange)
 	}
 	if got.DetectionProfile != DetectionProfilePrecise {
 		t.Fatalf("DetectionProfile = %q, want precise", got.DetectionProfile)
@@ -131,10 +133,10 @@ func TestBuildSupplyChainImpactFindingsLeavesComposerManifestRangeIncomplete(t *
 	if got.ObservedVersion != "" {
 		t.Fatalf("ObservedVersion = %q, want blank for Composer manifest-only range", got.ObservedVersion)
 	}
-	if got.MatchReason != supplyChainVersionReasonRangeOnlyManifest {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonRangeOnlyManifest)
+	if got.MatchReason != scversion.SupplyChainVersionReasonRangeOnlyManifest {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, scversion.SupplyChainVersionReasonRangeOnlyManifest)
 	}
-	if !containsString(got.MissingEvidence, supplyChainMissingInstalledVersion) {
+	if !containsString(got.MissingEvidence, scversion.SupplyChainMissingInstalledVersion) {
 		t.Fatalf("MissingEvidence = %#v, want installed-version reason", got.MissingEvidence)
 	}
 }
@@ -167,8 +169,8 @@ func TestBuildSupplyChainImpactFindingsMarksComposerKnownFixed(t *testing.T) {
 
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-101204"]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactNotAffectedKnownFixed)
-	if got.MatchReason != supplyChainVersionReasonComposerSemverKnownFixed {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonComposerSemverKnownFixed)
+	if got.MatchReason != finding.SupplyChainVersionReasonComposerSemverKnownFixed {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, finding.SupplyChainVersionReasonComposerSemverKnownFixed)
 	}
 }
 
@@ -200,10 +202,10 @@ func TestBuildSupplyChainImpactFindingsReportsMalformedComposerInstalledVersion(
 
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-101205"]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
-	if got.MatchReason != supplyChainVersionReasonMalformedInstalled {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonMalformedInstalled)
+	if got.MatchReason != scversion.SupplyChainVersionReasonMalformedInstalled {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, scversion.SupplyChainVersionReasonMalformedInstalled)
 	}
-	if !containsString(got.MissingEvidence, supplyChainMissingMalformedInstalled) {
+	if !containsString(got.MissingEvidence, scversion.SupplyChainMissingMalformedInstalled) {
 		t.Fatalf("MissingEvidence = %#v, want malformed installed-version reason", got.MissingEvidence)
 	}
 }

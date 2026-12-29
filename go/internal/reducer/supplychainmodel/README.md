@@ -148,5 +148,5 @@ supports a performance claim in either direction, which is the point.
 ## Related docs
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
-- `go/internal/reducer/supplychain/core/index.go` — the orchestration functions that read these DTOs
+- `go/internal/reducer/supplychain/evaluate/index.go` — the orchestration functions that read these DTOs
 - `docs/internal/observability/telemetry-coverage.md` — the coverage rows for these files

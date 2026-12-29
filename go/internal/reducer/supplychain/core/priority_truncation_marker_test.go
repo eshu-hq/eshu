@@ -3,7 +3,12 @@
 
 package core
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+)
 
 // TestSupplyChainImpactExpansionLimitMarkerPenaltyIsTheFlatMissingEvidenceRule
 // pins the contract recorded on #11150: the active-expansion truncation marker
@@ -36,16 +41,16 @@ func TestSupplyChainImpactExpansionLimitMarkerPenaltyIsTheFlatMissingEvidenceRul
 
 			before := base
 			before.MissingEvidence = append([]string(nil), tc.missing...)
-			before = withSupplyChainImpactPriority(before)
+			before = scfinding.WithSupplyChainImpactPriority(before)
 			if before.PriorityScore <= 5 {
 				t.Fatalf("fixture PriorityScore = %d, want above 5 so the clamp cannot hide the penalty", before.PriorityScore)
 			}
 
-			after := markSupplyChainImpactFindingsActiveExpansionTruncated(
+			after := evidence.MarkSupplyChainImpactFindingsActiveExpansionTruncated(
 				[]SupplyChainImpactFinding{before},
 			)[0]
 
-			assertContainsString(t, after.MissingEvidence, supplyChainMissingActiveEvidenceExpansionLimit)
+			assertContainsString(t, after.MissingEvidence, evidence.SupplyChainMissingActiveEvidenceExpansionLimit)
 			if got := before.PriorityScore - after.PriorityScore; got != tc.wantPenalty {
 				t.Fatalf("marker moved PriorityScore by %d (%d -> %d), want %d", got, before.PriorityScore, after.PriorityScore, tc.wantPenalty)
 			}

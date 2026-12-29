@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	screach "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 )
 
 func TestBuildSupplyChainImpactFindingsMatchesGoModuleRangeAndReachability(t *testing.T) {
@@ -92,7 +94,7 @@ func TestGoReachabilityCVEAliasAmbiguityDoesNotClaimCallProof(t *testing.T) {
 	first.Payload["cve_id"] = cveID
 	second := goAffectedPackageEnvelope(t, "GO-2026-9229-B", modulePath)
 	second.Payload["cve_id"] = cveID
-	index, _, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{
+	index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{
 		goModuleEvidenceEnvelope(t, testImpactRepositoryID, "go.mod", modulePath, "v0.3.7", false, "", ""),
 		first,
 		second,
@@ -101,7 +103,7 @@ func TestGoReachabilityCVEAliasAmbiguityDoesNotClaimCallProof(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build index: %v", err)
 	}
-	if _, ok := index.goReachability[goSupplyChainReachabilityKey(cveID, modulePath, testImpactRepositoryID)]; ok {
+	if _, ok := index.GoReachability[screach.GoSupplyChainReachabilityKey(cveID, modulePath, testImpactRepositoryID)]; ok {
 		t.Fatal("ambiguous CVE alias must not claim one GO advisory's call-path proof")
 	}
 }

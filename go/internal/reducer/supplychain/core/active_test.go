@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
@@ -358,7 +360,7 @@ func TestSupplyChainImpactHandlerStopsActiveEvidenceExpansionConservatively(t *t
 	}
 	got := writer.write.Findings[0]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
-	assertContainsString(t, got.MissingEvidence, supplyChainMissingActiveEvidenceExpansionLimit)
+	assertContainsString(t, got.MissingEvidence, evidence.SupplyChainMissingActiveEvidenceExpansionLimit)
 	if !strings.Contains(result.EvidenceSummary, "active_evidence_truncated=true") {
 		t.Fatalf("EvidenceSummary = %q, want active evidence truncation marker", result.EvidenceSummary)
 	}

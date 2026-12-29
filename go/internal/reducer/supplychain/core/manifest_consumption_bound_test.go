@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -82,13 +83,13 @@ func TestAddManifestDependencySupplyChainConsumptionBoundsFanout(t *testing.T) {
 		})
 	}
 
-	index := &supplyChainImpactIndex{
-		affectedPackages: map[string][]supplychainmodel.AffectedPackage{"ghsa-libfoo": affected},
-		consumption:      map[string][]supplychainmodel.PackageConsumption{},
+	index := &evaluate.SupplyChainImpactIndex{
+		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{"ghsa-libfoo": affected},
+		Consumption:      map[string][]supplychainmodel.PackageConsumption{},
 	}
-	addManifestDependencySupplyChainConsumption(index, envelopes)
+	evaluate.AddManifestDependencySupplyChainConsumption(index, envelopes)
 
-	rows := index.consumption[packageID]
+	rows := index.Consumption[packageID]
 	// Four versioned repositories times two versions, plus the one
 	// versionless repository: every further matching pair duplicates one of
 	// these representatives.
@@ -104,7 +105,7 @@ func TestAddManifestDependencySupplyChainConsumptionBoundsFanout(t *testing.T) {
 		if row.RepositoryID == "" {
 			t.Errorf("consumption row with blank repository must not be retained")
 		}
-		key := row.RepositoryID + "\x00" + consumptionObservedVersion("npm", row)
+		key := row.RepositoryID + "\x00" + evaluate.ConsumptionObservedVersion("npm", row)
 		if _, dup := byGroup[key]; dup {
 			t.Errorf("consumption group %q has more than the representative row", key)
 		}
@@ -124,7 +125,7 @@ func TestAddManifestDependencySupplyChainConsumptionBoundsFanout(t *testing.T) {
 			t.Errorf("%q representative Lockfile = true, want the plain first row", key)
 		}
 	}
-	if got := byGroup["repository:test-bound-5\x00"]; consumptionObservedVersion("npm", got) != "" {
-		t.Errorf("R5 representative carries version %q, want the versionless row", consumptionObservedVersion("npm", got))
+	if got := byGroup["repository:test-bound-5\x00"]; evaluate.ConsumptionObservedVersion("npm", got) != "" {
+		t.Errorf("R5 representative carries version %q, want the versionless row", evaluate.ConsumptionObservedVersion("npm", got))
 	}
 }

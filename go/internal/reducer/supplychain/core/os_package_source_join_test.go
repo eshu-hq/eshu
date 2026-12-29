@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // libsslRow is a Debian libssl3 installed row built from the openssl source
@@ -45,8 +46,8 @@ func TestOSSourcePackageAdvisoryJoinsInstalledBinaryRow(t *testing.T) {
 		t.Fatalf("findings = %d, want 1 source-joined OS package finding: %#v", len(findings), findings)
 	}
 	got := findings[0]
-	if got.OSPackageMatchDerivation != osPackageMatchDerivationSource {
-		t.Fatalf("OSPackageMatchDerivation = %q, want %q", got.OSPackageMatchDerivation, osPackageMatchDerivationSource)
+	if got.OSPackageMatchDerivation != evaluate.OsPackageMatchDerivationSource {
+		t.Fatalf("OSPackageMatchDerivation = %q, want %q", got.OSPackageMatchDerivation, evaluate.OsPackageMatchDerivationSource)
 	}
 	if got.InstalledPackageName != "libssl3" {
 		t.Fatalf("InstalledPackageName = %q, want %q", got.InstalledPackageName, "libssl3")
@@ -117,11 +118,11 @@ func TestOSSourcePackageAdvisoryJoinCountsViaSourceSignal(t *testing.T) {
 		convertedOSVFixture(t, "built-source-openssl", false),
 		libsslRow("debian", "12", "3.0.9-1~deb12u1", "openssl").envelope(),
 	)
-	_, _, sourceStats, err := buildSupplyChainImpactFindingsAndExclusions(sourceEnvelopes)
+	_, _, sourceStats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(sourceEnvelopes)
 	if err != nil {
 		t.Fatalf("build source-joined findings: %v", err)
 	}
-	if got := sourceStats.osAdvisoriesJoinedViaSource; got != 1 {
+	if got := sourceStats.OsAdvisoriesJoinedViaSource; got != 1 {
 		t.Fatalf("osAdvisoriesJoinedViaSource = %d, want 1", got)
 	}
 
@@ -129,11 +130,11 @@ func TestOSSourcePackageAdvisoryJoinCountsViaSourceSignal(t *testing.T) {
 		convertedOSVFixture(t, "file-debian-cve-2023-38039", false),
 		debianCurl("12", "7.88.1-10+deb12u2").envelope(),
 	)
-	_, _, binaryStats, err := buildSupplyChainImpactFindingsAndExclusions(binaryEnvelopes)
+	_, _, binaryStats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(binaryEnvelopes)
 	if err != nil {
 		t.Fatalf("build binary-joined findings: %v", err)
 	}
-	if got := binaryStats.osAdvisoriesJoinedViaSource; got != 0 {
+	if got := binaryStats.OsAdvisoriesJoinedViaSource; got != 0 {
 		t.Fatalf("osAdvisoriesJoinedViaSource = %d, want 0 on a binary join", got)
 	}
 }
@@ -153,8 +154,8 @@ func TestOSBinaryPackageAdvisoryJoinRecordsBinaryDerivation(t *testing.T) {
 		t.Fatalf("findings = %d, want 1 binary-joined OS package finding: %#v", len(findings), findings)
 	}
 	got := findings[0]
-	if got.OSPackageMatchDerivation != osPackageMatchDerivationBinary {
-		t.Fatalf("OSPackageMatchDerivation = %q, want %q", got.OSPackageMatchDerivation, osPackageMatchDerivationBinary)
+	if got.OSPackageMatchDerivation != evaluate.OsPackageMatchDerivationBinary {
+		t.Fatalf("OSPackageMatchDerivation = %q, want %q", got.OSPackageMatchDerivation, evaluate.OsPackageMatchDerivationBinary)
 	}
 	if got.InstalledPackageName != "curl" {
 		t.Fatalf("InstalledPackageName = %q, want %q", got.InstalledPackageName, "curl")

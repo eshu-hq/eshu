@@ -1,0 +1,15 @@
+# Wave 1C-3a split of go/internal/reducer/supplychain/core into acyclic sibling
+# subpackages under go/internal/reducer/supplychain/{advisory,evaluate,evidence,
+# fanout,finding,reach,suppress,version,winners,writer}.
+#
+# Immutable SQL migration 154 and go/internal/storage/postgres/** comment
+# references remain untouched because storage/postgres/** belongs to a disjoint
+# Wave 1 lane (zero-touch ownership boundary).
+go/internal/storage/postgres/facts_active_supply_chain_impact_scope_normalize_live_test.go:go/internal/reducer/supplychain/core/scope.go
+go/internal/storage/postgres/facts_active_supply_chain_impact_scope_normalize_test.go:go/internal/reducer/supplychain/core/scope.go
+go/internal/storage/postgres/installed_advisory_targets.go:go/internal/reducer/supplychain/core/os_package_identity.go
+go/internal/storage/postgres/installed_advisory_targets_os_package_envelope.go:go/internal/reducer/supplychain/core/match.go
+go/internal/storage/postgres/installed_advisory_targets_os_package_envelope.go:go/internal/reducer/supplychain/core/os_package_advisory_load.go
+go/internal/storage/postgres/migrations/154_supply_chain_impact_write_admission.sql:go/internal/reducer/supplychain/core/writer_retract.go
+go/internal/storage/postgres/supply_chain_impact_family_live_test.go:go/internal/reducer/supplychain/core/fanout_origin.go
+go/internal/storage/postgres/supply_chain_impact_winners_landing_multibatch_interleave_live_test.go:go/internal/reducer/supplychain/core/writer_retract.go

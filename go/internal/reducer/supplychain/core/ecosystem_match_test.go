@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -51,7 +53,7 @@ func TestBuildSupplyChainImpactFindingsMatchesPyPISpecifierSets(t *testing.T) {
 func TestEvaluatePyPIMatchHandlesCompatibleReleaseAndPrerelease(t *testing.T) {
 	t.Parallel()
 
-	decision := evaluateSupplyChainVersionMatch(
+	decision := version.EvaluateSupplyChainVersionMatch(
 		"pypi",
 		"2.2.0rc1",
 		"",
@@ -70,7 +72,7 @@ func TestEvaluatePyPIMatchHandlesCompatibleReleaseAndPrerelease(t *testing.T) {
 func TestEvaluatePyPIMatchHandlesEpochCompatibleReleaseWithWhitespace(t *testing.T) {
 	t.Parallel()
 
-	decision := evaluateSupplyChainVersionMatch(
+	decision := version.EvaluateSupplyChainVersionMatch(
 		"pypi",
 		"1!4.2.1",
 		"",
@@ -81,15 +83,15 @@ func TestEvaluatePyPIMatchHandlesEpochCompatibleReleaseWithWhitespace(t *testing
 	if decision.Status != SupplyChainImpactAffectedExact {
 		t.Fatalf("Status = %q, want affected exact for epoch compatible release", decision.Status)
 	}
-	if decision.Reason != supplyChainVersionReasonPyPIPep440AffectedRange {
-		t.Fatalf("Reason = %q, want %q", decision.Reason, supplyChainVersionReasonPyPIPep440AffectedRange)
+	if decision.Reason != finding.SupplyChainVersionReasonPyPIPep440AffectedRange {
+		t.Fatalf("Reason = %q, want %q", decision.Reason, finding.SupplyChainVersionReasonPyPIPep440AffectedRange)
 	}
 }
 
 func TestEvaluatePyPIMatchFailsClosedForSingleSegmentCompatibleRelease(t *testing.T) {
 	t.Parallel()
 
-	decision := evaluateSupplyChainVersionMatch(
+	decision := version.EvaluateSupplyChainVersionMatch(
 		"pypi",
 		"1.2.0",
 		"",
@@ -100,16 +102,16 @@ func TestEvaluatePyPIMatchFailsClosedForSingleSegmentCompatibleRelease(t *testin
 	if decision.Status != SupplyChainImpactPossiblyAffected {
 		t.Fatalf("Status = %q, want possibly affected for malformed compatible release", decision.Status)
 	}
-	if decision.Reason != supplyChainVersionReasonMalformedRange {
-		t.Fatalf("Reason = %q, want %q", decision.Reason, supplyChainVersionReasonMalformedRange)
+	if decision.Reason != version.SupplyChainVersionReasonMalformedRange {
+		t.Fatalf("Reason = %q, want %q", decision.Reason, version.SupplyChainVersionReasonMalformedRange)
 	}
-	assertContainsString(t, decision.MissingEvidence, supplyChainMissingMalformedRange)
+	assertContainsString(t, decision.MissingEvidence, version.SupplyChainMissingMalformedRange)
 }
 
 func TestEvaluatePyPIMatchFailsClosedForLocalVersionSpecifier(t *testing.T) {
 	t.Parallel()
 
-	decision := evaluateSupplyChainVersionMatch(
+	decision := version.EvaluateSupplyChainVersionMatch(
 		"pypi",
 		"1.2.1+consumer.1",
 		"",
@@ -120,10 +122,10 @@ func TestEvaluatePyPIMatchFailsClosedForLocalVersionSpecifier(t *testing.T) {
 	if decision.Status != SupplyChainImpactPossiblyAffected {
 		t.Fatalf("Status = %q, want possibly affected for malformed local-version specifier", decision.Status)
 	}
-	if decision.Reason != supplyChainVersionReasonMalformedRange {
-		t.Fatalf("Reason = %q, want %q", decision.Reason, supplyChainVersionReasonMalformedRange)
+	if decision.Reason != version.SupplyChainVersionReasonMalformedRange {
+		t.Fatalf("Reason = %q, want %q", decision.Reason, version.SupplyChainVersionReasonMalformedRange)
 	}
-	assertContainsString(t, decision.MissingEvidence, supplyChainMissingMalformedRange)
+	assertContainsString(t, decision.MissingEvidence, version.SupplyChainMissingMalformedRange)
 }
 
 func TestBuildSupplyChainImpactFindingsMatchesGoModulePseudoVersions(t *testing.T) {
@@ -185,15 +187,15 @@ func TestBuildSupplyChainImpactFindingsMatchesComposerConstraints(t *testing.T) 
 
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-59013"]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
-	if got.MatchReason != supplyChainVersionReasonComposerSemverAffectedRange {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonComposerSemverAffectedRange)
+	if got.MatchReason != finding.SupplyChainVersionReasonComposerSemverAffectedRange {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, finding.SupplyChainVersionReasonComposerSemverAffectedRange)
 	}
 }
 
 func TestEvaluateComposerMatchFailsClosedForBranchAlias(t *testing.T) {
 	t.Parallel()
 
-	decision := evaluateSupplyChainVersionMatch(
+	decision := version.EvaluateSupplyChainVersionMatch(
 		"composer",
 		"dev-main",
 		"",
@@ -204,10 +206,10 @@ func TestEvaluateComposerMatchFailsClosedForBranchAlias(t *testing.T) {
 	if decision.Status != SupplyChainImpactPossiblyAffected {
 		t.Fatalf("Status = %q, want possibly affected for branch alias", decision.Status)
 	}
-	if decision.Reason != supplyChainVersionReasonMalformedInstalled {
-		t.Fatalf("Reason = %q, want %q", decision.Reason, supplyChainVersionReasonMalformedInstalled)
+	if decision.Reason != version.SupplyChainVersionReasonMalformedInstalled {
+		t.Fatalf("Reason = %q, want %q", decision.Reason, version.SupplyChainVersionReasonMalformedInstalled)
 	}
-	assertContainsString(t, decision.MissingEvidence, supplyChainMissingMalformedInstalled)
+	assertContainsString(t, decision.MissingEvidence, version.SupplyChainMissingMalformedInstalled)
 }
 
 func TestBuildSupplyChainImpactFindingsMatchesRubyGemsPessimisticConstraint(t *testing.T) {
@@ -237,15 +239,15 @@ func TestBuildSupplyChainImpactFindingsMatchesRubyGemsPessimisticConstraint(t *t
 
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-59014"]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
-	if got.MatchReason != supplyChainVersionReasonRubyGemsAffectedRange {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonRubyGemsAffectedRange)
+	if got.MatchReason != finding.SupplyChainVersionReasonRubyGemsAffectedRange {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, finding.SupplyChainVersionReasonRubyGemsAffectedRange)
 	}
 }
 
 func TestEvaluateRubyGemsMatchHandlesPrereleaseRequirement(t *testing.T) {
 	t.Parallel()
 
-	decision := evaluateSupplyChainVersionMatch(
+	decision := version.EvaluateSupplyChainVersionMatch(
 		"rubygems",
 		"2.2.beta.12",
 		"",
@@ -256,7 +258,7 @@ func TestEvaluateRubyGemsMatchHandlesPrereleaseRequirement(t *testing.T) {
 	if decision.Status != SupplyChainImpactAffectedExact {
 		t.Fatalf("Status = %q, want affected exact for prerelease requirement", decision.Status)
 	}
-	if decision.Reason != supplyChainVersionReasonRubyGemsAffectedRange {
-		t.Fatalf("Reason = %q, want %q", decision.Reason, supplyChainVersionReasonRubyGemsAffectedRange)
+	if decision.Reason != finding.SupplyChainVersionReasonRubyGemsAffectedRange {
+		t.Fatalf("Reason = %q, want %q", decision.Reason, finding.SupplyChainVersionReasonRubyGemsAffectedRange)
 	}
 }

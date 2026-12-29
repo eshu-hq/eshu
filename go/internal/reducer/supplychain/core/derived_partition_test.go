@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 func TestAdvisoryMatchesTrustedSource(t *testing.T) {
@@ -86,7 +88,7 @@ func TestAdvisoryMatchesTrustedSource(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := advisoryMatchesTrustedSource(tc.envelope, tc.dependency); got != tc.want {
+			if got := evaluate.AdvisoryMatchesTrustedSource(tc.envelope, tc.dependency); got != tc.want {
 				t.Fatalf("advisoryMatchesTrustedSource() = %v, want %v", got, tc.want)
 			}
 		})
@@ -119,7 +121,7 @@ func TestAuthorizedScanImpactPartitionSameDigest(t *testing.T) {
 		if len(findings) != 2 {
 			t.Fatalf("reverse=%t got %d findings, want two target-local findings: %#v", reverse, len(findings), findings)
 		}
-		ids := []string{supplyChainImpactFindingID(findings[0]), supplyChainImpactFindingID(findings[1])}
+		ids := []string{writer.SupplyChainImpactFindingID(findings[0]), writer.SupplyChainImpactFindingID(findings[1])}
 		if reverse && !slices.Equal(ids, forwardIDs) {
 			t.Fatalf("target order changed finding order: %v -> %v", forwardIDs, ids)
 		}
@@ -139,16 +141,16 @@ func TestAuthorizedScanImpactPartitionSameDigest(t *testing.T) {
 		if len(byTarget[firstTarget].AuthorityDependencies) != 1 || byTarget[firstTarget].ScanGenerationID != "generation-a" {
 			t.Fatal("protected target authority was not retained for writer transaction")
 		}
-		payload := supplyChainImpactPayload(SupplyChainImpactWrite{}, byTarget[firstTarget])
+		payload := writer.SupplyChainImpactPayload(SupplyChainImpactWrite{}, byTarget[firstTarget])
 		if _, leaked := payload["scan_target_id"]; leaked {
 			t.Fatal("protected target ID leaked into public finding payload")
 		}
 		if _, leaked := payload["advisory_authority_dependencies"]; leaked {
 			t.Fatal("protected advisory authority leaked into public finding payload")
 		}
-		if supplyChainImpactFindingID(byTarget[firstTarget]) == supplyChainImpactFindingID(byTarget[secondTarget]) ||
-			supplyChainImpactFactID(SupplyChainImpactWrite{ScopeID: "intent", GenerationID: "generation"}, byTarget[firstTarget]) == supplyChainImpactFactID(SupplyChainImpactWrite{ScopeID: "intent", GenerationID: "generation"}, byTarget[secondTarget]) ||
-			supplyChainImpactStableFactKey(SupplyChainImpactWrite{}, byTarget[firstTarget]) == supplyChainImpactStableFactKey(SupplyChainImpactWrite{}, byTarget[secondTarget]) {
+		if writer.SupplyChainImpactFindingID(byTarget[firstTarget]) == writer.SupplyChainImpactFindingID(byTarget[secondTarget]) ||
+			writer.SupplyChainImpactFactID(SupplyChainImpactWrite{ScopeID: "intent", GenerationID: "generation"}, byTarget[firstTarget]) == writer.SupplyChainImpactFactID(SupplyChainImpactWrite{ScopeID: "intent", GenerationID: "generation"}, byTarget[secondTarget]) ||
+			writer.SupplyChainImpactStableFactKey(SupplyChainImpactWrite{}, byTarget[firstTarget]) == writer.SupplyChainImpactStableFactKey(SupplyChainImpactWrite{}, byTarget[secondTarget]) {
 			t.Fatal("finding identity, fact ID, or stable key collapsed distinct targets")
 		}
 	}
@@ -350,8 +352,8 @@ func TestAuthorizedScanImpactDuplicateDeliveryAndStableIdentity(t *testing.T) {
 		if len(findings[0].AuthorityDependencies) != 1 {
 			t.Fatalf("generation=%s duplicate authority dependency retained %d times", generation, len(findings[0].AuthorityDependencies))
 		}
-		if prior.ScanTargetID != "" && (supplyChainImpactFindingID(prior) != supplyChainImpactFindingID(findings[0]) ||
-			supplyChainImpactStableFactKey(SupplyChainImpactWrite{}, prior) != supplyChainImpactStableFactKey(SupplyChainImpactWrite{}, findings[0])) {
+		if prior.ScanTargetID != "" && (writer.SupplyChainImpactFindingID(prior) != writer.SupplyChainImpactFindingID(findings[0]) ||
+			writer.SupplyChainImpactStableFactKey(SupplyChainImpactWrite{}, prior) != writer.SupplyChainImpactStableFactKey(SupplyChainImpactWrite{}, findings[0])) {
 			t.Fatal("attempt generation changed stable target finding identity")
 		}
 		prior = findings[0]
@@ -469,15 +471,15 @@ func TestLegacyImpactIdentityUnchangedByDerivedTargetField(t *testing.T) {
 		"observed_version": finding.ObservedVersion, "requested_range": "", "impact_status": string(finding.Status),
 		"subject_digest": finding.SubjectDigest, "repository_id": "",
 	}
-	wantID := supplyChainImpactFactKind + ":" + facts.StableID(supplyChainImpactFactKind, legacyIdentity)
-	if got := supplyChainImpactFindingID(finding); got != wantID {
+	wantID := writer.SupplyChainImpactFactKind + ":" + facts.StableID(writer.SupplyChainImpactFactKind, legacyIdentity)
+	if got := writer.SupplyChainImpactFindingID(finding); got != wantID {
 		t.Fatalf("legacy finding ID changed: got %s want %s", got, wantID)
 	}
 	wantKey := strings.Join([]string{
 		"supply_chain_impact", finding.CVEID, finding.AdvisoryID, finding.PackageID,
 		finding.PURL, "", "", finding.ObservedVersion, "", string(finding.Status), "", finding.SubjectDigest,
 	}, ":")
-	if got := supplyChainImpactStableFactKey(SupplyChainImpactWrite{}, finding); got != wantKey {
+	if got := writer.SupplyChainImpactStableFactKey(SupplyChainImpactWrite{}, finding); got != wantKey {
 		t.Fatalf("legacy stable key changed: got %q want %q", got, wantKey)
 	}
 }

@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 // mixedTopology is a set of installed rows for the ruling 9990-f6 tests: one or more
@@ -127,7 +129,7 @@ func TestVersionlessRowKeepsTheBaseWholeGroupRead(t *testing.T) {
 	own, other := repJoinVendorFixFact(""), repJoinOtherFact(repDirectOtherID, "osv", "ubuntu")
 	seen := 0
 	for _, order := range repJoinPermutations([]facts.Envelope{cve, own, other}) {
-		_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(append(append(slices.Clone(order), rows...), analyses...))
+		_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(append(append(slices.Clone(order), rows...), analyses...))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -136,10 +138,10 @@ func TestVersionlessRowKeepsTheBaseWholeGroupRead(t *testing.T) {
 		if !ok {
 			t.Fatalf("no finding on row-n: %s", repDirectSummary(got))
 		}
-		if f.Status != SupplyChainImpactPossiblyAffected || f.MatchReason != supplyChainVersionReasonMissingInstalled {
+		if f.Status != SupplyChainImpactPossiblyAffected || f.MatchReason != version.SupplyChainVersionReasonMissingInstalled {
 			t.Fatalf("row-n verdict %s/%s", f.Status, f.MatchReason)
 		}
-		if stats.osRepresentativeOutcomes[osRepresentativeOutcomeKey{vendor: "ubuntu", outcome: osRepresentativeJoined}] != 1 {
+		if stats.OsRepresentativeOutcomes[evaluate.OsRepresentativeOutcomeKey{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeJoined}] != 1 {
 			continue
 		}
 		seen++
@@ -159,16 +161,16 @@ func TestMixedVersionGroupCountsOnce(t *testing.T) {
 	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
 	own, other := repJoinVendorFixFact(""), repJoinOtherFact(repDirectOtherID, "osv", "ubuntu")
 	for _, order := range repJoinPermutations([]facts.Envelope{cve, own, other}) {
-		_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(append(append(slices.Clone(order), rows...), analyses...))
+		_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(append(append(slices.Clone(order), rows...), analyses...))
 		if err != nil {
 			t.Fatal(err)
 		}
 		total := 0
-		for v := range maps.Values(stats.osRepresentativeOutcomes) {
+		for v := range maps.Values(stats.OsRepresentativeOutcomes) {
 			total += v
 		}
 		if total != 1 {
-			t.Fatalf("order %s: outcomes %v, want one count", repDirectOrderLabel(order), stats.osRepresentativeOutcomes)
+			t.Fatalf("order %s: outcomes %v, want one count", repDirectOrderLabel(order), stats.OsRepresentativeOutcomes)
 		}
 	}
 }
@@ -182,12 +184,12 @@ func assertMixedVersionedKeepsOther(t *testing.T, own, other facts.Envelope, ext
 	checked := 0
 	for _, order := range repJoinPermutations([]facts.Envelope{cve, own, other}) {
 		input := append(append(append(slices.Clone(order), envs...), analyses...), extra...)
-		_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(slices.Clone(input))
+		_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(slices.Clone(input))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if stats.osRepresentativeOutcomes[osRepresentativeOutcomeKey{vendor: "ubuntu", outcome: osRepresentativeJoined}] == 0 &&
-			stats.osRepresentativeOutcomes[osRepresentativeOutcomeKey{vendor: "ubuntu", outcome: osRepresentativeOtherAnchor}] == 0 {
+		if stats.OsRepresentativeOutcomes[evaluate.OsRepresentativeOutcomeKey{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeJoined}] == 0 &&
+			stats.OsRepresentativeOutcomes[evaluate.OsRepresentativeOutcomeKey{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeOtherAnchor}] == 0 {
 			continue
 		}
 		got := BuildSupplyChainImpactFindings(slices.Clone(input))

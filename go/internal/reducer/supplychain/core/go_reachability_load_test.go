@@ -9,6 +9,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -104,7 +107,7 @@ func (s *goCrossScopeBackedLoader) ListActiveGoReachabilityEvidence(
 	for _, envelope := range loaded {
 		pairs = append(pairs, GoEvidenceGeneration{ScopeID: envelope.ScopeID, GenerationID: envelope.GenerationID})
 	}
-	return GoReachabilityEvidence{Facts: loaded, Generations: sortedGoEvidencePairs(pairs)}, nil
+	return GoReachabilityEvidence{Facts: loaded, Generations: scwriter.SortedGoEvidencePairs(pairs)}, nil
 }
 
 // ListActivePackageManifestDependencyFactsWithRefusals keeps the #10095 stub
@@ -189,7 +192,7 @@ func goCrossScopeTestIntent() reducercontract.Intent {
 func findGoCrossScopeFinding(t *testing.T, findings []SupplyChainImpactFinding) SupplyChainImpactFinding {
 	t.Helper()
 	for _, finding := range findings {
-		if normalizedSupplyChainVersionEcosystem(finding.Ecosystem) == "gomod" {
+		if version.NormalizedSupplyChainVersionEcosystem(finding.Ecosystem) == "gomod" {
 			return finding
 		}
 	}
@@ -312,7 +315,7 @@ func TestSupplyChainImpactHandlerLoadsGoReachabilityEvidenceForCVEAlias(t *testi
 	}
 	var got *SupplyChainImpactFinding
 	for i, finding := range writer.write.Findings {
-		if finding.CVEID == goCrossScopeTestCVEAlias && normalizedSupplyChainVersionEcosystem(finding.Ecosystem) == "gomod" {
+		if finding.CVEID == goCrossScopeTestCVEAlias && version.NormalizedSupplyChainVersionEcosystem(finding.Ecosystem) == "gomod" {
 			got = &writer.write.Findings[i]
 			break
 		}

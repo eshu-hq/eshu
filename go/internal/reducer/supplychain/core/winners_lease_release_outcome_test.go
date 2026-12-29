@@ -37,7 +37,7 @@ func TestWinnersReleaseLogsOnlyOnFailure(t *testing.T) {
 		leases := &leaseContextManager{}
 		var logs bytes.Buffer
 		m := newMaintainer(leases, &logs)
-		if _, err := m.runShardedKeyedTick(context.Background(), &shardedMaintainerFakeRebuilder{}, 1, 2); err != nil {
+		if _, err := m.RunShardedKeyedTick(context.Background(), &shardedMaintainerFakeRebuilder{}, 1, 2); err != nil {
 			t.Fatalf("runShardedKeyedTick() error = %v, want nil", err)
 		}
 		if leases.releases != 1 {
@@ -52,7 +52,7 @@ func TestWinnersReleaseLogsOnlyOnFailure(t *testing.T) {
 		leases := &leaseContextManager{releaseErr: releaseErr}
 		var logs bytes.Buffer
 		m := newMaintainer(leases, &logs)
-		if _, err := m.runShardedKeyedTick(context.Background(), &shardedMaintainerFakeRebuilder{}, 1, 2); !errors.Is(err, releaseErr) {
+		if _, err := m.RunShardedKeyedTick(context.Background(), &shardedMaintainerFakeRebuilder{}, 1, 2); !errors.Is(err, releaseErr) {
 			t.Fatalf("runShardedKeyedTick() error = %v, want release error", err)
 		}
 		if leases.releases != 1 {
@@ -69,7 +69,7 @@ func TestWinnersReleaseLogsOnlyOnFailure(t *testing.T) {
 		t.Parallel()
 		leases := &leaseContextManager{releaseErr: releaseErr}
 		m := newMaintainer(leases, nil)
-		if _, err := m.runShardedKeyedTick(context.Background(), &shardedMaintainerFakeRebuilder{}, 1, 2); !errors.Is(err, releaseErr) {
+		if _, err := m.RunShardedKeyedTick(context.Background(), &shardedMaintainerFakeRebuilder{}, 1, 2); !errors.Is(err, releaseErr) {
 			t.Fatalf("runShardedKeyedTick() error = %v, want release error", err)
 		}
 		if leases.releases != 1 {

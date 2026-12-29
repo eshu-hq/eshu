@@ -7,12 +7,16 @@ import (
 	"context"
 	"log/slog"
 
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/trace"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // The re-pend attribution signals (#10972): for each findings pass that
@@ -45,9 +49,9 @@ func rependCauseOf(intent reducercontract.Intent) string {
 	switch {
 	case intent.AttemptCount > 1:
 		return telemetry.SupplyChainImpactRependCauseRetry
-	case len(fanOutRemaining(intent)) > 0:
+	case len(finding.FanOutRemaining(intent)) > 0:
 		return telemetry.SupplyChainImpactRependCauseDrain
-	case fanOutOneHop(intent):
+	case evidence.FanOutOneHop(intent):
 		return telemetry.SupplyChainImpactRependCauseFanOutRerun
 	case intent.EnqueuedAt.IsZero() || intent.CycleStartedAt.IsZero():
 		return telemetry.SupplyChainImpactRependCauseUnknown
@@ -66,7 +70,7 @@ func rependCauseOf(intent reducercontract.Intent) string {
 // change (EPSS and KEV derived fields) from another needs the stored row's
 // fields, which the writer's digest read does not return, and reading them
 // would add to the hot path.
-func passChangeOf(write SupplyChainImpactWriteResult) (changed, class string) {
+func passChangeOf(write writer.SupplyChainImpactWriteResult) (changed, class string) {
 	if len(write.ChangedCVEIDs) > 0 || len(write.TouchedGroupIDs) > 0 {
 		return telemetry.SupplyChainImpactPassChanged, telemetry.SupplyChainImpactChangeClassUnknown
 	}
@@ -81,10 +85,10 @@ func passChangeOf(write SupplyChainImpactWriteResult) (changed, class string) {
 func (h SupplyChainImpactHandler) emitPassOutcome(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	loaded supplyChainImpactLoadedEvidence,
-	write SupplyChainImpactWriteResult,
+	loaded evidence.SupplyChainImpactLoadedEvidence,
+	write writer.SupplyChainImpactWriteResult,
 ) {
-	mode := supplyChainImpactPassMode(intent, loaded)
+	mode := evidence.SupplyChainImpactPassMode(intent, loaded)
 	reason := h.passReasonOf(intent, loaded)
 	cause := rependCauseOf(intent)
 	changed, class := passChangeOf(write)
@@ -138,17 +142,17 @@ func (h SupplyChainImpactHandler) emitPassOutcome(
 //  6. no_seed: a bounded stamp that nothing seeded (no finding row and no
 //     local stamped advisory, a loader without the seed seam, or a failed
 //     seed read, which logs its own warning).
-func (h SupplyChainImpactHandler) passReasonOf(intent reducercontract.Intent, loaded supplyChainImpactLoadedEvidence) string {
+func (h SupplyChainImpactHandler) passReasonOf(intent reducercontract.Intent, loaded evidence.SupplyChainImpactLoadedEvidence) string {
 	switch {
-	case loaded.scoped != nil:
+	case loaded.Scoped != nil:
 		return telemetry.SupplyChainImpactPassReasonScoped
-	case loaded.scopedFallbackOutOfStamp:
+	case loaded.ScopedFallbackOutOfStamp:
 		return telemetry.SupplyChainImpactPassReasonOutOfStamp
-	case fanOutOneHop(intent) && fanOutStampSentinel(fanOutStampCVEIDs(intent)):
+	case evidence.FanOutOneHop(intent) && evidence.FanOutStampSentinelExported(evidence.FanOutStampCVEIDs(intent)):
 		return telemetry.SupplyChainImpactPassReasonSentinel
-	case len(scopedPassCVEIDs(intent)) == 0:
+	case len(fanout.ScopedPassCVEIDsExported(intent)) == 0:
 		return telemetry.SupplyChainImpactPassReasonNoStamp
-	case loaded.asAuthorized != nil:
+	case loaded.AsAuthorized != nil:
 		return telemetry.SupplyChainImpactPassReasonEngagedProtection
 	default:
 		return telemetry.SupplyChainImpactPassReasonNoSeed

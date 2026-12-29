@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -240,8 +241,8 @@ func TestNPMPerLineKnownFixedParity(t *testing.T) {
 		for _, v := range pool {
 			rows++
 			observed := v.String()
-			before := evaluateSemverFamilyMatch(observed, "", pkgs, false)
-			after := evaluateSemverFamilyMatch(observed, "", pkgs, true)
+			before := scversion.EvaluateSemverFamilyMatch(observed, "", pkgs, false)
+			after := scversion.EvaluateSemverFamilyMatch(observed, "", pkgs, true)
 			flipped := before.Status != after.Status
 			if flipped {
 				flips++

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -36,22 +38,22 @@ func BenchmarkSBOMSubjectOSLookup(b *testing.B) {
 		os,
 		scannerWorkerAnalysisFact(os.ScopeID, os.GenerationID, digest, "registry.example/os@"+digest),
 	}
-	base, quarantined, err := buildSupplyChainImpactIndexWithQuarantine(input)
+	base, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(input)
 	if err != nil || len(quarantined) != 0 {
 		b.Fatalf("index: %v, quarantined=%d", err, len(quarantined))
 	}
-	cves := groupSupplyChainCVEsByID(base.cves)["CVE-2026-91914"]
-	pkgs := base.affectedPackages["CVE-2026-91914"]
+	cves := advisory.GroupSupplyChainCVEsByID(base.Cves)["CVE-2026-91914"]
+	pkgs := base.AffectedPackages["CVE-2026-91914"]
 	for _, unrelated := range []int{0, 100, 10000} {
 		b.Run(fmt.Sprintf("unrelated_%d", unrelated), func(b *testing.B) {
 			index := base
-			index.osPackages = make(map[string][]supplychainmodel.OSPackage, unrelated+1)
-			for key, rows := range base.osPackages {
-				index.osPackages[key] = rows
+			index.OsPackages = make(map[string][]supplychainmodel.OSPackage, unrelated+1)
+			for key, rows := range base.OsPackages {
+				index.OsPackages[key] = rows
 			}
 			for i := range unrelated {
 				key := fmt.Sprintf("pkg:rpm/redhat/other-%05d", i)
-				index.osPackages[key] = []supplychainmodel.OSPackage{{
+				index.OsPackages[key] = []supplychainmodel.OSPackage{{
 					FactID: key, PackageID: key, Distro: "redhat", DistroVersion: "9.2",
 					PackageManager: "rpm", Arch: "x86_64", InstalledVersion: "1:3.0.7-18.el9_2",
 					RepositoryClass: "vendor", VendorAdvisorySource: "redhat",
@@ -60,7 +62,7 @@ func BenchmarkSBOMSubjectOSLookup(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				findings := appendSupplyChainImpactPackageFindings(nil, cves, pkgs, index)
+				findings := evaluate.AppendSupplyChainImpactPackageFindings(nil, cves, pkgs, index)
 				if len(findings) != 1 || findings[0].SubjectDigest != digest {
 					b.Fatalf("findings=%#v", findings)
 				}

@@ -12,6 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
@@ -21,7 +24,7 @@ type delegatedReachabilityLoader struct {
 	stubSupplyChainImpactFactLoader
 	kindCalls    [][]string
 	activeCalls  int
-	pythonScopes []pythonReachabilityRepositoryScope
+	pythonScopes []reach.PythonReachabilityRepositoryScope
 	pythonFiles  []facts.Envelope
 	pythonErr    error
 	jvmCalls     int
@@ -60,9 +63,9 @@ func (l *delegatedReachabilityLoader) FoldPythonReachabilityFiles(
 	_ []string,
 	fold *FileReachabilityFold,
 ) (int, int64, error) {
-	l.pythonScopes = append(l.pythonScopes, pythonReachabilityRepositoryScope{
-		scopeID:      scopeID,
-		generationID: generationID,
+	l.pythonScopes = append(l.pythonScopes, reach.PythonReachabilityRepositoryScope{
+		ScopeID:      scopeID,
+		GenerationID: generationID,
 	})
 	if l.pythonErr != nil {
 		return 0, 0, l.pythonErr
@@ -223,7 +226,7 @@ func TestSupplyChainImpactScopeFileDelegation(t *testing.T) {
 		if got := result.SubSignals["scope_files_delegated"]; got != 1 {
 			t.Fatalf("SubSignals[scope_files_delegated] = %v, want 1", got)
 		}
-		if len(loader.pythonScopes) != 1 || loader.pythonScopes[0].scopeID != intent.ScopeID || loader.pythonScopes[0].generationID != intent.GenerationID {
+		if len(loader.pythonScopes) != 1 || loader.pythonScopes[0].ScopeID != intent.ScopeID || loader.pythonScopes[0].GenerationID != intent.GenerationID {
 			t.Fatalf("python fallback scopes = %+v, want [%s/%s]", loader.pythonScopes, intent.ScopeID, intent.GenerationID)
 		}
 
@@ -373,8 +376,8 @@ func TestSupplyChainImpactScopeFileDelegation(t *testing.T) {
 				gotReach = f.RuntimeReachability
 			}
 		}
-		if gotReach != jvmRuntimeReachabilityPackageAPIReachable {
-			t.Fatalf("polyglot CVE-2026-13099 RuntimeReachability = %q, want %q", gotReach, jvmRuntimeReachabilityPackageAPIReachable)
+		if gotReach != reach.JvmRuntimeReachabilityPackageAPIReachable {
+			t.Fatalf("polyglot CVE-2026-13099 RuntimeReachability = %q, want %q", gotReach, reach.JvmRuntimeReachabilityPackageAPIReachable)
 		}
 	})
 
@@ -469,8 +472,8 @@ func TestSupplyChainImpactScopeFileDelegation(t *testing.T) {
 				gotReach = f.RuntimeReachability
 			}
 		}
-		if gotReach != jsTSPackageAPIImportEvidence {
-			t.Fatalf("CVE-2026-13098 RuntimeReachability = %q, want %q", gotReach, jsTSPackageAPIImportEvidence)
+		if gotReach != finding.JsTSPackageAPIImportEvidence {
+			t.Fatalf("CVE-2026-13098 RuntimeReachability = %q, want %q", gotReach, finding.JsTSPackageAPIImportEvidence)
 		}
 	})
 }

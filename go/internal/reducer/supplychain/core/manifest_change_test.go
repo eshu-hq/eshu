@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 )
 
 // TestManifestChangeScopeFlipAtTheSameVersionIsAChange is the #9874 F5
@@ -24,14 +25,14 @@ func TestManifestChangeScopeFlipAtTheSameVersionIsAChange(t *testing.T) {
 		row.Payload["entity_metadata"].(map[string]any)["dependency_scope"] = scope
 		return row
 	}
-	change := changedManifestDependencyKeys(ManifestDependencyGeneration{
+	change := fanout.ChangedManifestDependencyKeys(ManifestDependencyGeneration{
 		Activation:  ManifestGenerationActive,
 		Current:     ManifestDependencyView{Rows: []facts.Envelope{withScope("new", "runtime")}},
 		HasBaseline: true,
 		Baseline:    ManifestDependencyView{Rows: []facts.Envelope{withScope("old", "development")}},
 	})
-	if change.packages != 1 {
-		t.Fatalf("changed packages = %d, want 1 for a scope flip at the same version", change.packages)
+	if change.Packages != 1 {
+		t.Fatalf("changed packages = %d, want 1 for a scope flip at the same version", change.Packages)
 	}
 }
 
@@ -44,14 +45,14 @@ func TestManifestChangeIgnoresFactIdentityAndObservationTime(t *testing.T) {
 	old.ObservedAt = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	current := depRow("new", "package-lock.json", "lodash", "4.17.21")
 	current.ObservedAt = time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)
-	change := changedManifestDependencyKeys(ManifestDependencyGeneration{
+	change := fanout.ChangedManifestDependencyKeys(ManifestDependencyGeneration{
 		Activation:  ManifestGenerationActive,
 		Current:     ManifestDependencyView{Rows: []facts.Envelope{current}},
 		HasBaseline: true,
 		Baseline:    ManifestDependencyView{Rows: []facts.Envelope{old}},
 	})
-	if change.packages != 0 {
-		t.Fatalf("changed packages = %d, want 0 when only the fact id and time differ", change.packages)
+	if change.Packages != 0 {
+		t.Fatalf("changed packages = %d, want 0 when only the fact id and time differ", change.Packages)
 	}
 }
 
@@ -64,7 +65,7 @@ func TestDependencySignatureCoversEveryFindingField(t *testing.T) {
 
 	ignored := map[string]bool{"FactID": true, "ObservedAt": true}
 	base := correlation.PackageManifestDependency{}
-	baseSignature := dependencySignature(base)
+	baseSignature := fanout.DependencySignature(base)
 	structType := reflect.TypeOf(base)
 	for i := range structType.NumField() {
 		field := structType.Field(i)
@@ -87,7 +88,7 @@ func TestDependencySignatureCoversEveryFindingField(t *testing.T) {
 		default:
 			t.Fatalf("field %s has kind %s the test cannot vary; extend the test", field.Name, value.Kind())
 		}
-		differs := dependencySignature(changed) != baseSignature
+		differs := fanout.DependencySignature(changed) != baseSignature
 		if ignored[field.Name] && differs {
 			t.Fatalf("field %s changed the signature; it must not", field.Name)
 		}

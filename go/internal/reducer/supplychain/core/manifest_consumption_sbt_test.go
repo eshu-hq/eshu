@@ -11,6 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -34,10 +36,10 @@ func sbtManifestRow(name, cross, artifact string) facts.Envelope {
 // name, a slash purl, and a package ID whose path starts with the registry's
 // maven2 segment (issue #9286). A fixture that names the package by its
 // coordinate hides a join that only works on coordinate-shaped names.
-func sbtAffectedIndex(name string) *supplyChainImpactIndex {
+func sbtAffectedIndex(name string) *evaluate.SupplyChainImpactIndex {
 	group, artifact, _ := strings.Cut(name, ":")
-	return &supplyChainImpactIndex{
-		affectedPackages: map[string][]supplychainmodel.AffectedPackage{
+	return &evaluate.SupplyChainImpactIndex{
+		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{
 			"CVE-2026-0001": {{
 				FactID:    "affected-" + name,
 				CVEID:     "CVE-2026-0001",
@@ -47,7 +49,7 @@ func sbtAffectedIndex(name string) *supplyChainImpactIndex {
 				Name:      artifact,
 			}},
 		},
-		consumption: map[string][]supplychainmodel.PackageConsumption{},
+		Consumption: map[string][]supplychainmodel.PackageConsumption{},
 	}
 }
 
@@ -89,13 +91,13 @@ func TestManifestDependencySupplyChainConsumptionJoinsSBTArtifact(t *testing.T) 
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			index := sbtAffectedIndex(test.affected)
-			addManifestDependencySupplyChainConsumption(index, []facts.Envelope{test.row})
+			evaluate.AddManifestDependencySupplyChainConsumption(index, []facts.Envelope{test.row})
 			got := 0
-			for _, rows := range index.consumption {
+			for _, rows := range index.Consumption {
 				got += len(rows)
 			}
 			if got != test.want {
-				t.Fatalf("consumption rows = %d, want %d: %#v", got, test.want, index.consumption)
+				t.Fatalf("consumption rows = %d, want %d: %#v", got, test.want, index.Consumption)
 			}
 		})
 	}
@@ -149,7 +151,7 @@ func TestSBTSourcedFindingNeverClaimsJVMReachability(t *testing.T) {
 				t.Fatalf("len(findings) = %d, want 1: %#v", len(findings), findings)
 			}
 			finding := findings[0]
-			if finding.RuntimeReachability == jvmRuntimeReachabilityPackageAPIReachable {
+			if finding.RuntimeReachability == reach.JvmRuntimeReachabilityPackageAPIReachable {
 				t.Fatalf("RuntimeReachability = %q, want sbt evidence below package-API reachable", finding.RuntimeReachability)
 			}
 			if gotExact := finding.Status == SupplyChainImpactAffectedExact; gotExact != test.wantExact {
@@ -171,7 +173,7 @@ func TestManifestDependencyKeySetIsSharedByBothSupplyChainPaths(t *testing.T) {
 	t.Parallel()
 
 	binary := correlationDependency(t, sbtManifestRow("org.typelevel:cats-core", "binary", "org.typelevel:cats-core_2.13"))
-	if keys := manifestDependencyKeySet(binary); len(keys) == 0 {
+	if keys := evaluate.ManifestDependencyKeySet(binary); len(keys) == 0 {
 		t.Fatal("binary row key set is empty, want the Maven artifact keys")
 	} else {
 		for key := range keys {
@@ -218,11 +220,11 @@ func TestSBTAffectedFixtureFilterRequestsStoredCoordinate(t *testing.T) {
 			t.Parallel()
 			index := sbtAffectedIndex(coordinate)
 			var names []string
-			for _, pkg := range index.affectedPackages["CVE-2026-0001"] {
+			for _, pkg := range index.AffectedPackages["CVE-2026-0001"] {
 				if pkg.Name == coordinate {
 					t.Fatalf("fixture Name = %q, want the bare artifact id as OSV emits", pkg.Name)
 				}
-				for _, name := range supplyChainAffectedPackageNameCandidates(pkg) {
+				for _, name := range evaluate.SupplyChainAffectedPackageNameCandidates(pkg) {
 					names = append(names, correlation.PackageConsumptionNameCandidates("maven", name)...)
 				}
 			}

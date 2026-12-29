@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 // repDirectOtherID is the fact id of the fact that cannot join the host's row in
@@ -35,12 +37,12 @@ type repDirectScenario struct {
 type repDirectRun struct {
 	order    string
 	findings []SupplyChainImpactFinding
-	outcomes map[osRepresentativeOutcomeKey]int
+	outcomes map[evaluate.OsRepresentativeOutcomeKey]int
 }
 
 // joinedDirectly reports whether the source-order representative joined the row.
 func (r repDirectRun) joinedDirectly() bool {
-	return r.outcomes[osRepresentativeOutcomeKey{vendor: "ubuntu", outcome: osRepresentativeJoined}] == 1
+	return r.outcomes[evaluate.OsRepresentativeOutcomeKey{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeJoined}] == 1
 }
 
 // withoutOther drops the fact that cannot join, which builds the control.
@@ -68,11 +70,11 @@ func (sc repDirectScenario) fleet(t *testing.T, withOther bool) []repDirectRun {
 			order = repDirectWithoutOther(order)
 		}
 		input := append(slices.Clone(order), sc.extra...)
-		got, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(input)
+		got, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(input)
 		if err != nil {
 			t.Fatalf("build findings: %v", err)
 		}
-		runs = append(runs, repDirectRun{repDirectOrderLabel(order), got, stats.osRepresentativeOutcomes})
+		runs = append(runs, repDirectRun{repDirectOrderLabel(order), got, stats.OsRepresentativeOutcomes})
 	}
 	return runs
 }
@@ -230,9 +232,9 @@ func TestKnownFixedVerdictDoesNotDependOnFactOrder(t *testing.T) {
 				t.Fatalf("order %s: findings = %d, want 1: %#v", run.order, len(run.findings), run.findings)
 			}
 			got := run.findings[0]
-			if got.Status != SupplyChainImpactNotAffectedKnownFixed || got.MatchReason != supplyChainVersionReasonDPKGKnownFixed {
+			if got.Status != SupplyChainImpactNotAffectedKnownFixed || got.MatchReason != version.SupplyChainVersionReasonDPKGKnownFixed {
 				t.Fatalf("order %s: verdict = %s/%s, want %s/%s", run.order, got.Status, got.MatchReason,
-					SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonDPKGKnownFixed)
+					SupplyChainImpactNotAffectedKnownFixed, version.SupplyChainVersionReasonDPKGKnownFixed)
 			}
 		}
 	}
@@ -266,9 +268,9 @@ func TestBlankFactDoesNotBorrowItsMatcherFromAFactThatCannotJoin(t *testing.T) {
 		assertRepDirectEqualsControl(t, runs, controls)
 		for _, run := range runs {
 			got := run.findings[0]
-			if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != supplyChainVersionReasonOSReleaseUnverified {
+			if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != version.SupplyChainVersionReasonOSReleaseUnverified {
 				t.Fatalf("order %s: verdict = %s/%s, want %s/%s", run.order, got.Status, got.MatchReason,
-					SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseUnverified)
+					SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseUnverified)
 			}
 			if slices.Contains(got.EvidenceFactIDs, repDirectOtherID) {
 				t.Fatalf("order %s: evidence %v holds the fact that cannot join", run.order, got.EvidenceFactIDs)
@@ -320,7 +322,7 @@ func TestRowWithNoVersionKeepsTheWholeGroup(t *testing.T) {
 		otherSource: "nvd",
 		host:        ubuntuCurl("22.04", ""),
 	}
-	assertRepDirectKeepsOtherFact(t, sc.fleet(t, true), true, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonMissingInstalled)
+	assertRepDirectKeepsOtherFact(t, sc.fleet(t, true), true, SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonMissingInstalled)
 }
 
 // TestSpelledEcosystemThatJoinsKeepsTheWholeGroup is guard 4.5b. A spelled ecosystem
@@ -377,7 +379,7 @@ func TestBlankGroupWithAConsumerKeepsTheWholeGroup(t *testing.T) {
 func TestDirectlyJoinedBlankGroupCountsAsJoined(t *testing.T) {
 	t.Parallel()
 	sc := repDirectVendorScenario("nvd", "os")
-	joined := map[osRepresentativeOutcomeKey]int{{vendor: "ubuntu", outcome: osRepresentativeJoined}: 1}
+	joined := map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeJoined}: 1}
 	for _, run := range sc.fleet(t, true) {
 		if !maps.Equal(run.outcomes, joined) {
 			t.Fatalf("order %s: outcomes = %v, want %v", run.order, run.outcomes, joined)

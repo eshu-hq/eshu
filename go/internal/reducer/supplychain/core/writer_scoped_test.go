@@ -7,6 +7,8 @@ import (
 	"context"
 	"reflect"
 	"testing"
+
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // TestScopedWritePublishesStampedFindingsOnly pins the #9779 writer rule: a
@@ -26,14 +28,14 @@ func TestScopedWritePublishesStampedFindingsOnly(t *testing.T) {
 		},
 		FencingToken: 7,
 	}
-	got := filterSupplyChainImpactFindingsForScope(write)
+	got := scwriter.FilterSupplyChainImpactFindingsForScope(write)
 	want := []SupplyChainImpactFinding{{CVEID: "CVE-2026-9001", PackageID: "pkg-a"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("scoped findings = %+v, want %+v", got, want)
 	}
 	full := write
 	full.ScopedCVEIDs = nil
-	if got := filterSupplyChainImpactFindingsForScope(full); !reflect.DeepEqual(got, write.Findings) {
+	if got := scwriter.FilterSupplyChainImpactFindingsForScope(full); !reflect.DeepEqual(got, write.Findings) {
 		t.Fatalf("full findings = %+v, want everything", got)
 	}
 }
@@ -44,34 +46,34 @@ func TestScopedWritePublishesStampedFindingsOnly(t *testing.T) {
 func TestDerivedCVEIDsCoversWritesAndRetractions(t *testing.T) {
 	t.Parallel()
 
-	rows := []changedRow{
-		{factID: "new-a", stableKey: "k-a", digest: "d1", cveID: "CVE-2026-9001"},
-		{factID: "same-b", stableKey: "k-b", digest: "d-same", cveID: "CVE-2026-9002"},
+	rows := []scwriter.ChangedRow{
+		{FactID: "new-a", StableKey: "k-a", Digest: "d1", CveID: "CVE-2026-9001"},
+		{FactID: "same-b", StableKey: "k-b", Digest: "d-same", CveID: "CVE-2026-9002"},
 	}
-	stored := []storedFinding{
-		{factID: "same-b", generationID: "gen", stableKey: "k-b", digest: "d-same", cveID: "CVE-2026-9002"},
-		{factID: "gone-c", generationID: "gen", stableKey: "k-c", digest: "d-old", cveID: "CVE-2026-9003"},
-		{factID: "fresh-c", generationID: "gen", stableKey: "k-d", digest: "d-new", cveID: "CVE-2026-9004", fencingToken: 9},
+	stored := []scwriter.StoredFinding{
+		{FactID: "same-b", GenerationID: "gen", StableKey: "k-b", Digest: "d-same", CveID: "CVE-2026-9002"},
+		{FactID: "gone-c", GenerationID: "gen", StableKey: "k-c", Digest: "d-old", CveID: "CVE-2026-9003"},
+		{FactID: "fresh-c", GenerationID: "gen", StableKey: "k-d", Digest: "d-new", CveID: "CVE-2026-9004", FencingToken: 9},
 	}
-	got := derivedCVEIDs(rows, stored, "gen", 7, true, nil)
+	got := scwriter.DerivedCVEIDs(rows, stored, "gen", 7, true, nil)
 	want := []string{"CVE-2026-9001", "CVE-2026-9002", "CVE-2026-9003"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("derived = %v, want %v (written plus retracted, fresher-token row excluded)", got, want)
 	}
-	if got := derivedCVEIDs(rows, stored, "gen", 7, false, nil); !reflect.DeepEqual(got, []string{"CVE-2026-9001", "CVE-2026-9002"}) {
+	if got := scwriter.DerivedCVEIDs(rows, stored, "gen", 7, false, nil); !reflect.DeepEqual(got, []string{"CVE-2026-9001", "CVE-2026-9002"}) {
 		t.Fatalf("derived without retract = %v, want written only", got)
 	}
 	// A scoped pass's meta is already stamp-filtered by the writer; the
 	// scope below restricts the retracted side only: the out-of-stamp
 	// stored row is never tombstoned and must not be reported.
-	scopedRows := []changedRow{
-		{factID: "new-a", stableKey: "k-a", digest: "d1", cveID: "CVE-2026-9001"},
+	scopedRows := []scwriter.ChangedRow{
+		{FactID: "new-a", StableKey: "k-a", Digest: "d1", CveID: "CVE-2026-9001"},
 	}
-	scopedStored := []storedFinding{
-		{factID: "other", generationID: "gen", stableKey: "k-x", digest: "dx", cveID: "CVE-2026-9001"},
-		{factID: "outside", generationID: "gen", stableKey: "k-y", digest: "dy", cveID: "CVE-2026-9002"},
+	scopedStored := []scwriter.StoredFinding{
+		{FactID: "other", GenerationID: "gen", StableKey: "k-x", Digest: "dx", CveID: "CVE-2026-9001"},
+		{FactID: "outside", GenerationID: "gen", StableKey: "k-y", Digest: "dy", CveID: "CVE-2026-9002"},
 	}
-	if got := derivedCVEIDs(scopedRows, scopedStored, "gen", 7, true, []string{"CVE-2026-9001"}); !reflect.DeepEqual(got, []string{"CVE-2026-9001"}) {
+	if got := scwriter.DerivedCVEIDs(scopedRows, scopedStored, "gen", 7, true, []string{"CVE-2026-9001"}); !reflect.DeepEqual(got, []string{"CVE-2026-9001"}) {
 		t.Fatalf("scoped derived = %v, want the stamp only: rows outside it are never tombstoned", got)
 	}
 }
@@ -103,7 +105,7 @@ func TestScopedWriteExcludesUntouchedOutOfStampRowsEndToEnd(t *testing.T) {
 		row := storedLike(w, f)
 		row.advisoryID = f.AdvisoryID
 		row.members = append([]string(nil), f.AdvisoryGroupMembers...)
-		row.identityDigest = identityDigestOf(supplyChainImpactTypedPayload(w, f))
+		row.identityDigest = scwriter.IdentityDigestOf(scwriter.SupplyChainImpactTypedPayload(w, f))
 		return row
 	}
 
@@ -172,49 +174,49 @@ func TestScopedWriteExcludesUntouchedOutOfStampRowsEndToEnd(t *testing.T) {
 func TestScopedChangedAndTouchedGroupIDs(t *testing.T) {
 	t.Parallel()
 
-	mkStored := func(gen string) []storedFinding {
-		return []storedFinding{
+	mkStored := func(gen string) []scwriter.StoredFinding {
+		return []scwriter.StoredFinding{
 			{
-				factID: "f-stamped", generationID: gen, stableKey: "k-stamped",
-				digest: "d-stamped", cveID: "CVE-2026-9001", advisoryID: "GHSA-9001",
-				fencingToken: 5, members: []string{"CVE-2026-9001"},
+				FactID: "f-stamped", GenerationID: gen, StableKey: "k-stamped",
+				Digest: "d-stamped", CveID: "CVE-2026-9001", AdvisoryID: "GHSA-9001",
+				FencingToken: 5, Members: []string{"CVE-2026-9001"},
 			},
 			{
-				factID: "f-other", generationID: gen, stableKey: "k-other",
-				digest: "d-other", cveID: "CVE-2026-9002", advisoryID: "GHSA-9002",
-				fencingToken: 5, members: []string{"CVE-2026-9002", "GHSA-9002"},
+				FactID: "f-other", GenerationID: gen, StableKey: "k-other",
+				Digest: "d-other", CveID: "CVE-2026-9002", AdvisoryID: "GHSA-9002",
+				FencingToken: 5, Members: []string{"CVE-2026-9002", "GHSA-9002"},
 			},
 			{
-				factID: "f-cveless", generationID: gen, stableKey: "k-cveless",
-				digest: "d-cveless", cveID: "", advisoryID: "GHSA-cveless",
-				fencingToken: 5, members: []string{"GHSA-cveless"},
+				FactID: "f-cveless", GenerationID: gen, StableKey: "k-cveless",
+				Digest: "d-cveless", CveID: "", AdvisoryID: "GHSA-cveless",
+				FencingToken: 5, Members: []string{"GHSA-cveless"},
 			},
 		}
 	}
 
-	unchangedStamped := changedRow{
-		factID: "f-stamped", stableKey: "k-stamped", digest: "d-stamped",
-		cveID: "CVE-2026-9001", advisoryID: "GHSA-9001", members: []string{"CVE-2026-9001"},
+	unchangedStamped := scwriter.ChangedRow{
+		FactID: "f-stamped", StableKey: "k-stamped", Digest: "d-stamped",
+		CveID: "CVE-2026-9001", AdvisoryID: "GHSA-9001", Members: []string{"CVE-2026-9001"},
 	}
-	modifiedStamped := changedRow{
-		factID: "f-stamped", stableKey: "k-stamped", digest: "d-stamped-v2",
-		cveID: "CVE-2026-9001", advisoryID: "GHSA-9001", members: []string{"CVE-2026-9001"},
+	modifiedStamped := scwriter.ChangedRow{
+		FactID: "f-stamped", StableKey: "k-stamped", Digest: "d-stamped-v2",
+		CveID: "CVE-2026-9001", AdvisoryID: "GHSA-9001", Members: []string{"CVE-2026-9001"},
 	}
-	newStamped := changedRow{
-		factID: "f-new", stableKey: "k-new", digest: "d-new",
-		cveID: "CVE-2026-9003", advisoryID: "GHSA-9003", members: []string{"CVE-2026-9003"},
+	newStamped := scwriter.ChangedRow{
+		FactID: "f-new", StableKey: "k-new", Digest: "d-new",
+		CveID: "CVE-2026-9003", AdvisoryID: "GHSA-9003", Members: []string{"CVE-2026-9003"},
 	}
 
 	tests := []struct {
 		name        string
-		rows        []changedRow
+		rows        []scwriter.ChangedRow
 		scoped      []string
 		wantChanged []string
 		wantTouched []string
 	}{
 		{
 			name:        "unchanged stamped row with out-of-stamp CVE and CVE-less rows",
-			rows:        []changedRow{unchangedStamped},
+			rows:        []scwriter.ChangedRow{unchangedStamped},
 			scoped:      []string{"CVE-2026-9001"},
 			wantChanged: nil,
 			wantTouched: nil,
@@ -228,21 +230,21 @@ func TestScopedChangedAndTouchedGroupIDs(t *testing.T) {
 		},
 		{
 			name:        "modified stamped row reports change and excludes out-of-stamp rows",
-			rows:        []changedRow{modifiedStamped},
+			rows:        []scwriter.ChangedRow{modifiedStamped},
 			scoped:      []string{"CVE-2026-9001"},
 			wantChanged: []string{"CVE-2026-9001"},
 			wantTouched: []string{"CVE-2026-9001"},
 		},
 		{
 			name:        "new stamped row reports change and excludes out-of-stamp rows",
-			rows:        []changedRow{unchangedStamped, newStamped},
+			rows:        []scwriter.ChangedRow{unchangedStamped, newStamped},
 			scoped:      []string{"CVE-2026-9001", "CVE-2026-9003"},
 			wantChanged: []string{"CVE-2026-9003"},
 			wantTouched: []string{"CVE-2026-9003"},
 		},
 		{
 			name:        "full pass retires all absent rows including CVE-less",
-			rows:        []changedRow{unchangedStamped},
+			rows:        []scwriter.ChangedRow{unchangedStamped},
 			scoped:      nil,
 			wantChanged: []string{"CVE-2026-9002", "GHSA-9002", "GHSA-cveless"},
 			wantTouched: []string{"CVE-2026-9002", "GHSA-cveless"},
@@ -260,11 +262,11 @@ func TestScopedChangedAndTouchedGroupIDs(t *testing.T) {
 			t.Run(baseline.name+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 				stored := mkStored(baseline.storedGen)
-				gotChanged := changedCVEIDs(tc.rows, stored, "gen-cur", 7, true, tc.scoped)
+				gotChanged := scwriter.ChangedCVEIDs(tc.rows, stored, "gen-cur", 7, true, tc.scoped)
 				if !reflect.DeepEqual(gotChanged, tc.wantChanged) {
 					t.Errorf("changedCVEIDs = %v, want %v", gotChanged, tc.wantChanged)
 				}
-				gotTouched := touchedGroupIDs(tc.rows, stored, "gen-cur", 7, true, tc.scoped)
+				gotTouched := scwriter.TouchedGroupIDs(tc.rows, stored, "gen-cur", 7, true, tc.scoped)
 				if !reflect.DeepEqual(gotTouched, tc.wantTouched) {
 					t.Errorf("touchedGroupIDs = %v, want %v", gotTouched, tc.wantTouched)
 				}
@@ -280,44 +282,44 @@ func TestScopedChangedAndTouchedGroupIDs(t *testing.T) {
 func TestScopedReportRekeyIdentity(t *testing.T) {
 	t.Parallel()
 
-	mkStored := func(gen string) []storedFinding {
-		return []storedFinding{
+	mkStored := func(gen string) []scwriter.StoredFinding {
+		return []scwriter.StoredFinding{
 			{
-				factID: "f-stamped", generationID: gen, stableKey: "k-stamped",
-				digest: "d-stamped", cveID: "CVE-2026-9001", advisoryID: "GHSA-9001",
-				fencingToken: 5, members: []string{"CVE-2026-9001"},
+				FactID: "f-stamped", GenerationID: gen, StableKey: "k-stamped",
+				Digest: "d-stamped", CveID: "CVE-2026-9001", AdvisoryID: "GHSA-9001",
+				FencingToken: 5, Members: []string{"CVE-2026-9001"},
 			},
 			{
-				factID: "f-other", generationID: gen, stableKey: "k-other",
-				digest: "d-other", cveID: "CVE-2026-9002", advisoryID: "GHSA-9002",
-				fencingToken: 5, members: []string{"CVE-2026-9002"},
+				FactID: "f-other", GenerationID: gen, StableKey: "k-other",
+				Digest: "d-other", CveID: "CVE-2026-9002", AdvisoryID: "GHSA-9002",
+				FencingToken: 5, Members: []string{"CVE-2026-9002"},
 			},
 			{
-				factID: "f-cveless", generationID: gen, stableKey: "k-cveless",
-				digest: "d-cveless", cveID: "", advisoryID: "GHSA-cveless",
-				fencingToken: 5, members: []string{"GHSA-cveless"},
+				FactID: "f-cveless", GenerationID: gen, StableKey: "k-cveless",
+				Digest: "d-cveless", CveID: "", AdvisoryID: "GHSA-cveless",
+				FencingToken: 5, Members: []string{"GHSA-cveless"},
 			},
 		}
 	}
 
-	unchangedStamped := changedRow{
-		factID: "f-stamped", stableKey: "k-stamped", digest: "d-stamped",
-		cveID: "CVE-2026-9001", advisoryID: "GHSA-9001", members: []string{"CVE-2026-9001"},
+	unchangedStamped := scwriter.ChangedRow{
+		FactID: "f-stamped", StableKey: "k-stamped", Digest: "d-stamped",
+		CveID: "CVE-2026-9001", AdvisoryID: "GHSA-9001", Members: []string{"CVE-2026-9001"},
 	}
-	memberRefreshedStamped := changedRow{
-		factID: "f-stamped", stableKey: "k-stamped", digest: "d-stamped-v2",
-		cveID: "CVE-2026-9001", advisoryID: "GHSA-9001", members: []string{"CVE-2026-9001", "GHSA-9001"},
+	memberRefreshedStamped := scwriter.ChangedRow{
+		FactID: "f-stamped", StableKey: "k-stamped", Digest: "d-stamped-v2",
+		CveID: "CVE-2026-9001", AdvisoryID: "GHSA-9001", Members: []string{"CVE-2026-9001", "GHSA-9001"},
 	}
 
 	tests := []struct {
 		name   string
-		rows   []changedRow
+		rows   []scwriter.ChangedRow
 		scoped []string
 		want   RekeyReport
 	}{
 		{
 			name:   "unchanged stamped row stays silent despite out-of-stamp rows",
-			rows:   []changedRow{unchangedStamped},
+			rows:   []scwriter.ChangedRow{unchangedStamped},
 			scoped: []string{"CVE-2026-9001"},
 			want:   RekeyReport{},
 		},
@@ -334,7 +336,7 @@ func TestScopedReportRekeyIdentity(t *testing.T) {
 		},
 		{
 			name:   "member-only refresh on stamped row stays member_only",
-			rows:   []changedRow{memberRefreshedStamped},
+			rows:   []scwriter.ChangedRow{memberRefreshedStamped},
 			scoped: []string{"CVE-2026-9001"},
 			want: RekeyReport{
 				Outcome:  RekeyOutcomeMemberOnly,
@@ -345,7 +347,7 @@ func TestScopedReportRekeyIdentity(t *testing.T) {
 		},
 		{
 			name:   "full pass retires all absent groups including CVE-less",
-			rows:   []changedRow{unchangedStamped},
+			rows:   []scwriter.ChangedRow{unchangedStamped},
 			scoped: nil,
 			want: RekeyReport{
 				Outcome:    RekeyOutcomeRetireOnly,
@@ -366,7 +368,7 @@ func TestScopedReportRekeyIdentity(t *testing.T) {
 		for _, tc := range tests {
 			t.Run(baseline.name+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
-				got := reportRekeyIdentity(tc.rows, mkStored(baseline.storedGen), "gen-cur", 7, true, tc.scoped)
+				got := scwriter.ReportRekeyIdentity(tc.rows, mkStored(baseline.storedGen), "gen-cur", 7, true, tc.scoped)
 				if !reflect.DeepEqual(got, tc.want) {
 					t.Fatalf("reportRekeyIdentity = %+v, want %+v", got, tc.want)
 				}

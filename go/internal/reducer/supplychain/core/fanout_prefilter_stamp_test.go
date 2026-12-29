@@ -10,6 +10,9 @@ import (
 	"slices"
 	"sort"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 )
 
 // The #10972 stamp ruling, no database: the handler hands the prefilter the
@@ -72,15 +75,15 @@ func TestAnUncoveredQueuedHolderReachesTheReopenTakesACapSlotAndCountsAsWidened(
 	if err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
-	if !reflect.DeepEqual(port.reopened, holders[:fanOutHolderCap]) {
-		t.Fatalf("reopened %d holders, want the first %d in order", len(port.reopened), fanOutHolderCap)
+	if !reflect.DeepEqual(port.reopened, holders[:fanout.FanOutHolderCap]) {
+		t.Fatalf("reopened %d holders, want the first %d in order", len(port.reopened), fanout.FanOutHolderCap)
 	}
 	counts := fanOutCount(t, reader)
-	if counts["stamp_widened"] != fanOutHolderCap || counts["pending_noop"] != 0 || counts["deferred"] != 300-fanOutHolderCap {
-		t.Fatalf("outcomes = %v, want stamp_widened=%d, no pending_noop, deferred=%d", counts, fanOutHolderCap, 300-fanOutHolderCap)
+	if counts["stamp_widened"] != fanout.FanOutHolderCap || counts["pending_noop"] != 0 || counts["deferred"] != 300-fanout.FanOutHolderCap {
+		t.Fatalf("outcomes = %v, want stamp_widened=%d, no pending_noop, deferred=%d", counts, fanout.FanOutHolderCap, 300-fanout.FanOutHolderCap)
 	}
-	if got := result.SubSignals["fanout_stamp_widened"]; got != fanOutHolderCap {
-		t.Fatalf("fanout_stamp_widened sub-signal = %v, want %d", got, fanOutHolderCap)
+	if got := result.SubSignals["fanout_stamp_widened"]; got != fanout.FanOutHolderCap {
+		t.Fatalf("fanout_stamp_widened sub-signal = %v, want %d", got, fanout.FanOutHolderCap)
 	}
 }
 
@@ -96,7 +99,7 @@ func (m *mergingFanOut) ReopenHolderDetailed(ctx context.Context, holder string,
 	if _, err := m.stubFanOut.ReopenHolderDetailed(ctx, holder, origin); err != nil {
 		return FanOutReopen{}, err
 	}
-	stored := fanOutStampCVEIDs(fanOutIntent(1, map[string]any{PayloadKeyFanOutOrigin: m.holderStamp}))
+	stored := evidence.FanOutStampCVEIDs(fanOutIntent(1, map[string]any{PayloadKeyFanOutOrigin: m.holderStamp}))
 	merged := append(append([]string{}, stored...), origin.CVEIDs...)
 	sort.Strings(merged)
 	ids := make([]any, 0, len(merged))

@@ -3,27 +3,28 @@
 
 package core
 
-// Unit pins for eshu-hq/eshu#9878 decision 1 (CVE-keyed re-trigger
-// convergence). The durable edge is: an enrichment change flips the finding
-// content digest, the writer reports the CVE in ChangedCVEIDs, and the
-// holder fan-out reopens every scope holding a copy. These tests pin the
-// first link (digest flip -> ChangedCVEIDs, through the real writer against
-// a prior-generation baseline) and the fan-out cause classification the
-// operator counter carries. The end-to-end convergence proof lives in
-// supply_chain_impact_fanout_enrichment_9878_live_test.go (postgres).
-
 import (
 	"context"
 	"reflect"
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+
+	// Unit pins for eshu-hq/eshu#9878 decision 1 (CVE-keyed re-trigger
+	// convergence). The durable edge is: an enrichment change flips the finding
+	// content digest, the writer reports the CVE in ChangedCVEIDs, and the
+	// holder fan-out reopens every scope holding a copy. These tests pin the
+	// first link (digest flip -> ChangedCVEIDs, through the real writer against
+	// a prior-generation baseline) and the fan-out cause classification the
+	// operator counter carries. The end-to-end convergence proof lives in
+	// supply_chain_impact_fanout_enrichment_9878_live_test.go (postgres).
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // TestEnrichmentChangeReportsChangedCVE9878 pins the trigger precondition:
@@ -93,19 +94,19 @@ func TestFanOutCauseClassification9878(t *testing.T) {
 		kinds []string
 		want  string
 	}{
-		{name: "epss only", kinds: []string{chain.VulnerabilityEPSSScoreFactKind}, want: fanOutCauseEPSS},
-		{name: "kev only", kinds: []string{chain.VulnerabilityKnownExploitedFactKind}, want: fanOutCauseKEV},
-		{name: "advisory only", kinds: []string{chain.VulnerabilityCVEFactKind, chain.VulnerabilityAffectedPackageFactKind}, want: fanOutCauseAdvisory},
-		{name: "suppression only", kinds: []string{chain.VulnerabilitySuppressionFactKind}, want: fanOutCauseSuppression},
-		{name: "package evidence only", kinds: []string{chain.SBOMComponentFactKind}, want: fanOutCausePackageEvidence},
-		{name: "epss with advisory", kinds: []string{chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityCVEFactKind}, want: fanOutCauseMixed},
-		{name: "epss with kev", kinds: []string{chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind}, want: fanOutCauseMixed},
-		{name: "none", kinds: nil, want: fanOutCauseOther},
-		{name: "duplicates collapse", kinds: []string{chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityEPSSScoreFactKind}, want: fanOutCauseEPSS},
+		{name: "epss only", kinds: []string{chain.VulnerabilityEPSSScoreFactKind}, want: fanout.FanOutCauseEPSS},
+		{name: "kev only", kinds: []string{chain.VulnerabilityKnownExploitedFactKind}, want: fanout.FanOutCauseKEV},
+		{name: "advisory only", kinds: []string{chain.VulnerabilityCVEFactKind, chain.VulnerabilityAffectedPackageFactKind}, want: fanout.FanOutCauseAdvisory},
+		{name: "suppression only", kinds: []string{chain.VulnerabilitySuppressionFactKind}, want: fanout.FanOutCauseSuppression},
+		{name: "package evidence only", kinds: []string{chain.SBOMComponentFactKind}, want: fanout.FanOutCausePackageEvidence},
+		{name: "epss with advisory", kinds: []string{chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityCVEFactKind}, want: fanout.FanOutCauseMixed},
+		{name: "epss with kev", kinds: []string{chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind}, want: fanout.FanOutCauseMixed},
+		{name: "none", kinds: nil, want: fanout.FanOutCauseOther},
+		{name: "duplicates collapse", kinds: []string{chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityEPSSScoreFactKind}, want: fanout.FanOutCauseEPSS},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := fanOutCause(tc.kinds); got != tc.want {
+			if got := fanout.FanOutCause(tc.kinds); got != tc.want {
 				t.Fatalf("fanOutCause(%q) = %q, want %q", tc.kinds, got, tc.want)
 			}
 		})
@@ -158,8 +159,8 @@ func TestFanOutCounterCarriesEnrichmentCause9878(t *testing.T) {
 				cause, _ := dp.Attributes.Value("cause")
 				if outcome.AsString() == string(FanOutReopened) && dp.Value == 1 {
 					found = true
-					if cause.AsString() != fanOutCauseEPSS {
-						t.Fatalf("reopened cause = %q, want %q", cause.AsString(), fanOutCauseEPSS)
+					if cause.AsString() != fanout.FanOutCauseEPSS {
+						t.Fatalf("reopened cause = %q, want %q", cause.AsString(), fanout.FanOutCauseEPSS)
 					}
 				}
 			}

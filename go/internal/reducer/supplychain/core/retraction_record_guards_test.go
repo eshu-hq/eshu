@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	scadvisory "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -89,7 +92,7 @@ func TestAuthorizedPassOffersNoFixOnARetractedFinding(t *testing.T) {
 	}
 	withdrawn := recordWithdrawn("cve-own", "ubuntu", recordVendor)
 	live := recordLive("cve-own", "ubuntu", recordVendor)
-	conflict := supplyChainVersionReasonAdvisoryFixedConflict
+	conflict := evaluate.SupplyChainVersionReasonAdvisoryFixedConflict
 	const exact, inRange = "dpkg_exact_affected_version", "dpkg_affected_range"
 	type row struct {
 		name       string
@@ -153,7 +156,7 @@ func TestUnpairedFactObservationTakesItsRecordsLifecycle(t *testing.T) {
 		t.Parallel()
 		cves := []supplychainmodel.ImpactCVE{{FactID: "c", CVEID: recordCVE, Source: "osv", WithdrawnAt: "2026-11-01T00:00:00Z"}}
 		pkgs := []supplychainmodel.AffectedPackage{fact("p1", ""), fact("p2", "")}
-		unpaired := observationOf(t, buildAdvisoryProvenanceObservations(cves, pkgs), "p2")
+		unpaired := observationOf(t, scadvisory.BuildAdvisoryProvenanceObservations(cves, pkgs), "p2")
 		if unpaired.WithdrawnAt != "" || unpaired.Status != "" {
 			t.Fatalf("withdrawn/status = %q/%q, want a live observation", unpaired.WithdrawnAt, unpaired.Status)
 		}
@@ -173,7 +176,7 @@ func TestUnpairedFactObservationTakesItsRecordsLifecycle(t *testing.T) {
 			pkgs := []supplychainmodel.AffectedPackage{fact("p1", advisory), fact("p2", advisory), fact("p3", advisory)}
 			cvesBefore := slices.Clone(cves)
 			pkgsBefore := slices.Clone(pkgs)
-			unpaired := observationOf(t, buildAdvisoryProvenanceObservations(cves, pkgs), "p3")
+			unpaired := observationOf(t, scadvisory.BuildAdvisoryProvenanceObservations(cves, pkgs), "p3")
 			// The newest copy (late) is the record (#10042): the unpaired
 			// fact of a superseded copy reads as its own copy did, and a
 			// fact with no copy of its own reads as the newest copy does.
@@ -203,7 +206,7 @@ func TestRetractedRecordPayloadShowsItsWithdrawal(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			finding := oneRecordFinding(t, BuildSupplyChainImpactFindings(envelopes))
-			payload := supplyChainImpactTypedPayload(SupplyChainImpactWrite{IntentID: "i", ScopeID: "s", GenerationID: "g"}, finding)
+			payload := writer.SupplyChainImpactTypedPayload(SupplyChainImpactWrite{IntentID: "i", ScopeID: "s", GenerationID: "g"}, finding)
 			if _, ok := payload.Provenance["advisory_retraction"]; !ok {
 				t.Errorf("advisory_retraction is absent from provenance")
 			}

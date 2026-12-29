@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // productScoredObservationFacts builds the SBOM-CPE product path for one CVE
@@ -68,7 +69,7 @@ func TestProductScoredObservationKeepsFindingIdentity(t *testing.T) {
 	if withNVD[0].AdvisoryID != listOnly[0].AdvisoryID {
 		t.Fatalf("AdvisoryID = %q, want the ranked representative's %q", withNVD[0].AdvisoryID, listOnly[0].AdvisoryID)
 	}
-	if got, want := supplyChainImpactFindingID(withNVD[0]), supplyChainImpactFindingID(listOnly[0]); got != want {
+	if got, want := writer.SupplyChainImpactFindingID(withNVD[0]), writer.SupplyChainImpactFindingID(listOnly[0]); got != want {
 		t.Fatalf("finding id = %q, want unchanged %q", got, want)
 	}
 }

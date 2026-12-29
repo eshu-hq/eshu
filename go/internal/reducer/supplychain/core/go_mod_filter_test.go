@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 )
@@ -53,7 +55,7 @@ func TestSupplyChainImpactFilterSeedsGoModPackageIDsFromContentEntities(t *testi
 		),
 	}
 
-	filter := supplyChainImpactFilter(envelopes)
+	filter := evidence.SupplyChainImpactFilter(envelopes)
 
 	if got, want := filter.PackageIDs, []string{goModFilterTestPackageID}; !slices.Equal(got, want) {
 		t.Fatalf("PackageIDs = %v, want %v (canonical gomod identity of the go.mod require)", got, want)
@@ -138,7 +140,7 @@ func TestSupplyChainImpactFilterSkipsNonGoManifestPackageIDs(t *testing.T) {
 		},
 	}
 
-	filter := supplyChainImpactFilter(envelopes)
+	filter := evidence.SupplyChainImpactFilter(envelopes)
 
 	if len(filter.PackageIDs) != 0 {
 		t.Fatalf("PackageIDs = %v, want empty (no go dependency evidence)", filter.PackageIDs)

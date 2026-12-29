@@ -3,7 +3,11 @@
 
 package core
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+)
 
 // TestComparatorRangeReadsNPMHyphenRange pins the #9865 latent defect:
 // comparatorBranchContains returned "valid, not contained" on the first
@@ -41,7 +45,7 @@ func TestComparatorRangeReadsNPMHyphenRange(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, valid := comparatorRangeContains(tc.raw, tc.observed, compareOSVSemver)
+			got, valid := version.ComparatorRangeContains(tc.raw, tc.observed, version.CompareOSVSemver)
 			if got != tc.wantContains || valid != tc.wantValid {
 				t.Fatalf("comparatorRangeContains(%q, %q) = (%v, %v), want (%v, %v)",
 					tc.raw, tc.observed, got, valid, tc.wantContains, tc.wantValid)
@@ -71,7 +75,7 @@ func TestComparatorBranchValidatesEveryField(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, valid := comparatorRangeContains(tc.raw, tc.observed, compareOSVSemver)
+			got, valid := version.ComparatorRangeContains(tc.raw, tc.observed, version.CompareOSVSemver)
 			if got != tc.wantContains || valid != tc.wantValid {
 				t.Fatalf("comparatorRangeContains(%q, %q) = (%v, %v), want (%v, %v)",
 					tc.raw, tc.observed, got, valid, tc.wantContains, tc.wantValid)
@@ -87,15 +91,15 @@ func TestNPMHyphenRawRangeReachesTheVerdict(t *testing.T) {
 	t.Parallel()
 	pkgs := affectedPackageWithRanges()
 	pkgs[0].AffectedRangeRaw = "2.0.0 - 2.3.0"
-	if got := evaluateSupplyChainVersionMatch("npm", "2.2.0", "", "", pkgs); string(got.Status) != "affected_exact" {
+	if got := version.EvaluateSupplyChainVersionMatch("npm", "2.2.0", "", "", pkgs); string(got.Status) != "affected_exact" {
 		t.Fatalf("blank scalar: status=%q reason=%q, want affected_exact", got.Status, got.Reason)
 	}
 	// The scalar path: a scalar fix of 2.0.0 sits below 2.2.0, which the raw
 	// range still affects. Containment runs first, so affected wins.
-	if got := evaluateSupplyChainVersionMatch("npm", "2.2.0", "", "2.0.0", pkgs); string(got.Status) != "affected_exact" {
+	if got := version.EvaluateSupplyChainVersionMatch("npm", "2.2.0", "", "2.0.0", pkgs); string(got.Status) != "affected_exact" {
 		t.Fatalf("scalar below observed: status=%q reason=%q, want affected_exact", got.Status, got.Reason)
 	}
-	if got := evaluateSupplyChainVersionMatch("npm", "2.3.1", "", "", pkgs); string(got.Status) != "possibly_affected" {
+	if got := version.EvaluateSupplyChainVersionMatch("npm", "2.3.1", "", "", pkgs); string(got.Status) != "possibly_affected" {
 		t.Fatalf("above the range: status=%q reason=%q, want possibly_affected", got.Status, got.Reason)
 	}
 }

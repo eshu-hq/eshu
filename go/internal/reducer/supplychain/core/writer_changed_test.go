@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 func changedTestFinding(cveID string) SupplyChainImpactFinding {
@@ -52,10 +53,10 @@ func changedTestWriter() (PostgresSupplyChainImpactWriter, fakeImpactBeginner) {
 // the finding.
 func storedLike(write SupplyChainImpactWrite, finding SupplyChainImpactFinding) fakeStoredFinding {
 	return fakeStoredFinding{
-		factID:       supplyChainImpactFactID(write, finding),
+		factID:       scwriter.SupplyChainImpactFactID(write, finding),
 		generationID: write.GenerationID,
-		stableKey:    supplyChainImpactStableFactKey(write, finding),
-		digest:       supplyChainImpactContentDigest(write, finding),
+		stableKey:    scwriter.SupplyChainImpactStableFactKey(write, finding),
+		digest:       scwriter.SupplyChainImpactContentDigest(write, finding),
 		cveID:        finding.CVEID,
 		fencingToken: 5,
 		// The keyed capture compares the evidence fact id set beside the
@@ -206,7 +207,7 @@ func TestRecoveryWriteReportsEveryCVEOfTheScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, call := range plain.state.all {
-		if call.Query == listSupplyChainImpactCVEIDsQuery {
+		if call.Query == scwriter.ListSupplyChainImpactCVEIDsQuery {
 			t.Fatal("the recovery CVE read ran without Recovery")
 		}
 	}
@@ -236,28 +237,28 @@ func TestContentDigestIgnoresPassFieldsAndSeesRealChanges(t *testing.T) {
 
 	finding := changedTestFinding("CVE-2026-0001")
 	base := changedTestWrite(finding)
-	digest := supplyChainImpactContentDigest(base, finding)
+	digest := scwriter.SupplyChainImpactContentDigest(base, finding)
 	if digest == "" {
 		t.Fatal("digest is empty")
 	}
 	other := base
 	other.IntentID, other.Cause, other.FencingToken = "intent-other", "other cause", 99
-	if got := supplyChainImpactContentDigest(other, finding); got != digest {
+	if got := scwriter.SupplyChainImpactContentDigest(other, finding); got != digest {
 		t.Fatalf("digest moved with intent id, cause, or fencing token: %q != %q", got, digest)
 	}
 	retracted := finding
 	retracted.Suppression = SupplyChainSuppressionDecision{State: SupplyChainSuppressionStateAdvisoryRetracted, Reason: "advisory retracted by its source: nvd rejected CVE-2026-0001"}
-	if got := supplyChainImpactContentDigest(base, retracted); got == digest {
+	if got := scwriter.SupplyChainImpactContentDigest(base, retracted); got == digest {
 		t.Fatal("digest did not move when the suppression state became advisory_retracted")
 	}
 	accepted := finding
 	accepted.Suppression = SupplyChainSuppressionDecision{State: SupplyChainSuppressionStateAcceptedRisk, Reason: "operator accepted the risk"}
-	if supplyChainImpactContentDigest(base, accepted) == supplyChainImpactContentDigest(base, retracted) {
+	if scwriter.SupplyChainImpactContentDigest(base, accepted) == scwriter.SupplyChainImpactContentDigest(base, retracted) {
 		t.Fatal("digest does not tell accepted_risk from advisory_retracted")
 	}
 	bumped := finding
 	bumped.CVSSScore = 9.9
-	if got := supplyChainImpactContentDigest(base, bumped); got == digest {
+	if got := scwriter.SupplyChainImpactContentDigest(base, bumped); got == digest {
 		t.Fatal("digest did not move with the score")
 	}
 }
@@ -268,12 +269,12 @@ func TestContentDigestIgnoresPassFieldsAndSeesRealChanges(t *testing.T) {
 func TestChangedCVEIDsNeverTrustsAnEmptyDigest(t *testing.T) {
 	t.Parallel()
 
-	rows := []changedRow{{factID: "fact-1", stableKey: "k1", digest: "", cveID: "CVE-2026-0001"}, {factID: "fact-2", stableKey: "k2", digest: "d2", cveID: "CVE-2026-0002"}}
-	stored := []storedFinding{
-		{factID: "fact-1", generationID: "g", stableKey: "k1", digest: "", cveID: "CVE-2026-0001", fencingToken: 1},
-		{factID: "fact-2", generationID: "g", stableKey: "k2", digest: "d2", cveID: "CVE-2026-0002", fencingToken: 1},
+	rows := []scwriter.ChangedRow{{FactID: "fact-1", StableKey: "k1", Digest: "", CveID: "CVE-2026-0001"}, {FactID: "fact-2", StableKey: "k2", Digest: "d2", CveID: "CVE-2026-0002"}}
+	stored := []scwriter.StoredFinding{
+		{FactID: "fact-1", GenerationID: "g", StableKey: "k1", Digest: "", CveID: "CVE-2026-0001", FencingToken: 1},
+		{FactID: "fact-2", GenerationID: "g", StableKey: "k2", Digest: "d2", CveID: "CVE-2026-0002", FencingToken: 1},
 	}
-	got := changedCVEIDs(rows, stored, "g", 10, true, nil)
+	got := scwriter.ChangedCVEIDs(rows, stored, "g", 10, true, nil)
 	if want := []string{"CVE-2026-0001"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("changedCVEIDs = %v, want %v: an empty digest is changed, a matching digest is not", got, want)
 	}
@@ -381,12 +382,12 @@ func TestContentDigestIgnoresGenerationAndSourceFactIds(t *testing.T) {
 
 	finding := changedTestFinding("CVE-2026-0001")
 	base := changedTestWrite(finding)
-	digest := supplyChainImpactContentDigest(base, finding)
+	digest := scwriter.SupplyChainImpactContentDigest(base, finding)
 	other := base
 	other.GenerationID = "generation-other"
 	rescanned := finding
 	rescanned.EvidenceFactIDs = []string{"cve-new-id", "affected-new-id"}
-	if got := supplyChainImpactContentDigest(other, rescanned); got != digest {
+	if got := scwriter.SupplyChainImpactContentDigest(other, rescanned); got != digest {
 		t.Fatalf("digest moved with the generation id or the evidence fact ids: %q != %q", got, digest)
 	}
 }

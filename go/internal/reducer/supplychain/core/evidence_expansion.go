@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 )
 
 // supplyChainImpactExpansionCounts is how many envelopes each expansion stage
@@ -35,83 +36,83 @@ type supplyChainImpactExpansionCounts struct {
 func (h SupplyChainImpactHandler) loadSupplyChainImpactExpansionEvidence(
 	ctx context.Context,
 	envelopes []facts.Envelope,
-	budget *supplyChainImpactEvidenceBudget,
-	truncation *supplyChainImpactTruncation,
-	timing *supplyChainImpactTiming,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
+	truncation *evidence.SupplyChainImpactTruncation,
+	timing *evidence.SupplyChainImpactTiming,
 ) ([]facts.Envelope, supplyChainImpactExpansionCounts, error) {
 	var counts supplyChainImpactExpansionCounts
 
 	osPackageStart := len(envelopes)
 	phaseStarted := time.Now()
-	if !budget.exhausted() {
+	if !budget.Exhausted() {
 		loaded, skipped, err := h.loadSupplyChainImpactOSPackageAdvisoryFacts(ctx, envelopes, budget)
 		if err != nil {
-			timing.loadOSPackageAdvisoryDuration = time.Since(phaseStarted)
+			timing.LoadOSPackageAdvisoryDuration = time.Since(phaseStarted)
 			return nil, counts, fmt.Errorf("load supply chain impact os package advisory facts: %w", err)
 		}
 		counts.osPackageAdvisorySkipped = skipped
-		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, loaded...)
+		envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, loaded...)
 	}
-	timing.loadOSPackageAdvisoryDuration = time.Since(phaseStarted)
+	timing.LoadOSPackageAdvisoryDuration = time.Since(phaseStarted)
 	counts.osPackageAdvisory = len(envelopes) - osPackageStart
 
 	scannerStart := len(envelopes)
 	var scannerEnvelopes []facts.Envelope
 	phaseStarted = time.Now()
-	if !budget.exhausted() {
+	if !budget.Exhausted() {
 		var err error
 		scannerEnvelopes, err = h.loadSupplyChainImpactScannerAnalysisScopeFacts(ctx, envelopes, budget)
 		if err != nil {
-			timing.loadScannerAnalysisScopeDuration = time.Since(phaseStarted)
+			timing.LoadScannerAnalysisScopeDuration = time.Since(phaseStarted)
 			return nil, counts, fmt.Errorf("load supply chain impact scanner analysis scope facts: %w", err)
 		}
-		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, scannerEnvelopes...)
+		envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, scannerEnvelopes...)
 	}
-	timing.loadScannerAnalysisScopeDuration = time.Since(phaseStarted)
+	timing.LoadScannerAnalysisScopeDuration = time.Since(phaseStarted)
 	counts.scannerAnalysisScope = len(envelopes) - scannerStart
 
 	resolvedStart := len(envelopes)
 	var resolvedEnvelopes []facts.Envelope
 	phaseStarted = time.Now()
-	if !budget.exhausted() {
+	if !budget.Exhausted() {
 		var (
 			tail bool
 			err  error
 		)
 		resolvedEnvelopes, tail, err = h.loadSupplyChainImpactResolvedDigestEvidenceFacts(ctx, scannerEnvelopes, budget)
 		if err != nil {
-			timing.loadResolvedDigestEvidenceDuration = time.Since(phaseStarted)
+			timing.LoadResolvedDigestEvidenceDuration = time.Since(phaseStarted)
 			return nil, counts, fmt.Errorf("load supply chain impact resolved digest evidence facts: %w", err)
 		}
-		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, resolvedEnvelopes...)
-		truncation.suppressionTail = truncation.suppressionTail || tail
+		envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, resolvedEnvelopes...)
+		truncation.SuppressionTail = truncation.SuppressionTail || tail
 	}
-	timing.loadResolvedDigestEvidenceDuration = time.Since(phaseStarted)
+	timing.LoadResolvedDigestEvidenceDuration = time.Since(phaseStarted)
 	counts.resolvedDigest = len(envelopes) - resolvedStart
 
 	ssmHostStart := len(envelopes)
 	phaseStarted = time.Now()
-	if !budget.exhausted() {
+	if !budget.Exhausted() {
 		ssmEnvelopes, ssmSkipped, ssmTruncated, err := h.loadSupplyChainImpactSSMHostFactsWithStats(ctx, envelopes, budget)
 		if err != nil {
-			timing.loadSSMHostDuration = time.Since(phaseStarted)
+			timing.LoadSSMHostDuration = time.Since(phaseStarted)
 			return nil, counts, fmt.Errorf("load supply chain impact SSM host facts: %w", err)
 		}
-		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, ssmEnvelopes...)
+		envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, ssmEnvelopes...)
 		counts.ssmHostSkipped = ssmSkipped
-		truncation.budget = truncation.budget || ssmTruncated
+		truncation.Budget = truncation.Budget || ssmTruncated
 	}
-	timing.loadSSMHostDuration = time.Since(phaseStarted)
+	timing.LoadSSMHostDuration = time.Since(phaseStarted)
 	counts.ssmHost = len(envelopes) - ssmHostStart
 
-	if !budget.exhausted() {
+	if !budget.Exhausted() {
 		peers, tail, err := h.loadSupplyChainImpactPeerIdentityFacts(ctx, resolvedEnvelopes, budget)
 		if err != nil {
 			return nil, counts, fmt.Errorf("load supply chain impact peer identity facts: %w", err)
 		}
-		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, peers...)
-		truncation.suppressionTail = truncation.suppressionTail || tail
+		envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, peers...)
+		truncation.SuppressionTail = truncation.SuppressionTail || tail
 	}
-	truncation.budget = truncation.budget || budget.exhausted()
+	truncation.Budget = truncation.Budget || budget.Exhausted()
 	return envelopes, counts, nil
 }

@@ -10,6 +10,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -83,17 +86,17 @@ func TestSBOMProductFanOutContinuationPreservesSentinelStamp(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("claim 1 Handle() error = %v", err)
 	}
-	if len(port.reopened) != fanOutHolderCap {
-		t.Fatalf("claim 1 reopened = %d, want %d", len(port.reopened), fanOutHolderCap)
+	if len(port.reopened) != fanout.FanOutHolderCap {
+		t.Fatalf("claim 1 reopened = %d, want %d", len(port.reopened), fanout.FanOutHolderCap)
 	}
 	for i, origin := range port.origins {
 		if !slices.Equal(origin.CVEIDs, []string{FanOutStampSentinel}) {
 			t.Fatalf("claim 1 origin[%d] = %v, want [%s]", i, origin.CVEIDs, FanOutStampSentinel)
 		}
 	}
-	remainingAfter1 := fanOutRemaining(reducercontract.Intent{Payload: port.payload})
-	if len(remainingAfter1) != totalSBOMs-fanOutHolderCap {
-		t.Fatalf("claim 1 remaining = %d, want %d", len(remainingAfter1), totalSBOMs-fanOutHolderCap)
+	remainingAfter1 := finding.FanOutRemaining(reducercontract.Intent{Payload: port.payload})
+	if len(remainingAfter1) != totalSBOMs-fanout.FanOutHolderCap {
+		t.Fatalf("claim 1 remaining = %d, want %d", len(remainingAfter1), totalSBOMs-fanout.FanOutHolderCap)
 	}
 
 	// Claim 2: continuation drain with the persisted payload. Writer returns
@@ -112,7 +115,7 @@ func TestSBOMProductFanOutContinuationPreservesSentinelStamp(t *testing.T) {
 	if len(port.reopened) != totalSBOMs {
 		t.Fatalf("total reopened after claim 2 = %d, want %d (queued-scoped overflow must not be prefiltered out)", len(port.reopened), totalSBOMs)
 	}
-	for i := fanOutHolderCap; i < len(port.origins); i++ {
+	for i := fanout.FanOutHolderCap; i < len(port.origins); i++ {
 		if !slices.Equal(port.origins[i].CVEIDs, []string{FanOutStampSentinel}) {
 			t.Fatalf("claim 2 overflow holder %q origin = %v, want [%s]", port.reopened[i], port.origins[i].CVEIDs, FanOutStampSentinel)
 		}
@@ -197,8 +200,8 @@ func TestSBOMProductFanOutContinuationMixedFindingAndSBOMHolders(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("claim 1 error = %v", err)
 	}
-	if len(port.reopened) != fanOutHolderCap {
-		t.Fatalf("claim 1 reopened = %d, want %d", len(port.reopened), fanOutHolderCap)
+	if len(port.reopened) != fanout.FanOutHolderCap {
+		t.Fatalf("claim 1 reopened = %d, want %d", len(port.reopened), fanout.FanOutHolderCap)
 	}
 	// Claim 2: simulate another pass stamping a bounded origin onto the item
 	// before the continuation drain claims it (so stampOut = [cveID]), and mark

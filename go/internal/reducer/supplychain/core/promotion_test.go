@@ -8,6 +8,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -46,7 +48,7 @@ func TestBuildSupplyChainImpactFindingsBranch3DeclaredOnlyDoesNotPromoteRuntimeR
 		testImpactRepositoryID,
 		testImpactEnv,
 		string(cicdrun.CICDRunCorrelationExact),
-		supplyChainEnvironmentEvidenceDeclared,
+		finding.SupplyChainEnvironmentEvidenceDeclared,
 	)
 	findings := BuildSupplyChainImpactFindings(branch3TestFindingFacts("CVE-2026-5426", deployment))
 
@@ -57,10 +59,10 @@ func TestBuildSupplyChainImpactFindingsBranch3DeclaredOnlyDoesNotPromoteRuntimeR
 	// The environment survives, labelled declared rather than dropped, so a
 	// consumer can tell "declared-only" from "no deployment evidence at all".
 	assertContainsString(t, got.Environments, testImpactEnv)
-	if got.EnvironmentEvidence[testImpactEnv] != supplyChainEnvironmentEvidenceDeclared {
+	if got.EnvironmentEvidence[testImpactEnv] != finding.SupplyChainEnvironmentEvidenceDeclared {
 		t.Fatalf(
 			"EnvironmentEvidence[%q] = %q, want %q",
-			testImpactEnv, got.EnvironmentEvidence[testImpactEnv], supplyChainEnvironmentEvidenceDeclared,
+			testImpactEnv, got.EnvironmentEvidence[testImpactEnv], finding.SupplyChainEnvironmentEvidenceDeclared,
 		)
 	}
 	// The evidence hop survives, so deployment_truth_tier stays
@@ -108,7 +110,7 @@ func TestBuildSupplyChainImpactFindingsBranch3DeployEventPromotesRuntimeReachabi
 		testImpactRepositoryID,
 		testImpactEnv,
 		string(cicdrun.CICDRunCorrelationExact),
-		supplyChainEnvironmentEvidenceDeployEvent,
+		finding.SupplyChainEnvironmentEvidenceDeployEvent,
 	)
 	findings := BuildSupplyChainImpactFindings(branch3TestFindingFacts("CVE-2026-5427", deployment))
 
@@ -117,8 +119,8 @@ func TestBuildSupplyChainImpactFindingsBranch3DeployEventPromotesRuntimeReachabi
 		t.Fatalf("RuntimeReachability = %q, want deployed_image when branch-3 evidence is deploy_event", got.RuntimeReachability)
 	}
 	assertContainsString(t, got.Environments, testImpactEnv)
-	if got.EnvironmentEvidence[testImpactEnv] != supplyChainEnvironmentEvidenceDeployEvent {
-		t.Fatalf("EnvironmentEvidence[%q] = %q, want %q", testImpactEnv, got.EnvironmentEvidence[testImpactEnv], supplyChainEnvironmentEvidenceDeployEvent)
+	if got.EnvironmentEvidence[testImpactEnv] != finding.SupplyChainEnvironmentEvidenceDeployEvent {
+		t.Fatalf("EnvironmentEvidence[%q] = %q, want %q", testImpactEnv, got.EnvironmentEvidence[testImpactEnv], finding.SupplyChainEnvironmentEvidenceDeployEvent)
 	}
 }
 
@@ -145,7 +147,7 @@ func TestBuildSupplyChainImpactFindingsBranch3DeployEventWithContradictingDigest
 		testImpactRepositoryID,
 		testImpactEnv,
 		string(cicdrun.CICDRunCorrelationExact),
-		supplyChainEnvironmentEvidenceDeployEvent,
+		finding.SupplyChainEnvironmentEvidenceDeployEvent,
 	)
 	findings := BuildSupplyChainImpactFindings(branch3TestFindingFacts("CVE-2026-5432", deployment))
 
@@ -176,7 +178,7 @@ func TestBuildSupplyChainImpactFindingsDigestBranchPromotesRegardlessOfEnvironme
 		testImpactRepositoryID,
 		testImpactEnv,
 		string(cicdrun.CICDRunCorrelationExact),
-		supplyChainEnvironmentEvidenceDeclared,
+		finding.SupplyChainEnvironmentEvidenceDeclared,
 	)
 	findings := BuildSupplyChainImpactFindings(branch3TestFindingFacts("CVE-2026-5428", deployment))
 
@@ -184,8 +186,8 @@ func TestBuildSupplyChainImpactFindingsDigestBranchPromotesRegardlessOfEnvironme
 	if got.RuntimeReachability != "deployed_image" {
 		t.Fatalf("RuntimeReachability = %q, want digest-branch match to still promote deployed_image with declared-only environment evidence", got.RuntimeReachability)
 	}
-	if got.EnvironmentEvidence[testImpactEnv] != supplyChainEnvironmentEvidenceDeclared {
-		t.Fatalf("EnvironmentEvidence[%q] = %q, want %q recorded even though the match came from the digest branch", testImpactEnv, got.EnvironmentEvidence[testImpactEnv], supplyChainEnvironmentEvidenceDeclared)
+	if got.EnvironmentEvidence[testImpactEnv] != finding.SupplyChainEnvironmentEvidenceDeclared {
+		t.Fatalf("EnvironmentEvidence[%q] = %q, want %q recorded even though the match came from the digest branch", testImpactEnv, got.EnvironmentEvidence[testImpactEnv], finding.SupplyChainEnvironmentEvidenceDeclared)
 	}
 }
 
@@ -204,7 +206,7 @@ func TestBuildSupplyChainImpactFindingsImageRefBranchPromotesRegardlessOfEnviron
 		testImpactRepositoryID,
 		testImpactEnv,
 		string(cicdrun.CICDRunCorrelationExact),
-		supplyChainEnvironmentEvidenceDeclared,
+		finding.SupplyChainEnvironmentEvidenceDeclared,
 	)
 	findings := BuildSupplyChainImpactFindings(branch3TestFindingFacts("CVE-2026-5429", deployment))
 
@@ -212,8 +214,8 @@ func TestBuildSupplyChainImpactFindingsImageRefBranchPromotesRegardlessOfEnviron
 	if got.RuntimeReachability != "deployed_image" {
 		t.Fatalf("RuntimeReachability = %q, want image-ref-branch match to still promote deployed_image with declared-only environment evidence", got.RuntimeReachability)
 	}
-	if got.EnvironmentEvidence[testImpactEnv] != supplyChainEnvironmentEvidenceDeclared {
-		t.Fatalf("EnvironmentEvidence[%q] = %q, want %q recorded even though the match came from the image-ref branch", testImpactEnv, got.EnvironmentEvidence[testImpactEnv], supplyChainEnvironmentEvidenceDeclared)
+	if got.EnvironmentEvidence[testImpactEnv] != finding.SupplyChainEnvironmentEvidenceDeclared {
+		t.Fatalf("EnvironmentEvidence[%q] = %q, want %q recorded even though the match came from the image-ref branch", testImpactEnv, got.EnvironmentEvidence[testImpactEnv], finding.SupplyChainEnvironmentEvidenceDeclared)
 	}
 }
 
@@ -236,7 +238,7 @@ func TestBuildSupplyChainImpactFindingsImageRefMatchWithContradictingDigestDoesN
 		testImpactRepositoryID,
 		testImpactEnv,
 		string(cicdrun.CICDRunCorrelationExact),
-		supplyChainEnvironmentEvidenceDeployEvent,
+		finding.SupplyChainEnvironmentEvidenceDeployEvent,
 	)
 	findings := BuildSupplyChainImpactFindings(branch3TestFindingFacts("CVE-2026-5433", deployment))
 
@@ -266,13 +268,13 @@ func TestBuildSupplyChainImpactFindingsDeployEventWinsAcrossDeploymentsInEitherO
 	declared := func(id string) facts.Envelope {
 		return cicdRunCorrelationImpactFactWithEvidence(
 			id, "", "", testImpactRepositoryID, testImpactEnv,
-			string(cicdrun.CICDRunCorrelationExact), supplyChainEnvironmentEvidenceDeclared,
+			string(cicdrun.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeclared,
 		)
 	}
 	deployEvent := func(id string) facts.Envelope {
 		return cicdRunCorrelationImpactFactWithEvidence(
 			id, "", "", testImpactRepositoryID, testImpactEnv,
-			string(cicdrun.CICDRunCorrelationExact), supplyChainEnvironmentEvidenceDeployEvent,
+			string(cicdrun.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeployEvent,
 		)
 	}
 
@@ -310,12 +312,12 @@ func TestBuildSupplyChainImpactFindingsDeployEventWinsAcrossDeploymentsInEitherO
 					got.RuntimeReachability,
 				)
 			}
-			if got.EnvironmentEvidence[testImpactEnv] != supplyChainEnvironmentEvidenceDeployEvent {
+			if got.EnvironmentEvidence[testImpactEnv] != finding.SupplyChainEnvironmentEvidenceDeployEvent {
 				t.Fatalf(
 					"EnvironmentEvidence[%q] = %q, want %q -- deploy_event must not be downgraded by a sibling declared-only deployment",
 					testImpactEnv,
 					got.EnvironmentEvidence[testImpactEnv],
-					supplyChainEnvironmentEvidenceDeployEvent,
+					finding.SupplyChainEnvironmentEvidenceDeployEvent,
 				)
 			}
 		})
@@ -333,7 +335,7 @@ func TestBuildSupplyChainImpactFindingsWithoutSubjectDigestDoesNotPromote(t *tes
 
 	deployment := cicdRunCorrelationImpactFactWithEvidence(
 		"deploy-1", "", "", testImpactRepositoryID, testImpactEnv,
-		string(cicdrun.CICDRunCorrelationExact), supplyChainEnvironmentEvidenceDeployEvent,
+		string(cicdrun.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeployEvent,
 	)
 	base := branch3TestFindingFacts("CVE-2026-5436", deployment)
 	// Drop the SBOM attachment and image identity, the two facts that give the
@@ -392,7 +394,7 @@ func TestBuildSupplyChainImpactFindingsDeclaredOnlyKeepsImageSBOMPriority(t *tes
 
 	deployment := cicdRunCorrelationImpactFactWithEvidence(
 		"deploy-1", "", "", testImpactRepositoryID, testImpactEnv,
-		string(cicdrun.CICDRunCorrelationExact), supplyChainEnvironmentEvidenceDeclared,
+		string(cicdrun.CICDRunCorrelationExact), finding.SupplyChainEnvironmentEvidenceDeclared,
 	)
 	findings := BuildSupplyChainImpactFindings(sbomOnlyFindingFacts("CVE-2026-5437", 4.0, deployment))
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-5437"]

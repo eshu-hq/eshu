@@ -18,7 +18,7 @@ Across seven real pinned SBOM component versions (`openssl@3.0.11`, `curl@8.4.0`
 1. **Additive minor contract bump (`sdk/go/factschema` + `eshu-sdk/factschema`):**
    - Add four optional `*string` pointer fields (`version_start_including`, `version_start_excluding`, `version_end_including`, `version_end_excluding`) to `vulnerability/v1.AffectedProduct`, regenerate canonical and fixturepack JSON Schemas, and decode them through the typed contracts seam (`supplyChainAffectedProductFromEnvelope`).
    - Keep `VulnerabilityIntelligenceSchemaVersionV1 = "1.0.0"` unchanged so live NVD payloads already emitted under `"1.0.0"` continue to admit cleanly.
-2. **Fail-closed CPE 2.3 structural parser and version comparator (`go/internal/reducer/supplychain/core/purl_match.go`):**
+2. **Fail-closed CPE 2.3 structural parser and version comparator (`go/internal/reducer/supplychain/version/purl_match.go`):**
    - Preserve exact-text fast path when `!hasBounds && EqualFold(criteria, cpe)` (except when a wildcard-CPE component carries conflicting `PayloadVersion` vs `PURLVersion`, which always fails closed).
    - Parse CPE 2.3 with backslash-escape handling (`\:`), padding missing trailing fields (`len >= 6`) with `*`, matching `(part, vendor, product)` case-insensitively and failing closed if any of the three is empty, `*`, or `-`.
    - Enforce tail-attribute compatibility (`parts[6..12]`): product `*` matches any; product `-` matches `-` or `*` and fails closed on concrete component values; concrete product attributes require case-insensitive equality on the component.

@@ -9,13 +9,12 @@ import (
 	"log/slog"
 	"time"
 
-	"go.opentelemetry.io/otel/metric"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/metric"
 )
 
 // SBOMAttachmentNotReadyFailureClass classifies a deferral of a
@@ -40,24 +39,30 @@ import (
 // last-workable time), never by an attempt comparison.
 const SBOMAttachmentNotReadyFailureClass = "supply_chain_impact_sbom_attachment_not_ready"
 
-// Outcomes recorded on eshu_dp_supply_chain_impact_attachment_wait_total. The
-// set is closed. A pass that finds no attachment work, or every attachment row
-// succeeded, records nothing.
-const (
-	// AttachmentWaitDeferredInFlight means the same scope generation's
-	// attachment work was pending, retrying, claimed, or running inside the
-	// bound: the pass deferred with SBOMAttachmentNotReadyFailureClass before
-	// loading any evidence and wrote nothing. No attempt was spent.
-	AttachmentWaitDeferredInFlight = "deferred_in_flight"
-	// AttachmentWaitProducerFailed means no attachment work was in flight but
-	// at least one attachment row dead-lettered or failed: the pass proceeds
-	// without that attachment's evidence.
-	AttachmentWaitProducerFailed = "producer_failed"
-	// AttachmentWaitBoundExceeded means attachment work was in flight but had
-	// shown no sign of life for crossscope.ProducerReadinessMaxWait: the pass
-	// proceeds without waiting longer.
-	AttachmentWaitBoundExceeded = "bound_exceeded"
-)
+// AttachmentWaitDeferredInFlight defines a supply-chain domain constant in the core package.
+const
+
+// AttachmentWaitDeferredInFlight means the same scope generation's
+// attachment work was pending, retrying, claimed, or running inside the
+// bound: the pass deferred with SBOMAttachmentNotReadyFailureClass before
+// loading any evidence and wrote nothing. No attempt was spent.
+AttachmentWaitDeferredInFlight = "deferred_in_flight"
+
+// AttachmentWaitProducerFailed defines a supply-chain domain constant in the core package.
+const
+
+// AttachmentWaitProducerFailed means no attachment work was in flight but
+// at least one attachment row dead-lettered or failed: the pass proceeds
+// without that attachment's evidence.
+AttachmentWaitProducerFailed = "producer_failed"
+
+// AttachmentWaitBoundExceeded defines a supply-chain domain constant in the core package.
+const
+
+// AttachmentWaitBoundExceeded means attachment work was in flight but had
+// shown no sign of life for crossscope.ProducerReadinessMaxWait: the pass
+// proceeds without waiting longer.
+AttachmentWaitBoundExceeded = "bound_exceeded"
 
 // SBOMAttachmentReadiness reports the sbom_attestation_attachment work state of
 // one scope generation, with the same per-status counts and last-workable

@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -23,7 +26,7 @@ func BenchmarkClassifySupplyChainImpactDetectionProfile(b *testing.B) {
 			finding: SupplyChainImpactFinding{
 				Status:          SupplyChainImpactAffectedExact,
 				ObservedVersion: "1.2.3",
-				MatchReason:     supplyChainVersionReasonRPMExactAffected,
+				MatchReason:     scfinding.SupplyChainVersionReasonRPMExactAffected,
 			},
 		},
 		{
@@ -31,7 +34,7 @@ func BenchmarkClassifySupplyChainImpactDetectionProfile(b *testing.B) {
 			finding: SupplyChainImpactFinding{
 				Status:          SupplyChainImpactAffectedExact,
 				ObservedVersion: "1.2.3",
-				MatchReason:     supplyChainVersionReasonDPKGExactAffected,
+				MatchReason:     scfinding.SupplyChainVersionReasonDPKGExactAffected,
 			},
 		},
 	}
@@ -40,7 +43,7 @@ func BenchmarkClassifySupplyChainImpactDetectionProfile(b *testing.B) {
 			b.ReportAllocs()
 			var got DetectionProfile
 			for b.Loop() {
-				got = classifySupplyChainImpactDetectionProfile(test.finding)
+				got = scfinding.ClassifySupplyChainImpactDetectionProfile(test.finding)
 			}
 			benchmarkDetectionProfile = got
 		})
@@ -53,7 +56,7 @@ func BenchmarkEvaluateOSPackageVersionMatchAndClassify(b *testing.B) {
 		observed     string
 		fixedVersion string
 		packages     []supplychainmodel.AffectedPackage
-		compare      versionCompareFunc
+		compare      version.VersionCompareFunc
 	}{
 		{
 			name:         "dpkg exact affected",
@@ -65,13 +68,13 @@ func BenchmarkEvaluateOSPackageVersionMatchAndClassify(b *testing.B) {
 				AffectedVersions: []string{"3.0.11-1~deb12u2"},
 				ReleaseLine:      "debian:12",
 			}},
-			compare: compareDPKGVersion,
+			compare: version.CompareDPKGVersion,
 		},
 		{
 			name:         "dpkg exact known fixed",
 			observed:     "3.0.11-1~deb12u3",
 			fixedVersion: "3.0.11-1~deb12u3",
-			compare:      compareDPKGVersion,
+			compare:      version.CompareDPKGVersion,
 		},
 	}
 	for _, test := range tests {
@@ -79,17 +82,17 @@ func BenchmarkEvaluateOSPackageVersionMatchAndClassify(b *testing.B) {
 			b.ReportAllocs()
 			var got DetectionProfile
 			for b.Loop() {
-				decision := evaluateOSPackageVersionMatch(
+				decision := version.EvaluateOSPackageVersionMatch(
 					test.observed,
 					test.fixedVersion,
 					test.packages,
-					supplyChainVersionReasonDPKGExactAffected,
-					supplyChainVersionReasonDPKGExactKnownFixed,
-					supplyChainVersionReasonDPKGAffectedRange,
-					supplyChainVersionReasonDPKGKnownFixed,
+					scfinding.SupplyChainVersionReasonDPKGExactAffected,
+					scfinding.SupplyChainVersionReasonDPKGExactKnownFixed,
+					scfinding.SupplyChainVersionReasonDPKGAffectedRange,
+					version.SupplyChainVersionReasonDPKGKnownFixed,
 					test.compare,
 				)
-				got = classifySupplyChainImpactDetectionProfile(SupplyChainImpactFinding{
+				got = scfinding.ClassifySupplyChainImpactDetectionProfile(SupplyChainImpactFinding{
 					Status:          decision.Status,
 					ObservedVersion: test.observed,
 					MatchReason:     decision.Reason,
@@ -140,8 +143,8 @@ func TestSupplyChainImpactRangeOnlyManifestIsComprehensiveOnly(t *testing.T) {
 	if got.DetectionProfile != DetectionProfileComprehensive {
 		t.Fatalf("DetectionProfile = %q, want %q for range-only manifest evidence", got.DetectionProfile, DetectionProfileComprehensive)
 	}
-	if got.MatchReason != supplyChainVersionReasonRangeOnlyManifest {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonRangeOnlyManifest)
+	if got.MatchReason != version.SupplyChainVersionReasonRangeOnlyManifest {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, version.SupplyChainVersionReasonRangeOnlyManifest)
 	}
 	if len(got.MissingEvidence) == 0 {
 		t.Fatalf("MissingEvidence = empty, want explicit reason for range-only manifest")
@@ -242,7 +245,7 @@ func TestSupplyChainImpactExactOSPackageReasonsQualifyForPreciseProfile(t *testi
 		knownFixedReason      string
 		rangeAffectedReason   string
 		rangeKnownFixedReason string
-		compare               versionCompareFunc
+		compare               version.VersionCompareFunc
 		wantStatus            SupplyChainImpactStatus
 		wantReason            string
 	}{
@@ -251,50 +254,50 @@ func TestSupplyChainImpactExactOSPackageReasonsQualifyForPreciseProfile(t *testi
 			observedVersion:       "3.0.11-1~deb12u2",
 			fixedVersion:          "3.0.11-1~deb12u3",
 			affectedVersions:      []string{"3.0.11-1~deb12u2"},
-			affectedReason:        supplyChainVersionReasonDPKGExactAffected,
-			knownFixedReason:      supplyChainVersionReasonDPKGExactKnownFixed,
-			rangeAffectedReason:   supplyChainVersionReasonDPKGAffectedRange,
-			rangeKnownFixedReason: supplyChainVersionReasonDPKGKnownFixed,
-			compare:               compareDPKGVersion,
+			affectedReason:        scfinding.SupplyChainVersionReasonDPKGExactAffected,
+			knownFixedReason:      scfinding.SupplyChainVersionReasonDPKGExactKnownFixed,
+			rangeAffectedReason:   scfinding.SupplyChainVersionReasonDPKGAffectedRange,
+			rangeKnownFixedReason: version.SupplyChainVersionReasonDPKGKnownFixed,
+			compare:               version.CompareDPKGVersion,
 			wantStatus:            SupplyChainImpactAffectedExact,
-			wantReason:            supplyChainVersionReasonDPKGExactAffected,
+			wantReason:            scfinding.SupplyChainVersionReasonDPKGExactAffected,
 		},
 		{
 			name:                  "dpkg known fixed",
 			observedVersion:       "3.0.11-1~deb12u3",
 			fixedVersion:          "3.0.11-1~deb12u3",
-			affectedReason:        supplyChainVersionReasonDPKGExactAffected,
-			knownFixedReason:      supplyChainVersionReasonDPKGExactKnownFixed,
-			rangeAffectedReason:   supplyChainVersionReasonDPKGAffectedRange,
-			rangeKnownFixedReason: supplyChainVersionReasonDPKGKnownFixed,
-			compare:               compareDPKGVersion,
+			affectedReason:        scfinding.SupplyChainVersionReasonDPKGExactAffected,
+			knownFixedReason:      scfinding.SupplyChainVersionReasonDPKGExactKnownFixed,
+			rangeAffectedReason:   scfinding.SupplyChainVersionReasonDPKGAffectedRange,
+			rangeKnownFixedReason: version.SupplyChainVersionReasonDPKGKnownFixed,
+			compare:               version.CompareDPKGVersion,
 			wantStatus:            SupplyChainImpactNotAffectedKnownFixed,
-			wantReason:            supplyChainVersionReasonDPKGExactKnownFixed,
+			wantReason:            scfinding.SupplyChainVersionReasonDPKGExactKnownFixed,
 		},
 		{
 			name:                  "apk affected",
 			observedVersion:       "3.1.4-r5",
 			fixedVersion:          "3.1.4-r6",
 			affectedVersions:      []string{"3.1.4-r5"},
-			affectedReason:        supplyChainVersionReasonAPKExactAffected,
-			knownFixedReason:      supplyChainVersionReasonAPKExactKnownFixed,
-			rangeAffectedReason:   supplyChainVersionReasonAPKAffectedRange,
-			rangeKnownFixedReason: supplyChainVersionReasonAPKKnownFixed,
-			compare:               compareAPKVersion,
+			affectedReason:        scfinding.SupplyChainVersionReasonAPKExactAffected,
+			knownFixedReason:      scfinding.SupplyChainVersionReasonAPKExactKnownFixed,
+			rangeAffectedReason:   scfinding.SupplyChainVersionReasonAPKAffectedRange,
+			rangeKnownFixedReason: version.SupplyChainVersionReasonAPKKnownFixed,
+			compare:               version.CompareAPKVersion,
 			wantStatus:            SupplyChainImpactAffectedExact,
-			wantReason:            supplyChainVersionReasonAPKExactAffected,
+			wantReason:            scfinding.SupplyChainVersionReasonAPKExactAffected,
 		},
 		{
 			name:                  "apk known fixed",
 			observedVersion:       "3.1.4-r6",
 			fixedVersion:          "3.1.4-r6",
-			affectedReason:        supplyChainVersionReasonAPKExactAffected,
-			knownFixedReason:      supplyChainVersionReasonAPKExactKnownFixed,
-			rangeAffectedReason:   supplyChainVersionReasonAPKAffectedRange,
-			rangeKnownFixedReason: supplyChainVersionReasonAPKKnownFixed,
-			compare:               compareAPKVersion,
+			affectedReason:        scfinding.SupplyChainVersionReasonAPKExactAffected,
+			knownFixedReason:      scfinding.SupplyChainVersionReasonAPKExactKnownFixed,
+			rangeAffectedReason:   scfinding.SupplyChainVersionReasonAPKAffectedRange,
+			rangeKnownFixedReason: version.SupplyChainVersionReasonAPKKnownFixed,
+			compare:               version.CompareAPKVersion,
 			wantStatus:            SupplyChainImpactNotAffectedKnownFixed,
-			wantReason:            supplyChainVersionReasonAPKExactKnownFixed,
+			wantReason:            scfinding.SupplyChainVersionReasonAPKExactKnownFixed,
 		},
 	}
 	for _, test := range tests {
@@ -302,7 +305,7 @@ func TestSupplyChainImpactExactOSPackageReasonsQualifyForPreciseProfile(t *testi
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			decision := evaluateOSPackageVersionMatch(
+			decision := version.EvaluateOSPackageVersionMatch(
 				test.observedVersion,
 				test.fixedVersion,
 				[]supplychainmodel.AffectedPackage{{AffectedVersions: test.affectedVersions, ReleaseLine: "verified:line"}},
@@ -318,7 +321,7 @@ func TestSupplyChainImpactExactOSPackageReasonsQualifyForPreciseProfile(t *testi
 			if decision.Reason != test.wantReason {
 				t.Fatalf("Reason = %q, want %q", decision.Reason, test.wantReason)
 			}
-			got := classifySupplyChainImpactDetectionProfile(SupplyChainImpactFinding{
+			got := scfinding.ClassifySupplyChainImpactDetectionProfile(SupplyChainImpactFinding{
 				Status:          decision.Status,
 				ObservedVersion: test.observedVersion,
 				MatchReason:     decision.Reason,
@@ -370,12 +373,12 @@ func TestSupplyChainImpactProfileSerializedInPayload(t *testing.T) {
 		Status:           SupplyChainImpactAffectedExact,
 		Confidence:       "exact",
 		ObservedVersion:  "1.2.3",
-		MatchReason:      supplyChainVersionReasonNPMSemverAffectedRange,
+		MatchReason:      scfinding.SupplyChainVersionReasonNPMSemverAffectedRange,
 		DetectionProfile: DetectionProfilePrecise,
 		RepositoryID:     testImpactRepositoryID,
 	}
 	write := SupplyChainImpactWrite{ScopeID: "scope-1", GenerationID: "generation-1"}
-	payload := supplyChainImpactPayload(write, finding)
+	payload := writer.SupplyChainImpactPayload(write, finding)
 	if got, want := payload["detection_profile"], string(DetectionProfilePrecise); got != want {
 		t.Fatalf("detection_profile = %#v, want %#v", got, want)
 	}
@@ -404,31 +407,31 @@ func TestSupplyChainImpactRangeAndGoSemverProfileClassification(t *testing.T) {
 			Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "0.3.8"}},
 		}},
 	}}
-	apkDecision := func(obs string) supplyChainVersionMatchDecision {
-		return evaluateOSPackageVersionMatch(obs, "3.1.4-r6", apkPkg,
-			supplyChainVersionReasonAPKExactAffected, supplyChainVersionReasonAPKExactKnownFixed,
-			supplyChainVersionReasonAPKAffectedRange, supplyChainVersionReasonAPKKnownFixed, compareAPKVersion)
+	apkDecision := func(obs string) version.SupplyChainVersionMatchDecision {
+		return version.EvaluateOSPackageVersionMatch(obs, "3.1.4-r6", apkPkg,
+			scfinding.SupplyChainVersionReasonAPKExactAffected, scfinding.SupplyChainVersionReasonAPKExactKnownFixed,
+			scfinding.SupplyChainVersionReasonAPKAffectedRange, version.SupplyChainVersionReasonAPKKnownFixed, version.CompareAPKVersion)
 	}
-	dpkgDecision := func(obs string) supplyChainVersionMatchDecision {
-		return evaluateOSPackageVersionMatch(obs, "3.0.11-1~deb12u3", dpkgPkg,
-			supplyChainVersionReasonDPKGExactAffected, supplyChainVersionReasonDPKGExactKnownFixed,
-			supplyChainVersionReasonDPKGAffectedRange, supplyChainVersionReasonDPKGKnownFixed, compareDPKGVersion)
+	dpkgDecision := func(obs string) version.SupplyChainVersionMatchDecision {
+		return version.EvaluateOSPackageVersionMatch(obs, "3.0.11-1~deb12u3", dpkgPkg,
+			scfinding.SupplyChainVersionReasonDPKGExactAffected, scfinding.SupplyChainVersionReasonDPKGExactKnownFixed,
+			scfinding.SupplyChainVersionReasonDPKGAffectedRange, version.SupplyChainVersionReasonDPKGKnownFixed, version.CompareDPKGVersion)
 	}
 
 	tests := []struct {
 		name        string
 		observed    string
-		decision    supplyChainVersionMatchDecision
+		decision    version.SupplyChainVersionMatchDecision
 		wantStatus  SupplyChainImpactStatus
 		wantReason  string
 		wantProfile DetectionProfile
 	}{
-		{"apk_affected_range", "3.1.4-r5", apkDecision("3.1.4-r5"), SupplyChainImpactAffectedExact, supplyChainVersionReasonAPKAffectedRange, DetectionProfilePrecise},
-		{"dpkg_affected_range", "3.0.11-1~deb12u2", dpkgDecision("3.0.11-1~deb12u2"), SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGAffectedRange, DetectionProfilePrecise},
-		{"go_semver_affected_range", "v0.3.7", evaluateGoSemverMatch("v0.3.7", "0.3.8", goPkg), SupplyChainImpactAffectedExact, supplyChainVersionReasonGoSemverAffectedRange, DetectionProfilePrecise},
-		{"go_semver_known_fixed", "v0.3.8", evaluateGoSemverMatch("v0.3.8", "0.3.8", goPkg), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonGoSemverKnownFixed, DetectionProfilePrecise},
-		{"apk_known_fixed_comprehensive", "3.1.4-r7", apkDecision("3.1.4-r7"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonAPKKnownFixed, DetectionProfileComprehensive},
-		{"dpkg_known_fixed_comprehensive", "3.0.11-1~deb12u4", dpkgDecision("3.0.11-1~deb12u4"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonDPKGKnownFixed, DetectionProfileComprehensive},
+		{"apk_affected_range", "3.1.4-r5", apkDecision("3.1.4-r5"), SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonAPKAffectedRange, DetectionProfilePrecise},
+		{"dpkg_affected_range", "3.0.11-1~deb12u2", dpkgDecision("3.0.11-1~deb12u2"), SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonDPKGAffectedRange, DetectionProfilePrecise},
+		{"go_semver_affected_range", "v0.3.7", version.EvaluateGoSemverMatch("v0.3.7", "0.3.8", goPkg), SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonGoSemverAffectedRange, DetectionProfilePrecise},
+		{"go_semver_known_fixed", "v0.3.8", version.EvaluateGoSemverMatch("v0.3.8", "0.3.8", goPkg), SupplyChainImpactNotAffectedKnownFixed, scfinding.SupplyChainVersionReasonGoSemverKnownFixed, DetectionProfilePrecise},
+		{"apk_known_fixed_comprehensive", "3.1.4-r7", apkDecision("3.1.4-r7"), SupplyChainImpactNotAffectedKnownFixed, version.SupplyChainVersionReasonAPKKnownFixed, DetectionProfileComprehensive},
+		{"dpkg_known_fixed_comprehensive", "3.0.11-1~deb12u4", dpkgDecision("3.0.11-1~deb12u4"), SupplyChainImpactNotAffectedKnownFixed, version.SupplyChainVersionReasonDPKGKnownFixed, DetectionProfileComprehensive},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -436,7 +439,7 @@ func TestSupplyChainImpactRangeAndGoSemverProfileClassification(t *testing.T) {
 			if tc.decision.Status != tc.wantStatus || tc.decision.Reason != tc.wantReason {
 				t.Fatalf("decision = (%q, %q), want (%q, %q)", tc.decision.Status, tc.decision.Reason, tc.wantStatus, tc.wantReason)
 			}
-			got := classifySupplyChainImpactDetectionProfile(SupplyChainImpactFinding{
+			got := scfinding.ClassifySupplyChainImpactDetectionProfile(SupplyChainImpactFinding{
 				Status: tc.decision.Status, ObservedVersion: tc.observed, MatchReason: tc.decision.Reason,
 			})
 			if got != tc.wantProfile {
@@ -444,8 +447,8 @@ func TestSupplyChainImpactRangeAndGoSemverProfileClassification(t *testing.T) {
 			}
 		})
 	}
-	for _, reason := range []string{supplyChainVersionReasonOSReleaseUnverified, "unknown_match_reason"} {
-		got := classifySupplyChainImpactDetectionProfile(SupplyChainImpactFinding{
+	for _, reason := range []string{version.SupplyChainVersionReasonOSReleaseUnverified, "unknown_match_reason"} {
+		got := scfinding.ClassifySupplyChainImpactDetectionProfile(SupplyChainImpactFinding{
 			Status: SupplyChainImpactAffectedExact, ObservedVersion: "1.2.3", MatchReason: reason,
 		})
 		if got != DetectionProfileComprehensive {

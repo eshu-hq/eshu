@@ -10,6 +10,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -50,7 +54,7 @@ func packageBoundLoader(universe []facts.Envelope) func(SupplyChainImpactFactFil
 		for _, env := range universe {
 			switch env.FactKind {
 			case chain.VulnerabilityCVEFactKind:
-				id := supplyChainCVEID(env.Payload)
+				id := suppress.SupplyChainCVEID(env.Payload)
 				adv := payloadcore.PayloadStr(env.Payload, "advisory_id")
 				if _, ok := cveOK[id]; ok {
 					out = append(out, env)
@@ -62,10 +66,10 @@ func packageBoundLoader(universe []facts.Envelope) func(SupplyChainImpactFactFil
 					out = append(out, env)
 				}
 			case chain.VulnerabilityAffectedPackageFactKind:
-				id := supplyChainCVEID(env.Payload)
+				id := suppress.SupplyChainCVEID(env.Payload)
 				adv := payloadcore.PayloadStr(env.Payload, "advisory_id")
 				purl := payloadcore.PayloadStr(env.Payload, "purl")
-				pkgID := canonicalSupplyChainAffectedPackageID(payloadcore.PayloadStr(env.Payload, "package_id"), purl)
+				pkgID := advisory.CanonicalSupplyChainAffectedPackageID(payloadcore.PayloadStr(env.Payload, "package_id"), purl)
 				if _, ok := cveOK[id]; ok {
 					out = append(out, env)
 				} else if _, ok := cveOK[adv]; ok {
@@ -76,7 +80,7 @@ func packageBoundLoader(universe []facts.Envelope) func(SupplyChainImpactFactFil
 					out = append(out, env)
 				}
 			case chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind:
-				id := supplyChainCVEID(env.Payload)
+				id := suppress.SupplyChainCVEID(env.Payload)
 				if _, ok := cveOK[id]; ok {
 					out = append(out, env)
 				} else if _, ok := upstreamOK[id]; ok {
@@ -167,7 +171,7 @@ func TestPackageExpansionBoundSuppressesForeignVulnerabilityFanOut(t *testing.T)
 	universe := []facts.Envelope{cveRecA, affA, cveRecB, affB, cveRecC, affC, consP, consQ}
 	initial := []facts.Envelope{cveRecA, affA}
 
-	run := func(bound bool) ([]facts.Envelope, []SupplyChainImpactFinding, supplyChainImpactPackageBoundOutcome, supplyChainImpactTruncation, *stubSupplyChainImpactFactLoader) {
+	run := func(bound bool) ([]facts.Envelope, []SupplyChainImpactFinding, evidence.SupplyChainImpactPackageBoundOutcome, evidence.SupplyChainImpactTruncation, *stubSupplyChainImpactFactLoader) {
 		stub := &stubSupplyChainImpactFactLoader{activeForFilter: packageBoundLoader(universe)}
 		h := SupplyChainImpactHandler{FactLoader: stub}
 		if bound {
@@ -175,12 +179,12 @@ func TestPackageExpansionBoundSuppressesForeignVulnerabilityFanOut(t *testing.T)
 		}
 		loaded, trunc, bounds, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
 			context.Background(), append([]facts.Envelope(nil), initial...),
-			supplyChainImpactFilter(initial), newSupplyChainImpactEvidenceBudget(0), nil, scopeA,
+			evidence.SupplyChainImpactFilter(initial), evidence.NewSupplyChainImpactEvidenceBudget(0), nil, scopeA,
 		)
 		if err != nil {
 			t.Fatalf("loadActiveSupplyChainImpactFactsUntilStableBounded(bound=%v) error = %v", bound, err)
 		}
-		return loaded, BuildSupplyChainImpactFindings(loaded), bounds.pkg, trunc, stub
+		return loaded, BuildSupplyChainImpactFindings(loaded), bounds.Pkg, trunc, stub
 	}
 
 	_, unboundedFindings, _, _, _ := run(false)
@@ -189,7 +193,7 @@ func TestPackageExpansionBoundSuppressesForeignVulnerabilityFanOut(t *testing.T)
 	}
 
 	boundedLoaded, boundedFindings, outcome, trunc, stub := run(true)
-	if trunc.partial() {
+	if trunc.Partial() {
 		t.Fatalf("bounded pass must converge, truncation = %+v", trunc)
 	}
 	if outcome.Loads > maxSupplyChainImpactActiveEvidenceLoads {
@@ -269,17 +273,17 @@ func TestPackageExpansionBoundPreservesOwnedConsumerAndOwnDigestSBOM(t *testing.
 		PackageExpansionBound: &SupplyChainImpactPackageExpansionBound{},
 	}
 	loaded, trunc, bounds, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
-		context.Background(), initial, supplyChainImpactFilter(initial),
-		newSupplyChainImpactEvidenceBudget(0), nil, imageScope,
+		context.Background(), initial, evidence.SupplyChainImpactFilter(initial),
+		evidence.NewSupplyChainImpactEvidenceBudget(0), nil, imageScope,
 	)
 	if err != nil {
 		t.Fatalf("load error = %v", err)
 	}
-	if trunc.partial() {
+	if trunc.Partial() {
 		t.Fatalf("image pass must converge, truncation = %+v", trunc)
 	}
-	if bounds.pkg.Loads > maxSupplyChainImpactActiveEvidenceLoads {
-		t.Fatalf("loads = %d, want <= %d", bounds.pkg.Loads, maxSupplyChainImpactActiveEvidenceLoads)
+	if bounds.Pkg.Loads > maxSupplyChainImpactActiveEvidenceLoads {
+		t.Fatalf("loads = %d, want <= %d", bounds.Pkg.Loads, maxSupplyChainImpactActiveEvidenceLoads)
 	}
 	findings := BuildSupplyChainImpactFindings(loaded)
 	if got := findingCVEIDs(findings); !slices.Equal(got, []string{cveOwn}) {
@@ -295,8 +299,8 @@ func TestPackageExpansionBoundPreservesOwnedConsumerAndOwnDigestSBOM(t *testing.
 			t.Fatalf("foreign suppression PURL must not drive probes, filters = %+v", stub.filters)
 		}
 	}
-	if bounds.pkg.SuppressedTransitivePackages == 0 {
-		t.Fatalf("expected foreign suppression package/PURL to be counted as suppressed, outcome = %+v", bounds.pkg)
+	if bounds.Pkg.SuppressedTransitivePackages == 0 {
+		t.Fatalf("expected foreign suppression package/PURL to be counted as suppressed, outcome = %+v", bounds.Pkg)
 	}
 }
 
@@ -339,13 +343,13 @@ func TestPackageExpansionBoundSeedsAliasAndAdvisoryClosure(t *testing.T) {
 		PackageExpansionBound: &SupplyChainImpactPackageExpansionBound{},
 	}
 	loaded, trunc, bounds, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
-		context.Background(), initial, supplyChainImpactFilter(initial),
-		newSupplyChainImpactEvidenceBudget(0), nil, scopeA,
+		context.Background(), initial, evidence.SupplyChainImpactFilter(initial),
+		evidence.NewSupplyChainImpactEvidenceBudget(0), nil, scopeA,
 	)
 	if err != nil {
 		t.Fatalf("load error = %v", err)
 	}
-	if trunc.partial() {
+	if trunc.Partial() {
 		t.Fatalf("alias closure pass must converge, truncation = %+v", trunc)
 	}
 	if !containsID(loadedFactIDs(loaded), "cons-alias") {
@@ -356,8 +360,8 @@ func TestPackageExpansionBoundSeedsAliasAndAdvisoryClosure(t *testing.T) {
 			t.Fatalf("alias-seeded language package must ride SeedPackageIDs, not owned PackageIDs, filters = %+v", stub.filters)
 		}
 	}
-	if bounds.pkg.SeedCVECount < 2 {
-		t.Fatalf("expected both %s and %s in seed set, got count %d", ghsaID, cveID, bounds.pkg.SeedCVECount)
+	if bounds.Pkg.SeedCVECount < 2 {
+		t.Fatalf("expected both %s and %s in seed set, got count %d", ghsaID, cveID, bounds.Pkg.SeedCVECount)
 	}
 }
 
@@ -379,7 +383,7 @@ func TestPackageExpansionBoundScopedPassPartitionsOSAndNonOSSeeds(t *testing.T) 
 		cveNPM      = "CVE-2026-4002"
 	)
 
-	scoped, ok := seedScopedSupplyChainImpactScope(
+	scoped, ok := evidence.SeedScopedSupplyChainImpactScope(
 		nil,
 		[]ScopedFindingPackage{
 			{CVEID: cveOS, AdvisoryID: "DSA-9001-1", PackageID: osPkg, PURL: osPURL, PackageName: "openssl", Ecosystem: "os"},
@@ -393,8 +397,8 @@ func TestPackageExpansionBoundScopedPassPartitionsOSAndNonOSSeeds(t *testing.T) 
 
 	h := SupplyChainImpactHandler{PackageExpansionBound: &SupplyChainImpactPackageExpansionBound{}}
 	initial := h.scopedSupplyChainImpactFilter(nil, scoped)
-	state := newPackageExpansionBoundState(initial, scoped, holderScope)
-	next, _ := state.apply(initial, nil, nil, SupplyChainImpactFactFilter{})
+	state := evidence.NewPackageExpansionBoundState(initial, scoped, holderScope)
+	next, _ := state.Apply(initial, nil, nil, SupplyChainImpactFactFilter{})
 
 	if !slices.Equal(next.PackageIDs, []string{osPkg}) {
 		t.Fatalf("scoped owned PackageIDs = %v, want OS seed [%s]", next.PackageIDs, osPkg)
@@ -470,9 +474,9 @@ func TestPackageExpansionBoundOSSiblingRetractedVsLiveParity(t *testing.T) {
 		}
 		loaded, trunc, _, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
 			context.Background(), append([]facts.Envelope(nil), initial...),
-			supplyChainImpactFilter(initial), newSupplyChainImpactEvidenceBudget(0), nil, scopeW,
+			evidence.SupplyChainImpactFilter(initial), evidence.NewSupplyChainImpactEvidenceBudget(0), nil, scopeW,
 		)
-		if err != nil || trunc.partial() {
+		if err != nil || trunc.Partial() {
 			t.Fatalf("bound=%v err=%v trunc=%+v", bound, err, trunc)
 		}
 		return projectOSSiblingKeys(BuildSupplyChainImpactFindings(append(loaded, installed)))

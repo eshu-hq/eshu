@@ -9,6 +9,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -253,8 +254,8 @@ func TestApplyCPEHostApplicationIdentityCarriesPackageIdentity(t *testing.T) {
 	t.Parallel()
 
 	finding := SupplyChainImpactFinding{}
-	applyCPEHostApplicationIdentity(&finding, cpeConsumptionImpactPath{
-		hostApps: []supplychainmodel.HostApplication{
+	evaluate.ApplyCPEHostApplicationIdentity(&finding, evaluate.CpeConsumptionImpactPath{
+		HostApps: []supplychainmodel.HostApplication{
 			{FactID: "host-app-1", InstanceID: "i-1", Name: "Apache Tomcat", Version: "8.5.99", PackageID: "pkg:maven/org.apache.tomcat/tomcat@8.5.99"},
 		},
 	})

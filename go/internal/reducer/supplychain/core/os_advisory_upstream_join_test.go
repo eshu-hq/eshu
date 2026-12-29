@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -98,24 +99,24 @@ func TestUpstreamGroupingAliasRecordFilesUnderEveryKey(t *testing.T) {
 func TestUpstreamGroupingLeavesOtherRecordsPackagesUnderASharedKey(t *testing.T) {
 	t.Parallel()
 
-	index := supplyChainImpactIndex{
-		cves: []supplychainmodel.ImpactCVE{
+	index := evaluate.SupplyChainImpactIndex{
+		Cves: []supplychainmodel.ImpactCVE{
 			{FactID: "a", CVEID: "SHARED-1", AdvisoryID: "DSA-1", Upstream: []string{"CVE-2026-1"}},
 			{FactID: "b", CVEID: "SHARED-1", AdvisoryID: "DLA-1"},
 		},
-		affectedPackages: map[string][]supplychainmodel.AffectedPackage{
+		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{
 			"SHARED-1": {
 				{FactID: "pa", CVEID: "SHARED-1", AdvisoryID: "DSA-1"},
 				{FactID: "pb", CVEID: "SHARED-1", AdvisoryID: "DLA-1"},
 			},
 		},
 	}
-	groupOSAdvisoriesByUpstream(&index)
+	evaluate.GroupOSAdvisoriesByUpstream(&index)
 
-	if got := packageFactIDs(index.affectedPackages["SHARED-1"]); !slices.Equal(got, []string{"pb"}) {
+	if got := packageFactIDs(index.AffectedPackages["SHARED-1"]); !slices.Equal(got, []string{"pb"}) {
 		t.Errorf("SHARED-1 packages = %v, want the unrelated record's [pb] only", got)
 	}
-	if got := packageFactIDs(index.affectedPackages["CVE-2026-1"]); !slices.Equal(got, []string{"pa"}) {
+	if got := packageFactIDs(index.AffectedPackages["CVE-2026-1"]); !slices.Equal(got, []string{"pa"}) {
 		t.Errorf("CVE-2026-1 packages = %v, want the grouped record's [pa] only", got)
 	}
 }
@@ -185,18 +186,18 @@ func TestUpstreamGroupingCopiesOnlyArrivedFacts(t *testing.T) {
 	t.Parallel()
 
 	const id, b, c = "DSA-9998-1", "CVE-2026-0002", "CVE-2026-0003"
-	index := supplyChainImpactIndex{
-		cves: []supplychainmodel.ImpactCVE{
+	index := evaluate.SupplyChainImpactIndex{
+		Cves: []supplychainmodel.ImpactCVE{
 			{FactID: "cve-1", CVEID: id, AdvisoryID: id, Upstream: []string{b, c}},
 			{FactID: "cve-2", CVEID: b, AdvisoryID: id},
 		},
-		affectedPackages: map[string][]supplychainmodel.AffectedPackage{
+		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{
 			id: {{FactID: "pkg-1", CVEID: id, AdvisoryID: id, PackageID: "os://debian/curl"}},
 		},
 	}
-	groupOSAdvisoriesByUpstream(&index)
+	evaluate.GroupOSAdvisoriesByUpstream(&index)
 	for _, key := range []string{b, c} {
-		if got := packageFactIDs(index.affectedPackages[key]); !reflect.DeepEqual(got, []string{"pkg-1"}) {
+		if got := packageFactIDs(index.AffectedPackages[key]); !reflect.DeepEqual(got, []string{"pkg-1"}) {
 			t.Errorf("packages under %s = %v, want pkg-1 once", key, got)
 		}
 	}
@@ -209,30 +210,30 @@ func TestUpstreamGroupingCopiesOnlyArrivedFacts(t *testing.T) {
 func TestUpstreamGroupingBlankAdvisoryIDFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	build := func(upstream []string) supplyChainImpactIndex {
-		index := supplyChainImpactIndex{
-			cves: []supplychainmodel.ImpactCVE{{FactID: "c", CVEID: "DEBIAN-CVE-2026-1", Upstream: upstream}},
-			affectedPackages: map[string][]supplychainmodel.AffectedPackage{
+	build := func(upstream []string) evaluate.SupplyChainImpactIndex {
+		index := evaluate.SupplyChainImpactIndex{
+			Cves: []supplychainmodel.ImpactCVE{{FactID: "c", CVEID: "DEBIAN-CVE-2026-1", Upstream: upstream}},
+			AffectedPackages: map[string][]supplychainmodel.AffectedPackage{
 				"DEBIAN-CVE-2026-1": {{FactID: "p", CVEID: "DEBIAN-CVE-2026-1"}},
 			},
 		}
-		groupOSAdvisoriesByUpstream(&index)
+		evaluate.GroupOSAdvisoriesByUpstream(&index)
 		return index
 	}
 	with, without := build([]string{"CVE-2026-1"}), build(nil)
 
-	if len(with.cves) != 1 || with.cves[0].CVEID != "DEBIAN-CVE-2026-1" {
-		t.Errorf("cves = %#v, want the record under its own key", with.cves)
+	if len(with.Cves) != 1 || with.Cves[0].CVEID != "DEBIAN-CVE-2026-1" {
+		t.Errorf("cves = %#v, want the record under its own key", with.Cves)
 	}
-	if !reflect.DeepEqual(with.affectedPackages, without.affectedPackages) {
-		t.Errorf("packages = %#v, want the no-upstream result %#v", with.affectedPackages, without.affectedPackages)
+	if !reflect.DeepEqual(with.AffectedPackages, without.AffectedPackages) {
+		t.Errorf("packages = %#v, want the no-upstream result %#v", with.AffectedPackages, without.AffectedPackages)
 	}
-	if with.osUpstream.rekeyed {
+	if with.OsUpstream.Rekeyed {
 		t.Error("rekeyed = true, want false: nothing was copied")
 	}
-	want := map[osUpstreamGroupKey]int{{source: "debian", result: osUpstreamUngrouped}: 1}
-	if !reflect.DeepEqual(with.osUpstream.cells, want) {
-		t.Errorf("cells = %#v, want %#v", with.osUpstream.cells, want)
+	want := map[evaluate.OsUpstreamGroupKey]int{{Source: "debian", Result: evaluate.OsUpstreamUngrouped}: 1}
+	if !reflect.DeepEqual(with.OsUpstream.Cells, want) {
+		t.Errorf("cells = %#v, want %#v", with.OsUpstream.Cells, want)
 	}
 }
 

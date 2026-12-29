@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 // TestBuildSupplyChainImpactFindingsEmitsPerRepositoryManifestFindings9725
@@ -87,7 +88,7 @@ func TestBuildSupplyChainImpactFindingsEmitsPerRepositoryManifestFindings9725(t 
 		t.Fatalf("no finding for manifest repo %q: single-representative selection dropped the non-lockfile consumer: %#v", manifestRepo, findings)
 	}
 	assertSupplyChainImpactStatus(t, manifestFinding, SupplyChainImpactPossiblyAffected)
-	if manifestFinding.MatchReason != supplyChainVersionReasonRangeOnlyManifest {
-		t.Fatalf("MatchReason = %q, want %q (==-pinned row without an observed version is possibly_affected, never affected_exact)", manifestFinding.MatchReason, supplyChainVersionReasonRangeOnlyManifest)
+	if manifestFinding.MatchReason != version.SupplyChainVersionReasonRangeOnlyManifest {
+		t.Fatalf("MatchReason = %q, want %q (==-pinned row without an observed version is possibly_affected, never affected_exact)", manifestFinding.MatchReason, version.SupplyChainVersionReasonRangeOnlyManifest)
 	}
 }

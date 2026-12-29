@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 // TestOSVOSAdvisoryJoinsInstalledRowAndStatesReleaseAmbiguity pins the
@@ -24,8 +27,8 @@ func TestOSVOSAdvisoryJoinsInstalledRowAndStatesReleaseAmbiguity(t *testing.T) {
 	t.Parallel()
 
 	const (
-		ambiguous = supplyChainVersionReasonOSReleaseAmbiguous
-		unlisted  = supplyChainVersionReasonOSReleaseNotInAdvisory
+		ambiguous = scversion.SupplyChainVersionReasonOSReleaseAmbiguous
+		unlisted  = scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory
 	)
 	tests := []struct {
 		name       string
@@ -37,36 +40,36 @@ func TestOSVOSAdvisoryJoinsInstalledRowAndStatesReleaseAmbiguity(t *testing.T) {
 		// DEBIAN-CVE-2023-38039: bookworm fixed 7.88.1-10+deb12u3, trixie
 		// and forky fixed 8.3.0-1. The fixture lists Debian 12/13/14.
 		// Listed host below its own fix: the host line decides, exact.
-		{"debian bookworm below every fix", "file-debian-cve-2023-38039", debianCurl("12", "7.88.1-10+deb12u2"), SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGAffectedRange},
+		{"debian bookworm below every fix", "file-debian-cve-2023-38039", debianCurl("12", "7.88.1-10+deb12u2"), SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonDPKGAffectedRange},
 		// Unlisted host: no host line to decide, never exact/known-fixed.
 		{"debian bullseye, a release the record does not list", "file-debian-cve-2023-38039", debianCurl("11", "7.74.0-1.3+deb11u7"), SupplyChainImpactPossiblyAffected, unlisted},
 		{"debian buster, a release the record does not list", "file-debian-cve-2023-38039", debianCurl("10", "7.64.0-4+deb10u2"), SupplyChainImpactPossiblyAffected, unlisted},
 		// Listed host at its own fix (equal, hence the exact known-fixed
 		// reason, not the above-fix range reason).
-		{"debian bookworm at its backported fix", "file-debian-cve-2023-38039", debianCurl("12", "7.88.1-10+deb12u3"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonDPKGExactKnownFixed},
-		{"debian trixie below its fix", "file-debian-cve-2023-38039", debianCurl("13", "8.2.0-1"), SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGAffectedRange},
-		{"debian trixie at its fix", "file-debian-cve-2023-38039", debianCurl("13", "8.3.0-1"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonDPKGExactKnownFixed},
+		{"debian bookworm at its backported fix", "file-debian-cve-2023-38039", debianCurl("12", "7.88.1-10+deb12u3"), SupplyChainImpactNotAffectedKnownFixed, scfinding.SupplyChainVersionReasonDPKGExactKnownFixed},
+		{"debian trixie below its fix", "file-debian-cve-2023-38039", debianCurl("13", "8.2.0-1"), SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonDPKGAffectedRange},
+		{"debian trixie at its fix", "file-debian-cve-2023-38039", debianCurl("13", "8.3.0-1"), SupplyChainImpactNotAffectedKnownFixed, scfinding.SupplyChainVersionReasonDPKGExactKnownFixed},
 		// ALPINE-CVE-2023-27537: v3.14-v3.16 fixed 8.0.1-r0, v3.17
 		// 7.88.1-r1, v3.18 onward 8.0.0-r0. Purl pkg:apk/alpine/curl?arch=source.
 		// The fixture lists v3.14-v3.24.
-		{"alpine below every fix", "file-alpine-cve-2023-27537", alpineCurl("3.18.4", "7.88.1-r0"), SupplyChainImpactAffectedExact, supplyChainVersionReasonAPKAffectedRange},
+		{"alpine below every fix", "file-alpine-cve-2023-27537", alpineCurl("3.18.4", "7.88.1-r0"), SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonAPKAffectedRange},
 		{"alpine v3.13, a release the record does not list", "file-alpine-cve-2023-27537", alpineCurl("3.13.12", "7.79.1-r0"), SupplyChainImpactPossiblyAffected, unlisted},
-		{"alpine v3.18 at its fix", "file-alpine-cve-2023-27537", alpineCurl("3.18.4", "8.0.0-r0"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonAPKExactKnownFixed},
+		{"alpine v3.18 at its fix", "file-alpine-cve-2023-27537", alpineCurl("3.18.4", "8.0.0-r0"), SupplyChainImpactNotAffectedKnownFixed, scfinding.SupplyChainVersionReasonAPKExactKnownFixed},
 		// Listed host above its own fix: known-fixed via the range path.
-		{"alpine above every fix", "file-alpine-cve-2023-27537", alpineCurl("3.18.4", "8.0.1-r0"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonAPKKnownFixed},
+		{"alpine above every fix", "file-alpine-cve-2023-27537", alpineCurl("3.18.4", "8.0.1-r0"), SupplyChainImpactNotAffectedKnownFixed, scversion.SupplyChainVersionReasonAPKKnownFixed},
 		// UBUNTU-CVE-2022-27775: versionless purls; focal fixed
 		// 7.68.0-1ubuntu2.10, jammy 7.81.0-1ubuntu1.1. The fixture lists
 		// focal and jammy only.
-		{"ubuntu versionless purl below every fix", "file-ubuntu-cve-2022-27775", ubuntuCurl("20.04", "7.68.0-1ubuntu2.7"), SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGAffectedRange},
+		{"ubuntu versionless purl below every fix", "file-ubuntu-cve-2022-27775", ubuntuCurl("20.04", "7.68.0-1ubuntu2.7"), SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonDPKGAffectedRange},
 		{"ubuntu bionic, a release the record does not list", "file-ubuntu-cve-2022-27775", ubuntuCurl("18.04", "7.58.0-2ubuntu3.16"), SupplyChainImpactPossiblyAffected, unlisted},
-		{"ubuntu versionless purl jammy below its fix", "file-ubuntu-cve-2022-27775", ubuntuCurl("22.04", "7.81.0-1ubuntu1"), SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGAffectedRange},
-		{"ubuntu versionless purl jammy at its fix", "file-ubuntu-cve-2022-27775", ubuntuCurl("22.04", "7.81.0-1ubuntu1.1"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonDPKGExactKnownFixed},
+		{"ubuntu versionless purl jammy below its fix", "file-ubuntu-cve-2022-27775", ubuntuCurl("22.04", "7.81.0-1ubuntu1"), SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonDPKGAffectedRange},
+		{"ubuntu versionless purl jammy at its fix", "file-ubuntu-cve-2022-27775", ubuntuCurl("22.04", "7.81.0-1ubuntu1.1"), SupplyChainImpactNotAffectedKnownFixed, scfinding.SupplyChainVersionReasonDPKGExactKnownFixed},
 		// UBUNTU-CVE-2016-5419: versioned purls (pkg:deb/ubuntu/curl@<v>?...);
 		// trusty fixed 7.35.0-1ubuntu2.8, xenial 7.47.0-1ubuntu2.1. The
 		// fixture lists trusty and xenial.
-		{"ubuntu versioned purl below every fix", "file-ubuntu-cve-2016-5419", ubuntuCurl("14.04", "7.35.0-1ubuntu2.7"), SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGAffectedRange},
-		{"ubuntu versioned purl trusty at its fix", "file-ubuntu-cve-2016-5419", ubuntuCurl("14.04", "7.35.0-1ubuntu2.8"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonDPKGExactKnownFixed},
-		{"ubuntu versioned purl above every fix", "file-ubuntu-cve-2016-5419", ubuntuCurl("16.04", "7.47.0-1ubuntu2.1"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonDPKGExactKnownFixed},
+		{"ubuntu versioned purl below every fix", "file-ubuntu-cve-2016-5419", ubuntuCurl("14.04", "7.35.0-1ubuntu2.7"), SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonDPKGAffectedRange},
+		{"ubuntu versioned purl trusty at its fix", "file-ubuntu-cve-2016-5419", ubuntuCurl("14.04", "7.35.0-1ubuntu2.8"), SupplyChainImpactNotAffectedKnownFixed, scfinding.SupplyChainVersionReasonDPKGExactKnownFixed},
+		{"ubuntu versioned purl above every fix", "file-ubuntu-cve-2016-5419", ubuntuCurl("16.04", "7.47.0-1ubuntu2.1"), SupplyChainImpactNotAffectedKnownFixed, scfinding.SupplyChainVersionReasonDPKGExactKnownFixed},
 	}
 	for _, tc := range tests {
 		for _, reverse := range []bool{false, true} {
@@ -96,11 +99,11 @@ func TestOSVOSAdvisoryJoinsInstalledRowAndStatesReleaseAmbiguity(t *testing.T) {
 				if got.RuntimeReachability != "image_os_package" {
 					t.Fatalf("RuntimeReachability = %q, want image_os_package for an installed row", got.RuntimeReachability)
 				}
-				wantMissing := supplyChainMissingOSReleaseLine
+				wantMissing := scversion.SupplyChainMissingOSReleaseLine
 				if tc.wantReason == unlisted {
 					// An unlisted host names the advisory's gap, not an
 					// unknown host line: the record provably omits it.
-					wantMissing = supplyChainMissingOSReleaseNotListed
+					wantMissing = scversion.SupplyChainMissingOSReleaseNotListed
 				}
 				if !slices.Contains(got.MissingEvidence, wantMissing) {
 					t.Fatalf("MissingEvidence = %v, want %q", got.MissingEvidence, wantMissing)
@@ -165,7 +168,7 @@ func TestOSVOSAdvisoryLookupKeysMeetTheInstalledKey(t *testing.T) {
 			"pkg:rpm/rocky-linux/curl", "pkg:rpm/rocky/curl",
 		},
 	} {
-		sources, keys := supplyChainImpactOSPackageAdvisoryTargets(convertedOSVFixture(t, fixture, false))
+		sources, keys := evaluate.SupplyChainImpactOSPackageAdvisoryTargets(convertedOSVFixture(t, fixture, false))
 		if len(sources) != 1 {
 			t.Fatalf("%s: sources = %v, want one vendor", fixture, sources)
 		}
@@ -193,7 +196,7 @@ func TestPURLPackageKeyShapes(t *testing.T) {
 		"  pkg:apk/alpine/curl@8.0.0-r0  ":  "pkg:apk/alpine/curl",
 		"":                                  "",
 	} {
-		if got := purlPackageKey(purl); got != want {
+		if got := scversion.PurlPackageKey(purl); got != want {
 			t.Errorf("purlPackageKey(%q) = %q, want %q", purl, got, want)
 		}
 	}
@@ -219,11 +222,11 @@ func TestOSVOSAdvisoryJoinsAlmaRockyRows(t *testing.T) {
 	}{
 		// ALSA-2021:4511 fixes curl at 7.61.1-22.el8.
 		{"alma below the fix", "file-alsa-2021-4511", almaCurl("8", "7.61.1-18.el8"), SupplyChainImpactPossiblyAffected, unverified},
-		{"alma at the fix", "file-alsa-2021-4511", almaCurl("8", "7.61.1-22.el8"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonRPMKnownFixed},
-		{"alma above the fix", "file-alsa-2021-4511", almaCurl("8", "7.61.1-23.el8"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonRPMKnownFixed},
+		{"alma at the fix", "file-alsa-2021-4511", almaCurl("8", "7.61.1-22.el8"), SupplyChainImpactNotAffectedKnownFixed, scfinding.SupplyChainVersionReasonRPMKnownFixed},
+		{"alma above the fix", "file-alsa-2021-4511", almaCurl("8", "7.61.1-23.el8"), SupplyChainImpactNotAffectedKnownFixed, scfinding.SupplyChainVersionReasonRPMKnownFixed},
 		// RLSA-2021:1610 fixes curl at 0:7.61.1-18.el8.
 		{"rocky below the fix", "file-rlsa-2021-1610", rockyCurl("8", "0:7.61.1-16.el8"), SupplyChainImpactPossiblyAffected, unverified},
-		{"rocky at the fix", "file-rlsa-2021-1610", rockyCurl("8", "0:7.61.1-18.el8"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonRPMKnownFixed},
+		{"rocky at the fix", "file-rlsa-2021-1610", rockyCurl("8", "0:7.61.1-18.el8"), SupplyChainImpactNotAffectedKnownFixed, scfinding.SupplyChainVersionReasonRPMKnownFixed},
 	}
 	for _, tc := range tests {
 		for _, reverse := range []bool{false, true} {
@@ -266,8 +269,8 @@ func TestOSVOSAdvisoryJoinsAlmaRockyRows(t *testing.T) {
 				if got.RuntimeReachability != "image_os_package" {
 					t.Fatalf("RuntimeReachability = %q, want image_os_package for an installed row", got.RuntimeReachability)
 				}
-				if !slices.Contains(got.MissingEvidence, supplyChainMissingOSReleaseLine) {
-					t.Fatalf("MissingEvidence = %v, want %q", got.MissingEvidence, supplyChainMissingOSReleaseLine)
+				if !slices.Contains(got.MissingEvidence, scversion.SupplyChainMissingOSReleaseLine) {
+					t.Fatalf("MissingEvidence = %v, want %q", got.MissingEvidence, scversion.SupplyChainMissingOSReleaseLine)
 				}
 			})
 		}

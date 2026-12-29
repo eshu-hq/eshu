@@ -10,7 +10,12 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	screach "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -44,21 +49,21 @@ import (
 func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	ctx context.Context,
 	intent reducercontract.Intent,
-) (supplyChainImpactLoadedEvidence, supplyChainImpactTiming, error) {
+) (evidence.SupplyChainImpactLoadedEvidence, evidence.SupplyChainImpactTiming, error) {
 	if h.AuthorizedEvidenceLoader != nil {
 		return h.loadAuthorizedSupplyChainImpactEvidence(ctx, intent)
 	}
 	if h.RequireAuthorizedEvidenceLoader || strings.HasPrefix(intent.ScopeID, "image://derived/") {
-		return supplyChainImpactLoadedEvidence{}, supplyChainImpactTiming{}, fmt.Errorf("authorized impact evidence loader is required")
+		return evidence.SupplyChainImpactLoadedEvidence{}, evidence.SupplyChainImpactTiming{}, fmt.Errorf("authorized impact evidence loader is required")
 	}
-	var timing supplyChainImpactTiming
+	var timing evidence.SupplyChainImpactTiming
 
 	scopeKinds, scopeFilesDelegated := h.scopeFactKindsForLoad()
 	phaseStarted := time.Now()
 	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, scopeKinds)
-	timing.loadScopeFactsDuration = time.Since(phaseStarted)
+	timing.LoadScopeFactsDuration = time.Since(phaseStarted)
 	if err != nil {
-		return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("load supply chain impact facts: %w", err)
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("load supply chain impact facts: %w", err)
 	}
 	scopeFacts := len(envelopes)
 	scopeFactKinds := make([]string, 0, len(envelopes))
@@ -67,14 +72,14 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	}
 	assetOwned := h.isAssetOwnedPass(intent)
 	if h.authorizedStaticOnly && !assetOwned {
-		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, h.authorizedStaticAdvisories...)
+		envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, h.authorizedStaticAdvisories...)
 	}
 
 	var assetManifestRefused bool
 	if assetOwned {
 		envelopes, assetManifestRefused, err = h.loadAssetOwnedScopeSeeds(ctx, intent, envelopes)
 		if err != nil {
-			return supplyChainImpactLoadedEvidence{}, timing, err
+			return evidence.SupplyChainImpactLoadedEvidence{}, timing, err
 		}
 	}
 
@@ -82,9 +87,9 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 
 	phaseStarted = time.Now()
 	repositories, err := h.loadActiveSupplyChainImpactRepositoryFacts(ctx, envelopes)
-	timing.loadRepositoryFactsDuration = time.Since(phaseStarted)
+	timing.LoadRepositoryFactsDuration = time.Since(phaseStarted)
 	if err != nil {
-		return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("load active supply chain impact repository facts: %w", err)
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("load active supply chain impact repository facts: %w", err)
 	}
 	repositoryFacts := len(repositories)
 	envelopes = append(envelopes, repositories...)
@@ -93,12 +98,12 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 		manifestDependencies []facts.Envelope
 		manifestRefused      bool
 	)
-	if !assetOwned || isSecurityAlertScopeID(intent.ScopeID) {
+	if !assetOwned || evidence.IsSecurityAlertScopeID(intent.ScopeID) {
 		manifestDependencies, manifestRefused, err = h.loadManifestDependencyEvidence(ctx, envelopes, filterEnvelopes, scoped, &timing)
 		if err != nil {
-			return supplyChainImpactLoadedEvidence{}, timing, err
+			return evidence.SupplyChainImpactLoadedEvidence{}, timing, err
 		}
-		manifestDependencies = scopeManifestDependenciesToSecurityAlerts(intent, envelopes, manifestDependencies)
+		manifestDependencies = evidence.ScopeManifestDependenciesToSecurityAlerts(intent, envelopes, manifestDependencies)
 	}
 	manifestRefused = manifestRefused || assetManifestRefused
 	manifestDependencyFacts := len(manifestDependencies)
@@ -121,30 +126,30 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	}
 	floor, err := h.armCrossScopeProducerFloor(ctx, intent, envelopes, activeEvidenceFilter)
 	if err != nil {
-		return supplyChainImpactLoadedEvidence{}, timing, err
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, err
 	}
 
-	budget := newSupplyChainImpactEvidenceBudget(h.EvidenceBudget)
-	budget.bytesLimit = h.evidencePayloadBytesLimit()
+	budget := evidence.NewSupplyChainImpactEvidenceBudget(h.EvidenceBudget)
+	budget.BytesLimit = h.evidencePayloadBytesLimit()
 
 	activeEvidenceStartCount := len(envelopes)
 	phaseStarted = time.Now()
 	envelopes, truncation, bounds, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(ctx, envelopes, activeEvidenceFilter, budget, scoped, intent.ScopeID)
-	timing.loadActiveEvidenceDuration = time.Since(phaseStarted)
+	timing.LoadActiveEvidenceDuration = time.Since(phaseStarted)
 	if err != nil {
-		return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("load active supply chain impact facts: %w", err)
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("load active supply chain impact facts: %w", err)
 	}
 	activeEvidenceFacts := len(envelopes) - activeEvidenceStartCount
 	// A fold's files left the pass as one digest envelope; count the files.
 	for _, envelope := range envelopes[activeEvidenceStartCount:] {
-		if fold := fileReachabilityFoldFromDigest(envelope); fold != nil {
+		if fold := screach.FileReachabilityFoldFromDigest(envelope); fold != nil {
 			activeEvidenceFacts += fold.Files() - 1
 		}
 	}
 
 	envelopes, expansion, err := h.loadSupplyChainImpactPostActiveEvidence(ctx, intent, envelopes, assetOwned, budget, &truncation, scoped, &timing)
 	if err != nil {
-		return supplyChainImpactLoadedEvidence{}, timing, err
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, err
 	}
 	osPackageAdvisoryFacts := expansion.osPackageAdvisory
 	osPackageAdvisorySkipped := expansion.osPackageAdvisorySkipped
@@ -157,52 +162,52 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	// loop, the resolved-digest re-run (#5464), and the peer-identity pass
 	// (#5468).
 	floorArmed := h.ProducerReadiness != nil && h.crossScopeProducerLookupPlanned(activeEvidenceFilter)
-	producerDelta := crossScopeProducerDelta6702(floor.producerFactsBefore, envelopes)
+	producerDelta := evidence.CrossScopeProducerDelta6702(floor.producerFactsBefore, envelopes)
 	if deferral := h.crossScopeProducerDeferralAfterLoad(ctx, floor, intent, envelopes); deferral != nil {
-		emitAnchorProbe6702(ctx, h.Logger, intent, floorArmed, producerDelta, true, envelopes, nil)
-		return supplyChainImpactLoadedEvidence{}, timing, deferral
+		evidence.EmitAnchorProbe6702(ctx, h.Logger, intent, floorArmed, producerDelta, true, envelopes, nil)
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, deferral
 	}
 
 	reach, err := h.loadSupplyChainImpactReachabilityStage(ctx, intent, envelopes, assetOwned, budget, &truncation, &timing)
 	if err != nil {
-		return supplyChainImpactLoadedEvidence{}, timing, err
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, err
 	}
 	envelopes = reach.envelopes
 
 	// A refused manifest base is incomplete evidence: the pass upserts but
 	// retracts nothing (#10109).
-	truncation.manifestRefused = manifestRefused
+	truncation.ManifestRefused = manifestRefused
 
-	return supplyChainImpactLoadedEvidence{
-		envelopes:                       envelopes,
-		aliasGroupConfig:                supplyChainImpactAliasGroupConfig(h),
-		scopeFacts:                      scopeFacts,
-		scopeFilesDelegated:             scopeFilesDelegated,
-		scopeFactKinds:                  scopeFactKinds,
-		repositoryFacts:                 repositoryFacts,
-		manifestDependencyFacts:         manifestDependencyFacts,
-		activeEvidenceFacts:             activeEvidenceFacts,
-		truncation:                      truncation,
-		suppressionEvidenceTruncated:    truncation.any(),
-		expansionEnvelopes:              budget.used,
-		budgetEnvelopes:                 budget.used,
-		budgetPayloadBytes:              budget.bytesUsed,
-		activeEvidence:                  budget.activeEvidence,
-		osPackageAdvisoryFacts:          osPackageAdvisoryFacts,
-		osPackageAdvisoryTargetsSkipped: osPackageAdvisorySkipped,
-		scannerAnalysisScopeFacts:       scannerAnalysisScopeFacts,
-		resolvedDigestEvidenceFacts:     resolvedDigestEvidenceFacts,
-		ssmHostFacts:                    ssmHostFacts,
-		ssmHostTargetsSkipped:           ssmHostSkipped,
-		pythonReachabilityFacts:         reach.pythonFiles,
-		pythonReachabilityPayloadBytes:  reach.pythonBytes,
-		jvmReachabilityFactCount:        reach.jvmCount,
-		goReachabilityFacts:             reach.goCount, goEvidence: reach.goEvidence,
-		postSecurityAlertScopeFacts: reach.postSecurityAlertFacts, securityAlertScopingApplied: reach.securityAlertApplied,
-		securityAlertScopedOutFacts: reach.securityAlertScopedOut, floorArmed: floorArmed,
-		crossScopeProducerDelta: producerDelta, scoped: scoped,
-		scopedFallbackOutOfStamp: scopedFallback, expansionBounds: bounds,
-		filter: finalSupplyChainImpactLoadedFilter(activeEvidenceFilter, envelopes, reach.securityAlertApplied),
+	return evidence.SupplyChainImpactLoadedEvidence{
+		Envelopes:                       envelopes,
+		AliasGroupConfig:                supplyChainImpactAliasGroupConfig(h),
+		ScopeFacts:                      scopeFacts,
+		ScopeFilesDelegated:             scopeFilesDelegated,
+		ScopeFactKinds:                  scopeFactKinds,
+		RepositoryFacts:                 repositoryFacts,
+		ManifestDependencyFacts:         manifestDependencyFacts,
+		ActiveEvidenceFacts:             activeEvidenceFacts,
+		Truncation:                      truncation,
+		SuppressionEvidenceTruncated:    truncation.Any(),
+		ExpansionEnvelopes:              budget.Used,
+		BudgetEnvelopes:                 budget.Used,
+		BudgetPayloadBytes:              budget.BytesUsed,
+		ActiveEvidence:                  budget.ActiveEvidence,
+		OsPackageAdvisoryFacts:          osPackageAdvisoryFacts,
+		OsPackageAdvisoryTargetsSkipped: osPackageAdvisorySkipped,
+		ScannerAnalysisScopeFacts:       scannerAnalysisScopeFacts,
+		ResolvedDigestEvidenceFacts:     resolvedDigestEvidenceFacts,
+		SsmHostFacts:                    ssmHostFacts,
+		SsmHostTargetsSkipped:           ssmHostSkipped,
+		PythonReachabilityFacts:         reach.pythonFiles,
+		PythonReachabilityPayloadBytes:  reach.pythonBytes,
+		JvmReachabilityFactCount:        reach.jvmCount,
+		GoReachabilityFacts:             reach.goCount, GoEvidence: reach.goEvidence,
+		PostSecurityAlertScopeFacts: reach.postSecurityAlertFacts, SecurityAlertScopingApplied: reach.securityAlertApplied,
+		SecurityAlertScopedOutFacts: reach.securityAlertScopedOut, FloorArmed: floorArmed,
+		CrossScopeProducerDelta: producerDelta, Scoped: scoped,
+		ScopedFallbackOutOfStamp: scopedFallback, ExpansionBounds: bounds,
+		Filter: evidence.FinalSupplyChainImpactLoadedFilter(activeEvidenceFilter, envelopes, reach.securityAlertApplied),
 	}, timing, nil
 }
 
@@ -213,8 +218,8 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 func (h SupplyChainImpactHandler) scopeFactKindsForLoad() ([]string, bool) {
 	if h.FactLoader != nil {
 		_, hasActive := h.FactLoader.(activeSupplyChainImpactFactLoader)
-		_, hasPython := h.FactLoader.(pythonReachabilityFileFolder)
-		_, hasJVM := h.FactLoader.(activeJVMReachabilityFactLoader)
+		_, hasPython := h.FactLoader.(screach.PythonReachabilityFileFolder)
+		_, hasJVM := h.FactLoader.(screach.ActiveJVMReachabilityFactLoader)
 		if hasActive && hasPython && hasJVM {
 			return supplyChainImpactFactKindsWithoutFiles(), true
 		}
@@ -228,7 +233,7 @@ type supplyChainImpactReachabilityStage struct {
 	pythonBytes            int64
 	jvmCount               int
 	goCount                int
-	goEvidence             []GoEvidenceGeneration
+	goEvidence             []writer.GoEvidenceGeneration
 	securityAlertApplied   bool
 	securityAlertScopedOut int
 	postSecurityAlertFacts int
@@ -239,9 +244,9 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactReachabilityStage(
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
 	assetOwned bool,
-	budget *supplyChainImpactEvidenceBudget,
-	truncation *supplyChainImpactTruncation,
-	timing *supplyChainImpactTiming,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
+	truncation *evidence.SupplyChainImpactTruncation,
+	timing *evidence.SupplyChainImpactTiming,
 ) (supplyChainImpactReachabilityStage, error) {
 	envelopes, alertApplied, alertScopedOut, postAlertFacts := applySupplyChainImpactSecurityAlertScope(intent, envelopes, timing)
 	if assetOwned {
@@ -255,20 +260,20 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactReachabilityStage(
 	jvmReachabilityStartCount := len(envelopes)
 	phaseStarted := time.Now()
 	jvmReachabilityFacts, err := h.loadActiveJVMReachabilityFacts(ctx, envelopes)
-	timing.loadJVMReachabilityDuration = time.Since(phaseStarted)
+	timing.LoadJVMReachabilityDuration = time.Since(phaseStarted)
 	if err != nil {
 		return supplyChainImpactReachabilityStage{}, fmt.Errorf("load active JVM reachability facts: %w", err)
 	}
-	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, jvmReachabilityFacts...)
+	envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, jvmReachabilityFacts...)
 	jvmCount := len(envelopes) - jvmReachabilityStartCount
 
 	phaseStarted = time.Now()
 	pythonReachability, err := h.loadPythonReachabilityEvidenceFacts(ctx, intent, envelopes)
-	timing.loadPythonReachabilityDuration = time.Since(phaseStarted)
+	timing.LoadPythonReachabilityDuration = time.Since(phaseStarted)
 	if err != nil {
 		return supplyChainImpactReachabilityStage{}, fmt.Errorf("load Python reachability evidence facts: %w", err)
 	}
-	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, pythonReachability.envelopes...)
+	envelopes = evidence.AppendUniqueSupplyChainImpactFacts(envelopes, pythonReachability.Envelopes...)
 
 	envelopes, goCount, goEvidence, err := h.appendGoReachabilityEvidenceFacts(ctx, envelopes, budget, truncation, timing)
 	if err != nil {
@@ -281,8 +286,8 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactReachabilityStage(
 	}
 	return supplyChainImpactReachabilityStage{
 		envelopes:              envelopes,
-		pythonFiles:            pythonReachability.foldedFiles,
-		pythonBytes:            pythonReachability.foldedBytes,
+		pythonFiles:            pythonReachability.FoldedFiles,
+		pythonBytes:            pythonReachability.FoldedBytes,
 		jvmCount:               jvmCount,
 		goCount:                goCount,
 		goEvidence:             goEvidence,
@@ -314,8 +319,8 @@ type supplyChainImpactCrossScopeFloor struct {
 // supplyChainImpactAliasGroupConfig resolves the grouping config for one
 // pass from the handler's operator lists. The lists ship empty; populating
 // them is an operator act.
-func supplyChainImpactAliasGroupConfig(h SupplyChainImpactHandler) supplyChainAliasGroupConfig {
-	return supplyChainAliasGroupConfigFromLists(h.AdvisoryGroupAllowList, h.AdvisoryGroupDenyList)
+func supplyChainImpactAliasGroupConfig(h SupplyChainImpactHandler) advisory.SupplyChainAliasGroupConfig {
+	return evaluate.SupplyChainAliasGroupConfigFromLists(h.AdvisoryGroupAllowList, h.AdvisoryGroupDenyList)
 }
 
 // armCrossScopeProducerFloor samples producer readiness before the first
@@ -336,7 +341,7 @@ func (h SupplyChainImpactHandler) armCrossScopeProducerFloor(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
-	filter SupplyChainImpactFactFilter,
+	filter evidence.SupplyChainImpactFactFilter,
 ) (supplyChainImpactCrossScopeFloor, error) {
 	sampledAt := time.Now()
 	signal, err := crossscope.CheckProducerReadinessBeforeLoadWithLedger(
@@ -348,7 +353,7 @@ func (h SupplyChainImpactHandler) armCrossScopeProducerFloor(
 	return supplyChainImpactCrossScopeFloor{
 		signal:              signal,
 		sampledAt:           sampledAt,
-		producerFactsBefore: countSupplyChainImpactCrossScopeProducerFacts(envelopes),
+		producerFactsBefore: evidence.CountSupplyChainImpactCrossScopeProducerFacts(envelopes),
 	}, nil
 }
 
@@ -387,68 +392,13 @@ func (h SupplyChainImpactHandler) crossScopeProducerDeferralAfterLoad(
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
 ) error {
-	resolved := countSupplyChainImpactCrossScopeProducerFacts(envelopes)
+	resolved := evidence.CountSupplyChainImpactCrossScopeProducerFacts(envelopes)
 	for producer, before := range floor.producerFactsBefore {
 		resolved[producer] -= before
 	}
 	return crossscope.ApplyProducerReadinessPostLoad(
 		ctx, h.Logger, h.ReadinessWaits, floor.signal, resolved, intent, floor.sampledAt,
 	)
-}
-
-// supplyChainImpactProducerFactKindByDomain maps each producer domain
-// crossscope.dependencyCatalog declares for supply_chain_impact to the fact kind
-// that producer writes.
-//
-// The floor needs this because supply_chain_impact's cross-scope read is the
-// SHARED active-evidence reader (listActiveSupplyChainImpactFactsQuery), which
-// returns twenty-odd fact kinds — sbom.component, vulnerability.*,
-// package_registry.*, file. The CI/CD consumer does not need an equivalent: its
-// cross-scope load asks a dedicated reader that returns container-image-identity
-// support facts and nothing else, so for it any returned envelope is producer
-// output and a plain envelope count is the right signal.
-//
-// Counting every envelope here instead would let a pass that resolved a pile of
-// SBOM components and zero producer facts disarm the floor, which is the exact
-// case the floor exists for.
-//
-// The two entries are the two writer constants, not restatements of them:
-// container_image_identity_writer.go and ci_cd_run_correlation_writer.go define
-// the kinds these producers publish under.
-// TestSupplyChainImpactProducerFactKindsCoverEveryDeclaredProducer fails if a
-// third producer joins the catalog without an entry here, because that
-// producer's output would silently never disarm the floor.
-var supplyChainImpactProducerFactKindByDomain = map[reducercontract.Domain]string{
-	reducercontract.DomainContainerImageIdentity: reducercontract.ContainerImageIdentityFactKind,
-	reducercontract.DomainCICDRunCorrelation:     cicdrun.CICDRunCorrelationFactKind,
-}
-
-// countSupplyChainImpactCrossScopeProducerFacts counts the envelopes written by
-// each declared cross-scope producer, keyed by that producer's domain. The floor
-// reads the DELTA across the active-evidence stages rather than these absolute
-// numbers, so a producer fact that happened to live in the consumer's own
-// vulnerability scope cannot stand in for one the cross-scope read actually
-// resolved.
-//
-// Keyed by domain rather than summed, because an envelope carries the identity
-// of the producer that wrote it and a total does not. The floor compares each
-// producer's count against that producer's own readiness answer.
-func countSupplyChainImpactCrossScopeProducerFacts(envelopes []facts.Envelope) map[reducercontract.Domain]int {
-	producerByKind := make(map[string]reducercontract.Domain, len(supplyChainImpactProducerFactKindByDomain))
-	for _, dependency := range crossscope.DependenciesForRegistration(reducercontract.DomainSupplyChainImpact) {
-		for _, producer := range dependency.ProducerDomains {
-			if kind, ok := supplyChainImpactProducerFactKindByDomain[producer]; ok {
-				producerByKind[kind] = producer
-			}
-		}
-	}
-	resolved := make(map[reducercontract.Domain]int, len(producerByKind))
-	for _, envelope := range envelopes {
-		if producer, ok := producerByKind[envelope.FactKind]; ok {
-			resolved[producer]++
-		}
-	}
-	return resolved
 }
 
 // crossScopeProducerLookupPlanned reports whether this pass can reach a producer
@@ -485,7 +435,7 @@ func countSupplyChainImpactCrossScopeProducerFacts(envelopes []facts.Envelope) m
 // direction: a missed gate leaves the pre-floor behaviour, where a wrong gate
 // would defer a pass that could never resolve anything. It is recorded as a
 // residual window in (#5709).
-func (h SupplyChainImpactHandler) crossScopeProducerLookupPlanned(filter SupplyChainImpactFactFilter) bool {
+func (h SupplyChainImpactHandler) crossScopeProducerLookupPlanned(filter evidence.SupplyChainImpactFactFilter) bool {
 	if _, ok := h.FactLoader.(activeSupplyChainImpactFactLoader); !ok {
 		return false
 	}

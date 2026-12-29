@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
 // TestBuildSupplyChainImpactFindingsRemediationDPKGDirectUpgrade proves that
@@ -20,7 +21,7 @@ func TestBuildSupplyChainImpactFindingsRemediationDPKGDirectUpgrade(t *testing.T
 		ObservedVersion:    "1.2.3-1",
 		FixedVersion:       "1.2.3-2",
 		FixedVersionSource: "debian",
-		MatchReason:        supplyChainVersionReasonDPKGExactAffected,
+		MatchReason:        scfinding.SupplyChainVersionReasonDPKGExactAffected,
 		DirectDependency:   boolPtr(true),
 		DependencyPath:     []string{"openssl"},
 		FixedVersionBranches: []FixedVersionBranch{

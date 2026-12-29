@@ -7,33 +7,20 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"sort"
-	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
-
-// scopedPassCVEIDs decides whether this pass re-derives a scoped set (#9779).
-// Only a one-hop pass whose stamp names a bounded CVE set qualifies: the
-// sentinel, a stamp without a set, and any genuine pass (including an owed
-// retry, which may be establishing rows) run full.
-func scopedPassCVEIDs(intent reducercontract.Intent) []string {
-	if !fanOutOneHop(intent) {
-		return nil
-	}
-	stamp := fanOutStampCVEIDs(intent)
-	if len(stamp) == 0 || fanOutStampSentinel(stamp) {
-		return nil
-	}
-	out := append([]string(nil), stamp...)
-	sort.Strings(out)
-	return out
-}
 
 // scopedSupplyChainImpactFilter derives the cross-scope evidence filter for
 // one pass. A scoped pass derives it from the stamped envelopes and
@@ -43,14 +30,14 @@ func scopedPassCVEIDs(intent reducercontract.Intent) []string {
 // cross-scope, so envelope derivation alone would miss them on the first
 // round; the follow-up path never re-adds them (it only intersects), so the
 // loop still terminates.
-func (h SupplyChainImpactHandler) scopedSupplyChainImpactFilter(envelopes []facts.Envelope, scoped *scopedSupplyChainImpactScope) SupplyChainImpactFactFilter {
+func (h SupplyChainImpactHandler) scopedSupplyChainImpactFilter(envelopes []facts.Envelope, scoped *evidence.ScopedSupplyChainImpactScope) evidence.SupplyChainImpactFactFilter {
 	if scoped == nil {
-		return supplyChainImpactFilter(envelopes)
+		return evidence.SupplyChainImpactFilter(envelopes)
 	}
 	filter := restrictSupplyChainImpactFilter(
-		supplyChainImpactFilter(scopeSupplyChainImpactEnvelopes(envelopes, scoped)), scoped)
-	filter.PackageIDs = unionSortedStrings(filter.PackageIDs, setKeys(scoped.packages))
-	filter.PURLs = unionSortedStrings(filter.PURLs, setKeys(scoped.purls))
+		evidence.SupplyChainImpactFilter(scopeSupplyChainImpactEnvelopes(envelopes, scoped)), scoped)
+	filter.PackageIDs = finding.UnionSortedStrings(filter.PackageIDs, evidence.SetKeys(scoped.Packages))
+	filter.PURLs = finding.UnionSortedStrings(filter.PURLs, evidence.SetKeys(scoped.Purls))
 	return filter
 }
 
@@ -78,8 +65,8 @@ func (h SupplyChainImpactHandler) scopedSupplyChainImpactFilterEnvelopes(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
-) (*scopedSupplyChainImpactScope, []facts.Envelope, bool) {
-	if cves := scopedPassCVEIDs(intent); len(cves) > 0 && h.AuthorizedEvidenceLoader == nil && !h.authorizedStaticOnly {
+) (*evidence.ScopedSupplyChainImpactScope, []facts.Envelope, bool) {
+	if cves := fanout.ScopedPassCVEIDsExported(intent); len(cves) > 0 && h.AuthorizedEvidenceLoader == nil && !h.authorizedStaticOnly {
 		if scoped := h.scopeSupplyChainImpactPass(ctx, intent, envelopes, cves); scoped != nil {
 			if h.outOfStampReapRequired(ctx, intent, cves) {
 				return nil, envelopes, true
@@ -127,9 +114,9 @@ func (h SupplyChainImpactHandler) scopeSupplyChainImpactPass(
 	intent reducercontract.Intent,
 	scopeEnvelopes []facts.Envelope,
 	stamp []string,
-) *scopedSupplyChainImpactScope {
-	var seeds []ScopedFindingPackage
-	if source, ok := h.FactLoader.(scopedFindingPackageSource); ok && source != nil {
+) *evidence.ScopedSupplyChainImpactScope {
+	var seeds []evidence.ScopedFindingPackage
+	if source, ok := h.FactLoader.(evidence.ScopedFindingPackageSource); ok && source != nil {
 		rows, err := source.ListScopedSupplyChainImpactFindingPackages(ctx, intent.ScopeID, intent.GenerationID, stamp)
 		if err != nil {
 			// The pass runs full, which is correct but loses the scoping, so
@@ -139,7 +126,7 @@ func (h SupplyChainImpactHandler) scopeSupplyChainImpactPass(
 				h.Logger.WarnContext(ctx, "supply chain impact scoped seed read failed; running the pass full",
 					slog.String("scope_id", intent.ScopeID),
 					slog.String("generation_id", intent.GenerationID),
-					slog.Bool("supports_not_ready", errors.As(err, new(*SupplyChainImpactSupportsNotReadyError))),
+					slog.Bool("supports_not_ready", errors.As(err, new(*finding.SupplyChainImpactSupportsNotReadyError))),
 					slog.String("error", err.Error()),
 				)
 			}
@@ -147,7 +134,7 @@ func (h SupplyChainImpactHandler) scopeSupplyChainImpactPass(
 		}
 		seeds = rows
 	}
-	scope, ok := seedScopedSupplyChainImpactScope(scopeEnvelopes, seeds, stamp)
+	scope, ok := evidence.SeedScopedSupplyChainImpactScope(scopeEnvelopes, seeds, stamp)
 	if !ok {
 		return nil
 	}
@@ -160,9 +147,9 @@ func (h SupplyChainImpactHandler) scopeSupplyChainImpactPass(
 // manifest content for seeded names, and envelopes with no CVE or package
 // linkage, which cannot be attributed to a change and stay. Everything else
 // belongs to findings this pass does not re-derive.
-func scopeSupplyChainImpactEnvelopes(envelopes []facts.Envelope, scope *scopedSupplyChainImpactScope) []facts.Envelope {
-	stampSet := make(map[string]struct{}, len(scope.cves))
-	for _, id := range scope.cves {
+func scopeSupplyChainImpactEnvelopes(envelopes []facts.Envelope, scope *evidence.ScopedSupplyChainImpactScope) []facts.Envelope {
+	stampSet := make(map[string]struct{}, len(scope.Cves))
+	for _, id := range scope.Cves {
 		stampSet[id] = struct{}{}
 	}
 	out := make([]facts.Envelope, 0, len(envelopes))
@@ -176,13 +163,13 @@ func scopeSupplyChainImpactEnvelopes(envelopes []facts.Envelope, scope *scopedSu
 
 // scopedEnvelopeIncluded is the per-envelope rule behind
 // scopeSupplyChainImpactEnvelopes.
-func scopedEnvelopeIncluded(envelope facts.Envelope, scope *scopedSupplyChainImpactScope, stampSet map[string]struct{}) bool {
+func scopedEnvelopeIncluded(envelope facts.Envelope, scope *evidence.ScopedSupplyChainImpactScope, stampSet map[string]struct{}) bool {
 	switch envelope.FactKind {
 	case chain.VulnerabilityCVEFactKind,
 		chain.VulnerabilityAffectedPackageFactKind,
 		chain.VulnerabilityAffectedProductFactKind:
-		return stampReachesAdvisory(envelope.Payload, stampSet) ||
-			scopedAdvisoryLinked(scope, envelope.Payload)
+		return evidence.StampReachesAdvisory(envelope.Payload, stampSet) ||
+			evidence.ScopedAdvisoryLinked(scope, envelope.Payload)
 	case chain.VulnerabilityGoCallReachabilityFactKind:
 		_, ok := stampSet[payloadcore.PayloadStr(envelope.Payload, "osv_id")]
 		return ok
@@ -195,7 +182,7 @@ func scopedEnvelopeIncluded(envelope facts.Envelope, scope *scopedSupplyChainImp
 		return scopedEnvelopePackageLinked(envelope, scope)
 	case chain.VulnerabilityEPSSScoreFactKind,
 		chain.VulnerabilityKnownExploitedFactKind:
-		_, ok := stampSet[supplyChainCVEID(envelope.Payload)]
+		_, ok := stampSet[suppress.SupplyChainCVEID(envelope.Payload)]
 		return ok
 	case chain.VulnerabilitySuppressionFactKind:
 		if scopeMap := payloadcore.PayloadMap(envelope.Payload, "scope"); scopeMap != nil {
@@ -219,14 +206,14 @@ func scopedEnvelopeIncluded(envelope facts.Envelope, scope *scopedSupplyChainImp
 }
 
 // scopedEnvelopePackageLinked reports whether an envelope names a seeded package.
-func scopedEnvelopePackageLinked(envelope facts.Envelope, scope *scopedSupplyChainImpactScope) bool {
+func scopedEnvelopePackageLinked(envelope facts.Envelope, scope *evidence.ScopedSupplyChainImpactScope) bool {
 	for _, key := range scopedEnvelopePackageKeys(envelope) {
-		if _, ok := scope.packages[key]; ok {
+		if _, ok := scope.Packages[key]; ok {
 			return true
 		}
 	}
 	for _, purl := range scopedEnvelopePURLs(envelope) {
-		if _, ok := scope.purls[purl]; ok {
+		if _, ok := scope.Purls[purl]; ok {
 			return true
 		}
 	}
@@ -240,7 +227,7 @@ func scopedEnvelopePackageKeys(envelope facts.Envelope) []string {
 	var out []string
 	switch envelope.FactKind {
 	case chain.VulnerabilityAffectedPackageFactKind:
-		out = append(out, canonicalSupplyChainAffectedPackageID(
+		out = append(out, advisory.CanonicalSupplyChainAffectedPackageID(
 			payloadcore.PayloadStr(envelope.Payload, "package_id"),
 			payloadcore.PayloadStr(envelope.Payload, "purl")))
 	case chain.PackageRegistryPackageFactKind,
@@ -248,7 +235,7 @@ func scopedEnvelopePackageKeys(envelope facts.Envelope) []string {
 		chain.VulnerabilityGoModuleEvidenceFactKind:
 		out = append(out, payloadcore.PayloadStr(envelope.Payload, "package_id"))
 	case chain.SBOMComponentFactKind:
-		out = append(out, canonicalSupplyChainAffectedPackageID(
+		out = append(out, advisory.CanonicalSupplyChainAffectedPackageID(
 			payloadcore.PayloadStr(envelope.Payload, "package_id"),
 			payloadcore.PayloadStr(envelope.Payload, "purl")))
 	case chain.VulnerabilitySuppressionFactKind:
@@ -298,9 +285,9 @@ func scopedEnvelopePURLs(envelope facts.Envelope) []string {
 // It never adds values, so a follow-up it empties ends the until-stable loop
 // instead of spinning on re-requested seeds: callers union the finding-row
 // seeds into the initial filter only.
-func restrictSupplyChainImpactFilter(filter SupplyChainImpactFactFilter, scope *scopedSupplyChainImpactScope) SupplyChainImpactFactFilter {
-	stampSet := make(map[string]struct{}, len(scope.cves))
-	for _, id := range scope.cves {
+func restrictSupplyChainImpactFilter(filter evidence.SupplyChainImpactFactFilter, scope *evidence.ScopedSupplyChainImpactScope) evidence.SupplyChainImpactFactFilter {
+	stampSet := make(map[string]struct{}, len(scope.Cves))
+	for _, id := range scope.Cves {
 		stampSet[id] = struct{}{}
 	}
 	intersect := func(values []string, set map[string]struct{}) []string {
@@ -313,92 +300,29 @@ func restrictSupplyChainImpactFilter(filter SupplyChainImpactFactFilter, scope *
 		return kept
 	}
 	filter.CVEIDs = intersect(filter.CVEIDs, stampSet)
-	filter.UpstreamCVEIDs = intersect(filter.UpstreamCVEIDs, scope.upstream)
-	filter.PackageIDs = intersect(filter.PackageIDs, scope.packages)
-	filter.SeedPackageIDs = intersect(filter.SeedPackageIDs, scope.packages)
-	filter.PURLs = intersect(filter.PURLs, scope.purls)
-	filter.SeedPURLs = intersect(filter.SeedPURLs, scope.purls)
-	filter.AdvisoryIDs = intersect(filter.AdvisoryIDs, scope.advisoryIDs)
+	filter.UpstreamCVEIDs = intersect(filter.UpstreamCVEIDs, scope.Upstream)
+	filter.PackageIDs = intersect(filter.PackageIDs, scope.Packages)
+	filter.SeedPackageIDs = intersect(filter.SeedPackageIDs, scope.Packages)
+	filter.PURLs = intersect(filter.PURLs, scope.Purls)
+	filter.SeedPURLs = intersect(filter.SeedPURLs, scope.Purls)
+	filter.AdvisoryIDs = intersect(filter.AdvisoryIDs, scope.AdvisoryIDs)
 	return filter
-}
-
-// restrictManifestFilterToScope unions the finding-row seeds into a manifest
-// filter derived from scope envelopes while preserving each seed's normalized
-// ecosystem pairing (#11904): finding rows name packages whose advisories may
-// live cross-scope, so envelope derivation alone would miss their manifest
-// names. Any seed with no ecosystem folds into each present ecosystem as a
-// fallback for parity.
-func restrictManifestFilterToScope(
-	byEcosystem map[string]map[string]struct{},
-	scope *scopedSupplyChainImpactScope,
-) map[string]map[string]struct{} {
-	if byEcosystem == nil {
-		byEcosystem = map[string]map[string]struct{}{}
-	}
-	if scope == nil {
-		return byEcosystem
-	}
-	ensureBucket := func(eco string) map[string]struct{} {
-		names := byEcosystem[eco]
-		if names == nil {
-			names = map[string]struct{}{}
-			byEcosystem[eco] = names
-		}
-		return names
-	}
-	for eco := range scope.ecosystems {
-		if eco != "" {
-			ensureBucket(eco)
-		}
-	}
-	for eco, names := range scope.namesByEcosystem {
-		if eco == "" {
-			continue
-		}
-		bucket := ensureBucket(eco)
-		for name := range names {
-			if trimmed := strings.TrimSpace(name); trimmed != "" {
-				bucket[trimmed] = struct{}{}
-			}
-		}
-	}
-	if len(scope.fallbackNames) > 0 {
-		for eco := range byEcosystem {
-			bucket := byEcosystem[eco]
-			for name := range scope.fallbackNames {
-				if trimmed := strings.TrimSpace(name); trimmed != "" {
-					bucket[trimmed] = struct{}{}
-				}
-			}
-		}
-	}
-	return byEcosystem
-}
-
-// setKeys returns the sorted keys of a set.
-func setKeys(set map[string]struct{}) []string {
-	out := make([]string, 0, len(set))
-	for key := range set {
-		out = append(out, key)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // emitScopedPassSignals records how one findings pass ran (#9779): one
 // pass-total count by mode, once per pass that completes its evidence load,
 // whatever the downstream stages do, so scoped and full stay comparable.
-func (h SupplyChainImpactHandler) emitScopedPassSignals(ctx context.Context, intent reducercontract.Intent, loaded supplyChainImpactLoadedEvidence) {
-	h.countSupplyChainImpactPass(ctx, supplyChainImpactPassMode(intent, loaded))
+func (h SupplyChainImpactHandler) emitScopedPassSignals(ctx context.Context, intent reducercontract.Intent, loaded evidence.SupplyChainImpactLoadedEvidence) {
+	h.countSupplyChainImpactPass(ctx, evidence.SupplyChainImpactPassMode(intent, loaded))
 }
 
 // mergeScopedPassSubSignals adds the #9779 re-derivation signals to a
 // result's sub-signals: the stamped set size and the evidence envelopes a
 // scoped pass loaded (zero on a full pass, so the series stays comparable).
-func mergeScopedPassSubSignals(subSignals map[string]float64, loaded supplyChainImpactLoadedEvidence) {
-	subSignals["scoped_cve_count"] = float64(len(scopedWriteCVEIDs(loaded)))
-	if loaded.scoped != nil {
-		subSignals["scoped_evidence_envelopes"] = float64(loaded.evidenceEnvelopeCount())
+func mergeScopedPassSubSignals(subSignals map[string]float64, loaded evidence.SupplyChainImpactLoadedEvidence) {
+	subSignals["scoped_cve_count"] = float64(len(evidence.ScopedWriteCVEIDs(loaded)))
+	if loaded.Scoped != nil {
+		subSignals["scoped_evidence_envelopes"] = float64(loaded.EvidenceEnvelopeCount())
 	} else {
 		subSignals["scoped_evidence_envelopes"] = 0
 	}

@@ -9,12 +9,14 @@ import (
 	"slices"
 	"testing"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // scopedSeedLoader is the stub scope-fact loader plus the finding-row seed
@@ -62,7 +64,7 @@ func scopedPassCount(t *testing.T, reader *sdkmetric.ManualReader) int64 {
 			}
 			for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
 				mode, _ := dp.Attributes.Value("mode")
-				if mode.AsString() == passModeScoped {
+				if mode.AsString() == evidence.PassModeScoped {
 					out += dp.Value
 				}
 			}
@@ -215,26 +217,26 @@ func TestScopedPassCVEIDsRunsFullOtherwise(t *testing.T) {
 	t.Parallel()
 
 	bounded := scopedStampPayload("CVE-2026-9001")
-	if got := scopedPassCVEIDs(fanOutIntent(1, bounded)); !reflect.DeepEqual(got, []string{"CVE-2026-9001"}) {
+	if got := fanout.ScopedPassCVEIDsExported(fanOutIntent(1, bounded)); !reflect.DeepEqual(got, []string{"CVE-2026-9001"}) {
 		t.Fatalf("bounded one-hop scope = %v, want the stamp", got)
 	}
 	sentinel := scopedStampPayload(FanOutStampSentinel)
-	if got := scopedPassCVEIDs(fanOutIntent(1, sentinel)); got != nil {
+	if got := fanout.ScopedPassCVEIDsExported(fanOutIntent(1, sentinel)); got != nil {
 		t.Fatalf("sentinel scope = %v, want full", got)
 	}
-	if got := scopedPassCVEIDs(fanOutIntent(1, map[string]any{})); got != nil {
+	if got := fanout.ScopedPassCVEIDsExported(fanOutIntent(1, map[string]any{})); got != nil {
 		t.Fatalf("unstamped scope = %v, want full", got)
 	}
 	stampOnly := map[string]any{PayloadKeyFanOutOrigin: map[string]any{"scope_id": "s"}}
-	if got := scopedPassCVEIDs(fanOutIntent(1, stampOnly)); got != nil {
+	if got := fanout.ScopedPassCVEIDsExported(fanOutIntent(1, stampOnly)); got != nil {
 		t.Fatalf("set-less stamp scope = %v, want full", got)
 	}
-	if got := scopedPassCVEIDs(fanOutIntent(2, bounded)); got != nil {
+	if got := fanout.ScopedPassCVEIDsExported(fanOutIntent(2, bounded)); got != nil {
 		t.Fatalf("retry scope = %v, want full: a later attempt is genuine again", got)
 	}
 	owed := scopedStampPayload("CVE-2026-9001")
 	owed[PayloadKeyFanOutOwed] = true
-	if got := scopedPassCVEIDs(fanOutIntent(1, owed)); got != nil {
+	if got := fanout.ScopedPassCVEIDsExported(fanOutIntent(1, owed)); got != nil {
 		t.Fatalf("owed scope = %v, want full: the retry may be establishing rows", got)
 	}
 }
@@ -345,15 +347,15 @@ func TestScopedPassBridgesDistroSpellingViaUpstream(t *testing.T) {
 	}}
 	stamp := []string{cve}
 
-	scope, ok := seedScopedSupplyChainImpactScope([]facts.Envelope{record, affected, other}, seeds, stamp)
+	scope, ok := evidence.SeedScopedSupplyChainImpactScope([]facts.Envelope{record, affected, other}, seeds, stamp)
 	if !ok {
 		t.Fatal("seedScopedSupplyChainImpactScope() = false, want a scope: the bridged record and finding row must seed")
 	}
-	if _, ok := scope.upstream[cve]; !ok {
-		t.Errorf("scope.upstream = %v, want %s from the record's upstream list", setKeys(scope.upstream), cve)
+	if _, ok := scope.Upstream[cve]; !ok {
+		t.Errorf("scope.upstream = %v, want %s from the record's upstream list", evidence.SetKeys(scope.Upstream), cve)
 	}
-	if _, ok := scope.advisoryIDs[distro]; !ok {
-		t.Errorf("scope.advisoryIDs = %v, want %s from the record and finding row", setKeys(scope.advisoryIDs), distro)
+	if _, ok := scope.AdvisoryIDs[distro]; !ok {
+		t.Errorf("scope.advisoryIDs = %v, want %s from the record and finding row", evidence.SetKeys(scope.AdvisoryIDs), distro)
 	}
 
 	stampSet := map[string]struct{}{cve: {}}
@@ -367,7 +369,7 @@ func TestScopedPassBridgesDistroSpellingViaUpstream(t *testing.T) {
 	}
 
 	subset := scopeSupplyChainImpactEnvelopes([]facts.Envelope{record, affected, other}, scope)
-	filter := restrictSupplyChainImpactFilter(supplyChainImpactFilter(subset), scope)
+	filter := restrictSupplyChainImpactFilter(evidence.SupplyChainImpactFilter(subset), scope)
 	if !slices.Contains(filter.UpstreamCVEIDs, cve) {
 		t.Errorf("restricted UpstreamCVEIDs = %v, want %s: the suppression arm must survive restriction", filter.UpstreamCVEIDs, cve)
 	}
@@ -394,14 +396,14 @@ func TestScopedPassSeedsStampKeysOnUpstreamArm(t *testing.T) {
 	seeds := []ScopedFindingPackage{{
 		CVEID: cve, AdvisoryID: distro, PackageID: "os://debian/curl", Ecosystem: "os",
 	}}
-	scope, ok := seedScopedSupplyChainImpactScope([]facts.Envelope{affected}, seeds, []string{cve})
+	scope, ok := evidence.SeedScopedSupplyChainImpactScope([]facts.Envelope{affected}, seeds, []string{cve})
 	if !ok {
 		t.Fatal("seedScopedSupplyChainImpactScope() = false, want a scope: the finding row must seed without any own-scope record")
 	}
-	if _, ok := scope.upstream[cve]; !ok {
-		t.Errorf("scope.upstream = %v, want %s from the stamp itself", setKeys(scope.upstream), cve)
+	if _, ok := scope.Upstream[cve]; !ok {
+		t.Errorf("scope.upstream = %v, want %s from the stamp itself", evidence.SetKeys(scope.Upstream), cve)
 	}
-	if _, ok := scope.advisoryIDs[distro]; !ok {
-		t.Errorf("scope.advisoryIDs = %v, want %s from the finding row", setKeys(scope.advisoryIDs), distro)
+	if _, ok := scope.AdvisoryIDs[distro]; !ok {
+		t.Errorf("scope.advisoryIDs = %v, want %s from the finding row", evidence.SetKeys(scope.AdvisoryIDs), distro)
 	}
 }

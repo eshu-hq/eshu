@@ -12,6 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 // TestDigestlessFleetRepresentativeIsStable pins which row a group reads: the
@@ -231,7 +233,7 @@ func TestDigestlessFleetPURLWithoutDistroKeepsReasonWithoutSBOM(t *testing.T) {
 		t.Fatalf("findings = %d, want the two lines merged into one: %#v", len(findings), findings)
 	}
 	got := findings[0]
-	if got.MatchReason == supplyChainVersionReasonSBOMVersionConflict {
+	if got.MatchReason == version.SupplyChainVersionReasonSBOMVersionConflict {
 		t.Fatalf("MatchReason = %q on a finding with no SBOM", got.MatchReason)
 	}
 	if got.RuntimeReachability == "image_sbom" {
@@ -240,7 +242,7 @@ func TestDigestlessFleetPURLWithoutDistroKeepsReasonWithoutSBOM(t *testing.T) {
 	if want := min(a.MatchReason, b.MatchReason); got.MatchReason != want {
 		t.Fatalf("MatchReason = %q, want the lesser input reason %q", got.MatchReason, want)
 	}
-	if slices.Contains(got.MissingEvidence, supplyChainMissingSBOMVersionConflict) {
+	if slices.Contains(got.MissingEvidence, version.SupplyChainMissingSBOMVersionConflict) {
 		t.Fatalf("MissingEvidence = %v names an SBOM conflict with no SBOM", got.MissingEvidence)
 	}
 	for _, input := range []SupplyChainImpactFinding{a, b} {
@@ -301,7 +303,7 @@ func TestDigestlessFleetTwoLookupKeysInOneGroupAreOrderIndependent(t *testing.T)
 // carried over from one input.
 func assertMergeRebuilt(t *testing.T, merged SupplyChainImpactFinding) {
 	t.Helper()
-	rebuilt := appendSupplyChainImpactFinding(nil, merged)
+	rebuilt := evaluate.AppendSupplyChainImpactFinding(nil, merged)
 	if len(rebuilt) != 1 {
 		t.Fatalf("rebuilding the merged finding returned %d findings, want 1", len(rebuilt))
 	}
@@ -357,15 +359,15 @@ func TestCoalesceNamesAnSBOMConflictOnlyWhenAnSBOMWasRead(t *testing.T) {
 			t.Parallel()
 			var want string
 			for at, in := range [][]SupplyChainImpactFinding{{tc.first, tc.second}, {tc.second, tc.first}} {
-				out := coalesceAndSortSupplyChainImpactFindings(slices.Clone(in))
+				out := evaluate.CoalesceAndSortSupplyChainImpactFindings(slices.Clone(in))
 				if len(out) != 1 {
 					t.Fatalf("findings = %d, want 1: %#v", len(out), out)
 				}
 				got := out[0]
-				if isConflict := got.MatchReason == supplyChainVersionReasonSBOMVersionConflict; isConflict != tc.wantConflict {
+				if isConflict := got.MatchReason == version.SupplyChainVersionReasonSBOMVersionConflict; isConflict != tc.wantConflict {
 					t.Fatalf("MatchReason = %q, conflict = %t, want %t", got.MatchReason, isConflict, tc.wantConflict)
 				}
-				if has := slices.Contains(got.MissingEvidence, supplyChainMissingSBOMVersionConflict); has != tc.wantConflict {
+				if has := slices.Contains(got.MissingEvidence, version.SupplyChainMissingSBOMVersionConflict); has != tc.wantConflict {
 					t.Fatalf("MissingEvidence = %v, names a conflict = %t, want %t", got.MissingEvidence, has, tc.wantConflict)
 				}
 				if tc.wantConflict && got.RuntimeReachability != "image_sbom" {
@@ -407,7 +409,7 @@ func TestCoalesceKeepsAgreedConfidenceWithoutSBOM(t *testing.T) {
 	a := SupplyChainImpactFinding{CVEID: "CVE-2099-9945", PURL: "pkg:deb/debian/curl@1", Status: SupplyChainImpactPossiblyAffected, Confidence: "exact", MatchReason: "reason_a", SubjectDigest: "sha256:a"}
 	b := a
 	b.MatchReason = "reason_b"
-	if got := coalesceAndSortSupplyChainImpactFindings([]SupplyChainImpactFinding{a, b}); len(got) != 1 || got[0].Confidence != "exact" {
+	if got := evaluate.CoalesceAndSortSupplyChainImpactFindings([]SupplyChainImpactFinding{a, b}); len(got) != 1 || got[0].Confidence != "exact" {
 		t.Fatalf("findings = %#v, want one that keeps the confidence both agree on", got)
 	}
 }
@@ -437,12 +439,12 @@ func TestCoalescePreservesHostSBOMReachabilityOnVersionConflict(t *testing.T) {
 			b.RuntimeReachability = tc.reachB
 
 			for _, order := range [][]SupplyChainImpactFinding{{a, b}, {b, a}} {
-				got := coalesceAndSortSupplyChainImpactFindings(order)
+				got := evaluate.CoalesceAndSortSupplyChainImpactFindings(order)
 				if len(got) != 1 {
 					t.Fatalf("findings = %d, want 1: %#v", len(got), got)
 				}
-				if got[0].MatchReason != supplyChainVersionReasonSBOMVersionConflict {
-					t.Fatalf("MatchReason = %q, want %q", got[0].MatchReason, supplyChainVersionReasonSBOMVersionConflict)
+				if got[0].MatchReason != version.SupplyChainVersionReasonSBOMVersionConflict {
+					t.Fatalf("MatchReason = %q, want %q", got[0].MatchReason, version.SupplyChainVersionReasonSBOMVersionConflict)
 				}
 				if got[0].RuntimeReachability != tc.wantReach {
 					t.Fatalf("RuntimeReachability = %q, want %q", got[0].RuntimeReachability, tc.wantReach)

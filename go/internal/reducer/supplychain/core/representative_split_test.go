@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -44,38 +46,38 @@ func TestSplitDirectBlankGroupSplitsOnlyTheRuledGroups(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			rows, analyses := mixedEnvs(c.rows)
 			input := append(append(append([]facts.Envelope{c.own, c.other}, rows...), analyses...), c.extra...)
-			index, _, err := buildSupplyChainImpactIndexWithQuarantine(input)
+			index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(input)
 			if err != nil {
 				t.Fatal(err)
 			}
-			own, err := supplyChainAffectedPackageFromEnvelope(c.own)
+			own, err := advisory.SupplyChainAffectedPackageFromEnvelope(c.own)
 			if err != nil {
 				t.Fatal(err)
 			}
-			other, err := supplyChainAffectedPackageFromEnvelope(c.other)
+			other, err := advisory.SupplyChainAffectedPackageFromEnvelope(c.other)
 			if err != nil {
 				t.Fatal(err)
 			}
-			before := fmt.Sprint(index.osPackages)
-			versioned, versionless, split := splitDirectBlankGroupByRowVersion([]supplychainmodel.AffectedPackage{own, other}, own, index)
+			before := fmt.Sprint(index.OsPackages)
+			versioned, versionless, split := evaluate.SplitDirectBlankGroupByRowVersion([]supplychainmodel.AffectedPackage{own, other}, own, index)
 			if split != c.want {
 				t.Fatalf("split = %v, want %v", split, c.want)
 			}
-			if fmt.Sprint(index.osPackages) != before {
+			if fmt.Sprint(index.OsPackages) != before {
 				t.Fatal("the input index changed")
 			}
 			if !split {
 				return
 			}
-			for _, rows := range versioned.osPackages {
+			for _, rows := range versioned.OsPackages {
 				for _, row := range rows {
 					if strings.TrimSpace(row.InstalledVersion) == "" {
 						t.Fatalf("versioned holds %s", row.FactID)
 					}
 				}
 			}
-			if len(versionless.osPackages) == 0 || versionless.osRepresentativeOutcomes != nil {
-				t.Fatalf("versionless index = %#v", versionless.osRepresentativeOutcomes)
+			if len(versionless.OsPackages) == 0 || versionless.OsRepresentativeOutcomes != nil {
+				t.Fatalf("versionless index = %#v", versionless.OsRepresentativeOutcomes)
 			}
 		})
 	}
@@ -106,7 +108,7 @@ func splitPackages(t *testing.T, input ...facts.Envelope) []supplychainmodel.Aff
 	t.Helper()
 	var out []supplychainmodel.AffectedPackage
 	for _, e := range input {
-		p, err := supplyChainAffectedPackageFromEnvelope(e)
+		p, err := advisory.SupplyChainAffectedPackageFromEnvelope(e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +125,7 @@ func TestSplitConditionEReadsTheVersionedPart(t *testing.T) {
 	t.Parallel()
 	own := splitHostFact("own", "debian", "debian", "12")
 	onlyVersionless := splitHostFact("only-versionless", "ubuntu", "ubuntu", "22.04")
-	index, _, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{
+	index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{
 		splitHostRow(debianCurl("12", repJoinVersion), "row-v"),
 		splitHostRow(debianCurl("12", ""), "row-n"),
 		splitHostRow(ubuntuCurl("22.04", ""), "row-m"),
@@ -132,10 +134,10 @@ func TestSplitConditionEReadsTheVersionedPart(t *testing.T) {
 		t.Fatal(err)
 	}
 	pkgs := splitPackages(t, own, onlyVersionless)
-	if !hasMatchingOSPackage(pkgs[1], index) {
+	if !evaluate.HasMatchingOSPackage(pkgs[1], index) {
 		t.Fatal("fixture: the second fact must join the row with no version")
 	}
-	if _, _, split := splitDirectBlankGroupByRowVersion(pkgs, pkgs[0], index); !split {
+	if _, _, split := evaluate.SplitDirectBlankGroupByRowVersion(pkgs, pkgs[0], index); !split {
 		t.Fatal("a fact that joins only a row with no version joins no row of the versioned part, so the group splits")
 	}
 }
@@ -148,7 +150,7 @@ func TestSplitPartsHoldRowsUnderEveryFactsKeys(t *testing.T) {
 	own := splitHostFact("own", "debian", "debian", "12")
 	other := splitHostFact("other", "ubuntu", "ubuntu", "22.04")
 	cannotJoin := repJoinOtherFact("cannot-join", "osv", "debian")
-	index, _, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{
+	index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{
 		splitHostRow(debianCurl("12", repJoinVersion), "row-v"),
 		splitHostRow(debianCurl("12", ""), "row-n"),
 		splitHostRow(ubuntuCurl("22.04", repJoinVersion), "row-u"),
@@ -157,11 +159,11 @@ func TestSplitPartsHoldRowsUnderEveryFactsKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	pkgs := splitPackages(t, own, other, cannotJoin)
-	versioned, _, split := splitDirectBlankGroupByRowVersion(pkgs, pkgs[0], index)
+	versioned, _, split := evaluate.SplitDirectBlankGroupByRowVersion(pkgs, pkgs[0], index)
 	if !split {
 		t.Fatal("want a split: one fact joins no row of the versioned part")
 	}
-	if !hasMatchingOSPackage(pkgs[1], versioned) {
+	if !evaluate.HasMatchingOSPackage(pkgs[1], versioned) {
 		t.Fatal("the versioned part lost the row only the second fact joins")
 	}
 }

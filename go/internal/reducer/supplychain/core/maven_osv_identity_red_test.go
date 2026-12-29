@@ -12,6 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -83,7 +85,7 @@ func (l *mavenManifestEntityNameLoader) matchingManifestRows(packageNames []stri
 func TestManifestDependencyFilterIncludesMavenColonCoordinateFromOSVAdvisory(t *testing.T) {
 	t.Parallel()
 
-	filter := supplyChainImpactManifestDependencyFilter([]facts.Envelope{mavenOSVAffectedPackage()})
+	filter := evidence.SupplyChainImpactManifestDependencyFilter([]facts.Envelope{mavenOSVAffectedPackage()})
 	const want = "com.google.code.gson:gson"
 	if !slices.Contains(filter.PackageNames, want) {
 		t.Fatalf("manifest dependency filter names = %q, want to contain %q", filter.PackageNames, want)

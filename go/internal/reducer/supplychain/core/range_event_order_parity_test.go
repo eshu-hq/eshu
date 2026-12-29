@@ -9,6 +9,7 @@ import (
 	"sort"
 	"testing"
 
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -29,7 +30,7 @@ type orderEvent struct {
 // contains the version, so the order-sensitive containment answer is the same
 // one the oracle computes. possibly_affected with any other reason, such as
 // version_not_in_advisory_range, means no range contains it.
-func rangeContainsObserved(ecosystem string, got supplyChainVersionMatchDecision) bool {
+func rangeContainsObserved(ecosystem string, got scversion.SupplyChainVersionMatchDecision) bool {
 	if string(got.Status) == "affected_exact" {
 		return true
 	}
@@ -37,8 +38,8 @@ func rangeContainsObserved(ecosystem string, got supplyChainVersionMatchDecision
 		return false
 	}
 	return string(got.Status) == string(SupplyChainImpactPossiblyAffected) &&
-		(got.Reason == supplyChainVersionReasonOSReleaseAmbiguous ||
-			got.Reason == supplyChainVersionReasonOSReleaseUnverified)
+		(got.Reason == scversion.SupplyChainVersionReasonOSReleaseAmbiguous ||
+			got.Reason == scversion.SupplyChainVersionReasonOSReleaseUnverified)
 }
 
 func (e orderEvent) text() string {
@@ -171,7 +172,7 @@ func TestRangeEventOrderParityAgainstOSVOracle(t *testing.T) {
 			}
 			pkgs := verifiedForOSHost(affectedPackageWithRanges(model...))
 			for observed := 0; observed < 36; observed++ {
-				got := evaluateSupplyChainVersionMatch(family.ecosystem, orderEvent{'f', observed}.text(), "", "", pkgs)
+				got := scversion.EvaluateSupplyChainVersionMatch(family.ecosystem, orderEvent{'f', observed}.text(), "", "", pkgs)
 				gotAffected := rangeContainsObserved(family.ecosystem, got)
 				stable, intro, term, listed := false, false, false, false
 				for _, events := range ranges {

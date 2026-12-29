@@ -13,6 +13,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 )
@@ -167,7 +170,7 @@ func TestLoadPythonReachabilityEvidenceFactsFoldsPagedFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadPythonReachabilityEvidenceFacts() error = %v, want nil", err)
 	}
-	for _, envelope := range got.envelopes {
+	for _, envelope := range got.Envelopes {
 		if envelope.FactKind == factload.FactKindFile {
 			t.Fatalf("retained file envelope %q, want files folded into a digest", envelope.FactID)
 		}
@@ -182,15 +185,15 @@ func TestLoadPythonReachabilityEvidenceFactsFoldsPagedFiles(t *testing.T) {
 	if call.payloadKey != "repo_id" || len(call.payloadValues) != 1 || call.payloadValues[0] != testImpactRepositoryID {
 		t.Fatalf("fold call = %#v, want file facts by repo_id", call)
 	}
-	if got.foldedFiles != 2 {
-		t.Fatalf("foldedFiles = %d, want 2 (tombstone excluded)", got.foldedFiles)
+	if got.FoldedFiles != 2 {
+		t.Fatalf("foldedFiles = %d, want 2 (tombstone excluded)", got.FoldedFiles)
 	}
-	if got.foldedBytes <= 0 {
-		t.Fatalf("foldedBytes = %d, want raw payload bytes read", got.foldedBytes)
+	if got.FoldedBytes <= 0 {
+		t.Fatalf("foldedBytes = %d, want raw payload bytes read", got.FoldedBytes)
 	}
 
-	wantIndex := extractPythonReachabilityEvidence(append(append([]facts.Envelope{}, pass...), loader.fileFacts...))
-	gotIndex := extractPythonReachabilityEvidence(append(append([]facts.Envelope{}, pass...), got.envelopes...))
+	wantIndex := reach.ExtractPythonReachabilityEvidence(append(append([]facts.Envelope{}, pass...), loader.fileFacts...))
+	gotIndex := reach.ExtractPythonReachabilityEvidence(append(append([]facts.Envelope{}, pass...), got.Envelopes...))
 	if !reflect.DeepEqual(gotIndex, wantIndex) {
 		t.Fatalf("folded Python index differs:\n got %#v\nwant %#v", gotIndex, wantIndex)
 	}
@@ -224,10 +227,10 @@ func TestLoadPythonReachabilityEvidenceFactsKeepsBothDigests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadPythonReachabilityEvidenceFacts() error = %v, want nil", err)
 	}
-	merged := appendUniqueSupplyChainImpactFacts(append([]facts.Envelope{}, pass...), got.envelopes...)
+	merged := evidence.AppendUniqueSupplyChainImpactFacts(append([]facts.Envelope{}, pass...), got.Envelopes...)
 	digests := 0
 	for _, envelope := range merged {
-		if fileReachabilityFoldFromDigest(envelope) != nil {
+		if reach.FileReachabilityFoldFromDigest(envelope) != nil {
 			digests++
 		}
 	}
@@ -235,8 +238,8 @@ func TestLoadPythonReachabilityEvidenceFactsKeepsBothDigests(t *testing.T) {
 		t.Fatalf("digests after unique-append = %d, want 2 (active + python)", digests)
 	}
 
-	wantIndex := extractPythonReachabilityEvidence(append(append([]facts.Envelope{}, pass...), loader.fileFacts...))
-	gotIndex := extractPythonReachabilityEvidence(merged)
+	wantIndex := reach.ExtractPythonReachabilityEvidence(append(append([]facts.Envelope{}, pass...), loader.fileFacts...))
+	gotIndex := reach.ExtractPythonReachabilityEvidence(merged)
 	if !reflect.DeepEqual(gotIndex, wantIndex) {
 		t.Fatalf("two-digest Python index differs:\n got %#v\nwant %#v", gotIndex, wantIndex)
 	}
@@ -259,14 +262,14 @@ func TestLoadPythonReachabilityEvidenceFactsFallsBackWithoutPager(t *testing.T) 
 	if err != nil {
 		t.Fatalf("loadPythonReachabilityEvidenceFacts() error = %v, want nil", err)
 	}
-	for _, envelope := range got.envelopes {
+	for _, envelope := range got.Envelopes {
 		if envelope.FactKind == factload.FactKindFile {
 			t.Fatalf("retained file envelope %q, want files folded into a digest", envelope.FactID)
 		}
 	}
 
-	wantIndex := extractPythonReachabilityEvidence(append(append([]facts.Envelope{}, pass...), pager.fileFacts...))
-	gotIndex := extractPythonReachabilityEvidence(append(append([]facts.Envelope{}, pass...), got.envelopes...))
+	wantIndex := reach.ExtractPythonReachabilityEvidence(append(append([]facts.Envelope{}, pass...), pager.fileFacts...))
+	gotIndex := reach.ExtractPythonReachabilityEvidence(append(append([]facts.Envelope{}, pass...), got.Envelopes...))
 	if !reflect.DeepEqual(gotIndex, wantIndex) {
 		t.Fatalf("fallback Python index differs:\n got %#v\nwant %#v", gotIndex, wantIndex)
 	}

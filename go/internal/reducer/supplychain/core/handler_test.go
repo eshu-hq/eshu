@@ -11,6 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -240,7 +242,7 @@ func TestSupplyChainImpactPayloadIncludesSuppressionState(t *testing.T) {
 			Reason:        "compensating control",
 		},
 	}
-	payload := supplyChainImpactPayload(write, finding)
+	payload := scwriter.SupplyChainImpactPayload(write, finding)
 	if got, want := payload["suppression_state"], string(SupplyChainSuppressionStateAcceptedRisk); got != want {
 		t.Fatalf("suppression_state = %#v, want %#v", got, want)
 	}

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package core holds the supplychain family: the supply-chain impact
-// correlation builders, the vulnerability suppression evaluation, the
-// Postgres writers, and the Go-vulnerability reachability classifier
-// (issue #6061).
+// Package core orchestrates the supply-chain impact reducer handler
+// (SupplyChainImpactHandler), bounded active-evidence loading, sibling
+// attachment readiness waits, fact-kind registry bindings, SQL proof seams,
+// and the compatibility facade over the acyclic supplychain sibling
+// subpackages (winners, finding, suppress, version, advisory, reach, evaluate,
+// writer, evidence, and fanout).
 //
 // The family reads vulnerability-intelligence facts (CVE, affected package /
 // product, OS package, EPSS, KEV, suppression), package-registry and

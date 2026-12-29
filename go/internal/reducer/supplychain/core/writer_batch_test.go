@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // TestPostgresSupplyChainImpactWriterPersistsBatchedFacts proves
@@ -79,27 +80,27 @@ func TestPostgresSupplyChainImpactWriterPersistsBatchedFacts(t *testing.T) {
 
 	for i, finding := range write.Findings {
 		row := rows[i]
-		if got, want := row.FactID, supplyChainImpactFactID(write, finding); got != want {
+		if got, want := row.FactID, scwriter.SupplyChainImpactFactID(write, finding); got != want {
 			t.Fatalf("row %d FactID = %q, want %q (byte-identical to per-row loop)", i, got, want)
 		}
-		if got, want := row.StableFactKey, supplyChainImpactStableFactKey(write, finding); got != want {
+		if got, want := row.StableFactKey, scwriter.SupplyChainImpactStableFactKey(write, finding); got != want {
 			t.Fatalf("row %d StableFactKey = %q, want %q", i, got, want)
 		}
-		if got, want := row.FactKind, supplyChainImpactFactKind; got != want {
+		if got, want := row.FactKind, scwriter.SupplyChainImpactFactKind; got != want {
 			t.Fatalf("row %d FactKind = %q, want %q", i, got, want)
 		}
 		if got, want := row.SchemaVersion, facts.ReducerDerivedSchemaVersionV1; got != want {
 			t.Fatalf("row %d SchemaVersion = %q, want %q (governed reducer-derived fact must keep its schema version)", i, got, want)
 		}
-		wantMap := supplyChainImpactPayload(write, finding)
+		wantMap := scwriter.SupplyChainImpactPayload(write, finding)
 		wantProvenance, _ := wantMap["provenance"].(map[string]any)
 		if wantProvenance == nil {
 			wantProvenance = map[string]any{}
 			wantMap["provenance"] = wantProvenance
 		}
-		wantProvenance["content_digest"] = supplyChainImpactContentDigest(write, finding)
+		wantProvenance["content_digest"] = scwriter.SupplyChainImpactContentDigest(write, finding)
 		// The D7 identity digest rides beside it (#10972, fanout_identity_gate.go).
-		wantProvenance["identity_digest"] = identityDigestOf(supplyChainImpactTypedPayload(write, finding))
+		wantProvenance["identity_digest"] = scwriter.IdentityDigestOf(scwriter.SupplyChainImpactTypedPayload(write, finding))
 		wantPayload, err := json.Marshal(wantMap)
 		if err != nil {
 			t.Fatalf("marshal expected payload: %v", err)

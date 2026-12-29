@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
 func TestBuildSupplyChainImpactFindingsRemediationSupportsVendorDPKGBranch(t *testing.T) {
@@ -131,7 +132,7 @@ func TestBuildSupplyChainImpactRemediationRequiresOSAdvisorySourceProvenance(t *
 	t.Parallel()
 
 	finding := remediationFinding("debian", "1.2.3-1", "", "1.2.3-1", "1.2.3-2",
-		supplyChainVersionReasonDPKGExactAffected, true, []string{"openssl"})
+		scfinding.SupplyChainVersionReasonDPKGExactAffected, true, []string{"openssl"})
 	finding.FixedVersionSource = "ghsa"
 	finding.FixedVersionBranches = []FixedVersionBranch{{Version: "1.2.3-2", Source: "ghsa"}}
 
@@ -151,7 +152,7 @@ func TestBuildSupplyChainImpactRemediationRejectsAmbiguousOSFixedBranches(t *tes
 	t.Parallel()
 
 	finding := remediationFinding("alpine", "3.1.4-r5", "", "3.1.4-r5", "3.1.4-r6",
-		supplyChainVersionReasonAPKExactAffected, true, []string{"openssl"})
+		scfinding.SupplyChainVersionReasonAPKExactAffected, true, []string{"openssl"})
 	finding.FixedVersionSource = "alpine"
 	finding.FixedVersionBranches = []FixedVersionBranch{
 		{Version: "3.1.4-r6", Source: "alpine"},

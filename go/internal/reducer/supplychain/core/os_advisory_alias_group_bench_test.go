@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // aliasBenchEnvelopes builds n alias-paired advisory records (n even): each
@@ -115,7 +117,7 @@ func BenchmarkAliasGroupingTypedDecodeFloor(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		for _, envelope := range cves {
-			if _, err := supplyChainCVEFromEnvelope(envelope); err != nil {
+			if _, err := advisory.SupplyChainCVEFromEnvelope(envelope); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -136,13 +138,13 @@ func BenchmarkAliasGroupingTypedDecodeFloor(b *testing.B) {
 // only the singleton union-find path (cost proof
 // 9209-3-2-advisory-group-cost.md).
 func BenchmarkAliasGroupingIndexBuild(b *testing.B) {
-	disabled := supplyChainAliasGroupConfig{disabled: true}
+	disabled := advisory.SupplyChainAliasGroupConfig{Disabled: true}
 	for _, n := range []int{1000, 10000} {
 		envelopes := aliasBenchEnvelopes(n)
 		b.Run(fmt.Sprintf("records=%d", n), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				if _, _, err := buildSupplyChainImpactIndexWithQuarantine(envelopes); err != nil {
+				if _, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -150,7 +152,7 @@ func BenchmarkAliasGroupingIndexBuild(b *testing.B) {
 		b.Run(fmt.Sprintf("records=%d_grouping_disabled", n), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				if _, _, err := buildSupplyChainImpactIndexWithQuarantine(envelopes, disabled); err != nil {
+				if _, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes, disabled); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -163,13 +165,13 @@ func BenchmarkAliasGroupingIndexBuild(b *testing.B) {
 // 95% are alias-free singletons. The fully-paired benchmark is the
 // adversarial worst case; this one is what the pass pays on a real load.
 func BenchmarkAliasGroupingIndexBuildSparse(b *testing.B) {
-	disabled := supplyChainAliasGroupConfig{disabled: true}
+	disabled := advisory.SupplyChainAliasGroupConfig{Disabled: true}
 	for _, n := range []int{1000, 10000} {
 		envelopes := aliasBenchSparseEnvelopes(n)
 		b.Run(fmt.Sprintf("records=%d", n), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				if _, _, err := buildSupplyChainImpactIndexWithQuarantine(envelopes); err != nil {
+				if _, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -177,7 +179,7 @@ func BenchmarkAliasGroupingIndexBuildSparse(b *testing.B) {
 		b.Run(fmt.Sprintf("records=%d_grouping_disabled", n), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				if _, _, err := buildSupplyChainImpactIndexWithQuarantine(envelopes, disabled); err != nil {
+				if _, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes, disabled); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -204,7 +206,7 @@ func TestAliasGroupingConcurrentPassesAgree(t *testing.T) {
 		wg.Add(1)
 		go func(w int) {
 			defer wg.Done()
-			index, quarantined, err := buildSupplyChainImpactIndexWithQuarantine(envelopes)
+			index, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine(envelopes)
 			if err != nil {
 				errs[w] = err
 				return
@@ -214,11 +216,11 @@ func TestAliasGroupingConcurrentPassesAgree(t *testing.T) {
 				return
 			}
 			r := result{members: map[string][]string{}}
-			for _, cve := range index.cves {
+			for _, cve := range index.Cves {
 				r.keys = append(r.keys, cve.AdvisoryID+"->"+cve.CVEID)
 			}
-			for key, group := range index.aliasGroups {
-				r.members[key] = append([]string(nil), group.members...)
+			for key, group := range index.AliasGroups {
+				r.members[key] = append([]string(nil), group.Members...)
 			}
 			slices.Sort(r.keys)
 			results[w] = r

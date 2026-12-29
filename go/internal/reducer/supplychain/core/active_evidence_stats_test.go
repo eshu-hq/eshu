@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -100,10 +102,10 @@ func TestSupplyChainImpactHandlerLogsActiveEvidenceStatementStats(t *testing.T) 
 func TestSupplyChainImpactActiveEvidenceTallyIsNilBudgetSafe(t *testing.T) {
 	t.Parallel()
 
-	var budget *supplyChainImpactEvidenceBudget
-	budget.recordActiveEvidence(SupplyChainImpactActiveEvidenceLoadStats{ResolvedFactIDs: 1})
+	var budget *evidence.SupplyChainImpactEvidenceBudget
+	budget.RecordActiveEvidence(SupplyChainImpactActiveEvidenceLoadStats{ResolvedFactIDs: 1})
 	signals, durations := map[string]float64{}, map[string]float64{}
-	supplyChainImpactActiveEvidenceTally{}.mergeInto(signals, durations)
+	evidence.SupplyChainImpactActiveEvidenceTally{}.MergeInto(signals, durations)
 	if len(signals) != 0 || len(durations) != 0 {
 		t.Fatalf("an empty tally emitted %v / %v, want nothing", signals, durations)
 	}

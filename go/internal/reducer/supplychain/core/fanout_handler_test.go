@@ -11,9 +11,10 @@ import (
 	"sort"
 	"testing"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // TestChangedWriteReopensEveryHolderButTheOwnScope proves the happy path: a
@@ -206,8 +207,8 @@ func TestReopenErrorFailsThePass(t *testing.T) {
 func TestOverflowDrainsAcrossClaimsAndSurvivesACrash(t *testing.T) {
 	t.Parallel()
 
-	holders := make([]string, 0, 3*fanOutHolderCap+1)
-	for i := 0; i < 3*fanOutHolderCap+1; i++ {
+	holders := make([]string, 0, 3*fanout.FanOutHolderCap+1)
+	for i := 0; i < 3*fanout.FanOutHolderCap+1; i++ {
 		holders = append(holders, fmt.Sprintf("holder-%05d", i))
 	}
 	port := &stubFanOut{holders: holders, payload: map[string]any{}, stateFailures: []int{2}}
@@ -231,11 +232,11 @@ func TestOverflowDrainsAcrossClaimsAndSurvivesACrash(t *testing.T) {
 		}
 		before := len(port.reopened)
 		_, err := handler.Handle(context.Background(), fanOutIntent(attempt, payload))
-		if got := len(port.reopened) - before; got > fanOutHolderCap {
-			t.Fatalf("claim %d reopened %d holders, want at most the cap %d", claims+1, got, fanOutHolderCap)
+		if got := len(port.reopened) - before; got > fanout.FanOutHolderCap {
+			t.Fatalf("claim %d reopened %d holders, want at most the cap %d", claims+1, got, fanout.FanOutHolderCap)
 		}
-		if claims == 0 && len(port.reopened) != fanOutHolderCap {
-			t.Fatalf("the first claim reopened %d holders, want exactly the cap %d", len(port.reopened), fanOutHolderCap)
+		if claims == 0 && len(port.reopened) != fanout.FanOutHolderCap {
+			t.Fatalf("the first claim reopened %d holders, want exactly the cap %d", len(port.reopened), fanout.FanOutHolderCap)
 		}
 		if err != nil {
 			attempt++
@@ -261,7 +262,7 @@ func TestOverflowDrainsAcrossClaimsAndSurvivesACrash(t *testing.T) {
 		t.Fatalf("took %d claims for four chunks plus one crash, want at most 6", claims)
 	}
 	sorted := append([]string(nil), port.reopened...)
-	if !sort.StringsAreSorted(sorted[:fanOutHolderCap]) {
+	if !sort.StringsAreSorted(sorted[:fanout.FanOutHolderCap]) {
 		t.Fatal("first chunk is not in sorted order")
 	}
 }
@@ -315,8 +316,8 @@ func TestSuppressionMutationFanOutIsBoundedByChangedCVEs(t *testing.T) {
 func TestHolderReadIsChunkedByCVE(t *testing.T) {
 	t.Parallel()
 
-	ids := make([]string, 0, 2*fanOutHolderReadChunk+1)
-	for i := 0; i < 2*fanOutHolderReadChunk+1; i++ {
+	ids := make([]string, 0, 2*fanout.FanOutHolderReadChunk+1)
+	for i := 0; i < 2*fanout.FanOutHolderReadChunk+1; i++ {
 		ids = append(ids, fmt.Sprintf("CVE-2026-%05d", i))
 	}
 	port := &stubFanOut{holders: []string{"holder-a", "holder-b"}}
@@ -328,8 +329,8 @@ func TestHolderReadIsChunkedByCVE(t *testing.T) {
 		t.Fatalf("holder read statements = %d, want 3 chunks", len(port.findCalls))
 	}
 	for i, call := range port.findCalls {
-		if len(call) > fanOutHolderReadChunk {
-			t.Fatalf("chunk %d carries %d ids, want at most %d", i, len(call), fanOutHolderReadChunk)
+		if len(call) > fanout.FanOutHolderReadChunk {
+			t.Fatalf("chunk %d carries %d ids, want at most %d", i, len(call), fanout.FanOutHolderReadChunk)
 		}
 	}
 	if !reflect.DeepEqual(port.reopened, []string{"holder-a", "holder-b"}) {

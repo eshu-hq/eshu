@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -209,7 +211,7 @@ func TestBuildSupplyChainImpactFindingsMarksHexLockfileKnownFixed(t *testing.T) 
 func TestEvaluateNuGetSemverMatchAcceptsShortLockfileVersion(t *testing.T) {
 	t.Parallel()
 
-	decision := evaluateSupplyChainVersionMatch(
+	decision := version.EvaluateSupplyChainVersionMatch(
 		"nuget",
 		"13.0",
 		"",
@@ -232,15 +234,15 @@ func TestEvaluateNuGetSemverMatchAcceptsShortLockfileVersion(t *testing.T) {
 	if decision.Status != SupplyChainImpactAffectedExact {
 		t.Fatalf("Status = %q, want affected exact for normalized short NuGet version", decision.Status)
 	}
-	if decision.Reason != supplyChainVersionReasonNuGetSemverAffectedRange {
-		t.Fatalf("Reason = %q, want %q", decision.Reason, supplyChainVersionReasonNuGetSemverAffectedRange)
+	if decision.Reason != finding.SupplyChainVersionReasonNuGetSemverAffectedRange {
+		t.Fatalf("Reason = %q, want %q", decision.Reason, finding.SupplyChainVersionReasonNuGetSemverAffectedRange)
 	}
 }
 
 func TestEvaluateNuGetSemverMatchAcceptsFourSegmentRevision(t *testing.T) {
 	t.Parallel()
 
-	decision := evaluateSupplyChainVersionMatch(
+	decision := version.EvaluateSupplyChainVersionMatch(
 		"nuget",
 		"1.2.3.4",
 		"",
@@ -263,8 +265,8 @@ func TestEvaluateNuGetSemverMatchAcceptsFourSegmentRevision(t *testing.T) {
 	if decision.Status != SupplyChainImpactAffectedExact {
 		t.Fatalf("Status = %q, want affected exact for NuGet revision version", decision.Status)
 	}
-	if decision.Reason != supplyChainVersionReasonNuGetSemverAffectedRange {
-		t.Fatalf("Reason = %q, want %q", decision.Reason, supplyChainVersionReasonNuGetSemverAffectedRange)
+	if decision.Reason != finding.SupplyChainVersionReasonNuGetSemverAffectedRange {
+		t.Fatalf("Reason = %q, want %q", decision.Reason, finding.SupplyChainVersionReasonNuGetSemverAffectedRange)
 	}
 }
 
@@ -425,7 +427,7 @@ func TestBuildSupplyChainImpactFindingsMatchesSecondVulnerableRange(t *testing.T
 func TestComparatorRangeContainsExcludesNotEqualVersion(t *testing.T) {
 	t.Parallel()
 
-	got, valid := comparatorRangeContains("!=1.2.3 <2.0.0", "1.2.3", compareOSVSemver)
+	got, valid := version.ComparatorRangeContains("!=1.2.3 <2.0.0", "1.2.3", version.CompareOSVSemver)
 	if !valid {
 		t.Fatal("comparatorRangeContains valid = false, want true for supported != operator")
 	}
@@ -452,7 +454,7 @@ func TestMavenVersionCompareFollowsQualifierOrdering(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, valid := compareMavenVersion(tc.left, tc.right)
+			got, valid := version.CompareMavenVersion(tc.left, tc.right)
 			if !valid {
 				t.Fatalf("compareMavenVersion(%q, %q) valid = false", tc.left, tc.right)
 			}

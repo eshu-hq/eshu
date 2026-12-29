@@ -13,10 +13,11 @@ import (
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // narrowTestInstruments returns instruments over a manual reader.
@@ -63,7 +64,7 @@ func TestInFlightClaimedAfterTheSourceLoadIsNotFlagged(t *testing.T) {
 		t.Fatalf("load-end claim reads = %d, want one per genuine pass", port.earlyCalls)
 	}
 	counts := fanOutCount(t, reader)
-	if counts[fanOutOutcomeInFlightNarrowed] != 1 || counts[fanOutOutcomeInFlightKept] != 1 {
+	if counts[fanout.FanOutOutcomeInFlightNarrowed] != 1 || counts[fanout.FanOutOutcomeInFlightKept] != 1 {
 		t.Fatalf("narrowing outcomes = %v, want in_flight_narrowed=1 in_flight_kept=1", counts)
 	}
 	for _, want := range []string{"in_flight_narrowed=1", "in_flight_kept=1", "in_flight_early_read=ok"} {
@@ -122,7 +123,7 @@ func TestInFlightEarlyReadFailureFlagsEveryInFlightPass(t *testing.T) {
 	for name, tc := range map[string]struct {
 		err  error
 		want string
-	}{"timeout": {ErrFanOutReadTimeout, fanOutOutcomeReadTimeout}, "error": {errors.New("boom"), fanOutOutcomeReadError}} {
+	}{"timeout": {ErrFanOutReadTimeout, fanout.FanOutOutcomeReadTimeout}, "error": {errors.New("boom"), fanout.FanOutOutcomeReadError}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			inst, reader := narrowTestInstruments(t)
@@ -136,7 +137,7 @@ func TestInFlightEarlyReadFailureFlagsEveryInFlightPass(t *testing.T) {
 			if port.earlyCalls != 1 {
 				t.Fatalf("load-end claim reads = %d, want 1", port.earlyCalls)
 			}
-			if got := fanOutCount(t, reader)[fanOutOutcomeInFlightEarlyReadFailed]; got != 2 {
+			if got := fanOutCount(t, reader)[fanout.FanOutOutcomeInFlightEarlyReadFailed]; got != 2 {
 				t.Fatalf("in_flight_early_read_failed = %d, want 2 (%v)", got, fanOutCount(t, reader))
 			}
 			if got := fanOutReadSiteCount(t, reader, tc.want, telemetry.FanOutReadSiteInFlightEarly); got != 1 {
@@ -165,7 +166,7 @@ func TestOneHopPassTakesNoEarlyRead(t *testing.T) {
 	if want := []string{"a"}; !reflect.DeepEqual(port.reopened, want) {
 		t.Fatalf("reopened = %v, want %v", port.reopened, want)
 	}
-	if got := fanOutCount(t, reader)[fanOutOutcomeInFlightEarlyReadSkipped]; got != 1 {
+	if got := fanOutCount(t, reader)[fanout.FanOutOutcomeInFlightEarlyReadSkipped]; got != 1 {
 		t.Fatalf("in_flight_early_read_skipped = %d, want 1 (%v)", got, fanOutCount(t, reader))
 	}
 }

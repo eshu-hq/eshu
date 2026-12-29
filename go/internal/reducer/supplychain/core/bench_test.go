@@ -9,22 +9,23 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
 )
 
 // benchmarkLegacySuppressionSet preserves the exact pre-#5466 input shape used
 // for the same-shape base/current comparison: 50 suppressions with no
 // deployment scope, most rejected on legacy identity fields, and one match.
-func benchmarkLegacySuppressionSet() []vulnerabilitySuppression {
+func benchmarkLegacySuppressionSet() []suppress.VulnerabilitySuppression {
 	const count = 50
-	suppressions := make([]vulnerabilitySuppression, 0, count)
+	suppressions := make([]suppress.VulnerabilitySuppression, 0, count)
 	for i := 0; i < count; i++ {
-		scope := vulnerabilitySuppressionScope{
+		scope := suppress.VulnerabilitySuppressionScope{
 			CVEID:         fmt.Sprintf("CVE-2026-%05d", i),
 			PackageID:     "pkg:npm/bench-package",
 			RepositoryID:  "repo://example/bench",
 			SubjectDigest: fmt.Sprintf("sha256:bench-digest-%d", i),
 		}
-		suppressions = append(suppressions, vulnerabilitySuppression{
+		suppressions = append(suppressions, suppress.VulnerabilitySuppression{
 			SuppressionID: fmt.Sprintf("suppression-%d", i),
 			Source:        chain.VulnerabilitySuppressionSourcePolicy,
 			Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
@@ -34,13 +35,13 @@ func benchmarkLegacySuppressionSet() []vulnerabilitySuppression {
 	}
 	// One suppression actually matches the benchmark finding below, so
 	// EvaluateSupplyChainSuppression exercises pickPreferredSuppression too.
-	scope := vulnerabilitySuppressionScope{
+	scope := suppress.VulnerabilitySuppressionScope{
 		CVEID:         "CVE-2026-00000",
 		PackageID:     "pkg:npm/bench-package",
 		RepositoryID:  "repo://example/bench",
 		SubjectDigest: "sha256:bench-digest-0",
 	}
-	suppressions[0] = vulnerabilitySuppression{
+	suppressions[0] = suppress.VulnerabilitySuppression{
 		SuppressionID: "suppression-0",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
@@ -54,15 +55,15 @@ func benchmarkLegacySuppressionSet() []vulnerabilitySuppression {
 // Every candidate matches all legacy identity anchors and reaches the #5466
 // deployment checks. Candidate zero matches the genuine service/workload pair;
 // the rest fail only when that correlated deployment pair is checked.
-func benchmarkDeploymentSuppressionSet(count int) []vulnerabilitySuppression {
-	suppressions := make([]vulnerabilitySuppression, 0, count)
+func benchmarkDeploymentSuppressionSet(count int) []suppress.VulnerabilitySuppression {
+	suppressions := make([]suppress.VulnerabilitySuppression, 0, count)
 	for i := 0; i < count; i++ {
-		suppressions = append(suppressions, vulnerabilitySuppression{
+		suppressions = append(suppressions, suppress.VulnerabilitySuppression{
 			SuppressionID: fmt.Sprintf("suppression-%d", i),
 			Source:        chain.VulnerabilitySuppressionSourcePolicy,
 			Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 			AuthoredAt:    time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC),
-			Scope: vulnerabilitySuppressionScope{
+			Scope: suppress.VulnerabilitySuppressionScope{
 				CVEID:         "CVE-2026-00000",
 				PackageID:     "pkg:npm/bench-package",
 				RepositoryID:  "repo://example/bench",
@@ -171,14 +172,14 @@ func BenchmarkApplySupplyChainImpactSuppressions_SpreadIdentities(b *testing.B) 
 			PackageID: fmt.Sprintf("pkg:npm/bench-%d", i),
 		})
 	}
-	suppressions := make([]vulnerabilitySuppression, 0, suppressionCount)
+	suppressions := make([]suppress.VulnerabilitySuppression, 0, suppressionCount)
 	for i := 0; i < suppressionCount; i++ {
-		suppressions = append(suppressions, vulnerabilitySuppression{
+		suppressions = append(suppressions, suppress.VulnerabilitySuppression{
 			SuppressionID: fmt.Sprintf("suppression-%d", i),
 			Source:        chain.VulnerabilitySuppressionSourceVEX,
 			Justification: chain.VulnerabilitySuppressionJustificationNotAffected,
 			AuthoredAt:    time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC),
-			Scope: vulnerabilitySuppressionScope{
+			Scope: suppress.VulnerabilitySuppressionScope{
 				CVEID: fmt.Sprintf("GHSA-bench-alt-%d", i%findingCount),
 			},
 		})

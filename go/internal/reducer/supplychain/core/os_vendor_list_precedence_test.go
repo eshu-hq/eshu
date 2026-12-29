@@ -6,6 +6,9 @@ package core
 import (
 	"testing"
 
+	scadvisory "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -32,17 +35,17 @@ var osListFamilies = []osListFamilyCase{
 		name: "dpkg", osvSource: "osv", vendorSource: "debian", purl: "pkg:deb/debian/curl",
 		host: "1:1.0-3", fixBelow: "1:1.0-2", otherFixBelow: "1:0.9-1", otherVersion: "1:1.0-4",
 		unreadable: "not a version", hostLine: "debian:12",
-		affected:   supplyChainVersionReasonDPKGExactAffected,
-		knownFixed: supplyChainVersionReasonDPKGKnownFixed,
-		rangeFixed: supplyChainVersionReasonDPKGKnownFixed,
+		affected:   finding.SupplyChainVersionReasonDPKGExactAffected,
+		knownFixed: version.SupplyChainVersionReasonDPKGKnownFixed,
+		rangeFixed: version.SupplyChainVersionReasonDPKGKnownFixed,
 	},
 	{
 		name: "apk", osvSource: "osv", vendorSource: "alpine", purl: "pkg:apk/alpine/curl",
 		host: "8.15.0-r4", fixBelow: "8.15.0-r3", otherFixBelow: "8.14.1-r0", otherVersion: "8.15.0-r5",
 		unreadable: "bad-version", hostLine: "alpine:3.18",
-		affected:   supplyChainVersionReasonAPKExactAffected,
-		knownFixed: supplyChainVersionReasonAPKKnownFixed,
-		rangeFixed: supplyChainVersionReasonAPKKnownFixed,
+		affected:   finding.SupplyChainVersionReasonAPKExactAffected,
+		knownFixed: version.SupplyChainVersionReasonAPKKnownFixed,
+		rangeFixed: version.SupplyChainVersionReasonAPKKnownFixed,
 	},
 }
 
@@ -88,7 +91,7 @@ func bothOrders(t *testing.T, facts []supplychainmodel.AffectedPackage, check fu
 	t.Run("reversed", func(t *testing.T) { check(t, reversed) })
 }
 
-func assertOSDecision(t *testing.T, got supplyChainVersionMatchDecision, status SupplyChainImpactStatus, reason string) {
+func assertOSDecision(t *testing.T, got version.SupplyChainVersionMatchDecision, status SupplyChainImpactStatus, reason string) {
 	t.Helper()
 	if got.Status != status || got.Reason != reason {
 		t.Fatalf("decision = %s/%s, want %s/%s", got.Status, got.Reason, status, reason)
@@ -107,11 +110,11 @@ func TestUntaggedVendorVersionListBeatsOSVSingleFix(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			vendor := c.vendorFact("VENDOR-9929-1", c.host)
-			alone := evaluateSupplyChainVersionMatch("os", c.host, "", "", []supplychainmodel.AffectedPackage{vendor})
+			alone := version.EvaluateSupplyChainVersionMatch("os", c.host, "", "", []supplychainmodel.AffectedPackage{vendor})
 			assertOSDecision(t, alone, SupplyChainImpactAffectedExact, c.affected)
 			osv := c.osvFact(nil, c.fixBelow)
 			bothOrders(t, []supplychainmodel.AffectedPackage{osv, vendor}, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
-				got := evaluateSupplyChainVersionMatch("os", c.host, "", singleFixedVersion(osv.FixedVersions), ordered)
+				got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", scadvisory.SingleFixedVersion(osv.FixedVersions), ordered)
 				assertOSDecision(t, got, SupplyChainImpactAffectedExact, c.affected)
 			})
 		})
@@ -159,7 +162,7 @@ func TestVendorVersionListBeatsOSVRanges(t *testing.T) {
 			t.Run(c.name+" "+tc.name, func(t *testing.T) {
 				t.Parallel()
 				bothOrders(t, []supplychainmodel.AffectedPackage{tc.osv, vendor}, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
-					got := evaluateSupplyChainVersionMatch("os", c.host, "", "", ordered)
+					got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", "", ordered)
 					assertOSDecision(t, got, SupplyChainImpactAffectedExact, c.affected)
 				})
 			})
@@ -176,7 +179,7 @@ func TestVendorVersionListEdgeCases(t *testing.T) {
 	t.Parallel()
 	for _, c := range osListFamilies {
 		osv := c.osvFact(nil, c.fixBelow)
-		fixed := singleFixedVersion(osv.FixedVersions)
+		fixed := scadvisory.SingleFixedVersion(osv.FixedVersions)
 		for _, tc := range []struct {
 			name       string
 			vendors    []supplychainmodel.AffectedPackage
@@ -215,7 +218,7 @@ func TestVendorVersionListEdgeCases(t *testing.T) {
 				t.Parallel()
 				facts := append([]supplychainmodel.AffectedPackage{osv}, tc.vendors...)
 				bothOrders(t, facts, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
-					got := evaluateSupplyChainVersionMatch("os", c.host, "", fixed, ordered)
+					got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", fixed, ordered)
 					assertOSDecision(t, got, tc.wantStatus, tc.wantReason)
 				})
 			})
@@ -235,7 +238,7 @@ func TestVendorVersionListUnreadableEntries(t *testing.T) {
 	t.Parallel()
 	for _, c := range osListFamilies {
 		osv := c.osvFact(nil, c.fixBelow)
-		fixed := singleFixedVersion(osv.FixedVersions)
+		fixed := scadvisory.SingleFixedVersion(osv.FixedVersions)
 		for _, tc := range []struct {
 			name       string
 			versions   []string
@@ -244,11 +247,11 @@ func TestVendorVersionListUnreadableEntries(t *testing.T) {
 		}{
 			{
 				name: "only an unreadable entry", versions: []string{c.unreadable},
-				wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonMalformedRange,
+				wantStatus: SupplyChainImpactPossiblyAffected, wantReason: version.SupplyChainVersionReasonMalformedRange,
 			},
 			{
 				name: "unreadable entry before a readable non-match", versions: []string{c.unreadable, c.otherVersion},
-				wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonMalformedRange,
+				wantStatus: SupplyChainImpactPossiblyAffected, wantReason: version.SupplyChainVersionReasonMalformedRange,
 			},
 			{
 				name: "unreadable entry before the host", versions: []string{c.unreadable, c.host},
@@ -263,7 +266,7 @@ func TestVendorVersionListUnreadableEntries(t *testing.T) {
 				t.Parallel()
 				vendor := c.vendorFact("V-1", tc.versions...)
 				bothOrders(t, []supplychainmodel.AffectedPackage{osv, vendor}, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
-					got := evaluateSupplyChainVersionMatch("os", c.host, "", fixed, ordered)
+					got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", fixed, ordered)
 					assertOSDecision(t, got, tc.wantStatus, tc.wantReason)
 				})
 			})
@@ -292,8 +295,8 @@ func TestUntaggedOSVUnreadableEntryKeepsEarlierRule(t *testing.T) {
 				t.Parallel()
 				osv := c.osvFact(nil, c.fixBelow)
 				osv.AffectedVersions = tc.versions
-				fixed := singleFixedVersion(osv.FixedVersions)
-				got := evaluateSupplyChainVersionMatch("os", c.host, "", fixed, []supplychainmodel.AffectedPackage{osv})
+				fixed := scadvisory.SingleFixedVersion(osv.FixedVersions)
+				got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", fixed, []supplychainmodel.AffectedPackage{osv})
 				assertOSDecision(t, got, SupplyChainImpactNotAffectedKnownFixed, c.knownFixed)
 			})
 		}
@@ -312,11 +315,11 @@ func BenchmarkOSVendorListPrecedence(b *testing.B) {
 		"1:2.0-1", "1:2.0-2", "1:2.1-1", "1:2.1-2", "1:2.2-1", "1:2.2-2", "1:2.3-1", "1:2.3-2",
 	}...)
 	pkgs := []supplychainmodel.AffectedPackage{osv, c.vendorFact("V-1", versions...), c.vendorFact("V-2", versions...)}
-	fixed := singleFixedVersion(osv.FixedVersions)
+	fixed := scadvisory.SingleFixedVersion(osv.FixedVersions)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		got := evaluateSupplyChainVersionMatch("os", c.host, "", fixed, pkgs)
+		got := version.EvaluateSupplyChainVersionMatch("os", c.host, "", fixed, pkgs)
 		if got.Status != SupplyChainImpactNotAffectedKnownFixed {
 			b.Fatalf("decision = %s/%s", got.Status, got.Reason)
 		}

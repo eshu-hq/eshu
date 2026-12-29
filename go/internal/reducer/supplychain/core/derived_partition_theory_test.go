@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // BenchmarkDerivedScanPartitionTheory measures the existing mixed classifier
@@ -112,7 +113,7 @@ func BenchmarkDerivedScanSliceIdentityTheory(b *testing.B) {
 	b.Run("full_json_key", func(b *testing.B) {
 		b.ReportAllocs()
 		for range b.N {
-			if _, err := advisoryIndexKey(advisories); err != nil {
+			if _, err := evaluate.AdvisoryIndexKey(advisories); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -136,7 +137,7 @@ func BenchmarkDerivedScanAdvisoryPreparationTheory(b *testing.B) {
 		length int
 	}
 	prepare := func() {
-		ordered, err := deduplicateScanImpactEnvelopes(advisories)
+		ordered, err := evaluate.DeduplicateScanImpactEnvelopes(advisories)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -146,7 +147,7 @@ func BenchmarkDerivedScanAdvisoryPreparationTheory(b *testing.B) {
 			}
 			return ordered[i].FactID < ordered[j].FactID
 		})
-		if _, err := advisoryIndexKey(ordered); err != nil {
+		if _, err := evaluate.AdvisoryIndexKey(ordered); err != nil {
 			b.Fatal(err)
 		}
 	}

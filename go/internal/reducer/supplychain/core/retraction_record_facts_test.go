@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // The tests in this file pin arbiter ruling 9914-retract: a record is retracted as a
@@ -226,7 +227,7 @@ func TestRetractedRecordWithSeveralFactsReadsAsItsOneFactControl(t *testing.T) {
 							if got.AdvisoryRetraction == nil || got.AdvisoryID != control.AdvisoryID {
 								t.Fatalf("advisory/retraction = %q/%#v, want %q with a retraction", got.AdvisoryID, got.AdvisoryRetraction, control.AdvisoryID)
 							}
-							if isConflict := got.MatchReason == supplyChainVersionReasonAdvisoryFixedConflict; isConflict != wantConflict {
+							if isConflict := got.MatchReason == evaluate.SupplyChainVersionReasonAdvisoryFixedConflict; isConflict != wantConflict {
 								t.Fatalf("conflict = %v (reason %q), want %v", isConflict, got.MatchReason, wantConflict)
 							}
 							if !wantConflict && (got.Status != control.Status || got.MatchReason != control.MatchReason) {

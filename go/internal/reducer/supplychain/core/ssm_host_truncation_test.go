@@ -54,10 +54,10 @@ func TestLoadSupplyChainImpactEvidenceSSMHostTruncationMarksBudgetPartial(t *tes
 	if err != nil {
 		t.Fatalf("loadSupplyChainImpactEvidence() error = %v, want nil", err)
 	}
-	if !loaded.truncation.budget {
+	if !loaded.Truncation.Budget {
 		t.Fatal("truncation.budget = false after a truncated SSM host read: the pass would retract findings it did not reach")
 	}
-	if !loaded.truncation.partial() {
+	if !loaded.Truncation.Partial() {
 		t.Fatal("truncation.partial() = false after a truncated SSM host read: the writer would retract")
 	}
 }

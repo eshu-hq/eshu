@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 )
 
 // TestPackageExpansionBoundOwnedSBOMVersionedPURLKeepsVersionlessSuppression is
@@ -89,10 +90,10 @@ func TestPackageExpansionBoundOwnedSBOMVersionedPURLKeepsVersionlessSuppression(
 		PackageExpansionBound: &SupplyChainImpactPackageExpansionBound{},
 	}
 	loaded, trunc, bounds, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
-		context.Background(), initial, supplyChainImpactFilter(initial),
-		newSupplyChainImpactEvidenceBudget(0), nil, sbomScope,
+		context.Background(), initial, evidence.SupplyChainImpactFilter(initial),
+		evidence.NewSupplyChainImpactEvidenceBudget(0), nil, sbomScope,
 	)
-	if err != nil || trunc.partial() {
+	if err != nil || trunc.Partial() {
 		t.Fatalf("load failed: err=%v trunc=%+v", err, trunc)
 	}
 	if !containsID(loadedFactIDs(loaded), "supp-express-base-purl") {
@@ -101,8 +102,8 @@ func TestPackageExpansionBoundOwnedSBOMVersionedPURLKeepsVersionlessSuppression(
 	if !containsID(loadedFactIDs(loaded), "aff-8102-purl-only") {
 		t.Fatalf("versionless PURL advisory was dropped from owned PURLs arm, loaded=%v filters=%+v", loadedFactIDs(loaded), stub.filters)
 	}
-	if bounds.pkg.SuppressedTransitivePackages != 0 {
-		t.Fatalf("owned versionless PURL must not count as suppressed transitive, got %d", bounds.pkg.SuppressedTransitivePackages)
+	if bounds.Pkg.SuppressedTransitivePackages != 0 {
+		t.Fatalf("owned versionless PURL must not count as suppressed transitive, got %d", bounds.Pkg.SuppressedTransitivePackages)
 	}
 	suppressions, quarantined, err := BuildVulnerabilitySuppressions(loaded)
 	if err != nil || len(quarantined) != 0 || len(suppressions) != 1 {
@@ -136,8 +137,8 @@ func TestPackageExpansionBoundMatchesASCIICaseAndWhitespaceNormalization(t *test
 		PackageIDs: []string{"npm://registry.npmjs.org/express", "npm://registry.npmjs.org/\u212aey"},
 		PURLs:      []string{"pkg:npm/express", "pkg:npm/express@4.17.0"},
 	}
-	state := newPackageExpansionBoundState(filter, nil, ownScope)
-	next, suppressed := state.apply(filter, envelopes, envelopes, SupplyChainImpactFactFilter{})
+	state := evidence.NewPackageExpansionBoundState(filter, nil, ownScope)
+	next, suppressed := state.Apply(filter, envelopes, envelopes, SupplyChainImpactFactFilter{})
 	if !slices.Equal(next.PackageIDs, []string{"npm://registry.npmjs.org/express"}) {
 		t.Fatalf("owned PackageIDs = %v, want exact stored spelling for ASCII-folded match only", next.PackageIDs)
 	}
@@ -226,10 +227,10 @@ func TestPackageExpansionBoundForeignAlertAndSuppressionOnSeedPackageDoNotLeakCV
 	}
 	initialA := []facts.Envelope{cveRecA, affA}
 	loadedA, truncA, _, err := hA.loadActiveSupplyChainImpactFactsUntilStableBounded(
-		context.Background(), initialA, supplyChainImpactFilter(initialA),
-		newSupplyChainImpactEvidenceBudget(0), nil, scopeA,
+		context.Background(), initialA, evidence.SupplyChainImpactFilter(initialA),
+		evidence.NewSupplyChainImpactEvidenceBudget(0), nil, scopeA,
 	)
-	if err != nil || truncA.partial() {
+	if err != nil || truncA.Partial() {
 		t.Fatalf("seed pass failed: err=%v trunc=%+v", err, truncA)
 	}
 	if ids := loadedFactIDs(loadedA); containsID(ids, "aff-b") || containsID(ids, "aff-c") {
@@ -247,10 +248,10 @@ func TestPackageExpansionBoundForeignAlertAndSuppressionOnSeedPackageDoNotLeakCV
 	}
 	initialR := []facts.Envelope{consP}
 	loadedR, truncR, _, err := hR.loadActiveSupplyChainImpactFactsUntilStableBounded(
-		context.Background(), initialR, supplyChainImpactFilter(initialR),
-		newSupplyChainImpactEvidenceBudget(0), nil, repoScope,
+		context.Background(), initialR, evidence.SupplyChainImpactFilter(initialR),
+		evidence.NewSupplyChainImpactEvidenceBudget(0), nil, repoScope,
 	)
-	if err != nil || truncR.partial() {
+	if err != nil || truncR.Partial() {
 		t.Fatalf("owned repo pass failed: err=%v trunc=%+v", err, truncR)
 	}
 	if !containsID(loadedFactIDs(loadedR), "cve-b") {

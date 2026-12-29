@@ -6,6 +6,8 @@ package core
 import (
 	"testing"
 
+	scadvisory "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -20,7 +22,7 @@ func osvAlpineCurlFact(ranges ...supplychainmodel.AffectedRange) supplychainmode
 		PackageID: "os://alpine/curl", Ecosystem: "os", Name: "curl",
 		PURL:           "pkg:apk/alpine/curl",
 		AffectedRanges: ranges,
-		FixedVersions:  rangeFixedVersions(ranges),
+		FixedVersions:  scversion.RangeFixedVersions(ranges),
 	}
 }
 
@@ -36,7 +38,7 @@ func osvDebianCurlFactWith(ranges ...supplychainmodel.AffectedRange) supplychain
 	fact := osvDebianCurlFact()
 	fact.AffectedVersions = nil
 	fact.AffectedRanges = ranges
-	fact.FixedVersions = rangeFixedVersions(ranges)
+	fact.FixedVersions = scversion.RangeFixedVersions(ranges)
 	return fact
 }
 
@@ -47,9 +49,9 @@ func classifyTaggedOSFact(
 	fact supplychainmodel.AffectedPackage,
 	row supplychainmodel.OSPackage,
 	observed string,
-) (supplychainmodel.AffectedPackage, supplyChainVersionMatchDecision) {
-	pkgs := selectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{fact}, row)
-	decision := evaluateSupplyChainVersionMatch("os", observed, "", singleFixedVersion(pkgs[0].FixedVersions), pkgs)
+) (supplychainmodel.AffectedPackage, scversion.SupplyChainVersionMatchDecision) {
+	pkgs := scversion.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{fact}, row)
+	decision := scversion.EvaluateSupplyChainVersionMatch("os", observed, "", scadvisory.SingleFixedVersion(pkgs[0].FixedVersions), pkgs)
 	return pkgs[0], decision
 }
 
@@ -84,17 +86,17 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 		{
 			name: "dpkg listed range contains the unlisted host version",
 			fact: osvDebianCurlFact(), row: bullseye, observed: "7.74.0-1.3+deb11u7",
-			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseNotInAdvisory,
+			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			name: "dpkg host above every listed fix is not known fixed",
 			fact: osvDebianCurlFact(), row: bullseye, observed: "9.0.0-1",
-			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseNotInAdvisory,
+			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			name: "dpkg host at a listed fix is not known fixed",
 			fact: osvDebianCurlFact(), row: bullseye, observed: "8.3.0-1",
-			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseNotInAdvisory,
+			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			// Ruling decision 6: an exact-version list that names the host
@@ -108,7 +110,7 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 				return fact
 			}(),
 			row: bullseye, observed: "9.0.0-1",
-			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseNotInAdvisory,
+			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			name: "dpkg a listed fix above the host is not extrapolated",
@@ -117,17 +119,17 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 				taggedIntroducedRange("8.5.0-1", "9.0.0-1", "debian:13"),
 			),
 			row: bullseye, observed: "8.0.0-1",
-			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseNotInAdvisory,
+			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			name: "apk same upstream, higher revision is not known fixed",
 			fact: osvAlpineCurlFact(curlRanges()...), row: alpine("3.23.0"), observed: "8.14.1-r5",
-			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseNotInAdvisory,
+			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			name: "apk host on a newer upstream is not known fixed",
 			fact: osvAlpineCurlFact(curlRanges()...), row: alpine("3.23.0"), observed: "8.15.0-r0",
-			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseNotInAdvisory,
+			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			name: "apk a version list naming the host stays not in advisory",
@@ -137,12 +139,12 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 				return fact
 			}(),
 			row: alpine("3.23.0"), observed: "8.15.0-r0",
-			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseNotInAdvisory,
+			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			name: "apk host inside a listed range is possibly affected",
 			fact: osvAlpineCurlFact(curlRanges()...), row: alpine("3.20.1"), observed: "8.9.1-r1",
-			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseNotInAdvisory,
+			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			name: "apk revision-zero fix on another line settles nothing",
@@ -151,7 +153,7 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 				taggedRange("8.14.1-r0", "alpine:3.22"),
 			),
 			row: alpine("3.23.0"), observed: "8.14.1-r2",
-			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseNotInAdvisory,
+			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 		{
 			name: "apk backport fix among revision-zero fixes settles nothing",
@@ -160,7 +162,7 @@ func TestUnlistedReleaseVerdict(t *testing.T) {
 				taggedRange("8.14.1-r4", "alpine:3.22"),
 			),
 			row: alpine("3.23.0"), observed: "8.14.1-r5",
-			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: supplyChainVersionReasonOSReleaseNotInAdvisory,
+			wantStatus: SupplyChainImpactPossiblyAffected, wantReason: scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -254,16 +256,16 @@ func TestUnlistedReleaseVendorVersionListWins(t *testing.T) {
 				if order == "vendor first" {
 					facts = []supplychainmodel.AffectedPackage{tc.vendor, tc.osv}
 				}
-				pkgs := selectOSAdvisoryRelease(facts, tc.row)
-				fixed := singleFixedVersion(tc.osv.FixedVersions)
-				decision := evaluateSupplyChainVersionMatch("os", tc.observed, "", fixed, pkgs)
+				pkgs := scversion.SelectOSAdvisoryRelease(facts, tc.row)
+				fixed := scadvisory.SingleFixedVersion(tc.osv.FixedVersions)
+				decision := scversion.EvaluateSupplyChainVersionMatch("os", tc.observed, "", fixed, pkgs)
 				if decision.Status != SupplyChainImpactAffectedExact {
 					t.Fatalf("decision = %s/%s, want %s: the vendor list names the host",
 						decision.Status, decision.Reason, SupplyChainImpactAffectedExact)
 				}
 				// The vendor fact reaches the matcher only through the line check.
-				verified := selectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{tc.vendor}, tc.row)
-				alone := evaluateSupplyChainVersionMatch("os", tc.observed, "", "", verified)
+				verified := scversion.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{tc.vendor}, tc.row)
+				alone := scversion.EvaluateSupplyChainVersionMatch("os", tc.observed, "", "", verified)
 				if alone.Status != SupplyChainImpactAffectedExact {
 					t.Fatalf("vendor fact alone = %s/%s, fixture is not a vendor win", alone.Status, alone.Reason)
 				}
@@ -279,11 +281,11 @@ func TestUnlistedReleaseVendorVersionListWins(t *testing.T) {
 func TestUnlistedReleaseSettlesFinding(t *testing.T) {
 	t.Parallel()
 
-	decision := possiblyAffectedDecision(supplyChainVersionReasonOSReleaseNotInAdvisory, []string{unlistedMissingEvidence})
-	if !osPackageSettlesFinding(decision, false) {
+	decision := scversion.PossiblyAffectedDecision(scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory, []string{unlistedMissingEvidence})
+	if !scversion.OsPackageSettlesFinding(decision, false) {
 		t.Fatalf("os_release_not_in_advisory must settle an installed row without an SBOM path")
 	}
-	if osPackageSettlesFinding(decision, true) {
+	if scversion.OsPackageSettlesFinding(decision, true) {
 		t.Fatalf("os_release_not_in_advisory must not settle over an SBOM component path")
 	}
 }
@@ -303,12 +305,12 @@ func TestOSVVersionListBeatsSingleFixShortcut(t *testing.T) {
 		FixedVersions:    []string{"1.0-2"},
 	}
 	pkgs := []supplychainmodel.AffectedPackage{fact}
-	decision := evaluateSupplyChainVersionMatch("os", "1.0-3", "", singleFixedVersion(pkgs[0].FixedVersions), pkgs)
-	if decision.Status != SupplyChainImpactPossiblyAffected || decision.Reason != supplyChainVersionReasonOSReleaseUnverified {
-		t.Fatalf("decision = %s/%s, want possibly_affected/%s", decision.Status, decision.Reason, supplyChainVersionReasonOSReleaseUnverified)
+	decision := scversion.EvaluateSupplyChainVersionMatch("os", "1.0-3", "", scadvisory.SingleFixedVersion(pkgs[0].FixedVersions), pkgs)
+	if decision.Status != SupplyChainImpactPossiblyAffected || decision.Reason != scversion.SupplyChainVersionReasonOSReleaseUnverified {
+		t.Fatalf("decision = %s/%s, want possibly_affected/%s", decision.Status, decision.Reason, scversion.SupplyChainVersionReasonOSReleaseUnverified)
 	}
 	// A version the list does not name keeps the shortcut.
-	decision = evaluateSupplyChainVersionMatch("os", "1.0-4", "", singleFixedVersion(pkgs[0].FixedVersions), pkgs)
+	decision = scversion.EvaluateSupplyChainVersionMatch("os", "1.0-4", "", scadvisory.SingleFixedVersion(pkgs[0].FixedVersions), pkgs)
 	if decision.Status != SupplyChainImpactNotAffectedKnownFixed {
 		t.Fatalf("version outside the list: decision = %s/%s, want known fixed", decision.Status, decision.Reason)
 	}
@@ -344,13 +346,13 @@ func TestRPMUnlistedReleaseStaysPossible(t *testing.T) {
 		// the cross-line known-fixed settlement must not fire.
 		"7.61.1-25.el8_4",
 	} {
-		decision := evaluateRPMVersionMatch(observed, "", pkgs)
+		decision := scversion.EvaluateRPMVersionMatch(observed, "", pkgs)
 		if decision.Status == SupplyChainImpactAffectedExact {
 			t.Fatalf("%s: unlisted host read affected_exact (%s)", observed, decision.Reason)
 		}
-		if decision.Status != SupplyChainImpactPossiblyAffected || decision.Reason != supplyChainVersionReasonOSReleaseNotInAdvisory {
+		if decision.Status != SupplyChainImpactPossiblyAffected || decision.Reason != scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory {
 			t.Fatalf("%s: decision = %s/%s, want possibly_affected/%s",
-				observed, decision.Status, decision.Reason, supplyChainVersionReasonOSReleaseNotInAdvisory)
+				observed, decision.Status, decision.Reason, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 		}
 		if len(decision.MissingEvidence) != 1 || decision.MissingEvidence[0] != unlistedMissingEvidence {
 			t.Fatalf("%s: missing evidence = %v, want [%q]", observed, decision.MissingEvidence, unlistedMissingEvidence)

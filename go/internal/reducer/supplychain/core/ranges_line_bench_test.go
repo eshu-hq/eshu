@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -31,7 +32,7 @@ func BenchmarkNPMKnownFixedPerLine(b *testing.B) {
 			b.Run(fmt.Sprintf("%dx/%s", scale, mode.name), func(b *testing.B) {
 				b.ReportAllocs()
 				for i := 0; i < b.N; i++ {
-					decision := evaluateSemverFamilyMatch(observed, "", pkgs, mode.perLine)
+					decision := version.EvaluateSemverFamilyMatch(observed, "", pkgs, mode.perLine)
 					if mode.perLine && decision.Status != SupplyChainImpactNotAffectedKnownFixed {
 						b.Fatalf("status = %q, want known-fixed", decision.Status)
 					}

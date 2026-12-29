@@ -11,14 +11,17 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
 )
 
 // wireGen is one candidate generation for the writer wire tests.
-func wireGen(id string, hour int, admitted, owed bool) suppressionGeneration {
-	return suppressionGeneration{
+func wireGen(id string, hour int, admitted, owed bool) writer.SuppressionGeneration {
+	return writer.SuppressionGeneration{
 		GenerationID: id,
 		Status:       "active",
 		ActivatedAt:  time.Date(2026, 11, 4, hour, 0, 0, 0, time.UTC),
@@ -52,8 +55,8 @@ func recordedQueries(state *fakeImpactTxState) []string {
 
 func hasSuppressionRead(queries []string) bool {
 	for _, q := range queries {
-		if q == selectSuppressionCandidatesQuery || q == selectSuppressionDiffPairQuery ||
-			q == selectSuppressionWholeGenerationQuery || q == setSuppressionDiffStatementTimeoutQuery {
+		if q == writer.SelectSuppressionCandidatesQuery || q == writer.SelectSuppressionDiffPairQuery ||
+			q == writer.SelectSuppressionWholeGenerationQuery || q == writer.SetSuppressionDiffStatementTimeoutQuery {
 			return true
 		}
 	}
@@ -67,8 +70,8 @@ func TestSuppressionDiffUnionsChangedIDsAndRecordsOwed(t *testing.T) {
 	t.Parallel()
 
 	beginner, state := wireBeginner()
-	state.candidates = []suppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, false, false)}
-	state.diffPairs = map[[2]string][]suppressionDiffRow{
+	state.candidates = []writer.SuppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, false, false)}
+	state.diffPairs = map[[2]string][]writer.SuppressionDiffRow{
 		{"gen-a", "gen-b"}: {{SuppressionID: "sup-1", CurrentCVEID: "CVE-2023-38039"}},
 	}
 	write := wireWrite()
@@ -86,11 +89,11 @@ func TestSuppressionDiffUnionsChangedIDsAndRecordsOwed(t *testing.T) {
 	if !reflect.DeepEqual(result.SuppressionCVEIDs, []string{"CVE-2023-38039"}) {
 		t.Fatalf("SuppressionCVEIDs = %v, want the suppression CVE", result.SuppressionCVEIDs)
 	}
-	if !reflect.DeepEqual(result.suppressionDiff.cveIDs, []string{"CVE-2023-38039"}) {
-		t.Fatalf("diff report ids = %v, want the suppression CVE", result.suppressionDiff.cveIDs)
+	if !reflect.DeepEqual(result.SuppressionDiff.CveIDs, []string{"CVE-2023-38039"}) {
+		t.Fatalf("diff report ids = %v, want the suppression CVE", result.SuppressionDiff.CveIDs)
 	}
-	if result.suppressionDiff.action != suppressionDiffRun || result.suppressionDiff.baseline != suppressionBaselineAdmitted {
-		t.Fatalf("diff report = %+v, want ran/admitted", result.suppressionDiff)
+	if result.SuppressionDiff.Action != writer.SuppressionDiffRun || result.SuppressionDiff.Baseline != writer.SuppressionBaselineAdmitted {
+		t.Fatalf("diff report = %+v, want ran/admitted", result.SuppressionDiff)
 	}
 	if owed.calls != 1 {
 		t.Fatalf("owed recordings = %d, want 1", owed.calls)
@@ -117,8 +120,8 @@ func TestSuppressionDiffDuplicateWriteReopensNobody(t *testing.T) {
 	t.Parallel()
 
 	beginner, state := wireBeginner()
-	state.candidates = []suppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, true, false)}
-	state.diffPairs = map[[2]string][]suppressionDiffRow{
+	state.candidates = []writer.SuppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, true, false)}
+	state.diffPairs = map[[2]string][]writer.SuppressionDiffRow{
 		{"gen-a", "gen-b"}: {{SuppressionID: "sup-1", CurrentCVEID: "CVE-2023-38039"}},
 	}
 	write := wireWrite()
@@ -130,8 +133,8 @@ func TestSuppressionDiffDuplicateWriteReopensNobody(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WriteSupplyChainImpactFindings() error = %v", err)
 	}
-	if result.suppressionDiff.action != suppressionDiffSkipDuplicate {
-		t.Fatalf("diff action = %q, want skipped_duplicate", result.suppressionDiff.action)
+	if result.SuppressionDiff.Action != writer.SuppressionDiffSkipDuplicate {
+		t.Fatalf("diff action = %q, want skipped_duplicate", result.SuppressionDiff.Action)
 	}
 	if len(result.SuppressionCVEIDs) != 0 || len(result.ChangedCVEIDs) != 0 {
 		t.Fatalf("ChangedCVEIDs = %v SuppressionCVEIDs = %v, want both empty", result.ChangedCVEIDs, result.SuppressionCVEIDs)
@@ -140,8 +143,8 @@ func TestSuppressionDiffDuplicateWriteReopensNobody(t *testing.T) {
 		t.Fatalf("owed recordings = %d, want none", owed.calls)
 	}
 	for _, q := range recordedQueries(state) {
-		if q == selectSuppressionDiffPairQuery || q == selectSuppressionWholeGenerationQuery ||
-			q == setSuppressionDiffStatementTimeoutQuery || q == resetSuppressionDiffStatementTimeoutQuery {
+		if q == writer.SelectSuppressionDiffPairQuery || q == writer.SelectSuppressionWholeGenerationQuery ||
+			q == writer.SetSuppressionDiffStatementTimeoutQuery || q == writer.ResetSuppressionDiffStatementTimeoutQuery {
 			t.Fatalf("duplicate pass issued a walk statement %q: the diff must not run", q)
 		}
 	}
@@ -166,8 +169,8 @@ func TestSuppressionDiffSkipsSignalScopesWithoutAStatement(t *testing.T) {
 		if err != nil {
 			t.Fatalf("kinds %v: WriteSupplyChainImpactFindings() error = %v", kinds, err)
 		}
-		if result.suppressionDiff.action != suppressionDiffSkipKind {
-			t.Fatalf("kinds %v: diff action = %q, want skipped_kind", kinds, result.suppressionDiff.action)
+		if result.SuppressionDiff.Action != writer.SuppressionDiffSkipKind {
+			t.Fatalf("kinds %v: diff action = %q, want skipped_kind", kinds, result.SuppressionDiff.Action)
 		}
 		if hasSuppressionRead(recordedQueries(state)) {
 			t.Fatalf("kinds %v: pass issued a suppression read: %v", kinds, recordedQueries(state))
@@ -182,8 +185,8 @@ func TestSuppressionDiffRecoveryReplaysTheWalk(t *testing.T) {
 	t.Parallel()
 
 	beginner, state := wireBeginner()
-	state.candidates = []suppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, true, false)}
-	state.diffPairs = map[[2]string][]suppressionDiffRow{
+	state.candidates = []writer.SuppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, true, false)}
+	state.diffPairs = map[[2]string][]writer.SuppressionDiffRow{
 		{"gen-a", "gen-b"}: {{SuppressionID: "sup-1", CurrentCVEID: "CVE-2023-38039"}},
 	}
 	write := wireWrite()
@@ -194,8 +197,8 @@ func TestSuppressionDiffRecoveryReplaysTheWalk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WriteSupplyChainImpactFindings() error = %v", err)
 	}
-	if result.suppressionDiff.action != suppressionDiffRun {
-		t.Fatalf("diff action = %q, want ran", result.suppressionDiff.action)
+	if result.SuppressionDiff.Action != writer.SuppressionDiffRun {
+		t.Fatalf("diff action = %q, want ran", result.SuppressionDiff.Action)
 	}
 	if !reflect.DeepEqual(result.ChangedCVEIDs, []string{"CVE-2023-38039"}) {
 		t.Fatalf("ChangedCVEIDs = %v, want the replayed suppression CVE", result.ChangedCVEIDs)
@@ -209,8 +212,8 @@ func TestSuppressionDiffFailClosedOnPendingGeneration(t *testing.T) {
 	t.Parallel()
 
 	beginner, state := wireBeginner()
-	pending := suppressionGeneration{GenerationID: "gen-b", Status: "pending", IngestedAt: time.Date(2026, 11, 4, 2, 0, 0, 0, time.UTC)}
-	state.candidates = []suppressionGeneration{wireGen("gen-a", 1, true, false), pending}
+	pending := writer.SuppressionGeneration{GenerationID: "gen-b", Status: "pending", IngestedAt: time.Date(2026, 11, 4, 2, 0, 0, 0, time.UTC)}
+	state.candidates = []writer.SuppressionGeneration{wireGen("gen-a", 1, true, false), pending}
 	write := wireWrite()
 	write.Findings = nil
 
@@ -223,7 +226,7 @@ func TestSuppressionDiffFailClosedOnPendingGeneration(t *testing.T) {
 		t.Fatalf("commits = %d rollbacks = %d, want 0/1", state.commits, state.rollbacks)
 	}
 	for _, q := range recordedQueries(state) {
-		if q == supplyChainImpactAdmissionQuery {
+		if q == writer.SupplyChainImpactAdmissionQuery {
 			t.Fatalf("fail-closed pass wrote an admission row")
 		}
 	}
@@ -237,8 +240,8 @@ func TestSuppressionDiffNoneBaselineNamesEverySuppression(t *testing.T) {
 	t.Parallel()
 
 	beginner, state := wireBeginner()
-	state.candidates = []suppressionGeneration{wireGen("gen-b", 2, false, false)}
-	state.wholeGen = []suppressionDiffRow{
+	state.candidates = []writer.SuppressionGeneration{wireGen("gen-b", 2, false, false)}
+	state.wholeGen = []writer.SuppressionDiffRow{
 		{SuppressionID: "sup-1", CurrentCVEID: "CVE-2023-38039"},
 		{SuppressionID: "sup-2"},
 	}
@@ -249,17 +252,17 @@ func TestSuppressionDiffNoneBaselineNamesEverySuppression(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WriteSupplyChainImpactFindings() error = %v", err)
 	}
-	if result.suppressionDiff.action != suppressionDiffRun || result.suppressionDiff.baseline != suppressionBaselineNone {
-		t.Fatalf("diff report = %+v, want ran/none", result.suppressionDiff)
+	if result.SuppressionDiff.Action != writer.SuppressionDiffRun || result.SuppressionDiff.Baseline != writer.SuppressionBaselineNone {
+		t.Fatalf("diff report = %+v, want ran/none", result.SuppressionDiff)
 	}
 	if !reflect.DeepEqual(result.ChangedCVEIDs, []string{"CVE-2023-38039"}) {
 		t.Fatalf("ChangedCVEIDs = %v, want only the CVE-scoped suppression", result.ChangedCVEIDs)
 	}
-	if result.suppressionDiff.noIdentityScope != 1 {
-		t.Fatalf("no-CVE count = %d, want 1", result.suppressionDiff.noIdentityScope)
+	if result.SuppressionDiff.NoIdentityScope != 1 {
+		t.Fatalf("no-CVE count = %d, want 1", result.SuppressionDiff.NoIdentityScope)
 	}
-	if result.suppressionDiff.statements != 1 {
-		t.Fatalf("statements = %d, want 1", result.suppressionDiff.statements)
+	if result.SuppressionDiff.Statements != 1 {
+		t.Fatalf("statements = %d, want 1", result.SuppressionDiff.Statements)
 	}
 }
 
@@ -270,12 +273,12 @@ func TestSuppressionDiffWalkSpansAnOwedGeneration(t *testing.T) {
 	t.Parallel()
 
 	beginner, state := wireBeginner()
-	state.candidates = []suppressionGeneration{
+	state.candidates = []writer.SuppressionGeneration{
 		wireGen("gen-a", 1, true, false),
 		wireGen("gen-b", 2, true, true),
 		wireGen("gen-c", 3, false, false),
 	}
-	state.diffPairs = map[[2]string][]suppressionDiffRow{
+	state.diffPairs = map[[2]string][]writer.SuppressionDiffRow{
 		{"gen-a", "gen-b"}: {{SuppressionID: "sup-old", CurrentCVEID: "CVE-2023-1"}},
 		{"gen-b", "gen-c"}: {{SuppressionID: "sup-new", CurrentCVEID: "CVE-2023-2"}},
 	}
@@ -287,14 +290,14 @@ func TestSuppressionDiffWalkSpansAnOwedGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WriteSupplyChainImpactFindings() error = %v", err)
 	}
-	if result.suppressionDiff.baseline != suppressionBaselineAdmitted {
-		t.Fatalf("baseline = %q, want admitted", result.suppressionDiff.baseline)
+	if result.SuppressionDiff.Baseline != writer.SuppressionBaselineAdmitted {
+		t.Fatalf("baseline = %q, want admitted", result.SuppressionDiff.Baseline)
 	}
 	if !reflect.DeepEqual(result.ChangedCVEIDs, []string{"CVE-2023-1", "CVE-2023-2"}) {
 		t.Fatalf("ChangedCVEIDs = %v, want both pairs' CVEs", result.ChangedCVEIDs)
 	}
-	if result.suppressionDiff.statements != 2 {
-		t.Fatalf("statements = %d, want 2", result.suppressionDiff.statements)
+	if result.SuppressionDiff.Statements != 2 {
+		t.Fatalf("statements = %d, want 2", result.SuppressionDiff.Statements)
 	}
 }
 
@@ -305,7 +308,7 @@ func TestSuppressionDiffReadErrorFailsRetryableFanOut(t *testing.T) {
 	t.Parallel()
 
 	beginner, state := wireBeginner()
-	state.candidates = []suppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, false, false)}
+	state.candidates = []writer.SuppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, false, false)}
 	state.queryErr = errors.New("injected diff read failure")
 	write := wireWrite()
 	write.Findings = nil
@@ -334,8 +337,8 @@ func TestSuppressionDiffStatementBoundBracketsTheWalk(t *testing.T) {
 	t.Parallel()
 
 	beginner, state := wireBeginner()
-	state.candidates = []suppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, false, false)}
-	state.diffPairs = map[[2]string][]suppressionDiffRow{
+	state.candidates = []writer.SuppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, false, false)}
+	state.diffPairs = map[[2]string][]writer.SuppressionDiffRow{
 		{"gen-a", "gen-b"}: {{SuppressionID: "sup-1", CurrentCVEID: "CVE-2023-38039"}},
 	}
 	write := wireWrite()
@@ -349,13 +352,13 @@ func TestSuppressionDiffStatementBoundBracketsTheWalk(t *testing.T) {
 	setIdx, pairIdx, resetIdx, admitIdx := -1, -1, -1, -1
 	for i, q := range queries {
 		switch q {
-		case setSuppressionDiffStatementTimeoutQuery:
+		case writer.SetSuppressionDiffStatementTimeoutQuery:
 			setIdx = i
-		case selectSuppressionDiffPairQuery:
+		case writer.SelectSuppressionDiffPairQuery:
 			pairIdx = i
-		case resetSuppressionDiffStatementTimeoutQuery:
+		case writer.ResetSuppressionDiffStatementTimeoutQuery:
 			resetIdx = i
-		case supplyChainImpactAdmissionQuery:
+		case writer.SupplyChainImpactAdmissionQuery:
 			admitIdx = i
 		}
 	}
@@ -366,7 +369,7 @@ func TestSuppressionDiffStatementBoundBracketsTheWalk(t *testing.T) {
 		t.Fatalf("walk framing out of order: set=%d pair=%d reset=%d admit=%d", setIdx, pairIdx, resetIdx, admitIdx)
 	}
 	for _, call := range state.all {
-		if call.Query == setSuppressionDiffStatementTimeoutQuery {
+		if call.Query == writer.SetSuppressionDiffStatementTimeoutQuery {
 			if len(call.Args) != 1 || call.Args[0] != "150ms" {
 				t.Fatalf("statement timeout args = %v, want [150ms]", call.Args)
 			}
@@ -396,7 +399,7 @@ func TestSuppressionDiffOneHopStillFansOutSuppressionIDs(t *testing.T) {
 	}
 	if _, err := handler.fanOutHolders(context.Background(), intent, SupplyChainImpactWriteResult{
 		SuppressionCVEIDs: []string{"CVE-2023-38039"},
-	}, fanOutCauseSuppression, inFlightAtLoadEnd{}); err != nil {
+	}, fanout.FanOutCauseSuppression, fanout.InFlightAtLoadEnd{}); err != nil {
 		t.Fatalf("fanOutHolders() error = %v", err)
 	}
 	if !reflect.DeepEqual(port.reopened, []string{"scope:10019:os-holder"}) {
@@ -419,7 +422,7 @@ func TestSuppressionDiffRetryAfterCrashFansOutTheRecoverySet(t *testing.T) {
 	intent := fanOutIntent(2, map[string]any{PayloadKeyFanOutOwed: true})
 	if _, err := handler.fanOutHolders(context.Background(), intent, SupplyChainImpactWriteResult{
 		RecoveryCVEIDs: []string{"CVE-2023-38039"},
-	}, fanOutCauseSuppression, inFlightAtLoadEnd{}); err != nil {
+	}, fanout.FanOutCauseSuppression, fanout.InFlightAtLoadEnd{}); err != nil {
 		t.Fatalf("fanOutHolders() error = %v", err)
 	}
 	if !reflect.DeepEqual(port.reopened, []string{"scope:10019:os-holder"}) {
@@ -438,8 +441,8 @@ func TestSuppressionDiffAdvisoryOnlyChangeReopensHolders(t *testing.T) {
 	t.Parallel()
 
 	beginner, state := wireBeginner()
-	state.candidates = []suppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, false, false)}
-	state.diffPairs = map[[2]string][]suppressionDiffRow{
+	state.candidates = []writer.SuppressionGeneration{wireGen("gen-a", 1, true, false), wireGen("gen-b", 2, false, false)}
+	state.diffPairs = map[[2]string][]writer.SuppressionDiffRow{
 		{"gen-a", "gen-b"}: {{SuppressionID: "sup-adv", CurrentAdvisoryID: "GHSA-new-1", PriorAdvisoryID: "GHSA-old-1"}},
 	}
 	write := wireWrite()
@@ -456,8 +459,8 @@ func TestSuppressionDiffAdvisoryOnlyChangeReopensHolders(t *testing.T) {
 	if !reflect.DeepEqual(result.SuppressionCVEIDs, []string{"GHSA-NEW-1", "GHSA-OLD-1", "GHSA-new-1", "GHSA-old-1"}) {
 		t.Fatalf("SuppressionCVEIDs = %v, want both advisory ids (plus upper twins)", result.SuppressionCVEIDs)
 	}
-	if result.suppressionDiff.noIdentityScope != 0 {
-		t.Fatalf("noIdentityScope = %d, want 0 for an advisory-scoped change", result.suppressionDiff.noIdentityScope)
+	if result.SuppressionDiff.NoIdentityScope != 0 {
+		t.Fatalf("noIdentityScope = %d, want 0 for an advisory-scoped change", result.SuppressionDiff.NoIdentityScope)
 	}
 	if owed.calls != 1 {
 		t.Fatalf("owed recordings = %d, want 1", owed.calls)

@@ -11,6 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -89,8 +91,8 @@ func assertRepJoinFinding(t *testing.T, findings []SupplyChainImpactFinding) {
 		t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
 	}
 	got := findings[0]
-	if got.Status != SupplyChainImpactAffectedExact || got.MatchReason != supplyChainVersionReasonDPKGExactAffected {
-		t.Fatalf("verdict = %s/%s, want %s/%s", got.Status, got.MatchReason, SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGExactAffected)
+	if got.Status != SupplyChainImpactAffectedExact || got.MatchReason != finding.SupplyChainVersionReasonDPKGExactAffected {
+		t.Fatalf("verdict = %s/%s, want %s/%s", got.Status, got.MatchReason, SupplyChainImpactAffectedExact, finding.SupplyChainVersionReasonDPKGExactAffected)
 	}
 	if got.PURL == "" || got.ObservedVersion != repJoinVersion {
 		t.Fatalf("purl %q, observed %q, want the installed row's", got.PURL, got.ObservedVersion)
@@ -115,8 +117,8 @@ func TestBlankEcosystemReadsTheFamilyAndASpelledOneKeepsItsMatcher(t *testing.T)
 	group := func(purl string) []supplychainmodel.AffectedPackage {
 		return []supplychainmodel.AffectedPackage{{PURL: purl, AffectedVersions: []string{repJoinVersion}}}
 	}
-	decide := func(ecosystem, purl string) supplyChainVersionMatchDecision {
-		return evaluateSupplyChainVersionMatch(ecosystem, repJoinVersion, "", "", group(purl))
+	decide := func(ecosystem, purl string) version.SupplyChainVersionMatchDecision {
+		return version.EvaluateSupplyChainVersionMatch(ecosystem, repJoinVersion, "", "", group(purl))
 	}
 	if got, want := decide("", repJoinPURL), decide("deb", repJoinPURL); !reflect.DeepEqual(got, want) {
 		t.Fatalf("blank with a deb purl = %+v, want what deb earns: %+v", got, want)
@@ -124,11 +126,11 @@ func TestBlankEcosystemReadsTheFamilyAndASpelledOneKeepsItsMatcher(t *testing.T)
 	if got, want := decide(" \t", repJoinPURL), decide("deb", repJoinPURL); !reflect.DeepEqual(got, want) {
 		t.Fatalf("whitespace ecosystem with a deb purl = %+v, want what deb earns: %+v", got, want)
 	}
-	if got := decide("", "pkg:npm/example").Reason; got != supplyChainVersionReasonUnsupportedEcosystem {
-		t.Fatalf("blank with a language purl reason = %q, want %q", got, supplyChainVersionReasonUnsupportedEcosystem)
+	if got := decide("", "pkg:npm/example").Reason; got != version.SupplyChainVersionReasonUnsupportedEcosystem {
+		t.Fatalf("blank with a language purl reason = %q, want %q", got, version.SupplyChainVersionReasonUnsupportedEcosystem)
 	}
-	if got := decide("", "").Reason; got != supplyChainVersionReasonUnsupportedEcosystem {
-		t.Fatalf("blank with no purl reason = %q, want %q", got, supplyChainVersionReasonUnsupportedEcosystem)
+	if got := decide("", "").Reason; got != version.SupplyChainVersionReasonUnsupportedEcosystem {
+		t.Fatalf("blank with no purl reason = %q, want %q", got, version.SupplyChainVersionReasonUnsupportedEcosystem)
 	}
 	if got, want := decide("dpkg", "pkg:apk/alpine/curl"), decide("dpkg", ""); !reflect.DeepEqual(got, want) {
 		t.Fatalf("dpkg with an apk purl = %+v, want the dpkg matcher: %+v", got, want)
@@ -202,8 +204,8 @@ func assertRepJoinVendorVerdict(t *testing.T, findings []SupplyChainImpactFindin
 		t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
 	}
 	got := findings[0]
-	if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != supplyChainVersionReasonNoAffectedMatch {
-		t.Fatalf("verdict = %s/%s, want the vendor's %s/%s", got.Status, got.MatchReason, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonNoAffectedMatch)
+	if got.Status != SupplyChainImpactPossiblyAffected || got.MatchReason != version.SupplyChainVersionReasonNoAffectedMatch {
+		t.Fatalf("verdict = %s/%s, want the vendor's %s/%s", got.Status, got.MatchReason, SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonNoAffectedMatch)
 	}
 	if got.FixedVersion != "1.0-5" {
 		t.Fatalf("fixed version = %q, want the vendor's 1.0-5", got.FixedVersion)

@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // goReachabilityRepositoryFact is a package consumption fact that names one repository,
@@ -38,9 +39,9 @@ func TestGoEvidenceLockKeyDiffersFromTheConflictDomainKey(t *testing.T) {
 	scope, generation := "go-reachability://repository:r_1", "gen-1"
 	goKey := SupplyChainImpactGoEvidenceLockKey(scope)
 	for _, domainKey := range []string{
-		supplyChainImpactConflictDomainKey(scope, generation),
-		supplyChainImpactConflictDomainKey(scope, ""),
-		supplyChainImpactConflictDomainKey("", scope),
+		writer.SupplyChainImpactConflictDomainKeyExported(scope, generation),
+		writer.SupplyChainImpactConflictDomainKeyExported(scope, ""),
+		writer.SupplyChainImpactConflictDomainKeyExported("", scope),
 	} {
 		if goKey == domainKey {
 			t.Fatalf("go-evidence lock key %q equals a conflict-domain key", goKey)
@@ -99,7 +100,7 @@ func TestWriteLocksGoEvidenceThenRechecksLastBeforeCommit(t *testing.T) {
 		}
 	}
 	recheck := all[n-2]
-	if recheck.Query != supplyChainImpactGoEvidenceRecheckQuery {
+	if recheck.Query != writer.SupplyChainImpactGoEvidenceRecheckQuery {
 		t.Fatalf("second to last statement = %q, want the recheck", recheck.Query)
 	}
 	if !slices.Equal(recheck.Args[0].([]string), []string{"go-reachability://repository:r_a", "go-reachability://repository:r_b"}) ||
@@ -113,7 +114,7 @@ func TestWriteLocksGoEvidenceThenRechecksLastBeforeCommit(t *testing.T) {
 		t.Fatalf("clean epilogue reported as a violation: %s", violation)
 	}
 	for i, call := range all[:n-4] {
-		if call.Query == SupplyChainImpactGoEvidenceSharedLockQuery || call.Query == supplyChainImpactGoEvidenceRecheckQuery {
+		if call.Query == SupplyChainImpactGoEvidenceSharedLockQuery || call.Query == writer.SupplyChainImpactGoEvidenceRecheckQuery {
 			t.Fatalf("statement %d is a go-evidence statement before the closing run", i)
 		}
 	}
@@ -134,8 +135,8 @@ func queriesOf(calls []testutil.ExecCall) []string {
 func TestGoEvidenceEpilogueViolationNamesTheSeededShapes(t *testing.T) {
 	t.Parallel()
 
-	lock, recheck, domain, admit, marker := SupplyChainImpactGoEvidenceSharedLockQuery, supplyChainImpactGoEvidenceRecheckQuery,
-		lockSupplyChainImpactConflictDomainQuery, supplyChainImpactAdmissionQuery, goEvidenceOwedMarkerQuery
+	lock, recheck, domain, admit, marker := SupplyChainImpactGoEvidenceSharedLockQuery, writer.SupplyChainImpactGoEvidenceRecheckQuery,
+		writer.LockSupplyChainImpactConflictDomainQuery, writer.SupplyChainImpactAdmissionQuery, goEvidenceOwedMarkerQuery
 	for name, tc := range map[string]struct {
 		statements []string
 		want       bool
@@ -149,8 +150,8 @@ func TestGoEvidenceEpilogueViolationNamesTheSeededShapes(t *testing.T) {
 		"two statements after the recheck":  {[]string{domain, lock, recheck, marker, marker}, true},
 		"other statement after the marker":  {[]string{domain, lock, recheck, marker, admit}, true},
 		"plain queue read before the locks": {[]string{domain, "SELECT 1 FROM fact_work_items WHERE stage = 'reducer'", lock, recheck, marker}, false},
-		"candidate read before the locks":   {[]string{domain, selectSuppressionCandidatesQuery, lock, recheck, marker}, false},
-		"candidate read FOR UPDATE before":  {[]string{domain, selectSuppressionCandidatesQuery + " FOR UPDATE", lock, recheck, marker}, true},
+		"candidate read before the locks":   {[]string{domain, writer.SelectSuppressionCandidatesQuery, lock, recheck, marker}, false},
+		"candidate read FOR UPDATE before":  {[]string{domain, writer.SelectSuppressionCandidatesQuery + " FOR UPDATE", lock, recheck, marker}, true},
 		"queue table lock before the locks": {[]string{domain, "LOCK TABLE fact_work_items IN EXCLUSIVE MODE", lock, recheck, marker}, true},
 		"queue write before the locks":      {[]string{domain, "UPDATE fact_work_items SET status = 'x'", lock, recheck, marker}, true},
 		"recheck missing":                   {[]string{domain, lock, admit}, true},
@@ -189,7 +190,7 @@ func TestWriteAbortsWithTheTypedClassWhenTheRecheckFindsAChangedGeneration(t *te
 		t.Fatalf("retryable = %v class = %q, want a retryable error of class %q", changed.Retryable(), changed.FailureClass(), SupplyChainImpactGoEvidenceChangedFailureClass)
 	}
 	all := beginner.state.all
-	if last := all[len(all)-1].Query; last != supplyChainImpactGoEvidenceRecheckQuery {
+	if last := all[len(all)-1].Query; last != writer.SupplyChainImpactGoEvidenceRecheckQuery {
 		t.Fatalf("last statement = %q, want the failed recheck", last)
 	}
 	for _, call := range all {
@@ -212,7 +213,7 @@ func TestWriteWithNoResolvedGoEvidenceIssuesNeitherStatement(t *testing.T) {
 		t.Fatalf("WriteSupplyChainImpactFindings() error = %v", err)
 	}
 	for _, call := range beginner.state.all {
-		if call.Query == SupplyChainImpactGoEvidenceSharedLockQuery || call.Query == supplyChainImpactGoEvidenceRecheckQuery {
+		if call.Query == SupplyChainImpactGoEvidenceSharedLockQuery || call.Query == writer.SupplyChainImpactGoEvidenceRecheckQuery {
 			t.Fatalf("a pass with no resolved Go scope issued %q", call.Query)
 		}
 	}

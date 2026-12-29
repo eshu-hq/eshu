@@ -10,9 +10,10 @@ import (
 	"reflect"
 	"testing"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // prefilterHolders returns n sorted holder ids.
@@ -127,16 +128,16 @@ func TestPrefilterDropsOnlyQueuedHoldersAndTheCapAppliesAfterIt(t *testing.T) {
 	if _, err := fanOutHandler(port, writer, nil).Handle(context.Background(), fanOutIntent(1, port.payload)); err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
-	if !reflect.DeepEqual(port.reopened, kept[:fanOutHolderCap]) {
-		t.Fatalf("reopened %d holders, want the first %d non-queued in sorted order", len(port.reopened), fanOutHolderCap)
+	if !reflect.DeepEqual(port.reopened, kept[:fanout.FanOutHolderCap]) {
+		t.Fatalf("reopened %d holders, want the first %d non-queued in sorted order", len(port.reopened), fanout.FanOutHolderCap)
 	}
 	stored, _ := port.payload[PayloadKeyFanOutRemaining].([]any)
-	if len(stored) != len(kept)-fanOutHolderCap {
-		t.Fatalf("continuation holds %d holders, want %d", len(stored), len(kept)-fanOutHolderCap)
+	if len(stored) != len(kept)-fanout.FanOutHolderCap {
+		t.Fatalf("continuation holds %d holders, want %d", len(stored), len(kept)-fanout.FanOutHolderCap)
 	}
 	for i, id := range stored {
-		if id != kept[fanOutHolderCap+i] {
-			t.Fatalf("continuation[%d] = %v, want %v", i, id, kept[fanOutHolderCap+i])
+		if id != kept[fanout.FanOutHolderCap+i] {
+			t.Fatalf("continuation[%d] = %v, want %v", i, id, kept[fanout.FanOutHolderCap+i])
 		}
 	}
 }

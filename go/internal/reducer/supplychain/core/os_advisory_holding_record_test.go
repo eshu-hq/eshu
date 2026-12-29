@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -169,8 +171,8 @@ func TestUntaggedRecordsKeepTheFirstSortedName(t *testing.T) {
 		}
 		got := findings[0]
 		assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
-		if got.MatchReason != supplyChainVersionReasonOSReleaseUnverified {
-			t.Errorf("%s: MatchReason = %q, want %q", order, got.MatchReason, supplyChainVersionReasonOSReleaseUnverified)
+		if got.MatchReason != version.SupplyChainVersionReasonOSReleaseUnverified {
+			t.Errorf("%s: MatchReason = %q, want %q", order, got.MatchReason, version.SupplyChainVersionReasonOSReleaseUnverified)
 		}
 		if got.AdvisoryID != "DLA-1000-1" || got.FixedVersion != deb11u("10") {
 			t.Errorf("%s: advisory/fix = %q/%q, want DLA-1000-1 and its fix", order, got.AdvisoryID, got.FixedVersion)
@@ -261,8 +263,8 @@ func TestConflictingInstalledVersionsDoNotPickAHolder(t *testing.T) {
 		sbomAttachmentImpactFact("attachment-conflict", "doc-conflict", digest),
 		containerImageIdentityImpactFact("image-conflict", digest, testImpactRepositoryID))
 	got := supplyChainImpactFindingForDigest(t, BuildSupplyChainImpactFindings(input), digest)
-	if got.MatchReason != supplyChainVersionReasonSBOMVersionConflict {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonSBOMVersionConflict)
+	if got.MatchReason != version.SupplyChainVersionReasonSBOMVersionConflict {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, version.SupplyChainVersionReasonSBOMVersionConflict)
 	}
 	if got.AdvisoryID != "DLA-1000-1" {
 		t.Errorf("AdvisoryID = %q, want DLA-1000-1: an unknown installed version cannot pick a holder", got.AdvisoryID)
@@ -277,7 +279,7 @@ func TestDecidingObservation(t *testing.T) {
 
 	const withdrawn = "2026-01-02T00:00:00Z"
 	holder := func(id string, rank int) AdvisoryProvenanceObservation {
-		return AdvisoryProvenanceObservation{AdvisoryID: id, AffectedFactID: "p-" + id, holdsInstalled: true, holdingFixRank: rank}
+		return AdvisoryProvenanceObservation{AdvisoryID: id, AffectedFactID: "p-" + id, HoldsInstalled: true, HoldingFixRank: rank}
 	}
 	plain := func(id string) AdvisoryProvenanceObservation {
 		return AdvisoryProvenanceObservation{AdvisoryID: id, AffectedFactID: "p-" + id}
@@ -305,7 +307,7 @@ func TestDecidingObservation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			at, holding := decidingObservation(tc.sorted)
+			at, holding := advisory.DecidingObservation(tc.sorted)
 			got := ""
 			if at >= 0 {
 				got = tc.sorted[at].AdvisoryID
@@ -357,27 +359,27 @@ func TestOSHoldingFacts(t *testing.T) {
 		ecosystem string
 		observed  string
 		pkgs      []supplychainmodel.AffectedPackage
-		want      []osHoldingFact
+		want      []advisory.OsHoldingFact
 	}{
 		{"one fact has nothing to choose", "debian", "5.0-1", []supplychainmodel.AffectedPackage{fact("a", "debian", "6.0-1")}, nil},
 		{"facts at or below the version do not hold", "debian", "5.0-1", []supplychainmodel.AffectedPackage{fact("a", "debian", "4.0-1"), fact("b", "debian", "5.0-1")}, nil},
 		{
 			"each holder ranks by its fix", "debian", "5.0-1",
 			[]supplychainmodel.AffectedPackage{fact("a", "debian", "7.0-1"), fact("b", "debian", "6.0-1"), fact("c", "debian", "4.0-1")},
-			[]osHoldingFact{{factID: "a", fixRank: 2}, {factID: "b", fixRank: 1}},
+			[]advisory.OsHoldingFact{{FactID: "a", FixRank: 2}, {FactID: "b", FixRank: 1}},
 		},
 		{
 			"equal fixes share a rank", "debian", "5.0-1",
 			[]supplychainmodel.AffectedPackage{fact("a", "debian", "6.0-1"), fact("b", "debian", "6.0-1")},
-			[]osHoldingFact{{factID: "a", fixRank: 1}, {factID: "b", fixRank: 1}},
+			[]advisory.OsHoldingFact{{FactID: "a", FixRank: 1}, {FactID: "b", FixRank: 1}},
 		},
 		{
 			"an exact list holds with no fix to rank", "debian", "5.0-1",
 			[]supplychainmodel.AffectedPackage{listing, fact("a", "debian", "6.0-1")},
-			[]osHoldingFact{{factID: "list"}, {factID: "a", fixRank: 1}},
+			[]advisory.OsHoldingFact{{FactID: "list"}, {FactID: "a", FixRank: 1}},
 		},
 		{"an untagged OSV fact does not hold", "debian", "5.0-1", []supplychainmodel.AffectedPackage{fact("a", "osv", "6.0-1"), fact("b", "osv", "7.0-1")}, nil},
-		{"a range holding the version beside a fix below it does not hold", "debian", "5.0-1", []supplychainmodel.AffectedPackage{ambiguous, fact("a", "debian", "7.0-1")}, []osHoldingFact{{factID: "a", fixRank: 1}}},
+		{"a range holding the version beside a fix below it does not hold", "debian", "5.0-1", []supplychainmodel.AffectedPackage{ambiguous, fact("a", "debian", "7.0-1")}, []advisory.OsHoldingFact{{FactID: "a", FixRank: 1}}},
 		{"an unlisted fact does not hold", "debian", "5.0-1", []supplychainmodel.AffectedPackage{unlisted, fact("a", "debian", "4.0-1")}, nil},
 		{"an unverified vendor fact does not hold", "debian", "5.0-1", []supplychainmodel.AffectedPackage{unverified, fact("a", "debian", "4.0-1")}, nil},
 		{"an unreadable installed version holds nothing", "apk", "not a version!", []supplychainmodel.AffectedPackage{fact("a", "alpine", "6.0-r1"), fact("b", "alpine", "7.0-r1")}, nil},
@@ -385,24 +387,24 @@ func TestOSHoldingFacts(t *testing.T) {
 		{
 			"the os ecosystem takes its family from the purl", "os", "5.0",
 			[]supplychainmodel.AffectedPackage{rpmFact("a", "1:2.0-1"), rpmFact("b", "6.0-1")},
-			[]osHoldingFact{{factID: "a", fixRank: 2}, {factID: "b", fixRank: 1}},
+			[]advisory.OsHoldingFact{{FactID: "a", FixRank: 2}, {FactID: "b", FixRank: 1}},
 		},
 		{
 			"a range with several windows answers for the window holding the version", "debian", "5.0-1",
 			[]supplychainmodel.AffectedPackage{windows, fact("a", "debian", "7.0-1")},
-			[]osHoldingFact{{factID: "windows", fixRank: 1}, {factID: "a", fixRank: 2}},
+			[]advisory.OsHoldingFact{{FactID: "windows", FixRank: 1}, {FactID: "a", FixRank: 2}},
 		},
 		{
 			"apk uses the apk comparator", "alpine", "5.0-r1",
 			[]supplychainmodel.AffectedPackage{fact("a", "alpine", "5.0-r10"), fact("b", "alpine", "5.0-r9")},
-			[]osHoldingFact{{factID: "a", fixRank: 2}, {factID: "b", fixRank: 1}},
+			[]advisory.OsHoldingFact{{FactID: "a", FixRank: 2}, {FactID: "b", FixRank: 1}},
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := osHoldingFacts(tc.observed, tc.ecosystem, tc.pkgs, ""); !slices.Equal(got, tc.want) {
+			if got := advisory.OsHoldingFacts(tc.observed, tc.ecosystem, tc.pkgs, ""); !slices.Equal(got, tc.want) {
 				t.Errorf("holders = %+v, want %+v", got, tc.want)
 			}
 		})
@@ -420,8 +422,8 @@ func TestOSHoldingFactsWithNoFixInTheHoldingRange(t *testing.T) {
 	readable := supplychainmodel.AffectedPackage{FactID: "b", Source: "debian", ReleaseLine: "host:line", AffectedRanges: []supplychainmodel.AffectedRange{{
 		Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "6.0-1"}},
 	}}}
-	got := osHoldingFacts("5.0-1", "debian", []supplychainmodel.AffectedPackage{open, readable}, "")
-	want := []osHoldingFact{{factID: "a"}, {factID: "b", fixRank: 1}}
+	got := advisory.OsHoldingFacts("5.0-1", "debian", []supplychainmodel.AffectedPackage{open, readable}, "")
+	want := []advisory.OsHoldingFact{{FactID: "a"}, {FactID: "b", FixRank: 1}}
 	if !slices.Equal(got, want) {
 		t.Errorf("holders = %+v, want %+v", got, want)
 	}
@@ -431,7 +433,7 @@ func TestOSHoldingFactsWithNoFixInTheHoldingRange(t *testing.T) {
 // finding has one package fact, and with one fact there is nothing to choose.
 func TestOSHoldingFactsDoesNotAllocateForOneFact(t *testing.T) {
 	pkgs := []supplychainmodel.AffectedPackage{{FactID: "a", Source: "debian"}}
-	if allocs := testing.AllocsPerRun(100, func() { osHoldingFacts("5.0-1", "debian", pkgs, "") }); allocs != 0 {
+	if allocs := testing.AllocsPerRun(100, func() { advisory.OsHoldingFacts("5.0-1", "debian", pkgs, "") }); allocs != 0 {
 		t.Errorf("allocs = %v, want 0", allocs)
 	}
 }

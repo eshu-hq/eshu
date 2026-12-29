@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 func TestBuildSupplyChainImpactFindingsUsesRubyGemsLockfileVersion(t *testing.T) {
@@ -55,8 +57,8 @@ func TestBuildSupplyChainImpactFindingsUsesRubyGemsLockfileVersion(t *testing.T)
 	if got.DirectDependency == nil || !*got.DirectDependency {
 		t.Fatalf("DirectDependency = %#v, want true", got.DirectDependency)
 	}
-	if got.MatchReason != supplyChainVersionReasonRubyGemsAffectedRange {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonRubyGemsAffectedRange)
+	if got.MatchReason != finding.SupplyChainVersionReasonRubyGemsAffectedRange {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, finding.SupplyChainVersionReasonRubyGemsAffectedRange)
 	}
 	if got.DetectionProfile != DetectionProfilePrecise {
 		t.Fatalf("DetectionProfile = %q, want precise for exact RubyGems match", got.DetectionProfile)
@@ -215,10 +217,10 @@ func TestBuildSupplyChainImpactFindingsFailsClosedForMalformedRubyGemsInstalledV
 
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-6484"]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
-	if got.MatchReason != supplyChainVersionReasonMalformedInstalled {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonMalformedInstalled)
+	if got.MatchReason != scversion.SupplyChainVersionReasonMalformedInstalled {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, scversion.SupplyChainVersionReasonMalformedInstalled)
 	}
-	assertContainsString(t, got.MissingEvidence, supplyChainMissingMalformedInstalled)
+	assertContainsString(t, got.MissingEvidence, scversion.SupplyChainMissingMalformedInstalled)
 }
 
 func TestBuildSupplyChainImpactFindingsFailsClosedForMalformedRubyGemsAdvisoryRange(t *testing.T) {
@@ -249,16 +251,16 @@ func TestBuildSupplyChainImpactFindingsFailsClosedForMalformedRubyGemsAdvisoryRa
 
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-6485"]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
-	if got.MatchReason != supplyChainVersionReasonMalformedRange {
-		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonMalformedRange)
+	if got.MatchReason != scversion.SupplyChainVersionReasonMalformedRange {
+		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, scversion.SupplyChainVersionReasonMalformedRange)
 	}
-	assertContainsString(t, got.MissingEvidence, supplyChainMissingMalformedRange)
+	assertContainsString(t, got.MissingEvidence, scversion.SupplyChainMissingMalformedRange)
 }
 
 func TestCompareRubyGemsVersionAcceptsHyphenPrerelease(t *testing.T) {
 	t.Parallel()
 
-	cmp, ok := compareRubyGemsVersion("1.0-rc1", "1.0")
+	cmp, ok := scversion.CompareRubyGemsVersion("1.0-rc1", "1.0")
 	if !ok {
 		t.Fatal("compareRubyGemsVersion valid = false, want true for RubyGems hyphen prerelease")
 	}
@@ -270,7 +272,7 @@ func TestCompareRubyGemsVersionAcceptsHyphenPrerelease(t *testing.T) {
 func TestCompareRubyGemsVersionCanonicalizesPrereleaseZeroSegments(t *testing.T) {
 	t.Parallel()
 
-	cmp, ok := compareRubyGemsVersion("1.0.a", "1.a")
+	cmp, ok := scversion.CompareRubyGemsVersion("1.0.a", "1.a")
 	if !ok {
 		t.Fatal("compareRubyGemsVersion valid = false, want true for RubyGems prerelease")
 	}
@@ -283,7 +285,7 @@ func TestCompareRubyGemsVersionRejectsNonGemVersionSyntax(t *testing.T) {
 	t.Parallel()
 
 	for _, version := range []string{"v1.0", "a1.0", "1a.0"} {
-		if _, ok := compareRubyGemsVersion(version, "1.0"); ok {
+		if _, ok := scversion.CompareRubyGemsVersion(version, "1.0"); ok {
 			t.Fatalf("compareRubyGemsVersion(%q, 1.0) valid = true, want false", version)
 		}
 	}

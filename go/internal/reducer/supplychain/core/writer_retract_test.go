@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 func retractTestWrite() SupplyChainImpactWrite {
@@ -65,30 +66,30 @@ func TestWriteSupplyChainImpactFindingsLocksUpsertsThenRetracts(t *testing.T) {
 	if got, want := len(all), 6; got != want {
 		t.Fatalf("statements = %d, want %d (lock, admit, stored read, upsert, retract, pass state)", got, want)
 	}
-	if all[0].Query != lockSupplyChainImpactConflictDomainQuery {
+	if all[0].Query != scwriter.LockSupplyChainImpactConflictDomainQuery {
 		t.Fatalf("statement 0 = %q, want the conflict-domain lock", all[0].Query)
 	}
-	if got, want := all[0].Args[0], supplyChainImpactConflictDomainKey(write.ScopeID, write.GenerationID); got != want {
+	if got, want := all[0].Args[0], scwriter.SupplyChainImpactConflictDomainKeyExported(write.ScopeID, write.GenerationID); got != want {
 		t.Fatalf("lock key = %q, want %q", got, want)
 	}
-	if all[1].Query != supplyChainImpactAdmissionQuery {
+	if all[1].Query != scwriter.SupplyChainImpactAdmissionQuery {
 		t.Fatalf("statement 1 = %q, want the fencing admission", all[1].Query)
 	}
-	if all[2].Query != listStoredSupplyChainImpactFindingsQuery {
+	if all[2].Query != scwriter.ListStoredSupplyChainImpactFindingsQuery {
 		t.Fatalf("statement 2 = %q, want the stored-row read", all[2].Query)
 	}
 	if all[3].Query != fakeSupportsUpsertQuery {
 		t.Fatalf("statement 3 = %q, want the supports upsert", all[3].Query)
 	}
 	retract := all[4]
-	if retract.Query != retractSupersededSupplyChainImpactFindingsQuery {
+	if retract.Query != scwriter.RetractSupersededSupplyChainImpactFindingsQuery {
 		t.Fatalf("statement 4 = %q, want the retraction", retract.Query)
 	}
 	// The pass-state fence runs last (#10422): it must decide on the
 	// freshest READ COMMITTED snapshot, after the bulk writes, so a newer
 	// generation that commits mid-pass is seen and the stale write
 	// skipped instead of committing over the newer clear.
-	if all[5].Query != supplyChainImpactScopePassStateQuery {
+	if all[5].Query != scwriter.SupplyChainImpactScopePassStateQuery {
 		t.Fatalf("statement 5 = %q, want the per-scope pass-state fence last", all[5].Query)
 	}
 	wantArgs := []any{write.ScopeID, write.GenerationID}
@@ -102,8 +103,8 @@ func TestWriteSupplyChainImpactFindingsLocksUpsertsThenRetracts(t *testing.T) {
 		t.Fatalf("retract keep arg = %T, want []string", retract.Args[2])
 	}
 	wantKeep := []string{
-		supplyChainImpactFactID(write, write.Findings[0]),
-		supplyChainImpactFactID(write, write.Findings[1]),
+		scwriter.SupplyChainImpactFactID(write, write.Findings[0]),
+		scwriter.SupplyChainImpactFactID(write, write.Findings[1]),
 	}
 	if !slices.Equal(keep, wantKeep) {
 		t.Fatalf("retract keep set = %q, want the written fact ids %q", keep, wantKeep)
@@ -129,8 +130,8 @@ func TestWriteSupplyChainImpactFindingsEmptyPassRetractsAll(t *testing.T) {
 		t.Fatalf("WriteSupplyChainImpactFindings() error = %v", err)
 	}
 	control := beginner.state.control.Execs
-	if len(control) != 4 || control[2].Query != retractSupersededSupplyChainImpactFindingsQuery ||
-		control[3].Query != supplyChainImpactScopePassStateQuery {
+	if len(control) != 4 || control[2].Query != scwriter.RetractSupersededSupplyChainImpactFindingsQuery ||
+		control[3].Query != scwriter.SupplyChainImpactScopePassStateQuery {
 		t.Fatalf("control statements = %#v, want lock, admission, retraction, pass-state fence last", control)
 	}
 	if keep := control[2].Args[2].([]string); len(keep) != 0 {
@@ -151,7 +152,7 @@ func TestWriteSupplyChainImpactFindingsPartialEvidenceSkipsRetraction(t *testing
 		t.Fatalf("WriteSupplyChainImpactFindings() error = %v", err)
 	}
 	for _, call := range beginner.state.all {
-		if call.Query == retractSupersededSupplyChainImpactFindingsQuery {
+		if call.Query == scwriter.RetractSupersededSupplyChainImpactFindingsQuery {
 			t.Fatal("partial-evidence pass issued the retraction")
 		}
 	}
@@ -167,11 +168,11 @@ func TestWriteSupplyChainImpactFindingsRollsBackOnFailure(t *testing.T) {
 	t.Parallel()
 
 	for _, failOn := range []string{
-		lockSupplyChainImpactConflictDomainQuery,
-		supplyChainImpactAdmissionQuery,
-		supplyChainImpactScopePassStateQuery,
+		scwriter.LockSupplyChainImpactConflictDomainQuery,
+		scwriter.SupplyChainImpactAdmissionQuery,
+		scwriter.SupplyChainImpactScopePassStateQuery,
 		fakeSupportsUpsertQuery,
-		retractSupersededSupplyChainImpactFindingsQuery,
+		scwriter.RetractSupersededSupplyChainImpactFindingsQuery,
 	} {
 		beginner := newFakeImpactBeginner(&testutil.FakeExecer{})
 		beginner.state.failOn = failOn

@@ -9,6 +9,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -76,8 +79,8 @@ func TestSupplyChainImpactFindingIdentityStableAcrossAnchorFactIDDraws(t *testin
 		))
 	}
 
-	repoOne := singleSupplyChainImageSourceRepositoryID(bestSupplyChainImageIdentitiesByDigest(drawOne)[digest])
-	repoTwo := singleSupplyChainImageSourceRepositoryID(bestSupplyChainImageIdentitiesByDigest(drawTwo)[digest])
+	repoOne := advisory.SingleSupplyChainImageSourceRepositoryID(advisory.BestSupplyChainImageIdentitiesByDigest(drawOne)[digest])
+	repoTwo := advisory.SingleSupplyChainImageSourceRepositoryID(advisory.BestSupplyChainImageIdentitiesByDigest(drawTwo)[digest])
 	if repoOne != deployRepoID || repoTwo != deployRepoID {
 		t.Fatalf(
 			"resolved repository differs across draws: draw one = %q, draw two = %q, want both %q",
@@ -104,8 +107,8 @@ func TestSupplyChainImpactFindingIdentityStableAcrossAnchorFactIDDraws(t *testin
 	findingTwo.RepositoryID = repoTwo
 
 	write := SupplyChainImpactWrite{ScopeID: "scope-5887-finding-identity", GenerationID: "generation-5887-finding-identity"}
-	keyOne := supplyChainImpactStableFactKey(write, findingOne)
-	keyTwo := supplyChainImpactStableFactKey(write, findingTwo)
+	keyOne := writer.SupplyChainImpactStableFactKey(write, findingOne)
+	keyTwo := writer.SupplyChainImpactStableFactKey(write, findingTwo)
 	if keyOne != keyTwo {
 		t.Fatalf(
 			"supplyChainImpactStableFactKey differs across draws: draw one = %q, draw two = %q -- a suppression keyed to one draw's identity would silently stop matching the other (#5904)",
@@ -113,8 +116,8 @@ func TestSupplyChainImpactFindingIdentityStableAcrossAnchorFactIDDraws(t *testin
 		)
 	}
 
-	idOne := supplyChainImpactFindingID(findingOne)
-	idTwo := supplyChainImpactFindingID(findingTwo)
+	idOne := writer.SupplyChainImpactFindingID(findingOne)
+	idTwo := writer.SupplyChainImpactFindingID(findingTwo)
 	if idOne != idTwo {
 		t.Fatalf("supplyChainImpactFindingID differs across draws: draw one = %q, draw two = %q", idOne, idTwo)
 	}
@@ -203,11 +206,11 @@ func TestBuildSupplyChainImageIdentityConsensusCollapsesLegacyAndV2Duplicate(t *
 	withLegacyHeld := []facts.Envelope{legacyRow, v2Row, singleWriterRow}
 	legacyCleanedUp := []facts.Envelope{v2Row, singleWriterRow}
 
-	winnerWithLegacyHeld := singleSupplyChainImageSourceRepositoryID(
-		bestSupplyChainImageIdentitiesByDigest(withLegacyHeld)[digest],
+	winnerWithLegacyHeld := advisory.SingleSupplyChainImageSourceRepositoryID(
+		advisory.BestSupplyChainImageIdentitiesByDigest(withLegacyHeld)[digest],
 	)
-	winnerAfterCleanup := singleSupplyChainImageSourceRepositoryID(
-		bestSupplyChainImageIdentitiesByDigest(legacyCleanedUp)[digest],
+	winnerAfterCleanup := advisory.SingleSupplyChainImageSourceRepositoryID(
+		advisory.BestSupplyChainImageIdentitiesByDigest(legacyCleanedUp)[digest],
 	)
 
 	if winnerWithLegacyHeld != winnerAfterCleanup {

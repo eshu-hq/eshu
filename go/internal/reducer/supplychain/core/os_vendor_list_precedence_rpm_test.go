@@ -6,6 +6,8 @@ package core
 import (
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -51,11 +53,11 @@ func TestRPMVendorFactIsUnverifiedUntilTheHostLineIsReadable(t *testing.T) {
 	row := supplychainmodel.OSPackage{Distro: "alma", DistroVersion: "8.9", VendorAdvisorySource: "alma"}
 	vendor := rpmVendorFact(rpmHost)
 	vendor.ReleaseLine = ""
-	pkgs := selectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{rpmOSVFact(), vendor}, row)
-	got := evaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, pkgs)
+	pkgs := version.SelectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{rpmOSVFact(), vendor}, row)
+	got := version.EvaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, pkgs)
 	// The vendor list names the host with no release evidence while the
 	// OSV range says it is fixed: the host stays possibly affected.
-	assertOSDecision(t, got, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseAmbiguous)
+	assertOSDecision(t, got, SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseAmbiguous)
 }
 
 // TestVendorVersionListBeatsOSVRangesRPM pins the rpm path of #9929: an
@@ -67,8 +69,8 @@ func TestRPMVendorFactIsUnverifiedUntilTheHostLineIsReadable(t *testing.T) {
 func TestVendorVersionListBeatsOSVRangesRPM(t *testing.T) {
 	t.Parallel()
 	osv := rpmOSVFact()
-	alone := evaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, []supplychainmodel.AffectedPackage{osv})
-	assertOSDecision(t, alone, SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonRPMKnownFixed)
+	alone := version.EvaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, []supplychainmodel.AffectedPackage{osv})
+	assertOSDecision(t, alone, SupplyChainImpactNotAffectedKnownFixed, finding.SupplyChainVersionReasonRPMKnownFixed)
 
 	for _, tc := range []struct {
 		name   string
@@ -76,14 +78,14 @@ func TestVendorVersionListBeatsOSVRangesRPM(t *testing.T) {
 		status SupplyChainImpactStatus
 		reason string
 	}{
-		{"list names the host", rpmVendorFact(rpmHost), SupplyChainImpactAffectedExact, supplyChainVersionReasonRPMExactAffected},
-		{"host sits among other versions", rpmVendorFact(rpmOtherHost, rpmHost), SupplyChainImpactAffectedExact, supplyChainVersionReasonRPMExactAffected},
-		{"list names another version", rpmVendorFact(rpmOtherHost), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonRPMKnownFixed},
+		{"list names the host", rpmVendorFact(rpmHost), SupplyChainImpactAffectedExact, finding.SupplyChainVersionReasonRPMExactAffected},
+		{"host sits among other versions", rpmVendorFact(rpmOtherHost, rpmHost), SupplyChainImpactAffectedExact, finding.SupplyChainVersionReasonRPMExactAffected},
+		{"list names another version", rpmVendorFact(rpmOtherHost), SupplyChainImpactNotAffectedKnownFixed, finding.SupplyChainVersionReasonRPMKnownFixed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			bothOrders(t, []supplychainmodel.AffectedPackage{osv, tc.vendor}, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
-				got := evaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, ordered)
+				got := version.EvaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, ordered)
 				assertOSDecision(t, got, tc.status, tc.reason)
 			})
 		})
@@ -93,7 +95,7 @@ func TestVendorVersionListBeatsOSVRangesRPM(t *testing.T) {
 		t.Parallel()
 		vendor := rpmVendorFact(rpmUnreadable)
 		bothOrders(t, []supplychainmodel.AffectedPackage{osv, vendor}, func(t *testing.T, ordered []supplychainmodel.AffectedPackage) {
-			got := evaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, ordered)
+			got := version.EvaluateSupplyChainVersionMatch("os", rpmHost, "", rpmFixBelow, ordered)
 			assertOSDecision(t, got, SupplyChainImpactPossiblyAffected, "malformed_advisory_range")
 		})
 	})

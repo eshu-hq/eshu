@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 )
 
 // TestSupplyChainImageAnchorNeverEmptyWhenResolvableEvidencePresent is the
@@ -79,12 +80,12 @@ func TestSupplyChainImageAnchorNeverEmptyWhenResolvableEvidencePresent(t *testin
 	}
 	for _, draw := range draws {
 		for orderName, reorder := range orders {
-			winners := bestSupplyChainImageIdentitiesByDigest(reorder(buildCorpusShape(draw.ciFactID, draw.deployPrefix)))
+			winners := advisory.BestSupplyChainImageIdentitiesByDigest(reorder(buildCorpusShape(draw.ciFactID, draw.deployPrefix)))
 			winner, ok := winners[digest]
 			if !ok {
 				t.Fatalf("draw %q order %s: no winner for digest", draw.name, orderName)
 			}
-			if got := singleSupplyChainImageSourceRepositoryID(winner); got != deployRepo {
+			if got := advisory.SingleSupplyChainImageSourceRepositoryID(winner); got != deployRepo {
 				t.Fatalf(
 					"draw %q order %s: resolved repository = %q, want %q (empty would reproduce #6702 at the tier layer)",
 					draw.name, orderName, got, deployRepo,
@@ -117,12 +118,12 @@ func TestSupplyChainImageAnchorEmptyOnlyWhenNothingResolves(t *testing.T) {
 			"ambiguous-2", digest, decoy, buildRepo, deployRepo,
 		),
 	}
-	winners := bestSupplyChainImageIdentitiesByDigest(ambiguous)
+	winners := advisory.BestSupplyChainImageIdentitiesByDigest(ambiguous)
 	winner, ok := winners[digest]
 	if !ok {
 		t.Fatalf("no winner for digest with only ambiguous rows")
 	}
-	if got := singleSupplyChainImageSourceRepositoryID(winner); got != "" {
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(winner); got != "" {
 		t.Fatalf("all-ambiguous batch resolved %q, want empty (never invent an anchor, #5463)", got)
 	}
 
@@ -131,8 +132,8 @@ func TestSupplyChainImageAnchorEmptyOnlyWhenNothingResolves(t *testing.T) {
 			"resolvable-1", digest, decoy, deployRepo,
 		),
 	)
-	winners = bestSupplyChainImageIdentitiesByDigest(singleResolvable)
-	if got := singleSupplyChainImageSourceRepositoryID(winners[digest]); got != deployRepo {
+	winners = advisory.BestSupplyChainImageIdentitiesByDigest(singleResolvable)
+	if got := advisory.SingleSupplyChainImageSourceRepositoryID(winners[digest]); got != deployRepo {
 		t.Fatalf("one resolvable row among ambiguous rows resolved %q, want %q", got, deployRepo)
 	}
 }

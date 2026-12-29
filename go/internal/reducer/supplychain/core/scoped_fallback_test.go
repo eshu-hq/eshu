@@ -9,11 +9,12 @@ import (
 	"reflect"
 	"testing"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // fallbackSeedLoader is a scopedSeedLoader that also answers the #10415
@@ -132,7 +133,7 @@ func TestScopedFallbackRunsFullOnOutOfStampRows(t *testing.T) {
 	if got := passModeTotal(t, reader, "scoped_fallback_out_of_stamp"); got != 1 {
 		t.Fatalf("fallback mode count = %d, want 1", got)
 	}
-	if got := passModeTotal(t, reader, passModeScoped); got != 0 {
+	if got := passModeTotal(t, reader, evidence.PassModeScoped); got != 0 {
 		t.Fatalf("scoped mode count = %d, want 0: the fallback is not a scoped pass", got)
 	}
 }
@@ -167,7 +168,7 @@ func TestScopedStaysScopedWithoutOutOfStampRows(t *testing.T) {
 	if !reflect.DeepEqual(writer.write.ScopedCVEIDs, []string{"CVE-2026-9001"}) {
 		t.Fatalf("write scope = %v, want the stamped set: a clean holder must stay scoped", writer.write.ScopedCVEIDs)
 	}
-	if got := passModeTotal(t, reader, passModeScoped); got != 1 {
+	if got := passModeTotal(t, reader, evidence.PassModeScoped); got != 1 {
 		t.Fatalf("scoped mode count = %d, want 1", got)
 	}
 	if got := passModeTotal(t, reader, "scoped_fallback_out_of_stamp"); got != 0 {

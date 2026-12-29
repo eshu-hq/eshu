@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -140,15 +142,15 @@ func TestEmitShadowAssetDirtyTriggers(t *testing.T) {
 		"git-repository-scope:repository:r1",
 		"git-repository-scope:repository:r2",
 		"image://derived/sha256:abc",
-	}, fanOutCauseAdvisory)
+	}, fanout.FanOutCauseAdvisory)
 
 	if len(enqueuer.calls) != 1 {
 		t.Fatalf("calls = %d, want 1", len(enqueuer.calls))
 	}
 	want := []AssetDirtyTrigger{
-		{AssetScopeID: "git-repository-scope:repository:r1", TriggerReason: fanOutCauseAdvisory, SourceScopeID: "vuln-intel://nvd/cve"},
-		{AssetScopeID: "git-repository-scope:repository:r2", TriggerReason: fanOutCauseAdvisory, SourceScopeID: "vuln-intel://nvd/cve"},
-		{AssetScopeID: "sbom://tenant-a/img", TriggerReason: fanOutCauseAdvisory, SourceScopeID: "vuln-intel://nvd/cve"},
+		{AssetScopeID: "git-repository-scope:repository:r1", TriggerReason: fanout.FanOutCauseAdvisory, SourceScopeID: "vuln-intel://nvd/cve"},
+		{AssetScopeID: "git-repository-scope:repository:r2", TriggerReason: fanout.FanOutCauseAdvisory, SourceScopeID: "vuln-intel://nvd/cve"},
+		{AssetScopeID: "sbom://tenant-a/img", TriggerReason: fanout.FanOutCauseAdvisory, SourceScopeID: "vuln-intel://nvd/cve"},
 	}
 	if !reflect.DeepEqual(enqueuer.calls[0], want) {
 		t.Fatalf("triggers = %+v, want %+v", enqueuer.calls[0], want)
@@ -159,7 +161,7 @@ func TestEmitShadowAssetDirtyTriggers(t *testing.T) {
 		context.Background(),
 		reducercontract.Intent{ScopeID: "git-repository-scope:repository:r1"},
 		[]string{"git-repository-scope:repository:r2"},
-		fanOutCausePackageEvidence,
+		fanout.FanOutCausePackageEvidence,
 	)
 	if len(enqueuer.calls) != 1 {
 		t.Fatalf("non-vuln-intel scope emitted triggers: calls = %d, want 1", len(enqueuer.calls))
@@ -168,7 +170,7 @@ func TestEmitShadowAssetDirtyTriggers(t *testing.T) {
 	// Error from enqueuer is swallowed (non-blocking shadow path).
 	errEnqueuer := &fakeAssetDirtyTriggerEnqueuer{err: errors.New("db unavailable")}
 	errHandler := SupplyChainImpactHandler{AssetDirtyTriggers: errEnqueuer}
-	errHandler.emitShadowAssetDirtyTriggers(context.Background(), intent, []string{"git-repository-scope:repository:r1"}, fanOutCauseEPSS)
+	errHandler.emitShadowAssetDirtyTriggers(context.Background(), intent, []string{"git-repository-scope:repository:r1"}, fanout.FanOutCauseEPSS)
 	if len(errEnqueuer.calls) != 1 {
 		t.Fatalf("error path did not invoke enqueuer")
 	}
@@ -204,10 +206,10 @@ func TestSupplyChainImpactHandlerVulnIntelPassPopulatesShadowAssetDirtyTriggers(
 		t.Fatalf("AssetDirtyTriggers calls = %d, want 1", len(enqueuer.calls))
 	}
 	want := []AssetDirtyTrigger{
-		{AssetScopeID: "git-repository-scope:repository:r1", TriggerReason: fanOutCauseMixed, SourceScopeID: "vuln-intel://nvd/cve"},
-		{AssetScopeID: "git-repository-scope:repository:r2", TriggerReason: fanOutCauseMixed, SourceScopeID: "vuln-intel://nvd/cve"},
-		{AssetScopeID: "oci_registry:ghcr.io/tenant-a/app", TriggerReason: fanOutCauseMixed, SourceScopeID: "vuln-intel://nvd/cve"},
-		{AssetScopeID: "sbom://tenant-a/service-1", TriggerReason: fanOutCauseMixed, SourceScopeID: "vuln-intel://nvd/cve"},
+		{AssetScopeID: "git-repository-scope:repository:r1", TriggerReason: fanout.FanOutCauseMixed, SourceScopeID: "vuln-intel://nvd/cve"},
+		{AssetScopeID: "git-repository-scope:repository:r2", TriggerReason: fanout.FanOutCauseMixed, SourceScopeID: "vuln-intel://nvd/cve"},
+		{AssetScopeID: "oci_registry:ghcr.io/tenant-a/app", TriggerReason: fanout.FanOutCauseMixed, SourceScopeID: "vuln-intel://nvd/cve"},
+		{AssetScopeID: "sbom://tenant-a/service-1", TriggerReason: fanout.FanOutCauseMixed, SourceScopeID: "vuln-intel://nvd/cve"},
 	}
 	if !reflect.DeepEqual(enqueuer.calls[0], want) {
 		t.Fatalf("enqueued shadow triggers = %+v, want %+v", enqueuer.calls[0], want)

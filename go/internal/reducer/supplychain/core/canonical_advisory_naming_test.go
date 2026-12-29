@@ -12,6 +12,12 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
@@ -139,13 +145,13 @@ func TestCanonicalAdvisoryNamingTwoScopesCompleteAndTruncated(t *testing.T) {
 						"nvd":  append(canonicalNamingNVDFacts("scope:nvd"), canonicalNamingConsumption("scope:nvd")),
 						"ghsa": append(canonicalNamingGHSAFacts("scope:ghsa", shape.ghsaField, shape.aliases...), canonicalNamingConsumption("scope:ghsa")),
 					}
-					cfg := supplyChainAliasGroupConfig{disabled: mode.truncated}
+					cfg := advisory.SupplyChainAliasGroupConfig{Disabled: mode.truncated}
 					keys := map[string]struct{}{}
 					findingIDs := map[string]struct{}{}
 					var ghsaFinding SupplyChainImpactFinding
 
 					for _, scopeName := range order {
-						findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine(scopeEnvelopes[scopeName], cfg)
+						findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(scopeEnvelopes[scopeName], cfg)
 						if err != nil {
 							t.Fatalf("%s: build error = %v", scopeName, err)
 						}
@@ -163,7 +169,7 @@ func TestCanonicalAdvisoryNamingTwoScopesCompleteAndTruncated(t *testing.T) {
 							t.Fatalf("%s: AdvisoryID = %q, want canonical %q", scopeName, got.AdvisoryID, canonicalNamingCVE)
 						}
 						keys[canonicalNamingWinnersKey(got)] = struct{}{}
-						findingIDs[supplyChainImpactFindingID(got)] = struct{}{}
+						findingIDs[scwriter.SupplyChainImpactFindingID(got)] = struct{}{}
 						if scopeName == "ghsa" {
 							ghsaFinding = got
 						}
@@ -179,7 +185,7 @@ func TestCanonicalAdvisoryNamingTwoScopesCompleteAndTruncated(t *testing.T) {
 					if !slices.Equal(ghsaFinding.AdvisoryGroupMembers, wantMembers) {
 						t.Fatalf("GHSA scope AdvisoryGroupMembers = %#v, want %#v", ghsaFinding.AdvisoryGroupMembers, wantMembers)
 					}
-					payload := supplyChainImpactTypedPayload(SupplyChainImpactWrite{
+					payload := scwriter.SupplyChainImpactTypedPayload(SupplyChainImpactWrite{
 						IntentID: "intent-11103", ScopeID: "scope:ghsa", GenerationID: "gen-1",
 					}, ghsaFinding)
 					rawMembers, ok := payload.Provenance["advisory_group_members"].([]string)
@@ -187,12 +193,12 @@ func TestCanonicalAdvisoryNamingTwoScopesCompleteAndTruncated(t *testing.T) {
 						t.Fatalf("serialized provenance.advisory_group_members = %#v, want %#v", payload.Provenance["advisory_group_members"], wantMembers)
 					}
 					// An advisory-scoped suppression naming the native GHSA id must still match.
-					decision := EvaluateSupplyChainSuppression(ghsaFinding, []vulnerabilitySuppression{{
+					decision := EvaluateSupplyChainSuppression(ghsaFinding, []suppress.VulnerabilitySuppression{{
 						SuppressionID: "supp-ghsa",
 						Source:        chain.VulnerabilitySuppressionSourcePolicy,
 						Justification: chain.VulnerabilitySuppressionJustificationAcceptedRisk,
 						AuthoredAt:    time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC),
-						Scope:         vulnerabilitySuppressionScope{AdvisoryID: canonicalNamingGHSA, PackageID: canonicalNamingPkgID},
+						Scope:         suppress.VulnerabilitySuppressionScope{AdvisoryID: canonicalNamingGHSA, PackageID: canonicalNamingPkgID},
 					}}, time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC))
 					if decision.State != SupplyChainSuppressionStateAcceptedRisk {
 						t.Fatalf("GHSA-scoped suppression state = %q, want accepted_risk", decision.State)
@@ -286,7 +292,7 @@ func TestCanonicalAdvisoryNamingNegativeAndAmbiguousCases(t *testing.T) {
 		envelopes[0].Payload["advisory_id"] = "GHSA-ambig-0001"
 		envelopes[1].Payload["advisory_id"] = "GHSA-ambig-0001"
 
-		findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes, supplyChainAliasGroupConfig{disabled: true})
+		findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes, advisory.SupplyChainAliasGroupConfig{Disabled: true})
 		if err != nil || len(quarantined) != 0 || len(findings) != 1 {
 			t.Fatalf("err=%v quarantined=%d findings=%d, want 1 finding", err, len(quarantined), len(findings))
 		}
@@ -309,7 +315,7 @@ func TestCanonicalAdvisoryNamingNegativeAndAmbiguousCases(t *testing.T) {
 		envelopes[1].Payload["advisory_id"] = "GHSA-pure-0001"
 
 		for _, truncated := range []bool{false, true} {
-			findings, quarantined, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes, supplyChainAliasGroupConfig{disabled: truncated})
+			findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes, advisory.SupplyChainAliasGroupConfig{Disabled: truncated})
 			if err != nil || len(quarantined) != 0 || len(findings) != 1 {
 				t.Fatalf("truncated=%v: err=%v quarantined=%d findings=%d, want 1 finding", truncated, err, len(quarantined), len(findings))
 			}
@@ -333,7 +339,7 @@ func TestCanonicalAdvisoryNamingNegativeAndAmbiguousCases(t *testing.T) {
 		envelopes[0].Payload["advisory_id"] = "GHSA-cap-0001"
 		envelopes[1].Payload["advisory_id"] = "GHSA-cap-0001"
 
-		capped, _, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes, supplyChainAliasGroupConfig{disabled: true})
+		capped, _, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes, advisory.SupplyChainAliasGroupConfig{Disabled: true})
 		if err != nil || len(capped) != 1 {
 			t.Fatalf("capped build err=%v len=%d", err, len(capped))
 		}
@@ -341,9 +347,9 @@ func TestCanonicalAdvisoryNamingNegativeAndAmbiguousCases(t *testing.T) {
 			t.Fatalf("capped truncated finding = (%q, %q), want per-record GHSA-cap-0001", capped[0].CVEID, capped[0].AdvisoryID)
 		}
 
-		allowCfg := supplyChainAliasGroupConfigFromLists([]string{"GHSA-cap-0001"}, nil)
-		allowCfg.disabled = true
-		allowed, _, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes, allowCfg)
+		allowCfg := evaluate.SupplyChainAliasGroupConfigFromLists([]string{"GHSA-cap-0001"}, nil)
+		allowCfg.Disabled = true
+		allowed, _, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes, allowCfg)
 		if err != nil || len(allowed) != 1 {
 			t.Fatalf("allowed build err=%v len=%d", err, len(allowed))
 		}
@@ -360,7 +366,7 @@ func TestCanonicalAdvisoryNamingNegativeAndAmbiguousCases(t *testing.T) {
 		)
 		envelopes[0].Payload["withdrawn_at"] = "2026-06-01T00:00:00Z"
 
-		findings, _, err := buildSupplyChainImpactFindingsWithQuarantine(envelopes, supplyChainAliasGroupConfig{disabled: true})
+		findings, _, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(envelopes, advisory.SupplyChainAliasGroupConfig{Disabled: true})
 		if err != nil || len(findings) != 1 {
 			t.Fatalf("withdrawn build err=%v len=%d", err, len(findings))
 		}
@@ -383,7 +389,7 @@ func TestCanonicalAdvisoryNamingNegativeAndAmbiguousCases(t *testing.T) {
 		}
 		for _, truncated := range []bool{false, true} {
 			for orderName, ordered := range orderings(envelopes) {
-				findings, _, err := buildSupplyChainImpactFindingsWithQuarantine(ordered, supplyChainAliasGroupConfig{disabled: truncated})
+				findings, _, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(ordered, advisory.SupplyChainAliasGroupConfig{Disabled: truncated})
 				if err != nil || len(findings) != 1 {
 					t.Fatalf("truncated=%v %s: err=%v len=%d", truncated, orderName, err, len(findings))
 				}
@@ -406,16 +412,16 @@ func TestCanonicalAdvisoryNamingNegativeAndAmbiguousCases(t *testing.T) {
 			canonicalNamingConsumption("scope:replay"),
 		)
 		for _, truncated := range []bool{false, true} {
-			cfg := supplyChainAliasGroupConfig{disabled: truncated}
+			cfg := advisory.SupplyChainAliasGroupConfig{Disabled: truncated}
 			var firstKey, firstID string
 			var firstMembers []string
 			for orderName, ordered := range orderings(envelopes) {
-				findings, _, err := buildSupplyChainImpactFindingsWithQuarantine(ordered, cfg)
+				findings, _, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(ordered, cfg)
 				if err != nil || len(findings) != 1 {
 					t.Fatalf("truncated=%v %s: err=%v len=%d", truncated, orderName, err, len(findings))
 				}
 				key := canonicalNamingWinnersKey(findings[0])
-				id := supplyChainImpactFindingID(findings[0])
+				id := scwriter.SupplyChainImpactFindingID(findings[0])
 				if firstKey == "" {
 					firstKey, firstID, firstMembers = key, id, findings[0].AdvisoryGroupMembers
 					continue
@@ -433,8 +439,8 @@ func TestCanonicalAdvisoryNamingEdgeGuards(t *testing.T) {
 	t.Parallel()
 
 	// Empty AdvisorySources falls back to group representative.
-	gotFallback := provenanceAdvisoryID(advisoryProvenanceSelection{}, supplyChainCVEGroup{
-		cveID: "GHSA-fallback-1", observations: []supplychainmodel.ImpactCVE{{AdvisoryID: "GHSA-fallback-1"}},
+	gotFallback := evaluate.ProvenanceAdvisoryID(advisory.AdvisoryProvenanceSelection{}, advisory.SupplyChainCVEGroup{
+		CveID: "GHSA-fallback-1", Observations: []supplychainmodel.ImpactCVE{{AdvisoryID: "GHSA-fallback-1"}},
 	})
 	if gotFallback != "GHSA-fallback-1" {
 		t.Fatalf("empty AdvisorySources fallback = %q, want GHSA-fallback-1", gotFallback)
@@ -442,56 +448,56 @@ func TestCanonicalAdvisoryNamingEdgeGuards(t *testing.T) {
 
 	// Quarantined findings, blank advisory ids, and upstream copy packages stay excluded.
 	quarantined := SupplyChainImpactFinding{CVEID: canonicalNamingCVE, AdvisoryID: canonicalNamingCVE}
-	preserveCanonicalSourceAdvisoryMembers(&quarantined,
+	evaluate.PreserveCanonicalSourceAdvisoryMembers(&quarantined,
 		[]supplychainmodel.ImpactCVE{{CVEID: canonicalNamingCVE, AdvisoryID: canonicalNamingGHSA}}, nil,
-		supplyChainImpactIndex{aliasGroups: map[string]supplyChainAliasGroup{
-			canonicalNamingCVE: {id: canonicalNamingCVE, missingEvidence: supplyChainMissingAdvisoryGroupSizeCap},
+		evaluate.SupplyChainImpactIndex{AliasGroups: map[string]evaluate.SupplyChainAliasGroup{
+			canonicalNamingCVE: {Id: canonicalNamingCVE, MissingEvidence: evaluate.SupplyChainMissingAdvisoryGroupSizeCap},
 		}})
 	if len(quarantined.AdvisoryGroupMembers) != 0 {
 		t.Fatalf("quarantined members = %#v, want none", quarantined.AdvisoryGroupMembers)
 	}
 
 	blankAndUpstream := SupplyChainImpactFinding{CVEID: canonicalNamingCVE, AdvisoryID: canonicalNamingCVE}
-	preserveCanonicalSourceAdvisoryMembers(&blankAndUpstream,
+	evaluate.PreserveCanonicalSourceAdvisoryMembers(&blankAndUpstream,
 		[]supplychainmodel.ImpactCVE{{CVEID: canonicalNamingCVE, AdvisoryID: ""}},
 		[]supplychainmodel.AffectedPackage{
 			{CVEID: canonicalNamingCVE, AdvisoryID: ""},
 			{CVEID: canonicalNamingCVE, AdvisoryID: "DSA-copy-1", UpstreamCopy: true},
-		}, supplyChainImpactIndex{})
+		}, evaluate.SupplyChainImpactIndex{})
 	if len(blankAndUpstream.AdvisoryGroupMembers) != 0 {
 		t.Fatalf("blank/upstream-only members = %#v, want none", blankAndUpstream.AdvisoryGroupMembers)
 	}
 
 	// Cut-load rekey preserves recordless observations and moves GHSA-keyed products.
-	idx := &supplyChainImpactIndex{
-		cves: []supplychainmodel.ImpactCVE{
+	idx := &evaluate.SupplyChainImpactIndex{
+		Cves: []supplychainmodel.ImpactCVE{
 			{FactID: "bare", CVEID: "CVE-2026-9999", AdvisoryID: ""},
 			{FactID: "ghsa", CVEID: canonicalNamingGHSA, AdvisoryID: canonicalNamingGHSA, Aliases: []string{canonicalNamingCVE}},
 		},
-		affectedPackages: map[string][]supplychainmodel.AffectedPackage{},
-		affectedProducts: map[string][]supplychainmodel.AffectedProduct{
+		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{},
+		AffectedProducts: map[string][]supplychainmodel.AffectedProduct{
 			canonicalNamingGHSA: {{FactID: "p1", CVEID: canonicalNamingGHSA, Criteria: testImpactProductCriteria, Vulnerable: true}},
 		},
 	}
-	groupOSAdvisoriesByAlias(idx, supplyChainAliasGroupConfig{disabled: true})
-	if idx.cves[0].CVEID != "CVE-2026-9999" || len(idx.affectedProducts[canonicalNamingCVE]) != 1 {
-		t.Fatalf("cut-load recordless/product state = cves:%+v products:%+v", idx.cves, idx.affectedProducts)
+	evaluate.GroupOSAdvisoriesByAlias(idx, advisory.SupplyChainAliasGroupConfig{Disabled: true})
+	if idx.Cves[0].CVEID != "CVE-2026-9999" || len(idx.AffectedProducts[canonicalNamingCVE]) != 1 {
+		t.Fatalf("cut-load recordless/product state = cves:%+v products:%+v", idx.Cves, idx.AffectedProducts)
 	}
 
 	// Scoped seeding links package-before-CVE GHSA envelopes via aliases without adding blank advisory ids.
 	ghsaFacts := canonicalNamingGHSAFacts("scope:scoped", canonicalNamingGHSA, canonicalNamingGHSA, canonicalNamingCVE)
 	blankCVE := facts.Envelope{FactID: "blank-adv", FactKind: chain.VulnerabilityCVEFactKind, Payload: map[string]any{"cve_id": canonicalNamingCVE}}
-	scope, ok := seedScopedSupplyChainImpactScope([]facts.Envelope{ghsaFacts[1], ghsaFacts[0], blankCVE}, nil, []string{canonicalNamingCVE})
+	scope, ok := evidence.SeedScopedSupplyChainImpactScope([]facts.Envelope{ghsaFacts[1], ghsaFacts[0], blankCVE}, nil, []string{canonicalNamingCVE})
 	if !ok {
 		t.Fatal("seedScopedSupplyChainImpactScope returned ok=false, want true")
 	}
-	if _, hasGHSA := scope.advisoryIDs[canonicalNamingGHSA]; !hasGHSA {
-		t.Fatalf("scope.advisoryIDs = %v, want %q", scope.advisoryIDs, canonicalNamingGHSA)
+	if _, hasGHSA := scope.AdvisoryIDs[canonicalNamingGHSA]; !hasGHSA {
+		t.Fatalf("scope.advisoryIDs = %v, want %q", scope.AdvisoryIDs, canonicalNamingGHSA)
 	}
-	if _, hasBlank := scope.advisoryIDs[""]; hasBlank {
-		t.Fatalf("scope.advisoryIDs unexpectedly contains empty string: %v", scope.advisoryIDs)
+	if _, hasBlank := scope.AdvisoryIDs[""]; hasBlank {
+		t.Fatalf("scope.advisoryIDs unexpectedly contains empty string: %v", scope.AdvisoryIDs)
 	}
-	if _, hasPkg := scope.packages[canonicalNamingPkgID]; !hasPkg {
-		t.Fatalf("scope.packages = %v, want %q", scope.packages, canonicalNamingPkgID)
+	if _, hasPkg := scope.Packages[canonicalNamingPkgID]; !hasPkg {
+		t.Fatalf("scope.packages = %v, want %q", scope.Packages, canonicalNamingPkgID)
 	}
 }

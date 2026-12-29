@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // TestWriteTxStatementLabelSetIsClosed pins the arbiter's closed per-statement
@@ -118,9 +119,9 @@ func (b *statementTimingBeginner) BeginSupplyChainImpactTx(ctx context.Context) 
 // would derive, so the pass captures winners keys for every row. It also
 // builds the pre-stamp payload maps runSupplyChainImpactTx remarshals
 // in-transaction (#11031); they carry no stamp keys.
-func timedFixtureRows(n int) ([]factwrite.VersionedRow, []changedRow, []map[string]any) {
+func timedFixtureRows(n int) ([]factwrite.VersionedRow, []scwriter.ChangedRow, []map[string]any) {
 	rows := make([]factwrite.VersionedRow, 0, n)
-	meta := make([]changedRow, 0, n)
+	meta := make([]scwriter.ChangedRow, 0, n)
 	payloads := make([]map[string]any, 0, n)
 	for i := 0; i < n; i++ {
 		cve := fmt.Sprintf("CVE-2026-%d", i)
@@ -128,11 +129,11 @@ func timedFixtureRows(n int) ([]factwrite.VersionedRow, []changedRow, []map[stri
 		// BatchInsertVersionedFacts, which resolves domain_family (#11944)
 		// and fails closed on blank kinds, so the fixture carries the
 		// mapped impact finding kind the production writer emits.
-		rows = append(rows, factwrite.VersionedRow{FactID: fmt.Sprintf("fact-%d", i), FactKind: supplyChainImpactFactKind})
-		meta = append(meta, changedRow{
-			factID: fmt.Sprintf("fact-%d", i),
-			cveID:  cve,
-			ident:  WinnersDirtyIdentifier{PackageID: "pkg", C0: cve},
+		rows = append(rows, factwrite.VersionedRow{FactID: fmt.Sprintf("fact-%d", i), FactKind: scwriter.SupplyChainImpactFactKind})
+		meta = append(meta, scwriter.ChangedRow{
+			FactID: fmt.Sprintf("fact-%d", i),
+			CveID:  cve,
+			Ident:  WinnersDirtyIdentifier{PackageID: "pkg", C0: cve},
 		})
 		payloads = append(payloads, map[string]any{})
 	}
@@ -158,7 +159,7 @@ func TestCommittedPassAccumulatesOneSamplePerStatement(t *testing.T) {
 	write.GoEvidence = []GoEvidenceGeneration{{ScopeID: "go-scope", GenerationID: "go-gen"}}
 
 	rows, meta, payloads := timedFixtureRows(2500)
-	outcome, err := runSupplyChainImpactTx(ctx, beginner, write, rows, meta, payloads, ProtectedScanImpactPublicationSet{}, false, time.Now())
+	outcome, err := scwriter.RunSupplyChainImpactTx(ctx, beginner, write, rows, meta, payloads, ProtectedScanImpactPublicationSet{}, false, time.Now())
 	if err != nil {
 		t.Fatalf("runSupplyChainImpactTx() error = %v", err)
 	}
@@ -172,7 +173,7 @@ func TestCommittedPassAccumulatesOneSamplePerStatement(t *testing.T) {
 		t.Fatal("winners capture ran zero rows, want the pass's dirty keys")
 	}
 
-	emitted := outcome.statements.toTelemetry()
+	emitted := outcome.Statements.ToTelemetry()
 	byStatement := make(map[string]telemetry.SupplyChainImpactWriteTxStatementTiming, len(emitted))
 	for _, sample := range emitted {
 		if _, dup := byStatement[sample.Statement]; dup {
@@ -198,25 +199,25 @@ func TestCommittedPassAccumulatesOneSamplePerStatement(t *testing.T) {
 	// the retraction CTE: neither series may fire. Their absence is the
 	// write-stop assertion at the timings level, read through the same
 	// accessor the accumulation used.
-	for _, gone := range []supplyChainImpactTxStatement{supplyChainImpactTxStmtFactInsert, supplyChainImpactTxStmtSupportsDelete} {
-		if _, _, _, ok := outcome.statements.sample(gone); ok {
+	for _, gone := range []scwriter.SupplyChainImpactTxStatement{scwriter.SupplyChainImpactTxStmtFactInsert, scwriter.SupplyChainImpactTxStmtSupportsDelete} {
+		if _, _, _, ok := outcome.Statements.Sample(gone); ok {
 			t.Fatalf("sample for removed statement %v, want none after the PR-C2 write stop", gone)
 		}
 	}
 
 	all := beginner.inner.state.all
 	wantQueries := []string{
-		lockSupplyChainImpactConflictDomainQuery,
-		supplyChainImpactAdmissionQuery,
-		listStoredSupplyChainImpactFindingsQuery,
+		scwriter.LockSupplyChainImpactConflictDomainQuery,
+		scwriter.SupplyChainImpactAdmissionQuery,
+		scwriter.ListStoredSupplyChainImpactFindingsQuery,
 		"", // index 3: the supports upsert (Query-side unnest; SQL text lives
 		// unexported in postgres, asserted by content below, not by constant)
-		retractSupersededSupplyChainImpactFindingsQuery,
-		listSupplyChainImpactCVEIDsQuery,
-		listSupplyChainImpactGroupIDsQuery,
-		supplyChainImpactScopePassStateQuery,
+		scwriter.RetractSupersededSupplyChainImpactFindingsQuery,
+		scwriter.ListSupplyChainImpactCVEIDsQuery,
+		scwriter.ListSupplyChainImpactGroupIDsQuery,
+		scwriter.SupplyChainImpactScopePassStateQuery,
 		SupplyChainImpactGoEvidenceSharedLockQuery,
-		supplyChainImpactGoEvidenceRecheckQuery,
+		scwriter.SupplyChainImpactGoEvidenceRecheckQuery,
 	}
 	if len(all) != len(wantQueries) {
 		t.Fatalf("statements = %d, want %d (%v)", len(all), len(wantQueries), all)
@@ -243,28 +244,28 @@ func TestCommittedPassAccumulatesOneSamplePerStatement(t *testing.T) {
 func TestRolledBackPassKeepsPartialStatementTimings(t *testing.T) {
 	t.Parallel()
 
-	if got := supplyChainImpactWriteTxStatementOutcome(nil); got != "committed" {
+	if got := scwriter.SupplyChainImpactWriteTxStatementOutcome(nil); got != "committed" {
 		t.Fatalf("statement outcome for nil error = %q, want committed", got)
 	}
-	if got := supplyChainImpactWriteTxStatementOutcome(fmt.Errorf("boom")); got != "rolled_back" {
+	if got := scwriter.SupplyChainImpactWriteTxStatementOutcome(fmt.Errorf("boom")); got != "rolled_back" {
 		t.Fatalf("statement outcome for a failure = %q, want rolled_back", got)
 	}
-	if got := supplyChainImpactWriteTxStatementOutcome(&SupplyChainImpactGoEvidenceChangedError{Cause: GoEvidenceCauseGenerationChanged}); got != "rolled_back" {
+	if got := scwriter.SupplyChainImpactWriteTxStatementOutcome(&SupplyChainImpactGoEvidenceChangedError{Cause: GoEvidenceCauseGenerationChanged}); got != "rolled_back" {
 		t.Fatalf("statement outcome for a recheck abort = %q, want rolled_back (the pass did roll back)", got)
 	}
 
 	ctx := context.Background()
 	inserts := &testutil.FakeExecer{}
 	beginner := &statementTimingBeginner{inner: newFakeImpactBeginner(inserts)}
-	beginner.inner.state.failOn = retractSupersededSupplyChainImpactFindingsQuery
+	beginner.inner.state.failOn = scwriter.RetractSupersededSupplyChainImpactFindingsQuery
 	write := retractTestWrite()
 
 	rows, meta, payloads := timedFixtureRows(10)
-	outcome, err := runSupplyChainImpactTx(ctx, beginner, write, rows, meta, payloads, ProtectedScanImpactPublicationSet{}, false, time.Now())
+	outcome, err := scwriter.RunSupplyChainImpactTx(ctx, beginner, write, rows, meta, payloads, ProtectedScanImpactPublicationSet{}, false, time.Now())
 	if err == nil {
 		t.Fatal("runSupplyChainImpactTx() error = nil, want the injected retraction failure")
 	}
-	emitted := outcome.statements.toTelemetry()
+	emitted := outcome.Statements.ToTelemetry()
 	present := make(map[string]bool, len(emitted))
 	for _, sample := range emitted {
 		present[sample.Statement] = true
@@ -375,7 +376,7 @@ func TestWriterEmitsStatementTimingsOnCommitAndRollback(t *testing.T) {
 	rolledReader := sdkmetric.NewManualReader()
 	rolledInst := statementTestInstruments(t, rolledReader)
 	rolledBeginner := newFakeImpactBeginner(&testutil.FakeExecer{})
-	rolledBeginner.state.failOn = supplyChainImpactScopePassStateQuery
+	rolledBeginner.state.failOn = scwriter.SupplyChainImpactScopePassStateQuery
 	rolledWriter := PostgresSupplyChainImpactWriter{DB: rolledBeginner, Instruments: rolledInst}
 	rolledWrite := retractTestWrite()
 	rolledWrite.Recovery = true

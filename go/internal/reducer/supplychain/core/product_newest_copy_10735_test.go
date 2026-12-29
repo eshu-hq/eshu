@@ -10,6 +10,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // R-B5, R-B10 and R-B29 of eshu-hq/eshu#10735 (binding 2026-11-17 ruling):
@@ -175,7 +178,7 @@ func TestSupplyChainImpactBaselineThenWindowReadsWindowCopy(t *testing.T) {
 					t.Fatalf("EvidenceFactIDs = %v, must not name the superseded baseline copy %q", got.EvidenceFactIDs, fo.baselineFact)
 				}
 				// The finding id does not move with commit or fact order.
-				wantIDs[name] = supplyChainImpactFindingID(got)
+				wantIDs[name] = writer.SupplyChainImpactFindingID(got)
 			})
 		}
 	}
@@ -324,12 +327,12 @@ func TestProductPathReportsDroppedProducts(t *testing.T) {
 	t.Run("admission drops the loser", func(t *testing.T) {
 		t.Parallel()
 
-		_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(dropping)
+		_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(dropping)
 		if err != nil {
 			t.Fatalf("build error = %v", err)
 		}
-		if stats.productsDroppedByNewestCopy != 1 {
-			t.Fatalf("productsDroppedByNewestCopy = %d, want 1 (the baseline copy's product)", stats.productsDroppedByNewestCopy)
+		if stats.ProductsDroppedByNewestCopy != 1 {
+			t.Fatalf("productsDroppedByNewestCopy = %d, want 1 (the baseline copy's product)", stats.ProductsDroppedByNewestCopy)
 		}
 		subSignals := map[string]float64{}
 		SupplyChainImpactHandler{}.recordBuildStats(context.Background(), stats, subSignals)
@@ -347,7 +350,7 @@ func TestProductPathReportsDroppedProducts(t *testing.T) {
 			newestCopyProduct("product-10735-only", "scope:nvd-only", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
 		}
 		clean = append(clean, newestCopyProductAnchors(newestCopyProductCriteriaB)...)
-		_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(clean)
+		_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(clean)
 		if err != nil {
 			t.Fatalf("build error = %v", err)
 		}
@@ -362,12 +365,12 @@ func TestProductPathReportsDroppedProducts(t *testing.T) {
 		t.Parallel()
 
 		withQuarantine := append(slices.Clone(dropping), quarantinedCVEFact("cve-10735-quar", cveID, "nvd", cveID))
-		findings, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(withQuarantine)
+		findings, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(withQuarantine)
 		if err != nil {
 			t.Fatalf("build error = %v", err)
 		}
-		if stats.productsDroppedByNewestCopy != 0 {
-			t.Fatalf("productsDroppedByNewestCopy = %d, want 0 while the key is unreadable", stats.productsDroppedByNewestCopy)
+		if stats.ProductsDroppedByNewestCopy != 0 {
+			t.Fatalf("productsDroppedByNewestCopy = %d, want 0 while the key is unreadable", stats.ProductsDroppedByNewestCopy)
 		}
 		if got := len(findings); got != 2 {
 			t.Fatalf("len(findings) = %d, want 2 (every product stays while the key is unreadable)", got)
@@ -377,12 +380,12 @@ func TestProductPathReportsDroppedProducts(t *testing.T) {
 	t.Run("truncated load keeps every product", func(t *testing.T) {
 		t.Parallel()
 
-		findings, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(dropping, supplyChainAliasGroupConfig{disabled: true})
+		findings, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(dropping, advisory.SupplyChainAliasGroupConfig{Disabled: true})
 		if err != nil {
 			t.Fatalf("build error = %v", err)
 		}
-		if stats.productsDroppedByNewestCopy != 0 {
-			t.Fatalf("productsDroppedByNewestCopy = %d, want 0 on a truncated load", stats.productsDroppedByNewestCopy)
+		if stats.ProductsDroppedByNewestCopy != 0 {
+			t.Fatalf("productsDroppedByNewestCopy = %d, want 0 on a truncated load", stats.ProductsDroppedByNewestCopy)
 		}
 		if got := len(findings); got != 2 {
 			t.Fatalf("len(findings) = %d, want 2 (every product stays on a truncated load)", got)

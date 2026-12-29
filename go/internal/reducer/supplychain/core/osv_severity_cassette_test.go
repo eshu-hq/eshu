@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // goldenOrdersGoAliasScopeID is the cassette scope that carries the
@@ -48,7 +49,7 @@ func TestGoldenCassetteOSVSeverityReachesImpactFinding(t *testing.T) {
 		t.Fatalf("no finding for CVE-2026-9229 among %d findings: %#v", len(findings), findings)
 	}
 
-	payload := supplyChainImpactPayload(SupplyChainImpactWrite{}, *found)
+	payload := writer.SupplyChainImpactPayload(SupplyChainImpactWrite{}, *found)
 	if got := payload["cvss_score"]; got != 7.5 {
 		t.Errorf("cvss_score = %#v, want 7.5 derived from the vector", got)
 	}

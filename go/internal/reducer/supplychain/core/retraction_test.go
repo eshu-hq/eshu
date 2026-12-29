@@ -12,6 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 const retractionPackageID = "npm://registry.npmjs.org/widget"
@@ -130,7 +133,7 @@ func assertPriorityNamesRetraction(t *testing.T, finding SupplyChainImpactFindin
 	if len(rows) != 1 || rows[0] != want {
 		t.Fatalf("advisory_retracted contribution rows = %#v, want exactly %#v (zero weight)", rows, want)
 	}
-	if got := clampPriorityScore(sum); got != finding.PriorityScore {
+	if got := scfinding.ClampPriorityScore(sum); got != finding.PriorityScore {
 		t.Fatalf("contributions sum to %d but PriorityScore = %d: the retraction row must weigh nothing", got, finding.PriorityScore)
 	}
 	reason := finding.PriorityReason
@@ -376,8 +379,8 @@ func TestUnrejectedAdvisoryKeepsTheSameFindingIdentity(t *testing.T) {
 	}
 	write := SupplyChainImpactWrite{IntentID: "intent", ScopeID: "scope", GenerationID: "gen"}
 	for name, pair := range map[string][2]string{
-		"finding_id": {supplyChainImpactFindingID(rejected), supplyChainImpactFindingID(restored)},
-		"stable key": {supplyChainImpactStableFactKey(write, rejected), supplyChainImpactStableFactKey(write, restored)},
+		"finding_id": {writer.SupplyChainImpactFindingID(rejected), writer.SupplyChainImpactFindingID(restored)},
+		"stable key": {writer.SupplyChainImpactStableFactKey(write, rejected), writer.SupplyChainImpactStableFactKey(write, restored)},
 	} {
 		if pair[0] != pair[1] {
 			t.Fatalf("%s moved when the advisory was retracted: %q vs %q", name, pair[0], pair[1])
@@ -422,12 +425,12 @@ func TestRetractionOutranksAnOperatorSuppression(t *testing.T) {
 	if len(findings) != 1 {
 		t.Fatalf("findings = %d, want 1", len(findings))
 	}
-	operator := []vulnerabilitySuppression{{
+	operator := []suppress.VulnerabilitySuppression{{
 		SuppressionID: "op-1",
 		Source:        chain.VulnerabilitySuppressionSourcePolicy,
 		Justification: chain.VulnerabilitySuppressionJustificationAcceptedRisk,
 		AuthoredAt:    time.Unix(10, 0).UTC(),
-		Scope:         vulnerabilitySuppressionScope{CVEID: "CVE-2026-2080"},
+		Scope:         suppress.VulnerabilitySuppressionScope{CVEID: "CVE-2026-2080"},
 	}}
 	decision := EvaluateSupplyChainSuppression(findings[0], operator, time.Unix(20, 0).UTC())
 	if decision.State != SupplyChainSuppressionStateAdvisoryRetracted {
@@ -443,7 +446,7 @@ func TestRetractedFindingPayloadCarriesReasonAndReplacement(t *testing.T) {
 		retractionPackageEvidence("CVE-2026-2090", "nvd", "CVE-2026-2090")...,
 	)
 	finding := buildRetractionFinding(t, envelopes...)
-	payload := supplyChainImpactTypedPayload(SupplyChainImpactWrite{IntentID: "i", ScopeID: "s", GenerationID: "g"}, finding)
+	payload := writer.SupplyChainImpactTypedPayload(SupplyChainImpactWrite{IntentID: "i", ScopeID: "s", GenerationID: "g"}, finding)
 
 	if payload.SuppressionState == nil || *payload.SuppressionState != string(SupplyChainSuppressionStateAdvisoryRetracted) {
 		t.Fatalf("SuppressionState = %v, want advisory_retracted as the top-level key the read model filters on", payload.SuppressionState)

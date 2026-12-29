@@ -9,6 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
 // loadSupplyChainImpactScannerAnalysisScopeFacts loads the sibling
@@ -39,9 +41,9 @@ import (
 func (h SupplyChainImpactHandler) loadSupplyChainImpactScannerAnalysisScopeFacts(
 	ctx context.Context,
 	envelopes []facts.Envelope,
-	budget *supplyChainImpactEvidenceBudget,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
 ) ([]facts.Envelope, error) {
-	localPairs := supplyChainImpactOSPackageScopeGenerationPairs(envelopes)
+	localPairs := version.SupplyChainImpactOSPackageScopeGenerationPairs(envelopes)
 	if _, batched := h.FactLoader.(factload.ScopeGenerationFactKindLoader); !batched {
 		return h.loadSupplyChainImpactScannerAnalysisScopeFactsSerial(ctx, localPairs, budget)
 	}
@@ -56,9 +58,9 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactScannerAnalysisScopeFacts
 		for i, pair := range pairs {
 			groupEnd := scannerAnalysisPairGroupEnd(rows, cursor, pair, pairs[i+1:])
 			before := len(loaded)
-			loaded = appendUniqueSupplyChainImpactFacts(loaded, rows[cursor:groupEnd]...)
+			loaded = evidence.AppendUniqueSupplyChainImpactFacts(loaded, rows[cursor:groupEnd]...)
 			cursor = groupEnd
-			if !budget.charge(len(loaded) - before) {
+			if !budget.Charge(len(loaded) - before) {
 				return loaded, nil
 			}
 		}
@@ -73,24 +75,24 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactScannerAnalysisScopeFacts
 // TestSupplyChainImpactChunkedStagesStopWhenTheBudgetIsSpent pins.
 func (h SupplyChainImpactHandler) loadSupplyChainImpactScannerAnalysisScopeFactsSerial(
 	ctx context.Context,
-	localPairs []supplyChainImpactScopeGenerationPair,
-	budget *supplyChainImpactEvidenceBudget,
+	localPairs []version.SupplyChainImpactScopeGenerationPair,
+	budget *evidence.SupplyChainImpactEvidenceBudget,
 ) ([]facts.Envelope, error) {
 	var loaded []facts.Envelope
 	for _, pair := range localPairs {
 		scoped, err := factload.LoadFactsForKinds(
 			ctx,
 			h.FactLoader,
-			pair.scopeID,
-			pair.generationID,
+			pair.ScopeID,
+			pair.GenerationID,
 			[]string{facts.ScannerWorkerAnalysisFactKind},
 		)
 		if err != nil {
 			return nil, err
 		}
 		before := len(loaded)
-		loaded = appendUniqueSupplyChainImpactFacts(loaded, scoped...)
-		if !budget.charge(len(loaded) - before) {
+		loaded = evidence.AppendUniqueSupplyChainImpactFacts(loaded, scoped...)
+		if !budget.Charge(len(loaded) - before) {
 			break
 		}
 	}
@@ -99,10 +101,10 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactScannerAnalysisScopeFacts
 
 // scannerAnalysisScopeGenerationChunk converts one chunk of local pairs to
 // the factload pair shape, preserving order.
-func scannerAnalysisScopeGenerationChunk(localPairs []supplyChainImpactScopeGenerationPair) []factload.ScopeGenerationPair {
+func scannerAnalysisScopeGenerationChunk(localPairs []version.SupplyChainImpactScopeGenerationPair) []factload.ScopeGenerationPair {
 	pairs := make([]factload.ScopeGenerationPair, 0, len(localPairs))
 	for _, pair := range localPairs {
-		pairs = append(pairs, factload.ScopeGenerationPair{ScopeID: pair.scopeID, GenerationID: pair.generationID})
+		pairs = append(pairs, factload.ScopeGenerationPair{ScopeID: pair.ScopeID, GenerationID: pair.GenerationID})
 	}
 	return pairs
 }

@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 )
 
 // The reducer scan gate must admit the cve_list trusted source class the
 // storage authority already grants (eshu-hq/eshu#10546): a scan target whose
 // advisory generation cites a cve_list authority fails closed without it.
 func TestAuthorizedScanImpactAdmitsCVEListAuthority(t *testing.T) {
-	if !supportedTrustedAdvisorySourceClass("cve_list") {
+	if !evaluate.SupportedTrustedAdvisorySourceClass("cve_list") {
 		t.Fatal(`supportedTrustedAdvisorySourceClass("cve_list") = false, want true`)
 	}
 	const targetID = "image://derived/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -36,7 +37,7 @@ func TestAuthorizedScanImpactAdmitsCVEListAuthority(t *testing.T) {
 		}},
 		Complete: true,
 	}
-	if err := validateAuthorizedScanImpactEvidence(target); err != nil {
+	if err := evaluate.ValidateAuthorizedScanImpactEvidence(target); err != nil {
 		t.Fatalf("cve_list authority evidence rejected: %v", err)
 	}
 }

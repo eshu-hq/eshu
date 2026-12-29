@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // Issue #9693 review round 3 (F1): deriving a score from a vector or reading a
@@ -69,11 +71,11 @@ func TestSeverityTiersDoNotMoveFindingIdentity(t *testing.T) {
 			t.Errorf("%s: advisory_id = %q (control %q), want canonical %q: severity evidence must not choose the advisory identity",
 				name, withSeverity.AdvisoryID, control.AdvisoryID, identityCVE)
 		}
-		if got, want := supplyChainImpactFindingID(withSeverity), supplyChainImpactFindingID(control); got != want {
+		if got, want := writer.SupplyChainImpactFindingID(withSeverity), writer.SupplyChainImpactFindingID(control); got != want {
 			t.Errorf("%s: finding_id = %s, want the severity-free evidence's %s", name, got, want)
 		}
-		suppression := vulnerabilitySuppression{Scope: vulnerabilitySuppressionScope{AdvisoryID: ghsa, PackageID: testImpactPackageID}}
-		if !suppressionScopeMatchesFinding(withSeverity, suppression) {
+		suppression := suppress.VulnerabilitySuppression{Scope: suppress.VulnerabilitySuppressionScope{AdvisoryID: ghsa, PackageID: testImpactPackageID}}
+		if !suppress.SuppressionScopeMatchesFinding(withSeverity, suppression) {
 			t.Errorf("%s: an advisory-scoped suppression for %s stopped matching", name, ghsa)
 		}
 		// Severity itself still derives from the second observation.

@@ -14,32 +14,15 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 )
-
-// AuthorizedSupplyChainImpactLoad is one loader-authorized impact snapshot.
-// StaticEnvelopes are classified source facts; each target has its own scan
-// generation and advisory set. The loader checks protected authority before
-// applying any limit and owns immutable copies until classification returns.
-// ProtectionEngaged reports whether role policy is installed: when no policy
-// state exists the protected publication path is not onboarded and the
-// handler keeps the plain static load (Complete stays true, asAuthorized
-// stays nil), so stores that never installed policy keep draining exactly
-// as before protection existed. A registered-but-broken authority still
-// fail-closes through the coverage-reason path, never through this flag.
-type AuthorizedSupplyChainImpactLoad struct {
-	ProtectionEngaged                bool
-	StaticEnvelopes                  []facts.Envelope
-	Targets                          []AuthorizedScanImpactEvidence
-	ScanPublications                 []ScanImpactPublicationWitness
-	StaticAdvisoryEvidence           []ProtectedStaticImpactPublicAdvisoryEvidence
-	StaticNonAdvisoryEvidenceFactIDs []string
-	SuppressionEnvelopes             []facts.Envelope
-	Complete                         bool
-	CoverageReason                   string
-}
 
 // AuthorizedStaticSupplyChainImpactLoad is the existing static expansion
 // evaluated inside the protected loader's read-only snapshot. Complete is
@@ -71,7 +54,7 @@ type AuthorizedStaticSupplyChainImpactExpansion func(
 type AuthorizedSupplyChainImpactEvidenceLoader interface {
 	ListAuthorizedSupplyChainImpactEvidence(
 		context.Context, reducercontract.Intent, AuthorizedStaticSupplyChainImpactExpansion,
-	) (AuthorizedSupplyChainImpactLoad, error)
+	) (evidence.AuthorizedSupplyChainImpactLoad, error)
 }
 
 const authorizedImpactCoverageIncompleteFailureClass = "authorized_impact_coverage_incomplete"
@@ -102,10 +85,10 @@ func boundedAuthorizedImpactCoverageReason(reason string) string {
 func (h SupplyChainImpactHandler) loadAuthorizedSupplyChainImpactEvidence(
 	ctx context.Context,
 	intent reducercontract.Intent,
-) (supplyChainImpactLoadedEvidence, supplyChainImpactTiming, error) {
+) (evidence.SupplyChainImpactLoadedEvidence, evidence.SupplyChainImpactTiming, error) {
 	started := time.Now()
-	var staticLoaded supplyChainImpactLoadedEvidence
-	var staticTiming supplyChainImpactTiming
+	var staticLoaded evidence.SupplyChainImpactLoadedEvidence
+	var staticTiming evidence.SupplyChainImpactTiming
 	var staticDuration time.Duration
 	staticCalled := false
 	staticExpansion := func(ctx context.Context, loader factload.FactLoader, publicAdvisories []facts.Envelope) (AuthorizedStaticSupplyChainImpactLoad, error) {
@@ -127,18 +110,18 @@ func (h SupplyChainImpactHandler) loadAuthorizedSupplyChainImpactEvidence(
 		}
 		staticLoaded, staticTiming = loaded, timing
 		return AuthorizedStaticSupplyChainImpactLoad{
-			Envelopes: loaded.envelopes, SuppressionEnvelopes: loaded.envelopes,
-			Complete: !loaded.truncation.partial(), CoverageReason: "cardinality_limit",
+			Envelopes: loaded.Envelopes, SuppressionEnvelopes: loaded.Envelopes,
+			Complete: !loaded.Truncation.Partial(), CoverageReason: "cardinality_limit",
 		}, nil
 	}
 	snapshot, err := h.AuthorizedEvidenceLoader.ListAuthorizedSupplyChainImpactEvidence(ctx, intent, staticExpansion)
 	timing := staticTiming
-	timing.loadAuthorizedTargetsDuration = time.Since(started) - staticDuration
+	timing.LoadAuthorizedTargetsDuration = time.Since(started) - staticDuration
 	if err != nil {
-		return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("load authorized supply chain impact evidence: %w", factload.ClassifyFactLoadError(err))
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("load authorized supply chain impact evidence: %w", factload.ClassifyFactLoadError(err))
 	}
 	if !staticCalled {
-		return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("authorized impact loader skipped static expansion")
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("authorized impact loader skipped static expansion")
 	}
 	if !snapshot.Complete {
 		reason := boundedAuthorizedImpactCoverageReason(snapshot.CoverageReason)
@@ -148,7 +131,7 @@ func (h SupplyChainImpactHandler) loadAuthorizedSupplyChainImpactEvidence(
 				slog.String("scope_id", intent.ScopeID),
 				slog.String("coverage_reason", reason))
 		}
-		return supplyChainImpactLoadedEvidence{}, timing, authorizedImpactCoverageIncompleteError{reason: reason}
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, authorizedImpactCoverageIncompleteError{reason: reason}
 	}
 	if !snapshot.ProtectionEngaged {
 		// Protection was never onboarded: the nil advisory set above
@@ -159,62 +142,62 @@ func (h SupplyChainImpactHandler) loadAuthorizedSupplyChainImpactEvidence(
 		return staticLoaded, timing, nil
 	}
 	if len(snapshot.Targets) != len(snapshot.ScanPublications) {
-		return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("authorized scan targets and publication witnesses differ")
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("authorized scan targets and publication witnesses differ")
 	}
-	publications := make(map[string]ScanImpactPublicationWitness, len(snapshot.ScanPublications))
+	publications := make(map[string]writer.ScanImpactPublicationWitness, len(snapshot.ScanPublications))
 	for _, witness := range snapshot.ScanPublications {
 		if _, duplicate := publications[witness.ScanTargetID]; duplicate {
-			return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("duplicate scan publication witness for %q", witness.ScanTargetID)
+			return evidence.SupplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("duplicate scan publication witness for %q", witness.ScanTargetID)
 		}
 		publications[witness.ScanTargetID] = witness
 	}
 	for _, target := range snapshot.Targets {
 		witness, exists := publications[target.ScanTargetID]
 		if !exists || witness.ScanGenerationID != target.ScanGenerationID {
-			return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("authorized scan target %q lacks current publication witness", target.ScanTargetID)
+			return evidence.SupplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("authorized scan target %q lacks current publication witness", target.ScanTargetID)
 		}
 	}
 	for _, envelope := range snapshot.StaticEnvelopes {
 		if strings.HasPrefix(envelope.ScopeID, "image://derived/") {
-			return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("derived fact %q entered static authorized evidence", envelope.FactID)
+			return evidence.SupplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("derived fact %q entered static authorized evidence", envelope.FactID)
 		}
 	}
 	for _, envelope := range snapshot.SuppressionEnvelopes {
 		if strings.HasPrefix(envelope.ScopeID, "image://derived/") {
-			return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("derived suppression %q entered static authorized evidence", envelope.FactID)
+			return evidence.SupplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("derived suppression %q entered static authorized evidence", envelope.FactID)
 		}
 	}
 	assetOwned := h.isAssetOwnedPass(intent)
-	if assetOwned && !strings.HasPrefix(strings.TrimSpace(intent.ScopeID), derivedImageScopePrefix) {
+	if assetOwned && !strings.HasPrefix(strings.TrimSpace(intent.ScopeID), evidence.DerivedImageScopePrefix) {
 		snapshot.Targets, snapshot.ScanPublications = filterAuthorizedTargetsForScope(
 			strings.TrimSpace(intent.ScopeID), snapshot.Targets, snapshot.ScanPublications,
 		)
 	}
-	hasMatchingTarget := slices.ContainsFunc(snapshot.Targets, func(target AuthorizedScanImpactEvidence) bool {
+	hasMatchingTarget := slices.ContainsFunc(snapshot.Targets, func(target evaluate.AuthorizedScanImpactEvidence) bool {
 		return target.ScanTargetID == strings.TrimSpace(intent.ScopeID)
 	})
-	if IsNonDerivedScannerWorkerScope(intent.ScopeID) && !hasMatchingTarget && hasRawUnreceiptedScannerEvidence(staticLoaded.envelopes) {
-		return supplyChainImpactLoadedEvidence{}, timing, authorizedImpactCoverageIncompleteError{reason: "policy_unavailable"}
+	if evidence.IsNonDerivedScannerWorkerScope(intent.ScopeID) && !hasMatchingTarget && hasRawUnreceiptedScannerEvidence(staticLoaded.Envelopes) {
+		return evidence.SupplyChainImpactLoadedEvidence{}, timing, authorizedImpactCoverageIncompleteError{reason: "policy_unavailable"}
 	}
 	derivedFacts := 0
 	advisoryFacts := 0
 	analysisFacts := 0
-	targetFilters := make([]SupplyChainImpactFactFilter, 0, len(snapshot.Targets)*2+2)
-	targetFilters = append(targetFilters, staticLoaded.filter, supplyChainImpactFilter(snapshot.StaticEnvelopes))
+	targetFilters := make([]evidence.SupplyChainImpactFactFilter, 0, len(snapshot.Targets)*2+2)
+	targetFilters = append(targetFilters, staticLoaded.Filter, evidence.SupplyChainImpactFilter(snapshot.StaticEnvelopes))
 	for _, target := range snapshot.Targets {
 		derivedFacts += len(target.OSPackages) + len(target.Analyses) + len(target.Advisories)
 		advisoryFacts += len(target.Advisories)
 		analysisFacts += len(target.Analyses)
-		targetFilters = append(targetFilters, supplyChainImpactFilter(target.Analyses), supplyChainImpactFilter(target.OSPackages))
+		targetFilters = append(targetFilters, evidence.SupplyChainImpactFilter(target.Analyses), evidence.SupplyChainImpactFilter(target.OSPackages))
 	}
-	staticLoaded.envelopes = snapshot.StaticEnvelopes
-	staticLoaded.asAuthorized = &snapshot
-	staticLoaded.filter = mergeSupplyChainImpactFactFilters(targetFilters...)
-	staticLoaded.expansionEnvelopes += derivedFacts
-	staticLoaded.osPackageAdvisoryFacts += advisoryFacts
-	staticLoaded.scannerAnalysisScopeFacts += analysisFacts
-	if h.CatalogAssetIndex != nil && assetOwned && !staticLoaded.truncation.manifestRefused &&
-		(!isOCIRegistryScopeID(intent.ScopeID) || (!staticLoaded.truncation.rounds && !staticLoaded.truncation.budget)) &&
+	staticLoaded.Envelopes = snapshot.StaticEnvelopes
+	staticLoaded.AsAuthorized = &snapshot
+	staticLoaded.Filter = evidence.MergeSupplyChainImpactFactFilters(targetFilters...)
+	staticLoaded.ExpansionEnvelopes += derivedFacts
+	staticLoaded.OsPackageAdvisoryFacts += advisoryFacts
+	staticLoaded.ScannerAnalysisScopeFacts += analysisFacts
+	if h.CatalogAssetIndex != nil && assetOwned && !staticLoaded.Truncation.ManifestRefused &&
+		(!isOCIRegistryScopeID(intent.ScopeID) || (!staticLoaded.Truncation.Rounds && !staticLoaded.Truncation.Budget)) &&
 		(hasMatchingTarget || isVerifiedStaticAssetScope(intent.ScopeID)) {
 		keySeeds := make([]facts.Envelope, 0, len(snapshot.StaticEnvelopes))
 		keySeeds = append(keySeeds, snapshot.StaticEnvelopes...)
@@ -225,76 +208,54 @@ func (h SupplyChainImpactHandler) loadAuthorizedSupplyChainImpactEvidence(
 				}
 			}
 		}
-		depKeys, cpeKeys := ExtractAssetKeys(isolateAssetOwnedEnvelopes(intent.ScopeID, keySeeds))
+		depKeys, cpeKeys := evidence.ExtractAssetKeys(isolateAssetOwnedEnvelopes(intent.ScopeID, keySeeds))
 		if _, _, syncErr := h.CatalogAssetIndex.SyncAssetKeys(ctx, intent.ScopeID, intent.GenerationID, depKeys, cpeKeys); syncErr != nil {
-			return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("sync authorized asset keys: %w", factload.ClassifyFactLoadError(syncErr))
+			return evidence.SupplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("sync authorized asset keys: %w", factload.ClassifyFactLoadError(syncErr))
 		}
 	}
 	return staticLoaded, timing, nil
 }
 
-func (loaded supplyChainImpactLoadedEvidence) evidenceEnvelopeCount() int {
-	if loaded.asAuthorized == nil {
-		return loaded.loadedEnvelopeCount()
-	}
-	return loaded.loadedEnvelopeCount() + loaded.expansionEnvelopes
-}
-
-// loadedEnvelopeCount is the number of evidence envelopes the pass loaded,
-// counting each parser file a fold absorbed as one envelope. The fold hands
-// the builders one digest envelope in place of those files, so len(envelopes)
-// alone would make the evidence_envelopes sub-signal and the truncation WARN
-// field drop by the file count the day the fold shipped (#9855).
-func (loaded supplyChainImpactLoadedEvidence) loadedEnvelopeCount() int {
-	count := len(loaded.envelopes)
-	for _, envelope := range loaded.envelopes {
-		if fold := fileReachabilityFoldFromDigest(envelope); fold != nil {
-			count += fold.Files() - 1
-		}
-	}
-	return count
-}
-
 func buildAuthorizedSupplyChainImpactFindings(
-	loaded supplyChainImpactLoadedEvidence,
-) ([]SupplyChainImpactFinding, []factdecode.QuarantinedFact, supplyChainImpactBuildStats, error) {
+	loaded evidence.SupplyChainImpactLoadedEvidence,
+) ([]finding.SupplyChainImpactFinding, []factdecode.QuarantinedFact, evaluate.SupplyChainImpactBuildStats, error) {
 	return buildAuthorizedSupplyChainImpactFindingsAt(loaded, time.Time{})
 }
 
 func buildAuthorizedSupplyChainImpactFindingsAt(
-	loaded supplyChainImpactLoadedEvidence,
+	loaded evidence.SupplyChainImpactLoadedEvidence,
 	asOf time.Time,
-) ([]SupplyChainImpactFinding, []factdecode.QuarantinedFact, supplyChainImpactBuildStats, error) {
+) ([]finding.SupplyChainImpactFinding, []factdecode.QuarantinedFact, evaluate.SupplyChainImpactBuildStats, error) {
 	// A truncated load may hold a partial alias graph: the grouping pass
 	// stays disabled so no finding is keyed off a component a later, fuller
 	// pass would rename (#10407 D2).
-	config := loaded.aliasGroupConfig
-	config.disabled = loaded.truncation.partial()
-	staticFindings, quarantined, stats, err := buildSupplyChainImpactFindingsAndExclusionsWithNow(loaded.envelopes, asOf, config)
-	if err != nil || loaded.asAuthorized == nil {
+	config := loaded.AliasGroupConfig
+	config.Disabled = loaded.Truncation.Partial()
+	staticFindings, quarantined, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusionsWithNow(loaded.Envelopes, asOf, config)
+	if err != nil || loaded.AsAuthorized == nil {
 		return staticFindings, quarantined, stats, err
 	}
-	joins := maps.Clone(stats.osAdvisoryJoins)
+	joins := maps.Clone(stats.OsAdvisoryJoins)
 	if joins == nil {
-		joins = make(map[osAdvisoryJoinKey]int)
+		joins = make(map[evaluate.OsAdvisoryJoinKey]int)
 	}
-	representatives := maps.Clone(stats.osRepresentativeOutcomes)
-	findings, targetQuarantined, targetDropped, err := buildAuthorizedScanImpactFindingsWithQuarantine(
-		staticFindings, loaded.asAuthorized.Targets, joins, representatives,
+	representatives := maps.Clone(stats.OsRepresentativeOutcomes)
+	findings, targetQuarantined, targetDropped, err := evaluate.BuildAuthorizedScanImpactFindingsWithQuarantine(
+		staticFindings, loaded.AsAuthorized.Targets, joins, representatives,
 	)
-	stats.osAdvisoryJoins = joins
-	stats.osRepresentativeOutcomes = representatives
-	stats.productsDroppedByNewestCopy += targetDropped
+	stats.OsAdvisoryJoins = joins
+	stats.OsRepresentativeOutcomes = representatives
+	stats.ProductsDroppedByNewestCopy += targetDropped
 	// Recompute over the final set: target findings settle through the same
 	// selection, so their unmatched-release verdicts count beside static.
-	stats.osReleaseNotInAdvisory = countOSReleaseNotInAdvisory(findings)
-	stats.multiVersionRepositoryGroups = countMultiVersionRepositoryGroups(findings)
-	stats.osAdvisoriesJoinedViaSource = countOSAdvisoriesJoinedViaSource(findings)
+	stats.OsReleaseNotInAdvisory = evaluate.CountOSReleaseNotInAdvisory(findings)
+	stats.MultiVersionRepositoryGroups = evaluate.CountMultiVersionRepositoryGroups(findings)
+	stats.OsAdvisoriesJoinedViaSource = evaluate.CountOSAdvisoriesJoinedViaSource(findings)
 	return findings, append(quarantined, targetQuarantined...), stats, err
 }
 
 func isVerifiedStaticAssetScope(scopeID string) bool {
-	return IsAssetDirtyTriggerScope(scopeID) && !IsNonDerivedScannerWorkerScope(scopeID)
+	return evidence.IsAssetDirtyTriggerScope(scopeID) && !evidence.IsNonDerivedScannerWorkerScope(scopeID)
 }
 
 func hasRawUnreceiptedScannerEvidence(envelopes []facts.Envelope) bool {
@@ -312,16 +273,16 @@ func hasRawUnreceiptedScannerEvidence(envelopes []facts.Envelope) bool {
 
 func filterAuthorizedTargetsForScope(
 	scopeID string,
-	targets []AuthorizedScanImpactEvidence,
-	publications []ScanImpactPublicationWitness,
-) ([]AuthorizedScanImpactEvidence, []ScanImpactPublicationWitness) {
-	var filteredTargets []AuthorizedScanImpactEvidence
+	targets []evaluate.AuthorizedScanImpactEvidence,
+	publications []writer.ScanImpactPublicationWitness,
+) ([]evaluate.AuthorizedScanImpactEvidence, []writer.ScanImpactPublicationWitness) {
+	var filteredTargets []evaluate.AuthorizedScanImpactEvidence
 	for _, target := range targets {
 		if target.ScanTargetID == scopeID {
 			filteredTargets = append(filteredTargets, target)
 		}
 	}
-	var filteredPubs []ScanImpactPublicationWitness
+	var filteredPubs []writer.ScanImpactPublicationWitness
 	for _, pub := range publications {
 		if pub.ScanTargetID == scopeID {
 			filteredPubs = append(filteredPubs, pub)

@@ -25,6 +25,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	scevidence "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
@@ -124,7 +127,7 @@ func buildCriteriaParityUniverse() criteriaParityUniverse {
 
 // runParityArm runs the until-stable load over the parity universe through
 // the production-shaped stub, with the provenance bound on or off.
-func runParityArm(t *testing.T, u criteriaParityUniverse, bound bool, scoped *scopedSupplyChainImpactScope) ([]facts.Envelope, supplyChainImpactTruncation, supplyChainImpactCriteriaBoundOutcome, *stubSupplyChainImpactFactLoader) {
+func runParityArm(t *testing.T, u criteriaParityUniverse, bound bool, scoped *scevidence.ScopedSupplyChainImpactScope) ([]facts.Envelope, scevidence.SupplyChainImpactTruncation, scevidence.SupplyChainImpactCriteriaBoundOutcome, *stubSupplyChainImpactFactLoader) {
 	t.Helper()
 	stub := &stubSupplyChainImpactFactLoader{activeForFilter: criteriaParityLoader(u)}
 	h := SupplyChainImpactHandler{FactLoader: stub}
@@ -132,13 +135,13 @@ func runParityArm(t *testing.T, u criteriaParityUniverse, bound bool, scoped *sc
 		h.CriteriaExpansionBound = &SupplyChainImpactCriteriaExpansionBound{}
 	}
 	initialEnvelopes := append([]facts.Envelope(nil), u.initial...)
-	initial := supplyChainImpactFilter(initialEnvelopes)
+	initial := scevidence.SupplyChainImpactFilter(initialEnvelopes)
 	if scoped != nil {
 		initial = restrictSupplyChainImpactFilter(initial, scoped)
 	}
 	loaded, truncation, outcome, err := h.loadActiveSupplyChainImpactFactsUntilStable(
 		context.Background(), initialEnvelopes, initial,
-		newSupplyChainImpactEvidenceBudget(0), scoped, "")
+		scevidence.NewSupplyChainImpactEvidenceBudget(0), scoped, "")
 	if err != nil {
 		t.Fatalf("loadActiveSupplyChainImpactFactsUntilStable() error = %v", err)
 	}
@@ -190,7 +193,7 @@ func criteriaParityLoader(u criteriaParityUniverse) func(SupplyChainImpactFactFi
 		for _, env := range u.all {
 			switch env.FactKind {
 			case chain.VulnerabilityCVEFactKind:
-				id := supplyChainCVEID(env.Payload)
+				id := suppress.SupplyChainCVEID(env.Payload)
 				if _, ok := cveOK[id]; ok {
 					out = append(out, env)
 					continue
@@ -199,7 +202,7 @@ func criteriaParityLoader(u criteriaParityUniverse) func(SupplyChainImpactFactFi
 					out = append(out, env)
 				}
 			case chain.VulnerabilityAffectedProductFactKind, chain.VulnerabilityAffectedPackageFactKind:
-				if _, ok := cveOK[supplyChainCVEID(env.Payload)]; ok {
+				if _, ok := cveOK[suppress.SupplyChainCVEID(env.Payload)]; ok {
 					out = append(out, env)
 					continue
 				}
@@ -295,13 +298,13 @@ func TestCriteriaExpansionBoundParityAcrossFinalFindings(t *testing.T) {
 	}
 
 	unboundedLoaded, unboundedTruncation, _, stubU := runParityArm(t, u, false, nil)
-	if !unboundedTruncation.rounds {
+	if !unboundedTruncation.Rounds {
 		t.Fatalf("unbounded chain walk should hit the round cap, truncation = %+v", unboundedTruncation)
 	}
 	unbounded := projectCriteriaParityKeys(BuildSupplyChainImpactFindings(unboundedLoaded))
 
 	boundedLoaded, boundedTruncation, boundedOutcome, stubB := runParityArm(t, u, true, nil)
-	if boundedTruncation.partial() {
+	if boundedTruncation.Partial() {
 		t.Fatalf("bounded load should converge, truncation = %+v", boundedTruncation)
 	}
 	if boundedOutcome.SuppressedTransitiveCriteria == 0 {
@@ -347,16 +350,16 @@ func TestCriteriaExpansionBoundParityScopedPass(t *testing.T) {
 
 	u := buildCriteriaParityUniverse()
 	seeds := []string{"CVE-2026-0001", "CVE-2026-0301", "CVE-2026-0502", "CVE-2026-0601"}
-	scoped := &scopedSupplyChainImpactScope{cves: append([]string(nil), seeds...)}
+	scoped := &scevidence.ScopedSupplyChainImpactScope{Cves: append([]string(nil), seeds...)}
 
 	unboundedLoaded, unboundedTruncation, _, _ := runParityArm(t, u, false, scoped)
-	if unboundedTruncation.partial() {
+	if unboundedTruncation.Partial() {
 		t.Fatalf("scoped unbounded load should converge, truncation = %+v", unboundedTruncation)
 	}
 	unbounded := projectCriteriaParityKeys(BuildSupplyChainImpactFindings(unboundedLoaded))
 
 	boundedLoaded, boundedTruncation, _, _ := runParityArm(t, u, true, scoped)
-	if boundedTruncation.partial() {
+	if boundedTruncation.Partial() {
 		t.Fatalf("scoped bounded load should converge, truncation = %+v", boundedTruncation)
 	}
 	bounded := projectCriteriaParityKeys(BuildSupplyChainImpactFindings(boundedLoaded))
@@ -445,7 +448,7 @@ func TestCriteriaExpansionBoundAsymmetricAliasResidual(t *testing.T) {
 	}
 
 	boundedLoaded, boundedTruncation, _, _ := runParityArm(t, u, true, nil)
-	if boundedTruncation.partial() {
+	if boundedTruncation.Partial() {
 		t.Fatalf("bounded asymmetric load should converge, truncation = %+v", boundedTruncation)
 	}
 	bounded := BuildSupplyChainImpactFindings(boundedLoaded)

@@ -9,6 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -187,7 +189,7 @@ func TestSupplyChainImpactOSPackageAdvisoryEcosystemsDerivesVendorSourceNotRawEc
 		),
 	}
 
-	got, _ := supplyChainImpactOSPackageAdvisoryTargets(envelopes)
+	got, _ := evaluate.SupplyChainImpactOSPackageAdvisoryTargets(envelopes)
 	want := []string{"alpine", "debian"}
 	if len(got) != len(want) {
 		t.Fatalf("supplyChainImpactOSPackageAdvisoryTargets() ecosystems = %#v, want %#v", got, want)

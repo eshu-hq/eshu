@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 )
 
 // chainView is a generation view with the given id and rows.
@@ -179,7 +180,7 @@ func TestManifestChainStampOnlyWhenNoHolderIsLeft(t *testing.T) {
 	t.Parallel()
 
 	var candidates []PackageHolderCandidate
-	for i := range fanOutHolderCap + 3 {
+	for i := range fanout.FanOutHolderCap + 3 {
 		candidates = append(candidates, npmHolder(fmt.Sprintf("vuln-intel://osv/h%03d", i), "lodash"))
 	}
 	generation := activeFullChange()

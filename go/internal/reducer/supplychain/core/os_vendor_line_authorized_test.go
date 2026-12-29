@@ -10,6 +10,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -29,14 +32,14 @@ func TestAuthorizedBranchFilterDropsForeignLineVendorFacts(t *testing.T) {
 	unknown := vendorLineFact("debian", "pkg:deb/debian/curl", "1:1.0-3")
 	osv := osvDebianCurlFact() // tagged for debian:12, 13 and 14
 
-	got := filterAuthorizedBranchesToHostLine([]supplychainmodel.AffectedPackage{same, other, unknown, osv}, "debian:12")
+	got := evaluate.FilterAuthorizedBranchesToHostLine([]supplychainmodel.AffectedPackage{same, other, unknown, osv}, "debian:12")
 	selected := same
 	selected.ReleaseLine = "debian:12"
 	want := []supplychainmodel.AffectedPackage{selected, osv}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("host debian:12 kept %+v, want %+v", got, want)
 	}
-	if got := filterAuthorizedBranchesToHostLine([]supplychainmodel.AffectedPackage{same, other, unknown, osv}, ""); !reflect.DeepEqual(got, []supplychainmodel.AffectedPackage{osv}) {
+	if got := evaluate.FilterAuthorizedBranchesToHostLine([]supplychainmodel.AffectedPackage{same, other, unknown, osv}, ""); !reflect.DeepEqual(got, []supplychainmodel.AffectedPackage{osv}) {
 		t.Fatalf("an empty host line must drop every vendor branch and keep the tagged OSV branch, got %+v", got)
 	}
 }
@@ -58,14 +61,14 @@ func TestAuthorizedBranchFilterKeepsNonVendorBranchesWithAForeignLine(t *testing
 	}
 	branches := []supplychainmodel.AffectedPackage{untaggedOSV, language}
 	for _, hostLine := range []string{"debian:12", ""} {
-		if got := filterAuthorizedBranchesToHostLine(branches, hostLine); !reflect.DeepEqual(got, branches) {
+		if got := evaluate.FilterAuthorizedBranchesToHostLine(branches, hostLine); !reflect.DeepEqual(got, branches) {
 			t.Fatalf("host %q kept %+v, want every non-vendor branch kept: %+v", hostLine, got, branches)
 		}
 	}
 	// A vendor branch with the same foreign line is dropped, and so is a
 	// blank-source OS fact, which classifies as a non-OSV source.
 	dropped := append(slices.Clone(branches), vendorLineFact("debian", foreign, "1:1.0-3"), vendorLineFact("", foreign, "1:1.0-3"))
-	if got := filterAuthorizedBranchesToHostLine(dropped, "debian:12"); !reflect.DeepEqual(got, branches) {
+	if got := evaluate.FilterAuthorizedBranchesToHostLine(dropped, "debian:12"); !reflect.DeepEqual(got, branches) {
 		t.Fatalf("kept %+v, want only the vendor-sourced OS branches dropped", got)
 	}
 }
@@ -111,13 +114,13 @@ func TestAuthorizedScanNeverTrustsAnUnverifiedVendorBranch(t *testing.T) {
 		wantReason  string
 		wantFixedBy string // checked only for the exact controls
 	}{
-		{"both branches name a codename", "12", bookworm, bookworm, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseUnverified, ""},
-		{"both branches carry no purl", "12", "", "", SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseUnverified, ""},
-		{"both branches are another release on an unknown host line", "sid", debian11, debian11, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseUnverified, ""},
-		{"own line elsewhere, the codename branch holds the host", "12", debian12, bookworm, SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseUnverified, ""},
+		{"both branches name a codename", "12", bookworm, bookworm, SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseUnverified, ""},
+		{"both branches carry no purl", "12", "", "", SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseUnverified, ""},
+		{"both branches are another release on an unknown host line", "sid", debian11, debian11, SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseUnverified, ""},
+		{"own line elsewhere, the codename branch holds the host", "12", debian12, bookworm, SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseUnverified, ""},
 		// Controls: branches verified as the host's own line stay exact.
-		{"both branches are the host's line", "12", debian12, debian12, SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGAffectedRange, "1:1.0-9"},
-		{"the branch holding the host is the host's line", "12", bookworm, debian12, SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGAffectedRange, "1:1.0-9"},
+		{"both branches are the host's line", "12", debian12, debian12, SupplyChainImpactAffectedExact, finding.SupplyChainVersionReasonDPKGAffectedRange, "1:1.0-9"},
+		{"the branch holding the host is the host's line", "12", bookworm, debian12, SupplyChainImpactAffectedExact, finding.SupplyChainVersionReasonDPKGAffectedRange, "1:1.0-9"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

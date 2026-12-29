@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+
 	chain "github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 )
 
@@ -23,7 +25,7 @@ import (
 // not no_installed_row.
 func TestUnmeetableIdentityCountsItsOwnOutcome(t *testing.T) {
 	t.Parallel()
-	findings, _, stats, err := buildSupplyChainImpactFindingsAndExclusions([]facts.Envelope{
+	findings, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions([]facts.Envelope{
 		vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5),
 		repJoinNoPURLFact("os://ubuntu/curl"),
 		ubuntuCurl("22.04", repJoinVersion).envelope(),
@@ -34,9 +36,9 @@ func TestUnmeetableIdentityCountsItsOwnOutcome(t *testing.T) {
 	if len(findings) != 0 {
 		t.Fatalf("findings = %d, want 0: %#v", len(findings), findings)
 	}
-	want := map[osRepresentativeOutcomeKey]int{{"ubuntu", osRepresentativeNoJoinableIdentity}: 1}
-	if !maps.Equal(stats.osRepresentativeOutcomes, want) {
-		t.Fatalf("outcomes = %v, want %v", stats.osRepresentativeOutcomes, want)
+	want := map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeNoJoinableIdentity}: 1}
+	if !maps.Equal(stats.OsRepresentativeOutcomes, want) {
+		t.Fatalf("outcomes = %v, want %v", stats.OsRepresentativeOutcomes, want)
 	}
 }
 
@@ -49,7 +51,7 @@ func TestKeylessIdentityCountsItsOwnOutcome(t *testing.T) {
 		"cve_id": vendorLineCVE, "advisory_id": "USN-9990-1", "source": "ubuntu",
 		"ecosystem": "os", "package_name": "curl",
 	}}
-	findings, _, stats, err := buildSupplyChainImpactFindingsAndExclusions([]facts.Envelope{
+	findings, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions([]facts.Envelope{
 		vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5),
 		keyless,
 		ubuntuCurl("22.04", repJoinVersion).envelope(),
@@ -60,8 +62,8 @@ func TestKeylessIdentityCountsItsOwnOutcome(t *testing.T) {
 	if len(findings) != 0 {
 		t.Fatalf("findings = %d, want 0: %#v", len(findings), findings)
 	}
-	want := map[osRepresentativeOutcomeKey]int{{"ubuntu", osRepresentativeNoJoinableIdentity}: 1}
-	if !maps.Equal(stats.osRepresentativeOutcomes, want) {
-		t.Fatalf("outcomes = %v, want %v", stats.osRepresentativeOutcomes, want)
+	want := map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeNoJoinableIdentity}: 1}
+	if !maps.Equal(stats.OsRepresentativeOutcomes, want) {
+		t.Fatalf("outcomes = %v, want %v", stats.OsRepresentativeOutcomes, want)
 	}
 }

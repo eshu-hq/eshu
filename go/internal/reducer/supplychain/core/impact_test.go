@@ -13,6 +13,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
 )
@@ -102,7 +108,7 @@ func (w *recordingSupplyChainImpactWriter) WriteSupplyChainImpactFindings(
 	w.calls++
 	w.write = write
 	return SupplyChainImpactWriteResult{
-		CanonicalWrites:  supplyChainImpactCanonicalWrites(write.Findings),
+		CanonicalWrites:  suppress.SupplyChainImpactCanonicalWrites(write.Findings),
 		FactsWritten:     len(write.Findings),
 		FactsRetracted:   w.retracted,
 		StaleCopyRepairs: w.repairs,
@@ -183,13 +189,13 @@ func TestBuildSupplyChainImpactFindingsRequiresAffectedVersionForExactImpact(t *
 
 	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-0001"]
 	assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
-	if got.RuntimeReachability != jsTSPackageAPIMissingEvidence {
+	if got.RuntimeReachability != scfinding.JsTSPackageAPIMissingEvidence {
 		t.Fatalf("RuntimeReachability = %q, want JS/TS package API missing evidence", got.RuntimeReachability)
 	}
 	if got.Confidence != "partial" || got.Reachability == nil || got.Reachability.Confidence != "unknown" {
 		t.Fatalf("impact/reachability confidence = %q/%#v, want separate partial impact and unknown reachability", got.Confidence, got.Reachability)
 	}
-	if !stringSliceContains(got.MissingEvidence, jsTSParserOrSCIPMissingReason) {
+	if !stringSliceContains(got.MissingEvidence, reach.JsTSParserOrSCIPMissingReason) {
 		t.Fatalf("MissingEvidence = %#v, want JS/TS parser or SCIP package API gap", got.MissingEvidence)
 	}
 }
@@ -197,7 +203,7 @@ func TestBuildSupplyChainImpactFindingsRequiresAffectedVersionForExactImpact(t *
 func TestSupplyChainImpactFilterUsesRiskSignalCVEIDs(t *testing.T) {
 	t.Parallel()
 
-	filter := supplyChainImpactFilter([]facts.Envelope{
+	filter := evidence.SupplyChainImpactFilter([]facts.Envelope{
 		vulnerabilityEPSSFact("epss-1", "CVE-2026-0001", "0.71", "0.98"),
 		vulnerabilityKEVFact("kev-1", "CVE-2026-0002"),
 	})
@@ -214,13 +220,13 @@ func TestSupplyChainImpactStableFactKeyIncludesRepository(t *testing.T) {
 		ScopeID:      "scope-1",
 		GenerationID: "generation-1",
 	}
-	left := supplyChainImpactStableFactKey(write, SupplyChainImpactFinding{
+	left := scwriter.SupplyChainImpactStableFactKey(write, SupplyChainImpactFinding{
 		CVEID:         "CVE-2026-0001",
 		PackageID:     testImpactPackageID,
 		RepositoryID:  "repo://example/api",
 		SubjectDigest: testImpactSubjectDigest,
 	})
-	right := supplyChainImpactStableFactKey(write, SupplyChainImpactFinding{
+	right := scwriter.SupplyChainImpactStableFactKey(write, SupplyChainImpactFinding{
 		CVEID:         "CVE-2026-0001",
 		PackageID:     testImpactPackageID,
 		RepositoryID:  "repo://example/worker",
@@ -257,14 +263,14 @@ func TestSupplyChainImpactStableFactKeyIgnoresSourceScopeGeneration(t *testing.T
 		{ScopeID: "vuln-intel://osv/npm/example", GenerationID: "generation-vulnerability-2"},
 		{ScopeID: "package-registry:npm:example", GenerationID: "generation-package-1"},
 	}
-	wantKey := supplyChainImpactStableFactKey(writes[0], finding)
-	wantFindingID := supplyChainImpactFindingID(finding)
+	wantKey := scwriter.SupplyChainImpactStableFactKey(writes[0], finding)
+	wantFindingID := scwriter.SupplyChainImpactFindingID(finding)
 	for _, write := range writes {
-		gotKey := supplyChainImpactStableFactKey(write, finding)
+		gotKey := scwriter.SupplyChainImpactStableFactKey(write, finding)
 		if gotKey != wantKey {
 			t.Fatalf("stable fact key differs by source scope/generation: got=%q want=%q for %#v", gotKey, wantKey, write)
 		}
-		if gotID := supplyChainImpactFindingID(finding); gotID != wantFindingID {
+		if gotID := scwriter.SupplyChainImpactFindingID(finding); gotID != wantFindingID {
 			t.Fatalf("finding id differs by source scope/generation: got=%q want=%q", gotID, wantFindingID)
 		}
 		if strings.Contains(gotKey, "generation-") || strings.Contains(gotKey, "vuln-intel://") || strings.Contains(gotKey, "package-registry:") {

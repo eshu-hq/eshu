@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -18,7 +19,7 @@ func authorizedAdvisories(envelopes []facts.Envelope) ([]facts.Envelope, facts.E
 	var advisories []facts.Envelope
 	var affected facts.Envelope
 	for _, envelope := range envelopes {
-		if !authorizedImpactAdvisoryKind(envelope.FactKind) {
+		if !evaluate.AuthorizedImpactAdvisoryKind(envelope.FactKind) {
 			continue
 		}
 		advisories = append(advisories, envelope)
@@ -90,8 +91,8 @@ func TestDerivedConflictGateSeesGroupedFindings(t *testing.T) {
 				t.Errorf("CVEID = %q, want %q", got.CVEID, tc.wantCVE)
 			}
 			assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
-			if got.MatchReason != supplyChainVersionReasonAdvisoryFixedConflict {
-				t.Errorf("MatchReason = %q, want %q", got.MatchReason, supplyChainVersionReasonAdvisoryFixedConflict)
+			if got.MatchReason != evaluate.SupplyChainVersionReasonAdvisoryFixedConflict {
+				t.Errorf("MatchReason = %q, want %q", got.MatchReason, evaluate.SupplyChainVersionReasonAdvisoryFixedConflict)
 			}
 			if got.FixedVersion != "" {
 				t.Errorf("FixedVersion = %q, want none: the two facts disagree", got.FixedVersion)
@@ -137,12 +138,12 @@ func TestDerivedConflictGateIgnoresARetractedRecordsFacts(t *testing.T) {
 
 	const cve = "CVE-2026-1"
 	const packageID = "npm://registry.npmjs.org/lodash"
-	index := supplyChainImpactIndex{
-		cves: []supplychainmodel.ImpactCVE{
+	index := evaluate.SupplyChainImpactIndex{
+		Cves: []supplychainmodel.ImpactCVE{
 			{CVEID: cve, AdvisoryID: "GHSA-rejected", Status: "Rejected"},
 			{CVEID: cve, AdvisoryID: "GHSA-live"},
 		},
-		affectedPackages: map[string][]supplychainmodel.AffectedPackage{cve: {
+		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{cve: {
 			{FactID: "r1", CVEID: cve, AdvisoryID: "GHSA-rejected", PackageID: packageID, Ecosystem: "npm", FixedVersions: []string{"1.0.0"}},
 			{FactID: "r2", CVEID: cve, AdvisoryID: "GHSA-rejected", PackageID: packageID, Ecosystem: "npm", FixedVersions: []string{"2.0.0"}},
 			{FactID: "l1", CVEID: cve, AdvisoryID: "GHSA-live", PackageID: packageID, Ecosystem: "npm", FixedVersions: []string{"3.0.0"}},
@@ -152,8 +153,8 @@ func TestDerivedConflictGateIgnoresARetractedRecordsFacts(t *testing.T) {
 		CVEID: cve, AdvisoryID: "GHSA-rejected", PackageID: packageID, Ecosystem: "npm",
 		Status: SupplyChainImpactAffectedExact, FixedVersion: "3.0.0",
 	}}
-	markAuthorizedFixedVersionConflicts(findings, index, nil)
-	if findings[0].MatchReason == supplyChainVersionReasonAdvisoryFixedConflict || findings[0].Status != SupplyChainImpactAffectedExact {
+	evaluate.MarkAuthorizedFixedVersionConflicts(findings, index, nil)
+	if findings[0].MatchReason == evaluate.SupplyChainVersionReasonAdvisoryFixedConflict || findings[0].Status != SupplyChainImpactAffectedExact {
 		t.Errorf("finding = %#v, want it untouched: only a retracted record's facts disagree", findings[0])
 	}
 }
@@ -167,12 +168,12 @@ func TestDerivedConflictGateJudgesLivenessPerPackage(t *testing.T) {
 
 	const cve = "CVE-2026-1"
 	const packageID = "npm://registry.npmjs.org/lodash"
-	index := supplyChainImpactIndex{
-		cves: []supplychainmodel.ImpactCVE{
+	index := evaluate.SupplyChainImpactIndex{
+		Cves: []supplychainmodel.ImpactCVE{
 			{CVEID: cve, AdvisoryID: "GHSA-rejected", Status: "Rejected"},
 			{CVEID: cve, AdvisoryID: "GHSA-live"},
 		},
-		affectedPackages: map[string][]supplychainmodel.AffectedPackage{cve: {
+		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{cve: {
 			{FactID: "r1", CVEID: cve, AdvisoryID: "GHSA-rejected", PackageID: packageID, Ecosystem: "npm", FixedVersions: []string{"1.0.0"}},
 			{FactID: "r2", CVEID: cve, AdvisoryID: "GHSA-rejected", PackageID: packageID, Ecosystem: "npm", FixedVersions: []string{"2.0.0"}},
 			{FactID: "l1", CVEID: cve, AdvisoryID: "GHSA-live", PackageID: "npm://registry.npmjs.org/other", Ecosystem: "npm", FixedVersions: []string{"3.0.0"}},
@@ -182,8 +183,8 @@ func TestDerivedConflictGateJudgesLivenessPerPackage(t *testing.T) {
 		CVEID: cve, AdvisoryID: "GHSA-rejected", PackageID: packageID, Ecosystem: "npm",
 		Status: SupplyChainImpactAffectedExact, FixedVersion: "2.0.0",
 	}}
-	markAuthorizedFixedVersionConflicts(findings, index, nil)
-	if findings[0].MatchReason != supplyChainVersionReasonAdvisoryFixedConflict {
+	evaluate.MarkAuthorizedFixedVersionConflicts(findings, index, nil)
+	if findings[0].MatchReason != evaluate.SupplyChainVersionReasonAdvisoryFixedConflict {
 		t.Errorf("finding = %#v, want the fix disputed: the live record says nothing about this package", findings[0])
 	}
 }
@@ -195,9 +196,9 @@ func TestDerivedConflictGateSkipsAProductFinding(t *testing.T) {
 	t.Parallel()
 
 	const cve = "CVE-2026-2"
-	index := supplyChainImpactIndex{
-		cves: []supplychainmodel.ImpactCVE{{CVEID: cve, AdvisoryID: cve}},
-		affectedPackages: map[string][]supplychainmodel.AffectedPackage{cve: {
+	index := evaluate.SupplyChainImpactIndex{
+		Cves: []supplychainmodel.ImpactCVE{{CVEID: cve, AdvisoryID: cve}},
+		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{cve: {
 			{FactID: "p1", CVEID: cve, AdvisoryID: cve, FixedVersions: []string{"1.0.0"}},
 			{FactID: "p2", CVEID: cve, AdvisoryID: cve, FixedVersions: []string{"2.0.0"}},
 		}},
@@ -206,7 +207,7 @@ func TestDerivedConflictGateSkipsAProductFinding(t *testing.T) {
 		CVEID: cve, AdvisoryID: cve, ProductCriteria: testImpactProductCriteria,
 		Status: SupplyChainImpactAffectedDerived,
 	}}
-	markAuthorizedFixedVersionConflicts(findings, index, nil)
+	evaluate.MarkAuthorizedFixedVersionConflicts(findings, index, nil)
 	if findings[0].Status != SupplyChainImpactAffectedDerived || findings[0].MatchReason != "" {
 		t.Errorf("finding = %#v, want it untouched", findings[0])
 	}

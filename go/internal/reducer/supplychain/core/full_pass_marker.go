@@ -8,52 +8,56 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
-// The full-pass marker bounds the #10415 out-of-stamp fallback (#10972,
-// arbiter decision D2). Before it, a stamped one-hop rerun ran full whenever
-// the holder held any active row outside the stamp, which is the normal state
-// of every multi-CVE holder, so nearly every rerun was a full pass long enough
-// to be flagged again. Now the fallback fires only when a reap is due: the
-// item carries no marker for its generation, or fullPassReapMaxScopedReruns
-// scoped reruns ran since the last full pass, or that pass is older than
-// fullPassReapMaxAge. A drift row outside the stamp lingers for at most that
-// bound instead of being reaped on every reopen.
-//
-// The marker lives on the item's payload and is written by the pass's own
-// lease-fenced fan-out state update (UpdateFanOutState), the statement every
-// stamped pass already runs to consume its stamp, so it costs no new
-// statement. A full pass whose evidence load was complete resets it; a scoped
-// pass increments its counter; a partial full pass leaves it alone, because
-// it retracted nothing. A new generation is a new work item, so its first
-// stamped rerun finds no marker and reaps in full once.
-const (
-	// PayloadKeyFullPassMarker is the work-item payload key of the marker.
-	PayloadKeyFullPassMarker = "full_pass_marker"
-	// FullPassMarkerGenerationKey names the generation the full pass wrote.
-	FullPassMarkerGenerationKey = "generation_id"
-	// FullPassMarkerScopedSinceFullKey counts scoped reruns since that pass.
-	FullPassMarkerScopedSinceFullKey = "scoped_since_full" // #nosec G101 -- payload key name, not a credential
-	// FullPassMarkerFullAtKey is when that pass ran, RFC 3339 in UTC.
-	FullPassMarkerFullAtKey = "full_at"
+// PayloadKeyFullPassMarker defines a supply-chain domain constant in the core package.
+const
 
-	// fullPassReapMaxScopedReruns is N. QA measured about 431 passes/h with
-	// one-hop reruns at 57% of handler time, and the worst item reran 11 times
-	// in 37 minutes (about 18/h). N = 16 lets that item reap about once an
-	// hour instead of on every rerun, and bounds drift on any item to 16
-	// reruns.
-	fullPassReapMaxScopedReruns = 16
-	// fullPassReapMaxAge is T: an item that reruns rarely still reaps drift
-	// within a day of its last full pass. 24 hours matches the daily
-	// enrichment cadence (arbiter D3/D2 ruling); an hour would find the marker
-	// due on every rerun of a holder rerun less than hourly and save nothing.
-	// One clock serves both ends: full_at is written from, and the age is
-	// read against, the reducer worker's wall clock (time.Now in UTC), never
-	// the database clock. Skew between workers shifts the bound by the skew
-	// only, which is noise at 24 hours.
-	fullPassReapMaxAge = 24 * time.Hour
-)
+// PayloadKeyFullPassMarker is the work-item payload key of the marker.
+PayloadKeyFullPassMarker = "full_pass_marker"
+
+// FullPassMarkerGenerationKey defines a supply-chain domain constant in the core package.
+const
+
+// FullPassMarkerGenerationKey names the generation the full pass wrote.
+FullPassMarkerGenerationKey = "generation_id"
+
+// FullPassMarkerScopedSinceFullKey defines a supply-chain domain constant in the core package.
+const
+
+// FullPassMarkerScopedSinceFullKey counts scoped reruns since that pass.
+FullPassMarkerScopedSinceFullKey = "scoped_since_full" // #nosec G101 -- payload key name, not a credential
+
+// FullPassMarkerFullAtKey defines a supply-chain domain constant in the core package.
+const
+
+// FullPassMarkerFullAtKey is when that pass ran, RFC 3339 in UTC.
+FullPassMarkerFullAtKey = "full_at"
+
+const
+
+// fullPassReapMaxScopedReruns is N. QA measured about 431 passes/h with
+// one-hop reruns at 57% of handler time, and the worst item reran 11 times
+// in 37 minutes (about 18/h). N = 16 lets that item reap about once an
+// hour instead of on every rerun, and bounds drift on any item to 16
+// reruns.
+fullPassReapMaxScopedReruns = 16
+
+const
+
+// fullPassReapMaxAge is T: an item that reruns rarely still reaps drift
+// within a day of its last full pass. 24 hours matches the daily
+// enrichment cadence (arbiter D3/D2 ruling); an hour would find the marker
+// due on every rerun of a holder rerun less than hourly and save nothing.
+// One clock serves both ends: full_at is written from, and the age is
+// read against, the reducer worker's wall clock (time.Now in UTC), never
+// the database clock. Skew between workers shifts the bound by the skew
+// only, which is noise at 24 hours.
+fullPassReapMaxAge = 24 * time.Hour
 
 // fullPassMarker is the parsed marker of one item.
 type fullPassMarker struct {
@@ -117,9 +121,9 @@ func fullPassReapDue(intent reducercontract.Intent, now time.Time) bool {
 // (a partial full pass, a scoped pass with no valid marker) changes nothing.
 // Every verdict that does not re-derive the whole set counts toward N: a
 // future inert or seedless-scoped verdict (D3) must take the scoped branch.
-func nextFullPassMarker(intent reducercontract.Intent, loaded supplyChainImpactLoadedEvidence, now time.Time) map[string]any {
-	if loaded.scoped == nil {
-		if loaded.truncation.partial() {
+func nextFullPassMarker(intent reducercontract.Intent, loaded evidence.SupplyChainImpactLoadedEvidence, now time.Time) map[string]any {
+	if loaded.Scoped == nil {
+		if loaded.Truncation.Partial() {
 			return nil
 		}
 		return map[string]any{
@@ -142,21 +146,9 @@ func nextFullPassMarker(intent reducercontract.Intent, loaded supplyChainImpactL
 // withFullPassMarker returns the write result carrying the marker this pass
 // leaves on its item, computed on the worker's wall clock (the one clock the
 // marker uses), for the fan-out state update to store.
-func withFullPassMarker(write SupplyChainImpactWriteResult, intent reducercontract.Intent, loaded supplyChainImpactLoadedEvidence) SupplyChainImpactWriteResult {
-	write.fullPassMarker = nextFullPassMarker(intent, loaded, time.Now())
+func withFullPassMarker(write writer.SupplyChainImpactWriteResult, intent reducercontract.Intent, loaded evidence.SupplyChainImpactLoadedEvidence) writer.SupplyChainImpactWriteResult {
+	write.FullPassMarker = nextFullPassMarker(intent, loaded, time.Now())
 	return write
-}
-
-// newFanOutState starts a findings pass's fan-out state: the stamp to
-// consume, when the pass carried one, and the full-pass marker the handler
-// computed for this pass (write.fullPassMarker).
-func newFanOutState(intent reducercontract.Intent, write SupplyChainImpactWriteResult) FanOutState {
-	stamped := fanOutOriginStamped(intent)
-	state := FanOutState{ConsumeOrigin: stamped, FullPassMarker: write.fullPassMarker}
-	if stamped {
-		state.ExpectedOrigin = fanOutOriginOf(intent)
-	}
-	return state
 }
 
 // linkedOutOfStampRowsSource reports whether one (scope, generation) holds an

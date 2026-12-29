@@ -6,6 +6,7 @@ package core
 import (
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -48,7 +49,7 @@ func BenchmarkSelectOSAdvisoryRelease(b *testing.B) {
 			b.ReportAllocs()
 			var sink []supplychainmodel.AffectedPackage
 			for i := 0; i < b.N; i++ {
-				sink = selectOSAdvisoryRelease(pkgs, tc.row)
+				sink = version.SelectOSAdvisoryRelease(pkgs, tc.row)
 			}
 			_ = sink
 		})

@@ -8,12 +8,13 @@ import (
 	"maps"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"go.opentelemetry.io/otel/attribute"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // TestOSAdvisoryJoinStatsSeparateLoadedFromJoined pins the #9848 operator
@@ -27,31 +28,31 @@ func TestOSAdvisoryJoinStatsSeparateLoadedFromJoined(t *testing.T) {
 	tests := []struct {
 		name      string
 		envelopes []facts.Envelope
-		want      map[osAdvisoryJoinKey]int
+		want      map[evaluate.OsAdvisoryJoinKey]int
 	}{
 		// Live tags (#9806 PR-2b-1 activation): the debian ranges are tagged
 		// and the bookworm host is listed, so the joined cell reads
 		// release_matched. The rpm rows stay untagged: ALSA/RLSA facts
 		// carry no release tags.
-		{"debian advisory with a debian row", append(append([]facts.Envelope{}, debian...), debianCurl("12", "7.88.1-10+deb12u2").envelope()), map[osAdvisoryJoinKey]int{{"debian", osAdvisoryJoinOutcomeJoined, osAdvisoryReleaseMatched}: 1}},
-		{"alma advisory with an alma row", append(append([]facts.Envelope{}, convertedOSVFixture(t, "file-alsa-2021-4511", false)...), almaCurl("8", "7.61.1-18.el8").envelope()), map[osAdvisoryJoinKey]int{{"alma", osAdvisoryJoinOutcomeJoined, osAdvisoryReleaseUntagged}: 1, {"alma", osAdvisoryJoinOutcomeNotJoined, ""}: 3}},
-		{"alma advisory with only a rocky row", append(append([]facts.Envelope{}, convertedOSVFixture(t, "file-alsa-2021-4511", false)...), rockyCurl("8", "7.61.1-18.el8").envelope()), map[osAdvisoryJoinKey]int{{"alma", osAdvisoryJoinOutcomeNotJoined, ""}: 4}},
-		{"rocky advisory with a rocky row", append(append([]facts.Envelope{}, convertedOSVFixture(t, "file-rlsa-2021-1610", false)...), rockyCurl("8", "0:7.61.1-16.el8").envelope()), map[osAdvisoryJoinKey]int{{"rocky", osAdvisoryJoinOutcomeJoined, osAdvisoryReleaseUntagged}: 1}},
-		{"rocky advisory with no row", convertedOSVFixture(t, "file-rlsa-2021-1610", false), map[osAdvisoryJoinKey]int{{"rocky", osAdvisoryJoinOutcomeNotJoined, ""}: 1}},
-		{"debian advisory with only an ubuntu row", append(append([]facts.Envelope{}, debian...), ubuntuCurl("22.04", "7.88.1-10+deb12u2").envelope()), map[osAdvisoryJoinKey]int{{"debian", osAdvisoryJoinOutcomeNotJoined, ""}: 1}},
-		{"debian advisory with no row", debian, map[osAdvisoryJoinKey]int{{"debian", osAdvisoryJoinOutcomeNotJoined, ""}: 1}},
+		{"debian advisory with a debian row", append(append([]facts.Envelope{}, debian...), debianCurl("12", "7.88.1-10+deb12u2").envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseMatched}: 1}},
+		{"alma advisory with an alma row", append(append([]facts.Envelope{}, convertedOSVFixture(t, "file-alsa-2021-4511", false)...), almaCurl("8", "7.61.1-18.el8").envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "alma", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseUntagged}: 1, {Vendor: "alma", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 3}},
+		{"alma advisory with only a rocky row", append(append([]facts.Envelope{}, convertedOSVFixture(t, "file-alsa-2021-4511", false)...), rockyCurl("8", "7.61.1-18.el8").envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "alma", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 4}},
+		{"rocky advisory with a rocky row", append(append([]facts.Envelope{}, convertedOSVFixture(t, "file-rlsa-2021-1610", false)...), rockyCurl("8", "0:7.61.1-16.el8").envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "rocky", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseUntagged}: 1}},
+		{"rocky advisory with no row", convertedOSVFixture(t, "file-rlsa-2021-1610", false), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "rocky", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 1}},
+		{"debian advisory with only an ubuntu row", append(append([]facts.Envelope{}, debian...), ubuntuCurl("22.04", "7.88.1-10+deb12u2").envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 1}},
+		{"debian advisory with no row", debian, map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 1}},
 		{"npm advisory", convertedOSVFixture(t, "file-ghsa-35jh-r3h4-6jhm", false), nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, _, stats, err := buildSupplyChainImpactFindingsAndExclusions(tc.envelopes)
+			_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(tc.envelopes)
 			if err != nil {
 				t.Fatalf("build findings: %v", err)
 			}
-			if !maps.Equal(stats.osAdvisoryJoins, tc.want) {
-				t.Fatalf("osAdvisoryJoins = %v, want %v", stats.osAdvisoryJoins, tc.want)
+			if !maps.Equal(stats.OsAdvisoryJoins, tc.want) {
+				t.Fatalf("osAdvisoryJoins = %v, want %v", stats.OsAdvisoryJoins, tc.want)
 			}
 		})
 	}
@@ -69,10 +70,10 @@ func TestEmitOSAdvisoryJoinsCarriesOnlySourceAndOutcome(t *testing.T) {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
 	handler := SupplyChainImpactHandler{Instruments: inst}
-	handler.emitOSAdvisoryJoins(context.Background(), map[osAdvisoryJoinKey]int{
-		{"debian", osAdvisoryJoinOutcomeNotJoined, ""}:                    3,
-		{"alpine", osAdvisoryJoinOutcomeJoined, osAdvisoryReleaseMatched}: 2,
-		{"ubuntu", osAdvisoryJoinOutcomeJoined, osAdvisoryReleaseMatched}: 0,
+	handler.emitOSAdvisoryJoins(context.Background(), map[evaluate.OsAdvisoryJoinKey]int{
+		{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}:                             3,
+		{Vendor: "alpine", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseMatched}: 2,
+		{Vendor: "ubuntu", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseMatched}: 0,
 	})
 
 	var rm metricdata.ResourceMetrics
@@ -113,34 +114,34 @@ func TestRecordBuildStatsWritesOSAdvisorySubSignals(t *testing.T) {
 
 	for _, tc := range []struct {
 		name                string
-		stats               supplyChainImpactBuildStats
+		stats               evaluate.SupplyChainImpactBuildStats
 		wantConsidered      float64
 		wantJoined          float64
 		wantJoinedViaSource float64
 	}{
-		{"no os advisory", supplyChainImpactBuildStats{}, 0, 0, 0},
-		{"loaded none joined", supplyChainImpactBuildStats{osAdvisoryJoins: map[osAdvisoryJoinKey]int{{"debian", osAdvisoryJoinOutcomeNotJoined, ""}: 4}}, 4, 0, 0},
-		{"mixed", supplyChainImpactBuildStats{negatedProductsExcluded: 2, osAdvisoryJoins: map[osAdvisoryJoinKey]int{
-			{"debian", osAdvisoryJoinOutcomeNotJoined, ""}:                    1,
-			{"alpine", osAdvisoryJoinOutcomeJoined, osAdvisoryReleaseMatched}: 3,
+		{"no os advisory", evaluate.SupplyChainImpactBuildStats{}, 0, 0, 0},
+		{"loaded none joined", evaluate.SupplyChainImpactBuildStats{OsAdvisoryJoins: map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 4}}, 4, 0, 0},
+		{"mixed", evaluate.SupplyChainImpactBuildStats{NegatedProductsExcluded: 2, OsAdvisoryJoins: map[evaluate.OsAdvisoryJoinKey]int{
+			{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}:                             1,
+			{Vendor: "alpine", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseMatched}: 3,
 		}}, 4, 3, 0},
-		{"source joined", supplyChainImpactBuildStats{osAdvisoryJoins: map[osAdvisoryJoinKey]int{
-			{"debian", osAdvisoryJoinOutcomeJoined, osAdvisoryReleaseMatched}: 1,
-		}, osAdvisoriesJoinedViaSource: 1}, 1, 1, 1},
+		{"source joined", evaluate.SupplyChainImpactBuildStats{OsAdvisoryJoins: map[evaluate.OsAdvisoryJoinKey]int{
+			{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseMatched}: 1,
+		}, OsAdvisoriesJoinedViaSource: 1}, 1, 1, 1},
 	} {
 		subSignals := map[string]float64{}
 		SupplyChainImpactHandler{}.recordBuildStats(context.Background(), tc.stats, subSignals)
-		if got, ok := subSignals[osAdvisoriesConsideredSubSignal]; !ok || got != tc.wantConsidered {
-			t.Errorf("%s: %s = %v (present %v), want %v", tc.name, osAdvisoriesConsideredSubSignal, got, ok, tc.wantConsidered)
+		if got, ok := subSignals[evaluate.OsAdvisoriesConsideredSubSignal]; !ok || got != tc.wantConsidered {
+			t.Errorf("%s: %s = %v (present %v), want %v", tc.name, evaluate.OsAdvisoriesConsideredSubSignal, got, ok, tc.wantConsidered)
 		}
-		if got, ok := subSignals[osAdvisoriesJoinedSubSignal]; !ok || got != tc.wantJoined {
-			t.Errorf("%s: %s = %v (present %v), want %v", tc.name, osAdvisoriesJoinedSubSignal, got, ok, tc.wantJoined)
+		if got, ok := subSignals[evaluate.OsAdvisoriesJoinedSubSignal]; !ok || got != tc.wantJoined {
+			t.Errorf("%s: %s = %v (present %v), want %v", tc.name, evaluate.OsAdvisoriesJoinedSubSignal, got, ok, tc.wantJoined)
 		}
-		if got, ok := subSignals[osAdvisoriesJoinedViaSourceSubSignal]; !ok || got != tc.wantJoinedViaSource {
-			t.Errorf("%s: %s = %v (present %v), want %v", tc.name, osAdvisoriesJoinedViaSourceSubSignal, got, ok, tc.wantJoinedViaSource)
+		if got, ok := subSignals[evaluate.OsAdvisoriesJoinedViaSourceSubSignal]; !ok || got != tc.wantJoinedViaSource {
+			t.Errorf("%s: %s = %v (present %v), want %v", tc.name, evaluate.OsAdvisoriesJoinedViaSourceSubSignal, got, ok, tc.wantJoinedViaSource)
 		}
-		if got := subSignals[negatedProductsExcludedSubSignal]; got != float64(tc.stats.negatedProductsExcluded) {
-			t.Errorf("%s: %s = %v, want %d", tc.name, negatedProductsExcludedSubSignal, got, tc.stats.negatedProductsExcluded)
+		if got := subSignals[evaluate.NegatedProductsExcludedSubSignal]; got != float64(tc.stats.NegatedProductsExcluded) {
+			t.Errorf("%s: %s = %v, want %d", tc.name, evaluate.NegatedProductsExcludedSubSignal, got, tc.stats.NegatedProductsExcluded)
 		}
 	}
 }

@@ -9,6 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -50,7 +52,7 @@ func TestRPMExactVersionListNeedsReleaseEvidence(t *testing.T) {
 					if len(findings) != 1 {
 						t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
 					}
-					assertVendorLineVerdict(t, findings[0], SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseUnverified)
+					assertVendorLineVerdict(t, findings[0], SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseUnverified)
 				}
 			})
 		}
@@ -69,7 +71,7 @@ func TestRPMExactVersionListNeedsReleaseEvidence(t *testing.T) {
 				if len(findings) != 1 {
 					t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
 				}
-				assertVendorLineVerdict(t, findings[0], SupplyChainImpactPossiblyAffected, supplyChainVersionReasonOSReleaseUnverified)
+				assertVendorLineVerdict(t, findings[0], SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseUnverified)
 			}
 		})
 	}
@@ -82,20 +84,20 @@ func TestRPMExactVersionListNeedsReleaseEvidence(t *testing.T) {
 func TestRPMExactVersionListWithReleaseEvidenceStaysExact(t *testing.T) {
 	t.Parallel()
 	pkg := supplychainmodel.AffectedPackage{AffectedVersions: []string{rpmListHostEVR}, ReleaseLine: "alma:8"}
-	decision := evaluateRPMVersionMatch(rpmListHostEVR, "", []supplychainmodel.AffectedPackage{pkg})
-	if decision.Status != SupplyChainImpactAffectedExact || decision.Reason != supplyChainVersionReasonRPMExactAffected {
-		t.Fatalf("verified rpm list = %s/%s, want affected_exact/%s", decision.Status, decision.Reason, supplyChainVersionReasonRPMExactAffected)
+	decision := version.EvaluateRPMVersionMatch(rpmListHostEVR, "", []supplychainmodel.AffectedPackage{pkg})
+	if decision.Status != SupplyChainImpactAffectedExact || decision.Reason != finding.SupplyChainVersionReasonRPMExactAffected {
+		t.Fatalf("verified rpm list = %s/%s, want affected_exact/%s", decision.Status, decision.Reason, finding.SupplyChainVersionReasonRPMExactAffected)
 	}
 	pkg.ReleaseLine = ""
-	decision = evaluateRPMVersionMatch(rpmListHostEVR, "", []supplychainmodel.AffectedPackage{pkg})
-	if decision.Status != SupplyChainImpactPossiblyAffected || decision.Reason != supplyChainVersionReasonOSReleaseUnverified {
-		t.Fatalf("unverified rpm list = %s/%s, want possibly_affected/%s", decision.Status, decision.Reason, supplyChainVersionReasonOSReleaseUnverified)
+	decision = version.EvaluateRPMVersionMatch(rpmListHostEVR, "", []supplychainmodel.AffectedPackage{pkg})
+	if decision.Status != SupplyChainImpactPossiblyAffected || decision.Reason != version.SupplyChainVersionReasonOSReleaseUnverified {
+		t.Fatalf("unverified rpm list = %s/%s, want possibly_affected/%s", decision.Status, decision.Reason, version.SupplyChainVersionReasonOSReleaseUnverified)
 	}
 	// A later unreadable entry still fails closed as malformed, not as the
 	// unverified read the earlier match set.
 	pkg.AffectedVersions = []string{rpmListHostEVR, ""}
-	decision = evaluateRPMVersionMatch(rpmListHostEVR, "", []supplychainmodel.AffectedPackage{pkg})
-	if decision.Status != SupplyChainImpactPossiblyAffected || decision.Reason != supplyChainVersionReasonMalformedRange {
-		t.Fatalf("malformed rpm entry = %s/%s, want possibly_affected/%s", decision.Status, decision.Reason, supplyChainVersionReasonMalformedRange)
+	decision = version.EvaluateRPMVersionMatch(rpmListHostEVR, "", []supplychainmodel.AffectedPackage{pkg})
+	if decision.Status != SupplyChainImpactPossiblyAffected || decision.Reason != version.SupplyChainVersionReasonMalformedRange {
+		t.Fatalf("malformed rpm entry = %s/%s, want possibly_affected/%s", decision.Status, decision.Reason, version.SupplyChainVersionReasonMalformedRange)
 	}
 }

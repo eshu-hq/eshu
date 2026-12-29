@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -123,7 +125,7 @@ func TestLiveAdvisoryPackages(t *testing.T) {
 	t.Parallel()
 
 	const withdrawn = "2026-01-02T00:00:00Z"
-	anchored, quarantined, err := buildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{
+	anchored, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{
 		ubuntuCurl("22.04", unjoinableVersion).envelope(),
 		unjoinableRetractedPackage("os"), unjoinableLivePackage("nvd", "os", ""),
 	})
@@ -136,7 +138,7 @@ func TestLiveAdvisoryPackages(t *testing.T) {
 		name        string
 		cves        []supplychainmodel.ImpactCVE
 		pkgs        []supplychainmodel.AffectedPackage
-		index       supplyChainImpactIndex
+		index       evaluate.SupplyChainImpactIndex
 		wantPkgs    []string
 		wantRetired []string
 	}{
@@ -181,7 +183,7 @@ func TestLiveAdvisoryPackages(t *testing.T) {
 		{
 			name:     "only the retracted record has an anchor on the index, so its fact stays",
 			cves:     []supplychainmodel.ImpactCVE{{Source: "ubuntu", AdvisoryID: unjoinableAdvisory, WithdrawnAt: withdrawn}, {Source: "nvd", AdvisoryID: "EXT-1"}},
-			pkgs:     anchored.affectedPackages[unjoinableCVE],
+			pkgs:     anchored.AffectedPackages[unjoinableCVE],
 			index:    anchored,
 			wantPkgs: []string{"affected-own"},
 		},
@@ -197,12 +199,12 @@ func TestLiveAdvisoryPackages(t *testing.T) {
 			t.Parallel()
 
 			input := slices.Clone(tc.pkgs)
-			group, got := liveAdvisoryPackages(supplyChainCVEGroup{observations: tc.cves}, input, tc.index)
+			group, got := evaluate.LiveAdvisoryPackages(advisory.SupplyChainCVEGroup{Observations: tc.cves}, input, tc.index)
 			if ids := packageFactIDs(got); !slices.Equal(ids, tc.wantPkgs) {
 				t.Errorf("packages = %v, want %v", ids, tc.wantPkgs)
 			}
-			if !slices.Equal(group.retiredAffectedFactIDs, tc.wantRetired) {
-				t.Errorf("retired = %v, want %v", group.retiredAffectedFactIDs, tc.wantRetired)
+			if !slices.Equal(group.RetiredAffectedFactIDs, tc.wantRetired) {
+				t.Errorf("retired = %v, want %v", group.RetiredAffectedFactIDs, tc.wantRetired)
 			}
 			if !slices.Equal(packageFactIDs(input), packageFactIDs(tc.pkgs)) {
 				t.Errorf("input slice changed to %v, want it untouched", packageFactIDs(input))
@@ -215,9 +217,9 @@ func TestLiveAdvisoryPackages(t *testing.T) {
 // this runs once per package group per finding pass, and almost no group has a
 // retracted record.
 func TestLiveAdvisoryPackagesDoesNotAllocateWithoutARetraction(t *testing.T) {
-	group := supplyChainCVEGroup{observations: []supplychainmodel.ImpactCVE{{AdvisoryID: "A"}, {AdvisoryID: "B"}}}
+	group := advisory.SupplyChainCVEGroup{Observations: []supplychainmodel.ImpactCVE{{AdvisoryID: "A"}, {AdvisoryID: "B"}}}
 	pkgs := []supplychainmodel.AffectedPackage{{FactID: "pa", AdvisoryID: "A"}, {FactID: "pb", AdvisoryID: "B"}}
-	if allocs := testing.AllocsPerRun(100, func() { liveAdvisoryPackages(group, pkgs, supplyChainImpactIndex{}) }); allocs != 0 {
+	if allocs := testing.AllocsPerRun(100, func() { evaluate.LiveAdvisoryPackages(group, pkgs, evaluate.SupplyChainImpactIndex{}) }); allocs != 0 {
 		t.Errorf("allocs = %v, want 0", allocs)
 	}
 }

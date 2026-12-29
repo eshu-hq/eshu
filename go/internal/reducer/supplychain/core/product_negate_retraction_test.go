@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
 )
@@ -79,7 +81,7 @@ func TestNegatedProductsRetractThePreviouslyWrittenFindingThroughTheWriter(t *te
 	// The fake store does not run SQL; tell it the retraction tombstoned the one
 	// stale row and marked its one key, as Postgres would for the NOT IN
 	// keep-set statement.
-	beginner.state.retractCounts = map[string][2]int64{retractSupersededSupplyChainImpactFindingsQuery: {1, 1}}
+	beginner.state.retractCounts = map[string][2]int64{writer.RetractSupersededSupplyChainImpactFindingsQuery: {1, 1}}
 	secondIssuer := newTestImpactFencingTokenIssuer()
 	secondIssuer.next.Store(first.write.FencingToken)
 	secondHandler := SupplyChainImpactHandler{
@@ -108,7 +110,7 @@ func TestNegatedProductsRetractThePreviouslyWrittenFindingThroughTheWriter(t *te
 	// row, so the writer tombstones it.
 	var retractions [][]string
 	for _, call := range beginner.state.all {
-		if call.Query != retractSupersededSupplyChainImpactFindingsQuery {
+		if call.Query != writer.RetractSupersededSupplyChainImpactFindingsQuery {
 			continue
 		}
 		keep, ok := call.Args[2].([]string)

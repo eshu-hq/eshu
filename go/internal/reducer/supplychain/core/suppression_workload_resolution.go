@@ -7,21 +7,11 @@ import (
 	"context"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 )
-
-// suppressionWorkloadScopeMatches reports whether the scope's workload
-// dimension matches the finding's workload evidence. A scope the ladder
-// left unresolved — a handle spanning more than one repository — fails
-// closed to no-match: a suppression must never silence findings in another
-// tenant. Every other scope keeps the legacy list match.
-func suppressionWorkloadScopeMatches(scope vulnerabilitySuppressionScope, workloadIDs []string) bool {
-	if scope.WorkloadUnresolved {
-		return false
-	}
-	return scopeListAnchorMatches(scope.WorkloadID, workloadIDs)
-}
 
 // resolveSuppressionWorkloads runs the suppression workload scopes through
 // the handle ladder before evaluation: a spanning handle applies to
@@ -30,8 +20,8 @@ func suppressionWorkloadScopeMatches(scope vulnerabilitySuppressionScope, worklo
 func (h SupplyChainImpactHandler) resolveSuppressionWorkloads(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	suppressions []vulnerabilitySuppression,
-) ([]vulnerabilitySuppression, error) {
+	suppressions []suppress.VulnerabilitySuppression,
+) ([]suppress.VulnerabilitySuppression, error) {
 	if h.WorkloadLookup == nil {
 		return suppressions, nil
 	}
@@ -54,11 +44,11 @@ func (h SupplyChainImpactHandler) resolveSuppressionWorkloads(
 // resolver keeps every scope (the unwired-handler legacy path).
 func ResolveSuppressionWorkloadScopes(
 	ctx context.Context,
-	suppressions []vulnerabilitySuppression,
+	suppressions []suppress.VulnerabilitySuppression,
 	scopeID string,
 	generationID string,
 	resolver *handle.Resolver,
-) ([]vulnerabilitySuppression, error) {
+) ([]suppress.VulnerabilitySuppression, error) {
 	if len(suppressions) == 0 {
 		return suppressions, nil
 	}

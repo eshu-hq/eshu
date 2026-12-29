@@ -7,6 +7,9 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -30,14 +33,14 @@ type SupplyChainAdvisoryGroupProjectionEnqueuer interface {
 func (h SupplyChainImpactHandler) enqueueAdvisoryGroupProjections(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	write SupplyChainImpactWriteResult,
+	write writer.SupplyChainImpactWriteResult,
 ) error {
 	if h.GroupProjectionEnqueuer == nil || len(write.TouchedGroupIDs) == 0 {
 		return nil
 	}
 	if err := h.GroupProjectionEnqueuer.EnqueueAdvisoryGroupProjections(ctx, intent, write.TouchedGroupIDs); err != nil {
 		h.Instruments.RecordAdvisoryGroupEnqueueFailure(ctx, string(reducercontract.DomainSupplyChainImpact))
-		return RetryableFanOutError(fmt.Errorf("enqueue advisory group projections: %w", err))
+		return finding.RetryableFanOutError(fmt.Errorf("enqueue advisory group projections: %w", err))
 	}
 	return nil
 }
