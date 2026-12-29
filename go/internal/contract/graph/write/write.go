@@ -30,8 +30,6 @@ type Statement struct {
 	Operation  Operation
 	Cypher     string
 	Parameters map[string]any
-	Drain      bool
-	DrainVar   string
 }
 
 // Plan is the deterministic source-local write plan for one materialization.
