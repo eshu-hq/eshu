@@ -440,7 +440,7 @@ func emitWorkloadOwnership(
 		if !ok {
 			continue
 		}
-		if winnerRepo, bound := workloadBoundRepo[w.UID]; bound && winnerRepo != "" {
+		if winnerRepo := workloadBoundRepo[w.UID]; winnerRepo != "" {
 			// The winner came from the syncing app's repo pool by
 			// construction; keep the graph-reproducibility invariant
 			// explicit before stamping it as the owner.

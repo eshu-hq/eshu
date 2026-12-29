@@ -152,26 +152,9 @@ type bridgeSet struct {
 	ownershipSkipped map[string]int
 }
 
-// addOwnership records one ownership row, keeping the strongest evidence
-// when two derivations name the same object (binds, then gitops, then the
-// application's own deploys_from).
+// addOwnership records one ownership row keyed by (cluster_id, object_id).
 func (s *bridgeSet) addOwnership(row k8sstore.OwnershipRow) {
-	key := [2]string{row.ClusterID, row.ObjectID}
-	if prior, ok := s.ownership[key]; ok && ownershipRank(prior.OwnershipSource) <= ownershipRank(row.OwnershipSource) {
-		return
-	}
-	s.ownership[key] = row
-}
-
-func ownershipRank(source string) int {
-	switch source {
-	case OwnershipSourceBindsLiveWorkload:
-		return 0
-	case OwnershipSourceGitOpsDeploysFrom:
-		return 1
-	default:
-		return 2
-	}
+	s.ownership[[2]string{row.ClusterID, row.ObjectID}] = row
 }
 
 func (s *bridgeSet) skipOwnership(reason string) { s.ownershipSkipped[reason]++ }

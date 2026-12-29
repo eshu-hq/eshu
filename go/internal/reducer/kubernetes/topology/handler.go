@@ -180,7 +180,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err := h.retractBridges(ctx, intent, plan, clusterID, complete); err != nil {
 		return reducercontract.Result{}, err
 	}
-	ownershipResult, ownershipCalled, err := h.writeOwnership(ctx, intent, plan, snapshot, clusterID, complete)
+	ownershipResult, err := h.writeOwnership(ctx, intent, plan, snapshot, clusterID, complete)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
@@ -190,7 +190,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	h.recordSkipped(ctx, snapshot.Skipped)
 	h.recordSkipped(ctx, plan.bridges.Skipped)
 	h.recordCrossplaneAWSBridgeOutcomes(ctx, plan.bridges.CrossplaneAWSOutcomes)
-	h.recordOwnershipOutcomes(ctx, plan, ownershipResult, ownershipCalled)
+	h.recordOwnershipOutcomes(ctx, plan, ownershipResult)
 
 	skipped := 0
 	for _, count := range snapshot.Skipped {
@@ -333,7 +333,7 @@ func (h Handler) recordCrossplaneAWSBridgeOutcomes(ctx context.Context, outcomes
 // after the ownership write and epoch record succeed, so a retried write
 // does not double-count. Skipped outcomes count the objects that failed
 // closed this generation; written/pruned/superseded describe the store.
-func (h Handler) recordOwnershipOutcomes(ctx context.Context, plan bridgePlan, result k8sstore.OwnershipWriteResult, called bool) {
+func (h Handler) recordOwnershipOutcomes(ctx context.Context, plan bridgePlan, result k8sstore.OwnershipWriteResult) {
 	if h.Instruments == nil || h.Instruments.KubernetesTopologyOwnership == nil || !plan.enabled {
 		return
 	}
@@ -343,12 +343,10 @@ func (h Handler) recordOwnershipOutcomes(ctx context.Context, plan bridgePlan, r
 		}
 		h.Instruments.KubernetesTopologyOwnership.Add(ctx, n, metric.WithAttributes(telemetry.AttrOutcome(outcome)))
 	}
-	if called {
-		add("written", result.Written)
-		add("pruned", result.Pruned)
-		if result.Superseded {
-			add("superseded", 1)
-		}
+	add("written", result.Written)
+	add("pruned", result.Pruned)
+	if result.Superseded {
+		add("superseded", 1)
 	}
 	add("skipped_ambiguous", int64(plan.bridges.OwnershipSkipped[ownershipSkipAmbiguous]))
 	add("skipped_multi_repo", int64(plan.bridges.OwnershipSkipped[ownershipSkipMultiRepo]))

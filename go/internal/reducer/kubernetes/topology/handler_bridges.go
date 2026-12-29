@@ -125,23 +125,22 @@ func (h Handler) retractBridges(ctx context.Context, intent reducercontract.Inte
 // writes and retracts, so the rows always describe graph truth that is
 // already committed. Bridges off or a nil writer skips write and retract
 // alike. A non-complete snapshot resolves its single cluster from the
-// payload, then from the observed workloads, applications, and ownership
-// rows; an empty or mixed cluster set skips cleanly (logged) instead of
-// failing the intra-cluster topology that already committed. The bool
-// reports whether the writer was called.
-func (h Handler) writeOwnership(ctx context.Context, intent reducercontract.Intent, plan bridgePlan, snapshot Snapshot, clusterID string, complete bool) (k8sstore.OwnershipWriteResult, bool, error) {
+// payload, then from the observed workloads and applications; an empty or
+// mixed cluster set skips cleanly (logged) instead of failing the
+// intra-cluster topology that already committed.
+func (h Handler) writeOwnership(ctx context.Context, intent reducercontract.Intent, plan bridgePlan, snapshot Snapshot, clusterID string, complete bool) (k8sstore.OwnershipWriteResult, error) {
 	if !plan.enabled || h.OwnershipWriter == nil {
-		return k8sstore.OwnershipWriteResult{}, false, nil
+		return k8sstore.OwnershipWriteResult{}, nil
 	}
 	effective := clusterID
 	if !complete {
-		effective = ownershipCluster(intent, snapshot, plan)
+		effective = ownershipCluster(intent, snapshot)
 		if effective == "" {
 			slog.WarnContext(ctx, "kubernetes topology ownership skipped: no single cluster for non-complete snapshot",
 				slog.String(telemetry.LogKeyScopeID, intent.ScopeID),
 				slog.String(telemetry.LogKeyGenerationID, intent.GenerationID),
 			)
-			return k8sstore.OwnershipWriteResult{}, false, nil
+			return k8sstore.OwnershipWriteResult{}, nil
 		}
 	}
 	var rows []k8sstore.OwnershipRow
@@ -157,31 +156,27 @@ func (h Handler) writeOwnership(ctx context.Context, intent reducercontract.Inte
 		Rows: rows, ObservedObjectIDs: observed, Complete: complete,
 	})
 	if err != nil {
-		return k8sstore.OwnershipWriteResult{}, true, fmt.Errorf("write kubernetes live object ownership: %w", err)
+		return k8sstore.OwnershipWriteResult{}, fmt.Errorf("write kubernetes live object ownership: %w", err)
 	}
-	return result, true, nil
+	return result, nil
 }
 
 // ownershipCluster derives the one cluster a non-complete snapshot owns.
-func ownershipCluster(intent reducercontract.Intent, snapshot Snapshot, plan bridgePlan) string {
+func ownershipCluster(intent reducercontract.Intent, snapshot Snapshot) string {
 	if raw, _ := intent.Payload["cluster_id"].(string); strings.TrimSpace(raw) != "" {
 		return strings.TrimSpace(raw)
 	}
 	clusters := map[string]struct{}{}
-	for _, w := range snapshot.Bridge.Workloads {
-		if w.ClusterID != "" {
-			clusters[w.ClusterID] = struct{}{}
-		}
-	}
-	for _, row := range snapshot.Nodes[gitOpsApplicationLabel] {
-		if c := rowString(row, "cluster_id"); c != "" {
+	add := func(c string) {
+		if c != "" {
 			clusters[c] = struct{}{}
 		}
 	}
-	for _, row := range plan.bridges.Ownership {
-		if row.ClusterID != "" {
-			clusters[row.ClusterID] = struct{}{}
-		}
+	for _, w := range snapshot.Bridge.Workloads {
+		add(w.ClusterID)
+	}
+	for _, row := range snapshot.Nodes[gitOpsApplicationLabel] {
+		add(rowString(row, "cluster_id"))
 	}
 	if len(clusters) != 1 {
 		return ""

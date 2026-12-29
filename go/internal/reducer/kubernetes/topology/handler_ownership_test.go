@@ -145,6 +145,21 @@ func TestHandlerOwnershipNonCompletePayloadClusterWinsAndMixedClustersSkip(t *te
 	if len(owEmpty.writes) != 0 || strings.Contains(strings.Join(wEmpty.calls, ","), "ownership") {
 		t.Fatalf("empty non-complete snapshot wrote ownership: writes=%v calls=%v", owEmpty.writes, wEmpty.calls)
 	}
+
+	// Blank cluster_id on an observed object must not pollute the cluster set.
+	withBlank := append(
+		ownershipFacts(t),
+		argoAppInCluster(t, "", "app-blank", "argocd", "blank", argoApplicationsGVR, "https://github.com/acme/payments.git", nil),
+	)
+	owBlank := &ownershipRecorder{}
+	hBlank, _ := ownershipHandler(t, owBlank)
+	hBlank.FactLoader = fakeLoader{withBlank}
+	if _, err := hBlank.Handle(t.Context(), claimedIntent(nil)); err != nil {
+		t.Fatalf("Handle(blank+c1 non-complete) error = %v", err)
+	}
+	if len(owBlank.writes) != 1 || owBlank.writes[0].ClusterID != "c1" {
+		t.Fatalf("blank+c1 writes = %+v, want single c1 write", owBlank.writes)
+	}
 }
 
 func TestHandlerOwnershipSkippedWhenBridgesOffOrWriterNil(t *testing.T) {

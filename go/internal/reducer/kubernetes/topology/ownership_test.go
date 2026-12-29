@@ -262,3 +262,18 @@ func TestOwnershipTemplatedExtraSourceTolerated(t *testing.T) {
 		ownershipRow("c1", "w-api", "repo-payments", OwnershipSourceGitOpsDeploysFrom, "app-tmpl"),
 	})
 }
+
+func TestOwnershipSortedByClusterThenObjectID(t *testing.T) {
+	t.Parallel()
+	snapshot := build(t,
+		argoAppInCluster(t, "c2", "app-a", "argocd", "billing", argoApplicationsGVR, "https://github.com/acme/payments.git", nil),
+		argoAppInCluster(t, "c1", "app-z", "argocd", "payments", argoApplicationsGVR, "https://github.com/acme/payments.git", nil),
+	)
+	got := resolve(t, &fakeLookup{
+		repos: []facts.Envelope{repoFact("repo-payments", "https://github.com/acme/payments")},
+	}, snapshot)
+	assertOwnership(t, got, []k8sstore.OwnershipRow{
+		ownershipRow("c1", "app-z", "repo-payments", OwnershipSourceDeploysFrom, "app-z"),
+		ownershipRow("c2", "app-a", "repo-payments", OwnershipSourceDeploysFrom, "app-a"),
+	})
+}

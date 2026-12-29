@@ -6,10 +6,12 @@ package kubernetes
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 func ownershipWrite() OwnershipGenerationWrite {
@@ -22,10 +24,41 @@ func ownershipWrite() OwnershipGenerationWrite {
 	}
 }
 
+type failingBeginDB struct {
+	err error
+}
+
+func (f failingBeginDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, f.err
+}
+
+func (f failingBeginDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return nil, f.err
+}
+
+func (f failingBeginDB) QueryRowContext(context.Context, string, ...any) db.Row {
+	return nil
+}
+
+func (f failingBeginDB) Begin(context.Context) (db.Transaction, error) {
+	return nil, f.err
+}
+
 func TestReplaceClusterOwnershipRequiresTransaction(t *testing.T) {
 	t.Parallel()
+	var nilStore *Store
+	if _, err := nilStore.ReplaceClusterOwnership(context.Background(), ownershipWrite()); err == nil {
+		t.Fatal("want error for nil Store")
+	}
+	if _, err := (&Store{}).ReplaceClusterOwnership(context.Background(), ownershipWrite()); err == nil {
+		t.Fatal("want error for nil DB")
+	}
 	if _, err := NewStore(&execOnlyDB{}).ReplaceClusterOwnership(context.Background(), ownershipWrite()); err == nil {
 		t.Fatal("want error for a non-transactional database")
+	}
+	beginErr := errors.New("begin boom")
+	if _, err := NewStore(failingBeginDB{err: beginErr}).ReplaceClusterOwnership(context.Background(), ownershipWrite()); !errors.Is(err, beginErr) {
+		t.Fatalf("begin error = %v, want wrapped %v", err, beginErr)
 	}
 }
 
@@ -178,5 +211,20 @@ func TestOwnershipSQLShape(t *testing.T) {
 	}
 	if !strings.Contains(lockOwnershipClusterSQL, "pg_advisory_xact_lock") {
 		t.Fatal("ownership lock missing")
+	}
+}
+
+func TestReplaceClusterOwnershipLockErrorRollsBackAndWraps(t *testing.T) {
+	t.Parallel()
+	fake := &fakeTxDB{execErrOnSQL: "pg_advisory_xact_lock"}
+	_, err := NewStore(fake).ReplaceClusterOwnership(context.Background(), ownershipWrite())
+	if err == nil {
+		t.Fatal("want lock error")
+	}
+	if !fake.rolledBack || fake.committed {
+		t.Fatalf("rolledBack=%v committed=%v, want rollback on lock error", fake.rolledBack, fake.committed)
+	}
+	if errors.Unwrap(err) == nil {
+		t.Fatalf("lock error %q does not wrap underlying cause", err)
 	}
 }
