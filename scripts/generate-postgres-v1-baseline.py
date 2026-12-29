@@ -36,7 +36,10 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 
-from generate_baseline_search_path import converge_search_path  # noqa: E402
+from generate_baseline_search_path import (  # noqa: E402
+    REVOKE_BLOCK,
+    converge_search_path,
+)
 
 CONTAINER = os.environ["GEN_PG_CONTAINER"]
 NP_DB = os.environ["GEN_NP_DB"]
@@ -63,32 +66,6 @@ WHERE singleton = TRUE AND state = 'ready' AND NOT eshu_content_substring_indexe
 UPDATE content_substring_index_state
 SET state = 'ready', build_completed_at = coalesce(build_completed_at, clock_timestamp()), failed_at = NULL, failure_class = '', updated_at = clock_timestamp()
 WHERE singleton = TRUE AND state <> 'ready' AND eshu_content_substring_indexes_valid();
-"""
-
-# pg_dump --no-privileges strips the REVOKE ALL ... FROM PUBLIC statements
-# the pre-squash migrations issued after creating these objects, and the
-# dump-time default grants EXECUTE on every function to PUBLIC. Re-emit
-# the revokes for every revoked pre-squash object that still exists in
-# the v1 catalog (supply_chain_impact_finding_supports_mark_dirty is
-# absent: migration 545 dropped it, so it stays out).
-REVOKE_BLOCK = """-- Revoke PUBLIC privileges stripped by pg_dump --no-privileges: the
--- pre-squash migrations revoked PUBLIC access on these SECURITY
--- DEFINER trigger functions (and the two authority tables) after
--- creation; the dump-time default would otherwise grant EXECUTE on
--- every function to PUBLIC.
-REVOKE ALL ON FUNCTION advisory_catalog_capture_generation_change() FROM PUBLIC;
-REVOKE ALL ON FUNCTION advisory_catalog_capture_scope_change() FROM PUBLIC;
-REVOKE ALL ON FUNCTION advisory_catalog_generation_has_facts(TEXT, TEXT) FROM PUBLIC;
-REVOKE ALL ON FUNCTION advisory_catalog_scope_has_rollup_keys(TEXT) FROM PUBLIC;
-REVOKE ALL ON FUNCTION changed_since_cleanup_deleted_scopes() FROM PUBLIC;
-REVOKE ALL ON FUNCTION domain_readiness_gates_on_phase_delete() FROM PUBLIC;
-REVOKE ALL ON FUNCTION domain_readiness_gates_on_phase_insert() FROM PUBLIC;
-REVOKE ALL ON FUNCTION domain_readiness_gates_on_phase_update() FROM PUBLIC;
-REVOKE ALL ON FUNCTION generation_retention_row_count_cache_cleanup() FROM PUBLIC;
-REVOKE ALL ON FUNCTION supply_chain_impact_winners_capture_activation() FROM PUBLIC;
-REVOKE ALL ON FUNCTION supply_chain_impact_winners_capture_scope_delete() FROM PUBLIC;
-REVOKE ALL ON owned_target_slot_progress FROM PUBLIC;
-REVOKE ALL ON scanner_image_discovery_cursors FROM PUBLIC;
 """
 
 
