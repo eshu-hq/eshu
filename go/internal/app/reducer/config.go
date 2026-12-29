@@ -18,16 +18,16 @@ import (
 )
 
 const (
-	reducerRetryDelayEnv                    = "ESHU_REDUCER_RETRY_DELAY"
-	reducerMaxAttemptsEnv                   = "ESHU_REDUCER_MAX_ATTEMPTS"
-	reducerWorkersEnv                       = maintenance.ReducerWorkersEnv
-	reducerBatchClaimEnv                    = "ESHU_REDUCER_BATCH_CLAIM_SIZE"
-	reducerBatchPrefetchDepthEnv            = "ESHU_REDUCER_BATCH_PREFETCH_DEPTH"
-	reducerBatchClaimFunnelEnabledEnv       = "ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED"
-	reducerClaimDomainEnv                   = maintenance.ReducerClaimDomainEnv
-	reducerClaimDomainsEnv                  = maintenance.ReducerClaimDomainsEnv
-	queryProfileEnv                         = maintenance.QueryProfileEnv
-	sharedProjectionLeaseOwnerEnv           = "ESHU_SHARED_PROJECTION_LEASE_OWNER"
+	reducerRetryDelayEnv              = "ESHU_REDUCER_RETRY_DELAY"
+	reducerMaxAttemptsEnv             = "ESHU_REDUCER_MAX_ATTEMPTS"
+	reducerWorkersEnv                 = maintenance.ReducerWorkersEnv
+	reducerBatchClaimEnv              = "ESHU_REDUCER_BATCH_CLAIM_SIZE"
+	reducerBatchPrefetchDepthEnv      = "ESHU_REDUCER_BATCH_PREFETCH_DEPTH"
+	reducerBatchClaimFunnelEnabledEnv = "ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED"
+	reducerClaimDomainEnv             = maintenance.ReducerClaimDomainEnv
+	reducerClaimDomainsEnv            = maintenance.ReducerClaimDomainsEnv
+	queryProfileEnv                   = maintenance.QueryProfileEnv
+	sharedProjectionLeaseOwnerEnv     = "ESHU_SHARED_PROJECTION_LEASE_OWNER"
 
 	idAnchorCensusEnabledEnv      = "ESHU_ID_ANCHOR_CENSUS_ENABLED"
 	idAnchorCensusPollIntervalEnv = "ESHU_ID_ANCHOR_CENSUS_POLL_INTERVAL"
