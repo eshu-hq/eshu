@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres_test
 
 import (
 	"context"
@@ -13,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -60,12 +62,12 @@ func TestEshuSearchVectorUpsertBatchScaleLive(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 	defer func() { _ = sqlDB.Close() }()
-	db := SQLDB{DB: sqlDB}
+	db := postgres.SQLDB{DB: sqlDB}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 
-	if err := ApplyBootstrap(ctx, db); err != nil {
+	if err := postgres.ApplyBootstrap(ctx, db); err != nil {
 		t.Fatalf("apply bootstrap schema: %v", err)
 	}
 
@@ -85,10 +87,10 @@ func TestEshuSearchVectorUpsertBatchScaleLive(t *testing.T) {
 		}
 	})
 
-	metadataStore := NewEshuSearchVectorMetadataStore(db)
-	valueStore := NewEshuSearchVectorValueStore(db)
+	metadataStore := search.NewEshuSearchVectorMetadataStore(db)
+	valueStore := search.NewEshuSearchVectorValueStore(db)
 
-	seedScope := func(scopeSuffix string, docCount int) (scopeID, genID string, values []EshuSearchVectorValue, metas []EshuSearchVectorMetadata) {
+	seedScope := func(scopeSuffix string, docCount int) (scopeID, genID string, values []search.EshuSearchVectorValue, metas []search.EshuSearchVectorMetadata) {
 		scopeID = fmt.Sprintf("%s:scope-%s", prefix, scopeSuffix)
 		genID = fmt.Sprintf("%s:gen-%s", prefix, scopeSuffix)
 		if _, err := sqlDB.ExecContext(
@@ -114,16 +116,16 @@ func TestEshuSearchVectorUpsertBatchScaleLive(t *testing.T) {
 			t.Fatalf("insert scope_generation %s: %v", genID, err)
 		}
 
-		values = make([]EshuSearchVectorValue, docCount)
-		metas = make([]EshuSearchVectorMetadata, docCount)
-		rng := rand.New(rand.NewSource(42)) //nolint:gosec // deterministic synthetic fixture, not security-sensitive
+		values = make([]search.EshuSearchVectorValue, docCount)
+		metas = make([]search.EshuSearchVectorMetadata, docCount)
+		rng := rand.New(rand.NewSource(42)) //nolint:gosec // deterministic synthetic fixture, not security-sensitive (#13538)
 		for i := 0; i < docCount; i++ {
 			docID := fmt.Sprintf("doc-%d", i)
 			vector := make([]float64, dims)
 			for d := range vector {
 				vector[d] = rng.Float64()
 			}
-			values[i] = EshuSearchVectorValue{
+			values[i] = search.EshuSearchVectorValue{
 				ScopeID:              scopeID,
 				GenerationID:         genID,
 				DocumentID:           docID,
@@ -137,7 +139,7 @@ func TestEshuSearchVectorUpsertBatchScaleLive(t *testing.T) {
 				CreatedAt:            now,
 				UpdatedAt:            now,
 			}
-			metas[i] = EshuSearchVectorMetadata{
+			metas[i] = search.EshuSearchVectorMetadata{
 				ScopeID:              scopeID,
 				GenerationID:         genID,
 				DocumentID:           docID,
@@ -147,7 +149,7 @@ func TestEshuSearchVectorUpsertBatchScaleLive(t *testing.T) {
 				EmbeddingDimensions:  dims,
 				EmbeddingContentHash: fmt.Sprintf("hash-%d", i),
 				VectorIndexVersion:   vectorVersion,
-				BuildState:           EshuSearchVectorBuildStateReady,
+				BuildState:           search.EshuSearchVectorBuildStateReady,
 				CreatedAt:            now,
 				UpdatedAt:            now,
 				LastSuccessAt:        &now,
@@ -158,8 +160,8 @@ func TestEshuSearchVectorUpsertBatchScaleLive(t *testing.T) {
 
 	// --- Phase 1: "per_document" path replicates pre-#4430 Builder.Build,
 	// which called Values.Upsert then Metadata.Upsert once per document. ---
-	var perDocumentValues []EshuSearchVectorValue
-	var perDocumentMetaRows []EshuSearchVectorMetadata
+	var perDocumentValues []search.EshuSearchVectorValue
+	var perDocumentMetaRows []search.EshuSearchVectorMetadata
 	seedStart := time.Now()
 	for s := 0; s < scopeCount; s++ {
 		scopeID, _, values, metas := seedScope(fmt.Sprintf("perdoc-%d", s), docsPerScope)
@@ -181,8 +183,8 @@ func TestEshuSearchVectorUpsertBatchScaleLive(t *testing.T) {
 	perDocumentDuration := time.Since(writeStart)
 
 	// --- Phase 2: "batched" path is the #4430 fix: UpsertBatch. ---
-	var batchedValues []EshuSearchVectorValue
-	var batchedMetaRows []EshuSearchVectorMetadata
+	var batchedValues []search.EshuSearchVectorValue
+	var batchedMetaRows []search.EshuSearchVectorMetadata
 	for s := 0; s < scopeCount; s++ {
 		scopeID, _, values, metas := seedScope(fmt.Sprintf("batched-%d", s), docsPerScope)
 		seededScopeIDs = append(seededScopeIDs, scopeID)
@@ -261,7 +263,7 @@ func TestEshuSearchVectorUpsertBatchScaleLive(t *testing.T) {
 	if count != docsPerScope {
 		t.Fatalf("batched metadata ready row count = %d, want %d", count, docsPerScope)
 	}
-	if buildState != string(EshuSearchVectorBuildStateReady) {
+	if buildState != string(search.EshuSearchVectorBuildStateReady) {
 		t.Fatalf("batched metadata build state = %q, want ready", buildState)
 	}
 }

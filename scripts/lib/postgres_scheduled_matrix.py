@@ -60,7 +60,13 @@ def verify_root_storage_builds(blocks: dict[str, str]) -> None:
         if job == "scheduled-ack":
             allowed = ["ack_family"]
         elif job == "scheduled-storage":
-            allowed = sorted(STORAGE_GROUPS)
+            # Only the storage-leg groups still on the root package pay its
+            # -race build; a group extracted to a leaf package (search) runs
+            # on this leg without rebuilding root.
+            allowed = sorted(
+                group for group in STORAGE_GROUPS
+                if PACKAGES[group] == "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+            )
         elif job == "scheduled-readiness":
             allowed = sorted(READINESS_GROUPS)
         else:

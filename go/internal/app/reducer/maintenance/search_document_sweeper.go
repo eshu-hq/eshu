@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 // StartSearchDocumentSweeper launches the curated search-document projection
@@ -22,7 +23,7 @@ import (
 func StartSearchDocumentSweeper(ctx context.Context, db *sql.DB, logger *slog.Logger, gate projector.MaintenanceGate) {
 	execQ := postgres.SQLDB{DB: db}
 	sweeper := projector.SearchDocumentProjectionSweeper{
-		Pending: postgres.NewEshuSearchDocumentPendingStore(execQ),
+		Pending: search.NewEshuSearchDocumentPendingStore(execQ),
 		Intents: postgres.NewReducerQueue(execQ, "reducer-search-document-sweeper", time.Minute),
 		Logger:  logger,
 		Gate:    gate,

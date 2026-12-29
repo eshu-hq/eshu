@@ -13,6 +13,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 const (
@@ -111,7 +112,7 @@ func readSupersedeProofCounts(ctx context.Context, t *testing.T, sqlDB *sql.DB, 
 	var c supersedeProofCounts
 	if err := sqlDB.QueryRowContext(ctx,
 		`SELECT count(*) FROM fact_records WHERE fact_kind = $3 AND scope_id = $1 AND generation_id = $2`,
-		supersedeProofScope, generationID, EshuSearchDocumentFactKind).Scan(&c.facts); err != nil {
+		supersedeProofScope, generationID, search.EshuSearchDocumentFactKind).Scan(&c.facts); err != nil {
 		t.Fatalf("count facts %s: %v", generationID, err)
 	}
 	if err := sqlDB.QueryRowContext(ctx,
@@ -163,7 +164,7 @@ func TestEshuSearchDocumentHandlerAbandonsSupersededGenerationLive(t *testing.T)
 			Loader: loader,
 			Writer: eshusearch.PostgresEshuSearchDocumentWriter{
 				DB:              database,
-				ProjectionState: NewEshuSearchDocumentProjectionStateStore(database),
+				ProjectionState: search.NewEshuSearchDocumentProjectionStateStore(database),
 			},
 			GenerationCheck: NewGenerationFreshnessCheck(database),
 		}
@@ -180,7 +181,7 @@ func TestEshuSearchDocumentHandlerAbandonsSupersededGenerationLive(t *testing.T)
 
 	// G streams, H activates after page 1.
 	gLoader := &activatingLoader{
-		inner:       NewEshuSearchDocumentSourceLoader(database),
+		inner:       search.NewEshuSearchDocumentSourceLoader(database),
 		onFirstPage: func() error { return activateSupersedeProofGenerationH(ctx, sqlDB) },
 	}
 	gResult, err := newHandler(gLoader).Handle(ctx, intent(supersedeProofGenG))
@@ -213,7 +214,7 @@ func TestEshuSearchDocumentHandlerAbandonsSupersededGenerationLive(t *testing.T)
 	}
 
 	// H runs to completion.
-	hLoader := &activatingLoader{inner: NewEshuSearchDocumentSourceLoader(database)}
+	hLoader := &activatingLoader{inner: search.NewEshuSearchDocumentSourceLoader(database)}
 	hResult, err := newHandler(hLoader).Handle(ctx, intent(supersedeProofGenH))
 	if err != nil {
 		t.Fatalf("H Handle error = %v", err)
@@ -234,10 +235,10 @@ func TestEshuSearchDocumentHandlerAbandonsSupersededGenerationLive(t *testing.T)
 			h.facts, h.indexDocs, h.stats, h.state, total, total)
 	}
 
-	store := NewEshuSearchDocumentStore(database)
+	store := search.NewEshuSearchDocumentStore(database)
 	seen := map[string]bool{}
 	for offset := 0; ; offset += 500 {
-		rows, err := store.ListActiveDocuments(ctx, EshuSearchDocumentFilter{
+		rows, err := store.ListActiveDocuments(ctx, search.EshuSearchDocumentFilter{
 			ScopeID: supersedeProofScope, Limit: 500, Offset: offset,
 		})
 		if err != nil {
@@ -257,7 +258,7 @@ func TestEshuSearchDocumentHandlerAbandonsSupersededGenerationLive(t *testing.T)
 		t.Errorf("active reader returned %d distinct documents, want H's %d", len(seen), total)
 	}
 
-	pending, err := NewEshuSearchDocumentPendingStore(database).ListPendingSearchDocumentScopes(ctx, 10)
+	pending, err := search.NewEshuSearchDocumentPendingStore(database).ListPendingSearchDocumentScopes(ctx, 10)
 	if err != nil {
 		t.Fatalf("ListPendingSearchDocumentScopes: %v", err)
 	}

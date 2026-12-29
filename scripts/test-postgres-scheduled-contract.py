@@ -450,5 +450,19 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(f"  - {target}\n", spec)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
+    def test_search_group_package_and_pr_paths(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["search"],
+            "github.com/eshu-hq/eshu/go/internal/storage/postgres/search",
+        )
+        spec = (ROOT / "specs/ci-pr-workflows.d/postgres-scheduled-live.yml").read_text(encoding="utf-8")
+        for target in (
+            "go/internal/storage/postgres/search/bm25_partition_live_test.go",
+            "go/internal/storage/postgres/search/partition_live_test.go",
+        ):
+            self.assertIn(f"  - {target}\n", spec)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+
+
 if __name__ == "__main__":
     unittest.main()

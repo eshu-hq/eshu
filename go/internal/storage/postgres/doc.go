@@ -156,7 +156,7 @@
 // state and vector value rows persist derived numeric embeddings by active
 // generation, model, content hash, and index version without changing API/MCP
 // query behavior.
-// EshuSearchVectorScopeStateStore lists active curated search-document scopes
+// search.EshuSearchVectorScopeStateStore (search leaf) lists active curated search-document scopes
 // from versioned projection/scope state and exact-checks readiness against the
 // persisted search-index projection. Vector metadata and value batch writes
 // carrying a projection revision and build fence are accepted only for the

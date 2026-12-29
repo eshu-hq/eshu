@@ -13,7 +13,7 @@ import (
 
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 	searchembed "github.com/eshu-hq/eshu/go/internal/search/embedder"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 const (
@@ -32,33 +32,33 @@ const (
 
 // DocumentStore reads active curated search documents for a bounded scope.
 type DocumentStore interface {
-	ListActiveDocuments(context.Context, postgres.EshuSearchDocumentFilter) ([]postgres.EshuSearchDocumentRow, error)
+	ListActiveDocuments(context.Context, search.EshuSearchDocumentFilter) ([]search.EshuSearchDocumentRow, error)
 }
 
 // PendingDocumentStore narrows vector builds to active documents that do not
 // already have a ready/disabled vector row for the requested embedding tuple.
 type PendingDocumentStore interface {
-	ListPendingVectorDocuments(context.Context, postgres.EshuSearchVectorDocumentFilter) ([]postgres.EshuSearchDocumentRow, error)
+	ListPendingVectorDocuments(context.Context, search.EshuSearchVectorDocumentFilter) ([]search.EshuSearchDocumentRow, error)
 }
 
 // BatchPendingDocumentStore narrows vector builds across multiple selected
 // scopes with one bounded pending-document query.
 type BatchPendingDocumentStore interface {
-	ListPendingVectorDocumentsForScopes(context.Context, postgres.EshuSearchVectorDocumentBatchFilter) ([]postgres.EshuSearchDocumentRow, error)
+	ListPendingVectorDocumentsForScopes(context.Context, search.EshuSearchVectorDocumentBatchFilter) ([]search.EshuSearchDocumentRow, error)
 }
 
 // MetadataStore persists vector build metadata rows. UpsertBatch takes a
 // bounded slice per document page so the builder issues one multi-row
 // statement per page instead of one round trip per document (#4430).
 type MetadataStore interface {
-	UpsertBatch(context.Context, []postgres.EshuSearchVectorMetadata) error
+	UpsertBatch(context.Context, []search.EshuSearchVectorMetadata) error
 }
 
 // ValueStore persists vector payload rows. UpsertBatch takes a bounded slice
 // per document page so the builder issues one multi-row statement per page
 // instead of one round trip per document (#4430).
 type ValueStore interface {
-	UpsertBatch(context.Context, []postgres.EshuSearchVectorValue) error
+	UpsertBatch(context.Context, []search.EshuSearchVectorValue) error
 }
 
 // Builder builds vector rows from active curated search documents.
@@ -69,7 +69,7 @@ type Builder struct {
 	Embedder  searchembed.Embedder
 	// DocumentAllowed gates hosted/provider builds per source document. Nil
 	// means every document in the already-bounded scope is allowed.
-	DocumentAllowed func(postgres.EshuSearchDocumentRow) bool
+	DocumentAllowed func(search.EshuSearchDocumentRow) bool
 	Clock           func() time.Time
 }
 
@@ -131,8 +131,8 @@ func (b Builder) Build(ctx context.Context, req BuildRequest) (BuildResult, erro
 	var failures []error
 	if pending, ok := b.Documents.(PendingDocumentStore); ok {
 		loadStart := time.Now()
-		rows, err := pending.ListPendingVectorDocuments(ctx, postgres.EshuSearchVectorDocumentFilter{
-			EshuSearchDocumentFilter: postgres.EshuSearchDocumentFilter{
+		rows, err := pending.ListPendingVectorDocuments(ctx, search.EshuSearchVectorDocumentFilter{
+			EshuSearchDocumentFilter: search.EshuSearchDocumentFilter{
 				ScopeID:      req.ScopeID,
 				GenerationID: req.GenerationID,
 				RepoID:       req.RepoID,
@@ -159,7 +159,7 @@ func (b Builder) Build(ctx context.Context, req BuildRequest) (BuildResult, erro
 	generationID := ""
 	for offset := 0; ; {
 		loadStart := time.Now()
-		rows, err := b.Documents.ListActiveDocuments(ctx, postgres.EshuSearchDocumentFilter{
+		rows, err := b.Documents.ListActiveDocuments(ctx, search.EshuSearchDocumentFilter{
 			ScopeID:      req.ScopeID,
 			GenerationID: generationID,
 			RepoID:       req.RepoID,
@@ -194,7 +194,7 @@ func (b Builder) buildDocumentRows(
 	ctx context.Context,
 	req BuildRequest,
 	now time.Time,
-	rows []postgres.EshuSearchDocumentRow,
+	rows []search.EshuSearchDocumentRow,
 	generationID string,
 	result *BuildResult,
 	failures *[]error,
@@ -206,15 +206,15 @@ func (b Builder) buildDocumentRows(
 		generationID = rows[0].GenerationID
 	}
 
-	metadataBatch := make([]postgres.EshuSearchVectorMetadata, 0, len(rows))
-	valueBatch := make([]postgres.EshuSearchVectorValue, 0, len(rows))
+	metadataBatch := make([]search.EshuSearchVectorMetadata, 0, len(rows))
+	valueBatch := make([]search.EshuSearchVectorValue, 0, len(rows))
 	for _, row := range rows {
 		if row.GenerationID != generationID {
 			return generationID, fmt.Errorf("active search document generation changed from %q to %q", generationID, row.GenerationID)
 		}
 		result.DocumentCount++
 		if b.DocumentAllowed != nil && !b.DocumentAllowed(row) {
-			metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, postgres.EshuSearchVectorBuildStateDisabled, FailureClassPolicyDenied, nil))
+			metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, search.EshuSearchVectorBuildStateDisabled, FailureClassPolicyDenied, nil))
 			result.DisabledCount++
 			continue
 		}
@@ -222,13 +222,13 @@ func (b Builder) buildDocumentRows(
 		vector, failureClass, err := b.embed(ctx, row.Document)
 		result.EmbedBuildDuration += time.Since(embedStart)
 		if err != nil {
-			metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, postgres.EshuSearchVectorBuildStateFailed, failureClass, nil))
+			metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, search.EshuSearchVectorBuildStateFailed, failureClass, nil))
 			result.FailedCount++
 			*failures = append(*failures, fmt.Errorf("%s: %w", failureClass, err))
 			continue
 		}
 
-		valueBatch = append(valueBatch, postgres.EshuSearchVectorValue{
+		valueBatch = append(valueBatch, search.EshuSearchVectorValue{
 			ScopeID:              row.ScopeID,
 			GenerationID:         row.GenerationID,
 			DocumentID:           row.Document.ID,
@@ -244,7 +244,7 @@ func (b Builder) buildDocumentRows(
 			ProjectionRevision:   req.ProjectionRevision,
 			BuildFence:           req.BuildFence,
 		})
-		metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, postgres.EshuSearchVectorBuildStateReady, "", &now))
+		metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, search.EshuSearchVectorBuildStateReady, "", &now))
 		result.VectorCount++
 	}
 
@@ -271,12 +271,12 @@ func (b Builder) buildDocumentRows(
 // if it contains two rows with the same conflict key. Deduping by the full
 // conflict key keeps same-document duplicates within one scope safe without
 // collapsing equal document IDs from different scopes in a batched sweep.
-func dedupeValueBatch(rows []postgres.EshuSearchVectorValue) []postgres.EshuSearchVectorValue {
+func dedupeValueBatch(rows []search.EshuSearchVectorValue) []search.EshuSearchVectorValue {
 	if len(rows) < 2 {
 		return rows
 	}
 	byIdentity := make(map[string]int, len(rows))
-	deduped := make([]postgres.EshuSearchVectorValue, 0, len(rows))
+	deduped := make([]search.EshuSearchVectorValue, 0, len(rows))
 	for _, row := range rows {
 		key := vectorValueIdentity(row)
 		if idx, ok := byIdentity[key]; ok {
@@ -291,12 +291,12 @@ func dedupeValueBatch(rows []postgres.EshuSearchVectorValue) []postgres.EshuSear
 
 // dedupeMetadataBatch is dedupeValueBatch's counterpart for metadata rows. See
 // dedupeValueBatch for why this is required once upserts are batched.
-func dedupeMetadataBatch(rows []postgres.EshuSearchVectorMetadata) []postgres.EshuSearchVectorMetadata {
+func dedupeMetadataBatch(rows []search.EshuSearchVectorMetadata) []search.EshuSearchVectorMetadata {
 	if len(rows) < 2 {
 		return rows
 	}
 	byIdentity := make(map[string]int, len(rows))
-	deduped := make([]postgres.EshuSearchVectorMetadata, 0, len(rows))
+	deduped := make([]search.EshuSearchVectorMetadata, 0, len(rows))
 	for _, row := range rows {
 		key := vectorMetadataIdentity(row)
 		if idx, ok := byIdentity[key]; ok {
@@ -309,7 +309,7 @@ func dedupeMetadataBatch(rows []postgres.EshuSearchVectorMetadata) []postgres.Es
 	return deduped
 }
 
-func vectorValueIdentity(row postgres.EshuSearchVectorValue) string {
+func vectorValueIdentity(row search.EshuSearchVectorValue) string {
 	return strings.Join([]string{
 		row.ScopeID,
 		row.GenerationID,
@@ -321,7 +321,7 @@ func vectorValueIdentity(row postgres.EshuSearchVectorValue) string {
 	}, "\x00")
 }
 
-func vectorMetadataIdentity(row postgres.EshuSearchVectorMetadata) string {
+func vectorMetadataIdentity(row search.EshuSearchVectorMetadata) string {
 	return strings.Join([]string{
 		row.ScopeID,
 		row.GenerationID,
@@ -349,13 +349,13 @@ func (b Builder) embed(ctx context.Context, doc searchdocs.Document) ([]float64,
 // batched Metadata.UpsertBatch call (#4430).
 func (b Builder) metadataRow(
 	req BuildRequest,
-	row postgres.EshuSearchDocumentRow,
+	row search.EshuSearchDocumentRow,
 	now time.Time,
-	state postgres.EshuSearchVectorBuildState,
+	state search.EshuSearchVectorBuildState,
 	failureClass string,
 	lastSuccessAt *time.Time,
-) postgres.EshuSearchVectorMetadata {
-	return postgres.EshuSearchVectorMetadata{
+) search.EshuSearchVectorMetadata {
+	return search.EshuSearchVectorMetadata{
 		ScopeID:              row.ScopeID,
 		GenerationID:         row.GenerationID,
 		DocumentID:           row.Document.ID,
@@ -378,7 +378,7 @@ func (b Builder) metadataRow(
 // embeddingContentHash returns the projection-owned content token used by the
 // pending selector. Legacy/test stores that do not supply it fall back to the
 // shared searchable-text hash.
-func embeddingContentHash(row postgres.EshuSearchDocumentRow) string {
+func embeddingContentHash(row search.EshuSearchDocumentRow) string {
 	if hash := strings.TrimSpace(row.ContentHash); hash != "" {
 		return hash
 	}
@@ -447,7 +447,7 @@ func normalizeBuildRequestWithLimit(req BuildRequest, maxLimit int) BuildRequest
 	return req
 }
 
-func buildScopeProgress(req BuildRequest, rows []postgres.EshuSearchDocumentRow) BuildScopeProgress {
+func buildScopeProgress(req BuildRequest, rows []search.EshuSearchDocumentRow) BuildScopeProgress {
 	progress := BuildScopeProgress{
 		ScopeID:       req.ScopeID,
 		GenerationID:  req.GenerationID,

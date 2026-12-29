@@ -25,7 +25,7 @@ line number, so they survive edits.
 | 1 | Facts core | None (dropped permanently) | All loads — handler-side and in-cycle — feed just-written generation projection where read-your-writes is structural (`go/internal/storage/postgres/facts.go`: `LoadFacts`, `LoadProjectionFacts`) |
 | 16 | Readiness and observer gauges | Queue-depth and fence-count gauges (`go/internal/storage/postgres/queue_observer.go`: `QueueDepths`, `go/internal/storage/postgres/corpus_fence_observer.go`: `CorpusFenceCounts`) | Reads embedded in reducer claim SQL, and any gauge that ever gates scheduling |
 | 28 | Changed-since | Query reads | Journal writes inside ack transactions |
-| 32 | Search-vector index build | Pending-scope discovery (`go/internal/storage/postgres/eshu_search_vector_scope_state.go`: `EshuSearchVectorScopeStateStore`) | Fenced batch commits (`go/internal/storage/postgres/eshu_search_vector_fenced_batch.go`: `upsertEshuSearchVectorMetadataBatchFenced`), revalidated on the writer |
+| 32 | Search-vector index build | Pending-scope discovery (`go/internal/storage/postgres/search/vector_scope_state.go`: `EshuSearchVectorScopeStateStore`) | Fenced batch commits (`go/internal/storage/postgres/search/vector_fenced_batch.go`: `upsertEshuSearchVectorMetadataBatchFenced`), revalidated on the writer |
 | 33 | Search documents | Query reads | Projection writes and scope-fence decisions |
 | 36 | Alerts | Reads and unread cursors | Retirement garbage collection |
 | 42 | Governance audit | `List` / `Summary` reads | `Append` writes (`go/internal/storage/postgres/governance/audit/store.go`: `Append`) |

@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 // BuildBatch embeds active pending documents for several selected scopes.
@@ -64,7 +64,7 @@ func (b Builder) buildBatchPendingDocuments(
 ) (BuildResult, error) {
 	now := b.now()
 	loadStart := time.Now()
-	rows, err := store.ListPendingVectorDocumentsForScopes(ctx, postgres.EshuSearchVectorDocumentBatchFilter{
+	rows, err := store.ListPendingVectorDocumentsForScopes(ctx, search.EshuSearchVectorDocumentBatchFilter{
 		Scopes:             buildPendingDocumentScopes(reqs),
 		SourceKinds:        reqs[0].SourceKinds,
 		ProviderProfileID:  reqs[0].ProviderProfileID,
@@ -89,7 +89,7 @@ func (b Builder) buildDocumentRowsAcrossScopes(
 	ctx context.Context,
 	reqs []BuildRequest,
 	now time.Time,
-	rows []postgres.EshuSearchDocumentRow,
+	rows []search.EshuSearchDocumentRow,
 	result *BuildResult,
 	failures *[]error,
 ) error {
@@ -98,8 +98,8 @@ func (b Builder) buildDocumentRowsAcrossScopes(
 		requests[req.ScopeID+"\x00"+req.GenerationID] = req
 	}
 	generations := make(map[string]string, len(rows))
-	metadataBatch := make([]postgres.EshuSearchVectorMetadata, 0, len(rows))
-	valueBatch := make([]postgres.EshuSearchVectorValue, 0, len(rows))
+	metadataBatch := make([]search.EshuSearchVectorMetadata, 0, len(rows))
+	valueBatch := make([]search.EshuSearchVectorValue, 0, len(rows))
 	for _, row := range rows {
 		req, ok := requests[row.ScopeID+"\x00"+row.GenerationID]
 		if !ok {
@@ -111,7 +111,7 @@ func (b Builder) buildDocumentRowsAcrossScopes(
 		generations[row.ScopeID] = row.GenerationID
 		result.DocumentCount++
 		if b.DocumentAllowed != nil && !b.DocumentAllowed(row) {
-			metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, postgres.EshuSearchVectorBuildStateDisabled, FailureClassPolicyDenied, nil))
+			metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, search.EshuSearchVectorBuildStateDisabled, FailureClassPolicyDenied, nil))
 			result.DisabledCount++
 			continue
 		}
@@ -119,13 +119,13 @@ func (b Builder) buildDocumentRowsAcrossScopes(
 		vector, failureClass, err := b.embed(ctx, row.Document)
 		result.EmbedBuildDuration += time.Since(embedStart)
 		if err != nil {
-			metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, postgres.EshuSearchVectorBuildStateFailed, failureClass, nil))
+			metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, search.EshuSearchVectorBuildStateFailed, failureClass, nil))
 			result.FailedCount++
 			*failures = append(*failures, fmt.Errorf("%s: %w", failureClass, err))
 			continue
 		}
 		valueBatch = append(valueBatch, b.buildBatchedValueRow(req, row, now, vector))
-		metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, postgres.EshuSearchVectorBuildStateReady, "", &now))
+		metadataBatch = append(metadataBatch, b.metadataRow(req, row, now, search.EshuSearchVectorBuildStateReady, "", &now))
 		result.VectorCount++
 	}
 
@@ -182,10 +182,10 @@ func validateBatchPendingBuildRequests(reqs []BuildRequest) error {
 	return errors.Join(problems...)
 }
 
-func buildPendingDocumentScopes(reqs []BuildRequest) []postgres.EshuSearchVectorDocumentScope {
-	scopes := make([]postgres.EshuSearchVectorDocumentScope, 0, len(reqs))
+func buildPendingDocumentScopes(reqs []BuildRequest) []search.EshuSearchVectorDocumentScope {
+	scopes := make([]search.EshuSearchVectorDocumentScope, 0, len(reqs))
 	for _, req := range reqs {
-		scopes = append(scopes, postgres.EshuSearchVectorDocumentScope{
+		scopes = append(scopes, search.EshuSearchVectorDocumentScope{
 			ScopeID:         req.ScopeID,
 			GenerationID:    req.GenerationID,
 			RepoID:          req.RepoID,
@@ -195,7 +195,7 @@ func buildPendingDocumentScopes(reqs []BuildRequest) []postgres.EshuSearchVector
 	return scopes
 }
 
-func buildBatchScopeProgress(reqs []BuildRequest, rows []postgres.EshuSearchDocumentRow) []BuildScopeProgress {
+func buildBatchScopeProgress(reqs []BuildRequest, rows []search.EshuSearchDocumentRow) []BuildScopeProgress {
 	progressByScope := make(map[string]*BuildScopeProgress, len(reqs))
 	progress := make([]BuildScopeProgress, 0, len(reqs))
 	for _, req := range reqs {
@@ -217,11 +217,11 @@ func buildBatchScopeProgress(reqs []BuildRequest, rows []postgres.EshuSearchDocu
 
 func (b Builder) buildBatchedValueRow(
 	req BuildRequest,
-	row postgres.EshuSearchDocumentRow,
+	row search.EshuSearchDocumentRow,
 	now time.Time,
 	vector []float64,
-) postgres.EshuSearchVectorValue {
-	return postgres.EshuSearchVectorValue{
+) search.EshuSearchVectorValue {
+	return search.EshuSearchVectorValue{
 		ScopeID:              row.ScopeID,
 		GenerationID:         row.GenerationID,
 		DocumentID:           row.Document.ID,

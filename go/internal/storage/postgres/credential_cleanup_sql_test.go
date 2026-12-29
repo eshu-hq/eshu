@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 // credentialCleanupPage is the operator page whose SQL fences the #8833
@@ -168,11 +170,11 @@ func queryRowsMap(t *testing.T, ctx context.Context, database *sql.DB, statement
 func TestCredentialCleanupSearchFactKindOwnsNoKeySidecar(t *testing.T) {
 	t.Parallel()
 
-	if slices.Contains(factKeySidecarKinds, EshuSearchDocumentFactKind) {
-		t.Fatalf("%s owns key sidecar rows; the purge's unpaired DELETE would orphan them", EshuSearchDocumentFactKind)
+	if slices.Contains(factKeySidecarKinds, search.EshuSearchDocumentFactKind) {
+		t.Fatalf("%s owns key sidecar rows; the purge's unpaired DELETE would orphan them", search.EshuSearchDocumentFactKind)
 	}
 	_, purge := credentialCleanupFences(t)
-	if !strings.Contains(purge, "fact_kind = '"+EshuSearchDocumentFactKind+"'") {
-		t.Fatalf("statement B no longer filters on %s", EshuSearchDocumentFactKind)
+	if !strings.Contains(purge, "fact_kind = '"+search.EshuSearchDocumentFactKind+"'") {
+		t.Fatalf("statement B no longer filters on %s", search.EshuSearchDocumentFactKind)
 	}
 }

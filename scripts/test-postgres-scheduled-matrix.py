@@ -65,7 +65,10 @@ class ScheduledMatrixTest(unittest.TestCase):
         MODULE.verify_root_storage_builds(blocks)
         self.assertEqual(
             MODULE.root_storage_groups(blocks["scheduled-storage"]),
-            sorted(MODULE.STORAGE_GROUPS))
+            sorted(
+                group for group in MODULE.STORAGE_GROUPS
+                if MODULE.PACKAGES[group]
+                == "github.com/eshu-hq/eshu/go/internal/storage/postgres"))
         self.assertEqual(
             MODULE.root_storage_groups(blocks["scheduled-readiness"]),
             ["readiness_a", "readiness_b", "readiness_c"])

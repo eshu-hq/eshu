@@ -32,6 +32,7 @@ import (
 	reachabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -233,7 +234,7 @@ func seedSearchVectorScopeState(
 	if runner == nil {
 		return nil
 	}
-	identity := postgres.EshuSearchVectorIdentity{
+	identity := search.EshuSearchVectorIdentity{
 		ProviderProfileID:  runner.Config.ProviderProfileID,
 		SourceClass:        runner.Config.SourceClass,
 		EmbeddingModelID:   runner.Config.EmbeddingModelID,
@@ -249,7 +250,7 @@ func seedSearchVectorScopeState(
 	seedStart := time.Now()
 	seedCtx, seedCancel := context.WithTimeout(seedCtx, searchVectorSeedTimeout)
 	defer seedCancel()
-	result, err := postgres.SeedSearchVectorScopeState(seedCtx, database, identity)
+	result, err := search.SeedSearchVectorScopeState(seedCtx, database, identity)
 	if err != nil {
 		return fmt.Errorf("seed search vector scope state: %w", err)
 	}

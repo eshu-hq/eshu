@@ -35,6 +35,7 @@ import (
 	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -218,12 +219,12 @@ func BuildSearchDocumentHandlers(
 	logger *slog.Logger,
 ) reducer.SearchDocumentHandlers {
 	return reducer.SearchDocumentHandlers{
-		EshuSearchDocumentSourceLoader: postgres.NewEshuSearchDocumentSourceLoader(database),
+		EshuSearchDocumentSourceLoader: search.NewEshuSearchDocumentSourceLoader(database),
 		EshuSearchDocumentWriter: eshusearch.PostgresEshuSearchDocumentWriter{
 			DB:              database,
 			Instruments:     instruments,
 			Tracer:          tracer,
-			ProjectionState: postgres.NewEshuSearchDocumentProjectionStateStore(database),
+			ProjectionState: search.NewEshuSearchDocumentProjectionStateStore(database),
 		},
 		EshuSearchDocumentLogger: logger,
 		// The freshness check lets a superseded generation stop writing

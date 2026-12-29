@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres_test
 
 import (
 	"context"
@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -44,7 +46,7 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 	defer func() { _ = sqlDB.Close() }()
-	db := SQLDB{DB: sqlDB}
+	db := postgres.SQLDB{DB: sqlDB}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -55,7 +57,7 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 	sourceClass := "search_documents"
 	modelID := "local-hash-v1"
 	vectorVersion := "vector-v1"
-	identity := EshuSearchVectorIdentity{
+	identity := search.EshuSearchVectorIdentity{
 		ProviderProfileID:  providerProfileID,
 		SourceClass:        sourceClass,
 		EmbeddingModelID:   modelID,
@@ -77,7 +79,7 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 			   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 			VALUES ($1,$2,$3,$4,fact_domain_family($4),$5,'git',$5,$6,$6,$7,$8::jsonb)
 			ON CONFLICT (domain_family, fact_id) DO NOTHING`,
-			factID, scopeID, genID, EshuSearchDocumentFactKind, factID,
+			factID, scopeID, genID, search.EshuSearchDocumentFactKind, factID,
 			now, tombstone, payload,
 		); err != nil {
 			t.Fatalf("insert fact %s: %v", factID, err)
@@ -232,8 +234,8 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 
 	// --- Run the seeder ---
 	t.Log("running seeder...")
-	if _, err := SeedSearchVectorScopeState(ctx, db, identity); err != nil {
-		t.Fatalf("SeedSearchVectorScopeState: %v", err)
+	if _, err := search.SeedSearchVectorScopeState(ctx, db, identity); err != nil {
+		t.Fatalf("search.SeedSearchVectorScopeState: %v", err)
 	}
 
 	// --- Assert projection_state rows ---
@@ -294,7 +296,7 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 
 	// Simulate the bounded scheduler's exact completion check and ready CAS for
 	// the two complete scopes before comparing pending-set semantics.
-	newStore := NewEshuSearchVectorScopeStateStore(db)
+	newStore := search.NewEshuSearchVectorScopeStateStore(db)
 	for _, completeScope := range []struct{ scopeID, generationID string }{
 		{scopeA, genA},
 		{scopeF, genF},
@@ -317,7 +319,7 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 
 	// --- EXACT PENDING SET: versioned scope-state pending lister ---
 	t.Log("computing pending set...")
-	newReq := EshuSearchVectorPendingRequest{
+	newReq := search.EshuSearchVectorPendingRequest{
 		ProviderProfileID:  providerProfileID,
 		SourceClass:        sourceClass,
 		EmbeddingModelID:   modelID,
@@ -363,7 +365,7 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 	}
 
 	// --- CAS: FinalizeReady for scope A (should succeed) ---
-	psStore := NewEshuSearchDocumentProjectionStateStore(db)
+	psStore := search.NewEshuSearchDocumentProjectionStateStore(db)
 	ok, err := psStore.FinalizeReady(ctx, scopeA, genA, 1, 1, 2)
 	if err != nil {
 		t.Fatalf("FinalizeReady scope A: %v", err)
@@ -397,7 +399,7 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 	}
 
 	// --- CAS: FinalizeReady for vector scope state (scope F) ---
-	vsStore := NewEshuSearchVectorScopeStateStore(db)
+	vsStore := search.NewEshuSearchVectorScopeStateStore(db)
 	ok, err = vsStore.FinalizeReady(ctx, scopeF, genF, identity, 1, 1)
 	if err != nil {
 		t.Fatalf("Vector FinalizeReady scope F: %v", err)
@@ -418,7 +420,7 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 	t.Log("EXPLAIN new pending query...")
 	explainSQL := fmt.Sprintf(
 		`EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) %s`,
-		listPendingSearchVectorScopesScopedSQL,
+		search.ListPendingSearchVectorScopesScopedSQL,
 	)
 	rows, err := sqlDB.QueryContext(
 		ctx, explainSQL,

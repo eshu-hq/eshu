@@ -12,14 +12,14 @@ import (
 	"time"
 
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 func TestBuilderBatchUsesBatchedPendingVectorDocumentsWhenAvailable(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 7, 3, 12, 30, 0, 0, time.UTC)
-	pendingDocs := make([]postgres.EshuSearchDocumentRow, 0, 4)
+	pendingDocs := make([]search.EshuSearchDocumentRow, 0, 4)
 	vectors := map[string][]float64{}
 	for scopeIndex, scopeID := range []string{"scope-a", "scope-b"} {
 		for docIndex := 0; docIndex < 2; docIndex++ {
@@ -33,7 +33,7 @@ func TestBuilderBatchUsesBatchedPendingVectorDocumentsWhenAvailable(t *testing.T
 				"Pending handler",
 				fmt.Sprintf("handlers/%s/%d.go", scopeID, docIndex),
 			)
-			pendingDocs = append(pendingDocs, postgres.EshuSearchDocumentRow{
+			pendingDocs = append(pendingDocs, search.EshuSearchDocumentRow{
 				ScopeID:      scopeID,
 				GenerationID: fmt.Sprintf("gen-%c", 'a'+scopeIndex),
 				Document:     doc,
@@ -114,7 +114,7 @@ func TestBuilderBatchUsesBatchedPendingVectorDocumentsWhenAvailable(t *testing.T
 	if got, want := len(values.rows), 4; got != want {
 		t.Fatalf("vector rows = %d, want %d", got, want)
 	}
-	rowByScopeAndDocument := map[string]postgres.EshuSearchVectorValue{}
+	rowByScopeAndDocument := map[string]search.EshuSearchVectorValue{}
 	for _, row := range values.rows {
 		rowByScopeAndDocument[row.ScopeID+"/"+row.DocumentID] = row
 	}
@@ -140,7 +140,7 @@ func TestBuilderBatchUsesBatchedPendingVectorDocumentsWhenAvailable(t *testing.T
 				want.scopeID, row.ProjectionRevision, row.BuildFence, want.revision, want.fence)
 		}
 	}
-	metadataByScope := make(map[string]postgres.EshuSearchVectorMetadata, len(metadata.rows))
+	metadataByScope := make(map[string]search.EshuSearchVectorMetadata, len(metadata.rows))
 	for _, row := range metadata.rows {
 		metadataByScope[row.ScopeID] = row
 	}
@@ -154,15 +154,15 @@ func TestBuilderBatchUsesBatchedPendingVectorDocumentsWhenAvailable(t *testing.T
 
 type recordingBatchPendingDocumentStore struct {
 	recordingDocumentStore
-	batchFilters []postgres.EshuSearchVectorDocumentBatchFilter
+	batchFilters []search.EshuSearchVectorDocumentBatchFilter
 }
 
 func (s *recordingBatchPendingDocumentStore) ListPendingVectorDocumentsForScopes(
 	_ context.Context,
-	filter postgres.EshuSearchVectorDocumentBatchFilter,
-) ([]postgres.EshuSearchDocumentRow, error) {
+	filter search.EshuSearchVectorDocumentBatchFilter,
+) ([]search.EshuSearchDocumentRow, error) {
 	s.batchFilters = append(s.batchFilters, filter)
-	return append([]postgres.EshuSearchDocumentRow(nil), s.pendingRows...), nil
+	return append([]search.EshuSearchDocumentRow(nil), s.pendingRows...), nil
 }
 
 func TestBuilderBatchRejectsMixedSourceKinds(t *testing.T) {

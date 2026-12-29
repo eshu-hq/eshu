@@ -127,7 +127,7 @@ curated search projection, kept separate from canonical graph writes:
   inserted.
   Streaming bounds peak memory to one page regardless of repository size
 - `SearchDocumentSourceLoader.StreamSearchDocumentSources`
-  (`postgres.EshuSearchDocumentSourceLoader`) keyset-paginates the scope's
+  (`search.EshuSearchDocumentSourceLoader`) keyset-paginates the scope's
   repository content (entities by `entity_id`, files by `relative_path`) so each
   read is bounded by a `LIMIT` rather than loading the whole repository at once.
 - `PostgresEshuSearchDocumentWriter` (`eshu_search_document_writer.go`) exposes a
@@ -139,7 +139,7 @@ curated search projection, kept separate from canonical graph writes:
   written-id keep-set and upserts stats. `WriteEshuSearchDocuments` is retained
   as a single-shot façade implemented over those primitives. It records bounded
   mutation/error/duration metrics plus `reducer.eshu_search_index_write`.
-  `postgres.EshuSearchDocumentStore` reads back only the active generation, so
+  `search.EshuSearchDocumentStore` reads back only the active generation, so
   superseded generations retire automatically.
 
 Search documents are derived retrieval evidence; this domain performs no graph
@@ -311,7 +311,7 @@ class, embedding model, vector index version) — the same tuple
 ready publish for one identity tuple never satisfies freshness for a
 different tuple, which matters during a provider/model/index-version
 rollout or when two reducer/API configs share one Postgres. The command
-layer wires `ReadyPublisher` to `postgres.EshuSearchVectorBuildReadyStore`
+layer wires `ReadyPublisher` to `search.EshuSearchVectorBuildReadyStore`
 (via a small adapter that converts between the reducer and postgres package's
 identical-shaped identity structs — the reducer package stays free of
 storage dependencies), which upserts an identity-keyed watermark row in

@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 
 	reducersearchvector "github.com/eshu-hq/eshu/go/internal/reducer/searchvector"
 	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
 	searchvector "github.com/eshu-hq/eshu/go/internal/search/vector"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -32,15 +32,15 @@ func SearchVectorBuildRunnerFor(
 	if !embeddingConfig.Enabled {
 		return nil, nil
 	}
-	scopeStateStore := postgres.NewEshuSearchVectorScopeStateStore(database)
+	scopeStateStore := search.NewEshuSearchVectorScopeStateStore(database)
 	return &reducersearchvector.SearchVectorBuildRunner{
 		Pending: searchVectorScopeStatePendingAdapter{store: scopeStateStore},
 		Builder: searchVectorBuilderAdapter{builder: searchvector.Builder{
-			Documents: postgres.NewEshuSearchDocumentStore(database),
-			Metadata:  postgres.NewEshuSearchVectorMetadataStore(database),
-			Values:    postgres.NewEshuSearchVectorValueStore(database),
+			Documents: search.NewEshuSearchDocumentStore(database),
+			Metadata:  search.NewEshuSearchVectorMetadataStore(database),
+			Values:    search.NewEshuSearchVectorValueStore(database),
 			Embedder:  embeddingConfig.Embedder,
-			DocumentAllowed: func(row postgres.EshuSearchDocumentRow) bool {
+			DocumentAllowed: func(row search.EshuSearchDocumentRow) bool {
 				return embeddingConfig.AllowsSearchDocument(row.Document.RepoID, row.Document.ID, row.Document.Path)
 			},
 		}},
@@ -55,20 +55,20 @@ func SearchVectorBuildRunnerFor(
 		},
 		Logger:         logger,
 		Instruments:    instruments,
-		ReadyPublisher: searchVectorReadyPublisherAdapter{store: postgres.NewEshuSearchVectorBuildReadyStore(database)},
+		ReadyPublisher: searchVectorReadyPublisherAdapter{store: search.NewEshuSearchVectorBuildReadyStore(database)},
 		ScopeState:     searchVectorScopeStateManagerAdapter{store: scopeStateStore},
 	}, nil
 }
 
 type searchVectorReadyPublisherAdapter struct {
-	store postgres.EshuSearchVectorBuildReadyStore
+	store search.EshuSearchVectorBuildReadyStore
 }
 
 func (a searchVectorReadyPublisherAdapter) PublishSearchVectorReady(
 	ctx context.Context,
 	identity reducersearchvector.SearchVectorBuildIdentity,
 ) error {
-	return a.store.PublishSearchVectorReady(ctx, postgres.EshuSearchVectorBuildIdentity{
+	return a.store.PublishSearchVectorReady(ctx, search.EshuSearchVectorBuildIdentity{
 		ProviderProfileID:  identity.ProviderProfileID,
 		SourceClass:        identity.SourceClass,
 		EmbeddingModelID:   identity.EmbeddingModelID,
@@ -147,14 +147,14 @@ func (a searchVectorBuilderAdapter) BuildSearchVectorsBatch(
 // SearchVectorBuildPendingLister, mapping ProjectionRevision through so the
 // build runner can CAS-finalize by revision.
 type searchVectorScopeStatePendingAdapter struct {
-	store postgres.EshuSearchVectorScopeStateStore
+	store search.EshuSearchVectorScopeStateStore
 }
 
 func (a searchVectorScopeStatePendingAdapter) ListPendingSearchVectorScopes(
 	ctx context.Context,
 	req reducersearchvector.SearchVectorBuildPendingRequest,
 ) ([]reducersearchvector.SearchVectorBuildPendingScope, error) {
-	scopes, err := a.store.ListPendingSearchVectorScopes(ctx, postgres.EshuSearchVectorPendingRequest{
+	scopes, err := a.store.ListPendingSearchVectorScopes(ctx, search.EshuSearchVectorPendingRequest{
 		ProviderProfileID:  req.ProviderProfileID,
 		SourceClass:        req.SourceClass,
 		EmbeddingModelID:   req.EmbeddingModelID,
@@ -190,9 +190,9 @@ func adaptSearchVectorBuildScopeProgress(progress []searchvector.BuildScopeProgr
 
 // searchVectorScopeStateManagerAdapter wraps EshuSearchVectorScopeStateStore
 // as the reducer's SearchVectorScopeStateManager, mapping
-// reducersearchvector.SearchVectorBuildIdentity ↔ postgres.EshuSearchVectorIdentity.
+// reducersearchvector.SearchVectorBuildIdentity ↔ search.EshuSearchVectorIdentity.
 type searchVectorScopeStateManagerAdapter struct {
-	store postgres.EshuSearchVectorScopeStateStore
+	store search.EshuSearchVectorScopeStateStore
 }
 
 func (a searchVectorScopeStateManagerAdapter) BeginBuilding(
@@ -201,7 +201,7 @@ func (a searchVectorScopeStateManagerAdapter) BeginBuilding(
 	identity reducersearchvector.SearchVectorBuildIdentity,
 	projectionRevision int64,
 ) (int64, error) {
-	return a.store.BeginBuilding(ctx, scopeID, generationID, postgres.EshuSearchVectorIdentity{
+	return a.store.BeginBuilding(ctx, scopeID, generationID, search.EshuSearchVectorIdentity{
 		ProviderProfileID:  identity.ProviderProfileID,
 		SourceClass:        identity.SourceClass,
 		EmbeddingModelID:   identity.EmbeddingModelID,
@@ -214,7 +214,7 @@ func (a searchVectorScopeStateManagerAdapter) ScopeVectorComplete(
 	scopeID, generationID string,
 	identity reducersearchvector.SearchVectorBuildIdentity,
 ) (bool, error) {
-	return a.store.ScopeVectorComplete(ctx, scopeID, generationID, postgres.EshuSearchVectorIdentity{
+	return a.store.ScopeVectorComplete(ctx, scopeID, generationID, search.EshuSearchVectorIdentity{
 		ProviderProfileID:  identity.ProviderProfileID,
 		SourceClass:        identity.SourceClass,
 		EmbeddingModelID:   identity.EmbeddingModelID,
@@ -229,7 +229,7 @@ func (a searchVectorScopeStateManagerAdapter) AdvanceDocumentCursor(
 	projectionRevision, fence int64,
 	documentID string,
 ) (bool, error) {
-	return a.store.AdvanceDocumentCursor(ctx, scopeID, generationID, postgres.EshuSearchVectorIdentity{
+	return a.store.AdvanceDocumentCursor(ctx, scopeID, generationID, search.EshuSearchVectorIdentity{
 		ProviderProfileID: identity.ProviderProfileID, SourceClass: identity.SourceClass,
 		EmbeddingModelID: identity.EmbeddingModelID, VectorIndexVersion: identity.VectorIndexVersion,
 	}, projectionRevision, fence, documentID)
@@ -241,7 +241,7 @@ func (a searchVectorScopeStateManagerAdapter) ResetDocumentCursor(
 	identity reducersearchvector.SearchVectorBuildIdentity,
 	projectionRevision, fence int64,
 ) (bool, error) {
-	return a.store.ResetDocumentCursor(ctx, scopeID, generationID, postgres.EshuSearchVectorIdentity{
+	return a.store.ResetDocumentCursor(ctx, scopeID, generationID, search.EshuSearchVectorIdentity{
 		ProviderProfileID: identity.ProviderProfileID, SourceClass: identity.SourceClass,
 		EmbeddingModelID: identity.EmbeddingModelID, VectorIndexVersion: identity.VectorIndexVersion,
 	}, projectionRevision, fence)
@@ -253,7 +253,7 @@ func (a searchVectorScopeStateManagerAdapter) FinalizeReady(
 	identity reducersearchvector.SearchVectorBuildIdentity,
 	projectionRevision, fence int64,
 ) (bool, error) {
-	return a.store.FinalizeReady(ctx, scopeID, generationID, postgres.EshuSearchVectorIdentity{
+	return a.store.FinalizeReady(ctx, scopeID, generationID, search.EshuSearchVectorIdentity{
 		ProviderProfileID:  identity.ProviderProfileID,
 		SourceClass:        identity.SourceClass,
 		EmbeddingModelID:   identity.EmbeddingModelID,

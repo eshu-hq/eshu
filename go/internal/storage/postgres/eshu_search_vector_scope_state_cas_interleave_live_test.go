@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres_test
 
 import (
 	"context"
 	"database/sql"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 // casInterleaveCase carries the fixture coordinates for one forced-interleave
@@ -16,7 +18,7 @@ type casInterleaveCase struct {
 	round    int
 	scopeID  string
 	genID    string
-	identity EshuSearchVectorIdentity
+	identity search.EshuSearchVectorIdentity
 	revision int64
 	now      time.Time
 }
@@ -48,7 +50,7 @@ func assertBlockedFinalizeRefusesToPublish(
 	t *testing.T,
 	ctx context.Context,
 	sqlDB *sql.DB,
-	store EshuSearchVectorScopeStateStore,
+	store search.EshuSearchVectorScopeStateStore,
 	tc casInterleaveCase,
 ) {
 	t.Helper()

@@ -14,7 +14,7 @@ PACKAGES = {
     "claim": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "liveness": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "fanout": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "search": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "search": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search",
     "readiness_a": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "readiness_b": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "readiness_c": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

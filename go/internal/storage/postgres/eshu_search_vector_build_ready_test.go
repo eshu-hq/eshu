@@ -1,86 +1,30 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres_test
 
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"os"
 	"testing"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
-var testSearchVectorReadyIdentityA = EshuSearchVectorBuildIdentity{
+var testSearchVectorReadyIdentityA = search.EshuSearchVectorBuildIdentity{
 	ProviderProfileID:  "local",
 	SourceClass:        "search_documents",
 	EmbeddingModelID:   "local-hash-v1",
 	VectorIndexVersion: "vector-v1",
 }
 
-var testSearchVectorReadyIdentityB = EshuSearchVectorBuildIdentity{
+var testSearchVectorReadyIdentityB = search.EshuSearchVectorBuildIdentity{
 	ProviderProfileID:  "semantic-search-default",
 	SourceClass:        "search_documents",
 	EmbeddingModelID:   "search-embed-v2",
 	VectorIndexVersion: "vector-v2",
-}
-
-// TestEshuSearchVectorBuildReadyStorePublishesWatermark proves
-// PublishSearchVectorReady issues the identity-keyed upsert against
-// search_vector_build_materialization exactly once, with the identity tuple
-// bound as query parameters.
-func TestEshuSearchVectorBuildReadyStorePublishesWatermark(t *testing.T) {
-	t.Parallel()
-
-	db := &fakeExecQueryer{}
-	store := NewEshuSearchVectorBuildReadyStore(db)
-
-	if err := store.PublishSearchVectorReady(context.Background(), testSearchVectorReadyIdentityA); err != nil {
-		t.Fatalf("PublishSearchVectorReady error = %v", err)
-	}
-
-	if len(db.execs) != 1 {
-		t.Fatalf("execs = %d, want 1", len(db.execs))
-	}
-	if db.execs[0].query != upsertSearchVectorBuildReadyQuery {
-		t.Fatalf("issued the wrong upsert query: %q", db.execs[0].query)
-	}
-	args := db.execs[0].args
-	if len(args) != 5 {
-		t.Fatalf("upsert args = %d, want 5 (identity tuple + materialized_at)", len(args))
-	}
-	if args[0] != testSearchVectorReadyIdentityA.ProviderProfileID ||
-		args[1] != testSearchVectorReadyIdentityA.SourceClass ||
-		args[2] != testSearchVectorReadyIdentityA.EmbeddingModelID ||
-		args[3] != testSearchVectorReadyIdentityA.VectorIndexVersion {
-		t.Fatalf("upsert identity args = %+v, want identity %+v", args[:4], testSearchVectorReadyIdentityA)
-	}
-}
-
-// TestEshuSearchVectorBuildReadyStorePropagatesExecError proves a failed
-// upsert is reported, not swallowed.
-func TestEshuSearchVectorBuildReadyStorePropagatesExecError(t *testing.T) {
-	t.Parallel()
-
-	db := &fakeExecQueryer{execErrors: []error{errors.New("write failed")}}
-	store := NewEshuSearchVectorBuildReadyStore(db)
-
-	if err := store.PublishSearchVectorReady(context.Background(), testSearchVectorReadyIdentityA); err == nil {
-		t.Fatal("expected the exec error to propagate")
-	}
-}
-
-// TestEshuSearchVectorBuildReadyStoreRequiresDB proves a nil database is a
-// reported error rather than a panic.
-func TestEshuSearchVectorBuildReadyStoreRequiresDB(t *testing.T) {
-	t.Parallel()
-
-	store := NewEshuSearchVectorBuildReadyStore(nil)
-	if err := store.PublishSearchVectorReady(context.Background(), testSearchVectorReadyIdentityA); err == nil {
-		t.Fatal("expected an error for a nil database")
-	}
 }
 
 // TestSearchVectorReadyWatermarkIsIdentityScopedLive proves a ready publish
@@ -106,9 +50,9 @@ func TestSearchVectorReadyWatermarkIsIdentityScopedLive(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 	defer func() { _ = sqlDB.Close() }()
-	db := SQLDB{DB: sqlDB}
+	db := postgres.SQLDB{DB: sqlDB}
 	t.Cleanup(func() {
-		for _, identity := range []EshuSearchVectorBuildIdentity{testSearchVectorReadyIdentityA, testSearchVectorReadyIdentityB} {
+		for _, identity := range []search.EshuSearchVectorBuildIdentity{testSearchVectorReadyIdentityA, testSearchVectorReadyIdentityB} {
 			_, _ = sqlDB.ExecContext(
 				context.Background(),
 				`DELETE FROM search_vector_build_materialization
@@ -119,12 +63,12 @@ func TestSearchVectorReadyWatermarkIsIdentityScopedLive(t *testing.T) {
 		}
 	})
 
-	writer := NewEshuSearchVectorBuildReadyStore(db)
+	writer := search.NewEshuSearchVectorBuildReadyStore(db)
 	if err := writer.PublishSearchVectorReady(context.Background(), testSearchVectorReadyIdentityA); err != nil {
 		t.Fatalf("PublishSearchVectorReady(A) error = %v", err)
 	}
 
-	rowExists := func(identity EshuSearchVectorBuildIdentity) bool {
+	rowExists := func(identity search.EshuSearchVectorBuildIdentity) bool {
 		t.Helper()
 		var count int
 		row := sqlDB.QueryRowContext(

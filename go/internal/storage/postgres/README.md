@@ -337,9 +337,9 @@ Primary groups:
   drift adapters keep reducer joins bounded by scope, generation, ARN allowlists, backend ownership, and active read-model indexes.
   The `tfstate` pending reopen store (`config_state_drift_repo_reopen_pending`, migration 535) durably records a failed KindRepository
   `config_state_drift` reopen trigger at Ack time and lets the reducer catch-up sweep claim due rows and retry them, so an idle repository still converges.
-- `EshuSearchDocumentStore` reads curated design-430 search documents
+- `search.EshuSearchDocumentStore` (search leaf) reads curated design-430 search documents
   (`reducer_eshu_search_document`) for a scope's active generation, bounded by
-  repository, source kind, and a capped page. `EshuSearchVectorScopeStateStore`
+  repository, source kind, and a capped page. `search.EshuSearchVectorScopeStateStore`
   reads only ready active projection scopes whose vector state is missing,
   building, failed, or on an older projection revision, bounded by the requested
   limit and vector identity.

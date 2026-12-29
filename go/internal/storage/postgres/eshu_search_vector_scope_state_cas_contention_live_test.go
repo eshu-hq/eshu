@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres_test
 
 import (
 	"context"
@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -128,17 +130,17 @@ func TestEshuSearchVectorScopeStateCASContentionLive(t *testing.T) {
 	// pool and the race never actually happens in the server.
 	sqlDB.SetMaxOpenConns(workers + 4)
 	sqlDB.SetMaxIdleConns(workers + 4)
-	db := SQLDB{DB: sqlDB}
+	db := postgres.SQLDB{DB: sqlDB}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
-	if err := ApplyBootstrap(ctx, db); err != nil {
+	if err := postgres.ApplyBootstrap(ctx, db); err != nil {
 		t.Fatalf("apply bootstrap schema: %v", err)
 	}
 
 	prefix := fmt.Sprintf("5045-cas-%d", time.Now().UnixNano())
-	identity := EshuSearchVectorIdentity{
+	identity := search.EshuSearchVectorIdentity{
 		ProviderProfileID:  "semantic-search-default",
 		SourceClass:        "search_documents",
 		EmbeddingModelID:   "local-hash-v1",
@@ -170,7 +172,7 @@ func TestEshuSearchVectorScopeStateCASContentionLive(t *testing.T) {
 		}
 	})
 
-	store := NewEshuSearchVectorScopeStateStore(db)
+	store := search.NewEshuSearchVectorScopeStateStore(db)
 
 	for round := 0; round < rounds; round++ {
 		scopeID := fmt.Sprintf("%s:scope-%d", prefix, round)

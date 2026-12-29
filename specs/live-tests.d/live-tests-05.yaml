@@ -109,27 +109,27 @@ tests:
     tag: ~
     class: scheduled
     reason: "env-gated (ESHU_POSTGRES_TEST_DSN, or ESHU_POSTGRES_DSN as a fallback) forced-interleave proof for #7458, run on demand when the search-document fence changes; seeds and drops its own schema, streams 600 files through the real loader, needs a live Postgres so it stays scheduled until a hermetic lane hosts it"
-  - file: go/internal/storage/postgres/eshu_search_index_bm25_partition_live_test.go
+  - file: go/internal/storage/postgres/search/bm25_partition_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL search proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/eshu_search_index_bm25_plan_stability_live_test.go
+  - file: go/internal/storage/postgres/search/bm25_plan_stability_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL search proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/eshu_search_index_bm25_posting_plan_live_test.go
+  - file: go/internal/storage/postgres/search/bm25_posting_plan_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL search proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/eshu_search_index_partition_contention_live_test.go
+  - file: go/internal/storage/postgres/search/partition_contention_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL search proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/eshu_search_index_partition_live_test.go
+  - file: go/internal/storage/postgres/search/partition_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL search proof"

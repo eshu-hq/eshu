@@ -11,7 +11,7 @@ import (
 	"time"
 
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 func TestBuilderPersistsReadyVectorsForActiveDocuments(t *testing.T) {
@@ -19,7 +19,7 @@ func TestBuilderPersistsReadyVectorsForActiveDocuments(t *testing.T) {
 
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	doc := searchDocument("doc-1", "repo-1", "API handler", "handlers/api.go")
-	docs := &recordingDocumentStore{rows: []postgres.EshuSearchDocumentRow{{
+	docs := &recordingDocumentStore{rows: []search.EshuSearchDocumentRow{{
 		ScopeID:      "repo-1",
 		GenerationID: "gen-active",
 		Document:     doc,
@@ -85,7 +85,7 @@ func TestBuilderPersistsReadyVectorsForActiveDocuments(t *testing.T) {
 	if got, want := meta.SourceClass, "search_documents"; got != want {
 		t.Fatalf("metadata source class = %q, want %q", got, want)
 	}
-	if meta.BuildState != postgres.EshuSearchVectorBuildStateReady {
+	if meta.BuildState != search.EshuSearchVectorBuildStateReady {
 		t.Fatalf("metadata state = %q, want ready", meta.BuildState)
 	}
 	if meta.LastSuccessAt == nil || !meta.LastSuccessAt.Equal(now) {
@@ -103,7 +103,7 @@ func TestBuilderPagesThroughAllActiveDocuments(t *testing.T) {
 	first := searchDocument("doc-1", "repo-1", "API handler", "handlers/api.go")
 	second := searchDocument("doc-2", "repo-1", "Reducer", "reducer.go")
 	docs := &recordingDocumentStore{
-		pages: [][]postgres.EshuSearchDocumentRow{
+		pages: [][]search.EshuSearchDocumentRow{
 			{{
 				ScopeID:      "repo-1",
 				GenerationID: "gen-active",
@@ -168,11 +168,11 @@ func TestBuilderAnchorsPagedBuildToFirstGeneration(t *testing.T) {
 	secondOld := searchDocument("doc-old-2", "repo-1", "Reducer", "reducer.go")
 	secondNew := searchDocument("doc-new-2", "repo-1", "Fresh reducer", "reducer.go")
 	docs := &generationSwitchingDocumentStore{
-		oldRows: []postgres.EshuSearchDocumentRow{
+		oldRows: []search.EshuSearchDocumentRow{
 			{ScopeID: "repo-1", GenerationID: "gen-old", Document: firstOld},
 			{ScopeID: "repo-1", GenerationID: "gen-old", Document: secondOld},
 		},
-		newRows: []postgres.EshuSearchDocumentRow{
+		newRows: []search.EshuSearchDocumentRow{
 			{ScopeID: "repo-1", GenerationID: "gen-new", Document: firstOld},
 			{ScopeID: "repo-1", GenerationID: "gen-new", Document: secondNew},
 		},
@@ -225,7 +225,7 @@ func TestBuilderRecordsEmbeddingFailureAsBoundedMetadata(t *testing.T) {
 
 	now := time.Date(2026, 6, 15, 12, 15, 0, 0, time.UTC)
 	doc := searchDocument("doc-fail", "repo-1", "Parser", "parser.go")
-	docs := &recordingDocumentStore{rows: []postgres.EshuSearchDocumentRow{{
+	docs := &recordingDocumentStore{rows: []search.EshuSearchDocumentRow{{
 		ScopeID:      "repo-1",
 		GenerationID: "gen-active",
 		Document:     doc,
@@ -263,7 +263,7 @@ func TestBuilderRecordsEmbeddingFailureAsBoundedMetadata(t *testing.T) {
 		t.Fatalf("metadata rows = %d, want 1", len(metadata.rows))
 	}
 	meta := metadata.rows[0]
-	if meta.BuildState != postgres.EshuSearchVectorBuildStateFailed {
+	if meta.BuildState != search.EshuSearchVectorBuildStateFailed {
 		t.Fatalf("metadata state = %q, want failed", meta.BuildState)
 	}
 	if meta.FailureClass != FailureClassEmbedder {
@@ -280,7 +280,7 @@ func TestBuilderMarksPolicyDeniedDocumentsDisabledWithoutEmbedding(t *testing.T)
 	now := time.Date(2026, 6, 15, 12, 20, 0, 0, time.UTC)
 	allowed := searchDocument("doc-allowed", "repo-1", "API handler", "handlers/api.go")
 	denied := searchDocument("doc-denied", "repo-1", "Private model", "private/model.go")
-	docs := &recordingDocumentStore{rows: []postgres.EshuSearchDocumentRow{
+	docs := &recordingDocumentStore{rows: []search.EshuSearchDocumentRow{
 		{ScopeID: "repo-1", GenerationID: "gen-active", Document: allowed},
 		{ScopeID: "repo-1", GenerationID: "gen-active", Document: denied},
 	}}
@@ -296,7 +296,7 @@ func TestBuilderMarksPolicyDeniedDocumentsDisabledWithoutEmbedding(t *testing.T)
 		Values:    values,
 		Embedder:  embedder,
 		Clock:     func() time.Time { return now },
-		DocumentAllowed: func(row postgres.EshuSearchDocumentRow) bool {
+		DocumentAllowed: func(row search.EshuSearchDocumentRow) bool {
 			return row.Document.ID == allowed.ID
 		},
 	}.Build(context.Background(), BuildRequest{
@@ -325,7 +325,7 @@ func TestBuilderMarksPolicyDeniedDocumentsDisabledWithoutEmbedding(t *testing.T)
 	if disabled.DocumentID != denied.ID {
 		t.Fatalf("disabled document = %q, want %q", disabled.DocumentID, denied.ID)
 	}
-	if disabled.BuildState != postgres.EshuSearchVectorBuildStateDisabled {
+	if disabled.BuildState != search.EshuSearchVectorBuildStateDisabled {
 		t.Fatalf("disabled state = %q, want disabled", disabled.BuildState)
 	}
 	if disabled.FailureClass != FailureClassPolicyDenied {
@@ -341,7 +341,7 @@ func TestBuilderRecordsInvalidVectorAsBoundedMetadata(t *testing.T) {
 
 	now := time.Date(2026, 6, 15, 12, 30, 0, 0, time.UTC)
 	doc := searchDocument("doc-invalid", "repo-1", "Retriever", "retriever.go")
-	docs := &recordingDocumentStore{rows: []postgres.EshuSearchDocumentRow{{
+	docs := &recordingDocumentStore{rows: []search.EshuSearchDocumentRow{{
 		ScopeID:      "repo-1",
 		GenerationID: "gen-active",
 		Document:     doc,
@@ -426,7 +426,7 @@ func TestBuilderAnchoredPagingAcrossDeltaActiveOverlay(t *testing.T) {
 	d2 := searchDocument("doc-base-1", "repo-1", "Base A", "src/base_a.go")
 	d3 := searchDocument("doc-base-2", "repo-1", "Base B", "src/base_b.go")
 	docs := &recordingDocumentStore{
-		rows: []postgres.EshuSearchDocumentRow{
+		rows: []search.EshuSearchDocumentRow{
 			{ScopeID: "scope-1", GenerationID: "gen-delta", Document: d1},
 			{ScopeID: "scope-1", GenerationID: "gen-delta", Document: d2},
 			{ScopeID: "scope-1", GenerationID: "gen-delta", Document: d3},

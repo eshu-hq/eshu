@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres_test
 
 import (
 	"context"
@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -76,7 +78,7 @@ func TestScopeVectorCompleteCountGateAmortizationLive(t *testing.T) {
 		t.Fatalf("probe bootstrap schema: %v", err)
 	}
 	if !ingestionScopesTable.Valid {
-		if err := ApplyBootstrap(ctx, SQLDB{DB: sqlDB}); err != nil {
+		if err := postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: sqlDB}); err != nil {
 			t.Fatalf("apply bootstrap schema: %v", err)
 		}
 	}
@@ -86,13 +88,13 @@ func TestScopeVectorCompleteCountGateAmortizationLive(t *testing.T) {
 	sourceClass := "search_documents"
 	modelID := "local-hash-v1"
 	vectorVersion := "vector-v1"
-	identity := EshuSearchVectorIdentity{
+	identity := search.EshuSearchVectorIdentity{
 		ProviderProfileID: providerProfileID, SourceClass: sourceClass,
 		EmbeddingModelID: modelID, VectorIndexVersion: vectorVersion,
 	}
 	now := time.Now().UTC()
 
-	store := NewEshuSearchVectorScopeStateStore(SQLDB{DB: sqlDB})
+	store := search.NewEshuSearchVectorScopeStateStore(postgres.SQLDB{DB: sqlDB})
 
 	// Helper: one scope + generation + facts + projection_state.
 	setupScope := func(label string, docCount int64) (scopeID, genID string) {
@@ -129,7 +131,7 @@ func TestScopeVectorCompleteCountGateAmortizationLive(t *testing.T) {
 			INSERT INTO fact_records (fact_id,scope_id,generation_id,fact_kind,domain_family,stable_fact_key,source_system,source_fact_key,observed_at,ingested_at,is_tombstone,payload)
 			VALUES ($1,$2,$3,$4,fact_domain_family($4),$5,'git',$5,$6,$6,$7,$8::jsonb)
 			ON CONFLICT (domain_family, fact_id) DO NOTHING`,
-			factID, scopeID, genID, EshuSearchDocumentFactKind, factID, now, tombstone, payload); err != nil {
+			factID, scopeID, genID, search.EshuSearchDocumentFactKind, factID, now, tombstone, payload); err != nil {
 			t.Fatalf("insert fact %s: %v", factID, err)
 		}
 		if tombstone {
@@ -250,7 +252,7 @@ func TestScopeVectorCompleteCountGateAmortizationLive(t *testing.T) {
 			scopeVectorCompleteFactReferenceSQL,
 			c.scopeID,
 			c.genID,
-			EshuSearchDocumentFactKind,
+			search.EshuSearchDocumentFactKind,
 			providerProfileID,
 			sourceClass,
 			modelID,
@@ -265,7 +267,7 @@ func TestScopeVectorCompleteCountGateAmortizationLive(t *testing.T) {
 
 	// EXPLAIN proof: still-building scope's count gate rejects; indexed pending
 	// probe never executes.
-	explainSQL := "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) " + scopeVectorCompleteSQL
+	explainSQL := "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) " + search.ScopeVectorCompleteSQL
 	rows, err := sqlDB.QueryContext(ctx, explainSQL,
 		sbScope, sbGen, providerProfileID, sourceClass, modelID, vectorVersion)
 	if err != nil {

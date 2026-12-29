@@ -10,7 +10,7 @@ import (
 	"time"
 
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 // TestBuilderBatchesUpsertsPerPageInsteadOfPerDocument is the regression test
@@ -25,11 +25,11 @@ func TestBuilderBatchesUpsertsPerPageInsteadOfPerDocument(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 6, 15, 14, 0, 0, 0, time.UTC)
-	docs := make([]postgres.EshuSearchDocumentRow, 0, 5)
+	docs := make([]search.EshuSearchDocumentRow, 0, 5)
 	vectors := map[string][]float64{}
 	for i := 0; i < 5; i++ {
 		doc := searchDocument(fmt.Sprintf("doc-%d", i), "repo-1", "Handler", "handlers/h.go")
-		docs = append(docs, postgres.EshuSearchDocumentRow{
+		docs = append(docs, search.EshuSearchDocumentRow{
 			ScopeID:      "repo-1",
 			GenerationID: "gen-active",
 			Document:     doc,
@@ -85,12 +85,12 @@ func TestBuilderUsesPendingVectorDocumentsWhenAvailable(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 7, 3, 10, 0, 0, 0, time.UTC)
-	activeDocs := make([]postgres.EshuSearchDocumentRow, 0, 5)
-	pendingDocs := make([]postgres.EshuSearchDocumentRow, 0, 2)
+	activeDocs := make([]search.EshuSearchDocumentRow, 0, 5)
+	pendingDocs := make([]search.EshuSearchDocumentRow, 0, 2)
 	vectors := map[string][]float64{}
 	for i := 0; i < 5; i++ {
 		doc := searchDocument(fmt.Sprintf("doc-%d", i), "repo-1", "Handler", fmt.Sprintf("handlers/%d.go", i))
-		row := postgres.EshuSearchDocumentRow{
+		row := search.EshuSearchDocumentRow{
 			ScopeID:      "repo-1",
 			GenerationID: "gen-active",
 			Document:     doc,
@@ -152,7 +152,7 @@ func TestBuilderReportsSplitPhaseTimings(t *testing.T) {
 
 	now := time.Date(2026, 6, 15, 14, 30, 0, 0, time.UTC)
 	doc := searchDocument("doc-1", "repo-1", "API handler", "handlers/api.go")
-	docs := &recordingDocumentStore{rows: []postgres.EshuSearchDocumentRow{{
+	docs := &recordingDocumentStore{rows: []search.EshuSearchDocumentRow{{
 		ScopeID:      "repo-1",
 		GenerationID: "gen-active",
 		Document:     doc,
@@ -207,7 +207,7 @@ func TestBuilderDedupesDuplicateDocumentIDsWithinOnePage(t *testing.T) {
 	// document identity within one scope/generation.
 	first := searchDocument("dup-doc", "repo-1", "First fact", "handlers/first.go")
 	second := searchDocument("dup-doc", "repo-1", "Second fact", "handlers/second.go")
-	docs := &recordingDocumentStore{rows: []postgres.EshuSearchDocumentRow{
+	docs := &recordingDocumentStore{rows: []search.EshuSearchDocumentRow{
 		{ScopeID: "repo-1", GenerationID: "gen-active", Document: first},
 		{ScopeID: "repo-1", GenerationID: "gen-active", Document: second},
 	}}

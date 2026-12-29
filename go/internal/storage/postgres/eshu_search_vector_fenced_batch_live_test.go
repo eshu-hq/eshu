@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres_test
 
 import (
 	"context"
@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -34,10 +36,10 @@ func TestEshuSearchVectorFencedBatchRejectsStaleWorkerLive(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 	defer func() { _ = sqlDB.Close() }()
-	db := SQLDB{DB: sqlDB}
+	db := postgres.SQLDB{DB: sqlDB}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
-	if err := ApplyBootstrap(ctx, db); err != nil {
+	if err := postgres.ApplyBootstrap(ctx, db); err != nil {
 		t.Fatalf("apply bootstrap schema: %v", err)
 	}
 
@@ -95,11 +97,11 @@ VALUES ($1,$2,$3,$4,$5,$6,2,2,'building',$7)`,
 			`DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID)
 	})
 
-	valueStore := NewEshuSearchVectorValueStore(db)
-	metadataStore := NewEshuSearchVectorMetadataStore(db)
+	valueStore := search.NewEshuSearchVectorValueStore(db)
+	metadataStore := search.NewEshuSearchVectorMetadataStore(db)
 	write := func(revision, fence int64, vector []float64, failureClass string, updatedAt time.Time) {
 		t.Helper()
-		value := EshuSearchVectorValue{
+		value := search.EshuSearchVectorValue{
 			ScopeID: scopeID, GenerationID: generationID, DocumentID: documentID,
 			ProviderProfileID: providerProfileID, SourceClass: sourceClass,
 			EmbeddingModelID: modelID, EmbeddingDimensions: len(vector),
@@ -107,19 +109,19 @@ VALUES ($1,$2,$3,$4,$5,$6,2,2,'building',$7)`,
 			VectorValues: vector, CreatedAt: now, UpdatedAt: updatedAt,
 			ProjectionRevision: revision, BuildFence: fence,
 		}
-		metadata := EshuSearchVectorMetadata{
+		metadata := search.EshuSearchVectorMetadata{
 			ScopeID: scopeID, GenerationID: generationID, DocumentID: documentID,
 			ProviderProfileID: providerProfileID, SourceClass: sourceClass,
 			EmbeddingModelID: modelID, EmbeddingDimensions: len(vector),
 			EmbeddingContentHash: contentHash, VectorIndexVersion: vectorVersion,
-			BuildState: EshuSearchVectorBuildStateReady, FailureClass: failureClass,
+			BuildState: search.EshuSearchVectorBuildStateReady, FailureClass: failureClass,
 			CreatedAt: now, UpdatedAt: updatedAt, LastSuccessAt: &updatedAt,
 			ProjectionRevision: revision, BuildFence: fence,
 		}
-		if err := valueStore.UpsertBatch(ctx, []EshuSearchVectorValue{value}); err != nil {
+		if err := valueStore.UpsertBatch(ctx, []search.EshuSearchVectorValue{value}); err != nil {
 			t.Fatalf("value UpsertBatch revision=%d fence=%d: %v", revision, fence, err)
 		}
-		if err := metadataStore.UpsertBatch(ctx, []EshuSearchVectorMetadata{metadata}); err != nil {
+		if err := metadataStore.UpsertBatch(ctx, []search.EshuSearchVectorMetadata{metadata}); err != nil {
 			t.Fatalf("metadata UpsertBatch revision=%d fence=%d: %v", revision, fence, err)
 		}
 	}
@@ -128,11 +130,11 @@ VALUES ($1,$2,$3,$4,$5,$6,2,2,'building',$7)`,
 	write(2, 2, []float64{1, 0}, "", currentUpdatedAt)
 	assertFencedVectorRowLive(t, ctx, sqlDB, scopeID, generationID, documentID,
 		[]float64{1, 0}, "", currentUpdatedAt)
-	identity := EshuSearchVectorIdentity{
+	identity := search.EshuSearchVectorIdentity{
 		ProviderProfileID: providerProfileID, SourceClass: sourceClass,
 		EmbeddingModelID: modelID, VectorIndexVersion: vectorVersion,
 	}
-	scopeStore := NewEshuSearchVectorScopeStateStore(db)
+	scopeStore := search.NewEshuSearchVectorScopeStateStore(db)
 	if ok, err := scopeStore.AdvanceDocumentCursor(ctx, scopeID, generationID, identity, 2, 2, "doc-010"); err != nil || !ok {
 		t.Fatalf("advance current document cursor = %v, %v, want true, nil", ok, err)
 	}

@@ -1,42 +1,35 @@
 {
-  "go/internal/storage/postgres/drift_overlay_backend_canonical_live_test.go": {
+  "go/internal/storage/postgres/search/bm25_partition_live_test.go": {
     "group": "search",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestDeltaOverlayTerraformBackendCanonicalDifferential"
-    ]
-  },
-  "go/internal/storage/postgres/eshu_search_index_bm25_partition_live_test.go": {
-    "group": "search",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search",
     "tests": [
       "TestEshuSearchIndexBM25PartitionedTermsPrunedAndOrderEquivalentLive"
     ]
   },
-  "go/internal/storage/postgres/eshu_search_index_bm25_plan_stability_live_test.go": {
+  "go/internal/storage/postgres/search/bm25_plan_stability_live_test.go": {
     "group": "search",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search",
     "tests": [
       "TestEshuSearchIndexBM25ScoreStableAcrossPlansLive"
     ]
   },
-  "go/internal/storage/postgres/eshu_search_index_bm25_posting_plan_live_test.go": {
+  "go/internal/storage/postgres/search/bm25_posting_plan_live_test.go": {
     "group": "search",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search",
     "tests": [
       "TestEshuSearchIndexBM25PostingLookupUsesCoveringIndexLive"
     ]
   },
-  "go/internal/storage/postgres/eshu_search_index_partition_contention_live_test.go": {
+  "go/internal/storage/postgres/search/partition_contention_live_test.go": {
     "group": "search",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search",
     "tests": [
       "TestEshuSearchIndexTermCopyPartitionedParentContentionLive"
     ]
   },
-  "go/internal/storage/postgres/eshu_search_index_partition_live_test.go": {
+  "go/internal/storage/postgres/search/partition_live_test.go": {
     "group": "search",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search",
     "tests": [
       "TestCopySearchIndexTermsRoutesThroughPartitionedParentLive",
       "TestEshuSearchIndexTermsFreshBootstrapPartitionedLive",
