@@ -346,6 +346,7 @@ gates:
     blocking: true
     triggers:
       - "go/cmd/**"
+      - "go/tools/cmd/**"
       - "go/internal/apicontract/toolcatalog/**"
       - "go/internal/apicontract/openapispec/**"
       - "go/internal/capabilitycatalog/data/surface-inventory.generated.json"

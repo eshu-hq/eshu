@@ -61,7 +61,7 @@ setup_fixture_repo() {
 run_gate() {
   local dir="$1"
   ESHU_FACTSCHEMA_DIFF_REPO_ROOT="$dir" \
-    ESHU_FACTSCHEMA_DIFF_GO_DIR="${repo_root}/go" \
+    ESHU_FACTSCHEMA_DIFF_GO_DIR="${repo_root}/go/tools" \
     ESHU_FACTSCHEMA_DIFF_SCHEMA_DIR="$dir/schema" \
     "$repo_root/scripts/verify-factschema-diff.sh" -base-ref main
 }

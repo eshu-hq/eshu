@@ -80,15 +80,18 @@ func isRoot(dir string) bool {
 	// merely contains a go.mod (for example the directory above a
 	// worktree) from being mistaken for the checkout root.
 	for _, rel := range []string{filepath.Join("go", "go.mod"), filepath.Join("go", "tools", "go.mod")} {
+		// #nosec G703 -- walking ancestor directories from os.Getwd to locate the local checkout root
 		st, err := os.Stat(filepath.Join(dir, rel))
 		if err != nil || st.IsDir() {
 			return false
 		}
 	}
+	// #nosec G703 -- walking ancestor directories from os.Getwd to locate the local checkout root
 	st, err := os.Stat(filepath.Join(dir, "specs"))
 	if err == nil && st.IsDir() {
 		return true
 	}
+	// #nosec G703 -- walking ancestor directories from os.Getwd to locate the local checkout root
 	_, err = os.Stat(filepath.Join(dir, ".git"))
 	return err == nil
 }
