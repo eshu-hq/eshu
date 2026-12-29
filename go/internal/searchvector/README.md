@@ -11,7 +11,7 @@ metadata/value stores.
 
 This package owns orchestration only. It does not project search documents,
 store SQL, serve API/MCP requests, write the canonical graph, schedule reducer
-work, load provider profiles, or enable NornicDB search. Vector rows are derived
+work, load provider profiles, or enable graph search. Vector rows are derived
 read-model state and are not graph truth.
 
 ## Exported surface

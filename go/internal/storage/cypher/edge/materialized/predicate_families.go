@@ -39,10 +39,9 @@ import (
 // census the production retract set — bare `[rel]` + evidence_source +
 // scope over :CloudResource sources — reaps exactly the scanned set, because
 // every edge carrying one of these stamps was created by its writer and so
-// carries its prefix and endpoints. The retract Cypher deliberately keeps
-// its proven shape: the scan is evaluated client-side over the graph dump,
-// so no `type(rel) STARTS WITH` predicate reaches a backend (the pinned
-// NornicDB build mis-evaluates STARTS WITH in multi-node MATCHes, #6546).
+// carries its prefix and endpoints. The retract Cypher keeps its proven shape:
+// the scan is evaluated client-side over the graph dump, so no
+// `type(rel) STARTS WITH` predicate reaches the backend (#6546).
 //
 // Each entry holds production consts, never copies: the prefix is the
 // writer's own exported prefix const, the evidence_source is the handler's

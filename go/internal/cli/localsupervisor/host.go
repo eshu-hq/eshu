@@ -269,7 +269,7 @@ func RunOwnedHostWithLayout(ctx context.Context, out io.Writer, layout eshulocal
 		reducerCmd, err := StartChildProcess(
 			"eshu-reducer",
 			[]string{"eshu-reducer"},
-			ChildEnv(managedPostgres.DSN, runtimeConfig, managedGraph, ChildOverrides(layout, localHostReducerOverrides(expectedProjectors, runtimeConfig, os.Getenv), os.Getenv)),
+			ChildEnv(managedPostgres.DSN, runtimeConfig, managedGraph, ChildOverrides(layout, localHostReducerOverrides(runtimeConfig, os.Getenv), os.Getenv)),
 		)
 		if err != nil {
 			return err
@@ -380,11 +380,8 @@ func localHostProgressMode(getenv func(string) string) string {
 	}
 }
 
-func localHostReducerOverrides(expectedProjectors int, runtimeConfig RuntimeConfig, getenv func(string) string) map[string]string {
+func localHostReducerOverrides(runtimeConfig RuntimeConfig, getenv func(string) string) map[string]string {
 	overrides := map[string]string{}
-	if expectedProjectors > 0 {
-		overrides[reducerExpectedSourceLocalProjectorsEnv] = strconv.Itoa(expectedProjectors)
-	}
 	if shouldTuneLocalAuthoritative(runtimeConfig) {
 		setOverrideIfUnset(overrides, getenv, "ESHU_REDUCER_WORKERS", strconv.Itoa(localHostCPUCount()))
 	}

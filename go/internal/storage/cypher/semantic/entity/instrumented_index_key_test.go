@@ -118,18 +118,16 @@ func semanticIndexKeyWrite() semantic.EntityWrite {
 }
 
 // TestSemanticEntityWriterSkipsOversizedIndexKeysInEveryWriteMode is the F1
-// regression: the reducer's semantic-entity writer (legacy rows on Neo4j,
-// canonical-node rows on NornicDB) MERGEs Function, Annotation, Variable and
-// other labels from facts, outside the canonical materialization guard. Every
-// write mode must reach the backend without the oversized rows once it runs
-// through sourcecypher.InstrumentedExecutor, as it does in production.
+// regression: the reducer's semantic-entity writer MERGEs Function, Annotation,
+// Variable and other labels from facts, outside the canonical materialization
+// guard. Every write mode must reach the backend without the oversized rows
+// once it runs through sourcecypher.InstrumentedExecutor, as it does in
+// production.
 func TestSemanticEntityWriterSkipsOversizedIndexKeysInEveryWriteMode(t *testing.T) {
 	modes := map[string]func(sourcecypher.Executor, int) *SemanticEntityWriter{
 		"legacy_rows":                      NewSemanticEntityWriter,
 		"parameterized_rows":               NewSemanticEntityWriterWithParameterizedRows,
 		"batched_properties":               NewSemanticEntityWriterWithBatchedProperties,
-		"merge_first_rows":                 NewSemanticEntityWriterWithMergeFirstRows,
-		"canonical_node_rows":              NewSemanticEntityWriterWithCanonicalNodeRows,
 		"canonical_node_rows_legacy_order": NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder,
 	}
 	for name, newWriter := range modes {

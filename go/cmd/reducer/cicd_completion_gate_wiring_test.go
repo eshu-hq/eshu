@@ -28,8 +28,8 @@ func TestCICDCompletionOwedMarkerFencesOnTheWorkQueueLeaseOwner(t *testing.T) {
 		t.Fatalf("CompletionOwed = %T, want postgres.CICDCompletionOwedMarker", writer.CompletionOwed)
 	}
 	queue, err := configureReducerQueue(
-		nil, runtimecfg.RetryPolicyConfig{}, nil, false, func(string) string { return "" },
-		runtimecfg.GraphBackendNeo4j, clock.System(), nil, nil,
+		nil, runtimecfg.RetryPolicyConfig{}, nil, func(string) string { return "" },
+		clock.System(), nil, nil,
 	)
 	if err != nil {
 		t.Fatalf("configureReducerQueue: %v", err)

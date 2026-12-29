@@ -147,11 +147,11 @@ func (w *CrossplaneSatisfiedByEdgeWriter) dispatch(ctx context.Context, stmts []
 }
 
 // dispatchRetract routes retract statements through sequential Execute
-// calls, never ExecuteGroup. On the pinned NornicDB v1.1.11 a DELETE
+// calls, never ExecuteGroup. On the graph backend v1.1.11 a DELETE
 // dispatched through ExecuteGroup / a managed transaction under-applies —
 // even a single statement — while the identical statement run as an
 // auto-commit transaction (Execute) deletes correctly. See
-// docs/internal/nornicdb/pitfalls.md and
+// the graph backend pitfalls notes and
 // KubernetesCorrelationEdgeWriter.dispatchRetract for the same rationale.
 func (w *CrossplaneSatisfiedByEdgeWriter) dispatchRetract(ctx context.Context, stmts []Statement) error {
 	if len(stmts) == 0 {

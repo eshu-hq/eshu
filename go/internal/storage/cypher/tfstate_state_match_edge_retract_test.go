@@ -269,12 +269,6 @@ func TestTerraformStateMatchesConfigEdgeRetractStatementsRunsOnNonDeltaGeneratio
 	if !strings.Contains(stmt.Cypher, "DELETE e") || strings.Contains(stmt.Cypher, "DETACH DELETE") {
 		t.Fatalf("Cypher = %q, want a bare relationship DELETE, not DETACH DELETE (this must never delete a node)", stmt.Cypher)
 	}
-	if !stmt.Drain {
-		t.Fatalf("Drain = false, want true: this relationship DELETE is mixed into the terraform_state phase's grouped statements (#4476 class)")
-	}
-	if stmt.DrainVar != "" {
-		t.Fatalf("DrainVar = %q, want empty (bounded mixed-phase relationship retract, not an unbounded node drain loop)", stmt.DrainVar)
-	}
 	if got, want := stmt.Parameters["scope_id"], "tf-scope-p1a"; got != want {
 		t.Fatalf("scope_id = %#v, want %q", got, want)
 	}

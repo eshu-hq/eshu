@@ -16,38 +16,38 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type nornicDBTimeoutExecutor struct {
+type transactionTimeoutExecutor struct {
 	calls   atomic.Int32
 	err     error
 	failFor int32
 }
 
-type nornicDBTimeoutGroupExecutor struct {
+type transactionTimeoutGroupExecutor struct {
 	calls atomic.Int32
 	err   error
 }
 
-func (e *nornicDBTimeoutExecutor) Execute(context.Context, Statement) error {
+func (e *transactionTimeoutExecutor) Execute(context.Context, Statement) error {
 	if e.calls.Add(1) <= e.failFor {
 		return e.err
 	}
 	return nil
 }
 
-func (e *nornicDBTimeoutGroupExecutor) Execute(context.Context, Statement) error {
+func (e *transactionTimeoutGroupExecutor) Execute(context.Context, Statement) error {
 	e.calls.Add(1)
 	return e.err
 }
 
-func (e *nornicDBTimeoutGroupExecutor) ExecuteGroup(context.Context, []Statement) error {
+func (e *transactionTimeoutGroupExecutor) ExecuteGroup(context.Context, []Statement) error {
 	e.calls.Add(1)
 	return e.err
 }
 
-func TestRetryingExecutorDoesNotDeferNornicDBTransactionTimedOutClientConfigurationForSingleStatement(t *testing.T) {
+func TestRetryingExecutorDoesNotDeferTransactionTimedOutClientConfigurationForSingleStatement(t *testing.T) {
 	t.Parallel()
 
-	inner := &nornicDBTimeoutExecutor{
+	inner := &transactionTimeoutExecutor{
 		err: &neo4jdriver.Neo4jError{
 			Code: "Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration",
 			Msg:  "lock acquisition timed out",
@@ -69,7 +69,7 @@ func TestRetryingExecutorDoesNotDeferNornicDBTransactionTimedOutClientConfigurat
 	require.False(t, reducer.IsRetryable(err))
 }
 
-func TestNornicDBTransactionTimedOutClientConfigurationClassificationFailsClosedForLookalikes(t *testing.T) {
+func TestTransactionTimedOutClientConfigurationClassificationFailsClosedForLookalikes(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -100,7 +100,7 @@ func TestNornicDBTransactionTimedOutClientConfigurationClassificationFailsClosed
 			t.Parallel()
 
 			require.Empty(t, classifyTransientNeo4jError(tt.err))
-			inner := &nornicDBTimeoutExecutor{err: tt.err, failFor: 1}
+			inner := &transactionTimeoutExecutor{err: tt.err, failFor: 1}
 			executor := &RetryingExecutor{
 				Inner:      inner,
 				MaxRetries: 1,
@@ -118,14 +118,14 @@ func TestNornicDBTransactionTimedOutClientConfigurationClassificationFailsClosed
 	}
 }
 
-func TestRetryingExecutorDoesNotDeferNornicDBTransactionTimeoutForNonReplaySafeStatement(t *testing.T) {
+func TestRetryingExecutorDoesNotDeferTransactionTimeoutForNonReplaySafeStatement(t *testing.T) {
 	t.Parallel()
 
 	timeoutErr := &neo4jdriver.Neo4jError{
 		Code: "Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration",
 		Msg:  "transaction timed out",
 	}
-	inner := &nornicDBTimeoutExecutor{err: timeoutErr, failFor: 1}
+	inner := &transactionTimeoutExecutor{err: timeoutErr, failFor: 1}
 	executor := &RetryingExecutor{Inner: inner, MaxRetries: 3, BaseDelay: time.Nanosecond}
 
 	err := executor.Execute(context.Background(), Statement{
@@ -137,14 +137,14 @@ func TestRetryingExecutorDoesNotDeferNornicDBTransactionTimeoutForNonReplaySafeS
 	require.False(t, reducer.IsRetryable(err))
 }
 
-func TestRetryingExecutorDoesNotDeferNornicDBTransactionTimeoutForGroup(t *testing.T) {
+func TestRetryingExecutorDoesNotDeferTransactionTimeoutForGroup(t *testing.T) {
 	t.Parallel()
 
 	timeoutErr := &neo4jdriver.Neo4jError{
 		Code: "Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration",
 		Msg:  "transaction timed out",
 	}
-	inner := &nornicDBTimeoutGroupExecutor{err: timeoutErr}
+	inner := &transactionTimeoutGroupExecutor{err: timeoutErr}
 	executor := &RetryingExecutor{Inner: inner, MaxRetries: 3, BaseDelay: time.Nanosecond}
 
 	err := executor.ExecuteGroup(context.Background(), []Statement{{
@@ -156,7 +156,7 @@ func TestRetryingExecutorDoesNotDeferNornicDBTransactionTimeoutForGroup(t *testi
 	require.False(t, reducer.IsRetryable(err))
 }
 
-func TestRetryingExecutorDoesNotDeferNornicDBTransactionTimeoutNestedInCommitAmbiguousConnectivityError(t *testing.T) {
+func TestRetryingExecutorDoesNotDeferTransactionTimeoutNestedInCommitAmbiguousConnectivityError(t *testing.T) {
 	t.Parallel()
 
 	timeoutErr := &neo4jdriver.Neo4jError{
@@ -166,7 +166,7 @@ func TestRetryingExecutorDoesNotDeferNornicDBTransactionTimeoutNestedInCommitAmb
 	commitAmbiguousErr := &neo4jdriver.ConnectivityError{
 		Inner: fmt.Errorf("Connection lost during commit: %w", timeoutErr),
 	}
-	inner := &nornicDBTimeoutExecutor{err: commitAmbiguousErr, failFor: 1}
+	inner := &transactionTimeoutExecutor{err: commitAmbiguousErr, failFor: 1}
 	executor := &RetryingExecutor{Inner: inner, MaxRetries: 3, BaseDelay: time.Nanosecond}
 
 	err := executor.Execute(context.Background(), Statement{

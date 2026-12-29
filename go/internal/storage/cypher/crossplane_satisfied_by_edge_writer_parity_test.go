@@ -62,9 +62,6 @@ func TestCrossplaneSatisfiedByEdgeLeafParityUpsertByteIdentical(t *testing.T) {
 		if stmt.Operation != OperationCanonicalUpsert {
 			t.Fatalf("statement[%d] Operation = %v, want OperationCanonicalUpsert", i, stmt.Operation)
 		}
-		if stmt.Drain {
-			t.Fatalf("statement[%d] Drain = true, want false (upserts stay grouped)", i)
-		}
 		if stmt.Cypher != parts[i].Cypher {
 			t.Fatalf("statement[%d] Cypher differs from leaf part:\nroot:\n%s\nleaf:\n%s", i, stmt.Cypher, parts[i].Cypher)
 		}

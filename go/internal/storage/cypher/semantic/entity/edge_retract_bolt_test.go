@@ -134,12 +134,9 @@ func TestLiveSemanticContainmentRetractSparesForeignEdges(t *testing.T) {
 }
 
 // TestLiveSemanticContainmentCanonicalRetractSparesForeignEdges is the
-// canonical-node-mode counterpart — the mode production wires for
-// NornicDB, where a label alternation inside a relationship pattern
-// matches nothing (measured on the pinned fix-500 image 2026-10-17), so
-// the dispatch must use the per-label single-source statements. Canonical
-// mode differs from the legacy mode in one expectation: Function nodes
-// are canonical-owned, so the semantic retract clears their semantic
+// canonical-node-mode counterpart — the mode production wires for Neo4j.
+// Canonical mode differs from the legacy mode in one expectation: Function
+// nodes are canonical-owned, so the semantic retract clears their semantic
 // properties but never reaps them (the canonical writer's generation
 // retract owns their lifecycle); Variable stays semantic-owned and is
 // reaped once edgeless.
@@ -191,7 +188,7 @@ func TestLiveSemanticContainmentCanonicalRetractSparesForeignEdges(t *testing.T)
 	seed(`MATCH (c:Class {uid: '8359c-class'}) MATCH (n {uid: $uid}) MERGE (c)-[rel:CONTAINS]->(n) SET rel.evidence_source = $canonical`,
 		map[string]any{"uid": fnUID, "canonical": canonical})
 
-	writer := NewSemanticEntityWriterWithCanonicalNodeRows(&boltTestExecutor{runner: runner}, 0).WithLabelScopedRetract()
+	writer := NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(&boltTestExecutor{runner: runner}, 0)
 	if _, err := writer.WriteSemanticEntities(ctx, semantic.EntityWrite{RepoIDs: []string{repoID}}); err != nil {
 		t.Fatalf("WriteSemanticEntities canonical retract: %v", err)
 	}

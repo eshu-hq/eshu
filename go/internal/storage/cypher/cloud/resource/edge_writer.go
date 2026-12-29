@@ -43,11 +43,9 @@ const (
 // canonicalCloudResourceEdgeUpsertCypherFormat batches AWS relationship edge
 // upserts between two already-materialized CloudResource nodes. The Cypher
 // relationship type is a sanitized static token derived from the observed AWS
-// relationship_type. Keeping that token out of a relationship MERGE property
-// map is required for NornicDB to use its relationship hot path while preserving
-// one edge per (source uid, relationship type, target uid). Two MATCHes precede
-// the MERGE so a row whose source or target node is absent produces no edge and
-// no fabricated node.
+// relationship_type, preserving one edge per (source uid, relationship type,
+// target uid). Two MATCHes precede the MERGE so a row whose source or target
+// node is absent produces no edge and no fabricated node.
 const canonicalCloudResourceEdgeUpsertCypherFormat = `UNWIND $rows AS row
 MATCH (source:CloudResource {uid: row.source_uid})
 MATCH (target:CloudResource {uid: row.target_uid})
@@ -74,14 +72,10 @@ DELETE rel`
 // retractCloudResourceEdgesCypher: it enumerates source CloudResource uids via
 // a `WHERE source.uid IN $source_uids` predicate instead of scanning the whole
 // :CloudResource label. `source.uid IN $source_uids` (a single-clause MATCH
-// with the IN-list predicate on the source node, not a separate UNWIND +
-// property-map MATCH) seeds the CloudResource.uid index so the engine expands
-// adjacency for only the ledger-enumerated sources instead of the whole label;
-// this depends on the NornicDB IN-list start-node index seed fix
-// (orneryd/NornicDB#258) and measured ~300s/timeout on the prior UNWIND-based
-// shape. The single-clause form also binds the relationship correctly, unlike
-// a two-clause `MATCH (source) MATCH ()-[rel]->()` split (orneryd/NornicDB#257).
-// A bare `[rel]` (no relationship-type literal) is intentional and safe here:
+// with the IN-list predicate on the source node) seeds the CloudResource.uid
+// index so the engine expands adjacency for only the ledger-enumerated sources
+// instead of the whole label. A bare `[rel]` (no relationship-type literal) is
+// intentional and safe here:
 // AWS relationship edges use an open, per-relationship-type Cypher token
 // (AWS_<relationship_type>) rather than one fixed type, so enumerating types
 // would require an ever-growing allowlist; the `evidence_source` predicate
@@ -304,11 +298,8 @@ func (w *CloudResourceEdgeWriter) dispatch(ctx context.Context, stmts []sourcecy
 }
 
 // dispatchRetract routes anchored-retract statements through sequential
-// Execute calls, never ExecuteGroup. This avoids a NornicDB v1.1.9 bolt driver
-// bug where UNWIND … MATCH … -[rel]-> … DELETE rel inside session.ExecuteWrite
-// / tx.Run returns zero rows (the MATCH on the relationship finds nothing),
-// even though the same statement via session.Run (autocommit) produces
-// correct results. See cypher.CodeInterprocEvidenceWriter.dispatchRetract for
+// Execute calls, never ExecuteGroup, keeping each retract statement
+// independently scoped and idempotent.
 // the same rationale applied to the code-interproc anchored retract.
 func (w *CloudResourceEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {

@@ -36,14 +36,11 @@ type GraphStatement struct {
 	Name       string
 	Cypher     string
 	Parameters map[string]any
-	// Operation, Drain, and DrainVar mirror the storage layer's
-	// Statement execution metadata (canonical-retract classification and
-	// the unbounded-delete drain loop); the adapter must carry them
-	// through unchanged or the executor would run a different shape
-	// than the builder produced.
+	// Operation mirrors the storage layer's Statement execution
+	// metadata (canonical-retract classification); the adapter must
+	// carry it through unchanged or the executor would run a
+	// different shape than the builder produced.
 	Operation string
-	Drain     bool
-	DrainVar  string
 }
 
 // GraphStepInputs carries the tombstone capture a statement builder or

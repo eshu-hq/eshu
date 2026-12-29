@@ -16,11 +16,9 @@ import (
 // The canonical write path tags statements with `_eshu_*` metadata
 // (annotateCanonicalWritePhases and the per-writer phase taggers) for grouping,
 // ordering, and diagnostics. Those keys MUST be stripped before execution: they
-// are not referenced by any Cypher template, and passing them to the backend as
-// live parameters is both wasteful and, on NornicDB, actively harmful — an
-// unreferenced parameter on a grouped `DETACH DELETE` can cause the delete to
-// silently no-op. Every backend executor that sends a Statement to a driver
-// MUST route its parameters through this function first.
+// are not referenced by any Cypher template, so sending them as live
+// parameters is wasteful. Every backend executor that sends a Statement to a
+// driver MUST route its parameters through this function first.
 //
 // When params carries no diagnostic key the input map is returned unchanged to
 // avoid an allocation on the hot path; callers must therefore treat the result
@@ -71,10 +69,9 @@ func SanitizeStatements(stmts []sourcecypher.Statement) []sourcecypher.Statement
 }
 
 // StatementsAllUseOperation reports whether stmts is non-empty and every
-// statement carries the given Operation. Backend phase-group executors use it to
-// detect an all-retract phase, which must run as sequential auto-commit
-// statements rather than one managed transaction (NornicDB silently drops a
-// grouped multi-statement `DETACH DELETE`).
+// statement carries the given Operation. Backend phase-group executors use it
+// to detect an all-retract phase so retract statements can run as sequential
+// auto-commit statements rather than one managed transaction.
 func StatementsAllUseOperation(stmts []sourcecypher.Statement, operation sourcecypher.Operation) bool {
 	if len(stmts) == 0 {
 		return false

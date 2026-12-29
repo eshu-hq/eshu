@@ -35,20 +35,24 @@ probe() {
 
 # ── GREEN: defaults parse ────────────────────────────────────────────────
 out="$(probe)" || fail "default invocation failed"
-[[ "${out}" == *"backend=both tags=live_neo4j_answer_truth keep=0 use_compose=1"* ]] ||
+[[ "${out}" == *"backend=neo4j tags=live_neo4j_answer_truth keep=0 use_compose=1"* ]] ||
 	fail "unexpected defaults: ${out}"
 
 # ── GREEN: space form parses identically to equals form ──────────────────
-out="$(probe --backend nornicdb --tags foo --keep --no-compose)" || fail "space-form args failed"
-[[ "${out}" == *"backend=nornicdb tags=foo keep=1 use_compose=0"* ]] ||
+out="$(probe --backend neo4j --tags foo --keep --no-compose)" || fail "space-form args failed"
+[[ "${out}" == *"backend=neo4j tags=foo keep=1 use_compose=0"* ]] ||
 	fail "unexpected space-form parse: ${out}"
-out="$(probe --backend=nornicdb --tags=foo)" || fail "equals-form args failed"
-[[ "${out}" == *"backend=nornicdb tags=foo keep=0 use_compose=1"* ]] ||
+out="$(probe --backend=neo4j --tags=foo)" || fail "equals-form args failed"
+[[ "${out}" == *"backend=neo4j tags=foo keep=0 use_compose=1"* ]] ||
 	fail "unexpected equals-form parse: ${out}"
 
 # ── RED: unknown flag and bad backend stay loud ──────────────────────────
+# (neo4j is the only supported canonical graph backend: the retired
+# nornicdb leg and the old both shorthand are rejected like any unknown)
 probe --bogus >/dev/null 2>&1 && fail "unknown argument passed"
 probe --backend oracle >/dev/null 2>&1 && fail "bad backend passed"
+probe --backend nornicdb >/dev/null 2>&1 && fail "retired backend passed"
+probe --backend both >/dev/null 2>&1 && fail "retired backend shorthand passed"
 probe --backend >/dev/null 2>&1 && fail "missing --backend value passed"
 
 # ── RED: unexpected CI tag fails extraction, not silent green ─────────────
@@ -76,7 +80,7 @@ trunc_err="$(python3 "${targets}" "${seed_dir}/ledger-truncated.yaml" "${repo_ro
 mkdir -p "${seed_dir}/fakebin"
 printf '#!/usr/bin/env bash\nexit 1\n' >"${seed_dir}/fakebin/python3"
 chmod +x "${seed_dir}/fakebin/python3"
-extract_err="$(PATH="${seed_dir}/fakebin:${PATH}" ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both 2>&1)" &&
+extract_err="$(PATH="${seed_dir}/fakebin:${PATH}" ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j 2>&1)" &&
 	fail "extractor crash produced a plan"
 [[ "${extract_err}" == *"could not extract live-test targets"* ]] ||
 	fail "extractor crash misreported: ${extract_err}"
@@ -117,9 +121,9 @@ for polarity in off on; do
 	fi
 	up_err="$(env "${mode[@]}" PATH="${seed_dir}/fakebin:${PATH}" \
 		FAKE_DOCKER_RENDER='{"services":{"db":{"image":"postgres:18-alpine"}}}' \
-		bash "${script}" --backend nornicdb 2>&1)" &&
+		bash "${script}" --backend neo4j 2>&1)" &&
 		fail "failed up did not die (CI image mode ${polarity})"
-	[[ "${up_err}" == *"could not start nornicdb stack"* ]] ||
+	[[ "${up_err}" == *"could not start neo4j stack"* ]] ||
 		fail "failed up misreported (CI image mode ${polarity}): ${up_err}"
 	[[ ! -f "${ESHU_LIVE_RUNNER_STUB_MARKER}" ]] ||
 		fail "failed up littered its half-started stack (CI image mode ${polarity})"
@@ -155,7 +159,8 @@ for case in arm64=linux/arm64 aarch64=linux/arm64 amd64=linux/amd64 x86_64=linux
 done
 got="$(platform_probe arm64 linux/amd64)"
 [[ "${got}" == "linux/amd64" ]] || fail "explicit NEO4J_PLATFORM=linux/amd64 overridden to '${got}'"
-# --backend nornicdb never starts Neo4j, so it must not probe docker at all.
+# Neo4j is the only backend, so the runner always probes docker for the
+# platform unless NEO4J_PLATFORM is set explicitly.
 probe_marker="${seed_dir}/docker-version-called"
 cat >"${seed_dir}/archbin/docker" <<EOF
 #!/usr/bin/env bash
@@ -163,20 +168,16 @@ touch "${probe_marker}"
 printf 'arm64\n'
 EOF
 got="$(env -u NEO4J_PLATFORM PATH="${seed_dir}/archbin:${PATH}" ESHU_LIVE_RUNNER_SELFTEST=1 \
-	bash "${script}" --backend nornicdb 2>&1 | { rg '^neo4j_platform=' || true; } | cut -d= -f2-)"
-[[ ! -e "${probe_marker}" ]] || fail "--backend nornicdb probed docker for a neo4j platform"
-[[ -z "${got}" ]] || fail "--backend nornicdb resolved neo4j platform '${got}', want none"
+	bash "${script}" --backend neo4j 2>&1 | { rg '^neo4j_platform=' || true; } | cut -d= -f2-)"
+[[ -e "${probe_marker}" ]] || fail "default run skipped the docker platform probe"
+[[ "${got}" == "linux/arm64" ]] || fail "default run resolved neo4j platform '${got}', want linux/arm64"
 rg -q 'platform: \$\{NEO4J_PLATFORM:-linux/amd64\}' "${deploy_compose_dir}/docker-compose.live-backend-neo4j.yml" ||
 	fail "neo4j live-backend compose must still honour NEO4J_PLATFORM"
 
 # ── Image pins match the canonical compose files (no silent drift) ───────
-nornicdb_compose="$(probe | rg '^nornicdb_compose=' | cut -d= -f2-)"
 neo4j_compose="$(probe | rg '^neo4j_compose=' | cut -d= -f2-)"
-nornicdb_pin="$(rg '^    image: ' "${deploy_compose_dir}/${nornicdb_compose}" | head -n 1 | sed 's/^    image: //')"
 neo4j_pin="$(rg '^    image: ' "${deploy_compose_dir}/${neo4j_compose}" | head -n 1 | sed 's/^    image: //')"
-[[ -n "${nornicdb_pin}" && -n "${neo4j_pin}" ]] || fail "could not read image pins from live-backend compose files"
-rg --fixed-strings --quiet -- "${nornicdb_pin}" "${deploy_compose_dir}/docker-compose.yaml" ||
-	fail "nornicdb image pin drifted from docker-compose.yaml: ${nornicdb_pin}"
+[[ -n "${neo4j_pin}" ]] || fail "could not read image pin from live-backend compose file"
 rg --fixed-strings --quiet -- "${neo4j_pin}" "${deploy_compose_dir}/docker-compose.neo4j.yml" ||
 	fail "neo4j image pin drifted from docker-compose.neo4j.yml: ${neo4j_pin}"
 
@@ -305,60 +306,40 @@ EOF
 # the live Neo4j contention and before/after scaled PROFILE proof for contributing-scope finding retraction; Neo4j-only)
 # (#10822: +1 neo4j ledger row for cmd/reducer/repository_retirement_graph_live_test.go,
 # the live Neo4j proof for staged repository retirement graph retraction and 2z residue census; Neo4j-only)
-# (#13261: -60 runs [20 nornicdb + 40 neo4j] after retiring go/internal/query/ live tests)
-mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "77" ]] || fail "planned runs ${#plan[@]}, want 77 (14 nornicdb + 63 neo4j)"
-mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
-[[ "${#plan_nornicdb[@]}" == "14" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 14"
-mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "63" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 63"
-printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_retirement_graph_live_test' ||
+# (#13261: -60 runs [20 nornicdb + 40 neo4j] after retiring go/internal/query/ live tests;
+# the NornicDB purge then retired the 14-run nornicdb leg: only the neo4j plan remains)
+mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
+[[ "${#plan[@]}" == "63" ]] || fail "planned runs ${#plan[@]}, want 63 neo4j"
+printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|' ||
+	fail "neo4j plan holds no neo4j runs"
+printf '%s\n' "${plan[@]}" | rg -q -v '^neo4j\|' &&
+	fail "neo4j plan holds non-neo4j runs"
+ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb >/dev/null 2>&1 &&
+	fail "retired nornicdb backend produced a plan"
+ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both >/dev/null 2>&1 &&
+	fail "retired both shorthand produced a plan"
+printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_retirement_graph_live_test' ||
 	fail "repository retirement graph regression missing from neo4j plan"
-assert_retirement_graph_neo4j_only() {
-	! printf '%s\n' "$1" | rg -q '^nornicdb\|[^|]*\|.*repository_retirement_graph_live_test'
-}
-printf -v nornicdb_plan_text '%s\n' "${plan_nornicdb[@]}"
-assert_retirement_graph_neo4j_only "${nornicdb_plan_text}" ||
-	fail "neo4j-only repository retirement graph regression scheduled on nornicdb"
-# Seed a misclassified ledger in a private mirror and prove the pin guard fails.
-seed_root="${seed_dir}/misclassified"
-mkdir -p "${seed_root}/scripts" "${seed_root}/specs"
-cp "${script}" "${seed_root}/scripts/run-live-backend-tests.sh"
-ln -s "${repo_root}/scripts/lib" "${seed_root}/scripts/lib"
-ln -s "${repo_root}/go" "${seed_root}/go"
-awk '
-	/^  - file:/ { target = ($0 == "  - file: go/cmd/reducer/repository_retirement_graph_live_test.go") }
-	target && /^    backends: neo4j$/ { print "    backends: both"; found = 1; next }
-	{ print }
-	END { if (!found) exit 1 }
-' "${flat_ledger}" >"${seed_root}/specs/live-tests.v1.yaml" || fail "could not seed retirement-graph backend drift"
-seeded_plan="$(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${seed_root}/scripts/run-live-backend-tests.sh" --backend nornicdb)" ||
-	fail "could not plan misclassified retirement-graph row"
-assert_retirement_graph_neo4j_only "${seeded_plan}" &&
-	fail "misclassified retirement-graph row passed the neo4j-only guard"
-printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*delete_effectiveness_live_test' ||
+printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|[^|]*\|.*delete_effectiveness_live_test' ||
 	fail "relationship delete-effectiveness regression missing from neo4j plan"
-printf '%s\n' "${plan_nornicdb[@]}" | rg -q '^nornicdb\|[^|]*\|.*delete_effectiveness_live_test' &&
-	fail "neo4j-only relationship delete-effectiveness regression scheduled on nornicdb"
-printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_stub_live_test' ||
+printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_stub_live_test' ||
 	fail "repository stub reap regression missing from neo4j plan"
-printf '%s\n' "${plan_nornicdb[@]}" | rg -q '^nornicdb\|[^|]*\|.*repository_stub_live_test' &&
-	fail "neo4j-only repository stub reap regression scheduled on nornicdb"
-for backend in nornicdb neo4j; do
-	printf '%s\n' "${plan[@]}" | rg -q "^${backend}\\|[^|]*\\|.*unwind_row_keys_live_test" ||
-		fail "unwind sparse row-key regression missing from ${backend} plan"
-done
+printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|[^|]*\|.*unwind_row_keys_live_test' ||
+	fail "unwind sparse row-key regression missing from neo4j plan"
 for multi in repository_retry_concurrency_live_test deployable_unit_verify_live_test; do
-	printf '%s\n' "${plan[@]}" | rg -q "^nornicdb\\|[^|]*\\|.*${multi}" || fail "${multi} missing from nornicdb plan"
 	printf '%s\n' "${plan[@]}" | rg -q "^neo4j\\|[^|]*\\|.*${multi}" || fail "${multi} missing from neo4j plan"
 done
 
 # Shards must partition the real ledger plan, including every multi-Test field.
+# Shard 1/4 was the retired NornicDB leg: it selects nothing, so only
+# shards 2/4 to 4/4 partition the plan (CI runs only those three).
 shard_plan="${seed_dir}/shards.plan"
 : >"${shard_plan}"
-for shard in 1/4 2/4 3/4 4/4; do
+for shard in 2/4 3/4 4/4; do
     ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --shard "${shard}" >>"${shard_plan}"
 done
+ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --shard 1/4 >/dev/null 2>&1 &&
+	fail "retired nornicdb shard 1/4 produced a plan"
 printf '%s\n' "${plan[@]}" | sort >"${seed_dir}/full.plan"
 sort "${shard_plan}" >"${seed_dir}/shards.sorted"
 cmp "${seed_dir}/full.plan" "${seed_dir}/shards.sorted" || fail "shards lose or duplicate ledger coverage"

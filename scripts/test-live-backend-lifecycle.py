@@ -53,7 +53,7 @@ exit 0
         # fixture runs the runner with the mode off and stub docker, as a laptop does.
         environment.pop("GITHUB_ACTIONS", None)
         result = subprocess.run(["bash", str(ROOT / "scripts/run-live-backend-tests.sh"),
-                                 "--shard", "1/4", "--results", str(root / "result.json")],
+                                 "--shard", "2/4", "--results", str(root / "result.json")],
                                 env=environment, capture_output=True, text=True, check=False)
         return result, root, directory
 
@@ -84,7 +84,7 @@ exit 0
 
     def test_failed_test_attempts_rest_and_reports_failure(self) -> None:
         selected = subprocess.check_output(
-            ["bash", str(ROOT / "scripts/run-live-backend-tests.sh"), "--shard", "1/4"],
+            ["bash", str(ROOT / "scripts/run-live-backend-tests.sh"), "--shard", "2/4"],
             env=dict(os.environ, ESHU_LIVE_RUNNER_SELFTEST="plan"), text=True).splitlines()
         result, root, directory = self.run_fixture(False, True)
         with directory:

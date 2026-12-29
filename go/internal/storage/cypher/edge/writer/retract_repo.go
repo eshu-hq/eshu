@@ -141,10 +141,7 @@ func repoDependencyRetractParameters(repoIDs []string, evidenceSource string, su
 
 // executeRepoDependencyRetractStatements runs the source-capable repo-dependency
 // retract statements sequentially, each in its own transaction — deliberately
-// NOT grouped through ExecuteGroup, for the same NornicDB v1.1.11
-// managed-transaction reason documented on executeCodeCallRetractStatements
-// (measured here too: the grouped path left the first statement's typed
-// relationship edges undeleted). Code-import evidence omits RUNS_ON because
+// NOT grouped through ExecuteGroup. Code-import evidence omits RUNS_ON because
 // that producer only emits DEPENDS_ON; all other sources retain the RUNS_ON
 // cleanup. Each statement is independently scoped and idempotent, so sequential
 // execution is safe.

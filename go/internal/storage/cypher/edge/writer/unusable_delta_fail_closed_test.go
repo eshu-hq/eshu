@@ -240,11 +240,8 @@ func TestUnusableDeltaRefreshFailsClosedInsteadOfRetractingRepoWide(t *testing.T
 				t.Fatalf("refresh intent repository = %q, want %q", got, unusableDeltaRepoID)
 			}
 
-			// sqlSequentialRecordingExecutor doubles as the OrphanSweepReader
-			// shell exec's retract requires; the other three never read.
-			executor := &sqlSequentialRecordingExecutor{readConnected: map[string]bool{}}
+			executor := &sqlSequentialRecordingExecutor{}
 			writer := NewEdgeWriter(executor, 0)
-			writer.Reader = executor
 
 			err := writer.RetractEdges(ctx, tc.retractDomain, refreshRows, tc.evidenceSource)
 

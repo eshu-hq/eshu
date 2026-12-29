@@ -111,11 +111,11 @@ func TestFluxHelmScopeMaterializationEntitySourcesHaveFiles(t *testing.T) {
 
 // TestReducerCanonicalFluxReconcilesFromEdgeRetractGraphTruth proves the
 // RECONCILES_FROM retract deletes only the stale generation's edge while both
-// old and new source-CR endpoints survive, on a real NornicDB, through the
+// old and new source-CR endpoints survive, on a real Neo4j, through the
 // production CanonicalNodeWriter.
 func TestReducerCanonicalFluxReconcilesFromEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the canonical Flux edge retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the canonical Flux edge retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
@@ -291,13 +291,13 @@ func fluxHelmScopeMaterialization(repoID, repoPath, generationID string, firstGe
 
 // TestReducerCanonicalFluxHelmReconcilesFromEdgeRetractGraphTruth proves the
 // RECONCILES_FROM retract deletes only the stale generation's edge while both
-// old and new source-CR endpoints survive, on a real NornicDB, through the
+// old and new source-CR endpoints survive, on a real Neo4j, through the
 // production CanonicalNodeWriter -- for the FluxHelmRelease anchor kind
 // (issue #5483 C1), mirroring
 // TestReducerCanonicalFluxReconcilesFromEdgeRetractGraphTruth above.
 func TestReducerCanonicalFluxHelmReconcilesFromEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the canonical Flux Helm edge retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the canonical Flux Helm edge retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

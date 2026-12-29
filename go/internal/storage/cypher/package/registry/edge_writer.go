@@ -8,12 +8,8 @@ import (
 )
 
 // Package registry edges are written in a deferred second write group, separate
-// from the node phases. NornicDB does not make a node created with multiple
-// labels (e.g. PackageVersion:PackageRegistryPackageVersion) visible to a later
-// same-transaction UNWIND-driven MATCH, so an inline `MATCH ... MERGE edge`
-// against a node MERGE'd earlier in the same atomic transaction finds nothing.
-// Splitting the edge MERGEs into a group that runs after the node group commits
-// lets the MATCH resolve against committed, per-label-indexed nodes.
+// from the node phases, so the edge MATCH clauses resolve against committed,
+// per-label-indexed nodes.
 const (
 	// PhaseVersionEdges is the deferred edge-write phase for the HAS_VERSION edge.
 	PhaseVersionEdges = "package_registry_version_edges"
@@ -41,11 +37,9 @@ SET depends.generation_id = row.generation_id,
 
 // BuildVersionEdgePart describes the deferred HAS_VERSION edge MERGE that
 // attaches each PackageVersion to its owning Package. It runs as a separate
-// write group after the Package and PackageVersion node phases commit,
-// because NornicDB does not make a node created with multiple labels visible
-// to a later same-transaction UNWIND-driven MATCH. The edge rows reuse the
-// version node row parameters; only package_id, uid, and generation_id are
-// referenced.
+// write group after the Package and PackageVersion node phases commit. The
+// edge rows reuse the version node row parameters; only package_id, uid, and
+// generation_id are referenced.
 func BuildVersionEdgePart(mat canonical.CanonicalMaterialization) Part {
 	return Part{
 		Cypher: canonicalPackageRegistryVersionEdgeCypher,
@@ -58,8 +52,8 @@ func BuildVersionEdgePart(mat canonical.CanonicalMaterialization) Part {
 // BuildDependencyEdgePart describes the deferred DECLARES_DEPENDENCY and
 // DEPENDS_ON_PACKAGE edge MERGEs. It runs as a separate write group after the
 // PackageVersion, PackageDependency, and dependency-target Package node
-// phases commit, for the same NornicDB read-your-writes reason as the version
-// edge phase. The edge rows reuse the dependency node row parameters.
+// phases commit, matching the version edge phase. The edge rows reuse the
+// dependency node row parameters.
 func BuildDependencyEdgePart(mat canonical.CanonicalMaterialization) Part {
 	return Part{
 		Cypher: canonicalPackageRegistryDependencyEdgeCypher,

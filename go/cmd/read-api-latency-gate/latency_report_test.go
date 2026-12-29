@@ -31,7 +31,7 @@ func TestBuildLatencyReportIncludesColdAndWarmStats(t *testing.T) {
 			WarmRunP95s: []time.Duration{22 * time.Millisecond, 26 * time.Millisecond},
 		},
 	}
-	report := BuildLatencyReport(LatencyReportIdentity{Backend: "nornicdb", Runs: 3, Iterations: 2, Warmups: 2}, results)
+	report := BuildLatencyReport(LatencyReportIdentity{Backend: "neo4j", Runs: 3, Iterations: 2, Warmups: 2}, results)
 
 	if report.SchemaVersion != 1 {
 		t.Fatalf("SchemaVersion = %d, want 1", report.SchemaVersion)
@@ -98,7 +98,7 @@ func TestBuildLatencyReportDoesNotPanicWhenWarmRunP95sIsShorterThanWarmSamples(t
 			WarmRunP95s: nil,
 		},
 	}
-	report := BuildLatencyReport(LatencyReportIdentity{Backend: "nornicdb", Runs: 3, Iterations: 2, Warmups: 2}, results)
+	report := BuildLatencyReport(LatencyReportIdentity{Backend: "neo4j", Runs: 3, Iterations: 2, Warmups: 2}, results)
 	if got := report.Routes[0].Warm; got != nil {
 		t.Errorf("Warm = %+v, want nil when WarmRunP95s is empty despite non-empty WarmSamples", got)
 	}
@@ -111,7 +111,7 @@ func TestBuildLatencyReportOmitsWarmWhenRunsIsOne(t *testing.T) {
 	results := []RouteLatency{
 		{Route: "GET /cold-only", Exercised: true, Status: 200, Samples: []time.Duration{5 * time.Millisecond}},
 	}
-	report := BuildLatencyReport(LatencyReportIdentity{Backend: "nornicdb", Runs: 1, Iterations: 1, Warmups: 2}, results)
+	report := BuildLatencyReport(LatencyReportIdentity{Backend: "neo4j", Runs: 1, Iterations: 1, Warmups: 2}, results)
 	if report.Routes[0].Warm != nil {
 		t.Errorf("Warm = %+v, want nil when Runs<=1 (no warm pass ever ran)", report.Routes[0].Warm)
 	}
@@ -126,7 +126,7 @@ func TestBuildLatencyReportOmitsWarmWhenRunsIsOne(t *testing.T) {
 // and the report must not synthesize stats from nothing.
 func TestBuildLatencyReportSkipsSamplesForNotExercisedRoute(t *testing.T) {
 	results := []RouteLatency{{Route: "GET /needs-scope", Exercised: false, Status: 400}}
-	report := BuildLatencyReport(LatencyReportIdentity{Backend: "nornicdb", Runs: 1, Iterations: 20, Warmups: 2}, results)
+	report := BuildLatencyReport(LatencyReportIdentity{Backend: "neo4j", Runs: 1, Iterations: 20, Warmups: 2}, results)
 	r := report.Routes[0]
 	if r.ColdSamplesMS != nil || r.WarmSamplesMS != nil || r.Warm != nil {
 		t.Errorf("not-exercised route carries sample data: %+v", r)

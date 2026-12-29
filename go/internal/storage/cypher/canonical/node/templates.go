@@ -20,11 +20,11 @@ DETACH DELETE f`
 // The delta file/directory DELETE statements below seed their worklist with
 // a positive `IN $file_paths` / `IN $directory_paths` predicate, never an
 // `UNWIND ... AS ...` seed plus compound WHERE. Measured on the pinned
-// NornicDB v1.3.3 backend at 600k-node scale, the UNWIND-seeded compound
+// the graph backend v1.3.3 backend at 600k-node scale, the UNWIND-seeded compound
 // shape costs 87-216s per execution while the IN shape costs 0.1-9s with an
 // identical deleted row set (issue #6715). The phase-group chunker splits
 // both shapes at the same batch size, and the IN shape is the one proven
-// grouped-transaction-safe (see docs/internal/nornicdb/pitfalls.md), so the rewrite keeps
+// grouped-transaction-safe (see the graph backend pitfalls notes), so the rewrite keeps
 // batching, replay safety, and the anchor-direction rule (every traversal
 // still expands from its bound variable).
 const RetractDeltaDeletedFilesCypher = `MATCH (f:File)
@@ -77,7 +77,7 @@ DELETE r`
 // written from the anchored node outward, with a `<-` arrow, rather than from
 // the unbound `(:Directory)` side.
 //
-// The direction is load-bearing on NornicDB, not style. Written the other way
+// The direction is load-bearing on the graph backend, not style. Written the other way
 // round — `MATCH (:Directory)-[r:CONTAINS]->(f)` — the executor cold-plans a
 // full Directory label scan and re-joins the CONTAINS fanout to `f`, so the
 // cost tracks the whole graph's Directory population instead of the handful of
@@ -161,7 +161,7 @@ DETACH DELETE r`
 // and workload_instance_repo_id indexes; Endpoint matches on the
 // endpoint_repo_id index (both in go/internal/graph/schema_tables_indexes.go),
 // so every leg seeks instead of scanning. The statements carry no OPTIONAL
-// MATCH + WITH collect composition, so the #8173 NornicDB defect does not
+// MATCH + WITH collect composition, so the #8173 the graph backend defect does not
 // apply and both backends emit the same shape.
 const RepositoryRetirementWorkloadCascadeCypher = `MATCH (r:Repository {path: $path})
 WHERE r.id <> $repo_id
@@ -195,7 +195,7 @@ SET r.name = $name, r.path = $path, r.local_path = $local_path,
 // parent (Repository for depth-0, the parent Directory for depth-N) and runs as
 // a LATER phase, after the node phase commits.
 //
-// The split is required by the NornicDB phase-group executor (the production
+// The split is required by the graph backend phase-group executor (the production
 // projector + B-7 gate path): it runs each write phase as one transaction that
 // does NOT give a later statement's `MATCH` read-your-writes against an earlier
 // statement's MERGE in the same phase. The previous combined write emitted the
@@ -252,7 +252,7 @@ SET dirRel.evidence_source = 'projector/canonical',
 
 // The create_missing templates skip files that already exist with a
 // correlated, index-backed OPTIONAL MATCH on File.path. Do not use
-// NOT EXISTS { MATCH (:File {path: row.path}) }: NornicDB v1.3.3 evaluates an
+// NOT EXISTS { MATCH (:File {path: row.path}) }: the graph backend v1.3.3 evaluates an
 // uncorrelated existence subquery by loading every File node per row and never
 // matches row.path, so it scanned the whole label and re-stamped existing
 // files (#6798).
@@ -340,15 +340,11 @@ SET repoRel.evidence_source = 'projector/canonical',
 
 // EntityUpsertTemplate is formatted with the graph label at write
 // time. It intentionally writes only the entity node so rows can batch across
-// files and stay aligned with NornicDB's simple UNWIND/MERGE hot path.
+// files and stay aligned with the simple UNWIND/MERGE hot path.
 // anchor-census: dynamic-label writer; label set bounded by TestEntityUpsertTemplateLabelsAreAnchorLabels
 const EntityUpsertTemplate = `UNWIND $rows AS row
 MERGE (n:%s {uid: row.entity_id})
 SET n += row.props`
-
-// anchor-census: dynamic-label writer; label set bounded by TestEntityUpsertTemplateLabelsAreAnchorLabels
-const EntitySingletonUpsertTemplate = `MERGE (n:%s {uid: $entity_id})
-SET n += $props`
 
 // anchor-census: dynamic-label writer; label set bounded by TestEntityUpsertTemplateLabelsAreAnchorLabels
 const EntityFileScopedUpsertWithContainmentTemplate = `UNWIND $rows AS row
@@ -368,14 +364,6 @@ MERGE (f)-[rel:CONTAINS]->(n)
 SET rel.evidence_source = 'projector/canonical',
     rel.generation_id = row.generation_id`
 
-// anchor-census: dynamic-label writer; label set bounded by TestEntityUpsertTemplateLabelsAreAnchorLabels
-const EntitySingletonUpsertWithContainmentTemplate = `MATCH (f:File {path: $file_path})
-MERGE (n:%s {uid: $entity_id})
-SET n += $props
-MERGE (f)-[rel:CONTAINS]->(n)
-SET rel.evidence_source = 'projector/canonical',
-    rel.generation_id = $generation_id`
-
 const EntityContainmentEdgeTemplate = `UNWIND $rows AS row
 MATCH (f:File {path: $file_path})
 MATCH (n:%s {uid: row.entity_id})
@@ -394,7 +382,7 @@ SET rel.evidence_source = 'projector/canonical',
 // HasParameterEdgeCypher upserts Parameter nodes and the
 // HAS_PARAMETER relationship from Function to Parameter. The SET assignments
 // for p and rel are split into two clauses (one per target variable) so
-// NornicDB's executeUnwindMergeChainBatch fast path engages — its
+// the graph backend's executeUnwindMergeChainBatch fast path engages — its
 // parseUnwindSimpleSetAssignments helper enforces single-variable SET bodies
 // and bails the whole chain-batch plan on a multi-variable SET. The split is
 // semantically equivalent per Cypher spec.

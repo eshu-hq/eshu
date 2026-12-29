@@ -74,16 +74,15 @@ func semanticEntityFixtureRows() []semantic.EntityRow {
 
 // newInstrumentedSemanticEntityWriter builds the production
 // entity.SemanticEntityWriter using the same constructor
-// (NewSemanticEntityWriterWithCanonicalNodeRows + WithLabelScopedRetract) the
-// NornicDB deployment path selects (go/cmd/reducer/neo4j_wiring.go
-// semanticEntityWriterForGraphBackend), wired over a groupCountingExecutor
-// wrapped by the production cypher.InstrumentedExecutor. InstrumentedExecutor
-// is the same wrapper go/cmd/reducer/observed_service_wiring.go applies to the
-// real Neo4j/NornicDB executor, and it records
-// eshu_dp_neo4j_batches_executed_total on every UNWIND-shaped statement (one
-// per statement carrying a "rows" parameter) via its production
-// recordStatementBatchMetrics helper — the PRIMARY instrument this scenario
-// asserts, not a hand-counted statement slice.
+// (NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder) the Neo4j
+// deployment path selects (go/cmd/reducer/neo4j_wiring.go), wired over a
+// groupCountingExecutor wrapped by the production cypher.InstrumentedExecutor.
+// InstrumentedExecutor is the same wrapper
+// go/cmd/reducer/observed_service_wiring.go applies to the real Neo4j
+// executor, and it records eshu_dp_neo4j_batches_executed_total on every
+// UNWIND-shaped statement (one per statement carrying a "rows" parameter) via
+// its production recordStatementBatchMetrics helper — the PRIMARY instrument
+// this scenario asserts, not a hand-counted statement slice.
 func newInstrumentedSemanticEntityWriter(t *testing.T) (
 	writer *entity.SemanticEntityWriter,
 	exec *groupCountingExecutor,
@@ -94,7 +93,7 @@ func newInstrumentedSemanticEntityWriter(t *testing.T) (
 	inst, manualReader := newManualReaderInstruments(t)
 	exec = &groupCountingExecutor{}
 	instrumented := &cypher.InstrumentedExecutor{Inner: exec, Instruments: inst}
-	writer = entity.NewSemanticEntityWriterWithCanonicalNodeRows(instrumented, 500).WithLabelScopedRetract()
+	writer = entity.NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(instrumented, 500)
 	return writer, exec, manualReader
 }
 

@@ -5,7 +5,7 @@
 # WIRED: scripts/verify-ifa-fault-injection.sh sources this file and runs
 # all three cells (baseline_codeowners, kill-worker-after-claim-codeowners,
 # fail-graph-write-once-then-succeed-codeowners) against a live Postgres +
-# NornicDB stack. The cells rely on the driver's strict mode and globals
+# Neo4j stack. The cells rely on the driver's strict mode and globals
 # (bin_dir, tagged_bin_dir, log_dir, work_dir, use_compose, compose_file,
 # FAULT_COMPOSE_PROJECT, ESHU_POSTGRES_DSN, CLAIMED_ROW_WAIT_TIMEOUT,
 # wall_times, bg_pids, log, die, plus the fresh_stack / drive_all_cassettes /

@@ -16,7 +16,7 @@ import (
 // UNWIND, no MERGE.
 //
 // Two historical backend facts were verified directly against the formerly
-// pinned NornicDB module (v1.0.45, retired) before writing this shape,
+// graph backend module (v1.0.45, retired) before writing this shape,
 // mirroring the #5441 review round 9 tracing methodology this file's sibling
 // (tfstate_canonical_writer.go) already documents:
 //
@@ -47,7 +47,7 @@ import (
 // Both facts are STATIC evidence from the pinned module's source and its own
 // test suite; TestTerraformStateResourceMigrationLive
 // (tfstate_canonical_writer_retract_live_test.go) is the empirical
-// counterpart against a running NornicDB instance, required by this
+// counterpart against a running the graph backend instance, required by this
 // repository's Cypher rigor discipline before trusting a shape that "parses"
 // as one that "executes as written."
 const TerraformStateResourceMigrationCypher = `MATCH (r:TerraformResource)

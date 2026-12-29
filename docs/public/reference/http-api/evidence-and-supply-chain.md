@@ -318,10 +318,10 @@ set `visibility: public` on that collector target.
   OLD result set client-filtered to `visibility=='public'`, symmetric
   set-difference on `package_id` = 0/0 (108000/108000 match on shape (a); 0/0
   on shape (b)). The literal decision-doc shape (inline `MATCH` property +
-  trailing `WHERE`) was DISPROVEN -- see
-  docs/internal/nornicdb/pitfalls.md ("Inline MATCH Property Pattern
-  Silently Dropped By A Trailing WHERE"); it silently drops the `$ecosystem`
-  anchor and both a correctness leak and a full-scan regression.
+  trailing `WHERE`) was DISPROVEN on the retired NornicDB backend (the inline
+  `MATCH` property pattern silently dropped by a trailing `WHERE`); it
+  silently drops the `$ecosystem` anchor and both a correctness leak and a
+  full-scan regression.
 - Correlation-grant probe (`ListPackageRegistryCorrelations`, `Limit: 1`):
   worst case is a hyper-consumed package with ~15,000 correlation rows (5,000
   granted-repository-shaped scopes x 3 fact kinds) inside a 1M-row

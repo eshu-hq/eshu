@@ -9,12 +9,11 @@
 // (sequential Execute, never ExecuteGroup) from the start, following the fix
 // the sibling #4367 cloud-correlation and IAM writers needed
 // (delta_tier_reducer_cloud_edge_retract_live_test.go,
-// delta_tier_reducer_iam_edge_retract_live_test.go): on the pinned NornicDB
-// v1.1.11, a DELETE dispatched through ExecuteGroup (a managed Bolt
-// transaction) under-applies even for a single statement (see
-// docs/internal/nornicdb/pitfalls.md); the identical statement run as
+// delta_tier_reducer_iam_edge_retract_live_test.go): a DELETE dispatched
+// through ExecuteGroup (a managed Bolt transaction) under-applies even
+// for a single statement; the identical statement run as
 // an auto-commit transaction (Execute) deletes correctly. This test proves
-// the write/retract graph truth on a real NornicDB and additionally proves
+// the write/retract graph truth on a real Neo4j and additionally proves
 // the cross-label endpoint shape this writer introduces (source
 // :CloudResource, target :ContainerImage — every prior #4367/#5450-sibling
 // writer this offlinetier package covers is CloudResource-to-CloudResource or
@@ -62,11 +61,11 @@ const (
 
 // TestReducerAWSCloudImageEdgeRetractGraphTruth proves the
 // AWS_lambda_function_uses_image CloudResource -> ContainerImage retract path
-// deletes only the in-scope edge on a real NornicDB, never dispatches through
+// deletes only the in-scope edge on a real Neo4j, never dispatches through
 // ExecuteGroup, and never touches either endpoint node.
 func TestReducerAWSCloudImageEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the AWS cloud-image edge retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the AWS cloud-image edge retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

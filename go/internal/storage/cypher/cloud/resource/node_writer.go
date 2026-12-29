@@ -28,9 +28,8 @@ const canonicalPhaseCloudResource = "cloud_resource"
 // before the #5007 owner gate, which writes only the winning contributor's
 // own row, so the node's scope_id is the deterministic winner's scope.
 //
-// The shape mirrors the proven
-// TerraformResource canonical writer so it engages the same NornicDB
-// schema-backed uid lookup and Neo4j planner path.
+// The shape mirrors the proven TerraformResource canonical writer so it
+// engages the same schema-backed uid lookup and Neo4j planner path.
 const baseCloudResourceUpsertCypher = `UNWIND $rows AS row
 MERGE (r:CloudResource {uid: row.uid})
 SET r.id = row.uid,
@@ -83,20 +82,12 @@ type cloudResourceRowKeyDefault struct {
 // (excluding "uid", the MERGE identity every caller must already supply, and
 // "evidence_source", which WriteCloudResourceNodes itself always injects
 // below). WriteCloudResourceNodes uses it to default-fill any key a caller's
-// row map omits — issue #5714/#5055's shared-writer backstop (Option A,
-// chosen over an in-Cypher `coalesce` rewrite after both were measured live
-// against the pinned NornicDB image: see
-// (#5714)).
+// row map omits (#5714/#5055).
 //
 // Every present-and-set CloudResource row builder (AWS, Azure, GCP) already
-// supplies all of these keys explicitly (the #4995/#5450/#5714 precedent), so
-// this defaulting is normally a no-op; it exists so a FUTURE row builder that
-// forgets one cannot reproduce the class of bug this issue fixed. The pinned
-// NornicDB backend does not evaluate a key MISSING from one row of a
-// heterogeneous UNWIND $rows batch as null in a SET clause — it persists a
-// stringified representation of the row expression instead (e.g.
-// "row.workload_id", a non-empty string a query/join consumer would treat as
-// real data).
+// supplies all of these keys explicitly, so this defaulting is normally a
+// no-op; it exists as a defensive backstop so every row in a heterogeneous
+// UNWIND $rows batch carries a uniform key set.
 //
 // A fixed-order slice, not a map: WriteCloudResourceNodes runs this over
 // every row in a batch (up to DefaultBatchSize), and ranging a Go map costs
@@ -151,8 +142,7 @@ func defaultFillCloudResourceRow(row map[string]any) {
 
 // canonicalCloudResourceRetractCypher deletes CloudResource nodes for the
 // #6887 generation-diff retract. MATCH anchors on the stable uid identity
-// only — never a bare-label scan (a bare-label DETACH DELETE costs a
-// whole-store scan on NornicDB even with zero matches, #6822) — and carries
+// only (never a bare-label scan, #6822) and carries
 // no evidence_source predicate: the caller (graphowner Gate) already proved
 // via the global PG live-check that no family admits the uid, and predicating
 // on last-writer evidence_source would strand nodes a sibling family
@@ -186,9 +176,9 @@ func NewCloudResourceNodeWriter(executor sourcecypher.Executor, batchSize int) *
 }
 
 // NewCloudResourceNodeWriterWithDialect returns a CloudResourceNodeWriter
-// whose upsert follows searchKey: search.On (Neo4j) appends the infra search
-// key clause, search.Off (NornicDB) emits the statement byte for byte as
-// before the key existed. It panics on an invalid dialect.
+// whose upsert follows searchKey: search.On appends the infra search key
+// clause, search.Off emits the base statement without the key clause. It
+// panics on an invalid dialect.
 func NewCloudResourceNodeWriterWithDialect(executor sourcecypher.Executor, batchSize int, searchKey search.Dialect) *CloudResourceNodeWriter {
 	search.MustDialect(searchKey, "NewCloudResourceNodeWriterWithDialect")
 	return newCloudResourceNodeWriter(executor, batchSize, searchKey)
@@ -224,7 +214,7 @@ func (w *CloudResourceNodeWriter) WriteCloudResourceNodes(
 		for key, value := range row {
 			if key == "attributes" {
 				// #12976: winning_row->'attributes' is a Postgres owner-ledger
-				// map; Neo4j/NornicDB nodes do not store nested map properties.
+				// map; Neo4j nodes do not store nested map properties.
 				continue
 			}
 			cloned[key] = value
@@ -269,9 +259,7 @@ func (w *CloudResourceNodeWriter) WriteCloudResourceNodes(
 // uids in input order using batched UNWIND statements. The caller MUST have
 // proved every uid dead across all scopes (the graphowner Gate's global PG
 // live-check): the delete is unconditional once issued. Statements run
-// sequentially through Execute, never ExecuteGroup — on NornicDB a retract
-// inside a managed transaction can under-apply even as a single statement
-// (#4367/#5128/#5146/#5152).
+// sequentially through Execute, never ExecuteGroup.
 func (w *CloudResourceNodeWriter) RetractCloudResourceNodes(
 	ctx context.Context,
 	uids []string,

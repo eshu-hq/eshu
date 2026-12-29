@@ -22,7 +22,7 @@ func (e *semanticEntityBenchExecutor) Execute(context.Context, sourcecypher.Stat
 	return nil
 }
 
-func BenchmarkSemanticEntityWriterNornicDBConcurrentDistinctRepos(b *testing.B) {
+func BenchmarkSemanticEntityWriterConcurrentDistinctRepos(b *testing.B) {
 	writes := make([]semantic.EntityWrite, 8)
 	for i := range writes {
 		repoID := fmt.Sprintf("repo:bench:semantic:%02d", i)
@@ -59,10 +59,10 @@ func BenchmarkSemanticEntityWriterNornicDBConcurrentDistinctRepos(b *testing.B) 
 	}
 
 	exec := &semanticEntityBenchExecutor{}
-	writer := NewSemanticEntityWriterWithCanonicalNodeRows(
+	writer := NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(
 		sourcecypher.ExecuteOnlyExecutor{Inner: exec},
 		10,
-	).WithLabelScopedRetract()
+	)
 
 	var next atomic.Uint64
 	b.ReportAllocs()

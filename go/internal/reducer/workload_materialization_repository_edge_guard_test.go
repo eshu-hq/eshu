@@ -16,9 +16,8 @@ import (
 // The #7285 guard (review F1): with a graph reader wired, the stale
 // repository-edge retract reads the repository's current DEFINES and
 // repository-side EXPOSES_ENDPOINT targets first and deletes only the stale
-// ones by id. A steady-state run issues no DELETE, because on NornicDB a
-// zero-row relationship DELETE costs proportional to store size
-// (NornicDB#296, docs/internal/nornicdb/pitfalls.md).
+// ones by id. A steady-state run issues no DELETE, because a zero-row
+// relationship DELETE costs proportional to store size.
 
 // repoEdgeGraphReader serves the guard's two reads from a fixed graph.
 type repoEdgeGraphReader struct {

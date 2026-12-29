@@ -10,14 +10,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 )
 
-// canonicalPhasePackageRegistryArtifacts is the node-write phase for
-// PackageArtifact nodes. canonicalPhasePackageRegistryArtifactEdges is the
-// deferred edge-write phase for the HAS_ARTIFACT edge from the owning
-// PackageVersion, split out for the same NornicDB read-your-writes reason
-// documented on package_registry_edge_writer.go: a node created with multiple
-// labels (PackageArtifact:PackageRegistryPackageArtifact) is not visible to a
-// same-transaction UNWIND-driven MATCH, so the edge MUST run after the node
-// phases commit.
+// PhaseArtifacts is the node-write phase for PackageArtifact nodes.
+// PhaseArtifactEdges is the deferred edge-write phase for the HAS_ARTIFACT
+// edge from the owning PackageVersion, run after the node phases commit.
 const (
 	// PhaseArtifacts is the node-write phase for PackageArtifact nodes.
 	PhaseArtifacts = "package_registry_artifacts"
@@ -98,8 +93,8 @@ func BuildArtifactPart(mat canonical.CanonicalMaterialization) Part {
 // BuildArtifactEdgePart describes the deferred HAS_ARTIFACT edge MERGE that
 // attaches each PackageArtifact to its owning PackageVersion. It runs as a
 // separate write group after the PackageVersion and PackageArtifact node
-// phases commit, for the same NornicDB read-your-writes reason as the
-// version and dependency edge phases in edge_writer.go.
+// phases commit, matching the version and dependency edge phases in
+// edge_writer.go.
 func BuildArtifactEdgePart(mat canonical.CanonicalMaterialization) Part {
 	return Part{
 		Cypher: canonicalPackageRegistryArtifactEdgeCypher,
@@ -148,7 +143,7 @@ func ArtifactRows(mat canonical.CanonicalMaterialization) []map[string]any {
 }
 
 // packageRegistryHashPairs flattens an algorithm->digest map into a sorted
-// "algorithm:digest" string list, or nil when empty. Neo4j/NornicDB node
+// "algorithm:digest" string list, or nil when empty. Neo4j node
 // properties cannot hold a nested map, so this is the property-safe encoding
 // that keeps each digest bound to its algorithm (unlike
 // PackageRegistryVersionRow.Checksums, which the pre-existing

@@ -44,7 +44,7 @@ var RationaleExplainsTargetLabels = []string{
 }
 
 // BatchCanonicalRationaleExplainsEdgeCypher targets its MATCH with a label
-// disjunction plus an inline {uid: ...} anchor. Probed on NornicDB v1.1.11:
+// disjunction plus an inline {uid: ...} anchor. Probed on the graph backend v1.1.11:
 // this UNWIND + disjunction + inline-property shape matches and creates every
 // edge, unlike a bare MATCH whose disjunction-labeled node is filtered by a
 // WHERE predicate, which matches zero rows (#5116 — the reason the delta
@@ -84,7 +84,7 @@ DELETE rel`
 // ProbeRationaleEdgesCypher mirrors RetractRationaleEdgesCypher's MATCH/WHERE
 // exactly, replacing DELETE rel with a bounded read, so RetractEdges can probe
 // whether the paired retract would remove anything before paying for it
-// (#5998: on the pinned NornicDB build the DELETE shape above costs ~18s per
+// (#5998: on the graph backend build the DELETE shape above costs ~18s per
 // STATEMENT regardless of rows deleted, because cost tracks store size, and one
 // statement binds every repository in the RetractEdges batch
 // (ledger:5998-zero-row-explains-delete-large-store) -- do not multiply that
@@ -116,7 +116,7 @@ RETURN true LIMIT 1`
 
 // The delta (by-file) EXPLAINS retract is built per target label by
 // buildRationaleDeltaRetractStatements in edge/writer/rationale_labels.go, not
-// as a single constant: on NornicDB v1.1.11 a bare MATCH whose target carries
+// as a single constant: on the graph backend v1.1.11 a bare MATCH whose target carries
 // a node-label disjunction matches zero rows (probed — the disjunction retract
 // deleted nothing while the same per-label statements deleted every edge), so
 // a single combined statement silently left the changed file's stale EXPLAINS

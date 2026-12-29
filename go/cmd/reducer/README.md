@@ -154,13 +154,6 @@ All env vars parsed in `config.go` and `neo4j_wiring.go`.
 Set only one claim-domain variable. The reducer fails startup when both are
 present so a global legacy value cannot silently override a Helm lane allowlist.
 
-### Claim gating
-
-| Variable | Purpose |
-| --- | --- |
-| `ESHU_REDUCER_EXPECTED_SOURCE_LOCAL_PROJECTORS` | Semantic-entity claims wait until this many source-local projectors have published |
-| `ESHU_REDUCER_SEMANTIC_ENTITY_CLAIM_LIMIT` | Optional cap on cross-scope semantic-entity claims; unset keeps the cap disabled |
-
 ### Poison dead-letter liveness
 
 The poison **stuck-gauge** (`eshu_dp_poison_dead_letter_scopes` / `_items` /

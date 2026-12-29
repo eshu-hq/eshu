@@ -6,21 +6,21 @@ package backendconformance
 import sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 // The answer-truth cases cover the query shapes that returned wrong answers
-// with no error on older NornicDB builds (#6689): the right number of rows
+// with no error on older backend builds (#6689): the right number of rows
 // with wrong values, which only an exact-row assertion can see. Each is the
 // shape of a production read-model statement:
 //
 //   - count(DISTINCT) over a chain that reaches the same node on several paths
-//     (graph-summary and repo-context platform_count, orneryd/NornicDB#362);
+//     (graph-summary and repo-context platform_count, #362);
 //   - collect(DISTINCT) over repeated values (catalog workload environments,
-//     orneryd/NornicDB#368);
+//     #368);
 //   - a node-only anchor followed by two OPTIONAL MATCHes, projecting the
 //     optional-bound nodes' properties (entity context and infra relationships,
-//     orneryd/NornicDB#364, #369, #370);
+//     #364, #369, #370);
 //   - an OPTIONAL MATCH after a WITH that aggregates (repository graph
 //     coverage).
 //
-// All four return the exact rows below on NornicDB v1.3.3 and on Neo4j. They
+// All four return the exact rows below on Neo4j. They
 // run in the default corpora so a backend regression fails the blocking live
 // conformance gate instead of reaching an API or MCP answer.
 

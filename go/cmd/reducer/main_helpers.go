@@ -60,18 +60,14 @@ const reducerHeartbeatInterval = reducerClaimLeaseDuration / 2
 // value the queue fences an acknowledgement on, so both read this constant.
 const reducerWorkQueueLeaseOwner = "reducer"
 
-// configureReducerQueue builds the reducer work queue and applies the retry,
-// claim-domain, projector-drain, and semantic-claim tuning loaded from the
-// environment, logging the source-local-projector and semantic-claim-limit
-// settings when they are active. Extracted from buildReducerService to keep
-// main.go within the repo file-size budget.
+// configureReducerQueue builds the reducer work queue and applies the retry
+// and claim-domain tuning loaded from the environment. Extracted from
+// buildReducerService to keep main.go within the repo file-size budget.
 func configureReducerQueue(
 	database db.ExecQueryer,
 	retryCfg runtimecfg.RetryPolicyConfig,
 	claimDomains []reducercontract.Domain,
-	projectorDrainGate bool,
 	getenv func(string) string,
-	graphBackend runtimecfg.GraphBackend,
 	clk clock.Clock,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
@@ -101,21 +97,6 @@ func configureReducerQueue(
 	}
 	workQueue.Logger = logger
 	workQueue.ClaimDomains = claimDomains
-	workQueue.RequireProjectorDrainBeforeClaim = projectorDrainGate
-	workQueue.ExpectedSourceLocalProjectors = loadReducerExpectedSourceLocalProjectors(getenv)
-	workQueue.SemanticEntityClaimLimit = loadReducerSemanticEntityClaimLimit(getenv, graphBackend)
-	if workQueue.ExpectedSourceLocalProjectors > 0 && logger != nil {
-		logger.Info(
-			"semantic reducers will wait for expected source-local projectors",
-			"expected_source_local_projectors", workQueue.ExpectedSourceLocalProjectors,
-		)
-	}
-	if projectorDrainGate && logger != nil {
-		logger.Info(
-			"semantic reducer claim limit configured",
-			"semantic_entity_claim_limit", workQueue.SemanticEntityClaimLimit,
-		)
-	}
 	return workQueue, nil
 }
 

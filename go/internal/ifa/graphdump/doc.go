@@ -14,7 +14,7 @@
 //
 // # Content addressing, not ID addressing
 //
-// A graph backend element ID (NornicDB's or Neo4j's internal node/edge
+// A graph backend element ID (the backend's internal node/edge
 // handle) is run-local: it depends on insertion order and internal storage
 // layout, not on graph content, so two runs of an identical write workload
 // can assign the same logical node different element IDs. If Canonicalize
@@ -70,7 +70,7 @@
 // is exactly the failure mode the root AGENTS.md rule against serializing
 // work to mask a race and its accuracy-first rule exist to prevent. graphdump's answer to this
 // tradeoff is to start from the evidence: a prove-the-theory shim run
-// against a real populated NornicDB (demo-org cassette, AWS/Terraform/code
+// against a real populated graph backend (demo-org cassette, AWS/Terraform/code
 // collector output) found zero wall-clock, run-local, or internal-ID
 // properties exposed through labels()/properties() other than the reducer's
 // orphan-sweep marker. denylistKeys therefore ships with exactly one entry,

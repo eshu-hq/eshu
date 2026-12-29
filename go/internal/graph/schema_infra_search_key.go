@@ -97,7 +97,7 @@ func IsInfraSearchKeyLabel(label string) bool {
 // infra_search_key and infra_search_ovf on every infra search label. The
 // keyword analyzer keeps the whole key one term so a leading-wildcard query
 // matches a substring; eventually_consistent false makes a committed write
-// visible to the next read. NornicDB gets no such index: it cannot evaluate
+// visible to the next read. the graph backend gets no such index: it cannot evaluate
 // the writer clause that fills the key (it stores the expression text,
 // measured on the pinned image), so its writers omit the clause.
 func neo4jInfraSearchKeyIndex() string {

@@ -11,7 +11,7 @@ canonical graph into the search corpus.
 
 This package owns pure projection helpers and value types for
 `EshuSearchDocument`-shaped records. It does not query Postgres, write graph
-state, call NornicDB, expose API/MCP routes, or decide canonical truth.
+state, call the graph backend, expose API/MCP routes, or decide canonical truth.
 Collectors remain source-fact emitters, and reducers/query read models own any
 future search-document persistence.
 
@@ -61,6 +61,5 @@ failure class, as documented in
 
 ## Related docs
 
-- `docs/internal/design/430-nornicdb-graph-search-split.md`
 - `docs/internal/gates/search-document-projection.md`
 - `docs/public/reference/truth-label-protocol.md`

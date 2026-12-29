@@ -44,17 +44,10 @@ func postureExistenceBenchSeed(ctx context.Context, tb testing.TB, runner *boltR
 }
 
 // postureExistenceBenchCleanup deletes exactly the uids this run created, in
-// chunks of at most DefaultBatchSize. A single unchunked
-// `MATCH (r:CloudResource) WHERE r.uid STARTS WITH ... DETACH DELETE r`
-// against thousands of nodes reliably hit
-// Neo.TransientError.Transaction.Outdated on this backend (measured: the
-// N2000Stress and N500LargeStore cases below both failed cleanup this way,
-// exhausting the Bolt driver's 30s retry budget) -- an unanchored,
-// non-uid-keyed bulk delete is exactly the write shape
-// docs/internal/nornicdb/pitfalls.md warns is conflict-prone at
-// scale. Deleting by explicit uid list, chunked at the SAME bound production
-// write batches use, avoids it; this is cleanup-only and has no bearing on
-// the read latency this file measures.
+// chunks of at most DefaultBatchSize. Deleting by explicit uid list, chunked
+// at the same bound production write batches use, avoids large unanchored
+// scans during cleanup and has no bearing on the read latency this file
+// measures.
 func postureExistenceBenchCleanup(tb testing.TB, runner *boltRetractTestRunner, uidSets ...[]any) {
 	tb.Helper()
 	ctx := context.Background()

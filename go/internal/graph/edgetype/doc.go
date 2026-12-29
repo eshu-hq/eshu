@@ -13,7 +13,7 @@
 // old type.
 //
 // Cypher does not allow parameterizing a relationship type (`-[:$x]->` is
-// illegal on both backends), so writers necessarily weave the type into a
+// illegal on Neo4j), so writers necessarily weave the type into a
 // compile-time Cypher template. Writers that build Cypher with fmt.Sprintf
 // reference these constants directly; the remaining inline literals are bound to
 // this registry by TestNoUnregisteredEdgeLiteral, which fails CI if any

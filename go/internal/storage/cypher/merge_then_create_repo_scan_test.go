@@ -55,22 +55,9 @@ var (
 
 // hasNodeMergeThenCreate flags the exact statement class orneryd/NornicDB#359
 // silently drops: a statement that opens a node pattern with MERGE ( and
-// later, in the SAME statement, adds a real CREATE clause. NornicDB's
-// executeMultipleMerges splitter (splitMultipleMerges, pkg/cypher/merge.go on
-// the NornicDB side) does not treat CREATE as a clause boundary: the trailing
-// CREATE text is glued onto the second MERGE's segment and parsed as part of
-// it, and the segment loop has no CREATE branch at all, so neither the
-// second node MERGE nor the CREATE executes. The canonical repro:
-//
-//	MERGE (s:Workload {id:$s}) MERGE (t:Workload {id:$t}) CREATE (s)-[:DEPENDS_ON]->(t)
-//
-// reports success with 1 node written and 0 relationships, where Neo4j
-// reports 2 nodes and 1 relationship. See
-// docs/internal/nornicdb/write-shape-pitfalls.md ("Pitfall: A Node
-// MERGE Followed By CREATE In One Statement Silently Drops The Second MERGE
-// And The CREATE") for the full writeup and the shapes that avoid it -- only
-// a relationship MERGE is idempotent enough for Eshu writers; the others
-// avoid the NornicDB drop but run an unconditional CREATE.
+// later, in the SAME statement, adds a real CREATE clause. Only a
+// relationship MERGE is idempotent enough for Eshu writers; a trailing
+// unconditional CREATE duplicates relationships on retry.
 //
 // value is split on the literal character ';' before scanning, so a real
 // CREATE clause in a DIFFERENT statement never counts -- only a CREATE that
@@ -341,15 +328,13 @@ func scanForNodeMergeThenCreate(t *testing.T) (hits []string, scannedFiles int) 
 	return hits, scannedFiles
 }
 
-// TestNoNodeMergeThenCreateCyphersAcrossRepo is the repo-wide static guard
-// for orneryd/NornicDB#359. It parses every non-test .go file under go/cmd
-// and go/internal, collects every string literal's value (folding "+"
-// concatenation first), and fails if any of them contain a node MERGE(
-// pattern followed by a real CREATE( clause in the same statement -- the
-// exact shape NornicDB silently drops. See hasNodeMergeThenCreate and
-// scanFileHits for what this scan can and cannot see, and
-// docs/internal/nornicdb/write-shape-pitfalls.md for the full
-// writeup.
+// TestNoNodeMergeThenCreateCyphersAcrossRepo parses every non-test .go file
+// under go/cmd and go/internal, collects every string literal's value (folding
+// "+" concatenation first), and fails if any of them contain a node MERGE(
+// pattern followed by a real CREATE( clause in the same statement — Eshu
+// writers must use idempotent relationship MERGE instead of unconditional
+// CREATE. See hasNodeMergeThenCreate and scanFileHits for what this scan can
+// and cannot see.
 func TestNoNodeMergeThenCreateCyphersAcrossRepo(t *testing.T) {
 	t.Parallel()
 

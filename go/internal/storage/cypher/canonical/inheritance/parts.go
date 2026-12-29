@@ -9,7 +9,7 @@ package inheritance
 // its parent (the root retract wrappers are the callers).
 //
 // The inheritance retract fans out to one part per child label (see
-// InheritanceRetractParts): Drain-marking does not apply here — these parts
+// InheritanceRetractParts): these parts
 // run through the established retract dispatch, not the mixed
 // structural-edges phase group.
 type Part struct {

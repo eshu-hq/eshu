@@ -8,14 +8,13 @@ package offlinetier_test
 // (#5652) Part 3 (the
 // UNWIND-batched node.RefreshCurrent*Cypher DELETE statements in
 // go/internal/storage/cypher/canonical/node/templates.go). It drives the REAL
-// production CanonicalNodeWriter through the REAL NornicDB PhaseGroupExecutor
+// production CanonicalNodeWriter through the REAL PhaseGroupExecutor
 // (the same call site delta_tier_live_test.go uses), not a synthetic
 // standalone Cypher harness, because the dispatch mode -- managed transaction
 // vs auto-commit -- turned out to be the actual variable that determined
-// whether these DELETE statements applied on the pinned v1.1.11 image (see
-// docs/internal/nornicdb/query-pitfalls.md, "multiple DELETE
-// statements sharing a single managed Bolt transaction do not all apply...
-// Treat every retract DELETE as auto-commit-only"). Production's
+// whether these DELETE statements applied (multiple DELETE statements
+// sharing a single managed Bolt transaction do not all apply; treat
+// every retract DELETE as auto-commit-only). Production's
 // PhaseGroupExecutor.executeSequentialRetractPhase already routes every
 // OperationCanonicalRetract statement through auto-commit Execute, never
 // ExecuteGroup, so these tests establish whether the shipped Cypher text is
@@ -82,7 +81,7 @@ func refreshBaseMaterialization(genID string, first bool) canonical.CanonicalMat
 // import (there is none in gen2).
 func TestRefreshFileImportEdgesGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 to run the refresh-edge write-loss regression against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 to run the refresh-edge write-loss regression against a real Neo4j", liveTierEnv)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -155,7 +154,7 @@ func TestRefreshFileImportEdgesGraphTruth(t *testing.T) {
 // through the real production writer and PhaseGroupExecutor.
 func TestRefreshDirectoryFileEdgesGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 to run the refresh-edge write-loss regression against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 to run the refresh-edge write-loss regression against a real Neo4j", liveTierEnv)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -230,7 +229,7 @@ func TestRefreshDirectoryFileEdgesGraphTruth(t *testing.T) {
 // to this file's own repo scope so it can run independently.
 func TestRefreshDirectoryParentEdgesGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 to run the refresh-edge write-loss regression against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 to run the refresh-edge write-loss regression against a real Neo4j", liveTierEnv)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

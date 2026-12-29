@@ -29,7 +29,6 @@ func fluxReconcilesFromEdgeStatements(mat canonical.CanonicalMaterialization) []
 			Operation:  operation,
 			Cypher:     part.Cypher,
 			Parameters: part.Parameters,
-			Drain:      part.Drain,
 		})
 	}
 	return stmts

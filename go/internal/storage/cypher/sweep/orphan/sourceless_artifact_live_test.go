@@ -21,9 +21,8 @@ import (
 // any relationship as connected, so such an artifact is unreachable today.
 //
 // Gate: ESHU_CYPHER_BOLT_DSN must be set. When unset the test skips.
-// Backend-agnostic: the sweep semantics asserted here hold identically on
-// Neo4j and NornicDB (typed concrete-variable MATCH only, no negated
-// relationship predicates).
+// Uses typed concrete-variable MATCH only, with no negated relationship
+// predicates.
 func TestLiveOrphanSweepReachesSourcelessEvidenceArtifact(t *testing.T) {
 	runner := openBoltTestRunner(t)
 	t.Cleanup(func() { runner.close(context.Background()) })

@@ -11,9 +11,8 @@
 // test drives the REAL production writer
 // (cypher.NewCrossplaneSatisfiedByEdgeWriter) against liveExecutor, which
 // implements GroupExecutor exactly like production's reducerNeo4jExecutor, so
-// a retract that regressed to ExecuteGroup (the NornicDB v1.1.11 managed-
-// transaction-DELETE under-apply pitfall; see
-// docs/internal/nornicdb/pitfalls.md) would reproduce here.
+// a retract that regressed to ExecuteGroup (the managed-transaction
+// DELETE under-apply pitfall) would reproduce here.
 //
 // Two scenarios exercise the two ways a Claim stops resolving to an XRD:
 //   - claim removed: the Claim's K8sResource row disappears (a real delete
@@ -77,7 +76,7 @@ const (
 // that omits the no-longer-matching row).
 func TestReducerCrossplaneSatisfiedByEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the Crossplane SATISFIED_BY retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the Crossplane SATISFIED_BY retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

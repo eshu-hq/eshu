@@ -131,7 +131,7 @@ func blockedResourceConflictPolicy(domain reducercontract.Domain) reducerResourc
 // reducerConflictDomainKey returns the durable claim fence for one reducer
 // intent. The key remains scope-scoped so newer generations cannot overtake
 // older work for the same repo, while the domain separates graph families that
-// do not share the same NornicDB write-hot spots.
+// do not share the same graph write-hot spots.
 //
 // Platform-graph partition (#3672): before this change all five platform-graph
 // domains shared a single coarse (platform_graph, scopeKey) pair, so only one

@@ -32,10 +32,10 @@ Use `install-local-binaries.sh` when you need the full local binary set on
 binaries.
 
 `install-local-binaries.sh` builds only the local owner `eshu` binary with
-`ESHU_LOCAL_OWNER_BUILD_TAGS=nolocalllm` by default so local-authoritative mode
-embeds NornicDB in the owner process. The service binaries are built plainly,
-matching deployment mode. Set `ESHU_LOCAL_OWNER_BUILD_TAGS=` only when you
-intentionally want a plain local owner for explicit process-mode testing.
+`ESHU_LOCAL_OWNER_BUILD_TAGS=nolocalllm` by default. The service binaries are
+built plainly, matching deployment mode. Set `ESHU_LOCAL_OWNER_BUILD_TAGS=`
+only when you intentionally want a plain local owner for explicit process-mode
+testing.
 
 Set `ESHU_VERSION=<version>` to embed a specific version string. The script
 defaults to `dev`. Every installed Eshu binary accepts `--version` and `-v`;
@@ -141,8 +141,8 @@ before `workflow-coordinator` can plan scanner claims. Its harness is
 changes. It inspects the actual PR diff, including brand-new collector
 packages, and fails when changed Go code introduces Cypher, graph writes,
 worker claims, leases, batching, or concurrency behavior, or when Compose/Helm
-runtime config changes touch graph backend, worker, batching, timeout, pprof,
-or NornicDB knobs without a tracked docs/reference/package note containing both
+runtime config changes touch graph backend, worker, batching, timeout, or
+pprof knobs without a tracked docs/reference/package note containing both
 benchmark evidence and observability evidence markers.
 
 `verify-package-docs.sh` is the CI tripwire for package-local documentation.

@@ -6,13 +6,13 @@ package graphdump
 import "context"
 
 // Node is a graph node's canonicalizable identity: its label set and its
-// full property map, exactly as read from the graph backend (e.g. NornicDB's
-// `labels(n)` / `properties(n)`). Node intentionally carries no internal
+// full property map, exactly as read from the graph backend (e.g. the
+// backend's `labels(n)` / `properties(n)`). Node intentionally carries no internal
 // element ID, backend handle, or scan position — see the package doc for why
 // graph identity must be content-addressed rather than ID-addressed for a
 // determinism comparison to be meaningful.
 type Node struct {
-	// Labels holds every label projected onto the node. A NornicDB/Neo4j node
+	// Labels holds every label projected onto the node. A graph node
 	// may carry more than one label (see the package doc's proven-facts
 	// note); order is insignificant, Canonicalize sorts Labels before
 	// serializing.
@@ -51,7 +51,7 @@ type Edge struct {
 
 // Reader is the narrow read surface Canonicalize needs from a graph backend.
 // It exists so graphdump's canonicalization logic is unit-testable against an
-// in-memory fake, with no NornicDB/Neo4j/Docker dependency: production
+// in-memory fake, with no graph/Docker dependency: production
 // callers (the `ifa graph-dump` verb) implement Reader over a live Cypher
 // session — a bare
 // `MATCH (n) RETURN labels(n) AS labels, properties(n) AS props` for

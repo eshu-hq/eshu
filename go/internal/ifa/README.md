@@ -196,7 +196,7 @@ helper with no worker, queue, or deployed-service path.
   endpoint node's containment write never fires. Proven live (
   `sql_relationship_odu.go`'s `sqlFamilySchemaFileFact`/
   `sqlFamilyGetUserFunctionEntity` doc comments) against a real
-  Postgres+NornicDB stack: (1) every `content_entity` entity's graph-node
+  Postgres+graph stack: (1) every `content_entity` entity's graph-node
   write is `UNWIND $rows AS row MATCH (f:File {path: row.file_path}) MERGE
   (n:Label {uid: row.entity_id}) ...` — an inner join — so a `content_entity`
   fact whose `relative_path` names a file with no matching `file` fact
@@ -215,7 +215,7 @@ helper with no worker, queue, or deployed-service path.
   carrying `content_entity` facts must also carry a matching `file` fact for
   every `relative_path` it references.
 - `MutateCassette`'s two `MutationKind` values do NOT map onto one fixed
-  durable outcome. Proven empirically against a real Postgres + NornicDB stack
+  durable outcome. Proven empirically against a real Postgres + graph stack
   (`scripts/verify-ifa-dead-letter-determinism.sh`), not just by reading the
   decode seam: `MutationMissingField` is QUARANTINED per fact
   (`go/internal/reducer/schemadecode/factschema_decode.go`'s `partitionDecodeFailures`) —

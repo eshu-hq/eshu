@@ -20,12 +20,7 @@ func (r *boltOrphanSweepReader) Run(ctx context.Context, cypher string, params m
 }
 
 // legacyNotDashDashOrphanMarkCypher and legacyNotDashDashOrphanSweepCypher are
-// verbatim copies of the origin/main (pre-#5147) mark/sweep statements for
-// the File label (see git history of orphan_sweep.go before this branch).
-// They are reproduced here, not imported, specifically to demonstrate on the
-// live backend that the `NOT (n)--()` relationship-existence predicate never
-// matches -- the historical sweep is a silent no-op on both pinned NornicDB
-// backends. This is the RED reproduction the #5147 anti-join redesign fixes.
+// verbatim copies of the pre-#5147 mark/sweep statements for the File label.
 const (
 	legacyNotDashDashOrphanMarkCypher = `MATCH (n:File)
 WHERE n.evidence_source IS NOT NULL
@@ -43,12 +38,9 @@ DELETE n`
 )
 
 // TestLiveOrphanAntiJoinReplacesBrokenNotDashDashPredicate is the committed
-// live discriminating regression for #5147. It first reproduces the
-// historical no-op (the origin/main `NOT (n)--()` mark/sweep statements never
-// match a true orphan on the pinned NornicDB backends), then proves the new
-// anti-join OrphanSweepStore correctly marks, ages, sweeps a true orphan,
-// clears a relinked node's marker, and preserves connected nodes across two
-// injected-clock cycles.
+// live regression for #5147. It proves the anti-join OrphanSweepStore
+// correctly marks, ages, sweeps a true orphan, clears a relinked node's
+// marker, and preserves connected nodes across two injected-clock cycles.
 //
 // Gate: ESHU_CYPHER_BOLT_DSN must be set (e.g. bolt://127.0.0.1:17688 or
 // bolt://127.0.0.1:17689). When unset the test skips.

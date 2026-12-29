@@ -9,8 +9,8 @@
 // one statement per source label (Function/Class/File) with the
 // USES_METACLASS relationship type, run sequentially. The write template
 // (batchCanonicalMetaclassUpsertCypher) is the UNWIND + label disjunction +
-// inline {uid} anchor shape, which matches correctly on NornicDB v1.1.11
-// (probed while fixing the rationale retract; see docs/internal/nornicdb/pitfalls.md).
+// inline {uid} anchor shape, which matches correctly (probed while
+// fixing the rationale retract).
 //
 // The test drives the REAL production write and retract paths
 // (edgewriter.EdgeWriter.WriteEdges / RetractEdges for reducercontract.DomainCodeCalls
@@ -49,11 +49,11 @@ const (
 )
 
 // TestReducerMetaclassEdgeRetractGraphTruth proves the USES_METACLASS retract
-// path deletes only the in-scope edges on a real NornicDB, riding the
+// path deletes only the in-scope edges on a real Neo4j, riding the
 // per-source-label code-call retract (#5116).
 func TestReducerMetaclassEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the metaclass-edge retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the metaclass-edge retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

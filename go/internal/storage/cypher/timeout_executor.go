@@ -35,7 +35,7 @@ const (
 	// transactionTimedOutClientConfigurationCode is the status both backends
 	// report after rolling back a transaction that exceeded the timeout the
 	// client sent with it (neo4j.WithTxTimeout, ESHU_CANONICAL_WRITE_TIMEOUT).
-	// NornicDB reuses Neo4j's status verbatim.
+	// the graph backend reuses Neo4j's status verbatim.
 	transactionTimedOutClientConfigurationCode = "Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration"
 	// transactionTimedOutServerConfigurationCode is the status Neo4j reports
 	// when the server-wide db.transaction.timeout terminates the transaction
@@ -55,7 +55,7 @@ const (
 )
 
 // isTransactionTimedOut identifies the exact typed error a graph backend
-// emits after rolling back a transaction that reached its timeout: NornicDB
+// emits after rolling back a transaction that reached its timeout: the graph backend
 // and Neo4j both report the client-configured status, and Neo4j reports the
 // server-configured status for db.transaction.timeout. In Neo4j both come from
 // the kernel's termination path, which rolls the transaction back rather than

@@ -22,8 +22,8 @@ const canonicalPhaseEC2Instance = "ec2_instance"
 // separately so duplicate input rows and reducer retries converge on one node
 // rather than fabricating or duplicating graph state. The shape mirrors the
 // proven CloudResource canonical writer (the node IS a CloudResource keyed by the
-// same cloud_resource_uid identity) so it engages the same NornicDB schema-backed
-// uid lookup, the same cloud_resource_uid_unique constraint, and the same Neo4j
+// same cloud_resource_uid identity) so it engages the same schema-backed uid
+// lookup, the same cloud_resource_uid_unique constraint, and the same Neo4j
 // planner path. The only difference from canonicalCloudResourceUpsertCypher is
 // the ten derived posture properties; they are SET, never part of the identity.
 // scope_id follows the same non-clobbering CASE as the shared writer (#12427):
@@ -68,10 +68,10 @@ SET r.id = row.uid,
 // canonicalEC2InstanceRetractCypher deletes EC2 instance CloudResource nodes
 // for the #6887 generation-diff retract. It is the same uid-anchored
 // MATCH-plus-DETACH-DELETE shape as canonicalCloudResourceRetractCypher:
-// EC2 nodes share the cloud_resource_uid keyspace, the
-// cloud_resource_uid_unique constraint, and the nornicdb lookup index, so one
-// anchored shape serves both families with point lookups (never a bare-label
-// scan, #6822) and no evidence_source predicate (the caller already proved no
+// EC2 nodes share the cloud_resource_uid keyspace and the
+// cloud_resource_uid_unique constraint, so one anchored shape serves both
+// families with point lookups (never a bare-label scan, #6822) and no
+// evidence_source predicate (the caller already proved no
 // family admits the uid). Not marked for the bounded-drain rewrite: UNWIND
 // batching already bounds every execution.
 const canonicalEC2InstanceRetractCypher = `UNWIND $rows AS row
@@ -103,9 +103,9 @@ func NewEC2InstanceNodeWriter(executor sourcecypher.Executor, batchSize int) *EC
 }
 
 // NewEC2InstanceNodeWriterWithDialect returns an EC2InstanceNodeWriter whose
-// upsert follows searchKey: search.On (Neo4j) appends the infra search key
-// clause, search.Off (NornicDB) emits the statement byte for byte as before
-// the key existed. It panics on an invalid dialect.
+// upsert follows searchKey: search.On appends the infra search key clause,
+// search.Off emits the base statement without the key clause. It panics on an
+// invalid dialect.
 func NewEC2InstanceNodeWriterWithDialect(executor sourcecypher.Executor, batchSize int, searchKey search.Dialect) *EC2InstanceNodeWriter {
 	search.MustDialect(searchKey, "NewEC2InstanceNodeWriterWithDialect")
 	return newEC2InstanceNodeWriter(executor, batchSize, searchKey)
@@ -141,7 +141,7 @@ func (w *EC2InstanceNodeWriter) WriteEC2InstanceNodes(
 		for key, value := range row {
 			if key == "attributes" {
 				// #12976: winning_row->'attributes' is a Postgres owner-ledger
-				// map; Neo4j/NornicDB nodes do not store nested map properties.
+				// map; Neo4j nodes do not store nested map properties.
 				continue
 			}
 			cloned[key] = value
@@ -195,8 +195,7 @@ func (w *EC2InstanceNodeWriter) WriteEC2InstanceNodes(
 // MUST have proved every uid dead across all scopes (the graphowner Gate's
 // global PG live-check over the ec2_instance_posture family): the delete is
 // unconditional once issued. Statements run sequentially through Execute,
-// never ExecuteGroup — on NornicDB a retract inside a managed transaction can
-// under-apply even as a single statement (#4367/#5128/#5146/#5152).
+// never ExecuteGroup.
 func (w *EC2InstanceNodeWriter) RetractEC2InstanceNodes(
 	ctx context.Context,
 	uids []string,

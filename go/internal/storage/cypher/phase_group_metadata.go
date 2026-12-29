@@ -12,9 +12,6 @@ const (
 	// concrete entity label they are writing so backend-specific executors can
 	// tune grouped execution without parsing summaries or Cypher text.
 	StatementMetadataEntityLabelKey = "_eshu_entity_label"
-	// StatementMetadataPhaseGroupModeKey tags a canonical-write statement with
-	// group-execution handling hints such as execute-only singleton fallback.
-	StatementMetadataPhaseGroupModeKey = "_eshu_phase_group_mode"
 	// StatementMetadataSummaryKey carries a human-readable first-statement
 	// summary used only for logging and error wrapping.
 	StatementMetadataSummaryKey = "_eshu_statement_summary"
@@ -35,8 +32,7 @@ const (
 	CanonicalPhaseDirectories = "directories"
 	// CanonicalPhaseDirectoryEdges identifies the directory parent CONTAINS edge
 	// writes. It runs after CanonicalPhaseDirectories commits so each parent
-	// (Repository or parent Directory) is already visible to its MATCH — required
-	// on NornicDB, which hides same-transaction MERGEs from a later MATCH.
+	// (Repository or parent Directory) is already visible to its MATCH.
 	CanonicalPhaseDirectoryEdges = "directory_edges"
 	// CanonicalPhaseFiles identifies canonical file-node writes.
 	CanonicalPhaseFiles = "files"
@@ -48,10 +44,4 @@ const (
 	// this phase's transaction size is governed by a narrow statement budget
 	// rather than the broad phase-group default (issue #6070).
 	CanonicalPhaseStructuralEdges = "structural_edges"
-	// PhaseGroupModeExecuteOnly tells executors to run a statement outside the
-	// default grouped-write path while preserving phase ordering.
-	PhaseGroupModeExecuteOnly = "execute_only"
-	// PhaseGroupModeGroupedSingleton keeps singleton Cypher shape while allowing
-	// the backend executor to batch the statement with same-label entity writes.
-	PhaseGroupModeGroupedSingleton = "grouped_singleton"
 )

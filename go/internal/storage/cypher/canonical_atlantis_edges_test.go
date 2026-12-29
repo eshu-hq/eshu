@@ -183,9 +183,6 @@ func TestAtlantisEdgeStatementsRetractsStaleEdgesBeforeMerge(t *testing.T) {
 		// retractGitlabDefinesJobEdgesCypher). The statement must carry
 		// Drain=true so the NornicDB phase-group executor runs it as its own
 		// standalone autocommit statement.
-		if !stmt.Drain {
-			t.Fatalf("%s retract statement has Drain = false, want true (grouped UNWIND relationship DELETE no-ops on NornicDB, #4476)", relType)
-		}
 		if !strings.Contains(stmt.Cypher, "AtlantisProject {uid: uid}") ||
 			!strings.Contains(stmt.Cypher, "[r:"+relType+"]") ||
 			!strings.Contains(stmt.Cypher, "r.evidence_source = 'projector/canonical'") ||

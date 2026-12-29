@@ -12,7 +12,6 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -24,33 +23,21 @@ import (
 // domain-specific canonical Cypher statements through an Executor.
 // Writes are batched using UNWIND for efficiency.
 type EdgeWriter struct {
-	executor sourcecypher.Executor
-	// Reader runs bounded read queries for retract paths that must compute a
-	// Go-side anti-join before deleting instead of relying on a Cypher
-	// relationship-existence predicate (`NOT (n)--()`, `(n)--()`, or
-	// `COUNT { (n)--() } = 0`), all of which are mis-evaluated on the pinned
-	// NornicDB backends -- see docs/internal/nornicdb/pitfalls.md
-	// ("Every Relationship-Existence Predicate Is Mis-Evaluated"). Required
-	// for shell-exec retracts (orphan ShellCommand cleanup); nil for a writer
-	// that never routes DomainShellExec retracts.
-	Reader                        orphan.OrphanSweepReader
+	executor                      sourcecypher.Executor
 	BatchSize                     int
 	CodeCallBatchSize             int
 	CodeCallGroupBatchSize        int
 	InheritanceGroupBatchSize     int
 	SQLRelationshipGroupBatchSize int
 	// SQLRelationshipSequentialWrites routes SQL relationship statements through
-	// auto-commit Execute even when the executor supports managed groups. The
-	// pinned NornicDB backend acknowledges these UNWIND/MATCH/MERGE statements in
-	// a managed transaction without persisting their edges (#5410).
+	// auto-commit Execute even when the executor supports managed groups.
 	SQLRelationshipSequentialWrites bool
 	// RepoDependencyRetractStatementTiming is retained for environment
 	// compatibility (ESHU_REPO_DEPENDENCY_RETRACT_STATEMENT_TIMING) but no
 	// longer changes behavior: repo_dependency retracts run their source-capable
-	// statements sequentially with per-statement timing logs, because grouped
-	// DELETEs under-apply on NornicDB v1.1.11 (#4367). Code-import evidence runs
-	// two roles because that producer cannot emit RUNS_ON; other sources run all
-	// three roles.
+	// statements sequentially with per-statement timing logs. Code-import
+	// evidence runs two roles because that producer cannot emit RUNS_ON; other
+	// sources run all three roles.
 	RepoDependencyRetractStatementTiming bool
 	Instruments                          *telemetry.Instruments
 	Logger                               *slog.Logger

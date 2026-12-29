@@ -255,9 +255,9 @@ RETURN r.path AS path`
 	// other repository id: Parameters share one key across both ids, so the
 	// live owner's Parameters sit under the same root. Ancestry is computed
 	// client-side into $ancestors and matched with IN: a literal STARTS
-	// WITH <property-expr> predicate over-matches on NornicDB (probe: it
+	// WITH <property-expr> predicate over-matches on the graph backend (probe: it
 	// returned every Repository but the excluded id), while the equality
-	// family is correct on both backends.
+	// family is correct on Neo4j.
 	retirementSharedRootCypher = `MATCH (o:Repository)
 WHERE o.id <> $repo_id AND o.path IN $ancestors
 RETURN o.id AS repo_id, o.path AS path`
@@ -285,7 +285,7 @@ func RetirementSharedRootQuery(repoID, root string) (string, map[string]any) {
 // retirementAncestorPaths returns root plus its strict ancestor paths,
 // root-first. An empty root yields nil, so the IN match fails closed.
 // Repository depth is shallow (a handful of segments), so the list stays
-// tiny and the match remains an equality seek on both backends.
+// tiny and the match remains an equality seek on Neo4j.
 func retirementAncestorPaths(root string) []string {
 	p := strings.TrimSuffix(root, "/")
 	if p == "" {

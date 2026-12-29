@@ -57,8 +57,7 @@ const reportedWithRelationship = "REPORTED_WITH"
 
 // canonicalSSMHostApplicationUpsertCypher MERGEs observation nodes by stable
 // uid (never CREATE: the MERGE key is the true identity, mutable properties
-// ride SET). MERGE-anchoring follows the #5652 fix: a bare-MATCH-anchored
-// UNWIND SET silently drops its write on the pinned NornicDB image. The uid
+// ride SET; #5652). The uid
 // is host-scoped with no scope component (it mirrors the #9556 stable key),
 // so scope_id, generation_id, and source_fact_id ride SET per write: two
 // scopes projecting one host last-write-win flap them. Single-scope-per-host
@@ -243,9 +242,7 @@ func (w *HostNodeWriter) WriteReportedWithEdges(
 
 // WriteHostObservationBatch writes one host's nodes and pairing edges with
 // node-then-edge dispatch discipline: edges commit only after their endpoint
-// nodes commit, so an edge MATCH never runs against nodes another statement
-// in the same transaction has yet to make visible (the package_registry
-// deferral precedent for NornicDB read-your-writes).
+// nodes commit (matching the package_registry deferral pattern).
 func (w *HostNodeWriter) WriteHostObservationBatch(
 	ctx context.Context,
 	apps []map[string]any,

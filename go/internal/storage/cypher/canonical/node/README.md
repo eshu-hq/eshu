@@ -20,7 +20,7 @@ the code/projection families (`code_call_edges.go` with its registry,
 repository-relationship templates (`relationships_edges.go`). Each family
 resolves to leaf-local `Part` values (`parts.go`); the parent `cypher`
 package wraps them into executable statements in the family's thin root
-seam, preserving operation, parameters, family order, and Drain flags.
+seam, preserving operation, parameters, and family order.
 
 `documentation_edges.go` is a multi-type family since: it owns the
 `DOCUMENTS` and `DOCUMENTS_REPO` edge types, returned by

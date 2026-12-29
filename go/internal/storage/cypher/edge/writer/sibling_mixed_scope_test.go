@@ -77,11 +77,8 @@ func TestEdgeWriterRetractEdgesSiblingMixedBatchRetractsBothDeltaAndWholeScopeRe
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			// sqlSequentialRecordingExecutor doubles as the OrphanSweepReader
-			// shell exec's retract requires; the other two never read.
-			executor := &sqlSequentialRecordingExecutor{readConnected: map[string]bool{}}
+			executor := &sqlSequentialRecordingExecutor{}
 			writer := NewEdgeWriter(executor, 0)
-			writer.Reader = executor
 
 			rows := []sharedintent.Row{
 				{
@@ -141,9 +138,8 @@ func TestEdgeWriterRetractEdgesSiblingEmptyDeltaFilePathsFailsThePartition(t *te
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			executor := &sqlSequentialRecordingExecutor{readConnected: map[string]bool{}}
+			executor := &sqlSequentialRecordingExecutor{}
 			writer := NewEdgeWriter(executor, 0)
-			writer.Reader = executor
 
 			rows := []sharedintent.Row{
 				{

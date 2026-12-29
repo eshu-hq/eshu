@@ -207,8 +207,9 @@ func (s GraphNodeOwnerStore) acquireLocks(ctx context.Context, tx db.ExecQueryer
 // observes the same posture fact for the same underlying resource, so there is
 // no "winner" to converge to — but their graph write still touches a uid the
 // #5007 owner ledger may be concurrently resolving for a DIFFERENT (cross-scope)
-// base-property contributor. NornicDB does not reliably detect that overlap
-// (issue #5062: even a same-property race can silently drop the loser's write),
+// base-property contributor. The graph write alone does not reliably
+// detect that overlap (issue #5062: even a same-property race can silently
+// drop the loser's write),
 // so the posture writer must hold the SAME per-uid advisory lock across its own
 // graph write to serialize against a concurrent ResolveOwnedUIDs critical
 // section on that uid. Acquiring an unrelated lock key would provide zero

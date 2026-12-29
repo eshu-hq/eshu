@@ -48,9 +48,9 @@ lock log.
 - `MERGE` stays anchored on `uid` for `Package`, `PackageVersion`, and
   `PackageDependency`. Do not add `Repository` matches or ownership edges;
   source hints need reducer admission first.
-- The edge parts MUST run after the node phases commit (deferred second
-  `ExecuteGroup`): NornicDB does not make multi-label nodes visible to a
-  same-transaction UNWIND-driven MATCH.
+- The edge parts run after the node phases commit (deferred second
+  `ExecuteGroup`) so node creation and edge wiring stay separated across
+  phases.
 - Artifact `hashes` is a sorted `algorithm:digest` string list, never a map;
   the escape/split pair must change together (round-trip test pins it).
 - Registry events gate on `version_id`, not just event identity: an event

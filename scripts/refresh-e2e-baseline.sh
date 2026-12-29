@@ -30,7 +30,7 @@ log_out="$(mktemp)"
 trap 'rm -f "${log_out}"' EXIT
 
 printf 'refresh-e2e-baseline: running the golden corpus gate to capture per-phase timings...\n' >&2
-ESHU_GRAPH_BACKEND="${ESHU_GRAPH_BACKEND:-nornicdb}" \
+ESHU_GRAPH_BACKEND="${ESHU_GRAPH_BACKEND:-neo4j}" \
 	ESHU_NEO4J_PASSWORD="${ESHU_NEO4J_PASSWORD:-change-me}" \
 	ESHU_POSTGRES_PASSWORD="${ESHU_POSTGRES_PASSWORD:-change-me}" \
 	bash "${repo_root}/scripts/verify-golden-corpus-gate.sh" 2>&1 | tee "${log_out}"

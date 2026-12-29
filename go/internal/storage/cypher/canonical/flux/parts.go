@@ -9,7 +9,7 @@ import (
 
 // Part is one leaf-local edge statement part: the static Cypher template,
 // its parameters, and the two routing flags the parent cypher package maps
-// onto Statement{Operation, Drain}. Part carries no Statement so this leaf
+// onto Statement{Operation}. Part carries no Statement so this leaf
 // never imports its parent (root phases file is the caller).
 type Part struct {
 	// Cypher is the static template to execute.
@@ -19,9 +19,6 @@ type Part struct {
 	// IsRetract marks a stale-edge retraction (parent maps to
 	// OperationCanonicalRetract); false marks an upsert.
 	IsRetract bool
-	// Drain marks a retract the NornicDB phase-group executor must run as
-	// a standalone autocommit statement (parent maps to Statement.Drain).
-	Drain bool
 }
 
 // fluxReconcilesFromWriteReasons is the write-reason registry
@@ -59,7 +56,7 @@ func MaterializedEdgeTypes() map[string]string {
 // uid, mirroring atlantisEdgeStatements.
 //
 // Parts are Statement-free: the parent cypher package wraps each part into
-// a Statement{Operation, Drain}. Retract parts precede upsert parts.
+// a Statement{Operation}. Retract parts precede upsert parts.
 func EdgeParts(mat canonical.CanonicalMaterialization) []Part {
 	kustomizations, allKustomizationUIDs := collectFluxKustomizationEntities(mat.Entities)
 	helmReleases, allHelmReleaseUIDs := collectFluxHelmReleaseEntities(mat.Entities)
@@ -101,7 +98,6 @@ func EdgeParts(mat canonical.CanonicalMaterialization) []Part {
 					"generation_id": mat.GenerationID,
 				},
 				IsRetract: true,
-				Drain:     true,
 			})
 		}
 		if len(allHelmReleaseUIDs) > 0 {
@@ -112,7 +108,6 @@ func EdgeParts(mat canonical.CanonicalMaterialization) []Part {
 					"generation_id": mat.GenerationID,
 				},
 				IsRetract: true,
-				Drain:     true,
 			})
 		}
 	}

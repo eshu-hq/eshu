@@ -87,9 +87,6 @@ func TestFluxReconcilesFromRetractsStaleEdgesBeforeMerge(t *testing.T) {
 	if retract.Operation != OperationCanonicalRetract {
 		t.Fatalf("statement 0 Operation = %q, want %q", retract.Operation, OperationCanonicalRetract)
 	}
-	if !retract.Drain {
-		t.Fatal("retract statement has Drain = false, want true (grouped UNWIND relationship DELETE no-ops on NornicDB, #4476)")
-	}
 	if !strings.Contains(retract.Cypher, "FluxKustomization {uid: uid}") ||
 		!strings.Contains(retract.Cypher, "[r:RECONCILES_FROM]") ||
 		!strings.Contains(retract.Cypher, "r.evidence_source = 'projector/canonical'") ||

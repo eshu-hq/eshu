@@ -56,7 +56,7 @@ const (
 // generation), while a same-label Variable in an unrelated file survives.
 func TestReducerSemanticVariableRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the semantic-variable retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the semantic-variable retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
@@ -87,11 +87,9 @@ func TestReducerSemanticVariableRetractGraphTruth(t *testing.T) {
 		t.Fatalf("live executor %T does not implement cypher.GroupExecutor; the retract would take the per-statement fallback and this test would prove nothing about grouped dispatch", exec)
 	}
 
-	// Production semantic writer for the NornicDB path: canonical-node-rows mode
-	// + label-scoped retract, exactly as semanticEntityWriterForGraphBackend
-	// wires it for NornicDB. Retract and upsert share one grouped transaction.
-	writer := entity.NewSemanticEntityWriterWithCanonicalNodeRows(exec, 500).
-		WithLabelScopedRetract()
+	// Production semantic writer: canonical-node-rows legacy order. Retract and
+	// upsert share one grouped transaction.
+	writer := entity.NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(exec, 500)
 
 	variableRow := func(uid, file string) semantic.EntityRow {
 		return semantic.EntityRow{

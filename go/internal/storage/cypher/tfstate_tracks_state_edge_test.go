@@ -142,9 +142,6 @@ func TestTerraformStateTracksStateEdgeRetractStatements(t *testing.T) {
 		t.Fatalf("DeltaProjection TRACKS_STATE retract statements = %d, want 1", len(stmts))
 	}
 	stmt := stmts[0]
-	if !stmt.Drain || stmt.DrainVar != "" {
-		t.Fatalf("retract flags = (Drain=%v, DrainVar=%q), want (true, \"\")", stmt.Drain, stmt.DrainVar)
-	}
 	parts := terraformstate.TerraformStateTracksStateEdgeRetractParts(deltaMat, 500)
 	if len(parts) != 1 || !parts[0].IsRetract {
 		t.Fatalf("retract parts = %#v, want 1 IsRetract part", parts)

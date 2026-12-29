@@ -198,13 +198,8 @@ func (w *S3ExternalPrincipalGrantWriter) dispatch(ctx context.Context, stmts []s
 }
 
 // dispatchRetract routes retract statements through sequential Execute calls,
-// never ExecuteGroup. On the pinned NornicDB v1.1.11 a DELETE dispatched
-// through ExecuteGroup / a managed transaction under-applies — even a single
-// statement — while the identical statement run as an auto-commit transaction
-// (Execute) deletes correctly. See
-// docs/internal/nornicdb/pitfalls.md and
-// CodeInterprocEvidenceWriter.dispatchRetract for the same rationale applied
-// to the code-interproc evidence retract.
+// never ExecuteGroup. Retract statements are idempotent and independently
+// scoped, so sequential auto-commit execution is safe.
 func (w *S3ExternalPrincipalGrantWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil

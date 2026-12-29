@@ -12,10 +12,9 @@
 // ExecuteGroup (a managed Bolt transaction) whenever the executor implements
 // GroupExecutor -- exactly the executor shape cmd/reducer wires in production
 // (reducerNeo4jExecutor.ExecuteGroup, unconditional for every graph backend).
-// On the pinned NornicDB v1.1.11, a DELETE dispatched through ExecuteGroup
-// under-applies even for a single statement (see
-// docs/internal/nornicdb/pitfalls.md, "Node-Label Disjunction" pitfall
-// and its managed-transaction-DELETE refinement); the identical statement run
+// A DELETE dispatched through ExecuteGroup under-applies even for a
+// single statement (the node-label disjunction pitfall and its
+// managed-transaction-DELETE refinement); the identical statement run
 // as an auto-commit transaction (Execute) deletes correctly. The fix adds a
 // dispatchRetract helper per writer (SecurityGroupReachabilityWriter already
 // had one for its ledger-anchored path; this reuses it) that routes every
@@ -89,10 +88,10 @@ const (
 
 // TestReducerCloudEdgeRetractGraphTruth proves the RUNS_IMAGE, LOGS_TO,
 // GRANTS_ACCESS_TO, and HAS_ROLE retract paths delete only the in-scope edges
-// on a real NornicDB, and never dispatch through ExecuteGroup.
+// on a real Neo4j, and never dispatch through ExecuteGroup.
 func TestReducerCloudEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the cloud-edge retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the cloud-edge retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

@@ -24,7 +24,7 @@
 // EdgeWriter's rationale EXPLAINS retract uses ProbeExecutor at two scopes
 // (retractRationaleEdgesWithProbe for a whole repository,
 // executeGuardedRationaleDeltaRetracts for a delta's per-target-label
-// statements): on the pinned NornicDB build, both DELETE shapes cost
+// statements): on the graph backend build, both DELETE shapes cost
 // proportional to store size even when they remove zero rows, so a
 // bounded read-only probe runs first and the DELETE only fires when the
 // probe finds something. The delta path pairs each of its seven per-label
@@ -42,7 +42,7 @@
 // on ESHU_GRAPH_BACKEND. Writes must be idempotent and retry-safe; the
 // canonical writers (CanonicalNodeWriter, EdgeWriter) and OrphanSweepStore are
 // the boundary where node, edge, and cleanup invariants are enforced before
-// bytes reach Neo4j or NornicDB.
+// bytes reach Neo4j.
 // Code-call and inheritance rows carry reducer-stamped resolution provenance;
 // the edge writer derives confidence and reason from that method before the
 // Cypher SET clause persists CALLS, REFERENCES, INHERITS, IMPLEMENTS,
@@ -52,7 +52,7 @@
 // QUERIES_TABLE, READS_FROM, REFERENCES_TABLE, WRITES_TO, TRIGGERS, EXECUTES,
 // INDEXES, MIGRATES, or column containment, with exact endpoint labels and
 // EXECUTES preserving trigger-bound SqlFunction reachability for dead-code
-// analysis. NornicDB SQL relationship writes use auto-commit because its
+// analysis. the graph backend SQL relationship writes use auto-commit because its
 // managed transaction acknowledges these MERGE statements without persisting
 // them; batching, backpressure, retry idempotency, and worker concurrency remain
 // intact, while Neo4j retains grouped execution. Shell execution rows
@@ -88,7 +88,7 @@
 // node-property timestamp in the canonical graph (issue #5459) -- is written
 // with ON CREATE SET inside the identity MERGE, so it is fixed once at node
 // creation and never overwritten by a later observation. ON CREATE reads no
-// persisted property, so it sidesteps both NornicDB's same-statement
+// persisted property, so it sidesteps both the graph backend's same-statement
 // self-reference shadow and the cross-transaction multi-label MATCH gap; see
 // oci_tag_first_observed_prove_theory_live_test.go for the live proof.
 // Package-registry writes
@@ -118,7 +118,7 @@
 // OrphanSweepStore detects orphans with an app-side anti-join over the closed
 // Repository, Platform, EvidenceArtifact, File, Directory, and Module label
 // set: a static-label candidate read and a concrete-relationship-variable
-// connected-keys read, differenced in Go, because NornicDB mis-evaluates every
+// connected-keys read, differenced in Go, because the graph backend mis-evaluates every
 // relationship-existence predicate. Its mark/clear/sweep writes are key-anchored
 // static-label SET/REMOVE/DELETE statements, and it deletes only nodes whose
 // orphan marker aged past the configured TTL (re-verifying connectivity first).

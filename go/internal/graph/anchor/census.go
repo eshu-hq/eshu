@@ -99,7 +99,7 @@ RETURN
 // LIMIT and runs only after [CensusCypher] reports a residual.
 //
 // The two reachability booleans are computed in a WITH, never in the WHERE: a
-// quantifier over labels() inside a WHERE is a label predicate NornicDB does
+// quantifier over labels() inside a WHERE is a label predicate the graph backend does
 // not evaluate (#6786 X11), and the WHERE here holds only boolean variables.
 const ResidualByLabelsCypher = `MATCH (n)
 WHERE n.id IS NOT NULL

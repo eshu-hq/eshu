@@ -14,8 +14,8 @@ import (
 // RDS posture, S3 internet exposure) use it to confirm which candidate
 // CloudResource uids already exist before writing.
 //
-// Issue #5652: on the pinned production NornicDB image
-// (nornicdb-cpu-bge:v1.1.11), an UNWIND-batched statement whose anchor clause
+// Issue #5652: on the pinned production the graph backend image
+// (the graph backend-cpu-bge:v1.1.11), an UNWIND-batched statement whose anchor clause
 // is a bare `MATCH (n:Label {uid: row.uid})` silently drops its `SET` — the
 // statement reports success (PropertiesSet=0, ContainsUpdates=false is the
 // ONLY observable signal; matched rows do not distinguish "matched, set
@@ -38,14 +38,14 @@ type PostureExistenceReader interface {
 
 // postureCloudResourceExistingUIDsCypher is a single-clause UNWIND read: an
 // UNWIND-bound candidate value anchors a concrete MATCH and the RETURN alias
-// uses a distinct name from the UNWIND binding variable, per the NornicDB
-// variable-shadowing pitfall (docs/internal/nornicdb/pitfalls.md).
+// uses a distinct name from the UNWIND binding variable, per the graph backend
+// variable-shadowing pitfall (the graph backend pitfalls notes).
 // Reads are not subject to the bare-MATCH SET no-op; this query is safe as
 // written and does not need a MERGE workaround.
 //
 // No RETURN DISTINCT: CloudResource.uid carries a uniqueness constraint
 // (cloud_resource_uid_unique, see internal/graph.SchemaStatementsForBackend;
-// the separate nornicdb_cloud_resource_uid_lookup index retired in #11535,
+// the separate the graph backend_cloud_resource_uid_lookup index retired in #11535,
 // and the constraint's 1.5.x backing index serves the lookup), so a given
 // candidate_uid
 // matches at most one CloudResource node — DISTINCT would only guard against a

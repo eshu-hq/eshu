@@ -68,7 +68,7 @@ func NewCanonicalNodeWriter(executor Executor, batchSize int, instruments *telem
 
 // NewCanonicalNodeWriterWithDialect constructs a writer whose infra-label
 // writes follow searchKey: search.On (Neo4j) appends the infra search key
-// clause, search.Off (NornicDB) emits each statement byte for byte as it was
+// clause, search.Off (the graph backend) emits each statement byte for byte as it was
 // before the key existed. It panics on an invalid dialect, because a wiring
 // that cannot name its backend must fail before it writes.
 func NewCanonicalNodeWriterWithDialect(
@@ -127,7 +127,7 @@ func newCanonicalNodeWriter(
 // a single atomic transaction. Otherwise, statements execute sequentially.
 //
 // Every write-path error is routed through WrapRetryableNeo4jError before it
-// returns, so transient NornicDB failures (driver retry-budget exhaustion,
+// returns, so transient the graph backend failures (driver retry-budget exhaustion,
 // connectivity loss, and the codes in retryableNeo4jCodes) reach the projector
 // queue as failure.RetryableError and requeue with backpressure instead of
 // dead-lettering. This mirrors every other canonical graph writer; the
@@ -207,11 +207,11 @@ func (w *CanonicalNodeWriter) Write(ctx context.Context, mat canonical.Canonical
 	// Atomic path: single transaction for all node phases, then a deferred
 	// second transaction for the package_registry edge phases. The deferred
 	// edges MATCH multi-label nodes (Package, PackageVersion, PackageDependency)
-	// that are MERGE'd in the main group; NornicDB does not make those
+	// that are MERGE'd in the main group; the graph backend does not make those
 	// multi-label nodes visible to a same-transaction UNWIND-driven MATCH, so
 	// the edges must run after the node group commits. Single-label edges (e.g.
 	// File -> Directory and Directory -> Directory CONTAINS) do NOT need
-	// deferral: NornicDB provides cross-statement read-your-writes for
+	// deferral: the graph backend provides cross-statement read-your-writes for
 	// single-label nodes within one atomic group (see the RequireAtomicGroup
 	// "file entity containment" conformance case), so they stay inline.
 	if ge, ok := w.executor.(GroupExecutor); ok {
@@ -400,7 +400,7 @@ func (w *CanonicalNodeWriter) buildPhases(mat canonical.CanonicalMaterialization
 		{name: CanonicalPhaseStructuralEdges, statements: w.buildStructuralEdgeStatements(mat)},
 		// Deferred package_registry edge phases. These MUST run after the
 		// package_registry node phases (packages, versions, dependency targets,
-		// dependencies, artifacts, events) commit, because NornicDB does not
+		// dependencies, artifacts, events) commit, because the graph backend does not
 		// make a multi-label node visible to a later same-transaction
 		// UNWIND-driven MATCH. In the atomic GroupExecutor path, Write
 		// dispatches these as a second ExecuteGroup after the node group
@@ -417,7 +417,7 @@ func (w *CanonicalNodeWriter) buildPhases(mat canonical.CanonicalMaterialization
 // the deferred package_registry edge phases that must execute in a second
 // atomic write group, after the node phases they MATCH have committed. They
 // MATCH MULTI-LABEL nodes (Package/PackageVersion/PackageDependency/
-// PackageArtifact/RegistryEvent) that NornicDB does not surface to a
+// PackageArtifact/RegistryEvent) that the graph backend does not surface to a
 // same-transaction UNWIND-driven MATCH. Single-label edge phases
 // (directory_edges, the inline File edges) get cross-statement
 // read-your-writes within one atomic group and stay in the main group.

@@ -18,7 +18,7 @@ import (
 
 // wrapNodeEdgeParts maps canonical/node leaf parts onto executable
 // Statements: retract parts become OperationCanonicalRetract, upsert parts
-// OperationCanonicalUpsert, and the Drain flag passes through so the NornicDB
+// OperationCanonicalUpsert, and the Drain flag passes through so the graph backend
 // phase-group executor keeps running retracts as standalone autocommit
 // statements. A nil or empty part slice yields nil, so families with no rows
 // for this materialization still emit no statements.
@@ -36,7 +36,6 @@ func wrapNodeEdgeParts(parts []node.Part) []Statement {
 			Operation:  operation,
 			Cypher:     part.Cypher,
 			Parameters: part.Parameters,
-			Drain:      part.Drain,
 		})
 	}
 	return stmts

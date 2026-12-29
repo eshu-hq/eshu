@@ -58,7 +58,7 @@ func fileEdgeCleanup(ctx context.Context, t *testing.T, exec liveExecutor) {
 // before the statement under test ever runs).
 func TestFileUpdateExistingEdgesGraphTruth_ExistingFile(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 to run the File-edge write-loss regression against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 to run the File-edge write-loss regression against a real Neo4j", liveTierEnv)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -123,7 +123,7 @@ func TestFileUpdateExistingEdgesGraphTruth_ExistingFile(t *testing.T) {
 // whether CreateMissing must be kept for files with no prior existence.
 func TestFileUpdateExistingEdgesGraphTruth_BrandNewFile(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 to run the File-edge write-loss regression against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 to run the File-edge write-loss regression against a real Neo4j", liveTierEnv)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

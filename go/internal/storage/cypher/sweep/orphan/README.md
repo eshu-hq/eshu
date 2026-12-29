@@ -49,9 +49,8 @@ logged and metered by the reducer maintenance runner, not here.
 - Repository sweep is the only label whose swept keys are reported
   (`DeletedRepositoryIDs`) for fingerprint invalidation.
 - The S2 connected-keys read is chunked at
-  `defaultOrphanSweepConnectedKeysChunkSize` (500): the anchored UNWIND read
-  scales super-linearly with key-list size on the pinned NornicDB backends
-  (5,000 keys ~4.7s unchunked vs ~570ms chunked — see
+  `defaultOrphanSweepConnectedKeysChunkSize` (500) so each anchored UNWIND
+  round trip stays bounded (5,000 keys in 10 chunks of 500 — see
   `../../evidence-5147-orphan-sweep-antijoin.md`).
 - The TOCTOU guard re-verifies connectivity for exactly the keys about to be
   deleted, immediately before the delete.
@@ -59,5 +58,4 @@ logged and metered by the reducer maintenance runner, not here.
 ## Related docs
 
 - `docs/internal/gates/cypher-performance.md` (chunking measurement)
-- `docs/internal/nornicdb/pitfalls.md` (relationship-existence predicates)
 - `go/internal/storage/cypher/README.md`

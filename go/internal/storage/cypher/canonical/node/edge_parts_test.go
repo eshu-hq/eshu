@@ -57,7 +57,7 @@ func TestGitlabEdgePartsBuildsRetractsAndMerges(t *testing.T) {
 	t.Parallel()
 
 	parts := GitlabEdgeParts(gitlabMaterialization())
-	// Two Drain-marked retracts (DEFINES_JOB scoped to the pipeline,
+	// Two retracts (DEFINES_JOB scoped to the pipeline,
 	// NEEDS scoped to every job) plus one MERGE per edge family.
 	if len(parts) != 4 {
 		t.Fatalf("len(parts) = %d, want 4 (2 retracts + 2 merges)", len(parts))
@@ -66,9 +66,6 @@ func TestGitlabEdgePartsBuildsRetractsAndMerges(t *testing.T) {
 		t.Fatalf("retract parts = %d, want 2", got)
 	}
 	for _, part := range parts {
-		if part.IsRetract && !part.Drain {
-			t.Errorf("retract part %q is not Drain-marked", part.Cypher[:40])
-		}
 		if part.IsRetract {
 			if got := part.Parameters["generation_id"]; got != "gen-3" {
 				t.Errorf("generation_id = %v, want gen-3", got)
@@ -170,7 +167,7 @@ func TestAtlantisEdgePartsBuildsAllFamilies(t *testing.T) {
 	t.Parallel()
 
 	parts := AtlantisEdgeParts(atlantisMaterialization(false))
-	// Three Drain-marked retracts plus one MERGE per populated family
+	// Three retracts plus one MERGE per populated family
 	// (MANAGES for the rooted dir, DEPENDS_ON for base, USES_WORKFLOW).
 	if len(parts) != 6 {
 		t.Fatalf("len(parts) = %d, want 6 (3 retracts + 3 merges)", len(parts))

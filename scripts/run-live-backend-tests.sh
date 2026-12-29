@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Live-backend test runner (#6784). Runs every CI-class row from
-# specs/live-tests.v1.yaml against NornicDB and Neo4j in turn and reports.
+# specs/live-tests.v1.yaml against Neo4j and reports.
 #
 # Each ledger FILE gets a fresh, isolated backend: several CI-class tests
 # assert exact whole-graph counts and assume an empty database (see
@@ -11,28 +11,30 @@
 # give that isolation via `down -v` + `up` per file; the stack is removed
 # after its file unless --keep.
 #
-# The two backends share the fixed Bolt port, so they run sequentially.
 # The shared live-gate lock serializes this script against the other
 # Docker-heavy gates on the machine.
 #
-#   scripts/run-live-backend-tests.sh [--backend nornicdb|neo4j|both]
+#   scripts/run-live-backend-tests.sh [--backend neo4j]
 #       [--tags <go build tags>] [--keep] [--no-compose]
-#       [--shard 1/4|2/4|3/4|4/4] [--results <JSON path>]
+#       [--shard 2/4|3/4|4/4] [--results <JSON path>]
 #
-#     --shard      isolated CI partition; default all (full suite)
+#     --shard      isolated CI partition; default all (full suite).
+#                  Shard 1/4 was the retired NornicDB leg and selects
+#                  nothing: CI runs only shards 2/4 to 4/4.
 #     --results    exact-source coverage and per-target timing report
-#     --backend    which backend(s) to exercise (default: both)
+#     --backend    which backend to exercise (default: neo4j, the only
+#                  supported canonical graph backend)
 #     --tags       go test tags to run (default: live_neo4j_answer_truth)
 #     --keep       leave the LAST file's stack up after the run
 #                  (debugging; earlier files' stacks are still removed
 #                  because they share the fixed host port)
-#     --no-compose run the tests against the ambient backends as-is: no
+#     --no-compose run the tests against the ambient backend as-is: no
 #                  containers are started and no database is fresh
 #                  (local iteration; skips the container lifecycle entirely)
 #
 # Test files come from specs/live-tests.v1.yaml rows with class: ci, so
 # promoting a test to blocking CI is a ledger edit, not a script edit.
-# Credential-free: both bare backends run with auth disabled and the
+# Credential-free: the bare backend runs with auth disabled and the
 # driver uses NoAuth (ESHU_NEO4J_USERNAME/PASSWORD are unset so tests
 # never take the BasicAuth branch).
 set -euo pipefail
@@ -45,17 +47,14 @@ ledger="${repo_root}/specs/live-tests.v1.yaml"
 # --keep marker reclaim path checks `docker compose -p <project> ps -q`,
 # which does not see bare-run containers, so a legitimately retained
 # stack would read as stale and the next run would collide on the fixed
-# ports. Compose files (single bare service each) moved to eshu-deploy
+# ports. The compose file (single bare service) moved to eshu-deploy
 # under #8871:
-#   nornicdb → compose/docker-compose.live-backend-nornicdb.yml
-#   neo4j    → compose/docker-compose.live-backend-neo4j.yml
-# Their image pins MUST match compose/docker-compose.yaml /
-# compose/docker-compose.neo4j.yml;
+#   neo4j → compose/docker-compose.live-backend-neo4j.yml
+# Its image pin MUST match compose/docker-compose.neo4j.yml;
 # scripts/test-run-live-backend-tests.sh fails on drift.
-nornicdb_compose="docker-compose.live-backend-nornicdb.yml"
 neo4j_compose="docker-compose.live-backend-neo4j.yml"
 
-backend="both"
+backend="neo4j"
 tags="live_neo4j_answer_truth"
 keep=0
 use_compose=1
@@ -75,17 +74,14 @@ while [[ "$#" -gt 0 ]]; do
 	esac
 done
 case "${backend}" in
-	nornicdb|neo4j|both) ;;
-	*) printf 'run-live-backend-tests: --backend must be nornicdb, neo4j, or both\n' >&2; exit 2 ;;
+	neo4j) ;;
+	*) printf 'run-live-backend-tests: --backend must be neo4j\n' >&2; exit 2 ;;
 esac
 
 case "${shard}" in
 	all|1/4|2/4|3/4|4/4) ;;
 	*) printf 'run-live-backend-tests: invalid shard %s\n' "${shard}" >&2; exit 2 ;;
 esac
-if [[ "${shard}" != all && "${backend}" != both ]]; then
-	printf 'run-live-backend-tests: --shard requires --backend both\n' >&2; exit 2
-fi
 if [[ -n "${results}" && ( "${use_compose}" == 0 || "${keep}" == 1 ) ]]; then
 	printf 'run-live-backend-tests: coverage results require fresh, cleaned Compose stacks\n' >&2; exit 2
 fi
@@ -99,7 +95,6 @@ fi
 # An explicit NEO4J_PLATFORM always wins. An arch this does not map, or a
 # docker that cannot report one, leaves the compose default. CI's
 # ubuntu-24.04 runners are amd64, so CI still resolves linux/amd64.
-# NornicDB is untouched: its image is amd64-only.
 neo4j_native_platform() {
 	local arch
 	arch="$(docker version -f '{{.Server.Arch}}' 2>/dev/null)" || return 0
@@ -108,8 +103,7 @@ neo4j_native_platform() {
 		arm64|aarch64) printf 'linux/arm64' ;;
 	esac
 }
-# --backend nornicdb never starts Neo4j, so it skips the docker probe.
-if [[ -z "${NEO4J_PLATFORM:-}" && "${backend}" != "nornicdb" ]]; then
+if [[ -z "${NEO4J_PLATFORM:-}" ]]; then
 	NEO4J_PLATFORM="$(neo4j_native_platform)"
 fi
 if [[ -n "${NEO4J_PLATFORM:-}" ]]; then
@@ -122,7 +116,7 @@ fi
 # config, and exit before touching the lock or starting containers.
 if [[ "${ESHU_LIVE_RUNNER_SELFTEST:-0}" == "1" ]]; then
 	printf 'backend=%s tags=%s keep=%s use_compose=%s\n' "${backend}" "${tags}" "${keep}" "${use_compose}"
-	printf 'nornicdb_compose=%s\nneo4j_compose=%s\n' "${nornicdb_compose}" "${neo4j_compose}"
+	printf 'neo4j_compose=%s\n' "${neo4j_compose}"
 	printf 'neo4j_platform=%s\n' "${NEO4J_PLATFORM:-}"
 	exit 0
 fi
@@ -134,7 +128,6 @@ fi
 # composing the wrong files.
 : "${ESHU_DEPLOY_CHECKOUT:?ESHU_DEPLOY_CHECKOUT must point at an eshu-hq/eshu-deploy checkout; the gate workflow checks it out at the pinned extraction commit}"
 deploy_compose_dir="${ESHU_DEPLOY_CHECKOUT}/compose"
-[[ -f "${deploy_compose_dir}/${nornicdb_compose}" ]] || die "compose file ${deploy_compose_dir}/${nornicdb_compose} missing from ESHU_DEPLOY_CHECKOUT=${ESHU_DEPLOY_CHECKOUT}"
 [[ -f "${deploy_compose_dir}/${neo4j_compose}" ]] || die "compose file ${deploy_compose_dir}/${neo4j_compose} missing from ESHU_DEPLOY_CHECKOUT=${ESHU_DEPLOY_CHECKOUT}"
 
 : "${NEO4J_BOLT_PORT:=7687}"
@@ -227,13 +220,9 @@ run_one() {
 	# unset after the prepare would make the teardown call exit 1. The live-backend
 	# stacks do not read either variable and the tests must not see them.
 	unset ESHU_NEO4J_USERNAME ESHU_NEO4J_PASSWORD || true
-	if [[ "${name}" == "nornicdb" ]]; then
-		health_path="/health"
-	else
-		health_path="/"
-	fi
+	health_path="/"
 	printf 'run-live-backend-tests: %s %s (%s)\n' "${name}" "${file}" "${package}"
-	if [[ "${name}" == "neo4j" && "${use_compose}" == "1" ]]; then
+	if [[ "${use_compose}" == "1" ]]; then
 		printf 'run-live-backend-tests: neo4j platform %s\n' "${NEO4J_PLATFORM:-compose default (linux/amd64)}"
 	fi
 	if [[ "${use_compose}" == "1" ]]; then
@@ -249,10 +238,9 @@ run_one() {
 		active_compose_file="${compose_file}"
 		wait_healthy "${NEO4J_HTTP_PORT}" "${health_path}" || die "${name} stack never became healthy"
 	fi
-	# Pin the database explicitly per backend so every live test targets
-	# the expected database regardless of ambient environment overrides.
-	local database="nornic"
-	[[ "${name}" == "nornicdb" ]] || database="neo4j"
+	# Pin the database explicitly so every live test targets the expected
+	# database regardless of ambient environment overrides.
+	local database="neo4j"
 	export ESHU_NEO4J_URI="bolt://127.0.0.1:${NEO4J_BOLT_PORT}" ESHU_LIVE_GRAPH_BACKEND="${name}"
 	export ESHU_NEO4J_DATABASE="${database}" ESHU_LIVE_GRAPH_DATABASE="${database}"
 	setup_seconds=$((SECONDS - started))

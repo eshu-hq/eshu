@@ -126,3 +126,15 @@ func TestAttrKeysAreRegistered(t *testing.T) {
 		t.Errorf("log key %q has no registry member", got.Key)
 	}
 }
+
+// TestAttrResolvedByValues pins all bounded resolved_by outcomes used by
+// eshu_dp_entity_context_resolution_total.
+func TestAttrResolvedByValues(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{"anchor", "fallback", "content", "none"} {
+		got := AttrResolvedBy(value)
+		if got.Key != MetricDimensionResolvedBy || got.Value.AsString() != value {
+			t.Fatalf("AttrResolvedBy(%q) = %#v", value, got)
+		}
+	}
+}

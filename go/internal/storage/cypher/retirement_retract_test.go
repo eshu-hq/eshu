@@ -42,9 +42,6 @@ func TestBuildRetirementFileRetractStatement(t *testing.T) {
 	if stmt.Parameters["repo_id"] != "repo-retired" {
 		t.Errorf("repo_id = %v, want repo-retired", stmt.Parameters["repo_id"])
 	}
-	if !isIdempotentRetractStatement(stmt) {
-		t.Errorf("G5f must stay replay-safe (param-bound MATCH + DELETE only):\n%s", stmt.Cypher)
-	}
 
 	if _, err := BuildRetirementFileRetractStatement(""); err == nil {
 		t.Error("empty repo_id must fail closed, not build a predicate that matches nothing by luck")
@@ -83,9 +80,6 @@ func TestBuildRetirementParameterRetractStatement(t *testing.T) {
 	nested, ok := stmt.Parameters["nested_root_prefixes"].([]string)
 	if !ok || len(nested) != 1 || nested[0] != "/repo/retired/nested/" {
 		t.Errorf("nested_root_prefixes = %v, want the nested root", stmt.Parameters["nested_root_prefixes"])
-	}
-	if isIdempotentRetractStatement(stmt) {
-		t.Errorf("G5p must NOT classify replay-safe (NOT term): the runner cursor owns its retry:\n%s", stmt.Cypher)
 	}
 
 	if _, err := BuildRetirementParameterRetractStatement("", nil); err == nil {
@@ -364,9 +358,6 @@ func TestBuildRetirementWorkloadRetractStatements(t *testing.T) {
 		}
 		if got := stmt.Parameters["repo_id"]; got != "repo-retired" {
 			t.Errorf("repo_id parameter = %v, want repo-retired", got)
-		}
-		if !isIdempotentRetractStatement(stmt) {
-			t.Errorf("G5w statement must stay replay-safe:\n%s", stmt.Cypher)
 		}
 	}
 

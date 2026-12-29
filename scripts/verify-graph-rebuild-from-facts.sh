@@ -92,7 +92,7 @@ if docker compose version >/dev/null 2>&1; then
 	# ESHU_DEPLOY_CHECKOUT (CI pins the extraction commit), failing closed.
 	: "${ESHU_DEPLOY_CHECKOUT:?ESHU_DEPLOY_CHECKOUT must point at an eshu-hq/eshu-deploy checkout; the gate workflow checks it out at the pinned extraction commit}"
 	DEPLOY_COMPOSE="${ESHU_DEPLOY_CHECKOUT}/compose"
-	COMPOSE_CMD=(docker compose -p "$COMPOSE_PROJECT" -f "${DEPLOY_COMPOSE}/docker-compose.yaml")
+	COMPOSE_CMD=(docker compose -p "$COMPOSE_PROJECT" -f "${DEPLOY_COMPOSE}/docker-compose.neo4j.yml")
 else
 	echo "docker compose is required" >&2
 	exit 1
@@ -124,14 +124,35 @@ psql_scalar() {
 		psql -U eshu -d eshu -Atc "$1" | tr -d '\r'
 }
 
-# graph_scalar runs one read query over NornicDB's transactional HTTP endpoint
-# and returns the single scalar it produced.
+# graph_scalar runs one read query over Neo4j's transactional HTTP endpoint
+# and returns the single scalar it produced. The stack enables Neo4j auth,
+# so the read carries the same credentials the Compose file configures
+# (ESHU_NEO4J_PASSWORD, defaulting to the Compose default).
 graph_scalar() {
 	local statement="$1"
-	curl -fsS -H 'Content-Type: application/json' \
+	curl -fsS -u "neo4j:${ESHU_NEO4J_PASSWORD:-change-me}" \
+		-H 'Content-Type: application/json' \
 		-d "$(jq -nc --arg s "$statement" '{statements:[{statement:$s}]}')" \
-		"${GRAPH_BASE}/db/nornic/tx/commit" \
+		"${GRAPH_BASE}/db/neo4j/tx/commit" \
 		| jq -r '.results[0].data[0].row[0] // 0'
+}
+
+# wait_for_graph blocks until the Neo4j service answers a trivial Cypher
+# read. Neo4j exposes no unauthenticated HTTP health endpoint, so readiness
+# is the same cypher-shell probe the Compose healthcheck uses.
+wait_for_graph() {
+	local timeout_seconds="$1"
+	local deadline=$((SECONDS + timeout_seconds))
+	while ((SECONDS < deadline)); do
+		if "${COMPOSE_CMD[@]}" exec -T neo4j cypher-shell \
+			-u neo4j -p "${ESHU_NEO4J_PASSWORD:-change-me}" "RETURN 1" \
+			>/dev/null 2>&1; then
+			return 0
+		fi
+		sleep 2
+	done
+	echo "Timed out waiting for the Neo4j service to answer Cypher" >&2
+	return 1
 }
 
 wait_for_http() {
@@ -216,10 +237,10 @@ wipe_graph() {
 	"${COMPOSE_CMD[@]}" stop "${GRAPH_WRITERS[@]}" >/dev/null
 
 	echo "Wiping the graph volume (Postgres is preserved)..."
-	"${COMPOSE_CMD[@]}" rm -sf nornicdb >/dev/null
-	docker volume rm "${COMPOSE_PROJECT}_nornicdb_v132_data" >/dev/null
-	"${COMPOSE_CMD[@]}" up -d nornicdb >/dev/null
-	wait_for_http "${GRAPH_BASE}/health" 60
+	"${COMPOSE_CMD[@]}" rm -sf neo4j >/dev/null
+	docker volume rm "${COMPOSE_PROJECT}_neo4j_data" >/dev/null
+	"${COMPOSE_CMD[@]}" up -d neo4j >/dev/null
+	wait_for_graph 60
 
 	local remaining
 	remaining="$(graph_scalar 'MATCH (n) RETURN count(n) AS c')"
@@ -282,7 +303,7 @@ echo "=== Phase 1: index the corpus ==="
 "${COMPOSE_CMD[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 docker ps -a --format '{{.Names}}' | rg "^${COMPOSE_PROJECT}-" \
 	| xargs -r docker rm -f >/dev/null 2>&1 || true
-docker volume rm "${COMPOSE_PROJECT}_nornicdb_v132_data" >/dev/null 2>&1 || true
+docker volume rm "${COMPOSE_PROJECT}_neo4j_data" >/dev/null 2>&1 || true
 "${COMPOSE_CMD[@]}" up -d --build >/dev/null
 wait_for_service_exit bootstrap-index "$BOOTSTRAP_TIMEOUT"
 record_bootstrap_container

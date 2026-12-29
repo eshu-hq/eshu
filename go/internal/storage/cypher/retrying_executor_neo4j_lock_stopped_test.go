@@ -55,7 +55,7 @@ func TestRetryingExecutorRequeuesNeo4jLockClientStoppedWithoutLocalRetry(t *test
 			t.Parallel()
 
 			stopped := neo4jLockClientStoppedError()
-			inner := &nornicDBTimeoutGroupExecutor{err: stopped}
+			inner := &transactionTimeoutGroupExecutor{err: stopped}
 			executor := &RetryingExecutor{Inner: inner, MaxRetries: 3, BaseDelay: time.Nanosecond}
 
 			err := run(executor)
@@ -83,7 +83,7 @@ func TestRetryingExecutorKeepsCommitAmbiguousLockClientStoppedTerminal(t *testin
 	commitAmbiguousErr := &neo4jdriver.ConnectivityError{
 		Inner: fmt.Errorf("Connection lost during commit: %w", neo4jLockClientStoppedError()),
 	}
-	inner := &nornicDBTimeoutGroupExecutor{err: commitAmbiguousErr}
+	inner := &transactionTimeoutGroupExecutor{err: commitAmbiguousErr}
 	executor := &RetryingExecutor{Inner: inner, MaxRetries: 3, BaseDelay: time.Nanosecond}
 
 	err := executor.ExecuteGroup(context.Background(), crossRepoRunsOnReplayGroup())

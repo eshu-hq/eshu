@@ -11,7 +11,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -100,27 +99,20 @@ func newHandlerEdgeWriter(
 }
 
 // newSharedProjectionEdgeWriter constructs the writer behind the
-// shared-projection runner: handler tuning plus the orphan-sweep reader and
-// code-call batch sizes. Sequential-write routing and retract timing stay with
-// the caller beside the backend condition that selects them.
-//
-// The reader runs bounded read queries for retract paths that must compute a
-// Go-side anti-join before deleting instead of relying on a Cypher
-// relationship-existence predicate, which is mis-evaluated on the pinned
-// NornicDB backends (#5310; see docs/internal/nornicdb/pitfalls.md).
+// shared-projection runner: handler tuning plus code-call batch sizes.
+// Sequential-write routing and retract timing stay with the caller beside the
+// backend condition that selects them.
 func newSharedProjectionEdgeWriter(
 	neo4jExec sourcecypher.Executor,
 	batchSize int,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-	reader orphan.OrphanSweepReader,
 	codeCallBatchSize int,
 	codeCallGroupBatchSize int,
 	inheritanceGroupBatchSize int,
 	sqlRelationshipGroupBatchSize int,
 ) *edgewriter.EdgeWriter {
 	writer := newHandlerEdgeWriter(neo4jExec, batchSize, instruments, logger, inheritanceGroupBatchSize, sqlRelationshipGroupBatchSize)
-	writer.Reader = reader
 	writer.CodeCallBatchSize = codeCallBatchSize
 	writer.CodeCallGroupBatchSize = codeCallGroupBatchSize
 	return writer

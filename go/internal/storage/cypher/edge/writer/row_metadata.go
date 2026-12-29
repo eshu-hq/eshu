@@ -25,11 +25,7 @@ import (
 // on any of the five widened relationship types — see the Candidate doc
 // comment in go/internal/relationships/models.go. Absent values copy as ""
 // (never omitted, never Cypher null), matching every other optional field
-// here (resolution_source, rationale): the formerly pinned NornicDB Go module
-// (v1.0.45, retired) per-property SET path
-// stores a nil RHS as a literal nil-valued property instead of removing it
-// (empirically verified in-process against that exact module -- see
-// (#5441)), diverging from
+// here (resolution_source, rationale, #5441).
 // Cypher's remove-on-null semantics — "" is the only value this shared
 // writer treats uniformly across both backends.
 func copyRepoRelationshipMetadata(rowMap map[string]any, payload map[string]any, rowGenerationID string) {
@@ -114,10 +110,7 @@ func repoEvidenceArtifactRowsFromIntent(
 		// Propagate byte-level citation fields when the artifact carries them so
 		// the EvidenceArtifact graph node exposes start_line/end_line/commit_sha
 		// to the query surface. Every key the artifact upsert reads is always
-		// sent, nil when the artifact has no value: the pinned NornicDB
-		// v1.3.3 stores the literal expression text for a missing UNWIND row
-		// key (#6782). nil leaves the property absent on Neo4j and
-		// null-valued on NornicDB, so readers see no value on both.
+		// sent, nil when absent so Neo4j leaves the property unset (#6782).
 		row["start_line"] = nil
 		if sl := sourcecypher.PayloadInt(artifact, "start_line"); sl > 0 {
 			row["start_line"] = sl

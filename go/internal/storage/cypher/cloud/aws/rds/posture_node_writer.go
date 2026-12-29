@@ -15,11 +15,8 @@ const (
 	rdsPostureNodeLabel      = "CloudResource:RDSPosture"
 )
 
-// canonicalRDSPostureUpdateCypher anchors with MERGE, not a bare MATCH.
-// Issue #5652: on the pinned production NornicDB image
-// (nornicdb-cpu-bge:v1.1.11) a bare-MATCH-anchored UNWIND SET silently drops
-// its write (statement reports success; the property is never persisted).
-// MERGE is not a blind substitute for this writer's never-create contract —
+// canonicalRDSPostureUpdateCypher anchors with MERGE (#5652). MERGE is not a
+// blind substitute for this writer's never-create contract —
 // WriteRDSPostureNodes only ever MERGEs a uid that
 // sourcecypher.FilterRowsToExistingCloudResourceUIDs already confirmed exists via a
 // separate read, so MERGE always matches and never creates. See
@@ -201,11 +198,9 @@ func (w *RDSPostureNodeWriter) dispatch(ctx context.Context, stmts []sourcecyphe
 }
 
 // dispatchRetract runs retract statements sequentially through Execute, each in
-// its own auto-commit transaction — never ExecuteGroup. On NornicDB v1.1.11 a
-// retract inside a managed transaction can under-apply even as a single
-// statement (#4367/#5128/#5146/#5152). RetractRDSPostureNodes routes through
-// this so the RDS-posture node retract is never batched with a sibling write via
-// ExecuteGroup.
+// its own auto-commit transaction — never ExecuteGroup. RetractRDSPostureNodes
+// routes through this so the RDS-posture node retract is never batched with a
+// sibling write via ExecuteGroup.
 func (w *RDSPostureNodeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil

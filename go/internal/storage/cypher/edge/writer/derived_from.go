@@ -98,10 +98,7 @@ func (w *ProvenanceEdgeWriter) WriteDerivedFromEdges(
 		sourcecypher.BuildBatchedStatements(canonicalProvenanceDerivedFromCypher, cloned, w.batchSize),
 		canonicalPhaseProvenanceDerivedFromEdges, provenanceDerivedFromEdgeLabel, "target=ContainerImage",
 	)
-	// Sequential auto-commit, never ExecuteGroup: this same-label two-MATCH-MERGE
-	// trips NornicDB's UnwindMergeChain fast-path, which throws instead of
-	// no-op'ing under a managed transaction when an endpoint node is not yet
-	// committed (dispatchSequential documents the full rationale, #5460).
+	// Sequential auto-commit, never ExecuteGroup (#5460, #5472).
 	return w.dispatchSequential(ctx, stmts)
 }
 

@@ -125,11 +125,8 @@ func (w *SecurityGroupReachabilityWriter) RetractSecurityGroupReachabilityByUIDs
 }
 
 // dispatchRetract routes anchored-retract statements through sequential
-// Execute calls, never ExecuteGroup. This avoids a NornicDB v1.1.9 bolt driver
-// bug where UNWIND … MATCH … -[rel]-> … DELETE rel inside session.ExecuteWrite
-// / tx.Run returns zero rows (the MATCH on the relationship finds nothing),
-// even though the same statement via session.Run (autocommit) produces
-// correct results. See cypher.CloudResourceEdgeWriter.dispatchRetract for the
+// Execute calls, never ExecuteGroup. See
+// CloudResourceEdgeWriter.dispatchRetract for the same pattern.
 // same rationale applied to the CloudResource anchored retract.
 func (w *SecurityGroupReachabilityWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {

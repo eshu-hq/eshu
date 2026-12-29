@@ -32,8 +32,8 @@ func cyphersContainDelete(cyphers []string) bool {
 }
 
 // executeOnlyRouteRecorder records statements for an executor that exposes only
-// Execute — the shape of NornicDB's default ExecuteOnlyExecutor, which hides
-// sourcecypher.GroupExecutor. It deliberately does NOT implement ExecuteGroup.
+// Execute (hiding sourcecypher.GroupExecutor). It deliberately does NOT
+// implement ExecuteGroup.
 type executeOnlyRouteRecorder struct {
 	executeCyphers []string
 }
@@ -44,21 +44,13 @@ func (r *executeOnlyRouteRecorder) Execute(_ context.Context, statement sourcecy
 }
 
 // TestSemanticDeltaRetractGroupsWithUpserts proves the delta retract path keeps
-// its DETACH DELETE statements inside the grouped (atomic) transaction on a
-// group-capable executor, with nothing split onto autocommit Execute.
-//
-// This assertion is the deliberate inversion of the #4367 one it replaces.
-// That test required the opposite — every retract DELETE on autocommit Execute
-// — because grouped DETACH DELETEs under-applied on NornicDB v1.1.11 and
-// silently left semantic nodes behind. #5323 measured the grouped retract
-// correct on 1.2.1 and 1.2.2, #6176 re-measured it on the deployed 1.2.2 build,
-// and Eshu's supported floor now sits above v1.1.11, so the atomic
-// retract+upsert transaction is the contract again (#6176).
+// its DELETE statements inside the grouped (atomic) transaction on a
+// group-capable executor, with nothing split onto autocommit Execute (#6176).
 func TestSemanticDeltaRetractGroupsWithUpserts(t *testing.T) {
 	t.Parallel()
 
 	rec := &dispatchRouteRecorder{}
-	w := NewSemanticEntityWriterWithCanonicalNodeRows(rec, 500).WithLabelScopedRetract()
+	w := NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(rec, 500)
 	if _, err := w.WriteSemanticEntities(context.Background(), semantic.EntityWrite{
 		RepoIDs: []string{"repo-1"}, DeltaProjection: true, DeltaFilePaths: []string{"pkg/config.py"},
 	}); err != nil {
@@ -78,7 +70,7 @@ func TestSemanticFullRetractGroupsWithUpserts(t *testing.T) {
 	t.Parallel()
 
 	rec := &dispatchRouteRecorder{}
-	w := NewSemanticEntityWriterWithCanonicalNodeRows(rec, 500).WithLabelScopedRetract()
+	w := NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(rec, 500)
 	if _, err := w.WriteSemanticEntities(context.Background(), semantic.EntityWrite{
 		RepoIDs: []string{"repo-1"},
 	}); err != nil {
@@ -101,7 +93,7 @@ func TestSemanticWriteWithRetractGroupsRetractBeforeUpserts(t *testing.T) {
 	t.Parallel()
 
 	rec := &dispatchRouteRecorder{}
-	w := NewSemanticEntityWriterWithCanonicalNodeRows(rec, 500).WithLabelScopedRetract()
+	w := NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(rec, 500)
 	if _, err := w.WriteSemanticEntities(context.Background(), semantic.EntityWrite{
 		RepoIDs:         []string{"repo-1"},
 		Rows:            []semantic.EntityRow{semanticRetractRow()},
@@ -136,9 +128,8 @@ func TestSemanticWriteWithRetractGroupsRetractBeforeUpserts(t *testing.T) {
 
 // TestSemanticRetractFallsBackToExecuteWithoutGroupExecutor proves the
 // per-statement fallback still covers the retract on an executor that exposes
-// only Execute. That is NornicDB's default wiring (ExecuteOnlyExecutor hides
-// sourcecypher.GroupExecutor), so this is the path most deployments actually take, and it
-// must not silently skip the DELETEs.
+// only Execute (hiding sourcecypher.GroupExecutor), so it must not silently
+// skip the DELETEs.
 func TestSemanticRetractFallsBackToExecuteWithoutGroupExecutor(t *testing.T) {
 	t.Parallel()
 
@@ -146,7 +137,7 @@ func TestSemanticRetractFallsBackToExecuteWithoutGroupExecutor(t *testing.T) {
 	if _, ok := any(rec).(sourcecypher.GroupExecutor); ok {
 		t.Fatal("executeOnlyRouteRecorder implements sourcecypher.GroupExecutor; it must not, or this test proves nothing about the fallback")
 	}
-	w := NewSemanticEntityWriterWithCanonicalNodeRows(rec, 500).WithLabelScopedRetract()
+	w := NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(rec, 500)
 	if _, err := w.WriteSemanticEntities(context.Background(), semantic.EntityWrite{
 		RepoIDs:         []string{"repo-1"},
 		Rows:            []semantic.EntityRow{semanticRetractRow()},

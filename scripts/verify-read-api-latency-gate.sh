@@ -101,12 +101,8 @@ cd "${repo_root}"
 # file for local candidate-fix measurement.
 : "${ESHU_DEPLOY_CHECKOUT:?ESHU_DEPLOY_CHECKOUT must point at an eshu-hq/eshu-deploy checkout at the extraction commit the gate pins (see compose_override_test.go)}"
 stack_dir="${GATE_STACK_DIR:-${ESHU_DEPLOY_CHECKOUT}/compose}"
-compose_file="${stack_dir}/docker-compose.yaml"
-database="nornic"
-if [[ "${ESHU_GRAPH_BACKEND}" == "neo4j" ]]; then
-	compose_file="${stack_dir}/docker-compose.neo4j.yml"
-	database="neo4j"
-fi
+compose_file="${stack_dir}/docker-compose.neo4j.yml"
+database="neo4j"
 [[ -f "${compose_file}" ]] || { printf 'verify-read-api-latency-gate: compose file not found: %s\n' "${compose_file}" >&2; exit 1; }
 # The override loads pg_stat_statements into postgres so the gate can budget
 # per-route Postgres work. It is passed on EVERY compose call below (up, logs,
@@ -250,11 +246,11 @@ require_neo4j_backend_for_core
 # db-migrate up, logs, down) re-resolves docker-compose.yaml's
 # ${ESHU_POSTGRES_PORT:-...}-style interpolation from the CURRENT shell
 # environment. A var only prefixed on the first `up` call is invisible to the
-# later ones, so compose sees a changed config for postgres/nornicdb and
+# later ones, so compose sees a changed config for postgres/neo4j and
 # RECREATES them out from under db-migrate/eshu-api — this is what actually
 # caused a live-gate "connect: connection refused" on the Bolt port right
 # after a clean db-migrate exit (issue #6797 live-gate incident): the second
-# `up -d db-migrate` call recomputed postgres+nornicdb's config with these
+# `up -d db-migrate` call recomputed postgres+neo4j's config with these
 # unset (falling back to docker-compose.yaml's defaults) and recreated both
 # running containers.
 export ESHU_POSTGRES_PORT="${GATE_POSTGRES_PORT}"
@@ -327,17 +323,15 @@ if [[ "${use_compose}" -eq 1 ]]; then
 	eshu_compose_wait_for_named_exit db-migrate 120 \
 		|| { bash "${repo_root}/scripts/ci/compose.sh" "${compose_args[@]}" -- logs --tail=200 db-migrate || true; die "db-migrate failed"; }
 
-	# nornicdb's healthcheck only probes its HTTP port (7474/health), not
-	# its Bolt listener (7687) — the two ports come up at slightly
-	# different times inside the container. eshu-api's own Neo4j
+	# The Neo4j healthcheck dials Bolt via cypher-shell, but eshu-api's own
 	# connectivity preflight is a single dial with no retry, so starting
-	# it right after compose reports nornicdb "Healthy" races the Bolt
-	# port and can hard-fail eshu-api on a fresh container even though
-	# db-migrate (which retries its own connect) succeeded moments
-	# earlier against the same port (issue #6797 live-gate incident: RED
-	# run failed "connect: connection refused" on port 7797 immediately
-	# after a clean db-migrate exit). Wait for the Bolt port to actually
-	# accept a connection before starting eshu-api.
+	# it the moment compose reports "Healthy" can still race a fresh
+	# container's listener and hard-fail eshu-api even though db-migrate
+	# (which retries its own connect) succeeded moments earlier against
+	# the same port (issue #6797 live-gate incident: RED run failed
+	# "connect: connection refused" on port 7797 immediately after a
+	# clean db-migrate exit). Wait for the Bolt port to actually accept
+	# a connection before starting eshu-api.
 	bolt_deadline=$((SECONDS + 60))
 	until nc -z 127.0.0.1 "${GATE_NEO4J_BOLT_PORT}" >/dev/null 2>&1; do
 		if ((SECONDS >= bolt_deadline)); then

@@ -4,6 +4,7 @@
 package runner_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -105,5 +106,17 @@ func TestGraphRetractPlanShape(t *testing.T) {
 	}
 	if len(hash) != 64 || strings.ToLower(hash) != hash {
 		t.Fatalf("GraphPlanHash = %q, want lowercase sha256 hex", hash)
+	}
+}
+
+// TestGraphStatementHasNoRetiredDrainFields pins that runner.GraphStatement
+// carries no retired NornicDB Drain/DrainVar fields.
+func TestGraphStatementHasNoRetiredDrainFields(t *testing.T) {
+	t.Parallel()
+	typ := reflect.TypeFor[runner.GraphStatement]()
+	for _, retired := range []string{"Drain", "DrainVar"} {
+		if _, ok := typ.FieldByName(retired); ok {
+			t.Fatalf("runner.GraphStatement still has retired field %s", retired)
+		}
 	}
 }

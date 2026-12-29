@@ -14,10 +14,9 @@ import (
 )
 
 // forbiddenOrphanSweepPatterns are the relationship-existence predicate
-// shapes proven mis-evaluated on both pinned NornicDB backends (#5147). No
-// orphan-sweep statement may contain any of them. The parent cypher package
-// carries a behavior-identical copy (forbiddenRelationshipPatterns) for its
-// gap probe; keep the copies behavior-identical.
+// shapes disallowed in orphan-sweep statements (#5147). The parent cypher
+// package carries a behavior-identical copy (forbiddenRelationshipPatterns)
+// for its gap probe; keep the copies behavior-identical.
 var forbiddenOrphanSweepPatterns = []string{
 	")--(",
 	"NOT (",
@@ -189,9 +188,7 @@ func TestBuildConnectedKeysQueryUsesConcreteRelationshipVariable(t *testing.T) {
 				}
 			}
 			assertNoForbiddenPatterns(t, "connected-keys", stmt.Cypher)
-			// The UNWIND binding variable must differ from the RETURN alias:
-			// reusing "key" for both silently returns zero rows on the pinned
-			// NornicDB backends instead of erroring.
+			// The UNWIND binding variable must stay distinct from the RETURN alias.
 			if strings.Contains(stmt.Cypher, "UNWIND $keys AS key\n") {
 				t.Fatalf("connected-keys Cypher must not reuse the RETURN alias as the UNWIND variable:\n%s", stmt.Cypher)
 			}

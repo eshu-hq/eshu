@@ -49,7 +49,7 @@ func ReportRetirementWriteCounts(ctx context.Context, cypher string, params map[
 // path-conflict retirement statement. Bolt seams use it to decide whether a
 // RETURN record is waiting to be consumed; identity is the constant
 // itself, the same equality the Rule 1 guard pins. The bare retirement
-// shape (node.RepositoryPathCleanupBareCypher, what NornicDB writers
+// shape (node.RepositoryPathCleanupBareCypher, what the graph backend writers
 // emit) carries no RETURN record, so it is deliberately not matched here:
 // CollectRetirementReport leaves its result untouched and its entry
 // stays unattributed.
@@ -195,7 +195,7 @@ func ParseDroppedEdges(value any) []DroppedEdge {
 //
 // Attribution is closed over: entry.Dropped == nil means the executor never
 // consumed the RETURN dropped record (a backend that cannot return records,
-// such as the NornicDB phase-group path, which stays unattributed), so the
+// such as the graph backend phase-group path, which stays unattributed), so the
 // log carries attribution=false and only
 // eshu_dp_canonical_repository_retirements_total moves. A non-nil slice,
 // even empty, is an attributed retirement: the log carries attribution=true

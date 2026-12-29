@@ -44,23 +44,11 @@ type targetProbe struct {
 // exists, not-found means it is absent and the batch must be deferred. The caller ANDs the verdicts: the first miss fails the
 // batch.
 //
-// Shape discipline (docs/internal/nornicdb/query-pitfalls.md): one
-// single-clause statement per target, no WITH, no OPTIONAL MATCH, no
-// subquery, no UNWIND, no comma-separated pattern. The previous shape folded
-// every distinct target into one statement as sequential anchored MATCH
-// clauses; on the pinned NornicDB that two-clause shape answers present when
-// only the first anchor exists (#8315: source Repository present, deployment
-// Repository absent still returned a row, while the same shape on Neo4j and
-// the single-clause shape on both backends answer correctly). A
-// comma-separated pattern is not a fix — the backend treats it like two
-// clauses. Secondary targets are therefore joined in Go, one cheap indexed
-// point lookup each, mirroring the post-write verifier's single-pattern
-// probes (deployable_unit_verify.go). Correlated COUNT{}/EXISTS{} subqueries
-// over UNWIND rows are rejected by the backend, and a WHERE attached to a
-// WITH is not evaluated as a filter, so neither can carry this verdict. The
-// probe shape is proven live in both directions on both backends (see the
-// #6184 run notes and the #8315 live mixed-presence tests); the unit tests
-// pin the builder output.
+// Shape discipline: one single-clause statement per target, no WITH, no
+// OPTIONAL MATCH, no subquery, no UNWIND, no comma-separated pattern.
+// Secondary targets are therefore joined in Go, one cheap indexed point
+// lookup each, mirroring the post-write verifier's single-pattern probes
+// (deployable_unit_verify.go). The unit tests pin the builder output.
 func buildTargetPresenceProbes(domain string, rows []map[string]any) ([]targetProbe, bool) {
 	if !targetMissProbeDomains[domain] {
 		return nil, false
@@ -90,12 +78,8 @@ func buildTargetPresenceProbes(domain string, rows []map[string]any) ([]targetPr
 	switch domain {
 	case reducercontract.DomainHandlesRoute:
 		// The write MATCHes both (f:Function {uid}) and (e:Endpoint
-		// {repo_id, path}); the probe anchors both, or a batch whose
-		// Function node is absent (post-wipe ordering vs content
-		// projection) passes the guard and completes a silent zero-edge
-		// write (#6730 owner finding). Each anchor is its own statement:
-		// the two anchors in one statement are the exact two-clause shape
-		// that misreports on NornicDB (#8315).
+		// {repo_id, path}); the probe anchors both as separate point lookups
+		// (#6730, #8315).
 		for _, row := range rows {
 			repo, _ := row["repo_id"].(string)
 			path, _ := row["path"].(string)

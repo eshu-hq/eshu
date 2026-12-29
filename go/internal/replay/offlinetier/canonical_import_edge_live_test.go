@@ -5,7 +5,7 @@ package offlinetier_test
 
 // canonical_import_edge_live_test.go is the backend-required proof for issue
 // #5691: File-[:IMPORTS]->Module edges, which had no producer at all until that
-// issue, now reach a real NornicDB through the production CanonicalNodeWriter
+// issue, now reach a real Neo4j through the production CanonicalNodeWriter
 // and the real PhaseGroupExecutor dispatch.
 //
 // It is backend-required rather than a Cypher string assertion because the
@@ -114,7 +114,7 @@ func importEdgeRows(generation int) []canonical.ImportRow {
 // drops one.
 func TestCanonicalImportEdgesGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 to run the IMPORTS edge proof against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 to run the IMPORTS edge proof against a real Neo4j", liveTierEnv)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

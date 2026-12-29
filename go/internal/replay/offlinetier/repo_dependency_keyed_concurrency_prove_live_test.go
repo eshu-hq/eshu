@@ -5,7 +5,7 @@
 // for the repo-dependency graph write boundary. It intentionally does not
 // change the production runner. Each source repository keeps an atomic,
 // ordered retract-then-write cycle while unrelated source keys run with one,
-// two, or four workers against a real NornicDB.
+// two, or four workers against a real Neo4j.
 //
 // The fixture includes stale-edge cleanup, target fan-in, reciprocal edges,
 // shared Environment identity, and duplicate full-cycle replay. Serial and
@@ -58,7 +58,7 @@ func TestRepoDependencyKeyedConcurrencyProveTheory(t *testing.T) {
 		t.Skipf("set %s=1 to run the repository-keyed concurrency theory proof", repoDependencyConcurrencyLiveEnv)
 	}
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 and real NornicDB connection variables", liveTierEnv)
+		t.Skipf("set %s=1 and real Neo4j connection variables", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

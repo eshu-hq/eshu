@@ -302,7 +302,7 @@ ifa_fault_count_retried() {
 # asserting the retried-intent count for domain STRICTLY EXCEEDS the fault-free
 # baseline captured in cell 1. Requiring a strict increase over baseline -- rather
 # than merely count > 0 -- makes the signal specific to the injected fault: a
-# natural counting-class retry (a real graph-backend deadlock or transient error (for example a NornicDB TransactionExecutionLimit),
+# natural counting-class retry (a real graph-backend deadlock or transient error,
 # or a transient EntityNotFound under the concurrent projector+reducer this gate
 # runs) would also appear in the identical fault-free baseline drive, so it cannot
 # green the check on its own while the decorator sits silently inert (the

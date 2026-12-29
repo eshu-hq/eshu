@@ -165,12 +165,6 @@ func TestAdapterRetractDomainEvidence(t *testing.T) {
 	for domain, wantSources := range cases {
 		exec := &captureExecutor{}
 		deps := testDeps(exec)
-		if domain == reducercontract.DomainShellExec {
-			// Shell retracts read connected keys through the writer's
-			// orphan-sweep reader; an empty reader keeps the retract
-			// itself on the executor.
-			deps.EdgeWriter.Reader = &fakeReader{}
-		}
 		adapter := graphadapter.New(deps)
 		if err := adapter.RetractDomain(context.Background(), domain, "repo-1", []string{"scope-1"}); err != nil {
 			t.Errorf("%s: RetractDomain: %v", domain, err)

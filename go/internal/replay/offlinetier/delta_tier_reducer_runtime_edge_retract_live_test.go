@@ -58,10 +58,10 @@ const (
 
 // TestReducerRuntimeEdgeRetractGraphTruth proves the HANDLES_ROUTE, RUNS_IN,
 // INVOKES_CLOUD_ACTION, and workload DEPENDS_ON retract paths delete only the
-// in-scope edges on a real NornicDB.
+// in-scope edges on a real Neo4j.
 func TestReducerRuntimeEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the runtime-edge retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the runtime-edge retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

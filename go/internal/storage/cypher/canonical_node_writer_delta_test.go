@@ -338,9 +338,6 @@ func TestCanonicalNodeWriterPinsDeltaStatementsOnUnionBase(t *testing.T) {
 	// (i) A delta never drains or runs a full-generation cleanup: every
 	// generation-stamp retract is scoped by an explicit file_paths list.
 	for i, call := range calls {
-		if call.Drain {
-			t.Fatalf("statement #%d (%s) has Drain=true; a delta must not drain", i, phaseOf(call))
-		}
 		if phaseOf(call) == "repository_cleanup" {
 			t.Fatalf("statement #%d is a repository cleanup: %s", i, call.Cypher)
 		}

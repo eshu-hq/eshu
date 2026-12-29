@@ -12,7 +12,7 @@ import (
 
 // TestVerifySemanticEntityMatchIdentitiesFlagsDivergentCanonicalRows is the
 // seeded RED for the #8359 MATCH-miss telemetry: a canonical-owned row whose
-// uid is not the projector's derivation can never MATCH on NornicDB, so it
+// uid is not the projector's derivation can never MATCH, so it
 // must surface as unmatched (attempted=1, matched=0) with its uid named.
 // A row carrying the exact derivation is the matched case and stays silent.
 func TestVerifySemanticEntityMatchIdentitiesFlagsDivergentCanonicalRows(t *testing.T) {

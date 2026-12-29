@@ -23,10 +23,7 @@ const canonicalPhaseIAMCanPerformEdge = "iam_can_perform_edge"
 // are the uniform :CloudResource label and the relationship type is this static
 // token. The granted action set lives in an edge PROPERTY (rel.actions), NEVER in
 // the relationship type, so the MERGE keys on the stable
-// (principal_uid, CAN_PERFORM, resource_uid) identity and stays on NornicDB's
-// relationship hot path (the documented property-keyed-relationship rule that
-// CAN_ESCALATE_TO §5 navigated; a property-keyed MERGE reproduces the 20s
-// validation timeout).
+// (principal_uid, CAN_PERFORM, resource_uid) identity.
 const iamCanPerformEdgeLabel = "CAN_PERFORM"
 
 // CanonicalIAMCanPerformEdgeUpsertCypher batches CAN_PERFORM edge upserts between
@@ -201,13 +198,8 @@ func (w *IAMCanPerformEdgeWriter) dispatch(ctx context.Context, stmts []sourcecy
 }
 
 // dispatchRetract runs retract statements sequentially through Execute,
-// never ExecuteGroup. On the pinned NornicDB v1.1.11 a DELETE dispatched
-// through a managed transaction (ExecuteGroup) under-applies even for a
-// single statement (docs/internal/nornicdb/pitfalls.md); cmd/reducer
-// wires GroupExecutor unconditionally for every graph backend including
-// NornicDB (reducerNeo4jExecutor.ExecuteGroup), so the write-path dispatch()
-// helper above is unsafe for retracts. Retract statements are idempotent and
-// independently scoped, so sequential auto-commit execution is safe.
+// never ExecuteGroup. Retract statements are idempotent and independently
+// scoped, so sequential auto-commit execution is safe.
 func (w *IAMCanPerformEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	for _, stmt := range stmts {
 		if err := w.executor.Execute(ctx, stmt); err != nil {

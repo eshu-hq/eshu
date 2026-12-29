@@ -96,8 +96,7 @@ func buildCodeCallRowMap(
 	}
 	// call_kind is optional (the parser stamps it for some call shapes only),
 	// but every code-call template SETs rel.call_kind = row.call_kind, so the
-	// key is always sent, nil when absent. The pinned NornicDB v1.3.3 stores
-	// the literal text "row.call_kind" for a missing UNWIND row key (#6782).
+	// key is always sent, nil when absent (#6782).
 	sourcecypher.SetOptionalRowString(rowMap, payload, "call_kind")
 	sourceLabel := sourcecypher.PayloadString(payload, "caller_entity_type")
 	targetLabel := sourcecypher.PayloadString(payload, "callee_entity_type")

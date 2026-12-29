@@ -6,8 +6,7 @@ This package owns the two durable ledgers the code-taint / interprocedural
 value-flow retraction path reads and writes: the source Function uid
 of every projected `TAINT_FLOWS_TO` edge, and the node uid of every projected
 `CodeTaintEvidence` node. Each ledger lets the reducer retract stale graph
-state by an indexed uid lookup instead of scanning the whole graph on
-NornicDB.
+state by an indexed uid lookup instead of scanning the whole graph.
 
 ## Ownership boundary
 

@@ -364,3 +364,17 @@ func TestDefaultRegistryIncludesRepositoryRetirementRunnerEnabled(t *testing.T) 
 		t.Fatalf("description %q missing S4 takeover safety window note", entry.Description)
 	}
 }
+
+// TestDefaultRegistryExcludesRetiredNornicDBReducerKnobs pins that retired
+// NornicDB claim-gating env vars stay absent from the default registry.
+func TestDefaultRegistryExcludesRetiredNornicDBReducerKnobs(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{
+		"ESHU_REDUCER_EXPECTED_SOURCE_LOCAL_PROJECTORS",
+		"ESHU_REDUCER_SEMANTIC_ENTITY_CLAIM_LIMIT",
+	} {
+		if _, ok := Default().Lookup(name); ok {
+			t.Fatalf("%s must not remain in default registry", name)
+		}
+	}
+}

@@ -58,25 +58,25 @@ func (r *runsOnConflictRunner) RunCypherGroup(_ context.Context, statements []cy
 	return nil
 }
 
-func TestWorkloadRunsOnAtomicGroupReplaysCommitConflicts(t *testing.T) {
+func TestWorkloadRunsOnAtomicGroupReplaysTransientConflicts(t *testing.T) {
 	const platformID = "platform:kubernetes:none:production:production:none"
 	conflicts := []struct {
 		name string
 		err  error
 	}{
 		{
-			name: "commit unique conflict",
+			name: "deadlock conflict",
 			err: &neo4jdriver.Neo4jError{
-				Code: "Neo.ClientError.Transaction.TransactionCommitFailed",
-				Msg: "commit failed: constraint violation: Constraint violation (UNIQUE on Platform.[id]): " +
-					"Node with id=" + platformID + " already exists",
+				Code: "Neo.TransientError.Transaction.DeadlockDetected",
+				Msg: "Neo.TransientError.Transaction.DeadlockDetected: DeadlockDetected: " +
+					"could not acquire lock on Platform(id=" + platformID + ")",
 			},
 		},
 		{
-			name: "relationship snapshot conflict",
+			name: "lock client conflict",
 			err: &neo4jdriver.Neo4jError{
-				Code: "Neo.ClientError.Statement.SyntaxError",
-				Msg:  "UNWIND MERGE chain relationship update failed: not found",
+				Code: "Neo.TransientError.Transaction.LockClientStopped",
+				Msg:  "LockClient could not acquire lock on Platform(id=" + platformID + ")",
 			},
 		},
 	}
@@ -115,7 +115,7 @@ func TestWorkloadRunsOnAtomicGroupReplaysCommitConflicts(t *testing.T) {
 	}
 }
 
-func TestWorkloadRunsOnAtomicGroupDefersNornicDBTransactionTimeoutToDurableRetry(t *testing.T) {
+func TestWorkloadRunsOnAtomicGroupDefersTransactionTimeoutToDurableRetry(t *testing.T) {
 	runner := &runsOnConflictRunner{
 		conflict: &neo4jdriver.Neo4jError{
 			Code: "Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration",

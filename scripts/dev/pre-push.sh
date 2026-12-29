@@ -5,7 +5,7 @@
 #
 #   bash scripts/dev/pre-push.sh        # or: make pre-push
 #
-# What it runs, no live Docker/NornicDB lane, no stamp:
+# What it runs, no live Docker lane, no stamp:
 #   (a) go test on fixture consumers plus any changed package with a
 #       //go:build !race file (the same selection pre-pr.sh's step_test uses,
 #       minus changed packages the race pass already covers: -race runs the
@@ -58,7 +58,7 @@
 #
 # What it deliberately does NOT run: whole-module go-build, the whole-module
 # race lane and the registry race gates, and
-# the live Docker/NornicDB/Postgres lane (golden-corpus, replay-tier, security).
+# the live Docker/Postgres lane (golden-corpus, replay-tier, security).
 # Those stay `make pre-pr` / `make pre-pr-full`, which are not part
 # of promotion: run `make pre-pr-full` for a package move (build tags can hide
 # files from `./...`, so the whole-module race lane is what actually

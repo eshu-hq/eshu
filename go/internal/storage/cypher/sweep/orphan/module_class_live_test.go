@@ -16,9 +16,9 @@ import (
 // (name only, orphan) and a connected semantic Module with the SAME name (uid
 // set), then asserts the sweep detects and deletes only the canonical orphan
 // while the same-name connected semantic module is untouched -- the
-// `uid IS NULL` class restriction working end to end on NornicDB.
+// `uid IS NULL` class restriction working end to end on a live Bolt backend.
 //
-// Gate: ESHU_CYPHER_BOLT_DSN must point at a NornicDB backend.
+// Gate: ESHU_CYPHER_BOLT_DSN must point at a live Neo4j backend.
 func TestLiveOrphanAntiJoinModuleClassRestriction(t *testing.T) {
 	runner := openBoltTestRunner(t)
 	t.Cleanup(func() { runner.close(context.Background()) })

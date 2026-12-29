@@ -19,7 +19,7 @@ var CodeCallMetaclassRetractSourceLabels = []string{"Function", "Class", "File"}
 
 // codeCallRetractRelTypes returns the relationship-type disjunction the retract
 // deletes for the given evidence source. Relationship-type disjunction is
-// supported on NornicDB; node-label disjunction is not (#5116).
+// supported on the graph backend; node-label disjunction is not (#5116).
 func codeCallRetractRelTypes(evidenceSource string) string {
 	switch evidenceSource {
 	case "parser/code-calls":
@@ -43,9 +43,9 @@ func CodeCallRetractSourceLabelsFor(evidenceSource string) []string {
 
 // buildCodeCallRetractStatements emits one retract statement per source label.
 //
-// A single statement cannot bind all source labels on NornicDB: a node-label
+// A single statement cannot bind all source labels on the graph backend: a node-label
 // disjunction MATCH (source:Function|Class|...) matches zero rows, and on
-// NornicDB v1.1.11 an unlabeled MATCH (source) scan is unreliable — it silently
+// the graph backend v1.1.11 an unlabeled MATCH (source) scan is unreliable — it silently
 // drops some source labels (e.g. File-sourced REFERENCES), inconsistently by
 // internal label-iteration state (#5116). Single-label MATCH is the only shape
 // that reliably matches every source on both pinned versions, so the retract
@@ -56,9 +56,9 @@ func CodeCallRetractSourceLabelsFor(evidenceSource string) []string {
 
 // BuildCodeCallRetractParts emits one retract part per source label.
 //
-// A single statement cannot bind all source labels on NornicDB: a node-label
+// A single statement cannot bind all source labels on the graph backend: a node-label
 // disjunction MATCH (source:Function|Class|...) matches zero rows, and on
-// NornicDB v1.1.11 an unlabeled MATCH (source) scan is unreliable — it silently
+// the graph backend v1.1.11 an unlabeled MATCH (source) scan is unreliable — it silently
 // drops some source labels (e.g. File-sourced REFERENCES), inconsistently by
 // internal label-iteration state (#5116). Single-label MATCH is the only shape
 // that reliably matches every source on both pinned versions, so the retract

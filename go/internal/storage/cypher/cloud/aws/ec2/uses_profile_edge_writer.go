@@ -35,11 +35,9 @@ var ec2UsesProfileRelationshipVocabulary = map[string]struct{}{
 // between an EC2 instance CloudResource node and the IAM instance-profile
 // CloudResource node it uses. The relationship type is a validated static token
 // from the closed vocabulary (the single %s); keeping it out of a
-// relationship-property MERGE lets NornicDB use its relationship hot path (#805
-// §5.3: a property-keyed relationship MERGE timed out at 20s vs 0–1ms for a
-// static token) while preserving one edge per (source uid, USES_PROFILE, target
-// uid). Two anchored MATCHes precede the MERGE so a row whose source or target
-// node is absent produces no edge and no fabricated node, and so the two
+// relationship-property MERGE preserves one edge per (source uid, USES_PROFILE,
+// target uid). Two anchored MATCHes precede the MERGE so a row whose source or
+// target node is absent produces no edge and no fabricated node, and so the two
 // independent MATCHes never form a cartesian product.
 const CanonicalEC2UsesProfileEdgeUpsertCypherFormat = `UNWIND $rows AS row
 MATCH (source:CloudResource {uid: row.source_uid})
@@ -220,11 +218,7 @@ func (w *EC2UsesProfileEdgeWriter) dispatch(ctx context.Context, stmts []sourcec
 }
 
 // dispatchRetract runs retract statements sequentially through Execute, each
-// in its own auto-commit transaction — never ExecuteGroup. On NornicDB
-// v1.1.11 a DELETE inside a managed transaction can under-apply even as a
-// single statement (measured for the TAINT_FLOWS_TO retract in
-// CodeInterprocEvidenceWriter.dispatchRetract and the SQL-relationship and
-// repo-dependency retracts, #4367/#5128/#5146/#5152): the grouped DELETE
+// in its own auto-commit transaction — never ExecuteGroup.
 // leaves the edge in place while the same statement auto-committed deletes
 // it. RetractEC2UsesProfileEdges routes through this so the USES_PROFILE
 // retract is never batched with a sibling write via ExecuteGroup.

@@ -62,8 +62,8 @@ any row is skipped, alongside its existing phase instrumentation.
 - Preserve the order of migration, attribute removal, stale-content removal,
   upsert, resource retract, module/output upserts, then relationship retract
   before relationship upsert.
-- `MATCHES_STATE` and `TRACKS_STATE` relationship retractions set `Drain` so the root
-  executor can run them as standalone autocommit statements.
+- `MATCHES_STATE` and `TRACKS_STATE` relationship retractions precede their
+  relationship upserts within the phase.
 - Config-match candidate counts != 1 (both ambiguous > 1 and absent 0/malformed) fail closed.
 - Transient ownership failures preserve existing `MATCHES_STATE` and `TRACKS_STATE` edges;
   supersession and authoritative ownership loss retract stale edges on delta cycles.

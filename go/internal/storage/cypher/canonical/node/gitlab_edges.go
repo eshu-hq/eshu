@@ -45,8 +45,8 @@ SET r.evidence_source = 'projector/canonical', r.generation_id = row.generation_
 // current edge with the current generation_id. The retract is bounded by the
 // pipeline count in one .gitlab-ci.yml (one pipeline per file). It is emitted as
 // its own per-label statement (not a multi-type [r:NEEDS|DEFINES_JOB] match,
-// which is less reliable on the graph backend). The statement is Drain-marked so
-// the NornicDB phase-group executor runs it as a standalone autocommit
+// which is less reliable on the graph backend). The statement is so
+// the graph backend phase-group executor runs it as a standalone autocommit
 // relationship DELETE before the sibling MERGE statements; grouped relationship
 // DELETEs can no-op inside the structural_edges ExecuteWrite transaction.
 const retractGitlabDefinesJobEdgesCypher = `UNWIND $source_uids AS uid
@@ -60,7 +60,7 @@ DELETE r`
 // endpoint jobs survive would otherwise keep the old (GitlabJob)-[:NEEDS]->(GitlabJob)
 // edge. Scoped by job source uid and generation-guarded; the MERGE re-writes the
 // current edges. Bounded by the job count in one .gitlab-ci.yml and
-// Drain-marked for the same mixed structural_edges autocommit path as
+// for the same mixed structural_edges autocommit path as
 // DEFINES_JOB.
 const retractGitlabNeedsEdgesCypher = `UNWIND $source_uids AS uid
 MATCH (a:GitlabJob {uid: uid})-[r:NEEDS]->(:GitlabJob)
@@ -89,7 +89,7 @@ type gitlabJobEntity struct {
 // non-GitLab repos. Edges are resolved in Go and matched by canonical key (uid),
 // which is robust where bound-variable property matching is not. The root
 // gitlabEdgeStatements wrapper maps these parts onto Statements; retract
-// parts are Drain-marked exactly as before.
+// parts are exactly as before.
 func GitlabEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 	pipelines := collectGitlabPipelineEntities(mat.Entities)
 	jobs := collectGitlabJobEntities(mat.Entities)
@@ -152,7 +152,6 @@ func GitlabEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 				"generation_id": mat.GenerationID,
 			},
 			IsRetract: true,
-			Drain:     true,
 		})
 	}
 	if jobSourceUIDs := gitlabJobSourceUIDs(jobs); len(jobSourceUIDs) > 0 {
@@ -163,7 +162,6 @@ func GitlabEdgeParts(mat canonical.CanonicalMaterialization) []Part {
 				"generation_id": mat.GenerationID,
 			},
 			IsRetract: true,
-			Drain:     true,
 		})
 	}
 

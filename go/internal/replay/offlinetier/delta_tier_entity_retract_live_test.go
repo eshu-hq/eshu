@@ -5,7 +5,7 @@ package offlinetier_test
 
 // Entity-label retract coverage (C-14 #4367 retract axis). A content_entity node
 // that exists in gen1 and is absent from gen2 is removed by the production
-// retract path on a real NornicDB. This drives every content_entity fact in the
+// retract path on a real Neo4j. This drives every content_entity fact in the
 // delta cassette's gen1 through the production entity projection, then proves
 // each maps-to label is created (count=1) and then retracted (count=0) after the
 // gen2 write. The single content_entity fact kind (differentiated by
@@ -87,7 +87,7 @@ func cassetteContentEntityLabels(t *testing.T) []string {
 // NornicDB after the gen2 write.
 func TestDeltaEntityRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the entity-retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the entity-retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	labels := cassetteContentEntityLabels(t)

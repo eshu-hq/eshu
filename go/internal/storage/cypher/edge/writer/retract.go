@@ -134,13 +134,8 @@ func (w *EdgeWriter) RetractEdges(
 
 // executeCodeCallRetractStatements runs the per-source-label code-call retract
 // statements (#5116) sequentially, each in its own transaction — deliberately
-// NOT grouped through ExecuteGroup.
-//
-// On NornicDB v1.1.11 multiple DELETE statements sharing a single managed
-// transaction do not all apply: the grouped per-label retract leaves some edges
-// behind (measured — File/Function sources retract inconsistently), while the
-// same statements run as separate auto-commit transactions delete every edge.
-// Each per-label statement is independently scoped and idempotent, so sequential
+// NOT grouped through ExecuteGroup. Each per-label statement is independently
+// scoped and idempotent, so sequential
 // execution is safe (a retry re-runs the same scoped DELETE); the only cost is
 // per-label transactions instead of one. Do not "optimize" this back into
 // ExecuteGroup without re-proving the grouped path against v1.1.11.
@@ -150,20 +145,16 @@ func (w *EdgeWriter) executeCodeCallRetractStatements(ctx context.Context, stmts
 
 // executeInheritanceRetractStatements runs the per-child-label inheritance
 // retract statements (#5116/#4367) sequentially, each in its own transaction —
-// deliberately NOT grouped through ExecuteGroup, for the same NornicDB v1.1.11
-// managed-transaction reason documented on executeCodeCallRetractStatements.
-// Each statement is independently scoped and idempotent, so sequential execution
-// is safe.
+// deliberately NOT grouped through ExecuteGroup. Each statement is
+// independently scoped and idempotent, so sequential execution is safe.
 func (w *EdgeWriter) executeInheritanceRetractStatements(ctx context.Context, stmts []sourcecypher.Statement) error {
 	return w.executeSequentialRetractStatements(ctx, stmts)
 }
 
 func (w *EdgeWriter) executeSQLRelationshipRetractStatements(ctx context.Context, stmts []sourcecypher.Statement) error {
-	// NornicDB v1.1.11 acknowledges these label-specific DELETE statements in
-	// one managed transaction but applies none of them. Each statement is
-	// independently scoped and idempotent, so execute them as separate
-	// auto-commit transactions. Do not regroup without re-proving graph truth
-	// against the pinned runtime.
+	// Each label-specific DELETE statement is independently scoped and
+	// idempotent, so execute them sequentially as separate auto-commit
+	// transactions.
 	return w.executeSequentialRetractStatements(ctx, stmts)
 }
 
@@ -187,9 +178,8 @@ func (w *EdgeWriter) executeSQLRelationshipRetractStatements(ctx context.Context
 // (ledger:5998-delta-per-label-probe-seeded). It runs on every incremental
 // sync, not once per generation.
 //
-// Concurrency: the per-label statements already run sequentially, each in its
-// own transaction, for the NornicDB managed-transaction reason documented on
-// executeCodeCallRetractStatements.
+// Concurrency: the per-label statements run sequentially, each in its own
+// transaction.
 //
 // What bounds a statement's match set is the repo-qualification of the paths,
 // not a repository predicate: these statements bind target.path IN $file_paths
@@ -264,10 +254,9 @@ func (w *EdgeWriter) executeSequentialRetractStatements(ctx context.Context, stm
 
 // executeDocumentationRetractStatements runs the documentation delta retract
 // statements (section-uid and document-id scoped) sequentially, each in its
-// own transaction — deliberately NOT grouped through ExecuteGroup, for the
-// same NornicDB v1.1.11 managed-transaction reason documented on
-// executeCodeCallRetractStatements. Each statement is independently scoped and
-// idempotent, so sequential execution is safe.
+// own transaction — deliberately NOT grouped through ExecuteGroup. Each
+// statement is independently scoped and idempotent, so sequential execution is
+// safe.
 func (w *EdgeWriter) executeDocumentationRetractStatements(ctx context.Context, stmts []sourcecypher.Statement) error {
 	return w.executeSequentialRetractStatements(ctx, stmts)
 }
@@ -296,8 +285,7 @@ func buildRetractStatement(
 	// DomainSQLRelationships is handled before this shared repo-id path in
 	// RetractEdges because its retract fans out to one per-source-label
 	// statement run sequentially (the SQL sibling of #5116) and must never
-	// reach this single-statement builder; the old unlabeled-scan fallback
-	// silently under-deleted on NornicDB v1.1.11.
+	// reach this single-statement builder.
 	case reducercontract.DomainShellExec:
 		return BuildRetractShellExecEdges(repoIDs, evidenceSource), nil
 	case reducercontract.DomainDeployableUnitEdges:
@@ -412,8 +400,7 @@ func (w *EdgeWriter) retractFencedRepoWideDomain(
 			return true, err
 		}
 		if hasDeltaScope {
-			// Per-target-label statements run sequentially (#5116 sibling): a
-			// target-label disjunction matches zero rows on NornicDB v1.1.11.
+			// Per-target-label statements run sequentially (#5116 sibling).
 			// The canonical source also retracts the one bounded legacy source
 			// in each statement; custom sources remain exact-source retracts.
 			stmts := BuildRetractRationaleEdgeStatementsByFilePath(filePaths, evidenceSource)

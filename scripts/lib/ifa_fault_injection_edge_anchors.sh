@@ -260,8 +260,9 @@ incident_routing_evidence_edge_operation_match="MERGE (incident)-[rel:HAS_"
 # The CONTAINS MERGE anchor cell_failgraphwrite_semantic_entity_containment
 # (#6228 semantic_entity_containment live drive) targets: every per-label
 # template in go/internal/storage/cypher/semantic/entity shares the bare
-# `MERGE (f)-[rel:CONTAINS]->(n)` line (the SETs follow it), and on NornicDB
-# the reducer's canonical-node-rows rewrite preserves that line for
+# `MERGE (f)-[rel:CONTAINS]->(n)` line (the SETs follow it), and on the
+# retired NornicDB backend the reducer's canonical-node-rows rewrite
+# preserved that line for
 # semantic-owned labels while canonical-owned labels MATCH without merging,
 # so the anchor carries the FULL form that matches executed statement text.
 # A parameterized form would match the dedicated [rel:CONTAINS] retract

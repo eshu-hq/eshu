@@ -30,7 +30,7 @@ GRAPH_RELATIONSHIPS_FILE="$TMP_DIR/graph-repository-relationships.json"
 GRAPH_EVIDENCE_FILE="$TMP_DIR/graph-deployment-evidence.json"
 BOOTSTRAP_LOG_FILE="$TMP_DIR/bootstrap.log"
 KEEP_STACK="${ESHU_KEEP_COMPOSE_STACK:-false}"
-GRAPH_BACKEND="${ESHU_DEAD_IAC_GRAPH_BACKEND:-nornicdb}"
+GRAPH_BACKEND="${ESHU_DEAD_IAC_GRAPH_BACKEND:-neo4j}"
 API_PORT="${ESHU_HTTP_PORT:-8080}"
 MCP_PORT="${ESHU_MCP_PORT:-8081}"
 API_BASE_URL="http://localhost:${API_PORT}/api/v0"
@@ -303,12 +303,12 @@ else
 	exit 1
 fi
 
-if [[ "$GRAPH_BACKEND" == "nornicdb" ]]; then
-	COMPOSE_CMD+=(-f docker-compose.yaml)
-	COMPOSE_DISPLAY+=" -f docker-compose.yaml"
-else
+if [[ "$GRAPH_BACKEND" == "neo4j" ]]; then
 	COMPOSE_CMD+=(-f docker-compose.neo4j.yml)
 	COMPOSE_DISPLAY+=" -f docker-compose.neo4j.yml"
+else
+	echo "verify_dead_iac_compose: unsupported graph backend: ${GRAPH_BACKEND} (want neo4j)" >&2
+	exit 1
 fi
 COMPOSE_CMD+=(-f docker-compose.telemetry.yml)
 COMPOSE_DISPLAY+=" -f docker-compose.telemetry.yml"

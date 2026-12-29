@@ -226,14 +226,14 @@ SET rel.confidence = 0.95,
 
 // Inheritance edge retraction (INHERITS/OVERRIDES/ALIASES/IMPLEMENTS) is built
 // per child label by buildInheritanceRetractStatements in
-// canonical_inheritance_retract.go, not as a single constant: NornicDB matches
+// canonical_inheritance_retract.go, not as a single constant: the graph backend matches
 // neither a node-label disjunction nor (on v1.1.11) an unlabeled child scan
 // reliably (#5116/#4367).
 
 // SQL relationship edge retraction (QUERIES_TABLE/REFERENCES_TABLE/READS_FROM/
 // WRITES_TO/HAS_COLUMN/TRIGGERS/EXECUTES/INDEXES/MIGRATES) is built per source
 // label by buildSQLRelationshipRetractStatements in edge/writer/sql.go, not as a single
-// constant: NornicDB matches neither a node-label disjunction nor (on v1.1.11)
+// constant: the graph backend matches neither a node-label disjunction nor (on v1.1.11)
 // an unlabeled source scan reliably, and multiple DELETEs grouped in one
 // managed transaction under-apply (#5116 sibling).
 

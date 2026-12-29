@@ -209,3 +209,18 @@ func TestTerraformStateTracksStateEdgePartsWithSummaryAllSkipReasons(t *testing.
 		}
 	})
 }
+
+// TestTerraformPartHasNoRetiredDrainFields pins that terraform.Part keeps
+// IsRetract without the retired NornicDB Drain/DrainVar fields.
+func TestTerraformPartHasNoRetiredDrainFields(t *testing.T) {
+	t.Parallel()
+	typ := reflect.TypeFor[Part]()
+	if _, ok := typ.FieldByName("IsRetract"); !ok {
+		t.Fatal("terraform.Part missing IsRetract field")
+	}
+	for _, retired := range []string{"Drain", "DrainVar"} {
+		if _, ok := typ.FieldByName(retired); ok {
+			t.Fatalf("terraform.Part still has retired field %s", retired)
+		}
+	}
+}

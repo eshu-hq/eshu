@@ -7,9 +7,9 @@
 // GraphNodeOwnerStore (migration 056_graph_node_owner.sql) resolves which
 // contributor currently owns a canonical graph node uid when two ingestion
 // scopes project the same resource identity and race to write its
-// scope-derived properties: NornicDB does not reliably detect concurrent
-// property-write conflicts on a shared existing node (#5062), so the graph
-// write alone cannot pick a deterministic winner. ResolveOwnedUIDs runs the
+// scope-derived properties: concurrent property-write conflicts on a
+// shared existing node have no deterministic winner in the graph write
+// alone (#5062), so the ledger picks one. ResolveOwnedUIDs runs the
 // per-uid critical section against a caller-supplied transaction: it
 // acquires every entry's per-uid transaction-scoped advisory lock in one
 // sorted, deadlock-free statement, batch-upserts the graph_node_owner ledger

@@ -154,7 +154,7 @@ gates:
       "scripts/lib/live_postgres_readiness_env.sh": "python3 scripts/generate-live-postgres-readiness.py"
       ".github/workflows/live-postgres-readiness.yml": "git show ${ESHU_REGEN_BASE:?set_ESHU_REGEN_BASE}:.github/workflows/live-postgres-readiness.yml > .github/workflows/live-postgres-readiness.yml && python3 scripts/generate-live-postgres-readiness.py"
     local:
-      command: "bash scripts/run-live-backend-tests.sh --backend both"
+      command: "bash scripts/run-live-backend-tests.sh --backend neo4j"
       test_command: "bash scripts/test-run-live-backend-tests.sh"
     ci:
       workflow: live-backend-tests.yml
@@ -164,7 +164,6 @@ gates:
     requirements:
       - go
       - docker
-      - nornicdb
     ci_only_reason: "The NornicDB leg (shard 1/4) is off by owner order (2026-11-05) while Neo4j is the supported backend (#7331); the Neo4j shards 2/4 to 4/4 still run and block. See docs/internal/ci-workflow-inventory.md (Re-enabling NornicDB CI)."
 
   # Owner row for the `static-mirror (ledger and runner probes)` job of

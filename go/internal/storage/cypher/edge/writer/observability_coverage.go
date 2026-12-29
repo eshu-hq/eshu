@@ -41,11 +41,8 @@ var observabilityCoverageSignalVocabulary = map[string]struct{}{
 // upserts between two already-materialized CloudResource nodes: the
 // observability object (alarm/dashboard/log group/X-Ray) and the monitored
 // resource it covers. The Cypher relationship type is a sanitized static token
-// derived from the coverage signal (AWS_COVERS_<signal>). Keeping that token out
-// of a relationship MERGE property map is required for NornicDB to use its
-// relationship hot path (#805 §5.3: a property-keyed relationship MERGE timed
-// out at 20s vs 0–1ms for the static token) while preserving one edge per
-// (observability uid, coverage signal, target uid). Two MATCHes precede the
+// derived from the coverage signal (AWS_COVERS_<signal>), preserving one edge
+// per (observability uid, coverage signal, target uid). Two MATCHes precede the
 // MERGE so a row whose observability or target node is absent produces no edge
 // and no fabricated node.
 const canonicalObservabilityCoverageEdgeUpsertCypherFormat = `UNWIND $rows AS row
@@ -79,17 +76,13 @@ DELETE rel`
 // (observability) CloudResource uids via a `WHERE obs.uid IN $source_uids`
 // predicate instead of scanning the whole :CloudResource label. `obs.uid IN
 // $source_uids` (a single-clause MATCH with the IN-list predicate on the
-// source node, not a separate UNWIND + property-map MATCH) seeds the
-// CloudResource.uid index so the engine expands adjacency for only the
-// ledger-enumerated observability nodes instead of the whole label; this
-// depends on the NornicDB IN-list start-node index seed fix
-// (orneryd/NornicDB#258) and measured ~300s/timeout on the prior UNWIND-based
-// shape. The single-clause form also binds the relationship correctly, unlike
-// a two-clause `MATCH (obs) MATCH ()-[rel]->()` split (orneryd/NornicDB#257).
-// The relationship alternation names the same five closed-vocabulary types as
-// retractObservabilityCoverageEdgesCypher (#6228 split verdict, kind C); the
-// registry drift guard pins both variants, so a signal added to the vocabulary
-// without updating both alternations turns the build red.
+// source node) seeds the CloudResource.uid index so the engine expands
+// adjacency for only the ledger-enumerated observability nodes instead of the
+// whole label. The relationship alternation names the same five closed-
+// vocabulary types as retractObservabilityCoverageEdgesCypher (#6228 split
+// verdict, kind C); the registry drift guard pins both variants, so a signal
+// added to the vocabulary without updating both alternations turns the build
+// red.
 const retractObservabilityCoverageEdgesByUIDsCypher = `MATCH (obs:CloudResource)-[rel:AWS_COVERS_alarm|AWS_COVERS_composite_alarm|AWS_COVERS_dashboard|AWS_COVERS_log_group|AWS_COVERS_trace_sampling]->()
 WHERE obs.uid IN $source_uids
   AND rel.scope_id IN $scope_ids
@@ -350,8 +343,8 @@ func (w *ObservabilityCoverageEdgeWriter) dispatch(ctx context.Context, stmts []
 }
 
 // dispatchRetract routes anchored-retract statements through sequential
-// Execute calls, never ExecuteGroup, for the same NornicDB bolt-driver reason
-// documented on CloudResourceEdgeWriter.dispatchRetract.
+// Execute calls, never ExecuteGroup, mirroring
+// CloudResourceEdgeWriter.dispatchRetract.
 func (w *ObservabilityCoverageEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil

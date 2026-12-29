@@ -151,7 +151,12 @@ func openBoltTestRunner(tb testing.TB) *boltRetractTestRunner {
 		database = "neo4j"
 	}
 
-	driver, err := neo4jdriver.NewDriverWithContext(dsn, neo4jdriver.NoAuth())
+	auth := neo4jdriver.NoAuth()
+	if user := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_USER")); user != "" {
+		auth = neo4jdriver.BasicAuth(user, os.Getenv("ESHU_CYPHER_BOLT_PASSWORD"), "")
+	}
+
+	driver, err := neo4jdriver.NewDriverWithContext(dsn, auth)
 	if err != nil {
 		tb.Fatalf("open bolt driver %q: %v", dsn, err)
 	}
@@ -198,14 +203,3 @@ func boltCount(ctx context.Context, runner *boltRetractTestRunner, cypher string
 //
 // Gate: ESHU_CYPHER_BOLT_DSN must be set (e.g. neo4j://127.0.0.1:17688).
 // When unset the test skips.
-
-// boltOrphanSweepReader duplicates the live-backend OrphanSweepReader from
-// the sweep/orphan leaf (sweep/orphan/antijoin_live_test.go)
-// for the same reason.
-type boltOrphanSweepReader struct {
-	runner *boltRetractTestRunner
-}
-
-func (r *boltOrphanSweepReader) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
-	return r.runner.runCypher(ctx, cypher, params)
-}

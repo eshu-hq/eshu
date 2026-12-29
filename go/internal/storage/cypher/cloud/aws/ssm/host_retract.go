@@ -15,17 +15,15 @@ import (
 // observation nodes. The write path lives in host_writer.go; everything here
 // runs host- and evidence-scoped, so a stale or conflicted capture can never
 // delete another host's preserved truth. Retract statements run through
-// dispatchRetract (sequential Execute, never ExecuteGroup) per the
-// #4367/#5128/#5152 NornicDB under-apply precedent.
+// dispatchRetract (sequential Execute, never ExecuteGroup).
 
 // ssmHostCommittedCapturesCypher reads back the newest committed
 // application capture time for one scope's hosts in a single
 // UNWIND-anchored, label-anchored statement. The projection consumes only
 // the application capture (platform evidence needs no committed comparison),
 // so no platform leg is fetched. The UNWIND binding (candidate_host) and the
-// RETURN aliases use distinct names per the NornicDB variable-shadowing
-// pitfall. Times return as unix ints so no RFC3339 offset form can corrupt
-// the comparison.
+// RETURN aliases use distinct names. Times return as unix ints so no RFC3339
+// offset form can corrupt the comparison.
 const ssmHostCommittedCapturesCypher = `UNWIND $hosts AS candidate_host
 MATCH (n:SSMHostApplication)
 WHERE n.scope_id = $scope_id
@@ -219,9 +217,7 @@ func (w *HostNodeWriter) countStale(ctx context.Context, cypher string, params m
 }
 
 // dispatchRetract runs one retract statement through Execute in its own
-// auto-commit transaction — never ExecuteGroup. On NornicDB v1.1.11 a retract
-// inside a managed transaction can under-apply even as a single statement
-// (#4367/#5128/#5152), so retracts never batch with a sibling write.
+// auto-commit transaction — never ExecuteGroup.
 func (w *HostNodeWriter) dispatchRetract(ctx context.Context, stmt sourcecypher.Statement) error {
 	if err := w.executor.Execute(ctx, stmt); err != nil {
 		return sourcecypher.WrapRetryableNeo4jError(err)

@@ -23,11 +23,9 @@ import (
 // One edge per symbol would add rows nothing reads.
 //
 // The writer's MERGE therefore names no relationship property. That keeps the
-// identity backend-independent: an older NornicDB build that leaves a
-// relationship property map out of MERGE identity (see
-// docs/internal/nornicdb/pitfalls.md; the pinned v1.3.3 build includes
-// it, Neo4j always did) would otherwise have overwritten one edge per batch
-// instead of holding two.
+// identity backend-independent: a backend build that leaves a
+// relationship property map out of MERGE identity would otherwise
+// have overwritten one edge per batch instead of holding two.
 //
 // So the extractor folds every parser entry for one (file, module) pair into
 // one edge. A per-symbol property (imported_name, alias) is carried only when

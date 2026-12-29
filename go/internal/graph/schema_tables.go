@@ -43,27 +43,12 @@ var schemaConstraints = []string{
 	//
 	// module_import_key is what makes the concurrent canonical MERGE safe
 	// (#8168): without it two writers MERGEing the same key at once each
-	// create a node, measured at 99 of 100 iterations on the pinned Neo4j.
-	// It is single-property, so NornicDB applies it too (composite IS UNIQUE
-	// forms are dropped for NornicDB), and NornicDB's findMergeNode resolves
-	// the MERGE through it as a unique constraint. A populated Neo4j graph
-	// needs its existing canonical duplicates collapsed and its nodes keyed
-	// before writers start; bootstrap-data-plane runs that migration.
+	// create a node, measured at 99 of 100 iterations on Neo4j. A populated
+	// Neo4j graph needs its existing canonical duplicates collapsed and its
+	// nodes keyed before writers start; bootstrap-data-plane runs that migration.
 	"CREATE CONSTRAINT module_import_key IF NOT EXISTS FOR (m:Module) REQUIRE m.import_key IS UNIQUE",
 	// module_name_lookup serves name reads (code import queries, the orphan
-	// sweep's (name, lang) key, conformance reads).
-	//
-	// A composite (name, lang) index is not an option here, and the reason is
-	// not preference. On the pinned backend a two-property CREATE INDEX is
-	// registered as a property index keyed by label plus its FIRST property
-	// (storage.SchemaManager.AddPropertyIndex), and an existing key wins: with
-	// module_name_lookup already holding Module:name, the (name, lang)
-	// statement returns success and registers nothing. Reproduced through the
-	// Bolt driver against eshu-nornicdb-pr290:3722b483c02c -- after issuing it,
-	// SHOW INDEXES still lists only module_name_lookup, while the same
-	// statement with the properties reversed, ON (m.lang, m.name), takes the
-	// free Module:lang key and appears immediately. So the composite index
-	// would be DDL that provably does nothing (see the (#4594) module
+	// sweep's (name, lang) key, conformance reads; see the (#4594) module
 	// identity record: identity is (name, language)).
 	"CREATE INDEX module_name_lookup IF NOT EXISTS FOR (m:Module) ON (m.name)",
 	"CREATE CONSTRAINT struct_cpp IF NOT EXISTS FOR (cstruct: Struct) REQUIRE (cstruct.name, cstruct.path, cstruct.line_number) IS UNIQUE",
@@ -213,10 +198,8 @@ var uidConstraintLabels = []string{
 	"CloudSecurityFinding",
 	// CloudFormation extended entities (#5954). Registered here rather than as
 	// composite (name, path, line_number) constraints in schemaConstraints: the
-	// projector MERGEs these by uid, and schemaConstraints entries pass through
-	// dialect.constraint(), which drops composite constraints for NornicDB --
-	// the DEFAULT backend. A composite entry would leave these labels with no
-	// uniqueness constraint exactly where it matters most.
+	// projector MERGEs these by uid rather than by a composite key, so the uid
+	// constraint is the uniqueness guarantee these labels rely on.
 	"CloudFormationCondition",
 	"CloudFormationExport",
 	"CloudFormationImport",
@@ -243,7 +226,7 @@ var uidConstraintLabels = []string{
 	// canonical/node/documentation_edges.go (#12263). DocumentationSection
 	// carried only the Neo4j-only #7057 documentation_section_uid RANGE index
 	// before; the uniqueness constraint replaces it on Neo4j and gives
-	// NornicDB a seek for the same MERGE.
+	// the graph backend a seek for the same MERGE.
 	"DocumentationDocument",
 	"DocumentationSection",
 	"Enum",

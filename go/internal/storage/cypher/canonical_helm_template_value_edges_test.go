@@ -63,10 +63,7 @@ func TestHelmTemplateValueEdgeStatementsResolvesUsageToDefinition(t *testing.T) 
 	}
 	// The legacy migration retract removes pre-#4476 Helm edges written on the
 	// shared REFERENCES type, scoped by call_kind so it never touches code-symbol
-	// REFERENCES; it must be Drain-marked (autocommit).
-	if !legacyRetract.Drain {
-		t.Fatalf("legacy retract must be Drain-marked for autocommit routing")
-	}
+	// REFERENCES; it must be (autocommit).
 	if !strings.Contains(legacyRetract.Cypher, "[r:REFERENCES]") ||
 		!strings.Contains(legacyRetract.Cypher, "r.call_kind = 'helm_template_value_reference'") {
 		t.Fatalf("legacy retract must delete shared-REFERENCES Helm edges scoped by call_kind: %s", legacyRetract.Cypher)
@@ -76,12 +73,9 @@ func TestHelmTemplateValueEdgeStatementsResolvesUsageToDefinition(t *testing.T) 
 	if retract.Operation != OperationCanonicalRetract {
 		t.Fatalf("stmts[1].Operation = %v, want retract", retract.Operation)
 	}
-	// The dedicated-type retract must be Drain-marked so the phase-group executor
+	// The dedicated-type retract must be so the phase-group executor
 	// runs it as a standalone autocommit statement (it silently no-ops inside the
 	// grouped ExecuteWrite transaction, #4476).
-	if !retract.Drain {
-		t.Fatalf("retract statement must be Drain-marked for autocommit routing")
-	}
 	// It must use the dedicated HELM_VALUE_REFERENCE type (small delete-index,
 	// #4476) and stay scoped by call_kind so it never widens to another verb.
 	if !strings.Contains(retract.Cypher, "[r:HELM_VALUE_REFERENCE]") {

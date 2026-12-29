@@ -210,8 +210,8 @@ func (w *VPCLateralReachabilityWriter) dispatch(ctx context.Context, stmts []sou
 	return nil
 }
 
-// dispatchRetract routes deletes sequentially through Execute so NornicDB v1.1.11
-// does not under-apply deletes under ExecuteGroup.
+// dispatchRetract routes deletes sequentially through Execute, never
+// ExecuteGroup.
 func (w *VPCLateralReachabilityWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	for _, stmt := range stmts {
 		if err := w.executor.Execute(ctx, stmt); err != nil {

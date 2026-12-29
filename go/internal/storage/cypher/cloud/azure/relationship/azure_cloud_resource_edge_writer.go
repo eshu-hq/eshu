@@ -59,15 +59,10 @@ DELETE rel`
 // CloudResource uids via a `WHERE source.uid IN $source_uids` predicate
 // instead of scanning the whole :CloudResource label. `source.uid IN
 // $source_uids` (a single-clause MATCH with the IN-list predicate on the
-// source node, not a separate UNWIND + property-map MATCH) seeds the
-// CloudResource.uid index so the engine expands adjacency for only the
-// ledger-enumerated sources instead of the whole label; this depends on the
-// NornicDB IN-list start-node index seed fix (orneryd/NornicDB#258) and
-// measured ~300s/timeout on the prior UNWIND-based shape. The single-clause
-// form also binds the relationship correctly, unlike a two-clause
-// `MATCH (source) MATCH ()-[rel]->()` split (orneryd/NornicDB#257). A bare
-// `[rel]` is safe here because the `evidence_source` predicate already scopes
-// the delete to only this writer's edges.
+// source node) seeds the CloudResource.uid index so the engine expands
+// adjacency for only the ledger-enumerated sources instead of the whole label.
+// A bare `[rel]` is safe here because the `evidence_source` predicate already
+// scopes the delete to only this writer's edges.
 const retractAzureCloudResourceEdgesByUIDsCypher = `MATCH (source:CloudResource)-[rel]->()
 WHERE source.uid IN $source_uids
   AND rel.scope_id IN $scope_ids
@@ -260,8 +255,8 @@ func (w *AzureCloudResourceEdgeWriter) dispatch(ctx context.Context, stmts []sou
 }
 
 // dispatchRetract routes anchored-retract statements through sequential
-// Execute calls, never ExecuteGroup, for the same NornicDB bolt-driver reason
-// documented on CloudResourceEdgeWriter.dispatchRetract.
+// Execute calls, never ExecuteGroup, mirroring
+// CloudResourceEdgeWriter.dispatchRetract.
 func (w *AzureCloudResourceEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil

@@ -19,8 +19,8 @@ import (
 // *TerraformStateConfigMatchCandidateCountCypher: single anchoring clause
 // (UNWIND -> MATCH -> RETURN, no intervening WITH, OPTIONAL MATCH, or second
 // MATCH) -- the safe read shape documented in
-// docs/internal/nornicdb/query-pitfalls.md's "Multi-Clause Read
-// Queries Silently Corrupt The Projection". See
+// the single-clause read shape (a multi-clause read can silently
+// corrupt the projection). See
 // cmd/projector/terraform_state_config_match.go for the NornicDB probe notes
 // this shape was validated against.
 const bootstrapTerraformStateConfigMatchCandidateCountCypher = `UNWIND $rows AS row

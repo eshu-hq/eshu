@@ -305,21 +305,6 @@ type ReducerQueue struct {
 	// allowlist. Empty keeps the default all-domain reducer behavior.
 	ClaimDomains []reducercontract.Domain
 
-	// RequireProjectorDrainBeforeClaim is a retained no-op compatibility field
-	// from the removed NornicDB local-authoritative drain gate (#12918);
-	// scheduled for removal in a follow-up cleanup PR.
-	RequireProjectorDrainBeforeClaim bool
-
-	// ExpectedSourceLocalProjectors is a retained no-op compatibility field
-	// from the removed NornicDB local-authoritative drain gate (#12918);
-	// scheduled for removal in a follow-up cleanup PR.
-	ExpectedSourceLocalProjectors int
-
-	// SemanticEntityClaimLimit is a retained no-op compatibility field from
-	// the removed NornicDB local-authoritative semantic cap (#12918);
-	// scheduled for removal in a follow-up cleanup PR.
-	SemanticEntityClaimLimit int
-
 	// ClaimConflictBackoff is the base delay between Claim and ClaimBatch
 	// attempts after a Postgres deadlock (40P01) or serialization failure
 	// (40001); each retry waits attempt*base plus up to one base of jitter.

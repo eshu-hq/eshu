@@ -19,7 +19,7 @@ const canonicalPhaseKubernetesWorkload = "kubernetes_workload"
 // object_id); mutable properties are SET separately so duplicate input rows and
 // reducer retries converge on one node rather than fabricating or duplicating
 // graph state. The shape mirrors the proven CloudResource canonical writer so it
-// engages the same NornicDB schema-backed uid lookup and Neo4j planner path.
+// engages the same the graph backend schema-backed uid lookup and Neo4j planner path.
 //
 // The node's uid is the live object identity (cluster_id, api_group, version,
 // resource, namespace, name, k8s metadata.uid). workload_uid carries the raw

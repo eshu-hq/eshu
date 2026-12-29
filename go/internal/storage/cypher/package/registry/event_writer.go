@@ -9,11 +9,7 @@ import (
 
 // PhaseEvents is the node-write phase for RegistryEvent nodes. PhaseEventEdges
 // is the deferred edge-write phase for the HAS_REGISTRY_EVENT edge from the
-// owning PackageVersion, split out for the same NornicDB read-your-writes
-// reason documented on artifact_writer.go: a node created with multiple labels
-// (RegistryEvent:PackageRegistryRegistryEvent) is not visible to a
-// same-transaction UNWIND-driven MATCH, so the edge MUST run after the node
-// phases commit.
+// owning PackageVersion, run after the node phases commit.
 const (
 	// PhaseEvents is the node-write phase for RegistryEvent nodes.
 	PhaseEvents = "package_registry_events"
@@ -92,9 +88,8 @@ func BuildEventPart(mat canonical.CanonicalMaterialization) Part {
 // BuildEventEdgePart describes the deferred HAS_REGISTRY_EVENT edge MERGE
 // that attaches each RegistryEvent to its owning PackageVersion. It runs as a
 // separate write group after the PackageVersion and RegistryEvent node phases
-// commit, for the same NornicDB read-your-writes reason as the version,
-// dependency, and artifact edge phases in edge_writer.go and
-// artifact_writer.go.
+// commit, matching the version, dependency, and artifact edge phases in
+// edge_writer.go and artifact_writer.go.
 func BuildEventEdgePart(mat canonical.CanonicalMaterialization) Part {
 	return Part{
 		Cypher: canonicalPackageRegistryEventEdgeCypher,

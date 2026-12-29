@@ -32,7 +32,7 @@ import (
 // #5441 review round 9, P0: an earlier version of this fix combined a
 // REMOVE clause into this same MERGE...SET statement, per resource type, to
 // clear stale tf_attr_* properties before re-setting the current subset.
-// That shape does not execute as written on the pinned NornicDB executor.
+// That shape does not execute as written on the graph backend executor.
 // Traced and proven against the real backend (see
 // ResourceAttributeRemoveCypherByType's doc comment below for
 // the full trace and (#5441) for
@@ -105,7 +105,7 @@ SET r.id = row.uid,
 // drift from the allowlist it must fully cover.
 //
 // This is the ONLY property-removal shape originally proven against the
-// formerly pinned NornicDB executor (v1.0.45, retired), verified directly
+// formerly graph backend executor (v1.0.45, retired), verified directly
 // against that resolved module -- not a
 // fork checkout -- after review round 9's P0 fix cited a fork-HEAD-only file
 // that does not exist at the pinned version (#5441 review round 9 follow-up;
@@ -263,7 +263,7 @@ SET o.id = row.uid,
 //     inverted retract-after-MERGE sequence from deleting newly materialized
 //     edges (or leaving stale prior-generation edges competing alongside new
 //     ones on partial failure). Both retracts mirror canonical_atlantis_edges.go's
-//     retract-then-MERGE ordering and carry the Drain-marked standalone-autocommit
+//     retract-then-MERGE ordering and carry the standalone-autocommit
 //     treatment (#4476 class) before the MERGE statements run.
 //
 // Partial-failure note: every phase above is a separate statement, not one

@@ -14,7 +14,7 @@
 # (baseline_incident_routing_evidence,
 # killworker_incident_routing_evidence,
 # failgraphwrite_incident_routing_evidence) against a live Postgres +
-# NornicDB stack. The cells rely on the driver's strict mode and globals
+# Neo4j stack. The cells rely on the driver's strict mode and globals
 # (bin_dir, tagged_bin_dir, log_dir, work_dir, use_compose, compose_file,
 # FAULT_COMPOSE_PROJECT, ESHU_POSTGRES_DSN, CLAIMED_ROW_WAIT_TIMEOUT,
 # drive_workers, wall_times, bg_pids, plus the fresh_stack /

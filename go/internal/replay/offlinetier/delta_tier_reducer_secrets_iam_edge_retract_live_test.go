@@ -53,11 +53,11 @@ const (
 
 // TestReducerSecretsIAMEdgeRetractGraphTruth proves the
 // SECRETS_IAM_USES_SERVICE_ACCOUNT edge (and its owning SecretsIAMServiceAccount
-// node) write and scoped-retract correctly on a real NornicDB, driving the
+// node) write and scoped-retract correctly on a real Neo4j, driving the
 // writer directly (never cmd/reducer, never the gated projection flag).
 func TestReducerSecretsIAMEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the secrets/IAM edge retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the secrets/IAM edge retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

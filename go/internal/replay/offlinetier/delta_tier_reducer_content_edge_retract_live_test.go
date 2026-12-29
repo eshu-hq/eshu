@@ -68,12 +68,12 @@ const (
 
 // TestReducerContentEdgeRetractGraphTruth proves the EXECUTES_SHELL,
 // DOCUMENTS and DOCUMENTS_REPO (delta scope), and CORRELATES_DEPLOYABLE_UNIT
-// retract paths delete only the in-scope edges on a real NornicDB. It is the failing-then-green
+// retract paths delete only the in-scope edges on a real Neo4j. It is the failing-then-green
 // regression for the grouped-transaction defect in the shell-exec and
 // documentation-delta retract executors.
 func TestReducerContentEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the content-edge retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the content-edge retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
@@ -90,10 +90,6 @@ func TestReducerContentEdgeRetractGraphTruth(t *testing.T) {
 	seedContentEdgeNodes(ctx, t, exec)
 
 	writer := edgewriter.NewEdgeWriter(exec, 0)
-	// The shell-exec orphan ShellCommand cleanup now runs a Go-side anti-join
-	// (S1 candidate keys, S2 connected keys) instead of a relationship-
-	// existence predicate (#5310); it needs a Reader for those reads.
-	writer.Reader = exec
 	write := func(domain, source string, rows []sharedintent.Row) {
 		t.Helper()
 		if _, err := writer.WriteEdges(ctx, domain, rows, source); err != nil {
@@ -222,11 +218,11 @@ func TestReducerContentEdgeRetractGraphTruth(t *testing.T) {
 
 // TestCodeInterprocTaintEdgeRetractGraphTruth proves the TAINT_FLOWS_TO
 // retract path (scope-id anchored on the relationship, exact Function labels)
-// deletes only the in-scope edges on a real NornicDB, through the dedicated
+// deletes only the in-scope edges on a real Neo4j, through the dedicated
 // CodeInterprocEvidenceWriter production paths.
 func TestCodeInterprocTaintEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the taint-edge retract tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the taint-edge retract tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

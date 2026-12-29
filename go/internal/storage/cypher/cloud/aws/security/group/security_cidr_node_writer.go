@@ -23,8 +23,8 @@ const (
 // address family); mutable properties are SET separately so duplicate input rows
 // and reducer retries converge on one node rather than fabricating or
 // duplicating graph state. The shape mirrors the proven CloudResource canonical
-// writer so it engages the same NornicDB schema-backed uid lookup and Neo4j
-// planner path.
+// writer so it engages the same schema-backed uid lookup and Neo4j planner
+// path.
 //
 // The cidr property carries the canonical masked, lowercased form (host bits
 // zeroed, IPv6 zero-compressed) so two security-group rules naming the same

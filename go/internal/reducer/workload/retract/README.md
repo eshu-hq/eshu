@@ -23,10 +23,10 @@ removes its own stale edges.
 | `Executor`, `CountingExecutor`, `ErrUncounted` | `retract.go` | graph port and the optional delete-count capability |
 | `Run`, `Observe` | `observe.go` | the intent a retract ran for; metric and completion log |
 
-## Guard (historical NornicDB zero-row DELETE guard)
+## Guard (zero-row DELETE guard)
 
-A zero-row relationship `DELETE` on NornicDB costs proportional to store size
-(`docs/internal/nornicdb/pitfalls.md`). In steady state nothing is
+A zero-row relationship `DELETE` costs proportional to store size. In
+steady state nothing is
 stale, so an unconditional retract would pay that cost on every run.
 
 - With a `Reader` (production: the reducer's shared graph query runner),

@@ -20,22 +20,10 @@ import (
 )
 
 const (
-	nornicDBTransactionCommitFailedCode = "Neo.ClientError.Transaction.TransactionCommitFailed"
-	nornicDBTransactionOutdatedCode     = "Neo.TransientError.Transaction.Outdated"
-	neo4jStatementSyntaxErrorCode       = "Neo.ClientError.Statement.SyntaxError"
+	neo4jStatementSyntaxErrorCode = "Neo.ClientError.Statement.SyntaxError"
 
-	graphWriteRetryReasonConnectivity   = "connectivity_error"
-	graphWriteRetryReasonTransient      = "transient_error"
-	graphWriteRetryReasonWriteConflict  = "write_conflict"
-	graphWriteRetryReasonUniqueConflict = "commit_unique_conflict"
-
-	nornicDBRelationshipSnapshotConflictMessage = "UNWIND MERGE chain relationship update failed: not found"
-	// These fragments bracket NornicDB's start/end node identifiers when a
-	// backend restart makes a just-resolved relationship endpoint unreadable.
-	// Both are required so the neighbouring "create failed: not found" shape
-	// remains terminal.
-	nornicDBRelationshipCreateMissingEndpointPrefix = "UNWIND MERGE chain relationship create failed: "
-	nornicDBRelationshipCreateMissingEndpointSuffix = " does not exist"
+	graphWriteRetryReasonConnectivity = "connectivity_error"
+	graphWriteRetryReasonTransient    = "transient_error"
 )
 
 // RetryingExecutor wraps an Executor with retry logic for transient Neo4j
@@ -63,23 +51,21 @@ func (r *RetryingExecutor) Execute(ctx context.Context, stmt Statement) error {
 }
 
 // ExecuteGroup delegates to Inner.ExecuteGroup, retrying on transient Neo4j
-// errors, relationship snapshot conflicts, and commit-time UNIQUE conflicts
-// when every statement in the group is replay-safe and converges on
-// re-execution. Without this retry, concurrent canonical writers on the
-// same identity surface backend races as non-retryable projection failures
-// even though re-executing the group is safe by construction. Worker-knob
-// serialization (e.g. ESHU_PROJECTION_WORKERS=1) is not an acceptable
-// mitigation under the root AGENTS.md rule against serializing work to mask a
-// race — the design must absorb the race here.
+// errors, connectivity failures, and the Neo4j Cypher parser interval race
+// when the operation converges on re-execution. Without this retry, transient
+// graph conflicts surface as non-retryable projection failures even though
+// re-executing the group is safe by construction. Worker-knob serialization
+// (e.g. ESHU_PROJECTION_WORKERS=1) is not an acceptable mitigation under the
+// root AGENTS.md rule against serializing work to mask a race — the design
+// must absorb the race here.
 //
 // Driver-level session.ExecuteWrite retries handle Neo.TransientError.*
 // codes. If the driver returns TransactionExecutionLimit after exhausting its
-// own budget, this loop does not repeat that entire budget. The outer loop
-// additionally covers Neo.ClientError.Transaction.TransactionCommitFailed
-// when the typed code or fallback message classifies as a NornicDB commit-time
-// UNIQUE conflict on a MERGE-shaped group.
-// An exact NornicDB client transaction timeout on a recognized atomic RUNS_ON
-// group goes to the durable queue after rollback, without another local attempt.
+// own budget, this loop does not repeat that entire budget; concurrent
+// same-identity conflicts rely on driver TransientError retry plus durable-queue
+// requeue. An exact Neo4j client transaction timeout on a recognized atomic
+// RUNS_ON group goes to the durable queue after rollback, without another local
+// attempt.
 func (r *RetryingExecutor) ExecuteGroup(ctx context.Context, stmts []Statement) error {
 	ge, ok := r.Inner.(GroupExecutor)
 	if !ok {
@@ -110,9 +96,9 @@ func (r *RetryingExecutor) ExecuteGroup(ctx context.Context, stmts []Statement) 
 // the queue retries the whole pass, so it too needs no in-executor retry.
 // Routing probes through runWithRetry would inherit the write budget
 // -- four attempts, each bounded by ESHU_CANONICAL_WRITE_TIMEOUT (30s by
-// default on NornicDB, 300s on Neo4j since #7471) -- so a backend sustaining
+// default on the graph backend, 300s on Neo4j since #7471) -- so a backend sustaining
 // TransientError could hold the partition lease for roughly two minutes on
-// NornicDB (twenty on Neo4j) before the fail-safe DELETE even starts, to
+// the graph backend (twenty on Neo4j) before the fail-safe DELETE even starts, to
 // avoid a single DELETE the guard exists to make cheaper. Failing straight
 // through bounds the worst case at that one DELETE (or, for the deployment-
 // source guard, at one failed pass the queue retries). The DELETE that follows
@@ -144,7 +130,7 @@ func (r *RetryingExecutor) ExecuteCountProbe(ctx context.Context, stmt Statement
 // classify returns a bounded reason for errors that are safe to retry; do
 // performs the work. Both callers share the same exponential-backoff-with-
 // jitter cadence and the same retry-budget exhaustion behavior. The optional
-// timeoutReplayGroup is validated only after the backend (NornicDB or Neo4j)
+// timeoutReplayGroup is validated only after the backend (Neo4j)
 // returns its exact rollback-complete transaction timeout. statements are the
 // statements of the attempted write, used only for retry diagnostics.
 func (r *RetryingExecutor) runWithRetry(
@@ -271,12 +257,6 @@ func classifyTransientNeo4jError(err error) string {
 		}
 		return ""
 	}
-	// Classify the narrow write-conflict shape before the generic
-	// TransientError fallback so retry telemetry preserves the actionable
-	// reason.
-	if isNornicDBWriteConflict(err) {
-		return graphWriteRetryReasonWriteConflict
-	}
 	msg := err.Error()
 	if strings.Contains(msg, "TransientError") ||
 		strings.Contains(msg, "DeadlockDetected") ||
@@ -315,30 +295,18 @@ func classifyRetryableGraphWriteError(err error, stmt Statement) string {
 	if reason := classifyNeo4jParserIntervalRace(err, []Statement{stmt}); reason != "" {
 		return reason
 	}
-	if isNornicDBMergeRelationshipSnapshotConflict(err, stmt.Cypher) {
-		return graphWriteRetryReasonWriteConflict
-	}
-	if err != nil && isNornicDBMergeUniqueConflict(err, stmt.Cypher) {
-		return graphWriteRetryReasonUniqueConflict
-	}
 	return ""
 }
 
 // ClassifyRetryableGraphWriteGroupError classifies a phase-group write failure
-// as retryable when EVERY statement in the group converges on re-execution
-// (see AllStatementsAreReplaySafe) AND the underlying error matches a NornicDB
-// relationship snapshot or commit-time UNIQUE conflict pattern. Groups holding
-// a statement that does NOT converge — CREATE, an accumulating SET — are NOT
-// retried, because re-executing one can double-apply effects.
-//
-// Immediate driver-level transient errors (deadlocks, lock timeouts) remain
-// retryable regardless of statement shape because session.ExecuteWrite re-runs
-// the entire transaction body from scratch. TransactionExecutionLimit is the
-// exception: it means session.ExecuteWrite already exhausted that inner retry
-// budget, so repeating it here would multiply the failure window. The Neo4j
-// parser interval race (#8190) is also shape-independent for the same reason:
-// it fails at parse time inside that transaction (see
-// detectNeo4jParserIntervalRace).
+// as retryable for immediate driver-level transient errors (deadlocks, lock
+// timeouts), which remain retryable regardless of statement shape because
+// session.ExecuteWrite re-runs the entire transaction body from scratch.
+// TransactionExecutionLimit is the exception: it means session.ExecuteWrite
+// already exhausted that inner retry budget, so repeating it here would
+// multiply the failure window. The Neo4j parser interval race (#8190) is also
+// shape-independent for the same reason: it fails at parse time inside that
+// transaction (see detectNeo4jParserIntervalRace).
 // ClassifyRetryableGraphWriteGroupError is the exported form of the
 // group-retry classifier. Leaf writer packages (semantic/entity) call it to
 // pin that their real retract+upsert statements classify retryable; the
@@ -346,11 +314,6 @@ func classifyRetryableGraphWriteError(err error, stmt Statement) string {
 func ClassifyRetryableGraphWriteGroupError(err error, stmts []Statement) string {
 	return classifyRetryableGraphWriteGroupError(err, stmts)
 }
-
-// GraphWriteRetryReasonUniqueConflict is the exported form of the
-// unique-conflict retry reason. Leaf writer packages (semantic/entity)
-// assert against it so a rename stays compiler-checked.
-const GraphWriteRetryReasonUniqueConflict = graphWriteRetryReasonUniqueConflict
 
 func classifyRetryableGraphWriteGroupError(err error, stmts []Statement) string {
 	var exhausted *neo4jdriver.TransactionExecutionLimit
@@ -369,122 +332,6 @@ func classifyRetryableGraphWriteGroupError(err error, stmts []Statement) string 
 	if reason := classifyNeo4jParserIntervalRace(err, stmts); reason != "" {
 		return reason
 	}
-	if !AllStatementsAreReplaySafe(stmts) && !isCanonicalRunsOnReplaySafeGroup(stmts) {
-		return ""
-	}
-	if isNornicDBRelationshipSnapshotConflict(err) {
-		return graphWriteRetryReasonWriteConflict
-	}
-	if isNornicDBCommitTimeUniqueConflictError(err) {
-		return graphWriteRetryReasonUniqueConflict
-	}
+
 	return ""
-}
-
-// isNornicDBMergeRelationshipSnapshotConflict recognizes the pinned
-// NornicDB relationship-update snapshot race only for an idempotent MERGE
-// statement. The backend reports the race as a Statement.SyntaxError even
-// though a fresh transaction can safely match and update the winning edge.
-func isNornicDBMergeRelationshipSnapshotConflict(err error, cypher string) bool {
-	if !strings.Contains(strings.ToUpper(cypher), "MERGE") {
-		return false
-	}
-	return isNornicDBRelationshipSnapshotConflict(err)
-}
-
-// isNornicDBRelationshipSnapshotConflict matches the typed wire errors emitted
-// when NornicDB's relationship lookup cannot act on an endpoint the current
-// transaction snapshot resolved: the update-side conflict, where a
-// concurrently committed edge is no longer updatable, and the create-side
-// failure, where a just-resolved endpoint is no longer readable (seen while a
-// backend restart tore the store down mid-write). Both surface under
-// nornicDBStatementSyntaxErrorCode, which a genuinely malformed query also
-// uses, so the message carries the discrimination and every caller gates on a
-// MERGE-shaped single statement or a group whose every statement passes
-// AllStatementsAreReplaySafe before acting on the result.
-//
-// Replay is safe on the create-side shape for its own reasons, not only by
-// analogy: a MERGE-shaped statement converges on re-execution, and an endpoint
-// that genuinely does not exist fails again and dead-letters once the retry
-// budget is spent — the same terminal outcome as classifying it terminal up
-// front, reached only after recovery was actually attempted.
-func isNornicDBRelationshipSnapshotConflict(err error) bool {
-	if err == nil {
-		return false
-	}
-	var neo4jErr *neo4jdriver.Neo4jError
-	if !errors.As(err, &neo4jErr) {
-		return false
-	}
-	if neo4jErr.Code != neo4jStatementSyntaxErrorCode {
-		return false
-	}
-	return strings.Contains(neo4jErr.Msg, nornicDBRelationshipSnapshotConflictMessage) ||
-		isNornicDBRelationshipCreateMissingEndpoint(neo4jErr.Msg)
-}
-
-// isNornicDBRelationshipCreateMissingEndpoint matches only start/end node
-// variants with a non-empty identifier bracketed by the exact wire fragments.
-func isNornicDBRelationshipCreateMissingEndpoint(msg string) bool {
-	rest, found := strings.CutPrefix(msg, nornicDBRelationshipCreateMissingEndpointPrefix)
-	if !found {
-		return false
-	}
-	switch {
-	case strings.HasPrefix(rest, "start node "):
-		rest = strings.TrimPrefix(rest, "start node ")
-	case strings.HasPrefix(rest, "end node "):
-		rest = strings.TrimPrefix(rest, "end node ")
-	default:
-		return false
-	}
-	endpoint, found := strings.CutSuffix(rest, nornicDBRelationshipCreateMissingEndpointSuffix)
-	return found && strings.TrimSpace(endpoint) != ""
-}
-
-// isNornicDBMergeUniqueConflict treats commit-time unique conflicts from
-// MERGE-shaped upserts as retryable because a concurrent writer may have
-// created the intended node between match and commit. The cypher guard
-// ensures we only retry when the originating statement is itself
-// idempotent on re-execution.
-func isNornicDBMergeUniqueConflict(err error, cypher string) bool {
-	if !strings.Contains(strings.ToUpper(cypher), "MERGE") {
-		return false
-	}
-	return isNornicDBCommitTimeUniqueConflictError(err)
-}
-
-// isNornicDBCommitTimeUniqueConflictError classifies typed Neo4j errors by
-// their transaction-commit failure code when the driver exposes one. It also
-// recognizes NornicDB's narrow Statement.SyntaxError compatibility shape when
-// the body proves the failure occurred at commit on a UNIQUE constraint. The
-// caller still requires MERGE-shaped Cypher before replay. Historical string
-// wrapping remains supported for older NornicDB surfaces.
-func isNornicDBCommitTimeUniqueConflictError(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	var neo4jErr *neo4jdriver.Neo4jError
-	if errors.As(err, &neo4jErr) && strings.TrimSpace(neo4jErr.Code) != "" {
-		switch neo4jErr.Code {
-		case nornicDBTransactionCommitFailedCode, nornicDBTransactionOutdatedCode:
-			return isNornicDBUniqueConflictBody(neo4jErr.Msg)
-		case neo4jStatementSyntaxErrorCode:
-			// NornicDB can surface a concurrent MERGE loser under the generic
-			// SyntaxError code even though parsing succeeded and the failure
-			// occurred at commit. Keep this exception narrower than the code:
-			// require both the commit-failure prefix observed on the wire and
-			// the exact UNIQUE-conflict body before the caller's MERGE guard may
-			// replay the statement. The #6922 short-form Platform exception
-			// lives beside isNornicDBUniqueConflictBody in retryable_error.go.
-			return strings.Contains(neo4jErr.Msg, "commit failed: constraint violation") &&
-				(isNornicDBUniqueConflictBody(neo4jErr.Msg) ||
-					isNornicDBShortFormPlatformIDUniqueConflict(neo4jErr.Msg))
-		default:
-			return false
-		}
-	}
-
-	return isNornicDBCommitTimeUniqueConflict(err.Error())
 }

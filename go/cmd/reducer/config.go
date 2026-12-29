@@ -28,18 +28,16 @@ import (
 )
 
 const (
-	reducerRetryDelayEnv                    = "ESHU_REDUCER_RETRY_DELAY"
-	reducerMaxAttemptsEnv                   = "ESHU_REDUCER_MAX_ATTEMPTS"
-	reducerWorkersEnv                       = "ESHU_REDUCER_WORKERS"
-	reducerBatchClaimEnv                    = "ESHU_REDUCER_BATCH_CLAIM_SIZE"
-	reducerBatchPrefetchDepthEnv            = "ESHU_REDUCER_BATCH_PREFETCH_DEPTH"
-	reducerBatchClaimFunnelEnabledEnv       = "ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED"
-	reducerClaimDomainEnv                   = "ESHU_REDUCER_CLAIM_DOMAIN"
-	reducerClaimDomainsEnv                  = "ESHU_REDUCER_CLAIM_DOMAINS"
-	queryProfileEnv                         = "ESHU_QUERY_PROFILE"
-	reducerExpectedSourceLocalProjectorsEnv = "ESHU_REDUCER_EXPECTED_SOURCE_LOCAL_PROJECTORS"
-	reducerSemanticEntityClaimLimitEnv      = "ESHU_REDUCER_SEMANTIC_ENTITY_CLAIM_LIMIT"
-	sharedProjectionLeaseOwnerEnv           = "ESHU_SHARED_PROJECTION_LEASE_OWNER"
+	reducerRetryDelayEnv              = "ESHU_REDUCER_RETRY_DELAY"
+	reducerMaxAttemptsEnv             = "ESHU_REDUCER_MAX_ATTEMPTS"
+	reducerWorkersEnv                 = "ESHU_REDUCER_WORKERS"
+	reducerBatchClaimEnv              = "ESHU_REDUCER_BATCH_CLAIM_SIZE"
+	reducerBatchPrefetchDepthEnv      = "ESHU_REDUCER_BATCH_PREFETCH_DEPTH"
+	reducerBatchClaimFunnelEnabledEnv = "ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED"
+	reducerClaimDomainEnv             = "ESHU_REDUCER_CLAIM_DOMAIN"
+	reducerClaimDomainsEnv            = "ESHU_REDUCER_CLAIM_DOMAINS"
+	queryProfileEnv                   = "ESHU_QUERY_PROFILE"
+	sharedProjectionLeaseOwnerEnv     = "ESHU_SHARED_PROJECTION_LEASE_OWNER"
 
 	generationRetentionEnabledEnv                  = "ESHU_GENERATION_RETENTION_ENABLED"
 	generationRetentionPollIntervalEnv             = "ESHU_GENERATION_RETENTION_POLL_INTERVAL"
@@ -248,35 +246,6 @@ func loadReducerClaimDomains(getenv func(string) string) ([]reducercontract.Doma
 		domains = append(domains, domain)
 	}
 	return domains, nil
-}
-
-func loadReducerExpectedSourceLocalProjectors(getenv func(string) string) int {
-	if getenv == nil {
-		getenv = func(string) string { return "" }
-	}
-	raw := strings.TrimSpace(getenv(reducerExpectedSourceLocalProjectorsEnv))
-	n, err := strconv.Atoi(raw)
-	if err != nil || n <= 0 {
-		return 0
-	}
-	return n
-}
-
-func loadReducerSemanticEntityClaimLimit(
-	getenv func(string) string,
-	_ runtimecfg.GraphBackend,
-) int {
-	if getenv == nil {
-		getenv = func(string) string { return "" }
-	}
-	raw := strings.TrimSpace(getenv(reducerSemanticEntityClaimLimitEnv))
-	if raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err == nil && n > 0 {
-			return n
-		}
-	}
-	return 0
 }
 
 // loadReducerBatchClaimFunnelEnabled reads

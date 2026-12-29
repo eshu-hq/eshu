@@ -65,9 +65,6 @@ func TestParserIntervalRaceMatchesRealNonFirstGenerationGroup(t *testing.T) {
 	t.Parallel()
 
 	group := realNonFirstGenerationGroup(t)
-	if AllStatementsAreReplaySafe(group) {
-		t.Fatal("fixture drift: the non-first-generation group is replay-safe by shape; this test no longer pins the #8190 subject")
-	}
 	cases := map[string]int{
 		node.RootFileCreateMissingCypher: 266,
 		node.FileCreateMissingCypher:     245,

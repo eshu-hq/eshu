@@ -245,7 +245,7 @@ func (w *WildcardScopeWriter) dispatch(ctx context.Context, stmts []sourcecypher
 }
 
 // dispatchRetract runs DETACH DELETE statements sequentially through Execute,
-// never ExecuteGroup, so NornicDB v1.1.11 never under-applies deletes.
+// never ExecuteGroup.
 func (w *WildcardScopeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	for _, stmt := range stmts {
 		if err := w.executor.Execute(ctx, stmt); err != nil {

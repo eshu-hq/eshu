@@ -8,7 +8,7 @@
 # one reducer process holds on the repo_dependency lane. The product emits two
 # shapes (go/internal/reducer/repo_dependency_projection_concurrency_proof.go):
 # the serial owner of a one-worker run (Neo4j's default; partition 0 of 1) and a
-# sharded owner with a /worker-N-of-M suffix (NornicDB's default of four).
+# sharded owner with a /worker-N-of-M suffix (M is the sharded run's worker count).
 ifa_repo_dependency_fault_owner_re() {
 	printf '^repo-dependency-projection-runner:[A-Za-z0-9._-]+:%s:[0-9a-f]{32}(/worker-([0-9]+)-of-([1-9][0-9]*))?$' "$1"
 }

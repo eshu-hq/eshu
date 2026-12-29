@@ -26,7 +26,7 @@ const canonicalPhaseKubernetesNamespace = "kubernetes_namespace"
 // an unbound namespace must never invent environment truth.
 //
 // n.environment/n.evidence_class are cleared with SET ... = null rather than
-// a trailing REMOVE clause: on the pinned NornicDB v1.1.11, a bare REMOVE
+// a trailing REMOVE clause: on the graph backend v1.1.11, a bare REMOVE
 // dispatched through the Bolt driver's managed ExecuteWrite transaction (the
 // real production reducer path -- cmd/reducer wires this writer's executor
 // through reducerNeo4jExecutor.ExecuteGroup, one managed Bolt transaction,
@@ -116,7 +116,7 @@ SET env_rel.evidence_source = row.evidence_source,
 // when the namespace's environment actually changed, so the steady-state
 // case (unchanged binding) matches nothing and never deletes+recreates its
 // own edge. Scoped by uid (this writer's own MERGE identity, matching the
-// KubernetesNamespace.uid uniqueness constraint -- and, on NornicDB, the
+// KubernetesNamespace.uid uniqueness constraint -- and, on the graph backend, the
 // matching uid lookup index -- the upsert MERGE anchors on via
 // uidConstraintLabels in go/internal/graph/schema_tables.go, issue #5651)
 // and evidence_source (this writer's own edges only), so it never touches an
@@ -170,23 +170,13 @@ func NewNamespaceNodeWriter(executor sourcecypher.Executor, batchSize int) *Name
 // over from a prior generation that no longer matches this row's environment,
 // so an unbound-again or re-bound namespace never keeps asserting a stale
 // environment (#5434 codex review finding P1). dispatchRetract runs the
-// retract with sequential Execute calls, NEVER through GroupExecutor: on the
-// pinned NornicDB v1.1.11 a relationship DELETE dispatched through
-// ExecuteGroup (the real production reducer executor -- cmd/reducer wires
-// NamespaceNodeWriter through reducerNeo4jExecutor.ExecuteGroup,
-// one managed Bolt transaction, for every backend including NornicDB) can
-// under-apply even as the sole statement in the group, while the identical
-// statement run auto-commit (Execute) deletes correctly -- the same class of
-// defect the cloud-correlation writers fixed via their own dispatchRetract
-// helper (see AzureCloudResourceEdgeWriter.dispatchRetract and
-// evidence-4367-cloud-edge-retract.md); this writer mirrors that established
-// pattern rather than the unrelated NornicDB phase-group Drain mechanism the
-// offline canonical projector uses, which this reducer-owned writer's
-// executor never routes through. Running the retract to completion before
-// building the upsert statements keeps the ordering correct regardless of
-// how the upsert batches are dispatched below. The write is idempotent: the
-// same uid converges on one node and at most one TARGETS_ENVIRONMENT edge
-// across batches, retries, and generations.
+// retract with sequential Execute calls, NEVER through GroupExecutor,
+// mirroring the dispatchRetract pattern used by the cloud-correlation writers
+// (see AzureCloudResourceEdgeWriter.dispatchRetract). Running the retract to
+// completion before building the upsert statements keeps the ordering correct
+// regardless of how the upsert batches are dispatched below. The write is
+// idempotent: the same uid converges on one node and at most one
+// TARGETS_ENVIRONMENT edge across batches, retries, and generations.
 func (w *NamespaceNodeWriter) WriteKubernetesNamespaceNodes(
 	ctx context.Context,
 	rows []map[string]any,
@@ -241,9 +231,8 @@ func (w *NamespaceNodeWriter) WriteKubernetesNamespaceNodes(
 }
 
 // RetractStaleKubernetesNamespaceNodes removes reducer-owned namespace nodes
-// absent from one complete cluster snapshot. The statement is drain-marked so
-// NornicDB-aware executors can bound the DETACH DELETE; reducer executors that
-// do not expose the phase-drain seam execute the cluster-scoped statement once.
+// absent from one complete cluster snapshot via a single cluster-scoped
+// DETACH DELETE statement.
 func (w *NamespaceNodeWriter) RetractStaleKubernetesNamespaceNodes(
 	ctx context.Context,
 	clusterID string,
@@ -276,8 +265,6 @@ func (w *NamespaceNodeWriter) RetractStaleKubernetesNamespaceNodes(
 			sourcecypher.StatementMetadataEntityLabelKey: "KubernetesNamespace",
 			sourcecypher.StatementMetadataSummaryKey:     "label=KubernetesNamespace retract_absent complete_snapshot=true",
 		},
-		Drain:    true,
-		DrainVar: "n",
 	}
 	if err := w.executor.Execute(ctx, stmt); err != nil {
 		return sourcecypher.WrapRetryableNeo4jError(err)

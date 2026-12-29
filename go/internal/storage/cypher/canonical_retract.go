@@ -99,11 +99,11 @@ func BuildRetractCodeCallEdgeStatementsByFilePath(filePaths []string, evidenceSo
 // SQL relationship edge retraction is built per source label by
 // BuildRetractSQLRelationshipEdgeStatements[ByFilePath] in edge/writer/sql.go
 // (the SQL sibling of #5116); the old single-statement unlabeled-scan builder
-// silently under-deleted on NornicDB v1.1.11 and was removed.
+// silently under-deleted on the graph backend v1.1.11 and was removed.
 
 // Platform orphan node cleanup no longer has a dedicated single-statement
 // builder here (BuildDeleteOrphanPlatformNodes, removed by #5310): it relied
-// on a `NOT (p)--()` predicate that never matches on the pinned NornicDB
+// on a `NOT (p)--()` predicate that never matches on the graph backend
 // backends and had no production caller. See the comment on the removed
 // deleteOrphanPlatformNodesCypher constant in canonical.go.
 

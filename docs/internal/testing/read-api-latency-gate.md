@@ -70,8 +70,8 @@ lanes never exercise.
    and `shared_projection_intents` back (`VerifyRelationalCounts`), and after the graph seeds it reads the
    per-label node counts back (`VerifyGraphNodeCounts`) and fails the run if any label is short: a bulk
    `UNWIND range(0, $count - 1)` once seeded a single node per label on
-   NornicDB without an error (see
-   [NornicDB Write-Shape Pitfalls](../nornicdb/write-shape-pitfalls.md)).
+   NornicDB without an error (a retired write-shape quirk: a parameter-bound
+   range evaluated as a single element).
 4. Starts the in-tree `eshu-core-api` and the pinned standalone satellite
    `eshu-api` (`-addr` only, serving HTTP reads directly against the seeded
    Postgres and Neo4j backends), then starts the satellite MCP server against

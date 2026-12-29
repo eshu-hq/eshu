@@ -42,7 +42,7 @@ None. The parent writer executes parts through its existing instrumentation.
   `MERGE` on nodes), so edges self-heal once both endpoints commit.
 - The retract filters on the edge's own `scope_id` and `evidence_source`;
   endpoint nodes carry no reducer `scope_id`.
-- Retracts dispatch sequentially, never grouped (NornicDB DELETE pitfall).
+- Retracts dispatch sequentially, never grouped (the graph backend DELETE pitfall).
 - The `Part` metadata key values (`_eshu_phase`, `_eshu_entity_label`,
   `_eshu_statement_summary`) must stay identical to the parent `cypher`
   package's `StatementMetadata*Key` values; the root adapter copies
@@ -51,5 +51,5 @@ None. The parent writer executes parts through its existing instrumentation.
 ## Related docs
 
 - `docs/internal/gates/cypher-performance.md`
-- `docs/internal/nornicdb/pitfalls.md`
+- `the graph backend pitfalls notes`
 - `go/internal/storage/cypher/README.md`

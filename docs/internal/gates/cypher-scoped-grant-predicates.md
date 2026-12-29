@@ -26,9 +26,7 @@ a node through five families, OR-joined:
 Families 2, 3 and 5 are inline-map pattern terms, one per grant scalar, for
 example `(n)<-[:USES]-(:WorkloadInstance {repo_id:$scope_grant_0})`. NornicDB
 needs this form: a backward-anchored `EXISTS {}` with an `IN $list` filter
-evaluates always-true there, a whole-graph leak (see
-[NornicDB Pitfalls](../nornicdb/pitfalls.md), "EXISTS {} Subquery Correctness
-Depends On Anchor Direction"). The terms are capped at 128 scalars, fail-closed.
+evaluates always-true there, a whole-graph leak. The terms are capped at 128 scalars, fail-closed.
 
 ## Why SHAPE-A is slow on Neo4j
 
@@ -85,8 +83,8 @@ On Neo4j (`eshu-api` go/internal/query/infra_scope.go):
   ALL` keeps SHAPE-A's per-branch counting, and the Go merge reduces the
   one-row-per-bucket result to the same answer SHAPE-A's per-branch rows
   give. The outer aggregation is safe here only because this form never
-  reaches NornicDB, where aggregation over a `CALL` result collapses (see
-  [NornicDB Pitfalls](../nornicdb/pitfalls.md));
+  reaches the retired NornicDB backend, where aggregation over a `CALL`
+  result collapses;
 - relationships run an unscoped `MATCH (n:<Label>) WHERE n.id = $entity_id
   RETURN 1 AS hit LIMIT 1` probe per anchor label and run the scoped statement
   only for labels that hit, then the scoped unlabeled fallback. The probe

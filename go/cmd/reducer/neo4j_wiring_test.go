@@ -104,13 +104,12 @@ func TestReducerNeo4jExecutorPropagatesError(t *testing.T) {
 	}
 }
 
-func TestReducerNeo4jExecutorRetriesMergeGroupCommitConflict(t *testing.T) {
+func TestReducerNeo4jExecutorRetriesMergeGroupDeadlock(t *testing.T) {
 	t.Parallel()
 
 	session := &fakeNeo4jSession{errs: []error{
-		errors.New("Neo4jError: Neo.ClientError.Transaction.TransactionCommitFailed " +
-			"(commit failed: constraint violation: Constraint violation " +
-			"(UNIQUE on Environment.[name]): Node with name=production already exists)"),
+		errors.New("Neo4jError: Neo.TransientError.Transaction.DeadlockDetected " +
+			"(DeadlockDetected: could not acquire lock on Environment(name=production))"),
 		nil,
 	}}
 	executor := newReducerNeo4jExecutor(session, nil)

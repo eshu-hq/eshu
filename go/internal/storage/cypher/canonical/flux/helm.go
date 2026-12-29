@@ -36,7 +36,7 @@ var fluxHelmChartRefKindToLabel = map[string]string{
 // FluxHelmRelease-anchored sibling of retractFluxReconcilesFromEdgesCypher
 // (edges.go). Emitted with Drain=true FROM THE FIRST COMMIT of
 // this edge (unlike the Kustomization-anchored retract, which started
-// Drain=false and was fixed later): the same NornicDB grouped-write DELETE
+// Drain=false and was fixed later): the same the graph backend grouped-write DELETE
 // no-op (#4476) applies here, so there is no reason to repeat the bug before
 // fixing it.
 const retractFluxHelmReconcilesFromEdgesCypher = `UNWIND $source_uids AS uid

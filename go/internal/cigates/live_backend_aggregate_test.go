@@ -33,3 +33,12 @@ func TestLiveBackendAggregateWiring(t *testing.T) {
 		t.Fatal(problem)
 	}
 }
+
+// TestNornicDBRequirementIsRejected pins that retired requirement "nornicdb"
+// is no longer accepted in validRequirements.
+func TestNornicDBRequirementIsRejected(t *testing.T) {
+	t.Parallel()
+	if _, ok := validRequirements[Requirement("nornicdb")]; ok {
+		t.Fatal(`validRequirements must not accept retired requirement "nornicdb"`)
+	}
+}
