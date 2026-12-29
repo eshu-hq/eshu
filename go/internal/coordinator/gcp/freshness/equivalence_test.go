@@ -6,6 +6,10 @@ package freshness
 import (
 	"reflect"
 	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
+	factsencode "github.com/eshu-hq/eshu/go/internal/facts/encode"
 )
 
 var (
@@ -57,6 +61,42 @@ func TestExportedValueSurface(t *testing.T) {
 	for i, v := range values {
 		if v == nil {
 			t.Errorf("values[%d] is nil", i)
+		}
+	}
+}
+
+func TestStoredTriggerIDMatchesFactsStableID(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, time.May, 15, 10, 0, 0, 0, time.UTC)
+	samples := []Trigger{
+		{
+			EventID:         "evt-project",
+			Kind:            EventKindAssetChange,
+			ParentScopeKind: gcp.ParentScopeProject,
+			ParentScopeID:   "demo-project",
+			AssetType:       "compute.googleapis.com/Instance",
+			Location:        "us-central1-a",
+			ObservedAt:      observedAt,
+		},
+		{
+			EventID:         "evt-global",
+			Kind:            EventKindAssetDeleted,
+			ParentScopeKind: gcp.ParentScopeProject,
+			ParentScopeID:   "other-project",
+			AssetType:       "iam.googleapis.com/ServiceAccount",
+			Location:        "global",
+			ObservedAt:      observedAt,
+		},
+	}
+	for _, sample := range samples {
+		stored, err := NewStoredTrigger(sample, observedAt)
+		if err != nil {
+			t.Fatalf("NewStoredTrigger(%q) error = %v, want nil", sample.EventID, err)
+		}
+		want := factsencode.StableID("GCPFreshnessTrigger", map[string]any{"freshness_key": stored.FreshnessKey})
+		if stored.TriggerID != want {
+			t.Errorf("TriggerID(%q) = %q, want facts/encode.StableID %q", sample.EventID, stored.TriggerID, want)
 		}
 	}
 }
