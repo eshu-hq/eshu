@@ -8,11 +8,12 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -73,8 +74,8 @@ func applySupplyChainRuntimeContext(
 	runtimeProven, joinRepositoryID, missing := applyKubernetesRuntimeProof(finding, index)
 	// joinView is the finding as the repository-keyed joins see it: identical
 	// except that a runtime-proven image finding joins through its git source
-	// repository (kubernetes_runtime.go). It is rebuilt per join so each sees
-	// the workloads earlier joins appended.
+	// repository (kubernetesRuntimeJoinRepositoryID). It is rebuilt per join so
+	// each sees the workloads earlier joins appended.
 	joinView := func() scfinding.SupplyChainImpactFinding {
 		view := *finding
 		view.RepositoryID = joinRepositoryID
@@ -356,4 +357,52 @@ func supplyChainServiceCatalogContextHasResolvedAnchor(
 	service supplychainmodel.ServiceContext,
 ) bool {
 	return len(finding.WorkloadIDs) > 0 && service.EntityRef != ""
+}
+
+// kubernetesRuntimeJoinRepositoryID picks the git repository a runtime-proven
+// finding joins workload, deployment-lane, and service evidence through.
+//
+// An image-SBOM finding keeps the identity row's OCI registry repository_id as
+// its RepositoryID (part of the finding's logical identity, so it is not
+// rewritten here). That id joins nothing. Once the digest is proven running,
+// the image's single git source repository (build provenance first, see
+// advisory.SingleSupplyChainImageSourceRepositoryID) is the repository whose
+// workloads and services run it. When the image names zero or several source
+// repositories, no repository is guessed: the join keeps RepositoryID and the
+// gap is named.
+func kubernetesRuntimeJoinRepositoryID(
+	finding scfinding.SupplyChainImpactFinding,
+	index SupplyChainImpactIndex,
+) (string, []string) {
+	repositoryID := strings.TrimSpace(finding.RepositoryID)
+	if repositoryID != "" && !strings.HasPrefix(repositoryID, ociRegistryRepositoryPrefix) {
+		return repositoryID, nil
+	}
+	if image, ok := index.Images[finding.SubjectDigest]; ok {
+		if sourceRepositoryID := advisory.SingleSupplyChainImageSourceRepositoryID(image); sourceRepositoryID != "" {
+			return sourceRepositoryID, nil
+		}
+	}
+	return repositoryID, []string{"kubernetes runtime image source repository unresolved"}
+}
+
+// applyKubernetesRuntimeProof records the runtime-proving decisions on the
+// finding and returns the repository id the rest of the runtime joins use,
+// plus any missing evidence. Without proof the join repository is the
+// finding's own RepositoryID, so findings with no Kubernetes evidence join
+// exactly as before.
+func applyKubernetesRuntimeProof(
+	finding *scfinding.SupplyChainImpactFinding,
+	index SupplyChainImpactIndex,
+) (proven bool, joinRepositoryID string, missing []string) {
+	matches, missing := matchingKubernetesRuntime(*finding, index.kubernetesRuntime)
+	if len(matches) == 0 {
+		return false, finding.RepositoryID, missing
+	}
+	for _, runtime := range matches {
+		finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, runtime.FactID)
+		finding.EvidencePath = append(finding.EvidencePath, kubernetescorrelation.KubernetesCorrelationFactKind)
+	}
+	joinRepositoryID, repositoryMissing := kubernetesRuntimeJoinRepositoryID(*finding, index)
+	return true, joinRepositoryID, append(missing, repositoryMissing...)
 }

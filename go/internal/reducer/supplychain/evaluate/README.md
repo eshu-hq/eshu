@@ -19,18 +19,19 @@ finding derivation (`BuildSupplyChainImpactFindings`,
   telemetry, and joinable representative selection.
 - `derived_partition.go`, `derived_conflict.go`: authorized static-scan union
   and conflict gating.
-- `runtime.go`, `kubernetes_runtime.go`: runtime context joins. CI/CD run
-  correlation, deployment lanes, workload identity, and service catalog
-  evidence attach by repository. A `reducer_kubernetes_correlation` image
-  decision proves a finding's subject digest runs only when it is `exact`, not
-  provenance-only, and resolved by a join mode the RUNS_IMAGE edge also
-  promotes (`digest`, `owned_pod_cri_digest`). Such a finding becomes
-  `deployed_image`, carries the decision as an evidence hop, and joins
-  workloads and services through the image's single git source repository
-  when its own `RepositoryID` is an OCI registry id. `RepositoryID` itself is
-  never rewritten because it is part of the finding identity. Derived (tag),
-  ambiguous, stale, rejected, unresolved, and provenance-only decisions for
-  the digest attach nothing and are named in missing evidence.
+- `runtime.go`, `missing_evidence.go`: runtime context joins and missing
+  evidence. CI/CD run correlation, deployment lanes, workload identity, and
+  service catalog evidence attach by repository. A
+  `reducer_kubernetes_correlation` image decision proves a finding's subject
+  digest runs only when it is `exact`, not provenance-only, and resolved by a
+  join mode the RUNS_IMAGE edge also promotes (`digest`,
+  `owned_pod_cri_digest`). Such a finding becomes `deployed_image`, carries the
+  decision as an evidence hop, and joins workloads and services through the
+  image's single git source repository when its own `RepositoryID` is an OCI
+  registry id. `RepositoryID` itself is never rewritten because it is part of
+  the finding identity. Derived (tag), ambiguous, stale, rejected, unresolved,
+  and provenance-only decisions for the digest attach nothing and are named in
+  missing evidence.
 
 ## Dependencies
 
