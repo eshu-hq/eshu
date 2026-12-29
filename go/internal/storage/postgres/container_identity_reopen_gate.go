@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
@@ -173,25 +173,15 @@ func queryIdentityEpoch(ctx context.Context, queryer db.Queryer) (identityEpoch,
 // probe; the 7-arm identity probe and the OCI-only kubernetes correlation
 // probe share it.
 func queryEpochWithQuery(ctx context.Context, queryer db.Queryer, query string) (identityEpoch, error) {
-	rows, err := queryer.QueryContext(ctx, query)
+	epoch, err := activefacts.QueryEpochWithQuery(ctx, queryer, query)
 	if err != nil {
-		return identityEpoch{}, fmt.Errorf("probe identity epoch: %w", err)
+		return identityEpoch{}, err
 	}
-	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		return identityEpoch{}, fmt.Errorf("probe identity epoch: no rows returned")
-	}
-	var count int64
-	var maxObservedAt sql.NullTime
-	var fingerprint string
-	if err := rows.Scan(&count, &maxObservedAt, &fingerprint); err != nil {
-		return identityEpoch{}, fmt.Errorf("probe identity epoch scan: %w", err)
-	}
-	if err := rows.Err(); err != nil {
-		return identityEpoch{}, fmt.Errorf("probe identity epoch rows: %w", err)
-	}
-	// A NULL max on an empty set scans to the zero time (stable across probes).
-	return identityEpoch{count: int(count), maxObservedAt: maxObservedAt.Time, activeFingerprint: fingerprint}, nil
+	return identityEpoch{
+		count:             epoch.Count,
+		maxObservedAt:     epoch.MaxObservedAt,
+		activeFingerprint: epoch.ActiveFingerprint,
+	}, nil
 }
 
 // identitySnapshotProbeError marks an error from queryIdentityEpoch executed
@@ -251,7 +241,7 @@ func (s *FactStore) loadIdentityFactsWithEpochSnapshot(
 			return resolveCurrentPrimaryWALMinLSN(lsnCtx, s.database)
 		},
 		func(attemptCtx context.Context, queryer db.Queryer) error {
-			attemptLoaded, loadErr := listActiveContainerImageIdentityFactsStream(attemptCtx, queryer)
+			attemptLoaded, loadErr := activefacts.ListActiveContainerImageIdentityFactsStream(attemptCtx, queryer)
 			if loadErr != nil {
 				return loadErr
 			}

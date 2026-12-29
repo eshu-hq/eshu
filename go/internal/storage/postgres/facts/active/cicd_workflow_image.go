@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package active
 
 import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
-var maxActiveCICDWorkflowImageFacts = 12_000
+// DefaultMaxActiveCICDWorkflowImageFacts is the safety cap applied to active
+// CI/CD workflow-image fact loads when callers do not supply a smaller bound.
+const DefaultMaxActiveCICDWorkflowImageFacts = 12_000
 
-// listActiveCICDWorkflowImageFactsQuery uses the Git ingestion scope's
-// partition_key as the indexed repository owner boundary. This avoids a
-// platform-wide payload JSON scan while preserving both default-branch
-// repository scopes and explicitly selected repository-ref scopes.
-const listActiveCICDWorkflowImageFactsQuery = `
+// ListActiveCICDWorkflowImageFactsQuery uses the Git ingestion scope's
+// partition_key as the indexed repository owner boundary to avoid a
+// platform-wide payload JSON scan.
+const ListActiveCICDWorkflowImageFactsQuery = `
 SELECT
     fact.fact_id,
     fact.scope_id,
@@ -59,37 +60,42 @@ LIMIT $2
 
 // ListActiveCICDWorkflowImageFacts loads active Git workflow-image evidence
 // for the requested CI run repository owners. A blank owner set returns
-// without querying, and a result above the safety cap fails closed rather than
+// without querying, and a result above maxRows fails closed rather than
 // silently truncating correlation evidence.
-func (s FactStore) ListActiveCICDWorkflowImageFacts(
+func ListActiveCICDWorkflowImageFacts(
 	ctx context.Context,
+	env Env,
 	repositoryIDs []string,
+	maxRows int,
 ) ([]facts.Envelope, error) {
-	if s.database == nil {
+	if env.DB == nil {
 		return nil, fmt.Errorf("fact store database is required")
 	}
-	repositoryIDs = cleanStringFilterValues(repositoryIDs)
+	repositoryIDs = pgshared.CleanStringFilterValues(repositoryIDs)
 	if len(repositoryIDs) == 0 {
 		return nil, nil
 	}
+	if maxRows <= 0 {
+		maxRows = DefaultMaxActiveCICDWorkflowImageFacts
+	}
 
-	rows, err := s.database.QueryContext(
+	rows, err := env.DB.QueryContext(
 		ctx,
-		listActiveCICDWorkflowImageFactsQuery,
+		ListActiveCICDWorkflowImageFactsQuery,
 		array.Of(repositoryIDs),
-		maxActiveCICDWorkflowImageFacts+1,
+		maxRows+1,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list active CI/CD workflow image facts: %w", err)
 	}
-	loaded, err := scanCICDRunHistoryRows(rows, "list active CI/CD workflow image facts")
+	loaded, err := scanFactRows(rows, "list active CI/CD workflow image facts")
 	if err != nil {
 		return nil, err
 	}
-	if len(loaded) > maxActiveCICDWorkflowImageFacts {
+	if len(loaded) > maxRows {
 		return nil, fmt.Errorf(
 			"list active CI/CD workflow image facts: result exceeds safety cap %d for %d repositories",
-			maxActiveCICDWorkflowImageFacts,
+			maxRows,
 			len(repositoryIDs),
 		)
 	}

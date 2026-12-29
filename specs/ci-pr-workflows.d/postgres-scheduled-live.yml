@@ -41,6 +41,7 @@ workflows:
   - go/internal/storage/postgres/*fixture*test.go
   - go/internal/storage/postgres/ack_supersession_assertions_test.go
   - go/internal/storage/postgres/activation/*.go
+  - go/internal/storage/postgres/active_fact_reads.go
   - go/internal/storage/postgres/active_work_qa_shape_proof_test.go
   - go/internal/storage/postgres/adapters_locked_write_batch.go
   - go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go
@@ -126,11 +127,11 @@ workflows:
   - go/internal/storage/postgres/fact_records_keyset_index_live_test.go
   - go/internal/storage/postgres/fact_records_stop_write_backfill_live_helpers_test.go
   - go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go
+  - go/internal/storage/postgres/facts/active/sbom_attestation_attachment.go
   - go/internal/storage/postgres/facts/carry/*.go
   - go/internal/storage/postgres/facts/ssmhost/*.go
   - go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go
   - go/internal/storage/postgres/facts/ssmhost/loader_live_test.go
-  - go/internal/storage/postgres/facts_active_sbom_attestation_attachment.go
   - go/internal/storage/postgres/facts_active_security_alert_reconciliation.go
   - go/internal/storage/postgres/failure_text_bound_live_test.go
   - go/internal/storage/postgres/freshness/links/*.go

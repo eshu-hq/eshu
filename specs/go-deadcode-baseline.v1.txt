@@ -1324,7 +1324,7 @@ internal/storage/postgres/config/artifacts/stored_reader.go:49:6: unreachable fu
 internal/storage/postgres/config/artifacts/stored_reader.go:59:25: unreachable func: PostgresReader.ReadStored
 internal/storage/postgres/config/artifacts/stored_reader.go:96:6: unreachable func: scanStoredRows
 internal/storage/postgres/config/artifacts/walk.go:50:6: unreachable func: LoadCursor
-internal/storage/postgres/container_identity_reopen_gate.go:380:30: unreachable func: IdentityEpochCache.inFlightProbeWaiters
+internal/storage/postgres/container_identity_reopen_gate.go:370:30: unreachable func: IdentityEpochCache.inFlightProbeWaiters
 internal/storage/postgres/container_image_identity_beginner.go:22:41: unreachable func: ContainerImageIdentityBeginner.BeginContainerImageIdentityTx
 internal/storage/postgres/container_image_identity_beginner.go:36:36: unreachable func: containerImageIdentityTx.ExecContext
 internal/storage/postgres/container_image_identity_beginner.go:44:36: unreachable func: containerImageIdentityTx.ExecContainerImageIdentityClaimed
